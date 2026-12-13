@@ -197,14 +197,14 @@ def ceiling():
     u = (np.arange(w) / w)[None, :]
     edge = smooth(0.2, 0.5, np.abs(v - 0.5))
     lamp = np.exp(-(((u - 0.5) * 2.6) ** 2 + ((v - 0.5) * 2.7) ** 2) / 0.05)
-    soot = np.clip(edge * 0.45 + lamp * 0.5 + 0.35 * fbm(size, 2.6, 102), 0, 1)
-    paint = mix(paint, rgb(120, 100, 66), soot * 0.45)
+    soot = np.clip(edge * 0.4 + lamp * 0.5 + 0.2 * fbm(size, 2.6, 102), 0, 1)
+    paint = mix(paint, rgb(138, 120, 86), soot * 0.4)
     # Water stains creeping in from the edges, each with a darker tide line.
     wet = fbm(size, 2.8, 103) + 0.5 * edge
-    stain = smooth(0.62, 0.7, wet)
-    tide = smooth(0.6, 0.66, wet) * (1 - smooth(0.66, 0.72, wet))
-    paint = mix(paint, rgb(150, 118, 70), stain * 0.28)
-    paint = mix(paint, rgb(92, 66, 36), tide * 0.3)
+    stain = smooth(0.74, 0.86, wet)
+    tide = smooth(0.72, 0.78, wet) * (1 - smooth(0.78, 0.84, wet))
+    paint = mix(paint, rgb(170, 144, 100), stain * 0.25)
+    paint = mix(paint, rgb(120, 94, 60), tide * 0.25)
     # Paint flaking along some board edges down to dark wood.
     flake = smooth(0.7, 0.8, fbm(size, 1.4, 104, (1, 9)) * 0.6 + bead * 0.5 + 0.25 * fbm(size, 0.5, 105))
     paint = mix(paint, rgb(70, 48, 30), flake * 0.85)

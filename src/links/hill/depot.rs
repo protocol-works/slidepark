@@ -8,6 +8,7 @@ use relic::prelude::*;
 use super::super::meshkit::{Batch, add_batch, tint};
 use super::glass::{OldGlass, add_glass, old_glass};
 use super::shapes::{Opening, arched_opening, indoors, ivy_run};
+use super::weather::Weather;
 use super::{DEPOT, Hour};
 use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult};
@@ -134,9 +135,11 @@ fn gables(p: &mut Parts) {
         let at = DEPOT + Vec3::X * (side * hx);
         let normal = Vec3::X * side;
         if side > 0.0 {
-            for (centre, width, half, spring) in
-                [(-4.75, 4.5, 1.55, 2.7), (0.0, 5.0, 2.2, 3.1), (4.75, 4.5, 1.55, 2.7)]
-            {
+            for (centre, width, half, spring) in [
+                (-4.75, 4.5, 1.55, 2.7),
+                (0.0, 5.0, 2.2, 3.1),
+                (4.75, 4.5, 1.55, 2.7),
+            ] {
                 arched_opening(
                     &mut p.brick,
                     &mut p.inside,
@@ -157,7 +160,10 @@ fn gables(p: &mut Parts) {
                     let a = std::f32::consts::PI * (i as f32 + 0.5) / 9.0;
                     let out = Vec3::new(0.0, a.sin(), -a.cos());
                     p.stone.cuboid(
-                        at + Vec3::Z * centre + Vec3::Y * spring + out * (half + 0.2) + normal * 0.03,
+                        at + Vec3::Z * centre
+                            + Vec3::Y * spring
+                            + out * (half + 0.2)
+                            + normal * 0.03,
                         Vec3::new(0.06, 0.2, half * 0.17),
                         Quat::from_rotation_x(a - std::f32::consts::FRAC_PI_2),
                     );
@@ -217,7 +223,8 @@ fn gables(p: &mut Parts) {
             );
             p.stone.beam(a, b, THICK + 0.2, 0.22);
         }
-        let mut ring = crate::assets::uv::cylinder_m(0.95, 0.16, 24, (0.0, std::f32::consts::TAU), false);
+        let mut ring =
+            crate::assets::uv::cylinder_m(0.95, 0.16, 24, (0.0, std::f32::consts::TAU), false);
         crate::assets::uv::box_project(&mut ring, Vec3::ONE);
         p.stone.append(
             &ring,
@@ -311,8 +318,10 @@ fn roof(p: &mut Parts) {
         }
         let q = |z: f32, y: f32| DEPOT + Vec3::new(x, y, z);
         let span = hz - THICK;
-        p.iron.beam(q(-span, EAVES - 0.3), q(span, EAVES - 0.3), 0.1, 0.16);
-        p.iron.beam(q(0.0, EAVES - 0.3), q(0.0, RIDGE - 0.15), 0.08, 0.08);
+        p.iron
+            .beam(q(-span, EAVES - 0.3), q(span, EAVES - 0.3), 0.1, 0.16);
+        p.iron
+            .beam(q(0.0, EAVES - 0.3), q(0.0, RIDGE - 0.15), 0.08, 0.08);
         for side in [-1.0_f32, 1.0] {
             p.iron.beam(
                 q(side * span, EAVES - 0.25),
@@ -329,7 +338,8 @@ fn roof(p: &mut Parts) {
         }
         for z in [-3.2_f32, 3.2] {
             p.iron.rod(q(z, EAVES - 0.3), q(z, EAVES - 1.25), 0.012, 6);
-            p.iron.cone(q(z, EAVES - 1.25), q(z, EAVES - 1.45), 0.05, 0.24, 14);
+            p.iron
+                .cone(q(z, EAVES - 1.25), q(z, EAVES - 1.45), 0.05, 0.24, 14);
         }
     }
 }
@@ -340,8 +350,18 @@ pub(super) fn add(
     ctx: &mut BuildCtx<'_>,
     hour: &Hour,
     ivy: &mut Batch,
+    weather: &mut Weather,
 ) -> BuildResult<()> {
     let (hx, hz) = DEPOT_HALF;
+    for side in [-1.0_f32, 1.0] {
+        let foot = DEPOT + Vec3::new(0.0, 0.0, side * (hz + 0.3));
+        weather.wall(
+            foot - Vec3::X * (side * hx),
+            foot + Vec3::X * (side * hx),
+            EAVES,
+            Vec3::Z * side,
+        );
+    }
     let mut p = Parts::default();
     long_walls(&mut p);
     gables(&mut p);
@@ -366,7 +386,7 @@ pub(super) fn add(
     let iron_inside = indoors(scene, iron, 0.3);
     add_batch(scene, p.brick, brick, "depot-walls", true);
     add_batch(scene, p.inside, inside, "depot-inside", true);
-    add_batch(scene, p.stone, concrete, "depot-stone", true);
+    add_batch(scene, p.stone, concrete, "depot-stone", false);
     add_batch(scene, p.roof, rust, "depot-roof", true);
     add_batch(scene, p.under, under, "depot-roof-inside", false);
     add_batch(scene, p.iron, iron_inside, "depot-iron", true);

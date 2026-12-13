@@ -247,7 +247,10 @@ pub(super) fn arched_opening(
         }
     };
     let x_at = |j: u32| o.centre - o.half + 2.0 * o.half * j as f32 / STEPS as f32;
-    for (offset, n, far) in [(Vec3::ZERO, normal, false), (-normal * thick, -normal, true)] {
+    for (offset, n, far) in [
+        (Vec3::ZERO, normal, false),
+        (-normal * thick, -normal, true),
+    ] {
         let batch = if far { &mut *inner } else { &mut *outer };
         let p = |x: f32, y: f32| at + offset + right * x + Vec3::Y * y;
         let mut panel = |x0: f32, x1: f32, y0: (f32, f32), y1: (f32, f32)| {
@@ -262,14 +265,29 @@ pub(super) fn arched_opening(
                 n,
             );
         };
-        panel(-width * 0.5, o.centre - o.half, (0.0, 0.0), (height, height));
+        panel(
+            -width * 0.5,
+            o.centre - o.half,
+            (0.0, 0.0),
+            (height, height),
+        );
         panel(o.centre + o.half, width * 0.5, (0.0, 0.0), (height, height));
         for i in 0..STEPS {
             let (x0, x1) = (x_at(i), x_at(i + 1));
-            panel(x0, x1, (top(x0).max(o.spring), top(x1).max(o.spring)), (height, height));
+            panel(
+                x0,
+                x1,
+                (top(x0).max(o.spring), top(x1).max(o.spring)),
+                (height, height),
+            );
         }
         if o.sill > 0.0 {
-            panel(o.centre - o.half, o.centre + o.half, (0.0, 0.0), (o.sill, o.sill));
+            panel(
+                o.centre - o.half,
+                o.centre + o.half,
+                (0.0, 0.0),
+                (o.sill, o.sill),
+            );
         }
     }
     // The reveal: jambs, the soffit of the arch and the sill.
@@ -329,7 +347,11 @@ pub(super) fn arched_opening(
 }
 
 /// `material` as it looks indoors: only `level` of the sky's light reaches it.
-pub(super) fn indoors(scene: &mut Scene, material: StandardMaterial, level: f32) -> StandardMaterial {
+pub(super) fn indoors(
+    scene: &mut Scene,
+    material: StandardMaterial,
+    level: f32,
+) -> StandardMaterial {
     let v = (level.clamp(0.0, 1.0) * 255.0) as u8;
     let shade = Texture2D::from_linear_rgba8(2, 2, [v, v, v, 255].repeat(4));
     material

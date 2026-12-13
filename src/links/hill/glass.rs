@@ -23,13 +23,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Dust scatters forward: a pane between the eye and the sun glows, the others stay dull.
     let behind = smoothstep(-0.05, 0.25, dot(normal, sun) * sign(dot(normal, -view)) * -1.0);
     let toward = max(dot(view, sun), 0.0);
-    let scatter = behind * (0.3 + 2.2 * pow(toward, 5.0) + 8.0 * pow(toward, 40.0)) * (1.0 - solid);
+    let scatter = behind * (0.06 + 0.22 * pow(toward, 6.0) + 2.5 * pow(toward, 48.0)) * (1.0 - solid)
+        * model.custom[5].w;
     // Solid parts are lit like any matt surface facing the viewer.
     if dot(normal, view) > 0.0 { normal = -normal; }
     let front = max(dot(normal, sun), 0.0) * solid * 0.6;
     let lit = dirt.rgb * model.custom[5].rgb * (model.custom[2].rgb + model.custom[1].rgb * (scatter + front));
     // The glass itself: sky at a glancing angle, and the sun where it mirrors into the eye.
-    let glance = pow(1.0 - abs(dot(normal, view)), 5.0) * (1.0 - solid);
+    let glance = pow(1.0 - abs(dot(normal, view)), 5.0) * (1.0 - solid) * model.custom[5].w;
     let mirrored = reflect(view, normal);
     let glint = pow(max(dot(mirrored, sun), 0.0), 220.0) * model.custom[4].z * (1.0 - solid);
     let cover = clamp(dirt.a * model.custom[0].w + model.custom[4].w * (1.0 - solid), 0.0, 1.0);
@@ -56,6 +57,9 @@ pub(in super::super) struct OldGlass {
     pub glint: f32,
     /// Tint of the dirt, linear.
     pub tint: [f32; 3],
+    /// How much the dirt glows against the sun and the glass mirrors the sky; `0` for a stain
+    /// on a solid wall.
+    pub glow: f32,
 }
 
 impl Default for OldGlass {
@@ -66,6 +70,7 @@ impl Default for OldGlass {
             film: 0.0,
             glint: 0.0,
             tint: [1.0, 1.0, 1.0],
+            glow: 1.0,
         }
     }
 }
@@ -84,7 +89,7 @@ pub(in super::super) fn old_glass(hour: &Hour, dirt: TextureId, look: OldGlass) 
         .with_uniform(2, [ambient[0], ambient[1], ambient[2], 0.0])
         .with_uniform(3, [sky[0], sky[1], sky[2], 0.0])
         .with_uniform(4, [look.tile[0], look.tile[1], look.glint, look.film])
-        .with_uniform(5, [look.tint[0], look.tint[1], look.tint[2], 0.0])
+        .with_uniform(5, [look.tint[0], look.tint[1], look.tint[2], look.glow])
         .with_texture(0, dirt)
         .transparent()
         .with_double_sided(true)

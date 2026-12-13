@@ -43,9 +43,9 @@ def glazing():
     colour = mix(rgb(120, 134, 110), rgb(176, 186, 164), fbm(size, 2.0, 24))
     colour = mix(colour, rgb(70, 92, 52), np.clip(creep, 0, 1) * 0.7)
     # Whitewashed or overgrown panes, and missing ones with a few shards left in the putty.
-    white = kind > 0.9
+    white = kind > 0.955
     colour = np.where(white[..., None], mix(rgb(170, 176, 160), rgb(206, 206, 190), fbm(size, 1.6, 25))[..., :], colour)
-    alpha = np.where(white, 0.8, alpha)
+    alpha = np.where(white, 0.62, alpha)
     gone = kind < 0.13
     shard = gone & (fbm(size, 1.8, 26) + 0.9 * np.maximum(np.abs(u - 0.5), np.abs(v - 0.5)) > 1.0)
     alpha = np.where(gone & ~shard, 0.0, alpha)

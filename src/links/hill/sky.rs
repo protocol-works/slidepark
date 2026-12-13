@@ -31,6 +31,9 @@ pub(in super::super) struct Hour {
     pub hemisphere: (u32, u32, f32),
     /// Strength of the image-based light.
     pub environment: f32,
+    /// Multiplier on the colour of grass and ground plants. A camera exposed for the inside of
+    /// a tram car needs it below one, or every sunlit bank burns out.
+    pub ground: f32,
 }
 
 /// Elevation of the sun in a panorama drawn with `lift`.
@@ -52,6 +55,7 @@ pub(in super::super) const GOLDEN: Hour = Hour {
     fog: (60.0, 900.0),
     hemisphere: (0xb4bcd4, 0x6c6046, 0.44),
     environment: 0.36,
+    ground: 1.0,
 };
 
 /// The last of the golden hour, the sun a hand above the ridge: the tram ride home.
@@ -65,7 +69,13 @@ pub(in super::super) const DUSK: Hour = Hour {
     fog: (55.0, 820.0),
     hemisphere: (0xb4b6cc, 0x70603f, 0.42),
     environment: 0.34,
+    ground: 0.7,
 };
+
+/// The engine hangs a cool, unshadowed studio fill light and a rim glow on a scene's
+/// environment strength. Outdoors both read as fake, so the scene's strength is set to this
+/// and the image-based light is scaled back up by as much.
+const ENGINE_FILL: f32 = 0.04;
 
 const DOME_WGSL: &str = r#"
 @fragment
@@ -200,10 +210,10 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     let panorama = ctx.assets.texture("links/hill_sky.jpg", TexKind::Color)?;
     scene.set_environment(Some(
         EnvironmentConfig::new(environment(&panorama, hour))
-            .with_intensity(hour.environment)
+            .with_intensity(hour.environment / ENGINE_FILL)
             .with_skybox(false),
     ));
-    scene.environment_intensity = 1.0;
+    scene.environment_intensity = ENGINE_FILL;
     scene.directional_light = DirectionalLight::new(hour.sun_dir, hour.sun_intensity)
         .with_color_hex(hour.sun_color)
         .with_csm(3, 130.0)

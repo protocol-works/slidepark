@@ -92,12 +92,8 @@ pub(super) fn brass(b: &mut Batches) {
         for k in 0..=6 {
             let z = (-BULKHEAD + BAY * k as f32).clamp(-BULKHEAD + 0.14, BULKHEAD - 0.14);
             let top = ceiling_height(x) - 0.04;
-            b.rails.rod(
-                Vec3::new(x, STRAP_RAIL, z),
-                Vec3::new(x, top, z),
-                0.008,
-                8,
-            );
+            b.rails
+                .rod(Vec3::new(x, STRAP_RAIL, z), Vec3::new(x, top, z), 0.008, 8);
             b.rails.cone(
                 Vec3::new(x, top - 0.03, z),
                 Vec3::new(x, top, z),
@@ -176,7 +172,7 @@ pub(super) fn add_lamps(scene: &mut Scene, car: NodeId) -> Vec<CarLight> {
         lights.push(CarLight {
             at: Vec3::new(0.0, FLOOR + 0.5, z),
             color: 0xffa868,
-            intensity: 0.45,
+            intensity: 0.8,
             range: 3.4,
         });
     }
@@ -190,7 +186,8 @@ fn strap(batch: &mut Batch, z: f32, seed: i32) {
     let lean = (hash2(seed, 2, 31) - 0.5) * 0.14;
     let length = 0.15 + hash2(seed, 3, 31) * 0.03;
     let turn = Quat::from_rotation_z(swing) * Quat::from_rotation_x(lean);
-    let point = |across: f32, down: f32| Vec3::new(0.0, 0.0, z) + turn * Vec3::new(across, -down, 0.0);
+    let point =
+        |across: f32, down: f32| Vec3::new(0.0, 0.0, z) + turn * Vec3::new(across, -down, 0.0);
     let width = turn * Vec3::Z;
     let collar: Vec<Vec3> = (0..=12)
         .map(|i| {
@@ -199,7 +196,13 @@ fn strap(batch: &mut Batch, z: f32, seed: i32) {
         })
         .collect();
     band(batch, &collar, width, 0.03, 0.005);
-    band(batch, &[point(0.0, 0.016), point(0.0, length)], width, 0.03, 0.009);
+    band(
+        batch,
+        &[point(0.0, 0.016), point(0.0, length)],
+        width,
+        0.03,
+        0.009,
+    );
     let hoop: Vec<Vec3> = (0..=30)
         .map(|i| {
             let a = i as f32 / 30.0 * TAU;

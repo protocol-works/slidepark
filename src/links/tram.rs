@@ -1,6 +1,9 @@
-//! The tram ride from the depot back up the hill to the observatory, at dusk: out of the dark
-//! shed, along the foggy valley floor, up the long curve through the trees with the park
-//! spread out on the right, and in under the observatory's stone arch.
+//! The tram ride from the depot back up the hill to the observatory, in the last of the golden
+//! hour. The line climbs the east flank so that everything is seen against the low sun: out
+//! of the dark shed through its doors, along the valley floor, up the long curve with the
+//! greenhouse and the slides across the meadow, and round the summit to the observatory's dome
+//! standing against the sunset. The passenger sits on the right-hand bench, looking across
+//! the car.
 
 mod car;
 
@@ -47,7 +50,9 @@ fn rail() -> &'static Rail {
 pub(super) fn add_track(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let rail = track_rail();
     let ballast = ctx.material(scene, "ballast", 2.0)?;
-    let timber = ctx.material(scene, "wood_boards", 1.0)?;
+    let timber = ctx
+        .material(scene, "hill_sleeper", 2.2)?
+        .with_uv_scale(1.0, 2.0);
     let steel = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.7);
 
     let mut bed = Batch::new();
@@ -105,7 +110,7 @@ pub(super) fn add_track(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResul
     rusty.color = [0.75, 0.62, 0.52];
     add_batch(scene, rails, rusty, "track-rails", true);
     let mut dark = timber;
-    dark.color = [0.3, 0.26, 0.23];
+    dark.color = [0.8, 0.76, 0.72];
     scene.add_instanced_mesh(
         InstancedMesh::from_matrices(
             Geometry::custom(crate::assets::uv::box_m(Vec3::new(2.15, 0.13, 0.24))),
@@ -146,7 +151,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         Shot::new(
             "cabin",
             at(0.55) + Vec3::Y * car::EYE_HEIGHT,
-            at(0.55) + rail.tangent(length * 0.55) * 4.0 + Vec3::new(-2.6, car::EYE_HEIGHT - 0.5, 1.0),
+            at(0.55)
+                + rail.tangent(length * 0.55) * 4.0
+                + Vec3::new(-2.6, car::EYE_HEIGHT - 0.5, 1.0),
         )
         .with_fov(64.0),
         Shot::new(
@@ -233,9 +240,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     };
 
     // Dust in the car: the beams through the windows should show, the air outside less so.
-    let mut post = hill::outdoor_look(0.86, 0.1);
-    post.light_shafts.max_distance = 16.0;
-    post.light_shafts.density = 0.03;
+    let mut post = hill::outdoor_look(0.86, 0.09);
+    post.light_shafts.max_distance = 7.0;
+    post.light_shafts.density = 0.06;
     post.ssao.enabled = true;
     post.ssao.radius = 0.4;
 
@@ -246,9 +253,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             gaze(0.0, 0.5, 0.0),
             gaze(0.06, 0.45, 0.0),
             gaze(0.16, 0.5, 0.0),
-            gaze(0.3, 1.45, 0.1),
-            gaze(0.42, 1.5, 0.1),
-            gaze(0.56, 2.25, 0.02),
+            gaze(0.38, 0.85, 0.08),
+            gaze(0.52, 0.85, 0.08),
+            gaze(0.6, 2.25, 0.02),
             gaze(0.7, 2.2, 0.02),
             gaze(0.8, 1.35, 0.12),
         ]),
@@ -264,7 +271,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
                 name: "valley-floor",
             },
             RideMark {
-                at: 0.36,
+                at: 0.5,
                 name: "the-park-through-the-window",
             },
             RideMark {

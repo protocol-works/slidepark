@@ -291,7 +291,7 @@ pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
         (
             b.varnish,
             ctx.material(scene, "tram_varnish", 0.9)?
-                .with_normal_scale(0.6),
+                .with_normal_scale(0.3),
             "tram-varnish",
             true,
         ),
