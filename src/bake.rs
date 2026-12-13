@@ -36,8 +36,8 @@ mod cache;
 use std::path::Path;
 
 use relic::core::{
-    AmbientCube, BakeSettings, Lightmap, LightmapBake, bake_irradiance_volume, bake_lightmaps,
-    generate_lightmap_uvs,
+    AmbientCube, BakeSettings, Lightmap, LightmapBake, LightmapFilter, bake_irradiance_volume,
+    bake_lightmaps, generate_lightmap_uvs,
 };
 use relic::prelude::*;
 
@@ -124,6 +124,8 @@ pub(crate) struct BakedLight {
     /// The atlas as sRGB-encoded RGBA8, scaled down by `intensity`.
     pub(crate) rgba: Vec<u8>,
     pub(crate) intensity: f32,
+    /// Whether the atlas is padded for [`LightmapFilter::Bicubic`] reads.
+    pub(crate) bicubic: bool,
     /// `(index into scene.meshes(), uv_scale, uv_offset)` per lightmapped mesh.
     pub(crate) placements: Vec<(u32, [f32; 2], [f32; 2])>,
     pub(crate) volume_min: [f32; 3],
@@ -368,6 +370,7 @@ fn trace(
         height: lightmaps.height(),
         rgba,
         intensity,
+        bicubic: lightmaps.filter() == LightmapFilter::Bicubic,
         placements,
         volume_min: volume_min.to_array(),
         volume_max: volume_max.to_array(),
@@ -414,7 +417,12 @@ fn apply(scene: &mut Scene, light: &BakedLight) {
                 mesh.lightmap = Some(
                     Lightmap::new(texture)
                         .with_uv_transform(*scale, *offset)
-                        .with_intensity(light.intensity),
+                        .with_intensity(light.intensity)
+                        .with_filter(if light.bicubic {
+                            LightmapFilter::Bicubic
+                        } else {
+                            LightmapFilter::Texture
+                        }),
                 );
             }
         }

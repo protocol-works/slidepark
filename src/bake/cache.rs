@@ -12,7 +12,7 @@ use super::BakedLight;
 use crate::zone::{BakedLights, BuildResult};
 
 /// Bump when the bake pipeline changes in a way that makes old cache files wrong.
-const PIPELINE_VERSION: u32 = 3;
+const PIPELINE_VERSION: u32 = 4;
 const MAGIC: &[u8; 8] = b"SLDPBAKE";
 
 /// 64-bit FNV-1a.
@@ -176,6 +176,7 @@ fn encode(light: &BakedLight) -> Vec<u8> {
     put_u32(&mut out, light.width);
     put_u32(&mut out, light.height);
     put_f32s(&mut out, &[light.intensity]);
+    put_u32(&mut out, u32::from(light.bicubic));
     put_u32(&mut out, light.placements.len() as u32);
     for (index, scale, offset) in &light.placements {
         put_u32(&mut out, *index);
@@ -240,6 +241,7 @@ pub(super) fn decode(bin: &[u8], atlas: Option<&[u8]>) -> Option<BakedLight> {
     }
     let (width, height) = (reader.u32()?, reader.u32()?);
     let intensity = reader.f32()?;
+    let bicubic = reader.u32()? != 0;
     let mut placements = Vec::new();
     for _ in 0..reader.u32()? {
         placements.push((reader.u32()?, reader.f32s::<2>()?, reader.f32s::<2>()?));
@@ -269,6 +271,7 @@ pub(super) fn decode(bin: &[u8], atlas: Option<&[u8]>) -> Option<BakedLight> {
         height,
         rgba,
         intensity,
+        bicubic,
         placements,
         volume_min,
         volume_max,
