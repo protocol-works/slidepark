@@ -10,19 +10,24 @@ use relic::prelude::*;
 fn sconce(glass: &mut Kit, brass: &mut Kit, at: Vec3, normal: Vec3, skew: f32) {
     let rot = Quat::from_rotation_arc(Vec3::Z, normal) * Quat::from_rotation_z(skew);
     let put = |kit: &mut Kit, c: Vec3, size: Vec3| kit.cuboid_rot(at + rot * c, size, rot);
-    put(glass, Vec3::new(0.0, 0.0, 0.07), Vec3::new(0.11, 0.62, 0.1));
-    for s in [-1.0_f32, 1.0] {
-        put(
-            glass,
-            Vec3::new(s * 0.1, -0.06, 0.055),
-            Vec3::new(0.09, 0.46, 0.075),
-        );
-        put(
-            glass,
-            Vec3::new(s * 0.185, -0.12, 0.04),
-            Vec3::new(0.08, 0.3, 0.05),
+    // Three reeded glass drums stepping up the wall, each on a brass collar.
+    let out = at + normal * 0.03;
+    for (y, r, h) in [
+        (-0.36_f32, 0.15_f32, 0.25_f32),
+        (-0.09, 0.112, 0.22),
+        (0.15, 0.076, 0.2),
+    ] {
+        glass.drum(out + rot * Vec3::Y * y, r, r, h, 24);
+        brass.drum(
+            out + rot * Vec3::Y * (y - 0.025),
+            r + 0.014,
+            r + 0.014,
+            0.03,
+            24,
         );
     }
+    brass.drum(out + rot * Vec3::Y * 0.35, 0.085, 0.02, 0.07, 20);
+    brass.drum(out + rot * Vec3::Y * -0.47, 0.06, 0.165, 0.09, 24);
     put(
         brass,
         Vec3::new(0.0, -0.05, 0.012),
@@ -81,7 +86,7 @@ pub(super) fn sconces(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> 
         if alight {
             set.baked.points.push(PointLight::new(
                 at + normal * 0.45 + Vec3::Y * 0.1,
-                0xffa24e,
+                0xffc07a,
                 1.5,
                 7.5,
             ));

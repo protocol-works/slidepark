@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::meshkit::{Kit, hash, shash};
 use super::shell::PILASTERS;
-use super::{BALCONY, FALL, HW, RISE, Set, Z_BACK, floor_y};
+use super::{FALL, HW, Set, floor_y};
 use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -30,8 +30,6 @@ fn decal(kit: &mut Kit, at: Vec3, size: Vec2, normal: Vec3, flip: bool) {
 
 pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let mut stains = [Kit::new(), Kit::new(), Kit::new()];
-    let mut brick = Kit::new();
-    let mut lath = Kit::new();
     for sgn in [-1.0_f32, 1.0] {
         let normal = Vec3::X * -sgn;
         for (bay, pair) in PILASTERS.windows(2).enumerate() {
@@ -62,37 +60,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
                     hash(id, 215) < 0.5,
                 );
             }
-            // In most bays a patch of plaster has dropped off the wall behind the panel.
-            let pick = hash(id, 220);
-            if pick < 0.78 {
-                let size = 1.15 + hash(id, 221) * 0.6;
-                let at = Vec3::new(
-                    sgn * (HW - 0.036),
-                    y0 + size * 0.5 + hash(id, 222) * (y1 - y0 - size),
-                    z0 + size * 0.5 + hash(id, 223) * (z1 - z0 - size),
-                );
-                let kit = if pick < 0.42 { &mut brick } else { &mut lath };
-                decal(kit, at, Vec2::splat(size), normal, hash(id, 224) < 0.5);
-            }
         }
     }
-    // The back wall under the balcony.
-    let mid = (RISE + 1.4 + BALCONY.1) * 0.5;
-    decal(
-        &mut lath,
-        Vec3::new(1.1, mid, Z_BACK - 0.012),
-        Vec2::splat(1.9),
-        Vec3::NEG_Z,
-        false,
-    );
-    decal(
-        &mut brick,
-        Vec3::new(-1.6, mid - 0.2, Z_BACK - 0.012),
-        Vec2::splat(1.6),
-        Vec3::NEG_Z,
-        true,
-    );
-
     for (k, kit) in stains.into_iter().enumerate() {
         let map = ctx.texture(
             &mut set.scene,
@@ -114,22 +83,6 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             set.probe_lit.push(node);
         }
     }
-    for (kit, file, name) in [
-        (brick, "patch_brick.png", "bare-brick"),
-        (lath, "patch_lath.png", "bare-lath"),
-    ] {
-        let map = ctx.texture(&mut set.scene, file, TexKind::Color)?;
-        let material = StandardMaterial::new([0.8, 0.8, 0.8], 0.0, 0.9)
-            .with_rim(0.0)
-            .with_albedo_map(map)
-            .with_alpha_cutoff(0.5);
-        for node in kit.add(&mut set.scene, material, name) {
-            if let Some(mut n) = set.scene.node_mut_by_id(node) {
-                n.set_cast_shadow(false);
-            }
-        }
-    }
-
     pieces(set);
     Ok(())
 }

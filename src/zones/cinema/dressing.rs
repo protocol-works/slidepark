@@ -309,18 +309,7 @@ fn hangings(set: &mut Set) {
             prev = next;
         }
     }
-    // The pendant: a chain and three stepped drums.
-    let hang = Vec3::new(-0.05, CEIL, -3.36);
-    dark.rod(hang, hang - Vec3::Y * 2.05, 0.012, 5);
     let nodes = dark.add(&mut set.scene, plain(0x15130f, 0.7), "cables");
-    set.probe_lit.extend(nodes);
-    let mut lamp = Kit::new();
-    let low = hang - Vec3::Y * 2.75;
-    lamp.drum(low + Vec3::Y * 0.5, 0.14, 0.1, 0.2, 16);
-    lamp.drum(low + Vec3::Y * 0.3, 0.3, 0.3, 0.2, 20);
-    lamp.drum(low + Vec3::Y * 0.12, 0.42, 0.42, 0.18, 24);
-    lamp.drum(low, 0.24, 0.3, 0.12, 20);
-    let nodes = lamp.add(&mut set.scene, set.mats.brass, "pendant");
     set.probe_lit.extend(nodes);
 }
 

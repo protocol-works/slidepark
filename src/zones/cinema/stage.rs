@@ -34,6 +34,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
     stage_floor(set);
     let image = screen(set, ctx)?;
     curtains(set);
+    wings(set);
     super::slide::build(set, ctx)?;
     Ok(image)
 }
@@ -162,22 +163,6 @@ fn stage_floor(set: &mut Set) {
     }
     wood.add(&mut set.scene, set.mats.wood, "stage-front");
 
-    let mut hoods = Kit::new();
-    for i in 0..11 {
-        if hash(i, 71) < 0.2 {
-            continue;
-        }
-        let x = -3.0 + i as f32 * 0.6;
-        hoods.cuboid_rot(
-            c(x, STAGE_Y + 0.09, Z_APRON + 0.12),
-            Vec3::new(0.3, 0.17, 0.16),
-            Quat::from_rotation_y(shash(i, 72) * 0.15) * Quat::from_rotation_x(shash(i, 73) * 0.1),
-        );
-    }
-    for node in hoods.add(&mut set.scene, set.mats.rust, "footlights") {
-        set.probe_lit.push(node);
-    }
-
     // Brick stage house.
     let mut brick = Kit::new();
     brick.quad(
@@ -260,61 +245,6 @@ fn screen(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
         .with_cast_shadow(false),
     );
 
-    // Evening light through a split in the scene dock door behind the screen: it shows
-    // through the tears and rims their edges.
-    let mut leak = Kit::new();
-    {
-        let (x, w, y0, y1) = (4.15_f32, 0.04_f32, 1.4_f32, 5.3_f32);
-        leak.quad(
-            [
-                c(x - w, y0, Z_STAGE_BACK + 0.03),
-                c(x + w, y0, Z_STAGE_BACK + 0.03),
-                c(x + w * 0.4, y1, Z_STAGE_BACK + 0.03),
-                c(x - w * 0.6, y1, Z_STAGE_BACK + 0.03),
-            ],
-            Vec3::Z,
-        );
-        set.baked.rects.push(RectAreaLight::look_at(
-            c(x, (y0 + y1) * 0.5, Z_STAGE_BACK + 0.06),
-            c(x, (y0 + y1) * 0.5, SCREEN.z),
-            0xffb060,
-            14.0,
-            w * 2.0,
-            y1 - y0,
-        ));
-    }
-    // The stage house wall behind, catching that light.
-    let bricks = ctx.texture(&mut set.scene, "brick_albedo.jpg", TexKind::Color)?;
-    let mut lit_wall = Kit::new();
-    let z = Z_STAGE_BACK + 0.02;
-    lit_wall.quad_uv(
-        [
-            c(-hw - 0.4, STAGE_Y, z),
-            c(hw + 0.4, STAGE_Y, z),
-            c(hw + 0.4, SCREEN.y + hh + 0.3, z),
-            c(-hw - 0.4, SCREEN.y + hh + 0.3, z),
-        ],
-        [[0.0, 3.0], [5.2, 3.0], [5.2, 0.0], [0.0, 0.0]],
-        Vec3::Z,
-    );
-    let nodes = lit_wall.add(
-        &mut set.scene,
-        StandardMaterial::new([1.0, 0.72, 0.45], 0.0, 1.0)
-            .with_rim(0.0)
-            .with_albedo_map(black)
-            .with_emissive_map(bricks),
-        "dock-wall",
-    );
-    set.glow(nodes.iter().copied(), 0.55);
-    set.probe_lit.extend(nodes);
-    let nodes = leak.add(
-        &mut set.scene,
-        StandardMaterial::emissive_hex(0xffc27a, 0.0).with_rim(0.0),
-        "dock-door-leak",
-    );
-    set.glow(nodes.iter().copied(), 9.0);
-    set.probe_lit.extend(nodes);
-
     // Black masking around the screen and its rusted tube frame on two legs.
     let mut mask = Kit::new();
     let (y0, y1) = (SCREEN.y - hh, SCREEN.y + hh);
@@ -363,6 +293,114 @@ fn screen(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
         c(hw + 0.6, y1, SCREEN.z + 0.1),
     ));
     Ok(image)
+}
+
+/// What is left in the wings: scenery flats against the walls, a ladder, the rope lines of
+/// the fly system on their pin rail, sandbags.
+fn wings(set: &mut Set) {
+    let c = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    let mut canvas = Kit::new();
+    let mut timber = Kit::new();
+    let mut rope = Kit::new();
+    for (k, (x, z, w, h, lean, yaw)) in [
+        (-6.55_f32, -9.2_f32, 1.5_f32, 3.6_f32, 0.1_f32, 1.5_f32),
+        (-6.3, -9.0, 1.2, 3.1, 0.16, 1.42),
+        (-5.9, -10.7, 1.8, 3.9, 0.08, 0.05),
+        (6.5, -9.6, 1.4, 3.4, -0.12, 1.55),
+        (5.6, -10.72, 1.6, 2.9, 0.07, -0.04),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-lean);
+        let base = c(x, STAGE_Y, z);
+        canvas.cuboid_rot(base + rot * Vec3::Y * h * 0.5, Vec3::new(w, h, 0.012), rot);
+        // The frame and its braces on the back of the flat.
+        for (at, size) in [
+            (
+                Vec3::new(-w * 0.5 + 0.035, h * 0.5, -0.03),
+                Vec3::new(0.07, h, 0.03),
+            ),
+            (
+                Vec3::new(w * 0.5 - 0.035, h * 0.5, -0.03),
+                Vec3::new(0.07, h, 0.03),
+            ),
+            (Vec3::new(0.0, 0.035, -0.03), Vec3::new(w, 0.07, 0.03)),
+            (Vec3::new(0.0, h - 0.035, -0.03), Vec3::new(w, 0.07, 0.03)),
+            (
+                Vec3::new(0.0, h * (0.4 + 0.1 * hash(k as u32, 260)), -0.03),
+                Vec3::new(w, 0.06, 0.03),
+            ),
+        ] {
+            timber.cuboid_rot(base + rot * at, size, rot);
+        }
+    }
+    // A ladder against the back wall.
+    let (foot, top) = (c(-4.9, STAGE_Y, -10.1), c(-4.9, STAGE_Y + 4.4, -10.92));
+    for dx in [-0.22_f32, 0.22] {
+        timber.rod(foot + Vec3::X * dx, top + Vec3::X * dx, 0.028, 6);
+    }
+    for r in 1..15 {
+        let p = foot.lerp(top, r as f32 / 15.0);
+        timber.rod(p - Vec3::X * 0.22, p + Vec3::X * 0.22, 0.016, 6);
+    }
+    // Pin rails on both sides with their lines running up into the flies.
+    for sgn in [-1.0_f32, 1.0] {
+        let x = sgn * (HW - 0.35);
+        timber.span(
+            c(x - 0.06, STAGE_Y + 0.95, -10.6),
+            c(x + 0.06, STAGE_Y + 1.05, -8.0),
+        );
+        for z in [-10.5_f32, -9.3, -8.1] {
+            timber.span(
+                c(x - 0.05, STAGE_Y, z - 0.05),
+                c(x + 0.05, STAGE_Y + 0.95, z + 0.05),
+            );
+        }
+        for k in 0..11_u32 {
+            let id = k + if sgn > 0.0 { 20 } else { 0 };
+            let z = -10.4 + k as f32 * 0.22;
+            let sway = shash(id, 261) * 0.25;
+            if hash(id, 262) < 0.2 {
+                // A line that let go hangs in a heap of loops.
+                rope.rod(
+                    c(x, STAGE_Y + 1.0, z),
+                    c(x - sgn * 0.2, STAGE_Y + 0.05, z + sway),
+                    0.011,
+                    5,
+                );
+                continue;
+            }
+            rope.rod(
+                c(x, STAGE_Y + 1.0, z),
+                c(x - sgn * (0.5 + hash(id, 263) * 1.8), CEIL + 1.4, z + sway),
+                0.011,
+                5,
+            );
+            if hash(id, 264) < 0.4 {
+                timber.drum(c(x - sgn * 0.12, STAGE_Y + 0.02, z), 0.11, 0.08, 0.32, 10);
+            }
+        }
+    }
+    canvas.add(
+        &mut set.scene,
+        set.mats.concrete.with_color_hex(0xb8ac98),
+        "wing-flats",
+    );
+    timber.add(
+        &mut set.scene,
+        set.mats.wood.with_color_hex(0xb8a488),
+        "wing-timber",
+    );
+    for node in rope.add(&mut set.scene, plain(0x6a5c44, 0.95), "fly-lines") {
+        set.probe_lit.push(node);
+    }
+    // A little of the picture's light and the evening leak into the wings.
+    for sgn in [-1.0_f32, 1.0] {
+        set.baked
+            .points
+            .push(PointLight::new(c(sgn * 5.5, 3.4, -9.2), 0xa8b4c8, 1.1, 6.5));
+    }
 }
 
 /// A hanging curtain between `x.0` and `x.1`. `cloth` is the width of fabric gathered into
