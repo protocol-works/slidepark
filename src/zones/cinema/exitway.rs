@@ -1,6 +1,6 @@
 //! The side exit: the doorway and its lobby, the coral slide mouth and the EXIT sign.
 
-use super::meshkit::{Kit, tube};
+use super::meshkit::{Kit, TubeSkin, pipe, tube};
 use super::shell::DOOR;
 use super::stage::TUBE_RADIUS;
 use super::{DOOR_Z, HW, Set, plain};
@@ -180,58 +180,67 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     // down the hill. Out there the low sun is on it, so the far sections glow through their
     // dirt while the near ones are lit only by the room.
     let mouth = c(-HW - 0.25, 1.0, DOOR_Z);
-    let skin = ctx.texture(&mut set.scene, "tube_coral_albedo.jpg", TexKind::Color)?;
-    let wear = ctx.texture(&mut set.scene, "tube_roughness.jpg", TexKind::Data)?;
-    let shine = ctx.texture(&mut set.scene, "tube_coral_glow.jpg", TexKind::Color)?;
-    let around = 1.0 / (std::f32::consts::TAU * TUBE_RADIUS);
+    const CORAL: u32 = 0xe07a5f;
+    let skin = TubeSkin::load(&mut set.scene, ctx)?;
     let run = |s: f32| {
         let d = (s - 2.3).max(0.0);
         mouth + Vec3::new(-s, -0.09 * d * d, -0.07 * d * d)
     };
-    let glows = [0.0_f32, 0.02, 0.08, 0.2, 0.36, 0.5, 0.6, 0.6];
+    let facing = |s: f32| Quat::from_rotation_arc(Vec3::Z, (run(s + 0.05) - run(s)).normalize());
     let mut steel = Kit::new();
-    let mut seams = Kit::new();
-    for (i, glow) in glows.into_iter().enumerate() {
-        let s0 = i as f32;
-        let points: Vec<Vec3> = (0..=6).map(|k| run(s0 + k as f32 / 6.0)).collect();
-        let shade = if i % 2 == 0 { 0.9 } else { 0.74 };
+    let mut flanges = Kit::new();
+    for (i, glow) in [0.0_f32, 0.07, 0.24, 0.36].into_iter().enumerate() {
+        let s0 = i as f32 * 2.0;
+        let points: Vec<Vec3> = (0..=10).map(|k| run(s0 + k as f32 / 5.0)).collect();
         let node = set.add_probe_lit(
             Mesh::new(
-                Geometry::custom(tube(&points, TUBE_RADIUS, 48)),
-                StandardMaterial::new([shade, shade, shade], 0.0, 1.0)
-                    .with_rim(0.0)
-                    .with_albedo_map(skin)
-                    .with_roughness_map(wear)
-                    .with_emissive_map(shine)
-                    .with_uv_scale(around, around)
-                    .with_uv_offset(0.0, i as f32 * 0.29)
-                    .with_clearcoat(0.15, 0.5)
-                    .with_double_sided(true),
+                Geometry::custom(pipe(&points, TUBE_RADIUS, 56)),
+                skin.wall(CORAL, i as u32 + 7, 2.0),
             )
             .with_name("coral-slide")
             .with_cast_shadow(false),
         );
         set.glow([node], glow);
-        let at = run(s0);
-        let facing = Quat::from_rotation_arc(Vec3::Z, (run(s0 + 0.05) - at).normalize());
+        for (s, fat) in [(s0, 0.05), (s0 + 0.06, 0.05), (s0 + 1.0, 0.028)] {
+            flanges.append(
+                &relic::core::torus_mesh(TUBE_RADIUS + fat * 0.8, fat, 10, 72),
+                Mat4::from_rotation_translation(facing(s), run(s)),
+                true,
+            );
+        }
+        // Inside, each joint shows as a dark gasket with a line of silt behind it.
         steel.append(
-            &relic::core::torus_mesh(TUBE_RADIUS + 0.035, 0.045, 10, 64),
-            Mat4::from_rotation_translation(facing, at),
-            true,
-        );
-        // The joint between two sections shows inside as a dark gasket.
-        seams.append(
-            &relic::core::torus_mesh(TUBE_RADIUS - 0.006, 0.012, 6, 64),
-            Mat4::from_rotation_translation(facing, at + facing * Vec3::Z * 0.012),
+            &relic::core::torus_mesh(TUBE_RADIUS - 0.008, 0.014, 6, 72),
+            Mat4::from_rotation_translation(facing(s0), run(s0 + 0.03)),
             true,
         );
     }
-    for node in seams.add(&mut set.scene, plain(0x2a1c16, 0.8), "coral-seams") {
-        if let Some(mut n) = set.scene.node_mut_by_id(node) {
-            n.set_cast_shadow(false);
-        }
+    for node in flanges.add(&mut set.scene, skin.painted(CORAL), "coral-flanges") {
         set.probe_lit.push(node);
     }
+    // The steel sleeve through the lobby wall, and the start bar riders swung in from.
+    let collar: Vec<Vec3> = (0..=4).map(|k| run(2.05 + 0.14 * k as f32)).collect();
+    set.add_probe_lit(
+        Mesh::new(
+            Geometry::custom(tube(&collar, TUBE_RADIUS + 0.03, 56)),
+            set.mats.rust.with_double_sided(true),
+        )
+        .with_name("coral-sleeve"),
+    );
+    for z in [DOOR_Z - 0.9, DOOR_Z + 0.9] {
+        steel.rod(
+            c(mouth.x + 0.2, 0.0, z),
+            c(mouth.x + 0.2, 2.0, z),
+            0.024,
+            10,
+        );
+    }
+    steel.rod(
+        c(mouth.x + 0.2, 1.98, DOOR_Z - 0.9),
+        c(mouth.x + 0.2, 1.98, DOOR_Z + 0.9),
+        0.024,
+        10,
+    );
     // A cradle under the lip.
     steel.span(
         c(mouth.x - 0.25, 0.0, DOOR_Z - 0.7),

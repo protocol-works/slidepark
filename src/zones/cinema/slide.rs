@@ -5,54 +5,61 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::meshkit::{Kit, hash, shash, tube};
+use super::meshkit::{Kit, TubeSkin, hash, pipe, shash, sheet, tube};
 use super::stage::{TUBE_RADIUS, tube_point};
 use super::{HW, OPEN, STAGE_Y, Set, Z_PROS, plain};
-use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult, Collider};
 
 /// The teal slide: faded plastic sections on steel hoops, through a breach in the right wall
 /// and down onto a crash mat on the stage.
 pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     const SECTIONS: u32 = 5;
-    // Decades of dust on top, runs of dirty water down the sides and silt along the bottom.
-    let skin = ctx.texture(&mut set.scene, "tube_teal_albedo.jpg", TexKind::Color)?;
-    let wear = ctx.texture(&mut set.scene, "tube_roughness.jpg", TexKind::Data)?;
-    let around = 1.0 / (TAU * TUBE_RADIUS);
-    let plastic = |shade: f32, slip: f32| {
-        StandardMaterial::new([shade, shade, shade * 0.97], 0.0, 1.0)
-            .with_rim(0.0)
-            .with_albedo_map(skin)
-            .with_roughness_map(wear)
-            .with_uv_scale(around, around)
-            .with_uv_offset(0.0, slip)
-            .with_clearcoat(0.12, 0.55)
-            .with_double_sided(true)
-    };
+    const TEAL: u32 = 0x5f9e96;
+    let skin = TubeSkin::load(&mut set.scene, ctx)?;
+    let length: f32 = (0..40)
+        .map(|k| (tube_point((k + 1) as f32 / 40.0) - tube_point(k as f32 / 40.0)).length())
+        .sum::<f32>()
+        / SECTIONS as f32;
+    let mut flanges = Kit::new();
     let mut steel = Kit::new();
     for i in 0..SECTIONS {
         let (t0, t1) = (i as f32 / SECTIONS as f32, (i + 1) as f32 / SECTIONS as f32);
         let points: Vec<Vec3> = (0..=8)
             .map(|k| tube_point(t0 + (t1 - t0) * k as f32 / 8.0))
             .collect();
-        let shade = if i % 2 == 0 { 0.6 } else { 0.74 };
         set.add_probe_lit(
             Mesh::new(
-                Geometry::custom(tube(&points, TUBE_RADIUS, 44)),
-                plastic(shade, i as f32 * 0.37),
+                Geometry::custom(pipe(&points, TUBE_RADIUS, 48)),
+                skin.wall(TEAL, i, length),
             )
             .with_name("teal-slide")
             .with_cast_shadow(false),
         );
-        // A hoop at each joint.
-        let at = tube_point(t1);
-        let tangent = (tube_point((t1 + 0.01).min(1.0)) - tube_point(t1 - 0.01)).normalize();
-        steel.append(
-            &relic::core::torus_mesh(TUBE_RADIUS + 0.035, 0.045, 10, 48),
-            Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Z, tangent), at),
-            true,
-        );
+        // A pair of bolted flanges at each joint, and a stiffening rib mid-section.
+        for (t, fat) in [(t1, 0.05), (t1 - 0.012, 0.05), ((t0 + t1) * 0.5, 0.028)] {
+            let at = tube_point(t);
+            let tangent = (tube_point((t + 0.01).min(1.0)) - tube_point(t - 0.01)).normalize();
+            flanges.append(
+                &relic::core::torus_mesh(TUBE_RADIUS + fat * 0.8, fat, 10, 72),
+                Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Z, tangent), at),
+                true,
+            );
+        }
     }
+    for node in flanges.add(&mut set.scene, skin.painted(TEAL), "slide-flanges") {
+        set.probe_lit.push(node);
+    }
+    // The riveted steel sleeve the tube comes through the wall in.
+    let collar: Vec<Vec3> = (0..=5)
+        .map(|k| tube_point(0.17 + 0.13 * k as f32 / 5.0))
+        .collect();
+    set.add_probe_lit(
+        Mesh::new(
+            Geometry::custom(tube(&collar, TUBE_RADIUS + 0.03, 48)),
+            set.mats.rust.with_double_sided(true),
+        )
+        .with_name("slide-sleeve"),
+    );
     // The dark inside, a little way up from the open end.
     let plug_at = tube_point(0.45);
     let plug_dir = (tube_point(0.46) - tube_point(0.44)).normalize();
@@ -150,15 +157,35 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
 
     // The crash mat the slide ends on, two thick and knocked askew.
     let mut mat = Kit::new();
-    mat.cuboid_rot(
-        Vec3::new(2.1, STAGE_Y + 0.09, -8.55),
-        Vec3::new(2.5, 0.18, 1.8),
-        Quat::from_rotation_y(0.5),
+    let pad = |seed: u32| {
+        sheet(22, 16, move |u, v| {
+            let (a, b) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
+            // A stuffed vinyl pad: rounded over at the edges, quilted, sagging where it split.
+            let edge = (1.0 - a.powi(8)) * (1.0 - b.powi(8));
+            let quilt = ((a * 9.4).cos() * (b * 6.3).cos()).abs().powf(0.35);
+            let slump = 0.03 * ((a * 2.3 + seed as f32).sin() + (b * 3.1).cos());
+            (
+                Vec3::new(
+                    a * 1.25,
+                    edge.powf(0.25) * (0.15 + 0.035 * quilt + slump),
+                    -b * 0.9,
+                ),
+                [u * 2.5, v * 1.8],
+            )
+        })
+    };
+    mat.append(
+        &pad(1),
+        Mat4::from_rotation_translation(Quat::from_rotation_y(0.5), Vec3::new(2.1, STAGE_Y, -8.55)),
+        false,
     );
-    mat.cuboid_rot(
-        Vec3::new(2.2, STAGE_Y + 0.27, -8.5),
-        Vec3::new(2.4, 0.18, 1.7),
-        Quat::from_rotation_y(0.62),
+    mat.append(
+        &pad(2),
+        Mat4::from_rotation_translation(
+            Quat::from_rotation_y(0.62) * Quat::from_rotation_z(0.03),
+            Vec3::new(2.2, STAGE_Y + 0.17, -8.5),
+        ),
+        false,
     );
     mat.add(&mut set.scene, set.mats.mat, "crash-mat");
     set.colliders.push(Collider::cuboid_yaw(
@@ -175,8 +202,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     // The slide carries a little of the evening in with it.
     set.baked.points.push(PointLight::new(
         centre + Vec3::new(-0.9, -0.3, 0.2),
-        0x7fd8c8,
-        1.6,
+        0xd8d4c8,
+        0.9,
         6.0,
     ));
     Ok(())

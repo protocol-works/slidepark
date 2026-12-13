@@ -249,3 +249,90 @@ pub fn tube(points: &[Vec3], radius: f32, segments: u32) -> MeshData {
     }
     mesh
 }
+
+/// Like [`tube`], but with `u` running along the tube in metres and `v` once around it, the
+/// layout the ride's tube wall textures are drawn for.
+pub fn pipe(points: &[Vec3], radius: f32, segments: u32) -> MeshData {
+    let mut mesh = tube(points, radius, segments);
+    for vertex in &mut mesh.vertices {
+        let [around, along] = vertex.uv;
+        vertex.uv = [along, around / (radius * std::f32::consts::TAU)];
+    }
+    mesh
+}
+
+/// An sRGB colour as linear RGB scaled by `gain`.
+pub fn tint(hex: u32, gain: f32) -> [f32; 3] {
+    let c = |shift: u32| (((hex >> shift) & 0xff) as f32 / 255.0).powf(2.2) * gain;
+    [c(16), c(8), c(0)]
+}
+
+/// The weathered fibreglass and chipped paint the ride's tubes are made of, shared with the
+/// slides outside so the ends in this room match them.
+pub struct TubeSkin {
+    walls: [(TextureId, TextureId); 2],
+    bump: TextureId,
+    paint: (TextureId, TextureId),
+}
+
+impl TubeSkin {
+    /// Loads the ride's tube textures.
+    pub fn load(
+        scene: &mut Scene,
+        ctx: &mut crate::zone::BuildCtx<'_>,
+    ) -> crate::zone::BuildResult<Self> {
+        use crate::assets::{TexKind, register};
+        let mut load = |file: &str, kind| -> crate::zone::BuildResult<TextureId> {
+            let texture = ctx.assets.texture(&format!("links/{file}"), kind)?;
+            Ok(register(scene, &texture))
+        };
+        let walls = [
+            (
+                load("tube_wall_derelict_albedo.jpg", TexKind::Color)?,
+                load("tube_wall_derelict_roughness.jpg", TexKind::Data)?,
+            ),
+            (
+                load("tube_wall_worn_albedo.jpg", TexKind::Color)?,
+                load("tube_wall_worn_roughness.jpg", TexKind::Data)?,
+            ),
+        ];
+        let paint = (
+            load("tube_paint_albedo.jpg", TexKind::Color)?,
+            load("tube_paint_roughness.jpg", TexKind::Data)?,
+        );
+        let bump = ctx
+            .assets
+            .normal_from_height("links/plastic_grime_height.jpg", 1.2)?;
+        let bump = register(scene, &bump);
+        Ok(Self { walls, bump, paint })
+    }
+
+    /// The wall of section `index`, `length` metres long, in plastic of colour `hex`.
+    pub fn wall(&self, hex: u32, index: u32, length: f32) -> StandardMaterial {
+        let map = self.walls[usize::from(index % 3 == 1)];
+        let fade = 0.36 + 0.2 * hash(index, 250);
+        StandardMaterial::new(tint(hex, fade), 0.0, 0.9)
+            .with_rim(0.0)
+            .with_albedo_map(map.0)
+            .with_roughness_map(map.1)
+            .with_emissive_map(map.0)
+            .with_emissive(0.0)
+            .with_normal_map(self.bump)
+            .with_normal_scale(0.4)
+            .with_uv_scale(
+                1.0 / (2.0 * length),
+                if index.is_multiple_of(2) { 1.0 } else { -1.0 },
+            )
+            .with_uv_offset(0.5 * (index % 2) as f32, hash(index, 251))
+            .with_double_sided(true)
+    }
+
+    /// Steel painted to match the plastic once and chipped back to rust: the flanges.
+    pub fn painted(&self, hex: u32) -> StandardMaterial {
+        StandardMaterial::new(tint(hex, 0.5), 0.0, 1.0)
+            .with_rim(0.0)
+            .with_albedo_map(self.paint.0)
+            .with_roughness_map(self.paint.1)
+            .with_uv_scale(1.7, 1.7)
+    }
+}

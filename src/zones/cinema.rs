@@ -7,6 +7,7 @@
 //! is `y = 0` at the front and rises towards the back.
 
 mod balcony;
+mod bays;
 mod decay;
 mod dressing;
 mod exitway;
@@ -190,7 +191,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x000000);
 
     let mats = Mats {
-        plaster: material(ctx, &mut scene, "plaster", 3.2)?.with_color_hex(0xc2ccd8),
+        plaster: material(ctx, &mut scene, "plaster", 3.2)?.with_color_hex(0xb4c6dc),
         panel: material(ctx, &mut scene, "panel", 3.0)?,
         wood: material(ctx, &mut scene, "wood", 1.5)?.with_color_hex(0xb0a090),
         boards: material(ctx, &mut scene, "boards", 2.0)?,
@@ -234,7 +235,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // and lit by the per-frame hook: their bounce off one small bright patch is the noisiest
     // thing a lightmap can hold, so smooth baked panels stand in for it.
     let spot = set.scene.add_spot_light(
-        SpotLight::look_at(LENS, SCREEN, 0xfff0dc, 0.0, 16.0, 0.19)
+        SpotLight::look_at(LENS, SCREEN, 0xfff0dc, 0.0, 23.0, 0.19)
             .with_angles(0.05, 0.19)
             .with_cast_shadow(true),
     );
@@ -256,7 +257,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // What little daylight the roof void and the cracked ceiling let down: a cool, even fill
     // that keeps the stalls readable.
     set.baked.rects.push(
-        RectAreaLight::new(Vec3::new(0.0, 7.6, 0.5), 0x8ea2c8, 0.6, 10.0, 13.0)
+        RectAreaLight::new(Vec3::new(0.0, 7.6, 0.5), 0x9eaccc, 1.2, 10.0, 13.0)
             .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
     );
     set.baked.rects.push(
@@ -267,9 +268,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // The lamps under the balcony front throw a little light down the backs of the rows.
     set.baked.rects.push(RectAreaLight::look_at(
         Vec3::new(0.0, BALCONY.1 - 0.1, BALCONY.0 - 0.3),
-        Vec3::new(0.0, 0.2, -3.0),
+        Vec3::new(0.0, 0.6, 0.5),
         0xffc890,
-        2.2,
+        5.0,
         9.0,
         0.5,
     ));
@@ -321,7 +322,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         spot,
         spot_intensity: 230.0,
         sun,
-        sun_intensity: 800.0,
+        sun_intensity: 1500.0,
         image_glow: 1.9,
         lens_glow: 40.0,
         glows,
@@ -351,16 +352,16 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_fov(50.0),
         Shot::new(
             "proscenium",
-            Vec3::new(-5.9, 1.7, -3.6),
-            Vec3::new(1.5, 6.2, -7.6),
+            Vec3::new(-0.1, floor_y(-1.6) + 1.64, -1.6),
+            Vec3::new(1.3, 3.5, -9.5),
         )
-        .with_fov(58.0),
+        .with_fov(70.0),
         Shot::new(
-            "ceiling-leak",
-            Vec3::new(-6.2, floor_y(3.4) + 1.62, 3.4),
-            Vec3::new(-2.8, 8.2, -0.5),
+            "sun-shaft",
+            Vec3::new(0.35, floor_y(4.3) + 1.64, 4.3),
+            Vec3::new(-2.7, 1.9, 0.0),
         )
-        .with_fov(72.0),
+        .with_fov(66.0),
         Shot::new(
             "exit",
             Vec3::new(-2.6, 1.6, -4.9),
@@ -385,18 +386,19 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::LookAt(Vec3::new(1.6, 3.4, 8.0)),
         Step::Shot("from-stage"),
         Step::WalkTo(Vec3::new(-4.2, 0.0, -4.85)),
-        Step::LookAt(Vec3::new(1.5, 6.4, -7.6)),
-        Step::Shot("proscenium"),
         Step::WalkTo(Vec3::new(0.0, 0.0, -4.8)),
+        Step::WalkTo(aisle(-1.6)),
+        Step::LookAt(Vec3::new(1.3, 3.5, -9.5)),
+        Step::Shot("proscenium"),
+        Step::WalkTo(aisle(4.3)),
+        Step::LookAt(Vec3::new(-2.7, 1.9, 0.0)),
+        Step::Shot("sun-shaft"),
         Step::WalkTo(aisle(5.6)),
         Step::LookAt(Vec3::new(0.5, 3.6, -8.0)),
         Step::Wait(0.4),
         Step::Shot("stalls-wide"),
         Step::WalkTo(aisle(9.3)),
         Step::WalkTo(Vec3::new(-6.2, back_y, 9.2)),
-        Step::WalkTo(Vec3::new(-6.2, floor_y(3.4), 3.4)),
-        Step::LookAt(Vec3::new(-2.8, 8.8, -0.4)),
-        Step::Shot("ceiling-leak"),
         Step::WalkTo(Vec3::new(-6.2, 0.0, -4.1)),
         Step::WalkTo(Vec3::new(-4.5, 0.0, -4.6)),
         Step::LookAt(mouth + Vec3::Y * 0.35),

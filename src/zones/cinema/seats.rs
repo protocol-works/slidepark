@@ -127,6 +127,12 @@ fn standard_mesh() -> MeshData {
         Vec3::new(0.026, 0.5, 0.06),
         Quat::from_rotation_x(RECLINE),
     );
+    kit.into_meshes().remove(0)
+}
+
+fn armrest_mesh() -> MeshData {
+    let x = -PITCH * 0.5;
+    let mut kit = Kit::new();
     kit.rod(Vec3::new(x, 0.63, -0.2), Vec3::new(x, 0.63, 0.16), 0.03, 10);
     kit.cuboid(Vec3::new(x, 0.615, -0.02), Vec3::new(0.05, 0.03, 0.34));
     kit.into_meshes().remove(0)
@@ -136,6 +142,9 @@ pub(super) fn build(set: &mut Set) {
     let mut backs = Vec::new();
     let mut cushions = Vec::new();
     let mut standards = Vec::new();
+    let mut arms = Vec::new();
+    let mut rips = Vec::new();
+    let mut stuffing = Vec::new();
     let mut tints = Vec::new();
     let mut occluders = Kit::new();
 
@@ -182,17 +191,37 @@ pub(super) fn build(set: &mut Set) {
                 } else {
                     shash(id, 5) * 0.045
                 };
-                backs.push(place(
+                // Some backs were unbolted and carried off; some upholstery has split and
+                // let its horsehair out.
+                let back = place(
                     base,
                     BACK_PIVOT,
                     Quat::from_rotation_x(lean) * Quat::from_rotation_z(twist),
-                ));
+                );
+                let back_gone = !wreck && hash(id, 40) < 0.11;
+                if !back_gone {
+                    backs.push(back);
+                    if hash(id, 42) < 0.1 {
+                        let at = Vec3::new(shash(id, 43) * 0.1, 0.14 + hash(id, 44) * 0.2, -0.047);
+                        let turn = Quat::from_rotation_z(shash(id, 45) * 0.6);
+                        rips.push(back * Mat4::from_rotation_translation(turn, at));
+                        stuffing.push(
+                            back * Mat4::from_rotation_translation(
+                                turn,
+                                at + Vec3::new(0.01, 0.03, -0.004),
+                            ),
+                        );
+                    }
+                }
                 let tip = match hash(id, 6) {
                     h if h < 0.2 => 0.02 + hash(id, 7) * 0.25,
                     h if h < 0.26 => -0.5 - hash(id, 7) * 0.5,
                     h if h < 0.4 => TIPPED - 0.1 - hash(id, 7) * 0.5,
                     _ => TIPPED + shash(id, 7) * 0.05,
                 };
+                if hash(id, 41) < 0.09 {
+                    continue;
+                }
                 cushions.push(place(
                     base,
                     SEAT_PIVOT,
@@ -218,7 +247,11 @@ pub(super) fn build(set: &mut Set) {
                 let right = i < PER_BLOCK && present[i as usize];
                 if left || right || hash(block * 16 + i, 11) < 0.6 {
                     let edge = side * (BLOCK_X + PITCH * i as f32);
-                    standards.push(Mat4::from_translation(Vec3::new(edge + PITCH * 0.5, y, z)));
+                    let at = Mat4::from_translation(Vec3::new(edge + PITCH * 0.5, y, z));
+                    standards.push(at);
+                    if hash(block * 16 + i, 46) < 0.76 {
+                        arms.push(at);
+                    }
                 }
             }
             if !upstairs {
@@ -281,6 +314,26 @@ pub(super) fn build(set: &mut Set) {
     set.scene.add_instanced_mesh(
         InstancedMesh::from_matrices(Geometry::custom(standard_mesh()), iron, standards)
             .with_name("seat-standards"),
+    );
+    set.scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(Geometry::custom(armrest_mesh()), shell, arms)
+            .with_name("seat-armrests"),
+    );
+    set.scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(
+            Geometry::custom(pillow(0.1, 0.24, 0.5, 0.012, 0.0, 0.004)),
+            super::plain(0x1c0c0a, 1.0),
+            rips,
+        )
+        .with_name("seat-rips"),
+    );
+    set.scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(
+            Geometry::custom(pillow(0.04, 0.11, 0.7, 0.04, 0.0, 0.006)),
+            super::plain(0x7c6c50, 1.0),
+            stuffing,
+        )
+        .with_name("seat-stuffing"),
     );
     // Instanced meshes take no part in the bake, so plain slabs hidden inside the seat backs
     // stand in for them: they shadow the floor and stop light passing through the rows.
