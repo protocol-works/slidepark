@@ -7,12 +7,14 @@ use crate::hud::theme::{DRIFT, GLIDE, GLIDE_EXIT, SETTLE, SETTLE_EXIT};
 use crate::app::shell::Shell;
 use crate::hud::model::HudLive;
 use crate::hud::theme::{
-    Halo, body, brass, cream, enamel, ink, key_cap, label, plate_shadow, rule, sign, verdigris,
+    Halo, body, brass, cap, cream, enamel, ink, label, plate_shadow, rule, sign, verdigris,
 };
 
 /// The title overlay: the prompt and the credits line, low in the frame so the logo in the
-/// scene keeps the middle. It fades with the game's title fade.
-pub fn title(prompt: &'static str, live: &HudLive) -> El {
+/// scene keeps the middle. It fades with the game's title fade. With `pad` the prompt names
+/// the controller's button instead of the game's "Press Enter".
+pub fn title(prompt: &'static str, live: &HudLive, pad: bool) -> El {
+    let prompt = if pad { "Press A" } else { prompt };
     let prompt_line = row()
         .items_center()
         .gap(16.0)
@@ -74,6 +76,21 @@ const CONTROLS: [(&[&str], &str); 11] = [
     (&["F5"], "Start again"),
 ];
 
+/// The same list for a game controller (Xbox names), shown when it was used last.
+const PAD_CONTROLS: [(&[&str], &str); 11] = [
+    (&["LS"], "Walk, click to run"),
+    (&["RS"], "Look"),
+    (&["LT"], "Run"),
+    (&["Y"], "Jump"),
+    (&["A"], "Use, pick up, ride (hold to turn)"),
+    (&["B"], "Put down"),
+    (&["RT"], "Throw"),
+    (&["X"], "Torch"),
+    (&["D-PAD ↑"], "Puzzle hints"),
+    (&["D-PAD ↓"], "Sound"),
+    (&["VIEW"], "Render statistics"),
+];
+
 /// A button on the pause panel. `primary` is the one Return presses.
 fn button(key: &'static str, words: &'static str, primary: bool) -> El {
     let face = row()
@@ -110,15 +127,21 @@ fn button(key: &'static str, words: &'static str, primary: bool) -> El {
     }
 }
 
-/// The pause panel: the controls, Resume and Quit, over the live scene, blurred and dimmed.
-pub fn pause() -> El {
-    let controls = col().gap(9.0).children(CONTROLS.iter().map(|(keys, what)| {
+/// The pause panel: the controls (the controller's with `pad`), Resume and Quit, over the live
+/// scene, blurred and dimmed.
+pub fn pause(pad: bool) -> El {
+    let list = if pad { &PAD_CONTROLS } else { &CONTROLS };
+    let controls = col().gap(9.0).children(list.iter().map(|(keys, what)| {
         row()
             .h(24.0)
             .items_center()
             .justify_between()
             .child(text(*what).font(body(14.0, 450.0)).color(cream(0.92)))
-            .child(row().gap(5.0).children(keys.iter().map(|key| key_cap(key))))
+            .child(
+                row()
+                    .gap(5.0)
+                    .children(keys.iter().map(|key| cap(key, pad))),
+            )
     }));
     let panel = col()
         .key("pause-panel")
@@ -170,7 +193,7 @@ pub fn pause() -> El {
                         .justify_center()
                         .items_center()
                         .gap(8.0)
-                        .child(key_cap("ESC"))
+                        .child(cap(if pad { "B" } else { "ESC" }, pad))
                         .child(
                             text("returns to the park")
                                 .font(body(12.0, 420.0))

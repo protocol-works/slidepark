@@ -137,6 +137,46 @@ pub fn key_cap(legend: &str) -> El {
         )
 }
 
+/// A game controller's button: the key cap's enamel and rim, but round (a pill for a longer
+/// legend such as "RT"), so a button never reads as a key.
+pub fn pad_button(legend: &str) -> El {
+    let wide = legend.chars().count() > 1;
+    row()
+        .h(24.0)
+        .min_w(24.0)
+        .px(if wide { 9.0 } else { 0.0 })
+        .center()
+        .radius(12.0)
+        .fill(cream(0.96))
+        .border(1.0, brass(0.9))
+        .box_shadow(Shadow {
+            y: 2.0,
+            blur: 0.0,
+            color: ink(0.7),
+            ..Shadow::default()
+        })
+        .child(
+            text(legend)
+                .font(
+                    TextStyle::new(if wide { 10.5 } else { 12.5 }, 700.0).tracking(if wide {
+                        0.9
+                    } else {
+                        0.0
+                    }),
+                )
+                .color(enamel(1.0)),
+        )
+}
+
+/// A key cap, or with `pad` a controller button.
+pub fn cap(legend: &str, pad: bool) -> El {
+    if pad {
+        pad_button(legend)
+    } else {
+        key_cap(legend)
+    }
+}
+
 /// A small brass caption above a block ("OBJECTIVE").
 pub fn caption(words: &str) -> El {
     text(words).font(label(10.5)).color(brass(0.95)).halo()

@@ -46,6 +46,10 @@ Press Enter or click to start, and click the window to capture the mouse.
 | F5 | start again, from the title |
 | Esc | pause and release the mouse |
 
+A game controller (Xbox layout) works too: left stick walks (click it or hold LT to run), right
+stick looks, A uses (hold to turn a valve), B puts down, RT throws, X is the flashlight, Y jumps,
+Start pauses, View shows render statistics, D-pad up and down toggle puzzle hints and sound.
+
 ## Headless
 
 Every mode below renders without a window and writes PNGs:

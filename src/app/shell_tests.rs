@@ -150,3 +150,48 @@ fn the_view_is_not_rebuilt_while_nothing_on_the_hud_changes() {
         "two seconds of play rebuilt the view"
     );
 }
+
+fn pad(rt: &mut Runtime<Shell>, buttons: &[crate::app::pad::PadButton], left: [f32; 2]) {
+    rt.state.pad.now = crate::app::pad::PadState {
+        left,
+        right: [0.0; 2],
+        buttons: buttons.iter().fold(0, |bits, b| bits | *b as u16),
+    };
+    rt.frame(FRAME);
+}
+
+#[test]
+fn the_controller_starts_walks_pauses_and_switches_the_glyphs() {
+    use crate::app::pad::PadButton::{A, B, Start};
+    let mut rt = runtime();
+    pad(&mut rt, &[A], [0.0; 2]);
+    assert!(
+        rt.state.overlays.pad,
+        "the HUD now shows the controller's buttons"
+    );
+    pad(&mut rt, &[], [0.0; 2]);
+    run(&mut rt, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
+    assert_eq!(rt.state.hud().phase, Phase::Playing, "A leaves the title");
+
+    let from = rt.state.game().player().eye();
+    rt.state.pad.now.left = [0.0, 1.0];
+    run(&mut rt, 1.0);
+    let walked = rt.state.game().player().eye().distance(from);
+    assert!(walked > 1.0, "one second of stick walked {walked} m");
+    pad(&mut rt, &[], [0.0; 2]);
+
+    pad(&mut rt, &[Start], [0.0; 2]);
+    run(&mut rt, 0.5);
+    assert!(rt.state.overlays.paused && rt.find("pause-panel").is_some());
+    pad(&mut rt, &[], [0.0; 2]);
+    pad(&mut rt, &[B], [0.0; 2]);
+    run(&mut rt, 0.5);
+    assert!(!rt.state.overlays.paused, "B resumes");
+
+    rt.key(typed("w"));
+    rt.frame(FRAME);
+    assert!(
+        !rt.state.overlays.pad,
+        "a key switches the HUD back to keys"
+    );
+}

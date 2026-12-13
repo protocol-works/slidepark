@@ -2,10 +2,13 @@
 //!
 //! Rune delivers keys as they happen; the game wants one [`Input`] per tick. [`Controls`]
 //! remembers what is held and collects the edges and mouse motion that arrived since the last
-//! tick. It knows nothing about Rune beyond the key names, so it is tested directly.
+//! tick. A game controller adds held levels (sticks, held buttons) through [`Controls::set_pad`]
+//! and edges through the same calls the keyboard and mouse use. It knows nothing about Rune
+//! beyond the key names, so it is tested directly.
 
 use rune::{Key, KeyEvent, PhysicalKeyCode};
 
+use crate::app::stick::Look;
 use crate::input::Input;
 
 /// Radians of turn per point of raw mouse motion.
@@ -80,6 +83,19 @@ impl GameKey {
     }
 }
 
+/// What a game controller holds, as last read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PadHeld {
+    /// Movement `[strafe, forward]`, each `-1..=1`, already past the walk dead zone.
+    pub walk: [f32; 2],
+    /// The raw look stick, `+x` right and `+y` up; shaped per tick by [`Look`].
+    pub look: [f32; 2],
+    /// Sprint is held (or latched by a click of the walk stick).
+    pub sprint: bool,
+    /// The use button is held.
+    pub interact: bool,
+}
+
 /// What is held, and what happened since the last tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Controls {
@@ -92,6 +108,12 @@ pub struct Controls {
     interact_key: bool,
     /// The left mouse button is down.
     interact_button: bool,
+    /// The game controller's held state.
+    pad: PadHeld,
+    /// The look stick's response between ticks.
+    look: Look,
+    /// The reticle is on something usable: the look stick slows down.
+    on_target: bool,
     /// Edges and mouse motion gathered since the last tick.
     pending: Input,
 }
@@ -139,6 +161,21 @@ impl Controls {
         self.pending.throw = true;
     }
 
+    /// The game controller's held state, read once per frame.
+    pub fn set_pad(&mut self, held: PadHeld) {
+        self.pad = held;
+    }
+
+    /// The game controller's use button went down: an E press.
+    pub fn pad_interact(&mut self) {
+        self.pending.interact = true;
+    }
+
+    /// Whether the reticle is on something usable, for the look stick's aim assist.
+    pub fn set_on_target(&mut self, on_target: bool) {
+        self.on_target = on_target;
+    }
+
     /// Enter was pressed, or the window was clicked, at the title.
     pub fn start(&mut self) {
         self.pending.start = true;
@@ -149,14 +186,18 @@ impl Controls {
         *self = Self::default();
     }
 
-    /// The input for the next tick. Edges and mouse motion are handed out once.
-    pub fn tick(&mut self) -> Input {
+    /// The input for the next tick of `dt` seconds. Edges and mouse motion are handed out once;
+    /// the look stick turns by its rate times `dt`.
+    pub fn tick(&mut self, dt: f32) -> Input {
         let axis = |plus: bool, minus: bool| f32::from(u8::from(plus)) - f32::from(u8::from(minus));
+        let [stick_yaw, stick_pitch] = self.look.step(self.pad.look, self.on_target, dt);
         let input = Input {
-            forward: axis(self.forward, self.back),
-            strafe: axis(self.right, self.left),
-            sprint: self.sprint,
-            interact_held: self.interact_key || self.interact_button,
+            forward: (axis(self.forward, self.back) + self.pad.walk[1]).clamp(-1.0, 1.0),
+            strafe: (axis(self.right, self.left) + self.pad.walk[0]).clamp(-1.0, 1.0),
+            look_yaw: self.pending.look_yaw + stick_yaw,
+            look_pitch: self.pending.look_pitch + stick_pitch,
+            sprint: self.sprint || self.pad.sprint,
+            interact_held: self.interact_key || self.interact_button || self.pad.interact,
             ..self.pending
         };
         self.pending = Input::default();
@@ -168,6 +209,8 @@ impl Controls {
 mod tests {
     use super::*;
 
+    const DT: f32 = 1.0 / 120.0;
+
     #[test]
     fn held_keys_are_levels_and_presses_are_single_edges() {
         let mut controls = Controls::default();
@@ -176,34 +219,34 @@ mod tests {
         controls.key(GameKey::Interact, true, false);
         controls.key(GameKey::Interact, true, true); // auto-repeat
         controls.set_sprint(true);
-        let first = controls.tick();
+        let first = controls.tick(DT);
         assert_eq!((first.forward, first.strafe), (1.0, -1.0));
         assert!(first.sprint && first.interact && first.interact_held);
-        let second = controls.tick();
+        let second = controls.tick(DT);
         assert_eq!(second.forward, 1.0, "W is still held");
         assert!(!second.interact, "E was one press");
         assert!(second.interact_held, "but it is still down");
         controls.key(GameKey::Interact, false, false);
         controls.primary_button(true);
-        let third = controls.tick();
+        let third = controls.tick(DT);
         assert!(
             third.interact && third.interact_held,
             "a click is a second E"
         );
         controls.primary_button(false);
         controls.secondary_button();
-        let fourth = controls.tick();
+        let fourth = controls.tick(DT);
         assert!(!fourth.interact_held && fourth.throw);
         controls.key(GameKey::Forward, false, false);
         controls.key(GameKey::Back, true, false);
-        assert_eq!(controls.tick().forward, -1.0);
+        assert_eq!(controls.tick(DT).forward, -1.0);
     }
 
     #[test]
     fn a_repeat_without_a_press_is_not_an_edge() {
         let mut controls = Controls::default();
         controls.key(GameKey::Jump, true, true);
-        assert!(!controls.tick().jump);
+        assert!(!controls.tick(DT).jump);
     }
 
     #[test]
@@ -211,13 +254,13 @@ mod tests {
         let mut controls = Controls::default();
         controls.look(10.0, 0.0);
         controls.look(10.0, -5.0);
-        let input = controls.tick();
+        let input = controls.tick(DT);
         assert!(
             (input.look_yaw + 20.0 * MOUSE_SENSITIVITY).abs() < 1e-6,
             "right turns right"
         );
         assert!(input.look_pitch > 0.0, "up looks up");
-        assert_eq!(controls.tick().look_yaw, 0.0);
+        assert_eq!(controls.tick(DT).look_yaw, 0.0);
     }
 
     #[test]
@@ -226,7 +269,41 @@ mod tests {
         controls.key(GameKey::Forward, true, false);
         controls.key(GameKey::Start, true, false);
         controls.release_all();
-        assert_eq!(controls.tick(), Input::default());
+        assert_eq!(controls.tick(DT), Input::default());
+    }
+
+    #[test]
+    fn the_pad_walks_turns_and_holds_alongside_the_keys() {
+        let mut controls = Controls::default();
+        controls.set_pad(PadHeld {
+            walk: [0.0, 0.5],
+            look: [0.8, 0.0],
+            sprint: true,
+            interact: true,
+        });
+        controls.key(GameKey::Forward, true, false);
+        let input = controls.tick(DT);
+        assert_eq!(
+            input.forward, 1.0,
+            "W and the stick together stay within one"
+        );
+        assert!(input.look_yaw < 0.0 && input.sprint && input.interact_held);
+        assert!(!input.interact, "holding is not pressing");
+        controls.pad_interact();
+        assert!(controls.tick(DT).interact);
+        // On a target the same stick turns slower.
+        let free = controls.tick(DT).look_yaw;
+        controls.set_on_target(true);
+        for _ in 0..60 {
+            controls.tick(DT);
+        }
+        assert!(controls.tick(DT).look_yaw.abs() < free.abs() * 0.6);
+        controls.release_all();
+        assert_eq!(
+            controls.tick(DT),
+            Input::default(),
+            "letting go lets go of the pad too"
+        );
     }
 
     #[test]

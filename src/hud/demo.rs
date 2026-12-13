@@ -179,10 +179,45 @@ pub fn stages() -> Vec<Stage> {
     let mut depot = playing(3, "Find the tram back up the hill");
     depot.puzzles = puzzles([3, 3, 3, 0], 3, [true, true, true, false]);
     depot.carrying = Some("Fuse");
-    let mut s = stage("11-paused", depot, 3, 0, 7.5);
+    let mut s = stage("11-paused", depot.clone(), 3, 0, 7.5);
     s.overlays.paused = true;
     s.overlays.stats = true;
     out.push(s);
+
+    // The same moments after the game controller was used: its buttons replace the keys.
+    let pad = |mut s: Stage| {
+        s.overlays.pad = true;
+        s
+    };
+    let title = out[0].hud.clone();
+    out.push(pad(stage("pad-1-title", title, 0, 0, 1.4)));
+    // Long enough for the arrival card, which coming back from the title brings, to leave.
+    let mut pick_up = arrival.clone();
+    pick_up.prompt = Some(prompt("Pick up", "handwheel"));
+    let mut s = stage("pad-2-prompt", pick_up, 0, 1, 7.0);
+    s.target = Some(TargetLabel {
+        name: "HANDWHEEL",
+        note: "",
+    });
+    out.push(pad(s));
+    let mut s = stage("pad-3-carrying-hold", holding, 0, 2, 1.6);
+    s.target = Some(TargetLabel {
+        name: "SLUICE VALVE",
+        note: "Hold to turn",
+    });
+    out.push(pad(s));
+    let mut depot_clip = depot;
+    depot_clip.prompt = Some(prompt("Fit fuse in", "clip"));
+    out.push(pad(stage(
+        "pad-4-carrying-prompt",
+        depot_clip.clone(),
+        3,
+        1,
+        7.5,
+    )));
+    let mut s = stage("pad-5-paused", depot_clip, 3, 0, 1.6);
+    s.overlays.paused = true;
+    out.push(pad(s));
     out
 }
 
@@ -204,6 +239,8 @@ mod tests {
         assert!(any(&|s| s.target.is_some()));
         assert!(any(&|s| s.overlays.stats));
         assert!(any(&|s| s.overlays.paused));
+        assert!(any(&|s| s.overlays.pad && s.overlays.paused));
+        assert!(any(&|s| s.overlays.pad && s.hud.phase == Phase::Title));
         let mut names: Vec<_> = stages.iter().map(|s| s.name).collect();
         names.dedup();
         assert_eq!(names.len(), stages.len(), "stage names are file names");

@@ -7,7 +7,7 @@ use crate::hud::theme::{DRIFT, DRIFT_EXIT, GLIDE, GLIDE_EXIT};
 
 use crate::hud::model::{HudLive, PromptView, ToastView};
 use crate::hud::theme::{
-    Halo, body, brass, caption, cream, enamel, ink, key_cap, plate, rule, sign, verdigris,
+    Halo, body, brass, cap, caption, cream, enamel, ink, plate, rule, sign, verdigris,
 };
 use crate::hud_state::ZONE_COUNT;
 
@@ -80,13 +80,14 @@ pub fn reticle(prompt: Option<PromptView>) -> El {
     mark
 }
 
-/// The prompt beside the reticle: key cap, verb and object, or why the action is not possible.
-pub fn prompt(prompt: PromptView, live: &HudLive) -> El {
+/// The prompt beside the reticle: key cap (or with `pad` the controller's A), verb and object,
+/// or why the action is not possible.
+pub fn prompt(prompt: PromptView, live: &HudLive, pad: bool) -> El {
     let line = if prompt.available {
         row()
             .items_center()
             .gap(9.0)
-            .child(key_cap("E"))
+            .child(cap(if pad { "A" } else { "E" }, pad))
             .child(
                 text(prompt.verb)
                     .font(body(16.0, 650.0))
@@ -250,8 +251,9 @@ pub fn toasts(toasts: &[ToastView]) -> El {
         }))
 }
 
-/// The chip naming the carried object, with the key that puts it down.
-pub fn carried(item: &'static str) -> El {
+/// The chip naming the carried object, with the key (or with `pad` the button) that puts it
+/// down.
+pub fn carried(item: &'static str, pad: bool) -> El {
     plate()
         .key("carried")
         .transition(Transition::offset(-14.0, 0.0).combined(Transition::opacity()))
@@ -283,7 +285,7 @@ pub fn carried(item: &'static str) -> El {
                     row()
                         .items_center()
                         .gap(7.0)
-                        .child(key_cap("Q"))
+                        .child(cap(if pad { "B" } else { "Q" }, pad))
                         .child(text("Drop").font(body(13.0, 450.0)).color(cream(0.8))),
                 ),
         )
