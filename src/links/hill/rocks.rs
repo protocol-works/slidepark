@@ -66,7 +66,8 @@ pub(super) fn add_rocks(
                     matrices,
                 )
                 .with_name("rocks")
-                .with_pickable(false),
+                .with_pickable(false)
+                .with_cast_shadow(false),
             );
         }
     }

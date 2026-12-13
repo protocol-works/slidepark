@@ -18,3 +18,7 @@ Every file here was generated for this project; nothing was downloaded.
   `tools/hill_textures.py`.
 - `hill_spray_albedo.png`: leafy branch ends cut from `shrub_albedo.png` by `tools/hill_textures.py spray`.
 - `hill_seedgrass_albedo.png`, `hill_umbel_albedo.png`, `hill_board_albedo.jpg`: drawn by `tools/hill_textures.py` (`seedgrass`, `umbel`, `board`); the notice board's park name is invented.
+- `veg_*`, `hill_gravel_*`: the hillside's vegetation and paths (leaf sprays, boughs and bark of
+  each tree, meadow plants, whole distant trees, closed canopy from above,
+  path gravel), drawn leaf by leaf by `tools/veg_textures.py`
+  (`python3 assets/links/tools/veg_textures.py assets/links [names]`).
