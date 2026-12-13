@@ -9,7 +9,7 @@ use rune::{Align, El, Live, Transition, col, el, row, text};
 
 use crate::hud::theme::{GLIDE, GLIDE_EXIT};
 
-use crate::hud::model::{HudLive, TargetLabel};
+use crate::hud::model::{HudLive, MARKERS, TargetLabel};
 use crate::hud::theme::{Halo, body, brass, cream, enamel, figures, ink, label, verdigris};
 use crate::hud_state::ZONE_COUNT;
 
@@ -96,8 +96,12 @@ pub fn exit_marker(to: usize, live: &HudLive) -> El {
     )
 }
 
-/// The label over the fixture under the reticle.
-pub fn target_label(target: TargetLabel, live: &HudLive) -> El {
+/// Keys of the label slots: a label keeps its slot while it stays up.
+const MARKER_KEYS: [&str; MARKERS] = ["pin-mark-0", "pin-mark-1", "pin-mark-2"];
+
+/// The label pinned over a puzzle thing, in label slot `slot`.
+pub fn target_label(slot: usize, target: TargetLabel, live: &HudLive) -> El {
+    let slot = slot.min(MARKERS - 1);
     let mut plate = row()
         .h(30.0)
         .px(12.0)
@@ -114,9 +118,9 @@ pub fn target_label(target: TargetLabel, live: &HudLive) -> El {
             .child(text(target.note).font(body(12.5, 450.0)).color(brass(1.0)));
     }
     pinned(
-        "pin-target",
-        &live.target_at,
-        &live.target_alpha,
+        MARKER_KEYS[slot],
+        &live.marker_at[slot],
+        &live.marker_alpha[slot],
         6.0,
         col().items_center().child(plate).child(tick(30.0)).child(
             el().size(5.0, 5.0)

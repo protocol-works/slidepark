@@ -4,11 +4,6 @@
 //! and updates it in place (`Game::hud()` hands out a reference); the HUD only reads it.
 //! The shape is stable: fields are added, never renamed.
 
-#![allow(
-    dead_code,
-    reason = "read by the HUD, which lives on another branch until the merge"
-)]
-
 /// Number of zones (and so of puzzles) in the park.
 pub const ZONE_COUNT: usize = 4;
 /// Most toasts kept at once; older ones are dropped first.

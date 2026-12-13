@@ -133,22 +133,11 @@ pub fn app(shell: Shell) -> App<Shell> {
 }
 
 /// Opens the window and runs until it closes. `size` caps the pixels the scene renders at.
-pub fn run(
-    game: Game,
-    size: (u32, u32),
-    auto_quit: Option<f32>,
-    vsync: bool,
-    skip_title: bool,
-) -> BuildResult<()> {
-    let shell = Shell::play(game, size, auto_quit);
-    app(if skip_title {
-        shell.without_title()
-    } else {
-        shell
-    })
-    .vsync(vsync)
-    // Rune reads its own flags from the process arguments; slidepark's are already parsed.
-    .args(Vec::new())
-    .try_run()
-    .map_err(Into::into)
+pub fn run(game: Game, size: (u32, u32), auto_quit: Option<f32>, vsync: bool) -> BuildResult<()> {
+    app(Shell::play(game, size, auto_quit))
+        .vsync(vsync)
+        // Rune reads its own flags from the process arguments; slidepark's are already parsed.
+        .args(Vec::new())
+        .try_run()
+        .map_err(Into::into)
 }

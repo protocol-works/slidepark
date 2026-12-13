@@ -12,7 +12,6 @@ pub mod field;
 pub mod model;
 pub mod overlay;
 pub mod pins;
-pub mod source;
 pub mod stats;
 pub mod strip;
 pub mod theme;
@@ -58,8 +57,10 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         if let Some(to) = model.exit_to {
             layer = layer.child(pins::exit_marker(to, live));
         }
-        if let Some(target) = model.target {
-            layer = layer.child(pins::target_label(target, live));
+        for (slot, marker) in model.markers.iter().enumerate() {
+            if let Some(label) = *marker {
+                layer = layer.child(pins::target_label(slot, label, live));
+            }
         }
     }
 

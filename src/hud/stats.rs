@@ -48,6 +48,8 @@ pub fn plate_view(live: &HudLive) -> El {
     plate()
         .key("stats")
         .w(WIDTH)
+        // A scene label passing behind the plate must not read through its figures.
+        .backdrop_blur(10.0)
         .transition(Transition::offset(0.0, -10.0).combined(Transition::opacity()))
         .transition_motion(GLIDE, GLIDE_EXIT)
         .child(

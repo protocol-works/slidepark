@@ -6,8 +6,11 @@
 
 use std::path::Path;
 
+use relic::prelude::Vec3;
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
+use rune::{Key, KeyEvent};
 
+use crate::app::controls::MOUSE_SENSITIVITY;
 use crate::app::playthrough::{Playthrough, Route, TICK};
 use crate::app::shell::{Shell, Staged};
 use crate::app::window;
@@ -128,5 +131,89 @@ pub fn tour(world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> {
             stepper.state().meter.view_builds.get()
         );
     }
+    live(&mut stepper, out)
+}
+
+/// Turns the player, through the same mouse path the window uses, to look `yaw_offset`
+/// radians to the left of `target`.
+fn aim(shell: &mut Shell, target: Vec3, yaw_offset: f32) {
+    let player = shell.game().player();
+    let to = (target - player.eye()).normalize_or_zero();
+    let yaw = (-to.x).atan2(-to.z) + yaw_offset;
+    let pitch = to.y.clamp(-1.0, 1.0).asin();
+    let turn = (yaw - player.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+    shell.controls.look(
+        -turn / MOUSE_SENSITIVITY,
+        -(pitch - player.pitch) / MOUSE_SENSITIVITY,
+    );
+}
+
+/// The second half of the tour: the real game, no staging. The camera pans across the first
+/// puzzle thing still waiting in the zone, so its label is seen tracking it across the frame,
+/// then F1 and Esc go through Rune's key path as in the window.
+fn live(stepper: &mut HeadlessStepper<Shell>, out: &Path) -> BuildResult<()> {
+    {
+        let shell = stepper.state_mut();
+        shell.staged = None;
+        shell.overlays = Default::default();
+    }
+    // Arriving from the staged depot brings the observatory's title card: let it pass.
+    for _ in 0..(8.0 / TOUR_STEP) as usize {
+        stepper.step_by(TOUR_STEP)?;
+    }
+    let target = {
+        let game = stepper.state().game();
+        let mut first = None;
+        game.play()
+            .markers(game.hud().zone_index, &game.world, |m| {
+                first = first.or(Some(m.at));
+            });
+        first
+    };
+    let mut shots = vec![("12-live", None)];
+    if let Some(at) = target {
+        shots = [0.32_f32, 0.0, -0.32]
+            .iter()
+            .enumerate()
+            .map(|(i, &offset)| {
+                (
+                    [
+                        "12-live-pan-1",
+                        "13-live-pan-2",
+                        "14-live-pan-3",
+                    ][i],
+                    Some((at, offset)),
+                )
+            })
+            .collect();
+    }
+    for (name, aim_at) in shots {
+        if let Some((at, offset)) = aim_at {
+            aim(stepper.state_mut(), at, offset);
+        }
+        stepper.step_by(TOUR_STEP)?;
+        // Let the label's fade settle.
+        for _ in 0..30 {
+            stepper.step_by(TOUR_STEP)?;
+        }
+        let path = out.join(format!("{name}.png"));
+        save(stepper, &path)?;
+        println!("{}", path.display());
+    }
+    stepper.runtime_mut().key(KeyEvent::from(Key::Function(1)));
+    for _ in 0..45 {
+        stepper.step_by(TOUR_STEP)?;
+    }
+    let path = out.join("15-live-stats.png");
+    save(stepper, &path)?;
+    println!("{}", path.display());
+    stepper.runtime_mut().key(KeyEvent::from(Key::Escape));
+    for _ in 0..40 {
+        stepper.step_by(TOUR_STEP)?;
+    }
+    let path = out.join("16-live-paused.png");
+    save(stepper, &path)?;
+    println!("{}", path.display());
     Ok(())
 }

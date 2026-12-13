@@ -32,6 +32,8 @@ pub enum GameKey {
     Drop,
     /// Enter.
     Start,
+    /// F5: a new game, from the title.
+    Restart,
 }
 
 impl GameKey {
@@ -47,6 +49,7 @@ impl GameKey {
             PhysicalKeyCode::KeyF => Self::Flashlight,
             PhysicalKeyCode::KeyQ => Self::Drop,
             PhysicalKeyCode::Enter | PhysicalKeyCode::NumpadEnter => Self::Start,
+            PhysicalKeyCode::F5 => Self::Restart,
             _ => return None,
         })
     }
@@ -60,6 +63,7 @@ impl GameKey {
             Key::Left => Self::Left,
             Key::Right => Self::Right,
             Key::Enter => Self::Start,
+            Key::Function(5) => Self::Restart,
             Key::Text(text) => match text.as_str() {
                 "w" | "W" => Self::Forward,
                 "s" | "S" => Self::Back,
@@ -109,6 +113,7 @@ impl Controls {
             GameKey::Flashlight => self.pending.flashlight |= pressed,
             GameKey::Drop => self.pending.drop |= pressed,
             GameKey::Start => self.pending.start |= pressed,
+            GameKey::Restart => self.pending.restart |= pressed,
         }
     }
 

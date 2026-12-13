@@ -14,6 +14,7 @@ mod exitway;
 mod growth;
 mod lamps;
 mod meshkit;
+mod puzzle;
 mod seats;
 mod shell;
 mod slide;
@@ -275,6 +276,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         0.5,
     ));
 
+    let (rust, brass) = (set.mats.rust, set.mats.brass);
     let Set {
         scene,
         colliders,
@@ -292,6 +294,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut zone = Zone::new(scene, arrival, Exit::new(mouth, Vec3::NEG_X, 0.0));
     zone.colliders = colliders;
     zone.baked = baked;
+    zone.puzzle = Some(puzzle::plan(puzzle::Projector { rust, brass, image, lens, spot }));
     zone.bake = BakeSpec::default().with_texels_per_unit(13.0).with_volume(
         Vec3::new(-HW + 0.5, 1.62, Z_STAGE_BACK + 0.6),
         Vec3::new(HW - 0.5, CEIL - 0.5, Z_BOOTH - 0.4),

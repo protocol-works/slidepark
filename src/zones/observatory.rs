@@ -12,6 +12,7 @@ mod dome;
 mod growth;
 mod kit;
 mod props;
+mod puzzle;
 mod shell;
 mod slide;
 mod telescope;
@@ -265,6 +266,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut zone = Zone::new(scene, spawn, exit);
     zone.colliders = colliders;
     zone.baked = baked;
+    zone.puzzle = Some(puzzle::plan(mats, scope.pivot, spawn, spawn_look));
     zone.animate = Some(Box::new(move |scene: &mut Scene, time: f32| {
         for animate in &mut animators {
             animate(scene, time);

@@ -47,6 +47,14 @@ src/look.rs          the shared post-processing look and its per-zone options
 src/player.rs        capsule character controller; src/script.rs scripted input steps
 src/game.rs          walk / enter slide / ride state machine, stepped by `Game::step(dt, &Input)`
 src/world.rs         loads zones and links; src/render.rs the one render path
+src/interact.rs      picking up, carrying, placing, using: `Play`, stepped by the game while walking;
+                     interact/spec.rs what a zone declares (`Gameplay`: items, sockets, fixtures,
+                     effects, gate), interact/kit.rs meshes for small props, interact/carry.rs the
+                     hold spring, interact/runtime.rs loose-item physics and effect clocks
+src/puzzle.rs        pure puzzle logic: steps, prerequisites, the session's solved exits
+src/title.rs         the start moment: title camera, the glide to the spawn, the 3D logo
+src/hud_state.rs     `HudState`, the plain data the HUD draws (filled by `Play` and the game)
+src/zones/<zone>/puzzle.rs   each zone's puzzle and loose props, built after the bake
 src/app/             window.rs (play), capture.rs (--shots, --playthrough), playthrough.rs
 ```
 
@@ -59,6 +67,8 @@ cargo run --release -- --shots out/shots --zone cinema        # that zone's name
 cargo run --release -- --playthrough out/play --zone cinema   # that zone's script, numbered PNGs
 cargo run --release -- --shots out/shots --link slide-cinema-depot
 cargo run --release -- --playthrough out/play         # the whole route
+cargo run --release -- --playthrough out/hud --hud   # the same, with the Rune HUD composited
+cargo run --release -- --hud-tour out/tour --zone observatory  # every HUD element, then live labels, F1, Esc
 cargo run --release -- --shots out/final --bake final # final-quality light (cached in cache/)
 cargo test --release && cargo clippy --release --all-targets -- -D warnings
 ```
@@ -88,7 +98,8 @@ It returns a `Zone` (`src/zone.rs`):
 | `post` | `PostProcessConfig`, starting from `look::base()`: `.with_exposure(..)`, `look::with_shafts`, `look::with_wet_reflections`, `look::with_contact_shadows`, or any engine option (`with_bokeh`, `with_bloom`...). |
 | `baked` | `BakedLights`: lights that exist only in the bake (see Lighting). |
 | `bake` | `BakeSpec`: lightmap density, probe volume, which nodes stay probe-lit. |
-| `script` | `Vec<Step>` for the playthrough: `Wait`, `LookAt`, `WalkTo`, `SprintTo`, `Shot(name)`, `Interact`, `Flashlight`, `Jump`. The script drives the real player, so it walks around obstacles only if you route it. **Its last step must take the player into the slide**: `Step::WalkTo(zone.exit.trigger_center)`. A step that cannot complete times out and fails the run with its index. |
+| `script` | `Vec<Step>` for the playthrough: `Wait`, `LookAt`, `WalkTo`, `SprintTo`, `Shot(name)`, `Interact`, `Hold(seconds)`, `Drop`, `Throw`, `Flashlight`, `Jump`. The script drives the real player, so it walks around obstacles only if you route it. **Its last step must take the player into the slide**: `Step::WalkTo(zone.exit.trigger_center)`. A step that cannot complete times out and fails the run with its index. |
+| `puzzle` | Optional `interact::PuzzleBuilder`: a closure run on the scene after the bake that adds the zone's puzzle props and returns its `Gameplay` (items to carry, sockets, fixtures, effects, the gate across the exit, the playthrough's `solve` steps, and for the first zone the title spot). It lives in `src/zones/<zone>/puzzle.rs`. The exit takes nobody until the puzzle is solved. `solve` runs before `script` in the playthrough and must end where `script` can start walking. |
 | `animate` | Optional `Box<dyn FnMut(&mut Scene, f32)>` called once per rendered frame with game time (water UV scroll, flicker, drifting props). No allocation or file access in it. |
 
 Worked example (the full one is `src/zones/observatory.rs`):

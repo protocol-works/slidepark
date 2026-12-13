@@ -7,6 +7,9 @@
 use crate::hud::model::{Overlays, TargetLabel};
 use crate::hud_state::{HudState, Phase, Prompt, PuzzleProgress, ZONE_COUNT};
 
+/// Display names of the stops, in route order.
+const STOP_NAMES: [&str; ZONE_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Depot"];
+
 /// One stage of the tour.
 #[derive(Clone, Debug)]
 pub struct Stage {
@@ -34,7 +37,7 @@ fn puzzles(
     open: [bool; ZONE_COUNT],
 ) -> [PuzzleProgress; ZONE_COUNT] {
     std::array::from_fn(|i| PuzzleProgress {
-        zone: crate::hud::source::STOP_NAMES[i],
+        zone: STOP_NAMES[i],
         done: done[i],
         total,
         solved: open[i],
@@ -46,7 +49,7 @@ fn playing(zone: usize, objective: &'static str) -> HudState {
         phase: Phase::Playing,
         title_fade: 0.0,
         zone_index: zone,
-        zone_name: crate::hud::source::STOP_NAMES[zone],
+        zone_name: STOP_NAMES[zone],
         objective,
         reticle: true,
         pointer_captured: true,

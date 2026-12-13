@@ -15,10 +15,8 @@ use rune::{Key, KeyEvent, Mods, PointerButton, PointerMode, Tx};
 use crate::app::controls::{Controls, GameKey};
 use crate::app::playthrough::{Playthrough, Tick};
 use crate::game::{Game, shot_camera};
-use crate::hud::model::{HudLive, HudModel, ModelTracker, Overlays, TargetLabel};
-use crate::hud::source::Source;
+use crate::hud::model::{HudLive, HudModel, MARKERS, ModelTracker, Overlays, TargetLabel};
 use crate::hud_state::{HudState, Phase, ZONE_COUNT};
-use crate::input::Input;
 use crate::look;
 use crate::render::FrameView;
 use crate::zone::BuildResult;
@@ -31,6 +29,14 @@ pub const TICK: f32 = 1.0 / 120.0;
 const STATS_PERIOD: f64 = 0.25;
 /// How close to the window's edge a scene label may sit, in view points.
 const PIN_INSET: f32 = 70.0;
+/// How much of the view's height at its foot belongs to the progress strip: labels stay above.
+const PIN_FOOT: f32 = 0.19;
+/// Puzzle things further than this from the eye, in metres, are not labelled.
+const MARKER_RANGE: f32 = 14.0;
+/// Over this many metres before [`MARKER_RANGE`] a label fades in.
+const MARKER_FADE: f32 = 4.0;
+/// Closer than this, in metres, the prompt speaks for the thing and its label steps back.
+const MARKER_NEAR: f32 = 2.6;
 
 /// Who steps the game.
 pub enum Driver {
@@ -38,6 +44,15 @@ pub enum Driver {
     Play(Game),
     /// A scripted playthrough, stepped by the headless capture.
     Script(Playthrough),
+}
+
+impl Driver {
+    fn game(&self) -> &Game {
+        match self {
+            Self::Play(game) => game,
+            Self::Script(run) => &run.game,
+        }
+    }
 }
 
 /// A HUD state and scene chosen by hand, for reviewing the HUD without playing to each moment.
@@ -77,7 +92,6 @@ pub struct Meter {
 /// The app state.
 pub struct Shell {
     driver: Driver,
-    source: Source,
     /// A hand-made HUD state and backdrop, when reviewing the HUD.
     pub staged: Option<Staged>,
     /// Keys held and edges pending for the next tick.
@@ -108,29 +122,17 @@ pub struct Shell {
 impl Shell {
     /// A shell around a game the player controls, opening on the title.
     pub fn play(game: Game, pixel_budget: (u32, u32), auto_quit: Option<f32>) -> Self {
-        Self::new(
-            Driver::Play(game),
-            Source::new(false),
-            pixel_budget,
-            auto_quit,
-        )
+        Self::new(Driver::Play(game), pixel_budget, auto_quit)
     }
 
-    /// Skips the title: play starts at once.
-    pub fn without_title(mut self) -> Self {
-        self.source = Source::new(true);
-        self
-    }
-
-    /// A shell around a scripted playthrough, already past the title.
+    /// A shell around a scripted playthrough.
     pub fn scripted(run: Playthrough, pixel_budget: (u32, u32)) -> Self {
-        Self::new(Driver::Script(run), Source::new(true), pixel_budget, None)
+        Self::new(Driver::Script(run), pixel_budget, None)
     }
 
-    fn new(driver: Driver, source: Source, budget: (u32, u32), auto_quit: Option<f32>) -> Self {
+    fn new(driver: Driver, budget: (u32, u32), auto_quit: Option<f32>) -> Self {
         Self {
             driver,
-            source,
             staged: None,
             controls: Controls::default(),
             overlays: Overlays::default(),
@@ -150,10 +152,7 @@ impl Shell {
 
     /// The game.
     pub fn game(&self) -> &Game {
-        match &self.driver {
-            Driver::Play(game) => game,
-            Driver::Script(run) => &run.game,
-        }
+        self.driver.game()
     }
 
     fn game_mut(&mut self) -> &mut Game {
@@ -167,13 +166,18 @@ impl Shell {
     pub fn hud(&self) -> &HudState {
         match &self.staged {
             Some(staged) => &staged.hud,
-            None => self.source.hud(),
+            None => self.game().hud(),
         }
+    }
+
+    /// Whether the player controls the game: `false` while the title is up.
+    pub fn in_control(&self) -> bool {
+        !self.game().in_title()
     }
 
     /// Whether the mouse should be captured: in play and not paused.
     pub fn wants_pointer(&self) -> bool {
-        self.staged.is_none() && self.source.in_control() && !self.overlays.paused
+        self.staged.is_none() && self.in_control() && !self.overlays.paused
     }
 
     /// Closes the pause panel.
@@ -199,14 +203,7 @@ impl Shell {
         let Driver::Script(run) = &mut self.driver else {
             return Err("this shell is not running a script".into());
         };
-        let tick = run.advance()?;
-        self.source.tick(
-            &run.game,
-            &Input::default(),
-            None,
-            crate::app::playthrough::TICK,
-        );
-        Ok(tick)
+        run.advance()
     }
 
     /// Problems the scripted playthrough met.
@@ -225,18 +222,8 @@ impl Shell {
         self.accumulator += dt;
         while self.accumulator >= TICK {
             self.accumulator -= TICK;
-            let input = self.controls.tick();
-            // At the title only Enter counts; the game idles behind the prompt.
-            let to_game = if self.source.in_control() {
-                input
-            } else {
-                Input {
-                    start: input.start,
-                    ..Input::default()
-                }
-            };
-            let event = game.step(TICK, &to_game);
-            self.source.tick(game, &input, event, TICK);
+            // At the title the game reads only Enter (and F5); it idles behind the prompt.
+            game.step(TICK, &self.controls.tick());
         }
     }
 
@@ -281,20 +268,52 @@ impl Shell {
         Some((mouth, (zone + 1) % ZONE_COUNT))
     }
 
+    /// The puzzle things to label: the staged one when reviewing, else, on foot, the first
+    /// few still waiting for the player within [`MARKER_RANGE`], in the zone's authored order
+    /// (so a label keeps its slot as the player moves).
+    fn markers(&self) -> [Option<(Vec3, TargetLabel)>; MARKERS] {
+        let mut out = [None; MARKERS];
+        if let Some(staged) = &self.staged {
+            out[0] = staged.target;
+            return out;
+        }
+        let game = self.game();
+        let hud = game.hud();
+        if hud.phase != Phase::Playing {
+            return out;
+        }
+        let eye = game.player().eye();
+        let mut slots = out.iter_mut();
+        game.play().markers(hud.zone_index, &game.world, |marker| {
+            if marker.at.distance(eye) <= MARKER_RANGE
+                && let Some(slot) = slots.next()
+            {
+                *slot = Some((
+                    marker.at,
+                    TargetLabel {
+                        name: marker.name,
+                        note: marker.note,
+                    },
+                ));
+            }
+        });
+        out
+    }
+
     /// Brings the HUD's model and live values up to date. Returns whether the view must be
     /// rebuilt.
     pub fn refresh(&mut self, now: f64) -> bool {
         let exit = self.exit_pin();
-        let target = self.staged.as_ref().and_then(|s| s.target);
+        let markers = self.markers();
         let hud = match &self.staged {
             Some(staged) => &staged.hud,
-            None => self.source.hud(),
+            None => self.driver.game().hud(),
         };
         let changed = self.tracker.update(
             &mut self.model,
             hud,
             self.overlays,
-            target.map(|(_, label)| label),
+            markers.map(|m| m.map(|(_, label)| label)),
             exit.map(|(_, to)| to),
             now,
         );
@@ -314,24 +333,41 @@ impl Shell {
             .set(crate::hud::strip::ride_offset(hud.zone_index, ride));
 
         let [w, h] = self.viewport;
-        let (target_pin, exit_pin) = {
+        let (marker_pins, exit_pin) = {
             let view = self.frame_view(w / h);
+            // Labels live on the HUD's canvas, which is scaled to the window: project straight
+            // into its units.
+            let canvas = crate::hud::canvas_size(w / h);
             let project = |point: Vec3| {
                 let view = view.as_ref()?;
-                pin_on_screen(view.scene, &view.camera, point, [w, h])
+                pin_on_screen(view.scene, &view.camera, point, canvas)
             };
             (
-                target.and_then(|(at, _)| project(at)),
+                markers.map(|m| m.and_then(|(at, _)| project(at))),
                 exit.and_then(|(at, _)| project(at)),
             )
         };
-        match target_pin {
-            Some(pin) => {
-                live.target_at.set(pin.at);
-                live.target_alpha.set(pin.alpha);
-            }
-            None => {
-                live.target_alpha.set(0.0);
+        let staged = self.staged.is_some();
+        for ((pin, at), alpha) in marker_pins
+            .iter()
+            .zip(&live.marker_at)
+            .zip(&live.marker_alpha)
+        {
+            match pin {
+                // A label for something off screen would point at nothing: it waits.
+                Some(pin) if pin.on_screen || staged => {
+                    at.set(pin.at);
+                    let far = ((MARKER_RANGE - pin.distance) / MARKER_FADE).clamp(0.0, 1.0);
+                    let near = ((pin.distance - MARKER_NEAR) / 1.2).clamp(0.0, 1.0);
+                    alpha.set(if staged {
+                        pin.alpha
+                    } else {
+                        pin.alpha * far * near
+                    });
+                }
+                _ => {
+                    alpha.set(0.0);
+                }
             }
         }
         match exit_pin {
@@ -401,27 +437,33 @@ struct Pin {
     alpha: f32,
     /// Distance from the camera in metres.
     distance: f32,
+    /// The point is inside the view.
+    on_screen: bool,
 }
 
-/// Projects `point` through `camera`, or `None` when it is behind the viewer.
+/// Projects `point` through `camera` onto a view `size` units across, or `None` when it is
+/// behind the viewer.
 fn pin_on_screen(scene: &Scene, camera: &Camera, point: Vec3, size: [f32; 2]) -> Option<Pin> {
     let anchor = scene.project_anchor(camera, point, size[0], size[1], None)?;
     let [x, y] = anchor.screen;
-    let on_screen = (0.0..=size[0]).contains(&x) && (0.0..=size[1]).contains(&y);
+    // Above the strip's band at the foot, a label can stand on its point.
+    let on_screen = (0.0..=size[0]).contains(&x) && (0.0..=size[1] * (1.0 - PIN_FOOT)).contains(&y);
     Some(Pin {
         at: [
             x.clamp(PIN_INSET, (size[0] - PIN_INSET).max(PIN_INSET)),
             y.clamp(
                 PIN_INSET + 40.0,
-                (size[1] - PIN_INSET).max(PIN_INSET + 40.0),
+                (size[1] * (1.0 - PIN_FOOT)).max(PIN_INSET + 40.0),
             ),
         ],
         alpha: match (on_screen, anchor.occluded) {
             (true, false) => 1.0,
             (true, true) => 0.62,
-            (false, _) => 0.45,
+            // Clamped to an edge it would sit over the objective or the strip: it waits.
+            (false, _) => 0.0,
         },
         distance: anchor.distance,
+        on_screen,
     })
 }
 
@@ -448,7 +490,7 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
     } else {
         PointerMode::FREE
     });
-    s.source.set_pointer_captured(captured);
+    s.game_mut().set_pointer_captured(captured);
     if captured {
         let [dx, dy] = tx.take_raw_pointer_motion();
         s.controls.look(dx, dy);
@@ -504,7 +546,7 @@ impl Shell {
             rebuild: false,
         };
         match event.key {
-            Key::Escape if self.source.in_control() => {
+            Key::Escape if self.in_control() => {
                 if !repeat {
                     self.toggle_pause();
                 }

@@ -83,8 +83,8 @@ pub struct HudModel {
     pub toasts: Vec<ToastView>,
     /// The stop whose title card is up.
     pub card: Option<usize>,
-    /// The label over the targeted fixture.
-    pub target: Option<TargetLabel>,
+    /// Labels pinned to puzzle things in the scene, by slot.
+    pub markers: [Option<TargetLabel>; MARKERS],
     /// The stop the marked ride leads to, when the ride's mouth is marked in the scene.
     pub exit_to: Option<usize>,
     /// Pause panel and statistics plate.
@@ -111,7 +111,7 @@ impl ModelTracker {
         model: &mut HudModel,
         hud: &HudState,
         overlays: Overlays,
-        target: Option<TargetLabel>,
+        markers: [Option<TargetLabel>; MARKERS],
         exit_to: Option<usize>,
         now: f64,
     ) -> bool {
@@ -192,12 +192,15 @@ impl ModelTracker {
         assign!(puzzles, hud.puzzles);
         assign!(seen, seen);
         assign!(card, card);
-        assign!(target, target);
+        assign!(markers, markers);
         assign!(exit_to, exit_to);
         assign!(overlays, overlays);
         changed
     }
 }
+
+/// Most labels pinned to puzzle things at once.
+pub const MARKERS: usize = 3;
 
 /// Number of rows on the statistics plate.
 pub const STAT_ROWS: usize = 8;
@@ -211,10 +214,11 @@ pub struct HudLive {
     pub breath: Live<f32>,
     /// Fraction of a held action completed.
     pub hold: Live<f32>,
-    /// Screen position of the targeted fixture, in view points.
-    pub target_at: Live<[f32; 2]>,
-    /// Opacity of its label: lower when the fixture is hidden behind something.
-    pub target_alpha: Live<f32>,
+    /// Screen position of each pinned label's point, in view points.
+    pub marker_at: [Live<[f32; 2]>; MARKERS],
+    /// Opacity of each label: lower when the thing is hidden behind something, far off or
+    /// already under the reticle.
+    pub marker_alpha: [Live<f32>; MARKERS],
     /// Screen position of the next ride's mouth.
     pub exit_at: Live<[f32; 2]>,
     /// Opacity of its marker.
@@ -233,8 +237,8 @@ impl Default for HudLive {
             title: Live::new(1.0),
             breath: Live::new(1.0),
             hold: Live::new(0.0),
-            target_at: Live::new([0.0; 2]),
-            target_alpha: Live::new(0.0),
+            marker_at: std::array::from_fn(|_| Live::new([0.0; 2])),
+            marker_alpha: std::array::from_fn(|_| Live::new(0.0)),
             exit_at: Live::new([0.0; 2]),
             exit_alpha: Live::new(0.0),
             exit_distance: LiveText::new(""),
@@ -258,7 +262,7 @@ mod tests {
     }
 
     fn step(tracker: &mut ModelTracker, model: &mut HudModel, hud: &HudState, now: f64) -> bool {
-        tracker.update(model, hud, Overlays::default(), None, None, now)
+        tracker.update(model, hud, Overlays::default(), [None; MARKERS], None, now)
     }
 
     #[test]

@@ -11,6 +11,8 @@ use crate::zone::BuildResult;
 pub const TICK: f32 = 1.0 / 60.0;
 /// Seconds a script may idle after its last step before the run is declared stuck.
 const IDLE_LIMIT: f32 = 6.0;
+/// Seconds the playthrough looks at the title before it presses Enter.
+const TITLE_SECONDS: f32 = 2.0;
 /// Longest playthrough, in seconds of game time.
 const TIME_LIMIT: f32 = 1200.0;
 
@@ -45,6 +47,9 @@ pub struct Playthrough {
     idle: f32,
     /// Countdown to the closing screenshot once the route is complete.
     closing: Option<f32>,
+    /// Seconds spent on the title, and whether Enter has been pressed.
+    title: f32,
+    title_started: bool,
     warnings: Vec<String>,
 }
 
@@ -57,6 +62,9 @@ impl Playthrough {
             Route::Link(link) => Game::start_on_link(world, link),
         }
         .ok_or("the scene the playthrough starts in is not loaded")?;
+        // A run that starts on foot opens on the title, as the game does (if the zone it
+        // starts in has one).
+        let game = game.with_title();
         let mut run = Self {
             game,
             route,
@@ -64,6 +72,8 @@ impl Playthrough {
             marks_taken: 0,
             idle: 0.0,
             closing: None,
+            title: 0.0,
+            title_started: false,
             warnings: Vec::new(),
         };
         run.load_script();
@@ -78,11 +88,12 @@ impl Playthrough {
     fn load_script(&mut self) {
         self.note_stuck();
         self.runner = match self.game.mode() {
-            Mode::Walk { zone } => self
-                .game
-                .world
-                .zone(zone)
-                .map(|z| ScriptRunner::new(z.zone.script.clone())),
+            // First the puzzle that opens the exit, then the zone's own walk.
+            Mode::Walk { zone } => self.game.world.zone(zone).map(|z| {
+                let mut steps = z.zone.gameplay.solve.clone();
+                steps.extend_from_slice(&z.zone.script);
+                ScriptRunner::new(steps)
+            }),
             _ => None,
         };
         self.idle = 0.0;
@@ -111,6 +122,26 @@ impl Playthrough {
                 tick.shot = Some(format!("{}-return", self.scene_name()));
                 tick.done = true;
             }
+            return Ok(tick);
+        }
+
+        if self.game.in_title() {
+            // Look at the title for a moment, press Enter, and catch the glide on its way.
+            let before = self.title;
+            self.title += TICK;
+            let crossed = |at: f32| before < at && self.title >= at;
+            let start = self.title > TITLE_SECONDS && !self.title_started;
+            self.title_started |= start;
+            if crossed(TITLE_SECONDS) {
+                tick.shot = Some(format!("{}-title", self.scene_name()));
+            } else if crossed(TITLE_SECONDS + crate::title::GLIDE_SECONDS * 0.3) {
+                tick.shot = Some(format!("{}-title-glide", self.scene_name()));
+            }
+            let input = Input {
+                start,
+                ..Input::default()
+            };
+            self.game.step(TICK, &input);
             return Ok(tick);
         }
 
@@ -215,6 +246,39 @@ mod tests {
         (path, shots, run.warnings().to_vec())
     }
 
+    /// Walks each zone's own script without solving its puzzle first: the walk ends at the
+    /// exit, and the exit must not take the player.
+    #[test]
+    fn no_exit_opens_before_its_puzzle_is_solved() {
+        for zone in 0..crate::zones::ZONES.len() {
+            let world = World::load(&LoadOptions {
+                quality: BakeQuality::Off,
+                cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+                only_zone: Some(zone),
+                only_link: None,
+            })
+            .expect("the zone builds");
+            let mut game = Game::start_in_zone(world, zone).expect("starts");
+            let script = game.world.zone(zone).expect("loaded").zone.script.clone();
+            let mut runner = ScriptRunner::new(script);
+            let mut after = 0.0;
+            while after < 1.5 {
+                let mut input = runner.tick(TICK, &game.player().view()).input;
+                if runner.finished() {
+                    after += TICK;
+                    // Lean on the key, too.
+                    input.interact = true;
+                }
+                let event = game.step(TICK, &input);
+                assert!(event.is_none(), "zone {zone} let the player out: {event:?}");
+            }
+            assert!(matches!(game.mode(), Mode::Walk { .. }));
+            let hud = game.hud();
+            assert!(!hud.puzzles[zone].solved);
+            assert!(!hud.objective.is_empty(), "zone {zone} gives no nudge");
+        }
+    }
+
     #[test]
     fn the_full_route_completes_and_replays_exactly() {
         let (path, shots, warnings) = run();
@@ -230,6 +294,12 @@ mod tests {
                 "no screenshot in {name}: {shots:?}"
             );
         }
+        // The route went through every puzzle on the way.
+        for zone in crate::zones::ZONES {
+            let solved = format!("{}-puzzle-solved", zone.name);
+            assert!(shots.contains(&solved), "{solved} missing: {shots:?}");
+        }
+        assert_eq!(shots.first().map(String::as_str), Some("observatory-title"));
         assert_eq!(shots.last().map(String::as_str), Some("observatory-return"));
         assert!(path.iter().all(|p| p.is_finite()));
 

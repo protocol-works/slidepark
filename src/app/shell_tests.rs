@@ -19,7 +19,9 @@ fn runtime() -> Runtime<Shell> {
         only_link: None,
     })
     .expect("the observatory builds");
-    let game = Game::start_in_zone(world, 0).expect("the observatory is loaded");
+    let game = Game::start_in_zone(world, 0)
+        .expect("the observatory is loaded")
+        .with_title();
     let mut rt = window::app(Shell::play(game, (1280, 720), None))
         .headless_runtime((1280.0, 720.0), Env::default());
     rt.frame(0.0);
@@ -39,7 +41,7 @@ fn typed(text: &str) -> KeyEvent {
 fn started() -> Runtime<Shell> {
     let mut rt = runtime();
     rt.key(KeyEvent::from(Key::Enter));
-    run(&mut rt, 2.0);
+    run(&mut rt, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
     assert_eq!(rt.state.hud().phase, Phase::Playing);
     rt
 }
@@ -64,7 +66,7 @@ fn the_title_waits_for_enter_and_ignores_everything_else() {
     rt.key(KeyEvent::from(Key::Enter));
     run(&mut rt, 0.2);
     assert_eq!(rt.state.hud().phase, Phase::Starting);
-    run(&mut rt, 2.0);
+    run(&mut rt, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
     assert_eq!(rt.state.hud().phase, Phase::Playing);
     assert!(rt.state.wants_pointer(), "play captures the mouse");
     assert!(rt.find("objective").is_some());

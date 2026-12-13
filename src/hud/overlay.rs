@@ -60,14 +60,16 @@ pub fn title(prompt: &'static str, live: &HudLive) -> El {
         )
 }
 
-const CONTROLS: [(&[&str], &str); 7] = [
+const CONTROLS: [(&[&str], &str); 9] = [
     (&["W", "A", "S", "D"], "Walk"),
     (&["SHIFT"], "Run"),
     (&["SPACE"], "Jump"),
-    (&["E"], "Use, pick up, ride"),
+    (&["E", "CLICK"], "Use, pick up, ride (hold to turn)"),
     (&["Q"], "Put down"),
+    (&["RIGHT CLICK"], "Throw"),
     (&["F"], "Torch"),
     (&["F1"], "Render statistics"),
+    (&["F5"], "Start again"),
 ];
 
 /// A button on the pause panel. `primary` is the one Return presses.

@@ -19,11 +19,14 @@ mod game;
 mod hud;
 mod hud_state;
 mod input;
+mod interact;
 mod links;
 mod look;
 mod player;
+mod puzzle;
 mod render;
 mod script;
+mod title;
 mod world;
 mod zone;
 mod zones;
@@ -39,8 +42,10 @@ const HELP: &str = "\
 slidepark [FLAGS]
 
 With no mode flag, opens a window: the Relic scene with a HUD written in Rune over it.
-  Enter start   WASD move   Shift run   Space jump   E use / ride   Q put down   F torch
-  Esc pause (releases the mouse)   F1 render statistics
+Enter or a click starts the game.
+  WASD move   Shift sprint   Space jump   F flashlight   Esc pause (releases the mouse)
+  E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)
+  Q   put down     right mouse   throw     F1 render statistics     F5 restart
 
 Modes
   --playthrough DIR   play the scripted route headlessly, writing numbered PNGs to DIR
@@ -173,7 +178,12 @@ fn main() -> BuildResult<()> {
                 Route::Full => game::Game::start_in_zone(world, 0),
             }
             .ok_or("the starting scene is not loaded")?;
-            app::window::run(game, args.size, args.auto_quit, args.vsync, args.skip_title)
+            let game = if args.skip_title {
+                game
+            } else {
+                game.with_title()
+            };
+            app::window::run(game, args.size, args.auto_quit, args.vsync)
         }
     }
 }
