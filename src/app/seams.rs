@@ -44,7 +44,7 @@ pub struct Difference {
 /// The difference between two RGBA8 pictures of the same size.
 pub fn difference(a: &[u8], b: &[u8]) -> Difference {
     let (mut sum, mut max, mut changed, mut pixels) = (0u64, 0u8, 0u64, 0u64);
-    for (p, q) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+    for (p, q) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0.iter()) {
         let mut worst = 0;
         for c in 0..3 {
             let d = p[c].abs_diff(q[c]);
@@ -135,7 +135,7 @@ fn capture_ride(
             continue;
         }
         if let (Some(out), None) = (out, near)
-            && tick % 2 == 0
+            && tick.is_multiple_of(2)
         {
             game.prepare_frame();
             let view = game.view(aspect).ok_or("nothing to draw")?;
@@ -157,7 +157,7 @@ fn capture_ride(
         let view = game.view(aspect).ok_or("nothing to draw")?;
         let rgba = headless.capture(&view)?;
         if let Some(out) = out
-            && (tick + AROUND - change) % 2 == 0
+            && (tick + AROUND - change).is_multiple_of(2)
         {
             let frame = (tick + AROUND - change) / 2;
             let path = out.join(&label).join(format!("f{frame:03}.png"));

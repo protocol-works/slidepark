@@ -270,7 +270,7 @@ impl Game {
     /// A game starting two paces in front of the slide mouth of `zone` and already getting
     /// in: for looking at a ride without walking to it first.
     pub fn start_at_exit(world: World, zone: usize) -> Option<Self> {
-        let exit = world.zone(zone)?.zone.exit.clone();
+        let exit = world.zone(zone)?.zone.exit;
         let mut game = Self::start_in_zone(world, zone)?;
         let floor = exit.trigger_center.y - exit.trigger_half.y;
         let feet = exit.mouth - exit.direction * 2.0;
@@ -953,7 +953,8 @@ impl Game {
     /// every texture, mesh and pipeline on the GPU, so that nothing is uploaded or compiled
     /// in the middle of the game, least of all at a change of scene.
     pub fn warm(&mut self, aspect: f32, mut draw: impl FnMut(&FrameView<'_>)) {
-        let turns = [0.0_f32, 1.571, 3.142, 4.712];
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let turns = [0.0_f32, FRAC_PI_2, PI, PI + FRAC_PI_2];
         for (index, loaded) in self.world.zones.iter().enumerate() {
             let Some(loaded) = loaded else { continue };
             let zone = &loaded.zone;
@@ -991,7 +992,7 @@ impl Game {
                 let mut eye = Eye::of(&rider.camera(&link.rail, &link.ride, aspect));
                 eye.fov = 1.5;
                 // Forwards along the ride, and back the way it came.
-                for turn in [Quat::IDENTITY, Quat::from_rotation_y(3.142)] {
+                for turn in [Quat::IDENTITY, Quat::from_rotation_y(PI)] {
                     let eye = Eye {
                         turn: turn * eye.turn,
                         ..eye

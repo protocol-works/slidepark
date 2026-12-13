@@ -385,8 +385,10 @@ mod tests {
         assert!(into.dot(tangent) > 0.999, "{into}");
         // The bend turns through more than a rider can see round, and the lining is whole
         // sections and a half long.
+        // Both directions in the zone's coordinates.
         let first = flat(way.bend()[1] - way.bend()[0]);
-        assert!(first.dot(flat(into)) < (LEAST_TURN - 0.05).cos());
+        let last = flat(way.path[n - 1] - way.path[n - 2]);
+        assert!(first.dot(last) < (LEAST_TURN - 0.05).cos(), "{first} {last}");
         let sections = length(way.bend()) / 3.0;
         assert!((sections.fract() - 0.5).abs() < 0.01, "{sections}");
         assert!(way.swap > length(way.modelled(true)) && way.swap < way.length() - LEAD);
