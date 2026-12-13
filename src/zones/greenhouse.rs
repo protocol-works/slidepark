@@ -7,6 +7,7 @@
 //! the exit), `X` is across, the floor is `y = 0` and the water stands at [`WATER_Y`]. The sun
 //! is low in the west, on the `+X` side.
 
+mod fittings;
 mod flora;
 mod frame;
 mod geo;
