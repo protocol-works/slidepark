@@ -34,7 +34,7 @@ pub(in super::super) fn add_far_tube(
             section.form = Form::Sleeve;
         }
         let half_arc = if section.form == Form::Open {
-            super::OPEN_HALF_ARC
+            style.open_arc()
         } else {
             std::f32::consts::PI
         };

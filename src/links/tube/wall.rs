@@ -5,15 +5,36 @@
 //! towards the sun glows warm, with the trees outside standing against it as blurred shadows,
 //! and the far side is lit dimly and coolly by the sky. Where a panel is broken, the same shader
 //! frays the edge of the hole and lays the sunlight that falls through it on the opposite wall.
+//!
+//! # The recipe, for a length of tube built elsewhere
+//!
+//! Seen from inside, a closed fibreglass tube is lit by what comes *through* its wall, so shade
+//! it by the wall's outward normal `n`, not the inward one:
+//!
+//! 1. Take the wall's weathered colour (`links/tube_wall_<teal|coral>_<age>_albedo.jpg`: metres
+//!    along in `u`, one texture per two sections; once round in `v`, bottom line at `v = 0`).
+//! 2. Transmitted colour: push it towards the gelcoat pigment and deepen it
+//!    (`mix(saturate x1.9, pigment * (0.35 + 1.5 * luma), 0.55) * 1.5`). Chalk bleaches only
+//!    the outside; teal stays teal and coral stays coral in transmission.
+//! 3. Sun side: `transmitted * sun colour * wrap(dot(n, sun))` with a wide wrap
+//!    (`((d + 0.45) / 1.45)^1.7`), times about 3; dim it where the albedo is dark (grime blocks
+//!    light) and by soft shadows of whatever stands outside.
+//! 4. Shade side: `transmitted * sky colour * (0.6 + 0.4 * n.y) * 0.5`, cool and dim.
+//! 5. Add a little unshadowed bounce (`(albedo * 0.5 + transmitted * 0.4) * 0.4`), darken
+//!    behind ribs and along the bottom, and give the wet lower wall a grazing sheen.
+//!
+//! With the built-in material the nearest match is a shell wound to face inwards that keeps
+//! its outward normals, emissive off, roughness about 0.9, coloured with the transmitted
+//! colour: the engine's sun then lights the sunward side and leaves the far side to ambient.
 
 use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::meshkit::{Batch, hash1, tint};
+use super::super::meshkit::{Batch, add_batch, hash1, tint};
 use super::super::rail::Rail;
-use super::parts::{Ring, shell};
-use super::{Form, OPEN_HALF_ARC, TubeStyle, Wear};
+use super::parts::{Ring, frame, outward, shell};
+use super::{Form, TubeStyle, Wear};
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -24,7 +45,7 @@ use crate::zone::{BuildCtx, BuildResult};
 /// `w` = how far the light keeps the sun's colour; 2 = wall texture layout (scale along, mirror,
 /// offsets); 3 = (1 for the glow of an open flume, 1 for a broken panel, how far its holes are
 /// turned, fade); 4 = section centre, `w` = radius; 5 = tangent; 6 = right, `w` = centre's
-/// distance along; 7 = up; 8 = skylight.
+/// distance along; 7 = up; 8 = skylight; 9 = gelcoat colour.
 const LINING_WGSL: &str = r#"
 fn hash(p: vec2<f32>) -> f32 {
     var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
@@ -84,7 +105,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
     // How much light a spot lets through: grime and algae block it, chalked gelcoat does not.
     let clear = 0.12 + 0.88 * smoothstep(0.02, 0.4, dot(albedo, vec3<f32>(0.3, 0.5, 0.2)));
-    let through = albedo * (0.45 + albedo * 1.5);
+    // Light that has crossed the laminate has lost the chalk's white and kept the gelcoat's
+    // colour: push the wall's own colour towards the pigment and deepen it.
+    let pigment = model.custom[9].rgb;
+    let grey = dot(albedo, vec3<f32>(0.3, 0.5, 0.2));
+    let vivid = max(mix(vec3<f32>(grey), albedo, 1.9), vec3<f32>(0.0));
+    let through = mix(vivid, pigment * (0.35 + 1.5 * grey), 0.55) * 1.5;
 
     // Trees and trusses outside, as the sun projects them onto the tube.
     let e1 = normalize(cross(sun, vec3<f32>(0.0, 1.0, 0.0)));
@@ -97,17 +123,19 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let facing = dot(n, sun);
     let wrap = pow(clamp((facing + 0.45) / 1.45, 0.0, 1.0), 1.7);
     let glow = 0.4 + 0.55 * model.custom[0].w;
-    let tinted = mix(through, (through + vec3<f32>(0.25)) * warm, model.custom[1].w);
-    var light = tinted * warm * wrap * dapple * clear * glow * 2.6;
+    // Sunlight is warm already; `warmth` only says how much of that survives the gelcoat.
+    let sunned = mix(vec3<f32>(dot(warm, vec3<f32>(0.33))), warm, 0.5 + 0.5 * model.custom[1].w);
+    let tinted = through * sunned;
+    var light = tinted * wrap * dapple * clear * glow * 3.4;
     // Looking straight at the sun through the wall: a soft hot spot.
     let at_sun = pow(max(dot(-to_eye, sun), 0.0), 18.0) * smoothstep(0.0, 0.4, facing);
-    light += tinted * warm * at_sun * dapple * clear * glow * 2.2;
+    light += (tinted + warm * 0.12) * at_sun * dapple * clear * glow * 2.6;
     if (glow_only > 0.5) {
         return vec4<f32>(light * 0.4, 1.0);
     }
     // The sky through the wall, and the light that scatters about inside the tube.
     light += through * sky * (0.6 + 0.4 * n.y) * clear * glow * 0.5;
-    light += (albedo + vec3<f32>(0.05)) * (warm * 0.5 + sky * 0.5) * (0.26 + 0.2 * glow);
+    light += (albedo * 0.5 + through * 0.4 + vec3<f32>(0.04)) * (warm * 0.5 + sky * 0.5) * (0.26 + 0.2 * glow);
     // Sun through a hole.
     let direct = broken * smoothstep(0.96, 0.62, gap) * max(dot(-n, sun), 0.0);
     light += (albedo + vec3<f32>(0.06)) * warm * direct * 2.2;
@@ -141,6 +169,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The fine-wear cut-out repeats over this many metres, along and around.
+const DETAIL_SPAN: f32 = 1.2;
+/// What hangs from a flume's lip repeats over this many metres and reaches this far down.
+const RIM_SPAN: f32 = 2.4;
+const RIM_DEPTH: f32 = 0.3;
+
 /// One section of wall to build.
 pub(super) struct Panel {
     pub index: usize,
@@ -166,6 +200,11 @@ pub(super) struct Walls {
     pub roofless: TextureId,
     sun: Vec3,
     sunlight: [f32; 3],
+    detail: TextureId,
+    rim: TextureId,
+    /// Fine wear laid over the walls of open flumes, and what hangs from their lips.
+    details: Batch,
+    rims: Batch,
     shafts: Batch,
 }
 
@@ -183,6 +222,12 @@ impl Walls {
         let bump = ctx
             .assets
             .normal_from_height("links/plastic_grime_height.jpg", 1.2)?;
+        let detail = ctx
+            .assets
+            .texture("links/tube_detail_albedo.png", TexKind::Color)?;
+        let rim = ctx
+            .assets
+            .texture("links/tube_rim_albedo.png", TexKind::Color)?;
         Ok(Self {
             style: *style,
             along: 1.0 / (2.0 * step),
@@ -196,7 +241,11 @@ impl Walls {
                 vec![200, 200, 200, 255],
             )),
             sun: style.sun_dir.normalize_or(Vec3::Y),
-            sunlight: tint(0xffc890, 1.0),
+            sunlight: style.sun_color,
+            detail: register(scene, &detail),
+            rim: register(scene, &rim),
+            details: Batch::new(),
+            rims: Batch::new(),
             shafts: Batch::new(),
         })
     }
@@ -240,7 +289,7 @@ impl Walls {
         let holes = panel.form == Form::Cracked;
         let ring = Ring {
             radius,
-            half_arc: if open { OPEN_HALF_ARC } else { PI },
+            half_arc: if open { style.open_arc() } else { PI },
             segments: style.radial_segments,
         };
 
@@ -272,10 +321,11 @@ impl Walls {
         } else {
             0.0
         };
-        // The textures span two sections; shift and mirror them so no two weather alike.
-        let mirror = if hash1(i, 9) < 0.5 { -1.0 } else { 1.0 };
-        let lay = [self.along, mirror, 0.5 * (hash1(i, 10) * 2.0).floor(), 0.0];
+        // The textures span two sections; shift them so neighbours differ (never
+        // mirrored: the stencilled marks have to read).
+        let lay = [self.along, 1.0, 0.5 * (hash1(i, 10) * 2.0).floor(), 0.0];
 
+        let pigment = tint(panel.color, 1.0);
         let outer = if holes {
             StandardMaterial::new(tint(panel.color, fade * 0.8), 0.0, 0.85)
                 .with_albedo_map(self.cracked)
@@ -327,6 +377,7 @@ impl Walls {
             .with_uniform(6, [right.x, right.y, right.z, mid])
             .with_uniform(7, [up.x, up.y, up.z, 0.0])
             .with_uniform(8, [0.5, 0.56, 0.74, 0.0])
+            .with_uniform(9, [pigment[0], pigment[1], pigment[2], 0.0])
             .with_texture(0, map.0)
             .with_texture(1, self.cracked);
         // An open flume keeps its lit wall and only gains the glow of its sunward side.
@@ -349,6 +400,41 @@ impl Walls {
             .with_cast_shadow(false),
         );
 
+        if open {
+            // Close to, the wall's own texture is soft: a cut-out of scratches, pits and chips
+            // lies a hair above it, and droppings and moss hang from the lip.
+            let over = Ring {
+                radius: radius - 0.0025,
+                ..ring
+            };
+            self.details.append(
+                &shell(rail, panel.from, panel.to, &over, false),
+                Mat4::IDENTITY,
+            );
+            let steps = ((panel.to - panel.from) / 0.3).ceil().max(1.0) as u32;
+            let (deep, arc) = (RIM_DEPTH / radius, ring.half_arc);
+            for side in [-1.0_f32, 1.0] {
+                let edge = |s: f32, down: f32| {
+                    let (c, r, u) = frame(rail, s);
+                    let out = outward(r, u, side * (arc - down * deep));
+                    (c + out * (radius - 0.0035), -out)
+                };
+                for k in 0..steps {
+                    let (a, b) = (
+                        panel.from + (panel.to - panel.from) * k as f32 / steps as f32,
+                        panel.from + (panel.to - panel.from) * (k + 1) as f32 / steps as f32,
+                    );
+                    let corners = [edge(a, 0.0), edge(b, 0.0), edge(b, 1.0), edge(a, 1.0)];
+                    let (ua, ub) = (a / RIM_SPAN + side * 0.23, b / RIM_SPAN + side * 0.23);
+                    self.rims.quad_n(
+                        corners.map(|c| c.0),
+                        [[ua, 0.0], [ub, 0.0], [ub, 1.0], [ua, 1.0]],
+                        corners.map(|c| c.1),
+                        corners[0].1,
+                    );
+                }
+            }
+        }
         if holes {
             // The beam itself, hanging in the damp air between the hole and where it lands.
             let hole = center + toward * (radius - 0.03);
@@ -375,6 +461,24 @@ impl Walls {
     /// Adds what was gathered across sections: the beams of sunlight through broken panels.
     pub(super) fn finish(self, scene: &mut Scene) {
         let light = self.sunlight;
+        let cutout = |map: TextureId| {
+            StandardMaterial::new([1.0; 3], 0.0, 0.8)
+                .with_albedo_map(map)
+                .with_alpha_cutoff(0.5)
+                .with_ao_map(self.roofless)
+        };
+        let turns = TAU * self.style.radius / DETAIL_SPAN;
+        add_batch(
+            scene,
+            self.details,
+            // Seen from behind, which turns its normals to face the rider.
+            cutout(self.detail)
+                .with_uv_scale(1.0 / DETAIL_SPAN, turns)
+                .with_double_sided(true),
+            "tube-wear",
+            false,
+        );
+        add_batch(scene, self.rims, cutout(self.rim), "tube-rim-litter", false);
         for mesh in self.shafts.finish() {
             scene.add(
                 Mesh::new(Geometry::custom(mesh), StandardMaterial::default())
