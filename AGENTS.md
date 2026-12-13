@@ -251,8 +251,11 @@ names. The engine cannot be changed.
 `src/links/` is owned by one agent. A link is its own `Scene` in "hill space" (shared site
 coordinates in `hill.rs`), a `Rail` sampled from a curve, and a `RideSpec` (`slide` or `tram`).
 `tube::add_tube(&mut scene, &rail, &TubeStyle)` builds the translucent sections, steel hoops,
-water film and the dark sleeves at both ends. The zone swap happens while the camera is inside
-a sleeve and the exposure is faded down, so keep the first and last 6 m of every rail enclosed.
+water film and the dark sleeves at both ends. Nothing fades: `links/seam.rs` builds the same
+hidden bend of tube into the zone and the link and swaps the scenes inside it (a slide), or swaps
+them while an identical door leaf fills the view (the tram). A zone describes the tube or door
+its ride uses with `Zone::way_out` / `Zone::way_in`; `cargo run --release -- --seams out/seams`
+measures every swap. Keep the first and last 6 m of every rail enclosed.
 `LINKS[i]` leaves `ZONES[i]` and arrives at `ZONES[(i + 1) % 4]`. `Link::marks` name the ride
 progress values at which the playthrough takes a screenshot.
 
