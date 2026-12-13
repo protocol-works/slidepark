@@ -14,7 +14,7 @@ use super::{CINEMA, DEPOT, GREENHOUSE, OBSERVATORY};
 const SIZE: usize = 2048;
 
 /// The overgrown paths that once joined the buildings, in plan.
-const PATHS: [&[[f32; 2]]; 3] = [
+pub(super) const PATHS: [&[[f32; 2]]; 3] = [
     &[[4.0, 10.0], [16.0, 24.0], [14.0, 40.0], [24.0, 50.0]],
     &[[20.0, 72.0], [4.0, 84.0], [2.0, 100.0], [-12.0, 108.0]],
     &[[-14.0, 140.0], [-2.0, 154.0], [0.0, 170.0], [12.0, 182.0]],

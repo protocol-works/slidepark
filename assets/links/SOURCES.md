@@ -16,3 +16,5 @@ Every file here was generated for this project; nothing was downloaded.
 - `hill_glazing_*`, `hill_stains_*`, `hill_sleeper_*`, `hill_sign_*`: greenhouse glazing, the
   weather on the buildings' walls, old sleepers and the cinema's blade sign, drawn by
   `tools/hill_textures.py`.
+- `hill_spray_albedo.png`: leafy branch ends cut from `shrub_albedo.png` by `tools/hill_textures.py spray`.
+- `hill_seedgrass_albedo.png`, `hill_umbel_albedo.png`, `hill_board_albedo.jpg`: drawn by `tools/hill_textures.py` (`seedgrass`, `umbel`, `board`); the notice board's park name is invented.

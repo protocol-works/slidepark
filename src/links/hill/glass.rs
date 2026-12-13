@@ -23,7 +23,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Dust scatters forward: a pane between the eye and the sun glows, the others stay dull.
     let behind = smoothstep(-0.05, 0.25, dot(normal, sun) * sign(dot(normal, -view)) * -1.0);
     let toward = max(dot(view, sun), 0.0);
-    let scatter = behind * (0.06 + 0.22 * pow(toward, 6.0) + 2.5 * pow(toward, 48.0)) * (1.0 - solid)
+    let scatter = behind * (0.03 + 0.07 * pow(toward, 6.0) + 2.0 * pow(toward, 48.0)) * (1.0 - solid)
         * model.custom[5].w;
     // Solid parts are lit like any matt surface facing the viewer.
     if dot(normal, view) > 0.0 { normal = -normal; }

@@ -148,9 +148,12 @@ pub(super) fn brass(b: &mut Batches) {
 /// The lamp globes, and the lights that travel with the car: one per lamp and the warm light
 /// the sunlit floor throws back up.
 pub(super) fn add_lamps(scene: &mut Scene, car: NodeId) -> Vec<CarLight> {
-    let globe = StandardMaterial::from_hex(0xffd49a)
-        .with_roughness(0.3)
-        .with_emissive(2.6);
+    // Opal glass round a filament: the middle of the globe burns, its edge only glows.
+    let globe = StandardMaterial::from_hex(0xf2c58c)
+        .with_roughness(0.25)
+        .with_emissive(0.55)
+        .transparent(0.5);
+    let filament = StandardMaterial::from_hex(0xffd9a0).with_emissive(5.0);
     let crown = SPRING + RISE;
     let mut lights = Vec::new();
     for z in LAMPS {
@@ -159,6 +162,14 @@ pub(super) fn add_lamps(scene: &mut Scene, car: NodeId) -> Vec<CarLight> {
             Mesh::new(SphereGeometry::new(0.085, 24), globe)
                 .with_name("tram-lamp")
                 .with_position(Vec3::new(0.0, crown - 0.225, z))
+                .with_cast_shadow(false),
+        );
+        scene.add_mesh_to(
+            car,
+            Mesh::new(SphereGeometry::new(0.045, 12), filament)
+                .with_name("tram-lamp-filament")
+                .with_position(Vec3::new(0.0, crown - 0.225, z))
+                .with_scale(Vec3::new(0.8, 1.2, 0.8))
                 .with_cast_shadow(false),
         );
         lights.push(CarLight {

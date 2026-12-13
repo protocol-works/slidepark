@@ -240,30 +240,35 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     };
 
     // Dust in the car: the beams through the windows should show, the air outside less so.
-    let mut post = hill::outdoor_look(0.86, 0.09);
+    let mut post = hill::outdoor_look(0.86, 0.022);
     post.light_shafts.max_distance = 7.0;
     post.light_shafts.density = 0.06;
     post.ssao.enabled = true;
     post.ssao.radius = 0.4;
 
+    // The passenger sits on the right-hand bench: positive yaw looks left, across the car.
+    let mut ride = RideSpec::tram(7.5, car::EYE_HEIGHT).with_gaze(&[
+        gaze(0.0, 0.12, 0.0),
+        gaze(0.07, 0.4, 0.0),
+        gaze(0.16, 0.6, 0.0),
+        gaze(0.21, 1.69, 0.1),
+        gaze(0.27, 1.69, 0.1),
+        gaze(0.58, 2.25, 0.04),
+        gaze(0.68, 2.2, 0.04),
+        gaze(0.8, 1.35, 0.12),
+    ]);
+    // A passenger looks out with a longer lens than a rider in a flume: the buildings across
+    // the park have to read through a window.
+    ride.fov_y = 0.78;
+
     Ok(Link {
         scene,
-        // The passenger sits on the right-hand bench: positive yaw looks left, across the car.
-        ride: RideSpec::tram(7.5, car::EYE_HEIGHT).with_gaze(&[
-            gaze(0.0, 0.5, 0.0),
-            gaze(0.06, 0.45, 0.0),
-            gaze(0.16, 0.5, 0.0),
-            gaze(0.38, 0.85, 0.08),
-            gaze(0.52, 0.85, 0.08),
-            gaze(0.6, 2.25, 0.02),
-            gaze(0.7, 2.2, 0.02),
-            gaze(0.8, 1.35, 0.12),
-        ]),
+        ride,
         post,
         shots,
         marks: vec![
             RideMark {
-                at: 0.02,
+                at: 0.035,
                 name: "leaving-the-depot",
             },
             RideMark {
@@ -271,12 +276,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
                 name: "valley-floor",
             },
             RideMark {
-                at: 0.5,
+                at: 0.25,
                 name: "the-park-through-the-window",
             },
             RideMark {
                 at: 0.62,
-                name: "backlit-over-the-park",
+                name: "greenhouse-against-the-sun",
             },
             RideMark {
                 at: 0.82,
