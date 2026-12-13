@@ -6,7 +6,7 @@
 //! the buildings' exteriors do.
 //!
 //! - `terrain.rs`: the height field, the terraces and the tram's bench.
-//! - `sky.rs`: the sky dome, the light of each time of day and the valley fog.
+//! - `sky.rs`: the sky dome, the one golden hour all rides share and the valley fog.
 //! - `flora.rs`: instanced trees, undergrowth and rocks.
 //! - `cover.rs`: what lies on the ground that is not grass.
 //! - `buildings.rs`, `greenhouse.rs`, `depot.rs`: the four exteriors, on `shapes.rs`.

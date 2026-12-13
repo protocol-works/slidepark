@@ -240,7 +240,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     };
 
     // The same air as on the slides, exposed a little up for the shade inside the car.
-    let mut post = hill::outdoor_look(1.0, 1.0);
+    let mut post = hill::outdoor_look(1.06, 1.0);
     post.ssao.enabled = true;
     post.ssao.radius = 0.4;
 

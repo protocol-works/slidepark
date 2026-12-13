@@ -1,5 +1,6 @@
-//! The evening sky: a photographed cloud panorama on a dome with the sun burning through it,
-//! the matching image-based light, and the fog banks lying in the valley.
+//! The golden-hour sky every ride shares: a painted cloud panorama on a dome with the sun's
+//! disc burning in it, the sunlight, sky light and image-based light that match it, the distance
+//! fog, and the mist lying in the valley.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -58,8 +59,8 @@ pub(in super::super) const GOLDEN: Hour = Hour {
     sky_gain: [1.3, 1.3, 1.3],
     haze: 0x8696b2,
     fog: (60.0, 1600.0),
-    hemisphere: (0x7f9be0, 0x6c5a3c, 0.44),
-    environment: 0.4,
+    hemisphere: (0x7f9be0, 0x6c5a3c, 0.5),
+    environment: 0.45,
     ground: 1.0,
 };
 
@@ -220,15 +221,7 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     let haze = tint(hour.haze, 1.0);
     let warm = tint(hour.sun_color, 1.0);
     let dome = ShaderMaterial::from_fragment(DOME_WGSL)
-        .with_uniform(
-            0,
-            [
-                hour.sun_dir.x,
-                hour.sun_dir.y,
-                hour.sun_dir.z,
-                HORIZON,
-            ],
-        )
+        .with_uniform(0, [hour.sun_dir.x, hour.sun_dir.y, hour.sun_dir.z, HORIZON])
         .with_uniform(
             1,
             [
