@@ -256,10 +256,7 @@ pub(super) fn ends(index: usize) -> Ends {
     let slide = &SLIDES[index];
     Ends {
         style: style(index),
-        colors: (
-            (slide.color)(0.0),
-            (slide.color)(rails()[index].length()),
-        ),
+        colors: ((slide.color)(0.0), (slide.color)(rails()[index].length())),
         gaze: slide.gaze,
     }
 }

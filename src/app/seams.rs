@@ -8,13 +8,13 @@
 //! For each ride the game is started at the slide mouth (or the tram) and played to the next
 //! room with no input. Around each change of scene, three seconds of frames are written at
 //! thirty a second, and the change itself is measured in two ways: the picture of the old
-//! scene against the picture of the new one from the same eye at the same instant (where the
-//! two scenes share a tube), and the last frame before the change against the first one
+//! scene against the picture of the new one from the same eye at the same instant (inside the
+//! shared tube, or with the shared door leaf filling the view), and the last frame before the change against the first one
 //! after, next to the same difference one tick earlier for comparison.
 
 use std::path::Path;
 
-use crate::game::{Event, Game, Mode};
+use crate::game::{Event, Game};
 use crate::input::Input;
 use crate::links::LINKS;
 use crate::render::{Headless, write_png};
@@ -71,7 +71,7 @@ pub struct Seam {
     /// Seconds into the ride at which the scene changed.
     pub at: f32,
     /// The old scene against the new one from the same eye at the same instant, where the
-    /// game can draw both (the slides).
+    /// game can draw both (every joined ride).
     pub same_instant: Option<Difference>,
     /// The last frame of the old scene against the first frame of the new one.
     pub across: Difference,
@@ -166,7 +166,7 @@ fn capture_ride(
         if tick == *change && recent.len() >= 2 {
             // The scene that was on screen a tick ago, drawn from where the eye is now.
             let same_instant = match game.view_of(stage, aspect) {
-                Some(old) if matches!(game.mode(), Mode::Ride { .. }) => {
+                Some(old) => {
                     let old_rgba = headless.capture(&old)?;
                     if let Some(out) = out {
                         let (dir, w, h) = (out.join(&label), headless.width(), headless.height());
@@ -244,8 +244,15 @@ mod tests {
         assert!((d.mean - 20.0 / 6.0).abs() < 1e-4 && (d.changed - 0.5).abs() < 1e-6);
     }
 
-    /// Every change of scene shows the same picture on both sides. Needs a GPU; skipped
-    /// without one.
+    /// Largest mean difference, in 8-bit levels, allowed between the two scenes of a change
+    /// drawn from the same eye at the same instant.
+    const SAME_MEAN: f32 = 0.3;
+    /// Largest share of pixels allowed to differ by more than eight levels there.
+    const SAME_CHANGED: f32 = 0.003;
+
+    /// Every change of scene, the tram's included, shows the same picture on both sides, and
+    /// the picture moves no more across it than between two ordinary frames. Needs a GPU;
+    /// skipped without one.
     #[test]
     fn every_change_of_scene_shows_the_same_picture() {
         if Headless::new(8, 8).is_err() {
@@ -263,13 +270,14 @@ mod tests {
         let seams = measure(world, &rides, None, (480, 270)).expect("every ride arrives");
         assert_eq!(seams.len(), 8, "{seams:?}");
         for seam in &seams {
-            if let Some(same) = seam.same_instant {
-                assert!(
-                    same.mean < 0.5 && same.changed < 0.002,
-                    "{}: the two scenes differ at the change: {same:?}",
-                    seam.name
-                );
-            }
+            let same = seam
+                .same_instant
+                .unwrap_or_else(|| panic!("{}: the two scenes were not compared", seam.name));
+            assert!(
+                same.mean < SAME_MEAN && same.changed < SAME_CHANGED,
+                "{}: the two scenes differ at the change: {same:?}",
+                seam.name
+            );
             // The change of scene is no more of a jump than the frames around it.
             assert!(
                 seam.across.mean < seam.before.mean * 2.0 + 1.0,

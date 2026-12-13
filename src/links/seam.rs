@@ -328,11 +328,7 @@ fn intruders(
 
 /// Sorts what stands in a zone's tube into end caps, which stay hidden for good, and screens,
 /// which are shown again and hidden only while the rider is inside.
-fn screens(
-    scene: &mut Scene,
-    found: Vec<(NodeId, f32, f32)>,
-    what: &str,
-) -> Vec<(NodeId, f32)> {
+fn screens(scene: &mut Scene, found: Vec<(NodeId, f32, f32)>, what: &str) -> Vec<(NodeId, f32)> {
     let mut kept = Vec::new();
     for (node, at, last) in found {
         let name = scene
@@ -386,7 +382,10 @@ struct Built {
     link_screens: Vec<(NodeId, f32)>,
 }
 
-#[allow(clippy::too_many_arguments, reason = "one call per end; a struct would only rename them")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one call per end; a struct would only rename them"
+)]
 fn build_tube_end(
     ctx: &mut BuildCtx<'_>,
     what: &str,
@@ -398,7 +397,11 @@ fn build_tube_end(
     sleeve: &[Vec3],
 ) -> BuildResult<Built> {
     let course_radius = ends.style.radius;
-    let color = if leaving { ends.colors.0 } else { ends.colors.1 };
+    let color = if leaving {
+        ends.colors.0
+    } else {
+        ends.colors.1
+    };
     let light = way.light();
     let home = way.place.inverse();
     let style = super::tube::TubeStyle {
@@ -430,7 +433,10 @@ fn build_tube_end(
     let mut link_nodes = join::add_tunnel(link, ctx, &points, &style, color)?;
     let (at, back) = if leaving {
         let n = points.len();
-        (points[n - 1], (points[n - 2] - points[n - 1]).normalize_or(Vec3::Z))
+        (
+            points[n - 1],
+            (points[n - 2] - points[n - 1]).normalize_or(Vec3::Z),
+        )
     } else {
         (points[0], (points[1] - points[0]).normalize_or(Vec3::Z))
     };
@@ -440,7 +446,10 @@ fn build_tube_end(
     link_nodes.extend(join::add_tunnel(link, ctx, sleeve, &style, color)?);
     let (open, facing) = if leaving {
         let n = sleeve.len();
-        (sleeve[n - 1], (sleeve[n - 1] - sleeve[n - 2]).normalize_or(Vec3::Z))
+        (
+            sleeve[n - 1],
+            (sleeve[n - 1] - sleeve[n - 2]).normalize_or(Vec3::Z),
+        )
     } else {
         (sleeve[0], (sleeve[0] - sleeve[1]).normalize_or(Vec3::Z))
     };
@@ -456,7 +465,11 @@ fn build_tube_end(
     }
     // Distances are wanted from the start of the approach: the sleeve at the top of an
     // arrival comes before it.
-    let before = if leaving { way.length() - join::length(&points) } else { -SLEEVE };
+    let before = if leaving {
+        way.length() - join::length(&points)
+    } else {
+        -SLEEVE
+    };
     let link_screens: Vec<(NodeId, f32)> = intruders(link, &probe, way.radius, &link_nodes)
         .into_iter()
         .map(|(node, _, last)| (node, before + last))
@@ -518,7 +531,12 @@ fn join_slide(
     if let Some((name, zone)) = to
         && let Gate::Chute(chute) = way_in(name, zone)
     {
-        let way = join::arrive(&chute, course.position(length), course.tangent(length), section);
+        let way = join::arrive(
+            &chute,
+            course.position(length),
+            course.tangent(length),
+            section,
+        );
         let what = format!("{name} way in");
         into = Some(build_tube_end(
             ctx,

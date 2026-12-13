@@ -95,7 +95,13 @@ pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> Po
 
     // An effect that is off counts as the other side's at no strength.
     let level = |on: bool, value: f32| if on { value } else { 0.0 };
-    let bloom = |c: &BloomConfig| if c.enabled { *c } else { *other_bloom(zone, link, c) };
+    let bloom = |c: &BloomConfig| {
+        if c.enabled {
+            *c
+        } else {
+            *other_bloom(zone, link, c)
+        }
+    };
     let (zb, lb) = (bloom(&zone.bloom), bloom(&link.bloom));
     post.bloom.enabled = zone.bloom.enabled || link.bloom.enabled;
     post.bloom.threshold = mix(zb.threshold, lb.threshold);
@@ -118,7 +124,10 @@ pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> Po
 
     let (zv, lv) = (&zone.vignette, &link.vignette);
     post.vignette.enabled = zv.enabled || lv.enabled;
-    post.vignette.intensity = mix(level(zv.enabled, zv.intensity), level(lv.enabled, lv.intensity));
+    post.vignette.intensity = mix(
+        level(zv.enabled, zv.intensity),
+        level(lv.enabled, lv.intensity),
+    );
     if zv.enabled && lv.enabled {
         post.vignette.radius = mix(zv.radius, lv.radius);
         post.vignette.softness = mix(zv.softness, lv.softness);
@@ -130,8 +139,10 @@ pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> Po
 
     let (zg, lg) = (&zone.film_grain, &link.film_grain);
     post.film_grain.enabled = zg.enabled || lg.enabled;
-    post.film_grain.intensity =
-        mix(level(zg.enabled, zg.intensity), level(lg.enabled, lg.intensity));
+    post.film_grain.intensity = mix(
+        level(zg.enabled, zg.intensity),
+        level(lg.enabled, lg.intensity),
+    );
     post.film_grain.size_px = if zg.enabled { zg.size_px } else { lg.size_px };
 
     post.light_shafts.intensity *= own;

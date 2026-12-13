@@ -11,12 +11,14 @@ use crate::assets::{TexKind, register, uv};
 use crate::zone::{BuildCtx, BuildResult, Door};
 
 /// How far in front of the leaf the eye is when the scene changes, in metres: close enough
-/// that the leaf covers the whole view on any screen.
-pub const STAND_OFF: f32 = 0.24;
+/// that the leaf covers the whole view up to a 21:9 screen, and no closer, so that the leaf
+/// fills the view for as short a time as it can.
+pub const STAND_OFF: f32 = 0.34;
 /// Thickness of the leaf.
 const THICK: f32 = 0.04;
-/// Seconds the leaf takes to slide open or shut.
-pub const SLIDE_SECONDS: f32 = 0.7;
+/// Seconds the leaf takes to slide open or shut: quick enough to clear the eye of someone
+/// walking on through it.
+pub const SLIDE_SECONDS: f32 = 0.35;
 /// Width and height of every leaf in metres: the same everywhere, so that any two can stand
 /// in for one another.
 const SIZE: Vec2 = Vec2::new(1.02, 2.11);
@@ -94,13 +96,16 @@ pub fn add_leaf(
     let mut part = |size: Vec3, at: Vec3, gain: f32| {
         scene.add_mesh_to(
             group,
-            Mesh::new(Geometry::custom(uv::box_m(size)), StandardMaterial::default())
-                .with_shader(panel(gain))
-                .with_name("door-leaf")
-                .with_position(mid + at)
-                .with_cast_shadow(false)
-                .with_receive_shadow(false)
-                .with_pickable(false),
+            Mesh::new(
+                Geometry::custom(uv::box_m(size)),
+                StandardMaterial::default(),
+            )
+            .with_shader(panel(gain))
+            .with_name("door-leaf")
+            .with_position(mid + at)
+            .with_cast_shadow(false)
+            .with_receive_shadow(false)
+            .with_pickable(false),
         );
     };
     part(Vec3::new(SIZE.x, SIZE.y, THICK), Vec3::ZERO, 0.5);

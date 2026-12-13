@@ -15,7 +15,7 @@ use crate::hud_state::{HudState, Phase};
 use crate::input::Input;
 use crate::interact::Play;
 use crate::links::Rider;
-use crate::links::door::SLIDE_SECONDS;
+use crate::links::door::{Leaf, SLIDE_SECONDS};
 use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, RUN_ON, SLEEVE, TubeEnd};
 use crate::look;
@@ -30,9 +30,14 @@ const FADE_IN_SECONDS: f32 = 0.7;
 /// Seconds a passenger takes from the tram's door to the seat, or back.
 const AISLE_SECONDS: f32 = 3.4;
 /// Seconds a passenger takes from the tram's door into the room.
-const STEP_OUT_SECONDS: f32 = 2.6;
-/// How long a shut door waits before the passenger walks on, while it slides open.
-const DOOR_WAIT: f32 = 0.42;
+const STEP_OUT_SECONDS: f32 = 2.2;
+/// Walking pace through a tram door, metres per second. The passenger never stops at a
+/// door: the scene is changed as the shut leaf fills the view, and the leaf slides open on
+/// the new scene ahead of the passenger, fast enough to clear the eye.
+const DOOR_PACE: f32 = 1.0;
+/// How far into the room a passenger stepping out of the tram's door comes to a stand, in
+/// metres from the door.
+const STEP_OUT: f32 = 1.4;
 /// Metres into a tube at which the rider can no longer see the room behind.
 const ENCLOSED: f32 = 2.0;
 
@@ -142,10 +147,32 @@ fn through(p: [Vec3; 4], k: f32) -> Vec3 {
         + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
 }
 
+/// A value from `0.0` to `1.0` over `u` in `0..=1` that leaves `0.0` with slope `from` and
+/// reaches `1.0` with slope `to`: a walk that starts or ends in motion.
+fn paced(u: f32, from: f32, to: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    let (u2, u3) = (u * u, u * u * u);
+    (3.0 * u2 - 2.0 * u3) + from * (u3 - 2.0 * u2 + u) + to * (u3 - u2)
+}
+
+/// `y`, kept above `floor`: unchanged well above it, levelling out smoothly over `soft`
+/// metres as it nears it.
+fn soft_floor(y: f32, floor: f32, soft: f32) -> f32 {
+    let over = y - floor;
+    if over >= soft {
+        y
+    } else {
+        // A smooth curve from (−∞, floor) to (soft, floor + soft) with slope 1 at the end.
+        floor + soft * (((over - soft) / soft).exp())
+    }
+}
+
 /// How far a door stands open `t` seconds after it began to open, shutting again after
 /// `shut_at`.
 fn door_open(t: f32, shut_at: f32) -> f32 {
-    (t / SLIDE_SECONDS).min(1.0 - (t - shut_at) / SLIDE_SECONDS).clamp(0.0, 1.0)
+    (t / SLIDE_SECONDS)
+        .min(1.0 - (t - shut_at) / SLIDE_SECONDS)
+        .clamp(0.0, 1.0)
 }
 
 /// What the player is doing.
@@ -245,6 +272,8 @@ pub struct Game {
     title: Option<Title>,
     /// The title logo, with the zone whose scene it stands in.
     logo: Option<(usize, Logo)>,
+    /// Scratch for [`Self::dress`]: each scene's things in a tube, and whether to hide them.
+    screens: Vec<(Stage, NodeId, bool)>,
 }
 
 impl Game {
@@ -256,6 +285,7 @@ impl Game {
             play,
             title: None,
             logo: None,
+            screens: Vec::new(),
             world,
             mode: Mode::Walk { zone },
             player: Player::at(spawn),
@@ -274,6 +304,7 @@ impl Game {
             play,
             title: None,
             logo: None,
+            screens: Vec::new(),
             world,
             mode: Mode::Ride { link, rider },
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
@@ -479,7 +510,7 @@ impl Game {
             let (at, forward) = door.zone_leaf.stand(player::EYE_HEIGHT, 1.0);
             let eye = Eye::looking(at, forward, Vec3::Y, player::FOV_Y);
             let seconds = ((at - from.at).length() / 1.1).clamp(0.6, 1.6);
-            return Some((eye, Vec3::ZERO, seconds));
+            return Some((eye, forward * DOOR_PACE, seconds));
         }
         let eye = Eye::looking(
             exit.mouth + exit.direction * 0.4,
@@ -490,10 +521,25 @@ impl Game {
         Some((eye, exit.direction * 2.0, 1.2))
     }
 
+    /// Where the player stands after arriving in `zone`: the zone's place of arrival, or a
+    /// few paces in from the door when the ride ends at one.
+    fn arrival(&self, zone: usize) -> Option<crate::zone::Pose> {
+        let pose = self.world.zone(zone)?.zone.arrival;
+        let Some(door) = self.door_in(self.link_into(zone)) else {
+            return Some(pose);
+        };
+        let (eye, forward) = door.zone_leaf.stand(player::EYE_HEIGHT, -1.0);
+        let feet = eye - Vec3::Y * player::EYE_HEIGHT + forward * STEP_OUT;
+        Some(crate::zone::Pose::new(
+            feet,
+            crate::zone::yaw_towards(Vec3::ZERO, forward),
+        ))
+    }
+
     /// Where an arrival in `zone` ends and the seconds it takes: standing at the zone's place
     /// of arrival.
     fn landing(&self, zone: usize, from: &Eye, velocity: Vec3) -> Option<(Eye, f32)> {
-        let pose = self.world.zone(zone)?.zone.arrival;
+        let pose = self.arrival(zone)?;
         let eye = Eye::looking(
             pose.position + Vec3::Y * player::EYE_HEIGHT,
             yaw_forward(pose.yaw),
@@ -685,7 +731,7 @@ impl Game {
                     zone,
                     t: 0.0,
                     from: Eye::looking(at, forward, Vec3::Y, player::FOV_Y),
-                    velocity: Vec3::ZERO,
+                    velocity: forward * DOOR_PACE,
                 };
                 None
             }
@@ -706,7 +752,7 @@ impl Game {
                     };
                     return None;
                 }
-                self.player = Player::at(self.world.zone(zone)?.zone.arrival);
+                self.player = Player::at(self.arrival(zone)?);
                 self.mode = Mode::Walk { zone };
                 Some(Event::Arrived(zone))
             }
@@ -791,7 +837,15 @@ impl Game {
             Mode::Alight { zone, t, .. } => {
                 let link = self.link_into(zone);
                 let door = self.door_in(link).is_some();
-                Some((zone, link, if door { 0.5 - 0.5 * ramp(0.0, 1.2, t) } else { 0.0 }))
+                Some((
+                    zone,
+                    link,
+                    if door {
+                        0.5 - 0.5 * ramp(0.0, 1.2, t)
+                    } else {
+                        0.0
+                    },
+                ))
             }
             Mode::Ride { link, rider } => {
                 let s = rider.s;
@@ -846,8 +900,13 @@ impl Game {
                 let rider = Rider::new(&self.world.link(link)?.link.ride);
                 let from = self.at_car_door(link, &rider, &door, 1.0)?;
                 let to = self.rider_eye(link, &rider)?;
-                let k = ease((t - DOOR_WAIT) / (AISLE_SECONDS - DOOR_WAIT));
                 let ahead = from.forward();
+                // Walking on through the door at the pace the passenger reached it.
+                let k = paced(
+                    t / AISLE_SECONDS,
+                    DOOR_PACE * AISLE_SECONDS / (1.5 * 1.7),
+                    0.0,
+                );
                 let path = [
                     from.at,
                     from.at + ahead * 1.7,
@@ -870,7 +929,13 @@ impl Game {
                 let door = self.door_in(link)?;
                 let from = self.rider_eye(link, &rider)?;
                 let to = self.at_car_door(link, &rider, &door, -1.0)?;
-                let k = ease(t / AISLE_SECONDS);
+                // Reaching the door at walking pace: the scene changes as the shut leaf fills
+                // the view, and the passenger walks on through it.
+                let k = paced(
+                    t / AISLE_SECONDS,
+                    0.0,
+                    DOOR_PACE * AISLE_SECONDS / (1.5 * 1.5),
+                );
                 let back = -to.forward();
                 let path = [
                     from.at,
@@ -888,11 +953,16 @@ impl Game {
             } => {
                 let (to, seconds) = self.landing(zone, &from, velocity)?;
                 if self.door_in(self.link_into(zone)).is_some() {
-                    let k = ease((t - DOOR_WAIT) / (seconds - DOOR_WAIT));
-                    return Some(from.turned(&to, ease((k - 0.4) / 0.6), from.at.lerp(to.at, k)));
+                    let k = t / seconds;
+                    let at = hermite(from.at, velocity, to.at, Vec3::ZERO, seconds, k);
+                    return Some(from.turned(&to, ease((k - 0.3) / 0.7), at));
                 }
                 let k = t / seconds;
-                let at = hermite(from.at, velocity, to.at, Vec3::ZERO, seconds, k);
+                let mut at = hermite(from.at, velocity, to.at, Vec3::ZERO, seconds, k);
+                // The speed of the ride carries on down into the splash; the eye stops short
+                // of dipping under the water and the edge of the pool it lands in.
+                let lowest = from.at.y.min(to.at.y) - 0.15;
+                at.y = soft_floor(at.y, lowest, 0.2);
                 Some(from.turned(&to, ease(k), at))
             }
         }
@@ -903,6 +973,10 @@ impl Game {
     fn dress(&mut self) {
         let mode = self.mode;
         let count = self.zone_count();
+        // What stands in a tube may stand in two (a zone's way in and way out cross): it is
+        // hidden if either end wants it hidden, so wishes are gathered first.
+        let mut screens = std::mem::take(&mut self.screens);
+        screens.clear();
         let World { zones, links } = &mut self.world;
         let show = |scene: &mut Scene, node: NodeId, visible: bool| {
             if scene.graph().world_visible(node) != visible {
@@ -924,7 +998,7 @@ impl Game {
                         let scene = &mut zone.zone.scene;
                         let inside = riding.is_some_and(|s| s >= ENCLOSED && s < end.swap + 1.0);
                         for (node, _) in &end.zone_screens {
-                            show(scene, *node, !inside);
+                            screens.push((Stage::Zone(index), *node, inside));
                         }
                         let wet = entering || riding.is_some_and(|s| s < end.swap + 1.0);
                         for node in &end.zone_water {
@@ -933,9 +1007,8 @@ impl Game {
                     }
                     // Each comes back once it is behind the rider.
                     for (node, last) in &end.link_screens {
-                        let inside =
-                            riding.is_some_and(|s| s > end.swap - 1.0 && s < last + 1.2);
-                        show(&mut loaded.link.scene, *node, !inside);
+                        let inside = riding.is_some_and(|s| s > end.swap - 1.0 && s < last + 1.2);
+                        screens.push((Stage::Link(index), *node, inside));
                     }
                 }
                 End::Door(door) => {
@@ -957,9 +1030,8 @@ impl Game {
                     if let Some(zone) = zones.get_mut(next).and_then(Option::as_mut) {
                         let scene = &mut zone.zone.scene;
                         for (node, at) in &end.zone_screens {
-                            let inside =
-                                riding.is_some_and(|s| s > end.swap - 1.0 && s < at + 1.2);
-                            show(scene, *node, !inside);
+                            let inside = riding.is_some_and(|s| s > end.swap - 1.0 && s < at + 1.2);
+                            screens.push((Stage::Zone(next), *node, inside));
                         }
                         let wet = alighting || riding.is_some_and(|s| s > end.swap - 1.0);
                         for node in &end.zone_water {
@@ -967,10 +1039,10 @@ impl Game {
                         }
                     }
                     // From where the tube closes over the rider, a little before the sleeve.
-                    let inside = riding
-                        .is_some_and(|s| s > end.span.0 - SLEEVE - 1.5 && s < end.swap + 1.0);
+                    let inside =
+                        riding.is_some_and(|s| s > end.span.0 - SLEEVE - 1.5 && s < end.swap + 1.0);
                     for (node, _) in &end.link_screens {
-                        show(&mut loaded.link.scene, *node, !inside);
+                        screens.push((Stage::Link(index), *node, inside));
                     }
                 }
                 End::Door(door) => {
@@ -987,6 +1059,25 @@ impl Game {
                 End::Open => {}
             }
         }
+        for &(stage, node, _) in &screens {
+            let hidden = screens
+                .iter()
+                .any(|&(other, same, hide)| hide && other == stage && same == node);
+            let scene = match stage {
+                Stage::Zone(zone) => zones
+                    .get_mut(zone)
+                    .and_then(Option::as_mut)
+                    .map(|z| &mut z.zone.scene),
+                Stage::Link(link) => links
+                    .get_mut(link)
+                    .and_then(Option::as_mut)
+                    .map(|l| &mut l.link.scene),
+            };
+            if let Some(scene) = scene {
+                show(scene, node, !hidden);
+            }
+        }
+        self.screens = screens;
     }
 
     /// Updates the scenes for drawing: animation hooks, the carriage, the doors, the
@@ -997,7 +1088,10 @@ impl Game {
         self.dress();
         // Both scenes of a change of scene keep the same clock, so that water which is in
         // both does not jump.
-        for stage in [Some(self.stage()), self.other_side()].into_iter().flatten() {
+        for stage in [Some(self.stage()), self.other_side()]
+            .into_iter()
+            .flatten()
+        {
             match stage {
                 Stage::Zone(zone) => {
                     let (eye, dir) = (self.player.eye(), self.player.look_dir());
@@ -1169,21 +1263,61 @@ impl Game {
     /// `eye`, which is in the coordinates of scene `from`, in the coordinates of `to`: the
     /// two scenes of the ride in progress.
     fn carried(&self, eye: Eye, from: Stage, to: Stage) -> Option<Eye> {
-        let Mode::Ride { link, .. } = self.mode else {
-            return None;
-        };
-        let place = |zone: usize| -> Option<Placement> {
-            if zone == link && self.tube_out(link).is_some() {
-                Some(self.tube_out(link)?.place)
-            } else {
-                Some(self.tube_in(link)?.place)
+        let count = self.zone_count();
+        // Link space into the zone's, for the door or tube of `link` that the player is at.
+        let place = match self.mode {
+            Mode::Ride { link, rider } => {
+                let zone = match (from, to) {
+                    (Stage::Zone(zone), _) | (_, Stage::Zone(zone)) => zone,
+                    _ => return None,
+                };
+                if zone == link && self.tube_out(link).is_some() {
+                    self.tube_out(link)?.place
+                } else if let Some(end) = self.tube_in(link) {
+                    end.place
+                } else {
+                    let door = self.door_in(link)?;
+                    self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                }
             }
+            Mode::Enter { zone, .. } | Mode::Settle { link: zone, .. } => {
+                let door = self.door_out(zone)?;
+                let rider = Rider::new(&self.world.link(zone)?.link.ride);
+                self.door_place(zone, &rider, &door.car_leaf, &door.zone_leaf)?
+            }
+            Mode::Rise { link, rider, .. } => {
+                let door = self.door_in(link)?;
+                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+            }
+            Mode::Alight { zone, .. } => {
+                let link = (zone + count - 1) % count;
+                let door = self.door_in(link)?;
+                let loaded = self.world.link(link)?;
+                let mut rider = Rider::new(&loaded.link.ride);
+                rider.s = loaded.link.rail.length();
+                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+            }
+            Mode::Walk { .. } => return None,
         };
         match (from, to) {
-            (Stage::Zone(zone), Stage::Link(_)) => Some(eye.placed(&place(zone)?.inverse())),
-            (Stage::Link(_), Stage::Zone(zone)) => Some(eye.placed(&place(zone)?)),
+            (Stage::Zone(_), Stage::Link(_)) => Some(eye.placed(&place.inverse())),
+            (Stage::Link(_), Stage::Zone(_)) => Some(eye.placed(&place)),
             _ => None,
         }
+    }
+
+    /// The rigid move from the coordinates of `link`, with its car where `rider` puts it, into
+    /// those of the zone, that carries the car's door leaf onto the zone's: both leaves then
+    /// stand in the same place before the eye.
+    fn door_place(&self, link: usize, rider: &Rider, car: &Leaf, zone: &Leaf) -> Option<Placement> {
+        let (at, turn) = self.car(link, rider)?;
+        let car_turn = turn * car.rotation;
+        let car_sill = at + turn * car.sill;
+        let rotation = (zone.rotation * car_turn.inverse()).normalize();
+        Some(Placement {
+            rotation,
+            shift: zone.sill - rotation * car_sill,
+        })
     }
 }
 
@@ -1235,7 +1369,12 @@ mod tests {
 
     #[test]
     fn a_path_through_points_starts_and_ends_on_them() {
-        let p = [Vec3::ZERO, Vec3::X, Vec3::new(2.0, 1.0, 0.0), Vec3::new(3.0, 1.0, 1.0)];
+        let p = [
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::new(2.0, 1.0, 0.0),
+            Vec3::new(3.0, 1.0, 1.0),
+        ];
         assert!((through(p, 0.0) - p[0]).length() < 1e-5);
         assert!((through(p, 1.0 / 3.0) - p[1]).length() < 1e-4);
         assert!((through(p, 1.0) - p[3]).length() < 1e-5);
@@ -1243,10 +1382,25 @@ mod tests {
 
     #[test]
     fn an_eye_keeps_its_view_through_a_camera() {
-        let eye = Eye::looking(Vec3::new(1.0, 2.0, 3.0), Vec3::new(0.3, -0.2, -0.9), Vec3::Y, 1.0);
+        let eye = Eye::looking(
+            Vec3::new(1.0, 2.0, 3.0),
+            Vec3::new(0.3, -0.2, -0.9),
+            Vec3::Y,
+            1.0,
+        );
         let back = Eye::of(&eye.camera(1.6));
         assert!((back.forward() - eye.forward()).length() < 1e-4);
         assert!((back.at - eye.at).length() < 1e-6 && (back.fov - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_soft_floor_keeps_above_and_joins_smoothly() {
+        assert_eq!(soft_floor(3.0, 1.0, 0.2), 3.0);
+        assert!((soft_floor(1.2, 1.0, 0.2) - 1.2).abs() < 1e-6);
+        assert!(soft_floor(-5.0, 1.0, 0.2) >= 1.0);
+        let h = 1e-3;
+        let slope = (soft_floor(1.2, 1.0, 0.2) - soft_floor(1.2 - h, 1.0, 0.2)) / h;
+        assert!((slope - 1.0).abs() < 0.01);
     }
 
     #[test]
