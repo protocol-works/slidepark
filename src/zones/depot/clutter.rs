@@ -111,30 +111,23 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     let wheels = v(-5.5, 0.0, 4.4);
     for side in [-1.0_f32, 1.0] {
         let c = wheels + v(0.0, 0.5, side * HALF_GAUGE);
-        b.rust.tube(
-            c - Vec3::Z * side * 0.02,
-            c + Vec3::Z * side * 0.11,
-            0.36,
-            0.355,
-            26,
-            true,
-        );
-        b.rust.tube(
-            c - Vec3::Z * side * 0.045,
-            c - Vec3::Z * side * 0.02,
-            0.39,
-            0.39,
-            26,
-            true,
-        );
-        b.iron.tube(
-            c + Vec3::Z * side * 0.11,
-            c + Vec3::Z * side * 0.17,
-            0.12,
-            0.1,
-            12,
-            true,
-        );
+        // Flange, coned tread, the wheel centre dished in behind the tyre, and the hub.
+        let z = |d: f32| c + Vec3::Z * side * d;
+        b.rust.tube(z(-0.05), z(-0.036), 0.386, 0.396, 44, true);
+        b.rust.tube(z(-0.036), z(-0.018), 0.396, 0.372, 44, false);
+        b.rust.tube(z(-0.018), z(0.1), 0.372, 0.36, 44, false);
+        b.rust.tube(z(0.1), z(0.112), 0.36, 0.352, 44, true);
+        b.rust.tube(z(0.112), z(0.085), 0.31, 0.3, 44, false);
+        b.iron.tube(z(0.07), z(0.086), 0.3, 0.3, 44, true);
+        b.iron.torus(z(0.088), Vec3::Z, 0.305, 0.012, (44, 6));
+        b.iron.tube(z(0.085), z(0.15), 0.17, 0.14, 24, true);
+        b.iron.tube(z(0.15), z(0.19), 0.1, 0.09, 18, true);
+        for k in 0..8 {
+            let a = k as f32 * PI / 4.0;
+            let at = z(0.086) + Vec3::new(a.cos(), a.sin(), 0.0) * 0.235;
+            b.iron
+                .tube(at, at + Vec3::Z * side * 0.018, 0.016, 0.014, 6, true);
+        }
         b.wood
             .bx(wheels + v(0.0, 0.07, side * HALF_GAUGE), v(0.9, 0.14, 0.2));
     }
