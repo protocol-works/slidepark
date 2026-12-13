@@ -87,6 +87,27 @@ impl Patch {
         ]);
     }
 
+    /// Adds a hanging curtain as two layers a hand's width apart, the back one narrower and
+    /// of another length, so the growth has depth and a ragged hem.
+    fn curtain(&mut self, at: Vec3, yaw: f32, width: f32, height: f32) {
+        self.add(at, yaw, width, height);
+        let face = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+        let pick = noise2(at.x * 5.3 + at.y, at.z * 7.1);
+        let side = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * ((pick - 0.5) * width * 0.5);
+        self.add(
+            at + face * (0.06 + 0.08 * pick) + side,
+            yaw + 0.35 * (pick - 0.5),
+            width * (0.55 + 0.4 * pick),
+            height * (0.55 + 0.9 * pick),
+        );
+        self.add(
+            at - face * (0.05 + 0.06 * pick) - side * 0.7,
+            yaw - 0.3 * (pick - 0.3),
+            width * (0.5 + 0.3 * (1.0 - pick)),
+            height * (0.4 + 0.5 * (1.0 - pick)),
+        );
+    }
+
     /// Adds a plant with a random heading.
     fn scatter(&mut self, rng: &mut Rng, at: Vec3, width: f32, height: f32) {
         let yaw = rng.range(0.0, TAU);
@@ -284,12 +305,12 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 let h = rng.range(1.1, 2.9);
                 let at = Vec3::new(side * (COL_X - 0.1), SPRING_Y - 0.08, z);
                 let yaw = PI * 0.5 + rng.jitter(0.12);
-                ivy.add(at, yaw, rng.range(1.2, 1.9), h);
+                ivy.curtain(at, yaw, rng.range(1.2, 1.9), h);
             }
             if noise2(z * 0.3 + side * 11.0, 8.0) > 0.52 {
                 let h = rng.range(0.8, 1.7);
                 let at = Vec3::new(side * (HALF_W - 0.12), EAVE_Y - 0.06, z);
-                ivy.add(at, PI * 0.5 + rng.jitter(0.1), rng.range(1.1, 1.6), h);
+                ivy.curtain(at, PI * 0.5 + rng.jitter(0.1), rng.range(1.1, 1.6), h);
             }
             z += rng.range(0.9, 1.6);
         }
@@ -298,8 +319,15 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let mut strand = |at: Vec3, yaw: f32, w: f32, h: f32, pick: bool| {
         if pick {
             strands_a.add(at, yaw, w, h);
+            strands_b.add(at + Vec3::new(0.07, 0.0, 0.05), yaw + 0.9, w * 0.8, h * 0.6);
         } else {
             strands_b.add(at, yaw, w, h);
+            strands_a.add(
+                at - Vec3::new(0.05, 0.0, 0.07),
+                yaw - 0.8,
+                w * 0.7,
+                h * 1.25,
+            );
         }
     };
     for k in 0..=10 {
@@ -328,11 +356,11 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         );
     }
     for g in [-1.0_f32, 1.0] {
-        for _ in 0..6 {
+        for _ in 0..9 {
             let x = rng.range(-COL_X + 0.6, COL_X - 0.6);
-            let h = rng.range(0.9, 2.2);
+            let h = rng.range(0.5, 2.6);
             let at = Vec3::new(x, SPRING_Y - 0.1, g * (HALF_L - 0.12));
-            ivy.add(at, rng.jitter(0.1), rng.range(1.1, 1.7), h);
+            ivy.curtain(at, rng.jitter(0.25), rng.range(0.5, 1.6), h);
         }
     }
 
@@ -420,7 +448,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         let map = gh.ctx.texture(&mut gh.scene, file, TexKind::Color)?;
         Ok(StandardMaterial::from_hex(tint)
             .with_albedo_map(map)
-            .with_alpha_cutoff(0.45)
+            .with_alpha_cutoff(0.36)
             .with_roughness(0.62))
     };
     let upright = cards(2, 0.0, 1.0, 0.72, (0.0, 1.0));
@@ -431,14 +459,14 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             "ferns",
             ferns,
             upright_clone(&upright),
-            leaf(gh, "fern.png", 0xf2ffe0)?,
+            lit(leaf(gh, "fern.png", 0xf2ffe0)?, 0.1),
             true,
         ),
         (
             "shrubs",
             shrubs,
             upright_clone(&upright),
-            leaf(gh, "bush.png", 0xc6d2ae)?,
+            lit(leaf(gh, "bush.png", 0xc6d2ae)?, 0.1),
             true,
         ),
         (
@@ -466,21 +494,21 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             "ivy",
             ivy,
             upright_clone(&hanging),
-            leaf(gh, "ivy.png", 0xe6f2d6)?,
+            lit(leaf(gh, "ivy.png", 0xe6f2d6)?, 0.1),
             true,
         ),
         (
             "ivy-strands-a",
             strands_a,
             cards(1, -1.0, 0.0, 0.45, (0.02, 0.48)),
-            leaf(gh, "ivy.png", 0xe6f2d6)?,
+            lit(leaf(gh, "ivy.png", 0xe6f2d6)?, 0.1),
             true,
         ),
         (
             "ivy-strands-b",
             strands_b,
             cards(1, -1.0, 0.0, 0.45, (0.5, 0.98)),
-            leaf(gh, "ivy.png", 0xdcecd0)?,
+            lit(leaf(gh, "ivy.png", 0xdcecd0)?, 0.1),
             true,
         ),
         (

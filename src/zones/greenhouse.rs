@@ -110,14 +110,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0xd9c6a0);
     let sun = sun_direction();
     // Sky light through the glass: baked with occlusion, then switched off.
-    scene.hemisphere_light = Some(HemisphereLight::new(0x9db8e6, 0x4a4a30, 0.6));
+    scene.hemisphere_light = Some(HemisphereLight::new(0x9db8e6, 0x3a3a28, 0.5));
     // The sun stays a runtime light: its shadow map forms the shafts and the dappled floor.
     scene.directional_light = DirectionalLight::new(sun, 7.5)
-        .with_color_hex(0xffb56e)
+        .with_color_hex(0xffc086)
         .with_cast_shadow(true)
         .with_shadow_bias(0.002)
         .with_csm(3, 42.0);
-    scene.fog = Some(Fog::new(0xe2bf8e, 8.0, 230.0));
+    scene.fog = Some(Fog::new(0xc9bfae, 14.0, 520.0));
 
     let mut gh = Gh {
         ctx,
@@ -156,11 +156,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.bake.probe_spacing = 1.2;
     zone.bake.probe_lit = probe_lit;
 
-    zone.post = look::with_contact_shadows(look::with_shafts(
-        look::base().with_exposure(1.0),
-        0.24,
-        0.02,
-    ));
+    // Beams only as deep as the house is wide, so the sunlit air outside does not veil the
+    // view through the glass.
+    zone.post = look::with_contact_shadows(
+        look::base().with_exposure(1.0).with_light_shafts(
+            LightShaftConfig::new()
+                .with_intensity(0.11)
+                .with_density(0.02)
+                .with_max_distance(13.0)
+                .with_steps(40)
+                .with_anisotropy(0.45),
+        ),
+    );
 
     let mouth = slide.exit_mouth;
     zone.shots = vec![
@@ -207,21 +214,21 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(Vec3::new(1.7, 0.0, 13.4)),
         Step::LookAt(Vec3::new(-0.6, 3.4, -6.0)),
         Step::Shot("nave"),
+        Step::WalkTo(Vec3::new(4.0, 0.0, 9.6)),
+        Step::LookAt(Vec3::new(-2.6, 4.6, 5.9)),
+        Step::Shot("tower"),
         Step::WalkTo(Vec3::new(1.9, 0.0, 3.2)),
         Step::WalkTo(Vec3::new(1.4, 0.0, -1.6)),
         Step::LookAt(Vec3::new(-1.4, 2.4, 5.4)),
         Step::Shot("pool"),
         Step::WalkTo(Vec3::new(0.4, 0.0, -2.9)),
         Step::WalkTo(Vec3::new(0.2, 0.0, -4.4)),
-        Step::LookAt(Vec3::new(-5.4, 2.6, -8.6)),
-        Step::Shot("aisle"),
+        Step::WalkTo(Vec3::new(1.75, 0.0, -7.7)),
+        Step::LookAt(mouth + Vec3::new(0.4, 0.3, 0.0)),
+        Step::Shot("exit"),
     ];
-    for (i, stone) in stones.iter().enumerate() {
+    for stone in &stones {
         script.push(Step::WalkTo(*stone));
-        if i == 2 {
-            script.push(Step::LookAt(mouth + Vec3::Y * 0.9));
-            script.push(Step::Shot("stones"));
-        }
     }
     script.extend([
         Step::WalkTo(Vec3::new(0.0, 0.0, -11.2)),

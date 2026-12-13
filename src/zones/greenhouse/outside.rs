@@ -11,6 +11,11 @@ use crate::zone::BuildResult;
 use super::geo::{Builder, Rng, noise2};
 use super::{Gh, HALF_L, HALF_W};
 
+/// The engine hangs a cool, unshadowed fill light and a rim glow on a scene's environment
+/// strength. Both flatten the shadows, so the scene's strength is set to this and the
+/// image-based light is scaled back up by as much.
+const ENGINE_FILL: f32 = 0.04;
+
 /// How far the ground reaches from the middle of the greenhouse, in metres.
 const REACH: f32 = 170.0;
 
@@ -49,7 +54,10 @@ fn sky(panorama: &Texture2D, sun: Vec3) -> EnvironmentMap {
             let (ax, ay) = (fx.fract(), fy.fract());
             let top = texel(x0, y0).lerp(texel(x0 + 1, y0), ax);
             let bottom = texel(x0, y0 + 1).lerp(texel(x0 + 1, y0 + 1), ax);
-            let mut rgb = top.lerp(bottom, ay) * 2.4;
+            // Away from the sun the evening sky is cooler and deeper than the panorama's pink.
+            let away = (0.5 - 0.5 * dir.dot(sun)).clamp(0.0, 1.0);
+            let cool = Vec3::ONE.lerp(Vec3::new(0.74, 0.92, 1.14), away.sqrt());
+            let mut rgb = top.lerp(bottom, ay) * cool * (1.9 + 0.5 * away);
             let toward = dir.dot(sun).clamp(0.0, 1.0);
             rgb += Vec3::new(1.6, 1.0, 0.45) * toward.powf(10.0) * 0.8;
             rgb += Vec3::new(3.4, 2.3, 1.1) * toward.powf(90.0);
@@ -87,9 +95,10 @@ pub(super) fn build(gh: &mut Gh<'_, '_>, sun: Vec3) -> BuildResult<()> {
         .texture("greenhouse/sky.jpg", TexKind::Color)?;
     gh.scene.set_environment(Some(
         EnvironmentConfig::new(sky(&panorama, sun))
-            .with_intensity(0.35)
+            .with_intensity(0.35 / ENGINE_FILL)
             .with_background_intensity(1.0),
     ));
+    gh.scene.environment_intensity = ENGINE_FILL;
 
     // The ground, as a grid that is finer near the building.
     let grass = gh

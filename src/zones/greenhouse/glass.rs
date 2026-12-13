@@ -45,6 +45,13 @@ impl Panes {
         if from_hole < hole_r {
             return Fate::Gone;
         }
+        // The glass beside the exit went with the storm that bent its frame: the teal tube
+        // shows through the gap on its way out.
+        let beside_exit =
+            (center.z + HALF_L).abs() < 0.3 && (1.2..4.7).contains(&center.x) && center.y < 3.3;
+        if beside_exit && self.rng.f() < 0.8 {
+            return Fate::Gone;
+        }
         let drift = noise2(
             center.x * 0.23 + center.y * 0.31,
             center.z * 0.23 + center.y * 0.17,
@@ -54,7 +61,7 @@ impl Panes {
             center.x * 0.16 + center.y * 0.12 + 7.0,
         );
         let near_hole = (1.0 - (from_hole - hole_r) / 2.5).clamp(0.0, 1.0);
-        if self.rng.f() < loss * (0.4 + 3.2 * (patch - 0.5).max(0.0)) + near_hole * 0.7 {
+        if self.rng.f() < loss * (0.5 + 9.0 * (patch - 0.52).max(0.0)) + near_hole * 0.7 {
             return Fate::Gone;
         }
         // Whitewash went on the roof, against the sun; little of it on the upright glass.
