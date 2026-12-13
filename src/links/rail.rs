@@ -10,6 +10,9 @@ use crate::input::Input;
 pub struct Rail {
     points: Vec<Vec3>,
     spacing: f32,
+    /// How far the cross-section is rolled into the bend at each point, in radians (positive
+    /// in a right-hand bend). Empty for a level rail.
+    bank: Vec<f32>,
 }
 
 impl Rail {
@@ -21,17 +24,56 @@ impl Rail {
         Self {
             spacing: length / divisions as f32,
             points,
+            bank: Vec::new(),
         }
+    }
+
+    /// Banks the rail's cross-section into its bends the way a flume is built: by the angle a
+    /// rider at `speed` metres per second swings out to, at most `limit` radians, eased in and
+    /// out over a few metres and level at both ends.
+    #[must_use]
+    pub fn banked(mut self, speed: f32, limit: f32) -> Self {
+        let mut bank: Vec<f32> = (0..self.points.len())
+            .map(|i| {
+                (speed * speed * self.turn(i as f32 * self.spacing) / 9.81)
+                    .atan()
+                    .clamp(-limit, limit)
+            })
+            .collect();
+        let reach = (3.0 / self.spacing.max(0.01)) as usize;
+        for _ in 0..2 {
+            let before = bank.clone();
+            for (i, b) in bank.iter_mut().enumerate() {
+                let (lo, hi) = (i.saturating_sub(reach), (i + reach).min(before.len() - 1));
+                *b = before[lo..=hi].iter().sum::<f32>() / (hi - lo + 1) as f32;
+            }
+        }
+        // Level where the rail meets a building.
+        let length = self.length();
+        for (i, b) in bank.iter_mut().enumerate() {
+            let s = i as f32 * self.spacing;
+            *b *= ((s - 3.0) / 5.0)
+                .min((length - s - 3.0) / 5.0)
+                .clamp(0.0, 1.0);
+        }
+        self.bank = bank;
+        self
+    }
+
+    /// The bank angle `s` metres along the rail, in radians.
+    pub fn bank(&self, s: f32) -> f32 {
+        if self.bank.is_empty() {
+            return 0.0;
+        }
+        let last = self.bank.len() - 1;
+        let f = (s / self.spacing).clamp(0.0, last as f32);
+        let i = (f.floor() as usize).min(last.saturating_sub(1));
+        self.bank[i] + (self.bank[(i + 1).min(last)] - self.bank[i]) * (f - i as f32)
     }
 
     /// Total length in metres.
     pub fn length(&self) -> f32 {
         self.spacing * (self.points.len().saturating_sub(1)) as f32
-    }
-
-    /// Distance between samples in metres.
-    pub fn spacing(&self) -> f32 {
-        self.spacing
     }
 
     /// The samples, start to end.
@@ -55,18 +97,26 @@ impl Rail {
         (self.position(s + h) - self.position(s - h)).normalize_or(Vec3::NEG_Z)
     }
 
-    /// The frame at `s`: `(tangent, right, up)`, with `up` as close to world up as the tangent
-    /// allows. Slides never run vertically, so this frame never flips.
-    pub fn frame(&self, s: f32) -> (Vec3, Vec3, Vec3) {
+    /// The level frame at `s`: `(tangent, right, up)`, with `up` as close to world up as the
+    /// tangent allows. Slides never run vertically, so this frame never flips.
+    pub fn level_frame(&self, s: f32) -> (Vec3, Vec3, Vec3) {
         let tangent = self.tangent(s);
         let right = tangent.cross(Vec3::Y).normalize_or(Vec3::X);
         (tangent, right, right.cross(tangent))
     }
 
+    /// The frame of the rail's cross-section at `s`: the level frame rolled into the bend by
+    /// the bank angle, so that the inside of the bend is the low side.
+    pub fn frame(&self, s: f32) -> (Vec3, Vec3, Vec3) {
+        let (tangent, right, up) = self.level_frame(s);
+        let (sin, cos) = self.bank(s).sin_cos();
+        (tangent, right * cos - up * sin, up * cos + right * sin)
+    }
+
     /// Sideways curvature at `s` in `1/m`: positive when the rail turns right.
     pub fn turn(&self, s: f32) -> f32 {
         let h = 1.5;
-        let (_, right, _) = self.frame(s);
+        let (_, right, _) = self.level_frame(s);
         (self.tangent(s + h) - self.tangent(s - h)).dot(right) / (2.0 * h)
     }
 }
@@ -96,8 +146,15 @@ pub struct Gaze {
     pub pitch: f32,
 }
 
+/// Height of a slider's eye above the floor of the tube, in metres: sitting up straight on
+/// an inflated ring.
+const SLIDER_EYE: f32 = 1.12;
+
+/// How much of the body's lean in a bend a slider's head follows.
+const HEAD_ROLL: f32 = 0.6;
+
 /// The most glances one ride can script.
-const MAX_GAZES: usize = 8;
+const MAX_GAZES: usize = 16;
 
 /// How a ride moves and where its camera sits.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,8 +171,13 @@ pub struct RideSpec {
     pub gravity: f32,
     /// Speed lost per second per metre per second (water and air drag).
     pub drag: f32,
-    /// How far below the rail the eye sits, in metres; negative is above (a tram passenger).
+    /// How far below the rail the eye sits, in metres; negative is above (a tram passenger,
+    /// or a slider sitting up in a tube whose axis is the rail).
     pub eye_drop: f32,
+    /// How far the rider's eyes turn into a bend, as a fraction of the bank angle.
+    pub look_in: f32,
+    /// How much the rider is shaken about: the swing of the view, in radians, at full speed.
+    pub sway: f32,
     /// How strongly the rider swings up the wall in a bend: `1.0` is the physical angle.
     pub bank: f32,
     /// Vertical field of view at rest, radians; it widens a little with speed.
@@ -128,18 +190,21 @@ pub struct RideSpec {
 }
 
 impl RideSpec {
-    /// A waterslide in a tube of `radius`: the eye rides low, just above the water.
+    /// A waterslide in a tube of `radius`: the rider sits up, eyes just above the rim of an
+    /// open flume, and swings high up the wall in a bend.
     pub fn slide(radius: f32) -> Self {
         Self {
             kind: RideKind::Slide,
-            start_speed: 3.0,
-            min_speed: 2.6,
-            max_speed: 14.0,
+            start_speed: 3.4,
+            min_speed: 3.2,
+            max_speed: 15.0,
             gravity: 0.62,
-            drag: 0.085,
-            eye_drop: radius - 0.56,
-            bank: 0.8,
-            fov_y: 1.15,
+            drag: 0.075,
+            eye_drop: radius - SLIDER_EYE,
+            look_in: 0.4,
+            sway: 0.035,
+            bank: 1.0,
+            fov_y: 1.08,
             splash: 9.0,
             gaze: [Gaze {
                 at: 0.0,
@@ -160,6 +225,8 @@ impl RideSpec {
             gravity: 0.0,
             drag: 0.0,
             eye_drop: -eye_height,
+            look_in: 0.0,
+            sway: 0.0,
             bank: 0.12,
             fov_y: 1.05,
             splash: 0.0,
@@ -172,7 +239,7 @@ impl RideSpec {
         }
     }
 
-    /// Scripts the rider's glances (at most eight, in ride order).
+    /// Scripts the rider's glances (at most sixteen, in ride order).
     pub fn with_gaze(mut self, gaze: &[Gaze]) -> Self {
         self.gaze_count = gaze.len().min(MAX_GAZES);
         self.gaze[..self.gaze_count].copy_from_slice(&gaze[..self.gaze_count]);
@@ -283,7 +350,7 @@ impl Rider {
     /// The direction from the rail to the rider: straight down on a straight, swung towards the
     /// outside wall in a bend.
     fn hang(&self, rail: &Rail) -> Vec3 {
-        let (_, right, up) = rail.frame(self.s);
+        let (_, right, up) = rail.level_frame(self.s);
         let angle = self.roll.value;
         (-up * angle.cos() - right * angle.sin()).normalize_or(Vec3::NEG_Y)
     }
@@ -291,9 +358,15 @@ impl Rider {
     /// The camera for this instant of the ride.
     pub fn camera(&self, rail: &Rail, spec: &RideSpec, aspect: f32) -> Camera {
         let hang = self.hang(rail);
+        let sliding = matches!(spec.kind, RideKind::Slide);
+        let pace = (self.speed / spec.max_speed.max(1.0)).clamp(0.0, 1.0);
+        // The water throws a slider about a little: two slow swings that never line up.
+        let shake = spec.sway * pace * ((self.s * 0.83).sin() + 0.6 * (self.s * 1.91 + 1.3).sin());
         // In a tube the head points at the tube's axis; on a tram it stays nearly upright.
-        let up = if spec.eye_drop >= 0.0 {
-            -hang
+        let up = if sliding {
+            // The body leans all the way over in a bend; the head rights itself part of the way.
+            let (tangent, _, level) = rail.level_frame(self.s);
+            Quat::from_axis_angle(tangent, shake) * level.lerp(-hang, HEAD_ROLL).normalize()
         } else {
             Vec3::Y.lerp(-hang, 0.5).normalize()
         };
@@ -305,14 +378,23 @@ impl Rider {
             .min(rail.length() - self.s)
             .max(0.5);
         // A slider looks down the middle of the tube; a tram passenger looks level.
-        let level = if spec.eye_drop >= 0.0 { 0.35 } else { 1.0 };
+        let level = if sliding { 0.0 } else { 1.0 };
         let aim = rail.position(self.s + ahead) + hang * (spec.eye_drop * level);
         let forward = (aim - eye).normalize_or(rail.tangent(self.s));
         let side = forward.cross(up).normalize_or(Vec3::X);
         let (gaze_yaw, gaze_pitch) = spec.gaze_at(self.progress(rail));
-        let turned = Quat::from_axis_angle(up, self.look_yaw + gaze_yaw)
-            * Quat::from_axis_angle(side, self.look_pitch + gaze_pitch);
-        let fov = spec.fov_y + (self.speed / spec.max_speed.max(1.0)).clamp(0.0, 1.0) * 0.22;
+        // Eyes lead into the bend: the bank angle is positive in a right-hand bend, yaw to the left.
+        let lead = -self.roll.value * spec.look_in;
+        // A slider turns the head level with the ground however far over the body is leaning,
+        // or every glance into a bend would be a glance at the floor.
+        let axis = if sliding {
+            rail.level_frame(self.s).2
+        } else {
+            up
+        };
+        let turned = Quat::from_axis_angle(axis, self.look_yaw + gaze_yaw + lead)
+            * Quat::from_axis_angle(side, self.look_pitch + gaze_pitch + shake * 0.4);
+        let fov = spec.fov_y + pace * 0.2;
         Camera::perspective(eye, eye + turned * forward, up, fov, aspect, 0.06, 900.0)
     }
 
@@ -348,6 +430,24 @@ mod tests {
         assert!((rail.position(rail.length()) - Vec3::new(10.0, 8.0, -45.0)).length() < 0.05);
         let step = (rail.position(10.25) - rail.position(10.0)).length();
         assert!((step - 0.25).abs() < 0.02, "step {step}");
+    }
+
+    #[test]
+    fn a_banked_rail_leans_into_its_bends_and_is_level_at_its_ends() {
+        let rail = drop_rail().banked(8.0, 0.7);
+        assert_eq!(rail.frame(0.5), rail.level_frame(0.5));
+        assert_eq!(
+            rail.frame(rail.length() - 0.5),
+            rail.level_frame(rail.length() - 0.5)
+        );
+        // The rail bends right half way down: the right-hand side is the low side there.
+        let s = (0..200)
+            .map(|i| i as f32 * 0.2)
+            .max_by(|a, b| rail.turn(*a).total_cmp(&rail.turn(*b)))
+            .expect("samples");
+        assert!(rail.turn(s) > 0.0 && rail.bank(s) > 0.1);
+        assert!(rail.frame(s).1.y < -0.1);
+        assert!(rail.bank(s) <= 0.7);
     }
 
     #[test]
