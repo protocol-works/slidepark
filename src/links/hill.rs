@@ -6,7 +6,7 @@
 //! the buildings' exteriors do.
 //!
 //! - `terrain.rs`: the height field, the terraces and the tram's bench.
-//! - `sky.rs`: the sky dome, the light of each time of day and the valley fog.
+//! - `sky.rs`: the sky dome, the one golden hour all rides share and the valley fog.
 //! - `flora.rs`: instanced trees, undergrowth and rocks.
 //! - `cover.rs`: what lies on the ground that is not grass.
 //! - `buildings.rs`, `greenhouse.rs`, `depot.rs`: the four exteriors, on `shapes.rs`.
@@ -36,7 +36,7 @@ use relic::prelude::*;
 pub(super) use clear::KeepClear;
 pub(super) use glass::{OldGlass, add_glass, old_glass};
 pub(super) use lattice::{add_mast, add_towers};
-pub(super) use sky::{DUSK, GOLDEN, Hour};
+pub(super) use sky::{GOLDEN, Hour};
 pub(super) use terrain::{ground, track};
 
 use super::meshkit::smooth as meshkit_smooth;
@@ -115,10 +115,20 @@ pub(super) fn hillside_scene(
 }
 
 /// The grade every ride shares: the common look without ambient occlusion, whose depth
-/// precision runs out across a valley, plus light shafts through the haze.
-pub(super) fn outdoor_look(exposure: f32, shafts: f32) -> PostProcessConfig {
-    let mut post =
-        crate::look::with_shafts(crate::look::base().with_exposure(exposure), shafts, 0.012);
+/// precision runs out across a valley, and with the sunlit haze of the evening air.
+///
+/// `haze` scales that haze. It is the engine's light-shaft march run the length of the valley
+/// at a low density, so it is the aerial perspective too: nothing over what is near, more with
+/// every hundred metres, in the sun's colour, many times stronger towards the sun than away
+/// from it, and with the shadows of trees and trestles drawn through it.
+pub(super) fn outdoor_look(exposure: f32, haze: f32) -> PostProcessConfig {
+    let mut post = crate::look::base().with_exposure(exposure);
+    post.light_shafts = LightShaftConfig::new()
+        .with_intensity(0.02 * haze)
+        .with_density(0.002)
+        .with_max_distance(500.0)
+        .with_steps(48)
+        .with_anisotropy(0.7);
     post.ssao.enabled = false;
     post
 }

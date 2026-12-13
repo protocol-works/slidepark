@@ -1,5 +1,6 @@
-//! The evening sky: a photographed cloud panorama on a dome with the sun burning through it,
-//! the matching image-based light, and the fog banks lying in the valley.
+//! The golden-hour sky every ride shares: a painted cloud panorama on a dome with the sun's
+//! disc burning in it, the sunlight, sky light and image-based light that match it, the distance
+//! fog, and the mist lying in the valley.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -20,10 +21,8 @@ pub(in super::super) struct Hour {
     pub sun_intensity: f32,
     /// Linear multiplier on the sky panorama.
     pub sky_gain: [f32; 3],
-    /// Elevation in radians at which the panorama's horizon row is drawn. The painted sun sits
-    /// on that row, so this is also the sun's elevation.
-    pub horizon_lift: f32,
-    /// Haze colour at and below the horizon and of the distance fog, sRGB.
+    /// Colour of the air far away and opposite the sun, sRGB: the distance fog, and the sky
+    /// below the horizon. Towards the sun the haze of [`super::outdoor_look`] glows over it.
     pub haze: u32,
     /// Distance fog range in metres.
     pub fog: (f32, f32),
@@ -31,45 +30,38 @@ pub(in super::super) struct Hour {
     pub hemisphere: (u32, u32, f32),
     /// Strength of the image-based light.
     pub environment: f32,
-    /// Multiplier on the colour of grass and ground plants. A camera exposed for the inside of
-    /// a tram car needs it below one, or every sunlit bank burns out.
+    /// Multiplier on the colour of grass and ground plants.
     pub ground: f32,
 }
 
-/// Elevation of the sun in a panorama drawn with `lift`.
-const fn sun(lift: f32) -> Vec3 {
-    // The sun stands down the valley and a little west: riders slide towards it.
+/// Elevation of the sun in radians. `assets/links/tools/hill_sky.py` paints the panorama's
+/// glow for the same angle.
+const SUN_ELEVATION: f32 = 0.2;
+
+/// Elevation in radians at which the panorama's horizon row is drawn: a little below level,
+/// because the rides look out over the far ridges from above.
+const HORIZON: f32 = -0.05;
+
+/// The direction towards a sun `elevation` radians up, down the valley and a little west of
+/// it: riders slide towards it.
+const fn sun(elevation: f32) -> Vec3 {
     let (x, z) = (-0.66, 0.751);
-    let (sin, cos) = (lift, 1.0 - lift * lift * 0.5);
+    let (sin, cos) = (elevation, 1.0 - elevation * elevation * 0.5);
     Vec3::new(x * cos, sin, z * cos)
 }
 
-/// Golden hour, just before sunset: the slides.
+/// Golden hour, the sun a hand above the far ridge. Every ride shares it, so the hill is one
+/// place at one moment: the slides and the tram's windows show the same sky and shadows.
 pub(in super::super) const GOLDEN: Hour = Hour {
-    sun_dir: sun(0.22),
-    sun_color: 0xffdcae,
-    sun_intensity: 4.6,
-    sky_gain: [1.9, 1.8, 1.9],
-    horizon_lift: 0.22,
-    haze: 0xcfbfae,
-    fog: (60.0, 900.0),
-    hemisphere: (0xb4bcd4, 0x6c6046, 0.44),
-    environment: 0.36,
+    sun_dir: sun(SUN_ELEVATION),
+    sun_color: 0xffae6c,
+    sun_intensity: 6.4,
+    sky_gain: [1.3, 1.3, 1.3],
+    haze: 0x8696b2,
+    fog: (60.0, 1600.0),
+    hemisphere: (0x7f9be0, 0x6c5a3c, 0.5),
+    environment: 0.45,
     ground: 1.0,
-};
-
-/// The last of the golden hour, the sun a hand above the ridge: the tram ride home.
-pub(in super::super) const DUSK: Hour = Hour {
-    sun_dir: sun(0.16),
-    sun_color: 0xffc890,
-    sun_intensity: 4.8,
-    sky_gain: [1.9, 1.75, 1.85],
-    horizon_lift: 0.16,
-    haze: 0xd2bca6,
-    fog: (110.0, 1700.0),
-    hemisphere: (0xb4b6cc, 0x70603f, 0.42),
-    environment: 0.34,
-    ground: 0.7,
 };
 
 /// The engine hangs a cool, unshadowed studio fill light and a rim glow on a scene's
@@ -82,21 +74,21 @@ const DOME_WGSL: &str = r#"
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let dir = normalize(in.world_pos - scene.camera_pos.xyz);
     let sun = model.custom[0].xyz;
-    let lift = model.custom[0].w;
+    let horizon = model.custom[0].w;
     let azimuth = atan2(dir.z, dir.x) - model.custom[1].w;
     let u = fract(azimuth / 6.2831853 + 0.5);
     let elevation = asin(clamp(dir.y, -1.0, 1.0));
-    let t = clamp((elevation - lift) / (1.5707963 - lift), 0.0, 1.0);
+    let t = clamp((elevation - horizon) / (1.5707963 - horizon), 0.0, 1.0);
     let v = clamp(1.0 - t, 0.004, 0.996);
     var color = textureSampleLevel(tex0, tex_sampler, vec2<f32>(u, v), 0.0).rgb * model.custom[1].rgb;
-    // The sun itself and the glare around it, far brighter than the photograph can hold.
+    // Below the horizon the air thickens into the haze that lies in the valley.
+    let sink = smoothstep(horizon, horizon - 0.3, elevation);
+    color = mix(color, model.custom[2].rgb, sink * 0.8);
+    // The sun's disc and the glare round it, far brighter than the panorama can hold.
     let toward = max(dot(dir, sun), 0.0);
     let warm = model.custom[3].rgb;
-    color += warm * (pow(toward, 2600.0) * 26.0 + pow(toward, 160.0) * 0.7 + pow(toward, 14.0) * 0.1);
-    // Below the photograph's horizon there is only haze, glowing under the sun.
-    let haze = model.custom[2].rgb * (1.0 + pow(toward, 5.0) * 0.6);
-    let sink = smoothstep(lift + 0.05, lift - 0.12, elevation);
-    color = mix(color, haze, sink * 0.92);
+    let disc = smoothstep(0.99993, 0.99998, toward);
+    color += warm * (disc * 120.0 + pow(toward, 3000.0) * 6.0 + pow(toward, 200.0) * 0.6);
     return vec4<f32>(color, 1.0);
 }
 "#;
@@ -125,7 +117,7 @@ fn sample_sky(texture: &Texture2D, hour: &Hour, dir: Vec3) -> [f32; 3] {
     let sun_azimuth = hour.sun_dir.z.atan2(hour.sun_dir.x);
     let u = ((dir.z.atan2(dir.x) - sun_azimuth) / TAU + 0.5).rem_euclid(1.0);
     let elevation = dir.y.clamp(-1.0, 1.0).asin();
-    let t = ((elevation - hour.horizon_lift) / (FRAC_PI_2 - hour.horizon_lift)).clamp(0.0, 1.0);
+    let t = ((elevation - HORIZON) / (FRAC_PI_2 - HORIZON)).clamp(0.0, 1.0);
     let (w, h) = (texture.width() as usize, texture.height() as usize);
     let x = ((u * w as f32) as usize).min(w - 1);
     let y = (((1.0 - t) * h as f32) as usize).min(h - 1);
@@ -158,11 +150,11 @@ fn environment(texture: &Texture2D, hour: &Hour) -> EnvironmentMap {
             let mut c = sample_sky(texture, hour, dir);
             let toward = dir.dot(hour.sun_dir).max(0.0);
             let glare = toward.powf(300.0) * 14.0 + toward.powf(24.0) * 0.5;
-            let sink = 1.0 - ((dir.y - hour.horizon_lift + 0.12) / 0.17).clamp(0.0, 1.0);
+            let sink = ((HORIZON - dir.y) / 0.3).clamp(0.0, 1.0) * 0.8;
             let below = (-dir.y * 6.0).clamp(0.0, 1.0);
             for i in 0..3 {
+                c[i] += (haze[i] - c[i]) * sink;
                 c[i] += warm[i] * glare;
-                c[i] += (haze[i] - c[i]) * sink * 0.9;
                 c[i] += (ground[i] - c[i]) * below;
             }
             pixels.push(c);
@@ -216,7 +208,7 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     scene.environment_intensity = ENGINE_FILL;
     scene.directional_light = DirectionalLight::new(hour.sun_dir, hour.sun_intensity)
         .with_color_hex(hour.sun_color)
-        .with_csm(3, 130.0)
+        .with_csm(4, 220.0)
         .with_shadow_bias(0.0025);
     scene.hemisphere_light = Some(HemisphereLight::new(
         hour.hemisphere.0,
@@ -229,15 +221,7 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     let haze = tint(hour.haze, 1.0);
     let warm = tint(hour.sun_color, 1.0);
     let dome = ShaderMaterial::from_fragment(DOME_WGSL)
-        .with_uniform(
-            0,
-            [
-                hour.sun_dir.x,
-                hour.sun_dir.y,
-                hour.sun_dir.z,
-                hour.horizon_lift,
-            ],
-        )
+        .with_uniform(0, [hour.sun_dir.x, hour.sun_dir.y, hour.sun_dir.z, HORIZON])
         .with_uniform(
             1,
             [
@@ -280,10 +264,11 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
             .with_uniform(0, [scale, i as f32 * 0.31, i as f32 * 0.17, 0.0])
             .with_uniform(
                 1,
+                // Mist takes the low sun: the air's own colour and as much again of the sun's.
                 [
-                    haze[0] * 1.12,
-                    haze[1] * 1.1,
-                    haze[2] * 1.1,
+                    haze[0] * 0.6 + warm[0] * 0.6,
+                    haze[1] * 0.6 + warm[1] * 0.6,
+                    haze[2] * 0.6 + warm[2] * 0.6,
                     strength * 0.24,
                 ],
             )
