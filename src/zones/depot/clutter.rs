@@ -49,12 +49,26 @@ fn bench(b: &mut Bits, stage: &mut Stage, at: Vec3, yaw: f32, len: f32, rng: &mu
         m,
     };
     let v = Vec3::new;
-    // Top of thick planks, front apron, lower shelf, six legs.
+    // Top of thick planks, front apron, lower shelf, six legs. The planks are built end-on and
+    // turned, so the grain runs along them.
+    let along = Quat::from_rotation_y(FRAC_PI_2);
     for k in 0..4 {
-        w.bx(v(0.0, 0.88, 0.11 + k as f32 * 0.2), v(len, 0.07, 0.19));
+        let sag = if k == 2 { -0.006 } else { 0.0 };
+        let over = if k % 2 == 0 { 0.0 } else { 0.05 };
+        w.bxr(
+            v(0.0, 0.88 + sag, 0.11 + k as f32 * 0.2),
+            v(0.19, 0.07, len + over),
+            along,
+        );
     }
-    w.bx(v(0.0, 0.76, 0.76), v(len, 0.16, 0.04));
-    w.bx(v(0.0, 0.25, 0.42), v(len - 0.2, 0.03, 0.62));
+    w.bxr(v(0.0, 0.76, 0.76), v(0.04, 0.16, len), along);
+    for k in 0..3 {
+        w.bxr(
+            v(0.0, 0.25, 0.2 + k as f32 * 0.21),
+            v(0.2, 0.03, len - 0.2),
+            along,
+        );
+    }
     for x in [-len * 0.5 + 0.08, 0.0, len * 0.5 - 0.08] {
         for z in [0.08_f32, 0.72] {
             w.bx(v(x, 0.42, z), v(0.09, 0.85, 0.09));
@@ -80,12 +94,18 @@ fn bench(b: &mut Bits, stage: &mut Stage, at: Vec3, yaw: f32, len: f32, rng: &mu
                     i.torus(v(x, 1.46, 0.055), Vec3::Z, 0.02, 0.008, (10, 4));
                 }
                 2 => {
-                    // Tenon saw.
-                    i.bxr(
-                        v(x + 0.05, 1.6, 0.05),
-                        v(0.1, 0.34, 0.003),
-                        Quat::from_rotation_z(0.15),
+                    // Hacksaw: a bowed frame and a thin blade.
+                    i.pipe(
+                        &[
+                            v(x - 0.02, 1.5, 0.05),
+                            v(x + 0.06, 1.52, 0.05),
+                            v(x + 0.06, 1.82, 0.05),
+                            v(x - 0.02, 1.84, 0.05),
+                        ],
+                        0.006,
+                        5,
                     );
+                    i.bx(v(x - 0.02, 1.67, 0.05), v(0.012, 0.34, 0.002));
                 }
                 3 => i.torus(v(x, 1.62, 0.07), Vec3::Z, 0.09, 0.014, (16, 5)),
                 4 => {
@@ -110,11 +130,7 @@ fn bench(b: &mut Bits, stage: &mut Stage, at: Vec3, yaw: f32, len: f32, rng: &mu
         };
         match kind {
             0 => w.bxr(v(x, 1.68, 0.07), v(0.03, 0.3, 0.026), tilt),
-            2 => w.bxr(
-                v(x + 0.03, 1.83, 0.055),
-                v(0.12, 0.1, 0.022),
-                Quat::from_rotation_z(0.15),
-            ),
+            2 => w.bx(v(x - 0.03, 1.9, 0.05), v(0.035, 0.11, 0.03)),
             _ => {}
         }
         // The nail it hangs on.
@@ -162,6 +178,110 @@ fn bench(b: &mut Bits, stage: &mut Stage, at: Vec3, yaw: f32, len: f32, rng: &mu
         v(-len * 0.25, 0.925, 0.4),
         v(0.4, 0.01, 0.3),
         Quat::from_rotation_y(0.3),
+    );
+    p.bxr(
+        v(-len * 0.22, 0.935, 0.43),
+        v(0.21, 0.012, 0.15),
+        Quat::from_rotation_y(-0.2),
+    );
+    // An open tool tray with a rod handle, and what was in it.
+    let tray =
+        Mat4::from_rotation_translation(Quat::from_rotation_y(0.18), v(len * 0.12, 0.915, 0.36));
+    let mut w = Local {
+        part: &mut b.wood,
+        m: m * tray,
+    };
+    w.bx(v(0.0, 0.01, 0.0), v(0.56, 0.02, 0.24));
+    for z in [-0.11_f32, 0.11] {
+        w.bx(v(0.0, 0.07, z), v(0.56, 0.12, 0.018));
+    }
+    for x in [-0.27_f32, 0.27] {
+        w.bx(v(x, 0.13, 0.0), v(0.018, 0.26, 0.24));
+    }
+    let mut i = Local {
+        part: &mut b.iron,
+        m: m * tray,
+    };
+    i.rod(v(-0.27, 0.23, 0.0), v(0.27, 0.23, 0.0), 0.012, 6);
+    let mut t = Local {
+        part: &mut b.tin,
+        m: m * tray,
+    };
+    t.bxr(
+        v(-0.05, 0.05, 0.03),
+        v(0.36, 0.02, 0.03),
+        Quat::from_rotation_y(0.1),
+    );
+    t.bxr(
+        v(0.03, 0.06, -0.04),
+        v(0.3, 0.018, 0.022),
+        Quat::from_rotation_y(-0.15),
+    );
+    t.rod(v(-0.2, 0.05, -0.07), v(0.12, 0.09, -0.06), 0.009, 5);
+    // Loose on the top: a big spanner, a hammer, nuts and bolts, an oil can.
+    let mut t = Local {
+        part: &mut b.tin,
+        m,
+    };
+    t.bxr(
+        v(-len * 0.1, 0.922, 0.62),
+        v(0.42, 0.012, 0.04),
+        Quat::from_rotation_y(0.35),
+    );
+    t.torus(
+        v(-len * 0.1 + 0.2, 0.922, 0.55),
+        Vec3::Y,
+        0.035,
+        0.012,
+        (10, 4),
+    );
+    t.bxr(
+        v(len * 0.3, 0.94, 0.56),
+        v(0.11, 0.04, 0.04),
+        Quat::from_rotation_y(0.9),
+    );
+    for _ in 0..14 {
+        let (x, z) = (rng.jitter(len * 0.4), rng.range(0.12, 0.7));
+        let r = rng.range(0.009, 0.016);
+        t.tube(v(x, 0.915, z), v(x, 0.915 + r, z), r, r, 6, true);
+    }
+    let can = v(-len * 0.38, 0.915, 0.5);
+    t.tube(can, can + Vec3::Y * 0.1, 0.055, 0.055, 12, true);
+    t.tube(
+        can + Vec3::Y * 0.1,
+        can + Vec3::Y * 0.15,
+        0.055,
+        0.008,
+        12,
+        false,
+    );
+    t.rod(can + Vec3::Y * 0.15, can + v(0.16, 0.24, 0.02), 0.005, 5);
+    let mut w = Local {
+        part: &mut b.wood,
+        m,
+    };
+    w.bxr(
+        v(len * 0.3 - 0.1, 0.93, 0.44),
+        v(0.3, 0.028, 0.028),
+        Quat::from_rotation_y(0.9),
+    );
+    // An enamel mug and a rag.
+    let mut r = Local {
+        part: &mut b.red,
+        m,
+    };
+    r.tube(
+        v(len * 0.02, 0.915, 0.66),
+        v(len * 0.02, 0.995, 0.66),
+        0.04,
+        0.042,
+        12,
+        false,
+    );
+    r.bxr(
+        v(-len * 0.3, 0.925, 0.68),
+        v(0.26, 0.018, 0.18),
+        Quat::from_rotation_y(0.5),
     );
     // A wooden crate under the bench.
     let mut w = Local {
