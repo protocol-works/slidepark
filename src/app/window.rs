@@ -184,6 +184,8 @@ struct App {
     frames: u32,
     total_frames: u32,
     title_timer: f32,
+    /// Sound, when a device could be opened.
+    audio: Option<crate::audio::Audio>,
 }
 
 impl App {
@@ -230,6 +232,9 @@ impl App {
         }
         if let Some(gpu) = &mut self.gpu {
             gpu.draw(&mut self.game);
+        }
+        if let Some(audio) = &mut self.audio {
+            audio.update(&self.game);
         }
 
         self.frames += 1;
@@ -356,6 +361,7 @@ impl ApplicationHandler for App {
                     KeyCode::Enter | KeyCode::NumpadEnter if pressed => self.pending.start = true,
                     KeyCode::KeyF if pressed => self.pending.flashlight = true,
                     KeyCode::F5 if pressed => self.pending.restart = true,
+                    KeyCode::KeyM if pressed => self.audio.iter_mut().for_each(|a| a.toggle_mute()),
                     KeyCode::Escape if pressed => self.set_grab(false),
                     _ => {}
                 }
@@ -379,8 +385,9 @@ impl ApplicationHandler for App {
     }
 }
 
-/// Opens the window and plays `game` until it is closed, or for `auto_quit` seconds.
-pub fn run(game: Game, size: (u32, u32), auto_quit: Option<f32>) -> BuildResult<()> {
+/// Opens the window and plays `game` until it is closed, or for `auto_quit` seconds, with
+/// sound unless no audio device opens (`mute` starts it silenced).
+pub fn run(game: Game, size: (u32, u32), auto_quit: Option<f32>, mute: bool) -> BuildResult<()> {
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = App {
@@ -398,6 +405,9 @@ pub fn run(game: Game, size: (u32, u32), auto_quit: Option<f32>) -> BuildResult<
         frames: 0,
         total_frames: 0,
         title_timer: 0.0,
+        audio: crate::audio::Audio::open(mute)
+            .inspect_err(|e| eprintln!("no sound: {e}"))
+            .ok(),
     };
     event_loop.run_app(&mut app)?;
     match app.error {

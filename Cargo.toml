@@ -14,6 +14,8 @@ relic = { git = "https://github.com/protocol-works/relic", rev = "046a8ac0504c62
 png = "0.18"
 winit = "0.30"
 pollster = "1"
+# Sound: decoded once at start-up, mixed on its own thread (cpal backend).
+kira = { version = "0.12", default-features = false, features = ["cpal", "flac"] }
 
 [lints.rust]
 unsafe_code = "forbid"

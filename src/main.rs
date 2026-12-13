@@ -12,6 +12,7 @@
 
 mod app;
 mod assets;
+mod audio;
 mod bake;
 mod game;
 mod hud_state;
@@ -39,7 +40,7 @@ const HELP: &str = "\
 slidepark [FLAGS]
 
 With no mode flag, opens a window on the title. Enter or a click starts the game.
-  WASD move   Shift sprint   Space jump   F flashlight   Esc release mouse
+  WASD move   Shift sprint   Space jump   F flashlight   M sound   Esc release mouse
   E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)
   Q   put down     right mouse   throw
 
@@ -58,6 +59,7 @@ Lighting
 Other
   --size WxH          window or image size in pixels (default 1600x900)
   --auto-quit SECS    close the window after this many seconds
+  --mute              start with the sound off (M toggles it in the window)
 ";
 
 enum RunMode {
@@ -73,6 +75,7 @@ struct Args {
     quality: BakeQuality,
     size: (u32, u32),
     auto_quit: Option<f32>,
+    mute: bool,
 }
 
 fn parse_args() -> BuildResult<Option<Args>> {
@@ -83,6 +86,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
         quality: BakeQuality::Draft,
         size: (1600, 900),
         auto_quit: None,
+        mute: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -116,6 +120,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
                 args.size = (w.parse::<u32>()?.max(1), h.parse::<u32>()?.max(1));
             }
             "--auto-quit" => args.auto_quit = Some(value()?.parse::<f32>()?),
+            "--mute" => args.mute = true,
             "-h" | "--help" => {
                 print!("{HELP}");
                 return Ok(None);
@@ -155,7 +160,7 @@ fn main() -> BuildResult<()> {
             }
             .ok_or("the starting scene is not loaded")?
             .with_title();
-            app::window::run(game, args.size, args.auto_quit)
+            app::window::run(game, args.size, args.auto_quit, args.mute)
         }
     }
 }
