@@ -83,6 +83,22 @@ pub enum RideKind {
     },
 }
 
+/// A scripted glance: where the rider looks at one point of the ride, relative to straight
+/// ahead. Between glances the view eases from one to the next; the player's own look is added
+/// on top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gaze {
+    /// Fraction of the rail's length, `0.0..=1.0`.
+    pub at: f32,
+    /// Radians to the left of straight ahead (negative looks right).
+    pub yaw: f32,
+    /// Radians above straight ahead.
+    pub pitch: f32,
+}
+
+/// The most glances one ride can script.
+const MAX_GAZES: usize = 8;
+
 /// How a ride moves and where its camera sits.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RideSpec {
@@ -104,6 +120,11 @@ pub struct RideSpec {
     pub bank: f32,
     /// Vertical field of view at rest, radians; it widens a little with speed.
     pub fov_y: f32,
+    /// Length in metres of the deep water at the end of a slide, which brakes the rider.
+    pub splash: f32,
+    /// Scripted glances in ride order; only the first `gaze_count` are used.
+    gaze: [Gaze; MAX_GAZES],
+    gaze_count: usize,
 }
 
 impl RideSpec {
@@ -111,14 +132,21 @@ impl RideSpec {
     pub fn slide(radius: f32) -> Self {
         Self {
             kind: RideKind::Slide,
-            start_speed: 2.5,
-            min_speed: 2.0,
-            max_speed: 13.0,
-            gravity: 0.55,
-            drag: 0.12,
+            start_speed: 3.0,
+            min_speed: 2.6,
+            max_speed: 14.0,
+            gravity: 0.62,
+            drag: 0.085,
             eye_drop: radius - 0.5,
             bank: 0.8,
             fov_y: 1.15,
+            splash: 9.0,
+            gaze: [Gaze {
+                at: 0.0,
+                yaw: 0.0,
+                pitch: 0.0,
+            }; MAX_GAZES],
+            gaze_count: 0,
         }
     }
 
@@ -134,7 +162,44 @@ impl RideSpec {
             eye_drop: -eye_height,
             bank: 0.12,
             fov_y: 1.05,
+            splash: 0.0,
+            gaze: [Gaze {
+                at: 0.0,
+                yaw: 0.0,
+                pitch: 0.0,
+            }; MAX_GAZES],
+            gaze_count: 0,
         }
+    }
+
+    /// Scripts the rider's glances (at most eight, in ride order).
+    pub fn with_gaze(mut self, gaze: &[Gaze]) -> Self {
+        self.gaze_count = gaze.len().min(MAX_GAZES);
+        self.gaze[..self.gaze_count].copy_from_slice(&gaze[..self.gaze_count]);
+        self
+    }
+
+    /// The scripted `(yaw, pitch)` at `progress` along the ride.
+    fn gaze_at(&self, progress: f32) -> (f32, f32) {
+        let keys = &self.gaze[..self.gaze_count];
+        let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
+            return (0.0, 0.0);
+        };
+        if progress <= first.at {
+            return (first.yaw, first.pitch);
+        }
+        for pair in keys.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if progress <= b.at {
+                let t = ((progress - a.at) / (b.at - a.at).max(1e-4)).clamp(0.0, 1.0);
+                let t = t * t * (3.0 - 2.0 * t);
+                return (
+                    a.yaw + (b.yaw - a.yaw) * t,
+                    a.pitch + (b.pitch - a.pitch) * t,
+                );
+            }
+        }
+        (last.yaw, last.pitch)
     }
 }
 
@@ -183,7 +248,13 @@ impl Rider {
         match spec.kind {
             RideKind::Slide => {
                 let pull = 9.81 * spec.gravity * -tangent.y;
-                self.speed += (pull - spec.drag * self.speed) * dt;
+                // The deep water of the run-out takes the speed off again.
+                let wade = if rail.length() - self.s < spec.splash {
+                    0.55
+                } else {
+                    0.0
+                };
+                self.speed += (pull - (spec.drag + wade) * self.speed) * dt;
             }
             RideKind::Tram { cruise } => {
                 // Ease away from the stop and into the terminus.
@@ -233,13 +304,16 @@ impl Rider {
         let ahead = (3.0 + self.speed * 0.35)
             .min(rail.length() - self.s)
             .max(0.5);
-        let aim = rail.position(self.s + ahead) + hang * (spec.eye_drop * 0.35);
+        // A slider looks down the middle of the tube; a tram passenger looks level.
+        let level = if spec.eye_drop >= 0.0 { 0.35 } else { 1.0 };
+        let aim = rail.position(self.s + ahead) + hang * (spec.eye_drop * level);
         let forward = (aim - eye).normalize_or(rail.tangent(self.s));
         let side = forward.cross(up).normalize_or(Vec3::X);
-        let turned =
-            Quat::from_axis_angle(up, self.look_yaw) * Quat::from_axis_angle(side, self.look_pitch);
+        let (gaze_yaw, gaze_pitch) = spec.gaze_at(self.progress(rail));
+        let turned = Quat::from_axis_angle(up, self.look_yaw + gaze_yaw)
+            * Quat::from_axis_angle(side, self.look_pitch + gaze_pitch);
         let fov = spec.fov_y + (self.speed / spec.max_speed.max(1.0)).clamp(0.0, 1.0) * 0.22;
-        Camera::perspective(eye, eye + turned * forward, up, fov, aspect, 0.05, 900.0)
+        Camera::perspective(eye, eye + turned * forward, up, fov, aspect, 0.06, 900.0)
     }
 
     /// Position and orientation of a carriage under the rider.
