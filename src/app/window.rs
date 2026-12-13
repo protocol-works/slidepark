@@ -12,7 +12,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
-use crate::game::{Game, Mode};
+use crate::game::{Game, Stage};
 use crate::input::Input;
 use crate::render::FrameRenderer;
 use crate::zone::BuildResult;
@@ -233,11 +233,9 @@ impl App {
         self.title_timer += dt;
         if self.title_timer >= 0.5 {
             let fps = self.frames as f32 / self.title_timer;
-            let place = match self.game.mode() {
-                Mode::Walk { zone } | Mode::Enter { zone, .. } => {
-                    self.game.world.zone(zone).map_or("", |z| z.name)
-                }
-                Mode::Ride { link, .. } => self.game.world.link(link).map_or("", |l| l.name),
+            let place = match self.game.stage() {
+                Stage::Zone(zone) => self.game.world.zone(zone).map_or("", |z| z.name),
+                Stage::Link(link) => self.game.world.link(link).map_or("", |l| l.name),
             };
             let hint = if !self.grabbed {
                 "click to look around"
@@ -281,7 +279,20 @@ impl ApplicationHandler for App {
             .map_err(|e| e.to_string())
             .and_then(|window| Gpu::new(Arc::new(window)).map_err(|e| e.to_string()));
         match gpu {
-            Ok(gpu) => {
+            Ok(mut gpu) => {
+                // Every scene is drawn once before the first frame, so that nothing is
+                // uploaded or compiled later, when a ride carries the player into it.
+                let started = Instant::now();
+                let aspect = self.size.0 as f32 / self.size.1.max(1) as f32;
+                let mut views = 0;
+                self.game.warm(aspect, |view| {
+                    gpu.renderer.warm(&gpu.device, &gpu.queue, view);
+                    views += 1;
+                });
+                println!(
+                    "warmed the renderer with {views} views in {:.1}s",
+                    started.elapsed().as_secs_f32()
+                );
                 self.gpu = Some(gpu);
                 self.last_frame = Instant::now();
             }

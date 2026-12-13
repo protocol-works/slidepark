@@ -40,6 +40,8 @@ With no mode flag, opens a window. Click to capture the mouse.
 Modes
   --playthrough DIR   play the scripted route headlessly, writing numbered PNGs to DIR
   --shots DIR         render every loaded scene's named shots to DIR
+  --seams DIR         ride every link (or just --link NAME) from room to room and write the
+                      frames around each change of scene to DIR, with how much they differ
 
 Scope
   --zone NAME         load only this zone (observatory, greenhouse, cinema, depot)
@@ -58,6 +60,7 @@ enum RunMode {
     Window,
     Playthrough(PathBuf),
     Shots(PathBuf),
+    Seams(PathBuf),
 }
 
 struct Args {
@@ -84,6 +87,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
         match flag.as_str() {
             "--playthrough" => args.mode = RunMode::Playthrough(PathBuf::from(value()?)),
             "--shots" => args.mode = RunMode::Shots(PathBuf::from(value()?)),
+            "--seams" => args.mode = RunMode::Seams(PathBuf::from(value()?)),
             "--zone" => {
                 let name = value()?;
                 args.zone = Some(world::zone_index(&name).ok_or_else(|| {
@@ -127,12 +131,21 @@ fn main() -> BuildResult<()> {
     let Some(args) = parse_args()? else {
         return Ok(());
     };
-    let world = World::load(&LoadOptions {
+    let options = LoadOptions {
         quality: args.quality,
         cache_dir: PathBuf::from("cache"),
         only_zone: args.zone,
         only_link: args.link,
-    })?;
+    };
+    if let RunMode::Seams(out) = &args.mode {
+        // A ride needs the rooms at both its ends.
+        let (world, rides) = match args.link {
+            Some(link) => (World::load_ride(&options, link)?, vec![link]),
+            None => (World::load(&options)?, (0..links::LINKS.len()).collect()),
+        };
+        return app::seams::measure(world, &rides, Some(out), args.size).map(|_| ());
+    }
+    let world = World::load(&options)?;
     let route = match (args.zone, args.link) {
         (Some(zone), _) => Route::Zone(zone),
         (_, Some(link)) => Route::Link(link),
@@ -141,6 +154,7 @@ fn main() -> BuildResult<()> {
     match args.mode {
         RunMode::Playthrough(out) => app::capture::playthrough(world, route, &out, args.size),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size),
+        RunMode::Seams(_) => Ok(()),
         RunMode::Window => {
             let game = match route {
                 Route::Link(link) => game::Game::start_on_link(world, link),

@@ -175,10 +175,12 @@ impl Playthrough {
     /// Name of the zone or link the game is in.
     pub fn scene_name(&self) -> &'static str {
         match self.game.mode() {
-            Mode::Walk { zone } | Mode::Enter { zone, .. } => {
+            Mode::Walk { zone } | Mode::Enter { zone, .. } | Mode::Alight { zone, .. } => {
                 self.game.world.zone(zone).map_or("zone", |z| z.name)
             }
-            Mode::Ride { link, .. } => self.game.world.link(link).map_or("link", |l| l.name),
+            Mode::Ride { link, .. } | Mode::Settle { link, .. } | Mode::Rise { link, .. } => {
+                self.game.world.link(link).map_or("link", |l| l.name)
+            }
         }
     }
 }
@@ -200,18 +202,44 @@ mod tests {
         .expect("every zone and link builds")
     }
 
-    /// Runs the full route and returns the camera path, the shot names and the warnings.
+    /// Runs the full route and returns the camera path, the shot names and the warnings,
+    /// checking on the way that it is one unbroken movement.
     fn run() -> (Vec<Vec3>, Vec<String>, Vec<String>) {
         let mut run = Playthrough::new(world(), Route::Full).expect("starts");
         let (mut path, mut shots) = (Vec::new(), Vec::new());
+        let view = |run: &Playthrough| run.game.view(16.0 / 9.0).expect("a view").camera;
+        let mut before = (run.game.stage(), view(&run));
+        let mut changes = 0;
         loop {
             let tick = run.advance().expect("the route does not get stuck");
-            path.push(run.game.view(16.0 / 9.0).expect("a view").camera.eye);
+            let now = (run.game.stage(), view(&run));
+            let place = format!(
+                "in {:?} at {:.2} s ({:?})",
+                now.0,
+                run.game.time(),
+                run.game.mode()
+            );
+            // The eye never jumps and the view never swings round. (After a change of
+            // scene the eye is in the new scene's coordinates: the one place where its
+            // position may differ, and the seams are measured in `seams.rs`.)
+            if now.0 == before.0 {
+                let moved = (now.1.eye - before.1.eye).length();
+                assert!(moved < 0.4, "the eye jumped {moved} m {place}");
+                let turned = (now.1.target - now.1.eye)
+                    .normalize()
+                    .dot((before.1.target - before.1.eye).normalize());
+                assert!(turned > 0.9, "the view swung round in one tick {place}");
+            } else {
+                changes += 1;
+            }
+            path.push(now.1.eye);
+            before = now;
             shots.extend(tick.shot);
             if tick.done {
                 break;
             }
         }
+        assert_eq!(changes, 8, "every ride changes the scene twice");
         (path, shots, run.warnings().to_vec())
     }
 

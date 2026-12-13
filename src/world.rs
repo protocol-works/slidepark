@@ -8,6 +8,7 @@ use relic::prelude::*;
 
 use crate::assets::Assets;
 use crate::bake::{BakeQuality, light_scene};
+use crate::links::seam::{self, Ends};
 use crate::links::{LINKS, Link};
 use crate::player::collision_world;
 use crate::zone::{BuildCtx, BuildResult, Zone};
@@ -29,8 +30,10 @@ pub struct LoadedZone {
 pub struct LoadedLink {
     /// Its registry name.
     pub name: &'static str,
-    /// The link as built.
+    /// The link as built, its rail lengthened to run from room to room.
     pub link: Link,
+    /// How the ride meets the zones at its two ends.
+    pub ends: Ends,
 }
 
 /// What to load and how.
@@ -57,11 +60,29 @@ pub struct World {
 impl World {
     /// Builds and lights what `options` asks for, logging one line per scene.
     pub fn load(options: &LoadOptions) -> BuildResult<Self> {
+        Self::load_some(options, None)
+    }
+
+    /// Builds and lights only link `ride` and the two zones it joins, for looking at one ride
+    /// from room to room. `only_zone` and `only_link` are ignored.
+    pub fn load_ride(options: &LoadOptions, ride: usize) -> BuildResult<Self> {
+        Self::load_some(options, Some(ride))
+    }
+
+    fn load_some(options: &LoadOptions, ride: Option<usize>) -> BuildResult<Self> {
         let mut assets = Assets::new();
         let restricted = options.only_zone.is_some() || options.only_link.is_some();
+        let wanted_zone = |index: usize| match ride {
+            Some(link) => index == link || index == (link + 1) % ZONES.len(),
+            None => !restricted || options.only_zone == Some(index),
+        };
+        let wanted_link = |index: usize| match ride {
+            Some(link) => index == link,
+            None => !restricted || options.only_link == Some(index),
+        };
         let mut zones = Vec::new();
         for (index, def) in ZONES.iter().enumerate() {
-            if restricted && options.only_zone != Some(index) {
+            if !wanted_zone(index) {
                 zones.push(None);
                 continue;
             }
@@ -107,7 +128,7 @@ impl World {
 
         let mut links = Vec::new();
         for (index, def) in LINKS.iter().enumerate() {
-            if restricted && options.only_link != Some(index) {
+            if !wanted_link(index) {
                 links.push(None);
                 continue;
             }
@@ -134,9 +155,36 @@ impl World {
                 link.rail.length(),
                 started.elapsed().as_secs_f32(),
             );
+            // Join the ride to the rooms at its ends. This comes after the bakes, which it
+            // leaves alone: everything it adds is lit by itself.
+            let count = zones.len();
+            let (a, b) = (index % count, (index + 1) % count);
+            let (mut from, mut to) = (zones[a].take(), None);
+            if b != a {
+                to = zones[b].take();
+            }
+            let ends = seam::join(
+                &mut ctx,
+                index,
+                &mut link,
+                from.as_mut().map(|z| (z.name, &mut z.zone)),
+                to.as_mut().map(|z| (z.name, &mut z.zone)),
+            )
+            .map_err(|e| format!("link '{}': {e}", def.name));
+            zones[a] = from;
+            if b != a {
+                zones[b] = to;
+            }
+            println!(
+                "link {:<30} joined  {:.0} m  {:.1}s",
+                def.name,
+                link.rail.length(),
+                started.elapsed().as_secs_f32(),
+            );
             links.push(Some(LoadedLink {
                 name: def.name,
                 link,
+                ends: ends?,
             }));
         }
         Ok(Self { zones, links })

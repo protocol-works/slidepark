@@ -17,23 +17,45 @@ pub struct FrameView<'a> {
     pub camera: Camera,
     /// Post-processing for this frame, fade already applied.
     pub post: PostProcessConfig,
+    /// Which of the renderer's slots draws this scene. Every scene has its own
+    /// ([`crate::game::slot`]), and so keeps its textures, meshes and pipelines on the GPU
+    /// while another scene is on screen.
+    pub slot: usize,
+    /// The slot of the scene that will be on screen next, if a change is coming: its render
+    /// targets are made ready ahead of the change.
+    pub next: Option<usize>,
 }
 
-/// Draws [`FrameView`]s. One instance serves every scene; GPU resources of scenes that are no
-/// longer drawn are evicted by the engine after a few frames.
+/// Draws [`FrameView`]s. Every scene is drawn by a viewport of its own, so that what it needs
+/// on the GPU is uploaded once (see [`Self::warm`]) and is still there when the scene comes
+/// back on screen: a change of scene costs nothing. Only the scene on screen and the one
+/// about to follow it hold render targets.
 pub struct FrameRenderer {
-    viewport: EmbeddedViewport,
+    viewports: Vec<Option<EmbeddedViewport>>,
+    /// The slot drawn last.
+    current: usize,
 }
 
 impl FrameRenderer {
     /// A renderer on `device` with the default 4x MSAA scene target.
-    pub fn new(device: &wgpu::Device) -> Self {
-        let viewport = EmbeddedViewport::with_formats_and_post(
-            device,
-            TargetFormats::default(),
-            Some(crate::look::base()),
-        );
-        Self { viewport }
+    pub fn new(_device: &wgpu::Device) -> Self {
+        Self {
+            viewports: Vec::new(),
+            current: 0,
+        }
+    }
+
+    fn viewport(&mut self, device: &wgpu::Device, slot: usize) -> &mut EmbeddedViewport {
+        if self.viewports.len() <= slot {
+            self.viewports.resize_with(slot + 1, || None);
+        }
+        self.viewports[slot].get_or_insert_with(|| {
+            EmbeddedViewport::with_formats_and_post(
+                device,
+                TargetFormats::default(),
+                Some(crate::look::base()),
+            )
+        })
     }
 
     /// Records the frame into `encoder`. The result waits in the viewport's own target until
@@ -47,8 +69,27 @@ impl FrameRenderer {
         size: (u32, u32),
         destination: wgpu::TextureFormat,
     ) {
-        self.viewport.set_post_processing(Some(view.post));
-        self.viewport.encode_frame(
+        // Targets are kept for this scene and the next one only.
+        for (slot, viewport) in self.viewports.iter_mut().enumerate() {
+            if let Some(viewport) = viewport
+                && slot != view.slot
+                && Some(slot) != view.next
+                && viewport.has_targets()
+            {
+                viewport.release_targets();
+            }
+        }
+        if let Some(next) = view.next.filter(|next| *next != view.slot) {
+            let viewport = self.viewport(device, next);
+            if !viewport.has_targets() {
+                viewport.ensure_target(device, size.0, size.1);
+                viewport.prepare_blit(device, destination);
+            }
+        }
+        self.current = view.slot;
+        let viewport = self.viewport(device, view.slot);
+        viewport.set_post_processing(Some(view.post));
+        viewport.encode_frame(
             device,
             queue,
             encoder,
@@ -60,6 +101,29 @@ impl FrameRenderer {
         );
     }
 
+    /// Draws `view` once at a small size and throws the picture away, so that everything it
+    /// shows is on the GPU and its pipelines are compiled before it is first needed. Call at
+    /// load time for a few points of view in every scene.
+    pub fn warm(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, view: &FrameView<'_>) {
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("slidepark-warm"),
+        });
+        let viewport = self.viewport(device, view.slot);
+        viewport.set_post_processing(Some(view.post));
+        viewport.encode_frame(
+            device,
+            queue,
+            &mut encoder,
+            view.scene,
+            &view.camera,
+            160,
+            90,
+            relic::render::DEFAULT_COLOR_FORMAT,
+        );
+        queue.submit([encoder.finish()]);
+        viewport.release_targets();
+    }
+
     /// Draws the last encoded frame over the whole of `pass`.
     pub fn blit(
         &self,
@@ -69,7 +133,10 @@ impl FrameRenderer {
         destination: wgpu::TextureFormat,
     ) {
         let (w, h) = (size.0 as f32, size.1 as f32);
-        self.viewport.blit(
+        let Some(viewport) = self.viewports.get(self.current).and_then(Option::as_ref) else {
+            return;
+        };
+        viewport.blit(
             queue,
             pass,
             [0.0, 0.0, w, h],
@@ -82,15 +149,21 @@ impl FrameRenderer {
     /// The last encoded and submitted frame as sRGB RGBA8 rows, top first.
     pub fn read_rgba(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> BuildResult<Vec<u8>> {
         let target = self
-            .viewport
-            .target()
+            .viewports
+            .get(self.current)
+            .and_then(Option::as_ref)
+            .and_then(EmbeddedViewport::target)
             .ok_or("no frame has been rendered yet")?;
         Ok(target.read_rgba(device, queue)?)
     }
 
     /// Statistics of the last frame.
     pub fn stats(&self) -> RenderStats {
-        self.viewport.stats()
+        self.viewports
+            .get(self.current)
+            .and_then(Option::as_ref)
+            .map(EmbeddedViewport::stats)
+            .unwrap_or_default()
     }
 }
 
@@ -113,6 +186,16 @@ impl Headless {
             width: width.max(1),
             height: height.max(1),
         })
+    }
+
+    /// Width of the images in pixels.
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Height of the images in pixels.
+    pub fn height(&self) -> u32 {
+        self.height
     }
 
     /// Width over height of the images.

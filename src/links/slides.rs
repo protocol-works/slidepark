@@ -241,6 +241,29 @@ fn style(index: usize) -> TubeStyle {
     }
 }
 
+/// What joining slide `index` to the buildings at its ends needs to know about it.
+pub(super) struct Ends {
+    /// The slide's tube style, which the hidden tube at each end is built with.
+    pub(super) style: TubeStyle,
+    /// The slide's colour at the top and at the bottom.
+    pub(super) colors: (u32, u32),
+    /// The rider's scripted glances as `(metres along the course, yaw, pitch)`.
+    pub(super) gaze: &'static [(f32, f32, f32)],
+}
+
+/// The ends of slide `index`.
+pub(super) fn ends(index: usize) -> Ends {
+    let slide = &SLIDES[index];
+    Ends {
+        style: style(index),
+        colors: (
+            (slide.color)(0.0),
+            (slide.color)(rails()[index].length()),
+        ),
+        gaze: slide.gaze,
+    }
+}
+
 /// Whether the ground at `(x, z)` is under one of the buildings, with a little to spare.
 fn built_on(x: f32, z: f32) -> bool {
     let inside = |site: Vec3, half_x: f32, half_z: f32| {

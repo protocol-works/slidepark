@@ -141,6 +141,80 @@ impl Exit {
     }
 }
 
+/// A length of slide tube that the zone models itself: the bore behind [`Exit::mouth`], or the
+/// tube a ride arrives in. The game lines it and carries the rider along it, so that walking up
+/// to a slide, riding it and arriving in the next room is one unbroken movement.
+///
+/// Beyond the modelled length the game adds a hidden bend of its own, in which the scene is
+/// changed for the next one. Anything of the zone's that stands inside the tube (an end cap, a
+/// wall the modelled tube only pretends to pass through) is hidden while the rider is in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chute {
+    /// Centreline in ride order, in the zone's coordinates: a chute that leaves starts at the
+    /// mouth, a chute that arrives ends at its open lip. At least two points.
+    pub path: Vec<Vec3>,
+    /// Inner radius of the modelled tube in metres.
+    pub radius: f32,
+    /// Bend of the hidden length beyond the set in radians: positive turns to the rider's
+    /// right. Point it away from the room and from anything that shows through a window.
+    pub turn: f32,
+}
+
+impl Chute {
+    /// A chute along `path` with the slides' usual bore and a hidden bend to the right.
+    pub fn new(path: Vec<Vec3>) -> Self {
+        Self {
+            path,
+            radius: 0.85,
+            turn: 2.0,
+        }
+    }
+
+    /// Sets the inner radius of the modelled tube.
+    pub fn with_radius(mut self, radius: f32) -> Self {
+        self.radius = radius;
+        self
+    }
+
+    /// Sets the hidden bend: positive turns to the rider's right.
+    pub fn with_turn(mut self, turn: f32) -> Self {
+        self.turn = turn;
+        self
+    }
+}
+
+/// A door a ride starts or ends behind (the tram). The game hangs a sliding leaf in it; the
+/// scene is changed while the closed leaf fills the view, and the leaf then slides open.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Door {
+    /// Middle of the threshold, at floor height.
+    pub sill: Vec3,
+    /// Unit horizontal direction of travel through the door.
+    pub through: Vec3,
+    /// Clear width and height of the opening in metres.
+    pub size: Vec2,
+}
+
+impl Door {
+    /// A door at `sill` walked through along `through`, 0.92 m wide and 2.05 m high.
+    pub fn new(sill: Vec3, through: Vec3) -> Self {
+        Self {
+            sill,
+            through: Vec3::new(through.x, 0.0, through.z).normalize_or(Vec3::NEG_Z),
+            size: Vec2::new(0.92, 2.05),
+        }
+    }
+}
+
+/// How a ride joins a zone.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Gate {
+    /// Through a length of slide tube.
+    Chute(Chute),
+    /// Through a door.
+    Door(Door),
+}
+
 /// A static shape the player cannot walk through. Floors are colliders too.
 #[derive(Clone, Debug)]
 pub enum Collider {
@@ -358,6 +432,12 @@ pub struct Zone {
     pub arrival: Pose,
     /// The slide mouth that leaves this zone.
     pub exit: Exit,
+    /// How the ride that leaves joins the zone: the bore behind the mouth, or the tram's door.
+    /// `None` derives it from [`Self::exit`]: a straight bore along the exit direction.
+    pub way_out: Option<Gate>,
+    /// How the ride that arrives joins the zone: the tube it comes down, or a door.
+    /// `None` derives it from [`Self::arrival`]: a short tube that ends just behind it.
+    pub way_in: Option<Gate>,
     /// Named review cameras for `--shots`.
     pub shots: Vec<Shot>,
     /// Post-processing for this zone. Start from [`crate::look::base`].
@@ -382,6 +462,8 @@ impl Zone {
             spawn,
             arrival: spawn,
             exit,
+            way_out: None,
+            way_in: None,
             shots: Vec::new(),
             post: crate::look::base(),
             baked: BakedLights::default(),

@@ -73,10 +73,118 @@ pub fn with_contact_shadows(post: PostProcessConfig) -> PostProcessConfig {
     )
 }
 
-/// The config actually sent to the renderer: `post` with its exposure scaled by the transition
-/// `fade` (`1.0` is fully visible) and the grain re-seeded each frame.
+/// The look part of the way from a zone's to a link's, for the stretch in which one scene is
+/// exchanged for the other: `k` is `0.0` in the zone, `1.0` on the ride and `0.5` at the
+/// moment of the exchange.
+///
+/// Exposure, bloom, ambient occlusion, grain and vignette move steadily from one to the
+/// other, like an eye adapting. What depends on a scene's own lights (shafts, reflections,
+/// contact shadows) and on the lens (blur) fades out before the exchange and the other
+/// scene's fades in after it, so that at the exchange both scenes are drawn alike.
+pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> PostProcessConfig {
+    let k = k.clamp(0.0, 1.0);
+    let mix = |a: f32, b: f32| a + (b - a) * k;
+    // The side the picture is on, and how much of its own effects is left.
+    let (side, own) = if k < 0.5 {
+        (zone, 1.0 - 2.0 * k)
+    } else {
+        (link, 2.0 * k - 1.0)
+    };
+    let mut post = *side;
+    post.exposure = mix(zone.exposure, link.exposure);
+
+    // An effect that is off counts as the other side's at no strength.
+    let level = |on: bool, value: f32| if on { value } else { 0.0 };
+    let bloom = |c: &BloomConfig| if c.enabled { *c } else { *other_bloom(zone, link, c) };
+    let (zb, lb) = (bloom(&zone.bloom), bloom(&link.bloom));
+    post.bloom.enabled = zone.bloom.enabled || link.bloom.enabled;
+    post.bloom.threshold = mix(zb.threshold, lb.threshold);
+    post.bloom.knee = mix(zb.knee, lb.knee);
+    post.bloom.radius = mix(zb.radius, lb.radius);
+    post.bloom.intensity = mix(
+        level(zone.bloom.enabled, zone.bloom.intensity),
+        level(link.bloom.enabled, link.bloom.intensity),
+    );
+
+    let ssao = |c: &SsaoConfig, d: &SsaoConfig| if c.enabled { *c } else { *d };
+    let (za, la) = (ssao(&zone.ssao, &link.ssao), ssao(&link.ssao, &zone.ssao));
+    post.ssao.enabled = zone.ssao.enabled || link.ssao.enabled;
+    post.ssao.radius = mix(za.radius, la.radius);
+    post.ssao.bias = mix(za.bias, la.bias);
+    post.ssao.intensity = mix(
+        level(zone.ssao.enabled, zone.ssao.intensity),
+        level(link.ssao.enabled, link.ssao.intensity),
+    );
+
+    let (zv, lv) = (&zone.vignette, &link.vignette);
+    post.vignette.enabled = zv.enabled || lv.enabled;
+    post.vignette.intensity = mix(level(zv.enabled, zv.intensity), level(lv.enabled, lv.intensity));
+    if zv.enabled && lv.enabled {
+        post.vignette.radius = mix(zv.radius, lv.radius);
+        post.vignette.softness = mix(zv.softness, lv.softness);
+    } else if zv.enabled || lv.enabled {
+        let on = if zv.enabled { zv } else { lv };
+        post.vignette.radius = on.radius;
+        post.vignette.softness = on.softness;
+    }
+
+    let (zg, lg) = (&zone.film_grain, &link.film_grain);
+    post.film_grain.enabled = zg.enabled || lg.enabled;
+    post.film_grain.intensity =
+        mix(level(zg.enabled, zg.intensity), level(lg.enabled, lg.intensity));
+    post.film_grain.size_px = if zg.enabled { zg.size_px } else { lg.size_px };
+
+    post.light_shafts.intensity *= own;
+    post.ssr.intensity *= own;
+    post.contact_shadows.intensity *= own;
+    post.bokeh.max_blur *= own;
+    post
+}
+
+/// The bloom settings to borrow for a side whose bloom is off.
+fn other_bloom<'a>(
+    zone: &'a PostProcessConfig,
+    link: &'a PostProcessConfig,
+    off: &'a BloomConfig,
+) -> &'a BloomConfig {
+    if zone.bloom.enabled {
+        &zone.bloom
+    } else if link.bloom.enabled {
+        &link.bloom
+    } else {
+        off
+    }
+}
+
+/// The config actually sent to the renderer: `post` with its exposure scaled by the opening
+/// `fade` from black (`1.0` is fully visible) and the grain re-seeded each frame.
 pub fn for_frame(mut post: PostProcessConfig, fade: f32, frame: u32) -> PostProcessConfig {
     post.exposure *= fade.clamp(0.0, 1.0);
     post.film_grain.seed = frame;
     post
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_look_between_two_scenes_starts_at_one_and_ends_at_the_other() {
+        let zone = with_contact_shadows(with_shafts(base().with_exposure(1.5), 0.8, 0.05));
+        let mut link = with_wet_reflections(base().with_exposure(0.9), 0.5);
+        link.ssao.enabled = false;
+        assert_eq!(between(&zone, &link, 0.0), zone);
+        let end = between(&zone, &link, 1.0);
+        assert_eq!(end.exposure, link.exposure);
+        assert_eq!(end.ssao.intensity, 0.0);
+        assert_eq!(end.ssr, link.ssr);
+        // At the exchange nothing that depends on a scene's own lights is left, from either
+        // side, and the rest is half way.
+        let (before, after) = (between(&zone, &link, 0.4999), between(&zone, &link, 0.5));
+        for mid in [before, after] {
+            assert!(mid.light_shafts.intensity < 1e-3);
+            assert!(mid.ssr.intensity < 1e-3 && mid.contact_shadows.intensity < 1e-3);
+            assert!((mid.exposure - 1.2).abs() < 1e-3);
+        }
+    }
 }

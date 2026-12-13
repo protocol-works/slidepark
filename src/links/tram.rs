@@ -17,6 +17,14 @@ use super::rail::{Gaze, Rail, RideSpec};
 use super::{Link, RideMark, slides};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 
+/// The door of the car that passengers board and leave by, in the car's own coordinates: in
+/// the rear bulkhead, hung on the platform side, walked through towards the front (`-Z`).
+/// The numbers are the car's: the aisle is [`car::SEAT`] to the left of the passenger, the
+/// floor 0.55 m above the rail and the bulkhead 3.9 m behind the middle.
+pub(super) fn boarding_door() -> crate::zone::Door {
+    crate::zone::Door::new(Vec3::new(-car::SEAT, 0.55, 3.9 + 0.075), Vec3::NEG_Z)
+}
+
 /// Half the track gauge.
 const HALF_GAUGE: f32 = 0.72;
 
