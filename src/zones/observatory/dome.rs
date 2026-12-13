@@ -1,0 +1,317 @@
+//! The dome: a skin of painted plates in gores between ribs, lap straps, rivets and the open
+//! slit with its frame. The slit has parallel sides and runs from a sill to the zenith.
+
+use std::f32::consts::{FRAC_PI_2, TAU};
+
+use relic::core::Vertex;
+use relic::prelude::*;
+
+use super::kit::{self, Batch, Rng};
+use super::{AROUND, DOME_BASE, DOME_RADIUS, SLIT_ANGLE, SLIT_WIDTH, Set, dir};
+use crate::script::wrap_angle;
+
+/// Rings of plates from the equator to the zenith.
+const UP: u32 = 20;
+/// The slit is open above this ring.
+const SILL: u32 = 1;
+/// Columns per gore (the plates between two ribs).
+const GORE: u32 = 4;
+/// Rings per plate.
+const PLATE: u32 = 4;
+
+fn elevation(k: u32) -> f32 {
+    k as f32 / UP as f32 * FRAC_PI_2
+}
+
+/// Half the angle the slit takes up at `elevation`, seen from the dome's axis.
+fn slit_half_angle(elevation: f32) -> f32 {
+    let reach = DOME_RADIUS * elevation.cos();
+    if reach <= SLIT_WIDTH * 0.5 {
+        FRAC_PI_2
+    } else {
+        (SLIT_WIDTH * 0.5 / reach).asin()
+    }
+}
+
+/// The unit vector at `angle` around and `elevation` up the dome.
+fn sphere(angle: f32, elevation: f32) -> Vec3 {
+    dir(angle) * elevation.cos() + Vec3::Y * elevation.sin()
+}
+
+/// Distance of a dome point from the vertical plane through the middle of the slit, or a large
+/// number on the half of the dome away from the slit.
+fn slit_clearance(angle: f32, elevation: f32) -> f32 {
+    let phi = wrap_angle(angle - SLIT_ANGLE);
+    if phi.abs() >= FRAC_PI_2 {
+        return f32::MAX;
+    }
+    DOME_RADIUS * elevation.cos() * phi.sin().abs()
+}
+
+/// The inner skin and, a little outside it, the outward-facing skin that casts the shadow.
+fn skins() -> (MeshData, MeshData) {
+    let mut inner = MeshData::new(Vec::new(), Vec::new());
+    let mut outer = MeshData::new(Vec::new(), Vec::new());
+    let mut rng = Rng::new(11);
+    let offsets: Vec<(f32, f32)> = (0..AROUND / GORE * (UP / PLATE))
+        .map(|_| (rng.range(0.0, 6.0), rng.range(0.0, 6.0)))
+        .collect();
+    for k in 0..UP {
+        for i in 0..AROUND {
+            let open = k >= SILL;
+            let gore = i / GORE;
+            let gore_mid =
+                (gore * GORE) as f32 / AROUND as f32 * TAU + TAU / (AROUND / GORE) as f32 * 0.5;
+            let (off_u, off_v) = offsets[(gore * (UP / PLATE) + k / PLATE) as usize];
+            // Columns either side of the slit are pulled back to its edge.
+            let column = |i: u32, k: u32| {
+                let angle = i as f32 / AROUND as f32 * TAU;
+                let e = elevation(k);
+                let phi = wrap_angle(angle - SLIT_ANGLE);
+                let half = slit_half_angle(e);
+                if open && phi.abs() < half {
+                    (SLIT_ANGLE + half.copysign(phi), e, phi)
+                } else {
+                    (angle, e, phi)
+                }
+            };
+            let corners = [
+                column(i, k),
+                column(i + 1, k),
+                column(i + 1, k + 1),
+                column(i, k + 1),
+            ];
+            // A quad whose two columns were pulled to opposite edges would span the slit.
+            let spans = |a: (f32, f32, f32), b: (f32, f32, f32)| {
+                open && a.2 * b.2 < 0.0 && a.2.abs() < 1.0 && b.2.abs() < 1.0
+            };
+            if spans(corners[0], corners[1]) || spans(corners[3], corners[2]) {
+                continue;
+            }
+            let points = corners.map(|(angle, e, _)| sphere(angle, e));
+            let area = (points[1] - points[0])
+                .cross(points[2] - points[0])
+                .length()
+                + (points[2] - points[0])
+                    .cross(points[3] - points[0])
+                    .length();
+            if area < 1e-6 {
+                continue;
+            }
+            let base = inner.vertices.len() as u16;
+            for (p, (angle, e, _)) in points.iter().zip(corners) {
+                let u = wrap_angle(angle - gore_mid) * DOME_RADIUS * e.cos() + off_u;
+                let v = off_v - e * DOME_RADIUS;
+                inner.vertices.push(Vertex::new(
+                    (*p * DOME_RADIUS).to_array(),
+                    (-*p).to_array(),
+                    [u, v],
+                ));
+                outer.vertices.push(Vertex::new(
+                    (*p * (DOME_RADIUS + 0.08)).to_array(),
+                    p.to_array(),
+                    [0.0, 0.0],
+                ));
+            }
+            let quad = [0u16, 1, 2, 0, 2, 3].map(|n| base + n);
+            inner.indices.extend(quad);
+            outer.indices.extend(quad);
+        }
+    }
+    kit::fix_winding(&mut inner);
+    kit::fix_winding(&mut outer);
+    (inner, outer)
+}
+
+/// A small domed rivet head standing on `+Y`.
+fn rivet_head() -> MeshData {
+    lathe_mesh(
+        &[
+            Vec2::new(0.016, 0.0),
+            Vec2::new(0.014, 0.006),
+            Vec2::new(0.008, 0.011),
+            Vec2::new(0.0, 0.0125),
+        ],
+        &LatheOptions::new(6),
+    )
+}
+
+/// Builds the dome.
+pub fn build(set: &mut Set<'_, '_>) {
+    let centre = Vec3::Y * DOME_BASE;
+    let (inner, outer) = skins();
+    set.scene.add(
+        Mesh::new(Geometry::custom(inner), set.mats.dome)
+            .with_name("dome")
+            .with_position(centre),
+    );
+    let hidden = set.scene.add(
+        Mesh::new(
+            Geometry::custom(outer),
+            StandardMaterial::from_hex(0x3a3a3a).with_roughness(1.0),
+        )
+        .with_name("dome-outside")
+        .with_position(centre),
+    );
+    set.probe_lit.push(hidden);
+
+    let mut frame = Batch::new();
+    let mut rivets: Vec<Mat4> = Vec::new();
+    let mut rng = Rng::new(5);
+    let mut rivet = |on: Vec3, rng: &mut Rng| {
+        // Now and then a rivet has gone.
+        if rng.unit() < 0.04 {
+            return;
+        }
+        let inward = -on.normalize();
+        rivets.push(Mat4::from_scale_rotation_translation(
+            Vec3::splat(rng.range(0.9, 1.15)),
+            Quat::from_rotation_arc(Vec3::Y, inward),
+            centre + on,
+        ));
+    };
+
+    // Ribs on the gore joints, cut short where they would cross the slit.
+    let steps = UP * 2;
+    for gore in 0..AROUND / GORE {
+        let angle = (gore * GORE) as f32 / AROUND as f32 * TAU;
+        let tangent = dir(angle + FRAC_PI_2);
+        for s in 0..steps - 1 {
+            let (e0, e1) = (
+                s as f32 / steps as f32 * FRAC_PI_2,
+                (s + 1) as f32 / steps as f32 * FRAC_PI_2,
+            );
+            let mid = (e0 + e1) * 0.5;
+            // Every other rib stops at the last strap so the crown is not a tangle.
+            if s >= if gore % 2 == 0 { steps - 4 } else { steps - 8 } {
+                continue;
+            }
+            if mid > elevation(SILL) && slit_clearance(angle, mid) < SLIT_WIDTH * 0.5 + 0.2 {
+                continue;
+            }
+            let radius = DOME_RADIUS - 0.055;
+            let (a, b) = (sphere(angle, e0) * radius, sphere(angle, e1) * radius);
+            frame.bar(centre + a, centre + b, 0.06, 0.11, sphere(angle, mid));
+            // The rib's flange, riveted to the plates either side.
+            let flange = DOME_RADIUS - 0.006;
+            let (a, b) = (sphere(angle, e0) * flange, sphere(angle, e1) * flange);
+            frame.bar(centre + a, centre + b, 0.16, 0.012, sphere(angle, mid));
+            for side in [-1.0, 1.0] {
+                let on = sphere(angle, mid) * (DOME_RADIUS - 0.012) + tangent * (side * 0.058);
+                rivet(on, &mut rng);
+            }
+        }
+    }
+
+    // Lap straps where one ring of plates meets the next.
+    for ring in (PLATE..UP).step_by(PLATE as usize) {
+        let e = elevation(ring);
+        let half = slit_half_angle(e) + 0.2 / (DOME_RADIUS * e.cos());
+        let (inside, face) = (DOME_RADIUS - 0.001, DOME_RADIUS - 0.011);
+        let d = 0.045 / DOME_RADIUS;
+        let at = |radius: f32, e: f32| (radius * e.cos(), radius * e.sin());
+        let strap = kit::lathe_arc(
+            &[
+                at(inside, e + d),
+                at(face, e + d),
+                at(face, e - d),
+                at(inside, e - d),
+            ],
+            AROUND,
+            SLIT_ANGLE + half,
+            TAU - 2.0 * half,
+        );
+        frame.at(&strap, centre, Quat::IDENTITY);
+        let count = (DOME_RADIUS * e.cos() * (TAU - 2.0 * half) / 0.13) as u32;
+        for n in 0..count {
+            let angle = SLIT_ANGLE + half + (n as f32 + 0.5) / count as f32 * (TAU - 2.0 * half);
+            rivet(sphere(angle, e) * (face - 0.001), &mut rng);
+        }
+    }
+
+    // The slit's frame: an arched girder along each edge, a sill beam and a head beam.
+    let across = dir(SLIT_ANGLE + FRAC_PI_2);
+    let along = dir(SLIT_ANGLE);
+    let reach = (DOME_RADIUS * DOME_RADIUS - SLIT_WIDTH * SLIT_WIDTH * 0.25).sqrt() - 0.07;
+    let edge = |side: f32, theta: f32| {
+        centre
+            + along * (reach * theta.cos())
+            + Vec3::Y * (reach * theta.sin())
+            + across * (side * (SLIT_WIDTH * 0.5 + 0.05))
+    };
+    let (from, to) = (elevation(SILL) - 0.02, FRAC_PI_2 + 0.02);
+    let arcs = 44;
+    for side in [-1.0, 1.0] {
+        for s in 0..arcs {
+            let (t0, t1) = (
+                from + (to - from) * s as f32 / arcs as f32,
+                from + (to - from) * (s + 1) as f32 / arcs as f32,
+            );
+            let (a, b) = (edge(side, t0), edge(side, t1));
+            let out = (along * t0.cos() + Vec3::Y * t0.sin()).normalize();
+            frame.bar(a, b, 0.1, 0.2, out);
+            // The shutter's guide rail standing off the girder.
+            frame.bar(
+                a - out * 0.13 + across * (side * 0.09),
+                b - out * 0.13 + across * (side * 0.09),
+                0.035,
+                0.06,
+                out,
+            );
+            let mid = (a + b) * 0.5 - centre;
+            rivet(mid - out * 0.085 + across * (side * 0.03), &mut rng);
+        }
+    }
+    for theta in [from, to] {
+        let out = along * theta.cos() + Vec3::Y * theta.sin();
+        frame.bar(edge(-1.0, theta), edge(1.0, theta), 0.14, 0.22, out);
+    }
+    set.solid(
+        frame,
+        set.mats
+            .dome
+            .with_color_hex(0x8f9aa0)
+            .with_uv_scale(0.9, 0.9),
+        "dome-frame",
+    );
+
+    set.scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(
+            Geometry::custom(rivet_head()),
+            set.mats.rust.with_color_hex(0xb0a8a0),
+            rivets,
+        )
+        .with_name("dome-rivets")
+        .with_cast_shadow(false),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_slit_is_open_and_parallel_sided() {
+        let (inner, outer) = skins();
+        assert_eq!(inner.vertices.len(), outer.vertices.len());
+        let across = dir(SLIT_ANGLE + FRAC_PI_2);
+        let along = dir(SLIT_ANGLE);
+        for tri in inner.indices.as_chunks::<3>().0 {
+            let p = |i: u16| Vec3::from(inner.vertices[i as usize].pos);
+            let c = (p(tri[0]) + p(tri[1]) + p(tri[2])) / 3.0;
+            let above_sill = c.y > DOME_RADIUS * elevation(SILL + 1).sin();
+            // The last two rings taper in to close the slit's head at the crown.
+            let below_head = c.y < DOME_RADIUS * elevation(UP - 2).sin();
+            if above_sill && below_head && c.dot(along) > 0.05 {
+                // The frame's girders cover the first 0.1 m inside each edge.
+                assert!(
+                    c.dot(across).abs() > SLIT_WIDTH * 0.5 - 0.1,
+                    "plate inside the slit at {c}"
+                );
+            }
+            // Plates face the room (slivers at the slit's edge have no facing to speak of).
+            let n = (p(tri[1]) - p(tri[0])).cross(p(tri[2]) - p(tri[0]));
+            assert!(n.dot(c) < 1e-4, "plate at {c} faces outwards");
+        }
+    }
+}
