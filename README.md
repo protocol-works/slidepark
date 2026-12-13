@@ -97,6 +97,10 @@ loading bar, then plays as the window does. Click to start and capture the mouse
 and pauses. On a touchscreen, tap to start (the page also asks for the whole screen, where the
 browser allows it). `?quality=low` in the address sets the quality.
 
+An iPhone gives a web page no fullscreen, so on an iPhone add the park to the Home Screen (Share,
+then Add to Home Screen) and open it from there: it then plays fullscreen, without Safari's bars.
+The title offers this once. On Android, "Install app" or "Add to Home screen" does the same.
+
 ```bash
 ./scripts/web-build.sh out/web                    # the static site: page, wasm and assets
 python3 -m http.server 8000 -d out/web            # then open http://localhost:8000

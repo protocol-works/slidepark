@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scaled for small screens that keeps clear of the notch, a card asking to turn the phone
   sideways, full screen and a wake lock on the first tap, and smaller textures and fewer pixels
   so the park fits a phone's memory and GPU. `--mobile` previews the texture path natively.
+- An installable browser build: a web app manifest and Home Screen icons (rendered by
+  `--icons`), so the park opens fullscreen from the Home Screen. On an iPhone, where Safari
+  allows no page fullscreen, the title shows a one-time card explaining Add to Home Screen.
 - Render quality: Low, Balanced, High or Auto on the pause panel and `--quality` (`?quality=` in
   the browser). Auto picks a preset from the GPU and steps down while frames stay slow.
 

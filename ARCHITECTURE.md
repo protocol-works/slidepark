@@ -282,6 +282,15 @@ build and adds the page and the assets. What differs in the browser:
   on the scene, or on Resume, captures it, and the HUD asks for that click while play has no
   lock. The browser ends the lock on Esc, and the game pauses when it does.
 - **One thread.** Everything that is spread over threads in the window runs on one.
+- **Installable.** `web/manifest.webmanifest` (fullscreen, landscape, relative to the site so it
+  works under any path) and the icons in `web/icons/`, rendered with Rune by `--icons web/icons`
+  (`hud/icon.rs`), make the site an app that opens from the Home Screen without the browser's
+  bars. The page asks for fullscreen on the first tap, which Android and iPad grant; an iPhone
+  grants it to no page, so there the page sets `homeScreenHint` in `SLIDEPARK_DEVICE` (an iPhone
+  browser, not the installed app, not closed before) and the title shows a small card
+  (`hud/install.rs`) explaining Add to Home Screen. It leaves when play starts and does not
+  return that visit; its close button calls the page's `dismissHomeScreenHint`, which
+  remembers in `localStorage`.
 
 `--site DIR` plays a built site natively through the same loader, and `--loading-shots OUT`
 captures its loading screen frame by frame.
