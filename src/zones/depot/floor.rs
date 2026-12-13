@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::kit::{Emit, Part, Rng, Stage};
+use super::kit::{Emit, Part, Stage};
 use super::{HALF_GAUGE, HALF_L, HALF_W, Mats, TRACKS, WALL_T};
 
 /// Depth of the inspection pits.
@@ -43,7 +43,9 @@ pub(super) struct Puddle {
     /// Half extents of the floor cell that is cut out and rebuilt around the water.
     pub(super) hx: f32,
     pub(super) hz: f32,
-    pub(super) seed: u32,
+    /// Phases of the lobes of the waterline; the painted shore in `puddles_albedo` uses the
+    /// same ones.
+    pub(super) phases: [f32; 4],
 }
 
 /// The puddles, all in the aisle between the tracks so one mirror serves them.
@@ -53,35 +55,35 @@ pub(super) const PUDDLES: [Puddle; 5] = [
         z: 6.6,
         hx: 1.25,
         hz: 2.1,
-        seed: 3,
+        phases: [0.4, 2.1, 4.4, 1.0],
     },
     Puddle {
         x: 0.5,
         z: 1.6,
         hx: 0.9,
         hz: 1.3,
-        seed: 9,
+        phases: [3.3, 0.7, 5.2, 2.6],
     },
     Puddle {
         x: -0.6,
         z: -3.4,
         hx: 1.0,
         hz: 2.3,
-        seed: 14,
+        phases: [1.9, 4.9, 0.3, 3.8],
     },
     Puddle {
         x: 0.55,
         z: -9.0,
         hx: 0.85,
         hz: 1.5,
-        seed: 21,
+        phases: [5.6, 3.0, 2.2, 0.5],
     },
     Puddle {
         x: -0.2,
         z: -14.6,
         hx: 1.3,
         hz: 2.0,
-        seed: 27,
+        phases: [2.7, 1.3, 3.9, 5.1],
     },
 ];
 
@@ -125,25 +127,23 @@ pub(super) fn cells(bounds: [f32; 4], holes: &[[f32; 4]]) -> Vec<[f32; 4]> {
 
 /// The outline of a puddle: points around its centre, counter-clockwise seen from above.
 pub(super) fn puddle_outline(puddle: &Puddle, grow: f32) -> Vec<(f32, Vec2)> {
-    let mut rng = Rng::new(puddle.seed);
-    let phases: [f32; 4] = [rng.f() * 6.3, rng.f() * 6.3, rng.f() * 6.3, rng.f() * 6.3];
     // Rays through the corners of the cell, so the collar can be stitched to its edge.
     let corner = puddle.hz.atan2(puddle.hx);
-    let mut angles: Vec<f32> = (0..40).map(|i| i as f32 / 40.0 * 2.0 * PI).collect();
+    let mut angles: Vec<f32> = (0..64).map(|i| i as f32 / 64.0 * 2.0 * PI).collect();
     angles.extend([corner, PI - corner, PI + corner, 2.0 * PI - corner]);
     angles.sort_by(f32::total_cmp);
     angles
         .into_iter()
         .map(|a| {
-            let wobble = 1.0
-                + 0.16 * (a * 2.0 + phases[0]).sin()
-                + 0.11 * (a * 3.0 + phases[1]).sin()
-                + 0.07 * (a * 5.0 + phases[2]).sin()
-                + 0.04 * (a * 9.0 + phases[3]).sin();
             let (s, c) = a.sin_cos();
-            // An ellipse that leaves a margin inside the cell.
+            // The hole follows the painted waterline a hand's breadth outside it.
+            let ph = puddle.phases;
+            let lobes = 0.10 * (a * 2.0 + ph[0]).sin()
+                + 0.08 * (a * 3.0 + ph[1]).sin()
+                + 0.05 * (a * 5.0 + ph[2]).sin()
+                + 0.03 * (a * 8.0 + ph[3]).sin();
             let r =
-                0.62 * wobble * grow / ((c / puddle.hx).powi(2) + (s / puddle.hz).powi(2)).sqrt();
+                (0.69 - lobes) * grow / ((c / puddle.hx).powi(2) + (s / puddle.hz).powi(2)).sqrt();
             let limit = 0.94 / (c.abs() / puddle.hx).max(s.abs() / puddle.hz);
             (
                 a,
@@ -236,6 +236,33 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             );
         }
     }
+
+    // What the puddles look like is painted: a card over each one carries the ragged
+    // waterline, the soaked concrete round it and the silt showing through the shallows, and
+    // hides the plain edge of the hole.
+    let mut shore = Part::new();
+    for (i, puddle) in PUDDLES.iter().enumerate() {
+        const GROW: f32 = 1.4;
+        let (x0, x1) = (puddle.x - puddle.hx * GROW, puddle.x + puddle.hx * GROW);
+        let (z0, z1) = (puddle.z - puddle.hz * GROW, puddle.z + puddle.hz * GROW);
+        let (u0, u1) = (i as f32 / 5.0 + 0.001, (i as f32 + 1.0) / 5.0 - 0.001);
+        let y = 0.004;
+        shore.quad(
+            [
+                Vec3::new(x0, y, z1),
+                Vec3::new(x1, y, z1),
+                Vec3::new(x1, y, z0),
+                Vec3::new(x0, y, z0),
+            ],
+            [
+                Vec2::new(u0, 0.999),
+                Vec2::new(u1, 0.999),
+                Vec2::new(u1, 0.001),
+                Vec2::new(u0, 0.001),
+            ],
+        );
+    }
+    stage.emit(shore, mats.puddles, Emit::GHOST);
 
     // Pits: four walls, a floor and steps at the far end.
     for pit in &PITS {

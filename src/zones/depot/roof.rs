@@ -197,7 +197,7 @@ pub(super) fn deck(stage: &mut Stage, mats: &Mats) {
     }
     stage.emit(boards, mats.boards, Emit::PROP);
     stage.emit(sheet, mats.corrugated, Emit::PROP);
-    stage.emit(frame, mats.wood, Emit::PROP);
+    stage.emit(frame, mats.wood, Emit::GHOST);
     stage.emit(glass, mats.glass, Emit::GHOST);
     stage.emit(grime, mats.glassb, Emit::GHOST);
 }

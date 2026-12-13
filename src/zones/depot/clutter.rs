@@ -618,17 +618,33 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             4,
         );
     }
-    b.iron.pipe(
-        &[
-            WORK_LAMP - Vec3::Y * 0.4 + v(-0.1, 0.0, 0.0),
-            v(5.7, 0.02, -14.4),
-            v(5.1, 0.015, -13.6),
-            v(4.5, 0.015, -13.9),
-            v(4.25, 0.5, -14.0),
-        ],
-        0.012,
-        5,
-    );
+    // The flex: off the crate, in lazy curves across the floor, up to the solebar.
+    let ctrl = [
+        WORK_LAMP - Vec3::Y * 0.4 + v(-0.12, 0.0, 0.05),
+        v(5.85, -0.15, -14.2),
+        v(5.3, 0.012, -13.2),
+        v(4.9, 0.012, -14.6),
+        v(4.6, 0.012, -13.4),
+        v(4.3, 0.2, -14.0),
+        v(4.22, 0.62, -14.05),
+    ];
+    let mut flex = Vec::new();
+    for w in 0..ctrl.len() - 1 {
+        let p0 = ctrl[w.saturating_sub(1)];
+        let (p1, p2) = (ctrl[w], ctrl[w + 1]);
+        let p3 = ctrl[(w + 2).min(ctrl.len() - 1)];
+        for k in 0..6 {
+            let t = k as f32 / 6.0;
+            let at = 0.5
+                * (2.0 * p1
+                    + (p2 - p0) * t
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t
+                    + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t);
+            flex.push(Vec3::new(at.x, at.y.max(0.012), at.z));
+        }
+    }
+    flex.push(ctrl[ctrl.len() - 1]);
+    b.iron.pipe(&flex, 0.009, 5);
     stage.solid(v(5.95, 0.0, -14.95), v(6.55, 0.6, -14.45));
     stage.emit(bulb, mats.bulb, Emit::GHOST);
 
