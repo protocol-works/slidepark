@@ -8,12 +8,14 @@
 //! re-exported here: [`Link`], [`LinkDef`], [`LINKS`], [`Rail`], [`Rider`] and [`RideSpec`].
 //!
 //! - `rail.rs`: the rail, the ride physics and the ride camera.
-//! - `tube.rs`: the reusable waterslide tube builder.
-//! - `hill.rs`: the shared exterior set (terrain, sky, sun, building silhouettes).
+//! - `tube.rs`: the waterslide tube builder (`tube/` holds its parts and the distant version).
+//! - `hill.rs`: the shared exterior set (`hill/`: terrain, sky, flora, buildings, towers).
+//! - `meshkit.rs`: merged-mesh and noise helpers.
 //! - `slides.rs`: the three slide links, each a curve handed to the tube builder.
 //! - `tram.rs`: the tram ride from the depot back to the observatory.
 
 mod hill;
+mod meshkit;
 mod rail;
 mod slides;
 mod tram;
