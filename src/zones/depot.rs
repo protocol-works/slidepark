@@ -502,6 +502,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let wreck_mid = Vec3::new(TRACKS[0], 1.9, WRECK_Z);
     let tram_rear = Vec3::new(TRACKS[1], 2.0, TRAM_Z + tram::HALF_LEN);
     zone.shots = vec![
+        // From inside the foreman's office, out through its doorway into the shed.
+        Shot::new(
+            "office-door",
+            Vec3::new(5.9, 1.6, 15.6),
+            Vec3::new(4.7, 1.2, 10.0),
+        )
+        .with_fov(68.0),
         Shot::new(
             "shed",
             Vec3::new(0.1, 1.7, 11.0),

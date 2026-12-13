@@ -275,52 +275,56 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
             let len = (b - a).length();
             let dir = (b - a) / len;
             let at = |s: f32, y: f32| a + dir * s + Vec3::Y * y;
-            let in_door = |s: f32| door.is_some_and(|d| s > d.0 + 0.01 && s < d.1 - 0.01);
-            let bays = (len / 0.62).round() as u32;
-            let step = len / bays as f32;
-            for k in 0..bays {
-                let (s0, s1) = (k as f32 * step, (k + 1) as f32 * step);
-                let mid = (s0 + s1) * 0.5;
-                if in_door(mid) {
+            // The wall is panelled in runs of equal bays: the whole length, or the two runs either
+            // side of the doorway, so the jambs are posts and nothing crosses the opening.
+            let runs: Vec<(f32, f32)> = match door {
+                Some((d0, d1)) => vec![(0.0, d0), (d1, len)],
+                None => vec![(0.0, len)],
+            };
+            for &(r0, r1) in &runs {
+                if r1 - r0 < 0.05 {
                     continue;
                 }
-                // Dwarf wall: a framed panel.
-                wood.beam(
-                    at(s0 + 0.03, DWARF * 0.5),
-                    at(s1 - 0.03, DWARF * 0.5),
-                    0.03,
-                    DWARF - 0.1,
-                );
-                wood.beam(at(s0, 0.05), at(s1, 0.05), 0.07, 0.1);
-                let s = Vec2::new(rng.f(), rng.f());
-                if !rng.chance(0.12) {
-                    let quad = [
-                        at(s0 + 0.03, DWARF),
-                        at(s1 - 0.03, DWARF),
-                        at(s1 - 0.03, HEAD),
-                        at(s0 + 0.03, HEAD),
-                    ];
-                    glass.quad(
-                        quad,
-                        [
-                            s,
-                            s + Vec2::new(0.4, 0.0),
-                            s + Vec2::new(0.4, 0.6),
-                            s + Vec2::new(0.0, 0.6),
-                        ],
+                let bays = ((r1 - r0) / 0.62).round().max(1.0) as u32;
+                let step = (r1 - r0) / bays as f32;
+                for k in 0..bays {
+                    let (s0, s1) = (r0 + k as f32 * step, r0 + (k + 1) as f32 * step);
+                    // Dwarf wall: a framed panel.
+                    wood.beam(
+                        at(s0 + 0.03, DWARF * 0.5),
+                        at(s1 - 0.03, DWARF * 0.5),
+                        0.03,
+                        DWARF - 0.1,
                     );
+                    wood.beam(at(s0, 0.05), at(s1, 0.05), 0.07, 0.1);
+                    let s = Vec2::new(rng.f(), rng.f());
+                    if !rng.chance(0.12) {
+                        let quad = [
+                            at(s0 + 0.03, DWARF),
+                            at(s1 - 0.03, DWARF),
+                            at(s1 - 0.03, HEAD),
+                            at(s0 + 0.03, HEAD),
+                        ];
+                        glass.quad(
+                            quad,
+                            [
+                                s,
+                                s + Vec2::new(0.4, 0.0),
+                                s + Vec2::new(0.4, 0.6),
+                                s + Vec2::new(0.0, 0.6),
+                            ],
+                        );
+                    }
+                    // Glazing bar across the middle of the light.
+                    wood.beam(at(s0, 1.7), at(s1, 1.7), 0.035, 0.035);
                 }
-                // Glazing bar across the middle of the light.
-                wood.beam(at(s0, 1.7), at(s1, 1.7), 0.035, 0.035);
-            }
-            for k in 0..=bays {
-                let s = k as f32 * step;
-                if in_door(s) {
-                    continue;
+                for k in 0..=bays {
+                    let s = r0 + k as f32 * step;
+                    wood.beam(at(s, 0.0), at(s, TOP), 0.07, 0.07);
                 }
-                wood.beam(at(s, 0.0), at(s, TOP), 0.07, 0.07);
+                // The sill stops at the jambs.
+                wood.beam(at(r0, DWARF), at(r1, DWARF), 0.09, 0.06);
             }
-            wood.beam(at(0.0, DWARF), at(len, DWARF), 0.09, 0.06);
             wood.beam(at(0.0, HEAD), at(len, HEAD), 0.08, 0.07);
             wood.beam(at(0.0, TOP - 0.06), at(len, TOP - 0.06), 0.09, 0.12);
             // Boarding between head and top plate.
