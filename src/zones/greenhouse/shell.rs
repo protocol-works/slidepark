@@ -354,11 +354,33 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         Vec3::new(2.0 * px + 0.1, 0.08, HALF_L + pz + 0.06),
     );
     gh.block(Vec3::new(-px, 0.0, -HALF_L), Vec3::new(px, PLATFORM_Y, pz));
-    for (top, z0, z1) in [(0.36, -11.5, -11.88), (0.68, -11.88, pz)] {
-        stones.cube(
-            Vec3::new(0.0, top * 0.5, (z0 + z1) * 0.5),
-            Vec3::new(2.6, top, z0 - z1),
-        );
+    // Two steps, each laid from separate worn blocks: none the same length, none quite square
+    // to its neighbour, the joints between them open.
+    for (step, (top, z0, z1)) in [(0.36_f32, -11.5_f32, -11.88_f32), (0.68, -11.88, pz)]
+        .into_iter()
+        .enumerate()
+    {
+        let mut x = -1.3;
+        while x < 1.28 {
+            let length = rng.range(0.5, 0.95_f32).min(1.3 - x);
+            let sink = rng.range(0.0, 0.025);
+            let size = Vec3::new(
+                length - 0.014,
+                top - sink,
+                (z0 - z1) + rng.range(-0.02, 0.03),
+            );
+            stones.obox(
+                Vec3::new(
+                    x + length * 0.5,
+                    size.y * 0.5,
+                    (z0 + z1) * 0.5 + rng.jitter(0.012),
+                ),
+                size * 0.5,
+                Quat::from_rotation_y(rng.jitter(0.025)) * Quat::from_rotation_z(rng.jitter(0.012)),
+                Vec2::new(x * 1.7 + step as f32 * 3.1, step as f32 * 2.3),
+            );
+            x += length;
+        }
         gh.block(Vec3::new(-1.3, 0.0, z1), Vec3::new(1.3, top, z0));
     }
 

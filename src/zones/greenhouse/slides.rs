@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
+use crate::assets::register;
 use crate::zone::BuildResult;
 
 use super::frame::{SILL_Y, vault_point};
@@ -22,11 +23,8 @@ pub(super) const EXIT_PORTAL_TOP: f32 = 2.96;
 const TUBE_R: f32 = 0.72;
 /// Length of one moulded section of tube, in metres.
 const SECTION: f32 = 1.5;
-/// The slides' colours, as the ride outside has them.
-const CORAL: u32 = 0xf2a58e;
-const TEAL: u32 = 0x4fb2a0;
 /// Facets around a tube.
-const SIDES: u32 = 40;
+const SIDES: u32 = 32;
 /// Centre of the lattice tower on the floor.
 const TOWER: Vec2 = Vec2::new(-1.9, 5.7);
 /// Radius of the helix around the tower.
@@ -116,9 +114,10 @@ fn coral_path() -> Vec<Vec3> {
         ));
     }
     points.extend([
-        Vec3::new(0.0, 1.78, 4.5),
-        Vec3::new(0.0, 1.32, 3.3),
-        Vec3::new(0.0, 1.06, 2.3),
+        Vec3::new(0.0, 1.74, 4.5),
+        Vec3::new(0.0, 1.24, 3.3),
+        Vec3::new(0.0, 1.02, 2.4),
+        Vec3::new(0.0, 0.98, 1.75),
     ]);
     smooth(&points, 5)
 }
@@ -143,7 +142,13 @@ fn teal_path(mouth: Vec3) -> Vec<Vec3> {
 }
 
 /// A tube wall along `path`, with a flange and hoop every `section` metres.
-fn tube(plastic: &mut Builder, steel: &mut Builder, path: &[Vec3], section: f32) {
+fn tube(
+    plastic: &mut Builder,
+    steel: &mut Builder,
+    bolts: &mut Builder,
+    path: &[Vec3],
+    section: f32,
+) {
     plastic.pipe(path, TUBE_R, SIDES, false);
     for (at, tangent) in stations(path, section, section * 0.5) {
         // A pair of moulded flanges bolted face to face, with a steel band round the joint.
@@ -173,7 +178,7 @@ fn tube(plastic: &mut Builder, steel: &mut Builder, path: &[Vec3], section: f32)
             let a = k as f32 / 16.0 * TAU;
             let out = u * a.cos() + v * a.sin();
             for side in [-1.0, 1.0] {
-                steel.cube(
+                bolts.cube(
                     at + out * (TUBE_R + 0.04) + tangent * (side * 0.085),
                     Vec3::splat(0.032),
                 );
@@ -307,42 +312,29 @@ fn trestle(b: &mut Builder, at: Vec3, tangent: Vec3, ground: f32) {
     }
 }
 
-/// The slides' plastic, as the ride's own tubes have it: sun-bleached, chalky fibreglass tinted
-/// `color`, stained brown under every joint and green along its shaded side, thin enough to
-/// pass a little of what is behind it. The wall textures span two sections along the tube
-/// and wrap once around it.
-fn wall(
-    gh: &mut Gh<'_, '_>,
-    name: &str,
-    color: u32,
-    glow_strength: f32,
-) -> BuildResult<StandardMaterial> {
-    let material = gh
+/// The slides' fibreglass, from the ride's own wall textures: chalky where the sun bleached
+/// it, gel-coat crazed and patched, rust weeping below every joint and algae along the belly
+/// where the water ran. The texture spans two sections along the tube and wraps once round
+/// it, with its green band underneath. Opaque, so the bore lies in the tube's own shade.
+fn wall(gh: &mut Gh<'_, '_>, name: &str, tint: u32) -> BuildResult<StandardMaterial> {
+    let bump = gh
+        .ctx
+        .assets
+        .normal_from_height("greenhouse/tube_height.jpg", 1.2)?;
+    let bump = register(&mut gh.scene, &bump);
+    Ok(gh
         .material(name, 1.0)?
-        .with_color_hex(color)
+        .with_color_hex(tint)
+        .with_normal_map(bump)
+        .with_normal_scale(0.5)
         .with_uv_scale(1.0 / (TAU * TUBE_R), 1.0 / (2.0 * SECTION))
-        .with_uv_offset(0.0, -0.25)
-        .with_transmission(0.1, 1.3)
-        .with_thickness(0.02)
-        .with_double_sided(true);
-    Ok(glow(material).with_emissive(glow_strength))
-}
-
-/// Sun soaking through thin plastic: the wall glows faintly in its own colour, so its shaded
-/// side never goes as dead as an opaque pipe's would.
-fn glow(material: StandardMaterial) -> StandardMaterial {
-    let map = material.albedo_map;
-    let material = material.with_emissive(0.16);
-    match map {
-        Some(map) => material.with_emissive_map(map),
-        None => material,
-    }
+        .with_uv_offset(-0.25, -0.25))
 }
 
 /// Builds both slides.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
-    let coral = wall(gh, "tube_derelict", CORAL, 0.14)?;
-    let teal = wall(gh, "tube_worn", TEAL, 0.14)?;
+    let coral = wall(gh, "tube_coral", 0xffffff)?;
+    let teal = wall(gh, "tube_teal", 0xd4f0e6)?;
     let rust = gh.material("rust", 1.0)?.with_metallic(0.35);
     let steel = gh
         .material("rust", 0.8)?
@@ -351,14 +343,14 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
 
     let mut coral_wall = Builder::new();
     let mut teal_wall = Builder::new();
-    let mut hoops = Builder::new();
+    let (mut hoops, mut bolts) = (Builder::new(), Builder::new());
     let (mut coral_bore, mut deep) = (Builder::new(), Builder::new());
     let mut teal_bore = [Builder::new(), Builder::new(), Builder::new()];
     let mut lattice = Builder::new();
 
     // The coral tube.
     let path = coral_path();
-    tube(&mut coral_wall, &mut hoops, &path, SECTION);
+    tube(&mut coral_wall, &mut hoops, &mut bolts, &path, SECTION);
     let end = path[path.len() - 1];
     let end_dir = (end - path[path.len() - 2]).normalize();
     // The cut end, rolled over, and the bore behind it: in its own shade, darker with depth.
@@ -389,7 +381,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
     // The teal mouth on the platform.
     let mouth = Vec3::new(0.0, PLATFORM_Y + 0.14 + TUBE_R, -HALF_L + 1.1);
     let teal_line = teal_path(mouth);
-    tube(&mut teal_wall, &mut hoops, &teal_line, SECTION);
+    tube(&mut teal_wall, &mut hoops, &mut bolts, &teal_line, SECTION);
     // The bore: the tube runs out into the evening sun a metre past the wall, so its inside
     // glows with the light soaking through, joint after joint, until the bend hides it.
     let reach = 34.min(teal_line.len() - 1);
@@ -419,6 +411,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
         })
         .collect();
     teal_wall.pipe_varying(&bell, &flare, 48, false, false);
+    let lining: Vec<f32> = flare.iter().map(|r| r - 0.012).collect();
+    teal_wall.pipe_varying(&bell, &lining, 48, false, true);
     teal_wall.ring(bell[0], Vec3::Z, flare[0], 0.035, 48);
     for (at, tangent) in stations(&teal_line, 5.5, 5.0) {
         if at.z < -HALF_L - 2.0 {
@@ -573,32 +567,24 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
         .with_color_hex(0xb4b9aa)
         .with_normal_scale(0.8);
     gh.add_probe_lit("exit-portal", portal.finish(), paint, true);
-    let coral_inside = wall(gh, "tube_derelict", 0x7a4a3c, 0.0)?
-        .with_transmission(0.0, 1.3)
-        .with_double_sided(false);
+    let coral_inside = wall(gh, "tube_coral", 0xb0a8a0)?;
     let dark = StandardMaterial::from_hex(0x0d1110).with_roughness(1.0);
     gh.add_probe_lit("coral-bore", coral_bore.finish(), coral_inside, false);
-    // The teal bore deepens in colour with depth: three lengths, each a darker teal that
-    // glows a little more, so the evening haze in front of it cannot wash it to grey.
-    for (bore, (tint, shine)) in
-        teal_bore
-            .into_iter()
-            .zip([(0x3a8a7c, 0.07), (0x1f5a50, 0.04), (0x0c2622, 0.01)])
-    {
-        let inside = wall(gh, "tube_worn", tint, shine)?
-            .with_transmission(0.0, 1.3)
-            .with_double_sided(false);
+    // The teal bore dims with depth: three lengths, each darker, lit only by the room.
+    for (bore, tint) in teal_bore.into_iter().zip([0xb4d6cc, 0x6c9088, 0x2c403a]) {
+        let inside = wall(gh, "tube_teal", tint)?;
         gh.add_probe_lit("teal-bore", bore.finish(), inside, false);
     }
     gh.add_probe_lit("tube-deep", deep.finish(), dark, false);
     gh.add_probe_lit("coral-tube", coral_wall.finish(), coral, true);
     gh.add_probe_lit("teal-tube", teal_wall.finish(), teal, true);
     gh.add_probe_lit("tube-hoops", hoops.finish(), steel, true);
+    gh.add_probe_lit("tube-bolts", bolts.finish(), steel, false);
     gh.add_probe_lit("lattice", lattice.finish(), rust, true);
 
     // Colliders: the tower's island bed blocks the helix; the run-out and mouth need their own.
     gh.block(
-        Vec3::new(-TUBE_R - 0.08, 0.0, 2.25),
+        Vec3::new(-TUBE_R - 0.08, 0.0, 1.7),
         Vec3::new(TUBE_R + 0.08, 3.2, 7.7),
     );
     gh.block(

@@ -13,6 +13,7 @@ use super::frame::vault_point;
 use super::geo::{Builder, Rng, noise2};
 use super::shell::{COPING_W, POOL, Rect, beds, columns, stepping_stones};
 use super::slides::roof_hole;
+use super::vines::Vines;
 use super::{BAY, COL_X, EAVE_Y, Gh, HALF_L, HALF_W, SPRING_Y, VAULT_R, WALL_H, WATER_Y};
 
 /// Upright cards crossed about the vertical: `planes` of them, one unit wide, from `y0` to
@@ -87,27 +88,6 @@ impl Patch {
         ]);
     }
 
-    /// Adds a hanging curtain as two layers a hand's width apart, the back one narrower and
-    /// of another length, so the growth has depth and a ragged hem.
-    fn curtain(&mut self, at: Vec3, yaw: f32, width: f32, height: f32) {
-        self.add(at, yaw, width, height);
-        let face = Vec3::new(yaw.sin(), 0.0, yaw.cos());
-        let pick = noise2(at.x * 5.3 + at.y, at.z * 7.1);
-        let side = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * ((pick - 0.5) * width * 0.5);
-        self.add(
-            at + face * (0.06 + 0.08 * pick) + side,
-            yaw + 0.35 * (pick - 0.5),
-            width * (0.55 + 0.4 * pick),
-            height * (0.55 + 0.9 * pick),
-        );
-        self.add(
-            at - face * (0.05 + 0.06 * pick) - side * 0.7,
-            yaw - 0.3 * (pick - 0.3),
-            width * (0.5 + 0.3 * (1.0 - pick)),
-            height * (0.4 + 0.5 * (1.0 - pick)),
-        );
-    }
-
     /// Adds a plant with a random heading.
     fn scatter(&mut self, rng: &mut Rng, at: Vec3, width: f32, height: f32) {
         let yaw = rng.range(0.0, TAU);
@@ -117,7 +97,7 @@ impl Patch {
 
 /// Whether a point of the floor is open water: not in a bed, the pool surround, the platform
 /// or on the stepping stones.
-fn open_water(x: f32, z: f32, clearance: f32) -> bool {
+pub(super) fn open_water(x: f32, z: f32, clearance: f32) -> bool {
     let c = clearance;
     if x.abs() > HALF_W - 0.3 - c || z.abs() > HALF_L - 0.3 - c {
         return false;
@@ -163,9 +143,8 @@ fn lit(material: StandardMaterial, strength: f32) -> StandardMaterial {
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let mut rng = gh.rng;
     let (mut ferns, mut shrubs, mut reeds) = (Patch::default(), Patch::default(), Patch::default());
-    let (mut ivy, mut strands_a, mut strands_b) =
-        (Patch::default(), Patch::default(), Patch::default());
-    let (mut lilies, mut debris) = (Patch::default(), Patch::default());
+    let mut vines = Vines::new();
+    let mut debris = Patch::default();
     let mut trunks = Builder::new();
 
     // Beds: ferns throughout, shrubs towards the glass, a tree fern in most.
@@ -305,31 +284,19 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 let h = rng.range(1.1, 2.9);
                 let at = Vec3::new(side * (COL_X - 0.1), SPRING_Y - 0.08, z);
                 let yaw = PI * 0.5 + rng.jitter(0.12);
-                ivy.curtain(at, yaw, rng.range(1.2, 1.9), h);
+                let w = rng.range(1.2, 1.9);
+                vines.curtain(&mut rng, at, yaw, w, h);
             }
             if noise2(z * 0.3 + side * 11.0, 8.0) > 0.52 {
                 let h = rng.range(0.8, 1.7);
                 let at = Vec3::new(side * (HALF_W - 0.12), EAVE_Y - 0.06, z);
-                ivy.curtain(at, PI * 0.5 + rng.jitter(0.1), rng.range(1.1, 1.6), h);
+                let (yaw, w) = (PI * 0.5 + rng.jitter(0.1), rng.range(1.1, 1.6));
+                vines.curtain(&mut rng, at, yaw, w, h);
             }
             z += rng.range(0.9, 1.6);
         }
     }
     let (hole, hole_r) = roof_hole();
-    let mut strand = |at: Vec3, yaw: f32, w: f32, h: f32, pick: bool| {
-        if pick {
-            strands_a.add(at, yaw, w, h);
-            strands_b.add(at + Vec3::new(0.07, 0.0, 0.05), yaw + 0.9, w * 0.8, h * 0.6);
-        } else {
-            strands_b.add(at, yaw, w, h);
-            strands_a.add(
-                at - Vec3::new(0.05, 0.0, 0.07),
-                yaw - 0.8,
-                w * 0.7,
-                h * 1.25,
-            );
-        }
-    };
     for k in 0..=10 {
         let z = -HALF_L + k as f32 * BAY;
         for i in 2..11 {
@@ -338,7 +305,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             let near_hole = (at - hole).length() < hole_r + 3.0;
             if noise2(z * 0.4 + 2.0, theta * 2.0) > if near_hole { 0.3 } else { 0.66 } {
                 let h = rng.range(1.2, 3.4);
-                strand(at, rng.jitter(0.3), rng.range(0.5, 0.8), h, rng.chance(0.5));
+                vines.bunch(&mut rng, at, h, 5);
             }
         }
     }
@@ -347,20 +314,15 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         let a = i as f32 / 14.0 * TAU;
         let rim = hole + Vec3::new(0.0, a.sin() * 0.4, a.cos()) * (hole_r + 0.15);
         let h = rng.range(1.4, 3.6);
-        strand(
-            rim,
-            a + rng.jitter(0.5),
-            rng.range(0.55, 0.9),
-            h,
-            i % 2 == 0,
-        );
+        vines.bunch(&mut rng, rim, h, 4);
     }
     for g in [-1.0_f32, 1.0] {
         for _ in 0..9 {
             let x = rng.range(-COL_X + 0.6, COL_X - 0.6);
             let h = rng.range(0.5, 2.6);
             let at = Vec3::new(x, SPRING_Y - 0.1, g * (HALF_L - 0.12));
-            ivy.curtain(at, rng.jitter(0.25), rng.range(0.5, 1.6), h);
+            let (yaw, w) = (rng.jitter(0.25), rng.range(0.5, 1.6));
+            vines.curtain(&mut rng, at, yaw, w, h);
         }
     }
 
@@ -373,43 +335,22 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             if !rng.chance(chance) {
                 continue;
             }
-            let turn = rng.range(0.0, PI);
-            for k in 0..2 {
-                let h = rng.range(1.3, 2.6_f32).min(y - 0.3);
-                let w = rng.range(0.45, 0.7);
-                strand(
-                    base + Vec3::Y * y,
-                    turn + k as f32 * 1.4,
-                    w,
-                    h,
-                    rng.chance(0.5),
-                );
-            }
+            let h = rng.range(1.3, 2.6_f32).min(y - 0.3);
+            vines.bunch(&mut rng, base + Vec3::Y * y, h, 7);
         }
     }
     for _ in 0..40 {
         let side = if rng.chance(0.5) { 1.0 } else { -1.0 };
         let h = rng.range(0.8, 1.7);
-        let w = rng.range(0.5, 0.8);
         let z = rng.range(-HALF_L + 0.6, HALF_L - 0.6);
         if noise2(z * 0.25, side * 3.0 + 20.0) < 0.5 {
             continue;
         }
         let at = Vec3::new(side * (HALF_W - 0.05), super::frame::TRANSOM_Y - 0.04, z);
-        strand(at, PI * 0.5, w, h, rng.chance(0.5));
+        vines.curtain(&mut rng, at, PI * 0.5, 0.5, h);
     }
 
-    // Lily pads and drifting leaves.
-    let mut placed = 0;
-    while placed < 30 {
-        let (x, z) = (rng.range(-5.0, 5.0), rng.range(-HALF_L + 1.0, HALF_L - 1.0));
-        if !open_water(x, z, 0.7) || noise2(x * 0.3, z * 0.3 + 4.0) < 0.45 {
-            continue;
-        }
-        let s = rng.range(1.2, 2.3);
-        lilies.scatter(&mut rng, Vec3::new(x, WATER_Y + 0.012, z), s, s);
-        placed += 1;
-    }
+    // Drifting leaves.
     let mut placed = 0;
     while placed < 34 {
         let (x, z) = (rng.range(-7.5, 7.5), rng.range(-HALF_L + 0.6, HALF_L - 0.6));
@@ -452,7 +393,6 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             .with_roughness(0.62))
     };
     let upright = cards(2, 0.0, 1.0, 0.72, (0.0, 1.0));
-    let hanging = cards(1, -1.0, 0.0, 0.45, (0.0, 1.0));
     let flat_card = flat();
     let sets = [
         (
@@ -491,34 +431,6 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             true,
         ),
         (
-            "ivy",
-            ivy,
-            upright_clone(&hanging),
-            lit(leaf(gh, "ivy.png", 0xe6f2d6)?, 0.1),
-            true,
-        ),
-        (
-            "ivy-strands-a",
-            strands_a,
-            cards(1, -1.0, 0.0, 0.45, (0.02, 0.48)),
-            lit(leaf(gh, "ivy.png", 0xe6f2d6)?, 0.1),
-            true,
-        ),
-        (
-            "ivy-strands-b",
-            strands_b,
-            cards(1, -1.0, 0.0, 0.45, (0.5, 0.98)),
-            lit(leaf(gh, "ivy.png", 0xdcecd0)?, 0.1),
-            true,
-        ),
-        (
-            "lilies",
-            lilies,
-            upright_clone(&flat_card),
-            lit(leaf(gh, "lily.png", 0xd8dcc0)?, 0.1),
-            false,
-        ),
-        (
             "debris",
             debris,
             upright_clone(&flat_card),
@@ -544,6 +456,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         }
         gh.scene.add_instanced_mesh(instanced);
     }
+
+    vines.finish(gh)?;
 
     let bark = gh.material("soil", 0.9)?.with_color_hex(0x8a6a4a);
     gh.add_probe_lit("trunks", trunks.finish(), bark, true);
