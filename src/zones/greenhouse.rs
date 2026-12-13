@@ -1,15 +1,229 @@
-//! The flooded Victorian greenhouse. This is a placeholder room; the greenhouse agent replaces this file.
+//! The flooded Victorian greenhouse: an iron-and-glass palm house on low brick walls, ankle
+//! deep in still water, at golden hour. The coral slide from the observatory comes in through
+//! a broken roof panel, winds down a rusted lattice tower and ends in a tiled splash pool; the
+//! teal slide to the cinema leaves through the far gable, up a few steps past stepping stones.
+//!
+//! Local coordinates: the nave runs along `Z` (`+Z` is the near gable, `-Z` the far one with
+//! the exit), `X` is across, the floor is `y = 0` and the water stands at [`WATER_Y`]. The sun
+//! is low in the west, on the `+X` side.
 
-use crate::zone::{BuildCtx, BuildResult, Zone};
+mod fittings;
+mod flora;
+mod frame;
+mod geo;
+mod glass;
+mod outside;
+mod props;
+mod shell;
+mod slides;
+mod water;
 
-use super::stub::{StubLook, room};
+use relic::prelude::*;
+
+use crate::look;
+use crate::script::Step;
+use crate::zone::{BakeSpec, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene};
+
+use geo::Rng;
+
+/// Half the inner width of the building (across `X`).
+const HALF_W: f32 = 8.0;
+/// Half the inner length of the building (along `Z`).
+const HALF_L: f32 = 15.0;
+/// Distance of the two column rows from the centre line.
+const COL_X: f32 = 5.0;
+/// Spacing of the columns and arch ribs along the nave.
+const BAY: f32 = 3.0;
+/// Number of bays along the nave.
+const BAYS: i32 = 10;
+/// Height of the brick dwarf wall.
+const WALL_H: f32 = 1.1;
+/// Height of the eaves of the side aisles.
+const EAVE_Y: f32 = 3.6;
+/// Height at which the aisle roofs meet the column rows.
+const AISLE_TOP_Y: f32 = 4.85;
+/// Height at which the vault springs from the columns.
+const SPRING_Y: f32 = 5.2;
+/// Radius of the barrel vault over the nave.
+const VAULT_R: f32 = 5.0;
+/// Height of the still water over the floor.
+const WATER_Y: f32 = 0.14;
+/// Spacing of the glazing bars.
+const PANE: f32 = 0.6;
+
+/// Direction towards the low western sun.
+fn sun_direction() -> Vec3 {
+    let elevation = 21.0_f32.to_radians();
+    let flat = Vec3::new(0.94, 0.0, -0.34).normalize();
+    (flat * elevation.cos() + Vec3::Y * elevation.sin()).normalize()
+}
+
+/// What the builders of the greenhouse share.
+struct Gh<'a, 'b> {
+    ctx: &'a mut BuildCtx<'b>,
+    scene: Scene,
+    colliders: Vec<Collider>,
+    probe_lit: Vec<NodeId>,
+    rng: Rng,
+}
+
+impl Gh<'_, '_> {
+    /// A textured material from the greenhouse's asset directory.
+    fn material(&mut self, name: &str, tile_m: f32) -> BuildResult<StandardMaterial> {
+        self.ctx.material(&mut self.scene, name, tile_m)
+    }
+
+    /// Adds masonry: meshes that receive a lightmap.
+    fn add_baked(&mut self, name: &str, meshes: Vec<MeshData>, material: StandardMaterial) {
+        for mesh in meshes {
+            self.scene
+                .add(Mesh::new(Geometry::custom(mesh), material).with_name(name));
+        }
+    }
+
+    /// Adds detail meshes that are lit by the irradiance volume instead of a lightmap.
+    fn add_probe_lit(
+        &mut self,
+        name: &str,
+        meshes: Vec<MeshData>,
+        material: StandardMaterial,
+        cast_shadow: bool,
+    ) {
+        for mesh in meshes {
+            let node = self.scene.add(
+                Mesh::new(Geometry::custom(mesh), material)
+                    .with_name(name)
+                    .with_cast_shadow(cast_shadow),
+            );
+            self.probe_lit.push(node);
+        }
+    }
+
+    /// A solid axis-aligned box the player cannot enter.
+    fn block(&mut self, min: Vec3, max: Vec3) {
+        self.colliders.push(Collider::aabb(min, max));
+    }
+}
 
 /// Builds the greenhouse.
-pub(super) fn build(_ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
-    Ok(room(&StubLook {
-        wall: 0xb9c4b2,
-        floor: 0x8a9488,
-        light: 0xfff2d0,
-        slide: 0xe07a5f,
-    }))
+pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
+    let mut scene = blank_scene(0xd9c6a0);
+    let sun = sun_direction();
+    // Sky light through the glass: baked with occlusion, then switched off.
+    scene.hemisphere_light = Some(HemisphereLight::new(0xb9cfe8, 0x4a4a30, 0.85));
+    // The sun stays a runtime light: its shadow map forms the shafts and the dappled floor.
+    scene.directional_light = DirectionalLight::new(sun, 5.5)
+        .with_color_hex(0xffc98a)
+        .with_cast_shadow(true)
+        .with_shadow_bias(0.002)
+        .with_csm(3, 42.0);
+    scene.fog = Some(Fog::new(0xe8d2a8, 6.0, 190.0));
+
+    let mut gh = Gh {
+        ctx,
+        scene,
+        colliders: Vec::new(),
+        probe_lit: Vec::new(),
+        rng: Rng::new(1887),
+    };
+
+    outside::build(&mut gh, sun)?;
+    shell::build(&mut gh)?;
+    frame::build(&mut gh)?;
+    glass::build(&mut gh)?;
+    let slide = slides::build(&mut gh)?;
+    water::build(&mut gh)?;
+    props::build(&mut gh)?;
+    flora::build(&mut gh)?;
+
+    let Gh {
+        scene,
+        colliders,
+        probe_lit,
+        ..
+    } = gh;
+
+    let spawn = Pose::facing(Vec3::new(2.2, 0.0, 12.0), Vec3::new(0.0, 0.0, 0.0));
+    let exit = Exit::new(slide.exit_mouth, Vec3::NEG_Z, shell::PLATFORM_Y);
+    let mut zone = Zone::new(scene, spawn, exit);
+    zone.arrival = Pose::new(slide.arrival, 0.0);
+    zone.colliders = colliders;
+
+    zone.bake = BakeSpec::default().with_texels_per_unit(18.0).with_volume(
+        Vec3::new(-HALF_W + 0.5, 0.35, -HALF_L + 0.5),
+        Vec3::new(HALF_W - 0.5, 9.4, HALF_L - 0.5),
+    );
+    zone.bake.probe_spacing = 1.2;
+    zone.bake.probe_lit = probe_lit;
+
+    zone.post = look::with_contact_shadows(look::with_shafts(
+        look::base().with_exposure(1.0),
+        0.32,
+        0.02,
+    ));
+
+    let mouth = slide.exit_mouth;
+    zone.shots = vec![
+        Shot::new(
+            "nave",
+            Vec3::new(1.6, 1.7, 13.6),
+            Vec3::new(-0.6, 3.4, -6.0),
+        )
+        .with_fov(72.0),
+        Shot::new(
+            "arrival-pool",
+            Vec3::new(3.9, 1.5, -1.6),
+            Vec3::new(-1.6, 2.6, 5.2),
+        )
+        .with_fov(68.0),
+        Shot::new(
+            "reflection",
+            Vec3::new(-0.6, 0.42, -4.6),
+            Vec3::new(0.3, 2.6, 9.0),
+        )
+        .with_fov(60.0),
+        Shot::new(
+            "ironwork",
+            Vec3::new(-2.6, 1.55, -5.6),
+            Vec3::new(-5.6, 2.9, -9.2),
+        )
+        .with_fov(50.0),
+        Shot::new("roof", Vec3::new(1.2, 1.5, 2.6), Vec3::new(-1.4, 9.5, 5.0)).with_fov(75.0),
+        Shot::new("exit", Vec3::new(2.4, 1.7, -7.4), mouth + Vec3::Y * 0.4).with_fov(58.0),
+        Shot::new("tower", Vec3::new(4.2, 1.6, 9.6), Vec3::new(-2.4, 4.2, 5.6)).with_fov(66.0),
+    ];
+
+    let stones = shell::stepping_stones();
+    let mut script = vec![
+        Step::Wait(0.6),
+        Step::LookAt(Vec3::new(-0.6, 3.6, -9.0)),
+        Step::Shot("arrive"),
+        Step::LookAt(Vec3::new(-2.4, 6.5, 5.5)),
+        Step::Shot("slide-above"),
+        Step::WalkTo(Vec3::new(1.4, 0.0, -1.6)),
+        Step::LookAt(Vec3::new(-1.4, 2.4, 5.4)),
+        Step::Shot("pool"),
+        Step::WalkTo(Vec3::new(0.4, 0.0, -2.9)),
+        Step::WalkTo(Vec3::new(0.2, 0.0, -4.4)),
+        Step::LookAt(Vec3::new(-5.4, 2.6, -8.6)),
+        Step::Shot("aisle"),
+    ];
+    for (i, stone) in stones.iter().enumerate() {
+        script.push(Step::WalkTo(*stone));
+        if i == 3 {
+            script.push(Step::LookAt(Vec3::new(0.5, 8.6, -6.0)));
+            script.push(Step::Shot("vault"));
+            script.push(Step::LookAt(mouth));
+            script.push(Step::Shot("stones"));
+        }
+    }
+    script.extend([
+        Step::WalkTo(Vec3::new(0.0, 0.0, -11.2)),
+        Step::LookAt(mouth),
+        Step::Shot("exit-mouth"),
+        Step::WalkTo(Vec3::new(0.0, 0.0, -12.1)),
+        Step::WalkTo(zone.exit.trigger_center),
+    ]);
+    zone.script = script;
+    Ok(zone)
 }
