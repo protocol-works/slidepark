@@ -1,6 +1,6 @@
 //! The waterslide tube: faded translucent fibreglass sections bolted together at flanges, a
-//! film of running water along the bottom, grime, leaves, cracked panels, open flume lengths
-//! and a riveted steel sleeve at each end where the tube passes through a building's wall.
+//! stream of water along the bottom, grime, algae, leaves, cracked and patched panels, open
+//! flume lengths and a steel sleeve at each end where the tube passes through a building's wall.
 //!
 //! [`add_tube`] builds the tube the rider is in; `tube/far.rs` builds the cheaper version the
 //! other slides are seen as from the hillside.
@@ -9,20 +9,22 @@
 //! The inner one is additive and shaded as if lit from outside, so the side of the tube that
 //! faces the sun glows, and trees and towers cast their shadows onto it.
 
+mod dressing;
 mod far;
 mod parts;
+mod water;
 
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::meshkit::{Batch, add_batch, hash1, tint};
+use super::meshkit::{Batch, add_batch, hash1, hoop, tint};
 use super::rail::Rail;
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
 
 pub(super) use far::add_far_tube;
-use parts::{Ring, band, shell, strip};
+use parts::{Ring, shell, strip};
 
 /// How one section of tube is built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,28 @@ pub struct Section {
     pub form: Form,
 }
 
+/// How far gone a tube is: which grime it wears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wear {
+    /// Faded and scuffed, but looked after until the end.
+    Clean,
+    /// Streaked, with algae along the waterline.
+    Worn,
+    /// Mould, soot and crazed gelcoat.
+    Derelict,
+}
+
+impl Wear {
+    /// The wall textures: the usual one and one mixed in now and then.
+    fn textures(self) -> [&'static str; 2] {
+        match self {
+            Self::Clean => ["clean", "worn"],
+            Self::Worn => ["worn", "clean"],
+            Self::Derelict => ["derelict", "worn"],
+        }
+    }
+}
+
 /// How a tube looks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TubeStyle {
@@ -59,6 +83,16 @@ pub struct TubeStyle {
     pub sleeve: f32,
     /// Direction towards the sun, for the light that falls through broken panels.
     pub sun_dir: Vec3,
+    /// How weathered the wall is.
+    pub wear: Wear,
+    /// How much of the light that lands on the outside of a wall comes out of the inside.
+    pub glow: f32,
+    /// How much the transmitted light takes the sun's colour instead of the plastic's, `0..=1`.
+    pub glow_warmth: f32,
+    /// How much leaf litter has collected, `1.0` being a normal autumn's worth.
+    pub litter: f32,
+    /// The share of closed sections with a steel plate riveted over a crack, `0..=1`.
+    pub patches: f32,
 }
 
 impl Default for TubeStyle {
@@ -66,22 +100,20 @@ impl Default for TubeStyle {
         Self {
             radius: 0.85,
             section_len: 2.4,
-            radial_segments: 32,
+            radial_segments: 48,
             sleeve: 6.0,
             sun_dir: Vec3::new(-0.6, 0.2, 0.75),
+            wear: Wear::Worn,
+            glow: 0.4,
+            glow_warmth: 0.25,
+            litter: 1.0,
+            patches: 0.0,
         }
     }
 }
 
 /// Half the arc of wall an open flume keeps, measured from the bottom, in radians.
-pub(super) const OPEN_HALF_ARC: f32 = 1.92;
-
-/// The nodes [`add_tube`] created, for animation hooks.
-#[derive(Clone, Debug, Default)]
-pub struct TubeNodes {
-    /// The water film meshes, start to end. Scroll their `uv_offset` to make the water run.
-    pub water: Vec<NodeId>,
-}
+pub(super) const OPEN_HALF_ARC: f32 = 1.62;
 
 /// The sections a tube along `rail` is divided into: `(count, length of each)`.
 pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
@@ -89,73 +121,34 @@ pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
     (count, rail.length() / count as f32)
 }
 
-/// How much of the light that lands on the outside of a wall comes out of the inside.
-const GLOW: f32 = 0.36;
+/// Whether the wall shades the inside of the tube.
+const WALL_CASTS: bool = true;
 
+/// Sides of a flange or rib: enough that the rider, a hand's breadth away, sees a circle.
+const HOOP_SIDES: u32 = 72;
+
+/// A beam of sunlight through a hole: brightest down its middle, fading as it goes.
 const SHAFT_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let across = 1.0 - abs(in.uv.x * 2.0 - 1.0);
     let along = in.uv.y;
-    let a = pow(across, 1.6) * smoothstep(0.0, 0.06, along) * (1.0 - along * 0.55) * model.custom[0].a;
+    let a = pow(across, 1.6) * smoothstep(0.0, 0.06, along) * (1.0 - along * 0.6) * model.custom[0].a;
     return vec4<f32>(model.custom[0].rgb, a);
 }
 "#;
 
-/// The water film: mostly clear, mirroring the bright wall at a glancing angle and breaking
-/// into glints towards the sun. `uv` is metres across and along the tube.
-const WATER_WGSL: &str = r#"
+/// The patch of sun a beam leaves on the far wall: a hard-edged, ragged blob.
+const PATCH_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let flow = scene.time.x * 2.6;
-    let a = textureSample(tex0, tex_sampler, vec2<f32>(in.uv.x * 1.1, in.uv.y * 0.3 - flow * 0.3)).xy;
-    let b = textureSample(tex0, tex_sampler, vec2<f32>(in.uv.x * 2.3 + 0.31, in.uv.y * 0.55 - flow * 0.5)).xy;
-    let dist = length(scene.camera_pos.xyz - in.world_pos);
-    let tilt = (a + b - vec2<f32>(1.0)) * 0.45 / (1.0 + dist * 0.1);
-    let up = normalize(in.world_normal);
-    let view = normalize(scene.camera_pos.xyz - in.world_pos);
-    let along = normalize(cross(up, cross(view, up)));
-    let across = cross(up, along);
-    let n = normalize(up + across * tilt.x + along * tilt.y);
-    let ndv = clamp(dot(n, view), 0.0, 1.0);
-    let fresnel = 0.03 + 0.97 * pow(1.0 - ndv, 5.0);
-    let r = reflect(-view, n);
-    let sun = normalize(model.custom[0].xyz);
-    let toward = max(dot(r, sun), 0.0);
-    let warm = model.custom[1].rgb;
-    // What the film mirrors: the wall overhead, brighter towards the sun, and the sun itself.
-    let wall = mix(vec3<f32>(0.1, 0.16, 0.14), warm * 0.55, clamp(r.y * 0.4 + 0.2 + toward * 0.5, 0.0, 1.0));
-    let glint = warm * (pow(toward, 70.0) * 1.2 + pow(toward, 500.0) * 9.0);
-    let edge = smoothstep(0.4, 0.3, abs(in.uv.x));
-    let fog = clamp((dist - 20.0) / 300.0, 0.0, 0.6);
-    let color = mix(wall * fresnel + glint, scene.fog_color.rgb, fog);
-    let alpha = clamp(fresnel * 0.9 + 0.1 + length(glint) * 0.3, 0.05, 1.0);
-    return vec4<f32>(color / alpha, alpha * edge);
+    let p = in.uv * 2.0 - vec2<f32>(1.0);
+    let angle = atan2(p.y, p.x);
+    let ragged = 0.72 + 0.14 * sin(angle * 5.0 + 1.0) + 0.09 * sin(angle * 9.0);
+    let a = smoothstep(ragged, ragged - 0.07, length(p)) * model.custom[0].a;
+    return vec4<f32>(model.custom[0].rgb, a);
 }
 "#;
-
-/// A tiling ripple normal map for the water film.
-fn ripples() -> Texture2D {
-    const SIZE: usize = 256;
-    let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let (u, v) = (x as f32 / SIZE as f32 * TAU, y as f32 / SIZE as f32 * TAU);
-            // Sums of whole-period waves tile exactly.
-            let h = (u * 3.0 + (v * 2.0).sin() * 1.3).sin() * 0.3
-                + (v * 5.0 + (u * 2.0).cos() * 1.7).sin() * 0.25
-                + (u * 7.0 - v * 4.0 + (v * 3.0).sin()).sin() * 0.2
-                + (u * 13.0 + v * 9.0).sin() * 0.13
-                + (u * 21.0 - v * 17.0 + (u * 5.0).sin() * 2.0).sin() * 0.12;
-            let g = ((h * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
-            rgba.extend_from_slice(&[g, g, g, 255]);
-        }
-    }
-    let height = Texture2D::from_linear_rgba8(SIZE as u32, SIZE as u32, rgba)
-        .with_wrap(TextureWrap::Repeat)
-        .with_filter(TextureFilter::Linear);
-    crate::assets::normal::normal_from_height(&height, 2.2)
-}
 
 /// Adds the tube the rider travels through, swept along `rail`. `plan` gives each section's
 /// colour and form; the first and last [`TubeStyle::sleeve`] metres are always steel.
@@ -165,59 +158,89 @@ pub fn add_tube(
     rail: &Rail,
     style: &TubeStyle,
     plan: &dyn Fn(usize, f32) -> Section,
-) -> BuildResult<TubeNodes> {
+) -> BuildResult<()> {
     let length = rail.length();
     let radius = style.radius;
     let (count, step) = sections(rail, style);
 
-    let grime = ctx
-        .assets
-        .texture("links/tube_wall_albedo.jpg", TexKind::Color)?;
-    let grime = register(scene, &grime);
-    let cracked = ctx
-        .assets
-        .texture("links/plastic_cracked_albedo.png", TexKind::Color)?;
-    let cracked = register(scene, &cracked);
-    let rough = ctx
-        .assets
-        .texture("links/tube_wall_roughness.jpg", TexKind::Data)?;
-    let rough = register(scene, &rough);
+    let mut load = |scene: &mut Scene, file: &str, kind: TexKind| -> BuildResult<TextureId> {
+        Ok(register(scene, &ctx.assets.texture(file, kind)?))
+    };
+    let names = style.wear.textures();
+    let mut pair = |scene: &mut Scene, name: &str| -> BuildResult<(TextureId, TextureId)> {
+        Ok((
+            load(
+                scene,
+                &format!("links/tube_wall_{name}_albedo.jpg"),
+                TexKind::Color,
+            )?,
+            load(
+                scene,
+                &format!("links/tube_wall_{name}_roughness.jpg"),
+                TexKind::Data,
+            )?,
+        ))
+    };
+    let maps = [pair(scene, names[0])?, pair(scene, names[1])?];
+    let cracked = load(scene, "links/tube_cracked_albedo.png", TexKind::Color)?;
+    let paint = load(scene, "links/tube_paint_albedo.jpg", TexKind::Color)?;
+    let paint_rough = load(scene, "links/tube_paint_roughness.jpg", TexKind::Data)?;
     let bump = ctx
         .assets
         .normal_from_height("links/plastic_grime_height.jpg", 1.2)?;
     let bump = register(scene, &bump);
     let steel = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.6);
 
-    // UVs run along the tube in metres and once around it; the texture covers a square of
-    // wall one circumference long. `shift` slides it so no two sections weather alike.
-    let around = TAU * radius;
-    let wall_material = |color: [f32; 3], map: TextureId, holes: bool, shift: f32| {
-        let mut m = StandardMaterial::new(color, 0.0, 0.42)
-            .with_albedo_map(map)
-            .with_roughness_map(rough)
-            .with_normal_map(bump)
-            .with_normal_scale(0.5)
-            .with_uv_scale(1.0 / around, 1.0)
-            .with_uv_offset(shift, 0.0)
-            .with_transmission(0.2, 1.3)
-            .with_thickness(0.02)
-            .with_double_sided(true);
-        if holes {
-            m = m.with_alpha_cutoff(0.5);
-        }
-        m
+    // UVs run along the tube in metres and once around it. The wall textures span two sections
+    // with a joint's stains at each end and in the middle, so `scale` lays them out section by
+    // section; `offset` turns and mirrors them so that no two sections weather alike.
+    let along = 1.0 / (2.0 * step);
+    // Little of the sky finds its way into a closed tube: without this the wall mirrors the
+    // whole evening sky at a glancing angle and the tube fills with a milky veil.
+    let mut shade = |level: u8| {
+        scene.add_texture(Texture2D::from_linear_rgba8(
+            1,
+            1,
+            vec![level, level, level, 255],
+        ))
     };
-    let glow_material = |color: [f32; 3], map: TextureId, holes: bool, shift: f32| {
-        let mut m = StandardMaterial::new(color, 0.0, 1.0)
+    let (enclosed, roofless, none) = (shade(120), shade(200), shade(0));
+    let wall_material =
+        |color: [f32; 3], map: (TextureId, TextureId), holes: bool, open: bool, uv: [f32; 3]| {
+            let mut m = StandardMaterial::new(color, 0.0, 0.9)
+                .with_albedo_map(map.0)
+                .with_roughness_map(map.1)
+                .with_normal_map(bump)
+                .with_normal_scale(0.4)
+                .with_uv_scale(along, uv[2])
+                .with_uv_offset(uv[0], uv[1])
+                .with_transmission(0.1, 1.3)
+                .with_thickness(0.02)
+                .with_ao_map(if open { roofless } else { enclosed })
+                .with_double_sided(true);
+            if holes {
+                m = m.with_alpha_cutoff(0.5);
+            }
+            m
+        };
+    let glow_material = |color: [f32; 3], map: TextureId, holes: bool, uv: [f32; 3]| {
+        // Fairly smooth, so that its highlight is a soft hot spot where the sun stands behind
+        // the wall: a rough surface lit from behind throws a grey sheen over the whole of it.
+        let mut m = StandardMaterial::new(color, 0.0, 0.2)
             .with_albedo_map(map)
-            .with_uv_scale(1.0 / around, 1.0)
-            .with_uv_offset(shift, 0.0)
+            .with_uv_scale(along, uv[2])
+            .with_uv_offset(uv[0], uv[1])
+            // Only the sun lights this layer: lit from behind, it would otherwise mirror the
+            // whole sky and fill the tube with a milky veil.
+            .with_ao_map(none)
             .additive();
         if holes {
             m = m.with_alpha_cutoff(0.5);
         }
         m
     };
+    let sun = style.sun_dir.normalize_or(Vec3::Y);
+    let sunlight = tint(0xffc890, 1.0);
 
     // Per colour: the steel flanges outside and the painted ribs inside.
     let mut flanges: Vec<(u32, Batch, Batch)> = Vec::new();
@@ -226,6 +249,8 @@ pub fn add_tube(
     let mut bolts: Vec<Mat4> = Vec::new();
     let mut forms = Vec::with_capacity(count);
     let mut shafts = Batch::new();
+    let mut sun_patches = Batch::new();
+    let mut runs: Vec<(f32, f32, [f32; 3], bool)> = Vec::new();
     let bolt = |at: Vec3, axis: Vec3| {
         Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Y, axis), at)
     };
@@ -268,67 +293,95 @@ pub fn add_tube(
             );
         } else {
             // Every section has faded a little differently.
-            let fade = 0.82 + 0.3 * hash1(i as u32, 7);
+            let fade = 0.62 + 0.3 * hash1(i as u32, 7);
             let color = tint(section.color, fade);
             let holes = section.form == Form::Cracked;
-            let map = if holes { cracked } else { grime };
-            // Cracked panels keep the texture where the holes were drawn.
-            let shift = if holes {
-                -from / around
+            let (center, (_, right, up)) = (rail.position(mid), rail.frame(mid));
+            let toward = (right * sun.dot(right) + up * sun.dot(up)).normalize_or(up);
+            let map = if holes {
+                (cracked, maps[0].1)
             } else {
-                hash1(i as u32, 9)
+                maps[usize::from(hash1(i as u32, 8) < 0.3)]
+            };
+            let uv = if holes {
+                // The broken panel's big hole is in its crown: turn it to face the sun.
+                let phi = toward.dot(right).atan2(-toward.dot(up));
+                [0.0, 0.5 - phi / TAU, 1.0]
+            } else {
+                let mirror = if hash1(i as u32, 9) < 0.5 { -1.0 } else { 1.0 };
+                [0.5 * (hash1(i as u32, 10) * 2.0).floor(), 0.0, mirror]
             };
             scene.add(
                 Mesh::new(
                     Geometry::custom(shell(rail, from, to, &ring, false)),
-                    wall_material(color, map, holes, shift),
+                    wall_material(color, map, holes, section.form == Form::Open, uv),
                 )
                 .with_name("tube-section")
-                .with_cast_shadow(false),
+                .with_cast_shadow(WALL_CASTS),
             );
             let inner = Ring {
                 radius: radius - 0.006,
                 ..ring
             };
-            // Light that has passed through the plastic comes out more saturated than the wall.
-            let glow = [
-                color[0].powf(1.4) * GLOW,
-                color[1].powf(1.4) * GLOW,
-                color[2].powf(1.4) * GLOW,
-            ];
+            // Light that has passed through the plastic comes out deeper in colour, and warm.
+            // An open flume is lit from above anyway, so it needs less of it.
+            let lit = if section.form == Form::Open { 0.4 } else { 1.0 };
+            let glow: [f32; 3] = std::array::from_fn(|k| {
+                let through = color[k].powf(1.6) * 2.2;
+                (through + (sunlight[k] * 0.55 - through) * style.glow_warmth * 0.6)
+                    * style.glow
+                    * lit
+            });
             scene.add(
                 Mesh::new(
                     Geometry::custom(shell(rail, from, to, &inner, true)),
-                    glow_material(glow, map, holes, shift),
+                    glow_material(glow, map.0, holes, uv),
                 )
                 .with_name("tube-glow")
                 .with_cast_shadow(false),
             );
             if holes {
-                // Sunlight falls through the broken panel as a few hard beams.
-                let (center, (_, right, up)) = (rail.position(mid), rail.frame(mid));
-                let sun = style.sun_dir.normalize_or(Vec3::Y);
-                let toward = (right * sun.dot(right) + up * sun.dot(up)).normalize_or(up);
-                let hole = center + toward * (radius - 0.02);
-                for (k, offset) in [-0.35_f32, 0.1, 0.5].into_iter().enumerate() {
-                    let start = hole + rail.tangent(mid) * offset + sun * 0.25;
-                    let end = start - sun * 2.3;
-                    let side = sun
-                        .cross(Quat::from_axis_angle(sun, k as f32 * 1.1) * up)
-                        .normalize_or(right);
-                    let w = 0.16 + 0.07 * k as f32;
+                // Sunlight falls through the hole as a hard beam and lands on the far wall.
+                let hole = center + toward * (radius - 0.03);
+                let reach = (1..60)
+                    .map(|k| k as f32 * 0.05)
+                    .find(|t| {
+                        let p = hole - sun * *t - center;
+                        Vec2::new(p.dot(right), p.dot(up)).length() > radius - 0.02
+                    })
+                    .unwrap_or(1.6);
+                let hit = hole - sun * reach;
+                let tangent = rail.tangent(mid);
+                for across in [tangent, tangent.cross(sun).normalize_or(up)] {
+                    let w = across * 0.17;
                     shafts.quad(
-                        [
-                            start - side * w,
-                            start + side * w,
-                            end + side * w * 1.5,
-                            end - side * w * 1.5,
-                        ],
+                        [hole - w, hole + w, hit + w * 1.15, hit - w * 1.15],
                         [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
-                        side.cross(sun),
+                        across.cross(sun),
                     );
                 }
+                let inward = (center - hit).normalize_or(up);
+                let spot = hit + inward * 0.012;
+                let (a, b) = (
+                    tangent * 0.3,
+                    tangent.cross(inward).normalize_or(right) * 0.34,
+                );
+                sun_patches.quad(
+                    [spot - a - b, spot + a - b, spot + a + b, spot - a + b],
+                    [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+                    inward,
+                );
             }
+        }
+        // The water mirrors whatever wall is over it.
+        let over = match section.form {
+            Form::Sleeve => [0.05, 0.055, 0.06],
+            _ => tint(section.color, 0.8),
+        };
+        let open = section.form == Form::Open;
+        match runs.last_mut() {
+            Some(run) if run.2 == over && run.3 == open => run.1 = to,
+            _ => runs.push((from, to, over, open)),
         }
 
         // The joint this section starts at: flanges outside, a gasket inside, bolts through.
@@ -343,7 +396,7 @@ pub fn add_tube(
         let (_, batch, ribs) = &mut flanges[slot];
         let heavy = section.form == Form::Sleeve;
         let (reach, half) = if heavy { (0.16, 0.06) } else { (0.1, 0.045) };
-        band(
+        hoop(
             batch,
             center,
             tangent,
@@ -352,9 +405,9 @@ pub fn add_tube(
             (radius + 0.004, radius + reach),
             half,
             half_arc,
-            48,
+            HOOP_SIDES,
         );
-        band(
+        hoop(
             ribs,
             center,
             tangent,
@@ -363,9 +416,9 @@ pub fn add_tube(
             (radius - 0.045, radius),
             0.05,
             half_arc,
-            48,
+            HOOP_SIDES,
         );
-        band(
+        hoop(
             &mut trim,
             center,
             tangent,
@@ -374,7 +427,7 @@ pub fn add_tube(
             (radius - 0.048, radius - 0.04),
             0.012,
             half_arc,
-            48,
+            HOOP_SIDES,
         );
         let count_bolts = if section.form == Form::Open { 10 } else { 16 };
         for b in 0..count_bolts {
@@ -425,35 +478,47 @@ pub fn add_tube(
                             from + (to - from) * j as f32 / n as f32,
                             from + (to - from) * (j + 1) as f32 / n as f32,
                         );
-                        lips.rod(edge(a), edge(b), 0.034, 8);
+                        lips.rod(edge(a), edge(b), 0.03, 12);
                     }
                 }
             }
         }
     }
 
+    let painted = |color: [f32; 3]| {
+        StandardMaterial::new(color, 0.0, 1.0)
+            .with_albedo_map(paint)
+            .with_roughness_map(paint_rough)
+            .with_ao_map(roofless)
+            .with_uv_scale(1.7, 1.7)
+    };
     for (color, batch, ribs) in flanges {
-        let mut material = steel;
-        // Painted to match the plastic once; mostly rust now.
-        let c = tint(color, 0.5);
-        material.color = [0.3 + c[0], 0.3 + c[1], 0.3 + c[2]];
-        add_batch(scene, batch, material, "tube-flanges", true);
-        // The ribs inside are moulded in the same plastic, a shade deeper and dirtier.
-        let rib = StandardMaterial::new(tint(color, 0.62), 0.0, 0.55)
-            .with_albedo_map(grime)
-            .with_uv_scale(0.9, 0.9);
-        add_batch(scene, ribs, rib, "tube-ribs", false);
+        // Steel painted to match the plastic once; chipped back to rust now.
+        let c = tint(color, 0.55);
+        add_batch(
+            scene,
+            batch,
+            painted([0.25 + c[0], 0.25 + c[1], 0.25 + c[2]]).with_metallic(0.3),
+            "tube-flanges",
+            true,
+        );
+        // The ribs inside are moulded in the same plastic, a shade deeper.
+        add_batch(scene, ribs, painted(tint(color, 0.6)), "tube-ribs", false);
     }
     let mut gasket = steel;
-    gasket.color = [0.22, 0.26, 0.2];
+    gasket.color = [0.2, 0.22, 0.18];
     add_batch(scene, trim, gasket.with_metallic(0.2), "tube-trim", false);
-    let mut lip = steel.with_metallic(0.1);
-    lip.color = [0.8, 0.85, 0.8];
-    add_batch(scene, lips, lip, "tube-lips", false);
+    add_batch(
+        scene,
+        lips,
+        painted([0.62, 0.64, 0.6]).with_metallic(0.4),
+        "tube-lips",
+        false,
+    );
     scene.add_instanced_mesh(
         InstancedMesh::from_matrices(
-            CylinderGeometry::new(0.019, 0.019, 0.05, 6),
-            StandardMaterial::from_hex(0x4a3a30)
+            CylinderGeometry::new(0.012, 0.012, 0.04, 8),
+            StandardMaterial::from_hex(0x3a2c24)
                 .with_metallic(0.8)
                 .with_roughness(0.6),
             bolts,
@@ -462,18 +527,20 @@ pub fn add_tube(
         .with_pickable(false)
         .with_cast_shadow(false),
     );
-    if !shafts.is_empty() {
-        let warm = tint(0xffc890, 1.0);
-        for mesh in shafts.finish() {
+    for (batch, wgsl, strength, name) in [
+        (shafts, SHAFT_WGSL, 0.3, "tube-shafts"),
+        (sun_patches, PATCH_WGSL, 0.8, "tube-sun-patches"),
+    ] {
+        for mesh in batch.finish() {
             scene.add(
                 Mesh::new(Geometry::custom(mesh), StandardMaterial::default())
                     .with_shader(
-                        ShaderMaterial::from_fragment(SHAFT_WGSL)
-                            .with_uniform(0, [warm[0], warm[1], warm[2], 0.5])
+                        ShaderMaterial::from_fragment(wgsl)
+                            .with_uniform(0, [sunlight[0], sunlight[1], sunlight[2], strength])
                             .additive()
                             .with_double_sided(true),
                     )
-                    .with_name("tube-shafts")
+                    .with_name(name)
                     .with_cast_shadow(false),
             );
         }
@@ -510,37 +577,17 @@ pub fn add_tube(
         );
     }
 
-    parts::add_leaves(scene, ctx, rail, style, &forms, step)?;
+    dressing::add_litter(scene, ctx, rail, style, &forms, step)?;
+    dressing::add_patches(scene, ctx, rail, style, &forms, step)?;
 
-    // The water: a thin moving film, deeper down the middle.
-    let ripple = scene.add_texture(ripples());
-    let sun = style.sun_dir.normalize_or(Vec3::Y);
-    let warm = tint(0xffd9a8, 1.0);
-    let water = ShaderMaterial::from_fragment(WATER_WGSL)
-        .with_uniform(0, [sun.x, sun.y, sun.z, 0.0])
-        .with_uniform(1, [warm[0], warm[1], warm[2], 0.0])
-        .with_texture(0, ripple)
-        .transparent();
-    let mut nodes = TubeNodes::default();
-    let chunks = (length / 16.0).ceil().max(1.0) as u32;
-    for i in 0..chunks {
-        let (from, to) = (
-            length * i as f32 / chunks as f32,
-            length * (i + 1) as f32 / chunks as f32,
-        );
-        nodes.water.push(
-            scene.add(
-                Mesh::new(
-                    Geometry::custom(parts::water(rail, from, to, radius)),
-                    StandardMaterial::default(),
-                )
-                .with_shader(water.clone())
-                .with_name("tube-water")
-                .with_cast_shadow(false),
-            ),
-        );
-    }
-    Ok(nodes)
+    let look = water::WaterLook {
+        radius,
+        section_len: step,
+        sun_dir: sun,
+        warm: tint(0xffd9a8, 1.0),
+    };
+    water::add_water(scene, rail, &look, &runs);
+    Ok(())
 }
 
 #[cfg(test)]
