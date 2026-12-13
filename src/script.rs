@@ -1,0 +1,214 @@
+//! Scripted input for the headless playthrough.
+//!
+//! A script is a list of [`Step`]s. The [`ScriptRunner`] turns them into [`Input`] one tick at
+//! a time by looking at where the player is, so the script drives the real player controller
+//! and collides with the real colliders. The same script always gives the same camera path.
+
+#![allow(
+    dead_code,
+    reason = "a toolkit for the zone and link files; not every helper is used yet"
+)]
+
+use relic::prelude::*;
+
+use crate::input::Input;
+use crate::zone::yaw_towards;
+
+/// One instruction of a scripted walk.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    /// Stand still for this many seconds.
+    Wait(f32),
+    /// Turn the camera until it looks at this point.
+    LookAt(Vec3),
+    /// Walk to this point (height ignored), facing the way of travel.
+    WalkTo(Vec3),
+    /// Like [`Step::WalkTo`], sprinting.
+    SprintTo(Vec3),
+    /// Write a screenshot named `<zone>-<name>`.
+    Shot(&'static str),
+    /// Press E.
+    Interact,
+    /// Toggle the flashlight.
+    Flashlight,
+    /// Jump.
+    Jump,
+}
+
+/// What the runner needs to know about the player each tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlayerView {
+    /// Feet position.
+    pub feet: Vec3,
+    /// Eye position.
+    pub eye: Vec3,
+    /// Heading in radians.
+    pub yaw: f32,
+    /// Pitch in radians.
+    pub pitch: f32,
+}
+
+/// What one runner tick asks for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScriptTick {
+    /// Input for this tick.
+    pub input: Input,
+    /// A screenshot to take after this tick, if a [`Step::Shot`] was reached.
+    pub shot: Option<&'static str>,
+}
+
+/// Fastest scripted turn, radians per second.
+const TURN_RATE: f32 = 2.6;
+/// How close, in metres, counts as having reached a walk target.
+const ARRIVE_RADIUS: f32 = 0.3;
+
+/// Plays a list of [`Step`]s.
+#[derive(Clone, Debug)]
+pub struct ScriptRunner {
+    steps: Vec<Step>,
+    index: usize,
+    /// Seconds spent in the current step.
+    timer: f32,
+    /// Steps that ran out of time, as `(index, step)`: a blocked path or an unreachable target.
+    stuck: Vec<(usize, Step)>,
+}
+
+impl ScriptRunner {
+    /// A runner at the first step of `steps`.
+    pub fn new(steps: Vec<Step>) -> Self {
+        Self {
+            steps,
+            index: 0,
+            timer: 0.0,
+            stuck: Vec::new(),
+        }
+    }
+
+    /// Whether every step has been played.
+    pub fn finished(&self) -> bool {
+        self.index >= self.steps.len()
+    }
+
+    /// Steps that timed out instead of completing.
+    pub fn stuck(&self) -> &[(usize, Step)] {
+        &self.stuck
+    }
+
+    fn advance(&mut self) {
+        self.index += 1;
+        self.timer = 0.0;
+    }
+
+    /// Produces the input for the next tick of `dt` seconds.
+    pub fn tick(&mut self, dt: f32, player: &PlayerView) -> ScriptTick {
+        let mut out = ScriptTick::default();
+        let Some(step) = self.steps.get(self.index).copied() else {
+            return out;
+        };
+        self.timer += dt;
+        match step {
+            Step::Wait(seconds) => {
+                if self.timer >= seconds {
+                    self.advance();
+                }
+            }
+            Step::Shot(name) => {
+                out.shot = Some(name);
+                self.advance();
+            }
+            Step::Interact => {
+                out.input.interact = true;
+                self.advance();
+            }
+            Step::Flashlight => {
+                out.input.flashlight = true;
+                self.advance();
+            }
+            Step::Jump => {
+                out.input.jump = true;
+                self.advance();
+            }
+            Step::LookAt(target) => {
+                let (yaw_err, pitch_err) = aim_error(player, target);
+                out.input.look_yaw = turn(yaw_err, dt);
+                out.input.look_pitch = turn(pitch_err, dt);
+                if yaw_err.abs() < 0.01 && pitch_err.abs() < 0.01 {
+                    self.advance();
+                } else if self.timer > 6.0 {
+                    self.stuck.push((self.index, step));
+                    self.advance();
+                }
+            }
+            Step::WalkTo(target) | Step::SprintTo(target) => {
+                let flat = Vec3::new(target.x - player.feet.x, 0.0, target.z - player.feet.z);
+                let distance = flat.length();
+                let yaw_err = wrap_angle(yaw_towards(player.feet, target) - player.yaw);
+                out.input.look_yaw = turn(yaw_err, dt);
+                // Level the view while walking.
+                out.input.look_pitch = turn(-0.04 - player.pitch, dt);
+                if yaw_err.abs() < 0.5 {
+                    out.input.forward = 1.0;
+                }
+                out.input.sprint = matches!(step, Step::SprintTo(_));
+                if distance < ARRIVE_RADIUS {
+                    self.advance();
+                } else if self.timer > 30.0 {
+                    self.stuck.push((self.index, step));
+                    self.advance();
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Wraps an angle to `-PI..=PI`.
+pub fn wrap_angle(angle: f32) -> f32 {
+    let tau = std::f32::consts::TAU;
+    let wrapped = (angle + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI;
+    if wrapped.is_finite() { wrapped } else { 0.0 }
+}
+
+/// Heading and pitch error between where the player looks and `target`.
+fn aim_error(player: &PlayerView, target: Vec3) -> (f32, f32) {
+    let to = target - player.eye;
+    let yaw_err = wrap_angle(yaw_towards(player.eye, target) - player.yaw);
+    let flat = Vec3::new(to.x, 0.0, to.z).length();
+    let pitch = to.y.atan2(flat.max(1e-4));
+    (yaw_err, pitch - player.pitch)
+}
+
+/// A smooth, rate-limited turn towards zero error.
+fn turn(error: f32, dt: f32) -> f32 {
+    let step = error * (8.0 * dt).min(1.0);
+    step.clamp(-TURN_RATE * dt, TURN_RATE * dt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrap_angle_stays_in_half_turn() {
+        assert!((wrap_angle(3.5) - (3.5 - std::f32::consts::TAU)).abs() < 1e-5);
+        assert!((wrap_angle(-0.2) + 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn shot_step_reports_once_and_moves_on() {
+        let mut runner = ScriptRunner::new(vec![Step::Shot("a"), Step::Wait(0.1)]);
+        let view = PlayerView {
+            feet: Vec3::ZERO,
+            eye: Vec3::Y,
+            yaw: 0.0,
+            pitch: 0.0,
+        };
+        assert_eq!(runner.tick(0.016, &view).shot, Some("a"));
+        assert_eq!(runner.tick(0.016, &view).shot, None);
+        assert!(!runner.finished());
+        for _ in 0..10 {
+            runner.tick(0.016, &view);
+        }
+        assert!(runner.finished());
+    }
+}

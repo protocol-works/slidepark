@@ -1,0 +1,89 @@
+//! Links: the rides between buildings. Three waterslides and the tram back up the hill.
+//!
+//! A link is its own small scene: the player's camera is carried along a [`Rail`] by a
+//! [`Rider`], and the zone on the far side is swapped in while the camera is inside the dark
+//! sleeve where the tube passes through a wall, so no cut is visible.
+//!
+//! This whole directory belongs to the links agent. The shared game only depends on the items
+//! re-exported here: [`Link`], [`LinkDef`], [`LINKS`], [`Rail`], [`Rider`] and [`RideSpec`].
+//!
+//! - `rail.rs`: the rail, the ride physics and the ride camera.
+//! - `tube.rs`: the reusable waterslide tube builder.
+//! - `hill.rs`: the shared exterior set (terrain, sky, sun, building silhouettes).
+//! - `slides.rs`: the three slide links, each a curve handed to the tube builder.
+//! - `tram.rs`: the tram ride from the depot back to the observatory.
+
+mod hill;
+mod rail;
+mod slides;
+mod tram;
+pub mod tube;
+
+use relic::prelude::*;
+
+pub use rail::{Rail, RideSpec, Rider};
+
+use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
+
+/// A screenshot taken during the scripted playthrough when the ride passes a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RideMark {
+    /// Fraction of the rail's length, `0.0..=1.0`.
+    pub at: f32,
+    /// File-name-safe name; the image is written as `<link>-<name>.png`.
+    pub name: &'static str,
+}
+
+/// One ride, as returned by its `build` function.
+pub struct Link {
+    /// The link's own scene: the tube or track and the view around it.
+    pub scene: Scene,
+    /// The path the camera rides.
+    pub rail: Rail,
+    /// How the ride moves and where the eye sits.
+    pub ride: RideSpec,
+    /// Post-processing for the ride. Start from [`crate::look::base`].
+    pub post: PostProcessConfig,
+    /// Named review cameras for `--shots`.
+    pub shots: Vec<Shot>,
+    /// Playthrough screenshots, by ride progress.
+    pub marks: Vec<RideMark>,
+    /// A node moved along the rail with the rider (the tram car), if any.
+    pub carriage: Option<NodeId>,
+    /// Lights that exist only in the bake (see [`crate::zone::BakedLights`]).
+    pub baked: BakedLights,
+    /// Bake settings; outdoor links usually use [`BakeSpec::disabled`].
+    pub bake: BakeSpec,
+    /// Optional per-frame animation hook.
+    pub animate: Option<Animator>,
+}
+
+/// One entry of the link registry.
+#[derive(Clone, Copy)]
+pub struct LinkDef {
+    /// Short lowercase name, used for `--link` and screenshot file names.
+    pub name: &'static str,
+    /// Builds the link. Its asset directory is `assets/links/`.
+    pub build: fn(&mut BuildCtx<'_>) -> BuildResult<Link>,
+}
+
+/// The four rides, in route order: `LINKS[i]` leaves zone `i` and arrives in zone `i + 1`
+/// (wrapping, so the last one returns to the observatory).
+pub const LINKS: [LinkDef; 4] = [
+    LinkDef {
+        name: "slide-observatory-greenhouse",
+        build: slides::observatory_to_greenhouse,
+    },
+    LinkDef {
+        name: "slide-greenhouse-cinema",
+        build: slides::greenhouse_to_cinema,
+    },
+    LinkDef {
+        name: "slide-cinema-depot",
+        build: slides::cinema_to_depot,
+    },
+    LinkDef {
+        name: "tram-depot-observatory",
+        build: tram::build,
+    },
+];

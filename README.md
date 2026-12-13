@@ -8,16 +8,33 @@ The engine is a git dependency pinned to one commit in `Cargo.toml`.
 
 ## Status
 
-A blockout of the first scene, the observatory. Planned route: observatory, greenhouse, cinema,
-tram depot, then a tram back up the hill.
+The shared foundation: first-person play, the zone and link interfaces, the light bake, and a
+scripted playthrough. The observatory is a blockout, the greenhouse, cinema and depot are
+placeholder rooms, and the slides and tram run over a blockout hillside. `AGENTS.md` describes
+how the zones are built.
 
 ## Run
 
 ```bash
-cargo run --release -- --out out/observatory.png
+cargo run --release                             # play in a window
+cargo run --release -- --playthrough out/play   # scripted playthrough, numbered PNGs, no window
+cargo run --release -- --shots out/shots        # every scene's named shots, no window
+cargo run --release -- --help                   # all flags
 ```
 
-Renders one frame without opening a window. `--size WxH` sets the image size.
+Click the window to capture the mouse.
+
+| Key | Action |
+| --- | --- |
+| W A S D | move |
+| Shift | sprint |
+| Space | jump |
+| E | ride the slide (or just walk into its mouth) |
+| F | flashlight |
+| Esc | release the mouse |
+
+`--zone NAME` or `--link NAME` loads one scene only. Lighting is baked on first run and cached
+in `cache/`; `--bake final` gives the quality meant for screenshots and `--no-bake` skips it.
 
 ## Reference images
 

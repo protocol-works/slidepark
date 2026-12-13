@@ -1,0 +1,324 @@
+//! Textures from disk and the materials built from them.
+//!
+//! Files live under `assets/<zone>/` and are named `<name>_<map>.<ext>` with `ext` one of
+//! `jpg`, `jpeg`, `png`, `webp`:
+//!
+//! | suffix | meaning | colour space |
+//! | --- | --- | --- |
+//! | `_albedo` | base colour (alpha is opacity) | sRGB |
+//! | `_normal` | tangent-space normal, green pointing down the image (DirectX style) | linear |
+//! | `_normalgl` | the same with green pointing up (OpenGL style); flipped on load | linear |
+//! | `_roughness` | roughness in the green channel (a grey image works) | linear |
+//! | `_ao` | ambient occlusion in the red channel | linear |
+//! | `_height` | height, brighter is higher; used to derive a normal map when none exists | linear |
+//! | `_emissive` | glow colour | sRGB |
+//!
+//! A file that is asked for and missing is an error that names the full path. Nothing here
+//! runs per frame: load everything inside `build`.
+
+#![allow(
+    dead_code,
+    reason = "a toolkit for the zone and link files; not every helper is used yet"
+)]
+
+pub mod normal;
+pub mod uv;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use relic::image::decode_image;
+use relic::prelude::*;
+
+use crate::zone::{BuildCtx, BuildResult};
+
+/// Anisotropic filtering ratio given to every loaded texture.
+const ANISOTROPY: u8 = 8;
+/// File extensions tried, in order.
+const EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+
+/// How a texture's bytes are interpreted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TexKind {
+    /// Colour, stored with the sRGB curve (albedo, emissive).
+    Color,
+    /// Data, stored linearly (normals, roughness, occlusion, height).
+    Data,
+}
+
+/// Loads textures once and hands out cheap shared copies.
+#[derive(Debug)]
+pub struct Assets {
+    root: PathBuf,
+    textures: HashMap<(PathBuf, TexKind), Texture2D>,
+    derived: HashMap<(PathBuf, u32), Texture2D>,
+}
+
+impl Assets {
+    /// A loader rooted at the `assets/` directory: the one in the working directory if it
+    /// exists, otherwise the one next to `Cargo.toml`.
+    pub fn new() -> Self {
+        let local = PathBuf::from("assets");
+        let root = if local.is_dir() {
+            local
+        } else {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")
+        };
+        Self::with_root(root)
+    }
+
+    /// A loader rooted at `root`.
+    pub fn with_root(root: impl Into<PathBuf>) -> Self {
+        Self {
+            root: root.into(),
+            textures: HashMap::new(),
+            derived: HashMap::new(),
+        }
+    }
+
+    /// The directory paths are resolved against.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Loads `rel` (a path under `assets/`, with its extension) as a tiling, mip-mapped,
+    /// anisotropically filtered texture. Cached by path and kind.
+    pub fn texture(&mut self, rel: &str, kind: TexKind) -> BuildResult<Texture2D> {
+        let path = self.root.join(rel);
+        if let Some(texture) = self.textures.get(&(path.clone(), kind)) {
+            return Ok(texture.clone());
+        }
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("texture {} could not be read: {e}", path.display()))?;
+        let texture = decode_image(&bytes)
+            .map_err(|e| format!("texture {} could not be decoded: {e}", path.display()))?
+            .with_srgb(kind == TexKind::Color)
+            .with_wrap(TextureWrap::Repeat)
+            .with_filter(TextureFilter::Linear)
+            .with_anisotropy(ANISOTROPY);
+        self.textures.insert((path, kind), texture.clone());
+        Ok(texture)
+    }
+
+    /// The path under `assets/` of `<dir>/<name><suffix>.<ext>` for the first extension that
+    /// exists, or `None`.
+    pub fn find(&self, dir: &str, name: &str, suffix: &str) -> Option<String> {
+        EXTENSIONS.iter().find_map(|ext| {
+            let rel = format!("{dir}/{name}{suffix}.{ext}");
+            self.root.join(&rel).is_file().then_some(rel)
+        })
+    }
+
+    /// A normal map derived from the height map at `rel`. Cached by path and strength.
+    pub fn normal_from_height(&mut self, rel: &str, strength: f32) -> BuildResult<Texture2D> {
+        let key = (self.root.join(rel), strength.to_bits());
+        if let Some(texture) = self.derived.get(&key) {
+            return Ok(texture.clone());
+        }
+        let height = self.texture(rel, TexKind::Data)?;
+        let derived = normal::normal_from_height(&height, strength);
+        self.derived.insert(key, derived.clone());
+        Ok(derived)
+    }
+
+    /// The normal map of a texture set: `_normal`, else `_normalgl` flipped, else derived from
+    /// `_height` with `height_strength`, else `None`.
+    fn normal_for(
+        &mut self,
+        dir: &str,
+        name: &str,
+        height_strength: f32,
+    ) -> BuildResult<Option<Texture2D>> {
+        if let Some(rel) = self.find(dir, name, "_normal") {
+            return self.texture(&rel, TexKind::Data).map(Some);
+        }
+        if let Some(rel) = self.find(dir, name, "_normalgl") {
+            let key = (self.root.join(&rel), u32::MAX);
+            if let Some(texture) = self.derived.get(&key) {
+                return Ok(Some(texture.clone()));
+            }
+            let flipped = normal::flip_green(&self.texture(&rel, TexKind::Data)?);
+            self.derived.insert(key, flipped.clone());
+            return Ok(Some(flipped));
+        }
+        if let Some(rel) = self.find(dir, name, "_height") {
+            return self.normal_from_height(&rel, height_strength).map(Some);
+        }
+        Ok(None)
+    }
+
+    /// Builds a textured PBR material from the set `assets/<dir>/<name>_*`.
+    ///
+    /// `_albedo` is required; `_normal` / `_normalgl` / `_height`, `_roughness`, `_ao` and
+    /// `_emissive` are used when present. `tile_m` is how many metres one repeat of the texture
+    /// covers, for meshes whose UVs are in metres (see [`uv`]); pass `1.0` for a mesh with
+    /// ordinary `0..1` UVs to show the texture once per face.
+    ///
+    /// The material is non-metallic with roughness `1.0` times the roughness map (`0.8` without
+    /// one). Adjust the returned material freely: `.with_metallic(1.0)`, `.with_roughness(..)`,
+    /// `.with_normal_scale(..)`, `.with_color_hex(..)` to tint. The engine has no metallic map:
+    /// a material is metal or it is not.
+    pub fn material(
+        &mut self,
+        scene: &mut Scene,
+        dir: &str,
+        name: &str,
+        tile_m: f32,
+    ) -> BuildResult<StandardMaterial> {
+        let Some(albedo_rel) = self.find(dir, name, "_albedo") else {
+            let wanted = self.root.join(format!("{dir}/{name}_albedo"));
+            return Err(format!(
+                "material '{name}': no albedo texture at {}.{{jpg,jpeg,png,webp}}",
+                wanted.display()
+            )
+            .into());
+        };
+        let albedo = self.texture(&albedo_rel, TexKind::Color)?;
+        let tile = if tile_m.is_finite() && tile_m > 0.0 {
+            1.0 / tile_m
+        } else {
+            1.0
+        };
+        let mut material = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.8)
+            .with_albedo_map(register(scene, &albedo))
+            .with_uv_scale(tile, tile);
+        if let Some(normal) = self.normal_for(dir, name, 2.5)? {
+            material = material.with_normal_map(register(scene, &normal));
+        }
+        if let Some(rel) = self.find(dir, name, "_roughness") {
+            let map = self.texture(&rel, TexKind::Data)?;
+            material = material
+                .with_roughness(1.0)
+                .with_roughness_map(register(scene, &map));
+        }
+        if let Some(rel) = self.find(dir, name, "_ao") {
+            let map = self.texture(&rel, TexKind::Data)?;
+            material = material
+                .with_ao_map(register(scene, &map))
+                .with_ao_intensity(1.0);
+        }
+        if let Some(rel) = self.find(dir, name, "_emissive") {
+            let map = self.texture(&rel, TexKind::Color)?;
+            material = material
+                .with_emissive_map(register(scene, &map))
+                .with_emissive(1.0);
+        }
+        Ok(material)
+    }
+}
+
+impl Default for Assets {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Registers `texture` with `scene`, reusing the entry if the scene already holds it.
+pub fn register(scene: &mut Scene, texture: &Texture2D) -> TextureId {
+    let existing = scene
+        .textures()
+        .iter()
+        .position(|t| t.content_id() == texture.content_id());
+    match existing {
+        Some(index) => TextureId::from_raw(index as u32),
+        None => scene.add_texture(texture.clone()),
+    }
+}
+
+impl BuildCtx<'_> {
+    /// [`Assets::material`] for this zone's own asset directory.
+    pub fn material(
+        &mut self,
+        scene: &mut Scene,
+        name: &str,
+        tile_m: f32,
+    ) -> BuildResult<StandardMaterial> {
+        self.assets.material(scene, self.dir, name, tile_m)
+    }
+
+    /// [`Assets::material`] for the directory shared by every zone, `assets/shared/`.
+    pub fn shared_material(
+        &mut self,
+        scene: &mut Scene,
+        name: &str,
+        tile_m: f32,
+    ) -> BuildResult<StandardMaterial> {
+        self.assets.material(scene, "shared", name, tile_m)
+    }
+
+    /// Loads one texture from this zone's asset directory and registers it with `scene`.
+    pub fn texture(
+        &mut self,
+        scene: &mut Scene,
+        file: &str,
+        kind: TexKind,
+    ) -> BuildResult<TextureId> {
+        let texture = self.assets.texture(&format!("{}/{file}", self.dir), kind)?;
+        Ok(register(scene, &texture))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A scratch asset tree holding `set/tile_albedo.png` and `set/tile_height.png`.
+    fn scratch(tag: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("slidepark-assets-{tag}-{}", std::process::id()));
+        let dir = root.join("set");
+        std::fs::create_dir_all(&dir).expect("create scratch dir");
+        for name in ["tile_albedo.png", "tile_height.png"] {
+            let file = std::fs::File::create(dir.join(name)).expect("create png");
+            let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), 4, 4);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let data: Vec<u8> = (0..16).flat_map(|i| [i * 16, 80, 40, 255]).collect();
+            encoder
+                .write_header()
+                .and_then(|mut w| w.write_image_data(&data))
+                .expect("write png");
+        }
+        root
+    }
+
+    #[test]
+    fn a_missing_file_names_its_path() {
+        let mut assets = Assets::with_root("/nonexistent-slidepark-root");
+        let err = assets
+            .texture("zone/brick_albedo.png", TexKind::Color)
+            .expect_err("must fail");
+        assert!(
+            err.to_string()
+                .contains("/nonexistent-slidepark-root/zone/brick_albedo.png")
+        );
+        let mut scene = Scene::new();
+        let err = assets
+            .material(&mut scene, "zone", "brick", 1.0)
+            .expect_err("must fail");
+        assert!(err.to_string().contains("zone/brick_albedo"), "{err}");
+    }
+
+    #[test]
+    fn material_uses_the_maps_it_finds_and_shares_textures() {
+        let root = scratch("material");
+        let mut assets = Assets::with_root(&root);
+        let mut scene = Scene::new();
+        let a = assets
+            .material(&mut scene, "set", "tile", 2.0)
+            .expect("material");
+        let b = assets
+            .material(&mut scene, "set", "tile", 2.0)
+            .expect("material");
+        assert!(a.albedo_map.is_some() && a.normal_map.is_some() && a.roughness_map.is_none());
+        assert_eq!(a.uv_scale, [0.5, 0.5]);
+        // Albedo and the derived normal map, registered once each.
+        assert_eq!(a.albedo_map, b.albedo_map);
+        assert_eq!(scene.textures().len(), 2);
+        let albedo = scene
+            .texture(a.albedo_map.expect("albedo"))
+            .expect("registered");
+        assert!(albedo.srgb() && albedo.anisotropy() == ANISOTROPY);
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

@@ -1,78 +1,154 @@
-//! `slidepark`: renders the current state of the demo to a PNG without opening a window.
+//! `slidepark`: a first-person walk through four abandoned hillside buildings joined by
+//! waterslides, built on the Relic engine.
 //!
 //! ```text
-//! cargo run --release -- --out out/observatory.png
+//! cargo run --release                                   # play in a window
+//! cargo run --release -- --playthrough out/play         # scripted playthrough, headless
+//! cargo run --release -- --shots out/shots              # every scene's named shots, headless
+//! cargo run --release -- --shots out/shots --zone cinema
 //! ```
+//!
+//! Run with `--help` for every flag.
 
-mod observatory;
+mod app;
+mod assets;
+mod bake;
+mod game;
+mod input;
+mod links;
+mod look;
+mod player;
+mod render;
+mod script;
+mod world;
+mod zone;
+mod zones;
 
-use std::error::Error;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use relic::prelude::*;
+use app::playthrough::Route;
+use bake::BakeQuality;
+use world::{LoadOptions, World};
+use zone::BuildResult;
 
-struct Args {
-    out: PathBuf,
-    width: u32,
-    height: u32,
+const HELP: &str = "\
+slidepark [FLAGS]
+
+With no mode flag, opens a window. Click to capture the mouse.
+  WASD move   Shift sprint   Space jump   E ride the slide   F flashlight   Esc release mouse
+
+Modes
+  --playthrough DIR   play the scripted route headlessly, writing numbered PNGs to DIR
+  --shots DIR         render every loaded scene's named shots to DIR
+
+Scope
+  --zone NAME         load only this zone (observatory, greenhouse, cinema, depot)
+  --link NAME         load only this link (see src/links/mod.rs for the names)
+
+Lighting
+  --bake draft|final|off   bake quality (default draft); results are cached under cache/
+  --no-bake                same as --bake off: baked-only lights become runtime lights
+
+Other
+  --size WxH          window or image size in pixels (default 1600x900)
+  --auto-quit SECS    close the window after this many seconds
+";
+
+enum RunMode {
+    Window,
+    Playthrough(PathBuf),
+    Shots(PathBuf),
 }
 
-fn parse_args() -> Result<Args, Box<dyn Error>> {
+struct Args {
+    mode: RunMode,
+    zone: Option<usize>,
+    link: Option<usize>,
+    quality: BakeQuality,
+    size: (u32, u32),
+    auto_quit: Option<f32>,
+}
+
+fn parse_args() -> BuildResult<Option<Args>> {
     let mut args = Args {
-        out: PathBuf::from("out/observatory.png"),
-        width: 1344,
-        height: 756,
+        mode: RunMode::Window,
+        zone: None,
+        link: None,
+        quality: BakeQuality::Draft,
+        size: (1600, 900),
+        auto_quit: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{flag} needs a value"));
         match flag.as_str() {
-            "--out" => args.out = PathBuf::from(value()?),
+            "--playthrough" => args.mode = RunMode::Playthrough(PathBuf::from(value()?)),
+            "--shots" => args.mode = RunMode::Shots(PathBuf::from(value()?)),
+            "--zone" => {
+                let name = value()?;
+                args.zone = Some(world::zone_index(&name).ok_or_else(|| {
+                    let known: Vec<_> = zones::ZONES.iter().map(|z| z.name).collect();
+                    format!("unknown zone '{name}'; known zones: {}", known.join(", "))
+                })?);
+            }
+            "--link" => {
+                let name = value()?;
+                args.link = Some(world::link_index(&name).ok_or_else(|| {
+                    let known: Vec<_> = links::LINKS.iter().map(|l| l.name).collect();
+                    format!("unknown link '{name}'; known links: {}", known.join(", "))
+                })?);
+            }
+            "--bake" => {
+                let text = value()?;
+                args.quality = BakeQuality::parse(&text)
+                    .ok_or_else(|| format!("--bake expects draft, final or off, not '{text}'"))?;
+            }
+            "--no-bake" => args.quality = BakeQuality::Off,
             "--size" => {
-                let v = value()?;
-                let (w, h) = v.split_once('x').ok_or("--size expects WxH")?;
-                args.width = w.parse::<u32>()?.max(1);
-                args.height = h.parse::<u32>()?.max(1);
+                let text = value()?;
+                let (w, h) = text.split_once('x').ok_or("--size expects WxH")?;
+                args.size = (w.parse::<u32>()?.max(1), h.parse::<u32>()?.max(1));
             }
+            "--auto-quit" => args.auto_quit = Some(value()?.parse::<f32>()?),
             "-h" | "--help" => {
-                println!("slidepark [--out PATH] [--size WxH]");
-                std::process::exit(0);
+                print!("{HELP}");
+                return Ok(None);
             }
-            other => return Err(format!("unknown argument {other}").into()),
+            other => return Err(format!("unknown argument {other}; try --help").into()),
         }
     }
-    Ok(args)
-}
-
-fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), Box<dyn Error>> {
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir)?;
+    if args.zone.is_some() && args.link.is_some() {
+        return Err("use --zone or --link, not both".into());
     }
-    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
-    let mut encoder = png::Encoder::new(file, width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header()?.write_image_data(rgba)?;
-    Ok(())
+    Ok(Some(args))
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
-    let args = parse_args()?;
-    let gpu = GpuContext::headless()?;
-    let target = OffscreenTarget::new(
-        &gpu.device,
-        args.width,
-        args.height,
-        TargetFormats::default(),
-    );
-    let mut renderer = Renderer::new(&gpu.device, target.formats());
-
-    let scene = observatory::build();
-    let camera = observatory::camera(target.aspect());
-    renderer.render(&gpu.device, &gpu.queue, &scene, &camera, &target);
-
-    let rgba = target.read_rgba(&gpu.device, &gpu.queue)?;
-    write_png(&args.out, target.width(), target.height(), &rgba)?;
-    println!("wrote {}", args.out.display());
-    Ok(())
+fn main() -> BuildResult<()> {
+    let Some(args) = parse_args()? else {
+        return Ok(());
+    };
+    let world = World::load(&LoadOptions {
+        quality: args.quality,
+        cache_dir: PathBuf::from("cache"),
+        only_zone: args.zone,
+        only_link: args.link,
+    })?;
+    let route = match (args.zone, args.link) {
+        (Some(zone), _) => Route::Zone(zone),
+        (_, Some(link)) => Route::Link(link),
+        _ => Route::Full,
+    };
+    match args.mode {
+        RunMode::Playthrough(out) => app::capture::playthrough(world, route, &out, args.size),
+        RunMode::Shots(out) => app::capture::shots(world, &out, args.size),
+        RunMode::Window => {
+            let game = match route {
+                Route::Link(link) => game::Game::start_on_link(world, link),
+                Route::Zone(zone) => game::Game::start_in_zone(world, zone),
+                Route::Full => game::Game::start_in_zone(world, 0),
+            }
+            .ok_or("the starting scene is not loaded")?;
+            app::window::run(game, args.size, args.auto_quit)
+        }
+    }
 }
