@@ -1,11 +1,9 @@
 //! The rusted lattice towers that carry the slides: four splayed legs, ring beams and cross
 //! bracing on concrete footings, with a cradle and a strap around the tube on top.
 
-use std::f32::consts::TAU;
-
 use relic::prelude::*;
 
-use super::super::meshkit::{Batch, add_batch};
+use super::super::meshkit::{Batch, add_batch, hoop};
 use super::terrain::ground;
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -49,11 +47,18 @@ fn tower(steel: &mut Batch, concrete: &mut Batch, center: Vec3, tangent: Vec3, t
             steel.beam(foot, seat, 0.09, 0.09);
         }
     }
-    for i in 0..36 {
-        let a = |j: i32| j as f32 / 36.0 * TAU;
-        let p = |j: i32| center + (across * a(j).cos() + lift * a(j).sin()) * (tube_radius + 0.085);
-        steel.beam(p(i), p(i + 1), 0.05, 0.16);
-    }
+    // The strap over the tube: one hoop of flat bar.
+    hoop(
+        steel,
+        center,
+        across.cross(lift),
+        across,
+        lift,
+        (tube_radius + 0.06, tube_radius + 0.11),
+        0.08,
+        std::f32::consts::PI,
+        48,
+    );
     if height < 0.9 {
         // Barely off the ground: a concrete saddle is enough.
         concrete.cuboid(
@@ -195,12 +200,17 @@ pub(in super::super) fn add_mast(
             steel.beam(root - Vec3::Y * 1.7, under - dir * 0.4, 0.07, 0.07);
             let across = tangent.cross(Vec3::Y).normalize_or(dir);
             let lift = across.cross(tangent).normalize_or(Vec3::Y);
-            for i in 0..36 {
-                let a = |j: i32| j as f32 / 36.0 * TAU;
-                let q =
-                    |j: i32| p + (across * a(j).cos() + lift * a(j).sin()) * (tube_radius + 0.085);
-                steel.beam(q(i), q(i + 1), 0.05, 0.16);
-            }
+            hoop(
+                &mut steel,
+                p,
+                across.cross(lift),
+                across,
+                lift,
+                (tube_radius + 0.06, tube_radius + 0.11),
+                0.08,
+                std::f32::consts::PI,
+                48,
+            );
         }
         s += 4.4;
     }

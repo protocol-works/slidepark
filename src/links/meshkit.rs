@@ -221,6 +221,74 @@ impl Batch {
     }
 }
 
+/// A flat ring around a tube's axis at `center`: radii `radii.0..radii.1`, `half` thick either way
+/// along `tangent`, over the arc `half_arc` from the bottom.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a ring in a frame has this many dimensions"
+)]
+pub(super) fn hoop(
+    batch: &mut Batch,
+    center: Vec3,
+    tangent: Vec3,
+    right: Vec3,
+    up: Vec3,
+    radii: (f32, f32),
+    half: f32,
+    half_arc: f32,
+    segments: u32,
+) {
+    let (inner, outer) = radii;
+    let out = |phi: f32| -up * phi.cos() + right * phi.sin();
+    for k in 0..segments {
+        let phi = |j: u32| -half_arc + 2.0 * half_arc * j as f32 / segments as f32;
+        let (o0, o1) = (out(phi(k)), out(phi(k + 1)));
+        let p = |o: Vec3, r: f32, side: f32| center + o * r + tangent * (side * half);
+        let (u0, u1) = (phi(k) * outer, phi(k + 1) * outer);
+        // Outer and inner faces.
+        batch.quad_n(
+            [
+                p(o0, outer, -1.0),
+                p(o1, outer, -1.0),
+                p(o1, outer, 1.0),
+                p(o0, outer, 1.0),
+            ],
+            [[u0, 0.0], [u1, 0.0], [u1, 2.0 * half], [u0, 2.0 * half]],
+            [o0, o1, o1, o0],
+            o0 + o1,
+        );
+        batch.quad_n(
+            [
+                p(o0, inner, -1.0),
+                p(o1, inner, -1.0),
+                p(o1, inner, 1.0),
+                p(o0, inner, 1.0),
+            ],
+            [[u0, 0.0], [u1, 0.0], [u1, 2.0 * half], [u0, 2.0 * half]],
+            [-o0, -o1, -o1, -o0],
+            -(o0 + o1),
+        );
+        // The two flat faces.
+        for side in [-1.0_f32, 1.0] {
+            batch.quad(
+                [
+                    p(o0, inner, side),
+                    p(o1, inner, side),
+                    p(o1, outer, side),
+                    p(o0, outer, side),
+                ],
+                [
+                    [u0, 0.0],
+                    [u1, 0.0],
+                    [u1, outer - inner],
+                    [u0, outer - inner],
+                ],
+                tangent * side,
+            );
+        }
+    }
+}
+
 /// Adds every mesh of `batch` to `scene` with `material`, returning the nodes.
 pub(super) fn add_batch(
     scene: &mut Scene,

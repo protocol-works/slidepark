@@ -3,9 +3,9 @@
 
 use relic::prelude::*;
 
-use super::super::meshkit::{Batch, add_batch, tint};
+use super::super::meshkit::{Batch, add_batch, hoop, tint};
 use super::super::rail::Rail;
-use super::parts::{Ring, band, shell};
+use super::parts::{Ring, shell};
 use super::{Form, Section, TubeStyle, sections};
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -57,7 +57,7 @@ pub(in super::super) fn add_far_tube(
             walls[slot].1.append(&mesh, Mat4::IDENTITY);
         }
         let (center, (tangent, right, up)) = (rail.position(from), rail.frame(from));
-        band(
+        hoop(
             &mut flanges,
             center,
             tangent,

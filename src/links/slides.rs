@@ -13,13 +13,13 @@ use relic::prelude::*;
 
 use super::hill::{self, GOLDEN, KeepClear};
 use super::rail::{Gaze, Rail, RideSpec};
-use super::tube::{Form, Section, TubeStyle, add_far_tube, add_tube};
+use super::tube::{Form, Section, TubeStyle, Wear, add_far_tube, add_tube};
 use super::{Link, RideMark};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 
 /// Faded teal and coral gelcoat, sRGB.
-const TEAL: u32 = 0x58b8a8;
-const CORAL: u32 = 0xf08868;
+const TEAL: u32 = 0x45ae9c;
+const CORAL: u32 = 0xea7550;
 
 /// A stretch of a slide, in fractions of its length, built in a particular way.
 type Stretch = (f32, f32, Form);
@@ -38,6 +38,17 @@ struct Slide {
     gaze: &'static [Gaze],
     /// Playthrough screenshots.
     marks: &'static [RideMark],
+    /// How its tube has aged.
+    look: TubeLook,
+}
+
+/// The parts of a [`TubeStyle`] that differ from slide to slide.
+struct TubeLook {
+    wear: Wear,
+    glow: f32,
+    glow_warmth: f32,
+    litter: f32,
+    patches: f32,
 }
 
 /// Points on a helix about the vertical through `center` (`x`, `z`): from `from` to `to`
@@ -113,157 +124,112 @@ fn cinema_points() -> Vec<Vec3> {
     p
 }
 
+/// A glance: at `at` along the ride, look `yaw` left and `pitch` up.
+const fn glance(at: f32, yaw: f32, pitch: f32) -> Gaze {
+    Gaze { at, yaw, pitch }
+}
+
+const fn mark(at: f32, name: &'static str) -> RideMark {
+    RideMark { at, name }
+}
+
 const SLIDES: [Slide; 3] = [
+    // The newest of the three and the best kept: out of the dome into an open drop, half way
+    // round the helix under the sky, and an open plunge where the teal gives way to coral.
     Slide {
         points: observatory_points,
-        color: |t| if t < 0.6 { TEAL } else { CORAL },
+        color: |t| if t < 0.79 { TEAL } else { CORAL },
         stretches: &[
-            (0.13, 0.19, Form::Open),
-            (0.3, 0.33, Form::Cracked),
-            (0.47, 0.5, Form::Cracked),
-            (0.74, 0.9, Form::Open),
+            (0.09, 0.2, Form::Open),
+            (0.3, 0.5, Form::Open),
+            (0.58, 0.61, Form::Cracked),
+            (0.7, 0.93, Form::Open),
         ],
         no_towers: &[(0.2, 0.72)],
         gaze: &[
-            Gaze {
-                at: 0.1,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
-            Gaze {
-                at: 0.16,
-                yaw: -0.3,
-                pitch: 0.05,
-            },
-            Gaze {
-                at: 0.22,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
-            Gaze {
-                at: 0.72,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
-            Gaze {
-                at: 0.8,
-                yaw: -0.12,
-                pitch: 0.12,
-            },
-            Gaze {
-                at: 0.9,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
+            glance(0.07, 0.0, 0.0),
+            glance(0.13, -0.25, 0.08),
+            glance(0.21, 0.0, 0.0),
+            glance(0.3, 0.0, 0.0),
+            glance(0.4, 0.3, 0.06),
+            glance(0.5, 0.0, 0.0),
+            glance(0.7, 0.0, 0.0),
+            glance(0.77, -0.1, 0.1),
+            glance(0.93, 0.0, 0.0),
         ],
         marks: &[
-            RideMark {
-                at: 0.085,
-                name: "leaving-the-dome",
-            },
-            RideMark {
-                at: 0.165,
-                name: "first-drop",
-            },
-            RideMark {
-                at: 0.42,
-                name: "helix",
-            },
-            RideMark {
-                at: 0.795,
-                name: "open-plunge",
-            },
+            mark(0.125, "first-drop"),
+            mark(0.4, "helix"),
+            mark(0.765, "open-plunge"),
         ],
+        look: TubeLook {
+            wear: Wear::Clean,
+            glow: 0.42,
+            glow_warmth: 0.2,
+            litter: 0.6,
+            patches: 0.0,
+        },
     },
+    // The one that runs across the evening sun: its west wall glows, the towers' shadows
+    // sweep over it, and where panels have gone the light comes in as hard beams.
     Slide {
         points: greenhouse_points,
         color: |_| TEAL,
         stretches: &[
-            (0.2, 0.24, Form::Cracked),
-            (0.4, 0.6, Form::Open),
-            (0.7, 0.73, Form::Cracked),
+            (0.25, 0.3, Form::Cracked),
+            (0.42, 0.68, Form::Open),
+            (0.76, 0.79, Form::Cracked),
         ],
         no_towers: &[],
         gaze: &[
-            Gaze {
-                at: 0.36,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
-            Gaze {
-                at: 0.47,
-                yaw: -0.2,
-                pitch: 0.08,
-            },
-            Gaze {
-                at: 0.6,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
+            glance(0.4, 0.0, 0.0),
+            glance(0.52, -0.15, 0.1),
+            glance(0.68, 0.0, 0.0),
         ],
         marks: &[
-            RideMark {
-                at: 0.105,
-                name: "sun-through-the-wall",
-            },
-            RideMark {
-                at: 0.3,
-                name: "banked-bend",
-            },
-            RideMark {
-                at: 0.5,
-                name: "open-flume",
-            },
-            RideMark {
-                at: 0.82,
-                name: "run-in",
-            },
+            mark(0.13, "sun-through-the-wall"),
+            mark(0.235, "broken-panels"),
+            mark(0.53, "open-flume"),
         ],
+        look: TubeLook {
+            wear: Wear::Worn,
+            glow: 1.1,
+            glow_warmth: 0.75,
+            litter: 1.0,
+            patches: 0.0,
+        },
     },
+    // The oldest: crazed coral gelcoat patched with riveted plates through the corkscrew, and
+    // most of the run down to the valley open to the sky.
     Slide {
         points: cinema_points,
         color: |_| CORAL,
         stretches: &[
-            (0.1, 0.17, Form::Open),
-            (0.36, 0.39, Form::Cracked),
-            (0.68, 0.86, Form::Open),
+            (0.08, 0.2, Form::Open),
+            (0.4, 0.43, Form::Cracked),
+            (0.64, 0.94, Form::Open),
         ],
         no_towers: &[(0.24, 0.62)],
         gaze: &[
-            Gaze {
-                at: 0.66,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
-            Gaze {
-                at: 0.74,
-                yaw: 0.1,
-                pitch: 0.1,
-            },
-            Gaze {
-                at: 0.88,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
+            glance(0.07, 0.0, 0.0),
+            glance(0.13, 0.15, 0.08),
+            glance(0.21, 0.0, 0.0),
+            glance(0.64, 0.0, 0.0),
+            glance(0.76, 0.06, 0.12),
+            glance(0.94, 0.0, 0.0),
         ],
         marks: &[
-            RideMark {
-                at: 0.09,
-                name: "out-of-the-cinema",
-            },
-            RideMark {
-                at: 0.42,
-                name: "corkscrew",
-            },
-            RideMark {
-                at: 0.75,
-                name: "valley-run",
-            },
-            RideMark {
-                at: 0.9,
-                name: "splashdown",
-            },
+            mark(0.13, "out-of-the-cinema"),
+            mark(0.375, "corkscrew"),
+            mark(0.77, "valley-run"),
         ],
+        look: TubeLook {
+            wear: Wear::Derelict,
+            glow: 0.38,
+            glow_warmth: 0.3,
+            litter: 1.7,
+            patches: 0.5,
+        },
     },
 ];
 
@@ -294,10 +260,16 @@ fn plan(index: usize, length: f32) -> impl Fn(usize, f32) -> Section {
     }
 }
 
-/// The style every slide shares.
-pub(super) fn style() -> TubeStyle {
+/// The style of slide `index`.
+fn style(index: usize) -> TubeStyle {
+    let look = &SLIDES[index].look;
     TubeStyle {
         sun_dir: GOLDEN.sun_dir,
+        wear: look.wear,
+        glow: look.glow,
+        glow_warmth: look.glow_warmth,
+        litter: look.litter,
+        patches: look.patches,
         ..TubeStyle::default()
     }
 }
@@ -308,11 +280,11 @@ pub(super) fn add_slides_from_outside(
     ctx: &mut BuildCtx<'_>,
     hero: Option<usize>,
 ) -> BuildResult<()> {
-    let style = style();
     let rails = rails();
     let all: Vec<&[Vec3]> = rails.iter().map(Rail::points).collect();
     for (i, rail) in rails.iter().enumerate() {
         let length = rail.length();
+        let style = style(i);
         if hero != Some(i) {
             add_far_tube(scene, ctx, rail, &style, &plan(i, length))?;
         }
@@ -345,7 +317,7 @@ fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
     let rails = rails();
     let rail = rails[index].clone();
     let length = rail.length();
-    let style = style();
+    let style = style(index);
     let sunward = Vec3::new(GOLDEN.sun_dir.x, 0.0, GOLDEN.sun_dir.z).normalize_or(Vec3::Z);
     let above_ground = |p: Vec3, by: f32| Vec3::new(p.x, p.y.max(hill::ground(p.x, p.z) + by), p.z);
     // Review cameras: the slide on the hillside, the mouth of the tube, and views from inside.

@@ -137,7 +137,7 @@ impl RideSpec {
             max_speed: 14.0,
             gravity: 0.62,
             drag: 0.085,
-            eye_drop: radius - 0.5,
+            eye_drop: radius - 0.56,
             bank: 0.8,
             fov_y: 1.15,
             splash: 9.0,
