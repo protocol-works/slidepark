@@ -135,24 +135,6 @@ impl Play {
         &mut self.hud
     }
 
-    /// What the reticle is on.
-    pub fn target(&self) -> Target {
-        self.target
-    }
-
-    /// Whether the exit of `zone` is unlocked.
-    pub fn can_ride(&self, world: &World, zone: usize) -> bool {
-        world
-            .zone(zone)
-            .is_some_and(|z| self.session.can_ride(zone, &z.zone.gameplay.puzzle))
-    }
-
-    /// Name of the carried item, if any.
-    pub fn carrying(&self, world: &World, zone: usize) -> Option<&'static str> {
-        let item = self.hands.item()?;
-        Some(world.zone(zone)?.zone.gameplay.items.get(item)?.name)
-    }
-
     /// Whether something drawn is highlighted this frame.
     pub fn highlights(&self) -> bool {
         matches!(self.target, Target::Item(_) | Target::Fixture(_))
@@ -178,7 +160,7 @@ impl Play {
             velocity: player.velocity,
         };
         let puzzle = self.session.puzzle(zone);
-        let solved = puzzle.solved(&gameplay.puzzle);
+        let solved = self.session.can_ride(zone, &gameplay.puzzle);
         self.target = aim(&view, gameplay, runtime, &self.hands, walkers, &exit, |step| {
             puzzle.is_done(step)
         });
@@ -197,7 +179,7 @@ impl Play {
                 }
                 let fits = |socket: usize| {
                     gameplay.sockets.get(socket).filter(|s| {
-                        s.accepts == item && puzzle.blocked(&gameplay.puzzle, s.step).is_none()
+                        s.accepts.contains(&item) && puzzle.blocked(&gameplay.puzzle, s.step).is_none()
                     })
                 };
                 let mut let_go = input.drop || input.throw;
@@ -436,7 +418,7 @@ fn aim(
         }
     }
     for (index, socket) in gameplay.sockets.iter().enumerate() {
-        let wanted = carried.is_none_or(|item| item == socket.accepts);
+        let wanted = carried.is_none_or(|item| socket.accepts.contains(&item));
         if wanted && !done(socket.step) {
             consider(Target::Socket(index), socket.focus, socket.radius);
         }
@@ -478,7 +460,7 @@ fn prompt(
         }
         Target::Socket(index) => {
             let socket = gameplay.sockets.get(index)?;
-            let reason = if hands.item() == Some(socket.accepts) {
+            let reason = if hands.item().is_some_and(|i| socket.accepts.contains(&i)) {
                 blocked(socket.step)
             } else {
                 Some(socket.missing)
@@ -506,6 +488,50 @@ fn prompt(
             };
             let reason = (!solved).then_some(gameplay.puzzle.locked);
             Some(offer("Ride", name, reason, 0.0))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bake::BakeQuality;
+    use crate::world::LoadOptions;
+
+    /// Every loose thing in every zone lies where it was put: let go exactly at home, it
+    /// neither falls nor rolls away. (Catches an item authored inside a table or in mid-air.)
+    #[test]
+    fn every_item_rests_where_it_is_authored() {
+        for zone in 0..crate::zones::ZONES.len() {
+            let mut world = World::load(&LoadOptions {
+                quality: BakeQuality::Off,
+                cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+                only_zone: Some(zone),
+                only_link: None,
+            })
+            .expect("the zone builds");
+            let mut play = Play::new(&mut world);
+            let gameplay = &world.zone(zone).expect("loaded").zone.gameplay;
+            let runtime = play.zones[zone].as_mut().expect("a runtime");
+            assert!(!gameplay.items.is_empty(), "zone {zone} has nothing to carry");
+            for index in 0..gameplay.items.len() {
+                let from = runtime.pick_up(index).expect("loose at the start");
+                runtime.release(gameplay, index, from, Vec3::ZERO, Vec3::ZERO);
+            }
+            for _ in 0..360 {
+                runtime.step(1.0 / 120.0, gameplay);
+            }
+            for (state, item) in runtime.items.iter().zip(&gameplay.items) {
+                let drift = (state.pose.position - item.home.position).length();
+                let turn = state.pose.rotation.dot(item.home.rotation).abs();
+                assert!(
+                    drift < 0.08 && turn > 0.98,
+                    "zone {zone}: the {} moved {drift:.3} m (turn {turn:.3}) from {:?} to {:?}",
+                    item.name,
+                    item.home.position,
+                    state.pose.position
+                );
+            }
         }
     }
 }

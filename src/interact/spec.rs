@@ -25,10 +25,6 @@ impl Pose3 {
         Self { position, rotation }
     }
 
-    /// An upright pose at `position` turned about the vertical by `yaw`.
-    pub fn yaw(position: Vec3, yaw: f32) -> Self {
-        Self::new(position, Quat::from_rotation_y(yaw))
-    }
 }
 
 /// Something the player can pick up, carry, drop and throw.
@@ -56,8 +52,8 @@ pub struct Socket {
     pub name: &'static str,
     /// What putting the item here is called ("Fit").
     pub verb: &'static str,
-    /// Index into [`Gameplay::items`] of the item it takes.
-    pub accepts: usize,
+    /// Indices into [`Gameplay::items`] of the items it takes (any one of them).
+    pub accepts: &'static [usize],
     /// Where the item sits once placed.
     pub rest: Pose3,
     /// Centre of the sphere the reticle must be on.
@@ -136,6 +132,13 @@ pub enum EffectKind {
         /// Angle at `k = 1`, radians.
         angle: f32,
     },
+    /// Shifts an item from wherever it is (a reel riding up in a hoist).
+    ShiftItem {
+        /// Index into [`Gameplay::items`].
+        item: usize,
+        /// Offset at `k = 1`.
+        by: Vec3,
+    },
     /// Scales a node.
     Scale {
         /// The node.
@@ -147,8 +150,6 @@ pub enum EffectKind {
     },
     /// Shows a node once the effect has started (hidden before).
     Show(NodeId),
-    /// Hides a node once the effect has finished (shown before).
-    Hide(NodeId),
     /// Sets a material's emissive strength.
     Glow {
         /// The node.
@@ -156,15 +157,6 @@ pub enum EffectKind {
         /// Strength at `k = 0`.
         from: f32,
         /// Strength at `k = 1`.
-        to: f32,
-    },
-    /// Sets a material's opacity.
-    Fade {
-        /// The node.
-        node: NodeId,
-        /// Opacity at `k = 0`.
-        from: f32,
-        /// Opacity at `k = 1`.
         to: f32,
     },
     /// Scrolls a material's texture while the effect is on, `rate` UV units per second
@@ -175,29 +167,28 @@ pub enum EffectKind {
         /// UV units per second.
         rate: [f32; 2],
     },
-    /// Keeps a node spinning about a world-space axis once the effect is on (film reels).
-    Spin {
+    /// Scales the emissive strength the zone's own animation gave a material this frame (a
+    /// lamp the zone flickers, held dark until the puzzle lights it).
+    GlowScale {
         /// The node.
         node: NodeId,
-        /// Orientation at rest.
-        base: Quat,
-        /// Unit axis.
-        axis: Vec3,
-        /// Radians per second at `k = 1`.
-        rate: f32,
+        /// Factor at `k = 0`.
+        from: f32,
+        /// Factor at `k = 1`.
+        to: f32,
+    },
+    /// Scales the intensity the zone's own animation gave the spot light at `index` this frame.
+    SpotScale {
+        /// Index among the scene's spot lights.
+        index: usize,
+        /// Factor at `k = 0`.
+        from: f32,
+        /// Factor at `k = 1`.
+        to: f32,
     },
     /// Sets the intensity of the point light at `index` in the scene.
     PointLight {
         /// Index among the scene's point lights.
-        index: usize,
-        /// Intensity at `k = 0`.
-        from: f32,
-        /// Intensity at `k = 1`.
-        to: f32,
-    },
-    /// Sets the intensity of the spot light at `index` in the scene.
-    SpotLight {
-        /// Index among the scene's spot lights.
         index: usize,
         /// Intensity at `k = 0`.
         from: f32,

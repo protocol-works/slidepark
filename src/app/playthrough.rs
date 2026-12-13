@@ -246,6 +246,39 @@ mod tests {
         (path, shots, run.warnings().to_vec())
     }
 
+    /// Walks each zone's own script without solving its puzzle first: the walk ends at the
+    /// exit, and the exit must not take the player.
+    #[test]
+    fn no_exit_opens_before_its_puzzle_is_solved() {
+        for zone in 0..crate::zones::ZONES.len() {
+            let world = World::load(&LoadOptions {
+                quality: BakeQuality::Off,
+                cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+                only_zone: Some(zone),
+                only_link: None,
+            })
+            .expect("the zone builds");
+            let mut game = Game::start_in_zone(world, zone).expect("starts");
+            let script = game.world.zone(zone).expect("loaded").zone.script.clone();
+            let mut runner = ScriptRunner::new(script);
+            let mut after = 0.0;
+            while after < 1.5 {
+                let mut input = runner.tick(TICK, &game.player().view()).input;
+                if runner.finished() {
+                    after += TICK;
+                    // Lean on the key, too.
+                    input.interact = true;
+                }
+                let event = game.step(TICK, &input);
+                assert!(event.is_none(), "zone {zone} let the player out: {event:?}");
+            }
+            assert!(matches!(game.mode(), Mode::Walk { .. }));
+            let hud = game.hud();
+            assert!(!hud.puzzles[zone].solved);
+            assert!(!hud.objective.is_empty(), "zone {zone} gives no nudge");
+        }
+    }
+
     #[test]
     fn the_full_route_completes_and_replays_exactly() {
         let (path, shots, warnings) = run();
@@ -261,6 +294,12 @@ mod tests {
                 "no screenshot in {name}: {shots:?}"
             );
         }
+        // The route went through every puzzle on the way.
+        for zone in crate::zones::ZONES {
+            let solved = format!("{}-puzzle-solved", zone.name);
+            assert!(shots.contains(&solved), "{solved} missing: {shots:?}");
+        }
+        assert_eq!(shots.first().map(String::as_str), Some("observatory-title"));
         assert_eq!(shots.last().map(String::as_str), Some("observatory-return"));
         assert!(path.iter().all(|p| p.is_finite()));
 

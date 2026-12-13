@@ -17,6 +17,7 @@ mod ground;
 mod kit;
 mod nature;
 mod props;
+mod puzzle;
 mod roof;
 mod saloon;
 mod shell;
@@ -338,7 +339,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Vec3::new(TRACKS[0], 0.0, WRECK_Z),
     );
     let tram_origin = Vec3::new(TRACKS[1], 0.012, TRAM_Z);
-    tram::build(
+    let lamps = tram::build(
         &mut stage,
         &mats,
         &[
@@ -384,6 +385,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = colliders;
+    zone.puzzle = Some(puzzle::plan(puzzle::Power {
+        iron: mats.iron,
+        brass: mats.brass,
+        porcelain: mats.porcelain,
+        red: mats.red,
+        lamps,
+    }));
 
     // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.
     for k in 0..7 {

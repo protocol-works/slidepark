@@ -30,4 +30,6 @@ pub struct Input {
     pub throw: bool,
     /// Start (Enter, or a click) was pressed this tick: leaves the title.
     pub start: bool,
+    /// Restart (F5) was pressed this tick: a new game, from the title.
+    pub restart: bool,
 }

@@ -166,6 +166,11 @@ impl Game {
             self.player = Player::at(loaded.zone.spawn);
             self.mode = Mode::Walk { zone };
             self.fade = 0.0;
+            // Back to the start moment, if this game has one.
+            if let (Some(spot), true) = (loaded.zone.gameplay.title, self.logo.is_some()) {
+                self.title = Some(Title::new(spot));
+                self.fade = 1.0;
+            }
         }
     }
 
@@ -194,24 +199,15 @@ impl Game {
         }
     }
 
-    /// Whether the player stands close enough to the exit for E to start the ride, and the
-    /// zone's puzzle has unlocked it.
-    pub fn can_interact(&self) -> bool {
-        let Mode::Walk { zone } = self.mode else {
-            return false;
-        };
-        self.play.can_ride(&self.world, zone)
-            && self.world.zone(zone).is_some_and(|z| {
-                (self.player.eye() - z.zone.exit.mouth).length() <= z.zone.exit.interact_radius
-            })
-    }
-
     /// Advances the game by `dt` seconds.
     pub fn step(&mut self, dt: f32, input: &Input) -> Option<Event> {
         if !(dt.is_finite() && dt > 0.0) {
             return None;
         }
         self.time += dt;
+        if input.restart {
+            self.restart();
+        }
         if let (Some(title), Mode::Walk { zone }) = (&mut self.title, self.mode) {
             // The start moment: the player stands at the spawn while the camera is elsewhere.
             title.step(dt, input.start);

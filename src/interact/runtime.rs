@@ -258,6 +258,7 @@ impl ZoneRuntime {
     }
 
     /// Whether any loose item is still moving.
+    #[cfg(test)]
     pub fn busy(&self) -> bool {
         self.items.iter().any(|s| match s.place {
             Place::Loose(id) => self.props.body(id).is_some_and(|b| !b.sleeping),
@@ -302,6 +303,13 @@ impl ZoneRuntime {
                         transform.rotation = turn * transform.rotation;
                     }
                 }
+            } else if let EffectKind::ShiftItem { item, by } = effect.kind {
+                let k = k * k * (3.0 - 2.0 * k);
+                for part in gameplay.items.get(item).map_or(&[][..], |i| &i.parts) {
+                    if let Some(transform) = scene.transform_mut(*part) {
+                        transform.position += by * k;
+                    }
+                }
             } else {
                 apply(scene, &effect.kind, k, *phase);
             }
@@ -337,7 +345,7 @@ pub fn apply(scene: &mut Scene, kind: &EffectKind, k: f32, phase: f32) {
             }
         }
         // Needs the item's parts: see `ZoneRuntime::write`.
-        EffectKind::TurnItem { .. } => {}
+        EffectKind::TurnItem { .. } | EffectKind::ShiftItem { .. } => {}
         EffectKind::Scale { node, from, to } => {
             if let Some(t) = scene.transform_mut(node) {
                 t.scale = from.lerp(to, ease(k));
@@ -346,17 +354,9 @@ pub fn apply(scene: &mut Scene, kind: &EffectKind, k: f32, phase: f32) {
         EffectKind::Show(node) => {
             scene.set_visible(node, k > 0.0);
         }
-        EffectKind::Hide(node) => {
-            scene.set_visible(node, k < 1.0);
-        }
         EffectKind::Glow { node, from, to } => {
             if let Some(m) = scene.material_mut(node) {
                 m.emissive = from + (to - from) * k;
-            }
-        }
-        EffectKind::Fade { node, from, to } => {
-            if let Some(m) = scene.material_mut(node) {
-                m.opacity = from + (to - from) * k;
             }
         }
         EffectKind::Scroll { node, rate } => {
@@ -364,23 +364,18 @@ pub fn apply(scene: &mut Scene, kind: &EffectKind, k: f32, phase: f32) {
                 m.uv_offset = [(rate[0] * phase).fract(), (rate[1] * phase).fract()];
             }
         }
-        EffectKind::Spin {
-            node,
-            base,
-            axis,
-            rate,
-        } => {
-            if let Some(t) = scene.transform_mut(node) {
-                t.rotation = Quat::from_axis_angle(axis, rate * phase) * base;
+        EffectKind::GlowScale { node, from, to } => {
+            if let Some(m) = scene.material_mut(node) {
+                m.emissive *= from + (to - from) * k;
+            }
+        }
+        EffectKind::SpotScale { index, from, to } => {
+            if let Some(light) = scene.spot_lights_mut().get_mut(index) {
+                light.intensity *= from + (to - from) * k;
             }
         }
         EffectKind::PointLight { index, from, to } => {
             if let Some(light) = scene.point_lights_mut().get_mut(index) {
-                light.intensity = from + (to - from) * k;
-            }
-        }
-        EffectKind::SpotLight { index, from, to } => {
-            if let Some(light) = scene.spot_lights_mut().get_mut(index) {
                 light.intensity = from + (to - from) * k;
             }
         }

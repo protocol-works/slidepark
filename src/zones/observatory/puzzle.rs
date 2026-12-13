@@ -207,7 +207,7 @@ fn build(scene: &mut Scene, mats: Mats, telescope: Vec3, spawn: Pose, spawn_look
         sockets: vec![Socket {
             name: "valve",
             verb: "Fit handwheel on",
-            accepts: 0,
+            accepts: &[0],
             rest: seat,
             focus: seat.position,
             radius: 0.26,

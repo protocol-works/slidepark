@@ -355,6 +355,7 @@ impl ApplicationHandler for App {
                     KeyCode::KeyQ if pressed => self.pending.drop = true,
                     KeyCode::Enter | KeyCode::NumpadEnter if pressed => self.pending.start = true,
                     KeyCode::KeyF if pressed => self.pending.flashlight = true,
+                    KeyCode::F5 if pressed => self.pending.restart = true,
                     KeyCode::Escape if pressed => self.set_grab(false),
                     _ => {}
                 }

@@ -22,15 +22,20 @@ cargo run --release -- --shots out/shots        # every scene's named shots, no 
 cargo run --release -- --help                   # all flags
 ```
 
-Click the window to capture the mouse.
+Click the window to capture the mouse. Every building's way out is shut until its small puzzle
+is solved: something to find, carry and fit, then a wheel, lever or switch to work.
 
 | Key | Action |
 | --- | --- |
 | W A S D | move |
 | Shift | sprint |
 | Space | jump |
-| E | ride the slide (or just walk into its mouth) |
+| Enter | start, from the title |
+| E / left mouse | pick up, place, use (hold to turn a valve), ride once the exit is open |
+| Q | put down what you carry |
+| Right mouse | throw it |
 | F | flashlight |
+| F5 | new game |
 | Esc | release the mouse |
 
 `--zone NAME` or `--link NAME` loads one scene only. Lighting is baked on first run and cached
