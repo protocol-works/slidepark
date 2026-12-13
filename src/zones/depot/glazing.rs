@@ -1,0 +1,222 @@
+//! Window frames and panes in the side walls, the round window over the doors, and the big
+//! timber door leaves.
+
+use std::f32::consts::PI;
+
+use relic::prelude::*;
+
+use super::kit::{Emit, Part, Rng, Stage};
+use super::shell::{OCULUS, Openings, WINDOW_HALF, WINDOW_SILL, WINDOW_SPRING};
+use super::{DOOR_HALF, DOOR_SPRING, HALF_L, HALF_W, Mats, TRACKS, WALL_T};
+use crate::zone::Collider;
+
+/// Builds the iron frames and the panes of every side window and of the round window.
+pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
+    let mut frame = Part::new();
+    let mut glass = Part::new();
+    let mut grime = Part::new();
+    let mut rng = Rng::new(31);
+    let arch = |dz: f32| WINDOW_SPRING + (WINDOW_HALF * WINDOW_HALF - dz * dz).max(0.0).sqrt();
+
+    for (z, side) in &openings.windows {
+        let x = side * (HALF_W + WALL_T * 0.45);
+        let inward = Vec3::new(-side, 0.0, 0.0);
+        let at = |dz: f32, y: f32| Vec3::new(x, y, z + dz);
+        // How much of this window survives.
+        let health = rng.range(0.35, 0.95);
+        const COLS: u32 = 6;
+        let col_w = WINDOW_HALF * 2.0 / COLS as f32;
+        let row_h = 0.52;
+        for c in 1..COLS {
+            let dz = -WINDOW_HALF + c as f32 * col_w;
+            frame.beam(at(dz, WINDOW_SILL), at(dz, arch(dz)), 0.05, 0.035);
+        }
+        let mut y = WINDOW_SILL;
+        while y < WINDOW_SPRING + WINDOW_HALF - 0.1 {
+            let half = if y <= WINDOW_SPRING {
+                WINDOW_HALF
+            } else {
+                (WINDOW_HALF * WINDOW_HALF - (y - WINDOW_SPRING).powi(2))
+                    .max(0.0)
+                    .sqrt()
+            };
+            frame.beam(at(-half, y), at(half, y), 0.035, 0.05);
+            y += row_h;
+        }
+        // Outer frame: jambs and the arch in short pieces.
+        for dz in [-WINDOW_HALF + 0.03, WINDOW_HALF - 0.03] {
+            frame.beam(at(dz, WINDOW_SILL), at(dz, WINDOW_SPRING), 0.07, 0.06);
+        }
+        for i in 0..14 {
+            let (a0, a1) = (PI * i as f32 / 14.0, PI * (i + 1) as f32 / 14.0);
+            let r = WINDOW_HALF - 0.03;
+            frame.beam(
+                at(r * a0.cos(), WINDOW_SPRING + r * a0.sin()),
+                at(r * a1.cos(), WINDOW_SPRING + r * a1.sin()),
+                0.07,
+                0.06,
+            );
+        }
+        // Panes.
+        for c in 0..COLS {
+            let (d0, d1) = (
+                -WINDOW_HALF + c as f32 * col_w + 0.02,
+                -WINDOW_HALF + (c + 1) as f32 * col_w - 0.02,
+            );
+            let mut y0 = WINDOW_SILL + 0.02;
+            while y0 < arch(d0).max(arch(d1)) - 0.05 {
+                let y1 = y0 + row_h - 0.04;
+                let (ta, tb) = (y1.min(arch(d0) - 0.03), y1.min(arch(d1) - 0.03));
+                let next = y0 + row_h;
+                let roll = rng.f();
+                if ta > y0 + 0.02 || tb > y0 + 0.02 {
+                    let s = Vec2::new(rng.f(), rng.f());
+                    let uv = |dz: f32, y: f32| s + Vec2::new((dz - d0) * 0.5, -(y - y0) * 0.5);
+                    if roll < health {
+                        let quad = [
+                            at(d0, y0),
+                            at(d1, y0),
+                            at(d1, tb.max(y0)),
+                            at(d0, ta.max(y0)),
+                        ];
+                        let uvs = [uv(d0, y0), uv(d1, y0), uv(d1, tb), uv(d0, ta)];
+                        let part = if rng.chance(0.4) {
+                            &mut grime
+                        } else {
+                            &mut glass
+                        };
+                        part.quad_facing(quad, uvs, inward);
+                    } else if roll < health + 0.12 {
+                        // A broken pane: a jagged remnant in the lower corner.
+                        let tip = at(
+                            d0 + (d1 - d0) * rng.range(0.3, 0.9),
+                            y0 + (ta - y0).max(0.05) * rng.range(0.3, 0.8),
+                        );
+                        let tri = [at(d0, y0), at(d1, y0), tip];
+                        let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                        let uvs = [uv(d0, y0), uv(d1, y0), uv(d0, y1)];
+                        if n.dot(inward) >= 0.0 {
+                            glass.tri(tri, uvs);
+                        } else {
+                            glass.tri([tri[0], tri[2], tri[1]], [uvs[0], uvs[2], uvs[1]]);
+                        }
+                    }
+                }
+                y0 = next;
+            }
+        }
+    }
+
+    // The round window: a ring, eight spokes and a hub; a few wedges of glass remain.
+    let centre = Vec3::new(0.0, OCULUS.0, -HALF_L - WALL_T * 0.5);
+    let r = OCULUS.1 - 0.03;
+    frame.torus(centre, Vec3::Z, r, 0.04, (36, 6));
+    frame.torus(centre, Vec3::Z, r * 0.42, 0.03, (24, 6));
+    for k in 0..8 {
+        let a = k as f32 * PI / 4.0;
+        let dir = Vec3::new(a.cos(), a.sin(), 0.0);
+        frame.beam(centre + dir * (r * 0.42), centre + dir * r, 0.04, 0.04);
+        if matches!(k, 1 | 6) {
+            let b = a + PI / 4.0;
+            let dir2 = Vec3::new(b.cos(), b.sin(), 0.0);
+            grime.quad_facing(
+                [
+                    centre + dir * (r * 0.45),
+                    centre + dir * (r * 0.97),
+                    centre + dir2 * (r * 0.97),
+                    centre + dir2 * (r * 0.45),
+                ],
+                [
+                    Vec2::ZERO,
+                    Vec2::new(0.4, 0.0),
+                    Vec2::new(0.4, 0.4),
+                    Vec2::new(0.0, 0.4),
+                ],
+                Vec3::Z,
+            );
+        }
+    }
+
+    stage.emit(frame, mats.iron, Emit::PROP);
+    stage.emit(glass, mats.glass, Emit::GHOST);
+    stage.emit(grime, mats.glassb, Emit::GHOST);
+}
+
+/// Builds the four door leaves, each a row of planks with an arched top, ledged and braced on
+/// the inside. `swing` is the angle each leaf stands open, inward from closed.
+pub(super) fn doors(stage: &mut Stage, mats: &Mats) {
+    let mut timber = Part::new();
+    let mut iron = Part::new();
+    // (track, hinge side, swing in radians)
+    let leaves = [
+        (0, -1.0_f32, 0.42_f32),
+        (0, 1.0, 1.52),
+        (1, -1.0, 1.66),
+        (1, 1.0, 1.4),
+    ];
+    for (track, side, swing) in leaves {
+        let hinge = Vec3::new(TRACKS[track] + side * DOOR_HALF, 0.0, -HALF_L + 0.04);
+        // Closed, the leaf runs from the hinge towards the middle of the doorway; opening
+        // swings it into the shed.
+        let yaw = if side < 0.0 { -swing } else { PI + swing };
+        let rot = Quat::from_rotation_y(yaw);
+        let m = Mat4::from_rotation_translation(rot, hinge);
+        const PLANKS: u32 = 10;
+        let w = DOOR_HALF / PLANKS as f32;
+        for k in 0..PLANKS {
+            let u = (k as f32 + 0.5) * w;
+            // Height of the arch at this distance from the hinge.
+            let d = DOOR_HALF - u;
+            let top = DOOR_SPRING + (DOOR_HALF * DOOR_HALF - d * d).max(0.0).sqrt() - 0.06;
+            timber.bxm(
+                m * Mat4::from_translation(Vec3::new(u, top * 0.5 + 0.03, 0.0)),
+                Vec3::new(w - 0.012, top - 0.06, 0.06),
+            );
+        }
+        // Ledges and braces on the inside face.
+        let inside = if side < 0.0 { 0.05 } else { -0.05 };
+        let heights = [0.45_f32, 2.2, 3.95];
+        for y in heights {
+            timber.bxm(
+                m * Mat4::from_translation(Vec3::new(DOOR_HALF * 0.5, y, inside)),
+                Vec3::new(DOOR_HALF - 0.06, 0.2, 0.05),
+            );
+            // Strap hinge on the outside of each ledge.
+            iron.bxm(
+                m * Mat4::from_translation(Vec3::new(0.6, y, -inside * 0.8)),
+                Vec3::new(1.2, 0.07, 0.014),
+            );
+            iron.tube(
+                m.transform_point3(Vec3::new(0.0, y - 0.12, 0.0)),
+                m.transform_point3(Vec3::new(0.0, y + 0.12, 0.0)),
+                0.035,
+                0.035,
+                8,
+                true,
+            );
+        }
+        for pair in heights.windows(2) {
+            timber.beam(
+                m.transform_point3(Vec3::new(0.08, pair[0] + 0.1, inside)),
+                m.transform_point3(Vec3::new(DOOR_HALF - 0.08, pair[1] - 0.1, inside)),
+                0.05,
+                0.16,
+            );
+        }
+        // A drop bolt at the meeting edge.
+        iron.rod(
+            m.transform_point3(Vec3::new(DOOR_HALF - 0.12, 0.05, inside * 1.6)),
+            m.transform_point3(Vec3::new(DOOR_HALF - 0.12, 1.3, inside * 1.6)),
+            0.014,
+            6,
+        );
+        let centre = m.transform_point3(Vec3::new(DOOR_HALF * 0.5, 2.9, 0.0));
+        stage.colliders.push(Collider::Box {
+            center: centre,
+            half_extents: Vec3::new(DOOR_HALF * 0.5, 2.9, 0.07),
+            rotation: rot,
+        });
+    }
+    stage.emit(timber, mats.door, Emit::PROP);
+    stage.emit(iron, mats.iron, Emit::GHOST);
+}

@@ -1,15 +1,476 @@
-//! The brick tram depot. This is a placeholder room; the depot agent replaces this file.
+//! The tram depot: the last building, and the way back up the hill.
+//!
+//! A long brick car shed at golden hour. The low sun comes down the length of the shed from
+//! the open doors, through the broken skylights and the round window, and rakes in through the
+//! side windows. The player arrives from the coral slide into a run-out trough at the far end
+//! and leaves by boarding the one tram that still has power.
+//!
+//! Local axes: `+Y` up, the shed runs along `Z` with the big doors at `-Z` and the arrival end
+//! at `+Z`; the two tracks are at `x = -3.2` and `x = 3.2`.
 
-use crate::zone::{BuildCtx, BuildResult, Zone};
+mod clutter;
+mod floor;
+mod gear;
+mod glazing;
+mod kit;
+mod nature;
+mod props;
+mod roof;
+mod shell;
+mod tram;
 
-use super::stub::{StubLook, room};
+use relic::prelude::*;
+
+use crate::assets::TexKind;
+use crate::look;
+use crate::script::Step;
+use crate::zone::{BakeSpec, BuildCtx, BuildResult, Exit, Pose, Shot, Zone, blank_scene};
+
+use kit::Stage;
+
+/// Half the inside width of the shed.
+const HALF_W: f32 = 7.0;
+/// Half its inside length.
+const HALF_L: f32 = 20.0;
+/// Height of the wall plate, where the trusses sit.
+const EAVES: f32 = 8.0;
+/// Height of the ridge.
+const RIDGE: f32 = 11.2;
+/// Thickness of the brick walls.
+const WALL_T: f32 = 0.6;
+/// Centre lines of the two tracks.
+const TRACKS: [f32; 2] = [-3.2, 3.2];
+/// Half the track gauge.
+const HALF_GAUGE: f32 = 0.7175;
+/// Half the width of a doorway, and the height its arch springs from.
+const DOOR_HALF: f32 = 1.9;
+const DOOR_SPRING: f32 = 4.3;
+/// Where the centre of the working tram stands on the east track.
+const TRAM_Z: f32 = -12.2;
+/// Where the wreck stands on the west track.
+const WRECK_Z: f32 = -1.2;
+
+/// Direction towards the sun: low, down the length of the shed, a little from the east.
+fn sun_dir() -> Vec3 {
+    Vec3::new(0.35, 0.4, -0.85).normalize()
+}
+
+/// Every material of the zone.
+struct Mats {
+    brick: StandardMaterial,
+    brickw: StandardMaterial,
+    stone: StandardMaterial,
+    floor: StandardMaterial,
+    floor_wet: StandardMaterial,
+    rail: StandardMaterial,
+    black: StandardMaterial,
+    boards: StandardMaterial,
+    corrugated: StandardMaterial,
+    wood: StandardMaterial,
+    wood_dark: StandardMaterial,
+    door: StandardMaterial,
+    rust: StandardMaterial,
+    rust_plain: StandardMaterial,
+    iron: StandardMaterial,
+    wire: StandardMaterial,
+    chain: StandardMaterial,
+    enamel: StandardMaterial,
+    porcelain: StandardMaterial,
+    glass: StandardMaterial,
+    glassb: StandardMaterial,
+    pane: StandardMaterial,
+    pane_dirty: StandardMaterial,
+    cream: StandardMaterial,
+    green: StandardMaterial,
+    creamg: StandardMaterial,
+    greeng: StandardMaterial,
+    canvas: StandardMaterial,
+    brass: StandardMaterial,
+    brass_dull: StandardMaterial,
+    bulb: StandardMaterial,
+    blind: StandardMaterial,
+    decal: StandardMaterial,
+    coral: StandardMaterial,
+    coral_pale: StandardMaterial,
+    water: StandardMaterial,
+    plaster: StandardMaterial,
+    notices: StandardMaterial,
+    paper: StandardMaterial,
+    cloth: StandardMaterial,
+    drum: StandardMaterial,
+    tin: StandardMaterial,
+    red: StandardMaterial,
+    sign: StandardMaterial,
+    ivy: StandardMaterial,
+    weeds: StandardMaterial,
+    leaves: StandardMaterial,
+    stain: StandardMaterial,
+    setts: StandardMaterial,
+    valley: StandardMaterial,
+    varnish: StandardMaterial,
+    gear: StandardMaterial,
+}
+
+impl Mats {
+    fn load(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Self> {
+        let plain = |hex: u32, rough: f32| {
+            StandardMaterial::from_hex(hex)
+                .with_roughness(rough)
+                .with_rim(0.0)
+        };
+        let glass = ctx.material(scene, "glass", 1.0)?;
+        let rust = ctx.material(scene, "rust", 1.0)?.with_rim(0.0);
+        let iron = ctx.material(scene, "iron", 1.0)?.with_rim(0.0);
+        let wood = ctx.material(scene, "wood", 1.5)?.with_rim(0.0);
+        let floor = ctx.material(scene, "floor", 8.0)?.with_rim(0.0);
+        let valley = ctx.texture(scene, "valley_albedo.png", TexKind::Color)?;
+        let cutout = |m: StandardMaterial| {
+            m.with_alpha_cutoff(0.5)
+                .with_double_sided(true)
+                .with_rim(0.0)
+                .with_roughness(0.75)
+        };
+        Ok(Self {
+            brick: ctx.material(scene, "brick", 4.0)?.with_rim(0.0),
+            brickw: ctx.material(scene, "brickw", 4.0)?.with_rim(0.0),
+            stone: ctx
+                .material(scene, "floor", 3.0)?
+                .with_color_hex(0xb9ad98)
+                .with_rim(0.0),
+            floor,
+            floor_wet: floor.with_color_hex(0x3c3935).with_roughness(0.8),
+            rail: rust
+                .with_color_hex(0xb09a8c)
+                .with_metallic(0.85)
+                .with_roughness(0.55),
+            black: plain(0x050505, 0.95),
+            boards: ctx.material(scene, "boards", 2.0)?.with_rim(0.0),
+            corrugated: ctx
+                .material(scene, "corrugated", 1.0)?
+                .with_rim(0.0)
+                .with_double_sided(true),
+            wood,
+            wood_dark: wood.with_color_hex(0xc0b094),
+            door: wood.with_color_hex(0x5f7566),
+            rust,
+            rust_plain: plain(0x4a2f22, 0.85),
+            iron,
+            wire: plain(0x1c1a18, 0.7),
+            chain: plain(0x2a211b, 0.6).with_metallic(0.6),
+            enamel: plain(0x3d4a41, 0.45).with_double_sided(true),
+            porcelain: plain(0x8a8272, 0.4),
+            glass: glass.with_emissive(2.4),
+            glassb: ctx.material(scene, "glassb", 1.0)?.with_emissive(1.6),
+            pane: StandardMaterial::glass(0xcfd8d2, 0.16)
+                .with_roughness(0.08)
+                .with_double_sided(true),
+            pane_dirty: glass
+                .with_emissive(0.0)
+                .with_color_hex(0x9c9a86)
+                .with_blend_mode(BlendMode::Alpha)
+                .with_opacity(0.32)
+                .with_depth_write(false)
+                .with_double_sided(true)
+                .with_roughness(0.5),
+            cream: ctx.material(scene, "cream", 1.0)?.with_rim(0.0),
+            green: ctx.material(scene, "green", 1.0)?.with_rim(0.0),
+            creamg: ctx.material(scene, "creamg", 1.0)?.with_rim(0.0),
+            greeng: ctx
+                .material(scene, "greeng", 1.0)?
+                .with_rim(0.0)
+                .with_clearcoat(0.25, 0.35),
+            canvas: iron
+                .with_color_hex(0xb7b0a2)
+                .with_roughness(0.95)
+                .with_double_sided(true),
+            brass: plain(0xb08a3c, 0.35).with_metallic(1.0),
+            brass_dull: plain(0x5e5136, 0.7).with_metallic(0.6),
+            bulb: StandardMaterial::emissive_hex(0xffc37a, 9.0),
+            blind: ctx.material(scene, "blind", 1.0)?.with_emissive(3.2),
+            decal: ctx
+                .material(scene, "decal", 1.0)?
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_rim(0.0)
+                .with_roughness(0.5),
+            coral: plain(0xc9765f, 0.32)
+                .with_double_sided(true)
+                .transparent(0.86)
+                .with_clearcoat(0.4, 0.25),
+            coral_pale: plain(0xd69a84, 0.38)
+                .with_double_sided(true)
+                .transparent(0.8)
+                .with_clearcoat(0.4, 0.3),
+            water: plain(0x10160f, 0.42),
+            plaster: ctx.material(scene, "plaster", 2.0)?.with_rim(0.0),
+            notices: ctx
+                .material(scene, "notices", 1.0)?
+                .with_rim(0.0)
+                .with_roughness(0.9),
+            paper: plain(0x8f8468, 0.9),
+            cloth: plain(0x2b2c2a, 0.95),
+            drum: ctx
+                .material(scene, "drum", 1.0)?
+                .with_uv_scale(1.0 / 1.82, 1.0 / 0.88)
+                .with_rim(0.0),
+            tin: rust.with_color_hex(0x9aa39a).with_roughness(0.7),
+            red: plain(0x7c2d22, 0.75),
+            sign: ctx.material(scene, "sign", 1.0)?.with_rim(0.0),
+            ivy: cutout(ctx.material(scene, "ivy", 1.0)?),
+            weeds: cutout(ctx.material(scene, "weeds", 1.0)?),
+            leaves: ctx
+                .material(scene, "leaves", 1.0)?
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_rim(0.0)
+                .with_roughness(0.8),
+            stain: ctx
+                .material(scene, "stain", 1.0)?
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_rim(0.0)
+                .with_roughness(1.0),
+            setts: ctx
+                .material(scene, "setts", 3.0)?
+                .with_rim(0.0)
+                .with_color_hex(0x8d8675),
+            gear: rust.with_color_hex(0x7d6f66).with_roughness(0.6),
+            varnish: wood.with_color_hex(0x9a6a44).with_clearcoat(0.5, 0.3),
+            valley: StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
+                .with_albedo_map(valley)
+                .with_emissive_map(valley)
+                .with_emissive(1.5)
+                .with_rim(0.0)
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false),
+        })
+    }
+}
 
 /// Builds the depot.
-pub(super) fn build(_ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
-    Ok(room(&StubLook {
-        wall: 0xb8826a,
-        floor: 0x8c867e,
-        light: 0xfff0dd,
-        slide: 0xd9b44a,
-    }))
+pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
+    let mut scene = blank_scene(0x1a1512);
+    let sun = sun_dir();
+    // The evening sky seen through every opening; it only lights what it is reflected in.
+    scene.set_environment(Some(
+        EnvironmentConfig::new(EnvironmentMap::sunset_sky(512, 256, sun))
+            .with_intensity(0.06)
+            .with_background_intensity(0.75),
+    ));
+    scene.environment_intensity = 1.0;
+    // Sky light through the skylights, windows and doors: baked, then switched off.
+    scene.hemisphere_light = Some(HemisphereLight::new(0x9fb4d8, 0x6a5a48, 1.5));
+    // The sun stays live for its shadows, highlights and shafts.
+    scene.directional_light = DirectionalLight::new(sun, 3.4)
+        .with_color_hex(0xffb56a)
+        .with_cast_shadow(true)
+        .with_csm(3, 44.0)
+        .with_shadow_bias(0.0022);
+    scene.fog = Some(Fog::new(0xa58c6e, 18.0, 420.0));
+
+    let mats = Mats::load(ctx, &mut scene)?;
+    let mut stage = Stage {
+        scene,
+        colliders: Vec::new(),
+        probe_lit: Vec::new(),
+    };
+    floor::build(&mut stage, &mats);
+    let openings = shell::walls(&mut stage, &mats);
+    glazing::windows(&mut stage, &mats, &openings);
+    glazing::doors(&mut stage, &mats);
+    roof::deck(&mut stage, &mats);
+    roof::trusses(&mut stage, &mats);
+    roof::overhead(&mut stage, &mats);
+    props::arrival(&mut stage, &mats);
+    props::office(&mut stage, &mats);
+    clutter::build(&mut stage, &mats);
+
+    // The two cars. The wreck has settled on one side.
+    let wreck_at = Mat4::from_rotation_translation(
+        Quat::from_rotation_z(0.022) * Quat::from_rotation_y(0.006),
+        Vec3::new(TRACKS[0], 0.0, WRECK_Z),
+    );
+    let tram_origin = Vec3::new(TRACKS[1], 0.012, TRAM_Z);
+    tram::build(
+        &mut stage,
+        &mats,
+        &[
+            tram::Car {
+                at: wreck_at,
+                wreck: true,
+                seed: 7,
+            },
+            tram::Car {
+                at: Mat4::from_translation(tram_origin),
+                wreck: false,
+                seed: 19,
+            },
+        ],
+    );
+    tram::boardable_colliders(&mut stage, tram_origin);
+    // The wreck is not for boarding: one solid body down to the rails.
+    stage.solid(
+        Vec3::new(TRACKS[0] - 1.25, 0.0, WRECK_Z - tram::HALF_LEN - 0.45),
+        Vec3::new(TRACKS[0] + 1.25, 3.4, WRECK_Z + tram::HALF_LEN + 0.45),
+    );
+    nature::growth(&mut stage, &mats, &openings);
+    nature::yard(&mut stage, &mats);
+
+    let Stage {
+        scene,
+        colliders,
+        probe_lit,
+    } = stage;
+
+    // Arrival: beside the trough, looking down the shed at the doors.
+    let arrival = Pose::facing(Vec3::new(-0.3, 0.0, 10.9), Vec3::new(0.2, 0.0, -20.0));
+    // The exit is the rear platform of the working tram: step up through the doorway on the
+    // aisle side, and the ride begins looking forward through the saloon.
+    let platform_z = TRAM_Z + (tram::DOORWAY.0 + tram::DOORWAY.1) * 0.5;
+    let floor_y = tram::FLOOR + 0.012;
+    let mouth = Vec3::new(TRACKS[1], floor_y + 1.56, TRAM_Z + tram::BULKHEAD - 0.5);
+    let mut exit = Exit::new(mouth, Vec3::NEG_Z, floor_y);
+    exit.trigger_center = Vec3::new(TRACKS[1] - 0.3, floor_y + 0.6, platform_z);
+    exit.trigger_half = Vec3::new(0.5, 0.75, 0.42);
+    exit.interact_radius = 1.7;
+
+    let mut zone = Zone::new(scene, arrival, exit);
+    zone.colliders = colliders;
+
+    // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.
+    for k in 0..7 {
+        let z = TRAM_Z - 4.5 + k as f32 * 1.5;
+        zone.baked.points.push(PointLight::new(
+            Vec3::new(TRACKS[1], 2.86, z),
+            0xffb866,
+            1.5,
+            6.0,
+        ));
+    }
+    for end in [-1.0_f32, 1.0] {
+        let lamp = Vec3::new(TRACKS[1], 1.2, TRAM_Z + end * (tram::HALF_LEN + 0.25));
+        zone.baked.spots.push(SpotLight::look_at(
+            lamp,
+            lamp + Vec3::new(0.0, -0.35, end),
+            0xffd9a0,
+            5.0,
+            16.0,
+            0.6,
+        ));
+    }
+    zone.baked
+        .points
+        .push(PointLight::new(clutter::WORK_LAMP, 0xffb060, 5.0, 8.0));
+    zone.baked.points.push(PointLight::new(
+        props::DESK_LAMP - Vec3::Y * 0.16,
+        0xffa24a,
+        6.0,
+        8.0,
+    ));
+
+    zone.post = look::base()
+        .with_exposure(1.25)
+        .with_light_shafts(
+            LightShaftConfig::new()
+                .with_intensity(0.44)
+                .with_density(0.02)
+                .with_max_distance(26.0)
+                .with_steps(48)
+                .with_anisotropy(0.3),
+        )
+        .with_bloom(
+            BloomConfig::default()
+                .with_threshold(1.0)
+                .with_knee(0.6)
+                .with_intensity(0.22),
+        );
+    zone.bake = BakeSpec::default().with_texels_per_unit(9.0).with_volume(
+        Vec3::new(-HALF_W + 0.4, 0.3, -HALF_L + 0.4),
+        Vec3::new(HALF_W - 0.4, EAVES + 2.4, HALF_L - 0.4),
+    );
+    zone.bake.probe_spacing = 1.3;
+    zone.bake.probe_lit = probe_lit;
+
+    let wreck_mid = Vec3::new(TRACKS[0], 1.9, WRECK_Z);
+    let tram_rear = Vec3::new(TRACKS[1], 2.0, TRAM_Z + tram::HALF_LEN);
+    zone.shots = vec![
+        Shot::new(
+            "shed",
+            Vec3::new(0.1, 1.7, 11.0),
+            Vec3::new(-0.6, 3.4, -20.0),
+        )
+        .with_fov(68.0),
+        Shot::new(
+            "wreck",
+            Vec3::new(0.6, 1.25, 7.4),
+            wreck_mid + Vec3::new(0.0, 0.2, 1.5),
+        )
+        .with_fov(54.0),
+        Shot::new(
+            "bogie",
+            Vec3::new(5.6, 0.6, -13.4),
+            Vec3::new(4.0, 0.42, -15.6),
+        )
+        .with_fov(46.0),
+        Shot::new(
+            "bench",
+            Vec3::new(-4.4, 1.45, -11.2),
+            Vec3::new(-6.9, 1.12, -12.9),
+        )
+        .with_fov(50.0),
+        Shot::new(
+            "puddle",
+            Vec3::new(-0.2, 0.28, 9.6),
+            Vec3::new(-1.2, 1.5, -4.0),
+        )
+        .with_fov(50.0),
+        Shot::new(
+            "tram",
+            Vec3::new(-0.4, 1.6, -3.2),
+            tram_rear + Vec3::new(0.0, 0.0, -2.0),
+        )
+        .with_fov(58.0),
+        Shot::new(
+            "slide",
+            Vec3::new(-2.2, 1.55, 9.4),
+            Vec3::new(-0.5, 3.3, 17.5),
+        )
+        .with_fov(64.0),
+    ];
+
+    let step_foot = Vec3::new(TRACKS[1] - tram::HALF_WID - 0.9, 0.0, platform_z);
+    zone.script = vec![
+        Step::Wait(0.6),
+        Step::LookAt(Vec3::new(-0.8, 3.0, -20.0)),
+        Step::Shot("arrival"),
+        Step::WalkTo(Vec3::new(2.2, 0.0, 11.6)),
+        Step::LookAt(props::DESK_LAMP + Vec3::new(-0.6, 0.2, 0.6)),
+        Step::Shot("office"),
+        Step::WalkTo(Vec3::new(0.8, 0.0, 8.6)),
+        Step::LookAt(wreck_mid + Vec3::new(0.0, 0.3, 1.0)),
+        Step::Shot("wreck"),
+        Step::WalkTo(Vec3::new(-1.0, 0.0, -5.0)),
+        Step::WalkTo(Vec3::new(-4.6, 0.0, -11.0)),
+        Step::LookAt(Vec3::new(-6.9, 1.15, -12.9)),
+        Step::Shot("bench"),
+        Step::WalkTo(Vec3::new(-0.6, 0.0, -6.4)),
+        Step::LookAt(tram_rear + Vec3::new(0.0, 0.2, -2.0)),
+        Step::Shot("tram"),
+        Step::WalkTo(Vec3::new(1.2, 0.0, -5.5)),
+        Step::WalkTo(Vec3::new(5.1, 0.0, -5.6)),
+        Step::WalkTo(Vec3::new(5.2, 0.0, -12.4)),
+        Step::LookAt(Vec3::new(4.0, 0.5, -15.4)),
+        Step::Shot("bogie"),
+        Step::WalkTo(Vec3::new(5.1, 0.0, -5.6)),
+        Step::WalkTo(Vec3::new(1.0, 0.0, -5.5)),
+        Step::WalkTo(Vec3::new(-1.6, 0.0, -14.6)),
+        Step::LookAt(Vec3::new(TRACKS[0] - 1.2, 2.4, -32.0)),
+        Step::Shot("doors"),
+        Step::WalkTo(Vec3::new(0.9, 0.0, platform_z + 0.6)),
+        Step::WalkTo(step_foot),
+        Step::LookAt(Vec3::new(TRACKS[1], 2.0, platform_z)),
+        Step::Shot("boarding"),
+        Step::WalkTo(zone.exit.trigger_center),
+    ];
+    Ok(zone)
 }
