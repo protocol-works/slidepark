@@ -4,8 +4,8 @@ Usage: python3 assets/links/tools/tube_textures.py assets/links
 
 The wall textures are laid out for the tube's UVs: x runs along the tube and spans exactly two
 sections (joints at x = 0 and x = 0.5, water flowing towards +x); y runs once around the tube
-with the bottom centreline on the top and bottom rows and the crown on the middle row. They
-are multiplied by the gelcoat colour, so they are mostly grey: dirt, stains and wear.
+with the bottom centreline on the top and bottom rows and the crown on the middle row. Each
+is baked in both gelcoat colours, since chalking bleaches the colour as well as dirtying it.
 """
 import sys
 
@@ -66,113 +66,247 @@ def scratches(seed, count, y_sigma, length, width=1):
     return np.asarray(im.filter(ImageFilter.GaussianBlur(0.6)), np.float32) / 255
 
 
-def wall(name, wear, seed):
+HUES = {"teal": (0.20, 0.52, 0.46), "coral": (0.80, 0.36, 0.25)}
+CHALK = np.array([0.86, 0.87, 0.82], np.float32)
+
+
+def mix(a, mask, colour):
+    """Blends `a` towards `colour` where `mask` is 1."""
+    c = np.array(colour, np.float32)
+    m = np.clip(mask, 0, 1)[..., None]
+    return a * (1 - m) + c * m
+
+
+def drips(seed, starts, length, width, sign_from_row=True):
+    """Runs of stain from the points `starts` (x, y in 0..1) down the wall towards the bottom
+    line, which is the top row for the upper half of the image and the bottom row for the rest."""
+    rng = np.random.default_rng(seed)
+    im = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(im)
+    for (x, y) in starts:
+        ln = rng.uniform(*length) * S
+        down = -1 if y < 0.5 else 1
+        px, py = x * S, y * S
+        steps = 14
+        for k in range(steps):
+            t = k / steps
+            nx = px + rng.normal(0, 1.6) + 0.04 * ln / steps      # carried a little downstream
+            ny = py + down * ln / steps
+            w = max(1, int(width * (1 - t) ** 0.5 * rng.uniform(0.6, 1.3)))
+            v = int(200 * (1 - t) ** 1.6)
+            for dx in (-S, 0, S):
+                d.line([(px + dx, py), (nx + dx, ny)], fill=v, width=w)
+            px, py = nx, ny
+    return np.asarray(im.filter(ImageFilter.GaussianBlur(3.0)), np.float32) / 255
+
+
+def crazing(seed, cells):
+    """A network of hairline cracks: the borders of scattered cells."""
+    rng = np.random.default_rng(seed)
+    n = 512
+    pts = rng.uniform(0, n, (cells, 2))
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    best = np.full((n, n), 1e9, np.float32)
+    second = np.full((n, n), 1e9, np.float32)
+    for (px, py) in pts:
+        dx = np.abs(xx - px); dx = np.minimum(dx, n - dx)
+        dy = np.abs(yy - py); dy = np.minimum(dy, n - dy)
+        dist = np.sqrt(dx * dx + dy * dy)
+        second = np.where(dist < best, best, np.minimum(second, dist))
+        best = np.minimum(best, dist)
+    edge = np.exp(-((second - best) / 0.7) ** 2)
+    im = Image.fromarray((edge * 255).astype(np.uint8)).resize((S, S), Image.BICUBIC)
+    return np.asarray(im, np.float32) / 255
+
+
+def wear_layers(wear, seed):
+    """The stains a wall of this age carries, each a 0..1 mask, shared by every colour."""
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32) / S
     d = np.minimum(yy, 1 - yy)                       # 0 on the bottom line, 0.5 at the crown
     joint = np.minimum(np.minimum(xx, np.abs(xx - 0.5)), 1 - xx)
-    a = np.ones((S, S, 3), np.float32) * 0.86
+    upstream = np.minimum(np.where(xx < 0.5, 0.5 - xx, 1.0 - xx), 0.5)   # distance to the next joint
+    L = {"d": d, "joint": joint}
+    blotch = fbm(S, 3.2, seed + 1)
+    L["blotch"] = blotch
+    # Each section is two half shells bolted along its sides, and no two came out of the mould
+    # (or have faded) quite alike.
+    panel = (xx >= 0.5).astype(np.float32) * 2 + (d > 0.25).astype(np.float32)
+    rng = np.random.default_rng(seed + 50)
+    tone = rng.uniform(-1, 1, 4)
+    L["panel"] = tone[panel.astype(int)]
 
-    # Patchy fading: big blotches, chalky and bleached towards the crown.
-    blotch = fbm(S, 3.0, seed + 1)
-    a *= (0.8 + 0.34 * blotch)[..., None]
-    a *= (1 + 0.16 * smooth(0.22, 0.5, d))[..., None]
-    a *= (0.93 + 0.14 * fbm(S, 1.1, seed + 2))[..., None]
+    # Chalking: the gelcoat has gone to powder, most where the sun reaches, and the rain has
+    # dragged it down the wall in brushy runs.
+    brush = fbm(S, 2.0, seed + 2, stretch=(1.0, 0.06)) * 0.6 + fbm(S, 1.4, seed + 3, stretch=(1.0, 0.2)) * 0.4
+    chalk = smooth(0.3, 0.75, brush * 0.65 + blotch * 0.45) * smooth(0.07, 0.2, d)
+    chalk = np.clip(chalk * (0.3 + 0.4 * wear) + 0.1 * smooth(0.1, 0.3, d), 0, 0.8)
+    L["chalk"] = chalk
 
-    # Dirt run down the walls from the crown in streaks, thickening lower down.
-    streak = fbm(S, 2.1, seed + 3, stretch=(1.0, 0.035)) * 0.7 + fbm(S, 1.6, seed + 4, stretch=(1.0, 0.1)) * 0.3
-    run = smooth(0.5 - 0.1 * wear, 0.8, streak) * (0.35 + 0.65 * smooth(0.5, 0.14, d)) * (0.5 + 0.5 * blotch)
-    a = mul(a, np.clip(run * 0.75 * wear, 0, 0.85), (0.42, 0.37, 0.27))
+    # Dirt run down the walls in streaks, thickening lower down.
+    streak = fbm(S, 2.1, seed + 4, stretch=(1.0, 0.03)) * 0.7 + fbm(S, 1.6, seed + 5, stretch=(1.0, 0.1)) * 0.3
+    L["run"] = smooth(0.52 - 0.1 * wear, 0.8, streak) * (0.3 + 0.7 * smooth(0.5, 0.1, d)) * (0.4 + 0.6 * fbm(S, 2.8, seed + 6))
 
-    # Mildew: fine dark speckle in drifts, everywhere.
-    speck = smooth(0.62, 0.75, fbm(S, 0.7, seed + 16)) * smooth(0.4, 0.65, fbm(S, 2.4, seed + 17))
-    a = mul(a, np.clip(speck * 0.7 * wear, 0, 0.8), (0.3, 0.32, 0.25))
+    # Rain has washed the dirt off the rim and the side seams in black runs, and lichen has
+    # settled on the dry upper wall in pale and mustard rosettes.
+    rng = np.random.default_rng(seed + 40)
+    starts = [((rng.uniform(0, 1) ** 2 * 0.5 + rng.choice([0.0, 0.5])) % 1, row + rng.normal(0, 0.004)) for row in (0.255, 0.745) for _ in range(int(20 + 22 * wear))]
+    rain = drips(seed + 41, starts[::2], (0.01, 0.1), 10) + drips(seed + 47, starts[1::2], (0.08, 0.28), 20)
+    L["rain"] = np.clip(rain * 1.2, 0, 1) * smooth(0.25, 0.6, fbm(S, 2.4, seed + 42))
+    spots = fbm(S, 1.5, seed + 43) * 0.6 + fbm(S, 0.6, seed + 44) * 0.4
+    L["lichen"] = smooth(0.66 - 0.05 * wear, 0.7, spots) * smooth(0.14, 0.24, d) * smooth(0.45, 0.6, fbm(S, 2.8, seed + 45))
+    L["stain"] = smooth(0.5, 0.75, fbm(S, 2.6, seed + 46)) * smooth(0.08, 0.2, d)
 
-    # Rust weeping from the bolts at each joint, and the grime caught behind the rib.
-    weep = fbm(S, 2.0, seed + 5, stretch=(1.0, 0.05))
-    stain = np.exp(-(joint / 0.012) ** 2) * 0.55 + np.exp(-joint / 0.045) * smooth(0.45, 0.8, weep) * 0.6
-    a = mul(a, np.clip(stain * wear, 0, 0.85), (0.5, 0.33, 0.2))
+    # Mildew: fine dark speckle in drifts.
+    L["speck"] = smooth(0.6, 0.74, fbm(S, 0.7, seed + 16)) * smooth(0.4, 0.62, fbm(S, 2.4, seed + 17))
 
-    # The waterline: algae in a ragged band above the stream, with tide lines over it.
-    wobble = (fbm(S, 2.6, seed + 6, stretch=(0.02, 1.0)) - 0.5) * 0.11
+    # Rust: weeping from the flange bolts at each joint and from the bolts along the side seams.
+    weep = fbm(S, 2.0, seed + 7, stretch=(1.0, 0.04))
+    rust = np.exp(-(joint / 0.006) ** 2) * (0.3 + 0.6 * fbm(S, 1.8, seed + 32)) + np.exp(-joint / 0.011) * smooth(0.45, 0.8, weep) * 0.6
+    rng = np.random.default_rng(seed + 8)
+    starts = []
+    for sec in (0.0, 0.5):
+        for k in range(6):
+            for row in (0.25, 0.75):
+                if rng.uniform() < 0.45 + 0.4 * wear:
+                    starts.append((sec + (0.2 + 0.4 * k) / 4.8 + rng.normal(0, 0.002), row))
+        for _ in range(int(6 + 8 * wear)):               # flange bolts, all the way round
+            starts.append((sec + rng.normal(0.004, 0.002), rng.uniform(0.08, 0.92)))
+    rust += drips(seed + 9, starts, (0.04, 0.14), 10) * 0.9
+    rust += np.exp(-((d - 0.25) / 0.005) ** 2) * 0.5 * smooth(0.4, 0.75, fbm(S, 1.5, seed + 10, stretch=(0.1, 1.0)))
+    L["rust"] = np.clip(rust * (0.55 + 0.45 * wear), 0, 1)
+
+    # The waterline: algae in a ragged band above the stream, fingers of it climbing the wall,
+    # and tide lines over it.
+    wobble = (fbm(S, 2.6, seed + 11, stretch=(0.02, 1.0)) - 0.5) * 0.1
     edge = d + wobble
-    rag = fbm(S, 2.0, seed + 7)
-    reach = 0.105 + 0.07 * wear * rag
-    algae = smooth(0.05, 0.072, edge) * smooth(reach + 0.03, reach - 0.01, edge)
-    algae *= 0.3 + 0.7 * smooth(0.35, 0.6, fbm(S, 2.4, seed + 8))
-    a = mul(a, np.clip(algae * (0.6 + 0.35 * wear), 0, 0.92), (0.27, 0.36, 0.13))
-    for level, strength in ((0.082, 0.5), (0.1, 0.35), (0.123, 0.28), (0.15, 0.2)):
-        line = np.exp(-((edge - level) / 0.0022) ** 2) * strength * min(wear + 0.2, 1.2)
-        a = mul(a, np.clip(line, 0, 0.8), (0.3, 0.3, 0.2))
+    L["edge"] = edge
+    rag = fbm(S, 2.2, seed + 12)
+    finger = fbm(S, 2.0, seed + 13, stretch=(1.0, 0.05))
+    reach = 0.085 + 0.05 * wear * rag + 0.09 * wear * smooth(0.55, 0.9, finger)
+    algae = smooth(reach + 0.025, reach - 0.012, edge)
+    algae *= 0.35 + 0.65 * smooth(0.3, 0.6, fbm(S, 2.4, seed + 14))
+    L["algae"] = algae
+    slime = smooth(reach + 0.13, reach, edge) * smooth(0.35, 0.7, fbm(S, 2.4, seed + 15)) * (0.5 + 0.5 * wear)
+    L["slime"] = np.clip(slime, 0, 1)
+    tide = np.zeros_like(d)
+    for level, strength in ((0.1, 0.55), (0.118, 0.4), (0.14, 0.35), (0.17, 0.25)):
+        tide += np.exp(-((edge - level) / 0.0022) ** 2) * strength
+    L["tide"] = tide * min(wear + 0.2, 1.2)
 
-    # Under the stream: brown slime in patches, drawn out along the flow.
-    slime = smooth(0.075, 0.045, edge) * smooth(0.35, 0.7, fbm(S, 2.2, seed + 9, stretch=(0.25, 1.0)))
-    a = mul(a, slime * min(0.45 + 0.35 * wear, 0.9), (0.5, 0.47, 0.3))
-    a = mul(a, smooth(0.09, 0.03, edge) * 0.22, (0.6, 0.66, 0.6))
+    # Moss packed in against the upstream face of every rib, low down.
+    fuzz = fbm(S, 0.9, seed + 18)
+    moss = np.exp(-upstream / (0.012 + 0.02 * fbm(S, 2.0, seed + 19))) * smooth(0.3, 0.14, d) * smooth(0.35, 0.6, fuzz * 0.5 + fbm(S, 2.2, seed + 20) * 0.5)
+    moss += smooth(0.68 - 0.08 * wear, 0.8, fbm(S, 2.3, seed + 21)) * smooth(0.36, 0.12, d) * (wear > 0.7)
+    L["moss"] = np.clip(moss * (0.6 + 0.5 * wear), 0, 1)
+    L["fuzz"] = fuzz
 
-    # Moss and black mould where it never dries, on the older tubes.
-    if wear > 0.7:
-        mould = smooth(0.66 - 0.07 * wear, 0.8, fbm(S, 2.3, seed + 10)) * smooth(0.42, 0.15, d)
-        a = mul(a, mould * 0.85, (0.2, 0.27, 0.12))
+    # Crazing in the gelcoat, in patches; and the resin patches laid over the worst of it.
+    L["craze"] = crazing(seed + 22, 2600) * (0.4 + 0.6 * fbm(S, 1.2, seed + 31)) * smooth(0.62 - 0.12 * wear, 0.75, fbm(S, 2.6, seed + 23)) * (wear > 0.6)
+    patch = np.zeros((S, S), np.float32)
     if wear > 1.0:
-        soot = smooth(0.7, 0.85, fbm(S, 2.8, seed + 11))
-        a = mul(a, soot * 0.6, (0.4, 0.34, 0.3))
-        # Hairline cracks in the gelcoat.
-        rng = np.random.default_rng(seed + 12)
+        rng = np.random.default_rng(seed + 24)
         im = Image.new("L", (S, S), 0)
         dr = ImageDraw.Draw(im)
-        for _ in range(26):
-            p = np.array([rng.uniform(0, S), rng.uniform(0, S)])
-            heading = rng.uniform(0, 6.28)
-            for _ in range(int(rng.uniform(8, 30))):
-                heading += rng.normal(0, 0.5)
-                q = p + np.array([np.cos(heading), np.sin(heading)]) * rng.uniform(8, 28)
-                dr.line([tuple(p), tuple(q)], fill=255, width=2)
-                p = q
-        crack = np.asarray(im.filter(ImageFilter.GaussianBlur(0.8)), np.float32) / 255
-        a = mul(a, crack * 0.8, (0.2, 0.18, 0.15))
+        for _ in range(5):
+            cx, cy = rng.uniform(0.08, 0.92) * S, rng.choice([rng.uniform(0.14, 0.42), rng.uniform(0.58, 0.86)]) * S
+            w, h = rng.uniform(0.04, 0.09) * S, rng.uniform(0.03, 0.07) * S
+            dr.rounded_rectangle([cx - w, cy - h, cx + w, cy + h], radius=int(0.012 * S), fill=255)
+        soft = np.asarray(im.filter(ImageFilter.GaussianBlur(16)), np.float32) / 255
+        patch = smooth(0.42, 0.5, soft + (fbm(S, 1.8, seed + 25) - 0.5) * 0.9)
+    L["patch"] = patch
 
     # Scuffs from thirty summers of riders: pale scratches low down, a few dark gouges.
-    pale = scratches(seed + 13, int(1500 * (0.5 + wear)), S * 0.085, (20, 420))
-    pale = np.maximum(pale, scratches(seed + 14, int(260 * wear), S * 0.2, (60, 900), 2) * 0.8)
-    a = a * (1 - 0.5 * pale[..., None]) + 0.92 * 0.5 * pale[..., None]
-    dark = scratches(seed + 15, int(240 * wear), S * 0.14, (30, 300))
-    a = mul(a, dark * 0.6, (0.35, 0.3, 0.25))
-    save(a, f"tube_wall_{name}_albedo.jpg")
+    pale = scratches(seed + 26, int(350 * (0.5 + wear)), S * 0.085, (20, 260)) * 0.7
+    L["pale"] = np.maximum(pale, scratches(seed + 27, int(60 * wear), S * 0.2, (60, 500), 2) * 0.6)
+    L["dark"] = scratches(seed + 28, int(70 * wear), S * 0.14, (30, 200))
+    L["grain"] = fbm(S, 1.0, seed + 29)
+    L["weave"] = fbm(S, 0.4, seed + 30)
+    return L
 
-    rough = 0.5 + 0.25 * smooth(0.2, 0.5, d) + 0.2 * pale + 0.25 * algae + 0.2 * run
-    rough = rough * (1 - smooth(0.11, 0.06, edge) * 0.75)      # wet low down
-    small = Image.fromarray((np.clip(rough, 0, 1) * 255).astype(np.uint8)).resize((S // 2, S // 2), Image.LANCZOS)
-    small.convert("RGB").save(f"{OUT}/tube_wall_{name}_roughness.jpg", quality=85)
 
+def wall(hue, name, wear, L):
+    """The wall in one gelcoat colour at one age."""
+    d = L["d"]
+    pigment = np.array(HUES[hue], np.float32)
+    # The gelcoat fades unevenly: paler towards the crown and in big blotches.
+    fade = np.clip(0.05 + 0.3 * L["blotch"] + 0.15 * smooth(0.1, 0.4, d) + 0.14 * L["panel"], 0, 0.8) * (0.6 + 0.3 * wear)
+    a = pigment[None, None, :] * (1 - fade[..., None]) + (CHALK * 0.92)[None, None, :] * fade[..., None]
+    a *= (1 + 0.1 * L["panel"])[..., None] * (0.9 + 0.2 * L["grain"])[..., None]
+    a = mix(a, L["chalk"], CHALK)
+    patch_colour = pigment * 0.8 + CHALK * 0.15      # resin patches, never quite the colour
+    a = mix(a, L["patch"] * (0.35 + 0.4 * L["grain"]), patch_colour)
+    brushed = np.abs(np.gradient(L["patch"], axis=1)) + np.abs(np.gradient(L["patch"], axis=0))
+    a = mix(a, np.clip(brushed * 10, 0, 0.4), (0.4, 0.36, 0.26))
+    a = mix(a, L["craze"] * 0.38, (0.36, 0.34, 0.28))
+    a = mix(a, L["run"] * 0.85 * wear, (0.27, 0.24, 0.16))
+    a = mix(a, L["stain"] * 0.38 * wear, (0.33, 0.33, 0.24))
+    a = mix(a, L["rain"] * 0.75, (0.1, 0.1, 0.08))
+    a = mix(a, L["lichen"] * 0.7 * min(wear, 1.0), np.array([0.6, 0.58, 0.3]) * 0.9)
+    a = mix(a, L["speck"] * 0.6 * wear, (0.16, 0.18, 0.12))
+    a = mix(a, L["rust"] * 0.88, np.array([0.42, 0.2, 0.08]) * (0.75 + 0.5 * L["grain"])[..., None].mean())
+    a = mix(a, L["slime"] * 0.6, (0.33, 0.37, 0.13))
+    a = mix(a, L["tide"] * 0.75, (0.2, 0.2, 0.12))
+    algae_colour = np.array([0.1, 0.15, 0.05], np.float32)[None, None, :] * (0.6 + 0.9 * L["grain"])[..., None]
+    m = np.clip(L["algae"] * (0.75 + 0.2 * wear), 0, 0.97)[..., None]
+    a = a * (1 - m) + algae_colour * m
+    moss_colour = np.array([0.17, 0.27, 0.06], np.float32)[None, None, :] * (0.45 + 1.1 * L["fuzz"])[..., None]
+    m = np.clip(L["moss"], 0, 0.95)[..., None]
+    a = a * (1 - m) + moss_colour * m
+    pale = L["pale"][..., None] * 0.45
+    a = a * (1 - pale) + CHALK * pale
+    a = mix(a, L["dark"] * 0.6, (0.2, 0.17, 0.14))
+    save(a, f"tube_wall_{hue}_{name}_albedo.jpg", 84)
     return a
 
 
-def cracked(a):
-    """The weathered wall with shards knocked out of its upper half."""
+def roughness(name, L):
+    rough = 0.55 + 0.38 * L["chalk"] + 0.15 * L["pale"] + 0.2 * L["run"] + 0.3 * L["rust"] + 0.3 * L["moss"]
+    rough = rough * (1 - L["algae"] * 0.55)
+    rough = rough * (1 - smooth(0.11, 0.06, L["edge"]) * 0.5)      # wet low down
+    small = Image.fromarray((np.clip(rough, 0, 1) * 255).astype(np.uint8)).resize((S // 2, S // 2), Image.LANCZOS)
+    small.convert("RGB").save(f"{OUT}/tube_wall_{name}_roughness.jpg", quality=85)
+
+
+def cracked():
+    """A broken panel. Alpha is how far a point is from the nearest hole: under 0.5 is hole,
+    and the band just above it is the frayed edge. The colour darkens the wall along the
+    cracks that run on from the holes and bleaches it where the glass fibre is laid bare."""
     rng = np.random.default_rng(77)
     mask = Image.new("L", (S, S), 255)
     lines = Image.new("L", (S, S), 0)
     d, dl = ImageDraw.Draw(mask), ImageDraw.Draw(lines)
-    # One big hole in the crown of each section (the builder turns it to face the sun), and
-    # smaller ones round it.
-    spots = [(0.25, 0.5, 0.1), (0.75, 0.5, 0.085)]
-    spots += [(rng.uniform(0.06, 0.94), rng.uniform(0.27, 0.73), rng.uniform(0.025, 0.06)) for _ in range(7)]
-    for sx, sy, sr in spots:
-        cx, cy, r = sx * S, sy * S, sr * S
-        n = int(rng.integers(6, 10))
+    # One big hole in the crown of each section (the builder turns it to face the sun), and a
+    # couple of smaller ones near it.
+    spots = [(0.25, 0.5, 0.095, 0.075), (0.75, 0.5, 0.07, 0.09), (0.1, 0.42, 0.03, 0.022), (0.62, 0.6, 0.022, 0.035), (0.9, 0.44, 0.02, 0.028)]
+    for sx, sy, rx, ry in spots:
+        cx, cy = sx * S, sy * S
+        n = int(rng.integers(11, 16))
         angles = np.sort(rng.uniform(0, 6.283, n))
-        pts = [(cx + np.cos(t) * r * rng.uniform(0.55, 1.0), cy + np.sin(t) * r * rng.uniform(0.55, 1.0)) for t in angles]
+        pts = []
+        for k, t in enumerate(angles):
+            r = rng.uniform(0.82, 1.0) if k % 2 else rng.uniform(0.38, 0.7)     # shards between bites
+            pts.append((cx + np.cos(t) * rx * S * r, cy + np.sin(t) * ry * S * r))
         d.polygon(pts, fill=0)
-        for (px, py) in pts:
-            # Cracks run on from each corner of the hole.
+        for k, (px, py) in enumerate(pts):
+            if k % 2:
+                continue
+            # Cracks run on from the root of each bite, forking once.
             hx, hy = px - cx, py - cy
-            ln = rng.uniform(0.6, 2.2)
-            qx, qy = px + hx * ln + rng.normal(0, 14), py + hy * ln + rng.normal(0, 14)
-            dl.line([(px, py), (qx, qy)], fill=255, width=3)
-    line = np.asarray(lines.filter(ImageFilter.GaussianBlur(1.0)), np.float32) / 255
-    rgb = mul(a.copy(), line * 0.85, (0.16, 0.15, 0.13))
-    alpha = np.asarray(mask, np.float32) / 255
-    out = np.dstack([np.clip(rgb, 0, 1), alpha])
+            p = np.array([px, py])
+            heading = np.arctan2(hy, hx)
+            for seg in range(int(rng.integers(3, 8))):
+                heading += rng.normal(0, 0.35)
+                q = p + np.array([np.cos(heading), np.sin(heading)]) * rng.uniform(18, 60)
+                dl.line([tuple(p), tuple(q)], fill=255, width=2 if seg < 3 else 1)
+                p = q
+    line = np.asarray(lines.filter(ImageFilter.GaussianBlur(0.9)), np.float32) / 255
+    hard = np.asarray(mask, np.float32) / 255
+    field = np.asarray(mask.filter(ImageFilter.GaussianBlur(12)), np.float32) / 255
+    bare = smooth(0.5, 0.62, field) * smooth(0.9, 0.66, field)
+    rgb = np.ones((S, S, 3), np.float32) * 0.8
+    rgb = mix(rgb, bare * 0.8, (1.0, 0.97, 0.86))
+    rgb = mix(rgb, line * 0.85 * hard, (0.12, 0.11, 0.1))
+    out = np.dstack([np.clip(rgb, 0, 1), field])
     Image.fromarray((out * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f"{OUT}/tube_cracked_albedo.png")
     print("wrote tube_cracked_albedo.png")
 
@@ -242,26 +376,12 @@ def leaves():
     print("wrote tube_leaves_albedo.png")
 
 
-def litter():
-    """A mat of rotted leaf mould and silt fetched up behind a rib: u runs downstream towards
-    the rib (thickest there), v across the mat."""
-    n = 512
-    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32) / n
-    t = fbm(n, 1.6, 41) * 0.6 + fbm(n, 0.8, 42) * 0.4
-    col = np.stack([0.1 + 0.16 * t, 0.075 + 0.12 * t, 0.04 + 0.06 * t], -1)
-    shape = smooth(0.0, 0.9, xx) * np.sin(np.pi * yy) ** 0.7       # a wedge against the rib
-    ragged = fbm(n, 2.0, 43) * 0.65 + fbm(n, 1.0, 44) * 0.35
-    cover = smooth(0.42, 0.5, shape * 0.75 + ragged * 0.55 - 0.12)
-    out = np.dstack([col, cover])
-    Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(f"{OUT}/tube_litter_albedo.png")
-    print("wrote tube_litter_albedo.png")
-
-
 if __name__ == "__main__":
-    wall("clean", 0.5, 300)
-    weathered = wall("worn", 0.85, 400)
-    wall("derelict", 1.25, 500)
-    cracked(weathered)
+    for name, wear, seed in (("clean", 0.55, 300), ("worn", 0.9, 400), ("derelict", 1.25, 500)):
+        layers = wear_layers(wear, seed)
+        roughness(name, layers)
+        for hue in HUES:
+            wall(hue, name, wear, layers)
+    cracked()
     paint()
     leaves()
-    litter()
