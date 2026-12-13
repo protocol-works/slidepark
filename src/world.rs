@@ -86,6 +86,9 @@ impl World {
                 SpotLight::new(Vec3::ZERO, Vec3::NEG_Z, 0xfff1d6, 0.0, 22.0, 0.42)
                     .with_angles(0.2, 0.42),
             );
+            // Puzzle props are added after the bake too: they move, and the bake cache stays
+            // valid whatever the puzzle looks like.
+            crate::interact::install(&mut zone);
             let physics = collision_world(&zone.colliders);
             println!(
                 "zone {:<12} {:>4} meshes  {:>3} colliders  lightmap {}x{}{}  {:.1}s",

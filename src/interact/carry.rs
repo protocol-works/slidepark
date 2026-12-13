@@ -1,0 +1,297 @@
+//! Carrying: what the player's hands are doing, and how a carried thing floats in front of
+//! them.
+//!
+//! A carried item is not a rigid body. It rides a damped spring towards a point in front of
+//! the player, so it lags a little behind a turn or a step and settles without wobble, and a
+//! swept sphere keeps it on the player's side of walls and floors: the hold shortens rather
+//! than letting the item clip. Letting go turns it back into a rigid body with the speed it
+//! had in the hand.
+
+use relic::physics::{PhysicsWorld, SpringVec3};
+use relic::prelude::*;
+
+use super::spec::Pose3;
+use crate::zone::yaw_forward;
+
+/// How far the reticle reaches, in metres.
+pub const REACH: f32 = 2.2;
+/// How far in front of the eye a carried item floats.
+const HOLD_DISTANCE: f32 = 0.92;
+/// Where it floats relative to the view centre: to the right and below, like a hand, which
+/// also keeps the reticle clear for aiming at the place the item goes.
+const HOLD_RIGHT: f32 = 0.2;
+const HOLD_DOWN: f32 = 0.26;
+/// Stiffness of the hold spring (critically damped: about 0.3 s to settle, no overshoot).
+const STIFFNESS: f32 = 320.0;
+/// Share of the player's own movement the item follows at once; the rest is spring lag.
+const FOLLOW: f32 = 0.6;
+/// Speed of a gentle drop and of a throw, metres per second.
+const DROP_SPEED: f32 = 0.6;
+const THROW_SPEED: f32 = 5.5;
+/// The fastest an item may leave the hand, whatever the spring was doing.
+const MAX_RELEASE_SPEED: f32 = 7.5;
+/// Largest sphere used to keep a carried item out of walls.
+const MAX_SWEEP_RADIUS: f32 = 0.26;
+
+/// The player as the hands see them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HoldView {
+    /// Eye position.
+    pub eye: Vec3,
+    /// Unit view direction.
+    pub dir: Vec3,
+    /// Heading in radians.
+    pub yaw: f32,
+    /// The player's velocity.
+    pub velocity: Vec3,
+}
+
+/// A carried item's place in the hand.
+#[derive(Clone, Copy, Debug)]
+pub struct Grip {
+    spring: SpringVec3,
+    rotation: Quat,
+}
+
+/// What the player's hands are doing.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Hands {
+    /// Nothing.
+    #[default]
+    Empty,
+    /// Holding the interact key on a fixture.
+    Using {
+        /// Index of the fixture.
+        fixture: usize,
+        /// Seconds held so far.
+        held: f32,
+    },
+    /// Carrying an item.
+    Carrying {
+        /// Index of the item.
+        item: usize,
+        /// Where it is in the hand.
+        grip: Grip,
+    },
+}
+
+impl Hands {
+    /// The carried item, if any.
+    pub fn item(&self) -> Option<usize> {
+        match self {
+            Self::Carrying { item, .. } => Some(*item),
+            _ => None,
+        }
+    }
+}
+
+/// The radius of the sphere that stands in for an item with half extents `half` when it is
+/// kept out of walls.
+pub fn sweep_radius(half: Vec3) -> f32 {
+    half.max_element().clamp(0.06, MAX_SWEEP_RADIUS)
+}
+
+/// The point a carried item is drawn towards.
+fn anchor(view: &HoldView) -> Vec3 {
+    // Looking straight down or up would put the item in the player's feet or overhead.
+    let pitch = view.dir.y.clamp(-1.0, 1.0).asin().clamp(-0.7, 0.9);
+    let flat = yaw_forward(view.yaw);
+    let right = Vec3::new(-flat.z, 0.0, flat.x);
+    let aim = flat * pitch.cos() + Vec3::Y * pitch.sin();
+    view.eye + aim * HOLD_DISTANCE + right * HOLD_RIGHT - Vec3::Y * HOLD_DOWN
+}
+
+/// `to`, or the nearest point to it a sphere of `radius` can reach from `from` without
+/// entering `world`, and the surface normal that stopped it.
+fn reachable(world: &PhysicsWorld, from: Vec3, to: Vec3, radius: f32) -> (Vec3, Option<Vec3>) {
+    let path = to - from;
+    let length = path.length();
+    if length < 1e-4 {
+        return (to, None);
+    }
+    match world.sweep_sphere(from, radius, path, length, None) {
+        Some(hit) => {
+            let unit = path / length;
+            let back = (hit.distance - 0.01).max(0.0);
+            (from + unit * back, Some(hit.normal))
+        }
+        None => (to, None),
+    }
+}
+
+impl Grip {
+    /// Takes hold of an item that is at `from`: it glides into the hand from there.
+    pub fn take(from: Pose3) -> Self {
+        Self {
+            spring: SpringVec3::critical(from.position, STIFFNESS),
+            rotation: from.rotation,
+        }
+    }
+
+    /// Where the item is.
+    pub fn pose(&self) -> Pose3 {
+        Pose3::new(self.spring.value, self.rotation)
+    }
+
+    /// Advances the hold by `dt`. `radius` is the item's [`sweep_radius`], `hold` its carried
+    /// orientation relative to the player's heading, and `world` what it must stay out of.
+    pub fn step(&mut self, dt: f32, view: &HoldView, radius: f32, hold: Quat, world: &PhysicsWorld) {
+        // The sweep starts at the chest side of the eye, so a low item is not cut off by the
+        // sphere scraping the player's own sight line along a table edge.
+        let (target, _) = reachable(world, view.eye, anchor(view), radius);
+        self.spring.set_target(target);
+        self.spring.value += view.velocity * (dt * FOLLOW);
+        self.spring.step(dt);
+        let (value, normal) = reachable(world, view.eye, self.spring.value, radius);
+        if let Some(normal) = normal {
+            // Stopped by a surface: keep what speed runs along it.
+            let into = self.spring.velocity.dot(normal).min(0.0);
+            self.spring.velocity -= normal * into;
+            self.spring.value = value;
+        }
+
+        // Turn with the player, and lean a little into the lag.
+        let lag = self.spring.target - self.spring.value;
+        let lean_axis = Vec3::Y.cross(lag);
+        let lean = Quat::from_scaled_axis(lean_axis.clamp_length_max(0.35) * 1.2);
+        let wanted = lean * Quat::from_rotation_y(view.yaw) * hold;
+        self.rotation = self
+            .rotation
+            .slerp(wanted, 1.0 - (-14.0 * dt).exp())
+            .normalize();
+    }
+
+    /// The linear and angular velocity the item leaves the hand with: `throw` flings it
+    /// along the view direction, otherwise it is let go with a slight push.
+    pub fn release(&self, view: &HoldView, throw: bool) -> (Vec3, Vec3) {
+        let push = if throw {
+            view.dir * THROW_SPEED + Vec3::Y * 1.3
+        } else {
+            view.dir * DROP_SPEED
+        };
+        let linear = (self.spring.velocity + view.velocity * FOLLOW + push)
+            .clamp_length_max(MAX_RELEASE_SPEED);
+        let right = view.dir.cross(Vec3::Y).normalize_or(Vec3::X);
+        let angular = if throw { right * -2.5 } else { Vec3::ZERO };
+        (linear, angular)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::player::collision_world;
+    use crate::zone::Collider;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// A floor at `y = 0` and a wall whose face is at `z = -3`.
+    fn room() -> PhysicsWorld {
+        collision_world(&[
+            Collider::floor(0.0, 0.0, 20.0, 20.0, 0.0),
+            Collider::aabb(Vec3::new(-10.0, 0.0, -4.0), Vec3::new(10.0, 4.0, -3.0)),
+        ])
+    }
+
+    fn view(eye: Vec3, yaw: f32, pitch: f32, velocity: Vec3) -> HoldView {
+        let flat = yaw_forward(yaw);
+        HoldView {
+            eye,
+            dir: flat * pitch.cos() + Vec3::Y * pitch.sin(),
+            yaw,
+            velocity,
+        }
+    }
+
+    #[test]
+    fn a_picked_up_item_settles_in_the_hand_and_then_does_not_move() {
+        let world = room();
+        let v = view(Vec3::new(0.0, 1.62, 2.0), 0.0, 0.0, Vec3::ZERO);
+        let mut grip = Grip::take(Pose3::new(Vec3::new(0.4, 0.1, 0.6), Quat::IDENTITY));
+        let mut settled_at = None;
+        let mut last = grip.pose().position;
+        let mut overshoot = 0.0_f32;
+        let rest = anchor(&v);
+        for tick in 0..180 {
+            grip.step(DT, &v, 0.15, Quat::IDENTITY, &world);
+            let p = grip.pose().position;
+            // Critically damped: it never passes the rest point along the way there.
+            overshoot = overshoot.max((p - rest).dot((rest - Vec3::new(0.4, 0.1, 0.6)).normalize()));
+            if settled_at.is_none() && (p - rest).length() < 0.005 {
+                settled_at = Some(tick as f32 * DT);
+            }
+            if tick > 90 {
+                assert_eq!(p, last, "the held item jitters at rest (tick {tick})");
+            }
+            last = p;
+        }
+        let settled = settled_at.expect("the item reaches the hand");
+        assert!(settled < 0.6, "took {settled} s to settle");
+        assert!(overshoot < 0.003, "overshot by {overshoot} m");
+    }
+
+    #[test]
+    fn walking_into_a_wall_shortens_the_hold_instead_of_clipping() {
+        let world = room();
+        let radius = 0.2;
+        let mut eye = Vec3::new(0.0, 1.62, 1.0);
+        let mut grip = Grip::take(Pose3::new(eye + Vec3::NEG_Z * 0.9, Quat::IDENTITY));
+        // Walk at the wall until the player's own capsule would touch it, then stand there.
+        for tick in 0..400 {
+            let speed = if eye.z > -2.69 { 2.8 } else { 0.0 };
+            eye.z -= speed * DT;
+            let v = view(eye, 0.0, 0.0, Vec3::NEG_Z * speed);
+            grip.step(DT, &v, radius, Quat::IDENTITY, &world);
+            let p = grip.pose().position;
+            assert!(
+                p.z - radius > -3.0 - 1e-3,
+                "the item is {} m inside the wall at tick {tick}",
+                -3.0 - (p.z - radius)
+            );
+            assert!(p.y - radius > -1e-3, "the item is under the floor");
+        }
+        // Pressed against the wall the item rests closer to the eye than the full hold.
+        let held = (grip.pose().position - eye).length();
+        assert!(held < 0.6, "hold distance at the wall is {held}");
+    }
+
+    #[test]
+    fn looking_down_does_not_push_the_item_through_the_floor() {
+        let world = room();
+        let eye = Vec3::new(0.0, 1.62, 2.0);
+        let mut grip = Grip::take(Pose3::new(eye + Vec3::NEG_Z * 0.9, Quat::IDENTITY));
+        for _ in 0..120 {
+            grip.step(DT, &view(eye, 0.3, -1.4, Vec3::ZERO), 0.25, Quat::IDENTITY, &world);
+            assert!(grip.pose().position.y - 0.25 > -1e-3);
+        }
+    }
+
+    #[test]
+    fn the_item_lags_behind_a_walk_but_stays_close() {
+        let world = room();
+        let mut eye = Vec3::new(0.0, 1.62, 8.0);
+        let mut grip = Grip::take(Pose3::new(eye + Vec3::NEG_Z * 0.9, Quat::IDENTITY));
+        let mut worst = 0.0_f32;
+        for tick in 0..120 {
+            eye.z -= 2.8 * DT;
+            let v = view(eye, 0.0, 0.0, Vec3::NEG_Z * 2.8);
+            grip.step(DT, &v, 0.15, Quat::IDENTITY, &world);
+            if tick > 30 {
+                worst = worst.max((grip.pose().position - anchor(&v)).length());
+            }
+        }
+        assert!(worst > 0.02, "no lag at all: {worst}");
+        assert!(worst < 0.16, "lags {worst} m behind at a walk");
+    }
+
+    #[test]
+    fn a_throw_is_faster_than_a_drop_and_both_are_bounded() {
+        let v = view(Vec3::Y, 0.0, 0.2, Vec3::NEG_Z * 5.2);
+        let grip = Grip::take(Pose3::new(Vec3::Y, Quat::IDENTITY));
+        let (drop, spin) = grip.release(&v, false);
+        let (throw, _) = grip.release(&v, true);
+        assert_eq!(spin, Vec3::ZERO);
+        assert!(throw.length() > drop.length() + 3.0);
+        assert!(throw.length() <= MAX_RELEASE_SPEED + 1e-4);
+    }
+}

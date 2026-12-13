@@ -1,0 +1,280 @@
+//! Puzzle logic: pure state, no engine types.
+//!
+//! Every zone has one small puzzle that unlocks its exit. A puzzle is a short list of steps
+//! ([`StepDef`]); a step may need earlier steps first. The world reports what the player did
+//! with [`PuzzleState::complete`], and the exit asks [`PuzzleState::solved`]. A [`Session`]
+//! holds the state of all four puzzles for one play session.
+
+/// Most steps a puzzle can have.
+pub const MAX_STEPS: usize = 8;
+
+/// One step of a puzzle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepDef {
+    /// The objective line shown while this is the first step still open.
+    pub objective: &'static str,
+    /// Bit mask of the steps that must be done before this one can be.
+    pub needs: u8,
+    /// Shown in the prompt when the step is tried too early ("The valve has no handwheel").
+    pub blocked: &'static str,
+    /// The message shown when the step is completed; `""` for none.
+    pub toast: &'static str,
+}
+
+impl StepDef {
+    /// A step with no prerequisites.
+    pub const fn new(objective: &'static str) -> Self {
+        Self {
+            objective,
+            needs: 0,
+            blocked: "",
+            toast: "",
+        }
+    }
+
+    /// Requires the steps in `mask` first; trying earlier shows `blocked`.
+    pub const fn after(mut self, mask: u8, blocked: &'static str) -> Self {
+        self.needs = mask;
+        self.blocked = blocked;
+        self
+    }
+
+    /// Sets the message shown on completion.
+    pub const fn with_toast(mut self, toast: &'static str) -> Self {
+        self.toast = toast;
+        self
+    }
+}
+
+/// The definition of one zone's puzzle.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PuzzleDef {
+    /// The steps; at most [`MAX_STEPS`].
+    pub steps: Vec<StepDef>,
+    /// Why the exit is closed, for the prompt at the exit ("The slide is dry").
+    pub locked: &'static str,
+    /// The objective once everything is done ("Ride the slide").
+    pub solved_objective: &'static str,
+    /// The message shown when the last step is completed.
+    pub solved_toast: &'static str,
+}
+
+impl PuzzleDef {
+    /// Number of steps, capped at [`MAX_STEPS`].
+    pub fn len(&self) -> usize {
+        self.steps.len().min(MAX_STEPS)
+    }
+
+    /// Bit mask with every step set.
+    fn full(&self) -> u8 {
+        ((1u16 << self.len()) - 1) as u8
+    }
+}
+
+/// What came of trying a step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The step is now done. `solved` is true when it was the last one open.
+    Done {
+        /// The whole puzzle is solved by this step.
+        solved: bool,
+    },
+    /// An earlier step is missing; the reason to show.
+    Blocked(&'static str),
+    /// The step was done before, or does not exist: nothing changed.
+    Nothing,
+}
+
+/// The progress of one puzzle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PuzzleState {
+    done: u8,
+}
+
+impl PuzzleState {
+    /// Whether `step` is done.
+    pub fn is_done(self, step: usize) -> bool {
+        step < MAX_STEPS && self.done & (1 << step) != 0
+    }
+
+    /// Number of steps done.
+    pub fn count(self) -> usize {
+        self.done.count_ones() as usize
+    }
+
+    /// Whether every step of `def` is done. A puzzle without steps is solved.
+    pub fn solved(self, def: &PuzzleDef) -> bool {
+        self.done & def.full() == def.full()
+    }
+
+    /// Why `step` cannot be done yet, or `None` when it can (or is already done).
+    pub fn blocked(self, def: &PuzzleDef, step: usize) -> Option<&'static str> {
+        let s = def.steps.get(step).filter(|_| step < MAX_STEPS)?;
+        (!self.is_done(step) && self.done & s.needs != s.needs).then_some(s.blocked)
+    }
+
+    /// Tries to complete `step`.
+    pub fn complete(&mut self, def: &PuzzleDef, step: usize) -> Outcome {
+        if step >= def.len() || self.is_done(step) {
+            return Outcome::Nothing;
+        }
+        if let Some(reason) = self.blocked(def, step) {
+            return Outcome::Blocked(reason);
+        }
+        self.done |= 1 << step;
+        Outcome::Done {
+            solved: self.solved(def),
+        }
+    }
+
+    /// The objective to show: that of the first open step whose prerequisites are met, else
+    /// of the first open step, else the solved objective.
+    pub fn objective(self, def: &PuzzleDef) -> &'static str {
+        let open = |i: &usize| !self.is_done(*i);
+        (0..def.len())
+            .filter(open)
+            .find(|i| self.blocked(def, *i).is_none())
+            .or_else(|| (0..def.len()).find(open))
+            .and_then(|i| def.steps.get(i))
+            .map_or(def.solved_objective, |s| s.objective)
+    }
+}
+
+/// The puzzles of one play session, by zone index.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Session {
+    puzzles: [PuzzleState; crate::hud_state::ZONE_COUNT],
+}
+
+impl Session {
+    /// The state of the puzzle of `zone`.
+    pub fn puzzle(&self, zone: usize) -> PuzzleState {
+        self.puzzles.get(zone).copied().unwrap_or_default()
+    }
+
+    /// Tries to complete `step` of the puzzle of `zone`.
+    pub fn complete(&mut self, zone: usize, def: &PuzzleDef, step: usize) -> Outcome {
+        self.puzzles
+            .get_mut(zone)
+            .map_or(Outcome::Nothing, |p| p.complete(def, step))
+    }
+
+    /// Whether the exit of `zone` may be used.
+    pub fn can_ride(&self, zone: usize, def: &PuzzleDef) -> bool {
+        self.puzzle(zone).solved(def)
+    }
+
+    /// A new game: every puzzle open again.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fit the wheel, then turn the valve.
+    fn valve() -> PuzzleDef {
+        PuzzleDef {
+            steps: vec![
+                StepDef::new("Find the handwheel").with_toast("Fitted"),
+                StepDef::new("Turn the valve").after(0b01, "The valve has no handwheel"),
+            ],
+            locked: "The slide is dry",
+            solved_objective: "Ride the slide",
+            solved_toast: "Water is running",
+        }
+    }
+
+    #[test]
+    fn steps_complete_in_order_and_solve_the_puzzle() {
+        let def = valve();
+        let mut state = PuzzleState::default();
+        assert_eq!(state.objective(&def), "Find the handwheel");
+        assert!(!state.solved(&def));
+        assert_eq!(state.complete(&def, 0), Outcome::Done { solved: false });
+        assert_eq!(state.objective(&def), "Turn the valve");
+        assert_eq!(state.complete(&def, 1), Outcome::Done { solved: true });
+        assert!(state.solved(&def));
+        assert_eq!(state.count(), 2);
+        assert_eq!(state.objective(&def), "Ride the slide");
+    }
+
+    #[test]
+    fn a_step_is_blocked_until_its_prerequisites_are_done() {
+        let def = valve();
+        let mut state = PuzzleState::default();
+        assert_eq!(state.blocked(&def, 1), Some("The valve has no handwheel"));
+        assert_eq!(
+            state.complete(&def, 1),
+            Outcome::Blocked("The valve has no handwheel")
+        );
+        assert_eq!(state.count(), 0);
+        state.complete(&def, 0);
+        assert_eq!(state.blocked(&def, 1), None);
+    }
+
+    #[test]
+    fn repeating_a_step_or_an_unknown_step_changes_nothing() {
+        let def = valve();
+        let mut state = PuzzleState::default();
+        state.complete(&def, 0);
+        assert_eq!(state.complete(&def, 0), Outcome::Nothing);
+        assert_eq!(state.complete(&def, 7), Outcome::Nothing);
+        assert_eq!(state.complete(&def, 99), Outcome::Nothing);
+        assert_eq!(state.count(), 1);
+    }
+
+    #[test]
+    fn independent_steps_can_be_done_in_any_order() {
+        let def = PuzzleDef {
+            steps: vec![
+                StepDef::new("a"),
+                StepDef::new("b"),
+                StepDef::new("c").after(0b11, "not yet"),
+            ],
+            ..PuzzleDef::default()
+        };
+        let mut state = PuzzleState::default();
+        assert_eq!(state.complete(&def, 1), Outcome::Done { solved: false });
+        assert_eq!(state.objective(&def), "a");
+        assert_eq!(state.complete(&def, 2), Outcome::Blocked("not yet"));
+        assert_eq!(state.complete(&def, 0), Outcome::Done { solved: false });
+        assert_eq!(state.complete(&def, 2), Outcome::Done { solved: true });
+    }
+
+    #[test]
+    fn the_exit_is_locked_until_solved_and_stays_open_for_the_session() {
+        let def = valve();
+        let mut session = Session::default();
+        assert!(!session.can_ride(0, &def));
+        session.complete(0, &def, 0);
+        assert!(!session.can_ride(0, &def));
+        session.complete(0, &def, 1);
+        assert!(session.can_ride(0, &def));
+        // Solving one zone opens no other, and leaving and coming back changes nothing.
+        assert!(!session.can_ride(1, &def));
+        session.complete(1, &def, 0);
+        assert!(session.can_ride(0, &def));
+        assert_eq!(session.puzzle(0).count(), 2);
+    }
+
+    #[test]
+    fn a_new_game_resets_every_puzzle() {
+        let def = valve();
+        let mut session = Session::default();
+        session.complete(0, &def, 0);
+        session.complete(0, &def, 1);
+        session.complete(3, &def, 0);
+        session.reset();
+        assert_eq!(session, Session::default());
+        assert!(!session.can_ride(0, &def));
+    }
+
+    #[test]
+    fn a_zone_without_a_puzzle_is_open() {
+        assert!(Session::default().can_ride(2, &PuzzleDef::default()));
+        assert_eq!(Session::default().complete(9, &valve(), 0), Outcome::Nothing);
+    }
+}

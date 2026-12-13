@@ -29,6 +29,12 @@ pub enum Step {
     Shot(&'static str),
     /// Press E.
     Interact,
+    /// Hold E for this many seconds (a valve that must be turned).
+    Hold(f32),
+    /// Press Q: put down what is carried.
+    Drop,
+    /// Press the right mouse button: throw what is carried.
+    Throw,
     /// Toggle the flashlight.
     Flashlight,
     /// Jump.
@@ -118,6 +124,22 @@ impl ScriptRunner {
             }
             Step::Interact => {
                 out.input.interact = true;
+                out.input.interact_held = true;
+                self.advance();
+            }
+            Step::Hold(seconds) => {
+                out.input.interact = self.timer <= dt;
+                out.input.interact_held = true;
+                if self.timer >= seconds {
+                    self.advance();
+                }
+            }
+            Step::Drop => {
+                out.input.drop = true;
+                self.advance();
+            }
+            Step::Throw => {
+                out.input.throw = true;
                 self.advance();
             }
             Step::Flashlight => {
