@@ -147,7 +147,7 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
     }
     // The maker's plate.
     fittings.cuboid(
-        Vec3::new(0.2, 0.11, 0.008),
+        Vec3::new(0.12, 0.05, 0.006),
         Vec3::new(0.05, 1.12, 0.236),
         Quat::from_rotation_y(0.2) * Quat::from_rotation_x(-0.07),
     );

@@ -1,6 +1,6 @@
 //! What decades of use and neglect left in the room: the railing round the stair well, pipes and
 //! a caged lamp on the wall, the water park's paint and signs, a lifebuoy, a bucket, loose
-//! sheets on the floor, and the leaves and ivy that came in through the slit.
+//! sheets on the floor.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -10,7 +10,7 @@ use super::desk::sheet;
 use super::kit::{self, Batch, Rng};
 use super::shell::{self, STAIR};
 use super::telescope::Scope;
-use super::{ROOM_RADIUS, SLIDE_ANGLE, SLIT_ANGLE, Set, dir, wall_point};
+use super::{ROOM_RADIUS, SLIDE_ANGLE, Set, dir, wall_point};
 use crate::assets::TexKind;
 use crate::zone::{BuildResult, Collider};
 
@@ -332,24 +332,17 @@ fn clutter(set: &mut Set<'_, '_>) -> BuildResult<()> {
     let normal = (-dir(at) * 0.9 + Vec3::Y * 0.42).normalize();
     let turn = Quat::from_rotation_arc(Vec3::Z, normal);
     let mut ring = Batch::new();
-    let mut bands = Batch::new();
-    ring.at(&torus_mesh(0.3, 0.062, 12, 36), centre, turn);
-    for k in 0..4 {
-        let points: Vec<Vec3> = (0..=4)
-            .map(|j| {
-                let a = k as f32 * FRAC_PI_2 + 0.4 + (j as f32 - 2.0) * 0.07;
-                centre + turn * (Vec3::new(a.cos(), a.sin(), 0.0) * 0.3)
-            })
-            .collect();
-        bands.at(
-            &kit::pipe(&points, 0.0655, 12, false),
-            Vec3::ZERO,
-            Quat::IDENTITY,
-        );
-    }
-    let plastic = StandardMaterial::from_hex(0xbfb9aa).with_roughness(0.7);
-    set.detail(ring, plastic, "lifebuoy");
-    set.detail(bands, plastic.with_color_hex(0xb86650), "lifebuoy-bands");
+    ring.at(&torus_mesh(0.3, 0.062, 16, 56), centre, turn);
+    let skin = set
+        .ctx
+        .texture(&mut set.scene, "lifebuoy.jpg", TexKind::Color)?;
+    set.detail(
+        ring,
+        StandardMaterial::from_hex(0xffffff)
+            .with_roughness(0.78)
+            .with_albedo_map(skin),
+        "lifebuoy",
+    );
     set.colliders.push(Collider::cuboid_yaw(
         centre,
         Vec3::new(0.4, 0.72, 0.74),
@@ -454,121 +447,30 @@ fn clutter(set: &mut Set<'_, '_>) -> BuildResult<()> {
     .enumerate()
     {
         sheets.at(
-            &kit::card_uv(0.21 * scale, 0.297, kinds[k % kinds.len()]),
+            &kit::curled(
+                0.21 * scale,
+                0.297,
+                kinds[k % kinds.len()],
+                rng.range(0.012, 0.05),
+                rng.range(0.0, TAU),
+            ),
             Vec3::new(x, 0.005 + k as f32 * 0.0004, z),
             Quat::from_rotation_y(rng.range(0.0, TAU)),
         );
     }
     sheets.at(
-        &kit::card_uv(0.5, 0.33, sheet::DRAWING),
+        &kit::curled(0.5, 0.33, sheet::DRAWING, 0.045, 2.4),
         Vec3::new(2.25, 0.0045, 1.5),
         Quat::from_rotation_y(0.7),
     );
     // Trodden and damp: darker than the ones on the desk.
     set.solid(
         sheets,
-        set.mats.paper.with_color_hex(0xcfc7b6),
+        set.mats
+            .paper
+            .with_color_hex(0xcfc7b6)
+            .with_double_sided(true),
         "floor-papers",
-    );
-    Ok(())
-}
-
-/// Dead leaves blown in through the slit, and ivy coming down the wall below it.
-fn growth(set: &mut Set<'_, '_>) -> BuildResult<()> {
-    let leaves = set
-        .ctx
-        .texture(&mut set.scene, "leaves.png", TexKind::Color)?;
-    let material = StandardMaterial::from_hex(0xffffff)
-        .with_roughness(0.8)
-        .with_albedo_map(leaves)
-        .with_alpha_cutoff(0.5)
-        .with_double_sided(true);
-    let mut rng = Rng::new(9);
-    let leaf = |rng: &mut Rng, row: f32| {
-        let k = (rng.unit() * 3.999).floor();
-        let size = rng.range(0.05, 0.1);
-        kit::card_uv(
-            size * 0.8,
-            size,
-            [k * 0.25, row, k * 0.25 + 0.25, row + 0.5],
-        )
-    };
-    let mut litter = Batch::new();
-    let towards = dir(SLIT_ANGLE);
-    let across = dir(SLIT_ANGLE + FRAC_PI_2);
-    let mut placed = 0;
-    while placed < 300 {
-        // Thick under the slit and against the wall below it, thinning into the room.
-        let p = if placed % 4 == 0 {
-            wall_point(rng.range(0.0, TAU), rng.range(4.4, 4.92), 0.0)
-        } else {
-            let reach = 4.85 - rng.unit().powi(2) * 4.6;
-            towards * reach + across * (rng.jitter(1.0) + rng.jitter(1.0)) * (1.2 - reach * 0.1)
-        };
-        let radius = p.length();
-        let behind_desk = (0.28..1.05).contains(&p.z.atan2(p.x)) && radius > 4.1;
-        if radius > 4.93 || radius < 0.72 || STAIR.contains(p.x, p.z) || behind_desk {
-            continue;
-        }
-        placed += 1;
-        let mesh = leaf(&mut rng, 0.0);
-        litter.at(
-            &mesh,
-            p + Vec3::Y * (0.006 + rng.range(0.0, 0.012)),
-            Quat::from_rotation_y(rng.range(0.0, TAU))
-                * Quat::from_rotation_x(rng.jitter(0.22))
-                * Quat::from_rotation_z(rng.jitter(0.22)),
-        );
-    }
-    set.overlay(litter, material, "leaf-litter");
-
-    let mut ivy = Batch::new();
-    let mut stems = Batch::new();
-    for strand in 0..9 {
-        let mut a = SLIT_ANGLE + (strand as f32 - 4.0) * 0.045 + rng.jitter(0.02);
-        let length = rng.range(1.0, 2.6);
-        let mut y = 3.95;
-        let mut points = Vec::new();
-        while y > 3.95 - length {
-            // Over the ring girder and cornice, then flat down the wall.
-            let r = if y > 3.0 {
-                ROOM_RADIUS - 0.2
-            } else {
-                ROOM_RADIUS - 0.035
-            };
-            let at = wall_point(a, r, y);
-            points.push(at);
-            for side in [-1.0_f32, 1.0] {
-                if rng.unit() < 0.2 {
-                    continue;
-                }
-                let facing = (-dir(a)
-                    + Vec3::new(rng.jitter(0.5), rng.jitter(0.5), rng.jitter(0.5)))
-                .normalize();
-                let mesh = leaf(&mut rng, 0.5);
-                ivy.at(
-                    &mesh,
-                    at + dir(a + FRAC_PI_2) * (side * rng.range(0.03, 0.07)) - dir(a) * 0.012
-                        + Vec3::Y * rng.jitter(0.03),
-                    Quat::from_axis_angle(facing, rng.range(0.0, TAU)) * kit::upright(facing),
-                );
-            }
-            a += rng.jitter(0.012);
-            y -= 0.075;
-        }
-        if points.len() > 2 {
-            stems.at(
-                &kit::pipe(&points, 0.004, 4, false),
-                Vec3::ZERO,
-                Quat::IDENTITY,
-            );
-        }
-    }
-    set.overlay(ivy, material, "ivy");
-    set.detail(
-        stems,
-        StandardMaterial::from_hex(0x2b2418).with_roughness(0.9),
-        "ivy-stems",
     );
     Ok(())
 }
@@ -578,6 +480,5 @@ pub fn build(set: &mut Set<'_, '_>, scope: &Scope) -> BuildResult<()> {
     railing(set);
     services(set, scope);
     wayfinding(set)?;
-    clutter(set)?;
-    growth(set)
+    clutter(set)
 }

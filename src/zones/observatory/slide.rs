@@ -154,28 +154,32 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
     let sunlit = set
         .ctx
         .texture(&mut set.scene, "tubeglow.jpg", TexKind::Color)?;
-    let lit = StandardMaterial::new([1.0, 1.0, 1.0], 1.0, 1.0)
-        .with_emissive_map(sunlit)
-        .with_uv_scale(1.0 / (TAU * TUBE_RADIUS), 0.25)
-        .with_double_sided(true);
+    // Drawn unlit (a negative emissive strength): the colour is its brightness.
+    let lit = |glow: f32| {
+        StandardMaterial::new([glow, glow, glow], 0.0, 1.0)
+            .with_albedo_map(sunlit)
+            .with_emissive(-1.0)
+            .with_uv_scale(1.0 / (TAU * TUBE_RADIUS), 0.25)
+            .with_double_sided(true)
+    };
     let full = (0.0, TAU);
     for (span, glow) in [
         ((0.0, 0.2), 0.0),
-        ((0.2, 0.4), 0.42),
-        ((0.4, 0.62), 0.5),
-        ((0.62, 0.84), 0.4),
-        ((0.84, 1.0), 0.2),
+        ((0.2, 0.4), 1.0),
+        ((0.4, 0.62), 1.1),
+        ((0.62, 0.84), 0.7),
+        ((0.84, 1.0), 0.3),
     ] {
         let material = if glow > 0.0 {
             // Past the wall the evening sun is on the plastic: seen from inside it glows, with
             // the shadows of its supports and of leaves lying on it.
-            lit.with_emissive(glow)
+            lit(glow)
         } else {
             plastic
         };
         let node = set.scene.add(
             Mesh::new(
-                Geometry::custom(sweep(&path, span, TUBE_RADIUS, full, 40, true)),
+                Geometry::custom(sweep(&path, span, TUBE_RADIUS, full, 64, true)),
                 material,
             )
             .with_name("tube")
@@ -183,7 +187,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
         );
         set.probe_lit.push(node);
     }
-    // Outside the wall a sleeve keeps the moon off the inside of the tube (the shadow pass only
+    // Outside the wall a sleeve keeps the sun off the inside of the tube (the shadow pass only
     // sees faces turned to the light).
     let sleeve = set.scene.add(
         Mesh::new(
@@ -202,7 +206,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
     set.probe_lit.push(sleeve);
     let plug = set.scene.add(
         Mesh::new(
-            CylinderGeometry::new(TUBE_RADIUS + 0.1, TUBE_RADIUS + 0.1, 0.05, 24),
+            CylinderGeometry::new(TUBE_RADIUS + 0.1, TUBE_RADIUS + 0.1, 0.05, 64),
             StandardMaterial::from_hex(0x000000).with_roughness(1.0),
         )
         .with_name("tube-plug")
@@ -228,7 +232,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
                 (TUBE_RADIUS - 0.012, s + width),
                 (TUBE_RADIUS - 0.012, s),
             ],
-            48,
+            96,
         )
     };
     hoops.at(&hoop(LIP - 0.015, 0.05, 0.075), axis, turned);
@@ -253,7 +257,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
                 (TUBE_RADIUS - 0.012, -0.03),
                 (TUBE_RADIUS, -0.04),
             ],
-            40,
+            72,
         );
         hoops.at(&ring, at, Quat::from_rotation_arc(Vec3::Y, along));
     }
@@ -370,7 +374,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
         on_axis(LIP - 0.04),
         on_axis(2.6) - Vec3::Y * 1.2,
         0x58e8d0,
-        2.6,
+        4.2,
         1.4,
         1.4,
     ));

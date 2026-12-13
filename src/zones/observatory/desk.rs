@@ -195,7 +195,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
     let mut pin = |rect: [f32; 4], size: (f32, f32), at: (f32, f32), turn: f32, lift: f32| {
         let turned = Quat::from_axis_angle(face, turn) * hung;
         pinned.at(
-            &kit::card_uv(size.0, size.1, rect),
+            &kit::curled(size.0, size.1, rect, 0.012 + lift * 6.0, 1.2 + turn * 9.0),
             centre + hung * Vec3::new(at.0, 0.0125 + lift, at.1),
             turned,
         );
@@ -211,7 +211,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
     let mut papers = Batch::new();
     let mut lay = |rect: [f32; 4], size: (f32, f32), at: Vec3, turn: f32, lift: f32| {
         papers.at(
-            &kit::card_uv(size.0, size.1, rect),
+            &kit::curled(size.0, size.1, rect, 0.006 + lift * 4.0, turn * 7.0 + 0.8),
             at + Vec3::Y * (0.0015 + lift),
             Quat::from_rotation_y(turn),
         );
@@ -392,7 +392,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
         0.007,
         8,
     );
-    enamel.at(
+    dark.at(
         &kit::lathe(
             &[
                 (0.0, 0.004),
@@ -414,9 +414,10 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
     );
     set.detail(
         enamel,
-        set.mats
-            .iron
-            .with_color_hex(0x7fae8e)
+        // Green cased glass: lit from inside it glows.
+        StandardMaterial::new([0.03, 0.16, 0.07], 0.0, 0.28)
+            .with_emissive(0.12)
+            .with_clearcoat(0.6, 0.2)
             .with_double_sided(true),
         "desk-enamel",
     );
@@ -427,15 +428,15 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
     );
     set.overlay(
         glow,
-        StandardMaterial::from_hex(0xffc98a)
-            .with_emissive(6.0)
+        StandardMaterial::from_hex(0xffd29a)
+            .with_emissive(9.0)
             .with_double_sided(true),
         "lamp-glow",
     );
 
     // --- The stool, pushed back and left askew -----------------------------------------------------
     let mut stool = Batch::new();
-    let seat = wall_point(mid - 0.07, 3.62, 0.0);
+    let seat = wall_point(FROM + 0.1, 3.75, 0.0);
     stool.at(
         &kit::lathe(
             &[
