@@ -13,9 +13,11 @@ mod frame;
 mod geo;
 mod glass;
 mod outside;
+mod pond;
 mod props;
 mod shell;
 mod slides;
+mod vines;
 mod water;
 
 use relic::prelude::*;
@@ -135,6 +137,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     water::build(&mut gh)?;
     props::build(&mut gh)?;
     flora::build(&mut gh)?;
+    pond::build(&mut gh)?;
 
     let Gh {
         scene,
@@ -185,8 +188,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_fov(68.0),
         Shot::new(
             "reflection",
-            Vec3::new(-0.6, 0.42, -4.6),
-            Vec3::new(0.3, 2.6, 9.0),
+            Vec3::new(-0.6, 0.5, -3.75),
+            Vec3::new(0.3, 2.5, 9.0),
         )
         .with_fov(60.0),
         Shot::new(
@@ -202,7 +205,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         )
         .with_fov(70.0),
         Shot::new("exit", Vec3::new(2.4, 1.7, -7.4), mouth + Vec3::Y * 0.4).with_fov(58.0),
-        Shot::new("tower", Vec3::new(4.2, 1.6, 9.6), Vec3::new(-2.4, 4.2, 5.6)).with_fov(66.0),
+        Shot::new(
+            "sunside",
+            Vec3::new(1.9, 1.7, 3.2),
+            Vec3::new(8.5, 3.0, -8.0),
+        )
+        .with_fov(70.0),
     ];
 
     let stones = shell::stepping_stones();
@@ -214,11 +222,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(Vec3::new(1.7, 0.0, 13.4)),
         Step::LookAt(Vec3::new(-0.6, 3.4, -6.0)),
         Step::Shot("nave"),
-        Step::WalkTo(Vec3::new(4.0, 0.0, 9.6)),
-        Step::LookAt(Vec3::new(-2.6, 4.6, 5.9)),
-        Step::Shot("tower"),
         Step::WalkTo(Vec3::new(1.9, 0.0, 3.2)),
-        Step::WalkTo(Vec3::new(1.4, 0.0, -1.6)),
+        Step::LookAt(Vec3::new(8.5, 3.0, -8.0)),
+        Step::Shot("sunside"),
+        Step::WalkTo(Vec3::new(1.6, 0.0, -3.0)),
         Step::LookAt(Vec3::new(-1.4, 2.4, 5.4)),
         Step::Shot("pool"),
         Step::WalkTo(Vec3::new(0.4, 0.0, -2.9)),
