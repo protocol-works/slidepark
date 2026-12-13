@@ -14,6 +14,7 @@ mod app;
 mod assets;
 mod bake;
 mod game;
+mod hud_state;
 mod input;
 mod links;
 mod look;
