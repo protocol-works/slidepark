@@ -7,14 +7,12 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use relic::prelude::*;
 
 use super::super::meshkit::{Batch, add_batch, hash1};
-use super::shapes::{arched_wall, card, dome, ivy_run, lunette, vault};
-use super::{CINEMA, DEPOT, GREENHOUSE, OBSERVATORY};
+use super::shapes::{card, dome, ivy_run, lunette, vault};
+use super::{CINEMA, GREENHOUSE, Hour, OBSERVATORY};
 use crate::assets::uv;
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
 
-/// Half the length (along X) and half the width (along Z) of the depot, and its eaves height.
-pub(in super::super) const DEPOT_HALF: (f32, f32) = (20.0, 7.0);
 /// Radius of the observatory drum's outer face.
 pub(in super::super) const DRUM_RADIUS: f32 = 6.5;
 
@@ -372,195 +370,17 @@ fn cinema(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ivy: &mut Batch) -> BuildRe
     Ok(())
 }
 
-fn depot(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ivy: &mut Batch) -> BuildResult<()> {
-    let d = DEPOT;
-    let (half_x, half_z) = DEPOT_HALF;
-    let (eaves, ridge, thick) = (6.2_f32, 9.6_f32, 0.55_f32);
-    let brick = ctx.material(scene, "brick", 2.0)?;
-    let roof = ctx.material(scene, "roof_rust", 3.0)?.with_metallic(0.4);
-    let concrete = ctx.material(scene, "concrete", 2.0)?;
-    let glass = ctx
-        .material(scene, "glasshouse", 1.0)?
-        .with_uv_scale(0.5, 1.0 / 3.0)
-        .with_roughness(0.5);
-
-    let mut walls = Batch::new();
-    // Long walls.
-    for side in [-1.0_f32, 1.0] {
-        walls.cuboid(
-            d + Vec3::new(0.0, eaves * 0.5, side * (half_z - thick * 0.5)),
-            Vec3::new(half_x, eaves * 0.5, thick * 0.5),
-            Quat::IDENTITY,
-        );
-        // Buttresses between the windows.
-        for i in 0..=8 {
-            let x = -half_x + 2.0 * half_x * i as f32 / 8.0;
-            walls.cuboid(
-                d + Vec3::new(x, eaves * 0.5 - 0.3, side * (half_z + 0.12)),
-                Vec3::new(0.42, eaves * 0.5 - 0.3, 0.2),
-                Quat::IDENTITY,
-            );
-        }
-    }
-    // Gable ends: the west one has the doorway the tram leaves by.
-    for side in [-1.0_f32, 1.0] {
-        let at = d + Vec3::X * (side * half_x);
-        let door = if side < 0.0 {
-            (0.0, 2.3, 2.9)
-        } else {
-            (0.0, 0.0, 0.0)
-        };
-        arched_wall(
-            &mut walls,
-            at,
-            Vec3::Z * -side,
-            Vec3::X * side,
-            2.0 * half_z,
-            eaves,
-            door,
-            thick,
-        );
-        // The gable triangle with a round vent.
-        for z_side in [-1.0_f32, 1.0] {
-            for (offset, n) in [(0.0, side), (-thick * side, -side)] {
-                let p = |z: f32, y: f32| at + Vec3::new(offset, eaves + y, z_side * z);
-                walls.quad(
-                    [
-                        p(0.0, 0.0),
-                        p(half_z, 0.0),
-                        p(half_z * 0.02, ridge - eaves),
-                        p(0.0, ridge - eaves),
-                    ],
-                    [
-                        [half_z, ridge - eaves],
-                        [0.0, ridge - eaves],
-                        [half_z, 0.0],
-                        [half_z, 0.0],
-                    ],
-                    Vec3::X * n,
-                );
-            }
-        }
-    }
-    add_batch(scene, walls, brick, "depot-walls", true);
-
-    // The roof: two rusted pitches and three glazed lanterns along the ridge.
-    let mut sheets = Batch::new();
-    let pitch = ((ridge - eaves) / half_z).atan();
-    let slope_len = (half_z + 0.5) / pitch.cos();
-    for side in [-1.0_f32, 1.0] {
-        sheets.cuboid(
-            d + Vec3::new(
-                0.0,
-                (eaves + ridge) * 0.5 + 0.1,
-                side * (half_z + 0.5) * 0.5,
-            ),
-            Vec3::new(half_x + 0.6, 0.06, slope_len * 0.5),
-            Quat::from_rotation_x(side * pitch),
-        );
-    }
-    add_batch(scene, sheets, roof, "depot-roof", true);
-    let mut lanterns = Batch::new();
-    let mut curbs = Batch::new();
-    for i in 0..3 {
-        let x = -half_x + 7.0 + i as f32 * 13.0;
-        let at = d + Vec3::new(x, ridge + 0.1, 0.0);
-        curbs.cuboid(at, Vec3::new(4.6, 0.5, 2.3), Quat::IDENTITY);
-        for side in [-1.0_f32, 1.0] {
-            let p = |dx: f32, y: f32, z: f32| at + Vec3::new(dx, 0.5 + y, side * z);
-            lanterns.quad(
-                [
-                    p(-4.5, 0.0, 2.25),
-                    p(4.5, 0.0, 2.25),
-                    p(4.5, 1.3, 0.0),
-                    p(-4.5, 1.3, 0.0),
-                ],
-                [[0.0, 2.6], [9.0, 2.6], [9.0, 0.0], [0.0, 0.0]],
-                Vec3::new(0.0, 0.86, side * 0.5),
-            );
-        }
-    }
-    add_batch(scene, lanterns, glass, "depot-skylights", true);
-    add_batch(scene, curbs, roof, "depot-lantern-curbs", true);
-
-    // Arched windows along both sides.
-    let window = ctx
-        .assets
-        .texture("links/depot_window.jpg", TexKind::Color)?;
-    let window_material =
-        StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.8).with_albedo_map(register(scene, &window));
-    let mut windows = Batch::new();
-    for side in [-1.0_f32, 1.0] {
-        for i in 0..8 {
-            let x = -half_x + 2.5 + i as f32 * 5.0;
-            card(
-                &mut windows,
-                d + Vec3::new(x, 1.0, side * (half_z + 0.02)),
-                Vec3::Z * side,
-                3.4,
-                3.9,
-            );
-        }
-    }
-    add_batch(scene, windows, window_material, "depot-windows", false);
-
-    // What the tram sees before it leaves: a dim floor and the inside of the west bay, closed
-    // off from the rest of the shed.
-    let dim = |m: StandardMaterial, k: f32| {
-        let mut m = m;
-        m.color = [k, k, k];
-        m
-    };
-    let mut floor = Batch::new();
-    floor.append(
-        &uv::plane_m(2.0 * half_x - 1.0, 2.0 * half_z - 1.0),
-        Mat4::from_translation(d + Vec3::Y * 0.04),
-    );
-    add_batch(scene, floor, dim(concrete, 0.45), "depot-floor", false);
-    let mut lining = Batch::new();
-    lining.cuboid(
-        d + Vec3::new(-half_x + 21.0, eaves * 0.5 + 1.5, 0.0),
-        Vec3::new(0.3, eaves * 0.5 + 1.5, half_z - thick),
-        Quat::IDENTITY,
-    );
-    // A ceiling under the roof so no sky light reads on the rafters' side.
-    for side in [-1.0_f32, 1.0] {
-        lining.cuboid(
-            d + Vec3::new(0.0, (eaves + ridge) * 0.5 - 0.12, side * half_z * 0.5),
-            Vec3::new(half_x - 0.3, 0.05, slope_len * 0.5 - 0.3),
-            Quat::from_rotation_x(side * pitch),
-        );
-    }
-    add_batch(scene, lining, dim(brick, 0.22), "depot-lining", true);
-
-    let top = d + Vec3::new(0.0, eaves - 0.2, half_z + 0.34);
-    ivy_run(
-        ivy,
-        top - Vec3::X * 18.0,
-        top + Vec3::X * 4.0,
-        Vec3::Z,
-        6,
-        400,
-    );
-    let top = d + Vec3::new(0.0, eaves - 0.6, -half_z - 0.34);
-    ivy_run(
-        ivy,
-        top + Vec3::X * 18.0,
-        top - Vec3::X * 2.0,
-        Vec3::NEG_Z,
-        5,
-        410,
-    );
-    Ok(())
-}
-
 /// Adds the four buildings.
-pub(super) fn add_buildings(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
+pub(super) fn add_buildings(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    hour: &Hour,
+) -> BuildResult<()> {
     let mut ivy = Batch::new();
     observatory(scene, ctx, &mut ivy)?;
     greenhouse(scene, ctx, &mut ivy)?;
     cinema(scene, ctx, &mut ivy)?;
-    depot(scene, ctx, &mut ivy)?;
+    super::depot::add(scene, ctx, hour, &mut ivy)?;
     let leaves = ctx.assets.texture("links/ivy_albedo.png", TexKind::Color)?;
     let material = StandardMaterial::new([0.75, 0.8, 0.7], 0.0, 0.9)
         .with_albedo_map(register(scene, &leaves))

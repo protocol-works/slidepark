@@ -154,8 +154,11 @@ const SPECIES: [Species; 4] = [
 
 /// How densely trees stand at `(x, z)`: `0.0` is open ground, `1.0` closed forest.
 pub(super) fn woodland(x: f32, z: f32) -> f32 {
-    // The park itself is a long clearing down the spur; the valley floor is a wet meadow.
-    let park = smooth(58.0, 84.0, (x - 4.0).abs()).max(smooth(-14.0, -34.0, z));
+    // The park itself is a long clearing down the spur, open on the east as far as the tram
+    // line so the ride looks across it; the valley floor is a wet meadow.
+    let west = smooth(58.0, 84.0, (x - 4.0).abs());
+    let east = smooth(5.0, 24.0, x - terrain::track_east(z));
+    let park = if x > 4.0 { east } else { west }.max(smooth(-56.0, -74.0, z));
     let slope = if z < 204.0 { 0.1 + 0.9 * park } else { 1.0 };
     let meadow = 1.0 - 0.92 * smooth(196.0, 210.0, z) * smooth(272.0, 256.0, z);
     let clumps = 0.35 + 0.65 * smooth(0.3, 0.62, noise(x / 34.0, z / 34.0, 41));

@@ -14,7 +14,9 @@
 mod buildings;
 mod clear;
 mod cover;
+mod depot;
 mod flora;
+mod glass;
 mod lattice;
 mod portal;
 mod shapes;
@@ -24,6 +26,7 @@ mod terrain;
 use relic::prelude::*;
 
 pub(super) use clear::KeepClear;
+pub(super) use glass::{OldGlass, add_glass, old_glass};
 pub(super) use lattice::{add_mast, add_towers};
 pub(super) use sky::{DUSK, GOLDEN, Hour};
 pub(super) use terrain::{ground, track};
@@ -79,7 +82,7 @@ pub(super) fn hillside_scene(
             .with_receive_shadow(false),
     );
 
-    buildings::add_buildings(&mut scene, ctx)?;
+    buildings::add_buildings(&mut scene, ctx, hour)?;
     portal::add_portal(&mut scene, ctx)?;
     flora::add_flora(&mut scene, ctx, clear, hour)?;
     Ok(scene)
