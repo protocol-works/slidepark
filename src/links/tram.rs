@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 
 use relic::prelude::*;
 
-use super::hill::{self, DUSK, KeepClear};
+use super::hill::{self, GOLDEN, KeepClear};
 use super::meshkit::{Batch, add_batch, hash1};
 use super::rail::{Gaze, Rail, RideSpec};
 use super::{Link, RideMark, slides};
@@ -203,7 +203,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let tubes: Vec<&[Vec3]> = slides::rails().iter().map(Rail::points).collect();
     let mut scene = hill::hillside_scene(
         ctx,
-        &DUSK,
+        &GOLDEN,
         &KeepClear {
             tubes: &tubes,
             views: &views,
@@ -211,7 +211,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     )?;
     add_track(&mut scene, ctx)?;
     slides::add_slides_from_outside(&mut scene, ctx, None)?;
-    let car = car::add_car(&mut scene, ctx, &DUSK)?;
+    let car = car::add_car(&mut scene, ctx, &GOLDEN)?;
     let lights: Vec<(usize, Vec3)> = car
         .lights
         .iter()
@@ -240,9 +240,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     };
 
     // Dust in the car: the beams through the windows should show, the air outside less so.
-    let mut post = hill::outdoor_look(0.86, 0.022);
-    post.light_shafts.max_distance = 7.0;
-    post.light_shafts.density = 0.06;
+    let mut post = hill::outdoor_look(0.88, 1.0);
     post.ssao.enabled = true;
     post.ssao.radius = 0.4;
 

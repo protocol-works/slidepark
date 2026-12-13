@@ -373,7 +373,7 @@ fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
 
 /// The grade of the slide rides: light shafts through the trees and a little glow.
 fn slide_look() -> PostProcessConfig {
-    hill::outdoor_look(0.82, 0.07)
+    hill::outdoor_look(0.88, 1.0)
 }
 
 /// Observatory to greenhouse: teal, turning coral for the plunge through the roof.
