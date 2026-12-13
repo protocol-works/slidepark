@@ -1,43 +1,60 @@
-//! The three waterslides. Each is a hand-laid curve down the hillside with its own character,
-//! handed to the tube builder.
+//! The three waterslides. Each is a course laid out down the hillside with its own character
+//! (`slides/course.rs`), handed to the tube builder and stood on its steelwork
+//! (`slides/structure.rs`, `hill/lattice.rs`).
 //!
-//! 1. Observatory to greenhouse: out of the drum, a drop into a helix round a tower, and a
-//!    last open plunge onto the glasshouse roof. Teal, turning coral below the helix.
-//! 2. Greenhouse to cinema: long banked S-bends through the trees. Teal.
-//! 3. Cinema to depot: a corkscrew, then the fast straight run down into the valley. Coral.
+//! 1. Observatory to greenhouse: over the edge of the summit with the whole park below, a
+//!    helix hung from a mast high over the slope, and a plunge at the glasshouse roof. Teal,
+//!    turning coral where the tube closes for the roof.
+//! 2. Greenhouse to cinema: out of the west gable, back along the glass roof, long banked
+//!    bends across the hill and a hook round the back of the cinema. Teal.
+//! 3. Cinema to depot: a wide sweep over the meadow looking back at the cinema, then the fast
+//!    run down the valley at the depot's roof. Coral.
+//!
+//! Distances along a slide are in metres from its top.
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+mod course;
+pub(super) mod structure;
+
 use std::sync::LazyLock;
 
 use relic::prelude::*;
 
-use super::hill::{self, GOLDEN, KeepClear};
+use super::hill::{self, CINEMA, DEPOT, GOLDEN, GREENHOUSE, KeepClear, OBSERVATORY};
 use super::rail::{Gaze, Rail, RideSpec};
-use super::tube::{Form, Section, TubeStyle, Wear, add_far_tube, add_tube};
+use super::tube::{Form, Section, TubeStyle, Wear, add_far_tube, add_tube, sections};
 use super::{Link, RideMark};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
+use structure::{Frames, Trestles};
 
 /// Faded teal and coral gelcoat, sRGB.
 const TEAL: u32 = 0x45ae9c;
 const CORAL: u32 = 0xea7550;
 
-/// A stretch of a slide, in fractions of its length, built in a particular way.
-type Stretch = (f32, f32, Form);
+/// The flumes are banked for a rider at this speed (metres per second), up to this angle.
+const BANK_SPEED: f32 = 7.5;
+const BANK_LIMIT: f32 = 0.7;
+
+/// A review camera: name, eye, target (hill space) and vertical field of view in degrees.
+type View = (&'static str, [f32; 3], [f32; 3], f32);
 
 /// What distinguishes one slide from another.
 struct Slide {
     /// The centreline, top to bottom.
     points: fn() -> Vec<Vec3>,
-    /// Colour by fraction of the length.
+    /// Colour by distance.
     color: fn(f32) -> u32,
     /// Open and cracked stretches; everything else is closed.
-    stretches: &'static [Stretch],
-    /// Stretches (fractions) with no towers under them: the helix hangs off its mast.
-    no_towers: &'static [(f32, f32)],
-    /// Scripted glances.
-    gaze: &'static [Gaze],
+    stretches: &'static [(f32, f32, Form)],
+    /// The stretch that hangs from a mast instead of standing on towers, if any.
+    hung: Option<(f32, f32)>,
+    /// Catwalks: from, to, and the side (`1.0` right, `-1.0` left).
+    catwalks: &'static [(f32, f32, f32)],
+    /// Scripted glances: distance, radians to the left, radians up.
+    gaze: &'static [(f32, f32, f32)],
     /// Playthrough screenshots.
-    marks: &'static [RideMark],
+    marks: &'static [(f32, &'static str)],
+    /// Review cameras.
+    views: &'static [View],
     /// How its tube has aged.
     look: TubeLook,
 }
@@ -51,116 +68,39 @@ struct TubeLook {
     patches: f32,
 }
 
-/// Points on a helix about the vertical through `center` (`x`, `z`): from `from` to `to`
-/// radians (the angle of the position seen from the centre), descending from `y0` to `y1`.
-fn helix(center: (f32, f32), radius: f32, from: f32, to: f32, y0: f32, y1: f32) -> Vec<Vec3> {
-    let steps = ((to - from).abs() / (PI / 6.0)).ceil() as u32;
-    (0..=steps)
-        .map(|i| {
-            let t = i as f32 / steps as f32;
-            let a = from + (to - from) * t;
-            Vec3::new(
-                center.0 + radius * a.cos(),
-                y0 + (y1 - y0) * t,
-                center.1 + radius * a.sin(),
-            )
-        })
-        .collect()
-}
-
-fn observatory_points() -> Vec<Vec3> {
-    let mut p = vec![
-        Vec3::new(0.5, 65.2, 3.0),
-        Vec3::new(2.6, 65.1, 11.2),
-        Vec3::new(6.4, 63.8, 20.0),
-    ];
-    // One and a quarter turns round the mast, entered heading south on its west side.
-    p.extend(helix((17.0, 29.0), 7.0, PI, -1.5 * PI, 61.6, 54.6));
-    p.extend([
-        Vec3::new(24.6, 53.5, 37.4),
-        Vec3::new(30.6, 51.7, 42.6),
-        Vec3::new(33.8, 49.6, 47.6),
-        Vec3::new(34.0, 48.1, 52.0),
-        Vec3::new(34.0, 47.7, 58.5),
-    ]);
-    p
-}
-
-fn greenhouse_points() -> Vec<Vec3> {
-    vec![
-        Vec3::new(23.0, 45.6, 65.0),
-        Vec3::new(13.0, 45.5, 65.0),
-        Vec3::new(1.0, 44.9, 66.5),
-        Vec3::new(-10.0, 43.7, 71.5),
-        Vec3::new(-17.0, 42.3, 79.0),
-        Vec3::new(-13.5, 40.7, 86.5),
-        Vec3::new(-6.5, 39.1, 91.0),
-        Vec3::new(-6.0, 37.4, 97.0),
-        Vec3::new(-14.5, 35.2, 100.0),
-        Vec3::new(-21.2, 32.9, 103.5),
-        Vec3::new(-22.0, 30.6, 109.0),
-        Vec3::new(-22.0, 30.0, 116.5),
-    ]
-}
-
-fn cinema_points() -> Vec<Vec3> {
-    let mut p = vec![
-        Vec3::new(-19.0, 29.5, 120.0),
-        Vec3::new(-9.0, 29.4, 120.0),
-        Vec3::new(-1.0, 28.6, 122.0),
-        Vec3::new(5.5, 27.3, 128.0),
-        Vec3::new(10.2, 26.2, 136.0),
-    ];
-    // The corkscrew: entered heading east at its north point, left heading south at its east.
-    p.extend(helix((16.0, 146.0), 6.0, -FRAC_PI_2, TAU, 25.4, 20.1));
-    p.extend([
-        Vec3::new(22.6, 18.6, 152.0),
-        Vec3::new(25.0, 16.5, 160.0),
-        Vec3::new(28.0, 14.3, 169.0),
-        Vec3::new(29.8, 12.0, 176.0),
-        Vec3::new(30.0, 10.3, 181.0),
-        Vec3::new(30.0, 9.4, 189.0),
-    ]);
-    p
-}
-
-/// A glance: at `at` along the ride, look `yaw` left and `pitch` up.
-const fn glance(at: f32, yaw: f32, pitch: f32) -> Gaze {
-    Gaze { at, yaw, pitch }
-}
-
-const fn mark(at: f32, name: &'static str) -> RideMark {
-    RideMark { at, name }
-}
-
 const SLIDES: [Slide; 3] = [
-    // The newest of the three and the best kept: out of the dome into an open drop, half way
-    // round the helix under the sky, and an open plunge where the teal gives way to coral.
+    // The newest of the three and the best kept. Open from the drum to the glasshouse roof:
+    // there is the whole park to look at.
     Slide {
-        points: observatory_points,
-        color: |t| if t < 0.79 { TEAL } else { CORAL },
-        stretches: &[
-            (0.09, 0.2, Form::Open),
-            (0.3, 0.5, Form::Open),
-            (0.58, 0.61, Form::Cracked),
-            (0.7, 0.93, Form::Open),
-        ],
-        no_towers: &[(0.2, 0.72)],
+        points: course::observatory,
+        color: |s| if s < 110.0 { TEAL } else { CORAL },
+        stretches: &[(8.0, 110.0, Form::Open)],
+        hung: Some((37.5, 89.0)),
+        catwalks: &[(8.0, 22.0, -1.0)],
         gaze: &[
-            glance(0.07, 0.0, 0.0),
-            glance(0.13, -0.25, 0.08),
-            glance(0.21, 0.0, 0.0),
-            glance(0.3, 0.0, 0.0),
-            glance(0.4, 0.3, 0.06),
-            glance(0.5, 0.0, 0.0),
-            glance(0.7, 0.0, 0.0),
-            glance(0.77, -0.1, 0.1),
-            glance(0.93, 0.0, 0.0),
+            (6.0, 0.0, 0.0),
+            (13.5, 0.05, -0.12),
+            (26.0, 0.0, -0.1),
+            (38.0, 0.1, -0.05),
+            (71.5, 0.15, 0.0),
+            (86.0, 0.0, -0.05),
+            (99.0, -0.2, -0.1),
+            (110.0, 0.0, 0.0),
         ],
         marks: &[
-            mark(0.125, "first-drop"),
-            mark(0.4, "helix"),
-            mark(0.765, "open-plunge"),
+            (13.5, "over-the-edge"),
+            (71.5, "helix-over-the-valley"),
+            (99.0, "glasshouse-ahead"),
+        ],
+        views: &[
+            ("hillside", [-42.0, 62.0, 66.0], [10.0, 54.0, 36.0], 46.0),
+            ("mast", [-4.0, 51.5, 50.0], [11.0, 58.0, 34.0], 62.0),
+            (
+                "under-the-drop",
+                [27.0, 54.0, 25.0],
+                [12.0, 61.5, 22.0],
+                66.0,
+            ),
         ],
         look: TubeLook {
             wear: Wear::Clean,
@@ -170,26 +110,46 @@ const SLIDES: [Slide; 3] = [
             patches: 0.0,
         },
     },
-    // The one that runs across the evening sun: its west wall glows, the towers' shadows
-    // sweep over it, and where panels have gone the light comes in as hard beams.
+    // The one that runs across the evening sun, high over the meadow.
     Slide {
-        points: greenhouse_points,
+        points: course::greenhouse,
         color: |_| TEAL,
         stretches: &[
-            (0.25, 0.3, Form::Cracked),
-            (0.42, 0.68, Form::Open),
-            (0.76, 0.79, Form::Cracked),
+            (8.0, 50.0, Form::Open),
+            (57.0, 59.5, Form::Cracked),
+            (64.0, 164.0, Form::Open),
         ],
-        no_towers: &[],
+        hung: None,
+        catwalks: &[(35.0, 49.0, 1.0)],
         gaze: &[
-            glance(0.4, 0.0, 0.0),
-            glance(0.52, -0.15, 0.1),
-            glance(0.68, 0.0, 0.0),
+            (8.0, 0.0, 0.0),
+            (20.0, 0.3, -0.05),
+            (31.0, 0.45, 0.0),
+            (44.0, 0.4, 0.0),
+            (52.0, 0.0, 0.0),
+            (66.0, 0.0, -0.05),
+            (78.0, 0.15, -0.05),
+            (94.0, -0.3, 0.1),
+            (107.0, -0.9, 0.3),
+            (116.0, 0.25, 0.0),
+            (130.0, 0.1, 0.0),
+            (141.5, 0.35, 0.12),
+            (162.0, 0.0, 0.0),
         ],
         marks: &[
-            mark(0.13, "sun-through-the-wall"),
-            mark(0.235, "broken-panels"),
-            mark(0.53, "open-flume"),
+            (31.0, "along-the-glasshouse"),
+            (107.0, "the-park-above"),
+            (141.5, "round-the-cinema"),
+        ],
+        views: &[
+            ("hillside", [-34.0, 44.0, 150.0], [0.0, 40.0, 95.0], 50.0),
+            (
+                "glasshouse-turn",
+                [-8.0, 44.0, 86.0],
+                [12.0, 47.0, 70.0],
+                62.0,
+            ),
+            ("trestles", [10.0, 31.5, 113.0], [2.0, 38.0, 103.0], 66.0),
         ],
         look: TubeLook {
             wear: Wear::Worn,
@@ -199,29 +159,34 @@ const SLIDES: [Slide; 3] = [
             patches: 0.0,
         },
     },
-    // The oldest: crazed coral gelcoat patched with riveted plates through the corkscrew, and
-    // most of the run down to the valley open to the sky.
+    // The oldest: crazed coral gelcoat, patched, and open to the sky all the way down. Its
+    // steel stands tallest, out over the meadow below the cinema.
     Slide {
-        points: cinema_points,
+        points: course::cinema,
         color: |_| CORAL,
-        stretches: &[
-            (0.08, 0.2, Form::Open),
-            (0.4, 0.43, Form::Cracked),
-            (0.64, 0.94, Form::Open),
-        ],
-        no_towers: &[(0.24, 0.62)],
+        stretches: &[(8.0, 131.0, Form::Open)],
+        hung: None,
+        catwalks: &[(46.0, 60.0, -1.0), (96.0, 116.0, -1.0)],
         gaze: &[
-            glance(0.07, 0.0, 0.0),
-            glance(0.13, 0.15, 0.08),
-            glance(0.21, 0.0, 0.0),
-            glance(0.64, 0.0, 0.0),
-            glance(0.76, 0.06, 0.12),
-            glance(0.94, 0.0, 0.0),
+            (8.0, 0.0, 0.0),
+            (26.0, -0.2, -0.03),
+            (41.0, -0.45, 0.1),
+            (52.0, -0.5, 0.05),
+            (61.0, -0.1, 0.0),
+            (78.0, 0.25, -0.1),
+            (90.0, 0.05, -0.12),
+            (112.0, -0.12, -0.08),
+            (126.0, 0.0, 0.0),
         ],
         marks: &[
-            mark(0.13, "out-of-the-cinema"),
-            mark(0.375, "corkscrew"),
-            mark(0.77, "valley-run"),
+            (41.0, "cinema-front"),
+            (78.0, "down-to-the-depot"),
+            (112.0, "depot-roof"),
+        ],
+        views: &[
+            ("hillside", [-50.0, 26.0, 186.0], [-10.0, 22.0, 156.0], 50.0),
+            ("front", [-22.0, 19.5, 163.0], [-14.0, 28.0, 140.0], 62.0),
+            ("the-run", [0.0, 9.5, 192.0], [-12.0, 19.0, 173.0], 66.0),
         ],
         look: TubeLook {
             wear: Wear::Derelict,
@@ -236,25 +201,25 @@ const SLIDES: [Slide; 3] = [
 /// The rails of the three slides, in route order.
 pub(super) fn rails() -> &'static [Rail; 3] {
     static RAILS: LazyLock<[Rail; 3]> = LazyLock::new(|| {
-        SLIDES
-            .each_ref()
-            .map(|slide| Rail::from_curve(&CatmullRomCurve::new((slide.points)()), 0.3))
+        SLIDES.each_ref().map(|slide| {
+            Rail::from_curve(&CatmullRomCurve::new((slide.points)()), 0.3)
+                .banked(BANK_SPEED, BANK_LIMIT)
+        })
     });
     &RAILS
 }
 
-/// The section plan of slide `index` for a rail of `length`.
-fn plan(index: usize, length: f32) -> impl Fn(usize, f32) -> Section {
+/// The section plan of slide `index`.
+fn plan(index: usize) -> impl Fn(usize, f32) -> Section {
     let slide = &SLIDES[index];
     move |_, mid| {
-        let t = mid / length;
         let form = slide
             .stretches
             .iter()
-            .find(|(a, b, _)| t >= *a && t < *b)
+            .find(|(a, b, _)| mid >= *a && mid < *b)
             .map_or(Form::Closed, |s| s.2);
         Section {
-            color: (slide.color)(t),
+            color: (slide.color)(mid),
             form,
         }
     }
@@ -270,11 +235,24 @@ fn style(index: usize) -> TubeStyle {
         glow_warmth: look.glow_warmth,
         litter: look.litter,
         patches: look.patches,
+        radial_segments: 28,
+        section_len: 3.0,
         ..TubeStyle::default()
     }
 }
 
-/// Adds every slide except `hero` as seen from outside, with all their towers.
+/// Whether the ground at `(x, z)` is under one of the buildings, with a little to spare.
+fn built_on(x: f32, z: f32) -> bool {
+    let inside = |site: Vec3, half_x: f32, half_z: f32| {
+        (x - site.x).abs() < half_x + 1.0 && (z - site.z).abs() < half_z + 1.0
+    };
+    Vec2::new(x - OBSERVATORY.x, z - OBSERVATORY.z).length() < 8.0
+        || inside(GREENHOUSE, 15.0, 8.0)
+        || inside(CINEMA, 7.0, 11.0)
+        || inside(DEPOT, 20.0, 7.0)
+}
+
+/// Adds every slide except `hero` as seen from outside, and the steelwork under all of them.
 pub(super) fn add_slides_from_outside(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -282,34 +260,46 @@ pub(super) fn add_slides_from_outside(
 ) -> BuildResult<()> {
     let rails = rails();
     let all: Vec<&[Vec3]> = rails.iter().map(Rail::points).collect();
+    let mut frames = Frames::default();
     for (i, rail) in rails.iter().enumerate() {
-        let length = rail.length();
-        let style = style(i);
+        let (slide, style) = (&SLIDES[i], style(i));
         if hero != Some(i) {
-            add_far_tube(scene, ctx, rail, &style, &plan(i, length))?;
+            add_far_tube(scene, ctx, rail, &style, &plan(i))?;
         }
-        let skip: Vec<(f32, f32)> = SLIDES[i]
-            .no_towers
-            .iter()
-            .map(|(a, b)| (a * length, b * length))
+        // Steel stands under every joint that is out in the open.
+        let (count, step) = sections(rail, &style);
+        let joints: Vec<f32> = (0..=count)
+            .map(|k| k as f32 * step)
+            .filter(|s| {
+                let p = rail.position(*s);
+                *s > style.sleeve - 1.5
+                    && *s < rail.length() - style.sleeve + 1.5
+                    && !built_on(p.x, p.z)
+            })
             .collect();
-        hill::add_towers(
-            scene,
-            ctx,
-            rail.points(),
-            rail.spacing(),
-            7.2,
-            style.radius,
-            (style.sleeve + 2.5, length - style.sleeve - 1.0),
-            &skip,
-            &all,
-        )?;
-        // The helix hangs from arms off a central mast instead.
-        for (a, b) in &skip {
-            hill::add_mast(scene, ctx, rail, (*a, *b), style.radius)?;
+        let (Some(&first), Some(&last)) = (joints.first(), joints.last()) else {
+            continue;
+        };
+        frames.spine(rail, &joints, style.radius);
+        frames.ivy(rail, &joints, style.radius, 400 + i as u32);
+        for (from, to, side) in slide.catwalks {
+            frames.catwalk(rail, &joints, (*from, *to), *side, style.radius);
+        }
+        let hung: Vec<(f32, f32)> = slide.hung.into_iter().collect();
+        frames.towers(&Trestles {
+            rail,
+            every: 3.0 * step,
+            tube_radius: style.radius,
+            range: (first + step, last),
+            skip: &hung,
+            avoid: &all,
+            taken: &built_on,
+        });
+        if let Some(range) = slide.hung {
+            frames.mast(rail, range, &joints, style.radius);
         }
     }
-    Ok(())
+    frames.finish(scene, ctx)
 }
 
 fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
@@ -318,52 +308,35 @@ fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
     let rail = rails[index].clone();
     let length = rail.length();
     let style = style(index);
-    let sunward = Vec3::new(GOLDEN.sun_dir.x, 0.0, GOLDEN.sun_dir.z).normalize_or(Vec3::Z);
-    let above_ground = |p: Vec3, by: f32| Vec3::new(p.x, p.y.max(hill::ground(p.x, p.z) + by), p.z);
-    // Review cameras: the slide on the hillside, the mouth of the tube, and views from inside.
-    let at = |t: f32| rail.position(length * t);
-    let side = |t: f32| rail.frame(length * t).1;
-    let open = slide
-        .stretches
+    let shots: Vec<Shot> = slide
+        .views
         .iter()
-        .rev()
-        .find(|s| s.2 == Form::Open)
-        .map_or(0.5, |s| (s.0 + s.1) * 0.5);
-    let closed = slide.marks[0].at + 0.04;
-    let shots = vec![
-        // From the sunward side, so the slide is lit from behind the camera.
-        Shot::new(
-            "hillside",
-            above_ground(at(0.5) + sunward * 34.0 + Vec3::Y * 3.0, 3.2),
-            at(0.5) + Vec3::Y * 2.0,
-        )
-        .with_fov(50.0),
-        Shot::new(
-            "mouth",
-            at(0.0) + side(0.06) * 7.5 + Vec3::new(0.0, 0.8, 5.0) + rail.tangent(0.0) * 6.0,
-            at(0.16),
-        )
-        .with_fov(55.0),
-        Shot::new(
-            "inside",
-            at(closed) - Vec3::Y * 0.3,
-            at(closed) + rail.tangent(length * closed) * 5.0 - Vec3::Y * 0.3,
-        )
-        .with_fov(80.0),
-        Shot::new(
-            "flume",
-            at(open - 0.03) - Vec3::Y * 0.1,
-            at(open + 0.03) - Vec3::Y * 0.4,
-        )
-        .with_fov(78.0),
-        Shot::new(
-            "towers",
-            above_ground(at(open) - side(open) * 9.0 - Vec3::Y * 3.2, 1.5),
-            at(open + 0.05) + Vec3::Y * 0.5,
-        )
-        .with_fov(60.0),
-    ];
-    let views: Vec<(Vec3, Vec3)> = shots.iter().map(|s| (s.eye, s.target)).collect();
+        .map(|(name, eye, target, fov)| {
+            Shot::new(name, Vec3::from(*eye), Vec3::from(*target)).with_fov(*fov)
+        })
+        .collect();
+    // Nothing grows in front of a review camera, nor where the rider is looking when the
+    // playthrough takes its pictures.
+    let mut views: Vec<(Vec3, Vec3)> = shots.iter().map(|s| (s.eye, s.target)).collect();
+    let gaze: Vec<Gaze> = slide
+        .gaze
+        .iter()
+        .map(|(s, yaw, pitch)| Gaze {
+            at: s / length,
+            yaw: *yaw,
+            pitch: *pitch,
+        })
+        .collect();
+    for (s, _) in slide.marks {
+        let eye = rail.position(*s);
+        let ahead = (rail.position(s + 6.0) - eye).normalize_or(Vec3::Z);
+        let yaw = slide
+            .gaze
+            .iter()
+            .min_by(|a, b| (a.0 - s).abs().total_cmp(&(b.0 - s).abs()))
+            .map_or(0.0, |g| g.1);
+        views.push((eye, eye + Quat::from_rotation_y(yaw) * ahead * 10.0));
+    }
     let all: Vec<&[Vec3]> = rails.iter().map(Rail::points).collect();
     let mut scene = hill::hillside_scene(
         ctx,
@@ -375,15 +348,22 @@ fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
     )?;
     super::tram::add_track(&mut scene, ctx)?;
     add_slides_from_outside(&mut scene, ctx, Some(index))?;
-    add_tube(&mut scene, ctx, &rail, &style, &plan(index, length))?;
+    add_tube(&mut scene, ctx, &rail, &style, &plan(index))?;
 
     Ok(Link {
         scene,
         rail,
-        ride: RideSpec::slide(style.radius).with_gaze(slide.gaze),
+        ride: RideSpec::slide(style.radius).with_gaze(&gaze),
         post: slide_look(),
         shots,
-        marks: slide.marks.to_vec(),
+        marks: slide
+            .marks
+            .iter()
+            .map(|(s, name)| RideMark {
+                at: s / length,
+                name,
+            })
+            .collect(),
         carriage: None,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
@@ -396,17 +376,17 @@ fn slide_look() -> PostProcessConfig {
     hill::outdoor_look(0.82, 0.07)
 }
 
-/// Observatory to greenhouse: teal, turning coral below the helix.
+/// Observatory to greenhouse: teal, turning coral for the plunge through the roof.
 pub(super) fn observatory_to_greenhouse(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     build_slide(ctx, 0)
 }
 
-/// Greenhouse to cinema: teal S-bends through the trees.
+/// Greenhouse to cinema: teal, in long bends across the hill.
 pub(super) fn greenhouse_to_cinema(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     build_slide(ctx, 1)
 }
 
-/// Cinema to depot: the coral corkscrew and the run into the valley.
+/// Cinema to depot: coral, the sweep over the meadow and the run into the valley.
 pub(super) fn cinema_to_depot(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     build_slide(ctx, 2)
 }
@@ -414,7 +394,6 @@ pub(super) fn cinema_to_depot(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::links::hill::{CINEMA, DEPOT, GREENHOUSE, OBSERVATORY};
 
     #[test]
     fn every_slide_descends_and_clears_the_ground() {
@@ -460,6 +439,94 @@ mod tests {
                     assert!((*p - *q).length() > 2.3, "the tube crosses itself near {p}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_slides_keep_clear_of_one_another() {
+        let rails = rails();
+        for (i, a) in rails.iter().enumerate() {
+            for b in &rails[i + 1..] {
+                for p in a.points().iter().step_by(4) {
+                    for q in b.points().iter().step_by(4) {
+                        assert!((*p - *q).length() > 3.0, "two slides meet near {p}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_picture_is_taken_in_order_from_an_open_flume() {
+        for (slide, rail) in SLIDES.iter().zip(rails()) {
+            let mut last = 0.0;
+            for (s, name) in slide.marks {
+                assert!(
+                    *s > last && *s < rail.length() - 8.0,
+                    "{name} is out of order"
+                );
+                last = *s;
+                let open = slide
+                    .stretches
+                    .iter()
+                    .any(|(a, b, form)| *form == Form::Open && s > a && s < b);
+                assert!(open, "{name} is taken inside a closed tube");
+            }
+            assert!(slide.gaze.windows(2).all(|g| g[0].0 < g[1].0));
+            assert!(slide.gaze.len() <= 16);
+        }
+    }
+
+    #[test]
+    fn the_flumes_bank_into_their_bends_but_not_at_the_buildings() {
+        for rail in rails() {
+            let steepest = (0..rail.points().len())
+                .map(|i| rail.bank(i as f32 * 0.3).abs())
+                .fold(0.0, f32::max);
+            assert!(steepest > 0.4 && steepest <= BANK_LIMIT + 1e-3);
+            assert!(rail.bank(3.0).abs() < 0.01 && rail.bank(rail.length() - 3.0).abs() < 0.01);
+        }
+    }
+
+    /// Prints each course: `cargo test --release survey -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a survey for laying out the courses, not a check"]
+    fn survey() {
+        use crate::input::Input;
+        use crate::links::rail::Rider;
+        for (i, rail) in rails().iter().enumerate() {
+            let spec = RideSpec::slide(0.85);
+            let mut rider = Rider::new(&spec);
+            let (mut time, mut next) = (0.0_f32, 0.0_f32);
+            println!("slide {i}: {:.1} m", rail.length());
+            while !rider.finished(rail) && time < 120.0 {
+                if rider.s >= next {
+                    let p = rail.position(rider.s);
+                    let t = rail.tangent(rider.s);
+                    println!(
+                        "  s {:6.1}  t {:.3}  ({:6.1} {:5.1} {:6.1})  up {:5.1}  head {:6.1}  slope {:5.2}  radius {:6.1}  time {:5.1}  v {:4.1}",
+                        rider.s,
+                        rider.s / rail.length(),
+                        p.x,
+                        p.y,
+                        p.z,
+                        p.y - hill::ground(p.x, p.z),
+                        t.z.atan2(t.x).to_degrees(),
+                        -t.y,
+                        1.0 / rail.turn(rider.s),
+                        time,
+                        rider.speed,
+                    );
+                    next += 4.0;
+                }
+                rider.step(1.0 / 60.0, &Input::default(), rail, &spec);
+                time += 1.0 / 60.0;
+            }
+            let end = rail.position(rail.length());
+            println!(
+                "  end ({:.1} {:.1} {:.1}) after {time:.1} s",
+                end.x, end.y, end.z
+            );
         }
     }
 }
