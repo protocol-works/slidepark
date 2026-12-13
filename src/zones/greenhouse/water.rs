@@ -1,7 +1,6 @@
-//! The flood: one planar reflector at the water line, and thin translucent sheets a few
-//! millimetres above it that give the water its body (silted quarry tiles outside the pool,
-//! turquoise mosaic inside it). The reflector shows only the mirror image, so without the
-//! sheets the water would be black wherever it reflects little.
+//! The flood: one sheet of still water over the whole floor, which reflects the house and
+//! shows the quarry tiles and the pool's mosaic through a green, silty body, and a film of
+//! algae and duckweed a few millimetres above it outside the pool.
 
 use relic::prelude::*;
 
@@ -12,15 +11,37 @@ use super::geo::Builder;
 use super::shell::POOL;
 use super::{Gh, HALF_L, HALF_W, WATER_Y};
 
+/// Still water under glass: no wind, only a faint shiver crossing it, so the ironwork's
+/// reflection stays whole and only wavers. The flood is a hand deep and green with silt: the
+/// tiles show through it tinted, and the deep colour only takes over at a distance. The nave
+/// is the hero shot, so it reflects the house itself.
+fn surface() -> WaterSurface {
+    WaterSurface::lake()
+        .with_layer(
+            0,
+            WaveLayer::new(Vec2::new(1.0, 0.3), 3.2, 0.05).with_strength(0.22),
+        )
+        .with_layer(
+            1,
+            WaveLayer::new(Vec2::new(-0.4, 1.0), 1.1, 0.03).with_strength(0.14),
+        )
+        .with_distortion(0.4)
+        .with_colors_hex(0x9cb88e, 0x141c0e)
+        .with_clarity(0.25)
+        .with_shore_softness(0.03)
+        .with_reflectivity(0.06)
+        .with_roughness(0.06)
+        .with_planar_reflection(true)
+        .with_resolution_scale(0.75)
+}
+
 /// Builds the water.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
-    gh.scene.add_reflector(
-        Reflector::new(2.0 * HALF_W, 2.0 * HALF_L)
+    gh.scene.add_water(
+        Water::new(2.0 * HALF_W, 2.0 * HALF_L)
             .with_name("water")
             .with_position(Vec3::new(0.0, WATER_Y, 0.0))
-            .with_color_hex(0xdfe8d4)
-            .with_reflectivity(0.3)
-            .with_resolution_scale(0.75),
+            .with_surface(surface()),
     );
 
     let y = WATER_Y + 0.006;
@@ -37,7 +58,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             Vec3::Y,
         );
     };
-    // The flood is green with silt and algae: a film over the mirror that takes the sun and
+    // The flood is green with silt and algae: a film on the water that takes the sun and
     // the shadow of the ironwork, with rafts of duckweed. In four strips around the pool.
     let mut silt = Builder::new();
     let s = 1.0 / 16.0;
@@ -45,10 +66,6 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     sheet(&mut silt, -HALF_W, POOL.max.y, HALF_W, HALF_L, s);
     sheet(&mut silt, -HALF_W, POOL.min.y, POOL.min.x, POOL.max.y, s);
     sheet(&mut silt, POOL.max.x, POOL.min.y, HALF_W, POOL.max.y, s);
-    let mut pool = Builder::new();
-    sheet(
-        &mut pool, POOL.min.x, POOL.min.y, POOL.max.x, POOL.max.y, 1.0,
-    );
 
     let murk_map = gh.ctx.texture(&mut gh.scene, "murk.png", TexKind::Color)?;
     let murk = StandardMaterial::from_hex(0xffffff)
@@ -56,18 +73,12 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         .with_roughness(0.5)
         .with_blend_mode(BlendMode::Alpha)
         .with_depth_write(false);
-    // The pool holds clearer water: a faint green veil over its mosaic.
-    let tiles = StandardMaterial::from_hex(0x4f8f78)
-        .with_roughness(1.0)
-        .transparent(0.24);
-    for (name, builder, material) in [("water-silt", silt, murk), ("water-pool", pool, tiles)] {
-        for mesh in builder.finish() {
-            gh.scene.add(
-                Mesh::new(Geometry::custom(mesh), material)
-                    .with_name(name)
-                    .with_cast_shadow(false),
-            );
-        }
+    for mesh in silt.finish() {
+        gh.scene.add(
+            Mesh::new(Geometry::custom(mesh), murk)
+                .with_name("water-silt")
+                .with_cast_shadow(false),
+        );
     }
 
     Ok(())
