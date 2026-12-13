@@ -28,7 +28,6 @@ mod meadow;
 mod paths;
 mod portal;
 mod props;
-mod ridges;
 mod rocks;
 mod shapes;
 mod sky;

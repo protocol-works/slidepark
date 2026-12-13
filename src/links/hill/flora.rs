@@ -114,7 +114,7 @@ fn sites(clear: &KeepClear<'_>, camera: &Field, sun: Vec3) -> Vec<Site> {
             // Where the woods are drawn as one canopy no tree is drawn singly, but along its
             // edge they stand shoulder to shoulder in front of it.
             let shell = super::canopy::closed(camera, x, z);
-            let rim = shell > 0.04 && shell < 0.9 && woodland(x, z) > 0.2;
+            let rim = shell > 0.3 && shell < 0.9 && woodland(x, z) > 0.2;
             if shell >= 0.9
                 || (!rim && hash2(i, k, 53) > (woodland(x, z) * closed).min(0.97))
                 || terrain::terrace_weight(x, z) > 0.04
@@ -290,7 +290,7 @@ pub(super) fn add_flora(
                 yaw: site.yaw,
                 width: site.height,
                 height: site.height,
-                tint: site.tint.map(|c| c * 0.55),
+                tint: site.tint.map(|c| c * 0.4),
             });
         }
     }
@@ -313,7 +313,6 @@ pub(super) fn add_flora(
     add_distant(scene, ctx, &distant)?;
     add_bushes(scene, clear, &camera, &leaf);
     super::canopy::add_canopy(scene, ctx, &camera)?;
-    super::ridges::add_ridges(scene, ctx)?;
     super::rocks::add_rocks(scene, ctx, clear)?;
     Ok(())
 }
@@ -331,7 +330,7 @@ fn add_distant(
     ctx: &mut BuildCtx<'_>,
     distant: &[Vec<Plant>; 4],
 ) -> BuildResult<()> {
-    let far = veg::atlas(scene, ctx, "veg_far_atlas", (1, 1), 0.07)?;
+    let far = veg::atlas(scene, ctx, "veg_far_atlas", (1, 1), 0.0)?;
     for (kind, plants) in distant.iter().enumerate() {
         let (left, width) = FAR_CELLS[kind];
         let uv = [

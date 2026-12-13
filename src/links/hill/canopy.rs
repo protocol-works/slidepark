@@ -115,7 +115,7 @@ pub(super) fn add_canopy(
     let mut hills = terrain::far_hills();
     for v in &mut hills.vertices {
         let (x, z) = (v.pos[0], v.pos[2]);
-        v.pos[1] += 5.0 + 5.0 * noise(x / 19.0, z / 19.0, 144);
+        v.pos[1] += 4.0 + 9.0 * noise(x / 23.0, z / 23.0, 144);
         v.uv = [x / (TILE * 1.6), z / (TILE * 1.6)];
         v.normal = (Vec3::from(v.normal) + Vec3::Y * 0.6)
             .normalize()

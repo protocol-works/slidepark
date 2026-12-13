@@ -1,7 +1,7 @@
 """Draws the hillside's vegetation: leaf sprays and boughs, meadow plants, whole distant trees
-and the tree line of the far ridges.
+and closed forest canopy seen from above.
 
-    python3 assets/links/tools/veg_textures.py assets/links [leaf meadow far treeline forest bark gravel]
+    python3 assets/links/tools/veg_textures.py assets/links [leaf meadow far forest bark gravel]
 
 Everything is drawn leaf by leaf and blade by blade from seeded random numbers; nothing is
 downloaded. Colour is spread under the transparent parts of every image so that filtering never
@@ -759,8 +759,8 @@ def forest():
     height = height * (1 + 0.3 * wrap_noise(9, 56)) + 0.05 * wrap_noise(2.5, 57)
     gx = np.roll(height, -1, 1) - np.roll(height, 1, 1)
     gy = np.roll(height, -1, 0) - np.roll(height, 1, 0)
-    lit = np.clip(0.62 + 20 * (0.66 * gx - 0.751 * gy), 0.36, 1.5)
-    gap = np.clip(gaussian_filter(height, 6, mode="wrap") * 2.0 + 0.1, 0.42, 1)
+    lit = np.clip(0.62 + 11 * (0.66 * gx - 0.751 * gy), 0.46, 1.05)
+    gap = np.clip(gaussian_filter(height, 6, mode="wrap") * 2.0 + 0.1, 0.62, 1)
     filled = colour.sum(2) > 0
     colour[~filled] = (30, 40, 24)
     colour = gaussian_filter(colour, (1.2, 1.2, 0), mode="wrap")
@@ -780,48 +780,6 @@ def far_atlas():
         atlas.paste(bleed(whole_tree(w, 1024, 300 + i * 7, kind)), (x, 0))
     atlas.save(os.path.join(OUT, "veg_far_atlas.png"), optimize=True)
     return atlas
-
-
-def treeline():
-    """The edge of a wood seen from far off, repeating sideways: crowns against the sky above
-    a closed wall of leaves."""
-    rng = np.random.default_rng(77)
-    w, h = 2048, 256
-    far = Image.open(os.path.join(OUT, "veg_far_atlas.png"))
-    strip = Image.new("RGBA", (w * 2, h), (0, 0, 0, 0))
-    trees = []
-    for i in range(64):
-        kind = rng.choice(4, p=[0.34, 0.14, 0.4, 0.12])
-        trees.append((rng.random(), (i + rng.random()) / 64 * w, kind))
-    trees.sort()
-    for depth, x, kind in trees:
-        _, cx, cw = FAR_CELLS[kind]
-        th = int(h * (0.62 + 0.36 * rng.random()) * (1.0 if kind != 3 else 0.6))
-        tw = int(th * cw / 1024 * 1.2)
-        im = far.crop((cx, 0, cx + cw, 1024)).resize((tw, th), Image.LANCZOS)
-        im = tinted(im, 0.55 + 0.5 * depth)
-        for off in (0, w):
-            strip.alpha_composite(im, (int(x - tw / 2) % w + off - (w if int(x - tw / 2) % w + tw > w and off == w else 0) * 0, h - th + 4))
-    # Wrap what ran off the right edge back onto the left.
-    a = np.asarray(strip).astype(np.float32)
-    left, right = a[:, :w], a[:, w:]
-    al = right[..., 3:4] / 255
-    left[..., :3] = right[..., :3] * al + left[..., :3] * (1 - al)
-    left[..., 3] = np.maximum(left[..., 3], right[..., 3])
-    # Below the crowns the wood is closed.
-    yy = np.linspace(0, 1, h)[:, None]
-    wall = np.clip((yy - 0.52) * 5, 0, 1)
-    dark = np.array([34, 48, 30], np.float32)
-    n = gaussian_filter(rng.normal(0, 1, (h, w)), 3, mode="wrap")
-    fill = dark[None, None] * (1 + 0.5 * n[..., None] / (np.abs(n).max()))
-    a0 = left[..., 3:4] / 255
-    left[..., :3] = left[..., :3] * a0 + fill * (1 - a0)
-    left[..., 3] = np.maximum(left[..., 3], wall * 255)
-    # From this far the haze has taken the contrast out of it: one dark mass of leaves.
-    mean = np.array([52, 66, 40], np.float32)
-    left[..., :3] = mean + 0.4 * (left[..., :3] * 0.62 - mean)
-    Image.fromarray(np.clip(left, 0, 255).astype(np.uint8)).save(os.path.join(OUT, "veg_treeline.png"), optimize=True)
-
 
 
 def bark_atlas():
@@ -885,8 +843,6 @@ if __name__ == "__main__":
         meadow_atlas()
     if want("far"):
         far_atlas()
-    if want("treeline"):
-        treeline()
     if want("forest"):
         forest()
     if want("bark"):
