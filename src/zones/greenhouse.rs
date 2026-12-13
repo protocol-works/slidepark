@@ -110,14 +110,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0xd9c6a0);
     let sun = sun_direction();
     // Sky light through the glass: baked with occlusion, then switched off.
-    scene.hemisphere_light = Some(HemisphereLight::new(0xb9cfe8, 0x4a4a30, 0.85));
+    scene.hemisphere_light = Some(HemisphereLight::new(0x9db8e6, 0x4a4a30, 0.6));
     // The sun stays a runtime light: its shadow map forms the shafts and the dappled floor.
-    scene.directional_light = DirectionalLight::new(sun, 5.5)
-        .with_color_hex(0xffc98a)
+    scene.directional_light = DirectionalLight::new(sun, 7.5)
+        .with_color_hex(0xffb56e)
         .with_cast_shadow(true)
         .with_shadow_bias(0.002)
         .with_csm(3, 42.0);
-    scene.fog = Some(Fog::new(0xe8d2a8, 6.0, 190.0));
+    scene.fog = Some(Fog::new(0xe2bf8e, 8.0, 230.0));
 
     let mut gh = Gh {
         ctx,
@@ -158,7 +158,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     zone.post = look::with_contact_shadows(look::with_shafts(
         look::base().with_exposure(1.0),
-        0.32,
+        0.24,
         0.02,
     ));
 
@@ -188,18 +188,26 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(-5.6, 2.9, -9.2),
         )
         .with_fov(50.0),
-        Shot::new("roof", Vec3::new(1.2, 1.5, 2.6), Vec3::new(-1.4, 9.5, 5.0)).with_fov(75.0),
+        Shot::new(
+            "back",
+            Vec3::new(0.0, 1.7, -11.2),
+            Vec3::new(-0.9, 3.4, 3.0),
+        )
+        .with_fov(70.0),
         Shot::new("exit", Vec3::new(2.4, 1.7, -7.4), mouth + Vec3::Y * 0.4).with_fov(58.0),
         Shot::new("tower", Vec3::new(4.2, 1.6, 9.6), Vec3::new(-2.4, 4.2, 5.6)).with_fov(66.0),
     ];
 
     let stones = shell::stepping_stones();
+    // Out of the pool and up to the near gable for the long view, back past the slide, then
+    // along the stones to the exit.
     let mut script = vec![
-        Step::Wait(0.6),
-        Step::LookAt(Vec3::new(-0.6, 3.6, -9.0)),
-        Step::Shot("arrive"),
-        Step::LookAt(Vec3::new(-2.4, 6.5, 5.5)),
-        Step::Shot("slide-above"),
+        Step::Wait(0.4),
+        Step::WalkTo(Vec3::new(1.75, 0.0, 1.9)),
+        Step::WalkTo(Vec3::new(1.7, 0.0, 13.4)),
+        Step::LookAt(Vec3::new(-0.6, 3.4, -6.0)),
+        Step::Shot("nave"),
+        Step::WalkTo(Vec3::new(1.9, 0.0, 3.2)),
         Step::WalkTo(Vec3::new(1.4, 0.0, -1.6)),
         Step::LookAt(Vec3::new(-1.4, 2.4, 5.4)),
         Step::Shot("pool"),
@@ -210,17 +218,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     ];
     for (i, stone) in stones.iter().enumerate() {
         script.push(Step::WalkTo(*stone));
-        if i == 3 {
-            script.push(Step::LookAt(Vec3::new(0.5, 8.6, -6.0)));
-            script.push(Step::Shot("vault"));
-            script.push(Step::LookAt(mouth));
+        if i == 2 {
+            script.push(Step::LookAt(mouth + Vec3::Y * 0.9));
             script.push(Step::Shot("stones"));
         }
     }
     script.extend([
         Step::WalkTo(Vec3::new(0.0, 0.0, -11.2)),
-        Step::LookAt(mouth),
-        Step::Shot("exit-mouth"),
+        Step::LookAt(Vec3::new(-0.9, 3.4, 3.0)),
+        Step::Shot("back"),
         Step::WalkTo(Vec3::new(0.0, 0.0, -12.1)),
         Step::WalkTo(zone.exit.trigger_center),
     ]);

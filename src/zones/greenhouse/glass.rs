@@ -23,74 +23,79 @@ use super::{
 /// What became of a pane.
 enum Fate {
     Gone,
-    Clear(usize),
-    Fogged(usize),
+    Clear,
+    Blind,
 }
 
 /// Sorts panes into meshes by how they are drawn and how much sun is behind them.
 struct Panes {
     clear: Builder,
-    fogged_sun: Builder,
-    fogged_shade: Builder,
+    blind_sun: Builder,
+    blind_shade: Builder,
     rng: Rng,
     sun: Vec3,
 }
 
 impl Panes {
-    /// Decides a pane's fate from where it is: dirt gathers low down and in drifts, and panes
-    /// go missing in clusters.
-    fn fate(&mut self, center: Vec3, dirt: f32, loss: f32) -> Fate {
+    /// Decides a pane's fate from where it is. Most glass is still there and still clear under
+    /// its dirt; the old whitewash survives in drifts, low down; panes go missing in clusters.
+    fn fate(&mut self, center: Vec3, normal: Vec3, dirt: f32, loss: f32) -> Fate {
         let (hole, hole_r) = roof_hole();
         let from_hole = (center - hole).length();
         if from_hole < hole_r {
             return Fate::Gone;
         }
         let drift = noise2(
-            center.x * 0.2 + center.y * 0.16,
-            center.z * 0.2 + center.y * 0.13,
+            center.x * 0.23 + center.y * 0.31,
+            center.z * 0.23 + center.y * 0.17,
         );
         let patch = noise2(
-            center.z * 0.11 + 40.0,
-            center.x * 0.13 + center.y * 0.09 + 7.0,
+            center.z * 0.14 + 40.0,
+            center.x * 0.16 + center.y * 0.12 + 7.0,
         );
         let near_hole = (1.0 - (from_hole - hole_r) / 2.5).clamp(0.0, 1.0);
-        if self.rng.f() < loss * (0.3 + 2.4 * (patch - 0.45).max(0.0)) + near_hole * 0.7 {
+        if self.rng.f() < loss * (0.4 + 3.2 * (patch - 0.5).max(0.0)) + near_hole * 0.7 {
             return Fate::Gone;
         }
-        // Fogged panes come in drifts rather than as a checkerboard.
-        let threshold = 0.5 + (0.5 - dirt) * 0.7;
-        if drift + self.rng.jitter(0.05) > threshold {
-            Fate::Fogged(8 + self.rng.index(8))
+        // Whitewash went on the roof, against the sun; little of it on the upright glass.
+        let upright = if normal.y.abs() < 0.3 { 0.1 } else { 0.0 };
+        if drift + self.rng.jitter(0.04) > 0.74 + upright - (dirt - 0.4) * 0.3 {
+            Fate::Blind
         } else {
-            // Broken cells are rarer than the rest.
-            let cell = if self.rng.chance(0.07 + near_hole * 0.5) {
-                4 + self.rng.index(2)
-            } else {
-                [0, 1, 2, 3, 6, 7, 0, 1, 0, 1][self.rng.index(10)]
-            };
-            Fate::Clear(cell)
+            Fate::Clear
         }
     }
 
     /// Adds the pane with corners `p` (in order around its edge) facing `normal`.
     fn pane(&mut self, p: [Vec3; 4], normal: Vec3, dirt: f32, loss: f32) {
         let center = (p[0] + p[1] + p[2] + p[3]) * 0.25;
-        let (cell, target) = match self.fate(center, dirt, loss) {
+        let target = match self.fate(center, normal, dirt, loss) {
             Fate::Gone => return,
-            Fate::Clear(cell) => (cell, &mut self.clear),
-            Fate::Fogged(cell) if normal.dot(self.sun) > 0.2 => (cell, &mut self.fogged_sun),
-            Fate::Fogged(cell) => (cell, &mut self.fogged_shade),
+            Fate::Clear => &mut self.clear,
+            Fate::Blind if normal.dot(self.sun) > 0.2 => &mut self.blind_sun,
+            Fate::Blind => &mut self.blind_shade,
         };
-        let (cx, cy) = ((cell % 4) as f32, (cell / 4) as f32);
-        let (u0, u1) = if self.rng.chance(0.5) {
-            (0.01, 0.24)
+        // Neighbours along a row take neighbouring cells of the atlas, whose dirt runs on from
+        // one cell to the next; each row starts somewhere of its own.
+        let along = if normal.z.abs() > 0.7 {
+            center.x
         } else {
-            (0.24, 0.01)
+            center.z
         };
-        let uv = |u: f32, v: f32| Vec2::new(cx * 0.25 + u, cy * 0.25 + v);
+        let row = (center.y * 9.0).round() + if center.x > 0.0 { 31.0 } else { 0.0 };
+        let pick = noise2(row * 7.31, normal.z * 3.0 + 1.7);
+        let cx = ((along / PANE).floor() as i32 + (pick * 97.0) as i32).rem_euclid(8) as f32;
+        let cy = ((pick * 811.0) as i32).rem_euclid(8) as f32;
+        // The bottom of a cell, where the algae grows, goes to the pane's lower edge.
+        let (lo, hi) = if p[0].y + p[1].y <= p[2].y + p[3].y {
+            (0.994, 0.006)
+        } else {
+            (0.006, 0.994)
+        };
+        let uv = |u: f32, v: f32| Vec2::new((cx + u) / 8.0, (cy + v) / 8.0);
         target.quad(
             p,
-            [uv(u0, 0.24), uv(u1, 0.24), uv(u1, 0.01), uv(u0, 0.01)],
+            [uv(0.006, lo), uv(0.994, lo), uv(0.994, hi), uv(0.006, hi)],
             normal,
         );
     }
@@ -101,8 +106,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let sun = sun_direction();
     let mut panes = Panes {
         clear: Builder::new(),
-        fogged_sun: Builder::new(),
-        fogged_shade: Builder::new(),
+        blind_sun: Builder::new(),
+        blind_shade: Builder::new(),
         rng: Rng::new(4242),
         sun,
     };
@@ -244,17 +249,19 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         }
     }
 
-    let atlas = gh.ctx.texture(&mut gh.scene, "glass.png", TexKind::Color)?;
-    let glass = StandardMaterial::from_hex(0xffffff)
-        .with_albedo_map(atlas)
-        .with_emissive_map(atlas)
-        .with_roughness(0.35)
-        .with_double_sided(true);
-    // Seen from inside, every pane has the sky behind it: the glow stands in for that light.
-    let clear = glass
+    // Clear glass under decades of dirt: the film, the rain runs and the algae are the
+    // texture's alpha, and everything else is the hillside and the sky seen through it.
+    let grime = gh
+        .ctx
+        .texture(&mut gh.scene, "glass_clear.png", TexKind::Color)?;
+    let clear = StandardMaterial::from_hex(0xffffff)
+        .with_albedo_map(grime)
+        .with_emissive_map(grime)
+        .with_emissive(0.3)
+        .with_roughness(0.18)
+        .with_double_sided(true)
         .with_blend_mode(BlendMode::Alpha)
-        .with_depth_write(false)
-        .with_emissive(1.0);
+        .with_depth_write(false);
     for mesh in panes.clear.finish() {
         gh.scene.add(
             Mesh::new(Geometry::custom(mesh), clear)
@@ -262,16 +269,26 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 .with_cast_shadow(false),
         );
     }
+    // Whitewashed panes pass no view, only light: they glow with what is behind them and
+    // throw the shadows that break the sun into shafts.
+    let wash = gh
+        .ctx
+        .texture(&mut gh.scene, "glass_frost.jpg", TexKind::Color)?;
+    let blind = StandardMaterial::from_hex(0xffffff)
+        .with_albedo_map(wash)
+        .with_emissive_map(wash)
+        .with_roughness(0.6)
+        .with_double_sided(true);
     gh.add_probe_lit(
-        "glass-fogged-sun",
-        panes.fogged_sun.finish(),
-        glass.with_emissive(2.3).with_color_hex(0xfff0d8),
+        "glass-blind-sun",
+        panes.blind_sun.finish(),
+        blind.with_emissive(2.2).with_color_hex(0xffe2b0),
         true,
     );
     gh.add_probe_lit(
-        "glass-fogged",
-        panes.fogged_shade.finish(),
-        glass.with_emissive(1.05),
+        "glass-blind",
+        panes.blind_shade.finish(),
+        blind.with_emissive(0.4).with_color_hex(0xe2dcc6),
         true,
     );
     Ok(())

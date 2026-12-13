@@ -351,11 +351,11 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         iron.beam(a, c, 0.036, 0.05, Vec3::Y);
     }
     let cell = |b: &mut Builder, corners: [Vec3; 4], cell: usize| {
-        let (cx, cy) = ((cell % 4) as f32 * 0.25, (cell / 4) as f32 * 0.25);
+        let (cx, cy) = ((cell % 8) as f32 / 8.0, (cell / 8) as f32 / 8.0);
         b.card(
             corners,
-            Vec2::new(cx + 0.01, cy + 0.24),
-            Vec2::new(cx + 0.24, cy + 0.01),
+            Vec2::new(cx + 0.002, cy + 0.123),
+            Vec2::new(cx + 0.123, cy + 0.002),
         );
     };
     for (at, yaw, tilt, kind) in [
@@ -503,34 +503,6 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             Vec2::new(rng.range(0.3, 0.8), rng.range(0.25, 0.4)),
         );
     }
-    for _ in 0..14 {
-        let at = Vec3::new(
-            rng.range(-2.9, 2.9),
-            PLATFORM_Y,
-            rng.range(-HALF_L + 0.2, pz - 0.2),
-        );
-        if at.x.abs() < 1.2 && rng.chance(0.8) {
-            continue;
-        }
-        moss_patch(
-            &mut moss,
-            rng.range(0.0, TAU),
-            at,
-            Vec2::splat(rng.range(0.4, 1.0)),
-        );
-    }
-    for (top, z) in [(0.36, -11.69), (0.68, -12.06)] {
-        for _ in 0..3 {
-            let at = Vec3::new(rng.range(-1.2, 1.2), top, z + rng.jitter(0.08));
-            moss_patch(
-                &mut moss,
-                rng.range(0.0, TAU),
-                at,
-                Vec2::new(rng.range(0.3, 0.6), 0.28),
-            );
-        }
-    }
-
     // A round arch of the same ironwork over the steps, for the eye to pass under.
     let gate = arc(
         Vec3::new(0.0, PLATFORM_Y + 1.06, pz + 0.06),
@@ -572,7 +544,9 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
 
     let tide_map = gh.ctx.texture(&mut gh.scene, "tide.png", TexKind::Color)?;
     let moss_map = gh.ctx.texture(&mut gh.scene, "moss.png", TexKind::Color)?;
-    let glass_map = gh.ctx.texture(&mut gh.scene, "glass.png", TexKind::Color)?;
+    let glass_map = gh
+        .ctx
+        .texture(&mut gh.scene, "glass_clear.png", TexKind::Color)?;
     let decal = |map| {
         StandardMaterial::from_hex(0xffffff)
             .with_albedo_map(map)

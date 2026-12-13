@@ -129,6 +129,15 @@ fn open_water(x: f32, z: f32, clearance: f32) -> bool {
         .any(|s| (s.x - x).abs() < 0.5 + c && (s.z - z).abs() < 0.45 + c)
 }
 
+/// A leaf material that also glows a little in its own colours, for leaves lying on dark
+/// water where the irradiance volume gives them next to nothing.
+fn lit(material: StandardMaterial, strength: f32) -> StandardMaterial {
+    match material.albedo_map {
+        Some(map) => material.with_emissive_map(map).with_emissive(strength),
+        None => material,
+    }
+}
+
 /// Builds the plants.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let mut rng = gh.rng;
@@ -212,25 +221,59 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         }
     }
 
-    // Reeds: thick along the feet of the beds and walls, thin in open water.
-    let mut placed = 0;
-    while placed < 90 {
-        let (x, z) = (
-            rng.range(-HALF_W + 0.4, HALF_W - 0.4),
-            rng.range(-HALF_L + 0.4, HALF_L - 0.4),
+    // Marsh plants, in stands: each stand is one or two kinds, tall in its middle, and grows
+    // against a bed, a wall or a column rather than out in the open water.
+    let (mut tufts, mut flowers) = (Patch::default(), Patch::default());
+    let mut stands = 0;
+    while stands < 34 {
+        let (cx, cz) = (
+            rng.range(-HALF_W + 0.5, HALF_W - 0.5),
+            rng.range(-HALF_L + 0.5, HALF_L - 0.5),
         );
-        if !open_water(x, z, 0.12) || POOL.contains(x, z, -0.2) {
+        if !open_water(cx, cz, 0.15) || open_water(cx, cz, 0.9) || POOL.contains(cx, cz, -0.3) {
             continue;
         }
-        // Keep the middle of the nave and the way along the stones mostly clear.
-        let edge = !open_water(x, z, 0.75);
-        let drift = noise2(x * 0.4 + 9.0, z * 0.4);
-        if !(edge && drift > 0.35 || drift > 0.74 && x.abs() > 1.6) {
-            continue;
+        stands += 1;
+        let kind = rng.index(5);
+        let spread = rng.range(0.35, 1.1);
+        let count = 3 + rng.index(9);
+        for _ in 0..count {
+            let (angle, r) = (rng.range(0.0, TAU), rng.f().sqrt() * spread);
+            let (x, z) = (cx + angle.cos() * r, cz + angle.sin() * r * 1.6);
+            if !open_water(x, z, 0.1) || (x.abs() < 0.9 && z < 2.0) {
+                continue;
+            }
+            let middle = 1.0 - r / spread * 0.55;
+            let at = Vec3::new(x, -0.05, z);
+            match kind {
+                0 | 1 => {
+                    let h = rng.range(1.0, 2.1) * middle;
+                    let w = h * rng.range(0.7, 1.1);
+                    reeds.scatter(&mut rng, at, w, h);
+                }
+                2 => {
+                    let h = rng.range(0.5, 1.0) * middle;
+                    let w = h * rng.range(1.1, 1.7);
+                    tufts.scatter(&mut rng, at, w, h);
+                }
+                3 => {
+                    let h = rng.range(0.45, 1.3) * middle;
+                    if rng.chance(0.6) {
+                        tufts.scatter(&mut rng, at, h * 1.3, h);
+                    } else {
+                        reeds.scatter(&mut rng, at, h, h * 1.5);
+                    }
+                }
+                _ => {
+                    let h = rng.range(0.5, 0.95) * middle;
+                    if rng.chance(0.45) {
+                        flowers.scatter(&mut rng, at, h * 1.4, h);
+                    } else {
+                        tufts.scatter(&mut rng, at, h * 1.5, h);
+                    }
+                }
+            }
         }
-        let h = rng.range(0.7, 1.5);
-        reeds.scatter(&mut rng, Vec3::new(x, -0.04, z), h * 1.05, h);
-        placed += 1;
     }
 
     // Ivy hanging from the plates over the columns, the eaves, the vault and the gables.
@@ -365,6 +408,10 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         if x > HALF_W && rng.chance(0.55) {
             continue;
         }
+        // Nothing grows through the slides.
+        if (z < -HALF_L && x.abs() < 2.6) || (x < -HALF_W && (z - 7.6).abs() < 2.4) {
+            continue;
+        }
         let h = rng.range(1.8, 4.6);
         outside.scatter(&mut rng, Vec3::new(x, -0.4, z), h * 1.2, h);
     }
@@ -391,7 +438,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             "shrubs",
             shrubs,
             upright_clone(&upright),
-            leaf(gh, "shrub.png", 0xe4f0d0)?,
+            leaf(gh, "bush.png", 0xc6d2ae)?,
             true,
         ),
         (
@@ -399,6 +446,20 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             reeds,
             upright_clone(&upright),
             leaf(gh, "reed.png", 0xfff6dc)?,
+            true,
+        ),
+        (
+            "tufts",
+            tufts,
+            upright_clone(&upright),
+            leaf(gh, "tuft.png", 0xe2e6c0)?,
+            true,
+        ),
+        (
+            "flowers",
+            flowers,
+            upright_clone(&upright),
+            leaf(gh, "flowers.png", 0xf0f0e0)?,
             true,
         ),
         (
@@ -426,7 +487,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             "lilies",
             lilies,
             upright_clone(&flat_card),
-            leaf(gh, "lily.png", 0xffffff)?,
+            lit(leaf(gh, "lily.png", 0xd8dcc0)?, 0.1),
             false,
         ),
         (
@@ -440,7 +501,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             "bushes-outside",
             outside,
             upright,
-            leaf(gh, "shrub.png", 0xd8dcae)?,
+            leaf(gh, "bush.png", 0xd8dcae)?,
             true,
         ),
     ];
