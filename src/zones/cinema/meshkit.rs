@@ -282,8 +282,14 @@ impl TubeSkin {
         ctx: &mut crate::zone::BuildCtx<'_>,
     ) -> crate::zone::BuildResult<Self> {
         use crate::assets::{TexKind, register};
+        // The neutral wall albedos are this zone's own copies: the ride's are baked per colour.
         let mut load = |file: &str, kind| -> crate::zone::BuildResult<TextureId> {
-            let texture = ctx.assets.texture(&format!("links/{file}"), kind)?;
+            let folder = if file.starts_with("tube_wall") && file.ends_with("albedo.jpg") {
+                "cinema"
+            } else {
+                "links"
+            };
+            let texture = ctx.assets.texture(&format!("{folder}/{file}"), kind)?;
             Ok(register(scene, &texture))
         };
         let walls = [
