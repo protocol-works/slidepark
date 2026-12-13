@@ -8,22 +8,29 @@
 //! - `terrain.rs`: the height field, the terraces and the tram's bench.
 //! - `sky.rs`: the sky dome, the light of each time of day and the valley fog.
 //! - `flora.rs`: instanced trees, undergrowth and rocks.
-//! - `buildings.rs`: the four exteriors.
+//! - `cover.rs`: what lies on the ground that is not grass.
+//! - `buildings.rs`, `greenhouse.rs`, `depot.rs`: the four exteriors, on `shapes.rs`.
+//! - `glass.rs`, `weather.rs`: old dirty glass, and the stains on the walls.
 //! - `lattice.rs`: the rusted towers that carry the slides.
 
 mod buildings;
 mod clear;
 mod cover;
+mod depot;
 mod flora;
+mod glass;
+mod greenhouse;
 mod lattice;
 mod portal;
 mod shapes;
 mod sky;
 mod terrain;
+mod weather;
 
 use relic::prelude::*;
 
 pub(super) use clear::KeepClear;
+pub(super) use glass::{OldGlass, add_glass, old_glass};
 pub(super) use lattice::{add_mast, add_towers};
 pub(super) use sky::{DUSK, GOLDEN, Hour};
 pub(super) use terrain::{ground, track};
@@ -45,9 +52,13 @@ pub(super) fn hillside_scene(
     let mut scene = blank_scene(hour.haze);
     sky::add_sky(&mut scene, ctx, hour)?;
 
-    let grass = ctx
+    // Grass is matt: with a gloss map the whole meadow turns to a white glare towards a low sun.
+    let mut grass = ctx
         .material(&mut scene, "ground_meadow", 4.5)?
         .with_color_hex(0xc4e6ae);
+    grass.roughness_map = None;
+    grass.color = grass.color.map(|c| c * hour.ground);
+    grass.roughness = 1.0;
     let terrain = terrain::terrain_mesh();
     let litter = ctx.assets.texture(
         "links/ground_forest_albedo.jpg",
@@ -57,7 +68,7 @@ pub(super) fn hillside_scene(
     scene.add(
         Mesh::new(
             Geometry::custom(cover::cover_mesh(&terrain)),
-            StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.95)
+            StandardMaterial::new([hour.ground; 3], 0.0, 1.0)
                 .with_albedo_map(cover)
                 .transparent(1.0),
         )
@@ -79,7 +90,7 @@ pub(super) fn hillside_scene(
             .with_receive_shadow(false),
     );
 
-    buildings::add_buildings(&mut scene, ctx)?;
+    buildings::add_buildings(&mut scene, ctx, hour)?;
     portal::add_portal(&mut scene, ctx)?;
     flora::add_flora(&mut scene, ctx, clear, hour)?;
     Ok(scene)

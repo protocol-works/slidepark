@@ -54,8 +54,8 @@ fn terrace(x: f32, z: f32) -> (f32, f32) {
         round,
         rect(GREENHOUSE, GREENHOUSE.x, 18.5, 11.0),
         rect(CINEMA, CINEMA.x, 10.0, 14.5),
-        // The depot's yard reaches west, where the track leaves.
-        rect(DEPOT, DEPOT.x - 6.0, 30.0, 10.5),
+        // The depot's yard reaches east, where the track leaves.
+        rect(DEPOT, DEPOT.x + 6.0, 30.0, 10.5),
     ];
     all.into_iter()
         .fold((0.0, 0.0), |best, t| if t.0 > best.0 { t } else { best })
@@ -73,24 +73,45 @@ fn graded(x: f32, z: f32) -> f32 {
     base + (height - base) * weight
 }
 
-/// Plan of the tram track, depot to observatory: `(x, z)`.
-const TRACK_PLAN: [[f32; 2]; 15] = [
-    [20.0, 192.0],
-    [6.0, 192.0],
-    [-14.0, 192.3],
-    [-40.0, 191.0],
-    [-64.0, 183.0],
-    [-82.0, 165.0],
-    [-90.0, 140.0],
-    [-88.0, 112.0],
-    [-78.0, 86.0],
-    [-63.0, 62.0],
-    [-46.0, 41.0],
-    [-30.0, 25.0],
-    [-19.5, 15.6],
-    [-12.0, 9.4],
-    [-5.0, 3.9],
+/// Plan of the tram track, depot to observatory: `(x, z)`. It leaves the depot by the east
+/// doors, runs along the edge of the valley floor, climbs the east flank of the spur with the
+/// park spread out on its left against the evening sun, swings round the north of the summit
+/// and comes in to the observatory heading straight into the sunset.
+const TRACK_PLAN: [[f32; 2]; 21] = [
+    [30.0, 192.0],
+    [46.0, 192.0],
+    [64.0, 192.2],
+    [84.0, 190.5],
+    [102.0, 183.0],
+    [115.0, 168.0],
+    [121.0, 148.0],
+    [120.0, 126.0],
+    [114.0, 104.0],
+    [105.0, 82.0],
+    [95.0, 60.0],
+    [86.0, 38.0],
+    [79.0, 16.0],
+    [73.0, -4.0],
+    [64.0, -22.0],
+    [50.0, -34.5],
+    [35.0, -36.5],
+    [25.3, -28.7],
+    [17.4, -19.7],
+    [10.8, -12.2],
+    [4.2, -4.7],
 ];
+
+/// Where the track runs up the east flank at `z`: the `x` of the line, or of its nearest end.
+pub(in super::super) fn track_east(z: f32) -> f32 {
+    let flank = &TRACK_PLAN[5..=15];
+    for pair in flank.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if z <= a[1] && z >= b[1] {
+            return a[0] + (b[0] - a[0]) * (a[1] - z) / (a[1] - b[1]);
+        }
+    }
+    if z > flank[0][1] { 116.0 } else { 50.0 }
+}
 
 /// Height of the rail heads above the graded ground.
 pub(in super::super) const RAIL_HEIGHT: f32 = 0.32;
@@ -138,7 +159,7 @@ pub(in super::super) fn track() -> &'static [Vec3] {
 /// Distance in plan from `(x, z)` to the track, and the rail height at the nearest point.
 pub(in super::super) fn track_near(x: f32, z: f32) -> (f32, f32) {
     let mut best = (f32::MAX, 0.0);
-    if x > 30.0 {
+    if x < -6.0 {
         return best;
     }
     for p in track() {

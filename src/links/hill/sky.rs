@@ -31,6 +31,9 @@ pub(in super::super) struct Hour {
     pub hemisphere: (u32, u32, f32),
     /// Strength of the image-based light.
     pub environment: f32,
+    /// Multiplier on the colour of grass and ground plants. A camera exposed for the inside of
+    /// a tram car needs it below one, or every sunlit bank burns out.
+    pub ground: f32,
 }
 
 /// Elevation of the sun in a panorama drawn with `lift`.
@@ -50,22 +53,29 @@ pub(in super::super) const GOLDEN: Hour = Hour {
     horizon_lift: 0.22,
     haze: 0xcfbfae,
     fog: (60.0, 900.0),
-    hemisphere: (0xb4bcd4, 0x5a6444, 0.44),
+    hemisphere: (0xb4bcd4, 0x6c6046, 0.44),
     environment: 0.36,
+    ground: 1.0,
 };
 
-/// The sun on the horizon: the tram ride home.
+/// The last of the golden hour, the sun a hand above the ridge: the tram ride home.
 pub(in super::super) const DUSK: Hour = Hour {
-    sun_dir: sun(0.15),
-    sun_color: 0xffc48e,
-    sun_intensity: 4.4,
-    sky_gain: [1.75, 1.55, 1.6],
-    horizon_lift: 0.15,
-    haze: 0xbdb3ac,
+    sun_dir: sun(0.16),
+    sun_color: 0xffc890,
+    sun_intensity: 4.8,
+    sky_gain: [1.9, 1.75, 1.85],
+    horizon_lift: 0.16,
+    haze: 0xd2bca6,
     fog: (55.0, 820.0),
-    hemisphere: (0xb6b2c4, 0x5a6040, 0.42),
+    hemisphere: (0xb4b6cc, 0x70603f, 0.42),
     environment: 0.34,
+    ground: 0.7,
 };
+
+/// The engine hangs a cool, unshadowed studio fill light and a rim glow on a scene's
+/// environment strength. Outdoors both read as fake, so the scene's strength is set to this
+/// and the image-based light is scaled back up by as much.
+const ENGINE_FILL: f32 = 0.04;
 
 const DOME_WGSL: &str = r#"
 @fragment
@@ -79,10 +89,6 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let t = clamp((elevation - lift) / (1.5707963 - lift), 0.0, 1.0);
     let v = clamp(1.0 - t, 0.004, 0.996);
     var color = textureSampleLevel(tex0, tex_sampler, vec2<f32>(u, v), 0.0).rgb * model.custom[1].rgb;
-    // Away from the sun the evening sky cools and greys.
-    let grey = dot(color, vec3<f32>(0.3, 0.5, 0.2));
-    let near_sun = pow(max(dot(dir, sun), 0.0), 2.0);
-    color = mix(vec3<f32>(grey) * vec3<f32>(0.95, 1.0, 1.12), color, mix(0.72, 1.0, near_sun)) * mix(1.25, 1.0, near_sun);
     // The sun itself and the glare around it, far brighter than the photograph can hold.
     let toward = max(dot(dir, sun), 0.0);
     let warm = model.custom[3].rgb;
@@ -136,7 +142,7 @@ fn sample_sky(texture: &Texture2D, hour: &Hour, dir: Vec3) -> [f32; 3] {
 fn environment(texture: &Texture2D, hour: &Hour) -> EnvironmentMap {
     const W: u32 = 256;
     const H: u32 = 128;
-    let ground = tint(0x4a4630, 0.55);
+    let ground = tint(0x54482e, 0.55);
     let haze = tint(hour.haze, 1.0);
     let warm = tint(hour.sun_color, 1.0);
     let mut pixels = Vec::with_capacity((W * H) as usize);
@@ -201,13 +207,13 @@ fn fog_noise() -> Texture2D {
 
 /// Lights `scene` for `hour` and adds the sky dome and the valley fog.
 pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<()> {
-    let panorama = ctx.assets.texture("links/sky.jpg", TexKind::Color)?;
+    let panorama = ctx.assets.texture("links/hill_sky.jpg", TexKind::Color)?;
     scene.set_environment(Some(
         EnvironmentConfig::new(environment(&panorama, hour))
-            .with_intensity(hour.environment)
+            .with_intensity(hour.environment / ENGINE_FILL)
             .with_skybox(false),
     ));
-    scene.environment_intensity = 1.0;
+    scene.environment_intensity = ENGINE_FILL;
     scene.directional_light = DirectionalLight::new(hour.sun_dir, hour.sun_intensity)
         .with_color_hex(hour.sun_color)
         .with_csm(3, 130.0)

@@ -211,3 +211,150 @@ pub(super) fn ivy_run(batch: &mut Batch, a: Vec3, b: Vec3, normal: Vec3, count: 
         card(batch, top - Vec3::Y * size, normal, size * 1.06, size);
     }
 }
+
+/// A round-headed opening in a wall: `centre` is its offset along the wall, `half` half its
+/// width (and the radius of its arch), `sill` and `spring` the heights of its foot and of the
+/// springing of the arch.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Opening {
+    pub centre: f32,
+    pub half: f32,
+    pub sill: f32,
+    pub spring: f32,
+}
+
+/// A wall like [`arched_wall`] whose opening may start above the ground, with the face
+/// `normal` points out of and the reveal in `outer` and the far face in `inner`, so the two
+/// sides of a building's wall can be different materials.
+#[allow(clippy::too_many_arguments, reason = "a wall has this many dimensions")]
+pub(super) fn arched_opening(
+    outer: &mut Batch,
+    inner: &mut Batch,
+    at: Vec3,
+    right: Vec3,
+    normal: Vec3,
+    (width, height): (f32, f32),
+    o: Opening,
+    thick: f32,
+) {
+    const STEPS: u32 = 16;
+    let top = |x: f32| {
+        let d = (x - o.centre).abs();
+        if d >= o.half {
+            o.sill
+        } else {
+            o.spring + (o.half * o.half - d * d).sqrt()
+        }
+    };
+    let x_at = |j: u32| o.centre - o.half + 2.0 * o.half * j as f32 / STEPS as f32;
+    for (offset, n, far) in [
+        (Vec3::ZERO, normal, false),
+        (-normal * thick, -normal, true),
+    ] {
+        let batch = if far { &mut *inner } else { &mut *outer };
+        let p = |x: f32, y: f32| at + offset + right * x + Vec3::Y * y;
+        let mut panel = |x0: f32, x1: f32, y0: (f32, f32), y1: (f32, f32)| {
+            batch.quad(
+                [p(x0, y0.0), p(x1, y0.1), p(x1, y1.1), p(x0, y1.0)],
+                [
+                    [x0, height - y0.0],
+                    [x1, height - y0.1],
+                    [x1, height - y1.1],
+                    [x0, height - y1.0],
+                ],
+                n,
+            );
+        };
+        panel(
+            -width * 0.5,
+            o.centre - o.half,
+            (0.0, 0.0),
+            (height, height),
+        );
+        panel(o.centre + o.half, width * 0.5, (0.0, 0.0), (height, height));
+        for i in 0..STEPS {
+            let (x0, x1) = (x_at(i), x_at(i + 1));
+            panel(
+                x0,
+                x1,
+                (top(x0).max(o.spring), top(x1).max(o.spring)),
+                (height, height),
+            );
+        }
+        if o.sill > 0.0 {
+            panel(
+                o.centre - o.half,
+                o.centre + o.half,
+                (0.0, 0.0),
+                (o.sill, o.sill),
+            );
+        }
+    }
+    // The reveal: jambs, the soffit of the arch and the sill.
+    let p = |x: f32, y: f32, depth: f32| at + right * x + Vec3::Y * y - normal * depth;
+    for side in [-1.0_f32, 1.0] {
+        let x = o.centre + side * o.half;
+        outer.quad(
+            [
+                p(x, o.sill, 0.0),
+                p(x, o.sill, thick),
+                p(x, o.spring, thick),
+                p(x, o.spring, 0.0),
+            ],
+            [
+                [0.0, o.spring - o.sill],
+                [thick, o.spring - o.sill],
+                [thick, 0.0],
+                [0.0, 0.0],
+            ],
+            -right * side,
+        );
+    }
+    for i in 0..STEPS {
+        let a = |j: u32| PI * j as f32 / STEPS as f32;
+        let q = |j: u32, depth: f32| {
+            p(
+                o.centre - a(j).cos() * o.half,
+                o.spring + a(j).sin() * o.half,
+                depth,
+            )
+        };
+        let mid = (a(i) + a(i + 1)) * 0.5;
+        let down = right * mid.cos() - Vec3::Y * mid.sin();
+        outer.quad(
+            [q(i, 0.0), q(i + 1, 0.0), q(i + 1, thick), q(i, thick)],
+            [[0.0, 0.0], [0.3, 0.0], [0.3, thick], [0.0, thick]],
+            down,
+        );
+    }
+    if o.sill > 0.0 {
+        outer.quad(
+            [
+                p(o.centre - o.half, o.sill, 0.0),
+                p(o.centre + o.half, o.sill, 0.0),
+                p(o.centre + o.half, o.sill, thick),
+                p(o.centre - o.half, o.sill, thick),
+            ],
+            [
+                [0.0, 0.0],
+                [2.0 * o.half, 0.0],
+                [2.0 * o.half, thick],
+                [0.0, thick],
+            ],
+            Vec3::Y,
+        );
+    }
+}
+
+/// `material` as it looks indoors: only `level` of the sky's light reaches it.
+pub(super) fn indoors(
+    scene: &mut Scene,
+    material: StandardMaterial,
+    level: f32,
+) -> StandardMaterial {
+    let v = (level.clamp(0.0, 1.0) * 255.0) as u8;
+    let shade = Texture2D::from_linear_rgba8(2, 2, [v, v, v, 255].repeat(4));
+    material
+        .with_ao_map(crate::assets::register(scene, &shade))
+        .with_ao_intensity(1.0)
+}

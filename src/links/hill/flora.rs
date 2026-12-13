@@ -154,9 +154,18 @@ const SPECIES: [Species; 4] = [
 
 /// How densely trees stand at `(x, z)`: `0.0` is open ground, `1.0` closed forest.
 pub(super) fn woodland(x: f32, z: f32) -> f32 {
-    // The park itself is a long clearing down the spur; the valley floor is a wet meadow.
-    let park = smooth(58.0, 84.0, (x - 4.0).abs()).max(smooth(-14.0, -34.0, z));
-    let slope = if z < 204.0 { 0.1 + 0.9 * park } else { 1.0 };
+    // The park itself is a long clearing down the spur, open on the east as far as the tram
+    // line so the ride looks across it; the valley floor is a wet meadow.
+    let west = smooth(58.0, 84.0, (x - 4.0).abs());
+    let east = smooth(5.0, 24.0, x - terrain::track_east(z));
+    let park = if x > 4.0 { east } else { west }.max(smooth(-56.0, -74.0, z));
+    // Between the climbing curve of the line and the buildings nothing stands in the way.
+    let vista = smooth(4.0, 16.0, x) * smooth(40.0, 62.0, z) * smooth(182.0, 164.0, z);
+    let slope = if z < 204.0 {
+        0.1 * (1.0 - vista) + 0.9 * park
+    } else {
+        1.0
+    };
     let meadow = 1.0 - 0.92 * smooth(196.0, 210.0, z) * smooth(272.0, 256.0, z);
     let clumps = 0.35 + 0.65 * smooth(0.3, 0.62, noise(x / 34.0, z / 34.0, 41));
     slope * meadow * clumps
@@ -172,7 +181,7 @@ fn cutout(
         .assets
         .texture(&format!("links/{file}_albedo.png"), TexKind::Color)?;
     let aspect = texture.width() as f32 / texture.height() as f32;
-    let material = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.92)
+    let material = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
         .with_albedo_map(register(scene, &texture))
         .with_alpha_cutoff(0.42);
     Ok((material, aspect))
@@ -462,36 +471,21 @@ pub(super) fn add_flora(
             });
         }
     }
-    // Ground plants are lit as if they leaned towards the evening sun, and are drawn in a few
-    // fixed orientations so that shading does not turn with each plant.
-    let lit = (hour.sun_dir + Vec3::Y * 0.7).normalize();
-    const TURNS: usize = 6;
-    let turned = |plants: &[Plant], turn: usize| -> Vec<Plant> {
-        plants
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| i % TURNS == turn)
-            .map(|(_, p)| Plant {
-                at: p.at,
-                yaw: 0.0,
-                width: p.width,
-                height: p.height,
-                tint: p.tint,
-            })
-            .collect()
-    };
-    let (strip, aspect) = cutout(scene, ctx, "grass_strip")?;
-    for turn in 0..TURNS {
-        let yaw = turn as f32 / TURNS as f32 * PI + 0.3;
-        instanced(
-            scene,
-            ground_cards(aspect * 0.9, 1, yaw, lit),
-            strip,
-            &turned(&strips, turn),
-            "grass",
-            false,
-        );
-    }
+    // Ground plants are shaded as if every blade stood straight up: a card's own facing must
+    // not show, and with an upright normal each plant can be turned its own way, so the grass
+    // never falls into rows.
+    let (mut strip, aspect) = cutout(scene, ctx, "grass_strip")?;
+    strip.color = [hour.ground; 3];
+    instanced(
+        scene,
+        ground_cards(aspect * 0.9, 1, 0.0, Vec3::Y),
+        strip,
+        &strips,
+        "grass",
+        // With the sun this low the grass shades most of the ground between its blades;
+        // without that the bare ground glares white towards the sun.
+        true,
+    );
 
     let (material, aspect) = cutout(scene, ctx, "shrub")?;
     instanced(
@@ -507,30 +501,16 @@ pub(super) fn add_flora(
         ("grass_tuft", &grass),
         ("wildflowers", &flowers),
     ] {
-        let (material, aspect) = cutout(scene, ctx, file)?;
-        for turn in 0..2 {
-            let yaw = turn as f32 * 0.9 + 0.2;
-            let half: Vec<Plant> = plants
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| i % 2 == turn)
-                .map(|(_, p)| Plant {
-                    at: p.at,
-                    yaw: 0.0,
-                    width: p.width,
-                    height: p.height,
-                    tint: p.tint,
-                })
-                .collect();
-            instanced(
-                scene,
-                ground_cards(aspect, 2, yaw, lit),
-                material,
-                &half,
-                file,
-                false,
-            );
-        }
+        let (mut material, aspect) = cutout(scene, ctx, file)?;
+        material.color = [hour.ground; 3];
+        instanced(
+            scene,
+            ground_cards(aspect, 2, 0.0, Vec3::Y),
+            material,
+            plants,
+            file,
+            false,
+        );
     }
 
     // Boulders, mostly on the steeper ground and the banks of the terraces.

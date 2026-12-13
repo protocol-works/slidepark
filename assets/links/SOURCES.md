@@ -8,3 +8,11 @@ Every file here was generated for this project; nothing was downloaded.
   `tools/process.py`.
 - Everything else: drawn by `tools/procedural.py` (`python3 assets/links/tools/procedural.py
   assets/links [names]`).
+- `hill_sky.jpg`: `sky.jpg` regraded by `tools/hill_sky.py` (pink-lit cloud over deeper blue away
+  from the sun, a warm glow all round the horizon).
+- `tram_*`: the tram car's timber, paint, brass, leather, glass and its enamel adverts (all the
+  brands are invented), drawn by `tools/tram_textures.py`
+  (`python3 assets/links/tools/tram_textures.py assets/links [names]`).
+- `hill_glazing_*`, `hill_stains_*`, `hill_sleeper_*`, `hill_sign_*`: greenhouse glazing, the
+  weather on the buildings' walls, old sleepers and the cinema's blade sign, drawn by
+  `tools/hill_textures.py`.

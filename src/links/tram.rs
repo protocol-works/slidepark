@@ -1,6 +1,9 @@
-//! The tram ride from the depot back up the hill to the observatory, at dusk: out of the dark
-//! shed, along the foggy valley floor, up the long curve through the trees with the park
-//! spread out on the right, and in under the observatory's stone arch.
+//! The tram ride from the depot back up the hill to the observatory, in the last of the golden
+//! hour. The line climbs the east flank so that everything is seen against the low sun: out
+//! of the dark shed through its doors, along the valley floor, up the long curve with the
+//! greenhouse and the slides across the meadow, and round the summit to the observatory's dome
+//! standing against the sunset. The passenger sits on the right-hand bench, looking across
+//! the car.
 
 mod car;
 
@@ -17,18 +20,39 @@ use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 /// Half the track gauge.
 const HALF_GAUGE: f32 = 0.72;
 
-/// The rail the tram rides: the centreline of the track.
-fn rail() -> &'static Rail {
+/// The centreline of the track.
+fn track_rail() -> &'static Rail {
     static RAIL: LazyLock<Rail> =
         LazyLock::new(|| Rail::from_curve(&CatmullRomCurve::new(hill::track().to_vec()), 0.4));
     &RAIL
 }
 
+/// The rail the passenger rides: the track, moved across to the seat on the right-hand bench.
+fn rail() -> &'static Rail {
+    static RAIL: LazyLock<Rail> = LazyLock::new(|| {
+        let track = hill::track();
+        let last = track.len() - 1;
+        let seat: Vec<Vec3> = (0..=last)
+            .map(|i| {
+                let along = track[(i + 1).min(last)] - track[i.saturating_sub(1)];
+                let right = Vec3::new(along.x, 0.0, along.z)
+                    .cross(Vec3::Y)
+                    .normalize_or(Vec3::X);
+                track[i] + right * car::SEAT
+            })
+            .collect();
+        Rail::from_curve(&CatmullRomCurve::new(seat), 0.4)
+    });
+    &RAIL
+}
+
 /// Lays the track: a ballast bed, timber sleepers and two rusted rails.
 pub(super) fn add_track(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
-    let rail = rail();
+    let rail = track_rail();
     let ballast = ctx.material(scene, "ballast", 2.0)?;
-    let timber = ctx.material(scene, "wood_boards", 1.0)?;
+    let timber = ctx
+        .material(scene, "hill_sleeper", 2.2)?
+        .with_uv_scale(1.0, 2.0);
     let steel = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.7);
 
     let mut bed = Batch::new();
@@ -86,7 +110,7 @@ pub(super) fn add_track(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResul
     rusty.color = [0.75, 0.62, 0.52];
     add_batch(scene, rails, rusty, "track-rails", true);
     let mut dark = timber;
-    dark.color = [0.3, 0.26, 0.23];
+    dark.color = [0.8, 0.76, 0.72];
     scene.add_instanced_mesh(
         InstancedMesh::from_matrices(
             Geometry::custom(crate::assets::uv::box_m(Vec3::new(2.15, 0.13, 0.24))),
@@ -100,6 +124,11 @@ pub(super) fn add_track(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResul
     Ok(())
 }
 
+/// A scripted glance.
+const fn gaze(at: f32, yaw: f32, pitch: f32) -> Gaze {
+    Gaze { at, yaw, pitch }
+}
+
 /// Builds the tram link.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let rail = rail().clone();
@@ -108,19 +137,34 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let shots = vec![
         Shot::new(
             "track",
-            at(0.6) + Vec3::new(2.5, 1.5, 13.0),
+            at(0.6) + Vec3::new(-6.0, 2.0, 12.0),
             at(0.55) + Vec3::Y * 1.8,
         )
         .with_fov(50.0),
         Shot::new(
-            "valley",
-            at(0.22) + Vec3::new(-10.0, 3.0, 6.0),
-            hill::GREENHOUSE,
+            "car",
+            at(0.55) + Vec3::new(-7.5, 1.9, 5.0),
+            at(0.55) + Vec3::new(0.0, 1.7, 0.0),
         )
-        .with_fov(58.0),
+        .with_fov(50.0),
+        // From the passenger's seat, with the car parked where the review cameras find it.
+        Shot::new(
+            "cabin",
+            at(0.55) + Vec3::Y * car::EYE_HEIGHT,
+            at(0.55)
+                + rail.tangent(length * 0.55) * 4.0
+                + Vec3::new(-2.6, car::EYE_HEIGHT - 0.5, 1.0),
+        )
+        .with_fov(64.0),
+        Shot::new(
+            "cabin-across",
+            at(0.55) + Vec3::Y * car::EYE_HEIGHT,
+            at(0.55) + Vec3::new(-10.0, car::EYE_HEIGHT + 0.6, 2.0),
+        )
+        .with_fov(64.0),
         Shot::new(
             "park",
-            Vec3::new(-96.0, 34.0, 236.0),
+            Vec3::new(104.0, 34.0, 236.0),
             Vec3::new(4.0, 30.0, 96.0),
         )
         .with_fov(40.0),
@@ -144,13 +188,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         .with_fov(55.0),
         Shot::new(
             "depot",
-            hill::DEPOT + Vec3::new(-38.0, 4.0, 22.0),
+            hill::DEPOT + Vec3::new(38.0, 4.0, 24.0),
             hill::DEPOT + Vec3::Y * 3.0,
         )
         .with_fov(55.0),
         Shot::new(
             "summit",
-            at(0.93) + Vec3::new(-6.0, 2.2, 8.0),
+            at(0.8) + Vec3::new(8.0, 2.4, -6.0),
             hill::OBSERVATORY + Vec3::Y * 7.0,
         )
         .with_fov(60.0),
@@ -167,75 +211,82 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     )?;
     add_track(&mut scene, ctx)?;
     slides::add_slides_from_outside(&mut scene, ctx, None)?;
-    let car = car::add_car(&mut scene, ctx)?;
+    let car = car::add_car(&mut scene, ctx, &DUSK)?;
+    let lights: Vec<(usize, Vec3)> = car
+        .lights
+        .iter()
+        .map(|l| {
+            let light = PointLight::new(l.at, l.color, l.intensity, l.range);
+            (scene.add_point_light(light), l.at)
+        })
+        .collect();
+    let (body, straps) = (car.body, car.straps);
+    // The car's lights ride with it and the straps swing with the motion of the car.
+    let animate = move |scene: &mut Scene, time: f32| {
+        let world = scene.world_matrix(body);
+        for &(index, at) in &lights {
+            if let Some(light) = scene.point_lights_mut().get_mut(index) {
+                light.position = world.transform_point3(at);
+            }
+        }
+        for (i, strap) in straps.iter().enumerate() {
+            let phase = i as f32 * 1.7;
+            let angle =
+                0.05 * (time * 2.3 + phase).sin() + 0.025 * (time * 3.7 + phase * 2.0).sin();
+            if let Some(transform) = scene.transform_mut(*strap) {
+                transform.rotation = Quat::from_rotation_z(angle);
+            }
+        }
+    };
+
+    // Dust in the car: the beams through the windows should show, the air outside less so.
+    let mut post = hill::outdoor_look(0.86, 0.09);
+    post.light_shafts.max_distance = 7.0;
+    post.light_shafts.density = 0.06;
+    post.ssao.enabled = true;
+    post.ssao.radius = 0.4;
 
     Ok(Link {
         scene,
+        // The passenger sits on the right-hand bench: positive yaw looks left, across the car.
         ride: RideSpec::tram(7.5, car::EYE_HEIGHT).with_gaze(&[
-            Gaze {
-                at: 0.0,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
-            Gaze {
-                at: 0.17,
-                yaw: 0.0,
-                pitch: 0.0,
-            },
-            Gaze {
-                at: 0.27,
-                yaw: -1.08,
-                pitch: 0.06,
-            },
-            Gaze {
-                at: 0.37,
-                yaw: -1.0,
-                pitch: 0.08,
-            },
-            Gaze {
-                at: 0.47,
-                yaw: -0.2,
-                pitch: 0.02,
-            },
-            Gaze {
-                at: 0.64,
-                yaw: -0.55,
-                pitch: 0.05,
-            },
-            Gaze {
-                at: 0.8,
-                yaw: 0.0,
-                pitch: 0.05,
-            },
+            gaze(0.0, 0.5, 0.0),
+            gaze(0.06, 0.45, 0.0),
+            gaze(0.16, 0.5, 0.0),
+            gaze(0.38, 0.85, 0.08),
+            gaze(0.52, 0.85, 0.08),
+            gaze(0.6, 2.25, 0.02),
+            gaze(0.7, 2.2, 0.02),
+            gaze(0.8, 1.35, 0.12),
         ]),
-        post: hill::outdoor_look(0.86, 0.07),
+        post,
         shots,
         marks: vec![
             RideMark {
-                at: 0.012,
+                at: 0.02,
                 name: "leaving-the-depot",
             },
             RideMark {
-                at: 0.12,
+                at: 0.14,
                 name: "valley-floor",
             },
             RideMark {
-                at: 0.3,
+                at: 0.5,
                 name: "the-park-through-the-window",
             },
             RideMark {
                 at: 0.62,
-                name: "through-the-trees",
+                name: "backlit-over-the-park",
             },
             RideMark {
-                at: 0.9,
-                name: "observatory-ahead",
+                at: 0.82,
+                name: "observatory-against-the-sun",
             },
         ],
-        carriage: Some(car),
+        carriage: Some(car.node),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
-        animate: None,
+        animate: Some(Box::new(animate)),
         rail,
     })
 }
