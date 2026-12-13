@@ -113,6 +113,9 @@ pub(in super::super) fn track_east(z: f32) -> f32 {
     if z > flank[0][1] { 116.0 } else { 50.0 }
 }
 
+/// The level stretch of the line at the corner of the valley, as indices into [`track`].
+const PASSING_PLACE: (usize, usize) = (76, 102);
+
 /// Height of the rail heads above the graded ground.
 pub(in super::super) const RAIL_HEIGHT: f32 = 0.32;
 
@@ -141,12 +144,30 @@ pub(in super::super) fn track() -> &'static [Vec3] {
         }
         // Nor can it climb a wall: where the hillside steps up, the line starts rising early
         // on an embankment (points are a metre apart, so this is rise per metre).
-        const RULING_GRADE: f32 = 0.3;
+        const RULING_GRADE: f32 = 0.25;
         for i in (0..last).rev() {
             heights[i] = heights[i].max(heights[i + 1] - RULING_GRADE);
         }
         for i in 1..=last {
             heights[i] = heights[i].max(heights[i - 1] - RULING_GRADE);
+        }
+        // Round the corner of the valley, where the line looks up at the whole park, it runs
+        // level for a car's length or two on an embankment, and the climb to it is eased.
+        let (from, to) = (PASSING_PLACE.0.min(last), PASSING_PLACE.1.min(last));
+        let level = heights[to];
+        for height in &mut heights[from..to] {
+            *height = height.max(level);
+        }
+        for i in (0..from).rev() {
+            heights[i] = heights[i].max(heights[i + 1] - 0.21);
+        }
+        for _ in 0..3 {
+            let previous = heights.clone();
+            let until = last.saturating_sub(10);
+            for (i, height) in heights.iter_mut().enumerate().take(until).skip(14) {
+                let (a, b) = (i.saturating_sub(4), (i + 4).min(last));
+                *height = previous[a..=b].iter().sum::<f32>() / (b - a + 1) as f32;
+            }
         }
         for (p, h) in points.iter_mut().zip(heights) {
             p.y = h + RAIL_HEIGHT;
@@ -175,11 +196,13 @@ pub(in super::super) fn track_near(x: f32, z: f32) -> (f32, f32) {
 pub(in super::super) fn ground(x: f32, z: f32) -> f32 {
     let base = graded(x, z);
     let (distance, rail) = track_near(x, z);
-    if distance > 9.0 {
+    if distance > 40.0 {
         return base;
     }
+    // The higher the bank or the deeper the cutting, the further its slope runs out.
     let bench = rail - RAIL_HEIGHT;
-    base + (bench - base) * (1.0 - smooth(2.4, 9.0, distance))
+    let reach = 9.0 + 1.7 * (bench - base).abs().min(18.0);
+    base + (bench - base) * (1.0 - smooth(2.4, reach, distance))
 }
 
 /// The unit normal of the ground at `(x, z)`.

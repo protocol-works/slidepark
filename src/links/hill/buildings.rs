@@ -55,7 +55,6 @@ fn observatory(
         cap.vertices.iter_mut().for_each(|v| v.pos[1] = height);
         stones.append(&cap, Mat4::from_translation(o + Vec3::Y * y));
     }
-    add_batch(scene, stones, stone, "observatory-drum", true);
 
     let dome_base = o + Vec3::Y * (wall_height + 0.1);
     scene.add(
@@ -83,6 +82,49 @@ fn observatory(
         }
         slit.beam(point(i, 6.33), point(i + 1, 6.33), 1.75, 0.08);
     }
+    // Standing seams up the dome between its plates, lap joints round it, the gutter it turns
+    // on and a finial: what a riveted dome shows from a distance.
+    for k in 0..28 {
+        let a = slit_yaw + (k as f32 + 0.5) / 28.0 * TAU;
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        // The seams stop at the shutter rails on the slit's side of the dome.
+        let aside = out.dot(across).abs();
+        let top = if aside < 1.2 / 6.3 && out.dot(along) > 0.0 {
+            continue;
+        } else if aside < 0.25 {
+            1.1
+        } else {
+            1.42
+        };
+        for j in 0..10 {
+            let e = |j: i32| 0.02 + (top - 0.02) * j as f32 / 10.0;
+            let p = |j: i32| dome_base + (out * e(j).cos() + Vec3::Y * e(j).sin()) * 6.33;
+            rails.beam(p(j), p(j + 1), 0.07, 0.1);
+        }
+    }
+    for (elevation, size) in [(0.0_f32, 0.2_f32), (0.42, 0.05), (0.84, 0.05), (1.2, 0.05)] {
+        let (r, y) = (6.34 * elevation.cos(), 6.34 * elevation.sin());
+        for k in 0..48 {
+            let p = |k: i32| {
+                let a = k as f32 / 48.0 * TAU;
+                dome_base + Vec3::new(a.cos() * r, y, a.sin() * r)
+            };
+            rails.beam(p(k), p(k + 1), size * 1.6, size);
+        }
+    }
+    rails.cone(
+        dome_base + Vec3::Y * 6.25,
+        dome_base + Vec3::Y * 6.7,
+        0.5,
+        0.12,
+        10,
+    );
+    rails.rod(
+        dome_base + Vec3::Y * 6.7,
+        dome_base + Vec3::Y * 8.0,
+        0.035,
+        5,
+    );
     add_batch(scene, rails, metal, "observatory-shutter", true);
     add_batch(scene, slit, dark, "observatory-slit", false);
 
@@ -96,6 +138,11 @@ fn observatory(
         let a = i as f32 / 8.0 * TAU + 0.25;
         let n = Vec3::new(a.cos(), 0.0, a.sin());
         for (y, h) in [(1.5, 2.5), (5.3, 2.7)] {
+            let side = Vec3::new(-a.sin(), 0.0, a.cos()) * (h * window_aspect * 0.5 + 0.12);
+            for (lift, depth) in [(-0.08_f32, 0.2_f32), (h + 0.1, 0.14)] {
+                let at = o + n * DRUM_RADIUS + Vec3::Y * (y + lift);
+                stones.beam(at - side, at + side, depth * 2.0, 0.18);
+            }
             card(
                 &mut windows,
                 o + n * (DRUM_RADIUS + 0.03) + Vec3::Y * y,
@@ -110,6 +157,7 @@ fn observatory(
             ivy_run(ivy, top - side * 2.0, top + side * 2.0, n, 3, 100 + i);
         }
     }
+    add_batch(scene, stones, stone, "observatory-drum", true);
     add_batch(
         scene,
         windows,

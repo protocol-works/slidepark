@@ -16,12 +16,16 @@
 mod buildings;
 mod clear;
 mod cover;
+mod crown;
 mod depot;
 mod flora;
 mod glass;
 mod greenhouse;
 mod lattice;
+mod meadow;
 mod portal;
+mod props;
+mod rocks;
 mod shapes;
 mod sky;
 mod terrain;
@@ -35,6 +39,7 @@ pub(super) use lattice::{add_mast, add_towers};
 pub(super) use sky::{DUSK, GOLDEN, Hour};
 pub(super) use terrain::{ground, track};
 
+use super::meshkit::smooth as meshkit_smooth;
 use crate::zone::{BuildCtx, BuildResult, blank_scene};
 
 /// Where each building stands in hill space: the centre of its floor at terrace level.
@@ -59,7 +64,19 @@ pub(super) fn hillside_scene(
     grass.roughness_map = None;
     grass.color = grass.color.map(|c| c * hour.ground);
     grass.roughness = 1.0;
-    let terrain = terrain::terrain_mesh();
+    let mut terrain = terrain::terrain_mesh();
+    // Where a ride passes, the ground lies in the shade of its own grass: with the sun this low
+    // hardly any light reaches the soil between the blades, and bare lit ground would glare
+    // white towards the sun. The normals there are turned until the sun only grazes them.
+    for v in &mut terrain.vertices {
+        let n = Vec3::from(v.normal);
+        let facing = n.dot(hour.sun_dir);
+        let shaded = 1.0 - meshkit_smooth(45.0, 95.0, clear.ride_distance(v.pos[0], v.pos[2]));
+        if facing > 0.09 && shaded > 0.0 {
+            let bent = (n - hour.sun_dir * (facing - 0.09) * shaded).normalize_or(n);
+            v.normal = bent.to_array();
+        }
+    }
     let litter = ctx.assets.texture(
         "links/ground_forest_albedo.jpg",
         crate::assets::TexKind::Color,
@@ -80,9 +97,8 @@ pub(super) fn hillside_scene(
             .with_name("terrain")
             .with_cast_shadow(false),
     );
-    let canopy = ctx
-        .material(&mut scene, "canopy_far", 90.0)?
-        .with_color_hex(0x9aa58a);
+    // Too far off to show a tree: only their shape against the sky, and the haze over it.
+    let canopy = StandardMaterial::new(super::meshkit::tint(0x4c5a4e, 1.0), 0.0, 1.0);
     scene.add(
         Mesh::new(Geometry::custom(terrain::far_hills()), canopy)
             .with_name("far-hills")
@@ -93,6 +109,8 @@ pub(super) fn hillside_scene(
     buildings::add_buildings(&mut scene, ctx, hour)?;
     portal::add_portal(&mut scene, ctx)?;
     flora::add_flora(&mut scene, ctx, clear, hour)?;
+    meadow::add_meadow(&mut scene, ctx, clear, hour)?;
+    props::add_props(&mut scene, ctx, clear)?;
     Ok(scene)
 }
 

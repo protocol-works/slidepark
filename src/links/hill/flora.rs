@@ -10,17 +10,16 @@ use std::f32::consts::{PI, TAU};
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::super::meshkit::{fbm, hash2, noise, smooth};
+use super::super::meshkit::{hash2, noise, smooth};
 use super::clear::KeepClear;
-use super::terrain::{self, ground, ground_normal};
+use super::crown;
+use super::terrain::{self, ground};
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
 
-/// `planes` crossed upright cards, one unit tall and `aspect` wide, textured once each. Every
-/// card is drawn from both sides with the same crown-shaped normals.
 /// A card for ground plants, turned by `yaw` and shaded as if every blade faced `normal`:
 /// grass lit from behind glows, and a card's own facing must not show.
-fn ground_cards(aspect: f32, planes: u32, yaw: f32, normal: Vec3) -> MeshData {
+pub(super) fn ground_cards(aspect: f32, planes: u32, yaw: f32, normal: Vec3) -> MeshData {
     let mut mesh = crossed_cards(aspect, planes, false, (1, 1));
     let turn = Quat::from_rotation_y(yaw);
     for v in &mut mesh.vertices {
@@ -30,11 +29,14 @@ fn ground_cards(aspect: f32, planes: u32, yaw: f32, normal: Vec3) -> MeshData {
     mesh
 }
 
+/// `planes` crossed upright cards, one unit tall and `aspect` wide, textured once each. Every
+/// card is drawn from both sides, each with crown-shaped normals turned its own way.
 fn crossed_cards(aspect: f32, planes: u32, crown: bool, (nx, ny): (u32, u32)) -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for plane in 0..planes {
         let angle = plane as f32 / planes as f32 * PI + 0.2;
         let across = Vec3::new(angle.cos(), 0.0, angle.sin());
+        let facing = across.cross(Vec3::Y);
         for side in 0..2 {
             let base = mesh.vertices.len() as u16;
             for j in 0..=ny {
@@ -42,13 +44,17 @@ fn crossed_cards(aspect: f32, planes: u32, crown: bool, (nx, ny): (u32, u32)) ->
                     let (u, v) = (i as f32 / nx as f32, j as f32 / ny as f32);
                     let p = across * ((u - 0.5) * aspect) + Vec3::Y * (1.0 - v);
                     let n = if crown {
-                        // An ellipsoid centred in the crown, leaning towards the sky.
-                        Vec3::new(
+                        // An ellipsoid centred in the crown, leaning towards the sky and
+                        // towards whoever sees this side of the card: a tree seen against
+                        // the sun shows its shaded side.
+                        let round = Vec3::new(
                             p.x / (aspect * 0.5),
                             (p.y - 0.5) * 1.6 + 0.35,
                             p.z / (aspect * 0.5),
                         )
-                        .normalize_or(Vec3::Y)
+                        .normalize_or(Vec3::Y);
+                        (round * 0.6 + facing * if side == 0 { 0.75 } else { -0.75 })
+                            .normalize_or(Vec3::Y)
                     } else {
                         (Vec3::Y + across * ((u - 0.5) * 0.9)).normalize()
                     };
@@ -74,7 +80,7 @@ fn crossed_cards(aspect: f32, planes: u32, crown: bool, (nx, ny): (u32, u32)) ->
 }
 
 /// A trunk one unit tall with a base radius of one, flaring at the root and tapering upward.
-fn trunk_mesh() -> MeshData {
+pub(super) fn trunk_mesh() -> MeshData {
     const SIDES: u32 = 7;
     const RINGS: u32 = 4;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
@@ -104,22 +110,6 @@ fn trunk_mesh() -> MeshData {
     mesh
 }
 
-/// A boulder: a sphere pushed about by noise and sunk a little into the ground.
-fn rock_mesh(seed: u32) -> MeshData {
-    let mut mesh = SphereGeometry::new(1.0, 14).to_mesh_data();
-    for v in &mut mesh.vertices {
-        let p = Vec3::from(v.pos);
-        let bump = fbm(p.x * 1.3 + seed as f32, p.z * 1.3 + p.y * 1.7, seed) * 0.32
-            + fbm(p.x * 3.1, p.y * 3.1 + p.z * 2.3, seed + 5) * 0.1;
-        let mut q = p * (1.0 + bump);
-        q.y = q.y.max(-0.35) * 0.72;
-        v.pos = q.to_array();
-        v.normal = (p + Vec3::Y * 0.25).normalize().to_array();
-    }
-    crate::assets::uv::box_project(&mut mesh, Vec3::ONE);
-    mesh
-}
-
 /// One kind of tree.
 struct Species {
     file: &'static str,
@@ -127,6 +117,8 @@ struct Species {
     height: (f32, f32),
     /// Trunk radius as a fraction of the height; `0.0` leaves the trunk to the photograph.
     trunk: f32,
+    /// Width of the crown as a fraction of the height; `0.0` for a conifer.
+    spread: f32,
 }
 
 const SPECIES: [Species; 4] = [
@@ -134,21 +126,25 @@ const SPECIES: [Species; 4] = [
         file: "tree_beech",
         height: (15.0, 23.0),
         trunk: 0.017,
+        spread: 1.0,
     },
     Species {
         file: "tree_oak",
         height: (12.0, 18.0),
         trunk: 0.026,
+        spread: 1.05,
     },
     Species {
         file: "tree_spruce",
         height: (17.0, 29.0),
         trunk: 0.013,
+        spread: 0.0,
     },
     Species {
         file: "tree_birch",
         height: (10.0, 16.0),
         trunk: 0.0,
+        spread: 0.62,
     },
 ];
 
@@ -160,7 +156,7 @@ pub(super) fn woodland(x: f32, z: f32) -> f32 {
     let east = smooth(5.0, 24.0, x - terrain::track_east(z));
     let park = if x > 4.0 { east } else { west }.max(smooth(-56.0, -74.0, z));
     // Between the climbing curve of the line and the buildings nothing stands in the way.
-    let vista = smooth(4.0, 16.0, x) * smooth(40.0, 62.0, z) * smooth(182.0, 164.0, z);
+    let vista = smooth(4.0, 16.0, x) * smooth(14.0, 40.0, z) * smooth(182.0, 164.0, z);
     let slope = if z < 204.0 {
         0.1 * (1.0 - vista) + 0.9 * park
     } else {
@@ -172,7 +168,7 @@ pub(super) fn woodland(x: f32, z: f32) -> f32 {
 }
 
 /// A cut-out material for a keyed photograph.
-fn cutout(
+pub(super) fn cutout(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
     file: &str,
@@ -188,15 +184,16 @@ fn cutout(
 }
 
 /// A placement: position, yaw, size and tint.
-struct Plant {
-    at: Vec3,
-    yaw: f32,
-    width: f32,
-    height: f32,
-    tint: [f32; 3],
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Plant {
+    pub at: Vec3,
+    pub yaw: f32,
+    pub width: f32,
+    pub height: f32,
+    pub tint: [f32; 3],
 }
 
-fn instanced(
+pub(super) fn instanced(
     scene: &mut Scene,
     geometry: MeshData,
     material: StandardMaterial,
@@ -251,6 +248,7 @@ pub(super) fn add_flora(
     let mut trees: [Vec<Plant>; SPECIES.len()] = Default::default();
     let mut far_trees: [Vec<Plant>; SPECIES.len()] = Default::default();
     let mut trunks: Vec<Plant> = Vec::new();
+    let mut shells: Vec<Plant> = Vec::new();
     const TREE_STEP: f32 = 5.6;
     let (cols, rows) = (
         ((east - west - 12.0) / TREE_STEP) as i32,
@@ -260,7 +258,11 @@ pub(super) fn add_flora(
         for i in 0..cols {
             let x = west + 6.0 + (i as f32 + hash2(i, k, 51)) * TREE_STEP;
             let z = north + 6.0 + (k as f32 + hash2(i, k, 52)) * TREE_STEP;
-            if hash2(i, k, 53) > woodland(x, z) * 0.9
+            // Far from every ride the woods close up: seen from across the valley, gaps in
+            // them show as bare ground.
+            let near = clear.ride_distance(x, z);
+            let closed = 0.9 + 1.6 * smooth(110.0, 170.0, near);
+            if hash2(i, k, 53) > (woodland(x, z) * closed).min(0.97)
                 || terrain::terrace_weight(x, z) > 0.04
                 || (hash2(i, k, 63) < 0.7 && clear.shades_a_tube(x, z, hour.sun_dir))
             {
@@ -295,12 +297,11 @@ pub(super) fn add_flora(
             let tint = match kind {
                 // The photographs carry their own shade, so crowns are lifted to catch the sun.
                 2 => {
-                    let s = 1.15 + 0.4 * hash2(i, k, 61);
+                    let s = 1.0 + 0.35 * hash2(i, k, 61);
                     [s, s, s * 0.9]
                 }
                 _ => leaf_tint(i, k, 0.22).map(|c| c * 1.6),
             };
-            let near = clear.ride_distance(x, z);
             let lod = if near < 85.0 {
                 &mut trees
             } else {
@@ -313,6 +314,17 @@ pub(super) fn add_flora(
                 height,
                 tint,
             });
+            // Close to a ride a broadleaf gets real branch ends round its crown and limbs
+            // inside it; the photograph alone is flat from a few metres away.
+            if kind != 2 && near < 55.0 {
+                shells.push(Plant {
+                    at,
+                    yaw: hash2(i, k, 64) * TAU,
+                    width: width * species.spread,
+                    height,
+                    tint: [tint[0] * 0.56, tint[1] * 0.5, tint[2] * 0.56],
+                });
+            }
             if species.trunk > 0.0 && near < 70.0 {
                 let radius = height * species.trunk * (0.85 + 0.3 * hash2(i, k, 59));
                 trunks.push(Plant {
@@ -352,6 +364,16 @@ pub(super) fn add_flora(
     }
     let bark = ctx.material(scene, "bark", 1.0)?;
     instanced(scene, trunk_mesh(), bark, &trunks, "trunks", true);
+    instanced(scene, crown::limbs(5, 21), bark, &shells, "limbs", false);
+    let (spray, _) = cutout(scene, ctx, "hill_spray")?;
+    instanced(
+        scene,
+        crown::crown_shell(20, 11),
+        spray,
+        &shells,
+        "crown-shell",
+        false,
+    );
 
     // Undergrowth: dense where the rides pass, thinning out with distance.
     let mut shrubs = Vec::new();
@@ -386,7 +408,8 @@ pub(super) fn add_flora(
             let yaw = hash2(i, k, 84) * TAU;
             let pick = hash2(i, k, 85);
             let size = 0.75 + 0.6 * hash2(i, k, 86);
-            let shade = 0.6 + 0.4 * hash2(i, k, 87);
+            // Shade runs in patches a few metres across, so the meadow never reads as dots.
+            let shade = (0.5 + 0.3 * hash2(i, k, 87)) * (0.7 + 0.6 * noise(x / 7.0, z / 7.0, 88));
             if pick < 0.012 + 0.05 * wood {
                 let h = (1.6 + 1.8 * hash2(i, k, 88)) * far_scale.min(1.5);
                 shrubs.push(Plant {
@@ -394,7 +417,7 @@ pub(super) fn add_flora(
                     yaw,
                     width: h,
                     height: h,
-                    tint: leaf_tint(i, k, 0.15),
+                    tint: leaf_tint(i, k, 0.15).map(|c| c * 0.62),
                 });
             } else if pick < 0.12 + 0.5 * wood {
                 let h = 0.75 * size * far_scale;
@@ -435,7 +458,7 @@ pub(super) fn add_flora(
     // The meadow itself: broad strips of long grass, close-set wherever a ride or a review
     // camera passes.
     let mut strips = Vec::new();
-    const STRIP_STEP: f32 = 1.15;
+    const STRIP_STEP: f32 = 1.42;
     let (cols, rows) = (
         ((east - west) / STRIP_STEP) as i32,
         ((south - north) / STRIP_STEP) as i32,
@@ -457,7 +480,7 @@ pub(super) fn add_flora(
             }
             let shade = 0.55 + 0.45 * hash2(i, k, 187);
             let dry = hash2(i, k, 189).powi(2);
-            let size = 0.55 + 0.6 * hash2(i, k, 186);
+            let size = 0.68 + 0.7 * hash2(i, k, 186);
             strips.push(Plant {
                 at: Vec3::new(x, ground(x, z) - 0.05, z),
                 yaw: hash2(i, k, 184) * TAU,
@@ -474,38 +497,42 @@ pub(super) fn add_flora(
     // Ground plants are shaded as if every blade stood straight up: a card's own facing must
     // not show, and with an upright normal each plant can be turned its own way, so the grass
     // never falls into rows.
+    // The sun only grazes them: grass in a meadow is lit through its own neighbours, and with
+    // an upright normal the whole field glares towards a low sun.
+    let lie = (Vec3::Y - hour.sun_dir * (hour.sun_dir.y - 0.05)).normalize_or(Vec3::Y);
     let (mut strip, aspect) = cutout(scene, ctx, "grass_strip")?;
     strip.color = [hour.ground; 3];
     instanced(
         scene,
-        ground_cards(aspect * 0.9, 1, 0.0, Vec3::Y),
+        ground_cards(aspect * 0.9, 1, 0.0, lie),
         strip,
         &strips,
         "grass",
-        // With the sun this low the grass shades most of the ground between its blades;
-        // without that the bare ground glares white towards the sun.
+        // With the sun this low the grass shades itself; unshaded, the field glares.
         true,
     );
 
-    let (material, aspect) = cutout(scene, ctx, "shrub")?;
+    // Thickets, and the grown-out hedges along the paths: clumps of branch ends, each plant
+    // turned and sized its own way.
+    shrubs.extend(super::props::hedge(clear));
     instanced(
         scene,
-        crossed_cards(aspect, 3, true, (1, 1)),
-        material,
+        crown::thicket(10, 31),
+        spray,
         &shrubs,
-        "shrub",
+        "thicket",
         true,
     );
-    for (file, plants) in [
-        ("fern", &ferns),
-        ("grass_tuft", &grass),
-        ("wildflowers", &flowers),
+    for (file, plants, planes) in [
+        ("fern", &ferns, 2),
+        ("grass_tuft", &grass, 1),
+        ("wildflowers", &flowers, 2),
     ] {
         let (mut material, aspect) = cutout(scene, ctx, file)?;
         material.color = [hour.ground; 3];
         instanced(
             scene,
-            ground_cards(aspect, 2, 0.0, Vec3::Y),
+            ground_cards(aspect, planes, 0.0, lie),
             material,
             plants,
             file,
@@ -513,45 +540,6 @@ pub(super) fn add_flora(
         );
     }
 
-    // Boulders, mostly on the steeper ground and the banks of the terraces.
-    let rock = ctx.material(scene, "rock_moss", 2.0)?;
-    let mut rocks: [Vec<Mat4>; 3] = Default::default();
-    for i in 0..520 {
-        let x = -150.0 + hash2(i, 3, 91) * 300.0;
-        let z = -40.0 + hash2(i, 4, 92) * 300.0;
-        let steep = 1.0 - ground_normal(x, z).y;
-        let bank = terrain::terrace_weight(x, z);
-        if (steep < 0.035 + 0.05 * hash2(i, 5, 93) && !(0.05..0.6).contains(&bank))
-            || bank > 0.9
-            || terrain::track_near(x, z).0 < 3.0
-            || clear.tube_distance(x, z, 4.0) < 2.0
-        {
-            continue;
-        }
-        let size = 0.35 + 1.5 * hash2(i, 6, 94).powi(3);
-        let squash = Vec3::new(
-            1.0 + 0.5 * hash2(i, 7, 95),
-            0.7 + 0.4 * hash2(i, 8, 96),
-            1.0,
-        );
-        rocks[(i % 3) as usize].push(Mat4::from_scale_rotation_translation(
-            squash * size,
-            Quat::from_rotation_y(hash2(i, 9, 97) * TAU),
-            Vec3::new(x, ground(x, z) + size * 0.12, z),
-        ));
-    }
-    for (seed, matrices) in rocks.into_iter().enumerate() {
-        if !matrices.is_empty() {
-            scene.add_instanced_mesh(
-                InstancedMesh::from_matrices(
-                    Geometry::custom(rock_mesh(seed as u32 * 7 + 3)),
-                    rock,
-                    matrices,
-                )
-                .with_name("rocks")
-                .with_pickable(false),
-            );
-        }
-    }
+    super::rocks::add_rocks(scene, ctx, clear)?;
     Ok(())
 }

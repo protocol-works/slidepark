@@ -66,7 +66,7 @@ pub(in super::super) const DUSK: Hour = Hour {
     sky_gain: [1.9, 1.75, 1.85],
     horizon_lift: 0.16,
     haze: 0xd2bca6,
-    fog: (55.0, 820.0),
+    fog: (110.0, 1700.0),
     hemisphere: (0xb4b6cc, 0x70603f, 0.42),
     environment: 0.34,
     ground: 0.7,
@@ -278,7 +278,15 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     {
         let bank = ShaderMaterial::from_fragment(FOG_WGSL)
             .with_uniform(0, [scale, i as f32 * 0.31, i as f32 * 0.17, 0.0])
-            .with_uniform(1, [haze[0] * 1.12, haze[1] * 1.1, haze[2] * 1.1, strength])
+            .with_uniform(
+                1,
+                [
+                    haze[0] * 1.12,
+                    haze[1] * 1.1,
+                    haze[2] * 1.1,
+                    strength * 0.24,
+                ],
+            )
             .with_texture(0, noise)
             .transparent()
             .with_double_sided(true);
