@@ -2,8 +2,9 @@
 //!
 //! Rune delivers keys as they happen; the game wants one [`Input`] per tick. [`Controls`]
 //! remembers what is held and collects the edges and mouse motion that arrived since the last
-//! tick. A game controller adds held levels (sticks, held buttons) through [`Controls::set_pad`]
-//! and edges through the same calls the keyboard and mouse use. It knows nothing about Rune
+//! tick. A game controller adds held levels (sticks, held buttons) through [`Controls::set_pad`],
+//! the touchscreen's stick and Use button through [`Controls::set_touch`], and both add edges
+//! through the same calls the keyboard and mouse use. It knows nothing about Rune
 //! beyond the key names, so it is tested directly.
 
 use rune::{Key, KeyEvent, PhysicalKeyCode};
@@ -13,6 +14,9 @@ use crate::input::Input;
 
 /// Radians of turn per point of raw mouse motion.
 pub const MOUSE_SENSITIVITY: f32 = 0.0022;
+/// Radians of turn per point a finger drags across the screen: a swipe across a phone held
+/// sideways (about 800 points) turns the player about half way round.
+pub const TOUCH_SENSITIVITY: f32 = 0.0042;
 
 /// A key the game listens to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +87,7 @@ impl GameKey {
     }
 }
 
-/// What a game controller holds, as last read.
+/// What a game controller (or the touchscreen's stick and Use button) holds, as last read.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PadHeld {
     /// Movement `[strafe, forward]`, each `-1..=1`, already past the walk dead zone.
@@ -110,6 +114,8 @@ pub struct Controls {
     interact_button: bool,
     /// The game controller's held state.
     pad: PadHeld,
+    /// The touchscreen's held state: its stick and the Use button.
+    touch: PadHeld,
     /// The look stick's response between ticks.
     look: Look,
     /// The reticle is on something usable: the look stick slows down.
@@ -166,7 +172,19 @@ impl Controls {
         self.pad = held;
     }
 
-    /// The game controller's use button went down: an E press.
+    /// The touchscreen's held state, set whenever a finger on the stick or the Use button moves.
+    pub fn set_touch(&mut self, held: PadHeld) {
+        self.touch = held;
+    }
+
+    /// A finger dragged `(dx, dy)` points across the look side of the screen; right and down
+    /// are positive.
+    pub fn touch_look(&mut self, dx: f32, dy: f32) {
+        self.pending.look_yaw -= dx * TOUCH_SENSITIVITY;
+        self.pending.look_pitch -= dy * TOUCH_SENSITIVITY;
+    }
+
+    /// The game controller's use button, or the on-screen Use button, went down: an E press.
     pub fn pad_interact(&mut self) {
         self.pending.interact = true;
     }
@@ -191,13 +209,17 @@ impl Controls {
     pub fn tick(&mut self, dt: f32) -> Input {
         let axis = |plus: bool, minus: bool| f32::from(u8::from(plus)) - f32::from(u8::from(minus));
         let [stick_yaw, stick_pitch] = self.look.step(self.pad.look, self.on_target, dt);
+        let (pad, touch) = (self.pad, self.touch);
         let input = Input {
-            forward: (axis(self.forward, self.back) + self.pad.walk[1]).clamp(-1.0, 1.0),
-            strafe: (axis(self.right, self.left) + self.pad.walk[0]).clamp(-1.0, 1.0),
+            forward: (axis(self.forward, self.back) + pad.walk[1] + touch.walk[1]).clamp(-1.0, 1.0),
+            strafe: (axis(self.right, self.left) + pad.walk[0] + touch.walk[0]).clamp(-1.0, 1.0),
             look_yaw: self.pending.look_yaw + stick_yaw,
             look_pitch: self.pending.look_pitch + stick_pitch,
-            sprint: self.sprint || self.pad.sprint,
-            interact_held: self.interact_key || self.interact_button || self.pad.interact,
+            sprint: self.sprint || pad.sprint || touch.sprint,
+            interact_held: self.interact_key
+                || self.interact_button
+                || pad.interact
+                || touch.interact,
             ..self.pending
         };
         self.pending = Input::default();
@@ -304,6 +326,30 @@ mod tests {
             Input::default(),
             "letting go lets go of the pad too"
         );
+    }
+
+    #[test]
+    fn the_touch_stick_walks_and_a_drag_turns_alongside_the_pad() {
+        let mut controls = Controls::default();
+        controls.set_touch(PadHeld {
+            walk: [0.5, 0.25],
+            sprint: true,
+            interact: true,
+            ..PadHeld::default()
+        });
+        controls.set_pad(PadHeld {
+            walk: [0.0, 0.5],
+            ..PadHeld::default()
+        });
+        controls.touch_look(100.0, -20.0);
+        let input = controls.tick(DT);
+        assert_eq!((input.strafe, input.forward), (0.5, 0.75));
+        assert!(input.sprint && input.interact_held && !input.interact);
+        assert!((input.look_yaw + 100.0 * TOUCH_SENSITIVITY).abs() < 1e-6);
+        assert!(input.look_pitch > 0.0, "dragging up looks up");
+        assert_eq!(controls.tick(DT).look_yaw, 0.0, "a drag is handed out once");
+        controls.release_all();
+        assert_eq!(controls.tick(DT), Input::default());
     }
 
     #[test]

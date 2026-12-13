@@ -8,6 +8,8 @@
 use relic_rune::rune_srgb_color as srgb;
 use rune::{Color, El, Family, Shadow, Spring, TextStyle, el, row, text};
 
+use crate::hud::model::Device;
+
 /// Height of the canvas the HUD is designed on, in points. The view zooms to fit the window.
 pub const CANVAS_H: f32 = 720.0;
 /// Distance kept between the HUD and the window's edges.
@@ -168,12 +170,38 @@ pub fn pad_button(legend: &str) -> El {
         )
 }
 
-/// A key cap, or with `pad` a controller button.
-pub fn cap(legend: &str, pad: bool) -> El {
-    if pad {
-        pad_button(legend)
-    } else {
-        key_cap(legend)
+/// The name of an on-screen touch control, drawn as that control is: an enamel disc's teal
+/// with a brass rim and cream lettering, a pill around a word, so it reads as "the button that
+/// says this" and never as a key.
+pub fn touch_glyph(legend: &str) -> El {
+    row()
+        .h(24.0)
+        .min_w(24.0)
+        .px(9.0)
+        .center()
+        .radius(12.0)
+        .fill(enamel(0.92))
+        .border(1.5, brass(0.95))
+        .box_shadow(Shadow {
+            y: 2.0,
+            blur: 0.0,
+            color: ink(0.7),
+            ..Shadow::default()
+        })
+        .child(
+            text(legend)
+                .font(TextStyle::new(10.0, 700.0).tracking(1.0))
+                .color(cream(1.0)),
+        )
+}
+
+/// A key cap, a controller button or a touch control's name, for whichever `device` was used
+/// last. `legend` is the key's or the button's; [`touch_glyph`] callers name the control.
+pub fn cap(legend: &str, device: Device) -> El {
+    match device {
+        Device::Keys => key_cap(legend),
+        Device::Pad => pad_button(legend),
+        Device::Touch => touch_glyph(legend),
     }
 }
 

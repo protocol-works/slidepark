@@ -15,10 +15,11 @@ use rune::{PointerButton, PointerMode, Tx};
 use crate::app::controls::Controls;
 use crate::app::pad::{self, Pad, PadLink};
 use crate::app::playthrough::{Playthrough, Tick};
+use crate::app::touch::TouchPad;
 use crate::audio::{Audio, Bank};
 use crate::game::{Game, shot_camera};
 use crate::hud::model::{
-    HudLive, HudModel, MARKERS, ModelTracker, Overlays, QualityView, TargetLabel,
+    Device, HudLive, HudModel, MARKERS, ModelTracker, Overlays, QualityView, TargetLabel,
 };
 use crate::hud_state::{HudState, Phase, ZONE_COUNT};
 use crate::look;
@@ -126,7 +127,9 @@ pub struct Meter {
 }
 
 mod keys;
+mod touch;
 pub use keys::{on_key_down, on_key_up, on_modifiers};
+pub use touch::Screen;
 
 /// How the mouse is captured in play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +192,16 @@ pub struct Shell {
     /// lock itself on Escape, without a key event; the poll pauses when that happens.
     pub pointer_locked: Cell<bool>,
     was_locked: bool,
+    /// The window as the view last saw it.
+    pub screen: Cell<Screen>,
+    /// The fingers on the scene: the stick and the look drag.
+    pub touch: TouchPad,
+    /// A finger holds the on-screen Use button.
+    use_held: bool,
+    /// The HUD has switched to touch once because the window said its pointer is a finger.
+    touch_seeded: bool,
+    /// The display is asked to stay awake (in play on a touchscreen).
+    keep_awake: bool,
     /// Render quality: presets, the detected device and the governor.
     pub quality: Quality,
 }
@@ -266,6 +279,16 @@ impl Shell {
             capture: Capture::default(),
             pointer_locked: Cell::new(false),
             was_locked: false,
+            screen: Cell::new(Screen {
+                size: (budget.0 as f32, budget.1 as f32),
+                safe: [0.0; 4],
+                touch: false,
+                locked: false,
+            }),
+            touch: TouchPad::default(),
+            use_held: false,
+            touch_seeded: false,
+            keep_awake: false,
             quality: Quality::default(),
             accumulator: 0.0,
             elapsed: 0.0,
@@ -333,10 +356,10 @@ impl Shell {
         }
     }
 
-    /// Opens or closes the pause panel; held keys are let go.
+    /// Opens or closes the pause panel; held keys, buttons and fingers are let go.
     pub fn toggle_pause(&mut self) {
         self.overlays.paused = !self.overlays.paused;
-        self.controls.release_all();
+        self.let_go();
     }
 
     /// The bridge laid the 3D view out at `size` view points.
@@ -454,6 +477,12 @@ impl Shell {
     /// Brings the HUD's model and live values up to date. Returns whether the view must be
     /// rebuilt.
     pub fn refresh(&mut self, now: f64) -> bool {
+        // A phone or tablet shows its touch controls from the start; a key, a click or the
+        // controller switches away again.
+        if self.screen.get().touch && !self.touch_seeded {
+            self.touch_seeded = true;
+            self.overlays.device = Device::Touch;
+        }
         let exit = self.exit_pin();
         let markers = self.markers();
         let hud = match &self.staged {
@@ -468,13 +497,16 @@ impl Shell {
             exit.map(|(_, to)| to),
             now,
         );
-        let click_to_look =
-            self.capture == Capture::Element && self.wants_pointer() && !self.pointer_locked.get();
+        let touch = self.overlays.device == Device::Touch;
+        let click_to_look = self.capture == Capture::Element
+            && !touch
+            && self.wants_pointer()
+            && !self.pointer_locked.get();
         if self.model.click_to_look != click_to_look {
             self.model.click_to_look = click_to_look;
             changed = true;
         }
-        let resume_captures = self.capture == Capture::Element;
+        let resume_captures = self.capture == Capture::Element && !touch;
         if self.model.resume_captures != resume_captures {
             self.model.resume_captures = resume_captures;
             changed = true;
@@ -516,7 +548,7 @@ impl Shell {
             let view = self.frame_view(w / h);
             // Labels live on the HUD's canvas, which is scaled to the window: project straight
             // into its units.
-            let canvas = crate::hud::canvas_size(w / h);
+            let canvas = crate::hud::canvas_size((w, h));
             let project = |point: Vec3| {
                 let view = view.as_ref()?;
                 pin_on_screen(view.scene, &view.camera, point, canvas)
@@ -680,16 +712,17 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
     } else {
         PointerMode::FREE
     });
-    let held = captured || (s.wants_pointer() && locked);
+    let touch = s.overlays.device == Device::Touch;
+    let held = captured || (s.wants_pointer() && (locked || touch));
     s.game_mut().set_pointer_captured(held);
     if captured {
         let [dx, dy] = tx.take_raw_pointer_motion();
         s.controls.look(dx, dy);
         if dx.abs() + dy.abs() > MOUSE_USE {
-            s.overlays.pad = false;
+            s.overlays.device = Device::Keys;
         }
         for event in tx.take_raw_pointer_buttons() {
-            s.overlays.pad = false;
+            s.overlays.device = Device::Keys;
             s.wake_sound();
             match event.button {
                 PointerButton::Primary => s.controls.primary_button(event.pressed),
@@ -700,6 +733,7 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
     }
 
     pad::poll(s, tx);
+    touch::poll(s, tx);
     s.step(dt);
     if s.auto_quit.is_some_and(|limit| s.elapsed >= limit) {
         s.auto_quit = None;

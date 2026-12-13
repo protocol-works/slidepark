@@ -4,6 +4,7 @@ use rune::{Key, KeyEvent, Mods, Tx};
 
 use super::Shell;
 use crate::app::controls::GameKey;
+use crate::hud::model::Device;
 
 /// What a key press did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +31,7 @@ impl Shell {
             rebuild: false,
         };
         // The keyboard is in use: the HUD shows keys again.
-        self.overlays.pad = false;
+        self.overlays.device = Device::Keys;
         match event.key {
             Key::Escape if self.in_control() => {
                 if !repeat {

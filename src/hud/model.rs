@@ -7,6 +7,7 @@
 
 use rune::{Live, LiveText};
 
+use crate::app::touch::TouchButton;
 use crate::hud_state::{HudState, Phase, PuzzleProgress, ZONE_COUNT};
 use crate::quality::QualityPreset;
 
@@ -16,7 +17,7 @@ const CARD_SECONDS: f64 = 5.5;
 const CARD_DELAY: f64 = 0.6;
 
 /// The interaction prompt as drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PromptView {
     /// The action ("Pick up").
     pub verb: &'static str,
@@ -48,6 +49,18 @@ pub struct TargetLabel {
     pub note: &'static str,
 }
 
+/// What the player used last, which decides the glyphs the HUD draws for its controls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Device {
+    /// Keyboard and mouse: key caps.
+    #[default]
+    Keys,
+    /// A game controller: its round buttons.
+    Pad,
+    /// A touchscreen: the on-screen stick and buttons, and their names.
+    Touch,
+}
+
 /// Shell-side switches the HUD also shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Overlays {
@@ -58,9 +71,9 @@ pub struct Overlays {
     /// Labels on the puzzle things still waiting for the player are shown (H). Off by default,
     /// so the puzzles are found by looking; the prompt at the reticle always shows.
     pub hints: bool,
-    /// The game controller was used last: prompts, the title and the pause panel show its
-    /// buttons instead of keys.
-    pub pad: bool,
+    /// What was used last: prompts, the title and the pause panel show its glyphs, and on
+    /// [`Device::Touch`] the on-screen controls are drawn.
+    pub device: Device,
 }
 
 /// The pause panel's quality section.
@@ -256,6 +269,19 @@ pub struct HudLive {
     pub ride_at: Live<[f32; 2]>,
     /// The statistics plate's values.
     pub stats: [LiveText; STAT_ROWS],
+    /// Where the on-screen stick's ring is centred, in canvas units, while a thumb holds it.
+    pub stick_at: Live<[f32; 2]>,
+    /// The stick's knob, from the ring's centre, in canvas units.
+    pub stick_knob: Live<[f32; 2]>,
+    /// Opacity of the held stick (`0` while no thumb is on it).
+    pub stick_alpha: Live<f32>,
+    /// Opacity of the faint ring that shows where the stick rests (`0` while it is held).
+    pub stick_rest: Live<f32>,
+    /// Opacity of the brass rim that says the stick is pushed far enough to run.
+    pub stick_run: Live<f32>,
+    /// Scale of each on-screen button (by [`TouchButton::index`]): it dips while a finger is
+    /// on it.
+    pub pressed: [Live<f32>; TouchButton::ALL.len()],
 }
 
 impl Default for HudLive {
@@ -271,6 +297,12 @@ impl Default for HudLive {
             exit_distance: LiveText::new(""),
             ride_at: Live::new([0.0; 2]),
             stats: std::array::from_fn(|_| LiveText::new("–")),
+            stick_at: Live::new([0.0; 2]),
+            stick_knob: Live::new([0.0; 2]),
+            stick_alpha: Live::new(0.0),
+            stick_rest: Live::new(1.0),
+            stick_run: Live::new(0.0),
+            pressed: std::array::from_fn(|_| Live::new(1.0)),
         }
     }
 }

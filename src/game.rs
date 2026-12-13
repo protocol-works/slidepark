@@ -416,6 +416,12 @@ impl Game {
         &self.player
     }
 
+    /// Whether the player's torch is on.
+    #[cfg(test)]
+    pub fn flashlight_on(&self) -> bool {
+        self.flashlight_on
+    }
+
     /// Seconds of game time.
     pub fn time(&self) -> f32 {
         self.time

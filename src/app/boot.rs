@@ -66,6 +66,7 @@ impl Loading {
         let options = LoadOptions {
             quality: BakeQuality::Shipped,
             files: files.clone(),
+            max_texels: start.max_texels,
             ..LoadOptions::default()
         };
         let builder = Builder::new(options, None);
@@ -255,6 +256,9 @@ pub struct Start {
     pub mute: bool,
     /// Render quality: a preset, or `None` for automatic.
     pub quality: Option<QualityPreset>,
+    /// Halve textures over this many texels at load (a phone or tablet); `None` keeps them
+    /// whole.
+    pub max_texels: Option<u32>,
 }
 
 /// Starts the game in `park` if loading has finished.
@@ -293,7 +297,7 @@ fn view(park: &Park, cx: &mut Cx<Park>) -> El {
             fade,
             loaded,
         } => {
-            let game = window::play_view::<Park>(shell, window, cx.pointer_locked());
+            let game = window::play_view::<Park>(shell, shell::Screen::of(cx));
             if *fade == Fade::Over {
                 game
             } else {

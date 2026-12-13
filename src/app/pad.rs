@@ -17,6 +17,7 @@ use rune::Tx;
 use crate::app::controls::{GameKey, PadHeld};
 use crate::app::shell::Shell;
 use crate::app::stick;
+use crate::hud::model::Device;
 use crate::hud::overlay::{QUALITY_CHOICES, QUALITY_KEYS};
 
 /// The buttons the game reads, as bits of [`PadState::buttons`].
@@ -220,7 +221,7 @@ pub fn poll(s: &mut Shell, tx: &mut Tx) {
         return;
     }
     if now.used_since(&before) {
-        s.overlays.pad = true;
+        s.overlays.device = Device::Pad;
     }
     let pressed = |button| now.pressed(&before, button);
 

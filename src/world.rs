@@ -52,6 +52,9 @@ pub struct LoadOptions {
     pub files: Files,
     /// Also write every final bake here, for the web build (`--export-web`).
     pub export: Option<PathBuf>,
+    /// Halve every texture over this many texels at load (a phone or tablet, see
+    /// [`crate::assets::shrink`]); `None` loads them whole.
+    pub max_texels: Option<u32>,
 }
 
 impl Default for LoadOptions {
@@ -64,6 +67,7 @@ impl Default for LoadOptions {
             only_link: None,
             files: Files::default(),
             export: None,
+            max_texels: None,
         }
     }
 }
@@ -143,7 +147,7 @@ impl Builder {
     /// it joins.
     pub fn new(options: LoadOptions, ride: Option<usize>) -> Self {
         Self {
-            assets: Assets::with_files(options.files.clone()),
+            assets: Assets::with_files(options.files.clone()).with_max_texels(options.max_texels),
             options,
             ride,
             zones: Vec::new(),

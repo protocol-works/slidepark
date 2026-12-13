@@ -14,4 +14,7 @@ pub mod shell;
 #[cfg(test)]
 mod shell_tests;
 pub mod stick;
+pub mod touch;
+#[cfg(test)]
+mod touch_tests;
 pub mod window;

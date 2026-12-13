@@ -5,7 +5,9 @@
 //! enter and leave on their transitions when the model changes, and nothing here keeps time.
 //!
 //! The HUD is laid out on a canvas [`theme::CANVAS_H`] points tall and scaled to the window,
-//! so it keeps its proportions at any size, as a game's HUD should.
+//! so it keeps its proportions at any size, as a game's HUD should. On a short window (a phone
+//! held sideways) the canvas shrinks less than the window does, so lettering stays readable,
+//! and everything keeps clear of the screen's notch and rounded corners ([`Layout`]).
 
 pub mod demo;
 pub mod field;
@@ -15,33 +17,94 @@ pub mod pins;
 pub mod stats;
 pub mod strip;
 pub mod theme;
+pub mod touch;
 
 use rune::{El, Transition, el};
 
 use crate::app::shell::Host;
 use crate::hud_state::Phase;
-use model::{HudLive, HudModel};
+use model::{Device, HudLive, HudModel};
 use theme::{CANVAS_H, DRIFT, GLIDE, GLIDE_EXIT, MARGIN};
 
-/// Size of the HUD's canvas, in its own points, for a view of the given aspect ratio.
-pub fn canvas_size(aspect: f32) -> [f32; 2] {
-    [CANVAS_H * aspect.max(0.1), CANVAS_H]
+/// Canvas height below which the HUD is laid out for a small screen: the pause panel folds
+/// into two columns.
+const COMPACT_H: f32 = 600.0;
+/// The smallest a touch target may be drawn, in the window's points (Apple's and Google's
+/// guidance is 44 to 48).
+pub const MIN_TOUCH: f32 = 44.0;
+
+/// Points per canvas unit for a window `height` points tall. A window as tall as the canvas or
+/// taller scales it exactly; a shorter one scales it by less than its height shrinks, so a
+/// phone held sideways (about 390 points tall) still letters the HUD at a readable size.
+pub fn scale_for(height: f32) -> f32 {
+    let height = height.max(1.0);
+    if height >= CANVAS_H {
+        height / CANVAS_H
+    } else {
+        0.55 + 0.45 * height / CANVAS_H
+    }
 }
 
-/// The whole HUD for a window `window` points in size.
+/// Where the HUD's canvas sits in the window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Layout {
+    /// Size of the canvas, in its own units.
+    pub size: [f32; 2],
+    /// Window points per canvas unit.
+    pub scale: f32,
+    /// The window's safe-area insets (notch, rounded corners, home indicator) in canvas units,
+    /// `[top, right, bottom, left]`. Zero on a desktop.
+    pub safe: [f32; 4],
+    /// A small screen: some elements fold up.
+    pub compact: bool,
+    /// Taller than wide.
+    pub portrait: bool,
+}
+
+impl Layout {
+    /// The canvas for a window `window` points in size with safe-area insets `safe` (points,
+    /// `[top, right, bottom, left]`).
+    pub fn new(window: (f32, f32), safe: [f32; 4]) -> Self {
+        let (w, h) = (window.0.max(1.0), window.1.max(1.0));
+        let scale = scale_for(h);
+        let size = [w / scale, h / scale];
+        Self {
+            size,
+            scale,
+            safe: safe.map(|inset| inset.max(0.0) / scale),
+            compact: size[1] < COMPACT_H,
+            portrait: h > w,
+        }
+    }
+
+    /// `units` canvas units, or more if that would draw smaller than a finger.
+    pub fn thumb(&self, units: f32) -> f32 {
+        units.max(MIN_TOUCH / self.scale)
+    }
+}
+
+/// Size of the HUD's canvas, in its own units, for a window `window` points in size.
+pub fn canvas_size(window: (f32, f32)) -> [f32; 2] {
+    Layout::new(window, [0.0; 4]).size
+}
+
+/// The whole HUD on `layout`.
 ///
-/// `H` is the app state the pause panel's buttons act on.
-pub fn view<H: Host>(model: &HudModel, live: &HudLive, window: (f32, f32)) -> El {
-    let scale = (window.1 / CANVAS_H).max(0.05);
-    let [width, height] = canvas_size(window.0 / window.1.max(1.0));
+/// `H` is the app state the pause panel's and the touch controls' buttons act on.
+pub fn view<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
+    let [width, height] = layout.size;
+    let touch = model.overlays.device == Device::Touch;
     let mut canvas = el()
         .key("hud")
         .absolute(0.0, 0.0)
         .size(width, height)
         .origin(0.0, 0.0)
-        .scale(scale)
-        .child(play_layer(model, live, [width, height]));
-    if model.click_to_look {
+        .scale(layout.scale)
+        .child(play_layer(model, live, layout));
+    if touch && !model.overlays.paused {
+        canvas = canvas.child(touch::controls::<H>(model, live, layout));
+    }
+    if model.click_to_look && !touch {
         canvas = canvas.child(
             el().key("click-to-look")
                 .absolute(0.0, height * 0.5 + 34.0)
@@ -55,16 +118,23 @@ pub fn view<H: Host>(model: &HudModel, live: &HudLive, window: (f32, f32)) -> El
     }
     if model.overlays.paused {
         canvas = canvas.child(overlay::pause::<H>(
-            model.overlays.pad,
+            model.overlays.device,
             &model.quality,
             model.resume_captures,
+            layout,
         ));
+    }
+    if touch && layout.portrait {
+        canvas = canvas.child(touch::sideways(layout));
     }
     canvas
 }
 
 /// Everything that is only looked at: the pointer passes through it.
-fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El {
+fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
+    let [width, height] = layout.size;
+    let [safe_top, safe_right, safe_bottom, safe_left] = layout.safe;
+    let touch = model.overlays.device == Device::Touch;
     let full = |key: &'static str| {
         el().key(key)
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -95,7 +165,7 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         layer = layer.child(
             el().key("prompt-anchor")
                 .absolute(width / 2.0 + 30.0, height / 2.0 - 12.0)
-                .child(field::prompt(prompt, live, model.overlays.pad)),
+                .child(field::prompt(prompt, live, model.overlays.device)),
         );
     }
 
@@ -104,7 +174,7 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         layer = layer.child(
             el().key("head-shade")
                 .pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(150.0)
+                .h(150.0 + safe_top)
                 .linear_gradient(
                     0.0,
                     [
@@ -118,7 +188,7 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         );
         layer = layer.child(
             el().key("objective-anchor")
-                .absolute(MARGIN, MARGIN - 4.0)
+                .absolute(MARGIN + safe_left, MARGIN - 4.0 + safe_top)
                 .child(field::objective(model.objective)),
         );
     }
@@ -149,12 +219,13 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         );
     }
 
+    let strip_foot = 30.0 + safe_bottom;
     if in_play {
         // A soft shade at the foot of the frame, so the strip reads over any floor.
         layer = layer.child(
             el().key("foot-shade")
                 .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                .h(150.0)
+                .h(150.0 + safe_bottom)
                 .linear_gradient(
                     std::f32::consts::PI,
                     [
@@ -168,7 +239,10 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         );
         layer = layer.child(
             el().key("strip-anchor")
-                .absolute((width - strip::WIDTH) / 2.0, height - 30.0 - strip::HEIGHT)
+                .absolute(
+                    (width - strip::WIDTH) / 2.0,
+                    height - strip_foot - strip::HEIGHT,
+                )
                 .transition(Transition::offset(0.0, 12.0).combined(Transition::opacity()))
                 .transition_motion(DRIFT, GLIDE_EXIT)
                 .child(strip::strip(model, live)),
@@ -177,28 +251,42 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
     if !model.toasts.is_empty() || in_play {
         layer = layer.child(
             el().key("toast-anchor")
-                .pin(
-                    Some(0.0),
-                    None,
-                    Some(0.0),
-                    Some(30.0 + strip::HEIGHT + 26.0),
-                )
+                .pin(Some(0.0), None, Some(0.0), Some(strip_foot + strip::HEIGHT + 26.0))
                 .center()
                 .child(field::toasts(&model.toasts)),
         );
     }
+    // On a touchscreen the thumbs own the lower corners: the carried chip moves up under the
+    // objective.
     if in_play && let Some(item) = model.carrying {
-        layer = layer.child(
+        let chip = field::carried(item, model.overlays.device);
+        layer = layer.child(if touch {
             el().key("carried-anchor")
-                .pin(Some(MARGIN), None, None, Some(MARGIN - 6.0))
-                .child(field::carried(item, model.overlays.pad)),
-        );
+                .absolute(MARGIN + safe_left, MARGIN + 78.0 + safe_top)
+                .child(chip)
+        } else {
+            el().key("carried-anchor")
+                .pin(
+                    Some(MARGIN + safe_left),
+                    None,
+                    None,
+                    Some(MARGIN - 6.0 + safe_bottom),
+                )
+                .child(chip)
+        });
     }
 
     if model.overlays.stats {
+        // On a touchscreen the pause button holds the corner: the plate sits below it.
+        let below = if touch { touch::PAUSE_SIZE + 14.0 } else { 0.0 };
         layer = layer.child(
             el().key("stats-anchor")
-                .pin(None, Some(MARGIN - 8.0), Some(MARGIN - 8.0), None)
+                .pin(
+                    None,
+                    Some(MARGIN - 8.0 + safe_top + below),
+                    Some(MARGIN - 8.0 + safe_right),
+                    None,
+                )
                 .transition(Transition::opacity())
                 .transition_motion(GLIDE, GLIDE_EXIT)
                 .child(stats::plate_view(live)),
@@ -206,7 +294,11 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
     }
 
     if matches!(model.phase, Phase::Title | Phase::Starting) {
-        layer = layer.child(overlay::title(model.title_prompt, live, model.overlays.pad));
+        layer = layer.child(overlay::title(
+            model.title_prompt,
+            live,
+            model.overlays.device,
+        ));
     }
     layer
 }

@@ -167,7 +167,7 @@ fn the_controller_starts_walks_pauses_and_switches_the_glyphs() {
     let mut rt = runtime();
     pad(&mut rt, &[A], [0.0; 2]);
     assert!(
-        rt.state.overlays.pad,
+        rt.state.overlays.device == crate::hud::model::Device::Pad,
         "the HUD now shows the controller's buttons"
     );
     pad(&mut rt, &[], [0.0; 2]);
@@ -192,7 +192,7 @@ fn the_controller_starts_walks_pauses_and_switches_the_glyphs() {
     rt.key(typed("w"));
     rt.frame(FRAME);
     assert!(
-        !rt.state.overlays.pad,
+        rt.state.overlays.device == crate::hud::model::Device::Keys,
         "a key switches the HUD back to keys"
     );
 }

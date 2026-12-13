@@ -22,8 +22,12 @@ use crate::files::{Bytes, Files};
 
 /// Starts the game in the page.
 pub fn run() {
+    // A phone or tablet (as the page tells it) renders fewer pixels and keeps its textures
+    // smaller: the whole park must fit in a mobile browser's memory.
+    let mobile = crate::quality::host_hints().mobile;
     let start = Start {
-        pixel_budget: (1600, 900),
+        pixel_budget: crate::quality::web_pixel_budget(mobile),
+        max_texels: mobile.then_some(crate::assets::shrink::MOBILE_TEXELS),
         mute: false,
         // `?quality=low|balanced|high|auto` on the page's address; automatic otherwise.
         quality: crate::quality::host_choice().flatten(),

@@ -3,13 +3,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#061616">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="slidepark: a first-person walk through four abandoned hillside buildings joined by waterslides, built on the Relic engine with a Rune UI, running in the browser on WebGPU.">
 <title>slidepark</title>
 <link rel="icon" href="data:,">
 <style>
   @font-face { font-family: Inter; font-weight: 600; src: url('./Inter-SemiBold.ttf'); }
   @font-face { font-family: Inter; font-weight: 400; src: url('./Inter-Regular.ttf'); }
-  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #061616; color: #f3ead6; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #061616; color: #f3ead6;
+               /* A game, not a document: no text selection, callouts or tap flashes on a long press. */
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { touch-action: none; }
   /* The page's own loading screen, shown until the game draws its own (the same design). */
   #boot { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 26px; padding: 24px;
           font: 400 14px/1.4 Inter, system-ui, sans-serif; text-align: center;
@@ -155,11 +162,25 @@ function describeDevice(adapter) {
     };
 }
 
+// On a touchscreen the first tap also asks for the whole screen, where the browser allows it
+// (Android; an iPhone keeps its bars), and to stay sideways. The game itself starts its sound
+// and keeps the screen awake from the same tap.
+addEventListener('pointerup', function wholeScreen(e) {
+    if (e.pointerType !== 'touch') return;
+    removeEventListener('pointerup', wholeScreen, true);
+    const root = document.documentElement;
+    if (!document.fullscreenElement && root.requestFullscreen) {
+        root.requestFullscreen({ navigationUI: 'hide' })
+            .then(() => screen.orientation?.lock?.('landscape'))
+            .catch(() => {});
+    }
+}, true);
+
 // Ask for an adapter before fetching anything: without WebGPU the game cannot draw.
 const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
 if (adapter) globalThis.SLIDEPARK_DEVICE = describeDevice(adapter);
 if (!adapter) {
-    explain('WEBGPU IS NOT AVAILABLE', 'slidepark renders with WebGPU. Try a current Chrome, Edge or Safari on a computer, or enable WebGPU in your browser settings.');
+    explain('WEBGPU IS NOT AVAILABLE', 'slidepark renders with WebGPU. Try a current Chrome, Edge or Safari (on a phone: Chrome on Android, or Safari on iOS 26 or later), or enable WebGPU in your browser settings.');
 } else {
     try {
         const [boot, manifest] = await Promise.all([

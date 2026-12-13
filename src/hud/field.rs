@@ -5,7 +5,7 @@ use rune::{El, Spring, Transition, col, el, row, text};
 
 use crate::hud::theme::{DRIFT, DRIFT_EXIT, GLIDE, GLIDE_EXIT};
 
-use crate::hud::model::{HudLive, PromptView, ToastView};
+use crate::hud::model::{Device, HudLive, PromptView, ToastView};
 use crate::hud::theme::{
     Halo, body, brass, cap, caption, cream, enamel, ink, plate, rule, sign, verdigris,
 };
@@ -80,14 +80,21 @@ pub fn reticle(prompt: Option<PromptView>) -> El {
     mark
 }
 
-/// The prompt beside the reticle: key cap (or with `pad` the controller's A), verb and object,
-/// or why the action is not possible.
-pub fn prompt(prompt: PromptView, live: &HudLive, pad: bool) -> El {
+/// The prompt beside the reticle: the key cap (the controller's A, or the on-screen Use button
+/// for the `device` used last), verb and object, or why the action is not possible.
+pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
     let line = if prompt.available {
         row()
             .items_center()
             .gap(9.0)
-            .child(cap(if pad { "A" } else { "E" }, pad))
+            .child(cap(
+                match device {
+                    Device::Keys => "E",
+                    Device::Pad => "A",
+                    Device::Touch => "USE",
+                },
+                device,
+            ))
             .child(
                 text(prompt.verb)
                     .font(body(16.0, 650.0))
@@ -251,9 +258,9 @@ pub fn toasts(toasts: &[ToastView]) -> El {
         }))
 }
 
-/// The chip naming the carried object, with the key (or with `pad` the button) that puts it
-/// down.
-pub fn carried(item: &'static str, pad: bool) -> El {
+/// The chip naming the carried object, with the key (or the button, for the `device` used
+/// last) that puts it down.
+pub fn carried(item: &'static str, device: Device) -> El {
     plate()
         .key("carried")
         .transition(Transition::offset(-14.0, 0.0).combined(Transition::opacity()))
@@ -281,12 +288,20 @@ pub fn carried(item: &'static str, pad: bool) -> El {
                         ),
                 )
                 .child(el().size(1.0, 26.0).fill(brass(0.35)))
-                .child(
-                    row()
-                        .items_center()
-                        .gap(7.0)
-                        .child(cap(if pad { "B" } else { "Q" }, pad))
-                        .child(text("Drop").font(body(13.0, 450.0)).color(cream(0.8))),
-                ),
+                .child(put_down(device)),
         )
+}
+
+/// How to put the carried object down: the key or button and the word, or on a touchscreen
+/// the two buttons that do it.
+fn put_down(device: Device) -> El {
+    let keys = row().items_center().gap(7.0);
+    match device {
+        Device::Keys | Device::Pad => keys
+            .child(cap(if device == Device::Pad { "B" } else { "Q" }, device))
+            .child(text("Drop").font(body(13.0, 450.0)).color(cream(0.8))),
+        Device::Touch => keys
+            .child(cap("DROP", device))
+            .child(cap("THROW", device)),
+    }
 }

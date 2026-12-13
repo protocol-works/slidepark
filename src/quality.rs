@@ -451,6 +451,15 @@ impl Quality {
     }
 }
 
+/// Most pixels the browser build renders the scene at, as a width and height whose product is
+/// the budget: 1600 x 900 on a computer; on a phone or tablet 1280 x 720, because their screens
+/// pack three or more pixels into each point and their GPUs could not fill them all. The
+/// preset's render scale applies on top, so a phone on Balanced draws about 0.6 megapixels
+/// however dense its screen. The HUD is still drawn at the screen's full resolution.
+pub const fn web_pixel_budget(mobile: bool) -> (u32, u32) {
+    if mobile { (1280, 720) } else { (1600, 900) }
+}
+
 /// What a native build knows about its host beside the adapter.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn host_hints() -> HostHints {
@@ -586,6 +595,45 @@ mod tests {
         };
         let phone = DeviceProfile::classify(wgpu::DeviceType::Other, "", &phone);
         assert_eq!(phone.recommended(), QualityPreset::Low);
+    }
+
+    #[test]
+    fn phones_start_on_low_or_balanced_whatever_their_gpu() {
+        // What an iPhone's Safari tells the page: an Apple GPU, which on a computer means High.
+        let iphone = HostHints {
+            mobile: true,
+            cores: Some(4),
+            gpu_vendor: "apple".into(),
+            gpu_model: "common-3".into(),
+            ..HostHints::default()
+        };
+        let iphone = DeviceProfile::classify(wgpu::DeviceType::Other, "", &iphone);
+        assert_eq!(iphone.gpu, GpuClass::Apple);
+        assert_eq!(iphone.recommended(), QualityPreset::Low);
+        // A recent Android phone: eight cores and eight gigabytes, an Adreno GPU.
+        let android = HostHints {
+            mobile: true,
+            cores: Some(8),
+            memory_gb: Some(8.0),
+            gpu_vendor: "qualcomm".into(),
+            gpu_model: "adreno-700".into(),
+            ..HostHints::default()
+        };
+        let android = DeviceProfile::classify(wgpu::DeviceType::Other, "", &android);
+        assert_eq!(android.recommended(), QualityPreset::Balanced);
+        // An iPad says it is a Mac; the page counts its touch points and says mobile.
+        let ipad = HostHints {
+            mobile: true,
+            cores: Some(8),
+            gpu_vendor: "apple".into(),
+            ..HostHints::default()
+        };
+        let ipad = DeviceProfile::classify(wgpu::DeviceType::Other, "", &ipad);
+        assert_eq!(ipad.recommended(), QualityPreset::Balanced);
+        // And they render fewer pixels to start with.
+        let (w, h) = web_pixel_budget(true);
+        let (dw, dh) = web_pixel_budget(false);
+        assert!(w * h < dw * dh * 2 / 3);
     }
 
     #[test]

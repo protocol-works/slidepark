@@ -69,7 +69,8 @@ Modes
   --seams DIR         ride every link (or just --link NAME) from room to room and write the
                       frames around each change of scene to DIR, with how much they differ
   --hud               with --playthrough: composite the HUD into the screenshots
-  --hud-tour DIR      write one image per HUD element and state to DIR
+  --hud-tour DIR      write one image per HUD element and state to DIR (with --size and --dpr
+                      a phone's screen: --size 2532x1170 --dpr 3)
 
 Web build
   --export-web DIR    bake every scene at final quality (or take it from the cache) and write
@@ -91,10 +92,15 @@ Lighting
 Other
   --size WxH          image size in pixels, and the most pixels the window renders the
                       scene at, whatever the display's density (default 1600x900)
+  --dpr N             with --hud-tour: device pixels per point, so --size is the screen's
+                      pixels and the HUD is laid out on its points (default 1)
   --auto-quit SECS    close the window after this many seconds and print the frame rate
   --no-vsync          do not wait for the display between frames (for measuring)
   --skip-title        start in play, without the title
   --mute              start with the sound off (M toggles it in the window)
+  --mobile            load textures as a phone or tablet does in the browser (each halved
+                      until it has at most 512 x 512 texels), to see and measure what it sees;
+                      with --site, also render at the phone's pixel budget
   --quality low|balanced|high|auto
                       render quality in the window (default auto: picked from the GPU, and
                       lowered while frames stay slow); captures always use high
@@ -123,6 +129,8 @@ struct Args {
     mute: bool,
     render: Option<QualityPreset>,
     loading_shots: Option<PathBuf>,
+    mobile: bool,
+    dpr: f32,
 }
 
 fn parse_args() -> BuildResult<Option<Args>> {
@@ -139,6 +147,8 @@ fn parse_args() -> BuildResult<Option<Args>> {
         mute: false,
         render: None,
         loading_shots: None,
+        mobile: false,
+        dpr: 1.0,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -181,6 +191,8 @@ fn parse_args() -> BuildResult<Option<Args>> {
             }
             "--auto-quit" => args.auto_quit = Some(value()?.parse::<f32>()?),
             "--mute" => args.mute = true,
+            "--mobile" => args.mobile = true,
+            "--dpr" => args.dpr = value()?.parse::<f32>()?.clamp(0.5, 4.0),
             "--quality" => {
                 let text = value()?;
                 args.render = match text.as_str() {
@@ -213,13 +225,19 @@ fn main() -> BuildResult<()> {
     let Some(args) = parse_args()? else {
         return Ok(());
     };
+    let max_texels = args.mobile.then_some(assets::shrink::MOBILE_TEXELS);
     match &args.mode {
         RunMode::ExportWeb(dir) => return app::export::export_web(dir),
         RunMode::Site(site) => {
             let start = app::boot::Start {
-                pixel_budget: args.size,
+                pixel_budget: if args.mobile {
+                    quality::web_pixel_budget(true)
+                } else {
+                    args.size
+                },
                 mute: args.mute,
                 quality: args.render,
+                max_texels,
             };
             return match &args.loading_shots {
                 Some(out) => app::export::loading_shots(site, out, start, args.size),
@@ -232,6 +250,7 @@ fn main() -> BuildResult<()> {
         quality: args.quality,
         only_zone: args.zone,
         only_link: args.link,
+        max_texels,
         ..LoadOptions::default()
     };
     if let RunMode::Seams(out) = &args.mode {
@@ -253,7 +272,7 @@ fn main() -> BuildResult<()> {
             app::hud_capture::playthrough(world, route, &out, args.size)
         }
         RunMode::Playthrough(out) => app::capture::playthrough(world, route, &out, args.size),
-        RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size),
+        RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size, args.dpr),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size),
         RunMode::Seams(_) | RunMode::ExportWeb(_) | RunMode::Site(_) => Ok(()),
         RunMode::Window => {

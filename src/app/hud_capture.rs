@@ -8,11 +8,14 @@ use std::path::Path;
 
 use relic::prelude::Vec3;
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
-use rune::{Key, KeyEvent};
+use rune::{Key, KeyEvent, TouchEvent, TouchPhase};
 
 use crate::app::controls::MOUSE_SENSITIVITY;
 use crate::app::playthrough::{Playthrough, Route, TICK};
 use crate::app::shell::{Shell, Staged};
+use crate::app::touch::STICK_RADIUS;
+use crate::hud::model::Device;
+use crate::hud::theme::MARGIN;
 use crate::app::window;
 use crate::game::Game;
 use crate::hud::demo;
@@ -23,10 +26,11 @@ use crate::zone::BuildResult;
 /// Frame step of the HUD tour, seconds.
 const TOUR_STEP: f64 = 1.0 / 30.0;
 
-fn stepper(shell: Shell, size: (u32, u32)) -> BuildResult<HeadlessStepper<Shell>> {
+/// A headless stepper writing `size` pixels at `dpr` pixels per point.
+fn stepper(shell: Shell, size: (u32, u32), dpr: f32) -> BuildResult<HeadlessStepper<Shell>> {
     let config = HeadlessStepperConfig {
-        size: Some((size.0 as f32, size.1 as f32)),
-        scale: 1.0,
+        size: Some((size.0 as f32 / dpr, size.1 as f32 / dpr)),
+        scale: dpr,
         gpu_timestamps: false,
         ..HeadlessStepperConfig::default()
     };
@@ -42,7 +46,7 @@ fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {
 /// the HUD composited over each frame.
 pub fn playthrough(world: World, route: Route, out: &Path, size: (u32, u32)) -> BuildResult<()> {
     let run = Playthrough::new(world, route)?;
-    let mut stepper = stepper(Shell::scripted(run, size), size)?;
+    let mut stepper = stepper(Shell::scripted(run, size), size, 1.0)?;
     let mut count = 0;
     loop {
         let tick = stepper.state_mut().advance_script()?;
@@ -83,16 +87,26 @@ pub fn playthrough(world: World, route: Route, out: &Path, size: (u32, u32)) -> 
     Ok(())
 }
 
-/// Writes one screenshot per stage of the HUD tour into `out`.
-pub fn tour(world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> {
+/// Safe-area insets of a phone held sideways with its notch on the left, in points
+/// (`[top, right, bottom, left]`), for the touch stages of a tour at a phone's density.
+const PHONE_SAFE_AREA: [f32; 4] = [0.0, 47.0, 21.0, 47.0];
+
+/// Writes one screenshot per stage of the HUD tour into `out`, `size` pixels at `dpr` pixels
+/// per point. At a phone's density (`dpr` of 2 or more) the touch stages also have a phone's
+/// safe area.
+pub fn tour(world: World, out: &Path, size: (u32, u32), dpr: f32) -> BuildResult<()> {
     let first = world
         .zones
         .iter()
         .position(Option::is_some)
         .ok_or("the tour needs at least one zone loaded")?;
     let game = Game::start_in_zone(world, first).ok_or("the starting zone is not loaded")?;
-    let mut stepper = stepper(Shell::play(game, size, None), size)?;
+    let mut stepper = stepper(Shell::play(game, size, None), size, dpr)?;
     for stage in demo::stages() {
+        let phone = dpr >= 2.0 && stage.overlays.device == Device::Touch;
+        stepper
+            .runtime_mut()
+            .set_safe_area(if phone { PHONE_SAFE_AREA } else { [0.0; 4] });
         {
             let shell = stepper.state_mut();
             // Fall back to the first loaded zone when the stage's own is not loaded.
@@ -118,6 +132,7 @@ pub fn tour(world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> {
                 ride_progress: stage.ride_progress,
             });
             shell.overlays = stage.overlays;
+            thumb(shell, stage.thumb);
         }
         let frames = (f64::from(stage.settle) / TOUR_STEP).ceil().max(1.0) as usize;
         for _ in 0..frames {
@@ -132,6 +147,33 @@ pub fn tour(world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> {
         );
     }
     live(&mut stepper, out)
+}
+
+/// Puts a thumb on the touchscreen's stick where it rests and pushes it `push` stick radii, or
+/// lifts every finger for `None`, through the same path a finger on the scene takes.
+fn thumb(shell: &mut Shell, push: Option<[f32; 2]>) {
+    shell.let_go();
+    let Some([dx, dy]) = push else {
+        return;
+    };
+    let screen = shell.screen.get();
+    let layout = screen.layout();
+    let radius = STICK_RADIUS;
+    // Where the faint ring rests (`hud::touch`), in points.
+    let at = [
+        (MARGIN + layout.safe[3]) * layout.scale + radius,
+        screen.size.1 - (MARGIN + layout.safe[2]) * layout.scale - radius,
+    ];
+    let finger = |phase, at: [f32; 2]| {
+        let mut event = TouchEvent::new(1, phase);
+        (event.x, event.y, event.w, event.h) = (at[0], at[1], screen.size.0, screen.size.1);
+        event
+    };
+    shell.touch_scene(&finger(TouchPhase::Started, at));
+    shell.touch_scene(&finger(
+        TouchPhase::Moved,
+        [at[0] + dx * radius, at[1] + dy * radius],
+    ));
 }
 
 /// Turns the player, through the same mouse path the window uses, to look `yaw_offset`

@@ -5,17 +5,23 @@ use rune::{El, Shadow, Spring, Transition, Tx, col, el, row, text};
 use crate::hud::theme::{DRIFT, GLIDE, GLIDE_EXIT, SETTLE, SETTLE_EXIT};
 
 use crate::app::shell::Host;
-use crate::hud::model::{HudLive, QualityView};
+use crate::hud::Layout;
+use crate::hud::model::{Device, HudLive, QualityView};
 use crate::hud::theme::{
     Halo, body, brass, cap, cream, enamel, ink, label, plate_shadow, rule, sign, verdigris,
 };
 use crate::quality::QualityPreset;
 
 /// The title overlay: the prompt and the credits line, low in the frame so the logo in the
-/// scene keeps the middle. It fades with the game's title fade. With `pad` the prompt names
-/// the controller's button instead of the game's "Press Enter".
-pub fn title(prompt: &'static str, live: &HudLive, pad: bool) -> El {
-    let prompt = if pad { "Press A" } else { prompt };
+/// scene keeps the middle. It fades with the game's title fade. For a controller or a
+/// touchscreen (`device`) the prompt names its button or a tap instead of the game's
+/// "Press Enter".
+pub fn title(prompt: &'static str, live: &HudLive, device: Device) -> El {
+    let prompt = match device {
+        Device::Keys => prompt,
+        Device::Pad => "Press A",
+        Device::Touch => "Tap to start",
+    };
     let prompt_line = row()
         .items_center()
         .gap(16.0)
@@ -92,18 +98,29 @@ const PAD_CONTROLS: [(&[&str], &str); 11] = [
     (&["VIEW"], "Render statistics"),
 ];
 
+/// The same list for a touchscreen.
+const TOUCH_CONTROLS: [(&[&str], &str); 7] = [
+    (&["LEFT THUMB"], "Walk, push past the ring to run"),
+    (&["RIGHT THUMB"], "Drag to look"),
+    (&["USE"], "Use, pick up, ride (hold to turn)"),
+    (&["DROP"], "Put down"),
+    (&["THROW"], "Throw"),
+    (&["JUMP"], "Jump"),
+    (&["TORCH"], "Torch"),
+];
+
 /// Quit, in the window. A browser tab cannot be closed by its page, so the web build has none.
 fn quit_button<H: Host>() -> Option<El> {
     if cfg!(target_arch = "wasm32") {
         return None;
     }
-    Some(button("pause-quit", "Quit", false).on_press(|_: &mut H, tx: &mut Tx| tx.quit()))
+    Some(button("pause-quit", "Quit", false, 38.0).on_press(|_: &mut H, tx: &mut Tx| tx.quit()))
 }
 
 /// Resume. With `captures` it also asks for the pointer lock, so its click captures the mouse
-/// again as it closes the panel.
-fn resume_button<H: Host>(captures: bool) -> El {
-    let resume = button("pause-resume", "Resume", true).on_press(|h: &mut H| {
+/// again as it closes the panel. `height` is the button's.
+fn resume_button<H: Host>(captures: bool, height: f32) -> El {
+    let resume = button("pause-resume", "Resume", true, height).on_press(|h: &mut H| {
         if let Some(s) = h.shell_mut() {
             s.resume();
         }
@@ -115,11 +132,11 @@ fn resume_button<H: Host>(captures: bool) -> El {
     }
 }
 
-/// A button on the pause panel. `primary` is the one Return presses.
-fn button(key: &'static str, words: &'static str, primary: bool) -> El {
+/// A button on the pause panel, `height` tall. `primary` is the one Return presses.
+fn button(key: &'static str, words: &'static str, primary: bool, height: f32) -> El {
     let face = row()
         .key(key)
-        .size(164.0, 38.0)
+        .size(164.0, height)
         .center()
         .radius(3.0)
         .focusable(true)
@@ -167,14 +184,15 @@ pub const QUALITY_CHOICES: [Option<QualityPreset>; 4] = [
     None,
 ];
 
-/// One of the four quality buttons. `chosen` is the player's pick (cream, like the primary
-/// button); `active` marks the preset that automatic mode is using now (a full brass rim).
-fn quality_button<H: Host>(i: usize, chosen: bool, active: bool) -> El {
+/// One of the four quality buttons, `height` tall. `chosen` is the player's pick (cream, like
+/// the primary button); `active` marks the preset that automatic mode is using now (a full
+/// brass rim).
+fn quality_button<H: Host>(i: usize, chosen: bool, active: bool, height: f32) -> El {
     let words = QUALITY_CHOICES[i].map_or("Auto", QualityPreset::label);
     let choice = QUALITY_CHOICES[i];
     let face = row()
         .key(QUALITY_KEYS[i])
-        .h(30.0)
+        .h(height)
         .w(81.5)
         .center()
         .radius(3.0)
@@ -203,15 +221,16 @@ fn quality_button<H: Host>(i: usize, chosen: bool, active: bool) -> El {
     }
 }
 
-/// The quality section: the four buttons and a line naming the device and the render size.
-fn quality_section<H: Host>(quality: &QualityView) -> El {
+/// The quality section: the four buttons, `height` tall, and a line naming the device and the
+/// render size.
+fn quality_section<H: Host>(quality: &QualityView, height: f32) -> El {
     let buttons = row().gap(6.0).children((0..QUALITY_KEYS.len()).map(|i| {
         let chosen = match QUALITY_CHOICES[i] {
             None => quality.auto,
             Some(preset) => !quality.auto && quality.active == Some(preset),
         };
         let active = quality.auto && QUALITY_CHOICES[i].is_some_and(|p| quality.active == Some(p));
-        quality_button::<H>(i, chosen, active)
+        quality_button::<H>(i, chosen, active, height)
     }));
     let (w, h) = quality.render;
     let mut line = if quality.device.is_empty() {
@@ -242,25 +261,90 @@ fn quality_section<H: Host>(quality: &QualityView) -> El {
         .child(text(line).font(body(11.5, 420.0)).color(cream(0.7)))
 }
 
-/// The pause panel: the controls (the controller's with `pad`), the quality section, Resume
-/// and Quit, over the live scene, blurred and dimmed.
-pub fn pause<H: Host>(pad: bool, quality: &QualityView, resume_captures: bool) -> El {
-    let list = if pad { &PAD_CONTROLS } else { &CONTROLS };
+/// The pause panel: the controls (for the `device` used last), the quality section, Resume
+/// and Quit, over the live scene, blurred and dimmed. On a small screen (`layout.compact`) the
+/// controls stand beside the rest rather than above it, and on a touchscreen every button is
+/// at least a finger tall.
+pub fn pause<H: Host>(
+    device: Device,
+    quality: &QualityView,
+    resume_captures: bool,
+    layout: &Layout,
+) -> El {
+    let touch = device == Device::Touch;
+    let list: &[(&[&str], &str)] = match device {
+        Device::Keys => &CONTROLS,
+        Device::Pad => &PAD_CONTROLS,
+        Device::Touch => &TOUCH_CONTROLS,
+    };
     let controls = col().gap(5.0).children(list.iter().map(|(keys, what)| {
         row()
             .h(24.0)
             .items_center()
             .justify_between()
+            .gap(16.0)
             .child(text(*what).font(body(14.0, 450.0)).color(cream(0.92)))
             .child(
                 row()
                     .gap(5.0)
-                    .children(keys.iter().map(|key| cap(key, pad))),
+                    .children(keys.iter().map(|key| cap(key, device))),
             )
     }));
+    let (button_h, quality_h) = if touch {
+        (layout.thumb(38.0), layout.thumb(30.0))
+    } else {
+        (38.0, 30.0)
+    };
+    let heading = col()
+        .items_center()
+        .gap(10.0)
+        .child(text("SLIDEPARK").font(label(9.5)).color(brass(1.0)))
+        .child(text("PAUSED").font(sign(26.0, 560.0)).color(cream(1.0)))
+        .child(rule(72.0));
+    let buttons = row()
+        .gap(12.0)
+        .justify_center()
+        .children(quit_button::<H>())
+        .child(resume_button::<H>(resume_captures, button_h));
+    let rule_line = || el().h(1.0).fill(brass(0.3));
+    let mut settings = col()
+        .gap(16.0)
+        .child(quality_section::<H>(quality, quality_h))
+        .child(rule_line())
+        .child(buttons);
+    // On a touchscreen there is no key to name: Resume is the way back.
+    if !touch {
+        settings = settings.child(
+            row()
+                .justify_center()
+                .items_center()
+                .gap(8.0)
+                .child(cap(if device == Device::Pad { "B" } else { "ESC" }, device))
+                .child(
+                    text("returns to the park")
+                        .font(body(12.0, 420.0))
+                        .color(cream(0.6)),
+                ),
+        );
+    }
+    let body = if layout.compact {
+        row()
+            .padding(22.0)
+            .gap(28.0)
+            .child(col().w(330.0).gap(14.0).child(heading).child(controls))
+            .child(el().w(1.0).h_full().fill(brass(0.3)))
+            .child(col().w(344.0).justify_center().child(settings))
+    } else {
+        col()
+            .padding(24.0)
+            .gap(16.0)
+            .child(heading)
+            .child(controls)
+            .child(rule_line())
+            .child(settings)
+    };
     let panel = col()
         .key("pause-panel")
-        .w(392.0)
         .radius(4.0)
         .fill(enamel(0.9))
         .border(1.0, brass(0.55))
@@ -277,42 +361,12 @@ pub fn pause<H: Host>(pad: bool, quality: &QualityView, resume_captures: bool) -
                 .combined(Transition::opacity()),
         )
         .transition_motion(Spring::new(0.42, 0.12), GLIDE_EXIT)
-        .child(
-            col()
-                .padding(24.0)
-                .gap(16.0)
-                .child(
-                    col()
-                        .items_center()
-                        .gap(10.0)
-                        .child(text("SLIDEPARK").font(label(9.5)).color(brass(1.0)))
-                        .child(text("PAUSED").font(sign(26.0, 560.0)).color(cream(1.0)))
-                        .child(rule(72.0)),
-                )
-                .child(controls)
-                .child(el().h(1.0).fill(brass(0.3)))
-                .child(quality_section::<H>(quality))
-                .child(el().h(1.0).fill(brass(0.3)))
-                .child(
-                    row()
-                        .gap(12.0)
-                        .justify_center()
-                        .children(quit_button::<H>())
-                        .child(resume_button::<H>(resume_captures)),
-                )
-                .child(
-                    row()
-                        .justify_center()
-                        .items_center()
-                        .gap(8.0)
-                        .child(cap(if pad { "B" } else { "ESC" }, pad))
-                        .child(
-                            text("returns to the park")
-                                .font(body(12.0, 420.0))
-                                .color(cream(0.6)),
-                        ),
-                ),
-        );
+        .child(body);
+    let panel = if layout.compact {
+        panel
+    } else {
+        panel.w(392.0)
+    };
     el().key("pause")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .center()

@@ -22,6 +22,7 @@
 )]
 
 pub mod normal;
+pub mod shrink;
 pub mod uv;
 
 use std::collections::HashMap;
@@ -51,8 +52,11 @@ pub enum TexKind {
 #[derive(Debug)]
 pub struct Assets {
     files: Files,
-    textures: HashMap<(String, TexKind), Texture2D>,
+    /// Loaded textures, with how many times each was halved to fit [`Self::max_texels`].
+    textures: HashMap<(String, TexKind), (Texture2D, u32)>,
     derived: HashMap<(String, u32), Texture2D>,
+    /// Most texels a texture keeps (on a phone or tablet); `None` keeps every texture whole.
+    max_texels: Option<u32>,
 }
 
 impl Assets {
@@ -72,7 +76,15 @@ impl Assets {
             files,
             textures: HashMap::new(),
             derived: HashMap::new(),
+            max_texels: None,
         }
+    }
+
+    /// Halves every texture over `max_texels` texels at load until it fits (see [`shrink`]);
+    /// `None` keeps them whole.
+    pub fn with_max_texels(mut self, max_texels: Option<u32>) -> Self {
+        self.max_texels = max_texels;
+        self
     }
 
     /// Where the files come from.
@@ -83,8 +95,13 @@ impl Assets {
     /// Loads `rel` (a path under `assets/`, with its extension) as a tiling, mip-mapped,
     /// anisotropically filtered texture. Cached by path and kind.
     pub fn texture(&mut self, rel: &str, kind: TexKind) -> BuildResult<Texture2D> {
-        if let Some(texture) = self.textures.get(&(rel.to_owned(), kind)) {
-            return Ok(texture.clone());
+        self.texture_halved(rel, kind).map(|(texture, _)| texture)
+    }
+
+    /// [`Self::texture`], with how many times it was halved to fit the texel budget.
+    fn texture_halved(&mut self, rel: &str, kind: TexKind) -> BuildResult<(Texture2D, u32)> {
+        if let Some(loaded) = self.textures.get(&(rel.to_owned(), kind)) {
+            return Ok(loaded.clone());
         }
         let bytes = self.files.read(rel).map_err(|e| format!("texture {e}"))?;
         let texture = decode_image(&bytes)
@@ -98,9 +115,13 @@ impl Assets {
             .with_wrap(TextureWrap::Repeat)
             .with_filter(TextureFilter::Linear)
             .with_anisotropy(ANISOTROPY);
+        let loaded = match self.max_texels {
+            Some(budget) => shrink::to_budget(texture, budget),
+            None => (texture, 0),
+        };
         self.textures
-            .insert((rel.to_owned(), kind), texture.clone());
-        Ok(texture)
+            .insert((rel.to_owned(), kind), loaded.clone());
+        Ok(loaded)
     }
 
     /// The path under `assets/` of `<dir>/<name><suffix>.<ext>` for the first extension that
@@ -118,7 +139,10 @@ impl Assets {
         if let Some(texture) = self.derived.get(&key) {
             return Ok(texture.clone());
         }
-        let height = self.texture(rel, TexKind::Data)?;
+        let (height, halvings) = self.texture_halved(rel, TexKind::Data)?;
+        // A halved height map rises twice as far per texel: the same relief needs half the
+        // strength.
+        let strength = strength / (1_u32 << halvings.min(16)) as f32;
         let derived = normal::normal_from_height(&height, strength);
         self.derived.insert(key, derived.clone());
         Ok(derived)

@@ -9,10 +9,11 @@
 use relic::wgpu;
 use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};
 use rune::compose::{Compositor, Frame};
-use rune::{App, AppSpec, Cx, El, Tx, el};
+use rune::{App, AppSpec, Cx, El, PointerKind, TouchEvent, Tx, el};
 
-use crate::app::shell::{self, Capture, Host, Shell, VIEWPORT_SLOT};
+use crate::app::shell::{self, Capture, Host, Screen, Shell, VIEWPORT_SLOT};
 use crate::hud;
+use crate::hud::model::Device;
 use crate::look;
 use crate::quality::DeviceProfile;
 use crate::zone::BuildResult;
@@ -100,38 +101,71 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
 
 /// The view: the viewport, and the HUD over it.
 fn view(s: &Shell, cx: &mut Cx<Shell>) -> El {
-    play_view::<Shell>(s, cx.window_size(), cx.pointer_locked())
+    play_view::<Shell>(s, Screen::of(cx))
 }
 
-/// The game's view for a window `window` points in size, in an app whose state is `H`.
-/// `locked` is whether an element holds the pointer lock ([`Capture::Element`]; always `false`
-/// with [`Capture::PointerMode`]).
-pub fn play_view<H: Host>(s: &Shell, window: (f32, f32), locked: bool) -> El {
+/// The game's view on `screen`, in an app whose state is `H`.
+pub fn play_view<H: Host>(s: &Shell, screen: Screen) -> El {
     s.meter.view_builds.set(s.meter.view_builds.get() + 1);
-    s.pointer_locked.set(locked);
+    s.pointer_locked.set(screen.locked);
+    s.screen.set(screen);
+    let locked = screen.locked;
     let viewport = rune::effect(VIEWPORT_SLOT)
         .key("viewport")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .on_press(|h: &mut H, tx: &mut Tx| {
-            // A click on the scene does what Enter does at the title.
+            // A click or a tap on the scene does what Enter does at the title. A tap says the
+            // player holds a touchscreen.
+            let tapped = tx
+                .press_point()
+                .is_some_and(|p| p.pointer_kind() == PointerKind::Touch);
+            let mut rebuild = false;
             if let Some(s) = h.shell_mut() {
                 s.controls.start();
                 s.wake_sound();
+                if tapped && s.overlays.device != Device::Touch {
+                    s.overlays.device = Device::Touch;
+                    rebuild = true;
+                }
             }
-            tx.live_only();
+            if !rebuild {
+                tx.live_only();
+            }
         });
     el().key("root")
         .w_full()
         .h_full()
-        .child(element_capture::<H>(viewport, s, locked))
-        .child(hud::view::<H>(&s.model, &s.live, window))
+        .child(element_capture::<H>(touch_scene::<H>(viewport, s), s, locked))
+        .child(hud::view::<H>(&s.model, &s.live, &screen.layout()))
+}
+
+/// In play the scene takes every finger that lands on it, each by its own id: the left side
+/// walks with a floating stick and the rest looks ([`crate::app::touch`]). At the title it
+/// takes none, so a tap is an ordinary press, which a browser counts as the gesture that may
+/// start sound.
+fn touch_scene<H: Host>(viewport: El, s: &Shell) -> El {
+    if !s.in_control() || s.overlays.paused || s.staged.is_some() {
+        return viewport;
+    }
+    viewport.on_touch(|h: &mut H, event: TouchEvent, tx: &mut Tx| {
+        let rebuild = h.shell_mut().is_some_and(|s| s.touch_scene(&event));
+        if !rebuild {
+            tx.live_only();
+        }
+        true
+    })
 }
 
 /// With [`Capture::Element`] the scene asks for the pointer lock whenever the pause panel is
 /// closed, so the click that starts the game also captures the mouse (a browser allows a lock
-/// only from a click). While locked, motion turns the view and the buttons use and throw.
+/// only from a click). While locked, motion turns the view and the buttons use and throw. A
+/// touchscreen has no pointer to lock.
 fn element_capture<H: Host>(viewport: El, s: &Shell, locked: bool) -> El {
-    if s.capture != Capture::Element || s.overlays.paused || s.staged.is_some() {
+    if s.capture != Capture::Element
+        || s.overlays.paused
+        || s.staged.is_some()
+        || s.overlays.device == Device::Touch
+    {
         return viewport;
     }
     look_lock::<H>(viewport)
@@ -156,7 +190,7 @@ pub fn look_lock<H: Host>(el: El) -> El {
         if let Some(s) = h.shell_mut() {
             s.controls.look(dx, dy);
             if dx.abs() + dy.abs() > shell::MOUSE_USE {
-                s.overlays.pad = false;
+                s.overlays.device = Device::Keys;
             }
         }
         tx.live_only();
@@ -166,7 +200,7 @@ pub fn look_lock<H: Host>(el: El) -> El {
 pub fn on_focus(s: &mut Shell, focused: bool, tx: &mut Tx) {
     s.focused = focused;
     if !focused {
-        s.controls.release_all();
+        s.let_go();
     }
     tx.live_only();
 }

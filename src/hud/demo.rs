@@ -4,7 +4,7 @@
 //! one of its named shots), so every element can be seen over bright and dark scenes without
 //! playing to the moment that produces it.
 
-use crate::hud::model::{Overlays, TargetLabel};
+use crate::hud::model::{Device, Overlays, TargetLabel};
 use crate::hud_state::{HudState, Phase, Prompt, PuzzleProgress, ZONE_COUNT};
 
 /// Display names of the stops, in route order.
@@ -29,6 +29,9 @@ pub struct Stage {
     pub overlays: Overlays,
     /// Seconds to let the HUD's motion play before the screenshot.
     pub settle: f32,
+    /// A thumb on the touchscreen's stick, pushed this far from where it landed (in stick
+    /// radii, `+y` down the screen).
+    pub thumb: Option<[f32; 2]>,
 }
 
 fn puzzles(
@@ -78,6 +81,7 @@ pub fn stages() -> Vec<Stage> {
         ride_progress: 0.0,
         overlays: Overlays::default(),
         settle,
+        thumb: None,
     };
     let mut out = Vec::new();
 
@@ -186,7 +190,7 @@ pub fn stages() -> Vec<Stage> {
 
     // The same moments after the game controller was used: its buttons replace the keys.
     let pad = |mut s: Stage| {
-        s.overlays.pad = true;
+        s.overlays.device = Device::Pad;
         s
     };
     let title = out[0].hud.clone();
@@ -215,10 +219,78 @@ pub fn stages() -> Vec<Stage> {
         1,
         7.5,
     )));
-    let mut s = stage("pad-5-paused", depot_clip, 3, 0, 1.6);
+    let mut s = stage("pad-5-paused", depot_clip.clone(), 3, 0, 1.6);
     s.overlays.paused = true;
     out.push(pad(s));
+
+    // And on a touchscreen: the on-screen stick and buttons, and the touch names.
+    let touch = |mut s: Stage| {
+        s.overlays.device = Device::Touch;
+        s
+    };
+    let title = out[0].hud.clone();
+    out.push(touch(stage("touch-1-title", title, 0, 0, 1.4)));
+    let mut s = stage("touch-2-prompt", pick_up_again(&arrival), 0, 1, 7.0);
+    s.target = Some(TargetLabel {
+        name: "HANDWHEEL",
+        note: "",
+    });
+    out.push(touch(s));
+    let mut s = stage("touch-3-walking", arrival.clone(), 0, 0, 1.2);
+    s.thumb = Some([0.35, -0.8]);
+    out.push(touch(s));
+    let mut s = stage("touch-4-running", arrival, 0, 0, 0.8);
+    s.thumb = Some([0.1, -1.4]);
+    out.push(touch(s));
+    let mut s = stage("touch-5-carrying-hold", holding_valve(), 0, 2, 1.6);
+    s.target = Some(TargetLabel {
+        name: "SLUICE VALVE",
+        note: "Hold to turn",
+    });
+    out.push(touch(s));
+    out.push(touch(stage(
+        "touch-6-carrying-prompt",
+        depot_clip.clone(),
+        3,
+        1,
+        2.0,
+    )));
+    let mut s = stage("touch-7-riding", riding_down(), 0, 1, 1.4);
+    s.ride_progress = 0.42;
+    out.push(touch(s));
+    let mut s = stage("touch-8-paused", depot_clip, 3, 0, 1.6);
+    s.overlays.paused = true;
+    out.push(touch(s));
     out
+}
+
+/// The handwheel under the reticle, from `arrival`.
+fn pick_up_again(arrival: &HudState) -> HudState {
+    let mut pick_up = arrival.clone();
+    pick_up.prompt = Some(prompt("Pick up", "handwheel"));
+    pick_up
+}
+
+/// Turning the sluice valve, part way, with the handwheel's step done.
+fn holding_valve() -> HudState {
+    let mut holding = playing(0, "Open the sluice valve");
+    holding.puzzles = puzzles([2, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    holding.carrying = Some("Handwheel");
+    holding.prompt = Some(Prompt {
+        hold: 0.62,
+        ..prompt("Turn", "sluice valve")
+    });
+    holding
+}
+
+/// On the first slide.
+fn riding_down() -> HudState {
+    let mut riding = playing(0, "");
+    riding.phase = Phase::Riding;
+    riding.zone_name = "Slide";
+    riding.reticle = false;
+    riding.puzzles = puzzles([3, 0, 0, 0], 3, [true, false, false, false]);
+    riding
 }
 
 #[cfg(test)]
@@ -239,8 +311,11 @@ mod tests {
         assert!(any(&|s| s.target.is_some()));
         assert!(any(&|s| s.overlays.stats));
         assert!(any(&|s| s.overlays.paused));
-        assert!(any(&|s| s.overlays.pad && s.overlays.paused));
-        assert!(any(&|s| s.overlays.pad && s.hud.phase == Phase::Title));
+        for device in [Device::Pad, Device::Touch] {
+            assert!(any(&|s| s.overlays.device == device && s.overlays.paused));
+            assert!(any(&|s| s.overlays.device == device && s.hud.phase == Phase::Title));
+        }
+        assert!(any(&|s| s.overlays.device == Device::Touch && s.hud.carrying.is_some()));
         let mut names: Vec<_> = stages.iter().map(|s| s.name).collect();
         names.dedup();
         assert_eq!(names.len(), stages.len(), "stage names are file names");
