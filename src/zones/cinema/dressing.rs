@@ -4,8 +4,8 @@
 
 use super::meshkit::{Kit, hash, shash, sheet};
 use super::{
-    CEIL, FALL, HOLE, HW, LENS, RISE, SCREEN, STAGE_Y, SUN_TARGET, Set, Z_APRON, Z_BACK, Z_PROS,
-    Z_RAKE, floor_y, plain,
+    CEIL, FALL, HOLE, HW, LENS, RISE, SCREEN, SUN_TARGET, Set, Z_APRON, Z_BACK, Z_PROS, Z_RAKE,
+    floor_y, plain,
 };
 use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult, Collider};
@@ -105,17 +105,6 @@ fn rubble(set: &mut Set) {
         }
         heaps.append(&mesh, Mat4::IDENTITY, false);
     }
-    heaps.append(
-        &mound(
-            Vec2::new(-2.6, -9.2),
-            Vec2::new(1.1, 0.8),
-            0.3,
-            5,
-            |_, _| STAGE_Y,
-        ),
-        Mat4::IDENTITY,
-        false,
-    );
     heaps.add(&mut set.scene, set.mats.rubble, "rubble");
 
     // Loose chunks of plaster around the heaps and along the aisles.
@@ -241,49 +230,6 @@ fn decals(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         );
     }
     rot.add(&mut set.scene, cutout(rot_map, 0.5), "carpet-rot");
-
-    // Fallen plaster flakes and paper everywhere, thickest under the hole.
-    let debris_map = ctx.texture(&mut set.scene, "debris_albedo.png", TexKind::Color)?;
-    let mut debris = Kit::new();
-    for k in 0..34 {
-        let (x, z) = match k % 6 {
-            0 | 1 => (
-                FALL.x + 0.7 + shash(k, 90) * 2.4,
-                FALL.y + shash(k, 91) * 2.6,
-            ),
-            2 => (shash(k, 90) * 0.5, Z_RAKE.0 + hash(k, 91) * 13.5),
-            3 => (shash(k, 90) * 6.0, -5.25 + shash(k, 91) * 0.25),
-            4 => (
-                6.2 * if hash(k, 92) < 0.5 { -1.0 } else { 1.0 },
-                -3.0 + hash(k, 91) * 12.0,
-            ),
-            _ => (shash(k, 90) * 6.0, 9.6 + shash(k, 91) * 0.6),
-        };
-        let size = 1.0 + hash(k, 93) * 0.9;
-        patch(
-            &mut debris,
-            x,
-            z,
-            size,
-            hash(k, 94) * TAU,
-            0.03 + 0.0004 * k as f32,
-            &stalls,
-        );
-    }
-    let boards = |_z: f32| STAGE_Y;
-    for k in 0..7 {
-        let (x, z) = (shash(k, 95) * 5.0, -8.6 + shash(k, 96) * 1.6);
-        patch(
-            &mut debris,
-            x,
-            z,
-            1.5,
-            hash(k, 97) * TAU,
-            0.006 + 0.0004 * k as f32,
-            &boards,
-        );
-    }
-    debris.add(&mut set.scene, cutout(debris_map, 0.4), "debris");
 
     // Water stains running down from the cornice.
     let grime_map = ctx.texture(&mut set.scene, "grime_albedo.png", TexKind::Color)?;

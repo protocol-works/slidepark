@@ -7,6 +7,7 @@
 //! is `y = 0` at the front and rises towards the back.
 
 mod balcony;
+mod decay;
 mod dressing;
 mod exitway;
 mod growth;
@@ -14,6 +15,7 @@ mod lamps;
 mod meshkit;
 mod seats;
 mod shell;
+mod slide;
 mod stage;
 
 use relic::prelude::*;
@@ -186,10 +188,9 @@ impl Projection {
 /// Builds the cinema.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x000000);
-    scene.fog = Some(Fog::new(0x3a2c20, 5.0, 60.0));
 
     let mats = Mats {
-        plaster: material(ctx, &mut scene, "plaster", 3.2)?,
+        plaster: material(ctx, &mut scene, "plaster", 3.2)?.with_color_hex(0xc2ccd8),
         panel: material(ctx, &mut scene, "panel", 3.0)?,
         wood: material(ctx, &mut scene, "wood", 1.5)?.with_color_hex(0xb0a090),
         boards: material(ctx, &mut scene, "boards", 2.0)?,
@@ -225,6 +226,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let image = stage::build(&mut set, ctx)?;
     seats::build(&mut set);
     let lens = dressing::build(&mut set, ctx)?;
+    decay::build(&mut set, ctx)?;
     growth::build(&mut set, ctx)?;
 
     // The two runtime lights: the projector beam and the sun through the roof. Both cast a
@@ -232,8 +234,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // and lit by the per-frame hook: their bounce off one small bright patch is the noisiest
     // thing a lightmap can hold, so smooth baked panels stand in for it.
     let spot = set.scene.add_spot_light(
-        SpotLight::look_at(LENS, SCREEN, 0xdfe6ff, 0.0, 32.0, 0.17)
-            .with_angles(0.125, 0.17)
+        SpotLight::look_at(LENS, SCREEN, 0xfff0dc, 0.0, 16.0, 0.19)
+            .with_angles(0.05, 0.19)
             .with_cast_shadow(true),
     );
     let sun_dir = (SUN_TARGET - HOLE).normalize();
@@ -246,15 +248,31 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     set.baked.rects.push(RectAreaLight::look_at(
         SCREEN + Vec3::Z * 0.1,
         SCREEN + Vec3::Z * 4.0,
-        0xd8d0c0,
-        0.55,
+        0xd8d4cc,
+        1.5,
         6.6,
         3.6,
     ));
+    // What little daylight the roof void and the cracked ceiling let down: a cool, even fill
+    // that keeps the stalls readable.
+    set.baked.rects.push(
+        RectAreaLight::new(Vec3::new(0.0, 7.6, 0.5), 0x8ea2c8, 0.6, 10.0, 13.0)
+            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+    );
     set.baked.rects.push(
         RectAreaLight::new(SUN_TARGET + Vec3::Y * 0.75, 0xffac5a, 2.4, 2.4, 2.2)
             .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
     );
+
+    // The lamps under the balcony front throw a little light down the backs of the rows.
+    set.baked.rects.push(RectAreaLight::look_at(
+        Vec3::new(0.0, BALCONY.1 - 0.1, BALCONY.0 - 0.3),
+        Vec3::new(0.0, 0.2, -3.0),
+        0xffc890,
+        2.2,
+        9.0,
+        0.5,
+    ));
 
     let Set {
         scene,
@@ -268,7 +286,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mouth = Vec3::new(-HW - 0.25, 1.0, DOOR_Z);
     let arrival = Pose::facing(
         Vec3::new(2.1, STAGE_Y + 0.36, -8.45),
-        Vec3::new(-1.0, 1.5, 4.0),
+        Vec3::new(-6.5, 1.4, -4.6),
     );
     let mut zone = Zone::new(scene, arrival, Exit::new(mouth, Vec3::NEG_X, 0.0));
     zone.colliders = colliders;
@@ -290,18 +308,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         )
         .with_light_shafts(
             LightShaftConfig::new()
-                .with_intensity(0.34)
+                .with_intensity(0.3)
                 .with_density(0.03)
                 .with_max_distance(34.0)
                 .with_steps(48)
-                .with_anisotropy(0.15),
+                .with_anisotropy(0.0),
         );
 
     let projection = Projection {
         image,
         lens,
         spot,
-        spot_intensity: 280.0,
+        spot_intensity: 230.0,
         sun,
         sun_intensity: 800.0,
         image_glow: 1.9,
@@ -360,7 +378,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let aisle = |z: f32| Vec3::new(0.0, floor_y(z), z);
     zone.script = vec![
         Step::Wait(0.6),
-        Step::LookAt(Vec3::new(-4.5, 0.6, 1.0)),
+        Step::LookAt(Vec3::new(-6.8, 1.9, -4.3)),
         Step::Shot("arrival"),
         Step::WalkTo(Vec3::new(-1.6, STAGE_Y, -7.3)),
         Step::WalkTo(Vec3::new(-4.1, STAGE_Y, -6.75)),
@@ -370,17 +388,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::LookAt(Vec3::new(1.5, 6.4, -7.6)),
         Step::Shot("proscenium"),
         Step::WalkTo(Vec3::new(0.0, 0.0, -4.8)),
-        Step::WalkTo(aisle(2.7)),
-        Step::LookAt(Vec3::new(-3.6, floor_y(0.6) + 0.5, 0.2)),
-        Step::Shot("seat-row"),
         Step::WalkTo(aisle(5.6)),
         Step::LookAt(Vec3::new(0.5, 3.6, -8.0)),
         Step::Wait(0.4),
         Step::Shot("stalls-wide"),
         Step::WalkTo(aisle(9.3)),
         Step::WalkTo(Vec3::new(-6.2, back_y, 9.2)),
-        Step::LookAt(Vec3::new(-6.2, 0.9, -5.0)),
-        Step::Shot("side-aisle"),
         Step::WalkTo(Vec3::new(-6.2, floor_y(3.4), 3.4)),
         Step::LookAt(Vec3::new(-2.8, 8.8, -0.4)),
         Step::Shot("ceiling-leak"),

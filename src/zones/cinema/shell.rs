@@ -196,7 +196,7 @@ fn walls(set: &mut Set) {
     let mut plaster = Kit::new();
     let mut wood = Kit::new();
     let mut gilt = Kit::new();
-    let mut panel = Kit::new();
+    let mut panels: Vec<Kit> = Vec::new();
 
     // Wall faces. The left wall is cut for the side exit.
     wall_quad(&mut plaster, 1.0, 0.0, (Z_PROS, Z_BACK), (-0.1, CEIL));
@@ -241,10 +241,12 @@ fn walls(set: &mut Set) {
                 y0 = 3.15;
             }
             let y1 = 6.95;
+            let mut panel = Kit::new();
             panel.span(
                 Vec3::new(sgn * HW, y0, z0),
                 Vec3::new(sgn * (HW - 0.025), y1, z1),
             );
+            panels.push(panel);
             for (a, b) in [
                 (
                     Vec3::new(0.0, y0 - 0.08, z0 - 0.08),
@@ -311,7 +313,19 @@ fn walls(set: &mut Set) {
     plaster.add(&mut set.scene, set.mats.plaster, "walls");
     wood.add(&mut set.scene, set.mats.wood, "dado");
     gilt.add(&mut set.scene, set.mats.gilt, "wall-gilt");
-    panel.add(&mut set.scene, set.mats.panel, "wall-panels");
+    // Each bay was repainted and has rotted on its own.
+    for (k, panel) in panels.into_iter().enumerate() {
+        let tint = [0x9fb8b0, 0xb6b894, 0x8ea6b2, 0xa9a48e, 0x98b0a0][k % 5];
+        let k = k as u32;
+        panel.add(
+            &mut set.scene,
+            set.mats
+                .panel
+                .with_color_hex(tint)
+                .with_uv_offset(hash(k, 201), hash(k, 202)),
+            "wall-panels",
+        );
+    }
 }
 
 fn ceiling(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
