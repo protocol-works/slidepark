@@ -74,6 +74,9 @@ pub struct Overlays {
     /// What was used last: prompts, the title and the pause panel show its glyphs, and on
     /// [`Device::Touch`] the on-screen controls are drawn.
     pub device: Device,
+    /// The card that explains adding the park to the Home Screen, the only way to play
+    /// fullscreen on an iPhone, is up (on the title, until closed or the game starts).
+    pub home_hint: bool,
 }
 
 /// The pause panel's quality section.

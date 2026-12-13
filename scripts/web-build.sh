@@ -77,6 +77,22 @@ bash "$rune_build" "$package" --out "$out" --no-html "$@"
 
 # The page is ours: it checks for WebGPU, shows the loading screen and downloads the park.
 cp web/index.html "$out/index.html"
+# The web app manifest and its icons make the site installable ("Add to Home Screen"), the one
+# way to play fullscreen on an iPhone. `--icons web/icons` renders the icons again.
+cp web/manifest.webmanifest "$out/manifest.webmanifest"
+mkdir -p "$out/icons"
+cp web/icons/*.png "$out/icons/"
+python3 - "$out" <<'PY'
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+manifest = json.loads((out / "manifest.webmanifest").read_text())
+html = (out / "index.html").read_text()
+linked = [icon["src"] for icon in manifest["icons"]]
+linked += ["icons/" + part.split('"')[0] for part in html.split('href="icons/')[1:]]
+missing = [src for src in linked if not (out / src).is_file()]
+if missing:
+    sys.exit(f"web-build: the manifest or the page links icons that are missing: {missing}")
+PY
 python3 scripts/web-assets.py "$out"
 python3 -c 'import json, os, sys; json.dump({"wasm": os.path.getsize(sys.argv[1])}, open(sys.argv[2], "w"))' \
   "$out/app_bg.wasm" "$out/boot.json"

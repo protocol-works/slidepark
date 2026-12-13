@@ -475,7 +475,7 @@ pub fn host_hints() -> HostHints {
 /// A field of `globalThis.SLIDEPARK_DEVICE`, which the page fills in before it starts the
 /// game (`web/index.html`).
 #[cfg(target_arch = "wasm32")]
-fn device_field(name: &str) -> Option<wasm_bindgen::JsValue> {
+pub(crate) fn device_field(name: &str) -> Option<wasm_bindgen::JsValue> {
     let device = js_sys::Reflect::get(&js_sys::global(), &"SLIDEPARK_DEVICE".into()).ok()?;
     if !device.is_object() {
         return None;

@@ -11,6 +11,8 @@
 
 pub mod demo;
 pub mod field;
+pub mod icon;
+pub mod install;
 pub mod model;
 pub mod overlay;
 pub mod pins;
@@ -123,6 +125,9 @@ pub fn view<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
             model.resume_captures,
             layout,
         ));
+    }
+    if model.overlays.home_hint && model.phase == Phase::Title && !model.overlays.paused {
+        canvas = canvas.child(install::card::<H>(layout));
     }
     if touch && layout.portrait {
         canvas = canvas.child(touch::sideways(layout));

@@ -31,8 +31,19 @@ pub fn run() {
         mute: false,
         // `?quality=low|balanced|high|auto` on the page's address; automatic otherwise.
         quality: crate::quality::host_choice().flatten(),
+        home_hint: crate::quality::device_field("homeScreenHint").is_some_and(|v| v.is_truthy()),
     };
     boot::app(Box::new(PageSource), start).run();
+}
+
+/// The player closed the Home Screen card: the page remembers it for later visits.
+pub fn forget_home_hint() {
+    if let Some(dismiss) = crate::quality::device_field("dismissHomeScreenHint")
+        .and_then(|f| f.dyn_into::<Function>().ok())
+    {
+        // The page only writes to its local storage; nothing to report if it cannot.
+        let _ = dismiss.call0(&JsValue::UNDEFINED);
+    }
 }
 
 /// The page's downloader.

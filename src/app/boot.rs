@@ -259,6 +259,9 @@ pub struct Start {
     /// Halve textures over this many texels at load (a phone or tablet); `None` keeps them
     /// whole.
     pub max_texels: Option<u32>,
+    /// Offer, once, to add the park to the Home Screen (the page asks this of an iPhone browser
+    /// outside the installed app).
+    pub home_hint: bool,
 }
 
 /// Starts the game in `park` if loading has finished.
@@ -278,7 +281,8 @@ fn start_if_ready(park: &mut Park) {
     let shell = Shell::play(game.with_title(), start.pixel_budget, None)
         .with_sound_on_gesture(bank, start.mute)
         .with_pad(crate::app::pad::Pad::open())
-        .with_quality(Quality::chosen(start.quality));
+        .with_quality(Quality::chosen(start.quality))
+        .with_home_hint(start.home_hint);
     *park = Park::Playing {
         shell: Box::new(shell),
         curtain: Live::new(1.0),

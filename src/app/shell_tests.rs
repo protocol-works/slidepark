@@ -12,6 +12,11 @@ use crate::world::{LoadOptions, World};
 const FRAME: f64 = 1.0 / 60.0;
 
 fn runtime() -> Runtime<Shell> {
+    runtime_with(|shell| shell)
+}
+
+/// A title in the headless runtime, its shell set up by `setup`.
+fn runtime_with(setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
     let world = World::load(&LoadOptions {
         quality: BakeQuality::Off,
         cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -23,7 +28,7 @@ fn runtime() -> Runtime<Shell> {
     let game = Game::start_in_zone(world, 0)
         .expect("the observatory is loaded")
         .with_title();
-    let mut rt = window::app(Shell::play(game, (1280, 720), None))
+    let mut rt = window::app(setup(Shell::play(game, (1280, 720), None)))
         .headless_runtime((1280.0, 720.0), Env::default());
     rt.frame(0.0);
     rt
@@ -244,4 +249,38 @@ fn in_the_browser_a_click_captures_the_mouse_and_escape_releases_it_and_pauses()
         rt.state.game().player().yaw - yaw > 0.05,
         "and the view turns again"
     );
+}
+
+#[test]
+fn the_home_screen_card_shows_only_when_asked_and_closes_for_good() {
+    let mut rt = runtime();
+    run(&mut rt, 0.2);
+    assert!(rt.find("home-hint").is_none(), "not asked for: no card");
+
+    let mut rt = runtime_with(|shell| shell.with_home_hint(true));
+    run(&mut rt, 0.2);
+    assert!(
+        rt.find("home-hint").is_some(),
+        "the card is up on the title"
+    );
+    rt.click("home-hint-close");
+    run(&mut rt, 0.6);
+    assert!(rt.find("home-hint").is_none(), "closed");
+    assert!(!rt.state.overlays.home_hint);
+    assert_eq!(
+        rt.state.hud().phase,
+        Phase::Title,
+        "closing it does not start the game"
+    );
+}
+
+#[test]
+fn the_home_screen_card_leaves_with_the_title_and_does_not_return() {
+    let mut rt = runtime_with(|shell| shell.with_home_hint(true));
+    run(&mut rt, 0.2);
+    rt.key(KeyEvent::from(Key::Enter));
+    run(&mut rt, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
+    assert_eq!(rt.state.hud().phase, Phase::Playing);
+    assert!(rt.find("home-hint").is_none());
+    assert!(!rt.state.overlays.home_hint, "offered once per visit");
 }

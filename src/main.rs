@@ -76,6 +76,8 @@ Web build
   --export-web DIR    bake every scene at final quality (or take it from the cache) and write
                       the bakes and the list of files the game reads to DIR (normally web/),
                       for scripts/web-build.sh
+  --icons DIR         render the web app's Home Screen and manifest icons to DIR (normally
+                      web/icons/)
   --site DIR          play from a built web site's folder, through its loading screen, as the
                       browser does
   --loading-shots DIR with --site: write frames of the loading screen and the start to DIR,
@@ -113,6 +115,7 @@ enum RunMode {
     Seams(PathBuf),
     HudTour(PathBuf),
     ExportWeb(PathBuf),
+    Icons(PathBuf),
     Site(PathBuf),
 }
 
@@ -160,6 +163,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
             "--hud-tour" => args.mode = RunMode::HudTour(PathBuf::from(value()?)),
             "--hud" => args.hud = true,
             "--export-web" => args.mode = RunMode::ExportWeb(PathBuf::from(value()?)),
+            "--icons" => args.mode = RunMode::Icons(PathBuf::from(value()?)),
             "--site" => args.mode = RunMode::Site(PathBuf::from(value()?)),
             "--loading-shots" => args.loading_shots = Some(PathBuf::from(value()?)),
             "--no-vsync" => args.vsync = false,
@@ -228,6 +232,7 @@ fn main() -> BuildResult<()> {
     let max_texels = args.mobile.then_some(assets::shrink::MOBILE_TEXELS);
     match &args.mode {
         RunMode::ExportWeb(dir) => return app::export::export_web(dir),
+        RunMode::Icons(dir) => return app::icons::write(dir),
         RunMode::Site(site) => {
             let start = app::boot::Start {
                 pixel_budget: if args.mobile {
@@ -238,6 +243,7 @@ fn main() -> BuildResult<()> {
                 mute: args.mute,
                 quality: args.render,
                 max_texels,
+                home_hint: false,
             };
             return match &args.loading_shots {
                 Some(out) => app::export::loading_shots(site, out, start, args.size),
@@ -274,7 +280,7 @@ fn main() -> BuildResult<()> {
         RunMode::Playthrough(out) => app::capture::playthrough(world, route, &out, args.size),
         RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size, args.dpr),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size),
-        RunMode::Seams(_) | RunMode::ExportWeb(_) | RunMode::Site(_) => Ok(()),
+        RunMode::Seams(_) | RunMode::ExportWeb(_) | RunMode::Icons(_) | RunMode::Site(_) => Ok(()),
         RunMode::Window => {
             let game = match route {
                 Route::Link(link) => game::Game::start_on_link(world, link),

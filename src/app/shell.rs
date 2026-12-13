@@ -217,6 +217,19 @@ impl Shell {
         Self::new(Driver::Script(run), pixel_budget, None)
     }
 
+    /// Shows the card about adding the park to the Home Screen on the title when `show`.
+    pub fn with_home_hint(mut self, show: bool) -> Self {
+        self.overlays.home_hint = show;
+        self
+    }
+
+    /// The player closed the Home Screen card: it stays closed, and the page remembers.
+    pub fn dismiss_home_hint(&mut self) {
+        self.overlays.home_hint = false;
+        #[cfg(target_arch = "wasm32")]
+        crate::web::forget_home_hint();
+    }
+
     /// Uses `quality` for the window's render settings (a new shell has the fixed full look).
     pub fn with_quality(mut self, quality: Quality) -> Self {
         self.quality = quality;
@@ -482,6 +495,10 @@ impl Shell {
         if self.screen.get().touch && !self.touch_seeded {
             self.touch_seeded = true;
             self.overlays.device = Device::Touch;
+        }
+        // The Home Screen card belongs to the title: once play starts it is not offered again.
+        if self.overlays.home_hint && self.hud().phase != Phase::Title {
+            self.overlays.home_hint = false;
         }
         let exit = self.exit_pin();
         let markers = self.markers();

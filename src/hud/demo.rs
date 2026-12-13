@@ -261,6 +261,10 @@ pub fn stages() -> Vec<Stage> {
     let mut s = stage("touch-8-paused", depot_clip, 3, 0, 1.6);
     s.overlays.paused = true;
     out.push(touch(s));
+    // On an iPhone's browser: the one-time card about adding the park to the Home Screen.
+    let mut s = touch(stage("touch-9-home-hint", out[0].hud.clone(), 0, 0, 1.4));
+    s.overlays.home_hint = true;
+    out.push(s);
     out
 }
 
@@ -316,6 +320,7 @@ mod tests {
             assert!(any(&|s| s.overlays.device == device && s.hud.phase == Phase::Title));
         }
         assert!(any(&|s| s.overlays.device == Device::Touch && s.hud.carrying.is_some()));
+        assert!(any(&|s| s.overlays.home_hint && s.hud.phase == Phase::Title));
         let mut names: Vec<_> = stages.iter().map(|s| s.name).collect();
         names.dedup();
         assert_eq!(names.len(), stages.len(), "stage names are file names");

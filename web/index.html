@@ -3,13 +3,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#061616">
+<meta name="theme-color" content="#103a3a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Slidepark">
 <meta name="description" content="slidepark: a first-person walk through four abandoned hillside buildings joined by waterslides, built on the Relic engine with a Rune UI, running in the browser on WebGPU.">
 <title>slidepark</title>
-<link rel="icon" href="data:,">
+<!-- Installable: "Add to Home Screen" opens the park without the browser's bars. -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <style>
   @font-face { font-family: Inter; font-weight: 600; src: url('./Inter-SemiBold.ttf'); }
   @font-face { font-family: Inter; font-weight: 400; src: url('./Inter-Regular.ttf'); }
@@ -143,6 +147,24 @@ function parseManifest(text) {
     });
 }
 
+// An iPhone allows a page no fullscreen at all: the one way to play without the browser's bars
+// is to add the park to the Home Screen and open it from there. Asked of an iPhone browser
+// (not an in-app web view, which cannot add it) outside the installed app, until the player
+// closes the card once. An iPhone asking for the desktop site calls itself a Mac with a
+// touchscreen, like an iPad; its smaller screen tells them apart.
+const HOME_HINT_KEY = 'slidepark.homeScreenHint';
+function wantsHomeScreenHint(touchMac) {
+    const ua = navigator.userAgent;
+    const iPhone = /iPhone|iPod/.test(ua) || /iPhone|iPod/.test(navigator.platform ?? '')
+        || (touchMac && Math.min(screen.width, screen.height) < 600);
+    const browser = /Safari\//.test(ua);
+    const installed = navigator.standalone === true
+        || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(HOME_HINT_KEY) === 'dismissed'; } catch { /* private browsing */ }
+    return iPhone && browser && !installed && !dismissed;
+}
+
 // What the game picks its starting render quality from (`src/quality.rs`): the kind of device
 // and GPU, as far as a browser tells. `?quality=low|balanced|high|auto` in the address overrides
 // the pick.
@@ -153,6 +175,11 @@ function describeDevice(adapter) {
     const touchMac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
     return {
         mobile: uaMobile || touchMac,
+        // A one-time card on the title (`src/hud/install.rs`) explaining Add to Home Screen.
+        homeScreenHint: wantsHomeScreenHint(touchMac),
+        dismissHomeScreenHint() {
+            try { localStorage.setItem(HOME_HINT_KEY, 'dismissed'); } catch { /* private browsing */ }
+        },
         cores: navigator.hardwareConcurrency ?? 0,
         memoryGb: navigator.deviceMemory ?? 0,
         vendor: info.vendor ?? '',
@@ -163,7 +190,8 @@ function describeDevice(adapter) {
 }
 
 // On a touchscreen the first tap also asks for the whole screen, where the browser allows it
-// (Android; an iPhone keeps its bars), and to stay sideways. The game itself starts its sound
+// (Android and iPad; an iPhone keeps its bars unless the park was opened from the Home
+// Screen), and to stay sideways. The game itself starts its sound
 // and keeps the screen awake from the same tap.
 addEventListener('pointerup', function wholeScreen(e) {
     if (e.pointerType !== 'touch') return;
