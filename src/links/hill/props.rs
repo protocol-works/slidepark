@@ -1,5 +1,5 @@
-//! What people left on the hill: the fence along the tramway, the lamp posts and hedges of the
-//! park's paths, its notice boards, and timber nobody came back for.
+//! What people left on the hill: the fence along the tramway, the lamp posts, benches, railings
+//! and hedges of the park's paths, its notice boards, and timber nobody came back for.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -8,13 +8,13 @@ use relic::prelude::*;
 use super::super::meshkit::{Batch, add_batch, hash1, tint};
 use super::KeepClear;
 use super::cover::PATHS;
-use super::flora::{Plant, trunk_mesh};
 use super::terrain::{self, ground, track};
+use super::veg::Plant;
 use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult};
 
 /// Points `step` metres apart along a path given in plan, with the direction of travel.
-fn along_path(path: &[[f32; 2]], step: f32) -> Vec<(Vec2, Vec2)> {
+pub(super) fn along_path(path: &[[f32; 2]], step: f32) -> Vec<(Vec2, Vec2)> {
     let mut out = Vec::new();
     let mut carry = 0.0;
     for pair in path.windows(2) {
@@ -190,8 +190,8 @@ pub(super) fn add_props(
         );
     }
 
-    // Felled trunks and a stack of old sleepers beside the line.
-    let trunk = trunk_mesh();
+    // Felled trunks beside the line and stumps where they stood; a stack of old sleepers.
+    let mut ends = Batch::new();
     for (i, index) in [58_usize, 150, 176, 232, 262, 286, 330]
         .into_iter()
         .enumerate()
@@ -204,19 +204,29 @@ pub(super) fn add_props(
         let left = Vec3::Y.cross(along).normalize_or(Vec3::X);
         let side = if hash1(seed, 1) < 0.7 { 1.0 } else { -1.0 };
         let at = pair[0] + left * side * (5.0 + 3.0 * hash1(seed, 2));
-        let radius = 0.22 + 0.16 * hash1(seed, 3);
-        let length = 3.5 + 4.0 * hash1(seed, 4);
-        let lie =
-            Quat::from_rotation_y(hash1(seed, 5) * TAU) * Quat::from_rotation_z(FRAC_PI_2 - 0.04);
-        logs.append(
-            &trunk,
-            Mat4::from_scale_rotation_translation(
-                Vec3::new(radius, length, radius),
-                lie,
-                Vec3::new(at.x, ground(at.x, at.z) + radius * 0.7, at.z),
-            ),
-        );
+        super::timber::fallen_log(&mut logs, &mut ends, Vec2::new(at.x, at.z), seed);
+        let stump =
+            at + left * side * (1.5 + hash1(seed, 6)) + along * (2.5 + 2.0 * hash1(seed, 7));
+        super::timber::stump(&mut logs, &mut ends, Vec2::new(stump.x, stump.z), seed + 50);
     }
+    // More of both in the park, where the camera of this scene will pass them.
+    for i in 0..46_u32 {
+        let (x, z) = (-70.0 + 200.0 * hash1(i, 41), -10.0 + 220.0 * hash1(i, 42));
+        if terrain::terrace_weight(x, z) > 0.05
+            || terrain::track_near(x, z).0 < 5.0
+            || clear.tube_distance(x, z, 5.0) < 3.0
+            || clear.blocks_a_view(x, z, 2.0)
+            || super::cover::path_distance(x, z) < 2.5
+        {
+            continue;
+        }
+        if i % 3 == 0 {
+            super::timber::fallen_log(&mut logs, &mut ends, Vec2::new(x, z), 300 + i);
+        } else {
+            super::timber::stump(&mut logs, &mut ends, Vec2::new(x, z), 300 + i);
+        }
+    }
+    super::furniture::add_benches_and_railings(&mut timber, &mut iron, clear);
     if let Some(pair) = line.get(70..72) {
         let along = (pair[1] - pair[0]).normalize_or(Vec3::X);
         let left = Vec3::Y.cross(along).normalize_or(Vec3::X);
@@ -237,12 +247,16 @@ pub(super) fn add_props(
     }
 
     let wood = ctx.material(scene, "hill_sleeper", 1.4)?;
-    let bark = ctx.material(scene, "bark", 1.0)?;
+    let bark = super::flora::bark(scene, ctx)?;
     let mut rust = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.5);
     rust.color = tint(0x6a6660, 1.0);
     add_batch(scene, timber, wood, "fence-posts", false);
     add_batch(scene, iron, rust, "lamp-posts", false);
-    add_batch(scene, logs, bark, "logs", false);
+    add_batch(scene, logs, bark, "logs", true);
+    let mut heartwood = ctx.material(scene, "wood_plain", 0.8)?;
+    heartwood.color = tint(0xb09a78, 1.0);
+    add_batch(scene, ends, heartwood, "log-ends", false);
+    super::paths::add_paths(scene, ctx)?;
     let lettering = ctx.texture(scene, "hill_board_albedo.jpg", TexKind::Color)?;
     let board = StandardMaterial::new([0.9, 0.9, 0.9], 0.0, 0.8).with_albedo_map(lettering);
     add_batch(scene, boards, board, "notice-boards", false);
@@ -263,14 +277,16 @@ pub(super) fn hedge(clear: &KeepClear<'_>) -> Vec<Plant> {
                 {
                     continue;
                 }
-                let h = 1.7 + 1.5 * hash1(seed, 23);
-                let shade = 0.5 + 0.3 * hash1(seed, 24);
+                // The bush is built three metres tall.
+                let h = 0.6 + 0.55 * hash1(seed, 23);
+                let shade = 0.8 + 0.3 * hash1(seed, 24);
                 hedge.push(Plant {
                     at: Vec3::new(p.x, ground(p.x, p.y) - 0.1, p.y),
+                    up: Vec3::Y,
                     yaw: hash1(seed, 25) * TAU,
-                    width: h * 1.15,
+                    width: h * 1.2,
                     height: h,
-                    tint: [shade, shade * 0.95, shade * 0.9],
+                    tint: [shade, shade * 0.97, shade * 0.92],
                 });
             }
         }

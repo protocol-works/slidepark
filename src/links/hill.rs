@@ -14,21 +14,28 @@
 //! - `lattice.rs`: the rusted towers that carry the slides.
 
 mod buildings;
+mod canopy;
 mod clear;
 mod cover;
-mod crown;
 mod depot;
 mod flora;
+mod furniture;
 mod glass;
 mod greenhouse;
+mod habit;
 mod lattice;
 mod meadow;
+mod paths;
 mod portal;
 mod props;
+mod ridges;
 mod rocks;
 mod shapes;
 mod sky;
 mod terrain;
+mod timber;
+mod tree;
+mod veg;
 mod weather;
 
 use relic::prelude::*;

@@ -192,17 +192,30 @@ pub(in super::super) fn track_near(x: f32, z: f32) -> (f32, f32) {
     (best.0.sqrt(), best.1)
 }
 
+/// The small relief of ground nobody has rolled for decades, in units of its own height:
+/// humps and hollows a few metres across and tussocks on them, roughly `-1.0..1.0`.
+pub(super) fn relief(x: f32, z: f32) -> f32 {
+    fbm(x / 7.5 + 3.0, z / 7.5, 501) * 0.75 + fbm(x / 2.6, z / 2.6 + 5.0, 502) * 0.25
+}
+
+/// Height of [`relief`] in metres where nothing was levelled.
+const RELIEF: f32 = 0.3;
+
 /// Height of the ground at `(x, z)`.
 pub(in super::super) fn ground(x: f32, z: f32) -> f32 {
+    let (weight, _) = terrace(x, z);
+    // Terraces and the track bed were levelled; the meadow between them was not.
+    let rough = relief(x, z) * RELIEF * (1.0 - weight) * (1.0 - weight);
     let base = graded(x, z);
     let (distance, rail) = track_near(x, z);
     if distance > 40.0 {
-        return base;
+        return base + rough;
     }
     // The higher the bank or the deeper the cutting, the further its slope runs out.
     let bench = rail - RAIL_HEIGHT;
     let reach = 9.0 + 1.7 * (bench - base).abs().min(18.0);
     base + (bench - base) * (1.0 - smooth(2.4, reach, distance))
+        + rough * smooth(2.6, 7.0, distance)
 }
 
 /// The unit normal of the ground at `(x, z)`.
@@ -212,40 +225,52 @@ pub(in super::super) fn ground_normal(x: f32, z: f32) -> Vec3 {
     Vec3::new(-dx, 1.2, -dz).normalize()
 }
 
+/// Grid lines of the terrain along one axis: close-set across the park (`core`), where the
+/// rides pass over the ground, and wide outside it. The cover map changes resolution at the
+/// same two lines (see `cover::map_uv`), so its stretch is exact on this grid.
+fn grid_lines((low, high): (f32, f32), core: (f32, f32), cells: (u32, u32, u32)) -> Vec<f32> {
+    let mut lines = Vec::new();
+    for (from, to, count) in [
+        (low, core.0, cells.0),
+        (core.0, core.1, cells.1),
+        (core.1, high, cells.2),
+    ] {
+        lines.extend((0..count).map(|i| from + (to - from) * i as f32 / count as f32));
+    }
+    lines.push(high);
+    lines
+}
+
 /// The terrain as one grid mesh with UVs in metres.
 pub(super) fn terrain_mesh() -> MeshData {
-    const NX: u32 = 216;
-    const NZ: u32 = 252;
     let (west, east, north, south) = BOUNDS;
-    let mut heights = Vec::with_capacity(((NX + 1) * (NZ + 1)) as usize);
-    let at = |i: u32, k: u32| {
-        (
-            west + (east - west) * i as f32 / NX as f32,
-            north + (south - north) * k as f32 / NZ as f32,
-        )
-    };
-    for k in 0..=NZ {
-        for i in 0..=NX {
-            let (x, z) = at(i, k);
-            heights.push(ground(x, z));
-        }
-    }
-    let h = |i: u32, k: u32| heights[(k.min(NZ) * (NX + 1) + i.min(NX)) as usize];
-    let (cell_x, cell_z) = ((east - west) / NX as f32, (south - north) / NZ as f32);
+    let core = super::cover::CORE;
+    let xs = grid_lines((west, east), (core.0, core.1), (20, 126, 12));
+    let zs = grid_lines((north, south), (core.2, core.3), (8, 158, 26));
+    let (nx, nz) = (xs.len(), zs.len());
+    let heights: Vec<f32> = zs
+        .iter()
+        .flat_map(|z| xs.iter().map(move |x| ground(*x, *z)))
+        .collect();
+    let h = |i: usize, k: usize| heights[k * nx + i];
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    for k in 0..=NZ {
-        for i in 0..=NX {
-            let (x, z) = at(i, k);
-            let dx = (h(i + 1, k) - h(i.saturating_sub(1), k)) / (2.0 * cell_x);
-            let dz = (h(i, k + 1) - h(i, k.saturating_sub(1))) / (2.0 * cell_z);
+    for k in 0..nz {
+        for i in 0..nx {
+            let (west, east) = (i.saturating_sub(1), (i + 1).min(nx - 1));
+            let (north, south) = (k.saturating_sub(1), (k + 1).min(nz - 1));
+            let dx = (h(east, k) - h(west, k)) / (xs[east] - xs[west]);
+            let dz = (h(i, south) - h(i, north)) / (zs[south] - zs[north]);
             let n = Vec3::new(-dx, 1.0, -dz).normalize();
-            mesh.vertices
-                .push(Vertex::new([x, h(i, k), z], n.to_array(), [x, z]));
+            mesh.vertices.push(Vertex::new(
+                [xs[i], h(i, k), zs[k]],
+                n.to_array(),
+                [xs[i], zs[k]],
+            ));
         }
     }
-    let stride = (NX + 1) as u16;
-    for k in 0..NZ as u16 {
-        for i in 0..NX as u16 {
+    let stride = nx as u16;
+    for k in 0..nz as u16 - 1 {
+        for i in 0..nx as u16 - 1 {
             let a = k * stride + i;
             let (b, c, d) = (a + 1, a + stride, a + stride + 1);
             mesh.indices.extend([a, c, b, b, c, d]);
@@ -254,23 +279,30 @@ pub(super) fn terrain_mesh() -> MeshData {
     mesh
 }
 
+/// A point of the far hills: `angle` round the site, `t` from their foot (`0.0`) to their far
+/// edge (`1.0`).
+pub(super) fn far_point(angle: f32, t: f32) -> Vec3 {
+    let center = Vec2::new(0.0, 150.0);
+    let radius = 250.0 + 380.0 * t;
+    let dir = Vec2::new(angle.cos(), angle.sin());
+    let p = center + dir * radius;
+    // Higher behind the hilltop and to the sides, lower where the valley opens.
+    let lift = 46.0 + 36.0 * (-dir.y).max(0.0) + 30.0 * dir.x.abs() * dir.x.abs();
+    let rise = smooth(0.0, 0.75, t);
+    let wave = fbm(p.x / 150.0, p.y / 150.0, 71) * 26.0 + fbm(p.x / 45.0, p.y / 45.0, 73) * 7.0;
+    Vec3::new(p.x, -8.0 + (lift + wave) * rise, p.y)
+}
+
 /// A ring of wooded hills around the site: `(mesh, crest points)`. UVs are in metres.
 pub(super) fn far_hills() -> MeshData {
     const SEGMENTS: u32 = 160;
     const RINGS: u32 = 10;
-    let center = Vec2::new(0.0, 150.0);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     let point = |s: u32, r: u32| {
-        let angle = s as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
-        let t = r as f32 / RINGS as f32;
-        let radius = 250.0 + 380.0 * t;
-        let dir = Vec2::new(angle.cos(), angle.sin());
-        let p = center + dir * radius;
-        // Higher behind the hilltop and to the sides, lower where the valley opens.
-        let lift = 46.0 + 36.0 * (-dir.y).max(0.0) + 30.0 * dir.x.abs() * dir.x.abs();
-        let rise = smooth(0.0, 0.75, t);
-        let wave = fbm(p.x / 150.0, p.y / 150.0, 71) * 26.0 + fbm(p.x / 45.0, p.y / 45.0, 73) * 7.0;
-        Vec3::new(p.x, -8.0 + (lift + wave) * rise, p.y)
+        far_point(
+            s as f32 / SEGMENTS as f32 * std::f32::consts::TAU,
+            r as f32 / RINGS as f32,
+        )
     };
     for r in 0..=RINGS {
         for s in 0..=SEGMENTS {
