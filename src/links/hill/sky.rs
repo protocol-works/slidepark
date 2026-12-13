@@ -56,10 +56,10 @@ pub(in super::super) const GOLDEN: Hour = Hour {
     sun_color: 0xffae6c,
     sun_intensity: 6.4,
     sky_gain: [1.3, 1.3, 1.3],
-    haze: 0x7d92b8,
+    haze: 0x8696b2,
     fog: (60.0, 1600.0),
     hemisphere: (0x7f9be0, 0x6c5a3c, 0.44),
-    environment: 0.36,
+    environment: 0.4,
     ground: 1.0,
 };
 
@@ -271,10 +271,11 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
             .with_uniform(0, [scale, i as f32 * 0.31, i as f32 * 0.17, 0.0])
             .with_uniform(
                 1,
+                // Mist takes the low sun: the air's own colour and as much again of the sun's.
                 [
-                    haze[0] * 1.12,
-                    haze[1] * 1.1,
-                    haze[2] * 1.1,
+                    haze[0] * 0.6 + warm[0] * 0.6,
+                    haze[1] * 0.6 + warm[1] * 0.6,
+                    haze[2] * 0.6 + warm[2] * 0.6,
                     strength * 0.24,
                 ],
             )

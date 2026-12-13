@@ -48,8 +48,12 @@ def main(folder):
     mid = np.exp(-elevation / 0.62)[..., None]
 
     # --- the clear air -------------------------------------------------------------------
-    zenith = rgb(0.03, 0.085, 0.30)
-    band = mix(rgb(0.055, 0.16, 0.50), rgb(0.46, 0.21, 0.13), sunward**1.5)  # 20 to 40 degrees up
+    zenith = rgb(0.02, 0.09, 0.30)
+    # 20 to 40 degrees up: blue, paling to a warm grey before it turns orange. Mixed straight
+    # from blue to orange the sky between would be mauve.
+    turn = sunward**1.5
+    band = mix(rgb(0.035, 0.19, 0.50), rgb(0.36, 0.33, 0.33), smooth(0.0, 0.55, turn))
+    band = mix(band, rgb(0.46, 0.21, 0.13), smooth(0.45, 1.0, turn))
     horizon = mix(rgb(0.62, 0.30, 0.34, 0.75), rgb(1.0, 0.40, 0.13, 0.9), sunward)
     air = mix(zenith, band, mid)
     air = mix(air, horizon, low)
@@ -79,15 +83,20 @@ def main(folder):
     cover_sun = smooth(1.05, 0.6, relief) * 0.85
     side = sunward[..., 0] * smooth(0.0, 0.5, v)  # overhead the photograph is all blue gaps
     cover = mix(cover_away, cover_sun, smooth(0.55, 0.9, side))
-    cover = (cover * smooth(0.0, 0.1, 1.0 - v))[..., None]  # none in the haze on the horizon
+    # None in the haze on the horizon, and opposite the sun none in the belt of pink either.
+    cover = (cover * smooth(0.0, mix(0.26, 0.1, sunward[..., 0]), 1.0 - v))[..., None]
     cover = cover * mix(0.86, 1.0, sunward)
-    lit = smooth(0.78, 1.3, relief)[..., None] * smooth(0.02, 0.25, lum)[..., None]
+    cover = gaussian_filter(cover[..., 0], 2.5, mode=("nearest", "wrap"))[..., None]
+    lit = smooth(0.7, 1.45, relief) * smooth(0.02, 0.25, lum)
+    lit = gaussian_filter(lit, 1.5, mode=("nearest", "wrap"))[..., None]
 
-    gold = mix(rgb(1.0, 0.52, 0.25, 0.95), rgb(1.0, 0.50, 0.14, 1.0), sunward)
-    body = mix(rgb(0.74, 0.38, 0.28, 0.62), rgb(0.80, 0.32, 0.14, 0.55), sunward)
-    shade = mix(rgb(0.24, 0.27, 0.46, 0.62), rgb(0.40, 0.18, 0.15, 0.45), sunward)
+    gold = mix(rgb(1.0, 0.50, 0.20, 0.8), rgb(1.0, 0.48, 0.13, 0.95), sunward)
+    body = mix(rgb(0.80, 0.36, 0.22, 0.5), rgb(0.92, 0.38, 0.14, 0.7), sunward)
+    shade = mix(rgb(0.20, 0.27, 0.46, 0.6), rgb(0.58, 0.23, 0.14, 0.55), sunward)
+    # A cloud's shaded side is lit by the sky round it, so it stays close to the sky's colour.
+    shade = mix(shade, air, 0.45)
     cloud = mix(shade, body, smooth(0.0, 0.3, lit))
-    cloud = mix(cloud, gold, smooth(0.2, 0.9, lit))
+    cloud = mix(cloud, gold, smooth(0.25, 1.0, lit))
     # Clouds low in the sky stand in the same haze as everything else.
     cloud = mix(cloud, air, low * 0.55)
     # Thin cloud right in front of the sun glows through.
