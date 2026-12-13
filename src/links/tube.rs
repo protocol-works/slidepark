@@ -101,6 +101,11 @@ pub struct TubeStyle {
     pub litter: f32,
     /// The share of sections in the worst state, crazed and patched with resin, `0..=1`.
     pub patches: f32,
+    /// Half the arc of wall an open flume keeps, measured from the bottom, in radians. Lower
+    /// it (to about `1.2`) for a shallower trough with more of the hillside in view.
+    pub open_half_arc: f32,
+    /// Sunlight, linear RGB: the colour of what comes through the wall and glints on the water.
+    pub sun_color: [f32; 3],
 }
 
 impl Default for TubeStyle {
@@ -116,12 +121,21 @@ impl Default for TubeStyle {
             glow_warmth: 0.25,
             litter: 1.0,
             patches: 0.0,
+            open_half_arc: OPEN_HALF_ARC,
+            sun_color: [1.0, 0.58, 0.28],
         }
     }
 }
 
-/// Half the arc of wall an open flume keeps, measured from the bottom, in radians.
+/// The usual [`TubeStyle::open_half_arc`].
 pub(super) const OPEN_HALF_ARC: f32 = 1.62;
+
+impl TubeStyle {
+    /// Half the arc an open flume keeps: never so little that the stream would spill.
+    pub(super) fn open_arc(&self) -> f32 {
+        self.open_half_arc.clamp(1.05, 2.6)
+    }
+}
 
 /// The sections a tube along `rail` is divided into: `(count, length of each)`.
 pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
@@ -189,7 +203,7 @@ pub fn add_tube(
         let section = at(i);
         forms.push(section.form);
         let half_arc = if section.form == Form::Open {
-            OPEN_HALF_ARC
+            style.open_arc()
         } else {
             std::f32::consts::PI
         };
@@ -352,7 +366,7 @@ pub fn add_tube(
                 }
                 if section.form == Form::Open {
                     // The rolled lip along the cut edge shows the wall's thickness.
-                    let phi = side * OPEN_HALF_ARC;
+                    let phi = side * style.open_arc();
                     let edge = |s: f32| {
                         let (c, (_, r, u)) = (rail.position(s), rail.frame(s));
                         c + (-u * phi.cos() + r * phi.sin()) * (radius + 0.012)
@@ -458,7 +472,7 @@ pub fn add_tube(
         radius,
         section_len: step,
         sun_dir: sun,
-        warm: tint(0xffd9a8, 1.0),
+        warm: style.sun_color,
     };
     water::add_water(scene, rail, &look, &runs);
     Ok(())

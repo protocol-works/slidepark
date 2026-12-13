@@ -27,6 +27,10 @@ fn hash(p: vec2<f32>) -> f32 {
     return fract((q.x + q.y) * q.z);
 }
 
+fn step2(edge: f32, v: f32) -> f32 {
+    return select(0.0, 1.0, v >= edge);
+}
+
 fn noise(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = fract(p);
@@ -35,16 +39,25 @@ fn noise(p: vec2<f32>) -> f32 {
                mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
 
-// The height of the sheet: everything is long in the direction of flow and slides downstream,
-// each layer at its own speed, and the whole is pushed about sideways by a slow meander.
-fn sheet(x: f32, s: f32, t: f32) -> f32 {
-    let wander = noise(vec2<f32>(x * 1.3 + 9.2, s * 0.31 - t * 0.8)) - 0.5;
-    let xs = x + wander * 0.16;
-    var h = noise(vec2<f32>(xs * 4.3, s * 0.42 - t * 1.9)) * 0.42;
-    h += noise(vec2<f32>(xs * 11.7 + 7.3, s * 0.93 - t * 3.3 + wander)) * 0.3;
-    h += noise(vec2<f32>(xs * 29.0 - 2.1, s * 2.3 - t * 5.9)) * 0.16;
-    h += noise(vec2<f32>(xs * 8.1 + s * 1.7, s * 3.7 - t * 4.7)) * 0.12;
-    h += noise(vec2<f32>(xs * 15.0 - s * 2.3, s * 6.1 - t * 7.9)) * 0.1;
+// The height of the sheet at a point, in arbitrary units. Three things are summed: the diamond
+// lattice of standing waves a fast shallow flow always carries, which stays where it is; ripples
+// sliding downstream; and fine lines drawn out along the flow. `fine` fades the last out where
+// they would be smaller than a pixel.
+fn sheet(x: f32, s: f32, t: f32, fine: f32) -> f32 {
+    let wander = noise(vec2<f32>(x * 1.3 + 9.2, s * 0.31 - t * 0.6)) - 0.5;
+    let xs = x + wander * 0.1;
+    let patchy = noise(vec2<f32>(x * 2.1 + 4.0, s * 0.8 - t * 0.3));
+    // Noise read along both diagonals gives rhombic cells with no period to beat against
+    // the pixel grid, which a true lattice of sines does at a distance.
+    let da = s * 9.0 + xs * 24.0;
+    let db = s * 9.0 - xs * 24.0;
+    let cell = noise(vec2<f32>(da, db)) + 0.5 * noise(vec2<f32>(da * 2.3 + 5.0, db * 2.3 + 1.0));
+    let standing = (1.0 - abs(cell / 0.75 - 1.0)) * smoothstep(0.3, 0.75, patchy);
+    var h = standing * 0.16 * fine;
+    h += noise(vec2<f32>(xs * 7.0, s * 1.3 - t * 2.6)) * 0.34;
+    h += noise(vec2<f32>(xs * 19.0 + 7.3, s * 3.1 - t * 4.9 + wander)) * 0.2;
+    h += noise(vec2<f32>(xs * 70.0, s * 2.2 - t * 5.5)) * 0.15 * fine;
+    h += noise(vec2<f32>(xs * 150.0 + 3.0, s * 5.0 - t * 9.0)) * 0.08 * fine * fine;
     return h;
 }
 
@@ -58,29 +71,33 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let open = model.custom[2].a;
     let t = scene.time.x;
     let view = normalize(scene.camera_pos.xyz - in.world_pos);
-    let dist = length(scene.camera_pos.xyz - in.world_pos);
+    // How much of the stream one pixel covers decides how fine a ripple may be drawn.
+    let pixel = max(fwidth(x), fwidth(s) * 0.3);
+    let fine = clamp(1.3 - pixel * 110.0, 0.0, 1.0);
 
     // The stream's banks wander, and it is deepest down the middle.
-    let bank = half * (0.9 + 0.2 * noise(vec2<f32>(s * 0.37, 1.7)) + 0.08 * noise(vec2<f32>(s * 1.9, 5.1)));
-    let stream = smoothstep(bank, bank - 0.05, abs(x));
+    let bank = half * (0.9 + 0.2 * noise(vec2<f32>(s * 0.37, 1.7)) + 0.08 * noise(vec2<f32>(s * 1.9, 5.1)))
+        + (noise(vec2<f32>(s * 9.0, 2.3)) - 0.5) * 0.02;
+    let stream = smoothstep(bank, bank - 0.012, abs(x));
     let depth = clamp(1.0 - abs(x) / bank, 0.0, 1.0);
 
-    let h = sheet(x, s, t);
-    var tilt = vec2<f32>(sheet(x + 0.012, s, t) - h, (sheet(x, s + 0.05, t) - h) * 0.24) * (4.2 + 3.0 * steep);
-    // A wake stands behind every joint: chevrons that fade downstream.
+    let h = sheet(x, s, t, fine);
+    var tilt = vec2<f32>(sheet(x + 0.004, s, t, fine) - h, (sheet(x, s + 0.012, t, fine) - h) * 0.33)
+        * (14.0 + 7.0 * steep);
+    // A wake stands behind every joint: sharp chevrons that fade downstream.
     let past = fract(s / step) * step;
-    let wake = exp(-past * 1.7) * smoothstep(0.0, 0.08, past);
-    let phase = past * 13.0 - abs(x) * 10.0 + h * 9.0;
-    tilt += vec2<f32>(-sign(x) * 0.12, 0.14) * cos(phase) * wake;
-    // Far off, ripples smaller than a pixel would only shimmer.
-    tilt = tilt / (1.0 + dist * 0.07);
+    let wake = exp(-past * 1.5) * smoothstep(0.0, 0.05, past);
+    let phase = past * 34.0 - abs(x) * 26.0 + h * 4.0;
+    tilt += vec2<f32>(-sign(x) * 0.16, 0.2) * sin(phase) * wake * fine;
+    // Above the stream the wall is only wet: it has a sheen but no waves.
+    tilt *= stream;
 
     let up = normalize(in.world_normal);
     let along = normalize(cross(up, cross(view, up)));
     let across = cross(up, along);
     let n = normalize(up + across * tilt.x + along * tilt.y);
     let ndv = clamp(dot(n, view), 0.0, 1.0);
-    let fresnel = 0.04 + 0.96 * pow(1.0 - ndv, 4.0);
+    let fresnel = 0.03 + 0.97 * pow(1.0 - ndv, 4.0);
     let r = reflect(-view, n);
 
     // What the water mirrors. In a closed tube: the wall overhead, glowing on its sunward side,
@@ -95,38 +112,56 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let tube = (wall * 0.6 + vec3<f32>(0.12)) * lit * (0.25 + 1.3 * side * side) + lit * (wall * 0.4 + warm * 0.35) * glancing;
     let cloud = noise(r.xz / (0.4 + max(r.y, 0.0)) * 1.3 + vec2<f32>(0.3, 0.7));
     let horizon = clamp(1.0 - r.y * 1.6, 0.0, 1.0);
-    var sky = mix(vec3<f32>(0.3, 0.38, 0.6), vec3<f32>(1.0, 0.68, 0.5), horizon * horizon);
-    sky = sky * (0.8 + 0.35 * smoothstep(0.4, 0.75, cloud)) * (0.85 + 0.8 * pow(toward, 3.0))
-        + warm * (pow(toward, 500.0) * 14.0 + pow(toward, 50.0) * 0.6);
+    var sky = mix(vec3<f32>(0.26, 0.33, 0.55), vec3<f32>(0.95, 0.62, 0.45), horizon * horizon);
+    sky = sky * (0.8 + 0.35 * smoothstep(0.4, 0.75, cloud)) * (0.85 + 0.3 * pow(toward, 3.0));
+    // The sun itself shows only as sparks off the ripples that happen to face it.
+    // A mirror-flat sheet would show it as one blown streak, so only scattered facets fire.
+    let facet = noise(vec2<f32>(x * 230.0, s * 70.0 - t * 31.0)) * noise(vec2<f32>(x * 61.0 + 2.0, s * 19.0 - t * 11.0));
+    let spark = mix(0.07, smoothstep(0.3, 0.5, facet), fine);
+    let glint = warm * (min(pow(toward, 200.0) * 14.0, 1.6) * spark + pow(toward, 30.0) * 0.05) * open;
     // Near its banks a flume's water mirrors its own walls instead.
     let banks = smoothstep(0.45, 1.0, abs(x) / bank + (r.y - 0.5) * -0.3) * 0.7;
-    // Ripples tip the mirror towards and away from the light, which reads as moving water.
-    let env = mix(tube, mix(sky, wall * lit * (0.25 + 0.5 * side), banks), open) * (0.75 + 0.5 * h);
+    let env = mix(tube, mix(sky, wall * lit * (0.25 + 0.5 * side), banks), open) + glint;
 
-    // White water: drawn-out threads where the sheet breaks, behind joints, along the banks,
-    // and everywhere on a steep fall.
-    let ridge = 1.0 - abs(noise(vec2<f32>(x * 17.0 + h * 5.0 + s * 0.6, s * 1.05 - t * 4.6)) * 2.0 - 1.0);
-    let fine = 1.0 - abs(noise(vec2<f32>(x * 36.0 - s * 1.3 + h * 4.0, s * 2.4 - t * 8.0)) * 2.0 - 1.0);
-    let broken = noise(vec2<f32>(x * 7.0 + 2.0, s * 3.3 - t * 6.5));
-    let thread = (pow(ridge, 3.0) * 0.6 + pow(fine, 4.0) * 0.5) * (0.35 + 0.65 * broken);
-    let patches = noise(vec2<f32>(x * 3.1 + 4.0, s * 0.7 - t * 2.6)) * 0.6 + noise(vec2<f32>(x * 9.0, s * 2.1 - t * 4.4)) * 0.4;
-    let churn = clamp(wake * 0.8 + smoothstep(0.6, 1.0, abs(x) / bank) * 0.3 + steep * 0.45 + 0.1, 0.0, 1.0);
-    let foam = smoothstep(0.6 - 0.3 * churn, 0.9, patches) * smoothstep(0.1, 0.75, thread) * stream * (0.25 + 0.75 * churn);
+    // Flecks of foam and fallen leaves ride the stream. Each lives in a cell of a grid that
+    // slides downstream; the fastest water is in the middle.
+    let ride = s - t * 2.0;
+    let churn = clamp(wake * 0.9 + smoothstep(0.6, 1.0, abs(x) / bank) * 0.25 + steep * 0.5 + 0.06, 0.0, 1.0);
+    // Foam has no shape of its own: it is wherever three unrelated noises all run high, which
+    // leaves ragged specks strung out in loose rafts.
+    let raft = noise(vec2<f32>(x * 3.1 + 1.0, ride * 0.9));
+    let speck = noise(vec2<f32>(x * 140.0, ride * 44.0)) * noise(vec2<f32>(x * 43.0 + 3.0, ride * 13.0 + 1.7));
+    let bar = 0.69 - churn * 0.2 - smoothstep(0.55, 0.85, raft) * 0.12;
+    let fleck = smoothstep(bar, bar + 0.1, speck) * clamp(1.6 - pixel * 110.0, 0.0, 1.0);
+    let lc = vec2<f32>(x * 4.0 + 0.5, (s - t * 1.5) * 1.1);
+    let lid = floor(lc);
+    let turn = hash(lid + vec2<f32>(5.0, 1.0)) * 6.283;
+    let lq = (fract(lc) - vec2<f32>(0.3) - 0.4 * vec2<f32>(hash(lid), hash(lid + vec2<f32>(2.0, 8.0)))) * vec2<f32>(0.25, 0.9);
+    let lr = vec2<f32>(lq.x * cos(turn) + lq.y * sin(turn), -lq.x * sin(turn) + lq.y * cos(turn));
+    // A pointed oval about seven centimetres long, with a midrib.
+    let oval = length(lr * vec2<f32>(1.0, 2.1)) + abs(lr.x) * 0.35;
+    let leaf = smoothstep(0.036, 0.033, oval) * step2(0.62, hash(lid + vec2<f32>(3.0, 3.0))) * stream;
+    let hue = hash(lid + vec2<f32>(9.0, 4.0));
+    let leaf_color = mix(vec3<f32>(0.3, 0.13, 0.03), vec3<f32>(0.42, 0.3, 0.05), hue)
+        * (0.75 + 0.5 * smoothstep(0.003, 0.0, abs(lr.y))) * lit;
 
-    // The water is clear and shallow: it darkens and greens the bed a little, more in the
-    // deep middle, and what shows of itself is mostly reflection.
-    let body = vec3<f32>(0.035, 0.05, 0.03) * lit;
-    let body_alpha = (0.22 + 0.4 * depth) * (1.0 - fresnel);
+    // The water is clear and a finger deep: the bed shows through it, darkened and wet, and
+    // what shows of the water itself is its reflections.
+    let body = vec3<f32>(0.03, 0.04, 0.025) * lit;
+    let body_alpha = (0.12 + 0.24 * depth) * (1.0 - fresnel);
     var color = body * body_alpha + env * fresnel;
     var alpha = body_alpha + fresnel;
-    color = mix(color, lit * vec3<f32>(0.82, 0.84, 0.8), foam * 0.7);
-    alpha = mix(alpha, 1.0, foam * 0.7);
+    let foam = clamp(fleck + smoothstep(0.55, 0.9, h) * churn * 0.6, 0.0, 1.0) * stream * 0.7;
+    color = mix(color, lit * vec3<f32>(0.72, 0.75, 0.72), foam);
+    alpha = mix(alpha, 1.0, foam);
+    color = mix(color, leaf_color, leaf);
+    alpha = mix(alpha, 1.0, leaf);
 
-    // The wet margin: the wall darkened, in tongues, with a sheen.
-    let reach = model.custom[3].z * (0.72 + 0.4 * noise(vec2<f32>(s * 0.9, 3.3)) + 0.12 * noise(vec2<f32>(s * 7.0, 8.1)));
-    let wet = smoothstep(reach, reach * 0.35, abs(x));
-    let film = vec3<f32>(0.02, 0.025, 0.018) * lit * 0.2 + env * fresnel * 0.5;
-    let film_alpha = wet * (0.2 + fresnel * 0.5);
+    // The wet margin: the wall darkened in tongues with a hard edge, and a sheen on it.
+    let reach = model.custom[3].z * (0.6 + 0.45 * noise(vec2<f32>(s * 0.9, 3.3)) + 0.16 * noise(vec2<f32>(s * 6.0, 8.1)) + 0.05 * noise(vec2<f32>(s * 31.0, 1.0)));
+    let wet = smoothstep(reach, reach - 0.01, abs(x));
+    let film = min(env - glint, vec3<f32>(0.55)) * fresnel * 0.3;
+    let film_alpha = wet * (0.3 + fresnel * 0.3);
     let out_alpha = mix(film_alpha, alpha, stream);
     let out_color = mix(film, color, stream) / max(out_alpha, 1e-3);
     return vec4<f32>(out_color, clamp(out_alpha, 0.0, 1.0));

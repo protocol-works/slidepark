@@ -73,7 +73,7 @@ pub(super) fn add_litter(
         let from = index as f32 * step;
         // How much has collected here: wind and broken panels let more in.
         let share = match form {
-            Form::Open => 1.6,
+            Form::Open => 3.2,
             Form::Cracked => 2.2,
             _ => 1.0,
         };
@@ -105,7 +105,7 @@ pub(super) fn add_litter(
             };
             let at = center + out * (style.radius - 0.005 - pile);
             let heading = Quat::from_axis_angle(out, hash1(seed, 23) * TAU) * rail.tangent(s);
-            let size = 0.028 + 0.03 * hash1(seed, 24);
+            let size = 0.034 + 0.04 * hash1(seed, 24).powi(2);
             let curl = size * (0.1 + 0.4 * hash1(seed, 28));
             leaf(
                 &mut leaves,
@@ -118,6 +118,37 @@ pub(super) fn add_litter(
             );
         }
     }
-    add_batch(scene, leaves, material, "tube-leaves", false);
+    add_batch(scene, leaves, material, "tube-leaves", true);
+
+    // Twigs and bits of branch, mostly where the roof is gone, lying along the flow.
+    let mut twigs = Batch::new();
+    for (index, form) in forms.iter().enumerate() {
+        let count = match form {
+            Form::Open => (step * 2.2 * style.litter) as u32,
+            Form::Cracked => 2,
+            _ => 0,
+        };
+        for k in 0..count {
+            let seed = index as u32 * 613 + k;
+            let s = (index as f32 + hash1(seed, 51)) * step;
+            let side = if hash1(seed, 52) < 0.5 { -1.0 } else { 1.0 };
+            let phi = side * (0.42 + hash1(seed, 53).powi(2) * 0.8);
+            let (center, right, up) = frame(rail, s);
+            let out = outward(right, up, phi);
+            let at = center + out * (style.radius - 0.009);
+            let heading =
+                Quat::from_axis_angle(out, (hash1(seed, 54) - 0.5) * 1.4) * rail.tangent(s);
+            let half = heading * (0.05 + 0.14 * hash1(seed, 55));
+            let thick = 0.0025 + 0.004 * hash1(seed, 56);
+            twigs.rod(at - half, at + half, thick, 5);
+            // A side shoot on some.
+            if hash1(seed, 57) < 0.5 {
+                let shoot = Quat::from_axis_angle(out, 0.7) * half * 0.6;
+                twigs.rod(at, at + shoot, thick * 0.7, 4);
+            }
+        }
+    }
+    let bark = StandardMaterial::new([0.16, 0.12, 0.08], 0.0, 0.9).with_ao_map(shade);
+    add_batch(scene, twigs, bark, "tube-twigs", true);
     Ok(())
 }
