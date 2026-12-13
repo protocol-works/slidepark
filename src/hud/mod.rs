@@ -18,6 +18,7 @@ pub mod theme;
 
 use rune::{El, Transition, el};
 
+use crate::app::shell::Host;
 use crate::hud_state::Phase;
 use model::{HudLive, HudModel};
 use theme::{CANVAS_H, DRIFT, GLIDE, GLIDE_EXIT, MARGIN};
@@ -28,7 +29,9 @@ pub fn canvas_size(aspect: f32) -> [f32; 2] {
 }
 
 /// The whole HUD for a window `window` points in size.
-pub fn view(model: &HudModel, live: &HudLive, window: (f32, f32)) -> El {
+///
+/// `H` is the app state the pause panel's buttons act on.
+pub fn view<H: Host>(model: &HudModel, live: &HudLive, window: (f32, f32)) -> El {
     let scale = (window.1 / CANVAS_H).max(0.05);
     let [width, height] = canvas_size(window.0 / window.1.max(1.0));
     let mut canvas = el()
@@ -38,8 +41,24 @@ pub fn view(model: &HudModel, live: &HudLive, window: (f32, f32)) -> El {
         .origin(0.0, 0.0)
         .scale(scale)
         .child(play_layer(model, live, [width, height]));
+    if model.click_to_look {
+        canvas = canvas.child(
+            el().key("click-to-look")
+                .absolute(0.0, height * 0.5 + 34.0)
+                .w(width)
+                .center()
+                .inert()
+                .transition(Transition::opacity())
+                .transition_motion(GLIDE, GLIDE_EXIT)
+                .child(theme::caption("CLICK TO LOOK AROUND")),
+        );
+    }
     if model.overlays.paused {
-        canvas = canvas.child(overlay::pause(model.overlays.pad));
+        canvas = canvas.child(overlay::pause::<H>(
+            model.overlays.pad,
+            &model.quality,
+            model.resume_captures,
+        ));
     }
     canvas
 }

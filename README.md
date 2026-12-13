@@ -50,6 +50,26 @@ A game controller (Xbox layout) works too: left stick walks (click it or hold LT
 stick looks, A uses (hold to turn a valve), B puts down, RT throws, X is the flashlight, Y jumps,
 Start pauses, View shows render statistics, D-pad up and down toggle puzzle hints and sound.
 
+The pause panel sets the render quality: Low, Balanced, High, or Auto, which picks a preset from
+the GPU and lowers it while frames stay slow. `--quality low|balanced|high|auto` sets it from the
+start.
+
+## Play in the browser
+
+The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari on a computer). The
+page downloads about 215 MB the first time, with a loading bar, then plays as the window does.
+Click to start and capture the mouse; Esc releases it and pauses. `?quality=low` in the address
+sets the quality.
+
+```bash
+./scripts/web-build.sh out/web                    # the static site: page, wasm and assets
+python3 -m http.server 8000 -d out/web            # then open http://localhost:8000
+```
+
+The build needs the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI at the version in
+`Cargo.lock`, Python 3.11 or later and `cwebp`. Any static HTTPS host serves the folder;
+`.github/workflows/pages.yml` publishes it to GitHub Pages from `main`.
+
 ## Headless
 
 Every mode below renders without a window and writes PNGs:
@@ -61,6 +81,8 @@ cargo run --release -- --shots out/shots               # every scene's named sho
 cargo run --release -- --seams out/seams               # the frames around every change of scene
 cargo run --release -- --hud-tour out/tour             # one image per HUD element
 ```
+
+Captures always render at High quality, whatever the machine.
 
 `--bake final` gives the light meant for screenshots. The [zones](src/zones/README.md) and
 [links](src/links/README.md) guides list each scene's commands.

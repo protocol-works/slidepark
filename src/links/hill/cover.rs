@@ -217,13 +217,19 @@ pub(super) fn cover_map(_litter: &Texture2D) -> Texture2D {
     // The same for every ride, and a few seconds' work: painted once, on every core.
     static MAP: LazyLock<Texture2D> = LazyLock::new(|| {
         let mut rgba = vec![0_u8; SIZE * SIZE * 4];
-        let threads = std::thread::available_parallelism().map_or(4, usize::from);
-        let band = SIZE.div_ceil(threads);
-        std::thread::scope(|scope| {
-            for (index, rows) in rgba.chunks_mut(band * SIZE * 4).enumerate() {
-                scope.spawn(move || paint_rows(rows, index * band));
-            }
-        });
+        // The browser build has one thread.
+        #[cfg(target_arch = "wasm32")]
+        paint_rows(&mut rgba, 0);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let threads = std::thread::available_parallelism().map_or(4, usize::from);
+            let band = SIZE.div_ceil(threads);
+            std::thread::scope(|scope| {
+                for (index, rows) in rgba.chunks_mut(band * SIZE * 4).enumerate() {
+                    scope.spawn(move || paint_rows(rows, index * band));
+                }
+            });
+        }
         Texture2D::from_rgba8(SIZE as u32, SIZE as u32, rgba)
             .with_wrap(TextureWrap::ClampToEdge)
             .with_filter(TextureFilter::Linear)

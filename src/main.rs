@@ -12,10 +12,15 @@
 //!
 //! Run with `--help` for every flag.
 
+// The browser build runs only the window path: the headless modes are native tools.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
+
 mod app;
 mod assets;
 mod audio;
 mod bake;
+mod clock;
+mod files;
 mod game;
 mod hud;
 mod hud_state;
@@ -25,9 +30,12 @@ mod links;
 mod look;
 mod player;
 mod puzzle;
+mod quality;
 mod render;
 mod script;
 mod title;
+#[cfg(target_arch = "wasm32")]
+mod web;
 mod world;
 mod zone;
 mod zones;
@@ -36,6 +44,7 @@ use std::path::PathBuf;
 
 use app::playthrough::Route;
 use bake::BakeQuality;
+use quality::QualityPreset;
 use world::{LoadOptions, World};
 use zone::BuildResult;
 
@@ -62,6 +71,15 @@ Modes
   --hud               with --playthrough: composite the HUD into the screenshots
   --hud-tour DIR      write one image per HUD element and state to DIR
 
+Web build
+  --export-web DIR    bake every scene at final quality (or take it from the cache) and write
+                      the bakes and the list of files the game reads to DIR (normally web/),
+                      for scripts/web-build.sh
+  --site DIR          play from a built web site's folder, through its loading screen, as the
+                      browser does
+  --loading-shots DIR with --site: write frames of the loading screen and the start to DIR,
+                      headless
+
 Scope
   --zone NAME         load only this zone (observatory, greenhouse, cinema, depot)
   --link NAME         load only this link (see src/links/mod.rs for the names)
@@ -77,6 +95,9 @@ Other
   --no-vsync          do not wait for the display between frames (for measuring)
   --skip-title        start in play, without the title
   --mute              start with the sound off (M toggles it in the window)
+  --quality low|balanced|high|auto
+                      render quality in the window (default auto: picked from the GPU, and
+                      lowered while frames stay slow); captures always use high
 ";
 
 enum RunMode {
@@ -85,6 +106,8 @@ enum RunMode {
     Shots(PathBuf),
     Seams(PathBuf),
     HudTour(PathBuf),
+    ExportWeb(PathBuf),
+    Site(PathBuf),
 }
 
 struct Args {
@@ -98,6 +121,8 @@ struct Args {
     vsync: bool,
     skip_title: bool,
     mute: bool,
+    render: Option<QualityPreset>,
+    loading_shots: Option<PathBuf>,
 }
 
 fn parse_args() -> BuildResult<Option<Args>> {
@@ -112,6 +137,8 @@ fn parse_args() -> BuildResult<Option<Args>> {
         vsync: true,
         skip_title: false,
         mute: false,
+        render: None,
+        loading_shots: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -122,6 +149,9 @@ fn parse_args() -> BuildResult<Option<Args>> {
             "--seams" => args.mode = RunMode::Seams(PathBuf::from(value()?)),
             "--hud-tour" => args.mode = RunMode::HudTour(PathBuf::from(value()?)),
             "--hud" => args.hud = true,
+            "--export-web" => args.mode = RunMode::ExportWeb(PathBuf::from(value()?)),
+            "--site" => args.mode = RunMode::Site(PathBuf::from(value()?)),
+            "--loading-shots" => args.loading_shots = Some(PathBuf::from(value()?)),
             "--no-vsync" => args.vsync = false,
             "--skip-title" => args.skip_title = true,
             "--zone" => {
@@ -151,6 +181,15 @@ fn parse_args() -> BuildResult<Option<Args>> {
             }
             "--auto-quit" => args.auto_quit = Some(value()?.parse::<f32>()?),
             "--mute" => args.mute = true,
+            "--quality" => {
+                let text = value()?;
+                args.render = match text.as_str() {
+                    "auto" => None,
+                    _ => Some(QualityPreset::parse(&text).ok_or_else(|| {
+                        format!("--quality expects low, balanced, high or auto, not '{text}'")
+                    })?),
+                };
+            }
             "-h" | "--help" => {
                 print!("{HELP}");
                 return Ok(None);
@@ -164,15 +203,36 @@ fn parse_args() -> BuildResult<Option<Args>> {
     Ok(Some(args))
 }
 
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    web::run();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> BuildResult<()> {
     let Some(args) = parse_args()? else {
         return Ok(());
     };
+    match &args.mode {
+        RunMode::ExportWeb(dir) => return app::export::export_web(dir),
+        RunMode::Site(site) => {
+            let start = app::boot::Start {
+                pixel_budget: args.size,
+                mute: args.mute,
+                quality: args.render,
+            };
+            return match &args.loading_shots {
+                Some(out) => app::export::loading_shots(site, out, start, args.size),
+                None => app::export::play_site(site, start, args.vsync),
+            };
+        }
+        _ => {}
+    }
     let options = LoadOptions {
         quality: args.quality,
-        cache_dir: PathBuf::from("cache"),
         only_zone: args.zone,
         only_link: args.link,
+        ..LoadOptions::default()
     };
     if let RunMode::Seams(out) = &args.mode {
         // A ride needs the rooms at both its ends.
@@ -195,7 +255,7 @@ fn main() -> BuildResult<()> {
         RunMode::Playthrough(out) => app::capture::playthrough(world, route, &out, args.size),
         RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size),
-        RunMode::Seams(_) => Ok(()),
+        RunMode::Seams(_) | RunMode::ExportWeb(_) | RunMode::Site(_) => Ok(()),
         RunMode::Window => {
             let game = match route {
                 Route::Link(link) => game::Game::start_on_link(world, link),
@@ -208,7 +268,9 @@ fn main() -> BuildResult<()> {
             } else {
                 game.with_title()
             };
-            app::window::run(game, args.size, args.auto_quit, args.vsync, args.mute)
+            let shell = app::shell::Shell::play(game, args.size, args.auto_quit)
+                .with_quality(quality::Quality::chosen(args.render));
+            app::window::run(shell, args.vsync, args.mute)
         }
     }
 }

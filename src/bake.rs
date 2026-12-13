@@ -34,7 +34,6 @@
 mod cache;
 
 use std::path::Path;
-use std::time::Instant;
 
 use relic::core::{
     AmbientCube, BakeSettings, Lightmap, LightmapBake, bake_irradiance_volume, bake_lightmaps,
@@ -42,6 +41,8 @@ use relic::core::{
 };
 use relic::prelude::*;
 
+use crate::clock::Stopwatch;
+use crate::files::Files;
 use crate::zone::{BakeSpec, BakedLights, BuildResult};
 
 /// How much time the bake may spend.
@@ -53,6 +54,9 @@ pub enum BakeQuality {
     Draft,
     /// The shipping bake: full density and sample count.
     Final,
+    /// The final bake as shipped with the web build: read from `bake/<name>.{png,bin}` in the
+    /// asset files, never traced. A scene without one is left unbaked, as with `Off`.
+    Shipped,
 }
 
 impl BakeQuality {
@@ -62,6 +66,7 @@ impl BakeQuality {
             "off" | "none" => Some(Self::Off),
             "draft" => Some(Self::Draft),
             "final" => Some(Self::Final),
+            "shipped" => Some(Self::Shipped),
             _ => None,
         }
     }
@@ -70,7 +75,7 @@ impl BakeQuality {
         match self {
             Self::Off => "off",
             Self::Draft => "draft",
-            Self::Final => "final",
+            Self::Final | Self::Shipped => "final",
         }
     }
 
@@ -78,7 +83,7 @@ impl BakeQuality {
     fn settings(self, spec: &BakeSpec) -> (BakeSettings, f32) {
         let density = spec.texels_per_unit.clamp(1.0, 64.0);
         match self {
-            Self::Final => (
+            Self::Final | Self::Shipped => (
                 BakeSettings::default()
                     .with_texels_per_unit(density)
                     .with_max_atlas_size(2048)
@@ -127,8 +132,31 @@ pub(crate) struct BakedLight {
     pub(crate) probes: Vec<[[f32; 3]; 6]>,
 }
 
-/// Lights `scene` for play: bakes (or loads from `cache_dir`) its lightmaps and irradiance
-/// volume and prepares its lights for runtime. See the module docs for what ends up where.
+/// Where bakes are kept and found.
+#[derive(Clone, Copy, Debug)]
+pub struct LightStore<'a> {
+    /// The disk cache bakes are stored in and loaded from, keyed by their inputs.
+    pub cache_dir: &'a Path,
+    /// The asset files shipped bakes are read from ([`BakeQuality::Shipped`]).
+    pub files: &'a Files,
+    /// Also writes every final bake to `<export>/bake/<name>.{png,bin}`, for the web build.
+    pub export: Option<&'a Path>,
+}
+
+impl<'a> LightStore<'a> {
+    /// Bakes cached in `cache_dir`, shipped bakes read from `files`, nothing exported.
+    pub fn new(cache_dir: &'a Path, files: &'a Files) -> Self {
+        Self {
+            cache_dir,
+            files,
+            export: None,
+        }
+    }
+}
+
+/// Lights `scene` for play: bakes (or loads from the cache, or from the shipped files) its
+/// lightmaps and irradiance volume and prepares its lights for runtime. See the module docs
+/// for what ends up where.
 ///
 /// `name` keys the cache file together with a hash of everything the bake depends on, so an
 /// unchanged zone loads in milliseconds and any edit to geometry, materials, lights or settings
@@ -139,9 +167,9 @@ pub fn light_scene(
     baked: &BakedLights,
     spec: &BakeSpec,
     quality: BakeQuality,
-    cache_dir: &Path,
+    store: &LightStore<'_>,
 ) -> BuildResult<BakeReport> {
-    let started = Instant::now();
+    let started = Stopwatch::start();
     if quality == BakeQuality::Off || !spec.enabled {
         baked.add_to(scene);
         return Ok(BakeReport {
@@ -167,20 +195,46 @@ pub fn light_scene(
     let (volume_min, volume_max) = spec.volume.unwrap_or_else(|| default_volume(scene));
     let counts = probe_counts(volume_min, volume_max, spacing);
 
-    let key = cache::bake_key(scene, baked, &settings, volume_min, volume_max, counts);
-    let path = cache_dir.join(format!("{name}-{}-{key:016x}", quality.label()));
-
-    // The unwrap is deterministic, so a cached atlas matches the UVs generated here.
-    generate_lightmap_uvs(scene, &settings);
-
-    let (light, cached) = match cache::load(&path) {
-        Some(light) => (light, true),
-        None => {
-            let light = trace(scene, baked, &settings, volume_min, volume_max, counts);
-            cache::store(cache_dir, name, quality.label(), &path, &light)?;
-            (light, false)
+    let (light, cached) = if quality == BakeQuality::Shipped {
+        // The unwrap is deterministic, so the shipped atlas matches the UVs generated here.
+        generate_lightmap_uvs(scene, &settings);
+        let shipped = |ext: &str| store.files.read(&format!("bake/{name}.{ext}")).ok();
+        let light = shipped("bin").and_then(|bin| {
+            let atlas = shipped("png");
+            cache::decode(&bin, atlas.as_deref())
+        });
+        let Some(light) = light else {
+            eprintln!("warning: no shipped bake for '{name}': it is lit without one");
+            baked.add_to(scene);
+            return Ok(BakeReport {
+                cached: false,
+                atlas: [0, 0],
+                probes: 0,
+                seconds: started.seconds() as f32,
+            });
+        };
+        (light, true)
+    } else {
+        let key = cache::bake_key(scene, baked, &settings, volume_min, volume_max, counts);
+        let path = store
+            .cache_dir
+            .join(format!("{name}-{}-{key:016x}", quality.label()));
+        // The unwrap is deterministic, so a cached atlas matches the UVs generated here.
+        generate_lightmap_uvs(scene, &settings);
+        match cache::load(&path) {
+            Some(light) => (light, true),
+            None => {
+                let light = trace(scene, baked, &settings, volume_min, volume_max, counts);
+                cache::store(store.cache_dir, name, quality.label(), &path, &light)?;
+                (light, false)
+            }
         }
     };
+    if let Some(export) = store.export
+        && quality == BakeQuality::Final
+    {
+        cache::write(&export.join("bake").join(name), &light)?;
+    }
     apply(scene, &light);
 
     // The lightmaps and probes now carry the sky light.
@@ -193,7 +247,7 @@ pub fn light_scene(
         cached,
         atlas: [light.width, light.height],
         probes: light.probes.len() as u32,
-        seconds: started.elapsed().as_secs_f32(),
+        seconds: started.seconds() as f32,
     })
 }
 
@@ -409,6 +463,81 @@ mod tests {
         (scene, baked)
     }
 
+    /// [`light_scene`] with the cache in `dir` and shipped bakes read from `assets/`.
+    fn lit(
+        name: &str,
+        scene: &mut Scene,
+        baked: &BakedLights,
+        spec: &BakeSpec,
+        quality: BakeQuality,
+        dir: &Path,
+    ) -> BuildResult<BakeReport> {
+        let files = Files::default();
+        light_scene(
+            name,
+            scene,
+            baked,
+            spec,
+            quality,
+            &LightStore::new(dir, &files),
+        )
+    }
+
+    #[test]
+    fn an_exported_final_bake_is_shipped_as_it_was_baked() {
+        let dir = scratch("shipped");
+        let export = dir.join("site");
+        let spec = BakeSpec::default().with_texels_per_unit(6.0);
+        let (mut baked_scene, baked) = room();
+        let files = Files::default();
+        let store = LightStore {
+            export: Some(&export),
+            ..LightStore::new(&dir, &files)
+        };
+        light_scene(
+            "t",
+            &mut baked_scene,
+            &baked,
+            &spec,
+            BakeQuality::Final,
+            &store,
+        )
+        .expect("bake");
+
+        let shipped_files = Files::disk(&export);
+        let (mut shipped, baked) = room();
+        let report = light_scene(
+            "t",
+            &mut shipped,
+            &baked,
+            &spec,
+            BakeQuality::Shipped,
+            &LightStore::new(&dir.join("unused"), &shipped_files),
+        )
+        .expect("shipped");
+        assert!(report.cached && report.atlas[0] > 0);
+        let lightmaps = |s: &Scene| s.meshes().iter().map(|m| m.lightmap).collect::<Vec<_>>();
+        assert_eq!(lightmaps(&baked_scene), lightmaps(&shipped));
+        let atlas = |s: &Scene| s.textures().last().map(|t| t.rgba().to_vec());
+        assert_eq!(atlas(&baked_scene), atlas(&shipped));
+        assert!(shipped.point_lights().is_empty());
+
+        // A scene with no shipped bake is still lit, by its baked-only lights at runtime.
+        let (mut missing, baked) = room();
+        let report = light_scene(
+            "other",
+            &mut missing,
+            &baked,
+            &spec,
+            BakeQuality::Shipped,
+            &LightStore::new(&dir, &shipped_files),
+        )
+        .expect("unbaked");
+        assert_eq!(report.atlas, [0, 0]);
+        assert_eq!(missing.point_lights().len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     fn scratch(tag: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("slidepark-bake-{tag}-{}", std::process::id()))
     }
@@ -416,7 +545,7 @@ mod tests {
     #[test]
     fn off_keeps_baked_lights_as_runtime_lights() {
         let (mut scene, baked) = room();
-        let report = light_scene(
+        let report = lit(
             "t",
             &mut scene,
             &baked,
@@ -435,8 +564,7 @@ mod tests {
         let dir = scratch("cache");
         let spec = BakeSpec::default().with_texels_per_unit(10.0);
         let (mut first, baked) = room();
-        let cold =
-            light_scene("t", &mut first, &baked, &spec, BakeQuality::Draft, &dir).expect("bake");
+        let cold = lit("t", &mut first, &baked, &spec, BakeQuality::Draft, &dir).expect("bake");
         assert!(!cold.cached && cold.atlas[0] > 0 && cold.probes > 0);
         assert!(first.meshes().iter().all(|m| m.lightmap.is_some()));
         // Baked-only lights are gone and the ambient term is carried by the bake.
@@ -444,8 +572,7 @@ mod tests {
         assert!(first.ambient_light.intensity == 0.0 && first.irradiance_volume.is_some());
 
         let (mut second, baked) = room();
-        let warm =
-            light_scene("t", &mut second, &baked, &spec, BakeQuality::Draft, &dir).expect("load");
+        let warm = lit("t", &mut second, &baked, &spec, BakeQuality::Draft, &dir).expect("load");
         assert!(warm.cached);
         assert_eq!(warm.atlas, cold.atlas);
         let lightmaps = |s: &Scene| s.meshes().iter().map(|m| m.lightmap).collect::<Vec<_>>();
@@ -456,8 +583,7 @@ mod tests {
         // Changing a light changes the key.
         let (mut third, mut moved) = room();
         moved.points[0].position.x = -1.0;
-        let other =
-            light_scene("t", &mut third, &moved, &spec, BakeQuality::Draft, &dir).expect("bake");
+        let other = lit("t", &mut third, &moved, &spec, BakeQuality::Draft, &dir).expect("bake");
         assert!(!other.cached);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -469,7 +595,7 @@ mod tests {
         // The same lamp, once baked-only and once as a runtime light.
         let (mut baked_scene, baked) = room();
         baked_scene.ambient_light.intensity = 0.0;
-        light_scene(
+        lit(
             "a",
             &mut baked_scene,
             &baked,
@@ -481,7 +607,7 @@ mod tests {
         let (mut runtime_scene, baked) = room();
         runtime_scene.ambient_light.intensity = 0.0;
         runtime_scene.add_point_light(baked.points[0]);
-        light_scene(
+        lit(
             "b",
             &mut runtime_scene,
             &BakedLights::default(),

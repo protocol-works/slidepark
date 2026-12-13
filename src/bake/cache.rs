@@ -145,7 +145,15 @@ pub(super) fn store(
             }
         }
     }
+    write(path, light)
+}
 
+/// Writes `light` as `<path>.png` (the atlas, when there is one) and `<path>.bin`.
+pub(super) fn write(path: &Path, light: &BakedLight) -> BuildResult<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    }
     if light.width > 0 && light.height > 0 {
         crate::render::write_png(
             &path.with_extension("png"),
@@ -154,6 +162,14 @@ pub(super) fn store(
             &light.rgba,
         )?;
     }
+    let bin = path.with_extension("bin");
+    std::fs::write(&bin, encode(light))
+        .map_err(|e| format!("cannot write {}: {e}", bin.display()))?;
+    Ok(())
+}
+
+/// The `.bin` form of `light`: everything but the atlas.
+fn encode(light: &BakedLight) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
     put_u32(&mut out, PIPELINE_VERSION);
@@ -177,9 +193,7 @@ pub(super) fn store(
             put_f32s(&mut out, face);
         }
     }
-    let bin = path.with_extension("bin");
-    std::fs::write(&bin, out).map_err(|e| format!("cannot write {}: {e}", bin.display()))?;
-    Ok(())
+    out
 }
 
 /// A cursor over the `.bin` file.
@@ -212,8 +226,15 @@ impl Reader<'_> {
 /// Reads the bake stored at `<path>.png` / `<path>.bin`, or `None` when it is missing or
 /// unreadable (the caller then bakes again).
 pub(super) fn load(path: &Path) -> Option<BakedLight> {
-    let bytes = std::fs::read(path.with_extension("bin")).ok()?;
-    let mut reader = Reader(&bytes);
+    let bin = std::fs::read(path.with_extension("bin")).ok()?;
+    let png = std::fs::read(path.with_extension("png")).ok();
+    decode(&bin, png.as_deref())
+}
+
+/// A bake from its `.bin` bytes and, when it has an atlas, the atlas image (PNG or WebP).
+/// `None` when the bytes are not a bake of this pipeline or the atlas does not match.
+pub(super) fn decode(bin: &[u8], atlas: Option<&[u8]>) -> Option<BakedLight> {
+    let mut reader = Reader(bin);
     if &reader.take::<8>()? != MAGIC || reader.u32()? != PIPELINE_VERSION {
         return None;
     }
@@ -235,8 +256,7 @@ pub(super) fn load(path: &Path) -> Option<BakedLight> {
     }
 
     let rgba = if width > 0 && height > 0 {
-        let png = std::fs::read(path.with_extension("png")).ok()?;
-        let atlas = relic::image::decode_png(&png).ok()?;
+        let atlas = relic::image::decode_image(atlas?).ok()?;
         if atlas.width() != width || atlas.height() != height {
             return None;
         }

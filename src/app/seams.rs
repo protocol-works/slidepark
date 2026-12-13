@@ -264,6 +264,7 @@ mod tests {
             cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
             only_zone: None,
             only_link: None,
+            ..LoadOptions::default()
         })
         .expect("every zone and link builds");
         let rides: Vec<usize> = (0..LINKS.len()).collect();

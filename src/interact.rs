@@ -591,6 +591,7 @@ mod tests {
                 cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
                 only_zone: Some(zone),
                 only_link: None,
+                ..LoadOptions::default()
             })
             .expect("the zone builds");
             let mut play = Play::new(&mut world);

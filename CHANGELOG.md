@@ -28,5 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at draft or final quality.
 - Headless modes: `--playthrough` (with `--hud` for the composited HUD), `--shots`, `--seams` and
   `--hud-tour`.
+- Play in the browser: `scripts/web-build.sh` builds a static WebGPU site with the light
+  prebaked (`--export-web`), a Rune loading screen that counts the real bytes of a download of
+  about 215 MB, sound after the first click, and pointer lock. `.github/workflows/pages.yml`
+  publishes it to GitHub Pages.
+- Render quality: Low, Balanced, High or Auto on the pause panel and `--quality` (`?quality=` in
+  the browser). Auto picks a preset from the GPU and steps down while frames stay slow.
 
 [Unreleased]: https://github.com/protocol-works/slidepark/commits/main

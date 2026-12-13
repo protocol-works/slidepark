@@ -18,6 +18,7 @@ fn the_full_route_cues_every_moment_once_and_nothing_every_frame() {
         cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
         only_zone: None,
         only_link: None,
+        ..LoadOptions::default()
     })
     .expect("every zone and link builds");
     let mut run = Playthrough::new(world, Route::Full).expect("starts");

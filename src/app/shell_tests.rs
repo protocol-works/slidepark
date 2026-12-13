@@ -17,6 +17,7 @@ fn runtime() -> Runtime<Shell> {
         cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
         only_zone: Some(0),
         only_link: None,
+        ..LoadOptions::default()
     })
     .expect("the observatory builds");
     let game = Game::start_in_zone(world, 0)
@@ -193,5 +194,54 @@ fn the_controller_starts_walks_pauses_and_switches_the_glyphs() {
     assert!(
         !rt.state.overlays.pad,
         "a key switches the HUD back to keys"
+    );
+}
+
+#[test]
+fn in_the_browser_a_click_captures_the_mouse_and_escape_releases_it_and_pauses() {
+    let mut rt = started();
+    rt.state.capture = crate::app::shell::Capture::Element;
+    run(&mut rt, 0.1);
+    assert!(
+        rt.find("click-to-look").is_some(),
+        "the HUD asks for a click"
+    );
+    let at = rt.find("viewport").expect("the scene is drawn");
+    rt.pointer_down(at.0, at.1);
+    rt.pointer_up(at.0, at.1);
+    run(&mut rt, 0.1);
+    assert!(
+        rt.pointer_locked(),
+        "a click on the scene captures the mouse"
+    );
+    assert!(rt.state.hud().pointer_captured);
+    assert!(rt.find("click-to-look").is_none());
+
+    // Locked motion turns the view as raw motion does in the window.
+    let yaw = rt.state.game().player().yaw;
+    rt.pointer_motion(120.0, 0.0);
+    run(&mut rt, 0.2);
+    let turned = rt.state.game().player().yaw - yaw;
+    assert!(turned < -0.05, "moving right turns right: {turned}");
+
+    // Escape ends the lock (the browser does it itself) and the game pauses.
+    rt.key(KeyEvent::from(Key::Escape));
+    run(&mut rt, 0.2);
+    assert!(!rt.pointer_locked());
+    assert!(rt.state.overlays.paused, "losing the lock pauses");
+
+    // One click on Resume closes the panel and captures the mouse again.
+    let resume = rt.find("pause-resume").expect("the pause panel is up");
+    rt.pointer_down(resume.0, resume.1);
+    rt.pointer_up(resume.0, resume.1);
+    run(&mut rt, 0.2);
+    assert!(!rt.state.overlays.paused);
+    assert!(rt.pointer_locked(), "Resume captures the mouse again");
+    let yaw = rt.state.game().player().yaw;
+    rt.pointer_motion(-120.0, 0.0);
+    run(&mut rt, 0.2);
+    assert!(
+        rt.state.game().player().yaw - yaw > 0.05,
+        "and the view turns again"
     );
 }

@@ -229,6 +229,7 @@ mod tests {
             cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
             only_zone: None,
             only_link: None,
+            ..LoadOptions::default()
         })
         .expect("every zone and link builds")
     }
@@ -289,6 +290,7 @@ mod tests {
                 cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
                 only_zone: Some(zone),
                 only_link: None,
+                ..LoadOptions::default()
             })
             .expect("the zone builds");
             let mut game = Game::start_in_zone(world, zone).expect("starts");

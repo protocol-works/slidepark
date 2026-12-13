@@ -10,15 +10,19 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use relic::prelude::{Camera, RenderStats, Scene, Vec3};
-use rune::{Key, KeyEvent, Mods, PointerButton, PointerMode, Tx};
+use rune::{PointerButton, PointerMode, Tx};
 
-use crate::app::controls::{Controls, GameKey};
+use crate::app::controls::Controls;
 use crate::app::pad::{self, Pad, PadLink};
 use crate::app::playthrough::{Playthrough, Tick};
+use crate::audio::{Audio, Bank};
 use crate::game::{Game, shot_camera};
-use crate::hud::model::{HudLive, HudModel, MARKERS, ModelTracker, Overlays, TargetLabel};
+use crate::hud::model::{
+    HudLive, HudModel, MARKERS, ModelTracker, Overlays, QualityView, TargetLabel,
+};
 use crate::hud_state::{HudState, Phase, ZONE_COUNT};
 use crate::look;
+use crate::quality::{DeviceProfile, Quality, QualityMode, QualityPreset};
 use crate::render::FrameView;
 use crate::zone::BuildResult;
 
@@ -40,7 +44,35 @@ const MARKER_FADE: f32 = 4.0;
 const MARKER_NEAR: f32 = 2.6;
 /// Mouse travel in one frame, in points, that counts as switching back from the controller:
 /// a nudged desk does not swap the HUD's glyphs.
-const MOUSE_USE: f32 = 4.0;
+pub const MOUSE_USE: f32 = 4.0;
+
+/// An app state that holds a [`Shell`]: the shell itself, or the browser build's state, which
+/// holds one once the game has loaded. The HUD's buttons act on the shell through it.
+pub trait Host: 'static {
+    /// The shell, when there is one yet.
+    fn shell_mut(&mut self) -> Option<&mut Shell>;
+}
+
+impl Host for Shell {
+    fn shell_mut(&mut self) -> Option<&mut Shell> {
+        Some(self)
+    }
+}
+
+/// The window's sound.
+enum Sound {
+    /// None: headless, no device, or muted at the command line with no device.
+    Off,
+    /// Decoded, waiting for the player's first gesture to open the device.
+    Waiting {
+        /// Every sound, decoded.
+        bank: Bank,
+        /// Whether to start silenced.
+        muted: bool,
+    },
+    /// Playing.
+    On(Box<Audio>),
+}
 
 /// Who steps the game.
 pub enum Driver {
@@ -93,6 +125,30 @@ pub struct Meter {
     distance_shown: u32,
 }
 
+mod keys;
+pub use keys::{on_key_down, on_key_up, on_modifiers};
+
+/// How the mouse is captured in play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capture {
+    /// The shell asks the window for a locked pointer each frame and reads raw motion (the
+    /// window; the browser ignores it).
+    PointerMode,
+    /// The scene asks for Rune's declarative pointer lock, which a click grants (the browser,
+    /// which allows a lock only from a click; the browser ends it on Escape).
+    Element,
+}
+
+impl Default for Capture {
+    fn default() -> Self {
+        if cfg!(target_arch = "wasm32") {
+            Self::Element
+        } else {
+            Self::PointerMode
+        }
+    }
+}
+
 /// The app state.
 pub struct Shell {
     driver: Driver,
@@ -121,12 +177,20 @@ pub struct Shell {
     /// frames it does not keep).
     pub draw_scene: bool,
     auto_quit: Option<f32>,
-    /// Sound, in the window, when a device could be opened. Headless runs have none.
-    audio: Option<crate::audio::Audio>,
+    /// Sound, in the window. Headless runs have none.
+    sound: Sound,
     /// The game controller and its last reading. Only the window opens one.
     pub pad: PadLink,
     /// The window has the keyboard focus: the controller is ignored while it has not.
     pub focused: bool,
+    /// How the mouse is captured in play.
+    pub capture: Capture,
+    /// Whether the browser holds the pointer lock, as the view last saw it. The browser ends a
+    /// lock itself on Escape, without a key event; the poll pauses when that happens.
+    pub pointer_locked: Cell<bool>,
+    was_locked: bool,
+    /// Render quality: presets, the detected device and the governor.
+    pub quality: Quality,
 }
 
 impl Shell {
@@ -140,10 +204,38 @@ impl Shell {
         Self::new(Driver::Script(run), pixel_budget, None)
     }
 
-    /// Plays sound through `audio` from now on.
-    pub fn with_audio(mut self, audio: Option<crate::audio::Audio>) -> Self {
-        self.audio = audio;
+    /// Uses `quality` for the window's render settings (a new shell has the fixed full look).
+    pub fn with_quality(mut self, quality: Quality) -> Self {
+        self.quality = quality;
         self
+    }
+
+    /// Plays sound through `audio` from now on.
+    pub fn with_audio(mut self, audio: Option<Audio>) -> Self {
+        self.sound = audio.map_or(Sound::Off, |a| Sound::On(Box::new(a)));
+        self
+    }
+
+    /// Opens the audio device for `bank` at the player's first key press or click: a browser
+    /// lets a page start sound only from such a gesture.
+    pub fn with_sound_on_gesture(mut self, bank: Bank, muted: bool) -> Self {
+        self.sound = Sound::Waiting { bank, muted };
+        self
+    }
+
+    /// The player pressed a key or clicked: opens the audio device if it waits for that.
+    pub fn wake_sound(&mut self) {
+        if let Sound::Waiting { .. } = self.sound
+            && let Sound::Waiting { bank, muted } = std::mem::replace(&mut self.sound, Sound::Off)
+        {
+            self.sound = match Audio::open(bank, muted) {
+                Ok(audio) => Sound::On(Box::new(audio)),
+                Err(e) => {
+                    eprintln!("no sound: {e}");
+                    Sound::Off
+                }
+            };
+        }
     }
 
     /// Reads game controllers through `pad` from now on.
@@ -154,14 +246,14 @@ impl Shell {
 
     /// Brings the sound up to date with the game. Call once per drawn frame.
     pub fn update_audio(&mut self) {
-        if let (Some(audio), Driver::Play(game)) = (&mut self.audio, &self.driver) {
+        if let (Sound::On(audio), Driver::Play(game)) = (&mut self.sound, &self.driver) {
             audio.update(game);
         }
     }
 
     fn new(driver: Driver, budget: (u32, u32), auto_quit: Option<f32>) -> Self {
         Self {
-            audio: None,
+            sound: Sound::Off,
             driver,
             staged: None,
             controls: Controls::default(),
@@ -171,6 +263,10 @@ impl Shell {
             live: HudLive::default(),
             meter: Meter::default(),
             last_poll: None,
+            capture: Capture::default(),
+            pointer_locked: Cell::new(false),
+            was_locked: false,
+            quality: Quality::default(),
             accumulator: 0.0,
             elapsed: 0.0,
             viewport: [budget.0 as f32, budget.1 as f32],
@@ -212,6 +308,11 @@ impl Shell {
         self.staged.is_none() && self.in_control() && !self.overlays.paused
     }
 
+    /// Picks a render quality preset, or automatic for `None`, from the pause panel.
+    pub fn choose_quality(&mut self, preset: Option<QualityPreset>) {
+        self.quality.choose(preset);
+    }
+
     /// Closes the pause panel.
     pub fn resume(&mut self) {
         self.overlays.paused = false;
@@ -225,9 +326,11 @@ impl Shell {
 
     /// Mutes or unmutes the sound, when there is any.
     pub fn toggle_mute(&mut self) {
-        self.audio
-            .iter_mut()
-            .for_each(crate::audio::Audio::toggle_mute);
+        match &mut self.sound {
+            Sound::On(audio) => audio.toggle_mute(),
+            Sound::Waiting { muted, .. } => *muted = !*muted,
+            Sound::Off => {}
+        }
     }
 
     /// Opens or closes the pause panel; held keys are let go.
@@ -357,7 +460,7 @@ impl Shell {
             Some(staged) => &staged.hud,
             None => self.driver.game().hud(),
         };
-        let changed = self.tracker.update(
+        let mut changed = self.tracker.update(
             &mut self.model,
             hud,
             self.overlays,
@@ -365,6 +468,34 @@ impl Shell {
             exit.map(|(_, to)| to),
             now,
         );
+        let click_to_look =
+            self.capture == Capture::Element && self.wants_pointer() && !self.pointer_locked.get();
+        if self.model.click_to_look != click_to_look {
+            self.model.click_to_look = click_to_look;
+            changed = true;
+        }
+        let resume_captures = self.capture == Capture::Element;
+        if self.model.resume_captures != resume_captures {
+            self.model.resume_captures = resume_captures;
+            changed = true;
+        }
+        // The quality section shows only on the pause panel; elsewhere its changes wait.
+        if self.overlays.paused {
+            let quality = QualityView {
+                auto: self.quality.mode() == QualityMode::Auto,
+                active: self.quality.settings().preset(),
+                device: self
+                    .quality
+                    .profile()
+                    .map(DeviceProfile::summary)
+                    .unwrap_or_default(),
+                render: self.meter.render_size,
+            };
+            if quality != self.model.quality {
+                self.model.quality = quality;
+                changed = true;
+            }
+        }
 
         let live = &self.live;
         live.title.set(hud.title_fade);
@@ -518,27 +649,39 @@ fn pin_on_screen(scene: &Scene, camera: &Camera, point: Vec3, size: [f32; 2]) ->
 /// Rune's per-frame hook: gathers captured mouse input, steps the game and refreshes the HUD.
 /// Returns whether the view must be rebuilt.
 pub fn poll(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
-    let began = std::time::Instant::now();
+    let began = crate::clock::Stopwatch::start();
     let changed = poll_inner(s, now, tx);
-    s.meter.poll_seconds += began.elapsed().as_secs_f64();
+    s.meter.poll_seconds += began.seconds();
     s.meter.polls += 1;
     changed
 }
 
 fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
-    let dt = s
-        .last_poll
-        .map_or(0.0, |last| (now - last).clamp(0.0, 0.1) as f32);
+    let frame_dt = s.last_poll.map_or(0.0, |last| (now - last) as f32);
+    let dt = frame_dt.clamp(0.0, 0.1);
     s.last_poll = Some(now);
+    // Only frames of play judge the quality: the title and the pause panel idle.
+    if s.wants_pointer() && s.focused && s.quality.observe_frame(frame_dt) {
+        println!("quality: frames stayed slow; now {}", s.quality.label());
+    }
     s.elapsed += dt;
 
-    let captured = s.wants_pointer();
+    // The browser released the lock (Escape, or the tab lost focus): pause, as Escape does in
+    // the window.
+    let locked = s.pointer_locked.get();
+    if s.was_locked && !locked && s.wants_pointer() {
+        s.toggle_pause();
+    }
+    s.was_locked = locked;
+
+    let captured = s.wants_pointer() && s.capture == Capture::PointerMode;
     tx.set_pointer_mode(if captured {
         PointerMode::locked()
     } else {
         PointerMode::FREE
     });
-    s.game_mut().set_pointer_captured(captured);
+    let held = captured || (s.wants_pointer() && locked);
+    s.game_mut().set_pointer_captured(held);
     if captured {
         let [dx, dy] = tx.take_raw_pointer_motion();
         s.controls.look(dx, dy);
@@ -547,6 +690,7 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
         }
         for event in tx.take_raw_pointer_buttons() {
             s.overlays.pad = false;
+            s.wake_sound();
             match event.button {
                 PointerButton::Primary => s.controls.primary_button(event.pressed),
                 PointerButton::Secondary if event.pressed => s.controls.secondary_button(),
@@ -572,110 +716,4 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
     // Keep polling even when Rune has nothing else to wake for.
     tx.wake_after(Duration::from_millis(250));
     s.refresh(now)
-}
-
-/// What a key press did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct KeyOutcome {
-    /// The key was the shell's or the game's: nothing else should hear it.
-    pub consumed: bool,
-    /// The press changed something the view shows.
-    pub rebuild: bool,
-}
-
-impl Shell {
-    /// A key went down. `key` is its game meaning, if it has one.
-    pub fn key_down(&mut self, event: &KeyEvent, key: Option<GameKey>, repeat: bool) -> KeyOutcome {
-        let shown = KeyOutcome {
-            consumed: true,
-            rebuild: true,
-        };
-        let quiet = KeyOutcome {
-            consumed: true,
-            rebuild: false,
-        };
-        let ignored = KeyOutcome {
-            consumed: false,
-            rebuild: false,
-        };
-        // The keyboard is in use: the HUD shows keys again.
-        self.overlays.pad = false;
-        match event.key {
-            Key::Escape if self.in_control() => {
-                if !repeat {
-                    self.toggle_pause();
-                }
-                shown
-            }
-            Key::Function(1) => {
-                if !repeat {
-                    self.toggle_stats();
-                }
-                shown
-            }
-            Key::Text(ref text) if text.eq_ignore_ascii_case("m") && !self.overlays.paused => {
-                if !repeat {
-                    self.toggle_mute();
-                }
-                shown
-            }
-            Key::Text(ref text) if text.eq_ignore_ascii_case("h") && !self.overlays.paused => {
-                if !repeat {
-                    self.overlays.hints = !self.overlays.hints;
-                }
-                shown
-            }
-            // The pause panel is ordinary Rune UI: Tab, Space and Return are its own.
-            _ if self.overlays.paused => ignored,
-            _ => match key {
-                Some(key) => {
-                    self.controls.key(key, true, repeat);
-                    quiet
-                }
-                None => ignored,
-            },
-        }
-    }
-
-    /// A key came up.
-    pub fn key_up(&mut self, key: Option<GameKey>) -> bool {
-        match key {
-            Some(key) => {
-                self.controls.key(key, false, false);
-                true
-            }
-            None => false,
-        }
-    }
-}
-
-fn game_key(event: &KeyEvent, tx: &Tx) -> Option<GameKey> {
-    match tx.physical_key() {
-        Some(code) => GameKey::from_physical(code),
-        None => GameKey::from_logical(event),
-    }
-}
-
-/// `App::on_key_capture`: every key going down, before any focused control hears it.
-pub fn on_key_down(s: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let outcome = s.key_down(event, game_key(event, tx), tx.key_repeat());
-    if outcome.consumed && !outcome.rebuild {
-        tx.live_only();
-    }
-    outcome.consumed
-}
-
-/// `App::on_key_up_capture`: every key coming up.
-pub fn on_key_up(s: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let consumed = s.key_up(game_key(event, tx));
-    if consumed {
-        tx.live_only();
-    }
-    consumed
-}
-
-/// `App::on_modifiers`: Shift sprints.
-pub fn on_modifiers(s: &mut Shell, mods: Mods, tx: &mut Tx) {
-    s.controls.set_sprint(mods.shift && !s.overlays.paused);
-    tx.live_only();
 }

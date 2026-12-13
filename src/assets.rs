@@ -1,4 +1,4 @@
-//! Textures from disk and the materials built from them.
+//! Textures from the asset files (see [`Files`]) and the materials built from them.
 //!
 //! Files live under `assets/<zone>/` and are named `<name>_<map>.<ext>` with `ext` one of
 //! `jpg`, `jpeg`, `png`, `webp`:
@@ -25,11 +25,12 @@ pub mod normal;
 pub mod uv;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use relic::image::decode_image;
 use relic::prelude::*;
 
+use crate::files::Files;
 use crate::zone::{BuildCtx, BuildResult};
 
 /// Anisotropic filtering ratio given to every loaded texture.
@@ -49,54 +50,56 @@ pub enum TexKind {
 /// Loads textures once and hands out cheap shared copies.
 #[derive(Debug)]
 pub struct Assets {
-    root: PathBuf,
-    textures: HashMap<(PathBuf, TexKind), Texture2D>,
-    derived: HashMap<(PathBuf, u32), Texture2D>,
+    files: Files,
+    textures: HashMap<(String, TexKind), Texture2D>,
+    derived: HashMap<(String, u32), Texture2D>,
 }
 
 impl Assets {
-    /// A loader rooted at the `assets/` directory: the one in the working directory if it
-    /// exists, otherwise the one next to `Cargo.toml`.
+    /// A loader reading the `assets/` directory (see [`Files::default`]).
     pub fn new() -> Self {
-        let local = PathBuf::from("assets");
-        let root = if local.is_dir() {
-            local
-        } else {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")
-        };
-        Self::with_root(root)
+        Self::with_files(Files::default())
     }
 
-    /// A loader rooted at `root`.
+    /// A loader rooted at the directory `root`.
     pub fn with_root(root: impl Into<PathBuf>) -> Self {
+        Self::with_files(Files::disk(root))
+    }
+
+    /// A loader reading `files`.
+    pub fn with_files(files: Files) -> Self {
         Self {
-            root: root.into(),
+            files,
             textures: HashMap::new(),
             derived: HashMap::new(),
         }
     }
 
-    /// The directory paths are resolved against.
-    pub fn root(&self) -> &Path {
-        &self.root
+    /// Where the files come from.
+    pub fn files(&self) -> &Files {
+        &self.files
     }
 
     /// Loads `rel` (a path under `assets/`, with its extension) as a tiling, mip-mapped,
     /// anisotropically filtered texture. Cached by path and kind.
     pub fn texture(&mut self, rel: &str, kind: TexKind) -> BuildResult<Texture2D> {
-        let path = self.root.join(rel);
-        if let Some(texture) = self.textures.get(&(path.clone(), kind)) {
+        if let Some(texture) = self.textures.get(&(rel.to_owned(), kind)) {
             return Ok(texture.clone());
         }
-        let bytes = std::fs::read(&path)
-            .map_err(|e| format!("texture {} could not be read: {e}", path.display()))?;
+        let bytes = self.files.read(rel).map_err(|e| format!("texture {e}"))?;
         let texture = decode_image(&bytes)
-            .map_err(|e| format!("texture {} could not be decoded: {e}", path.display()))?
+            .map_err(|e| {
+                format!(
+                    "texture {} could not be decoded: {e}",
+                    self.files.describe(rel)
+                )
+            })?
             .with_srgb(kind == TexKind::Color)
             .with_wrap(TextureWrap::Repeat)
             .with_filter(TextureFilter::Linear)
             .with_anisotropy(ANISOTROPY);
-        self.textures.insert((path, kind), texture.clone());
+        self.textures
+            .insert((rel.to_owned(), kind), texture.clone());
         Ok(texture)
     }
 
@@ -105,13 +108,13 @@ impl Assets {
     pub fn find(&self, dir: &str, name: &str, suffix: &str) -> Option<String> {
         EXTENSIONS.iter().find_map(|ext| {
             let rel = format!("{dir}/{name}{suffix}.{ext}");
-            self.root.join(&rel).is_file().then_some(rel)
+            self.files.exists(&rel).then_some(rel)
         })
     }
 
     /// A normal map derived from the height map at `rel`. Cached by path and strength.
     pub fn normal_from_height(&mut self, rel: &str, strength: f32) -> BuildResult<Texture2D> {
-        let key = (self.root.join(rel), strength.to_bits());
+        let key = (rel.to_owned(), strength.to_bits());
         if let Some(texture) = self.derived.get(&key) {
             return Ok(texture.clone());
         }
@@ -133,7 +136,7 @@ impl Assets {
             return self.texture(&rel, TexKind::Data).map(Some);
         }
         if let Some(rel) = self.find(dir, name, "_normalgl") {
-            let key = (self.root.join(&rel), u32::MAX);
+            let key = (rel.clone(), u32::MAX);
             if let Some(texture) = self.derived.get(&key) {
                 return Ok(Some(texture.clone()));
             }
@@ -166,10 +169,9 @@ impl Assets {
         tile_m: f32,
     ) -> BuildResult<StandardMaterial> {
         let Some(albedo_rel) = self.find(dir, name, "_albedo") else {
-            let wanted = self.root.join(format!("{dir}/{name}_albedo"));
+            let wanted = self.files.describe(&format!("{dir}/{name}_albedo"));
             return Err(format!(
-                "material '{name}': no albedo texture at {}.{{jpg,jpeg,png,webp}}",
-                wanted.display()
+                "material '{name}': no albedo texture at {wanted}.{{jpg,jpeg,png,webp}}"
             )
             .into());
         };

@@ -2,7 +2,7 @@
 //! once and left running at their levels, and one-shots started as the director cues them.
 //! This is the only file that knows the audio library.
 
-use std::path::Path;
+use std::io::Cursor;
 use std::time::Duration;
 
 use kira::effect::compressor::CompressorBuilder;
@@ -10,8 +10,10 @@ use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::track::MainTrackBuilder;
 use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Easing, Panning, Tween};
 
+use super::ASSET_DIR;
 use super::cue::{BEDS, Cue, LOOPS, LoopLevel, Mix, Sound};
 use super::mix::placement;
+use crate::files::Files;
 
 /// Level of the whole mix, dB. The assets are normalised per category with headroom; this
 /// leaves room for several to play at once, and the compressor catches the rest.
@@ -69,9 +71,23 @@ impl Running {
 }
 
 /// The open audio device and the decoded sounds.
+/// Every sound, decoded: by [`Sound::index`], one entry per variant.
+pub struct Bank(Vec<Vec<StaticSoundData>>);
+
+impl Bank {
+    /// Decodes every sound from `audio/` in `files`. Fails when a file is missing or
+    /// unreadable.
+    pub fn load(files: &Files) -> Result<Self, String> {
+        Sound::ALL
+            .iter()
+            .map(|sound| load(files, *sound))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Self)
+    }
+}
+
 pub struct Output {
     manager: AudioManager<DefaultBackend>,
-    /// Decoded sounds by [`Sound::index`]: one entry per variant.
     bank: Vec<Vec<StaticSoundData>>,
     beds: Vec<Running>,
     loops: Vec<Running>,
@@ -79,13 +95,10 @@ pub struct Output {
 }
 
 impl Output {
-    /// Opens the default output device and decodes every sound under `dir`. Fails when there
-    /// is no device or a file is missing or unreadable.
-    pub fn open(dir: &Path, muted: bool) -> Result<Self, String> {
-        let mut bank = Vec::with_capacity(Sound::ALL.len());
-        for sound in Sound::ALL {
-            bank.push(load(dir, sound)?);
-        }
+    /// Opens the default output device and starts the beds and loops of `bank`, silent.
+    /// Fails when there is no device.
+    pub fn open(bank: Bank, muted: bool) -> Result<Self, String> {
+        let Bank(bank) = bank;
         let main = MainTrackBuilder::new()
             .volume(if muted {
                 Decibels::SILENCE.0
@@ -208,20 +221,23 @@ fn place(mix: &Mix, level: &LoopLevel) -> (f32, f32) {
     }
 }
 
-/// Decodes every variant of `sound` from `dir`.
-fn load(dir: &Path, sound: Sound) -> Result<Vec<StaticSoundData>, String> {
+/// Decodes every variant of `sound` from `audio/` in `files`.
+fn load(files: &Files, sound: Sound) -> Result<Vec<StaticSoundData>, String> {
     let (stem, variants) = sound.file();
     // FLAC throughout: sample-exact loop points, and short files stay small.
     let names: Vec<String> = if variants == 0 {
-        vec![format!("{stem}.flac")]
+        vec![format!("{ASSET_DIR}/{stem}.flac")]
     } else {
-        (1..=variants).map(|i| format!("{stem}_{i}.flac")).collect()
+        (1..=variants)
+            .map(|i| format!("{ASSET_DIR}/{stem}_{i}.flac"))
+            .collect()
     };
     names
         .iter()
         .map(|name| {
-            let path = dir.join(name);
-            StaticSoundData::from_file(&path).map_err(|e| format!("{}: {e}", path.display()))
+            let bytes = files.read(name).map_err(|e| e.to_string())?;
+            StaticSoundData::from_cursor(Cursor::new(bytes))
+                .map_err(|e| format!("{}: {e}", files.describe(name)))
         })
         .collect()
 }

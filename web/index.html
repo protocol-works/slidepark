@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="slidepark: a first-person walk through four abandoned hillside buildings joined by waterslides, built on the Relic engine with a Rune UI, running in the browser on WebGPU.">
+<title>slidepark</title>
+<link rel="icon" href="data:,">
+<style>
+  @font-face { font-family: Inter; font-weight: 600; src: url('./Inter-SemiBold.ttf'); }
+  @font-face { font-family: Inter; font-weight: 400; src: url('./Inter-Regular.ttf'); }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #061616; color: #f3ead6; }
+  /* The page's own loading screen, shown until the game draws its own (the same design). */
+  #boot { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 26px; padding: 24px;
+          font: 400 14px/1.4 Inter, system-ui, sans-serif; text-align: center;
+          background: linear-gradient(180deg, #061616 0%, rgba(16, 58, 58, 0.95) 60%, #061616 100%); transition: opacity 0.6s ease; }
+  #boot.gone { opacity: 0; pointer-events: none; }
+  .credit { font-size: 10px; font-weight: 600; letter-spacing: 1.6px; color: #d8b56a; }
+  .wordmark { margin: 12px 0 10px; font-size: 52px; font-weight: 600; letter-spacing: 11px; text-indent: 11px; text-shadow: 0 1px 2px rgba(6, 22, 22, 0.9), 0 0 16px rgba(6, 22, 22, 0.7); }
+  .tagline { display: flex; align-items: center; gap: 14px; font-size: 11px; font-weight: 600; letter-spacing: 1.8px; color: #d8b56a; }
+  .tagline::before, .tagline::after { content: ''; width: 52px; height: 1px; background: rgba(216, 181, 106, 0.8); }
+  .bar { margin-top: 30px; width: min(460px, 80vw); height: 10px; box-sizing: border-box; padding: 2px; border-radius: 5px; border: 1px solid rgba(216, 181, 106, 0.75); background: rgba(6, 22, 22, 0.7); }
+  .bar > div { height: 4px; width: 0; border-radius: 2px; background: #7fc4b4; transition: width 0.2s linear; }
+  .figures { display: flex; justify-content: space-between; width: min(460px, 80vw); margin-top: -16px; font: 500 12px/1.3 ui-monospace, Menlo, monospace; color: rgba(243, 234, 214, 0.85); }
+  .figures span:last-child { color: #d8b56a; }
+  .status { min-height: 3em; color: rgba(243, 234, 214, 0.92); }
+  .status small { display: block; margin-top: 6px; font: 500 10.5px/1.3 ui-monospace, Menlo, monospace; color: rgba(243, 234, 214, 0.45); }
+  .status a { color: #d8b56a; }
+  .problem { color: #d8b56a; font-size: 11px; font-weight: 600; letter-spacing: 1.6px; }
+</style>
+<div id="boot" role="status" aria-live="polite">
+  <div class="credit">RELIC ENGINE&nbsp;&nbsp;+&nbsp;&nbsp;RUNE UI</div>
+  <div class="wordmark">SLIDEPARK</div>
+  <div class="tagline">CLOSED FOR THE SEASON</div>
+  <div class="bar"><div id="fill"></div></div>
+  <div class="figures"><span id="mb">0 / 0 MB</span><span id="pct">0 %</span></div>
+  <div class="status" id="status">Opening the gates<small id="item">&nbsp;</small></div>
+</div>
+<script type="module">
+const repo = 'https://github.com/protocol-works/slidepark';
+const $ = (id) => document.getElementById(id);
+const mb = (bytes) => (bytes / 1e6).toFixed(0);
+
+function explain(title, detail) {
+    const box = $('status');
+    box.replaceChildren();
+    box.append(Object.assign(document.createElement('div'), { className: 'problem', textContent: title }));
+    box.append(Object.assign(document.createElement('p'), { textContent: detail }));
+    const more = document.createElement('p');
+    more.append('Screenshots and the native build are in the ', Object.assign(document.createElement('a'), { href: repo, textContent: 'slidepark repository' }), '.');
+    box.append(more);
+    $('boot').classList.remove('gone');
+}
+
+// Downloads every file in the manifest, a few at a time in manifest order, and keeps the
+// state the game reads each frame on `globalThis.slidepark` (see `src/web.rs`).
+// `extra` bytes (the engine) are counted in the totals too, so both screens show one figure.
+function download(entries, extra) {
+    const state = {
+        total: extra + entries.reduce((sum, e) => sum + e.bytes, 0),
+        loaded: 0,
+        item: '',
+        error: null,
+        arrived: [],
+        left: new Map(),
+        take() { const out = this.arrived; this.arrived = []; return out; },
+        groupDone(name) { return !this.left.get(name); },
+    };
+    for (const e of entries) state.left.set(e.group, (state.left.get(e.group) ?? 0) + 1);
+    globalThis.slidepark = state;
+    let next = 0;
+    async function fetchOne(entry) {
+        for (let attempt = 0; ; attempt++) {
+            let got = 0;
+            try {
+                const response = await fetch('assets/' + entry.url);
+                if (!response.ok) throw new Error(`${entry.url}: HTTP ${response.status}`);
+                const reader = response.body.getReader();
+                const chunks = [];
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    chunks.push(value);
+                    got += value.length;
+                    state.loaded += value.length;
+                    state.item = entry.path;
+                }
+                const bytes = new Uint8Array(got);
+                let at = 0;
+                for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
+                state.arrived.push([entry.path, bytes]);
+                state.left.set(entry.group, state.left.get(entry.group) - 1);
+                return;
+            } catch (error) {
+                state.loaded -= got;
+                if (attempt >= 2) throw error;
+                await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+            }
+        }
+    }
+    async function worker() {
+        while (next < entries.length && !state.error) {
+            await fetchOne(entries[next++]);
+        }
+    }
+    Promise.all(Array.from({ length: 6 }, worker)).catch((error) => {
+        console.error(error);
+        state.error = `A file could not be downloaded (${error.message ?? error}).`;
+    });
+    return state;
+}
+
+async function fetchWithProgress(url, onBytes) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    const reader = response.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.length;
+        onBytes(got);
+    }
+    const bytes = new Uint8Array(got);
+    let at = 0;
+    for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
+    return bytes;
+}
+
+function parseManifest(text) {
+    return text.split('\n').filter((l) => l.trim() && !l.startsWith('#')).map((line) => {
+        const [group, path, url, bytes] = line.split('\t');
+        return { group, path, url, bytes: Number(bytes) };
+    });
+}
+
+// What the game picks its starting render quality from (`src/quality.rs`): the kind of device
+// and GPU, as far as a browser tells. `?quality=low|balanced|high|auto` in the address overrides
+// the pick.
+function describeDevice(adapter) {
+    const info = adapter.info ?? {};
+    const uaMobile = navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    // An iPad asks for the desktop site and calls itself a Mac; a Mac has no touchscreen.
+    const touchMac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+    return {
+        mobile: uaMobile || touchMac,
+        cores: navigator.hardwareConcurrency ?? 0,
+        memoryGb: navigator.deviceMemory ?? 0,
+        vendor: info.vendor ?? '',
+        model: info.device || info.architecture || '',
+        software: Boolean(info.isFallbackAdapter ?? adapter.isFallbackAdapter),
+        quality: new URLSearchParams(location.search).get('quality') ?? '',
+    };
+}
+
+// Ask for an adapter before fetching anything: without WebGPU the game cannot draw.
+const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+if (adapter) globalThis.SLIDEPARK_DEVICE = describeDevice(adapter);
+if (!adapter) {
+    explain('WEBGPU IS NOT AVAILABLE', 'slidepark renders with WebGPU. Try a current Chrome, Edge or Safari on a computer, or enable WebGPU in your browser settings.');
+} else {
+    try {
+        const [boot, manifest] = await Promise.all([
+            fetch('boot.json').then((r) => r.json()),
+            fetch('assets/manifest.txt').then((r) => { if (!r.ok) throw new Error('assets/manifest.txt: HTTP ' + r.status); return r.text(); }),
+        ]);
+        // The engine itself and the park's files arrive together; the bar counts both.
+        const assets = download(parseManifest(manifest), boot.wasm);
+        const draw = () => {
+            const { loaded, total } = assets;
+            $('fill').style.width = `${(100 * loaded / total).toFixed(2)}%`;
+            $('mb').textContent = `${mb(loaded)} / ${mb(total)} MB`;
+            $('pct').textContent = `${Math.floor(100 * loaded / total)} %`;
+        };
+        const timer = setInterval(draw, 100);
+        $('status').firstChild.textContent = 'Fetching the engine';
+        let engine = 0;
+        const wasm = await fetchWithProgress('app_bg.wasm', (got) => { assets.loaded += got - engine; engine = got; });
+        draw();
+        $('status').firstChild.textContent = 'Starting the engine';
+        $('item').textContent = 'app_bg.wasm';
+        const { default: init } = await import('./app.js');
+        await init({ module_or_path: wasm });
+        clearInterval(timer);
+        // The game now draws its own loading screen, which takes over from this one.
+        $('boot').classList.add('gone');
+    } catch (error) {
+        console.error(error);
+        explain('THE PARK COULD NOT OPEN', String(error.message ?? error));
+    }
+}
+// Rune reports a GPU it could not start, or lost for good, on its canvas; the event bubbles.
+addEventListener('runegpufallback', () => explain('THE GPU IS UNAVAILABLE', 'slidepark renders with WebGPU, and the browser could not keep the GPU running.'));
+</script>
+</html>

@@ -38,7 +38,9 @@ flowchart LR
 | `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
 | `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
 | `src/audio.rs`, `src/audio/` | Sound, which watches the game |
-| `src/app/` | The ways to run it: the window, the headless captures, the seam measurements |
+| `src/app/` | The ways to run it: the window, the headless captures, the seam measurements, the browser's loading screen (`app/boot`) and the web export |
+| `src/quality.rs` | Render quality presets, device detection and the governor |
+| `src/files.rs`, `src/clock.rs`, `src/web.rs` | What differs between the window and the browser: where files come from, the clock, the page's downloader |
 | `src/script.rs`, `src/app/playthrough.rs` | The scripted playthrough |
 
 Game logic (`game`, `player`, `interact`, `puzzle`, `title`, `script`, `hud_state`, the audio
@@ -140,6 +142,21 @@ hash of everything it depends on, so only a changed scene bakes again. `--bake d
 default) is fast and blotchy, `--bake final` is the quality for screenshots, and `--bake off`
 (`--no-bake`) turns the baked-only lights into runtime lights so the scene is still lit.
 
+## Render quality
+
+`quality.rs` holds three presets. High is every effect each scene asks for at full resolution
+with 4x MSAA; Balanced renders at 80 % on each axis without MSAA, screen-space reflections,
+contact shadows or depth of field; Low renders at 60 % and keeps only the look itself (tone
+mapping, SMAA, grain, vignette). A preset masks a scene's post-processing; it never adds to it.
+
+In Auto, the first frame classifies the device from the GPU adapter and what the host says (the
+browser page fills in `SLIDEPARK_DEVICE`): a discrete or Apple GPU starts on High, an integrated
+or unknown one on Balanced, a software renderer or a small phone on Low. A governor then counts
+frames of play in windows of 180: when 135 of them take longer than 1/36 s it steps down one
+preset, then waits 120 frames before judging again. Gaps over a quarter second (a hidden tab, a
+change of scene) are not counted, and it never steps up, so it cannot swing back and forth.
+Headless captures and tests use High, fixed.
+
 ## Look
 
 Every zone and link starts from `look::base()` and adjusts it, so the route reads as one film:
@@ -208,6 +225,35 @@ In the window, each frame:
 The headless captures render the same `FrameView` through `render.rs`: Relic's
 `EmbeddedViewport`, a scene pass into HDR, then the post chain. With `--hud` they run the same
 Rune app on Rune's headless stepper instead, so the screenshots show what the window composites.
+
+## The web build
+
+The same binary compiles for `wasm32-unknown-unknown`; `scripts/web-build.sh` runs Rune's wasm
+build and adds the page and the assets. What differs in the browser:
+
+- **No baking.** A final bake takes minutes per building, too long for CI, so the bakes are
+  committed: `--export-web web` loads the whole park at final quality (from `cache/` where it
+  can), writes each scene's bake to `web/bake/` and lists every file the load read, by the scene
+  that first read it, in `web/files.txt`. In the browser `BakeQuality::Shipped` loads those bakes
+  by name. Run it again after changing a scene, its textures or its lights.
+- **Files arrive over the network.** `Files` is the one loader: in the window it reads
+  `assets/`, in the browser it answers from memory. `scripts/web-assets.py` copies the listed
+  files into the site, re-encodes PNGs as lossless WebP where that is smaller, and writes
+  `assets/manifest.txt` with every file's size, so the total is known up front. The page
+  (`web/index.html`) shows the loading screen while the wasm downloads, then fetches the files
+  in manifest order on six connections; the game builds each scene as soon as its files are
+  in, so downloading and building overlap.
+- **The loading screen** (`app/boot`) is Rune, in the HUD's style: bytes loaded of the total,
+  one pip per scene, and what it is fetching or building. It lifts into the title.
+- **Sound** decodes from memory and opens on the first click or key, as browsers require.
+  The controller is read through the browser's Gamepad API.
+- **The mouse** is captured with Rune's declarative pointer lock (`Capture::Element`): a click
+  on the scene, or on Resume, captures it, and the HUD asks for that click while play has no
+  lock. The browser ends the lock on Esc, and the game pauses when it does.
+- **One thread.** Everything that is spread over threads in the window runs on one.
+
+`--site DIR` plays a built site natively through the same loader, and `--loading-shots OUT`
+captures its loading screen frame by frame.
 
 ## Testing and headless capture
 

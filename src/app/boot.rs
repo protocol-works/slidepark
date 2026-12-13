@@ -1,0 +1,401 @@
+//! Starting from downloaded files: the browser build's app, which shows a loading screen while
+//! the park's files arrive, builds each scene as soon as its files are in, and then opens on
+//! the title like the native window.
+//!
+//! [`Loading`] is the loading state machine, independent of where the files come from (the
+//! page in the browser, or a built site's folder with `--site`). [`Park`] is the Rune app's
+//! state: the loading screen, then the game's [`Shell`] with the loading screen fading off it.
+
+mod source;
+mod view;
+
+pub use source::{FolderSource, Progress, SOUND_GROUP, Source};
+
+use relic_rune::{RelicCompositor, RelicConfig};
+use rune::{App, AppSpec, Cx, El, KeyEvent, Live, Mods, Tx, el};
+
+use crate::app::shell::{self, Host, Shell};
+use crate::app::window::{self, FONTS, ParkCompositor, WINDOW_SIZE};
+use crate::audio::Bank;
+use crate::bake::BakeQuality;
+use crate::files::Files;
+use crate::game::Game;
+use crate::look;
+use crate::quality::{Quality, QualityPreset};
+use crate::world::{Builder, LoadOptions, Part, World};
+
+/// Seconds the loading screen takes to fade off the title.
+const CURTAIN_SECONDS: f32 = 1.4;
+
+/// Where loading has got to.
+enum Stage {
+    /// Files are arriving; each scene is built once its files are in.
+    Scenes {
+        builder: Box<Builder>,
+        /// The scene named on screen this frame and built on the next, so the name is
+        /// showing while the frame stalls on the build.
+        announced: Option<Part>,
+    },
+    /// Every scene is built; the sounds are decoded once they are in.
+    Sound(Box<World>),
+    /// Everything is ready.
+    Done(Box<World>, Bank),
+    /// Something failed; the message says what.
+    Failed(String),
+}
+
+/// The loading state machine: polls a [`Source`], builds scenes as their files arrive, and
+/// ends with the world and the decoded sounds.
+pub struct Loading {
+    source: Box<dyn Source>,
+    files: Files,
+    stage: Stage,
+    /// The download's progress at the last step.
+    pub progress: Progress,
+    /// Scenes built so far, and in all.
+    pub scenes: (usize, usize),
+    /// What is happening, for the screen.
+    pub status: String,
+    start: Start,
+}
+
+impl Loading {
+    /// Loads everything from `source`, with the light shipped beside the files.
+    pub fn new(source: Box<dyn Source>, start: Start) -> Self {
+        let files = Files::memory(Default::default());
+        let options = LoadOptions {
+            quality: BakeQuality::Shipped,
+            files: files.clone(),
+            ..LoadOptions::default()
+        };
+        let builder = Builder::new(options, None);
+        let total = builder.remaining().count();
+        Self {
+            source,
+            files,
+            stage: Stage::Scenes {
+                builder: Box::new(builder),
+                announced: None,
+            },
+            progress: Progress::default(),
+            scenes: (0, total),
+            status: "Opening the gates".to_owned(),
+            start,
+        }
+    }
+
+    /// Why loading failed, if it did.
+    pub fn failure(&self) -> Option<&str> {
+        match &self.stage {
+            Stage::Failed(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    /// Takes the world and the sounds once [`Self::done`].
+    pub fn take(&mut self) -> Option<(World, Bank)> {
+        match std::mem::replace(&mut self.stage, Stage::Failed("already started".into())) {
+            Stage::Done(world, bank) => Some((*world, bank)),
+            other => {
+                self.stage = other;
+                None
+            }
+        }
+    }
+
+    /// Advances by one frame: takes in the files that arrived and does at most one costly
+    /// thing (build one scene, or decode the sounds).
+    pub fn step(&mut self) {
+        if matches!(self.stage, Stage::Failed(_) | Stage::Done(..)) {
+            return;
+        }
+        match self.source.poll(&self.files) {
+            Ok(progress) => self.progress = progress,
+            Err(why) => {
+                self.stage = Stage::Failed(why);
+                return;
+            }
+        }
+        let stage = std::mem::replace(&mut self.stage, Stage::Failed(String::new()));
+        self.stage = self.advance(stage);
+    }
+
+    fn advance(&mut self, stage: Stage) -> Stage {
+        match stage {
+            Stage::Scenes {
+                mut builder,
+                announced: Some(part),
+            } => match builder.step() {
+                Ok(_) => {
+                    self.scenes.0 += 1;
+                    Stage::Scenes {
+                        builder,
+                        announced: None,
+                    }
+                }
+                Err(e) => Stage::Failed(format!("{}: {e}", scene_title(part))),
+            },
+            Stage::Scenes {
+                builder,
+                announced: None,
+            } => match next_ready(&builder, self.source.as_ref()) {
+                None => {
+                    self.status = "Tuning the sound".to_owned();
+                    Stage::Sound(Box::new(builder.finish()))
+                }
+                Some((part, true)) => {
+                    self.status = format!("Building {}", scene_title(part));
+                    Stage::Scenes {
+                        builder,
+                        announced: Some(part),
+                    }
+                }
+                Some((part, false)) => {
+                    self.status = format!("Fetching {}", scene_title(part));
+                    Stage::Scenes {
+                        builder,
+                        announced: None,
+                    }
+                }
+            },
+            Stage::Sound(world) if self.source.group_done(SOUND_GROUP) => {
+                match Bank::load(&self.files) {
+                    Ok(bank) => {
+                        self.status = "Ready".to_owned();
+                        Stage::Done(world, bank)
+                    }
+                    Err(e) => Stage::Failed(format!("sound: {e}")),
+                }
+            }
+            other => other,
+        }
+    }
+}
+
+/// The next scene to build, and whether its files are all in.
+fn next_ready(builder: &Builder, source: &dyn Source) -> Option<(Part, bool)> {
+    let part = builder.remaining().next()?;
+    Some((part, source.group_done(part.name())))
+}
+
+/// A scene's name as the loading screen says it.
+fn scene_title(part: Part) -> String {
+    match part {
+        Part::Zone(_) => format!("the {}", part.name()),
+        Part::Link(_) => {
+            let mut words = part.name().split('-');
+            let ride = words.next().unwrap_or("ride");
+            let to = words.next_back().unwrap_or("park");
+            format!("the {ride} to the {to}")
+        }
+    }
+}
+
+/// The browser build's app state.
+pub enum Park {
+    /// The loading screen.
+    Loading(Box<Loading>),
+    /// The game, with the loading screen fading off it.
+    Playing {
+        /// The game's shell, as in the native window.
+        shell: Box<Shell>,
+        /// The loading screen's opacity while it fades.
+        curtain: Live<f32>,
+        /// The fade: when it began (on the frame clock), once it has.
+        fade: Fade,
+        /// What the curtain shows: the bytes and the scenes loaded.
+        loaded: (u64, usize),
+    },
+}
+
+impl Host for Park {
+    fn shell_mut(&mut self) -> Option<&mut Shell> {
+        match self {
+            Self::Playing { shell, .. } => Some(shell),
+            Self::Loading(_) => None,
+        }
+    }
+}
+
+/// The loading screen fading off the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fade {
+    /// Not begun: it begins on the next frame.
+    Pending,
+    /// Began at this time on the frame clock.
+    Since(f64),
+    /// Over: the screen is gone.
+    Over,
+}
+
+impl Fade {
+    /// The curtain's opacity at `now`, and the fade's next state.
+    fn at(self, now: f64) -> (f32, Self) {
+        let since = match self {
+            Self::Pending => now,
+            Self::Since(since) => since,
+            Self::Over => return (0.0, Self::Over),
+        };
+        let left = 1.0 - ((now - since) as f32 / CURTAIN_SECONDS).clamp(0.0, 1.0);
+        if left <= 0.0 {
+            (0.0, Self::Over)
+        } else {
+            // Smoothstep: the screen lifts gently, then quickly, then settles.
+            (left * left * (3.0 - 2.0 * left), Self::Since(since))
+        }
+    }
+}
+
+/// How the game starts once everything is loaded.
+#[derive(Clone, Copy, Debug)]
+pub struct Start {
+    /// Most pixels the scene renders at.
+    pub pixel_budget: (u32, u32),
+    /// Start with the sound off.
+    pub mute: bool,
+    /// Render quality: a preset, or `None` for automatic.
+    pub quality: Option<QualityPreset>,
+}
+
+/// Starts the game in `park` if loading has finished.
+fn start_if_ready(park: &mut Park) {
+    let Park::Loading(loading) = park else {
+        return;
+    };
+    let start = loading.start;
+    let Some((world, bank)) = loading.take() else {
+        return;
+    };
+    let Some(game) = Game::start_in_zone(world, 0) else {
+        loading.stage = Stage::Failed("the observatory did not load".into());
+        return;
+    };
+    let loaded = (loading.progress.total, loading.scenes.1);
+    let shell = Shell::play(game.with_title(), start.pixel_budget, None)
+        .with_sound_on_gesture(bank, start.mute)
+        .with_pad(crate::app::pad::Pad::open())
+        .with_quality(Quality::chosen(start.quality));
+    *park = Park::Playing {
+        shell: Box::new(shell),
+        curtain: Live::new(1.0),
+        fade: Fade::Pending,
+        loaded,
+    };
+}
+
+fn view(park: &Park, cx: &mut Cx<Park>) -> El {
+    let window = cx.window_size();
+    match park {
+        Park::Loading(loading) => view::screen(loading, window),
+        Park::Playing {
+            shell,
+            curtain,
+            fade,
+            loaded,
+        } => {
+            let game = window::play_view::<Park>(shell, window, cx.pointer_locked());
+            if *fade == Fade::Over {
+                game
+            } else {
+                el().key("park")
+                    .w_full()
+                    .h_full()
+                    .child(game)
+                    .child(view::curtain(curtain, loaded.0, loaded.1, window))
+            }
+        }
+    }
+}
+
+fn poll(park: &mut Park, now: f64, tx: &mut Tx) -> bool {
+    match park {
+        Park::Loading(loading) => {
+            loading.step();
+            start_if_ready(park);
+            true
+        }
+        Park::Playing {
+            shell,
+            curtain,
+            fade,
+            ..
+        } => {
+            let rebuild = shell::poll(shell, now, tx);
+            let was = *fade;
+            let (opacity, next) = was.at(now);
+            curtain.set(opacity);
+            *fade = next;
+            rebuild || (next == Fade::Over && was != Fade::Over)
+        }
+    }
+}
+
+fn on_key_down(park: &mut Park, event: &KeyEvent, tx: &mut Tx) -> bool {
+    park.shell_mut()
+        .is_some_and(|s| shell::on_key_down(s, event, tx))
+}
+
+fn on_key_up(park: &mut Park, event: &KeyEvent, tx: &mut Tx) -> bool {
+    park.shell_mut()
+        .is_some_and(|s| shell::on_key_up(s, event, tx))
+}
+
+fn on_modifiers(park: &mut Park, mods: Mods, tx: &mut Tx) {
+    if let Some(s) = park.shell_mut() {
+        shell::on_modifiers(s, mods, tx);
+    }
+}
+
+fn on_focus(park: &mut Park, focused: bool, tx: &mut Tx) {
+    if let Some(s) = park.shell_mut() {
+        window::on_focus(s, focused, tx);
+    }
+}
+
+/// The app: the loading screen over `source`, then the game.
+pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
+    let mut spec = AppSpec::without_init("slidepark", WINDOW_SIZE, view);
+    spec.min_size = Some((640.0, 360.0));
+    spec.fonts = &FONTS;
+    spec.families = ("Inter Variable", "IBM Plex Mono");
+    spec.poll = Some(poll);
+    let relic = RelicCompositor::with_config(
+        RelicConfig::new()
+            .post_processing(Some(look::base()))
+            .on_frame(|park: &mut Park, frame| {
+                if let Park::Playing { shell, .. } = park {
+                    window::draw_scene(shell, frame);
+                }
+            }),
+    );
+    App::new(spec)
+        .with_state(Park::Loading(Box::new(Loading::new(source, start))))
+        .on_key_capture(on_key_down)
+        .on_key_up_capture(on_key_up)
+        .on_modifiers(on_modifiers)
+        .on_focus(on_focus)
+        .compositor(ParkCompositor { relic })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_curtain_lifts_once_over_its_time_and_stays_lifted() {
+        let (start, fade) = Fade::Pending.at(10.0);
+        assert!((start - 1.0).abs() < 1e-6 && fade == Fade::Since(10.0));
+        let (half, fade) = fade.at(10.0 + f64::from(CURTAIN_SECONDS) / 2.0);
+        assert!((half - 0.5).abs() < 1e-3, "{half}");
+        let (gone, fade) = fade.at(10.0 + f64::from(CURTAIN_SECONDS));
+        assert!(gone == 0.0 && fade == Fade::Over);
+        assert_eq!(fade.at(99.0), (0.0, Fade::Over));
+    }
+
+    #[test]
+    fn scenes_are_named_for_people() {
+        assert_eq!(scene_title(Part::Zone(1)), "the greenhouse");
+        assert_eq!(scene_title(Part::Link(0)), "the slide to the greenhouse");
+        assert_eq!(scene_title(Part::Link(3)), "the tram to the observatory");
+    }
+}

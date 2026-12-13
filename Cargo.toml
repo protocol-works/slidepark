@@ -24,6 +24,12 @@ kira = { version = "0.12", default-features = false, features = ["cpal", "flac"]
 # Game controllers, read once per frame in the window only (no force feedback on macOS).
 gilrs = "0.11.2"
 
+# The browser build: the page hands the downloaded files and the download's progress to the
+# game through JavaScript values, and the page's clock stands in for `std::time::Instant`.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+
 # Cargo does not inherit a git dependency's patches: these are Rune's own, at Rune's rev.
 [patch.crates-io]
 wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }

@@ -3610,11 +3610,13 @@ name = "slidepark"
 version = "0.1.0"
 dependencies = [
  "gilrs",
+ "js-sys",
  "kira",
  "png",
  "relic",
  "relic-rune",
  "rune",
+ "wasm-bindgen",
 ]
 
 [[package]]

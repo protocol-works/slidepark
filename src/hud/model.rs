@@ -8,6 +8,7 @@
 use rune::{Live, LiveText};
 
 use crate::hud_state::{HudState, Phase, PuzzleProgress, ZONE_COUNT};
+use crate::quality::QualityPreset;
 
 /// Seconds a zone's title card stays up after arrival.
 const CARD_SECONDS: f64 = 5.5;
@@ -62,6 +63,19 @@ pub struct Overlays {
     pub pad: bool,
 }
 
+/// The pause panel's quality section.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QualityView {
+    /// The preset is picked automatically.
+    pub auto: bool,
+    /// The preset in force.
+    pub active: Option<QualityPreset>,
+    /// The detected device, in one line; empty until the first frame.
+    pub device: String,
+    /// The scene's render size in pixels.
+    pub render: (u32, u32),
+}
+
 /// Everything that decides the HUD's structure.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HudModel {
@@ -95,6 +109,13 @@ pub struct HudModel {
     pub exit_to: Option<usize>,
     /// Pause panel and statistics plate.
     pub overlays: Overlays,
+    /// The pause panel's quality section.
+    pub quality: QualityView,
+    /// Resume also captures the mouse: the browser grants a pointer lock only to a click, so
+    /// the click on Resume asks for it.
+    pub resume_captures: bool,
+    /// In play in the browser without the mouse captured: a click captures it.
+    pub click_to_look: bool,
 }
 
 /// Bookkeeping that turns successive [`HudState`]s into a [`HudModel`].

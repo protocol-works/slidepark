@@ -2,8 +2,10 @@
 //! playthrough and the shot sheet (also with the HUD composited in), and the frame-by-frame
 //! look at every change of scene.
 
+pub mod boot;
 pub mod capture;
 pub mod controls;
+pub mod export;
 pub mod hud_capture;
 pub mod pad;
 pub mod playthrough;

@@ -11,17 +11,17 @@ use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};
 use rune::compose::{Compositor, Frame};
 use rune::{App, AppSpec, Cx, El, Tx, el};
 
-use crate::app::shell::{self, Shell, VIEWPORT_SLOT};
-use crate::game::Game;
+use crate::app::shell::{self, Capture, Host, Shell, VIEWPORT_SLOT};
 use crate::hud;
 use crate::look;
+use crate::quality::DeviceProfile;
 use crate::zone::BuildResult;
 
 /// Size of the window when it opens, in points.
-const WINDOW_SIZE: (f32, f32) = (1280.0, 720.0);
+pub const WINDOW_SIZE: (f32, f32) = (1280.0, 720.0);
 
-/// The HUD's faces: Inter for lettering, IBM Plex Mono for figures. See `assets/hud/SOURCES.md`.
-static FONTS: [&[u8]; 2] = [
+/// The HUD's faces (and the loading screen's): Inter for lettering, IBM Plex Mono for figures. See `assets/hud/SOURCES.md`.
+pub static FONTS: [&[u8]; 2] = [
     include_bytes!("../../assets/hud/InterVariable.ttf"),
     include_bytes!("../../assets/hud/IBMPlexMono-Medium.ttf"),
 ];
@@ -31,16 +31,17 @@ static FONTS: [&[u8]; 2] = [
 /// The bridge can only keep frames coming by also asking Rune to rebuild the view each frame
 /// (`RelicFrame::set_animating`). A game draws every frame but its HUD changes rarely, so this
 /// wrapper reports the compositor as animating itself and leaves the view alone.
-struct ParkCompositor {
-    relic: RelicCompositor<Shell>,
+pub struct ParkCompositor<S: 'static> {
+    /// The bridge.
+    pub relic: RelicCompositor<S>,
 }
 
-impl Compositor<Shell> for ParkCompositor {
+impl<S: 'static> Compositor<S> for ParkCompositor<S> {
     fn features(&self) -> wgpu::Features {
         Compositor::features(&self.relic)
     }
 
-    fn render(&mut self, f: &mut Frame<'_, Shell>) {
+    fn render(&mut self, f: &mut Frame<'_, S>) {
         self.relic.render(f);
     }
 
@@ -54,7 +55,7 @@ impl Compositor<Shell> for ParkCompositor {
 }
 
 /// The bridge's per-frame hook: renders the game's scene into the viewport slot.
-fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
+pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     let (Some([_, _, w, h]), Some((px_w, px_h))) = (
         frame.slot_rect(VIEWPORT_SLOT),
         frame.slot_pixel_size(VIEWPORT_SLOT),
@@ -64,9 +65,19 @@ fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     s.set_viewport([w, h]);
     // Render the scene at no more than the pixel budget, however dense the display; the HUD
     // is still drawn at the window's full resolution.
+    if s.quality.profile().is_none() {
+        let info = frame.device().adapter_info();
+        let hints = crate::quality::host_hints();
+        let profile = DeviceProfile::classify(info.device_type, &info.name, &hints);
+        s.quality.detect(profile);
+    }
+    let settings = *s.quality.settings();
     let pixels = (px_w as f32 * px_h as f32).max(1.0);
-    let scale = (s.pixel_budget as f32 / pixels).sqrt().clamp(0.25, 1.0);
+    let budget = (s.pixel_budget as f32 / pixels).sqrt();
+    let scale = (budget.min(1.0) * settings.render_scale).clamp(0.25, 1.0);
     frame.pool_mut().set_render_scale(scale);
+    // Idempotent: a change of sample count drops the slots once.
+    frame.pool_mut().set_samples(settings.samples());
     if !s.draw_scene {
         return;
     }
@@ -78,7 +89,8 @@ fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         let Some(view) = s.frame_view(render_w as f32 / render_h.max(1) as f32) else {
             return;
         };
-        frame.present_scene(VIEWPORT_SLOT, view.scene, &view.camera, Some(view.post))
+        let post = settings.mask(view.post);
+        frame.present_scene(VIEWPORT_SLOT, view.scene, &view.camera, Some(post))
     };
     if let Some(stats) = stats {
         s.frame_drawn(stats, (render_w, render_h));
@@ -88,24 +100,70 @@ fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
 
 /// The view: the viewport, and the HUD over it.
 fn view(s: &Shell, cx: &mut Cx<Shell>) -> El {
+    play_view::<Shell>(s, cx.window_size(), cx.pointer_locked())
+}
+
+/// The game's view for a window `window` points in size, in an app whose state is `H`.
+/// `locked` is whether an element holds the pointer lock ([`Capture::Element`]; always `false`
+/// with [`Capture::PointerMode`]).
+pub fn play_view<H: Host>(s: &Shell, window: (f32, f32), locked: bool) -> El {
     s.meter.view_builds.set(s.meter.view_builds.get() + 1);
+    s.pointer_locked.set(locked);
+    let viewport = rune::effect(VIEWPORT_SLOT)
+        .key("viewport")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .on_press(|h: &mut H, tx: &mut Tx| {
+            // A click on the scene does what Enter does at the title.
+            if let Some(s) = h.shell_mut() {
+                s.controls.start();
+                s.wake_sound();
+            }
+            tx.live_only();
+        });
     el().key("root")
         .w_full()
         .h_full()
-        .child(
-            rune::effect(VIEWPORT_SLOT)
-                .key("viewport")
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .on_press(|s: &mut Shell, tx: &mut Tx| {
-                    // A click on the scene does what Enter does at the title.
-                    s.controls.start();
-                    tx.live_only();
-                }),
-        )
-        .child(hud::view(&s.model, &s.live, cx.window_size()))
+        .child(element_capture::<H>(viewport, s, locked))
+        .child(hud::view::<H>(&s.model, &s.live, window))
 }
 
-fn on_focus(s: &mut Shell, focused: bool, tx: &mut Tx) {
+/// With [`Capture::Element`] the scene asks for the pointer lock whenever the pause panel is
+/// closed, so the click that starts the game also captures the mouse (a browser allows a lock
+/// only from a click). While locked, motion turns the view and the buttons use and throw.
+fn element_capture<H: Host>(viewport: El, s: &Shell, locked: bool) -> El {
+    if s.capture != Capture::Element || s.overlays.paused || s.staged.is_some() {
+        return viewport;
+    }
+    look_lock::<H>(viewport)
+        .on_pressing_change(move |h: &mut H, down, tx: &mut Tx| {
+            if let Some(s) = h.shell_mut().filter(|s| locked && s.wants_pointer()) {
+                s.controls.primary_button(down);
+            }
+            tx.live_only();
+        })
+        .on_secondary_press(move |h: &mut H, _, tx: &mut Tx| {
+            if let Some(s) = h.shell_mut().filter(|s| locked && s.wants_pointer()) {
+                s.controls.secondary_button();
+            }
+            tx.live_only();
+        })
+}
+
+/// `el` asks for the pointer lock: a primary press on it captures the mouse, and while the lock
+/// is held its motion turns the view, as raw mouse motion does in the window (both in points).
+pub fn look_lock<H: Host>(el: El) -> El {
+    el.pointer_lock(|h: &mut H, [dx, dy], tx: &mut Tx| {
+        if let Some(s) = h.shell_mut() {
+            s.controls.look(dx, dy);
+            if dx.abs() + dy.abs() > shell::MOUSE_USE {
+                s.overlays.pad = false;
+            }
+        }
+        tx.live_only();
+    })
+}
+
+pub fn on_focus(s: &mut Shell, focused: bool, tx: &mut Tx) {
     s.focused = focused;
     if !focused {
         s.controls.release_all();
@@ -137,17 +195,11 @@ pub fn app(shell: Shell) -> App<Shell> {
 /// Opens the window and runs until it closes. `size` caps the pixels the scene renders at.
 /// Sound plays unless no audio device opens; `mute` starts it silenced (M toggles it). A game
 /// controller is read when one is (or later gets) connected.
-pub fn run(
-    game: Game,
-    size: (u32, u32),
-    auto_quit: Option<f32>,
-    vsync: bool,
-    mute: bool,
-) -> BuildResult<()> {
-    let audio = crate::audio::Audio::open(mute)
+pub fn run(shell: Shell, vsync: bool, mute: bool) -> BuildResult<()> {
+    let audio = crate::audio::Audio::load_and_open(&crate::files::Files::default(), mute)
         .inspect_err(|e| eprintln!("no sound: {e}"))
         .ok();
-    let shell = Shell::play(game, size, auto_quit)
+    let shell = shell
         .with_audio(audio)
         .with_pad(crate::app::pad::Pad::open());
     app(shell)

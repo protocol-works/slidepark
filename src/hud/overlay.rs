@@ -4,11 +4,12 @@ use rune::{El, Shadow, Spring, Transition, Tx, col, el, row, text};
 
 use crate::hud::theme::{DRIFT, GLIDE, GLIDE_EXIT, SETTLE, SETTLE_EXIT};
 
-use crate::app::shell::Shell;
-use crate::hud::model::HudLive;
+use crate::app::shell::Host;
+use crate::hud::model::{HudLive, QualityView};
 use crate::hud::theme::{
     Halo, body, brass, cap, cream, enamel, ink, label, plate_shadow, rule, sign, verdigris,
 };
+use crate::quality::QualityPreset;
 
 /// The title overlay: the prompt and the credits line, low in the frame so the logo in the
 /// scene keeps the middle. It fades with the game's title fade. With `pad` the prompt names
@@ -91,6 +92,29 @@ const PAD_CONTROLS: [(&[&str], &str); 11] = [
     (&["VIEW"], "Render statistics"),
 ];
 
+/// Quit, in the window. A browser tab cannot be closed by its page, so the web build has none.
+fn quit_button<H: Host>() -> Option<El> {
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
+    Some(button("pause-quit", "Quit", false).on_press(|_: &mut H, tx: &mut Tx| tx.quit()))
+}
+
+/// Resume. With `captures` it also asks for the pointer lock, so its click captures the mouse
+/// again as it closes the panel.
+fn resume_button<H: Host>(captures: bool) -> El {
+    let resume = button("pause-resume", "Resume", true).on_press(|h: &mut H| {
+        if let Some(s) = h.shell_mut() {
+            s.resume();
+        }
+    });
+    if captures {
+        crate::app::window::look_lock::<H>(resume)
+    } else {
+        resume
+    }
+}
+
 /// A button on the pause panel. `primary` is the one Return presses.
 fn button(key: &'static str, words: &'static str, primary: bool) -> El {
     let face = row()
@@ -127,11 +151,102 @@ fn button(key: &'static str, words: &'static str, primary: bool) -> El {
     }
 }
 
-/// The pause panel: the controls (the controller's with `pad`), Resume and Quit, over the live
-/// scene, blurred and dimmed.
-pub fn pause(pad: bool) -> El {
+/// Focus keys of the quality buttons, in their order on the panel.
+pub const QUALITY_KEYS: [&str; 4] = [
+    "quality-low",
+    "quality-balanced",
+    "quality-high",
+    "quality-auto",
+];
+
+/// What a quality button picks: a preset, or `None` for automatic.
+pub const QUALITY_CHOICES: [Option<QualityPreset>; 4] = [
+    Some(QualityPreset::Low),
+    Some(QualityPreset::Balanced),
+    Some(QualityPreset::High),
+    None,
+];
+
+/// One of the four quality buttons. `chosen` is the player's pick (cream, like the primary
+/// button); `active` marks the preset that automatic mode is using now (a full brass rim).
+fn quality_button<H: Host>(i: usize, chosen: bool, active: bool) -> El {
+    let words = QUALITY_CHOICES[i].map_or("Auto", QualityPreset::label);
+    let choice = QUALITY_CHOICES[i];
+    let face = row()
+        .key(QUALITY_KEYS[i])
+        .h(30.0)
+        .w(81.5)
+        .center()
+        .radius(3.0)
+        .focusable(true)
+        .role("button")
+        .label(words)
+        .press_scale(0.97)
+        .focus_ring(2.0, 2.0, verdigris(1.0))
+        .motion(SETTLE)
+        .on_press(move |h: &mut H| {
+            if let Some(s) = h.shell_mut() {
+                s.choose_quality(choice);
+            }
+        });
+    let lettering = text(words.to_uppercase()).font(sign(9.5, 700.0));
+    if chosen {
+        face.fill(cream(0.96))
+            .border(1.0, brass(1.0))
+            .child(lettering.color(enamel(1.0)))
+    } else {
+        face.fill(ink(0.0))
+            .hover_fill(cream(0.1))
+            .border(1.0, brass(if active { 1.0 } else { 0.45 }))
+            .hover_border(brass(1.0))
+            .child(lettering.color(cream(0.92)))
+    }
+}
+
+/// The quality section: the four buttons and a line naming the device and the render size.
+fn quality_section<H: Host>(quality: &QualityView) -> El {
+    let buttons = row().gap(6.0).children((0..QUALITY_KEYS.len()).map(|i| {
+        let chosen = match QUALITY_CHOICES[i] {
+            None => quality.auto,
+            Some(preset) => !quality.auto && quality.active == Some(preset),
+        };
+        let active = quality.auto && QUALITY_CHOICES[i].is_some_and(|p| quality.active == Some(p));
+        quality_button::<H>(i, chosen, active)
+    }));
+    let (w, h) = quality.render;
+    let mut line = if quality.device.is_empty() {
+        String::from("Detecting the GPU")
+    } else {
+        quality.device.clone()
+    };
+    if w > 0 && h > 0 {
+        line.push_str(&format!(" · renders at {w} × {h}"));
+    }
+    col()
+        .gap(8.0)
+        .child(
+            row()
+                .justify_between()
+                .child(text("QUALITY").font(label(9.5)).color(brass(1.0)))
+                .child(
+                    text(if quality.auto {
+                        "picked for this device"
+                    } else {
+                        ""
+                    })
+                    .font(body(11.0, 420.0))
+                    .color(cream(0.6)),
+                ),
+        )
+        .child(buttons)
+        .child(text(line).font(body(11.5, 420.0)).color(cream(0.7)))
+}
+
+/// The pause panel: the controls (the controller's with `pad`), the quality section, Resume
+/// and Quit, over the live scene, blurred and dimmed.
+pub fn pause<H: Host>(pad: bool, quality: &QualityView, resume_captures: bool) -> El {
     let list = if pad { &PAD_CONTROLS } else { &CONTROLS };
-    let controls = col().gap(9.0).children(list.iter().map(|(keys, what)| {
+    let controls = col().gap(5.0).children(list.iter().map(|(keys, what)| {
         row()
             .h(24.0)
             .items_center()
@@ -164,8 +279,8 @@ pub fn pause(pad: bool) -> El {
         .transition_motion(Spring::new(0.42, 0.12), GLIDE_EXIT)
         .child(
             col()
-                .padding(26.0)
-                .gap(20.0)
+                .padding(24.0)
+                .gap(16.0)
                 .child(
                     col()
                         .items_center()
@@ -176,17 +291,14 @@ pub fn pause(pad: bool) -> El {
                 )
                 .child(controls)
                 .child(el().h(1.0).fill(brass(0.3)))
+                .child(quality_section::<H>(quality))
+                .child(el().h(1.0).fill(brass(0.3)))
                 .child(
                     row()
                         .gap(12.0)
-                        .child(
-                            button("pause-quit", "Quit", false)
-                                .on_press(|_: &mut Shell, tx: &mut Tx| tx.quit()),
-                        )
-                        .child(
-                            button("pause-resume", "Resume", true)
-                                .on_press(|s: &mut Shell| s.resume()),
-                        ),
+                        .justify_center()
+                        .children(quit_button::<H>())
+                        .child(resume_button::<H>(resume_captures)),
                 )
                 .child(
                     row()

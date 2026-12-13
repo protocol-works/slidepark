@@ -6,9 +6,6 @@
 //! text (the engine's TrueType outlines, extruded and bevelled) added to the zone's scene
 //! after its bake, with a soft lamp of its own; both are gone once the game has started.
 
-use std::path::Path;
-
-use relic::core::load_font_from_path;
 use relic::prelude::*;
 
 use crate::interact::spec::TitleSpot;
@@ -19,6 +16,8 @@ const NAME: &str = "SLIDEPARK";
 const TAGLINE: &str = "CLOSED FOR THE SEASON";
 /// Where the font lives under the assets directory.
 const FONT: &str = "shared/fonts/Inter-SemiBold.ttf";
+/// The logo's face, built into the binary so the title needs no file (and no download).
+static FONT_BYTES: &[u8] = include_bytes!("../assets/shared/fonts/Inter-SemiBold.ttf");
 /// Seconds the glide from the title to the player's eyes takes.
 pub const GLIDE_SECONDS: f32 = 3.6;
 /// Vertical field of view of the title camera, radians.
@@ -200,18 +199,10 @@ impl Logo {
     /// with the camera move alone.
     pub fn install(zone: &mut Zone) -> Option<Self> {
         let spot = zone.gameplay.title?;
-        // The assets directory, found the way `Assets::new` finds it.
-        let local = Path::new("assets");
-        let assets = if local.is_dir() {
-            local.to_path_buf()
-        } else {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")
-        };
-        let path = assets.join(FONT);
-        let font = match load_font_from_path(&path) {
+        let font = match Font::from_bytes(FONT_BYTES) {
             Ok(font) => font,
             Err(error) => {
-                eprintln!("warning: no title logo: {}: {error}", path.display());
+                eprintln!("warning: no title logo: {FONT}: {error}");
                 return None;
             }
         };

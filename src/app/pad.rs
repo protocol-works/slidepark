@@ -17,6 +17,7 @@ use rune::Tx;
 use crate::app::controls::{GameKey, PadHeld};
 use crate::app::shell::Shell;
 use crate::app::stick;
+use crate::hud::overlay::{QUALITY_CHOICES, QUALITY_KEYS};
 
 /// The buttons the game reads, as bits of [`PadState::buttons`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,6 +163,50 @@ pub struct PadLink {
     sprint_latch: bool,
 }
 
+/// A D-pad step on the pause panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// The pause panel's lower row of buttons: Quit (not in the browser) and Resume.
+const PAUSE_BUTTONS: &[&str] = if cfg!(target_arch = "wasm32") {
+    &["pause-resume"]
+} else {
+    &["pause-quit", "pause-resume"]
+};
+
+/// Where a D-pad `step` moves the pause panel's focus from `focused`: left and right along a
+/// row, up and down between the quality buttons and the lower `buttons`. Nothing focused
+/// starts on Resume, the last of `buttons`.
+fn pause_focus(focused: Option<&str>, step: Step, buttons: &[&'static str]) -> &'static str {
+    let resume = buttons[buttons.len() - 1];
+    let along = |row: &[&'static str], i: usize, right: bool| {
+        let i = if right {
+            (i + 1).min(row.len() - 1)
+        } else {
+            i.saturating_sub(1)
+        };
+        row[i]
+    };
+    let quality = QUALITY_KEYS.iter().position(|key| Some(*key) == focused);
+    let lower = buttons.iter().position(|key| Some(*key) == focused);
+    match (quality, lower, step) {
+        (Some(i), _, Step::Left | Step::Right) => along(&QUALITY_KEYS, i, step == Step::Right),
+        (Some(i), _, Step::Down) => {
+            buttons[(i * buttons.len() / QUALITY_KEYS.len()).min(buttons.len() - 1)]
+        }
+        (Some(i), _, Step::Up) => QUALITY_KEYS[i],
+        (_, Some(i), Step::Left | Step::Right) => along(buttons, i, step == Step::Right),
+        (_, Some(i), Step::Up) => QUALITY_KEYS[(i + 1) * QUALITY_KEYS.len() / buttons.len() - 1],
+        (_, Some(i), Step::Down) => buttons[i],
+        (None, None, _) => resume,
+    }
+}
+
 /// Reads the controller, if there is one, and applies it: held state to the controls, presses
 /// to the game, the shell and the pause panel. Call once per frame, before the game steps.
 pub fn poll(s: &mut Shell, tx: &mut Tx) {
@@ -187,12 +232,23 @@ pub fn poll(s: &mut Shell, tx: &mut Tx) {
         s.pad.sprint_latch = false;
         if pressed(PadButton::Start) || pressed(PadButton::B) {
             s.resume();
-        } else if pressed(PadButton::Left) || pressed(PadButton::Up) {
-            tx.focus("pause-quit", true);
-        } else if pressed(PadButton::Right) || pressed(PadButton::Down) {
-            tx.focus("pause-resume", true);
+        } else if let Some(step) = [
+            (PadButton::Left, Step::Left),
+            (PadButton::Right, Step::Right),
+            (PadButton::Up, Step::Up),
+            (PadButton::Down, Step::Down),
+        ]
+        .into_iter()
+        .find_map(|(button, step)| pressed(button).then_some(step))
+        {
+            let next = pause_focus(tx.focused(), step, PAUSE_BUTTONS);
+            tx.focus(next, true);
         } else if pressed(PadButton::A) {
-            if tx.focused() == Some("pause-quit") {
+            let focused = tx.focused();
+            let quality = QUALITY_KEYS.iter().position(|key| Some(*key) == focused);
+            if let Some(i) = quality {
+                s.choose_quality(QUALITY_CHOICES[i]);
+            } else if focused == Some("pause-quit") {
                 tx.quit();
             } else {
                 s.resume();
@@ -252,6 +308,31 @@ pub fn poll(s: &mut Shell, tx: &mut Tx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_d_pad_walks_the_pause_panel_by_rows() {
+        let buttons = &["pause-quit", "pause-resume"];
+        let walk = |from: Option<&str>, step| pause_focus(from, step, buttons);
+        assert_eq!(walk(None, Step::Up), "pause-resume");
+        assert_eq!(walk(Some("pause-resume"), Step::Left), "pause-quit");
+        assert_eq!(walk(Some("pause-quit"), Step::Left), "pause-quit");
+        assert_eq!(walk(Some("pause-resume"), Step::Up), "quality-auto");
+        assert_eq!(walk(Some("pause-quit"), Step::Up), "quality-balanced");
+        assert_eq!(walk(Some("quality-auto"), Step::Right), "quality-auto");
+        assert_eq!(walk(Some("quality-balanced"), Step::Left), "quality-low");
+        assert_eq!(walk(Some("quality-low"), Step::Down), "pause-quit");
+        assert_eq!(walk(Some("quality-high"), Step::Down), "pause-resume");
+        // The browser's panel has no Quit.
+        let web = &["pause-resume"];
+        assert_eq!(
+            pause_focus(Some("quality-low"), Step::Down, web),
+            "pause-resume"
+        );
+        assert_eq!(
+            pause_focus(Some("pause-resume"), Step::Up, web),
+            "quality-auto"
+        );
+    }
 
     #[test]
     fn presses_are_edges_and_use_needs_a_press_or_a_push() {

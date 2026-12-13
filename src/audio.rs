@@ -19,12 +19,14 @@ pub mod zones;
 #[cfg(test)]
 mod route_test;
 
-use std::path::Path;
-
+use crate::clock::Stopwatch;
+use crate::files::Files;
 use crate::game::Game;
 
-/// Where the sound files are, relative to the working directory.
-pub const ASSET_DIR: &str = "assets/audio";
+/// Where the sound files are, under the asset root.
+pub const ASSET_DIR: &str = "audio";
+
+pub use out::Bank;
 
 /// The game's sound: the director and the open device.
 pub struct Audio {
@@ -33,21 +35,29 @@ pub struct Audio {
 }
 
 impl Audio {
-    /// Opens the default audio device and loads every sound. Returns an error (and the game
-    /// plays silently) when there is no device or a file is missing.
-    pub fn open(muted: bool) -> Result<Self, String> {
-        let start = std::time::Instant::now();
-        let output = out::Output::open(Path::new(ASSET_DIR), muted)?;
-        println!(
-            "sound: {} sounds decoded and the device open in {:.2} s{}",
-            cue::Sound::ALL.len(),
-            start.elapsed().as_secs_f32(),
-            if muted { " (muted; M toggles)" } else { "" }
-        );
+    /// Opens the default audio device and plays `bank` through it. Returns an error (and the
+    /// game plays silently) when there is no device.
+    pub fn open(bank: Bank, muted: bool) -> Result<Self, String> {
+        let output = out::Output::open(bank, muted)?;
         Ok(Self {
             director: director::Director::default(),
             output,
         })
+    }
+
+    /// Decodes every sound from `files` and opens the default audio device, logging how long
+    /// it took. Returns an error (and the game plays silently) when there is no device or a
+    /// file is missing.
+    pub fn load_and_open(files: &Files, muted: bool) -> Result<Self, String> {
+        let start = Stopwatch::start();
+        let audio = Self::open(Bank::load(files)?, muted)?;
+        println!(
+            "sound: {} sounds decoded and the device open in {:.2} s{}",
+            cue::Sound::ALL.len(),
+            start.seconds(),
+            if muted { " (muted; M toggles)" } else { "" }
+        );
+        Ok(audio)
     }
 
     /// Follows `game` for one drawn frame. Call after the game has stepped.

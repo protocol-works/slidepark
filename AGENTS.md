@@ -29,7 +29,10 @@ src/assets.rs      textures and materials (+ assets/uv.rs metre-UV meshes, asset
 src/look.rs        the shared post-processing look; src/render.rs the headless render path
 src/hud_state.rs   what the HUD shows; src/hud/ the Rune view
 src/audio.rs       sound (+ audio/: observe, director, mix, cue, out, zones)
-src/app/           window, shell, controls, captures, playthrough, seams
+src/app/           window, shell, controls, captures, playthrough, seams, boot (web loading)
+src/quality.rs     render quality presets, detection, governor
+src/files.rs       the asset loader (disk or memory); src/web.rs the page's downloader
+web/               the page, the shipped bakes (web/bake/) and the file list for the web build
 assets/<area>/     textures, fonts and sounds, each folder with its SOURCES.md
 refs/              concept images (not shipped)
 ```
@@ -44,6 +47,8 @@ cargo run --release -- --playthrough out/hud --hud           # the whole route w
 cargo run --release -- --shots out/final --bake final        # every named shot at final light
 cargo run --release -- --seams out/seams                     # measure every change of scene
 cargo run --release -- --hud-tour out/tour                   # every HUD element
+cargo run --release -- --export-web web                      # final bakes + file list for the web build
+./scripts/web-build.sh out/web                               # the static browser site
 cargo test --release && cargo clippy --release --all-targets -- -D warnings
 ```
 
