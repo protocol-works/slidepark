@@ -39,7 +39,7 @@ pub fn view(model: &HudModel, live: &HudLive, window: (f32, f32)) -> El {
         .scale(scale)
         .child(play_layer(model, live, [width, height]));
     if model.overlays.paused {
-        canvas = canvas.child(overlay::pause());
+        canvas = canvas.child(overlay::pause(model.overlays.pad));
     }
     canvas
 }
@@ -76,7 +76,7 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         layer = layer.child(
             el().key("prompt-anchor")
                 .absolute(width / 2.0 + 30.0, height / 2.0 - 12.0)
-                .child(field::prompt(prompt, live)),
+                .child(field::prompt(prompt, live, model.overlays.pad)),
         );
     }
 
@@ -172,7 +172,7 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
         layer = layer.child(
             el().key("carried-anchor")
                 .pin(Some(MARGIN), None, None, Some(MARGIN - 6.0))
-                .child(field::carried(item)),
+                .child(field::carried(item, model.overlays.pad)),
         );
     }
 
@@ -187,7 +187,7 @@ fn play_layer(model: &HudModel, live: &HudLive, [width, height]: [f32; 2]) -> El
     }
 
     if matches!(model.phase, Phase::Title | Phase::Starting) {
-        layer = layer.child(overlay::title(model.title_prompt, live));
+        layer = layer.child(overlay::title(model.title_prompt, live, model.overlays.pad));
     }
     layer
 }

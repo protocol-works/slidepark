@@ -48,6 +48,11 @@ Enter or a click starts the game.
   Esc pause (releases the mouse)
   E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)
   Q   put down     right mouse   throw     F1 render statistics     F5 restart
+A game controller (Xbox layout) works too; A or Start leaves the title.
+  left stick walk (click it, or hold LT, to run)   right stick look   Y jump   X flashlight
+  A   pick up, fit, operate, ride (hold it to turn a valve)   B put down   RT throw
+  Start pause (D-pad picks Quit or Resume, A presses it, B resumes)   View render statistics
+  D-pad up puzzle hints   D-pad down sound
 
 Modes
   --playthrough DIR   play the scripted route headlessly, writing numbered PNGs to DIR

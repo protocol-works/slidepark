@@ -38,6 +38,10 @@ is solved: something to find, carry and fit, then a wheel, lever or switch to wo
 | F5 | new game |
 | Esc | release the mouse |
 
+A game controller (Xbox layout) works too: left stick walks (click it or hold LT to run), right
+stick looks, A uses (hold to turn a valve), B puts down, RT throws, X is the flashlight, Y jumps,
+Start pauses, View shows render statistics, D-pad up and down toggle puzzle hints and sound.
+
 `--zone NAME` or `--link NAME` loads one scene only. Lighting is baked on first run and cached
 in `cache/`; `--bake final` gives the quality meant for screenshots and `--no-bake` skips it.
 
