@@ -14,8 +14,11 @@ use std::sync::LazyLock;
 use relic::prelude::*;
 
 use super::super::meshkit::{fbm, noise, smooth, tint};
-use super::buildings::DRUM_RADIUS;
-use super::depot::DEPOT_HALF;
+use super::depot::{ANNEX, HALF_Z, MAIN};
+use super::observatory::RADIUS as DRUM_RADIUS;
+
+/// The depot's footprint, half its length and half its depth, from the exterior's own ends.
+const DEPOT_HALF: (f32, f32) = ((MAIN.x1 - ANNEX.x0) * 0.5, HALF_Z);
 use super::flora::woodland;
 use super::terrain::{self, BOUNDS};
 use super::{CINEMA, DEPOT, GREENHOUSE, OBSERVATORY};

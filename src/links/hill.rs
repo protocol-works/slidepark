@@ -13,18 +13,26 @@
 //! - `glass.rs`, `weather.rs`: old dirty glass, and the stains on the walls.
 //! - `lattice.rs`: the rusted towers that carry the slides.
 
+mod atlas;
 mod buildings;
 mod canopy;
+mod cinema;
+mod cinema_front;
 mod clear;
+mod collar;
 mod cover;
 mod depot;
+mod depot_roof;
+mod depot_yard;
 mod flora;
 mod furniture;
 mod glass;
+mod glasshouse_iron;
 mod greenhouse;
 mod habit;
 mod lattice;
 mod meadow;
+mod observatory;
 mod paths;
 mod portal;
 mod props;

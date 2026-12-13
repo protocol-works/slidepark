@@ -20,6 +20,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     var normal = normalize(in.world_normal);
     let sun = model.custom[0].xyz;
     let solid = smoothstep(0.86, 0.95, dirt.a);
+    // Where a pane has fallen out there is nothing to glow or to mirror the sky.
+    let pane = smoothstep(0.02, 0.12, dirt.a);
     // Dust scatters forward: a pane between the eye and the sun glows, the others stay dull.
     let behind = smoothstep(-0.05, 0.25, dot(normal, sun) * sign(dot(normal, -view)) * -1.0);
     let toward = max(dot(view, sun), 0.0);
@@ -30,12 +32,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let front = max(dot(normal, sun), 0.0) * solid * 0.6;
     let lit = dirt.rgb * model.custom[5].rgb * (model.custom[2].rgb + model.custom[1].rgb * (scatter + front));
     // The glass itself: sky at a glancing angle, and the sun where it mirrors into the eye.
-    let glance = pow(1.0 - abs(dot(normal, view)), 5.0) * (1.0 - solid) * model.custom[5].w;
+    let glance = pow(1.0 - abs(dot(normal, view)), 5.0) * (1.0 - solid) * model.custom[5].w * pane;
     let mirrored = reflect(view, normal);
-    let glint = pow(max(dot(mirrored, sun), 0.0), 220.0) * model.custom[4].z * (1.0 - solid);
-    let cover = clamp(dirt.a * model.custom[0].w + model.custom[4].w * (1.0 - solid), 0.0, 1.0);
+    // Dirt breaks the mirror up: only the cleaner parts of a pane flash.
+    let glint = pow(max(dot(mirrored, sun), 0.0), 220.0) * model.custom[4].z * (1.0 - solid) * pane
+        * smoothstep(0.75, 0.2, dirt.a);
+    let cover = clamp(dirt.a * model.custom[0].w + model.custom[4].w * (1.0 - solid) * pane, 0.0, 1.0);
     let alpha = clamp(cover + glance * 0.6 + glint, 0.0, 0.97);
-    var color = (lit * cover + model.custom[3].rgb * glance * 0.6 + model.custom[1].rgb * glint * 3.0)
+    var color = (lit * cover + model.custom[3].rgb * glance * 0.6 + model.custom[1].rgb * glint * 1.6)
         / max(alpha, 0.001);
     let fog = clamp((dist - scene.fog_params.x) / max(scene.fog_params.y, 0.001), 0.0, 1.0)
         * step(0.001, scene.fog_params.y);

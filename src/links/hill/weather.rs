@@ -71,7 +71,7 @@ impl Weather {
         ctx: &mut BuildCtx<'_>,
         hour: &Hour,
     ) -> BuildResult<()> {
-        let stains = ctx.texture(scene, "hill_stains_albedo.png", TexKind::Color)?;
+        let stains = ctx.texture(scene, "ext_stains_albedo.png", TexKind::Color)?;
         let material = old_glass(
             hour,
             stains,

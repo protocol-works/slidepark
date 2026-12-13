@@ -22,3 +22,10 @@ Every file here was generated for this project; nothing was downloaded.
   each tree, meadow plants, whole distant trees, closed canopy from above,
   path gravel), drawn leaf by leaf by `tools/veg_textures.py`
   (`python3 assets/links/tools/veg_textures.py assets/links [names]`).
+- `ext_*`: the building exteriors' textures, drawn by `tools/ext_textures.py`
+  (`python3 assets/links/tools/ext_textures.py assets/links [glazing stains dome atlas]`):
+  `ext_glazing_albedo.png` (glasshouse and depot glazing; alpha is how much a pane hides, none
+  where one has fallen out), `ext_stains_albedo.png` (weather on the walls), `ext_dome_*`
+  (the observatory's riveted copper dome) and `ext_atlas_albedo.png` (signs, doors, windows,
+  posters and decals for all four buildings in one sheet; every name and title on it is
+  invented).
