@@ -66,6 +66,8 @@ pub fn shots(mut world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> 
                 scene: &loaded.zone.scene,
                 camera: shot_camera(shot, aspect),
                 post: look::for_frame(loaded.zone.post, 1.0, 0),
+                slot: 0,
+                next: None,
             };
             let path = out.join(format!("{}-{}.png", loaded.name, shot.name));
             headless.capture_to(&view, &path)?;
@@ -92,6 +94,8 @@ pub fn shots(mut world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> 
                 scene: &link.scene,
                 camera: shot_camera(shot, aspect),
                 post: look::for_frame(link.post, 1.0, 0),
+                slot: 0,
+                next: None,
             };
             let path = out.join(format!("{}-{}.png", loaded.name, shot.name));
             headless.capture_to(&view, &path)?;

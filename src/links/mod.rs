@@ -1,8 +1,8 @@
 //! Links: the rides between buildings. Three waterslides and the tram back up the hill.
 //!
 //! A link is its own small scene: the player's camera is carried along a [`Rail`] by a
-//! [`Rider`], and the zone on the far side is swapped in while the camera is inside the dark
-//! sleeve where the tube passes through a wall, so no cut is visible.
+//! [`Rider`], and the zone on the far side is swapped in while both scenes show the same
+//! picture: a hidden bend of tube built into both, or a door that fills the view (`seam.rs`).
 //!
 //! This whole directory belongs to the links agent. The shared game only depends on the items
 //! re-exported here: [`Link`], [`LinkDef`], [`LINKS`], [`Rail`], [`Rider`] and [`RideSpec`].
@@ -11,12 +11,17 @@
 //! - `tube.rs`: the waterslide tube builder (`tube/` holds its parts and the distant version).
 //! - `hill.rs`: the shared exterior set (`hill/`: terrain, sky, flora, buildings, towers).
 //! - `meshkit.rs`: merged-mesh and noise helpers.
+//! - `join.rs`, `door.rs`, `seam.rs`: how a ride meets the buildings at its ends, so that the
+//!   change of scene cannot be seen.
 //! - `slides.rs`: the three slide links, each a curve handed to the tube builder.
 //! - `tram.rs`: the tram ride from the depot back to the observatory.
 
+pub mod door;
 mod hill;
+pub mod join;
 mod meshkit;
 mod rail;
+pub mod seam;
 mod slides;
 mod tram;
 pub mod tube;

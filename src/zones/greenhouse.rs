@@ -15,6 +15,7 @@ mod glass;
 mod outside;
 mod pond;
 mod props;
+mod puzzle;
 mod shell;
 mod slides;
 mod vines;
@@ -139,6 +140,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     flora::build(&mut gh)?;
     pond::build(&mut gh)?;
 
+    let puzzle_metals = (gh.material("rust", 1.0)?, gh.material("iron", 1.0)?);
+
     let Gh {
         scene,
         colliders,
@@ -214,6 +217,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     ];
 
     let stones = shell::stepping_stones();
+    let (rust, iron) = puzzle_metals;
+    zone.puzzle = Some(puzzle::plan(rust, iron, mouth, stones.clone()));
     // Out of the pool and up to the near gable for the long view, back past the slide, then
     // along the stones to the exit.
     let mut script = vec![

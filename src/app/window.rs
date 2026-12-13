@@ -12,7 +12,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
-use crate::game::{Game, Mode};
+use crate::game::{Game, Stage};
 use crate::input::Input;
 use crate::render::FrameRenderer;
 use crate::zone::BuildResult;
@@ -164,6 +164,8 @@ struct Held {
     left: bool,
     right: bool,
     sprint: bool,
+    /// E or the left mouse button.
+    interact: bool,
 }
 
 struct App {
@@ -199,6 +201,7 @@ impl App {
         }
         gpu.window.set_cursor_visible(!grab);
         self.grabbed = grab;
+        self.game.set_pointer_captured(grab);
     }
 
     fn tick_input(&mut self) -> Input {
@@ -207,6 +210,7 @@ impl App {
             forward: axis(self.held.forward, self.held.back),
             strafe: axis(self.held.right, self.held.left),
             sprint: self.held.sprint,
+            interact_held: self.held.interact,
             ..self.pending
         };
         self.pending = Input::default();
@@ -233,18 +237,23 @@ impl App {
         self.title_timer += dt;
         if self.title_timer >= 0.5 {
             let fps = self.frames as f32 / self.title_timer;
-            let place = match self.game.mode() {
-                Mode::Walk { zone } | Mode::Enter { zone, .. } => {
-                    self.game.world.zone(zone).map_or("", |z| z.name)
-                }
-                Mode::Ride { link, .. } => self.game.world.link(link).map_or("", |l| l.name),
+            let place = match self.game.stage() {
+                Stage::Zone(zone) => self.game.world.zone(zone).map_or("", |z| z.name),
+                Stage::Link(link) => self.game.world.link(link).map_or("", |l| l.name),
             };
-            let hint = if !self.grabbed {
-                "click to look around"
-            } else if self.game.can_interact() {
-                "E: ride the slide"
+            let hud = self.game.hud();
+            let hint = if self.game.in_title() {
+                "press Enter".to_owned()
+            } else if !self.grabbed {
+                "click to look around".to_owned()
+            } else if let Some(prompt) = hud.prompt {
+                if prompt.available {
+                    format!("E: {} {}", prompt.verb, prompt.object)
+                } else {
+                    format!("{} {}: {}", prompt.verb, prompt.object, prompt.reason)
+                }
             } else {
-                "WASD move, Shift sprint, F flashlight, Esc release mouse"
+                hud.objective.to_owned()
             };
             if let Some(gpu) = &self.gpu {
                 let stats = gpu.renderer.stats();
@@ -281,7 +290,20 @@ impl ApplicationHandler for App {
             .map_err(|e| e.to_string())
             .and_then(|window| Gpu::new(Arc::new(window)).map_err(|e| e.to_string()));
         match gpu {
-            Ok(gpu) => {
+            Ok(mut gpu) => {
+                // Every scene is drawn once before the first frame, so that nothing is
+                // uploaded or compiled later, when a ride carries the player into it.
+                let started = Instant::now();
+                let aspect = self.size.0 as f32 / self.size.1.max(1) as f32;
+                let mut views = 0;
+                self.game.warm(aspect, |view| {
+                    gpu.renderer.warm(&gpu.device, &gpu.queue, view);
+                    views += 1;
+                });
+                println!(
+                    "warmed the renderer with {views} views in {:.1}s",
+                    started.elapsed().as_secs_f32()
+                );
                 self.gpu = Some(gpu);
                 self.last_frame = Instant::now();
             }
@@ -304,13 +326,24 @@ impl ApplicationHandler for App {
                 self.set_grab(false);
                 self.held = Held::default();
             }
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                ..
-            } => {
-                if !self.grabbed {
-                    self.set_grab(true);
+            WindowEvent::MouseInput { state, button, .. } => {
+                let down = state == ElementState::Pressed;
+                match button {
+                    // The first click captures the mouse and leaves the title; after that
+                    // the left button interacts like E.
+                    MouseButton::Left if down && !self.grabbed => {
+                        self.set_grab(true);
+                        self.pending.start = true;
+                    }
+                    MouseButton::Left if down && self.game.in_title() => {
+                        self.pending.start = true;
+                    }
+                    MouseButton::Left => {
+                        self.held.interact = down;
+                        self.pending.interact |= down;
+                    }
+                    MouseButton::Right if down && self.grabbed => self.pending.throw = true,
+                    _ => {}
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -326,8 +359,14 @@ impl ApplicationHandler for App {
                     KeyCode::KeyD | KeyCode::ArrowRight => self.held.right = down,
                     KeyCode::ShiftLeft | KeyCode::ShiftRight => self.held.sprint = down,
                     KeyCode::Space if pressed => self.pending.jump = true,
-                    KeyCode::KeyE if pressed => self.pending.interact = true,
+                    KeyCode::KeyE => {
+                        self.held.interact = down;
+                        self.pending.interact |= pressed;
+                    }
+                    KeyCode::KeyQ if pressed => self.pending.drop = true,
+                    KeyCode::Enter | KeyCode::NumpadEnter if pressed => self.pending.start = true,
                     KeyCode::KeyF if pressed => self.pending.flashlight = true,
+                    KeyCode::F5 if pressed => self.pending.restart = true,
                     KeyCode::Escape if pressed => self.set_grab(false),
                     _ => {}
                 }
