@@ -2,7 +2,7 @@
 //! roof, winds down its rusted lattice tower and ends over the splash pool, and the mouth of
 //! the teal tube that leaves through the far gable.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
@@ -10,6 +10,7 @@ use crate::zone::BuildResult;
 
 use super::frame::SILL_Y;
 use super::geo::{Builder, arc};
+use super::outside::ground;
 use super::shell::PLATFORM_Y;
 use super::{Gh, HALF_L, SPRING_Y, VAULT_R};
 
@@ -19,6 +20,8 @@ pub(super) const EXIT_PORTAL_HALF: f32 = 1.12;
 pub(super) const EXIT_PORTAL_TOP: f32 = 2.96;
 /// Outer radius of both tubes.
 const TUBE_R: f32 = 0.72;
+/// Facets around a tube.
+const SIDES: u32 = 40;
 /// Centre of the lattice tower on the floor.
 const TOWER: Vec2 = Vec2::new(-1.9, 5.7);
 /// Radius of the helix around the tower.
@@ -132,7 +135,7 @@ fn teal_path(mouth: Vec3) -> Vec<Vec3> {
 
 /// A tube wall along `path`, with a flange and hoop every `section` metres.
 fn tube(plastic: &mut Builder, steel: &mut Builder, path: &[Vec3], section: f32) {
-    plastic.pipe(path, TUBE_R, 24, false);
+    plastic.pipe(path, TUBE_R, SIDES, false);
     for (at, tangent) in stations(path, section, section * 0.5) {
         // A pair of moulded flanges bolted face to face, with a steel band round the joint.
         let flange = [
@@ -142,11 +145,11 @@ fn tube(plastic: &mut Builder, steel: &mut Builder, path: &[Vec3], section: f32)
             at + tangent * 0.07,
         ];
         let lip = TUBE_R + 0.075;
-        plastic.pipe_varying(&flange, &[TUBE_R, lip, lip, TUBE_R], 24, false, false);
+        plastic.pipe_varying(&flange, &[TUBE_R, lip, lip, TUBE_R], SIDES, false, false);
         steel.pipe(
             &[at - tangent * 0.022, at + tangent * 0.022],
             lip + 0.008,
-            24,
+            SIDES,
             false,
         );
         // Bolts around the flange.
@@ -170,62 +173,95 @@ fn tube(plastic: &mut Builder, steel: &mut Builder, path: &[Vec3], section: f32)
     }
 }
 
-/// The rusted lattice tower the helix hangs from, with an arm and saddle under each station.
+/// The rusted lattice tower the helix hangs from: four angle-iron legs, a ring of rails every
+/// metre and a bit with cross bracing between, and a bracketed arm out to a saddle under the
+/// tube at every quarter turn.
 fn tower(b: &mut Builder, path: &[Vec3]) {
-    let (half, height) = (0.55, 6.6);
+    let (half, height) = (0.6, 6.9);
     let base = Vec3::new(TOWER.x, 0.0, TOWER.y);
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
-    for (sx, sz) in corners {
-        let foot = base + Vec3::new(sx * half, 0.0, sz * half);
-        // Angle-iron legs, slightly out of plumb.
-        b.beam(
-            foot,
-            foot + Vec3::new(sx * -0.02, height, sz * 0.01),
-            0.1,
-            0.1,
-            Vec3::X,
-        );
-        b.cube(foot + Vec3::Y * 0.58, Vec3::new(0.3, 0.03, 0.3));
+    let p = |c: (f32, f32), y: f32| base + Vec3::new(c.0 * half, y, c.1 * half);
+    for c in corners {
+        b.beam(p(c, 0.0), p(c, height), 0.11, 0.11, Vec3::X);
+        b.cube(p(c, 0.6), Vec3::new(0.32, 0.04, 0.32));
+        b.cube(p(c, height + 0.02), Vec3::new(0.18, 0.04, 0.18));
     }
-    let levels = 5;
+    let levels = 6;
+    let rise = (height - 0.8) / levels as f32;
     for level in 0..=levels {
-        let y = 0.7 + level as f32 * (height - 0.9) / levels as f32;
+        let y = 0.7 + level as f32 * rise;
         for i in 0..4 {
             let (a, c) = (corners[i], corners[(i + 1) % 4]);
-            let p = |c: (f32, f32), y: f32| base + Vec3::new(c.0 * half, y, c.1 * half);
-            b.beam(p(a, y), p(c, y), 0.06, 0.06, Vec3::Y);
+            b.beam(p(a, y), p(c, y), 0.07, 0.07, Vec3::Y);
             if level < levels {
-                let y1 = y + (height - 0.9) / levels as f32;
-                // One diagonal per face, alternating direction up the tower.
-                let (lo, hi) = if (level + i as i32) % 2 == 0 {
-                    (a, c)
-                } else {
-                    (c, a)
-                };
-                b.beam(p(lo, y + 0.03), p(hi, y1 - 0.03), 0.045, 0.045, Vec3::Y);
+                // Flat-bar cross bracing, with a gusset where the bars cross.
+                let face = (p(a, 0.0) + p(c, 0.0)) * 0.5 - base;
+                let out = face.normalize() * 0.02;
+                b.beam(
+                    p(a, y + 0.04) + out,
+                    p(c, y + rise - 0.04) + out,
+                    0.05,
+                    0.012,
+                    face,
+                );
+                b.beam(
+                    p(c, y + 0.04) - out,
+                    p(a, y + rise - 0.04) - out,
+                    0.05,
+                    0.012,
+                    face,
+                );
+                let middle = (p(a, y) + p(c, y + rise)) * 0.5;
+                b.obox(
+                    middle + out * 2.0,
+                    Vec3::new(0.07, 0.07, 0.008),
+                    Quat::from_rotation_arc(Vec3::Z, face.normalize()),
+                    Vec2::ZERO,
+                );
             }
         }
     }
-    // Arms out to the helix: each station of the tube that is near the tower gets one.
-    for (at, tangent) in stations(path, 1.45, 0.4) {
+    // An arm wherever the helix crosses one of the tower's four faces.
+    let mut last_quadrant = None;
+    for pair in path.windows(2) {
+        let at = pair[0];
         let flat = Vec2::new(at.x - TOWER.x, at.z - TOWER.y);
-        if (flat.length() - HELIX_R).abs() > 0.25 || at.y > height + 0.4 {
+        if (flat.length() - HELIX_R).abs() > 0.2 || at.y > height - 0.2 {
             continue;
         }
+        let quadrant = (flat.y.atan2(flat.x) / FRAC_PI_2 + 0.5).floor() as i32;
+        if last_quadrant == Some(quadrant) {
+            continue;
+        }
+        let first = last_quadrant.is_none();
+        last_quadrant = Some(quadrant);
+        if first {
+            continue;
+        }
+        let tangent = (pair[1] - pair[0]).normalize();
         let out = Vec3::new(flat.x, 0.0, flat.y).normalize();
-        let saddle = at - Vec3::Y * (TUBE_R + 0.09);
-        let root = base + out * (half * 1.2) + Vec3::Y * saddle.y;
-        b.beam(root, saddle + out * 0.5, 0.07, 0.09, Vec3::Y);
+        let side = out.cross(Vec3::Y);
+        let saddle = at - Vec3::Y * (TUBE_R + 0.1);
+        let root = base + out * half + Vec3::Y * saddle.y;
+        let tip = Vec3::new(at.x, saddle.y, at.z) + out * (TUBE_R * 0.7);
+        // Two channels side by side, a knee brace under them, and a ring rail to carry them.
+        for k in [-0.16, 0.16] {
+            b.beam(root + side * k, tip + side * k, 0.05, 0.1, Vec3::Y);
+        }
+        b.beam(tip - side * 0.24, tip + side * 0.24, 0.05, 0.1, Vec3::Y);
+        b.beam(root - side * 0.5, root + side * 0.5, 0.07, 0.07, Vec3::Y);
+        let knee = root - Vec3::Y * 1.05;
         b.beam(
-            root - Vec3::Y * 0.95,
-            saddle + out * 0.15 - Vec3::Y * 0.05,
-            0.045,
-            0.045,
-            Vec3::Y,
+            knee,
+            root.lerp(tip, 0.72) - Vec3::Y * 0.05,
+            0.06,
+            0.06,
+            side,
         );
-        // The saddle: a strap under the tube.
-        let side = tangent.cross(Vec3::Y).normalize_or(out);
-        let strap = arc(at, side, -Vec3::Y, TUBE_R + 0.05, 0.25, PI - 0.25, 10);
+        b.beam(knee - side * 0.5, knee + side * 0.5, 0.07, 0.07, Vec3::Y);
+        // The saddle: a strap under the tube, bolted to the arm.
+        let across = tangent.cross(Vec3::Y).normalize_or(out);
+        let strap = arc(at, across, -Vec3::Y, TUBE_R + 0.05, 0.2, PI - 0.2, 12);
         for pair in strap.windows(2) {
             let radial = ((pair[0] + pair[1]) * 0.5 - at).normalize();
             b.beam(pair[0], pair[1], 0.09, 0.02, radial);
@@ -277,42 +313,55 @@ fn glow(material: StandardMaterial) -> StandardMaterial {
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
     let coral = gh
         .material("coral", 2.6)?
-        .with_normal_scale(0.3)
-        .with_roughness(0.55)
-        .with_clearcoat(0.3, 0.35);
+        .with_normal_scale(0.12)
+        .with_roughness(0.4)
+        .with_clearcoat(0.35, 0.3)
+        .with_transmission(0.14, 1.3)
+        .with_thickness(0.02)
+        .with_double_sided(true);
     let coral = glow(coral);
     let teal = gh
         .material("teal", 2.6)?
-        .with_normal_scale(0.3)
-        .with_roughness(0.55)
-        .with_clearcoat(0.3, 0.35);
+        .with_color_hex(0x8fd2c8)
+        .with_normal_scale(0.12)
+        .with_roughness(0.4)
+        .with_clearcoat(0.35, 0.3)
+        .with_transmission(0.14, 1.3)
+        .with_thickness(0.02)
+        .with_double_sided(true);
     let teal = glow(teal);
     let rust = gh.material("rust", 1.0)?.with_metallic(0.35);
     let steel = gh
         .material("rust", 0.8)?
         .with_color_hex(0xb9b2a8)
         .with_metallic(0.5);
-    let dark = StandardMaterial::from_hex(0x020202).with_roughness(1.0);
 
     let mut coral_wall = Builder::new();
     let mut teal_wall = Builder::new();
-    let (mut coral_bore, mut teal_bore) = (Builder::new(), Builder::new());
     let mut hoops = Builder::new();
+    let (mut coral_bore, mut deep) = (Builder::new(), Builder::new());
+    let mut teal_bore = [Builder::new(), Builder::new(), Builder::new()];
     let mut lattice = Builder::new();
-    let mut black = Builder::new();
 
     // The coral tube.
     let path = coral_path();
     tube(&mut coral_wall, &mut hoops, &path, 1.5);
     let end = path[path.len() - 1];
     let end_dir = (end - path[path.len() - 2]).normalize();
-    // Inside of the last few metres, a lip, and darkness further up.
-    let inside: Vec<Vec3> = path[path.len() - 14..].to_vec();
-    let radii = vec![TUBE_R - 0.035; inside.len()];
-    coral_bore.pipe_varying(&inside, &radii, 24, false, true);
-    coral_wall.ring(end, end_dir, TUBE_R - 0.018, 0.03, 28);
-    let deep = inside[5];
-    black.disc(deep, (inside[6] - deep).normalize(), TUBE_R - 0.03, 20);
+    // The cut end, rolled over, and the bore behind it: in its own shade, darker with depth.
+    coral_wall.ring(end, end_dir, TUBE_R - 0.012, 0.028, 48);
+    let inside: Vec<Vec3> = path[path.len() - 16..].to_vec();
+    let radii = vec![TUBE_R - 0.02; inside.len()];
+    coral_bore.pipe_varying(&inside, &radii, SIDES, false, true);
+    deep.disc(
+        inside[2],
+        (inside[3] - inside[2]).normalize(),
+        TUBE_R - 0.02,
+        24,
+    );
+    for (at, tangent) in stations(&inside, 1.5, 0.75) {
+        hoops.ring(at, tangent, TUBE_R - 0.03, 0.012, 32);
+    }
     tower(&mut lattice, &path);
     // Trestles: two under the run-out inside, three under the approach outside.
     for (at, tangent) in stations(&path[path.len() - 11..], 1.5, 0.6) {
@@ -320,7 +369,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
     }
     for (at, tangent) in stations(&path, 5.2, 3.0) {
         if at.x < -8.8 {
-            trestle(&mut lattice, at, tangent, -0.4);
+            trestle(&mut lattice, at, tangent, ground(at.x, at.z) - 0.2);
         }
     }
 
@@ -328,30 +377,39 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
     let mouth = Vec3::new(0.0, PLATFORM_Y + 0.14 + TUBE_R, -HALF_L + 1.1);
     let teal_line = teal_path(mouth);
     tube(&mut teal_wall, &mut hoops, &teal_line, 2.1);
-    let inside: Vec<Vec3> = teal_line[..12].to_vec();
-    let radii = vec![TUBE_R - 0.035; inside.len()];
-    teal_bore.pipe_varying(&inside, &radii, 24, false, true);
-    // A flared lip.
-    let lip = [mouth + Vec3::Z * 0.34, mouth + Vec3::Z * 0.16, mouth];
-    teal_wall.pipe_varying(
-        &lip,
-        &[TUBE_R + 0.1, TUBE_R + 0.035, TUBE_R],
+    // The bore: the tube runs out into the evening sun a metre past the wall, so its inside
+    // glows with the light soaking through, joint after joint, until the bend hides it.
+    let reach = 34.min(teal_line.len() - 1);
+    for (bore, from, to) in [(0, 0, 7), (1, 7, 16), (2, 16, reach)] {
+        let inside: Vec<Vec3> = teal_line[from..=to].to_vec();
+        let radii = vec![TUBE_R - 0.02; inside.len()];
+        teal_bore[bore].pipe_varying(&inside, &radii, SIDES, false, true);
+    }
+    let end = teal_line[reach];
+    deep.disc(
+        end,
+        (teal_line[reach - 1] - end).normalize(),
+        TUBE_R - 0.02,
         24,
-        false,
-        false,
     );
-    teal_wall.pipe_varying(
-        &lip,
-        &[TUBE_R + 0.07, TUBE_R, TUBE_R - 0.035],
-        24,
-        false,
-        true,
-    );
-    teal_wall.ring(lip[0], Vec3::Z, TUBE_R + 0.085, 0.028, 28);
-    black.disc(inside[10], Vec3::Z, TUBE_R - 0.03, 20);
+    for (at, tangent) in stations(&teal_line[..=reach], 1.5, 1.1) {
+        hoops.ring(at, tangent, TUBE_R - 0.028, 0.009, 32);
+    }
+    // The entry bell: the mouth widens to a rolled rim riders sit down on.
+    let bell: Vec<Vec3> = (0..=6)
+        .map(|i| mouth + Vec3::Z * (0.5 - i as f32 * 0.5 / 6.0))
+        .collect();
+    let flare: Vec<f32> = (0..=6)
+        .map(|i| {
+            let t = 1.0 - i as f32 / 6.0;
+            TUBE_R + 0.2 * t * t
+        })
+        .collect();
+    teal_wall.pipe_varying(&bell, &flare, 48, false, false);
+    teal_wall.ring(bell[0], Vec3::Z, flare[0], 0.035, 48);
     for (at, tangent) in stations(&teal_line, 5.5, 5.0) {
         if at.z < -HALF_L - 2.0 {
-            trestle(&mut lattice, at, tangent, -0.4);
+            trestle(&mut lattice, at, tangent, ground(at.x, at.z) - 0.2);
         }
     }
     // A cradle under the mouth and the grab bar riders swing in on.
@@ -379,7 +437,9 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
         8,
     );
 
-    // The steel portal in the gable: a plate with a round hole, framed in angle iron.
+    // The portal in the gable: a cast-iron panel in the same paint as the frame, with a
+    // bolted collar where the tube passes through it.
+    let mut portal = Builder::new();
     let z = -HALF_L - 0.04;
     let center = Vec3::new(0.0, mouth.y, z);
     let (bottom, top) = (SILL_Y, EXIT_PORTAL_TOP);
@@ -410,11 +470,11 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
         for (offset, normal) in [(0.035, Vec3::Z), (-0.035, Vec3::NEG_Z)] {
             let o = Vec3::Z * offset;
             let corners = [inner(a0) + o, inner(a1) + o, edge(a1) + o, edge(a0) + o];
-            lattice.quad(corners, corners.map(|p| Vec2::new(p.x, -p.y)), normal);
+            portal.quad(corners, corners.map(|p| Vec2::new(p.x, -p.y)), normal);
         }
     }
     for s in [-1.0, 1.0] {
-        lattice.beam(
+        portal.beam(
             Vec3::new(s * EXIT_PORTAL_HALF, bottom, z),
             Vec3::new(s * EXIT_PORTAL_HALF, top, z),
             0.12,
@@ -422,13 +482,44 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
             Vec3::Z,
         );
     }
-    lattice.beam(
+    portal.beam(
         Vec3::new(-EXIT_PORTAL_HALF - 0.06, top, z),
         Vec3::new(EXIT_PORTAL_HALF + 0.06, top, z),
         0.12,
         0.12,
         Vec3::Z,
     );
+    portal.ring(center + Vec3::Z * 0.05, Vec3::Z, TUBE_R + 0.09, 0.05, 48);
+    for k in 0..20 {
+        let a = k as f32 / 20.0 * TAU;
+        let at = center + Vec3::new(a.cos(), a.sin(), 0.0) * (TUBE_R + 0.2) + Vec3::Z * 0.045;
+        portal.cube(at, Vec3::splat(0.035));
+    }
+    // An arched head over the panel with the frame's ring ornament in each corner.
+    let head = arc(
+        Vec3::new(0.0, top, z + 0.02),
+        Vec3::X,
+        Vec3::Y,
+        EXIT_PORTAL_HALF,
+        0.0,
+        PI,
+        24,
+    );
+    for pair in head.windows(2) {
+        portal.beam(pair[0], pair[1], 0.07, 0.09, Vec3::Z);
+    }
+    for i in 1..8 {
+        let a = i as f32 / 8.0 * PI;
+        let spoke = Vec3::new(a.cos(), a.sin(), 0.0);
+        portal.beam(
+            Vec3::new(0.0, top, z + 0.02) + spoke * 0.3,
+            Vec3::new(0.0, top, z + 0.02) + spoke * EXIT_PORTAL_HALF,
+            0.03,
+            0.04,
+            Vec3::Z,
+        );
+    }
+    portal.ring(Vec3::new(0.0, top, z + 0.02), Vec3::Z, 0.3, 0.025, 24);
     // Rivets along the plate's edges.
     for i in 0..9 {
         let y = bottom + 0.15 + i as f32 * (top - bottom - 0.3) / 8.0;
@@ -440,16 +531,29 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
         }
     }
 
-    // The bores sit in their own shade: the same plastic, without the glow, much darker.
-    let coral_inside = gh.material("coral", 2.6)?.with_color_hex(0x5e5450);
-    let teal_inside = gh.material("teal", 2.6)?.with_color_hex(0x50585a);
+    let paint = gh
+        .material("iron", 0.9)?
+        .with_color_hex(0xb4b9aa)
+        .with_normal_scale(0.8);
+    gh.add_probe_lit("exit-portal", portal.finish(), paint, true);
+    let coral_inside = gh.material("coral", 2.6)?.with_color_hex(0x6e5c56);
+    let dark = StandardMaterial::from_hex(0x0d1110).with_roughness(1.0);
     gh.add_probe_lit("coral-bore", coral_bore.finish(), coral_inside, false);
-    gh.add_probe_lit("teal-bore", teal_bore.finish(), teal_inside, false);
+    // The teal bore deepens in colour with depth: three lengths, each a darker teal that
+    // glows a little more, so the evening haze in front of it cannot wash it to grey.
+    for (bore, (tint, shine)) in
+        teal_bore
+            .into_iter()
+            .zip([(0x6fa49c, 0.16), (0x558a82, 0.2), (0x3d6f68, 0.24)])
+    {
+        let inside = glow(gh.material("teal", 2.6)?.with_color_hex(tint)).with_emissive(shine);
+        gh.add_probe_lit("teal-bore", bore.finish(), inside, false);
+    }
+    gh.add_probe_lit("tube-deep", deep.finish(), dark, false);
     gh.add_probe_lit("coral-tube", coral_wall.finish(), coral, true);
     gh.add_probe_lit("teal-tube", teal_wall.finish(), teal, true);
     gh.add_probe_lit("tube-hoops", hoops.finish(), steel, true);
     gh.add_probe_lit("lattice", lattice.finish(), rust, true);
-    gh.add_probe_lit("tube-dark", black.finish(), dark, false);
 
     // Colliders: the tower's island bed blocks the helix; the run-out and mouth need their own.
     gh.block(
