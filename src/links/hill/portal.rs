@@ -17,6 +17,18 @@ const THICK: f32 = 0.65;
 const SPRING: f32 = 2.7;
 const TOP: f32 = 5.5;
 
+/// Whether the porch stands against the observatory's wall at `p`.
+pub(super) fn covers(p: Vec3) -> bool {
+    let points = track();
+    let (Some(&end), Some(&before)) = (points.last(), points.get(points.len().saturating_sub(8)))
+    else {
+        return false;
+    };
+    let out = Vec3::new(before.x - end.x, 0.0, before.z - end.z).normalize_or(Vec3::Z);
+    let d = Vec3::new(p.x - end.x, 0.0, p.z - end.z);
+    d.dot(out) > -1.0 && (d - out * d.dot(out)).length() < HALF + THICK + 0.9
+}
+
 /// Builds the porch around the last metres of the track.
 pub(super) fn add_portal(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let points = track();

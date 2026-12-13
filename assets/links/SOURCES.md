@@ -18,3 +18,10 @@ Every file here was generated for this project; nothing was downloaded.
   `tools/hill_textures.py`.
 - `hill_spray_albedo.png`: leafy branch ends cut from `shrub_albedo.png` by `tools/hill_textures.py spray`.
 - `hill_seedgrass_albedo.png`, `hill_umbel_albedo.png`, `hill_board_albedo.jpg`: drawn by `tools/hill_textures.py` (`seedgrass`, `umbel`, `board`); the notice board's park name is invented.
+- `ext_*`: the building exteriors' textures, drawn by `tools/ext_textures.py`
+  (`python3 assets/links/tools/ext_textures.py assets/links [glazing stains dome atlas]`):
+  `ext_glazing_albedo.png` (glasshouse and depot glazing; alpha is how much a pane hides, none
+  where one has fallen out), `ext_stains_albedo.png` (weather on the walls), `ext_dome_*`
+  (the observatory's riveted copper dome) and `ext_atlas_albedo.png` (signs, doors, windows,
+  posters and decals for all four buildings in one sheet; every name and title on it is
+  invented).
