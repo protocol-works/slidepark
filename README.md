@@ -1,46 +1,82 @@
 # slidepark
 
-A walkthrough demo for the [Relic](https://github.com/protocol-works/relic) 3D engine: four
-abandoned hillside buildings joined by waterslides.
+A defunct 1930s water park, built through four abandoned buildings on a hillside at golden hour,
+played in first person. An observatory, a flooded greenhouse, an Art Deco cinema and a tram depot
+are joined by three waterslides and a tram back up the hill. Each building has a small puzzle that
+unlocks the next ride, and the scene changes as you ride from one building to the next with no
+cut and no fade.
 
-It lives outside the engine repository so its scenes and assets do not add to the engine's size.
-The engine is a git dependency pinned to one commit in `Cargo.toml`.
+It is a demo for the [Relic](https://github.com/protocol-works/relic) 3D engine: a Relic scene
+with a HUD written in [Rune](https://github.com/anomalyco/rune) over it, baked light, generated
+textures and generated sound.
 
-## Status
+<p align="center">
+  <img src="demo/slidepark-poster.jpg" alt="The title screen: a brass SLIDEPARK logo floating over the observatory telescope, with the sunset through the dome slit" width="100%">
+</p>
 
-The shared foundation: first-person play, the zone and link interfaces, the light bake, and a
-scripted playthrough. The observatory is a blockout, the greenhouse, cinema and depot are
-placeholder rooms, and the slides and tram run over a blockout hillside. `AGENTS.md` describes
-how the zones are built.
+<p align="center">
+  <img src="https://img.shields.io/badge/rust-1.99.1-orange" alt="Rust 1.99.1">
+  <img src="https://img.shields.io/badge/unsafe-forbidden-success" alt="unsafe forbidden">
+  <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License">
+</p>
 
-## Run
+## Play
 
 ```bash
-cargo run --release                             # play in a window
-cargo run --release -- --playthrough out/play   # scripted playthrough, numbered PNGs, no window
-cargo run --release -- --shots out/shots        # every scene's named shots, no window
-cargo run --release -- --help                   # all flags
+cargo run --release                     # the whole park, from the title
+cargo run --release -- --zone cinema    # one building only (faster to start)
+cargo run --release -- --help           # every flag
 ```
 
-Click the window to capture the mouse. Every building's way out is shut until its small puzzle
-is solved: something to find, carry and fit, then a wheel, lever or switch to work.
+The first run bakes each building's light and caches it in `cache/`, so later starts are quick.
+Press Enter or click to start, and click the window to capture the mouse.
 
 | Key | Action |
 | --- | --- |
-| W A S D | move |
-| Shift | sprint |
+| W A S D or arrows | walk |
+| Shift | run |
 | Space | jump |
-| Enter | start, from the title |
-| E / left mouse | pick up, place, use (hold to turn a valve), ride once the exit is open |
+| E or left mouse | pick up, fit, operate, ride once the way out is open (hold to turn a valve) |
 | Q | put down what you carry |
 | Right mouse | throw it |
 | F | flashlight |
-| F5 | new game |
-| Esc | release the mouse |
+| H | puzzle hints: labels on the things the puzzle still needs |
+| M | sound on or off |
+| F1 | render statistics |
+| F5 | start again, from the title |
+| Esc | pause and release the mouse |
 
-`--zone NAME` or `--link NAME` loads one scene only. Lighting is baked on first run and cached
-in `cache/`; `--bake final` gives the quality meant for screenshots and `--no-bake` skips it.
+## Headless
 
-## Reference images
+Every mode below renders without a window and writes PNGs:
 
-`refs/` holds AI-generated concept images used as visual targets. They are not shipped assets.
+```bash
+cargo run --release -- --playthrough out/play          # the scripted route, numbered frames
+cargo run --release -- --playthrough out/hud --hud     # the same, with the Rune HUD
+cargo run --release -- --shots out/shots               # every scene's named shots
+cargo run --release -- --seams out/seams               # the frames around every change of scene
+cargo run --release -- --hud-tour out/tour             # one image per HUD element
+```
+
+`--bake final` gives the light meant for screenshots. The [zones](src/zones/README.md) and
+[links](src/links/README.md) guides list each scene's commands.
+
+## How it is built
+
+Each building is a separate Relic scene with its own coordinates, and so is each ride. A ride's
+scene is swapped for the next building's at a moment when both show the same picture: inside a
+bend of tube built into both, or behind a tram door that fills the view. The game steps on a fixed
+tick with no clock or randomness, so the scripted playthrough replays exactly. Lighting is baked
+by Relic's CPU path tracer into lightmaps and an irradiance volume. The HUD is a Rune view laid
+over the Relic viewport in the same window. [ARCHITECTURE.md](ARCHITECTURE.md) explains each part.
+
+[Architecture](ARCHITECTURE.md) · [Zones](src/zones/README.md) · [Links](src/links/README.md) ·
+[Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md); build, tests and clippy must
+pass before a pull request.
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option.

@@ -1,0 +1,224 @@
+# Architecture
+
+How slidepark works in code today: the parts of the game, the conventions they share, one frame,
+and how it is tested. The engine itself is documented in the
+[Relic repository](https://github.com/protocol-works/relic); this document covers only what
+slidepark builds on top of it.
+
+## Layout and dependencies
+
+slidepark is one binary crate. Relic is a git dependency pinned to one commit in `Cargo.toml`,
+and Rune is pinned to the revision `relic-rune` uses, with Rune's own `[patch.crates-io]` block.
+
+```mermaid
+flowchart LR
+    zones["src/zones<br/>four buildings"]
+    links["src/links<br/>three slides, tram, hillside"]
+    world["world + bake<br/>load, light, join"]
+    game["game<br/>player, interact, puzzle, title"]
+    app["app<br/>window, captures, seams"]
+    hud["hud<br/>Rune view"]
+    audio["audio<br/>kira"]
+    zones --> world
+    links --> world
+    world --> game
+    game --> app
+    game --> hud
+    game --> audio
+    hud --> app
+    audio --> app
+```
+
+| Part | Owns |
+| --- | --- |
+| `src/zone.rs`, `src/zones/` | The zone contract and the four buildings, each in its own file and asset folder ([guide](src/zones/README.md)) |
+| `src/links/` | The rides: rails, the tube builder, the shared hillside, the seams where a ride meets a building ([guide](src/links/README.md)) |
+| `src/world.rs`, `src/bake.rs` | Loading: build every scene, bake or load its light, add the puzzle props, join the rides to the buildings |
+| `src/game.rs`, `src/player.rs`, `src/interact.rs`, `src/puzzle.rs`, `src/title.rs` | The game state and everything it steps |
+| `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
+| `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
+| `src/audio.rs`, `src/audio/` | Sound, which watches the game |
+| `src/app/` | The ways to run it: the window, the headless captures, the seam measurements |
+| `src/script.rs`, `src/app/playthrough.rs` | The scripted playthrough |
+
+Game logic (`game`, `player`, `interact`, `puzzle`, `title`, `script`, `hud_state`, the audio
+director) uses no GPU and no UI types, so it is tested directly.
+
+## Conventions
+
+- **Units and axes:** metres, `+Y` up. Each zone has its own local coordinates. The links share
+  "hill space", the site's coordinates, defined in `src/links/hill.rs`.
+- **Yaw:** `0` looks down `-Z`, positive turns left. Angles in code are radians unless a name
+  says degrees (field of view, slide headings in `slides/course.rs`).
+- **Time:** everything that moves is stepped with an explicit `dt`. Nothing reads a clock or a
+  global random source; noise comes from deterministic hashes.
+- **Colour:** linear RGB for lighting. `0xRRGGBB` literals are sRGB and decoded by Relic.
+- **Scenes:** every scene starts from `blank_scene`, which turns off Relic's studio defaults
+  (key light, ambient light, studio reflections, box bevels).
+
+## The game
+
+`Game::step(dt, &Input)` advances everything by one fixed tick. The window runs it at 120 ticks
+a second; the headless captures and tests run the same type. `Game` is a state machine over
+`Mode`:
+
+- `Walk`: on foot in a zone, with the player controller and interaction.
+- `Enter`: getting into the slide, or stepping up to the tram door; the camera is on rails,
+  still in the zone.
+- `Ride`: carried along a link's rail by a `Rider`.
+- `Settle` and `Rise`: walking from the tram's door to the seat, and back.
+- `Alight`: coming out of a slide and standing up, or stepping in through the tram's door.
+
+The player is a capsule moved by collide-and-slide against the zone's static colliders, with
+gravity, jumping, stepping up ledges and snapping down stairs (`player.rs`). `Player::step` is a
+pure function of the previous state, the input and `dt`.
+
+The title is a small state machine of its own (`title.rs`): the game opens on a slow drift
+around a 3D logo over the observatory's telescope, lit by its own lamp, and on Enter the camera
+glides to the player's eyes in one eased move while the logo lifts away.
+
+## Zones and the zone contract
+
+A zone is one building. Its `build` function returns a `Zone` (`src/zone.rs`):
+
+| Field | What it holds |
+| --- | --- |
+| `scene` | The building's own Relic `Scene`, in its own local coordinates |
+| `colliders` | What the player walks on and bumps into. Collision is separate from rendering |
+| `spawn`, `arrival` | Where the game starts in the zone, and where a ride delivers the player |
+| `exit` | The slide mouth: a trigger box in front of it, and an interact radius |
+| `way_out`, `way_in` | The tube or door its rides use, so the links can join them seamlessly |
+| `shots` | Named still cameras for review |
+| `post` | The zone's post-processing, starting from `look::base()` |
+| `baked`, `bake` | Lights that exist only in the bake, and how the bake is laid out |
+| `script` | The playthrough's walk from the end of the puzzle to the slide |
+| `animate` | An optional per-frame closure for water, flicker and drifting props |
+| `puzzle`, `gameplay` | The puzzle builder run after the bake, and the `Gameplay` it returns |
+
+The zone registry (`src/zones/mod.rs`) lists the buildings in route order. `LINKS[i]` leaves
+`ZONES[i]` and arrives at `ZONES[(i + 1) % 4]`. The [zones guide](src/zones/README.md) has the
+buildings, a worked example and the authoring rules.
+
+## Links and seamless scene changes
+
+A link is its own scene in hill space: the hillside, the sky, the trees and the buildings seen
+from outside, a `Rail` sampled from a curve, and a `RideSpec` (a slide or the tram). The picture
+never cuts and never fades. Zones and links are exchanged between two frames, at a moment when
+both scenes show the same thing:
+
+- **Slides:** the same bend of enclosed tube is built into the zone and the link, in the same
+  pose relative to the rider (`links/join.rs`). Inside it only the tube's lining and water are
+  visible, and both are drawn by shaders that take nothing from the scene around them, so the
+  two scenes give the same picture. A slide's rail runs from the mouth in one room to the lip in
+  the next.
+- **Tram:** the same unlit door leaf hangs in the car and in the building (`links/door.rs`).
+  While the shut leaf fills the view the scene is changed, then the leaf slides open on the new
+  one.
+
+`--seams` plays every ride with no input and measures each change: the old scene against the new
+one from the same eye at the same instant, and the frames either side of the change against the
+same difference a tick earlier. The [links guide](src/links/README.md) lists the rides.
+
+## Loading, baking and caches
+
+`World::load` builds every zone and link, then for each scene:
+
+1. bakes its light, or loads the bake from `cache/`;
+2. adds what must not be baked: the player's flashlight and the puzzle props, which move;
+3. joins each ride to the rooms at its ends (`links::seam::join`), which adds only things that
+   light themselves.
+
+The bake (`bake.rs`) uses Relic's CPU path tracer. It writes a lightmap atlas for static meshes
+and an irradiance volume of probes for everything else. Lights listed in `Zone::baked` are baked
+completely and then removed. Lights in the scene keep their direct light at runtime (specular,
+shadow maps, light shafts) and only their bounce is baked. Ambient and hemisphere light is baked
+as occluded sky light and then switched off. Emissive surfaces light their surroundings in the
+bake. The environment map is never baked.
+
+A bake is cached under `cache/` as `<name>-<quality>-<key>.png` (the atlas) and `.bin`, keyed by a
+hash of everything it depends on, so only a changed scene bakes again. `--bake draft` (the
+default) is fast and blotchy, `--bake final` is the quality for screenshots, and `--bake off`
+(`--no-bake`) turns the baked-only lights into runtime lights so the scene is still lit.
+
+## Look
+
+Every zone and link starts from `look::base()` and adjusts it, so the route reads as one film:
+AgX tone mapping, restrained bloom, SSAO, SMAA, fine film grain and a soft vignette. A zone sets
+its own exposure and may add light shafts, screen-space reflections, contact shadows or depth of
+field. The whole route shares one golden-hour sun: the links' sky is a painted cloud panorama on
+a dome, with matching sunlight, sky light, distance fog and valley mist (`links/hill/sky.rs`).
+
+## Gameplay and puzzles
+
+A zone describes its interactive things as data (`interact::spec::Gameplay`): loose items,
+sockets that take them, fixtures to operate, the effects these have on the scene, and the gate
+across the exit. `interact::Play` is the one piece of state the game owns for them: the session's
+puzzles, each visited zone's runtime state, what the player is carrying and what the reticle is
+on.
+
+A carried item is not a rigid body: it rides a damped spring towards a point in front of the
+player, and a swept sphere keeps it on the player's side of walls. Put down or thrown, it becomes
+a loose rigid body. Puzzle logic (`puzzle.rs`) is pure state: a puzzle is a short list of steps,
+a step may need earlier steps first, and the exit asks whether the puzzle is solved. The exit
+takes nobody until it is.
+
+## HUD: Relic and Rune together
+
+The window is a Rune app whose whole window is one Relic viewport (`app/window.rs`). The game
+owns its scenes, camera and post-processing, so `relic-rune` is used in its host-owned form: the
+view mounts an effect slot, and every frame the bridge's `on_frame` hook hands that slot the
+game's current scene to render. Rune then composites the HUD over it in the same pass.
+
+Each frame Rune calls the shell's `poll` (`app/shell.rs`), which steps the game in fixed ticks
+and refreshes the HUD:
+
+- `HudState` (`hud_state.rs`) is plain data the game fills once per tick.
+- `HudModel` is the part of it that decides which elements exist and what they say. The view is
+  a pure function of it, and Rune rebuilds the view only when it changes. Elements enter and
+  leave on Rune transitions; nothing in the HUD keeps time.
+- `HudLive` values are what moves every frame: the title fade, a held key's progress, labels
+  pinned to points in the 3D scene, the statistics plate. Rune repaints them without rebuilding
+  the view.
+
+The HUD is laid out on a fixed-height canvas scaled to the window, and its look borrows from
+1930s lido signage: cream lettering, teal enamel plates, thin brass rules. Its fonts are embedded
+in the binary.
+
+## Audio
+
+Sound watches the game rather than being driven by it. Once per drawn frame `audio::observe`
+reads public game state into a plain snapshot, the `Director` turns successive snapshots into a
+mix (one-shot cues plus the levels of the ambience beds and loops), and `audio::out` sends it to
+the device through `kira`. The director and the sound math (distance attenuation, panning, bed
+crossfades, footstep cadence) are pure and tested without a device. Every file is decoded at
+start-up. Only the windowed game opens a device; headless runs and tests never do. The sounds
+were generated with Stable Audio 3 Small-SFX ([sources](assets/audio/SOURCES.md)).
+
+## One frame
+
+In the window, each frame:
+
+1. Rune's `poll` steps the game by the elapsed time in fixed ticks and refreshes the HUD model
+   and live values.
+2. The bridge's frame hook asks the shell for a `FrameView` (the current scene, camera and
+   post-processing) and presents it in the viewport slot; then sound is brought up to date with
+   the game.
+3. Rune composites the HUD over the scene.
+
+The headless captures render the same `FrameView` through `render.rs`: Relic's
+`EmbeddedViewport`, a scene pass into HDR, then the post chain. With `--hud` they run the same
+Rune app on Rune's headless stepper instead, so the screenshots show what the window composites.
+
+## Testing and headless capture
+
+- **Logic** is unit tested where it lives: the player, puzzles, scripts, carrying, the title,
+  rails and joins, controls, the HUD model and the audio director.
+- **The full route** is a test: `cargo test` plays the scripted route through all four
+  buildings and rides with baking off and no GPU, checks that no exit opens before its puzzle is
+  solved, and that the route replays exactly. A script that gets stuck fails it.
+- **The shell** is driven through Rune's headless runtime with real key events and the real
+  view, without a GPU. The audio director is run against the full route with no device.
+- **Visual checks** are headless captures: `--playthrough` writes numbered frames and prints
+  draw calls and triangles for each, `--shots` writes every scene's named shots, `--hud-tour`
+  writes every HUD element, and `--seams` measures every change of scene. Judge light on
+  `--bake final`.

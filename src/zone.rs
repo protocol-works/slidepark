@@ -2,7 +2,7 @@
 //!
 //! A zone is one building. It owns one file, `src/zones/<name>.rs`, and one asset directory,
 //! `assets/<name>/`. Its `build` function returns a [`Zone`]: a `relic` [`Scene`] plus the
-//! gameplay and look data in this module. See `AGENTS.md` for a worked example.
+//! gameplay and look data in this module. See `src/zones/README.md` for a worked example.
 
 #![allow(
     dead_code,
