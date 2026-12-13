@@ -135,7 +135,11 @@ pub fn play_view<H: Host>(s: &Shell, screen: Screen) -> El {
     el().key("root")
         .w_full()
         .h_full()
-        .child(element_capture::<H>(touch_scene::<H>(viewport, s), s, locked))
+        .child(element_capture::<H>(
+            touch_scene::<H>(viewport, s),
+            s,
+            locked,
+        ))
         .child(hud::view::<H>(&s.model, &s.live, &screen.layout()))
 }
 

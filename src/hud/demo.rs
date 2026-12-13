@@ -317,9 +317,13 @@ mod tests {
         assert!(any(&|s| s.overlays.paused));
         for device in [Device::Pad, Device::Touch] {
             assert!(any(&|s| s.overlays.device == device && s.overlays.paused));
-            assert!(any(&|s| s.overlays.device == device && s.hud.phase == Phase::Title));
+            assert!(any(
+                &|s| s.overlays.device == device && s.hud.phase == Phase::Title
+            ));
         }
-        assert!(any(&|s| s.overlays.device == Device::Touch && s.hud.carrying.is_some()));
+        assert!(any(
+            &|s| s.overlays.device == Device::Touch && s.hud.carrying.is_some()
+        ));
         assert!(any(&|s| s.overlays.home_hint && s.hud.phase == Phase::Title));
         let mut names: Vec<_> = stages.iter().map(|s| s.name).collect();
         names.dedup();

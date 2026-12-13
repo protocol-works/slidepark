@@ -119,8 +119,7 @@ impl Assets {
             Some(budget) => shrink::to_budget(texture, budget),
             None => (texture, 0),
         };
-        self.textures
-            .insert((rel.to_owned(), kind), loaded.clone());
+        self.textures.insert((rel.to_owned(), kind), loaded.clone());
         Ok(loaded)
     }
 

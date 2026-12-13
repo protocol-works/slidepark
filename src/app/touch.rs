@@ -259,7 +259,11 @@ mod tests {
         let held = pad.held();
         assert!((held.walk[1] - 1.0).abs() < 1e-5 && held.walk[0].abs() < 1e-5);
         assert!(!held.sprint, "a push to the ring walks");
-        assert_eq!(pad.moved(3, [710.0, 100.0]), [0.0; 2], "the third is nobody's");
+        assert_eq!(
+            pad.moved(3, [710.0, 100.0]),
+            [0.0; 2],
+            "the third is nobody's"
+        );
         // Lifting one finger leaves the other where it was.
         pad.up(2);
         assert_eq!(pad.look, Drag::Free);
@@ -276,7 +280,10 @@ mod tests {
         assert_eq!(pad.held().walk, [0.0; 2], "inside the dead zone");
         pad.moved(1, [100.0 + STICK_RADIUS * 0.52, 300.0]);
         let walk = pad.held().walk;
-        assert!(walk[0] > 0.4 && walk[0] < 0.6, "half way strafes at half speed: {walk:?}");
+        assert!(
+            walk[0] > 0.4 && walk[0] < 0.6,
+            "half way strafes at half speed: {walk:?}"
+        );
     }
 
     #[test]
@@ -295,7 +302,10 @@ mod tests {
         let view = pad.view().expect("held");
         assert!((300.0 - view.origin[1] - STICK_RADIUS * 1.4).abs() < 1e-2);
         pad.moved(1, [200.0, view.origin[1] + STICK_RADIUS]);
-        assert!(pad.held().walk[1] < -0.99, "one ring's travel back walks backwards");
+        assert!(
+            pad.held().walk[1] < -0.99,
+            "one ring's travel back walks backwards"
+        );
     }
 
     #[test]

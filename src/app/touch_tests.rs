@@ -28,8 +28,8 @@ fn runtime(size: (f32, f32)) -> Runtime<Shell> {
     let game = Game::start_in_zone(world, 0)
         .expect("the observatory is loaded")
         .with_title();
-    let mut rt = window::app(Shell::play(game, (1280, 720), None))
-        .headless_runtime(size, Env::default());
+    let mut rt =
+        window::app(Shell::play(game, (1280, 720), None)).headless_runtime(size, Env::default());
     rt.frame(0.0);
     rt
 }
@@ -56,24 +56,42 @@ fn started() -> (Runtime<Shell>, f64) {
     let mut clock = 0.0;
     let middle = (PHONE.0 / 2.0, PHONE.1 / 2.0);
     tap(&mut rt, &mut clock, 1, middle);
-    run(&mut rt, &mut clock, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
-    assert_eq!(rt.state.hud().phase, Phase::Playing, "a tap leaves the title");
+    run(
+        &mut rt,
+        &mut clock,
+        f64::from(crate::title::GLIDE_SECONDS) + 0.5,
+    );
+    assert_eq!(
+        rt.state.hud().phase,
+        Phase::Playing,
+        "a tap leaves the title"
+    );
     (rt, clock)
 }
 
 #[test]
 fn a_tap_on_the_title_starts_and_switches_the_hud_to_touch() {
     let mut rt = runtime(PHONE);
-    assert!(rt.find("touch-controls").is_none(), "no touch controls on a desktop");
+    assert!(
+        rt.find("touch-controls").is_none(),
+        "no touch controls on a desktop"
+    );
     let mut clock = 0.0;
     tap(&mut rt, &mut clock, 1, (420.0, 200.0));
     assert_eq!(rt.state.overlays.device, Device::Touch);
     run(&mut rt, &mut clock, 0.2);
     assert_eq!(rt.state.hud().phase, Phase::Starting);
-    run(&mut rt, &mut clock, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
+    run(
+        &mut rt,
+        &mut clock,
+        f64::from(crate::title::GLIDE_SECONDS) + 0.5,
+    );
     assert!(rt.find("touch-controls").is_some());
     assert!(rt.find("touch-jump").is_some() && rt.find("touch-pause").is_some());
-    assert!(rt.find("click-to-look").is_none(), "nothing asks for a mouse");
+    assert!(
+        rt.find("click-to-look").is_none(),
+        "nothing asks for a mouse"
+    );
 }
 
 #[test]
@@ -89,7 +107,11 @@ fn a_phone_shows_touch_from_the_start_and_a_key_switches_back() {
     );
     // A keyboard on a tablet: keys again, and the on-screen controls go.
     rt.key(KeyEvent::from(Key::Enter));
-    run(&mut rt, &mut clock, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
+    run(
+        &mut rt,
+        &mut clock,
+        f64::from(crate::title::GLIDE_SECONDS) + 0.5,
+    );
     assert_eq!(rt.state.overlays.device, Device::Keys);
     assert!(rt.find("touch-controls").is_none());
     // A finger brings them back.
@@ -115,7 +137,10 @@ fn the_left_thumb_walks_while_the_right_one_looks() {
     let turned = rt.state.game().player().yaw - yaw;
     assert!(walked > 1.0, "one second on the stick walked {walked} m");
     assert!(turned < -0.2, "dragging right turned right: {turned}");
-    assert!(rt.state.live.stick_alpha.get() > 0.5, "the stick is drawn under the thumb");
+    assert!(
+        rt.state.live.stick_alpha.get() > 0.5,
+        "the stick is drawn under the thumb"
+    );
 
     // Lifting the stick's thumb stops the walk; the look finger is still down.
     rt.touch(1, TouchPhase::Ended, 160.0, 240.0, clock);
@@ -126,7 +151,10 @@ fn the_left_thumb_walks_while_the_right_one_looks() {
     let yaw = rt.state.game().player().yaw;
     rt.touch(2, TouchPhase::Moved, 640.0, 200.0, clock);
     run(&mut rt, &mut clock, 0.1);
-    assert!(rt.state.game().player().yaw - yaw > 0.1, "dragging back turns back");
+    assert!(
+        rt.state.game().player().yaw - yaw > 0.1,
+        "dragging back turns back"
+    );
     rt.touch(2, TouchPhase::Ended, 640.0, 200.0, clock);
     run(&mut rt, &mut clock, 0.1);
     assert!(rt.state.live.stick_alpha.get() < 0.5);
@@ -149,7 +177,10 @@ fn the_buttons_jump_light_the_torch_and_hold_while_the_stick_walks() {
         highest = highest.max(rt.state.game().player().eye().y);
     }
     rt.touch(2, TouchPhase::Ended, jump.0, jump.1, clock);
-    assert!(highest > ground + 0.1, "the button jumped: {ground} to {highest}");
+    assert!(
+        highest > ground + 0.1,
+        "the button jumped: {ground} to {highest}"
+    );
     let from = rt.state.game().player().eye();
     run(&mut rt, &mut clock, 0.5);
     assert!(
@@ -162,7 +193,11 @@ fn the_buttons_jump_light_the_torch_and_hold_while_the_stick_walks() {
     let lit = rt.state.game().flashlight_on();
     tap(&mut rt, &mut clock, 3, torch);
     run(&mut rt, &mut clock, 0.1);
-    assert_ne!(rt.state.game().flashlight_on(), lit, "the torch button switches it");
+    assert_ne!(
+        rt.state.game().flashlight_on(),
+        lit,
+        "the torch button switches it"
+    );
     // Nothing to use, nothing carried: those buttons are not there.
     if rt.state.hud().prompt.is_none() {
         assert!(rt.find("touch-use").is_none());
@@ -177,7 +212,10 @@ fn the_pause_button_and_the_panel_work_by_tap() {
     tap(&mut rt, &mut clock, 4, pause);
     run(&mut rt, &mut clock, 0.5);
     assert!(rt.state.overlays.paused && rt.find("pause-panel").is_some());
-    assert!(rt.find("touch-controls").is_none(), "the panel takes the screen");
+    assert!(
+        rt.find("touch-controls").is_none(),
+        "the panel takes the screen"
+    );
 
     // The quality buttons and Resume answer taps.
     let low = rt.find("quality-low").expect("the quality section");
@@ -191,7 +229,10 @@ fn the_pause_button_and_the_panel_work_by_tap() {
     let resume = rt.find("pause-resume").expect("Resume");
     tap(&mut rt, &mut clock, 6, resume);
     run(&mut rt, &mut clock, 0.5);
-    assert!(!rt.state.overlays.paused, "Resume is a working button by tap");
+    assert!(
+        !rt.state.overlays.paused,
+        "Resume is a working button by tap"
+    );
     assert!(!rt.pointer_locked(), "a tap locks no pointer");
     assert!(rt.find("touch-controls").is_some());
 }
@@ -202,9 +243,16 @@ fn a_phone_held_upright_pauses_behind_a_card() {
     let mut clock = 0.0;
     rt.set_touch_controls(true);
     run(&mut rt, &mut clock, 0.2);
-    assert!(rt.find("sideways").is_some(), "the card asks for the phone to be turned");
+    assert!(
+        rt.find("sideways").is_some(),
+        "the card asks for the phone to be turned"
+    );
     rt.state.controls.start();
-    run(&mut rt, &mut clock, f64::from(crate::title::GLIDE_SECONDS) + 0.5);
+    run(
+        &mut rt,
+        &mut clock,
+        f64::from(crate::title::GLIDE_SECONDS) + 0.5,
+    );
     assert!(rt.state.overlays.paused, "play waits behind the card");
 }
 
@@ -217,7 +265,10 @@ fn the_use_button_presses_once_and_holds_until_the_finger_lifts() {
     let first = shell.controls.tick(crate::app::shell::TICK);
     assert!(first.interact && first.interact_held, "a press, held");
     let second = shell.controls.tick(crate::app::shell::TICK);
-    assert!(!second.interact && second.interact_held, "held for the valve, pressed once");
+    assert!(
+        !second.interact && second.interact_held,
+        "held for the valve, pressed once"
+    );
     shell.touch_button(TouchButton::Use, TouchPhase::Moved);
     assert!(shell.controls.tick(crate::app::shell::TICK).interact_held);
     shell.touch_button(TouchButton::Use, TouchPhase::Cancelled);
@@ -227,7 +278,10 @@ fn the_use_button_presses_once_and_holds_until_the_finger_lifts() {
     let input = shell.controls.tick(crate::app::shell::TICK);
     assert!(input.throw && input.drop);
     shell.touch_button(TouchButton::Drop, TouchPhase::Ended);
-    assert!(!shell.controls.tick(crate::app::shell::TICK).drop, "one press per touch");
+    assert!(
+        !shell.controls.tick(crate::app::shell::TICK).drop,
+        "one press per touch"
+    );
 }
 
 #[test]

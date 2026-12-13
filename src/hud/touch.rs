@@ -14,7 +14,7 @@ use crate::app::touch::{STICK_RADIUS, TouchButton};
 use crate::hud::Layout;
 use crate::hud::model::{HudLive, HudModel};
 use crate::hud::theme::{
-    GLIDE, GLIDE_EXIT, MARGIN, brass, body, cream, enamel, ink, label, rule, sign,
+    GLIDE, GLIDE_EXIT, MARGIN, body, brass, cream, enamel, ink, label, rule, sign,
 };
 use crate::hud_state::Phase;
 
@@ -142,12 +142,7 @@ fn stick(live: &HudLive, layout: &Layout) -> El {
     let [_, _, safe_bottom, safe_left] = layout.safe;
     let r = STICK_RADIUS / layout.scale;
     let knob = r * 0.46;
-    let ring = |key: &'static str| {
-        el().key(key)
-            .size(2.0 * r, 2.0 * r)
-            .radius(r)
-            .center()
-    };
+    let ring = |key: &'static str| el().key(key).size(2.0 * r, 2.0 * r).radius(r).center();
     let rest_at = [MARGIN + safe_left, height - MARGIN - safe_bottom - 2.0 * r];
     let rest = ring("stick-rest")
         .absolute(rest_at[0], rest_at[1])
@@ -217,10 +212,7 @@ pub fn controls<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> E
     if model.phase == Phase::Playing {
         layer = layer.child(stick(live, layout));
     }
-    let corner = [
-        width - safe_right - CORNER,
-        height - safe_bottom - CORNER,
-    ];
+    let corner = [width - safe_right - CORNER, height - safe_bottom - CORNER];
     for (button, [dx, dy], size) in SPOTS {
         if !shown(button, model) {
             continue;
@@ -238,7 +230,11 @@ pub fn controls<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> E
             TouchButton::Torch => ("TORCH".to_owned(), false),
             TouchButton::Pause => continue,
         };
-        let letters = if button == TouchButton::Use { 11.5 } else { 9.5 };
+        let letters = if button == TouchButton::Use {
+            11.5
+        } else {
+            9.5
+        };
         layer = layer.child(disc::<H>(
             button,
             at,

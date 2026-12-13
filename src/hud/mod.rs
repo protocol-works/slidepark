@@ -256,7 +256,12 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
     if !model.toasts.is_empty() || in_play {
         layer = layer.child(
             el().key("toast-anchor")
-                .pin(Some(0.0), None, Some(0.0), Some(strip_foot + strip::HEIGHT + 26.0))
+                .pin(
+                    Some(0.0),
+                    None,
+                    Some(0.0),
+                    Some(strip_foot + strip::HEIGHT + 26.0),
+                )
                 .center()
                 .child(field::toasts(&model.toasts)),
         );

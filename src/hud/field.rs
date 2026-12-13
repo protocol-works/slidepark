@@ -300,8 +300,6 @@ fn put_down(device: Device) -> El {
         Device::Keys | Device::Pad => keys
             .child(cap(if device == Device::Pad { "B" } else { "Q" }, device))
             .child(text("Drop").font(body(13.0, 450.0)).color(cream(0.8))),
-        Device::Touch => keys
-            .child(cap("DROP", device))
-            .child(cap("THROW", device)),
+        Device::Touch => keys.child(cap("DROP", device)).child(cap("THROW", device)),
     }
 }
