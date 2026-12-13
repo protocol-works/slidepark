@@ -9,12 +9,14 @@
 //! at `+Z`; the two tracks are at `x = -3.2` and `x = 3.2`.
 
 mod clutter;
+mod cracks;
 mod floor;
 mod furniture;
 mod gear;
 mod glazing;
 mod ground;
 mod kit;
+mod landing;
 mod nature;
 mod props;
 mod roof;
@@ -65,7 +67,6 @@ struct Mats {
     brickw: StandardMaterial,
     stone: StandardMaterial,
     floor: StandardMaterial,
-    floor_wet: StandardMaterial,
     rail: StandardMaterial,
     black: StandardMaterial,
     boards: StandardMaterial,
@@ -83,6 +84,8 @@ struct Mats {
     porcelain: StandardMaterial,
     glass: StandardMaterial,
     glassb: StandardMaterial,
+    pane: StandardMaterial,
+    pane_dim: StandardMaterial,
     pane_dirty: StandardMaterial,
     canvas: StandardMaterial,
     brass: StandardMaterial,
@@ -103,6 +106,7 @@ struct Mats {
     tin: StandardMaterial,
     red: StandardMaterial,
     sign: StandardMaterial,
+    waysign: StandardMaterial,
     ivy: StandardMaterial,
     weeds: StandardMaterial,
     shrub: StandardMaterial,
@@ -130,6 +134,7 @@ impl Mats {
                 .with_rim(0.0)
         };
         let glass = ctx.material(scene, "glass", 1.0)?;
+        let panes = ctx.material(scene, "panes", 1.0)?.with_rim(0.0);
         let rust = ctx.material(scene, "rust", 1.0)?.with_rim(0.0);
         let iron = ctx.material(scene, "iron", 1.0)?.with_rim(0.0);
         let wood = ctx.material(scene, "wood", 1.5)?.with_rim(0.0);
@@ -150,7 +155,6 @@ impl Mats {
                 .with_color_hex(0xb9ad98)
                 .with_rim(0.0),
             floor,
-            floor_wet: floor.with_color_hex(0x59544c).with_roughness(0.8),
             rail: rust
                 .with_color_hex(0xb09a8c)
                 .with_metallic(0.85)
@@ -174,6 +178,8 @@ impl Mats {
             porcelain: plain(0x8a8272, 0.4),
             glass: glass.with_emissive(2.1),
             glassb: ctx.material(scene, "glassb", 1.0)?.with_emissive(1.6),
+            pane: panes.with_emissive(2.0),
+            pane_dim: panes.with_emissive(0.75),
             pane_dirty: glass
                 .with_emissive(0.0)
                 .with_color_hex(0x9c9a86)
@@ -199,13 +205,16 @@ impl Mats {
                 .material(scene, "liveryrunend", 1.0)?
                 .with_rim(0.0)
                 .with_clearcoat(0.25, 0.3),
+            // The tube comes in from outside: daylight carried down the plastic makes it glow.
             coral: plain(0xc9765f, 0.32)
                 .with_double_sided(true)
                 .transparent(0.86)
+                .with_emissive(0.07)
                 .with_clearcoat(0.4, 0.25),
             coral_pale: plain(0xd69a84, 0.38)
                 .with_double_sided(true)
                 .transparent(0.8)
+                .with_emissive(0.07)
                 .with_clearcoat(0.4, 0.3),
             water: plain(0x10160f, 0.42),
             plaster: ctx.material(scene, "plaster", 2.0)?.with_rim(0.0),
@@ -217,11 +226,15 @@ impl Mats {
             cloth: plain(0x2b2c2a, 0.95),
             drum: ctx
                 .material(scene, "drum", 1.0)?
-                .with_uv_scale(1.0 / 1.82, 1.0 / 0.88)
+                .with_uv_scale(1.0 / 1.82, -1.0 / 0.88)
                 .with_rim(0.0),
             tin: rust.with_color_hex(0x9aa39a).with_roughness(0.7),
             red: rust.with_color_hex(0xc2574a).with_roughness(0.8),
             sign: ctx.material(scene, "sign", 1.0)?.with_rim(0.0),
+            waysign: ctx
+                .material(scene, "waysign", 1.0)?
+                .with_rim(0.0)
+                .with_color_hex(0xd8d4cc),
             ivy: cutout(ctx.material(scene, "ivy", 1.0)?),
             weeds: cutout(ctx.material(scene, "weeds", 1.0)?),
             // The scrub outside is seen against the light: a little of its own picture as glow
@@ -263,7 +276,10 @@ impl Mats {
                 .material(scene, "boards", 2.0)?
                 .with_rim(0.0)
                 .with_color_hex(0x8a796a),
-            slat: wood.with_color_hex(0xd9ae7c).with_clearcoat(0.35, 0.35),
+            slat: wood
+                .with_uv_scale(1.0, 1.0)
+                .with_color_hex(0xd9ae7c)
+                .with_clearcoat(0.35, 0.35),
             leather: plain(0x2e1c12, 0.6),
             globe: StandardMaterial::emissive_hex(0xffd6a0, 2.6),
             tram_glass: ctx
@@ -280,7 +296,12 @@ impl Mats {
                 .with_double_sided(true)
                 .with_rim(0.0)
                 .with_roughness(0.5),
-            varnish: wood.with_color_hex(0xc88a58).with_clearcoat(0.45, 0.35),
+            // Coach joinery is narrow matchboard: the same timber at a finer scale.
+            varnish: ctx
+                .material(scene, "wood", 0.55)?
+                .with_rim(0.0)
+                .with_color_hex(0xb9794c)
+                .with_clearcoat(0.45, 0.35),
             valley: StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
                 .with_albedo_map(valley)
                 .with_emissive_map(valley)
@@ -329,6 +350,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     roof::trusses(&mut stage, &mats);
     roof::overhead(&mut stage, &mats);
     props::arrival(&mut stage, &mats);
+    landing::build(&mut stage, &mats);
     props::office(&mut stage, &mats);
     clutter::build(&mut stage, &mats);
 
@@ -391,8 +413,17 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         zone.baked.points.push(PointLight::new(
             Vec3::new(TRACKS[1], 2.5, z),
             0xffb866,
-            1.3,
+            2.6,
             6.0,
+        ));
+    }
+    // And the lamp under each platform roof.
+    for end in [-1.0_f32, 1.0] {
+        zone.baked.points.push(PointLight::new(
+            Vec3::new(TRACKS[1], 2.45, TRAM_Z + end * (tram::BULKHEAD + 0.6)),
+            0xffb866,
+            2.2,
+            4.5,
         ));
     }
     for end in [-1.0_f32, 1.0] {
@@ -423,6 +454,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.baked
         .points
         .push(PointLight::new(clutter::WORK_LAMP, 0xffb060, 5.0, 8.0));
+    // The lamp over the trough: the one lit thing at the far end of the shed.
+    zone.baked.points.push(PointLight::new(
+        landing::LAMP - Vec3::Y * 0.15,
+        0xffb066,
+        15.0,
+        13.0,
+    ));
     zone.baked.points.push(PointLight::new(
         props::DESK_LAMP - Vec3::Y * 0.16,
         0xffa24a,

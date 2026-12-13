@@ -156,7 +156,6 @@ pub(super) fn puddle_outline(puddle: &Puddle, grow: f32) -> Vec<(f32, Vec2)> {
 /// Builds the floor, the pits and the rails, with their colliders.
 pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     let mut slab = Part::new();
-    let mut wet = Part::new();
     let mut pit_wall = Part::new();
     let mut steel = Part::new();
     let mut dark = Part::new();
@@ -203,7 +202,8 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         );
     }
 
-    // Puddles: a wet collar around the water, then dry floor out to the edge of the cell.
+    // Puddles: floor up to the water, in two rings so the hole follows the waterline; the damp
+    // around it is painted on the shore card.
     for puddle in &PUDDLES {
         let water = puddle_outline(puddle, 1.0);
         let damp = puddle_outline(puddle, 1.32);
@@ -228,7 +228,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
                     Vec3::Y,
                 );
             };
-            ring(&mut wet, [water[i].1, water[j].1], [damp[i].1, damp[j].1]);
+            ring(&mut slab, [water[i].1, water[j].1], [damp[i].1, damp[j].1]);
             ring(
                 &mut slab,
                 [damp[i].1, damp[j].1],
@@ -242,11 +242,12 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     // hides the plain edge of the hole.
     let mut shore = Part::new();
     for (i, puddle) in PUDDLES.iter().enumerate() {
-        const GROW: f32 = 1.4;
+        const GROW: f32 = 1.6;
         let (x0, x1) = (puddle.x - puddle.hx * GROW, puddle.x + puddle.hx * GROW);
         let (z0, z1) = (puddle.z - puddle.hz * GROW, puddle.z + puddle.hz * GROW);
         let (u0, u1) = (i as f32 / 5.0 + 0.001, (i as f32 + 1.0) / 5.0 - 0.001);
-        let y = 0.004;
+        // Neighbouring cards overlap a little: each lies a hair above the last.
+        let y = 0.004 + i as f32 * 0.0007;
         shore.quad(
             [
                 Vec3::new(x0, y, z1),
@@ -335,7 +336,6 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     }
 
     stage.emit(slab, mats.floor, Emit::BAKED);
-    stage.emit(wet, mats.floor_wet, Emit::BAKED);
     stage.emit(pit_wall, mats.brickw, Emit::BAKED);
     stage.emit(steel, mats.rail, Emit::PROP);
     stage.emit(dark, mats.black, Emit::GHOST);

@@ -297,14 +297,13 @@ fn body(p: &mut CarParts, car: &Car, rng: &mut Rng) {
                         ];
                         let towards = m.transform_vector3(out);
                         let uv = [Vec2::ZERO; 4];
-                        // The bowl glows where the filament is mirrored in it: hot at the
-                        // bottom, plain silvered brass towards the rim.
+                        // The bowl is silvered brass; one band of it glows where the
+                        // filament is mirrored, round the small bulb at the bottom.
                         match (wreck, k) {
                             (true, 0 | 1) => p.rust.quad_facing(quad, uv, towards),
                             (true, _) => p.black.quad_facing(quad, uv, towards),
-                            (false, 0) => p.brass.quad_facing(quad, uv, towards),
-                            (false, 1 | 2) => p.globe.quad_facing(quad, uv, towards),
-                            (false, _) => p.lamp.quad_facing(quad, uv, towards),
+                            (false, 2 | 3) => p.globe.quad_facing(quad, uv, towards),
+                            (false, _) => p.brass.quad_facing(quad, uv, towards),
                         }
                         // The glass, as a fan over the mouth.
                         if k == 0 && !wreck {
@@ -329,6 +328,19 @@ fn body(p: &mut CarParts, car: &Car, rng: &mut Rng) {
                         }
                     }
                 }
+                if !wreck {
+                    on!(lamp).ball(nose + out * 0.13, 0.036, 10);
+                    on!(porcelain).tube(
+                        nose + out * 0.104,
+                        nose + out * 0.12,
+                        0.022,
+                        0.018,
+                        8,
+                        false,
+                    );
+                }
+                // A peak over the lamp keeps the rain off the glass.
+                on!(iron).bx(nose + out * 0.2 + Vec3::Y * 0.172, v(0.26, 0.014, 0.13));
                 on!(upper).bx(v(0.0, 2.98, zf - end * 0.12), v(1.15, 0.3, 0.3));
                 let face = v(0.0, 2.98, zf + end * 0.035);
                 if wreck {
@@ -542,6 +554,12 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) {
                 stage.emit(ends, mats.livery_run_end, Emit::PROP);
             }
         }
+        // Slats run the length of the car: turn the grain to follow them.
+        let inv = car.at.inverse();
+        p.slat.remap(|q, _| {
+            let q = inv.transform_point3(q);
+            Vec2::new((q.x + q.y) / 0.7, q.z / 0.7)
+        });
         stage.emit(p.roof, mats.canvas, Emit::PROP);
         stage.emit(
             p.wood,

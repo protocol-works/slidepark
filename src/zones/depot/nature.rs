@@ -5,6 +5,7 @@ use std::f32::consts::PI;
 
 use relic::prelude::*;
 
+use super::cracks::{CRACKS, TILE};
 use super::floor::{PIT_DEPTH, PITS, PUDDLES};
 use super::kit::{Emit, Part, Rng, Stage};
 use super::shell::{OCULUS, Openings, WINDOW_HALF, WINDOW_SILL, WINDOW_SPRING};
@@ -262,17 +263,34 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
         let x = rng.jitter(HALF_W - 0.6);
         spots.push((Vec3::new(x, 0.0, z), rng.range(0.2, 0.55)));
     }
-    // Cracks: lines of small growth running across the slab, most of them near the doors.
-    for _ in 0..22 {
-        let z = -HALF_L + 0.6 + rng.f().powf(1.7) * 34.0;
-        let mut at = Vec3::new(rng.jitter(HALF_W - 1.0), 0.0, z);
-        let mut heading = rng.f() * 2.0 * PI;
-        let reach = ((z + HALF_L) / 34.0).clamp(0.0, 1.0);
-        for _ in 0..(5.0 + rng.f() * 9.0) as u32 {
-            spots.push((at, rng.range(0.12, 0.4) * (1.15 - reach * 0.45)));
-            heading += rng.jitter(0.5);
-            at += Vec3::new(heading.cos(), 0.0, heading.sin()) * rng.range(0.14, 0.4);
-            at.x = at.x.clamp(-HALF_W + 0.3, HALF_W - 0.3);
+    let mut rooted: Vec<(Vec3, f32)> = Vec::new();
+    // Cracks: growth rooted in the cracks of the slab themselves, wherever the floor tile
+    // repeats them, thickest in the wide ones and towards the doors.
+    for i in -2..2 {
+        for j in -4..4 {
+            let origin = Vec3::new(i as f32 * TILE, 0.0, j as f32 * TILE);
+            for crack in CRACKS {
+                if rng.chance(0.4) {
+                    continue;
+                }
+                for pair in crack.windows(2) {
+                    let a = origin + Vec3::new(pair[0][0], 0.0, pair[0][1]);
+                    let b = origin + Vec3::new(pair[1][0], 0.0, pair[1][1]);
+                    let wide = (pair[0][2] / 14.0).clamp(0.25, 1.0);
+                    let steps = ((b - a).length() / 0.13) as u32;
+                    for k in 0..steps {
+                        let at = a.lerp(b, (k as f32 + rng.f()) / steps as f32);
+                        if at.x.abs() > HALF_W - 0.25 || at.z.abs() > HALF_L - 0.25 {
+                            continue;
+                        }
+                        let reach = ((at.z + HALF_L) / 40.0).clamp(0.0, 1.0);
+                        if rng.chance(0.42 * wide * (1.2 - reach * 0.6)) {
+                            let height = rng.range(0.07, 0.3) * (0.6 + wide) * (1.1 - reach * 0.4);
+                            rooted.push((at, height));
+                        }
+                    }
+                }
+            }
         }
     }
     // A thicket pushing in over each doorsill.
@@ -286,15 +304,18 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
             }
         }
     }
-    for (at, height) in spots {
-        // Keep the puddles and the pit openings clear.
+    // Keep the puddles and the pit openings clear.
+    let blocked = |at: Vec3| {
         let in_pit = PITS.iter().any(|p| {
             (at.x - TRACKS[p.track]).abs() < 0.52 && at.z > p.z0 && at.z < p.z1 && at.y > -0.5
         });
         let in_puddle = PUDDLES
             .iter()
             .any(|p| (at.x - p.x).abs() < p.hx * 0.8 && (at.z - p.z).abs() < p.hz * 0.8);
-        if in_pit || in_puddle {
+        in_pit || in_puddle
+    };
+    for (at, height) in spots {
+        if blocked(at) {
             continue;
         }
         let kind = if height > 1.2 {
@@ -303,6 +324,15 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
             (rng.f() * 4.0) as usize
         };
         clump(&mut weeds, at, height, kind, &mut rng);
+    }
+    for (at, height) in rooted {
+        let on_rail = TRACKS
+            .iter()
+            .any(|t| ((at.x - t).abs() - HALF_GAUGE).abs() < 0.12);
+        if !blocked(at) && !on_rail {
+            let kind = (rng.f() * 4.0) as usize;
+            weed(&mut weeds, at, height, kind, &mut rng);
+        }
     }
 
     // Leaf litter blown in through the doors and banked against things.

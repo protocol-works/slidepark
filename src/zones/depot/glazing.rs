@@ -10,6 +10,22 @@ use super::shell::{OCULUS, Openings, WINDOW_HALF, WINDOW_SILL, WINDOW_SPRING};
 use super::{DOOR_HALF, DOOR_SPRING, HALF_L, HALF_W, Mats, TRACKS, WALL_T};
 use crate::zone::Collider;
 
+/// The cells of the pane sheet (four by four, row by row) that show each kind of pane: wired
+/// glass, filthy, clear, cracked, painted over, cobwebbed, limewashed, mossy, sooted.
+const PANES: [&[u32]; 9] = [
+    &[0, 1, 2, 3],
+    &[4, 5],
+    &[6, 7],
+    &[8, 9],
+    &[10, 11],
+    &[12],
+    &[13],
+    &[14],
+    &[15],
+];
+/// How common each kind is.
+const PANE_WEIGHTS: [f32; 9] = [0.4, 0.14, 0.08, 0.12, 0.07, 0.06, 0.04, 0.05, 0.04];
+
 /// Builds the iron frames and the panes of every side window and of the round window.
 pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     let mut frame = Part::new();
@@ -17,6 +33,9 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     let mut grime = Part::new();
     let mut boards = Part::new();
     let mut tin = Part::new();
+    // What still fills a light on the sunward wall stops the sun, so the beams in the dusty
+    // air come only through the lights that are open: single-sided, facing out, never seen.
+    let mut shade = Part::new();
     let mut rng = Rng::new(31);
     let arch = |dz: f32| WINDOW_SPRING + (WINDOW_HALF * WINDOW_HALF - dz * dz).max(0.0).sqrt();
 
@@ -42,6 +61,10 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
         } else {
             0
         };
+        // The kinds of pane on the sheet (see `PANES`), with one kind commoner in each window.
+        let mut weights = PANE_WEIGHTS;
+        weights[(rng.f() * weights.len() as f32) as usize % weights.len()] *= 3.5;
+        let total: f32 = weights.iter().sum();
         const COLS: u32 = 6;
         let col_w = WINDOW_HALF * 2.0 / COLS as f32;
         let row_h = 0.52;
@@ -112,9 +135,40 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                         ],
                         inward,
                     );
+                    if *side > 0.0 {
+                        shade.quad_facing(
+                            [at(e0, y0), at(e1, y0), at(e1, tb), at(e0, ta)],
+                            [Vec2::ZERO; 4],
+                            -inward,
+                        );
+                    }
                 } else if ta > y0 + 0.02 || tb > y0 + 0.02 {
-                    let s = Vec2::new(rng.f(), rng.f());
-                    let uv = |dz: f32, y: f32| s + Vec2::new((dz - d0) * 0.5, -(y - y0) * 0.5);
+                    // Each light is one pane off the sheet, sometimes turned round.
+                    let mut pick = rng.f() * total;
+                    let mut kind = 0;
+                    for (k, w) in weights.iter().enumerate() {
+                        kind = k;
+                        if pick < *w {
+                            break;
+                        }
+                        pick -= w;
+                    }
+                    // Moss and soot keep to the bottom rows, where the wet and the smoke were.
+                    if matches!(kind, 7 | 8) && row > 3 {
+                        kind = 0;
+                    }
+                    let cells = PANES[kind];
+                    let cell = cells[(rng.f() * cells.len() as f32) as usize % cells.len()];
+                    let flip = rng.chance(0.5);
+                    let uv = |dz: f32, y: f32| {
+                        let u = ((dz - d0) / (d1 - d0)).clamp(0.012, 0.988);
+                        let v = (1.0 - (y - y0) / (row_h - 0.04)).clamp(0.012, 0.988);
+                        let u = if flip { 1.0 - u } else { u };
+                        Vec2::new(
+                            ((cell % 4) as f32 + u) * 0.25,
+                            ((cell / 4) as f32 + v) * 0.25,
+                        )
+                    };
                     if roll < health {
                         let quad = [
                             at(d0, y0),
@@ -130,6 +184,11 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                             &mut grime
                         };
                         part.quad_facing(quad, uvs, inward);
+                        // Clear glass lets the sun through; everything else stops it.
+                        if *side > 0.0 && kind != 2 {
+                            let out = -inward * 0.02;
+                            shade.quad_facing(quad.map(|q| q + out), [Vec2::ZERO; 4], -inward);
+                        }
                     } else if roll < health + 0.12 {
                         // A broken pane: jagged teeth left standing in the putty.
                         let h = (ta.min(tb) - y0).max(0.06);
@@ -186,10 +245,10 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                     centre + dir2 * (r * 0.45),
                 ],
                 [
-                    Vec2::ZERO,
-                    Vec2::new(0.4, 0.0),
-                    Vec2::new(0.4, 0.4),
-                    Vec2::new(0.0, 0.4),
+                    Vec2::new(0.01, 0.01),
+                    Vec2::new(0.24, 0.01),
+                    Vec2::new(0.24, 0.24),
+                    Vec2::new(0.01, 0.24),
                 ],
                 Vec3::Z,
             );
@@ -197,8 +256,9 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     }
 
     stage.emit(frame, mats.iron, Emit::PROP);
-    stage.emit(glass, mats.glass, Emit::GHOST);
-    stage.emit(grime, mats.glassb, Emit::GHOST);
+    stage.emit(glass, mats.pane, Emit::GHOST);
+    stage.emit(grime, mats.pane_dim, Emit::GHOST);
+    stage.emit(shade, mats.black, Emit::PROP);
     stage.emit(boards, mats.wood_dark, Emit::GHOST);
     stage.emit(tin, mats.tin, Emit::GHOST);
 }
