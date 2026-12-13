@@ -18,6 +18,7 @@ fn cut(file: &str, set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<Standar
         .with_rim(0.0)
         .with_albedo_map(map)
         .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true)
         .with_uv_scale(1.0 / 2.7, 1.0 / 3.6))
 }
 

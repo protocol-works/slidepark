@@ -271,7 +271,8 @@ fn wayfinding(set: &mut Set<'_, '_>) -> BuildResult<()> {
     let material = StandardMaterial::from_hex(0xa89e90)
         .with_roughness(0.85)
         .with_albedo_map(paint)
-        .with_alpha_cutoff(0.5);
+        .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true);
     let r = ROOM_RADIUS - 0.008;
     let mut painted = Batch::new();
     let mut add = |mesh: MeshData| {

@@ -184,6 +184,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>, sun: Vec3) -> BuildResult<()> {
             .with_emissive(0.16)
             .with_roughness(1.0)
             .with_alpha_cutoff(0.4)
+            .with_alpha_to_coverage(true)
+            .with_translucency(0.4, super::flora::LEAF_GLOW)
             .with_double_sided(true);
         gh.add_probe_lit("trees", stand.finish(), foliage, false);
     }

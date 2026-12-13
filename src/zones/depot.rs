@@ -144,6 +144,7 @@ impl Mats {
         let shrub = ctx.texture(scene, "shrub_albedo.png", TexKind::Color)?;
         let cutout = |m: StandardMaterial| {
             m.with_alpha_cutoff(0.5)
+                .with_alpha_to_coverage(true)
                 .with_double_sided(true)
                 .with_rim(0.0)
                 .with_roughness(0.75)
@@ -236,11 +237,12 @@ impl Mats {
                 .material(scene, "waysign", 1.0)?
                 .with_rim(0.0)
                 .with_color_hex(0xd8d4cc),
-            ivy: cutout(ctx.material(scene, "ivy", 1.0)?),
-            weeds: cutout(ctx.material(scene, "weeds", 1.0)?),
+            ivy: cutout(ctx.material(scene, "ivy", 1.0)?).with_translucency(0.45, 0xc4dc6a),
+            weeds: cutout(ctx.material(scene, "weeds", 1.0)?).with_translucency(0.4, 0xc4dc6a),
             // The scrub outside is seen against the light: a little of its own picture as glow
             // stands in for the sun coming through the leaves.
             shrub: cutout(ctx.material(scene, "shrub", 1.0)?)
+                .with_translucency(0.4, 0xc4dc6a)
                 .with_color_hex(0x8a846a)
                 .with_emissive_map(shrub)
                 .with_emissive(0.22),

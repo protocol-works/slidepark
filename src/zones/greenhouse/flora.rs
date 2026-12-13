@@ -130,6 +130,9 @@ pub(super) fn open_water(x: f32, z: f32, clearance: f32) -> bool {
         .any(|s| (s.x - x).abs() < 0.5 + c && (s.z - z).abs() < 0.45 + c)
 }
 
+/// The yellow-green of sunlight through a leaf (sRGB).
+pub(super) const LEAF_GLOW: u32 = 0xc4dc6a;
+
 /// A leaf material that also glows a little in its own colours, for leaves lying on dark
 /// water where the irradiance volume gives them next to nothing.
 fn lit(material: StandardMaterial, strength: f32) -> StandardMaterial {
@@ -385,13 +388,18 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         outside.scatter(&mut rng, Vec3::new(x, -0.4, z), h * 1.2, h);
     }
 
-    let leaf = |gh: &mut Gh<'_, '_>, file: &str, tint: u32| -> BuildResult<StandardMaterial> {
-        let map = gh.ctx.texture(&mut gh.scene, file, TexKind::Color)?;
-        Ok(StandardMaterial::from_hex(tint)
-            .with_albedo_map(map)
-            .with_alpha_cutoff(0.36)
-            .with_roughness(0.62))
-    };
+    // Every plant is a cut-out card with smooth edges. `glow` is how much of the light behind
+    // a leaf comes through it: most in thin fronds and grass, least in the woody shrubs.
+    let leaf =
+        |gh: &mut Gh<'_, '_>, file: &str, tint: u32, glow: f32| -> BuildResult<StandardMaterial> {
+            let map = gh.ctx.texture(&mut gh.scene, file, TexKind::Color)?;
+            Ok(StandardMaterial::from_hex(tint)
+                .with_albedo_map(map)
+                .with_alpha_cutoff(0.36)
+                .with_alpha_to_coverage(true)
+                .with_translucency(glow, LEAF_GLOW)
+                .with_roughness(0.62))
+        };
     let upright = cards(2, 0.0, 1.0, 0.72, (0.0, 1.0));
     let flat_card = flat();
     let sets = [
@@ -399,49 +407,49 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             "ferns",
             ferns,
             upright_clone(&upright),
-            lit(leaf(gh, "fern.png", 0xf2ffe0)?, 0.1),
+            lit(leaf(gh, "fern.png", 0xf2ffe0, 0.5)?, 0.1),
             true,
         ),
         (
             "shrubs",
             shrubs,
             upright_clone(&upright),
-            lit(leaf(gh, "bush.png", 0xc6d2ae)?, 0.1),
+            lit(leaf(gh, "bush.png", 0xc6d2ae, 0.35)?, 0.1),
             true,
         ),
         (
             "reeds",
             reeds,
             upright_clone(&upright),
-            leaf(gh, "reed.png", 0xfff6dc)?,
+            leaf(gh, "reed.png", 0xfff6dc, 0.45)?,
             true,
         ),
         (
             "tufts",
             tufts,
             upright_clone(&upright),
-            leaf(gh, "tuft.png", 0xe2e6c0)?,
+            leaf(gh, "tuft.png", 0xe2e6c0, 0.45)?,
             true,
         ),
         (
             "flowers",
             flowers,
             upright_clone(&upright),
-            leaf(gh, "flowers.png", 0xf0f0e0)?,
+            leaf(gh, "flowers.png", 0xf0f0e0, 0.4)?,
             true,
         ),
         (
             "debris",
             debris,
             upright_clone(&flat_card),
-            leaf(gh, "debris.png", 0xffffff)?,
+            leaf(gh, "debris.png", 0xffffff, 0.0)?,
             false,
         ),
         (
             "bushes-outside",
             outside,
             upright,
-            leaf(gh, "bush.png", 0xd8dcae)?,
+            leaf(gh, "bush.png", 0xd8dcae, 0.35)?,
             true,
         ),
     ];

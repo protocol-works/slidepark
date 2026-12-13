@@ -63,6 +63,7 @@ pub(super) fn add_litter(
         .with_ao_map(shade)
         .with_albedo_map(register(scene, &texture))
         .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true)
         .with_double_sided(true);
 
     let mut leaves = Batch::new();

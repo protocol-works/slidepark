@@ -332,6 +332,7 @@ impl Walls {
                 .with_uv_scale(self.along, 1.0)
                 .with_uv_offset(0.0, turn)
                 .with_alpha_cutoff(0.5)
+                .with_alpha_to_coverage(true)
         } else {
             StandardMaterial::new([fade; 3], 0.0, 0.9)
                 .with_albedo_map(map.0)
@@ -465,6 +466,7 @@ impl Walls {
             StandardMaterial::new([1.0; 3], 0.0, 0.8)
                 .with_albedo_map(map)
                 .with_alpha_cutoff(0.5)
+                .with_alpha_to_coverage(true)
                 .with_ao_map(self.roofless)
         };
         let turns = TAU * self.style.radius / DETAIL_SPAN;

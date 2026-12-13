@@ -94,7 +94,8 @@ fn proscenium(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         .with_rim(0.0)
         .with_albedo_map(albedo)
         .with_normal_map(relief)
-        .with_alpha_cutoff(0.5);
+        .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true);
     let (w, h) = (3.3, 3.3 / 1.617);
     let mut burst = Kit::new();
     let y0 = t3 + 0.02;
@@ -222,6 +223,8 @@ fn screen(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
             .with_rim(0.0)
             .with_albedo_map(cloth)
             .with_alpha_cutoff(0.5)
+            .with_alpha_to_coverage(true)
+            .with_translucency(0.3, 0xfff2e0)
             .with_double_sided(true),
         "screen",
     ) {

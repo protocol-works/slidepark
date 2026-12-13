@@ -381,8 +381,7 @@ pub(super) fn log(mesh: &mut MeshData, path: &[(Vec3, f32)], sides: u32, kind: K
     tube(mesh, path, sides, kind, BarkUv::Tiling, 0.0);
 }
 
-/// Builds one tree `height` metres tall. `sun` (pointing at the sun) bends the leaves' shading
-/// towards the light, as if it came through them; pass zero for a tree that will be turned.
+/// Builds one tree `height` metres tall.
 pub(super) fn build(
     kind: Kind,
     height: f32,
@@ -390,7 +389,6 @@ pub(super) fn build(
     detail: Detail,
     bark: BarkUv,
     atlas: &Atlas,
-    sun: Vec3,
 ) -> Tree {
     let mut wood = empty();
     let mut grower = Grower {
@@ -422,13 +420,13 @@ pub(super) fn build(
     let centre = (low + high) * 0.5 - Vec3::Y * (high.y - low.y) * 0.12;
     let extent = ((high - low) * 0.5).max(Vec3::splat(0.5));
     // Leaves deep in the crown see neither sun nor sky: their shading is turned to the
-    // ground, which the hemisphere light keeps dark. Leaves on its skin face outward, upward
-    // and a little towards the sun, as if its light came through them.
+    // ground, which the hemisphere light keeps dark. Leaves on its skin face outward and
+    // upward; the sun behind a crown comes through them by the atlas's translucency.
     let shade = |p: Vec3| {
         let from = (p - centre) / extent;
         let skin = from.length().min(1.0);
         let out = from.normalize_or(Vec3::Y);
-        (out * 0.85 + Vec3::Y * (0.75 * skin - 0.45) + sun * 0.5 * skin).normalize_or(Vec3::Y)
+        (out * 0.85 + Vec3::Y * (0.75 * skin - 0.45)).normalize_or(Vec3::Y)
     };
 
     let (mut boughs, mut sprays) = (empty(), empty());
@@ -551,15 +549,7 @@ mod tests {
         let atlas = test_atlas();
         for kind in Kind::ALL {
             for detail in [Detail::Near, Detail::Mid] {
-                let tree = merged_leaves(build(
-                    kind,
-                    12.0,
-                    7,
-                    detail,
-                    BarkUv::Tiling,
-                    &atlas,
-                    Vec3::ZERO,
-                ));
+                let tree = merged_leaves(build(kind, 12.0, 7, detail, BarkUv::Tiling, &atlas));
                 let heights = || tree.vertices.iter().map(|v| v.pos[1]);
                 let (top, low) = (
                     heights().fold(f32::MIN, f32::max),
@@ -586,15 +576,7 @@ mod tests {
     fn a_near_tree_has_several_times_the_leaves_of_a_middle_distance_one() {
         let atlas = test_atlas();
         let tris = |detail| {
-            let tree = build(
-                Kind::Oak,
-                14.0,
-                3,
-                detail,
-                BarkUv::Tiling,
-                &atlas,
-                Vec3::ZERO,
-            );
+            let tree = build(Kind::Oak, 14.0, 3, detail, BarkUv::Tiling, &atlas);
             (
                 (tree.boughs.indices.len() + tree.sprays.indices.len()) / 3,
                 tree.wood.indices.len() / 3,

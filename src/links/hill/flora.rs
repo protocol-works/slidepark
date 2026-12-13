@@ -217,7 +217,7 @@ pub(super) fn add_flora(
     clear: &KeepClear<'_>,
     hour: &super::Hour,
 ) -> BuildResult<()> {
-    let leaf = veg::atlas(scene, ctx, "veg_leaf_atlas", (5, 4), 0.11)?;
+    let leaf = veg::atlas(scene, ctx, "veg_leaf_atlas", (5, 4), 0.11, 0.45)?;
     let bark = bark(scene, ctx)?;
     let camera = clear.camera_field();
     let mut sites = sites(clear, &camera, hour.sun_dir);
@@ -246,7 +246,6 @@ pub(super) fn add_flora(
             detail,
             BarkUv::Tiling,
             &leaf,
-            hour.sun_dir,
         );
         let key = (
             (site.at.x / GROVE).floor() as i32,
@@ -258,7 +257,9 @@ pub(super) fn add_flora(
         boughs.append(&built.boughs, place);
         sprays.append(&built.sprays, place);
     }
-    let lit = leaf.material;
+    // Only the near trees get smooth edges: alpha-to-coverage also thickens a cut-out with
+    // distance, which these atlases' own mips already do, so further away it would double up.
+    let lit = leaf.material.with_alpha_to_coverage(true);
     for [wood, boughs, sprays] in groves.into_values() {
         add_batch(scene, wood, bark, "near-wood", true);
         add_batch(scene, boughs, lit, "near-boughs", true);
@@ -305,7 +306,6 @@ pub(super) fn add_flora(
                 Detail::Mid,
                 BarkUv::Cell(leaf.cell(4, bark_row)),
                 &leaf,
-                Vec3::ZERO,
             ));
             instanced(scene, mesh, leaf.material, plants, "mid-trees", false);
         }
@@ -330,7 +330,7 @@ fn add_distant(
     ctx: &mut BuildCtx<'_>,
     distant: &[Vec<Plant>; 4],
 ) -> BuildResult<()> {
-    let far = veg::atlas(scene, ctx, "veg_far_atlas", (1, 1), 0.0)?;
+    let far = veg::atlas(scene, ctx, "veg_far_atlas", (1, 1), 0.0, 0.25)?;
     for (kind, plants) in distant.iter().enumerate() {
         let (left, width) = FAR_CELLS[kind];
         let uv = [
@@ -423,7 +423,6 @@ fn add_bushes(scene: &mut Scene, clear: &KeepClear<'_>, camera: &Field, leaf: &A
             Detail::Shrub,
             BarkUv::Cell(leaf.cell(4, 0)),
             leaf,
-            Vec3::ZERO,
         ));
         instanced(scene, mesh, leaf.material, plants, "thorn", false);
     }

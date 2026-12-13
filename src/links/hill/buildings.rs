@@ -78,6 +78,8 @@ impl Shared {
         let material = StandardMaterial::new([0.75, 0.8, 0.7], 0.0, 0.9)
             .with_albedo_map(register(scene, &leaves))
             .with_alpha_cutoff(0.4)
+            .with_alpha_to_coverage(true)
+            .with_translucency(0.45, super::veg::LEAF_GLOW)
             .with_double_sided(true);
         add_batch(scene, shared.ivy, material, "ivy", true);
         Ok(())

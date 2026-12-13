@@ -1,10 +1,11 @@
 //! What every plant on the hill is made of: the leaf and meadow atlases, cards cut from them,
 //! and instancing.
 //!
-//! The engine has no alpha-to-coverage: a cut-out texture is either there or not, and the
-//! mip-maps the renderer would make for it average its alpha away, so a tree thins to nothing
-//! with distance. The atlases here are loaded with a mip chain of their own, each level's alpha
-//! rescaled until as much of it passes the cut-off as in the full-size image.
+//! The mip-maps the renderer would make for a cut-out texture average its alpha away, so a tree
+//! thins to nothing with distance. The atlases here are loaded with a mip chain of their own,
+//! each level's alpha rescaled until as much of it passes the cut-off as in the full-size image.
+//! The engine's alpha-to-coverage keeps distant cut-outs dense in the same way, so on top of
+//! these mips it would thicken them twice: only the near trees use it, for their edges.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -14,6 +15,9 @@ use relic::prelude::*;
 
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
+
+/// The yellow-green of sunlight through a leaf (sRGB).
+pub(super) const LEAF_GLOW: u32 = 0xc4dc6a;
 
 /// The alpha below which a card is cut away.
 pub(super) const CUTOFF: f32 = 0.42;
@@ -153,14 +157,16 @@ pub(super) fn mipped(
     Ok(texture)
 }
 
-/// Loads an atlas of `cols` by `rows` cells. `glow` is how much light the leaves let through:
-/// it keeps foliage in shadow from going black.
+/// Loads an atlas of `cols` by `rows` cells. `glow` is a little of the picture's own light, which
+/// keeps foliage in shadow from going black; `through` is how much of the light behind a leaf
+/// crosses it (thin-surface translucency), which makes leaves against the low sun glow.
 pub(super) fn atlas(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
     file: &str,
     (cols, rows): (u32, u32),
     glow: f32,
+    through: f32,
 ) -> BuildResult<Atlas> {
     // Deep enough that a 512 px cell is still its own 8 px at the last level.
     let wrap = if rows == 1 && cols == 1 {
@@ -172,7 +178,8 @@ pub(super) fn atlas(
     let id = register(scene, &texture);
     let mut material = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
         .with_albedo_map(id)
-        .with_alpha_cutoff(CUTOFF);
+        .with_alpha_cutoff(CUTOFF)
+        .with_translucency(through, LEAF_GLOW);
     material.rim = 0.0;
     if glow > 0.0 {
         material = material.with_emissive_map(id).with_emissive(glow);

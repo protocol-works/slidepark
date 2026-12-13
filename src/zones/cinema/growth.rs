@@ -32,6 +32,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             .with_roughness(0.75)
             .with_albedo_map(map)
             .with_alpha_cutoff(0.45)
+            .with_alpha_to_coverage(true)
+            .with_translucency(0.45, 0xc4dc6a)
             .with_double_sided(true)
     };
 

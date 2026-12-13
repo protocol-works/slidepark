@@ -261,6 +261,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let pad_material = StandardMaterial::from_hex(0xe6ead2)
         .with_albedo_map(pad_map)
         .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true)
+        .with_translucency(0.2, super::flora::LEAF_GLOW)
         .with_roughness(0.38)
         .with_emissive_map(pad_map)
         .with_emissive(0.08)
@@ -268,6 +270,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     gh.add_probe_lit("lily-pads", pads.finish(), pad_material, false);
     let petal = StandardMaterial::from_hex(0xf3e3e6)
         .with_roughness(0.55)
+        .with_translucency(0.4, 0xfff0e8)
         .with_double_sided(true);
     gh.add_probe_lit("lily-flowers", petals.finish(), petal, false);
     let heart = StandardMaterial::from_hex(0xd9a520).with_roughness(0.7);
@@ -279,6 +282,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let weed_material = StandardMaterial::from_hex(0x8f9a6c)
         .with_albedo_map(weed_map)
         .with_alpha_cutoff(0.3)
+        .with_alpha_to_coverage(true)
         .with_roughness(0.55)
         .with_emissive_map(weed_map)
         .with_emissive(0.04);

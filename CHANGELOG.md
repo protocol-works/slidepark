@@ -44,4 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Render quality: Low, Balanced, High or Auto on the pause panel and `--quality` (`?quality=` in
   the browser). Auto picks a preset from the GPU and steps down while frames stay slow.
 
+### Changed
+
+- The greenhouse flood is real water instead of a mirror: faint ripples waver the reflection
+  of the ironwork, and the floor tiles and the pool's mosaic show through a green, silty body
+  that darkens with depth.
+- Leaves, grass, reeds, ivy and the cinema's torn screen let light through: backlit by the low
+  sun or the projector they glow yellow-green or warm white instead of going flat and dark.
+- Cut-out foliage, ivy, torn plaster, decals and the slides' broken panels have smooth edges at
+  High quality (alpha-to-coverage on the 4x MSAA target) instead of jagged ones.
+
 [Unreleased]: https://github.com/protocol-works/slidepark/commits/main

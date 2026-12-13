@@ -361,6 +361,7 @@ fn ceiling(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         .coffer
         .with_albedo_map(hole_albedo)
         .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true)
         .with_double_sided(true);
     holed.add(&mut set.scene, hole_material, "coffer-hole");
     for node in skin.add(&mut set.scene, set.mats.black, "ceiling-top") {

@@ -172,6 +172,8 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
         .with_roughness(0.8)
         .with_albedo_map(leaves)
         .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true)
+        .with_translucency(0.3, 0xe0b060)
         .with_double_sided(true);
     let mut rng = Rng::new(9);
     let leaf = |rng: &mut Rng, row: f32| {

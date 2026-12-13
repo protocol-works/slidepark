@@ -103,7 +103,8 @@ pub(super) fn material(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult
     let sheet = ctx.texture(scene, "ext_atlas_albedo.png", TexKind::Color)?;
     Ok(StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.86)
         .with_albedo_map(sheet)
-        .with_alpha_cutoff(0.5))
+        .with_alpha_cutoff(0.5)
+        .with_alpha_to_coverage(true))
 }
 
 /// The picture `swatch` on any quad, its corners given as bottom left, bottom right, top

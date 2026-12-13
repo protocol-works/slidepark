@@ -157,7 +157,7 @@ pub(super) fn add_meadow(
     clear: &KeepClear<'_>,
     hour: &Hour,
 ) -> BuildResult<()> {
-    let atlas = veg::atlas(scene, ctx, "veg_meadow_atlas", (4, 2), 0.14)?;
+    let atlas = veg::atlas(scene, ctx, "veg_meadow_atlas", (4, 2), 0.14, 0.4)?;
     let camera = clear.camera_field();
     let (west, east, north, south) = terrain::BOUNDS;
     let mut plants: [[Vec<Plant>; Tuft::ALL.len()]; 2] = Default::default();

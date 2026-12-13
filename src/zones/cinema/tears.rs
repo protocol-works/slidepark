@@ -102,6 +102,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             .with_emissive_map(map)
             .with_emissive(0.0)
             .with_alpha_cutoff(0.5)
+            .with_alpha_to_coverage(true)
+            .with_translucency(0.3, 0xfff2e0)
             .with_double_sided(true),
         "screen-flaps",
     );

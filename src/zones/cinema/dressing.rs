@@ -199,6 +199,7 @@ fn decals(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             .with_rim(0.0)
             .with_albedo_map(map)
             .with_alpha_cutoff(cutoff)
+            .with_alpha_to_coverage(true)
     };
     // Rot: bare floor showing through the carpet.
     let rot_map = ctx.texture(&mut set.scene, "rot_albedo.png", TexKind::Color)?;

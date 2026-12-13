@@ -122,10 +122,13 @@ impl Vines {
     /// Adds the strands to the scene.
     pub(super) fn finish(self, gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         let map = gh.ctx.texture(&mut gh.scene, "ivy.png", TexKind::Color)?;
-        // The leaves glow a little in their own green: thin leaves with the sun behind them.
+        // Thin leaves let the sun behind them through, and glow a little in their own green
+        // where the irradiance volume gives them little.
         let material = StandardMaterial::from_hex(0xe8f4d4)
             .with_albedo_map(map)
             .with_alpha_cutoff(0.4)
+            .with_alpha_to_coverage(true)
+            .with_translucency(0.45, super::flora::LEAF_GLOW)
             .with_roughness(0.6)
             .with_emissive_map(map)
             .with_emissive(0.1)

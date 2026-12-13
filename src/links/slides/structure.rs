@@ -322,6 +322,8 @@ impl Frames {
             let ivy = StandardMaterial::new([0.75, 0.85, 0.6], 0.0, 0.9)
                 .with_albedo_map(leaves)
                 .with_alpha_cutoff(0.4)
+                .with_alpha_to_coverage(true)
+                .with_translucency(0.45, 0xc4dc6a)
                 .with_double_sided(true);
             add_batch(scene, self.ivy, ivy, "slide-ivy", false);
         }

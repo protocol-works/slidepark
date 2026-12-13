@@ -234,6 +234,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
             .with_roughness(0.7)
             .with_albedo_map(litter)
             .with_alpha_cutoff(0.5)
+            .with_alpha_to_coverage(true)
             .with_double_sided(true),
         "tube-leaves",
     );
