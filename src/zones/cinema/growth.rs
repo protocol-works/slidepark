@@ -39,7 +39,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let ivy_map = ctx.texture(&mut set.scene, "ivy_albedo.png", TexKind::Color)?;
     let mut ivy = Kit::new();
     for k in 0..9 {
-        let a = k as f32 / 9.0 * TAU + shash(k, 150) * 0.3;
+        // Only on the rim away from the sun, so the shaft comes down clear of it.
+        let a = 2.2 + k as f32 / 9.0 * 2.9 + shash(k, 150) * 0.2;
         let r = 0.72 + hash(k, 151) * 0.25;
         let at = Vec3::new(HOLE.x + a.cos() * r, CEIL + 0.25, HOLE.z + a.sin() * r);
         let h = 1.6 + hash(k, 152) * 2.2;
@@ -61,6 +62,11 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         leaf(ivy_map, 0x8c9478).with_emissive_map(ivy_map),
         "ivy",
     );
+    for node in nodes.iter().copied() {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+    }
     set.glow(nodes.iter().copied(), 0.3);
     set.probe_lit.extend(nodes);
 

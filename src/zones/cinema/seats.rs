@@ -113,6 +113,37 @@ fn cushion_mesh() -> MeshData {
     kit.into_meshes().remove(0)
 }
 
+/// Dust lying along the top of a back, where the light catches it.
+fn dust_mesh() -> MeshData {
+    sheet(14, 2, |u, v| {
+        let x = (u * 2.0 - 1.0) * 0.215;
+        let t = ((1.0 - x.abs() / 0.235) / 0.4).clamp(0.0, 1.0).cbrt();
+        let y = 0.58 * (0.6 + 0.4 * t.min(1.0)) + 0.003;
+        (Vec3::new(x, y, 0.055 - v * 0.08), [u * 0.4, v * 0.1])
+    })
+}
+
+/// How much of the room's light reaches a seat: most by the screen and under the roof hole,
+/// least under the balcony.
+fn reach(at: Vec3) -> f32 {
+    let depth = ((at.z + 3.3) / 11.0).clamp(0.0, 1.0);
+    let (dx, dz) = (at.x - super::SUN_TARGET.x, at.z - super::SUN_TARGET.z);
+    let pool = (-(dx * dx + dz * dz) / 7.0).exp();
+    (1.0 - 0.5 * depth + 0.45 * pool).min(1.25)
+}
+
+/// Whole blocks that came off the floor together, as `(row, side, angle)`: positive angles
+/// lie back on the row behind, negative ones pitched forward.
+const TOPPLED: [(u32, f32, f32); 5] = [
+    (6, 1.0, 1.25),
+    (9, -1.0, -1.2),
+    (2, -1.0, 0.6),
+    (10, 1.0, 1.3),
+    (4, 1.0, -0.95),
+];
+/// Blocks unbolted and carried off: their seats are on the piles.
+const CLEARED: [(u32, f32); 5] = [(1, 1.0), (11, -1.0), (7, 1.0), (11, 1.0), (8, -1.0)];
+
 fn standard_mesh() -> MeshData {
     // The iron end between two seats, at the seat's left edge: a stepped panel on a foot,
     // a stay up the back and a rounded armrest.
@@ -146,6 +177,9 @@ pub(super) fn build(set: &mut Set) {
     let mut rips = Vec::new();
     let mut stuffing = Vec::new();
     let mut tints = Vec::new();
+    let mut back_tints = Vec::new();
+    let mut iron_tints = Vec::new();
+    let mut dust = Vec::new();
     let mut occluders = Kit::new();
 
     let place =
@@ -156,6 +190,26 @@ pub(super) fn build(set: &mut Set) {
             let block = r * 2 + u32::from(side > 0.0);
             let x_of = |i: u32| side * (BLOCK_X + PITCH * (i as f32 + 0.5));
             let mut present = [false; PER_BLOCK as usize];
+            if !upstairs && CLEARED.contains(&(r, side)) {
+                // Only a few standards were left standing.
+                for i in [0, 3, 4, 9] {
+                    let edge = side * (BLOCK_X + PITCH * i as f32);
+                    standards.push(Mat4::from_translation(Vec3::new(edge + PITCH * 0.5, y, z)));
+                    iron_tints.push(reach(Vec3::new(edge, y, z)));
+                }
+                continue;
+            }
+            let angle = TOPPLED
+                .iter()
+                .find(|t| !upstairs && t.0 == r && t.1 == side)
+                .map_or(0.0, |t| t.2);
+            let foot = Vec3::new(side * 3.2, y, z + if angle > 0.0 { 0.26 } else { -0.2 });
+            let fell = Mat4::from_translation(foot)
+                * Mat4::from_quat(
+                    Quat::from_rotation_y(angle * 0.07) * Quat::from_rotation_x(angle),
+                )
+                * Mat4::from_translation(-foot);
+            let toppled = angle != 0.0;
             for i in 0..PER_BLOCK {
                 let id = block * 16 + i;
                 let base = Vec3::new(x_of(i), y, z + shash(id, 1) * 0.012);
@@ -163,7 +217,7 @@ pub(super) fn build(set: &mut Set) {
                 let hit =
                     !upstairs && (base.x - FALL.x).abs() < 1.5 && (base.z - FALL.y).abs() < 1.4;
                 // Seats went missing a few at a time, and whole runs have been ripped out.
-                let stripped = !upstairs && hash(block * 16 + i / 3, 30) < 0.13;
+                let stripped = !upstairs && !toppled && hash(block * 16 + i / 3, 30) < 0.13;
                 let gone = hash(id, 2)
                     < if hit {
                         0.45
@@ -177,30 +231,36 @@ pub(super) fn build(set: &mut Set) {
                 }
                 present[i as usize] = true;
                 // A run whose floor bolts let go lies back against the row behind.
-                let felled = !upstairs && hash(block * 16 + (i + 1) / 4, 31) < 0.1;
+                let felled = !upstairs && !toppled && hash(block * 16 + (i + 1) / 4, 31) < 0.1;
                 let wreck = felled || hash(id, 3) < if hit { 0.5 } else { 0.07 };
                 let lean = if felled {
                     RECLINE + 0.62 + hash(id, 4) * 0.12
                 } else if wreck {
                     RECLINE + 0.3 + hash(id, 4) * 0.9
                 } else {
-                    RECLINE + shash(id, 4) * 0.07
+                    RECLINE + shash(id, 4) * 0.13
                 };
                 let twist = if wreck {
                     shash(id, 5) * 0.12
                 } else {
-                    shash(id, 5) * 0.045
+                    shash(id, 5) * 0.08
                 };
                 // Some backs were unbolted and carried off; some upholstery has split and
                 // let its horsehair out.
-                let back = place(
-                    base,
-                    BACK_PIVOT,
-                    Quat::from_rotation_x(lean) * Quat::from_rotation_z(twist),
-                );
+                let light = reach(base);
+                let back = fell
+                    * place(
+                        base,
+                        BACK_PIVOT,
+                        Quat::from_rotation_x(lean) * Quat::from_rotation_z(twist),
+                    );
                 let back_gone = !wreck && hash(id, 40) < 0.11;
                 if !back_gone {
                     backs.push(back);
+                    back_tints.push(light);
+                    if hash(id, 47) < 0.85 {
+                        dust.push((back, light));
+                    }
                     if hash(id, 42) < 0.1 {
                         let at = Vec3::new(shash(id, 43) * 0.1, 0.14 + hash(id, 44) * 0.2, -0.047);
                         let turn = Quat::from_rotation_z(shash(id, 45) * 0.6);
@@ -222,16 +282,18 @@ pub(super) fn build(set: &mut Set) {
                 if hash(id, 41) < 0.09 {
                     continue;
                 }
-                cushions.push(place(
-                    base,
-                    SEAT_PIVOT,
-                    Quat::from_rotation_x(tip) * Quat::from_rotation_z(shash(id, 8) * 0.02),
-                ));
+                cushions.push(
+                    fell * place(
+                        base,
+                        SEAT_PIVOT,
+                        Quat::from_rotation_x(tip) * Quat::from_rotation_z(shash(id, 8) * 0.02),
+                    ),
+                );
                 // Sun-bleached, dusty or still dark, seat by seat.
-                let fade = 0.5 + 0.62 * hash(id, 9);
-                let dust = hash(id, 10).powi(2) * 0.8;
+                let fade = (0.42 + 0.7 * hash(id, 9)) * light;
+                let dust = hash(id, 10).powf(1.5);
                 tints.push([fade, fade * (0.9 + 0.75 * dust), fade * (0.9 + 0.6 * dust)]);
-                if !wreck {
+                if !wreck && !toppled {
                     occluders.cuboid_rot(
                         base + BACK_PIVOT
                             + Quat::from_rotation_x(lean) * Vec3::new(0.0, 0.29, 0.045),
@@ -247,8 +309,9 @@ pub(super) fn build(set: &mut Set) {
                 let right = i < PER_BLOCK && present[i as usize];
                 if left || right || hash(block * 16 + i, 11) < 0.6 {
                     let edge = side * (BLOCK_X + PITCH * i as f32);
-                    let at = Mat4::from_translation(Vec3::new(edge + PITCH * 0.5, y, z));
+                    let at = fell * Mat4::from_translation(Vec3::new(edge + PITCH * 0.5, y, z));
                     standards.push(at);
+                    iron_tints.push(reach(Vec3::new(edge, y, z)));
                     if hash(block * 16 + i, 46) < 0.76 {
                         arms.push(at);
                     }
@@ -281,6 +344,52 @@ pub(super) fn build(set: &mut Set) {
         Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-1.52),
         Vec3::new(-0.3, floor_y(-0.4) + 0.06, -0.4),
     ));
+    back_tints.push(0.9);
+    // The seats from the cleared blocks, stacked where the strippers left them.
+    for (p, (centre, count)) in [
+        (Vec3::new(6.3, floor_y(-0.6), -0.6), 13_u32),
+        (Vec3::new(5.7, super::RISE, 9.7), 6),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for k in 0..count {
+            let id = 900 + p as u32 * 40 + k;
+            let at = centre
+                + Vec3::new(
+                    shash(id, 70) * 0.5,
+                    0.1 + 0.11 * (k / 2) as f32 + hash(id, 72) * 0.05,
+                    shash(id, 71) * 0.4,
+                );
+            let flat = Quat::from_rotation_y(shash(id, 73) * 0.9)
+                * Quat::from_rotation_x(-1.45 + shash(id, 74) * 0.35)
+                * Quat::from_rotation_z(shash(id, 75) * 0.2);
+            let light = reach(at) * 0.9;
+            let m = Mat4::from_rotation_translation(flat, at);
+            backs.push(m);
+            back_tints.push(light);
+            if k % 2 == 0 {
+                cushions.push(Mat4::from_rotation_translation(
+                    Quat::from_rotation_y(hash(id, 76) * 6.0)
+                        * Quat::from_rotation_x(shash(id, 77) * 0.5),
+                    at + Vec3::new(shash(id, 78) * 0.5, 0.12, 0.45 + shash(id, 79) * 0.2),
+                ));
+                tints.push([light * 0.8, light * 0.72, light * 0.7]);
+            }
+            if k % 3 == 0 {
+                standards.push(Mat4::from_rotation_translation(
+                    Quat::from_rotation_y(shash(id, 80) * 2.0)
+                        * Quat::from_rotation_z(1.45 + shash(id, 81) * 0.2),
+                    at + Vec3::new(shash(id, 82) * 0.6, 0.25, -0.5),
+                ));
+                iron_tints.push(light);
+            }
+        }
+        set.colliders.push(Collider::aabb(
+            centre + Vec3::new(-0.7, -0.3, -0.75),
+            centre + Vec3::new(0.7, 0.9, 0.85),
+        ));
+    }
 
     let velvet = set.mats.velvet;
     let shell = set.mats.wood.with_color_hex(0xa8947e);
@@ -297,9 +406,9 @@ pub(super) fn build(set: &mut Set) {
     for (i, tint) in tints.iter().enumerate() {
         cushion_i.set_color_at(i, *tint);
     }
-    for i in 0..backs.len() {
-        let fade = 0.52 + 0.6 * hash(i as u32, 12);
-        let dust = hash(i as u32, 13).powi(2) * 0.8;
+    for (i, light) in back_tints.iter().enumerate() {
+        let fade = (0.42 + 0.7 * hash(i as u32, 12)) * light;
+        let dust = hash(i as u32, 13).powf(1.5);
         back_mesh_i.set_color_at(
             i,
             [fade, fade * (0.9 + 0.75 * dust), fade * (0.9 + 0.6 * dust)],
@@ -307,14 +416,32 @@ pub(super) fn build(set: &mut Set) {
     }
     set.scene.add_instanced_mesh(back_mesh_i);
     set.scene.add_instanced_mesh(cushion_i);
-    set.scene.add_instanced_mesh(
+    let mut shells =
         InstancedMesh::from_matrices(Geometry::custom(shell_mesh()), shell, backs.iter().copied())
-            .with_name("seat-shells"),
-    );
-    set.scene.add_instanced_mesh(
+            .with_name("seat-shells");
+    for (i, light) in back_tints.iter().enumerate() {
+        shells.set_color_at(i, [*light; 3]);
+    }
+    set.scene.add_instanced_mesh(shells);
+    let mut irons =
         InstancedMesh::from_matrices(Geometry::custom(standard_mesh()), iron, standards)
-            .with_name("seat-standards"),
-    );
+            .with_name("seat-standards");
+    for (i, light) in iron_tints.iter().enumerate() {
+        irons.set_color_at(i, [*light; 3]);
+    }
+    set.scene.add_instanced_mesh(irons);
+    set.scene.add_instanced_mesh({
+        let mut caps = InstancedMesh::from_matrices(
+            Geometry::custom(dust_mesh()),
+            super::plain(0x4e4840, 1.0).with_double_sided(true),
+            dust.iter().map(|d| d.0),
+        )
+        .with_name("seat-dust");
+        for (i, d) in dust.iter().enumerate() {
+            caps.set_color_at(i, [d.1; 3]);
+        }
+        caps
+    });
     set.scene.add_instanced_mesh(
         InstancedMesh::from_matrices(Geometry::custom(armrest_mesh()), shell, arms)
             .with_name("seat-armrests"),

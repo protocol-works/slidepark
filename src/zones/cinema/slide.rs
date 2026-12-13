@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::meshkit::{Kit, TubeSkin, hash, pipe, shash, sheet, tube};
+use super::meshkit::{Kit, TubeSkin, bolts, hash, pipe, shash, sheet, tube};
 use super::stage::{TUBE_RADIUS, tube_point};
 use super::{HW, OPEN, STAGE_Y, Set, Z_PROS, plain};
 use crate::zone::{BuildCtx, BuildResult, Collider};
@@ -15,7 +15,7 @@ use crate::zone::{BuildCtx, BuildResult, Collider};
 pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     const SECTIONS: u32 = 5;
     const TEAL: u32 = 0x5f9e96;
-    let skin = TubeSkin::load(&mut set.scene, ctx)?;
+    let skin = TubeSkin::load(&mut set.scene, ctx, "teal")?;
     let length: f32 = (0..40)
         .map(|k| (tube_point((k + 1) as f32 / 40.0) - tube_point(k as f32 / 40.0)).length())
         .sum::<f32>()
@@ -30,10 +30,9 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         set.add_probe_lit(
             Mesh::new(
                 Geometry::custom(pipe(&points, TUBE_RADIUS, 48)),
-                skin.wall(TEAL, i, length),
+                skin.wall(0xa8d4cc, i, length, 0.95),
             )
-            .with_name("teal-slide")
-            .with_cast_shadow(false),
+            .with_name("teal-slide"),
         );
         // A pair of bolted flanges at each joint, and a stiffening rib mid-section.
         for (t, fat) in [(t1, 0.05), (t1 - 0.012, 0.05), ((t0 + t1) * 0.5, 0.028)] {
@@ -45,6 +44,15 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
                 true,
             );
         }
+        let at = tube_point(t1 - 0.006);
+        let tangent = (tube_point((t1 + 0.01).min(1.0)) - tube_point(t1 - 0.02)).normalize();
+        bolts(
+            &mut steel,
+            at,
+            Quat::from_rotation_arc(Vec3::Z, tangent),
+            TUBE_RADIUS + 0.075,
+            18,
+        );
     }
     for node in flanges.add(&mut set.scene, skin.painted(TEAL), "slide-flanges") {
         set.probe_lit.push(node);

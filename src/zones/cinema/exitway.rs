@@ -1,6 +1,6 @@
 //! The side exit: the doorway and its lobby, the coral slide mouth and the EXIT sign.
 
-use super::meshkit::{Kit, TubeSkin, pipe, tube};
+use super::meshkit::{Kit, TubeSkin, bolts, pipe, tube};
 use super::shell::DOOR;
 use super::stage::TUBE_RADIUS;
 use super::{DOOR_Z, HW, Set, plain};
@@ -177,11 +177,10 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     ));
 
     // The coral slide: its lip just inside the doorway, then away through the lobby wall and
-    // down the hill. Out there the low sun is on it, so the far sections glow through their
-    // dirt while the near ones are lit only by the room.
+    // down the hill. Nothing lights it but the room, so it goes dark a few metres in.
     let mouth = c(-HW - 0.25, 1.0, DOOR_Z);
     const CORAL: u32 = 0xe07a5f;
-    let skin = TubeSkin::load(&mut set.scene, ctx)?;
+    let skin = TubeSkin::load(&mut set.scene, ctx, "coral")?;
     let run = |s: f32| {
         let d = (s - 2.3).max(0.0);
         mouth + Vec3::new(-s, -0.09 * d * d, -0.07 * d * d)
@@ -189,18 +188,20 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let facing = |s: f32| Quat::from_rotation_arc(Vec3::Z, (run(s + 0.05) - run(s)).normalize());
     let mut steel = Kit::new();
     let mut flanges = Kit::new();
-    for (i, glow) in [0.0_f32, 0.07, 0.24, 0.36].into_iter().enumerate() {
-        let s0 = i as f32 * 2.0;
-        let points: Vec<Vec3> = (0..=10).map(|k| run(s0 + k as f32 / 5.0)).collect();
-        let node = set.add_probe_lit(
+    for i in 0..8 {
+        let s0 = i as f32;
+        let points: Vec<Vec3> = (0..=6).map(|k| run(s0 + k as f32 / 6.0)).collect();
+        let shade = 0.4 * (-0.4 * s0).exp();
+        set.add_probe_lit(
             Mesh::new(
                 Geometry::custom(pipe(&points, TUBE_RADIUS, 56)),
-                skin.wall(CORAL, i as u32 + 7, 2.0),
+                skin.wall(0xd8c0b8, i / 2 + 7, 2.0, shade),
             )
-            .with_name("coral-slide")
-            .with_cast_shadow(false),
+            .with_name("coral-slide"),
         );
-        set.glow([node], glow);
+        if i % 2 == 1 {
+            continue;
+        }
         for (s, fat) in [(s0, 0.05), (s0 + 0.06, 0.05), (s0 + 1.0, 0.028)] {
             flanges.append(
                 &relic::core::torus_mesh(TUBE_RADIUS + fat * 0.8, fat, 10, 72),
@@ -213,6 +214,13 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             &relic::core::torus_mesh(TUBE_RADIUS - 0.008, 0.014, 6, 72),
             Mat4::from_rotation_translation(facing(s0), run(s0 + 0.03)),
             true,
+        );
+        bolts(
+            &mut steel,
+            run(s0 + 0.03),
+            facing(s0),
+            TUBE_RADIUS + 0.075,
+            18,
         );
     }
     for node in flanges.add(&mut set.scene, skin.painted(CORAL), "coral-flanges") {
@@ -252,16 +260,25 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         "coral-steel",
     );
     set.probe_lit.extend(nodes);
-    // The glow from the lit far end spills back into the lobby.
+    // One bulkhead lamp in the lobby ceiling still works.
+    let lamp = c(depth - 0.9, top - 0.06, DOOR_Z + 0.5);
+    let mut bulkhead = Kit::new();
+    bulkhead.drum(lamp - Vec3::Y * 0.07, 0.1, 0.13, 0.07, 16);
+    let nodes = bulkhead.add(
+        &mut set.scene,
+        StandardMaterial::emissive_hex(0xffd9a6, 0.0).with_rim(0.0),
+        "lobby-lamp",
+    );
+    for node in nodes.iter().copied() {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+    }
+    set.glow(nodes.iter().copied(), 3.0);
+    set.probe_lit.extend(nodes);
     set.baked
         .points
-        .push(PointLight::new(run(1.6), 0xff9068, 1.3, 4.5));
-    set.baked.points.push(PointLight::new(
-        mouth + Vec3::new(0.55, 0.5, 0.0),
-        0xff8c62,
-        1.6,
-        6.0,
-    ));
+        .push(PointLight::new(lamp - Vec3::Y * 0.3, 0xffd0a0, 1.5, 5.0));
     set.colliders.extend([
         Collider::aabb(c(back - 2.0, -0.5, l0), c(-HW - 1.3, 3.0, l1)),
         Collider::aabb(c(back, -0.5, l0 - 0.5), c(-HW, 3.0, z0)),
@@ -302,8 +319,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     set.probe_lit.extend(nodes);
     set.baked.points.push(PointLight::new(
         c(-HW + 0.5, 2.5, DOOR_Z),
-        0xff4a30,
-        0.5,
+        0xff8060,
+        0.3,
         3.5,
     ));
     Ok(())

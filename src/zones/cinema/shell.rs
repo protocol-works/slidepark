@@ -496,11 +496,16 @@ fn ceiling(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         }
         timber.span(c(x, CEIL + 0.085, lo.z), c(x + 0.04, CEIL + 0.1, hi.z));
     }
-    timber.add(
+    // The joists throw no shadow of their own: the shaft below is the shape of the hole.
+    for node in timber.add(
         &mut set.scene,
         set.mats.wood.with_color_hex(0x8a7a66),
         "roof-timber",
-    );
+    ) {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+    }
 
     // The sky through the broken roof, up the line of the sun. Its light is a baked panel.
     let up_sun = (HOLE - super::SUN_TARGET).normalize();

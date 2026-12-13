@@ -18,6 +18,8 @@ mod seats;
 mod shell;
 mod slide;
 mod stage;
+mod tears;
+mod wreckage;
 
 use relic::prelude::*;
 
@@ -198,8 +200,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         concrete: material(ctx, &mut scene, "concrete", 2.2)?.with_color_hex(0xa09a94),
         carpet: material(ctx, &mut scene, "carpet", 1.6)?.with_color_hex(0xa89c90),
         velvet: material(ctx, &mut scene, "velvet", 0.5)?
-            .with_color_hex(0x9a7870)
-            .with_sheen(0.22, 0.5, 0xb05a50),
+            .with_color_hex(0x8c7068)
+            .with_roughness(1.0)
+            .with_sheen(0.3, 0.55, 0xa85a50),
         curtain: material(ctx, &mut scene, "curtain", 2.0)?
             .with_double_sided(true)
             .with_sheen(0.35, 0.5, 0xc06858),
@@ -225,7 +228,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     shell::build(&mut set, ctx)?;
     let image = stage::build(&mut set, ctx)?;
+    tears::build(&mut set, ctx)?;
     seats::build(&mut set);
+    wreckage::build(&mut set);
     let lens = dressing::build(&mut set, ctx)?;
     decay::build(&mut set, ctx)?;
     growth::build(&mut set, ctx)?;
@@ -241,8 +246,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     );
     let sun_dir = (SUN_TARGET - HOLE).normalize();
     let sun = set.scene.add_spot_light(
-        SpotLight::new(HOLE - sun_dir * 9.0, sun_dir, 0xffb866, 0.0, 45.0, 0.125)
-            .with_angles(0.105, 0.125)
+        SpotLight::new(HOLE - sun_dir * 9.0, sun_dir, 0xffb866, 0.0, 45.0, 0.056)
+            .with_angles(0.04, 0.056)
             .with_cast_shadow(true),
     );
     // The screen's glow on the front rows, and the sun patch's on the stalls around it.
@@ -250,29 +255,21 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         SCREEN + Vec3::Z * 0.1,
         SCREEN + Vec3::Z * 4.0,
         0xd8d4cc,
-        1.5,
+        1.9,
         6.6,
         3.6,
     ));
     // What little daylight the roof void and the cracked ceiling let down: a cool, even fill
     // that keeps the stalls readable.
     set.baked.rects.push(
-        RectAreaLight::new(Vec3::new(0.0, 7.6, 0.5), 0x9eaccc, 1.2, 10.0, 13.0)
+        RectAreaLight::new(Vec3::new(0.0, 7.6, 0.5), 0x9eaccc, 1.0, 10.0, 13.0)
             .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
     );
-    set.baked.rects.push(
-        RectAreaLight::new(SUN_TARGET + Vec3::Y * 0.75, 0xffac5a, 2.4, 2.4, 2.2)
-            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-    );
-
-    // The lamps under the balcony front throw a little light down the backs of the rows.
-    set.baked.rects.push(RectAreaLight::look_at(
-        Vec3::new(0.0, BALCONY.1 - 0.1, BALCONY.0 - 0.3),
-        Vec3::new(0.0, 0.6, 0.5),
-        0xffc890,
-        5.0,
+    set.baked.points.push(PointLight::new(
+        SUN_TARGET + Vec3::Y * 1.0,
+        0xffac5a,
+        2.6,
         9.0,
-        0.5,
     ));
 
     let Set {
@@ -292,11 +289,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut zone = Zone::new(scene, arrival, Exit::new(mouth, Vec3::NEG_X, 0.0));
     zone.colliders = colliders;
     zone.baked = baked;
-    zone.bake = BakeSpec::default().with_texels_per_unit(13.0).with_volume(
+    zone.bake = BakeSpec::default().with_texels_per_unit(6.5).with_volume(
         Vec3::new(-HW + 0.5, 1.62, Z_STAGE_BACK + 0.6),
         Vec3::new(HW - 0.5, CEIL - 0.5, Z_BOOTH - 0.4),
     );
-    zone.bake.probe_spacing = 1.3;
+    zone.bake.probe_spacing = 1.5;
     zone.bake.probe_lit = probe_lit;
 
     zone.post = look::base()
@@ -309,7 +306,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         )
         .with_light_shafts(
             LightShaftConfig::new()
-                .with_intensity(0.3)
+                .with_intensity(0.21)
                 .with_density(0.03)
                 .with_max_distance(34.0)
                 .with_steps(48)
@@ -320,9 +317,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         image,
         lens,
         spot,
-        spot_intensity: 230.0,
+        spot_intensity: 270.0,
         sun,
-        sun_intensity: 1500.0,
+        sun_intensity: 1150.0,
         image_glow: 1.9,
         lens_glow: 40.0,
         glows,
@@ -352,10 +349,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_fov(50.0),
         Shot::new(
             "proscenium",
-            Vec3::new(-0.1, floor_y(-1.6) + 1.64, -1.6),
-            Vec3::new(1.3, 3.5, -9.5),
+            Vec3::new(-3.3, 1.62, -4.4),
+            Vec3::new(2.2, 3.6, -9.6),
         )
-        .with_fov(70.0),
+        .with_fov(68.0),
         Shot::new(
             "sun-shaft",
             Vec3::new(0.35, floor_y(4.3) + 1.64, 4.3),
@@ -364,10 +361,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_fov(66.0),
         Shot::new(
             "exit",
-            Vec3::new(-2.6, 1.6, -4.9),
-            Vec3::new(-7.2, 1.35, DOOR_Z),
+            Vec3::new(-3.9, 1.62, -4.3),
+            Vec3::new(-7.3, 1.3, DOOR_Z - 0.1),
         )
-        .with_fov(56.0),
+        .with_fov(58.0),
         Shot::new(
             "arrival-tube",
             Vec3::new(-2.2, 1.55, -4.6),
@@ -386,10 +383,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::LookAt(Vec3::new(1.6, 3.4, 8.0)),
         Step::Shot("from-stage"),
         Step::WalkTo(Vec3::new(-4.2, 0.0, -4.85)),
-        Step::WalkTo(Vec3::new(0.0, 0.0, -4.8)),
-        Step::WalkTo(aisle(-1.6)),
-        Step::LookAt(Vec3::new(1.3, 3.5, -9.5)),
+        Step::WalkTo(Vec3::new(-3.3, 0.0, -4.4)),
+        Step::LookAt(Vec3::new(2.2, 3.6, -9.6)),
         Step::Shot("proscenium"),
+        Step::WalkTo(Vec3::new(0.0, 0.0, -4.8)),
         Step::WalkTo(aisle(4.3)),
         Step::LookAt(Vec3::new(-2.7, 1.9, 0.0)),
         Step::Shot("sun-shaft"),
@@ -400,8 +397,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(aisle(9.3)),
         Step::WalkTo(Vec3::new(-6.2, back_y, 9.2)),
         Step::WalkTo(Vec3::new(-6.2, 0.0, -4.1)),
-        Step::WalkTo(Vec3::new(-4.5, 0.0, -4.6)),
-        Step::LookAt(mouth + Vec3::Y * 0.35),
+        Step::WalkTo(Vec3::new(-3.9, 0.0, -4.3)),
+        Step::LookAt(Vec3::new(-7.3, 1.3, DOOR_Z - 0.1)),
         Step::Shot("exit"),
         Step::WalkTo(Vec3::new(-5.6, 0.0, -4.7)),
         Step::WalkTo(zone.exit.trigger_center),

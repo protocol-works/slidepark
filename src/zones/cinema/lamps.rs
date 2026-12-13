@@ -152,14 +152,12 @@ pub(super) fn aisle_lights(set: &mut Set) {
 
     // Cove lamps: a warm wash up the gilded steps and over the sunburst.
     let y = super::OPEN.1 + 1.05;
-    for (x, w) in [(-2.6_f32, 1.6_f32), (0.2, 2.2), (3.1, 0.9)] {
-        set.baked.rects.push(RectAreaLight::look_at(
-            Vec3::new(x, y - 0.05, Z_PROS + 0.2),
-            Vec3::new(x, y + 2.0, Z_PROS + 0.25),
+    for x in [-2.4_f32, 0.0, 2.2] {
+        set.baked.points.push(PointLight::new(
+            Vec3::new(x, y + 0.1, Z_PROS + 0.55),
             0xffb46a,
-            2.6,
-            w,
             0.3,
+            4.5,
         ));
     }
 
