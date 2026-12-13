@@ -69,6 +69,20 @@ A game controller (Xbox layout) works too: left stick walks (click it or hold LT
 stick looks, A uses (hold to turn a valve), B puts down, RT throws, X is the flashlight, Y jumps,
 Start pauses, View shows render statistics, D-pad up and down toggle puzzle hints and sound.
 
+On a phone or tablet, held sideways, the controls are on the screen:
+
+| Touch | Action |
+| --- | --- |
+| Left thumb, anywhere on the left half | a stick appears under it: walk, push past the ring to run |
+| Right thumb, on the right half | drag to look |
+| Use (bottom right, named for what it does) | pick up, fit, operate, ride (hold to turn a valve) |
+| Drop, Throw | put down or throw what you carry (shown only while carrying) |
+| Jump, Torch | jump; the flashlight |
+| Pause (top right) | the pause panel, with the quality buttons |
+
+Buttons that would do nothing are hidden. A key, a mouse click or the controller switches the HUD
+back to its keyboard or controller names.
+
 The pause panel sets the render quality: Low, Balanced, High, or Auto, which picks a preset from
 the GPU and lowers it while frames stay slow. `--quality low|balanced|high|auto` sets it from the
 start.
@@ -77,10 +91,11 @@ start.
 
 **[Play it at protocol-works.github.io/slidepark](https://protocol-works.github.io/slidepark/)**
 
-The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari on a computer). The
-page downloads about 215 MB the first time, with a loading bar, then plays as the window does.
-Click to start and capture the mouse; Esc releases it and pauses. `?quality=low` in the address
-sets the quality.
+The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari; on a phone, Chrome
+on Android or Safari on iOS 26 or later). The page downloads about 215 MB the first time, with a
+loading bar, then plays as the window does. Click to start and capture the mouse; Esc releases it
+and pauses. On a touchscreen, tap to start (the page also asks for the whole screen, where the
+browser allows it). `?quality=low` in the address sets the quality.
 
 ```bash
 ./scripts/web-build.sh out/web                    # the static site: page, wasm and assets

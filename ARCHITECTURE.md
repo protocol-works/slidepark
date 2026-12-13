@@ -155,7 +155,8 @@ or unknown one on Balanced, a software renderer or a small phone on Low. A gover
 frames of play in windows of 180: when 135 of them take longer than 1/36 s it steps down one
 preset, then waits 120 frames before judging again. Gaps over a quarter second (a hidden tab, a
 change of scene) are not counted, and it never steps up, so it cannot swing back and forth.
-Headless captures and tests use High, fixed.
+Headless captures and tests use High, fixed. A phone or tablet in the browser never starts
+above Balanced (Low with four cores or fewer, or four gigabytes or less), whatever its GPU.
 
 ## Look
 
@@ -200,6 +201,29 @@ and refreshes the HUD:
 The HUD is laid out on a fixed-height canvas scaled to the window, and its look borrows from
 1930s lido signage: cream lettering, teal enamel plates, thin brass rules. Its fonts are embedded
 in the binary.
+
+On small screens (`hud::Layout`) the canvas shrinks less than the window below 720 points tall,
+so a phone's type stays readable, and the pause panel turns into two columns below 600. Every
+edge element keeps clear of the safe area (`Cx::safe_area`: the notch, the rounded corners, the
+home bar). `Overlays.device` names the input last used, keyboard, pad or touch, and every glyph
+follows it: key caps, controller buttons, or enamel pills with the touch control's name. Held
+upright on a touchscreen, a card asks for the phone to be turned and play pauses behind it.
+
+### Touch input
+
+Rune delivers raw multi-touch: each finger has its own id, and an element's `on_touch` claims a
+finger for its whole life by returning `true` on its first event. Fingers on the scene go to
+`app/touch.rs`, a pure state machine (`TouchPad`): the first finger on the left half is the
+floating stick (its ring appears where the thumb lands and follows a thumb that drags far past
+it), a finger elsewhere is the look drag. The stick goes through the controller's radial dead
+zone and feeds `Controls::set_touch` beside the pad; a drag turns through the mouse's look path
+at `TOUCH_SENSITIVITY`. Each on-screen button (`hud/touch.rs`) claims its own finger, so the stick,
+a look drag and a held Use work at once. The title's tap stays on Rune's built-in press, which
+runs inside the browser's gesture, so sound and the screen wake lock can start from it. Touch
+never takes the pointer lock.
+
+The touch layer appears only once a finger is used, or when the window says its main pointer is
+a finger (`Cx::touch_controls`), so a desktop is unchanged.
 
 ## Audio
 
@@ -247,6 +271,13 @@ build and adds the page and the assets. What differs in the browser:
   one pip per scene, and what it is fetching or building. It lifts into the title.
 - **Sound** decodes from memory and opens on the first click or key, as browsers require.
   The controller is read through the browser's Gamepad API.
+- **Phones and tablets** (the page says `mobile`) render at most 1280 x 720 pixels before the
+  preset's scale (a computer: 1600 x 900), however dense the screen, and load every texture
+  halved by 2x2 averaging until it has no more than 512 x 512 texels (`assets/shrink.rs`). At
+  full size the park's textures decode to about 1.8 GB of pixels, which a mobile browser tab
+  cannot hold; halved they come to about 300 MB. The site ships one set of files, so nothing is
+  downloaded twice, and the shipped bakes still apply. `--mobile` loads textures the same way in
+  the window, to see what a phone sees.
 - **The mouse** is captured with Rune's declarative pointer lock (`Capture::Element`): a click
   on the scene, or on Resume, captures it, and the HUD asks for that click while play has no
   lock. The browser ends the lock on Esc, and the game pauses when it does.

@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prebaked (`--export-web`), a Rune loading screen that counts the real bytes of a download of
   about 215 MB, sound after the first click, and pointer lock. `.github/workflows/pages.yml`
   publishes it to GitHub Pages.
+- Phones and tablets in the browser: a floating stick under the left thumb, drag to look on the
+  right, thumb-sized Use, Drop, Throw, Jump, Torch and Pause buttons that show only when they do
+  something, tap to start, a pause panel that works by tap, touch names on every hint, a HUD
+  scaled for small screens that keeps clear of the notch, a card asking to turn the phone
+  sideways, full screen and a wake lock on the first tap, and smaller textures and fewer pixels
+  so the park fits a phone's memory and GPU. `--mobile` previews the texture path natively.
 - Render quality: Low, Balanced, High or Auto on the pause panel and `--quality` (`?quality=` in
   the browser). Auto picks a preset from the GPU and steps down while frames stay slow.
 
