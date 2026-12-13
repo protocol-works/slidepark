@@ -25,8 +25,8 @@ pub fn base() -> PostProcessConfig {
         .with_smaa(SmaaConfig::new())
         .with_film_grain(
             FilmGrainConfig::new()
-                .with_intensity(0.02)
-                .with_size_px(1.5),
+                .with_intensity(0.008)
+                .with_size_px(1.0),
         )
         .with_vignette(
             VignetteConfig::new()
