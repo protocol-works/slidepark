@@ -106,6 +106,7 @@ fn view(s: &Shell, cx: &mut Cx<Shell>) -> El {
 }
 
 fn on_focus(s: &mut Shell, focused: bool, tx: &mut Tx) {
+    s.focused = focused;
     if !focused {
         s.controls.release_all();
     }
@@ -134,7 +135,8 @@ pub fn app(shell: Shell) -> App<Shell> {
 }
 
 /// Opens the window and runs until it closes. `size` caps the pixels the scene renders at.
-/// Sound plays unless no audio device opens; `mute` starts it silenced (M toggles it).
+/// Sound plays unless no audio device opens; `mute` starts it silenced (M toggles it). A game
+/// controller is read when one is (or later gets) connected.
 pub fn run(
     game: Game,
     size: (u32, u32),
@@ -145,7 +147,10 @@ pub fn run(
     let audio = crate::audio::Audio::open(mute)
         .inspect_err(|e| eprintln!("no sound: {e}"))
         .ok();
-    app(Shell::play(game, size, auto_quit).with_audio(audio))
+    let shell = Shell::play(game, size, auto_quit)
+        .with_audio(audio)
+        .with_pad(crate::app::pad::Pad::open());
+    app(shell)
         .vsync(vsync)
         // Rune reads its own flags from the process arguments; slidepark's are already parsed.
         .args(Vec::new())

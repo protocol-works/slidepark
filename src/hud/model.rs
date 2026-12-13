@@ -57,6 +57,9 @@ pub struct Overlays {
     /// Labels on the puzzle things still waiting for the player are shown (H). Off by default,
     /// so the puzzles are found by looking; the prompt at the reticle always shows.
     pub hints: bool,
+    /// The game controller was used last: prompts, the title and the pause panel show its
+    /// buttons instead of keys.
+    pub pad: bool,
 }
 
 /// Everything that decides the HUD's structure.

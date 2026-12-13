@@ -13,6 +13,7 @@ use relic::prelude::{Camera, RenderStats, Scene, Vec3};
 use rune::{Key, KeyEvent, Mods, PointerButton, PointerMode, Tx};
 
 use crate::app::controls::{Controls, GameKey};
+use crate::app::pad::{self, Pad, PadLink};
 use crate::app::playthrough::{Playthrough, Tick};
 use crate::game::{Game, shot_camera};
 use crate::hud::model::{HudLive, HudModel, MARKERS, ModelTracker, Overlays, TargetLabel};
@@ -37,6 +38,9 @@ const MARKER_RANGE: f32 = 14.0;
 const MARKER_FADE: f32 = 4.0;
 /// Closer than this, in metres, the prompt speaks for the thing and its label steps back.
 const MARKER_NEAR: f32 = 2.6;
+/// Mouse travel in one frame, in points, that counts as switching back from the controller:
+/// a nudged desk does not swap the HUD's glyphs.
+const MOUSE_USE: f32 = 4.0;
 
 /// Who steps the game.
 pub enum Driver {
@@ -119,6 +123,10 @@ pub struct Shell {
     auto_quit: Option<f32>,
     /// Sound, in the window, when a device could be opened. Headless runs have none.
     audio: Option<crate::audio::Audio>,
+    /// The game controller and its last reading. Only the window opens one.
+    pub pad: PadLink,
+    /// The window has the keyboard focus: the controller is ignored while it has not.
+    pub focused: bool,
 }
 
 impl Shell {
@@ -135,6 +143,12 @@ impl Shell {
     /// Plays sound through `audio` from now on.
     pub fn with_audio(mut self, audio: Option<crate::audio::Audio>) -> Self {
         self.audio = audio;
+        self
+    }
+
+    /// Reads game controllers through `pad` from now on.
+    pub fn with_pad(mut self, pad: Option<Pad>) -> Self {
+        self.pad.device = pad;
         self
     }
 
@@ -163,6 +177,8 @@ impl Shell {
             pixel_budget: budget.0.saturating_mul(budget.1).max(1),
             draw_scene: true,
             auto_quit,
+            pad: PadLink::default(),
+            focused: true,
         }
     }
 
@@ -199,6 +215,19 @@ impl Shell {
     /// Closes the pause panel.
     pub fn resume(&mut self) {
         self.overlays.paused = false;
+    }
+
+    /// Shows or hides the statistics plate.
+    pub fn toggle_stats(&mut self) {
+        self.overlays.stats = !self.overlays.stats;
+        self.write_stats();
+    }
+
+    /// Mutes or unmutes the sound, when there is any.
+    pub fn toggle_mute(&mut self) {
+        self.audio
+            .iter_mut()
+            .for_each(crate::audio::Audio::toggle_mute);
     }
 
     /// Opens or closes the pause panel; held keys are let go.
@@ -239,7 +268,8 @@ impl Shell {
         while self.accumulator >= TICK {
             self.accumulator -= TICK;
             // At the title the game reads only Enter (and F5); it idles behind the prompt.
-            game.step(TICK, &self.controls.tick());
+            self.controls.set_on_target(game.hud().prompt.is_some());
+            game.step(TICK, &self.controls.tick(TICK));
         }
     }
 
@@ -512,7 +542,11 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
     if captured {
         let [dx, dy] = tx.take_raw_pointer_motion();
         s.controls.look(dx, dy);
+        if dx.abs() + dy.abs() > MOUSE_USE {
+            s.overlays.pad = false;
+        }
         for event in tx.take_raw_pointer_buttons() {
+            s.overlays.pad = false;
             match event.button {
                 PointerButton::Primary => s.controls.primary_button(event.pressed),
                 PointerButton::Secondary if event.pressed => s.controls.secondary_button(),
@@ -521,6 +555,7 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
+    pad::poll(s, tx);
     s.step(dt);
     if s.auto_quit.is_some_and(|limit| s.elapsed >= limit) {
         s.auto_quit = None;
@@ -563,6 +598,8 @@ impl Shell {
             consumed: false,
             rebuild: false,
         };
+        // The keyboard is in use: the HUD shows keys again.
+        self.overlays.pad = false;
         match event.key {
             Key::Escape if self.in_control() => {
                 if !repeat {
@@ -572,16 +609,13 @@ impl Shell {
             }
             Key::Function(1) => {
                 if !repeat {
-                    self.overlays.stats = !self.overlays.stats;
-                    self.write_stats();
+                    self.toggle_stats();
                 }
                 shown
             }
             Key::Text(ref text) if text.eq_ignore_ascii_case("m") && !self.overlays.paused => {
                 if !repeat {
-                    self.audio
-                        .iter_mut()
-                        .for_each(crate::audio::Audio::toggle_mute);
+                    self.toggle_mute();
                 }
                 shown
             }

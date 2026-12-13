@@ -21,6 +21,8 @@ png = "0.18"
 
 # Sound: decoded once at start-up, mixed on its own thread (cpal backend).
 kira = { version = "0.12", default-features = false, features = ["cpal", "flac"] }
+# Game controllers, read once per frame in the window only (no force feedback on macOS).
+gilrs = "0.11.2"
 
 # Cargo does not inherit a git dependency's patches: these are Rune's own, at Rune's rev.
 [patch.crates-io]

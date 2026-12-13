@@ -5,9 +5,11 @@
 pub mod capture;
 pub mod controls;
 pub mod hud_capture;
+pub mod pad;
 pub mod playthrough;
 pub mod seams;
 pub mod shell;
 #[cfg(test)]
 mod shell_tests;
+pub mod stick;
 pub mod window;
