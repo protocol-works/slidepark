@@ -11,7 +11,9 @@
 
 use relic::prelude::*;
 
+use crate::hud_state::{HudState, Phase};
 use crate::input::Input;
+use crate::interact::Play;
 use crate::links::Rider;
 use crate::links::door::SLIDE_SECONDS;
 use crate::links::join::Placement;
@@ -19,6 +21,7 @@ use crate::links::seam::{DoorEnd, End, RUN_ON, SLEEVE, TubeEnd};
 use crate::look;
 use crate::player::{self, Player};
 use crate::render::FrameView;
+use crate::title::{self, Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
 
@@ -236,13 +239,23 @@ pub struct Game {
     fade: f32,
     flashlight_on: bool,
     frame: u32,
+    /// Carrying, puzzles and the HUD state.
+    play: Play,
+    /// The start moment, until it is over.
+    title: Option<Title>,
+    /// The title logo, with the zone whose scene it stands in.
+    logo: Option<(usize, Logo)>,
 }
 
 impl Game {
     /// A game starting on foot at the spawn of `zone`, or `None` when that zone is not loaded.
-    pub fn start_in_zone(world: World, zone: usize) -> Option<Self> {
+    pub fn start_in_zone(mut world: World, zone: usize) -> Option<Self> {
         let spawn = world.zone(zone)?.zone.spawn;
+        let play = Play::new(&mut world);
         Some(Self {
+            play,
+            title: None,
+            logo: None,
             world,
             mode: Mode::Walk { zone },
             player: Player::at(spawn),
@@ -254,9 +267,13 @@ impl Game {
     }
 
     /// A game starting at the top of `link`, or `None` when that link is not loaded.
-    pub fn start_on_link(world: World, link: usize) -> Option<Self> {
+    pub fn start_on_link(mut world: World, link: usize) -> Option<Self> {
         let rider = Rider::new(&world.link(link)?.link.ride);
+        let play = Play::new(&mut world);
         Some(Self {
+            play,
+            title: None,
+            logo: None,
             world,
             mode: Mode::Ride { link, rider },
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
@@ -293,6 +310,61 @@ impl Game {
         Some(game)
     }
 
+    /// Opens the game on its title: the camera drifts around the logo over the telescope
+    /// until [`Input::start`], then glides to the player. Does nothing when the game does not
+    /// start on foot in a zone that has a title spot.
+    pub fn with_title(mut self) -> Self {
+        if let Mode::Walk { zone } = self.mode
+            && let Some(loaded) = self.world.zones.get_mut(zone).and_then(Option::as_mut)
+            && let Some(spot) = loaded.zone.gameplay.title
+        {
+            self.title = Some(Title::new(spot));
+            self.logo = Logo::install(&mut loaded.zone).map(|logo| (zone, logo));
+            // The title has its own light on the scene: no fade from black.
+            self.fade = 1.0;
+            self.play.hud_mut().phase = Phase::Title;
+            self.play.hud_mut().title_fade = 1.0;
+        }
+        self
+    }
+
+    /// Whether the title is still up (the player has no control yet).
+    pub fn in_title(&self) -> bool {
+        self.title.is_some()
+    }
+
+    /// What the HUD shows.
+    pub fn hud(&self) -> &HudState {
+        self.play.hud()
+    }
+
+    /// Tells the HUD state whether the window has captured the pointer.
+    pub fn set_pointer_captured(&mut self, captured: bool) {
+        self.play.hud_mut().pointer_captured = captured;
+    }
+
+    /// A new game: every puzzle open again, every item back home, the player at the spawn of
+    /// the first loaded zone.
+    pub fn restart(&mut self) {
+        self.play.reset(&mut self.world);
+        if let Some((zone, loaded)) = self
+            .world
+            .zones
+            .iter()
+            .enumerate()
+            .find_map(|(i, z)| z.as_ref().map(|z| (i, z)))
+        {
+            self.player = Player::at(loaded.zone.spawn);
+            self.mode = Mode::Walk { zone };
+            self.fade = 0.0;
+            // Back to the start moment, if this game has one.
+            if let (Some(spot), true) = (loaded.zone.gameplay.title, self.logo.is_some()) {
+                self.title = Some(Title::new(spot));
+                self.fade = 1.0;
+            }
+        }
+    }
+
     /// Ends the game and gives its world back.
     pub fn into_world(self) -> World {
         self.world
@@ -323,16 +395,6 @@ impl Game {
             Mode::Rise { .. } => Some(1.0),
             _ => None,
         }
-    }
-
-    /// Whether the player stands close enough to the slide mouth for E to start the ride.
-    pub fn can_interact(&self) -> bool {
-        let Mode::Walk { zone } = self.mode else {
-            return false;
-        };
-        self.world.zone(zone).is_some_and(|z| {
-            (self.player.eye() - z.zone.exit.mouth).length() <= z.zone.exit.interact_radius
-        })
     }
 
     fn zone_count(&self) -> usize {
@@ -452,9 +514,39 @@ impl Game {
             return None;
         }
         self.time += dt;
+        if input.restart {
+            self.restart();
+        }
+        if let (Some(title), Mode::Walk { zone }) = (&mut self.title, self.mode) {
+            // The start moment: the player stands at the spawn while the camera is elsewhere.
+            title.step(dt, input.start);
+            let loaded = self.world.zone(zone)?;
+            self.player.step(dt, &Input::default(), &loaded.physics);
+            let hud = self.play.hud_mut();
+            hud.phase = match title.stage() {
+                title::Stage::Showing { .. } => Phase::Title,
+                _ => Phase::Starting,
+            };
+            hud.title_fade = title.prompt_fade();
+            if title.done() {
+                self.title = None;
+                self.fade = 1.0;
+            }
+            return None;
+        }
         self.fade = (self.fade + dt / FADE_IN_SECONDS).min(1.0);
         if input.flashlight {
             self.flashlight_on = !self.flashlight_on;
+        }
+        if !matches!(self.mode, Mode::Walk { .. }) {
+            // Riding, or getting in or out: the HUD shows no prompt.
+            let place = match self.mode {
+                Mode::Settle { link, .. } | Mode::Ride { link, .. } | Mode::Rise { link, .. } => {
+                    self.world.link(link).map_or("", |l| ride_name(l.name))
+                }
+                _ => "",
+            };
+            self.play.away(dt, Phase::Riding, place);
         }
         match self.mode {
             Mode::Walk { zone } => {
@@ -464,8 +556,13 @@ impl Game {
                     // Fell out of the world: back to the spawn.
                     self.player = Player::at(loaded.zone.spawn);
                 }
-                let exit = &loaded.zone.exit;
-                if exit.triggered_by(self.player.feet) || (input.interact && self.can_interact()) {
+                // Carrying, puzzles and the exit: the ride starts by walking into the open
+                // exit or by using it, once the zone's puzzle is solved. Whatever is carried
+                // is put down.
+                if self
+                    .play
+                    .walk(dt, input, zone, &self.player, &mut self.world)
+                {
                     self.mode = Mode::Enter {
                         zone,
                         t: 0.0,
@@ -722,12 +819,17 @@ impl Game {
     /// The point of view now, in the coordinates of the scene on screen.
     fn eye(&self) -> Option<Eye> {
         match self.mode {
-            Mode::Walk { .. } => Some(Eye::looking(
-                self.player.eye(),
-                self.player.look_dir(),
-                Vec3::Y,
-                player::FOV_Y,
-            )),
+            Mode::Walk { .. } => {
+                let mut shot = title::Shot {
+                    eye: self.player.eye(),
+                    dir: self.player.look_dir(),
+                    fov: player::FOV_Y,
+                };
+                if let Some(title) = &self.title {
+                    shot = title.camera(shot);
+                }
+                Some(Eye::looking(shot.eye, shot.dir, Vec3::Y, shot.fov))
+            }
             Mode::Enter {
                 zone,
                 t,
@@ -899,7 +1001,8 @@ impl Game {
             match stage {
                 Stage::Zone(zone) => {
                     let (eye, dir) = (self.player.eye(), self.player.look_dir());
-                    let lit = self.flashlight_on && matches!(self.mode, Mode::Walk { .. });
+                    let walking = matches!(self.mode, Mode::Walk { .. }) && self.title.is_none();
+                    let lit = self.flashlight_on && walking;
                     let Some(loaded) = self.world.zones.get_mut(zone).and_then(Option::as_mut)
                     else {
                         continue;
@@ -920,6 +1023,12 @@ impl Game {
                         light.intensity = if lit { 7.0 } else { 0.0 };
                         light.cast_shadow = lit;
                     }
+                    if let Some((_, logo)) = self.logo.as_ref().filter(|(at, _)| *at == zone) {
+                        logo.write(&mut loaded.zone.scene, self.title.as_ref(), time);
+                    }
+                    // After the zone's own animation: items in hand, puzzle effects, the
+                    // highlight.
+                    self.play.write(zone, &mut self.world, walking);
                 }
                 Stage::Link(index) => {
                     let rider = match self.mode {
@@ -1043,6 +1152,11 @@ impl Game {
                 Stage::Link(link) => self.world.link(link)?.link.post,
             },
         };
+        let mut post = post;
+        if matches!(self.mode, Mode::Walk { .. }) && self.title.is_none() && self.play.highlights()
+        {
+            post = post.with_outline(OutlineConfig::gold(2.0));
+        }
         Some(FrameView {
             scene: self.scene(stage)?,
             camera: eye.camera(aspect),
@@ -1070,6 +1184,15 @@ impl Game {
             (Stage::Link(_), Stage::Zone(zone)) => Some(eye.placed(&place(zone)?)),
             _ => None,
         }
+    }
+}
+
+/// What a ride is called on the HUD, from the link's registry name.
+fn ride_name(link: &str) -> &'static str {
+    if link.starts_with("tram") {
+        "Tram"
+    } else {
+        "Slide"
     }
 }
 

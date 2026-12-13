@@ -14,12 +14,16 @@ mod app;
 mod assets;
 mod bake;
 mod game;
+mod hud_state;
 mod input;
+mod interact;
 mod links;
 mod look;
 mod player;
+mod puzzle;
 mod render;
 mod script;
+mod title;
 mod world;
 mod zone;
 mod zones;
@@ -34,8 +38,10 @@ use zone::BuildResult;
 const HELP: &str = "\
 slidepark [FLAGS]
 
-With no mode flag, opens a window. Click to capture the mouse.
-  WASD move   Shift sprint   Space jump   E ride the slide   F flashlight   Esc release mouse
+With no mode flag, opens a window on the title. Enter or a click starts the game.
+  WASD move   Shift sprint   Space jump   F flashlight   Esc release mouse
+  E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)
+  Q   put down     right mouse   throw
 
 Modes
   --playthrough DIR   play the scripted route headlessly, writing numbered PNGs to DIR
@@ -161,7 +167,8 @@ fn main() -> BuildResult<()> {
                 Route::Zone(zone) => game::Game::start_in_zone(world, zone),
                 Route::Full => game::Game::start_in_zone(world, 0),
             }
-            .ok_or("the starting scene is not loaded")?;
+            .ok_or("the starting scene is not loaded")?
+            .with_title();
             app::window::run(game, args.size, args.auto_quit)
         }
     }

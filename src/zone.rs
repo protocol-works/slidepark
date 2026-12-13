@@ -451,6 +451,10 @@ pub struct Zone {
     pub script: Vec<Step>,
     /// Optional per-frame animation hook.
     pub animate: Option<Animator>,
+    /// Builds the zone's interactive things once its light is baked (see `src/interact.rs`).
+    pub puzzle: Option<crate::interact::PuzzleBuilder>,
+    /// The interactive things themselves, filled in by `crate::interact::install`.
+    pub gameplay: crate::interact::Gameplay,
 }
 
 impl Zone {
@@ -470,6 +474,8 @@ impl Zone {
             bake: BakeSpec::default(),
             script: Vec::new(),
             animate: None,
+            puzzle: None,
+            gameplay: crate::interact::Gameplay::default(),
         }
     }
 }

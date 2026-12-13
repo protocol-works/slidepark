@@ -521,8 +521,10 @@ fn paint_fine(part: Part, at: Mat4) -> (Part, Part) {
     })
 }
 
-/// Adds both cars to the stage. Returns the placement of the working car for the exit.
-pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) {
+/// Adds both cars to the stage. Returns the lamp meshes of the working car, which the
+/// depot's puzzle lights when the power comes back.
+pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Vec<NodeId> {
+    let mut lamps = Vec::new();
     for car in cars {
         let mut rng = Rng::new(car.seed);
         let mut p = CarParts::new();
@@ -565,7 +567,10 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) {
         );
         stage.emit(p.glass, mats.tram_glass, Emit::GHOST);
         stage.emit(p.grimy, mats.tram_glass_dead, Emit::GHOST);
-        stage.emit(p.lamp, mats.bulb, Emit::GHOST);
+        let glowing = stage.emit(p.lamp, mats.bulb, Emit::GHOST);
+        if !car.wreck {
+            lamps.extend(glowing);
+        }
         stage.emit(p.blind, mats.blind, Emit::GHOST);
         stage.emit(p.black, mats.black, Emit::GHOST);
         stage.emit(p.porcelain, mats.porcelain, Emit::GHOST);
@@ -588,4 +593,5 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) {
         );
         stage.emit(p.cards, mats.notices, Emit::GHOST);
     }
+    lamps
 }
