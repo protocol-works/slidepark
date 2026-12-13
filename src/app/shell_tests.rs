@@ -1,0 +1,150 @@
+//! The shell driven through Rune's headless runtime: real key events, the real view, no GPU.
+
+use rune::{Env, Key, KeyEvent, Runtime};
+
+use crate::app::shell::Shell;
+use crate::app::window;
+use crate::bake::BakeQuality;
+use crate::game::Game;
+use crate::hud_state::Phase;
+use crate::world::{LoadOptions, World};
+
+const FRAME: f64 = 1.0 / 60.0;
+
+fn runtime() -> Runtime<Shell> {
+    let world = World::load(&LoadOptions {
+        quality: BakeQuality::Off,
+        cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+        only_zone: Some(0),
+        only_link: None,
+    })
+    .expect("the observatory builds");
+    let game = Game::start_in_zone(world, 0).expect("the observatory is loaded");
+    let mut rt = window::app(Shell::play(game, (1280, 720), None))
+        .headless_runtime((1280.0, 720.0), Env::default());
+    rt.frame(0.0);
+    rt
+}
+
+fn run(rt: &mut Runtime<Shell>, seconds: f64) {
+    for _ in 0..(seconds / FRAME).round() as usize {
+        rt.frame(FRAME);
+    }
+}
+
+fn typed(text: &str) -> KeyEvent {
+    KeyEvent::from(Key::Text(text.into()))
+}
+
+fn started() -> Runtime<Shell> {
+    let mut rt = runtime();
+    rt.key(KeyEvent::from(Key::Enter));
+    run(&mut rt, 2.0);
+    assert_eq!(rt.state.hud().phase, Phase::Playing);
+    rt
+}
+
+#[test]
+fn the_title_waits_for_enter_and_ignores_everything_else() {
+    let mut rt = runtime();
+    let spawn = rt.state.game().player().eye();
+    assert_eq!(rt.state.hud().phase, Phase::Title);
+    assert!(rt.find("title").is_some(), "the title overlay is up");
+    assert!(!rt.state.wants_pointer(), "the mouse is free at the title");
+    rt.key(typed("w"));
+    rt.key(KeyEvent::from(Key::Escape));
+    run(&mut rt, 0.5);
+    assert_eq!(rt.state.hud().phase, Phase::Title);
+    assert!(!rt.state.overlays.paused, "nothing to pause yet");
+    assert!(
+        rt.state.game().player().eye().distance(spawn) < 0.05,
+        "W does not walk behind the title"
+    );
+
+    rt.key(KeyEvent::from(Key::Enter));
+    run(&mut rt, 0.2);
+    assert_eq!(rt.state.hud().phase, Phase::Starting);
+    run(&mut rt, 2.0);
+    assert_eq!(rt.state.hud().phase, Phase::Playing);
+    assert!(rt.state.wants_pointer(), "play captures the mouse");
+    assert!(rt.find("objective").is_some());
+    assert!(rt.find("strip").is_some());
+}
+
+#[test]
+fn keys_reach_the_game_and_a_held_key_keeps_walking() {
+    let mut rt = started();
+    let from = rt.state.game().player().eye();
+    rt.key(typed("w"));
+    run(&mut rt, 1.0);
+    let walked = rt.state.game().player().eye().distance(from);
+    assert!(walked > 1.0, "one second of W walked {walked} m");
+    rt.window_focus(false);
+    run(&mut rt, 0.3);
+    let at = rt.state.game().player().eye();
+    run(&mut rt, 0.5);
+    assert!(
+        rt.state.game().player().eye().distance(at) < 0.05,
+        "losing focus lets go of W"
+    );
+}
+
+#[test]
+fn escape_pauses_with_a_real_panel_and_resume_returns() {
+    let mut rt = started();
+    rt.key(KeyEvent::from(Key::Escape));
+    run(&mut rt, 0.5);
+    assert!(rt.state.overlays.paused);
+    assert!(!rt.state.wants_pointer(), "pausing releases the mouse");
+    assert!(rt.find("pause-panel").is_some());
+
+    // The game does not hear keys while the panel is up.
+    let at = rt.state.game().player().eye();
+    rt.key(typed("w"));
+    run(&mut rt, 0.5);
+    assert!(rt.state.game().player().eye().distance(at) < 0.05);
+
+    rt.click("pause-resume");
+    run(&mut rt, 0.5);
+    assert!(!rt.state.overlays.paused, "Resume is a working button");
+    assert!(rt.state.wants_pointer());
+
+    rt.key(KeyEvent::from(Key::Escape));
+    rt.frame(FRAME);
+    rt.key(KeyEvent::from(Key::Escape));
+    run(&mut rt, 0.5);
+    assert!(!rt.state.overlays.paused, "Escape closes the panel too");
+    assert!(rt.find("pause-panel").is_none());
+}
+
+#[test]
+fn f1_toggles_the_statistics_plate() {
+    let mut rt = started();
+    assert!(rt.find("stats").is_none());
+    rt.key(KeyEvent::from(Key::Function(1)));
+    run(&mut rt, 0.5);
+    assert!(rt.find("stats").is_some());
+    rt.key(KeyEvent::from(Key::Function(1)));
+    run(&mut rt, 0.8);
+    assert!(rt.find("stats").is_none());
+}
+
+#[test]
+fn the_view_is_not_rebuilt_while_nothing_on_the_hud_changes() {
+    let mut rt = started();
+    // Let the arrival card come and go.
+    run(&mut rt, 8.0);
+    assert!(rt.find("card-0").is_none(), "the title card has left");
+    let builds = rt.state.meter.view_builds.get();
+    // Walk and look around: the scene changes every frame, the HUD's structure does not.
+    rt.key(typed("d"));
+    for _ in 0..120 {
+        rt.state.controls.look(3.0, 0.5);
+        rt.frame(FRAME);
+    }
+    assert_eq!(
+        rt.state.meter.view_builds.get(),
+        builds,
+        "two seconds of play rebuilt the view"
+    );
+}

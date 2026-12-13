@@ -60,25 +60,6 @@ impl FrameRenderer {
         );
     }
 
-    /// Draws the last encoded frame over the whole of `pass`.
-    pub fn blit(
-        &self,
-        queue: &wgpu::Queue,
-        pass: &mut wgpu::RenderPass<'_>,
-        size: (u32, u32),
-        destination: wgpu::TextureFormat,
-    ) {
-        let (w, h) = (size.0 as f32, size.1 as f32);
-        self.viewport.blit(
-            queue,
-            pass,
-            [0.0, 0.0, w, h],
-            [w, h],
-            destination,
-            !destination.is_srgb(),
-        );
-    }
-
     /// The last encoded and submitted frame as sRGB RGBA8 rows, top first.
     pub fn read_rgba(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> BuildResult<Vec<u8>> {
         let target = self
