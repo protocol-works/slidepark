@@ -15,6 +15,8 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     let mut frame = Part::new();
     let mut glass = Part::new();
     let mut grime = Part::new();
+    let mut boards = Part::new();
+    let mut tin = Part::new();
     let mut rng = Rng::new(31);
     let arch = |dz: f32| WINDOW_SPRING + (WINDOW_HALF * WINDOW_HALF - dz * dz).max(0.0).sqrt();
 
@@ -27,6 +29,18 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
             rng.range(0.45, 0.95)
         } else {
             rng.range(0.8, 0.99)
+        };
+        // No two windows alike: some glow, some are mostly dull, and here and there the
+        // lower lights were boarded or sheeted over when the glass went.
+        let glow = if *side > 0.0 {
+            rng.range(0.45, 0.95)
+        } else {
+            rng.range(0.05, 0.3)
+        };
+        let boarded_rows = if rng.chance(0.3) {
+            1 + (rng.f() * 2.0) as u32
+        } else {
+            0
         };
         const COLS: u32 = 6;
         let col_w = WINDOW_HALF * 2.0 / COLS as f32;
@@ -73,7 +87,32 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                 let (ta, tb) = (y1.min(arch(d0) - 0.03), y1.min(arch(d1) - 0.03));
                 let next = y0 + row_h;
                 let roll = rng.f();
-                if ta > y0 + 0.02 || tb > y0 + 0.02 {
+                let row = ((y0 - WINDOW_SILL) / row_h) as u32;
+                let patched = row < boarded_rows && rng.chance(0.8) || rng.chance(0.035);
+                if patched && tb.min(ta) > y0 + 0.2 {
+                    let part = if rng.chance(0.6) {
+                        &mut boards
+                    } else {
+                        &mut tin
+                    };
+                    let (e0, e1) = (d0 - 0.03, d1 + 0.03);
+                    let out = inward * 0.03;
+                    part.quad_facing(
+                        [
+                            at(e0, y0 - 0.02) + out,
+                            at(e1, y0 - 0.02) + out,
+                            at(e1, tb + 0.02) + out,
+                            at(e0, ta + 0.02) + out,
+                        ],
+                        [
+                            Vec2::new(e0 + z, y0),
+                            Vec2::new(e1 + z, y0),
+                            Vec2::new(e1 + z, tb),
+                            Vec2::new(e0 + z, ta),
+                        ],
+                        inward,
+                    );
+                } else if ta > y0 + 0.02 || tb > y0 + 0.02 {
                     let s = Vec2::new(rng.f(), rng.f());
                     let uv = |dz: f32, y: f32| s + Vec2::new((dz - d0) * 0.5, -(y - y0) * 0.5);
                     if roll < health {
@@ -84,9 +123,8 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                             at(d0, ta.max(y0)),
                         ];
                         let uvs = [uv(d0, y0), uv(d1, y0), uv(d1, tb), uv(d0, ta)];
-                        // The sunward wall glows warm; the far wall shows only cool sky.
-                        let warm = if *side > 0.0 { 0.8 } else { 0.15 };
-                        let part = if rng.chance(warm) {
+                        // The sunward wall glows warm; the far wall shows only dull sky.
+                        let part = if rng.chance(glow) {
                             &mut glass
                         } else {
                             &mut grime
@@ -161,6 +199,8 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     stage.emit(frame, mats.iron, Emit::PROP);
     stage.emit(glass, mats.glass, Emit::GHOST);
     stage.emit(grime, mats.glassb, Emit::GHOST);
+    stage.emit(boards, mats.wood_dark, Emit::GHOST);
+    stage.emit(tin, mats.tin, Emit::GHOST);
 }
 
 /// Builds the four door leaves, each a row of planks with an arched top, ledged and braced on

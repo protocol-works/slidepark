@@ -1,5 +1,5 @@
-//! Decay and growth: ivy at the windows, weeds in the cracks, leaf litter, run-off stains on
-//! the brickwork, and the yard outside the doors with the valley beyond.
+//! Decay and growth: ivy at the windows, weeds in the cracks, leaf litter and run-off stains
+//! on the brickwork. The yard outside is in `yard.rs`, the marks on the floor in `ground.rs`.
 
 use std::f32::consts::PI;
 
@@ -8,9 +8,10 @@ use relic::prelude::*;
 use super::floor::{PIT_DEPTH, PITS, PUDDLES};
 use super::kit::{Emit, Part, Rng, Stage};
 use super::shell::{OCULUS, Openings, WINDOW_HALF, WINDOW_SILL, WINDOW_SPRING};
-use super::{DOOR_HALF, EAVES, HALF_GAUGE, HALF_L, HALF_W, Mats, TRACKS, WALL_T};
+use super::{DOOR_HALF, EAVES, HALF_GAUGE, HALF_L, HALF_W, Mats, TRACKS};
 
-/// The plants on the weed sheet: `[u0, v0, u1, v1]` and width over height.
+/// The plants on the weed sheet: `[u0, v0, u1, v1]` and width over height. The sheet has two
+/// rows of the same five plants, green above and dried out below; [`weed`] picks the row.
 const WEEDS: [([f32; 4], f32); 5] = [
     ([0.02, 0.17, 0.235, 1.0], 0.46),
     ([0.215, 0.5, 0.43, 1.0], 0.76),
@@ -18,6 +19,8 @@ const WEEDS: [([f32; 4], f32); 5] = [
     ([0.61, 0.42, 0.78, 1.0], 0.52),
     ([0.775, 0.17, 0.985, 1.0], 0.45),
 ];
+/// The sapling on the weed sheet.
+pub(super) const SAPLING: usize = 4;
 
 /// The four kinds of wall stain on the stain sheet.
 const SOOT: [f32; 4] = [0.01, 0.01, 0.49, 0.49];
@@ -25,15 +28,36 @@ const SALT: [f32; 4] = [0.51, 0.01, 0.99, 0.49];
 const ALGAE: [f32; 4] = [0.01, 0.51, 0.49, 0.99];
 const DAMP: [f32; 4] = [0.51, 0.51, 0.99, 0.99];
 
-/// One plant as two crossed cards rooted at `at`.
-fn weed(part: &mut Part, at: Vec3, height: f32, kind: usize, rng: &mut Rng) {
+/// One plant as two crossed cards rooted at `at`, green or dried out, never quite the same
+/// width twice.
+pub(super) fn weed(part: &mut Part, at: Vec3, height: f32, kind: usize, rng: &mut Rng) {
     let (uv, aspect) = WEEDS[kind % WEEDS.len()];
+    let row = if rng.chance(0.38) { 0.5 } else { 0.0 };
+    let uv = [uv[0], uv[1] * 0.5 + row, uv[2], uv[3] * 0.5 + row - 0.002];
     let yaw = rng.f() * PI;
-    let lean = Vec3::new(rng.jitter(0.12), 1.0, rng.jitter(0.12)).normalize() * (height * 0.5);
+    let lean = Vec3::new(rng.jitter(0.16), 1.0, rng.jitter(0.16)).normalize() * (height * 0.5);
+    let width = height * aspect * 0.5 * rng.range(0.8, 1.3);
     for turn in [0.0, PI * 0.5] {
         let (s, c) = (yaw + turn).sin_cos();
-        let right = Vec3::new(c, 0.0, s) * (height * aspect * 0.5);
+        let right = Vec3::new(c, 0.0, s) * width * if rng.chance(0.5) { -1.0 } else { 1.0 };
         part.card(at + lean - Vec3::Y * 0.02, right, lean, uv);
+    }
+}
+
+/// A clump: one plant at `at` with smaller ones of its kind crowding round it.
+pub(super) fn clump(part: &mut Part, at: Vec3, height: f32, kind: usize, rng: &mut Rng) {
+    weed(part, at, height, kind, rng);
+    if kind == SAPLING {
+        return;
+    }
+    for _ in 0..(rng.f() * 3.4) as u32 {
+        let off = Vec3::new(rng.jitter(0.22), 0.0, rng.jitter(0.22)) * (0.6 + height);
+        let other = if rng.chance(0.7) {
+            kind
+        } else {
+            (rng.f() * 4.0) as usize
+        };
+        weed(part, at + off, height * rng.range(0.4, 0.85), other, rng);
     }
 }
 
@@ -238,6 +262,30 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
         let x = rng.jitter(HALF_W - 0.6);
         spots.push((Vec3::new(x, 0.0, z), rng.range(0.2, 0.55)));
     }
+    // Cracks: lines of small growth running across the slab, most of them near the doors.
+    for _ in 0..22 {
+        let z = -HALF_L + 0.6 + rng.f().powf(1.7) * 34.0;
+        let mut at = Vec3::new(rng.jitter(HALF_W - 1.0), 0.0, z);
+        let mut heading = rng.f() * 2.0 * PI;
+        let reach = ((z + HALF_L) / 34.0).clamp(0.0, 1.0);
+        for _ in 0..(5.0 + rng.f() * 9.0) as u32 {
+            spots.push((at, rng.range(0.12, 0.4) * (1.15 - reach * 0.45)));
+            heading += rng.jitter(0.5);
+            at += Vec3::new(heading.cos(), 0.0, heading.sin()) * rng.range(0.14, 0.4);
+            at.x = at.x.clamp(-HALF_W + 0.3, HALF_W - 0.3);
+        }
+    }
+    // A thicket pushing in over each doorsill.
+    for track in TRACKS {
+        for _ in 0..26 {
+            let x = track + rng.jitter(DOOR_HALF + 0.5);
+            let z = -HALF_L - 0.3 + rng.f().powf(1.6) * 3.2;
+            let on_rail = ((x - track).abs() - HALF_GAUGE).abs() < 0.1;
+            if !on_rail {
+                spots.push((Vec3::new(x, 0.0, z), rng.range(0.3, 1.0)));
+            }
+        }
+    }
     for (at, height) in spots {
         // Keep the puddles and the pit openings clear.
         let in_pit = PITS.iter().any(|p| {
@@ -250,11 +298,11 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
             continue;
         }
         let kind = if height > 1.2 {
-            4
+            SAPLING
         } else {
             (rng.f() * 4.0) as usize
         };
-        weed(&mut weeds, at, height, kind, &mut rng);
+        clump(&mut weeds, at, height, kind, &mut rng);
     }
 
     // Leaf litter blown in through the doors and banked against things.
@@ -290,118 +338,4 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     stage.emit(weeds, mats.weeds, Emit::GHOST);
     stage.emit(litter, mats.leaves, Emit::GHOST);
     stage.emit(stain, mats.stain, Emit::GHOST);
-}
-
-/// Builds the yard outside the doors: setts, the tracks running on, tram poles, a thicket,
-/// and the valley as a painted backdrop. Also closes the doorways to the player.
-pub(super) fn yard(stage: &mut Stage, mats: &Mats) {
-    let mut ground = Part::new();
-    let mut weeds = Part::new();
-    let mut rust = Part::new();
-    let mut wire = Part::new();
-    let mut backdrop = Part::new();
-    let mut rng = Rng::new(808);
-    let z0 = -HALF_L - WALL_T;
-    ground.quad(
-        [
-            Vec3::new(-60.0, -0.004, z0 + 0.02),
-            Vec3::new(60.0, -0.004, z0 + 0.02),
-            Vec3::new(60.0, -0.004, -95.0),
-            Vec3::new(-60.0, -0.004, -95.0),
-        ],
-        [
-            Vec2::new(-60.0, z0),
-            Vec2::new(60.0, z0),
-            Vec2::new(60.0, -95.0),
-            Vec2::new(-60.0, -95.0),
-        ],
-    );
-    // Tall grass and saplings closing in on the tracks; a wall of it straight outside so the
-    // doorway reads as overgrown rather than barred.
-    for _ in 0..760 {
-        let z = z0 - 0.3 - rng.f().powf(1.6) * 50.0;
-        let x = rng.jitter(26.0);
-        let on_track = TRACKS.iter().any(|t| (x - t).abs() < 0.95);
-        let near = z > z0 - 9.0;
-        if on_track && !near && rng.chance(0.75) {
-            continue;
-        }
-        let tall = rng.chance(0.14);
-        let height = if tall {
-            rng.range(2.4, 5.5)
-        } else {
-            rng.range(0.5, 1.5)
-        };
-        let kind = if tall { 4 } else { (rng.f() * 4.0) as usize };
-        if on_track && height > 1.2 {
-            continue;
-        }
-        weed(&mut weeds, Vec3::new(x, 0.0, z), height, kind, &mut rng);
-    }
-    // Tram poles with bracket arms.
-    for (x, z, lean) in [
-        (-5.6_f32, -27.0_f32, 0.03_f32),
-        (5.9, -36.0, -0.06),
-        (-5.4, -45.0, 0.1),
-    ] {
-        let foot = Vec3::new(x, 0.0, z);
-        let top = foot + Vec3::new(lean * 7.0, 7.2, 0.0);
-        rust.tube(foot, top, 0.11, 0.07, 10, true);
-        let arm = top - Vec3::Y * 0.9;
-        let reach = Vec3::new(-x.signum() * 3.4, 0.25, 0.0);
-        rust.rod(arm, arm + reach, 0.03, 6);
-        rust.rod(top - Vec3::Y * 0.1, arm + reach * 0.8, 0.012, 5);
-        wire.rod(arm + reach, arm + reach - Vec3::Y * 0.9, 0.012, 5);
-    }
-    // The valley: a curved backdrop far beyond, lit by its own picture.
-    let centre = Vec3::new(0.0, 0.0, -HALF_L);
-    let radius = 88.0;
-    let (height, horizon) = (58.0, 0.46);
-    let sweep = 1.25;
-    // The sun in the picture sits right of centre; turn the arc so it lies under the real one.
-    let turn = 0.05;
-    const STEPS: u32 = 24;
-    for i in 0..STEPS {
-        let a = |k: u32| -sweep * 0.5 + sweep * k as f32 / STEPS as f32 + turn;
-        let at = |k: u32, y: f32| centre + Vec3::new(a(k).sin() * radius, y, -a(k).cos() * radius);
-        let top = 1.5 + height * horizon;
-        let bottom = top - height;
-        let u = |k: u32| k as f32 / STEPS as f32;
-        backdrop.quad(
-            [at(i, bottom), at(i + 1, bottom), at(i + 1, top), at(i, top)],
-            [
-                Vec2::new(u(i), 1.0),
-                Vec2::new(u(i + 1), 1.0),
-                Vec2::new(u(i + 1), 0.0),
-                Vec2::new(u(i), 0.0),
-            ],
-        );
-    }
-    // Leaf mould and moss over the setts, thickest against the shed.
-    let mut litter = Part::new();
-    for _ in 0..150 {
-        let z = z0 - 0.2 - rng.f().powf(1.5) * 34.0;
-        let x = rng.jitter(13.0);
-        let size = rng.range(0.8, 2.2);
-        let (s, c) = (rng.f() * 2.0 * PI).sin_cos();
-        litter.card(
-            Vec3::new(x, 0.012 + rng.f() * 0.01, z),
-            Vec3::new(c, 0.0, s) * size,
-            Vec3::new(s, 0.0, -c) * size,
-            [0.0, 0.0, 1.0, 1.0],
-        );
-    }
-    stage.emit(litter, mats.leaves, Emit::GHOST);
-    // Nobody walks out: the way on is the tram.
-    for track in TRACKS {
-        stage.solid(
-            Vec3::new(track - DOOR_HALF - 0.2, 0.0, z0 - 0.3),
-            Vec3::new(track + DOOR_HALF + 0.2, 7.0, z0 + 0.12),
-        );
-    }
-    stage.emit(ground, mats.setts, Emit::GHOST);
-    stage.emit(weeds, mats.weeds, Emit::GHOST);
-    stage.emit(rust, mats.rust, Emit::GHOST);
-    stage.emit(wire, mats.wire, Emit::GHOST);
-    stage.emit(backdrop, mats.valley, Emit::GHOST);
 }

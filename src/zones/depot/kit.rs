@@ -83,6 +83,33 @@ impl Part {
         }
     }
 
+    /// Takes the part to pieces and sorts its triangles into two new parts. `f` gets a
+    /// triangle's centroid and normal and one of its corners, and returns which part the
+    /// triangle goes to (`true` for the first) and that corner's new texture coordinate.
+    pub(super) fn sort(self, f: impl Fn(Vec3, Vec3, Vec3) -> (bool, Vec2)) -> (Part, Part) {
+        let (mut first, mut second) = (Part::new(), Part::new());
+        for mesh in self.finish() {
+            for tri in mesh.indices.as_chunks::<3>().0 {
+                let corners = [0, 1, 2].map(|k| mesh.vertices[tri[k] as usize]);
+                let centre = corners.iter().map(|c| Vec3::from(c.pos)).sum::<Vec3>() / 3.0;
+                let normal = Vec3::from(corners[0].normal);
+                let to = if f(centre, normal, centre).0 {
+                    &mut first
+                } else {
+                    &mut second
+                };
+                let b = to.base(3);
+                for corner in corners {
+                    let n = Vec3::from(corner.normal);
+                    let uv = f(centre, normal, Vec3::from(corner.pos)).1;
+                    to.vertex(Vec3::from(corner.pos), n, uv);
+                }
+                to.cur.indices.extend([b, b + 1, b + 2]);
+            }
+        }
+        (first, second)
+    }
+
     /// A quad whose corners run counter-clockwise seen from its front.
     pub(super) fn quad(&mut self, p: [Vec3; 4], uv: [Vec2; 4]) {
         let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or(Vec3::Y);

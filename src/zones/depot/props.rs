@@ -611,7 +611,7 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
         rotation: Quat::from_rotation_y(PI - 1.05),
     });
 
-    stage.emit(wood, mats.wood_dark, Emit::PROP);
+    stage.emit(wood, mats.joinery, Emit::PROP);
     stage.emit(glass, mats.pane_dirty, Emit::GHOST);
     stage.emit(boards, mats.boards, Emit::PROP);
     stage.emit(iron, mats.iron, Emit::PROP);

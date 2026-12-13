@@ -195,15 +195,24 @@ fn body(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             on!(upper).bx(v(x, (WAIST + CANT) * 0.5, z), v(0.06, CANT - WAIST, 0.09));
         }
         // Waist rail, rubbing strip and cant rail.
-        on!(upper).bx(
-            v(x + side * 0.012, WAIST, 0.0),
-            v(0.05, 0.07, BULKHEAD * 2.0 + 0.1),
-        );
-        on!(lower).bx(v(x + side * 0.014, 1.2, 0.0), v(0.04, 0.05, BULKHEAD * 2.0));
-        on!(upper).bx(
-            v(x, (CANT + EAVE) * 0.5, 0.0),
-            v(0.06, EAVE - CANT, HALF_LEN * 2.0 - 0.9),
-        );
+        // In two lengths each, so no piece of painted bodywork spans the middle of the car
+        // (the two halves of a side are painted from different rows of the livery sheet).
+        for half in [-1.0_f32, 1.0] {
+            let rail = BULKHEAD + 0.05;
+            on!(upper).bx(
+                v(x + side * 0.012, WAIST, half * rail * 0.5),
+                v(0.05, 0.07, rail),
+            );
+            on!(lower).bx(
+                v(x + side * 0.014, 1.2, half * BULKHEAD * 0.5),
+                v(0.04, 0.05, BULKHEAD),
+            );
+            let cant = HALF_LEN - 0.45;
+            on!(upper).bx(
+                v(x, (CANT + EAVE) * 0.5, half * cant * 0.5),
+                v(0.06, EAVE - CANT, cant),
+            );
+        }
         // Gutter.
         on!(iron).bx(
             v(x + side * 0.05, EAVE - 0.02, 0.0),
@@ -260,13 +269,65 @@ fn body(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             if k == 1 {
                 // Headlamp, destination box and number.
                 let nose = v(0.0, 1.18, zf + end * 0.03);
-                on!(iron).tube(nose, nose + Vec3::Z * end * 0.1, 0.15, 0.17, 16, true);
-                on!(brass).torus(nose + Vec3::Z * end * 0.1, Vec3::Z, 0.15, 0.018, (16, 6));
-                let lens = nose + Vec3::Z * end * 0.105;
-                if wreck {
-                    on!(black).tube(lens, lens + Vec3::Z * end * 0.004, 0.14, 0.14, 14, true);
-                } else {
-                    on!(lamp).tube(lens, lens + Vec3::Z * end * 0.006, 0.14, 0.14, 14, true);
+                // The headlamp: a drum on the dash, a reflector bowl inside it with the bulb
+                // at the bottom, a brass bezel and a glass in front.
+                let out = Vec3::Z * end;
+                on!(iron).tube(nose, nose + out * 0.1, 0.15, 0.17, 16, true);
+                on!(iron).tube(nose + out * 0.1, nose + out * 0.19, 0.17, 0.165, 16, false);
+                on!(brass).torus(nose + out * 0.19, Vec3::Z, 0.158, 0.02, (20, 6));
+                let rings: [(f32, f32); 5] = [
+                    (0.150, 0.185),
+                    (0.128, 0.150),
+                    (0.095, 0.122),
+                    (0.058, 0.108),
+                    (0.0, 0.104),
+                ];
+                const SIDES: usize = 20;
+                for (k, pair) in rings.windows(2).enumerate() {
+                    for i in 0..SIDES {
+                        let at = |r: f32, d: f32, i: usize| {
+                            let a = i as f32 / SIDES as f32 * 2.0 * PI;
+                            m.transform_point3(nose + out * d + v(a.cos() * r, a.sin() * r, 0.0))
+                        };
+                        let quad = [
+                            at(pair[0].0, pair[0].1, i),
+                            at(pair[0].0, pair[0].1, i + 1),
+                            at(pair[1].0, pair[1].1, i + 1),
+                            at(pair[1].0, pair[1].1, i),
+                        ];
+                        let towards = m.transform_vector3(out);
+                        let uv = [Vec2::ZERO; 4];
+                        // The bowl glows where the filament is mirrored in it: hot at the
+                        // bottom, plain silvered brass towards the rim.
+                        match (wreck, k) {
+                            (true, 0 | 1) => p.rust.quad_facing(quad, uv, towards),
+                            (true, _) => p.black.quad_facing(quad, uv, towards),
+                            (false, 0) => p.brass.quad_facing(quad, uv, towards),
+                            (false, 1 | 2) => p.globe.quad_facing(quad, uv, towards),
+                            (false, _) => p.lamp.quad_facing(quad, uv, towards),
+                        }
+                        // The glass, as a fan over the mouth.
+                        if k == 0 && !wreck {
+                            let centre = m.transform_point3(nose + out * 0.188);
+                            let rim = |i: usize| {
+                                let a = i as f32 / SIDES as f32 * 2.0 * PI;
+                                (
+                                    m.transform_point3(
+                                        nose + out * 0.186 + v(a.cos() * 0.15, a.sin() * 0.15, 0.0),
+                                    ),
+                                    Vec2::new(0.5 + a.cos() * 0.2, 0.5 + a.sin() * 0.2),
+                                )
+                            };
+                            let (a, b) = (rim(i), rim(i + 1));
+                            let (tri, uv) = if (a.0 - centre).cross(b.0 - centre).dot(towards) > 0.0
+                            {
+                                ([centre, a.0, b.0], [Vec2::splat(0.5), a.1, b.1])
+                            } else {
+                                ([centre, b.0, a.0], [Vec2::splat(0.5), b.1, a.1])
+                            };
+                            p.glass.tri(tri, uv);
+                        }
+                    }
                 }
                 on!(upper).bx(v(0.0, 2.98, zf - end * 0.12), v(1.15, 0.3, 0.3));
                 let face = v(0.0, 2.98, zf + end * 0.035);
@@ -409,26 +470,55 @@ fn body(p: &mut CarParts, car: &Car, rng: &mut Rng) {
     }
 }
 
-/// Projects the livery atlas onto painted bodywork: the sides by length and height, the ends
-/// and anything facing along the car by width and height, so rust, dirt and lettering sit
-/// where the atlas was painted for them.
+/// Where a point of painted bodywork lies on the livery: `(end, u, v)`, with `u` along the
+/// side from the front of the car (or across an end) and `v` down from the roof, both `0..1`.
+fn livery_uv(p: Vec3, n: Vec3) -> (bool, f32, f32) {
+    let v = ((3.3 - p.y) / 2.8).clamp(0.004, 0.996);
+    if n.z.abs() > 0.35 {
+        let u = (p.x * n.z.signum() + 1.4) / 2.8;
+        (true, u.clamp(0.004, 0.996), v)
+    } else {
+        let side = if n.x.abs() > 0.1 {
+            n.x.signum()
+        } else {
+            p.x.signum()
+        };
+        (false, ((5.6 - p.z * side) / 11.2).clamp(0.002, 0.998), v)
+    }
+}
+
+/// Projects the wreck's livery atlas onto its painted bodywork, so rust, dirt and lettering
+/// sit where the atlas was painted for them: the side along the top half of the sheet, the end
+/// in the bottom left corner.
 fn paint(part: &mut Part, at: Mat4) {
     let inv = at.inverse();
     part.remap(|p, n| {
-        let (p, n) = (inv.transform_point3(p), inv.transform_vector3(n));
-        let v = ((3.3 - p.y) / 2.8).clamp(0.004, 0.996) * 0.5;
-        if n.z.abs() > 0.35 {
-            let u = (p.x * n.z.signum() + 1.4) / 2.8;
-            Vec2::new(u.clamp(0.004, 0.996) * 0.25, 0.5 + v)
+        let (end, u, v) = livery_uv(inv.transform_point3(p), inv.transform_vector3(n));
+        if end {
+            Vec2::new(u * 0.25, 0.5 + v * 0.5)
         } else {
-            let side = if n.x.abs() > 0.1 {
-                n.x.signum()
-            } else {
-                p.x.signum()
-            };
-            Vec2::new(((5.6 - p.z * side) / 11.2).clamp(0.002, 0.998), v)
+            Vec2::new(u, v * 0.5)
         }
     });
+}
+
+/// The same for the car that runs, which is painted at twice the detail: returns the sides
+/// (their front and rear halves on the top and bottom rows of one sheet) and the ends (a
+/// sheet of their own).
+fn paint_fine(part: Part, at: Mat4) -> (Part, Part) {
+    let inv = at.inverse();
+    part.sort(|centre, n, p| {
+        let n = inv.transform_vector3(n);
+        let (end, cu, _) = livery_uv(inv.transform_point3(centre), n);
+        let (_, u, v) = livery_uv(inv.transform_point3(p), n);
+        if end {
+            (false, Vec2::new(u, v))
+        } else if cu < 0.5 {
+            (true, Vec2::new((u * 2.0).min(0.999), v * 0.5))
+        } else {
+            (true, Vec2::new((u * 2.0 - 1.0).max(0.001), 0.5 + v * 0.5))
+        }
+    })
 }
 
 /// Adds both cars to the stage. Returns the placement of the working car for the exit.
@@ -437,18 +527,21 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) {
         let mut rng = Rng::new(car.seed);
         let mut p = CarParts::new();
         body(&mut p, car, &mut rng);
-        paint(&mut p.upper, car.at);
-        paint(&mut p.lower, car.at);
+        let upper = std::mem::replace(&mut p.upper, Part::new());
+        let lower = std::mem::replace(&mut p.lower, Part::new());
         super::saloon::fit(&mut p, car, &mut rng);
         super::gear::running_gear(&mut p, car, &mut rng);
         super::gear::roof_gear(&mut p, car, &mut rng);
-        let livery = if car.wreck {
-            mats.livery_wreck
-        } else {
-            mats.livery_run
-        };
-        stage.emit(p.upper, livery, Emit::PROP);
-        stage.emit(p.lower, livery, Emit::PROP);
+        for mut part in [upper, lower] {
+            if car.wreck {
+                paint(&mut part, car.at);
+                stage.emit(part, mats.livery_wreck, Emit::PROP);
+            } else {
+                let (sides, ends) = paint_fine(part, car.at);
+                stage.emit(sides, mats.livery_run, Emit::PROP);
+                stage.emit(ends, mats.livery_run_end, Emit::PROP);
+            }
+        }
         stage.emit(p.roof, mats.canvas, Emit::PROP);
         stage.emit(
             p.wood,
