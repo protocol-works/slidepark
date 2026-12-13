@@ -239,8 +239,9 @@ fn extent(scene: &Scene, node: NodeId) -> Option<f32> {
 
 /// Hides and returns whatever the rays along `points` strike, with the distance along
 /// `points` of each strike. Rays run down the middle of the tube, half way out to its wall
-/// and just inside it, all the way round.
-fn strike(scene: &mut Scene, points: &[Vec3], radius: f32) -> Vec<(NodeId, f32)> {
+/// and just inside it, all the way round; `close` adds a ring that grazes the wall, for a
+/// surface that only clips the edge of the bore.
+fn strike(scene: &mut Scene, points: &[Vec3], radius: f32, close: bool) -> Vec<(NodeId, f32)> {
     let mut found = Vec::new();
     let mut along = 0.0;
     for pair in points.windows(2) {
@@ -254,6 +255,12 @@ fn strike(scene: &mut Scene, points: &[Vec3], radius: f32) -> Vec<(NodeId, f32)>
             let angle = k as f32 * std::f32::consts::FRAC_PI_4;
             let out = right * angle.cos() + up * angle.sin();
             shifts.extend([out * (radius * 0.45), out * (radius * 0.86)]);
+        }
+        if close {
+            for k in 0..16 {
+                let angle = (k as f32 + 0.5) * std::f32::consts::TAU / 16.0;
+                shifts.push((right * angle.cos() + up * angle.sin()) * (radius * 0.97));
+            }
         }
         for shift in shifts {
             let ray = Ray {
@@ -271,46 +278,22 @@ fn strike(scene: &mut Scene, points: &[Vec3], radius: f32) -> Vec<(NodeId, f32)>
     found
 }
 
-/// Finds everything of `scene` that stands in the tube along `points`, other than `own`:
-/// each node with the distances along `points` at which it first and last crosses. The
-/// nodes found are left hidden.
-fn intruders(
+/// Casts the rays along `points` from both ends: each node struck, with the distances along
+/// `points` at which it first and last crosses. The nodes struck are left hidden.
+fn crossings(
     scene: &mut Scene,
     points: &[Vec3],
     radius: f32,
-    own: &[NodeId],
+    close: bool,
 ) -> Vec<(NodeId, f32, f32)> {
-    // The tube's own parts are out of the way while the rays are cast, and everything else
-    // can be struck, whether or not the scene lets the player's pointer strike it.
-    for node in own {
-        scene.set_visible(*node, false);
-    }
-    let shy: Vec<NodeId> = scene
-        .meshes()
-        .iter()
-        .filter(|m| !m.pickable)
-        .map(|m| m.node)
-        .collect();
-    let set_pickable = |scene: &mut Scene, pickable: bool| {
-        for node in &shy {
-            if let Some(mesh) = scene.mesh_mut(*node) {
-                mesh.pickable = pickable;
-            }
-        }
-    };
-    set_pickable(scene, true);
-    let first = strike(scene, points, radius);
+    let first = strike(scene, points, radius, close);
     // The same again from the far end, for where each thing crosses last.
     for (node, _) in &first {
         scene.set_visible(*node, true);
     }
     let total = join::length(points);
     let reversed: Vec<Vec3> = points.iter().rev().copied().collect();
-    let last = strike(scene, &reversed, radius);
-    set_pickable(scene, false);
-    for node in own {
-        scene.set_visible(*node, true);
-    }
+    let last = strike(scene, &reversed, radius, close);
     for (node, _) in &first {
         scene.set_visible(*node, false);
     }
@@ -324,6 +307,72 @@ fn intruders(
             (node, at, far.max(at))
         })
         .collect()
+}
+
+/// Makes the meshes and instanced meshes `nodes` pickable or not.
+fn set_pickable(scene: &mut Scene, nodes: &[NodeId], pickable: bool) {
+    for node in nodes {
+        if let Some(mesh) = scene.mesh_mut(*node) {
+            mesh.pickable = pickable;
+        } else if let Some(mesh) = scene.instanced_mesh_mut(*node) {
+            mesh.pickable = pickable;
+        }
+    }
+}
+
+/// Finds everything of `scene` that stands in the tube along `points`, other than `own`:
+/// each node with the distances along `points` at which it first and last crosses. Along the
+/// points in the index range `hidden`, the enclosed length no one sees from outside, instanced
+/// meshes (foliage, strands) are struck too, rays graze the wall, and parts too small for the
+/// rays (bolts, leaves) are found by their corners. Elsewhere, in a tube the zone models and the rider sees the
+/// room from, what stands in it is the zone's own business (the gate across a mouth, say).
+/// The nodes found are left hidden.
+fn intruders(
+    scene: &mut Scene,
+    points: &[Vec3],
+    radius: f32,
+    own: &[NodeId],
+    hidden: (usize, usize),
+) -> Vec<(NodeId, f32, f32)> {
+    // The tube's own parts are out of the way while the rays are cast, and everything else
+    // can be struck, whether or not the scene lets the player's pointer strike it.
+    for node in own {
+        scene.set_visible(*node, false);
+    }
+    let shy: Vec<NodeId> = scene
+        .meshes()
+        .iter()
+        .filter(|m| !m.pickable)
+        .map(|m| m.node)
+        .collect();
+    set_pickable(scene, &shy, true);
+    let mut found = crossings(scene, points, radius, false);
+    set_pickable(scene, &shy, false);
+
+    let (from, to) = (hidden.0, hidden.1.min(points.len().saturating_sub(1)));
+    if from < to {
+        let part = &points[from..=to];
+        let offset = join::length(&points[..=from]);
+        let shy: Vec<NodeId> = scene
+            .instanced_meshes()
+            .iter()
+            .filter(|m| !m.mesh.pickable)
+            .map(|m| m.node)
+            .collect();
+        set_pickable(scene, &shy, true);
+        let struck = crossings(scene, part, radius, true);
+        set_pickable(scene, &shy, false);
+        // What is found is hidden, so nothing is found twice.
+        let small = super::sweep::standing(scene, part, radius, own);
+        for (node, at, far) in struck.into_iter().chain(small) {
+            scene.set_visible(node, false);
+            found.push((node, offset + at, offset + far));
+        }
+    }
+    for node in own {
+        scene.set_visible(*node, true);
+    }
+    found
 }
 
 /// Sorts what stands in a zone's tube into end caps, which stay hidden for good, and screens,
@@ -421,7 +470,7 @@ fn build_tube_end(
     }
     zone_nodes.retain(|node| zone.graph().node(*node).is_some());
     let zone_water = named(zone, &nodes_since(zone, bend_from), "tube-water");
-    let found = intruders(zone, &way.path, way.radius, &zone_nodes);
+    let found = intruders(zone, &way.path, way.radius, &zone_nodes, way.hidden);
     let zone_screens = screens(zone, found, what);
 
     // The link: the same bend, moved to the end of the course, with its outer wall.
@@ -470,10 +519,11 @@ fn build_tube_end(
     } else {
         -SLEEVE
     };
-    let link_screens: Vec<(NodeId, f32)> = intruders(link, &probe, way.radius, &link_nodes)
-        .into_iter()
-        .map(|(node, _, last)| (node, before + last))
-        .collect();
+    let link_screens: Vec<(NodeId, f32)> =
+        intruders(link, &probe, way.radius, &link_nodes, (0, probe.len() - 1))
+            .into_iter()
+            .map(|(node, _, last)| (node, before + last))
+            .collect();
     for (node, _) in &link_screens {
         link.set_visible(*node, true);
     }

@@ -23,6 +23,7 @@ mod meshkit;
 mod rail;
 pub mod seam;
 mod slides;
+mod sweep;
 mod tram;
 pub mod tube;
 
