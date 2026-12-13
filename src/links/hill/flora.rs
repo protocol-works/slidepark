@@ -480,7 +480,7 @@ pub(super) fn add_flora(
             }
             let shade = 0.55 + 0.45 * hash2(i, k, 187);
             let dry = hash2(i, k, 189).powi(2);
-            let size = 0.68 + 0.7 * hash2(i, k, 186);
+            let size = 0.6 + 0.62 * hash2(i, k, 186);
             strips.push(Plant {
                 at: Vec3::new(x, ground(x, z) - 0.05, z),
                 yaw: hash2(i, k, 184) * TAU,
@@ -501,7 +501,9 @@ pub(super) fn add_flora(
     // an upright normal the whole field glares towards a low sun.
     let lie = (Vec3::Y - hour.sun_dir * (hour.sun_dir.y - 0.05)).normalize_or(Vec3::Y);
     let (mut strip, aspect) = cutout(scene, ctx, "grass_strip")?;
-    strip.color = [hour.ground; 3];
+    // The strips stand in each other's shade, so they are lifted to sit level with the lit
+    // ground between them.
+    strip.color = [hour.ground * 1.5; 3];
     instanced(
         scene,
         ground_cards(aspect * 0.9, 1, 0.0, lie),
