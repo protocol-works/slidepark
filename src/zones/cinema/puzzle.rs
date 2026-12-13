@@ -35,7 +35,13 @@ pub fn plan(projector: Projector) -> PuzzleBuilder {
 
 fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let Projector { rust, brass, image, lens, spot } = projector;
+    let Projector {
+        rust,
+        brass,
+        image,
+        lens,
+        spot,
+    } = projector;
     let red = kit::plain(0xa3382a, 0.5, 0.2);
     let tin = kit::plain(0x9a958a, 0.4, 0.8);
     let label = kit::plain(0xd8c9a0, 0.8, 0.0);
@@ -47,43 +53,90 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     for side in [-1.0_f32, 1.0] {
         let rail = foot + Vec3::X * (side * 0.3);
         shaft.rod(rail, rail + Vec3::Y * top, 0.022, 8);
-        shaft.rod(rail + Vec3::Z * 0.3, rail + Vec3::new(0.0, top, 0.3), 0.022, 8);
+        shaft.rod(
+            rail + Vec3::Z * 0.3,
+            rail + Vec3::new(0.0, top, 0.3),
+            0.022,
+            8,
+        );
     }
     for y in [0.04, 1.6, top - 0.04] {
-        shaft.cuboid(Vec3::new(0.66, 0.04, 0.04), foot + Vec3::Y * y, Quat::IDENTITY);
+        shaft.cuboid(
+            Vec3::new(0.66, 0.04, 0.04),
+            foot + Vec3::Y * y,
+            Quat::IDENTITY,
+        );
     }
     // The control box on the right-hand rail.
     let hinge = foot + Vec3::new(0.46, 1.25, 0.0);
-    shaft.cuboid(Vec3::new(0.2, 0.3, 0.14), hinge + Vec3::Z * 0.05, Quat::IDENTITY);
+    shaft.cuboid(
+        Vec3::new(0.2, 0.3, 0.14),
+        hinge + Vec3::Z * 0.05,
+        Quat::IDENTITY,
+    );
     shaft.spawn(scene, rust, "hoist-shaft", origin);
     // The cradle: a tray the can lies in, with its two cables.
     let cradle_at = foot + Vec3::new(0.0, 0.95, 0.05);
     let mut cradle = Parts::new();
     cradle
         .cuboid(Vec3::new(0.52, 0.02, 0.44), Vec3::ZERO, Quat::IDENTITY)
-        .cuboid(Vec3::new(0.52, 0.07, 0.02), Vec3::new(0.0, 0.035, -0.21), Quat::IDENTITY)
-        .cuboid(Vec3::new(0.02, 0.07, 0.44), Vec3::new(-0.25, 0.035, 0.0), Quat::IDENTITY)
-        .cuboid(Vec3::new(0.02, 0.07, 0.44), Vec3::new(0.25, 0.035, 0.0), Quat::IDENTITY);
+        .cuboid(
+            Vec3::new(0.52, 0.07, 0.02),
+            Vec3::new(0.0, 0.035, -0.21),
+            Quat::IDENTITY,
+        )
+        .cuboid(
+            Vec3::new(0.02, 0.07, 0.44),
+            Vec3::new(-0.25, 0.035, 0.0),
+            Quat::IDENTITY,
+        )
+        .cuboid(
+            Vec3::new(0.02, 0.07, 0.44),
+            Vec3::new(0.25, 0.035, 0.0),
+            Quat::IDENTITY,
+        );
     for side in [-1.0_f32, 1.0] {
-        cradle.rod(Vec3::X * (side * 0.24), Vec3::new(side * 0.24, 3.2, 0.0), 0.006, 6);
+        cradle.rod(
+            Vec3::X * (side * 0.24),
+            Vec3::new(side * 0.24, 3.2, 0.0),
+            0.006,
+            6,
+        );
     }
-    let cradle = cradle.spawn(scene, brass, "hoist-cradle", Pose3::new(cradle_at, Quat::IDENTITY));
+    let cradle = cradle.spawn(
+        scene,
+        brass,
+        "hoist-cradle",
+        Pose3::new(cradle_at, Quat::IDENTITY),
+    );
     let mut handle = Parts::new();
     handle
         .rod(Vec3::ZERO, Vec3::Y * 0.3, 0.014, 8)
         .rod(Vec3::Y * 0.27, Vec3::Y * 0.37, 0.026, 10);
     let up = Quat::from_rotation_x(-0.55);
-    let lever = handle.spawn(scene, red, "hoist-lever", Pose3::new(hinge - Vec3::Z * 0.03, up));
+    let lever = handle.spawn(
+        scene,
+        red,
+        "hoist-lever",
+        Pose3::new(hinge - Vec3::Z * 0.03, up),
+    );
 
     // --- The reel in its can, left on the stage under the screen. ---------------------------
     const CAN: f32 = 0.19;
     let mut can = Parts::new();
-    can.rod(Vec3::Y * -0.028, Vec3::Y * 0.028, CAN, 28)
-        .rod(Vec3::Y * 0.012, Vec3::Y * 0.034, CAN + 0.006, 28);
+    can.rod(Vec3::Y * -0.028, Vec3::Y * 0.028, CAN, 28).rod(
+        Vec3::Y * 0.012,
+        Vec3::Y * 0.034,
+        CAN + 0.006,
+        28,
+    );
     let mut sticker = Parts::new();
     sticker.rod(Vec3::Y * 0.03, Vec3::Y * 0.036, 0.085, 20);
     let rest = Pose3::new(cradle_at + Vec3::Y * 0.04, Quat::IDENTITY);
-    let home = Pose3::new(Vec3::new(0.5, STAGE_Y + 0.031, -8.75), Quat::from_rotation_y(0.4));
+    let home = Pose3::new(
+        Vec3::new(0.5, STAGE_Y + 0.031, -8.75),
+        Quat::from_rotation_y(0.4),
+    );
     let reel = vec![
         can.spawn(scene, tin, "film-can", home),
         sticker.spawn(scene, label, "film-can-label", home),
@@ -99,27 +152,54 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
             angle: 1.1,
         },
     )];
-    effects.push(Effect::new(
-        Trigger::Solved,
-        2.4,
-        EffectKind::Move {
-            node: cradle,
-            from: cradle_at,
-            to: cradle_at + lifted,
-        },
-    ).after(0.4));
     effects.push(
-        Effect::new(Trigger::Solved, 2.4, EffectKind::ShiftItem { item: 0, by: lifted }).after(0.4),
+        Effect::new(
+            Trigger::Solved,
+            2.4,
+            EffectKind::Move {
+                node: cradle,
+                from: cradle_at,
+                to: cradle_at + lifted,
+            },
+        )
+        .after(0.4),
+    );
+    effects.push(
+        Effect::new(
+            Trigger::Solved,
+            2.4,
+            EffectKind::ShiftItem {
+                item: 0,
+                by: lifted,
+            },
+        )
+        .after(0.4),
     );
 
     // --- The projector: dark until the film is up there. ------------------------------------
     let lit = 3.2;
     effects.extend([
         Effect::new(Trigger::Solved, 0.0, EffectKind::Show(image)).after(lit),
-        Effect::new(Trigger::Solved, 0.5, EffectKind::GlowScale { node: lens, from: 0.0, to: 1.0 })
-            .after(lit),
-        Effect::new(Trigger::Solved, 0.5, EffectKind::SpotScale { index: spot, from: 0.0, to: 1.0 })
-            .after(lit),
+        Effect::new(
+            Trigger::Solved,
+            0.5,
+            EffectKind::GlowScale {
+                node: lens,
+                from: 0.0,
+                to: 1.0,
+            },
+        )
+        .after(lit),
+        Effect::new(
+            Trigger::Solved,
+            0.5,
+            EffectKind::SpotScale {
+                index: spot,
+                from: 0.0,
+                to: 1.0,
+            },
+        )
+        .after(lit),
     ]);
 
     // --- The shutter across the side exit: slats hung from a roll at the head of the door. ---
@@ -131,7 +211,11 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     for row in 0..rows {
         let y = -(row as f32 + 0.5) * pitch;
         slats
-            .cuboid(Vec3::new(0.016, pitch - 0.012, z1 - z0), Vec3::Y * y, Quat::IDENTITY)
+            .cuboid(
+                Vec3::new(0.016, pitch - 0.012, z1 - z0),
+                Vec3::Y * y,
+                Quat::IDENTITY,
+            )
             .rod(
                 Vec3::new(0.012, y + pitch * 0.5, z0 - DOOR_Z),
                 Vec3::new(0.012, y + pitch * 0.5, z1 - DOOR_Z),
@@ -139,8 +223,17 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
                 6,
             );
     }
-    slats.cuboid(Vec3::new(0.05, 0.05, z1 - z0), Vec3::Y * -(DOOR.1 - 0.085), Quat::IDENTITY);
-    let shutter = slats.spawn(scene, rust, "exit-shutter", Pose3::new(head, Quat::IDENTITY));
+    slats.cuboid(
+        Vec3::new(0.05, 0.05, z1 - z0),
+        Vec3::Y * -(DOOR.1 - 0.085),
+        Quat::IDENTITY,
+    );
+    let shutter = slats.spawn(
+        scene,
+        rust,
+        "exit-shutter",
+        Pose3::new(head, Quat::IDENTITY),
+    );
     let mut roll = Parts::new();
     roll.rod(head.with_z(z0), head.with_z(z1), 0.07, 14);
     roll.spawn(scene, rust, "exit-shutter-roll", origin);
@@ -167,7 +260,10 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         hold: Quat::from_rotation_x(0.9),
     }];
     let card = kit::plain(0xb8413a, 0.8, 0.0);
-    for at in [Vec3::new(0.5, floor_y(-1.0), -1.0), Vec3::new(-0.5, floor_y(6.0), 6.2)] {
+    for at in [
+        Vec3::new(0.5, floor_y(-1.0), -1.0),
+        Vec3::new(-0.5, floor_y(6.0), 6.2),
+    ] {
         let mut tub = Parts::new();
         tub.cone(Vec3::Y * -0.09, Vec3::Y * 0.09, 0.055, 0.075, 12);
         let home = Pose3::new(at + Vec3::Y * 0.1, Quat::IDENTITY);
@@ -250,8 +346,10 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         effects,
         puzzle: PuzzleDef {
             steps: vec![
-                StepDef::new("The exit is shut while no film is showing. Find a reel for the projector.")
-                    .with_toast("Reel loaded"),
+                StepDef::new(
+                    "The exit is shut while no film is showing. Find a reel for the projector.",
+                )
+                .with_toast("Reel loaded"),
                 StepDef::new("The reel is in the hoist. Send it up to the booth.")
                     .after(0b1, "There is nothing in the hoist to send up"),
             ],

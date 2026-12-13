@@ -172,7 +172,14 @@ pub struct Logo {
 }
 
 /// One line of extruded lettering, centred on its own middle.
-fn lettering(font: &Font, text: &str, size: f32, spacing: f32, depth: f32, bevel: f32) -> (Geometry, Vec3) {
+fn lettering(
+    font: &Font,
+    text: &str,
+    size: f32,
+    spacing: f32,
+    depth: f32,
+    bevel: f32,
+) -> (Geometry, Vec3) {
     let options = TextOptions::default()
         .with_size(size)
         .with_letter_spacing(spacing)
@@ -181,7 +188,9 @@ fn lettering(font: &Font, text: &str, size: f32, spacing: f32, depth: f32, bevel
         .with_bevel(Bevel::new(bevel, bevel).with_segments(2))
         .with_curve_segments(6);
     let geometry = TextGeometry::new(text, font, &options);
-    let centre = geometry.local_aabb().map_or(Vec3::ZERO, |b| (b.min + b.max) * 0.5);
+    let centre = geometry
+        .local_aabb()
+        .map_or(Vec3::ZERO, |b| (b.min + b.max) * 0.5);
     (geometry, centre)
 }
 
@@ -219,8 +228,24 @@ impl Logo {
         let scene = &mut zone.scene;
         let mut parts = Vec::new();
         let lines = [
-            (NAME, 0.62, 0.14, 0.1, 0.012, brass, Vec3::new(0.0, 0.12, 0.0)),
-            (TAGLINE, 0.105, 0.42, 0.02, 0.003, enamel, Vec3::new(0.0, -0.36, 0.0)),
+            (
+                NAME,
+                0.62,
+                0.14,
+                0.1,
+                0.012,
+                brass,
+                Vec3::new(0.0, 0.12, 0.0),
+            ),
+            (
+                TAGLINE,
+                0.105,
+                0.42,
+                0.02,
+                0.003,
+                enamel,
+                Vec3::new(0.0, -0.36, 0.0),
+            ),
         ];
         for (text, size, spacing, depth, bevel, material, offset) in lines {
             let (geometry, centre) = lettering(&font, text, size, spacing, depth, bevel);
@@ -329,7 +354,10 @@ mod tests {
         while !title.done() {
             let now = title.camera(player());
             worst = worst.max((now.eye - last.eye).length());
-            assert!(now.dir.dot(last.dir) > 0.999, "the view snapped at tick {ticks}");
+            assert!(
+                now.dir.dot(last.dir) > 0.999,
+                "the view snapped at tick {ticks}"
+            );
             last = now;
             title.step(DT, false);
             ticks += 1;
@@ -359,7 +387,10 @@ mod tests {
         let d = title.camera(player()).eye;
         let before = (b - a).length();
         let after = (d - c).length();
-        assert!((after - before).abs() < 0.002, "speed went from {before} to {after} m/tick");
+        assert!(
+            (after - before).abs() < 0.002,
+            "speed went from {before} to {after} m/tick"
+        );
     }
 
     #[test]

@@ -38,7 +38,13 @@ pub fn plan(mats: Mats, telescope: Vec3, spawn: Pose, spawn_look: Vec3) -> Puzzl
     Box::new(move |scene: &mut Scene| build(scene, mats, telescope, spawn, spawn_look))
 }
 
-fn build(scene: &mut Scene, mats: Mats, telescope: Vec3, spawn: Pose, spawn_look: Vec3) -> Gameplay {
+fn build(
+    scene: &mut Scene,
+    mats: Mats,
+    telescope: Vec3,
+    spawn: Pose,
+    spawn_look: Vec3,
+) -> Gameplay {
     let outward = dir(SLIDE_ANGLE);
     let inward = -outward;
     let tangent = dir(SLIDE_ANGLE + FRAC_PI_2);
@@ -58,7 +64,11 @@ fn build(scene: &mut Scene, mats: Mats, telescope: Vec3, spawn: Pose, spawn_look
     pipe.spawn(scene, mats.rust, "valve-pipe", origin);
     let mut valve = Parts::new();
     valve
-        .cuboid(Vec3::new(0.15, 0.17, 0.15), body, Quat::from_rotation_arc(Vec3::Z, inward))
+        .cuboid(
+            Vec3::new(0.15, 0.17, 0.15),
+            body,
+            Quat::from_rotation_arc(Vec3::Z, inward),
+        )
         .rod(body, body + inward * 0.13, 0.05, 12)
         .rod(body + Vec3::Y * 0.08, body + Vec3::Y * 0.13, 0.04, 10);
     valve.spawn(scene, mats.iron, "valve-body", origin);
@@ -67,7 +77,10 @@ fn build(scene: &mut Scene, mats: Mats, telescope: Vec3, spawn: Pose, spawn_look
     spindle.spawn(scene, mats.steel, "valve-spindle", origin);
 
     // --- The handwheel, lying on the flags by the chart crate. ---------------------------
-    let seat = Pose3::new(body + inward * 0.2, Quat::from_rotation_arc(Vec3::Z, inward));
+    let seat = Pose3::new(
+        body + inward * 0.2,
+        Quat::from_rotation_arc(Vec3::Z, inward),
+    );
     let home = Pose3::new(
         Vec3::new(1.25, 0.031, 2.95),
         Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-FRAC_PI_2),
@@ -157,8 +170,12 @@ fn build(scene: &mut Scene, mats: Mats, telescope: Vec3, spawn: Pose, spawn_look
     });
     let mug_home = Pose3::new(Vec3::new(-0.75, 0.056, -2.6), Quat::IDENTITY);
     let mut mug = Parts::new();
-    mug.rod(Vec3::Y * -0.055, Vec3::Y * 0.055, 0.045, 14)
-        .ring(Vec3::new(0.06, 0.0, 0.0), Vec3::Z, 0.03, 0.007);
+    mug.rod(Vec3::Y * -0.055, Vec3::Y * 0.055, 0.045, 14).ring(
+        Vec3::new(0.06, 0.0, 0.0),
+        Vec3::Z,
+        0.03,
+        0.007,
+    );
     items.push(Item {
         name: "tin mug",
         parts: vec![mug.spawn(scene, kit::plain(0x8f9aa0, 0.45, 0.8), "mug", mug_home)],

@@ -369,6 +369,11 @@ impl Game {
         self.play.hud()
     }
 
+    /// Carrying and puzzle state, for the HUD's labels in the scene.
+    pub fn play(&self) -> &Play {
+        &self.play
+    }
+
     /// Tells the HUD state whether the window has captured the pointer.
     pub fn set_pointer_captured(&mut self, captured: bool) {
         self.play.hud_mut().pointer_captured = captured;
@@ -1155,6 +1160,10 @@ impl Game {
     /// player stands in each zone and along each ride. Drawing them once at load time puts
     /// every texture, mesh and pipeline on the GPU, so that nothing is uploaded or compiled
     /// in the middle of the game, least of all at a change of scene.
+    #[allow(
+        dead_code,
+        reason = "the Rune window does not warm scenes yet: it draws through the bridge's single viewport"
+    )]
     pub fn warm(&mut self, aspect: f32, mut draw: impl FnMut(&FrameView<'_>)) {
         use std::f32::consts::{FRAC_PI_2, PI};
         let turns = [0.0_f32, FRAC_PI_2, PI, PI + FRAC_PI_2];

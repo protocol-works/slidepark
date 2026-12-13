@@ -275,6 +275,9 @@ mod tests {
     #[test]
     fn a_zone_without_a_puzzle_is_open() {
         assert!(Session::default().can_ride(2, &PuzzleDef::default()));
-        assert_eq!(Session::default().complete(9, &valve(), 0), Outcome::Nothing);
+        assert_eq!(
+            Session::default().complete(9, &valve(), 0),
+            Outcome::Nothing
+        );
     }
 }

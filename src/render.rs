@@ -104,6 +104,10 @@ impl FrameRenderer {
     /// Draws `view` once at a small size and throws the picture away, so that everything it
     /// shows is on the GPU and its pipelines are compiled before it is first needed. Call at
     /// load time for a few points of view in every scene.
+    #[allow(
+        dead_code,
+        reason = "the Rune window does not warm scenes yet: it draws through the bridge's single viewport"
+    )]
     pub fn warm(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, view: &FrameView<'_>) {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("slidepark-warm"),
@@ -122,28 +126,6 @@ impl FrameRenderer {
         );
         queue.submit([encoder.finish()]);
         viewport.release_targets();
-    }
-
-    /// Draws the last encoded frame over the whole of `pass`.
-    pub fn blit(
-        &self,
-        queue: &wgpu::Queue,
-        pass: &mut wgpu::RenderPass<'_>,
-        size: (u32, u32),
-        destination: wgpu::TextureFormat,
-    ) {
-        let (w, h) = (size.0 as f32, size.1 as f32);
-        let Some(viewport) = self.viewports.get(self.current).and_then(Option::as_ref) else {
-            return;
-        };
-        viewport.blit(
-            queue,
-            pass,
-            [0.0, 0.0, w, h],
-            [w, h],
-            destination,
-            !destination.is_srgb(),
-        );
     }
 
     /// The last encoded and submitted frame as sRGB RGBA8 rows, top first.

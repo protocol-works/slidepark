@@ -142,7 +142,14 @@ impl Play {
 
     /// One tick on foot in `zone`, after the player has moved. Returns `true` when the player
     /// starts the ride: by walking into the open exit or by using it.
-    pub fn walk(&mut self, dt: f32, input: &Input, zone: usize, player: &Player, world: &mut World) -> bool {
+    pub fn walk(
+        &mut self,
+        dt: f32,
+        input: &Input,
+        zone: usize,
+        player: &Player,
+        world: &mut World,
+    ) -> bool {
         self.hud.age_toasts(dt);
         let (Some(loaded), Some(Some(runtime))) = (
             world.zones.get_mut(zone).and_then(Option::as_mut),
@@ -161,9 +168,15 @@ impl Play {
         };
         let puzzle = self.session.puzzle(zone);
         let solved = self.session.can_ride(zone, &gameplay.puzzle);
-        self.target = aim(&view, gameplay, runtime, &self.hands, walkers, &exit, |step| {
-            puzzle.is_done(step)
-        });
+        self.target = aim(
+            &view,
+            gameplay,
+            runtime,
+            &self.hands,
+            walkers,
+            &exit,
+            |step| puzzle.is_done(step),
+        );
 
         let mut ride = exit.triggered_by(player.feet) && solved;
         let mut complete = None;
@@ -172,14 +185,21 @@ impl Play {
             Hands::Carrying { item, grip } => {
                 let item = *item;
                 if let Some(def) = gameplay.items.get(item) {
-                    grip.step(dt, &view, carry::sweep_radius(def.half), def.hold, runtime.props());
+                    grip.step(
+                        dt,
+                        &view,
+                        carry::sweep_radius(def.half),
+                        def.hold,
+                        runtime.props(),
+                    );
                 }
                 if let Some(state) = runtime.items.get_mut(item) {
                     state.pose = grip.pose();
                 }
                 let fits = |socket: usize| {
                     gameplay.sockets.get(socket).filter(|s| {
-                        s.accepts.contains(&item) && puzzle.blocked(&gameplay.puzzle, s.step).is_none()
+                        s.accepts.contains(&item)
+                            && puzzle.blocked(&gameplay.puzzle, s.step).is_none()
                     })
                 };
                 let mut let_go = input.drop || input.throw;
@@ -251,10 +271,7 @@ impl Play {
                                 } else if def.hold <= 0.0 {
                                     complete = Some(def.step);
                                 } else {
-                                    hands = Hands::Using {
-                                        fixture,
-                                        held: 0.0,
-                                    };
+                                    hands = Hands::Using { fixture, held: 0.0 };
                                 }
                             }
                         }
@@ -365,9 +382,71 @@ impl Play {
     }
 }
 
+/// A puzzle thing the HUD may label in the scene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Marker {
+    /// Where it is, in the zone's coordinates.
+    pub at: Vec3,
+    /// Its name ("handwheel").
+    pub name: &'static str,
+    /// What can be done with it ("Pick up", "Turn"), or "Not yet" while its step is blocked.
+    pub note: &'static str,
+}
+
+impl Play {
+    /// Calls `f` with every thing in `zone` still waiting for the player, in authored order:
+    /// loose items an open socket takes, then open sockets, then open fixtures. Allocates
+    /// nothing.
+    pub fn markers(&self, zone: usize, world: &World, mut f: impl FnMut(Marker)) {
+        let (Some(loaded), Some(Some(runtime))) = (world.zone(zone), self.zones.get(zone)) else {
+            return;
+        };
+        let gameplay = &loaded.zone.gameplay;
+        let puzzle = self.session.puzzle(zone);
+        let note = |step: usize, verb: &'static str| {
+            if puzzle.blocked(&gameplay.puzzle, step).is_some() {
+                "Not yet"
+            } else {
+                verb
+            }
+        };
+        let wanted = |index: usize| {
+            gameplay
+                .sockets
+                .iter()
+                .any(|s| !puzzle.is_done(s.step) && s.accepts.contains(&index))
+        };
+        for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
+            if matches!(state.place, Place::Loose(_)) && wanted(index) {
+                f(Marker {
+                    at: state.pose.position,
+                    name: item.name,
+                    note: "Pick up",
+                });
+            }
+        }
+        for socket in gameplay.sockets.iter().filter(|s| !puzzle.is_done(s.step)) {
+            f(Marker {
+                at: socket.focus,
+                name: socket.name,
+                note: note(socket.step, socket.verb),
+            });
+        }
+        for fixture in gameplay.fixtures.iter().filter(|x| !puzzle.is_done(x.step)) {
+            f(Marker {
+                at: fixture.focus,
+                name: fixture.name,
+                note: note(fixture.step, fixture.verb),
+            });
+        }
+    }
+}
+
 /// The HUD name of the zone at `index`.
 fn zone_name(world: &World, index: usize) -> &'static str {
-    let custom = world.zone(index).map_or("", |z| z.zone.gameplay.display_name);
+    let custom = world
+        .zone(index)
+        .map_or("", |z| z.zone.gameplay.display_name);
     if custom.is_empty() {
         ZONE_NAMES.get(index).copied().unwrap_or("")
     } else {
@@ -401,7 +480,11 @@ fn aim(
         }
         // Something solid between the eye and the thing?
         let clear = distance - radius - 0.05;
-        if clear > 0.0 && walkers.raycast(&Ray::new(view.eye, to), clear, None).is_some() {
+        if clear > 0.0
+            && walkers
+                .raycast(&Ray::new(view.eye, to), clear, None)
+                .is_some()
+        {
             return;
         }
         let score = off / radius.max(1e-3) + along * 0.05;
@@ -513,7 +596,10 @@ mod tests {
             let mut play = Play::new(&mut world);
             let gameplay = &world.zone(zone).expect("loaded").zone.gameplay;
             let runtime = play.zones[zone].as_mut().expect("a runtime");
-            assert!(!gameplay.items.is_empty(), "zone {zone} has nothing to carry");
+            assert!(
+                !gameplay.items.is_empty(),
+                "zone {zone} has nothing to carry"
+            );
             for index in 0..gameplay.items.len() {
                 let from = runtime.pick_up(index).expect("loose at the start");
                 runtime.release(gameplay, index, from, Vec3::ZERO, Vec3::ZERO);

@@ -138,7 +138,11 @@ impl ZoneRuntime {
 
     /// Undoes everything this runtime added to the player's collision world.
     pub fn retire(&mut self, walkers: &mut PhysicsWorld) {
-        for id in self.gate.drain(..).chain(self.solids.iter_mut().filter_map(Option::take)) {
+        for id in self
+            .gate
+            .drain(..)
+            .chain(self.solids.iter_mut().filter_map(Option::take))
+        {
             walkers.remove_body(id);
         }
     }
@@ -160,7 +164,14 @@ impl ZoneRuntime {
     }
 
     /// Lets item `index` go at `pose` with the given velocities.
-    pub fn release(&mut self, gameplay: &Gameplay, index: usize, pose: Pose3, linear: Vec3, angular: Vec3) {
+    pub fn release(
+        &mut self,
+        gameplay: &Gameplay,
+        index: usize,
+        pose: Pose3,
+        linear: Vec3,
+        angular: Vec3,
+    ) {
         let (Some(state), Some(item)) = (self.items.get_mut(index), gameplay.items.get(index))
         else {
             return;
@@ -173,7 +184,13 @@ impl ZoneRuntime {
     }
 
     /// Fits item `index` into `socket`, making the socket's collider solid for the player.
-    pub fn place(&mut self, gameplay: &Gameplay, index: usize, socket: usize, walkers: &mut PhysicsWorld) {
+    pub fn place(
+        &mut self,
+        gameplay: &Gameplay,
+        index: usize,
+        socket: usize,
+        walkers: &mut PhysicsWorld,
+    ) {
         let Some(state) = self.items.get_mut(index) else {
             return;
         };
@@ -249,7 +266,12 @@ impl ZoneRuntime {
                 }
             }
         }
-        for ((clock, phase), effect) in self.clocks.iter_mut().zip(&mut self.phases).zip(&gameplay.effects) {
+        for ((clock, phase), effect) in self
+            .clocks
+            .iter_mut()
+            .zip(&mut self.phases)
+            .zip(&gameplay.effects)
+        {
             if let Some(t) = clock {
                 *t += dt;
                 *phase += dt * progress(effect, Some(*t));
@@ -284,14 +306,20 @@ impl ZoneRuntime {
                 }
             }
         }
-        for ((clock, phase), effect) in self.clocks.iter().zip(&self.phases).zip(&gameplay.effects) {
+        for ((clock, phase), effect) in self.clocks.iter().zip(&self.phases).zip(&gameplay.effects)
+        {
             let k = match effect.trigger {
                 Trigger::Holding(fixture) => {
-                    let step = gameplay.fixtures.get(fixture).map_or(usize::MAX, |f| f.step);
+                    let step = gameplay
+                        .fixtures
+                        .get(fixture)
+                        .map_or(usize::MAX, |f| f.step);
                     if done(step) {
                         1.0
                     } else {
-                        holding.filter(|(f, _)| *f == fixture).map_or(0.0, |(_, k)| k)
+                        holding
+                            .filter(|(f, _)| *f == fixture)
+                            .map_or(0.0, |(_, k)| k)
                     }
                 }
                 _ => progress(effect, *clock),
@@ -453,7 +481,13 @@ mod tests {
         let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
         rt.pick_up(0);
         let pose = Pose3::new(Vec3::new(0.0, 1.4, -1.6), Quat::IDENTITY);
-        rt.release(&gameplay, 0, pose, Vec3::new(0.0, 1.0, -7.5), Vec3::new(3.0, 0.0, 0.0));
+        rt.release(
+            &gameplay,
+            0,
+            pose,
+            Vec3::new(0.0, 1.0, -7.5),
+            Vec3::new(3.0, 0.0, 0.0),
+        );
         for tick in 0..400 {
             rt.step(DT, &gameplay);
             let p = rt.items[0].pose.position;
@@ -484,7 +518,13 @@ mod tests {
             let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
             rt.pick_up(0);
             let pose = Pose3::new(Vec3::new(0.3, 1.4, 0.0), Quat::from_rotation_x(0.3));
-            rt.release(&gameplay, 0, pose, Vec3::new(1.0, 2.0, -5.0), Vec3::new(1.0, 2.0, 0.5));
+            rt.release(
+                &gameplay,
+                0,
+                pose,
+                Vec3::new(1.0, 2.0, -5.0),
+                Vec3::new(1.0, 2.0, 0.5),
+            );
             (0..300)
                 .map(|_| {
                     rt.step(DT, &gameplay);

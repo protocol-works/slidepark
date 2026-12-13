@@ -1,0 +1,215 @@
+//! Headless images of the game with its HUD: the scripted playthrough composited by Rune, and
+//! the tour of every HUD element.
+//!
+//! Both run the same Rune app as the window, on Rune's headless stepper, so the screenshots
+//! show exactly what the window composites: the Relic scene with the Rune HUD over it.
+
+use std::path::Path;
+
+use relic::prelude::Vec3;
+use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
+use rune::{Key, KeyEvent};
+
+use crate::app::controls::MOUSE_SENSITIVITY;
+use crate::app::playthrough::{Playthrough, Route, TICK};
+use crate::app::shell::{Shell, Staged};
+use crate::app::window;
+use crate::game::Game;
+use crate::hud::demo;
+use crate::render::write_png;
+use crate::world::World;
+use crate::zone::BuildResult;
+
+/// Frame step of the HUD tour, seconds.
+const TOUR_STEP: f64 = 1.0 / 30.0;
+
+fn stepper(shell: Shell, size: (u32, u32)) -> BuildResult<HeadlessStepper<Shell>> {
+    let config = HeadlessStepperConfig {
+        size: Some((size.0 as f32, size.1 as f32)),
+        scale: 1.0,
+        gpu_timestamps: false,
+        ..HeadlessStepperConfig::default()
+    };
+    Ok(window::app(shell).headless_stepper(config)?)
+}
+
+fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {
+    let frame = stepper.read_rgba_buffer()?;
+    write_png(path, frame.width, frame.height, &frame.bytes)
+}
+
+/// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment, with
+/// the HUD composited over each frame.
+pub fn playthrough(world: World, route: Route, out: &Path, size: (u32, u32)) -> BuildResult<()> {
+    let run = Playthrough::new(world, route)?;
+    let mut stepper = stepper(Shell::scripted(run, size), size)?;
+    let mut count = 0;
+    loop {
+        let tick = stepper.state_mut().advance_script()?;
+        // The HUD advances every tick; the scene is only drawn for the frames that are kept.
+        stepper.state_mut().draw_scene = tick.shot.is_some();
+        stepper.step_by(f64::from(TICK))?;
+        if let Some(name) = tick.shot {
+            count += 1;
+            let path = out.join(format!("{count:02}-{name}.png"));
+            save(&mut stepper, &path)?;
+            let shell = stepper.state();
+            println!(
+                "{:>7.1}s  {}  ({} draws, {} tris)",
+                shell.game().time(),
+                path.display(),
+                shell.meter.render.draw_calls,
+                shell.meter.render.triangles
+            );
+        }
+        if tick.done {
+            break;
+        }
+    }
+    let shell = stepper.state();
+    for warning in shell.script_warnings() {
+        eprintln!("warning: {warning}");
+    }
+    if !shell.script_warnings().is_empty() {
+        return Err(
+            "the playthrough finished, but some script steps timed out (see warnings)".into(),
+        );
+    }
+    println!(
+        "playthrough complete: {count} screenshots with the HUD, {:.0} s of game time, {} HUD rebuilds",
+        shell.game().time(),
+        shell.meter.view_builds.get()
+    );
+    Ok(())
+}
+
+/// Writes one screenshot per stage of the HUD tour into `out`.
+pub fn tour(world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> {
+    let first = world
+        .zones
+        .iter()
+        .position(Option::is_some)
+        .ok_or("the tour needs at least one zone loaded")?;
+    let game = Game::start_in_zone(world, first).ok_or("the starting zone is not loaded")?;
+    let mut stepper = stepper(Shell::play(game, size, None), size)?;
+    for stage in demo::stages() {
+        {
+            let shell = stepper.state_mut();
+            // Fall back to the first loaded zone when the stage's own is not loaded.
+            let zone = if shell.game().world.zone(stage.zone).is_some() {
+                stage.zone
+            } else {
+                first
+            };
+            let (shot, look_at) = shell
+                .game()
+                .world
+                .zone(zone)
+                .map(|z| {
+                    let shots = &z.zone.shots;
+                    let shot = stage.shot.min(shots.len().saturating_sub(1));
+                    (shot, shots.get(shot).map(|s| s.target))
+                })
+                .unwrap_or((0, None));
+            shell.staged = Some(Staged {
+                hud: stage.hud.clone(),
+                backdrop: Some((zone, shot)),
+                target: stage.target.zip(look_at).map(|(label, at)| (at, label)),
+                ride_progress: stage.ride_progress,
+            });
+            shell.overlays = stage.overlays;
+        }
+        let frames = (f64::from(stage.settle) / TOUR_STEP).ceil().max(1.0) as usize;
+        for _ in 0..frames {
+            stepper.step_by(TOUR_STEP)?;
+        }
+        let path = out.join(format!("{}.png", stage.name));
+        save(&mut stepper, &path)?;
+        println!(
+            "{}  ({} HUD rebuilds so far)",
+            path.display(),
+            stepper.state().meter.view_builds.get()
+        );
+    }
+    live(&mut stepper, out)
+}
+
+/// Turns the player, through the same mouse path the window uses, to look `yaw_offset`
+/// radians to the left of `target`.
+fn aim(shell: &mut Shell, target: Vec3, yaw_offset: f32) {
+    let player = shell.game().player();
+    let to = (target - player.eye()).normalize_or_zero();
+    let yaw = (-to.x).atan2(-to.z) + yaw_offset;
+    let pitch = to.y.clamp(-1.0, 1.0).asin();
+    let turn = (yaw - player.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+    shell.controls.look(
+        -turn / MOUSE_SENSITIVITY,
+        -(pitch - player.pitch) / MOUSE_SENSITIVITY,
+    );
+}
+
+/// The second half of the tour: the real game, no staging. The camera pans across the first
+/// puzzle thing still waiting in the zone, so its label is seen tracking it across the frame,
+/// then F1 and Esc go through Rune's key path as in the window.
+fn live(stepper: &mut HeadlessStepper<Shell>, out: &Path) -> BuildResult<()> {
+    {
+        let shell = stepper.state_mut();
+        shell.staged = None;
+        shell.overlays = Default::default();
+    }
+    // Arriving from the staged depot brings the observatory's title card: let it pass.
+    for _ in 0..(8.0 / TOUR_STEP) as usize {
+        stepper.step_by(TOUR_STEP)?;
+    }
+    let target = {
+        let game = stepper.state().game();
+        let mut first = None;
+        game.play()
+            .markers(game.hud().zone_index, &game.world, |m| {
+                first = first.or(Some(m.at));
+            });
+        first
+    };
+    let mut shots = vec![("12-live", None)];
+    if let Some(at) = target {
+        shots = [0.32_f32, 0.0, -0.32]
+            .iter()
+            .enumerate()
+            .map(|(i, &offset)| {
+                (
+                    ["12-live-pan-1", "13-live-pan-2", "14-live-pan-3"][i],
+                    Some((at, offset)),
+                )
+            })
+            .collect();
+    }
+    for (name, aim_at) in shots {
+        if let Some((at, offset)) = aim_at {
+            aim(stepper.state_mut(), at, offset);
+        }
+        stepper.step_by(TOUR_STEP)?;
+        // Let the label's fade settle.
+        for _ in 0..30 {
+            stepper.step_by(TOUR_STEP)?;
+        }
+        let path = out.join(format!("{name}.png"));
+        save(stepper, &path)?;
+        println!("{}", path.display());
+    }
+    stepper.runtime_mut().key(KeyEvent::from(Key::Function(1)));
+    for _ in 0..45 {
+        stepper.step_by(TOUR_STEP)?;
+    }
+    let path = out.join("15-live-stats.png");
+    save(stepper, &path)?;
+    println!("{}", path.display());
+    stepper.runtime_mut().key(KeyEvent::from(Key::Escape));
+    for _ in 0..40 {
+        stepper.step_by(TOUR_STEP)?;
+    }
+    let path = out.join("16-live-paused.png");
+    save(stepper, &path)?;
+    println!("{}", path.display());
+    Ok(())
+}

@@ -135,7 +135,14 @@ impl Grip {
 
     /// Advances the hold by `dt`. `radius` is the item's [`sweep_radius`], `hold` its carried
     /// orientation relative to the player's heading, and `world` what it must stay out of.
-    pub fn step(&mut self, dt: f32, view: &HoldView, radius: f32, hold: Quat, world: &PhysicsWorld) {
+    pub fn step(
+        &mut self,
+        dt: f32,
+        view: &HoldView,
+        radius: f32,
+        hold: Quat,
+        world: &PhysicsWorld,
+    ) {
         // The sweep starts at the chest side of the eye, so a low item is not cut off by the
         // sphere scraping the player's own sight line along a table edge.
         let (target, _) = reachable(world, view.eye, anchor(view), radius);
@@ -216,7 +223,8 @@ mod tests {
             grip.step(DT, &v, 0.15, Quat::IDENTITY, &world);
             let p = grip.pose().position;
             // Critically damped: it never passes the rest point along the way there.
-            overshoot = overshoot.max((p - rest).dot((rest - Vec3::new(0.4, 0.1, 0.6)).normalize()));
+            overshoot =
+                overshoot.max((p - rest).dot((rest - Vec3::new(0.4, 0.1, 0.6)).normalize()));
             if settled_at.is_none() && (p - rest).length() < 0.005 {
                 settled_at = Some(tick as f32 * DT);
             }
@@ -261,7 +269,13 @@ mod tests {
         let eye = Vec3::new(0.0, 1.62, 2.0);
         let mut grip = Grip::take(Pose3::new(eye + Vec3::NEG_Z * 0.9, Quat::IDENTITY));
         for _ in 0..120 {
-            grip.step(DT, &view(eye, 0.3, -1.4, Vec3::ZERO), 0.25, Quat::IDENTITY, &world);
+            grip.step(
+                DT,
+                &view(eye, 0.3, -1.4, Vec3::ZERO),
+                0.25,
+                Quat::IDENTITY,
+                &world,
+            );
             assert!(grip.pose().position.y - 0.25 > -1e-3);
         }
     }

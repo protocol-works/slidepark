@@ -6,6 +6,8 @@
 //! cargo run --release -- --playthrough out/play         # scripted playthrough, headless
 //! cargo run --release -- --shots out/shots              # every scene's named shots, headless
 //! cargo run --release -- --shots out/shots --zone cinema
+//! cargo run --release -- --playthrough out/play --hud   # the same, with the Rune HUD composited
+//! cargo run --release -- --hud-tour out/hud             # one image per HUD element
 //! ```
 //!
 //! Run with `--help` for every flag.
@@ -14,6 +16,7 @@ mod app;
 mod assets;
 mod bake;
 mod game;
+mod hud;
 mod hud_state;
 mod input;
 mod interact;
@@ -38,16 +41,19 @@ use zone::BuildResult;
 const HELP: &str = "\
 slidepark [FLAGS]
 
-With no mode flag, opens a window on the title. Enter or a click starts the game.
-  WASD move   Shift sprint   Space jump   F flashlight   Esc release mouse
+With no mode flag, opens a window: the Relic scene with a HUD written in Rune over it.
+Enter or a click starts the game.
+  WASD move   Shift sprint   Space jump   F flashlight   Esc pause (releases the mouse)
   E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)
-  Q   put down     right mouse   throw
+  Q   put down     right mouse   throw     F1 render statistics     F5 restart
 
 Modes
   --playthrough DIR   play the scripted route headlessly, writing numbered PNGs to DIR
   --shots DIR         render every loaded scene's named shots to DIR
   --seams DIR         ride every link (or just --link NAME) from room to room and write the
                       frames around each change of scene to DIR, with how much they differ
+  --hud               with --playthrough: composite the HUD into the screenshots
+  --hud-tour DIR      write one image per HUD element and state to DIR
 
 Scope
   --zone NAME         load only this zone (observatory, greenhouse, cinema, depot)
@@ -58,8 +64,11 @@ Lighting
   --no-bake                same as --bake off: baked-only lights become runtime lights
 
 Other
-  --size WxH          window or image size in pixels (default 1600x900)
-  --auto-quit SECS    close the window after this many seconds
+  --size WxH          image size in pixels, and the most pixels the window renders the
+                      scene at, whatever the display's density (default 1600x900)
+  --auto-quit SECS    close the window after this many seconds and print the frame rate
+  --no-vsync          do not wait for the display between frames (for measuring)
+  --skip-title        start in play, without the title
 ";
 
 enum RunMode {
@@ -67,6 +76,7 @@ enum RunMode {
     Playthrough(PathBuf),
     Shots(PathBuf),
     Seams(PathBuf),
+    HudTour(PathBuf),
 }
 
 struct Args {
@@ -76,6 +86,9 @@ struct Args {
     quality: BakeQuality,
     size: (u32, u32),
     auto_quit: Option<f32>,
+    hud: bool,
+    vsync: bool,
+    skip_title: bool,
 }
 
 fn parse_args() -> BuildResult<Option<Args>> {
@@ -86,6 +99,9 @@ fn parse_args() -> BuildResult<Option<Args>> {
         quality: BakeQuality::Draft,
         size: (1600, 900),
         auto_quit: None,
+        hud: false,
+        vsync: true,
+        skip_title: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -94,6 +110,10 @@ fn parse_args() -> BuildResult<Option<Args>> {
             "--playthrough" => args.mode = RunMode::Playthrough(PathBuf::from(value()?)),
             "--shots" => args.mode = RunMode::Shots(PathBuf::from(value()?)),
             "--seams" => args.mode = RunMode::Seams(PathBuf::from(value()?)),
+            "--hud-tour" => args.mode = RunMode::HudTour(PathBuf::from(value()?)),
+            "--hud" => args.hud = true,
+            "--no-vsync" => args.vsync = false,
+            "--skip-title" => args.skip_title = true,
             "--zone" => {
                 let name = value()?;
                 args.zone = Some(world::zone_index(&name).ok_or_else(|| {
@@ -158,7 +178,11 @@ fn main() -> BuildResult<()> {
         _ => Route::Full,
     };
     match args.mode {
+        RunMode::Playthrough(out) if args.hud => {
+            app::hud_capture::playthrough(world, route, &out, args.size)
+        }
         RunMode::Playthrough(out) => app::capture::playthrough(world, route, &out, args.size),
+        RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size),
         RunMode::Seams(_) => Ok(()),
         RunMode::Window => {
@@ -167,9 +191,13 @@ fn main() -> BuildResult<()> {
                 Route::Zone(zone) => game::Game::start_in_zone(world, zone),
                 Route::Full => game::Game::start_in_zone(world, 0),
             }
-            .ok_or("the starting scene is not loaded")?
-            .with_title();
-            app::window::run(game, args.size, args.auto_quit)
+            .ok_or("the starting scene is not loaded")?;
+            let game = if args.skip_title {
+                game
+            } else {
+                game.with_title()
+            };
+            app::window::run(game, args.size, args.auto_quit, args.vsync)
         }
     }
 }

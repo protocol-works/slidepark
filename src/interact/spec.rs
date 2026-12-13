@@ -24,7 +24,6 @@ impl Pose3 {
     pub const fn new(position: Vec3, rotation: Quat) -> Self {
         Self { position, rotation }
     }
-
 }
 
 /// Something the player can pick up, carry, drop and throw.

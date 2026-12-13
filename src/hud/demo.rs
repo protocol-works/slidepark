@@ -1,0 +1,211 @@
+//! A tour of the HUD: one hand-made state per element, for review screenshots.
+//!
+//! Each stage sets a [`HudState`] as the game would and pairs it with a backdrop (a zone and
+//! one of its named shots), so every element can be seen over bright and dark scenes without
+//! playing to the moment that produces it.
+
+use crate::hud::model::{Overlays, TargetLabel};
+use crate::hud_state::{HudState, Phase, Prompt, PuzzleProgress, ZONE_COUNT};
+
+/// Display names of the stops, in route order.
+const STOP_NAMES: [&str; ZONE_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Depot"];
+
+/// One stage of the tour.
+#[derive(Clone, Debug)]
+pub struct Stage {
+    /// File name of its screenshot, without extension.
+    pub name: &'static str,
+    /// The state the HUD shows.
+    pub hud: HudState,
+    /// Zone to draw behind it.
+    pub zone: usize,
+    /// Which of the zone's shots to draw it from.
+    pub shot: usize,
+    /// A label to pin to the point the shot looks at.
+    pub target: Option<TargetLabel>,
+    /// Ride progress, for the strip's marker.
+    pub ride_progress: f32,
+    /// Pause panel and statistics plate.
+    pub overlays: Overlays,
+    /// Seconds to let the HUD's motion play before the screenshot.
+    pub settle: f32,
+}
+
+fn puzzles(
+    done: [u8; ZONE_COUNT],
+    total: u8,
+    open: [bool; ZONE_COUNT],
+) -> [PuzzleProgress; ZONE_COUNT] {
+    std::array::from_fn(|i| PuzzleProgress {
+        zone: STOP_NAMES[i],
+        done: done[i],
+        total,
+        solved: open[i],
+    })
+}
+
+fn playing(zone: usize, objective: &'static str) -> HudState {
+    HudState {
+        phase: Phase::Playing,
+        title_fade: 0.0,
+        zone_index: zone,
+        zone_name: STOP_NAMES[zone],
+        objective,
+        reticle: true,
+        pointer_captured: true,
+        ..HudState::default()
+    }
+}
+
+fn prompt(verb: &'static str, object: &'static str) -> Prompt {
+    Prompt {
+        verb,
+        object,
+        available: true,
+        reason: "",
+        hold: 0.0,
+    }
+}
+
+/// The stages, in the order they are shown. Later stages build on earlier ones, as play would.
+pub fn stages() -> Vec<Stage> {
+    let stage = |name, hud: HudState, zone, shot, settle| Stage {
+        name,
+        hud,
+        zone,
+        shot,
+        target: None,
+        ride_progress: 0.0,
+        overlays: Overlays::default(),
+        settle,
+    };
+    let mut out = Vec::new();
+
+    out.push(stage(
+        "01-title",
+        HudState {
+            phase: Phase::Title,
+            title_fade: 1.0,
+            title: "SLIDEPARK",
+            title_prompt: "Press Enter",
+            ..HudState::default()
+        },
+        0,
+        0,
+        1.4,
+    ));
+
+    let mut arrival = playing(0, "Get the dome's slide running");
+    arrival.puzzles = puzzles([0, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    out.push(stage("02-arrival-card", arrival.clone(), 0, 0, 2.8));
+
+    out.push(stage("03-exploring", arrival.clone(), 0, 1, 5.0));
+
+    let mut pick_up = arrival.clone();
+    pick_up.prompt = Some(prompt("Pick up", "handwheel"));
+    let mut s = stage("04-prompt", pick_up, 0, 1, 1.2);
+    s.target = Some(TargetLabel {
+        name: "HANDWHEEL",
+        note: "",
+    });
+    out.push(s);
+
+    let mut blocked = arrival.clone();
+    blocked.objective = "Find something to turn the valve";
+    blocked.puzzles = puzzles([1, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    blocked.prompt = Some(Prompt {
+        verb: "Turn",
+        object: "Sluice valve",
+        available: false,
+        reason: "Seized. It wants a handwheel.",
+        hold: 0.0,
+    });
+    let mut s = stage("05-prompt-blocked", blocked.clone(), 0, 2, 1.6);
+    s.target = Some(TargetLabel {
+        name: "SLUICE VALVE",
+        note: "Seized",
+    });
+    out.push(s);
+
+    let mut holding = blocked.clone();
+    holding.objective = "Open the sluice valve";
+    holding.carrying = Some("Handwheel");
+    holding.puzzles = puzzles([2, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    holding.prompt = Some(Prompt {
+        hold: 0.62,
+        ..prompt("Turn", "sluice valve")
+    });
+    let mut s = stage("06-carrying-hold", holding.clone(), 0, 2, 1.6);
+    s.target = Some(TargetLabel {
+        name: "SLUICE VALVE",
+        note: "Hold to turn",
+    });
+    out.push(s);
+
+    let mut solved = holding.clone();
+    solved.objective = "Ride the flume down to the greenhouse";
+    solved.carrying = None;
+    solved.prompt = None;
+    solved.puzzles = puzzles([3, 0, 0, 0], 3, [true, false, false, false]);
+    solved.push_toast("Handwheel fitted.");
+    solved.push_toast("Valve open. The flume is running.");
+    out.push(stage("07-toasts-unlocked", solved.clone(), 0, 0, 1.3));
+
+    let mut riding = solved.clone();
+    riding.toasts.clear();
+    riding.phase = Phase::Riding;
+    riding.zone_name = "Slide";
+    riding.objective = "";
+    riding.reticle = false;
+    let mut s = stage("08-riding", riding, 0, 1, 1.4);
+    s.ride_progress = 0.42;
+    out.push(s);
+
+    let mut greenhouse = playing(1, "Find the way through the palm house");
+    greenhouse.puzzles = puzzles([3, 1, 0, 0], 3, [true, false, false, false]);
+    out.push(stage("09-greenhouse-card", greenhouse.clone(), 1, 0, 2.8));
+
+    let mut cinema = playing(2, "Bring the projector back to life");
+    cinema.puzzles = puzzles([3, 3, 1, 0], 3, [true, true, false, false]);
+    cinema.prompt = Some(prompt("Thread", "film reel"));
+    let mut s = stage("10-stats-dark-scene", cinema.clone(), 2, 0, 7.5);
+    s.overlays.stats = true;
+    s.target = Some(TargetLabel {
+        name: "PROJECTOR",
+        note: "No film",
+    });
+    out.push(s);
+
+    let mut depot = playing(3, "Find the tram back up the hill");
+    depot.puzzles = puzzles([3, 3, 3, 0], 3, [true, true, true, false]);
+    depot.carrying = Some("Fuse");
+    let mut s = stage("11-paused", depot, 3, 0, 7.5);
+    s.overlays.paused = true;
+    s.overlays.stats = true;
+    out.push(s);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tour_shows_every_element_at_least_once() {
+        let stages = stages();
+        let any = |f: &dyn Fn(&Stage) -> bool| stages.iter().any(f);
+        assert!(any(&|s| s.hud.phase == Phase::Title));
+        assert!(any(&|s| s.hud.phase == Phase::Riding));
+        assert!(any(&|s| s.hud.prompt.is_some_and(|p| p.available)));
+        assert!(any(&|s| s.hud.prompt.is_some_and(|p| !p.available)));
+        assert!(any(&|s| s.hud.prompt.is_some_and(|p| p.hold > 0.0)));
+        assert!(any(&|s| s.hud.carrying.is_some()));
+        assert!(any(&|s| !s.hud.toasts.is_empty()));
+        assert!(any(&|s| s.target.is_some()));
+        assert!(any(&|s| s.overlays.stats));
+        assert!(any(&|s| s.overlays.paused));
+        let mut names: Vec<_> = stages.iter().map(|s| s.name).collect();
+        names.dedup();
+        assert_eq!(names.len(), stages.len(), "stage names are file names");
+    }
+}

@@ -67,6 +67,8 @@ cargo run --release -- --shots out/shots --zone cinema        # that zone's name
 cargo run --release -- --playthrough out/play --zone cinema   # that zone's script, numbered PNGs
 cargo run --release -- --shots out/shots --link slide-cinema-depot
 cargo run --release -- --playthrough out/play         # the whole route
+cargo run --release -- --playthrough out/hud --hud   # the same, with the Rune HUD composited
+cargo run --release -- --hud-tour out/tour --zone observatory  # every HUD element, then live labels, F1, Esc
 cargo run --release -- --shots out/final --bake final # final-quality light (cached in cache/)
 cargo test --release && cargo clippy --release --all-targets -- -D warnings
 ```

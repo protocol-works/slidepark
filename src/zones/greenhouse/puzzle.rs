@@ -23,9 +23,21 @@ const HALF_WIDTH: f32 = 0.12;
 fn section(length: f32) -> Parts {
     let mut boards = Parts::new();
     boards
-        .cuboid(Vec3::new(length, 0.024, 2.0 * HALF_WIDTH + 0.04), Vec3::Y * -0.045, Quat::IDENTITY)
-        .cuboid(Vec3::new(length, 0.11, 0.02), Vec3::new(0.0, 0.0, HALF_WIDTH + 0.01), Quat::IDENTITY)
-        .cuboid(Vec3::new(length, 0.11, 0.02), Vec3::new(0.0, 0.0, -HALF_WIDTH - 0.01), Quat::IDENTITY);
+        .cuboid(
+            Vec3::new(length, 0.024, 2.0 * HALF_WIDTH + 0.04),
+            Vec3::Y * -0.045,
+            Quat::IDENTITY,
+        )
+        .cuboid(
+            Vec3::new(length, 0.11, 0.02),
+            Vec3::new(0.0, 0.0, HALF_WIDTH + 0.01),
+            Quat::IDENTITY,
+        )
+        .cuboid(
+            Vec3::new(length, 0.11, 0.02),
+            Vec3::new(0.0, 0.0, -HALF_WIDTH - 0.01),
+            Quat::IDENTITY,
+        );
     boards
 }
 
@@ -40,11 +52,22 @@ fn strip(length: f32, width: f32) -> MeshData {
 
 /// The plan for the greenhouse's interactive things. `rust` and `iron` are the zone's own
 /// metals; `stones` are the stepping stones, in walking order towards the exit.
-pub fn plan(rust: StandardMaterial, iron: StandardMaterial, mouth: Vec3, stones: Vec<Vec3>) -> PuzzleBuilder {
+pub fn plan(
+    rust: StandardMaterial,
+    iron: StandardMaterial,
+    mouth: Vec3,
+    stones: Vec<Vec3>,
+) -> PuzzleBuilder {
     Box::new(move |scene: &mut Scene| build(scene, rust, iron, mouth, &stones))
 }
 
-fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mouth: Vec3, stones: &[Vec3]) -> Gameplay {
+fn build(
+    scene: &mut Scene,
+    rust: StandardMaterial,
+    iron: StandardMaterial,
+    mouth: Vec3,
+    stones: &[Vec3],
+) -> Gameplay {
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     let timber = kit::plain(0x8c7a5e, 0.85, 0.0);
     let red = kit::plain(0xa3382a, 0.5, 0.2);
@@ -64,11 +87,17 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
     let mut frame = Parts::new();
     for side in [-1.0_f32, 1.0] {
         let offset = across * (side * (HALF_WIDTH - 0.02)) - up * 0.075;
-        frame.rod(head + offset - along * 0.05, tail + offset + along * 0.02, 0.016, 8);
+        frame.rod(
+            head + offset - along * 0.05,
+            tail + offset + along * 0.02,
+            0.016,
+            8,
+        );
     }
     for k in 0..=SECTIONS {
         // A trestle at every joint, short of the tube at the last one.
-        let at = head + along * (piece * k as f32 - if k == SECTIONS { 0.3 } else { 0.0 }) - up * 0.09;
+        let at =
+            head + along * (piece * k as f32 - if k == SECTIONS { 0.3 } else { 0.0 }) - up * 0.09;
         for side in [-1.0_f32, 1.0] {
             let top = at + across * (side * (HALF_WIDTH - 0.02));
             let foot = (at + across * (side * 0.3)).with_y(PLATFORM_Y);
@@ -91,9 +120,18 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
     pipe.rod(pipe_at, spout + Vec3::Y * 0.02, 0.05, 14)
         .rod(pipe_at, pipe_at + Vec3::Y * 0.03, 0.1, 14)
         .rod(spout, spout + Vec3::X * 0.26, 0.045, 12)
-        .rod(spout + Vec3::X * 0.24, spout + Vec3::new(0.24, -0.14, 0.0), 0.045, 12);
+        .rod(
+            spout + Vec3::X * 0.24,
+            spout + Vec3::new(0.24, -0.14, 0.0),
+            0.045,
+            12,
+        );
     let hinge = pipe_at.with_y(PLATFORM_Y + 1.02) + Vec3::Z * 0.07;
-    pipe.cuboid(Vec3::new(0.12, 0.14, 0.1), hinge - Vec3::Z * 0.02, Quat::IDENTITY);
+    pipe.cuboid(
+        Vec3::new(0.12, 0.14, 0.1),
+        hinge - Vec3::Z * 0.02,
+        Quat::IDENTITY,
+    );
     pipe.spawn(scene, iron, "flume-standpipe", origin);
     let mut handle = Parts::new();
     handle
@@ -104,8 +142,14 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
 
     // --- The two loose sections: one on a bed by the stepping stones, one far up the nave. --
     let homes = [
-        Pose3::new(Vec3::new(2.48, 0.6 + 0.058, -8.3), Quat::from_rotation_y(1.45)),
-        Pose3::new(Vec3::new(5.72, 0.62 + 0.058, 10.5), Quat::from_rotation_y(1.7)),
+        Pose3::new(
+            Vec3::new(2.48, 0.6 + 0.058, -8.3),
+            Quat::from_rotation_y(1.45),
+        ),
+        Pose3::new(
+            Vec3::new(5.72, 0.62 + 0.058, 10.5),
+            Quat::from_rotation_y(1.7),
+        ),
     ];
     let mut items: Vec<Item> = homes
         .iter()
@@ -130,11 +174,14 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
         .transparent(0.42);
     let mid = head + along * (length * 0.5) - up * 0.012;
     let stream = scene.add(
-        Mesh::new(Geometry::custom(strip(length, 2.0 * HALF_WIDTH - 0.01)), water)
-            .with_name("flume-water")
-            .with_position(mid)
-            .with_rotation(tilt)
-            .with_cast_shadow(false),
+        Mesh::new(
+            Geometry::custom(strip(length, 2.0 * HALF_WIDTH - 0.01)),
+            water,
+        )
+        .with_name("flume-water")
+        .with_position(mid)
+        .with_rotation(tilt)
+        .with_cast_shadow(false),
     );
     // The fall from the end of the flume to the floor of the tube, and the film beyond it.
     let floor = mouth.y - 0.72 + 0.03;
@@ -162,9 +209,12 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
     let mut posts = Parts::new();
     for side in [-1.0_f32, 1.0] {
         let foot = Vec3::new(side * 0.86, PLATFORM_Y, hook.z);
-        posts
-            .rod(foot, foot.with_y(hook.y + 0.06), 0.03, 10)
-            .rod(foot, foot + Vec3::Y * 0.02, 0.08, 12);
+        posts.rod(foot, foot.with_y(hook.y + 0.06), 0.03, 10).rod(
+            foot,
+            foot + Vec3::Y * 0.02,
+            0.08,
+            12,
+        );
     }
     posts.spawn(scene, iron, "chain-posts", origin);
     let mut chain = Parts::new();
@@ -176,7 +226,12 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
         0.15,
         24,
     )
-    .rod(Vec3::new(-CHAIN * 0.5, 0.0, 0.0), Vec3::new(-CHAIN * 0.5, -0.05, 0.0), 0.008, 6);
+    .rod(
+        Vec3::new(-CHAIN * 0.5, 0.0, 0.0),
+        Vec3::new(-CHAIN * 0.5, -0.05, 0.0),
+        0.008,
+        6,
+    );
     let hung = Pose3::new(hook, Quat::IDENTITY);
     let barrier = [
         chain.spawn(scene, iron, "chain", hung),
@@ -193,9 +248,15 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
             angle: 1.25,
         },
     )];
-    for (node, delay, rate) in [(stream, 0.6, [-0.9, 0.0]), (fall, 1.4, [-2.2, 0.0]), (film, 1.7, [-0.7, 0.0])] {
+    for (node, delay, rate) in [
+        (stream, 0.6, [-0.9, 0.0]),
+        (fall, 1.4, [-2.2, 0.0]),
+        (film, 1.7, [-0.7, 0.0]),
+    ] {
         effects.push(Effect::new(Trigger::Solved, 0.0, EffectKind::Show(node)).after(delay));
-        effects.push(Effect::new(Trigger::Solved, 0.0, EffectKind::Scroll { node, rate }).after(delay));
+        effects.push(
+            Effect::new(Trigger::Solved, 0.0, EffectKind::Scroll { node, rate }).after(delay),
+        );
     }
     for node in barrier {
         effects.push(
@@ -215,7 +276,10 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
 
     // --- Loose pots to carry about. -----------------------------------------------------------
     let clay = kit::plain(0xb5673f, 0.8, 0.0);
-    for (at, size) in [(Vec3::new(-2.2, PLATFORM_Y, -12.75), 0.12_f32), (Vec3::new(2.75, 0.6, -7.2), 0.1)] {
+    for (at, size) in [
+        (Vec3::new(-2.2, PLATFORM_Y, -12.75), 0.12_f32),
+        (Vec3::new(2.75, 0.6, -7.2), 0.1),
+    ] {
         let mut pot = Parts::new();
         pot.cone(Vec3::Y * -size, Vec3::Y * size, size * 0.72, size, 14)
             .rod(Vec3::Y * (size - 0.03), Vec3::Y * size, size * 1.08, 14);
@@ -252,7 +316,11 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
     ];
     let to_deck = |solve: &mut Vec<Step>, from_stone: usize| {
         solve.extend(stones[from_stone..].iter().map(|s| Step::WalkTo(*s)));
-        solve.extend([Step::WalkTo(steps_foot), Step::WalkTo(steps_top), Step::WalkTo(on_deck)]);
+        solve.extend([
+            Step::WalkTo(steps_foot),
+            Step::WalkTo(steps_top),
+            Step::WalkTo(on_deck),
+        ]);
     };
     solve.extend(pool_side.map(Step::WalkTo));
     to_deck(&mut solve, 0);
@@ -321,9 +389,12 @@ fn build(scene: &mut Scene, rust: StandardMaterial, iron: StandardMaterial, mout
             steps: vec![
                 StepDef::new("The flume to the slide has lost two sections. Find them.")
                     .with_toast("Section laid"),
-                StepDef::new("One more section of the flume is missing.").with_toast("Section laid"),
-                StepDef::new("The flume is whole. Pull the sluice lever.")
-                    .after(0b11, "The flume is not whole: the water would run out on the floor"),
+                StepDef::new("One more section of the flume is missing.")
+                    .with_toast("Section laid"),
+                StepDef::new("The flume is whole. Pull the sluice lever.").after(
+                    0b11,
+                    "The flume is not whole: the water would run out on the floor",
+                ),
             ],
             locked: "The slide is dry",
             solved_objective: "Ride the slide down to the cinema.",
