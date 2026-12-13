@@ -73,6 +73,16 @@ impl Part {
             .push(Vertex::new(p.to_array(), n.to_array(), uv.to_array()));
     }
 
+    /// Replaces every texture coordinate by `f(position, normal)`: a projection applied to
+    /// everything built so far.
+    pub(super) fn remap(&mut self, f: impl Fn(Vec3, Vec3) -> Vec2) {
+        for mesh in self.done.iter_mut().chain(std::iter::once(&mut self.cur)) {
+            for vertex in &mut mesh.vertices {
+                vertex.uv = f(Vec3::from(vertex.pos), Vec3::from(vertex.normal)).to_array();
+            }
+        }
+    }
+
     /// A quad whose corners run counter-clockwise seen from its front.
     pub(super) fn quad(&mut self, p: [Vec3; 4], uv: [Vec2; 4]) {
         let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or(Vec3::Y);

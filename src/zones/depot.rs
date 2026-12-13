@@ -16,6 +16,7 @@ mod kit;
 mod nature;
 mod props;
 mod roof;
+mod saloon;
 mod shell;
 mod tram;
 
@@ -78,18 +79,14 @@ struct Mats {
     porcelain: StandardMaterial,
     glass: StandardMaterial,
     glassb: StandardMaterial,
-    pane: StandardMaterial,
     pane_dirty: StandardMaterial,
-    cream: StandardMaterial,
-    green: StandardMaterial,
-    creamg: StandardMaterial,
-    greeng: StandardMaterial,
     canvas: StandardMaterial,
     brass: StandardMaterial,
     brass_dull: StandardMaterial,
     bulb: StandardMaterial,
     blind: StandardMaterial,
-    decal: StandardMaterial,
+    livery_wreck: StandardMaterial,
+    livery_run: StandardMaterial,
     coral: StandardMaterial,
     coral_pale: StandardMaterial,
     water: StandardMaterial,
@@ -108,6 +105,13 @@ struct Mats {
     setts: StandardMaterial,
     valley: StandardMaterial,
     varnish: StandardMaterial,
+    puddles: StandardMaterial,
+    deck: StandardMaterial,
+    slat: StandardMaterial,
+    leather: StandardMaterial,
+    globe: StandardMaterial,
+    tram_glass: StandardMaterial,
+    tram_glass_dead: StandardMaterial,
     gear: StandardMaterial,
 }
 
@@ -151,7 +155,7 @@ impl Mats {
                 .with_double_sided(true),
             wood,
             wood_dark: wood.with_color_hex(0xc0b094),
-            door: wood.with_color_hex(0x5f7566),
+            door: wood.with_color_hex(0x9bb3a2).with_emissive(0.025),
             rust,
             rust_plain: plain(0x4a2f22, 0.85),
             iron,
@@ -159,11 +163,8 @@ impl Mats {
             chain: plain(0x2a211b, 0.6).with_metallic(0.6),
             enamel: plain(0x3d4a41, 0.45).with_double_sided(true),
             porcelain: plain(0x8a8272, 0.4),
-            glass: glass.with_emissive(2.4),
+            glass: glass.with_emissive(2.1),
             glassb: ctx.material(scene, "glassb", 1.0)?.with_emissive(1.6),
-            pane: StandardMaterial::glass(0xcfd8d2, 0.16)
-                .with_roughness(0.08)
-                .with_double_sided(true),
             pane_dirty: glass
                 .with_emissive(0.0)
                 .with_color_hex(0x9c9a86)
@@ -172,13 +173,6 @@ impl Mats {
                 .with_depth_write(false)
                 .with_double_sided(true)
                 .with_roughness(0.5),
-            cream: ctx.material(scene, "cream", 1.0)?.with_rim(0.0),
-            green: ctx.material(scene, "green", 1.0)?.with_rim(0.0),
-            creamg: ctx.material(scene, "creamg", 1.0)?.with_rim(0.0),
-            greeng: ctx
-                .material(scene, "greeng", 1.0)?
-                .with_rim(0.0)
-                .with_clearcoat(0.25, 0.35),
             canvas: iron
                 .with_color_hex(0xb7b0a2)
                 .with_roughness(0.95)
@@ -187,12 +181,11 @@ impl Mats {
             brass_dull: plain(0x5e5136, 0.7).with_metallic(0.6),
             bulb: StandardMaterial::emissive_hex(0xffc37a, 9.0),
             blind: ctx.material(scene, "blind", 1.0)?.with_emissive(3.2),
-            decal: ctx
-                .material(scene, "decal", 1.0)?
-                .with_blend_mode(BlendMode::Alpha)
-                .with_depth_write(false)
+            livery_wreck: ctx.material(scene, "liverywreck", 1.0)?.with_rim(0.0),
+            livery_run: ctx
+                .material(scene, "liveryrun", 1.0)?
                 .with_rim(0.0)
-                .with_roughness(0.5),
+                .with_clearcoat(0.25, 0.3),
             coral: plain(0xc9765f, 0.32)
                 .with_double_sided(true)
                 .transparent(0.86)
@@ -214,7 +207,7 @@ impl Mats {
                 .with_uv_scale(1.0 / 1.82, 1.0 / 0.88)
                 .with_rim(0.0),
             tin: rust.with_color_hex(0x9aa39a).with_roughness(0.7),
-            red: plain(0x7c2d22, 0.75),
+            red: rust.with_color_hex(0xc2574a).with_roughness(0.8),
             sign: ctx.material(scene, "sign", 1.0)?.with_rim(0.0),
             ivy: cutout(ctx.material(scene, "ivy", 1.0)?),
             weeds: cutout(ctx.material(scene, "weeds", 1.0)?),
@@ -235,7 +228,38 @@ impl Mats {
                 .with_rim(0.0)
                 .with_color_hex(0x8d8675),
             gear: rust.with_color_hex(0x7d6f66).with_roughness(0.6),
-            varnish: wood.with_color_hex(0x9a6a44).with_clearcoat(0.5, 0.3),
+            puddles: ctx
+                .material(scene, "puddles", 1.0)?
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_rim(0.0)
+                .with_roughness(0.72),
+            deck: ctx
+                .material(scene, "boards", 2.0)?
+                .with_rim(0.0)
+                .with_color_hex(0x8a796a),
+            slat: wood.with_color_hex(0xd9ae7c).with_clearcoat(0.35, 0.35),
+            leather: plain(0x2e1c12, 0.6),
+            globe: StandardMaterial::emissive_hex(0xffd6a0, 2.6),
+            tram_glass: ctx
+                .material(scene, "tramglass", 1.0)?
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_double_sided(true)
+                .with_rim(0.0)
+                .with_roughness(0.22),
+            tram_glass_dead: ctx
+                .material(scene, "tramglassw", 1.0)?
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_double_sided(true)
+                .with_rim(0.0)
+                .with_roughness(0.5),
+            varnish: ctx
+                .material(scene, "boards", 2.0)?
+                .with_rim(0.0)
+                .with_color_hex(0xa86a40)
+                .with_clearcoat(0.45, 0.35),
             valley: StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
                 .with_albedo_map(valley)
                 .with_emissive_map(valley)
@@ -307,7 +331,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             },
         ],
     );
-    tram::boardable_colliders(&mut stage, tram_origin);
+    saloon::boardable_colliders(&mut stage, tram_origin);
     // The wreck is not for boarding: one solid body down to the rails.
     stage.solid(
         Vec3::new(TRACKS[0] - 1.25, 0.0, WRECK_Z - tram::HALF_LEN - 0.45),
@@ -341,9 +365,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     for k in 0..7 {
         let z = TRAM_Z - 4.5 + k as f32 * 1.5;
         zone.baked.points.push(PointLight::new(
-            Vec3::new(TRACKS[1], 2.86, z),
+            Vec3::new(TRACKS[1], 2.5, z),
             0xffb866,
-            1.5,
+            1.3,
             6.0,
         ));
     }
@@ -407,17 +431,17 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         )
         .with_fov(54.0),
         Shot::new(
-            "bogie",
-            Vec3::new(5.6, 0.6, -13.4),
-            Vec3::new(4.0, 0.42, -15.6),
+            "back",
+            Vec3::new(-0.2, 1.7, -17.2),
+            Vec3::new(-1.2, 3.2, 20.0),
         )
-        .with_fov(46.0),
+        .with_fov(62.0),
         Shot::new(
-            "bench",
-            Vec3::new(-4.4, 1.45, -11.2),
-            Vec3::new(-6.9, 1.12, -12.9),
+            "doors",
+            Vec3::new(-2.4, 1.62, -11.8),
+            Vec3::new(-3.4, 2.6, -30.0),
         )
-        .with_fov(50.0),
+        .with_fov(58.0),
         Shot::new(
             "puddle",
             Vec3::new(-0.2, 0.28, 9.6),
@@ -443,32 +467,24 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::Wait(0.6),
         Step::LookAt(Vec3::new(-0.8, 3.0, -20.0)),
         Step::Shot("arrival"),
-        Step::WalkTo(Vec3::new(2.2, 0.0, 11.6)),
-        Step::LookAt(props::DESK_LAMP + Vec3::new(-0.6, 0.2, 0.6)),
-        Step::Shot("office"),
         Step::WalkTo(Vec3::new(0.8, 0.0, 8.6)),
         Step::LookAt(wreck_mid + Vec3::new(0.0, 0.3, 1.0)),
         Step::Shot("wreck"),
-        Step::WalkTo(Vec3::new(-1.0, 0.0, -5.0)),
-        Step::WalkTo(Vec3::new(-4.6, 0.0, -11.0)),
-        Step::LookAt(Vec3::new(-6.9, 1.15, -12.9)),
-        Step::Shot("bench"),
+        Step::WalkTo(Vec3::new(1.0, 0.0, 0.2)),
+        Step::LookAt(Vec3::new(-1.1, 0.25, -5.6)),
+        Step::Shot("puddle"),
         Step::WalkTo(Vec3::new(-0.6, 0.0, -6.4)),
         Step::LookAt(tram_rear + Vec3::new(0.0, 0.2, -2.0)),
         Step::Shot("tram"),
-        Step::WalkTo(Vec3::new(1.2, 0.0, -5.5)),
-        Step::WalkTo(Vec3::new(5.1, 0.0, -5.6)),
-        Step::WalkTo(Vec3::new(5.2, 0.0, -12.4)),
-        Step::LookAt(Vec3::new(4.0, 0.5, -15.4)),
-        Step::Shot("bogie"),
-        Step::WalkTo(Vec3::new(5.1, 0.0, -5.6)),
-        Step::WalkTo(Vec3::new(1.0, 0.0, -5.5)),
-        Step::WalkTo(Vec3::new(-1.6, 0.0, -14.6)),
-        Step::LookAt(Vec3::new(TRACKS[0] - 1.2, 2.4, -32.0)),
+        Step::WalkTo(Vec3::new(-2.4, 0.0, -11.8)),
+        Step::LookAt(Vec3::new(-3.4, 2.6, -30.0)),
         Step::Shot("doors"),
+        Step::WalkTo(Vec3::new(-0.2, 0.0, -17.2)),
+        Step::LookAt(Vec3::new(-1.2, 3.2, 20.0)),
+        Step::Shot("back"),
         Step::WalkTo(Vec3::new(0.9, 0.0, platform_z + 0.6)),
         Step::WalkTo(step_foot),
-        Step::LookAt(Vec3::new(TRACKS[1], 2.0, platform_z)),
+        Step::LookAt(Vec3::new(TRACKS[1] + 0.1, 1.85, platform_z - 3.4)),
         Step::Shot("boarding"),
         Step::WalkTo(zone.exit.trigger_center),
     ];

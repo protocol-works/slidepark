@@ -19,6 +19,12 @@ const WEEDS: [([f32; 4], f32); 5] = [
     ([0.775, 0.17, 0.985, 1.0], 0.45),
 ];
 
+/// The four kinds of wall stain on the stain sheet.
+const SOOT: [f32; 4] = [0.01, 0.01, 0.49, 0.49];
+const SALT: [f32; 4] = [0.51, 0.01, 0.99, 0.49];
+const ALGAE: [f32; 4] = [0.01, 0.51, 0.49, 0.99];
+const DAMP: [f32; 4] = [0.51, 0.51, 0.99, 0.99];
+
 /// One plant as two crossed cards rooted at `at`.
 fn weed(part: &mut Part, at: Vec3, height: f32, kind: usize, rng: &mut Rng) {
     let (uv, aspect) = WEEDS[kind % WEEDS.len()];
@@ -44,7 +50,7 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     for (i, (z, side)) in openings.windows.iter().enumerate() {
         let x = side * (HALF_W - 0.07);
         let along = Vec3::Z * *side;
-        if rng.chance(0.62) || i == 2 {
+        if rng.chance(0.7) || i == 2 {
             let size = rng.range(1.5, 2.4);
             let top = WINDOW_SPRING + WINDOW_HALF * rng.range(0.55, 1.0);
             let dz = rng.jitter(0.9);
@@ -75,14 +81,14 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
             Vec3::new(x + side * 0.04, WINDOW_SILL - 0.1 - h * 0.5, *z),
             along * (WINDOW_HALF + 0.1),
             Vec3::Y * h * 0.5,
-            [rng.range(0.0, 0.3), 0.0, rng.range(0.7, 1.0), 1.0],
+            if rng.chance(0.45) { ALGAE } else { SOOT },
         );
-        let h = rng.range(0.9, 1.6);
+        let h = rng.range(1.1, 2.0);
         stain.card(
             Vec3::new(x + side * 0.03, h * 0.5, z + rng.jitter(1.0)),
-            along * rng.range(1.2, 2.2),
+            along * rng.range(1.6, 2.6),
             Vec3::Y * h * 0.5,
-            [0.0, 0.85, 1.0, 0.0],
+            DAMP,
         );
         // Streaks from the eaves down the pier line.
         let h = rng.range(2.0, 3.4);
@@ -94,8 +100,22 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
             ),
             along * 0.7,
             Vec3::Y * h * 0.5,
-            [0.2, 0.0, 0.8, 1.0],
+            SOOT,
         );
+        // Salt blooming out of the brickwork here and there.
+        if rng.chance(0.7) {
+            let (w, h) = (rng.range(0.8, 1.8), rng.range(0.7, 1.5));
+            stain.card(
+                Vec3::new(
+                    x + side * 0.035,
+                    rng.range(1.9, 7.0),
+                    z + 1.6 + rng.jitter(0.7),
+                ),
+                along * w,
+                Vec3::Y * h,
+                SALT,
+            );
+        }
     }
     // Ivy round the oculus and over the door heads, and hanging from two skylights.
     let end = -HALF_L + 0.06;
@@ -148,8 +168,27 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                 Vec3::new(x, y, end * (HALF_L - 0.03)),
                 Vec3::X * -end * rng.range(0.6, 1.2),
                 Vec3::Y * h * 0.5,
-                [0.1, 0.0, 0.9, 1.0],
+                SOOT,
             );
+            let (w, h) = (rng.range(0.9, 1.8), rng.range(0.8, 1.6));
+            stain.card(
+                Vec3::new(
+                    x + rng.jitter(0.8),
+                    rng.range(0.4, 6.5),
+                    end * (HALF_L - 0.035),
+                ),
+                Vec3::X * -end * w,
+                Vec3::Y * h,
+                if k % 2 == 0 { SALT } else { ALGAE },
+            );
+            if x.abs() > 5.3 || x.abs() < 1.2 {
+                stain.card(
+                    Vec3::new(x, 0.8, end * (HALF_L - 0.04)),
+                    Vec3::X * -end * 1.2,
+                    Vec3::Y * 0.8,
+                    DAMP,
+                );
+            }
         }
     }
 

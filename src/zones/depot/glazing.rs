@@ -23,7 +23,11 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
         let inward = Vec3::new(-side, 0.0, 0.0);
         let at = |dz: f32, y: f32| Vec3::new(x, y, z + dz);
         // How much of this window survives.
-        let health = rng.range(0.35, 0.95);
+        let health = if *side > 0.0 {
+            rng.range(0.45, 0.95)
+        } else {
+            rng.range(0.8, 0.99)
+        };
         const COLS: u32 = 6;
         let col_w = WINDOW_HALF * 2.0 / COLS as f32;
         let row_h = 0.52;
@@ -80,25 +84,42 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                             at(d0, ta.max(y0)),
                         ];
                         let uvs = [uv(d0, y0), uv(d1, y0), uv(d1, tb), uv(d0, ta)];
-                        let part = if rng.chance(0.4) {
-                            &mut grime
-                        } else {
+                        // The sunward wall glows warm; the far wall shows only cool sky.
+                        let warm = if *side > 0.0 { 0.8 } else { 0.15 };
+                        let part = if rng.chance(warm) {
                             &mut glass
+                        } else {
+                            &mut grime
                         };
                         part.quad_facing(quad, uvs, inward);
                     } else if roll < health + 0.12 {
-                        // A broken pane: a jagged remnant in the lower corner.
-                        let tip = at(
-                            d0 + (d1 - d0) * rng.range(0.3, 0.9),
-                            y0 + (ta - y0).max(0.05) * rng.range(0.3, 0.8),
-                        );
-                        let tri = [at(d0, y0), at(d1, y0), tip];
-                        let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
-                        let uvs = [uv(d0, y0), uv(d1, y0), uv(d0, y1)];
-                        if n.dot(inward) >= 0.0 {
-                            glass.tri(tri, uvs);
-                        } else {
-                            glass.tri([tri[0], tri[2], tri[1]], [uvs[0], uvs[2], uvs[1]]);
+                        // A broken pane: jagged teeth left standing in the putty.
+                        let h = (ta.min(tb) - y0).max(0.06);
+                        let teeth = 2 + (rng.f() * 2.0) as u32;
+                        let w = (d1 - d0) / teeth as f32;
+                        let from_top = rng.chance(0.3);
+                        for t in 0..teeth {
+                            if rng.chance(0.4) {
+                                continue;
+                            }
+                            let (a, b) = (d0 + w * t as f32, d0 + w * (t as f32 + 1.0));
+                            let reach = h
+                                * rng.range(0.1, 0.55)
+                                * if t == 0 || t + 1 == teeth { 1.5 } else { 0.6 };
+                            let (base, tip_y) = if from_top {
+                                (y0 + h, y0 + h - reach)
+                            } else {
+                                (y0, y0 + reach)
+                            };
+                            let tip = at(rng.range(a, b), tip_y);
+                            let tri = [at(a, base), at(b, base), tip];
+                            let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                            let uvs = [uv(a, base), uv(b, base), uv((a + b) * 0.5, tip_y)];
+                            if n.dot(inward) >= 0.0 {
+                                grime.tri(tri, uvs);
+                            } else {
+                                grime.tri([tri[0], tri[2], tri[1]], [uvs[0], uvs[2], uvs[1]]);
+                            }
                         }
                     }
                 }
