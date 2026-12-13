@@ -10,8 +10,8 @@ use relic::prelude::*;
 
 use super::kit::{self, Batch};
 use super::{
-    AROUND, CORNICE_TOP, DOME_BASE, MOUTH_HEIGHT, ROOM_RADIUS, SLIDE_ANGLE, Set, WALL_TOP, dir,
-    wall_point,
+    AROUND, CORNICE_TOP, DOME_BASE, DOME_RADIUS, MOUTH_HEIGHT, ROOM_RADIUS, SLIDE_ANGLE, Set,
+    WALL_TOP, dir, wall_point,
 };
 use crate::assets::{TexKind, uv};
 use crate::zone::{BuildResult, Collider};
@@ -149,7 +149,7 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
                 .with_color_hex(0x6a737a)
                 .with_roughness(0.3)
                 .with_normal_scale(0.15)
-                .transparent(0.5),
+                .transparent(0.24),
         )
         .with_name("puddle-bed")
         .with_cast_shadow(false),
@@ -473,7 +473,7 @@ fn sky(set: &mut Set<'_, '_>) -> BuildResult<()> {
             // A rough white metal has no diffuse response: only the emissive map shows.
             StandardMaterial::new([1.0, 1.0, 1.0], 1.0, 1.0)
                 .with_emissive_map(map)
-                .with_emissive(0.75),
+                .with_emissive(1.1),
         )
         .with_name("sky")
         .with_position(Vec3::Y * DOME_BASE)
@@ -481,37 +481,64 @@ fn sky(set: &mut Set<'_, '_>) -> BuildResult<()> {
     );
     set.probe_lit.push(node);
 
-    let moon = set
+    beam(set)
+}
+
+/// The sunbeam in the dusty air: a few additive sheets hung in the light's path from the slit
+/// down to where it lands. They are soft at the edges and fade along their length.
+fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
+    let map = set
         .ctx
-        .texture(&mut set.scene, "moon.jpg", TexKind::Color)?;
-    let towards = super::moon_dir();
-    let at = Vec3::Y * DOME_BASE + towards * (DISTANCE - 0.6);
-    let facing = Quat::from_rotation_arc(Vec3::Y, -towards);
-    for (size, strength, texture) in [
-        (0.95, 3.4, moon),
-        (
-            5.5,
-            0.16,
-            set.scene
-                .add_texture(Texture2D::radial_glow(128, 0xaec8ff, 2.4)),
-        ),
-    ] {
-        let node = set.scene.add(
-            Mesh::new(
-                Geometry::custom(kit::card(size, size)),
-                StandardMaterial::new([1.0, 1.0, 1.0], 1.0, 1.0)
-                    .with_emissive(strength)
-                    .with_emissive_map(texture)
-                    .additive()
-                    .with_depth_write(false),
-            )
-            .with_name("moon")
-            .with_position(at)
-            .with_rotation(facing)
-            .with_cast_shadow(false),
-        );
-        set.probe_lit.push(node);
+        .texture(&mut set.scene, "beam.jpg", TexKind::Color)?;
+    let along = dir(super::SLIT_ANGLE);
+    let across = dir(super::SLIT_ANGLE + FRAC_PI_2);
+    let sun = super::sun_dir();
+    let (cos, sin) = (sun.dot(along), sun.y);
+    let (from, to) = (0.1_f32, 1.3_f32);
+    let (columns, rows) = (28u16, 10u16);
+    let mut sheets = Batch::new();
+    for offset in [-0.5_f32, -0.27, -0.04, 0.2, 0.44] {
+        let mut mesh = MeshData::new(Vec::new(), Vec::new());
+        for i in 0..=columns {
+            let u = i as f32 / columns as f32;
+            let theta = from + (to - from) * u;
+            let start = Vec3::Y * (DOME_BASE + DOME_RADIUS * theta.sin())
+                + along * (DOME_RADIUS * theta.cos());
+            // The ray ends on the floor or on the far wall, whichever comes first.
+            let to_floor = start.y / sin;
+            let to_wall = (DOME_RADIUS * theta.cos() + ROOM_RADIUS - 0.05) / cos;
+            let length = to_floor.min(to_wall);
+            for j in 0..=rows {
+                let t = length * j as f32 / rows as f32;
+                let p = start - sun * t + across * offset;
+                mesh.vertices.push(Vertex::new(
+                    p.to_array(),
+                    across.to_array(),
+                    [u, 0.999 * t / length],
+                ));
+            }
+        }
+        let stride = rows + 1;
+        for i in 0..columns {
+            for j in 0..rows {
+                let a = i * stride + j;
+                mesh.indices
+                    .extend([a, a + 1, a + stride + 1, a, a + stride + 1, a + stride]);
+            }
+        }
+        sheets.at(&mesh, Vec3::ZERO, Quat::IDENTITY);
     }
+    set.overlay(
+        sheets,
+        // A negative emissive strength draws the texture unlit; the colour sets its strength.
+        StandardMaterial::new([0.34, 0.34, 0.34], 0.0, 1.0)
+            .with_albedo_map(map)
+            .with_emissive(-1.0)
+            .additive()
+            .with_depth_write(false)
+            .with_double_sided(true),
+        "sunbeam",
+    );
     Ok(())
 }
 
@@ -520,7 +547,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
     floor(set)?;
     wall(set);
     stair_well(set);
-    super::dome::build(set);
+    super::dome::build(set)?;
     sky(set)
 }
 

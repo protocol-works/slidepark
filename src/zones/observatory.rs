@@ -1,6 +1,6 @@
 //! The observatory: a round stone tower room under a riveted slit dome, with a brass refractor
-//! on its pier, a curved desk, a stair well and the mouth of the first slide. It is dusk; the
-//! rising moon shines through the open slit.
+//! on its pier, a curved desk, a stair well and the mouth of the first slide. It is golden hour:
+//! the setting sun shines in through the open slit.
 //!
 //! The room is built in parts, one submodule each: the [`shell`] (floor, wall, dome, sky), the
 //! [`telescope`], the [`desk`] and what stands on it ([`desktop`]), the [`slide`] mouth, and the
@@ -9,6 +9,7 @@
 mod desk;
 mod desktop;
 mod dome;
+mod growth;
 mod kit;
 mod props;
 mod shell;
@@ -48,8 +49,8 @@ const SLIT_ANGLE: f32 = 47.5 / AROUND as f32 * TAU;
 const SLIT_WIDTH: f32 = 1.5;
 /// Height of the slide mouth's centre above the floor.
 const MOUTH_HEIGHT: f32 = 1.25;
-/// Elevation of the moon above the horizon, in radians.
-const MOON_ELEVATION: f32 = 1.00;
+/// Elevation of the sun above the horizon, in radians.
+const SUN_ELEVATION: f32 = 0.66;
 
 /// The dusk sky colour behind everything.
 const NIGHT: u32 = 0x04060b;
@@ -64,9 +65,9 @@ fn wall_point(angle: f32, radius: f32, y: f32) -> Vec3 {
     dir(angle) * radius + Vec3::Y * y
 }
 
-/// The unit vector from the room towards the moon.
-fn moon_dir() -> Vec3 {
-    (dir(SLIT_ANGLE - 0.06) * MOON_ELEVATION.cos() + Vec3::Y * MOON_ELEVATION.sin()).normalize()
+/// The unit vector from the room towards the sun, which stands square in the slit.
+fn sun_dir() -> Vec3 {
+    (dir(SLIT_ANGLE) * SUN_ELEVATION.cos() + Vec3::Y * SUN_ELEVATION.sin()).normalize()
 }
 
 /// The materials the parts share. Texture sets live in `assets/observatory/`.
@@ -137,7 +138,7 @@ fn materials(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         books: StandardMaterial::from_hex(0xffffff)
             .with_roughness(0.72)
             .with_albedo_map(books),
-        stone: ctx.material(scene, "stone", 3.0)?,
+        stone: ctx.material(scene, "stone", 2.1)?,
         floor: ctx.material(scene, "floor", 3.5)?,
         dome: ctx.material(scene, "dome", 1.8)?.with_normal_scale(0.8),
         brass: ctx
@@ -158,13 +159,13 @@ fn materials(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
     })
 }
 
-/// What polished metal sees around the room: the slit's cold sky, the moonlit wall opposite,
-/// the lamps over the desk and the glow of the slide, on near black.
+/// What polished metal sees around the room: the sunset in the slit, the sunlit wall opposite,
+/// the lamps over the desk and the glow of the slide, on a dim blue room.
 fn reflections() -> EnvironmentMap {
     const W: u32 = 96;
     const H: u32 = 48;
     let glow = |d: Vec3, towards: Vec3, tight: f32| d.dot(towards).max(0.0).powf(tight);
-    let slit = (dir(SLIT_ANGLE) * 0.45 + Vec3::Y).normalize();
+    let slit = sun_dir();
     let wall = (dir(SLIT_ANGLE + TAU / 2.0) + Vec3::Y * 0.1).normalize();
     let lamps = (dir(0.66) - Vec3::Y * 0.12).normalize();
     let tube = (dir(SLIDE_ANGLE) - Vec3::Y * 0.1).normalize();
@@ -174,14 +175,14 @@ fn reflections() -> EnvironmentMap {
         for column in 0..W {
             let angle = ((column as f32 + 0.5) / W as f32 - 0.5) * TAU;
             let d = dir(angle) * polar.sin() + Vec3::Y * polar.cos();
-            let base = if d.y > 0.0 { 0.012 } else { 0.006 };
-            let cold = 2.6 * glow(d, slit, 22.0) + 0.5 * glow(d, wall, 14.0);
+            let base = if d.y > 0.0 { 0.03 } else { 0.012 };
+            let sun = 3.0 * glow(d, slit, 22.0) + 0.9 * glow(d, wall, 10.0);
             let warm = 1.3 * glow(d, lamps, 30.0);
             let teal = 0.5 * glow(d, tube, 40.0);
             pixels.push([
-                base + 0.55 * cold + warm + 0.15 * teal,
-                base + 0.7 * cold + 0.62 * warm + 0.8 * teal,
-                base * 1.4 + cold + 0.28 * warm + 0.7 * teal,
+                base + sun + warm + 0.15 * teal,
+                base * 1.2 + 0.62 * sun + 0.62 * warm + 0.8 * teal,
+                base * 1.8 + 0.3 * sun + 0.28 * warm + 0.7 * teal,
             ]);
         }
     }
@@ -191,14 +192,15 @@ fn reflections() -> EnvironmentMap {
 /// Builds the observatory.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(NIGHT);
-    // Dusk sky through the slit: baked as occluded sky light, then switched off.
-    scene.ambient_light = AmbientLight::new(0x5a7fd0, 3.0);
-    // The moon stays a runtime light: it casts the shadow map that forms the light shafts.
-    scene.directional_light = DirectionalLight::new(moon_dir(), 1.65)
-        .with_color_hex(0x9dbcff)
+    // Blue sky light through the slit fills the shadows: baked as occluded sky light.
+    scene.ambient_light = AmbientLight::new(0x7f9fe6, 3.2);
+    // The sun stays a runtime light (shadow map, highlights); the bake adds its bounce.
+    scene.directional_light = DirectionalLight::new(sun_dir(), 6.0)
+        .with_color_hex(0xffb26a)
         .with_cast_shadow(true)
         .with_shadow_extent(10.0);
-    scene.fog = Some(Fog::new(0x2a3850, 2.0, 120.0));
+    // No distance fog: it would veil the additive beam and the sky backdrop evenly.
+    scene.fog = None;
     // Reflections only: the scene-wide factor stays tiny because it also drives a fill light.
     scene.set_environment(Some(
         EnvironmentConfig::new(reflections())
@@ -218,21 +220,33 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         mats,
     };
 
-    // The moonlit floor throws cold light back up into the room.
-    set.baked.rects.push(RectAreaLight::look_at(
-        Vec3::new(1.2, 0.06, -0.1),
-        Vec3::new(1.2, 4.0, -0.1),
-        0x9db8e8,
-        0.9,
-        5.0,
-        1.4,
-    ));
-
     shell::build(&mut set)?;
     let scope = telescope::build(&mut set);
     let desk = desk::build(&mut set)?;
     let exit = slide::build(&mut set)?;
     props::build(&mut set, &scope)?;
+    growth::build(&mut set)?;
+
+    // Fill the bake cannot find on its own: the sky seen through the slit, and the second and
+    // later bounces off the sunlit wall and floor.
+    let slit_at = Vec3::Y * DOME_BASE
+        + (dir(SLIT_ANGLE) * 0.72_f32.cos() + Vec3::Y * 0.72_f32.sin()) * (DOME_RADIUS - 0.3);
+    set.baked.rects.push(RectAreaLight::look_at(
+        slit_at,
+        Vec3::new(0.6, 0.0, 0.0),
+        0x8fb0ff,
+        4.0,
+        1.2,
+        4.0,
+    ));
+    set.baked.rects.push(RectAreaLight::look_at(
+        -dir(SLIT_ANGLE) * 4.7 + Vec3::Y * 1.6,
+        Vec3::Y * 2.2,
+        0xffb070,
+        2.2,
+        1.3,
+        2.8,
+    ));
 
     let Set {
         scene,
@@ -243,8 +257,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         ..
     } = set;
 
-    let spawn_at = Vec3::new(-1.25, 0.0, 3.45);
-    let spawn = Pose::facing(spawn_at, Vec3::new(0.2, 0.0, 0.0));
+    // The first frame of the game: from beside the desk, across the telescope to the slit.
+    let spawn_at = Vec3::new(2.9, 0.0, 2.3);
+    let spawn = Pose::facing(spawn_at, Vec3::new(-0.8, 0.0, -0.35));
     let mut zone = Zone::new(scene, spawn, exit);
     zone.colliders = colliders;
     zone.baked = baked;
@@ -255,38 +270,24 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     }));
 
     let mouth = zone.exit.mouth;
+    let eye = Vec3::Y * 1.62;
+    let side_on = Vec3::new(0.7, 0.0, 3.2);
+    let across_room = Vec3::new(-0.6, 0.0, -3.4);
+    let back_at = Vec3::new(3.0, 1.25, 1.6);
     zone.shots = vec![
-        Shot::new(
-            "wide",
-            Vec3::new(-1.7, 1.85, 4.2),
-            Vec3::new(0.5, 1.75, 0.4),
-        )
-        .with_fov(84.0),
-        Shot::new("telescope", Vec3::new(2.3, 1.2, 2.5), scope.pivot).with_fov(58.0),
+        Shot::new("wide", spawn_at + eye, Vec3::new(-0.8, 2.0, -0.35)).with_fov(74.0),
+        Shot::new("telescope", side_on + eye, scope.pivot).with_fov(62.0),
         Shot::new("desk", desk.view_from, desk.view_at).with_fov(50.0),
+        Shot::new("room", across_room + eye, back_at).with_fov(70.0),
         Shot::new(
             "slide-mouth",
             mouth - dir(SLIDE_ANGLE) * 3.1 + dir(SLIDE_ANGLE + TAU / 4.0) * 1.0 + Vec3::Y * 0.2,
             mouth - Vec3::Y * 0.15,
         )
         .with_fov(56.0),
-        Shot::new(
-            "dome",
-            Vec3::new(1.4, 1.5, 2.8),
-            wall_point(SLIT_ANGLE, 2.6, 7.6),
-        )
-        .with_fov(78.0),
         Shot::new("puddle", Vec3::new(-1.05, 0.2, 0.3), mouth - Vec3::Y * 0.45).with_fov(58.0),
     ];
-    zone.post = look::base().with_exposure(1.7).with_light_shafts(
-        // Short reach: the moonlit air outside the slit must not add up to a white veil.
-        LightShaftConfig::new()
-            .with_intensity(0.13)
-            .with_density(0.035)
-            .with_max_distance(9.5)
-            .with_steps(48)
-            .with_anisotropy(0.35),
-    );
+    zone.post = look::base().with_exposure(1.45);
     zone.bake = BakeSpec::default()
         .with_texels_per_unit(20.0)
         .with_volume(Vec3::new(-3.1, 0.3, -3.1), Vec3::new(3.1, 6.2, 3.1));
@@ -296,18 +297,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.script = vec![
         Step::Wait(0.5),
         Step::Shot("start"),
+        Step::WalkTo(side_on),
         Step::LookAt(scope.pivot),
         Step::Shot("telescope"),
-        Step::WalkTo(Vec3::new(0.9, 0.0, 2.7)),
         Step::WalkTo(desk.stand_at),
         Step::LookAt(desk.view_at),
         Step::Shot("desk"),
-        Step::WalkTo(Vec3::new(2.5, 0.0, -1.5)),
+        Step::WalkTo(Vec3::new(2.6, 0.0, -1.6)),
         Step::LookAt(scope.eyepiece),
-        Step::Wait(0.4),
-        Step::LookAt(wall_point(SLIT_ANGLE, 2.2, 7.4)),
-        Step::Shot("dome"),
-        Step::WalkTo(Vec3::new(0.5, 0.0, -2.8)),
+        Step::Wait(0.3),
+        Step::WalkTo(across_room),
+        Step::LookAt(back_at),
+        Step::Shot("room"),
         Step::WalkTo(before_mouth),
         Step::LookAt(mouth - Vec3::Y * 0.2),
         Step::Shot("slide-mouth"),

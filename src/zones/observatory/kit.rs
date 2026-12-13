@@ -220,6 +220,40 @@ pub fn card_uv(width: f32, depth: f32, rect: [f32; 4]) -> MeshData {
     mesh
 }
 
+/// A [`card_uv`] that does not lie flat: the side towards `phase` (an angle in the card's plane)
+/// curls up by `lift` at its far corner, as paper and dead leaves do.
+pub fn curled(width: f32, depth: f32, rect: [f32; 4], lift: f32, phase: f32) -> MeshData {
+    const N: u16 = 4;
+    let (hx, hz) = (width * 0.5, depth * 0.5);
+    let (sin, cos) = phase.sin_cos();
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    for j in 0..=N {
+        for i in 0..=N {
+            let (u, v) = (f32::from(i) / f32::from(N), f32::from(j) / f32::from(N));
+            let (x, z) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
+            let d = ((x * cos + z * sin) * 0.75 + 0.1).max(0.0);
+            let slope = 2.0 * lift * d * 0.75;
+            let normal = Vec3::new(-slope * cos / hx, 1.0, -slope * sin / hz).normalize();
+            mesh.vertices.push(Vertex::new(
+                [x * hx, lift * d * d, z * hz],
+                normal.to_array(),
+                [
+                    rect[0] + (rect[2] - rect[0]) * u,
+                    rect[1] + (rect[3] - rect[1]) * v,
+                ],
+            ));
+        }
+    }
+    for j in 0..N {
+        for i in 0..N {
+            let a = j * (N + 1) + i;
+            let b = a + N + 1;
+            mesh.indices.extend([a, b + 1, a + 1, a, b, b + 1]);
+        }
+    }
+    mesh
+}
+
 /// A sheet bent to a round wall of `radius` about the room's axis: from angle `a0` to `a1` and
 /// height `y0` to `y1`, facing the axis, showing the `[u0, v0, u1, v1]` part of the texture
 /// upright and readable from inside.
