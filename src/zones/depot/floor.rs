@@ -350,7 +350,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         Reflector::new(MIRROR[2] - MIRROR[0], MIRROR[3] - MIRROR[1])
             .with_position(centre)
             .with_color_hex(0xb8b4a8)
-            .with_reflectivity(0.42)
+            .with_reflectivity(0.85)
             .with_roughness(0.02)
             .with_resolution_scale(0.6)
             .with_clip_bias(0.02),

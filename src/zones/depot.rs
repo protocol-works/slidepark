@@ -10,8 +10,10 @@
 
 mod clutter;
 mod floor;
+mod furniture;
 mod gear;
 mod glazing;
+mod ground;
 mod kit;
 mod nature;
 mod props;
@@ -19,6 +21,7 @@ mod roof;
 mod saloon;
 mod shell;
 mod tram;
+mod yard;
 
 use relic::prelude::*;
 
@@ -69,6 +72,7 @@ struct Mats {
     corrugated: StandardMaterial,
     wood: StandardMaterial,
     wood_dark: StandardMaterial,
+    joinery: StandardMaterial,
     door: StandardMaterial,
     rust: StandardMaterial,
     rust_plain: StandardMaterial,
@@ -87,6 +91,7 @@ struct Mats {
     blind: StandardMaterial,
     livery_wreck: StandardMaterial,
     livery_run: StandardMaterial,
+    livery_run_end: StandardMaterial,
     coral: StandardMaterial,
     coral_pale: StandardMaterial,
     water: StandardMaterial,
@@ -100,6 +105,8 @@ struct Mats {
     sign: StandardMaterial,
     ivy: StandardMaterial,
     weeds: StandardMaterial,
+    shrub: StandardMaterial,
+    marks: StandardMaterial,
     leaves: StandardMaterial,
     stain: StandardMaterial,
     setts: StandardMaterial,
@@ -128,6 +135,7 @@ impl Mats {
         let wood = ctx.material(scene, "wood", 1.5)?.with_rim(0.0);
         let floor = ctx.material(scene, "floor", 8.0)?.with_rim(0.0);
         let valley = ctx.texture(scene, "valley_albedo.png", TexKind::Color)?;
+        let shrub = ctx.texture(scene, "shrub_albedo.png", TexKind::Color)?;
         let cutout = |m: StandardMaterial| {
             m.with_alpha_cutoff(0.5)
                 .with_double_sided(true)
@@ -142,7 +150,7 @@ impl Mats {
                 .with_color_hex(0xb9ad98)
                 .with_rim(0.0),
             floor,
-            floor_wet: floor.with_color_hex(0x3c3935).with_roughness(0.8),
+            floor_wet: floor.with_color_hex(0x59544c).with_roughness(0.8),
             rail: rust
                 .with_color_hex(0xb09a8c)
                 .with_metallic(0.85)
@@ -155,6 +163,7 @@ impl Mats {
                 .with_double_sided(true),
             wood,
             wood_dark: wood.with_color_hex(0xc0b094),
+            joinery: wood.with_color_hex(0xa7b79c),
             door: wood.with_color_hex(0x9bb3a2).with_emissive(0.025),
             rust,
             rust_plain: plain(0x4a2f22, 0.85),
@@ -186,6 +195,10 @@ impl Mats {
                 .material(scene, "liveryrun", 1.0)?
                 .with_rim(0.0)
                 .with_clearcoat(0.25, 0.3),
+            livery_run_end: ctx
+                .material(scene, "liveryrunend", 1.0)?
+                .with_rim(0.0)
+                .with_clearcoat(0.25, 0.3),
             coral: plain(0xc9765f, 0.32)
                 .with_double_sided(true)
                 .transparent(0.86)
@@ -211,6 +224,18 @@ impl Mats {
             sign: ctx.material(scene, "sign", 1.0)?.with_rim(0.0),
             ivy: cutout(ctx.material(scene, "ivy", 1.0)?),
             weeds: cutout(ctx.material(scene, "weeds", 1.0)?),
+            // The scrub outside is seen against the light: a little of its own picture as glow
+            // stands in for the sun coming through the leaves.
+            shrub: cutout(ctx.material(scene, "shrub", 1.0)?)
+                .with_color_hex(0x8a846a)
+                .with_emissive_map(shrub)
+                .with_emissive(0.22),
+            marks: ctx
+                .material(scene, "marks", 1.0)?
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_rim(0.0)
+                .with_roughness(0.62),
             leaves: ctx
                 .material(scene, "leaves", 1.0)?
                 .with_blend_mode(BlendMode::Alpha)
@@ -226,7 +251,7 @@ impl Mats {
             setts: ctx
                 .material(scene, "setts", 3.0)?
                 .with_rim(0.0)
-                .with_color_hex(0x8d8675),
+                .with_color_hex(0x6c675b),
             gear: rust.with_color_hex(0x7d6f66).with_roughness(0.6),
             puddles: ctx
                 .material(scene, "puddles", 1.0)?
@@ -255,15 +280,11 @@ impl Mats {
                 .with_double_sided(true)
                 .with_rim(0.0)
                 .with_roughness(0.5),
-            varnish: ctx
-                .material(scene, "boards", 2.0)?
-                .with_rim(0.0)
-                .with_color_hex(0xa86a40)
-                .with_clearcoat(0.45, 0.35),
+            varnish: wood.with_color_hex(0xc88a58).with_clearcoat(0.45, 0.35),
             valley: StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
                 .with_albedo_map(valley)
                 .with_emissive_map(valley)
-                .with_emissive(1.5)
+                .with_emissive(1.05)
                 .with_rim(0.0)
                 .with_blend_mode(BlendMode::Alpha)
                 .with_depth_write(false),
@@ -279,8 +300,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     scene.set_environment(Some(
         EnvironmentConfig::new(EnvironmentMap::sunset_sky(512, 256, sun))
             .with_intensity(0.06)
-            .with_background_intensity(0.75),
+            .with_background_intensity(0.42),
     ));
+    // The engine's cool fill that rides on this was tried switched off: the probe-lit props
+    // (both trams) fall to silhouettes without it, so it stays.
     scene.environment_intensity = 1.0;
     // Sky light through the skylights, windows and doors: baked, then switched off.
     scene.hemisphere_light = Some(HemisphereLight::new(0x9fb4d8, 0x6a5a48, 1.5));
@@ -288,9 +311,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     scene.directional_light = DirectionalLight::new(sun, 3.4)
         .with_color_hex(0xffb56a)
         .with_cast_shadow(true)
-        .with_csm(3, 44.0)
+        .with_csm(2, 44.0)
         .with_shadow_bias(0.0022);
-    scene.fog = Some(Fog::new(0xa58c6e, 18.0, 420.0));
+    scene.fog = Some(Fog::new(0xb89670, 10.0, 150.0));
 
     let mats = Mats::load(ctx, &mut scene)?;
     let mut stage = Stage {
@@ -338,7 +361,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Vec3::new(TRACKS[0] + 1.25, 3.4, WRECK_Z + tram::HALF_LEN + 0.45),
     );
     nature::growth(&mut stage, &mats, &openings);
-    nature::yard(&mut stage, &mats);
+    ground::marks(&mut stage, &mats);
+    yard::build(&mut stage, &mats);
 
     let Stage {
         scene,
@@ -380,6 +404,20 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             5.0,
             16.0,
             0.6,
+        ));
+    }
+    // The evening sun through the two doorways. The real sun is screened off there (see
+    // `yard::build`), so its pools on the floor are baked from a lamp far out along each ray.
+    for track in TRACKS {
+        let sill = Vec3::new(track, 2.6, -HALF_L - WALL_T * 0.5);
+        const REACH: f32 = 23.0;
+        zone.baked.spots.push(SpotLight::look_at(
+            sill + sun * REACH,
+            sill - sun * 6.0,
+            0xffb56a,
+            3.4 * (REACH + 5.0) * (REACH + 5.0),
+            90.0,
+            0.3,
         ));
     }
     zone.baked
@@ -470,9 +508,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(Vec3::new(0.8, 0.0, 8.6)),
         Step::LookAt(wreck_mid + Vec3::new(0.0, 0.3, 1.0)),
         Step::Shot("wreck"),
-        Step::WalkTo(Vec3::new(1.0, 0.0, 0.2)),
-        Step::LookAt(Vec3::new(-1.1, 0.25, -5.6)),
-        Step::Shot("puddle"),
+        Step::WalkTo(Vec3::new(1.2, 0.0, -3.0)),
+        Step::LookAt(Vec3::new(3.0, 1.6, -7.2)),
+        Step::Shot("headlamp"),
         Step::WalkTo(Vec3::new(-0.6, 0.0, -6.4)),
         Step::LookAt(tram_rear + Vec3::new(0.0, 0.2, -2.0)),
         Step::Shot("tram"),
@@ -484,7 +522,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::Shot("back"),
         Step::WalkTo(Vec3::new(0.9, 0.0, platform_z + 0.6)),
         Step::WalkTo(step_foot),
-        Step::LookAt(Vec3::new(TRACKS[1] + 0.1, 1.85, platform_z - 3.4)),
+        Step::LookAt(Vec3::new(TRACKS[1] + 0.5, 1.7, platform_z - 2.6)),
         Step::Shot("boarding"),
         Step::WalkTo(zone.exit.trigger_center),
     ];
