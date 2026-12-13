@@ -8,8 +8,8 @@ Every file here was generated for this project; nothing was downloaded.
   `tools/process.py`.
 - Everything else: drawn by `tools/procedural.py` (`python3 assets/links/tools/procedural.py
   assets/links [names]`).
-- `hill_sky.jpg`: `sky.jpg` regraded by `tools/hill_sky.py` (pink-lit cloud over deeper blue away
-  from the sun, a warm glow all round the horizon).
+- `hill_sky.jpg`: painted by `tools/hill_sky.py` (a golden-hour sky for a sun 0.2 rad up; only
+  the cloud shapes come from `sky.jpg`).
 - `tram_*`: the tram car's timber, paint, brass, leather, glass and its enamel adverts (all the
   brands are invented), drawn by `tools/tram_textures.py`
   (`python3 assets/links/tools/tram_textures.py assets/links [names]`).

@@ -94,7 +94,7 @@ def main(folder):
     body = mix(rgb(0.80, 0.36, 0.22, 0.5), rgb(0.92, 0.38, 0.14, 0.7), sunward)
     shade = mix(rgb(0.20, 0.27, 0.46, 0.6), rgb(0.58, 0.23, 0.14, 0.55), sunward)
     # A cloud's shaded side is lit by the sky round it, so it stays close to the sky's colour.
-    shade = mix(shade, air, 0.45)
+    shade = mix(shade, air, mix(0.45, 0.12, sunward))
     cloud = mix(shade, body, smooth(0.0, 0.3, lit))
     cloud = mix(cloud, gold, smooth(0.25, 1.0, lit))
     # Clouds low in the sky stand in the same haze as everything else.
