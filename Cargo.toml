@@ -1,0 +1,22 @@
+[package]
+name = "slidepark"
+description = "A walkthrough demo for the Relic 3D engine: abandoned hillside buildings joined by waterslides."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
+relic = { git = "https://github.com/protocol-works/relic", rev = "046a8ac0504c62b737067f3d4095044b31d0274b" }
+png = "0.18"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
