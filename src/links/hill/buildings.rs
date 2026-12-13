@@ -5,7 +5,8 @@
 
 use relic::prelude::*;
 
-use super::super::meshkit::{Batch, add_batch};
+use super::super::meshkit::{Batch, add_batch, hash1};
+use super::shapes::card;
 use super::weather::Weather;
 use super::{Hour, atlas};
 use crate::assets::{TexKind, register};
@@ -47,24 +48,38 @@ pub(super) fn add_buildings(
 }
 
 impl Shared {
+    /// Ivy hanging down a wall from the line `a` to `b`: curtains of different lengths, long in
+    /// the middle of the run and wisps at its ends, so the mass has a ragged outline.
+    pub(super) fn hang_ivy(&mut self, a: Vec3, b: Vec3, normal: Vec3, seed: u32) {
+        let count = ((b - a).length() / 0.8).ceil().max(2.0) as u32;
+        for i in 0..count {
+            let t = (i as f32 + 0.5 * hash1(i, seed)) / count as f32;
+            let middle = 1.0 - (2.0 * t - 1.0).powi(2);
+            let height = (0.9 + 3.4 * hash1(i, seed + 1)) * (0.4 + 0.6 * middle);
+            let width = height * (0.7 + 0.5 * hash1(i, seed + 2));
+            let top = a.lerp(b, t) + normal * (0.05 + 0.06 * hash1(i, seed + 3));
+            card(&mut self.ivy, top - Vec3::Y * height, normal, width, height);
+        }
+    }
+
     /// Adds what the buildings collected to the scene.
     fn add(self, scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<()> {
         let shared = self;
-    let steel = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.5);
-    let stone = ctx.material(scene, "concrete", 2.0)?;
-    let brick = ctx.material(scene, "brick", 2.0)?;
-    let sheet = atlas::material(scene, ctx)?;
-    add_batch(scene, shared.steel, steel, "exterior-steel", false);
-    add_batch(scene, shared.stone, stone, "exterior-stone", false);
-    add_batch(scene, shared.brick, brick, "exterior-brick", true);
-    add_batch(scene, shared.details, sheet, "exterior-details", false);
-    shared.weather.add(scene, ctx, hour)?;
-    let leaves = ctx.assets.texture("links/ivy_albedo.png", TexKind::Color)?;
-    let material = StandardMaterial::new([0.75, 0.8, 0.7], 0.0, 0.9)
-        .with_albedo_map(register(scene, &leaves))
-        .with_alpha_cutoff(0.4)
-        .with_double_sided(true);
-    add_batch(scene, shared.ivy, material, "ivy", true);
-    Ok(())
+        let steel = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.5);
+        let stone = ctx.material(scene, "concrete", 2.0)?;
+        let brick = ctx.material(scene, "brick", 2.0)?;
+        let sheet = atlas::material(scene, ctx)?;
+        add_batch(scene, shared.steel, steel, "exterior-steel", false);
+        add_batch(scene, shared.stone, stone, "exterior-stone", false);
+        add_batch(scene, shared.brick, brick, "exterior-brick", true);
+        add_batch(scene, shared.details, sheet, "exterior-details", false);
+        shared.weather.add(scene, ctx, hour)?;
+        let leaves = ctx.assets.texture("links/ivy_albedo.png", TexKind::Color)?;
+        let material = StandardMaterial::new([0.75, 0.8, 0.7], 0.0, 0.9)
+            .with_albedo_map(register(scene, &leaves))
+            .with_alpha_cutoff(0.4)
+            .with_double_sided(true);
+        add_batch(scene, shared.ivy, material, "ivy", true);
+        Ok(())
     }
 }

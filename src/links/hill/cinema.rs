@@ -8,7 +8,6 @@ use relic::prelude::*;
 
 use super::super::meshkit::{Batch, add_batch, hash1};
 use super::buildings::Shared;
-use super::shapes::ivy_run;
 use super::{CINEMA, atlas, cinema_front, collar};
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -29,29 +28,59 @@ const PILASTERS: [f32; 5] = [-9.6, -6.2, -3.0, 0.2, 6.2];
 /// A box between two corners given in site coordinates.
 pub(super) fn bx(batch: &mut Batch, min: [f32; 3], max: [f32; 3]) {
     let (min, max) = (Vec3::from(min), Vec3::from(max));
-    batch.cuboid(CINEMA + (min + max) * 0.5, (max - min) * 0.5, Quat::IDENTITY);
+    batch.cuboid(
+        CINEMA + (min + max) * 0.5,
+        (max - min) * 0.5,
+        Quat::IDENTITY,
+    );
 }
 
 /// The auditorium and stage house: walls, pilasters, parapets and the trim on them.
 fn shell(walls: &mut Batch, shared: &mut Shared) {
     let t = 0.4;
     for side in [-1.0_f32, 1.0] {
-        let (x0, x1) = if side < 0.0 { (-HALF_X, -HALF_X + t) } else { (HALF_X - t, HALF_X) };
+        let (x0, x1) = if side < 0.0 {
+            (-HALF_X, -HALF_X + t)
+        } else {
+            (HALF_X - t, HALF_X)
+        };
         bx(walls, [x0, 0.0, BACK], [x1, ROOF + 0.6, FOYER]);
         bx(walls, [x0, ROOF, BACK], [x1, STAGE.1 + 0.5, STAGE.0]);
         let face = side * HALF_X;
-        let proud = |d: f32| if side < 0.0 { (face - d, face) } else { (face, face + d) };
+        let proud = |d: f32| {
+            if side < 0.0 {
+                (face - d, face)
+            } else {
+                (face, face + d)
+            }
+        };
         for z in PILASTERS {
-            let top = if z < STAGE.0 { STAGE.1 + 0.5 } else { ROOF + 0.6 };
+            let top = if z < STAGE.0 {
+                STAGE.1 + 0.5
+            } else {
+                ROOF + 0.6
+            };
             let (a, b) = proud(0.28);
             bx(walls, [a, 0.0, z - 0.45], [b, top + 0.3, z + 0.45]);
             // A stepped cap, and three reeds up the face.
             let (a, b) = proud(0.36);
-            bx(&mut shared.stone, [a, top + 0.3, z - 0.53], [b, top + 0.5, z + 0.53]);
-            bx(&mut shared.stone, [a, top - 0.9, z - 0.5], [b, top - 0.72, z + 0.5]);
+            bx(
+                &mut shared.stone,
+                [a, top + 0.3, z - 0.53],
+                [b, top + 0.5, z + 0.53],
+            );
+            bx(
+                &mut shared.stone,
+                [a, top - 0.9, z - 0.5],
+                [b, top - 0.72, z + 0.5],
+            );
             for reed in [-0.22_f32, 0.0, 0.22] {
                 let (a, b) = proud(0.33);
-                bx(walls, [a.min(b), 1.2, z + reed - 0.06], [a.max(b), top - 1.0, z + reed + 0.06]);
+                bx(
+                    walls,
+                    [a.min(b), 1.2, z + reed - 0.06],
+                    [a.max(b), top - 1.0, z + reed + 0.06],
+                );
             }
         }
         // Plinth, a band at door-head height, the cornice and the coping of the parapet.
@@ -60,16 +89,40 @@ fn shell(walls: &mut Batch, shared: &mut Shared) {
         let (a, b) = proud(0.07);
         bx(&mut shared.stone, [a, 2.95, BACK], [b, 3.13, FOYER]);
         let (a, b) = proud(0.16);
-        bx(&mut shared.stone, [a, ROOF - 0.95, STAGE.0], [b, ROOF - 0.65, FOYER]);
-        bx(&mut shared.stone, [a, STAGE.1 - 0.6, BACK - 0.16], [b, STAGE.1 - 0.3, STAGE.0]);
-        let (x0, x1) = if side < 0.0 { (-HALF_X - 0.08, -HALF_X + t + 0.08) } else { (HALF_X - t - 0.08, HALF_X + 0.08) };
-        bx(&mut shared.stone, [x0, ROOF + 0.6, STAGE.0], [x1, ROOF + 0.72, FOYER]);
-        bx(&mut shared.stone, [x0, STAGE.1 + 0.5, BACK - 0.08], [x1, STAGE.1 + 0.62, STAGE.0 + 0.08]);
+        bx(
+            &mut shared.stone,
+            [a, ROOF - 0.95, STAGE.0],
+            [b, ROOF - 0.65, FOYER],
+        );
+        bx(
+            &mut shared.stone,
+            [a, STAGE.1 - 0.6, BACK - 0.16],
+            [b, STAGE.1 - 0.3, STAGE.0],
+        );
+        let (x0, x1) = if side < 0.0 {
+            (-HALF_X - 0.08, -HALF_X + t + 0.08)
+        } else {
+            (HALF_X - t - 0.08, HALF_X + 0.08)
+        };
+        bx(
+            &mut shared.stone,
+            [x0, ROOF + 0.6, STAGE.0],
+            [x1, ROOF + 0.72, FOYER],
+        );
+        bx(
+            &mut shared.stone,
+            [x0, STAGE.1 + 0.5, BACK - 0.08],
+            [x1, STAGE.1 + 0.62, STAGE.0 + 0.08],
+        );
         // Two emergency exits a side: a stone surround, a step, and the door shut for good.
         for z in [-7.9_f32, -1.4] {
             let (a, b) = proud(0.14);
             for dz in [-0.72_f32, 0.72] {
-                bx(&mut shared.stone, [a, 0.8, z + dz - 0.12], [b, 2.95, z + dz + 0.12]);
+                bx(
+                    &mut shared.stone,
+                    [a, 0.8, z + dz - 0.12],
+                    [b, 2.95, z + dz + 0.12],
+                );
             }
             let (a, b) = proud(0.5);
             bx(&mut shared.stone, [a, 0.0, z - 0.9], [b, 0.62, z + 0.9]);
@@ -91,7 +144,11 @@ fn shell(walls: &mut Batch, shared: &mut Shared) {
                 0.06,
                 6,
             );
-            bx(&mut shared.steel, [x - 0.14, ROOF - 0.45, z - 0.16], [x + 0.14, ROOF - 0.1, z + 0.16]);
+            bx(
+                &mut shared.steel,
+                [x - 0.14, ROOF - 0.45, z - 0.16],
+                [x + 0.14, ROOF - 0.1, z + 0.16],
+            );
         }
         let foot = CINEMA + Vec3::new(face + side * 0.02, 0.8, 0.0);
         shared.weather.wall(
@@ -102,11 +159,31 @@ fn shell(walls: &mut Batch, shared: &mut Shared) {
         );
     }
     // The back wall of the stage house, its dock door and the ladder to the roof.
-    bx(walls, [-HALF_X, 0.0, BACK], [HALF_X, STAGE.1 + 0.5, BACK + t]);
-    bx(walls, [-HALF_X, ROOF, STAGE.0 - t], [HALF_X, STAGE.1 + 0.5, STAGE.0]);
-    bx(&mut shared.stone, [-HALF_X - 0.1, 0.0, BACK - 0.1], [HALF_X + 0.1, 0.8, BACK]);
-    bx(&mut shared.stone, [-HALF_X - 0.08, STAGE.1 + 0.5, BACK - 0.08], [HALF_X + 0.08, STAGE.1 + 0.62, BACK + t + 0.08]);
-    bx(&mut shared.stone, [-HALF_X, STAGE.1 + 0.5, STAGE.0 - t - 0.08], [HALF_X, STAGE.1 + 0.62, STAGE.0 + 0.08]);
+    bx(
+        walls,
+        [-HALF_X, 0.0, BACK],
+        [HALF_X, STAGE.1 + 0.5, BACK + t],
+    );
+    bx(
+        walls,
+        [-HALF_X, ROOF, STAGE.0 - t],
+        [HALF_X, STAGE.1 + 0.5, STAGE.0],
+    );
+    bx(
+        &mut shared.stone,
+        [-HALF_X - 0.1, 0.0, BACK - 0.1],
+        [HALF_X + 0.1, 0.8, BACK],
+    );
+    bx(
+        &mut shared.stone,
+        [-HALF_X - 0.08, STAGE.1 + 0.5, BACK - 0.08],
+        [HALF_X + 0.08, STAGE.1 + 0.62, BACK + t + 0.08],
+    );
+    bx(
+        &mut shared.stone,
+        [-HALF_X, STAGE.1 + 0.5, STAGE.0 - t - 0.08],
+        [HALF_X, STAGE.1 + 0.62, STAGE.0 + 0.08],
+    );
     atlas::panel(
         &mut shared.details,
         atlas::CINEMA_DOORS,
@@ -115,16 +192,30 @@ fn shell(walls: &mut Batch, shared: &mut Shared) {
         Vec3::Y * 1.4,
     );
     for dx in [-1.5_f32, 1.5] {
-        bx(&mut shared.stone, [2.4 + dx - 0.14, 0.8, BACK - 0.14], [2.4 + dx + 0.14, 3.75, BACK]);
+        bx(
+            &mut shared.stone,
+            [2.4 + dx - 0.14, 0.8, BACK - 0.14],
+            [2.4 + dx + 0.14, 3.75, BACK],
+        );
     }
     bx(&mut shared.stone, [0.7, 3.6, BACK - 0.16], [4.1, 3.9, BACK]);
     let rung = |y: f32| CINEMA + Vec3::new(-4.2, y, BACK - 0.22);
     for dx in [-0.25_f32, 0.25] {
-        shared.steel.beam(rung(1.6) + Vec3::X * dx, rung(STAGE.1 + 1.4) + Vec3::X * dx, 0.05, 0.05);
+        shared.steel.beam(
+            rung(1.6) + Vec3::X * dx,
+            rung(STAGE.1 + 1.4) + Vec3::X * dx,
+            0.05,
+            0.05,
+        );
     }
     let mut y = 1.8;
     while y < STAGE.1 + 0.6 {
-        shared.steel.beam(rung(y) - Vec3::X * 0.25, rung(y) + Vec3::X * 0.25, 0.035, 0.035);
+        shared.steel.beam(
+            rung(y) - Vec3::X * 0.25,
+            rung(y) + Vec3::X * 0.25,
+            0.035,
+            0.035,
+        );
         y += 0.32;
     }
     shared.weather.wall(
@@ -147,7 +238,10 @@ fn roofs(felt: &mut Batch, shared: &mut Shared) {
     let deck = |x: f32, z: f32, sag: f32| c + Vec3::new(x, ROOF + 0.02 - sag, z);
     let (x0, z0) = (-HALF_X + 0.4, STAGE.0);
     let (nx, nz) = (18_u32, 18_u32);
-    let (sx, sz) = ((2.0 * HALF_X - 0.8) / nx as f32, (FOYER - STAGE.0) / nz as f32);
+    let (sx, sz) = (
+        (2.0 * HALF_X - 0.8) / nx as f32,
+        (FOYER - STAGE.0) / nz as f32,
+    );
     for i in 0..nx {
         for k in 0..nz {
             let (xa, za) = (x0 + sx * i as f32, z0 + sz * k as f32);
@@ -160,11 +254,17 @@ fn roofs(felt: &mut Batch, shared: &mut Shared) {
             // The deck sags towards the edge of the hole.
             let sag = |x: f32, z: f32| {
                 let d = ((x - HOLE.0).powi(2) + (z - HOLE.1).powi(2)).sqrt();
-                0.55 * (1.0 - ((d - hole_reach(x - HOLE.0, z - HOLE.1)) / 1.6).clamp(0.0, 1.0)).powi(2)
+                0.55 * (1.0 - ((d - hole_reach(x - HOLE.0, z - HOLE.1)) / 1.6).clamp(0.0, 1.0))
+                    .powi(2)
             };
             let (xb, zb) = (xa + sx, za + sz);
             felt.quad(
-                [deck(xa, zb, sag(xa, zb)), deck(xb, zb, sag(xb, zb)), deck(xb, za, sag(xb, za)), deck(xa, za, sag(xa, za))],
+                [
+                    deck(xa, zb, sag(xa, zb)),
+                    deck(xb, zb, sag(xb, zb)),
+                    deck(xb, za, sag(xb, za)),
+                    deck(xa, za, sag(xa, za)),
+                ],
                 [[xa, zb], [xb, zb], [xb, za], [xa, za]],
                 Vec3::Y,
             );
@@ -173,7 +273,17 @@ fn roofs(felt: &mut Batch, shared: &mut Shared) {
     // The void under the hole, and the joists left across it.
     let pit = |x: f32, z: f32, y: f32| c + Vec3::new(HOLE.0 + x, y, HOLE.1 + z);
     let (r, deep) = (3.3, ROOF - 3.2);
-    atlas::quad(&mut shared.details, atlas::DARK, [pit(-r, r, deep), pit(r, r, deep), pit(r, -r, deep), pit(-r, -r, deep)], Vec3::Y);
+    atlas::quad(
+        &mut shared.details,
+        atlas::DARK,
+        [
+            pit(-r, r, deep),
+            pit(r, r, deep),
+            pit(r, -r, deep),
+            pit(-r, -r, deep),
+        ],
+        Vec3::Y,
+    );
     for (a, b, n) in [
         ((-r, -r), (r, -r), Vec3::Z),
         ((r, -r), (r, r), Vec3::NEG_X),
@@ -183,7 +293,12 @@ fn roofs(felt: &mut Batch, shared: &mut Shared) {
         atlas::quad(
             &mut shared.details,
             atlas::DARK,
-            [pit(a.0, a.1, deep), pit(b.0, b.1, deep), pit(b.0, b.1, ROOF - 0.5), pit(a.0, a.1, ROOF - 0.5)],
+            [
+                pit(a.0, a.1, deep),
+                pit(b.0, b.1, deep),
+                pit(b.0, b.1, ROOF - 0.5),
+                pit(a.0, a.1, ROOF - 0.5),
+            ],
             n,
         );
     }
@@ -191,15 +306,31 @@ fn roofs(felt: &mut Batch, shared: &mut Shared) {
         let broken = i == 1;
         let (from, to) = if broken { (-3.2, 0.3) } else { (-3.2, 3.2) };
         let droop = if broken { 0.9 } else { 0.0 };
-        shared.steel.beam(pit(from, z, ROOF - 0.35), pit(to, z, ROOF - 0.35 - droop), 0.22, 0.1);
+        shared.steel.beam(
+            pit(from, z, ROOF - 0.35),
+            pit(to, z, ROOF - 0.35 - droop),
+            0.22,
+            0.1,
+        );
     }
     // The stage house roof, a tank on a frame, ventilators and the lantern over the foyer.
-    bx(felt, [-HALF_X + 0.3, STAGE.1 - 0.1, BACK + 0.3], [HALF_X - 0.3, STAGE.1, STAGE.0 - 0.3]);
+    bx(
+        felt,
+        [-HALF_X + 0.3, STAGE.1 - 0.1, BACK + 0.3],
+        [HALF_X - 0.3, STAGE.1, STAGE.0 - 0.3],
+    );
     let tank = c + Vec3::new(3.4, STAGE.1, -8.8);
     for (dx, dz) in [(-0.8, -0.8), (0.8, -0.8), (0.8, 0.8), (-0.8, 0.8)] {
-        shared.steel.beam(tank + Vec3::new(dx, 0.0, dz), tank + Vec3::new(dx, 1.1, dz), 0.1, 0.1);
+        shared.steel.beam(
+            tank + Vec3::new(dx, 0.0, dz),
+            tank + Vec3::new(dx, 1.1, dz),
+            0.1,
+            0.1,
+        );
     }
-    shared.steel.rod(tank + Vec3::Y * 1.1, tank + Vec3::Y * 2.7, 1.15, 14);
+    shared
+        .steel
+        .rod(tank + Vec3::Y * 1.1, tank + Vec3::Y * 2.7, 1.15, 14);
     // Its lid is a shallow dished cap.
     shared.steel.append(
         &super::shapes::dome(2.3, 1.05, std::f32::consts::FRAC_PI_2),
@@ -208,7 +339,9 @@ fn roofs(felt: &mut Batch, shared: &mut Shared) {
     for (x, z) in [(3.6, 3.8), (-4.6, 4.6), (2.2, -3.4)] {
         let at = c + Vec3::new(x, ROOF, z);
         shared.steel.rod(at, at + Vec3::Y * 0.9, 0.3, 8);
-        shared.steel.cone(at + Vec3::Y * 0.95, at + Vec3::Y * 1.3, 0.5, 0.05, 8);
+        shared
+            .steel
+            .cone(at + Vec3::Y * 0.95, at + Vec3::Y * 1.3, 0.5, 0.05, 8);
     }
     bx(&mut shared.stone, [-1.2, ROOF, 4.6], [1.6, ROOF + 0.9, 6.4]);
 }
@@ -221,13 +354,20 @@ fn decay(shared: &mut Shared) {
             let seed = i + if side > 0.0 { 20 } else { 0 };
             let z = BACK + 1.4 + (FOYER - BACK - 2.8) * (i as f32 + 0.8 * hash1(seed, 31)) / 7.0;
             // Clear of the pilasters, which stand proud of the patches.
-            let nearest = PILASTERS.iter().map(|p| (p - z).abs()).fold(f32::MAX, f32::min);
+            let nearest = PILASTERS
+                .iter()
+                .map(|p| (p - z).abs())
+                .fold(f32::MAX, f32::min);
             let size = (0.8 + 1.1 * hash1(seed, 32)).min(nearest - 0.5);
             if size < 0.6 {
                 continue;
             }
             let low = hash1(seed, 33) < 0.6;
-            let y = if low { 0.8 + size * 0.8 } else { 4.0 + 3.4 * hash1(seed, 34) };
+            let y = if low {
+                0.8 + size * 0.8
+            } else {
+                4.0 + 3.4 * hash1(seed, 34)
+            };
             atlas::panel(
                 &mut shared.details,
                 atlas::PEEL[(seed % 2) as usize],
@@ -240,26 +380,41 @@ fn decay(shared: &mut Shared) {
             atlas::panel(
                 &mut shared.details,
                 atlas::MOSS,
-                Vec3::new(CINEMA.x + side * (HALF_X + 0.035), CINEMA.y + ROOF - 1.75, CINEMA.z + z),
+                Vec3::new(
+                    CINEMA.x + side * (HALF_X + 0.035),
+                    CINEMA.y + ROOF - 1.75,
+                    CINEMA.z + z,
+                ),
                 Vec3::Z * (-side * w),
                 Vec3::Y * 0.8,
             );
         }
     }
     let top = CINEMA + Vec3::new(-HALF_X - 0.36, ROOF + 0.3, 0.0);
-    ivy_run(&mut shared.ivy, top + Vec3::Z * BACK, top - Vec3::Z * 3.6, Vec3::NEG_X, 4, 300);
+    shared.hang_ivy(top + Vec3::Z * BACK, top - Vec3::Z * 3.6, Vec3::NEG_X, 300);
     let top = CINEMA + Vec3::new(HALF_X + 0.36, ROOF - 1.2, 0.0);
-    ivy_run(&mut shared.ivy, top + Vec3::Z * (BACK + 1.0), top - Vec3::Z * 4.0, Vec3::X, 3, 310);
+    shared.hang_ivy(
+        top + Vec3::Z * (BACK + 1.0),
+        top - Vec3::Z * 4.0,
+        Vec3::X,
+        310,
+    );
     let top = CINEMA + Vec3::new(0.0, STAGE.1 + 0.2, BACK - 0.1);
-    ivy_run(&mut shared.ivy, top + Vec3::X * 6.5, top - Vec3::X * 2.0, Vec3::NEG_Z, 4, 320);
+    shared.hang_ivy(top + Vec3::X * 6.5, top - Vec3::X * 2.0, Vec3::NEG_Z, 320);
 }
 
 /// Adds the cinema.
-pub(super) fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>, shared: &mut Shared) -> BuildResult<()> {
+pub(super) fn add(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    shared: &mut Shared,
+) -> BuildResult<()> {
     // Faded: the pink has gone chalky, and the teal faience of the fins has dulled.
     let mut stucco = ctx.material(scene, "stucco", 4.0)?;
     stucco.color = [0.96, 0.9, 0.84];
-    let teal = ctx.material(scene, "tram_paint", 1.6)?.with_color_hex(0x7fb3a6);
+    let teal = ctx
+        .material(scene, "tram_paint", 1.6)?
+        .with_color_hex(0x7fb3a6);
 
     let mut walls = Batch::new();
     let mut accent = Batch::new();

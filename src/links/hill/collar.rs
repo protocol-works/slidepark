@@ -36,7 +36,11 @@ impl Crossing {
 
 /// Where slide `index` leaves the building it starts in (`leaving`) or enters the one it ends
 /// in, given a test for being `inside` that building.
-pub(super) fn crossing(index: usize, leaving: bool, inside: impl Fn(Vec3) -> bool) -> Option<Crossing> {
+pub(super) fn crossing(
+    index: usize,
+    leaving: bool,
+    inside: impl Fn(Vec3) -> bool,
+) -> Option<Crossing> {
     let rail = slides::rails().get(index)?;
     let length = rail.length();
     let at = |d: f32| if leaving { d } else { length - d };
@@ -59,7 +63,17 @@ pub(super) fn crossing(index: usize, leaving: bool, inside: impl Fn(Vec3) -> boo
 pub(super) fn flange(steel: &mut Batch, c: &Crossing, offset: f32, width: f32) {
     let (right, up) = c.across();
     let centre = c.at + c.out * offset;
-    hoop(steel, centre, c.out, right, up, (TUBE - 0.02, TUBE + width), 0.05, PI, 24);
+    hoop(
+        steel,
+        centre,
+        c.out,
+        right,
+        up,
+        (TUBE - 0.02, TUBE + width),
+        0.05,
+        PI,
+        24,
+    );
     for k in 0..12 {
         let a = k as f32 / 12.0 * TAU;
         let o = right * a.cos() + up * a.sin();
@@ -94,10 +108,6 @@ pub(super) fn flashing(steel: &mut Batch, c: &Crossing, normal: Vec3, width: f32
             on_skin(c, normal, a1, TUBE + width) + lift,
             on_skin(c, normal, a0, TUBE + width) + lift,
         ];
-        steel.quad(
-            p,
-            [[a0, 0.0], [a1, 0.0], [a1, width], [a0, width]],
-            normal,
-        );
+        steel.quad(p, [[a0, 0.0], [a1, 0.0], [a1, width], [a0, width]], normal);
     }
 }

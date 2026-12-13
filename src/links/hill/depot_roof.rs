@@ -4,10 +4,10 @@
 
 use relic::prelude::*;
 
+use super::DEPOT;
 use super::buildings::Shared;
 use super::collar::{self, Crossing};
 use super::depot::{ANNEX, HALF_Z, MAIN, Parts, Shed, THICK};
-use super::DEPOT;
 
 /// How far the sheets overhang the walls.
 const OVERHANG: f32 = 0.55;
@@ -65,7 +65,12 @@ fn pitch(p: &mut Parts, shed: Shed, side: f32, (x0, x1): (f32, f32), patches: &[
                 .iter()
                 .find(|c| xm > c.x0 && xm < c.x1 && sm > c.s0 && sm < c.s1)
                 .map(|c| c.cut);
-            let corners = [at(x[0], s[0]), at(x[1], s[0]), at(x[1], s[1]), at(x[0], s[1])];
+            let corners = [
+                at(x[0], s[0]),
+                at(x[1], s[0]),
+                at(x[1], s[1]),
+                at(x[0], s[1]),
+            ];
             let uv = [
                 [x[0], s[0] * length],
                 [x[1], s[0] * length],
@@ -75,10 +80,15 @@ fn pitch(p: &mut Parts, shed: Shed, side: f32, (x0, x1): (f32, f32), patches: &[
             match cut {
                 None => {
                     p.roof.quad(corners, uv, normal);
-                    p.under.quad(corners.map(|c| c - normal * 0.09), uv, -normal);
+                    p.under
+                        .quad(corners.map(|c| c - normal * 0.09), uv, -normal);
                 }
                 Some(Cut::Light) => {
-                    p.glass.quad(corners, uv.map(|[u, v]| [u * 1.3 + side * 2.0, v * 1.3]), normal);
+                    p.glass.quad(
+                        corners,
+                        uv.map(|[u, v]| [u * 1.3 + side * 2.0, v * 1.3]),
+                        normal,
+                    );
                 }
                 Some(Cut::Hole) => {}
             }
@@ -87,7 +97,8 @@ fn pitch(p: &mut Parts, shed: Shed, side: f32, (x0, x1): (f32, f32), patches: &[
     for patch in patches.iter().filter(|c| c.cut == Cut::Light) {
         let mut bar = patch.x0;
         while bar <= patch.x1 + 0.01 {
-            p.iron.beam(at(bar, patch.s0), at(bar, patch.s1), 0.06, 0.08);
+            p.iron
+                .beam(at(bar, patch.s0), at(bar, patch.s1), 0.06, 0.08);
             bar += (patch.x1 - patch.x0) / 6.0;
         }
         for s in [patch.s0, patch.s1] {
@@ -96,7 +107,12 @@ fn pitch(p: &mut Parts, shed: Shed, side: f32, (x0, x1): (f32, f32), patches: &[
     }
     // Purlins under the sheets, which show wherever one is missing.
     for s in [0.2, 0.5, 0.8] {
-        p.iron.beam(at(x0 + 0.2, s) - normal * 0.16, at(x1 - 0.2, s) - normal * 0.16, 0.08, 0.12);
+        p.iron.beam(
+            at(x0 + 0.2, s) - normal * 0.16,
+            at(x1 - 0.2, s) - normal * 0.16,
+            0.08,
+            0.12,
+        );
     }
 }
 
@@ -109,15 +125,28 @@ fn trusses(p: &mut Parts, shed: Shed, bays: u32) {
         let q = |z: f32, y: f32| DEPOT + Vec3::new(x, y, z);
         let span = HALF_Z - THICK;
         let (eaves, ridge) = (shed.eaves, shed.ridge);
-        p.iron.beam(q(-span, eaves - 0.3), q(span, eaves - 0.3), 0.1, 0.16);
-        p.iron.beam(q(0.0, eaves - 0.3), q(0.0, ridge - 0.15), 0.08, 0.08);
+        p.iron
+            .beam(q(-span, eaves - 0.3), q(span, eaves - 0.3), 0.1, 0.16);
+        p.iron
+            .beam(q(0.0, eaves - 0.3), q(0.0, ridge - 0.15), 0.08, 0.08);
         for side in [-1.0_f32, 1.0] {
-            p.iron.beam(q(side * span, eaves - 0.25), q(0.0, ridge - 0.2), 0.09, 0.14);
-            p.iron.beam(q(0.0, eaves - 0.3), q(side * span * 0.5, (eaves + ridge) * 0.5 - 0.3), 0.06, 0.06);
+            p.iron.beam(
+                q(side * span, eaves - 0.25),
+                q(0.0, ridge - 0.2),
+                0.09,
+                0.14,
+            );
+            p.iron.beam(
+                q(0.0, eaves - 0.3),
+                q(side * span * 0.5, (eaves + ridge) * 0.5 - 0.3),
+                0.06,
+                0.06,
+            );
         }
         for z in [-3.2_f32, 3.2] {
             p.iron.rod(q(z, eaves - 0.3), q(z, eaves - 1.6), 0.012, 6);
-            p.iron.cone(q(z, eaves - 1.6), q(z, eaves - 1.8), 0.05, 0.26, 12);
+            p.iron
+                .cone(q(z, eaves - 1.6), q(z, eaves - 1.8), 0.05, 0.26, 12);
         }
     }
 }
@@ -132,13 +161,24 @@ fn lantern(p: &mut Parts, x0: f32, x1: f32) {
     for side in [-1.0_f32, 1.0] {
         let z = side * half;
         p.glass.quad(
-            [at(x0, foot, z), at(x1, foot, z), at(x1, eaves, z), at(x0, eaves, z)],
-            [[x0, 4.0 + side], [x1, 4.0 + side], [x1, 3.0 + side], [x0, 3.0 + side]],
+            [
+                at(x0, foot, z),
+                at(x1, foot, z),
+                at(x1, eaves, z),
+                at(x0, eaves, z),
+            ],
+            [
+                [x0, 4.0 + side],
+                [x1, 4.0 + side],
+                [x1, 3.0 + side],
+                [x0, 3.0 + side],
+            ],
             Vec3::Z * side,
         );
         let mut x = x0;
         while x <= x1 + 0.01 {
-            p.iron.beam(at(x, foot - 0.1, z), at(x, eaves, z), 0.07, 0.07);
+            p.iron
+                .beam(at(x, foot - 0.1, z), at(x, eaves, z), 0.07, 0.07);
             x += (x1 - x0) / 8.0;
         }
         for y in [foot + 0.04, eaves] {
@@ -155,17 +195,28 @@ fn lantern(p: &mut Parts, x0: f32, x1: f32) {
         ];
         let uv = [[x0, 0.0], [x1, 0.0], [x1, 1.9], [x0, 1.9]];
         p.roof.quad(corners, uv, normal);
-        p.under.quad(corners.map(|c| c - normal * 0.06), uv, -normal);
+        p.under
+            .quad(corners.map(|c| c - normal * 0.06), uv, -normal);
     }
     // The ends: sheeted.
     for (x, n) in [(x0, -1.0_f32), (x1, 1.0)] {
         p.roof.quad(
-            [at(x, foot - 0.5, -half), at(x, foot - 0.5, half), at(x, eaves, half), at(x, eaves, -half)],
+            [
+                at(x, foot - 0.5, -half),
+                at(x, foot - 0.5, half),
+                at(x, eaves, half),
+                at(x, eaves, -half),
+            ],
             [[0.0, 1.5], [2.0 * half, 1.5], [2.0 * half, 0.0], [0.0, 0.0]],
             Vec3::X * n,
         );
         p.roof.quad(
-            [at(x, eaves, -half), at(x, eaves, half), at(x, ridge - 0.05, 0.0), at(x, ridge - 0.05, 0.0)],
+            [
+                at(x, eaves, -half),
+                at(x, eaves, half),
+                at(x, ridge - 0.05, 0.0),
+                at(x, ridge - 0.05, 0.0),
+            ],
             [[0.0, 0.6], [2.0 * half, 0.6], [half, 0.0], [half, 0.0]],
             Vec3::X * n,
         );
@@ -204,13 +255,30 @@ pub(super) fn add(p: &mut Parts, shared: &mut Shared) {
         cut: Cut::Light,
     };
     let reach = (MAIN.x0 + 0.05, MAIN.x1 + 0.6);
-    let lights = [light(-4.6, 1.7), light(2.6, 1.7), light(9.8, 1.7), light(16.4, 1.7)];
+    let lights = [
+        light(-4.6, 1.7),
+        light(2.6, 1.7),
+        light(9.8, 1.7),
+        light(16.4, 1.7),
+    ];
     pitch(p, MAIN, 1.0, reach, &lights);
     // On the north side one light has lost its glass and a run of sheets has blown off.
     let mut north = lights.to_vec();
     north[1].cut = Cut::Hole;
-    north.push(Patch { x0: 11.9, x1: 13.7, s0: 0.74, s1: 0.93, cut: Cut::Hole });
-    north.push(Patch { x0: -8.0, x1: -6.6, s0: 0.05, s1: 0.3, cut: Cut::Hole });
+    north.push(Patch {
+        x0: 11.9,
+        x1: 13.7,
+        s0: 0.74,
+        s1: 0.93,
+        cut: Cut::Hole,
+    });
+    north.push(Patch {
+        x0: -8.0,
+        x1: -6.6,
+        s0: 0.05,
+        s1: 0.3,
+        cut: Cut::Hole,
+    });
     pitch(p, MAIN, -1.0, reach, &north);
 
     let crossing = collar::crossing(2, false, inside);
@@ -226,7 +294,12 @@ pub(super) fn add(p: &mut Parts, shared: &mut Shared) {
     }
     if let Some(c) = crossing {
         let side = if c.at.z < DEPOT.z { -1.0 } else { 1.0 };
-        let normal = Vec3::new(0.0, HALF_Z + OVERHANG, side * (ANNEX.ridge - ANNEX.eaves + 0.24)).normalize();
+        let normal = Vec3::new(
+            0.0,
+            HALF_Z + OVERHANG,
+            side * (ANNEX.ridge - ANNEX.eaves + 0.24),
+        )
+        .normalize();
         collar::flashing(&mut shared.steel, &c, normal, 0.5);
         collar::flange(&mut shared.steel, &c, 0.9, 0.2);
     }
@@ -236,13 +309,23 @@ pub(super) fn add(p: &mut Parts, shared: &mut Shared) {
     lantern(p, -6.0, 2.0);
     lantern(p, 7.0, 15.0);
     // Ridge cappings and ventilators.
-    for (shed, x0, x1) in [(MAIN, MAIN.x0, MAIN.x1 + 0.6), (ANNEX, ANNEX.x0 - 0.6, ANNEX.x1)] {
+    for (shed, x0, x1) in [
+        (MAIN, MAIN.x0, MAIN.x1 + 0.6),
+        (ANNEX, ANNEX.x0 - 0.6, ANNEX.x1),
+    ] {
         let y = shed.ridge + 0.16;
-        shared.steel.beam(DEPOT + Vec3::new(x0, y, 0.0), DEPOT + Vec3::new(x1, y, 0.0), 0.1, 0.36);
+        shared.steel.beam(
+            DEPOT + Vec3::new(x0, y, 0.0),
+            DEPOT + Vec3::new(x1, y, 0.0),
+            0.1,
+            0.36,
+        );
     }
     for (x, shed) in [(4.5, MAIN), (17.6, MAIN), (-17.2, ANNEX), (-11.6, ANNEX)] {
         let at = DEPOT + Vec3::new(x, shed.ridge + 0.1, 0.0);
         shared.steel.rod(at, at + Vec3::Y * 0.8, 0.26, 8);
-        shared.steel.cone(at + Vec3::Y * 0.85, at + Vec3::Y * 1.2, 0.46, 0.05, 8);
+        shared
+            .steel
+            .cone(at + Vec3::Y * 0.85, at + Vec3::Y * 1.2, 0.46, 0.05, 8);
     }
 }

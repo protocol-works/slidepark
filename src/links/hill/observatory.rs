@@ -10,7 +10,6 @@ use relic::prelude::*;
 
 use super::super::meshkit::{Batch, add_batch, hash1};
 use super::buildings::Shared;
-use super::shapes::ivy_run;
 use super::{Hour, OBSERVATORY, atlas, collar};
 use crate::assets::uv;
 use crate::zone::{BuildCtx, BuildResult};
@@ -239,7 +238,7 @@ fn mouldings(o: Vec3, stones: &mut Batch, skip: &dyn Fn(Vec3) -> bool) {
 /// The dome unwrapped onto its picture: once round along `u` from `yaw`, zenith at the top.
 fn dome_mesh(radius: f32, yaw: f32) -> MeshData {
     const SEGMENTS: u32 = 56;
-    const RINGS: u32 = 14;
+    const RINGS: u32 = 11;
     let mut data = MeshData::new(Vec::new(), Vec::new());
     for ring in 0..=RINGS {
         let elevation = FRAC_PI_2 * ring as f32 / RINGS as f32;
@@ -331,7 +330,12 @@ fn dome_iron(base: Vec3, o: Vec3, hour: &Hour, iron: &mut Batch, details: &mut B
             let a = k as f32 / 48.0 * TAU;
             Vec3::new(a.cos() * r, y, a.sin() * r)
         };
-        iron.beam(base + p(k, 6.36, 0.0), base + p(k + 1, 6.36, 0.0), 0.3, 0.22);
+        iron.beam(
+            base + p(k, 6.36, 0.0),
+            base + p(k + 1, 6.36, 0.0),
+            0.3,
+            0.22,
+        );
         // The gallery: two rails on posts round the edge of the cornice.
         for y in [0.55, 1.05] {
             iron.beam(
@@ -380,8 +384,11 @@ pub(super) fn add(
     };
     let mut stones = Batch::new();
     drum(o, &mut stones, &mut shared.details);
-    mouldings(o, &mut stones, &taken);
+    // The mouldings are too slight for their shadows to be worth drawing.
+    let mut trim = Batch::new();
+    mouldings(o, &mut trim, &taken);
     add_batch(scene, stones, stone, "observatory-drum", true);
+    add_batch(scene, trim, stone, "observatory-trim", false);
 
     let base = o + Vec3::Y * (WALL + 0.12);
     let slit_yaw = hour.sun_dir.z.atan2(hour.sun_dir.x);
@@ -414,7 +421,7 @@ pub(super) fn add(
         let n = out(k);
         let side = Vec3::Y.cross(n);
         let top = o + n * (RADIUS + 0.3) + Vec3::Y * (5.2 + 3.0 * hash1(bay, 3));
-        ivy_run(&mut shared.ivy, top - side * 2.2, top + side * 2.2, n, 3, 100 + bay);
+        shared.hang_ivy(top - side * 2.4, top + side * 2.4, n, 100 + bay);
         // Moss under the string course.
         atlas::panel(
             &mut shared.details,

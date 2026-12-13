@@ -14,8 +14,13 @@ use super::greenhouse::{
 
 /// Whether `p` (house coordinates) is where the glass and its bars are gone.
 fn gone(gaps: &Gaps, g: Vec3, p: Vec3) -> bool {
-    gaps.tubes.iter().any(|c| c.distance(g + p) < 1.3 && (g + p - c.at).dot(c.out).abs() < 2.5)
-        || gaps.fallen.iter().any(|(c, r)| (p - *c).length() < *r * 0.75)
+    gaps.tubes
+        .iter()
+        .any(|c| c.distance(g + p) < 1.3 && (g + p - c.at).dot(c.out).abs() < 2.5)
+        || gaps
+            .fallen
+            .iter()
+            .any(|(c, r)| (p - *c).length() < *r * 0.75)
 }
 
 /// The structure: ribs, posts, rafters, purlins, gutters, lantern, cupola, porch and gables.
@@ -38,13 +43,29 @@ pub(super) fn frame(g: Vec3, gaps: &Gaps, iron: &mut Batch, trim: &mut Batch) {
             let outer = g + Vec3::new(x, 0.0, side * (HALF_Z + 0.03));
             iron.beam(nave + Vec3::Y * 0.2, nave + Vec3::Y * SPRING, 0.13, 0.13);
             // A spike over every post where the vault springs.
-            trim.rod(nave + Vec3::Y * SPRING, nave + Vec3::Y * (SPRING + 0.55), 0.022, 4);
-            trim.cone(nave + Vec3::Y * (SPRING + 0.4), nave + Vec3::Y * (SPRING + 0.7), 0.06, 0.0, 4);
+            trim.rod(
+                nave + Vec3::Y * SPRING,
+                nave + Vec3::Y * (SPRING + 0.55),
+                0.022,
+                4,
+            );
+            trim.cone(
+                nave + Vec3::Y * (SPRING + 0.4),
+                nave + Vec3::Y * (SPRING + 0.7),
+                0.06,
+                0.0,
+                4,
+            );
             let in_porch = side > 0.0 && x.abs() < PORCH.0 - 0.1;
             if !in_porch {
-                iron.beam(outer + Vec3::Y * DWARF, outer + Vec3::Y * AISLE_EAVES, 0.1, 0.1);
+                trim.beam(
+                    outer + Vec3::Y * DWARF,
+                    outer + Vec3::Y * AISLE_EAVES,
+                    0.1,
+                    0.1,
+                );
             }
-            iron.beam(
+            trim.beam(
                 outer + Vec3::Y * (AISLE_EAVES + 0.03),
                 nave + Vec3::Y * (AISLE_TOP + 0.03),
                 0.08,
@@ -53,19 +74,38 @@ pub(super) fn frame(g: Vec3, gaps: &Gaps, iron: &mut Batch, trim: &mut Batch) {
             // Downpipes from the gutter at every other rib.
             if i % 2 == 1 && !in_porch {
                 let pipe = outer + Vec3::Z * (side * 0.2);
-                trim.rod(pipe + Vec3::Y * 0.1, pipe + Vec3::Y * (AISLE_EAVES - 0.1), 0.05, 5);
-                trim.cuboid(pipe + Vec3::Y * (AISLE_EAVES - 0.2), Vec3::new(0.1, 0.12, 0.1), Quat::IDENTITY);
+                trim.rod(
+                    pipe + Vec3::Y * 0.1,
+                    pipe + Vec3::Y * (AISLE_EAVES - 0.1),
+                    0.05,
+                    5,
+                );
+                trim.cuboid(
+                    pipe + Vec3::Y * (AISLE_EAVES - 0.2),
+                    Vec3::new(0.1, 0.12, 0.1),
+                    Quat::IDENTITY,
+                );
             }
         }
     }
     // Long members: sills, rails, eaves with their gutters, and purlins round the vault.
     let mut long = |y: f32, z: f32, size: f32, reach: f32| {
-        iron.beam(g + Vec3::new(-reach, y, z), g + Vec3::new(reach, y, z), size, size);
+        iron.beam(
+            g + Vec3::new(-reach, y, z),
+            g + Vec3::new(reach, y, z),
+            size,
+            size,
+        );
     };
     let reach = HALF_X + 0.08;
     for side in [-1.0_f32, 1.0] {
         long(AISLE_EAVES, side * (HALF_Z + 0.04), 0.14, reach);
-        long(AISLE_EAVES - 0.04, side * (HALF_Z + 0.19), 0.18, reach + 0.1);
+        long(
+            AISLE_EAVES - 0.04,
+            side * (HALF_Z + 0.19),
+            0.18,
+            reach + 0.1,
+        );
         long(DWARF + 0.14, side * (HALF_Z + 0.02), 0.1, reach);
         long(AISLE_TOP, side * (NAVE + 0.04), 0.12, reach);
         long(SPRING, side * (NAVE + 0.05), 0.18, reach);
@@ -87,8 +127,18 @@ pub(super) fn frame(g: Vec3, gaps: &Gaps, iron: &mut Batch, trim: &mut Batch) {
     while x <= LANTERN + 0.01 {
         for side in [-1.0_f32, 1.0] {
             let at = g + Vec3::new(x, 0.0, side * foot.z.abs());
-            trim.beam(at + Vec3::Y * foot.y, at + Vec3::Y * LANTERN_EAVES, 0.06, 0.06);
-            trim.beam(at + Vec3::Y * LANTERN_EAVES, g + Vec3::new(x, LANTERN_RIDGE, 0.0), 0.05, 0.06);
+            trim.beam(
+                at + Vec3::Y * foot.y,
+                at + Vec3::Y * LANTERN_EAVES,
+                0.06,
+                0.06,
+            );
+            trim.beam(
+                at + Vec3::Y * LANTERN_EAVES,
+                g + Vec3::new(x, LANTERN_RIDGE, 0.0),
+                0.05,
+                0.06,
+            );
         }
         x += BAY * 0.5;
     }
@@ -111,7 +161,15 @@ fn cupola(g: Vec3, iron: &mut Batch) {
         }
     }
     let axis = |y: f32| g + Vec3::Y * (high + y);
-    let profile = [(0.0, 2.05), (0.12, 2.1), (0.3, 1.9), (0.85, 1.5), (1.4, 0.85), (1.8, 0.32), (2.3, 0.1)];
+    let profile = [
+        (0.0, 2.05),
+        (0.12, 2.1),
+        (0.3, 1.9),
+        (0.85, 1.5),
+        (1.4, 0.85),
+        (1.8, 0.32),
+        (2.3, 0.1),
+    ];
     for pair in profile.windows(2) {
         iron.cone(axis(pair[0].0), axis(pair[1].0), pair[0].1, pair[1].1, 8);
     }
@@ -121,9 +179,27 @@ fn cupola(g: Vec3, iron: &mut Batch) {
 /// A turned spike: a stem with a ball and a point.
 fn finial(iron: &mut Batch, foot: Vec3, height: f32) {
     iron.rod(foot, foot + Vec3::Y * height, 0.035, 6);
-    iron.cone(foot + Vec3::Y * (height * 0.45), foot + Vec3::Y * (height * 0.58), 0.04, 0.13, 8);
-    iron.cone(foot + Vec3::Y * (height * 0.58), foot + Vec3::Y * (height * 0.71), 0.13, 0.04, 8);
-    iron.cone(foot + Vec3::Y * (height * 0.8), foot + Vec3::Y * (height * 1.1), 0.07, 0.0, 6);
+    iron.cone(
+        foot + Vec3::Y * (height * 0.45),
+        foot + Vec3::Y * (height * 0.58),
+        0.04,
+        0.13,
+        8,
+    );
+    iron.cone(
+        foot + Vec3::Y * (height * 0.58),
+        foot + Vec3::Y * (height * 0.71),
+        0.13,
+        0.04,
+        8,
+    );
+    iron.cone(
+        foot + Vec3::Y * (height * 0.8),
+        foot + Vec3::Y * (height * 1.1),
+        0.07,
+        0.0,
+        6,
+    );
 }
 
 /// The porch: corner posts, an arched front with a doorway, and a ridge with its finial.
@@ -134,17 +210,38 @@ fn porch(g: Vec3, iron: &mut Batch) {
     for z in [front, HALF_Z + 0.05] {
         for j in 0..STEPS {
             let t = |j: u32| j as f32 / STEPS as f32 * PI;
-            let p = |j: u32| g + Vec3::new(-t(j).cos() * (half + 0.04), eaves + t(j).sin() * (rise + 0.04), z);
+            let p = |j: u32| {
+                g + Vec3::new(
+                    -t(j).cos() * (half + 0.04),
+                    eaves + t(j).sin() * (rise + 0.04),
+                    z,
+                )
+            };
             iron.beam(p(j), p(j + 1), 0.12, 0.14);
         }
     }
     for side in [-1.0_f32, 1.0] {
         let corner = g + Vec3::new(side * half, 0.0, front);
-        iron.beam(corner + Vec3::Y * DWARF, corner + Vec3::Y * eaves, 0.12, 0.12);
+        iron.beam(
+            corner + Vec3::Y * DWARF,
+            corner + Vec3::Y * eaves,
+            0.12,
+            0.12,
+        );
         let jamb = g + Vec3::new(side * 0.95, 0.0, front);
         iron.beam(jamb + Vec3::Y * 0.1, jamb + Vec3::Y * eaves, 0.1, 0.1);
-        iron.beam(corner + Vec3::Y * eaves, corner + Vec3::Y * eaves - Vec3::Z * out, 0.12, 0.12);
-        iron.beam(corner + Vec3::Y * (DWARF + 0.14), corner + Vec3::Y * (DWARF + 0.14) - Vec3::Z * out, 0.1, 0.1);
+        iron.beam(
+            corner + Vec3::Y * eaves,
+            corner + Vec3::Y * eaves - Vec3::Z * out,
+            0.12,
+            0.12,
+        );
+        iron.beam(
+            corner + Vec3::Y * (DWARF + 0.14),
+            corner + Vec3::Y * (DWARF + 0.14) - Vec3::Z * out,
+            0.1,
+            0.1,
+        );
     }
     let lintel = g + Vec3::new(0.0, 2.7, front);
     iron.beam(lintel - Vec3::X * 0.95, lintel + Vec3::X * 0.95, 0.1, 0.1);
@@ -154,11 +251,26 @@ fn porch(g: Vec3, iron: &mut Batch) {
     let hinge = g + Vec3::new(-0.95, 0.0, front);
     let swing = Quat::from_rotation_y(-1.1);
     for (y, size) in [(0.2, 0.08), (2.6, 0.08), (1.3, 0.05)] {
-        iron.beam(hinge + Vec3::Y * y, hinge + Vec3::Y * y + swing * Vec3::X * 0.9, size, size);
+        iron.beam(
+            hinge + Vec3::Y * y,
+            hinge + Vec3::Y * y + swing * Vec3::X * 0.9,
+            size,
+            size,
+        );
     }
-    iron.beam(hinge + swing * Vec3::X * 0.9 + Vec3::Y * 0.2, hinge + swing * Vec3::X * 0.9 + Vec3::Y * 2.6, 0.08, 0.08);
+    iron.beam(
+        hinge + swing * Vec3::X * 0.9 + Vec3::Y * 0.2,
+        hinge + swing * Vec3::X * 0.9 + Vec3::Y * 2.6,
+        0.08,
+        0.08,
+    );
     let ridge = g + Vec3::new(0.0, eaves + rise + 0.05, 0.0);
-    iron.beam(ridge + Vec3::Z * (HALF_Z - 1.6), ridge + Vec3::Z * front, 0.1, 0.1);
+    iron.beam(
+        ridge + Vec3::Z * (HALF_Z - 1.6),
+        ridge + Vec3::Z * front,
+        0.1,
+        0.1,
+    );
     finial(iron, ridge + Vec3::Z * front, 1.1);
 }
 
@@ -167,11 +279,26 @@ fn porch(g: Vec3, iron: &mut Batch) {
 fn gable(g: Vec3, side: f32, iron: &mut Batch) {
     let x = side * (HALF_X + 0.04);
     let centre = g + Vec3::new(x, SPRING + ROSE.0, 0.0);
-    hoop(iron, centre, Vec3::X * side, Vec3::Z, Vec3::Y, (ROSE.1 - 0.07, ROSE.1 + 0.1), 0.07, PI, 24);
+    hoop(
+        iron,
+        centre,
+        Vec3::X * side,
+        Vec3::Z,
+        Vec3::Y,
+        (ROSE.1 - 0.07, ROSE.1 + 0.1),
+        0.07,
+        PI,
+        24,
+    );
     let spoke = |angle: f32, r: f32| centre + Vec3::new(0.0, angle.sin() * r, angle.cos() * r);
     for k in 0..12 {
         let a = (k as f32 + 0.5) / 12.0 * TAU;
-        iron.beam(spoke(a, ROSE.1 + 0.08), spoke(a, gable_reach(a)), 0.07, 0.07);
+        iron.beam(
+            spoke(a, ROSE.1 + 0.08),
+            spoke(a, gable_reach(a)),
+            0.07,
+            0.07,
+        );
     }
     // The east rose keeps its own small wheel; the west one has the slide through it.
     if side > 0.0 {
@@ -182,18 +309,46 @@ fn gable(g: Vec3, side: f32, iron: &mut Batch) {
     }
     for k in 0..11 {
         let t = (k as f32 + 0.5) / 11.0 * PI;
-        let at = g + Vec3::new(x, SPRING + t.sin() * (RISE - 0.36), -t.cos() * (NAVE - 0.36));
-        hoop(iron, at, Vec3::X * side, Vec3::Z, Vec3::Y, (0.17, 0.24), 0.035, PI, 10);
+        let at = g + Vec3::new(
+            x,
+            SPRING + t.sin() * (RISE - 0.36),
+            -t.cos() * (NAVE - 0.36),
+        );
+        hoop(
+            iron,
+            at,
+            Vec3::X * side,
+            Vec3::Z,
+            Vec3::Y,
+            (0.17, 0.24),
+            0.035,
+            PI,
+            10,
+        );
     }
     for j in 0..ARC / 2 {
-        let p = |j: u32| g + Vec3::new(x, SPRING + arc_t(j * 2).sin() * (RISE - 0.66), -arc_t(j * 2).cos() * (NAVE - 0.66));
+        let p = |j: u32| {
+            g + Vec3::new(
+                x,
+                SPRING + arc_t(j * 2).sin() * (RISE - 0.66),
+                -arc_t(j * 2).cos() * (NAVE - 0.66),
+            )
+        };
         iron.beam(p(j), p(j + 1), 0.07, 0.07);
     }
     let door = if side < 0.0 { 1.3 } else { 2.5 };
     for z in [-NAVE, -door, door, NAVE, -HALF_Z, HALF_Z] {
-        let top = if z.abs() > NAVE + 0.1 { AISLE_EAVES } else { SPRING };
+        let top = if z.abs() > NAVE + 0.1 {
+            AISLE_EAVES
+        } else {
+            SPRING
+        };
         let at = g + Vec3::new(x, 0.0, z);
-        let foot = if side < 0.0 && z.abs() < 2.0 { 0.1 } else { DWARF };
+        let foot = if side < 0.0 && z.abs() < 2.0 {
+            0.1
+        } else {
+            DWARF
+        };
         iron.beam(at + Vec3::Y * foot, at + Vec3::Y * top, 0.11, 0.11);
     }
     let across = |y: f32, half: f32, size: f32, iron: &mut Batch| {
@@ -207,7 +362,11 @@ fn gable(g: Vec3, side: f32, iron: &mut Batch) {
         let p = |z: f32, y: f32| g + Vec3::new(x, y, z_side * z);
         iron.beam(p(HALF_Z, AISLE_EAVES), p(NAVE, AISLE_TOP), 0.1, 0.12);
     }
-    finial(iron, g + Vec3::new(side * HALF_X, SPRING + RISE + 0.1, 0.0), 1.5);
+    finial(
+        iron,
+        g + Vec3::new(side * HALF_X, SPRING + RISE + 0.1, 0.0),
+        1.5,
+    );
 }
 
 /// Cresting along the ridges and the bars left bent where bays have fallen in.
@@ -217,7 +376,11 @@ pub(super) fn ornament(g: Vec3, iron: &mut Batch) {
     while x < HALF_X {
         let on_lantern = x.abs() < LANTERN;
         let in_cupola = x.abs() < 2.0;
-        let y = if on_lantern { LANTERN_RIDGE + 0.05 } else { SPRING + RISE + 0.1 };
+        let y = if on_lantern {
+            LANTERN_RIDGE + 0.05
+        } else {
+            SPRING + RISE + 0.1
+        };
         if !in_cupola {
             let foot = g + Vec3::new(x, y, 0.0);
             let tall = i % 2 == 0;
@@ -228,8 +391,18 @@ pub(super) fn ornament(g: Vec3, iron: &mut Batch) {
             }
             // A scroll between the spikes, as two short bars.
             let next = foot + Vec3::X * 0.5;
-            iron.beam(foot + Vec3::Y * 0.26, (foot + next) * 0.5 + Vec3::Y * 0.1, 0.03, 0.03);
-            iron.beam((foot + next) * 0.5 + Vec3::Y * 0.1, next + Vec3::Y * 0.26, 0.03, 0.03);
+            iron.beam(
+                foot + Vec3::Y * 0.26,
+                (foot + next) * 0.5 + Vec3::Y * 0.1,
+                0.03,
+                0.03,
+            );
+            iron.beam(
+                (foot + next) * 0.5 + Vec3::Y * 0.1,
+                next + Vec3::Y * 0.26,
+                0.03,
+                0.03,
+            );
         }
         x += 0.5;
         i += 1;
@@ -240,7 +413,12 @@ pub(super) fn ornament(g: Vec3, iron: &mut Batch) {
         (-LANTERN, -2.0, LANTERN_RIDGE + 0.31),
         (2.0, LANTERN, LANTERN_RIDGE + 0.31),
     ] {
-        iron.beam(g + Vec3::new(from, y, 0.0), g + Vec3::new(to, y, 0.0), 0.035, 0.035);
+        iron.beam(
+            g + Vec3::new(from, y, 0.0),
+            g + Vec3::new(to, y, 0.0),
+            0.035,
+            0.035,
+        );
     }
     for side in [-1.0_f32, 1.0] {
         finial(iron, g + Vec3::new(side * LANTERN, LANTERN_RIDGE, 0.0), 1.0);
@@ -254,7 +432,8 @@ pub(super) fn wreckage(g: Vec3, gaps: &Gaps, iron: &mut Batch) {
             let seed = k as u32 * 8 + j;
             let a = hash1(seed, 81) * TAU;
             let from = *centre + Vec3::new(a.cos(), 0.2, a.sin()) * (*radius * 0.8);
-            let droop = Vec3::new(-a.cos() * 0.7, -0.5 - hash1(seed, 82), -a.sin() * 0.7) * (*radius * 0.8);
+            let droop =
+                Vec3::new(-a.cos() * 0.7, -0.5 - hash1(seed, 82), -a.sin() * 0.7) * (*radius * 0.8);
             iron.beam(g + from, g + from + droop, 0.04, 0.05);
         }
     }
@@ -271,11 +450,22 @@ pub(super) fn tower(g: Vec3, steel: &mut Batch) {
     for k in 0..4 {
         steel.beam(corner(k, 0.3), corner(k, top), 0.14, 0.14);
         for tier in 0..tiers {
-            let (y0, y1) = (0.4 + (top - 0.4) * tier as f32 / tiers as f32, 0.4 + (top - 0.4) * (tier + 1) as f32 / tiers as f32);
+            let (y0, y1) = (
+                0.4 + (top - 0.4) * tier as f32 / tiers as f32,
+                0.4 + (top - 0.4) * (tier + 1) as f32 / tiers as f32,
+            );
             steel.beam(corner(k, y1), corner(k + 1, y1), 0.09, 0.09);
-            let (a, b) = if tier % 2 == 0 { (k, k + 1) } else { (k + 1, k) };
+            let (a, b) = if tier % 2 == 0 {
+                (k, k + 1)
+            } else {
+                (k + 1, k)
+            };
             steel.beam(corner(a, y0), corner(b, y1), 0.07, 0.07);
         }
     }
-    steel.cuboid(centre + Vec3::Y * (top + 0.05), Vec3::new(half + 0.5, 0.05, half + 0.5), Quat::IDENTITY);
+    steel.cuboid(
+        centre + Vec3::Y * (top + 0.05),
+        Vec3::new(half + 0.5, 0.05, half + 0.5),
+        Quat::IDENTITY,
+    );
 }

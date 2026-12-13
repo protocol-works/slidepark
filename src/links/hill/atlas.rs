@@ -14,7 +14,8 @@ pub(super) struct Swatch(u8, u8, u8, u8);
 
 pub(super) const SIGN: Swatch = Swatch(0, 0, 1, 4);
 pub(super) const MARQUEE: Swatch = Swatch(1, 0, 4, 1);
-pub(super) const POSTERS: [Swatch; 3] = [Swatch(5, 0, 1, 2), Swatch(6, 0, 1, 2), Swatch(7, 0, 1, 2)];
+pub(super) const POSTERS: [Swatch; 3] =
+    [Swatch(5, 0, 1, 2), Swatch(6, 0, 1, 2), Swatch(7, 0, 1, 2)];
 pub(super) const CINEMA_DOORS: Swatch = Swatch(1, 1, 2, 2);
 pub(super) const SLOT: Swatch = Swatch(3, 1, 1, 3);
 pub(super) const ARCH_WINDOW: Swatch = Swatch(4, 1, 1, 2);
