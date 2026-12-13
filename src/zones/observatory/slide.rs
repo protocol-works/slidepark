@@ -10,7 +10,7 @@ use relic::prelude::*;
 use super::kit::{self, Batch, Rng};
 use super::shell::HOLE_RADIUS;
 use super::{MOUTH_HEIGHT, ROOM_RADIUS, SLIDE_ANGLE, Set, dir, wall_point};
-use crate::assets::TexKind;
+use crate::assets::{TexKind, register};
 use crate::zone::{BuildResult, Collider, Exit};
 
 /// Inner radius of the tube; the links use the same.
@@ -151,42 +151,92 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
         .with_thickness(0.02)
         .with_clearcoat(0.45, 0.3)
         .with_double_sided(true);
-    let sunlit = set
+    // Past the wall the tube is the ride's own: the same worn teal fibreglass, lit by the low
+    // sun coming through its skin (baked below).
+    let skin = set
         .ctx
-        .texture(&mut set.scene, "tubeglow.jpg", TexKind::Color)?;
-    // Drawn unlit (a negative emissive strength): the colour is its brightness.
-    let lit = |glow: f32| {
-        StandardMaterial::new([glow, glow, glow], 0.0, 1.0)
-            .with_albedo_map(sunlit)
+        .assets
+        .texture("links/tube_wall_teal_worn_albedo.jpg", TexKind::Color)?;
+    let skin = register(&mut set.scene, &skin);
+    // Drawn unlit (a negative emissive strength): the low sun is on the plastic outside and
+    // comes through it, brighter round the bend where the tube leaves the tower's shadow.
+    let ride = |glow: f32| {
+        StandardMaterial::new([glow * 0.74, glow * 0.76, glow * 0.62], 0.0, 1.0)
+            .with_albedo_map(skin)
             .with_emissive(-1.0)
-            .with_uv_scale(1.0 / (TAU * TUBE_RADIUS), 0.25)
             .with_double_sided(true)
     };
     let full = (0.0, TAU);
+    let node = set.scene.add(
+        Mesh::new(
+            Geometry::custom(sweep(&path, (0.0, 0.2), TUBE_RADIUS, full, 64, true)),
+            plastic,
+        )
+        .with_name("tube"),
+    );
+    set.probe_lit.push(node);
+    // The ride's texture runs along the tube in `u` and round it from the bottom line in `v`.
     for (span, glow) in [
-        ((0.0, 0.2), 0.0),
-        ((0.2, 0.4), 0.4),
-        ((0.4, 0.62), 0.26),
-        ((0.62, 0.84), 0.14),
-        ((0.84, 1.0), 0.06),
+        ((0.2, 0.34), 0.5),
+        ((0.34, 0.5), 0.8),
+        ((0.5, 0.68), 1.15),
+        ((0.68, 0.86), 1.5),
+        ((0.86, 1.0), 1.0),
     ] {
-        let material = if glow > 0.0 {
-            // Past the wall the evening sun is on the plastic: seen from inside it glows, with
-            // the shadows of its supports and of leaves lying on it.
-            lit(glow)
-        } else {
-            plastic
-        };
+        let mut far = sweep(
+            &path,
+            span,
+            TUBE_RADIUS,
+            (-FRAC_PI_2, TAU - FRAC_PI_2),
+            64,
+            true,
+        );
+        for v in &mut far.vertices {
+            v.uv = [v.uv[1] / 2.4, (v.uv[0] / TUBE_RADIUS + FRAC_PI_2) / TAU];
+        }
         let node = set.scene.add(
-            Mesh::new(
-                Geometry::custom(sweep(&path, span, TUBE_RADIUS, full, 64, true)),
-                material,
-            )
-            .with_name("tube")
-            .with_cast_shadow(glow == 0.0),
+            Mesh::new(Geometry::custom(far), ride(glow))
+                .with_name("tube-ride")
+                .with_cast_shadow(false),
         );
         set.probe_lit.push(node);
     }
+    // Leaves that blew in and stuck to the wet floor of the tube.
+    let litter = set
+        .ctx
+        .texture(&mut set.scene, "leaves.png", TexKind::Color)?;
+    let mut leaves = Batch::new();
+    let mut rng = Rng::new(61);
+    for _ in 0..46 {
+        let t = rng.range(0.02, 0.6);
+        let tangent = (path.point(t + 0.01) - path.point(t - 0.01)).normalize_or(outward);
+        let side = tangent.cross(Vec3::Y).normalize_or(Vec3::X);
+        let down = side.cross(tangent).normalize_or(Vec3::Y) * -1.0;
+        let swing = rng.jitter(0.55);
+        let out = down * swing.cos() + side * swing.sin();
+        let size = rng.range(0.07, 0.13);
+        let k = (rng.unit() * 3.999).floor();
+        leaves.at(
+            &kit::curled(
+                size,
+                size,
+                [k * 0.25, 0.0, k * 0.25 + 0.25, 0.5],
+                size * rng.range(0.05, 0.3),
+                rng.range(0.0, TAU),
+            ),
+            path.point(t) + out * (TUBE_RADIUS - 0.012),
+            Quat::from_rotation_arc(Vec3::Y, -out) * Quat::from_rotation_y(rng.range(0.0, TAU)),
+        );
+    }
+    set.overlay(
+        leaves,
+        StandardMaterial::from_hex(0xffffff)
+            .with_roughness(0.7)
+            .with_albedo_map(litter)
+            .with_alpha_cutoff(0.5)
+            .with_double_sided(true),
+        "tube-leaves",
+    );
     // Outside the wall a sleeve keeps the sun off the inside of the tube (the shadow pass only
     // sees faces turned to the light).
     let sleeve = set.scene.add(
@@ -373,8 +423,8 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
     set.baked.rects.push(RectAreaLight::look_at(
         on_axis(LIP - 0.04),
         on_axis(2.6) - Vec3::Y * 1.2,
-        0x58e8d0,
-        1.8,
+        0xc8d0a8,
+        0.6,
         1.4,
         1.4,
     ));

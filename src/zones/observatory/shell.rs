@@ -10,10 +10,10 @@ use relic::prelude::*;
 
 use super::kit::{self, Batch};
 use super::{
-    AROUND, CORNICE_TOP, DOME_BASE, DOME_RADIUS, MOUTH_HEIGHT, ROOM_RADIUS, SLIDE_ANGLE, Set,
-    WALL_TOP, dir, wall_point,
+    AROUND, CORNICE_TOP, DOME_BASE, MOUTH_HEIGHT, ROOM_RADIUS, SLIDE_ANGLE, Set, WALL_TOP, dir,
+    wall_point,
 };
-use crate::assets::{TexKind, uv};
+use crate::assets::uv;
 use crate::zone::{BuildResult, Collider};
 
 /// Side of one floor grid cell; the stair well and the puddle patches sit on this grid.
@@ -102,12 +102,14 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
             .ctx
             .material(&mut set.scene, name, 1.0)?
             .with_color_hex(0xfff0de)
-            .with_alpha_cutoff(0.5);
+            // Blended, so the water's edge feathers into the wet stone.
+            .transparent(0.999);
         let (mesh, at) = patch_mesh(rect);
         set.scene.add(
             Mesh::new(Geometry::custom(mesh), material)
                 .with_name(name)
-                .with_position(at),
+                .with_position(at)
+                .with_cast_shadow(false),
         );
     }
     // One mirror under both patches. It stops short of the stair well, where it would show.
@@ -126,36 +128,6 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
             .with_roughness(0.03)
             .with_resolution_scale(0.6),
     );
-    // The puddles are shallow: their stone bed shows through the reflection, dark and wet.
-    let (hx, hz) = (size.0 * 0.5, size.1 * 0.5);
-    let up = [0.0, 1.0, 0.0];
-    let corner = |sx: f32, sz: f32| {
-        let p = centre + Vec3::new(sx * hx, -0.003, sz * hz);
-        Vertex::new(p.to_array(), up, [p.x, p.z])
-    };
-    let bed = MeshData::new(
-        vec![
-            corner(-1.0, -1.0),
-            corner(1.0, -1.0),
-            corner(1.0, 1.0),
-            corner(-1.0, 1.0),
-        ],
-        vec![0, 2, 1, 0, 3, 2],
-    );
-    let bed = set.scene.add(
-        Mesh::new(
-            Geometry::custom(bed),
-            set.mats
-                .floor
-                .with_color_hex(0x6a737a)
-                .with_roughness(0.3)
-                .with_normal_scale(0.15)
-                .transparent(0.12),
-        )
-        .with_name("puddle-bed")
-        .with_cast_shadow(false),
-    );
-    set.probe_lit.push(bed);
     // One slab: the railings keep the player off the stair well.
     set.colliders
         .push(Collider::floor(0.0, 0.0, 12.0, 12.0, 0.0));
@@ -439,118 +411,13 @@ fn stair_well(set: &mut Set<'_, '_>) {
     set.solid(rim, set.mats.rust, "stair-rim");
 }
 
-/// The dusk sky seen through the slit, and the moon.
-fn sky(set: &mut Set<'_, '_>) -> BuildResult<()> {
-    const DISTANCE: f32 = 26.0;
-    const SPAN: f32 = 1.3;
-    let map = set.ctx.texture(&mut set.scene, "sky.jpg", TexKind::Color)?;
-    let (cols, rows) = (24u32, 16u32);
-    let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    for j in 0..=rows {
-        for i in 0..=cols {
-            let (u, v) = (i as f32 / cols as f32, j as f32 / rows as f32);
-            let angle = super::SLIT_ANGLE + (u - 0.5) * 2.0 * SPAN;
-            let elevation = (1.0 - v) * 1.75;
-            let p = dir(angle) * elevation.cos() + Vec3::Y * elevation.sin();
-            mesh.vertices.push(Vertex::new(
-                (p * DISTANCE).to_array(),
-                (-p).to_array(),
-                [u, v],
-            ));
-        }
-    }
-    let stride = (cols + 1) as u16;
-    for j in 0..rows as u16 {
-        for i in 0..cols as u16 {
-            let a = j * stride + i;
-            mesh.indices
-                .extend([a, a + 1, a + stride + 1, a, a + stride + 1, a + stride]);
-        }
-    }
-    kit::fix_winding(&mut mesh);
-    let node = set.scene.add(
-        Mesh::new(
-            Geometry::custom(mesh),
-            // Drawn unlit (a negative emissive strength): the colour is its brightness, and
-            // the sun's disc is bright enough to bloom.
-            StandardMaterial::new([4.0, 4.0, 4.0], 0.0, 1.0)
-                .with_albedo_map(map)
-                .with_emissive(-1.0),
-        )
-        .with_name("sky")
-        .with_position(Vec3::Y * DOME_BASE)
-        .with_cast_shadow(false),
-    );
-    set.probe_lit.push(node);
-
-    beam(set)
-}
-
-/// The sunbeam in the dusty air: a few additive sheets hung in the light's path from the slit
-/// down to where it lands. They are soft at the edges and fade along their length.
-fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
-    let map = set
-        .ctx
-        .texture(&mut set.scene, "beam.jpg", TexKind::Color)?;
-    let along = dir(super::SLIT_ANGLE);
-    let across = dir(super::SLIT_ANGLE + FRAC_PI_2);
-    let sun = super::sun_dir();
-    let (cos, sin) = (sun.dot(along), sun.y);
-    let (from, to) = (0.1_f32, 1.3_f32);
-    let (columns, rows) = (28u16, 10u16);
-    let mut sheets = Batch::new();
-    for offset in [-0.4_f32, -0.02, 0.36] {
-        let mut mesh = MeshData::new(Vec::new(), Vec::new());
-        for i in 0..=columns {
-            let u = i as f32 / columns as f32;
-            let theta = from + (to - from) * u;
-            let start = Vec3::Y * (DOME_BASE + DOME_RADIUS * theta.sin())
-                + along * (DOME_RADIUS * theta.cos());
-            // The ray ends on the floor or on the far wall, whichever comes first.
-            let to_floor = start.y / sin;
-            let to_wall = (DOME_RADIUS * theta.cos() + ROOM_RADIUS - 0.05) / cos;
-            let length = to_floor.min(to_wall);
-            for j in 0..=rows {
-                let t = length * j as f32 / rows as f32;
-                let p = start - sun * t + across * offset;
-                mesh.vertices.push(Vertex::new(
-                    p.to_array(),
-                    across.to_array(),
-                    [u, 0.999 * t / length],
-                ));
-            }
-        }
-        let stride = rows + 1;
-        for i in 0..columns {
-            for j in 0..rows {
-                let a = i * stride + j;
-                mesh.indices
-                    .extend([a, a + 1, a + stride + 1, a, a + stride + 1, a + stride]);
-            }
-        }
-        sheets.at(&mesh, Vec3::ZERO, Quat::IDENTITY);
-    }
-    set.overlay(
-        sheets,
-        // A negative emissive strength draws the texture unlit; the colour sets its strength.
-        StandardMaterial::new([0.95, 0.95, 0.95], 0.0, 1.0)
-            .with_albedo_map(map)
-            .with_emissive(-1.0)
-            .additive()
-            .with_depth_write(false)
-            .with_double_sided(true),
-        "sunbeam",
-    );
-    Ok(())
-}
-
 /// Builds the floor, the drum, the stair well and the sky.
 pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
     floor(set)?;
     wall(set);
     stair_well(set);
     super::dome::build(set)?;
-    sky(set)
+    super::sky::build(set)
 }
 
 #[cfg(test)]
