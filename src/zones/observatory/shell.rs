@@ -101,6 +101,7 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
         let material = set
             .ctx
             .material(&mut set.scene, name, 1.0)?
+            .with_color_hex(0xfff0de)
             .with_alpha_cutoff(0.5);
         let (mesh, at) = patch_mesh(rect);
         set.scene.add(
@@ -149,7 +150,7 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
                 .with_color_hex(0x6a737a)
                 .with_roughness(0.3)
                 .with_normal_scale(0.15)
-                .transparent(0.24),
+                .transparent(0.12),
         )
         .with_name("puddle-bed")
         .with_cast_shadow(false),
@@ -470,10 +471,11 @@ fn sky(set: &mut Set<'_, '_>) -> BuildResult<()> {
     let node = set.scene.add(
         Mesh::new(
             Geometry::custom(mesh),
-            // A rough white metal has no diffuse response: only the emissive map shows.
-            StandardMaterial::new([1.0, 1.0, 1.0], 1.0, 1.0)
-                .with_emissive_map(map)
-                .with_emissive(1.1),
+            // Drawn unlit (a negative emissive strength): the colour is its brightness, and
+            // the sun's disc is bright enough to bloom.
+            StandardMaterial::new([4.0, 4.0, 4.0], 0.0, 1.0)
+                .with_albedo_map(map)
+                .with_emissive(-1.0),
         )
         .with_name("sky")
         .with_position(Vec3::Y * DOME_BASE)
@@ -497,7 +499,7 @@ fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
     let (from, to) = (0.1_f32, 1.3_f32);
     let (columns, rows) = (28u16, 10u16);
     let mut sheets = Batch::new();
-    for offset in [-0.5_f32, -0.27, -0.04, 0.2, 0.44] {
+    for offset in [-0.4_f32, -0.02, 0.36] {
         let mut mesh = MeshData::new(Vec::new(), Vec::new());
         for i in 0..=columns {
             let u = i as f32 / columns as f32;
@@ -531,7 +533,7 @@ fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
     set.overlay(
         sheets,
         // A negative emissive strength draws the texture unlit; the colour sets its strength.
-        StandardMaterial::new([0.34, 0.34, 0.34], 0.0, 1.0)
+        StandardMaterial::new([0.95, 0.95, 0.95], 0.0, 1.0)
             .with_albedo_map(map)
             .with_emissive(-1.0)
             .additive()

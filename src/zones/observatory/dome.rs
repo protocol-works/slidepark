@@ -278,7 +278,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
         frame,
         set.mats
             .dome
-            .with_color_hex(0x8f9aa0)
+            .with_color_hex(0x5a4a40)
             .with_uv_scale(0.9, 0.9),
         "dome-frame",
     );
