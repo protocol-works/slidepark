@@ -20,6 +20,25 @@ textures and generated sound.
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License">
 </p>
 
+<table>
+  <tr>
+    <td><img src="demo/gallery/slide-helix.jpg" alt="The first slide, spiralling down an iron mast over the valley" width="100%"></td>
+    <td><img src="demo/gallery/greenhouse-nave.jpg" alt="The flooded greenhouse, with the slide coiling through the palm house" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="demo/gallery/slide-glasshouse.jpg" alt="The second slide running past the glasshouse at sunset" width="100%"></td>
+    <td><img src="demo/gallery/cinema-screen.jpg" alt="The cinema stage: the film still playing on the torn screen, the slide bursting through the wall" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="demo/gallery/slide-cinema-front.jpg" alt="The third slide passing the Art Deco cinema" width="100%"></td>
+    <td><img src="demo/gallery/depot-hall.jpg" alt="Sun shafts through the tram depot's broken skylights" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="demo/gallery/depot-tram.jpg" alt="The working tram, ready to go back up the hill" width="100%"></td>
+    <td><img src="demo/gallery/tram-window.jpg" alt="The park from the tram on its way back up" width="100%"></td>
+  </tr>
+</table>
+
 ## Play
 
 ```bash
@@ -55,6 +74,8 @@ the GPU and lowers it while frames stay slow. `--quality low|balanced|high|auto`
 start.
 
 ## Play in the browser
+
+**[Play it at protocol-works.github.io/slidepark](https://protocol-works.github.io/slidepark/)**
 
 The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari on a computer). The
 page downloads about 215 MB the first time, with a loading bar, then plays as the window does.
