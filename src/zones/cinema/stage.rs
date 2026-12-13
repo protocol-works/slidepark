@@ -13,7 +13,7 @@ use crate::zone::{BuildCtx, BuildResult, Collider};
 /// The plane the house curtains hang in.
 const Z_CURTAIN: f32 = -8.32;
 /// Half the width and half the height of the screen.
-const SCREEN_HALF: (f32, f32) = (3.6, 2.03);
+pub(super) const SCREEN_HALF: (f32, f32) = (3.6, 2.03);
 /// Centreline of the teal slide, from outside the right wall down to the stage.
 const TUBE: [Vec3; 3] = [
     Vec3::new(8.4, 5.55, -3.7),
@@ -215,15 +215,20 @@ fn screen(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
     };
     let mut fabric = Kit::new();
     fabric.append(&cloth_at(0.0), Mat4::IDENTITY, false);
-    fabric.add(
+    // The cloth throws no shadow, so the projector reaches what stands behind the tears.
+    for node in fabric.add(
         &mut set.scene,
-        StandardMaterial::new([0.34, 0.34, 0.34], 0.0, 0.7)
+        StandardMaterial::new([0.25, 0.25, 0.25], 0.0, 0.7)
             .with_rim(0.0)
             .with_albedo_map(cloth)
             .with_alpha_cutoff(0.5)
             .with_double_sided(true),
         "screen",
-    );
+    ) {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+    }
 
     // The projected picture: an unlit additive layer whose texture offset steps through the
     // frames of the reel. Its black albedo keeps the room's light out of it.

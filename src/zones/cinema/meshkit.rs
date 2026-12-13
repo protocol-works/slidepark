@@ -261,6 +261,16 @@ pub fn pipe(points: &[Vec3], radius: f32, segments: u32) -> MeshData {
     mesh
 }
 
+/// A ring of `count` bolt heads round a flange pair at `at`, whose axis is `facing * Z`.
+pub fn bolts(kit: &mut Kit, at: Vec3, facing: Quat, radius: f32, count: u32) {
+    for k in 0..count {
+        let a = (k as f32 + 0.3) / count as f32 * std::f32::consts::TAU;
+        let p = at + facing * Vec3::new(a.cos() * radius, a.sin() * radius, 0.0);
+        let axis = facing * Vec3::Z;
+        kit.rod(p - axis * 0.085, p + axis * 0.085, 0.017, 6);
+    }
+}
+
 /// An sRGB colour as linear RGB scaled by `gain`.
 pub fn tint(hex: u32, gain: f32) -> [f32; 3] {
     let c = |shift: u32| (((hex >> shift) & 0xff) as f32 / 255.0).powf(2.2) * gain;
@@ -276,29 +286,30 @@ pub struct TubeSkin {
 }
 
 impl TubeSkin {
-    /// Loads the ride's tube textures.
+    /// Loads the ride's tube textures for plastic of `colour` (`"teal"` or `"coral"`).
     pub fn load(
         scene: &mut Scene,
         ctx: &mut crate::zone::BuildCtx<'_>,
+        colour: &str,
     ) -> crate::zone::BuildResult<Self> {
         use crate::assets::{TexKind, register};
-        // The neutral wall albedos are this zone's own copies: the ride's are baked per colour.
         let mut load = |file: &str, kind| -> crate::zone::BuildResult<TextureId> {
-            let folder = if file.starts_with("tube_wall") && file.ends_with("albedo.jpg") {
-                "cinema"
-            } else {
-                "links"
-            };
-            let texture = ctx.assets.texture(&format!("{folder}/{file}"), kind)?;
+            let texture = ctx.assets.texture(&format!("links/{file}"), kind)?;
             Ok(register(scene, &texture))
         };
         let walls = [
             (
-                load("tube_wall_derelict_albedo.jpg", TexKind::Color)?,
+                load(
+                    &format!("tube_wall_{colour}_derelict_albedo.jpg"),
+                    TexKind::Color,
+                )?,
                 load("tube_wall_derelict_roughness.jpg", TexKind::Data)?,
             ),
             (
-                load("tube_wall_worn_albedo.jpg", TexKind::Color)?,
+                load(
+                    &format!("tube_wall_{colour}_worn_albedo.jpg"),
+                    TexKind::Color,
+                )?,
                 load("tube_wall_worn_roughness.jpg", TexKind::Data)?,
             ),
         ];
@@ -313,16 +324,15 @@ impl TubeSkin {
         Ok(Self { walls, bump, paint })
     }
 
-    /// The wall of section `index`, `length` metres long, in plastic of colour `hex`.
-    pub fn wall(&self, hex: u32, index: u32, length: f32) -> StandardMaterial {
+    /// The wall of section `index`, `length` metres long, its grimy colour tinted by `hex`
+    /// and dimmed by `shade`.
+    pub fn wall(&self, hex: u32, index: u32, length: f32, shade: f32) -> StandardMaterial {
         let map = self.walls[usize::from(index % 3 == 1)];
-        let fade = 0.36 + 0.2 * hash(index, 250);
+        let fade = shade * (0.62 + 0.2 * hash(index, 250));
         StandardMaterial::new(tint(hex, fade), 0.0, 0.9)
             .with_rim(0.0)
             .with_albedo_map(map.0)
             .with_roughness_map(map.1)
-            .with_emissive_map(map.0)
-            .with_emissive(0.0)
             .with_normal_map(self.bump)
             .with_normal_scale(0.4)
             .with_uv_scale(
