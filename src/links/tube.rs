@@ -5,26 +5,26 @@
 //! [`add_tube`] builds the tube the rider is in; `tube/far.rs` builds the cheaper version the
 //! other slides are seen as from the hillside.
 //!
-//! The wall is drawn as two layers. The outer one transmits a blurred view of the hillside.
-//! The inner one is additive and shaded as if lit from outside, so the side of the tube that
-//! faces the sun glows, and trees and towers cast their shadows onto it.
+//! `tube/wall.rs` draws the wall, `tube/water.rs` the stream and `tube/dressing.rs` the litter.
 
 mod dressing;
 mod far;
 mod parts;
+mod wall;
 mod water;
 
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::meshkit::{Batch, add_batch, hash1, hoop, tint};
+use super::meshkit::{Batch, add_batch, hoop, tint};
 use super::rail::Rail;
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
 
 pub(super) use far::add_far_tube;
 use parts::{Ring, shell, strip};
+use wall::{Panel, Walls};
 
 /// How one section of tube is built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,12 +60,20 @@ pub enum Wear {
 }
 
 impl Wear {
-    /// The wall textures: the usual one and one mixed in now and then.
-    fn textures(self) -> [&'static str; 2] {
+    /// The name its textures go by.
+    fn name(self) -> &'static str {
         match self {
-            Self::Clean => ["clean", "worn"],
-            Self::Worn => ["worn", "clean"],
-            Self::Derelict => ["derelict", "worn"],
+            Self::Clean => "clean",
+            Self::Worn => "worn",
+            Self::Derelict => "derelict",
+        }
+    }
+
+    /// One step younger.
+    fn milder(self) -> Self {
+        match self {
+            Self::Derelict => Self::Worn,
+            _ => Self::Clean,
         }
     }
 }
@@ -91,7 +99,7 @@ pub struct TubeStyle {
     pub glow_warmth: f32,
     /// How much leaf litter has collected, `1.0` being a normal autumn's worth.
     pub litter: f32,
-    /// The share of closed sections with a steel plate riveted over a crack, `0..=1`.
+    /// The share of sections in the worst state, crazed and patched with resin, `0..=1`.
     pub patches: f32,
 }
 
@@ -121,34 +129,8 @@ pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
     (count, rail.length() / count as f32)
 }
 
-/// Whether the wall shades the inside of the tube.
-const WALL_CASTS: bool = true;
-
 /// Sides of a flange or rib: enough that the rider, a hand's breadth away, sees a circle.
 const HOOP_SIDES: u32 = 72;
-
-/// A beam of sunlight through a hole: brightest down its middle, fading as it goes.
-const SHAFT_WGSL: &str = r#"
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let across = 1.0 - abs(in.uv.x * 2.0 - 1.0);
-    let along = in.uv.y;
-    let a = pow(across, 1.6) * smoothstep(0.0, 0.06, along) * (1.0 - along * 0.6) * model.custom[0].a;
-    return vec4<f32>(model.custom[0].rgb, a);
-}
-"#;
-
-/// The patch of sun a beam leaves on the far wall: a hard-edged, ragged blob.
-const PATCH_WGSL: &str = r#"
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let p = in.uv * 2.0 - vec2<f32>(1.0);
-    let angle = atan2(p.y, p.x);
-    let ragged = 0.72 + 0.14 * sin(angle * 5.0 + 1.0) + 0.09 * sin(angle * 9.0);
-    let a = smoothstep(ragged, ragged - 0.07, length(p)) * model.custom[0].a;
-    return vec4<f32>(model.custom[0].rgb, a);
-}
-"#;
 
 /// Adds the tube the rider travels through, swept along `rail`. `plan` gives each section's
 /// colour and form; the first and last [`TubeStyle::sleeve`] metres are always steel.
@@ -163,84 +145,18 @@ pub fn add_tube(
     let radius = style.radius;
     let (count, step) = sections(rail, style);
 
-    let mut load = |scene: &mut Scene, file: &str, kind: TexKind| -> BuildResult<TextureId> {
-        Ok(register(scene, &ctx.assets.texture(file, kind)?))
-    };
-    let names = style.wear.textures();
-    let mut pair = |scene: &mut Scene, name: &str| -> BuildResult<(TextureId, TextureId)> {
-        Ok((
-            load(
-                scene,
-                &format!("links/tube_wall_{name}_albedo.jpg"),
-                TexKind::Color,
-            )?,
-            load(
-                scene,
-                &format!("links/tube_wall_{name}_roughness.jpg"),
-                TexKind::Data,
-            )?,
-        ))
-    };
-    let maps = [pair(scene, names[0])?, pair(scene, names[1])?];
-    let cracked = load(scene, "links/tube_cracked_albedo.png", TexKind::Color)?;
-    let paint = load(scene, "links/tube_paint_albedo.jpg", TexKind::Color)?;
-    let paint_rough = load(scene, "links/tube_paint_roughness.jpg", TexKind::Data)?;
-    let bump = ctx
+    let paint = ctx
         .assets
-        .normal_from_height("links/plastic_grime_height.jpg", 1.2)?;
-    let bump = register(scene, &bump);
+        .texture("links/tube_paint_albedo.jpg", TexKind::Color)?;
+    let paint = register(scene, &paint);
+    let paint_rough = ctx
+        .assets
+        .texture("links/tube_paint_roughness.jpg", TexKind::Data)?;
+    let paint_rough = register(scene, &paint_rough);
     let steel = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.6);
-
-    // UVs run along the tube in metres and once around it. The wall textures span two sections
-    // with a joint's stains at each end and in the middle, so `scale` lays them out section by
-    // section; `offset` turns and mirrors them so that no two sections weather alike.
-    let along = 1.0 / (2.0 * step);
-    // Little of the sky finds its way into a closed tube: without this the wall mirrors the
-    // whole evening sky at a glancing angle and the tube fills with a milky veil.
-    let mut shade = |level: u8| {
-        scene.add_texture(Texture2D::from_linear_rgba8(
-            1,
-            1,
-            vec![level, level, level, 255],
-        ))
-    };
-    let (enclosed, roofless, none) = (shade(120), shade(200), shade(0));
-    let wall_material =
-        |color: [f32; 3], map: (TextureId, TextureId), holes: bool, open: bool, uv: [f32; 3]| {
-            let mut m = StandardMaterial::new(color, 0.0, 0.9)
-                .with_albedo_map(map.0)
-                .with_roughness_map(map.1)
-                .with_normal_map(bump)
-                .with_normal_scale(0.4)
-                .with_uv_scale(along, uv[2])
-                .with_uv_offset(uv[0], uv[1])
-                .with_transmission(0.1, 1.3)
-                .with_thickness(0.02)
-                .with_ao_map(if open { roofless } else { enclosed })
-                .with_double_sided(true);
-            if holes {
-                m = m.with_alpha_cutoff(0.5);
-            }
-            m
-        };
-    let glow_material = |color: [f32; 3], map: TextureId, holes: bool, uv: [f32; 3]| {
-        // Fairly smooth, so that its highlight is a soft hot spot where the sun stands behind
-        // the wall: a rough surface lit from behind throws a grey sheen over the whole of it.
-        let mut m = StandardMaterial::new(color, 0.0, 0.2)
-            .with_albedo_map(map)
-            .with_uv_scale(along, uv[2])
-            .with_uv_offset(uv[0], uv[1])
-            // Only the sun lights this layer: lit from behind, it would otherwise mirror the
-            // whole sky and fill the tube with a milky veil.
-            .with_ao_map(none)
-            .additive();
-        if holes {
-            m = m.with_alpha_cutoff(0.5);
-        }
-        m
-    };
+    let mut walls = Walls::new(scene, ctx, style, step)?;
+    let roofless = walls.roofless;
     let sun = style.sun_dir.normalize_or(Vec3::Y);
-    let sunlight = tint(0xffc890, 1.0);
 
     // Per colour: the steel flanges outside and the painted ribs inside.
     let mut flanges: Vec<(u32, Batch, Batch)> = Vec::new();
@@ -248,20 +164,29 @@ pub fn add_tube(
     let mut lips = Batch::new();
     let mut bolts: Vec<Mat4> = Vec::new();
     let mut forms = Vec::with_capacity(count);
-    let mut shafts = Batch::new();
-    let mut sun_patches = Batch::new();
+    let mut couplings = Batch::new();
+    // The colour the tube was built in: any other is a section replaced since.
+    let mut original = None;
+    let mut previous: Option<u32> = None;
     let mut runs: Vec<(f32, f32, [f32; 3], bool)> = Vec::new();
     let bolt = |at: Vec3, axis: Vec3| {
         Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Y, axis), at)
     };
 
-    for i in 0..count {
-        let (from, to) = (i as f32 * step, (i + 1) as f32 * step);
-        let mid = (from + to) * 0.5;
+    let at = |i: usize| {
+        let mid = (i as f32 + 0.5) * step;
         let mut section = plan(i, mid);
         if mid < style.sleeve || mid > length - style.sleeve {
             section.form = Form::Sleeve;
         }
+        section
+    };
+    // Whole sections are laid two to a mesh: the wall textures span a pair.
+    let mut paired = false;
+    for i in 0..count {
+        let (from, to) = (i as f32 * step, (i + 1) as f32 * step);
+        let mid = (from + to) * 0.5;
+        let section = at(i);
         forms.push(section.form);
         let half_arc = if section.form == Form::Open {
             OPEN_HALF_ARC
@@ -292,86 +217,21 @@ pub fn add_tube(
                 .with_name("tube-sleeve"),
             );
         } else {
-            // Every section has faded a little differently.
-            let fade = 0.62 + 0.3 * hash1(i as u32, 7);
-            let color = tint(section.color, fade);
-            let holes = section.form == Form::Cracked;
-            let (center, (_, right, up)) = (rail.position(mid), rail.frame(mid));
-            let toward = (right * sun.dot(right) + up * sun.dot(up)).normalize_or(up);
-            let map = if holes {
-                (cracked, maps[0].1)
-            } else {
-                maps[usize::from(hash1(i as u32, 8) < 0.3)]
+            let renewed = *original.get_or_insert(section.color) != section.color;
+            let pair =
+                !paired && section.form != Form::Cracked && i + 1 < count && at(i + 1) == section;
+            let panel = Panel {
+                index: i,
+                from,
+                to: if pair { to + step } else { to },
+                color: section.color,
+                form: section.form,
+                renewed,
             };
-            let uv = if holes {
-                // The broken panel's big hole is in its crown: turn it to face the sun.
-                let phi = toward.dot(right).atan2(-toward.dot(up));
-                [0.0, 0.5 - phi / TAU, 1.0]
-            } else {
-                let mirror = if hash1(i as u32, 9) < 0.5 { -1.0 } else { 1.0 };
-                [0.5 * (hash1(i as u32, 10) * 2.0).floor(), 0.0, mirror]
-            };
-            scene.add(
-                Mesh::new(
-                    Geometry::custom(shell(rail, from, to, &ring, false)),
-                    wall_material(color, map, holes, section.form == Form::Open, uv),
-                )
-                .with_name("tube-section")
-                .with_cast_shadow(WALL_CASTS),
-            );
-            let inner = Ring {
-                radius: radius - 0.006,
-                ..ring
-            };
-            // Light that has passed through the plastic comes out deeper in colour, and warm.
-            // An open flume is lit from above anyway, so it needs less of it.
-            let lit = if section.form == Form::Open { 0.4 } else { 1.0 };
-            let glow: [f32; 3] = std::array::from_fn(|k| {
-                let through = color[k].powf(1.6) * 2.2;
-                (through + (sunlight[k] * 0.55 - through) * style.glow_warmth * 0.6)
-                    * style.glow
-                    * lit
-            });
-            scene.add(
-                Mesh::new(
-                    Geometry::custom(shell(rail, from, to, &inner, true)),
-                    glow_material(glow, map.0, holes, uv),
-                )
-                .with_name("tube-glow")
-                .with_cast_shadow(false),
-            );
-            if holes {
-                // Sunlight falls through the hole as a hard beam and lands on the far wall.
-                let hole = center + toward * (radius - 0.03);
-                let reach = (1..60)
-                    .map(|k| k as f32 * 0.05)
-                    .find(|t| {
-                        let p = hole - sun * *t - center;
-                        Vec2::new(p.dot(right), p.dot(up)).length() > radius - 0.02
-                    })
-                    .unwrap_or(1.6);
-                let hit = hole - sun * reach;
-                let tangent = rail.tangent(mid);
-                for across in [tangent, tangent.cross(sun).normalize_or(up)] {
-                    let w = across * 0.17;
-                    shafts.quad(
-                        [hole - w, hole + w, hit + w * 1.15, hit - w * 1.15],
-                        [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
-                        across.cross(sun),
-                    );
-                }
-                let inward = (center - hit).normalize_or(up);
-                let spot = hit + inward * 0.012;
-                let (a, b) = (
-                    tangent * 0.3,
-                    tangent.cross(inward).normalize_or(right) * 0.34,
-                );
-                sun_patches.quad(
-                    [spot - a - b, spot + a - b, spot + a + b, spot - a + b],
-                    [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
-                    inward,
-                );
+            if !paired {
+                walls.add(scene, ctx, rail, &panel)?;
             }
+            paired = pair;
         }
         // The water mirrors whatever wall is over it.
         let over = match section.form {
@@ -395,6 +255,31 @@ pub fn add_tube(
         };
         let (_, batch, ribs) = &mut flanges[slot];
         let heavy = section.form == Form::Sleeve;
+        // Where a replacement section meets the old tube the two were never the same moulding:
+        // a wide steel coupling band takes up the difference.
+        if !heavy && previous.is_some_and(|c| c != section.color) {
+            hoop(
+                &mut couplings,
+                center,
+                tangent,
+                right,
+                up,
+                (radius - 0.022, radius + 0.13),
+                0.12,
+                half_arc,
+                HOOP_SIDES,
+            );
+            for b in 0..40 {
+                let phi = -half_arc * 0.96 + 2.0 * half_arc * 0.96 * (b as f32 + 0.5) / 40.0;
+                let out = -up * phi.cos() + right * phi.sin();
+                for side in [-0.08_f32, 0.08] {
+                    bolts.push(bolt(center + out * (radius - 0.008) + tangent * side, out));
+                }
+            }
+        }
+        if !heavy {
+            previous = Some(section.color);
+        }
         let (reach, half) = if heavy { (0.16, 0.06) } else { (0.1, 0.045) };
         hoop(
             batch,
@@ -444,7 +329,7 @@ pub fn add_tube(
                     rail,
                     from,
                     to,
-                    radius - 0.012,
+                    radius - 0.014,
                     side * TAU * 0.25,
                     0.04,
                     true,
@@ -527,24 +412,14 @@ pub fn add_tube(
         .with_pickable(false)
         .with_cast_shadow(false),
     );
-    for (batch, wgsl, strength, name) in [
-        (shafts, SHAFT_WGSL, 0.3, "tube-shafts"),
-        (sun_patches, PATCH_WGSL, 0.8, "tube-sun-patches"),
-    ] {
-        for mesh in batch.finish() {
-            scene.add(
-                Mesh::new(Geometry::custom(mesh), StandardMaterial::default())
-                    .with_shader(
-                        ShaderMaterial::from_fragment(wgsl)
-                            .with_uniform(0, [sunlight[0], sunlight[1], sunlight[2], strength])
-                            .additive()
-                            .with_double_sided(true),
-                    )
-                    .with_name(name)
-                    .with_cast_shadow(false),
-            );
-        }
-    }
+    walls.finish(scene);
+    add_batch(
+        scene,
+        couplings,
+        steel.with_metallic(0.5),
+        "tube-couplings",
+        true,
+    );
 
     // The steel carries on into the dark past both ends of the rail, so the rider never sees
     // an end to the tube.
@@ -578,7 +453,6 @@ pub fn add_tube(
     }
 
     dressing::add_litter(scene, ctx, rail, style, &forms, step)?;
-    dressing::add_patches(scene, ctx, rail, style, &forms, step)?;
 
     let look = water::WaterLook {
         radius,
