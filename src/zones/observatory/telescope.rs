@@ -413,10 +413,17 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
     hand_wheel(&mut iron, cross + up * 0.17 + dec_dir * 0.02, up, 0.075);
 
     set.solid(iron, set.mats.iron, "scope-iron");
-    set.solid(brass, set.mats.brass.with_color_hex(0xd8d0c4), "scope-tube");
+    set.solid(
+        brass,
+        set.mats
+            .brass
+            .with_color_hex(0xffe2a8)
+            .with_clearcoat(0.5, 0.18),
+        "scope-tube",
+    );
     set.detail(
         fittings,
-        set.mats.brass.with_roughness(0.8),
+        set.mats.brass.with_color_hex(0xffd890),
         "scope-fittings",
     );
     set.detail(steel, set.mats.steel, "scope-steel");

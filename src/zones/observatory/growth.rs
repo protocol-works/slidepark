@@ -9,7 +9,7 @@ use super::kit::{self, Batch, Rng};
 use super::shell::STAIR;
 use super::{ROOM_RADIUS, SLIDE_ANGLE, SLIT_ANGLE, Set, WALL_TOP, dir, wall_point};
 use crate::assets::TexKind;
-use crate::zone::BuildResult;
+use crate::zone::{BuildResult, Collider};
 
 /// Dirt on the wall: one sheet wrapped round the room just proud of the stone, leaving the
 /// slide's portal clear.
@@ -44,9 +44,127 @@ fn grime(set: &mut Set<'_, '_>) -> BuildResult<()> {
     Ok(())
 }
 
+/// Dirt on the floor: mould and litter against the wall, stains, bird lime under the slit.
+fn floor_dirt(set: &mut Set<'_, '_>) -> BuildResult<()> {
+    let dirt = set
+        .ctx
+        .texture(&mut set.scene, "floorgrime.png", TexKind::Color)?;
+    let mut sheet = Batch::new();
+    sheet.at(&kit::card(10.4, 10.4), Vec3::Y * 0.004, Quat::IDENTITY);
+    sheet.spawn(
+        &mut set.scene,
+        StandardMaterial::from_hex(0xffffff)
+            .with_roughness(0.95)
+            .with_albedo_map(dirt)
+            .transparent(0.999)
+            .with_depth_write(false),
+        "floor-dirt",
+        false,
+    );
+    Ok(())
+}
+
+/// What was stacked against the wall and never collected: crates under a tarpaulin, a coil of
+/// cable, a broom and a length of pipe.
+fn store(set: &mut Set<'_, '_>) {
+    const AT: f32 = 1.62;
+    let yaw = Quat::from_rotation_y(-AT + 0.12);
+    let base = wall_point(AT, 4.35, 0.0);
+    let mut wood = Batch::new();
+    let mut slats = |centre: Vec3, size: Vec3, turn: Quat| {
+        wood.cuboid(size, centre, turn);
+        // Battens round the edges, so it reads as a crate and not a block.
+        for (sx, sz) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            wood.cuboid(
+                Vec3::new(0.05, size.y + 0.012, 0.05),
+                centre + turn * Vec3::new(sx * size.x * 0.5, 0.0, sz * size.z * 0.5),
+                turn,
+            );
+        }
+        for sy in [-1.0_f32, 1.0] {
+            wood.cuboid(
+                Vec3::new(size.x + 0.02, 0.05, size.z + 0.02),
+                centre + Vec3::Y * (sy * (size.y * 0.5 - 0.03)),
+                turn,
+            );
+        }
+    };
+    slats(base + Vec3::Y * 0.26, Vec3::new(0.5, 0.52, 0.7), yaw);
+    slats(
+        base + yaw * Vec3::new(0.0, 0.0, 0.78) + Vec3::Y * 0.21,
+        Vec3::new(0.5, 0.42, 0.6),
+        yaw * Quat::from_rotation_y(0.1),
+    );
+    slats(
+        base + yaw * Vec3::new(0.02, 0.0, 0.1) + Vec3::Y * 0.7,
+        Vec3::new(0.44, 0.36, 0.5),
+        yaw * Quat::from_rotation_y(-0.22),
+    );
+    set.solid(wood, set.mats.wood.with_color_hex(0x8f8474), "store-crates");
+
+    // The tarpaulin: a sagging sheet over the low crate, hanging down its open side.
+    let mut tarp = Batch::new();
+    let over = base + yaw * Vec3::new(0.0, 0.0, 0.78);
+    tarp.at(
+        &kit::curled(0.78, 0.8, [0.0, 0.0, 1.0, 1.0], -0.5, 0.0),
+        over + yaw * Vec3::new(-0.1, 0.0, 0.0) + Vec3::Y * 0.44,
+        yaw * Quat::from_rotation_y(std::f32::consts::PI),
+    );
+    set.solid(
+        tarp,
+        StandardMaterial::from_hex(0x27322a)
+            .with_roughness(0.62)
+            .with_double_sided(true),
+        "store-tarp",
+    );
+
+    // A coil of cable on the floor, a broom and a pipe against the wall.
+    let mut dark = Batch::new();
+    let coil = base + yaw * Vec3::new(-0.75, 0.0, -0.35);
+    for k in 0..5 {
+        dark.at(
+            &torus_mesh(0.2 + (k % 2) as f32 * 0.012, 0.014, 6, 28),
+            coil + Vec3::Y * (0.016 + k as f32 * 0.027),
+            Quat::from_rotation_x(FRAC_PI_2 + (k as f32 * 1.7).sin() * 0.04),
+        );
+    }
+    set.detail(
+        dark,
+        StandardMaterial::from_hex(0x15130f).with_roughness(0.55),
+        "store-cable",
+    );
+    let mut sticks = Batch::new();
+    let lean = wall_point(AT - 0.2, ROOM_RADIUS - 0.06, 1.5);
+    let foot = wall_point(AT - 0.21, ROOM_RADIUS - 0.5, 0.0);
+    sticks.rod(foot, lean, 0.014, 8);
+    sticks.cuboid(
+        Vec3::new(0.3, 0.07, 0.06),
+        foot + Vec3::Y * 0.035,
+        Quat::from_rotation_y(-AT),
+    );
+    sticks.rod(
+        wall_point(AT + 0.32, ROOM_RADIUS - 0.42, 0.0),
+        wall_point(AT + 0.3, ROOM_RADIUS - 0.07, 1.9),
+        0.022,
+        10,
+    );
+    set.detail(
+        sticks,
+        set.mats.rust.with_color_hex(0xa09484),
+        "store-tools",
+    );
+    set.colliders.push(Collider::cuboid_yaw(
+        base + yaw * Vec3::new(0.0, 0.0, 0.38) + Vec3::Y * 0.45,
+        Vec3::new(0.6, 0.9, 1.5),
+        -AT + 0.12,
+    ));
+}
+
 /// Dead leaves blown in through the slit, and ivy coming down the wall below it.
 pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
     grime(set)?;
+    floor_dirt(set)?;
+    store(set);
     let leaves = set
         .ctx
         .texture(&mut set.scene, "leaves.png", TexKind::Color)?;

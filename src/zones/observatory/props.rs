@@ -15,7 +15,7 @@ use crate::assets::TexKind;
 use crate::zone::{BuildResult, Collider};
 
 /// Where the caged lamp hangs on the wall.
-const LAMP_ANGLE: f32 = 2.2;
+const LAMP_ANGLE: f32 = 1.9;
 
 /// The railing on three sides of the stair well and a chain across the fourth.
 fn railing(set: &mut Set<'_, '_>) {
@@ -268,7 +268,7 @@ fn wayfinding(set: &mut Set<'_, '_>) -> BuildResult<()> {
     let paint = set
         .ctx
         .texture(&mut set.scene, "paint.png", TexKind::Color)?;
-    let material = StandardMaterial::from_hex(0xffffff)
+    let material = StandardMaterial::from_hex(0xa89e90)
         .with_roughness(0.85)
         .with_albedo_map(paint)
         .with_alpha_cutoff(0.5);

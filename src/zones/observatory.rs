@@ -50,7 +50,7 @@ const SLIT_WIDTH: f32 = 1.5;
 /// Height of the slide mouth's centre above the floor.
 const MOUTH_HEIGHT: f32 = 1.25;
 /// Elevation of the sun above the horizon, in radians.
-const SUN_ELEVATION: f32 = 0.66;
+const SUN_ELEVATION: f32 = 0.5;
 
 /// The dusk sky colour behind everything.
 const NIGHT: u32 = 0x04060b;
@@ -138,13 +138,13 @@ fn materials(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         books: StandardMaterial::from_hex(0xffffff)
             .with_roughness(0.72)
             .with_albedo_map(books),
-        stone: ctx.material(scene, "stone", 2.1)?,
-        floor: ctx.material(scene, "floor", 3.5)?,
+        stone: ctx.material(scene, "stone", 2.1)?.with_color_hex(0xffe6c8),
+        floor: ctx.material(scene, "floor", 3.5)?.with_color_hex(0xfff0de),
         dome: ctx.material(scene, "dome", 1.8)?.with_normal_scale(0.8),
         brass: ctx
             .material(scene, "brass", 0.5)?
-            .with_metallic(0.92)
-            .with_normal_scale(0.5),
+            .with_metallic(1.0)
+            .with_normal_scale(0.35),
         iron: ctx
             .material(scene, "iron", 1.0)?
             .with_metallic(0.1)
@@ -193,10 +193,10 @@ fn reflections() -> EnvironmentMap {
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(NIGHT);
     // Blue sky light through the slit fills the shadows: baked as occluded sky light.
-    scene.ambient_light = AmbientLight::new(0x7f9fe6, 3.2);
+    scene.ambient_light = AmbientLight::new(0xb4bcd2, 2.2);
     // The sun stays a runtime light (shadow map, highlights); the bake adds its bounce.
-    scene.directional_light = DirectionalLight::new(sun_dir(), 6.0)
-        .with_color_hex(0xffb26a)
+    scene.directional_light = DirectionalLight::new(sun_dir(), 7.5)
+        .with_color_hex(0xffa85a)
         .with_cast_shadow(true)
         .with_shadow_extent(10.0);
     // No distance fog: it would veil the additive beam and the sky backdrop evenly.
@@ -229,23 +229,23 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     // Fill the bake cannot find on its own: the sky seen through the slit, and the second and
     // later bounces off the sunlit wall and floor.
-    let slit_at = Vec3::Y * DOME_BASE
-        + (dir(SLIT_ANGLE) * 0.72_f32.cos() + Vec3::Y * 0.72_f32.sin()) * (DOME_RADIUS - 0.3);
-    set.baked.rects.push(RectAreaLight::look_at(
-        slit_at,
-        Vec3::new(0.6, 0.0, 0.0),
-        0x8fb0ff,
-        4.0,
-        1.2,
-        4.0,
-    ));
     set.baked.rects.push(RectAreaLight::look_at(
         -dir(SLIT_ANGLE) * 4.7 + Vec3::Y * 1.6,
-        Vec3::Y * 2.2,
-        0xffb070,
-        2.2,
+        Vec3::Y * 1.4,
+        0xffa860,
+        5.0,
         1.3,
         2.8,
+    ));
+
+    // Sky light falling through the slit onto the wall and floor below it, by the slide.
+    set.baked.rects.push(RectAreaLight::look_at(
+        dir(SLIT_ANGLE) * 3.4 + Vec3::Y * 4.6,
+        dir(SLIDE_ANGLE) * 3.6,
+        0xd8c8c0,
+        3.5,
+        1.2,
+        2.4,
     ));
 
     let Set {
@@ -257,9 +257,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         ..
     } = set;
 
-    // The first frame of the game: from beside the desk, across the telescope to the slit.
-    let spawn_at = Vec3::new(2.9, 0.0, 2.3);
-    let spawn = Pose::facing(spawn_at, Vec3::new(-0.8, 0.0, -0.35));
+    // The first frame of the game: the desk and its lamps on the left, the telescope in the
+    // sunbeam, the slit and the low sun on the right.
+    let spawn_at = Vec3::new(2.6, 0.0, -3.6);
+    let spawn_look = Vec3::new(1.04, 0.0, 0.08);
+    let spawn = Pose::facing(spawn_at, spawn_look);
     let mut zone = Zone::new(scene, spawn, exit);
     zone.colliders = colliders;
     zone.baked = baked;
@@ -271,20 +273,19 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     let mouth = zone.exit.mouth;
     let eye = Vec3::Y * 1.62;
-    let side_on = Vec3::new(0.7, 0.0, 3.2);
-    let across_room = Vec3::new(-0.6, 0.0, -3.4);
-    let back_at = Vec3::new(3.0, 1.25, 1.6);
+    let side_on = Vec3::new(-1.3, 0.0, -3.4);
+    let scope_view = scope.pivot + Vec3::new(1.2, 0.0, 0.6);
+    let by_desk = Vec3::new(1.9, 0.0, 1.9);
+    let dome_view = Vec3::new(-2.0, 3.2, -0.5);
+    let before_mouth =
+        mouth.with_y(0.0) - dir(SLIDE_ANGLE) * 2.9 + dir(SLIDE_ANGLE + TAU / 4.0) * 0.9;
+    let mouth_view = mouth - Vec3::Y * 0.35;
     zone.shots = vec![
-        Shot::new("wide", spawn_at + eye, Vec3::new(-0.8, 2.0, -0.35)).with_fov(74.0),
-        Shot::new("telescope", side_on + eye, scope.pivot).with_fov(62.0),
+        Shot::new("wide", spawn_at + eye, spawn_look + eye).with_fov(62.0),
+        Shot::new("telescope", side_on + eye, scope_view).with_fov(62.0),
         Shot::new("desk", desk.view_from, desk.view_at).with_fov(50.0),
-        Shot::new("room", across_room + eye, back_at).with_fov(70.0),
-        Shot::new(
-            "slide-mouth",
-            mouth - dir(SLIDE_ANGLE) * 3.1 + dir(SLIDE_ANGLE + TAU / 4.0) * 1.0 + Vec3::Y * 0.2,
-            mouth - Vec3::Y * 0.15,
-        )
-        .with_fov(56.0),
+        Shot::new("room", by_desk + eye, dome_view).with_fov(62.0),
+        Shot::new("slide-mouth", before_mouth + eye, mouth_view).with_fov(62.0),
         Shot::new("puddle", Vec3::new(-1.05, 0.2, 0.3), mouth - Vec3::Y * 0.45).with_fov(58.0),
     ];
     zone.post = look::base().with_exposure(1.45);
@@ -293,25 +294,26 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_volume(Vec3::new(-3.1, 0.3, -3.1), Vec3::new(3.1, 6.2, 3.1));
     zone.bake.probe_lit = probe_lit;
 
-    let before_mouth = mouth - dir(SLIDE_ANGLE) * 2.7;
     zone.script = vec![
         Step::Wait(0.5),
         Step::Shot("start"),
         Step::WalkTo(side_on),
-        Step::LookAt(scope.pivot),
+        Step::LookAt(scope_view),
         Step::Shot("telescope"),
+        Step::WalkTo(Vec3::new(2.4, 0.0, -1.9)),
         Step::WalkTo(desk.stand_at),
         Step::LookAt(desk.view_at),
         Step::Shot("desk"),
-        Step::WalkTo(Vec3::new(2.6, 0.0, -1.6)),
+        Step::WalkTo(by_desk),
         Step::LookAt(scope.eyepiece),
-        Step::Wait(0.3),
-        Step::WalkTo(across_room),
-        Step::LookAt(back_at),
+        Step::Wait(0.2),
+        Step::LookAt(dome_view),
         Step::Shot("room"),
+        Step::WalkTo(Vec3::new(2.2, 0.0, -1.4)),
         Step::WalkTo(before_mouth),
-        Step::LookAt(mouth - Vec3::Y * 0.2),
+        Step::LookAt(mouth_view),
         Step::Shot("slide-mouth"),
+        Step::WalkTo(mouth - dir(SLIDE_ANGLE) * 2.2),
         Step::WalkTo(zone.exit.trigger_center),
     ];
     Ok(zone)

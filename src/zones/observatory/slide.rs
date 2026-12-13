@@ -165,10 +165,10 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
     let full = (0.0, TAU);
     for (span, glow) in [
         ((0.0, 0.2), 0.0),
-        ((0.2, 0.4), 1.0),
-        ((0.4, 0.62), 1.1),
-        ((0.62, 0.84), 0.7),
-        ((0.84, 1.0), 0.3),
+        ((0.2, 0.4), 0.4),
+        ((0.4, 0.62), 0.26),
+        ((0.62, 0.84), 0.14),
+        ((0.84, 1.0), 0.06),
     ] {
         let material = if glow > 0.0 {
             // Past the wall the evening sun is on the plastic: seen from inside it glows, with
@@ -374,7 +374,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
         on_axis(LIP - 0.04),
         on_axis(2.6) - Vec3::Y * 1.2,
         0x58e8d0,
-        4.2,
+        1.8,
         1.4,
         1.4,
     ));

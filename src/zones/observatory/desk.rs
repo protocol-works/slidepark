@@ -285,8 +285,9 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
             inward(a + turn) * Quat::from_rotation_z(FRAC_PI_2),
         );
     }
-    set.solid(papers, set.mats.paper, "desk-papers");
-    set.solid(pinned, set.mats.paper, "pinned-papers");
+    let aged = set.mats.paper.with_color_hex(0xd9ccb0);
+    set.solid(papers, aged, "desk-papers");
+    set.solid(pinned, aged, "pinned-papers");
     set.solid(rolls, set.mats.paper.with_double_sided(true), "chart-rolls");
 
     // Books: a row against the wall between the lamps and two stacks.
@@ -336,9 +337,12 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
             foot,
             -dir(a) + dir(a + FRAC_PI_2) * 0.3,
         );
-        set.baked
-            .points
-            .push(PointLight::new(bulb - Vec3::Y * 0.03, 0xffb060, power, 6.0));
+        set.baked.points.push(PointLight::new(
+            bulb - Vec3::Y * 0.03,
+            0xffa850,
+            power * 0.75,
+            6.0,
+        ));
         // Cloth flex over the back of the desk.
         dark.at(
             &kit::pipe(
