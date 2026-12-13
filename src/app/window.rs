@@ -83,6 +83,7 @@ fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     if let Some(stats) = stats {
         s.frame_drawn(stats, (render_w, render_h));
     }
+    s.update_audio();
 }
 
 /// The view: the viewport, and the HUD over it.
@@ -133,8 +134,18 @@ pub fn app(shell: Shell) -> App<Shell> {
 }
 
 /// Opens the window and runs until it closes. `size` caps the pixels the scene renders at.
-pub fn run(game: Game, size: (u32, u32), auto_quit: Option<f32>, vsync: bool) -> BuildResult<()> {
-    app(Shell::play(game, size, auto_quit))
+/// Sound plays unless no audio device opens; `mute` starts it silenced (M toggles it).
+pub fn run(
+    game: Game,
+    size: (u32, u32),
+    auto_quit: Option<f32>,
+    vsync: bool,
+    mute: bool,
+) -> BuildResult<()> {
+    let audio = crate::audio::Audio::open(mute)
+        .inspect_err(|e| eprintln!("no sound: {e}"))
+        .ok();
+    app(Shell::play(game, size, auto_quit).with_audio(audio))
         .vsync(vsync)
         // Rune reads its own flags from the process arguments; slidepark's are already parsed.
         .args(Vec::new())

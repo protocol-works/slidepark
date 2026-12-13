@@ -19,6 +19,9 @@ relic-rune = { git = "https://github.com/protocol-works/relic", rev = "046a8ac05
 rune = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf", features = ["tooling"] }
 png = "0.18"
 
+# Sound: decoded once at start-up, mixed on its own thread (cpal backend).
+kira = { version = "0.12", default-features = false, features = ["cpal", "flac"] }
+
 # Cargo does not inherit a git dependency's patches: these are Rune's own, at Rune's rev.
 [patch.crates-io]
 wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }

@@ -117,6 +117,8 @@ pub struct Shell {
     /// frames it does not keep).
     pub draw_scene: bool,
     auto_quit: Option<f32>,
+    /// Sound, in the window, when a device could be opened. Headless runs have none.
+    audio: Option<crate::audio::Audio>,
 }
 
 impl Shell {
@@ -130,8 +132,22 @@ impl Shell {
         Self::new(Driver::Script(run), pixel_budget, None)
     }
 
+    /// Plays sound through `audio` from now on.
+    pub fn with_audio(mut self, audio: Option<crate::audio::Audio>) -> Self {
+        self.audio = audio;
+        self
+    }
+
+    /// Brings the sound up to date with the game. Call once per drawn frame.
+    pub fn update_audio(&mut self) {
+        if let (Some(audio), Driver::Play(game)) = (&mut self.audio, &self.driver) {
+            audio.update(game);
+        }
+    }
+
     fn new(driver: Driver, budget: (u32, u32), auto_quit: Option<f32>) -> Self {
         Self {
+            audio: None,
             driver,
             staged: None,
             controls: Controls::default(),
@@ -558,6 +574,14 @@ impl Shell {
                 if !repeat {
                     self.overlays.stats = !self.overlays.stats;
                     self.write_stats();
+                }
+                shown
+            }
+            Key::Text(ref text) if text.eq_ignore_ascii_case("m") && !self.overlays.paused => {
+                if !repeat {
+                    self.audio
+                        .iter_mut()
+                        .for_each(crate::audio::Audio::toggle_mute);
                 }
                 shown
             }

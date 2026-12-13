@@ -60,7 +60,7 @@ pub fn title(prompt: &'static str, live: &HudLive) -> El {
         )
 }
 
-const CONTROLS: [(&[&str], &str); 10] = [
+const CONTROLS: [(&[&str], &str); 11] = [
     (&["W", "A", "S", "D"], "Walk"),
     (&["SHIFT"], "Run"),
     (&["SPACE"], "Jump"),
@@ -69,6 +69,7 @@ const CONTROLS: [(&[&str], &str); 10] = [
     (&["RIGHT CLICK"], "Throw"),
     (&["F"], "Torch"),
     (&["H"], "Puzzle hints"),
+    (&["M"], "Sound"),
     (&["F1"], "Render statistics"),
     (&["F5"], "Start again"),
 ];

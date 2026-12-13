@@ -14,6 +14,7 @@
 
 mod app;
 mod assets;
+mod audio;
 mod bake;
 mod game;
 mod hud;
@@ -43,7 +44,8 @@ slidepark [FLAGS]
 
 With no mode flag, opens a window: the Relic scene with a HUD written in Rune over it.
 Enter or a click starts the game.
-  WASD move   Shift sprint   Space jump   F flashlight   Esc pause (releases the mouse)
+  WASD move   Shift sprint   Space jump   F flashlight   M sound   H puzzle hints
+  Esc pause (releases the mouse)
   E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)
   Q   put down     right mouse   throw     F1 render statistics     F5 restart
 
@@ -69,6 +71,7 @@ Other
   --auto-quit SECS    close the window after this many seconds and print the frame rate
   --no-vsync          do not wait for the display between frames (for measuring)
   --skip-title        start in play, without the title
+  --mute              start with the sound off (M toggles it in the window)
 ";
 
 enum RunMode {
@@ -89,6 +92,7 @@ struct Args {
     hud: bool,
     vsync: bool,
     skip_title: bool,
+    mute: bool,
 }
 
 fn parse_args() -> BuildResult<Option<Args>> {
@@ -102,6 +106,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
         hud: false,
         vsync: true,
         skip_title: false,
+        mute: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -140,6 +145,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
                 args.size = (w.parse::<u32>()?.max(1), h.parse::<u32>()?.max(1));
             }
             "--auto-quit" => args.auto_quit = Some(value()?.parse::<f32>()?),
+            "--mute" => args.mute = true,
             "-h" | "--help" => {
                 print!("{HELP}");
                 return Ok(None);
@@ -197,7 +203,7 @@ fn main() -> BuildResult<()> {
             } else {
                 game.with_title()
             };
-            app::window::run(game, args.size, args.auto_quit, args.vsync)
+            app::window::run(game, args.size, args.auto_quit, args.vsync, args.mute)
         }
     }
 }
