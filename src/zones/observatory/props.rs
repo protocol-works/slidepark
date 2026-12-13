@@ -338,8 +338,8 @@ fn clutter(set: &mut Set<'_, '_>) -> BuildResult<()> {
         .texture(&mut set.scene, "lifebuoy.jpg", TexKind::Color)?;
     set.detail(
         ring,
-        StandardMaterial::from_hex(0xffffff)
-            .with_roughness(0.78)
+        StandardMaterial::from_hex(0x7c746a)
+            .with_roughness(0.9)
             .with_albedo_map(skin),
         "lifebuoy",
     );

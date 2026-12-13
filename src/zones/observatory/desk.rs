@@ -418,10 +418,10 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
     );
     set.detail(
         enamel,
-        // Green cased glass: lit from inside it glows.
-        StandardMaterial::new([0.03, 0.16, 0.07], 0.0, 0.28)
-            .with_emissive(0.12)
-            .with_clearcoat(0.6, 0.2)
+        // Spun brass, gone brown: only the rim and the inside catch the bulb.
+        set.mats
+            .brass
+            .with_color_hex(0x9a7a4a)
             .with_double_sided(true),
         "desk-enamel",
     );

@@ -13,6 +13,7 @@ mod growth;
 mod kit;
 mod props;
 mod shell;
+mod sky;
 mod slide;
 mod telescope;
 
@@ -52,6 +53,8 @@ const MOUTH_HEIGHT: f32 = 1.25;
 /// Elevation of the sun above the horizon, in radians.
 const SUN_ELEVATION: f32 = 0.5;
 
+/// Where the player's eye is when the game starts.
+const SPAWN_EYE: Vec3 = Vec3::new(2.6, 1.62, -3.6);
 /// The dusk sky colour behind everything.
 const NIGHT: u32 = 0x04060b;
 
@@ -138,12 +141,16 @@ fn materials(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         books: StandardMaterial::from_hex(0xffffff)
             .with_roughness(0.72)
             .with_albedo_map(books),
-        stone: ctx.material(scene, "stone", 2.1)?.with_color_hex(0xffe6c8),
-        floor: ctx.material(scene, "floor", 3.5)?.with_color_hex(0xfff0de),
+        stone: ctx
+            .material(scene, "ashlar", 1.0)?
+            // One repeat is an eighth of the way round and the wall's full height.
+            .with_uv_scale(8.0 / (TAU * ROOM_RADIUS), 1.0 / 3.2)
+            .with_color_hex(0xfff0dc),
+        floor: ctx.material(scene, "flags", 10.4)?.with_color_hex(0xfff0de),
         dome: ctx.material(scene, "dome", 1.8)?.with_normal_scale(0.8),
         brass: ctx
             .material(scene, "brass", 0.5)?
-            .with_metallic(1.0)
+            .with_metallic(0.85)
             .with_normal_scale(0.35),
         iron: ctx
             .material(scene, "iron", 1.0)?
@@ -238,6 +245,30 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         2.8,
     ));
 
+    // The floor and wall where the beam lands throw warm light back up into the dome and onto
+    // the telescope: the bake's own bounce, helped along.
+    set.baked.rects.push(RectAreaLight::look_at(
+        -dir(SLIT_ANGLE) * 3.6 + Vec3::Y * 0.12,
+        Vec3::new(-0.5, 6.0, 0.0),
+        0xffa050,
+        3.0,
+        1.2,
+        2.4,
+    ));
+    // Its highlights on the brass and the iron (baked light has none).
+    set.scene.add_point_light(PointLight::new(
+        -dir(SLIT_ANGLE) * 3.4 + Vec3::new(0.0, 1.3, -1.2),
+        0xffa860,
+        1.6,
+        7.0,
+    ));
+    // What the desk lamps throw under the desk off the floor.
+    set.baked.points.push(PointLight::new(
+        desk.stand_at.with_y(0.25),
+        0xffb070,
+        0.35,
+        2.5,
+    ));
     // Sky light falling through the slit onto the wall and floor below it, by the slide.
     set.baked.rects.push(RectAreaLight::look_at(
         dir(SLIT_ANGLE) * 3.4 + Vec3::Y * 4.6,
@@ -259,7 +290,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     // The first frame of the game: the desk and its lamps on the left, the telescope in the
     // sunbeam, the slit and the low sun on the right.
-    let spawn_at = Vec3::new(2.6, 0.0, -3.6);
+    let spawn_at = SPAWN_EYE.with_y(0.0);
     let spawn_look = Vec3::new(1.04, 0.0, 0.08);
     let spawn = Pose::facing(spawn_at, spawn_look);
     let mut zone = Zone::new(scene, spawn, exit);
@@ -279,7 +310,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let dome_view = Vec3::new(-2.0, 3.2, -0.5);
     let before_mouth =
         mouth.with_y(0.0) - dir(SLIDE_ANGLE) * 2.9 + dir(SLIDE_ANGLE + TAU / 4.0) * 0.9;
-    let mouth_view = mouth - Vec3::Y * 0.35;
+    let mouth_view = mouth + dir(SLIDE_ANGLE) * 1.5 - Vec3::Y * 0.3;
     zone.shots = vec![
         Shot::new("wide", spawn_at + eye, spawn_look + eye).with_fov(62.0),
         Shot::new("telescope", side_on + eye, scope_view).with_fov(62.0),
@@ -288,7 +319,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Shot::new("slide-mouth", before_mouth + eye, mouth_view).with_fov(62.0),
         Shot::new("puddle", Vec3::new(-1.05, 0.2, 0.3), mouth - Vec3::Y * 0.45).with_fov(58.0),
     ];
-    zone.post = look::base().with_exposure(1.45);
+    zone.post = look::base().with_exposure(1.45).with_bloom(
+        // The sun in the slit flares; nothing else in the room is that bright.
+        BloomConfig::default()
+            .with_threshold(1.6)
+            .with_knee(0.6)
+            .with_intensity(0.55),
+    );
     zone.bake = BakeSpec::default()
         .with_texels_per_unit(20.0)
         .with_volume(Vec3::new(-3.1, 0.3, -3.1), Vec3::new(3.1, 6.2, 3.1));
@@ -313,7 +350,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(before_mouth),
         Step::LookAt(mouth_view),
         Step::Shot("slide-mouth"),
-        Step::WalkTo(mouth - dir(SLIDE_ANGLE) * 2.2),
         Step::WalkTo(zone.exit.trigger_center),
     ];
     Ok(zone)
