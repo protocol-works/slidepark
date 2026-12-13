@@ -153,21 +153,34 @@ pub(super) fn build(set: &mut Set) {
                 // Under the hole the ceiling came down on the seats.
                 let hit =
                     !upstairs && (base.x - FALL.x).abs() < 1.5 && (base.z - FALL.y).abs() < 1.4;
-                let gone = hash(id, 2) < if hit { 0.45 } else { 0.05 };
+                // Seats went missing a few at a time, and whole runs have been ripped out.
+                let stripped = !upstairs && hash(block * 16 + i / 3, 30) < 0.13;
+                let gone = hash(id, 2)
+                    < if hit {
+                        0.45
+                    } else if stripped {
+                        0.8
+                    } else {
+                        0.05
+                    };
                 if gone {
                     continue;
                 }
                 present[i as usize] = true;
-                let wreck = hash(id, 3) < if hit { 0.5 } else { 0.07 };
-                let lean = if wreck {
+                // A run whose floor bolts let go lies back against the row behind.
+                let felled = !upstairs && hash(block * 16 + (i + 1) / 4, 31) < 0.1;
+                let wreck = felled || hash(id, 3) < if hit { 0.5 } else { 0.07 };
+                let lean = if felled {
+                    RECLINE + 0.62 + hash(id, 4) * 0.12
+                } else if wreck {
                     RECLINE + 0.3 + hash(id, 4) * 0.9
                 } else {
-                    RECLINE + shash(id, 4) * 0.03
+                    RECLINE + shash(id, 4) * 0.07
                 };
                 let twist = if wreck {
                     shash(id, 5) * 0.12
                 } else {
-                    shash(id, 5) * 0.015
+                    shash(id, 5) * 0.045
                 };
                 backs.push(place(
                     base,
@@ -175,8 +188,9 @@ pub(super) fn build(set: &mut Set) {
                     Quat::from_rotation_x(lean) * Quat::from_rotation_z(twist),
                 ));
                 let tip = match hash(id, 6) {
-                    h if h < 0.06 => 0.05 + hash(id, 7) * 0.2,
-                    h if h < 0.1 => -0.5 - hash(id, 7) * 0.5,
+                    h if h < 0.2 => 0.02 + hash(id, 7) * 0.25,
+                    h if h < 0.26 => -0.5 - hash(id, 7) * 0.5,
+                    h if h < 0.4 => TIPPED - 0.1 - hash(id, 7) * 0.5,
                     _ => TIPPED + shash(id, 7) * 0.05,
                 };
                 cushions.push(place(
@@ -184,8 +198,10 @@ pub(super) fn build(set: &mut Set) {
                     SEAT_PIVOT,
                     Quat::from_rotation_x(tip) * Quat::from_rotation_z(shash(id, 8) * 0.02),
                 ));
-                let fade = 0.72 + 0.34 * hash(id, 9);
-                tints.push([fade, fade * (0.9 + 0.1 * hash(id, 10)), fade * 0.92]);
+                // Sun-bleached, dusty or still dark, seat by seat.
+                let fade = 0.5 + 0.62 * hash(id, 9);
+                let dust = hash(id, 10).powi(2) * 0.8;
+                tints.push([fade, fade * (0.9 + 0.75 * dust), fade * (0.9 + 0.6 * dust)]);
                 if !wreck {
                     occluders.cuboid_rot(
                         base + BACK_PIVOT
@@ -249,8 +265,12 @@ pub(super) fn build(set: &mut Set) {
         cushion_i.set_color_at(i, *tint);
     }
     for i in 0..backs.len() {
-        let fade = 0.74 + 0.3 * hash(i as u32, 12);
-        back_mesh_i.set_color_at(i, [fade, fade * 0.95, fade * 0.93]);
+        let fade = 0.52 + 0.6 * hash(i as u32, 12);
+        let dust = hash(i as u32, 13).powi(2) * 0.8;
+        back_mesh_i.set_color_at(
+            i,
+            [fade, fade * (0.9 + 0.75 * dust), fade * (0.9 + 0.6 * dust)],
+        );
     }
     set.scene.add_instanced_mesh(back_mesh_i);
     set.scene.add_instanced_mesh(cushion_i);

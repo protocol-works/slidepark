@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::meshkit::{Kit, hash, shash, sheet, tube};
+use super::meshkit::{Kit, hash, shash, sheet};
 use super::{CEIL, HW, OPEN, SCREEN, STAGE_Y, Set, Z_APRON, Z_PROS, Z_STAGE_BACK, plain};
 use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult, Collider};
@@ -34,7 +34,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
     stage_floor(set);
     let image = screen(set, ctx)?;
     curtains(set);
-    slide(set);
+    super::slide::build(set, ctx)?;
     Ok(image)
 }
 
@@ -211,19 +211,25 @@ fn stage_floor(set: &mut Set) {
 fn screen(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
     let c = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
     let (hw, hh) = SCREEN_HALF;
-    let rect = |z: f32| {
-        [
-            c(-hw, SCREEN.y - hh, z),
-            c(hw, SCREEN.y - hh, z),
-            c(hw, SCREEN.y + hh, z),
-            c(-hw, SCREEN.y + hh, z),
-        ]
-    };
-    let uvs = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
-
     let cloth = ctx.texture(&mut set.scene, "screen_albedo.png", TexKind::Color)?;
+    let black = ctx.texture(&mut set.scene, "black.png", TexKind::Color)?;
+    // The cloth has sagged off its lacing, so the tears stand clear of what is behind them.
+    let cloth_at = |lift: f32| {
+        sheet(28, 16, move |u, v| {
+            let belly = (u * 3.1).sin() * (v * std::f32::consts::PI).sin();
+            let ripple = (u * 23.0 + v * 5.0).sin() * 0.012 + (u * 9.0 - v * 13.0).cos() * 0.02;
+            (
+                Vec3::new(
+                    -hw + 2.0 * hw * u,
+                    SCREEN.y - hh + 2.0 * hh * v,
+                    SCREEN.z + lift + 0.09 * belly + ripple,
+                ),
+                [u, 1.0 - v],
+            )
+        })
+    };
     let mut fabric = Kit::new();
-    fabric.quad_uv(rect(SCREEN.z), uvs, Vec3::Z);
+    fabric.append(&cloth_at(0.0), Mat4::IDENTITY, false);
     fabric.add(
         &mut set.scene,
         StandardMaterial::new([0.34, 0.34, 0.34], 0.0, 0.7)
@@ -236,10 +242,9 @@ fn screen(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
 
     // The projected picture: an unlit additive layer whose texture offset steps through the
     // frames of the reel. Its black albedo keeps the room's light out of it.
-    let black = ctx.texture(&mut set.scene, "black.png", TexKind::Color)?;
     let reel = ctx.texture(&mut set.scene, "film_atlas.jpg", TexKind::Color)?;
     let mut picture = Kit::new();
-    picture.quad_uv(rect(SCREEN.z + 0.012), uvs, Vec3::Z);
+    picture.append(&cloth_at(0.012), Mat4::IDENTITY, false);
     let image = set.add_probe_lit(
         Mesh::new(
             Geometry::custom(picture.into_meshes().remove(0)),
@@ -254,6 +259,61 @@ fn screen(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
         .with_name("projected-image")
         .with_cast_shadow(false),
     );
+
+    // Evening light through a split in the scene dock door behind the screen: it shows
+    // through the tears and rims their edges.
+    let mut leak = Kit::new();
+    {
+        let (x, w, y0, y1) = (4.15_f32, 0.04_f32, 1.4_f32, 5.3_f32);
+        leak.quad(
+            [
+                c(x - w, y0, Z_STAGE_BACK + 0.03),
+                c(x + w, y0, Z_STAGE_BACK + 0.03),
+                c(x + w * 0.4, y1, Z_STAGE_BACK + 0.03),
+                c(x - w * 0.6, y1, Z_STAGE_BACK + 0.03),
+            ],
+            Vec3::Z,
+        );
+        set.baked.rects.push(RectAreaLight::look_at(
+            c(x, (y0 + y1) * 0.5, Z_STAGE_BACK + 0.06),
+            c(x, (y0 + y1) * 0.5, SCREEN.z),
+            0xffb060,
+            14.0,
+            w * 2.0,
+            y1 - y0,
+        ));
+    }
+    // The stage house wall behind, catching that light.
+    let bricks = ctx.texture(&mut set.scene, "brick_albedo.jpg", TexKind::Color)?;
+    let mut lit_wall = Kit::new();
+    let z = Z_STAGE_BACK + 0.02;
+    lit_wall.quad_uv(
+        [
+            c(-hw - 0.4, STAGE_Y, z),
+            c(hw + 0.4, STAGE_Y, z),
+            c(hw + 0.4, SCREEN.y + hh + 0.3, z),
+            c(-hw - 0.4, SCREEN.y + hh + 0.3, z),
+        ],
+        [[0.0, 3.0], [5.2, 3.0], [5.2, 0.0], [0.0, 0.0]],
+        Vec3::Z,
+    );
+    let nodes = lit_wall.add(
+        &mut set.scene,
+        StandardMaterial::new([1.0, 0.72, 0.45], 0.0, 1.0)
+            .with_rim(0.0)
+            .with_albedo_map(black)
+            .with_emissive_map(bricks),
+        "dock-wall",
+    );
+    set.glow(nodes.iter().copied(), 0.55);
+    set.probe_lit.extend(nodes);
+    let nodes = leak.add(
+        &mut set.scene,
+        StandardMaterial::emissive_hex(0xffc27a, 0.0).with_rim(0.0),
+        "dock-door-leak",
+    );
+    set.glow(nodes.iter().copied(), 9.0);
+    set.probe_lit.extend(nodes);
 
     // Black masking around the screen and its rusted tube frame on two legs.
     let mut mask = Kit::new();
@@ -417,169 +477,4 @@ fn curtains(set: &mut Set) {
             Vec3::new(5.7, 4.0, Z_CURTAIN + 0.3),
         ),
     ]);
-}
-
-/// The teal slide: faded plastic sections on steel hoops, through a breach in the right wall
-/// and down onto a crash mat on the stage.
-fn slide(set: &mut Set) {
-    const SECTIONS: u32 = 5;
-    let plastic = |hex: u32| {
-        StandardMaterial::from_hex(hex)
-            .with_rim(0.0)
-            .with_roughness(0.42)
-            .with_transmission(0.4, 1.45)
-            .with_thickness(0.02)
-            .with_clearcoat(0.4, 0.3)
-            .with_double_sided(true)
-    };
-    let mut steel = Kit::new();
-    for i in 0..SECTIONS {
-        let (t0, t1) = (i as f32 / SECTIONS as f32, (i + 1) as f32 / SECTIONS as f32);
-        let points: Vec<Vec3> = (0..=8)
-            .map(|k| tube_point(t0 + (t1 - t0) * k as f32 / 8.0))
-            .collect();
-        let color = if i % 2 == 0 { 0x58aea3 } else { 0x7cbdb2 };
-        set.add_probe_lit(
-            Mesh::new(
-                Geometry::custom(tube(&points, TUBE_RADIUS, 28)),
-                plastic(color),
-            )
-            .with_name("teal-slide")
-            .with_cast_shadow(false),
-        );
-        // A hoop at each joint.
-        let at = tube_point(t1);
-        let tangent = (tube_point((t1 + 0.01).min(1.0)) - tube_point(t1 - 0.01)).normalize();
-        steel.append(
-            &relic::core::torus_mesh(TUBE_RADIUS + 0.035, 0.045, 8, 32),
-            Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Z, tangent), at),
-            true,
-        );
-    }
-    // The dark inside, a little way up from the open end.
-    let plug_at = tube_point(0.45);
-    let plug_dir = (tube_point(0.46) - tube_point(0.44)).normalize();
-    set.add_probe_lit(
-        Mesh::new(
-            CylinderGeometry::new(TUBE_RADIUS - 0.01, TUBE_RADIUS - 0.01, 0.04, 28),
-            plain(0x000000, 1.0),
-        )
-        .with_name("slide-dark")
-        .with_position(plug_at)
-        .with_rotation(Quat::from_rotation_arc(Vec3::Y, plug_dir))
-        .with_cast_shadow(false),
-    );
-
-    // A rusted lattice trestle carries the slide over the front aisle.
-    let saddle = tube_point(0.5);
-    let foot_y = 0.0;
-    let across = Vec3::new(0.55, 0.0, 0.83);
-    let legs = [saddle - across * 1.05, saddle + across * 1.05];
-    for (i, leg) in legs.iter().enumerate() {
-        let top = *leg - Vec3::Y * 0.2;
-        let foot = Vec3::new(
-            leg.x + across.x * (i as f32 - 0.5) * 0.9,
-            foot_y,
-            leg.z + across.z * (i as f32 - 0.5) * 0.9,
-        );
-        steel.rod(foot, top, 0.05, 8);
-        steel.cuboid(foot + Vec3::Y * 0.02, Vec3::new(0.3, 0.04, 0.3));
-    }
-    let foot = |i: usize, f: f32| {
-        let leg = legs[i];
-        let base = Vec3::new(
-            leg.x + across.x * (i as f32 - 0.5) * 0.9,
-            foot_y,
-            leg.z + across.z * (i as f32 - 0.5) * 0.9,
-        );
-        base.lerp(leg - Vec3::Y * 0.2, f)
-    };
-    for k in 0..4 {
-        let (f0, f1) = (k as f32 * 0.24 + 0.04, (k + 1) as f32 * 0.24 + 0.04);
-        steel.rod(foot(0, f0), foot(1, f1), 0.022, 6);
-        steel.rod(foot(1, f0), foot(0, f1), 0.022, 6);
-        steel.rod(foot(0, f1), foot(1, f1), 0.022, 6);
-    }
-    steel.rod(legs[0] - Vec3::Y * 0.2, legs[1] - Vec3::Y * 0.2, 0.05, 8);
-    // A strap from the lintel holds the lower end.
-    let low = tube_point(0.86);
-    steel.rod(
-        low + Vec3::Y * 0.9,
-        Vec3::new(low.x + 0.2, OPEN.1 + 0.3, Z_PROS - 0.42),
-        0.012,
-        6,
-    );
-    let nodes = steel.add(
-        &mut set.scene,
-        set.mats.rust.with_color_hex(0xb0a8a0),
-        "slide-steel",
-    );
-    set.probe_lit.extend(nodes);
-
-    // The breach: a dark hole in the wall, ringed by broken brick.
-    let wall_at = tube_point(0.2);
-    let centre = Vec3::new(HW, wall_at.y + 0.05, wall_at.z - 0.15);
-    let mut hole = Kit::new();
-    let mut ring = Vec::new();
-    for k in 0..20 {
-        let a = k as f32 / 20.0 * TAU;
-        let r = 1.25 + 0.3 * hash(k, 31);
-        ring.push(centre + Vec3::new(-0.012, a.sin() * r, a.cos() * r * 1.15));
-    }
-    for k in 0..20 {
-        let (a, b) = (ring[k], ring[(k + 1) % 20]);
-        hole.quad([centre - Vec3::X * 0.012, a, b, b], Vec3::NEG_X);
-    }
-    for node in hole.add(&mut set.scene, plain(0x020202, 1.0), "breach") {
-        set.probe_lit.push(node);
-    }
-    let mut bricks = Kit::new();
-    for k in 0..46 {
-        let a = hash(k, 41) * TAU;
-        let r = 1.2 + 0.55 * hash(k, 42);
-        let size = Vec3::new(0.12 + 0.1 * hash(k, 43), 0.07, 0.2 + 0.05 * hash(k, 44));
-        bricks.cuboid_rot(
-            centre + Vec3::new(-0.02 - 0.1 * hash(k, 45), a.sin() * r, a.cos() * r * 1.15),
-            size,
-            Quat::from_euler(
-                relic::glam::EulerRot::XYZ,
-                a + shash(k, 46) * 0.5,
-                shash(k, 47) * 0.4,
-                shash(k, 48) * 0.3,
-            ),
-        );
-    }
-    bricks.add(&mut set.scene, set.mats.brick, "breach-bricks");
-
-    // The crash mat the slide ends on, two thick and knocked askew.
-    let mut mat = Kit::new();
-    mat.cuboid_rot(
-        Vec3::new(2.1, STAGE_Y + 0.09, -8.55),
-        Vec3::new(2.5, 0.18, 1.8),
-        Quat::from_rotation_y(0.5),
-    );
-    mat.cuboid_rot(
-        Vec3::new(2.2, STAGE_Y + 0.27, -8.5),
-        Vec3::new(2.4, 0.18, 1.7),
-        Quat::from_rotation_y(0.62),
-    );
-    mat.add(&mut set.scene, set.mats.mat, "crash-mat");
-    set.colliders.push(Collider::cuboid_yaw(
-        Vec3::new(2.15, STAGE_Y + 0.18, -8.52),
-        Vec3::new(2.45, 0.36, 1.75),
-        0.56,
-    ));
-    // The low end of the tube is solid; higher up it is out of reach.
-    for t in [0.78_f32, 0.9, 1.0] {
-        let p = tube_point(t);
-        set.colliders
-            .push(Collider::cuboid_yaw(p, Vec3::new(1.5, 1.7, 1.0), 0.75));
-    }
-    // The slide carries a little of the evening in with it.
-    set.baked.points.push(PointLight::new(
-        centre + Vec3::new(-0.9, -0.3, 0.2),
-        0x7fd8c8,
-        1.6,
-        6.0,
-    ));
 }

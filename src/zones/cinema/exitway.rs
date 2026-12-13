@@ -45,7 +45,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     );
     plaster.add(&mut set.scene, set.mats.plaster, "exit-reveal");
     let mut tile = Kit::new();
-    let (l0, l1, top) = (z0 - 0.5, z1 + 0.5, 2.7);
+    let (l0, l1, top) = (z0 - 0.5, z1 + 0.5, 2.7001);
     tile.quad(
         [
             c(-HW, 0.0, l0),
@@ -73,10 +73,30 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         ],
         Vec3::NEG_Z,
     );
+    // The back wall, broken out around the slide that passes through it.
+    let bore = Vec3::new(back, 1.0, DOOR_Z);
+    let rim = |k: u32| {
+        let a = k as f32 / 32.0 * std::f32::consts::TAU;
+        let (sin, cos) = a.sin_cos();
+        let reach = 1.0 / sin.abs().max(cos.abs());
+        let ragged = 0.9 + 0.05 * super::meshkit::hash(k, 240);
+        (
+            bore + Vec3::new(0.0, sin * ragged, cos * ragged),
+            Vec3::new(
+                back,
+                (1.0 + sin * reach * 1.7).clamp(0.0, top),
+                (DOOR_Z + cos * reach * 1.45).clamp(l0, l1),
+            ),
+        )
+    };
+    for k in 0..32 {
+        let ((i0, o0), (i1, o1)) = (rim(k), rim(k + 1));
+        tile.quad([i1, i0, o0, o1], Vec3::X);
+    }
     tile.quad(
         [
-            c(back, 0.0, l0),
-            c(back, 0.0, l1),
+            c(back, 2.7, l0),
+            c(back, 2.7, l1),
             c(back, top, l1),
             c(back, top, l0),
         ],
@@ -156,43 +176,66 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         c(-HW + 0.6, 1.9, z0 - 0.2),
     ));
 
-    // The coral slide: lip just inside the doorway, glowing with the evening beyond.
+    // The coral slide: its lip just inside the doorway, then away through the lobby wall and
+    // down the hill. Out there the low sun is on it, so the far sections glow through their
+    // dirt while the near ones are lit only by the room.
     let mouth = c(-HW - 0.25, 1.0, DOOR_Z);
-    let coral = |hex: u32| {
-        StandardMaterial::from_hex(hex)
-            .with_rim(0.0)
-            .with_roughness(0.42)
-            .with_clearcoat(0.4, 0.3)
-            .with_double_sided(true)
+    let skin = ctx.texture(&mut set.scene, "tube_coral_albedo.jpg", TexKind::Color)?;
+    let wear = ctx.texture(&mut set.scene, "tube_roughness.jpg", TexKind::Data)?;
+    let shine = ctx.texture(&mut set.scene, "tube_coral_glow.jpg", TexKind::Color)?;
+    let around = 1.0 / (std::f32::consts::TAU * TUBE_RADIUS);
+    let run = |s: f32| {
+        let d = (s - 2.3).max(0.0);
+        mouth + Vec3::new(-s, -0.09 * d * d, -0.07 * d * d)
     };
+    let glows = [0.0_f32, 0.02, 0.08, 0.2, 0.36, 0.5, 0.6, 0.6];
     let mut steel = Kit::new();
-    for (i, (x0, x1)) in [(0.0_f32, -0.8_f32), (-0.8, -1.6), (-1.6, -2.32)]
-        .into_iter()
-        .enumerate()
-    {
-        let points: Vec<Vec3> = (0..=4)
-            .map(|k| mouth + Vec3::X * (x0 + (x1 - x0) * k as f32 / 4.0))
-            .collect();
-        let (hex, glow) = [(0xc8705a, 0.0), (0xd98068, 0.04), (0xe08a70, 0.12)][i];
+    let mut seams = Kit::new();
+    for (i, glow) in glows.into_iter().enumerate() {
+        let s0 = i as f32;
+        let points: Vec<Vec3> = (0..=6).map(|k| run(s0 + k as f32 / 6.0)).collect();
+        let shade = if i % 2 == 0 { 0.9 } else { 0.74 };
         let node = set.add_probe_lit(
-            Mesh::new(Geometry::custom(tube(&points, TUBE_RADIUS, 28)), coral(hex))
-                .with_name("coral-slide")
-                .with_cast_shadow(false),
+            Mesh::new(
+                Geometry::custom(tube(&points, TUBE_RADIUS, 48)),
+                StandardMaterial::new([shade, shade, shade], 0.0, 1.0)
+                    .with_rim(0.0)
+                    .with_albedo_map(skin)
+                    .with_roughness_map(wear)
+                    .with_emissive_map(shine)
+                    .with_uv_scale(around, around)
+                    .with_uv_offset(0.0, i as f32 * 0.29)
+                    .with_clearcoat(0.15, 0.5)
+                    .with_double_sided(true),
+            )
+            .with_name("coral-slide")
+            .with_cast_shadow(false),
         );
         set.glow([node], glow);
+        let at = run(s0);
+        let facing = Quat::from_rotation_arc(Vec3::Z, (run(s0 + 0.05) - at).normalize());
         steel.append(
-            &relic::core::torus_mesh(TUBE_RADIUS + 0.035, 0.045, 8, 32),
-            Mat4::from_rotation_translation(
-                Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
-                mouth + Vec3::X * x0,
-            ),
+            &relic::core::torus_mesh(TUBE_RADIUS + 0.035, 0.045, 10, 64),
+            Mat4::from_rotation_translation(facing, at),
             true,
         );
+        // The joint between two sections shows inside as a dark gasket.
+        seams.append(
+            &relic::core::torus_mesh(TUBE_RADIUS - 0.006, 0.012, 6, 64),
+            Mat4::from_rotation_translation(facing, at + facing * Vec3::Z * 0.012),
+            true,
+        );
+    }
+    for node in seams.add(&mut set.scene, plain(0x2a1c16, 0.8), "coral-seams") {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+        set.probe_lit.push(node);
     }
     // A cradle under the lip.
     steel.span(
         c(mouth.x - 0.25, 0.0, DOOR_Z - 0.7),
-        c(mouth.x - 0.15, 0.22, DOOR_Z + 0.7),
+        c(mouth.x - 0.15, 0.13, DOOR_Z + 0.7),
     );
     let nodes = steel.add(
         &mut set.scene,
@@ -200,16 +243,10 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         "coral-steel",
     );
     set.probe_lit.extend(nodes);
-    set.add_probe_lit(
-        Mesh::new(
-            CylinderGeometry::new(TUBE_RADIUS, TUBE_RADIUS, 0.04, 28),
-            plain(0x1a0c08, 1.0),
-        )
-        .with_name("coral-end")
-        .with_position(mouth - Vec3::X * 2.3)
-        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
-        .with_cast_shadow(false),
-    );
+    // The glow from the lit far end spills back into the lobby.
+    set.baked
+        .points
+        .push(PointLight::new(run(1.6), 0xff9068, 1.3, 4.5));
     set.baked.points.push(PointLight::new(
         mouth + Vec3::new(0.55, 0.5, 0.0),
         0xff8c62,
