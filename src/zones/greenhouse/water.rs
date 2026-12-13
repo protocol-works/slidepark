@@ -12,25 +12,6 @@ use super::geo::Builder;
 use super::shell::POOL;
 use super::{Gh, HALF_L, HALF_W, WATER_Y};
 
-/// Rings spreading from where something drips. `uv` runs 0..1 across the patch; slot 0 holds
-/// the rings' speed, how many fit across the patch, their strength and a phase.
-const RIPPLE_WGSL: &str = r#"
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let p = in.uv * 2.0 - vec2<f32>(1.0);
-    let r = length(p);
-    let k = model.custom[0];
-    let wave = sin(r * k.y * 6.2832 - scene.time.x * k.x + k.w);
-    let fade = smoothstep(1.0, 0.25, r) * smoothstep(0.0, 0.08, r);
-    // A crest mirrors the bright roof, a trough the dark far bank.
-    let crest = smoothstep(0.35, 1.0, wave);
-    let trough = smoothstep(0.35, 1.0, -wave);
-    let color = mix(vec3<f32>(0.02, 0.03, 0.02), vec3<f32>(1.0, 0.93, 0.78), crest / max(crest + trough, 1e-3));
-    let alpha = (crest * 0.07 + trough * 0.1) * fade * fade * k.z;
-    return vec4<f32>(color, alpha);
-}
-"#;
-
 /// Builds the water.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     gh.scene.add_reflector(
@@ -75,12 +56,10 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         .with_roughness(0.5)
         .with_blend_mode(BlendMode::Alpha)
         .with_depth_write(false);
-    let tiles = gh
-        .material("pooltile", 1.0)?
-        .with_color_hex(0x9fd6c4)
+    // The pool holds clearer water: a faint green veil over its mosaic.
+    let tiles = StandardMaterial::from_hex(0x4f8f78)
         .with_roughness(1.0)
-        .with_normal_scale(0.0)
-        .transparent(0.32);
+        .transparent(0.24);
     for (name, builder, material) in [("water-silt", silt, murk), ("water-pool", pool, tiles)] {
         for mesh in builder.finish() {
             gh.scene.add(
@@ -91,39 +70,5 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         }
     }
 
-    // Ripples: under the slide's dripping mouth, and where the roof drips into the flood.
-    let rings = [
-        (Vec3::new(0.15, 0.0, 1.55), 2.4, 2.2, 7.0, 0.9, 0.0),
-        (Vec3::new(-1.3, 0.0, -1.9), 1.1, 2.6, 5.0, 0.55, 1.7),
-        (Vec3::new(1.9, 0.0, -6.4), 1.3, 2.4, 6.0, 0.7, 0.6),
-        (Vec3::new(-2.4, 0.0, 10.9), 1.2, 2.8, 5.0, 0.7, 2.9),
-        (Vec3::new(3.3, 0.0, 9.2), 0.9, 2.5, 4.0, 0.6, 4.1),
-        (Vec3::new(-3.2, 0.0, -9.6), 1.0, 2.3, 5.0, 0.6, 5.2),
-    ];
-    for (at, radius, speed, count, strength, phase) in rings {
-        let mut b = Builder::new();
-        let c = Vec3::new(at.x, WATER_Y + 0.014, at.z);
-        b.card(
-            [
-                c + Vec3::new(-radius, 0.0, -radius),
-                c + Vec3::new(-radius, 0.0, radius),
-                c + Vec3::new(radius, 0.0, radius),
-                c + Vec3::new(radius, 0.0, -radius),
-            ],
-            Vec2::ZERO,
-            Vec2::ONE,
-        );
-        let shader = ShaderMaterial::from_fragment(RIPPLE_WGSL)
-            .with_uniform(0, [speed, count, strength, phase])
-            .transparent();
-        for mesh in b.finish() {
-            gh.scene.add(
-                Mesh::new(Geometry::custom(mesh), StandardMaterial::default())
-                    .with_shader(shader.clone())
-                    .with_name("ripples")
-                    .with_cast_shadow(false),
-            );
-        }
-    }
     Ok(())
 }
