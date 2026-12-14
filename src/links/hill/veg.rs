@@ -191,7 +191,7 @@ pub(super) fn atlas(
     })
 }
 
-/// Adds a card to `mesh`, seen from both sides and shaded the same from either: `base` is the
+/// Adds a card to `mesh`, seen from both sides: `base` is the
 /// middle of its bottom edge, `half` reaches from there to the bottom right corner and `up` to
 /// the middle of the top edge.
 pub(super) fn card(
@@ -205,6 +205,13 @@ pub(super) fn card(
     card_shaded(mesh, base, half, up, |_| normal, uv);
 }
 
+/// How far a card's shading normal leans towards the face being drawn, against the normal it is
+/// given. The normals cards are given lie in their own plane (a crown's side, the volume a tuft
+/// stands in), so a card seen face on would be seen exactly edge on to its normal: lit by the
+/// grazing case of the shading, pale where its neighbour is dark, and switching between the two
+/// as the eye moves. Leaning each face's normal its own way keeps the eye in front of it.
+const FACE_LEAN: f32 = 1.2;
+
 /// A [`card`] whose corners each take their shading from `normal_at` their own position, so
 /// that many cards are shaded as the one volume they stand in.
 pub(super) fn card_shaded(
@@ -215,18 +222,24 @@ pub(super) fn card_shaded(
     normal_at: impl Fn(Vec3) -> Vec3,
     [u0, v0, u1, v1]: [f32; 4],
 ) {
+    let face = half.cross(up).normalize_or_zero();
     let first = mesh.vertices.len() as u16;
-    for (p, uv) in [
-        (base - half, [u0, v1]),
-        (base + half, [u1, v1]),
-        (base + half + up, [u1, v0]),
-        (base - half + up, [u0, v0]),
-    ] {
-        mesh.vertices
-            .push(Vertex::new(p.to_array(), normal_at(p).to_array(), uv));
+    // Each side its own four corners, its normal leaning out of that side.
+    for side in [1.0_f32, -1.0] {
+        for (p, uv) in [
+            (base - half, [u0, v1]),
+            (base + half, [u1, v1]),
+            (base + half + up, [u1, v0]),
+            (base - half + up, [u0, v0]),
+        ] {
+            let given = normal_at(p);
+            let normal = (given + face * side * FACE_LEAN).normalize_or(given);
+            mesh.vertices
+                .push(Vertex::new(p.to_array(), normal.to_array(), uv));
+        }
     }
     mesh.indices.extend(
-        [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]
+        [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]
             .iter()
             .map(|i| first + i),
     );
@@ -331,8 +344,36 @@ mod tests {
             Vec3::Z,
             [0.25, 0.5, 0.5, 0.75],
         );
-        assert_eq!((mesh.vertices.len(), mesh.indices.len()), (4, 12));
+        assert_eq!((mesh.vertices.len(), mesh.indices.len()), (8, 12));
         assert_eq!(mesh.vertices[0].uv, [0.25, 0.75]);
         assert_eq!(mesh.vertices[2].uv, [0.5, 0.5]);
+        assert_eq!(mesh.vertices[4].uv, mesh.vertices[0].uv);
+    }
+
+    #[test]
+    fn each_side_of_a_card_is_shaded_as_facing_whoever_sees_it() {
+        // A crown's side normal lies in the card's own plane. Shaded with it as given, a card
+        // seen face on is seen edge on to its normal, which is what made the far woods break
+        // into pale and dark patches that swapped as the tram moved.
+        let mut mesh = empty();
+        card(
+            &mut mesh,
+            Vec3::ZERO,
+            Vec3::X * 0.5,
+            Vec3::Y,
+            Vec3::X,
+            [0.0, 0.0, 1.0, 1.0],
+        );
+        for triangle in mesh.indices.chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(mesh.vertices[triangle[k] as usize].pos));
+            let facing = (b - a).cross(c - a).normalize();
+            for &i in triangle {
+                let normal = Vec3::from(mesh.vertices[i as usize].normal);
+                assert!(
+                    normal.dot(facing) > 0.5,
+                    "vertex {i} of a triangle facing {facing} is shaded towards {normal}"
+                );
+            }
+        }
     }
 }
