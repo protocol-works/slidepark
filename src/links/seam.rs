@@ -297,16 +297,30 @@ fn crossings(
     for (node, _) in &first {
         scene.set_visible(*node, false);
     }
-    first
-        .into_iter()
-        .map(|(node, at)| {
-            let far = last
-                .iter()
-                .find(|(other, _)| *other == node)
-                .map_or(at, |(_, back)| total - back);
-            (node, at, far.max(at))
-        })
-        .collect()
+    let mut found: Vec<(NodeId, f32, f32)> = Vec::new();
+    for (node, at) in first {
+        if found.iter().any(|(other, ..)| *other == node) {
+            continue;
+        }
+        let far = last
+            .iter()
+            .find(|(other, _)| *other == node)
+            .map_or(at, |(_, back)| total - back);
+        found.push((node, at, far.max(at)));
+    }
+    // A surface that faces away from the near end is struck only from the far end (the
+    // outer skin of a wall the tube passes through, say). The far pass left it hidden, so it
+    // is reported too: otherwise it would stay hidden for good, unseen by the caller.
+    for &(node, back) in &last {
+        if let Some(entry) = found.iter_mut().find(|(other, ..)| *other == node) {
+            let at = total - back;
+            entry.1 = entry.1.min(at);
+            entry.2 = entry.2.max(at);
+        } else {
+            found.push((node, total - back, total - back));
+        }
+    }
+    found
 }
 
 /// Makes the meshes and instanced meshes `nodes` pickable or not.
@@ -723,3 +737,7 @@ pub fn join(
         join_slide(ctx, index, link, from, to)
     }
 }
+
+#[cfg(test)]
+#[path = "seam_tests.rs"]
+mod tests;
