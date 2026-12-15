@@ -43,6 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allows no page fullscreen, the title shows a one-time card explaining Add to Home Screen.
 - Render quality: Low, Balanced, High or Auto on the pause panel and `--quality` (`?quality=` in
   the browser). Auto picks a preset from the GPU and steps down while frames stay slow.
+- Temporal anti-aliasing: TAA and Upscaling switches on the pause panel, `--taa
+  off|native|upscaled` (`?taa=` in the browser), on and upscaling by default. TAA replaces SMAA
+  and settles thin wires, fences and foliage that crawled; with upscaling, Balanced and Low
+  render at 67 % and 50 % and TAA rebuilds the full resolution, so they look sharper than the
+  stretched 80 % and 60 % did, for less. A change of scene, a respawn or a restart starts TAA
+  over, so nothing of the old view lingers, and captures let it settle before they are saved.
+  `--quality` now applies to captures too.
 
 ### Changed
 

@@ -85,7 +85,9 @@ back to its keyboard or controller names.
 
 The pause panel sets the render quality: Low, Balanced, High, or Auto, which picks a preset from
 the GPU and lowers it while frames stay slow. `--quality low|balanced|high|auto` sets it from the
-start.
+start. Its TAA and Upscaling switches (`--taa off|native|upscaled`) set how edges are smoothed:
+with upscaling, the default, the lower presets render fewer pixels and TAA rebuilds the full
+resolution.
 
 ## Play in the browser
 
@@ -95,7 +97,7 @@ The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari; o
 on Android or Safari on iOS 26 or later). The page downloads about 215 MB the first time, with a
 loading bar, then plays as the window does. Click to start and capture the mouse; Esc releases it
 and pauses. On a touchscreen, tap to start (the page also asks for the whole screen, where the
-browser allows it). `?quality=low` in the address sets the quality.
+browser allows it). `?quality=low` in the address sets the quality, `?taa=off` the anti-aliasing.
 
 An iPhone gives a web page no fullscreen, so on an iPhone add the park to the Home Screen (Share,
 then Add to Home Screen) and open it from there: it then plays fullscreen, without Safari's bars.
@@ -122,7 +124,8 @@ cargo run --release -- --seams out/seams               # the frames around every
 cargo run --release -- --hud-tour out/tour             # one image per HUD element
 ```
 
-Captures always render at High quality, whatever the machine.
+Captures render at High quality, whatever the machine, unless `--quality` and `--taa` ask for
+another.
 
 `--bake final` gives the light meant for screenshots. The [zones](src/zones/README.md) and
 [links](src/links/README.md) guides list each scene's commands.

@@ -144,10 +144,19 @@ default) is fast and blotchy, `--bake final` is the quality for screenshots, and
 
 ## Render quality
 
-`quality.rs` holds three presets. High is every effect each scene asks for at full resolution
-with 4x MSAA; Balanced renders at 80 % on each axis without MSAA, screen-space reflections,
-contact shadows or depth of field; Low renders at 60 % and keeps only the look itself (tone
-mapping, SMAA, grain, vignette). A preset masks a scene's post-processing; it never adds to it.
+`quality.rs` holds three presets. High is every effect each scene asks for at full resolution;
+Balanced drops screen-space reflections, contact shadows and depth of field; Low keeps only the
+look itself (tone mapping, grain, vignette). A preset masks a scene's post-processing; it never
+adds to it.
+
+Edges are the player's choice (`TemporalAa`), which presets and the governor leave alone. With
+TAA upscaling (the default), Balanced renders at 67 % on each axis and Low at 50 %, and TAA
+rebuilds the full resolution from the jittered frames. TAA alone renders at 80 % and 60 % and
+stretches; with TAA off, SMAA smooths each frame and High adds 4x MSAA. TAA replaces SMAA and
+MSAA where it is on. Every scene shares the window's one viewport, so the window drops TAA's
+history when the scene on screen changes or the game's cut count moves on (a respawn, a
+restart): nothing of the old view blends into the new. Captures start TAA over and let it
+converge before each saved frame; `--seams` draws its frames in sequence, as the window does.
 
 In Auto, the first frame classifies the device from the GPU adapter and what the host says (the
 browser page fills in `SLIDEPARK_DEVICE`): a discrete or Apple GPU starts on High, an integrated
@@ -155,16 +164,18 @@ or unknown one on Balanced, a software renderer or a small phone on Low. A gover
 frames of play in windows of 180: when 135 of them take longer than 1/36 s it steps down one
 preset, then waits 120 frames before judging again. Gaps over a quarter second (a hidden tab, a
 change of scene) are not counted, and it never steps up, so it cannot swing back and forth.
-Headless captures and tests use High, fixed. A phone or tablet in the browser never starts
-above Balanced (Low with four cores or fewer, or four gigabytes or less), whatever its GPU.
+Headless captures and tests use High, fixed, unless `--quality` asks for another preset. A
+phone or tablet in the browser never starts above Balanced (Low with four cores or fewer, or
+four gigabytes or less), whatever its GPU.
 
 ## Look
 
 Every zone and link starts from `look::base()` and adjusts it, so the route reads as one film:
-AgX tone mapping, restrained bloom, SSAO, SMAA, fine film grain and a soft vignette. A zone sets
-its own exposure and may add light shafts, screen-space reflections, contact shadows or depth of
-field. The whole route shares one golden-hour sun: the links' sky is a painted cloud panorama on
-a dome, with matching sunlight, sky light, distance fog and valley mist (`links/hill/sky.rs`).
+AgX tone mapping, restrained bloom, SSAO, SMAA (or TAA, see above), fine film grain and a soft
+vignette. A zone sets its own exposure and may add light shafts, screen-space reflections,
+contact shadows or depth of field. The whole route shares one golden-hour sun: the links' sky
+is a painted cloud panorama on a dome, with matching sunlight, sky light, distance fog and
+valley mist (`links/hill/sky.rs`).
 
 ## Gameplay and puzzles
 
