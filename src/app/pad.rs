@@ -254,7 +254,7 @@ pub fn poll(s: &mut Shell, tx: &mut Tx) {
             if let Some(i) = quality {
                 s.choose_quality(QUALITY_CHOICES[i]);
             } else if let Some(i) = temporal {
-                s.set_temporal(TEMPORAL_TOGGLES[i](s.quality.temporal()));
+                s.set_temporal(TEMPORAL_TOGGLES[i](s.temporal()));
             } else if focused == Some("pause-quit") {
                 tx.quit();
             } else {

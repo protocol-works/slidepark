@@ -44,7 +44,7 @@ use std::path::PathBuf;
 
 use app::playthrough::Route;
 use bake::BakeQuality;
-use quality::{QualityPreset, TemporalAa};
+use quality::{QualityPreset, TemporalAa, TemporalChoice};
 use world::{LoadOptions, World};
 use zone::BuildResult;
 
@@ -107,8 +107,9 @@ Other
                       render quality (default auto in the window: picked from the GPU, and
                       lowered while frames stay slow; high for captures)
   --taa off|native|upscaled
-                      temporal anti-aliasing (default upscaled: TAA rebuilds the full
-                      resolution from a lower render scale); off smooths edges with SMAA
+                      temporal anti-aliasing (default: upscaled, TAA rebuilding the full
+                      resolution from a lower render scale, or native TAA on a display over
+                      1.5 times the pixel budget); off smooths edges with SMAA
 ";
 
 enum RunMode {
@@ -134,7 +135,7 @@ struct Args {
     skip_title: bool,
     mute: bool,
     render: Option<QualityPreset>,
-    taa: TemporalAa,
+    taa: TemporalChoice,
     loading_shots: Option<PathBuf>,
     mobile: bool,
     dpr: f32,
@@ -153,7 +154,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
         skip_title: false,
         mute: false,
         render: None,
-        taa: TemporalAa::default(),
+        taa: TemporalChoice::Automatic,
         loading_shots: None,
         mobile: false,
         dpr: 1.0,
@@ -213,9 +214,9 @@ fn parse_args() -> BuildResult<Option<Args>> {
             }
             "--taa" => {
                 let text = value()?;
-                args.taa = TemporalAa::parse(&text).ok_or_else(|| {
+                args.taa = TemporalChoice::Picked(TemporalAa::parse(&text).ok_or_else(|| {
                     format!("--taa expects off, native or upscaled, not '{text}'")
-                })?;
+                })?);
             }
             "-h" | "--help" => {
                 print!("{HELP}");
@@ -244,7 +245,8 @@ fn main() -> BuildResult<()> {
     // Captures draw the full look unless asked for a preset.
     let capture_quality =
         quality::Quality::fixed(args.render.unwrap_or(QualityPreset::High)).with_temporal(args.taa);
-    let capture = capture_quality.rendering();
+    // A capture is its own budget: never denser than it.
+    let capture = capture_quality.rendering(args.size, args.size.0 * args.size.1);
     let window_quality = quality::Quality::chosen(args.render).with_temporal(args.taa);
     match &args.mode {
         RunMode::ExportWeb(dir) => return app::export::export_web(dir),

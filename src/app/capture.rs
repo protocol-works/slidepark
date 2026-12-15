@@ -126,7 +126,7 @@ mod tests {
     use super::*;
     use crate::game::Game;
     use crate::input::Input;
-    use crate::quality::{QualityPreset, TemporalAa};
+    use crate::quality::{QualityPreset, TemporalAa, TemporalChoice};
     use crate::world::LoadOptions;
 
     /// Median frame time of every preset and TAA mode, drawn in sequence as the window
@@ -141,23 +141,32 @@ mod tests {
         const BATCH: usize = 8;
         // The observatory, its slide and the greenhouse below.
         let mut world = World::load_ride(&LoadOptions::default(), 0).expect("the ride builds");
-        // A window on a laptop's display: 2560 x 1440 pixels, rendered within 1600 x 900.
-        for (size, budget) in [((1600, 900), 1.0), ((2560, 1440), 0.625)] {
+        // Windows within a 1600 x 900 pixel budget: at the budget, a little above it, and a
+        // laptop's dense display, where the scene renders within the budget.
+        let budget = 1600 * 900;
+        for size in [(1600, 900), (1920, 1080), (2560, 1440)] {
+            let within = (budget as f32 / (size.0 * size.1) as f32).sqrt().min(1.0);
+            let automatic = TemporalChoice::Automatic.resolve(size, budget);
             for preset in QualityPreset::ALL {
                 for temporal in TemporalAa::ALL {
                     let mut rendering = Rendering::of(preset, temporal);
-                    rendering.settings.render_scale *= budget;
-                    rendering.settings.upscaled_scale *= budget;
+                    rendering.settings.render_scale *= within;
+                    rendering.settings.upscaled_scale *= within;
                     let Ok(mut headless) = Headless::new(size.0, size.1, rendering) else {
                         eprintln!("no GPU");
                         return;
                     };
                     let mut line = format!(
-                        "{}x{} {:<8} {:<8}",
+                        "{}x{} {:<8} {:<8}{}",
                         size.0,
                         size.1,
                         preset.label(),
-                        temporal.label()
+                        temporal.label(),
+                        if temporal == automatic {
+                            " (automatic)"
+                        } else {
+                            "            "
+                        }
                     );
                     for scene in 0..2 {
                         let mut game = match scene {

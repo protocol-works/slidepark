@@ -354,6 +354,12 @@ impl Shell {
         self.quality.choose(preset);
     }
 
+    /// How edges are smoothed in the view as last drawn.
+    pub fn temporal(&self) -> TemporalAa {
+        self.quality
+            .temporal(self.meter.view_size, self.pixel_budget)
+    }
+
     /// Sets how edges are smoothed, from the pause panel's switches.
     pub fn set_temporal(&mut self, temporal: TemporalAa) {
         self.quality.set_temporal(temporal);
@@ -551,7 +557,7 @@ impl Shell {
                     .map(DeviceProfile::summary)
                     .unwrap_or_default(),
                 render: self.meter.render_size,
-                temporal: self.quality.temporal(),
+                temporal: self.temporal(),
                 upscaled_to: self.meter.view_size,
             };
             if quality != self.model.quality {

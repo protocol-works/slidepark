@@ -221,7 +221,7 @@ fn temporal_switch<H: Host>(i: usize, temporal: TemporalAa, height: f32) -> El {
         .motion(SETTLE)
         .on_press(move |h: &mut H| {
             if let Some(s) = h.shell_mut() {
-                s.set_temporal(toggle(s.quality.temporal()));
+                s.set_temporal(toggle(s.temporal()));
             }
         });
     let lamp = el()

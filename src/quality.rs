@@ -10,7 +10,7 @@ use relic::prelude::PostProcessConfig;
 use relic::wgpu;
 
 mod temporal;
-pub use temporal::{Rendering, TemporalAa};
+pub use temporal::{Rendering, TemporalAa, TemporalChoice};
 
 /// A named set of [`QualitySettings`], from cheapest to the full look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -355,7 +355,7 @@ pub enum QualityMode {
 pub struct Quality {
     mode: QualityMode,
     settings: QualitySettings,
-    temporal: TemporalAa,
+    temporal: TemporalChoice,
     profile: Option<DeviceProfile>,
     governor: Governor,
 }
@@ -373,15 +373,15 @@ impl Quality {
         Self {
             mode: QualityMode::Manual,
             settings: preset.settings(),
-            temporal: TemporalAa::default(),
+            temporal: TemporalChoice::Automatic,
             profile: None,
             governor: Governor::default(),
         }
     }
 
-    /// The same, drawn with `temporal`.
+    /// The same, drawn as `temporal` chooses.
     #[must_use]
-    pub fn with_temporal(mut self, temporal: TemporalAa) -> Self {
+    pub fn with_temporal(mut self, temporal: TemporalChoice) -> Self {
         self.temporal = temporal;
         self
     }
@@ -409,21 +409,24 @@ impl Quality {
         &self.settings
     }
 
-    /// How edges are smoothed.
-    pub const fn temporal(&self) -> TemporalAa {
-        self.temporal
+    /// How edges are smoothed in a view of `output` pixels under a `budget` of pixels
+    /// ([`TemporalChoice::resolve`]).
+    pub const fn temporal(&self, output: (u32, u32), budget: u32) -> TemporalAa {
+        self.temporal.resolve(output, budget)
     }
 
-    /// Sets how edges are smoothed; the preset and the governor carry on as they were.
+    /// The player picks how edges are smoothed; the preset and the governor carry on as they
+    /// were.
     pub fn set_temporal(&mut self, temporal: TemporalAa) {
-        self.temporal = temporal;
+        self.temporal = TemporalChoice::Picked(temporal);
     }
 
-    /// What the next frame is drawn with.
-    pub const fn rendering(&self) -> Rendering {
+    /// What the next frame of a view of `output` pixels is drawn with, under a `budget` of
+    /// pixels.
+    pub const fn rendering(&self, output: (u32, u32), budget: u32) -> Rendering {
         Rendering {
             settings: self.settings,
-            temporal: self.temporal,
+            temporal: self.temporal(output, budget),
         }
     }
 
@@ -559,9 +562,11 @@ pub fn host_choice() -> Option<Option<QualityPreset>> {
 
 /// The temporal anti-aliasing the page's address asked for: `?taa=off|native|upscaled`.
 #[cfg(target_arch = "wasm32")]
-pub fn host_temporal() -> Option<TemporalAa> {
-    let name = device_field("taa").and_then(|v| v.as_string())?;
-    TemporalAa::parse(&name)
+pub fn host_temporal() -> TemporalChoice {
+    device_field("taa")
+        .and_then(|v| v.as_string())
+        .and_then(|name| TemporalAa::parse(&name))
+        .map_or(TemporalChoice::Automatic, TemporalChoice::Picked)
 }
 
 #[cfg(test)]
@@ -591,7 +596,8 @@ mod tests {
 
     #[test]
     fn presets_and_the_governor_leave_the_temporal_choice_alone() {
-        let mut quality = Quality::auto().with_temporal(TemporalAa::Native);
+        let mut quality = Quality::auto().with_temporal(TemporalChoice::Picked(TemporalAa::Native));
+        let (view, budget) = ((3840, 2160), 1600 * 900);
         quality.detect(DeviceProfile::classify(
             wgpu::DeviceType::DiscreteGpu,
             "Test GPU",
@@ -602,13 +608,14 @@ mod tests {
             quality.observe_frame(1.0 / 20.0);
         }
         assert_eq!(quality.settings().preset(), Some(QualityPreset::Balanced));
-        assert_eq!(quality.temporal(), TemporalAa::Native);
+        assert_eq!(quality.temporal(view, budget), TemporalAa::Native);
         quality.choose(Some(QualityPreset::Low));
-        assert_eq!(quality.temporal(), TemporalAa::Native);
+        assert_eq!(quality.temporal(view, budget), TemporalAa::Native);
         quality.set_temporal(TemporalAa::Upscaled);
         assert_eq!(quality.settings().preset(), Some(QualityPreset::Low));
         assert_eq!(quality.label(), "Low");
-        assert_eq!(quality.rendering().render_scale(), 0.5);
+        // Picked, upscaling holds even on a display far denser than the budget.
+        assert_eq!(quality.rendering(view, budget).render_scale(), 0.5);
     }
 
     #[test]

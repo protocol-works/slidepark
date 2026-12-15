@@ -32,7 +32,7 @@ pub fn run() {
         // `?quality=low|balanced|high|auto` on the page's address; automatic otherwise.
         quality: crate::quality::host_choice().flatten(),
         // `?taa=off|native|upscaled`; upscaled otherwise.
-        taa: crate::quality::host_temporal().unwrap_or_default(),
+        taa: crate::quality::host_temporal(),
         home_hint: crate::quality::device_field("homeScreenHint").is_some_and(|v| v.is_truthy()),
     };
     boot::app(Box::new(PageSource), start).run();

@@ -87,7 +87,8 @@ The pause panel sets the render quality: Low, Balanced, High, or Auto, which pic
 the GPU and lowers it while frames stay slow. `--quality low|balanced|high|auto` sets it from the
 start. Its TAA and Upscaling switches (`--taa off|native|upscaled`) set how edges are smoothed:
 with upscaling, the default, the lower presets render fewer pixels and TAA rebuilds the full
-resolution.
+resolution (on a display much denser than the pixel budget, the default is TAA without
+upscaling).
 
 ## Play in the browser
 
