@@ -597,6 +597,40 @@ mod tests {
     }
 
     #[test]
+    fn surface_shading_and_texture_order_leave_the_key_alone() {
+        let key = |scene: &Scene, baked: &BakedLights| {
+            let settings = BakeSettings::default();
+            cache::bake_key(scene, baked, &settings, Vec3::ZERO, Vec3::ONE, [2, 2, 2])
+        };
+        let (mut scene, baked) = room();
+        let albedo = scene.add_texture(Texture2D::solid_rgba8([90, 120, 160, 255], true));
+        if let Some(m) = scene.material_mut(scene.meshes()[0].node) {
+            m.albedo_map = Some(albedo);
+        }
+        let before = key(&scene, &baked);
+
+        // Another texture registered first shifts the albedo's id, not its texels; a detail
+        // map, parallax and a normal map change only the shading.
+        let (mut detailed, baked) = room();
+        let grain = detailed.add_texture(Texture2D::solid_rgba8([128, 128, 128, 255], false));
+        let albedo = detailed.add_texture(Texture2D::solid_rgba8([90, 120, 160, 255], true));
+        if let Some(m) = detailed.material_mut(detailed.meshes()[0].node) {
+            *m = m
+                .with_albedo_map(albedo)
+                .with_normal_map(grain)
+                .with_detail_map(DetailMap::new(grain))
+                .with_parallax(Parallax::new(0.02));
+        }
+        assert_eq!(key(&detailed, &baked), before);
+
+        // What the baker reads still changes it.
+        if let Some(m) = detailed.material_mut(detailed.meshes()[0].node) {
+            m.color = [0.2, 0.9, 0.2];
+        }
+        assert_ne!(key(&detailed, &baked), before);
+    }
+
+    #[test]
     fn runtime_lights_keep_their_direct_light_out_of_the_lightmap() {
         let dir = scratch("direct");
         let spec = BakeSpec::default().with_texels_per_unit(8.0);
