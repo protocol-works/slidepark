@@ -7,6 +7,16 @@ use relic::prelude::{PostProcessConfig, SmaaConfig, TaaConfig};
 use super::QualityPreset;
 use super::QualitySettings;
 
+/// Share of TAA's history a pixel keeps while it moves (Relic's default is `0.9`).
+///
+/// Riding a slide, the tube wall streams past a pixel or more a frame, and every frame the
+/// history is resampled where it moved to, so a long history smears the wall's texture. Measured
+/// on the first slide at Low with upscaling (gradient energy of the wall in motion, frames drawn
+/// at 60 Hz): `0.9` kept 2.20, `0.75` 2.66, SMAA without TAA 2.57; the round opening's edge,
+/// stepped on the low-resolution grid in motion, steps less too (0.96 to 0.77 pixels from row
+/// to row). Still frames are unaffected: they average the whole jitter sequence either way.
+pub const MOTION_FEEDBACK: f32 = 0.75;
+
 /// Temporal anti-aliasing, as the pause panel's two switches set it. Upscaling is a way of
 /// running TAA, so it cannot be on while TAA is off. The choice is the player's: presets and
 /// the governor leave it alone, and each preset renders at the scale that suits it
@@ -73,13 +83,18 @@ impl TemporalAa {
 
     /// `post` anti-aliased as this asks. With TAA on, SMAA and FXAA go off: TAA already
     /// resolves the edges, and either would only soften its image. `Off` leaves `post` alone.
+    /// TAA keeps [`MOTION_FEEDBACK`] of its history while the view moves.
     pub fn apply(self, post: PostProcessConfig) -> PostProcessConfig {
         if !self.taa() {
             return post;
         }
         post.with_fxaa(false)
             .with_smaa(SmaaConfig::new().with_enabled(false))
-            .with_taa(TaaConfig::new().with_upscaling(self.upscaling()))
+            .with_taa(
+                TaaConfig::new()
+                    .with_feedback(MOTION_FEEDBACK)
+                    .with_upscaling(self.upscaling()),
+            )
     }
 }
 
@@ -167,6 +182,7 @@ mod tests {
                 let post = rendering.post(scene);
                 assert!(post.taa.enabled && !post.smaa.enabled && !post.fxaa);
                 assert_eq!(post.taa.upscale, upscales);
+                assert_eq!(post.taa.feedback, MOTION_FEEDBACK);
                 assert_eq!(rendering.samples(), 1);
                 // Everything else is the preset's.
                 assert_eq!(post.bloom, off.post(scene).bloom);
