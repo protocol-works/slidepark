@@ -553,6 +553,22 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(-0.5, 3.3, 17.5),
         )
         .with_fov(64.0),
+        // Close-ups for surface detail: along the side wall, down at the floor, and across it.
+        Shot::new(
+            "close-wall",
+            Vec3::new(5.0, 1.62, 3.0),
+            Vec3::new(7.0, 1.4, 6.0),
+        ),
+        Shot::new(
+            "close-floor",
+            Vec3::new(1.2, 1.62, 4.0),
+            Vec3::new(1.8, 0.0, 2.8),
+        ),
+        Shot::new(
+            "graze-floor",
+            Vec3::new(0.0, 1.62, 6.0),
+            Vec3::new(0.3, 0.0, 0.0),
+        ),
     ];
 
     let step_foot = Vec3::new(TRACKS[1] - tram::HALF_WID - 0.9, 0.0, platform_z);

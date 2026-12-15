@@ -320,6 +320,23 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Shot::new("room", by_desk + eye, dome_view).with_fov(62.0),
         Shot::new("slide-mouth", before_mouth + eye, mouth_view).with_fov(62.0),
         Shot::new("puddle", Vec3::new(-1.05, 0.2, 0.3), mouth - Vec3::Y * 0.45).with_fov(58.0),
+        // Close-ups for surface detail: along the ashlar at a grazing angle, down at the flags
+        // where they meet the wet patch, and across the floor.
+        Shot::new(
+            "close-wall",
+            Vec3::new(2.93, 1.62, -2.73),
+            Vec3::new(4.78, 1.2, -1.48),
+        ),
+        Shot::new(
+            "close-floor",
+            Vec3::new(3.2, 1.62, -0.4),
+            Vec3::new(2.4, 0.0, -1.5),
+        ),
+        Shot::new(
+            "graze-floor",
+            Vec3::new(3.4, 1.62, 1.2),
+            Vec3::new(-1.0, 0.0, -2.4),
+        ),
     ];
     zone.post = look::base().with_exposure(1.45).with_bloom(
         // The sun in the slit flares; nothing else in the room is that bright.

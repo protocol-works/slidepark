@@ -214,6 +214,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(8.5, 3.0, -8.0),
         )
         .with_fov(70.0),
+        // A close-up for surface detail: along a dwarf wall and its sill.
+        Shot::new(
+            "close-wall",
+            Vec3::new(6.6, 1.6, 2.0),
+            Vec3::new(8.0, 0.6, 4.5),
+        ),
     ];
 
     let stones = shell::stepping_stones();

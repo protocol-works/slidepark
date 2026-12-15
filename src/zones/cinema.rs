@@ -380,6 +380,23 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(4.4, 3.3, -8.4),
         )
         .with_fov(60.0),
+        // Close-ups for surface detail: along the side wall, down at the stage boards, and
+        // across them.
+        Shot::new(
+            "close-wall",
+            Vec3::new(-5.8, 1.62, -3.6),
+            Vec3::new(-7.0, 2.0, -1.0),
+        ),
+        Shot::new(
+            "close-floor",
+            Vec3::new(-2.6, STAGE_Y + 1.62, -6.6),
+            Vec3::new(-1.9, STAGE_Y, -7.7),
+        ),
+        Shot::new(
+            "graze-floor",
+            Vec3::new(-3.6, STAGE_Y + 1.62, -6.5),
+            Vec3::new(1.5, STAGE_Y, -9.0),
+        ),
     ];
 
     let aisle = |z: f32| Vec3::new(0.0, floor_y(z), z);
