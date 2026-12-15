@@ -10,8 +10,8 @@ use relic::prelude::*;
 
 use super::kit::{self, Batch};
 use super::{
-    AROUND, CORNICE_TOP, DOME_BASE, MOUTH_HEIGHT, ROOM_RADIUS, SLIDE_ANGLE, Set, WALL_TOP, dir,
-    wall_point,
+    AROUND, CORNICE_TOP, DOME_BASE, MOUTH_HEIGHT, ROOM_RADIUS, SLIDE_ANGLE, Set, WALL_TOP,
+    WET_FLAGS, dir, wall_point,
 };
 use crate::assets::uv;
 use crate::zone::{BuildResult, Collider};
@@ -100,10 +100,14 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
     for (rect, name) in [(WET_MAIN, "floorwet"), (WET_SLIDE, "floordrip")] {
         let material = set
             .ctx
-            .material(&mut set.scene, name, 1.0)?
+            .material_with(&mut set.scene, name, 1.0, WET_FLAGS)?
             .with_color_hex(0xfff0de)
             // Blended, so the water's edge feathers into the wet stone.
             .transparent(0.999);
+        // The card's texture covers it once: grain and joints sized and placed to run on
+        // from the floor's, whose UVs are its world X and Z in metres.
+        let (w, d) = rect.size();
+        let material = WET_FLAGS.fit_to(material, [w, d], [rect.0, rect.1]);
         let (mesh, at) = patch_mesh(rect);
         set.scene.add(
             Mesh::new(Geometry::custom(mesh), material)

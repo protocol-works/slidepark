@@ -23,6 +23,7 @@ use std::f32::consts::TAU;
 use relic::prelude::*;
 
 use crate::assets::TexKind;
+use crate::assets::detail::{Grain, Surface};
 use crate::look;
 use crate::script::Step;
 use crate::zone::{
@@ -63,6 +64,16 @@ const NIGHT: u32 = 0x04060b;
 fn dir(angle: f32) -> Vec3 {
     Vec3::new(angle.cos(), 0.0, angle.sin())
 }
+
+/// The wall's surface detail: stone grain, and joints a centimetre deep.
+pub(crate) const ASHLAR: Surface =
+    Surface::grain(Grain::Stone, 0.73, 0.35, 0.55).with_relief(0.012);
+/// The floor's: stone grain, and joints recessed by most of a centimetre.
+pub(crate) const FLAGS: Surface = Surface::grain(Grain::Stone, 0.61, 0.4, 0.6).with_relief(0.008);
+/// The wet patches': the floor's grain and joints, without the grain's bumps, which speckle
+/// the glossy wet stone and the puddles' edges.
+pub(crate) const WET_FLAGS: Surface =
+    Surface::grain(Grain::Stone, 0.61, 0.4, 0.0).with_relief(0.008);
 
 /// The point at `angle` around the room, `radius` from the axis and `y` above the floor.
 fn wall_point(angle: f32, radius: f32, y: f32) -> Vec3 {
@@ -142,12 +153,15 @@ fn materials(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         books: StandardMaterial::from_hex(0xffffff)
             .with_roughness(0.72)
             .with_albedo_map(books),
-        stone: ctx
-            .material(scene, "ashlar", 1.0)?
-            // One repeat is an eighth of the way round and the wall's full height.
-            .with_uv_scale(8.0 / (TAU * ROOM_RADIUS), 1.0 / 3.2)
-            .with_color_hex(0xfff0dc),
-        floor: ctx.material(scene, "flags", 10.4)?.with_color_hex(0xfff0de),
+        stone: ASHLAR.refit(
+            ctx.material_with(scene, "ashlar", 1.0, ASHLAR)?
+                // One repeat is an eighth of the way round and the wall's full height.
+                .with_uv_scale(8.0 / (TAU * ROOM_RADIUS), 1.0 / 3.2)
+                .with_color_hex(0xfff0dc),
+        ),
+        floor: ctx
+            .material_with(scene, "flags", 10.4, FLAGS)?
+            .with_color_hex(0xfff0de),
         dome: ctx.material(scene, "dome", 1.8)?.with_normal_scale(0.8),
         brass: ctx
             .material(scene, "brass", 0.5)?
@@ -320,6 +334,23 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Shot::new("room", by_desk + eye, dome_view).with_fov(62.0),
         Shot::new("slide-mouth", before_mouth + eye, mouth_view).with_fov(62.0),
         Shot::new("puddle", Vec3::new(-1.05, 0.2, 0.3), mouth - Vec3::Y * 0.45).with_fov(58.0),
+        // Close-ups for surface detail: along the ashlar at a grazing angle, down at the flags
+        // where they meet the wet patch, and across the floor.
+        Shot::new(
+            "close-wall",
+            Vec3::new(2.93, 1.62, -2.73),
+            Vec3::new(4.78, 1.2, -1.48),
+        ),
+        Shot::new(
+            "close-floor",
+            Vec3::new(3.2, 1.62, -0.4),
+            Vec3::new(2.4, 0.0, -1.5),
+        ),
+        Shot::new(
+            "graze-floor",
+            Vec3::new(3.4, 1.62, 1.2),
+            Vec3::new(-1.0, 0.0, -2.4),
+        ),
     ];
     zone.post = look::base().with_exposure(1.45).with_bloom(
         // The sun in the slit flares; nothing else in the room is that bright.

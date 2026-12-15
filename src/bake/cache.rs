@@ -99,7 +99,7 @@ pub(super) fn bake_key(
             }
             parametric => hash.debug(parametric),
         }
-        hash.debug(&mesh.material);
+        hash.debug(&baked_material(&mesh.material));
         texture(&mut hash, mesh.material.albedo_map);
         texture(&mut hash, mesh.material.emissive_map);
         hash.u32(u32::from(mesh.cast_shadow) | u32::from(mesh.shader.is_some()) << 1);
@@ -114,6 +114,23 @@ pub(super) fn bake_key(
     hash.debug(&scene.rect_area_lights());
     hash.debug(baked);
     hash.0
+}
+
+/// The part of `material` the baker reads, for the key. The baker samples only the albedo map,
+/// whose texels are hashed by content beside it, so every texture slot is cleared: their ids
+/// shift whenever a zone registers one more texture. The normal, roughness and occlusion maps,
+/// the detail map and parallax shade the surface at runtime and leave the bake alone.
+pub(super) fn baked_material(material: &StandardMaterial) -> StandardMaterial {
+    StandardMaterial {
+        albedo_map: None,
+        normal_map: None,
+        roughness_map: None,
+        emissive_map: None,
+        ao_map: None,
+        detail_map: None,
+        parallax: None,
+        ..*material
+    }
 }
 
 fn put_u32(out: &mut Vec<u8>, value: u32) {

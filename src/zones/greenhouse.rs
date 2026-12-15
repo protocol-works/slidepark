@@ -23,6 +23,7 @@ mod water;
 
 use relic::prelude::*;
 
+use crate::assets::detail::Surface;
 use crate::look;
 use crate::script::Step;
 use crate::zone::{BakeSpec, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene};
@@ -74,6 +75,17 @@ impl Gh<'_, '_> {
     /// A textured material from the greenhouse's asset directory.
     fn material(&mut self, name: &str, tile_m: f32) -> BuildResult<StandardMaterial> {
         self.ctx.material(&mut self.scene, name, tile_m)
+    }
+
+    /// [`Self::material`] with surface detail.
+    fn material_with(
+        &mut self,
+        name: &str,
+        tile_m: f32,
+        surface: Surface,
+    ) -> BuildResult<StandardMaterial> {
+        self.ctx
+            .material_with(&mut self.scene, name, tile_m, surface)
     }
 
     /// Adds masonry: meshes that receive a lightmap.
@@ -214,6 +226,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(8.5, 3.0, -8.0),
         )
         .with_fov(70.0),
+        // A close-up for surface detail: along a dwarf wall and its sill.
+        Shot::new(
+            "close-wall",
+            Vec3::new(6.6, 1.6, 2.0),
+            Vec3::new(8.0, 0.6, 4.5),
+        ),
     ];
 
     let stones = shell::stepping_stones();

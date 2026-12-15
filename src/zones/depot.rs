@@ -29,6 +29,7 @@ mod yard;
 use relic::prelude::*;
 
 use crate::assets::TexKind;
+use crate::assets::detail::{Grain, Surface};
 use crate::look;
 use crate::script::Step;
 use crate::zone::{BakeSpec, BuildCtx, BuildResult, Exit, Pose, Shot, Zone, blank_scene};
@@ -56,6 +57,14 @@ const DOOR_SPRING: f32 = 4.3;
 const TRAM_Z: f32 = -12.2;
 /// Where the wreck stands on the west track.
 const WRECK_Z: f32 = -1.2;
+/// The walls: stone grain, and mortar joints a centimetre deep.
+const BRICK: Surface = Surface::grain(Grain::Stone, 0.66, 0.3, 0.55).with_relief(0.01);
+/// The concrete floor.
+const FLOOR: Surface = Surface::grain(Grain::Stone, 0.71, 0.4, 0.6);
+/// The yard's setts, whose joints are deep and open.
+const SETTS: Surface = Surface::NONE.with_relief(0.025);
+/// Boards: fibre along the planks.
+const BOARDS: Surface = Surface::grain(Grain::Wood, 0.83, 0.3, 0.5);
 
 /// Direction towards the sun: low, down the length of the shed, a little from the east.
 fn sun_dir() -> Vec3 {
@@ -139,7 +148,9 @@ impl Mats {
         let rust = ctx.material(scene, "rust", 1.0)?.with_rim(0.0);
         let iron = ctx.material(scene, "iron", 1.0)?.with_rim(0.0);
         let wood = ctx.material(scene, "wood", 1.5)?.with_rim(0.0);
-        let floor = ctx.material(scene, "floor", 8.0)?.with_rim(0.0);
+        // Stone grain over the concrete at a scale unrelated to its texture, so the 8 m repeat
+        // does not show up close.
+        let floor = ctx.material_with(scene, "floor", 8.0, FLOOR)?.with_rim(0.0);
         let valley = ctx.texture(scene, "valley_albedo.png", TexKind::Color)?;
         let shrub = ctx.texture(scene, "shrub_albedo.png", TexKind::Color)?;
         let cutout = |m: StandardMaterial| {
@@ -150,10 +161,12 @@ impl Mats {
                 .with_roughness(0.75)
         };
         Ok(Self {
-            brick: ctx.material(scene, "brick", 4.0)?.with_rim(0.0),
-            brickw: ctx.material(scene, "brickw", 4.0)?.with_rim(0.0),
+            brick: ctx.material_with(scene, "brick", 4.0, BRICK)?.with_rim(0.0),
+            brickw: ctx
+                .material_with(scene, "brickw", 4.0, BRICK)?
+                .with_rim(0.0),
             stone: ctx
-                .material(scene, "floor", 3.0)?
+                .material_with(scene, "floor", 3.0, FLOOR)?
                 .with_color_hex(0xb9ad98)
                 .with_rim(0.0),
             floor,
@@ -162,7 +175,9 @@ impl Mats {
                 .with_metallic(0.85)
                 .with_roughness(0.55),
             black: plain(0x050505, 0.95),
-            boards: ctx.material(scene, "boards", 2.0)?.with_rim(0.0),
+            boards: ctx
+                .material_with(scene, "boards", 2.0, BOARDS)?
+                .with_rim(0.0),
             corrugated: ctx
                 .material(scene, "corrugated", 1.0)?
                 .with_rim(0.0)
@@ -265,7 +280,7 @@ impl Mats {
                 .with_rim(0.0)
                 .with_roughness(1.0),
             setts: ctx
-                .material(scene, "setts", 3.0)?
+                .material_with(scene, "setts", 3.0, SETTS)?
                 .with_rim(0.0)
                 .with_color_hex(0x6c675b),
             gear: rust.with_color_hex(0x7d6f66).with_roughness(0.6),
@@ -276,7 +291,7 @@ impl Mats {
                 .with_rim(0.0)
                 .with_roughness(0.72),
             deck: ctx
-                .material(scene, "boards", 2.0)?
+                .material_with(scene, "boards", 2.0, BOARDS)?
                 .with_rim(0.0)
                 .with_color_hex(0x8a796a),
             slat: wood
@@ -553,6 +568,22 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(-0.5, 3.3, 17.5),
         )
         .with_fov(64.0),
+        // Close-ups for surface detail: along the side wall, down at the floor, and across it.
+        Shot::new(
+            "close-wall",
+            Vec3::new(5.0, 1.62, 3.0),
+            Vec3::new(7.0, 1.4, 6.0),
+        ),
+        Shot::new(
+            "close-floor",
+            Vec3::new(1.2, 1.62, 4.0),
+            Vec3::new(1.8, 0.0, 2.8),
+        ),
+        Shot::new(
+            "graze-floor",
+            Vec3::new(0.0, 1.62, 6.0),
+            Vec3::new(0.3, 0.0, 0.0),
+        ),
     ];
 
     let step_foot = Vec3::new(TRACKS[1] - tram::HALF_WID - 0.9, 0.0, platform_z);

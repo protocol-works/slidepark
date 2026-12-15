@@ -4,6 +4,7 @@
 
 use relic::prelude::*;
 
+use crate::assets::detail::{Grain, Surface};
 use crate::assets::uv;
 use crate::zone::{BuildResult, Collider};
 
@@ -143,8 +144,11 @@ fn ring(b: &mut Builder, inner: Rect, width: f32, y0: f32, y1: f32) {
 
 /// Builds the masonry and its colliders.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
-    let brick = gh.material("brick", 2.0)?;
-    let stone = gh.material("stone", 1.4)?.with_roughness(0.9);
+    // Grain at a scale unrelated to the textures', so their repeat does not show up close.
+    let brick = gh.material_with("brick", 2.0, Surface::grain(Grain::Stone, 0.53, 0.3, 0.6))?;
+    let stone = gh
+        .material_with("stone", 1.4, Surface::grain(Grain::Stone, 0.47, 0.35, 0.6))?
+        .with_roughness(0.9);
     let floor = gh.material("floor", 2.2)?;
     let pool_tile = gh.material("pooltile", 1.0)?.with_roughness(0.55);
     let soil = gh.material("soil", 1.6)?;
