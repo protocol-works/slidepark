@@ -13,6 +13,8 @@ mod observatory;
     reason = "the placeholder room is unused once every stub zone is replaced"
 )]
 mod stub;
+#[cfg(test)]
+mod surface_tests;
 
 use crate::zone::ZoneDef;
 
