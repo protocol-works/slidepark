@@ -274,6 +274,8 @@ pub struct Game {
     logo: Option<(usize, Logo)>,
     /// Scratch for [`Self::dress`]: each scene's things in a tube, and whether to hide them.
     screens: Vec<(Stage, NodeId, bool)>,
+    /// Times the point of view has jumped ([`Self::cuts`]).
+    cuts: u32,
 }
 
 impl Game {
@@ -293,6 +295,7 @@ impl Game {
             fade: 0.0,
             flashlight_on: false,
             frame: 0,
+            cuts: 0,
         })
     }
 
@@ -312,6 +315,7 @@ impl Game {
             fade: 0.0,
             flashlight_on: false,
             frame: 0,
+            cuts: 0,
         })
     }
 
@@ -359,6 +363,19 @@ impl Game {
         self
     }
 
+    /// Times the point of view has jumped from one place to another within a scene: a
+    /// respawn, a restart, an arrival without a way in to glide through. The renderer drops
+    /// the frames before when this moves on, as it does when the scene on screen changes,
+    /// so nothing of the old view is blended into the new one.
+    pub fn cuts(&self) -> u32 {
+        self.cuts
+    }
+
+    /// The point of view jumps: see [`Self::cuts`].
+    fn cut(&mut self) {
+        self.cuts = self.cuts.wrapping_add(1);
+    }
+
     /// Whether the title is still up (the player has no control yet).
     pub fn in_title(&self) -> bool {
         self.title.is_some()
@@ -382,6 +399,7 @@ impl Game {
     /// A new game: every puzzle open again, every item back home, the player at the spawn of
     /// the first loaded zone.
     pub fn restart(&mut self) {
+        self.cut();
         self.play.reset(&mut self.world);
         if let Some((zone, loaded)) = self
             .world
@@ -612,6 +630,7 @@ impl Game {
                 if self.player.feet.y < -40.0 {
                     // Fell out of the world: back to the spawn.
                     self.player = Player::at(loaded.zone.spawn);
+                    self.cut();
                 }
                 // Carrying, puzzles and the exit: the ride starts by walking into the open
                 // exit or by using it, once the zone's puzzle is solved. Whatever is carried
@@ -656,6 +675,7 @@ impl Game {
                     let spawn = self.world.zone(zone)?.zone.spawn;
                     self.player = Player::at(spawn);
                     self.mode = Mode::Walk { zone };
+                    self.cut();
                     return Some(Event::ZoneCompleted(zone));
                 };
                 self.mode = if self.door_out(zone).is_some() {
@@ -700,6 +720,7 @@ impl Game {
                         link,
                         rider: Rider::new(spec),
                     };
+                    self.cut();
                     return Some(Event::Arrived(next));
                 }
                 match &loaded.ends.into {
@@ -725,6 +746,7 @@ impl Game {
                     End::Open => {
                         self.player = Player::at(self.world.zone(next)?.zone.arrival);
                         self.mode = Mode::Walk { zone: next };
+                        self.cut();
                         Some(Event::Arrived(next))
                     }
                 }
@@ -1190,6 +1212,7 @@ impl Game {
                     post: look::for_frame(zone.post, 1.0, 0),
                     slot: slot(Stage::Zone(index)),
                     next: None,
+                    cut: 0,
                 });
             }
         }
@@ -1221,6 +1244,7 @@ impl Game {
                         post: look::for_frame(link.post, 1.0, 0),
                         slot: slot(Stage::Link(index)),
                         next: None,
+                        cut: 0,
                     });
                 }
             }
@@ -1272,6 +1296,7 @@ impl Game {
             post: look::for_frame(post, self.fade, self.frame),
             slot: slot(stage),
             next: self.upcoming().map(slot),
+            cut: self.cuts(),
         })
     }
 

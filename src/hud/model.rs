@@ -9,7 +9,7 @@ use rune::{Live, LiveText};
 
 use crate::app::touch::TouchButton;
 use crate::hud_state::{HudState, Phase, PuzzleProgress, ZONE_COUNT};
-use crate::quality::QualityPreset;
+use crate::quality::{QualityPreset, TemporalAa};
 
 /// Seconds a zone's title card stays up after arrival.
 const CARD_SECONDS: f64 = 5.5;
@@ -90,6 +90,10 @@ pub struct QualityView {
     pub device: String,
     /// The scene's render size in pixels.
     pub render: (u32, u32),
+    /// How edges are smoothed.
+    pub temporal: TemporalAa,
+    /// The size TAA rebuilds while it upscales, in pixels.
+    pub upscaled_to: (u32, u32),
 }
 
 /// Everything that decides the HUD's structure.

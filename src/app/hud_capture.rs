@@ -19,6 +19,7 @@ use crate::game::Game;
 use crate::hud::demo;
 use crate::hud::model::Device;
 use crate::hud::theme::MARGIN;
+use crate::quality::Quality;
 use crate::render::write_png;
 use crate::world::World;
 use crate::zone::BuildResult;
@@ -43,10 +44,17 @@ fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {
 }
 
 /// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment, with
-/// the HUD composited over each frame.
-pub fn playthrough(world: World, route: Route, out: &Path, size: (u32, u32)) -> BuildResult<()> {
+/// the HUD composited over each frame, drawn at `quality`.
+pub fn playthrough(
+    world: World,
+    route: Route,
+    out: &Path,
+    size: (u32, u32),
+    quality: Quality,
+) -> BuildResult<()> {
     let run = Playthrough::new(world, route)?;
-    let mut stepper = stepper(Shell::scripted(run, size), size, 1.0)?;
+    let shell = Shell::scripted(run, size).with_quality(quality);
+    let mut stepper = stepper(shell, size, 1.0)?;
     let mut count = 0;
     loop {
         let tick = stepper.state_mut().advance_script()?;

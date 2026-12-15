@@ -11,13 +11,18 @@
 //! scene against the picture of the new one from the same eye at the same instant (inside the
 //! shared tube, or with the shared door leaf filling the view), and the last frame before the change against the first one
 //! after, next to the same difference one tick earlier for comparison.
+//!
+//! The frames are drawn in sequence as the window draws them, temporal anti-aliasing carrying
+//! on from frame to frame, so that what TAA does across a change shows. The two scenes at
+//! the same instant are each drawn fresh and settled, so they compare like for like.
 
 use std::path::Path;
 
 use crate::game::{Event, Game};
 use crate::input::Input;
 use crate::links::LINKS;
-use crate::render::{Headless, write_png};
+use crate::quality::Rendering;
+use crate::render::{Draw, Headless, write_png};
 use crate::world::World;
 use crate::zone::BuildResult;
 
@@ -121,6 +126,8 @@ fn capture_ride(
     // The two frames before the one being drawn, newest last.
     let mut recent: Vec<Vec<u8>> = Vec::new();
     let mut stage = game.stage();
+    // The tick last drawn: a longer gap than two ticks breaks the sequence.
+    let mut drawn: Option<usize> = None;
     for tick in 0..ticks {
         game.step(TICK, &Input::default());
         // Also written: getting in at the start and getting out at the end.
@@ -129,14 +136,17 @@ fn capture_ride(
             .iter()
             .enumerate()
             .find(|(_, change)| tick + AROUND >= **change && tick <= **change + AROUND);
-        if near.is_none() && !boarding && !alighting {
+        let edge_frame = out.is_some() && near.is_none() && tick.is_multiple_of(2);
+        if near.is_none() && !(edge_frame && (boarding || alighting)) {
             recent.clear();
             stage = game.stage();
             continue;
         }
-        if let (Some(out), None) = (out, near)
-            && tick.is_multiple_of(2)
-        {
+        if drawn.is_none_or(|last| tick > last + 2) {
+            headless.break_sequence();
+        }
+        drawn = Some(tick);
+        if let (Some(out), None) = (out, near) {
             game.prepare_frame();
             let view = game.view(aspect).ok_or("nothing to draw")?;
             let (dir, frame) = if boarding {
@@ -145,7 +155,8 @@ fn capture_ride(
                 (format!("{name}-alight"), (tick + EDGE - ticks) / 2)
             };
             let path = out.join(dir).join(format!("f{frame:03}.png"));
-            headless.capture_to(&view, &path)?;
+            let rgba = headless.capture_as(&view, Draw::Live)?;
+            write_png(&path, headless.width(), headless.height(), &rgba)?;
         }
         let Some((index, change)) = near else {
             recent.clear();
@@ -155,7 +166,25 @@ fn capture_ride(
         let label = format!("{name}-{}", if index == 0 { "out" } else { "in" });
         game.prepare_frame();
         let view = game.view(aspect).ok_or("nothing to draw")?;
-        let rgba = headless.capture(&view)?;
+        // The scene that was on screen a tick ago, drawn from where the eye is now, against
+        // the new one: each drawn on its own, before the sequence goes on.
+        let mut same_instant = None;
+        if tick == *change && recent.len() >= 2 {
+            same_instant = match game.view_of(stage, aspect) {
+                Some(old) => {
+                    let old_rgba = headless.capture_as(&old, Draw::Aside)?;
+                    let new_rgba = headless.capture_as(&view, Draw::Aside)?;
+                    if let Some(out) = out {
+                        let (dir, w, h) = (out.join(&label), headless.width(), headless.height());
+                        write_png(&dir.join("swap-old-scene.png"), w, h, &old_rgba)?;
+                        write_png(&dir.join("swap-new-scene.png"), w, h, &new_rgba)?;
+                    }
+                    Some(difference(&old_rgba, &new_rgba))
+                }
+                _ => None,
+            };
+        }
+        let rgba = headless.capture_as(&view, Draw::Live)?;
         if let Some(out) = out
             && (tick + AROUND - change).is_multiple_of(2)
         {
@@ -164,19 +193,6 @@ fn capture_ride(
             write_png(&path, headless.width(), headless.height(), &rgba)?;
         }
         if tick == *change && recent.len() >= 2 {
-            // The scene that was on screen a tick ago, drawn from where the eye is now.
-            let same_instant = match game.view_of(stage, aspect) {
-                Some(old) => {
-                    let old_rgba = headless.capture(&old)?;
-                    if let Some(out) = out {
-                        let (dir, w, h) = (out.join(&label), headless.width(), headless.height());
-                        write_png(&dir.join("swap-old-scene.png"), w, h, &old_rgba)?;
-                        write_png(&dir.join("swap-new-scene.png"), w, h, &rgba)?;
-                    }
-                    Some(difference(&old_rgba, &rgba))
-                }
-                _ => None,
-            };
             seams.push(Seam {
                 name: label,
                 at: tick as f32 * TICK,
@@ -194,15 +210,16 @@ fn capture_ride(
     Ok((game.into_world(), seams))
 }
 
-/// Measures the seams of `rides` in `world`, writing the frames around each under `out` when
-/// given, and prints one line per seam.
+/// Measures the seams of `rides` in `world` drawn with `rendering`, writing the frames around
+/// each under `out` when given, and prints one line per seam.
 pub fn measure(
     mut world: World,
     rides: &[usize],
     out: Option<&Path>,
     size: (u32, u32),
+    rendering: Rendering,
 ) -> BuildResult<Vec<Seam>> {
-    let mut headless = Headless::new(size.0, size.1)?;
+    let mut headless = Headless::new(size.0, size.1, rendering)?;
     let mut all = Vec::new();
     for ride in rides {
         let (back, seams) = capture_ride(world, *ride, &mut headless, out)?;
@@ -231,6 +248,7 @@ pub fn measure(
 mod tests {
     use super::*;
     use crate::bake::BakeQuality;
+    use crate::quality::{QualityPreset, TemporalAa};
     use crate::world::LoadOptions;
 
     #[test]
@@ -253,9 +271,14 @@ mod tests {
     /// Every change of scene, the tram's included, shows the same picture on both sides, and
     /// the picture moves no more across it than between two ordinary frames. Needs a GPU;
     /// skipped without one.
+    ///
+    /// Drawn without TAA: settled over its sixteen jittered samples, TAA also sees where the
+    /// two scenes differ by a fraction of a pixel, which no single frame shows. That TAA
+    /// carries nothing across a change is `render`'s test.
     #[test]
     fn every_change_of_scene_shows_the_same_picture() {
-        if Headless::new(8, 8).is_err() {
+        let rendering = Rendering::of(QualityPreset::High, TemporalAa::Off);
+        if Headless::new(8, 8, rendering).is_err() {
             eprintln!("no GPU: the seams are not measured");
             return;
         }
@@ -268,7 +291,8 @@ mod tests {
         })
         .expect("every zone and link builds");
         let rides: Vec<usize> = (0..LINKS.len()).collect();
-        let seams = measure(world, &rides, None, (480, 270)).expect("every ride arrives");
+        let seams =
+            measure(world, &rides, None, (480, 270), rendering).expect("every ride arrives");
         assert_eq!(seams.len(), 8, "{seams:?}");
         for seam in &seams {
             let same = seam

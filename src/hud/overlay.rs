@@ -10,7 +10,7 @@ use crate::hud::model::{Device, HudLive, QualityView};
 use crate::hud::theme::{
     Halo, body, brass, cap, cream, enamel, ink, label, plate_shadow, rule, sign, verdigris,
 };
-use crate::quality::QualityPreset;
+use crate::quality::{QualityPreset, TemporalAa};
 
 /// The title overlay: the prompt and the credits line, low in the frame so the logo in the
 /// scene keeps the middle. It fades with the game's title fade. For a controller or a
@@ -184,6 +184,66 @@ pub const QUALITY_CHOICES: [Option<QualityPreset>; 4] = [
     None,
 ];
 
+/// Focus keys of the temporal anti-aliasing switches, in their order on the panel.
+pub const TEMPORAL_KEYS: [&str; 2] = ["quality-taa", "quality-upscaling"];
+
+/// What a temporal switch does to the choice when pressed: TAA on or off (taking upscaling
+/// with it), upscaling on (turning TAA on too) or off.
+pub const TEMPORAL_TOGGLES: [fn(TemporalAa) -> TemporalAa; 2] =
+    [TemporalAa::toggle_taa, TemporalAa::toggle_upscaling];
+
+/// One of the two temporal switches, `height` tall: lit while on.
+fn temporal_switch<H: Host>(i: usize, temporal: TemporalAa, height: f32) -> El {
+    let (words, on) = match i {
+        0 => ("TAA", temporal.taa()),
+        _ => ("Upscaling", temporal.upscaling()),
+    };
+    // Read out with its state, since it is a button that stays lit.
+    let spoken = match (i, on) {
+        (0, true) => "TAA, on",
+        (0, false) => "TAA, off",
+        (_, true) => "Upscaling, on",
+        (_, false) => "Upscaling, off",
+    };
+    let toggle = TEMPORAL_TOGGLES[i];
+    let face = row()
+        .key(TEMPORAL_KEYS[i])
+        .h(height)
+        .w(169.0)
+        .center()
+        .gap(8.0)
+        .radius(3.0)
+        .focusable(true)
+        .role("button")
+        .label(spoken)
+        .press_scale(0.97)
+        .focus_ring(2.0, 2.0, verdigris(1.0))
+        .motion(SETTLE)
+        .on_press(move |h: &mut H| {
+            if let Some(s) = h.shell_mut() {
+                s.set_temporal(toggle(s.quality.temporal()));
+            }
+        });
+    let lamp = el()
+        .size(7.0, 7.0)
+        .radius(3.5)
+        .fill(if on { verdigris(1.0) } else { ink(0.0) })
+        .border(1.0, if on { verdigris(1.0) } else { cream(0.5) });
+    let lettering = text(words.to_uppercase()).font(sign(9.5, 700.0));
+    let face = face.child(lamp);
+    if on {
+        face.fill(cream(0.12))
+            .border(1.0, brass(1.0))
+            .child(lettering.color(cream(1.0)))
+    } else {
+        face.fill(ink(0.0))
+            .hover_fill(cream(0.1))
+            .border(1.0, brass(0.45))
+            .hover_border(brass(1.0))
+            .child(lettering.color(cream(0.7)))
+    }
+}
+
 /// One of the four quality buttons, `height` tall. `chosen` is the player's pick (cream, like
 /// the primary button); `active` marks the preset that automatic mode is using now (a full
 /// brass rim).
@@ -221,8 +281,8 @@ fn quality_button<H: Host>(i: usize, chosen: bool, active: bool, height: f32) ->
     }
 }
 
-/// The quality section: the four buttons, `height` tall, and a line naming the device and the
-/// render size.
+/// The quality section: the four preset buttons and, under them, the two temporal switches,
+/// `height` tall, and a line naming the device and the render size.
 fn quality_section<H: Host>(quality: &QualityView, height: f32) -> El {
     let buttons = row().gap(6.0).children((0..QUALITY_KEYS.len()).map(|i| {
         let chosen = match QUALITY_CHOICES[i] {
@@ -232,6 +292,9 @@ fn quality_section<H: Host>(quality: &QualityView, height: f32) -> El {
         let active = quality.auto && QUALITY_CHOICES[i].is_some_and(|p| quality.active == Some(p));
         quality_button::<H>(i, chosen, active, height)
     }));
+    let switches = row().gap(6.0).children(
+        (0..TEMPORAL_KEYS.len()).map(|i| temporal_switch::<H>(i, quality.temporal, height)),
+    );
     let (w, h) = quality.render;
     let mut line = if quality.device.is_empty() {
         String::from("Detecting the GPU")
@@ -240,6 +303,10 @@ fn quality_section<H: Host>(quality: &QualityView, height: f32) -> El {
     };
     if w > 0 && h > 0 {
         line.push_str(&format!(" · renders at {w} × {h}"));
+        if quality.temporal.upscaling() && quality.upscaled_to != (w, h) {
+            let (uw, uh) = quality.upscaled_to;
+            line.push_str(&format!(", upscaled to {uw} × {uh}"));
+        }
     }
     col()
         .gap(8.0)
@@ -258,6 +325,7 @@ fn quality_section<H: Host>(quality: &QualityView, height: f32) -> El {
                 ),
         )
         .child(buttons)
+        .child(switches)
         .child(text(line).font(body(11.5, 420.0)).color(cream(0.7)))
 }
 

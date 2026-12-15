@@ -21,7 +21,7 @@ use crate::bake::BakeQuality;
 use crate::files::Files;
 use crate::game::Game;
 use crate::look;
-use crate::quality::{Quality, QualityPreset};
+use crate::quality::{Quality, QualityPreset, TemporalAa};
 use crate::world::{Builder, LoadOptions, Part, World};
 
 /// Seconds the loading screen takes to fade off the title.
@@ -256,6 +256,8 @@ pub struct Start {
     pub mute: bool,
     /// Render quality: a preset, or `None` for automatic.
     pub quality: Option<QualityPreset>,
+    /// Temporal anti-aliasing.
+    pub taa: TemporalAa,
     /// Halve textures over this many texels at load (a phone or tablet); `None` keeps them
     /// whole.
     pub max_texels: Option<u32>,
@@ -281,7 +283,7 @@ fn start_if_ready(park: &mut Park) {
     let shell = Shell::play(game.with_title(), start.pixel_budget, None)
         .with_sound_on_gesture(bank, start.mute)
         .with_pad(crate::app::pad::Pad::open())
-        .with_quality(Quality::chosen(start.quality))
+        .with_quality(Quality::chosen(start.quality).with_temporal(start.taa))
         .with_home_hint(start.home_hint);
     *park = Park::Playing {
         shell: Box::new(shell),

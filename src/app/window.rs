@@ -72,13 +72,13 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         let profile = DeviceProfile::classify(info.device_type, &info.name, &hints);
         s.quality.detect(profile);
     }
-    let settings = *s.quality.settings();
+    let rendering = s.quality.rendering();
     let pixels = (px_w as f32 * px_h as f32).max(1.0);
     let budget = (s.pixel_budget as f32 / pixels).sqrt();
-    let scale = (budget.min(1.0) * settings.render_scale).clamp(0.25, 1.0);
+    let scale = (budget.min(1.0) * rendering.render_scale()).clamp(0.25, 1.0);
     frame.pool_mut().set_render_scale(scale);
     // Idempotent: a change of sample count drops the slots once.
-    frame.pool_mut().set_samples(settings.samples());
+    frame.pool_mut().set_samples(rendering.samples());
     if !s.draw_scene {
         return;
     }
@@ -90,11 +90,36 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         let Some(view) = s.frame_view(render_w as f32 / render_h.max(1) as f32) else {
             return;
         };
-        let post = settings.mask(view.post);
+        let post = rendering.post(view.post);
+        // Every scene is drawn in the one slot: a change of scene, or a jump of the point of
+        // view, must not blend the old picture into the new.
+        let mut watch = s.cut_watch.get();
+        let cut = watch.cut(view.slot, view.cut);
+        s.cut_watch.set(watch);
+        let (device, queue, format) = (frame.device(), frame.queue(), frame.surface_format());
+        let pool = frame.pool_mut();
+        if cut {
+            pool.reset_slot_taa_history(VIEWPORT_SLOT);
+        }
+        // A headless capture keeps one frame: TAA starts over and converges on it first, so
+        // the picture does not depend on the frames before.
+        if rune::is_headless() && post.taa.enabled {
+            pool.set_slot_post_processing(VIEWPORT_SLOT, Some(post));
+            pool.reset_slot_taa_history(VIEWPORT_SLOT);
+            pool.settle_slot_taa(
+                VIEWPORT_SLOT,
+                device,
+                queue,
+                view.scene,
+                &view.camera,
+                (px_w, px_h),
+                format,
+            );
+        }
         frame.present_scene(VIEWPORT_SLOT, view.scene, &view.camera, Some(post))
     };
     if let Some(stats) = stats {
-        s.frame_drawn(stats, (render_w, render_h));
+        s.frame_drawn(stats, (render_w, render_h), (px_w, px_h));
     }
     s.update_audio();
 }

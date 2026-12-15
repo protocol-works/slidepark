@@ -8,13 +8,21 @@ use crate::app::playthrough::{Playthrough, Route};
 use crate::game::shot_camera;
 use crate::links::Rider;
 use crate::look;
+use crate::quality::Rendering;
 use crate::render::{FrameView, Headless};
 use crate::world::World;
 use crate::zone::BuildResult;
 
-/// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment.
-pub fn playthrough(world: World, route: Route, out: &Path, size: (u32, u32)) -> BuildResult<()> {
-    let mut headless = Headless::new(size.0, size.1)?;
+/// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment, drawn
+/// with `rendering`.
+pub fn playthrough(
+    world: World,
+    route: Route,
+    out: &Path,
+    size: (u32, u32),
+    rendering: Rendering,
+) -> BuildResult<()> {
+    let mut headless = Headless::new(size.0, size.1, rendering)?;
     let mut run = Playthrough::new(world, route)?;
     let mut count = 0;
     loop {
@@ -53,9 +61,15 @@ pub fn playthrough(world: World, route: Route, out: &Path, size: (u32, u32)) -> 
     Ok(())
 }
 
-/// Writes `<scene>-<shot>.png` into `out` for every named shot of every loaded zone and link.
-pub fn shots(mut world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> {
-    let mut headless = Headless::new(size.0, size.1)?;
+/// Writes `<scene>-<shot>.png` into `out` for every named shot of every loaded zone and link,
+/// drawn with `rendering`.
+pub fn shots(
+    mut world: World,
+    out: &Path,
+    size: (u32, u32),
+    rendering: Rendering,
+) -> BuildResult<()> {
+    let mut headless = Headless::new(size.0, size.1, rendering)?;
     let aspect = headless.aspect();
     for loaded in world.zones.iter_mut().flatten() {
         if let Some(animate) = &mut loaded.zone.animate {
@@ -68,6 +82,7 @@ pub fn shots(mut world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> 
                 post: look::for_frame(loaded.zone.post, 1.0, 0),
                 slot: 0,
                 next: None,
+                cut: 0,
             };
             let path = out.join(format!("{}-{}.png", loaded.name, shot.name));
             headless.capture_to(&view, &path)?;
@@ -96,6 +111,7 @@ pub fn shots(mut world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> 
                 post: look::for_frame(link.post, 1.0, 0),
                 slot: 0,
                 next: None,
+                cut: 0,
             };
             let path = out.join(format!("{}-{}.png", loaded.name, shot.name));
             headless.capture_to(&view, &path)?;
@@ -103,4 +119,80 @@ pub fn shots(mut world: World, out: &Path, size: (u32, u32)) -> BuildResult<()> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::Game;
+    use crate::input::Input;
+    use crate::quality::{QualityPreset, TemporalAa};
+    use crate::world::LoadOptions;
+
+    /// Median frame time of every preset and TAA mode, drawn in sequence as the window
+    /// draws: a walk on the observatory's title (the camera drifting) and the first slide.
+    /// `cargo test --release frame_times -- --ignored --nocapture`; needs a GPU and the draft
+    /// bakes.
+    #[test]
+    #[ignore = "a measurement: run by hand"]
+    fn frame_times() {
+        const FRAMES: usize = 480;
+        const WARM: usize = 48;
+        const BATCH: usize = 8;
+        // The observatory, its slide and the greenhouse below.
+        let mut world = World::load_ride(&LoadOptions::default(), 0).expect("the ride builds");
+        // A window on a laptop's display: 2560 x 1440 pixels, rendered within 1600 x 900.
+        for (size, budget) in [((1600, 900), 1.0), ((2560, 1440), 0.625)] {
+            for preset in QualityPreset::ALL {
+                for temporal in TemporalAa::ALL {
+                    let mut rendering = Rendering::of(preset, temporal);
+                    rendering.settings.render_scale *= budget;
+                    rendering.settings.upscaled_scale *= budget;
+                    let Ok(mut headless) = Headless::new(size.0, size.1, rendering) else {
+                        eprintln!("no GPU");
+                        return;
+                    };
+                    let mut line = format!(
+                        "{}x{} {:<8} {:<8}",
+                        size.0,
+                        size.1,
+                        preset.label(),
+                        temporal.label()
+                    );
+                    for scene in 0..2 {
+                        let mut game = match scene {
+                            0 => Game::start_in_zone(world, 0).map(Game::with_title),
+                            _ => Game::start_at_exit(world, 0),
+                        }
+                        .expect("starts");
+                        // Frames in batches, as a window keeps the GPU fed: the time per
+                        // frame of each batch is whichever of the CPU and GPU is slower.
+                        let mut times = Vec::with_capacity(FRAMES / BATCH);
+                        for batch in 0..(FRAMES + WARM) / BATCH {
+                            let began = crate::clock::Stopwatch::start();
+                            for _ in 0..BATCH {
+                                game.step(1.0 / 60.0, &Input::default());
+                                game.prepare_frame();
+                                let view = game.view(headless.aspect()).expect("a view");
+                                headless.draw_live(&view);
+                            }
+                            headless.finish();
+                            if batch >= WARM / BATCH {
+                                times.push(began.seconds() * 1000.0 / BATCH as f64);
+                            }
+                        }
+                        times.sort_by(f64::total_cmp);
+                        line.push_str(&format!(
+                            "  {}: median {:5.2} ms p90 {:5.2} ms",
+                            ["walk", "slide"][scene],
+                            times[times.len() / 2],
+                            times[times.len() * 9 / 10]
+                        ));
+                        world = game.into_world();
+                    }
+                    println!("{line}");
+                }
+            }
+        }
+    }
 }

@@ -44,7 +44,7 @@ use std::path::PathBuf;
 
 use app::playthrough::Route;
 use bake::BakeQuality;
-use quality::QualityPreset;
+use quality::{QualityPreset, TemporalAa};
 use world::{LoadOptions, World};
 use zone::BuildResult;
 
@@ -104,8 +104,11 @@ Other
                       until it has at most 512 x 512 texels), to see and measure what it sees;
                       with --site, also render at the phone's pixel budget
   --quality low|balanced|high|auto
-                      render quality in the window (default auto: picked from the GPU, and
-                      lowered while frames stay slow); captures always use high
+                      render quality (default auto in the window: picked from the GPU, and
+                      lowered while frames stay slow; high for captures)
+  --taa off|native|upscaled
+                      temporal anti-aliasing (default upscaled: TAA rebuilds the full
+                      resolution from a lower render scale); off smooths edges with SMAA
 ";
 
 enum RunMode {
@@ -131,6 +134,7 @@ struct Args {
     skip_title: bool,
     mute: bool,
     render: Option<QualityPreset>,
+    taa: TemporalAa,
     loading_shots: Option<PathBuf>,
     mobile: bool,
     dpr: f32,
@@ -149,6 +153,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
         skip_title: false,
         mute: false,
         render: None,
+        taa: TemporalAa::default(),
         loading_shots: None,
         mobile: false,
         dpr: 1.0,
@@ -206,6 +211,12 @@ fn parse_args() -> BuildResult<Option<Args>> {
                     })?),
                 };
             }
+            "--taa" => {
+                let text = value()?;
+                args.taa = TemporalAa::parse(&text).ok_or_else(|| {
+                    format!("--taa expects off, native or upscaled, not '{text}'")
+                })?;
+            }
             "-h" | "--help" => {
                 print!("{HELP}");
                 return Ok(None);
@@ -230,6 +241,11 @@ fn main() -> BuildResult<()> {
         return Ok(());
     };
     let max_texels = args.mobile.then_some(assets::shrink::MOBILE_TEXELS);
+    // Captures draw the full look unless asked for a preset.
+    let capture_quality =
+        quality::Quality::fixed(args.render.unwrap_or(QualityPreset::High)).with_temporal(args.taa);
+    let capture = capture_quality.rendering();
+    let window_quality = quality::Quality::chosen(args.render).with_temporal(args.taa);
     match &args.mode {
         RunMode::ExportWeb(dir) => return app::export::export_web(dir),
         RunMode::Icons(dir) => return app::icons::write(dir),
@@ -242,6 +258,7 @@ fn main() -> BuildResult<()> {
                 },
                 mute: args.mute,
                 quality: args.render,
+                taa: args.taa,
                 max_texels,
                 home_hint: false,
             };
@@ -265,7 +282,7 @@ fn main() -> BuildResult<()> {
             Some(link) => (World::load_ride(&options, link)?, vec![link]),
             None => (World::load(&options)?, (0..links::LINKS.len()).collect()),
         };
-        return app::seams::measure(world, &rides, Some(out), args.size).map(|_| ());
+        return app::seams::measure(world, &rides, Some(out), args.size, capture).map(|_| ());
     }
     let world = World::load(&options)?;
     let route = match (args.zone, args.link) {
@@ -275,11 +292,13 @@ fn main() -> BuildResult<()> {
     };
     match args.mode {
         RunMode::Playthrough(out) if args.hud => {
-            app::hud_capture::playthrough(world, route, &out, args.size)
+            app::hud_capture::playthrough(world, route, &out, args.size, capture_quality)
         }
-        RunMode::Playthrough(out) => app::capture::playthrough(world, route, &out, args.size),
+        RunMode::Playthrough(out) => {
+            app::capture::playthrough(world, route, &out, args.size, capture)
+        }
         RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size, args.dpr),
-        RunMode::Shots(out) => app::capture::shots(world, &out, args.size),
+        RunMode::Shots(out) => app::capture::shots(world, &out, args.size, capture),
         RunMode::Seams(_) | RunMode::ExportWeb(_) | RunMode::Icons(_) | RunMode::Site(_) => Ok(()),
         RunMode::Window => {
             let game = match route {
@@ -294,7 +313,7 @@ fn main() -> BuildResult<()> {
                 game.with_title()
             };
             let shell = app::shell::Shell::play(game, args.size, args.auto_quit)
-                .with_quality(quality::Quality::chosen(args.render));
+                .with_quality(window_quality);
             app::window::run(shell, args.vsync, args.mute)
         }
     }

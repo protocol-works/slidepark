@@ -23,8 +23,8 @@ use crate::hud::model::{
 };
 use crate::hud_state::{HudState, Phase, ZONE_COUNT};
 use crate::look;
-use crate::quality::{DeviceProfile, Quality, QualityMode, QualityPreset};
-use crate::render::FrameView;
+use crate::quality::{DeviceProfile, Quality, QualityMode, QualityPreset, TemporalAa};
+use crate::render::{CutWatch, FrameView};
 use crate::zone::BuildResult;
 
 /// The effect slot the 3D view is drawn in.
@@ -112,6 +112,8 @@ pub struct Meter {
     pub render: RenderStats,
     /// Pixel size the 3D view was last rendered at.
     pub render_size: (u32, u32),
+    /// Pixel size of the 3D view on screen, which TAA rebuilds while it upscales.
+    pub view_size: (u32, u32),
     /// 3D frames drawn since the window opened.
     pub frames: u32,
     /// Frames per second over the last sampling period.
@@ -204,6 +206,8 @@ pub struct Shell {
     keep_awake: bool,
     /// Render quality: presets, the detected device and the governor.
     pub quality: Quality,
+    /// The last frame drawn, to see cuts by.
+    pub cut_watch: Cell<CutWatch>,
 }
 
 impl Shell {
@@ -303,6 +307,7 @@ impl Shell {
             touch_seeded: false,
             keep_awake: false,
             quality: Quality::default(),
+            cut_watch: Cell::new(CutWatch::default()),
             accumulator: 0.0,
             elapsed: 0.0,
             viewport: [budget.0 as f32, budget.1 as f32],
@@ -347,6 +352,11 @@ impl Shell {
     /// Picks a render quality preset, or automatic for `None`, from the pause panel.
     pub fn choose_quality(&mut self, preset: Option<QualityPreset>) {
         self.quality.choose(preset);
+    }
+
+    /// Sets how edges are smoothed, from the pause panel's switches.
+    pub fn set_temporal(&mut self, temporal: TemporalAa) {
+        self.quality.set_temporal(temporal);
     }
 
     /// Closes the pause panel.
@@ -430,15 +440,17 @@ impl Shell {
                 post: look::for_frame(loaded.zone.post, 1.0, self.meter.frames),
                 slot: crate::game::slot(crate::game::Stage::Zone(zone)),
                 next: None,
+                cut: 0,
             });
         }
         self.game().view(aspect)
     }
 
-    /// Records a drawn 3D frame.
-    pub fn frame_drawn(&mut self, stats: RenderStats, size: (u32, u32)) {
+    /// Records a drawn 3D frame, rendered at `size` pixels for a view `view` pixels large.
+    pub fn frame_drawn(&mut self, stats: RenderStats, size: (u32, u32), view: (u32, u32)) {
         self.meter.render = stats;
         self.meter.render_size = size;
+        self.meter.view_size = view;
         self.meter.frames = self.meter.frames.wrapping_add(1);
     }
 
@@ -539,6 +551,8 @@ impl Shell {
                     .map(DeviceProfile::summary)
                     .unwrap_or_default(),
                 render: self.meter.render_size,
+                temporal: self.quality.temporal(),
+                upscaled_to: self.meter.view_size,
             };
             if quality != self.model.quality {
                 self.model.quality = quality;

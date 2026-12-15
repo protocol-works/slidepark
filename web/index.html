@@ -167,7 +167,7 @@ function wantsHomeScreenHint(touchMac) {
 
 // What the game picks its starting render quality from (`src/quality.rs`): the kind of device
 // and GPU, as far as a browser tells. `?quality=low|balanced|high|auto` in the address overrides
-// the pick.
+// the pick, and `?taa=off|native|upscaled` the temporal anti-aliasing.
 function describeDevice(adapter) {
     const info = adapter.info ?? {};
     const uaMobile = navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -186,6 +186,7 @@ function describeDevice(adapter) {
         model: info.device || info.architecture || '',
         software: Boolean(info.isFallbackAdapter ?? adapter.isFallbackAdapter),
         quality: new URLSearchParams(location.search).get('quality') ?? '',
+        taa: new URLSearchParams(location.search).get('taa') ?? '',
     };
 }
 

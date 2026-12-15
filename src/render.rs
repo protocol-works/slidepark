@@ -4,9 +4,10 @@
 use std::path::Path;
 
 use relic::prelude::*;
-use relic::render::{EmbeddedViewport, RenderStats};
+use relic::render::{EmbeddedViewport, OffscreenTarget, RenderStats};
 use relic::wgpu;
 
+use crate::quality::Rendering;
 use crate::zone::BuildResult;
 
 /// What to draw for one frame.
@@ -22,26 +23,81 @@ pub struct FrameView<'a> {
     /// while another scene is on screen.
     pub slot: usize,
     /// The slot of the scene that will be on screen next, if a change is coming: its render
-    /// targets are made ready ahead of the change.
+    /// targets are kept ready across the change.
     pub next: Option<usize>,
+    /// The game's count of cuts so far ([`crate::game::Game::cuts`]): when it moves on, the
+    /// point of view jumped and nothing of the frames before may be blended into this one.
+    pub cut: u32,
 }
 
-/// Draws [`FrameView`]s. Every scene is drawn by a viewport of its own, so that what it needs
-/// on the GPU is uploaded once (see [`Self::warm`]) and is still there when the scene comes
-/// back on screen: a change of scene costs nothing. Only the scene on screen and the one
-/// about to follow it hold render targets.
+/// Notices the cuts that TAA's own check, which compares cameras, cannot see: another scene
+/// on screen (a change of scene inside a slide keeps the camera where it was) or the game's
+/// cut counter moving on. Pure, so the window and the headless renderer share it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CutWatch {
+    last: Option<(usize, u32)>,
+}
+
+impl CutWatch {
+    /// Records the frame about to be drawn from `slot` at the game's `cut` count. Returns
+    /// whether it does not continue the frame recorded before, so its TAA history must go.
+    pub fn cut(&mut self, slot: usize, cut: u32) -> bool {
+        let now = Some((slot, cut));
+        let cut = self.last.is_some_and(|last| Some(last) != now);
+        self.last = now;
+        cut
+    }
+}
+
+/// How a frame relates to the ones drawn before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Draw {
+    /// The next frame of a sequence, as the window draws it: TAA carries on from the frame
+    /// before unless [`CutWatch`] sees a cut.
+    Live,
+    /// A picture on its own: TAA starts over and runs its whole jitter sequence on this still
+    /// view, so the same view always gives the same picture.
+    Fresh,
+    /// [`Self::Fresh`], for a look at a view beside the sequence (another scene from the same
+    /// eye, to compare): the sequence carries on afterwards as if it had not been drawn.
+    Aside,
+}
+
+/// Size of a `size` frame rendered at `scale` on each axis, at least one pixel.
+pub fn scaled(size: (u32, u32), scale: f32) -> (u32, u32) {
+    let side = |n: u32| ((n as f32 * scale).round() as u32).max(1);
+    (side(size.0), side(size.1))
+}
+
+/// Draws [`FrameView`]s for the headless captures, as the window would at the same
+/// [`Rendering`]. Every scene is drawn by a viewport of its own, so that what it needs on the
+/// GPU is uploaded once and is still there when the scene comes back on screen. Only the
+/// scene on screen and the one about to follow it hold render targets.
 pub struct FrameRenderer {
     viewports: Vec<Option<EmbeddedViewport>>,
     /// The slot drawn last.
     current: usize,
+    rendering: Rendering,
+    watch: CutWatch,
+    /// The full-size picture, when the scene renders smaller and is stretched to it.
+    output: Option<OffscreenTarget>,
+    /// The size the last frame was asked for.
+    size: (u32, u32),
+    /// The next live frame does not follow the last one drawn.
+    broken: bool,
 }
 
 impl FrameRenderer {
-    /// A renderer on `device` with the default 4x MSAA scene target.
-    pub fn new(_device: &wgpu::Device) -> Self {
+    /// A renderer drawing with `rendering`.
+    pub fn new(rendering: Rendering) -> Self {
         Self {
             viewports: Vec::new(),
             current: 0,
+            rendering,
+            watch: CutWatch::default(),
+            output: None,
+            size: (1, 1),
+            broken: false,
         }
     }
 
@@ -49,26 +105,35 @@ impl FrameRenderer {
         if self.viewports.len() <= slot {
             self.viewports.resize_with(slot + 1, || None);
         }
+        let formats = TargetFormats {
+            samples: self.rendering.samples(),
+            ..TargetFormats::default()
+        };
         self.viewports[slot].get_or_insert_with(|| {
-            EmbeddedViewport::with_formats_and_post(
-                device,
-                TargetFormats::default(),
-                Some(crate::look::base()),
-            )
+            EmbeddedViewport::with_formats_and_post(device, formats, Some(crate::look::base()))
         })
     }
 
-    /// Records the frame into `encoder`. The result waits in the viewport's own target until
-    /// [`Self::blit`] or [`Self::read_rgba`].
-    pub fn encode(
+    /// Whether the last frame rendered below its size and must be stretched to it.
+    fn stretched(&self) -> bool {
+        let post = self
+            .viewports
+            .get(self.current)
+            .and_then(Option::as_ref)
+            .and_then(EmbeddedViewport::post_processing);
+        self.rendering.render_scale() < 1.0 && !post.is_some_and(|p| p.taa.upscales())
+    }
+
+    /// Readies `view`'s viewport for a frame at `size` drawn as `draw`: post-processing,
+    /// scale, and its TAA history dropped on a cut or for a fresh picture. Returns the size to
+    /// encode at.
+    fn prepare(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
         view: &FrameView<'_>,
         size: (u32, u32),
-        destination: wgpu::TextureFormat,
-    ) {
+        draw: Draw,
+    ) -> (u32, u32) {
         // Targets are kept for this scene and the next one only.
         for (slot, viewport) in self.viewports.iter_mut().enumerate() {
             if let Some(viewport) = viewport
@@ -79,26 +144,80 @@ impl FrameRenderer {
                 viewport.release_targets();
             }
         }
-        if let Some(next) = view.next.filter(|next| *next != view.slot) {
-            let viewport = self.viewport(device, next);
-            if !viewport.has_targets() {
-                viewport.ensure_target(device, size.0, size.1);
-                viewport.prepare_blit(device, destination);
+        let cut = match draw {
+            Draw::Aside => true,
+            Draw::Live | Draw::Fresh => {
+                let cut = self.watch.cut(view.slot, view.cut) || self.broken;
+                self.broken = false;
+                cut || draw == Draw::Fresh
             }
-        }
+        };
+        let post = self.rendering.post(view.post);
+        let scale = self.rendering.render_scale();
         self.current = view.slot;
+        self.size = size;
         let viewport = self.viewport(device, view.slot);
-        viewport.set_post_processing(Some(view.post));
+        viewport.set_post_processing(Some(post));
+        if cut {
+            viewport.reset_taa_history();
+        }
+        if post.taa.upscales() && scale < 1.0 {
+            // TAA rebuilds the full size from the smaller frames.
+            viewport.set_render_scale(scale);
+            size
+        } else {
+            viewport.set_render_scale(1.0);
+            scaled(size, scale)
+        }
+    }
+
+    /// The next live frame does not follow the last one drawn (frames were skipped): it
+    /// starts TAA over, as a cut does.
+    pub fn break_sequence(&mut self) {
+        self.broken = true;
+    }
+
+    /// Draws `view` at `size` as `draw` says and submits it.
+    pub fn draw(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        view: &FrameView<'_>,
+        size: (u32, u32),
+        draw: Draw,
+    ) {
+        let encode_size = self.prepare(device, view, size, draw);
+        let settle = draw != Draw::Live;
+        let viewport = self.viewport(device, view.slot);
+        let mut frames = 0;
+        while settle && viewport.taa_settling() && frames < relic::render::MAX_TAA_SETTLE_FRAMES {
+            Self::submit(device, queue, viewport, view, encode_size);
+            frames += 1;
+        }
+        Self::submit(device, queue, viewport, view, encode_size);
+    }
+
+    fn submit(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        viewport: &mut EmbeddedViewport,
+        view: &FrameView<'_>,
+        size: (u32, u32),
+    ) {
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("slidepark-frame"),
+        });
         viewport.encode_frame(
             device,
             queue,
-            encoder,
+            &mut encoder,
             view.scene,
             &view.camera,
             size.0,
             size.1,
-            destination,
+            relic::render::DEFAULT_COLOR_FORMAT,
         );
+        queue.submit([encoder.finish()]);
     }
 
     /// Draws `view` once at a small size and throws the picture away, so that everything it
@@ -109,34 +228,59 @@ impl FrameRenderer {
         reason = "the Rune window does not warm scenes yet: it draws through the bridge's single viewport"
     )]
     pub fn warm(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, view: &FrameView<'_>) {
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("slidepark-warm"),
-        });
-        let viewport = self.viewport(device, view.slot);
-        viewport.set_post_processing(Some(view.post));
-        viewport.encode_frame(
-            device,
-            queue,
-            &mut encoder,
-            view.scene,
-            &view.camera,
-            160,
-            90,
-            relic::render::DEFAULT_COLOR_FORMAT,
-        );
-        queue.submit([encoder.finish()]);
-        viewport.release_targets();
+        self.draw(device, queue, view, (160, 90), Draw::Aside);
+        if let Some(viewport) = self.viewports.get_mut(view.slot).and_then(Option::as_mut) {
+            viewport.release_targets();
+        }
     }
 
-    /// The last encoded and submitted frame as sRGB RGBA8 rows, top first.
-    pub fn read_rgba(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> BuildResult<Vec<u8>> {
-        let target = self
+    /// The last drawn frame at the size it was asked for, as sRGB RGBA8 rows, top first. A
+    /// frame rendered smaller is stretched as the window stretches it.
+    pub fn read_rgba(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> BuildResult<Vec<u8>> {
+        let format = relic::render::DEFAULT_COLOR_FORMAT;
+        let stretched = self.stretched();
+        let (w, h) = self.size;
+        let viewport = self
             .viewports
-            .get(self.current)
-            .and_then(Option::as_ref)
-            .and_then(EmbeddedViewport::target)
+            .get_mut(self.current)
+            .and_then(Option::as_mut)
+            .filter(|v| v.target().is_some())
             .ok_or("no frame has been rendered yet")?;
-        Ok(target.read_rgba(device, queue)?)
+        if !stretched {
+            let target = viewport.target().ok_or("no frame has been rendered yet")?;
+            return Ok(target.read_rgba(device, queue)?);
+        }
+        viewport.prepare_blit(device, format);
+        let output = match &mut self.output {
+            Some(output) => {
+                output.ensure_color_only(device, w, h, format);
+                output
+            }
+            None => self
+                .output
+                .insert(OffscreenTarget::new_color_only(device, w, h, format)),
+        };
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("slidepark-stretch"),
+        });
+        {
+            let mut pass = output.begin(&mut encoder, wgpu::Color::BLACK);
+            let (fw, fh) = (w as f32, h as f32);
+            viewport.blit(
+                queue,
+                &mut pass,
+                [0.0, 0.0, fw, fh],
+                [fw, fh],
+                format,
+                false,
+            );
+        }
+        queue.submit([encoder.finish()]);
+        Ok(output.read_rgba(device, queue)?)
     }
 
     /// Statistics of the last frame.
@@ -158,13 +302,12 @@ pub struct Headless {
 }
 
 impl Headless {
-    /// Creates the device. Fails when the machine has no usable GPU.
-    pub fn new(width: u32, height: u32) -> BuildResult<Self> {
+    /// Creates the device, drawing with `rendering`. Fails when the machine has no usable GPU.
+    pub fn new(width: u32, height: u32, rendering: Rendering) -> BuildResult<Self> {
         let gpu = GpuContext::headless()?;
-        let renderer = FrameRenderer::new(&gpu.device);
         Ok(Self {
             gpu,
-            renderer,
+            renderer: FrameRenderer::new(rendering),
             width: width.max(1),
             height: height.max(1),
         })
@@ -185,27 +328,43 @@ impl Headless {
         self.width as f32 / self.height as f32
     }
 
-    /// Renders `view` and returns it as sRGB RGBA8.
+    /// Renders `view` as a fresh, settled frame and returns it as sRGB RGBA8: the same view
+    /// always gives the same picture, whatever was drawn before.
     pub fn capture(&mut self, view: &FrameView<'_>) -> BuildResult<Vec<u8>> {
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("slidepark-capture"),
-            });
-        self.renderer.encode(
-            &self.gpu.device,
-            &self.gpu.queue,
-            &mut encoder,
-            view,
-            (self.width, self.height),
-            relic::render::DEFAULT_COLOR_FORMAT,
-        );
-        self.gpu.queue.submit([encoder.finish()]);
-        self.renderer.read_rgba(&self.gpu.device, &self.gpu.queue)
+        self.capture_as(view, Draw::Fresh)
     }
 
-    /// Renders `view` and writes it to `path` as a PNG.
+    /// Renders `view` drawn as `draw` and returns it as sRGB RGBA8.
+    pub fn capture_as(&mut self, view: &FrameView<'_>, draw: Draw) -> BuildResult<Vec<u8>> {
+        let size = (self.width, self.height);
+        let gpu = &self.gpu;
+        self.renderer
+            .draw(&gpu.device, &gpu.queue, view, size, draw);
+        self.renderer.read_rgba(&gpu.device, &gpu.queue)
+    }
+
+    /// The next frame captured live does not follow the last one (frames were skipped).
+    pub fn break_sequence(&mut self) {
+        self.renderer.break_sequence();
+    }
+
+    /// Renders `view` as the next frame of a sequence, without reading it back: for
+    /// measuring, with [`Self::finish`].
+    #[cfg(test)]
+    pub fn draw_live(&mut self, view: &FrameView<'_>) {
+        let size = (self.width, self.height);
+        let gpu = &self.gpu;
+        self.renderer
+            .draw(&gpu.device, &gpu.queue, view, size, Draw::Live);
+    }
+
+    /// Waits until the GPU has finished every frame submitted.
+    #[cfg(test)]
+    pub fn finish(&self) {
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+
+    /// Renders `view` as a fresh, settled frame and writes it to `path` as a PNG.
     pub fn capture_to(&mut self, view: &FrameView<'_>, path: &Path) -> BuildResult<()> {
         let rgba = self.capture(view)?;
         write_png(path, self.width, self.height, &rgba)
@@ -230,4 +389,111 @@ pub fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> BuildResu
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header()?.write_image_data(rgba)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bake::BakeQuality;
+    use crate::game::Game;
+    use crate::input::Input;
+    use crate::quality::{QualityPreset, TemporalAa};
+    use crate::world::{LoadOptions, World};
+
+    #[test]
+    fn a_new_scene_or_a_jump_is_a_cut_and_the_next_frame_is_not() {
+        let mut watch = CutWatch::default();
+        // The first frame has no history to drop.
+        assert!(!watch.cut(0, 0));
+        assert!(!watch.cut(0, 0));
+        // Another scene on screen (a change of scene inside a slide) ...
+        assert!(watch.cut(1, 0));
+        assert!(!watch.cut(1, 0));
+        // ... or the game's own count of jumps moving on.
+        assert!(watch.cut(1, 1));
+        assert!(!watch.cut(1, 1));
+        assert!(watch.cut(0, 1));
+    }
+
+    #[test]
+    fn frames_scale_by_side_and_never_vanish() {
+        assert_eq!(scaled((1600, 900), 0.5), (800, 450));
+        assert_eq!(scaled((1600, 900), 0.67), (1072, 603));
+        assert_eq!(scaled((3, 1), 0.1), (1, 1));
+    }
+
+    fn world() -> World {
+        World::load(&LoadOptions {
+            quality: BakeQuality::Off,
+            cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+            only_zone: Some(0),
+            only_link: None,
+            ..LoadOptions::default()
+        })
+        .expect("the observatory builds")
+    }
+
+    /// A jump of the point of view inside a scene moves the cut count on, so the renderer
+    /// drops TAA's history; walking does not.
+    #[test]
+    fn restarts_count_as_cuts_and_walking_does_not() {
+        let mut game = Game::start_in_zone(world(), 0).expect("starts");
+        let cut = |game: &Game| game.view(16.0 / 9.0).expect("a view").cut;
+        let walk = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        for _ in 0..30 {
+            game.step(1.0 / 60.0, &walk);
+        }
+        assert_eq!(cut(&game), 0);
+        game.step(
+            1.0 / 60.0,
+            &Input {
+                restart: true,
+                ..Input::default()
+            },
+        );
+        assert_eq!(cut(&game), 1);
+    }
+
+    /// A cut leaves nothing of the frames before it: after a long look at the observatory,
+    /// another scene from the same eye (as a change of scene inside a slide shows it) is the
+    /// same as that scene drawn with no history at all. Needs a GPU; skipped without one.
+    #[test]
+    fn nothing_of_the_old_scene_survives_a_cut() {
+        let rendering = Rendering::of(QualityPreset::High, TemporalAa::Native);
+        let Ok(mut headless) = Headless::new(160, 90, rendering) else {
+            eprintln!("no GPU: TAA is not checked");
+            return;
+        };
+        let mut game = Game::start_in_zone(world(), 0).expect("starts");
+        game.prepare_frame();
+        let zone = &game.world.zone(0).expect("loaded").zone;
+        let empty = Scene::new();
+        let camera = crate::game::shot_camera(&zone.shots[0], headless.aspect());
+        let view = |scene, cut| FrameView {
+            scene,
+            camera,
+            post: zone.post,
+            slot: 0,
+            next: None,
+            cut,
+        };
+        let alone = Headless::new(160, 90, rendering)
+            .and_then(|mut fresh| fresh.capture_as(&view(&empty, 0), Draw::Live))
+            .expect("drawn");
+        let mut after = |cut| {
+            for _ in 0..40 {
+                headless
+                    .capture_as(&view(&zone.scene, cut), Draw::Live)
+                    .expect("drawn");
+            }
+            headless
+                .capture_as(&view(&empty, cut + 1), Draw::Live)
+                .expect("drawn")
+        };
+        let d = crate::app::seams::difference(&alone, &after(0));
+        assert!(d.max <= 2, "the old scene shows through the cut: {d:?}");
+    }
 }

@@ -18,7 +18,7 @@ use crate::app::controls::{GameKey, PadHeld};
 use crate::app::shell::Shell;
 use crate::app::stick;
 use crate::hud::model::Device;
-use crate::hud::overlay::{QUALITY_CHOICES, QUALITY_KEYS};
+use crate::hud::overlay::{QUALITY_CHOICES, QUALITY_KEYS, TEMPORAL_KEYS, TEMPORAL_TOGGLES};
 
 /// The buttons the game reads, as bits of [`PadState::buttons`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,30 +181,33 @@ const PAUSE_BUTTONS: &[&str] = if cfg!(target_arch = "wasm32") {
 };
 
 /// Where a D-pad `step` moves the pause panel's focus from `focused`: left and right along a
-/// row, up and down between the quality buttons and the lower `buttons`. Nothing focused
-/// starts on Resume, the last of `buttons`.
+/// row, up and down between the rows: the quality buttons, the temporal switches and the lower
+/// `buttons`. Going down lands on the button below a row's left part, going up on the one
+/// above its right part. Nothing focused starts on Resume, the last of `buttons`.
 fn pause_focus(focused: Option<&str>, step: Step, buttons: &[&'static str]) -> &'static str {
-    let resume = buttons[buttons.len() - 1];
-    let along = |row: &[&'static str], i: usize, right: bool| {
-        let i = if right {
-            (i + 1).min(row.len() - 1)
-        } else {
-            i.saturating_sub(1)
-        };
-        row[i]
+    let rows: [&[&'static str]; 3] = [&QUALITY_KEYS, &TEMPORAL_KEYS, buttons];
+    let Some((r, i)) = rows.iter().enumerate().find_map(|(r, row)| {
+        row.iter()
+            .position(|key| Some(*key) == focused)
+            .map(|i| (r, i))
+    }) else {
+        return buttons[buttons.len() - 1];
     };
-    let quality = QUALITY_KEYS.iter().position(|key| Some(*key) == focused);
-    let lower = buttons.iter().position(|key| Some(*key) == focused);
-    match (quality, lower, step) {
-        (Some(i), _, Step::Left | Step::Right) => along(&QUALITY_KEYS, i, step == Step::Right),
-        (Some(i), _, Step::Down) => {
-            buttons[(i * buttons.len() / QUALITY_KEYS.len()).min(buttons.len() - 1)]
+    let row = rows[r];
+    match step {
+        Step::Left => row[i.saturating_sub(1)],
+        Step::Right => row[(i + 1).min(row.len() - 1)],
+        Step::Down => match rows.get(r + 1) {
+            Some(below) => below[(i * below.len() / row.len()).min(below.len() - 1)],
+            None => row[i],
+        },
+        Step::Up => {
+            if r == 0 {
+                return row[i];
+            }
+            let above = rows[r - 1];
+            above[((i + 1) * above.len() / row.len()).clamp(1, above.len()) - 1]
         }
-        (Some(i), _, Step::Up) => QUALITY_KEYS[i],
-        (_, Some(i), Step::Left | Step::Right) => along(buttons, i, step == Step::Right),
-        (_, Some(i), Step::Up) => QUALITY_KEYS[(i + 1) * QUALITY_KEYS.len() / buttons.len() - 1],
-        (_, Some(i), Step::Down) => buttons[i],
-        (None, None, _) => resume,
     }
 }
 
@@ -247,8 +250,11 @@ pub fn poll(s: &mut Shell, tx: &mut Tx) {
         } else if pressed(PadButton::A) {
             let focused = tx.focused();
             let quality = QUALITY_KEYS.iter().position(|key| Some(*key) == focused);
+            let temporal = TEMPORAL_KEYS.iter().position(|key| Some(*key) == focused);
             if let Some(i) = quality {
                 s.choose_quality(QUALITY_CHOICES[i]);
+            } else if let Some(i) = temporal {
+                s.set_temporal(TEMPORAL_TOGGLES[i](s.quality.temporal()));
             } else if focused == Some("pause-quit") {
                 tx.quit();
             } else {
@@ -317,21 +323,35 @@ mod tests {
         assert_eq!(walk(None, Step::Up), "pause-resume");
         assert_eq!(walk(Some("pause-resume"), Step::Left), "pause-quit");
         assert_eq!(walk(Some("pause-quit"), Step::Left), "pause-quit");
-        assert_eq!(walk(Some("pause-resume"), Step::Up), "quality-auto");
-        assert_eq!(walk(Some("pause-quit"), Step::Up), "quality-balanced");
+        assert_eq!(walk(Some("pause-resume"), Step::Down), "pause-resume");
+        // Up from the lower buttons to the temporal switches, and on to the presets.
+        assert_eq!(walk(Some("pause-resume"), Step::Up), "quality-upscaling");
+        assert_eq!(walk(Some("pause-quit"), Step::Up), "quality-taa");
+        assert_eq!(walk(Some("quality-upscaling"), Step::Up), "quality-auto");
+        assert_eq!(walk(Some("quality-taa"), Step::Up), "quality-balanced");
+        assert_eq!(walk(Some("quality-auto"), Step::Up), "quality-auto");
         assert_eq!(walk(Some("quality-auto"), Step::Right), "quality-auto");
         assert_eq!(walk(Some("quality-balanced"), Step::Left), "quality-low");
-        assert_eq!(walk(Some("quality-low"), Step::Down), "pause-quit");
-        assert_eq!(walk(Some("quality-high"), Step::Down), "pause-resume");
+        assert_eq!(walk(Some("quality-taa"), Step::Right), "quality-upscaling");
+        assert_eq!(
+            walk(Some("quality-upscaling"), Step::Right),
+            "quality-upscaling"
+        );
+        // Down from the presets to the switches, and on to the lower buttons.
+        assert_eq!(walk(Some("quality-low"), Step::Down), "quality-taa");
+        assert_eq!(walk(Some("quality-balanced"), Step::Down), "quality-taa");
+        assert_eq!(walk(Some("quality-high"), Step::Down), "quality-upscaling");
+        assert_eq!(walk(Some("quality-taa"), Step::Down), "pause-quit");
+        assert_eq!(walk(Some("quality-upscaling"), Step::Down), "pause-resume");
         // The browser's panel has no Quit.
         let web = &["pause-resume"];
         assert_eq!(
-            pause_focus(Some("quality-low"), Step::Down, web),
+            pause_focus(Some("quality-taa"), Step::Down, web),
             "pause-resume"
         );
         assert_eq!(
             pause_focus(Some("pause-resume"), Step::Up, web),
-            "quality-auto"
+            "quality-upscaling"
         );
     }
 

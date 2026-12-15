@@ -4,10 +4,13 @@
 //! Everything here is plain data and pure functions. The shell applies the settings to the
 //! viewport pool and to each frame's post-processing; [`host_hints`] is the only part that
 //! reads the platform. Headless captures and tests use [`Quality::default`], the full look,
-//! so screenshots never depend on the machine.
+//! unless asked for a preset, so screenshots never depend on the machine.
 
 use relic::prelude::PostProcessConfig;
 use relic::wgpu;
+
+mod temporal;
+pub use temporal::{Rendering, TemporalAa};
 
 /// A named set of [`QualitySettings`], from cheapest to the full look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +57,7 @@ impl QualityPreset {
         match self {
             Self::Low => QualitySettings {
                 render_scale: 0.6,
+                upscaled_scale: 0.5,
                 msaa: false,
                 bloom: false,
                 ssao: false,
@@ -64,6 +68,7 @@ impl QualityPreset {
             },
             Self::Balanced => QualitySettings {
                 render_scale: 0.8,
+                upscaled_scale: 0.67,
                 msaa: false,
                 bloom: true,
                 ssao: true,
@@ -74,6 +79,7 @@ impl QualityPreset {
             },
             Self::High => QualitySettings {
                 render_scale: 1.0,
+                upscaled_scale: 1.0,
                 msaa: true,
                 bloom: true,
                 ssao: true,
@@ -87,13 +93,18 @@ impl QualityPreset {
 }
 
 /// What the quality presets switch. The post effects mask what a scene asks for: an effect
-/// draws when both the scene and these settings have it on. Tone mapping, SMAA, film grain
-/// and the vignette are the park's look rather than a cost, so no preset touches them.
+/// draws when both the scene and these settings have it on. Tone mapping, film grain and the
+/// vignette are the park's look rather than a cost, so no preset touches them; how edges are
+/// smoothed is the player's [`TemporalAa`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QualitySettings {
-    /// Fraction of the scene's pixel budget it renders at, on each axis.
+    /// Fraction of the scene's pixel budget it renders at, on each axis, stretched to the view.
     pub render_scale: f32,
-    /// 4x MSAA on the scene pass (SMAA smooths edges either way).
+    /// The render scale while TAA upscales: lower than [`Self::render_scale`], since the
+    /// resolve rebuilds the full resolution from the jittered frames instead of stretching.
+    pub upscaled_scale: f32,
+    /// 4x MSAA on the scene pass while TAA is off (SMAA smooths edges either way). TAA
+    /// resolves the edges itself, so with it on the scene pass is drawn once per pixel.
     pub msaa: bool,
     /// Bloom around bright light.
     pub bloom: bool,
@@ -115,11 +126,6 @@ impl QualitySettings {
         QualityPreset::ALL
             .into_iter()
             .find(|preset| preset.settings() == *self)
-    }
-
-    /// MSAA samples for the viewport pool.
-    pub const fn samples(&self) -> u32 {
-        if self.msaa { 4 } else { 1 }
     }
 
     /// `post` with the effects these settings switch off removed.
@@ -343,11 +349,13 @@ pub enum QualityMode {
     Manual,
 }
 
-/// The window's quality state: the settings in force and how they were chosen.
+/// The window's quality state: the settings in force, how they were chosen, and the player's
+/// temporal anti-aliasing, which no preset change touches.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quality {
     mode: QualityMode,
     settings: QualitySettings,
+    temporal: TemporalAa,
     profile: Option<DeviceProfile>,
     governor: Governor,
 }
@@ -365,9 +373,17 @@ impl Quality {
         Self {
             mode: QualityMode::Manual,
             settings: preset.settings(),
+            temporal: TemporalAa::default(),
             profile: None,
             governor: Governor::default(),
         }
+    }
+
+    /// The same, drawn with `temporal`.
+    #[must_use]
+    pub fn with_temporal(mut self, temporal: TemporalAa) -> Self {
+        self.temporal = temporal;
+        self
     }
 
     /// `preset`, or automatic for `None`.
@@ -391,6 +407,24 @@ impl Quality {
     /// The settings in force.
     pub const fn settings(&self) -> &QualitySettings {
         &self.settings
+    }
+
+    /// How edges are smoothed.
+    pub const fn temporal(&self) -> TemporalAa {
+        self.temporal
+    }
+
+    /// Sets how edges are smoothed; the preset and the governor carry on as they were.
+    pub fn set_temporal(&mut self, temporal: TemporalAa) {
+        self.temporal = temporal;
+    }
+
+    /// What the next frame is drawn with.
+    pub const fn rendering(&self) -> Rendering {
+        Rendering {
+            settings: self.settings,
+            temporal: self.temporal,
+        }
     }
 
     /// The device, once detected.
@@ -523,6 +557,13 @@ pub fn host_choice() -> Option<Option<QualityPreset>> {
     QualityPreset::parse(&name).map(Some)
 }
 
+/// The temporal anti-aliasing the page's address asked for: `?taa=off|native|upscaled`.
+#[cfg(target_arch = "wasm32")]
+pub fn host_temporal() -> Option<TemporalAa> {
+    let name = device_field("taa").and_then(|v| v.as_string())?;
+    TemporalAa::parse(&name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -546,6 +587,28 @@ mod tests {
         for preset in QualityPreset::ALL {
             assert_eq!(preset.settings().preset(), Some(preset));
         }
+    }
+
+    #[test]
+    fn presets_and_the_governor_leave_the_temporal_choice_alone() {
+        let mut quality = Quality::auto().with_temporal(TemporalAa::Native);
+        quality.detect(DeviceProfile::classify(
+            wgpu::DeviceType::DiscreteGpu,
+            "Test GPU",
+            &hints(),
+        ));
+        let frames = u32::from(Governor::SETTLE + Governor::WINDOW);
+        for _ in 0..frames {
+            quality.observe_frame(1.0 / 20.0);
+        }
+        assert_eq!(quality.settings().preset(), Some(QualityPreset::Balanced));
+        assert_eq!(quality.temporal(), TemporalAa::Native);
+        quality.choose(Some(QualityPreset::Low));
+        assert_eq!(quality.temporal(), TemporalAa::Native);
+        quality.set_temporal(TemporalAa::Upscaled);
+        assert_eq!(quality.settings().preset(), Some(QualityPreset::Low));
+        assert_eq!(quality.label(), "Low");
+        assert_eq!(quality.rendering().render_scale(), 0.5);
     }
 
     #[test]
