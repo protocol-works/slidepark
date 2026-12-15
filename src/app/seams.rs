@@ -265,15 +265,6 @@ mod tests {
     /// Largest mean difference, in 8-bit levels, allowed between the two scenes of a change
     /// drawn from the same eye at the same instant.
     const SAME_MEAN: f32 = 0.3;
-    /// The same with TAA, settled on each side. The two scenes place the shared tube or door
-    /// at different world positions, up to 200 m from the origin, and Relic builds TAA's
-    /// reprojection in single precision: a still camera there reprojects its history up to a
-    /// tenth of a pixel off (480 x 270; at the depot, near the origin, a thousandth), so each
-    /// side's settled image is softened by an amount that depends on where its scene sits.
-    /// Measured: 0.12 to 0.72 with TAA where SMAA and MSAA give 0.03 to 0.12, the farther
-    /// scene the softer, while the share of pixels that differ, which a real seam raises, is
-    /// the same. Back to [`SAME_MEAN`] once Relic reprojects in double precision.
-    const TAA_SAME_MEAN: f32 = 1.0;
     /// Largest share of pixels allowed to differ by more than eight levels there.
     const SAME_CHANGED: f32 = 0.003;
 
@@ -282,10 +273,7 @@ mod tests {
     /// (TAA) and with TAA off. Needs a GPU; skipped without one.
     #[test]
     fn every_change_of_scene_shows_the_same_picture() {
-        for (temporal, same_mean) in [
-            (TemporalAa::default(), TAA_SAME_MEAN),
-            (TemporalAa::Off, SAME_MEAN),
-        ] {
+        for temporal in [TemporalAa::default(), TemporalAa::Off] {
             let rendering = Rendering::of(QualityPreset::High, temporal);
             if Headless::new(8, 8, rendering).is_err() {
                 eprintln!("no GPU: the seams are not measured");
@@ -308,7 +296,7 @@ mod tests {
                     .same_instant
                     .unwrap_or_else(|| panic!("{}: the two scenes were not compared", seam.name));
                 assert!(
-                    same.mean < same_mean && same.changed < SAME_CHANGED,
+                    same.mean < SAME_MEAN && same.changed < SAME_CHANGED,
                     "{} ({temporal:?}): the two scenes differ at the change: {same:?}",
                     seam.name
                 );
