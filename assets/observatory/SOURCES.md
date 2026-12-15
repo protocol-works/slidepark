@@ -1,0 +1,11 @@
+# Observatory assets
+
+Every file in this folder was made for this project; nothing is third-party. Only the files
+below have their sources recorded so far.
+
+- `ashlar_height.jpg`, `flags_height.jpg`, `floorwet_height.jpg`, `floordrip_height.jpg`: height
+  maps for parallax occlusion, derived from the matching `_normal.jpg` by
+  `scripts/height-from-normal.py <name>_normal.jpg <name>_height.jpg --half` (default
+  high-pass of 1/24 of the tile): the normals' slopes are integrated over the tile in the
+  frequency domain, the broad swell is removed, the result is stretched between its 1st and 99th
+  percentiles and halved. The game resamples them to the normal maps' size when it loads.

@@ -5,9 +5,11 @@ observatory	observatory/sheets.jpg
 observatory	observatory/books.jpg
 observatory	observatory/ashlar_albedo.jpg
 observatory	observatory/ashlar_normal.jpg
+observatory	observatory/ashlar_height.jpg
 observatory	observatory/ashlar_roughness.jpg
 observatory	observatory/flags_albedo.jpg
 observatory	observatory/flags_normal.jpg
+observatory	observatory/flags_height.jpg
 observatory	observatory/flags_roughness.jpg
 observatory	observatory/dome_albedo.jpg
 observatory	observatory/dome_normal.jpg
@@ -26,9 +28,11 @@ observatory	observatory/rust_normal.jpg
 observatory	observatory/rust_roughness.jpg
 observatory	observatory/floorwet_albedo.png
 observatory	observatory/floorwet_normal.jpg
+observatory	observatory/floorwet_height.jpg
 observatory	observatory/floorwet_roughness.jpg
 observatory	observatory/floordrip_albedo.png
 observatory	observatory/floordrip_normal.jpg
+observatory	observatory/floordrip_height.jpg
 observatory	observatory/floordrip_roughness.jpg
 observatory	observatory/domea_albedo.jpg
 observatory	observatory/domea_normal.jpg
