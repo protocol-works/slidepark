@@ -21,6 +21,7 @@
     reason = "a toolkit for the zone and link files; not every helper is used yet"
 )]
 
+pub mod detail;
 pub mod normal;
 pub mod shrink;
 pub mod uv;
@@ -31,6 +32,7 @@ use std::path::PathBuf;
 use relic::image::decode_image;
 use relic::prelude::*;
 
+use self::detail::{Grain, Surface};
 use crate::files::Files;
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -55,6 +57,10 @@ pub struct Assets {
     /// Loaded textures, with how many times each was halved to fit [`Self::max_texels`].
     textures: HashMap<(String, TexKind), (Texture2D, u32)>,
     derived: HashMap<(String, u32), Texture2D>,
+    /// Normal maps with the height in their alpha, by normal-map path or derived key.
+    relief: HashMap<String, Texture2D>,
+    /// Grain textures, drawn once.
+    grains: HashMap<Grain, Texture2D>,
     /// Most texels a texture keeps (on a phone or tablet); `None` keeps every texture whole.
     max_texels: Option<u32>,
 }
@@ -76,6 +82,8 @@ impl Assets {
             files,
             textures: HashMap::new(),
             derived: HashMap::new(),
+            relief: HashMap::new(),
+            grains: HashMap::new(),
             max_texels: None,
         }
     }
@@ -191,6 +199,20 @@ impl Assets {
         name: &str,
         tile_m: f32,
     ) -> BuildResult<StandardMaterial> {
+        self.material_with(scene, dir, name, tile_m, Surface::NONE)
+    }
+
+    /// [`Self::material`] with surface detail (see [`detail`]): `surface`'s grain over it and,
+    /// when it asks for relief, the set's `_height` map in the normal map's alpha for parallax.
+    /// A relief without a `_height` map is an error that names the path it looked for.
+    pub fn material_with(
+        &mut self,
+        scene: &mut Scene,
+        dir: &str,
+        name: &str,
+        tile_m: f32,
+        surface: Surface,
+    ) -> BuildResult<StandardMaterial> {
         let Some(albedo_rel) = self.find(dir, name, "_albedo") else {
             let wanted = self.files.describe(&format!("{dir}/{name}_albedo"));
             return Err(format!(
@@ -208,6 +230,11 @@ impl Assets {
             .with_albedo_map(register(scene, &albedo))
             .with_uv_scale(tile, tile);
         if let Some(normal) = self.normal_for(dir, name, 2.5)? {
+            let normal = if surface.wants_height() {
+                self.with_height(dir, name, normal)?
+            } else {
+                normal
+            };
             material = material.with_normal_map(register(scene, &normal));
         }
         if let Some(rel) = self.find(dir, name, "_roughness") {
@@ -228,7 +255,36 @@ impl Assets {
                 .with_emissive_map(register(scene, &map))
                 .with_emissive(1.0);
         }
-        Ok(material)
+        let grain = surface.grain.map(|(grain, ..)| self.grain(scene, grain));
+        Ok(surface.fit(material, grain))
+    }
+
+    /// The shared `grain` texture, registered with `scene`.
+    pub fn grain(&mut self, scene: &mut Scene, grain: Grain) -> TextureId {
+        let texture = self.grains.entry(grain).or_insert_with(|| grain.texture());
+        register(scene, texture)
+    }
+
+    /// `normal` with the set's `_height` map, stretched and resampled to fit, in its alpha.
+    fn with_height(&mut self, dir: &str, name: &str, normal: Texture2D) -> BuildResult<Texture2D> {
+        let Some(rel) = self.find(dir, name, "_height") else {
+            let wanted = self.files.describe(&format!("{dir}/{name}_height"));
+            return Err(format!(
+                "material '{name}': relief needs a height map at {wanted}.{{jpg,jpeg,png,webp}}"
+            )
+            .into());
+        };
+        let key = format!("{rel}#{}", normal.content_id());
+        if let Some(texture) = self.relief.get(&key) {
+            return Ok(texture.clone());
+        }
+        let height = self.texture(&rel, TexKind::Data)?;
+        let height = detail::height_for_alpha(&height, normal.width(), normal.height());
+        let packed = normal.with_height_in_alpha(&height).ok_or_else(|| {
+            format!("material '{name}': height {rel} does not fit its normal map")
+        })?;
+        self.relief.insert(key, packed.clone());
+        Ok(packed)
     }
 }
 
@@ -259,6 +315,18 @@ impl BuildCtx<'_> {
         tile_m: f32,
     ) -> BuildResult<StandardMaterial> {
         self.assets.material(scene, self.dir, name, tile_m)
+    }
+
+    /// [`Assets::material_with`] for this zone's own asset directory.
+    pub fn material_with(
+        &mut self,
+        scene: &mut Scene,
+        name: &str,
+        tile_m: f32,
+        surface: Surface,
+    ) -> BuildResult<StandardMaterial> {
+        self.assets
+            .material_with(scene, self.dir, name, tile_m, surface)
     }
 
     /// [`Assets::material`] for the directory shared by every zone, `assets/shared/`.
@@ -344,6 +412,60 @@ mod tests {
             .texture(a.albedo_map.expect("albedo"))
             .expect("registered");
         assert!(albedo.srgb() && albedo.anisotropy() == ANISOTROPY);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_relief_puts_the_height_in_the_normal_maps_alpha() {
+        let root = scratch("relief");
+        let mut assets = Assets::with_root(&root);
+        let mut scene = Scene::new();
+        let surface = Surface::grain(Grain::Stone, 0.5, 0.5, 0.5).with_relief(0.01);
+        let m = assets
+            .material_with(&mut scene, "set", "tile", 2.0, surface)
+            .expect("material");
+        let normal = scene
+            .texture(m.normal_map.expect("normal"))
+            .expect("registered");
+        let alphas: Vec<u8> = normal
+            .rgba()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[3])
+            .collect();
+        // The scratch height ramps along each row: stretched, it spans the whole range.
+        assert_eq!(alphas.iter().copied().max(), Some(255));
+        assert_eq!(alphas.iter().copied().min(), Some(0));
+        assert!(!normal.srgb());
+        assert!(m.parallax.is_some() && m.detail_map.is_some());
+        let grain = scene
+            .texture(m.detail_map.expect("detail").texture)
+            .expect("registered");
+        assert!(!grain.srgb());
+
+        // The plain material keeps an opaque normal map and no surface detail.
+        let plain = assets
+            .material(&mut scene, "set", "tile", 2.0)
+            .expect("material");
+        assert!(plain.parallax.is_none() && plain.detail_map.is_none());
+        let plain_normal = scene
+            .texture(plain.normal_map.expect("normal"))
+            .expect("registered");
+        assert!(
+            plain_normal
+                .rgba()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| p[3] == 255)
+        );
+
+        // A relief with no height map names what it looked for.
+        let err = assets
+            .material_with(&mut scene, "set", "none", 1.0, surface)
+            .expect_err("no albedo either");
+        assert!(err.to_string().contains("none_albedo"), "{err}");
         let _ = std::fs::remove_dir_all(root);
     }
 }
