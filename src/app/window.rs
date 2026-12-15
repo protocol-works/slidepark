@@ -72,7 +72,7 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         let profile = DeviceProfile::classify(info.device_type, &info.name, &hints);
         s.quality.detect(profile);
     }
-    let rendering = s.quality.rendering();
+    let rendering = s.quality.rendering((px_w, px_h), s.pixel_budget);
     let pixels = (px_w as f32 * px_h as f32).max(1.0);
     let budget = (s.pixel_budget as f32 / pixels).sqrt();
     let scale = (budget.min(1.0) * rendering.render_scale()).clamp(0.25, 1.0);

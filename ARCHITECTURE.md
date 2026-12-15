@@ -153,7 +153,11 @@ Edges are the player's choice (`TemporalAa`), which presets and the governor lea
 TAA upscaling (the default), Balanced renders at 67 % on each axis and Low at 50 %, and TAA
 rebuilds the full resolution from the jittered frames. TAA alone renders at 80 % and 60 % and
 stretches; with TAA off, SMAA smooths each frame and High adds 4x MSAA. TAA replaces SMAA and
-MSAA where it is on. Every scene shares the window's one viewport, so the window drops TAA's
+MSAA where it is on, and keeps less of its history while the view moves (`MOTION_FEEDBACK`), so
+a slide's walls do not smear. Upscaling rebuilds the display's full resolution, and the passes
+after it run there, so on a display over 1.5 times the pixel budget (a phone, a Retina laptop)
+the default gives way to TAA at the stretched scale, unless the player picked upscaling
+(`TemporalChoice`). Every scene shares the window's one viewport, so the window drops TAA's
 history when the scene on screen changes or the game's cut count moves on (a respawn, a
 restart): nothing of the old view blends into the new. Captures start TAA over and let it
 converge before each saved frame; `--seams` draws its frames in sequence, as the window does.

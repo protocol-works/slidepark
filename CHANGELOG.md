@@ -49,7 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   render at 67 % and 50 % and TAA rebuilds the full resolution, so they look sharper than the
   stretched 80 % and 60 % did, for less. A change of scene, a respawn or a restart starts TAA
   over, so nothing of the old view lingers, and captures let it settle before they are saved.
-  `--quality` now applies to captures too.
+  `--quality` now applies to captures too. On a display over 1.5 times the pixel budget, TAA
+  runs at the stretched scale instead of upscaling, unless upscaling was picked.
 
 ### Changed
 

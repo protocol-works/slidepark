@@ -21,7 +21,7 @@ use crate::bake::BakeQuality;
 use crate::files::Files;
 use crate::game::Game;
 use crate::look;
-use crate::quality::{Quality, QualityPreset, TemporalAa};
+use crate::quality::{Quality, QualityPreset, TemporalChoice};
 use crate::world::{Builder, LoadOptions, Part, World};
 
 /// Seconds the loading screen takes to fade off the title.
@@ -257,7 +257,7 @@ pub struct Start {
     /// Render quality: a preset, or `None` for automatic.
     pub quality: Option<QualityPreset>,
     /// Temporal anti-aliasing.
-    pub taa: TemporalAa,
+    pub taa: TemporalChoice,
     /// Halve textures over this many texels at load (a phone or tablet); `None` keeps them
     /// whole.
     pub max_texels: Option<u32>,

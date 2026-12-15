@@ -98,6 +98,42 @@ impl TemporalAa {
     }
 }
 
+/// How the temporal anti-aliasing was chosen: left to the game, or picked by the player (the
+/// pause panel's switches, `--taa`, the page's `?taa=`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TemporalChoice {
+    /// [`TemporalAa::Upscaled`], except on a display much denser than the pixel budget
+    /// ([`dense`]), where it runs as [`TemporalAa::Native`].
+    #[default]
+    Automatic,
+    /// Exactly this, whatever the display.
+    Picked(TemporalAa),
+}
+
+impl TemporalChoice {
+    /// The mode a view of `output` pixels draws with, under a budget of `budget` pixels.
+    pub const fn resolve(self, output: (u32, u32), budget: u32) -> TemporalAa {
+        match self {
+            Self::Picked(mode) => mode,
+            Self::Automatic if dense(output, budget) => TemporalAa::Native,
+            Self::Automatic => TemporalAa::Upscaled,
+        }
+    }
+}
+
+/// Whether a view of `output` pixels has more than one and a half times the `budget`'s.
+///
+/// TAA upscaling rebuilds the view's full resolution, and every pass after it (bloom, tone
+/// mapping, grain) runs at that resolution, while a stretched frame runs them within the
+/// budget. On a display that much denser than the budget (a phone, a Retina laptop) that
+/// costs more than upscaling saves: at 2560 x 1440 under a 1600 x 900 budget, Low upscaled
+/// took 7.1 ms a frame walking and 7.9 ms sliding, against 6.2 and 5.5 ms for TAA at the
+/// stretched scale; at 1920 x 1080 (1.44 times) the difference was 0.3 and 0.9 ms.
+pub const fn dense(output: (u32, u32), budget: u32) -> bool {
+    let pixels = output.0 as u64 * output.1 as u64;
+    pixels * 2 > budget as u64 * 3
+}
+
 /// What one frame is drawn with: a preset's settings under the player's [`TemporalAa`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rendering {
@@ -196,5 +232,29 @@ mod tests {
         assert_eq!(scale(QualityPreset::Low), 0.5);
         assert_eq!(scale(QualityPreset::Balanced), 0.67);
         assert_eq!(scale(QualityPreset::High), 1.0);
+    }
+
+    #[test]
+    fn upscaling_left_to_the_game_gives_way_on_a_dense_display() {
+        use TemporalAa::{Native, Off, Upscaled};
+        let budget = 1600 * 900;
+        // At the budget, or a little above it: upscaled.
+        for output in [(0, 0), (1280, 720), (1600, 900), (1920, 1080)] {
+            assert!(!dense(output, budget), "{output:?}");
+            assert_eq!(TemporalChoice::Automatic.resolve(output, budget), Upscaled);
+        }
+        // Over one and a half times the budget: TAA at the stretched scale.
+        for output in [(2560, 1440), (2532, 1170), (3840, 2160)] {
+            assert!(dense(output, budget), "{output:?}");
+            assert_eq!(TemporalChoice::Automatic.resolve(output, budget), Native);
+        }
+        assert!(!dense((1200, 1800), budget) && dense((1200, 1801), budget));
+        // A mode the player picked holds on any display.
+        for mode in [Off, Native, Upscaled] {
+            for output in [(1600, 900), (3840, 2160)] {
+                assert_eq!(TemporalChoice::Picked(mode).resolve(output, budget), mode);
+            }
+        }
+        assert_eq!(TemporalChoice::default(), TemporalChoice::Automatic);
     }
 }
