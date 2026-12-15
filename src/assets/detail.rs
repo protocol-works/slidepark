@@ -124,6 +124,12 @@ impl Surface {
         self.fit_to(out, [1.0 / su, 1.0 / sv], [0.0, 0.0])
     }
 
+    /// [`Self::fit`] again, keeping the grain texture already on `material`: after its UV
+    /// scale changed.
+    pub fn refit(&self, material: StandardMaterial) -> StandardMaterial {
+        self.fit(material, material.detail_map.map(|d| d.texture))
+    }
+
     /// `material`, keeping the grain texture of its detail map, with the grain and parallax
     /// scaled for a mesh on which one repeat of the base maps covers `repeat_m` metres (along
     /// `u`, along `v`) and whose UV origin lies `origin_m` metres from the world's, so the
@@ -252,6 +258,44 @@ fn normal_map(height: &[f32], side: u32, strength: f32) -> Texture2D {
         }
     }
     Texture2D::from_linear_rgba8(side, side, rgba)
+}
+
+/// Checks for the zones' tests that `material`, drawn in `scene`, carries a grain whose texture
+/// is linear and neutral on average (a mean of [`DETAIL_NEUTRAL`] in every channel), and
+/// parallax over a height in its normal map's alpha exactly when `relief` is set.
+#[cfg(test)]
+pub fn check_detailed(scene: &Scene, material: &StandardMaterial, relief: bool) {
+    let detail = material.detail_map.expect("a detail map");
+    let grain = scene.texture(detail.texture).expect("a registered grain");
+    assert!(!grain.srgb(), "the grain is read as data");
+    let px = grain.rgba().as_chunks::<4>().0;
+    for channel in 0..3 {
+        let mean = px.iter().map(|p| f64::from(p[channel])).sum::<f64>() / px.len() as f64;
+        assert!(
+            (mean - f64::from(DETAIL_NEUTRAL)).abs() < 3.0,
+            "grain channel {channel} averages {mean:.1}"
+        );
+    }
+    assert!(detail.albedo_strength > 0.0 && detail.albedo_strength <= 0.5);
+    check_relief(scene, material, relief);
+}
+
+/// Checks for the zones' tests that `material` has parallax over a height in its normal map's
+/// alpha exactly when `relief` is set.
+#[cfg(test)]
+pub fn check_relief(scene: &Scene, material: &StandardMaterial, relief: bool) {
+    assert_eq!(material.parallax.is_some(), relief, "parallax");
+    if let Some(parallax) = material.parallax {
+        assert!(parallax.is_active());
+        let normal = scene
+            .texture(material.normal_map.expect("a normal map"))
+            .expect("a registered normal map");
+        let alpha = normal.rgba().as_chunks::<4>().0;
+        let (low, high) = alpha
+            .iter()
+            .fold((255, 0), |(lo, hi), p| (p[3].min(lo), p[3].max(hi)));
+        assert!(low < 30 && high > 225, "height spans {low}..={high}");
+    }
 }
 
 #[cfg(test)]
