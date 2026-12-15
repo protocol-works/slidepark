@@ -91,6 +91,13 @@ style, converted on load), `_roughness`, `_ao`, `_height`, `_emissive`.
 
 - `ctx.material(&mut scene, "brick", tile_m)` builds the material; one repeat covers `tile_m`
   metres on meshes whose UVs are in metres. `ctx.shared_material` reads `assets/shared/`.
+- `ctx.material_with(&mut scene, "brick", tile_m, surface)` adds surface detail for close
+  views (`src/assets/detail.rs`): `Surface::grain(Grain::Stone, metres, albedo, normal)` tiles a
+  shared grain over the material at its own scale, to hide the texture's repeat and add grain,
+  and `.with_relief(depth_m)` recesses joints by parallax occlusion from the set's `_height`
+  map (an integrated normal map will do: `scripts/height-from-normal.py`). Use relief only
+  where there is real relief (mortar, grout, setts) and keep it to millimetres or a centimetre
+  or two. Neither changes the bake.
 - Without a `_normal` file, the normal map is derived from `_height`. For your own strength:
   `ctx.assets.normal_from_height("zone/file.png", strength)` then `assets::register`.
 - Metre-UV meshes are in `src/assets/uv.rs`: `box_m`, `plane_m`, `wall_m`, `disc_m`,

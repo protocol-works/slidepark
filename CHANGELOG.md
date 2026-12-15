@@ -53,5 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sun or the projector they glow yellow-green or warm white instead of going flat and dark.
 - Cut-out foliage, ivy, torn plaster, decals and the slides' broken panels have smooth edges at
   High quality (alpha-to-coverage on the 4x MSAA target) instead of jagged ones.
+- Walls and floors hold up close: a fine stone or wood grain tiled over the plaster, concrete,
+  brick, stone and boards hides where their textures repeat, and the joints of the
+  observatory's ashlar and flagstones, the depot's brickwork and setts and the cinema's tiles
+  sink in by parallax occlusion when seen at an angle. The grain is drawn at load, so the
+  download grows only by the observatory's four small height maps.
 
 [Unreleased]: https://github.com/protocol-works/slidepark/commits/main

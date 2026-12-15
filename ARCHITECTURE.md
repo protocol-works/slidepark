@@ -138,7 +138,9 @@ as occluded sky light and then switched off. Emissive surfaces light their surro
 bake. The environment map is never baked.
 
 A bake is cached under `cache/` as `<name>-<quality>-<key>.png` (the atlas) and `.bin`, keyed by a
-hash of everything it depends on, so only a changed scene bakes again. `--bake draft` (the
+hash of everything it depends on, so only a changed scene bakes again. Material fields the baker
+does not read (normal, roughness and occlusion maps, detail maps, parallax) and the order
+textures were registered in are left out of the key. `--bake draft` (the
 default) is fast and blotchy, `--bake final` is the quality for screenshots, and `--bake off`
 (`--no-bake`) turns the baked-only lights into runtime lights so the scene is still lit.
 
