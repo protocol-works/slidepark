@@ -24,6 +24,7 @@ mod wreckage;
 
 use relic::prelude::*;
 
+use crate::assets::detail::{Grain, Surface};
 use crate::look;
 use crate::script::Step;
 use crate::zone::{
@@ -66,6 +67,12 @@ const SUN_TARGET: Vec3 = Vec3::new(-1.45, 0.6, 1.7);
 const FALL: Vec2 = Vec2::new(-2.45, 0.45);
 /// Centre of the side exit door on the left wall.
 const DOOR_Z: f32 = -5.3;
+/// The walls' plaster.
+const PLASTER: Surface = Surface::grain(Grain::Stone, 0.57, 0.3, 0.5);
+/// The stage boards: fibre along the planks.
+const BOARDS: Surface = Surface::grain(Grain::Wood, 0.83, 0.35, 0.5);
+/// The bare floor.
+const CONCRETE: Surface = Surface::grain(Grain::Stone, 0.61, 0.35, 0.6);
 
 /// Height of the stalls floor at `z`.
 fn floor_y(z: f32) -> f32 {
@@ -128,6 +135,19 @@ fn material(
     tile_m: f32,
 ) -> BuildResult<StandardMaterial> {
     Ok(ctx.material(scene, name, tile_m)?.with_rim(0.0))
+}
+
+/// [`material`] with surface detail.
+fn detailed(
+    ctx: &mut BuildCtx<'_>,
+    scene: &mut Scene,
+    name: &str,
+    tile_m: f32,
+    surface: Surface,
+) -> BuildResult<StandardMaterial> {
+    Ok(ctx
+        .material_with(scene, name, tile_m, surface)?
+        .with_rim(0.0))
 }
 
 /// A plain colour without the rim glow.
@@ -194,11 +214,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x000000);
 
     let mats = Mats {
-        plaster: material(ctx, &mut scene, "plaster", 3.2)?.with_color_hex(0xb4c6dc),
+        // Stone grain over the plaster and concrete and fibre over the boards, at scales
+        // unrelated to their textures', so the repeats do not show up close.
+        plaster: detailed(ctx, &mut scene, "plaster", 3.2, PLASTER)?.with_color_hex(0xb4c6dc),
         panel: material(ctx, &mut scene, "panel", 3.0)?,
         wood: material(ctx, &mut scene, "wood", 1.5)?.with_color_hex(0xb0a090),
-        boards: material(ctx, &mut scene, "boards", 2.0)?,
-        concrete: material(ctx, &mut scene, "concrete", 2.2)?.with_color_hex(0xa09a94),
+        boards: detailed(ctx, &mut scene, "boards", 2.0, BOARDS)?,
+        concrete: detailed(ctx, &mut scene, "concrete", 2.2, CONCRETE)?.with_color_hex(0xa09a94),
         carpet: material(ctx, &mut scene, "carpet", 1.6)?.with_color_hex(0xa89c90),
         velvet: material(ctx, &mut scene, "velvet", 0.5)?
             .with_color_hex(0x8c7068)
@@ -214,7 +236,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         rubble: material(ctx, &mut scene, "rubble", 1.5)?,
         leather: material(ctx, &mut scene, "leather", 0.5)?.with_color_hex(0x8a7a70),
         mat: material(ctx, &mut scene, "mat", 1.0)?,
-        tile: material(ctx, &mut scene, "tile", 1.0)?.with_color_hex(0x9aa8a4),
+        // Grout lines a few millimetres deep.
+        tile: detailed(
+            ctx,
+            &mut scene,
+            "tile",
+            1.0,
+            Surface::NONE.with_relief(0.004),
+        )?
+        .with_color_hex(0x9aa8a4),
         black: plain(0x050505, 1.0),
         brass: plain(0x8a6a34, 0.45).with_metallic(0.35),
     };

@@ -23,6 +23,7 @@ mod water;
 
 use relic::prelude::*;
 
+use crate::assets::detail::Surface;
 use crate::look;
 use crate::script::Step;
 use crate::zone::{BakeSpec, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene};
@@ -74,6 +75,17 @@ impl Gh<'_, '_> {
     /// A textured material from the greenhouse's asset directory.
     fn material(&mut self, name: &str, tile_m: f32) -> BuildResult<StandardMaterial> {
         self.ctx.material(&mut self.scene, name, tile_m)
+    }
+
+    /// [`Self::material`] with surface detail.
+    fn material_with(
+        &mut self,
+        name: &str,
+        tile_m: f32,
+        surface: Surface,
+    ) -> BuildResult<StandardMaterial> {
+        self.ctx
+            .material_with(&mut self.scene, name, tile_m, surface)
     }
 
     /// Adds masonry: meshes that receive a lightmap.
