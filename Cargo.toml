@@ -10,9 +10,9 @@ publish = false
 [dependencies]
 # Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
 # wgpu comes from the engine (`relic::wgpu`) so the two can never disagree on its version.
-relic = { git = "https://github.com/protocol-works/relic", rev = "71b0d9e766ae4234cc727058fc0ae97186ba1380", features = ["image", "webp", "compute", "ktx2"] }
+relic = { git = "https://github.com/protocol-works/relic", rev = "42339c7ce2ade42bbeb3ef8538a18dfe09fa78a7", features = ["image", "webp", "compute", "ktx2"] }
 # The bridge that hosts Relic viewports inside Rune layouts. Same repository and rev as `relic`.
-relic-rune = { git = "https://github.com/protocol-works/relic", rev = "71b0d9e766ae4234cc727058fc0ae97186ba1380", features = ["tooling"] }
+relic-rune = { git = "https://github.com/protocol-works/relic", rev = "42339c7ce2ade42bbeb3ef8538a18dfe09fa78a7", features = ["tooling"] }
 # The HUD is written in Rune. This rev must be the one `relic-rune` pins, and every
 # `[patch.crates-io]` entry below must use it too. `tooling` keeps Rune's headless snapshot
 # flags in release builds.
