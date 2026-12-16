@@ -26,7 +26,7 @@ use crate::game::Game;
 /// Where the sound files are, under the asset root.
 pub const ASSET_DIR: &str = "audio";
 
-pub use out::Bank;
+pub use out::{Bank, BankLoader};
 
 /// The game's sound: the director and the open device.
 pub struct Audio {

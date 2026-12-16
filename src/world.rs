@@ -197,6 +197,7 @@ impl Builder {
 
     /// The world, once [`Self::step`] has returned `None`.
     pub fn finish(self) -> World {
+        crate::links::clear_build_caches();
         World {
             zones: self.zones,
             links: self.links,

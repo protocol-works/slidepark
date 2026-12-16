@@ -11,12 +11,13 @@ mod view;
 
 pub use source::{FolderSource, Progress, SOUND_GROUP, Source};
 
-use relic_rune::{RelicCompositor, RelicConfig};
+use relic::prelude::WarmBudget;
+use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};
 use rune::{App, AppSpec, Cx, El, KeyEvent, Live, Mods, Tx, el};
 
-use crate::app::shell::{self, Host, Shell};
+use crate::app::shell::{self, Host, Shell, VIEWPORT_SLOT};
 use crate::app::window::{self, FONTS, ParkCompositor, WINDOW_SIZE};
-use crate::audio::Bank;
+use crate::audio::{Bank, BankLoader};
 use crate::bake::BakeQuality;
 use crate::files::Files;
 use crate::game::Game;
@@ -26,6 +27,10 @@ use crate::world::{Builder, LoadOptions, Part, World};
 
 /// Seconds the loading screen takes to fade off the title.
 const CURTAIN_SECONDS: f32 = 1.4;
+/// Sounds decoded per loading frame so the browser UI stays responsive during FLAC decoding.
+const SOUNDS_PER_FRAME: usize = 3;
+/// Upper bound on pre-warm frames for the starting zone behind the loading screen.
+const MAX_WARM_FRAMES: u32 = 24;
 
 /// Where loading has got to.
 enum Stage {
@@ -36,8 +41,19 @@ enum Stage {
         /// showing while the frame stalls on the build.
         announced: Option<Part>,
     },
-    /// Every scene is built; the sounds are decoded once they are in.
-    Sound(Box<World>),
+    /// Every scene is built; the sounds are decoded a few per frame once they are in.
+    Sound {
+        world: Box<World>,
+        loader: BankLoader,
+    },
+    /// Zone 0 (the observatory) uploads its GPU textures, meshes and pipelines under a bounded
+    /// [`WarmBudget`] behind the loading screen so frame 1 opens without a hitch.
+    Warm {
+        world: Box<World>,
+        bank: Bank,
+        frames: u32,
+        ready: bool,
+    },
     /// Everything is ready.
     Done(Box<World>, Bank),
     /// Something failed; the message says what.
@@ -121,6 +137,25 @@ impl Loading {
         self.stage = self.advance(stage);
     }
 
+    /// Incrementally pre-warms the starting scene (zone 0) on the GPU while [`Stage::Warm`]
+    /// is active behind the loading screen.
+    fn warm_initial_scene(&mut self, frame: &mut RelicFrame<'_>) {
+        if let Stage::Warm { world, ready, .. } = &mut self.stage
+            && !*ready
+        {
+            match world.zone(0) {
+                Some(zone) => {
+                    let progress =
+                        frame.warm_scene(VIEWPORT_SLOT, &zone.zone.scene, WarmBudget::default());
+                    if progress.complete {
+                        *ready = true;
+                    }
+                }
+                None => *ready = true,
+            }
+        }
+    }
+
     fn advance(&mut self, stage: Stage) -> Stage {
         match stage {
             Stage::Scenes {
@@ -154,7 +189,10 @@ impl Loading {
                     // sound so peak browser memory stays low.
                     self.files.evict(|path| !path.starts_with("audio/"));
                     self.status = "Tuning the sound".to_owned();
-                    Stage::Sound(Box::new(builder.finish()))
+                    Stage::Sound {
+                        world: Box::new(builder.finish()),
+                        loader: BankLoader::new(),
+                    }
                 }
                 Some((part, true)) => {
                     self.status = format!("Building {}", scene_title(part));
@@ -171,14 +209,49 @@ impl Loading {
                     }
                 }
             },
-            Stage::Sound(world) if self.source.group_done(SOUND_GROUP) => {
-                match Bank::load(&self.files) {
-                    Ok(bank) => {
+            Stage::Sound { world, mut loader } if self.source.group_done(SOUND_GROUP) => {
+                match loader.step(&self.files, SOUNDS_PER_FRAME) {
+                    Ok(true) => {
                         self.files.evict(|_| true);
-                        self.status = "Ready".to_owned();
-                        Stage::Done(world, bank)
+                        let bank = loader.finish();
+                        if rune::is_headless() {
+                            self.status = "Ready".to_owned();
+                            Stage::Done(world, bank)
+                        } else {
+                            self.status = "Warming the observatory".to_owned();
+                            Stage::Warm {
+                                world,
+                                bank,
+                                frames: 0,
+                                ready: false,
+                            }
+                        }
+                    }
+                    Ok(false) => {
+                        let (done, total) = loader.progress();
+                        self.status = format!("Tuning the sound ({done}/{total})");
+                        Stage::Sound { world, loader }
                     }
                     Err(e) => Stage::Failed(format!("sound: {e}")),
+                }
+            }
+            Stage::Warm {
+                world,
+                bank,
+                frames,
+                ready,
+            } => {
+                let next_frames = frames.saturating_add(1);
+                if ready || next_frames >= MAX_WARM_FRAMES {
+                    self.status = "Ready".to_owned();
+                    Stage::Done(world, bank)
+                } else {
+                    Stage::Warm {
+                        world,
+                        bank,
+                        frames: next_frames,
+                        ready,
+                    }
                 }
             }
             other => other,
@@ -385,10 +458,9 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
     let relic = RelicCompositor::with_config(
         RelicConfig::new()
             .post_processing(Some(look::base()))
-            .on_prewarm(|park: &mut Park, frame| {
-                if let Park::Playing { shell, .. } = park {
-                    window::prewarm_scene(shell, frame);
-                }
+            .on_prewarm(|park: &mut Park, frame| match park {
+                Park::Loading(loading) => loading.warm_initial_scene(frame),
+                Park::Playing { shell, .. } => window::prewarm_scene(shell, frame),
             })
             .on_frame(|park: &mut Park, frame| {
                 if let Park::Playing { shell, .. } = park {
@@ -428,5 +500,26 @@ mod tests {
         assert_eq!(scene_title(Part::Zone(1)), "the greenhouse");
         assert_eq!(scene_title(Part::Link(0)), "the slide to the greenhouse");
         assert_eq!(scene_title(Part::Link(3)), "the tram to the observatory");
+    }
+
+    #[test]
+    fn bank_loader_decodes_incrementally_in_small_batches() {
+        let files = Files::default();
+        let mut loader = BankLoader::new();
+        let (done, total) = loader.progress();
+        assert_eq!(done, 0);
+        assert!(total > SOUNDS_PER_FRAME);
+
+        let finished = loader.step(&files, SOUNDS_PER_FRAME).expect("first batch");
+        assert!(!finished);
+        assert_eq!(loader.progress().0, SOUNDS_PER_FRAME);
+
+        let mut steps = 1;
+        while !loader.step(&files, SOUNDS_PER_FRAME).expect("next batch") {
+            steps += 1;
+        }
+        assert_eq!(loader.progress(), (total, total));
+        assert!(steps > 1);
+        let _bank = loader.finish();
     }
 }

@@ -74,15 +74,55 @@ impl Running {
 /// Every sound, decoded: by [`Sound::index`], one entry per variant.
 pub struct Bank(Vec<Vec<StaticSoundData>>);
 
+/// Decodes [`Sound::ALL`] a few files at a time so the browser's loading screen stays
+/// responsive while tuning the sound.
+pub struct BankLoader {
+    decoded: Vec<Vec<StaticSoundData>>,
+}
+
+impl BankLoader {
+    /// Starts an empty loader ready to decode [`Sound::ALL`] in order.
+    pub fn new() -> Self {
+        Self {
+            decoded: Vec::with_capacity(Sound::ALL.len()),
+        }
+    }
+
+    /// `(decoded, total)` sound count so far.
+    pub fn progress(&self) -> (usize, usize) {
+        (self.decoded.len(), Sound::ALL.len())
+    }
+
+    /// Decodes up to `count` more sounds from `files`. Returns `Ok(true)` once every sound
+    /// in [`Sound::ALL`] has been decoded.
+    pub fn step(&mut self, files: &Files, count: usize) -> Result<bool, String> {
+        let limit = (self.decoded.len() + count.max(1)).min(Sound::ALL.len());
+        while self.decoded.len() < limit {
+            let sound = Sound::ALL[self.decoded.len()];
+            self.decoded.push(load(files, sound)?);
+        }
+        Ok(self.decoded.len() >= Sound::ALL.len())
+    }
+
+    /// Turns the completed loader into a [`Bank`].
+    pub fn finish(self) -> Bank {
+        Bank(self.decoded)
+    }
+}
+
+impl Default for BankLoader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Bank {
     /// Decodes every sound from `audio/` in `files`. Fails when a file is missing or
     /// unreadable.
     pub fn load(files: &Files) -> Result<Self, String> {
-        Sound::ALL
-            .iter()
-            .map(|sound| load(files, *sound))
-            .collect::<Result<Vec<_>, _>>()
-            .map(Self)
+        let mut loader = BankLoader::new();
+        loader.step(files, Sound::ALL.len())?;
+        Ok(loader.finish())
     }
 }
 

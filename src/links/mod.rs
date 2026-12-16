@@ -35,6 +35,11 @@ pub use rail::{Rail, RideSpec, Rider};
 
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 
+/// Drops temporary CPU caches retained across link builds once world loading finishes.
+pub(crate) fn clear_build_caches() {
+    hill::clear_build_caches();
+}
+
 /// A screenshot taken during the scripted playthrough when the ride passes a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RideMark {

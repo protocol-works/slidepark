@@ -67,9 +67,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sink in by parallax occlusion when seen at an angle. The grain is drawn at load, so the
   download grows only by the observatory's four small height maps.
 - Browser and runtime performance: raw file bytes are evicted from memory as each scene finishes
-  building and intermediate height/OpenGL-normal images are dropped after derivation; the
-  compositor rests at 0 % GPU when paused; the Auto quality governor resets on scene switches;
-  and HUD anchor occlusion raycasts are skipped off-screen and cached when stationary.
+  building and intermediate height/OpenGL-normal images are dropped after derivation; FLAC sound
+  decoding runs incrementally (3 sounds/frame with live progress) instead of blocking the browser
+  loading screen; Observatory pre-warms its GPU textures, meshes and pipelines under `WarmBudget`
+  behind the loading curtain before frame 1; the hillside foliage CPU mip cache is freed once
+  world loading finishes; the compositor rests at 0 % GPU when paused; the Auto quality governor
+  resets on scene switches; and HUD anchor occlusion raycasts are skipped off-screen and cached
+  when stationary.
 - Texture and geometry budgets: every zone now stays under 300 MB of decoded RGBA8 textures and
   2048 px per texture (-607 MB VRAM and -56 MB on disk across the web payload), and batched
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring

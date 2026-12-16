@@ -132,6 +132,19 @@ fn with_coverage_mips(texture: Texture2D, levels: u32) -> Texture2D {
 
 /// Loads `links/<file>` as a colour texture with `levels` mips of its own that keep as much
 /// of it opaque as the image itself is. The result is shared by every link scene, so the
+static LOADED_MIPS: LazyLock<Mutex<HashMap<String, Texture2D>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Drops cached CPU foliage mip pyramids once all links have finished building so they do not
+/// stay resident in RAM during play.
+pub(in super::super) fn clear_cache() {
+    if let Ok(mut loaded) = LOADED_MIPS.lock() {
+        loaded.clear();
+        loaded.shrink_to_fit();
+    }
+}
+
+/// Loads `links/<file>` with its own coverage-keeping mip chain, cached by name so the shared
 /// image is uploaded once.
 pub(super) fn mipped(
     ctx: &mut BuildCtx<'_>,
@@ -139,9 +152,7 @@ pub(super) fn mipped(
     levels: u32,
     wrap: TextureWrap,
 ) -> BuildResult<Texture2D> {
-    static LOADED: LazyLock<Mutex<HashMap<String, Texture2D>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
-    if let Ok(loaded) = LOADED.lock()
+    if let Ok(loaded) = LOADED_MIPS.lock()
         && let Some(texture) = loaded.get(file)
     {
         return Ok(texture.clone());
@@ -151,7 +162,7 @@ pub(super) fn mipped(
         .texture(&format!("links/{file}"), TexKind::Color)?
         .with_wrap(wrap);
     let texture = with_coverage_mips(texture, levels);
-    if let Ok(mut loaded) = LOADED.lock() {
+    if let Ok(mut loaded) = LOADED_MIPS.lock() {
         loaded.insert(file.to_owned(), texture.clone());
     }
     Ok(texture)

@@ -129,6 +129,11 @@ pub(super) fn hillside_scene(
     Ok(scene)
 }
 
+/// Drops temporary CPU caches retained across link builds once loading finishes.
+pub(super) fn clear_build_caches() {
+    veg::clear_cache();
+}
+
 /// The grade every ride shares: the common look without ambient occlusion, whose depth
 /// precision runs out across a valley, and with the sunlit haze of the evening air.
 ///
