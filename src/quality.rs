@@ -62,6 +62,7 @@ impl QualityPreset {
                 msaa: false,
                 bloom: false,
                 ssao: false,
+                ssao_quarter_res: false,
                 vbgi: false,
                 ssr: false,
                 light_shafts: false,
@@ -75,6 +76,7 @@ impl QualityPreset {
                 msaa: false,
                 bloom: true,
                 ssao: true,
+                ssao_quarter_res: true,
                 vbgi: false,
                 ssr: false,
                 light_shafts: true,
@@ -88,6 +90,7 @@ impl QualityPreset {
                 msaa: true,
                 bloom: true,
                 ssao: true,
+                ssao_quarter_res: false,
                 vbgi: true,
                 ssr: true,
                 light_shafts: true,
@@ -119,6 +122,8 @@ pub struct QualitySettings {
     pub bloom: bool,
     /// Screen-space ambient occlusion.
     pub ssao: bool,
+    /// Run SSAO at quarter resolution (with temporal reprojection) on lower presets.
+    pub ssao_quarter_res: bool,
     /// Visibility-bitmask screen-space global illumination (1-bounce colored GI + bent normals).
     pub vbgi: bool,
     /// Screen-space reflections on wet floors and water.
@@ -150,6 +155,7 @@ impl QualitySettings {
     pub fn mask(&self, mut post: PostProcessConfig) -> PostProcessConfig {
         post.bloom.enabled &= self.bloom;
         post.ssao.enabled &= self.ssao;
+        post.ssao.quarter_res |= self.ssao_quarter_res;
         post.ssao.vbgi &= self.vbgi;
         post.ssr.enabled &= self.ssr;
         post.light_shafts.enabled &= self.light_shafts;

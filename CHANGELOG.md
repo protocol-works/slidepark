@@ -79,6 +79,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `9f6ad0e` (PR #90–#93: Chrome Tint WGSL hotfix, opaque Z-prepass + Z-binned
+  clustered lighting, static shadow map caching + amortized distant cascades, static `RenderBundle`
+  caching, temporal quarter-res VBGI/SSAO, Dual-Kawase bloom, zero-churn Rune UI invalidation
+  during 3D-only animation, batched mipgen submits, and PostFX pipeline pre-warming):
+  - Enabled temporal reprojection (`with_temporal(true)`) on half-res VBGI (`High`) and
+    quarter-res multi-bounce SSAO (`Balanced`), cutting steady-state HUD rebuilds to near zero.
 - Updated Relic to `679487f` (PR #85, #86 & #87: 4-wide SoA QBVH + `pulp` SIMD frustum
   culling/physics broad-phase, per-cascade/spot shadow frustum culling, half-res bilateral SSAO,
   multi-bounce colored AO, Visibility-Bitmask SSGI + bent normals, multi-scattering GGX energy

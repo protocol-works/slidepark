@@ -25,6 +25,7 @@ pub fn base() -> PostProcessConfig {
                 .with_radius(0.5)
                 .with_intensity(1.0)
                 .with_half_res(true)
+                .with_temporal(true)
                 .with_vbgi(true)
                 .with_gi_intensity(0.65),
         )
