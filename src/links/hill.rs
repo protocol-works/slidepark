@@ -74,7 +74,8 @@ pub(super) fn hillside_scene(
     // Grass is matt: with a gloss map the whole meadow turns to a white glare towards a low sun.
     let mut grass = ctx
         .material(&mut scene, "ground_meadow", 4.5)?
-        .with_color_hex(0xc4e6ae);
+        .with_color_hex(0xc4e6ae)
+        .with_hex_tiling(true);
     grass.roughness_map = None;
     grass.color = grass.color.map(|c| c * hour.ground);
     grass.roughness = 1.0;

@@ -62,6 +62,7 @@ impl QualityPreset {
                 msaa: false,
                 bloom: false,
                 ssao: false,
+                vbgi: false,
                 ssr: false,
                 light_shafts: false,
                 contact_shadows: false,
@@ -74,6 +75,7 @@ impl QualityPreset {
                 msaa: false,
                 bloom: true,
                 ssao: true,
+                vbgi: false,
                 ssr: false,
                 light_shafts: true,
                 contact_shadows: false,
@@ -86,6 +88,7 @@ impl QualityPreset {
                 msaa: true,
                 bloom: true,
                 ssao: true,
+                vbgi: true,
                 ssr: true,
                 light_shafts: true,
                 contact_shadows: true,
@@ -116,6 +119,8 @@ pub struct QualitySettings {
     pub bloom: bool,
     /// Screen-space ambient occlusion.
     pub ssao: bool,
+    /// Visibility-bitmask screen-space global illumination (1-bounce colored GI + bent normals).
+    pub vbgi: bool,
     /// Screen-space reflections on wet floors and water.
     pub ssr: bool,
     /// Volumetric light shafts.
@@ -145,6 +150,7 @@ impl QualitySettings {
     pub fn mask(&self, mut post: PostProcessConfig) -> PostProcessConfig {
         post.bloom.enabled &= self.bloom;
         post.ssao.enabled &= self.ssao;
+        post.ssao.vbgi &= self.vbgi;
         post.ssr.enabled &= self.ssr;
         post.light_shafts.enabled &= self.light_shafts;
         post.contact_shadows.enabled &= self.contact_shadows;

@@ -156,8 +156,9 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let pool_tile = gh
         .material("pooltile", 1.0)?
         .with_roughness(0.55)
-        .with_wetness(0.72);
-    let soil = gh.material("soil", 1.6)?;
+        .with_wetness(0.72)
+        .with_glints(0.18, 96.0);
+    let soil = gh.material("soil", 1.6)?.with_hex_tiling(true);
 
     // Floor. It lies under the water; it is here for the light it bounces.
     gh.scene.add(

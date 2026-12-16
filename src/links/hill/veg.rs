@@ -179,6 +179,7 @@ pub(super) fn atlas(
     let mut material = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
         .with_albedo_map(id)
         .with_alpha_cutoff(CUTOFF)
+        .with_cutout_mip_coverage(true)
         .with_translucency(through, LEAF_GLOW);
     material.rim = 0.0;
     if glow > 0.0 {

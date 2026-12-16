@@ -397,6 +397,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 .with_albedo_map(map)
                 .with_alpha_cutoff(0.36)
                 .with_alpha_to_coverage(true)
+                .with_cutout_mip_coverage(true)
                 .with_translucency(glow, LEAF_GLOW)
                 .with_roughness(0.62))
         };

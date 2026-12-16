@@ -154,12 +154,15 @@ impl Mats {
         let floor = ctx
             .material_with(scene, "floor", 8.0, FLOOR)?
             .with_wetness(0.18)
+            .with_glints(0.18, 96.0)
+            .with_hex_tiling(true)
             .with_rim(0.0);
         let valley = ctx.texture(scene, "valley_albedo.png", TexKind::Color)?;
         let shrub = ctx.texture(scene, "shrub_albedo.png", TexKind::Color)?;
         let cutout = |m: StandardMaterial| {
             m.with_alpha_cutoff(0.5)
                 .with_alpha_to_coverage(true)
+                .with_cutout_mip_coverage(true)
                 .with_double_sided(true)
                 .with_rim(0.0)
                 .with_roughness(0.75)

@@ -20,7 +20,14 @@ pub fn base() -> PostProcessConfig {
                 .with_knee(0.5)
                 .with_intensity(0.16),
         )
-        .with_ssao(SsaoConfig::default().with_radius(0.5).with_intensity(1.0))
+        .with_ssao(
+            SsaoConfig::default()
+                .with_radius(0.5)
+                .with_intensity(1.0)
+                .with_half_res(true)
+                .with_vbgi(true)
+                .with_gi_intensity(0.65),
+        )
         .with_contact_shadows(
             ContactShadowConfig::new()
                 .with_max_distance(0.28)
