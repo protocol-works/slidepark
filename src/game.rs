@@ -145,6 +145,9 @@ pub struct Game {
     screens: Vec<(Stage, NodeId, bool)>,
     /// Times the point of view has jumped ([`Self::cuts`]).
     cuts: u32,
+    /// True while progressive web boot is still loading remaining zones/links in the background,
+    /// so reaching a zone exit waits politely for its link instead of wrapping back to spawn.
+    pub loading_more: bool,
 }
 
 impl Game {
@@ -165,6 +168,7 @@ impl Game {
             flashlight_on: false,
             frame: 0,
             cuts: 0,
+            loading_more: false,
         })
     }
 
@@ -185,7 +189,16 @@ impl Game {
             flashlight_on: false,
             frame: 0,
             cuts: 0,
+            loading_more: false,
         })
+    }
+
+    /// Initializes the puzzle runtime for a zone just installed into [`Self::world`] during
+    /// progressive web boot.
+    pub fn register_loaded_zone(&mut self, index: usize) {
+        if let Some(Some(loaded)) = self.world.zones.get_mut(index) {
+            self.play.install_zone(index, loaded);
+        }
     }
 
     /// A game starting two paces in front of the slide mouth of `zone` and already getting

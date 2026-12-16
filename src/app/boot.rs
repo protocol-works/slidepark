@@ -54,16 +54,125 @@ enum Stage {
         frames: u32,
         ready: bool,
     },
+    /// Progressive web boot: Observatory (zone 0) is built and warming on the GPU behind the
+    /// loading screen while the remaining zones, links and sounds continue downloading in the
+    /// background.
+    WarmInitial {
+        world: Box<World>,
+        builder: Box<Builder>,
+        frames: u32,
+        ready: bool,
+    },
+    /// Progressive web boot: Observatory is ready to enter immediately while `builder` finishes
+    /// the rest of the park in the background.
+    ReadyProgressive {
+        world: Box<World>,
+        builder: Box<Builder>,
+    },
     /// Everything is ready.
     Done(Box<World>, Bank),
     /// Something failed; the message says what.
     Failed(String),
 }
 
-/// The loading state machine: polls a [`Source`], builds scenes as their files arrive, and
-/// ends with the world and the decoded sounds.
-pub struct Loading {
+/// What [`Loading::take_ready`] hands off when the loading screen is ready to enter play.
+enum ReadyLoad {
+    Full(World, Bank),
+    Progressive {
+        world: World,
+        builder: Box<Builder>,
+        source: Box<dyn Source>,
+        files: Files,
+    },
+}
+
+/// Continues downloading, building remaining zones/links, and decoding sound in the background
+/// while the player explores the Observatory.
+pub struct BackgroundLoad {
     source: Box<dyn Source>,
+    files: Files,
+    builder: Box<Builder>,
+    loader: BankLoader,
+    evicted_non_audio: bool,
+    mute: bool,
+}
+
+impl BackgroundLoad {
+    fn new(source: Box<dyn Source>, files: Files, builder: Box<Builder>, mute: bool) -> Self {
+        Self {
+            source,
+            files,
+            builder,
+            loader: BankLoader::new(),
+            evicted_non_audio: false,
+            mute,
+        }
+    }
+
+    /// Advances background loading by at most one scene build or one small batch of FLAC/Ogg
+    /// decodes. Returns `true` once the entire park and sound bank are installed.
+    fn step(&mut self, shell: &mut Shell) -> bool {
+        if let Err(why) = self.source.poll(&self.files) {
+            eprintln!("background load: {why}");
+            shell.game_mut().loading_more = false;
+            return true;
+        }
+        if let Some((part, ready)) = next_ready(&self.builder, self.source.as_ref()) {
+            if ready {
+                match self.builder.step_into_world(&mut shell.game_mut().world) {
+                    Ok(Some(Part::Zone(index))) => {
+                        shell.game_mut().register_loaded_zone(index);
+                        evict_zone_bytes(&self.files, Part::Zone(index));
+                    }
+                    Ok(Some(Part::Link(_))) => {}
+                    Ok(None) => {}
+                    Err(e) => {
+                        eprintln!("background build {}: {e}", scene_title(part));
+                        shell.game_mut().loading_more = false;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        if !self.evicted_non_audio {
+            self.files.evict(|path| !path.starts_with("audio/"));
+            self.evicted_non_audio = true;
+        }
+        if !self.source.group_done(SOUND_GROUP) {
+            return false;
+        }
+        match self.loader.step(&self.files, SOUNDS_PER_FRAME) {
+            Ok(true) => {
+                self.files.evict(|_| true);
+                let bank = std::mem::take(&mut self.loader).finish();
+                shell.install_sound_bank(bank, self.mute);
+                shell.game_mut().loading_more = false;
+                true
+            }
+            Ok(false) => false,
+            Err(e) => {
+                eprintln!("background sound: {e}");
+                shell.game_mut().loading_more = false;
+                true
+            }
+        }
+    }
+}
+
+fn evict_zone_bytes(files: &Files, part: Part) {
+    if let Part::Zone(_) = part {
+        let name = part.name();
+        let dir = format!("{name}/");
+        let bake = format!("bake/{name}.");
+        files.evict(|path| path.starts_with(&dir) || path.starts_with(&bake));
+    }
+}
+
+/// The loading state machine: polls a [`Source`], builds scenes as their files arrive, and
+/// ends with the world and the decoded sounds (or hands off Observatory early in the browser).
+pub struct Loading {
+    source: Option<Box<dyn Source>>,
     files: Files,
     stage: Stage,
     /// The download's progress at the last step.
@@ -88,7 +197,7 @@ impl Loading {
         let builder = Builder::new(options, None);
         let total = builder.remaining().count();
         Self {
-            source,
+            source: Some(source),
             files,
             stage: Stage::Scenes {
                 builder: Box::new(builder),
@@ -109,10 +218,19 @@ impl Loading {
         }
     }
 
-    /// Takes the world and the sounds once [`Self::done`].
-    pub fn take(&mut self) -> Option<(World, Bank)> {
+    /// Takes the world and sounds (or progressive handoff) once ready.
+    fn take_ready(&mut self) -> Option<ReadyLoad> {
         match std::mem::replace(&mut self.stage, Stage::Failed("already started".into())) {
-            Stage::Done(world, bank) => Some((*world, bank)),
+            Stage::Done(world, bank) => Some(ReadyLoad::Full(*world, bank)),
+            Stage::ReadyProgressive { world, builder } => {
+                let source = self.source.take()?;
+                Some(ReadyLoad::Progressive {
+                    world: *world,
+                    builder,
+                    source,
+                    files: self.files.clone(),
+                })
+            }
             other => {
                 self.stage = other;
                 None
@@ -121,12 +239,18 @@ impl Loading {
     }
 
     /// Advances by one frame: takes in the files that arrived and does at most one costly
-    /// thing (build one scene, or decode the sounds).
+    /// thing (build one scene, or decode a small batch of sounds).
     pub fn step(&mut self) {
-        if matches!(self.stage, Stage::Failed(_) | Stage::Done(..)) {
+        if matches!(
+            self.stage,
+            Stage::Failed(_) | Stage::Done(..) | Stage::ReadyProgressive { .. }
+        ) {
             return;
         }
-        match self.source.poll(&self.files) {
+        let Some(source) = &mut self.source else {
+            return;
+        };
+        match source.poll(&self.files) {
             Ok(progress) => self.progress = progress,
             Err(why) => {
                 self.stage = Stage::Failed(why);
@@ -138,11 +262,15 @@ impl Loading {
     }
 
     /// Incrementally pre-warms the starting scene (zone 0) on the GPU while [`Stage::Warm`]
-    /// is active behind the loading screen.
+    /// or [`Stage::WarmInitial`] is active behind the loading screen.
     fn warm_initial_scene(&mut self, frame: &mut RelicFrame<'_>) {
-        if let Stage::Warm { world, ready, .. } = &mut self.stage
-            && !*ready
-        {
+        let (world, ready) = match &mut self.stage {
+            Stage::Warm { world, ready, .. } | Stage::WarmInitial { world, ready, .. } => {
+                (world, ready)
+            }
+            _ => return,
+        };
+        if !*ready {
             match world.zone(0) {
                 Some(zone) => {
                     let progress =
@@ -157,6 +285,9 @@ impl Loading {
     }
 
     fn advance(&mut self, stage: Stage) -> Stage {
+        let Some(source) = self.source.as_deref() else {
+            return Stage::Failed("download source missing".into());
+        };
         match stage {
             Stage::Scenes {
                 mut builder,
@@ -166,12 +297,20 @@ impl Loading {
                     self.scenes.0 += 1;
                     // Drop this zone's raw bytes from memory once built; shared textures stay
                     // cached in `Builder`'s `Assets` and paths remain known to `Files::exists`.
-                    if let Part::Zone(_) = part {
-                        let name = part.name();
-                        let dir = format!("{name}/");
-                        let bake = format!("bake/{name}.");
-                        self.files
-                            .evict(|path| path.starts_with(&dir) || path.starts_with(&bake));
+                    evict_zone_bytes(&self.files, part);
+                    // Interactive browser boot: enter Observatory immediately once zone 0 is
+                    // built (~25 MB) and stream the remaining zones, links and sounds in the
+                    // background while the player explores. Headless `--loading-shots` keeps
+                    // the full loading screen sequence.
+                    if part == Part::Zone(0) && !rune::is_headless() {
+                        let world = builder.take_initial_world();
+                        self.status = "Warming the observatory".to_owned();
+                        return Stage::WarmInitial {
+                            world: Box::new(world),
+                            builder,
+                            frames: 0,
+                            ready: false,
+                        };
                     }
                     Stage::Scenes {
                         builder,
@@ -183,7 +322,7 @@ impl Loading {
             Stage::Scenes {
                 builder,
                 announced: None,
-            } => match next_ready(&builder, self.source.as_ref()) {
+            } => match next_ready(&builder, source) {
                 None => {
                     // Every scene is built: drop all remaining non-audio bytes before decoding
                     // sound so peak browser memory stays low.
@@ -209,7 +348,7 @@ impl Loading {
                     }
                 }
             },
-            Stage::Sound { world, mut loader } if self.source.group_done(SOUND_GROUP) => {
+            Stage::Sound { world, mut loader } if source.group_done(SOUND_GROUP) => {
                 match loader.step(&self.files, SOUNDS_PER_FRAME) {
                     Ok(true) => {
                         self.files.evict(|_| true);
@@ -254,6 +393,25 @@ impl Loading {
                     }
                 }
             }
+            Stage::WarmInitial {
+                world,
+                builder,
+                frames,
+                ready,
+            } => {
+                let next_frames = frames.saturating_add(1);
+                if ready || next_frames >= MAX_WARM_FRAMES {
+                    self.status = "Ready".to_owned();
+                    Stage::ReadyProgressive { world, builder }
+                } else {
+                    Stage::WarmInitial {
+                        world,
+                        builder,
+                        frames: next_frames,
+                        ready,
+                    }
+                }
+            }
             other => other,
         }
     }
@@ -292,6 +450,8 @@ pub enum Park {
         fade: Fade,
         /// What the curtain shows: the bytes and the scenes loaded.
         loaded: (u64, usize),
+        /// Remaining zones, links and sounds streaming in the background during progressive boot.
+        background: Option<Box<BackgroundLoad>>,
     },
 }
 
@@ -352,30 +512,49 @@ pub struct Start {
     pub home_hint: bool,
 }
 
-/// Starts the game in `park` if loading has finished.
+/// Starts the game in `park` if loading has finished (or Observatory is ready to enter).
 fn start_if_ready(park: &mut Park) {
     let Park::Loading(loading) = park else {
         return;
     };
     let start = loading.start;
-    let Some((world, bank)) = loading.take() else {
+    let loaded = (loading.progress.total, loading.scenes.1);
+    let Some(ready) = loading.take_ready() else {
         return;
     };
-    let Some(game) = Game::start_in_zone(world, 0) else {
+    let (world, bank, background) = match ready {
+        ReadyLoad::Full(world, bank) => (world, Some(bank), None),
+        ReadyLoad::Progressive {
+            world,
+            builder,
+            source,
+            files,
+        } => (
+            world,
+            None,
+            Some(Box::new(BackgroundLoad::new(
+                source, files, builder, start.mute,
+            ))),
+        ),
+    };
+    let Some(mut game) = Game::start_in_zone(world, 0) else {
         loading.stage = Stage::Failed("the observatory did not load".into());
         return;
     };
-    let loaded = (loading.progress.total, loading.scenes.1);
-    let shell = Shell::play(game.with_title(), start.pixel_budget, None)
-        .with_sound_on_gesture(bank, start.mute)
+    game.loading_more = background.is_some();
+    let mut shell = Shell::play(game.with_title(), start.pixel_budget, None)
         .with_pad(crate::app::pad::Pad::open())
         .with_quality(Quality::chosen(start.quality).with_temporal(start.taa))
         .with_home_hint(start.home_hint);
+    if let Some(bank) = bank {
+        shell = shell.with_sound_on_gesture(bank, start.mute);
+    }
     *park = Park::Playing {
         shell: Box::new(shell),
         curtain: Live::new(1.0),
         fade: Fade::Pending,
         loaded,
+        background,
     };
 }
 
@@ -388,6 +567,7 @@ fn view(park: &Park, cx: &mut Cx<Park>) -> El {
             curtain,
             fade,
             loaded,
+            ..
         } => {
             let game = window::play_view::<Park>(shell, shell::Screen::of(cx));
             if *fade == Fade::Over {
@@ -414,8 +594,14 @@ fn poll(park: &mut Park, now: f64, tx: &mut Tx) -> bool {
             shell,
             curtain,
             fade,
+            background,
             ..
         } => {
+            if let Some(bg) = background
+                && bg.step(shell)
+            {
+                *background = None;
+            }
             let rebuild = shell::poll(shell, now, tx);
             let was = *fade;
             let (opacity, next) = was.at(now);
@@ -476,7 +662,12 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
         .on_focus(on_focus)
         .compositor(ParkCompositor::new(relic, |park: &Park| match park {
             Park::Loading(_) => true,
-            Park::Playing { shell, fade, .. } => !shell.overlays.paused || *fade != Fade::Over,
+            Park::Playing {
+                shell,
+                fade,
+                background,
+                ..
+            } => !shell.overlays.paused || *fade != Fade::Over || background.is_some(),
         }))
 }
 

@@ -125,6 +125,26 @@ impl Play {
         }
     }
 
+    /// Installs a zone built in the background during progressive web boot, initializing its
+    /// puzzle runtime and progress strip entry without disturbing already-active zones.
+    pub fn install_zone(&mut self, index: usize, loaded: &mut crate::world::LoadedZone) {
+        if index >= self.zones.len() {
+            self.zones.resize_with(index + 1, || None);
+        }
+        self.zones[index] = Some(ZoneRuntime::new(
+            &loaded.zone.gameplay,
+            &mut loaded.physics,
+        ));
+        if let Some(slot) = self.hud.puzzles.get_mut(index) {
+            *slot = PuzzleProgress {
+                zone: loaded.name,
+                done: 0,
+                total: loaded.zone.gameplay.puzzle.len() as u8,
+                solved: false,
+            };
+        }
+    }
+
     /// What the HUD shows.
     pub fn hud(&self) -> &HudState {
         &self.hud

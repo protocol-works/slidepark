@@ -82,7 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated Relic to `71b0d9e` (PR #94: 20-byte compressed `GpuVertex`, Forsyth vertex-cache
   optimizer, single-encoder offscreen passes, in-place `InstanceBvh::refit_all`, kinematic
   `CharacterController`, projected `DecalPass`, 3DGS OIT/hybrid transparency, compute SPD mipgen,
-  opt-in Radiance Cascades dynamic GI, and GPU Hi-Z indirect culling).
+  opt-in Radiance Cascades dynamic GI, and GPU Hi-Z indirect culling):
+  - Enabled `compute` and `ktx2` on `relic` (GPU Hi-Z indirect culling + compute SPD mipgen with
+    graceful non-compute fallback) and `ogg`/`vorbis` on `kira`; applied
+    `MeshData::optimize_vertex_cache` to large meshes (`> 256` triangles) after baking; and
+    upgraded browser boot to enter the Observatory title screen immediately once Observatory loads
+    (~25 MB) while remaining zones, links and sounds stream in the background.
 - Updated Relic to `9f6ad0e` (PR #90–#93: Chrome Tint WGSL hotfix, opaque Z-prepass + Z-binned
   clustered lighting, static shadow map caching + amortized distant cascades, static `RenderBundle`
   caching, temporal quarter-res VBGI/SSAO, Dual-Kawase bloom, zero-churn Rune UI invalidation
