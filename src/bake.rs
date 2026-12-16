@@ -226,7 +226,11 @@ pub fn light_scene(
         match cache::load(&path) {
             Some(light) => (light, true),
             None => {
-                let light = trace(scene, baked, &settings, volume_min, volume_max, counts);
+                eprintln!(
+                    "zone {name}: baking {} lightmap (cached after first run)...",
+                    quality.label()
+                );
+                let light = trace(name, scene, baked, &settings, volume_min, volume_max, counts);
                 cache::store(store.cache_dir, name, quality.label(), &path, &light)?;
                 (light, false)
             }
@@ -288,6 +292,7 @@ fn has_runtime_lights(scene: &Scene) -> bool {
 
 /// Path-traces the bake: everything, minus the direct light of the runtime lights.
 fn trace(
+    name: &str,
     scene: &Scene,
     baked: &BakedLights,
     settings: &BakeSettings,
@@ -295,10 +300,21 @@ fn trace(
     volume_max: Vec3,
     counts: [u32; 3],
 ) -> BakedLight {
+    let stage = Stopwatch::start();
     let mut full = scene.clone();
     full.set_environment(None);
     baked.add_to(&mut full);
     let lightmaps = bake_lightmaps(&full, settings);
+    eprintln!(
+        "  {name}: lightmap {}x{} traced ({:.1}s), tracing {}x{}x{} probes...",
+        lightmaps.width(),
+        lightmaps.height(),
+        stage.seconds(),
+        counts[0],
+        counts[1],
+        counts[2],
+    );
+    let probe_stage = Stopwatch::start();
     let volume = bake_irradiance_volume(&full, volume_min, volume_max, counts, settings);
 
     let mut texels: Vec<[f32; 3]> = lightmaps.texels().to_vec();
@@ -306,6 +322,10 @@ fn trace(
     let mut probes = probe_faces(&volume);
 
     if has_runtime_lights(scene) {
+        eprintln!(
+            "  {name}: probes traced ({:.1}s), subtracting direct runtime lights...",
+            probe_stage.seconds()
+        );
         // The same scene lit only by the direct light the renderer will add at runtime.
         let mut direct = scene.clone();
         direct.set_environment(None);
