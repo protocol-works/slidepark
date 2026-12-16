@@ -75,10 +75,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
-- Updated Relic to `3b4bffc` (PR #85 & #86: per-cascade/spot shadow frustum culling, half-res
-  bilateral SSAO, multi-bounce colored AO, Visibility-Bitmask SSGI + bent normals, multi-scattering
-  GGX energy compensation, coverage-preserving alpha-cutout foliage, stochastic microfacet glints,
-  Mikkelsen hex-tiling, procedural Rayleigh/Mie sky+IBL, screen-space dithered LOD, and `Scene::pick_within`):
+- Updated Relic to `679487f` (PR #85, #86 & #87: 4-wide SoA QBVH + `pulp` SIMD frustum
+  culling/physics broad-phase, per-cascade/spot shadow frustum culling, half-res bilateral SSAO,
+  multi-bounce colored AO, Visibility-Bitmask SSGI + bent normals, multi-scattering GGX energy
+  compensation, coverage-preserving alpha-cutout foliage, stochastic microfacet glints, Mikkelsen
+  hex-tiling, procedural Rayleigh/Mie sky+IBL, screen-space dithered LOD, and `Scene::pick_within`):
   - `Balanced` quality runs half-res multi-bounce SSAO; `High` enables half-res Visibility-Bitmask
     SSGI (`gi_intensity: 0.65`) for 1-bounce golden-hour colored indirect light.
   - Enabled coverage-preserving cutout foliage (`with_cutout_mip_coverage(true)`) across
