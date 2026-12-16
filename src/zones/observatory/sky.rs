@@ -233,6 +233,36 @@ fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
             .with_double_sided(true),
         "sunbeam",
     );
+
+    // Subtle golden dust motes suspended in the sunbeam volume.
+    let glow = set
+        .ctx
+        .texture(&mut set.scene, "glow.jpg", TexKind::Color)?;
+    let mut motes = Batch::new();
+    let mut rng = Rng::new(313);
+    let facing = |from: Vec3, to: Vec3| Quat::from_rotation_arc(Vec3::Y, (to - from).normalize());
+    for _ in 0..110 {
+        let theta = rng.range(0.18, 1.15);
+        let start = Vec3::Y * (DOME_BASE + DOME_RADIUS * theta.sin())
+            + along * (DOME_RADIUS * theta.cos());
+        let to_floor = start.y / sin;
+        let to_wall = (DOME_RADIUS * theta.cos() + ROOM_RADIUS - 0.2) / cos;
+        let length = to_floor.min(to_wall);
+        let t = rng.range(0.08, 0.92) * length;
+        let p = start - sun * t + across * rng.jitter(0.65);
+        let size = rng.range(0.014, 0.036);
+        motes.at(&kit::card(size, size), p, facing(p, super::SPAWN_EYE));
+    }
+    set.overlay(
+        motes,
+        unlit(0.85)
+            .with_color_hex(0xffd088)
+            .with_albedo_map(glow)
+            .additive()
+            .with_depth_write(false)
+            .with_double_sided(true),
+        "sun-motes",
+    );
     Ok(())
 }
 

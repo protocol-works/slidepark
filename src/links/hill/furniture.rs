@@ -17,9 +17,31 @@ fn bench(timber: &mut Batch, iron: &mut Batch, foot: Vec3, facing: Vec3, seed: u
         * Quat::from_axis_angle(right, (hash1(seed, 2) - 0.5) * 0.08);
     let p = |x: f32, y: f32, z: f32| foot + sag * (right * x + Vec3::Y * y + facing * z);
     for side in [-0.8_f32, 0.8] {
-        // Legs, the seat rail, the swept back and an arm.
-        iron.beam(p(side, -0.1, 0.2), p(side, 0.42, 0.2), 0.045, 0.05);
-        iron.beam(p(side, -0.1, -0.22), p(side, 0.42, -0.2), 0.045, 0.05);
+        // Legs rooted into the actual terrain height at each foot so neither end floats on slopes.
+        let front_top = p(side, 0.42, 0.2);
+        let back_top = p(side, 0.42, -0.2);
+        let front_foot = p(side, 0.0, 0.2);
+        let back_foot = p(side, 0.0, -0.22);
+        iron.beam(
+            Vec3::new(
+                front_foot.x,
+                ground(front_foot.x, front_foot.z) - 0.22,
+                front_foot.z,
+            ),
+            front_top,
+            0.045,
+            0.05,
+        );
+        iron.beam(
+            Vec3::new(
+                back_foot.x,
+                ground(back_foot.x, back_foot.z) - 0.22,
+                back_foot.z,
+            ),
+            back_top,
+            0.045,
+            0.05,
+        );
         iron.beam(p(side, 0.42, 0.24), p(side, 0.42, -0.24), 0.045, 0.05);
         iron.beam(p(side, 0.42, -0.2), p(side, 0.9, -0.33), 0.045, 0.05);
         iron.beam(p(side, 0.62, -0.26), p(side, 0.62, 0.22), 0.04, 0.035);

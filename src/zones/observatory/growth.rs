@@ -218,9 +218,9 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
 
     let mut ivy = Batch::new();
     let mut stems = Batch::new();
-    for strand in 0..9 {
-        let mut a = SLIT_ANGLE + (strand as f32 - 4.0) * 0.045 + rng.jitter(0.02);
-        let length = rng.range(1.0, 2.6);
+    for strand in 0..15 {
+        let mut a = SLIT_ANGLE + (strand as f32 - 7.0) * 0.038 + rng.jitter(0.018);
+        let length = rng.range(0.8, 2.8);
         let mut y = 3.95;
         let mut points = Vec::new();
         while y > 3.95 - length {

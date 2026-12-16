@@ -221,7 +221,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.bake.probe_lit = probe_lit;
 
     // Beams only as deep as the house is wide, so the sunlit air outside does not veil the
-    // view through the glass. Restrained intensity preserves contrast on the sunside foliage.
+    // view through the glass. Restrained intensity + sky masking preserves contrast on the
+    // sunside foliage and unoccluded sky panes.
     zone.post = look::with_contact_shadows(
         look::base().with_exposure(1.0).with_light_shafts(
             LightShaftConfig::new()
@@ -229,7 +230,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
                 .with_density(0.016)
                 .with_max_distance(13.0)
                 .with_steps(48)
-                .with_anisotropy(0.55),
+                .with_anisotropy(0.55)
+                .with_sky_mask(true),
         ),
     );
 

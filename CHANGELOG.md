@@ -75,11 +75,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
-- Updated Relic to `420b8fd` (shared scene uniforms, separable SSAO blur, specular AA,
-  cross-faded CSM with rotated Poisson PCF, rippled planar reflectors, mirror-pass culling and
-  backlit translucency): observatory and depot floor puddles now carry animated rainwater
-  micro-ripples and the greenhouse coral helix slide glows with subtle backlit fiberglass
-  translucency.
+- Updated Relic to `d6fa4e9` (PR #82, #83 & #84: shared scene uniforms, separable SSAO blur,
+  specular AA, cross-faded CSM with rotated Poisson PCF, rippled planar reflectors, mirror-pass
+  culling, backlit translucency, projected spot gobos, decoupled studio fill, height-modulated
+  material wetness, energy-conserving SSR, sky-masked light shafts, staged scene pre-warming and
+  texture residency budgets):
+  - Wired staged `RelicConfig::on_prewarm` (`WarmBudget`) ahead of seam crossings, `TextureBudget`
+    (`max_texture_dim: 1024` on `Low`) and restrained `ContactShadowConfig` on `High`.
+  - Observatory and depot floor puddles carry animated rainwater micro-ripples; wet stonework,
+    greenhouse plinths/pool tiles, damp cinema stage boards and depot concrete use physical
+    `StandardMaterial::with_wetness`; the cinema projector casts a B&W film gobo across the
+    breaching teal slide; greenhouse and depot light shafts enable `sky_mask`; and hillside links
+    and depot decouple cool studio fill via `set_studio_fill_intensity` for warm golden-hour
+    shadows.
+- Structural 3D model pass across all four buildings and rides: flanged observatory wall pipes,
+  counterweighted barrier boom, sunbeam dust motes and sill ivy; greenhouse bolted column
+  baseplates and slide-mouth cradle straps; cinema breaching-slide cradle/collar, grounded raked
+  seat standards and brass exit-door hardware; depot chocked spare wheelset, clamped switchboard
+  conduit and seated bogie springs; grounded hillside trestle footings/benches/trees, ribbed
+  Victorian greenhouse cupola dome and tram wheel flanges/step hangers.
 - Visual craft across all four buildings and rides: upgraded weathered observatory ashlar stone,
   softer rainwater puddles, warm desk-lamp lighting and a sealed stone portal sill; richer coral
   gelcoat slides, calmer sunside haze, luminous flooded-floor reflections and veined lily pads in
@@ -91,5 +105,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Cinema exit door no longer clips into the adjacent pilaster plinth when swung open.
+- Smooth stair and small-edge walking in the character controller: removed the horizontal step-up
+  lunge, made grounded vertical/step-down sweeps strictly vertical so sharp edges never deflect the
+  player sideways, and replaced 3D camera lag with a vertical-only critically damped eye spring.
 
 [Unreleased]: https://github.com/protocol-works/slidepark/commits/main

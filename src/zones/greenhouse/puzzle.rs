@@ -164,11 +164,24 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
             spout + Vec3::new(0.24, -0.14, 0.0),
             0.045,
             12,
+        )
+        // Flanged spout nozzle collar.
+        .rod(
+            spout + Vec3::new(0.24, -0.155, 0.0),
+            spout + Vec3::new(0.24, -0.13, 0.0),
+            0.058,
+            12,
         );
     let hinge = pipe_at.with_y(PLATFORM_Y + 1.02) + Vec3::Z * 0.07;
     pipe.cuboid(
         Vec3::new(0.12, 0.14, 0.1),
         hinge - Vec3::Z * 0.02,
+        Quat::IDENTITY,
+    )
+    // Quadrant guide plate behind the sluice lever.
+    .cuboid(
+        Vec3::new(0.016, 0.22, 0.18),
+        hinge + Vec3::new(0.045, 0.07, 0.03),
         Quat::IDENTITY,
     );
     pipe.spawn(scene, iron, "flume-standpipe", origin);

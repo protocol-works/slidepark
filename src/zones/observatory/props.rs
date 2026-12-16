@@ -59,8 +59,15 @@ fn railing(set: &mut Set<'_, '_>) {
         set.colliders
             .push(Collider::cuboid(mid + Vec3::Y * 0.55, size));
     }
-    // The chain across the head of the stairs, hooked at one end.
+    // The chain across the head of the stairs, hooked into iron collars on both end posts.
     let (a, b) = (corners[3] + Vec3::Y * 0.9, corners[0] + Vec3::Y * 0.9);
+    for end in [a, b] {
+        iron.at(
+            &cylinder_mesh(0.032, 0.032, 0.035, 10, false),
+            end,
+            Quat::IDENTITY,
+        );
+    }
     let links: Vec<Vec3> = (0..=8)
         .map(|k| {
             let t = k as f32 / 8.0;
@@ -92,7 +99,16 @@ fn services(set: &mut Set<'_, '_>, scope: &Scope) {
     let (from, to) = (1.22, 2.98);
     for (y, bore) in [(2.52, 0.036), (2.66, 0.021)] {
         let r = ROOM_RADIUS - bore - 0.045;
-        let mut line = run(from, to, r, y);
+        let mut line = Vec::new();
+        // Turn cleanly into the stone wall at the left end with a cast-iron escutcheon flange.
+        line.push(wall_point(from, ROOM_RADIUS + 0.05, y));
+        line.push(wall_point(from, r, y));
+        clips.at(
+            &cylinder_mesh(bore + 0.032, bore + 0.036, 0.02, 12, false),
+            wall_point(from, ROOM_RADIUS - 0.01, y),
+            Quat::from_rotation_arc(Vec3::Y, -dir(from)),
+        );
+        line.extend(run(from, to, r, y));
         if bore > 0.03 {
             // The big pipe turns down at the end and goes into the floor past a stop valve.
             let end = to + 0.03;
@@ -102,6 +118,19 @@ fn services(set: &mut Set<'_, '_>, scope: &Scope) {
                 wall_point(end, r, 1.0),
                 wall_point(end, r, 0.0),
             ]);
+            // Floor base flange and wall clips along the vertical riser.
+            clips.at(
+                &cylinder_mesh(bore + 0.04, bore + 0.045, 0.022, 12, false),
+                wall_point(end, r, 0.011),
+                Quat::IDENTITY,
+            );
+            for clip_y in [0.55, 1.65, 2.15] {
+                clips.cuboid(
+                    Vec3::new(0.05 + bore, 0.018, bore * 2.0 + 0.03),
+                    wall_point(end, r, clip_y) + dir(end) * 0.03,
+                    Quat::from_rotation_y(-end),
+                );
+            }
             let valve = wall_point(end, r, 1.18);
             pipes.at(
                 &kit::lathe(
@@ -127,6 +156,14 @@ fn services(set: &mut Set<'_, '_>, scope: &Scope) {
                     5,
                 );
             }
+        } else {
+            // The upper conduit turns cleanly into the wall at its right end too.
+            line.push(wall_point(to, ROOM_RADIUS + 0.05, y));
+            clips.at(
+                &cylinder_mesh(bore + 0.028, bore + 0.032, 0.02, 12, false),
+                wall_point(to, ROOM_RADIUS - 0.01, y),
+                Quat::from_rotation_arc(Vec3::Y, -dir(to)),
+            );
         }
         pipes.at(
             &kit::pipe(&line, bore, 10, true),

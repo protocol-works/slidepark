@@ -64,11 +64,6 @@ pub(in super::super) const GOLDEN: Hour = Hour {
     ground: 1.0,
 };
 
-/// The engine hangs a cool, unshadowed studio fill light and a rim glow on a scene's
-/// environment strength. Outdoors both read as fake, so the scene's strength is set to this
-/// and the image-based light is scaled back up by as much.
-const ENGINE_FILL: f32 = 0.04;
-
 const DOME_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -202,10 +197,11 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     let panorama = ctx.assets.texture("links/hill_sky.jpg", TexKind::Color)?;
     scene.set_environment(Some(
         EnvironmentConfig::new(environment(&panorama, hour))
-            .with_intensity(hour.environment / ENGINE_FILL)
+            .with_intensity(1.0)
             .with_skybox(false),
     ));
-    scene.environment_intensity = ENGINE_FILL;
+    scene.environment_intensity = hour.environment;
+    scene.set_studio_fill_intensity(0.0);
     scene.directional_light = DirectionalLight::new(hour.sun_dir, hour.sun_intensity)
         .with_color_hex(hour.sun_color)
         .with_csm(4, 220.0)

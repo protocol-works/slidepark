@@ -161,7 +161,8 @@ fn materials(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         ),
         floor: ctx
             .material_with(scene, "flags", 10.4, FLAGS)?
-            .with_color_hex(0xfff0de),
+            .with_color_hex(0xfff0de)
+            .with_wetness(0.18),
         dome: ctx.material(scene, "dome", 1.8)?.with_normal_scale(0.8),
         brass: ctx
             .material(scene, "brass", 0.5)?

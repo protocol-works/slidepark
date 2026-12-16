@@ -353,15 +353,15 @@ fn dust(set: &mut Set) {
             set.scene.add_points(
                 Points::new(
                     positions,
-                    PointsMaterial::new(color, 0.006)
-                        .with_opacity(0.55)
+                    PointsMaterial::new(color, 0.0072)
+                        .with_opacity(0.72)
                         .additive(),
                 )
                 .with_sizes(sizes)
                 .with_name("dust"),
             );
         };
-    motes(HOLE, SUN_TARGET, 0.6, 1.2, 420, [1.0, 0.72, 0.4], 200);
-    motes(LENS, SCREEN, 0.05, 2.4, 700, [0.6, 0.65, 0.8], 300);
+    motes(HOLE, SUN_TARGET, 0.6, 1.25, 620, [1.0, 0.78, 0.46], 200);
+    motes(LENS, SCREEN, 0.05, 2.4, 950, [0.72, 0.74, 0.86], 300);
     let _ = Z_APRON;
 }

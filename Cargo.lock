@@ -2835,7 +2835,7 @@ checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
 [[package]]
 name = "relic"
 version = "0.1.0-dev"
-source = "git+https://github.com/protocol-works/relic?rev=420b8fda5086459832af5a4452e7909a0cf92706#420b8fda5086459832af5a4452e7909a0cf92706"
+source = "git+https://github.com/protocol-works/relic?rev=d6fa4e95610039562c10e1cabe78f1bd5ec21184#d6fa4e95610039562c10e1cabe78f1bd5ec21184"
 dependencies = [
  "relic-core",
  "relic-image",
@@ -2846,7 +2846,7 @@ dependencies = [
 [[package]]
 name = "relic-core"
 version = "0.1.0-dev"
-source = "git+https://github.com/protocol-works/relic?rev=420b8fda5086459832af5a4452e7909a0cf92706#420b8fda5086459832af5a4452e7909a0cf92706"
+source = "git+https://github.com/protocol-works/relic?rev=d6fa4e95610039562c10e1cabe78f1bd5ec21184#d6fa4e95610039562c10e1cabe78f1bd5ec21184"
 dependencies = [
  "glam",
 ]
@@ -2854,7 +2854,7 @@ dependencies = [
 [[package]]
 name = "relic-image"
 version = "0.1.0-dev"
-source = "git+https://github.com/protocol-works/relic?rev=420b8fda5086459832af5a4452e7909a0cf92706#420b8fda5086459832af5a4452e7909a0cf92706"
+source = "git+https://github.com/protocol-works/relic?rev=d6fa4e95610039562c10e1cabe78f1bd5ec21184#d6fa4e95610039562c10e1cabe78f1bd5ec21184"
 dependencies = [
  "image-webp",
  "png",
@@ -2865,7 +2865,7 @@ dependencies = [
 [[package]]
 name = "relic-physics"
 version = "0.1.0-dev"
-source = "git+https://github.com/protocol-works/relic?rev=420b8fda5086459832af5a4452e7909a0cf92706#420b8fda5086459832af5a4452e7909a0cf92706"
+source = "git+https://github.com/protocol-works/relic?rev=d6fa4e95610039562c10e1cabe78f1bd5ec21184#d6fa4e95610039562c10e1cabe78f1bd5ec21184"
 dependencies = [
  "glam",
  "relic-core",
@@ -2874,7 +2874,7 @@ dependencies = [
 [[package]]
 name = "relic-render"
 version = "0.1.0-dev"
-source = "git+https://github.com/protocol-works/relic?rev=420b8fda5086459832af5a4452e7909a0cf92706#420b8fda5086459832af5a4452e7909a0cf92706"
+source = "git+https://github.com/protocol-works/relic?rev=d6fa4e95610039562c10e1cabe78f1bd5ec21184#d6fa4e95610039562c10e1cabe78f1bd5ec21184"
 dependencies = [
  "bytemuck",
  "glam",
@@ -2887,7 +2887,7 @@ dependencies = [
 [[package]]
 name = "relic-rune"
 version = "0.1.0-dev"
-source = "git+https://github.com/protocol-works/relic?rev=420b8fda5086459832af5a4452e7909a0cf92706#420b8fda5086459832af5a4452e7909a0cf92706"
+source = "git+https://github.com/protocol-works/relic?rev=d6fa4e95610039562c10e1cabe78f1bd5ec21184#d6fa4e95610039562c10e1cabe78f1bd5ec21184"
 dependencies = [
  "relic",
  "rune",

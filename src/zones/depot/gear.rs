@@ -129,10 +129,10 @@ fn bogie(p: &mut CarParts, car: &Car, z: f32, rng: &mut Rng) {
         for dz in [-0.13_f32, 0.13] {
             for coil in 0..6 {
                 on!(rust).torus(
-                    v(x, 0.25 + coil as f32 * 0.045, z + dz),
+                    v(x, 0.25 + coil as f32 * 0.048, z + dz),
                     Vec3::Y,
                     0.075,
-                    0.016,
+                    0.017,
                     (12, 5),
                 );
             }

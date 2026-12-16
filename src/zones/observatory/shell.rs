@@ -102,6 +102,7 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
             .ctx
             .material_with(&mut set.scene, name, 1.0, WET_FLAGS)?
             .with_color_hex(0xfff0de)
+            .with_wetness(0.68)
             // Blended, so the water's edge feathers into the wet stone.
             .transparent(0.999);
         // The card's texture covers it once: grain and joints sized and placed to run on

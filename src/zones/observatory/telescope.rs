@@ -125,13 +125,19 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
     );
     for k in 0..8 {
         let angle = (k as f32 + 0.5) / 8.0 * TAU;
-        let at = dir(angle) * 0.57;
+        let at = dir(angle) * 0.59;
+        // Flat washer seated on the base flange, hex nut, and threaded anchor stud.
         steel.at(
-            &cylinder_mesh(0.026, 0.026, 0.03, 6, false),
-            at + Vec3::Y * 0.07,
+            &cylinder_mesh(0.036, 0.036, 0.008, 12, false),
+            at + Vec3::Y * 0.048,
+            Quat::IDENTITY,
+        );
+        steel.at(
+            &cylinder_mesh(0.024, 0.024, 0.026, 6, false),
+            at + Vec3::Y * 0.064,
             Quat::from_rotation_y(angle * 1.7),
         );
-        steel.rod(at + Vec3::Y * 0.08, at + Vec3::Y * 0.11, 0.012, 6);
+        steel.rod(at + Vec3::Y * 0.048, at + Vec3::Y * 0.095, 0.011, 6);
     }
     // Four cast webs between foot and column.
     for k in 0..4 {
@@ -417,13 +423,16 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         brass,
         set.mats
             .brass
-            .with_color_hex(0xffe2a8)
-            .with_clearcoat(0.5, 0.18),
+            .with_color_hex(0xffe09c)
+            .with_clearcoat(0.55, 0.16),
         "scope-tube",
     );
     set.detail(
         fittings,
-        set.mats.brass.with_color_hex(0xffd890),
+        set.mats
+            .brass
+            .with_color_hex(0xffd98a)
+            .with_clearcoat(0.45, 0.2),
         "scope-fittings",
     );
     set.detail(steel, set.mats.steel, "scope-steel");

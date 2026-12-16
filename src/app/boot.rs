@@ -385,6 +385,11 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
     let relic = RelicCompositor::with_config(
         RelicConfig::new()
             .post_processing(Some(look::base()))
+            .on_prewarm(|park: &mut Park, frame| {
+                if let Park::Playing { shell, .. } = park {
+                    window::prewarm_scene(shell, frame);
+                }
+            })
             .on_frame(|park: &mut Park, frame| {
                 if let Park::Playing { shell, .. } = park {
                     window::draw_scene(shell, frame);

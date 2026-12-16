@@ -8,8 +8,8 @@
 
 use relic::prelude::*;
 
-/// The shared grade: AgX tone mapping, restrained bloom, SSAO, SMAA, fine grain and a soft
-/// vignette. Exposure is `1.0`; set it per zone so mid-greys land mid-grey.
+/// The shared grade: AgX tone mapping, restrained bloom, SSAO, subtle contact shadows, SMAA,
+/// fine grain and a soft vignette. Exposure is `1.0`; set it per zone so mid-greys land mid-grey.
 pub fn base() -> PostProcessConfig {
     PostProcessConfig::new()
         .with_tone_mapping(ToneMapping::AgX)
@@ -21,6 +21,11 @@ pub fn base() -> PostProcessConfig {
                 .with_intensity(0.16),
         )
         .with_ssao(SsaoConfig::default().with_radius(0.5).with_intensity(1.0))
+        .with_contact_shadows(
+            ContactShadowConfig::new()
+                .with_max_distance(0.28)
+                .with_intensity(0.45),
+        )
         .with_fxaa(false)
         .with_smaa(SmaaConfig::new())
         .with_film_grain(

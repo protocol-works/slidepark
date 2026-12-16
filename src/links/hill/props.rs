@@ -37,7 +37,7 @@ fn lamp_post(iron: &mut Batch, foot: Vec3, seed: u32) {
     let lean = Quat::from_rotation_z((hash1(seed, 1) - 0.5) * 0.12)
         * Quat::from_rotation_x((hash1(seed, 2) - 0.5) * 0.12);
     let p = |x: f32, y: f32, z: f32| foot + lean * Vec3::new(x, y, z);
-    iron.cone(p(0.0, -0.3, 0.0), p(0.0, 0.5, 0.0), 0.15, 0.11, 10);
+    iron.cone(p(0.0, -0.45, 0.0), p(0.0, 0.5, 0.0), 0.15, 0.11, 10);
     iron.cone(p(0.0, 0.5, 0.0), p(0.0, 0.95, 0.0), 0.11, 0.055, 10);
     iron.cone(p(0.0, 0.95, 0.0), p(0.0, 3.05, 0.0), 0.055, 0.04, 8);
     iron.cone(p(0.0, 0.92, 0.0), p(0.0, 1.0, 0.0), 0.085, 0.085, 10);
@@ -73,7 +73,7 @@ fn notice_board(posts: &mut Batch, face: &mut Batch, foot: Vec3, facing: Vec3, s
     let p = |x: f32, y: f32, z: f32| foot + tilt * (right * x + Vec3::Y * y + facing * z);
     for side in [-1.0_f32, 1.0] {
         posts.beam(
-            p(side * 1.12, -0.4, -0.07),
+            p(side * 1.12, -0.75, -0.07),
             p(side * 1.12, 2.75, -0.07),
             0.11,
             0.11,

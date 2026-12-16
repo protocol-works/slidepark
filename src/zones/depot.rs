@@ -149,8 +149,12 @@ impl Mats {
         let iron = ctx.material(scene, "iron", 1.0)?.with_rim(0.0);
         let wood = ctx.material(scene, "wood", 1.5)?.with_rim(0.0);
         // Stone grain over the concrete at a scale unrelated to its texture, so the 8 m repeat
-        // does not show up close.
-        let floor = ctx.material_with(scene, "floor", 8.0, FLOOR)?.with_rim(0.0);
+        // does not show up close; light wetness gives damp sheen around the puddles without
+        // crushing the dark concrete floor.
+        let floor = ctx
+            .material_with(scene, "floor", 8.0, FLOOR)?
+            .with_wetness(0.18)
+            .with_rim(0.0);
         let valley = ctx.texture(scene, "valley_albedo.png", TexKind::Color)?;
         let shrub = ctx.texture(scene, "shrub_albedo.png", TexKind::Color)?;
         let cutout = |m: StandardMaterial| {
@@ -171,9 +175,9 @@ impl Mats {
                 .with_rim(0.0),
             floor,
             rail: rust
-                .with_color_hex(0xb09a8c)
-                .with_metallic(0.85)
-                .with_roughness(0.55),
+                .with_color_hex(0xbca898)
+                .with_metallic(0.9)
+                .with_roughness(0.34),
             black: plain(0x050505, 0.95),
             boards: ctx
                 .material_with(scene, "boards", 2.0, BOARDS)?
@@ -209,7 +213,7 @@ impl Mats {
                 .with_color_hex(0xb7b0a2)
                 .with_roughness(0.95)
                 .with_double_sided(true),
-            brass: plain(0xb08a3c, 0.35).with_metallic(1.0),
+            brass: plain(0xc99c46, 0.28).with_metallic(1.0),
             brass_dull: plain(0x5e5136, 0.7).with_metallic(0.6),
             bulb: StandardMaterial::emissive_hex(0xffc37a, 9.0),
             blind: ctx.material(scene, "blind", 1.0)?.with_emissive(3.2),
@@ -338,15 +342,14 @@ impl Mats {
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x1a1512);
     let sun = sun_dir();
-    // The evening sky seen through every opening; it only lights what it is reflected in.
+    // The evening sky seen through every opening; paired with restrained studio fill (0.38)
+    // so shadows stay warm without crushing the probe-lit wrecked tram or enamel signs.
     scene.set_environment(Some(
         EnvironmentConfig::new(EnvironmentMap::sunset_sky(512, 256, sun))
-            .with_intensity(0.06)
+            .with_intensity(0.16)
             .with_background_intensity(0.42),
     ));
-    // The engine's cool fill that rides on this was tried switched off: the probe-lit props
-    // (both trams) fall to silhouettes without it, so it stays.
-    scene.environment_intensity = 1.0;
+    scene.set_studio_fill_intensity(0.38);
     // Sky light through the skylights, windows and doors: baked, then switched off.
     scene.hemisphere_light = Some(HemisphereLight::new(0x9fb4d8, 0x6a5a48, 1.5));
     // The sun stays live for its shadows, highlights and shafts.
@@ -498,14 +501,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     ));
 
     zone.post = look::base()
-        .with_exposure(1.25)
+        .with_exposure(1.32)
         .with_light_shafts(
             LightShaftConfig::new()
                 .with_intensity(0.44)
                 .with_density(0.02)
                 .with_max_distance(26.0)
                 .with_steps(48)
-                .with_anisotropy(0.3),
+                .with_anisotropy(0.3)
+                .with_sky_mask(true),
         )
         .with_bloom(
             BloomConfig::default()

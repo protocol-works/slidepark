@@ -67,7 +67,7 @@ fn tower(
         let half = half_base + (half_top - half_base) * t;
         let p = top + across * (sx * half) + along * (sz * half);
         let y = if t <= 0.0 {
-            ground(p.x, p.z) - 0.1
+            ground(p.x, p.z) - 0.35
         } else {
             base_y + height * t
         };
@@ -115,8 +115,14 @@ fn tower(
     let turn = Quat::from_rotation_arc(Vec3::X, across);
     for (i, (sx, sz)) in corners.into_iter().enumerate() {
         let foot = corner(sx, sz, 0.0);
+        let foot_ground = ground(foot.x, foot.z);
         girder(steel, foot, corner(sx, sz, 1.0), across, 0.12, 0.12);
-        concrete.cuboid(foot + Vec3::Y * 0.1, Vec3::new(0.36, 0.3, 0.36), turn);
+        // Deep concrete footing pier rooted well into steep slopes so no downhill corner floats.
+        concrete.cuboid(
+            Vec3::new(foot.x, foot_ground - 0.35, foot.z),
+            Vec3::new(0.38, 0.65, 0.38),
+            turn,
+        );
         let (nx, nz) = corners[(i + 1) % 4];
         for tier in 0..tiers {
             let (t0, t1) = (tier as f32 / tiers as f32, (tier + 1) as f32 / tiers as f32);
@@ -139,9 +145,10 @@ fn tower(
         let (c, d) = (corner(-1.0, 1.0, 1.0), corner(1.0, 1.0, 1.0));
         let out = (b - a).cross(c - a).normalize_or(along);
         let out = if out.dot(along) < 0.0 { -out } else { out };
+        let mid_base = (a + b) * 0.5;
         ladder(
             fine,
-            (a + b) * 0.5 + Vec3::Y * 0.3,
+            Vec3::new(mid_base.x, ground(mid_base.x, mid_base.z) - 0.2, mid_base.z),
             (c + d) * 0.5,
             across,
             out,
@@ -156,9 +163,14 @@ fn tower(
             if taken(at.x, at.z) {
                 continue;
             }
-            let anchor = Vec3::new(at.x, ground(at.x, at.z) + 0.25, at.z);
+            let g_y = ground(at.x, at.z);
+            let anchor = Vec3::new(at.x, g_y + 0.35, at.z);
             strut(fine, head, anchor, 0.035);
-            concrete.cuboid(anchor - Vec3::Y * 0.1, Vec3::new(0.4, 0.4, 0.55), turn);
+            concrete.cuboid(
+                Vec3::new(at.x, g_y - 0.25, at.z),
+                Vec3::new(0.42, 0.65, 0.58),
+                turn,
+            );
         }
     }
 }
@@ -214,7 +226,8 @@ pub(in super::super) fn add_mast(
         |(sx, sz): (f32, f32), y: f32| Vec3::new(mean.x + sx * half, y, mean.z + sz * half);
     let tiers = ((top_y - base_y) / 2.2).ceil().max(1.0) as u32;
     for (i, c) in corners.into_iter().enumerate() {
-        let foot_y = ground(mean.x + c.0 * half, mean.z + c.1 * half) - 0.1;
+        let foot_ground = ground(mean.x + c.0 * half, mean.z + c.1 * half);
+        let foot_y = foot_ground - 0.35;
         girder(
             steel,
             corner(c, foot_y),
@@ -224,8 +237,8 @@ pub(in super::super) fn add_mast(
             0.15,
         );
         concrete.cuboid(
-            corner(c, foot_y + 0.1),
-            Vec3::new(0.5, 0.3, 0.5),
+            corner(c, foot_ground - 0.35),
+            Vec3::new(0.52, 0.65, 0.52),
             Quat::IDENTITY,
         );
         let next = corners[(i + 1) % 4];
@@ -257,9 +270,10 @@ pub(in super::super) fn add_mast(
             strut(fine, post(c, deck + h), post(next, deck + h), 0.04);
         }
     }
+    let ladder_y = ground(mean.x, mean.z - half) - 0.2;
     ladder(
         fine,
-        Vec3::new(mean.x, base_y + 0.3, mean.z - half),
+        Vec3::new(mean.x, ladder_y, mean.z - half),
         Vec3::new(mean.x, deck, mean.z - half),
         Vec3::X,
         Vec3::NEG_Z,

@@ -283,8 +283,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     for side in [-1.0_f32, 1.0] {
         let mut z = -HALF_L + 0.6;
         while z < HALF_L - 0.6 {
-            if noise2(z * 0.35 + side * 5.0, 3.0) > 0.42 {
-                let h = rng.range(1.1, 2.9);
+            if noise2(z * 0.35 + side * 5.0, 3.0) > 0.36 {
+                let h = rng.range(1.2, 3.0);
                 let at = Vec3::new(side * (COL_X - 0.1), SPRING_Y - 0.08, z);
                 let yaw = PI * 0.5 + rng.jitter(0.12);
                 let w = rng.range(1.2, 1.9);
@@ -306,7 +306,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             let theta = i as f32 * PI / 12.0 + rng.jitter(0.06);
             let at = vault_point(theta, VAULT_R - 0.52, z + rng.jitter(0.04));
             let near_hole = (at - hole).length() < hole_r + 3.0;
-            if noise2(z * 0.4 + 2.0, theta * 2.0) > if near_hole { 0.3 } else { 0.66 } {
+            if noise2(z * 0.4 + 2.0, theta * 2.0) > if near_hole { 0.28 } else { 0.58 } {
                 let h = rng.range(1.2, 3.4);
                 vines.bunch(&mut rng, at, h, 5);
             }

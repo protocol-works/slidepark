@@ -4,7 +4,7 @@
 //! [`Player::step`] is a pure function of the previous state, the input and `dt`: no clocks and
 //! no randomness, so a scripted input track always produces the same path.
 
-use relic::physics::{PhysicsShape, PhysicsWorld, RigidBody};
+use relic::physics::{PhysicsShape, PhysicsWorld, RigidBody, SweepHit};
 use relic::prelude::*;
 
 use crate::input::Input;
@@ -35,6 +35,45 @@ const PITCH_LIMIT: f32 = 1.5;
 const MAX_SLOPE_COS: f32 = 0.69;
 /// Half the length of the capsule's inner segment.
 const HALF_SEGMENT: f32 = HEIGHT * 0.5 - RADIUS;
+/// Contact skin kept between the capsule bottom sphere and floor during vertical sweeps.
+const VERTICAL_SKIN: f32 = 0.002;
+/// Critically damped spring frequency (rad/s) for vertical eye smoothing over steps.
+const EYE_SPRING_OMEGA: f32 = 18.0;
+
+/// Sweeps the capsule's bottom hemisphere straight down without lateral slide deflection.
+fn drop_vertical(world: &PhysicsWorld, pos: Vec3, max_drop: f32) -> Option<(Vec3, SweepHit)> {
+    let foot_sphere = pos - Vec3::Y * HALF_SEGMENT;
+    let hit = world.sweep_sphere(
+        foot_sphere,
+        RADIUS,
+        Vec3::NEG_Y,
+        max_drop + VERTICAL_SKIN,
+        None,
+    )?;
+    let drop = (hit.distance - VERTICAL_SKIN).max(0.0).min(max_drop);
+    Some((Vec3::new(pos.x, pos.y - drop, pos.z), hit))
+}
+
+/// Whether `hit` from a vertical downward sweep is walkable ground: either its own contact normal
+/// is shallow enough, or it rests on the sharp top edge of a flat walkable tread.
+fn is_walkable_support(world: &PhysicsWorld, pos: Vec3, hit: SweepHit) -> bool {
+    if hit.normal.y >= MAX_SLOPE_COS {
+        return true;
+    }
+    if hit.normal.y <= 0.05 {
+        return false;
+    }
+    // Probe 2 cm past the contact edge into the supporting surface: a stair tread is flat there,
+    // while a steep unwalkable ramp stays steep.
+    let inward = Vec3::new(hit.point.x - pos.x, 0.0, hit.point.z - pos.z).normalize_or_zero();
+    if inward.length_squared() < 1e-6 {
+        return false;
+    }
+    let probe = hit.point + inward * 0.02 + Vec3::Y * 0.05;
+    world
+        .sweep_sphere(probe, 0.015, Vec3::NEG_Y, 0.08, None)
+        .is_some_and(|tread| tread.normal.y >= MAX_SLOPE_COS)
+}
 
 /// Builds the static collision world of a zone.
 pub fn collision_world(colliders: &[Collider]) -> PhysicsWorld {
@@ -77,9 +116,11 @@ pub struct Player {
     pub velocity: Vec3,
     /// Whether the player stood on ground at the end of the last step.
     pub grounded: bool,
-    /// Offset of the camera from the body, absorbing the jump of a step up or down so the
-    /// view glides over stairs. It decays to zero within a fraction of a second.
-    lag: Vec3,
+    /// Vertical-only camera eye offset absorbing discrete step-up / step-down changes so the
+    /// view glides smoothly over stairs without horizontal lag.
+    eye_y_offset: f32,
+    /// Velocity of [`Self::eye_y_offset`] for critically damped spring smoothing.
+    eye_y_vel: f32,
     /// Distance walked on the ground, driving the head bob.
     stride: f32,
 }
@@ -93,7 +134,8 @@ impl Player {
             pitch: 0.0,
             velocity: Vec3::ZERO,
             grounded: false,
-            lag: Vec3::ZERO,
+            eye_y_offset: 0.0,
+            eye_y_vel: 0.0,
             stride: 0.0,
         }
     }
@@ -102,10 +144,10 @@ impl Player {
         feet + Vec3::Y * (HALF_SEGMENT + RADIUS)
     }
 
-    /// Eye position, with step smoothing and a slight head bob.
+    /// Eye position, with vertical step smoothing and a slight head bob.
     pub fn eye(&self) -> Vec3 {
         let bob = (self.stride * 3.6).sin() * 0.018;
-        self.feet + self.lag + Vec3::Y * (EYE_HEIGHT + bob)
+        self.feet + Vec3::Y * (EYE_HEIGHT + self.eye_y_offset + bob)
     }
 
     /// Unit view direction.
@@ -166,10 +208,11 @@ impl Player {
         };
         let flat_distance = |a: Vec3, b: Vec3| Vec3::new(b.x - a.x, 0.0, b.z - a.z).length();
 
-        // 1. Horizontal move, with a step-up retry when something low is in the way.
+        // 1. Horizontal move, with an exact-distance step-up retry when a low riser blocks it.
         let start = Self::center(self.feet);
         let wanted = flat * dt;
         let mut pos = start;
+        let mut stepped_up = false;
         if wanted.length_squared() > 1e-12 {
             let plain = slide(start, wanted);
             pos = plain.position;
@@ -177,42 +220,52 @@ impl Player {
             if was_grounded && !jumped && progress < wanted.length() * 0.92 {
                 let up = slide(start, Vec3::Y * STEP_HEIGHT);
                 let rise = up.position.y - start.y;
-                // Is there walkable ground a body-width ahead, a little higher than here? A
-                // wall or a steep bank fails this, so neither can be climbed.
-                let reach = wanted.normalize_or_zero() * (RADIUS * 1.3) + wanted;
-                let probe = slide(up.position, reach);
-                let landing = slide(probe.position, Vec3::NEG_Y * (rise + 0.05));
-                if rise > 0.02 && landing.grounded && landing.position.y > start.y + 0.01 {
-                    // Step onto it in one move. The camera does not jump: the difference
-                    // from where plain walking would have been goes into `lag` and eases out.
-                    self.lag += start + wanted - landing.position;
-                    pos = landing.position;
+                if rise > 0.02 {
+                    let over = slide(up.position, wanted);
+                    if flat_distance(start, over.position) > progress + 1e-4
+                        && let Some((landed, hit)) = drop_vertical(world, over.position, rise + 0.02)
+                        && landed.y > start.y + 0.005
+                        && is_walkable_support(world, landed, hit)
+                    {
+                        pos = landed;
+                        stepped_up = true;
+                    }
                 }
             }
         }
 
-        // 2. Vertical move.
-        let before = pos;
-        let fall = slide(pos, Vec3::Y * (vy * dt));
-        pos = fall.position;
-        let mut grounded = fall.grounded && vy <= 0.0;
-        if vy > 0.0 && pos.y - before.y < vy * dt * 0.5 {
-            // Bumped a ceiling.
-            vy = 0.0;
-        }
-
-        // 3. Stay on the ground when walking down stairs and ramps.
-        if was_grounded && !grounded && !jumped {
-            let snap = slide(pos, Vec3::NEG_Y * STEP_HEIGHT);
-            if snap.grounded {
-                self.lag.y += pos.y - snap.position.y;
-                pos = snap.position;
-                grounded = true;
+        // 2. Vertical move & step-down snap. When staying on the ground, drop strictly
+        //    vertically so sharp stair edges never deflect the player sideways.
+        let mut grounded = stepped_up;
+        if !stepped_up {
+            if was_grounded && !jumped {
+                if let Some((snapped, hit)) = drop_vertical(world, pos, STEP_HEIGHT)
+                    && is_walkable_support(world, snapped, hit)
+                {
+                    pos = snapped;
+                    grounded = true;
+                } else {
+                    let fall = slide(pos, Vec3::Y * (vy * dt));
+                    pos = fall.position;
+                    grounded = fall.grounded && vy <= 0.0;
+                }
+            } else {
+                let before = pos;
+                let fall = slide(pos, Vec3::Y * (vy * dt));
+                pos = fall.position;
+                grounded = fall.grounded && vy <= 0.0;
+                if vy > 0.0 && pos.y - before.y < vy * dt * 0.5 {
+                    // Bumped a ceiling.
+                    vy = 0.0;
+                }
             }
         }
 
         let new_feet = pos - Vec3::Y * (HALF_SEGMENT + RADIUS);
         let moved = new_feet - self.feet;
+        if was_grounded && grounded && moved.y.abs() > 0.002 {
+            self.eye_y_offset = (self.eye_y_offset - moved.y).clamp(-STEP_HEIGHT, STEP_HEIGHT);
+        }
         // Report the velocity that was actually achieved so walls stop the player cleanly.
         let achieved = Vec3::new(moved.x, 0.0, moved.z) / dt;
         let flat = if achieved.length() < flat.length() {
@@ -227,7 +280,15 @@ impl Player {
             self.stride += Vec3::new(moved.x, 0.0, moved.z).length();
         }
 
-        self.lag = (self.lag * (-11.0 * dt).exp()).clamp_length_max(0.7);
+        // Exact analytic critically damped spring toward 0.0: C¹ smooth, zero overshoot.
+        let decay = (-EYE_SPRING_OMEGA * dt).exp();
+        let c = self.eye_y_vel + EYE_SPRING_OMEGA * self.eye_y_offset;
+        self.eye_y_offset = (self.eye_y_offset + c * dt) * decay;
+        self.eye_y_vel = (self.eye_y_vel - EYE_SPRING_OMEGA * c * dt) * decay;
+        if self.eye_y_offset.abs() < 1e-4 && self.eye_y_vel.abs() < 1e-4 {
+            self.eye_y_offset = 0.0;
+            self.eye_y_vel = 0.0;
+        }
     }
 }
 
@@ -371,5 +432,136 @@ mod tests {
             path
         };
         assert_eq!(run(), run());
+    }
+
+    /// A 3-step staircase matching the cinema stage steps (0.30 m tread, 0.275 m rise) leading
+    /// to a landing at y = 0.825 m.
+    fn staircase_world() -> PhysicsWorld {
+        let mut colliders = vec![Collider::floor(0.0, 0.0, 20.0, 20.0, 0.0)];
+        for k in 0..3 {
+            let top = 0.275 * (k + 1) as f32;
+            let z_front = -2.0 - 0.30 * k as f32;
+            colliders.push(Collider::aabb(
+                Vec3::new(-2.0, 0.0, z_front - 0.30),
+                Vec3::new(2.0, top, z_front),
+            ));
+        }
+        colliders.push(Collider::aabb(
+            Vec3::new(-2.0, 0.0, -8.0),
+            Vec3::new(2.0, 0.825, -2.90),
+        ));
+        collision_world(&colliders)
+    }
+
+    #[test]
+    fn climbs_and_descends_narrow_stairs_without_lunging() {
+        let world = staircase_world();
+        let mut player = Player::at(Pose::new(Vec3::new(0.0, 0.05, -0.8), 0.0));
+        settle(&mut player, &world);
+
+        let max_step_xz = WALK_SPEED * DT + 0.005;
+        let input = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        for _ in 0..90 {
+            let prev = player.feet;
+            player.step(DT, &input, &world);
+            let dxz = Vec2::new(player.feet.x - prev.x, player.feet.z - prev.z).length();
+            assert!(
+                dxz <= max_step_xz,
+                "horizontal lunge on ascent: {dxz:.4} > {max_step_xz:.4}"
+            );
+            assert!(
+                (player.eye().x - player.feet.x).abs() < 1e-5
+                    && (player.eye().z - player.feet.z).abs() < 1e-5,
+                "horizontal camera lag detected"
+            );
+        }
+        assert!(
+            (player.feet.y - 0.825).abs() < 0.03,
+            "failed to reach landing: y = {}",
+            player.feet.y
+        );
+
+        // Walk back down the same staircase without leaving the ground or lunging.
+        player.yaw = std::f32::consts::PI;
+        let mut airborne = 0;
+        for _ in 0..100 {
+            let prev = player.feet;
+            player.step(DT, &input, &world);
+            let dxz = Vec2::new(player.feet.x - prev.x, player.feet.z - prev.z).length();
+            assert!(
+                dxz <= max_step_xz,
+                "horizontal lunge on descent: {dxz:.4} > {max_step_xz:.4}"
+            );
+            airborne += usize::from(!player.grounded);
+        }
+        assert!(
+            player.feet.y.abs() < 0.03,
+            "failed to descend: y = {}",
+            player.feet.y
+        );
+        assert_eq!(airborne, 0, "left ground while descending stairs");
+    }
+
+    #[test]
+    fn stopping_on_a_stair_edge_does_not_slide_laterally() {
+        let world = test_world();
+        // Start on the 0.30 m step at z = -3.3 and walk toward the edge at z = -3.0 until
+        // overhanging by ~15 cm, then stop completely.
+        let mut player = Player::at(Pose::new(Vec3::new(0.0, 0.32, -3.3), std::f32::consts::PI));
+        settle(&mut player, &world);
+        let walk_in = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        while player.feet.z < -2.86 {
+            player.step(DT, &walk_in, &world);
+        }
+        // Let horizontal walking velocity decelerate to zero.
+        for _ in 0..12 {
+            player.step(DT, &Input::default(), &world);
+        }
+        let perched = player.feet;
+        for _ in 0..60 {
+            player.step(DT, &Input::default(), &world);
+            assert!(player.grounded, "slipped off stair edge while standing");
+        }
+        let drift = Vec2::new(player.feet.x - perched.x, player.feet.z - perched.z).length();
+        assert!(drift < 0.005, "lateral drift on stair edge: {drift:.4} m");
+    }
+
+    #[test]
+    fn eye_height_glides_smoothly_across_a_step() {
+        let world = test_world();
+        let mut player = Player::at(Pose::new(Vec3::new(0.0, 0.05, -2.2), 0.0));
+        settle(&mut player, &world);
+        let input = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        let mut max_eye_jump = 0.0_f32;
+        let mut prev_eye_y = player.eye().y;
+        for _ in 0..80 {
+            player.step(DT, &input, &world);
+            let eye_y = player.eye().y;
+            max_eye_jump = max_eye_jump.max((eye_y - prev_eye_y).abs());
+            prev_eye_y = eye_y;
+        }
+        assert!(
+            (player.feet.y - 0.3).abs() < 0.03,
+            "did not climb step: y = {}",
+            player.feet.y
+        );
+        assert!(
+            max_eye_jump < 0.055,
+            "eye height popped too sharply: {max_eye_jump:.4} m in one tick"
+        );
+        settle(&mut player, &world);
+        assert!(
+            (player.eye().y - (player.feet.y + EYE_HEIGHT)).abs() < 0.025,
+            "eye did not settle to standing height"
+        );
     }
 }

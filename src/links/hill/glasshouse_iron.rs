@@ -149,16 +149,24 @@ pub(super) fn frame(g: Vec3, gaps: &Gaps, iron: &mut Batch, trim: &mut Batch) {
     }
 }
 
-/// The octagonal cupola astride the lantern, under an ogee dome.
+/// The octagonal cupola astride the lantern, under a ribbed ogee dome with cornice & crown collar.
 fn cupola(g: Vec3, iron: &mut Batch) {
     let (low, high) = (LANTERN_EAVES - 0.4, LANTERN_EAVES + 1.5);
+    let a = |j: u32| (j as f32 + 0.5) / 8.0 * TAU;
     for k in 0..8 {
-        let a = |j: u32| (j as f32 + 0.5) / 8.0 * TAU;
         let p = |j: u32, y: f32| g + Vec3::new(a(j).cos() * 1.8, y, a(j).sin() * 1.8);
         iron.beam(p(k, low), p(k, high), 0.1, 0.1);
         for y in [low, high - 0.05, (low + high) * 0.5] {
             iron.beam(p(k, y), p(k + 1, y), 0.09, 0.09);
         }
+        // Corner brackets supporting the overhanging eaves cornice.
+        let out = Vec3::new(a(k).cos(), 0.0, a(k).sin());
+        iron.beam(
+            p(k, high - 0.38),
+            g + out * 2.08 + Vec3::Y * (high + 0.06),
+            0.055,
+            0.055,
+        );
     }
     let axis = |y: f32| g + Vec3::Y * (high + y);
     let profile = [
@@ -172,6 +180,30 @@ fn cupola(g: Vec3, iron: &mut Batch) {
     ];
     for pair in profile.windows(2) {
         iron.cone(axis(pair[0].0), axis(pair[1].0), pair[0].1, pair[1].1, 8);
+    }
+    // Molded octagonal eaves cornice, standing-seam hip ribs along all 8 ridges, and crown collar.
+    for k in 0..8 {
+        let dir = Vec3::new(a(k).cos(), 0.0, a(k).sin());
+        let next = Vec3::new(a(k + 1).cos(), 0.0, a(k + 1).sin());
+        // Projecting eaves cornice & mid-band ring.
+        iron.beam(
+            axis(0.08) + dir * 2.14,
+            axis(0.08) + next * 2.14,
+            0.09,
+            0.11,
+        );
+        iron.beam(
+            axis(2.26) + dir * 0.18,
+            axis(2.26) + next * 0.18,
+            0.07,
+            0.07,
+        );
+        // Raised standing-seam rib following the ogee curve from cornice to finial base.
+        for pair in profile.windows(2) {
+            let p0 = axis(pair[0].0) + dir * (pair[0].1 + 0.03);
+            let p1 = axis(pair[1].0) + dir * (pair[1].1 + 0.03);
+            iron.beam(p0, p1, 0.065, 0.075);
+        }
     }
     finial(iron, axis(2.3), 1.5);
 }

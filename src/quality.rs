@@ -6,7 +6,7 @@
 //! reads the platform. Headless captures and tests use [`Quality::default`], the full look,
 //! unless asked for a preset, so screenshots never depend on the machine.
 
-use relic::prelude::PostProcessConfig;
+use relic::prelude::{PostProcessConfig, TextureBudget};
 use relic::wgpu;
 
 mod temporal;
@@ -58,6 +58,7 @@ impl QualityPreset {
             Self::Low => QualitySettings {
                 render_scale: 0.6,
                 upscaled_scale: 0.5,
+                max_texture_dim: Some(1024),
                 msaa: false,
                 bloom: false,
                 ssao: false,
@@ -69,6 +70,7 @@ impl QualityPreset {
             Self::Balanced => QualitySettings {
                 render_scale: 0.8,
                 upscaled_scale: 0.67,
+                max_texture_dim: None,
                 msaa: false,
                 bloom: true,
                 ssao: true,
@@ -80,6 +82,7 @@ impl QualityPreset {
             Self::High => QualitySettings {
                 render_scale: 1.0,
                 upscaled_scale: 1.0,
+                max_texture_dim: None,
                 msaa: true,
                 bloom: true,
                 ssao: true,
@@ -103,6 +106,9 @@ pub struct QualitySettings {
     /// The render scale while TAA upscales: lower than [`Self::render_scale`], since the
     /// resolve rebuilds the full resolution from the jittered frames instead of stretching.
     pub upscaled_scale: f32,
+    /// Maximum width or height (in texels) of uploaded 2D scene textures (`None` = full
+    /// resolution). Capped to `1024` on `Low` to save VRAM and bandwidth.
+    pub max_texture_dim: Option<u32>,
     /// 4x MSAA on the scene pass while TAA is off (SMAA smooths edges either way). TAA
     /// resolves the edges itself, so with it on the scene pass is drawn once per pixel.
     pub msaa: bool,
@@ -126,6 +132,13 @@ impl QualitySettings {
         QualityPreset::ALL
             .into_iter()
             .find(|preset| preset.settings() == *self)
+    }
+
+    /// GPU texture residency budget for this preset.
+    pub const fn texture_budget(&self) -> TextureBudget {
+        TextureBudget {
+            max_texture_dim: self.max_texture_dim,
+        }
     }
 
     /// `post` with the effects these settings switch off removed.

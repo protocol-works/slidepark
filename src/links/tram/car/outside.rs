@@ -53,15 +53,21 @@ pub(super) fn add(b: &mut Batches) {
             Quat::IDENTITY,
         );
         for side in [-1.0_f32, 1.0] {
+            let step_x = side * (HALF_WIDTH + 0.2);
+            let step_z = end * (BULKHEAD + 0.7);
             b.iron.cuboid(
-                Vec3::new(
-                    side * (HALF_WIDTH + 0.2),
-                    FLOOR - 0.3,
-                    end * (BULKHEAD + 0.7),
-                ),
+                Vec3::new(step_x, FLOOR - 0.3, step_z),
                 Vec3::new(0.15, 0.015, 0.5),
                 Quat::IDENTITY,
             );
+            // Vertical hanger irons suspending each boarding step board from the underframe.
+            for dz in [-0.42_f32, 0.42] {
+                b.iron.cuboid(
+                    Vec3::new(side * (HALF_WIDTH + 0.07), FLOOR - 0.22, step_z + dz),
+                    Vec3::new(0.018, 0.10, 0.022),
+                    Quat::IDENTITY,
+                );
+            }
         }
         let z = end * 2.9;
         b.iron.cuboid(
@@ -81,6 +87,13 @@ pub(super) fn add(b: &mut Batches) {
                     Vec3::new(side * 0.66, 0.25, z + dz),
                     Vec3::new(side * 0.78, 0.25, z + dz),
                     0.25,
+                    18,
+                );
+                // Inner steel wheel flange riding inside the rail head.
+                b.iron.rod(
+                    Vec3::new(side * 0.64, 0.25, z + dz),
+                    Vec3::new(side * 0.665, 0.25, z + dz),
+                    0.28,
                     18,
                 );
             }

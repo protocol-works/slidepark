@@ -176,6 +176,42 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         set.mats.wood.with_color_hex(0xd0c0b0),
         "exit-door",
     );
+    // Brass hardware on the swung-open exit door: three butt hinges along the jamb edge,
+    // an Art Deco push plate with lever handle, and a bottom kickplate.
+    let mut hardware = Kit::new();
+    for hy in [0.32_f32, 1.05, 1.78] {
+        hardware.cuboid_rot(
+            open_center + open_rot * Vec3::new(0.0, hy - 1.05, -0.45),
+            Vec3::new(0.065, 0.11, 0.035),
+            open_rot,
+        );
+    }
+    // Kickplate and push plate on the auditorium-facing side (+X).
+    hardware.cuboid_rot(
+        open_center + open_rot * Vec3::new(0.028, -0.92, 0.0),
+        Vec3::new(0.012, 0.2, 0.86),
+        open_rot,
+    );
+    hardware.cuboid_rot(
+        open_center + open_rot * Vec3::new(0.032, -0.04, 0.34),
+        Vec3::new(0.012, 0.32, 0.1),
+        open_rot,
+    );
+    let grip_base = open_center + open_rot * Vec3::new(0.04, -0.04, 0.34);
+    hardware.rod(grip_base, grip_base + open_rot * Vec3::X * 0.065, 0.012, 8);
+    hardware.rod(
+        grip_base + open_rot * Vec3::X * 0.06,
+        grip_base + open_rot * Vec3::new(0.06, 0.0, -0.11),
+        0.013,
+        8,
+    );
+    let nodes = hardware.add(&mut set.scene, set.mats.brass, "exit-door-brass");
+    for node in nodes.iter().copied() {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+    }
+    set.probe_lit.extend(nodes);
     set.colliders.push(Collider::aabb(
         c(-HW, 0.0, z0 - 1.25),
         c(-HW + 0.6, 1.9, z0 - 0.2),

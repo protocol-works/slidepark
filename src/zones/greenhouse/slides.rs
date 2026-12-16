@@ -424,7 +424,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
             trestle(&mut lattice, at, tangent, ground(at.x, at.z) - 0.2);
         }
     }
-    // A cradle under the mouth and the grab bar riders swing in on.
+    // A cradle under the mouth (saddled cleanly up to the tube belly) and the grab bar riders
+    // swing in on, bolted to the platform with base plates.
     for z in [mouth.z + 0.1, mouth.z - 0.75] {
         lattice.beam(
             Vec3::new(-1.0, PLATFORM_Y + 0.05, z),
@@ -433,6 +434,32 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
             0.1,
             Vec3::Y,
         );
+        // Saddle chocks bridging the gap from the beam up to the outer skin of the tube
+        // (stopping flush outside the inner bore so nothing pokes through the fiberglass).
+        for s in [-1.0_f32, 1.0] {
+            let side_x = s * 0.48;
+            let tube_y = mouth.y - (TUBE_R * TUBE_R - side_x * side_x).max(0.0).sqrt();
+            lattice.beam(
+                Vec3::new(side_x, PLATFORM_Y + 0.08, z),
+                Vec3::new(side_x, tube_y - 0.025, z),
+                0.08,
+                0.09,
+                Vec3::Z,
+            );
+        }
+        let strap = arc(
+            Vec3::new(0.0, mouth.y, z),
+            Vec3::X,
+            -Vec3::Y,
+            TUBE_R + 0.04,
+            0.75,
+            PI - 0.75,
+            8,
+        );
+        for pair in strap.windows(2) {
+            let radial = ((pair[0] + pair[1]) * 0.5 - Vec3::new(0.0, mouth.y, z)).normalize();
+            lattice.beam(pair[0], pair[1], 0.08, 0.025, radial);
+        }
     }
     for s in [-1.0, 1.0] {
         lattice.rod(
@@ -440,6 +467,10 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
             Vec3::new(s * 0.95, mouth.y + 1.02, mouth.z + 0.5),
             0.028,
             8,
+        );
+        lattice.cube(
+            Vec3::new(s * 0.95, PLATFORM_Y + 0.014, mouth.z + 0.5),
+            Vec3::new(0.14, 0.028, 0.14),
         );
     }
     lattice.rod(

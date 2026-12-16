@@ -50,6 +50,11 @@ fn build(
     let tangent = dir(SLIDE_ANGLE + FRAC_PI_2);
     let mouth = wall_point(SLIDE_ANGLE, 4.42, MOUTH_HEIGHT);
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let wheel_red = mats
+        .rust
+        .with_color_hex(0xb84634)
+        .with_roughness(0.68)
+        .with_metallic(0.2);
     let red = mats
         .rust
         .with_color_hex(0x8c3c2e)
@@ -93,24 +98,51 @@ fn build(
         Vec3::new(1.25, 0.031, 2.95),
         Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-FRAC_PI_2),
     );
-    let wheel = handwheel().spawn(scene, red, "handwheel", home);
+    let wheel = handwheel().spawn(scene, wheel_red, "handwheel", home);
 
-    // --- The barrier across the mouth: a boom on a post that swings up. -------------------
+    // --- The barrier across the mouth: a counterweighted boom on a yoke post. --------------
     let post = outward * 3.95 - tangent * 1.25;
     let pivot = post + Vec3::Y * 1.02;
     let mut stand = Parts::new();
     stand
         .rod(post, pivot + Vec3::Y * 0.08, 0.04, 12)
         .rod(post, post + Vec3::Y * 0.02, 0.11, 12)
-        .rod(pivot - outward * 0.07, pivot + outward * 0.07, 0.03, 10);
+        .rod(pivot - outward * 0.07, pivot + outward * 0.07, 0.03, 10)
+        // U-yoke cheeks framing the boom pivot.
+        .cuboid(
+            Vec3::new(0.02, 0.14, 0.1),
+            pivot + outward * 0.042,
+            Quat::from_rotation_y(-SLIDE_ANGLE),
+        )
+        .cuboid(
+            Vec3::new(0.02, 0.14, 0.1),
+            pivot - outward * 0.042,
+            Quat::from_rotation_y(-SLIDE_ANGLE),
+        );
     let rest = outward * 3.95 + tangent * 1.3;
     stand
         .rod(rest, rest + Vec3::Y * 0.96, 0.03, 10)
-        .rod(rest, rest + Vec3::Y * 0.02, 0.09, 12);
+        .rod(rest, rest + Vec3::Y * 0.02, 0.09, 12)
+        // U-cradle fork that catches the far end of the boom when lowered.
+        .cuboid(
+            Vec3::new(0.11, 0.022, 0.07),
+            rest + Vec3::Y * 0.97,
+            Quat::from_rotation_y(-SLIDE_ANGLE),
+        )
+        .cuboid(
+            Vec3::new(0.02, 0.09, 0.07),
+            rest + Vec3::Y * 1.02 + outward * 0.045,
+            Quat::from_rotation_y(-SLIDE_ANGLE),
+        )
+        .cuboid(
+            Vec3::new(0.02, 0.09, 0.07),
+            rest + Vec3::Y * 1.02 - outward * 0.045,
+            Quat::from_rotation_y(-SLIDE_ANGLE),
+        );
     stand.spawn(scene, mats.iron, "barrier-post", origin);
     let along = Quat::from_rotation_arc(Vec3::X, tangent);
     let boom_pose = Pose3::new(pivot, along);
-    let (mut stripes, mut gaps) = (Parts::new(), Parts::new());
+    let (mut stripes, mut gaps, mut weight) = (Parts::new(), Parts::new(), Parts::new());
     const BOOM: f32 = 2.6;
     const BANDS: usize = 8;
     for k in 0..BANDS {
@@ -119,9 +151,14 @@ fn build(
         let target = if k % 2 == 0 { &mut stripes } else { &mut gaps };
         target.cuboid(Vec3::new(length, 0.07, 0.05), centre, Quat::IDENTITY);
     }
+    // Cast-iron counterweight tail behind the pivot so the boom balances physically.
+    weight
+        .cuboid(Vec3::new(0.42, 0.072, 0.054), Vec3::X * -0.22, Quat::IDENTITY)
+        .rod(Vec3::new(-0.46, 0.0, 0.0), Vec3::new(-0.34, 0.0, 0.0), 0.072, 12);
     let boom = [
         stripes.spawn(scene, red, "barrier-boom", boom_pose),
         gaps.spawn(scene, cream, "barrier-boom", boom_pose),
+        weight.spawn(scene, mats.iron, "barrier-weight", boom_pose),
     ];
 
     let mut effects = vec![Effect::new(

@@ -6,12 +6,14 @@
 //! hook hands that slot the game's current scene to render ([`RelicFrame::present_scene`]).
 //! Rune then composites the HUD on top in the same pass.
 
+use relic::prelude::{Scene, WarmBudget};
 use relic::wgpu;
 use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};
 use rune::compose::{Compositor, Frame};
 use rune::{App, AppSpec, Cx, El, PointerKind, TouchEvent, Tx, el};
 
 use crate::app::shell::{self, Capture, Host, Screen, Shell, VIEWPORT_SLOT};
+use crate::game::{Game, Mode, Stage};
 use crate::hud;
 use crate::hud::model::Device;
 use crate::look;
@@ -92,8 +94,11 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     let budget = (s.pixel_budget as f32 / pixels).sqrt();
     let scale = (budget.min(1.0) * rendering.render_scale()).clamp(0.25, 1.0);
     frame.pool_mut().set_render_scale(scale);
-    // Idempotent: a change of sample count drops the slots once.
+    // Idempotent: a change of sample count or texture budget updates the slot once.
     frame.pool_mut().set_samples(rendering.samples());
+    frame
+        .pool_mut()
+        .set_texture_budget(rendering.settings.texture_budget());
     if !s.draw_scene {
         return;
     }
@@ -143,6 +148,35 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         s.frame_drawn(stats, (render_w, render_h), (px_w, px_h));
     }
     s.update_audio();
+}
+
+/// The bridge's staged pre-warm hook: incrementally uploads the upcoming scene's textures,
+/// meshes and pipelines under a bounded per-frame [`WarmBudget`] before a seam crossing.
+pub fn prewarm_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
+    if rune::is_headless() || s.overlays.paused || !s.draw_scene {
+        return;
+    }
+    let Some(scene) = upcoming_scene(s.game()) else {
+        return;
+    };
+    let _ = frame.warm_scene(VIEWPORT_SLOT, scene, WarmBudget::default());
+}
+
+/// The next scene the player will cross into, so its GPU resources can warm ahead of the seam.
+fn upcoming_scene(game: &Game) -> Option<&Scene> {
+    let stage = game.other_side().or_else(|| match game.mode() {
+        Mode::Walk { zone } | Mode::Enter { zone, .. } | Mode::Alight { zone, .. } => {
+            Some(Stage::Link(zone))
+        }
+        Mode::Settle { link, .. } | Mode::Ride { link, .. } | Mode::Rise { link, .. } => {
+            let count = game.world.zones.len().max(1);
+            Some(Stage::Zone((link + 1) % count))
+        }
+    })?;
+    match stage {
+        Stage::Zone(zone) => game.world.zone(zone).map(|z| &z.zone.scene),
+        Stage::Link(link) => game.world.link(link).map(|l| &l.link.scene),
+    }
 }
 
 /// The view: the viewport, and the HUD over it.
@@ -265,6 +299,7 @@ pub fn app(shell: Shell) -> App<Shell> {
     let relic = RelicCompositor::with_config(
         RelicConfig::new()
             .post_processing(Some(look::base()))
+            .on_prewarm(prewarm_scene)
             .on_frame(draw_scene),
     );
     App::new(spec)

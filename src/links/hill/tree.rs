@@ -235,7 +235,7 @@ impl Grower<'_> {
         let top = if self.habit.leader { h * 0.97 } else { base };
         let steps = if self.habit.leader { 9 } else { 5 };
         let lean = Vec3::new(self.spread(), 0.0, self.spread()) * 0.05;
-        let mut path = vec![(Vec3::new(0.0, -0.4, 0.0), girth * 1.7)];
+        let mut path = vec![(Vec3::new(0.0, -0.85, 0.0), girth * 1.7)];
         let mut at = Vec3::ZERO;
         for step in 0..=steps {
             let t = step as f32 / steps as f32;

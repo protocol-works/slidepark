@@ -56,10 +56,20 @@ pub(super) fn benches(b: &mut Batches) {
         }
         board(
             &mut b.varnish,
-            Vec3::new(side * (HALF_WIDTH - 0.4), FLOOR + 0.215, 0.0),
-            Vec3::new(0.012, 0.215, (z1 - z0) * 0.5),
+            Vec3::new(side * (HALF_WIDTH - 0.4), FLOOR + 0.22, 0.0),
+            Vec3::new(0.012, 0.22, (z1 - z0) * 0.5),
             1,
         );
+        // Cross-bearers tying the slatted bench seat cleanly to the front riser and wall.
+        for k in 0..=4 {
+            let z = z0 + (z1 - z0) * (k as f32 + 0.5) / 5.0;
+            board(
+                &mut b.varnish,
+                Vec3::new(side * (HALF_WIDTH - 0.22), FLOOR + 0.425, z),
+                Vec3::new(0.20, 0.018, 0.024),
+                0,
+            );
+        }
         for end in [-1.0_f32, 1.0] {
             let z = end * (BULKHEAD - 0.07);
             board(
@@ -104,11 +114,24 @@ pub(super) fn brass(b: &mut Batches) {
         }
         for end in [-1.0_f32, 1.0] {
             let px = side * 0.47;
-            b.poles.rod(
-                Vec3::new(px, FLOOR, end * (BULKHEAD - 0.11)),
-                Vec3::new(px, ceiling_height(px) - 0.03, end * (BULKHEAD - 0.11)),
-                0.016,
-                12,
+            let pz = end * (BULKHEAD - 0.11);
+            let top = ceiling_height(px) - 0.03;
+            b.poles
+                .rod(Vec3::new(px, FLOOR, pz), Vec3::new(px, top, pz), 0.016, 12);
+            // Brass floor flange and ceiling socket collar grounding each doorway grab pole.
+            b.poles.cone(
+                Vec3::new(px, FLOOR, pz),
+                Vec3::new(px, FLOOR + 0.035, pz),
+                0.042,
+                0.02,
+                10,
+            );
+            b.poles.cone(
+                Vec3::new(px, top - 0.035, pz),
+                Vec3::new(px, top, pz),
+                0.02,
+                0.042,
+                10,
             );
             for z in [BULKHEAD + 0.14, END - 0.13] {
                 b.poles.rod(

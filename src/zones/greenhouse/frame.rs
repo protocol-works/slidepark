@@ -36,10 +36,18 @@ pub(super) fn vault_point(theta: f32, radius: f32, z: f32) -> Vec3 {
 }
 
 fn column(b: &mut Builder, base: Vec3) {
+    // Square cast-iron base plate bolted onto the stone plinth at y = 0.6.
+    b.cube(base + Vec3::Y * 0.615, Vec3::new(0.38, 0.03, 0.38));
+    for (sx, sz) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        b.cube(
+            base + Vec3::new(sx * 0.145, 0.638, sz * 0.145),
+            Vec3::new(0.028, 0.02, 0.028),
+        );
+    }
     b.lathe(
         base,
         &[
-            (0.17, 0.6),
+            (0.17, 0.62),
             (0.17, 0.68),
             (0.13, 0.72),
             (0.135, 0.8),

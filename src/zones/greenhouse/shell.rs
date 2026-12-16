@@ -145,12 +145,18 @@ fn ring(b: &mut Builder, inner: Rect, width: f32, y0: f32, y1: f32) {
 /// Builds the masonry and its colliders.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     // Grain at a scale unrelated to the textures', so their repeat does not show up close.
-    let brick = gh.material_with("brick", 2.0, Surface::grain(Grain::Stone, 0.53, 0.3, 0.6))?;
+    let brick = gh
+        .material_with("brick", 2.0, Surface::grain(Grain::Stone, 0.53, 0.3, 0.6))?
+        .with_wetness(0.35);
     let stone = gh
         .material_with("stone", 1.4, Surface::grain(Grain::Stone, 0.47, 0.35, 0.6))?
-        .with_roughness(0.9);
+        .with_roughness(0.9)
+        .with_wetness(0.42);
     let floor = gh.material("floor", 2.2)?;
-    let pool_tile = gh.material("pooltile", 1.0)?.with_roughness(0.55);
+    let pool_tile = gh
+        .material("pooltile", 1.0)?
+        .with_roughness(0.55)
+        .with_wetness(0.72);
     let soil = gh.material("soil", 1.6)?;
 
     // Floor. It lies under the water; it is here for the light it bounces.

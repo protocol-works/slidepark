@@ -78,7 +78,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
             Quat::IDENTITY,
         );
     }
-    // The feed, up the wall and away towards the overhead line.
+    // The feed, up the wall (clamped to the brickwork) and away towards the overhead line.
     frame
         .rod(
             board + Vec3::new(0.03, 0.6, 0.3),
@@ -92,6 +92,13 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
             0.022,
             8,
         );
+    for dy in [1.15_f32, 2.15, 3.15] {
+        frame.cuboid(
+            Vec3::new(0.1, 0.055, 0.11),
+            board + Vec3::new(0.055, dy, 0.3),
+            Quat::IDENTITY,
+        );
+    }
     frame.spawn(scene, iron, "switchboard-frame", origin);
 
     // The fuse clips, on the left half of the panel.
@@ -160,6 +167,13 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
         board + Vec3::new(0.03, 0.59, 0.3),
         board + Vec3::new(0.03, 0.72, 0.3),
         0.052,
+        12,
+    );
+    // Porcelain drop insulator where the overhead traction feed meets the catenary wire.
+    dial_face.rod(
+        Vec3::new(TRACKS[1], 5.05, BOARD_Z + 0.3),
+        Vec3::new(TRACKS[1], 5.2, BOARD_Z + 0.3),
+        0.055,
         12,
     );
     dial_face.spawn(

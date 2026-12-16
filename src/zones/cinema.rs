@@ -219,7 +219,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         plaster: detailed(ctx, &mut scene, "plaster", 3.2, PLASTER)?.with_color_hex(0xb4c6dc),
         panel: material(ctx, &mut scene, "panel", 3.0)?,
         wood: material(ctx, &mut scene, "wood", 1.5)?.with_color_hex(0xb0a090),
-        boards: detailed(ctx, &mut scene, "boards", 2.0, BOARDS)?,
+        boards: detailed(ctx, &mut scene, "boards", 2.0, BOARDS)?.with_wetness(0.38),
         concrete: detailed(ctx, &mut scene, "concrete", 2.2, CONCRETE)?.with_color_hex(0xa09a94),
         carpet: material(ctx, &mut scene, "carpet", 1.6)?.with_color_hex(0xa89c90),
         velvet: material(ctx, &mut scene, "velvet", 0.5)?
@@ -229,7 +229,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         curtain: material(ctx, &mut scene, "curtain", 2.0)?
             .with_double_sided(true)
             .with_sheen(0.35, 0.5, 0xc06858),
-        gilt: material(ctx, &mut scene, "gilt", 1.0)?.with_metallic(0.25),
+        gilt: material(ctx, &mut scene, "gilt", 1.0)?
+            .with_color_hex(0xf4d898)
+            .with_metallic(0.45),
         coffer: material(ctx, &mut scene, "coffer", 1.0)?,
         brick: material(ctx, &mut scene, "brick", 1.5)?.with_color_hex(0x8a8078),
         rust: material(ctx, &mut scene, "rust", 1.0)?.with_metallic(0.3),
@@ -246,7 +248,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         )?
         .with_color_hex(0x9aa8a4),
         black: plain(0x050505, 1.0),
-        brass: plain(0x8a6a34, 0.45).with_metallic(0.35),
+        brass: plain(0xc29846, 0.34).with_metallic(0.62),
     };
     let mut set = Set {
         scene,
@@ -266,13 +268,33 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     decay::build(&mut set, ctx)?;
     growth::build(&mut set, ctx)?;
 
+    // Crop the hero frame (cell 0,0) from the 4x2 film atlas as a projected gobo texture for
+    // the projector beam so the breaching teal slide, curtains, and stage catch patterned light.
+    let atlas = ctx
+        .assets
+        .texture("cinema/film_atlas.jpg", crate::assets::TexKind::Color)?;
+    let (aw, ah) = (atlas.width() as usize, atlas.height() as usize);
+    let (gw, gh) = ((aw / 4).max(1), (ah / 2).max(1));
+    let src = atlas.rgba();
+    let mut gobo_rgba = Vec::with_capacity(gw * gh * 4);
+    for y in 0..gh {
+        let row = y * aw * 4;
+        gobo_rgba.extend_from_slice(&src[row..row + gw * 4]);
+    }
+    let gobo = set.scene.add_texture(Texture2D::from_rgba8(
+        gw as u32,
+        gh as u32,
+        gobo_rgba,
+    ));
+
     // The two runtime lights: the projector beam and the sun through the roof. Both cast a
     // shadow map, so both form shafts in the dusty air. They are dark while the zone is baked
     // and lit by the per-frame hook: their bounce off one small bright patch is the noisiest
     // thing a lightmap can hold, so smooth baked panels stand in for it.
     let spot = set.scene.add_spot_light(
-        SpotLight::look_at(LENS, SCREEN, 0xfff0dc, 0.0, 23.0, 0.19)
-            .with_angles(0.05, 0.19)
+        SpotLight::look_at(LENS, SCREEN, 0xfff0dc, 0.0, 23.0, 0.22)
+            .with_angles(0.08, 0.22)
+            .with_gobo(gobo)
             .with_cast_shadow(true),
     );
     let sun_dir = (SUN_TARGET - HOLE).normalize();
@@ -370,7 +392,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         image,
         lens,
         spot,
-        spot_intensity: 270.0,
+        spot_intensity: 480.0,
         sun,
         sun_intensity: 1150.0,
         image_glow: 1.9,

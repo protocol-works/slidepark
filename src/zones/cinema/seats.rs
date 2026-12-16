@@ -152,7 +152,12 @@ fn standard_mesh() -> MeshData {
     kit.cuboid(Vec3::new(x, 0.3, 0.08), Vec3::new(0.028, 0.6, 0.22));
     kit.cuboid(Vec3::new(x, 0.42, -0.02), Vec3::new(0.022, 0.36, 0.16));
     kit.cuboid(Vec3::new(x, 0.5, -0.1), Vec3::new(0.018, 0.2, 0.1));
-    kit.cuboid(Vec3::new(x, 0.015, 0.03), Vec3::new(0.075, 0.03, 0.46));
+    // Deepened cast-iron floor plinth (`-0.028..0.032`) with front/rear anchor pads so the
+    // front toe never floats above the 7 deg raked stalls floor.
+    kit.cuboid(Vec3::new(x, 0.002, 0.03), Vec3::new(0.075, 0.06, 0.46));
+    for dz in [-0.17_f32, 0.21] {
+        kit.cuboid(Vec3::new(x, -0.005, dz), Vec3::new(0.11, 0.046, 0.08));
+    }
     kit.cuboid_rot(
         Vec3::new(x, 0.7, 0.215),
         Vec3::new(0.026, 0.5, 0.06),

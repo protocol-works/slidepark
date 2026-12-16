@@ -130,6 +130,14 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         }
         b.wood
             .bx(wheels + v(0.0, 0.07, side * HALF_GAUGE), v(0.9, 0.14, 0.2));
+        // Timber wedge chocks fore and aft of each tread so the wheelset cannot roll off the baulks.
+        for end in [-1.0_f32, 1.0] {
+            b.wood.bxr(
+                wheels + v(end * 0.26, 0.185, side * (HALF_GAUGE + 0.04)),
+                v(0.16, 0.1, 0.16),
+                Quat::from_rotation_z(-end * 0.36),
+            );
+        }
     }
     b.iron.rod(
         wheels + v(0.0, 0.5, -0.95),
