@@ -66,5 +66,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   observatory's ashlar and flagstones, the depot's brickwork and setts and the cinema's tiles
   sink in by parallax occlusion when seen at an angle. The grain is drawn at load, so the
   download grows only by the observatory's four small height maps.
+- Browser and runtime performance: raw file bytes are evicted from memory as each scene finishes
+  building and intermediate height/OpenGL-normal images are dropped after derivation; the
+  compositor rests at 0 % GPU when paused; the Auto quality governor resets on scene switches;
+  and HUD anchor occlusion raycasts are skipped off-screen and cached when stationary.
+- Texture and geometry budgets: every zone now stays under 300 MB of decoded RGBA8 textures and
+  2048 px per texture (-607 MB VRAM and -56 MB on disk across the web payload), and batched
+  depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
+  the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
+  (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `420b8fd` (shared scene uniforms, separable SSAO blur, specular AA,
+  cross-faded CSM with rotated Poisson PCF, rippled planar reflectors, mirror-pass culling and
+  backlit translucency): observatory and depot floor puddles now carry animated rainwater
+  micro-ripples and the greenhouse coral helix slide glows with subtle backlit fiberglass
+  translucency.
+- Visual craft across all four buildings and rides: upgraded weathered observatory ashlar stone,
+  softer rainwater puddles, warm desk-lamp lighting and a sealed stone portal sill; richer coral
+  gelcoat slides, calmer sunside haze, luminous flooded-floor reflections and veined lily pads in
+  the greenhouse; lifted right-side cinema stalls, a pillowed crash mat and a brighter proscenium
+  sunburst; a detailed brass-and-porcelain depot switchboard, matching working-tram advert cards
+  and upgraded tram #14 livery; recessed slide-flume ribs, warmer slide water, shimmer-free tram
+  cabin woodwork, and photographic golden-hour sky, forest canopy and tree bark on the hillside.
+
+### Fixed
+
+- Cinema exit door no longer clips into the adjacent pilaster plinth when swung open.
 
 [Unreleased]: https://github.com/protocol-works/slidepark/commits/main

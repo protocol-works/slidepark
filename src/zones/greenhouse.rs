@@ -96,6 +96,23 @@ impl Gh<'_, '_> {
         }
     }
 
+    /// Adds lightmapped meshes that sit underwater or inside beds and do not need planar
+    /// water reflection passes.
+    fn add_baked_unreflected(
+        &mut self,
+        name: &str,
+        meshes: Vec<MeshData>,
+        material: StandardMaterial,
+    ) {
+        for mesh in meshes {
+            self.scene.add(
+                Mesh::new(Geometry::custom(mesh), material)
+                    .with_name(name)
+                    .with_reflect_in_mirrors(false),
+            );
+        }
+    }
+
     /// Adds detail meshes that are lit by the irradiance volume instead of a lightmap.
     fn add_probe_lit(
         &mut self,
@@ -109,6 +126,26 @@ impl Gh<'_, '_> {
                 Mesh::new(Geometry::custom(mesh), material)
                     .with_name(name)
                     .with_cast_shadow(cast_shadow),
+            );
+            self.probe_lit.push(node);
+        }
+    }
+
+    /// Adds probe-lit detail meshes omitted from planar water reflections (surface clutter,
+    /// tiny bolts, underwater/water-level details).
+    fn add_probe_lit_unreflected(
+        &mut self,
+        name: &str,
+        meshes: Vec<MeshData>,
+        material: StandardMaterial,
+        cast_shadow: bool,
+    ) {
+        for mesh in meshes {
+            let node = self.scene.add(
+                Mesh::new(Geometry::custom(mesh), material)
+                    .with_name(name)
+                    .with_cast_shadow(cast_shadow)
+                    .with_reflect_in_mirrors(false),
             );
             self.probe_lit.push(node);
         }
@@ -152,7 +189,16 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     flora::build(&mut gh)?;
     pond::build(&mut gh)?;
 
-    let puzzle_metals = (gh.material("rust", 1.0)?, gh.material("iron", 1.0)?);
+    let puzzle_mats = puzzle::Mats {
+        rust: gh.material("rust", 1.0)?,
+        iron: gh.material("iron", 1.0)?,
+        timber: gh
+            .material("soil", 0.5)?
+            .with_color_hex(0x9a8262)
+            .with_roughness(0.84)
+            .with_normal_scale(0.55),
+        clay: gh.material("terracotta", 0.6)?,
+    };
 
     let Gh {
         scene,
@@ -175,15 +221,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.bake.probe_lit = probe_lit;
 
     // Beams only as deep as the house is wide, so the sunlit air outside does not veil the
-    // view through the glass.
+    // view through the glass. Restrained intensity preserves contrast on the sunside foliage.
     zone.post = look::with_contact_shadows(
         look::base().with_exposure(1.0).with_light_shafts(
             LightShaftConfig::new()
-                .with_intensity(0.11)
-                .with_density(0.02)
+                .with_intensity(0.075)
+                .with_density(0.016)
                 .with_max_distance(13.0)
-                .with_steps(40)
-                .with_anisotropy(0.45),
+                .with_steps(48)
+                .with_anisotropy(0.55),
         ),
     );
 
@@ -235,8 +281,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     ];
 
     let stones = shell::stepping_stones();
-    let (rust, iron) = puzzle_metals;
-    zone.puzzle = Some(puzzle::plan(rust, iron, mouth, stones.clone()));
+    zone.puzzle = Some(puzzle::plan(puzzle_mats, mouth, stones.clone()));
     // Out of the pool and up to the near gable for the long view, back past the slide, then
     // along the stones to the exit.
     let mut script = vec![

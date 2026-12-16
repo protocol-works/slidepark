@@ -90,7 +90,7 @@ fn proscenium(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         .assets
         .normal_from_height("cinema/sunburst_height.jpg", 3.0)?;
     let relief = crate::assets::register(&mut set.scene, &relief);
-    let material = StandardMaterial::new([1.0, 1.0, 1.0], 0.25, 0.5)
+    let material = StandardMaterial::new([1.0, 0.93, 0.76], 0.52, 0.36)
         .with_rim(0.0)
         .with_albedo_map(albedo)
         .with_normal_map(relief)

@@ -43,8 +43,9 @@ pub enum Files {
         log: Option<Arc<Mutex<Log>>>,
     },
     /// Files held in memory, by path. More can arrive while scenes are built
-    /// ([`Files::insert`]).
-    Memory(Arc<Mutex<HashMap<String, Bytes>>>),
+    /// ([`Files::insert`]), and raw bytes can be dropped once a scene is built
+    /// ([`Files::evict`]) while keeping the key so [`Files::exists`] stays accurate.
+    Memory(Arc<Mutex<HashMap<String, Option<Bytes>>>>),
 }
 
 impl Default for Files {
@@ -72,7 +73,8 @@ impl Files {
 
     /// Files held in memory.
     pub fn memory(files: HashMap<String, Bytes>) -> Self {
-        Self::Memory(Arc::new(Mutex::new(files)))
+        let map = files.into_iter().map(|(k, v)| (k, Some(v))).collect();
+        Self::Memory(Arc::new(Mutex::new(map)))
     }
 
     /// Adds a file to a memory set (ignored on disk).
@@ -80,8 +82,28 @@ impl Files {
         if let Self::Memory(files) = self
             && let Ok(mut files) = files.lock()
         {
-            files.insert(rel, bytes);
+            files.insert(rel, Some(bytes));
         }
+    }
+
+    /// Drops the raw bytes of every in-memory file matching `predicate` (ignored on disk),
+    /// returning how many files were evicted. Their paths stay known to [`Self::exists`] so
+    /// already-decoded texture caches still hit.
+    pub fn evict(&self, predicate: impl Fn(&str) -> bool) -> usize {
+        let Self::Memory(files) = self else {
+            return 0;
+        };
+        let Ok(mut files) = files.lock() else {
+            return 0;
+        };
+        let mut evicted = 0;
+        for (path, slot) in files.iter_mut() {
+            if slot.is_some() && predicate(path) {
+                *slot = None;
+                evicted += 1;
+            }
+        }
+        evicted
     }
 
     /// The same files, noting every path read from now on (disk only).
@@ -152,7 +174,7 @@ impl Files {
             Self::Memory(files) => files
                 .lock()
                 .ok()
-                .and_then(|f| f.get(rel).cloned())
+                .and_then(|f| f.get(rel).and_then(Option::clone))
                 .ok_or_else(|| format!("{rel} was not downloaded").into()),
         }
     }
@@ -175,6 +197,22 @@ mod tests {
         assert_eq!(files.read("a/c.png").expect("read").as_ref(), &[4]);
         let err = files.read("a/d.png").expect_err("missing");
         assert!(err.to_string().contains("a/d.png"), "{err}");
+    }
+
+    #[test]
+    fn evict_drops_raw_bytes_while_keeping_paths_known() {
+        let files = Files::memory(HashMap::from([
+            ("observatory/a.jpg".to_owned(), Bytes::from([1, 2, 3])),
+            ("audio/wind.flac".to_owned(), Bytes::from([4, 5])),
+        ]));
+        assert_eq!(files.evict(|p| p.starts_with("observatory/")), 1);
+        assert_eq!(files.evict(|p| p.starts_with("observatory/")), 0);
+        assert!(files.exists("observatory/a.jpg"));
+        assert!(files.read("observatory/a.jpg").is_err());
+        assert_eq!(
+            files.read("audio/wind.flac").expect("kept").as_ref(),
+            &[4, 5]
+        );
     }
 
     #[test]

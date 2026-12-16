@@ -81,7 +81,7 @@ impl Shared {
             .with_alpha_to_coverage(true)
             .with_translucency(0.45, super::veg::LEAF_GLOW)
             .with_double_sided(true);
-        add_batch(scene, shared.ivy, material, "ivy", true);
+        add_batch(scene, shared.ivy, material, "ivy", false);
         Ok(())
     }
 }

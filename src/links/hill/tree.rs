@@ -506,20 +506,21 @@ pub(super) fn merged(tree: Tree) -> MeshData {
     wood
 }
 
-/// Two crossed cards one unit tall and `aspect` wide showing the cell `uv` of the far atlas,
-/// shaded as a rounded crown so that the low sun lights one side of the tree.
+/// Three crossed cards one unit tall and `aspect` wide showing the cell `uv` of the far atlas,
+/// shaded as a soft rounded crown so distant trees read as atmospheric foliage rather than flat
+/// faceted cutouts.
 pub(super) fn far_cards(aspect: f32, uv: [f32; 4]) -> MeshData {
     let mut mesh = empty();
-    for plane in 0..2 {
-        let angle = plane as f32 * 1.57 + 0.3;
+    for plane in 0..3 {
+        let angle = plane as f32 * (std::f32::consts::PI / 3.0) + 0.25;
         let across = Vec3::new(angle.cos(), 0.0, angle.sin());
-        // Split down the middle, so each half takes the shade of its own side of the crown.
+        // Split down the middle with soft upward-biased normals to avoid a hard vertical crease.
         for (side, (u0, u1)) in [
             (-1.0, (uv[0], 0.5 * (uv[0] + uv[2]))),
             (1.0, (0.5 * (uv[0] + uv[2]), uv[2])),
         ] {
             let half = across * aspect * 0.25;
-            let normal = (across * side * 0.75 + Vec3::Y * 0.5).normalize();
+            let normal = (across * side * 0.42 + Vec3::Y * 0.9).normalize();
             card(
                 &mut mesh,
                 across * side * aspect * 0.25,

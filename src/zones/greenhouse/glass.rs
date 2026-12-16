@@ -289,13 +289,13 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     gh.add_probe_lit(
         "glass-blind-sun",
         panes.blind_sun.finish(),
-        blind.with_emissive(2.2).with_color_hex(0xffe2b0),
+        blind.with_emissive(1.25).with_color_hex(0xffd498),
         true,
     );
     gh.add_probe_lit(
         "glass-blind",
         panes.blind_shade.finish(),
-        blind.with_emissive(0.4).with_color_hex(0xe2dcc6),
+        blind.with_emissive(0.28).with_color_hex(0xd6d2be),
         true,
     );
     Ok(())

@@ -219,10 +219,10 @@ pub(super) fn arrival(stage: &mut Stage, mats: &Mats) {
         mats.coral_pale,
         Emit::GHOST,
     );
-    stage.emit(hoop, mats.iron, Emit::GHOST);
+    rust.extend(tank);
+    stage.emit(hoop, mats.iron, Emit::GHOST.no_mirror());
     stage.emit(rust, mats.rust, Emit::PROP);
-    stage.emit(tank, mats.rust, Emit::PROP);
-    stage.emit(water, mats.water, Emit::GHOST);
+    stage.emit(water, mats.water, Emit::GHOST.no_mirror());
     // Leaves and scum floating on it.
     let mut scum = Part::new();
     let mut rng = Rng::new(77);
@@ -241,8 +241,8 @@ pub(super) fn arrival(stage: &mut Stage, mats: &Mats) {
             [0.0, 0.0, 1.0, 1.0],
         );
     }
-    stage.emit(scum, mats.leaves, Emit::GHOST);
-    stage.emit(dark, mats.black, Emit::GHOST);
+    stage.emit(scum, mats.leaves, Emit::GHOST.no_mirror());
+    stage.emit(dark, mats.black, Emit::GHOST.no_mirror());
 }
 
 /// The office footprint: `(min x, min z)`; it fills the corner out to the walls.

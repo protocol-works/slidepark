@@ -285,13 +285,18 @@ pub(super) fn add_flora(
                 tint: site.tint,
             });
         } else {
+            let spread = 0.88 + 0.28 * hash1(site.seed, 66);
             distant[kind].push(Plant {
                 at: site.at,
                 up: Vec3::Y,
                 yaw: site.yaw,
-                width: site.height,
+                width: site.height * spread,
                 height: site.height,
-                tint: site.tint.map(|c| c * 0.4),
+                tint: [
+                    site.tint[0] * 0.56 + 0.025,
+                    site.tint[1] * 0.54 + 0.02,
+                    site.tint[2] * 0.52 + 0.02,
+                ],
             });
         }
     }
@@ -330,7 +335,7 @@ fn add_distant(
     ctx: &mut BuildCtx<'_>,
     distant: &[Vec<Plant>; 4],
 ) -> BuildResult<()> {
-    let far = veg::atlas(scene, ctx, "veg_far_atlas", (1, 1), 0.0, 0.25)?;
+    let far = veg::atlas(scene, ctx, "veg_far_atlas", (1, 1), 0.14, 0.28)?;
     for (kind, plants) in distant.iter().enumerate() {
         let (left, width) = FAR_CELLS[kind];
         let uv = [

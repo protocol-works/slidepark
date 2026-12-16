@@ -424,7 +424,7 @@ pub(super) fn add(
     cinema_front::add(&mut walls, &mut accent, shared);
     decay(shared);
     add_batch(scene, walls, stucco, "cinema-walls", true);
-    add_batch(scene, accent, teal, "cinema-accent", true);
+    add_batch(scene, accent, teal, "cinema-accent", false);
     // Bitumen felt, patched and blistered.
     let mut bitumen = ctx.material(scene, "concrete", 3.0)?;
     bitumen.color = [0.3, 0.29, 0.28];

@@ -27,14 +27,28 @@ pub static FONTS: [&[u8]; 2] = [
     include_bytes!("../../assets/hud/IBMPlexMono-Medium.ttf"),
 ];
 
-/// Draws through the Relic bridge and keeps the display link running.
+/// Draws through the Relic bridge and keeps the display link running while the game is active.
 ///
 /// The bridge can only keep frames coming by also asking Rune to rebuild the view each frame
-/// (`RelicFrame::set_animating`). A game draws every frame but its HUD changes rarely, so this
-/// wrapper reports the compositor as animating itself and leaves the view alone.
+/// (`RelicFrame::set_animating`). A game draws every frame while unpaused but its HUD changes
+/// rarely, so this wrapper reports the compositor as animating itself when `is_animating` holds
+/// and lets the GPU rest at 0% when paused.
 pub struct ParkCompositor<S: 'static> {
     /// The bridge.
     pub relic: RelicCompositor<S>,
+    animating: bool,
+    is_animating: fn(&S) -> bool,
+}
+
+impl<S: 'static> ParkCompositor<S> {
+    /// Wraps `relic`, keeping the display link active whenever `is_animating` returns `true`.
+    pub fn new(relic: RelicCompositor<S>, is_animating: fn(&S) -> bool) -> Self {
+        Self {
+            relic,
+            animating: true,
+            is_animating,
+        }
+    }
 }
 
 impl<S: 'static> Compositor<S> for ParkCompositor<S> {
@@ -44,6 +58,7 @@ impl<S: 'static> Compositor<S> for ParkCompositor<S> {
 
     fn render(&mut self, f: &mut Frame<'_, S>) {
         self.relic.render(f);
+        self.animating = (self.is_animating)(&f.rt.state);
     }
 
     fn release_gpu(&mut self) {
@@ -51,7 +66,7 @@ impl<S: 'static> Compositor<S> for ParkCompositor<S> {
     }
 
     fn animating(&self) -> bool {
-        true
+        self.animating
     }
 }
 
@@ -86,7 +101,7 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         return;
     };
     s.prepare_frame();
-    let stats = {
+    let (stats, cut) = {
         let Some(view) = s.frame_view(render_w as f32 / render_h.max(1) as f32) else {
             return;
         };
@@ -116,8 +131,14 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
                 format,
             );
         }
-        frame.present_scene(VIEWPORT_SLOT, view.scene, &view.camera, Some(post))
+        (
+            frame.present_scene(VIEWPORT_SLOT, view.scene, &view.camera, Some(post)),
+            cut,
+        )
     };
+    if cut {
+        s.quality.reset_governor();
+    }
     if let Some(stats) = stats {
         s.frame_drawn(stats, (render_w, render_h), (px_w, px_h));
     }
@@ -252,7 +273,7 @@ pub fn app(shell: Shell) -> App<Shell> {
         .on_key_up_capture(shell::on_key_up)
         .on_modifiers(shell::on_modifiers)
         .on_focus(on_focus)
-        .compositor(ParkCompositor { relic })
+        .compositor(ParkCompositor::new(relic, |s: &Shell| !s.overlays.paused))
 }
 
 /// Opens the window and runs until it closes. `size` caps the pixels the scene renders at.

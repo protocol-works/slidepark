@@ -74,7 +74,7 @@ pub(in super::super) fn add_far_tube(
         material.color = tint(color, 0.9);
         add_batch(scene, batch, material, "far-tube", true);
     }
-    add_batch(scene, sleeves, steel, "far-tube-sleeve", true);
-    add_batch(scene, flanges, steel, "far-tube-flanges", true);
+    add_batch(scene, sleeves, steel, "far-tube-sleeve", false);
+    add_batch(scene, flanges, steel, "far-tube-flanges", false);
     Ok(())
 }

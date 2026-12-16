@@ -116,7 +116,7 @@ pub(super) fn add_track(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResul
     add_batch(scene, bed, ballast, "track-bed", false);
     let mut rusty = steel;
     rusty.color = [0.75, 0.62, 0.52];
-    add_batch(scene, rails, rusty, "track-rails", true);
+    add_batch(scene, rails, rusty, "track-rails", false);
     let mut dark = timber;
     dark.color = [0.8, 0.76, 0.72];
     scene.add_instanced_mesh(

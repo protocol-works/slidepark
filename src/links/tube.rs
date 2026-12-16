@@ -17,7 +17,7 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::meshkit::{Batch, add_batch, hoop, tint};
+use super::meshkit::{Batch, add_batch, hoop, smooth, tint};
 use super::rail::Rail;
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
@@ -144,7 +144,75 @@ pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
 }
 
 /// Sides of a flange or rib: enough that the rider, a hand's breadth away, sees a circle.
-const HOOP_SIDES: u32 = 72;
+const HOOP_SIDES: u32 = 40;
+
+/// An interior rib or gasket ring that tapers smoothly into the wall below the waterline
+/// (`|phi| < 0.64`) so open flume joints never poke out of the flat water sheet as sharp horns.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a ring in a frame has this many dimensions"
+)]
+fn recessed_hoop(
+    batch: &mut Batch,
+    center: Vec3,
+    tangent: Vec3,
+    right: Vec3,
+    up: Vec3,
+    wall_radius: f32,
+    inset_outer: f32,
+    depth: f32,
+    half: f32,
+    half_arc: f32,
+    segments: u32,
+) {
+    let out = |phi: f32| -up * phi.cos() + right * phi.sin();
+    let radii = |phi: f32| {
+        let keep = smooth(0.38, 0.66, phi.abs());
+        let outer = wall_radius - inset_outer * keep;
+        let inner = outer - depth * keep;
+        (inner, outer)
+    };
+    for k in 0..segments {
+        let phi0 = -half_arc + 2.0 * half_arc * k as f32 / segments as f32;
+        let phi1 = -half_arc + 2.0 * half_arc * (k + 1) as f32 / segments as f32;
+        let (in0, out0) = radii(phi0);
+        let (in1, out1) = radii(phi1);
+        if (out0 - in0) < 1e-4 && (out1 - in1) < 1e-4 {
+            continue;
+        }
+        let (o0, o1) = (out(phi0), out(phi1));
+        let p = |o: Vec3, r: f32, side: f32| center + o * r + tangent * (side * half);
+        let (u0, u1) = (phi0 * wall_radius, phi1 * wall_radius);
+        batch.quad_n(
+            [
+                p(o0, in0, -1.0),
+                p(o1, in1, -1.0),
+                p(o1, in1, 1.0),
+                p(o0, in0, 1.0),
+            ],
+            [[u0, 0.0], [u1, 0.0], [u1, 2.0 * half], [u0, 2.0 * half]],
+            [-o0, -o1, -o1, -o0],
+            -(o0 + o1),
+        );
+        for side in [-1.0_f32, 1.0] {
+            batch.quad(
+                [
+                    p(o0, in0, side),
+                    p(o1, in1, side),
+                    p(o1, out1, side),
+                    p(o0, out0, side),
+                ],
+                [
+                    [u0, 0.0],
+                    [u1, 0.0],
+                    [u1, (out1 - in1).max(1e-3)],
+                    [u0, (out0 - in0).max(1e-3)],
+                ],
+                tangent * side,
+            );
+        }
+    }
+}
 
 /// Adds the tube the rider travels through, swept along `rail`. `plan` gives each section's
 /// colour and form; the first and last [`TubeStyle::sleeve`] metres are always steel.
@@ -228,7 +296,8 @@ pub fn add_tube(
                     Geometry::custom(shell(rail, from, to, &ring, false)),
                     material,
                 )
-                .with_name("tube-sleeve"),
+                .with_name("tube-sleeve")
+                .with_cast_shadow(false),
             );
         } else {
             let renewed = *original.get_or_insert(section.color) != section.color;
@@ -306,24 +375,28 @@ pub fn add_tube(
             half_arc,
             HOOP_SIDES,
         );
-        hoop(
+        recessed_hoop(
             ribs,
             center,
             tangent,
             right,
             up,
-            (radius - 0.045, radius),
+            radius,
+            0.0,
+            0.045,
             0.05,
             half_arc,
             HOOP_SIDES,
         );
-        hoop(
+        recessed_hoop(
             &mut trim,
             center,
             tangent,
             right,
             up,
-            (radius - 0.048, radius - 0.04),
+            radius,
+            0.04,
+            0.008,
             0.012,
             half_arc,
             HOOP_SIDES,
@@ -399,7 +472,7 @@ pub fn add_tube(
             batch,
             painted([0.25 + c[0], 0.25 + c[1], 0.25 + c[2]]).with_metallic(0.3),
             "tube-flanges",
-            true,
+            false,
         );
         // The ribs inside are moulded in the same plastic, a shade deeper.
         add_batch(scene, ribs, painted(tint(color, 0.6)), "tube-ribs", false);
@@ -432,7 +505,7 @@ pub fn add_tube(
         couplings,
         steel.with_metallic(0.5),
         "tube-couplings",
-        true,
+        false,
     );
 
     // The steel carries on into the dark past both ends of the rail, so the rider never sees
@@ -447,7 +520,8 @@ pub fn add_tube(
     for (a, b) in [(-8.0, 0.0), (length, length + 8.0)] {
         scene.add(
             Mesh::new(Geometry::custom(shell(rail, a, b, &dark, false)), black)
-                .with_name("tube-sleeve"),
+                .with_name("tube-sleeve")
+                .with_cast_shadow(false),
         );
     }
     let plug = StandardMaterial::from_hex(0x000000)
@@ -462,7 +536,8 @@ pub fn add_tube(
             )
             .with_name("tube-end")
             .with_position(center)
-            .with_rotation(Quat::from_rotation_arc(Vec3::Y, tangent)),
+            .with_rotation(Quat::from_rotation_arc(Vec3::Y, tangent))
+            .with_cast_shadow(false),
         );
     }
 

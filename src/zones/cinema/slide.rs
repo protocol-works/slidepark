@@ -166,16 +166,17 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     // The crash mat the slide ends on, two thick and knocked askew.
     let mut mat = Kit::new();
     let pad = |seed: u32| {
-        sheet(22, 16, move |u, v| {
+        sheet(28, 20, move |u, v| {
             let (a, b) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
-            // A stuffed vinyl pad: rounded over at the edges, quilted, sagging where it split.
-            let edge = (1.0 - a.powi(8)) * (1.0 - b.powi(8));
-            let quilt = ((a * 9.4).cos() * (b * 6.3).cos()).abs().powf(0.35);
-            let slump = 0.03 * ((a * 2.3 + seed as f32).sin() + (b * 3.1).cos());
+            // A stuffed vinyl pad: soft pillowed edges, gentle quilting, and a landing hollow.
+            let edge = ((1.0 - a * a).max(0.0) * (1.0 - b * b).max(0.0)).powf(0.38);
+            let quilt = ((a * 7.8).cos() * (b * 5.2).cos()).abs().powf(0.45);
+            let hollow = 0.045 * (-((a * 1.4).powi(2) + (b * 1.4).powi(2))).exp();
+            let slump = 0.022 * ((a * 2.3 + seed as f32).sin() + (b * 3.1).cos());
             (
                 Vec3::new(
                     a * 1.25,
-                    edge.powf(0.25) * (0.15 + 0.035 * quilt + slump),
+                    edge * (0.165 + 0.025 * quilt + slump - hollow),
                     -b * 0.9,
                 ),
                 [u * 2.5, v * 1.8],

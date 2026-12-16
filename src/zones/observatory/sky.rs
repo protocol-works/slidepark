@@ -66,18 +66,18 @@ fn backdrop(set: &mut Set<'_, '_>) -> BuildResult<()> {
     kit::fix_winding(&mut mesh);
     let centre = Vec3::Y * DOME_BASE;
     let node = set.scene.add(
-        Mesh::new(Geometry::custom(mesh), unlit(2.8).with_albedo_map(map))
+        Mesh::new(Geometry::custom(mesh), unlit(1.95).with_albedo_map(map))
             .with_name("sky")
             .with_position(centre)
             .with_cast_shadow(false),
     );
     set.probe_lit.push(node);
 
-    // The hills the sun is setting behind: two ridges with trees on the nearer one.
+    // The hills the sun is setting behind: two ridges with conifer silhouettes on the nearer one.
     let mut rng = Rng::new(77);
-    for (distance, top, rough, shade) in [
-        (DISTANCE - 0.6, HORIZON - 0.005, 0.03, 0.05_f32),
-        (DISTANCE - 1.2, HORIZON - 0.05, 0.05, 0.012),
+    for (distance, top, rough, tint) in [
+        (DISTANCE - 0.6, HORIZON - 0.005, 0.032, [0.11_f32, 0.075, 0.095]),
+        (DISTANCE - 1.2, HORIZON - 0.045, 0.052, [0.028, 0.022, 0.03]),
     ] {
         const COLUMNS: u16 = 360;
         let phases = [
@@ -91,13 +91,13 @@ fn backdrop(set: &mut Set<'_, '_>) -> BuildResult<()> {
             let swell = (offset * 3.1 + phases[0]).sin() * 0.5
                 + (offset * 7.3 + phases[1]).sin() * 0.3
                 + (offset * 17.0 + phases[2]).sin() * 0.12;
-            // Treetops: rounded crowns of a few sizes along the crest.
-            let crown = |k: f32, p: f32| (offset * k + p).sin().abs().powf(0.6);
+            // Treetops: sharper conifer and rounded crowns along the crest.
+            let crown = |k: f32, p: f32| (offset * k + p).sin().abs().powf(0.55);
             let trees = (crown(140.0, phases[0]) * 0.5
-                + crown(310.0, phases[1]) * 0.3
+                + crown(310.0, phases[1]) * 0.35
                 + crown(77.0, phases[2]) * 0.4)
                 * rough
-                * 0.22;
+                * 0.36;
             let crest = top + swell * rough + trees;
             for elevation in [-0.2, crest] {
                 let p = on_sky(offset, elevation, distance);
@@ -116,8 +116,8 @@ fn backdrop(set: &mut Set<'_, '_>) -> BuildResult<()> {
         let node = set.scene.add(
             Mesh::new(
                 Geometry::custom(ridge),
-                // The far ridge is hazed towards the sky's orange.
-                StandardMaterial::new([shade * 2.2, shade * 1.1, shade * 0.7], 0.0, 1.0)
+                // Distant dusk ridges: cooler plum-blue shadow hazed by the sunset.
+                StandardMaterial::new(tint, 0.0, 1.0)
                     .with_emissive(-1.0)
                     .with_double_sided(true),
             )
@@ -223,8 +223,9 @@ fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
     }
     set.overlay(
         sheets,
-        // A negative emissive strength draws the texture unlit; the colour sets its strength.
-        StandardMaterial::new([0.6, 0.6, 0.6], 0.0, 1.0)
+        // A negative emissive strength draws the texture unlit; warm golden tint restrained
+        // so the riveted dome ribs behind the beam keep their contrast.
+        StandardMaterial::new([0.34, 0.30, 0.24], 0.0, 1.0)
             .with_albedo_map(map)
             .with_emissive(-1.0)
             .additive()

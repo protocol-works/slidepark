@@ -461,6 +461,12 @@ impl Quality {
         self.governor.reset();
     }
 
+    /// Restarts the governor's settle window (for example after a scene switch whose first
+    /// frames may compile unseen pipelines).
+    pub fn reset_governor(&mut self) {
+        self.governor.reset();
+    }
+
     /// Feeds a frame time to the governor. In automatic mode a window of mostly slow frames
     /// steps down to the next cheaper preset; returns whether the settings changed.
     pub fn observe_frame(&mut self, dt: f32) -> bool {
@@ -737,6 +743,16 @@ mod tests {
             let dt = if i % 2 == 0 { slow } else { 1.0 / 60.0 };
             assert!(!quality.observe_frame(dt));
         }
+        // Resetting the governor on a scene switch clears accumulated slow frames and
+        // restarts the settle window.
+        for _ in 0..u32::from(Governor::WINDOW - 1) {
+            assert!(!quality.observe_frame(slow));
+        }
+        quality.reset_governor();
+        for _ in 0..u32::from(Governor::SETTLE + Governor::WINDOW - 1) {
+            assert!(!quality.observe_frame(slow));
+        }
+        assert_eq!(quality.settings().preset(), Some(QualityPreset::Balanced));
     }
 
     #[test]

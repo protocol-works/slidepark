@@ -70,10 +70,10 @@ pub(crate) const ASHLAR: Surface =
     Surface::grain(Grain::Stone, 0.73, 0.35, 0.55).with_relief(0.012);
 /// The floor's: stone grain, and joints recessed by most of a centimetre.
 pub(crate) const FLAGS: Surface = Surface::grain(Grain::Stone, 0.61, 0.4, 0.6).with_relief(0.008);
-/// The wet patches': the floor's grain and joints, without the grain's bumps, which speckle
-/// the glossy wet stone and the puddles' edges.
+/// The wet patches': the floor's grain and joints, with softened bumps so the transition from
+/// dry flagstones to glossy wet stone reads naturally without speckling the puddle edge.
 pub(crate) const WET_FLAGS: Surface =
-    Surface::grain(Grain::Stone, 0.61, 0.4, 0.0).with_relief(0.008);
+    Surface::grain(Grain::Stone, 0.61, 0.4, 0.25).with_relief(0.008);
 
 /// The point at `angle` around the room, `radius` from the axis and `y` above the floor.
 fn wall_point(angle: f32, radius: f32, y: f32) -> Vec3 {

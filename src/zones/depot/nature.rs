@@ -365,7 +365,7 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     }
 
     stage.emit(ivy, mats.ivy, Emit::PROP);
-    stage.emit(weeds, mats.weeds, Emit::GHOST);
-    stage.emit(litter, mats.leaves, Emit::GHOST);
-    stage.emit(stain, mats.stain, Emit::GHOST);
+    stage.emit(weeds, mats.weeds, Emit::GHOST.no_mirror());
+    stage.emit(litter, mats.leaves, Emit::GHOST.no_mirror());
+    stage.emit(stain, mats.stain, Emit::GHOST.no_mirror());
 }

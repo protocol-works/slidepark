@@ -252,7 +252,7 @@ pub(super) fn add_props(
     rust.color = tint(0x6a6660, 1.0);
     add_batch(scene, timber, wood, "fence-posts", false);
     add_batch(scene, iron, rust, "lamp-posts", false);
-    add_batch(scene, logs, bark, "logs", true);
+    add_batch(scene, logs, bark, "logs", false);
     let mut heartwood = ctx.material(scene, "wood_plain", 0.8)?;
     heartwood.color = tint(0xb09a78, 1.0);
     add_batch(scene, ends, heartwood, "log-ends", false);

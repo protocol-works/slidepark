@@ -73,19 +73,38 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             v(wall - side * 0.01, CANT - 0.015, 0.0),
             v(0.04, 0.05, saloon - 0.1),
         );
-        // Advertisement cards along the cove, some long gone.
+        // Advertisement cards along the cove: intact and framed on the working tram to match
+        // the ride car's enamel frieze, sparse on the wreck.
+        if !wreck {
+            on!(wood).bx(
+                v(wall - side * 0.09, 2.8, 0.0),
+                v(0.026, 0.028, saloon - 0.12),
+            );
+        }
         for i in 0..6 {
-            if rng.chance(if wreck { 0.6 } else { 0.25 }) {
+            if wreck && rng.chance(0.6) {
                 continue;
             }
-            let z = -BULKHEAD + bay * (i as f32 + 0.5) + rng.jitter(0.05);
-            let (u, w) = (rng.range(0.0, 0.6), rng.range(0.25, 0.4));
-            let t = rng.range(0.05, 0.6);
+            let z = -BULKHEAD + bay * (i as f32 + 0.5) + if wreck { rng.jitter(0.05) } else { 0.0 };
+            let (u, w, t, h) = if wreck {
+                (rng.range(0.0, 0.6), rng.range(0.25, 0.4), rng.range(0.05, 0.6), 0.3)
+            } else {
+                let col = (i % 2) as f32 * 0.5;
+                let row = ((i / 2) % 3) as f32 * 0.33;
+                (col + 0.02, 0.46, row + 0.02, 0.29)
+            };
+            let card_y = if wreck { 2.74 } else { 2.7 };
+            let card_half_z = if wreck { 0.4 } else { bay * 0.46 };
+            let card_up = if wreck {
+                v(-side * 0.035, 0.085, 0.0)
+            } else {
+                v(-side * 0.045, 0.105, 0.0)
+            };
             on!(cards).card(
-                v(wall - side * 0.06, 2.74, z),
-                v(0.0, 0.0, -side * 0.4),
-                v(-side * 0.035, 0.085, 0.0),
-                [u, t, u + w, t + 0.3],
+                v(wall - side * 0.06, card_y, z),
+                v(0.0, 0.0, -side * card_half_z),
+                card_up,
+                [u, t, u + w, t + h],
             );
         }
 

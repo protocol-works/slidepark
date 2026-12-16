@@ -553,11 +553,11 @@ pub(super) fn add(
     let inside = indoors(scene, brick, 0.16);
     let under = indoors(scene, rust, 0.1);
     let iron_inside = indoors(scene, iron, 0.3);
-    add_batch(scene, p.inside, inside, "depot-inside", true);
+    add_batch(scene, p.inside, inside, "depot-inside", false);
     add_batch(scene, p.roof, rust, "depot-roof", true);
     add_batch(scene, p.under, under, "depot-roof-inside", false);
     add_batch(scene, p.iron, iron_inside, "depot-iron", false);
-    add_batch(scene, p.doors, doors, "depot-doors", true);
+    add_batch(scene, p.doors, doors, "depot-doors", false);
     add_batch(scene, p.wood, wood, "depot-wood", false);
     add_batch(scene, p.floor, floor, "depot-floor", false);
     let panes = ctx.texture(scene, "ext_glazing_albedo.png", TexKind::Color)?;

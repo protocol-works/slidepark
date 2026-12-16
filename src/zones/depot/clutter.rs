@@ -380,14 +380,14 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         false,
     );
 
-    stage.emit(b.wood, mats.wood, Emit::PROP);
-    stage.emit(b.iron, mats.iron, Emit::PROP);
-    stage.emit(b.rust, mats.rust, Emit::PROP);
+    stage.emit(b.wood, mats.wood, Emit::GHOST.no_mirror());
+    stage.emit(b.iron, mats.iron, Emit::GHOST.no_mirror());
+    stage.emit(b.rust, mats.rust, Emit::GHOST.no_mirror());
     stage.emit(b.drum, mats.drum, Emit::PROP);
-    stage.emit(b.tin, mats.tin, Emit::GHOST);
-    stage.emit(b.red, mats.red, Emit::GHOST);
-    stage.emit(b.paper, mats.paper, Emit::GHOST);
-    stage.emit(b.brass, mats.brass_dull, Emit::GHOST);
+    stage.emit(b.tin, mats.tin, Emit::GHOST.no_mirror());
+    stage.emit(b.red, mats.red, Emit::GHOST.no_mirror());
+    stage.emit(b.paper, mats.paper, Emit::GHOST.no_mirror());
+    stage.emit(b.brass, mats.brass_dull, Emit::GHOST.no_mirror());
     let links = InstancedMesh::from_matrices(
         Geometry::Torus {
             radius: 0.021,
@@ -398,6 +398,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         mats.chain,
         b.links,
     )
+    .with_reflect_in_mirrors(false)
     .with_pickable(false);
     stage.scene.add_instanced_mesh(links);
 

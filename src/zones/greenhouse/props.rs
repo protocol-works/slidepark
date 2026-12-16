@@ -526,7 +526,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let milk = StandardMaterial::from_hex(0xcfd0c0).with_roughness(0.25);
     gh.add_probe_lit("railings", iron.finish(), iron_mat, true);
     gh.add_probe_lit("pipes", pipes.finish(), rust, true);
-    gh.add_probe_lit("pots", pots.finish(), terracotta, true);
+    gh.add_probe_lit_unreflected("pots", pots.finish(), terracotta, true);
     gh.add_probe_lit("lamp-glass", lamp_glass.finish(), milk, true);
     gh.block(
         tank + Vec3::new(-0.62, 0.0, -0.62),
@@ -566,7 +566,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             gh.scene.add(
                 Mesh::new(Geometry::custom(mesh), material)
                     .with_name(name)
-                    .with_cast_shadow(false),
+                    .with_cast_shadow(false)
+                    .with_reflect_in_mirrors(false),
             );
         }
     }

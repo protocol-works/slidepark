@@ -58,7 +58,7 @@ pub(in super::super) const GOLDEN: Hour = Hour {
     sun_intensity: 6.4,
     sky_gain: [1.3, 1.3, 1.3],
     haze: 0x8696b2,
-    fog: (60.0, 1600.0),
+    fog: (55.0, 1350.0),
     hemisphere: (0x7f9be0, 0x6c5a3c, 0.5),
     environment: 0.45,
     ground: 1.0,
@@ -249,13 +249,15 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
             .with_frustum_culled(false),
     );
 
-    // Fog pooling on the valley floor: a few broad sheets at different heights.
+    // Fog pooling on the valley floor and curling softly along the lower wooded ridge.
     let noise = scene.add_texture(fog_noise());
     for (i, (y, z, depth, scale, strength)) in [
-        (6.2_f32, 236.0_f32, 86.0_f32, 0.0041_f32, 0.62_f32),
-        (8.4, 246.0, 74.0, 0.0063, 0.5),
-        (11.0, 255.0, 60.0, 0.0052, 0.4),
-        (14.5, 268.0, 50.0, 0.0078, 0.3),
+        (6.2_f32, 236.0_f32, 92.0_f32, 0.0041_f32, 0.68_f32),
+        (8.8, 246.0, 82.0, 0.0063, 0.56),
+        (12.2, 256.0, 72.0, 0.0052, 0.46),
+        (16.5, 266.0, 86.0, 0.0068, 0.38),
+        (21.5, 272.0, 110.0, 0.0046, 0.30),
+        (27.5, 286.0, 125.0, 0.0038, 0.24),
     ]
     .into_iter()
     .enumerate()
@@ -264,12 +266,12 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
             .with_uniform(0, [scale, i as f32 * 0.31, i as f32 * 0.17, 0.0])
             .with_uniform(
                 1,
-                // Mist takes the low sun: the air's own colour and as much again of the sun's.
+                // Mist takes the low golden sun: warm amber-peach lifted over cool valley air.
                 [
-                    haze[0] * 0.6 + warm[0] * 0.6,
-                    haze[1] * 0.6 + warm[1] * 0.6,
-                    haze[2] * 0.6 + warm[2] * 0.6,
-                    strength * 0.24,
+                    haze[0] * 0.48 + warm[0] * 0.72,
+                    haze[1] * 0.50 + warm[1] * 0.65,
+                    haze[2] * 0.52 + warm[2] * 0.55,
+                    strength * 0.30,
                 ],
             )
             .with_texture(0, noise)
@@ -283,7 +285,7 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
             .with_shader(bank)
             .with_name("valley-fog")
             .with_xyz(0.0, y, z)
-            .with_scale(Vec3::new(520.0, 1.0, depth))
+            .with_scale(Vec3::new(560.0, 1.0, depth))
             .with_cast_shadow(false)
             .with_receive_shadow(false)
             .with_pickable(false),

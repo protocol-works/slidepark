@@ -3,6 +3,9 @@
 Every file in this folder was made for this project; nothing is third-party. Only the files
 below have their sources recorded so far.
 
+- `ashlar_albedo.jpg`: weathered Victorian ashlar stone albedo edited for this project with an
+  image model (Nano Banana) over the original block layout to add damp-stone weathering and crevice
+  moss while preserving normal-map alignment; seamlessly edge-blended.
 - `ashlar_height.jpg`, `flags_height.jpg`, `floorwet_height.jpg`, `floordrip_height.jpg`: height
   maps for parallax occlusion, derived from the matching `_normal.jpg` by
   `scripts/height-from-normal.py <name>_normal.jpg <name>_height.jpg --half` (default

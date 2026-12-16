@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::shell::PLATFORM_Y;
 use crate::interact::PuzzleBuilder;
-use crate::interact::kit::{self, Parts};
+use crate::interact::kit::Parts;
 use crate::interact::spec::{Effect, EffectKind, Fixture, Gameplay, Item, Pose3, Socket, Trigger};
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
@@ -19,8 +19,9 @@ const SECTIONS: usize = 3;
 /// Half the inner width of the flume.
 const HALF_WIDTH: f32 = 0.12;
 
-/// One section of flume, `length` long along `X`: a bottom board and two sides.
-fn section(length: f32) -> Parts {
+/// One section of flume, `length` long along `X`: planked bottom and sides with top rail lips,
+/// plus two weathered iron binding straps around the outside.
+fn section(length: f32) -> (Parts, Parts) {
     let mut boards = Parts::new();
     boards
         .cuboid(
@@ -37,8 +38,38 @@ fn section(length: f32) -> Parts {
             Vec3::new(length, 0.11, 0.02),
             Vec3::new(0.0, 0.0, -HALF_WIDTH - 0.01),
             Quat::IDENTITY,
+        )
+        // Top rim battens along both sides.
+        .cuboid(
+            Vec3::new(length + 0.004, 0.018, 0.03),
+            Vec3::new(0.0, 0.056, HALF_WIDTH + 0.012),
+            Quat::IDENTITY,
+        )
+        .cuboid(
+            Vec3::new(length + 0.004, 0.018, 0.03),
+            Vec3::new(0.0, 0.056, -HALF_WIDTH - 0.012),
+            Quat::IDENTITY,
         );
-    boards
+    let mut straps = Parts::new();
+    for x in [-length * 0.32, length * 0.32] {
+        straps
+            .cuboid(
+                Vec3::new(0.028, 0.012, 2.0 * HALF_WIDTH + 0.056),
+                Vec3::new(x, -0.058, 0.0),
+                Quat::IDENTITY,
+            )
+            .cuboid(
+                Vec3::new(0.028, 0.125, 0.01),
+                Vec3::new(x, 0.0, HALF_WIDTH + 0.024),
+                Quat::IDENTITY,
+            )
+            .cuboid(
+                Vec3::new(0.028, 0.125, 0.01),
+                Vec3::new(x, 0.0, -HALF_WIDTH - 0.024),
+                Quat::IDENTITY,
+            );
+    }
+    (boards, straps)
 }
 
 /// A flat strip of water `length` long along `X` and `width` across, facing up.
@@ -50,27 +81,33 @@ fn strip(length: f32, width: f32) -> MeshData {
     mesh
 }
 
-/// The plan for the greenhouse's interactive things. `rust` and `iron` are the zone's own
-/// metals; `stones` are the stepping stones, in walking order towards the exit.
-pub fn plan(
-    rust: StandardMaterial,
-    iron: StandardMaterial,
-    mouth: Vec3,
-    stones: Vec<Vec3>,
-) -> PuzzleBuilder {
-    Box::new(move |scene: &mut Scene| build(scene, rust, iron, mouth, &stones))
+/// The zone materials reused by the puzzle props.
+#[derive(Clone, Copy)]
+pub struct Mats {
+    pub rust: StandardMaterial,
+    pub iron: StandardMaterial,
+    pub timber: StandardMaterial,
+    pub clay: StandardMaterial,
 }
 
-fn build(
-    scene: &mut Scene,
-    rust: StandardMaterial,
-    iron: StandardMaterial,
-    mouth: Vec3,
-    stones: &[Vec3],
-) -> Gameplay {
+/// The plan for the greenhouse's interactive things. `mats` are the zone's own materials;
+/// `stones` are the stepping stones, in walking order towards the exit.
+pub fn plan(mats: Mats, mouth: Vec3, stones: Vec<Vec3>) -> PuzzleBuilder {
+    Box::new(move |scene: &mut Scene| build(scene, mats, mouth, &stones))
+}
+
+fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gameplay {
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let timber = kit::plain(0x8c7a5e, 0.85, 0.0);
-    let red = kit::plain(0xa3382a, 0.5, 0.2);
+    let Mats {
+        rust,
+        iron,
+        timber,
+        clay,
+    } = mats;
+    let red = rust
+        .with_color_hex(0x963a2c)
+        .with_roughness(0.68)
+        .with_metallic(0.2);
 
     // --- The flume: from a standpipe on the platform down into the left of the tube mouth. --
     let head = Vec3::new(-2.3, PLATFORM_Y + 1.02, -13.42);
@@ -111,7 +148,9 @@ fn build(
         );
     }
     frame.spawn(scene, rust, "flume-frame", origin);
-    section(piece - 0.012).spawn(scene, timber, "flume-fixed", seat(0));
+    let (fixed_boards, fixed_straps) = section(piece - 0.012);
+    fixed_boards.spawn(scene, timber, "flume-fixed", seat(0));
+    fixed_straps.spawn(scene, rust, "flume-fixed-straps", seat(0));
 
     // The standpipe with its spout over the head of the flume, and the sluice lever on it.
     let pipe_at = Vec3::new(head.x - 0.2, PLATFORM_Y, head.z + 0.03);
@@ -153,13 +192,19 @@ fn build(
     ];
     let mut items: Vec<Item> = homes
         .iter()
-        .map(|home| Item {
-            name: "flume section",
-            parts: vec![section(piece - 0.012).spawn(scene, timber, "flume-section", *home)],
-            half: Vec3::new(piece * 0.5, 0.056, HALF_WIDTH + 0.02),
-            home: *home,
-            mass: 3.0,
-            hold: Quat::from_rotation_y(0.9) * Quat::from_rotation_z(0.15),
+        .map(|home| {
+            let (boards, straps) = section(piece - 0.012);
+            Item {
+                name: "flume section",
+                parts: vec![
+                    boards.spawn(scene, timber, "flume-section", *home),
+                    straps.spawn(scene, rust, "flume-section-straps", *home),
+                ],
+                half: Vec3::new(piece * 0.5, 0.056, HALF_WIDTH + 0.02),
+                home: *home,
+                mass: 3.0,
+                hold: Quat::from_rotation_y(0.9) * Quat::from_rotation_z(0.15),
+            }
         })
         .collect();
 
@@ -275,7 +320,6 @@ fn build(
     }
 
     // --- Loose pots to carry about. -----------------------------------------------------------
-    let clay = kit::plain(0xb5673f, 0.8, 0.0);
     for (at, size) in [
         (Vec3::new(-2.2, PLATFORM_Y, -12.75), 0.12_f32),
         (Vec3::new(2.75, 0.6, -7.2), 0.1),

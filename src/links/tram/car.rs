@@ -239,7 +239,7 @@ fn shell(b: &mut Batches) {
         28,
         0.0,
         true,
-        |t, z| [(z + BULKHEAD) / (2.0 * BAY), t],
+        |t, z| [(z + BULKHEAD) / (2.0 * BAY), t * 0.72],
     );
     for k in 0..=6 {
         rib(&mut b.varnish, -BULKHEAD + BAY * k as f32, 0.05, 0.05);
@@ -304,7 +304,8 @@ pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
         (
             b.ceiling,
             ctx.material(scene, "tram_ceiling", 1.0)?
-                .with_normal_scale(0.7),
+                .with_normal_scale(0.25)
+                .with_roughness(0.82),
             "tram-ceiling",
             false,
         ),
@@ -318,7 +319,8 @@ pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
         (
             b.bench,
             ctx.material(scene, "tram_bench", 1.1)?
-                .with_normal_scale(0.7),
+                .with_normal_scale(0.28)
+                .with_roughness(0.72),
             "tram-benches",
             true,
         ),

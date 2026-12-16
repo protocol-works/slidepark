@@ -147,24 +147,29 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     wood.span(c(-HW, 0.0, z1), c(-HW + 0.06, DOOR.1 + 0.14, z1 + 0.14));
     wood.span(c(-HW, DOOR.1, z0), c(-HW + 0.06, DOOR.1 + 0.14, z1));
     let leaf = Vec3::new(0.05, 2.08, 0.92);
-    wood.cuboid_rot(
-        c(-HW + 0.16, 1.05, z1 + 0.6),
-        leaf,
-        Quat::from_rotation_y(0.13),
-    );
-    wood.cuboid_rot(
-        c(-HW + 0.32, 0.98, z0 - 0.72),
-        leaf,
-        Quat::from_rotation_z(-0.26) * Quat::from_rotation_y(-0.08),
-    );
-    for (zc, lean) in [(z1 + 0.6, 0.0_f32), (z0 - 0.72, 0.18)] {
-        for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
-            wood.cuboid_rot(
-                c(-HW + 0.2 + lean * (2.0 - py) * 0.9, py, zc),
-                Vec3::new(0.03, ph, 0.62),
-                Quat::from_rotation_z(-lean * 1.45),
-            );
-        }
+    // Open leaf hinged near `z1` and swung ~22 deg out into the room (+X) so its free edge
+    // rests cleanly in front of the pilaster plinth at `z = -3.4` (`x = -HW + 0.24`).
+    let open_yaw = 0.38_f32;
+    let open_rot = Quat::from_rotation_y(open_yaw);
+    let open_center = c(-HW + 0.25, 1.05, z1 + 0.44);
+    wood.cuboid_rot(open_center, leaf, open_rot);
+    for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
+        wood.cuboid_rot(
+            open_center + open_rot * Vec3::new(0.03, py - 1.05, 0.0),
+            Vec3::new(0.024, ph, 0.62),
+            open_rot,
+        );
+    }
+    // Fallen leaf leaning against the wall on the `z0` side.
+    let fallen_rot = Quat::from_rotation_z(-0.26) * Quat::from_rotation_y(-0.08);
+    let fallen_center = c(-HW + 0.32, 0.98, z0 - 0.72);
+    wood.cuboid_rot(fallen_center, leaf, fallen_rot);
+    for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
+        wood.cuboid_rot(
+            fallen_center + fallen_rot * Vec3::new(0.03, py - 0.98, 0.0),
+            Vec3::new(0.024, ph, 0.62),
+            fallen_rot,
+        );
     }
     wood.add(
         &mut set.scene,

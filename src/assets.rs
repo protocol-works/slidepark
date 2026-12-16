@@ -111,6 +111,18 @@ impl Assets {
         if let Some(loaded) = self.textures.get(&(rel.to_owned(), kind)) {
             return Ok(loaded.clone());
         }
+        let loaded = self.decode_halved(rel, kind)?;
+        self.textures.insert((rel.to_owned(), kind), loaded.clone());
+        Ok(loaded)
+    }
+
+    /// Decodes `rel` (halved to `max_texels` if set) without inserting it into [`Self::textures`],
+    /// so intermediate source images (`_height`, `_normalgl`) are dropped as soon as their derived
+    /// maps are built. Reuses an existing cached copy if one is already present.
+    fn decode_halved(&self, rel: &str, kind: TexKind) -> BuildResult<(Texture2D, u32)> {
+        if let Some(loaded) = self.textures.get(&(rel.to_owned(), kind)) {
+            return Ok(loaded.clone());
+        }
         let bytes = self.files.read(rel).map_err(|e| format!("texture {e}"))?;
         let texture = decode_image(&bytes)
             .map_err(|e| {
@@ -123,12 +135,10 @@ impl Assets {
             .with_wrap(TextureWrap::Repeat)
             .with_filter(TextureFilter::Linear)
             .with_anisotropy(ANISOTROPY);
-        let loaded = match self.max_texels {
+        Ok(match self.max_texels {
             Some(budget) => shrink::to_budget(texture, budget),
             None => (texture, 0),
-        };
-        self.textures.insert((rel.to_owned(), kind), loaded.clone());
-        Ok(loaded)
+        })
     }
 
     /// The path under `assets/` of `<dir>/<name><suffix>.<ext>` for the first extension that
@@ -146,7 +156,7 @@ impl Assets {
         if let Some(texture) = self.derived.get(&key) {
             return Ok(texture.clone());
         }
-        let (height, halvings) = self.texture_halved(rel, TexKind::Data)?;
+        let (height, halvings) = self.decode_halved(rel, TexKind::Data)?;
         // A halved height map rises twice as far per texel: the same relief needs half the
         // strength.
         let strength = strength / (1_u32 << halvings.min(16)) as f32;
@@ -171,7 +181,8 @@ impl Assets {
             if let Some(texture) = self.derived.get(&key) {
                 return Ok(Some(texture.clone()));
             }
-            let flipped = normal::flip_green(&self.texture(&rel, TexKind::Data)?);
+            let (raw, _) = self.decode_halved(&rel, TexKind::Data)?;
+            let flipped = normal::flip_green(&raw);
             self.derived.insert(key, flipped.clone());
             return Ok(Some(flipped));
         }
@@ -278,7 +289,7 @@ impl Assets {
         if let Some(texture) = self.relief.get(&key) {
             return Ok(texture.clone());
         }
-        let height = self.texture(&rel, TexKind::Data)?;
+        let (height, _) = self.decode_halved(&rel, TexKind::Data)?;
         let height = detail::height_for_alpha(&height, normal.width(), normal.height());
         let packed = normal.with_height_in_alpha(&height).ok_or_else(|| {
             format!("material '{name}': height {rel} does not fit its normal map")
@@ -461,6 +472,12 @@ mod tests {
                 .all(|p| p[3] == 255)
         );
 
+        // Intermediate height maps are dropped after deriving the normal/relief maps.
+        assert!(
+            !assets
+                .textures
+                .contains_key(&("set/tile_height.png".to_owned(), TexKind::Data))
+        );
         // A relief with no height map names what it looked for.
         let err = assets
             .material_with(&mut scene, "set", "none", 1.0, surface)

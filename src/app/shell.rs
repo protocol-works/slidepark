@@ -43,6 +43,23 @@ const MARKER_RANGE: f32 = 14.0;
 const MARKER_FADE: f32 = 4.0;
 /// Closer than this, in metres, the prompt speaks for the thing and its label steps back.
 const MARKER_NEAR: f32 = 2.6;
+/// Frames between anchor occlusion raycasts while moving (screen position still updates
+/// every frame; standing still reuses the cached result with zero raycasts).
+const ANCHOR_OCCLUSION_STRIDE: u32 = 4;
+/// Squared movement of eye or target (m²) below which cached anchor occlusion stays valid.
+const ANCHOR_STILL_SQ: f32 = 1e-4;
+
+/// Cached occlusion result for one HUD anchor slot (markers + exit pin).
+#[derive(Clone, Copy, Debug, Default)]
+struct AnchorCache {
+    valid: bool,
+    slot: usize,
+    point: Vec3,
+    eye: Vec3,
+    occluded: bool,
+    frame: u32,
+}
+
 /// Mouse travel in one frame, in points, that counts as switching back from the controller:
 /// a nudged desk does not swap the HUD's glyphs.
 pub const MOUSE_USE: f32 = 4.0;
@@ -208,6 +225,8 @@ pub struct Shell {
     pub quality: Quality,
     /// The last frame drawn, to see cuts by.
     pub cut_watch: Cell<CutWatch>,
+    /// Cached occlusion results for the scene markers and the exit pin.
+    anchor_cache: [AnchorCache; MARKERS + 1],
 }
 
 impl Shell {
@@ -308,6 +327,7 @@ impl Shell {
             keep_awake: false,
             quality: Quality::default(),
             cut_watch: Cell::new(CutWatch::default()),
+            anchor_cache: [AnchorCache::default(); MARKERS + 1],
             accumulator: 0.0,
             elapsed: 0.0,
             viewport: [budget.0 as f32, budget.1 as f32],
@@ -581,21 +601,35 @@ impl Shell {
             .set(crate::hud::strip::ride_offset(hud.zone_index, ride));
 
         let [w, h] = self.viewport;
+        let staged = self.staged.is_some();
+        let poll_frame = self.meter.polls;
         let (marker_pins, exit_pin) = {
+            let mut cache = self.anchor_cache;
             let view = self.frame_view(w / h);
             // Labels live on the HUD's canvas, which is scaled to the window: project straight
             // into its units.
             let canvas = crate::hud::canvas_size((w, h));
-            let project = |point: Vec3| {
+            let mut project = |index: usize, point: Vec3| {
                 let view = view.as_ref()?;
-                pin_on_screen(view.scene, &view.camera, point, canvas)
+                pin_on_screen(
+                    view.scene,
+                    &view.camera,
+                    view.slot,
+                    point,
+                    canvas,
+                    &mut cache[index],
+                    poll_frame,
+                    staged,
+                )
             };
-            (
-                markers.map(|m| m.and_then(|(at, _)| project(at))),
-                exit.and_then(|(at, _)| project(at)),
-            )
+            let mut marker_pins = [None; MARKERS];
+            for (index, marker) in markers.iter().enumerate() {
+                marker_pins[index] = marker.and_then(|(at, _)| project(index, at));
+            }
+            let exit_pin = exit.and_then(|(at, _)| project(MARKERS, at));
+            self.anchor_cache = cache;
+            (marker_pins, exit_pin)
         };
-        let staged = self.staged.is_some();
         for ((pin, at), alpha) in marker_pins
             .iter()
             .zip(&live.marker_at)
@@ -678,6 +712,7 @@ impl Shell {
 }
 
 /// A scene point placed on screen for a label.
+#[derive(Clone, Copy)]
 struct Pin {
     /// Where the label goes, in view points, kept inside the window.
     at: [f32; 2],
@@ -690,12 +725,59 @@ struct Pin {
 }
 
 /// Projects `point` through `camera` onto a view `size` units across, or `None` when it is
-/// behind the viewer.
-fn pin_on_screen(scene: &Scene, camera: &Camera, point: Vec3, size: [f32; 2]) -> Option<Pin> {
-    let anchor = scene.project_anchor(camera, point, size[0], size[1], None)?;
-    let [x, y] = anchor.screen;
+/// behind the viewer. Occlusion raycasts are skipped for off-screen points and cached when the
+/// eye has not moved or within [`ANCHOR_OCCLUSION_STRIDE`] frames.
+#[allow(clippy::too_many_arguments)]
+fn pin_on_screen(
+    scene: &Scene,
+    camera: &Camera,
+    slot: usize,
+    point: Vec3,
+    size: [f32; 2],
+    cache: &mut AnchorCache,
+    frame: u32,
+    force_raycast: bool,
+) -> Option<Pin> {
+    if !point.is_finite() || size[0] <= 0.0 || size[1] <= 0.0 {
+        return None;
+    }
+    let clip = camera.view_proj() * point.extend(1.0);
+    if !clip.is_finite() || clip.w <= 1e-6 {
+        return None;
+    }
+    let ndc = clip.truncate() / clip.w;
+    if !(0.0..=1.0).contains(&ndc.z) {
+        return None;
+    }
+    let x = (ndc.x * 0.5 + 0.5) * size[0];
+    let y = (0.5 - ndc.y * 0.5) * size[1];
+    let distance = camera.eye.distance(point);
     // Above the strip's band at the foot, a label can stand on its point.
     let on_screen = (0.0..=size[0]).contains(&x) && (0.0..=size[1] * (1.0 - PIN_FOOT)).contains(&y);
+    let occluded = if !on_screen {
+        false
+    } else {
+        let same_target =
+            cache.valid && cache.slot == slot && cache.point.distance_squared(point) <= ANCHOR_STILL_SQ;
+        let still = same_target && camera.eye.distance_squared(cache.eye) <= ANCHOR_STILL_SQ;
+        let fresh = same_target && frame.wrapping_sub(cache.frame) < ANCHOR_OCCLUSION_STRIDE;
+        if !force_raycast && (still || fresh) {
+            cache.occluded
+        } else {
+            let occluded = scene
+                .project_anchor(camera, point, size[0], size[1], None)
+                .is_some_and(|anchor| anchor.occluded);
+            *cache = AnchorCache {
+                valid: true,
+                slot,
+                point,
+                eye: camera.eye,
+                occluded,
+                frame,
+            };
+            occluded
+        }
+    };
     Some(Pin {
         at: [
             x.clamp(PIN_INSET, (size[0] - PIN_INSET).max(PIN_INSET)),
@@ -704,13 +786,13 @@ fn pin_on_screen(scene: &Scene, camera: &Camera, point: Vec3, size: [f32; 2]) ->
                 (size[1] * (1.0 - PIN_FOOT)).max(PIN_INSET + 40.0),
             ),
         ],
-        alpha: match (on_screen, anchor.occluded) {
+        alpha: match (on_screen, occluded) {
             (true, false) => 1.0,
             (true, true) => 0.62,
             // Clamped to an edge it would sit over the objective or the strip: it waits.
             (false, _) => 0.0,
         },
-        distance: anchor.distance,
+        distance,
         on_screen,
     })
 }
@@ -784,7 +866,10 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
         );
         tx.quit();
     }
-    // Keep polling even when Rune has nothing else to wake for.
-    tx.wake_after(Duration::from_millis(250));
+    // Keep polling even when Rune has nothing else to wake for, unless paused with no game
+    // controller attached so the window can rest at 0% GPU/CPU.
+    if !s.overlays.paused || s.pad.device.is_some() {
+        tx.wake_after(Duration::from_millis(250));
+    }
     s.refresh(now)
 }

@@ -186,5 +186,5 @@ pub(super) fn marks(stage: &mut Stage, mats: &Mats) {
             LIME,
         );
     }
-    stage.emit(part, mats.marks, Emit::GHOST);
+    stage.emit(part, mats.marks, Emit::GHOST.no_mirror());
 }

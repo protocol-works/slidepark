@@ -238,7 +238,8 @@ impl Mats {
             notices: ctx
                 .material(scene, "notices", 1.0)?
                 .with_rim(0.0)
-                .with_roughness(0.9),
+                .with_color_hex(0xe4dccb)
+                .with_roughness(0.85),
             paper: plain(0x8f8468, 0.9),
             cloth: plain(0x2b2c2a, 0.95),
             drum: ctx
@@ -253,7 +254,9 @@ impl Mats {
                 .with_rim(0.0)
                 .with_color_hex(0xd8d4cc),
             ivy: cutout(ctx.material(scene, "ivy", 1.0)?).with_translucency(0.45, 0xc4dc6a),
-            weeds: cutout(ctx.material(scene, "weeds", 1.0)?).with_translucency(0.4, 0xc4dc6a),
+            weeds: cutout(ctx.material(scene, "weeds", 1.0)?)
+                .with_color_hex(0xc4be9c)
+                .with_translucency(0.3, 0xa8b468),
             // The scrub outside is seen against the light: a little of its own picture as glow
             // stands in for the sun coming through the leaves.
             shrub: cutout(ctx.material(scene, "shrub", 1.0)?)
@@ -429,6 +432,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         brass: mats.brass,
         porcelain: mats.porcelain,
         red: mats.red,
+        enamel: mats.enamel,
         lamps,
     }));
 

@@ -164,7 +164,7 @@ pub(super) fn add_meadow(
 
     // Two plantings: tufts close-set where the camera passes, and broad sparse ones beyond,
     // which carry the meadow's height and colour out to where the painted ground takes over.
-    for (step, reach, scale, seed) in [(0.8_f32, 23.0_f32, 1.0_f32, 400_u32), (2.0, 90.0, 2.1, 430)]
+    for (step, reach, scale, seed) in [(0.8_f32, 23.0_f32, 1.0_f32, 400_u32), (2.25, 82.0, 2.1, 430)]
     {
         let (cols, rows) = (
             ((east - west) / step) as i32,

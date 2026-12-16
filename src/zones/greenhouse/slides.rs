@@ -333,8 +333,13 @@ fn wall(gh: &mut Gh<'_, '_>, name: &str, tint: u32) -> BuildResult<StandardMater
 
 /// Builds both slides.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
-    let coral = wall(gh, "tube_coral", 0xffffff)?;
-    let teal = wall(gh, "tube_teal", 0xd4f0e6)?;
+    let coral = wall(gh, "tube_coral", 0xf09274)?
+        .with_roughness(0.52)
+        .with_clearcoat(0.5, 0.25)
+        .with_translucency_amount(0.18);
+    let teal = wall(gh, "tube_teal", 0xc8eee2)?
+        .with_roughness(0.52)
+        .with_clearcoat(0.45, 0.28);
     let rust = gh.material("rust", 1.0)?.with_metallic(0.35);
     let steel = gh
         .material("rust", 0.8)?
@@ -567,19 +572,19 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
         .with_color_hex(0xb4b9aa)
         .with_normal_scale(0.8);
     gh.add_probe_lit("exit-portal", portal.finish(), paint, true);
-    let coral_inside = wall(gh, "tube_coral", 0xb0a8a0)?;
+    let coral_inside = wall(gh, "tube_coral", 0xc87860)?;
     let dark = StandardMaterial::from_hex(0x0d1110).with_roughness(1.0);
     gh.add_probe_lit("coral-bore", coral_bore.finish(), coral_inside, false);
     // The teal bore dims with depth: three lengths, each darker, lit only by the room.
     for (bore, tint) in teal_bore.into_iter().zip([0xb4d6cc, 0x6c9088, 0x2c403a]) {
         let inside = wall(gh, "tube_teal", tint)?;
-        gh.add_probe_lit("teal-bore", bore.finish(), inside, false);
+        gh.add_probe_lit_unreflected("teal-bore", bore.finish(), inside, false);
     }
-    gh.add_probe_lit("tube-deep", deep.finish(), dark, false);
+    gh.add_probe_lit_unreflected("tube-deep", deep.finish(), dark, false);
     gh.add_probe_lit("coral-tube", coral_wall.finish(), coral, true);
     gh.add_probe_lit("teal-tube", teal_wall.finish(), teal, true);
     gh.add_probe_lit("tube-hoops", hoops.finish(), steel, true);
-    gh.add_probe_lit("tube-bolts", bolts.finish(), steel, false);
+    gh.add_probe_lit_unreflected("tube-bolts", bolts.finish(), steel, false);
     gh.add_probe_lit("lattice", lattice.finish(), rust, true);
 
     // Colliders: the tower's island bed blocks the helix; the run-out and mouth need their own.

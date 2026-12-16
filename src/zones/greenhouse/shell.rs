@@ -390,7 +390,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
 
     gh.add_baked("brick", bricks.finish(), brick);
     gh.add_baked("stone", stones.finish(), stone);
-    gh.add_baked("pool-tile", tiles.finish(), pool_tile);
-    gh.add_baked("soil", soils.finish(), soil);
+    gh.add_baked_unreflected("pool-tile", tiles.finish(), pool_tile);
+    gh.add_baked_unreflected("soil", soils.finish(), soil);
     Ok(())
 }

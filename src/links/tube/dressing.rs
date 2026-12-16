@@ -119,7 +119,7 @@ pub(super) fn add_litter(
             );
         }
     }
-    add_batch(scene, leaves, material, "tube-leaves", true);
+    add_batch(scene, leaves, material, "tube-leaves", false);
 
     // Twigs and bits of branch, mostly where the roof is gone, lying along the flow.
     let mut twigs = Batch::new();
@@ -150,6 +150,6 @@ pub(super) fn add_litter(
         }
     }
     let bark = StandardMaterial::new([0.16, 0.12, 0.08], 0.0, 0.9).with_ao_map(shade);
-    add_batch(scene, twigs, bark, "tube-twigs", true);
+    add_batch(scene, twigs, bark, "tube-twigs", false);
     Ok(())
 }

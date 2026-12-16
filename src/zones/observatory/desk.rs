@@ -361,6 +361,14 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
         );
     }
     armillary(&mut brass, top(mid + 0.13, 4.7));
+    // Warm runtime specular pool from the desk lamps so the brass armillary sphere, reading
+    // glass and curved oak catch warm highlights up close (baked light has no specular).
+    set.scene.add_point_light(PointLight::new(
+        top(mid + 0.05, 4.55) + Vec3::Y * 0.34,
+        0xffa44a,
+        0.85,
+        3.8,
+    ));
     // Inkwell and pen, a mug, a reading glass on the chart.
     let inkwell = top(mid - 0.09, 4.62);
     dark.at(

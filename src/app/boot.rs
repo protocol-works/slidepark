@@ -129,6 +129,15 @@ impl Loading {
             } => match builder.step() {
                 Ok(_) => {
                     self.scenes.0 += 1;
+                    // Drop this zone's raw bytes from memory once built; shared textures stay
+                    // cached in `Builder`'s `Assets` and paths remain known to `Files::exists`.
+                    if let Part::Zone(_) = part {
+                        let name = part.name();
+                        let dir = format!("{name}/");
+                        let bake = format!("bake/{name}.");
+                        self.files
+                            .evict(|path| path.starts_with(&dir) || path.starts_with(&bake));
+                    }
                     Stage::Scenes {
                         builder,
                         announced: None,
@@ -141,6 +150,9 @@ impl Loading {
                 announced: None,
             } => match next_ready(&builder, self.source.as_ref()) {
                 None => {
+                    // Every scene is built: drop all remaining non-audio bytes before decoding
+                    // sound so peak browser memory stays low.
+                    self.files.evict(|path| !path.starts_with("audio/"));
                     self.status = "Tuning the sound".to_owned();
                     Stage::Sound(Box::new(builder.finish()))
                 }
@@ -162,6 +174,7 @@ impl Loading {
             Stage::Sound(world) if self.source.group_done(SOUND_GROUP) => {
                 match Bank::load(&self.files) {
                     Ok(bank) => {
+                        self.files.evict(|_| true);
                         self.status = "Ready".to_owned();
                         Stage::Done(world, bank)
                     }
@@ -384,7 +397,10 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
         .on_key_up_capture(on_key_up)
         .on_modifiers(on_modifiers)
         .on_focus(on_focus)
-        .compositor(ParkCompositor { relic })
+        .compositor(ParkCompositor::new(relic, |park: &Park| match park {
+            Park::Loading(_) => true,
+            Park::Playing { shell, fade, .. } => !shell.overlays.paused || *fade != Fade::Over,
+        }))
 }
 
 #[cfg(test)]

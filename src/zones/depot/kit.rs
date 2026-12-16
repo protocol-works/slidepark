@@ -394,6 +394,21 @@ impl Part {
         }
     }
 
+    /// Appends another part's geometry into this one, splitting cleanly at [`MAX_VERTICES`].
+    pub(super) fn extend(&mut self, other: Part) {
+        for mesh in other.finish() {
+            let count = mesh.vertices.len();
+            if count == 0 {
+                continue;
+            }
+            let base = self.base(count);
+            self.cur.vertices.extend(mesh.vertices);
+            self.cur
+                .indices
+                .extend(mesh.indices.into_iter().map(|i| base + i));
+        }
+    }
+
     /// The finished meshes.
     pub(super) fn finish(mut self) -> Vec<MeshData> {
         if !self.cur.vertices.is_empty() {
@@ -410,6 +425,8 @@ pub(super) struct Emit {
     pub(super) probe: bool,
     /// Casts runtime and baked shadows.
     pub(super) shadow: bool,
+    /// Drawn in planar puddle reflections.
+    pub(super) mirror: bool,
 }
 
 impl Emit {
@@ -417,17 +434,26 @@ impl Emit {
     pub(super) const BAKED: Self = Self {
         probe: false,
         shadow: true,
+        mirror: true,
     };
     /// Probe-lit, shadow-casting: props.
     pub(super) const PROP: Self = Self {
         probe: true,
         shadow: true,
+        mirror: true,
     };
     /// Probe-lit, casting no shadow: glass, cards, glow.
     pub(super) const GHOST: Self = Self {
         probe: true,
         shadow: false,
+        mirror: true,
     };
+
+    /// Omits this mesh from planar mirror passes (for low floor clutter, decals, and tiny props).
+    pub(super) const fn no_mirror(mut self) -> Self {
+        self.mirror = false;
+        self
+    }
 }
 
 /// The scene under construction with what the zone collects on the side.
@@ -450,6 +476,7 @@ impl Stage {
             let node = self.scene.add(
                 Mesh::new(Geometry::custom(mesh), material)
                     .with_cast_shadow(how.shadow)
+                    .with_reflect_in_mirrors(how.mirror)
                     .with_pickable(false),
             );
             if how.probe {

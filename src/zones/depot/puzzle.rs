@@ -25,6 +25,8 @@ pub struct Power {
     pub porcelain: StandardMaterial,
     /// The zone's signal red.
     pub red: StandardMaterial,
+    /// The zone's enamel teal for the switchboard header plaque.
+    pub enamel: StandardMaterial,
     /// The glowing bulbs of the working tram.
     pub lamps: Vec<NodeId>,
 }
@@ -44,10 +46,12 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
         brass,
         porcelain,
         red,
+        enamel,
         lamps,
     } = power;
-    let slate = kit::plain(0x2b2d30, 0.55, 0.0);
+    let slate = kit::plain(0x282b2e, 0.48, 0.05);
     let copper = kit::plain(0xb5673a, 0.35, 1.0);
+    let dark_needle = kit::plain(0x161412, 0.6, 0.0);
 
     // --- The switchboard: a slate panel on the east wall, behind the tram. ------------------
     let face = HALF_W - 0.1;
@@ -91,7 +95,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
     frame.spawn(scene, iron, "switchboard-frame", origin);
 
     // The fuse clips, on the left half of the panel.
-    let fuse_at = board + Vec3::new(-0.06, 0.1, 0.24);
+    let fuse_at = board + Vec3::new(-0.06, 0.02, 0.24);
     let mut clips = Parts::new();
     for dy in [-0.15, 0.15] {
         clips.cuboid(
@@ -100,8 +104,38 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
             Quat::IDENTITY,
         );
     }
+    // Inner brass bezel trim and corner mounting studs around the slate face.
+    for dz in [-0.46, 0.46] {
+        clips.cuboid(
+            Vec3::new(0.022, 1.06, 0.018),
+            board + Vec3::new(0.014, 0.0, dz),
+            Quat::IDENTITY,
+        );
+    }
+    for dy in [-0.53, 0.53] {
+        clips.cuboid(
+            Vec3::new(0.022, 0.018, 0.94),
+            board + Vec3::new(0.014, dy, 0.0),
+            Quat::IDENTITY,
+        );
+    }
+    for dy in [-0.48, 0.48] {
+        for dz in [-0.41, 0.41] {
+            clips.rod(
+                board + Vec3::new(0.02, dy, dz),
+                board + Vec3::new(-0.008, dy, dz),
+                0.014,
+                8,
+            );
+        }
+    }
+    // Brass bezel ring for the round voltmeter dial at upper-left, and pilot lamp collar.
+    let dial_at = board + Vec3::new(0.01, 0.34, 0.24);
+    clips.rod(dial_at, dial_at - Vec3::X * 0.048, 0.108, 20);
+    let pilot_at = board + Vec3::new(-0.02, 0.42, -0.22);
+    clips.rod(pilot_at + Vec3::X * 0.03, pilot_at + Vec3::X * 0.002, 0.052, 16);
     // The knife switch's jaws and hinge, on the right half.
-    let hinge = board + Vec3::new(-0.03, -0.2, -0.22);
+    let hinge = board + Vec3::new(-0.03, -0.22, -0.22);
     clips
         .cuboid(
             Vec3::new(0.06, 0.05, 0.07),
@@ -114,6 +148,62 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
             Quat::IDENTITY,
         );
     clips.spawn(scene, brass, "switchboard-brass", origin);
+    // Cream porcelain dial face + ceramic insulator bushing at top feed conduit.
+    let mut dial_face = Parts::new();
+    dial_face.rod(
+        dial_at - Vec3::X * 0.042,
+        dial_at - Vec3::X * 0.052,
+        0.09,
+        20,
+    );
+    dial_face.rod(
+        board + Vec3::new(0.03, 0.59, 0.3),
+        board + Vec3::new(0.03, 0.72, 0.3),
+        0.052,
+        12,
+    );
+    dial_face.spawn(
+        scene,
+        porcelain.with_color_hex(0xe8e0cf),
+        "switchboard-dial",
+        origin,
+    );
+    // Voltmeter needle and scale ticks.
+    let mut needle = Parts::new();
+    needle.cuboid(
+        Vec3::new(0.008, 0.072, 0.009),
+        dial_at + Vec3::new(-0.056, 0.015, 0.014),
+        Quat::from_rotation_x(0.45),
+    );
+    needle.rod(
+        dial_at - Vec3::X * 0.052,
+        dial_at - Vec3::X * 0.062,
+        0.014,
+        10,
+    );
+    needle.spawn(scene, dark_needle, "switchboard-needle", origin);
+    // Enamel header plaque centered at the top of the board.
+    let mut plaque = Parts::new();
+    plaque.cuboid(
+        Vec3::new(0.016, 0.11, 0.34),
+        board + Vec3::new(0.012, 0.43, 0.0),
+        Quat::IDENTITY,
+    );
+    plaque.spawn(scene, enamel, "switchboard-plaque", origin);
+    // Exposed copper busbars tying the fuse clips to the knife switch jaws.
+    let mut busbars = Parts::new();
+    busbars
+        .cuboid(
+            Vec3::new(0.014, 0.026, 0.44),
+            board + Vec3::new(0.008, 0.17, 0.01),
+            Quat::IDENTITY,
+        )
+        .cuboid(
+            Vec3::new(0.014, 0.026, 0.44),
+            board + Vec3::new(0.008, -0.18, 0.01),
+            Quat::IDENTITY,
+        );
+    busbars.spawn(scene, copper, "switchboard-busbars", origin);
     let mut blade = Parts::new();
     blade
         .cuboid(Vec3::new(0.012, 0.46, 0.03), Vec3::Y * 0.23, Quat::IDENTITY)
@@ -133,8 +223,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
         10,
     );
     let grip = grip.spawn(scene, red, "knife-switch-grip", Pose3::new(hinge, open));
-    // A pilot lamp at the top of the panel.
-    let pilot_at = board + Vec3::new(-0.02, 0.42, 0.0);
+    // A pilot lamp at the top-right of the panel.
     let mut pilot = Parts::new();
     pilot.rod(pilot_at, pilot_at - Vec3::X * 0.035, 0.035, 12);
     let pilot = pilot.mesh();

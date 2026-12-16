@@ -104,6 +104,13 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
         .ctx
         .material(&mut set.scene, "dressed", 1.4)?
         .with_color_hex(0xc9c6c0);
+    // A low dressed-stone sill seating the base of the round portal solidly into the floor,
+    // sealing the curved wall-to-floor seam below the bottom voussoirs.
+    portal.cuboid(
+        Vec3::new(0.42, 0.16, 1.85),
+        on_axis(PORTAL_FACE + 0.16) - Vec3::Y * (MOUTH_HEIGHT - 0.04),
+        Quat::from_rotation_y(-SLIDE_ANGLE),
+    );
     set.solid(portal, dressed, "portal");
     let mut joints = Batch::new();
     joints.at(

@@ -113,10 +113,10 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         );
     }
 
-    stage.emit(iron, mats.iron, Emit::GHOST);
-    stage.emit(shade, mats.enamel, Emit::GHOST);
-    stage.emit(bulb, mats.bulb, Emit::GHOST);
-    stage.emit(sign, mats.waysign, Emit::GHOST);
-    stage.emit(rust, mats.rust, Emit::PROP);
-    stage.emit(wood, mats.wood_dark, Emit::PROP);
+    stage.emit(iron, mats.iron, Emit::GHOST.no_mirror());
+    stage.emit(shade, mats.enamel, Emit::GHOST.no_mirror());
+    stage.emit(bulb, mats.bulb, Emit::GHOST.no_mirror());
+    stage.emit(sign, mats.waysign, Emit::GHOST.no_mirror());
+    stage.emit(rust, mats.rust, Emit::PROP.no_mirror());
+    stage.emit(wood, mats.wood_dark, Emit::PROP.no_mirror());
 }

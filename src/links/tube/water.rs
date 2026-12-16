@@ -73,7 +73,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let view = normalize(scene.camera_pos.xyz - in.world_pos);
     // How much of the stream one pixel covers decides how fine a ripple may be drawn.
     let pixel = max(fwidth(x), fwidth(s) * 0.3);
-    let fine = clamp(1.3 - pixel * 110.0, 0.0, 1.0);
+    let fine = clamp(1.1 - pixel * 180.0, 0.0, 1.0);
 
     // The stream's banks wander, and it is deepest down the middle.
     let bank = half * (0.9 + 0.2 * noise(vec2<f32>(s * 0.37, 1.7)) + 0.08 * noise(vec2<f32>(s * 1.9, 5.1)))
@@ -111,14 +111,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let glancing = pow(clamp(1.0 - r.y, 0.0, 1.0), 4.0);
     let tube = (wall * 0.6 + vec3<f32>(0.12)) * lit * (0.25 + 1.3 * side * side) + lit * (wall * 0.4 + warm * 0.35) * glancing;
     let cloud = noise(r.xz / (0.4 + max(r.y, 0.0)) * 1.3 + vec2<f32>(0.3, 0.7));
-    let horizon = clamp(1.0 - r.y * 1.6, 0.0, 1.0);
-    var sky = mix(vec3<f32>(0.26, 0.33, 0.55), vec3<f32>(0.95, 0.62, 0.45), horizon * horizon);
-    sky = sky * (0.8 + 0.35 * smoothstep(0.4, 0.75, cloud)) * (0.85 + 0.3 * pow(toward, 3.0));
-    // The sun itself shows only as sparks off the ripples that happen to face it.
-    // A mirror-flat sheet would show it as one blown streak, so only scattered facets fire.
-    let facet = noise(vec2<f32>(x * 230.0, s * 70.0 - t * 31.0)) * noise(vec2<f32>(x * 61.0 + 2.0, s * 19.0 - t * 11.0));
-    let spark = mix(0.07, smoothstep(0.3, 0.5, facet), fine);
-    let glint = warm * (min(pow(toward, 200.0) * 14.0, 1.6) * spark + pow(toward, 30.0) * 0.05) * open;
+    let horizon = clamp(1.0 - r.y * 1.45, 0.0, 1.0);
+    var sky = mix(vec3<f32>(0.34, 0.33, 0.48), vec3<f32>(1.0, 0.66, 0.40), pow(horizon, 1.35));
+    sky = sky * (0.82 + 0.3 * smoothstep(0.4, 0.75, cloud));
+    sky = mix(sky, warm * 1.05, pow(toward, 2.2) * 0.35);
+    // Soft stretched golden glints along the ripples instead of sharp sub-pixel white dots.
+    let facet = noise(vec2<f32>(x * 85.0, s * 22.0 - t * 14.0)) * noise(vec2<f32>(x * 29.0 + 2.0, s * 9.0 - t * 6.0));
+    let spark = mix(0.12, smoothstep(0.28, 0.62, facet) * 0.65, fine);
+    let glint = warm * (min(pow(toward, 90.0) * 5.0, 0.85) * spark + pow(toward, 18.0) * 0.12) * open;
     // Near its banks a flume's water mirrors its own walls instead.
     let banks = smoothstep(0.45, 1.0, abs(x) / bank + (r.y - 0.5) * -0.3) * 0.7;
     let env = mix(tube, mix(sky, wall * lit * (0.25 + 0.5 * side), banks), open) + glint;
@@ -130,9 +130,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Foam has no shape of its own: it is wherever three unrelated noises all run high, which
     // leaves ragged specks strung out in loose rafts.
     let raft = noise(vec2<f32>(x * 3.1 + 1.0, ride * 0.9));
-    let speck = noise(vec2<f32>(x * 140.0, ride * 44.0)) * noise(vec2<f32>(x * 43.0 + 3.0, ride * 13.0 + 1.7));
-    let bar = 0.69 - churn * 0.2 - smoothstep(0.55, 0.85, raft) * 0.12;
-    let fleck = smoothstep(bar, bar + 0.1, speck) * clamp(1.6 - pixel * 110.0, 0.0, 1.0);
+    let speck = noise(vec2<f32>(x * 65.0, ride * 18.0)) * noise(vec2<f32>(x * 24.0 + 3.0, ride * 7.5 + 1.7));
+    let bar = 0.67 - churn * 0.18 - smoothstep(0.55, 0.85, raft) * 0.12;
+    let fleck = smoothstep(bar, bar + 0.14, speck) * clamp(1.2 - pixel * 160.0, 0.0, 1.0);
     let lc = vec2<f32>(x * 4.0 + 0.5, (s - t * 1.5) * 1.1);
     let lid = floor(lc);
     let turn = hash(lid + vec2<f32>(5.0, 1.0)) * 6.283;
@@ -151,8 +151,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let body_alpha = (0.12 + 0.24 * depth) * (1.0 - fresnel);
     var color = body * body_alpha + env * fresnel;
     var alpha = body_alpha + fresnel;
-    let foam = clamp(fleck + smoothstep(0.55, 0.9, h) * churn * 0.6, 0.0, 1.0) * stream * 0.7;
-    color = mix(color, lit * vec3<f32>(0.72, 0.75, 0.72), foam);
+    let foam = clamp(fleck + smoothstep(0.55, 0.9, h) * churn * 0.5, 0.0, 1.0) * stream * 0.52;
+    color = mix(color, lit * vec3<f32>(0.78, 0.74, 0.68), foam);
     alpha = mix(alpha, 1.0, foam);
     color = mix(color, leaf_color, leaf);
     alpha = mix(alpha, 1.0, leaf);

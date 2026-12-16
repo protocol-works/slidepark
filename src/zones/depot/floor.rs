@@ -263,7 +263,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             ],
         );
     }
-    stage.emit(shore, mats.puddles, Emit::GHOST);
+    stage.emit(shore, mats.puddles, Emit::GHOST.no_mirror());
 
     // Pits: four walls, a floor and steps at the far end.
     for pit in &PITS {
@@ -337,8 +337,8 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
 
     stage.emit(slab, mats.floor, Emit::BAKED);
     stage.emit(pit_wall, mats.brickw, Emit::BAKED);
-    stage.emit(steel, mats.rail, Emit::PROP);
-    stage.emit(dark, mats.black, Emit::GHOST);
+    stage.emit(steel, mats.rail, Emit::GHOST.no_mirror());
+    stage.emit(dark, mats.black, Emit::GHOST.no_mirror());
 
     // The mirror under the puddle holes.
     let centre = Vec3::new(
@@ -353,6 +353,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             .with_reflectivity(0.85)
             .with_roughness(0.02)
             .with_resolution_scale(0.6)
-            .with_clip_bias(0.02),
+            .with_clip_bias(0.02)
+            .with_ripples(0.0045, 6.5, 0.7),
     );
 }

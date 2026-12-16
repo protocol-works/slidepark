@@ -152,10 +152,14 @@ pub fn lamp(
         (0.0, 0.024),
     ];
     enamel.at(&kit::lathe(&outside, 24), head, tilt);
-    let inside = [(0.03, -0.004), (0.072, -0.024), (0.123, -0.082)];
+    let inside = [
+        (0.124, -0.087),
+        (0.072, -0.024),
+        (0.03, -0.004),
+    ];
     glow.at(&kit::lathe(&inside, 24), head, tilt);
-    let bulb = head + tilt * (Vec3::Y * -0.055);
-    glow.at(&ball(0.026, 8), bulb, Quat::IDENTITY);
+    let bulb = head + tilt * (Vec3::Y * -0.068);
+    glow.at(&ball(0.028, 8), bulb, Quat::IDENTITY);
     bulb
 }
 

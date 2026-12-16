@@ -407,14 +407,16 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             "ferns",
             ferns,
             upright_clone(&upright),
-            lit(leaf(gh, "fern.png", 0xf2ffe0, 0.5)?, 0.1),
+            lit(leaf(gh, "fern.png", 0xf2ffe0, 0.5)?, 0.04),
+            true,
             true,
         ),
         (
             "shrubs",
             shrubs,
             upright_clone(&upright),
-            lit(leaf(gh, "bush.png", 0xc6d2ae, 0.35)?, 0.1),
+            lit(leaf(gh, "bush.png", 0xc6d2ae, 0.35)?, 0.04),
+            true,
             true,
         ),
         (
@@ -423,6 +425,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             upright_clone(&upright),
             leaf(gh, "reed.png", 0xfff6dc, 0.45)?,
             true,
+            true,
         ),
         (
             "tufts",
@@ -430,6 +433,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             upright_clone(&upright),
             leaf(gh, "tuft.png", 0xe2e6c0, 0.45)?,
             true,
+            false,
         ),
         (
             "flowers",
@@ -437,12 +441,14 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             upright_clone(&upright),
             leaf(gh, "flowers.png", 0xf0f0e0, 0.4)?,
             true,
+            false,
         ),
         (
             "debris",
             debris,
             upright_clone(&flat_card),
             leaf(gh, "debris.png", 0xffffff, 0.0)?,
+            false,
             false,
         ),
         (
@@ -451,13 +457,15 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             upright,
             leaf(gh, "bush.png", 0xd8dcae, 0.35)?,
             true,
+            false,
         ),
     ];
-    for (name, patch, mesh, material, shadow) in sets {
+    for (name, patch, mesh, material, shadow, reflect) in sets {
         let mut instanced =
             InstancedMesh::from_transforms(Geometry::custom(mesh), material, patch.transforms)
                 .with_name(name)
                 .with_cast_shadow(shadow)
+                .with_reflect_in_mirrors(reflect)
                 .with_pickable(false);
         for (i, tint) in patch.tints.iter().enumerate() {
             instanced.set_color_at(i, *tint);

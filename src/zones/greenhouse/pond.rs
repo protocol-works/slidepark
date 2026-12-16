@@ -258,23 +258,23 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     );
 
     let pad_map = gh.ctx.texture(&mut gh.scene, "pad.png", TexKind::Color)?;
-    let pad_material = StandardMaterial::from_hex(0xe6ead2)
+    let pad_material = StandardMaterial::from_hex(0xbcc8a4)
         .with_albedo_map(pad_map)
         .with_alpha_cutoff(0.5)
         .with_alpha_to_coverage(true)
         .with_translucency(0.2, super::flora::LEAF_GLOW)
-        .with_roughness(0.38)
+        .with_roughness(0.28)
         .with_emissive_map(pad_map)
-        .with_emissive(0.08)
+        .with_emissive(0.015)
         .with_double_sided(true);
-    gh.add_probe_lit("lily-pads", pads.finish(), pad_material, false);
+    gh.add_probe_lit_unreflected("lily-pads", pads.finish(), pad_material, false);
     let petal = StandardMaterial::from_hex(0xf3e3e6)
         .with_roughness(0.55)
         .with_translucency(0.4, 0xfff0e8)
         .with_double_sided(true);
-    gh.add_probe_lit("lily-flowers", petals.finish(), petal, false);
+    gh.add_probe_lit_unreflected("lily-flowers", petals.finish(), petal, false);
     let heart = StandardMaterial::from_hex(0xd9a520).with_roughness(0.7);
-    gh.add_probe_lit("lily-hearts", hearts.finish(), heart, false);
+    gh.add_probe_lit_unreflected("lily-hearts", hearts.finish(), heart, false);
 
     let weed_map = gh
         .ctx
@@ -286,7 +286,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         .with_roughness(0.55)
         .with_emissive_map(weed_map)
         .with_emissive(0.04);
-    gh.add_probe_lit("duckweed", weed.finish(), weed_material, false);
+    gh.add_probe_lit_unreflected("duckweed", weed.finish(), weed_material, false);
 
     let paint = gh.material("iron", 0.6)?.with_color_hex(0xb4b9aa);
     gh.add_probe_lit("chair", iron.finish(), paint, true);
@@ -308,7 +308,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         .with_roughness(0.08)
         .with_double_sided(true)
         .transparent(0.28);
-    gh.add_probe_lit("dribble", sheet.finish(), water, false);
+    gh.add_probe_lit_unreflected("dribble", sheet.finish(), water, false);
     let mut froth = Builder::new();
     let (c, half) = (Vec3::new(0.0, WATER_Y + 0.004, lip.z - 0.12), 0.42);
     froth.card(
@@ -327,6 +327,6 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         .with_roughness(0.6)
         .with_blend_mode(BlendMode::Alpha)
         .with_depth_write(false);
-    gh.add_probe_lit("froth", froth.finish(), foam, false);
+    gh.add_probe_lit_unreflected("froth", froth.finish(), foam, false);
     Ok(())
 }

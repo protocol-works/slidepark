@@ -50,8 +50,16 @@ fn build(
     let tangent = dir(SLIDE_ANGLE + FRAC_PI_2);
     let mouth = wall_point(SLIDE_ANGLE, 4.42, MOUTH_HEIGHT);
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let red = kit::plain(0x9c2f22, 0.55, 0.2);
-    let cream = kit::plain(0xd8d2c0, 0.6, 0.0);
+    let red = mats
+        .rust
+        .with_color_hex(0x8c3c2e)
+        .with_roughness(0.76)
+        .with_metallic(0.15);
+    let cream = mats
+        .rust
+        .with_color_hex(0xa09684)
+        .with_roughness(0.84)
+        .with_metallic(0.05);
 
     // --- The valve: a riser from the floor into the wall, right of the slide mouth. --------
     let foot = outward * 4.3 + tangent * 1.85;

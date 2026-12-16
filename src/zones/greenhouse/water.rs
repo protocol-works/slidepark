@@ -25,12 +25,12 @@ fn surface() -> WaterSurface {
             1,
             WaveLayer::new(Vec2::new(-0.4, 1.0), 1.1, 0.03).with_strength(0.14),
         )
-        .with_distortion(0.4)
-        .with_colors_hex(0x9cb88e, 0x141c0e)
+        .with_distortion(0.28)
+        .with_colors_hex(0x7ea07e, 0x0e1812)
         .with_clarity(0.25)
         .with_shore_softness(0.03)
-        .with_reflectivity(0.06)
-        .with_roughness(0.06)
+        .with_reflectivity(0.26)
+        .with_roughness(0.035)
         .with_planar_reflection(true)
         .with_resolution_scale(0.75)
 }
@@ -77,7 +77,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         gh.scene.add(
             Mesh::new(Geometry::custom(mesh), murk)
                 .with_name("water-silt")
-                .with_cast_shadow(false),
+                .with_cast_shadow(false)
+                .with_reflect_in_mirrors(false),
         );
     }
 

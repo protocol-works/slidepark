@@ -142,7 +142,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             [0.0, 0.0, 1.0, 1.0],
         );
     }
-    stage.emit(litter, mats.leaves, Emit::GHOST);
+    stage.emit(litter, mats.leaves, Emit::GHOST.no_mirror());
     // A screen across the far yard that only the sun sees (it faces away from the shed, so it
     // is never drawn from inside). It keeps the sun off the doorways and the near yard: the
     // light shafts would otherwise fill the whole view out of the doors with glare. The sun on
@@ -167,9 +167,9 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             Vec3::new(track + DOOR_HALF + 0.2, 7.0, z0 + 0.12),
         );
     }
-    stage.emit(ground, mats.setts, Emit::GHOST);
-    stage.emit(weeds, mats.weeds, Emit::GHOST);
+    stage.emit(ground, mats.setts, Emit::GHOST.no_mirror());
+    stage.emit(weeds, mats.weeds, Emit::GHOST.no_mirror());
     stage.emit(rust, mats.rust, Emit::GHOST);
-    stage.emit(wire, mats.wire, Emit::GHOST);
+    stage.emit(wire, mats.wire, Emit::GHOST.no_mirror());
     stage.emit(backdrop, mats.valley, Emit::GHOST);
 }
