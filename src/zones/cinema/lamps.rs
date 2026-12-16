@@ -6,48 +6,27 @@ use super::{HW, RISE, Set, Z_BACK, Z_PROS, floor_y, material, plain};
 use crate::zone::{BuildCtx, BuildResult};
 use relic::prelude::*;
 
-/// A stepped Art Deco sconce on a wall at `at`, facing `normal`.
+/// A stepped Art Deco frosted-glass and brushed-brass sconce on a wall at `at`, facing `normal`.
 fn sconce(glass: &mut Kit, brass: &mut Kit, at: Vec3, normal: Vec3, skew: f32) {
     let rot = Quat::from_rotation_arc(Vec3::Z, normal) * Quat::from_rotation_z(skew);
     let put = |kit: &mut Kit, c: Vec3, size: Vec3| kit.cuboid_rot(at + rot * c, size, rot);
-    // Three reeded glass drums stepping up the wall, each on a brass collar.
-    let out = at + normal * 0.03;
-    for (y, r, h) in [
-        (-0.36_f32, 0.15_f32, 0.25_f32),
-        (-0.09, 0.112, 0.22),
-        (0.15, 0.076, 0.2),
-    ] {
-        glass.drum(out + rot * Vec3::Y * y, r, r, h, 24);
-        brass.drum(
-            out + rot * Vec3::Y * (y - 0.025),
-            r + 0.014,
-            r + 0.014,
-            0.03,
-            24,
-        );
+    // Symmetrical stepped frosted-glass tiers: tall narrow inner core, mid tier, wide center bar.
+    put(glass, Vec3::new(0.0, 0.0, 0.085), Vec3::new(0.15, 0.76, 0.12));
+    put(glass, Vec3::new(0.0, 0.0, 0.095), Vec3::new(0.24, 0.52, 0.14));
+    put(glass, Vec3::new(0.0, 0.0, 0.105), Vec3::new(0.36, 0.22, 0.15));
+    // Stepped Art Deco brushed-brass backplate.
+    put(brass, Vec3::new(0.0, 0.0, 0.015), Vec3::new(0.22, 0.84, 0.028));
+    put(brass, Vec3::new(0.0, 0.0, 0.018), Vec3::new(0.32, 0.62, 0.03));
+    put(brass, Vec3::new(0.0, 0.0, 0.02), Vec3::new(0.44, 0.34, 0.032));
+    // Central brushed-brass vertical Art Deco fin + stepped horizontal wrap bands.
+    put(brass, Vec3::new(0.0, 0.0, 0.165), Vec3::new(0.044, 0.34, 0.06));
+    put(brass, Vec3::new(0.0, 0.0, 0.155), Vec3::new(0.088, 0.24, 0.05));
+    for dy in [-0.115_f32, 0.115] {
+        put(brass, Vec3::new(0.0, dy, 0.115), Vec3::new(0.38, 0.026, 0.17));
     }
-    brass.drum(out + rot * Vec3::Y * 0.35, 0.085, 0.02, 0.07, 20);
-    brass.drum(out + rot * Vec3::Y * -0.47, 0.06, 0.165, 0.09, 24);
-    put(
-        brass,
-        Vec3::new(0.0, -0.05, 0.012),
-        Vec3::new(0.54, 0.82, 0.024),
-    );
-    put(
-        brass,
-        Vec3::new(0.0, -0.39, 0.065),
-        Vec3::new(0.46, 0.05, 0.13),
-    );
-    put(
-        brass,
-        Vec3::new(0.0, -0.45, 0.05),
-        Vec3::new(0.3, 0.07, 0.1),
-    );
-    put(
-        brass,
-        Vec3::new(0.0, 0.33, 0.06),
-        Vec3::new(0.13, 0.04, 0.12),
-    );
+    for dy in [-0.265_f32, 0.265] {
+        put(brass, Vec3::new(0.0, dy, 0.095), Vec3::new(0.26, 0.022, 0.15));
+    }
 }
 
 pub(super) fn sconces(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {

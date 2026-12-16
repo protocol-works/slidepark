@@ -29,6 +29,19 @@ pub(super) fn covers(p: Vec3) -> bool {
     d.dot(out) > -1.0 && (d - out * d.dot(out)).length() < HALF + THICK + 0.9
 }
 
+/// Whether `p` lies inside the clear tunnel opening of the porch (strictly within the outer
+/// porch side walls so cutting the observatory drum there leaves zero light leak).
+pub(super) fn inside_mouth(p: Vec3) -> bool {
+    let points = track();
+    let (Some(&end), Some(&before)) = (points.last(), points.get(points.len().saturating_sub(8)))
+    else {
+        return false;
+    };
+    let out = Vec3::new(before.x - end.x, 0.0, before.z - end.z).normalize_or(Vec3::Z);
+    let d = Vec3::new(p.x - end.x, 0.0, p.z - end.z);
+    d.dot(out) > -2.0 && (d - out * d.dot(out)).length() < HALF + 0.15
+}
+
 /// Builds the porch around the last metres of the track.
 pub(super) fn add_portal(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let points = track();
@@ -64,9 +77,9 @@ pub(super) fn add_portal(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResu
                 turn,
             );
         }
-        // The inside face, soot-black.
+        // The inside face, soot-black, extending past the front of the tram car (`END = 5.3 m`).
         let inner = right * (side * (HALF - 0.01));
-        let (a, b) = (end - out * 3.0 + inner, end + out * (LENGTH - 0.05) + inner);
+        let (a, b) = (end - out * 6.2 + inner, end + out * (LENGTH - 0.05) + inner);
         lining.quad(
             [
                 Vec3::new(a.x, low, a.z),
@@ -74,7 +87,7 @@ pub(super) fn add_portal(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResu
                 Vec3::new(b.x, top, b.z),
                 Vec3::new(a.x, top, a.z),
             ],
-            [[0.0, TOP], [LENGTH, TOP], [LENGTH, 0.0], [0.0, 0.0]],
+            [[0.0, TOP], [LENGTH + 6.2, TOP], [LENGTH + 6.2, 0.0], [0.0, 0.0]],
             right * -side,
         );
     }
@@ -96,8 +109,8 @@ pub(super) fn add_portal(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResu
         quad_at(
             soffit,
             [
-                corner(-HALF, -3.0),
-                corner(HALF, -3.0),
+                corner(-HALF, -6.2),
+                corner(HALF, -6.2),
                 corner(HALF, LENGTH - 0.05),
                 corner(-HALF, LENGTH - 0.05),
             ],
@@ -105,13 +118,13 @@ pub(super) fn add_portal(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResu
         [
             [0.0, 0.0],
             [2.0 * HALF, 0.0],
-            [2.0 * HALF, LENGTH],
-            [0.0, LENGTH],
+            [2.0 * HALF, LENGTH + 6.2],
+            [0.0, LENGTH + 6.2],
         ],
         Vec3::NEG_Y,
     );
-    // The far end, where the line runs on into the hill.
-    let back = end - out * 2.9;
+    // The far end, well past the front of the tram car (`END = 5.3 m`) so the car never clips it.
+    let back = end - out * 6.1;
     lining.quad(
         [
             Vec3::new(back.x, low, back.z) - right * HALF,

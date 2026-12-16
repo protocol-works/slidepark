@@ -195,11 +195,17 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         28,
     );
-    // Hour circle, worm wheel and its hand wheel at the lower end of the polar axis.
-    polar.band(&mut fittings, -0.33, 0.09, 0.225, 0.014);
+    // Hour circle with stepped brass vernier bezel, index pointer, worm wheel and hand wheel.
+    polar.band(&mut fittings, -0.33, 0.09, 0.235, 0.018);
+    polar.band(&mut fittings, -0.315, 0.16, 0.215, 0.008);
     polar.band(&mut iron, -0.39, 0.09, 0.19, 0.035);
     let (side, _) = polar_dir.any_orthonormal_pair();
     let side = (side - Vec3::Y * side.y).normalize_or(Vec3::X);
+    fittings.cuboid(
+        Vec3::new(0.016, 0.035, 0.055),
+        polar.point(-0.312) + side * 0.22,
+        Quat::from_rotation_arc(Vec3::Y, polar_dir),
+    );
     let worm = polar.point(-0.39) + side * 0.2;
     let worm_axis = polar_dir.cross(side).normalize();
     steel.rod(worm - worm_axis * 0.16, worm + worm_axis * 0.3, 0.014, 8);
@@ -242,7 +248,15 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         28,
     );
-    dec.band(&mut fittings, -0.375, 0.03, 0.19, 0.012);
+    // Declination setting circle with stepped brass vernier rim and index pointer.
+    dec.band(&mut fittings, -0.375, 0.03, 0.205, 0.016);
+    dec.band(&mut fittings, -0.362, 0.13, 0.185, 0.008);
+    let (dec_u, _) = dec_dir.any_orthonormal_pair();
+    fittings.cuboid(
+        Vec3::new(0.016, 0.045, 0.018),
+        dec.point(-0.358) + dec_u * 0.195,
+        dec.rotation,
+    );
     steel.rod(dec.point(-0.3), dec.point(-1.2), 0.026, 12);
     for (at, radius) in [(-0.74, 0.155), (-0.93, 0.14)] {
         dec.turn(
@@ -303,8 +317,10 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         48,
     );
-    for at in [-1.27, -0.72, 0.74, 1.4] {
-        tube.band(&mut fittings, at, TUBE - 0.002, TUBE + 0.007, 0.028);
+    // Stepped brass optical tube reinforcement rings + objective cell collar.
+    for at in [-1.27, -0.72, 0.74, 1.4, 1.70] {
+        tube.band(&mut fittings, at, TUBE - 0.002, TUBE + 0.011, 0.036);
+        tube.band(&mut fittings, at, TUBE + 0.004, TUBE + 0.016, 0.014);
     }
     // The objective: dark glass a little way down the dew shield.
     dark.at(
@@ -329,17 +345,20 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         24,
     );
+    // Rack-and-pinion brass focuser shaft, stepped knurled knobs, and brass pinion housing.
     let up = (Vec3::Y - tube_dir * tube_dir.y).normalize();
     let across = tube_dir.cross(up).normalize();
-    let knob_at = tube.point(-1.56) - up * 0.07;
-    steel.rod(knob_at - across * 0.13, knob_at + across * 0.13, 0.008, 8);
+    let knob_at = tube.point(-1.56) - up * 0.072;
+    steel.rod(knob_at - across * 0.145, knob_at + across * 0.145, 0.008, 8);
     for side in [-1.0, 1.0] {
-        let knob = Axis::new(knob_at + across * (side * 0.11), across * side);
-        knob.band(&mut fittings, 0.02, 0.0, 0.03, 0.03);
+        let knob = Axis::new(knob_at + across * (side * 0.105), across * side);
+        knob.band(&mut fittings, 0.012, 0.008, 0.022, 0.018);
+        knob.band(&mut fittings, 0.028, 0.0, 0.038, 0.024);
+        knob.band(&mut fittings, 0.042, 0.0, 0.018, 0.008);
     }
     fittings.cuboid(
-        Vec3::new(0.05, 0.14, 0.05),
-        tube.point(-1.56) - up * 0.062,
+        Vec3::new(0.056, 0.15, 0.054),
+        tube.point(-1.56) - up * 0.064,
         tube.rotation,
     );
     let diagonal = tube.point(-1.87);
@@ -381,16 +400,34 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         20,
     );
+    let finder_radial = finder_off.normalize();
+    let finder_side = tube_dir.cross(finder_radial).normalize();
     for at in [-1.2, -0.78] {
-        finder.band(&mut iron, at, 0.03, 0.045, 0.022);
-        let foot = tube.point(at) + (finder_off.normalize() * (TUBE - 0.005));
+        finder.band(&mut fittings, at, 0.03, 0.048, 0.024);
+        let foot = tube.point(at) + finder_radial * (TUBE - 0.005);
+        // Sculpted bracket foot + pillar connecting the finder ring to the optical tube.
+        iron.cuboid(
+            Vec3::new(0.052, 0.014, 0.044),
+            foot + finder_radial * 0.008,
+            Quat::from_rotation_arc(Vec3::Y, finder_radial),
+        );
         iron.bar(
             foot,
-            finder.point(at) - finder_off.normalize() * 0.04,
-            0.03,
+            finder.point(at) - finder_radial * 0.042,
+            0.028,
             0.02,
             tube_dir,
         );
+        // Three brass collimation thumbscrews around each finder ring.
+        for k in 0..3 {
+            let a = k as f32 * TAU / 3.0 + 0.5;
+            let screw_dir = finder_radial * a.cos() + finder_side * a.sin();
+            let p0 = finder.point(at) + screw_dir * 0.044;
+            let p1 = finder.point(at) + screw_dir * 0.068;
+            fittings.rod(p0, p1, 0.004, 6);
+            let head_axis = Axis::new(p1, screw_dir);
+            head_axis.band(&mut fittings, 0.004, 0.0, 0.009, 0.008);
+        }
     }
 
     // Slow-motion rods run from the mount back to wooden handles by the eyepiece.

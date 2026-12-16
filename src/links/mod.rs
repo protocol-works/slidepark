@@ -16,6 +16,8 @@
 //! - `slides.rs`: the three slide links, each a curve handed to the tube builder.
 //! - `tram.rs`: the tram ride from the depot back to the observatory.
 
+#[cfg(test)]
+mod clearance_tests;
 pub mod door;
 mod hill;
 pub mod join;

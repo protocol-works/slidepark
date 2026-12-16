@@ -55,13 +55,20 @@ fn openings(bay: u32) -> Vec<(f32, f32)> {
     }
 }
 
-/// The wall: sixty-four faces with the window and door openings cut out of it, their reveals,
-/// and what is seen in them.
+/// The wall: sixty-four faces with the window, door, and tram-portal openings cut out of it,
+/// their reveals, and what is seen in them.
 fn drum(o: Vec3, stones: &mut Batch, details: &mut Batch) {
     let face = TAU * RADIUS / FACES as f32;
     for k in 0..FACES {
         let bay = k / 8;
-        let cut = if k % 8 < 2 { openings(bay) } else { Vec::new() };
+        let mut cut = if k % 8 < 2 {
+            openings(bay)
+        } else {
+            Vec::new()
+        };
+        if super::portal::inside_mouth(o + out(k as f32 + 0.5) * RADIUS) {
+            cut.push((0.0, 5.2));
+        }
         let (n0, n1) = (out(k as f32), out(k as f32 + 1.0));
         let mut strip = |y0: f32, y1: f32| {
             let (u0, u1) = (k as f32 * face, (k + 1) as f32 * face);
@@ -196,6 +203,40 @@ fn mouldings(o: Vec3, stones: &mut Batch, skip: &dyn Fn(Vec3) -> bool) {
         (8.75, RADIUS + 0.42, 0.35),
         (9.1, RADIUS + 0.62, 0.3),
     ] {
+        if y < 5.2 {
+            // Lower rings stop cleanly at the tram portal mouth so plinth/string-course masonry
+            // never cuts across the track inside the porch.
+            let step = TAU * radius / FACES as f32;
+            for k in 0..FACES {
+                let (n0, n1) = (out(k as f32), out(k as f32 + 1.0));
+                if super::portal::inside_mouth(o + out(k as f32 + 0.5) * radius) {
+                    continue;
+                }
+                let (u0, u1) = (k as f32 * step, (k + 1) as f32 * step);
+                stones.quad_n(
+                    [
+                        o + n0 * radius + Vec3::Y * y,
+                        o + n1 * radius + Vec3::Y * y,
+                        o + n1 * radius + Vec3::Y * (y + height),
+                        o + n0 * radius + Vec3::Y * (y + height),
+                    ],
+                    [[u0, height], [u1, height], [u1, 0.0], [u0, 0.0]],
+                    [n0, n1, n1, n0],
+                    n0 + n1,
+                );
+                stones.quad(
+                    [
+                        o + n0 * RADIUS + Vec3::Y * (y + height),
+                        o + n1 * RADIUS + Vec3::Y * (y + height),
+                        o + n1 * radius + Vec3::Y * (y + height),
+                        o + n0 * radius + Vec3::Y * (y + height),
+                    ],
+                    [[u0, 0.0], [u1, 0.0], [u1, radius - RADIUS], [u0, radius - RADIUS]],
+                    Vec3::Y,
+                );
+            }
+            continue;
+        }
         let mut ring = uv::cylinder_m(radius, height, 64, (0.0, TAU), false);
         ring.vertices
             .iter_mut()

@@ -237,12 +237,31 @@ fn extent(scene: &Scene, node: NodeId) -> Option<f32> {
     Some((aabb.max - aabb.min).max_element())
 }
 
-/// Hides and returns whatever the rays along `points` strike, with the distance along
-/// `points` of each strike. Rays run down the middle of the tube, half way out to its wall
-/// and just inside it, all the way round; `close` adds a ring that grazes the wall, for a
-/// surface that only clips the edge of the bore.
-fn strike(scene: &mut Scene, points: &[Vec3], radius: f32, close: bool) -> Vec<(NodeId, f32)> {
-    let mut found = Vec::new();
+/// One polyline segment of a tube sweep with its precomputed ray ring offsets and world AABB.
+struct SweepSegment {
+    a: Vec3,
+    b: Vec3,
+    reach: f32,
+    ahead: Vec3,
+    along: f32,
+    aabb: Aabb,
+    shifts: [Vec3; 33],
+    shift_count: usize,
+}
+
+fn aabb_overlaps(a: &Aabb, b: &Aabb) -> bool {
+    a.min.x <= b.max.x
+        && a.max.x >= b.min.x
+        && a.min.y <= b.max.y
+        && a.max.y >= b.min.y
+        && a.min.z <= b.max.z
+        && a.max.z >= b.min.z
+}
+
+fn build_sweep_segments(points: &[Vec3], radius: f32, close: bool) -> (Vec<SweepSegment>, Option<Aabb>) {
+    let mut segments = Vec::with_capacity(points.len().saturating_sub(1));
+    let mut tube_aabb: Option<Aabb> = None;
+    let pad = Vec3::splat(radius + 1e-3);
     let mut along = 0.0;
     for pair in points.windows(2) {
         let (a, b) = (pair[0], pair[1]);
@@ -250,32 +269,223 @@ fn strike(scene: &mut Scene, points: &[Vec3], radius: f32, close: bool) -> Vec<(
         let ahead = (b - a).normalize_or(Vec3::Z);
         let right = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
         let up = right.cross(ahead);
-        let mut shifts = vec![Vec3::ZERO];
+        let mut shifts = [Vec3::ZERO; 33];
+        let mut shift_count = 1;
         for k in 0..8 {
             let angle = k as f32 * std::f32::consts::FRAC_PI_4;
             let out = right * angle.cos() + up * angle.sin();
-            shifts.extend([out * (radius * 0.45), out * (radius * 0.86)]);
+            shifts[shift_count] = out * (radius * 0.45);
+            shifts[shift_count + 1] = out * (radius * 0.86);
+            shift_count += 2;
         }
         if close {
             for k in 0..16 {
                 let angle = (k as f32 + 0.5) * std::f32::consts::TAU / 16.0;
-                shifts.push((right * angle.cos() + up * angle.sin()) * (radius * 0.97));
+                shifts[shift_count] = (right * angle.cos() + up * angle.sin()) * (radius * 0.97);
+                shift_count += 1;
             }
         }
-        for shift in shifts {
-            let ray = Ray {
-                origin: a + shift,
-                dir: ahead,
-            };
-            // Each thing found is hidden, so the same ray finds what stands behind it.
-            while let Some(hit) = scene.pick(&ray).filter(|hit| hit.distance <= reach) {
-                found.push((hit.tag, along + hit.distance));
-                scene.set_visible(hit.tag, false);
-            }
-        }
+        let aabb = Aabb {
+            min: a.min(b) - pad,
+            max: a.max(b) + pad,
+        };
+        tube_aabb = Some(match tube_aabb {
+            Some(acc) => Aabb {
+                min: acc.min.min(aabb.min),
+                max: acc.max.max(aabb.max),
+            },
+            None => aabb,
+        });
+        segments.push(SweepSegment {
+            a,
+            b,
+            reach,
+            ahead,
+            along,
+            aabb,
+            shifts,
+            shift_count,
+        });
         along += reach;
     }
-    found
+    (segments, tube_aabb)
+}
+
+struct GeometryRayTarget<'a> {
+    geometry: &'a Geometry,
+    local_aabb: Option<&'a Aabb>,
+    world: Mat4,
+    inv_world: Option<Mat4>,
+    mirrored: bool,
+    double_sided: bool,
+}
+
+impl<'a> GeometryRayTarget<'a> {
+    fn new(
+        geometry: &'a Geometry,
+        local_aabb: Option<&'a Aabb>,
+        world: Mat4,
+        double_sided: bool,
+    ) -> Self {
+        let det = world.determinant();
+        Self {
+            geometry,
+            local_aabb,
+            world,
+            inv_world: (det.abs() > 1e-12).then(|| world.inverse()),
+            mirrored: det < 0.0,
+            double_sided,
+        }
+    }
+
+    fn raycast(&self, ray: &Ray, max_t: f32) -> Option<f32> {
+        match self.geometry {
+            Geometry::Custom(mesh) => {
+                if let Some(inv) = self.inv_world {
+                    let local_origin = inv.transform_point3(ray.origin);
+                    let local_dir_raw = inv.transform_vector3(ray.dir);
+                    let dir_len = local_dir_raw.length();
+                    if dir_len <= 1e-12 {
+                        return None;
+                    }
+                    let local_ray = Ray {
+                        origin: local_origin,
+                        dir: local_dir_raw / dir_len,
+                    };
+                    let local_max_t = max_t * dir_len;
+                    if let Some(aabb) = self.local_aabb {
+                        relic::core::raycast_aabb_distance(&local_ray, aabb, local_max_t)?;
+                    }
+                    if !self.mirrored {
+                        let hit = mesh.raycast_sided(&local_ray, self.double_sided)?;
+                        let world_t = hit.distance / dir_len;
+                        return (world_t <= max_t).then_some(world_t);
+                    }
+                }
+                let hit = mesh.raycast_world(ray, self.world, self.double_sided)?;
+                (hit.distance <= max_t).then_some(hit.distance)
+            }
+            Geometry::Box(size) => ColliderShape::Obb {
+                half_extents: size.abs() * 0.5,
+                world: self.world,
+            }
+            .raycast(ray)
+            .filter(|&d| d <= max_t),
+            Geometry::Sphere { radius, .. } => ColliderShape::Ellipsoid {
+                radius: radius.abs(),
+                world: self.world,
+            }
+            .raycast(ray)
+            .filter(|&d| d <= max_t),
+            Geometry::Plane(ext) => ColliderShape::PlaneQuad {
+                half_extents: ext.abs() * 0.5,
+                world: self.world,
+                double_sided: self.double_sided,
+            }
+            .raycast(ray)
+            .filter(|&d| d <= max_t),
+            Geometry::Cylinder { .. }
+            | Geometry::Cone { .. }
+            | Geometry::Torus { .. }
+            | Geometry::Capsule { .. } => {
+                if let (Some(inv), Some(aabb)) = (self.inv_world, self.local_aabb) {
+                    let local_origin = inv.transform_point3(ray.origin);
+                    let local_dir_raw = inv.transform_vector3(ray.dir);
+                    let dir_len = local_dir_raw.length();
+                    if dir_len <= 1e-12 {
+                        return None;
+                    }
+                    let local_ray = Ray {
+                        origin: local_origin,
+                        dir: local_dir_raw / dir_len,
+                    };
+                    relic::core::raycast_aabb_distance(&local_ray, aabb, max_t * dir_len)?;
+                }
+                let hit = self
+                    .geometry
+                    .to_mesh_data()
+                    .raycast_world(ray, self.world, self.double_sided)?;
+                (hit.distance <= max_t).then_some(hit.distance)
+            }
+        }
+    }
+}
+
+fn raycast_instanced(
+    mesh: &InstancedMesh,
+    geom_aabb: Option<&Aabb>,
+    inv_world: Mat4,
+    ray: &Ray,
+    max_t: f32,
+) -> Option<f32> {
+    let local_origin = inv_world.transform_point3(ray.origin);
+    let local_dir_raw = inv_world.transform_vector3(ray.dir);
+    let dir_len = local_dir_raw.length();
+    if dir_len <= 1e-12 {
+        return None;
+    }
+    let local_dir = local_dir_raw / dir_len;
+    let local_ray = Ray {
+        origin: local_origin,
+        dir: local_dir,
+    };
+    let local_max_t = max_t * dir_len;
+    let double_sided = mesh.material.double_sided;
+    let geometry = mesh.geometry();
+    let matrices = mesh.matrices();
+    let (_, hit_t) = mesh
+        .spatial_index()
+        .raycast(local_origin, local_dir, local_max_t, |idx, best_t| {
+            let m = *matrices.get(idx as usize)?;
+            GeometryRayTarget::new(geometry, geom_aabb, m, double_sided).raycast(&local_ray, best_t)
+        })?;
+    let world_t = hit_t / dir_len;
+    (world_t <= max_t).then_some(world_t)
+}
+
+fn sweep_candidate(
+    segments: &[SweepSegment],
+    cand_aabb: &Aabb,
+    mut hit: impl FnMut(&Ray, f32) -> Option<f32>,
+) -> Option<(f32, f32)> {
+    let mut first_at = None;
+    'forward: for seg in segments {
+        if !aabb_overlaps(&seg.aabb, cand_aabb) {
+            continue;
+        }
+        for shift in &seg.shifts[..seg.shift_count] {
+            let ray = Ray {
+                origin: seg.a + *shift,
+                dir: seg.ahead,
+            };
+            if let Some(d) = hit(&ray, seg.reach) {
+                first_at = Some(seg.along + d);
+                break 'forward;
+            }
+        }
+    }
+    let mut last_at = None;
+    'backward: for seg in segments.iter().rev() {
+        if !aabb_overlaps(&seg.aabb, cand_aabb) {
+            continue;
+        }
+        for shift in &seg.shifts[..seg.shift_count] {
+            let ray = Ray {
+                origin: seg.b + *shift,
+                dir: -seg.ahead,
+            };
+            if let Some(d) = hit(&ray, seg.reach) {
+                last_at = Some((seg.along + seg.reach) - d);
+                break 'backward;
+            }
+        }
+    }
+    match (first_at, last_at) {
+        (Some(a), Some(b)) => Some((a.min(b), a.max(b))),
+        (Some(a), None) => Some((a, a)),
+        (None, Some(b)) => Some((b, b)),
+        (None, None) => None,
+    }
 }
 
 /// Casts the rays along `points` from both ends: each node struck, with the distances along
@@ -286,39 +496,61 @@ fn crossings(
     radius: f32,
     close: bool,
 ) -> Vec<(NodeId, f32, f32)> {
-    let first = strike(scene, points, radius, close);
-    // The same again from the far end, for where each thing crosses last.
-    for (node, _) in &first {
-        scene.set_visible(*node, true);
-    }
-    let total = join::length(points);
-    let reversed: Vec<Vec3> = points.iter().rev().copied().collect();
-    let last = strike(scene, &reversed, radius, close);
-    for (node, _) in &first {
-        scene.set_visible(*node, false);
-    }
+    let (segments, Some(tube_aabb)) = build_sweep_segments(points, radius, close) else {
+        return Vec::new();
+    };
     let mut found: Vec<(NodeId, f32, f32)> = Vec::new();
-    for (node, at) in first {
-        if found.iter().any(|(other, ..)| *other == node) {
+
+    for entry in scene.meshes() {
+        if !entry.pickable || !scene.graph().world_visible(entry.node) {
             continue;
         }
-        let far = last
-            .iter()
-            .find(|(other, _)| *other == node)
-            .map_or(at, |(_, back)| total - back);
-        found.push((node, at, far.max(at)));
-    }
-    // A surface that faces away from the near end is struck only from the far end (the
-    // outer skin of a wall the tube passes through, say). The far pass left it hidden, so it
-    // is reported too: otherwise it would stay hidden for good, unseen by the caller.
-    for &(node, back) in &last {
-        if let Some(entry) = found.iter_mut().find(|(other, ..)| *other == node) {
-            let at = total - back;
-            entry.1 = entry.1.min(at);
-            entry.2 = entry.2.max(at);
-        } else {
-            found.push((node, total - back, total - back));
+        let Some(world_aabb) = scene.node_world_aabb(entry.node) else {
+            continue;
+        };
+        if !aabb_overlaps(&world_aabb, &tube_aabb) {
+            continue;
         }
+        let world = scene.world_matrix(entry.node);
+        let local_aabb = entry.geometry.local_aabb();
+        let target = GeometryRayTarget::new(
+            &entry.geometry,
+            local_aabb.as_ref(),
+            world,
+            entry.material.double_sided,
+        );
+        if let Some((at, far)) = sweep_candidate(&segments, &world_aabb, |ray, max_t| {
+            target.raycast(ray, max_t)
+        }) {
+            found.push((entry.node, at, far));
+        }
+    }
+
+    for entry in scene.instanced_meshes() {
+        if !entry.mesh.pickable || !scene.graph().world_visible(entry.node) {
+            continue;
+        }
+        let Some(world_aabb) = scene.node_world_aabb(entry.node) else {
+            continue;
+        };
+        if !aabb_overlaps(&world_aabb, &tube_aabb) {
+            continue;
+        }
+        let world = scene.world_matrix(entry.node);
+        if world.determinant().abs() <= 1e-12 {
+            continue;
+        }
+        let inv_world = world.inverse();
+        let geom_aabb = entry.mesh.geometry().local_aabb();
+        if let Some((at, far)) = sweep_candidate(&segments, &world_aabb, |ray, max_t| {
+            raycast_instanced(&entry.mesh, geom_aabb.as_ref(), inv_world, ray, max_t)
+        }) {
+            found.push((entry.node, at, far));
+        }
+    }
+
+    for &(node, ..) in &found {
+        scene.set_visible(node, false);
     }
     found
 }
@@ -353,36 +585,59 @@ fn intruders(
     for node in own {
         scene.set_visible(*node, false);
     }
-    let shy: Vec<NodeId> = scene
+    let shy_meshes: Vec<NodeId> = scene
         .meshes()
         .iter()
         .filter(|m| !m.pickable)
         .map(|m| m.node)
         .collect();
-    set_pickable(scene, &shy, true);
-    let mut found = crossings(scene, points, radius, false);
-    set_pickable(scene, &shy, false);
-
     let (from, to) = (hidden.0, hidden.1.min(points.len().saturating_sub(1)));
-    if from < to {
-        let part = &points[from..=to];
-        let offset = join::length(&points[..=from]);
-        let shy: Vec<NodeId> = scene
+    let whole_hidden = from == 0 && to + 1 == points.len() && from < to;
+    let mut found = if whole_hidden {
+        // When the entire polyline is hidden (every link bend + sleeve), run one combined
+        // close-ring pass covering both meshes and instanced meshes instead of sweeping twice.
+        let shy_instanced: Vec<NodeId> = scene
             .instanced_meshes()
             .iter()
             .filter(|m| !m.mesh.pickable)
             .map(|m| m.node)
             .collect();
-        set_pickable(scene, &shy, true);
-        let struck = crossings(scene, part, radius, true);
-        set_pickable(scene, &shy, false);
-        // What is found is hidden, so nothing is found twice.
-        let small = super::sweep::standing(scene, part, radius, own);
-        for (node, at, far) in struck.into_iter().chain(small) {
+        set_pickable(scene, &shy_meshes, true);
+        set_pickable(scene, &shy_instanced, true);
+        let mut struck = crossings(scene, points, radius, true);
+        set_pickable(scene, &shy_instanced, false);
+        set_pickable(scene, &shy_meshes, false);
+        for (node, at, far) in super::sweep::standing(scene, points, radius, own) {
             scene.set_visible(node, false);
-            found.push((node, offset + at, offset + far));
+            struck.push((node, at, far));
         }
-    }
+        struck
+    } else {
+        set_pickable(scene, &shy_meshes, true);
+        let mut found = crossings(scene, points, radius, false);
+        set_pickable(scene, &shy_meshes, false);
+        if from < to {
+            let part = &points[from..=to];
+            let offset = join::length(&points[..=from]);
+            let shy_instanced: Vec<NodeId> = scene
+                .instanced_meshes()
+                .iter()
+                .filter(|m| !m.mesh.pickable)
+                .map(|m| m.node)
+                .collect();
+            set_pickable(scene, &shy_instanced, true);
+            let struck = crossings(scene, part, radius, true);
+            set_pickable(scene, &shy_instanced, false);
+            // What is found is hidden, so nothing is found twice.
+            let small = super::sweep::standing(scene, part, radius, own);
+            for (node, at, far) in struck.into_iter().chain(small) {
+                scene.set_visible(node, false);
+                found.push((node, offset + at, offset + far));
+            }
+        }
+        found
+    };
+    let _ = &mut found;
     for node in own {
         scene.set_visible(*node, true);
     }

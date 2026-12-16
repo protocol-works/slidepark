@@ -105,20 +105,43 @@ fn pitch(p: &mut Parts, shed: Shed, side: f32, (x0, x1): (f32, f32), patches: &[
             p.iron.beam(at(patch.x0, s), at(patch.x1, s), 0.1, 0.1);
         }
     }
-    // Purlins under the sheets, which show wherever one is missing.
+    // Purlins under the sheets, split around any roof hole (such as the slide breach) so no
+    // iron bar ever cuts across the open slide bore.
     for s in [0.2, 0.5, 0.8] {
-        p.iron.beam(
-            at(x0 + 0.2, s) - normal * 0.16,
-            at(x1 - 0.2, s) - normal * 0.16,
-            0.08,
-            0.12,
-        );
+        let mut gaps: Vec<(f32, f32)> = patches
+            .iter()
+            .filter(|c| c.cut == Cut::Hole && s >= c.s0 - 0.04 && s <= c.s1 + 0.04)
+            .map(|c| (c.x0, c.x1))
+            .collect();
+        gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut cursor = x0 + 0.2;
+        let end = x1 - 0.2;
+        for (g0, g1) in gaps {
+            if g0 > cursor + 0.05 {
+                p.iron.beam(
+                    at(cursor, s) - normal * 0.16,
+                    at(g0.min(end), s) - normal * 0.16,
+                    0.08,
+                    0.12,
+                );
+            }
+            cursor = cursor.max(g1);
+        }
+        if end > cursor + 0.05 {
+            p.iron.beam(
+                at(cursor, s) - normal * 0.16,
+                at(end, s) - normal * 0.16,
+                0.08,
+                0.12,
+            );
+        }
     }
 }
 
 /// The iron trusses of a shed, one over every pier: tie, rafters, king post and struts, with a
-/// lamp shade hanging from each.
-fn trusses(p: &mut Parts, shed: Shed, bays: u32) {
+/// lamp shade hanging from each. `breach` optionally names `(side, x0, x1)` where the slide tube
+/// cuts through a pitch so that rafter and strut are omitted rather than crossing the bore.
+fn trusses(p: &mut Parts, shed: Shed, bays: u32, breach: Option<(f32, f32, f32)>) {
     let bay = (shed.x1 - shed.x0) / bays as f32;
     for i in 1..bays {
         let x = shed.x0 + bay * i as f32;
@@ -130,6 +153,10 @@ fn trusses(p: &mut Parts, shed: Shed, bays: u32) {
         p.iron
             .beam(q(0.0, eaves - 0.3), q(0.0, ridge - 0.15), 0.08, 0.08);
         for side in [-1.0_f32, 1.0] {
+            let cut = breach.is_some_and(|(bs, bx0, bx1)| bs == side && x >= bx0 && x <= bx1);
+            if cut {
+                continue;
+            }
             p.iron.beam(
                 q(side * span, eaves - 0.25),
                 q(0.0, ridge - 0.2),
@@ -304,8 +331,9 @@ pub(super) fn add(p: &mut Parts, shared: &mut Shared) {
         collar::flange(&mut shared.steel, &c, 0.9, 0.2);
     }
 
-    trusses(p, MAIN, 5);
-    trusses(p, ANNEX, 2);
+    trusses(p, MAIN, 5, None);
+    let annex_breach = hole.map(|(side, patch)| (side, patch.x0 - 0.3, patch.x1 + 0.3));
+    trusses(p, ANNEX, 2, annex_breach);
     lantern(p, -6.0, 2.0);
     lantern(p, 7.0, 15.0);
     // Ridge cappings and ventilators.

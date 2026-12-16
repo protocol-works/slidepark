@@ -109,6 +109,32 @@ fn proscenium(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
         Vec3::Z,
     );
+    // Sculpted 3D Art Deco gilded crest: stepped octagonal central medallion and 11 radiating
+    // faceted gilt sunburst rays proud of the relief panel so they catch real specular highlights.
+    let mut crest = Kit::new();
+    let hub = c(0.0, y0 + 0.38, Z_PROS + 0.12);
+    for (r, d) in [(0.34_f32, 0.045_f32), (0.24, 0.075), (0.14, 0.105)] {
+        crest.rod(hub - Vec3::Z * 0.02, hub + Vec3::Z * d, r, 8);
+    }
+    for k in 0..11 {
+        let frac = k as f32 / 10.0;
+        let angle = (frac - 0.5) * 2.55;
+        let len = if k % 2 == 1 { 1.38 } else { 1.12 }
+            * (0.72 + 0.28 * (1.0 - (frac - 0.5).abs() * 2.0));
+        let dir = Vec3::new(angle.sin(), angle.cos(), 0.0);
+        let ray_rot = Quat::from_rotation_z(-angle);
+        crest.cuboid_rot(
+            hub + dir * (0.28 + len * 0.5) + Vec3::Z * 0.01,
+            Vec3::new(0.085, len, 0.048),
+            ray_rot,
+        );
+    }
+    for node in crest.add(&mut set.scene, set.mats.brass, "sunburst-crest") {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+        set.probe_lit.push(node);
+    }
     // A stepped plaster backing so the relief does not float.
     let mut backing = Kit::new();
     backing.span(c(-0.9, y0, Z_PROS), c(0.9, y0 + 0.5, Z_PROS + 0.08));

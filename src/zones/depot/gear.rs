@@ -236,12 +236,23 @@ pub(super) fn running_gear(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             );
         }
         on!(iron).bx(v(0.0, 0.18 - hang * 0.5, end * 5.15), v(1.9, 0.04, 0.04));
+        // Slatted lifeguard cowcatcher gate hanging ahead of the tray under the front apron.
+        for row in 0..3 {
+            let fy = 0.14 + row as f32 * 0.075 - hang * 0.4;
+            on!(wood).bx(v(0.0, fy, end * 5.24), v(1.78, 0.042, 0.024));
+        }
         for side in [-1.0_f32, 1.0] {
             on!(iron).rod(
                 v(side * 0.9, 0.58, end * 4.4),
                 v(side * 0.9, 0.2, end * 4.4),
                 0.012,
                 5,
+            );
+            on!(iron).rod(
+                v(side * 0.72, 0.56, end * 5.21),
+                v(side * 0.72, 0.12, end * 5.23),
+                0.014,
+                6,
             );
         }
     }

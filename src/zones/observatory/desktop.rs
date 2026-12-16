@@ -163,22 +163,27 @@ pub fn lamp(
     bulb
 }
 
-/// An armillary sphere standing at `foot`.
+/// An armillary sphere standing at `foot`, with a turned classical pedestal and wide zodiac band.
 pub fn armillary(brass: &mut Batch, foot: Vec3) {
     brass.at(
         &kit::lathe(
             &[
                 (0.0, 0.0),
-                (0.07, 0.0),
-                (0.07, 0.006),
-                (0.05, 0.016),
-                (0.016, 0.03),
-                (0.01, 0.07),
-                (0.017, 0.085),
-                (0.008, 0.1),
-                (0.008, 0.15),
+                (0.076, 0.0),
+                (0.076, 0.008),
+                (0.068, 0.014),
+                (0.056, 0.018),
+                (0.048, 0.028),
+                (0.022, 0.038),
+                (0.012, 0.058),
+                (0.024, 0.078),
+                (0.024, 0.088),
+                (0.011, 0.104),
+                (0.016, 0.125),
+                (0.010, 0.145),
+                (0.014, 0.152),
             ],
-            16,
+            20,
         ),
         foot,
         Quat::IDENTITY,
@@ -199,11 +204,24 @@ pub fn armillary(brass: &mut Batch, foot: Vec3) {
             tilt * lay,
         );
     }
-    brass.at(
-        &ring(radius),
-        centre,
-        tilt * Quat::from_rotation_z(0.41) * lay,
+    // Wide brass zodiac ecliptic band with beaded rims, tilted across the tropics.
+    let zodiac_rot = tilt * Quat::from_rotation_z(0.41);
+    let band_r = radius + 0.002;
+    let zodiac = kit::lathe(
+        &[
+            (band_r - 0.003, -0.017),
+            (band_r + 0.003, -0.017),
+            (band_r + 0.004, -0.013),
+            (band_r + 0.002, -0.011),
+            (band_r + 0.002, 0.011),
+            (band_r + 0.004, 0.013),
+            (band_r + 0.003, 0.017),
+            (band_r - 0.003, 0.017),
+            (band_r - 0.003, -0.017),
+        ],
+        40,
     );
+    brass.at(&zodiac, centre, zodiac_rot);
     brass.at(
         &ring(radius),
         centre,

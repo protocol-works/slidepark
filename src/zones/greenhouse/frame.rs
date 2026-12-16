@@ -184,7 +184,7 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
             );
         }
     }
-    // Knee braces from the inner rib down to the columns.
+    // Knee braces from the inner rib down to the columns, with Victorian spandrel rings.
     for s in [-1.0, 1.0] {
         b.beam(
             Vec3::new(s * inner_r, SPRING_Y, z),
@@ -193,6 +193,15 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
             0.06,
             Vec3::Z,
         );
+        if ornate {
+            b.ring(
+                Vec3::new(s * (COL_X - 0.24), SPRING_Y - 0.34, z),
+                Vec3::Z,
+                0.15,
+                0.016,
+                12,
+            );
+        }
     }
 }
 
@@ -297,12 +306,19 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                     0.1,
                     Vec3::X,
                 );
-                // A small quadrant bracket under each rafter at the eaves.
+                // A small quadrant bracket with a Victorian spandrel ring under each eaves rafter.
                 let c = Vec3::new(eave.x - side * 0.5, EAVE_Y - 0.5, z.z);
                 let quadrant = arc(c, Vec3::X * side, Vec3::Y, 0.5, 0.0, FRAC_PI_2, 5);
                 for pair in quadrant.windows(2) {
                     heavy.beam(pair[0], pair[1], 0.04, 0.04, Vec3::Z);
                 }
+                heavy.ring(
+                    Vec3::new(eave.x - side * 0.2, EAVE_Y - 0.22, z.z),
+                    Vec3::Z,
+                    0.12,
+                    0.014,
+                    10,
+                );
             } else {
                 bars.beam(
                     top + z + normal * 0.07,

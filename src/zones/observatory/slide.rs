@@ -174,14 +174,14 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
             .with_double_sided(true)
     };
     let full = (0.0, TAU);
-    let node = set.scene.add(
+    let tube_node = set.scene.add(
         Mesh::new(
             Geometry::custom(sweep(&path, (0.0, 0.2), TUBE_RADIUS, full, 64, true)),
             plastic,
         )
         .with_name("tube"),
     );
-    set.probe_lit.push(node);
+    set.probe_lit.push(tube_node);
     // The ride's texture runs along the tube in `u` and round it from the bottom line in `v`.
     for (span, glow) in [
         ((0.2, 0.34), 0.5),
@@ -416,6 +416,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
     }
     let fall = set.overlay(fall, falling, "trickle");
     let scroll: Vec<NodeId> = fall.into_iter().chain([film]).collect();
+    let mut wet_start: Option<f32> = None;
     set.animators
         .push(Box::new(move |scene: &mut Scene, time: f32| {
             for (k, node) in scroll.iter().enumerate() {
@@ -424,6 +425,22 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Exit> {
                     let speed = if k + 1 == scroll.len() { 0.25 } else { 1.7 };
                     material.uv_offset = [0.0, -(time * speed).fract()];
                 }
+            }
+            // Keep the slide mouth dry until the valve starts the water, then ramp wetness
+            // smoothly from 0.0 to 0.72.
+            let running = scene
+                .graph()
+                .node(film)
+                .is_some_and(|n| n.transform.visible);
+            let wetness = if running {
+                let t0 = *wet_start.get_or_insert(time);
+                ((time - t0) / 0.9).clamp(0.0, 1.0) * 0.72
+            } else {
+                wet_start = None;
+                0.0
+            };
+            if let Some(mut node) = scene.node_mut_by_id(tube_node) {
+                node.set_wetness(wetness);
             }
         }));
 

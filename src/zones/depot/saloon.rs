@@ -273,59 +273,54 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             v(BULKHEAD_DOOR * 2.0 + 0.16, 0.09, 0.03),
         );
 
-        // Driving position: controller, handbrake column and a sand pedal.
+        // Driving position: brass-collared master controller with notched top quadrant & S-crank
+        // throttle, tied by twin iron brackets to the 5-spoke brass handbrake column, plus pedal.
         let cz = end * 4.72;
-        let c = v(-0.3, FLOOR, cz);
-        on!(rust).bx(c + Vec3::Y * 0.03, v(0.34, 0.06, 0.3));
-        on!(rust).tube(
-            c + Vec3::Y * 0.06,
-            c + Vec3::Y * 0.84,
-            0.14,
-            0.125,
-            16,
-            true,
-        );
-        for y in [0.2_f32, 0.52, 0.8] {
-            on!(rust).torus(c + Vec3::Y * y, Vec3::Y, 0.138, 0.012, (16, 5));
+        let c = v(-0.26, FLOOR, cz);
+        // Flared cast-iron floor flange + cylindrical controller column + brass collar bands.
+        on!(iron).tube(c, c + Vec3::Y * 0.055, 0.19, 0.165, 18, true);
+        on!(iron).tube(c + Vec3::Y * 0.055, c + Vec3::Y * 0.78, 0.132, 0.128, 18, true);
+        for y in [0.14_f32, 0.74] {
+            on!(brass).tube(c + Vec3::Y * y, c + Vec3::Y * (y + 0.045), 0.144, 0.144, 18, true);
         }
-        on!(brass).tube(
-            c + Vec3::Y * 0.84,
-            c + Vec3::Y * 0.875,
-            0.15,
-            0.15,
-            16,
-            true,
+        // D-shaped brass top quadrant plate with raised detent notches around the arc.
+        on!(brass).tube(c + Vec3::Y * 0.785, c + Vec3::Y * 0.855, 0.175, 0.17, 20, true);
+        on!(brass).bx(
+            c + v(0.0, 0.82, -end * 0.065),
+            v(0.32, 0.068, 0.17),
         );
-        on!(brass).tube(
-            c + Vec3::Y * 0.875,
-            c + Vec3::Y * 0.93,
-            0.03,
-            0.025,
-            8,
-            true,
+        for n in 0..9 {
+            let a = -0.9 + n as f32 * 0.225;
+            let p = c + v(a.sin() * 0.145, 0.86, end * a.cos() * 0.145);
+            on!(brass).bx(p, v(0.012, 0.012, 0.018));
+        }
+        // Central brass spindle + S-curved throttle crank + turned hardwood vertical grip.
+        on!(brass).tube(c + Vec3::Y * 0.855, c + Vec3::Y * 0.925, 0.042, 0.032, 12, true);
+        let elbow = c + v(0.11, 0.92, -end * 0.06);
+        let grip = c + v(0.22, 0.955, -end * 0.12);
+        on!(brass).beam(c + Vec3::Y * 0.91, elbow, 0.028, 0.015);
+        on!(brass).beam(elbow, grip, 0.024, 0.014);
+        on!(wood).tube(grip, grip + Vec3::Y * 0.095, 0.022, 0.015, 10, true);
+        // Twin cast-iron tie-brackets linking the controller pedestal to the handbrake column.
+        let hb = v(0.22, FLOOR, cz + end * 0.06);
+        for y in [0.24_f32, 0.62] {
+            on!(iron).beam(c + Vec3::Y * y, hb + Vec3::Y * y, 0.028, 0.04);
+        }
+        // Handbrake column, vertical ratchet bar, and 5-spoke brass handbrake wheel.
+        on!(iron).tube(hb, hb + Vec3::Y * 0.06, 0.075, 0.055, 12, true);
+        on!(iron).rod(hb, hb + Vec3::Y * 0.88, 0.022, 10);
+        on!(brass).bx(
+            hb + v(-0.065, 0.43, 0.0),
+            v(0.016, 0.36, 0.022),
         );
-        let grip = c + v(0.17, 0.95, -end * 0.1);
-        on!(brass).beam(c + Vec3::Y * 0.93, grip, 0.03, 0.014);
-        on!(wood).tube(grip, grip + Vec3::Y * 0.09, 0.02, 0.016, 8, true);
-        on!(brass).bx(c + v(0.0, 0.5, -end * 0.142), v(0.12, 0.07, 0.006));
-        let hb = v(0.42, FLOOR, cz + end * 0.1);
-        on!(rust).tube(hb, hb + Vec3::Y * 0.08, 0.05, 0.035, 8, true);
-        on!(iron).rod(hb, hb + Vec3::Y * 1.02, 0.019, 8);
-        let wheel = hb + Vec3::Y * 1.03;
-        on!(brass).torus(wheel, Vec3::Y, 0.17, 0.014, (20, 6));
-        for k in 0..4 {
-            let a = k as f32 * PI / 4.0;
+        let wheel = hb + Vec3::Y * 0.89;
+        on!(brass).torus(wheel, Vec3::Y, 0.175, 0.016, (22, 7));
+        on!(brass).tube(wheel - Vec3::Y * 0.02, wheel + Vec3::Y * 0.03, 0.036, 0.028, 12, true);
+        for k in 0..5 {
+            let a = k as f32 * 2.0 * PI / 5.0;
             let r = v(a.cos() * 0.17, 0.0, a.sin() * 0.17);
-            on!(brass).rod(wheel - r, wheel + r, 0.008, 5);
+            on!(brass).rod(wheel, wheel + r, 0.01, 6);
         }
-        on!(wood).tube(
-            wheel + v(0.17, 0.0, 0.0),
-            wheel + v(0.17, 0.08, 0.0),
-            0.016,
-            0.014,
-            6,
-            true,
-        );
         on!(iron).bxr(
             v(0.05, FLOOR + 0.03, cz - end * 0.05),
             v(0.09, 0.02, 0.14),

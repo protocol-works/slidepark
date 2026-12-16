@@ -379,10 +379,24 @@ fn front(p: &mut Parts, shared: &mut Shared) {
         Vec3::Z * -3.3,
         Vec3::Y * 0.82,
     );
+    // Split the weathering stain skin around the open middle tram doorway (`z ∈ [-2.15, 2.15]`,
+    // `y < 5.8`) so no translucent stain wall stretches across the open portal.
     shared.weather.wall(
         at + Vec3::new(0.02, 0.0, HALF_Z),
+        at + Vec3::new(0.02, 0.0, 2.15),
+        MAIN.eaves,
+        normal,
+    );
+    shared.weather.wall(
+        at + Vec3::new(0.02, 0.0, -2.15),
         at + Vec3::new(0.02, 0.0, -HALF_Z),
         MAIN.eaves,
+        normal,
+    );
+    shared.weather.wall(
+        at + Vec3::new(0.02, 5.8, 2.15),
+        at + Vec3::new(0.02, 5.8, -2.15),
+        MAIN.eaves - 5.8,
         normal,
     );
 }
@@ -391,27 +405,34 @@ fn front(p: &mut Parts, shared: &mut Shared) {
 /// the workshop's roof, and the workshop's own gable with two bricked-up arches.
 fn back_walls(p: &mut Parts, shared: &mut Shared) {
     let wall = DEPOT + Vec3::X * MAIN.x0;
-    shared.brick.cuboid(
-        wall + Vec3::new(THICK * 0.5, MAIN.eaves * 0.5, 0.0),
-        Vec3::new(THICK * 0.5, MAIN.eaves * 0.5, HALF_Z),
-        Quat::IDENTITY,
-    );
+    // Cut a clear breach opening in the partition wall between the annex and main shed where the
+    // cinema-to-depot slide passes through (`z ≈ -2.23, y ≈ 5.82`), so brick never blocks the bore.
+    let (bz0, bz1, by0, by1) = (-3.6_f32, -0.8_f32, 4.4_f32, 7.3_f32);
     let q = |z: f32, y: f32| wall + Vec3::new(THICK + 0.01, y, z);
-    p.inside.quad(
-        [
-            q(-HALF_Z, 0.0),
-            q(HALF_Z, 0.0),
-            q(HALF_Z, MAIN.eaves),
-            q(-HALF_Z, MAIN.eaves),
-        ],
-        [
-            [0.0, MAIN.eaves],
-            [2.0 * HALF_Z, MAIN.eaves],
-            [2.0 * HALF_Z, 0.0],
-            [0.0, 0.0],
-        ],
-        Vec3::X,
-    );
+    for (z0, z1, y0, y1) in [
+        (-HALF_Z, HALF_Z, 0.0, by0),
+        (-HALF_Z, HALF_Z, by1, MAIN.eaves),
+        (-HALF_Z, bz0, by0, by1),
+        (bz1, HALF_Z, by0, by1),
+    ] {
+        let (zm, zh) = ((z0 + z1) * 0.5, (z1 - z0) * 0.5);
+        let (ym, yh) = ((y0 + y1) * 0.5, (y1 - y0) * 0.5);
+        shared.brick.cuboid(
+            wall + Vec3::new(THICK * 0.5, ym, zm),
+            Vec3::new(THICK * 0.5, yh, zh),
+            Quat::IDENTITY,
+        );
+        p.inside.quad(
+            [q(z0, y0), q(z1, y0), q(z1, y1), q(z0, y1)],
+            [
+                [z0 + HALF_Z, MAIN.eaves - y0],
+                [z1 + HALF_Z, MAIN.eaves - y0],
+                [z1 + HALF_Z, MAIN.eaves - y1],
+                [z0 + HALF_Z, MAIN.eaves - y1],
+            ],
+            Vec3::X,
+        );
+    }
     gable_top(p, shared, MAIN.x0 + THICK, -1.0, MAIN, false);
     for z_side in [-1.0_f32, 1.0] {
         let rise = MAIN.ridge - MAIN.eaves;

@@ -51,6 +51,10 @@ impl Weather {
                 )
             };
             let ((n0, u0), (n1, u1)) = (at(i), at(i + 1));
+            let mid = foot + (n0 + n1).normalize() * radius;
+            if super::portal::inside_mouth(mid) {
+                continue;
+            }
             self.skin.quad(
                 [
                     foot + n1 * radius,

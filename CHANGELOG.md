@@ -102,11 +102,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and upgraded tram #14 livery; recessed slide-flume ribs, warmer slide water, shimmer-free tram
   cabin woodwork, and photographic golden-hour sky, forest canopy and tree bark on the hillside.
 
+- Hero-prop geometry upgrades across all four buildings: Observatory brass refractor (stepped
+  optical tube rings, knurled rack-and-pinion focuser knobs, vernier RA/Dec setting circles,
+  collimation-screw finder rings) and beaded brass armillary sphere on a turned pedestal;
+  Greenhouse Victorian iron spandrel rings and bolted standpipe valve bonnet with quadrant rack;
+  Cinema stepped-lens 35mm projector with twin film reels, frosted-glass/brass Art Deco wall
+  sconces and 3D sculpted proscenium sunburst; and Depot driver's master controller, 5-spoke
+  handbrake wheel, visored brass cyclops headlight and slatted lifeguard cowcatcher.
+- Animated dry-to-flowing water on slide unlocks: Observatory and Greenhouse slide mouths stay
+  visibly dry until their puzzles are solved, then cascade water and splash froth down the flume
+  while smoothly ramping `NodeMut::set_wetness` on the slide bore with zero frame-loop allocations.
+
 ### Fixed
 
 - Cinema exit door no longer clips into the adjacent pilaster plinth when swung open.
 - Smooth stair and small-edge walking in the character controller: removed the horizontal step-up
   lunge, made grounded vertical/step-down sweeps strictly vertical so sharp edges never deflect the
   player sideways, and replaced 3D camera lag with a vertical-only critically damped eye spring.
+- Faster slide seam joining at start-up (`src/links/seam.rs`): AABB-culled, candidate-first local
+  BVH sweeps (`MeshData::raycast_sided` with precomputed per-candidate local AABBs and inverse
+  transforms) cut total 3-slide join time from ~35 s to ~0.8 s (44x faster).
+- Greenhouse puzzle and teal slide bore: flume trough and barrier chain now sit strictly outside
+  the rolled slide rim with zero penetration into the bore, paired with a compact cast-iron
+  standpipe valve and grounded A-frame trestles.
+- Cinema projector hoist switchbox: rebuilt as a 1930s Art Deco wall-mounted switchbox with
+  conduit, brass bezel, pilot lamp, and a front-slot lever that pivots cleanly forward.
+- Depot slide breach, tram doorway and Observatory arrival: cleared exterior depot roof purlins,
+  annex truss rafter, brick partition wall and east-gable doorway weather quad across the slide
+  and tram paths, opened the Observatory stone drum portal for full tram clearance, and added
+  automated 3D triangle-intersection clearance regression tests (`src/links/clearance_tests.rs`).
 
 [Unreleased]: https://github.com/protocol-works/slidepark/commits/main

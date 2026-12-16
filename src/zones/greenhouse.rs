@@ -23,6 +23,7 @@ mod water;
 
 use relic::prelude::*;
 
+use crate::assets::TexKind;
 use crate::assets::detail::Surface;
 use crate::look;
 use crate::script::Step;
@@ -198,6 +199,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             .with_roughness(0.84)
             .with_normal_scale(0.55),
         clay: gh.material("terracotta", 0.6)?,
+        foam: gh.ctx.texture(&mut gh.scene, "foam.png", TexKind::Color)?,
     };
 
     let Gh {
@@ -284,6 +286,52 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     let stones = shell::stepping_stones();
     zone.puzzle = Some(puzzle::plan(puzzle_mats, mouth, stones.clone()));
+
+    // Zero-allocation animator: keeps the teal slide bore dry until the sluice lever sends
+    // water down the flume, then ramps `NodeMut::set_wetness` from 0.0 to 0.75 over 0.85 s
+    // while shimmering the splash froth.
+    let mut cached = false;
+    let mut film_node: Option<NodeId> = None;
+    let mut froth_node: Option<NodeId> = None;
+    let mut wet_targets: [Option<NodeId>; 6] = [None; 6];
+    let mut wet_start: Option<f32> = None;
+    zone.animate = Some(Box::new(move |scene: &mut Scene, time: f32| {
+        if !cached {
+            let mut slot = 0;
+            for (id, node) in scene.graph().iter() {
+                match node.name.as_str() {
+                    "flume-film" => film_node = Some(id),
+                    "flume-froth" => froth_node = Some(id),
+                    "teal-bore" | "teal-tube" if slot < wet_targets.len() => {
+                        wet_targets[slot] = Some(id);
+                        slot += 1;
+                    }
+                    _ => {}
+                }
+            }
+            cached = true;
+        }
+        let running =
+            film_node.is_some_and(|id| scene.graph().node(id).is_some_and(|n| n.transform.visible));
+        let wetness = if running {
+            let t0 = *wet_start.get_or_insert(time);
+            ((time - t0) / 0.85).clamp(0.0, 1.0) * 0.75
+        } else {
+            wet_start = None;
+            0.0
+        };
+        for id in wet_targets.into_iter().flatten() {
+            if let Some(mut node) = scene.node_mut_by_id(id) {
+                node.set_wetness(wetness);
+            }
+        }
+        if running
+            && let Some(froth) = froth_node
+            && let Some(mat) = scene.material_mut(froth)
+        {
+            mat.uv_offset = [0.0, -(time * 0.55).fract()];
+        }
+    }));
     // Out of the pool and up to the near gable for the long view, back past the slide, then
     // along the stones to the exit.
     let mut script = vec![

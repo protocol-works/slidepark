@@ -314,14 +314,45 @@ fn hangings(set: &mut Set) {
     set.probe_lit.extend(nodes);
 }
 
-/// The projector's lens glaring in its port. Returns the lens node.
+/// The vintage 35mm cinema projector in its booth port: stepped brass lens barrel, upper
+/// and lower circular film magazines, cylindrical lamphouse drum with chimney vent, and base.
+/// Returns the glowing lens node.
 fn projector(set: &mut Set) -> NodeId {
     let aim = (SCREEN - LENS).normalize();
-    let mut barrel = Kit::new();
-    barrel.rod(LENS + aim * 0.02, LENS - aim * 0.7, 0.1, 16);
-    barrel.cuboid(LENS + Vec3::new(0.0, -0.05, 0.75), Vec3::new(0.5, 0.7, 0.9));
-    let nodes = barrel.add(&mut set.scene, plain(0x0c0c0c, 0.5), "projector");
+    let rot = Quat::from_rotation_arc(Vec3::NEG_Z, aim);
+    let mut body = Kit::new();
+    let mut brass_kit = Kit::new();
+    // Stepped brass projection lens barrel protruding into the booth port.
+    brass_kit.rod(LENS + aim * 0.03, LENS - aim * 0.14, 0.088, 20);
+    brass_kit.rod(LENS - aim * 0.03, LENS - aim * 0.08, 0.102, 20);
+    brass_kit.rod(LENS - aim * 0.14, LENS - aim * 0.3, 0.108, 20);
+    // Mechanism head behind the lens.
+    let head = LENS - aim * 0.42;
+    body.cuboid_rot(head, Vec3::new(0.28, 0.42, 0.34), rot);
+    // Cylindrical lamphouse drum with top chimney vent & cooling ribs.
+    let lamp_rear = LENS - aim * 0.96;
+    body.rod(LENS - aim * 0.56, lamp_rear, 0.17, 20);
+    body.rod(
+        LENS - aim * 0.78 + Vec3::Y * 0.14,
+        LENS - aim * 0.78 + Vec3::Y * 0.28,
+        0.065,
+        14,
+    );
+    // Upper and lower circular 35mm film magazines (axis along X).
+    for (dy, dz) in [(0.44_f32, 0.42_f32), (-0.42, 0.42)] {
+        let mag = LENS - aim * dz + Vec3::Y * dy;
+        body.rod(mag - Vec3::X * 0.05, mag + Vec3::X * 0.05, 0.23, 24);
+        brass_kit.rod(mag - Vec3::X * 0.062, mag + Vec3::X * 0.062, 0.055, 14);
+        // Magazine arm tying cleanly into the mechanism head.
+        body.rod(head, mag, 0.032, 8);
+    }
+    // Cast-iron pedestal base under the mechanism.
+    body.rod(head - Vec3::Y * 0.2, head - Vec3::Y * 0.72, 0.08, 12);
+    body.rod(head - Vec3::Y * 0.72, head - Vec3::Y * 0.78, 0.24, 16);
+    let nodes = body.add(&mut set.scene, plain(0x141413, 0.45).with_metallic(0.55), "projector");
     set.probe_lit.extend(nodes);
+    let bnodes = brass_kit.add(&mut set.scene, set.mats.brass, "projector-brass");
+    set.probe_lit.extend(bnodes);
     set.add_probe_lit(
         Mesh::new(
             CylinderGeometry::new(0.075, 0.075, 0.01, 20),

@@ -186,11 +186,37 @@ fn build(
             .after(0.5),
         );
     }
-    // The zone's own water in the tube and over its lip: dry until the valve is open.
-    for name in ["tube-water", "trickle"] {
-        for node in kit::find(scene, name) {
-            effects.push(Effect::new(Trigger::Solved, 0.0, EffectKind::Show(node)).after(0.25));
-        }
+    // The zone's own water in the tube and over its lip: dry until the valve is open, then
+    // the water film surges out and the trickle drops over the lip.
+    for node in kit::find(scene, "tube-water") {
+        effects.push(Effect::new(Trigger::Solved, 0.0, EffectKind::Show(node)).after(0.2));
+        effects.push(
+            Effect::new(
+                Trigger::Solved,
+                0.65,
+                EffectKind::Scale {
+                    node,
+                    from: Vec3::new(1.0, 0.05, 1.0),
+                    to: Vec3::ONE,
+                },
+            )
+            .after(0.2),
+        );
+    }
+    for node in kit::find(scene, "trickle") {
+        effects.push(Effect::new(Trigger::Solved, 0.0, EffectKind::Show(node)).after(0.55));
+        effects.push(
+            Effect::new(
+                Trigger::Solved,
+                0.45,
+                EffectKind::Scale {
+                    node,
+                    from: Vec3::new(1.0, 0.05, 1.0),
+                    to: Vec3::ONE,
+                },
+            )
+            .after(0.55),
+        );
     }
 
     // --- A few loose things to carry about for the fun of it. -----------------------------

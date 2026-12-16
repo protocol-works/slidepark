@@ -339,10 +339,31 @@ fn body(p: &mut CarParts, car: &Car, rng: &mut Rng) {
                         false,
                     );
                 }
-                // A peak over the lamp keeps the rain off the glass.
-                on!(iron).bx(nose + out * 0.2 + Vec3::Y * 0.172, v(0.26, 0.014, 0.13));
+                // Stepped brass headlight bezel with 4 mounting lugs + curved rain hood visor.
+                on!(brass).torus(nose + out * 0.175, Vec3::Z, 0.168, 0.022, (24, 7));
+                for k in 0..4 {
+                    let a = k as f32 * PI * 0.5 + PI * 0.25;
+                    let lug = nose + out * 0.03 + v(a.cos() * 0.19, a.sin() * 0.19, 0.0);
+                    on!(brass).tube(lug, lug + out * 0.04, 0.018, 0.015, 8, true);
+                }
+                for seg in 0..6 {
+                    let a = 0.35 + seg as f32 * ((PI - 0.7) / 5.0);
+                    let vp = nose + out * 0.215 + v(a.cos() * 0.174, a.sin() * 0.174, 0.0);
+                    on!(brass).bxr(
+                        vp,
+                        v(0.075, 0.014, 0.11),
+                        Quat::from_rotation_z(a - PI * 0.5),
+                    );
+                }
+                // Recessed destination roller blind box with dark iron surround & brass trim.
                 on!(upper).bx(v(0.0, 2.98, zf - end * 0.12), v(1.15, 0.3, 0.3));
-                let face = v(0.0, 2.98, zf + end * 0.035);
+                for dy in [-0.125_f32, 0.125] {
+                    on!(iron).bx(v(0.0, 2.98 + dy, zf + end * 0.038), v(1.06, 0.026, 0.045));
+                }
+                for dx in [-0.515_f32, 0.515] {
+                    on!(iron).bx(v(dx, 2.98, zf + end * 0.038), v(0.03, 0.276, 0.045));
+                }
+                let face = v(0.0, 2.98, zf + end * 0.028);
                 if wreck {
                     on!(black).card(face, v(end * 0.5, 0.0, 0.0), v(0.0, 0.11, 0.0), [0.0; 4]);
                 } else {
