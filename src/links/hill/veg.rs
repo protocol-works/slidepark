@@ -275,6 +275,22 @@ pub(super) struct Plant {
     pub tint: [f32; 3],
 }
 
+/// Builds a half-density far-distance LOD for multi-card plant/crown meshes (`>= 6` quads /
+/// 36 indices) by keeping every other quad across the whole mesh so 3D crown silhouettes stay
+/// full while halving distant triangle count.
+fn far_card_lod(geometry: &MeshData) -> Option<MeshData> {
+    if geometry.indices.len() < 36 || !geometry.indices.len().is_multiple_of(6) {
+        return None;
+    }
+    let mut indices = Vec::with_capacity(geometry.indices.len() / 2 + 6);
+    for (quad, chunk) in geometry.indices.as_chunks::<6>().0.iter().enumerate() {
+        if quad % 2 == 0 {
+            indices.extend_from_slice(chunk);
+        }
+    }
+    Some(MeshData::new(geometry.vertices.clone(), indices))
+}
+
 /// Adds `plants` as one instanced mesh.
 pub(super) fn instanced(
     scene: &mut Scene,
@@ -287,6 +303,7 @@ pub(super) fn instanced(
     if plants.is_empty() || geometry.indices.is_empty() {
         return;
     }
+    let far_lod = far_card_lod(&geometry);
     let mut mesh = InstancedMesh::from_matrices(
         Geometry::custom(geometry),
         material,
@@ -301,6 +318,9 @@ pub(super) fn instanced(
     .with_name(name)
     .with_pickable(false)
     .with_cast_shadow(cast_shadow);
+    if let Some(lod) = far_lod {
+        mesh = mesh.with_lod_level(65.0, Geometry::custom(lod));
+    }
     for (i, p) in plants.iter().enumerate() {
         mesh.set_color_at(i, p.tint);
     }

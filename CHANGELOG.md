@@ -85,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   during 3D-only animation, batched mipgen submits, and PostFX pipeline pre-warming):
   - Enabled temporal reprojection (`with_temporal(true)`) on half-res VBGI (`High`) and
     quarter-res multi-bounce SSAO (`Balanced`), cutting steady-state HUD rebuilds to near zero.
+  - Wired per-instance `InstancedMesh::with_lod_level` on hillside boulders (`40 m` / `95 m`) and
+    multi-card hillside foliage/crown meshes (`65 m`), and pruned 31 unreferenced legacy texture
+    files (`~32.6 MB`) from `assets/`.
 - Updated Relic to `679487f` (PR #85, #86 & #87: 4-wide SoA QBVH + `pulp` SIMD frustum
   culling/physics broad-phase, per-cascade/spot shadow frustum culling, half-res bilateral SSAO,
   multi-bounce colored AO, Visibility-Bitmask SSGI + bent normals, multi-scattering GGX energy

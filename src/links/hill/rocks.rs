@@ -10,8 +10,8 @@ use super::terrain::{self, ground, ground_normal};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// A boulder: a sphere pushed about by noise and sunk a little into the ground.
-fn rock_mesh(seed: u32) -> MeshData {
-    let mut mesh = SphereGeometry::new(1.0, 14).to_mesh_data();
+fn rock_mesh(seed: u32, segments: u32) -> MeshData {
+    let mut mesh = SphereGeometry::new(1.0, segments).to_mesh_data();
     for v in &mut mesh.vertices {
         let p = Vec3::from(v.pos);
         let bump = fbm(p.x * 1.3 + seed as f32, p.z * 1.3 + p.y * 1.7, seed) * 0.32
@@ -59,12 +59,15 @@ pub(super) fn add_rocks(
     }
     for (seed, matrices) in rocks.into_iter().enumerate() {
         if !matrices.is_empty() {
+            let rock_seed = seed as u32 * 7 + 3;
             scene.add_instanced_mesh(
                 InstancedMesh::from_matrices(
-                    Geometry::custom(rock_mesh(seed as u32 * 7 + 3)),
+                    Geometry::custom(rock_mesh(rock_seed, 14)),
                     rock,
                     matrices,
                 )
+                .with_lod_level(40.0, Geometry::custom(rock_mesh(rock_seed, 7)))
+                .with_lod_level(95.0, Geometry::custom(rock_mesh(rock_seed, 5)))
                 .with_name("rocks")
                 .with_pickable(false)
                 .with_cast_shadow(false),
