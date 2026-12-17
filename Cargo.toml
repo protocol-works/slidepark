@@ -10,19 +10,24 @@ publish = false
 [dependencies]
 # Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
 # wgpu comes from the engine (`relic::wgpu`) so the two can never disagree on its version.
-relic = { git = "https://github.com/protocol-works/relic", rev = "42339c7ce2ade42bbeb3ef8538a18dfe09fa78a7", features = ["image", "webp", "compute", "ktx2"] }
+relic = { git = "https://github.com/protocol-works/relic", rev = "b60342bd5625d5feb9eea8f73d3a3e1ac7df8d05", features = ["image", "webp", "compute", "ktx2"] }
 # The bridge that hosts Relic viewports inside Rune layouts. Same repository and rev as `relic`.
-relic-rune = { git = "https://github.com/protocol-works/relic", rev = "42339c7ce2ade42bbeb3ef8538a18dfe09fa78a7", features = ["tooling"] }
+relic-rune = { git = "https://github.com/protocol-works/relic", rev = "b60342bd5625d5feb9eea8f73d3a3e1ac7df8d05", features = ["tooling"] }
 # The HUD is written in Rune. This rev must be the one `relic-rune` pins, and every
-# `[patch.crates-io]` entry below must use it too. `tooling` keeps Rune's headless snapshot
-# flags in release builds.
-rune = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf", features = ["tooling"] }
+# `[patch.crates-io]` entry below must use it too. Keep optional Rune features (SVG, Hunspell,
+# media/video, embedded fonts, image codecs) off so the wasm32 bundle stays lean; `tooling`
+# keeps Rune's headless snapshot flags in release builds.
+rune = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf", default-features = false, features = ["tooling"] }
 png = "0.18"
 
 # Sound: decoded once at start-up, mixed on its own thread (cpal backend).
 kira = { version = "0.12", default-features = false, features = ["cpal", "flac", "ogg", "vorbis"] }
 # Game controllers, read once per frame in the window only (no force feedback on macOS).
 gilrs = "0.11.2"
+
+# Native desktop windowing & headless PNG snapshot support for Rune (excluded on wasm32).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf", default-features = false, features = ["metal-backend", "png", "x11", "wayland-csd-title"] }
 
 # The browser build: the page hands the downloaded files and the download's progress to the
 # game through JavaScript values, and the page's clock stands in for `std::time::Instant`.

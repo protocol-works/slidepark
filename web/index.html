@@ -227,11 +227,12 @@ if (!adapter) {
         const timer = setInterval(draw, 100);
         $('status').firstChild.textContent = 'Fetching the engine';
         let engine = 0;
+        const modPromise = import('./app.js');
         const wasm = await fetchWithProgress('app_bg.wasm', (got) => { assets.loaded += got - engine; engine = got; });
         draw();
         $('status').firstChild.textContent = 'Starting the engine';
         $('item').textContent = 'app_bg.wasm';
-        const { default: init } = await import('./app.js');
+        const { default: init } = await modPromise;
         await init({ module_or_path: wasm });
         clearInterval(timer);
         // The game now draws its own loading screen, which takes over from this one.

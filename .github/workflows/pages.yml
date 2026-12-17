@@ -33,16 +33,24 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "wasm-pages"
+          cache-targets: true
+          cache-on-failure: true
 
-      - name: Install cwebp
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp
+      - name: Install web asset encoders (cwebp, oggenc)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp vorbis-tools
 
-      - name: Install wasm-bindgen-cli
+      - name: Detect wasm-bindgen version from Cargo.lock
+        id: wb
         run: |
           version=$(python3 -c 'import sys, tomllib; print(next(p["version"] for p in tomllib.load(open(sys.argv[1], "rb"))["package"] if p["name"] == "wasm-bindgen"))' Cargo.lock)
-          if [ "$(wasm-bindgen --version 2>/dev/null)" != "wasm-bindgen $version" ]; then
-            cargo install wasm-bindgen-cli --version "$version" --locked --force
-          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install wasm-bindgen-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
 
       - name: Build static site
         run: ./scripts/web-build.sh _site

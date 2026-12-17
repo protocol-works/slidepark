@@ -79,6 +79,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `b60342b` (PR #97–#103: Chrome WebGPU Hi-Z/SPD storage-texture aliasing and
+  `RenderBundle` `StencilReadOnly` fixes, `RelicConfig::web()` single-sample browser defaults, and
+  opt-in Rune feature trimming):
+  - Trimmed `rune` to `default-features = false` (keeping native desktop windowing/PNG features
+    under `cfg(not(target_arch = "wasm32"))`), switched browser boot to `RelicConfig::web()`,
+    enabled fat LTO + `panic = "abort"` + single codegen unit + symbol stripping in
+    `scripts/web-build.sh`, overlapped `app.js` module import with `app_bg.wasm` download in
+    `web/index.html`, and upgraded `.github/workflows/pages.yml` with `vorbis-tools` (`oggenc`),
+    prebuilt `wasm-bindgen-cli` (`taiki-e/install-action@v2`), and targeted `rust-cache`.
 - Updated Relic to `42339c7` (PR #94 & #95: 20-byte compressed `GpuVertex`, Forsyth vertex-cache
   optimizer, single-encoder offscreen passes & IBL/Atmosphere/LUT/Gobo bakes, GPU-side
   `TextureBudget` downsampling, `wgpu::util::StagingBelt` ring-buffer dynamic uploads, in-place
