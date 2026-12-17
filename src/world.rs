@@ -195,48 +195,6 @@ impl Builder {
         Ok(None)
     }
 
-    /// Hands off the initial [`World`] once `Part::Zone(0)` (the observatory) has been built,
-    /// leaving the remaining zones and links to be streamed into that world via
-    /// [`Self::step_into_world`].
-    pub fn take_initial_world(&mut self) -> World {
-        let mut zones = std::mem::take(&mut self.zones);
-        zones.resize_with(ZONES.len(), || None);
-        let mut links = std::mem::take(&mut self.links);
-        links.resize_with(LINKS.len(), || None);
-        World { zones, links }
-    }
-
-    /// Builds the next remaining part directly into `world` (used during progressive web boot
-    /// after [`Self::take_initial_world`]). Returns the part built, or `None` once complete.
-    pub fn step_into_world(&mut self, world: &mut World) -> BuildResult<Option<Part>> {
-        while let Some(part) = Part::all().nth(self.next) {
-            self.next += 1;
-            if !self.wanted(part) {
-                continue;
-            }
-            match part {
-                Part::Zone(index) => {
-                    let zone = self.build_zone(index)?;
-                    if index >= world.zones.len() {
-                        world.zones.resize_with(index + 1, || None);
-                    }
-                    world.zones[index] = Some(zone);
-                    return Ok(Some(part));
-                }
-                Part::Link(index) => {
-                    let link = self.build_link_with_zones(index, &mut world.zones)?;
-                    if index >= world.links.len() {
-                        world.links.resize_with(index + 1, || None);
-                    }
-                    world.links[index] = Some(link);
-                    return Ok(Some(part));
-                }
-            }
-        }
-        crate::links::clear_build_caches();
-        Ok(None)
-    }
-
     /// The world, once [`Self::step`] has returned `None`.
     pub fn finish(self) -> World {
         crate::links::clear_build_caches();
@@ -306,17 +264,6 @@ impl Builder {
     }
 
     fn build_link(&mut self, index: usize) -> BuildResult<LoadedLink> {
-        let mut zones = std::mem::take(&mut self.zones);
-        let result = self.build_link_with_zones(index, &mut zones);
-        self.zones = zones;
-        result
-    }
-
-    fn build_link_with_zones(
-        &mut self,
-        index: usize,
-        zones: &mut [Option<LoadedZone>],
-    ) -> BuildResult<LoadedLink> {
         let def = &LINKS[index];
         let started = Stopwatch::start();
         self.options.files.set_group(def.name);
@@ -347,6 +294,7 @@ impl Builder {
         );
         // Join the ride to the rooms at its ends. This comes after the bakes, which it
         // leaves alone: everything it adds is lit by itself.
+        let zones = &mut self.zones;
         let count = zones.len();
         let (a, b) = (index % count, (index + 1) % count);
         let (mut from, mut to) = (zones[a].take(), None);

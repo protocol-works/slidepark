@@ -102,17 +102,6 @@ impl Game {
                     return None;
                 }
                 let Some(link) = self.world.link(zone) else {
-                    if self.loading_more {
-                        // Progressive web boot is still building this ride in the background:
-                        // hold gently at the slide mouth until it finishes.
-                        self.mode = Mode::Enter {
-                            zone,
-                            t: seconds,
-                            from,
-                            velocity,
-                        };
-                        return None;
-                    }
                     // Only this zone is loaded: start it again from its spawn.
                     let spawn = self.world.zone(zone)?.zone.spawn;
                     self.player = Player::at(spawn);

@@ -201,9 +201,6 @@ pub struct Shell {
     auto_quit: Option<f32>,
     /// Sound, in the window. Headless runs have none.
     sound: Sound,
-    /// True once the player has performed a gesture that permits opening audio (so a sound bank
-    /// finishing in the background during progressive web boot can start immediately).
-    sound_wanted: bool,
     /// The game controller and its last reading. Only the window opens one.
     pub pad: PadLink,
     /// The window has the keyboard focus: the controller is ignored while it has not.
@@ -275,26 +272,8 @@ impl Shell {
         self
     }
 
-    /// Installs a sound bank decoded in the background during progressive web boot. If the
-    /// player already pressed a key or clicked, opens the audio device immediately; otherwise
-    /// waits for the first gesture.
-    pub fn install_sound_bank(&mut self, bank: Bank, muted: bool) {
-        if self.sound_wanted {
-            self.sound = match Audio::open(bank, muted) {
-                Ok(audio) => Sound::On(Box::new(audio)),
-                Err(e) => {
-                    eprintln!("no sound: {e}");
-                    Sound::Off
-                }
-            };
-        } else {
-            self.sound = Sound::Waiting { bank, muted };
-        }
-    }
-
     /// The player pressed a key or clicked: opens the audio device if it waits for that.
     pub fn wake_sound(&mut self) {
-        self.sound_wanted = true;
         if let Sound::Waiting { .. } = self.sound
             && let Sound::Waiting { bank, muted } = std::mem::replace(&mut self.sound, Sound::Off)
         {
@@ -324,7 +303,6 @@ impl Shell {
     fn new(driver: Driver, budget: (u32, u32), auto_quit: Option<f32>) -> Self {
         Self {
             sound: Sound::Off,
-            sound_wanted: false,
             driver,
             staged: None,
             controls: Controls::default(),
@@ -366,7 +344,7 @@ impl Shell {
         self.driver.game()
     }
 
-    pub(crate) fn game_mut(&mut self) -> &mut Game {
+    fn game_mut(&mut self) -> &mut Game {
         match &mut self.driver {
             Driver::Play(game) => game,
             Driver::Script(run) => &mut run.game,
