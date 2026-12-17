@@ -38,8 +38,8 @@ jobs:
           cache-targets: true
           cache-on-failure: true
 
-      - name: Install web asset encoders (cwebp, oggenc)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp vorbis-tools
+      - name: Install web asset encoders and wasm-opt (cwebp, oggenc, binaryen)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp vorbis-tools binaryen
 
       - name: Detect wasm-bindgen version from Cargo.lock
         id: wb
@@ -53,7 +53,7 @@ jobs:
           tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
 
       - name: Build static site
-        run: ./scripts/web-build.sh _site
+        run: ./scripts/web-build.sh _site --opt
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'

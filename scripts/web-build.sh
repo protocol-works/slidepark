@@ -71,14 +71,13 @@ if [ ! -f "$rune_build" ]; then
   exit 1
 fi
 
-# A game is built for speed, not the smallest wasm: loading builds every scene on one thread.
-# Full LTO, abort-on-panic, single codegen unit, and symbol stripping keep `app_bg.wasm` compact
-# without sacrificing `opt-level = 3` inner-loop and SIMD performance.
-export CARGO_PROFILE_RELEASE_OPT_LEVEL=${CARGO_PROFILE_RELEASE_OPT_LEVEL:-3}
-export CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO:-fat}
+# Optimize for fast browser startup and smooth single-threaded scene building: `opt-level = s`
+# preserves loop vectorization while keeping `app_bg.wasm` compact, thin LTO parallelizes cleanly
+# in CI, and we avoid `strip = true` so `wasm-bindgen` keeps the `target_features` custom section
+# (use `--opt` with `wasm-opt` to strip and optimize post-bindgen instead).
+export CARGO_PROFILE_RELEASE_OPT_LEVEL=${CARGO_PROFILE_RELEASE_OPT_LEVEL:-s}
+export CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO:-thin}
 export CARGO_PROFILE_RELEASE_PANIC=${CARGO_PROFILE_RELEASE_PANIC:-abort}
-export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-1}
-export CARGO_PROFILE_RELEASE_STRIP=${CARGO_PROFILE_RELEASE_STRIP:-true}
 bash "$rune_build" "$package" --out "$out" --no-html "$@"
 
 # The page is ours: it checks for WebGPU, shows the loading screen and downloads the park.
