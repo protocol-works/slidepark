@@ -79,6 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `f2f93a0` (PR #109 & #110: 4-mip linear-depth VBGI 2.41× faster, motion-gated
+  unrolled TAA resolve 2.21× faster, zero-blit-ping-pong Bloom 2.22× faster, opt-in
+  `volumetric-clouds` and stereo XR primitives).
 - Upfront full-park GPU pre-warming (`WarmQueue`): behind the browser loading screen (and on
   desktop startup), Slidepark now pre-compiles every zone's, link's, and PostFX stage's WGSL
   pipelines (SSAO/VBGI, SSR, light shafts, contact shadows, bloom, TAA, SMAA, FXAA, AgX

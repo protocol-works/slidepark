@@ -40,7 +40,9 @@ impl Eye {
     pub fn of(camera: &Camera) -> Self {
         let fov = match camera.projection {
             Projection::Perspective { fov_y_rad, .. } => fov_y_rad,
-            Projection::Orthographic { .. } => player::FOV_Y,
+            Projection::Orthographic { .. } | Projection::AsymmetricPerspective { .. } => {
+                player::FOV_Y
+            }
         };
         Self::looking(camera.eye, camera.target - camera.eye, camera.up, fov)
     }
