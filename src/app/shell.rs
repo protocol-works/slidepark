@@ -17,6 +17,7 @@ use crate::app::controls::Controls;
 use crate::app::pad::{self, Pad, PadLink};
 use crate::app::playthrough::{Playthrough, Tick};
 use crate::app::touch::TouchPad;
+use crate::app::window::WarmQueue;
 use crate::audio::{Audio, Bank};
 use crate::game::{Game, shot_camera};
 use crate::hud::model::{
@@ -238,6 +239,8 @@ pub struct Shell {
     pub cut_watch: Cell<CutWatch>,
     /// Cached occlusion results for the scene markers and the exit pin.
     anchor_cache: [AnchorCache; MARKERS + 1],
+    /// Upfront GPU warming queue on desktop startup (skipped once boot.rs already warmed).
+    warm_queue: Option<WarmQueue>,
 }
 
 impl Shell {
@@ -315,6 +318,10 @@ impl Shell {
     }
 
     fn new(driver: Driver, budget: (u32, u32), auto_quit: Option<f32>) -> Self {
+        let warm_queue = match &driver {
+            Driver::Play(game) => Some(WarmQueue::for_world(&game.world, true)),
+            Driver::Script(_) => None,
+        };
         Self {
             sound: Sound::Off,
             driver,
@@ -344,6 +351,7 @@ impl Shell {
             pause_tab: PauseTab::Settings,
             cut_watch: Cell::new(CutWatch::default()),
             anchor_cache: [AnchorCache::default(); MARKERS + 1],
+            warm_queue,
             accumulator: 0.0,
             elapsed: 0.0,
             viewport: [budget.0 as f32, budget.1 as f32],
@@ -353,6 +361,27 @@ impl Shell {
             pad: PadLink::default(),
             focused: true,
         }
+    }
+
+    /// Marks the park as already warmed on the GPU (called by `boot.rs` after `Stage::Warm`).
+    pub fn mark_warmed(&mut self) {
+        self.warm_queue = None;
+    }
+
+    /// Advances the desktop upfront warming queue by one frame. Returns `true` if work was done.
+    pub fn step_upfront_warm(&mut self, frame: &mut relic_rune::RelicFrame<'_>) -> bool {
+        let Some(mut queue) = self.warm_queue.take() else {
+            return false;
+        };
+        let done = queue.step(
+            &self.driver.game().world,
+            frame,
+            relic::prelude::WarmBudget::default(),
+        );
+        if !done {
+            self.warm_queue = Some(queue);
+        }
+        true
     }
 
     /// The game.

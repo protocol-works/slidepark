@@ -191,6 +191,18 @@ pub fn for_frame(mut post: PostProcessConfig, fade: f32, frame: u32) -> PostProc
     post
 }
 
+/// Post-processing configurations covering every stage Slidepark can activate (SSAO/VBGI,
+/// stochastic temporal SSR, temporal light shafts, contact shadows, bloom, TAA, SMAA, FXAA,
+/// and AgX composite), used for upfront shader pipeline pre-warming.
+pub fn warm_post_configs() -> [PostProcessConfig; 2] {
+    let taa_all = with_wet_reflections(with_shafts(base(), 0.25, 0.02), 0.35)
+        .with_fxaa(false)
+        .with_smaa(SmaaConfig::new().with_enabled(false))
+        .with_taa(TaaConfig::new().with_upscaling(true));
+    let aa_non_taa = base().with_fxaa(true).with_smaa(SmaaConfig::new());
+    [taa_all, aa_non_taa]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

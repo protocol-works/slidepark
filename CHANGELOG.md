@@ -79,6 +79,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Upfront full-park GPU pre-warming (`WarmQueue`): behind the browser loading screen (and on
+  desktop startup), Slidepark now pre-compiles every zone's, link's, and PostFX stage's WGSL
+  pipelines (SSAO/VBGI, SSR, light shafts, contact shadows, bloom, TAA, SMAA, FXAA, AgX
+  composite) — warming Observatory last so it is 100% resident when the curtain lifts, and
+  eliminating mid-gameplay shader compilation stutters.
 - Upgraded the pause menu into a tabbed **Settings Overlay** (`Esc` or `,`) with live Graphics
   controls (Quality preset, TAA/Upscaling, Anti-Aliasing `Off`/`FXAA`/`SMAA`/`TAA`, Render Scale
   `50%`/`67%`/`85%`/`100%`, SSAO/VBGI, Wet Floor SSR, Light Shafts, Bloom, Film Grain & Vignette,

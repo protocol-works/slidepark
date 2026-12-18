@@ -18,6 +18,7 @@ use crate::hud;
 use crate::hud::model::Device;
 use crate::look;
 use crate::quality::DeviceProfile;
+use crate::world::{Part, World};
 use crate::zone::BuildResult;
 
 /// Size of the window when it opens, in points.
@@ -159,10 +160,116 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     s.update_audio();
 }
 
-/// The bridge's staged pre-warm hook: incrementally uploads the upcoming scene's textures,
-/// meshes and pipelines under a bounded per-frame [`WarmBudget`] before a seam crossing.
+/// Maximum frames spent warming a single scene before moving on so loading never stalls.
+const MAX_WARM_FRAMES_PER_SCENE: u32 = 120;
+
+/// Upfront GPU pre-warming queue covering every loaded zone, every link, and every active
+/// [`crate::look::warm_post_configs`] post-processing pipeline.
+///
+/// Warms non-starting zones and links first and finishes with `Part::Zone(0)` (Observatory)
+/// LAST so Observatory's textures and geometry batches are 100% hot when play begins.
+#[derive(Clone, Debug)]
+pub struct WarmQueue {
+    parts: Vec<Part>,
+    index: usize,
+    frames_on_current: u32,
+    post_index: usize,
+    warm_other_textures: bool,
+}
+
+impl WarmQueue {
+    /// Builds a warming queue for every loaded part in `world`, putting Observatory (`Zone(0)`)
+    /// last so it remains hot in VRAM when play starts.
+    pub fn for_world(world: &World, warm_other_textures: bool) -> Self {
+        let mut parts = Vec::new();
+        for i in 1..world.zones.len() {
+            if world.zone(i).is_some() {
+                parts.push(Part::Zone(i));
+            }
+        }
+        for i in 0..world.links.len() {
+            if world.link(i).is_some() {
+                parts.push(Part::Link(i));
+            }
+        }
+        if world.zone(0).is_some() {
+            parts.push(Part::Zone(0));
+        }
+        Self {
+            parts,
+            index: 0,
+            frames_on_current: 0,
+            post_index: 0,
+            warm_other_textures,
+        }
+    }
+
+    /// The scene currently being warmed, or `None` once every scene and PostFX config is warm.
+    pub fn current(&self) -> Option<Part> {
+        self.parts.get(self.index).copied()
+    }
+
+    /// Whether every queued scene and PostFX pipeline has finished warming.
+    pub fn is_complete(&self) -> bool {
+        self.index >= self.parts.len()
+    }
+
+    /// Runs one bounded pre-warm step on `frame`. Returns `true` once the whole queue finishes.
+    pub fn step(&mut self, world: &World, frame: &mut RelicFrame<'_>, budget: WarmBudget) -> bool {
+        let Some(part) = self.current() else {
+            return true;
+        };
+        let scene = match part {
+            Part::Zone(i) => world.zone(i).map(|z| &z.zone.scene),
+            Part::Link(i) => world.link(i).map(|l| &l.link.scene),
+        };
+        let Some(scene) = scene else {
+            self.index += 1;
+            self.frames_on_current = 0;
+            return self.is_complete();
+        };
+
+        let post_configs = look::warm_post_configs();
+        if self.post_index < post_configs.len() {
+            frame
+                .pool_mut()
+                .set_slot_post_processing(VIEWPORT_SLOT, Some(post_configs[self.post_index]));
+        }
+
+        let mut step_budget = budget;
+        if !self.warm_other_textures && part != Part::Zone(0) {
+            step_budget.max_textures = 0;
+        }
+        let progress = frame.warm_scene(VIEWPORT_SLOT, scene, step_budget);
+        self.frames_on_current = self.frames_on_current.saturating_add(1);
+
+        if progress.complete || self.frames_on_current >= MAX_WARM_FRAMES_PER_SCENE {
+            if self.post_index + 1 < post_configs.len() {
+                self.post_index += 1;
+                self.frames_on_current = 0;
+            } else {
+                self.index += 1;
+                self.frames_on_current = 0;
+            }
+            if self.is_complete() {
+                frame
+                    .pool_mut()
+                    .set_slot_post_processing(VIEWPORT_SLOT, Some(look::base()));
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// The bridge's staged pre-warm hook: drains the upfront [`WarmQueue`] (all zones, links and
+/// PostFX pipelines) on desktop startup, then keeps the upcoming scene hot ahead of seam
+/// crossings.
 pub fn prewarm_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     if rune::is_headless() || s.overlays.paused || !s.draw_scene {
+        return;
+    }
+    if s.step_upfront_warm(frame) {
         return;
     }
     let Some(scene) = upcoming_scene(s.game()) else {

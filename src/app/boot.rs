@@ -15,8 +15,8 @@ use relic::prelude::WarmBudget;
 use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};
 use rune::{App, AppSpec, Cx, El, KeyEvent, Live, Mods, Tx, el};
 
-use crate::app::shell::{self, Host, Shell, VIEWPORT_SLOT};
-use crate::app::window::{self, FONTS, ParkCompositor, WINDOW_SIZE};
+use crate::app::shell::{self, Host, Shell};
+use crate::app::window::{self, FONTS, ParkCompositor, WINDOW_SIZE, WarmQueue};
 use crate::audio::{Bank, BankLoader};
 use crate::bake::BakeQuality;
 use crate::files::Files;
@@ -27,10 +27,15 @@ use crate::world::{Builder, LoadOptions, Part, World};
 
 /// Seconds the loading screen takes to fade off the title.
 const CURTAIN_SECONDS: f32 = 1.4;
-/// Sounds decoded per loading frame so the browser UI stays responsive during FLAC decoding.
+/// Sounds decoded per loading frame so the browser UI stays responsive during FLAC/Ogg decoding.
 const SOUNDS_PER_FRAME: usize = 3;
-/// Upper bound on pre-warm frames for the starting zone behind the loading screen.
-const MAX_WARM_FRAMES: u32 = 24;
+/// Generous per-frame GPU pre-warm budget while behind the loading screen so all 8 scenes and
+/// PostFX pipelines compile up front without blocking browser UI responsiveness.
+const LOADING_WARM_BUDGET: WarmBudget = WarmBudget {
+    max_textures: 8,
+    max_meshes: 24,
+    max_pipelines: 6,
+};
 
 /// Where loading has got to.
 enum Stage {
@@ -46,13 +51,13 @@ enum Stage {
         world: Box<World>,
         loader: BankLoader,
     },
-    /// Zone 0 (the observatory) uploads its GPU textures, meshes and pipelines under a bounded
-    /// [`WarmBudget`] behind the loading screen so frame 1 opens without a hitch.
+    /// Every zone, link and PostFX pipeline compiles & uploads under [`LOADING_WARM_BUDGET`]
+    /// behind the loading screen (finishing with Observatory last) so gameplay has zero
+    /// first-visit shader stutters.
     Warm {
         world: Box<World>,
         bank: Bank,
-        frames: u32,
-        ready: bool,
+        queue: WarmQueue,
     },
     /// Everything is ready.
     Done(Box<World>, Bank),
@@ -137,22 +142,13 @@ impl Loading {
         self.stage = self.advance(stage);
     }
 
-    /// Incrementally pre-warms the starting scene (zone 0) on the GPU while [`Stage::Warm`]
-    /// is active behind the loading screen.
+    /// Incrementally pre-warms every zone, link and PostFX pipeline on the GPU while
+    /// [`Stage::Warm`] is active behind the loading screen.
     fn warm_initial_scene(&mut self, frame: &mut RelicFrame<'_>) {
-        if let Stage::Warm { world, ready, .. } = &mut self.stage
-            && !*ready
+        if let Stage::Warm { world, queue, .. } = &mut self.stage
+            && !queue.is_complete()
         {
-            match world.zone(0) {
-                Some(zone) => {
-                    let progress =
-                        frame.warm_scene(VIEWPORT_SLOT, &zone.zone.scene, WarmBudget::default());
-                    if progress.complete {
-                        *ready = true;
-                    }
-                }
-                None => *ready = true,
-            }
+            queue.step(world, frame, LOADING_WARM_BUDGET);
         }
     }
 
@@ -218,13 +214,12 @@ impl Loading {
                             self.status = "Ready".to_owned();
                             Stage::Done(world, bank)
                         } else {
-                            self.status = "Warming the observatory".to_owned();
-                            Stage::Warm {
-                                world,
-                                bank,
-                                frames: 0,
-                                ready: false,
-                            }
+                            let queue =
+                                WarmQueue::for_world(&world, self.start.max_texels.is_none());
+                            self.status = queue
+                                .current()
+                                .map_or_else(|| "Ready".to_owned(), |p| format!("Warming {}", scene_title(p)));
+                            Stage::Warm { world, bank, queue }
                         }
                     }
                     Ok(false) => {
@@ -235,23 +230,13 @@ impl Loading {
                     Err(e) => Stage::Failed(format!("sound: {e}")),
                 }
             }
-            Stage::Warm {
-                world,
-                bank,
-                frames,
-                ready,
-            } => {
-                let next_frames = frames.saturating_add(1);
-                if ready || next_frames >= MAX_WARM_FRAMES {
+            Stage::Warm { world, bank, queue } => {
+                if let Some(part) = queue.current() {
+                    self.status = format!("Warming {}", scene_title(part));
+                    Stage::Warm { world, bank, queue }
+                } else {
                     self.status = "Ready".to_owned();
                     Stage::Done(world, bank)
-                } else {
-                    Stage::Warm {
-                        world,
-                        bank,
-                        frames: next_frames,
-                        ready,
-                    }
                 }
             }
             other => other,
@@ -366,11 +351,12 @@ fn start_if_ready(park: &mut Park) {
         return;
     };
     let loaded = (loading.progress.total, loading.scenes.1);
-    let shell = Shell::play(game.with_title(), start.pixel_budget, None)
+    let mut shell = Shell::play(game.with_title(), start.pixel_budget, None)
         .with_sound_on_gesture(bank, start.mute)
         .with_pad(crate::app::pad::Pad::open())
         .with_quality(Quality::chosen(start.quality).with_temporal(start.taa))
         .with_home_hint(start.home_hint);
+    shell.mark_warmed();
     *park = Park::Playing {
         shell: Box::new(shell),
         curtain: Live::new(1.0),
