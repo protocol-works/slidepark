@@ -386,7 +386,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
                 .with_max_distance(34.0)
                 .with_steps(24)
                 .with_temporal(true)
-                .with_anisotropy(0.0),
+                .with_anisotropy(0.0)
+                .with_bounds([-HW, 0.0, Z_STAGE_BACK], [HW, CEIL, Z_BACK]),
         );
 
     let projection = Projection {

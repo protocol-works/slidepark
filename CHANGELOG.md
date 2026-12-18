@@ -79,6 +79,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `a0dde9d` (PR #113 Wave 6: motion-bounded planar reflector & water caching,
+  stained-glass volumetric gobo beams + room-AABB `with_bounds` clipping, analytic Snell water
+  refraction + underwater TIR, and parallel native pipeline pre-compilation):
+  - Enabled motion-bounded planar reflection caching (`with_cache_motion_threshold(0.015, 0.008)` +
+    `with_redraw_interval(2)`) on Greenhouse's flooded floor (`src/zones/greenhouse/water.rs`),
+    dropping Greenhouse playthrough peak from `362` draws / `1.43M` tris to `203` draws / `0.76M`
+    tris (`-44%` draws, `-47%` triangles) with zero reflection artifacts.
+  - Wired room-AABB `.with_bounds(min, max)` onto Greenhouse, Cinema, and Depot `LightShaftConfig`
+    so volumetric shafts stop cleanly at building walls/windows and skip outside empty-space steps.
 - Updated Relic to `4935df9` (PR #112 Wave 5: 13–15× faster CPU frustum cull, static
   auto-instancing, 2–3× faster `ssao:blur`, opt-in `SHADER_F16` post-FX shaders, and engine-wide
   SSAO/SSR/light-shafts temporal stability fixes):

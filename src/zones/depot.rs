@@ -514,7 +514,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
                     .with_steps(24)
                     .with_temporal(true)
                     .with_anisotropy(0.3)
-                    .with_sky_mask(true),
+                    .with_sky_mask(true)
+                    .with_bounds([-HALF_W, -0.5, -HALF_L], [HALF_W, RIDGE, HALF_L]),
             )
             .with_bloom(
                 BloomConfig::default()

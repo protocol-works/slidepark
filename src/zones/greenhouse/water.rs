@@ -34,6 +34,8 @@ fn surface() -> WaterSurface {
         .with_planar_reflection(true)
         .with_resolution_scale(0.75)
         .with_max_draw_distance(32.0)
+        .with_cache_motion_threshold(0.015, 0.008)
+        .with_redraw_interval(2)
         .with_caustics(0.14)
         .with_shoreline_foam(0.04)
 }
