@@ -457,6 +457,7 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
     spec.poll = Some(poll);
     let relic = RelicCompositor::with_config(
         RelicConfig::web()
+            .with_hdr_compact(true)
             .post_processing(Some(look::base()))
             .on_prewarm(|park: &mut Park, frame| match park {
                 Park::Loading(loading) => loading.warm_initial_scene(frame),

@@ -67,14 +67,15 @@ pub fn with_shafts(post: PostProcessConfig, intensity: f32, density: f32) -> Pos
     )
 }
 
-/// Adds screen-space reflections for wet floors and still water. Receivers ignore roughness and
-/// normal maps (an engine limit), so keep it for surfaces that are smooth all over.
+/// Adds roughness- and normal-map-aware stochastic temporal screen-space reflections for wet
+/// floors, puddles and damp masonry.
 pub fn with_wet_reflections(post: PostProcessConfig, intensity: f32) -> PostProcessConfig {
     post.with_ssr(
         SsrConfig::new()
             .with_intensity(intensity)
             .with_max_distance(12.0)
-            .with_max_roughness(0.45),
+            .with_max_roughness(0.38)
+            .with_temporal(true),
     )
 }
 

@@ -353,12 +353,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(-1.0, 0.0, -2.4),
         ),
     ];
-    zone.post = look::base().with_exposure(1.45).with_bloom(
-        // The sun in the slit flares; nothing else in the room is that bright.
-        BloomConfig::default()
-            .with_threshold(1.6)
-            .with_knee(0.6)
-            .with_intensity(0.55),
+    zone.post = look::with_wet_reflections(
+        look::base().with_exposure(1.45).with_bloom(
+            // The sun in the slit flares; nothing else in the room is that bright.
+            BloomConfig::default()
+                .with_threshold(1.6)
+                .with_knee(0.6)
+                .with_intensity(0.55),
+        ),
+        0.35,
     );
     zone.bake = BakeSpec::default()
         .with_texels_per_unit(20.0)

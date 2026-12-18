@@ -191,7 +191,8 @@ pub(super) fn atlas(
         .with_albedo_map(id)
         .with_alpha_cutoff(CUTOFF)
         .with_cutout_mip_coverage(true)
-        .with_translucency(through, LEAF_GLOW);
+        .with_translucency(through, LEAF_GLOW)
+        .with_wind_sway(0.65);
     material.rim = 0.0;
     if glow > 0.0 {
         material = material.with_emissive_map(id).with_emissive(glow);

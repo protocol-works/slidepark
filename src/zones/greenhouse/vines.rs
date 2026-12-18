@@ -129,6 +129,7 @@ impl Vines {
             .with_alpha_cutoff(0.4)
             .with_alpha_to_coverage(true)
             .with_translucency(0.45, super::flora::LEAF_GLOW)
+            .with_wind_sway(0.35)
             .with_roughness(0.6)
             .with_emissive_map(map)
             .with_emissive(0.1)

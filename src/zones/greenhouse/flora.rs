@@ -399,6 +399,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 .with_alpha_to_coverage(true)
                 .with_cutout_mip_coverage(true)
                 .with_translucency(glow, LEAF_GLOW)
+                .with_wind_sway(0.55)
                 .with_roughness(0.62))
         };
     let upright = cards(2, 0.0, 1.0, 0.72, (0.0, 1.0));

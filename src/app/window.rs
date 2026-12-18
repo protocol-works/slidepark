@@ -298,6 +298,7 @@ pub fn app(shell: Shell) -> App<Shell> {
     spec.poll = Some(shell::poll);
     let relic = RelicCompositor::with_config(
         RelicConfig::new()
+            .with_hdr_compact(true)
             .post_processing(Some(look::base()))
             .on_prewarm(prewarm_scene)
             .on_frame(draw_scene),

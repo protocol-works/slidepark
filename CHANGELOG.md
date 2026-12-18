@@ -79,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `0f14a0f` (PR #107 & #108: opt-in `foliage-wind` GPU vertex sway, opt-in
+  `water-caustics` underwater caustics & shoreline foam, `RelicConfig::with_hdr_compact(true)`,
+  granular WASM features, and roughness-/normal-map-aware stochastic Hi-Z temporal SSR):
+  - Enabled `foliage-wind` across Greenhouse ferns/shrubs/vines and outdoor hillside foliage (0%
+    CPU cost), `water-caustics` + shoreline foam on Greenhouse's flooded floor,
+    `RelicConfig::with_hdr_compact(true)` in both desktop and browser Rune apps, and stochastic
+    temporal SSR (`look::with_wet_reflections`) on Observatory and Depot wet floors/puddles.
 - Updated Relic to `ce0501b` (PR #105: XeGTAO depth-mip SSAO & specialized tonemap/composite
   speedups, temporal half-res light shafts, planar reflection `with_max_draw_distance`, compact
   `Rg11b10Ufloat` HDR, octahedral PCSS point shadows, opt-in `wide-lines` / `postfx-cinematic`):

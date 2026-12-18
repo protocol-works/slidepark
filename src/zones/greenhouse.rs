@@ -209,6 +209,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         ..
     } = gh;
 
+    let scene = scene.with_wind(
+        WindConfig::new()
+            .with_strength(0.06)
+            .with_gust_speed(1.4)
+            .with_gust_frequency(0.35)
+            .with_turbulence(0.45),
+    );
     let spawn = Pose::facing(Vec3::new(2.2, 0.0, 12.0), Vec3::new(0.0, 0.0, 0.0));
     let exit = Exit::new(slide.exit_mouth, Vec3::NEG_Z, shell::PLATFORM_Y);
     let mut zone = Zone::new(scene, spawn, exit);

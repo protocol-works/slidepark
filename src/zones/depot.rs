@@ -503,24 +503,27 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         8.0,
     ));
 
-    zone.post = look::base()
-        .with_exposure(1.32)
-        .with_light_shafts(
-            LightShaftConfig::new()
-                .with_intensity(0.44)
-                .with_density(0.02)
-                .with_max_distance(26.0)
-                .with_steps(24)
-                .with_temporal(true)
-                .with_anisotropy(0.3)
-                .with_sky_mask(true),
-        )
-        .with_bloom(
-            BloomConfig::default()
-                .with_threshold(1.0)
-                .with_knee(0.6)
-                .with_intensity(0.22),
-        );
+    zone.post = look::with_wet_reflections(
+        look::base()
+            .with_exposure(1.32)
+            .with_light_shafts(
+                LightShaftConfig::new()
+                    .with_intensity(0.44)
+                    .with_density(0.02)
+                    .with_max_distance(26.0)
+                    .with_steps(24)
+                    .with_temporal(true)
+                    .with_anisotropy(0.3)
+                    .with_sky_mask(true),
+            )
+            .with_bloom(
+                BloomConfig::default()
+                    .with_threshold(1.0)
+                    .with_knee(0.6)
+                    .with_intensity(0.22),
+            ),
+        0.35,
+    );
     zone.bake = BakeSpec::default().with_texels_per_unit(9.0).with_volume(
         Vec3::new(-HALF_W + 0.4, 0.3, -HALF_L + 0.4),
         Vec3::new(HALF_W - 0.4, EAVES + 2.4, HALF_L - 0.4),

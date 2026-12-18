@@ -126,7 +126,14 @@ pub(super) fn hillside_scene(
     flora::add_flora(&mut scene, ctx, clear, hour)?;
     meadow::add_meadow(&mut scene, ctx, clear, hour)?;
     props::add_props(&mut scene, ctx, clear)?;
-    Ok(scene)
+    Ok(scene.with_wind(
+        WindConfig::new()
+            .with_direction(Vec3::new(0.85, 0.0, 0.52))
+            .with_strength(0.14)
+            .with_gust_speed(2.8)
+            .with_gust_frequency(0.22)
+            .with_turbulence(0.55),
+    ))
 }
 
 /// Drops temporary CPU caches retained across link builds once loading finishes.
