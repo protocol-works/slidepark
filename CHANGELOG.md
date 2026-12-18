@@ -79,6 +79,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `4935df9` (PR #112 Wave 5: 13–15× faster CPU frustum cull, static
+  auto-instancing, 2–3× faster `ssao:blur`, opt-in `SHADER_F16` post-FX shaders, and engine-wide
+  SSAO/SSR/light-shafts temporal stability fixes):
+  - Enabled adapter-masked `with_shader_f16(true)` on `RelicConfig` (`src/app/boot.rs`,
+    `src/app/window.rs`) and `GpuContextOptions` (`src/render.rs`) with graceful `f32` fallback on
+    non-`f16` adapters.
 - Updated Relic to `f2f93a0` (PR #109 & #110: 4-mip linear-depth VBGI 2.41× faster, motion-gated
   unrolled TAA resolve 2.21× faster, zero-blit-ping-pong Bloom 2.22× faster, opt-in
   `volumetric-clouds` and stereo XR primitives).

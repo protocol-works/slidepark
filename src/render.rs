@@ -304,8 +304,11 @@ pub struct Headless {
 impl Headless {
     /// Creates the device, drawing with `rendering`. Fails when the machine has no usable GPU.
     pub fn new(width: u32, height: u32, rendering: Rendering) -> BuildResult<Self> {
-        let gpu =
-            GpuContext::headless_with(GpuContextOptions::default().with_hdr_compact(true))?;
+        let gpu = GpuContext::headless_with(
+            GpuContextOptions::default()
+                .with_hdr_compact(true)
+                .with_shader_f16(true),
+        )?;
         Ok(Self {
             gpu,
             renderer: FrameRenderer::new(rendering),
