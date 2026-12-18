@@ -25,6 +25,14 @@ pub const MAX_SENSITIVITY: f32 = 2.50;
 /// Render-scale choices offered in the Settings Overlay.
 pub const RENDER_SCALES: [f32; 4] = [0.50, 0.67, 0.85, 1.00];
 
+const LEFT_COL_W: f32 = 352.0;
+const RIGHT_COL_W: f32 = 313.0;
+const COL_GAP: f32 = 22.0;
+const DIVIDER_W: f32 = 1.0;
+
+/// Exact width of [`settings_body`], used by the pause panel to keep left and right padding equal.
+pub const SETTINGS_BODY_W: f32 = LEFT_COL_W + COL_GAP + DIVIDER_W + COL_GAP + RIGHT_COL_W;
+
 /// Active tab inside the pause / settings overlay.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PauseTab {
@@ -523,7 +531,7 @@ pub fn settings_body<H: Host>(
     let fx_row_3 = lamp_toggle::<H>(
         "set-grain",
         "Film Grain & Vignette",
-        352.0,
+        LEFT_COL_W,
         row_h,
         settings.grain_vignette,
         |h: &mut H| {
@@ -540,7 +548,7 @@ pub fn settings_body<H: Host>(
         "Field of View",
         format!("{:.0}°", settings.fov_deg),
         (settings.fov_deg - MIN_FOV_DEG) / (MAX_FOV_DEG - MIN_FOV_DEG),
-        352.0,
+        LEFT_COL_W,
         row_h,
         |h: &mut H| {
             if let Some(s) = h.shell_mut() {
@@ -569,7 +577,7 @@ pub fn settings_body<H: Host>(
     }
 
     let graphics_col = col()
-        .w(352.0)
+        .w(LEFT_COL_W)
         .gap(gap_y)
         .child(section_header(
             "GRAPHICS",
@@ -595,7 +603,7 @@ pub fn settings_body<H: Host>(
         "Mouse Sensitivity",
         format!("{:.2}×", settings.mouse_sensitivity),
         (settings.mouse_sensitivity - MIN_SENSITIVITY) / (MAX_SENSITIVITY - MIN_SENSITIVITY),
-        312.0,
+        RIGHT_COL_W,
         row_h,
         |h: &mut H| {
             if let Some(s) = h.shell_mut() {
@@ -615,7 +623,7 @@ pub fn settings_body<H: Host>(
         "Master Volume",
         format!("{:.0}%", settings.volume * 100.0),
         settings.volume,
-        312.0,
+        RIGHT_COL_W,
         row_h,
         |h: &mut H| {
             if let Some(s) = h.shell_mut() {
@@ -632,7 +640,7 @@ pub fn settings_body<H: Host>(
     let invert_btn = lamp_toggle::<H>(
         "set-invert-y",
         "Invert Y-Axis",
-        312.0,
+        RIGHT_COL_W,
         row_h,
         settings.invert_y,
         |h: &mut H| {
@@ -645,7 +653,7 @@ pub fn settings_body<H: Host>(
     let mute_btn = lamp_toggle::<H>(
         "set-mute",
         if settings.muted { "Audio Muted (M)" } else { "Audio Enabled (M)" },
-        312.0,
+        RIGHT_COL_W,
         row_h,
         !settings.muted,
         |h: &mut H| {
@@ -658,7 +666,7 @@ pub fn settings_body<H: Host>(
     let stats_btn = lamp_toggle::<H>(
         "set-stats",
         "Perf Overlay / Timings (F1)",
-        312.0,
+        RIGHT_COL_W,
         row_h,
         settings.stats,
         |h: &mut H| {
@@ -671,7 +679,7 @@ pub fn settings_body<H: Host>(
     let reset_btn = pill_button::<H>(
         "set-reset",
         "Reset Defaults",
-        312.0,
+        RIGHT_COL_W,
         row_h,
         false,
         false,
@@ -683,7 +691,7 @@ pub fn settings_body<H: Host>(
     );
 
     let controls_audio_col = col()
-        .w(312.0)
+        .w(RIGHT_COL_W)
         .gap(right_gap)
         .child(section_header("CONTROLS", ""))
         .child(sens_slider)
@@ -699,9 +707,10 @@ pub fn settings_body<H: Host>(
         .child(reset_btn);
 
     row()
-        .gap(22.0)
+        .w(SETTINGS_BODY_W)
+        .gap(COL_GAP)
         .child(graphics_col)
-        .child(el().w(1.0).h_full().fill(brass(0.3)))
+        .child(el().w(DIVIDER_W).h_full().fill(brass(0.3)))
         .child(controls_audio_col)
 }
 

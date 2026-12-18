@@ -7,7 +7,7 @@ use crate::hud::theme::{DRIFT, GLIDE, GLIDE_EXIT, SETTLE, SETTLE_EXIT};
 use crate::app::shell::Host;
 use crate::hud::Layout;
 use crate::hud::model::{Device, HudLive, QualityView, SettingsView};
-use crate::hud::settings::{PauseTab, settings_body};
+use crate::hud::settings::{PauseTab, SETTINGS_BODY_W, settings_body};
 use crate::hud::theme::{
     Halo, body, brass, cap, cream, enamel, ink, label, plate_shadow, rule, sign, verdigris,
 };
@@ -298,7 +298,7 @@ pub fn pause<H: Host>(
     let rule_line = || el().h(1.0).fill(brass(0.3));
     let content = match settings.tab {
         PauseTab::Settings => settings_body::<H>(quality, settings, touch, layout),
-        PauseTab::Controls => row().justify_center().child(controls),
+        PauseTab::Controls => row().w_full().justify_center().child(controls),
     };
     let mut foot = col().gap(if compact { 6.0 } else { 10.0 }).child(buttons);
     if !touch {
@@ -315,8 +315,11 @@ pub fn pause<H: Host>(
                 ),
         );
     }
+    let pad = if compact { 12.0 } else { 24.0 };
+    let panel_w = SETTINGS_BODY_W + pad * 2.0 + 2.0;
     let body = col()
-        .padding(if compact { 12.0 } else { 20.0 })
+        .w_full()
+        .padding(pad)
         .gap(if compact { 8.0 } else { 14.0 })
         .child(heading)
         .child(rule_line())
@@ -325,7 +328,7 @@ pub fn pause<H: Host>(
         .child(foot);
     let panel = col()
         .key("pause-panel")
-        .w(728.0)
+        .w(panel_w)
         .radius(4.0)
         .fill(enamel(0.92))
         .border(1.0, brass(0.55))
