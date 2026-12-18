@@ -38,6 +38,8 @@ fn surface() -> WaterSurface {
         .with_redraw_interval(2)
         .with_caustics(0.14)
         .with_shoreline_foam(0.04)
+        .with_ripples_sim(true)
+        .with_ripple_damping(0.986)
 }
 
 /// Builds the water.

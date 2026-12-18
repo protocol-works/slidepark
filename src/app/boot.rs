@@ -446,6 +446,7 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
             .features(relic::render::GPU_TIMING_FEATURES)
             .with_hdr_compact(true)
             .with_shader_f16(true)
+            .with_subgroups(true)
             .post_processing(Some(look::base()))
             .on_prewarm(|park: &mut Park, frame| match park {
                 Park::Loading(loading) => loading.warm_initial_scene(frame),

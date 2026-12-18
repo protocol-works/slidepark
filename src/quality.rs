@@ -61,6 +61,7 @@ impl QualityPreset {
                 max_texture_dim: Some(1024),
                 msaa: false,
                 bloom: false,
+                lens_flare: false,
                 ssao: false,
                 ssao_quarter_res: false,
                 vbgi: false,
@@ -75,6 +76,7 @@ impl QualityPreset {
                 max_texture_dim: None,
                 msaa: false,
                 bloom: true,
+                lens_flare: false,
                 ssao: true,
                 ssao_quarter_res: true,
                 vbgi: false,
@@ -89,6 +91,7 @@ impl QualityPreset {
                 max_texture_dim: None,
                 msaa: true,
                 bloom: true,
+                lens_flare: true,
                 ssao: true,
                 ssao_quarter_res: false,
                 vbgi: true,
@@ -120,6 +123,8 @@ pub struct QualitySettings {
     pub msaa: bool,
     /// Bloom around bright light.
     pub bloom: bool,
+    /// Subtle golden-hour anamorphic lens flare and chromatic ghosts.
+    pub lens_flare: bool,
     /// Screen-space ambient occlusion.
     pub ssao: bool,
     /// Run SSAO at quarter resolution (with temporal reprojection) on lower presets.
@@ -154,6 +159,7 @@ impl QualitySettings {
     /// `post` with the effects these settings switch off removed.
     pub fn mask(&self, mut post: PostProcessConfig) -> PostProcessConfig {
         post.bloom.enabled &= self.bloom;
+        post.lens_flare.enabled &= self.lens_flare;
         post.ssao.enabled &= self.ssao;
         post.ssao.quarter_res |= self.ssao_quarter_res;
         post.ssao.vbgi &= self.vbgi;

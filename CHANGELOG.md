@@ -79,6 +79,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `ddbb412` (PR #115 Wave 7: mixed-precision `f16` PBR + adapter-masked
+  `subgroups` scalarized light loop + automatic `CoatedSurface` specialization, opt-in
+  `water-ripples` 2D shallow-water sim, opt-in `grass-blades`, and opt-in `lens-flare`):
+  - Enabled adapter-masked `.with_subgroups(true)` alongside `.with_hdr_compact(true)` and
+    `.with_shader_f16(true)` in `src/app/boot.rs`, `src/app/window.rs`, and `src/render.rs`.
+  - Enabled `water-ripples` on Greenhouse's flooded floor (`src/zones/greenhouse/water.rs`,
+    `src/zones/greenhouse.rs`) with deterministic ceiling condensation drips into the nave.
+  - Wired subtle golden-hour `lens-flare` (`LensFlareConfig`: intensity `0.055`, threshold `2.6`,
+    chromatic distortion `0.35`, anamorphic stretch `0.45`) in `src/look.rs`, active on `High`
+    quality and masked off on `Low` / `Balanced` presets (`src/quality.rs`).
 - Updated Relic to `a0dde9d` (PR #113 Wave 6: motion-bounded planar reflector & water caching,
   stained-glass volumetric gobo beams + room-AABB `with_bounds` clipping, analytic Snell water
   refraction + underwater TIR, and parallel native pipeline pre-compilation):

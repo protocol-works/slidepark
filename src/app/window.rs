@@ -418,6 +418,7 @@ pub fn app(shell: Shell) -> App<Shell> {
             .features(relic::render::GPU_TIMING_FEATURES)
             .with_hdr_compact(true)
             .with_shader_f16(true)
+            .with_subgroups(true)
             .post_processing(Some(look::base()))
             .on_prewarm(prewarm_scene)
             .on_frame(draw_scene),

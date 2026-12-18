@@ -307,7 +307,8 @@ impl Headless {
         let gpu = GpuContext::headless_with(
             GpuContextOptions::default()
                 .with_hdr_compact(true)
-                .with_shader_f16(true),
+                .with_shader_f16(true)
+                .with_subgroups(true),
         )?;
         Ok(Self {
             gpu,

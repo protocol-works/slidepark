@@ -21,6 +21,14 @@ pub fn base() -> PostProcessConfig {
                 .with_knee(0.5)
                 .with_intensity(0.16),
         )
+        .with_lens_flare(
+            LensFlareConfig::new()
+                .with_intensity(0.055)
+                .with_threshold(2.6)
+                .with_ghost_count(3)
+                .with_chromatic_distortion(0.35)
+                .with_anamorphic_stretch(0.45),
+        )
         .with_ssao(
             SsaoConfig::default()
                 .with_radius(0.5)

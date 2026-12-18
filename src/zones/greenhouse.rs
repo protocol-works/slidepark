@@ -304,6 +304,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut froth_node: Option<NodeId> = None;
     let mut wet_targets: [Option<NodeId>; 6] = [None; 6];
     let mut wet_start: Option<f32> = None;
+    let mut next_drip_step: u32 = 0;
     zone.animate = Some(Box::new(move |scene: &mut Scene, time: f32| {
         if !cached {
             let mut slot = 0;
@@ -319,6 +320,19 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
                 }
             }
             cached = true;
+        }
+        // Gentle deterministic condensation drips from the ironwork into the flooded nave.
+        let step = (time / 0.65).floor().max(0.0) as u32;
+        if step >= next_drip_step {
+            next_drip_step = step.saturating_add(1);
+            let h1 = (step.wrapping_mul(2_654_435_761) as f32) / (u32::MAX as f32);
+            let h2 = (step
+                .wrapping_mul(2_246_822_519)
+                .wrapping_add(1_013_904_223) as f32)
+                / (u32::MAX as f32);
+            let x = -5.5 + h1 * 11.0;
+            let z = -11.0 + h2 * 22.0;
+            scene.push_water_ripple(WaterRippleImpulse::new([x, z], 0.24, -0.32));
         }
         let running =
             film_node.is_some_and(|id| scene.graph().node(id).is_some_and(|n| n.transform.visible));
