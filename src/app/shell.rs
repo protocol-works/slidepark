@@ -10,6 +10,7 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use relic::prelude::{Camera, RenderStats, Scene, Vec3};
+use relic::render::GpuTimings;
 use rune::{PointerButton, PointerMode, Tx};
 
 use crate::app::controls::Controls;
@@ -19,7 +20,11 @@ use crate::app::touch::TouchPad;
 use crate::audio::{Audio, Bank};
 use crate::game::{Game, shot_camera};
 use crate::hud::model::{
-    Device, HudLive, HudModel, MARKERS, ModelTracker, Overlays, QualityView, TargetLabel,
+    Device, GPU_PASS_ROWS, HudLive, HudModel, MARKERS, ModelTracker, Overlays, QualityView,
+    SettingsView, TargetLabel,
+};
+use crate::hud::settings::{
+    AaMode, MAX_FOV_DEG, MAX_SENSITIVITY, MIN_FOV_DEG, MIN_SENSITIVITY, PauseTab, UserSettings,
 };
 use crate::hud_state::{HudState, Phase, ZONE_COUNT};
 use crate::look;
@@ -127,6 +132,8 @@ pub struct Staged {
 pub struct Meter {
     /// Relic's statistics for the last 3D frame.
     pub render: RenderStats,
+    /// Latest per-pass GPU timings when `TIMESTAMP_QUERY` is supported and the F1 overlay is open.
+    pub gpu_timings: Option<GpuTimings>,
     /// Pixel size the 3D view was last rendered at.
     pub render_size: (u32, u32),
     /// Pixel size of the 3D view on screen, which TAA rebuilds while it upscales.
@@ -223,6 +230,10 @@ pub struct Shell {
     keep_awake: bool,
     /// Render quality: presets, the detected device and the governor.
     pub quality: Quality,
+    /// Live user graphics, control, and audio settings.
+    pub settings: UserSettings,
+    /// Active tab inside the pause / settings overlay.
+    pause_tab: PauseTab,
     /// The last frame drawn, to see cuts by.
     pub cut_watch: Cell<CutWatch>,
     /// Cached occlusion results for the scene markers and the exit pin.
@@ -278,7 +289,10 @@ impl Shell {
             && let Sound::Waiting { bank, muted } = std::mem::replace(&mut self.sound, Sound::Off)
         {
             self.sound = match Audio::open(bank, muted) {
-                Ok(audio) => Sound::On(Box::new(audio)),
+                Ok(mut audio) => {
+                    audio.set_volume(self.settings.volume);
+                    Sound::On(Box::new(audio))
+                }
                 Err(e) => {
                     eprintln!("no sound: {e}");
                     Sound::Off
@@ -326,6 +340,8 @@ impl Shell {
             touch_seeded: false,
             keep_awake: false,
             quality: Quality::default(),
+            settings: UserSettings::default(),
+            pause_tab: PauseTab::Settings,
             cut_watch: Cell::new(CutWatch::default()),
             anchor_cache: [AnchorCache::default(); MARKERS + 1],
             accumulator: 0.0,
@@ -371,6 +387,7 @@ impl Shell {
 
     /// Picks a render quality preset, or automatic for `None`, from the pause panel.
     pub fn choose_quality(&mut self, preset: Option<QualityPreset>) {
+        self.settings.reset_graphics_overrides();
         self.quality.choose(preset);
     }
 
@@ -382,7 +399,117 @@ impl Shell {
 
     /// Sets how edges are smoothed, from the pause panel's switches.
     pub fn set_temporal(&mut self, temporal: TemporalAa) {
+        self.settings.aa = None;
         self.quality.set_temporal(temporal);
+    }
+
+    /// Switches the active tab inside the pause / settings overlay.
+    pub fn set_pause_tab(&mut self, tab: PauseTab) {
+        self.pause_tab = tab;
+    }
+
+    /// Opens the Settings overlay directly (or closes pause if already open on Settings).
+    pub fn toggle_settings(&mut self) {
+        if self.overlays.paused && self.pause_tab == PauseTab::Settings {
+            self.overlays.paused = false;
+        } else {
+            self.pause_tab = PauseTab::Settings;
+            self.overlays.paused = true;
+            self.let_go();
+        }
+    }
+
+    /// Selects an explicit anti-aliasing mode (`Off` / `FXAA` / `SMAA` / `TAA`).
+    pub fn set_aa_mode(&mut self, mode: AaMode) {
+        self.settings.aa = Some(mode);
+        match mode {
+            AaMode::Taa if !self.temporal().taa() => self.quality.set_temporal(TemporalAa::Native),
+            AaMode::Off | AaMode::Fxaa | AaMode::Smaa if self.temporal().taa() => {
+                self.quality.set_temporal(TemporalAa::Off);
+            }
+            _ => {}
+        }
+    }
+
+    /// Sets an explicit render-scale override (`0.50..=1.00`).
+    pub fn set_render_scale(&mut self, scale: f32) {
+        self.settings.render_scale = Some(scale.clamp(0.5, 1.0));
+    }
+
+    /// Toggles SSAO / VBGI.
+    pub fn toggle_ssao_vbgi(&mut self) {
+        let on = self.settings.effective_ssao_vbgi(self.quality.settings());
+        self.settings.ssao_vbgi = Some(!on);
+    }
+
+    /// Toggles wet-floor screen-space reflections.
+    pub fn toggle_ssr(&mut self) {
+        let on = self.settings.effective_ssr(self.quality.settings());
+        self.settings.ssr = Some(!on);
+    }
+
+    /// Toggles volumetric light shafts.
+    pub fn toggle_light_shafts(&mut self) {
+        let on = self
+            .settings
+            .effective_light_shafts(self.quality.settings());
+        self.settings.light_shafts = Some(!on);
+    }
+
+    /// Toggles HDR bloom.
+    pub fn toggle_bloom(&mut self) {
+        let on = self.settings.effective_bloom(self.quality.settings());
+        self.settings.bloom = Some(!on);
+    }
+
+    /// Toggles film grain and lens vignette.
+    pub fn toggle_grain_vignette(&mut self) {
+        self.settings.grain_vignette = !self.settings.grain_vignette;
+    }
+
+    /// Adjusts vertical field of view in degrees within `60..=100`.
+    pub fn adjust_fov(&mut self, delta: f32) {
+        self.settings.fov_deg = (self.settings.fov_deg + delta)
+            .round()
+            .clamp(MIN_FOV_DEG, MAX_FOV_DEG);
+    }
+
+    /// Adjusts mouse sensitivity multiplier within `0.25..=2.50`.
+    pub fn adjust_mouse_sensitivity(&mut self, delta: f32) {
+        let next = ((self.settings.mouse_sensitivity + delta) * 20.0).round() / 20.0;
+        self.settings.mouse_sensitivity = next.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY);
+    }
+
+    /// Toggles inverted vertical mouse look.
+    pub fn toggle_invert_y(&mut self) {
+        self.settings.invert_y = !self.settings.invert_y;
+    }
+
+    /// Adjusts master audio volume within `0.0..=1.0`.
+    pub fn adjust_volume(&mut self, delta: f32) {
+        let next = ((self.settings.volume + delta) * 20.0).round() / 20.0;
+        self.settings.volume = next.clamp(0.0, 1.0);
+        if let Sound::On(audio) = &mut self.sound {
+            audio.set_volume(self.settings.volume);
+        }
+    }
+
+    /// Whether audio output is currently muted.
+    pub fn is_muted(&self) -> bool {
+        match &self.sound {
+            Sound::On(audio) => audio.muted(),
+            Sound::Waiting { muted, .. } => *muted,
+            Sound::Off => false,
+        }
+    }
+
+    /// Resets all graphics, control, and audio settings to their defaults.
+    pub fn reset_settings(&mut self) {
+        self.settings = UserSettings::default();
+        self.quality.choose(None);
+        if let Sound::On(audio) = &mut self.sound {
+            audio.set_volume(1.0);
+        }
     }
 
     /// Closes the pause panel.
@@ -469,7 +596,19 @@ impl Shell {
                 cut: 0,
             });
         }
-        self.game().view(aspect)
+        let mut view = self.game().view(aspect)?;
+        if !self.game().in_title()
+            && let relic::prelude::Projection::Perspective { fov_y_rad, .. } =
+                &mut view.camera.projection
+        {
+            *fov_y_rad = self.settings.fov_deg.to_radians();
+        }
+        Some(view)
+    }
+
+    /// Stores the latest per-pass GPU timings (when timestamp queries are enabled).
+    pub fn set_gpu_timings(&mut self, timings: Option<GpuTimings>) {
+        self.meter.gpu_timings = timings;
     }
 
     /// Records a drawn 3D frame, rendered at `size` pixels for a view `view` pixels large.
@@ -582,6 +721,30 @@ impl Shell {
             };
             if quality != self.model.quality {
                 self.model.quality = quality;
+                changed = true;
+            }
+            let rendering = self
+                .quality
+                .rendering(self.meter.view_size, self.pixel_budget);
+            let q = rendering.settings;
+            let settings_view = SettingsView {
+                tab: self.pause_tab,
+                aa: self.settings.effective_aa(rendering.temporal),
+                render_scale: self.settings.effective_render_scale(&rendering),
+                ssao_vbgi: self.settings.effective_ssao_vbgi(&q),
+                ssr: self.settings.effective_ssr(&q),
+                light_shafts: self.settings.effective_light_shafts(&q),
+                bloom: self.settings.effective_bloom(&q),
+                grain_vignette: self.settings.grain_vignette,
+                fov_deg: self.settings.fov_deg,
+                mouse_sensitivity: self.settings.mouse_sensitivity,
+                invert_y: self.settings.invert_y,
+                muted: self.is_muted(),
+                volume: self.settings.volume,
+                stats: self.overlays.stats,
+            };
+            if settings_view != self.model.settings {
+                self.model.settings = settings_view;
                 changed = true;
             }
         }
@@ -707,6 +870,30 @@ impl Shell {
         ];
         for (slot, value) in self.live.stats.iter().zip(values) {
             slot.set(value);
+        }
+        match &self.meter.gpu_timings {
+            Some(timings) => {
+                self.live
+                    .gpu_total
+                    .set(format!("{:.2} ms", timings.total_ms()));
+                let passes = timings.passes();
+                for i in 0..GPU_PASS_ROWS {
+                    if let Some((name, ms)) = passes.get(i) {
+                        self.live.gpu_pass_names[i].set((*name).to_owned());
+                        self.live.gpu_pass_times[i].set(format!("{ms:.2} ms"));
+                    } else {
+                        self.live.gpu_pass_names[i].set(String::new());
+                        self.live.gpu_pass_times[i].set(String::new());
+                    }
+                }
+            }
+            None => {
+                self.live.gpu_total.set("unavailable".to_owned());
+                for i in 0..GPU_PASS_ROWS {
+                    self.live.gpu_pass_names[i].set(String::new());
+                    self.live.gpu_pass_times[i].set(String::new());
+                }
+            }
         }
     }
 }
@@ -836,7 +1023,8 @@ fn poll_inner(s: &mut Shell, now: f64, tx: &mut Tx) -> bool {
     s.game_mut().set_pointer_captured(held);
     if captured {
         let [dx, dy] = tx.take_raw_pointer_motion();
-        s.controls.look(dx, dy);
+        s.controls
+            .look_scaled(dx, dy, s.settings.mouse_sensitivity, s.settings.invert_y);
         if dx.abs() + dy.abs() > MOUSE_USE {
             s.overlays.device = Device::Keys;
         }

@@ -79,6 +79,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Upgraded the pause menu into a tabbed **Settings Overlay** (`Esc` or `,`) with live Graphics
+  controls (Quality preset, TAA/Upscaling, Anti-Aliasing `Off`/`FXAA`/`SMAA`/`TAA`, Render Scale
+  `50%`/`67%`/`85%`/`100%`, SSAO/VBGI, Wet Floor SSR, Light Shafts, Bloom, Film Grain & Vignette,
+  and Field of View `60°..=100°`) and Controls & Audio settings (Mouse Sensitivity, Invert Y-Axis,
+  Audio Mute, Master Volume, Performance Overlay / GPU Timings `F1`, and Reset Defaults).
+- Upgraded the `F1` Performance Overlay to request adapter-masked `TIMESTAMP_QUERY` via Relic's
+  `GPU_TIMING_FEATURES` and display live per-pass GPU timings (total + active passes) with zero
+  HUD rebuilds and graceful fallback when timestamp queries are unavailable.
 - Updated Relic to `0f14a0f` (PR #107 & #108: opt-in `foliage-wind` GPU vertex sway, opt-in
   `water-caustics` underwater caustics & shoreline foam, `RelicConfig::with_hdr_compact(true)`,
   granular WASM features, and roughness-/normal-map-aware stochastic Hi-Z temporal SSR):

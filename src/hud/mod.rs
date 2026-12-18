@@ -16,6 +16,7 @@ pub mod install;
 pub mod model;
 pub mod overlay;
 pub mod pins;
+pub mod settings;
 pub mod stats;
 pub mod strip;
 pub mod theme;
@@ -122,6 +123,7 @@ pub fn view<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         canvas = canvas.child(overlay::pause::<H>(
             model.overlays.device,
             &model.quality,
+            &model.settings,
             model.resume_captures,
             layout,
         ));

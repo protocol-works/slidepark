@@ -39,6 +39,12 @@ impl Shell {
                 }
                 shown
             }
+            Key::Text(ref text) if text == "," && self.in_control() => {
+                if !repeat {
+                    self.toggle_settings();
+                }
+                shown
+            }
             Key::Function(1) => {
                 if !repeat {
                     self.toggle_stats();

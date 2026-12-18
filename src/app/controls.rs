@@ -152,8 +152,15 @@ impl Controls {
 
     /// The mouse moved by `(dx, dy)` points while captured; right and down are positive.
     pub fn look(&mut self, dx: f32, dy: f32) {
-        self.pending.look_yaw -= dx * MOUSE_SENSITIVITY;
-        self.pending.look_pitch -= dy * MOUSE_SENSITIVITY;
+        self.look_scaled(dx, dy, 1.0, false);
+    }
+
+    /// Mouse look scaled by user `sensitivity` multiplier and optional `invert_y`.
+    pub fn look_scaled(&mut self, dx: f32, dy: f32, sensitivity: f32, invert_y: bool) {
+        let scale = MOUSE_SENSITIVITY * sensitivity.clamp(0.1, 4.0);
+        let y_sign = if invert_y { -1.0 } else { 1.0 };
+        self.pending.look_yaw -= dx * scale;
+        self.pending.look_pitch -= dy * scale * y_sign;
     }
 
     /// The left mouse button went down or up while the mouse was captured: it is a second E.

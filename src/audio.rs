@@ -72,4 +72,14 @@ impl Audio {
         let muted = !self.output.muted();
         self.output.set_muted(muted);
     }
+
+    /// Whether output is currently muted.
+    pub fn muted(&self) -> bool {
+        self.output.muted()
+    }
+
+    /// Sets master output volume in `0.0..=1.0`.
+    pub fn set_volume(&mut self, volume: f32) {
+        self.output.set_volume(volume);
+    }
 }

@@ -10,7 +10,7 @@ use relic::prelude::{PostProcessConfig, TextureBudget};
 use relic::wgpu;
 
 mod temporal;
-pub use temporal::{Rendering, TemporalAa, TemporalChoice};
+pub use temporal::{MOTION_FEEDBACK, Rendering, TemporalAa, TemporalChoice};
 
 /// A named set of [`QualitySettings`], from cheapest to the full look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

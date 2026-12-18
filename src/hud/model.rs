@@ -8,6 +8,7 @@
 use rune::{Live, LiveText};
 
 use crate::app::touch::TouchButton;
+use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud_state::{HudState, Phase, PuzzleProgress, ZONE_COUNT};
 use crate::quality::{QualityPreset, TemporalAa};
 
@@ -96,6 +97,60 @@ pub struct QualityView {
     pub upscaled_to: (u32, u32),
 }
 
+/// Resolved settings snapshot shown in the Settings Overlay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SettingsView {
+    /// Active pause overlay tab (`Settings` or `Controls`).
+    pub tab: PauseTab,
+    /// Effective anti-aliasing mode.
+    pub aa: AaMode,
+    /// Effective render scale fraction (`0.5..=1.0`).
+    pub render_scale: f32,
+    /// Effective SSAO / VBGI enabled state.
+    pub ssao_vbgi: bool,
+    /// Effective wet-floor SSR enabled state.
+    pub ssr: bool,
+    /// Effective volumetric light-shafts enabled state.
+    pub light_shafts: bool,
+    /// Effective bloom enabled state.
+    pub bloom: bool,
+    /// Film grain & lens vignette enabled state.
+    pub grain_vignette: bool,
+    /// Vertical field of view in degrees.
+    pub fov_deg: f32,
+    /// Mouse sensitivity multiplier.
+    pub mouse_sensitivity: f32,
+    /// Invert vertical mouse look.
+    pub invert_y: bool,
+    /// Audio muted state.
+    pub muted: bool,
+    /// Master audio volume (`0.0..=1.0`).
+    pub volume: f32,
+    /// Render statistics plate visible (F1).
+    pub stats: bool,
+}
+
+impl Default for SettingsView {
+    fn default() -> Self {
+        Self {
+            tab: PauseTab::Settings,
+            aa: AaMode::Taa,
+            render_scale: 1.0,
+            ssao_vbgi: true,
+            ssr: true,
+            light_shafts: true,
+            bloom: true,
+            grain_vignette: true,
+            fov_deg: DEFAULT_FOV_DEG,
+            mouse_sensitivity: 1.0,
+            invert_y: false,
+            muted: false,
+            volume: 1.0,
+            stats: false,
+        }
+    }
+}
+
 /// Everything that decides the HUD's structure.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HudModel {
@@ -131,6 +186,8 @@ pub struct HudModel {
     pub overlays: Overlays,
     /// The pause panel's quality section.
     pub quality: QualityView,
+    /// Live user settings shown in the Settings Overlay.
+    pub settings: SettingsView,
     /// Resume also captures the mouse: the browser grants a pointer lock only to a click, so
     /// the click on Resume asks for it.
     pub resume_captures: bool,
@@ -251,6 +308,8 @@ pub const MARKERS: usize = 3;
 
 /// Number of rows on the statistics plate.
 pub const STAT_ROWS: usize = 8;
+/// Maximum per-pass GPU timing rows displayed on the F1 performance overlay.
+pub const GPU_PASS_ROWS: usize = 10;
 
 /// The HUD's continuously changing values. Setting one repaints it; the view is not rebuilt.
 #[derive(Clone, Debug)]
@@ -276,6 +335,12 @@ pub struct HudLive {
     pub ride_at: Live<[f32; 2]>,
     /// The statistics plate's values.
     pub stats: [LiveText; STAT_ROWS],
+    /// Total GPU pass time (`"3.42 ms"` or `"unavailable"`).
+    pub gpu_total: LiveText,
+    /// Per-pass GPU timing labels (e.g. `"scene"`, `"ssao"`, `"bloom"`).
+    pub gpu_pass_names: [LiveText; GPU_PASS_ROWS],
+    /// Per-pass GPU timing values (e.g. `"1.12 ms"`).
+    pub gpu_pass_times: [LiveText; GPU_PASS_ROWS],
     /// Where the on-screen stick's ring is centred, in canvas units, while a thumb holds it.
     pub stick_at: Live<[f32; 2]>,
     /// The stick's knob, from the ring's centre, in canvas units.
@@ -304,6 +369,9 @@ impl Default for HudLive {
             exit_distance: LiveText::new(""),
             ride_at: Live::new([0.0; 2]),
             stats: std::array::from_fn(|_| LiveText::new("–")),
+            gpu_total: LiveText::new("–"),
+            gpu_pass_names: std::array::from_fn(|_| LiveText::new("")),
+            gpu_pass_times: std::array::from_fn(|_| LiveText::new("")),
             stick_at: Live::new([0.0; 2]),
             stick_knob: Live::new([0.0; 2]),
             stick_alpha: Live::new(0.0),

@@ -92,7 +92,7 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     let rendering = s.quality.rendering((px_w, px_h), s.pixel_budget);
     let pixels = (px_w as f32 * px_h as f32).max(1.0);
     let budget = (s.pixel_budget as f32 / pixels).sqrt();
-    let scale = (budget.min(1.0) * rendering.render_scale()).clamp(0.25, 1.0);
+    let scale = (budget.min(1.0) * s.settings.effective_render_scale(&rendering)).clamp(0.25, 1.0);
     frame.pool_mut().set_render_scale(scale);
     // Idempotent: a change of sample count or texture budget updates the slot once.
     frame.pool_mut().set_samples(rendering.samples());
@@ -110,7 +110,7 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         let Some(view) = s.frame_view(render_w as f32 / render_h.max(1) as f32) else {
             return;
         };
-        let post = rendering.post(view.post);
+        let post = s.settings.apply_post(view.post, &rendering);
         // Every scene is drawn in the one slot: a change of scene, or a jump of the point of
         // view, must not blend the old picture into the new.
         let mut watch = s.cut_watch.get();
@@ -118,6 +118,9 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
         s.cut_watch.set(watch);
         let (device, queue, format) = (frame.device(), frame.queue(), frame.surface_format());
         let pool = frame.pool_mut();
+        pool.viewport_mut(device, VIEWPORT_SLOT)
+            .renderer_mut()
+            .set_gpu_timings(queue, s.overlays.stats);
         if cut {
             pool.reset_slot_taa_history(VIEWPORT_SLOT);
         }
@@ -147,6 +150,12 @@ pub fn draw_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     if let Some(stats) = stats {
         s.frame_drawn(stats, (render_w, render_h), (px_w, px_h));
     }
+    let gpu_timings = frame
+        .pool_mut()
+        .viewport(VIEWPORT_SLOT)
+        .and_then(|v| v.renderer().gpu_timings())
+        .cloned();
+    s.set_gpu_timings(gpu_timings);
     s.update_audio();
 }
 
@@ -272,7 +281,8 @@ fn element_capture<H: Host>(viewport: El, s: &Shell, locked: bool) -> El {
 pub fn look_lock<H: Host>(el: El) -> El {
     el.pointer_lock(|h: &mut H, [dx, dy], tx: &mut Tx| {
         if let Some(s) = h.shell_mut() {
-            s.controls.look(dx, dy);
+            s.controls
+                .look_scaled(dx, dy, s.settings.mouse_sensitivity, s.settings.invert_y);
             if dx.abs() + dy.abs() > shell::MOUSE_USE {
                 s.overlays.device = Device::Keys;
             }
@@ -298,6 +308,7 @@ pub fn app(shell: Shell) -> App<Shell> {
     spec.poll = Some(shell::poll);
     let relic = RelicCompositor::with_config(
         RelicConfig::new()
+            .features(relic::render::GPU_TIMING_FEATURES)
             .with_hdr_compact(true)
             .post_processing(Some(look::base()))
             .on_prewarm(prewarm_scene)

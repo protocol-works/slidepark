@@ -6,7 +6,8 @@ use crate::hud::theme::{DRIFT, GLIDE, GLIDE_EXIT, SETTLE, SETTLE_EXIT};
 
 use crate::app::shell::Host;
 use crate::hud::Layout;
-use crate::hud::model::{Device, HudLive, QualityView};
+use crate::hud::model::{Device, HudLive, QualityView, SettingsView};
+use crate::hud::settings::{PauseTab, settings_body};
 use crate::hud::theme::{
     Halo, body, brass, cap, cream, enamel, ink, label, plate_shadow, rule, sign, verdigris,
 };
@@ -192,68 +193,10 @@ pub const TEMPORAL_KEYS: [&str; 2] = ["quality-taa", "quality-upscaling"];
 pub const TEMPORAL_TOGGLES: [fn(TemporalAa) -> TemporalAa; 2] =
     [TemporalAa::toggle_taa, TemporalAa::toggle_upscaling];
 
-/// One of the two temporal switches, `height` tall: lit while on.
-fn temporal_switch<H: Host>(i: usize, temporal: TemporalAa, height: f32) -> El {
-    let (words, on) = match i {
-        0 => ("TAA", temporal.taa()),
-        _ => ("Upscaling", temporal.upscaling()),
-    };
-    // Read out with its state, since it is a button that stays lit.
-    let spoken = match (i, on) {
-        (0, true) => "TAA, on",
-        (0, false) => "TAA, off",
-        (_, true) => "Upscaling, on",
-        (_, false) => "Upscaling, off",
-    };
-    let toggle = TEMPORAL_TOGGLES[i];
+fn tab_button<H: Host>(key: &'static str, words: &'static str, tab: PauseTab, active: bool) -> El {
     let face = row()
-        .key(TEMPORAL_KEYS[i])
-        .h(height)
-        .w(169.0)
-        .center()
-        .gap(8.0)
-        .radius(3.0)
-        .focusable(true)
-        .role("button")
-        .label(spoken)
-        .press_scale(0.97)
-        .focus_ring(2.0, 2.0, verdigris(1.0))
-        .motion(SETTLE)
-        .on_press(move |h: &mut H| {
-            if let Some(s) = h.shell_mut() {
-                s.set_temporal(toggle(s.temporal()));
-            }
-        });
-    let lamp = el()
-        .size(7.0, 7.0)
-        .radius(3.5)
-        .fill(if on { verdigris(1.0) } else { ink(0.0) })
-        .border(1.0, if on { verdigris(1.0) } else { cream(0.5) });
-    let lettering = text(words.to_uppercase()).font(sign(9.5, 700.0));
-    let face = face.child(lamp);
-    if on {
-        face.fill(cream(0.12))
-            .border(1.0, brass(1.0))
-            .child(lettering.color(cream(1.0)))
-    } else {
-        face.fill(ink(0.0))
-            .hover_fill(cream(0.1))
-            .border(1.0, brass(0.45))
-            .hover_border(brass(1.0))
-            .child(lettering.color(cream(0.7)))
-    }
-}
-
-/// One of the four quality buttons, `height` tall. `chosen` is the player's pick (cream, like
-/// the primary button); `active` marks the preset that automatic mode is using now (a full
-/// brass rim).
-fn quality_button<H: Host>(i: usize, chosen: bool, active: bool, height: f32) -> El {
-    let words = QUALITY_CHOICES[i].map_or("Auto", QualityPreset::label);
-    let choice = QUALITY_CHOICES[i];
-    let face = row()
-        .key(QUALITY_KEYS[i])
-        .h(height)
-        .w(81.5)
+        .key(key)
+        .size(136.0, 28.0)
         .center()
         .radius(3.0)
         .focusable(true)
@@ -264,78 +207,29 @@ fn quality_button<H: Host>(i: usize, chosen: bool, active: bool, height: f32) ->
         .motion(SETTLE)
         .on_press(move |h: &mut H| {
             if let Some(s) = h.shell_mut() {
-                s.choose_quality(choice);
+                s.set_pause_tab(tab);
             }
         });
-    let lettering = text(words.to_uppercase()).font(sign(9.5, 700.0));
-    if chosen {
+    let lettering = text(words.to_uppercase()).font(sign(10.0, 700.0));
+    if active {
         face.fill(cream(0.96))
             .border(1.0, brass(1.0))
             .child(lettering.color(enamel(1.0)))
     } else {
         face.fill(ink(0.0))
             .hover_fill(cream(0.1))
-            .border(1.0, brass(if active { 1.0 } else { 0.45 }))
+            .border(1.0, brass(0.45))
             .hover_border(brass(1.0))
-            .child(lettering.color(cream(0.92)))
+            .child(lettering.color(cream(0.85)))
     }
 }
 
-/// The quality section: the four preset buttons and, under them, the two temporal switches,
-/// `height` tall, and a line naming the device and the render size.
-fn quality_section<H: Host>(quality: &QualityView, height: f32) -> El {
-    let buttons = row().gap(6.0).children((0..QUALITY_KEYS.len()).map(|i| {
-        let chosen = match QUALITY_CHOICES[i] {
-            None => quality.auto,
-            Some(preset) => !quality.auto && quality.active == Some(preset),
-        };
-        let active = quality.auto && QUALITY_CHOICES[i].is_some_and(|p| quality.active == Some(p));
-        quality_button::<H>(i, chosen, active, height)
-    }));
-    let switches = row().gap(6.0).children(
-        (0..TEMPORAL_KEYS.len()).map(|i| temporal_switch::<H>(i, quality.temporal, height)),
-    );
-    let (w, h) = quality.render;
-    let mut line = if quality.device.is_empty() {
-        String::from("Detecting the GPU")
-    } else {
-        quality.device.clone()
-    };
-    if w > 0 && h > 0 {
-        line.push_str(&format!(" · renders at {w} × {h}"));
-        if quality.temporal.upscaling() && quality.upscaled_to != (w, h) {
-            let (uw, uh) = quality.upscaled_to;
-            line.push_str(&format!(", upscaled to {uw} × {uh}"));
-        }
-    }
-    col()
-        .gap(8.0)
-        .child(
-            row()
-                .justify_between()
-                .child(text("QUALITY").font(label(9.5)).color(brass(1.0)))
-                .child(
-                    text(if quality.auto {
-                        "picked for this device"
-                    } else {
-                        ""
-                    })
-                    .font(body(11.0, 420.0))
-                    .color(cream(0.6)),
-                ),
-        )
-        .child(buttons)
-        .child(switches)
-        .child(text(line).font(body(11.5, 420.0)).color(cream(0.7)))
-}
-
-/// The pause panel: the controls (for the `device` used last), the quality section, Resume
-/// and Quit, over the live scene, blurred and dimmed. On a small screen (`layout.compact`) the
-/// controls stand beside the rest rather than above it, and on a touchscreen every button is
-/// at least a finger tall.
+/// The pause & settings overlay: tabbed between live Settings (Graphics, Controls & Audio) and
+/// the control reference for `device`, over the live scene blurred and dimmed.
 pub fn pause<H: Host>(
     device: Device,
     quality: &QualityView,
+    settings: &SettingsView,
     resume_captures: bool,
     layout: &Layout,
 ) -> El {
@@ -345,9 +239,9 @@ pub fn pause<H: Host>(
         Device::Pad => &PAD_CONTROLS,
         Device::Touch => &TOUCH_CONTROLS,
     };
-    let controls = col().gap(5.0).children(list.iter().map(|(keys, what)| {
+    let controls = col().w(440.0).gap(6.0).children(list.iter().map(|(keys, what)| {
         row()
-            .h(24.0)
+            .h(26.0)
             .items_center()
             .justify_between()
             .gap(16.0)
@@ -358,63 +252,82 @@ pub fn pause<H: Host>(
                     .children(keys.iter().map(|key| cap(key, device))),
             )
     }));
-    let (button_h, quality_h) = if touch {
-        (layout.thumb(38.0), layout.thumb(30.0))
+    let compact = layout.compact;
+    let button_h = if compact {
+        32.0
+    } else if touch {
+        layout.thumb(36.0)
     } else {
-        (38.0, 30.0)
+        36.0
     };
-    let heading = col()
+    let heading = row()
+        .w_full()
         .items_center()
-        .gap(10.0)
-        .child(text("SLIDEPARK").font(label(9.5)).color(brass(1.0)))
-        .child(text("PAUSED").font(sign(26.0, 560.0)).color(cream(1.0)))
-        .child(rule(72.0));
+        .justify_between()
+        .child(
+            col()
+                .gap(2.0)
+                .child(text("SLIDEPARK").font(label(9.5)).color(brass(1.0)))
+                .child(
+                    text("PAUSED")
+                        .font(sign(if compact { 18.0 } else { 22.0 }, 560.0))
+                        .color(cream(1.0)),
+                ),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .child(tab_button::<H>(
+                    "tab-settings",
+                    "Settings",
+                    PauseTab::Settings,
+                    settings.tab == PauseTab::Settings,
+                ))
+                .child(tab_button::<H>(
+                    "tab-controls",
+                    "Controls",
+                    PauseTab::Controls,
+                    settings.tab == PauseTab::Controls,
+                )),
+        );
     let buttons = row()
         .gap(12.0)
         .justify_center()
         .children(quit_button::<H>())
         .child(resume_button::<H>(resume_captures, button_h));
     let rule_line = || el().h(1.0).fill(brass(0.3));
-    let mut settings = col()
-        .gap(16.0)
-        .child(quality_section::<H>(quality, quality_h))
-        .child(rule_line())
-        .child(buttons);
-    // On a touchscreen there is no key to name: Resume is the way back.
+    let content = match settings.tab {
+        PauseTab::Settings => settings_body::<H>(quality, settings, touch, layout),
+        PauseTab::Controls => row().justify_center().child(controls),
+    };
+    let mut foot = col().gap(if compact { 6.0 } else { 10.0 }).child(buttons);
     if !touch {
-        settings = settings.child(
+        foot = foot.child(
             row()
                 .justify_center()
                 .items_center()
                 .gap(8.0)
                 .child(cap(if device == Device::Pad { "B" } else { "ESC" }, device))
                 .child(
-                    text("returns to the park")
-                        .font(body(12.0, 420.0))
+                    text("returns to the park · , opens settings")
+                        .font(body(11.5, 420.0))
                         .color(cream(0.6)),
                 ),
         );
     }
-    let body = if layout.compact {
-        row()
-            .padding(22.0)
-            .gap(28.0)
-            .child(col().w(330.0).gap(14.0).child(heading).child(controls))
-            .child(el().w(1.0).h_full().fill(brass(0.3)))
-            .child(col().w(344.0).justify_center().child(settings))
-    } else {
-        col()
-            .padding(24.0)
-            .gap(16.0)
-            .child(heading)
-            .child(controls)
-            .child(rule_line())
-            .child(settings)
-    };
+    let body = col()
+        .padding(if compact { 12.0 } else { 20.0 })
+        .gap(if compact { 8.0 } else { 14.0 })
+        .child(heading)
+        .child(rule_line())
+        .child(content)
+        .child(rule_line())
+        .child(foot);
     let panel = col()
         .key("pause-panel")
+        .w(728.0)
         .radius(4.0)
-        .fill(enamel(0.9))
+        .fill(enamel(0.92))
         .border(1.0, brass(0.55))
         .box_shadow(Shadow {
             y: 18.0,
@@ -430,11 +343,6 @@ pub fn pause<H: Host>(
         )
         .transition_motion(Spring::new(0.42, 0.12), GLIDE_EXIT)
         .child(body);
-    let panel = if layout.compact {
-        panel
-    } else {
-        panel.w(392.0)
-    };
     el().key("pause")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .center()

@@ -132,6 +132,7 @@ pub struct Output {
     beds: Vec<Running>,
     loops: Vec<Running>,
     muted: bool,
+    volume: f32,
 }
 
 impl Output {
@@ -188,6 +189,7 @@ impl Output {
             beds,
             loops,
             muted,
+            volume: 1.0,
         })
     }
 
@@ -196,18 +198,36 @@ impl Output {
         self.muted
     }
 
+    /// Applies the current mute + volume level to the main track.
+    fn apply_master(&mut self, duration_ms: u64) {
+        let level = if self.muted || self.volume <= 0.001 {
+            Decibels::SILENCE.0
+        } else {
+            MASTER_DB + db(self.volume)
+        };
+        self.manager
+            .main_track()
+            .set_volume(level, tween(Duration::from_millis(duration_ms)));
+    }
+
     /// Mutes or unmutes with a short fade.
     pub fn set_muted(&mut self, muted: bool) {
         if muted != self.muted {
             self.muted = muted;
-            let level = if muted {
-                Decibels::SILENCE.0
-            } else {
-                MASTER_DB
-            };
-            self.manager
-                .main_track()
-                .set_volume(level, tween(Duration::from_millis(250)));
+            self.apply_master(250);
+        }
+    }
+
+    /// Sets master output volume in `0.0..=1.0`.
+    pub fn set_volume(&mut self, volume: f32) {
+        let clamped = if volume.is_finite() {
+            volume.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        if (clamped - self.volume).abs() > 1e-4 {
+            self.volume = clamped;
+            self.apply_master(80);
         }
     }
 
