@@ -147,7 +147,8 @@ pub(super) fn outdoor_look(exposure: f32, haze: f32) -> PostProcessConfig {
         .with_intensity(0.02 * haze)
         .with_density(0.002)
         .with_max_distance(500.0)
-        .with_steps(48)
+        .with_steps(24)
+        .with_temporal(true)
         .with_anisotropy(0.7);
     post.ssao.enabled = false;
     post

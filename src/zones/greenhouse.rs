@@ -231,7 +231,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
                 .with_intensity(0.075)
                 .with_density(0.016)
                 .with_max_distance(13.0)
-                .with_steps(48)
+                .with_steps(24)
+                .with_temporal(true)
                 .with_anisotropy(0.55)
                 .with_sky_mask(true),
         ),

@@ -79,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `ce0501b` (PR #105: XeGTAO depth-mip SSAO & specialized tonemap/composite
+  speedups, temporal half-res light shafts, planar reflection `with_max_draw_distance`, compact
+  `Rg11b10Ufloat` HDR, octahedral PCSS point shadows, opt-in `wide-lines` / `postfx-cinematic`):
+  - Enabled temporal light shafts (`with_temporal(true)`) at 24 steps across Greenhouse, Cinema,
+    Depot and hillside links, wired `with_max_draw_distance(32.0)` on Greenhouse's planar water
+    reflection, and enabled compact `Rg11b10Ufloat` HDR (`with_hdr_compact(true)`) with graceful
+    `Rgba16Float` fallback.
 - Updated Relic to `4f5b5d0` (PR #97–#104: lean `StandardMaterial` PBR shaders, on-demand
   `HiZPyramid` culling, cross-scene `warm_scene` + `GeoBatch` geometry-mismatch fix for instanced
   meshes, Chrome WebGPU Hi-Z/SPD storage-texture aliasing and `RenderBundle` `StencilReadOnly`

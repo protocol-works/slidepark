@@ -12,6 +12,7 @@ use relic::prelude::*;
 /// fine grain and a soft vignette. Exposure is `1.0`; set it per zone so mid-greys land mid-grey.
 pub fn base() -> PostProcessConfig {
     PostProcessConfig::new()
+        .with_hdr_compact(true)
         .with_tone_mapping(ToneMapping::AgX)
         .with_exposure(1.0)
         .with_bloom(
@@ -60,7 +61,8 @@ pub fn with_shafts(post: PostProcessConfig, intensity: f32, density: f32) -> Pos
             .with_intensity(intensity)
             .with_density(density)
             .with_max_distance(30.0)
-            .with_steps(40)
+            .with_steps(24)
+            .with_temporal(true)
             .with_anisotropy(0.45),
     )
 }

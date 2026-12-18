@@ -384,7 +384,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
                 .with_intensity(0.21)
                 .with_density(0.03)
                 .with_max_distance(34.0)
-                .with_steps(48)
+                .with_steps(24)
+                .with_temporal(true)
                 .with_anisotropy(0.0),
         );
 

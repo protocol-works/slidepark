@@ -33,6 +33,7 @@ fn surface() -> WaterSurface {
         .with_roughness(0.035)
         .with_planar_reflection(true)
         .with_resolution_scale(0.75)
+        .with_max_draw_distance(32.0)
 }
 
 /// Builds the water.
