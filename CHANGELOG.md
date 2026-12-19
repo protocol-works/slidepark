@@ -214,6 +214,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Every change of scene is within the seam test's limit again with temporal anti-aliasing off:
+  updated Relic to `270dcb5` (PR #116), which on a cut also drops the ambient occlusion, bounce
+  light and light shafts built up over the frames before, not only the anti-aliasing's history.
 - Cinema exit door no longer clips into the adjacent pilaster plinth when swung open.
 - Smooth stair and small-edge walking in the character controller: removed the horizontal step-up
   lunge, made grounded vertical/step-down sweeps strictly vertical so sharp edges never deflect the
