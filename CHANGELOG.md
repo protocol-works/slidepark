@@ -326,8 +326,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The cinema's seats, and some of the trees, chains, ivy and small things beside the rides, no longer
-  vanish or blink when the whole park is loaded: updated Relic to `e164678` (PR #117), which keeps
-  things drawn in batches apart when two scenes number them alike.
+  vanish or blink when the whole park is loaded: updated Relic to `0980659`, which keeps things drawn
+  in batches apart when two scenes number them alike (PR #117). It does the same for shadows, waves
+  and reflections (PRs #119 to #123), so water and mirrors start afresh after a change of scene.
 - Every change of scene is within the seam test's limit again with temporal anti-aliasing off:
   updated Relic to `270dcb5` (PR #116), which on a cut also drops the ambient occlusion, bounce
   light and light shafts built up over the frames before, not only the anti-aliasing's history.
