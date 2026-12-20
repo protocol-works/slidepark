@@ -266,7 +266,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     }
     let glass_entry = depot.mesh_mut(tram_glass).expect("tram glass");
     assert!(!glass_entry.receive_shadow);
-    assert!(!glass_entry.material.double_sided);
+    assert!(glass_entry.material.double_sided);
     assert_eq!(glass_entry.material.emissive, -0.95);
 
     let mut greenhouse = blank_scene(0x000000);
@@ -285,7 +285,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .apply_to_scene(&mut greenhouse, "greenhouse");
     let gh_entry = greenhouse.mesh_mut(gh_glass).expect("glass-clear");
     assert!(!gh_entry.receive_shadow);
-    assert!(!gh_entry.material.double_sided);
+    assert!(gh_entry.material.double_sided);
     assert_eq!(gh_entry.material.emissive, -0.95);
 
     let mut tram = blank_scene(0x000000);

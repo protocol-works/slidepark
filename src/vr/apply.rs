@@ -515,49 +515,6 @@ impl VrConfig {
                     }
                 }
             }
-            // Single-side double-sided alpha-blended window glass (Greenhouse `glass-clear` and
-            // `washed-panes`, Depot `tram_glass` / `pane_dirty`) to halve transparent overdraw
-            // without touching curtains, banners, hollow slide tubes, or 1988 room overlays.
-            let alpha_glass: Vec<NodeId> = scene
-                .meshes()
-                .iter()
-                .filter(|m| {
-                    m.material.blend_mode == BlendMode::Alpha
-                        && !m.material.depth_write
-                        && m.material.double_sided
-                        && m.material.alpha_cutoff == 0.0
-                        && (scene.graph().node(m.node).is_some_and(|n| {
-                            let lower = n.name.to_ascii_lowercase();
-                            lower.contains("glass") || lower.contains("pane")
-                        }) || (scene_name == "depot"
-                            && m.material.albedo_map.is_some()
-                            && m.material.roughness <= 0.51))
-                })
-                .map(|m| m.node)
-                .collect();
-            for node in alpha_glass {
-                if let Some(mat) = scene.material_mut(node) {
-                    mat.double_sided = false;
-                }
-            }
-            let shader_glass: Vec<NodeId> = scene
-                .meshes()
-                .iter()
-                .filter(|m| {
-                    m.shader.as_ref().is_some_and(|s| {
-                        s.blend_mode == BlendMode::Alpha && !s.depth_write && s.double_sided
-                    }) && scene.graph().node(m.node).is_some_and(|n| {
-                        let lower = n.name.to_ascii_lowercase();
-                        lower.contains("glass") || lower.contains("pane")
-                    })
-                })
-                .map(|m| m.node)
-                .collect();
-            for node in shader_glass {
-                if let Some(shader) = scene.shader_mut(node) {
-                    shader.double_sided = false;
-                }
-            }
         }
 
         let dust = self.dust_motes.clamp(0.0, 1.0);

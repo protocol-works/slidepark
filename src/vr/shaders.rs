@@ -465,8 +465,9 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         );
         assert!(
             seen.iter()
-                .any(|w| w.contains("let drip_n = noise(vec2<f32>(at.x * 11.0")),
-            "expected deep-end skin wall drip noise reuse to match"
+                .any(|w| w.contains("let drip_n = noise(vec2<f32>(at.x * 11.0")
+                    && w.contains("if (facing * reach > 0.001)")),
+            "expected deep-end skin wall drip noise reuse + backface sunlit/caustic skip to match"
         );
         assert!(
             seen.iter()

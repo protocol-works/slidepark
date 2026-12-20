@@ -150,6 +150,33 @@ fn rewrite_deep_end_rooms(s: &mut String) {
 
     replace_exact(s, SLOP_LOOP_ORIG, SLOP_LOOP_VR);
 
+    const SKIN_SUNLIT_ORIG: &str = r#"    let reach = sunlit(p, sun);
+    let facing = max(dot(n, sun), 0.0);
+    let top = p.xz + sun.xz * ((9.0 - p.y) / sun.y);
+    var add = vec3<f32>(0.0);
+    var dirt = vec4<f32>(0.0);
+    if (today > 0.5) {
+        let net = caustic(top, t * 0.8, 1.0);
+        add += albedo * max(net - 0.80, 0.0) * facing * reach * 1.75;
+        dirt = coat(dirt, vec3<f32>(0.0), clamp(0.80 - net, 0.0, 1.0) * 0.80 * min(facing * reach * 1.6, 1.0));"#;
+
+    const SKIN_SUNLIT_VR: &str = r#"    let facing = max(dot(n, sun), 0.0);
+    var reach = 0.0;
+    if (facing > 0.0) {
+        reach = sunlit(p, sun);
+    }
+    let top = p.xz + sun.xz * ((9.0 - p.y) / sun.y);
+    var add = vec3<f32>(0.0);
+    var dirt = vec4<f32>(0.0);
+    if (today > 0.5) {
+        if (facing * reach > 0.001) {
+            let net = caustic(top, t * 0.8, 1.0);
+            add += albedo * max(net - 0.80, 0.0) * facing * reach * 1.75;
+            dirt = coat(dirt, vec3<f32>(0.0), clamp(0.80 - net, 0.0, 1.0) * 0.80 * min(facing * reach * 1.6, 1.0));
+        }"#;
+
+    replace_exact(s, SKIN_SUNLIT_ORIG, SKIN_SUNLIT_VR);
+
     replace_exact(
         s,
         "        // What is in the shade still has the swell's glimmer on it.\n        let glimmer = caustic(top * 0.62 + 3.0, t * 0.7, 1.0);",
