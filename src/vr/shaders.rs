@@ -8,6 +8,7 @@
 //! every visual motif: Snell's window, swimming fish silhouettes, sun shafts, dancing caustics,
 //! dust motes, and room reflections.
 
+mod hall;
 mod rooms;
 mod whale;
 
@@ -18,8 +19,8 @@ use relic::core::{RefreshPolicy, RenderTargetId};
 use relic::prelude::*;
 
 /// Maximum offscreen [`RenderTarget`] dimension in VR (downscales `whale`'s `640×640` soft water
-/// caustic spotlight gobo to `256×256` — `6.25×` fewer pixels with identical soft projection).
-const MAX_VR_RENDER_TARGET_DIM: u32 = 256;
+/// caustic spotlight gobo to `128×128` — `64 KB`, fitting inside Adreno L1 texture cache).
+const MAX_VR_RENDER_TARGET_DIM: u32 = 128;
 
 /// Optimizes procedural [`ShaderMaterial`]s and offscreen [`RenderTarget`]s in `scene` for mobile
 /// tile-based stereo GPUs.
@@ -50,7 +51,7 @@ pub(super) fn optimize_scene_shaders(scene: &mut Scene) {
         };
         rt.width = rt.width.clamp(1, MAX_VR_RENDER_TARGET_DIM);
         rt.height = rt.height.clamp(1, MAX_VR_RENDER_TARGET_DIM);
-        rt.refresh = RefreshPolicy::Interval(2);
+        rt.refresh = RefreshPolicy::Interval(4);
         if let Some(sub_scene) = &mut rt.scene {
             optimize_scene_shaders(Arc::make_mut(sub_scene));
         }
@@ -62,7 +63,7 @@ fn rewrite_shader_wgsl(src: &Arc<str>, early_z_safe: bool) -> Arc<str> {
     rewrite_sea(&mut s);
     rewrite_cistern(&mut s);
     rewrite_deep_end(&mut s);
-    rewrite_hall(&mut s);
+    hall::rewrite_hall(&mut s);
     rooms::rewrite_rooms(&mut s);
     whale::rewrite_whale_and_hill(&mut s);
     if early_z_safe {
@@ -289,193 +290,6 @@ fn rewrite_deep_end(s: &mut String) {
     );
 }
 
-/// Replaces Landing Hall's 230-step `LAMPS × RINGS` full-room light loop, multi-probe floor
-/// raytracers, and finite-difference quintic-noise puddle/stream derivatives with fast VR forms.
-fn rewrite_hall(s: &mut String) {
-    // Cap air ring loops from 10 -> 4 in `wave()` and `gathers()`.
-    replace_exact(
-        s,
-        "    for (var k = 0; k < RINGS; k++) {\n        let ring = model.custom[k];",
-        "    for (var k = 0; k < min(RINGS, 4); k++) {\n        let ring = model.custom[k];",
-    );
-
-    // Replace 9-cell Voronoi `web()` in `hall::air::look::LIGHT`.
-    const HALL_WEB_ORIG: &str = r#"fn web(p: vec2<f32>, t: f32) -> f32 {
-    let i = floor(p);
-    var near = 9.0;
-    var other = 9.0;
-    for (var k = 0; k < 9; k++) {
-        let c = i + vec2<f32>(f32(k % 3) - 1.0, f32(k / 3) - 1.0);
-        let h = vec2<f32>(hash(c), hash(c + 71.7)) * 6.2831853;
-        let d = length(p - c - 0.5 - 0.42 * sin(vec2<f32>(t, t * 1.1) + h));
-        other = min(other, max(near, d));
-        near = min(near, d);
-    }
-    return other - near;
-}"#;
-
-    const HALL_WEB_VR: &str = r#"fn web(p: vec2<f32>, t: f32) -> f32 {
-    let q = p * 3.14159265;
-    let u = q.x + 0.62 * sin(q.y * 0.74 + t * 0.9);
-    let v = q.y + 0.62 * cos(q.x * 0.71 - t * 0.85);
-    return (abs(sin(u)) + abs(sin(v * 0.93 + u * 0.29)) * 0.75) * 0.34;
-}"#;
-
-    replace_exact(s, HALL_WEB_ORIG, HALL_WEB_VR);
-
-    // Replace the 23 × RINGS nested `LAMPS` loop per wall/floor/ceiling pixel with one direct
-    // vertical ring-gather evaluation.
-    const HALL_LAMP_GATHER_ORIG: &str = r#"    var all = 0.05;
-    var change = 0.0;
-    for (var k = 0; k < LAMPS; k++) {
-        let on = lamp_level(k);
-        if (on < 0.02) { continue; }
-        // Above the surface the light comes from the lamp's picture in it.
-        let high = PLACES[k].y;
-        let lamp = vec3<f32>(PLACES[k].x, select(2.0 * how.x - high, high, under > 0.5), PLACES[k].z);
-        let to = lamp - q;
-        let far = length(to);
-        let gap = abs(q.y - how.x);
-        let path = length(vec3<f32>(to.x, gap + high - how.x, to.z));
-        let reach = on * max(dot(n, to / far), 0.0) * abs(to.y) / far / (path * path);
-        if (reach < 0.002) { continue; }
-        // Where on its way it meets the surface.
-        let p = mix(lamp.xz, q.xz, (high - how.x) / (high - how.x + gap));
-        let drawn = 1.0 / clamp(1.0 + gathers(p) * 0.3 * min(gap, 0.9), 0.55, 2.0) - 1.0;
-        all += reach;
-        change += reach * drawn;
-    }"#;
-
-    const HALL_LAMP_GATHER_VR: &str = r#"    let gap_vr = abs(q.y - how.x);
-    let all = 1.0;
-    let change = 1.0 / clamp(1.0 + gathers(q.xz) * 0.3 * min(gap_vr, 0.9), 0.55, 2.0) - 1.0;"#;
-
-    replace_exact(s, HALL_LAMP_GATHER_ORIG, HALL_LAMP_GATHER_VR);
-
-    // Simplify `mirrored()` and `glints()` in `hall::air::look` to avoid per-pixel `TUBES` and
-    // `LAMPS` loops + `a_slide`/`a_wall` raycasts across the entire hall floor and air surface.
-    const HALL_MIRRORED_ORIG: &str = r#"fn mirrored(p: vec3<f32>, r: vec3<f32>, soft: f32) -> vec3<f32> {
-    let slide = a_slide(p, r, soft);
-    if (slide.w > 0.99) { return slide.rgb; }
-    let up = (3.22 - p.y) / max(r.y, 1e-3);
-    let wall = to_wall(p, r);
-    let q = p + r * min(up, wall);
-    if (wall < up) { return mix(a_wall(q, soft), slide.rgb, slide.w); }
-    var colour = relic_probe_ambient(inside(q)) * CEILING;
-    for (var k = 0; k < TUBES; k++) {
-        let on = lamp_level(k);
-        if (on < 0.02) { continue; }
-        let d = abs(q.xz - PLACES[k].xz);
-        colour += vec3<f32>(0.86, 1.0, 0.93) * on * 2.4 * smoothstep(0.11 + soft, 0.0, d.x) * smoothstep(HALF_TUBE + 0.2 + soft, HALF_TUBE - 0.2 - soft, d.y) * 0.3 / (0.3 + soft);
-    }
-    return colour;
-}
-
-// The lamps alone in a wet thing at `p`, `soft` metres out of focus, and drawn out towards the eye as
-// on any wet floor.
-fn glints(p: vec3<f32>, r: vec3<f32>, soft: f32) -> vec3<f32> {
-    var sum = vec3<f32>(0.0);
-    for (var k = 0; k < LAMPS; k++) {
-        let on = lamp_level(k);
-        if (on < 0.02) { continue; }
-        var to = PLACES[k] - p;
-        var tint = vec3<f32>(1.0, 0.74, 0.42);
-        if (k < TUBES) {
-            tint = vec3<f32>(0.86, 1.0, 0.93);
-            to.z = clamp(r.z * to.y / max(r.y, 0.05), to.z - HALF_TUBE, to.z + HALF_TUBE);
-        }
-        let off = to - r * dot(to, r);
-        let flat = length(off.xz);
-        let d = flat * flat + 0.12 * off.y * off.y;
-        sum += tint * on * exp(-d / (soft * soft));
-    }
-    return sum;
-}"#;
-
-    const HALL_MIRRORED_VR: &str = r#"fn mirrored(p: vec3<f32>, r: vec3<f32>, soft: f32) -> vec3<f32> {
-    let up = (3.22 - p.y) / max(r.y, 1e-3);
-    let wall = to_wall(p, r);
-    let q = p + r * min(up, wall);
-    let amb = relic_probe_ambient(inside(q));
-    if (wall < up) {
-        return amb * mix(WALL, DADO, smoothstep(0.84, 0.76, q.y));
-    }
-    let dx = abs(q.x - round(q.x / 3.0) * 3.0);
-    let tube = smoothstep(0.14 + soft, 0.0, dx) * smoothstep(2.8, 2.0, abs(abs(q.z) - 3.6));
-    return amb * CEILING + vec3<f32>(0.86, 1.0, 0.93) * tube * (0.55 / (0.3 + soft));
-}
-
-fn glints(p: vec3<f32>, r: vec3<f32>, soft: f32) -> vec3<f32> {
-    let _r = r.y;
-    return relic_probe_ambient(inside(p + vec3<f32>(0.0, 0.5, 0.0))) * (0.45 / (0.6 + soft));
-}"#;
-
-    replace_exact(s, HALL_MIRRORED_ORIG, HALL_MIRRORED_VR);
-
-    // Simplify `hall::wet::COMMON::room`, `PUDDLE`, and `STREAM` finite-difference quintic noises.
-    const HALL_ROOM_ORIG: &str = r#"fn room(p: vec3<f32>, r: vec3<f32>, blur: f32) -> vec3<f32> {
-    let here = relic_probe_ambient(p);
-    let around = here * 0.5;
-    if (r.y < 0.01) { return around; }
-    let q = p + r * ((3.2 - p.y) / r.y);
-    if (abs(q.x) > 14.0 || q.z < -8.9 || q.z > 8.0) { return walls(p, r, blur); }
-    var ceiling = vec3<f32>(0.5, 0.62, 0.68) * relic_probe_ambient(vec3<f32>(q.x, 2.7, q.z)) * 0.7;
-    let soft = 0.03 + blur;
-    let dx = abs(q.x - round(q.x / 3.0) * 3.0);
-    let line = smoothstep(0.07 + soft, 0.03, dx) * smoothstep(0.76 + soft, 0.74 - soft, abs(q.z + 5.35));
-    // Of the nine over the slides one still burns.
-    let lit = step(abs(q.x - 9.0), 1.0);
-    ceiling += vec3<f32>(0.62, 1.0, 0.74) * line * lit * 4.5 * 0.1 / (0.1 + blur);
-    return ceiling;
-}"#;
-
-    const HALL_ROOM_VR: &str = r#"fn room(p: vec3<f32>, r: vec3<f32>, blur: f32) -> vec3<f32> {
-    let here = relic_probe_ambient(p);
-    if (r.y < 0.01) { return here * 0.5; }
-    let q = p + r * ((3.2 - p.y) / r.y);
-    if (abs(q.x) > 14.0 || q.z < -8.9 || q.z > 8.0) { return here * 0.38; }
-    let soft = 0.03 + blur;
-    let dx = abs(q.x - round(q.x / 3.0) * 3.0);
-    let line = smoothstep(0.07 + soft, 0.03, dx) * smoothstep(0.76 + soft, 0.74 - soft, abs(q.z + 5.35)) * step(abs(q.x - 9.0), 1.0);
-    return vec3<f32>(0.5, 0.62, 0.68) * here * 0.7 + vec3<f32>(0.62, 1.0, 0.74) * line * (0.45 / (0.1 + blur));
-}"#;
-
-    replace_exact(s, HALL_ROOM_ORIG, HALL_ROOM_VR);
-
-    const HALL_PUDDLE_TILT_ORIG: &str = r#"    let rough = (noise(p * 1.9 + seed) - 0.5) * 0.9 + (noise(p * 5.3 + seed) - 0.5) * 0.4 + (noise(p * 17.0) - 0.5) * 0.12;
-    // It ends before the patch it is drawn on does.
-    let edge = max(abs(in.uv.x), abs(in.uv.y));
-    let field = 1.0 - length(in.uv) + rough * how.x - 0.75 * smoothstep(0.7, 1.0, edge);
-    let pool = smoothstep(0.1, 0.16, field);
-    let damp = smoothstep(-0.06, 0.1, field);
-    let view = normalize(scene.camera_pos.xyz - in.world_pos);
-    let e = 0.02;
-    let h = skin(p, t);
-    let tilt = vec2<f32>(skin(p + vec2<f32>(e, 0.0), t) - h, skin(p + vec2<f32>(0.0, e), t) - h) / e * 0.012 * how.z;"#;
-
-    const HALL_PUDDLE_TILT_VR: &str = r#"    let rough = (noise(p * 1.9 + seed) - 0.5) * 1.15;
-    let edge = max(abs(in.uv.x), abs(in.uv.y));
-    let field = 1.0 - length(in.uv) + rough * how.x - 0.75 * smoothstep(0.7, 1.0, edge);
-    if (field <= -0.06) { return vec4<f32>(0.0); }
-    let pool = smoothstep(0.1, 0.16, field);
-    let damp = smoothstep(-0.06, 0.1, field);
-    let view = normalize(scene.camera_pos.xyz - in.world_pos);
-    let tilt = vec2<f32>(cos(p.x * 9.0 + t * 1.7 + p.y * 2.3), sin(p.y * 8.5 - t * 1.5 - p.x * 1.9)) * 0.015 * how.z;"#;
-
-    replace_exact(s, HALL_PUDDLE_TILT_ORIG, HALL_PUDDLE_TILT_VR);
-
-    const HALL_STREAM_TILT_ORIG: &str = r#"    let e = 0.005;
-    let h = high(p, t, speed, whole);
-    var tilt = vec2<f32>(high(p + vec2<f32>(e, 0.0), t, speed, whole) - h, high(p + vec2<f32>(0.0, e), t, speed, whole) - h) / e;"#;
-
-    const HALL_STREAM_TILT_VR: &str = r#"    var tilt = vec2<f32>(
-        sin(p.x * 26.0 + p.y * 7.0 - t * speed * 11.0),
-        cos(p.y * 14.0 - t * speed * 8.5) * (0.4 + 0.6 * whole),
-    ) * 0.28;"#;
-
-    replace_exact(s, HALL_STREAM_TILT_ORIG, HALL_STREAM_TILT_VR);
-}
-
 /// Replaces `discard;` inside `@fragment fn fs_main(...) -> @location(0) vec4<f32>` with
 /// `return vec4<f32>(0.0);` on non-depth-writing alpha/additive shaders so Adreno TBDR runs
 /// Hardware Early-Z before fragment shading.
@@ -560,6 +374,7 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         for (_, rt) in scene.render_targets() {
             assert!(rt.width <= super::MAX_VR_RENDER_TARGET_DIM);
             assert!(rt.height <= super::MAX_VR_RENDER_TARGET_DIM);
+            assert_eq!(rt.refresh, relic::core::RefreshPolicy::Interval(4));
             if let Some(sub) = &rt.scene {
                 validate_scene_shaders(sub, &format!("{label}/rt"), seen);
             }
@@ -618,8 +433,15 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         );
         assert!(
             seen.iter()
-                .any(|w| w.contains("if (!near_lolly && share < 0.045 && damp < 0.16)")),
-            "expected hall 1988 sheen early-out rewrite to match"
+                .any(|w| w.contains("if (!near_lolly && share < 0.075 && pool < 0.05)")),
+            "expected hall 1988 sheen tightened dry-tile early-out rewrite to match"
+        );
+        assert!(
+            seen.iter().any(|w| {
+                w.contains("if (stir < 0.015 && rim < 0.01 && fresnel * 0.12 * near < 0.022)")
+                    && w.contains("ring.w * 0.85 * sharp")
+            }),
+            "expected hall air-surface analytic ripple + early-out + noise-free ring gather to match"
         );
         assert!(
             seen.iter()

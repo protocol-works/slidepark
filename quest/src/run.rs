@@ -138,17 +138,12 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         first_frame_drawn: false,
         screen: LoadingScreen::new(),
     }));
-    let lod_bias = if settings.vr.anisotropy >= 4 {
-        settings.vr.texture_lod_bias
-    } else {
-        0.0
-    };
     let mut painter = Painter::new(settings.vr.finish)
         .with_prepass(settings.vr.depth_prepass)
         .with_shadow_quality(settings.vr.shadow_quality)
         .with_shadow_atlas_size(settings.vr.shadow_atlas_size)
         .with_water_scene_capture(settings.vr.water == slidepark::vr::WaterMode::Planar)
-        .with_texture_lod_bias(lod_bias);
+        .with_texture_lod_bias(settings.vr.texture_lod_bias);
     painter.set_hidden_area_masks(
         xr.hidden_area_mask(0)
             .map(|m| (m.vertices.as_slice(), m.indices.as_slice())),
@@ -472,8 +467,8 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
 }
 
 /// Warms the starting scene on `painter` while `Boost` CPU clocks are active, then sets OpenXR
-/// performance domains to `CPU = SustainedLow (L1)` + `GPU = Boost (L4, 640 MHz)` so SoC thermal
-/// headroom stays on the GPU across sustained sessions, and enters [`Stage::Playing`].
+/// performance domains to `CPU = SustainedHigh (L2)` + `GPU = Boost (L4, 640 MHz)` so CPU draw
+/// submission stays fast while GPU clocks lock at maximum frequency, and enters [`Stage::Playing`].
 fn enter_playing(
     world: World,
     audio: Option<Box<Audio>>,
@@ -508,7 +503,7 @@ fn enter_playing(
             );
         }
     }
-    xr.set_domain_performance_levels(XrPerformanceLevel::SustainedLow, XrPerformanceLevel::Boost);
+    xr.set_domain_performance_levels(XrPerformanceLevel::SustainedHigh, XrPerformanceLevel::Boost);
     Ok(Stage::Playing { player, audio })
 }
 

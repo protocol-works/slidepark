@@ -12,10 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
   (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
   desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo,
-  `XR_FB_foveation_vulkan` hardware fixed foveated rendering (`FFR HighTop`), `45→90 Hz`
+  `XR_FB_foveation_vulkan` hardware fixed foveated rendering (`FFR High`), `45→90 Hz`
   `XR_FB_space_warp` (Application SpaceWarp), `XR_KHR_visibility_mask` hidden-area depth pre-fill,
   `XR_FB_composition_layer_settings` hardware sharpening, independent CPU/GPU
-  `XR_EXT_performance_settings` thermal domains (`CPU=L1, GPU=L4`), `SHADER_F16` + in-shader Direct
+  `XR_EXT_performance_settings` thermal domains (`CPU=L2, GPU=L4`), `SHADER_F16` + in-shader Direct
   AgX tone mapping, VR-tuned procedural room/sea/water shaders and overdraw pruning, sculpted
   organic leather gloves with bespoke per-item grasp poses across all eight rooms, chest-holstered
   pendulum flashlight, tactile VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left

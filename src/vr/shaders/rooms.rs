@@ -1,13 +1,12 @@
-//! Iteration-2 room-specific VR WGSL optimizations for Deep End, Cistern, and Landing Hall.
+//! Room-specific VR WGSL optimizations for Deep End and Cistern.
 //!
 //! Keeps every visual motif (pool reflections, caustics, mosaic, whirlpool, floating toys, wet
-//! 1988 footprints, vault sand & weed, pouring water films, and hall ripple rings) while removing
-//! 133-SDF reflection raymarches, full-room no-op alpha blends, and multi-octave noise loops.
+//! 1988 footprints, vault sand & weed, and pouring water films) while removing 133-SDF reflection
+//! raymarches, full-room no-op alpha blends, and multi-octave noise loops.
 
 pub(super) fn rewrite_rooms(s: &mut String) {
     rewrite_deep_end_rooms(s);
     rewrite_cistern_liquid_and_foam(s);
-    rewrite_hall_light_early_out(s);
 }
 
 fn rewrite_deep_end_rooms(s: &mut String) {
@@ -432,145 +431,6 @@ fn rewrite_cistern_liquid_and_foam(s: &mut String) {
 }"#;
 
     replace_exact(s, FOAM_ORIG, FOAM_VR);
-}
-
-fn rewrite_hall_light_early_out(s: &mut String) {
-    // 1. Skip no-op alpha blending in `hall/air/look.rs::over` when `by ≈ 1.0 && more ≈ 0`.
-    const OVER_ORIG: &str = r#"fn over(by: f32, more: vec3<f32>, behind: vec3<f32>) -> vec4<f32> {
-    let cover = clamp(1.0 - by, 0.02, 0.9);
-    let add = more + behind * max(by - 1.0 + cover, 0.0);
-    return vec4<f32>(add / cover, cover);
-}"#;
-
-    const OVER_VR: &str = r#"fn over(by: f32, more: vec3<f32>, behind: vec3<f32>) -> vec4<f32> {
-    if (abs(by - 1.0) < 0.015 && max(more.r, max(more.g, more.b)) < 0.004) {
-        return vec4<f32>(0.0);
-    }
-    let cover = clamp(1.0 - by, 0.02, 0.9);
-    let add = more + behind * max(by - 1.0 + cover, 0.0);
-    return vec4<f32>(add / cover, cover);
-}"#;
-
-    replace_exact(s, OVER_ORIG, OVER_VR);
-
-    // 2. Defer the 3 wall/floor texture fetches (`slab`, `bare`, `painted`) + `relic_probe_light`
-    // in `hall::air::look::LIGHT` until after `by` is known so inactive pixels early-exit first.
-    const HALL_LIGHT_HEAD_ORIG: &str = r#"    let q = in.world_pos;
-    let t = scene.time.x;
-    let n = normalize(in.world_normal);
-    // What it falls on, from the same pictures at the same places as the room's own.
-    let on_floor = slab(q.xz, dpdx(q.xz), dpdy(q.xz));
-    let side = select(vec2<f32>(q.x, -q.y), vec2<f32>(q.z, -q.y), abs(n.x) > 0.5);
-    let bare = textureSample(tex1, tex_sampler, side / 3.0).rgb * vec3<f32>(0.55, 0.54, 0.49);
-    let painted = textureSample(tex2, tex_sampler, side / 2.6).rgb * vec3<f32>(0.29, 0.46, 0.51);
-    var skin = mix(bare, painted, step(q.y, 0.8));
-    if (n.y > 0.5) { skin = on_floor; }
-    if (n.y < -0.5) { skin = vec3<f32>(0.4, 0.43, 0.43); }
-    if (in.uv.x > 50.0) { skin = TINTS[clamp(i32(round(q.x / 3.0)) + 4, 0, 8)] * 0.8; }
-    let under = step(q.y, how.x);
-    let gap_vr = abs(q.y - how.x);
-    let all = 1.0;
-    let change = 1.0 / clamp(1.0 + gathers(q.xz) * 0.3 * min(gap_vr, 0.9), 0.55, 2.0) - 1.0;
-    // What comes back off the surface is a small part of what goes through it.
-    let slow = net(q.xz * 0.95 + q.yy * vec2<f32>(0.6, 0.4), t);
-    let swims = slow * mix(0.07, 0.2, how.y) * mix(0.5, 1.0, under) * smoothstep(0.02, 0.5, abs(q.y - how.x));
-    var by = 1.0 + change / all * mix(0.2, 0.9, under) + swims;
-    if (how.y > 0.5) { by *= gathered(q, n, t); }
-    let behind = skin * relic_probe_light(q + n * 0.05, n);
-    if (how.w < 0.5) { return over(clamp(by, 0.12, 2.1), vec3<f32>(0.0), behind); }"#;
-
-    const HALL_LIGHT_HEAD_VR: &str = r#"    let q = in.world_pos;
-    let side = select(vec2<f32>(q.x, -q.y), vec2<f32>(q.z, -q.y), abs(in.world_normal.x) > 0.5);
-    let side_dx = dpdx(side);
-    let side_dy = dpdy(side);
-    if (how.y < 0.05 && how.w < 0.5 && q.y > how.x + 0.35) { return vec4<f32>(0.0); }
-    let t = scene.time.x;
-    let n = normalize(in.world_normal);
-    let under = step(q.y, how.x);
-    let gap_vr = abs(q.y - how.x);
-    let all = 1.0;
-    let change = 1.0 / clamp(1.0 + gathers(q.xz) * 0.3 * min(gap_vr, 0.9), 0.55, 2.0) - 1.0;
-    let slow = select(0.0, net(q.xz * 0.95 + q.yy * vec2<f32>(0.6, 0.4), t), how.y > 0.05);
-    let swims = slow * mix(0.07, 0.2, how.y) * mix(0.5, 1.0, under) * smoothstep(0.02, 0.5, gap_vr);
-    var by = 1.0 + change / all * mix(0.2, 0.9, under) + swims;
-    if (how.y > 0.5) { by *= gathered(q, n, t); }
-    if (how.w < 0.5 && abs(by - 1.0) < 0.02) { return vec4<f32>(0.0); }
-    if (how.w < 0.5 && by <= 1.0) { return over(clamp(by, 0.12, 1.0), vec3<f32>(0.0), vec3<f32>(0.0)); }
-    var skin = vec3<f32>(0.4, 0.43, 0.43);
-    if (n.y > 0.5) {
-        skin = vec3<f32>(0.36, 0.38, 0.37);
-    } else if (n.y >= -0.5) {
-        let bare = textureSampleGrad(tex1, tex_sampler, side / 3.0, side_dx / 3.0, side_dy / 3.0).rgb * vec3<f32>(0.55, 0.54, 0.49);
-        let painted = textureSampleGrad(tex2, tex_sampler, side / 2.6, side_dx / 2.6, side_dy / 2.6).rgb * vec3<f32>(0.29, 0.46, 0.51);
-        skin = mix(bare, painted, step(q.y, 0.8));
-    }
-    if (in.uv.x > 50.0) { skin = TINTS[clamp(i32(round(q.x / 3.0)) + 4, 0, 8)] * 0.8; }
-    let behind = skin * relic_probe_light(q + n * 0.05, n);
-    if (how.w < 0.5) { return over(clamp(by, 0.12, 2.1), vec3<f32>(0.0), behind); }"#;
-
-    replace_exact(s, HALL_LIGHT_HEAD_ORIG, HALL_LIGHT_HEAD_VR);
-
-    // 3. `hall/sunday.rs::SHEEN`: trim 1988 full-floor wet-tile noise from 7 -> 2 calls and AABB-
-    // cull the 9 cm melted ice-lolly puddle instead of evaluating syrup noise across 476 m².
-    replace_exact(
-        s,
-        "    let lump = noise(p * 1.1 + 4.0) * 0.6 + noise(p * 3.3) * 0.3 + noise(p * 11.0) * 0.1;",
-        "    let lump = noise(p * 1.2 + 4.0);",
-    );
-    replace_exact(
-        s,
-        "    let rough = (vec2<f32>(noise(p * 19.0), noise(p * 19.0 + 9.0)) - 0.5) * mix(0.02, 0.006, pool);",
-        "    let r_n = noise(p * 19.0) - 0.5;\n    let rough = vec2<f32>(r_n, -r_n) * mix(0.018, 0.005, pool);",
-    );
-
-    const HALL_SYRUP_ORIG: &str = r#"    let r = reflect(-view, n);
-    let seen = mirrored(in.world_pos, r, mix(0.3, 0.03, pool)) * mix(1.0, 0.62, pool) + glints(in.world_pos, r, mix(0.45, 0.2, pool)) * 1.3;
-    var share = fresnel * mix(0.3, 1.0, max(damp * 0.7, pool)) * (1.0 - 0.75 * joint * (1.0 - pool));
-    var by = (1.0 - share) * mix(1.0, 0.86, damp) * mix(1.0, 0.9, pool);
-    var more = seen * share;
-
-    // What has melted.
-    let to = p - model.custom[0].xy;
-    let spot = length(to * vec2<f32>(1.0, 1.25)) + (noise(p * 14.0) - 0.5) * 0.05 + (noise(p * 37.0) - 0.5) * 0.014;
-    let syrup = smoothstep(0.088, 0.08, spot);
-    if (syrup > 0.0) {
-        let light = relic_probe_light(in.world_pos, vec3<f32>(0.0, 1.0, 0.0));
-        let thick = smoothstep(0.088, 0.03, spot);
-        by = mix(by, 0.25, syrup);
-        more = mix(more, light * mix(vec3<f32>(0.5, 0.13, 0.1), vec3<f32>(0.46, 0.05, 0.04), thick) + seen * fresnel * 1.4, syrup);
-    }
-    return over(by, more, vec3<f32>(0.0));"#;
-
-    const HALL_SYRUP_VR: &str = r#"    let to = p - model.custom[0].xy;
-    let near_lolly = dot(to, to) < 0.025;
-    var share = fresnel * mix(0.3, 1.0, max(damp * 0.7, pool)) * (1.0 - 0.75 * joint * (1.0 - pool));
-    if (!near_lolly && share < 0.045 && damp < 0.16) {
-        return vec4<f32>(0.0);
-    }
-    let r = reflect(-view, n);
-    let amb = relic_probe_ambient(vec3<f32>(in.world_pos.x, 1.2, in.world_pos.z));
-    let up_t = (3.22 - in.world_pos.y) / max(r.y, 1e-3);
-    let wall_t = to_wall(in.world_pos, r);
-    let q_hit = in.world_pos + r * min(up_t, wall_t);
-    var room_ref = amb * select(mix(WALL, DADO, smoothstep(0.84, 0.76, q_hit.y)), CEILING, wall_t >= up_t);
-    if (wall_t < up_t && q_hit.x < -13.5) {
-        room_ref = mix(room_ref, panes_light() * 0.75, a_pane(q_hit, mix(0.3, 0.03, pool)));
-    }
-    let seen = room_ref * mix(1.0, 0.62, pool) + glints(in.world_pos, r, mix(0.45, 0.2, pool)) * 1.3;
-    var by = (1.0 - share) * mix(1.0, 0.86, damp) * mix(1.0, 0.9, pool);
-    var more = seen * share;
-    if (near_lolly) {
-        let spot = length(to * vec2<f32>(1.0, 1.25)) + (noise(p * 14.0) - 0.5) * 0.05;
-        let syrup = smoothstep(0.088, 0.08, spot);
-        if (syrup > 0.0) {
-            let thick = smoothstep(0.088, 0.03, spot);
-            by = mix(by, 0.25, syrup);
-            more = mix(more, amb * mix(vec3<f32>(0.5, 0.13, 0.1), vec3<f32>(0.46, 0.05, 0.04), thick) + seen * fresnel * 1.4, syrup);
-        }
-    }
-    return over(by, more, vec3<f32>(0.0));"#;
-
-    replace_exact(s, HALL_SYRUP_ORIG, HALL_SYRUP_VR);
 }
 
 fn replace_exact(s: &mut String, needle: &str, replacement: &str) {

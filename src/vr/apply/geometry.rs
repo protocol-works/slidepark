@@ -134,8 +134,10 @@ impl VrConfig {
         match scene_name {
             // Cistern repeats 143 vaulted bays 37 m beyond the walkable platform into solid fog
             // (`FOG = 5..35 m`) and lights shadows solely from its central oculus spotlight.
-            // Unshadow bobbing boats, oars, pails, and rotating `eye-weed` so the static spotlight
-            // shadow cache never invalidates on steady frames.
+            // Keep the walkable platform plus the full first surrounding 3-bay chunk ring (`cx=1`
+            // and `cz=1`), cull fog-buried `cx >= 2` / `cz >= 2` masonry chunks and outer `dapple`
+            // caustic skins (clearing indices so `kit::swap` `EffectKind::Show` cannot resurrect
+            // them on Frame 0), and unshadow bobbing props so the spotlight shadow cache settles.
             "cistern" => {
                 let candidates: Vec<(NodeId, bool, bool)> = scene
                     .meshes()
@@ -143,11 +145,11 @@ impl VrConfig {
                     .filter_map(|m| {
                         let name = scene.graph().node(m.node)?.name.as_str();
                         let b = scene.node_world_aabb(m.node)?;
-                        let dx = (-6.85 - b.max.x).max(b.min.x - 6.85).max(0.0);
-                        let dz = (-11.35 - b.max.z).max(b.min.z - 11.35).max(0.0);
-                        let hide_beyond_fog = m.material.blend_mode == BlendMode::Opaque
+                        let c = b.center();
+                        let hide_beyond_fog = (m.material.blend_mode == BlendMode::Opaque
                             && matches!(name, "brick" | "stone" | "pit-floor")
-                            && dx.hypot(dz) > 8.5;
+                            && (c.x > 16.0 || c.z < -18.0))
+                            || (name == "dapple" && (c.x > 8.0 || c.z < -13.0));
                         let dynamic_or_micro = matches!(
                             name,
                             "eye-weed" | "now-pail" | "then-pail" | "gate"
@@ -167,6 +169,11 @@ impl VrConfig {
                     .collect();
                 for (node, hide, unshadow) in candidates {
                     if hide {
+                        if let Some(entry) = scene.mesh_mut(node)
+                            && let Geometry::Custom(mesh) = &mut entry.geometry
+                        {
+                            std::sync::Arc::make_mut(mesh).indices.clear();
+                        }
                         scene.set_visible(node, false);
                     }
                     if unshadow && let Some(mesh) = scene.mesh_mut(node) {
@@ -177,10 +184,34 @@ impl VrConfig {
             // In Whale Hall, the swimming whale invalidates the 80 m sun spotlight shadow tile
             // every frame. Static hall bounce is already baked into lightmaps; keep live shadow
             // casting on all `SkinnedMesh`es (`whale-core`, `whale-pallet`, `then-whale-core`,
-            // `then-gondola`) plus overhead `roof-beams`, `skylight-curbs`, and `skylight-bars`
-            // so the whale's live floor shadow and roof-beam stripes across her back stay crisp
-            // without re-rasterizing 350k static hall triangles every frame.
+            // `then-gondola`) plus overhead `roof-beams`, `skylight-curbs`, and `skylight-bars`,
+            // and disable `receive_shadow` on roof/outer meshes above/outside the sun cone.
             "whale" => {
+                let roof_non_receivers: Vec<NodeId> = scene
+                    .meshes()
+                    .iter()
+                    .filter(|m| {
+                        m.receive_shadow
+                            && scene.graph().node(m.node).is_some_and(|n| {
+                                matches!(
+                                    n.name.as_str(),
+                                    "roof-boards"
+                                        | "roof-purlins"
+                                        | "roof-outer"
+                                        | "roof-shoes"
+                                        | "skylight-curbs"
+                                        | "skylight-bars"
+                                        | "wall-outer"
+                                )
+                            })
+                    })
+                    .map(|m| m.node)
+                    .collect();
+                for node in roof_non_receivers {
+                    if let Some(mesh) = scene.mesh_mut(node) {
+                        mesh.receive_shadow = false;
+                    }
+                }
                 let unshadow_meshes: Vec<NodeId> = scene
                     .meshes()
                     .iter()

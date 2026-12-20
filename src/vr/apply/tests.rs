@@ -153,10 +153,37 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
             .with_name("brick")
             .with_position(Vec3::new(0.0, 1.0, -4.0)),
     );
+    let ring_brick = cistern.add(
+        Mesh::new(quad(), StandardMaterial::from_hex(0x884433))
+            .with_name("brick")
+            .with_position(Vec3::new(13.5, 1.0, -9.0)),
+    );
     let far_brick = cistern.add(
         Mesh::new(quad(), StandardMaterial::from_hex(0x884433))
             .with_name("brick")
-            .with_position(Vec3::new(16.0, 1.0, 0.0)),
+            .with_position(Vec3::new(22.0, 1.0, 0.0)),
+    );
+    let near_dapple = cistern.add(
+        Mesh::from_shader(
+            quad(),
+            ShaderMaterial::from_fragment(
+                "@fragment fn fs_main(in: VertOut) -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
+            )
+            .additive(),
+        )
+        .with_name("dapple")
+        .with_position(Vec3::new(0.0, 1.0, -4.0)),
+    );
+    let outer_dapple = cistern.add(
+        Mesh::from_shader(
+            quad(),
+            ShaderMaterial::from_fragment(
+                "@fragment fn fs_main(in: VertOut) -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
+            )
+            .additive(),
+        )
+        .with_name("dapple")
+        .with_position(Vec3::new(13.5, 1.0, -9.0)),
     );
     let weed = cistern.add(
         Mesh::new(quad(), StandardMaterial::from_hex(0x336644))
@@ -180,7 +207,17 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert!(!cistern.fog.expect("cistern fog").probe_light);
     assert!(cistern.rect_area_lights().is_empty());
     assert!(cistern.graph().world_visible(near_brick));
+    assert!(cistern.graph().world_visible(ring_brick));
     assert!(!cistern.graph().world_visible(far_brick));
+    if let Geometry::Custom(mesh) = &cistern.mesh_mut(far_brick).expect("far brick").geometry {
+        assert!(mesh.indices.is_empty());
+    }
+    assert!(cistern.graph().world_visible(near_dapple));
+    assert!(!cistern.graph().world_visible(outer_dapple));
+    if let Geometry::Custom(mesh) = &cistern.mesh_mut(outer_dapple).expect("outer dapple").geometry
+    {
+        assert!(mesh.indices.is_empty());
+    }
     assert!(!cistern.mesh_mut(weed).expect("eye-weed").cast_shadow);
     if let Geometry::Custom(mesh) = &cistern.mesh_mut(age_twin).expect("age twin").geometry {
         assert!(mesh.indices.is_empty());
@@ -204,6 +241,17 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
             .with_roughness(0.72),
     ));
 
+    let depot_tex = depot.add_texture(Texture2D::solid_rgba8([200, 200, 200, 128], true));
+    let tram_glass = depot.add(Mesh::new(
+        quad(),
+        StandardMaterial::from_hex(0xffffff)
+            .with_albedo_map(depot_tex)
+            .with_blend_mode(BlendMode::Alpha)
+            .with_depth_write(false)
+            .with_double_sided(true)
+            .with_roughness(0.22),
+    ));
+
     VrPreset::Quest3Crisp
         .config()
         .apply_to_scene(&mut depot, "depot");
@@ -211,11 +259,43 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     if let Geometry::Custom(mesh) = &depot.mesh_mut(leaves).expect("leaves").geometry {
         assert!(mesh.indices.is_empty());
     }
-    if let Geometry::Custom(mesh) = &depot.mesh_mut(puddles).expect("puddles").geometry {
+    let puddles_entry = depot.mesh_mut(puddles).expect("puddles");
+    assert!(!puddles_entry.receive_shadow);
+    if let Geometry::Custom(mesh) = &puddles_entry.geometry {
         assert_eq!(mesh.indices.len(), 6);
     }
+    let glass_entry = depot.mesh_mut(tram_glass).expect("tram glass");
+    assert!(!glass_entry.receive_shadow);
+    assert!(!glass_entry.material.double_sided);
+    assert_eq!(glass_entry.material.emissive, -0.95);
+
+    let mut greenhouse = blank_scene(0x000000);
+    let gh_glass = greenhouse.add(
+        Mesh::new(
+            quad(),
+            StandardMaterial::from_hex(0xffffff)
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false)
+                .with_double_sided(true),
+        )
+        .with_name("glass-clear"),
+    );
+    VrPreset::Quest3Crisp
+        .config()
+        .apply_to_scene(&mut greenhouse, "greenhouse");
+    let gh_entry = greenhouse.mesh_mut(gh_glass).expect("glass-clear");
+    assert!(!gh_entry.receive_shadow);
+    assert!(!gh_entry.material.double_sided);
+    assert_eq!(gh_entry.material.emissive, -0.95);
 
     let mut tram = blank_scene(0x000000);
+    let ground_cover = tram.add(
+        Mesh::new(
+            quad(),
+            StandardMaterial::from_hex(0x445533).transparent(1.0),
+        )
+        .with_name("ground-cover"),
+    );
     let mut fog_nodes = Vec::new();
     for _ in 0..6 {
         let bank = ShaderMaterial::from_fragment(
@@ -235,15 +315,19 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     VrPreset::Quest3Crisp
         .config()
         .apply_to_scene(&mut tram, "tram-depot-observatory");
+    assert!(!tram.graph().world_visible(ground_cover));
+    if let Geometry::Custom(mesh) = &tram.mesh_mut(ground_cover).expect("ground-cover").geometry {
+        assert!(mesh.indices.is_empty());
+    }
     let visible_fog: Vec<NodeId> = fog_nodes
         .into_iter()
         .filter(|&n| tram.graph().world_visible(n))
         .collect();
-    assert_eq!(visible_fog.len(), 2);
+    assert_eq!(visible_fog.len(), 1);
     for node in visible_fog {
         let shader = tram.shader_mut(node).expect("fog shader");
         assert!(!shader.double_sided);
-        assert!((shader.uniforms[1][3] - 0.18).abs() < 1e-5);
+        assert!((shader.uniforms[1][3] - 0.22).abs() < 1e-5);
     }
 
     let mut whale = blank_scene(0x000000);
@@ -259,6 +343,21 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         SpotLight::look_at(Vec3::Y * 3.0, Vec3::ZERO, 0xffe2b8, 40.0, 60.0, 0.86)
             .with_cast_shadow(true),
     );
+    whale.add_spot_light(
+        SpotLight::look_at(Vec3::Y * 5.0, Vec3::ZERO, 0xffb268, 13.0, 9.0, 1.24)
+            .with_cast_shadow(true),
+    );
+    whale.add_spot_light(SpotLight::new(
+        Vec3::ZERO,
+        Vec3::NEG_Z,
+        0xfff1d6,
+        0.0,
+        22.0,
+        0.42,
+    ));
+    whale.add_point_light(PointLight::new(Vec3::Y * 2.0, 0xffb268, 2.6, 7.0));
+    whale.add_point_light(PointLight::new(Vec3::Y * 3.0, 0xffb268, 1.6, 6.5));
+    whale.add_point_light(PointLight::new(Vec3::Y * 6.0, 0xeaf4ff, 0.0, 22.0));
     let wear = whale.add(
         Mesh::new(
             Geometry::custom(crate::assets::uv::plane_m(30.0, 24.0)),
@@ -285,6 +384,10 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         Mesh::new(BoxGeometry::cube(8.0), StandardMaterial::from_hex(0x664422))
             .with_name("roof-beams"),
     );
+    let roof_boards = whale.add(
+        Mesh::new(BoxGeometry::cube(8.0), StandardMaterial::from_hex(0x887766))
+            .with_name("roof-boards"),
+    );
     let joint = whale.add_group("bone", Transform::IDENTITY);
     let skeleton = Skeleton::new(vec![joint], vec![Mat4::IDENTITY]);
     let skinned_mesh_data = MeshData::new(
@@ -309,6 +412,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
             skeleton,
             StandardMaterial::from_hex(0xffffff)
                 .with_clearcoat(0.9, 0.05)
+                .transparent(1.0)
                 .with_double_sided(true),
         )
         .with_name("whale-film"),
@@ -317,10 +421,19 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .config()
         .apply_to_scene(&mut whale, "whale");
     assert!(!whale.mesh_mut(wall).expect("wall").cast_shadow);
+    assert!(whale.mesh_mut(wall).expect("wall").receive_shadow);
     assert!(whale.mesh_mut(beams).expect("beams").cast_shadow);
+    assert!(!whale.mesh_mut(roof_boards).expect("roof-boards").receive_shadow);
     assert!(whale.skinned_mesh(core).expect("core").cast_shadow);
+    assert!(!whale.skinned_mesh(film).expect("film").receive_shadow);
     assert!(!whale.spot_lights()[1].cast_shadow);
-    assert_eq!(whale.spot_lights()[1].range, 18.0);
+    assert_eq!(whale.spot_lights()[1].range, 14.0);
+    assert!(!whale.spot_lights()[2].cast_shadow);
+    assert_eq!(whale.spot_lights()[2].intensity, 0.0);
+    assert_eq!(whale.spot_lights()[3].range, 22.0);
+    assert_eq!(whale.point_lights()[0].intensity, 0.0);
+    assert_eq!(whale.point_lights()[1].intensity, 1.6);
+    assert_eq!(whale.point_lights()[2].range, 11.0);
     if let Geometry::Custom(mesh) = &whale.mesh_mut(wear).expect("wear").geometry {
         assert!(mesh.indices.is_empty());
     }
@@ -333,4 +446,5 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     let film_mat = whale.material_mut(film).expect("film mat");
     assert_eq!(film_mat.clearcoat, 0.0);
     assert!(!film_mat.double_sided);
+    assert_eq!(film_mat.emissive, -0.75);
 }

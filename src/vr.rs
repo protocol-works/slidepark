@@ -22,8 +22,8 @@ pub enum VrPreset {
     /// Smooth / Quest 3S & 80 Hz target: `0.65` scale, 1× MSAA + single-pass `VK_KHR_multiview`,
     /// `40→80 Hz` AppSW, `aniso=8`, Direct AgX + `SHADER_F16`, glossy puddles, env-only water.
     Quest3Performance,
-    /// Default Quest 3 profile: `0.72` scale (`~1210×1268`/eye) + `FFR HighTop`, 1× MSAA +
-    /// single-pass `VK_KHR_multiview`, `45→90 Hz` AppSW, `aniso=8` (`lod_bias=-0.5`), Direct AgX +
+    /// Default Quest 3 profile: `0.70` scale (`~1176×1232`/eye) + `FFR High`, 1× MSAA +
+    /// single-pass `VK_KHR_multiview`, `45→90 Hz` AppSW, `aniso=2` (`lod_bias=0.0`), Direct AgX +
     /// `SHADER_F16`, warm emissive-tinted foliage, sunbeams, dust motes, glossy puddles, 1-tap
     /// hardware PCF shadows, and VR-tuned procedural water/sea/tile shaders.
     Quest3Crisp,
@@ -110,19 +110,19 @@ impl VrPreset {
                 simplify_shaders: true,
             },
             Self::Quest3Crisp => VrConfig {
-                render_scale: 0.72,
+                render_scale: 0.70,
                 msaa_samples: 1,
                 depth_prepass: false,
                 multiview: true,
                 space_warp: true,
-                foveation: VrFoveation::HighTop,
+                foveation: VrFoveation::High,
                 drs: false,
                 finish: VrFinish::Direct,
                 refresh_rate: Some(90.0),
                 max_texels: Some(1024 * 1024),
                 data_max_texels: Some(MOBILE_TEXELS),
-                anisotropy: 8,
-                texture_lod_bias: -0.5,
+                anisotropy: 2,
+                texture_lod_bias: 0.0,
                 parallax: false,
                 detail_maps: false,
                 hex_tiling: false,
@@ -138,7 +138,7 @@ impl VrPreset {
                 shadow_atlas_size: 1024,
                 max_csm_cascades: 1,
                 cull_specular_only_lamps: true,
-                sunbeam_sheets: 2,
+                sunbeam_sheets: 1,
                 decal_overlays: false,
                 dust_motes: 0.65,
                 foliage_density: 0.42,
@@ -372,8 +372,7 @@ pub struct VrConfig {
     pub data_max_texels: Option<u32>,
     /// Anisotropic filtering ratio (`1..=16`).
     pub anisotropy: u8,
-    /// Mipmap LOD bias applied in VR shaders when `anisotropy >= 4` (`-0.5` sharpens ASTC mips at
-    /// zero GPU cost; `0.0` disables).
+    /// Mipmap LOD bias applied to VR texture sampling (`0.0` disables).
     pub texture_lod_bias: f32,
     /// Keep parallax occlusion raymarching on stone/brick/setts.
     pub parallax: bool,
