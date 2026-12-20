@@ -1,8 +1,5 @@
-//! Room-specific VR WGSL optimizations for Deep End and Cistern.
-//!
-//! Keeps every visual motif (pool reflections, caustics, mosaic, whirlpool, floating toys, wet
-//! 1988 footprints, vault sand & weed, and pouring water films) while removing 133-SDF reflection
-//! raymarches, full-room no-op alpha blends, and multi-octave noise loops.
+//! Room-specific VR WGSL optimizations for Deep End and Cistern, keeping pool reflections,
+//! caustics, mosaic, whirlpool, floating toys, wet 1988 footprints, vault sand, and water films.
 
 pub(super) fn rewrite_rooms(s: &mut String) {
     rewrite_deep_end_rooms(s);
@@ -58,8 +55,8 @@ fn rewrite_deep_end_rooms(s: &mut String) {
 
     replace_exact(s, SAND_BODY_ORIG, SAND_BODY_VR);
 
-    // 2. `surface.wgsl`: skip 2× finite-diff `afloat()` (38 SDFs), double `bed()+pattern()` tile
-    // refraction, 5-noise scum -> 1-noise scum, and 7-step `afloat()` reflection march (133 SDFs).
+    // 2. `surface.wgsl`: skip 2× finite-diff `afloat()`, double `bed()+pattern()` refraction, 5->1
+    // scum noise, and 7-step `afloat()` reflection march (133 SDFs).
     replace_exact(
         s,
         "    if (d < 0.1) {\n        let off = vec2<f32>(afloat(p.xz + vec2<f32>(e, 0.0)).x, afloat(p.xz + vec2<f32>(0.0, e)).x) - thing.x;",
@@ -313,21 +310,25 @@ fn rewrite_deep_end_rooms(s: &mut String) {
 
     replace_exact(s, RUNS_LOOP_ORIG, RUNS_LOOP_VR);
 
-    // `skin.wgsl`: use 1-octave noise for `big` and `fine` and constant `grain` on wall/deck tiles.
+    // `skin.wgsl`: 1-octave noise for `big`/`mid`/`fine`, constant `grain`, noise-free tile crack.
     const SKIN_LAYERS_ORIG: &str = r#"    let big = layers(at * 0.62 + seed);
     let mid = layers(at * 2.7 + seed * 1.7);
     let fine = layers(at * 11.0 + seed);
     let grain = noise(at * 64.0 + seed);"#;
 
     const SKIN_LAYERS_VR: &str = r#"    let big = noise(at * 0.62 + seed);
-    let mid = layers(at * 2.7 + seed * 1.7);
+    let mid = noise(at * 2.7 + seed * 1.7);
     let fine = noise(at * 11.0 + seed);
     let grain = 0.5;"#;
 
     replace_exact(s, SKIN_LAYERS_ORIG, SKIN_LAYERS_VR);
+    replace_exact(
+        s,
+        " + (noise(at * 55.0) - 0.5) * 0.012;",
+        " + (own2 - 0.95) * 0.08;",
+    );
 
-    // `skin.wgsl`: safe early zero-return on clean dry unlit tiles (1988 & today) when both `a`
-    // and additive `add` are ~0 (preserving premultiplied `add / a` whenever either is active).
+    // `skin.wgsl`: safe early zero-return on clean dry unlit tiles when `a` and `add` are ~0.
     replace_exact(
         s,
         "        let a = max(dirt.a, 0.004);\n        return vec4<f32>((dirt.rgb + add * model.custom[1].rgb * model.custom[0].w * (1.0 - dirt.a)) / a, a);",
@@ -339,8 +340,7 @@ fn rewrite_deep_end_rooms(s: &mut String) {
         "    if (a < 0.006 && dot(add, add) < 1e-6) { return vec4<f32>(0.0); }\n    a = max(a, 0.004);\n    return vec4<f32>((colour + add * model.custom[1].rgb * model.custom[0].w * (1.0 - 0.75 * a)) / a, a);",
     );
 
-    // `skin.wgsl`: reuse `big`/`mid`/`fine` on walls and decks instead of 8 extra per-wall
-    // `noise()` calls and extra deck `layers()` evaluations.
+    // `skin.wgsl`: reuse `big`/`mid`/`fine` on walls and decks instead of 8 extra `noise()` calls.
     const SKIN_WALL_DRIPS_ORIG: &str = r#"        // Drips from the top, thin ones and broad ones.
         let column = at.x + 0.02 * noise(vec2<f32>(at.x * 3.0, at.y * 2.0));
         let drips = smoothstep(0.58, 0.88, noise(vec2<f32>(column * 13.0, at.y * 0.30 + seed)))
@@ -410,8 +410,7 @@ fn rewrite_deep_end_rooms(s: &mut String) {
         "            let w_n = noise(p.xz * 4.0 + t * 0.25) - 0.5;\n            let w = vec2<f32>(w_n, -w_n);",
     );
 
-    // 5. `broken.wgsl`: replace 11-step parallax raymarch + 14-tap finite-diff/AO/self-shadow
-    // (`25` `depth_of()` calls = ~200 `noise()` + 50 texture reads/px!) with direct depth + cavity.
+    // 5. `broken.wgsl`: direct depth + cavity instead of 11-step parallax + 14-tap AO/shadow.
     const BROKEN_RAY_ORIG: &str = r#"    let lod = clamp(log2(px / 0.0009), 0.0, 8.0);
     let slide = view.xy / max(view.z, 0.24);
     // Into the hole until something is met. Far away a few steps are enough.
@@ -469,8 +468,7 @@ fn rewrite_deep_end_rooms(s: &mut String) {
 
     replace_exact(s, BROKEN_SHADE_ORIG, BROKEN_SHADE_VR);
 
-    // 6. `basin.wgsl`: early-exit `fs_main` in 1988 (`today < 0.5 && since <= 0.0`) when not viewed
-    // through water (`through <= 0.0`), and use 1-octave noise for `grain` and `big`.
+    // 6. `basin.wgsl`: early-exit `fs_main` in 1988 when `through <= 0.0`, 1-octave `grain`/`big`.
     const BASIN_LAYERS_ORIG: &str = r#"    let grain = layers(at * 9.0);
     let mid = layers(at * 2.3 + 3.0);
     let big = layers(at * 0.7 + 9.0);"#;

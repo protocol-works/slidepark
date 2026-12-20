@@ -37,11 +37,12 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
 `adb shell setprop debug.slidepark.<name> <value>`):
 
 - `preset=crisp|performance|balanced|fidelity|raw` (default **`crisp`**):
-  - `crisp` *(Default on Quest 3)*: `scale=1.00` (`1680×1760`/eye full native) + `ffr=high`
-    (`XR_FB_foveation_vulkan`), `msaa=1` + single-pass `VK_KHR_multiview`, `refresh=90`,
-    `space_warp=1` (`45→90 Hz` AppSW), `aniso=8`, `lod_bias=-0.5`, Direct AgX tone mapping,
-    `SHADER_F16`, `1024²/512²` ASTC, backlit foliage translucency, sunbeams, dust motes, glossy
-    puddle fallbacks, env-only water, 1-cascade `2048²` medium-PCF shadows.
+  - `crisp` *(Default on Quest 3)*: `scale=0.64` (`1075×1126`/eye) + `ffr=high`
+    (`XR_FB_foveation_vulkan`), `msaa=1` + single-pass `VK_KHR_multiview`, `refresh=80`,
+    `space_warp=1` (`40→80 Hz` AppSW), `aniso=2`, `lod_bias=-0.20`, Direct AgX tone mapping +
+    `XR_FB_composition_layer_settings` sharpening, `SHADER_F16`, `1024²/512²` ASTC, warm
+    emissive-tinted foliage, sunbeams, dust motes, glossy puddle fallbacks, env-only water,
+    1-cascade `1024²` hardware-PCF shadows.
   - `performance` *(Quest 3S & extra headroom)*: `scale=0.65`, `ffr=medium`, `drs=1`, `msaa=1` +
     single-pass `VK_KHR_multiview`, `refresh=80`, `space_warp=1` (`40→80 Hz` AppSW), `aniso=8`,
     Direct AgX + `SHADER_F16`, `1024²/512²` ASTC.
@@ -53,7 +54,7 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `pick=1..5`, `then=0|1`, `scale=`, `msaa=1|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
   `lod_bias=-2..2`, `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
   `finish=direct|low|balanced|high`, `prepass=0|1`, `mirrors=full|glossy|off`,
-  `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=1024|2048|4096`,
+  `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=512|1024|2048|4096`,
   `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
   `dust=0..1`, `turn=snap|smooth`, `move=smooth|teleport`, `comfort=0|1`, `script=0|1`,
   `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`.
@@ -85,7 +86,7 @@ Boost, `1024²/512²` ASTC):
 | **depot** | 17.1 fps (14.3 ms CPU, 414 draws) | **25.3/80 Hz** (4.2 ms CPU, 137 draws) | **23.3/72 Hz** (5.4 ms CPU, 230 draws) |
 | **greenhouse** | 11.3 fps (14.3 ms CPU, 306 draws) | **26.6/80 Hz** (4.0 ms CPU, 121 draws) | **21.4/72 Hz** (4.5 ms CPU, 205 draws) |
 
-Use `preset=crisp` (default) for crisp 4× hardware MSAA (`1092×1144`, `36→72 Hz` AppSW), or
-`preset=performance` for single-pass `VK_KHR_multiview` with extra headroom across all four zones
-and Quest 3S (`40→80 Hz` AppSW). Both keep `1024²/512²` ASTC textures, `aniso=8`, `SHADER_F16`,
-and in-shader Direct AgX tone mapping.
+Use `preset=crisp` (default) for Quest 3 (`1075×1126`/eye + `FFR High`, `1024²` shadow atlas,
+`40→80 Hz` AppSW), or `preset=performance` for Dynamic Resolution Scaling (`drs=1`, `FFR Medium`)
+and Quest 3S (`40→80 Hz` AppSW). Both keep `1024²/512²` ASTC textures, `SHADER_F16`, and
+in-shader Direct AgX tone mapping.

@@ -8,7 +8,8 @@ use super::VrConfig;
 impl VrConfig {
     pub(super) fn apply_foliage_and_props(&self, scene: &mut Scene, scene_name: &str) {
         let density = self.foliage_density.clamp(0.25, 1.0);
-        let is_hill_ride = scene_name.contains("tram") || scene_name.contains("slide");
+        let is_tram = scene_name.contains("tram");
+        let is_hill_ride = is_tram || scene_name.contains("slide");
         let instanced_nodes: Vec<(NodeId, String, bool)> = scene
             .instanced_meshes()
             .iter()
@@ -49,6 +50,9 @@ impl VrConfig {
                 {
                     inst.cast_shadow = false;
                     inst.material.wind_sway = 0.0;
+                    if name == "mid-wood" && density < 0.999 {
+                        thin_instances(inst, 0.45);
+                    }
                 }
             }
             if is_cutout && let Some(inst) = scene.instanced_mesh_mut(node) {
@@ -126,8 +130,20 @@ impl VrConfig {
                 .filter_map(|m| {
                     let keep = match scene.graph().node(m.node)?.name.as_str() {
                         "trees" => 0.50,
-                        "near-boughs" => 0.55,
-                        "near-sprays" => 0.40,
+                        "near-boughs" => {
+                            if is_tram {
+                                0.42
+                            } else {
+                                0.55
+                            }
+                        }
+                        "near-sprays" => {
+                            if is_tram {
+                                0.30
+                            } else {
+                                0.40
+                            }
+                        }
                         _ => return None,
                     };
                     Some((m.node, keep))

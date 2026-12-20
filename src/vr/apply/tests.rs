@@ -406,11 +406,11 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .into_iter()
         .filter(|&n| tram.graph().world_visible(n))
         .collect();
-    assert_eq!(visible_fog.len(), 1);
+    assert_eq!(visible_fog.len(), 2);
     for node in visible_fog {
         let shader = tram.shader_mut(node).expect("fog shader");
         assert!(!shader.double_sided);
-        assert!((shader.uniforms[1][3] - 0.22).abs() < 1e-5);
+        assert!((shader.uniforms[1][3] - 0.21).abs() < 1e-5);
     }
 
     let mut whale = blank_scene(0x000000);
@@ -551,7 +551,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
             .with_name("lane-rope"),
     );
     let cfg = VrPreset::Quest3Crisp.config();
-    assert_eq!(cfg.render_scale, 0.58);
+    assert_eq!(cfg.render_scale, 0.64);
     cfg.apply_to_scene(&mut deep_end, "deep-end");
     assert_eq!(deep_end.point_lights()[0].intensity, 0.0);
     assert_eq!(deep_end.point_lights()[1].intensity, 2.2);

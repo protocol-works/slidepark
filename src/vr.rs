@@ -22,10 +22,10 @@ pub enum VrPreset {
     /// Smooth / Quest 3S & 80 Hz target: `0.65` scale, 1× MSAA + single-pass `VK_KHR_multiview`,
     /// `40→80 Hz` AppSW, `aniso=8`, Direct AgX + `SHADER_F16`, glossy puddles, env-only water.
     Quest3Performance,
-    /// Default Quest 3 profile: `0.58` scale (`~976×1020`/eye) + `FFR High`, 1× MSAA +
-    /// single-pass `VK_KHR_multiview`, `45→90 Hz` AppSW, `aniso=2` (`lod_bias=0.0`), Direct AgX +
-    /// `SHADER_F16`, warm emissive-tinted foliage, sunbeams, dust motes, glossy puddles, 1-tap
-    /// hardware PCF shadows, and VR-tuned procedural water/sea/tile shaders.
+    /// Default Quest 3 profile: `0.64` scale (`1075×1126`/eye) + `FFR High`, 1× MSAA +
+    /// single-pass `VK_KHR_multiview`, `40→80 Hz` AppSW, `aniso=2` (`lod_bias=-0.20`), Direct AgX +
+    /// `SHADER_F16`, warm emissive-tinted foliage, sunbeams, dust motes, glossy puddles, `1024²`
+    /// 1-tap hardware PCF shadows, and VR-tuned procedural water/sea/tile shaders.
     Quest3Crisp,
     /// Balanced Quest 3 profile: 2× MSAA, graded AgX output, 2-cascade shadows, decals kept,
     /// lean shaders and glossy puddle fallbacks.
@@ -110,7 +110,7 @@ impl VrPreset {
                 simplify_shaders: true,
             },
             Self::Quest3Crisp => VrConfig {
-                render_scale: 0.58,
+                render_scale: 0.64,
                 msaa_samples: 1,
                 depth_prepass: false,
                 multiview: true,
@@ -118,11 +118,11 @@ impl VrPreset {
                 foveation: VrFoveation::High,
                 drs: false,
                 finish: VrFinish::Direct,
-                refresh_rate: Some(90.0),
+                refresh_rate: Some(80.0),
                 max_texels: Some(1024 * 1024),
                 data_max_texels: Some(MOBILE_TEXELS),
                 anisotropy: 2,
-                texture_lod_bias: 0.0,
+                texture_lod_bias: -0.20,
                 parallax: false,
                 detail_maps: false,
                 hex_tiling: false,
@@ -135,7 +135,7 @@ impl VrPreset {
                 water: WaterMode::EnvOnly,
                 shadows: true,
                 shadow_quality: VrShadowQuality::Low,
-                shadow_atlas_size: 512,
+                shadow_atlas_size: 1024,
                 max_csm_cascades: 1,
                 cull_specular_only_lamps: true,
                 sunbeam_sheets: 1,

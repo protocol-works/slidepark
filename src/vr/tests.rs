@@ -32,8 +32,10 @@ fn presets_parse_and_configure_load_options() {
     assert_eq!(opts.anisotropy, 8);
 
     let crisp = VrPreset::Quest3Crisp.config();
-    assert_eq!(crisp.render_scale, 0.58);
-    assert_eq!(crisp.shadow_atlas_size, 512);
+    assert_eq!(crisp.render_scale, 0.64);
+    assert_eq!(crisp.refresh_rate, Some(80.0));
+    assert_eq!(crisp.texture_lod_bias, -0.20);
+    assert_eq!(crisp.shadow_atlas_size, 1024);
 }
 
 #[test]
@@ -66,11 +68,30 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
         Mesh::new(BoxGeometry::cube(4.0), StandardMaterial::from_hex(0xcccccc))
             .with_name("diving-tower"),
     );
+    let plant_shade = deep_end.add(
+        Mesh::new(BoxGeometry::cube(2.0), StandardMaterial::from_hex(0x111111))
+            .with_name("plant-shade"),
+    );
+    deep_end.directional_light = DirectionalLight::new(Vec3::Y, 4.7).with_cast_shadow(true);
+    deep_end.add_spot_light(
+        SpotLight::look_at(Vec3::Y * 3.0, Vec3::ZERO, 0xffd090, 6.0, 5.5, 0.9)
+            .with_cast_shadow(true),
+    );
     cfg.apply_to_scene(&mut deep_end, "deep-end");
     for node in floaters {
         assert!(!deep_end.mesh_mut(node).expect("floater").cast_shadow);
     }
     assert!(deep_end.mesh_mut(diving_tower).expect("tower").cast_shadow);
+    assert_eq!(
+        deep_end.material_mut(plant_shade).expect("plant-shade").emissive,
+        -1.0
+    );
+    assert!(!deep_end.spot_lights()[0].cast_shadow);
+    // Simulate `keeper.rs` re-enabling `Lamp::Door` shadow in 1988: `clamp_frame_lights` keeps
+    // directional CSM as sole owner of the `1024²` shadow atlas.
+    deep_end.spot_lights_mut()[0].cast_shadow = true;
+    cfg.clamp_frame_lights(&mut deep_end);
+    assert!(!deep_end.spot_lights()[0].cast_shadow);
 
     // 2. Whale Hall: `BY_THE_RUN` (`34.0` non-shadow SpotLight) is zeroed on load and re-clamped
     // every frame; `skylight-bars` are unshadowed while `roof-beams` & `skylight-curbs` cast
@@ -130,13 +151,23 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
     );
     let card = whale.add_skinned_mesh(
         SkinnedMesh::new(
+            tri.clone(),
+            vec![[0; 4]; 3],
+            vec![[1.0, 0.0, 0.0, 0.0]; 3],
+            skel.clone(),
+            StandardMaterial::from_hex(0x997755).with_normal_map(normal_tex),
+        )
+        .with_name("whale-card"),
+    );
+    let baleen = whale.add_skinned_mesh(
+        SkinnedMesh::new(
             tri,
             vec![[0; 4]; 3],
             vec![[1.0, 0.0, 0.0, 0.0]; 3],
             skel,
-            StandardMaterial::from_hex(0x997755).with_normal_map(normal_tex),
+            StandardMaterial::from_hex(0x332211).with_normal_map(normal_tex),
         )
-        .with_name("whale-card"),
+        .with_name("whale-baleen"),
     );
     cfg.apply_to_scene(&mut whale, "whale");
     assert!(whale.mesh_mut(curbs).expect("curbs").cast_shadow);
@@ -144,6 +175,8 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
     assert!(whale.material_mut(body).expect("body").normal_map.is_some());
     assert!(whale.material_mut(foam).expect("foam").normal_map.is_none());
     assert!(whale.material_mut(card).expect("card").normal_map.is_none());
+    assert!(whale.material_mut(baleen).expect("baleen").normal_map.is_none());
+    assert!(whale.spot_lights()[0].cast_shadow);
     assert_eq!(whale.spot_lights()[1].intensity, 300.0);
     assert_eq!(whale.spot_lights()[2].intensity, 0.0);
     assert_eq!(whale.point_lights()[0].intensity, 1.6);
@@ -157,6 +190,16 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
     // `tube-section`, `tram-iron`, and `tram-floor` drop shadows on `tram-*` rides while saloon
     // `tram-varnish` casts shadows.
     let mut tram = blank_scene(0x000000);
+    tram.add_point_light(PointLight::new(Vec3::Y * 2.0, 0xffe0a0, 0.5, 3.2));
+    tram.add_point_light(PointLight::new(Vec3::Y * 2.0, 0xffe0a0, 0.5, 3.2));
+    let mid_wood = tram.add_instanced_mesh(
+        InstancedMesh::from_matrices(
+            BoxGeometry::cube(1.0),
+            StandardMaterial::from_hex(0x554433).with_wind_sway(0.3),
+            vec![Mat4::IDENTITY; 20],
+        )
+        .with_name("mid-wood"),
+    );
     let tube_wear = tram.add(
         Mesh::new(
             Geometry::custom(crate::assets::uv::plane_m(2.0, 2.0)),
@@ -188,6 +231,11 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
             .with_name("tram-varnish"),
     );
     cfg.apply_to_scene(&mut tram, "tram-depot-observatory");
+    assert!(tram.point_lights().iter().all(|l| l.intensity == 0.0));
+    assert_eq!(
+        tram.instanced_mesh_mut(mid_wood).expect("mid-wood").instance_count(),
+        8
+    );
     assert!(!tram.graph().world_visible(tube_wear));
     if let Geometry::Custom(mesh) = &tram.mesh_mut(tube_wear).expect("tube-wear").geometry {
         assert!(mesh.indices.is_empty());

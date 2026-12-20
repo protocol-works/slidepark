@@ -27,6 +27,14 @@ impl VrConfig {
         if max_cascades == 1 && scene.directional_light.csm_max_distance > 26.0 {
             scene.directional_light.csm_max_distance = 26.0;
         }
+        if max_cascades == 1
+            && scene.directional_light.cast_shadow
+            && scene.directional_light.intensity > 0.0
+        {
+            for lamp in scene.spot_lights_mut() {
+                lamp.cast_shadow = false;
+            }
+        }
         if self.water != WaterMode::Planar
             && scene.waters().iter().any(|w| {
                 w.surface.planar_reflection || w.surface.ripples_sim || w.surface.caustics > 0.0
@@ -62,6 +70,14 @@ impl VrConfig {
         let max_csm_dist = if is_hill_ride { 15.0 } else { 26.0 };
         if max_cascades == 1 && scene.directional_light.csm_max_distance > max_csm_dist {
             scene.directional_light.csm_max_distance = max_csm_dist;
+        }
+        if max_cascades == 1
+            && scene.directional_light.cast_shadow
+            && scene.directional_light.intensity > 0.0
+        {
+            for lamp in scene.spot_lights_mut() {
+                lamp.cast_shadow = false;
+            }
         }
         if self.cull_specular_only_lamps {
             match scene_name {
@@ -137,14 +153,15 @@ impl VrConfig {
                         }
                     }
                 }
-                // Tram link attaches a row of moving point lights along the car ceiling + floor;
-                // keep the central warm light and rely on emissive globes for the rest.
+                // Tram link attaches a row of moving point lights along the car ceiling + floor
+                // that force unculled direct `PointLight` shading across 100% of the 640 m valley;
+                // zero them so `num_point_lights == 0` (matching `link_slide_og`) while keeping
+                // the car's 3 emissive globes, filaments, sun, hemisphere, and environment light.
                 name if name.contains("tram") => {
-                    let count = scene.point_lights().len();
-                    let keep = count / 2;
-                    for (idx, lamp) in scene.point_lights_mut().iter_mut().enumerate() {
-                        if idx != keep && !lamp.cast_shadow {
+                    for lamp in scene.point_lights_mut() {
+                        if !lamp.cast_shadow {
                             lamp.intensity = 0.0;
+                            lamp.range = 0.05;
                         }
                     }
                 }

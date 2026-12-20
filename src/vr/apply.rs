@@ -180,7 +180,12 @@ impl VrConfig {
                     scene.graph().node(node).is_some_and(|n| {
                         matches!(
                             n.name.as_str(),
-                            "shade-room" | "shade-tenth" | "whale-core" | "then-whale-core"
+                            "shade-room"
+                                | "shade-tenth"
+                                | "whale-core"
+                                | "then-whale-core"
+                                | "plant-shade"
+                                | "plant-earth"
                         )
                     })
                 })
@@ -221,7 +226,10 @@ impl VrConfig {
                     .iter()
                     .filter(|m| {
                         scene.graph().node(m.node).is_some_and(|n| {
-                            matches!(n.name.as_str(), "whale-foam" | "whale-card")
+                            matches!(
+                                n.name.as_str(),
+                                "whale-foam" | "whale-card" | "whale-pallet" | "whale-baleen"
+                            )
                         })
                     })
                     .map(|m| m.node)
@@ -396,15 +404,15 @@ impl VrConfig {
                 geometry::clear_custom_mesh(scene, node);
                 scene.set_visible(node, false);
             }
-            // Hillside links spawn 6 stacked `560×125 m` double-sided `valley-fog` sheets; keep 1
-            // single-sided mist bank pooling on the valley floor (`y = 8.8 m`).
+            // Hillside links spawn 6 stacked `560×125 m` double-sided `valley-fog` sheets; keep 2
+            // single-sided mist banks (`idx % 3 == 0`: `y = 6.2 m` and `16.5 m`) so golden valley
+            // mist depth is preserved while cutting stacked alpha overdraw outside the Depot.
             if valley_fog.len() > 1 {
-                let keep_idx = if valley_fog.len() >= 3 { 1 } else { 0 };
                 for (idx, node) in valley_fog.into_iter().enumerate() {
-                    if idx == keep_idx {
+                    if idx % 3 == 0 {
                         if let Some(shader) = scene.shader_mut(node) {
                             shader.double_sided = false;
-                            shader.uniforms[1][3] = (shader.uniforms[1][3] * 2.2).min(0.65);
+                            shader.uniforms[1][3] = (shader.uniforms[1][3] * 2.1).min(0.65);
                         }
                     } else {
                         geometry::clear_custom_mesh(scene, node);

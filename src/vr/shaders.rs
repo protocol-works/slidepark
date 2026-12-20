@@ -360,6 +360,8 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
                     && w.contains("if (facing * reach > 0.001)")
                     && w.contains("relic_probe_ambient(p + n * 0.75)")
                     && w.contains("select(0, PUDDLE_COUNT, abs(p.x) > 1.4)")
+                    && w.contains("let mid = noise(at * 2.7 + seed * 1.7);")
+                    && w.contains(" + (own2 - 0.95) * 0.08;")
             }),
             "expected deep-end skin ambient probe + puddle guard + backface skip to match"
         );
