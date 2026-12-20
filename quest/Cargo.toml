@@ -1,0 +1,38 @@
+[package]
+name = "slidepark-quest"
+description = "slidepark as a native OpenXR app for Meta Quest."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# A workspace of its own: the desktop and browser builds never see OpenXR or Android crates.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+slidepark = { path = ".." }
+# The same revision as slidepark's own.
+relic = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["xr"] }
+relic-xr = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["openxr"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6.1", features = ["native-activity"] }
+
+# Cargo reads patches only from the workspace being built: these are slidepark's.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
+
+[lints.rust]
+# One exception, in `src/lib.rs`: Android finds the entry point by its unmangled name.
+unsafe_code = "deny"
+
+[profile.release]
+lto = "thin"

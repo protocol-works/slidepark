@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
+  (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
+  desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo,
+  `XR_FB_space_warp` (Application SpaceWarp), `XR_KHR_visibility_mask` hidden-area depth pre-fill,
+  `XR_FB_composition_layer_settings` hardware sharpening, `SHADER_F16` + in-shader Direct AgX tone
+  mapping, glossy puddle fallbacks and env-only water, parallel cached ASTC KTX2 texture
+  transcoding (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), background world
+  and audio loading with empty-frame submission (zero ANRs), and `InitWindow` synchronization for
+  clean Horizon OS launches. See `quest/README.md`.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.

@@ -12,44 +12,14 @@
 //!
 //! Run with `--help` for every flag.
 
-// The browser build runs only the window path: the headless modes are native tools.
-#![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
-
-mod app;
-mod assets;
-mod audio;
-mod bake;
-mod clock;
-mod files;
-mod game;
-mod goggles;
-mod hud;
-mod hud_state;
-mod input;
-mod interact;
-mod links;
-mod look;
-mod player;
-mod puzzle;
-mod quality;
-mod render;
-mod route;
-mod script;
-mod sea;
-mod title;
-#[cfg(target_arch = "wasm32")]
-mod web;
-mod world;
-mod zone;
-mod zones;
-
 use std::path::PathBuf;
 
-use app::playthrough::Route;
-use bake::BakeQuality;
-use quality::{QualityPreset, TemporalAa, TemporalChoice};
-use world::{LoadOptions, World};
-use zone::BuildResult;
+use slidepark::app::playthrough::Route;
+use slidepark::bake::BakeQuality;
+use slidepark::quality::{QualityPreset, TemporalAa, TemporalChoice};
+use slidepark::world::{LoadOptions, World};
+use slidepark::zone::BuildResult;
+use slidepark::{app, assets, game, links, quality, world, zones};
 
 const HELP: &str = "\
 slidepark [FLAGS]
@@ -265,7 +235,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    web::run();
+    slidepark::web::run();
 }
 
 #[cfg(not(target_arch = "wasm32"))]

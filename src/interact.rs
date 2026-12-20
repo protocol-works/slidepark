@@ -46,7 +46,7 @@ use wheel::Rim;
 /// Builds a zone's interactive things. It runs after the zone's light is baked, so nothing
 /// it adds is in the lightmap or changes the bake cache; everything it adds is lit by the
 /// irradiance volume.
-pub type PuzzleBuilder = Box<dyn FnOnce(&mut Scene) -> Gameplay>;
+pub type PuzzleBuilder = Box<dyn FnOnce(&mut Scene) -> Gameplay + Send>;
 
 /// Names of the zones on the HUD, by registry index.
 const ZONE_NAMES: [&str; STOP_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Tram depot"];

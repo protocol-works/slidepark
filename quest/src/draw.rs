@@ -1,0 +1,287 @@
+//! Draws a scene of the game once per eye.
+
+use std::collections::HashMap;
+
+use relic::prelude::*;
+use relic::render::{
+    ShadowQuality, SpaceWarpMotionTarget, StereoMultiviewAttachments, TargetFormats,
+};
+use relic_xr::{Renderer, StereoComposer, StereoTarget, XrStereoViews, wgpu};
+use slidepark::quality::QualityPreset;
+use slidepark::render::FrameView;
+pub use slidepark::vr::VrFinish as Finish;
+use slidepark::vr::VrShadowQuality;
+
+/// The renderers: one per scene, so each keeps its textures, meshes and pipelines on the GPU
+/// while another scene is on screen.
+pub struct Painter {
+    finish: Finish,
+    prepass: bool,
+    shadow_quality: ShadowQuality,
+    shadow_atlas_size: u32,
+    water_scene_capture: bool,
+    renderers: HashMap<usize, Renderer>,
+    composers: Option<StereoComposer>,
+    multiview: Option<StereoMultiviewAttachments>,
+    hidden_left: Option<(Vec<[f32; 2]>, Vec<u32>)>,
+    hidden_right: Option<(Vec<[f32; 2]>, Vec<u32>)>,
+    last_slot: Option<usize>,
+    stats: RenderStats,
+}
+
+/// Where a frame is drawn.
+pub struct Canvas<'a> {
+    /// The headset session's device.
+    pub device: &'a wgpu::Device,
+    /// Its queue.
+    pub queue: &'a wgpu::Queue,
+    /// The frame's encoder.
+    pub encoder: &'a mut wgpu::CommandEncoder,
+    /// The two eyes' images.
+    pub eyes: StereoTarget<'a>,
+}
+
+impl Painter {
+    /// A painter finishing its pictures as `finish` says.
+    pub fn new(finish: Finish) -> Self {
+        Self {
+            finish,
+            prepass: true,
+            shadow_quality: ShadowQuality::High,
+            shadow_atlas_size: 4096,
+            water_scene_capture: true,
+            renderers: HashMap::new(),
+            composers: None,
+            multiview: None,
+            hidden_left: None,
+            hidden_right: None,
+            last_slot: None,
+            stats: RenderStats::default(),
+        }
+    }
+
+    /// Whether depth is drawn before the colours (it is unless told otherwise).
+    #[must_use]
+    pub fn with_prepass(mut self, prepass: bool) -> Self {
+        self.prepass = prepass;
+        self
+    }
+
+    /// Shadow-map PCF filtering tier applied to every scene renderer.
+    #[must_use]
+    pub fn with_shadow_quality(mut self, quality: VrShadowQuality) -> Self {
+        self.shadow_quality = match quality {
+            VrShadowQuality::Low => ShadowQuality::Low,
+            VrShadowQuality::Medium => ShadowQuality::Medium,
+            VrShadowQuality::High => ShadowQuality::High,
+        };
+        self
+    }
+
+    /// Shadow atlas dimension in texels (`1024`, `2048`, or `4096`).
+    #[must_use]
+    pub fn with_shadow_atlas_size(mut self, size: u32) -> Self {
+        self.shadow_atlas_size = size;
+        self
+    }
+
+    /// Whether `Water` surfaces capture the opaque scene and depth (`false` keeps single-pass).
+    #[must_use]
+    pub fn with_water_scene_capture(mut self, enabled: bool) -> Self {
+        self.water_scene_capture = enabled;
+        self
+    }
+
+    /// Updates the cached `XR_KHR_visibility_mask` hidden-area meshes on every active renderer.
+    pub fn set_hidden_area_masks(
+        &mut self,
+        left: Option<(&[[f32; 2]], &[u32])>,
+        right: Option<(&[[f32; 2]], &[u32])>,
+    ) {
+        self.hidden_left = left.map(|(v, i)| (v.to_vec(), i.to_vec()));
+        self.hidden_right = right.map(|(v, i)| (v.to_vec(), i.to_vec()));
+        for renderer in self.renderers.values_mut() {
+            renderer.set_hidden_area_masks(left, right);
+        }
+    }
+
+    /// Returns `true` when `view` can be drawn in a single `VK_KHR_multiview` pass (Direct
+    /// finish and every active pass in `view.scene` supports multiview).
+    pub fn can_draw_multiview(
+        &mut self,
+        device: &wgpu::Device,
+        formats: TargetFormats,
+        view: &FrameView<'_>,
+    ) -> bool {
+        if !matches!(self.finish, Finish::Direct) || formats.samples > 1 {
+            return false;
+        }
+        let renderer = self.renderer_for(view.slot, device, formats);
+        renderer.can_encode_stereo_multiview(device, view.scene)
+    }
+
+    /// Draws `view`'s scene for both eyes in one `VK_KHR_multiview` pass into a 2-layer `D2Array`
+    /// swapchain color view.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors Canvas + FrameView + XrStereoViews without an extra wrapper struct"
+    )]
+    pub fn draw_multiview(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        color_array: &wgpu::TextureView,
+        extent: [u32; 2],
+        formats: TargetFormats,
+        view: &FrameView<'_>,
+        eyes: &XrStereoViews,
+    ) {
+        let attachments = self.multiview.get_or_insert_with(|| {
+            StereoMultiviewAttachments::new(device, extent[0], extent[1], formats)
+        });
+        attachments.ensure_size(device, extent[0], extent[1], formats);
+        let target = attachments.target(color_array);
+        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture) = (
+            self.prepass,
+            self.shadow_quality,
+            self.shadow_atlas_size,
+            self.water_scene_capture,
+        );
+        let hidden_left = self.hidden_left.as_ref();
+        let hidden_right = self.hidden_right.as_ref();
+        let slot_changed = self.last_slot.replace(view.slot) != Some(view.slot);
+        let renderer = self.renderers.entry(view.slot).or_insert_with(|| {
+            let mut renderer = Renderer::new(device, formats);
+            renderer.set_depth_prepass(prepass);
+            renderer.set_shadow_quality(shadow_quality);
+            renderer.set_shadow_atlas_size(shadow_atlas_size);
+            renderer.set_water_scene_capture(water_scene_capture);
+            renderer.set_hidden_area_masks(
+                hidden_left.map(|(v, i)| (v.as_slice(), i.as_slice())),
+                hidden_right.map(|(v, i)| (v.as_slice(), i.as_slice())),
+            );
+            renderer
+        });
+        if slot_changed {
+            renderer.reset_space_warp_history();
+        }
+        renderer.set_direct_exposure(view.post.exposure);
+        renderer.encode_stereo_multiview_into(device, queue, encoder, view.scene, eyes, target);
+        self.stats = renderer.stats();
+    }
+
+    /// Encodes the quarter-res `XR_FB_space_warp` motion-vector and depth pass for `slot` using
+    /// the opaque draws already extracted by [`Self::draw`] or [`Self::draw_multiview`].
+    pub fn draw_space_warp_motion(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        slot: usize,
+        eyes: &XrStereoViews,
+        target: SpaceWarpMotionTarget<'_>,
+    ) {
+        if let Some(renderer) = self.renderers.get_mut(&slot) {
+            renderer.encode_space_warp_motion_into(device, queue, encoder, eyes, target);
+        }
+    }
+
+    fn renderer_for(
+        &mut self,
+        slot: usize,
+        device: &wgpu::Device,
+        formats: TargetFormats,
+    ) -> &mut Renderer {
+        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture) = (
+            self.prepass,
+            self.shadow_quality,
+            self.shadow_atlas_size,
+            self.water_scene_capture,
+        );
+        let hidden_left = self.hidden_left.as_ref();
+        let hidden_right = self.hidden_right.as_ref();
+        self.renderers.entry(slot).or_insert_with(|| {
+            let mut renderer = Renderer::new(device, formats);
+            renderer.set_depth_prepass(prepass);
+            renderer.set_shadow_quality(shadow_quality);
+            renderer.set_shadow_atlas_size(shadow_atlas_size);
+            renderer.set_water_scene_capture(water_scene_capture);
+            renderer.set_hidden_area_masks(
+                hidden_left.map(|(v, i)| (v.as_slice(), i.as_slice())),
+                hidden_right.map(|(v, i)| (v.as_slice(), i.as_slice())),
+            );
+            renderer
+        })
+    }
+
+    /// Draws `view`'s scene from `eyes`, in the scene's coordinates.
+    pub fn draw(&mut self, canvas: Canvas<'_>, view: &FrameView<'_>, eyes: &XrStereoViews) {
+        let Canvas {
+            device,
+            queue,
+            encoder,
+            eyes: targets,
+        } = canvas;
+        let formats = targets.formats();
+        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture) = (
+            self.prepass,
+            self.shadow_quality,
+            self.shadow_atlas_size,
+            self.water_scene_capture,
+        );
+        let hidden_left = self.hidden_left.as_ref();
+        let hidden_right = self.hidden_right.as_ref();
+        let slot_changed = self.last_slot.replace(view.slot) != Some(view.slot);
+        let renderer = self.renderers.entry(view.slot).or_insert_with(|| {
+            let mut renderer = Renderer::new(device, formats);
+            renderer.set_depth_prepass(prepass);
+            renderer.set_shadow_quality(shadow_quality);
+            renderer.set_shadow_atlas_size(shadow_atlas_size);
+            renderer.set_water_scene_capture(water_scene_capture);
+            renderer.set_hidden_area_masks(
+                hidden_left.map(|(v, i)| (v.as_slice(), i.as_slice())),
+                hidden_right.map(|(v, i)| (v.as_slice(), i.as_slice())),
+            );
+            renderer
+        });
+        if slot_changed {
+            renderer.reset_space_warp_history();
+        }
+        match self.finish {
+            Finish::Direct => {
+                renderer.set_direct_exposure(view.post.exposure);
+                renderer.encode_stereo_into(device, queue, encoder, view.scene, eyes, targets);
+            }
+            Finish::Graded(preset) => {
+                let post = for_headset(view.post, preset);
+                let (w, h) = (targets.width(), targets.height());
+                let composers = self.composers.get_or_insert_with(|| {
+                    StereoComposer::with_config(device, w, h, formats.samples, post)
+                });
+                composers.set_config(post);
+                renderer.encode_stereo_with_stereo_composer(
+                    composers, device, queue, encoder, view.scene, eyes, targets,
+                );
+            }
+        }
+        self.stats = renderer.stats();
+    }
+
+    /// What the last frame drew, both eyes together.
+    pub fn stats(&self) -> RenderStats {
+        self.stats
+    }
+}
+
+/// A scene's post-processing on a headset: as far as `preset` goes, without what belongs to a
+/// picture on a screen (grain, vignette) and with edges left to MSAA.
+fn for_headset(post: PostProcessConfig, preset: QualityPreset) -> PostProcessConfig {
+    let mut post = preset.settings().mask(post);
+    post.hdr_compact = true;
+    post.film_grain.enabled = false;
+    post.vignette.enabled = false;
+    post.smaa.enabled = false;
+    post.taa.enabled = false;
+    post
+}

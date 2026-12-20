@@ -1,0 +1,192 @@
+//! What can be changed without building again: system properties, set over adb before the app
+//! starts (`adb shell setprop debug.slidepark.preset performance`). They are gone after a reboot.
+
+use std::process::Command;
+
+use slidepark::vr::{MirrorMode, VrConfig, VrFinish, VrPreset, VrShadowQuality, WaterMode};
+use slidepark::world::zone_index;
+use slidepark::zone::BuildResult;
+
+use crate::trial::{self, Part};
+
+/// The properties, read once at start-up.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// `zone`: load only this zone.
+    pub zone: Option<usize>,
+    /// `preset`: `performance`, `balanced`, `fidelity`, or `raw` (unmodified desktop scene).
+    pub preset: Option<VrPreset>,
+    /// Effective VR configuration (from `preset` with any per-field overrides applied).
+    pub vr: VrConfig,
+    /// Whether to apply `vr` scene simplifications after loading (`false` only for `preset=raw`).
+    pub apply_vr_scene: bool,
+    /// `script`: `1` plays the scripted route by itself, for measuring without a player.
+    pub script: bool,
+    /// `mute`: `1` starts silent.
+    pub mute: bool,
+    /// `still`: `1` ignores how the head moves, so that every run draws the same view.
+    pub still: bool,
+    /// `without`: parts of the scene to leave out, for measuring (see [`crate::trial`]).
+    pub without: Vec<Part>,
+}
+
+impl Settings {
+    /// Reads the properties. An unknown value is an error that names it.
+    pub fn read() -> BuildResult<Self> {
+        let zone = match property("zone")? {
+            Some(name) => Some(zone_index(&name).ok_or_else(|| format!("unknown zone '{name}'"))?),
+            None => None,
+        };
+        let (preset, apply_vr_scene, mut vr) = match property("preset")?.as_deref() {
+            None => (
+                Some(VrPreset::Quest3Crisp),
+                true,
+                VrPreset::Quest3Crisp.config(),
+            ),
+            Some("raw" | "none" | "desktop") => (
+                None,
+                false,
+                VrConfig::from_preset(VrPreset::Quest3Fidelity)
+                    .with_render_scale(1.0)
+                    .with_msaa_samples(4)
+                    .with_depth_prepass(true)
+                    .with_refresh_rate(None)
+                    .with_textures(Some(slidepark::assets::shrink::MOBILE_TEXELS), None, 8)
+                    .with_finish(VrFinish::Graded(slidepark::quality::QualityPreset::Low)),
+            ),
+            Some(name) => {
+                let p = VrPreset::parse(name)
+                    .ok_or_else(|| format!("unknown preset '{name}'"))?;
+                (Some(p), true, p.config())
+            }
+        };
+
+        if let Some(scale) = opt_number("scale")? {
+            vr.render_scale = scale;
+        }
+        if let Some(msaa) = opt_number("msaa")? {
+            vr.msaa_samples = msaa as u32;
+        }
+        if let Some(name) = property("finish")? {
+            vr.finish = VrFinish::parse(&name)
+                .ok_or_else(|| format!("unknown finish '{name}'"))?;
+        }
+        if let Some(flag) = opt_bool("prepass")? {
+            vr.depth_prepass = flag;
+        }
+        if let Some(flag) = opt_bool("multiview")? {
+            vr.multiview = flag;
+        }
+        if let Some(flag) = opt_bool("space_warp")? {
+            vr.space_warp = flag;
+        }
+        if let Some(hz) = opt_number("refresh")? {
+            vr.refresh_rate = (hz > 0.0).then_some(hz);
+        }
+        if let Some(aniso) = opt_number("aniso")? {
+            vr.anisotropy = (aniso as u8).clamp(1, 16);
+        }
+        if let Some(name) = property("mirrors")? {
+            vr.mirrors = MirrorMode::parse(&name)
+                .ok_or_else(|| format!("unknown mirrors '{name}'"))?;
+        }
+        if let Some(name) = property("water")? {
+            vr.water = WaterMode::parse(&name)
+                .ok_or_else(|| format!("unknown water '{name}'"))?;
+        }
+        if let Some(csm) = opt_number("csm")? {
+            vr.max_csm_cascades = (csm as u8).clamp(1, 4);
+        }
+        if let Some(sheets) = opt_number("sunbeam")? {
+            vr.sunbeam_sheets = (sheets as u8).min(3);
+        }
+        if let Some(dust) = opt_number("dust")? {
+            vr.dust_motes = dust.clamp(0.0, 1.0);
+        }
+        if let Some(v) = opt_bool("parallax")? {
+            vr.parallax = v;
+        }
+        if let Some(v) = opt_bool("detail")? {
+            vr.detail_maps = v;
+        }
+        if let Some(v) = opt_bool("hex")? {
+            vr.hex_tiling = v;
+        }
+        if let Some(v) = opt_bool("transmission")? {
+            vr.transmission = v;
+        }
+        if let Some(v) = opt_bool("translucency")? {
+            vr.translucency = v;
+        }
+        if let Some(v) = opt_bool("coats")? {
+            vr.clearcoat_wetness = v;
+        }
+        if let Some(v) = opt_bool("shadows")? {
+            vr.shadows = v;
+        }
+        if let Some(name) = property("shadow_quality")? {
+            vr.shadow_quality = VrShadowQuality::parse(&name)
+                .ok_or_else(|| format!("unknown shadow_quality '{name}'"))?;
+        }
+        if let Some(size) = opt_number("shadow_atlas")? {
+            vr.shadow_atlas_size = size as u32;
+        }
+        if let Some(density) = opt_number("foliage")? {
+            vr.foliage_density = density.clamp(0.25, 1.0);
+        }
+        if let Some(v) = opt_bool("foliage_shadows")? {
+            vr.foliage_shadows = v;
+        }
+        if let Some(v) = opt_bool("cull_lamps")? {
+            vr.cull_specular_only_lamps = v;
+        }
+        if let Some(v) = opt_bool("decals")? {
+            vr.decal_overlays = v;
+        }
+
+        let without = trial::parse(&property("without")?.unwrap_or_default())?;
+        if without.contains(&Part::Prepass) {
+            vr.depth_prepass = false;
+        }
+
+        Ok(Self {
+            zone,
+            preset,
+            vr,
+            apply_vr_scene,
+            script: opt_bool("script")?.unwrap_or(false),
+            mute: opt_bool("mute")?.unwrap_or(false),
+            still: opt_bool("still")?.unwrap_or(false),
+            without,
+        })
+    }
+}
+
+fn property(name: &str) -> BuildResult<Option<String>> {
+    let key = format!("debug.slidepark.{name}");
+    let out = Command::new("/system/bin/getprop")
+        .arg(&key)
+        .output()
+        .map_err(|e| format!("{key} could not be read: {e}"))?;
+    let value = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    Ok((!value.is_empty()).then_some(value))
+}
+
+fn opt_number(name: &str) -> BuildResult<Option<f32>> {
+    match property(name)? {
+        Some(text) => text
+            .parse()
+            .map(Some)
+            .map_err(|e| format!("debug.slidepark.{name} '{text}': {e}").into()),
+        None => Ok(None),
+    }
+}
+
+fn opt_bool(name: &str) -> BuildResult<Option<bool>> {
+    match property(name)?.as_deref() {
+        None => Ok(None),
+        Some("1" | "true" | "yes" | "on") => Ok(Some(true)),
+        Some("0" | "false" | "no" | "off") => Ok(Some(false)),
+        Some(text) => Err(format!("debug.slidepark.{name} '{text}': expected 0/1 or true/false").into()),
+    }
+}

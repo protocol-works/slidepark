@@ -1,0 +1,31 @@
+//! slidepark as a native OpenXR app for Meta Quest.
+//!
+//! The game is the same one the window runs: this crate reads its files from the APK
+//! ([`pack`]), turns the headset and controllers into its [`Input`](slidepark::input::Input)
+//! ([`rig`], [`play`]) and draws its scenes once per eye ([`draw`]). Build and run it with
+//! `quest/run.sh`; `examples/stereo.rs` draws the same pictures without a headset.
+
+pub mod draw;
+pub mod pack;
+pub mod play;
+pub mod rig;
+pub mod trial;
+
+#[cfg(target_os = "android")]
+mod run;
+#[cfg(target_os = "android")]
+mod settings;
+
+/// Where `NativeActivity` starts the app, on a thread of its own.
+#[cfg(target_os = "android")]
+#[expect(
+    unsafe_code,
+    reason = "Android finds the entry point by its unmangled name"
+)]
+#[unsafe(no_mangle)]
+fn android_main(app: android_activity::AndroidApp) {
+    match run::run(&app) {
+        Ok(()) => println!("slidepark: closed"),
+        Err(e) => eprintln!("slidepark: stopped: {e}"),
+    }
+}

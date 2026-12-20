@@ -1,0 +1,83 @@
+# slidepark on Meta Quest
+
+A native OpenXR app for Meta Quest 3 and 3S. It lives in its own workspace outside the main
+crate so the desktop and browser builds never pull in OpenXR or Android dependencies.
+
+```bash
+RELIC_DIR=../relic quest/run.sh zone=observatory   # build, install, start, follow the log
+RELIC_DIR=../relic quest/run.sh --build-only       # build out/quest/slidepark.apk
+ASTC=0 RELIC_DIR=../relic quest/run.sh --build-only # skip ASTC KTX2 transcoding
+```
+
+`RELIC_DIR` points at a Relic checkout with Android/OpenXR support in `relic-xr` and VR rendering
+features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
+
+| File | Purpose |
+|---|---|
+| `src/run.rs` | Android `NativeActivity` lifecycle (`InitWindow` wait), OpenXR loop, background world + audio loader |
+| `src/play.rs`, `src/rig.rs` | Headset and controller mapping to game input; tracked space origin |
+| `src/draw.rs` | Single-pass `VK_KHR_multiview` and 2-pass stereo drawing, SpaceWarp motion pass, hidden-area masks |
+| `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
+| `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
+| `transcode_astc.py` | Parallel, cached ASTC KTX2 texture transcoder (`cache/quest-astc/`) |
+| `examples/stereo.rs` | Headless desktop side-by-side stereo PNG capture for any `VrPreset` |
+
+Controls: left stick walks (press to run), right stick snap-turns 30°, right trigger uses, right
+grip throws, A jumps, B drops, X toggles the torch.
+
+The headset must have developer mode enabled for the signed-in account.
+
+## Settings & VR Presets
+
+Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
+`adb shell setprop debug.slidepark.<name> <value>`):
+
+- `preset=crisp|performance|balanced|fidelity|raw` (default **`crisp`**):
+  - `crisp` *(Fidelity default on Quest 3)*: `scale=0.65` (`1092×1144`/eye), **4× hardware MSAA**,
+    `refresh=72`, `space_warp=1` (`36→72 Hz` AppSW), `aniso=8`, Direct AgX tone mapping,
+    `SHADER_F16`, `1024²/512²` ASTC, glossy puddle fallbacks, env-only water (no planar reflection
+    or caustics), 1-cascade `1024²` low-PCF shadows, 1-sheet sunbeam, `foliage_density=0.55`.
+  - `performance` *(Smooth / Quest 3S & 80 Hz target)*: `scale=0.65`, `msaa=1` + single-pass
+    `VK_KHR_multiview`, `refresh=80`, `space_warp=1` (`40→80 Hz` AppSW), `aniso=8`, Direct AgX +
+    `SHADER_F16`, `1024²/512²` ASTC.
+  - `balanced`: `scale=0.75`, `Graded(Low)` HDR composite, `csm=2`, `shadow_atlas=2048`.
+  - `fidelity`: `scale=0.85`, `msaa=4`, keeps detail/translucency/coats.
+  - `raw`: unmodified desktop scene for A/B benchmarking.
+- Individual overrides: `zone=observatory|greenhouse|cinema|depot`, `scale=`, `msaa=1|4`,
+  `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
+  `finish=direct|low|balanced|high`, `prepass=0|1`, `mirrors=full|glossy|off`,
+  `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=1024|2048|4096`,
+  `sunbeam=0..3`, `foliage=0.25..1.0`, `foliage_shadows=0|1`, `dust=0..1`, `script=0|1`,
+  `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`.
+
+## ASTC KTX2 Texture Pipeline
+
+`quest/run.sh` runs `quest/transcode_astc.py` after `scripts/web-assets.py` (skip with `ASTC=0`).
+Using ARM `astcenc` (placed at `out/quest/astcenc-bin/bin/astcenc` or on `PATH`), it encodes
+textures into Zlib-supercompressed full-mipmap KTX2 containers cached under `cache/quest-astc/`:
+
+- Color / albedo / emissive: **ASTC 6×6 SRGB** (`1024²` cap)
+- Normal maps: **ASTC 4×4 UNORM** (`512²` cap)
+- Data maps (roughness / AO / metallic / mask): **ASTC 6×6 UNORM** (`512²` cap)
+- Shipped lightmaps (`bake/*`) and CPU-derived maps (`*_height*`, `*_normalgl*`) stay untouched.
+
+GPU texture VRAM drops from ~1.72 GB desktop (~347.5 MB at `512²` RGBA8) to **107.4 MB** (`1024²`/`512²`
+ASTC), and `Assets` (`src/assets.rs`) prefers `.ktx2` automatically when present.
+
+## Quest 3 Performance Summary
+
+Measured on Quest 3 (`Adreno 740`, `still=1 mute=1`, `SHADER_F16` unlocked, Direct AgX,
+`VK_KHR_multiview`, `XR_KHR_visibility_mask`, `XR_FB_space_warp`, `XR_EXT_performance_settings`
+Boost, `1024²/512²` ASTC):
+
+| Zone | Initial baseline (`840×880`, 4× MSAA) | Multiview + AppSW (`1260×1320`, 80 Hz) | 4× MSAA + AppSW (`1092×1144`, 72 Hz) |
+|---|---|---|---|
+| **observatory** | 10.1 fps (17.1 ms CPU, 372 draws) | **40.0/80 Hz locked** (3.6 ms CPU, 148 draws) | **36.0/72 Hz locked** (4.1 ms CPU, 233 draws) |
+| **cinema** | 24.5 fps (7.8 ms CPU, 246 draws) | **38.4/80 Hz** (3.5 ms CPU, 134 draws) | **30.1/72 Hz** (5.0 ms CPU, 238 draws) |
+| **depot** | 17.1 fps (14.3 ms CPU, 414 draws) | **25.3/80 Hz** (4.2 ms CPU, 137 draws) | **23.3/72 Hz** (5.4 ms CPU, 230 draws) |
+| **greenhouse** | 11.3 fps (14.3 ms CPU, 306 draws) | **26.6/80 Hz** (4.0 ms CPU, 121 draws) | **21.4/72 Hz** (4.5 ms CPU, 205 draws) |
+
+Use `preset=crisp` (default) for crisp 4× hardware MSAA (`1092×1144`, `36→72 Hz` AppSW), or
+`preset=performance` for single-pass `VK_KHR_multiview` with extra headroom across all four zones
+and Quest 3S (`40→80 Hz` AppSW). Both keep `1024²/512²` ASTC textures, `aniso=8`, `SHADER_F16`,
+and in-shader Direct AgX tone mapping.

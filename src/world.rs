@@ -55,6 +55,11 @@ pub struct LoadOptions {
     /// Halve every texture over this many texels at load (a phone or tablet, see
     /// [`crate::assets::shrink`]); `None` loads them whole.
     pub max_texels: Option<u32>,
+    /// Optional tighter texel budget for non-color data maps (`_normal`, `_roughness`, `_ao`,
+    /// `_height`); falls back to `max_texels` when `None`.
+    pub data_max_texels: Option<u32>,
+    /// Anisotropic filtering ratio applied to loaded textures (`1..=16`, default `8`).
+    pub anisotropy: u8,
 }
 
 impl Default for LoadOptions {
@@ -68,6 +73,8 @@ impl Default for LoadOptions {
             files: Files::default(),
             export: None,
             max_texels: None,
+            data_max_texels: None,
+            anisotropy: 8,
         }
     }
 }
@@ -152,7 +159,10 @@ impl Builder {
     /// it joins.
     pub fn new(options: LoadOptions, ride: Option<usize>) -> Self {
         Self {
-            assets: Assets::with_files(options.files.clone()).with_max_texels(options.max_texels),
+            assets: Assets::with_files(options.files.clone())
+                .with_max_texels(options.max_texels)
+                .with_data_max_texels(options.data_max_texels)
+                .with_anisotropy(options.anisotropy),
             options,
             ride,
             zones: Vec::new(),
