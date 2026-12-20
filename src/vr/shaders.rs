@@ -502,6 +502,26 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             "expected slide tube water 2-noise sheet rewrite to match"
         );
         assert!(
+            seen.iter().any(|w| {
+                w.contains("if (broken > 0.5) {")
+                    && w.contains("let wet = smoothstep(0.24, 0.08, abs(in.uv.y));")
+            }),
+            "expected slide tube lining unbroken fast-path rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("let shade = smoothstep(0.50, 0.85, heap * 0.85 + 0.10);")),
+            "expected 1988 sky single-cloud evaluation rewrite to match"
+        );
+        assert!(
+            seen.iter().any(|w| {
+                w.contains(
+                    "if (level <= 0.02) { return vec4<f32>(vec3<f32>(0.010, 0.011, 0.010), wet * 0.34); }",
+                )
+            }),
+            "expected whale puddle damp apron early-out rewrite to match"
+        );
+        assert!(
             seen.iter()
                 .any(|w| w.contains("if (how.y < 0.05 && how.w < 0.5 && q.y > how.x + 0.35)")),
             "expected hall air-light Visit 0 upper-room early-out to match"

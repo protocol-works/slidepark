@@ -8,6 +8,7 @@ pub(super) fn rewrite_whale_and_hill(s: &mut String) {
     rewrite_hill_valley_fog(s);
     rewrite_hill_old_glass(s);
     rewrite_slide_tube_water(s);
+    rewrite_slide_tube_lining(s);
     rewrite_then_sky_clouds(s);
 }
 
@@ -22,6 +23,7 @@ fn rewrite_whale_puddles(s: &mut String) {
     let level = 0.86 - length(in.uv) + (shape - 0.5) * 1.25;
     if (level <= 0.0) { return vec4<f32>(0.0); }
     let wet = smoothstep(0.0, 0.07, level);
+    if (level <= 0.02) { return vec4<f32>(vec3<f32>(0.010, 0.011, 0.010), wet * 0.34); }
     let s_n = noise2(p.xz * 5.0 + t * 0.35) - 0.5;
     let still = vec2<f32>(s_n, -s_n);"#;
 
@@ -293,6 +295,86 @@ fn rewrite_slide_tube_water(s: &mut String) {
     );
 }
 
+fn rewrite_slide_tube_lining(s: &mut String) {
+    const LINING_HEAD_ORIG: &str = r#"    let hole_uv = vec2<f32>(in.uv.x * lay.x, in.uv.y + model.custom[3].z);
+    let crack = textureSample(tex1, tex_sampler, hole_uv);
+    var albedo = textureSample(tex0, tex_sampler, vec2<f32>(in.uv.x * lay.x + lay.z, in.uv.y * lay.y + lay.w)).rgb
+        * model.custom[3].w;
+
+    // Where sunlight that came in through a hole lands: follow the ray back towards the sun to
+    // where it left the tube, and see whether the wall is missing there.
+    let rel = in.world_pos - model.custom[4].xyz;
+    let p = vec3<f32>(dot(rel, model.custom[5].xyz), dot(rel, model.custom[6].xyz), dot(rel, model.custom[7].xyz));
+    let d = vec3<f32>(dot(sun, model.custom[5].xyz), dot(sun, model.custom[6].xyz), dot(sun, model.custom[7].xyz));
+    let a2 = max(dot(d.yz, d.yz), 1e-4);
+    let b = dot(p.yz, d.yz);
+    let reach = (-b + sqrt(max(b * b - a2 * (dot(p.yz, p.yz) - radius * radius), 0.0))) / a2;
+    let out = p + d * reach;
+    let out_uv = vec2<f32>((model.custom[6].w + out.x) * lay.x, atan2(out.y, -out.z) / tau + model.custom[3].z);
+    let gap = textureSampleLevel(tex1, tex_sampler, out_uv, 4.5).a;
+
+    // The broken edge: glass fibre standing out of the laminate, ragged along the weave.
+    let weave = noise(vec2<f32>(in.uv.x * 240.0 + in.uv.y * 900.0, in.uv.y * 380.0))
+        * 0.6 + noise(vec2<f32>(in.uv.x * 60.0, in.uv.y * 2400.0)) * 0.4;
+    let edge = crack.a + (weave - 0.5) * 0.16;
+    if (broken > 0.5 && edge < 0.56) {
+        discard;
+    }
+    let frayed = broken * smoothstep(0.82, 0.64, edge);
+    // The cut edge of the laminate itself, a finger thick, in shade.
+    let core = broken * smoothstep(0.65, 0.62, edge);
+    albedo = albedo * mix(vec3<f32>(1.0), crack.rgb * 1.25, broken);"#;
+
+    const LINING_HEAD_VR: &str = r#"    var albedo = textureSample(tex0, tex_sampler, vec2<f32>(in.uv.x * lay.x + lay.z, in.uv.y * lay.y + lay.w)).rgb
+        * model.custom[3].w;
+    var gap = 1.0;
+    var weave = 0.5;
+    var edge = 1.0;
+    var frayed = 0.0;
+    var core = 0.0;
+    if (broken > 0.5) {
+        let hole_uv = vec2<f32>(in.uv.x * lay.x, in.uv.y + model.custom[3].z);
+        let crack = textureSample(tex1, tex_sampler, hole_uv);
+        let rel = in.world_pos - model.custom[4].xyz;
+        let p = vec3<f32>(dot(rel, model.custom[5].xyz), dot(rel, model.custom[6].xyz), dot(rel, model.custom[7].xyz));
+        let d = vec3<f32>(dot(sun, model.custom[5].xyz), dot(sun, model.custom[6].xyz), dot(sun, model.custom[7].xyz));
+        let a2 = max(dot(d.yz, d.yz), 1e-4);
+        let b = dot(p.yz, d.yz);
+        let reach = (-b + sqrt(max(b * b - a2 * (dot(p.yz, p.yz) - radius * radius), 0.0))) / a2;
+        let out = p + d * reach;
+        let out_uv = vec2<f32>((model.custom[6].w + out.x) * lay.x, atan2(out.y, -out.z) / tau + model.custom[3].z);
+        gap = textureSampleLevel(tex1, tex_sampler, out_uv, 4.5).a;
+        weave = noise(vec2<f32>(in.uv.x * 240.0 + in.uv.y * 900.0, in.uv.y * 380.0));
+        edge = crack.a + (weave - 0.5) * 0.16;
+        if (edge < 0.56) {
+            discard;
+        }
+        frayed = smoothstep(0.82, 0.64, edge);
+        core = smoothstep(0.65, 0.62, edge);
+        albedo = albedo * (crack.rgb * 1.25);
+    }"#;
+
+    if !s.contains(LINING_HEAD_ORIG) {
+        return;
+    }
+    replace_exact(s, LINING_HEAD_ORIG, LINING_HEAD_VR);
+    replace_exact(
+        s,
+        "    let leafy = noise(q * 0.55) * 0.55 + noise(q * 1.7 + vec2<f32>(3.1, 7.7)) * 0.3 + noise(q * 4.3) * 0.15;\n    let trunks = noise(vec2<f32>(q.x * 1.9, q.y * 0.15));\n    let shade = 0.2 + 0.8 * smoothstep(0.42, 0.6, leafy * 0.75 + trunks * 0.25);",
+        "    let shade = 0.2 + 0.8 * smoothstep(0.38, 0.62, noise(q * 0.65));",
+    );
+    replace_exact(
+        s,
+        "    let at_sun = pow(max(dot(-to_eye, sun), 0.0), 18.0) * smoothstep(0.0, 0.4, facing);",
+        "    let s1 = max(dot(-to_eye, sun), 0.0); let s2 = s1 * s1; let s4 = s2 * s2; let s8 = s4 * s4;\n    let at_sun = s8 * s8 * s2 * smoothstep(0.0, 0.4, facing);",
+    );
+    replace_exact(
+        s,
+        "    let grazing = pow(1.0 - max(dot(-n, to_eye), 0.0), 4.0);\n    let wet = smoothstep(0.24, 0.08, abs(in.uv.y) + (noise(in.uv * vec2<f32>(3.0, 40.0)) - 0.5) * 0.06);",
+        "    let g1 = 1.0 - max(dot(-n, to_eye), 0.0); let g2 = g1 * g1; let grazing = g2 * g2;\n    let wet = smoothstep(0.24, 0.08, abs(in.uv.y));",
+    );
+}
+
 fn rewrite_then_sky_clouds(s: &mut String) {
     const CLOUDS_ORIG: &str = r#"fn clouds(p: vec2<f32>) -> f32 {
     var sum = 0.0;
@@ -312,6 +394,11 @@ fn rewrite_then_sky_clouds(s: &mut String) {
 }"#;
 
     replace_exact(s, CLOUDS_ORIG, CLOUDS_VR);
+    replace_exact(
+        s,
+        "    sky += vec3<f32>(1.0, 0.92, 0.74) * (0.55 * pow(near, 24.0) + 5.0 * smoothstep(0.9985, 0.9993, near));\n    let heap = clouds(p);\n    let thick = smoothstep(0.52, 0.74, heap);\n    let shade = smoothstep(0.50, 0.85, clouds(p + sun.xz * 0.16));",
+        "    let n2 = near * near; let n4 = n2 * n2; let n8 = n4 * n4;\n    sky += vec3<f32>(1.0, 0.92, 0.74) * (0.55 * (n8 * n8 * n8) + 5.0 * smoothstep(0.9985, 0.9993, near));\n    let heap = clouds(p);\n    let thick = smoothstep(0.52, 0.74, heap);\n    let shade = smoothstep(0.50, 0.85, heap * 0.85 + 0.10);",
+    );
 }
 
 fn replace_exact(s: &mut String, needle: &str, replacement: &str) {

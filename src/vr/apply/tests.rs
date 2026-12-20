@@ -334,6 +334,10 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         Mesh::new(BoxGeometry::cube(4.0), StandardMaterial::from_hex(0x554433))
             .with_name("near-wood"),
     );
+    let gh_frame = tram.add(
+        Mesh::new(BoxGeometry::cube(12.0), StandardMaterial::from_hex(0x334433))
+            .with_name("greenhouse-frame"),
+    );
     let leaf_cards = MeshData::new(
         vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); 40],
         (0..10_u16)
@@ -387,6 +391,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert_eq!(meadow_inst.material.wind_sway, 0.0);
     assert_eq!(meadow_inst.instance_count(), 5);
     assert!(!tram.mesh_mut(near_wood).expect("near-wood").cast_shadow);
+    assert!(!tram.mesh_mut(gh_frame).expect("greenhouse-frame").cast_shadow);
     let sprays_entry = tram.mesh_mut(near_sprays).expect("near-sprays");
     assert!(!sprays_entry.material.alpha_to_coverage);
     assert_eq!(sprays_entry.material.wind_sway, 0.0);
@@ -538,11 +543,46 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert_eq!(film_mat.emissive, -0.75);
 
     let mut deep_end = blank_scene(0x000000);
+    deep_end.directional_light = DirectionalLight::new(Vec3::Y, 3.0);
     deep_end.add_point_light(PointLight::new(Vec3::Y, 0xffa050, 0.8, 5.5));
     deep_end.add_point_light(PointLight::new(Vec3::NEG_Y, 0xffc880, 2.2, 6.0));
-    VrPreset::Quest3Crisp
-        .config()
-        .apply_to_scene(&mut deep_end, "deep-end");
+    let lane_rope = deep_end.add(
+        Mesh::new(BoxGeometry::cube(8.0), StandardMaterial::from_hex(0xcc4433))
+            .with_name("lane-rope"),
+    );
+    let cfg = VrPreset::Quest3Crisp.config();
+    assert_eq!(cfg.render_scale, 0.58);
+    cfg.apply_to_scene(&mut deep_end, "deep-end");
     assert_eq!(deep_end.point_lights()[0].intensity, 0.0);
     assert_eq!(deep_end.point_lights()[1].intensity, 2.2);
+    assert!(!deep_end.mesh_mut(lane_rope).expect("lane-rope").cast_shadow);
+
+    // Simulate per-frame 1988 batten/festoon point lights turning on (> 4 total active lights):
+    // `clamp_frame_lights` keeps the top `budget = 4 - 2 = 2` non-shadow point lights.
+    let mut hall_1988 = blank_scene(0x000000);
+    hall_1988.directional_light = DirectionalLight::new(Vec3::Y, 4.0);
+    hall_1988.add_spot_light(SpotLight::look_at(
+        Vec3::Y * 4.0,
+        Vec3::ZERO,
+        0xffffff,
+        2.0,
+        12.0,
+        0.6,
+    ));
+    for intensity in [0.4_f32, 1.5, 0.9, 2.1, 0.6] {
+        hall_1988.add_point_light(PointLight::new(Vec3::Y, 0xffeedd, intensity, 6.0));
+    }
+    let sunday_towels = hall_1988.add(
+        Mesh::new(BoxGeometry::cube(8.0), StandardMaterial::from_hex(0xdd8844))
+            .with_name("sunday-towels"),
+    );
+    cfg.apply_to_scene(&mut hall_1988, "hall");
+    cfg.clamp_frame_lights(&mut hall_1988);
+    assert!(!hall_1988.mesh_mut(sunday_towels).expect("sunday-towels").cast_shadow);
+    let intensities: Vec<f32> = hall_1988
+        .point_lights()
+        .iter()
+        .map(|l| l.intensity)
+        .collect();
+    assert_eq!(intensities, vec![0.0, 1.5, 0.0, 2.1, 0.0]);
 }

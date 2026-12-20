@@ -100,19 +100,18 @@ impl VrConfig {
         }
         if self.simplify_micro_props {
             if is_hill_ride {
-                let near_wood: Vec<NodeId> = scene
+                let unshadow_hill: Vec<NodeId> = scene
                     .meshes()
                     .iter()
                     .filter(|m| {
                         m.cast_shadow
-                            && scene
-                                .graph()
-                                .node(m.node)
-                                .is_some_and(|n| n.name == "near-wood")
+                            && scene.graph().node(m.node).is_some_and(|n| {
+                                matches!(n.name.as_str(), "near-wood" | "greenhouse-frame")
+                            })
                     })
                     .map(|m| m.node)
                     .collect();
-                for node in near_wood {
+                for node in unshadow_hill {
                     if let Some(mesh) = scene.mesh_mut(node) {
                         mesh.cast_shadow = false;
                     }
@@ -276,17 +275,37 @@ impl VrConfig {
                     }
                 }
             }
-            // Drop sub-0.75 m detail meshes from directional CSM shadow rasterization while keeping
-            // all architectural shells, roofs, trusses, frames, trams, and furniture shadows.
-            "greenhouse" | "depot" | "deep-end" => {
+            // Drop sub-0.75 m detail meshes and merged 1988 small-prop clutter batches from
+            // directional CSM shadow rasterization while keeping all architectural shells, roofs,
+            // trusses, frames, columns, slides, trams, and furniture shadows.
+            "greenhouse" | "depot" | "deep-end" | "hall" => {
                 let micro: Vec<NodeId> = scene
                     .meshes()
                     .iter()
                     .filter(|m| {
                         m.cast_shadow
-                            && scene
+                            && (scene
                                 .node_world_aabb(m.node)
                                 .is_some_and(|b| b.size().max_element() < 0.75)
+                                || scene.graph().node(m.node).is_some_and(|n| {
+                                    let name = n.name.as_str();
+                                    (scene_name == "deep-end"
+                                        && (matches!(
+                                            name,
+                                            "lane-rope"
+                                                | "towel-then"
+                                                | "sandals-then"
+                                                | "radio"
+                                                | "bag"
+                                                | "pegs"
+                                                | "bill"
+                                                | "hat"
+                                                | "hat-band"
+                                                | "cool"
+                                                | "glass"
+                                        ) || name.contains("bunting")))
+                                        || (scene_name == "hall" && name.starts_with("sunday-"))
+                                }))
                     })
                     .map(|m| m.node)
                     .collect();
