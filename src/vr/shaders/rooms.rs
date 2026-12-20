@@ -87,6 +87,46 @@ fn rewrite_deep_end_rooms(s: &mut String) {
 
     replace_exact(s, SURFACE_SCUM_ORIG, SURFACE_SCUM_VR);
 
+    const AFLOAT_LANES_ORIG: &str = r#"    let size = (POOL.yw - POOL.xz) / 4095.0;
+    var least = 1e4;
+    var which = 0.0;
+    for (var i = 0; i < 3; i++) {
+        let number = model.custom[6 + i];
+        let x = floor(number / 4096.0);
+        let dx = p.x - POOL.x - x * size.x;
+        let dz = p.y - POOL.z - (number - x * 4096.0) * size.y;
+        let far = dx * dx + dz * dz + step(number, vec4<f32>(-0.5)) * 1e4;
+        let one = min(min(far.x, far.y), min(far.z, far.w));
+        if (one < least) {
+            least = one;
+            which = f32(i * 4) + select(select(select(3.0, 2.0, far.z <= one), 1.0, far.y <= one), 0.0, far.x <= one);
+        }
+    }
+    let d = sqrt(least) - 0.052;
+    if (d < near.x) { near = vec2<f32>(d, 22.0 + which); }"#;
+
+    const AFLOAT_LANES_VR: &str = r#"    if (LEAK.w > 0.5 && abs(p.x) < 1.85) {
+        let size = (POOL.yw - POOL.xz) / 4095.0;
+        var least = 1e4;
+        var which = 0.0;
+        for (var i = 0; i < 3; i++) {
+            let number = model.custom[6 + i];
+            let x = floor(number / 4096.0);
+            let dx = p.x - POOL.x - x * size.x;
+            let dz = p.y - POOL.z - (number - x * 4096.0) * size.y;
+            let far = dx * dx + dz * dz + step(number, vec4<f32>(-0.5)) * 1e4;
+            let one = min(min(far.x, far.y), min(far.z, far.w));
+            if (one < least) {
+                least = one;
+                which = f32(i * 4) + select(select(select(3.0, 2.0, far.z <= one), 1.0, far.y <= one), 0.0, far.x <= one);
+            }
+        }
+        let d = sqrt(least) - 0.052;
+        if (d < near.x) { near = vec2<f32>(d, 22.0 + which); }
+    }"#;
+
+    replace_exact(s, AFLOAT_LANES_ORIG, AFLOAT_LANES_VR);
+
     // 3. `below.wgsl` + `mirror.wgsl` + `tiles.wgsl`.
     replace_exact(
         s,
@@ -181,6 +221,29 @@ fn rewrite_deep_end_rooms(s: &mut String) {
         s,
         "        // What is in the shade still has the swell's glimmer on it.\n        let glimmer = caustic(top * 0.62 + 3.0, t * 0.7, 1.0);",
         "        let glimmer = 0.78 + 0.24 * sin(top.x * 1.9 + t * 0.9) * cos(top.y * 1.7 - t * 0.8);",
+    );
+
+    const SKIN_POOL_BOUNCE_ORIG: &str = r#"        if (pool > 0.0) {
+            let net = max(caustic(q.xz * 1.6, t * 1.5, 1.0) - 0.55, 0.0);
+            add += albedo * net * from_water * pool * (0.25 + 0.75 * sunlit(q, sun)) * mix(1.25, 1.35, today);
+        }"#;
+
+    const SKIN_POOL_BOUNCE_VR: &str = r#"        if (pool > 0.0) {
+            let net = max(sin(q.x * 3.1 + t * 1.4) * cos(q.z * 2.9 - t * 1.2), 0.0) * 0.45;
+            add += albedo * net * from_water * pool * 0.75;
+        }"#;
+
+    replace_exact(s, SKIN_POOL_BOUNCE_ORIG, SKIN_POOL_BOUNCE_VR);
+
+    replace_exact(
+        s,
+        "        for (var i = 0; i < PUDDLE_COUNT; i++) {\n            let s = PUDDLES[i];",
+        "        for (var i = 0; i < select(0, PUDDLE_COUNT, abs(p.x) > 1.4); i++) {\n            let s = PUDDLES[i];",
+    );
+    replace_exact(
+        s,
+        "    let light = relic_probe_light(p + n * 0.75, n);",
+        "    let light = relic_probe_ambient(p + n * 0.75);",
     );
 
     const RUNS_LOOP_ORIG: &str = r#"        for (var i = 0; i < RUN_COUNT; i++) {
@@ -366,6 +429,22 @@ fn rewrite_deep_end_rooms(s: &mut String) {
     let big = noise(at * 0.7 + 9.0);"#;
 
     replace_exact(s, BASIN_LAYERS_ORIG, BASIN_LAYERS_VR);
+
+    replace_exact(
+        s,
+        "    let reach = sunlit(p, sun);\n    let facing = max(dot(n, sun), 0.0);",
+        "    let facing = max(dot(n, sun), 0.0);\n    var reach = 0.0;\n    if (facing > 0.0) {\n        reach = sunlit(p, sun);\n    }",
+    );
+    replace_exact(
+        s,
+        "        let light = relic_probe_light(p + n * 0.3, n) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+        "        let light = relic_probe_ambient(p + n * 0.3) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+    );
+    replace_exact(
+        s,
+        "    let light = relic_probe_light(p + n * 0.35, n) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+        "    let light = relic_probe_ambient(p + n * 0.35) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+    );
 
     const BASIN_MAIN_ORIG: &str = r#"@fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {

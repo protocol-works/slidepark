@@ -56,17 +56,22 @@ impl VrConfig {
                     inst.cast_shadow = false;
                 }
                 // Skip A2C coverage overhead and vertex wind sway on distant/background foliage &
-                // small floor tufts.
+                // small floor/meadow tufts.
                 if self.simplify_micro_props
-                    && matches!(name.as_str(), "bushes-outside" | "tufts" | "flowers")
+                    && matches!(
+                        name.as_str(),
+                        "bushes-outside" | "tufts" | "flowers" | "meadow"
+                    )
                 {
                     inst.material.alpha_to_coverage = false;
-                    if name == "bushes-outside" {
+                    if name == "bushes-outside" || (is_hill_ride && name == "meadow") {
                         inst.material.wind_sway = 0.0;
                     }
                 }
                 let effective = if name == "bushes-outside" && density < 0.999 {
                     0.25
+                } else if is_hill_ride && density < 0.999 && name == "meadow" {
+                    0.30
                 } else if is_hill_ride
                     && density < 0.999
                     && matches!(
@@ -97,19 +102,42 @@ impl VrConfig {
             }
         }
         if self.simplify_micro_props {
-            // Disable A2C and vertex wind sway on exterior tree billboards behind greenhouse glass.
-            let bg_trees: Vec<NodeId> = scene
+            if is_hill_ride {
+                let near_wood: Vec<NodeId> = scene
+                    .meshes()
+                    .iter()
+                    .filter(|m| {
+                        m.cast_shadow
+                            && scene
+                                .graph()
+                                .node(m.node)
+                                .is_some_and(|n| n.name == "near-wood")
+                    })
+                    .map(|m| m.node)
+                    .collect();
+                for node in near_wood {
+                    if let Some(mesh) = scene.mesh_mut(node) {
+                        mesh.cast_shadow = false;
+                    }
+                }
+            }
+            // Disable A2C and vertex wind sway on exterior tree billboards behind greenhouse glass
+            // and merged hillside tree leaf batches (`near-boughs`, `near-sprays`), thinning their
+            // 4-vertex leaf cards evenly across every tree in the batch.
+            let leaf_batches: Vec<(NodeId, f32)> = scene
                 .meshes()
                 .iter()
-                .filter(|m| {
-                    scene
-                        .graph()
-                        .node(m.node)
-                        .is_some_and(|n| n.name == "trees")
+                .filter_map(|m| {
+                    let keep = match scene.graph().node(m.node)?.name.as_str() {
+                        "trees" => 0.50,
+                        "near-boughs" => 0.55,
+                        "near-sprays" => 0.40,
+                        _ => return None,
+                    };
+                    Some((m.node, keep))
                 })
-                .map(|m| m.node)
                 .collect();
-            for node in bg_trees {
+            for (node, keep) in leaf_batches {
                 if let Some(mat) = scene.material_mut(node) {
                     mat.alpha_to_coverage = false;
                     mat.wind_sway = 0.0;
@@ -118,12 +146,7 @@ impl VrConfig {
                     && let Some(entry) = scene.mesh_mut(node)
                     && let Geometry::Custom(mesh) = &mut entry.geometry
                 {
-                    let quads = mesh.indices.len() / 6;
-                    if quads > 2 {
-                        std::sync::Arc::make_mut(mesh)
-                            .indices
-                            .truncate((quads / 2) * 6);
-                    }
+                    thin_leaf_quads(std::sync::Arc::make_mut(mesh), keep);
                 }
             }
             self.prune_distant_and_micro_shadows(scene, scene_name);
@@ -313,4 +336,35 @@ fn thin_instances(inst: &mut InstancedMesh, density: f32) {
         }
     }
     inst.set_instance_count(kept.max(1));
+}
+
+/// Deterministically keeps `keep_ratio` (`0.0..1.0`) of 4-vertex leaf cards across `mesh` without
+/// splitting individual quads (even after Forsyth triangle reordering) so every merged tree in a
+/// hillside grove keeps a balanced canopy silhouette.
+fn thin_leaf_quads(mesh: &mut MeshData, keep_ratio: f32) {
+    let tris = mesh.indices.len() / 3;
+    if tris <= 4 {
+        return;
+    }
+    let (tri_chunks, _) = mesh.indices.as_chunks::<3>();
+    let four_vert_quads = tri_chunks
+        .iter()
+        .all(|t| t[0] / 4 == t[1] / 4 && t[1] / 4 == t[2] / 4);
+    if four_vert_quads {
+        let threshold = (keep_ratio.clamp(0.1, 1.0) * 65_536.0).round() as u32;
+        let mut out = Vec::with_capacity(mesh.indices.len());
+        for tri in tri_chunks {
+            let quad_id = u32::from(tri[0] / 4);
+            let h = (quad_id.wrapping_mul(2_654_435_761) >> 16) & 0xffff;
+            if h < threshold {
+                out.extend_from_slice(tri);
+            }
+        }
+        if !out.is_empty() {
+            mesh.indices = out;
+        }
+    } else {
+        let keep_tris = ((tris as f32) * keep_ratio).round().max(1.0) as usize;
+        mesh.indices.truncate(keep_tris.min(tris) * 3);
+    }
 }

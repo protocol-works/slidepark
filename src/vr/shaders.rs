@@ -261,15 +261,12 @@ fn rewrite_deep_end(s: &mut String) {
     }"#;
 
     const CAUSTIC_VR: &str = r#"fn caustic(p: vec2<f32>, t: f32, lens: f32) -> f32 {
-    var s = p;
-    for (var turn = 0; turn < 1; turn++) {
-        var slope = vec2<f32>(0.0);
-        for (var i = 0; i < 3; i++) {
-            let w = SWELL[i];
-            slope += w.xy * (w.w * cos(dot(w.xy, s) + w.z * t + f32(i) * 1.9));
-        }
-        s = p - slope * lens;
+    var slope = vec2<f32>(0.0);
+    for (var i = 0; i < 3; i++) {
+        let w = SWELL[i];
+        slope += w.xy * (w.w * cos(dot(w.xy, p) + w.z * t + f32(i) * 1.9));
     }
+    let s = p - slope * lens;
     var h = vec3<f32>(0.0);
     for (var i = 0; i < 3; i++) {
         let w = SWELL[i];
@@ -287,6 +284,11 @@ fn rewrite_deep_end(s: &mut String) {
         s,
         "    for (var i = 0; i < 10; i++) {\n        let r = RIPPLES[i];",
         "    for (var i = 0; i < 4; i++) {\n        let r = RIPPLES[i];",
+    );
+    replace_exact(
+        s,
+        "    return s * patchy * (1.0 + 3.6 * model.custom[0].y) * mix(3.4, 1.0, model.custom[1].z);",
+        "    return s * (1.35 * patchy) * (1.0 + 3.6 * model.custom[0].y) * mix(3.4, 1.0, model.custom[1].z);",
     );
 }
 
@@ -414,8 +416,8 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         );
         assert!(
             seen.iter()
-                .any(|w| w.contains("for (var turn = 0; turn < 1; turn++)")),
-            "expected deep-end caustic 1-turn rewrite to match"
+                .any(|w| w.contains("let s = p - slope * lens;") && w.contains("for (var i = 0; i < 3; i++)")),
+            "expected deep-end straight-line 3-wave caustic rewrite to match"
         );
         assert!(
             seen.iter()
@@ -464,10 +466,24 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             "expected 1988 sky 2-octave clouds rewrite to match"
         );
         assert!(
+            seen.iter().any(|w| {
+                w.contains("let drip_n = noise(vec2<f32>(at.x * 11.0")
+                    && w.contains("if (facing * reach > 0.001)")
+                    && w.contains("relic_probe_ambient(p + n * 0.75)")
+                    && w.contains("select(0, PUDDLE_COUNT, abs(p.x) > 1.4)")
+            }),
+            "expected deep-end skin ambient probe + puddle guard + backface skip to match"
+        );
+        assert!(
             seen.iter()
-                .any(|w| w.contains("let drip_n = noise(vec2<f32>(at.x * 11.0")
-                    && w.contains("if (facing * reach > 0.001)")),
-            "expected deep-end skin wall drip noise reuse + backface sunlit/caustic skip to match"
+                .any(|w| w.contains("if (LEAK.w > 0.5 && abs(p.x) < 1.85)")
+                    && w.contains("1.35 * patchy")),
+            "expected deep-end surface lane-float guard + 4-ripple scale to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("if (alpha < 0.015) { return vec4<f32>(0.0); }")),
+            "expected hillside glass pow-free + alpha early-out rewrite to match"
         );
         assert!(
             seen.iter()

@@ -6,6 +6,7 @@ pub(super) fn rewrite_whale_and_hill(s: &mut String) {
     rewrite_whale_sheeting(s);
     rewrite_whale_odd_pool(s);
     rewrite_hill_valley_fog(s);
+    rewrite_hill_old_glass(s);
     rewrite_then_sky_clouds(s);
 }
 
@@ -182,6 +183,51 @@ fn rewrite_hill_valley_fog(s: &mut String) {
     const FOG_SAMPLE_VR: &str = r#"    let n = textureSample(tex0, tex_sampler, uv).r;"#;
 
     replace_exact(s, FOG_SAMPLE_ORIG, FOG_SAMPLE_VR);
+}
+
+fn rewrite_hill_old_glass(s: &mut String) {
+    const HILL_GLASS_ORIG: &str = r#"    let toward = max(dot(view, sun), 0.0);
+    let scatter = behind * (0.03 + 0.07 * pow(toward, 6.0) + 2.0 * pow(toward, 48.0)) * (1.0 - solid)
+        * model.custom[5].w;
+    // Solid parts are lit like any matt surface facing the viewer.
+    if dot(normal, view) > 0.0 { normal = -normal; }
+    let front = max(dot(normal, sun), 0.0) * solid * 0.6;
+    let lit = dirt.rgb * model.custom[5].rgb * (model.custom[2].rgb + model.custom[1].rgb * (scatter + front));
+    // The glass itself: sky at a glancing angle, and the sun where it mirrors into the eye.
+    let glance = pow(1.0 - abs(dot(normal, view)), 5.0) * (1.0 - solid) * model.custom[5].w * pane;
+    let mirrored = reflect(view, normal);
+    // Dirt breaks the mirror up: only the cleaner parts of a pane flash.
+    let glint = pow(max(dot(mirrored, sun), 0.0), 220.0) * model.custom[4].z * (1.0 - solid) * pane
+        * smoothstep(0.75, 0.2, dirt.a);
+    let cover = clamp(dirt.a * model.custom[0].w + model.custom[4].w * (1.0 - solid) * pane, 0.0, 1.0);
+    let alpha = clamp(cover + glance * 0.6 + glint, 0.0, 0.97);"#;
+
+    const HILL_GLASS_VR: &str = r#"    let toward = max(dot(view, sun), 0.0);
+    let t2 = toward * toward;
+    let t6 = t2 * t2 * t2;
+    let t12 = t6 * t6;
+    let t48 = t12 * t12 * t12 * t12;
+    let scatter = behind * (0.03 + 0.07 * t6 + 2.0 * t48) * (1.0 - solid) * model.custom[5].w;
+    if dot(normal, view) > 0.0 { normal = -normal; }
+    let g1 = 1.0 - abs(dot(normal, view));
+    let g2 = g1 * g1;
+    let glance = g2 * g2 * g1 * (1.0 - solid) * model.custom[5].w * pane;
+    let mirrored = reflect(view, normal);
+    let m1 = max(dot(mirrored, sun), 0.0);
+    let m2 = m1 * m1;
+    let m4 = m2 * m2;
+    let m16 = m4 * m4;
+    let m32 = m16 * m16;
+    let m64 = m32 * m32;
+    let glint = m64 * m64 * m64 * m32 * model.custom[4].z * (1.0 - solid) * pane
+        * smoothstep(0.75, 0.2, dirt.a);
+    let cover = clamp(dirt.a * model.custom[0].w + model.custom[4].w * (1.0 - solid) * pane, 0.0, 1.0);
+    let alpha = clamp(cover + glance * 0.6 + glint, 0.0, 0.97);
+    if (alpha < 0.015) { return vec4<f32>(0.0); }
+    let front = max(dot(normal, sun), 0.0) * solid * 0.6;
+    let lit = dirt.rgb * model.custom[5].rgb * (model.custom[2].rgb + model.custom[1].rgb * (scatter + front));"#;
+
+    replace_exact(s, HILL_GLASS_ORIG, HILL_GLASS_VR);
 }
 
 fn rewrite_then_sky_clouds(s: &mut String) {

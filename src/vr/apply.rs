@@ -100,6 +100,9 @@ impl VrConfig {
                 }
             }
             if !self.clearcoat_wetness {
+                if !m.depth_write && m.blend_mode == BlendMode::Alpha {
+                    m.normal_map = None;
+                }
                 let had_coat = m.clearcoat > 0.0
                     || m.wetness > 0.0
                     || m.sheen > 0.0
@@ -313,8 +316,10 @@ impl VrConfig {
         if scene.directional_light.csm_cascades > max_cascades {
             scene.directional_light.csm_cascades = max_cascades;
         }
-        if max_cascades == 1 && scene.directional_light.csm_max_distance > 26.0 {
-            scene.directional_light.csm_max_distance = 26.0;
+        let is_hill_ride = scene_name.contains("tram") || scene_name.contains("slide");
+        let max_csm_dist = if is_hill_ride { 15.0 } else { 26.0 };
+        if max_cascades == 1 && scene.directional_light.csm_max_distance > max_csm_dist {
+            scene.directional_light.csm_max_distance = max_csm_dist;
         }
         if self.cull_specular_only_lamps {
             match scene_name {
@@ -513,6 +518,28 @@ impl VrConfig {
                         }
                         scene.set_visible(node, false);
                     }
+                }
+            }
+            // Single-side exterior-only hillside glass and wall-stain shaders (`depot-glass`,
+            // `greenhouse-glass`, `weather`), keeping cabin `tram-glass` and indoor `glass-clear`
+            // double-sided so interior windows stay visible.
+            let exterior_hill_glass: Vec<NodeId> = scene
+                .meshes()
+                .iter()
+                .filter(|m| {
+                    m.shader.as_ref().is_some_and(|s| s.double_sided)
+                        && scene.graph().node(m.node).is_some_and(|n| {
+                            matches!(
+                                n.name.as_str(),
+                                "depot-glass" | "greenhouse-glass" | "weather"
+                            )
+                        })
+                })
+                .map(|m| m.node)
+                .collect();
+            for node in exterior_hill_glass {
+                if let Some(shader) = scene.shader_mut(node) {
+                    shader.double_sided = false;
                 }
             }
         }

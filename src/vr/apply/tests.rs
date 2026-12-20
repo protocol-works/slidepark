@@ -233,9 +233,11 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
             .with_depth_write(false)
             .with_roughness(0.8),
     ));
+    let depot_norm = depot.add_texture(Texture2D::solid_rgba8([128, 128, 255, 255], false));
     let puddles = depot.add(Mesh::new(
         quad(),
         StandardMaterial::from_hex(0x22282a)
+            .with_normal_map(depot_norm)
             .with_blend_mode(BlendMode::Alpha)
             .with_depth_write(false)
             .with_roughness(0.72),
@@ -261,6 +263,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     }
     let puddles_entry = depot.mesh_mut(puddles).expect("puddles");
     assert!(!puddles_entry.receive_shadow);
+    assert!(puddles_entry.material.normal_map.is_none());
     if let Geometry::Custom(mesh) = &puddles_entry.geometry {
         assert_eq!(mesh.indices.len(), 6);
     }
@@ -289,6 +292,65 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert_eq!(gh_entry.material.emissive, -0.95);
 
     let mut tram = blank_scene(0x000000);
+    tram.directional_light = DirectionalLight::new(Vec3::Y, 5.0)
+        .with_cast_shadow(true)
+        .with_csm(4, 120.0);
+    let depot_glass_ext = tram.add(
+        Mesh::new(quad(), StandardMaterial::default())
+            .with_shader(
+                ShaderMaterial::from_fragment(
+                    "@fragment fn fs_main(in: VertOut) -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
+                )
+                .transparent()
+                .with_double_sided(true),
+            )
+            .with_name("depot-glass"),
+    );
+    let tram_glass_cab = tram.add(
+        Mesh::new(quad(), StandardMaterial::default())
+            .with_shader(
+                ShaderMaterial::from_fragment(
+                    "@fragment fn fs_main(in: VertOut) -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
+                )
+                .transparent()
+                .with_double_sided(true),
+            )
+            .with_name("tram-glass"),
+    );
+    let meadow = tram.add_instanced_mesh(
+        InstancedMesh::from_matrices(
+            quad(),
+            StandardMaterial::from_hex(0x668844)
+                .with_alpha_cutoff(0.5)
+                .with_alpha_to_coverage(true)
+                .with_wind_sway(0.3),
+            vec![Mat4::IDENTITY; 20],
+        )
+        .with_name("meadow"),
+    );
+    let near_wood = tram.add(
+        Mesh::new(BoxGeometry::cube(4.0), StandardMaterial::from_hex(0x554433))
+            .with_name("near-wood"),
+    );
+    let leaf_cards = MeshData::new(
+        vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); 40],
+        (0..10_u16)
+            .flat_map(|q| {
+                let b = q * 4;
+                [b, b + 1, b + 2, b, b + 2, b + 3]
+            })
+            .collect(),
+    );
+    let near_sprays = tram.add(
+        Mesh::new(
+            Geometry::custom(leaf_cards),
+            StandardMaterial::from_hex(0x668844)
+                .with_alpha_cutoff(0.5)
+                .with_alpha_to_coverage(true)
+                .with_wind_sway(0.2),
+        )
+        .with_name("near-sprays"),
+    );
     let ground_cover = tram.add(
         Mesh::new(
             quad(),
@@ -315,6 +377,20 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     VrPreset::Quest3Crisp
         .config()
         .apply_to_scene(&mut tram, "tram-depot-observatory");
+    assert_eq!(tram.directional_light.csm_max_distance, 15.0);
+    assert!(!tram.shader_mut(depot_glass_ext).expect("depot-glass").double_sided);
+    assert!(tram.shader_mut(tram_glass_cab).expect("tram-glass").double_sided);
+    let meadow_inst = tram.instanced_mesh_mut(meadow).expect("meadow");
+    assert!(!meadow_inst.material.alpha_to_coverage);
+    assert_eq!(meadow_inst.material.wind_sway, 0.0);
+    assert_eq!(meadow_inst.instance_count(), 6);
+    assert!(!tram.mesh_mut(near_wood).expect("near-wood").cast_shadow);
+    let sprays_entry = tram.mesh_mut(near_sprays).expect("near-sprays");
+    assert!(!sprays_entry.material.alpha_to_coverage);
+    assert_eq!(sprays_entry.material.wind_sway, 0.0);
+    if let Geometry::Custom(mesh) = &sprays_entry.geometry {
+        assert!(mesh.indices.len() < 60 && mesh.indices.len() % 6 == 0);
+    }
     assert!(!tram.graph().world_visible(ground_cover));
     if let Geometry::Custom(mesh) = &tram.mesh_mut(ground_cover).expect("ground-cover").geometry {
         assert!(mesh.indices.is_empty());
