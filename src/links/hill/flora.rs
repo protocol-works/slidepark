@@ -31,6 +31,10 @@ const MID_TREES: usize = 250;
 const FAR: f32 = super::canopy::START;
 /// Side of the neighbourhoods near trees are gathered into, in metres.
 const GROVE: f32 = 96.0;
+/// How far the wind bends what is as tall as a tree: the crown of one moves by a hand or two. And
+/// what is as tall as a bush.
+const TREE_SWAY: f32 = 0.09;
+const BUSH_SWAY: f32 = 0.25;
 
 /// How densely trees stand at `(x, z)`: `0.0` is open ground, `1.0` closed forest.
 pub(super) fn woodland(x: f32, z: f32) -> f32 {
@@ -259,16 +263,21 @@ pub(super) fn add_flora(
     }
     // Only the near trees get smooth edges: alpha-to-coverage also thickens a cut-out with
     // distance, which these atlases' own mips already do, so further away it would double up.
-    let lit = leaf.material.with_alpha_to_coverage(true);
+    // Nor do they move in the wind, which bends a plant by its height over its mesh's own zero:
+    // whole groves in one mesh have no such height, and the wood stands still.
+    let lit = (leaf.material)
+        .with_alpha_to_coverage(true)
+        .with_wind_sway(0.0);
     for [wood, boughs, sprays] in groves.into_values() {
         add_batch(scene, wood, bark, "near-wood", true);
         add_batch(scene, boughs, lit, "near-boughs", true);
         add_batch(scene, sprays, lit, "near-sprays", false);
     }
 
-    // The middle distance: instances of two trees of each kind, drawn with the leaf atlas
-    // alone (their bark is a cell of it).
-    const VARIANTS: usize = 2;
+    // The middle distance: instances of three trees of each kind. Every tree grown from one of
+    // them stands the same way round, so that its crown can be lit for where the sun is.
+    const VARIANTS: usize = 3;
+    let heading = |kind: usize, variant: usize| hash2(kind as i32, variant as i32, 67) * TAU;
     let mut middle: [[Vec<Plant>; VARIANTS]; 4] = Default::default();
     let mut distant: [Vec<Plant>; 4] = Default::default();
     for (n, site) in sites[ring..].iter().enumerate() {
@@ -276,10 +285,11 @@ pub(super) fn add_flora(
         if site.camera < FAR && n < MID_TREES {
             let nominal = 0.5 * (site.kind.height().0 + site.kind.height().1);
             let scale = site.height / nominal;
-            middle[kind][site.seed as usize % VARIANTS].push(Plant {
+            let variant = site.seed as usize % VARIANTS;
+            middle[kind][variant].push(Plant {
                 at: site.at,
                 up: Vec3::Y,
-                yaw: site.yaw,
+                yaw: heading(kind, variant),
                 width: scale * (0.9 + 0.2 * hash1(site.seed, 65)),
                 height: scale,
                 tint: site.tint,
@@ -302,21 +312,24 @@ pub(super) fn add_flora(
     }
     for kind in Kind::ALL {
         let nominal = 0.5 * (kind.height().0 + kind.height().1);
-        let bark_row = if kind == Kind::Thorn { 0 } else { kind.row() };
         for (variant, plants) in middle[kind as usize].iter().enumerate() {
-            let mesh = tree::merged(tree::build(
-                kind,
-                nominal,
-                40 + variant as u32,
-                Detail::Mid,
-                BarkUv::Cell(leaf.cell(4, bark_row)),
-                &leaf,
-            ));
-            instanced(scene, mesh, leaf.material, plants, "mid-trees", false);
+            let seed = 40 + variant as u32;
+            let mut grown = tree::build(kind, nominal, seed, Detail::Mid, BarkUv::Tiling, &leaf);
+            let wood = std::mem::replace(&mut grown.wood, veg::empty());
+            let mut crown = tree::merged(grown);
+            let turned = Quat::from_rotation_y(-heading(kind as usize, variant));
+            veg::light_through(&mut crown, turned * hour.sun_dir);
+            let (through, colour) = veg::THROUGH;
+            let lit = leaf.material.with_translucency(through, colour);
+            let [bark, lit] = [bark, lit].map(|m| m.with_wind_sway(TREE_SWAY));
+            veg::instanced_wood(scene, wood, bark, plants, "mid-wood");
+            instanced(scene, crown, lit, plants, "mid-trees", false);
         }
     }
     add_distant(scene, ctx, &distant)?;
-    add_bushes(scene, clear, &camera, &leaf);
+    let mut bushy = leaf;
+    bushy.material = leaf.material.with_wind_sway(BUSH_SWAY);
+    add_bushes(scene, clear, &camera, &bushy);
     super::canopy::add_canopy(scene, ctx, &camera)?;
     super::rocks::add_rocks(scene, ctx, clear)?;
     Ok(())

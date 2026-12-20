@@ -139,6 +139,14 @@ fn duckweed(b: &mut Builder, rng: &mut Rng, r: Rect) {
     }
 }
 
+/// Where the chair lies.
+pub(super) const CHAIR: Vec3 = Vec3::new(-1.6, WATER_Y - 0.04, -7.0);
+
+/// How it lies, for whoever stands it up again.
+pub(super) fn chair_lies() -> Quat {
+    Quat::from_rotation_y(2.3) * Quat::from_rotation_x(-1.05) * Quat::from_rotation_z(0.12)
+}
+
 /// A cast-iron garden chair, seat `0.42` m square, standing at `at` under `pose`.
 fn chair(b: &mut Builder, at: Vec3, pose: Quat) {
     let p = |x: f32, y: f32, z: f32| at + pose * Vec3::new(x, y, z);
@@ -246,12 +254,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     duckweed(&mut weed, &mut rng, Rect::new(-3.0, -HALF_L, 3.0, -11.4));
 
     // The chair, on its side with two legs in the air.
-    let chair_at = Vec3::new(-1.6, WATER_Y - 0.04, -7.0);
-    chair(
-        &mut iron,
-        chair_at,
-        Quat::from_rotation_y(2.3) * Quat::from_rotation_x(-1.05) * Quat::from_rotation_z(0.12),
-    );
+    let chair_at = CHAIR;
+    chair(&mut iron, chair_at, chair_lies());
     gh.block(
         chair_at - Vec3::new(0.45, 0.2, 0.45),
         chair_at + Vec3::new(0.45, 0.6, 0.45),

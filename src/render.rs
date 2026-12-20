@@ -355,7 +355,6 @@ impl Headless {
 
     /// Renders `view` as the next frame of a sequence, without reading it back: for
     /// measuring, with [`Self::finish`].
-    #[cfg(test)]
     pub fn draw_live(&mut self, view: &FrameView<'_>) {
         let size = (self.width, self.height);
         let gpu = &self.gpu;
@@ -364,7 +363,6 @@ impl Headless {
     }
 
     /// Waits until the GPU has finished every frame submitted.
-    #[cfg(test)]
     pub fn finish(&self) {
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
     }

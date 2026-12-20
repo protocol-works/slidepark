@@ -1,82 +1,53 @@
 //! The moving state of one zone's interactive things: where every item is, the rigid bodies
 //! of the loose ones, how far each scene effect has run, and what the puzzle has made solid.
 
-use relic::physics::{PhysicsShape, PhysicsWorld, RigidBody, RigidBodyId};
+mod passage;
+mod show;
+mod state;
+mod work;
+
+use relic::physics::{PhysicsWorld, RigidBodyId};
 use relic::prelude::*;
 
-use super::spec::{Effect, EffectKind, Gameplay, Item, Pose3, Trigger};
-use crate::zone::Collider;
+use super::bearer::withheld;
+use super::bodies::{STRIKE_PAUSE, fixed_body, loose_body, struck};
+use super::effects::{Signals, ease, follow, progress};
+use super::float;
+use super::heard::Heard;
+use super::spec::{EffectKind, Gameplay, Pose3, Trigger};
+use super::wheel::detent;
+use passage::Passage;
+
+pub use state::{Happened, ItemState, Place, ToyState, Walker};
+pub use work::wheel_of;
 
 /// Seconds a placed item takes to slide into its socket.
 const SEAT_SECONDS: f32 = 0.22;
+/// A thing faster than this, in metres per second, is out of the hand's reach.
+const TOO_FAST: f32 = 2.2;
+/// Seconds a dial takes to follow a turn.
+const DIAL_SECONDS: f32 = 0.09;
 
-/// Where an item is.
-#[derive(Clone, Copy, Debug)]
-pub enum Place {
-    /// Lying about as a rigid body.
-    Loose(RigidBodyId),
-    /// In the player's hands.
-    Held,
-    /// Fitted in a socket, sliding in from `from` for the first moments.
-    Placed {
-        /// Index of the socket.
-        socket: usize,
-        /// Where it was let go.
-        from: Pose3,
-        /// Seconds since then.
-        t: f32,
-    },
+/// Stands the gate of `gameplay` in `world`.
+fn bar(gameplay: &Gameplay, world: &mut PhysicsWorld) -> Vec<RigidBodyId> {
+    let solid = gameplay.gate.iter().map(fixed_body);
+    solid.map(|body| world.add_body(body)).collect()
 }
 
-/// One item's state.
-#[derive(Clone, Copy, Debug)]
-pub struct ItemState {
-    /// Where it is drawn.
-    pub pose: Pose3,
-    /// What holds it there.
-    pub place: Place,
+/// Whether `at` is in the box from `low` to `high`.
+fn within(at: Vec3, low: Vec3, high: Vec3) -> bool {
+    at.cmpge(low).all() && at.cmple(high).all()
 }
 
-/// A fixed body for `collider`.
-fn fixed_body(collider: &Collider) -> RigidBody {
-    match collider {
-        Collider::Box {
-            center,
-            half_extents,
-            rotation,
-        } => RigidBody::fixed(PhysicsShape::box_shape(
-            half_extents.abs().max(Vec3::splat(0.005)),
-        ))
-        .with_position(*center)
-        .with_rotation(*rotation),
-        Collider::Mesh {
-            mesh,
-            position,
-            rotation,
-            scale,
-        } => RigidBody::fixed(PhysicsShape::trimesh_scaled(mesh.clone(), *scale))
-            .with_position(*position)
-            .with_rotation(*rotation),
-    }
-}
-
-/// A rigid body for `item` at `pose`.
-fn loose_body(item: &Item, pose: Pose3) -> RigidBody {
-    RigidBody::dynamic(
-        PhysicsShape::box_shape(item.half.abs().max(Vec3::splat(0.01))),
-        item.mass.max(0.05),
-    )
-    .with_position(pose.position)
-    .with_rotation(pose.rotation)
-    .with_friction(0.85)
-    .with_restitution(0.12)
-    .with_damping(0.08, 0.6)
-}
-
-/// Smoothstep.
-fn ease(k: f32) -> f32 {
-    let k = k.clamp(0.0, 1.0);
-    k * k * (3.0 - 2.0 * k)
+/// What stands between the player and the exit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Gate {
+    /// Shut, until the puzzle is solved.
+    Closed,
+    /// On its way, with this many seconds to go.
+    Opening(f32),
+    /// Out of the way.
+    Open,
 }
 
 /// The moving state of one zone.
@@ -90,12 +61,36 @@ pub struct ZoneRuntime {
     clocks: Vec<Option<f32>>,
     /// Per effect: accumulated phase of a scroll or spin.
     phases: Vec<f32>,
+    /// How far the gate has come.
+    gate: Gate,
     /// Bodies of the closed gate in the player's collision world.
-    gate: Vec<RigidBodyId>,
+    bars: Vec<RigidBodyId>,
+    /// The same gate where the loose things are.
+    stops: Vec<RigidBodyId>,
+    /// Bodies of the floors the player treads water on, with their height at rest.
+    treads: Vec<(RigidBodyId, f32)>,
+    /// How far each water's surface was from its authored place at the last step.
+    tides: [f32; float::MOST_WATERS],
     /// Per socket: the body it made solid in the player's collision world.
     solids: Vec<Option<RigidBodyId>>,
     /// Anything below this height has left the world.
     floor: f32,
+    /// Anything above this height has left the world.
+    roof: f32,
+    /// Toys, by index.
+    pub toys: Vec<ToyState>,
+    /// Per fixture: how far it has been worked, `0.0..=1.0`.
+    worked: Vec<f32>,
+    /// The openings walled up since 1988.
+    passages: Vec<Passage>,
+    /// Per mark: seconds since it was last hit.
+    marks: Vec<f32>,
+    /// Per bearer: whether it was called since the last step.
+    called: Vec<bool>,
+    /// Seconds this zone has been played, for things that bob.
+    time: f32,
+    /// What there was to hear.
+    pub heard: Heard,
 }
 
 impl ZoneRuntime {
@@ -103,47 +98,70 @@ impl ZoneRuntime {
     /// collision world the player moves in.
     pub fn new(gameplay: &Gameplay, walkers: &mut PhysicsWorld) -> Self {
         let mut props = walkers.clone();
-        let floor = props
+        let (low, high) = props
             .bodies()
-            .map(|(_, body)| body.world_aabb().min.y)
-            .fold(0.0_f32, f32::min)
-            - 3.0;
-        let items = gameplay
-            .items
-            .iter()
-            .map(|item| {
-                let mut body = loose_body(item, item.home);
-                body.sleeping = true;
-                ItemState {
-                    pose: item.home,
-                    place: Place::Loose(props.add_body(body)),
-                }
+            .map(|(_, body)| body.world_aabb())
+            .fold((0.0_f32, 0.0_f32), |(low, high), b| {
+                (low.min(b.min.y), high.max(b.max.y))
+            });
+        for carrier in &gameplay.bearers {
+            carrier.by.borrow_mut().reset();
+        }
+        let items = (gameplay.items.iter().enumerate())
+            .map(|(index, item)| {
+                ItemState::at_home(item, gameplay.carrier(index).is_some(), &mut props)
             })
             .collect();
-        let gate = gameplay
-            .gate
-            .iter()
-            .map(|c| walkers.add_body(fixed_body(c)))
+        let (bars, stops) = (bar(gameplay, walkers), bar(gameplay, &mut props));
+        let passages = (gameplay.passages.iter())
+            .map(|wall| Passage::walled_up(wall, walkers, &mut props))
+            .collect();
+        let treads = (gameplay.treads.iter())
+            .map(|tread| {
+                let body = fixed_body(&tread.floor);
+                let rest = body.position.y;
+                (walkers.add_body(body), rest)
+            })
             .collect();
         Self {
             props,
             items,
             clocks: vec![None; gameplay.effects.len()],
             phases: vec![0.0; gameplay.effects.len()],
-            gate,
+            gate: Gate::Closed,
+            bars,
+            stops,
+            treads,
+            tides: [0.0; float::MOST_WATERS],
             solids: vec![None; gameplay.sockets.len()],
-            floor,
+            floor: low - 3.0,
+            roof: high + 12.0,
+            toys: gameplay
+                .toys
+                .iter()
+                .map(|toy| ToyState {
+                    state: toy.start,
+                    turns: f32::from(toy.start),
+                    shown: f32::from(toy.start),
+                })
+                .collect(),
+            worked: vec![0.0; gameplay.fixtures.len()],
+            passages,
+            marks: vec![STRIKE_PAUSE; gameplay.marks.len()],
+            called: vec![false; gameplay.bearers.len()],
+            time: 0.0,
+            heard: Heard::default(),
         }
     }
 
     /// Undoes everything this runtime added to the player's collision world.
     pub fn retire(&mut self, walkers: &mut PhysicsWorld) {
-        for id in self
-            .gate
-            .drain(..)
-            .chain(self.solids.iter_mut().filter_map(Option::take))
-        {
+        self.open_gate(walkers);
+        for id in self.solids.iter_mut().filter_map(Option::take) {
             walkers.remove_body(id);
+        }
+        for passage in &mut self.passages {
+            passage.clear(walkers);
         }
     }
 
@@ -152,13 +170,35 @@ impl ZoneRuntime {
         &self.props
     }
 
+    /// Whether item `index` is on its way somewhere: thrown, and too fast to take hold of.
+    pub fn flies(&self, index: usize) -> bool {
+        self.items
+            .get(index)
+            .is_some_and(|state| match state.place {
+                Place::Loose(id) => (self.props.body(id))
+                    .is_some_and(|b| !b.sleeping && b.linear_velocity.length() > TOO_FAST),
+                _ => false,
+            })
+    }
+
+    /// Why somebody whose eyes are at `eye` cannot take item `index`, which rides on something.
+    pub fn withheld(&self, gameplay: &Gameplay, index: usize, eye: Vec3) -> Option<&'static str> {
+        match self.items.get(index)?.place {
+            Place::Riding => withheld(gameplay.carrier(index)?, eye),
+            _ => None,
+        }
+    }
+
     /// Takes item `index` out of the world and into the hands. Returns where it was.
     pub fn pick_up(&mut self, index: usize) -> Option<Pose3> {
         let state = self.items.get_mut(index)?;
-        let Place::Loose(body) = state.place else {
-            return None;
-        };
-        self.props.remove_body(body);
+        match state.place {
+            Place::Loose(body) => {
+                self.props.remove_body(body);
+            }
+            Place::Riding => {}
+            Place::Held | Place::Placed { .. } => return None,
+        }
         state.place = Place::Held;
         Some(state.pose)
     }
@@ -180,7 +220,16 @@ impl ZoneRuntime {
             .with_velocity(linear)
             .with_angular_velocity(angular);
         state.pose = pose;
+        state.still = 0.0;
+        state.water = None;
         state.place = Place::Loose(self.props.add_body(body));
+    }
+
+    /// Puts every loose thing back where it started, at rest. What is fitted somewhere stays.
+    pub fn tidy(&mut self, gameplay: &Gameplay) {
+        for (index, (state, item)) in self.items.iter_mut().zip(&gameplay.items).enumerate() {
+            state.go_home(item, gameplay.carrier(index).is_some(), &mut self.props);
+        }
     }
 
     /// Fits item `index` into `socket`, making the socket's collider solid for the player.
@@ -212,24 +261,209 @@ impl ZoneRuntime {
         }
     }
 
-    /// Opens the gate for the player.
-    pub fn open_gate(&mut self, walkers: &mut PhysicsWorld) {
-        for id in self.gate.drain(..) {
-            walkers.remove_body(id);
+    /// Puts the gate back in the way.
+    pub fn shut(&mut self, gameplay: &Gameplay, walkers: &mut PhysicsWorld) {
+        if self.gate == Gate::Open {
+            self.bars = bar(gameplay, walkers);
+            self.stops = bar(gameplay, &mut self.props);
         }
+        self.gate = Gate::Closed;
     }
 
-    /// Starts every effect waiting on `trigger`.
-    pub fn fire(&mut self, gameplay: &Gameplay, trigger: Trigger) {
-        for (clock, effect) in self.clocks.iter_mut().zip(&gameplay.effects) {
-            if effect.trigger == trigger && clock.is_none() {
-                *clock = Some(0.0);
+    /// Takes the gate out of the way.
+    pub fn open_gate(&mut self, walkers: &mut PhysicsWorld) {
+        let treads = self.treads.drain(..).map(|(id, _)| id);
+        for id in self.bars.drain(..).chain(treads) {
+            walkers.remove_body(id);
+        }
+        for id in self.stops.drain(..) {
+            self.props.remove_body(id);
+        }
+        self.gate = Gate::Open;
+    }
+
+    /// Starts opening the gate, which takes as long as the zone says. Returns whether it was shut.
+    pub fn unlock(&mut self, gameplay: &Gameplay) -> bool {
+        let shut = self.gate == Gate::Closed;
+        if shut {
+            self.gate = Gate::Opening(gameplay.opens);
+        }
+        shut
+    }
+
+    /// Whether the gate has begun to open and still stands in the way.
+    pub fn opening(&self) -> bool {
+        matches!(self.gate, Gate::Opening(_))
+    }
+
+    /// Advances an opening gate by `dt`, and lets the player down with the water they tread.
+    pub fn attend(&mut self, dt: f32, gameplay: &Gameplay, walkers: &mut PhysicsWorld) {
+        for (&(id, rest), tread) in self.treads.iter().zip(&gameplay.treads) {
+            let y = rest + self.tide(gameplay, tread.water).1;
+            if let Some(body) = walkers.body_mut(id) {
+                body.position.y = y;
+            }
+        }
+        if let Gate::Opening(left) = self.gate {
+            if left > dt {
+                self.gate = Gate::Opening(left - dt);
+            } else {
+                self.open_gate(walkers);
             }
         }
     }
 
-    /// Advances the loose items, the seating of placed ones and the effects by `dt`.
-    pub fn step(&mut self, dt: f32, gameplay: &Gameplay) {
+    /// Starts every effect waiting on `trigger`, again if it is a thing that can happen again.
+    pub fn fire(&mut self, gameplay: &Gameplay, trigger: Trigger) {
+        let again = matches!(
+            trigger,
+            Trigger::Struck(_) | Trigger::Used(_) | Trigger::Splash(_)
+        );
+        for (clock, effect) in self.clocks.iter_mut().zip(&gameplay.effects) {
+            if effect.trigger == trigger && !effect.follows_state() && (again || clock.is_none()) {
+                *clock = Some(0.0);
+            }
+        }
+        self.call(gameplay, trigger);
+    }
+
+    /// Calls whatever comes for `trigger`.
+    fn call(&mut self, gameplay: &Gameplay, trigger: Trigger) {
+        for (called, carrier) in self.called.iter_mut().zip(&gameplay.bearers) {
+            *called |= carrier.calls.contains(&trigger);
+        }
+    }
+
+    /// Moves what carries things on by `dt`, and what lies on it along.
+    fn carry(&mut self, dt: f32, gameplay: &Gameplay) {
+        for (called, carrier) in self.called.iter_mut().zip(&gameplay.bearers) {
+            let Some(state) = self.items.get_mut(carrier.item) else {
+                continue;
+            };
+            let laden = matches!(state.place, Place::Riding);
+            let mut by = carrier.by.borrow_mut();
+            by.step(dt, std::mem::take(called), laden);
+            let seat = by.seat();
+            if laden {
+                state.pose = seat;
+            }
+            self.heard.bear(by.bearing(), seat.position);
+        }
+    }
+
+    /// Uses toy `index`: it moves on to its next state.
+    pub fn play(&mut self, gameplay: &Gameplay, index: usize) {
+        if let (Some(toy), Some(def)) = (self.toys.get_mut(index), gameplay.toys.get(index)) {
+            toy.state = (toy.state + 1) % def.states.max(1);
+            toy.turns += 1.0;
+            let state = toy.state;
+            self.heard.play(def, state);
+            self.fire(gameplay, Trigger::Used(index));
+            self.call(gameplay, Trigger::Toy { toy: index, state });
+        }
+    }
+
+    /// The step of a combination that has just come right and is not `done` yet.
+    pub fn cracked(&self, gameplay: &Gameplay, done: impl Fn(usize) -> bool) -> Option<usize> {
+        let right =
+            |&(toy, state): &(usize, u8)| self.toys.get(toy).is_some_and(|t| t.state == state);
+        gameplay
+            .codes
+            .iter()
+            .find(|code| !done(code.step) && code.dials.iter().all(right))
+            .map(|code| code.step)
+    }
+
+    /// Moves the effects that follow a state towards what `signals` says. `done` and `solved`
+    /// are the zone's puzzle, and `watching` whether the player can see the change happen: if
+    /// not, it has happened already.
+    pub fn sense(
+        &mut self,
+        dt: f32,
+        gameplay: &Gameplay,
+        signals: &Signals,
+        done: impl Fn(usize) -> bool,
+        solved: bool,
+        watching: bool,
+    ) {
+        for ((clock, phase), effect) in self
+            .clocks
+            .iter_mut()
+            .zip(&mut self.phases)
+            .zip(&gameplay.effects)
+            .filter(|(_, effect)| effect.follows_state())
+        {
+            let holds = |trigger: Trigger| match trigger {
+                Trigger::Toy { toy, state } => self.toys.get(toy).is_some_and(|t| t.state == state),
+                _ => signals.hold(trigger, &done, solved),
+            };
+            let on = holds(effect.trigger) && effect.also.is_none_or(holds);
+            *clock = follow(effect, *clock, on, dt, watching);
+            *phase += dt * progress(effect, *clock);
+        }
+    }
+
+    /// How far along its way water `index` is, `0.0..=1.0`, and how far its surface is above or
+    /// below its authored place.
+    fn tide(&self, gameplay: &Gameplay, index: usize) -> (f32, f32) {
+        let moved = || {
+            let effect = gameplay.waters.get(index)?.follows?;
+            let clock = *self.clocks.get(effect)?;
+            let effect = gameplay.effects.get(effect)?;
+            let EffectKind::Move { from, to, .. } = effect.kind else {
+                return None;
+            };
+            let k = progress(effect, clock);
+            Some((k, (to.y - from.y) * ease(k)))
+        };
+        moved().unwrap_or_default()
+    }
+
+    /// Advances the loose items, the seating of placed ones and the effects by `dt`. `walker`
+    /// is the player, if they are in the room.
+    pub fn step(&mut self, dt: f32, gameplay: &Gameplay, walker: Option<Walker>) -> Happened {
+        let mut happened = Happened::default();
+        self.time += dt;
+        for since in &mut self.marks {
+            *since += dt;
+        }
+        for toy in &mut self.toys {
+            toy.shown += (detent(toy.turns) - toy.shown) * (1.0 - (-dt / DIAL_SECONDS).exp());
+        }
+        self.carry(dt, gameplay);
+        let tides = std::array::from_fn(|water| self.tide(gameplay, water).1);
+        let were = std::mem::replace(&mut self.tides, tides);
+        for (index, item) in gameplay.items.iter().enumerate() {
+            let Some(ItemState {
+                place: Place::Loose(id),
+                water,
+                ..
+            }) = self.items.get(index).copied()
+            else {
+                continue;
+            };
+            let Some(body) = self.props.body_mut(id) else {
+                continue;
+            };
+            if water.is_some_and(|w| tides.get(w) != were.get(w)) {
+                // What floats goes up and down with the water, asleep or not.
+                body.wake_up();
+            }
+            if item.nature.light
+                && let Some(walker) = walker
+            {
+                float::push(body, item, &walker);
+            }
+            let (waters, currents) = (&gameplay.waters, &gameplay.currents);
+            let wet = float::water(body, item, waters, &tides, currents, dt);
+            if let (Some(now), None) = (wet, water)
+                && body.linear_velocity.y.abs() > 0.8
+            {
+                happened.splash = Some(now);
+                self.heard.splash(body.position);
+            }
+            self.items[index].water = wet;
+        }
         let awake = self.items.iter().any(|s| match s.place {
             Place::Loose(id) => self.props.body(id).is_some_and(|b| !b.sleeping),
             _ => false,
@@ -237,23 +471,44 @@ impl ZoneRuntime {
         if awake {
             self.props.step(dt);
         }
-        for (state, item) in self.items.iter_mut().zip(&gameplay.items) {
+        for (index, (state, item)) in self.items.iter_mut().zip(&gameplay.items).enumerate() {
             match &mut state.place {
                 Place::Loose(id) => {
                     let Some(body) = self.props.body(*id) else {
                         continue;
                     };
-                    state.pose = Pose3::new(body.position, body.rotation);
-                    if !(body.position.is_finite() && body.position.y > self.floor) {
-                        // Out of the world: back where it started.
-                        self.props.remove_body(*id);
-                        let mut body = loose_body(item, item.home);
-                        body.sleeping = true;
-                        state.pose = item.home;
-                        *id = self.props.add_body(body);
+                    let inside = self.floor..self.roof;
+                    let lost = body.sleeping
+                        && (gameplay.pits.iter())
+                            .any(|&(a, b)| within(body.position, a.min(b), a.max(b)));
+                    if body.position.is_finite() && inside.contains(&body.position.y) && !lost {
+                        state.still += dt;
+                        let adrift = item.nature.gravity == 0.0 || state.water.is_some();
+                        let bob = if adrift {
+                            float::bob(self.time, index, state.still, state.water.is_some())
+                        } else {
+                            Vec3::ZERO
+                        };
+                        let pose = Pose3::new(body.position + bob, body.rotation);
+                        if !body.sleeping
+                            && let Some(mark) = struck(
+                                gameplay,
+                                item,
+                                state.pose.position,
+                                pose.position,
+                                dt,
+                                &self.marks,
+                            )
+                        {
+                            happened.struck = Some(mark);
+                        }
+                        state.pose = pose;
+                    } else {
+                        // Out of the world, or of reach: back where it started.
+                        state.go_home(item, gameplay.carrier(index).is_some(), &mut self.props);
                     }
                 }
-                Place::Held => {}
+                Place::Held | Place::Riding => {}
                 Place::Placed { socket, from, t } => {
                     *t += dt;
                     if let Some(rest) = gameplay.sockets.get(*socket).map(|s| s.rest) {
@@ -271,12 +526,30 @@ impl ZoneRuntime {
             .iter_mut()
             .zip(&mut self.phases)
             .zip(&gameplay.effects)
+            .filter(|(_, effect)| !effect.follows_state())
         {
             if let Some(t) = clock {
                 *t += dt;
                 *phase += dt * progress(effect, Some(*t));
             }
         }
+        if let Some(mark) = happened.struck {
+            if let Some(since) = self.marks.get_mut(mark) {
+                *since = 0.0;
+            }
+            if let Some(def) = gameplay.marks.get(mark) {
+                self.heard.strike(def);
+            }
+            self.fire(gameplay, Trigger::Struck(mark));
+        }
+        if let Some(water) = happened.splash {
+            self.fire(gameplay, Trigger::Splash(water));
+        }
+        let mut heard = self.heard;
+        heard.flow(gameplay, |water| self.tide(gameplay, water));
+        heard.pour(gameplay, |toy| self.toys.get(toy).map_or(0, |t| t.state));
+        self.heard = heard;
+        happened
     }
 
     /// Whether any loose item is still moving.
@@ -285,264 +558,12 @@ impl ZoneRuntime {
         self.items.iter().any(|s| match s.place {
             Place::Loose(id) => self.props.body(id).is_some_and(|b| !b.sleeping),
             Place::Held => true,
+            Place::Riding => false,
             Place::Placed { t, .. } => t < SEAT_SECONDS,
         })
-    }
-
-    /// Writes the items and the effects into `scene`. `holding` gives the progress of the
-    /// fixture being held, if one is, and `done` says whether a puzzle step is complete.
-    pub fn write(
-        &self,
-        scene: &mut Scene,
-        gameplay: &Gameplay,
-        holding: Option<(usize, f32)>,
-        done: impl Fn(usize) -> bool,
-    ) {
-        for (state, item) in self.items.iter().zip(&gameplay.items) {
-            for part in &item.parts {
-                if let Some(transform) = scene.transform_mut(*part) {
-                    transform.position = state.pose.position;
-                    transform.rotation = state.pose.rotation;
-                }
-            }
-        }
-        for ((clock, phase), effect) in self.clocks.iter().zip(&self.phases).zip(&gameplay.effects)
-        {
-            let k = match effect.trigger {
-                Trigger::Holding(fixture) => {
-                    let step = gameplay
-                        .fixtures
-                        .get(fixture)
-                        .map_or(usize::MAX, |f| f.step);
-                    if done(step) {
-                        1.0
-                    } else {
-                        holding
-                            .filter(|(f, _)| *f == fixture)
-                            .map_or(0.0, |(_, k)| k)
-                    }
-                }
-                _ => progress(effect, *clock),
-            };
-            if let EffectKind::TurnItem { item, axis, angle } = effect.kind {
-                let turn = Quat::from_axis_angle(axis, angle * k);
-                for part in gameplay.items.get(item).map_or(&[][..], |i| &i.parts) {
-                    if let Some(transform) = scene.transform_mut(*part) {
-                        transform.rotation = turn * transform.rotation;
-                    }
-                }
-            } else if let EffectKind::ShiftItem { item, by } = effect.kind {
-                let k = k * k * (3.0 - 2.0 * k);
-                for part in gameplay.items.get(item).map_or(&[][..], |i| &i.parts) {
-                    if let Some(transform) = scene.transform_mut(*part) {
-                        transform.position += by * k;
-                    }
-                }
-            } else {
-                apply(scene, &effect.kind, k, *phase);
-            }
-        }
-    }
-}
-
-/// How far `effect` has run, `0.0..=1.0`, given the seconds since its trigger.
-fn progress(effect: &Effect, clock: Option<f32>) -> f32 {
-    match clock {
-        None => 0.0,
-        Some(t) if effect.seconds <= 0.0 => f32::from(u8::from(t >= effect.delay)),
-        Some(t) => ((t - effect.delay) / effect.seconds).clamp(0.0, 1.0),
-    }
-}
-
-/// Puts the scene in the state `kind` has at progress `k`.
-pub fn apply(scene: &mut Scene, kind: &EffectKind, k: f32, phase: f32) {
-    match *kind {
-        EffectKind::Move { node, from, to } => {
-            if let Some(t) = scene.transform_mut(node) {
-                t.position = from.lerp(to, ease(k));
-            }
-        }
-        EffectKind::Turn {
-            node,
-            base,
-            axis,
-            angle,
-        } => {
-            if let Some(t) = scene.transform_mut(node) {
-                t.rotation = Quat::from_axis_angle(axis, angle * ease(k)) * base;
-            }
-        }
-        // Needs the item's parts: see `ZoneRuntime::write`.
-        EffectKind::TurnItem { .. } | EffectKind::ShiftItem { .. } => {}
-        EffectKind::Scale { node, from, to } => {
-            if let Some(t) = scene.transform_mut(node) {
-                t.scale = from.lerp(to, ease(k));
-            }
-        }
-        EffectKind::Show(node) => {
-            scene.set_visible(node, k > 0.0);
-        }
-        EffectKind::Glow { node, from, to } => {
-            if let Some(m) = scene.material_mut(node) {
-                m.emissive = from + (to - from) * k;
-            }
-        }
-        EffectKind::Scroll { node, rate } => {
-            if let Some(m) = scene.material_mut(node) {
-                m.uv_offset = [(rate[0] * phase).fract(), (rate[1] * phase).fract()];
-            }
-        }
-        EffectKind::GlowScale { node, from, to } => {
-            if let Some(m) = scene.material_mut(node) {
-                m.emissive *= from + (to - from) * k;
-            }
-        }
-        EffectKind::SpotScale { index, from, to } => {
-            if let Some(light) = scene.spot_lights_mut().get_mut(index) {
-                light.intensity *= from + (to - from) * k;
-            }
-        }
-        EffectKind::PointLight { index, from, to } => {
-            if let Some(light) = scene.point_lights_mut().get_mut(index) {
-                light.intensity = from + (to - from) * k;
-            }
-        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::player::collision_world;
-
-    const DT: f32 = 1.0 / 60.0;
-
-    fn crate_item(home: Vec3) -> Item {
-        Item {
-            name: "box",
-            parts: Vec::new(),
-            half: Vec3::new(0.15, 0.1, 0.2),
-            home: Pose3::new(home, Quat::IDENTITY),
-            mass: 2.0,
-            hold: Quat::IDENTITY,
-        }
-    }
-
-    /// A floor at `y = 0` and a thin wall whose near face is at `z = -3`.
-    fn room(item: Item) -> (Gameplay, PhysicsWorld) {
-        let walkers = collision_world(&[
-            Collider::floor(0.0, 0.0, 30.0, 30.0, 0.0),
-            Collider::aabb(Vec3::new(-10.0, 0.0, -3.2), Vec3::new(10.0, 4.0, -3.0)),
-        ]);
-        let gameplay = Gameplay {
-            items: vec![item],
-            ..Gameplay::default()
-        };
-        (gameplay, walkers)
-    }
-
-    #[test]
-    fn an_item_at_home_sleeps_until_it_is_touched() {
-        let (gameplay, mut walkers) = room(crate_item(Vec3::new(0.0, 0.1, 0.0)));
-        let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-        assert!(!rt.busy());
-        for _ in 0..60 {
-            rt.step(DT, &gameplay);
-        }
-        assert_eq!(rt.items[0].pose.position, Vec3::new(0.0, 0.1, 0.0));
-    }
-
-    #[test]
-    fn a_dropped_item_comes_to_rest_on_the_floor_and_sleeps() {
-        let (gameplay, mut walkers) = room(crate_item(Vec3::new(0.0, 0.1, 0.0)));
-        let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-        let from = rt.pick_up(0).expect("it is loose");
-        assert_eq!(from.position.y, 0.1);
-        let tilted = Pose3::new(Vec3::new(1.0, 1.3, 1.0), Quat::from_rotation_z(0.5));
-        rt.release(&gameplay, 0, tilted, Vec3::new(0.5, 0.0, -0.3), Vec3::ZERO);
-        let mut rested_at = None;
-        for tick in 0..600 {
-            rt.step(DT, &gameplay);
-            let y = rt.items[0].pose.position.y;
-            assert!(y > 0.05, "sank into the floor: y = {y} at tick {tick}");
-            if rested_at.is_none() && !rt.busy() {
-                rested_at = Some(tick as f32 * DT);
-            }
-        }
-        let rested = rested_at.expect("the item goes to sleep");
-        assert!(rested < 6.0, "took {rested} s to rest");
-        let y = rt.items[0].pose.position.y;
-        assert!((0.09..0.22).contains(&y), "rests at y = {y}");
-    }
-
-    #[test]
-    fn a_thrown_item_does_not_tunnel_through_a_thin_wall() {
-        let (gameplay, mut walkers) = room(crate_item(Vec3::new(0.0, 0.1, 0.0)));
-        let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-        rt.pick_up(0);
-        let pose = Pose3::new(Vec3::new(0.0, 1.4, -1.6), Quat::IDENTITY);
-        rt.release(
-            &gameplay,
-            0,
-            pose,
-            Vec3::new(0.0, 1.0, -7.5),
-            Vec3::new(3.0, 0.0, 0.0),
-        );
-        for tick in 0..400 {
-            rt.step(DT, &gameplay);
-            let p = rt.items[0].pose.position;
-            assert!(p.z > -3.0, "through the wall at tick {tick}: z = {}", p.z);
-            assert!(p.y > 0.0, "through the floor at tick {tick}: y = {}", p.y);
-        }
-    }
-
-    #[test]
-    fn an_item_that_leaves_the_world_returns_home() {
-        let (gameplay, mut walkers) = room(crate_item(Vec3::new(0.0, 0.1, 0.0)));
-        let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-        rt.pick_up(0);
-        // Let go beyond the edge of the floor.
-        let pose = Pose3::new(Vec3::new(40.0, 1.0, 0.0), Quat::IDENTITY);
-        rt.release(&gameplay, 0, pose, Vec3::ZERO, Vec3::ZERO);
-        for _ in 0..300 {
-            rt.step(DT, &gameplay);
-        }
-        assert_eq!(rt.items[0].pose.position, Vec3::new(0.0, 0.1, 0.0));
-        assert!(!rt.busy());
-    }
-
-    #[test]
-    fn the_same_throw_replays_exactly() {
-        let run = || {
-            let (gameplay, mut walkers) = room(crate_item(Vec3::new(0.0, 0.1, 0.0)));
-            let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-            rt.pick_up(0);
-            let pose = Pose3::new(Vec3::new(0.3, 1.4, 0.0), Quat::from_rotation_x(0.3));
-            rt.release(
-                &gameplay,
-                0,
-                pose,
-                Vec3::new(1.0, 2.0, -5.0),
-                Vec3::new(1.0, 2.0, 0.5),
-            );
-            (0..300)
-                .map(|_| {
-                    rt.step(DT, &gameplay);
-                    rt.items[0].pose
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(run(), run());
-    }
-
-    #[test]
-    fn the_gate_blocks_the_player_until_it_is_opened() {
-        let (mut gameplay, mut walkers) = room(crate_item(Vec3::new(0.0, 0.1, 0.0)));
-        gameplay.gate = vec![Collider::cuboid(Vec3::new(0.0, 1.0, 2.0), Vec3::ONE)];
-        let before = walkers.body_count();
-        let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-        assert_eq!(walkers.body_count(), before + 1);
-        rt.open_gate(&mut walkers);
-        assert_eq!(walkers.body_count(), before);
-    }
-}
+#[path = "runtime_tests.rs"]
+mod tests;

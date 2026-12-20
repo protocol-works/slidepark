@@ -258,6 +258,32 @@ pub(super) fn card_shaded(
     );
 }
 
+/// How much of the light on a crown lit by [`light_through`] crosses its leaves, and its colour
+/// when it has.
+pub(super) const THROUGH: (f32, u32) = (0.8, 0xd6e29a);
+
+/// Turns the shading of `crown`, a mesh of [`card`]s and nothing else, so that the sun towards
+/// `sun` only ever shines through its leaves and is never thrown back by them; as bright as the
+/// side of the crown they are on was before. Whatever it is made of, a surface seen edge on
+/// with the sun beyond it is a mirror to the renderer: from afar the odd card that happens to
+/// stand that way is a pale stick or a pale patch in a dark tree, gone again a metre further on.
+pub(super) fn light_through(crown: &mut MeshData, sun: Vec3) {
+    for card in crown.vertices.as_chunks_mut::<8>().0 {
+        let (front, back) = card.split_at_mut(4);
+        for (front, back) in front.iter_mut().zip(back) {
+            // What the two sides lean away from is the crown's own side here.
+            let side = (Vec3::from(front.normal) + Vec3::from(back.normal)).normalize_or(Vec3::Y);
+            let facing = side.dot(sun);
+            let light = if facing > 0.0 { 0.83 } else { -0.45 } * facing;
+            let light = light.max(0.08);
+            let across = (side - sun * facing).normalize_or(sun.any_orthonormal_vector());
+            let normal = across * (1.0 - light * light).sqrt() - sun * light;
+            front.normal = normal.to_array();
+            back.normal = front.normal;
+        }
+    }
+}
+
 /// An empty mesh to add cards to.
 pub(super) fn empty() -> MeshData {
     MeshData::new(Vec::new(), Vec::new())
@@ -276,23 +302,39 @@ pub(super) struct Plant {
     pub tint: [f32; 3],
 }
 
-/// Builds a half-density far-distance LOD for multi-card plant/crown meshes (`>= 6` quads /
-/// 36 indices) by keeping every other quad across the whole mesh so 3D crown silhouettes stay
-/// full while halving distant triangle count.
+/// Indices of one [`card`]: two triangles for each of its sides.
+const CARD: usize = 12;
+
+/// A tuft of at least three cards with every other one left out, for the far distance. Whole
+/// cards: one with only its front is gone for whoever stands behind it.
 fn far_card_lod(geometry: &MeshData) -> Option<MeshData> {
-    if geometry.indices.len() < 36 || !geometry.indices.len().is_multiple_of(6) {
+    if geometry.indices.len() < 3 * CARD || !geometry.indices.len().is_multiple_of(CARD) {
         return None;
     }
-    let mut indices = Vec::with_capacity(geometry.indices.len() / 2 + 6);
-    for (quad, chunk) in geometry.indices.as_chunks::<6>().0.iter().enumerate() {
-        if quad % 2 == 0 {
+    let mut indices = Vec::with_capacity(geometry.indices.len() / 2 + CARD);
+    for (card, chunk) in (geometry.indices.as_chunks::<CARD>().0.iter()).enumerate() {
+        if card % 2 == 0 {
             indices.extend_from_slice(chunk);
         }
     }
     Some(MeshData::new(geometry.vertices.clone(), indices))
 }
 
-/// Adds `plants` as one instanced mesh.
+/// Adds `plants`, tufts of cards, as one instanced mesh that thins out with distance.
+pub(super) fn instanced_tufts(
+    scene: &mut Scene,
+    geometry: MeshData,
+    material: StandardMaterial,
+    plants: &[Plant],
+    name: &str,
+    cast_shadow: bool,
+) {
+    let far = far_card_lod(&geometry);
+    add_instances(scene, (geometry, far), material, plants, name, cast_shadow);
+}
+
+/// Adds `plants` as one instanced mesh, whole at every distance: a crown is a few large cards,
+/// and one without every other card has holes the sky shows through.
 pub(super) fn instanced(
     scene: &mut Scene,
     geometry: MeshData,
@@ -301,10 +343,39 @@ pub(super) fn instanced(
     name: &str,
     cast_shadow: bool,
 ) {
+    add_instances(scene, (geometry, None), material, plants, name, cast_shadow);
+}
+
+/// Adds the wood of `plants` as one instanced mesh, whole at every distance: a trunk is a surface,
+/// and one without every other face is a bundle of laths.
+pub(super) fn instanced_wood(
+    scene: &mut Scene,
+    geometry: MeshData,
+    material: StandardMaterial,
+    plants: &[Plant],
+    name: &str,
+) {
+    // Their tints are for leaves.
+    let plants: Vec<Plant> = (plants.iter())
+        .map(|p| Plant {
+            tint: [0.8; 3],
+            ..*p
+        })
+        .collect();
+    add_instances(scene, (geometry, None), material, &plants, name, false);
+}
+
+fn add_instances(
+    scene: &mut Scene,
+    (geometry, far_lod): (MeshData, Option<MeshData>),
+    material: StandardMaterial,
+    plants: &[Plant],
+    name: &str,
+    cast_shadow: bool,
+) {
     if plants.is_empty() || geometry.indices.is_empty() {
         return;
     }
-    let far_lod = far_card_lod(&geometry);
     let mut mesh = InstancedMesh::from_matrices(
         Geometry::custom(geometry),
         material,
@@ -331,6 +402,37 @@ pub(super) fn instanced(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sun_is_never_thrown_back_by_a_crown_it_shines_through() {
+        let sun = Vec3::new(0.6, 0.3, -0.7).normalize();
+        let mut crown = empty();
+        for k in 0..24 {
+            let turn = k as f32 * 0.7;
+            let half = Vec3::new(turn.cos(), 0.0, turn.sin());
+            card_shaded(
+                &mut crown,
+                Vec3::new(turn.sin(), k as f32 * 0.1 - 1.2, turn.cos()),
+                half,
+                Vec3::Y,
+                |p| p.normalize_or(Vec3::Y),
+                [0.0, 0.0, 1.0, 1.0],
+            );
+        }
+        light_through(&mut crown, sun);
+        for v in &crown.vertices {
+            let n = Vec3::from(v.normal);
+            assert!(n.is_normalized() && n.dot(sun) < -0.07, "{n}");
+        }
+        // Its sunny side is still the bright one.
+        let lit = |p: Vec3| {
+            let mut one = empty();
+            card_shaded(&mut one, p, Vec3::X, Vec3::Y, |_| p, [0.0; 4]);
+            light_through(&mut one, sun);
+            -Vec3::from(one.vertices[0].normal).dot(sun)
+        };
+        assert!(lit(sun) > 1.5 * lit(-sun));
+    }
 
     #[test]
     fn mips_keep_a_thin_pattern_as_opaque_as_the_full_image() {

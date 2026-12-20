@@ -3,13 +3,14 @@
 
 use relic::prelude::*;
 
-use crate::links::Rider;
-use crate::links::seam::{End, SLEEVE};
+use crate::links::seam::{End, Opening, SLEEVE};
+use crate::links::{LINKS, Rider};
 use crate::look;
 use crate::player;
 use crate::render::FrameView;
 use crate::world::World;
 use crate::zone::yaw_forward;
+use crate::zones::GREENHOUSE;
 
 use super::eye::{Eye, door_open};
 use super::view::slot;
@@ -20,37 +21,79 @@ impl Game {
     /// a tube the rider is inside.
     fn dress(&mut self) {
         let mode = self.mode;
-        let count = self.zone_count();
         // What stands in a tube may stand in two (a zone's way in and way out cross): it is
         // hidden if either end wants it hidden, so wishes are gathered first.
         let mut screens = std::mem::take(&mut self.screens);
         screens.clear();
-        let World { zones, links } = &mut self.world;
+        let mut pools = std::mem::take(&mut self.pools);
+        pools.clear();
+        let World {
+            zones,
+            links,
+            linings,
+        } = &mut self.world;
         let show = |scene: &mut Scene, node: NodeId, visible: bool| {
             if scene.graph().world_visible(node) != visible {
                 scene.set_visible(node, visible);
             }
         };
+        // The ride in progress, with the way out it was taken from.
+        let (current, taken) = match mode {
+            Mode::Enter { link, exit, .. } | Mode::Ride { link, exit, .. } => (Some(link), exit),
+            Mode::Settle { link, .. } | Mode::Rise { link, .. } | Mode::Alight { link, .. } => {
+                (Some(link), 0)
+            }
+            Mode::Walk { .. } => (None, 0),
+        };
+        // Rides that look different behind the same opening each have a lining there: the one
+        // shown is that of the ride being taken, else of the ride the way out leads to, or the
+        // ride that arrived last.
+        for lining in linings.iter() {
+            let here = |link: &usize| match lining.opening {
+                Opening::Out(_) => LINKS[*link].from == lining.zone,
+                Opening::In => LINKS[*link].to == lining.zone,
+            };
+            let ride = current.filter(here).or_else(|| match lining.opening {
+                Opening::Out(exit) => self.route.leads(lining.zone, exit),
+                Opening::In => self.came_by.get(lining.zone).copied().flatten(),
+            });
+            // Until a ride has arrived, the first lining built is the one shown.
+            let first = lining.links.first()
+                == LINKS
+                    .iter()
+                    .position(|l| match lining.opening {
+                        Opening::Out(_) => l.from == lining.zone,
+                        Opening::In => l.to == lining.zone,
+                    })
+                    .as_ref();
+            let visible = ride.map_or(first, |link| lining.links.contains(&link));
+            if let Some(zone) = zones.get_mut(lining.zone).and_then(Option::as_mut) {
+                for node in &lining.walls {
+                    show(&mut zone.zone.scene, *node, visible);
+                }
+            }
+        }
         for (index, loaded) in links.iter_mut().enumerate() {
             let Some(loaded) = loaded else { continue };
-            let next = (index + 1) % count;
+            let (from, next) = (LINKS[index].from, LINKS[index].to);
             let riding = match mode {
-                Mode::Ride { link, rider } if link == index => Some(rider.s),
+                Mode::Ride { link, rider, .. } if link == index => Some(rider.s),
                 _ => None,
             };
-            let entering = matches!(mode, Mode::Enter { zone, .. } if zone == index);
-            let alighting = matches!(mode, Mode::Alight { zone, .. } if zone == next);
+            let entering = matches!(mode, Mode::Enter { link, .. } if link == index);
+            let alighting = matches!(mode, Mode::Alight { link, .. } if link == index);
             match &loaded.ends.out {
                 End::Tube(end) => {
-                    if let Some(zone) = zones.get_mut(index).and_then(Option::as_mut) {
-                        let scene = &mut zone.zone.scene;
+                    if zones.get(from).is_some_and(Option::is_some) {
                         let inside = riding.is_some_and(|s| s >= ENCLOSED && s < end.swap + 1.0);
-                        for (node, _) in &end.zone_screens {
-                            screens.push((Stage::Zone(index), *node, inside));
-                        }
                         let wet = entering || riding.is_some_and(|s| s < end.swap + 1.0);
-                        for node in &end.zone_water {
-                            show(scene, *node, wet);
+                        for (exit, mouth) in end.mouths.iter().enumerate() {
+                            for (node, _) in &mouth.screens {
+                                screens.push((Stage::Zone(from), *node, inside && exit == taken));
+                            }
+                            for node in &mouth.water {
+                                pools.push((from, *node, wet && exit == taken));
+                            }
                         }
                     }
                     // Each comes back once it is behind the rider.
@@ -58,9 +101,14 @@ impl Game {
                         let inside = riding.is_some_and(|s| s > end.swap - 1.0 && s < last + 1.2);
                         screens.push((Stage::Link(index), *node, inside));
                     }
+                    let (lining, (first, last)) = &end.link_lining;
+                    let unseen = riding.is_some_and(|s| s < *first || s > *last);
+                    for node in lining {
+                        screens.push((Stage::Link(index), *node, unseen));
+                    }
                 }
                 End::Door(door) => {
-                    if let Some(zone) = zones.get_mut(index).and_then(Option::as_mut) {
+                    if let Some(zone) = zones.get_mut(from).and_then(Option::as_mut) {
                         door.zone_leaf.set(&mut zone.zone.scene, 0.0);
                     }
                     let open = match mode {
@@ -75,15 +123,17 @@ impl Game {
             }
             match &loaded.ends.into {
                 End::Tube(end) => {
-                    if let Some(zone) = zones.get_mut(next).and_then(Option::as_mut) {
-                        let scene = &mut zone.zone.scene;
-                        for (node, at) in &end.zone_screens {
-                            let inside = riding.is_some_and(|s| s > end.swap - 1.0 && s < at + 1.2);
-                            screens.push((Stage::Zone(next), *node, inside));
-                        }
+                    if zones.get(next).is_some_and(Option::is_some) {
                         let wet = alighting || riding.is_some_and(|s| s > end.swap - 1.0);
-                        for node in &end.zone_water {
-                            show(scene, *node, wet);
+                        for mouth in &end.mouths {
+                            for (node, at) in &mouth.screens {
+                                let inside =
+                                    riding.is_some_and(|s| s > end.swap - 1.0 && s < at + 1.2);
+                                screens.push((Stage::Zone(next), *node, inside));
+                            }
+                            for node in &mouth.water {
+                                pools.push((next, *node, wet));
+                            }
                         }
                     }
                     // From where the tube closes over the rider, a little before the sleeve.
@@ -91,6 +141,11 @@ impl Game {
                         riding.is_some_and(|s| s > end.span.0 - SLEEVE - 1.5 && s < end.swap + 1.0);
                     for (node, _) in &end.link_screens {
                         screens.push((Stage::Link(index), *node, inside));
+                    }
+                    let (lining, (first, last)) = &end.link_lining;
+                    let unseen = riding.is_some_and(|s| s < *first || s > *last);
+                    for node in lining {
+                        screens.push((Stage::Link(index), *node, unseen));
                     }
                 }
                 End::Door(door) => {
@@ -107,25 +162,41 @@ impl Game {
                 End::Open => {}
             }
         }
+        // Every ride from the hall brings the parts of all its mouths: look each up among the few
+        // that are hidden, not among all the others.
+        self.hiding.clear();
+        self.hiding.extend(
+            (screens.iter().filter(|(.., hide)| *hide)).map(|&(stage, node, _)| (stage, node)),
+        );
         for &(stage, node, _) in &screens {
-            let hidden = screens
+            let hidden = self.hiding.contains(&(stage, node));
+            match stage {
+                Stage::Zone(zone) => {
+                    if let Some(loaded) = zones.get_mut(zone).and_then(Option::as_mut)
+                        // Whether one the goggles change comes back is for its effect to say.
+                        && (hidden || !loaded.zone.gameplay.shows(node))
+                    {
+                        show(&mut loaded.zone.scene, node, !hidden);
+                    }
+                }
+                Stage::Link(link) => {
+                    if let Some(loaded) = links.get_mut(link).and_then(Option::as_mut) {
+                        show(&mut loaded.link.scene, node, !hidden);
+                    }
+                }
+            }
+        }
+        // Rides that share a lining share its water: it is shown if any of them wants it.
+        for &(zone, node, _) in &pools {
+            let wet = pools
                 .iter()
-                .any(|&(other, same, hide)| hide && other == stage && same == node);
-            let scene = match stage {
-                Stage::Zone(zone) => zones
-                    .get_mut(zone)
-                    .and_then(Option::as_mut)
-                    .map(|z| &mut z.zone.scene),
-                Stage::Link(link) => links
-                    .get_mut(link)
-                    .and_then(Option::as_mut)
-                    .map(|l| &mut l.link.scene),
-            };
-            if let Some(scene) = scene {
-                show(scene, node, !hidden);
+                .any(|&(other, same, wet)| wet && other == zone && same == node);
+            if let Some(loaded) = zones.get_mut(zone).and_then(Option::as_mut) {
+                show(&mut loaded.zone.scene, node, wet);
             }
         }
         self.screens = screens;
+        self.pools = pools;
     }
 
     /// Updates the scenes for drawing: animation hooks, the carriage, the doors, the
@@ -150,6 +221,9 @@ impl Game {
                         continue;
                     };
                     loaded.zone.scene.time = time;
+                    if let (GREENHOUSE, Some(cue)) = (zone, self.cue) {
+                        self.ending.write(&mut loaded.zone.scene, cue);
+                    }
                     if let Some(animate) = &mut loaded.zone.animate {
                         animate(&mut loaded.zone.scene, time);
                     }
@@ -168,9 +242,16 @@ impl Game {
                     if let Some((_, logo)) = self.logo.as_ref().filter(|(at, _)| *at == zone) {
                         logo.write(&mut loaded.zone.scene, self.title.as_ref(), time);
                     }
+                    if let Some(screen) = self.tubes.get(zone).copied().flatten() {
+                        let exposure = loaded.zone.post.exposure;
+                        let scene = &mut loaded.zone.scene;
+                        self.goggles.draw(scene, screen, (eye, dir), exposure);
+                    }
                     // After the zone's own animation: items in hand, puzzle effects, the
                     // highlight.
-                    self.play.write(zone, &mut self.world, walking);
+                    let hiding = &self.hiding;
+                    let hidden = |node| hiding.contains(&(Stage::Zone(zone), node));
+                    self.play.write(zone, &mut self.world, walking, hidden);
                 }
                 Stage::Link(index) => {
                     let rider = match self.mode {
@@ -197,6 +278,7 @@ impl Game {
                 }
             }
         }
+        self.peek();
     }
 
     /// Shows `draw` every loaded scene from a spread of points of view: around the places a
@@ -213,13 +295,17 @@ impl Game {
         for (index, loaded) in self.world.zones.iter().enumerate() {
             let Some(loaded) = loaded else { continue };
             let zone = &loaded.zone;
-            let mouth = zone.exit.mouth - zone.exit.direction * 2.0;
+            let before_mouths = zone.exits.iter().map(|exit| {
+                let mouth = exit.mouth - exit.direction * 2.0;
+                Vec3::new(mouth.x, exit.trigger_center.y + 1.0, mouth.z)
+            });
             let places = [
                 zone.spawn.position + Vec3::Y * player::EYE_HEIGHT,
                 zone.arrival.position + Vec3::Y * player::EYE_HEIGHT,
-                Vec3::new(mouth.x, zone.exit.trigger_center.y + 1.0, mouth.z),
-            ];
-            for (at, turn) in places.iter().flat_map(|at| turns.map(|turn| (*at, turn))) {
+            ]
+            .into_iter()
+            .chain(before_mouths);
+            for (at, turn) in places.flat_map(|at| turns.map(|turn| (at, turn))) {
                 let eye = Eye::looking(at, yaw_forward(turn), Vec3::Y, 1.5);
                 draw(&FrameView {
                     scene: &zone.scene,

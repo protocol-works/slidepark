@@ -461,6 +461,8 @@ pub(super) struct Stage {
     pub(super) scene: Scene,
     pub(super) colliders: Vec<Collider>,
     pub(super) probe_lit: Vec<NodeId>,
+    /// What has grown in since the depot was shut.
+    pub(super) overgrowth: Vec<NodeId>,
 }
 
 impl Stage {

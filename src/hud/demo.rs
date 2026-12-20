@@ -4,11 +4,13 @@
 //! one of its named shots), so every element can be seen over bright and dark scenes without
 //! playing to the moment that produces it.
 
+use crate::goggles::Viewer;
 use crate::hud::model::{Device, Overlays, TargetLabel};
-use crate::hud_state::{HudState, Phase, Prompt, PuzzleProgress, ZONE_COUNT};
+use crate::hud_state::{Chapter, HudState, Phase, Prompt, PuzzleProgress, STOP_COUNT, Turning};
+use crate::zones::{GREENHOUSE, HALL};
 
 /// Display names of the stops, in route order.
-const STOP_NAMES: [&str; ZONE_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Depot"];
+const STOP_NAMES: [&str; STOP_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Depot"];
 
 /// One stage of the tour.
 #[derive(Clone, Debug)]
@@ -35,10 +37,10 @@ pub struct Stage {
 }
 
 fn puzzles(
-    done: [u8; ZONE_COUNT],
+    done: [u8; STOP_COUNT],
     total: u8,
-    open: [bool; ZONE_COUNT],
-) -> [PuzzleProgress; ZONE_COUNT] {
+    open: [bool; STOP_COUNT],
+) -> [PuzzleProgress; STOP_COUNT] {
     std::array::from_fn(|i| PuzzleProgress {
         zone: STOP_NAMES[i],
         done: done[i],
@@ -67,6 +69,7 @@ fn prompt(verb: &'static str, object: &'static str) -> Prompt {
         available: true,
         reason: "",
         hold: 0.0,
+        wheel: None,
     }
 }
 
@@ -100,7 +103,7 @@ pub fn stages() -> Vec<Stage> {
     ));
 
     let mut arrival = playing(0, "Get the dome's slide running");
-    arrival.puzzles = puzzles([0, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    arrival.puzzles = puzzles([0, 0, 0, 0], 3, [false; STOP_COUNT]);
     out.push(stage("02-arrival-card", arrival.clone(), 0, 0, 2.8));
 
     out.push(stage("03-exploring", arrival.clone(), 0, 1, 5.0));
@@ -116,13 +119,14 @@ pub fn stages() -> Vec<Stage> {
 
     let mut blocked = arrival.clone();
     blocked.objective = "Find something to turn the valve";
-    blocked.puzzles = puzzles([1, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    blocked.puzzles = puzzles([1, 0, 0, 0], 3, [false; STOP_COUNT]);
     blocked.prompt = Some(Prompt {
         verb: "Turn",
         object: "Sluice valve",
         available: false,
         reason: "Seized. It wants a handwheel.",
         hold: 0.0,
+        wheel: None,
     });
     let mut s = stage("05-prompt-blocked", blocked.clone(), 0, 2, 1.6);
     s.target = Some(TargetLabel {
@@ -134,9 +138,13 @@ pub fn stages() -> Vec<Stage> {
     let mut holding = blocked.clone();
     holding.objective = "Open the sluice valve";
     holding.carrying = Some("Handwheel");
-    holding.puzzles = puzzles([2, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    holding.puzzles = puzzles([2, 0, 0, 0], 3, [false; STOP_COUNT]);
     holding.prompt = Some(Prompt {
         hold: 0.62,
+        wheel: Some(Turning {
+            way: -1.0,
+            hand: Some(0.6),
+        }),
         ..prompt("Turn", "sluice valve")
     });
     let mut s = stage("06-carrying-hold", holding.clone(), 0, 2, 1.6);
@@ -187,6 +195,32 @@ pub fn stages() -> Vec<Stage> {
     s.overlays.paused = true;
     s.overlays.stats = true;
     out.push(s);
+
+    // The second lap, whose signs go on reading from the map, and the end of it.
+    let lap_two = |zone, objective, chapter, viewer| {
+        let mut hud = playing(zone, objective);
+        hud.puzzles = puzzles([3; STOP_COUNT], 3, [true; STOP_COUNT]);
+        (hud.chapter, hud.viewer) = (chapter, viewer);
+        hud
+    };
+    let back = "Somebody left something on the desk.";
+    let hud = lap_two(0, back, Chapter::Astray, Viewer::None);
+    out.push(stage("12-welcome-back", hud, 0, 0, 2.8));
+    let mut under = lap_two(GREENHOUSE, "", Chapter::Astray, Viewer::Now);
+    (under.zone_index, under.depth, under.phase) = (HALL, 2, Phase::Riding);
+    (under.zone_name, under.reticle) = ("Slide", false);
+    let mut s = stage("13-off-the-line", under.clone(), HALL, 0, 1.4);
+    s.ride_progress = 0.4;
+    out.push(s);
+    (under.phase, under.zone_name, under.reticle) = (Phase::Playing, "Landing hall", true);
+    // Off the ride, and while the names on the line are turning.
+    out.push(stage("14-the-line-forgets", under, HALL, 0, 2.6));
+    let home = "Put the goggles on for one last look.";
+    let hud = lap_two(GREENHOUSE, home, Chapter::Home, Viewer::Now);
+    // Once the card has gone.
+    out.push(stage("15-last-look", hud, GREENHOUSE, 0, 7.5));
+    let hud = lap_two(GREENHOUSE, "", Chapter::Farewell, Viewer::Then);
+    out.push(stage("16-farewell", hud, GREENHOUSE, 0, 2.8));
 
     // The same moments after the game controller was used: its buttons replace the keys.
     let pad = |mut s: Stage| {
@@ -278,10 +312,14 @@ fn pick_up_again(arrival: &HudState) -> HudState {
 /// Turning the sluice valve, part way, with the handwheel's step done.
 fn holding_valve() -> HudState {
     let mut holding = playing(0, "Open the sluice valve");
-    holding.puzzles = puzzles([2, 0, 0, 0], 3, [false; ZONE_COUNT]);
+    holding.puzzles = puzzles([2, 0, 0, 0], 3, [false; STOP_COUNT]);
     holding.carrying = Some("Handwheel");
     holding.prompt = Some(Prompt {
         hold: 0.62,
+        wheel: Some(Turning {
+            way: -1.0,
+            hand: Some(0.6),
+        }),
         ..prompt("Turn", "sluice valve")
     });
     holding

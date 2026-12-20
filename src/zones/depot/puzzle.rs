@@ -6,10 +6,13 @@ use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
-use super::{HALF_W, TRACKS, TRAM_Z, tram};
+use super::{HALF_W, TRACKS, TRAM_Z, board, tram};
 use crate::interact::PuzzleBuilder;
 use crate::interact::kit::{self, Parts};
-use crate::interact::spec::{Effect, EffectKind, Fixture, Gameplay, Item, Pose3, Socket, Trigger};
+use crate::interact::spec::{
+    Effect, EffectKind, Fixture, Gameplay, Item, Nature, Pose3, Socket, Trigger,
+};
+use crate::interact::things::{self, Stuff};
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
 use crate::zone::Collider;
@@ -19,264 +22,119 @@ use crate::zone::Collider;
 pub struct Power {
     /// The zone's iron.
     pub iron: StandardMaterial,
-    /// The zone's brass.
-    pub brass: StandardMaterial,
     /// The zone's porcelain.
     pub porcelain: StandardMaterial,
-    /// The zone's signal red.
-    pub red: StandardMaterial,
-    /// The zone's enamel teal for the switchboard header plaque.
-    pub enamel: StandardMaterial,
+    /// The printed faces of the switchboard and of the fuse.
+    pub print: StandardMaterial,
     /// The glowing bulbs of the working tram.
     pub lamps: Vec<NodeId>,
+    /// Grain for the loose things.
+    pub stuff: Stuff,
+    /// What has grown in since the depot was shut.
+    pub overgrowth: Vec<NodeId>,
+    /// What it was all like before.
+    pub as_new: AsNew,
+}
+
+/// The shed in its last summer at work: which of its materials look different then. Its meshes
+/// are merged by material, so they are told by that.
+#[derive(Clone)]
+pub struct AsNew {
+    /// Painted: the material, its colour when new and its roughness.
+    pub painted: Vec<(StandardMaterial, u32, f32)>,
+    /// Cleaned: the material and how much brighter it is for it.
+    pub cleaned: Vec<(StandardMaterial, f32)>,
+    /// Not there yet: dirt, leaves and puddles.
+    pub gone: Vec<StandardMaterial>,
+}
+
+impl AsNew {
+    fn effects(&self, scene: &mut Scene) -> Vec<Effect> {
+        const CHANGE: (Trigger, Trigger) = (Trigger::Now, Trigger::Then);
+        let mut effects = Vec::new();
+        for &(material, hex, roughness) in &self.painted {
+            let nodes = kit::made_of(scene, material);
+            effects.extend(kit::swap_all(scene, &nodes, CHANGE, |own| {
+                kit::repainted(own, hex, roughness)
+            }));
+        }
+        for &(material, by) in &self.cleaned {
+            let nodes = kit::made_of(scene, material);
+            effects.extend(kit::swap_all(scene, &nodes, CHANGE, |own| {
+                kit::scrubbed(own, by)
+            }));
+        }
+        for &material in &self.gone {
+            let nodes = kit::made_of(scene, material);
+            let today = |node| Effect::new(Trigger::Now, 0.0, EffectKind::Show(node));
+            effects.extend(nodes.into_iter().map(today));
+        }
+        effects
+    }
 }
 
 /// Where the board hangs along the east wall: beside the zone's fuse cupboard, behind the car.
-const BOARD_Z: f32 = -7.75;
+pub(super) const BOARD_Z: f32 = -7.75;
 
 /// The plan for the depot's interactive things.
 pub fn plan(power: Power) -> PuzzleBuilder {
-    Box::new(move |scene: &mut Scene| build(scene, power))
+    Box::new(move |scene: &mut Scene| {
+        let (stuff, overgrowth) = (power.stuff, power.overgrowth.clone());
+        // Before anything that moves is in the scene: only what stands still is repainted.
+        let renewed = power.as_new.effects(scene);
+        let mut gameplay = build(scene, power);
+        gameplay.effects.extend(renewed);
+        loose_things(scene, &stuff, &mut gameplay);
+        let grown = |node| Effect::new(Trigger::Now, 0.0, EffectKind::Show(node));
+        gameplay.effects.extend(overgrowth.into_iter().map(grown));
+        gameplay
+    })
+}
+
+/// What passengers left behind, bottles on the workbench, a bell, and flags for the day the
+/// last tram was not yet the last.
+fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
+    let at = |x: f32, y: f32, z: f32, yaw: f32| {
+        Pose3::new(Vec3::new(x, y, z), Quat::from_rotation_y(yaw))
+    };
+    for k in 0..5 {
+        let z = -0.55 + 0.36 * k as f32;
+        gameplay
+            .items
+            .push(things::bottle(scene, at(-6.12, 1.037, z, z)));
+    }
+    gameplay.items.extend([
+        things::beach_ball(scene, stuff, [0x2f6c88, 0xd9862c], at(1.7, 0.2, 7.2, 0.3)),
+        things::bucket(scene, stuff, at(-1.5, 0.13, 3.1, 1.1)),
+        things::swim_ring(scene, stuff, 0xb8402f, at(0.8, 0.08, -10.8, 0.4)),
+        things::duck(scene, stuff, 1.6, at(1.5, 0.072, 1.9, 0.9)),
+    ]);
+    let wall = Vec3::new(HALF_W - 0.35, 2.4, 8.2);
+    let (bell, swings) = things::bell(scene, stuff, wall, Vec3::NEG_X, gameplay.marks.len());
+    gameplay.marks.push(bell);
+    gameplay.effects.extend(swings);
+    let strings = [-14.0_f32, -5.0, 4.0, 13.0].map(|z| {
+        let end = |side: f32| Vec3::new(side * (HALF_W - 0.25), 5.4, z - side * 1.2);
+        (end(-1.0), end(1.0), 0.8)
+    });
+    let shown = |node| Effect::new(Trigger::Then, 0.0, EffectKind::Show(node));
+    gameplay.effects.extend(
+        things::buntings(scene, stuff, &strings)
+            .into_iter()
+            .map(shown),
+    );
 }
 
 fn build(scene: &mut Scene, power: Power) -> Gameplay {
-    let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let Power {
-        iron,
-        brass,
-        porcelain,
-        red,
-        enamel,
-        lamps,
-    } = power;
-    let slate = kit::plain(0x282b2e, 0.48, 0.05);
-    let copper = kit::plain(0xb5673a, 0.35, 1.0);
-    let dark_needle = kit::plain(0x161412, 0.6, 0.0);
-
-    // --- The switchboard: a slate panel on the east wall, behind the tram. ------------------
-    let face = HALF_W - 0.1;
-    let board = Vec3::new(face, 1.27, BOARD_Z);
-    let mut panel = Parts::new();
-    panel.cuboid(
-        Vec3::new(0.05, 1.15, 1.0),
-        board + Vec3::X * 0.045,
-        Quat::IDENTITY,
-    );
-    panel.spawn(scene, slate, "switchboard", origin);
-    let mut frame = Parts::new();
-    for dz in [-0.52, 0.52] {
-        frame.cuboid(
-            Vec3::new(0.09, 1.22, 0.04),
-            board + Vec3::new(0.04, 0.0, dz),
-            Quat::IDENTITY,
-        );
-    }
-    for dy in [-0.59, 0.59] {
-        frame.cuboid(
-            Vec3::new(0.09, 0.04, 1.08),
-            board + Vec3::new(0.04, dy, 0.0),
-            Quat::IDENTITY,
-        );
-    }
-    // The feed, up the wall (clamped to the brickwork) and away towards the overhead line.
-    frame
-        .rod(
-            board + Vec3::new(0.03, 0.6, 0.3),
-            board + Vec3::new(0.03, 3.6, 0.3),
-            0.03,
-            8,
-        )
-        .rod(
-            board + Vec3::new(0.03, 3.6, 0.3),
-            Vec3::new(TRACKS[1], 5.1, BOARD_Z + 0.3),
-            0.022,
-            8,
-        );
-    for dy in [1.15_f32, 2.15, 3.15] {
-        frame.cuboid(
-            Vec3::new(0.1, 0.055, 0.11),
-            board + Vec3::new(0.055, dy, 0.3),
-            Quat::IDENTITY,
-        );
-    }
-    frame.spawn(scene, iron, "switchboard-frame", origin);
-
-    // The fuse clips, on the left half of the panel.
-    let fuse_at = board + Vec3::new(-0.06, 0.02, 0.24);
-    let mut clips = Parts::new();
-    for dy in [-0.15, 0.15] {
-        clips.cuboid(
-            Vec3::new(0.07, 0.035, 0.1),
-            fuse_at + Vec3::new(0.03, dy, 0.0),
-            Quat::IDENTITY,
-        );
-    }
-    // Inner brass bezel trim and corner mounting studs around the slate face.
-    for dz in [-0.46, 0.46] {
-        clips.cuboid(
-            Vec3::new(0.022, 1.06, 0.018),
-            board + Vec3::new(0.014, 0.0, dz),
-            Quat::IDENTITY,
-        );
-    }
-    for dy in [-0.53, 0.53] {
-        clips.cuboid(
-            Vec3::new(0.022, 0.018, 0.94),
-            board + Vec3::new(0.014, dy, 0.0),
-            Quat::IDENTITY,
-        );
-    }
-    for dy in [-0.48, 0.48] {
-        for dz in [-0.41, 0.41] {
-            clips.rod(
-                board + Vec3::new(0.02, dy, dz),
-                board + Vec3::new(-0.008, dy, dz),
-                0.014,
-                8,
-            );
-        }
-    }
-    // Brass bezel ring for the round voltmeter dial at upper-left, and pilot lamp collar.
-    let dial_at = board + Vec3::new(0.01, 0.34, 0.24);
-    clips.rod(dial_at, dial_at - Vec3::X * 0.048, 0.108, 20);
-    let pilot_at = board + Vec3::new(-0.02, 0.42, -0.22);
-    clips.rod(pilot_at + Vec3::X * 0.03, pilot_at + Vec3::X * 0.002, 0.052, 16);
-    // The knife switch's jaws and hinge, on the right half.
-    let hinge = board + Vec3::new(-0.03, -0.22, -0.22);
-    clips
-        .cuboid(
-            Vec3::new(0.06, 0.05, 0.07),
-            hinge + Vec3::X * 0.02,
-            Quat::IDENTITY,
-        )
-        .cuboid(
-            Vec3::new(0.06, 0.06, 0.07),
-            hinge + Vec3::new(0.02, 0.42, 0.0),
-            Quat::IDENTITY,
-        );
-    clips.spawn(scene, brass, "switchboard-brass", origin);
-    // Cream porcelain dial face + ceramic insulator bushing at top feed conduit.
-    let mut dial_face = Parts::new();
-    dial_face.rod(
-        dial_at - Vec3::X * 0.042,
-        dial_at - Vec3::X * 0.052,
-        0.09,
-        20,
-    );
-    dial_face.rod(
-        board + Vec3::new(0.03, 0.59, 0.3),
-        board + Vec3::new(0.03, 0.72, 0.3),
-        0.052,
-        12,
-    );
-    // Porcelain drop insulator where the overhead traction feed meets the catenary wire.
-    dial_face.rod(
-        Vec3::new(TRACKS[1], 5.05, BOARD_Z + 0.3),
-        Vec3::new(TRACKS[1], 5.2, BOARD_Z + 0.3),
-        0.055,
-        12,
-    );
-    dial_face.spawn(
-        scene,
-        porcelain.with_color_hex(0xe8e0cf),
-        "switchboard-dial",
-        origin,
-    );
-    // Voltmeter needle and scale ticks.
-    let mut needle = Parts::new();
-    needle.cuboid(
-        Vec3::new(0.008, 0.072, 0.009),
-        dial_at + Vec3::new(-0.056, 0.015, 0.014),
-        Quat::from_rotation_x(0.45),
-    );
-    needle.rod(
-        dial_at - Vec3::X * 0.052,
-        dial_at - Vec3::X * 0.062,
-        0.014,
-        10,
-    );
-    needle.spawn(scene, dark_needle, "switchboard-needle", origin);
-    // Enamel header plaque centered at the top of the board.
-    let mut plaque = Parts::new();
-    plaque.cuboid(
-        Vec3::new(0.016, 0.11, 0.34),
-        board + Vec3::new(0.012, 0.43, 0.0),
-        Quat::IDENTITY,
-    );
-    plaque.spawn(scene, enamel, "switchboard-plaque", origin);
-    // Exposed copper busbars tying the fuse clips to the knife switch jaws.
-    let mut busbars = Parts::new();
-    busbars
-        .cuboid(
-            Vec3::new(0.014, 0.026, 0.44),
-            board + Vec3::new(0.008, 0.17, 0.01),
-            Quat::IDENTITY,
-        )
-        .cuboid(
-            Vec3::new(0.014, 0.026, 0.44),
-            board + Vec3::new(0.008, -0.18, 0.01),
-            Quat::IDENTITY,
-        );
-    busbars.spawn(scene, copper, "switchboard-busbars", origin);
-    let mut blade = Parts::new();
-    blade
-        .cuboid(Vec3::new(0.012, 0.46, 0.03), Vec3::Y * 0.23, Quat::IDENTITY)
-        .rod(
-            Vec3::new(0.0, 0.44, 0.0),
-            Vec3::new(-0.13, 0.44, 0.0),
-            0.012,
-            8,
-        );
-    let open = Quat::from_rotation_z(1.15);
-    let blade = blade.spawn(scene, copper, "knife-switch", Pose3::new(hinge, open));
-    let mut grip = Parts::new();
-    grip.rod(
-        Vec3::new(-0.11, 0.44, 0.0),
-        Vec3::new(-0.23, 0.44, 0.0),
-        0.022,
-        10,
-    );
-    let grip = grip.spawn(scene, red, "knife-switch-grip", Pose3::new(hinge, open));
-    // A pilot lamp at the top-right of the panel.
-    let mut pilot = Parts::new();
-    pilot.rod(pilot_at, pilot_at - Vec3::X * 0.035, 0.035, 12);
-    let pilot = pilot.mesh();
-    let pilot = scene.add(
-        Mesh::new(
-            Geometry::custom(pilot),
-            StandardMaterial::emissive_hex(0xffb347, 0.0),
-        )
-        .with_name("pilot-lamp")
-        .with_cast_shadow(false),
-    );
-
-    // --- The fuse: porcelain, as long as a forearm, on the foreman's desk. ------------------
-    const LEN: f32 = 0.34;
-    let mut body = Parts::new();
-    body.rod(
-        Vec3::X * -(LEN * 0.5 - 0.035),
-        Vec3::X * (LEN * 0.5 - 0.035),
-        0.045,
-        16,
-    );
-    let mut caps = Parts::new();
-    for end in [-1.0_f32, 1.0] {
-        caps.rod(
-            Vec3::X * (end * LEN * 0.5),
-            Vec3::X * (end * (LEN * 0.5 - 0.06)),
-            0.05,
-            16,
-        );
-    }
+    // --- The switchboard, on the east wall behind the tram, and the fuse it is missing, on the
+    // foreman's desk.
+    let board = board::build(scene, &power);
     let home = Pose3::new(
         Vec3::new(6.2, 0.8 + 0.052, 16.0),
         Quat::from_rotation_y(0.5),
     );
-    let rest = Pose3::new(fuse_at, Quat::from_rotation_z(FRAC_PI_2));
-    let fuse = vec![
-        body.spawn(scene, porcelain.with_color_hex(0xe6dfcf), "fuse", home),
-        caps.spawn(scene, brass, "fuse-caps", home),
-    ];
+    let rest = Pose3::new(board.fuse, Quat::from_rotation_z(FRAC_PI_2));
+    let fuse = board::fuse(scene, &power, home);
 
     // --- The gate across the platform doorway: a lattice that folds back to one jamb. -------
     let (z0, z1) = (TRAM_Z + tram::DOORWAY.0, TRAM_Z + tram::DOORWAY.1);
@@ -301,38 +159,14 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
     let gate_at = Vec3::new(gate_x, floor, z0);
     let gate = lattice.spawn(
         scene,
-        iron,
+        power.iron,
         "tram-gate",
         Pose3::new(gate_at, Quat::IDENTITY),
     );
 
     // --- What the power does. ---------------------------------------------------------------
-    let mut effects = Vec::new();
-    for node in [blade, grip] {
-        effects.push(Effect::new(
-            Trigger::Step(1),
-            0.3,
-            EffectKind::Turn {
-                node,
-                base: open,
-                axis: Vec3::Z,
-                angle: -1.15,
-            },
-        ));
-    }
-    effects.push(
-        Effect::new(
-            Trigger::Solved,
-            0.2,
-            EffectKind::Glow {
-                node: pilot,
-                from: 0.0,
-                to: 14.0,
-            },
-        )
-        .after(0.3),
-    );
-    for node in lamps {
+    let mut effects = board.effects;
+    for node in power.lamps {
         let full = scene.material_mut(node).map_or(9.0, |m| m.emissive);
         effects.push(
             Effect::new(
@@ -385,10 +219,12 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
     let mut items = vec![Item {
         name: "fuse",
         parts: fuse,
-        half: Vec3::new(LEN * 0.5, 0.05, 0.05),
+        half: Vec3::new(board::FUSE * 0.5, 0.05, 0.05),
         home,
         mass: 1.5,
-        hold: Quat::from_rotation_y(0.5),
+        // Its label towards the eye.
+        hold: Quat::from_rotation_y(0.35) * Quat::from_rotation_x(1.15),
+        nature: Nature::PLAIN,
     }];
     let tin = kit::plain(0x6f7f86, 0.5, 0.6);
     for (at, yaw) in [
@@ -412,6 +248,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
             home,
             mass: 0.6,
             hold: Quat::IDENTITY,
+            nature: Nature::PLAIN,
         });
     }
 
@@ -422,7 +259,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
     let aisle = [Vec3::new(0.8, 0.0, 8.6), Vec3::new(1.2, 0.0, -3.0)];
     // Round the end of the car, between it and the inspection pit.
     let round = [Vec3::new(1.2, 0.0, -5.6), Vec3::new(5.6, 0.0, -5.6)];
-    let at_board = Vec3::new(face - 1.15, 0.0, BOARD_Z);
+    let at_board = Vec3::new(HALF_W - 1.25, 0.0, BOARD_Z);
     let solve = vec![
         Step::WalkTo(door[0]),
         Step::WalkTo(door[1]),
@@ -442,15 +279,15 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
         Step::WalkTo(round[0]),
         Step::WalkTo(round[1]),
         Step::WalkTo(at_board),
-        Step::LookAt(fuse_at),
+        Step::LookAt(board.fuse),
         Step::Wait(0.3),
         Step::Shot("puzzle-board"),
         Step::Interact,
         Step::Wait(0.5),
-        Step::LookAt(hinge + Vec3::new(-0.22, 0.24, 0.0)),
+        Step::LookAt(board.handle),
         Step::Interact,
         Step::Wait(0.8),
-        Step::LookAt(board),
+        Step::LookAt(board.middle),
         Step::Shot("puzzle-switch"),
         Step::WalkTo(round[1]),
         Step::WalkTo(round[0]),
@@ -472,7 +309,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
             verb: "Fit fuse in",
             accepts: &[0],
             rest,
-            focus: fuse_at,
+            focus: board.fuse,
             radius: 0.26,
             step: 0,
             missing: "The main fuse is missing",
@@ -481,11 +318,12 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
         fixtures: vec![Fixture {
             name: "knife switch",
             verb: "Throw",
-            focus: hinge + Vec3::new(-0.22, 0.24, 0.0),
+            focus: board.handle,
             radius: 0.26,
             step: 1,
             hold: 0.0,
-            parts: vec![blade, grip],
+            parts: board.switch,
+            wheel: None,
         }],
         effects,
         puzzle: PuzzleDef {
@@ -506,7 +344,10 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
             Vec3::new(gate_x - 0.06, floor, z0 - 0.03),
             Vec3::new(gate_x + 0.08, floor + 2.0, z1 + 0.03),
         )],
+        // The lattice has folded back.
+        opens: 2.7,
         solve,
         title: None,
+        ..Gameplay::default()
     }
 }

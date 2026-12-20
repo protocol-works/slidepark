@@ -10,6 +10,7 @@
 mod dressing;
 mod far;
 mod parts;
+mod ribs;
 mod wall;
 mod water;
 
@@ -17,13 +18,15 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::meshkit::{Batch, add_batch, hoop, smooth, tint};
+use super::meshkit::{Batch, add_batch, hoop, tint};
 use super::rail::Rail;
 use crate::assets::{TexKind, register};
 use crate::zone::{BuildCtx, BuildResult};
 
 pub(super) use far::add_far_tube;
 use parts::{Ring, shell, strip};
+pub(super) use ribs::end_collar;
+use ribs::{add_lamplit, lamplit, recessed_hoop};
 use wall::{Panel, Walls};
 
 /// How one section of tube is built.
@@ -37,6 +40,9 @@ pub enum Form {
     Cracked,
     /// An open flume: the top third of the tube is missing.
     Open,
+    /// A whole section with a long window in each side, and the sea behind them. Only for tubes
+    /// with [`TubeStyle::lamps`].
+    Glazed,
 }
 
 /// One section of tube.
@@ -106,6 +112,10 @@ pub struct TubeStyle {
     pub open_half_arc: f32,
     /// Sunlight, linear RGB: the colour of what comes through the wall and glints on the water.
     pub sun_color: [f32; 3],
+    /// Whether the tube runs underground, lit through its wall by lamps hung along it and not
+    /// by the sun. Its wall then takes its colour from the section alone, and nothing in its
+    /// pattern depends on where it stands, so one ride can be joined to any number of mouths.
+    pub lamps: bool,
 }
 
 impl Default for TubeStyle {
@@ -123,6 +133,7 @@ impl Default for TubeStyle {
             patches: 0.0,
             open_half_arc: OPEN_HALF_ARC,
             sun_color: [1.0, 0.58, 0.28],
+            lamps: false,
         }
     }
 }
@@ -145,74 +156,6 @@ pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
 
 /// Sides of a flange or rib: enough that the rider, a hand's breadth away, sees a circle.
 const HOOP_SIDES: u32 = 40;
-
-/// An interior rib or gasket ring that tapers smoothly into the wall below the waterline
-/// (`|phi| < 0.64`) so open flume joints never poke out of the flat water sheet as sharp horns.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "a ring in a frame has this many dimensions"
-)]
-fn recessed_hoop(
-    batch: &mut Batch,
-    center: Vec3,
-    tangent: Vec3,
-    right: Vec3,
-    up: Vec3,
-    wall_radius: f32,
-    inset_outer: f32,
-    depth: f32,
-    half: f32,
-    half_arc: f32,
-    segments: u32,
-) {
-    let out = |phi: f32| -up * phi.cos() + right * phi.sin();
-    let radii = |phi: f32| {
-        let keep = smooth(0.38, 0.66, phi.abs());
-        let outer = wall_radius - inset_outer * keep;
-        let inner = outer - depth * keep;
-        (inner, outer)
-    };
-    for k in 0..segments {
-        let phi0 = -half_arc + 2.0 * half_arc * k as f32 / segments as f32;
-        let phi1 = -half_arc + 2.0 * half_arc * (k + 1) as f32 / segments as f32;
-        let (in0, out0) = radii(phi0);
-        let (in1, out1) = radii(phi1);
-        if (out0 - in0) < 1e-4 && (out1 - in1) < 1e-4 {
-            continue;
-        }
-        let (o0, o1) = (out(phi0), out(phi1));
-        let p = |o: Vec3, r: f32, side: f32| center + o * r + tangent * (side * half);
-        let (u0, u1) = (phi0 * wall_radius, phi1 * wall_radius);
-        batch.quad_n(
-            [
-                p(o0, in0, -1.0),
-                p(o1, in1, -1.0),
-                p(o1, in1, 1.0),
-                p(o0, in0, 1.0),
-            ],
-            [[u0, 0.0], [u1, 0.0], [u1, 2.0 * half], [u0, 2.0 * half]],
-            [-o0, -o1, -o1, -o0],
-            -(o0 + o1),
-        );
-        for side in [-1.0_f32, 1.0] {
-            batch.quad(
-                [
-                    p(o0, in0, side),
-                    p(o1, in1, side),
-                    p(o1, out1, side),
-                    p(o0, out0, side),
-                ],
-                [
-                    [u0, 0.0],
-                    [u1, 0.0],
-                    [u1, (out1 - in1).max(1e-3)],
-                    [u0, (out0 - in0).max(1e-3)],
-                ],
-                tangent * side,
-            );
-        }
-    }
-}
 
 /// Adds the tube the rider travels through, swept along `rail`. `plan` gives each section's
 /// colour and form; the first and last [`TubeStyle::sleeve`] metres are always steel.
@@ -340,7 +283,23 @@ pub fn add_tube(
         let heavy = section.form == Form::Sleeve;
         // Where a replacement section meets the old tube the two were never the same moulding:
         // a wide steel coupling band takes up the difference.
-        if !heavy && previous.is_some_and(|c| c != section.color) {
+        let replaced = !heavy && previous.is_some_and(|c| c != section.color);
+        if replaced && style.lamps {
+            recessed_hoop(
+                &mut couplings,
+                center,
+                tangent,
+                right,
+                up,
+                radius,
+                0.0,
+                0.052,
+                0.11,
+                half_arc,
+                HOOP_SIDES,
+                from,
+            );
+        } else if replaced {
             hoop(
                 &mut couplings,
                 center,
@@ -375,32 +334,17 @@ pub fn add_tube(
             half_arc,
             HOOP_SIDES,
         );
-        recessed_hoop(
-            ribs,
-            center,
-            tangent,
-            right,
-            up,
-            radius,
-            0.0,
-            0.045,
-            0.05,
-            half_arc,
-            HOOP_SIDES,
-        );
-        recessed_hoop(
-            &mut trim,
-            center,
-            tangent,
-            right,
-            up,
-            radius,
-            0.04,
-            0.008,
-            0.012,
-            half_arc,
-            HOOP_SIDES,
-        );
+        // Under the coupling of a tube lit by lamps there is no rib: it would be hidden whole.
+        if !(replaced && style.lamps) {
+            recessed_hoop(
+                ribs, center, tangent, right, up, radius, 0.0, 0.045, 0.05, half_arc, HOOP_SIDES,
+                from,
+            );
+            recessed_hoop(
+                &mut trim, center, tangent, right, up, radius, 0.04, 0.008, 0.012, half_arc,
+                HOOP_SIDES, from,
+            );
+        }
         let count_bolts = if section.form == Form::Open { 10 } else { 16 };
         for b in 0..count_bolts {
             let phi =
@@ -475,11 +419,21 @@ pub fn add_tube(
             false,
         );
         // The ribs inside are moulded in the same plastic, a shade deeper.
-        add_batch(scene, ribs, painted(tint(color, 0.6)), "tube-ribs", false);
+        if style.lamps {
+            let plastic = lamplit(tint(color, 0.8), radius, sun, style.sun_color);
+            add_lamplit(scene, ribs, &plastic, "tube-ribs");
+        } else {
+            add_batch(scene, ribs, painted(tint(color, 0.6)), "tube-ribs", false);
+        }
     }
-    let mut gasket = steel;
-    gasket.color = [0.2, 0.22, 0.18];
-    add_batch(scene, trim, gasket.with_metallic(0.2), "tube-trim", false);
+    if style.lamps {
+        let rubber = lamplit([0.05, 0.052, 0.045], radius, sun, style.sun_color);
+        add_lamplit(scene, trim, &rubber, "tube-trim");
+    } else {
+        let mut gasket = steel;
+        gasket.color = [0.2, 0.22, 0.18];
+        add_batch(scene, trim, gasket.with_metallic(0.2), "tube-trim", false);
+    }
     add_batch(
         scene,
         lips,
@@ -487,12 +441,17 @@ pub fn add_tube(
         "tube-lips",
         false,
     );
+    let heads = StandardMaterial::from_hex(0x3a2c24).with_roughness(0.6);
     scene.add_instanced_mesh(
         InstancedMesh::from_matrices(
             CylinderGeometry::new(0.012, 0.012, 0.04, 8),
-            StandardMaterial::from_hex(0x3a2c24)
-                .with_metallic(0.8)
-                .with_roughness(0.6),
+            // Instances carry no shader of their own: under the hill the heads glow a little
+            // instead of catching the lamps.
+            if style.lamps {
+                heads.with_color_hex(0x8d8a72).with_emissive(0.35)
+            } else {
+                heads.with_metallic(0.8)
+            },
             bolts,
         )
         .with_name("tube-bolts")
@@ -500,13 +459,18 @@ pub fn add_tube(
         .with_cast_shadow(false),
     );
     walls.finish(scene);
-    add_batch(
-        scene,
-        couplings,
-        steel.with_metallic(0.5),
-        "tube-couplings",
-        false,
-    );
+    if style.lamps {
+        let zinc = lamplit([0.3, 0.32, 0.29], radius, sun, style.sun_color);
+        add_lamplit(scene, couplings, &zinc, "tube-couplings");
+    } else {
+        add_batch(
+            scene,
+            couplings,
+            steel.with_metallic(0.5),
+            "tube-couplings",
+            false,
+        );
+    }
 
     // The steel carries on into the dark past both ends of the rail, so the rider never sees
     // an end to the tube.
@@ -548,6 +512,7 @@ pub fn add_tube(
         section_len: step,
         sun_dir: sun,
         warm: style.sun_color,
+        sunken: style.lamps,
     };
     water::add_water(scene, rail, &look, &runs);
     Ok(())

@@ -3,15 +3,27 @@
 //!
 //! The browser on a phone loads the whole park at once, and every texture is held twice, as
 //! decoded pixels in the game's memory and on the GPU with its mip chain. At full size that is
-//! about 1.8 GB of pixels before the GPU's copy, far past what a mobile browser lets a tab use.
+//! about 2 GB of pixels before the GPU's copy, far past what a mobile browser lets a tab use.
 //! Halving at load time keeps one set of files for every device: the page downloads the same
 //! assets, and only a phone or tablet pays for the extra pass.
 
 use relic::prelude::Texture2D;
 
+use super::TexKind;
+
 /// Most texels a texture keeps on a phone or tablet: 512 x 512, or as many in another shape (a
 /// 4:1 sky panorama keeps 1024 x 256). The park's textures then come to about 300 MB.
 pub const MOBILE_TEXELS: u32 = 512 * 512;
+
+/// What a texture of `kind` may keep of `max_texels`: colour all of it, the relief and roughness
+/// maps a quarter. They are half of the park's textures, and on a small screen nobody sees the
+/// difference.
+pub fn share(max_texels: u32, kind: TexKind) -> u32 {
+    match kind {
+        TexKind::Color => max_texels,
+        TexKind::Data => max_texels / 4,
+    }
+}
 
 /// `texture`, halved until it has no more than `max_texels` texels, with the number of halvings
 /// it took (`0` when it already fit). Wrap, filter, colour space and anisotropy are kept.
@@ -84,6 +96,13 @@ mod tests {
         let (same, halvings) = to_budget(texture.clone(), 32);
         assert_eq!(halvings, 0);
         assert_eq!(same.content_id(), texture.content_id());
+    }
+
+    #[test]
+    fn relief_gives_up_more_than_colour_on_a_phone() {
+        let texture = || Texture2D::from_linear_rgba8(1024, 1024, vec![90; 1024 * 1024 * 4]);
+        let side = |kind| to_budget(texture(), share(MOBILE_TEXELS, kind)).0.width();
+        assert_eq!((side(TexKind::Color), side(TexKind::Data)), (512, 256));
     }
 
     #[test]

@@ -6,32 +6,40 @@ use std::path::Path;
 
 use crate::app::playthrough::{Playthrough, Route};
 use crate::game::shot_camera;
+use crate::goggles::Goggles;
 use crate::links::Rider;
-use crate::look;
 use crate::quality::Rendering;
 use crate::render::{FrameView, Headless};
 use crate::world::World;
 use crate::zone::BuildResult;
+use crate::{interact, look};
 
 /// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment, drawn
-/// with `rendering`.
+/// with `rendering`. With `film`, the strips of key frames the scripts ask for as well.
 pub fn playthrough(
     world: World,
     route: Route,
     out: &Path,
     size: (u32, u32),
     rendering: Rendering,
+    (film, lap_two): (bool, Option<u8>),
 ) -> BuildResult<()> {
     let mut headless = Headless::new(size.0, size.1, rendering)?;
-    let mut run = Playthrough::new(world, route)?;
+    let mut run = Playthrough::new(world, route)?
+        .with_film(film)
+        .on_lap_two(lap_two);
     let mut count = 0;
     loop {
         let tick = run.advance()?;
+        // Every tick, as in the window: springs, splashes and whatever else the rooms step from
+        // one frame to the next would lag behind if only the pictures counted as frames.
+        run.game.prepare_frame();
         if let Some(name) = tick.shot {
             count += 1;
-            run.game.prepare_frame();
             let view = run.game.view(headless.aspect()).ok_or("nothing to draw")?;
             let path = out.join(format!("{count:02}-{name}.png"));
+            // A mirror that is drawn every second frame would show the picture before this one.
+            headless.draw_live(&view);
             headless.capture_to(&view, &path)?;
             let stats = headless.stats();
             println!(
@@ -62,12 +70,13 @@ pub fn playthrough(
 }
 
 /// Writes `<scene>-<shot>.png` into `out` for every named shot of every loaded zone and link,
-/// drawn with `rendering`.
+/// drawn with `rendering`; with `then`, the zones as the goggles show them.
 pub fn shots(
     mut world: World,
     out: &Path,
     size: (u32, u32),
     rendering: Rendering,
+    then: bool,
 ) -> BuildResult<()> {
     let mut headless = Headless::new(size.0, size.1, rendering)?;
     let aspect = headless.aspect();
@@ -75,16 +84,27 @@ pub fn shots(
         if let Some(animate) = &mut loaded.zone.animate {
             animate(&mut loaded.zone.scene, 0.0);
         }
+        let mut post = loaded.zone.post;
+        let mut suffix = "";
+        if then {
+            interact::show_then(&mut loaded.zone);
+            // What moves goes by the light and the dirt of the year that is shown.
+            if let Some(animate) = &mut loaded.zone.animate {
+                animate(&mut loaded.zone.scene, 0.0);
+            }
+            post = Goggles::settled().picture(post, 0.0, loaded.zone.then_gain);
+            suffix = "-then";
+        }
         for shot in &loaded.zone.shots {
             let view = FrameView {
                 scene: &loaded.zone.scene,
                 camera: shot_camera(shot, aspect),
-                post: look::for_frame(loaded.zone.post, 1.0, 0),
+                post: look::for_frame(post, 1.0, 0),
                 slot: 0,
                 next: None,
                 cut: 0,
             };
-            let path = out.join(format!("{}-{}.png", loaded.name, shot.name));
+            let path = out.join(format!("{}-{}{suffix}.png", loaded.name, shot.name));
             headless.capture_to(&view, &path)?;
             println!("{}", path.display());
         }

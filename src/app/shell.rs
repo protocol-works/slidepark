@@ -27,7 +27,8 @@ use crate::hud::model::{
 use crate::hud::settings::{
     AaMode, MAX_FOV_DEG, MAX_SENSITIVITY, MIN_FOV_DEG, MIN_SENSITIVITY, PauseTab, UserSettings,
 };
-use crate::hud_state::{HudState, Phase, ZONE_COUNT};
+use crate::hud_state::{HudState, Phase, STOP_COUNT};
+use crate::links::LINKS;
 use crate::look;
 use crate::quality::{DeviceProfile, Quality, QualityMode, QualityPreset, TemporalAa};
 use crate::render::{CutWatch, FrameView};
@@ -648,7 +649,8 @@ impl Shell {
         self.meter.frames = self.meter.frames.wrapping_add(1);
     }
 
-    /// World position of the next ride's mouth and the stop it leads to, while on foot.
+    /// World position of the next ride's mouth and the stop the park's map says it leads to,
+    /// while on foot in a building on the map.
     fn exit_pin(&self) -> Option<(Vec3, usize)> {
         if self.hud().phase != Phase::Playing {
             return None;
@@ -657,8 +659,9 @@ impl Shell {
             Some((zone, _)) => zone,
             None => self.hud().zone_index,
         };
-        let mouth = self.game().world.zone(zone)?.zone.exit.mouth;
-        Some((mouth, (zone + 1) % ZONE_COUNT))
+        let mouth = self.game().world.zone(zone)?.zone.exits.first()?.mouth;
+        let to = LINKS.get(crate::route::on_the_map(zone)?)?.to;
+        (zone < STOP_COUNT && to < STOP_COUNT).then_some((mouth, to))
     }
 
     /// The puzzle things to label: the staged one when reviewing, else, on foot, the first
@@ -785,12 +788,19 @@ impl Shell {
         live.hold.set(
             hud.prompt.map_or(0.0, |p| p.hold.clamp(0.0, 1.0)) * crate::hud::field::HOLD_WIDTH,
         );
+        if let Some(at) = hud.prompt.and_then(|p| p.wheel?.hand) {
+            let out = crate::hud::field::WHEEL_RADIUS;
+            live.hand_at.set([at.cos() * out, -at.sin() * out]);
+        }
         let ride = match &self.staged {
             Some(staged) => staged.ride_progress,
             None => self.game().ride_progress().unwrap_or(0.0),
         };
-        live.ride_at
-            .set(crate::hud::strip::ride_offset(hud.zone_index, ride));
+        live.ride_at.set(crate::hud::strip::ride_offset(
+            hud.zone_index,
+            hud.chapter,
+            ride,
+        ));
 
         let [w, h] = self.viewport;
         let staged = self.staged.is_some();
@@ -847,9 +857,11 @@ impl Shell {
         match exit_pin {
             Some(pin) => {
                 live.exit_at.set(pin.at);
-                // Up close the prompt speaks for the mouth: the marker steps back.
+                // Up close the prompt speaks for the mouth: the marker steps back. And it does not
+                // stand in the name of the place.
+                let clear = if self.model.card.is_some() { 0.0 } else { 1.0 };
                 live.exit_alpha
-                    .set(pin.alpha * ((pin.distance - 1.6) / 1.6).clamp(0.0, 1.0));
+                    .set(pin.alpha * clear * ((pin.distance - 1.6) / 1.6).clamp(0.0, 1.0));
                 let metres = pin.distance.round() as u32;
                 if metres != self.meter.distance_shown {
                     self.meter.distance_shown = metres;
@@ -973,8 +985,9 @@ fn pin_on_screen(
     let occluded = if !on_screen {
         false
     } else {
-        let same_target =
-            cache.valid && cache.slot == slot && cache.point.distance_squared(point) <= ANCHOR_STILL_SQ;
+        let same_target = cache.valid
+            && cache.slot == slot
+            && cache.point.distance_squared(point) <= ANCHOR_STILL_SQ;
         let still = same_target && camera.eye.distance_squared(cache.eye) <= ANCHOR_STILL_SQ;
         let fresh = same_target && frame.wrapping_sub(cache.frame) < ANCHOR_OCCLUSION_STRIDE;
         if !force_raycast && (still || fresh) {

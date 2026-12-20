@@ -123,3 +123,61 @@ pub fn loading_shots(site: &Path, out: &Path, start: Start, size: (u32, u32)) ->
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::cue::Sound;
+    use crate::zones::ZONES;
+
+    /// The web build ships what `web/files.txt` lists and nothing else, so a room, a sound or a
+    /// picture added since the last export would be missing in the browser alone.
+    #[test]
+    fn the_web_build_knows_every_room_and_every_sound() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let list = std::fs::read_to_string(root.join("web").join(FILE_LIST)).expect("a file list");
+        let rows: Vec<(&str, &str)> = list
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(|line| line.split_once('\t').expect("a group and a path"))
+            .collect();
+        let mut wrong = Vec::new();
+        for (_, path) in &rows {
+            let folder = if path.starts_with("bake/") {
+                "web"
+            } else {
+                "assets"
+            };
+            if !root.join(folder).join(path).is_file() {
+                wrong.push(format!("{path} is listed and not there"));
+            }
+        }
+        let listed = |group: &str, path: &str| rows.contains(&(group, path));
+        for zone in &ZONES {
+            for ext in ["bin", "png"] {
+                if !listed(zone.name, &format!("bake/{}.{ext}", zone.name)) {
+                    wrong.push(format!("no {ext} of the light of '{}'", zone.name));
+                }
+            }
+        }
+        for sound in Sound::ALL {
+            let (stem, variants) = sound.file();
+            let names = match variants {
+                0 => vec![format!("audio/{stem}.")],
+                n => (1..=n).map(|k| format!("audio/{stem}_{k}.")).collect(),
+            };
+            for name in names {
+                if !rows
+                    .iter()
+                    .any(|row| row.0 == SOUND_GROUP && row.1.starts_with(&name))
+                {
+                    wrong.push(format!("no {name}*"));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "run `cargo run --release -- --export-web web`: {wrong:#?}"
+        );
+    }
+}

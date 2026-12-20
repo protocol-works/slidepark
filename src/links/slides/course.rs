@@ -10,7 +10,7 @@ use relic::prelude::*;
 const STEP: f32 = 2.2;
 
 /// A centreline under construction.
-pub(super) struct Course {
+pub(in crate::links) struct Course {
     points: Vec<Vec3>,
     at: Vec3,
     heading: f32,
@@ -29,7 +29,7 @@ fn right_of(heading: f32) -> Vec3 {
 
 impl Course {
     /// A course starting at `at`, travelling along `heading` degrees.
-    pub(super) fn start(at: Vec3, heading: f32) -> Self {
+    pub(in crate::links) fn start(at: Vec3, heading: f32) -> Self {
         Self {
             points: vec![at],
             at,
@@ -38,7 +38,7 @@ impl Course {
     }
 
     /// Runs straight on for `length` metres, falling `drop` metres.
-    pub(super) fn straight(mut self, length: f32, drop: f32) -> Self {
+    pub(in crate::links) fn straight(mut self, length: f32, drop: f32) -> Self {
         let steps = (length / STEP).ceil().max(1.0) as u32;
         let from = self.at;
         let along = direction(self.heading);
@@ -52,7 +52,7 @@ impl Course {
 
     /// Turns through `turn` degrees (to the right when positive) on an arc of `radius` metres,
     /// falling `drop` metres.
-    pub(super) fn arc(mut self, radius: f32, turn: f32, drop: f32) -> Self {
+    pub(in crate::links) fn arc(mut self, radius: f32, turn: f32, drop: f32) -> Self {
         let side = turn.signum();
         let length = radius * turn.abs().to_radians();
         let steps = (length / STEP).ceil().max(1.0) as u32;
@@ -70,7 +70,7 @@ impl Course {
     }
 
     /// The finished centreline, its changes of gradient eased over a few metres.
-    pub(super) fn finish(self) -> Vec<Vec3> {
+    pub(in crate::links) fn finish(self) -> Vec<Vec3> {
         let mut points = self.points;
         for _ in 0..4 {
             let before = points.clone();

@@ -7,25 +7,41 @@
 //! on, and the [`HudState`] the HUD reads. It is stepped with an explicit `dt` and reads no
 //! clock, so a scripted run replays exactly.
 
+mod aim;
+pub mod bearer;
+mod bodies;
 pub mod carry;
+pub mod current;
+mod draw;
+pub mod effects;
+mod float;
+pub mod heard;
 pub mod kit;
+mod markers;
 pub mod runtime;
 pub mod spec;
+pub mod things;
+pub mod viewer;
+pub mod wheel;
 
-use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use crate::hud_state::{HudState, Phase, Prompt, PuzzleProgress, ZONE_COUNT};
+use crate::hud_state::{HudState, Phase, PuzzleProgress, STOP_COUNT};
 use crate::input::Input;
 use crate::player::Player;
-use crate::puzzle::{Outcome, Session};
+use crate::puzzle::{Outcome, Pondering, Session};
 use crate::world::World;
-use crate::zone::{Exit, Zone};
+use crate::zone::Zone;
 
-use carry::{Grip, Hands, HoldView, REACH};
-use runtime::{Place, ZoneRuntime};
+pub use aim::Target;
+use aim::{aim, prompt};
+use carry::{Grip, Handle, Hands, HoldView};
+use effects::Signals;
+use heard::Heard;
+use runtime::{Walker, ZoneRuntime, wheel_of};
 pub use spec::Gameplay;
 use spec::Trigger;
+use wheel::Rim;
 
 /// Builds a zone's interactive things. It runs after the zone's light is baked, so nothing
 /// it adds is in the lightmap or changes the bake cache; everything it adds is lit by the
@@ -33,7 +49,7 @@ use spec::Trigger;
 pub type PuzzleBuilder = Box<dyn FnOnce(&mut Scene) -> Gameplay>;
 
 /// Names of the zones on the HUD, by registry index.
-const ZONE_NAMES: [&str; ZONE_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Tram depot"];
+const ZONE_NAMES: [&str; STOP_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Tram depot"];
 
 /// Runs the zone's [`PuzzleBuilder`], if it has one: adds the puzzle's colliders to the zone
 /// and puts the scene in its unsolved state. Call it once, after baking and before the
@@ -45,25 +61,34 @@ pub fn install(zone: &mut Zone) {
     let gameplay = build(&mut zone.scene);
     zone.colliders.extend(gameplay.colliders.iter().cloned());
     for effect in &gameplay.effects {
-        runtime::apply(&mut zone.scene, &effect.kind, 0.0, 0.0);
+        // As the player first finds it, without the goggles.
+        let now = matches!(effect.trigger, Trigger::Now | Trigger::Park) && effect.also.is_none();
+        effects::apply(&mut zone.scene, &effect.kind, f32::from(u8::from(now)), 0.0);
+    }
+    for part in gameplay.goggles.iter().flat_map(|found| &found.parts) {
+        zone.scene.set_visible(*part, false);
     }
     zone.gameplay = gameplay;
 }
 
-/// What the reticle is on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Target {
-    /// Nothing in reach.
-    #[default]
-    None,
-    /// A loose item.
-    Item(usize),
-    /// A place for an item.
-    Socket(usize),
-    /// A fixture.
-    Fixture(usize),
-    /// The zone's exit.
-    Exit,
+/// Puts the scene of an installed zone in the state the goggles show on the second lap, for
+/// captures of its named shots.
+pub fn show_then(zone: &mut Zone) {
+    for effect in &zone.gameplay.effects {
+        if effect.trigger.is_state() && effect.also.is_none() {
+            let on = matches!(effect.trigger, Trigger::Then | Trigger::Astray);
+            effects::apply(&mut zone.scene, &effect.kind, f32::from(u8::from(on)), 0.0);
+        }
+    }
+}
+
+/// Something the player did that the game has to act on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    /// Took this way out, by walking into it or by using it.
+    Ride(usize),
+    /// Found the goggles.
+    Goggles,
 }
 
 /// All gameplay state outside the player's body.
@@ -73,6 +98,10 @@ pub struct Play {
     hands: Hands,
     target: Target,
     hud: HudState,
+    /// What the game last said about the story and the goggles.
+    signals: Signals,
+    /// How long the player has been looking for the next step.
+    pondering: Pondering,
 }
 
 impl Play {
@@ -88,6 +117,8 @@ impl Play {
                 title_prompt: "Press Enter",
                 ..HudState::default()
             },
+            signals: Signals::default(),
+            pondering: Pondering::default(),
         };
         play.reset(world);
         play
@@ -101,6 +132,8 @@ impl Play {
             }
         }
         self.session.reset();
+        self.signals = Signals::default();
+        self.pondering = Pondering::default();
         self.hands = Hands::Empty;
         self.target = Target::None;
         self.zones = world
@@ -125,6 +158,28 @@ impl Play {
         }
     }
 
+    /// Solves the puzzle of `zone` as if the player had long been through it.
+    pub fn finish(&mut self, zone: usize, world: &mut World) {
+        let (Some(loaded), Some(Some(runtime))) = (
+            world.zones.get_mut(zone).and_then(Option::as_mut),
+            self.zones.get_mut(zone),
+        ) else {
+            return;
+        };
+        let gameplay = &loaded.zone.gameplay;
+        for (index, socket) in gameplay.sockets.iter().enumerate() {
+            if let Some(item) = socket.accepts.first() {
+                runtime.place(gameplay, *item, index, &mut loaded.physics);
+            }
+        }
+        for step in 0..gameplay.puzzle.len() {
+            self.session.complete(zone, &gameplay.puzzle, step);
+            runtime.fire(gameplay, Trigger::Step(step));
+        }
+        runtime.fire(gameplay, Trigger::Solved);
+        runtime.open_gate(&mut loaded.physics);
+    }
+
     /// What the HUD shows.
     pub fn hud(&self) -> &HudState {
         &self.hud
@@ -137,11 +192,87 @@ impl Play {
 
     /// Whether something drawn is highlighted this frame.
     pub fn highlights(&self) -> bool {
-        matches!(self.target, Target::Item(_) | Target::Fixture(_))
+        matches!(
+            self.target,
+            Target::Item(_)
+                | Target::Fixture(_)
+                | Target::Toy(_)
+                | Target::Mark(_)
+                | Target::Goggles
+        )
     }
 
-    /// One tick on foot in `zone`, after the player has moved. Returns `true` when the player
-    /// starts the ride: by walking into the open exit or by using it.
+    /// The item in the player's hands, an index into the items of the zone they are in.
+    pub fn held(&self) -> Option<usize> {
+        self.hands.item()
+    }
+
+    /// What the loose things of `zone` have been heard to do.
+    pub fn heard(&self, zone: usize) -> Heard {
+        self.zones
+            .get(zone)
+            .and_then(Option::as_ref)
+            .map_or_else(Heard::default, |runtime| runtime.heard)
+    }
+
+    /// How many steps of the puzzle of `zone` are done, and whether the way out is open or opening.
+    pub fn progress(&self, zone: usize, gameplay: &Gameplay) -> (usize, bool) {
+        let puzzle = self.session.puzzle(zone);
+        let open = puzzle.solved(&gameplay.puzzle) && self.bar(gameplay).is_none();
+        (puzzle.count(), open)
+    }
+
+    /// What the way out of a room says while the story keeps it shut.
+    fn bar(&self, gameplay: &Gameplay) -> Option<&'static str> {
+        let found = gameplay.goggles.as_ref().map(|found| found.locked);
+        (found.filter(|_| self.signals.waiting()))
+            .or(gameplay.last_look.filter(|_| self.signals.last_look))
+    }
+
+    /// Tells every zone about the story and the goggles. Where the player is `watching` things
+    /// change before their eyes; everywhere else they have changed already.
+    pub fn sense(&mut self, dt: f32, signals: Signals, world: &World, watching: usize) {
+        self.signals = signals;
+        for (zone, runtime) in self.zones.iter_mut().enumerate() {
+            let (Some(runtime), Some(loaded)) = (runtime, world.zone(zone)) else {
+                continue;
+            };
+            let gameplay = &loaded.zone.gameplay;
+            let puzzle = self.session.puzzle(zone);
+            // Only the room that the last look is had in is shut for it.
+            let signals = Signals {
+                last_look: signals.last_look && gameplay.last_look.is_some(),
+                ..signals
+            };
+            runtime.sense(
+                dt,
+                gameplay,
+                &signals,
+                |step| puzzle.is_done(step),
+                puzzle.solved(&gameplay.puzzle),
+                zone == watching,
+            );
+        }
+    }
+
+    /// The player has left `zone`, and it is out of sight: a room that tidies itself does.
+    pub fn left(&mut self, zone: usize, world: &World) {
+        if let (Some(Some(runtime)), Some(loaded)) = (self.zones.get_mut(zone), world.zone(zone))
+            && loaded.zone.gameplay.tidies
+        {
+            runtime.tidy(&loaded.zone.gameplay);
+        }
+    }
+
+    /// Keeps the loose things of `zone` moving while the player is on the way in or out of it.
+    pub fn coast(&mut self, dt: f32, zone: usize, world: &World) {
+        if let (Some(Some(runtime)), Some(loaded)) = (self.zones.get_mut(zone), world.zone(zone)) {
+            runtime.step(dt, &loaded.zone.gameplay, None);
+        }
+    }
+
+    /// One tick on foot in `zone`, after the player has moved. Returns what the player did that
+    /// is the game's to act on.
     pub fn walk(
         &mut self,
         dt: f32,
@@ -149,16 +280,19 @@ impl Play {
         zone: usize,
         player: &Player,
         world: &mut World,
-    ) -> bool {
+    ) -> Option<Deed> {
         self.hud.age_toasts(dt);
+        let bar = self.bar(&world.zone(zone)?.zone.gameplay);
         let (Some(loaded), Some(Some(runtime))) = (
             world.zones.get_mut(zone).and_then(Option::as_mut),
             self.zones.get_mut(zone),
         ) else {
-            return false;
+            return None;
         };
         let gameplay = &loaded.zone.gameplay;
-        let exit = loaded.zone.exit;
+        let waiting = gameplay.goggles.as_ref();
+        let waiting = waiting.filter(|_| self.signals.waiting());
+        let exits = &loaded.zone.exits;
         let walkers = &mut loaded.physics;
         let view = HoldView {
             eye: player.eye(),
@@ -167,18 +301,39 @@ impl Play {
             velocity: player.velocity,
         };
         let puzzle = self.session.puzzle(zone);
-        let solved = self.session.can_ride(zone, &gameplay.puzzle);
-        self.target = aim(
-            &view,
-            gameplay,
-            runtime,
-            &self.hands,
-            walkers,
-            &exit,
-            |step| puzzle.is_done(step),
-        );
+        if puzzle.solved(&gameplay.puzzle) {
+            if bar.is_some() {
+                runtime.shut(gameplay, walkers);
+            } else if runtime.unlock(gameplay)
+                && !self.signals.home
+                && !gameplay.puzzle.solved_toast.is_empty()
+            {
+                // Not over the last card.
+                self.hud.push_toast(gameplay.puzzle.solved_toast);
+            }
+        }
+        let locked = bar.unwrap_or(gameplay.puzzle.locked);
+        let solved =
+            self.session.can_ride(zone, &gameplay.puzzle) && bar.is_none() && !runtime.opening();
+        self.target = match self.hands {
+            // A hand on a wheel stays on it: the head does not turn while it does.
+            Hands::Using { what, .. } if wheel_of(gameplay, what).is_some() => what.into(),
+            _ => aim(
+                &view,
+                gameplay,
+                runtime,
+                &self.hands,
+                walkers,
+                exits,
+                waiting.is_some(),
+                |step| puzzle.is_done(step),
+            ),
+        };
+        let mut found = false;
 
-        let mut ride = exit.triggered_by(player.feet) && solved;
+        let mut ride = exits
+            .iter()
+            .position(|exit| solved && exit.triggered_by(player.feet));
         let mut complete = None;
         let mut hands = self.hands;
         match &mut hands {
@@ -202,7 +357,7 @@ impl Play {
                             && puzzle.blocked(&gameplay.puzzle, s.step).is_none()
                     })
                 };
-                let mut let_go = input.drop || input.throw;
+                let (mut let_go, mut throw) = (input.drop, input.throw);
                 if input.interact {
                     match self.target {
                         Target::Socket(socket) => {
@@ -221,38 +376,73 @@ impl Play {
                                 }
                             }
                         }
-                        Target::Exit if solved => ride = true,
-                        Target::Exit => self.hud.push_toast(gameplay.puzzle.locked),
+                        Target::Toy(toy) => runtime.play(gameplay, toy),
+                        Target::Goggles => found = true,
+                        Target::Mark(_) => throw = true,
+                        Target::Exit(exit) if solved => ride = Some(exit),
+                        Target::Exit(_) => self.hud.push_toast(locked),
                         // E on nothing puts the thing down.
                         Target::None | Target::Item(_) => let_go = true,
                     }
                 }
+                let_go |= throw;
                 if let Hands::Carrying { item, grip } = hands
-                    && (let_go || ride)
+                    && (let_go || ride.is_some())
                 {
                     // Nothing comes along on a ride.
-                    let (linear, angular) = grip.release(&view, input.throw && !ride);
+                    let throw = throw && ride.is_none();
+                    let (mut linear, mut angular) = grip.release(&view, throw);
+                    if let (true, Some(def)) = (throw, gameplay.items.get(item)) {
+                        // A ring or a board leaves the hand spinning flat.
+                        angular = float::spin(def, grip.pose().rotation).unwrap_or(angular);
+                    }
+                    if let (true, Target::Mark(mark)) = (throw, self.target)
+                        && let (Some(mark), Some(def)) =
+                            (gameplay.marks.get(mark), gameplay.items.get(item))
+                    {
+                        // Aimed at something: the arm finds the arc.
+                        let from = grip.pose().position;
+                        linear = float::lob(from, mark.centre, def.nature.gravity);
+                    }
                     runtime.release(gameplay, item, grip.pose(), linear, angular);
                     hands = Hands::Empty;
                 }
             }
-            Hands::Using { fixture, held } => {
-                let def = gameplay.fixtures.get(*fixture);
-                if !input.interact_held || self.target != Target::Fixture(*fixture) {
-                    hands = Hands::Empty;
-                } else if let Some(def) = def {
-                    *held += dt;
-                    if *held >= def.hold {
-                        complete = Some(def.step);
-                        hands = Hands::Empty;
+            Hands::Using { what, rim, turned } => {
+                let what = *what;
+                if !input.interact_held || self.target != what.into() {
+                    match (what, wheel_of(gameplay, what)) {
+                        // Hardly touched: a press.
+                        (Handle::Toy(toy), Some(wheel)) if *turned < 0.2 * wheel.travel.abs() => {
+                            runtime.settle(toy);
+                            runtime.play(gameplay, toy);
+                        }
+                        (Handle::Toy(toy), _) => runtime.settle(toy),
+                        (Handle::Fixture(_), _) => {}
                     }
+                    hands = Hands::Empty;
+                } else {
+                    let drag = Vec2::new(-input.look_yaw, input.look_pitch);
+                    let worked = runtime.work(dt, gameplay, what, rim, drag);
+                    *turned += worked.turned.abs();
+                    if let (true, Handle::Fixture(fixture)) = (worked.done, what) {
+                        complete = gameplay.fixtures.get(fixture).map(|def| def.step);
+                        hands = Hands::Spent;
+                    }
+                }
+            }
+            Hands::Spent => {
+                if !input.interact_held {
+                    hands = Hands::Empty;
                 }
             }
             Hands::Empty => {
                 if input.interact {
                     match self.target {
                         Target::Item(item) => {
-                            if let Some(from) = runtime.pick_up(item) {
+                            if let Some(why) = runtime.withheld(gameplay, item, view.eye) {
+                                self.hud.push_toast(why);
+                            } else if let Some(from) = runtime.pick_up(item) {
                                 hands = Hands::Carrying {
                                     item,
                                     grip: Grip::take(from),
@@ -271,19 +461,49 @@ impl Play {
                                 } else if def.hold <= 0.0 {
                                     complete = Some(def.step);
                                 } else {
-                                    hands = Hands::Using { fixture, held: 0.0 };
+                                    hands = Hands::Using {
+                                        what: Handle::Fixture(fixture),
+                                        rim: Rim::on_wheel(),
+                                        turned: 0.0,
+                                    };
                                 }
                             }
                         }
-                        Target::Exit if solved => ride = true,
-                        Target::Exit => self.hud.push_toast(gameplay.puzzle.locked),
-                        Target::None => {}
+                        Target::Toy(toy) => {
+                            if gameplay.toys.get(toy).is_some_and(|t| t.wheel.is_some()) {
+                                hands = Hands::Using {
+                                    what: Handle::Toy(toy),
+                                    rim: Rim::on_dial(),
+                                    turned: 0.0,
+                                };
+                            } else {
+                                runtime.play(gameplay, toy);
+                            }
+                        }
+                        Target::Goggles => found = true,
+                        Target::Exit(exit) if solved => ride = Some(exit),
+                        Target::Exit(_) => self.hud.push_toast(locked),
+                        Target::None | Target::Mark(_) => {}
                     }
                 }
             }
         }
         self.hands = hands;
+        runtime.relax(dt, gameplay, self.hands.on());
+        runtime.pass(gameplay, walkers, self.signals.then, player.feet);
 
+        let walker = Walker {
+            feet: player.feet,
+            velocity: player.velocity,
+        };
+        let happened = runtime.step(dt, gameplay, Some(walker));
+        let complete = complete
+            .or_else(|| gameplay.marks.get(happened.struck?)?.step)
+            .or_else(|| {
+                // A combination is right once the last of it is let go, not in passing.
+                let settled = self.hands.on().is_none();
+                settled.then(|| runtime.cracked(gameplay, |step| puzzle.is_done(step)))?
+            });
         if let Some(step) = complete {
             match self.session.complete(zone, &gameplay.puzzle, step) {
                 Outcome::Done { solved } => {
@@ -295,7 +515,7 @@ impl Play {
                     }
                     if solved {
                         runtime.fire(gameplay, Trigger::Solved);
-                        runtime.open_gate(walkers);
+                        runtime.unlock(gameplay);
                         if !gameplay.puzzle.solved_toast.is_empty() {
                             self.hud.push_toast(gameplay.puzzle.solved_toast);
                         }
@@ -305,11 +525,12 @@ impl Play {
                 Outcome::Nothing => {}
             }
         }
-        runtime.step(dt, gameplay);
+        runtime.attend(dt, gameplay, walkers);
 
         // The HUD.
         let puzzle = self.session.puzzle(zone);
         let solved = puzzle.solved(&gameplay.puzzle);
+        let stuck = self.pondering.step(dt, zone, puzzle.count());
         let carried = self.hands.item();
         self.hud.phase = Phase::Playing;
         self.hud.zone_index = zone;
@@ -318,17 +539,63 @@ impl Play {
         } else {
             gameplay.display_name
         };
-        self.hud.objective = puzzle.objective(&gameplay.puzzle);
+        self.hud.objective = match waiting {
+            Some(found) if solved => found.objective,
+            _ => puzzle.objective(&gameplay.puzzle, stuck),
+        };
         self.hud.reticle = true;
-        self.hud.carrying = carried.and_then(|i| gameplay.items.get(i)).map(|i| i.name);
-        self.hud.prompt = prompt(self.target, gameplay, &self.hands, solved, |step| {
-            puzzle.blocked(&gameplay.puzzle, step)
-        });
+        let then = self.signals.then;
+        let carried = carried.and_then(|i| gameplay.items.get(i));
+        self.hud.carrying = carried.map(|i| gameplay.called(i.name, then));
+        let open = solved && bar.is_none() && !runtime.opening();
+        self.hud.prompt = prompt(
+            self.target,
+            gameplay,
+            &self.hands,
+            open,
+            locked,
+            |step| puzzle.blocked(&gameplay.puzzle, step),
+            |item| runtime.withheld(gameplay, item, view.eye),
+            |fixture| runtime.worked(fixture),
+        );
+        if let Some(prompt) = &mut self.hud.prompt {
+            prompt.object = gameplay.called(prompt.object, then);
+        }
         if let Some(slot) = self.hud.puzzles.get_mut(zone) {
             slot.done = puzzle.count() as u8;
             slot.solved = solved;
         }
-        ride
+        if found {
+            return Some(Deed::Goggles);
+        }
+        ride.map(Deed::Ride)
+    }
+
+    /// What is left of the player's `input` for the body, in the room they are in, while the hands
+    /// have the rest: on the rim of a wheel it is the hand that goes round, not the head, and the
+    /// feet stand still.
+    pub fn body(&self, input: &Input, zone: usize, world: &World) -> Input {
+        let busy = match self.hands {
+            Hands::Spent => true,
+            Hands::Using { what, .. } => world
+                .zone(zone)
+                .is_some_and(|loaded| wheel_of(&loaded.zone.gameplay, what).is_some()),
+            Hands::Empty | Hands::Carrying { .. } => false,
+        };
+        if busy && input.interact_held {
+            Input {
+                interact_held: true,
+                ..Input::default()
+            }
+        } else {
+            *input
+        }
+    }
+
+    /// Whether the player stands in a wall of `zone` that is only open through the goggles.
+    pub fn in_passage(&self, zone: usize, feet: Vec3) -> bool {
+        let runtime = self.zones.get(zone).and_then(Option::as_ref);
+        runtime.is_some_and(|runtime| runtime.in_passage(feet))
     }
 
     /// One tick away from the walking game (riding, or climbing into the exit): the HUD
@@ -336,7 +603,7 @@ impl Play {
     pub fn away(&mut self, dt: f32, phase: Phase, place: &'static str) {
         self.hud.age_toasts(dt);
         self.hands = match self.hands {
-            Hands::Using { .. } => Hands::Empty,
+            Hands::Using { .. } | Hands::Spent => Hands::Empty,
             other => other,
         };
         self.target = Target::None;
@@ -349,95 +616,6 @@ impl Play {
         self.hud.carrying = None;
         if phase == Phase::Riding {
             self.hud.objective = "";
-        }
-    }
-
-    /// Writes the items, the effects and the highlight of `zone` into its scene. Call once
-    /// per drawn frame, after the zone's own animation hook.
-    pub fn write(&self, zone: usize, world: &mut World, highlight: bool) {
-        let (Some(loaded), Some(Some(runtime))) = (
-            world.zones.get_mut(zone).and_then(Option::as_mut),
-            self.zones.get(zone),
-        ) else {
-            return;
-        };
-        let zone_ref = &mut loaded.zone;
-        let gameplay = &zone_ref.gameplay;
-        let scene = &mut zone_ref.scene;
-        let holding = match self.hands {
-            Hands::Using { fixture, held } => gameplay
-                .fixtures
-                .get(fixture)
-                .map(|f| (fixture, (held / f.hold.max(1e-3)).clamp(0.0, 1.0))),
-            _ => None,
-        };
-        let puzzle = self.session.puzzle(zone);
-        runtime.write(scene, gameplay, holding, |step| puzzle.is_done(step));
-        let parts: &[NodeId] = match self.target {
-            Target::Item(i) if highlight => gameplay.items.get(i).map_or(&[], |i| &i.parts),
-            Target::Fixture(f) if highlight => gameplay.fixtures.get(f).map_or(&[], |f| &f.parts),
-            _ => &[],
-        };
-        scene.set_outlined_nodes(parts.iter().copied());
-    }
-}
-
-/// A puzzle thing the HUD may label in the scene.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Marker {
-    /// Where it is, in the zone's coordinates.
-    pub at: Vec3,
-    /// Its name ("handwheel").
-    pub name: &'static str,
-    /// What can be done with it ("Pick up", "Turn"), or "Not yet" while its step is blocked.
-    pub note: &'static str,
-}
-
-impl Play {
-    /// Calls `f` with every thing in `zone` still waiting for the player, in authored order:
-    /// loose items an open socket takes, then open sockets, then open fixtures. Allocates
-    /// nothing.
-    pub fn markers(&self, zone: usize, world: &World, mut f: impl FnMut(Marker)) {
-        let (Some(loaded), Some(Some(runtime))) = (world.zone(zone), self.zones.get(zone)) else {
-            return;
-        };
-        let gameplay = &loaded.zone.gameplay;
-        let puzzle = self.session.puzzle(zone);
-        let note = |step: usize, verb: &'static str| {
-            if puzzle.blocked(&gameplay.puzzle, step).is_some() {
-                "Not yet"
-            } else {
-                verb
-            }
-        };
-        let wanted = |index: usize| {
-            gameplay
-                .sockets
-                .iter()
-                .any(|s| !puzzle.is_done(s.step) && s.accepts.contains(&index))
-        };
-        for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
-            if matches!(state.place, Place::Loose(_)) && wanted(index) {
-                f(Marker {
-                    at: state.pose.position,
-                    name: item.name,
-                    note: "Pick up",
-                });
-            }
-        }
-        for socket in gameplay.sockets.iter().filter(|s| !puzzle.is_done(s.step)) {
-            f(Marker {
-                at: socket.focus,
-                name: socket.name,
-                note: note(socket.step, socket.verb),
-            });
-        }
-        for fixture in gameplay.fixtures.iter().filter(|x| !puzzle.is_done(x.step)) {
-            f(Marker {
-                at: fixture.focus,
-                name: fixture.name,
-                note: note(fixture.step, fixture.verb),
-            });
         }
     }
 }
@@ -454,171 +632,6 @@ fn zone_name(world: &World, index: usize) -> &'static str {
     }
 }
 
-/// What the reticle of `view` is on: the candidate whose pick sphere the view ray passes
-/// closest to the middle of, among those in reach and not behind a wall.
-fn aim(
-    view: &HoldView,
-    gameplay: &Gameplay,
-    runtime: &ZoneRuntime,
-    hands: &Hands,
-    walkers: &PhysicsWorld,
-    exit: &Exit,
-    done: impl Fn(usize) -> bool,
-) -> Target {
-    let carried = hands.item();
-    let mut best = (f32::INFINITY, Target::None);
-    let mut consider = |target: Target, centre: Vec3, radius: f32| {
-        let to = centre - view.eye;
-        let distance = to.length();
-        let along = to.dot(view.dir);
-        if along <= 0.0 || distance - radius > REACH {
-            return;
-        }
-        let off = (to - view.dir * along).length();
-        if off > radius {
-            return;
-        }
-        // Something solid between the eye and the thing?
-        let clear = distance - radius - 0.05;
-        if clear > 0.0
-            && walkers
-                .raycast(&Ray::new(view.eye, to), clear, None)
-                .is_some()
-        {
-            return;
-        }
-        let score = off / radius.max(1e-3) + along * 0.05;
-        if score < best.0 {
-            best = (score, target);
-        }
-    };
-    if carried.is_none() {
-        for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
-            if matches!(state.place, Place::Loose(_)) {
-                let radius = (item.half.length() * 0.9).max(0.2);
-                consider(Target::Item(index), state.pose.position, radius);
-            }
-        }
-    }
-    for (index, socket) in gameplay.sockets.iter().enumerate() {
-        let wanted = carried.is_none_or(|item| socket.accepts.contains(&item));
-        if wanted && !done(socket.step) {
-            consider(Target::Socket(index), socket.focus, socket.radius);
-        }
-    }
-    for (index, fixture) in gameplay.fixtures.iter().enumerate() {
-        if !done(fixture.step) {
-            consider(Target::Fixture(index), fixture.focus, fixture.radius);
-        }
-    }
-    if best.1 == Target::None {
-        let to = exit.mouth - view.eye;
-        if to.length() <= exit.interact_radius && to.normalize_or_zero().dot(view.dir) > 0.6 {
-            return Target::Exit;
-        }
-    }
-    best.1
-}
-
-/// The prompt for `target`.
-fn prompt(
-    target: Target,
-    gameplay: &Gameplay,
-    hands: &Hands,
-    solved: bool,
-    blocked: impl Fn(usize) -> Option<&'static str>,
-) -> Option<Prompt> {
-    let offer = |verb, object, reason: Option<&'static str>, hold| Prompt {
-        verb,
-        object,
-        available: reason.is_none(),
-        reason: reason.unwrap_or(""),
-        hold,
-    };
-    match target {
-        Target::None => None,
-        Target::Item(index) => {
-            let item = gameplay.items.get(index)?;
-            Some(offer("Pick up", item.name, None, 0.0))
-        }
-        Target::Socket(index) => {
-            let socket = gameplay.sockets.get(index)?;
-            let reason = if hands.item().is_some_and(|i| socket.accepts.contains(&i)) {
-                blocked(socket.step)
-            } else {
-                Some(socket.missing)
-            };
-            Some(offer(socket.verb, socket.name, reason, 0.0))
-        }
-        Target::Fixture(index) => {
-            let fixture = gameplay.fixtures.get(index)?;
-            let reason = blocked(fixture.step).or_else(|| {
-                (hands.item().is_some() && fixture.hold > 0.0).then_some("Your hands are full")
-            });
-            let hold = match hands {
-                Hands::Using { fixture: f, held } if *f == index => {
-                    (held / fixture.hold.max(1e-3)).clamp(0.0, 1.0)
-                }
-                _ => 0.0,
-            };
-            Some(offer(fixture.verb, fixture.name, reason, hold))
-        }
-        Target::Exit => {
-            let name = if gameplay.exit_name.is_empty() {
-                "slide"
-            } else {
-                gameplay.exit_name
-            };
-            let reason = (!solved).then_some(gameplay.puzzle.locked);
-            Some(offer("Ride", name, reason, 0.0))
-        }
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::bake::BakeQuality;
-    use crate::world::LoadOptions;
-
-    /// Every loose thing in every zone lies where it was put: let go exactly at home, it
-    /// neither falls nor rolls away. (Catches an item authored inside a table or in mid-air.)
-    #[test]
-    fn every_item_rests_where_it_is_authored() {
-        for zone in 0..crate::zones::ZONES.len() {
-            let mut world = World::load(&LoadOptions {
-                quality: BakeQuality::Off,
-                cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
-                only_zone: Some(zone),
-                only_link: None,
-                ..LoadOptions::default()
-            })
-            .expect("the zone builds");
-            let mut play = Play::new(&mut world);
-            let gameplay = &world.zone(zone).expect("loaded").zone.gameplay;
-            let runtime = play.zones[zone].as_mut().expect("a runtime");
-            assert!(
-                !gameplay.items.is_empty(),
-                "zone {zone} has nothing to carry"
-            );
-            for index in 0..gameplay.items.len() {
-                let from = runtime.pick_up(index).expect("loose at the start");
-                runtime.release(gameplay, index, from, Vec3::ZERO, Vec3::ZERO);
-            }
-            for _ in 0..360 {
-                runtime.step(1.0 / 120.0, gameplay);
-            }
-            for (state, item) in runtime.items.iter().zip(&gameplay.items) {
-                let drift = (state.pose.position - item.home.position).length();
-                let turn = state.pose.rotation.dot(item.home.rotation).abs();
-                assert!(
-                    drift < 0.08 && turn > 0.98,
-                    "zone {zone}: the {} moved {drift:.3} m (turn {turn:.3}) from {:?} to {:?}",
-                    item.name,
-                    item.home.position,
-                    state.pose.position
-                );
-            }
-        }
-    }
-}
+#[path = "interact/play_tests.rs"]
+mod tests;

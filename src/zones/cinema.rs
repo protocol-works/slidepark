@@ -13,8 +13,10 @@ mod dressing;
 mod exitway;
 mod growth;
 mod lamps;
+mod loose;
 mod meshkit;
 mod puzzle;
+mod reel;
 mod seats;
 mod shell;
 mod slide;
@@ -25,6 +27,7 @@ mod wreckage;
 use relic::prelude::*;
 
 use crate::assets::detail::{Grain, Surface};
+use crate::interact::things::Stuff;
 use crate::look;
 use crate::script::Step;
 use crate::zone::{
@@ -267,6 +270,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let lens = dressing::build(&mut set, ctx)?;
     decay::build(&mut set, ctx)?;
     growth::build(&mut set, ctx)?;
+    let stuff = Stuff::new(ctx, &mut set.scene);
 
     // Crop the hero frame (cell 0,0) from the 4x2 film atlas as a projected gobo texture for
     // the projector beam so the breaching teal slide, curtains, and stage catch patterned light.
@@ -281,11 +285,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         let row = y * aw * 4;
         gobo_rgba.extend_from_slice(&src[row..row + gw * 4]);
     }
-    let gobo = set.scene.add_texture(Texture2D::from_rgba8(
-        gw as u32,
-        gh as u32,
-        gobo_rgba,
-    ));
+    let gobo = set
+        .scene
+        .add_texture(Texture2D::from_rgba8(gw as u32, gh as u32, gobo_rgba));
 
     // The two runtime lights: the projector beam and the sun through the roof. Both cast a
     // shadow map, so both form shafts in the dusty air. They are dark while the zone is baked
@@ -354,15 +356,22 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Vec3::new(2.1, STAGE_Y + 0.36, -8.45),
         Vec3::new(-6.5, 1.4, -4.6),
     );
-    let mut zone = Zone::new(scene, arrival, Exit::new(mouth, Vec3::NEG_X, 0.0));
+    let exit = Exit::new(mouth, Vec3::NEG_X, 0.0);
+    let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = colliders;
     zone.baked = baked;
+    let print = ctx
+        .material(&mut zone.scene, "reel", 1.0)?
+        .with_rim(0.0)
+        .with_roughness(0.55);
     zone.puzzle = Some(puzzle::plan(puzzle::Projector {
         rust,
         brass,
         image,
         lens,
         spot,
+        print,
+        stuff,
     }));
     zone.bake = BakeSpec::default().with_texels_per_unit(6.5).with_volume(
         Vec3::new(-HW + 0.5, 1.62, Z_STAGE_BACK + 0.6),
@@ -371,6 +380,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.bake.probe_spacing = 1.5;
     zone.bake.probe_lit = probe_lit;
 
+    zone.then_gain = 1.9;
     zone.post = look::base()
         .with_exposure(2.6)
         .with_bloom(
@@ -495,7 +505,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::LookAt(Vec3::new(-7.3, 1.3, DOOR_Z - 0.1)),
         Step::Shot("exit"),
         Step::WalkTo(Vec3::new(-5.6, 0.0, -4.7)),
-        Step::WalkTo(zone.exit.trigger_center),
+        Step::WalkTo(exit.trigger_center),
     ];
     Ok(zone)
 }

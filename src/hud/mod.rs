@@ -21,11 +21,13 @@ pub mod stats;
 pub mod strip;
 pub mod theme;
 pub mod touch;
+pub mod viewer;
 
 use rune::{El, Transition, el};
 
 use crate::app::shell::Host;
-use crate::hud_state::Phase;
+use crate::goggles::Viewer;
+use crate::hud_state::{Chapter, Phase};
 use model::{Device, HudLive, HudModel};
 use theme::{CANVAS_H, DRIFT, GLIDE, GLIDE_EXIT, MARGIN};
 
@@ -150,7 +152,9 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
     let in_play = matches!(model.phase, Phase::Playing | Phase::Riding);
 
     if in_play {
-        if let Some(to) = model.exit_to {
+        // No way on while the last look is still to be had: the slide is shut.
+        let shut = model.quiet || model.story.0 == Chapter::Home;
+        if let Some(to) = model.exit_to.filter(|_| !shut) {
             layer = layer.child(pins::exit_marker(to, live));
         }
         for (slot, marker) in model.markers.iter().enumerate() {
@@ -160,15 +164,30 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         }
     }
 
-    if in_play && model.reticle {
+    if in_play && model.reticle && !model.bare {
         let half = 20.0;
         layer = layer.child(
             el().key("reticle-anchor")
                 .absolute(width / 2.0 - half, height / 2.0 - half)
-                .child(field::reticle(model.prompt)),
+                .child(field::reticle(model.prompt, live)),
         );
     }
-    if in_play && let Some(prompt) = model.prompt {
+    if in_play
+        && let Some(prompt) = model.prompt
+        && prompt.wheel.is_some_and(|wheel| wheel.held)
+    {
+        // A wheel with a hand on it is worth more than words over it.
+        if prompt.holds {
+            layer = layer.child(
+                el().key("progress-anchor")
+                    .absolute(
+                        (width - field::HOLD_WIDTH) / 2.0,
+                        height / 2.0 + field::WHEEL_RADIUS + 14.0,
+                    )
+                    .child(field::progress(live)),
+            );
+        }
+    } else if in_play && let Some(prompt) = model.prompt {
         layer = layer.child(
             el().key("prompt-anchor")
                 .absolute(width / 2.0 + 30.0, height / 2.0 - 12.0)
@@ -176,8 +195,8 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         );
     }
 
-    if in_play && !model.objective.is_empty() {
-        // A shade at the head of the frame: the objective must hold against a bright sky.
+    if in_play && !model.objective.is_empty() && model.fresh {
+        // A shade at the head of the frame: what is new must hold against a bright sky.
         layer = layer.child(
             el().key("head-shade")
                 .pin(Some(0.0), Some(0.0), Some(0.0), None)
@@ -191,27 +210,57 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
                     ],
                 )
                 .transition(Transition::opacity())
-                .transition_motion(DRIFT, GLIDE_EXIT),
+                .transition_motion(DRIFT, theme::DRIFT_EXIT),
         );
+    }
+    if in_play && !model.objective.is_empty() {
         layer = layer.child(
             el().key("objective-anchor")
                 .absolute(MARGIN + safe_left, MARGIN - 4.0 + safe_top)
-                .child(field::objective(model.objective)),
+                .child(field::objective(model.objective, model.fresh)),
         );
     }
 
-    if let Some(zone) = model.card {
+    if let Some((_, Chapter::Farewell)) = model.card {
+        // The last card leaves the picture to the evening and stands in its corner.
+        layer = layer.child(
+            el().key("end-shade")
+                .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                .h(260.0 + safe_bottom)
+                .linear_gradient(
+                    std::f32::consts::PI,
+                    [
+                        (0.0, theme::ink(0.0)),
+                        (0.6, theme::ink(0.24)),
+                        (1.0, theme::ink(0.5)),
+                    ],
+                )
+                .transition(Transition::opacity())
+                .transition_motion(DRIFT, theme::DRIFT_EXIT),
+        );
+        layer = layer.child(
+            el().key("card-anchor")
+                .pin(
+                    Some(MARGIN + 12.0 + safe_left),
+                    None,
+                    None,
+                    Some(MARGIN + 18.0 + safe_bottom),
+                )
+                .child(field::end_card()),
+        );
+    } else if let Some(card) = model.card {
+        let (from_top, dark) = (0.2, 0.36);
         // A band of shade behind the card, feathered out above and below.
         layer = layer.child(
             el().key("card-shade")
-                .pin(Some(0.0), Some(height * 0.2 - 70.0), Some(0.0), None)
+                .pin(Some(0.0), Some(height * from_top - 70.0), Some(0.0), None)
                 .h(280.0)
                 .linear_gradient(
                     std::f32::consts::PI,
                     [
                         (0.0, theme::ink(0.0)),
-                        (0.35, theme::ink(0.36)),
-                        (0.65, theme::ink(0.36)),
+                        (0.35, theme::ink(dark)),
+                        (0.65, theme::ink(dark)),
                         (1.0, theme::ink(0.0)),
                     ],
                 )
@@ -220,14 +269,30 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         );
         layer = layer.child(
             el().key("card-anchor")
-                .pin(Some(0.0), Some(height * 0.2), Some(0.0), None)
+                .pin(Some(0.0), Some(height * from_top), Some(0.0), None)
                 .center()
-                .child(field::title_card(zone)),
+                .child(field::title_card(card)),
+        );
+    }
+
+    // Home, and the goggles are off: the one thing left to do, once the room's name has gone.
+    if model.phase == Phase::Playing
+        && model.story.0 == Chapter::Home
+        && model.viewer == Viewer::Now
+        && model.card.is_none()
+        && !model.quiet
+        && !model.bare
+    {
+        layer = layer.child(
+            el().key("call-anchor")
+                .pin(Some(0.0), Some(height * 0.27), Some(0.0), None)
+                .center()
+                .child(viewer::call(model.overlays.device)),
         );
     }
 
     let strip_foot = 30.0 + safe_bottom;
-    if in_play {
+    if in_play && model.strip {
         // A soft shade at the foot of the frame, so the strip reads over any floor.
         layer = layer.child(
             el().key("foot-shade")
@@ -302,6 +367,33 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
                 .transition(Transition::opacity())
                 .transition_motion(GLIDE, GLIDE_EXIT)
                 .child(stats::plate_view(live)),
+        );
+    }
+
+    // The key does nothing during a ride, so there is no reminder of it then.
+    if (model.viewer == Viewer::Then || model.phase == Phase::Playing)
+        && in_play
+        && !model.bare
+        && let Some(corner) = viewer::corner(model.viewer, model.overlays.device, model.story.0)
+    {
+        // Left of the pause button on a touchscreen, and under the statistics.
+        let beside = if touch { touch::PAUSE_SIZE + 18.0 } else { 0.0 };
+        let below = if model.overlays.stats { 330.0 } else { 0.0 };
+        // The lettering is in the picture, and the picture is curved.
+        let inset = if model.viewer == Viewer::Then {
+            34.0
+        } else {
+            0.0
+        };
+        layer = layer.child(
+            el().key("viewer-anchor")
+                .pin(
+                    None,
+                    Some(MARGIN + safe_top + below),
+                    Some(MARGIN + 8.0 + safe_right + beside + inset),
+                    None,
+                )
+                .child(corner),
         );
     }
 

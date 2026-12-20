@@ -69,6 +69,61 @@ pub fn box_m(size: Vec3) -> MeshData {
     mesh
 }
 
+/// A box of `size` centred on the origin with its edges and corners rounded to `radius` over
+/// `steps` segments, smooth-shaded. Moulded plastic, cast iron, cushions and anything else that is
+/// handled: a sharp edge catches no light. UVs as [`box_m`], measured along the flat.
+pub fn rounded_box_m(size: Vec3, radius: f32, steps: u32) -> MeshData {
+    let h = size.abs() * 0.5;
+    let r = radius.clamp(1e-4, h.min_element());
+    let steps = steps.clamp(1, 12);
+    let inner = h - Vec3::splat(r);
+    // Offsets from the middle along one axis: round the one edge, across the flat, round the other.
+    let stops = |flat: f32| -> Vec<f32> {
+        let bend = |i: u32| (std::f32::consts::FRAC_PI_4 * i as f32 / steps as f32).tan() * r;
+        (0..=steps)
+            .rev()
+            .map(|i| -flat - bend(i))
+            .chain((0..=steps).map(|i| flat + bend(i)))
+            .collect()
+    };
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    for (n, u_dir, v_dir) in [
+        (Vec3::Z, Vec3::X, Vec3::NEG_Y),
+        (Vec3::NEG_Z, Vec3::NEG_X, Vec3::NEG_Y),
+        (Vec3::X, Vec3::NEG_Z, Vec3::NEG_Y),
+        (Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y),
+        (Vec3::Y, Vec3::X, Vec3::Z),
+        (Vec3::NEG_Y, Vec3::X, Vec3::NEG_Z),
+    ] {
+        let us = stops((u_dir * inner).length());
+        let vs = stops((v_dir * inner).length());
+        let (hu, hv) = ((u_dir * h).length(), (v_dir * h).length());
+        let base = mesh.vertices.len() as u16;
+        for v in &vs {
+            for u in &us {
+                let on_cube = n * h + u_dir * *u + v_dir * *v;
+                let core = on_cube.clamp(-inner, inner);
+                let normal = (on_cube - core).normalize_or(n);
+                mesh.vertices.push(Vertex::new(
+                    (core + normal * r).to_array(),
+                    normal.to_array(),
+                    [u + hu, v + hv],
+                ));
+            }
+        }
+        let across = us.len() as u16;
+        for j in 0..vs.len() as u16 - 1 {
+            for i in 0..across - 1 {
+                let a = base + j * across + i;
+                let (b, c, d) = (a + 1, a + across, a + across + 1);
+                // `u` right and `v` down the face, so this winds outwards.
+                mesh.indices.extend([a, c, b, b, c, d]);
+            }
+        }
+    }
+    mesh
+}
+
 /// A horizontal rectangle on `y = 0` facing up, `width` along X and `depth` along Z.
 pub fn plane_m(width: f32, depth: f32) -> MeshData {
     let (hx, hz) = (width.abs() * 0.5, depth.abs() * 0.5);
@@ -198,6 +253,22 @@ mod tests {
             let n = Vec3::from(mesh.vertices[t[0] as usize].normal);
             (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).dot(n) > 0.0
         })
+    }
+
+    #[test]
+    fn a_rounded_box_keeps_its_size_and_faces_outwards() {
+        let size = Vec3::new(0.4, 0.2, 0.3);
+        let mesh = rounded_box_m(size, 0.05, 3);
+        let reach = mesh
+            .vertices
+            .iter()
+            .fold(Vec3::ZERO, |m, v| m.max(Vec3::from(v.pos).abs()));
+        assert!((reach - size * 0.5).length() < 1e-4, "{reach}");
+        for t in mesh.indices.as_chunks::<3>().0 {
+            let [a, b, c] = t.map(|i| Vec3::from(mesh.vertices[usize::from(i)].pos));
+            let face = (b - a).cross(c - a);
+            assert!(face.dot(a + b + c) > -1e-9, "wound inwards at {a}");
+        }
     }
 
     #[test]

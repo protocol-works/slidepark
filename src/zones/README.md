@@ -1,6 +1,6 @@
 # Zones
 
-The four buildings, in route order, and how to build one. Commands run from the repository root.
+The four buildings in route order, the four rooms under the hill, and how to build one. Commands run from the repository root.
 How zones fit into the game is in [ARCHITECTURE.md](../../ARCHITECTURE.md#zones-and-the-zone-contract).
 
 ```bash
@@ -17,9 +17,22 @@ With `--zone`, the playthrough ends when the player enters the slide mouth.
 | `--zone` | The building | Its puzzle |
 | --- | --- | --- |
 | `observatory` | A round stone tower room under a riveted slit dome on the hilltop, with a brass refractor on its pier and the observer's desk. The sunset comes in through the slit. The game opens here, on the title. | The slide's water valve has lost its handwheel. Find it by the chart crate, fit it on the valve beside the slide mouth and turn it: the water runs and the barrier lifts. |
-| `greenhouse` | A flooded Victorian palm house, ankle deep in still water. The coral slide comes in through a broken roof panel and ends in a tiled splash pool. | The timber flume that feeds the teal slide has lost two of its three sections. Find them among the beds, lay them on the trestles beside the slide mouth and pull the sluice lever: water runs and the chain across the mouth drops. |
+| `greenhouse` | A flooded Victorian palm house, ankle deep in still water. The coral slide comes in through a broken roof panel and ends in a tiled splash pool. | The timber flume that feeds the teal slide has lost two of its three sections. They are painted the slide's blue and lie on the way to it: lay them on the trestles beside the slide mouth and pull the sluice lever: water runs and the chain across the mouth drops. |
 | `cinema` | A small Art Deco auditorium, its projector still running. The player arrives on a crash mat on the stage and leaves by the coral slide in the side exit. | The side exit's shutter is interlocked with the projector, which has no film. Carry the reel to the film hoist at the back of the stalls and send it up: the picture comes on and the shutter rolls up. |
 | `depot` | A long brick tram shed at golden hour. The player arrives in a run-out trough at the far end and leaves by boarding the tram. | The tram has no power: the main fuse is on the foreman's desk. Fit it in the switchboard behind the car and throw the knife switch: the lamps come on and the gate across the platform folds back. |
+
+## The rooms under the hill
+
+The second lap. The game never says why they are there. Each puzzle has one fact that only the
+goggles show, and today's room looks the same whatever that fact is: a test in each zone holds it
+to that.
+
+| `--zone` | The room | Its puzzle |
+| --- | --- | --- |
+| `hall` | A low concrete basement with nine slide mouths under a stained ceiling. Its air has a surface, and where that is makes another room of it at each of the player's four visits (`hall/level.rs`): at hip height, with rings and chairs afloat on it; over a floor that is one still mirror; overhead, the whole hall full; and gone, with a tide mark and silt. A tenth slide comes out of the ceiling and curls once over the basin. Every time one more pair of shoes stands waiting, and the counter by the staff door lets in somebody who can only be heard and seen by their wet feet (`hall/visitor.rs`). | Choose the right one of the nine: the mouth the water runs from, then the one the rings lead to. The third time nothing tells them apart until the goggles show eight of them chained off, and the fourth time today's board names a number that only the mouths of 1988 carry. A wrong mouth leads round and back; after two, the lamp over the right one burns brighter. |
+| `whale` | Phase Two of the park, never finished: a hall of bare blockwork with a dry river across its floor and the sea over its skylights. The whale that was to hang from its roof swims slow laps round the rafters instead, still strapped in its packing. | The slide's pipe run has three gaps, and five lengths of pipe are about. Which belongs where shows only in the finished run of 1988, by colour and by name. One of the three is out of reach: the whale has it on the pallet strapped under her. What is today the site hooter was a target in 1988, which says what it is for: hit it, and she comes down to the deck and lies there until the length has been lifted off. Bolt the three up, open the valve, and the water runs gap by gap to the slide. |
+| `cistern` | A brick reservoir far older than the park, vault after vault into the dark. The water lies on the ceiling with the rowing boats afloat on it, keels to the sky, and what the player lets go of falls up. | The exit gate's winding gear has lost its handwheel, which lies in a boat overhead. Two gauges set the water level; the boatman's tags that say where they belong hang there only in 1988. With both right the water comes down within reach. Fit the wheel and wind up the gate. |
+| `deep-end` | Swimming baths in cream and sea-green tile under a glass vault with the sea outside it. A pool is set in a wall, a terrace hangs from the ceiling, and a rowing boat and a swan stand in the tiles with their ripples. | Follow the blue lane to its four marks, whose depths can be read only in 1988, and set the four valves to them. The sluice then empties the long pool, and the gates over the slide at its bottom swing open. |
 
 Each building lives in `src/zones/<name>.rs` (with submodules in `src/zones/<name>/`, its puzzle
 in `puzzle.rs`) and `assets/<name>/`. The registry in `src/zones/mod.rs` lists them in route
@@ -52,7 +65,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.shots = vec![Shot::new("wide", Vec3::new(3.0, 1.7, 5.0), Vec3::new(0.0, 1.2, -4.0))];
     zone.post = look::with_shafts(look::base().with_exposure(1.2), 0.3, 0.03);
     zone.script = vec![Step::Wait(0.5), Step::Shot("start"),
-                       Step::WalkTo(zone.exit.trigger_center)];
+                       Step::WalkTo(mouth + Vec3::new(0.0, 0.0, 0.7))];
     Ok(zone)
 }
 ```
@@ -67,10 +80,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 - **Shots:** `Shot::new(name, eye, target).with_fov(deg)`, a handful that show the zone at its
   best.
 - **Script:** `Wait`, `LookAt`, `WalkTo`, `SprintTo`, `Shot(name)`, `Interact`, `Hold(seconds)`,
-  `Drop`, `Throw`, `Flashlight`, `Jump`. It drives the real player, so route it around
-  obstacles. Its last step must take the player into the slide:
-  `Step::WalkTo(zone.exit.trigger_center)`. A step that cannot complete times out and fails the
-  run with its index.
+  `Wind { turns, seconds }` (a wheel by hand, anticlockwise if positive), `Drop`, `Throw`, `Flashlight`,
+  `Goggles`, `Film`, `Jump`. It drives the real player, so route it around obstacles. Its
+  last step must take the player into the slide: a `Step::WalkTo` the trigger of one of
+  `zone.exits`. `Film` asks for a strip of key frames, which `--film` writes. A step that cannot
+  complete times out and fails the run with its index.
 - **Puzzle:** an optional `interact::PuzzleBuilder` in `src/zones/<zone>/puzzle.rs`, run on the
   scene after the bake. It adds the puzzle props and returns the `Gameplay`: items, sockets,
   fixtures, effects, the gate across the exit, the playthrough's `solve` steps, and for the

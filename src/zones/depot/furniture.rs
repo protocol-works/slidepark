@@ -318,9 +318,12 @@ pub(super) fn drum(b: &mut Bits, stage: &mut Stage, at: Vec3, lying: Option<f32>
             .colliders
             .push(crate::zone::Collider::cylinder(at, R, H));
     } else {
-        let lo = a.min(top) - Vec3::new(R, 0.0, R);
-        let hi = a.max(top) + Vec3::new(R, 0.0, R);
-        stage.solid(Vec3::new(lo.x, 0.0, lo.z), Vec3::new(hi.x, R * 2.0, hi.z));
+        // Along the drum, and narrower than it at the top, where it is round.
+        stage.colliders.push(crate::zone::Collider::Box {
+            center: (a + top) * 0.5,
+            half_extents: Vec3::new(H * 0.5, R, R * 0.7),
+            rotation: Quat::from_rotation_arc(Vec3::X, axis),
+        });
     }
 }
 

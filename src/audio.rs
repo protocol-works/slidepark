@@ -9,11 +9,14 @@
 //! Every file is decoded at start-up; nothing is read or decoded during play. Only the
 //! windowed game opens a device: headless runs and tests never construct [`Audio`].
 
+pub mod answers;
 pub mod cue;
 pub mod director;
 pub mod mix;
 pub mod observe;
 pub mod out;
+pub mod passing;
+pub mod winding;
 pub mod zones;
 
 #[cfg(test)]

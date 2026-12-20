@@ -1,0 +1,136 @@
+//! What the slides and the tram sound like from inside.
+
+use super::super::cue::{Cue, Mix, Sound};
+use super::super::observe::{Ride, Snapshot, Where};
+use super::super::passing::{passing, trolley};
+use super::{Director, snap_count};
+use crate::links::{LINKS, SIGN_DARK};
+
+/// The name of the link `ride` is on, and how far along it is, as a fraction.
+fn on_the_way(ride: &Ride) -> (&'static str, f32) {
+    let name = LINKS.get(ride.link).map_or("", |link| link.name);
+    (name, ride.s / (ride.s + ride.remaining).max(1.0))
+}
+
+impl Director {
+    /// The ride loops, following speed, and the splash at the end of a slide.
+    pub(super) fn rides(&mut self, prev: &Snapshot, snap: &Snapshot) {
+        let ride = match snap.place {
+            Where::Ride(ride) => Some(ride),
+            _ => None,
+        };
+        let restarted = match (prev.place, ride) {
+            (Where::Ride(p), Some(r)) => r.s + 1.0 < p.s,
+            _ => false,
+        };
+        if ride.is_none() || restarted {
+            self.splashed = false;
+        }
+        let k = ride.map_or(0.0, |r| (r.speed / r.max_speed).clamp(0.0, 1.0));
+        let slide = ride.filter(|r| !r.tram);
+        let tram = ride.filter(|r| r.tram);
+        // In the splash pool the rush of the flume dies away.
+        let pool = slide.map_or(1.0, |r| {
+            if r.splash > 0.0 {
+                (r.remaining / r.splash).clamp(0.0, 1.0)
+            } else {
+                1.0
+            }
+        });
+        let set = |mix: &mut Mix, sound, gain: f32, rate: f32| {
+            if let Some(level) = mix.loop_mut(sound) {
+                level.gain = gain;
+                level.rate = rate;
+                level.at = None;
+            }
+        };
+        let on = |r: Option<Ride>| f32::from(u8::from(r.is_some()));
+        set(
+            &mut self.mix,
+            Sound::RideFlume,
+            on(slide) * (0.35 + 0.65 * k) * pool,
+            0.85 + 0.3 * k,
+        );
+        set(
+            &mut self.mix,
+            Sound::RideTube,
+            on(slide) * (0.3 + 0.3 * k),
+            0.9 + 0.2 * k,
+        );
+        set(
+            &mut self.mix,
+            Sound::TramMotor,
+            on(tram) * (0.2 + 0.6 * k),
+            0.7 + 0.4 * k,
+        );
+        // So do the small wheels of a lamp that runs ahead on its rail.
+        let wheels = slide.map_or(0.0, |r| {
+            let (link, at) = on_the_way(&r);
+            trolley(link, at)
+        });
+        set(
+            &mut self.mix,
+            Sound::TramClatter,
+            on(tram) * 0.9 * k.powf(0.7) + wheels,
+            0.6 + 0.5 * k + if wheels > 0.0 { 0.6 } else { 0.0 },
+        );
+        if let Some(r) = slide
+            && !self.splashed
+            && r.splash > 0.0
+            && r.remaining <= r.splash
+        {
+            self.splashed = true;
+            let gain = (0.6 + 0.4 * k).min(1.0);
+            self.mix.push(Cue::head(Sound::RideSplash).with_gain(gain));
+        }
+    }
+
+    /// What goes by on a slide under the hill, each sound where the thing is that makes it.
+    pub(super) fn pass(&mut self, prev: &Snapshot, snap: &Snapshot) {
+        let (Where::Ride(was), Where::Ride(now)) = (prev.place, snap.place) else {
+            return;
+        };
+        if was.link != now.link {
+            return;
+        }
+        let (_, from) = on_the_way(&was);
+        let (link, to) = on_the_way(&now);
+        for row in passing(link) {
+            for (at, rate) in (0..row.times).map(|k| row.nth(k)) {
+                if from < at && at <= to {
+                    let from = snap.listener.eye + snap.listener.forward * row.ahead;
+                    let cue = Cue::at(row.sound, from)
+                        .with_gain(row.gain * self.vary.rate(0.15))
+                        .with_rate(rate * self.vary.rate(0.04))
+                        .with_variant(self.vary.variant(snap_count(row.sound)));
+                    self.mix.push(cue);
+                }
+            }
+        }
+    }
+
+    /// The sign in the last office goes out with a click, and then there are two notes of a chime,
+    /// as in any waiting room.
+    pub(super) fn sign(&mut self, prev: &Snapshot, snap: &Snapshot) {
+        let called = |of: &Snapshot| matches!(of.place, Where::Ride(ride) if ride.called);
+        if !called(snap) || called(prev) {
+            return;
+        }
+        self.mix.push(Cue::head(Sound::ToyClick).with_gain(0.3));
+        for (after, rate) in [(0.05, 1.12), (0.5, 0.89)] {
+            let note = Cue::head(Sound::BellRing).with_gain(0.28).with_rate(rate);
+            self.schedule(snap.time + SIGN_DARK + after, note);
+        }
+    }
+
+    /// The lights of an office are heard through the glass on the way past.
+    pub(super) fn office(&mut self, snap: &Snapshot) {
+        if let Where::Ride(ride) = snap.place
+            && let Some(level) = self.mix.loop_mut(Sound::LoopHum)
+        {
+            level.gain = 0.45 * ride.office;
+            level.rate = 1.15;
+            level.at = None;
+        }
+    }
+}

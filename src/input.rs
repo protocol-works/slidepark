@@ -2,8 +2,8 @@
 
 /// Everything the game reads from the player for one simulation tick.
 ///
-/// Held controls are levels; `jump`, `interact`, `drop`, `throw`, `start` and `flashlight` are
-/// edges that are true for the single tick in which the key went down.
+/// Held controls are levels; `jump`, `interact`, `drop`, `throw`, `start`, `flashlight` and
+/// `goggles` are edges that are true for the single tick in which the key went down.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Input {
     /// Forward (`1`) or backward (`-1`) movement.
@@ -28,6 +28,8 @@ pub struct Input {
     pub drop: bool,
     /// Throw (the right mouse button) was pressed this tick: the carried thing is thrown.
     pub throw: bool,
+    /// The goggles key (V) was pressed this tick.
+    pub goggles: bool,
     /// Start (Enter, or a click) was pressed this tick: leaves the title.
     pub start: bool,
     /// Restart (F5) was pressed this tick: a new game, from the title.

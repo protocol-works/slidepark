@@ -16,6 +16,7 @@ use crate::app::shell::{self, Capture, Host, Screen, Shell, VIEWPORT_SLOT};
 use crate::game::{Game, Mode, Stage};
 use crate::hud;
 use crate::hud::model::Device;
+use crate::links::LINKS;
 use crate::look;
 use crate::quality::DeviceProfile;
 use crate::world::{Part, World};
@@ -281,12 +282,10 @@ pub fn prewarm_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
 /// The next scene the player will cross into, so its GPU resources can warm ahead of the seam.
 fn upcoming_scene(game: &Game) -> Option<&Scene> {
     let stage = game.other_side().or_else(|| match game.mode() {
-        Mode::Walk { zone } | Mode::Enter { zone, .. } | Mode::Alight { zone, .. } => {
-            Some(Stage::Link(zone))
-        }
+        Mode::Walk { zone } | Mode::Alight { zone, .. } => game.way_on(zone).map(Stage::Link),
+        Mode::Enter { link, .. } => Some(Stage::Link(link)),
         Mode::Settle { link, .. } | Mode::Ride { link, .. } | Mode::Rise { link, .. } => {
-            let count = game.world.zones.len().max(1);
-            Some(Stage::Zone((link + 1) % count))
+            Some(Stage::Zone(LINKS[link].to))
         }
     })?;
     match stage {

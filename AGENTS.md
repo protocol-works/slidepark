@@ -9,7 +9,10 @@ this file via `@AGENTS.md`; keep durable repository rules here. Explanations liv
 
 A first-person walkthrough of a defunct water park built through four abandoned buildings on a
 hillside at golden hour: observatory, slide, flooded Victorian greenhouse, slide, Art Deco
-cinema, slide, brick tram depot, tram back up to the observatory.
+cinema, slide, brick tram depot, tram back up to the observatory. On the second lap the first slide
+leads under the hill instead, to a hall of nine slides and three rooms that cannot be there, with a
+pair of goggles that show every room as it was in August 1988. Those rooms are surreal but calm: lit
+and built as if they were normal, never explained, and with no monsters, health or chases.
 
 The work is judged on screenshots of the scripted playthrough: they should read as photographs of
 a real, atmospheric place. That means real-world scale, textured PBR surfaces (no flat colours on
@@ -28,7 +31,8 @@ src/game.rs        the game state machine; player.rs, interact*, puzzle.rs, titl
 src/assets.rs      textures and materials (+ assets/uv.rs metre-UV meshes, assets/normal.rs)
 src/look.rs        the shared post-processing look; src/render.rs the headless render path
 src/hud_state.rs   what the HUD shows; src/hud/ the Rune view
-src/audio.rs       sound (+ audio/: observe, director, mix, cue, out, zones)
+src/audio.rs       sound (+ audio/: observe, director, mix, cue, out, zones, answers, passing,
+                   winding)
 src/app/           window, shell, controls, captures, playthrough, seams, boot (web loading)
 src/quality.rs     render quality presets, detection, governor
 src/files.rs       the asset loader (disk or memory); src/web.rs the page's downloader
@@ -47,6 +51,7 @@ cargo run --release -- --playthrough out/hud --hud           # the whole route w
 cargo run --release -- --shots out/final --bake final        # every named shot at final light
 cargo run --release -- --seams out/seams                     # measure every change of scene
 cargo run --release -- --hud-tour out/tour                   # every HUD element
+cargo run --release -- --pace --bake final                   # frame times of every scene of the route
 cargo run --release -- --export-web web                      # final bakes + file list for the web build
 ./scripts/web-build.sh out/web                               # the static browser site
 cargo test --release && cargo clippy --release --all-targets -- -D warnings

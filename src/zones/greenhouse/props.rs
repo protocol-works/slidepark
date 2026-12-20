@@ -16,6 +16,16 @@ use super::shell::{
 };
 use super::{BAY, COL_X, Gh, HALF_L, HALF_W, SPRING_Y, VAULT_R, WALL_H, WATER_Y};
 
+/// Where pots have rolled into the water.
+pub(super) const ROLLED: [(f32, f32); 6] = [
+    (4.6, -5.2),
+    (-4.8, 0.9),
+    (4.4, 4.4),
+    (-4.7, -6.3),
+    (3.3, -11.6),
+    (-1.7, -4.4),
+];
+
 /// Builds the props.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let mut rng = Rng::new(905);
@@ -309,14 +319,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             );
         }
     }
-    for (x, z) in [
-        (4.6, -5.2),
-        (-4.8, 0.9),
-        (4.4, 4.4),
-        (-4.7, -6.3),
-        (3.3, -11.6),
-        (-1.7, -4.4),
-    ] {
+    for (x, z) in ROLLED {
         let roll = rng.range(0.0, TAU);
         let radius = rng.range(0.13, 0.2);
         pot(

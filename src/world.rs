@@ -9,7 +9,7 @@ use crate::assets::Assets;
 use crate::bake::{BakeQuality, LightStore, light_scene};
 use crate::clock::Stopwatch;
 use crate::files::Files;
-use crate::links::seam::{self, Ends};
+use crate::links::seam::{self, Ends, Lining};
 use crate::links::{LINKS, Link};
 use crate::player::collision_world;
 use crate::zone::{BuildCtx, BuildResult, Zone};
@@ -78,6 +78,9 @@ pub struct World {
     pub zones: Vec<Option<LoadedZone>>,
     /// Links by registry index.
     pub links: Vec<Option<LoadedLink>>,
+    /// The tube linings that take turns behind one opening, because the rides through it look
+    /// different.
+    pub linings: Vec<Lining>,
 }
 
 impl World {
@@ -138,6 +141,8 @@ pub struct Builder {
     assets: Assets,
     zones: Vec<Option<LoadedZone>>,
     links: Vec<Option<LoadedLink>>,
+    /// Every tube lining the links have built into the zones so far.
+    linings: Vec<Lining>,
     /// Index into [`Part::all`] of the next part.
     next: usize,
 }
@@ -152,6 +157,7 @@ impl Builder {
             ride,
             zones: Vec::new(),
             links: Vec::new(),
+            linings: Vec::new(),
             next: 0,
         }
     }
@@ -159,7 +165,7 @@ impl Builder {
     fn wanted(&self, part: Part) -> bool {
         let restricted = self.options.only_zone.is_some() || self.options.only_link.is_some();
         match (part, self.ride) {
-            (Part::Zone(index), Some(link)) => index == link || index == (link + 1) % ZONES.len(),
+            (Part::Zone(index), Some(link)) => index == LINKS[link].from || index == LINKS[link].to,
             (Part::Link(index), Some(link)) => index == link,
             (Part::Zone(index), None) => !restricted || self.options.only_zone == Some(index),
             (Part::Link(index), None) => !restricted || self.options.only_link == Some(index),
@@ -201,6 +207,7 @@ impl Builder {
         World {
             zones: self.zones,
             links: self.links,
+            linings: seam::contested(self.linings),
         }
     }
 
@@ -294,25 +301,15 @@ impl Builder {
         );
         // Join the ride to the rooms at its ends. This comes after the bakes, which it
         // leaves alone: everything it adds is lit by itself.
-        let zones = &mut self.zones;
-        let count = zones.len();
-        let (a, b) = (index % count, (index + 1) % count);
-        let (mut from, mut to) = (zones[a].take(), None);
-        if b != a {
-            to = zones[b].take();
-        }
         let ends = seam::join(
             &mut ctx,
+            &mut self.linings,
             index,
+            def,
             &mut link,
-            from.as_mut().map(|z| (z.name, &mut z.zone)),
-            to.as_mut().map(|z| (z.name, &mut z.zone)),
+            &mut self.zones,
         )
-        .map_err(|e| format!("link '{}': {e}", def.name));
-        zones[a] = from;
-        if b != a {
-            zones[b] = to;
-        }
+        .map_err(|e| format!("link '{}': {e}", def.name))?;
         optimize_scene_meshes(&mut link.scene);
         println!(
             "link {:<30} joined  {:.0} m  {:.1}s",
@@ -323,7 +320,7 @@ impl Builder {
         Ok(LoadedLink {
             name: def.name,
             link,
-            ends: ends?,
+            ends,
         })
     }
 }

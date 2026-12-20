@@ -7,6 +7,8 @@ use relic::prelude::*;
 
 use super::super::meshkit::Batch;
 use super::super::rail::Rail;
+use super::TubeStyle;
+use super::ribs::{add_lamplit, bolt_head, lamplit};
 
 /// The cross-section of a wall: a full circle or, for an open flume, the arc left standing.
 #[derive(Clone, Copy, Debug)]
@@ -79,8 +81,154 @@ pub(super) fn shell(rail: &Rail, from: f32, to: f32, ring: &Ring, inside_out: bo
     mesh
 }
 
+/// The window in each side of a [`super::Form::Glazed`] section.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::links) struct Opening {
+    /// Half its length along the tube, metres.
+    pub half: f32,
+    /// Where its middle is round the tube, from the bottom, radians.
+    pub middle: f32,
+    /// Half its height round the tube, radians.
+    pub reach: f32,
+    /// Radius of its corners, metres.
+    pub corner: f32,
+}
+
+impl Opening {
+    /// As the wall's shader wants it, for a tube of `radius`.
+    pub(super) fn uniform(&self, radius: f32) -> [f32; 4] {
+        [
+            self.half,
+            self.middle * radius,
+            self.reach * radius,
+            self.corner,
+        ]
+    }
+}
+
+impl TubeStyle {
+    /// The windows of a glazed section `step` metres long, in the middle of it.
+    pub(in crate::links) fn window(&self, step: f32) -> Opening {
+        Opening {
+            half: 0.5 * step - 0.17,
+            middle: 1.86,
+            reach: 0.66 / self.radius,
+            corner: 0.26,
+        }
+    }
+}
+
+/// What is bolted to the closed sections of a tube lit by lamps, gathered to be put right once
+/// the whole tube is there: the instanced bolt heads along the seams carry no shader, so they
+/// are exchanged for modelled ones, and a seam does not cross a window.
+#[derive(Default)]
+pub(super) struct Fixings {
+    heads: Batch,
+    /// Where the plain bolt heads are.
+    plain: Vec<Vec3>,
+    /// The glazed sections, in pieces: middle, the axes along and up, and half the length.
+    glazed: Vec<(Vec3, Vec3, Vec3, f32)>,
+}
+
+impl Fixings {
+    /// Notes the section of `rail` between `from` and `to`.
+    pub(super) fn add(&mut self, rail: &Rail, (from, to): (f32, f32), radius: f32, glazed: bool) {
+        let mut s = from + 0.2;
+        while s < to - 0.1 {
+            let (center, right, _) = frame(rail, s);
+            for side in [-1.0_f32, 1.0] {
+                let at = center + right * (side * (radius - 0.006));
+                self.plain.push(at);
+                if !glazed {
+                    let at = center + right * (side * (radius - SEAM_LIFT));
+                    bolt_head(&mut self.heads, at, -right * side, 0.013, 0.010, s);
+                }
+            }
+            s += 0.4;
+        }
+        if glazed {
+            // In short pieces, as the tube may bank along the way; the ribs at both ends stay.
+            const PIECES: u32 = 12;
+            let (from, long) = (from + 0.055, (to - from - 0.11) / PIECES as f32);
+            for i in 0..PIECES {
+                let mid = from + (i as f32 + 0.5) * long;
+                let (center, _, up) = frame(rail, mid);
+                self.glazed
+                    .push((center, rail.tangent(mid), up, long * 0.5 + 0.002));
+            }
+        }
+    }
+
+    /// Puts them right in `scene`, on the wall of a tube of `radius` lit from `sun` in the colour
+    /// `light`.
+    pub(super) fn finish(self, scene: &mut Scene, radius: f32, sun: Vec3, light: [f32; 3]) {
+        if self.plain.is_empty() {
+            return;
+        }
+        let bolts: Vec<NodeId> = (scene.instanced_meshes().iter())
+            .filter(|entry| entry.mesh.name == "tube-bolts")
+            .map(|entry| entry.node)
+            .collect();
+        for node in bolts {
+            if let Some(mesh) = scene.instanced_mesh_mut(node) {
+                let left: Vec<Mat4> = (mesh.matrices().iter().copied())
+                    .filter(|m| {
+                        let at = m.w_axis.truncate();
+                        !(self.plain.iter()).any(|p| p.distance_squared(at) < 1e-4)
+                    })
+                    .collect();
+                mesh.set_instance_count(left.len());
+                mesh.update_matrices(|i, m| *m = left[i]);
+            }
+        }
+        let steel = lamplit([0.20, 0.20, 0.18], radius, sun, light);
+        add_lamplit(scene, self.heads, &steel, "tube-heads");
+        if self.glazed.is_empty() {
+            return;
+        }
+        let in_a_window = |p: Vec3| {
+            self.glazed.iter().any(|(middle, along, up, half)| {
+                let d = p - *middle;
+                d.dot(*along).abs() < *half && d.dot(*up).abs() < 0.07
+            })
+        };
+        let seams: Vec<NodeId> = (scene.meshes().iter())
+            .filter(|mesh| {
+                let name = scene.graph().node(mesh.node).map(|n| n.name.as_str());
+                matches!(name, Some("tube-ribs" | "tube-flanges"))
+            })
+            .map(|mesh| mesh.node)
+            .collect();
+        for node in seams {
+            let Some(entry) = scene.mesh_mut(node) else {
+                continue;
+            };
+            let mut mesh = entry.geometry.to_mesh_data();
+            let before = mesh.indices.len();
+            let mut left = Vec::with_capacity(before);
+            for tri in mesh.indices.as_chunks::<3>().0 {
+                let middle = (tri.iter())
+                    .map(|i| Vec3::from(mesh.vertices[usize::from(*i)].pos))
+                    .sum::<Vec3>()
+                    / 3.0;
+                if !in_a_window(middle) {
+                    left.extend_from_slice(tri);
+                }
+            }
+            if left.len() < before {
+                mesh.indices = left;
+                entry.geometry = Geometry::custom(mesh);
+            }
+        }
+    }
+}
+
+/// How far the seam strips inside stand off the wall.
+pub(super) const SEAM_LIFT: f32 = 0.014;
+
 /// A ribbon along the tube at `phi` radians round from the bottom on `radius`, `half_width`
-/// either side, facing the axis (`inward`) or away from it.
+/// either side, facing the axis (`inward`), with its edges turned down to the wall, or away from
+/// it.
 #[allow(
     clippy::too_many_arguments,
     reason = "a ribbon on a tube has this many dimensions"
@@ -123,5 +271,23 @@ pub(super) fn strip(
             [n0 * sign, n1 * sign, n2 * sign, n3 * sign],
             (n0 + n1) * sign,
         );
+        if !inward {
+            continue;
+        }
+        // The edges, rounded off by their normals.
+        for (p, q, n, side) in [(p0, p3, n0, -1.0_f32), (p1, p2, n1, 1.0)] {
+            let away = n.cross(q - p).normalize_or(n) * side;
+            let away = if away.dot(p1 - p0) * side < 0.0 {
+                -away
+            } else {
+                away
+            };
+            batch.quad_n(
+                [p, q, q + n * SEAM_LIFT, p + n * SEAM_LIFT],
+                [[a, 0.0], [b, 0.0], [b, 0.01], [a, 0.01]],
+                [away - n, away - n, away, away].map(|v| v.normalize_or(away)),
+                away,
+            );
+        }
     }
 }

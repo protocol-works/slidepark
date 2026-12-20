@@ -1,0 +1,217 @@
+//! What the reticle is on, and what the prompt says about it.
+
+use relic::physics::PhysicsWorld;
+use relic::prelude::*;
+
+use super::carry::{Handle, Hands, HoldView, REACH};
+use super::runtime::{Place, ZoneRuntime};
+use super::spec::Gameplay;
+use super::wheel::Wheel;
+use crate::hud_state::{Prompt, Turning};
+use crate::zone::Exit;
+
+/// How far off a thing to throw at may be, in metres.
+const THROW_REACH: f32 = 13.0;
+
+/// What the reticle is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Target {
+    /// Nothing in reach.
+    #[default]
+    None,
+    /// A loose item.
+    Item(usize),
+    /// A place for an item.
+    Socket(usize),
+    /// A fixture.
+    Fixture(usize),
+    /// Something to play with.
+    Toy(usize),
+    /// Something to throw the carried thing at.
+    Mark(usize),
+    /// The goggles, where they wait to be found.
+    Goggles,
+    /// One of the zone's ways out.
+    Exit(usize),
+}
+
+impl From<Handle> for Target {
+    fn from(handle: Handle) -> Self {
+        match handle {
+            Handle::Fixture(index) => Self::Fixture(index),
+            Handle::Toy(index) => Self::Toy(index),
+        }
+    }
+}
+
+/// What the reticle of `view` is on: the candidate whose pick sphere the view ray passes
+/// closest to the middle of, among those in reach and not behind a wall.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one caller; a struct would only rename them"
+)]
+pub fn aim(
+    view: &HoldView,
+    gameplay: &Gameplay,
+    runtime: &ZoneRuntime,
+    hands: &Hands,
+    walkers: &PhysicsWorld,
+    exits: &[Exit],
+    goggles: bool,
+    done: impl Fn(usize) -> bool,
+) -> Target {
+    let carried = hands.item();
+    let mut best = (f32::INFINITY, Target::None);
+    let mut consider = |target: Target, centre: Vec3, radius: f32, reach: f32| {
+        let to = centre - view.eye;
+        let distance = to.length();
+        let along = to.dot(view.dir);
+        if along <= 0.0 || distance - radius > reach {
+            return;
+        }
+        let off = (to - view.dir * along).length();
+        if off > radius {
+            return;
+        }
+        // Something solid between the eye and the thing?
+        let clear = distance - radius - 0.05;
+        if clear > 0.0
+            && walkers
+                .raycast(&Ray::new(view.eye, to), clear, None)
+                .is_some()
+        {
+            return;
+        }
+        let score = off / radius.max(1e-3) + along * 0.05;
+        if score < best.0 {
+            best = (score, target);
+        }
+    };
+    if carried.is_none() {
+        for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
+            let there = matches!(state.place, Place::Loose(_) | Place::Riding);
+            if there && !runtime.flies(index) {
+                let radius = (item.half.length() * 0.9).max(0.2);
+                consider(Target::Item(index), state.pose.position, radius, REACH);
+            }
+        }
+    }
+    for (index, socket) in gameplay.sockets.iter().enumerate() {
+        let wanted = carried.is_none_or(|item| socket.accepts.contains(&item));
+        if wanted && !done(socket.step) {
+            consider(Target::Socket(index), socket.focus, socket.radius, REACH);
+        }
+    }
+    for (index, fixture) in gameplay.fixtures.iter().enumerate() {
+        if !done(fixture.step) {
+            consider(Target::Fixture(index), fixture.focus, fixture.radius, REACH);
+        }
+    }
+    for (index, toy) in gameplay.toys.iter().enumerate() {
+        consider(Target::Toy(index), toy.focus, toy.radius, REACH);
+    }
+    if let Some(found) = gameplay.goggles.as_ref().filter(|_| goggles) {
+        consider(Target::Goggles, found.focus, found.radius, REACH);
+    }
+    if carried.is_some() {
+        for (index, mark) in gameplay.marks.iter().enumerate() {
+            // From across a room a small thing is hard to keep in the reticle: it helps a little.
+            let easier = mark.radius + 0.02 * (mark.centre - view.eye).length();
+            consider(Target::Mark(index), mark.centre, easier, THROW_REACH);
+        }
+    }
+    if best.1 == Target::None {
+        // Of several mouths in reach, the one looked at most directly.
+        let mut straightest = 0.6;
+        for (index, exit) in exits.iter().enumerate() {
+            let to = exit.mouth - view.eye;
+            let straight = to.normalize_or_zero().dot(view.dir);
+            if to.length() <= exit.interact_radius && straight > straightest {
+                (straightest, best.1) = (straight, Target::Exit(index));
+            }
+        }
+    }
+    best.1
+}
+
+/// The prompt for `target`. `worked` says how far a fixture has been worked.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one caller; a struct would only rename them"
+)]
+pub fn prompt(
+    target: Target,
+    gameplay: &Gameplay,
+    hands: &Hands,
+    open: bool,
+    locked: &'static str,
+    blocked: impl Fn(usize) -> Option<&'static str>,
+    withheld: impl Fn(usize) -> Option<&'static str>,
+    worked: impl Fn(usize) -> f32,
+) -> Option<Prompt> {
+    let offer = |verb, object, reason: Option<&'static str>, hold| Prompt {
+        verb,
+        object,
+        available: reason.is_none(),
+        reason: reason.unwrap_or(""),
+        hold,
+        wheel: None,
+    };
+    // A wheel, and the hand that is on it.
+    let turning = |what: Handle, wheel: Option<Wheel>| {
+        wheel.map(|wheel| Turning {
+            way: wheel.travel.signum(),
+            hand: match hands {
+                Hands::Using { what: on, rim, .. } if *on == what => Some(rim.at()),
+                _ => None,
+            },
+        })
+    };
+    match target {
+        Target::None => None,
+        Target::Item(index) => {
+            let item = gameplay.items.get(index)?;
+            Some(offer("Pick up", item.name, withheld(index), 0.0))
+        }
+        Target::Socket(index) => {
+            let socket = gameplay.sockets.get(index)?;
+            let reason = if hands.item().is_some_and(|i| socket.accepts.contains(&i)) {
+                blocked(socket.step)
+            } else {
+                Some(socket.missing)
+            };
+            Some(offer(socket.verb, socket.name, reason, 0.0))
+        }
+        Target::Fixture(index) => {
+            let fixture = gameplay.fixtures.get(index)?;
+            let reason = blocked(fixture.step).or_else(|| {
+                (hands.item().is_some() && fixture.hold > 0.0).then_some("Your hands are full")
+            });
+            Some(Prompt {
+                wheel: turning(Handle::Fixture(index), fixture.wheel),
+                ..offer(fixture.verb, fixture.name, reason, worked(index))
+            })
+        }
+        Target::Toy(index) => {
+            let toy = gameplay.toys.get(index)?;
+            Some(Prompt {
+                wheel: turning(Handle::Toy(index), toy.wheel),
+                ..offer(toy.verb, toy.name, None, 0.0)
+            })
+        }
+        Target::Mark(index) => {
+            let mark = gameplay.marks.get(index)?;
+            Some(offer("Throw at", mark.name, None, 0.0))
+        }
+        Target::Goggles => Some(offer("Pick up", "goggles", None, 0.0)),
+        Target::Exit(_) => {
+            let name = if gameplay.exit_name.is_empty() {
+                "slide"
+            } else {
+                gameplay.exit_name
+            };
+            let reason = (!open).then_some(locked);
+            Some(offer("Ride", name, reason, 0.0))
+        }
+    }
+}

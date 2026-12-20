@@ -15,12 +15,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A puzzle in each building that opens its way out: a valve handwheel, two flume sections and a
   sluice lever, a film reel and its hoist, a fuse and a knife switch. Things can be picked up,
   carried, fitted, put down and thrown.
+- A second lap. Once the tram has gone round, the observatory's slide is the wrong colour and leads
+  under the hill to the Landing Hall: nine slide mouths, one of them right, and something in the
+  room that says which. Four right picks lead through three new rooms, Phase Two, the Cistern and
+  the Deep End, and back to the park, where there is one last thing to see through the goggles.
+- The then-and-now goggles, found on the observatory's desk at the start of the second lap. V, the
+  right shoulder button or a touch button switches them: an old television picture of the same room
+  in August 1988, with the paint fresh, the lamps lit and the flags up, where a hard hat is a sun hat
+  and is called one. Some puzzles can only be solved with them, and the observatory's slide stays shut
+  until they are picked up.
+- Valves and wheels are turned by hand: hold the key and go round with the mouse, the stick or a
+  finger, and the wheel follows as fast as its weight lets it, tooth by tooth over its pawl. Let go and
+  it stays where it is, go round the other way and the work is undone, and whoever only keeps the key
+  down gets there too, more slowly.
+- Some ways are open only in 1988: where a door has been walled up since, the goggles let one walk
+  through it, and they do not come off while one stands in the wall.
+- The rooms answer back: a bell tolls in the Cistern and its rings run over the water on the ceiling
+  while the lamps dip, a bucket fills, tips and spills upwards in strands and drops that land as a
+  crown of foam on the ceiling's water, the Deep End drains for half a minute round a whirlpool
+  that takes the toys with it and whatever else is thrown in, and Phase Two's sixteen-metre whale
+  answers when the site hooter is struck.
+- The Landing Hall is another hall at each of its four visits: first light down the whole length of it,
+  noon, a sun that comes through the water that hangs under the ceiling, and a red evening, each with its
+  own shadows. Every one of the nine slides has a history of its own (a repair, boots, a chair, a child's
+  drawings, a curtain of lime), and there are foam mats to throw, a mop bucket that rolls off on its
+  castors, and a lifeguard's whistle that wakes the lamps one after the other.
+- Phase Two is a building site that never opened: each length of pipe goes up in the slings of a
+  hoist, hangs there askew, and is drawn home by hand with a clamp and a wheel, the gap closing and the
+  drip from it stopping; in one joint the water knocks, one is stiff, and one lets out a breath of old
+  air. The water shudders down the run and spits at every joint, and the slide coughs rust before its
+  jets come on one after the other. A pyramid of paint tins wants knocking down, a ladder can be sent into the hooter, the loose boards of the deck bounce
+  and their string of lamps with them, papers whirl up when the mixer is spun, and the whale's shadow
+  crosses the floor as it swims its lap. One length of the slide's pipe is strapped under the whale:
+  call her, and she comes to the deck with it and waits. Through the goggles it is the Sunday it never
+  had: walls painted with fish, gulls and boats, balloons, a lunch on a cloth, a sandcastle, ices that
+  have begun to melt, and wet feet all the way from the pool to the slide.
+- The Cistern answers the hand: its two valves move the glass of the gauge and shiver the water on the
+  ceiling, all of which comes down between the piers with the boat on it, and the gate is wound up tooth
+  by tooth with a curtain of water hanging upwards from its edge. What is thrown there belongs there: cork
+  floats on a cord, a wooden decoy, an enamel mug that fills and sinks upwards, the boat's own lifebelt.
+- The Deep End is a bath house with tiles coming off its walls, sun through a glass roof with a sea
+  on it, a pool on the wall, a rowing boat in the plaster, a swan, and lockers of which one is full of
+  water. A door to the plant room was tiled up long ago and is open only in 1988; behind it the wheel of
+  the sluice hangs in the light of a round window into the pool, the tea still steams, and a turtle swims
+  by. The valves and the sluice are turned by hand, a family of ducks made of tiles swims round its own
+  wall and dives when something is thrown at it, and the last of the pool leaves in gulps.
+- Somebody else is about in the Landing Hall: the counter by the staff door clicks, wet footprints
+  cross the floor one by one, and the rings in the air follow them, past the player and into the
+  basin, to the tenth slide that hangs there. It takes a weight, swings, and that is that. After
+  every right slide one more pair of shoes stands in the hall, toes to the slides.
+- The objective says what is the matter and leaves the rest to the room. Whoever gets no further for
+  two and a half minutes is told more plainly.
+- Through the goggles the last look at the greenhouse is a summer later, with the sea over the glass
+  and the whale going over high above. Taking them off does not help: the sea is still there, and
+  she comes back low and slow between the old house and the sun, her shadow running ahead of her over
+  the ferns, with kelp trailing along the panes, and looks in. Then the sea goes down: first the sky
+  breaks through it, then its level comes down the glass with the garden still drowned below, and the
+  low sun follows it into the house from the ridge to the pool. It leaves beads on the panes, drips from
+  the ivy, kelp over a rib and a starfish on the stone, and an ordinary evening. Until then the slide
+  to the cinema is chained off and dry, and the HUD says to put the goggles on, and with which key.
+- The Landing Hall is another room at every return. Its air has a surface at hip height, where
+  rings, chairs and balls float and whatever crosses it, the player too, sends a ring across the room
+  that bends the sight of the floor. The next time the whole floor is a still mirror. Then the hall
+  is full, the surface is overhead with the slides upside down in it, and what is let go of goes up.
+  At last it has run dry, with a tide mark over the mouths, silt on the floor and a drip somewhere.
+- The hall of August 1988 is a Sunday five minutes after everybody has gone to see something else:
+  gloss paint, a floor of wet tiles that mirrors every lamp, towels over the rails, sandals in a row,
+  bags, and an ice lolly somebody has let go of. The nine slides are worn each in its own way.
+- Under the hill the line of stops at the foot of the screen forgets its names, one for every right
+  slide, letter by letter like a departure board, and a slip of paper stays pasted over each. The
+  rooms down there are announced the same way. The loading screen does not give them away.
+- More to play with: balls, rings, ducks, buckets, bottles and chairs that bounce, roll, float, hang
+  in the air or fall upwards by what they are; bells and other things to throw at; dials and taps.
+- Rides under the hill, no two alike. The first goes through lengths of every colour the park ever
+  had and then past long windows on a sea of kelp, where a whale comes alongside to have a look.
+  Others cross a beach and its lamplit pier at the bottom of that sea, a brick culvert with its
+  river on the ceiling, and a swimming bath that turns over round the rider. The ways back pass a
+  length nobody finished, a stream that takes the crown of the bore, and a duck, a ball and a ring
+  that are going down too.
+- One wrong slide goes past a waiting room. It is the same room all three times, behind the same long
+  pane, except that a red chair has come nearer, somebody has left a wet towel on it, and at last the
+  sign says NEXT PLEASE.
+- Each of those rides is built of what it leads to: gelcoat with barnacles on it that a very large
+  shadow goes over, white glazed tile under panes with somebody swimming over them, scaffold boards
+  with daylight in the gaps and somebody walking along outside with a lantern, and riveted iron: an
+  inspection lamp runs ahead of the rider on its rail, portholes look out on black water where a very
+  large carp is overtaken, and on the way back the water runs along the crown and drips upwards.
+- Each way back to the hall has something at its very end where somebody has just been: the nine
+  numbers, not quite in order, wet feet that run on along the ceiling, a lamp that still swings, a
+  hatch left open with a rope of water going up it, and ducklings who come to meet the duck, one late.
+- The ride home goes down a seaside street at the bottom of the sea, all its lamps lit. The sea sinks
+  past the windows as the rider goes on, until the trough runs out over the water into the evening,
+  between the lamps and their gulls, in the colour the slide should have been all along.
+- Puzzle props worth a closer look: a slate switchboard with a voltmeter that comes up to 560 volts
+  in the depot, and a spoked reel with the film wound on it in the cinema.
+- Sound for all of it: a bed for every new room, splashes, bounces, bells, dials and the goggles, and
+  for what moves by itself: bare feet on wet concrete, knocking pipes, falling tins, squeaking ducks,
+  a groan of iron and the wash of something large going past. Each ride sounds of the room it leads
+  to before it gets there, and the last one of the evening sea; and what goes by on the way is heard
+  where it is: steps outside the boards, the wheels of the lamp, strokes over the glass.
+- `--film` writes strips of key frames from the playthrough, to check how things move. `--lap-two`
+  and `--pick N` start on the second lap, and `--shots` with `--then` shows every room as the
+  goggles do. `--pace` plays the route and prints how long each scene's frames take.
 - Seamless scene changes: a ride swaps one scene for the next inside a bend of tube built into
   both, or behind a tram door that fills the view, with no cut and no fade.
 - The title moment: a brass SLIDEPARK logo over the observatory telescope, and a glide to the
   player's eyes on Enter.
 - A HUD written in Rune over the Relic scene: prompts, objective, zone title cards, a park
-  progress strip, puzzle hint labels (H), a pause panel (Esc) and render statistics (F1).
+  progress strip, puzzle hint labels (H), a pause panel (Esc) and render statistics (F1). It keeps
+  out of the picture: the strip shows for a few seconds after something has changed, the objective
+  goes small and faint once it has been read, and nothing lies over the last view of the evening.
 - Sound generated with Stable Audio 3 Small-SFX: ambience for every building and the hillside,
   footsteps by floor, carrying, puzzle machinery, rides and the title. M toggles it; `--mute`
   starts silent.
@@ -30,7 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--hud-tour`.
 - Play in the browser: `scripts/web-build.sh` builds a static WebGPU site with the light
   prebaked (`--export-web`), a Rune loading screen that counts the real bytes of a download of
-  about 215 MB, sound after the first click, and pointer lock. `.github/workflows/pages.yml`
+  about 200 MB, sound after the first click, and pointer lock. `.github/workflows/pages.yml`
   publishes it to GitHub Pages.
 - Phones and tablets in the browser: a floating stick under the left thumb, drag to look on the
   right, thumb-sized Use, Drop, Throw, Jump, Torch and Pause buttons that show only when they do
@@ -54,6 +158,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The greenhouse's two missing flume sections are easy to find: they are painted the same blue as the
+  one still in place, both lie in plain sight on the way from the pool to the slide, and the
+  objective says what colour to look for.
+- On a phone or tablet, relief and roughness maps load at a quarter of the size of the colour maps,
+  so that both laps fit in the memory the first one used to take.
+- Captures step every scene's own animation on each tick, as the window does, instead of only for
+  the frames they save.
 - The greenhouse flood is real water instead of a mirror: faint ripples waver the reflection
   of the ironwork, and the floor tiles and the pool's mosaic show through a green, silty body
   that darkens with depth.
@@ -214,9 +325,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The cinema's seats, and some of the trees, chains, ivy and small things beside the rides, no longer
+  vanish or blink when the whole park is loaded: updated Relic to `0980659`, which keeps things drawn
+  in batches apart when two scenes number them alike (PR #117). It does the same for shadows, waves
+  and reflections (PRs #119 to #123), so water and mirrors start afresh after a change of scene.
 - Every change of scene is within the seam test's limit again with temporal anti-aliasing off:
   updated Relic to `270dcb5` (PR #116), which on a cut also drops the ambient occlusion, bounce
   light and light shafts built up over the frames before, not only the anti-aliasing's history.
+- Trees beside the rides no longer come apart: crowns sway with their branches instead of sliding off
+  them, distant ones keep both sides of every leaf card, and no stray pale sticks or patches flash up
+  in them against the sun.
+- Changes of scene inside the tubes without temporal anti-aliasing: ambient occlusion, its bounced
+  light, contact shadows and the lens flare now fade out fully before the exchange, where a little
+  of each scene's own was left.
 - Cinema exit door no longer clips into the adjacent pilaster plinth when swung open.
 - Smooth stair and small-edge walking in the character controller: removed the horizontal step-up
   lunge, made grounded vertical/step-down sweeps strictly vertical so sharp edges never deflect the

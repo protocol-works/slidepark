@@ -3,9 +3,11 @@
 
 use crate::game::{Event, Game, Mode};
 use crate::input::Input;
-use crate::script::ScriptRunner;
+use crate::route::MOUTHS;
+use crate::script::{ScriptRunner, Step};
 use crate::world::World;
-use crate::zone::BuildResult;
+use crate::zone::{BuildResult, Visit};
+use crate::zones::{GREENHOUSE, HALL};
 
 /// The fixed tick of the playthrough, seconds.
 pub const TICK: f32 = 1.0 / 60.0;
@@ -14,12 +16,15 @@ const IDLE_LIMIT: f32 = 6.0;
 /// Seconds the playthrough looks at the title before it presses Enter.
 const TITLE_SECONDS: f32 = 2.0;
 /// Longest playthrough, in seconds of game time.
-const TIME_LIMIT: f32 = 1200.0;
+const TIME_LIMIT: f32 = 2400.0;
+/// Where the full route ends: the second time the player reaches it, after everything.
+const LAST_STOP: usize = GREENHOUSE;
 
 /// Where a playthrough starts and ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// The whole loop: every zone and link, back to the first zone.
+    /// The whole story: round the park, down the slide that is the wrong colour, and out again
+    /// into the greenhouse, with one wrong mouth on the way.
     Full,
     /// One zone, from its spawn into its slide mouth.
     Zone(usize),
@@ -51,6 +56,24 @@ pub struct Playthrough {
     title: f32,
     title_started: bool,
     warnings: Vec<String>,
+    /// Times the player has come to [`LAST_STOP`].
+    homecomings: u8,
+    /// Whether the one wrong mouth has been taken.
+    missed: bool,
+    /// The strip being filmed, if any, and whether strips are wanted.
+    film: Option<Film>,
+    filming: bool,
+}
+
+/// A strip of pictures being taken.
+#[derive(Clone, Copy, Debug)]
+struct Film {
+    name: &'static str,
+    taken: u8,
+    frames: u8,
+    every: f32,
+    /// Seconds until the next.
+    left: f32,
 }
 
 impl Playthrough {
@@ -75,9 +98,51 @@ impl Playthrough {
             title: 0.0,
             title_started: false,
             warnings: Vec::new(),
+            homecomings: 0,
+            missed: false,
+            film: None,
+            filming: false,
         };
         run.load_script();
         Ok(run)
+    }
+
+    /// Takes the pictures of every [`crate::script::Step::Film`] as well.
+    pub fn with_film(mut self, on: bool) -> Self {
+        self.filming = on;
+        self
+    }
+
+    /// Starts on the second lap, with the first `found` picks of the hall done.
+    pub fn on_lap_two(mut self, found: Option<u8>) -> Self {
+        if let Some(found) = found {
+            self.game = self.game.on_lap_two(found);
+            // The first lap went through it once, and the end of the second is there.
+            self.homecomings = 1 + u8::from(self.game.route().home());
+            self.load_script();
+        }
+        self
+    }
+
+    /// The script for the zone the player has come to: on the second lap the zone's own for that
+    /// visit, else its puzzle's solution and its walk.
+    fn steps(&mut self, zone: usize) -> Option<Vec<Step>> {
+        let route = self.game.route();
+        let loaded = self.game.world.zone(zone)?;
+        let home = self.homecomings == 2;
+        if let (true, Some(revisit)) = (route.astray() || home, loaded.zone.revisit) {
+            let clue = route.clue().filter(|_| zone == HALL);
+            let mut take = clue.map_or(0, |clue| clue.mouth);
+            if clue.is_some() && !self.missed && self.route == Route::Full {
+                // Once, the wrong one: it has to bring the player back.
+                self.missed = true;
+                take = (take + 4) % MOUTHS;
+            }
+            return Some(revisit(&Visit { clue, take }));
+        }
+        let mut steps = loaded.zone.gameplay.solve.clone();
+        steps.extend_from_slice(&loaded.zone.script);
+        Some(steps)
     }
 
     /// Problems met on the way: script steps that timed out.
@@ -89,11 +154,7 @@ impl Playthrough {
         self.note_stuck();
         self.runner = match self.game.mode() {
             // First the puzzle that opens the exit, then the zone's own walk.
-            Mode::Walk { zone } => self.game.world.zone(zone).map(|z| {
-                let mut steps = z.zone.gameplay.solve.clone();
-                steps.extend_from_slice(&z.zone.script);
-                ScriptRunner::new(steps)
-            }),
+            Mode::Walk { zone } => self.steps(zone).map(ScriptRunner::new),
             _ => None,
         };
         self.idle = 0.0;
@@ -153,7 +214,20 @@ impl Playthrough {
             if let Some(name) = scripted.shot {
                 tick.shot = Some(format!("{scene_before}-{name}"));
             }
-            if runner.finished() {
+            if let Some((name, frames, every)) = scripted.film.filter(|_| self.filming) {
+                self.film = Some(Film {
+                    name,
+                    taken: 0,
+                    frames,
+                    every,
+                    left: 0.0,
+                });
+            }
+            if runner.finished() && self.homecomings == 2 {
+                // Home again, and played enough.
+                self.note_stuck();
+                self.closing = Some(1.5);
+            } else if runner.finished() {
                 self.idle += TICK;
                 if self.idle > IDLE_LIMIT {
                     let feet = self.game.player().feet;
@@ -166,6 +240,17 @@ impl Playthrough {
             }
         }
         let event = self.game.step(TICK, &input);
+        if let Some(film) = &mut self.film {
+            film.left -= TICK;
+            if film.left <= 0.0 && tick.shot.is_none() {
+                film.taken += 1;
+                film.left += film.every;
+                tick.shot = Some(format!("{scene_before}-{}-{:02}", film.name, film.taken));
+                if film.taken >= film.frames {
+                    self.film = None;
+                }
+            }
+        }
 
         if let (Mode::Ride { link, .. }, Some(progress)) =
             (self.game.mode(), self.game.ride_progress())
@@ -175,6 +260,15 @@ impl Playthrough {
         {
             tick.shot = Some(format!("{}-{}", loaded.name, mark.name));
             self.marks_taken += 1;
+            if self.filming {
+                self.film = Some(Film {
+                    name: mark.name,
+                    frames: 8,
+                    every: 0.4,
+                    left: 0.4,
+                    taken: 0,
+                });
+            }
         }
 
         match event {
@@ -184,8 +278,10 @@ impl Playthrough {
                 self.marks_taken = 0;
             }
             Some(Event::Arrived(zone)) => match self.route {
-                Route::Full if zone == 0 => self.closing = Some(1.5),
-                Route::Full => self.load_script(),
+                Route::Full => {
+                    self.homecomings += u8::from(zone == LAST_STOP);
+                    self.load_script();
+                }
                 _ => tick.done = true,
             },
             Some(Event::ZoneCompleted(_)) => {
@@ -220,6 +316,8 @@ impl Playthrough {
 mod tests {
     use super::*;
     use crate::bake::BakeQuality;
+    use crate::game::Stage;
+    use crate::hud_state::STOP_COUNT;
     use crate::world::LoadOptions;
     use relic::prelude::Vec3;
 
@@ -241,7 +339,7 @@ mod tests {
         let (mut path, mut shots) = (Vec::new(), Vec::new());
         let view = |run: &Playthrough| run.game.view(16.0 / 9.0).expect("a view").camera;
         let mut before = (run.game.stage(), view(&run));
-        let mut changes = 0;
+        let (mut changes, mut rides) = (0, 0);
         let mut walked = false;
         loop {
             let tick = run.advance().expect("the route does not get stuck");
@@ -269,6 +367,9 @@ mod tests {
                 changes += 1;
             }
             path.push(now.1.eye);
+            if let (Stage::Zone(_), Stage::Link(_)) = (before.0, now.0) {
+                rides += 1;
+            }
             before = now;
             walked = matches!(run.game.mode(), Mode::Walk { .. });
             shots.extend(tick.shot);
@@ -276,7 +377,14 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(changes, 8, "every ride changes the scene twice");
+        // Four rides round the park, one down to the hall, one wrong, three rooms there and
+        // back, and the way out.
+        assert_eq!(rides, 4 + 1 + 1 + 6 + 1);
+        assert_eq!(changes, 2 * rides, "every ride changes the scene twice");
+        assert!(
+            !run.game.route().astray(),
+            "and the park keeps to its map again"
+        );
         (path, shots, run.warnings().to_vec())
     }
 
@@ -284,7 +392,8 @@ mod tests {
     /// exit, and the exit must not take the player.
     #[test]
     fn no_exit_opens_before_its_puzzle_is_solved() {
-        for zone in 0..crate::zones::ZONES.len() {
+        // (A room without a puzzle has nothing to open.)
+        for zone in 0..STOP_COUNT {
             let world = World::load(&LoadOptions {
                 quality: BakeQuality::Off,
                 cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -330,12 +439,12 @@ mod tests {
             );
         }
         // The route went through every puzzle on the way.
-        for zone in crate::zones::ZONES {
+        for zone in &crate::zones::ZONES[..STOP_COUNT] {
             let solved = format!("{}-puzzle-solved", zone.name);
             assert!(shots.contains(&solved), "{solved} missing: {shots:?}");
         }
         assert_eq!(shots.first().map(String::as_str), Some("observatory-title"));
-        assert_eq!(shots.last().map(String::as_str), Some("observatory-return"));
+        assert_eq!(shots.last().map(String::as_str), Some("greenhouse-return"));
         assert!(path.iter().all(|p| p.is_finite()));
 
         let (again, shots_again, _) = run();

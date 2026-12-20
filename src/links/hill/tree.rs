@@ -159,15 +159,17 @@ impl Grower<'_> {
             (Detail::Near, 1) => 5,
             _ => 3,
         };
-        tube(self.wood, &path, sides, self.kind, self.bark, 0.0);
+        // In the middle distance a limb carries the crown itself, section over section, and ends
+        // within the last of them.
+        let along: &[f32] = match (self.detail, self.habit.leader) {
+            (Detail::Mid, true) => &[0.6],
+            (Detail::Mid, false) => &[0.45, 0.8],
+            _ => &[],
+        };
+        let drawn = cut(&path, along.last().map_or(1.0, |last| last - 0.08));
+        tube(self.wood, &drawn, sides, self.kind, self.bark, 0.0);
         match self.detail {
-            // In the middle distance a limb carries the crown itself, section over section.
             Detail::Mid => {
-                let along: &[f32] = if self.habit.leader {
-                    &[0.6]
-                } else {
-                    &[0.45, 0.8]
-                };
                 for t in along {
                     let jitter = Vec3::new(self.spread(), self.spread() * 0.6, self.spread());
                     self.buds.push(Bud {
@@ -256,7 +258,10 @@ impl Grower<'_> {
             Detail::Mid => 6,
             Detail::Shrub => 5,
         };
-        tube(self.wood, &path, sides, self.kind, self.bark, 0.0);
+        // Its tip stays within the section of crown on top.
+        let tip = self.habit.leader && self.detail == Detail::Mid;
+        let drawn = cut(&path, if tip { 1.0 - 1.6 / h } else { 1.0 });
+        tube(self.wood, &drawn, sides, self.kind, self.bark, 0.0);
         // Fewer limbs carry a tall crown in the middle distance.
         let limbs = if self.habit.leader && self.detail == Detail::Mid {
             self.habit.limbs * 2 / 3
@@ -315,6 +320,25 @@ impl Grower<'_> {
             });
         }
     }
+}
+
+/// The first share `t` of the length of `path`, run out to a point; all of it as it is for `1.0`.
+fn cut(path: &[(Vec3, f32)], t: f32) -> Vec<(Vec3, f32)> {
+    let whole: f32 = path.windows(2).map(|w| w[0].0.distance(w[1].0)).sum();
+    let mut left = if t < 1.0 { whole * t } else { f32::MAX };
+    let mut out = Vec::with_capacity(path.len());
+    out.extend(path.first());
+    for pair in path.windows(2) {
+        let step = pair[0].0.distance(pair[1].0);
+        if step >= left {
+            let end = pair[0].0.lerp(pair[1].0, left / step.max(1e-4));
+            out.push((end, pair[1].1 * 0.3));
+            break;
+        }
+        left -= step;
+        out.push(pair[1]);
+    }
+    out
 }
 
 /// A tapering tube along `path` (points with radii), `sides` round.
@@ -428,6 +452,17 @@ pub(super) fn build(
         let out = from.normalize_or(Vec3::Y);
         (out * 0.85 + Vec3::Y * (0.75 * skin - 0.45)).normalize_or(Vec3::Y)
     };
+
+    if detail == Detail::Mid {
+        // Wood within the crown stands in its shade, which nothing else gives it out there.
+        for v in &mut wood.vertices {
+            let p = Vec3::from(v.pos);
+            let inside = 1.0 - ((p - centre) / extent).length();
+            let k = (inside * 4.0 + 0.6).clamp(0.0, 1.0);
+            let n = Vec3::from(v.normal).lerp(shade(p), k);
+            v.normal = n.normalize_or(Vec3::Y).to_array();
+        }
+    }
 
     let (mut boughs, mut sprays) = (empty(), empty());
     for bud in &buds {

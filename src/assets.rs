@@ -88,8 +88,8 @@ impl Assets {
         }
     }
 
-    /// Halves every texture over `max_texels` texels at load until it fits (see [`shrink`]);
-    /// `None` keeps them whole.
+    /// Halves every texture over `max_texels` texels at load until it fits (see [`shrink`], which
+    /// allows maps other than colour less); `None` keeps them whole.
     pub fn with_max_texels(mut self, max_texels: Option<u32>) -> Self {
         self.max_texels = max_texels;
         self
@@ -136,7 +136,7 @@ impl Assets {
             .with_filter(TextureFilter::Linear)
             .with_anisotropy(ANISOTROPY);
         Ok(match self.max_texels {
-            Some(budget) => shrink::to_budget(texture, budget),
+            Some(budget) => shrink::to_budget(texture, shrink::share(budget, kind)),
             None => (texture, 0),
         })
     }

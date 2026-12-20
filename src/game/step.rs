@@ -3,15 +3,20 @@
 
 use relic::prelude::*;
 
+use crate::goggles::Goggles;
 use crate::hud_state::Phase;
 use crate::input::Input;
-use crate::links::Rider;
+use crate::interact::Deed;
+use crate::interact::effects::Signals;
 use crate::links::seam::{End, RUN_ON};
+use crate::links::{LINKS, Rider};
 use crate::player::{self, Player};
 use crate::title;
+use crate::zones::GREENHOUSE;
 
+use super::ending::{self, Looker, Whereabouts};
 use super::eye::Eye;
-use super::{AISLE_SECONDS, DOOR_PACE, Event, FADE_IN_SECONDS, Game, Mode};
+use super::{AISLE_SECONDS, DOOR_PACE, Event, FADE_IN_SECONDS, Game, Mode, Stage};
 
 impl Game {
     /// Advances the game by `dt` seconds.
@@ -20,6 +25,94 @@ impl Game {
             return None;
         }
         self.time += dt;
+        self.goggles.step(dt);
+        let before = self.stage();
+        let event = self.advance(dt, input);
+        let now = self.stage();
+        if let (Stage::Zone(zone), Stage::Link(link)) = (before, now) {
+            // Out of sight of the room behind: it may change now.
+            self.play.left(zone, &self.world);
+            self.route.ridden(link, (self.time * 60.0) as u32);
+        }
+        let watching = match now {
+            Stage::Zone(zone) => zone,
+            Stage::Link(_) => usize::MAX,
+        };
+        if !matches!(self.mode, Mode::Walk { .. }) {
+            self.goggles.lose_picture();
+            self.play.coast(dt, watching, &self.world);
+        }
+        self.play.sense(dt, self.signals(), &self.world, watching);
+        self.end(dt, now);
+        self.tell(now);
+        event
+    }
+
+    /// Moves the end of the second lap on. `stage` is where the player is.
+    fn end(&mut self, dt: f32, stage: Stage) {
+        let at = match (self.route.home(), stage) {
+            (false, _) => Whereabouts::Elsewhere,
+            (true, Stage::Zone(GREENHOUSE)) if matches!(self.mode, Mode::Walk { .. }) => {
+                Whereabouts::Inside
+            }
+            _ => Whereabouts::Out,
+        };
+        let told = self.ending.step(
+            dt,
+            Looker {
+                at,
+                then: self.goggles.on(),
+                just_on: self.goggles == Goggles::On { since: 0.0 },
+                calm: ending::calm(self.player.eye(), self.player.look_dir()),
+            },
+        );
+        if told.fail {
+            self.goggles.lose_picture();
+        }
+        if told.farewell {
+            // More than the route asks for: what there was to see has been seen.
+            self.route.look(GREENHOUSE, 60.0);
+        }
+    }
+
+    /// Tells the HUD about the story and the goggles. `stage` is where the player is.
+    fn tell(&mut self, stage: Stage) {
+        let hud = self.play.hud_mut();
+        hud.viewer = self.goggles.viewer();
+        (hud.chapter, hud.depth) = self.route.chapter();
+        if let Stage::Zone(zone) = stage
+            && hud.phase == Phase::Playing
+            && let Some(line) = self.route.objective(zone)
+        {
+            hud.objective = line;
+        }
+        hud.quiet = self.ending.hushed();
+        hud.bare = matches!(self.ending, ending::Ending::Evening { .. });
+        if hud.quiet {
+            hud.objective = "";
+        }
+    }
+
+    /// What the rooms have to know of the story and the goggles.
+    fn signals(&self) -> Signals {
+        Signals {
+            then: self.goggles.shows_then(),
+            goggles: self.goggles.found(),
+            astray: self.route.astray(),
+            home: self.route.home(),
+            last_look: self.route.last_look(),
+            clue: self.route.clue(),
+        }
+    }
+
+    /// Brings every room to where the story stands, at once and before anything is drawn.
+    pub(super) fn settle(&mut self) {
+        self.play
+            .sense(0.0, self.signals(), &self.world, usize::MAX);
+    }
+
+    /// What the player does in `dt` seconds.
+    fn advance(&mut self, dt: f32, input: &Input) -> Option<Event> {
         if input.restart {
             self.restart();
         }
@@ -44,6 +137,14 @@ impl Game {
         if input.flashlight {
             self.flashlight_on = !self.flashlight_on;
         }
+        if let (true, Mode::Walk { zone }) = (input.goggles, self.mode) {
+            if self.play.in_passage(zone, self.player.feet) {
+                let hud = self.play.hud_mut();
+                hud.push_toast("Not while you are in the wall");
+            } else {
+                self.goggles.toggle();
+            }
+        }
         if !matches!(self.mode, Mode::Walk { .. }) {
             // Riding, or getting in or out: the HUD shows no prompt.
             let place = match self.mode {
@@ -57,7 +158,8 @@ impl Game {
         match self.mode {
             Mode::Walk { zone } => {
                 let loaded = self.world.zone(zone)?;
-                self.player.step(dt, input, &loaded.physics);
+                let body = self.play.body(input, zone, &self.world);
+                self.player.step(dt, &body, &loaded.physics);
                 if self.player.feet.y < -40.0 {
                     // Fell out of the world: back to the spawn.
                     self.player = Player::at(loaded.zone.spawn);
@@ -66,42 +168,55 @@ impl Game {
                 // Carrying, puzzles and the exit: the ride starts by walking into the open
                 // exit or by using it, once the zone's puzzle is solved. Whatever is carried
                 // is put down.
-                if self
+                match self
                     .play
-                    .walk(dt, input, zone, &self.player, &mut self.world)
+                    .walk(dt, input, zone, &self.player, &mut self.world)?
                 {
-                    self.mode = Mode::Enter {
-                        zone,
-                        t: 0.0,
-                        from: Eye::looking(
-                            self.player.eye(),
-                            self.player.look_dir(),
-                            Vec3::Y,
-                            player::FOV_Y,
-                        ),
-                        velocity: self.player.velocity,
-                    };
+                    Deed::Ride(exit) => {
+                        self.mode = Mode::Enter {
+                            zone,
+                            exit,
+                            link: self.route.leads(zone, exit)?,
+                            t: 0.0,
+                            from: Eye::looking(
+                                self.player.eye(),
+                                self.player.look_dir(),
+                                Vec3::Y,
+                                player::FOV_Y,
+                            ),
+                            velocity: self.player.velocity,
+                        };
+                    }
+                    Deed::Goggles => {
+                        // They come on by themselves the first time.
+                        self.goggles = Goggles::On { since: 0.0 };
+                        self.play.hud_mut().push_toast("They still work");
+                    }
                 }
                 None
             }
             Mode::Enter {
                 zone,
+                exit,
+                link,
                 t,
                 from,
                 velocity,
             } => {
                 let t = t + dt;
-                let (_, _, seconds) = self.entry(zone, &from)?;
+                let (_, _, seconds) = self.entry(zone, exit, link, &from)?;
                 if t < seconds {
                     self.mode = Mode::Enter {
                         zone,
+                        exit,
+                        link,
                         t,
                         from,
                         velocity,
                     };
                     return None;
                 }
-                let Some(link) = self.world.link(zone) else {
+                let Some(loaded) = self.world.link(link) else {
                     // Only this zone is loaded: start it again from its spawn.
                     let spawn = self.world.zone(zone)?.zone.spawn;
                     self.player = Player::at(spawn);
@@ -109,15 +224,16 @@ impl Game {
                     self.cut();
                     return Some(Event::ZoneCompleted(zone));
                 };
-                self.mode = if self.door_out(zone).is_some() {
-                    Mode::Settle { link: zone, t: 0.0 }
+                self.mode = if self.door_out(link).is_some() {
+                    Mode::Settle { link, t: 0.0 }
                 } else {
                     Mode::Ride {
-                        link: zone,
-                        rider: Rider::new(&link.link.ride),
+                        link,
+                        exit,
+                        rider: Rider::new(&loaded.link.ride),
                     }
                 };
-                Some(Event::RideStarted(zone))
+                Some(Event::RideStarted(link))
             }
             Mode::Settle { link, t } => {
                 let t = t + dt;
@@ -126,29 +242,35 @@ impl Game {
                 } else {
                     Mode::Ride {
                         link,
+                        exit: 0,
                         rider: Rider::new(&self.world.link(link)?.link.ride),
                     }
                 };
                 None
             }
-            Mode::Ride { link, mut rider } => {
+            Mode::Ride {
+                link,
+                exit,
+                mut rider,
+            } => {
                 let loaded = self.world.link(link)?;
                 let (rail, spec) = (&loaded.link.rail, &loaded.link.ride);
                 rider.step(dt, input, rail, spec);
-                let next = (link + 1) % self.zone_count();
+                let next = LINKS[link].to;
                 // A slide ends at the lip of its last tube; the rail runs on a little.
                 let arrived = match &loaded.ends.into {
                     End::Tube(_) => rider.s >= rail.length() - RUN_ON,
                     _ => rider.finished(rail),
                 };
                 if !arrived {
-                    self.mode = Mode::Ride { link, rider };
+                    self.mode = Mode::Ride { link, exit, rider };
                     return None;
                 }
                 if self.world.zone(next).is_none() {
                     // Only this link is loaded: ride it again.
                     self.mode = Mode::Ride {
                         link,
+                        exit,
                         rider: Rider::new(spec),
                     };
                     self.cut();
@@ -163,11 +285,13 @@ impl Game {
                         };
                         None
                     }
-                    End::Tube(end) => {
-                        let from = self.rider_eye(link, &rider)?.placed(&end.place);
-                        let velocity = end.place.direction(rail.tangent(rider.s)) * rider.speed;
+                    End::Tube(_) => {
+                        let place = self.place_in(link)?;
+                        let from = self.rider_eye(link, &rider)?.placed(&place);
+                        let velocity = place.direction(rail.tangent(rider.s)) * rider.speed;
                         self.mode = Mode::Alight {
                             zone: next,
+                            link,
                             t: 0.0,
                             from,
                             velocity,
@@ -188,11 +312,11 @@ impl Game {
                     self.mode = Mode::Rise { link, rider, t };
                     return None;
                 }
-                let zone = (link + 1) % self.zone_count();
                 let door = self.door_in(link)?;
                 let (at, forward) = door.zone_leaf.stand(player::EYE_HEIGHT, -1.0);
                 self.mode = Mode::Alight {
-                    zone,
+                    zone: LINKS[link].to,
+                    link,
                     t: 0.0,
                     from: Eye::looking(at, forward, Vec3::Y, player::FOV_Y),
                     velocity: forward * DOOR_PACE,
@@ -201,23 +325,28 @@ impl Game {
             }
             Mode::Alight {
                 zone,
+                link,
                 t,
                 from,
                 velocity,
             } => {
                 let t = t + dt;
-                let (_, seconds) = self.landing(zone, &from, velocity)?;
+                let (_, seconds) = self.landing(link, &from, velocity)?;
                 if t < seconds {
                     self.mode = Mode::Alight {
                         zone,
+                        link,
                         t,
                         from,
                         velocity,
                     };
                     return None;
                 }
-                self.player = Player::at(self.arrival(zone)?);
+                self.player = Player::at(self.arrival(link)?);
                 self.mode = Mode::Walk { zone };
+                if let Some(last) = self.came_by.get_mut(zone) {
+                    *last = Some(link);
+                }
                 Some(Event::Arrived(zone))
             }
         }

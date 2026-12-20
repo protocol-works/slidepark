@@ -70,7 +70,7 @@ pub fn title(prompt: &'static str, live: &HudLive, device: Device) -> El {
         )
 }
 
-const CONTROLS: [(&[&str], &str); 11] = [
+const CONTROLS: [(&[&str], &str); 12] = [
     (&["W", "A", "S", "D"], "Walk"),
     (&["SHIFT"], "Run"),
     (&["SPACE"], "Jump"),
@@ -78,6 +78,7 @@ const CONTROLS: [(&[&str], &str); 11] = [
     (&["Q"], "Put down"),
     (&["RIGHT CLICK"], "Throw"),
     (&["F"], "Torch"),
+    (&["V"], "Then and now, once found"),
     (&["H"], "Puzzle hints"),
     (&["M"], "Sound"),
     (&["F1"], "Render statistics"),
@@ -85,7 +86,7 @@ const CONTROLS: [(&[&str], &str); 11] = [
 ];
 
 /// The same list for a game controller (Xbox names), shown when it was used last.
-const PAD_CONTROLS: [(&[&str], &str); 11] = [
+const PAD_CONTROLS: [(&[&str], &str); 12] = [
     (&["LS"], "Walk, click to run"),
     (&["RS"], "Look"),
     (&["LT"], "Run"),
@@ -94,13 +95,14 @@ const PAD_CONTROLS: [(&[&str], &str); 11] = [
     (&["B"], "Put down"),
     (&["RT"], "Throw"),
     (&["X"], "Torch"),
+    (&["RB"], "Then and now, once found"),
     (&["D-PAD ↑"], "Puzzle hints"),
     (&["D-PAD ↓"], "Sound"),
     (&["VIEW"], "Render statistics"),
 ];
 
 /// The same list for a touchscreen.
-const TOUCH_CONTROLS: [(&[&str], &str); 7] = [
+const TOUCH_CONTROLS: [(&[&str], &str); 8] = [
     (&["LEFT THUMB"], "Walk, push past the ring to run"),
     (&["RIGHT THUMB"], "Drag to look"),
     (&["USE"], "Use, pick up, ride (hold to turn)"),
@@ -108,6 +110,7 @@ const TOUCH_CONTROLS: [(&[&str], &str); 7] = [
     (&["THROW"], "Throw"),
     (&["JUMP"], "Jump"),
     (&["TORCH"], "Torch"),
+    (&["THEN"], "Then and now, once found"),
 ];
 
 /// Quit, in the window. A browser tab cannot be closed by its page, so the web build has none.
@@ -239,19 +242,22 @@ pub fn pause<H: Host>(
         Device::Pad => &PAD_CONTROLS,
         Device::Touch => &TOUCH_CONTROLS,
     };
-    let controls = col().w(440.0).gap(6.0).children(list.iter().map(|(keys, what)| {
-        row()
-            .h(26.0)
-            .items_center()
-            .justify_between()
-            .gap(16.0)
-            .child(text(*what).font(body(14.0, 450.0)).color(cream(0.92)))
-            .child(
-                row()
-                    .gap(5.0)
-                    .children(keys.iter().map(|key| cap(key, device))),
-            )
-    }));
+    let controls = col()
+        .w(440.0)
+        .gap(6.0)
+        .children(list.iter().map(|(keys, what)| {
+            row()
+                .h(26.0)
+                .items_center()
+                .justify_between()
+                .gap(16.0)
+                .child(text(*what).font(body(14.0, 450.0)).color(cream(0.92)))
+                .child(
+                    row()
+                        .gap(5.0)
+                        .children(keys.iter().map(|key| cap(key, device))),
+                )
+        }));
     let compact = layout.compact;
     let button_h = if compact {
         32.0

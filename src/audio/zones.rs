@@ -3,14 +3,20 @@
 //! keyed by the zone's registry name and the puzzle's prompt verbs, so a zone that changes
 //! its puzzle falls back to generic sounds rather than breaking.
 
-use super::cue::{HILLSIDE_BED, Sound};
+use relic::prelude::Vec3;
+
+use super::cue::{HALL_BED, HILLSIDE_BED, Sound};
 use super::observe::PartKind;
 
-/// Where a puzzle sound comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Where a sound comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Anchor {
-    /// The part the player just used.
+    /// What the player just used, hit or landed on.
     Used,
+    /// All round: in the head.
+    Head,
+    /// A place in the zone.
+    At(Vec3),
     /// The zone's exit (slide mouth, shutter, gate).
     Exit,
     /// The fixture of the zone's last puzzle step.
@@ -30,14 +36,25 @@ pub struct Timed {
     pub anchor: Anchor,
     /// Linear gain.
     pub gain: f32,
+    /// Playback rate.
+    pub rate: f32,
 }
 
-const fn t(delay: f32, sound: Sound, anchor: Anchor, gain: f32) -> Timed {
+pub(super) const fn t(delay: f32, sound: Sound, anchor: Anchor, gain: f32) -> Timed {
     Timed {
         delay,
         sound,
         anchor,
         gain,
+        rate: 1.0,
+    }
+}
+
+impl Timed {
+    /// The same at `rate`.
+    pub(super) const fn at_rate(mut self, rate: f32) -> Self {
+        self.rate = rate;
+        self
     }
 }
 
@@ -61,6 +78,8 @@ pub enum Surface {
     Stone,
     /// Boards and carpet over boards.
     Wood,
+    /// Loose boards over a gap, which spring.
+    Boards,
     /// Shallow standing water.
     Water,
 }
@@ -70,7 +89,7 @@ impl Surface {
     pub fn step(self) -> Sound {
         match self {
             Surface::Stone => Sound::StepStone,
-            Surface::Wood => Sound::StepWood,
+            Surface::Wood | Surface::Boards => Sound::StepWood,
             Surface::Water => Sound::StepWater,
         }
     }
@@ -91,17 +110,34 @@ pub fn bed(zone: &str) -> usize {
         "greenhouse" => 1,
         "cinema" => 2,
         "depot" => 3,
+        "hall" => HALL_BED,
+        "whale" => 6,
+        "cistern" => 7,
+        "deep-end" => 8,
+        "sea" => 9,
         _ => HILLSIDE_BED,
     }
+}
+
+/// Whether `zone` is one of the rooms under the hill.
+pub fn under(zone: &str) -> bool {
+    bed(zone) >= HALL_BED
 }
 
 /// Height of the greenhouse's standing water above its floor (`WATER_Y` in the zone).
 const GREENHOUSE_WATER: f32 = 0.14;
 
-/// The floor of `zone` under feet at height `feet_y`.
-pub fn surface(zone: &str, feet_y: f32) -> Surface {
+/// The loose boards of the whale hall's deck, as two corners (`BOARDS_X`, `TOP` and `GAP` in its
+/// `deck`).
+const BOARDS: (Vec3, Vec3) = (Vec3::new(-13.5, 2.9, -2.1), Vec3::new(-12.5, 3.3, 0.6));
+
+/// The floor of `zone` under `feet`, at the hall's choice number `pick`.
+pub fn surface(zone: &str, pick: Option<usize>, feet: Vec3) -> Surface {
     match zone {
-        "greenhouse" if feet_y < GREENHOUSE_WATER - 0.02 => Surface::Water,
+        // At the second of its visits all of its floor is under a hand's breadth of water.
+        "hall" if pick == Some(1) => Surface::Water,
+        "greenhouse" if feet.y < GREENHOUSE_WATER - 0.02 => Surface::Water,
+        "whale" if feet.cmpge(BOARDS.0).all() && feet.cmple(BOARDS.1).all() => Surface::Boards,
         "cinema" => Surface::Wood,
         _ => Surface::Stone,
     }
@@ -112,6 +148,20 @@ pub fn step(zone: &str, verb: &str, kind: PartKind) -> &'static [Timed] {
     use Anchor::Used;
     const CLUNK: &[Timed] = &[t(0.0, Sound::SocketClunk, Used, 0.9)];
     const LEVER: &[Timed] = &[t(0.0, Sound::LeverClank, Used, 0.9)];
+    // A length of pipe swings up in its slings and knocks against the run after 1.25 s (`HOME` in
+    // its `fit`), where it hangs askew.
+    const HUNG: &[Timed] = &[
+        t(0.22, Sound::ImpactMetal, Used, 0.25).at_rate(0.8),
+        t(0.36, Sound::HoistChain, Used, 0.35).at_rate(1.6),
+        t(1.25, Sound::ImpactMetal, Used, 0.45).at_rate(0.85),
+    ];
+    // The last of its gap closes, the bolts take up, and one more drop falls.
+    const HOME: &[Timed] = &[
+        t(0.0, Sound::SocketClunk, Used, 0.95).at_rate(0.85),
+        t(0.14, Sound::ToyClick, Used, 0.55).at_rate(1.20),
+        t(0.30, Sound::ToyClick, Used, 0.60).at_rate(1.05),
+        t(1.70, Sound::Drip, Used, 0.45),
+    ];
     const TIMBER: &[Timed] = &[t(0.0, Sound::TimberLaid, Used, 1.0)];
     const FILM: &[Timed] = &[t(0.0, Sound::FilmCan, Used, 0.9)];
     const FUSE: &[Timed] = &[t(0.0, Sound::FuseSeat, Used, 1.0)];
@@ -126,6 +176,11 @@ pub fn step(zone: &str, verb: &str, kind: PartKind) -> &'static [Timed] {
         ("cinema", "Send up") => LEVER,
         ("depot", "Fit fuse in") => FUSE,
         ("depot", "Throw") => KNIFE,
+        ("cistern", "Fit the handwheel") => CLUNK,
+        // The wheels of all three squeal while they turn.
+        ("cistern", "Wind up") | ("deep-end" | "whale", "Open") => &[],
+        ("whale", "Draw home") => HOME,
+        ("whale", _) if matches!(kind, PartKind::Socket) => HUNG,
         _ => match kind {
             PartKind::Socket => CLUNK,
             PartKind::Fixture => LEVER,
@@ -158,13 +213,53 @@ pub fn solved(zone: &str) -> &'static [Timed] {
         t(0.3, Sound::PowerOn, Machine, 1.0),
         t(1.3, Sound::GateSlide, Exit, 0.8),
     ];
+    // The gate has come up with the winding and knocks against its stop.
+    const CISTERN: &[Timed] = &[t(0.0, Sound::BarrierCreak, Exit, 0.7)];
+    // The valve lets the water into the run. It knocks each length about as it comes to it (its
+    // `water` has the times), coughs, and comes out of the jets over the slide after 7.9 s; the
+    // gate swings aside (7.0 s, for 1.7 s) and the lamp over it catches.
+    const fn run(x: f32) -> Anchor {
+        Anchor::At(Vec3::new(x, 1.15, -11.48))
+    }
+    const WHALE: &[Timed] = &[
+        t(0.0, Sound::ValveOpen, Used, 1.0),
+        t(0.9, Sound::PipeKnock, run(9.0), 0.9),
+        t(1.35, Sound::PipeKnock, run(8.4), 0.6).at_rate(1.12),
+        t(1.7, Sound::WaterCough, run(7.8), 0.45).at_rate(1.4),
+        t(3.3, Sound::PipeKnock, run(4.0), 0.9).at_rate(0.94),
+        t(3.75, Sound::PipeKnock, run(3.4), 0.6).at_rate(1.06),
+        t(4.1, Sound::WaterCough, run(2.8), 0.45).at_rate(1.5),
+        t(5.7, Sound::PipeKnock, run(-1.3), 0.9),
+        t(6.15, Sound::PipeKnock, run(-1.9), 0.6).at_rate(1.15),
+        t(6.6, Sound::WaterCough, Exit, 0.8),
+        t(7.0, Sound::GateSlide, Exit, 0.7),
+        t(7.9, Sound::WaterStart, Exit, 0.9),
+        t(8.1, Sound::TubeCatch, Exit, 0.5),
+        // The gate stands open, against the wall.
+        t(8.7, Sound::ImpactMetal, Exit, 0.35).at_rate(1.15),
+    ];
+    // The pool runs out, which is heard for itself, and the gates over the slide open under the
+    // last of it (22.4 s, for 3.2 s).
+    const DEEP_END: &[Timed] = &[t(22.4, Sound::GrateDrag, Exit, 0.9)];
     const OTHER: &[Timed] = &[t(0.0, Sound::SocketClunk, Exit, 0.8)];
     match zone {
         "observatory" => OBSERVATORY,
         "greenhouse" => GREENHOUSE,
         "cinema" => CINEMA,
         "depot" => DEPOT,
+        "whale" => WHALE,
+        "cistern" => CISTERN,
+        "deep-end" => DEEP_END,
         _ => OTHER,
+    }
+}
+
+/// What the water of `zone` sounds like, running out: the Deep End's takes its time.
+pub fn drains(zone: &str) -> Sound {
+    if zone == "deep-end" {
+        Sound::PoolWhirl
+    } else {
+        Sound::PoolDrain
     }
 }
 
@@ -181,6 +276,7 @@ pub fn running(zone: &str) -> Option<Running> {
         "greenhouse" => Some(run(Sound::LoopWater, Anchor::Exit, 1.6, 0.8)),
         "cinema" => Some(run(Sound::LoopProjector, Anchor::Lamp, 3.8, 0.8)),
         "depot" => Some(run(Sound::LoopHum, Anchor::Machine, 0.8, 0.6)),
+        "whale" => Some(run(Sound::LoopWater, Anchor::Exit, 8.4, 0.7)),
         _ => None,
     }
 }
@@ -188,9 +284,23 @@ pub fn running(zone: &str) -> Option<Running> {
 /// The impact sound of a loose item, by its name.
 pub fn impact(item: &str) -> Sound {
     match item {
-        "handwheel" | "tin mug" | "film reel" | "oil can" => Sound::ImpactMetal,
-        "flume section" => Sound::ImpactWood,
-        "flowerpot" | "fuse" => Sound::ImpactCeramic,
+        "handwheel"
+        | "tin mug"
+        | "film reel"
+        | "oil can"
+        | "bucket"
+        | "iron weight"
+        | "lantern"
+        | "length of pipe"
+        | "wheel of the sluice" => Sound::ImpactMetal,
+        "flume section" | "offcut" | "decoy" => Sound::ImpactWood,
+        "paint tin" | "tin can" => Sound::ImpactTin,
+        "flowerpot" | "fuse" | "bottle" | "brick" => Sound::ImpactCeramic,
+        "beach ball" | "water polo ball" | "playball" => Sound::ImpactBall,
+        "rubber ring" | "rubber duck" | "kickboard" | "chair" | "lifebuoy" | "diving brick"
+        | "hard hat" | "cone" | "mop bucket" | "dive ring" | "dive stick" | "torpedo buoy" => {
+            Sound::ImpactPlastic
+        }
         _ => Sound::ImpactSoft,
     }
 }
@@ -206,7 +316,10 @@ mod tests {
         beds.dedup();
         assert_eq!(beds.len(), ZONES.len(), "a bed per zone");
         assert!(!beds.contains(&HILLSIDE_BED));
-        for zone in &ZONES {
+        let park = &ZONES[..crate::hud_state::STOP_COUNT];
+        assert!(park.iter().all(|z| !under(z.name)));
+        assert!(ZONES[park.len()..].iter().all(|z| under(z.name)));
+        for zone in park {
             assert!(!solved(zone.name).is_empty(), "{}", zone.name);
             assert!(running(zone.name).is_some(), "{}", zone.name);
         }
@@ -230,9 +343,13 @@ mod tests {
 
     #[test]
     fn the_greenhouse_floor_is_wet_below_the_waterline() {
-        assert_eq!(surface("greenhouse", 0.0), Surface::Water);
-        assert_eq!(surface("greenhouse", 0.4), Surface::Stone);
-        assert_eq!(surface("cinema", 0.0), Surface::Wood);
-        assert_eq!(surface("depot", 0.0).step(), Sound::StepStone);
+        assert_eq!(surface("greenhouse", None, Vec3::ZERO), Surface::Water);
+        assert_eq!(surface("greenhouse", None, Vec3::Y * 0.4), Surface::Stone);
+        assert_eq!(surface("cinema", None, Vec3::ZERO), Surface::Wood);
+        assert_eq!(surface("depot", None, Vec3::ZERO).step(), Sound::StepStone);
+        // The boards over the gap in the deck, and the floor under them.
+        let boards = Vec3::new(-13.0, 3.12, -0.75);
+        assert_eq!(surface("whale", None, boards), Surface::Boards);
+        assert_eq!(surface("whale", None, boards.with_y(0.0)), Surface::Stone);
     }
 }

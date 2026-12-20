@@ -24,6 +24,7 @@ use relic::prelude::*;
 
 use crate::assets::TexKind;
 use crate::assets::detail::{Grain, Surface};
+use crate::interact::things::Stuff;
 use crate::look;
 use crate::script::Step;
 use crate::zone::{
@@ -233,6 +234,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     scene.environment_intensity = 0.02;
 
     let mats = materials(ctx, &mut scene)?;
+    let stuff = Stuff::new(ctx, &mut scene);
+    let grime = ctx.material(&mut scene, "plastic", 1.6)?;
     let mut set = Set {
         ctx,
         scene,
@@ -295,6 +298,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         2.4,
     ));
 
+    // Only the goggles show it.
+    let signs = set
+        .ctx
+        .texture(&mut set.scene, "paint_new.png", TexKind::Color)?;
     let Set {
         scene,
         colliders,
@@ -312,14 +319,26 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut zone = Zone::new(scene, spawn, exit);
     zone.colliders = colliders;
     zone.baked = baked;
-    zone.puzzle = Some(puzzle::plan(mats, scope.pivot, spawn, spawn_look));
+    zone.puzzle = Some(puzzle::plan(
+        mats,
+        scope.pivot,
+        spawn,
+        spawn_look,
+        puzzle::Extras {
+            stuff,
+            desk: desk.clear,
+            signs,
+            grime,
+        },
+    ));
+    zone.revisit = Some(puzzle::second_lap);
     zone.animate = Some(Box::new(move |scene: &mut Scene, time: f32| {
         for animate in &mut animators {
             animate(scene, time);
         }
     }));
 
-    let mouth = zone.exit.mouth;
+    let mouth = exit.mouth;
     let eye = Vec3::Y * 1.62;
     let side_on = Vec3::new(-1.3, 0.0, -3.4);
     let scope_view = scope.pivot + Vec3::new(1.2, 0.0, 0.6);
@@ -387,7 +406,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(before_mouth),
         Step::LookAt(mouth_view),
         Step::Shot("slide-mouth"),
-        Step::WalkTo(zone.exit.trigger_center),
+        Step::WalkTo(exit.trigger_center),
     ];
     Ok(zone)
 }

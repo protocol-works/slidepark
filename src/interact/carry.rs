@@ -11,16 +11,22 @@ use relic::physics::{PhysicsWorld, SpringVec3};
 use relic::prelude::*;
 
 use super::spec::Pose3;
+use super::wheel::Rim;
 use crate::zone::yaw_forward;
 
 /// How far the reticle reaches, in metres.
 pub const REACH: f32 = 2.2;
 /// How far in front of the eye a carried item floats.
-const HOLD_DISTANCE: f32 = 0.92;
+const HOLD_DISTANCE: f32 = 0.98;
 /// Where it floats relative to the view centre: to the right and below, like a hand, which
 /// also keeps the reticle clear for aiming at the place the item goes.
-const HOLD_RIGHT: f32 = 0.2;
-const HOLD_DOWN: f32 = 0.26;
+const HOLD_RIGHT: f32 = 0.36;
+const HOLD_DOWN: f32 = 0.38;
+/// Things with a [`sweep_radius`] over this are held further out and lower, by so many metres per
+/// metre, so that a ball or a chair does not stand in the player's way.
+const HANDY: f32 = 0.14;
+const HOLD_OUT: f32 = 2.2;
+const HOLD_LOWER: f32 = 0.9;
 /// Stiffness of the hold spring (critically damped: about 0.3 s to settle, no overshoot).
 const STIFFNESS: f32 = 320.0;
 /// Share of the player's own movement the item follows at once; the rest is spring lag.
@@ -53,19 +59,32 @@ pub struct Grip {
     rotation: Quat,
 }
 
+/// Something fixed that the hands can be on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handle {
+    /// A fixture, by index.
+    Fixture(usize),
+    /// A toy, by index.
+    Toy(usize),
+}
+
 /// What the player's hands are doing.
 #[derive(Clone, Copy, Debug, Default)]
 pub enum Hands {
     /// Nothing.
     #[default]
     Empty,
-    /// Holding the interact key on a fixture.
+    /// Holding the interact key on something fixed: pressing it, or with a hand on its rim.
     Using {
-        /// Index of the fixture.
-        fixture: usize,
-        /// Seconds held so far.
-        held: f32,
+        /// What it is.
+        what: Handle,
+        /// The hand, if it is a wheel.
+        rim: Rim,
+        /// How far it has been turned since the hand took hold, radians, either way.
+        turned: f32,
     },
+    /// The work is done and the key still down: what moved the hand does not turn the head yet.
+    Spent,
     /// Carrying an item.
     Carrying {
         /// Index of the item.
@@ -83,6 +102,14 @@ impl Hands {
             _ => None,
         }
     }
+
+    /// The fixed thing they are on, if any.
+    pub fn on(&self) -> Option<Handle> {
+        match self {
+            Self::Using { what, .. } => Some(*what),
+            _ => None,
+        }
+    }
 }
 
 /// The radius of the sphere that stands in for an item with half extents `half` when it is
@@ -91,14 +118,16 @@ pub fn sweep_radius(half: Vec3) -> f32 {
     half.max_element().clamp(0.06, MAX_SWEEP_RADIUS)
 }
 
-/// The point a carried item is drawn towards.
-fn anchor(view: &HoldView) -> Vec3 {
+/// The point a carried item of this [`sweep_radius`] is drawn towards.
+fn anchor(view: &HoldView, radius: f32) -> Vec3 {
     // Looking straight down or up would put the item in the player's feet or overhead.
     let pitch = view.dir.y.clamp(-1.0, 1.0).asin().clamp(-0.7, 0.9);
     let flat = yaw_forward(view.yaw);
     let right = Vec3::new(-flat.z, 0.0, flat.x);
     let aim = flat * pitch.cos() + Vec3::Y * pitch.sin();
-    view.eye + aim * HOLD_DISTANCE + right * HOLD_RIGHT - Vec3::Y * HOLD_DOWN
+    let bulk = (radius - HANDY).max(0.0);
+    view.eye + aim * (HOLD_DISTANCE + bulk * HOLD_OUT) + right * HOLD_RIGHT
+        - Vec3::Y * (HOLD_DOWN + bulk * HOLD_LOWER)
 }
 
 /// `to`, or the nearest point to it a sphere of `radius` can reach from `from` without
@@ -145,7 +174,7 @@ impl Grip {
     ) {
         // The sweep starts at the chest side of the eye, so a low item is not cut off by the
         // sphere scraping the player's own sight line along a table edge.
-        let (target, _) = reachable(world, view.eye, anchor(view), radius);
+        let (target, _) = reachable(world, view.eye, anchor(view, radius), radius);
         self.spring.set_target(target);
         self.spring.value += view.velocity * (dt * FOLLOW);
         self.spring.step(dt);
@@ -218,7 +247,7 @@ mod tests {
         let mut settled_at = None;
         let mut last = grip.pose().position;
         let mut overshoot = 0.0_f32;
-        let rest = anchor(&v);
+        let rest = anchor(&v, 0.15);
         for tick in 0..180 {
             grip.step(DT, &v, 0.15, Quat::IDENTITY, &world);
             let p = grip.pose().position;
@@ -291,7 +320,7 @@ mod tests {
             let v = view(eye, 0.0, 0.0, Vec3::NEG_Z * 2.8);
             grip.step(DT, &v, 0.15, Quat::IDENTITY, &world);
             if tick > 30 {
-                worst = worst.max((grip.pose().position - anchor(&v)).length());
+                worst = worst.max((grip.pose().position - anchor(&v, 0.15)).length());
             }
         }
         assert!(worst > 0.02, "no lag at all: {worst}");

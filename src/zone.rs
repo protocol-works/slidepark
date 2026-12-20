@@ -15,6 +15,7 @@ use std::sync::Arc;
 use relic::prelude::*;
 
 use crate::assets::Assets;
+use crate::route::Clue;
 use crate::script::Step;
 
 /// Error type of every build function.
@@ -158,6 +159,9 @@ pub struct Chute {
     /// Bend of the hidden length beyond the set in radians: positive turns to the rider's
     /// right. Point it away from the room and from anything that shows through a window.
     pub turn: f32,
+    /// Whether someone on the way in sees nothing of the room but through the lip. What does not
+    /// show there is then left out of the picture until the rider is at the end of the tube.
+    pub closed: bool,
 }
 
 impl Chute {
@@ -167,12 +171,19 @@ impl Chute {
             path,
             radius: 0.85,
             turn: 2.0,
+            closed: false,
         }
     }
 
     /// Sets the inner radius of the modelled tube.
     pub fn with_radius(mut self, radius: f32) -> Self {
         self.radius = radius;
+        self
+    }
+
+    /// Says that the tube has no window or gap: see [`Self::closed`].
+    pub fn without_windows(mut self) -> Self {
+        self.closed = true;
         self
     }
 
@@ -413,6 +424,15 @@ impl BakeSpec {
     }
 }
 
+/// What a script for the second lap has to know.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Visit {
+    /// What the Landing Hall shows.
+    pub clue: Option<Clue>,
+    /// The way out to take.
+    pub take: usize,
+}
+
 /// Per-frame hook for things that move (water, flickering lamps, swinging doors).
 ///
 /// Called once per rendered frame with the scene and the game time in seconds. It must not
@@ -430,11 +450,13 @@ pub struct Zone {
     pub spawn: Pose,
     /// Where the player lands when a ride ends in this zone.
     pub arrival: Pose,
-    /// The slide mouth that leaves this zone.
-    pub exit: Exit,
-    /// How the ride that leaves joins the zone: the bore behind the mouth, or the tram's door.
-    /// `None` derives it from [`Self::exit`]: a straight bore along the exit direction.
-    pub way_out: Option<Gate>,
+    /// The slide mouths that leave this zone. Most zones have one; [`crate::route`] says where
+    /// each leads.
+    pub exits: Vec<Exit>,
+    /// How the ride that leaves by each of [`Self::exits`] joins the zone: the bore behind the
+    /// mouth, or the tram's door. One that is missing is derived from its exit: a straight bore
+    /// along the exit direction.
+    pub ways_out: Vec<Gate>,
     /// How the ride that arrives joins the zone: the tube it comes down, or a door.
     /// `None` derives it from [`Self::arrival`]: a short tube that ends just behind it.
     pub way_in: Option<Gate>,
@@ -442,6 +464,8 @@ pub struct Zone {
     pub shots: Vec<Shot>,
     /// Post-processing for this zone. Start from [`crate::look::base`].
     pub post: PostProcessConfig,
+    /// How much further the goggles' camera is turned up here: more than `1.0` in a dark room.
+    pub then_gain: f32,
     /// Lights that exist only in the bake.
     pub baked: BakedLights,
     /// Bake settings.
@@ -449,6 +473,9 @@ pub struct Zone {
     /// The scripted walk through this zone for `--playthrough`: from [`Self::arrival`] (or
     /// [`Self::spawn`] for the first zone) to the exit trigger, with `Step::Shot` marks.
     pub script: Vec<Step>,
+    /// The scripted walk of a visit on the second lap, in place of the puzzle's solution and
+    /// [`Self::script`], for a zone that is different then.
+    pub revisit: Option<fn(&Visit) -> Vec<Step>>,
     /// Optional per-frame animation hook.
     pub animate: Option<Animator>,
     /// Builds the zone's interactive things once its light is baked (see `src/interact.rs`).
@@ -465,14 +492,16 @@ impl Zone {
             colliders: Vec::new(),
             spawn,
             arrival: spawn,
-            exit,
-            way_out: None,
+            exits: vec![exit],
+            ways_out: Vec::new(),
             way_in: None,
             shots: Vec::new(),
             post: crate::look::base(),
+            then_gain: 1.0,
             baked: BakedLights::default(),
             bake: BakeSpec::default(),
             script: Vec::new(),
+            revisit: None,
             animate: None,
             puzzle: None,
             gameplay: crate::interact::Gameplay::default(),

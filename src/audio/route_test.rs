@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use super::cue::{LOOPS, Sound};
 use super::director::Director;
-use super::observe::snapshot;
+use super::observe::{MAX_ITEMS, snapshot};
 use crate::app::playthrough::{Playthrough, Route};
 use crate::bake::BakeQuality;
 use crate::world::{LoadOptions, World};
@@ -21,18 +21,30 @@ fn the_full_route_cues_every_moment_once_and_nothing_every_frame() {
         ..LoadOptions::default()
     })
     .expect("every zone and link builds");
+    for (index, zone) in crate::zones::ZONES.iter().enumerate() {
+        let items = world.zone(index).map_or(0, |z| z.zone.gameplay.items.len());
+        assert!(
+            items <= MAX_ITEMS,
+            "{items} things in {}, some unheard",
+            zone.name
+        );
+    }
     let mut run = Playthrough::new(world, Route::Full).expect("starts");
     let mut director = Director::default();
     let mut counts: HashMap<Sound, usize> = HashMap::new();
     let mut loudest = [0.0_f32; LOOPS.len()];
-    let mut busiest = 0;
+    let mut busiest: (usize, Vec<Sound>, &str) = (0, Vec::new(), "");
     let mut frames = 0;
     loop {
         let tick = run.advance().expect("the route does not get stuck");
         // As the window does: the frame is prepared (items written into the scene), then heard.
         run.game.prepare_frame();
-        let mix = director.step(&snapshot(&run.game));
-        busiest = busiest.max(mix.cues.len());
+        let snap = snapshot(&run.game);
+        let mix = director.step(&snap);
+        if mix.cues.len() > busiest.1.len() {
+            let sounds = mix.cues.iter().map(|cue| cue.sound).collect();
+            busiest = (frames, sounds, snap.zone_name);
+        }
         for cue in &mix.cues {
             *counts.entry(cue.sound).or_default() += 1;
         }
@@ -44,39 +56,84 @@ fn the_full_route_cues_every_moment_once_and_nothing_every_frame() {
             break;
         }
     }
-    println!("{frames} frames, busiest {busiest}: {counts:?}");
+    println!("{frames} frames, busiest {busiest:?}: {counts:?}");
     let n = |s: Sound| counts.get(&s).copied().unwrap_or(0);
     // The title and the start.
     assert_eq!(n(Sound::TitleSting), 1, "{counts:?}");
     assert_eq!(n(Sound::TitleWhoosh), 1, "{counts:?}");
-    // Each puzzle's own sounds, once each (the greenhouse lays two flume sections).
-    for sound in [
-        Sound::SocketClunk,
-        Sound::ValveOpen,
-        Sound::BarrierCreak,
-        Sound::WaterStart,
-        Sound::ChainSwing,
-        Sound::FilmCan,
-        Sound::HoistChain,
-        Sound::ProjectorStart,
-        Sound::ShutterUp,
-        Sound::FuseSeat,
-        Sound::KnifeSwitch,
-        Sound::PowerOn,
-        Sound::GateSlide,
+    // Each puzzle's own sounds, as often as the route makes them.
+    for (sound, times) in [
+        // The wheels of the observatory, the cistern and the Deep End's sluice, and the whale hall's
+        // three pipes.
+        (Sound::SocketClunk, 6),
+        // The observatory's, again when the goggles are found, and the whale hall's.
+        (Sound::ValveOpen, 3),
+        // The observatory's barrier both times, the cistern's gate, the whale hall's ladder, the
+        // whale's pallet as she lies down and as she goes, the taps of the hall and the Deep End,
+        // the boards jumped on and the hall's tenth slide.
+        (Sound::BarrierCreak, 10),
+        // The greenhouse's flume and the whale hall's slide, the hatch on the way back from the
+        // Cistern and its gate, and twice what runs off the greenhouse behind the sea.
+        // Once more when the greenhouse's slide opens again after the goodbye, and so its chain.
+        (Sound::WaterStart, 7),
+        // The greenhouse's chain, the hall's sign and its tenth slide, a lamp in the whale hall,
+        // the whale's straps, twice, and the lamp on the slide back from there, twice.
+        (Sound::ChainSwing, 9),
+        (Sound::FilmCan, 1),
+        // The cinema's hoist, the whale hall's mixer and the hoists over its three pipes.
+        (Sound::HoistChain, 5),
+        (Sound::ProjectorStart, 1),
+        (Sound::ShutterUp, 1),
+        (Sound::FuseSeat, 1),
+        // The depot's, the one for the cistern's far lamps and the hall's light switch.
+        (Sound::KnifeSwitch, 3),
+        (Sound::PowerOn, 1),
+        // The depot's gate and the whale hall's; the Deep End's is dragged.
+        (Sound::GateSlide, 2),
+        // The greenhouse lays two flume sections.
+        (Sound::TimberLaid, 2),
+        // The greenhouse's sluice and the cinema's hoist.
+        (Sound::LeverClank, 2),
+        // The cistern's water coming down and going up again, and the sea over the greenhouse,
+        // which takes two; then the Deep End's pool.
+        (Sound::PoolDrain, 4),
+        (Sound::PoolWhirl, 1),
+        (Sound::GrateDrag, 1),
     ] {
-        assert_eq!(n(sound), 1, "{sound:?}: {counts:?}");
+        assert_eq!(n(sound), times, "{sound:?}: {counts:?}");
     }
-    assert_eq!(n(Sound::TimberLaid), 2, "{counts:?}");
-    assert_eq!(
-        n(Sound::LeverClank),
-        2,
-        "greenhouse sluice and cinema hoist: {counts:?}"
-    );
+    // What answers under the hill: each is heard somewhere on the way.
+    for sound in [
+        Sound::WetSlap,
+        Sound::StepBare,
+        Sound::Drip,
+        Sound::Slosh,
+        Sound::TubeCatch,
+        Sound::ImpactTin,
+        Sound::LadderOver,
+        Sound::PipeKnock,
+        Sound::WaterCough,
+        Sound::GlassClink,
+        Sound::PaperWhirl,
+        Sound::BellToll,
+        Sound::DuckSqueak,
+        Sound::BoardTwang,
+        Sound::Flakes,
+        Sound::LockerSlosh,
+        Sound::BucketTip,
+        Sound::IronGroan,
+        Sound::WashPast,
+        Sound::WhaleLook,
+        Sound::GlassBrush,
+        Sound::PoolWhistle,
+    ] {
+        assert!(n(sound) > 0, "{sound:?} is never heard: {counts:?}");
+    }
     // Carrying the puzzle pieces.
     assert!(n(Sound::Pickup) >= 4, "{counts:?}");
-    // Three slides end in their pools; the tram's door shuts and opens, its bell rings.
-    assert_eq!(n(Sound::RideSplash), 3, "{counts:?}");
+    // Three slides round the park and nine under the hill end in their pools; the tram's door
+    // shuts and opens, its bell rings.
+    assert_eq!(n(Sound::RideSplash), 12, "{counts:?}");
     assert_eq!(n(Sound::TramDoor), 2, "{counts:?}");
     assert_eq!(n(Sound::TramBell), 1, "{counts:?}");
     // Footsteps on every kind of floor the route crosses, at a walking pace.
@@ -97,5 +154,5 @@ fn the_full_route_cues_every_moment_once_and_nothing_every_frame() {
         }
     }
     // A handful of cues in the busiest frame, never a flood.
-    assert!(busiest <= 4, "{busiest} cues in one frame");
+    assert!(busiest.1.len() <= 4, "too many in one frame: {busiest:?}");
 }

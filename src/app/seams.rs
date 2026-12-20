@@ -86,10 +86,10 @@ pub struct Seam {
 
 /// Plays `ride` from its first room to its second and returns the tick at which each change
 /// of scene happened and the number of ticks played.
-fn rehearse(game: &mut Game, ride: usize, zones: usize) -> BuildResult<(Vec<usize>, usize)> {
+fn rehearse(game: &mut Game, ride: usize) -> BuildResult<(Vec<usize>, usize)> {
     let mut changes = Vec::new();
     let mut stage = game.stage();
-    let arrival = (ride + 1) % zones;
+    let arrival = LINKS[ride].to;
     let mut done = None;
     for tick in 0..LIMIT {
         let event = game.step(TICK, &Input::default());
@@ -115,10 +115,9 @@ fn capture_ride(
     headless: &mut Headless,
     out: Option<&Path>,
 ) -> BuildResult<(World, Vec<Seam>)> {
-    let zones = world.zones.len().max(1);
     let name = LINKS[ride].name;
     let mut game = Game::start_at_exit(world, ride).ok_or("the ride's first zone is not loaded")?;
-    let (changes, ticks) = rehearse(&mut game, ride, zones)?;
+    let (changes, ticks) = rehearse(&mut game, ride)?;
     let mut game = Game::start_at_exit(game.into_world(), ride).ok_or("the zone is gone")?;
     let aspect = headless.aspect();
 
@@ -248,8 +247,11 @@ pub fn measure(
 mod tests {
     use super::*;
     use crate::bake::BakeQuality;
+    use crate::game::Stage;
     use crate::quality::{QualityPreset, TemporalAa};
     use crate::world::LoadOptions;
+    use crate::zones::ZONES;
+    use relic::prelude::*;
 
     #[test]
     fn the_difference_of_a_picture_with_itself_is_nothing() {
@@ -260,6 +262,66 @@ mod tests {
         let d = difference(&a, &b);
         assert_eq!(d.max, 20);
         assert!((d.mean - 20.0 / 6.0).abs() < 1e-4 && (d.changed - 0.5).abs() < 1e-6);
+    }
+
+    /// What a rider may pass through or close by on the way into a room: water and light, the
+    /// slide's own tube, and the curtains the cinema's slide comes out of.
+    const PASSES: [&str; 9] = [
+        "water", "splash", "mist", "ripple", "drip", "shaft", "tube", "slide", "curtains",
+    ];
+
+    /// Nothing stands in front of a slide's mouth where the rider comes out, not even a thin pole.
+    #[test]
+    fn nothing_stands_in_the_riders_way() {
+        let mut world = World::load(&LoadOptions {
+            quality: BakeQuality::Off,
+            cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+            only_zone: None,
+            only_link: None,
+            ..LoadOptions::default()
+        })
+        .expect("every zone and link builds");
+        let mut met = std::collections::BTreeSet::new();
+        for (ride, def) in LINKS
+            .iter()
+            .enumerate()
+            .filter(|(_, def)| def.name.starts_with("slide"))
+        {
+            let mut game = Game::start_at_exit(world, ride).expect("the ride's zones are loaded");
+            let eye = |game: &Game| game.view(16.0 / 9.0).expect("a view").camera.eye;
+            let mut before = (game.stage(), eye(&game));
+            let mut caster = None;
+            for _ in 0..LIMIT {
+                let event = game.step(TICK, &Input::default());
+                let now = (game.stage(), eye(&game));
+                if now.0 == Stage::Zone(def.to) && now.0 == before.0 {
+                    let scene = &game.world.zone(def.to).expect("loaded").zone.scene;
+                    let caster = caster.get_or_insert_with(|| scene.raycaster());
+                    let way = now.1 - before.1;
+                    let across = way.cross(Vec3::Y).normalize_or(Vec3::X);
+                    // Closer together than a pole is thick, one fan upright and one level.
+                    let fan = (-9..=9).map(|k| 0.03 * k as f32);
+                    for off in fan.flat_map(|d| [Vec3::Y * d, across * d]) {
+                        let Some(hit) = caster.cast(&Ray::new(before.1 + off, way)) else {
+                            continue;
+                        };
+                        let name = scene.graph().node(hit.tag).map(|n| n.name.clone());
+                        let name = name.unwrap_or_default();
+                        if hit.distance < way.length() && !PASSES.iter().any(|p| name.contains(p)) {
+                            met.insert(format!("{}: '{name}' in {}", def.name, ZONES[def.to].name));
+                        }
+                    }
+                } else {
+                    caster = None;
+                }
+                before = now;
+                if matches!(event, Some(Event::Arrived(_))) {
+                    break;
+                }
+            }
+            world = game.into_world();
+        }
+        assert!(met.is_empty(), "{met:#?}");
     }
 
     /// Largest mean difference, in 8-bit levels, allowed between the two scenes of a change
@@ -273,6 +335,7 @@ mod tests {
     /// (TAA) and with TAA off. Needs a GPU; skipped without one.
     #[test]
     fn every_change_of_scene_shows_the_same_picture() {
+        let mut seen = Vec::new();
         for temporal in [TemporalAa::default(), TemporalAa::Off] {
             let rendering = Rendering::of(QualityPreset::High, temporal);
             if Headless::new(8, 8, rendering).is_err() {
@@ -290,23 +353,26 @@ mod tests {
             let rides: Vec<usize> = (0..LINKS.len()).collect();
             let seams =
                 measure(world, &rides, None, (480, 270), rendering).expect("every ride arrives");
-            assert_eq!(seams.len(), 8, "{seams:?}");
+            assert_eq!(seams.len(), LINKS.len() * 2, "{seams:?}");
             for seam in &seams {
                 let same = seam
                     .same_instant
                     .unwrap_or_else(|| panic!("{}: the two scenes were not compared", seam.name));
-                assert!(
-                    same.mean < SAME_MEAN && same.changed < SAME_CHANGED,
-                    "{} ({temporal:?}): the two scenes differ at the change: {same:?}",
-                    seam.name
-                );
+                if same.mean >= SAME_MEAN || same.changed >= SAME_CHANGED {
+                    seen.push(format!(
+                        "{} ({temporal:?}): the two scenes differ at the change: {same:?}",
+                        seam.name
+                    ));
+                }
                 // The change of scene is no more of a jump than the frames around it.
-                assert!(
-                    seam.across.mean < seam.before.mean * 2.0 + 1.0,
-                    "{} ({temporal:?}): the picture jumps at the change: {seam:?}",
-                    seam.name
-                );
+                if seam.across.mean >= seam.before.mean * 2.0 + 1.0 {
+                    seen.push(format!(
+                        "{} ({temporal:?}): the picture jumps at the change: {seam:?}",
+                        seam.name
+                    ));
+                }
             }
         }
+        assert!(seen.is_empty(), "{}", seen.join("\n"));
     }
 }
