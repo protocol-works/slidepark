@@ -1,0 +1,210 @@
+//! Direct VR hand interaction hooks on [`Play`].
+//!
+//! Desktop and scripted runs use [`Play::walk`] exclusively. A VR runtime enables
+//! [`Play::enable_vr_mode`] and drives per-hand picking, carrying, socket placement, fixture
+//! operation, and outlines through these methods while letting [`Play::walk`] keep stepping
+//! rigid-body physics, puzzle effects, exit triggers, and HUD/audio state.
+
+use relic::prelude::*;
+
+use super::runtime::{ItemState, Place};
+use super::spec::{Pose3, Trigger};
+use super::Play;
+use crate::puzzle::Outcome;
+use crate::world::World;
+
+impl Play {
+    /// Enables VR hand-driven highlights and fixture progress overrides. Desktop and scripted
+    /// sessions never call this and keep gaze-driven highlighting unchanged.
+    pub fn enable_vr_mode(&mut self) {
+        self.vr_mode = true;
+    }
+
+    /// Returns the runtime item states for `zone`, if loaded.
+    pub fn vr_items(&self, zone: usize) -> Option<&[ItemState]> {
+        self.zones
+            .get(zone)
+            .and_then(Option::as_ref)
+            .map(|rt| rt.items.as_slice())
+    }
+
+    /// Whether item `index` in `zone` is currently loose in the world.
+    pub fn vr_item_is_loose(&self, zone: usize, index: usize) -> bool {
+        self.vr_items(zone)
+            .and_then(|items| items.get(index))
+            .is_some_and(|s| matches!(s.place, Place::Loose(_)))
+    }
+
+    /// Whether puzzle `step` of `zone` is already completed.
+    pub fn vr_is_step_done(&self, zone: usize, step: usize) -> bool {
+        self.session.puzzle(zone).is_done(step)
+    }
+
+    /// Why `step` in `zone` is currently blocked, or `None` if available (or already done).
+    pub fn vr_step_blocked(
+        &self,
+        zone: usize,
+        world: &World,
+        step: usize,
+    ) -> Option<&'static str> {
+        let gameplay = &world.zone(zone)?.zone.gameplay;
+        self.session.puzzle(zone).blocked(&gameplay.puzzle, step)
+    }
+
+    /// Whether `zone`'s exit(s) are unlocked and ready to ride.
+    pub fn vr_can_ride(&self, zone: usize, world: &World) -> bool {
+        let Some(loaded) = world.zone(zone) else {
+            return false;
+        };
+        let opening = self
+            .zones
+            .get(zone)
+            .and_then(Option::as_ref)
+            .is_some_and(|rt| rt.opening());
+        self.session.can_ride(zone, &loaded.zone.gameplay.puzzle)
+            && self.bar(&loaded.zone.gameplay).is_none()
+            && !opening
+    }
+
+    /// Takes loose `item` in `zone` out of rigid-body simulation into a VR hand.
+    pub fn vr_pick_up(&mut self, zone: usize, item: usize) -> Option<Pose3> {
+        let runtime = self.zones.get_mut(zone)?.as_mut()?;
+        runtime.pick_up(item)
+    }
+
+    /// Updates the world-space pose of a VR-held `item` in `zone`.
+    pub fn vr_set_held_pose(&mut self, zone: usize, item: usize, pose: Pose3) {
+        if let Some(state) = self
+            .zones
+            .get_mut(zone)
+            .and_then(Option::as_mut)
+            .and_then(|rt| rt.items.get_mut(item))
+            && matches!(state.place, Place::Held)
+        {
+            state.pose = pose;
+        }
+    }
+
+    /// Releases a VR-held `item` in `zone` back into rigid-body physics with tracked velocity.
+    pub fn vr_release(
+        &mut self,
+        zone: usize,
+        world: &World,
+        item: usize,
+        pose: Pose3,
+        linear: Vec3,
+        angular: Vec3,
+    ) {
+        let (Some(loaded), Some(runtime)) = (
+            world.zone(zone),
+            self.zones.get_mut(zone).and_then(Option::as_mut),
+        ) else {
+            return;
+        };
+        runtime.release(&loaded.zone.gameplay, item, pose, linear, angular);
+    }
+
+    /// Places VR-held `item` into `socket` in `zone` if accepted and unblocked. Returns `true`
+    /// when the item was seated and its puzzle step completed.
+    pub fn vr_place(
+        &mut self,
+        zone: usize,
+        world: &mut World,
+        item: usize,
+        socket: usize,
+    ) -> bool {
+        let Some(loaded) = world.zones.get_mut(zone).and_then(Option::as_mut) else {
+            return false;
+        };
+        let gameplay = &loaded.zone.gameplay;
+        let Some(def) = gameplay.sockets.get(socket) else {
+            return false;
+        };
+        let puzzle = self.session.puzzle(zone);
+        if !def.accepts.contains(&item)
+            || puzzle.is_done(def.step)
+            || puzzle.blocked(&gameplay.puzzle, def.step).is_some()
+        {
+            return false;
+        }
+        let step = def.step;
+        let Some(runtime) = self.zones.get_mut(zone).and_then(Option::as_mut) else {
+            return false;
+        };
+        runtime.place(gameplay, item, socket, &mut loaded.physics);
+        self.vr_complete_step(zone, world, step)
+    }
+
+    /// Completes `fixture`'s puzzle step in `zone` if unblocked. Returns `true` if completed.
+    pub fn vr_complete_fixture(
+        &mut self,
+        zone: usize,
+        world: &mut World,
+        fixture: usize,
+    ) -> bool {
+        let Some(loaded) = world.zone(zone) else {
+            return false;
+        };
+        let Some(def) = loaded.zone.gameplay.fixtures.get(fixture) else {
+            return false;
+        };
+        let step = def.step;
+        self.vr_complete_step(zone, world, step)
+    }
+
+    /// Sets the active VR fixture hold progress (`(fixture_index, 0.0..=1.0)`) for animations
+    /// driven by [`Trigger::Holding`].
+    pub fn vr_set_holding_fixture(&mut self, holding: Option<(usize, f32)>) {
+        self.vr_holding = holding;
+    }
+
+    /// Replaces the VR-outlined node list in place (zero allocations after first fill).
+    pub fn vr_set_highlights(&mut self, nodes: &[NodeId]) {
+        self.vr_mode = true;
+        self.vr_highlights.clear();
+        self.vr_highlights.extend_from_slice(nodes);
+    }
+
+    /// Requests starting `exit` (default `0`) of `zone` on the next [`Play::walk`] tick.
+    pub fn vr_request_exit(&mut self, exit: usize) {
+        self.vr_exit_requested = Some(exit);
+    }
+
+    /// Requests picking up the then-and-now goggles on the next [`Play::walk`] tick.
+    pub fn vr_request_find_goggles(&mut self) {
+        self.vr_found_goggles = true;
+    }
+
+    fn vr_complete_step(&mut self, zone: usize, world: &mut World, step: usize) -> bool {
+        let (Some(loaded), Some(runtime)) = (
+            world.zones.get_mut(zone).and_then(Option::as_mut),
+            self.zones.get_mut(zone).and_then(Option::as_mut),
+        ) else {
+            return false;
+        };
+        let gameplay = &loaded.zone.gameplay;
+        match self.session.complete(zone, &gameplay.puzzle, step) {
+            Outcome::Done { solved } => {
+                runtime.fire(gameplay, Trigger::Step(step));
+                if let Some(toast) = gameplay.puzzle.steps.get(step).map(|s| s.toast)
+                    && !toast.is_empty()
+                {
+                    self.hud.push_toast(toast);
+                }
+                if solved {
+                    runtime.fire(gameplay, Trigger::Solved);
+                    runtime.unlock(gameplay);
+                    if !gameplay.puzzle.solved_toast.is_empty() {
+                        self.hud.push_toast(gameplay.puzzle.solved_toast);
+                    }
+                }
+                true
+            }
+            Outcome::Blocked(why) => {
+                self.hud.push_toast(why);
+                false
+            }
+            Outcome::Nothing => false,
+        }
+    }
+}

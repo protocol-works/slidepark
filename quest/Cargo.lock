@@ -3822,7 +3822,6 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=6f892d4753ebf2056ffe0ce273d0731e90bce1bf#6f892d4753ebf2056ffe0ce273d0731e90bce1bf"
 dependencies = [
  "android_system_properties",
  "arrayvec",

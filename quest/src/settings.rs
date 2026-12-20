@@ -3,10 +3,13 @@
 
 use std::process::Command;
 
-use slidepark::vr::{MirrorMode, VrConfig, VrFinish, VrPreset, VrShadowQuality, WaterMode};
+use slidepark::vr::{
+    MirrorMode, VrConfig, VrFinish, VrFoveation, VrPreset, VrShadowQuality, WaterMode,
+};
 use slidepark::world::zone_index;
 use slidepark::zone::BuildResult;
 
+use crate::locomotion::{LocomotionConfig, MoveMode, TurnMode};
 use crate::trial::{self, Part};
 
 /// The properties, read once at start-up.
@@ -28,6 +31,8 @@ pub struct Settings {
     pub still: bool,
     /// `without`: parts of the scene to leave out, for measuring (see [`crate::trial`]).
     pub without: Vec<Part>,
+    /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
+    pub locomotion: LocomotionConfig,
 }
 
 impl Settings {
@@ -52,6 +57,9 @@ impl Settings {
                     .with_depth_prepass(true)
                     .with_refresh_rate(None)
                     .with_textures(Some(slidepark::assets::shrink::MOBILE_TEXELS), None, 8)
+                    .with_texture_lod_bias(0.0)
+                    .with_foveation(VrFoveation::Off)
+                    .with_drs(false)
                     .with_finish(VrFinish::Graded(slidepark::quality::QualityPreset::Low)),
             ),
             Some(name) => {
@@ -80,11 +88,21 @@ impl Settings {
         if let Some(flag) = opt_bool("space_warp")? {
             vr.space_warp = flag;
         }
+        if let Some(name) = property("ffr")? {
+            vr.foveation = VrFoveation::parse(&name)
+                .ok_or_else(|| format!("unknown ffr '{name}'"))?;
+        }
+        if let Some(flag) = opt_bool("drs")? {
+            vr.drs = flag;
+        }
         if let Some(hz) = opt_number("refresh")? {
             vr.refresh_rate = (hz > 0.0).then_some(hz);
         }
         if let Some(aniso) = opt_number("aniso")? {
             vr.anisotropy = (aniso as u8).clamp(1, 16);
+        }
+        if let Some(bias) = opt_number("lod_bias")? {
+            vr.texture_lod_bias = bias.clamp(-2.0, 2.0);
         }
         if let Some(name) = property("mirrors")? {
             vr.mirrors = MirrorMode::parse(&name)
@@ -149,6 +167,19 @@ impl Settings {
             vr.depth_prepass = false;
         }
 
+        let mut locomotion = LocomotionConfig::default();
+        if let Some(name) = property("turn")? {
+            locomotion.turn = TurnMode::parse(&name)
+                .ok_or_else(|| format!("unknown turn mode '{name}'"))?;
+        }
+        if let Some(name) = property("move")? {
+            locomotion.movement = MoveMode::parse(&name)
+                .ok_or_else(|| format!("unknown move mode '{name}'"))?;
+        }
+        if let Some(flag) = opt_bool("comfort")? {
+            locomotion.comfort_vignette = flag;
+        }
+
         Ok(Self {
             zone,
             preset,
@@ -158,6 +189,7 @@ impl Settings {
             mute: opt_bool("mute")?.unwrap_or(false),
             still: opt_bool("still")?.unwrap_or(false),
             without,
+            locomotion,
         })
     }
 }

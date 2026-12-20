@@ -2,13 +2,13 @@
 //! them.
 
 use std::ffi::CString;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use android_activity::ndk::asset::AssetManager;
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
-use relic::prelude::*;
 use relic::render::{
     HDR_COMPACT_FEATURES, MULTIVIEW_FEATURES, SHADER_F16_FEATURES, SUBGROUP_FEATURES,
     SpaceWarpMotionTarget, TEXTURE_COMPRESSION_FEATURES,
@@ -18,12 +18,14 @@ use relic_xr::{
 };
 use slidepark::audio::Audio;
 use slidepark::bake::BakeQuality;
-use slidepark::files::Bytes;
+use slidepark::files::{Bytes, Files};
 use slidepark::game::Game;
 use slidepark::world::{Builder, LoadOptions, World};
 use slidepark::zone::BuildResult;
 
 use crate::draw::{Canvas, Painter};
+use crate::drs::{DrsGovernor, to_xr_foveation};
+use crate::loading::{LoadProgress, LoadingScreen};
 use crate::pack;
 use crate::play::Player;
 use crate::settings::Settings;
@@ -38,7 +40,11 @@ type Loaded = Result<(World, Option<Box<Audio>>), String>;
 
 /// What the app is doing.
 enum Stage {
-    Loading(Receiver<Loaded>),
+    Loading {
+        rx: Receiver<Loaded>,
+        progress: Arc<LoadProgress>,
+        screen: Box<LoadingScreen>,
+    },
     Playing {
         player: Player,
         audio: Option<Box<Audio>>,
@@ -75,6 +81,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             .with_render_scale(settings.vr.render_scale)
             .with_refresh_rate(settings.vr.refresh_rate)
             .with_space_warp(settings.vr.space_warp)
+            .with_foveation_level(to_xr_foveation(settings.vr.foveation))
             .with_layer_sharpening(true)
             .with_performance_level(XrPerformanceLevel::Boost)
             .with_optional_features(
@@ -86,9 +93,11 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             ),
     )?;
     println!(
-        "slidepark: headset session open, {}x{} per eye, {:?}",
+        "slidepark: headset session open, {}x{} per eye, foveated={} ({:?}), {:?}",
         xr.eye_extent()[0],
         xr.eye_extent()[1],
+        xr.is_foveated(),
+        xr.foveation_level(),
         xr.device().features(),
     );
 
@@ -101,45 +110,67 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
     };
     settings.vr.apply_to_load_options(&mut options);
     let (tx, rx) = mpsc::channel();
+    let progress = Arc::new(LoadProgress::new(10));
+    let worker_progress = Arc::clone(&progress);
     let vr_cfg = settings.vr;
     let apply_vr = settings.apply_vr_scene;
     let without = settings.without.clone();
     let mute = settings.mute;
     let loader_files = files.clone();
     thread::spawn(move || {
-        let result = Builder::new(options, None)
-            .run()
-            .map(|mut world| {
-                if apply_vr {
-                    vr_cfg.apply_to_world(&mut world);
-                }
-                trial::leave_out(&mut world, &without);
-                loader_files.evict(|path| !path.starts_with("audio/"));
-                let audio = Audio::load_and_open(&loader_files, mute)
-                    .map_err(|e| eprintln!("slidepark: playing without sound: {e}"))
-                    .ok()
-                    .map(Box::new);
-                loader_files.evict(|_| true);
-                (world, audio)
-            })
-            .map_err(|e| e.to_string());
-        let _ = tx.send(result);
+        let build = || -> BuildResult<(World, Option<Box<Audio>>)> {
+            let mut builder = Builder::new(options, None);
+            let parts = builder.remaining().count() as u32;
+            worker_progress.set_total(parts + 2);
+            while builder.step()?.is_some() {
+                worker_progress.advance();
+            }
+            let mut world = builder.finish();
+            if apply_vr {
+                vr_cfg.apply_to_world(&mut world);
+            }
+            trial::leave_out(&mut world, &without);
+            worker_progress.advance();
+            loader_files.evict(|path| !path.starts_with("audio/") && !path.starts_with("vr/"));
+            let audio = Audio::load_and_open(&loader_files, mute)
+                .map_err(|e| eprintln!("slidepark: playing without sound: {e}"))
+                .ok()
+                .map(Box::new);
+            loader_files.evict(|path| !path.starts_with("vr/"));
+            worker_progress.advance();
+            Ok((world, audio))
+        };
+        let _ = tx.send(build().map_err(|e| e.to_string()));
     });
-    let mut stage = Stage::Loading(rx);
+    let mut stage = Stage::Loading {
+        rx,
+        progress,
+        screen: Box::new(LoadingScreen::new()),
+    };
+    let lod_bias = if settings.vr.anisotropy >= 4 {
+        settings.vr.texture_lod_bias
+    } else {
+        0.0
+    };
     let mut painter = Painter::new(settings.vr.finish)
         .with_prepass(settings.vr.depth_prepass)
         .with_shadow_quality(settings.vr.shadow_quality)
         .with_shadow_atlas_size(settings.vr.shadow_atlas_size)
-        .with_water_scene_capture(settings.vr.water == slidepark::vr::WaterMode::Planar);
+        .with_water_scene_capture(settings.vr.water == slidepark::vr::WaterMode::Planar)
+        .with_texture_lod_bias(lod_bias);
     painter.set_hidden_area_masks(
         xr.hidden_area_mask(0)
             .map(|m| (m.vertices.as_slice(), m.indices.as_slice())),
         xr.hidden_area_mask(1)
             .map(|m| (m.vertices.as_slice(), m.indices.as_slice())),
     );
-    let loading_scene = Scene::new().with_background(0x0c1f20);
-    let mut loading_renderer: Option<relic_xr::Renderer> = None;
     let mut prev_origin: Option<XrPose> = None;
+    let mut drs = DrsGovernor::new(
+        settings.vr.drs,
+        settings.vr.foveation,
+        settings.vr.refresh_rate,
+        settings.vr.space_warp,
+    );
     let mut report = Report::new();
     loop {
         let wait = if xr.state().is_running() {
@@ -151,15 +182,25 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             return Ok(());
         }
         stage = match stage {
-            Stage::Loading(rx) => match rx.try_recv() {
-                Err(TryRecvError::Empty) => Stage::Loading(rx),
+            Stage::Loading {
+                rx,
+                progress,
+                screen,
+            } => match rx.try_recv() {
+                Err(TryRecvError::Empty) => Stage::Loading {
+                    rx,
+                    progress,
+                    screen,
+                },
                 Err(TryRecvError::Disconnected) => {
                     return Err("world loader thread exited unexpectedly".into());
                 }
                 Ok(Err(err)) => return Err(err.into()),
                 Ok(Ok((world, audio))) => {
                     println!("slidepark: loaded {:.1} s", started.elapsed().as_secs_f32());
-                    play(world, audio, &settings)?
+                    let next = play(world, audio, &files, &settings)?;
+                    files.evict(|_| true);
+                    next
                 }
             },
             playing => playing,
@@ -171,15 +212,76 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             trial::hold_still(&mut frame.views);
         }
         match &mut stage {
-            Stage::Loading(_) => {
-                // Submit an empty 0-layer OpenXR frame while the background thread loads so
-                // Horizon OS keeps its clean loading screen until Stage::Playing renders.
-                xr.end_empty_frame(&frame)?;
+            Stage::Loading {
+                progress, screen, ..
+            } => {
+                let dt = (frame.predicted_display_period_nanos as f32 * 1e-9).clamp(1e-3, 0.05);
+                screen.step(dt, &frame.views, progress.fraction());
+                xr.set_sub_extent(None);
+                let formats = xr.target_formats();
+                let extent = xr.eye_extent();
+                let use_space_warp = settings.vr.space_warp && xr.supports_space_warp();
+                if xr.is_array_swapchain() {
+                    if use_space_warp {
+                        xr.render_multiview_frame_with_space_warp(
+                            &frame,
+                            XrPose::IDENTITY,
+                            &mut |device, queue, encoder, color_array, sw| {
+                                screen.draw_multiview(
+                                    device,
+                                    queue,
+                                    encoder,
+                                    color_array,
+                                    extent,
+                                    formats,
+                                    &frame.views,
+                                );
+                                screen.draw_space_warp(
+                                    device,
+                                    queue,
+                                    encoder,
+                                    &frame.views,
+                                    SpaceWarpMotionTarget::Multiview {
+                                        motion_array: sw.array_motion,
+                                        depth_array: sw.array_depth,
+                                    },
+                                );
+                            },
+                        )?;
+                    } else {
+                        xr.render_multiview_frame_with(
+                            &frame,
+                            &mut |device, queue, encoder, color_array| {
+                                screen.draw_multiview(
+                                    device,
+                                    queue,
+                                    encoder,
+                                    color_array,
+                                    extent,
+                                    formats,
+                                    &frame.views,
+                                );
+                            },
+                        )?;
+                    }
+                } else {
+                    xr.render_frame_with(&frame, &mut |device, queue, encoder, targets| {
+                        screen.draw_stereo(device, queue, encoder, &frame.views, targets);
+                    })?;
+                }
             }
             Stage::Playing { player, audio } => {
                 let began = Instant::now();
                 let dt = report.frame(&frame);
-                let origin = player.step(&frame, dt)?;
+                let (origin, haptics) = player.step(&frame, dt)?;
+                for pulse in haptics.iter() {
+                    let _ = xr.trigger_haptic_hz(
+                        pulse.hand,
+                        pulse.amplitude,
+                        pulse.duration,
+                        pulse.frequency_hz,
+                    );
+                }
                 let game = player.game_mut();
                 game.prepare_frame();
                 if let Some(audio) = audio {
@@ -202,6 +304,15 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         && painter.can_draw_multiview(xr.device(), formats, &view);
                     let use_space_warp = settings.vr.space_warp && xr.supports_space_warp();
                     let slot = view.slot;
+                    let sub = drs.sub_extent(extent);
+                    xr.set_sub_extent(sub);
+                    let viewport = sub.map(|_| xr.active_sub_extent());
+                    if xr.is_foveated() {
+                        let desired = drs.desired_foveation();
+                        if xr.foveation_level() != desired {
+                            let _ = xr.set_foveation_level(desired);
+                        }
+                    }
                     match (use_multiview, use_space_warp) {
                         (true, true) => {
                             xr.render_multiview_frame_with_space_warp(
@@ -214,6 +325,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         encoder,
                                         color_array,
                                         extent,
+                                        viewport,
                                         formats,
                                         &view,
                                         &eyes,
@@ -242,6 +354,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         encoder,
                                         color_array,
                                         extent,
+                                        viewport,
                                         formats,
                                         &view,
                                         &eyes,
@@ -260,7 +373,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         encoder,
                                         eyes: targets,
                                     };
-                                    painter.draw(canvas, &view, &eyes);
+                                    painter.draw_with_viewport(canvas, viewport, &view, &eyes);
                                     painter.draw_space_warp_motion(
                                         device,
                                         queue,
@@ -285,24 +398,22 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                     encoder,
                                     eyes: targets,
                                 };
-                                painter.draw(canvas, &view, &eyes);
+                                painter.draw_with_viewport(canvas, viewport, &view, &eyes);
                             })?;
                         }
                     }
+                    let cpu_ms = began.elapsed().as_secs_f32() * 1000.0;
+                    if drs.observe(dt, cpu_ms, slot) {
+                        println!(
+                            "slidepark: drs scale={:.2} ({:?}), ffr={:?}",
+                            drs.scale(),
+                            xr.active_sub_extent(),
+                            xr.foveation_level(),
+                        );
+                    }
                 } else {
                     // Always pair xrBeginFrame with xrEndFrame even if no scene view is ready.
-                    xr.render_frame_with(&frame, &mut |device, queue, encoder, eyes| {
-                        let renderer = loading_renderer
-                            .get_or_insert_with(|| relic_xr::Renderer::new(device, eyes.formats()));
-                        renderer.encode_stereo_into(
-                            device,
-                            queue,
-                            encoder,
-                            &loading_scene,
-                            &frame.views,
-                            eyes,
-                        );
-                    })?;
+                    xr.end_empty_frame(&frame)?;
                 }
                 report.add(stepped, began.elapsed() - stepped, &painter, game);
             }
@@ -311,11 +422,16 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
 }
 
 /// Starts the game in a loaded world.
-fn play(world: World, audio: Option<Box<Audio>>, settings: &Settings) -> BuildResult<Stage> {
+fn play(
+    world: World,
+    audio: Option<Box<Audio>>,
+    files: &Files,
+    settings: &Settings,
+) -> BuildResult<Stage> {
     let player = if settings.script {
         Player::script(world, settings.zone)?
     } else {
-        Player::wearer(world, settings.zone)?
+        Player::wearer(world, files, settings.zone, settings.locomotion)?
     };
     Ok(Stage::Playing { player, audio })
 }

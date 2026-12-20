@@ -214,11 +214,27 @@ def main():
 
     astcenc = find_astcenc()
     raw_entries: list[tuple[str, str, str, int]] = []
+    seen_paths: set[str] = set()
     for line in manifest_path.read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         group, path, url, size_str = line.split("\t")
         raw_entries.append((group, path, url, int(size_str)))
+        seen_paths.add(path)
+
+    # Also stage Quest-only VR textures from `assets/vr/` so they get ASTC-transcoded into the APK
+    # without adding VR assets to the desktop/web `web/files.txt` manifest.
+    vr_src_dir = ROOT / "assets" / "vr"
+    if vr_src_dir.is_dir():
+        for src_img in sorted(vr_src_dir.iterdir()):
+            if src_img.is_file() and src_img.suffix.lower() in IMAGE_EXTS:
+                rel = f"vr/{src_img.name}"
+                if rel not in seen_paths:
+                    dst = assets_dir / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src_img, dst)
+                    raw_entries.append(("vr", rel, rel, dst.stat().st_size))
+                    seen_paths.add(rel)
 
     orig_disk = sum(e[3] for e in raw_entries)
     workers = max(1, os.cpu_count() or 4)

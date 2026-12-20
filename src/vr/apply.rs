@@ -192,6 +192,7 @@ impl VrConfig {
     fn apply_overdraw(&self, scene: &mut Scene) {
         let mut sunbeams = Vec::new();
         let mut decals = Vec::new();
+        let mut water_silt = Vec::new();
         let mut motes = Vec::new();
         for m in scene.meshes() {
             let Some(name) = scene.graph().node(m.node).map(|n| n.name.as_str()) else {
@@ -199,13 +200,18 @@ impl VrConfig {
             };
             if name == "sunbeam" {
                 sunbeams.push(m.node);
-            } else if matches!(
-                name,
-                "wall-grime" | "floor-dirt" | "ground-cover" | "water-silt"
-            ) {
+            } else if name == "water-silt" {
+                water_silt.push(m.node);
+            } else if matches!(name, "wall-grime" | "floor-dirt" | "ground-cover") {
                 decals.push(m.node);
             } else if name == "sun-motes" {
                 motes.push(m.node);
+            }
+        }
+
+        if self.water == WaterMode::EnvOnly || !self.decal_overlays {
+            for node in water_silt {
+                scene.set_visible(node, false);
             }
         }
 

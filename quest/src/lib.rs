@@ -6,10 +6,16 @@
 //! `quest/run.sh`; `examples/stereo.rs` draws the same pictures without a headset.
 
 pub mod draw;
+pub mod drs;
+pub mod hands;
+pub mod loading;
+pub mod locomotion;
 pub mod pack;
 pub mod play;
 pub mod rig;
+pub mod toolbelt;
 pub mod trial;
+pub mod visuals;
 
 #[cfg(target_os = "android")]
 mod run;

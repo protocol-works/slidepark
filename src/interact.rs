@@ -22,6 +22,7 @@ pub mod runtime;
 pub mod spec;
 pub mod things;
 pub mod viewer;
+mod vr;
 pub mod wheel;
 
 use relic::prelude::*;
@@ -102,6 +103,11 @@ pub struct Play {
     signals: Signals,
     /// How long the player has been looking for the next step.
     pondering: Pondering,
+    vr_mode: bool,
+    vr_highlights: Vec<NodeId>,
+    vr_holding: Option<(usize, f32)>,
+    vr_exit_requested: Option<usize>,
+    vr_found_goggles: bool,
 }
 
 impl Play {
@@ -119,6 +125,11 @@ impl Play {
             },
             signals: Signals::default(),
             pondering: Pondering::default(),
+            vr_mode: false,
+            vr_highlights: Vec::new(),
+            vr_holding: None,
+            vr_exit_requested: None,
+            vr_found_goggles: false,
         };
         play.reset(world);
         play
@@ -136,6 +147,10 @@ impl Play {
         self.pondering = Pondering::default();
         self.hands = Hands::Empty;
         self.target = Target::None;
+        self.vr_highlights.clear();
+        self.vr_holding = None;
+        self.vr_exit_requested = None;
+        self.vr_found_goggles = false;
         self.zones = world
             .zones
             .iter_mut()
@@ -192,14 +207,18 @@ impl Play {
 
     /// Whether something drawn is highlighted this frame.
     pub fn highlights(&self) -> bool {
-        matches!(
-            self.target,
-            Target::Item(_)
-                | Target::Fixture(_)
-                | Target::Toy(_)
-                | Target::Mark(_)
-                | Target::Goggles
-        )
+        if self.vr_mode {
+            !self.vr_highlights.is_empty()
+        } else {
+            matches!(
+                self.target,
+                Target::Item(_)
+                    | Target::Fixture(_)
+                    | Target::Toy(_)
+                    | Target::Mark(_)
+                    | Target::Goggles
+            )
+        }
     }
 
     /// The item in the player's hands, an index into the items of the zone they are in.
@@ -333,7 +352,13 @@ impl Play {
 
         let mut ride = exits
             .iter()
-            .position(|exit| solved && exit.triggered_by(player.feet));
+            .position(|exit| solved && exit.triggered_by(player.feet))
+            .or_else(|| {
+                self.vr_exit_requested
+                    .take()
+                    .filter(|&index| solved && index < exits.len())
+            });
+        self.vr_exit_requested = None;
         let mut complete = None;
         let mut hands = self.hands;
         match &mut hands {
@@ -489,7 +514,14 @@ impl Play {
             }
         }
         self.hands = hands;
-        runtime.relax(dt, gameplay, self.hands.on());
+        if let Some((fixture, progress)) = self.vr_holding {
+            runtime.set_worked(fixture, progress);
+        }
+        let held_handle = self
+            .vr_holding
+            .map(|(fixture, _)| Handle::Fixture(fixture))
+            .or_else(|| self.hands.on());
+        runtime.relax(dt, gameplay, held_handle);
         runtime.pass(gameplay, walkers, self.signals.then, player.feet);
 
         let walker = Walker {
@@ -565,7 +597,7 @@ impl Play {
             slot.done = puzzle.count() as u8;
             slot.solved = solved;
         }
-        if found {
+        if found || std::mem::take(&mut self.vr_found_goggles) {
             return Some(Deed::Goggles);
         }
         ride.map(Deed::Ride)

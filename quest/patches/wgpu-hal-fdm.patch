@@ -1,0 +1,295 @@
+diff --git a/src/vulkan/adapter.rs b/src/vulkan/adapter.rs
+index da16cee..7c6c53c 100644
+--- a/src/vulkan/adapter.rs
++++ b/src/vulkan/adapter.rs
+@@ -3002,6 +3002,7 @@ impl super::Adapter {
+             texture_identity_factory: super::ResourceIdentityFactory::new(),
+             texture_view_identity_factory: super::ResourceIdentityFactory::new(),
+             empty_descriptor_set_layout,
++            foveated_multiview_formats: Mutex::new(None),
+         });
+ 
+         let relay_semaphores = super::RelaySemaphores::new(&shared)?;
+diff --git a/src/vulkan/command.rs b/src/vulkan/command.rs
+index c962022..1cbb712 100644
+--- a/src/vulkan/command.rs
++++ b/src/vulkan/command.rs
+@@ -973,6 +973,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
+             depth_stencil: None,
+             sample_count: desc.sample_count,
+             multiview_mask: desc.multiview_mask,
++            fragment_density_map: None,
+         };
+         let mut fb_key = super::FramebufferKey {
+             raw_pass: vk::RenderPass::null(),
+@@ -1031,6 +1032,21 @@ impl crate::CommandEncoder for super::CommandEncoder {
+             });
+             fb_key.push_view(ds.target.view.identified_raw_view());
+         }
++        if desc.multiview_mask == core::num::NonZeroU32::new(0b11)
++            && desc.sample_count == 1
++            && desc.color_attachments.len() == 1
++        {
++            if let Some((fdm_view, fdm_format)) = desc
++                .color_attachments
++                .first()
++                .and_then(|c| c.as_ref())
++                .and_then(|c| c.target.view.fdm_view)
++            {
++                rp_key.fragment_density_map = Some(fdm_format);
++                vk_clear_values.push(vk::ClearValue::default());
++                fb_key.push_view(fdm_view);
++            }
++        }
+ 
+         let render_area = vk::Rect2D {
+             offset: vk::Offset2D { x: 0, y: 0 },
+diff --git a/src/vulkan/device.rs b/src/vulkan/device.rs
+index d42f0a6..de183e9 100644
+--- a/src/vulkan/device.rs
++++ b/src/vulkan/device.rs
+@@ -149,6 +149,7 @@ impl super::DeviceShared {
+                     ref depth_stencil,
+                     sample_count,
+                     multiview_mask,
++                    fragment_density_map,
+                 } = *e.key();
+ 
+                 let mut vk_attachments = Vec::new();
+@@ -247,6 +248,25 @@ impl super::DeviceShared {
+                     vk_attachments.push(vk_attachment);
+                 }
+ 
++                let fdm_ref = fragment_density_map.map(|fdm_format| {
++                    let attachment = vk_attachments.len() as u32;
++                    vk_attachments.push(
++                        vk::AttachmentDescription::default()
++                            .format(fdm_format)
++                            .samples(vk::SampleCountFlags::TYPE_1)
++                            .load_op(vk::AttachmentLoadOp::LOAD)
++                            .store_op(vk::AttachmentStoreOp::DONT_CARE)
++                            .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
++                            .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
++                            .initial_layout(vk::ImageLayout::FRAGMENT_DENSITY_MAP_OPTIMAL_EXT)
++                            .final_layout(vk::ImageLayout::FRAGMENT_DENSITY_MAP_OPTIMAL_EXT),
++                    );
++                    vk::AttachmentReference {
++                        attachment,
++                        layout: vk::ImageLayout::FRAGMENT_DENSITY_MAP_OPTIMAL_EXT,
++                    }
++                });
++
+                 let vk_subpasses = [{
+                     let mut vk_subpass = vk::SubpassDescription::default()
+                         .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+@@ -283,6 +303,13 @@ impl super::DeviceShared {
+                     vk_info = vk_info.push_next(&mut multiview_info);
+                 }
+ 
++                let mut fdm_info;
++                if let Some(fdm_attachment) = fdm_ref {
++                    fdm_info = vk::RenderPassFragmentDensityMapCreateInfoEXT::default()
++                        .fragment_density_map_attachment(fdm_attachment);
++                    vk_info = vk_info.push_next(&mut fdm_info);
++                }
++
+                 let raw = unsafe {
+                     self.raw
+                         .create_render_pass(&vk_info, None)
+@@ -406,9 +433,54 @@ impl super::Device {
+             copy_size: desc.copy_extent(),
+             identity,
+             view_components,
++            fdm_view: None,
+         }
+     }
+ 
++    /// Relic XR: configures the `(color_format, fdm_format)` pair for single-pass stereo
++    /// multiview (`multiview_mask = 0b11`, `sample_count = 1`) Fixed Foveated Rendering via
++    /// `VK_EXT_fragment_density_map`.
++    pub fn set_foveated_multiview_formats(&self, formats: Option<(vk::Format, vk::Format)>) {
++        *self.shared.foveated_multiview_formats.lock() = formats;
++    }
++
++    /// Relic XR: like [`Self::texture_from_raw`], attaching a 2-layer `D2Array`
++    /// `VK_EXT_fragment_density_map` `VkImageView` (`fdm_view`, `fdm_format`) to an OpenXR
++    /// `XR_FB_foveation_vulkan` color swapchain image.
++    ///
++    /// # Safety
++    /// Same preconditions as [`Self::texture_from_raw`], plus `fdm_view` must be a valid 2-layer
++    /// `VK_IMAGE_VIEW_TYPE_2D_ARRAY` `VkImageView` of format `fdm_format` that remains valid until
++    /// `drop_callback` runs.
++    pub unsafe fn texture_from_raw_foveated(
++        &self,
++        vk_image: vk::Image,
++        desc: &crate::TextureDescriptor,
++        drop_callback: Option<crate::DropCallback>,
++        memory: super::TextureMemory,
++        fdm_view: vk::ImageView,
++        fdm_format: vk::Format,
++    ) -> super::Texture {
++        let mut tex = unsafe {
++            self.texture_from_raw_with_components(
++                vk_image,
++                desc,
++                drop_callback,
++                memory,
++                vk::ComponentMapping::default(),
++            )
++        };
++        let fdm_identity = self.shared.texture_view_identity_factory.next();
++        tex.fdm_view = Some((
++            super::IdentifiedTextureView {
++                raw: fdm_view,
++                identity: fdm_identity,
++            },
++            fdm_format,
++        ));
++        tex
++    }
++
+     fn find_memory_type_index(
+         &self,
+         type_bits_req: u32,
+@@ -484,6 +556,16 @@ impl super::Device {
+             raw_flags |=
+                 vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE;
+         }
++        let vk_usage = conv::map_texture_usage(desc.usage);
++        if desc.dimension == wgt::TextureDimension::D2
++            && desc.array_layer_count() == 2
++            && desc.mip_level_count == 1
++            && desc.sample_count == 1
++            && vk_usage == vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
++            && self.shared.foveated_multiview_formats.lock().is_some()
++        {
++            raw_flags |= vk::ImageCreateFlags::SUBSAMPLED_EXT;
++        }
+ 
+         let mut vk_info = vk::ImageCreateInfo::default()
+             .flags(raw_flags)
+@@ -494,7 +576,7 @@ impl super::Device {
+             .array_layers(desc.array_layer_count())
+             .samples(vk::SampleCountFlags::from_raw(desc.sample_count))
+             .tiling(tiling)
+-            .usage(conv::map_texture_usage(desc.usage))
++            .usage(vk_usage)
+             .sharing_mode(vk::SharingMode::EXCLUSIVE)
+             .initial_layout(vk::ImageLayout::UNDEFINED);
+ 
+@@ -1479,6 +1561,15 @@ impl crate::Device for super::Device {
+ 
+         self.counters.texture_views.add(1);
+ 
++        let fdm_view = if desc.dimension == wgt::TextureViewDimension::D2Array
++            && subresource_range.base_array_layer == 0
++            && subresource_range.layer_count == 2
++        {
++            texture.fdm_view
++        } else {
++            None
++        };
++
+         Ok(super::TextureView {
+             raw_texture: texture.raw,
+             raw,
+@@ -1489,6 +1580,7 @@ impl crate::Device for super::Device {
+             dimension: desc.dimension,
+             texture_identity: texture.identity,
+             view_identity: identity,
++            fdm_view,
+         })
+     }
+     unsafe fn destroy_texture_view(&self, view: super::TextureView) {
+@@ -2332,6 +2424,20 @@ impl crate::Device for super::Device {
+             vk_attachments.push(attarchment);
+         }
+ 
++        if desc.multiview_mask == NonZeroU32::new(0b11)
++            && desc.multisample.count == 1
++            && compatible_rp_key.colors.len() == 1
++        {
++            if let (Some((color_fmt, fdm_fmt)), Some(Some(cat))) = (
++                *self.shared.foveated_multiview_formats.lock(),
++                compatible_rp_key.colors.first(),
++            ) {
++                if cat.base.format == color_fmt {
++                    compatible_rp_key.fragment_density_map = Some(fdm_fmt);
++                }
++            }
++        }
++
+         let vk_color_blend =
+             vk::PipelineColorBlendStateCreateInfo::default().attachments(&vk_attachments);
+ 
+diff --git a/src/vulkan/mod.rs b/src/vulkan/mod.rs
+index 8767508..07ea12d 100644
+--- a/src/vulkan/mod.rs
++++ b/src/vulkan/mod.rs
+@@ -53,7 +53,7 @@ use semaphore_list::SemaphoreList;
+ 
+ use crate::vulkan::semaphore_list::{SemaphoreListMode, SemaphoreType};
+ 
+-const MAX_TOTAL_ATTACHMENTS: usize = crate::MAX_COLOR_ATTACHMENTS * 2 + 1;
++const MAX_TOTAL_ATTACHMENTS: usize = crate::MAX_COLOR_ATTACHMENTS * 2 + 2;
+ 
+ #[derive(Clone, Debug)]
+ pub struct Api;
+@@ -540,6 +540,7 @@ struct RenderPassKey {
+     depth_stencil: Option<DepthStencilAttachmentKey>,
+     sample_count: u32,
+     multiview_mask: Option<NonZeroU32>,
++    fragment_density_map: Option<vk::Format>,
+ }
+ 
+ struct DeviceShared {
+@@ -575,6 +576,10 @@ struct DeviceShared {
+ 
+     empty_descriptor_set_layout: vk::DescriptorSetLayout,
+ 
++    /// Relic XR (`VK_EXT_fragment_density_map`): active `(color_vk_format, fdm_vk_format)` pair
++    /// when single-pass stereo multiview Fixed Foveated Rendering is active on this device.
++    foveated_multiview_formats: Mutex<Option<(vk::Format, vk::Format)>>,
++
+     // The `drop_guard` field must be the last field of this struct so it is dropped last.
+     // Do not add new fields after it.
+     drop_guard: Option<crate::DropGuard>,
+@@ -871,6 +876,9 @@ pub struct Texture {
+     /// Rune: component swizzle applied when creating `VkImageView`s for this texture
+     /// (default `IDENTITY`; used to force alpha = `ONE` for direct-sampled Android `RGBX8` AHBs).
+     view_components: vk::ComponentMapping,
++    /// Relic XR (`VK_EXT_fragment_density_map`): optional 2-layer `D2Array` fragment density map
++    /// `VkImageView` + format attached to an OpenXR foveated color swapchain image.
++    fdm_view: Option<(IdentifiedTextureView, vk::Format)>,
+ 
+     // The `drop_guard` field must be the last field of this struct so it is dropped last.
+     // Do not add new fields after it.
+@@ -907,6 +915,7 @@ pub struct TextureView {
+     dimension: wgt::TextureViewDimension,
+     texture_identity: ResourceIdentity<vk::Image>,
+     view_identity: ResourceIdentity<vk::ImageView>,
++    fdm_view: Option<(IdentifiedTextureView, vk::Format)>,
+ }
+ 
+ impl crate::DynTextureView for TextureView {}
+@@ -1075,7 +1084,7 @@ impl FramebufferKey {
+ }
+ 
+ /// A texture view paired with its identity.
+-#[derive(Copy, Clone)]
++#[derive(Debug, Copy, Clone)]
+ struct IdentifiedTextureView {
+     raw: vk::ImageView,
+     identity: ResourceIdentity<vk::ImageView>,
+diff --git a/src/vulkan/swapchain/native.rs b/src/vulkan/swapchain/native.rs
+index 8e5d4b5..fb618ac 100644
+--- a/src/vulkan/swapchain/native.rs
++++ b/src/vulkan/swapchain/native.rs
+@@ -549,6 +549,7 @@ impl Swapchain for NativeSwapchain {
+                 },
+                 identity,
+                 view_components: vk::ComponentMapping::default(),
++                fdm_view: None,
+             },
+             metadata: Box::new(NativeSurfaceTextureMetadata {
+                 acquire_semaphores: acquire_semaphore_arc,

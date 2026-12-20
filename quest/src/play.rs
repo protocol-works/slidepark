@@ -1,25 +1,43 @@
 //! Plays the game from a headset's frames.
 
-use relic_xr::{XrFrame, XrPose};
+use relic_xr::{XrFrame, XrHand, XrPose};
 use slidepark::app::playthrough::{Playthrough, Route, TICK};
+use slidepark::files::Files;
 use slidepark::game::{Game, Mode};
 use slidepark::input::Input;
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
 
+use crate::hands::{HapticQueue, VrHands};
+use crate::locomotion::{Locomotion, LocomotionConfig};
 use crate::rig::{Head, Rig};
+use crate::toolbelt::Toolbelt;
+use crate::visuals::VrVisuals;
 
 /// The longest the game is stepped at once; a frame takes as many steps as it needs.
 const LONGEST_STEP: f32 = 1.0 / 90.0;
 
+/// State of a live headset player (boxed to keep [`Player`] compact).
+pub struct WearerState {
+    game: Game,
+    /// Set on the first frame, when it is known where the head looks.
+    rig: Option<Rig>,
+    /// Configurable turn/move/comfort controller.
+    locomotion: Locomotion,
+    /// Two-handed proximity + distance grab state machine.
+    hands: VrHands,
+    /// Waist toolbelt & grabbable flashlight.
+    toolbelt: Toolbelt,
+    /// Pre-spawned VR overlay meshes across zones and links.
+    visuals: VrVisuals,
+    /// Most recent zone walked in, for releasing held items on ride entry.
+    last_walk_zone: Option<usize>,
+}
+
 /// Who plays.
 pub enum Player {
     /// Whoever wears the headset.
-    Wearer {
-        game: Box<Game>,
-        /// Set on the first frame, when it is known where the head looks.
-        rig: Option<Rig>,
-    },
+    Wearer(Box<WearerState>),
     /// The scripted route.
     Script {
         run: Box<Playthrough>,
@@ -31,13 +49,26 @@ pub enum Player {
 
 impl Player {
     /// A player wearing the headset, in `zone` or where the game begins.
-    pub fn wearer(world: World, zone: Option<usize>) -> BuildResult<Self> {
-        let game = Game::start_in_zone(world, zone.unwrap_or(0))
+    pub fn wearer(
+        mut world: World,
+        files: &Files,
+        zone: Option<usize>,
+        locomotion: LocomotionConfig,
+    ) -> BuildResult<Self> {
+        let visuals = VrVisuals::install(&mut world, files);
+        let mut game = Game::start_in_zone(world, zone.unwrap_or(0))
             .ok_or("the starting scene is not loaded")?;
-        Ok(Self::Wearer {
-            game: Box::new(game),
+        game.play_mut().enable_vr_mode();
+        let toolbelt = Toolbelt::new(game.player().eye(), game.player().yaw);
+        Ok(Self::Wearer(Box::new(WearerState {
+            game,
             rig: None,
-        })
+            locomotion: Locomotion::new(locomotion),
+            hands: VrHands::default(),
+            toolbelt,
+            visuals,
+            last_walk_zone: None,
+        })))
     }
 
     /// The script, through `zone` or the whole park.
@@ -59,20 +90,30 @@ impl Player {
     /// The game being played.
     pub fn game_mut(&mut self) -> &mut Game {
         match self {
-            Self::Wearer { game, .. } => game,
+            Self::Wearer(state) => &mut state.game,
             Self::Script { run, .. } => &mut run.game,
         }
     }
 
     /// Advances the game to `frame`. Returns where the tracked space then stands in the scene
-    /// on screen.
-    pub fn step(&mut self, frame: &XrFrame, dt: f32) -> BuildResult<XrPose> {
+    /// on screen plus any Touch Plus haptic pulses emitted this frame.
+    pub fn step(&mut self, frame: &XrFrame, dt: f32) -> BuildResult<(XrPose, HapticQueue)> {
         let head = Head::between(&frame.views);
         match self {
-            Self::Wearer { game, rig } => {
+            Self::Wearer(state) => {
+                let WearerState {
+                    game,
+                    rig,
+                    locomotion,
+                    hands,
+                    toolbelt,
+                    visuals,
+                    last_walk_zone,
+                } = state.as_mut();
                 let rig = rig.get_or_insert_with(|| Rig::facing(game.player().yaw, head));
                 let (yaw, pitch) = (game.player().yaw, game.player().pitch);
-                let mut input = rig.input(head, &frame.actions, yaw, pitch);
+                let mut input =
+                    rig.input_with(dt, head, &frame.actions, yaw, pitch, locomotion.config, true);
                 if !matches!(game.mode(), Mode::Walk { .. }) {
                     // The ride has its own idea of where to look; the head looks for itself.
                     (input.look_yaw, input.look_pitch) = (0.0, 0.0);
@@ -85,12 +126,72 @@ impl Player {
                         forward: input.forward,
                         strafe: input.strafe,
                         sprint: input.sprint,
-                        interact_held: input.interact_held,
                         ..Input::default()
                     };
                 }
-                let riding = !matches!(game.mode(), Mode::Walk { .. });
-                origin(game, rig, riding)
+
+                let walk_zone = match game.mode() {
+                    Mode::Walk { zone } => Some(zone),
+                    _ => None,
+                };
+                let walking = walk_zone.is_some();
+                let mut stage_origin = origin(game, rig, !walking)?;
+                let mut actions_world = frame.actions.transformed_by(stage_origin);
+                let mut haptics = HapticQueue::default();
+
+                let head_local_pos =
+                    (frame.views.left.pose.position + frame.views.right.pose.position) * 0.5;
+                let mut head_world = XrPose::new(
+                    stage_origin.position + stage_origin.orientation * head_local_pos,
+                    (stage_origin.orientation * frame.views.left.pose.orientation).normalize(),
+                );
+
+                if let Some(zone) = walk_zone {
+                    *last_walk_zone = Some(zone);
+                    let physics = game.world.zone(zone).map(|z| &z.physics);
+                    if let Some(landing) =
+                        locomotion.step(dt, true, false, &actions_world, physics)
+                    {
+                        game.teleport_player(landing);
+                        stage_origin = origin(game, rig, false)?;
+                        actions_world = frame.actions.transformed_by(stage_origin);
+                        head_world = XrPose::new(
+                            stage_origin.position + stage_origin.orientation * head_local_pos,
+                            (stage_origin.orientation * frame.views.left.pose.orientation)
+                                .normalize(),
+                        );
+                        haptics.push(XrHand::Left, 0.35, 0.035, 110.0);
+                    }
+                    let hand_haptics =
+                        hands.step(dt, zone, head_world.position, &actions_world, game, toolbelt);
+                    for pulse in hand_haptics.iter() {
+                        haptics.push(
+                            pulse.hand,
+                            pulse.amplitude,
+                            pulse.duration,
+                            pulse.frequency_hz,
+                        );
+                    }
+                } else {
+                    if let Some(prev_zone) = last_walk_zone.take() {
+                        hands.release_all(Some(prev_zone), game, toolbelt);
+                    }
+                    locomotion.step(dt, false, true, &actions_world, None);
+                }
+
+                game.set_flashlight_override(Some(toolbelt.light_override()));
+
+                visuals.update(
+                    game,
+                    head_world,
+                    &actions_world,
+                    hands,
+                    toolbelt,
+                    &locomotion.teleport,
+                    locomotion.vignette(),
+                    walking,
+                );
+                Ok((stage_origin, haptics))
             }
             Self::Script { run, rig, owed } => {
                 if let Some(time) = owed {
@@ -103,7 +204,7 @@ impl Player {
                         *owed = None;
                     }
                 }
-                origin(&run.game, rig, true)
+                Ok((origin(&run.game, rig, true)?, HapticQueue::default()))
             }
         }
     }

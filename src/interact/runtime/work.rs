@@ -35,6 +35,13 @@ impl ZoneRuntime {
         self.worked.get(index).copied().unwrap_or(0.0)
     }
 
+    /// Sets how far fixture `index` has been worked (`0.0..=1.0`, used by VR hand holds).
+    pub fn set_worked(&mut self, index: usize, progress: f32) {
+        if let Some(slot) = self.worked.get_mut(index) {
+            *slot = progress.clamp(0.0, 1.0);
+        }
+    }
+
     /// Works `what` for `dt` seconds with the hand `rim`, which moves by `drag`.
     pub fn work(
         &mut self,

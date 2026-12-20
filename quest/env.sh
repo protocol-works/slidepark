@@ -30,3 +30,17 @@ if [ -n "${RELIC_DIR:-}" ]; then
         relic_patch+=(--config "patch.'https://github.com/protocol-works/relic'.$crate.path='$RELIC_DIR/crates/$crate'")
     done
 fi
+
+# Provision the local wgpu-hal checkout with `VK_EXT_fragment_density_map` (FFR) patch if missing.
+ffr_hal="$(dirname "$quest")/out/quest/wgpu-hal-ffr"
+if [ ! -f "$ffr_hal/Cargo.toml" ] && [ -f "$quest/patches/wgpu-hal-fdm.patch" ]; then
+    cached_hal="$(find "${CARGO_HOME:-$HOME/.cargo}/git/checkouts" -path '*rune-*/6f892d4*/wgpu-hal/Cargo.toml' -o -path '*rune-*/6f892d4*/*/wgpu-hal/Cargo.toml' 2>/dev/null | head -1)"
+    if [ -n "$cached_hal" ]; then
+        mkdir -p "$(dirname "$ffr_hal")"
+        cp -R "$(dirname "$cached_hal")" "$ffr_hal"
+        patch -d "$ffr_hal" -p1 -s <"$quest/patches/wgpu-hal-fdm.patch"
+    fi
+fi
+if [ -f "$ffr_hal/Cargo.toml" ]; then
+    relic_patch+=(--offline --config "patch.crates-io.wgpu-hal.path='$ffr_hal'")
+fi

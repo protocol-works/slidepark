@@ -20,6 +20,7 @@ pub struct Painter {
     shadow_quality: ShadowQuality,
     shadow_atlas_size: u32,
     water_scene_capture: bool,
+    texture_lod_bias: f32,
     renderers: HashMap<usize, Renderer>,
     composers: Option<StereoComposer>,
     multiview: Option<StereoMultiviewAttachments>,
@@ -50,6 +51,7 @@ impl Painter {
             shadow_quality: ShadowQuality::High,
             shadow_atlas_size: 4096,
             water_scene_capture: true,
+            texture_lod_bias: 0.0,
             renderers: HashMap::new(),
             composers: None,
             multiview: None,
@@ -89,6 +91,13 @@ impl Painter {
     #[must_use]
     pub fn with_water_scene_capture(mut self, enabled: bool) -> Self {
         self.water_scene_capture = enabled;
+        self
+    }
+
+    /// Mipmap LOD bias applied to all scene renderers (`-0.5` sharpens ASTC textures at 0 ms cost).
+    #[must_use]
+    pub fn with_texture_lod_bias(mut self, bias: f32) -> Self {
+        self.texture_lod_bias = bias;
         self
     }
 
@@ -133,6 +142,7 @@ impl Painter {
         encoder: &mut wgpu::CommandEncoder,
         color_array: &wgpu::TextureView,
         extent: [u32; 2],
+        viewport: Option<[u32; 2]>,
         formats: TargetFormats,
         view: &FrameView<'_>,
         eyes: &XrStereoViews,
@@ -141,12 +151,16 @@ impl Painter {
             StereoMultiviewAttachments::new(device, extent[0], extent[1], formats)
         });
         attachments.ensure_size(device, extent[0], extent[1], formats);
-        let target = attachments.target(color_array);
-        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture) = (
+        let target = match viewport {
+            Some([vw, vh]) => attachments.target(color_array).with_viewport(vw, vh),
+            None => attachments.target(color_array),
+        };
+        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
             self.prepass,
             self.shadow_quality,
             self.shadow_atlas_size,
             self.water_scene_capture,
+            self.texture_lod_bias,
         );
         let hidden_left = self.hidden_left.as_ref();
         let hidden_right = self.hidden_right.as_ref();
@@ -157,6 +171,7 @@ impl Painter {
             renderer.set_shadow_quality(shadow_quality);
             renderer.set_shadow_atlas_size(shadow_atlas_size);
             renderer.set_water_scene_capture(water_scene_capture);
+            renderer.set_texture_lod_bias(lod_bias);
             renderer.set_hidden_area_masks(
                 hidden_left.map(|(v, i)| (v.as_slice(), i.as_slice())),
                 hidden_right.map(|(v, i)| (v.as_slice(), i.as_slice())),
@@ -193,11 +208,12 @@ impl Painter {
         device: &wgpu::Device,
         formats: TargetFormats,
     ) -> &mut Renderer {
-        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture) = (
+        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
             self.prepass,
             self.shadow_quality,
             self.shadow_atlas_size,
             self.water_scene_capture,
+            self.texture_lod_bias,
         );
         let hidden_left = self.hidden_left.as_ref();
         let hidden_right = self.hidden_right.as_ref();
@@ -207,6 +223,7 @@ impl Painter {
             renderer.set_shadow_quality(shadow_quality);
             renderer.set_shadow_atlas_size(shadow_atlas_size);
             renderer.set_water_scene_capture(water_scene_capture);
+            renderer.set_texture_lod_bias(lod_bias);
             renderer.set_hidden_area_masks(
                 hidden_left.map(|(v, i)| (v.as_slice(), i.as_slice())),
                 hidden_right.map(|(v, i)| (v.as_slice(), i.as_slice())),
@@ -217,6 +234,17 @@ impl Painter {
 
     /// Draws `view`'s scene from `eyes`, in the scene's coordinates.
     pub fn draw(&mut self, canvas: Canvas<'_>, view: &FrameView<'_>, eyes: &XrStereoViews) {
+        self.draw_with_viewport(canvas, None, view, eyes);
+    }
+
+    /// Draws `view`'s scene from `eyes`, optionally clamped to a dynamic `viewport` sub-extent.
+    pub fn draw_with_viewport(
+        &mut self,
+        canvas: Canvas<'_>,
+        viewport: Option<[u32; 2]>,
+        view: &FrameView<'_>,
+        eyes: &XrStereoViews,
+    ) {
         let Canvas {
             device,
             queue,
@@ -224,11 +252,12 @@ impl Painter {
             eyes: targets,
         } = canvas;
         let formats = targets.formats();
-        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture) = (
+        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
             self.prepass,
             self.shadow_quality,
             self.shadow_atlas_size,
             self.water_scene_capture,
+            self.texture_lod_bias,
         );
         let hidden_left = self.hidden_left.as_ref();
         let hidden_right = self.hidden_right.as_ref();
@@ -239,6 +268,7 @@ impl Painter {
             renderer.set_shadow_quality(shadow_quality);
             renderer.set_shadow_atlas_size(shadow_atlas_size);
             renderer.set_water_scene_capture(water_scene_capture);
+            renderer.set_texture_lod_bias(lod_bias);
             renderer.set_hidden_area_masks(
                 hidden_left.map(|(v, i)| (v.as_slice(), i.as_slice())),
                 hidden_right.map(|(v, i)| (v.as_slice(), i.as_slice())),
@@ -251,6 +281,10 @@ impl Painter {
         match self.finish {
             Finish::Direct => {
                 renderer.set_direct_exposure(view.post.exposure);
+                let targets = match viewport {
+                    Some([vw, vh]) => targets.with_viewport(vw, vh),
+                    None => targets,
+                };
                 renderer.encode_stereo_into(device, queue, encoder, view.scene, eyes, targets);
             }
             Finish::Graded(preset) => {

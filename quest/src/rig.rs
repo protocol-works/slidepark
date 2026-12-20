@@ -11,7 +11,10 @@ use relic_xr::{XrActions, XrButtons, XrPose, XrStereoViews};
 use slidepark::input::Input;
 use slidepark::script::wrap_angle;
 
-/// How far one push of the right stick turns the player.
+use crate::locomotion::{LocomotionConfig, MoveMode, TurnMode, smooth_turn_delta};
+
+/// How far one push of the right stick turns the player in tests.
+#[cfg(test)]
 const SNAP_TURN: f32 = std::f32::consts::FRAC_PI_6;
 /// The stick must pass this to turn, and come back under half of it before it turns again.
 const SNAP_AT: f32 = 0.7;
@@ -117,15 +120,46 @@ impl Rig {
 
     /// The controls of this frame, for a player who now faces `yaw` and `pitch`.
     pub fn input(&mut self, head: Head, actions: &XrActions, yaw: f32, pitch: f32) -> Input {
+        self.input_with(1.0 / 90.0, head, actions, yaw, pitch, LocomotionConfig::default(), false)
+    }
+
+    /// VR controls of this frame using configurable [`LocomotionConfig`]. When `vr_hands` is
+    /// `true`, item/fixture/flashlight actions are handled directly by [`crate::hands::VrHands`]
+    /// rather than desktop gaze [`Input`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "takes explicit dt, head, controller actions, player heading, and locomotion config"
+    )]
+    pub fn input_with(
+        &mut self,
+        dt: f32,
+        head: Head,
+        actions: &XrActions,
+        yaw: f32,
+        pitch: f32,
+        config: LocomotionConfig,
+        vr_hands: bool,
+    ) -> Input {
         let turn = actions.right.thumbstick.x;
-        if self.turning {
-            self.turning = turn.abs() > SNAP_AT * 0.5;
-        } else if turn.abs() > SNAP_AT && self.carried == Carried::Walking {
-            self.turning = true;
-            self.yaw = wrap_angle(self.yaw - SNAP_TURN * turn.signum());
+        if self.carried == Carried::Walking {
+            match config.turn {
+                TurnMode::Snap { degrees } => {
+                    if self.turning {
+                        self.turning = turn.abs() > SNAP_AT * 0.5;
+                    } else if turn.abs() > SNAP_AT {
+                        self.turning = true;
+                        self.yaw = wrap_angle(self.yaw - degrees.to_radians() * turn.signum());
+                    }
+                }
+                TurnMode::Smooth { rad_per_sec } => {
+                    self.turning = false;
+                    let delta = smooth_turn_delta(dt, turn, rad_per_sec, DEAD_ZONE);
+                    self.yaw = wrap_angle(self.yaw + delta);
+                }
+            }
         }
         let stick = actions.left.thumbstick;
-        let walk = if stick.length() > DEAD_ZONE {
+        let walk = if config.movement == MoveMode::Smooth && stick.length() > DEAD_ZONE {
             stick.clamp_length_max(1.0)
         } else {
             Vec2::ZERO
@@ -137,13 +171,14 @@ impl Rig {
             strafe: walk.x,
             look_yaw: wrap_angle(self.yaw + head.yaw - yaw),
             look_pitch: head.pitch - pitch,
-            sprint: actions.left.buttons.contains(XrButtons::THUMBSTICK_CLICK),
+            sprint: config.movement == MoveMode::Smooth
+                && actions.left.buttons.contains(XrButtons::THUMBSTICK_CLICK),
             jump: now.jump && !before.jump,
-            interact: now.interact && !before.interact,
-            interact_held: now.interact,
-            flashlight: now.flashlight && !before.flashlight,
-            drop: now.drop && !before.drop,
-            throw: now.throw && !before.throw,
+            interact: !vr_hands && now.interact && !before.interact,
+            interact_held: !vr_hands && now.interact,
+            flashlight: !vr_hands && now.flashlight && !before.flashlight,
+            drop: !vr_hands && now.drop && !before.drop,
+            throw: !vr_hands && now.throw && !before.throw,
             ..Input::default()
         }
     }

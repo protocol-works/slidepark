@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 slidepark = { path = ".." }
 # The same revision as slidepark's own.
 relic = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["xr"] }
-relic-xr = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["openxr"] }
+relic-xr = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["openxr-foveation"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6.1", features = ["native-activity"] }

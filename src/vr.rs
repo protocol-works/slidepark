@@ -75,11 +75,14 @@ impl VrPreset {
                 depth_prepass: false,
                 multiview: true,
                 space_warp: true,
+                foveation: VrFoveation::Medium,
+                drs: true,
                 finish: VrFinish::Direct,
                 refresh_rate: Some(80.0),
                 max_texels: Some(1024 * 1024),
                 data_max_texels: Some(MOBILE_TEXELS),
                 anisotropy: 8,
+                texture_lod_bias: -0.5,
                 parallax: false,
                 detail_maps: false,
                 hex_tiling: false,
@@ -103,34 +106,37 @@ impl VrPreset {
                 simplify_micro_props: true,
             },
             Self::Quest3Crisp => VrConfig {
-                render_scale: 0.65,
-                msaa_samples: 4,
+                render_scale: 1.00,
+                msaa_samples: 1,
                 depth_prepass: false,
                 multiview: true,
                 space_warp: true,
+                foveation: VrFoveation::High,
+                drs: false,
                 finish: VrFinish::Direct,
                 refresh_rate: Some(72.0),
                 max_texels: Some(1024 * 1024),
                 data_max_texels: Some(MOBILE_TEXELS),
                 anisotropy: 8,
+                texture_lod_bias: -0.5,
                 parallax: false,
                 detail_maps: false,
                 hex_tiling: false,
                 transmission: false,
-                translucency: false,
-                translucency_emissive_fallback: 0.14,
+                translucency: true,
+                translucency_emissive_fallback: 0.0,
                 clearcoat_wetness: false,
                 lightmap_bilinear: true,
                 mirrors: MirrorMode::GlossyFallback,
                 water: WaterMode::EnvOnly,
                 shadows: true,
-                shadow_quality: VrShadowQuality::Low,
-                shadow_atlas_size: 1024,
+                shadow_quality: VrShadowQuality::Medium,
+                shadow_atlas_size: 2048,
                 max_csm_cascades: 1,
                 cull_specular_only_lamps: true,
-                sunbeam_sheets: 1,
+                sunbeam_sheets: 2,
                 decal_overlays: false,
-                dust_motes: 0.0,
+                dust_motes: 0.7,
                 foliage_density: 0.55,
                 foliage_shadows: false,
                 simplify_micro_props: true,
@@ -141,11 +147,14 @@ impl VrPreset {
                 depth_prepass: false,
                 multiview: true,
                 space_warp: false,
+                foveation: VrFoveation::Low,
+                drs: false,
                 finish: VrFinish::Graded(QualityPreset::Low),
                 refresh_rate: Some(80.0),
                 max_texels: Some(MOBILE_TEXELS),
                 data_max_texels: Some(MOBILE_TEXELS),
                 anisotropy: 4,
+                texture_lod_bias: -0.5,
                 parallax: false,
                 detail_maps: false,
                 hex_tiling: false,
@@ -174,11 +183,14 @@ impl VrPreset {
                 depth_prepass: false,
                 multiview: true,
                 space_warp: false,
+                foveation: VrFoveation::Off,
+                drs: false,
                 finish: VrFinish::Graded(QualityPreset::Low),
                 refresh_rate: Some(72.0),
                 max_texels: Some(MOBILE_TEXELS),
                 data_max_texels: None,
                 anisotropy: 4,
+                texture_lod_bias: -0.5,
                 parallax: false,
                 detail_maps: true,
                 hex_tiling: false,
@@ -272,6 +284,36 @@ impl WaterMode {
     }
 }
 
+/// Fixed Foveated Rendering (`XR_FB_foveation` / `VK_EXT_fragment_density_map`) level in VR.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VrFoveation {
+    /// Disabled (uniform 1:1 fragment density across the entire eye).
+    #[default]
+    Off,
+    /// Subtle peripheral density reduction.
+    Low,
+    /// Balanced peripheral density reduction.
+    Medium,
+    /// Strong peripheral reduction with full 1:1 native center sweet spot.
+    High,
+    /// High peripheral reduction with upward-shifted sweet spot (`+5°`).
+    HighTop,
+}
+
+impl VrFoveation {
+    /// Parses `off`, `low`, `medium`, `high`, or `hightop`.
+    pub fn parse(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "off" | "none" | "0" | "false" => Some(Self::Off),
+            "low" => Some(Self::Low),
+            "medium" | "med" => Some(Self::Medium),
+            "high" => Some(Self::High),
+            "hightop" | "high_top" | "high-top" | "top" => Some(Self::HighTop),
+            _ => None,
+        }
+    }
+}
+
 /// Shadow-map filtering quality in VR (maps to Relic's `ShadowQuality`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VrShadowQuality {
@@ -309,6 +351,10 @@ pub struct VrConfig {
     pub multiview: bool,
     /// Enable `XR_FB_space_warp` (Application SpaceWarp, 45→90 Hz synthesis).
     pub space_warp: bool,
+    /// Hardware Fixed Foveated Rendering level (`VK_EXT_fragment_density_map`).
+    pub foveation: VrFoveation,
+    /// Enable hysteresis Dynamic Resolution Scaling (`image_rect` sub-viewport).
+    pub drs: bool,
     /// Direct swapchain tone curve vs HDR post-processed composite.
     pub finish: VrFinish,
     /// Target headset display refresh rate in Hz (`None` keeps runtime default).
@@ -319,6 +365,9 @@ pub struct VrConfig {
     pub data_max_texels: Option<u32>,
     /// Anisotropic filtering ratio (`1..=16`).
     pub anisotropy: u8,
+    /// Mipmap LOD bias applied in VR shaders when `anisotropy >= 4` (`-0.5` sharpens ASTC mips at
+    /// zero GPU cost; `0.0` disables).
+    pub texture_lod_bias: f32,
     /// Keep parallax occlusion raymarching on stone/brick/setts.
     pub parallax: bool,
     /// Keep procedural fine-grain detail maps.
@@ -412,6 +461,20 @@ impl VrConfig {
         self
     }
 
+    /// Sets the Fixed Foveated Rendering level.
+    #[must_use]
+    pub const fn with_foveation(mut self, foveation: VrFoveation) -> Self {
+        self.foveation = foveation;
+        self
+    }
+
+    /// Sets whether Dynamic Resolution Scaling is enabled.
+    #[must_use]
+    pub const fn with_drs(mut self, enabled: bool) -> Self {
+        self.drs = enabled;
+        self
+    }
+
     /// Sets the stereo finish mode (`Direct` or `Graded`).
     #[must_use]
     pub const fn with_finish(mut self, finish: VrFinish) -> Self {
@@ -437,6 +500,13 @@ impl VrConfig {
         self.max_texels = max_texels;
         self.data_max_texels = data_max_texels;
         self.anisotropy = anisotropy;
+        self
+    }
+
+    /// Sets mipmap LOD bias for VR texture sampling (`-2.0..=2.0`).
+    #[must_use]
+    pub const fn with_texture_lod_bias(mut self, bias: f32) -> Self {
+        self.texture_lod_bias = bias;
         self
     }
 

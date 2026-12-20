@@ -28,13 +28,21 @@ impl Play {
         let scene = &mut zone_ref.scene;
         let puzzle = self.session.puzzle(zone);
         runtime.write(scene, gameplay, |step| puzzle.is_done(step), hidden);
-        let parts: &[NodeId] = match self.target {
-            Target::Item(i) if highlight => gameplay.items.get(i).map_or(&[], |i| &i.parts),
-            Target::Fixture(f) if highlight => gameplay.fixtures.get(f).map_or(&[], |f| &f.parts),
-            Target::Toy(t) if highlight => gameplay.toys.get(t).map_or(&[], |t| &t.parts),
-            Target::Mark(m) if highlight => gameplay.marks.get(m).map_or(&[], |m| &m.parts),
-            Target::Goggles if highlight => gameplay.goggles.as_ref().map_or(&[], |g| &g.parts),
-            _ => &[],
+        let parts: &[NodeId] = if self.vr_mode {
+            if highlight { &self.vr_highlights } else { &[] }
+        } else {
+            match self.target {
+                Target::Item(i) if highlight => gameplay.items.get(i).map_or(&[], |i| &i.parts),
+                Target::Fixture(f) if highlight => {
+                    gameplay.fixtures.get(f).map_or(&[], |f| &f.parts)
+                }
+                Target::Toy(t) if highlight => gameplay.toys.get(t).map_or(&[], |t| &t.parts),
+                Target::Mark(m) if highlight => gameplay.marks.get(m).map_or(&[], |m| &m.parts),
+                Target::Goggles if highlight => {
+                    gameplay.goggles.as_ref().map_or(&[], |g| &g.parts)
+                }
+                _ => &[],
+            }
         };
         let waiting = self.signals.waiting();
         for part in gameplay.goggles.iter().flat_map(|found| &found.parts) {
