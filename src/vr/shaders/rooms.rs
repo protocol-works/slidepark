@@ -149,17 +149,68 @@ fn rewrite_deep_end_rooms(s: &mut String) {
         "        let t2 = toward * toward; let t8 = t2 * t2 * t2 * t2; let t64 = t8 * t8 * t8 * t8 * t8 * t8 * t8 * t8; sum += t64 * t64 * 2.4 + t64 * 0.45;",
     );
 
-    const MIRROR_WALL_ORIG: &str = r#"        // What thirty winters have left under the ceiling and in the corners.
+    const MIRROR_OVER_GLASS_ORIG: &str = r#"    let t = scene.time.x;
+    let drift = 0.80 + 0.55 * noise(p * 0.8 + vec2<f32>(t * 0.05, -t * 0.03)) * noise(p * 2.3 - t * 0.06 + 5.0);
+    var sea = vec3<f32>(0.040, 0.185, 0.195) * drift + vec3<f32>(0.70, 1.05, 0.92) * glow;
+    // What lies on the glass is a shade in the image, not a shape: the water is never that still.
+    if (ROOF.z > 0.5) { sea *= 1.0 - 0.50 * smoothstep(-0.35, 0.45, drifted(p)); }"#;
+
+    const MIRROR_OVER_GLASS_VR: &str = r#"    let drift = 0.94;
+    let sea = vec3<f32>(0.040, 0.185, 0.195) * drift + vec3<f32>(0.70, 1.05, 0.92) * glow;"#;
+
+    replace_exact(s, MIRROR_OVER_GLASS_ORIG, MIRROR_OVER_GLASS_VR);
+
+    const MIRROR_WALL_ORIG: &str = r#"    var rgb = textureSampleLevel(tex0, tex_sampler, at / 1.2, level + 1.0).rgb;
+    if (ROOF.w > 0.5) {
+        rgb = textureSampleLevel(tex2, tex_sampler, vec2<f32>(at.x, -at.y) / 2.4, level).rgb;
+        let clean = vec3<f32>(0.60, 0.62, 0.56) * (0.6 + 0.8 * dot(rgb, vec3<f32>(0.35)));
+        rgb = mix(clean, rgb, 0.35 + 0.65 * today);
+        // What thirty winters have left under the ceiling and in the corners.
         let old = 0.55 * noise(at * 1.3 + 3.0) + 0.30 * noise(at * 3.7) + 0.15 * noise(at * 9.1);
         let damp = old + 0.34 * exp(-corner / 0.5) + 0.30 * smoothstep(ROOF.x - 1.1, ROOF.x, h.y);
         rgb = mix(rgb, vec3<f32>(0.075, 0.070, 0.050), today * 0.72 * smoothstep(0.52, 0.86, damp));
-        let green = textureSampleLevel(tex3, tex_sampler, vec2<f32>(at.x, -at.y) / 1.2, level + 1.0).rgb;"#;
+        let green = textureSampleLevel(tex3, tex_sampler, vec2<f32>(at.x, -at.y) / 1.2, level + 1.0).rgb;
+        rgb = mix(green, rgb, smoothstep(1.2 - soft, 1.2 + soft, h.y));
+        rgb = mix(rgb, vec3<f32>(0.20, 0.33, 0.26), line(h.y - 1.2, 0.03, soft));
+    }"#;
 
-    const MIRROR_WALL_VR: &str = r#"        let damp = noise(at * 1.5 + 3.0) + 0.34 * exp(-corner / 0.5) + 0.30 * smoothstep(ROOF.x - 1.1, ROOF.x, h.y);
+    const MIRROR_WALL_VR: &str = r#"    var rgb = vec3<f32>(0.0);
+    if (ROOF.w > 0.5) {
+        rgb = textureSampleLevel(tex2, tex_sampler, vec2<f32>(at.x, -at.y) / 2.4, level).rgb;
+        let clean = vec3<f32>(0.60, 0.62, 0.56) * (0.6 + 0.8 * dot(rgb, vec3<f32>(0.35)));
+        rgb = mix(clean, rgb, 0.35 + 0.65 * today);
+        let damp = noise(at * 1.5 + 3.0) + 0.34 * exp(-corner / 0.5) + 0.30 * smoothstep(ROOF.x - 1.1, ROOF.x, h.y);
         rgb = mix(rgb, vec3<f32>(0.075, 0.070, 0.050), today * 0.72 * smoothstep(0.52, 0.86, damp));
-        let green = vec3<f32>(0.08, 0.24, 0.18);"#;
+        let green = vec3<f32>(0.08, 0.24, 0.18);
+        rgb = mix(green, rgb, smoothstep(1.2 - soft, 1.2 + soft, h.y));
+        rgb = mix(rgb, vec3<f32>(0.20, 0.33, 0.26), line(h.y - 1.2, 0.03, soft));
+    } else {
+        rgb = textureSampleLevel(tex0, tex_sampler, at / 1.2, level + 1.0).rgb;
+    }"#;
 
     replace_exact(s, MIRROR_WALL_ORIG, MIRROR_WALL_VR);
+
+    // `porthole.rs` (`BEAM_WGSL` 10 -> 4 steps, `NET_WGSL` 2 -> 1 caustic) & `mosaic.rs` probes.
+    replace_exact(
+        s,
+        "    let go = (far - near) / 10.0;\n    var sum = 0.0;\n    for (var i = 0; i < 10; i++) {",
+        "    let go = (far - near) / 4.0;\n    var sum = 0.0;\n    for (var i = 0; i < 4; i++) {",
+    );
+    replace_exact(
+        s,
+        "    let fine = caustic(q * 27.0 + 7.0, t * 0.9, 0.8);",
+        "    let fine = 0.95;",
+    );
+    replace_exact(
+        s,
+        "    var light = relic_probe_light(p + n * 0.75, n);",
+        "    var light = relic_probe_ambient(p + n * 0.75);",
+    );
+    replace_exact(
+        s,
+        "    var light = relic_probe_light(p + out_ * 0.6, m);",
+        "    var light = relic_probe_ambient(p + out_ * 0.6);",
+    );
 
     // 4. `skin.wgsl`: fast 1988 footprints & slops + today cheap glimmer & rust-run AABB cull.
     const FEET_ORIG: &str = r#"    var d = min(min(toe, heel), arch);

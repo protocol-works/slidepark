@@ -7,6 +7,7 @@ pub(super) fn rewrite_whale_and_hill(s: &mut String) {
     rewrite_whale_odd_pool(s);
     rewrite_hill_valley_fog(s);
     rewrite_hill_old_glass(s);
+    rewrite_slide_tube_water(s);
     rewrite_then_sky_clouds(s);
 }
 
@@ -77,6 +78,11 @@ fn rewrite_whale_puddles(s: &mut String) {
             s,
             "            seen = relic_probe_light(low, vec3<f32>(0.0, -1.0, 0.0)) * vec3<f32>(0.42, 0.23, 0.10);",
             "            seen = light * vec3<f32>(0.42, 0.23, 0.10);",
+        );
+        replace_exact(
+            s,
+            "    for (var i = 2; i < 10; i++) {",
+            "    for (var i = 3; i < 9; i += 3) {",
         );
     }
 }
@@ -228,6 +234,63 @@ fn rewrite_hill_old_glass(s: &mut String) {
     let lit = dirt.rgb * model.custom[5].rgb * (model.custom[2].rgb + model.custom[1].rgb * (scatter + front));"#;
 
     replace_exact(s, HILL_GLASS_ORIG, HILL_GLASS_VR);
+}
+
+fn rewrite_slide_tube_water(s: &mut String) {
+    const TUBE_SHEET_ORIG: &str = r#"fn sheet(x: f32, s: f32, t: f32, fine: f32) -> f32 {
+    let wander = noise(vec2<f32>(x * 1.3 + 9.2, s * 0.31 - t * 0.6)) - 0.5;
+    let xs = x + wander * 0.1;
+    let patchy = noise(vec2<f32>(x * 2.1 + 4.0, s * 0.8 - t * 0.3));
+    // Noise read along both diagonals gives rhombic cells with no period to beat against
+    // the pixel grid, which a true lattice of sines does at a distance.
+    let da = s * 9.0 + xs * 24.0;
+    let db = s * 9.0 - xs * 24.0;
+    let cell = noise(vec2<f32>(da, db)) + 0.5 * noise(vec2<f32>(da * 2.3 + 5.0, db * 2.3 + 1.0));
+    let standing = (1.0 - abs(cell / 0.75 - 1.0)) * smoothstep(0.3, 0.75, patchy);
+    var h = standing * 0.16 * fine;
+    h += noise(vec2<f32>(xs * 7.0, s * 1.3 - t * 2.6)) * 0.34;
+    h += noise(vec2<f32>(xs * 19.0 + 7.3, s * 3.1 - t * 4.9 + wander)) * 0.2;
+    h += noise(vec2<f32>(xs * 70.0, s * 2.2 - t * 5.5)) * 0.15 * fine;
+    h += noise(vec2<f32>(xs * 150.0 + 3.0, s * 5.0 - t * 9.0)) * 0.08 * fine * fine;
+    return h;
+}"#;
+
+    const TUBE_SHEET_VR: &str = r#"fn sheet(x: f32, s: f32, t: f32, fine: f32) -> f32 {
+    let da = s * 9.0 + x * 24.0;
+    let db = s * 9.0 - x * 24.0;
+    let standing = (1.0 - abs(noise(vec2<f32>(da, db)) * 2.0 - 1.0)) * 0.14 * fine;
+    return standing + noise(vec2<f32>(x * 8.5, s * 1.6 - t * 2.8)) * 0.50;
+}"#;
+
+    if !s.contains(TUBE_SHEET_ORIG) {
+        return;
+    }
+    replace_exact(s, TUBE_SHEET_ORIG, TUBE_SHEET_VR);
+    replace_exact(
+        s,
+        "    let bank = half * (0.9 + 0.2 * noise(vec2<f32>(s * 0.37, 1.7)) + 0.08 * noise(vec2<f32>(s * 1.9, 5.1)))\n        + (noise(vec2<f32>(s * 9.0, 2.3)) - 0.5) * 0.02;",
+        "    let bank_n = noise(vec2<f32>(s * 0.55, 1.7));\n    let bank = half * (0.88 + 0.24 * bank_n);",
+    );
+    replace_exact(
+        s,
+        "    let cloud = noise(r.xz / (0.4 + max(r.y, 0.0)) * 1.3 + vec2<f32>(0.3, 0.7));",
+        "    let cloud = 0.55;",
+    );
+    replace_exact(
+        s,
+        "    let facet = noise(vec2<f32>(x * 85.0, s * 22.0 - t * 14.0)) * noise(vec2<f32>(x * 29.0 + 2.0, s * 9.0 - t * 6.0));\n    let spark = mix(0.12, smoothstep(0.28, 0.62, facet) * 0.65, fine);",
+        "    let facet = noise(vec2<f32>(x * 36.0, s * 11.0 - t * 7.0));\n    let spark = mix(0.12, smoothstep(0.35, 0.72, facet) * 0.65, fine);",
+    );
+    replace_exact(
+        s,
+        "    let raft = noise(vec2<f32>(x * 3.1 + 1.0, ride * 0.9));\n    let speck = noise(vec2<f32>(x * 65.0, ride * 18.0)) * noise(vec2<f32>(x * 24.0 + 3.0, ride * 7.5 + 1.7));\n    let bar = 0.67 - churn * 0.18 - smoothstep(0.55, 0.85, raft) * 0.12;",
+        "    let _ride = ride;\n    let speck = facet * facet;\n    let bar = 0.64 - churn * 0.22;",
+    );
+    replace_exact(
+        s,
+        "    let tongue = 0.44 + 0.32 * noise(vec2<f32>(shore * 0.9, 3.3)) + 0.13 * noise(vec2<f32>(shore * 6.0, 8.1)) + 0.04 * noise(vec2<f32>(shore * 31.0, 1.0));\n    let reach = model.custom[3].z * tongue + (noise(vec2<f32>(x * 38.0, shore * 30.0)) - 0.5) * 0.02;",
+        "    let _shore = shore;\n    let reach = model.custom[3].z * (0.46 + 0.38 * bank_n);",
+    );
 }
 
 fn rewrite_then_sky_clouds(s: &mut String) {

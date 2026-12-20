@@ -211,12 +211,14 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert!(!cistern.graph().world_visible(far_brick));
     if let Geometry::Custom(mesh) = &cistern.mesh_mut(far_brick).expect("far brick").geometry {
         assert!(mesh.indices.is_empty());
+        assert!(mesh.vertices.is_empty());
     }
     assert!(cistern.graph().world_visible(near_dapple));
     assert!(!cistern.graph().world_visible(outer_dapple));
     if let Geometry::Custom(mesh) = &cistern.mesh_mut(outer_dapple).expect("outer dapple").geometry
     {
         assert!(mesh.indices.is_empty());
+        assert!(mesh.vertices.is_empty());
     }
     assert!(!cistern.mesh_mut(weed).expect("eye-weed").cast_shadow);
     if let Geometry::Custom(mesh) = &cistern.mesh_mut(age_twin).expect("age twin").geometry {
@@ -383,7 +385,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     let meadow_inst = tram.instanced_mesh_mut(meadow).expect("meadow");
     assert!(!meadow_inst.material.alpha_to_coverage);
     assert_eq!(meadow_inst.material.wind_sway, 0.0);
-    assert_eq!(meadow_inst.instance_count(), 6);
+    assert_eq!(meadow_inst.instance_count(), 5);
     assert!(!tram.mesh_mut(near_wood).expect("near-wood").cast_shadow);
     let sprays_entry = tram.mesh_mut(near_sprays).expect("near-sprays");
     assert!(!sprays_entry.material.alpha_to_coverage);
@@ -482,16 +484,26 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     );
     let film = whale.add_skinned_mesh(
         SkinnedMesh::new(
-            skinned_mesh_data,
+            skinned_mesh_data.clone(),
             vec![[0; 4]; 3],
             vec![[1.0, 0.0, 0.0, 0.0]; 3],
-            skeleton,
+            skeleton.clone(),
             StandardMaterial::from_hex(0xffffff)
                 .with_clearcoat(0.9, 0.05)
                 .transparent(1.0)
                 .with_double_sided(true),
         )
         .with_name("whale-film"),
+    );
+    let loose_board = whale.add_skinned_mesh(
+        SkinnedMesh::new(
+            skinned_mesh_data,
+            vec![[0; 4]; 3],
+            vec![[1.0, 0.0, 0.0, 0.0]; 3],
+            skeleton,
+            StandardMaterial::from_hex(0x998866),
+        )
+        .with_name("loose-board"),
     );
     VrPreset::Quest3Crisp
         .config()
@@ -501,6 +513,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert!(whale.mesh_mut(beams).expect("beams").cast_shadow);
     assert!(!whale.mesh_mut(roof_boards).expect("roof-boards").receive_shadow);
     assert!(whale.skinned_mesh(core).expect("core").cast_shadow);
+    assert!(!whale.skinned_mesh(loose_board).expect("loose-board").cast_shadow);
     assert!(!whale.skinned_mesh(film).expect("film").receive_shadow);
     assert!(!whale.spot_lights()[1].cast_shadow);
     assert_eq!(whale.spot_lights()[1].range, 14.0);
@@ -523,4 +536,13 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert_eq!(film_mat.clearcoat, 0.0);
     assert!(!film_mat.double_sided);
     assert_eq!(film_mat.emissive, -0.75);
+
+    let mut deep_end = blank_scene(0x000000);
+    deep_end.add_point_light(PointLight::new(Vec3::Y, 0xffa050, 0.8, 5.5));
+    deep_end.add_point_light(PointLight::new(Vec3::NEG_Y, 0xffc880, 2.2, 6.0));
+    VrPreset::Quest3Crisp
+        .config()
+        .apply_to_scene(&mut deep_end, "deep-end");
+    assert_eq!(deep_end.point_lights()[0].intensity, 0.0);
+    assert_eq!(deep_end.point_lights()[1].intensity, 2.2);
 }

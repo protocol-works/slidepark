@@ -427,7 +427,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (wall_t < up_t && q_hit.x < -13.5) {
         room_ref = mix(room_ref, panes_light() * 0.75, a_pane(q_hit, mix(0.3, 0.03, pool)));
     }
-    let seen = room_ref * mix(1.0, 0.62, pool) + glints(in.world_pos, r, mix(0.45, 0.2, pool)) * 1.3;
+    let seen = room_ref * mix(1.0, 0.62, pool) + amb * (0.585 / (0.6 + mix(0.45, 0.2, pool)));
     var by = (1.0 - share) * mix(1.0, 0.86, damp) * mix(1.0, 0.9, pool);
     var more = seen * share;
     if (near_lolly) {
@@ -442,6 +442,121 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     return over(by, more, vec3<f32>(0.0));"#;
 
     replace_exact(s, HALL_SYRUP_ORIG, HALL_SYRUP_VR);
+
+    // 5. `hall/visitor.rs::PRINTS` (`"sunday-prints"`): 3-drop `dripped` without `atan2`/`pow`,
+    // distance + `damp < 0.005` early-outs before `isles`/`mirrored()`, trimming `10 -> 2` noises.
+    const HALL_PRINTS_ORIG: &str = r#"fn dripped(p: vec2<f32>, k: f32) -> f32 {
+    var near = 1.0;
+    for (var i = 0; i < 7; i++) {
+        let n = f32(i);
+        let a = hash(vec2<f32>(k * 1.7 + 2.0, n + 0.3));
+        let b = hash(vec2<f32>(k * 2.3 + 9.0, n + 4.1));
+        let size = 0.003 + 0.011 * pow(hash(vec2<f32>(k + 31.0, n * 3.0)), 3.0);
+        let off = p - vec2<f32>((a - 0.5) * 0.15, (b - 0.5) * 0.4);
+        let way = atan2(off.y, off.x);
+        near = min(near, length(off) - size * (1.0 + 0.09 * sin(way * 3.0 + a * 40.0) + 0.06 * sin(way * 7.0 + b * 40.0)));
+    }
+    return near;
+}
+
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let how = model.custom[0];
+    let k = floor((in.uv.x + 0.5) / 4.0);
+    let between = step(5.0, in.uv.y);
+    let age = how.x - (k + 0.45 * between) * how.y;
+    if (age < 0.0 || age > how.z) { discard; }
+    let inner = select(-1.0, 1.0, k % 2.0 < 0.5);
+    let p = vec2<f32>((in.uv.x - 4.0 * k - 2.0) * inner, in.uv.y - 10.0 * between) * PATCH;
+    let q = in.world_pos.xz;
+    let dry = age / how.z;
+    // Concrete drinks: the edge is as ragged as its pores, and goes on creeping out along them.
+    let pores = noise(q * 150.0) - 0.5;
+    let grain = noise(q * 61.0 + 4.0) - 0.5;
+    let lump = noise(q * 23.0) - 0.5;
+    var d = 0.0;
+    if (between > 0.5) { d = dripped(p, k); } else { d = sole(p, k); }
+    let ragged = d + pores * 0.0026 + grain * 0.0034 + lump * 0.005;
+    let rolled = max(between, smoothstep(0.012, -0.012, p.y - mix(-0.17, 0.2, age / 0.26)));
+    let creep = (0.0105 * (1.0 - exp(-age * 0.22)) + 0.002) * (0.55 + 1.3 * noise(q * 31.0 + 7.0)) * (1.0 - 0.55 * between);
+    let left = 0.05 * pow(dry, 1.6) + 0.03 * dry * lump;
+    let damp = smoothstep(0.0045, -0.0035, ragged - creep + left) * rolled;
+    // Right after the step water stands on it; it sinks in from the edge, and breaks into islands.
+    let sunk = 1.0 - exp(-age * 0.16);
+    let isles = noise(q * 37.0 + k) * 0.62 + noise(q * 83.0) * 0.38;
+    let stands = smoothstep(0.0015, -0.004, ragged + 0.003 + 0.016 * sunk + left * 1.5) * rolled;
+    let film = stands * smoothstep(0.1 + 0.52 * sunk, 0.26 + 0.52 * sunk, isles);
+
+    let view = normalize(scene.camera_pos.xyz - in.world_pos);
+    let rough = (vec2<f32>(noise(q * 41.0), noise(q * 41.0 + 9.0)) - 0.5) * 0.11
+        + (vec2<f32>(noise(q * 13.0 + 3.0), noise(q * 13.0 + 17.0)) - 0.5) * 0.06;
+    let n = normalize(vec3<f32>(rough.x, 1.0, rough.y));
+    let fresnel = 0.025 + 0.975 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 5.0);
+    let r = reflect(-view, n);
+    // It shines where a lamp stands in it, and nowhere else.
+    let seen = mirrored(in.world_pos, r, 0.16) * 0.8 + glints(in.world_pos, r, 0.4) * 1.3;
+    let shine = seen * fresnel * film;
+    // Wet concrete is less than half as bright as dry.
+    let dark = damp * mix(0.6, 0.72, stands) * smoothstep(1.0, 0.55, dry);
+    let cover = clamp(dark, 0.02, 0.9) * step(0.001, damp);
+    return vec4<f32>(shine / max(cover, 1e-3), cover);
+}"#;
+
+    const HALL_PRINTS_VR: &str = r#"fn dripped(p: vec2<f32>, k: f32) -> f32 {
+    var near = 1.0;
+    for (var i = 0; i < 3; i++) {
+        let n = f32(i);
+        let a = hash(vec2<f32>(k * 1.7 + 2.0, n + 0.3));
+        let b = hash(vec2<f32>(k * 2.3 + 9.0, n + 4.1));
+        let h = hash(vec2<f32>(k + 31.0, n * 3.0));
+        let size = 0.003 + 0.011 * h * h * h;
+        let off = p - vec2<f32>((a - 0.5) * 0.15, (b - 0.5) * 0.4);
+        near = min(near, length(off) - size);
+    }
+    return near;
+}
+
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let how = model.custom[0];
+    let k = floor((in.uv.x + 0.5) / 4.0);
+    let between = step(5.0, in.uv.y);
+    let age = how.x - (k + 0.45 * between) * how.y;
+    if (age < 0.0 || age > how.z) { return vec4<f32>(0.0); }
+    let inner = select(-1.0, 1.0, k % 2.0 < 0.5);
+    let p = vec2<f32>((in.uv.x - 4.0 * k - 2.0) * inner, in.uv.y - 10.0 * between) * PATCH;
+    let q = in.world_pos.xz;
+    let dry = age / how.z;
+    var d = 0.0;
+    if (between > 0.5) { d = dripped(p, k); } else { d = sole(p, k); }
+    if (d > 0.03) { return vec4<f32>(0.0); }
+    let lump = noise(q * 26.0) - 0.5;
+    let ragged = d + lump * 0.008;
+    let rolled = max(between, smoothstep(0.012, -0.012, p.y - mix(-0.17, 0.2, age / 0.26)));
+    let creep = (0.0105 * (1.0 - exp(-age * 0.22)) + 0.002) * (1.2 + 1.1 * lump) * (1.0 - 0.55 * between);
+    let left = 0.05 * dry * sqrt(dry) + 0.03 * dry * lump;
+    let damp = smoothstep(0.0045, -0.0035, ragged - creep + left) * rolled;
+    if (damp < 0.005) { return vec4<f32>(0.0); }
+    let sunk = 1.0 - exp(-age * 0.16);
+    let isles = noise(q * 37.0 + k);
+    let stands = smoothstep(0.0015, -0.004, ragged + 0.003 + 0.016 * sunk + left * 1.5) * rolled;
+    let film = stands * smoothstep(0.1 + 0.52 * sunk, 0.26 + 0.52 * sunk, isles);
+
+    let view = normalize(scene.camera_pos.xyz - in.world_pos);
+    let rough = vec2<f32>(isles - 0.5, -lump) * 0.10;
+    let n = normalize(vec3<f32>(rough.x, 1.0, rough.y));
+    let omv = 1.0 - clamp(dot(n, view), 0.0, 1.0);
+    let omv2 = omv * omv;
+    let fresnel = 0.025 + 0.975 * omv2 * omv2 * omv;
+    let r = reflect(-view, n);
+    let seen = mirrored(in.world_pos, r, 0.16) * 1.15;
+    let shine = seen * fresnel * film;
+    let dark = damp * mix(0.6, 0.72, stands) * smoothstep(1.0, 0.55, dry);
+    let cover = clamp(dark, 0.02, 0.9);
+    return vec4<f32>(shine / cover, cover);
+}"#;
+
+    replace_exact(s, HALL_PRINTS_ORIG, HALL_PRINTS_VR);
 }
 
 fn replace_exact(s: &mut String, needle: &str, replacement: &str) {

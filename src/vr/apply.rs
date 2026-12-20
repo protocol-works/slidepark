@@ -350,6 +350,21 @@ impl VrConfig {
                 "cistern" => {
                     strip_rect_area_lights(scene);
                 }
+                // Deep End bakes `lamps::burn` (`2.4, 9.0`) into the lightmap/probes and adds 3
+                // specular-only `BURNING` live point lights (`0.8, 5.5`) that push the scene over
+                // `MIN_CLUSTERED_LIGHTS (5)`. Zero those specular-only lights while keeping
+                // downstairs plant-room lamps and spotlights intact.
+                "deep-end" => {
+                    for lamp in scene.point_lights_mut() {
+                        if !lamp.cast_shadow
+                            && (lamp.intensity - 0.8).abs() < 1e-3
+                            && (lamp.range - 5.5).abs() < 1e-3
+                        {
+                            lamp.intensity = 0.0;
+                            lamp.range = 0.05;
+                        }
+                    }
+                }
                 // Whale has 3 shadow-casting spot lights (sun caustic gobo, tripod flood, and a
                 // swaying 9 m work bulb that invalidates shadow maps every frame). Keep the sun
                 // caustic shadow (index 0) and the player's torch (`intensity == 0.0`, `range ==
@@ -452,14 +467,10 @@ impl VrConfig {
 
         if !self.transmission {
             // Landing Hall's `air-ring` and `air-wake` exist solely for screen-copy refractive
-            // distortion and are toggled visible per frame by `Air::show`; empty their index lists
+            // distortion and are toggled visible per frame by `Air::show`; empty their geometry
             // when screen-copy transmission is disabled.
             for node in refractive_only {
-                if let Some(entry) = scene.mesh_mut(node)
-                    && let Geometry::Custom(mesh) = &mut entry.geometry
-                {
-                    std::sync::Arc::make_mut(mesh).indices.clear();
-                }
+                geometry::clear_custom_mesh(scene, node);
             }
         }
 
@@ -491,13 +502,9 @@ impl VrConfig {
 
         if !self.decal_overlays {
             for node in decals {
-                // Empty custom mesh index lists as well as hiding the node so runtime `Trigger::Now`
+                // Empty custom mesh buffers as well as hiding the node so runtime `Trigger::Now`
                 // (`EffectKind::Show`) cannot resurrect decorative grime/age/stain twins on Frame 0.
-                if let Some(entry) = scene.mesh_mut(node)
-                    && let Geometry::Custom(mesh) = &mut entry.geometry
-                {
-                    std::sync::Arc::make_mut(mesh).indices.clear();
-                }
+                geometry::clear_custom_mesh(scene, node);
                 scene.set_visible(node, false);
             }
             // Hillside links spawn 6 stacked `560×125 m` double-sided `valley-fog` sheets; keep 1
@@ -511,11 +518,7 @@ impl VrConfig {
                             shader.uniforms[1][3] = (shader.uniforms[1][3] * 2.2).min(0.65);
                         }
                     } else {
-                        if let Some(entry) = scene.mesh_mut(node)
-                            && let Geometry::Custom(mesh) = &mut entry.geometry
-                        {
-                            std::sync::Arc::make_mut(mesh).indices.clear();
-                        }
+                        geometry::clear_custom_mesh(scene, node);
                         scene.set_visible(node, false);
                     }
                 }

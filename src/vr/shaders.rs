@@ -51,7 +51,7 @@ pub(super) fn optimize_scene_shaders(scene: &mut Scene) {
         };
         rt.width = rt.width.clamp(1, MAX_VR_RENDER_TARGET_DIM);
         rt.height = rt.height.clamp(1, MAX_VR_RENDER_TARGET_DIM);
-        rt.refresh = RefreshPolicy::Interval(4);
+        rt.refresh = RefreshPolicy::Interval(6);
         if let Some(sub_scene) = &mut rt.scene {
             optimize_scene_shaders(Arc::make_mut(sub_scene));
         }
@@ -376,7 +376,7 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         for (_, rt) in scene.render_targets() {
             assert!(rt.width <= super::MAX_VR_RENDER_TARGET_DIM);
             assert!(rt.height <= super::MAX_VR_RENDER_TARGET_DIM);
-            assert_eq!(rt.refresh, relic::core::RefreshPolicy::Interval(4));
+            assert_eq!(rt.refresh, relic::core::RefreshPolicy::Interval(6));
             if let Some(sub) = &rt.scene {
                 validate_scene_shaders(sub, &format!("{label}/rt"), seen);
             }
@@ -484,6 +484,22 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             seen.iter()
                 .any(|w| w.contains("if (alpha < 0.015) { return vec4<f32>(0.0); }")),
             "expected hillside glass pow-free + alpha early-out rewrite to match"
+        );
+        assert!(
+            seen.iter().any(|w| w.contains("let go = (far - near) / 4.0;")),
+            "expected deep-end porthole 4-step beam rewrite to match"
+        );
+        assert!(
+            seen.iter().any(|w| w.contains("let fine = 0.95;")),
+            "expected deep-end porthole net single-caustic rewrite to match"
+        );
+        assert!(
+            seen.iter().any(|w| w.contains("if (d > 0.03) { return vec4<f32>(0.0); }")),
+            "expected hall 1988 visitor prints early-out rewrite to match"
+        );
+        assert!(
+            seen.iter().any(|w| w.contains("let standing = (1.0 - abs(noise(vec2<f32>(da, db))")),
+            "expected slide tube water 2-noise sheet rewrite to match"
         );
         assert!(
             seen.iter()

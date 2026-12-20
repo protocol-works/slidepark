@@ -68,18 +68,15 @@ impl VrConfig {
                         inst.material.wind_sway = 0.0;
                     }
                 }
-                let effective = if name == "bushes-outside" && density < 0.999 {
-                    0.25
-                } else if is_hill_ride && density < 0.999 && name == "meadow" {
-                    0.30
-                } else if is_hill_ride
-                    && density < 0.999
-                    && matches!(
-                        name.as_str(),
-                        "far-trees" | "mid-trees" | "thorn" | "bramble"
-                    )
+                let effective = if density < 0.999
+                    && (name == "bushes-outside"
+                        || (is_hill_ride
+                            && matches!(
+                                name.as_str(),
+                                "meadow" | "far-trees" | "mid-trees" | "thorn" | "bramble"
+                            )))
                 {
-                    0.35
+                    0.25
                 } else {
                     density
                 };
@@ -192,11 +189,7 @@ impl VrConfig {
                     .collect();
                 for (node, hide, unshadow) in candidates {
                     if hide {
-                        if let Some(entry) = scene.mesh_mut(node)
-                            && let Geometry::Custom(mesh) = &mut entry.geometry
-                        {
-                            std::sync::Arc::make_mut(mesh).indices.clear();
-                        }
+                        clear_custom_mesh(scene, node);
                         scene.set_visible(node, false);
                     }
                     if unshadow && let Some(mesh) = scene.mesh_mut(node) {
@@ -265,6 +258,23 @@ impl VrConfig {
                         inst.cast_shadow = false;
                     }
                 }
+                let loose_boards: Vec<NodeId> = scene
+                    .skinned_meshes()
+                    .iter()
+                    .filter(|m| {
+                        m.cast_shadow
+                            && scene
+                                .graph()
+                                .node(m.node)
+                                .is_some_and(|n| n.name == "loose-board")
+                    })
+                    .map(|m| m.node)
+                    .collect();
+                for node in loose_boards {
+                    if let Some(skin) = scene.skinned_mesh_mut(node) {
+                        skin.cast_shadow = false;
+                    }
+                }
             }
             // Drop sub-0.75 m detail meshes from directional CSM shadow rasterization while keeping
             // all architectural shells, roofs, trusses, frames, trams, and furniture shadows.
@@ -286,7 +296,7 @@ impl VrConfig {
                     }
                 }
             }
-            // Moving hillside rides: drop < 1.5 m micro-props, flanges, and straps from per-frame
+            // Moving hillside rides: drop < 2.0 m detail props, flanges, and straps from per-frame
             // CSM shadow rasterization while keeping slide tubes/towers, buildings, and tram car.
             name if name.contains("tram") || name.contains("slide") => {
                 let micro: Vec<NodeId> = scene
@@ -294,9 +304,12 @@ impl VrConfig {
                     .iter()
                     .filter(|m| {
                         m.cast_shadow
+                            && scene.graph().node(m.node).is_some_and(|n| {
+                                !n.name.contains("tram") && !n.name.contains("tube")
+                            })
                             && scene
                                 .node_world_aabb(m.node)
-                                .is_some_and(|b| b.size().max_element() < 1.5)
+                                .is_some_and(|b| b.size().max_element() < 2.0)
                     })
                     .map(|m| m.node)
                     .collect();
@@ -308,6 +321,19 @@ impl VrConfig {
             }
             _ => {}
         }
+    }
+}
+
+/// Clears indices, vertices, and lightmap UVs on a [`Geometry::Custom`] mesh attachment so culled
+/// meshes retain zero vertex-buffer memory and skip CPU AABB scans even if toggled visible.
+pub(super) fn clear_custom_mesh(scene: &mut Scene, node: NodeId) {
+    if let Some(entry) = scene.mesh_mut(node)
+        && let Geometry::Custom(mesh) = &mut entry.geometry
+    {
+        let data = std::sync::Arc::make_mut(mesh);
+        data.indices.clear();
+        data.vertices.clear();
+        data.lightmap_uvs.clear();
     }
 }
 
