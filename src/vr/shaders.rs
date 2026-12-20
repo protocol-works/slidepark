@@ -636,5 +636,20 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
                 .any(|w| w.contains("let slope = vec2<f32>(2.55 * c0 - 1.085 * c1")),
             "expected whale odd pool analytic swell rewrite to match"
         );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("return 0.67 * noise(p) + 0.33 * noise(q);")),
+            "expected 1988 sky 2-octave clouds rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("let drip_n = noise(vec2<f32>(at.x * 11.0")),
+            "expected deep-end skin wall drip noise reuse to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("if (how.y < 0.05 && how.w < 0.5 && q.y > how.x + 0.35)")),
+            "expected hall air-light Visit 0 upper-room early-out to match"
+        );
     }
 }

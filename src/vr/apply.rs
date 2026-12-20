@@ -21,6 +21,9 @@ impl VrConfig {
 
     /// Applies this configuration to one `scene` named `scene_name`.
     pub fn apply_to_scene(&self, scene: &mut Scene, scene_name: &str) {
+        if let Some(fog) = &mut scene.fog {
+            fog.probe_light = false;
+        }
         self.apply_materials(scene);
         self.apply_lightmaps(scene);
         self.apply_mirrors(scene);
@@ -37,6 +40,9 @@ impl VrConfig {
     /// `scene` before rendering a frame, so per-frame animation hooks that swap
     /// `scene.directional_light` or restore `WaterSurface` presets cannot exceed the VR budget.
     pub fn clamp_frame_lights(&self, scene: &mut Scene) {
+        if let Some(fog) = &mut scene.fog {
+            fog.probe_light = false;
+        }
         if !self.shadows {
             scene.directional_light.cast_shadow = false;
         }
@@ -269,10 +275,12 @@ impl VrConfig {
                 }
                 // Whale has 3 shadow-casting spot lights (sun caustic gobo, tripod flood, and a
                 // swaying 9 m work bulb that invalidates shadow maps every frame). Keep the sun
-                // caustic shadow and keep the other two warm lamps unshadowed.
+                // caustic shadow, unshadow the other spots, and clamp the 60 m builders' floods
+                // to 18 m so they light their work zones without shading walls 50 m away.
                 "whale" => {
                     for lamp in scene.spot_lights_mut().iter_mut().skip(1) {
                         lamp.cast_shadow = false;
+                        lamp.range = lamp.range.min(18.0);
                     }
                 }
                 // Tram link attaches a row of moving point lights along the car ceiling + floor;
@@ -317,7 +325,16 @@ impl VrConfig {
                     && !m.material.depth_write
                     && !m.material.double_sided
                     && m.material.emissive == 0.0
-                    && (m.material.roughness - 0.72).abs() > 0.03);
+                    && (m.material.roughness - 0.72).abs() > 0.03)
+                || (scene_name == "whale"
+                    && name == "today"
+                    && m.shader.is_none()
+                    && m.material.blend_mode == BlendMode::Alpha
+                    && !m.material.depth_write
+                    && scene.node_world_aabb(m.node).is_some_and(|b| {
+                        let s = b.size();
+                        s.x > 29.0 && s.z > 23.0 && s.y < 0.02
+                    }));
             if name == "sunbeam" {
                 sunbeams.push(m.node);
             } else if name == "valley-fog" {

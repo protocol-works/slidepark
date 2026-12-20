@@ -67,6 +67,14 @@ impl VrConfig {
                 }
                 let effective = if name == "bushes-outside" && density < 0.999 {
                     0.25
+                } else if is_hill_ride
+                    && density < 0.999
+                    && matches!(
+                        name.as_str(),
+                        "far-trees" | "mid-trees" | "thorn" | "bramble"
+                    )
+                {
+                    0.35
                 } else {
                     density
                 };
@@ -106,6 +114,17 @@ impl VrConfig {
                     mat.alpha_to_coverage = false;
                     mat.wind_sway = 0.0;
                 }
+                if density < 0.999
+                    && let Some(entry) = scene.mesh_mut(node)
+                    && let Geometry::Custom(mesh) = &mut entry.geometry
+                {
+                    let quads = mesh.indices.len() / 6;
+                    if quads > 2 {
+                        std::sync::Arc::make_mut(mesh)
+                            .indices
+                            .truncate((quads / 2) * 6);
+                    }
+                }
             }
             self.prune_distant_and_micro_shadows(scene, scene_name);
         }
@@ -128,7 +147,7 @@ impl VrConfig {
                         let dz = (-11.35 - b.max.z).max(b.min.z - 11.35).max(0.0);
                         let hide_beyond_fog = m.material.blend_mode == BlendMode::Opaque
                             && matches!(name, "brick" | "stone" | "pit-floor")
-                            && dx.hypot(dz) > 13.5;
+                            && dx.hypot(dz) > 8.5;
                         let dynamic_or_micro = matches!(
                             name,
                             "eye-weed" | "now-pail" | "then-pail" | "gate"

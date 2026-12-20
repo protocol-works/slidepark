@@ -186,6 +186,90 @@ fn rewrite_deep_end_rooms(s: &mut String) {
 
     replace_exact(s, SKIN_LAYERS_ORIG, SKIN_LAYERS_VR);
 
+    // `skin.wgsl`: safe early zero-return on clean dry unlit tiles (1988 & today) when both `a`
+    // and additive `add` are ~0 (preserving premultiplied `add / a` whenever either is active).
+    replace_exact(
+        s,
+        "        let a = max(dirt.a, 0.004);\n        return vec4<f32>((dirt.rgb + add * model.custom[1].rgb * model.custom[0].w * (1.0 - dirt.a)) / a, a);",
+        "        if (dirt.a < 0.006 && dot(add, add) < 1e-6) { return vec4<f32>(0.0); }\n        let a = max(dirt.a, 0.004);\n        return vec4<f32>((dirt.rgb + add * model.custom[1].rgb * model.custom[0].w * (1.0 - dirt.a)) / a, a);",
+    );
+    replace_exact(
+        s,
+        "    a = max(a, 0.004);\n    return vec4<f32>((colour + add * model.custom[1].rgb * model.custom[0].w * (1.0 - 0.75 * a)) / a, a);",
+        "    if (a < 0.006 && dot(add, add) < 1e-6) { return vec4<f32>(0.0); }\n    a = max(a, 0.004);\n    return vec4<f32>((colour + add * model.custom[1].rgb * model.custom[0].w * (1.0 - 0.75 * a)) / a, a);",
+    );
+
+    // `skin.wgsl`: reuse `big`/`mid`/`fine` on walls and decks instead of 8 extra per-wall
+    // `noise()` calls and extra deck `layers()` evaluations.
+    const SKIN_WALL_DRIPS_ORIG: &str = r#"        // Drips from the top, thin ones and broad ones.
+        let column = at.x + 0.02 * noise(vec2<f32>(at.x * 3.0, at.y * 2.0));
+        let drips = smoothstep(0.58, 0.88, noise(vec2<f32>(column * 13.0, at.y * 0.30 + seed)))
+            * (0.45 + 0.55 * noise(vec2<f32>(column * 47.0, at.y * 0.8)));
+        let where_ = smoothstep(0.36, 0.66, noise(vec2<f32>(at.x * 0.9, seed)));
+        dirt = coat(dirt, GRIME, drips * where_ * (0.16 + 0.5 * exp(-head / mix(0.5, 2.0, fared.y))) * mix(0.35, 1.7, fared.y));
+        // Lime that has come through the joints and run, on those that were rained down.
+        dirt = coat(dirt, LIME, smoothstep(0.66, 0.90, noise(vec2<f32>(column * 8.0, at.y * 0.22 + 9.0))) * smoothstep(0.55, 0.95, fared.y) * 0.46 * exp(-head / 1.6));
+        if (kind == DADO) {
+            // The green bricks show the lime, not the dirt.
+            let bloom = smoothstep(0.46, 0.80, mid * 0.62 + 0.42 * exp(-foot / 0.38) + 0.16 * noise(vec2<f32>(column * 26.0, at.y * 1.4)));
+            dirt = coat(dirt, LIME * 0.72, bloom * (0.34 + 0.30 * fine));
+            dirt = coat(dirt, MOULD, smoothstep(0.5, 0.95, fine * 0.7 + 0.62 * exp(-foot / 0.16)) * 0.75);
+        }
+        // Mould in the corners and under the ceiling, in spots that run together.
+        let spots = fine * 0.75 + 0.52 * exp(-head / 0.24) + 0.30 * exp(-corner / 0.16) + 0.22 * soaked;
+        dirt = coat(dirt, MOULD, smoothstep(0.62, 1.04, spots + 0.22 * (grain - 0.5) + 0.30 * (fared.z - 0.5)) * 0.74);
+        // The first room has stood under water once, as high as a knee, and kept its line.
+        if (room == 0) {
+            let line = p.y - 0.46 - 0.018 * noise(vec2<f32>(at.x * 2.0, 5.0));
+            dirt = coat(dirt, GRIME * 0.9, smoothstep(0.01, -0.015, line) * 0.30 * (0.5 + mid) + smoothstep(0.03, 0.0, abs(line)) * (0.25 + 0.45 * fine));
+        }
+        // Where the deck was swabbed against it.
+        dirt = coat(dirt, GRIME * 0.8, (0.62 * exp(-foot / 0.055) + 0.24 * exp(-foot / 0.22)) * (0.5 + mid));
+        if (kind == SMALL) {
+            dirt = coat(dirt, ALGAE, smoothstep(0.52, 0.9, mid * 0.8 + 0.5 * exp(-foot / 0.30)) * 0.62);
+            dirt = coat(dirt, LIME * 0.8, smoothstep(0.60, 0.78, noise(vec2<f32>(column * 19.0, at.y * 0.55 + 3.0))) * smoothstep(0.45, 0.7, big) * 0.36);
+        }"#;
+
+    const SKIN_WALL_DRIPS_VR: &str = r#"        let drip_n = noise(vec2<f32>(at.x * 11.0, at.y * 0.28 + seed));
+        let drips = smoothstep(0.58, 0.88, drip_n) * (0.55 + 0.45 * fine);
+        let where_ = smoothstep(0.36, 0.66, big);
+        dirt = coat(dirt, GRIME, drips * where_ * (0.16 + 0.5 * exp(-head / mix(0.5, 2.0, fared.y))) * mix(0.35, 1.7, fared.y));
+        dirt = coat(dirt, LIME, smoothstep(0.68, 0.92, drip_n * 0.7 + mid * 0.35) * smoothstep(0.55, 0.95, fared.y) * 0.46 * exp(-head / 1.6));
+        if (kind == DADO) {
+            let bloom = smoothstep(0.46, 0.80, mid * 0.68 + 0.42 * exp(-foot / 0.38) + 0.12 * fine);
+            dirt = coat(dirt, LIME * 0.72, bloom * (0.34 + 0.30 * fine));
+            dirt = coat(dirt, MOULD, smoothstep(0.5, 0.95, fine * 0.7 + 0.62 * exp(-foot / 0.16)) * 0.75);
+        }
+        let spots = fine * 0.75 + 0.52 * exp(-head / 0.24) + 0.30 * exp(-corner / 0.16) + 0.22 * soaked;
+        dirt = coat(dirt, MOULD, smoothstep(0.62, 1.04, spots + 0.30 * (fared.z - 0.5)) * 0.74);
+        if (room == 0) {
+            let line = p.y - 0.46 - 0.014 * (mid - 0.5);
+            dirt = coat(dirt, GRIME * 0.9, smoothstep(0.01, -0.015, line) * 0.30 * (0.5 + mid) + smoothstep(0.03, 0.0, abs(line)) * (0.25 + 0.45 * fine));
+        }
+        dirt = coat(dirt, GRIME * 0.8, (0.62 * exp(-foot / 0.055) + 0.24 * exp(-foot / 0.22)) * (0.5 + mid));
+        if (kind == SMALL) {
+            dirt = coat(dirt, ALGAE, smoothstep(0.52, 0.9, mid * 0.8 + 0.5 * exp(-foot / 0.30)) * 0.62);
+            dirt = coat(dirt, LIME * 0.8, smoothstep(0.60, 0.78, drip_n) * smoothstep(0.45, 0.7, big) * 0.36);
+        }"#;
+
+    replace_exact(s, SKIN_WALL_DRIPS_ORIG, SKIN_WALL_DRIPS_VR);
+
+    replace_exact(
+        s,
+        "        let dried = layers(at * 0.9 + 40.0);",
+        "        let dried = big * 0.65 + mid * 0.35;",
+    );
+    replace_exact(
+        s,
+        "            let field = 1.0 - d + (layers(p.xz * 1.9 + 8.0) - 0.5) * 1.1 + (fine - 0.5) * 0.12;",
+        "            let field = 1.0 - d + (mid - 0.5) * 1.05 + (fine - 0.5) * 0.12;",
+    );
+    replace_exact(
+        s,
+        "            let w = vec2<f32>(noise(p.xz * 4.0 + t * 0.25), noise(p.xz * 4.0 - t * 0.21 + 4.0)) - 0.5;",
+        "            let w_n = noise(p.xz * 4.0 + t * 0.25) - 0.5;\n            let w = vec2<f32>(w_n, -w_n);",
+    );
+
     // 5. `broken.wgsl`: replace 11-step parallax raymarch + 14-tap finite-diff/AO/self-shadow
     // (`25` `depth_of()` calls = ~200 `noise()` + 50 texture reads/px!) with direct depth + cavity.
     const BROKEN_RAY_ORIG: &str = r#"    let lod = clamp(log2(px / 0.0009), 0.0, 8.0);
@@ -399,6 +483,7 @@ fn rewrite_hall_light_early_out(s: &mut String) {
     let side = select(vec2<f32>(q.x, -q.y), vec2<f32>(q.z, -q.y), abs(in.world_normal.x) > 0.5);
     let side_dx = dpdx(side);
     let side_dy = dpdy(side);
+    if (how.y < 0.05 && how.w < 0.5 && q.y > how.x + 0.35) { return vec4<f32>(0.0); }
     let t = scene.time.x;
     let n = normalize(in.world_normal);
     let under = step(q.y, how.x);

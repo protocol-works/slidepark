@@ -6,6 +6,7 @@ pub(super) fn rewrite_whale_and_hill(s: &mut String) {
     rewrite_whale_sheeting(s);
     rewrite_whale_odd_pool(s);
     rewrite_hill_valley_fog(s);
+    rewrite_then_sky_clouds(s);
 }
 
 fn rewrite_whale_puddles(s: &mut String) {
@@ -181,6 +182,27 @@ fn rewrite_hill_valley_fog(s: &mut String) {
     const FOG_SAMPLE_VR: &str = r#"    let n = textureSample(tex0, tex_sampler, uv).r;"#;
 
     replace_exact(s, FOG_SAMPLE_ORIG, FOG_SAMPLE_VR);
+}
+
+fn rewrite_then_sky_clouds(s: &mut String) {
+    const CLOUDS_ORIG: &str = r#"fn clouds(p: vec2<f32>) -> f32 {
+    var sum = 0.0;
+    var size = 0.5;
+    var q = p;
+    for (var i = 0; i < 6; i++) {
+        sum += size * noise(q);
+        q = vec2<f32>(q.x * 1.6 - q.y * 1.2, q.x * 1.2 + q.y * 1.6) + 7.3;
+        size *= 0.5;
+    }
+    return sum;
+}"#;
+
+    const CLOUDS_VR: &str = r#"fn clouds(p: vec2<f32>) -> f32 {
+    let q = vec2<f32>(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6) + 7.3;
+    return 0.67 * noise(p) + 0.33 * noise(q);
+}"#;
+
+    replace_exact(s, CLOUDS_ORIG, CLOUDS_VR);
 }
 
 fn replace_exact(s: &mut String, needle: &str, replacement: &str) {

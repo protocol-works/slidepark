@@ -471,9 +471,9 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
     }
 }
 
-/// Warms the starting scene on `painter` while `Boost` CPU clocks are active, then locks OpenXR
-/// performance domains to `CPU = SustainedHigh (L2)` + `GPU = Boost (L4, 640 MHz)` (`2 + 4 <= 6`
-/// sustained Horizon OS thermal budget) and enters [`Stage::Playing`].
+/// Warms the starting scene on `painter` while `Boost` CPU clocks are active, then sets OpenXR
+/// performance domains to `CPU = SustainedLow (L1)` + `GPU = Boost (L4, 640 MHz)` so SoC thermal
+/// headroom stays on the GPU across sustained sessions, and enters [`Stage::Playing`].
 fn enter_playing(
     world: World,
     audio: Option<Box<Audio>>,
@@ -508,7 +508,7 @@ fn enter_playing(
             );
         }
     }
-    xr.set_domain_performance_levels(XrPerformanceLevel::SustainedHigh, XrPerformanceLevel::Boost);
+    xr.set_domain_performance_levels(XrPerformanceLevel::SustainedLow, XrPerformanceLevel::Boost);
     Ok(Stage::Playing { player, audio })
 }
 

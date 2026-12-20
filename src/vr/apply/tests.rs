@@ -139,6 +139,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     };
 
     let mut cistern = blank_scene(0x000000);
+    cistern.fog = Some(Fog::new(0x1b2829, 5.0, 35.0).with_probe_light(true));
     cistern.add_rect_area_light(RectAreaLight::look_at(
         Vec3::Y,
         Vec3::ZERO,
@@ -155,7 +156,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     let far_brick = cistern.add(
         Mesh::new(quad(), StandardMaterial::from_hex(0x884433))
             .with_name("brick")
-            .with_position(Vec3::new(22.0, 1.0, 0.0)),
+            .with_position(Vec3::new(16.0, 1.0, 0.0)),
     );
     let weed = cistern.add(
         Mesh::new(quad(), StandardMaterial::from_hex(0x336644))
@@ -176,6 +177,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .config()
         .apply_to_scene(&mut cistern, "cistern");
 
+    assert!(!cistern.fog.expect("cistern fog").probe_light);
     assert!(cistern.rect_area_lights().is_empty());
     assert!(cistern.graph().world_visible(near_brick));
     assert!(!cistern.graph().world_visible(far_brick));
@@ -245,6 +247,36 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     }
 
     let mut whale = blank_scene(0x000000);
+    whale.add_spot_light(SpotLight::look_at(
+        Vec3::Y * 12.0,
+        Vec3::ZERO,
+        0xffffff,
+        8.0,
+        80.0,
+        0.5,
+    ));
+    whale.add_spot_light(
+        SpotLight::look_at(Vec3::Y * 3.0, Vec3::ZERO, 0xffe2b8, 40.0, 60.0, 0.86)
+            .with_cast_shadow(true),
+    );
+    let wear = whale.add(
+        Mesh::new(
+            Geometry::custom(crate::assets::uv::plane_m(30.0, 24.0)),
+            StandardMaterial::from_hex(0xffffff)
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false),
+        )
+        .with_name("today"),
+    );
+    let chalk = whale.add(
+        Mesh::new(
+            Geometry::custom(crate::assets::uv::plane_m(1.2, 0.8)),
+            StandardMaterial::from_hex(0xffffff)
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false),
+        )
+        .with_name("today"),
+    );
     let wall = whale.add(
         Mesh::new(BoxGeometry::cube(8.0), StandardMaterial::from_hex(0x888888))
             .with_name("hall-wall"),
@@ -287,6 +319,14 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert!(!whale.mesh_mut(wall).expect("wall").cast_shadow);
     assert!(whale.mesh_mut(beams).expect("beams").cast_shadow);
     assert!(whale.skinned_mesh(core).expect("core").cast_shadow);
+    assert!(!whale.spot_lights()[1].cast_shadow);
+    assert_eq!(whale.spot_lights()[1].range, 18.0);
+    if let Geometry::Custom(mesh) = &whale.mesh_mut(wear).expect("wear").geometry {
+        assert!(mesh.indices.is_empty());
+    }
+    if let Geometry::Custom(mesh) = &whale.mesh_mut(chalk).expect("chalk").geometry {
+        assert_eq!(mesh.indices.len(), 6);
+    }
     let core_mat = whale.material_mut(core).expect("core mat");
     assert_eq!(core_mat.clearcoat, 0.0);
     assert_eq!(core_mat.emissive, -1.0);
