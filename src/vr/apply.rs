@@ -24,13 +24,16 @@ impl VrConfig {
         self.apply_mirrors(scene);
         self.apply_water(scene);
         self.apply_lights(scene, scene_name);
-        self.apply_overdraw(scene);
+        self.apply_overdraw(scene, scene_name);
         self.apply_foliage_and_props(scene);
+        if self.simplify_shaders {
+            super::shaders::optimize_scene_shaders(scene);
+        }
     }
 
-    /// Clamps directional-light shadow cascades and shadow casting on `scene` before rendering a
-    /// frame, so per-frame animation hooks that swap `scene.directional_light` (such as Deep End's
-    /// `1988` toggle) cannot exceed the VR shadow budget.
+    /// Clamps directional-light shadow cascades, shadow casting, and water reflection flags on
+    /// `scene` before rendering a frame, so per-frame animation hooks that swap
+    /// `scene.directional_light` or restore `WaterSurface` presets cannot exceed the VR budget.
     pub fn clamp_frame_lights(&self, scene: &mut Scene) {
         if !self.shadows {
             scene.directional_light.cast_shadow = false;
@@ -38,6 +41,13 @@ impl VrConfig {
         let max_cascades = self.max_csm_cascades.clamp(1, 4);
         if scene.directional_light.csm_cascades > max_cascades {
             scene.directional_light.csm_cascades = max_cascades;
+        }
+        if self.water != WaterMode::Planar
+            && scene.waters().iter().any(|w| {
+                w.surface.planar_reflection || w.surface.ripples_sim || w.surface.caustics > 0.0
+            })
+        {
+            self.apply_water(scene);
         }
     }
 
@@ -186,6 +196,14 @@ impl VrConfig {
                         }
                     }
                 }
+                // Whale has 3 shadow-casting spot lights (sun caustic gobo, tripod flood, and a
+                // swaying 9 m work bulb that invalidates shadow maps every frame). Keep the sun
+                // caustic shadow and keep the other two warm lamps unshadowed.
+                "whale" => {
+                    for lamp in scene.spot_lights_mut().iter_mut().skip(1) {
+                        lamp.cast_shadow = false;
+                    }
+                }
                 // Tram link attaches a row of moving point lights along the car ceiling + floor;
                 // keep the central warm light and rely on emissive globes for the rest.
                 name if name.contains("tram") => {
@@ -202,11 +220,12 @@ impl VrConfig {
         }
     }
 
-    fn apply_overdraw(&self, scene: &mut Scene) {
+    fn apply_overdraw(&self, scene: &mut Scene, scene_name: &str) {
         let mut sunbeams = Vec::new();
         let mut decals = Vec::new();
         let mut water_silt = Vec::new();
         let mut motes = Vec::new();
+        let mut refractive_only = Vec::new();
         for m in scene.meshes() {
             let Some(name) = scene.graph().node(m.node).map(|n| n.name.as_str()) else {
                 continue;
@@ -217,8 +236,26 @@ impl VrConfig {
                 water_silt.push(m.node);
             } else if matches!(name, "wall-grime" | "floor-dirt" | "ground-cover") {
                 decals.push(m.node);
-            } else if name == "sun-motes" {
+            } else if matches!(
+                name,
+                "sun-motes" | "hall-spray" | "hall-mist" | "hall-breath"
+            ) {
                 motes.push(m.node);
+            } else if matches!(name, "air-ring" | "air-wake") {
+                refractive_only.push(m.node);
+            }
+        }
+
+        if !self.transmission {
+            // Landing Hall's `air-ring` and `air-wake` exist solely for screen-copy refractive
+            // distortion and are toggled visible per frame by `Air::show`; empty their index lists
+            // when screen-copy transmission is disabled.
+            for node in refractive_only {
+                if let Some(entry) = scene.mesh_mut(node)
+                    && let Geometry::Custom(mesh) = &mut entry.geometry
+                {
+                    std::sync::Arc::make_mut(mesh).indices.clear();
+                }
             }
         }
 
@@ -252,26 +289,47 @@ impl VrConfig {
             for node in decals {
                 scene.set_visible(node, false);
             }
-            // Single-side double-sided alpha-blended window glass (Greenhouse `glass-clear`, Depot
-            // `tram_glass` / `pane_dirty`) to halve transparent overdraw without touching curtains,
-            // banners, or 1988 room overlays.
+            // Single-side double-sided alpha-blended window glass (Greenhouse `glass-clear` and
+            // `washed-panes`, Depot `tram_glass` / `pane_dirty`) to halve transparent overdraw
+            // without touching curtains, banners, hollow slide tubes, or 1988 room overlays.
             let alpha_glass: Vec<NodeId> = scene
                 .meshes()
                 .iter()
                 .filter(|m| {
                     m.material.blend_mode == BlendMode::Alpha
+                        && !m.material.depth_write
                         && m.material.double_sided
                         && m.material.alpha_cutoff == 0.0
-                        && scene.graph().node(m.node).is_some_and(|n| {
+                        && (scene.graph().node(m.node).is_some_and(|n| {
                             let lower = n.name.to_ascii_lowercase();
                             lower.contains("glass") || lower.contains("pane")
-                        })
+                        }) || (scene_name == "depot"
+                            && m.material.albedo_map.is_some()
+                            && m.material.roughness <= 0.51))
                 })
                 .map(|m| m.node)
                 .collect();
             for node in alpha_glass {
                 if let Some(mat) = scene.material_mut(node) {
                     mat.double_sided = false;
+                }
+            }
+            let shader_glass: Vec<NodeId> = scene
+                .meshes()
+                .iter()
+                .filter(|m| {
+                    m.shader.as_ref().is_some_and(|s| {
+                        s.blend_mode == BlendMode::Alpha && !s.depth_write && s.double_sided
+                    }) && scene.graph().node(m.node).is_some_and(|n| {
+                        let lower = n.name.to_ascii_lowercase();
+                        lower.contains("glass") || lower.contains("pane")
+                    })
+                })
+                .map(|m| m.node)
+                .collect();
+            for node in shader_glass {
+                if let Some(shader) = scene.shader_mut(node) {
+                    shader.double_sided = false;
                 }
             }
         }
@@ -350,6 +408,19 @@ impl VrConfig {
                 };
                 if effective < 0.999 {
                     thin_instances(inst, effective);
+                }
+            }
+        }
+        if !self.foliage_shadows {
+            let cutout_meshes: Vec<NodeId> = scene
+                .meshes()
+                .iter()
+                .filter(|m| m.cast_shadow && m.material.alpha_cutoff > 0.0)
+                .map(|m| m.node)
+                .collect();
+            for node in cutout_meshes {
+                if let Some(mesh) = scene.mesh_mut(node) {
+                    mesh.cast_shadow = false;
                 }
             }
         }

@@ -515,7 +515,7 @@ impl Play {
         }
         self.hands = hands;
         if let Some((fixture, progress)) = self.vr_holding {
-            runtime.set_worked(fixture, progress);
+            runtime.set_worked(gameplay, fixture, progress);
         }
         let held_handle = self
             .vr_holding

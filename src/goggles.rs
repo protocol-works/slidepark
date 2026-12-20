@@ -232,16 +232,20 @@ impl Goggles {
     /// room exposed by `exposure`.
     pub fn draw(self, scene: &mut Scene, screen: NodeId, (eye, look): (Vec3, Vec3), exposure: f32) {
         let sweep = self.sweep();
+        let active = sweep.is_some();
+        scene.set_visible(screen, active);
+        if !active {
+            return;
+        }
         let Some(mut node) = scene.node_mut_by_id(screen) else {
             return;
         };
-        if sweep.is_some() {
-            // What one sees through is drawn from the far end to the near one, and some of it is
-            // all round the eye. Far behind the eye comes last, and covers everything.
-            node.set_position(eye - look * 400.0);
-        }
-        if let Some(shader) = node.shader_mut() {
-            let s = sweep.unwrap_or_default();
+        // What one sees through is drawn from the far end to the near one, and some of it is
+        // all round the eye. Far behind the eye comes last, and covers everything.
+        node.set_position(eye - look * 400.0);
+        if let Some(shader) = node.shader_mut()
+            && let Some(s) = sweep
+        {
             shader.uniforms[0] = [s.high, s.wide, s.black, s.glow];
             shader.uniforms[1] = [s.flash, s.roll, s.pale, s.since];
             shader.uniforms[2][0] = 1.0 / exposure.max(0.05);
@@ -340,6 +344,7 @@ pub fn screen() -> Mesh {
         .with_double_sided(true);
     Mesh::from_shader(Geometry::custom(mesh), glass)
         .with_name(SCREEN)
+        .with_transform(Transform::IDENTITY.with_visible(false))
         .with_cast_shadow(false)
         .with_pickable(false)
         .with_frustum_culled(false)

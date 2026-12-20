@@ -7,6 +7,7 @@
 //! receives the same policy.
 
 mod apply;
+mod shaders;
 
 use crate::assets::shrink::MOBILE_TEXELS;
 use crate::quality::QualityPreset;
@@ -21,10 +22,10 @@ pub enum VrPreset {
     /// Smooth / Quest 3S & 80 Hz target: `0.65` scale, 1× MSAA + single-pass `VK_KHR_multiview`,
     /// `40→80 Hz` AppSW, `aniso=8`, Direct AgX + `SHADER_F16`, glossy puddles, env-only water.
     Quest3Performance,
-    /// Default Quest 3 profile: `1.00` native scale (`1680×1760`/eye) + `FFR High`, 1× MSAA +
+    /// Default Quest 3 profile: `0.88` scale (`1480×1548`/eye) + `FFR High`, 1× MSAA +
     /// single-pass `VK_KHR_multiview`, `45→90 Hz` AppSW, `aniso=8` (`lod_bias=-0.5`), Direct AgX +
     /// `SHADER_F16`, backlit foliage translucency, sunbeams, dust motes, glossy puddles, and
-    /// env-only water.
+    /// VR-tuned procedural water/sea shaders.
     Quest3Crisp,
     /// Balanced Quest 3 profile: 2× MSAA, graded AgX output, 2-cascade shadows, decals kept,
     /// lean shaders and glossy puddle fallbacks.
@@ -106,9 +107,10 @@ impl VrPreset {
                 foliage_density: 0.55,
                 foliage_shadows: false,
                 simplify_micro_props: true,
+                simplify_shaders: true,
             },
             Self::Quest3Crisp => VrConfig {
-                render_scale: 1.00,
+                render_scale: 0.88,
                 msaa_samples: 1,
                 depth_prepass: false,
                 multiview: true,
@@ -142,6 +144,7 @@ impl VrPreset {
                 foliage_density: 0.55,
                 foliage_shadows: false,
                 simplify_micro_props: true,
+                simplify_shaders: true,
             },
             Self::Quest3Balanced => VrConfig {
                 render_scale: 0.75,
@@ -178,6 +181,7 @@ impl VrPreset {
                 foliage_density: 0.85,
                 foliage_shadows: true,
                 simplify_micro_props: false,
+                simplify_shaders: true,
             },
             Self::Quest3Fidelity => VrConfig {
                 render_scale: 0.85,
@@ -214,6 +218,7 @@ impl VrPreset {
                 foliage_density: 1.0,
                 foliage_shadows: true,
                 simplify_micro_props: false,
+                simplify_shaders: false,
             },
         }
     }
@@ -414,6 +419,8 @@ pub struct VrConfig {
     pub foliage_shadows: bool,
     /// Hide tiny high-instance micro-overlays (`seat-dust`, `seat-rips`, `seat-stuffing`).
     pub simplify_micro_props: bool,
+    /// Rewrite procedural water/sea/caustic `ShaderMaterial` WGSL for mobile TBDR stereo GPUs.
+    pub simplify_shaders: bool,
 }
 
 impl Default for VrConfig {
@@ -559,6 +566,13 @@ impl VrConfig {
         self.sunbeam_sheets = sunbeam_sheets;
         self.decal_overlays = decal_overlays;
         self.dust_motes = dust_motes;
+        self
+    }
+
+    /// Sets whether procedural water/sea/caustic `ShaderMaterial`s use VR-tuned WGSL loops.
+    #[must_use]
+    pub const fn with_simplify_shaders(mut self, enabled: bool) -> Self {
+        self.simplify_shaders = enabled;
         self
     }
 

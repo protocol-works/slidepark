@@ -80,6 +80,15 @@ impl Play {
         self.session.puzzle(zone).blocked(&gameplay.puzzle, step)
     }
 
+    /// Current normalized progress (`0.0..=1.0`) of `fixture` in `zone` (retains ratchet teeth on
+    /// pawled wheels when released mid-turn).
+    pub fn vr_fixture_worked(&self, zone: usize, fixture: usize) -> f32 {
+        self.zones
+            .get(zone)
+            .and_then(Option::as_ref)
+            .map_or(0.0, |rt| rt.worked(fixture))
+    }
+
     /// Whether `zone`'s exit(s) are unlocked and ready to ride.
     pub fn vr_can_ride(&self, zone: usize, world: &World) -> bool {
         let Some(loaded) = world.zone(zone) else {
@@ -129,6 +138,17 @@ impl Play {
             self.zones.get_mut(zone).and_then(Option::as_mut),
         ) else {
             return;
+        };
+        let angular = if linear.length() > 1.8 {
+            loaded
+                .zone
+                .gameplay
+                .items
+                .get(item)
+                .and_then(|def| super::float::spin(def, pose.rotation))
+                .unwrap_or(angular)
+        } else {
+            angular
         };
         runtime.release(&loaded.zone.gameplay, item, pose, linear, angular);
     }

@@ -35,10 +35,18 @@ impl ZoneRuntime {
         self.worked.get(index).copied().unwrap_or(0.0)
     }
 
-    /// Sets how far fixture `index` has been worked (`0.0..=1.0`, used by VR hand holds).
-    pub fn set_worked(&mut self, index: usize, progress: f32) {
-        if let Some(slot) = self.worked.get_mut(index) {
-            *slot = progress.clamp(0.0, 1.0);
+    /// Sets how far fixture `index` has been worked (`0.0..=1.0`, used by VR hand holds), firing
+    /// pawl tooth clicks whenever a toothed wheel crosses into a new notch.
+    pub fn set_worked(&mut self, gameplay: &Gameplay, index: usize, progress: f32) {
+        if let (Some(def), Some(slot)) =
+            (gameplay.fixtures.get(index), self.worked.get_mut(index))
+        {
+            let was = *slot;
+            let now = progress.clamp(0.0, 1.0);
+            *slot = now;
+            if def.wheel.is_some_and(|w| w.tooth(was) != w.tooth(now)) {
+                self.heard.tooth(def.focus);
+            }
         }
     }
 

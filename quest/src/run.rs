@@ -201,7 +201,8 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                     .world
                                     .take()
                                     .ok_or("world missing after builder finish")?;
-                                let next = play(world, audio, &files, &settings)?;
+                                let next =
+                                    enter_playing(world, audio, &files, &settings, &mut xr, &mut painter)?;
                                 files.evict(|_| true);
                                 next
                             }
@@ -215,7 +216,8 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                     .world
                                     .take()
                                     .ok_or("world missing after builder finish")?;
-                                let next = play(world, None, &files, &settings)?;
+                                let next =
+                                    enter_playing(world, None, &files, &settings, &mut xr, &mut painter)?;
                                 files.evict(|_| true);
                                 next
                             }
@@ -377,7 +379,6 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         device,
                                         queue,
                                         encoder,
-                                        slot,
                                         &eyes,
                                         SpaceWarpMotionTarget::Multiview {
                                             motion_array: sw.array_motion,
@@ -421,7 +422,6 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         device,
                                         queue,
                                         encoder,
-                                        slot,
                                         &eyes,
                                         SpaceWarpMotionTarget::Stereo {
                                             left_motion: sw.left_motion,
@@ -464,14 +464,18 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
     }
 }
 
-/// Starts the game in a loaded world.
-fn play(
+/// Warms the starting scene on `painter` while `Boost` clocks are still active, switches OpenXR
+/// performance settings to steady-state `SustainedHigh` (`L4`) so Horizon OS does not expire the
+/// startup burst down to `L2`, and enters [`Stage::Playing`].
+fn enter_playing(
     world: World,
     audio: Option<Box<Audio>>,
     files: &Files,
     settings: &Settings,
+    xr: &mut OpenXrBackend,
+    painter: &mut Painter,
 ) -> BuildResult<Stage> {
-    let player = if settings.script {
+    let mut player = if settings.script {
         Player::script(world, settings.zone, settings.lap_two, settings.then)?
     } else {
         Player::wearer(
@@ -483,6 +487,14 @@ fn play(
             settings.locomotion,
         )?
     };
+    {
+        let game = player.game_mut();
+        game.prepare_frame();
+        if let Some(view) = game.view(1.0) {
+            painter.warm_scene(xr.device(), xr.queue(), xr.target_formats(), view.scene);
+        }
+    }
+    xr.set_performance_level(XrPerformanceLevel::SustainedHigh);
     Ok(Stage::Playing { player, audio })
 }
 

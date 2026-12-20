@@ -7,6 +7,7 @@ use slidepark::game::Game;
 use slidepark::interact::spec::{Gameplay, Pose3};
 
 use super::grasp::{flashlight_grasp_pose, grasp_pose_for};
+use super::slot::{FeedbackCue, HoverHint};
 use super::{GrabButton, HandState, HapticQueue, VrTarget};
 use crate::toolbelt::{TORCH_GRAB_RADIUS, Toolbelt};
 
@@ -38,7 +39,7 @@ pub(super) fn activate_target(
     game: &mut Game,
     toolbelt: &mut Toolbelt,
     haptics: &mut HapticQueue,
-) -> HandState {
+) -> (HandState, Option<FeedbackCue>) {
     match target {
         VrTarget::Flashlight => {
             if toolbelt.is_grabbable() {
@@ -46,16 +47,19 @@ pub(super) fn activate_target(
                 toolbelt.grab(hand);
                 let grasp = flashlight_grasp_pose().for_hand(hand);
                 haptics.push(hand, 0.28, 0.025, 130.0);
-                HandState::HoldingFlashlight {
-                    pickup_from,
-                    grasp,
-                    pull_t: 0.0,
-                    pull_duration: PROXIMITY_PULL_SECONDS,
-                    caught: false,
-                    button,
-                }
+                (
+                    HandState::HoldingFlashlight {
+                        pickup_from,
+                        grasp,
+                        pull_t: 0.0,
+                        pull_duration: PROXIMITY_PULL_SECONDS,
+                        caught: false,
+                        button,
+                    },
+                    None,
+                )
             } else {
-                HandState::Empty
+                (HandState::Empty, None)
             }
         }
         VrTarget::Item(item) => {
@@ -63,12 +67,14 @@ pub(super) fn activate_target(
                 .play()
                 .vr_item_withheld(zone, &game.world, item, head_eye)
             {
+                let cue = item_focus(zone, item, game)
+                    .map(|(pos, r)| FeedbackCue::blocked(pos, r));
                 game.play_mut().hud_mut().push_toast(why);
                 haptics.push(hand, 0.18, 0.05, 60.0);
-                return HandState::Empty;
+                return (HandState::Empty, cue);
             }
             let Some(pickup_from) = game.play_mut().vr_pick_up(zone, item) else {
-                return HandState::Empty;
+                return (HandState::Empty, None);
             };
             let item_name = game
                 .world
@@ -83,15 +89,18 @@ pub(super) fn activate_target(
             };
             let _ = grip;
             haptics.push(hand, 0.28, 0.025, 130.0);
-            HandState::HoldingItem {
-                item,
-                pickup_from,
-                grasp,
-                pull_t: 0.0,
-                pull_duration,
-                caught: false,
-                button,
-            }
+            (
+                HandState::HoldingItem {
+                    item,
+                    pickup_from,
+                    grasp,
+                    pull_t: 0.0,
+                    pull_duration,
+                    caught: false,
+                    button,
+                },
+                None,
+            )
         }
         VrTarget::Fixture(fixture) => {
             let Some(def) = game
@@ -100,57 +109,172 @@ pub(super) fn activate_target(
                 .and_then(|z| z.zone.gameplay.fixtures.get(fixture))
                 .cloned()
             else {
-                return HandState::Empty;
+                return (HandState::Empty, None);
             };
+            let halo_r = def.radius.clamp(0.09, 0.28);
             if let Some(why) = game.play().vr_step_blocked(zone, &game.world, def.step) {
                 game.play_mut().hud_mut().push_toast(why);
                 haptics.push(hand, 0.18, 0.05, 60.0);
-                return HandState::Empty;
+                return (
+                    HandState::Empty,
+                    Some(FeedbackCue::blocked(def.focus, halo_r)),
+                );
             }
             if def.hold <= 0.0 {
                 let (play, world) = game.split_mut();
-                if play.vr_complete_fixture(zone, world, fixture) {
+                let cue = if play.vr_complete_fixture(zone, world, fixture) {
                     haptics.push(hand, 0.55, 0.06, 80.0);
-                }
-                HandState::Empty
+                    Some(FeedbackCue::success(def.focus, halo_r))
+                } else {
+                    None
+                };
+                (HandState::Empty, cue)
             } else {
+                let worked = game.play().vr_fixture_worked(zone, fixture);
+                let held = (worked * def.hold).clamp(0.0, def.hold);
+                let last_tick = (worked * 8.0) as u32;
                 haptics.push(hand, 0.3, 0.03, 100.0);
-                HandState::OperatingFixture {
-                    fixture,
-                    held: 0.0,
-                    duration: def.hold,
-                    last_tick: 0,
-                    button,
-                }
+                (
+                    HandState::OperatingFixture {
+                        fixture,
+                        held,
+                        duration: def.hold,
+                        last_tick,
+                        button,
+                    },
+                    None,
+                )
             }
         }
         VrTarget::Toy(toy) => {
+            let focus = game
+                .world
+                .zone(zone)
+                .and_then(|z| z.zone.gameplay.toys.get(toy))
+                .map(|t| (t.focus, t.radius.clamp(0.07, 0.24)));
             let (play, world) = game.split_mut();
-            if play.vr_use_toy(zone, world, toy) {
+            let cue = if play.vr_use_toy(zone, world, toy) {
                 haptics.push(hand, 0.36, 0.035, 125.0);
-            }
-            HandState::Empty
+                focus.map(|(pos, r)| FeedbackCue::success(pos, r))
+            } else {
+                None
+            };
+            (HandState::Empty, cue)
         }
         VrTarget::Goggles => {
+            let focus = game
+                .world
+                .zone(zone)
+                .and_then(|z| z.zone.gameplay.goggles.as_ref())
+                .map(|g| (g.focus, g.radius.clamp(0.09, 0.22)));
             game.play_mut().vr_request_find_goggles();
             haptics.push(hand, 0.55, 0.06, 95.0);
-            HandState::Empty
+            (
+                HandState::Empty,
+                focus.map(|(pos, r)| FeedbackCue::success(pos, r)),
+            )
         }
         VrTarget::Exit(exit) => {
+            let mouth = game
+                .world
+                .zone(zone)
+                .and_then(|z| z.zone.exits.get(exit))
+                .map(|e| e.mouth);
             if game.play().vr_can_ride(zone, &game.world) {
                 game.play_mut().vr_request_exit(exit);
                 haptics.push(hand, 0.5, 0.06, 90.0);
-            } else if let Some(locked) = game
-                .world
-                .zone(zone)
-                .map(|z| z.zone.gameplay.puzzle.locked)
-            {
-                game.play_mut().hud_mut().push_toast(locked);
-                haptics.push(hand, 0.18, 0.05, 60.0);
+                (
+                    HandState::Empty,
+                    mouth.map(|pos| FeedbackCue::success(pos, 0.28)),
+                )
+            } else {
+                if let Some(locked) = game
+                    .world
+                    .zone(zone)
+                    .map(|z| z.zone.gameplay.puzzle.locked)
+                {
+                    game.play_mut().hud_mut().push_toast(locked);
+                    haptics.push(hand, 0.18, 0.05, 60.0);
+                }
+                (
+                    HandState::Empty,
+                    mouth.map(|pos| FeedbackCue::blocked(pos, 0.28)),
+                )
             }
-            HandState::Empty
         }
     }
+}
+
+pub(super) fn target_hover_hint(
+    zone: usize,
+    target: VrTarget,
+    head_eye: Vec3,
+    game: &Game,
+) -> Option<HoverHint> {
+    const GOLD: [f32; 3] = [1.0, 0.80, 0.40];
+    const AMBER: [f32; 3] = [0.94, 0.42, 0.22];
+    const VERDIGRIS: [f32; 3] = [0.52, 0.94, 0.74];
+
+    let loaded = game.world.zone(zone)?;
+    let gameplay = &loaded.zone.gameplay;
+    let play = game.play();
+    match target {
+        VrTarget::Flashlight => None,
+        VrTarget::Item(item) => {
+            let (position, radius) = item_focus(zone, item, game)?;
+            let blocked = play
+                .vr_item_withheld(zone, &game.world, item, head_eye)
+                .is_some();
+            Some(HoverHint {
+                position,
+                radius,
+                tint: if blocked { AMBER } else { GOLD },
+            })
+        }
+        VrTarget::Fixture(fixture) => {
+            let def = gameplay.fixtures.get(fixture)?;
+            let blocked = play
+                .vr_step_blocked(zone, &game.world, def.step)
+                .is_some();
+            Some(HoverHint {
+                position: def.focus,
+                radius: def.radius.clamp(0.09, 0.28),
+                tint: if blocked { AMBER } else { GOLD },
+            })
+        }
+        VrTarget::Toy(toy) => {
+            let def = gameplay.toys.get(toy)?;
+            Some(HoverHint {
+                position: def.focus,
+                radius: def.radius.clamp(0.07, 0.24),
+                tint: GOLD,
+            })
+        }
+        VrTarget::Goggles => {
+            let found = gameplay.goggles.as_ref()?;
+            Some(HoverHint {
+                position: found.focus,
+                radius: found.radius.clamp(0.09, 0.22),
+                tint: GOLD,
+            })
+        }
+        VrTarget::Exit(exit) => {
+            let mouth = loaded.zone.exits.get(exit)?.mouth;
+            let open = play.vr_can_ride(zone, &game.world);
+            Some(HoverHint {
+                position: mouth,
+                radius: 0.28,
+                tint: if open { VERDIGRIS } else { AMBER },
+            })
+        }
+    }
+}
+
+fn item_focus(zone: usize, item: usize, game: &Game) -> Option<(Vec3, f32)> {
+    let def = game.world.zone(zone)?.zone.gameplay.items.get(item)?;
+    let state = game.play().vr_items(zone)?.get(item)?;
+    let radius = def.half.length().clamp(0.08, 0.26);
+    Some((state.pose.position, radius))
 }
 
 pub(super) fn find_hover(

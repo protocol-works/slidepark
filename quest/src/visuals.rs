@@ -19,7 +19,7 @@ use slidepark::game::{Game, Stage};
 use slidepark::interact::kit::Parts;
 use slidepark::world::World;
 
-use crate::hands::{HandState, SocketHint, ValveProgress, VrHands};
+use crate::hands::{HandState, HoverHint, SocketHint, ValveProgress, VrHands};
 use crate::locomotion::{ARC_STEPS, TeleportState};
 use crate::toolbelt::Toolbelt;
 use gloved_hand::{GloveMaterials, GlovedHandNodes};
@@ -37,6 +37,7 @@ struct ZoneNodes {
     torch: TorchNodes,
     arc_beads: [NodeId; ARC_STEPS],
     arc_ring: NodeId,
+    hover_rings: [NodeId; 2],
     socket_rings: [NodeId; 2],
     valve_beads: [NodeId; VALVE_BEADS],
     vignette: NodeId,
@@ -93,8 +94,10 @@ impl VrVisuals {
         walking: bool,
     ) {
         let stage = game.stage();
+        let goggles_bezel = walking && game.goggles_on();
         match stage {
             Stage::Zone(zone) => {
+                let hovers = hands.hover_hints(zone, head_world.position, game);
                 let sockets = hands.socket_hints(zone, game);
                 let valve = hands.valve_progress(zone, game);
                 let (Some(nodes), Some(loaded)) = (
@@ -134,9 +137,22 @@ impl VrVisuals {
                 );
                 nodes.torch.update(scene, toolbelt, walking);
                 update_teleport(scene, &nodes.arc_beads, nodes.arc_ring, teleport, walking);
+                update_hovers(
+                    scene,
+                    &nodes.hover_rings,
+                    &hovers,
+                    head_world.position,
+                    walking,
+                );
                 update_sockets(scene, &nodes.socket_rings, &sockets, walking);
-                update_valve(scene, &nodes.valve_beads, valve, walking);
-                update_vignette(scene, nodes.vignette, head_world, vignette);
+                update_valve(
+                    scene,
+                    &nodes.valve_beads,
+                    valve,
+                    head_world.position,
+                    walking,
+                );
+                update_vignette(scene, nodes.vignette, head_world, vignette, goggles_bezel);
             }
             Stage::Link(link) => {
                 let (Some(nodes), Some(loaded)) = (
@@ -145,7 +161,13 @@ impl VrVisuals {
                 ) else {
                     return;
                 };
-                update_vignette(&mut loaded.link.scene, nodes.vignette, head_world, vignette);
+                update_vignette(
+                    &mut loaded.link.scene,
+                    nodes.vignette,
+                    head_world,
+                    vignette,
+                    false,
+                );
             }
         }
     }
@@ -205,6 +227,10 @@ fn spawn_zone(scene: &mut Scene, assets: &mut Assets) -> ZoneNodes {
     let torch = TorchNodes::spawn(scene, torch_mats);
     let arc_beads = std::array::from_fn(|i| spawn_bead_mesh(scene, 0x7ce6d8, 0.018, i));
     let arc_ring = spawn_ring_mesh(scene, "vr-teleport-ring", 0x7ce6d8, 0.28, 0.014);
+    let hover_rings = [
+        spawn_ring_mesh(scene, "vr-hover-ring-0", 0xffcc66, 1.0, 0.036),
+        spawn_ring_mesh(scene, "vr-hover-ring-1", 0xffcc66, 1.0, 0.036),
+    ];
     let socket_rings = [
         spawn_ring_mesh(scene, "vr-socket-ring-0", 0xffc86b, 1.0, 0.045),
         spawn_ring_mesh(scene, "vr-socket-ring-1", 0xffc86b, 1.0, 0.045),
@@ -220,6 +246,7 @@ fn spawn_zone(scene: &mut Scene, assets: &mut Assets) -> ZoneNodes {
         torch,
         arc_beads,
         arc_ring,
+        hover_rings,
         socket_rings,
         valve_beads,
         vignette,
@@ -399,6 +426,31 @@ fn update_teleport(
     }
 }
 
+fn update_hovers(
+    scene: &mut Scene,
+    rings: &[NodeId; 2],
+    hints: &[Option<HoverHint>; 2],
+    head_pos: Vec3,
+    walking: bool,
+) {
+    for (&node, hint) in rings.iter().zip(hints) {
+        let Some(hint) = (*hint).filter(|_| walking) else {
+            scene.set_visible(node, false);
+            continue;
+        };
+        scene.set_visible(node, true);
+        let to_head = (head_pos - hint.position).normalize_or(Vec3::Y);
+        if let Some(t) = scene.transform_mut(node) {
+            t.position = hint.position;
+            t.rotation = Quat::from_rotation_arc(Vec3::Y, to_head);
+            t.scale = Vec3::splat(hint.radius);
+        }
+        if let Some(m) = scene.material_mut(node) {
+            m.color = hint.tint;
+        }
+    }
+}
+
 fn update_sockets(
     scene: &mut Scene,
     rings: &[NodeId; 2],
@@ -434,6 +486,7 @@ fn update_valve(
     scene: &mut Scene,
     beads: &[NodeId; VALVE_BEADS],
     valve: Option<ValveProgress>,
+    head_pos: Vec3,
     walking: bool,
 ) {
     let Some(valve) = valve.filter(|_| walking) else {
@@ -442,6 +495,9 @@ fn update_valve(
         }
         return;
     };
+    let to_head = (head_pos - valve.position).normalize_or(Vec3::Z);
+    let right = Vec3::Y.cross(to_head).normalize_or(Vec3::X);
+    let up = to_head.cross(right).normalize_or(Vec3::Y);
     let lit_count = (valve.progress * VALVE_BEADS as f32).ceil() as usize;
     for (i, &node) in beads.iter().enumerate() {
         let show = i < lit_count;
@@ -450,13 +506,27 @@ fn update_valve(
             && let Some(t) = scene.transform_mut(node)
         {
             let a = i as f32 / VALVE_BEADS as f32 * TAU + FRAC_PI_2;
-            t.position = valve.position + Vec3::new(a.cos() * 0.24, a.sin() * 0.24, 0.0);
+            t.position = valve.position + (right * a.cos() + up * a.sin()) * 0.24;
+            t.rotation = Quat::from_rotation_arc(Vec3::Z, to_head);
         }
     }
 }
 
-fn update_vignette(scene: &mut Scene, node: NodeId, head: XrPose, vignette: f32) {
-    let show = vignette > 0.005;
+fn update_vignette(
+    scene: &mut Scene,
+    node: NodeId,
+    head: XrPose,
+    vignette: f32,
+    goggles_bezel: bool,
+) {
+    // When the 1988 goggles are worn and settled in Finish::Direct, frame the outer 1/16th FFR
+    // periphery in a subtle rounded CRT bezel while leaving the >83° central cone 100% clear.
+    let effective = if goggles_bezel {
+        vignette.max(0.32)
+    } else {
+        vignette
+    };
+    let show = effective > 0.005;
     scene.set_visible(node, show);
     if !show {
         return;
@@ -466,10 +536,14 @@ fn update_vignette(scene: &mut Scene, node: NodeId, head: XrPose, vignette: f32)
         t.position = head.position + forward * 0.14;
         t.rotation = head.orientation;
         // Shrink aperture smoothly as comfort vignette strengthens.
-        t.scale = Vec3::splat(1.25 - 0.35 * vignette.clamp(0.0, 1.0));
+        t.scale = Vec3::splat(1.25 - 0.35 * effective.clamp(0.0, 1.0));
     }
     if let Some(m) = scene.material_mut(node) {
-        m.color = [0.02, 0.025, 0.035];
-        m.opacity = (vignette * 0.68).clamp(0.0, 0.75);
+        m.color = if goggles_bezel && vignette < 0.32 {
+            [0.012, 0.026, 0.030]
+        } else {
+            [0.02, 0.025, 0.035]
+        };
+        m.opacity = (effective * 0.68).clamp(0.0, 0.75);
     }
 }
