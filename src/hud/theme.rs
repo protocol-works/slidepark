@@ -92,6 +92,18 @@ impl Halo for El {
     }
 }
 
+/// `name` on a slip of paper that somebody has pasted over another name, `turn` radians out of
+/// true, with `margin` around it across and down.
+pub fn pasted(name: El, turn: f32, margin: [f32; 2]) -> El {
+    el().px(margin[0])
+        .py(margin[1])
+        .radius(1.5)
+        .fill(srgb(0xe6d8ba, 0.97))
+        .shadow(1.5, 5.0, ink(0.75))
+        .rotate(turn)
+        .child(name.color(ink(0.94)))
+}
+
 /// The drop shadow under a plate.
 pub fn plate_shadow() -> Shadow {
     Shadow {

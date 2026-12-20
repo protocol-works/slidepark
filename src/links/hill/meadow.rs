@@ -13,7 +13,7 @@ use relic::prelude::*;
 use super::super::meshkit::{hash1, hash2, noise, smooth};
 use super::cover::{self, Biome};
 use super::terrain::{self, ground, ground_normal};
-use super::veg::{self, Atlas, Plant, instanced};
+use super::veg::{self, Atlas, Plant, instanced_tufts};
 use super::{Hour, KeepClear};
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -164,8 +164,10 @@ pub(super) fn add_meadow(
 
     // Two plantings: tufts close-set where the camera passes, and broad sparse ones beyond,
     // which carry the meadow's height and colour out to where the painted ground takes over.
-    for (step, reach, scale, seed) in [(0.8_f32, 23.0_f32, 1.0_f32, 400_u32), (2.25, 82.0, 2.1, 430)]
-    {
+    for (step, reach, scale, seed) in [
+        (0.8_f32, 23.0_f32, 1.0_f32, 400_u32),
+        (2.25, 82.0, 2.1, 430),
+    ] {
         let (cols, rows) = (
             ((east - west) / step) as i32,
             ((south - north) / step) as i32,
@@ -248,7 +250,7 @@ pub(super) fn add_meadow(
     // The broad far tufts are half the cards of the close ones.
     for (cards, plants) in [(6, &plants[0]), (3, &plants[1])] {
         for tuft in Tuft::ALL {
-            instanced(
+            instanced_tufts(
                 scene,
                 tuft_mesh(tuft, &atlas, lie, cards),
                 atlas.material,

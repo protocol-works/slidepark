@@ -1,113 +1,51 @@
 //! The greenhouse's puzzle: the timber flume that feeds the teal slide has lost two of its
-//! three sections. Find them among the beds, lay them back on the trestles beside the slide
+//! three sections. Find them on the way to it, lay them back on the trestles beside the slide
 //! mouth and pull the sluice lever: water runs down the flume into the tube and the chain
 //! across the mouth drops.
 
 use relic::core::plane_mesh;
 use relic::prelude::*;
 
-use super::shell::PLATFORM_Y;
+use self::flume::{HALF_WIDTH, jet_from_top, section, strip_from_origin};
+use super::shell::{COPING_W, COPING_Y, PLATFORM_Y, POOL};
 use crate::interact::PuzzleBuilder;
 use crate::interact::kit::Parts;
-use crate::interact::spec::{Effect, EffectKind, Fixture, Gameplay, Item, Pose3, Socket, Trigger};
+use crate::interact::spec::{
+    Effect, EffectKind, Fixture, Gameplay, Item, Nature, Pose3, Socket, Trigger,
+};
+use crate::interact::things::Stuff;
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
 use crate::zone::Collider;
 
+mod flume;
+
 /// Number of sections in the flume; the first is still in place.
 const SECTIONS: usize = 3;
-/// Half the inner width of the flume.
-const HALF_WIDTH: f32 = 0.12;
-
-/// One section of flume, `length` long along `X`: planked bottom and sides with top rail lips,
-/// plus two weathered iron binding straps around the outside.
-fn section(length: f32) -> (Parts, Parts) {
-    let mut boards = Parts::new();
-    boards
-        .cuboid(
-            Vec3::new(length, 0.024, 2.0 * HALF_WIDTH + 0.04),
-            Vec3::Y * -0.045,
-            Quat::IDENTITY,
-        )
-        .cuboid(
-            Vec3::new(length, 0.11, 0.02),
-            Vec3::new(0.0, 0.0, HALF_WIDTH + 0.01),
-            Quat::IDENTITY,
-        )
-        .cuboid(
-            Vec3::new(length, 0.11, 0.02),
-            Vec3::new(0.0, 0.0, -HALF_WIDTH - 0.01),
-            Quat::IDENTITY,
-        )
-        // Top rim battens along both sides.
-        .cuboid(
-            Vec3::new(length + 0.004, 0.018, 0.03),
-            Vec3::new(0.0, 0.056, HALF_WIDTH + 0.012),
-            Quat::IDENTITY,
-        )
-        .cuboid(
-            Vec3::new(length + 0.004, 0.018, 0.03),
-            Vec3::new(0.0, 0.056, -HALF_WIDTH - 0.012),
-            Quat::IDENTITY,
-        );
-    let mut straps = Parts::new();
-    for x in [-length * 0.32, length * 0.32] {
-        straps
-            .cuboid(
-                Vec3::new(0.028, 0.012, 2.0 * HALF_WIDTH + 0.056),
-                Vec3::new(x, -0.058, 0.0),
-                Quat::IDENTITY,
-            )
-            .cuboid(
-                Vec3::new(0.028, 0.125, 0.01),
-                Vec3::new(x, 0.0, HALF_WIDTH + 0.024),
-                Quat::IDENTITY,
-            )
-            .cuboid(
-                Vec3::new(0.028, 0.125, 0.01),
-                Vec3::new(x, 0.0, -HALF_WIDTH - 0.024),
-                Quat::IDENTITY,
-            );
-    }
-    (boards, straps)
-}
-
-/// A flat strip of water `length` long along `+X` (from `x = 0` to `x = length`) and `width`
-/// across `Z`, facing up. Anchoring at `x = 0` lets `EffectKind::Scale` surge water smoothly
-/// downstream from head to tail.
-fn strip_from_origin(length: f32, width: f32) -> MeshData {
-    let mut mesh = plane_mesh(length, width);
-    for v in &mut mesh.vertices {
-        v.pos[0] += length * 0.5;
-        v.uv = [v.uv[0] * length, v.uv[1] * width];
-    }
-    mesh
-}
-
-/// A vertical water jet `height` tall hanging down along `-Y` from `y = 0` (the spout nozzle)
-/// so scaling `Y` from `0.01 -> 1.0` shoots the jet visibly downward into the flume head.
-fn jet_from_top(radius: f32, height: f32) -> MeshData {
-    let mut mesh = cylinder_mesh(radius, radius * 1.15, height, 12, false);
-    for v in &mut mesh.vertices {
-        v.pos[1] -= height * 0.5;
-    }
-    mesh
-}
-
+/// The paint on the flume's boards.
+const FLUME_BLUE: u32 = 0x5badb8;
 /// The zone materials reused by the puzzle props.
 #[derive(Clone, Copy)]
 pub struct Mats {
     pub rust: StandardMaterial,
     pub iron: StandardMaterial,
-    pub timber: StandardMaterial,
     pub clay: StandardMaterial,
     pub foam: TextureId,
+    /// Grain for the loose things.
+    pub stuff: Stuff,
+    /// What the last look through the goggles shows.
+    pub home: super::home::Maps,
 }
 
 /// The plan for the greenhouse's interactive things. `mats` are the zone's own materials;
 /// `stones` are the stepping stones, in walking order towards the exit.
 pub fn plan(mats: Mats, mouth: Vec3, stones: Vec<Vec3>) -> PuzzleBuilder {
-    Box::new(move |scene: &mut Scene| build(scene, mats, mouth, &stones))
+    Box::new(move |scene: &mut Scene| {
+        let mut gameplay = build(scene, mats, mouth, &stones);
+        super::loose::add(scene, &mats.stuff, &mut gameplay);
+        super::home::add(scene, mats.home, &mut gameplay);
+        gameplay
+    })
 }
 
 fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gameplay {
@@ -115,14 +53,18 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
     let Mats {
         rust,
         iron,
-        timber,
         clay,
         foam,
+        stuff,
+        ..
     } = mats;
     let red = rust
         .with_color_hex(0x963a2c)
         .with_roughness(0.68)
         .with_metallic(0.2);
+
+    // The slide's own colour, so that a loose section says where it belongs.
+    let painted = stuff.timber(FLUME_BLUE);
 
     // --- The flume: from a standpipe on the platform, pouring cleanly into the front-left of
     // the open slide bell without piercing the fibreglass wall. ------------------------------
@@ -174,7 +116,7 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
     }
     frame.spawn(scene, rust, "flume-frame", origin);
     let (fixed_boards, fixed_straps) = section(piece - 0.012);
-    fixed_boards.spawn(scene, timber, "flume-fixed", seat(0));
+    fixed_boards.spawn(scene, painted, "flume-fixed", seat(0));
     fixed_straps.spawn(scene, rust, "flume-fixed-straps", seat(0));
 
     // The standpipe with its spout centred directly over the head of the flume, and a compact
@@ -231,7 +173,8 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
     // Six hex bolts around the upper valve bonnet flange.
     for k in 0..6 {
         let a = k as f32 * std::f32::consts::TAU / 6.0;
-        let bolt = pipe_at.with_y(PLATFORM_Y + 1.072) + Vec3::new(a.cos() * 0.08, 0.0, a.sin() * 0.08);
+        let bolt =
+            pipe_at.with_y(PLATFORM_Y + 1.072) + Vec3::new(a.cos() * 0.08, 0.0, a.sin() * 0.08);
         valve.rod(bolt - Vec3::Y * 0.01, bolt + Vec3::Y * 0.012, 0.009, 6);
     }
     // Curved notched quadrant rack beside the lever travel arc.
@@ -256,15 +199,17 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
     let shut = Quat::from_rotation_x(0.42);
     let lever = handle.spawn(scene, red, "flume-lever", Pose3::new(hinge, shut));
 
-    // --- The two loose sections: one on a bed by the stepping stones, one far up the nave. --
+    // --- The two loose sections, both where the way to the exit leads past them: one on the
+    // end of the bed beside the stepping stones, one on the rim of the pool, straight ahead of
+    // whoever comes up in it. -----------------------------------------------------------------
     let homes = [
         Pose3::new(
-            Vec3::new(2.48, 0.6 + 0.058, -8.3),
-            Quat::from_rotation_y(1.45),
+            Vec3::new(2.72, 0.6 + 0.066, -6.96),
+            Quat::from_rotation_y(0.12),
         ),
         Pose3::new(
-            Vec3::new(5.72, 0.62 + 0.058, 10.5),
-            Quat::from_rotation_y(1.7),
+            Vec3::new(-0.85, COPING_Y + 0.066, POOL.min.y - COPING_W * 0.5),
+            Quat::from_rotation_y(-0.16),
         ),
     ];
     let mut items: Vec<Item> = homes
@@ -274,13 +219,14 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
             Item {
                 name: "flume section",
                 parts: vec![
-                    boards.spawn(scene, timber, "flume-section", *home),
+                    boards.spawn(scene, painted, "flume-section", *home),
                     straps.spawn(scene, rust, "flume-section-straps", *home),
                 ],
                 half: Vec3::new(piece * 0.5, 0.056, HALF_WIDTH + 0.02),
                 home: *home,
                 mass: 3.0,
                 hold: Quat::from_rotation_y(0.9) * Quat::from_rotation_z(0.15),
+                nature: Nature::PLAIN,
             }
         })
         .collect();
@@ -408,7 +354,11 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
         (fall, 0.75, 0.40, Vec3::new(0.01, 1.0, 1.0), [-2.6, 0.0]),
         (film, 0.95, 0.85, Vec3::new(0.01, 1.0, 1.0), [-1.2, 0.0]),
     ] {
-        effects.push(Effect::new(Trigger::Solved, 0.0, EffectKind::Show(node)).after(delay));
+        effects.push(
+            Effect::new(Trigger::Solved, 0.0, EffectKind::Show(node))
+                .after(delay)
+                .and(Trigger::Unbarred),
+        );
         effects.push(
             Effect::new(
                 Trigger::Solved,
@@ -419,13 +369,20 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
                     to: Vec3::ONE,
                 },
             )
-            .after(delay),
+            .after(delay)
+            .and(Trigger::Unbarred),
         );
         effects.push(
-            Effect::new(Trigger::Solved, 0.0, EffectKind::Scroll { node, rate }).after(delay),
+            Effect::new(Trigger::Solved, 0.0, EffectKind::Scroll { node, rate })
+                .after(delay)
+                .and(Trigger::Unbarred),
         );
     }
-    effects.push(Effect::new(Trigger::Solved, 0.0, EffectKind::Show(bore_froth)).after(0.95));
+    effects.push(
+        Effect::new(Trigger::Solved, 0.0, EffectKind::Show(bore_froth))
+            .after(0.95)
+            .and(Trigger::Unbarred),
+    );
     effects.push(
         Effect::new(
             Trigger::Solved,
@@ -436,7 +393,8 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
                 to: Vec3::ONE,
             },
         )
-        .after(0.95),
+        .after(0.95)
+        .and(Trigger::Unbarred),
     );
     for node in barrier {
         effects.push(
@@ -450,7 +408,8 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
                     angle: 1.5,
                 },
             )
-            .after(1.8),
+            .after(1.8)
+            .and(Trigger::Unbarred),
         );
     }
 
@@ -470,6 +429,7 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
             home,
             mass: 0.8,
             hold: Quat::IDENTITY,
+            nature: Nature::PLAIN,
         });
     }
 
@@ -484,14 +444,14 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
     ];
     let mut solve = vec![
         Step::SprintTo(Vec3::new(1.75, 0.0, 1.9)),
-        Step::SprintTo(Vec3::new(1.7, 0.0, 9.6)),
-        Step::WalkTo(Vec3::new(4.0, 0.0, 9.8)),
+        Step::WalkTo(Vec3::new(0.0, 0.0, 0.9)),
+        Step::LookAt(homes[1].position + Vec3::Y * 0.5),
+        Step::Shot("puzzle-ahead"),
+        Step::WalkTo(Vec3::new(-0.5, 0.0, -2.5)),
         Step::LookAt(homes[1].position),
         Step::Shot("puzzle-section"),
         Step::Interact,
         Step::Wait(0.4),
-        Step::WalkTo(Vec3::new(1.9, 0.0, 9.4)),
-        Step::SprintTo(Vec3::new(1.9, 0.0, 3.2)),
     ];
     let to_deck = |solve: &mut Vec<Step>, from_stone: usize| {
         solve.extend(stones[from_stone..].iter().map(|s| Step::WalkTo(*s)));
@@ -501,7 +461,7 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
             Step::WalkTo(on_deck),
         ]);
     };
-    solve.extend(pool_side.map(Step::WalkTo));
+    solve.extend(pool_side[1..].iter().map(|p| Step::WalkTo(*p)));
     to_deck(&mut solve, 0);
     solve.extend([
         Step::LookAt(seat(1).position),
@@ -515,8 +475,9 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
     ]);
     solve.extend(stones[3..].iter().rev().map(|s| Step::WalkTo(*s)));
     solve.extend([
-        Step::WalkTo(Vec3::new(1.5, 0.0, -7.9)),
+        Step::WalkTo(Vec3::new(1.6, 0.0, -6.9)),
         Step::LookAt(homes[0].position),
+        Step::Shot("puzzle-second"),
         Step::Interact,
         Step::Wait(0.4),
     ]);
@@ -562,13 +523,14 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
             step: SECTIONS - 1,
             hold: 0.0,
             parts: vec![lever],
+            wheel: None,
         }],
         effects,
         puzzle: PuzzleDef {
             steps: vec![
-                StepDef::new("The flume to the slide has lost two sections. Find them.")
+                StepDef::new("The slide's flume has lost two blue sections. Find them.")
                     .with_toast("Section laid"),
-                StepDef::new("One more section of the flume is missing.")
+                StepDef::new("One more blue section of the flume is missing.")
                     .with_toast("Section laid"),
                 StepDef::new("The flume is whole. Pull the sluice lever.").after(
                     0b11,
@@ -594,7 +556,11 @@ fn build(scene: &mut Scene, mats: Mats, mouth: Vec3, stones: &[Vec3]) -> Gamepla
             Vec3::new(-0.25, PLATFORM_Y, hook.z - 0.08),
             Vec3::new(0.98, PLATFORM_Y + 2.0, hook.z + 0.08),
         )],
+        last_look: Some("Not yet. One last look through the goggles"),
+        // The chain has dropped.
+        opens: 2.9,
         solve,
         title: None,
+        ..Gameplay::default()
     }
 }

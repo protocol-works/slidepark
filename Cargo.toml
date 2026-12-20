@@ -10,9 +10,9 @@ publish = false
 [dependencies]
 # Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
 # wgpu comes from the engine (`relic::wgpu`) so the two can never disagree on its version.
-relic = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare"] }
+relic = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare", "postfx-cinematic"] }
 # The bridge that hosts Relic viewports inside Rune layouts. Same repository and rev as `relic`.
-relic-rune = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["tooling"] }
+relic-rune = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["tooling", "postfx-cinematic"] }
 # The HUD is written in Rune. This rev must be the one `relic-rune` pins, and every
 # `[patch.crates-io]` entry below must use it too. Keep optional Rune features (SVG, Hunspell,
 # media/video, embedded fonts, image codecs) off so the wasm32 bundle stays lean; `tooling`

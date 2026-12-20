@@ -8,6 +8,8 @@
 
 use relic::prelude::*;
 
+use crate::goggles::Goggles;
+
 /// The shared grade: AgX tone mapping, restrained bloom, SSAO, subtle contact shadows, SMAA,
 /// fine grain and a soft vignette. Exposure is `1.0`; set it per zone so mid-greys land mid-grey.
 pub fn base() -> PostProcessConfig {
@@ -97,23 +99,26 @@ pub fn with_contact_shadows(post: PostProcessConfig) -> PostProcessConfig {
     )
 }
 
+/// The share of the way to either side of the exchange on which no effect of a scene's own is
+/// left: more than the fastest ride covers in a frame.
+const EXCHANGE: f32 = 0.2;
+
 /// The look part of the way from a zone's to a link's, for the stretch in which one scene is
 /// exchanged for the other: `k` is `0.0` in the zone, `1.0` on the ride and `0.5` at the
 /// moment of the exchange.
 ///
-/// Exposure, bloom, ambient occlusion, grain and vignette move steadily from one to the
-/// other, like an eye adapting. What depends on a scene's own lights (shafts, reflections,
-/// contact shadows) and on the lens (blur) fades out before the exchange and the other
-/// scene's fades in after it, so that at the exchange both scenes are drawn alike.
+/// Exposure, bloom, grain and vignette move steadily from one to the other, like an eye
+/// adapting. What depends on a scene's own lights (shafts, flares, reflections, contact
+/// shadows), on the pictures before this one (ambient occlusion and its bounce) and on the lens
+/// (blur) fades out before the exchange and the other scene's fades in after it, so that at the
+/// exchange both scenes are drawn alike.
 pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> PostProcessConfig {
     let k = k.clamp(0.0, 1.0);
     let mix = |a: f32, b: f32| a + (b - a) * k;
     // The side the picture is on, and how much of its own effects is left.
-    let (side, own) = if k < 0.5 {
-        (zone, 1.0 - 2.0 * k)
-    } else {
-        (link, 2.0 * k - 1.0)
-    };
+    let side = if k < 0.5 { zone } else { link };
+    // The exchange falls on a frame, not on the middle to the millimetre.
+    let own = (((2.0 * k - 1.0).abs() - EXCHANGE) / (1.0 - EXCHANGE)).max(0.0);
     let mut post = *side;
     post.exposure = mix(zone.exposure, link.exposure);
 
@@ -145,6 +150,10 @@ pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> Po
         level(zone.ssao.enabled, zone.ssao.intensity),
         level(link.ssao.enabled, link.ssao.intensity),
     );
+    // It gathers over several frames: a scene that has just come in has none of it yet, so
+    // neither may have any at the exchange.
+    post.ssao.intensity *= own;
+    post.ssao.gi_intensity *= own;
 
     let (zv, lv) = (&zone.vignette, &link.vignette);
     post.vignette.enabled = zv.enabled || lv.enabled;
@@ -170,6 +179,7 @@ pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> Po
     post.film_grain.size_px = if zg.enabled { zg.size_px } else { lg.size_px };
 
     post.light_shafts.intensity *= own;
+    post.lens_flare.intensity *= own;
     post.ssr.intensity *= own;
     post.contact_shadows.intensity *= own;
     post.bokeh.max_blur *= own;
@@ -202,13 +212,15 @@ pub fn for_frame(mut post: PostProcessConfig, fade: f32, frame: u32) -> PostProc
 /// Post-processing configurations covering every stage Slidepark can activate (SSAO/VBGI,
 /// stochastic temporal SSR, temporal light shafts, contact shadows, bloom, TAA, SMAA, FXAA,
 /// and AgX composite), used for upfront shader pipeline pre-warming.
-pub fn warm_post_configs() -> [PostProcessConfig; 2] {
+pub fn warm_post_configs() -> [PostProcessConfig; 3] {
     let taa_all = with_wet_reflections(with_shafts(base(), 0.25, 0.02), 0.35)
         .with_fxaa(false)
         .with_smaa(SmaaConfig::new().with_enabled(false))
         .with_taa(TaaConfig::new().with_upscaling(true));
     let aa_non_taa = base().with_fxaa(true).with_smaa(SmaaConfig::new());
-    [taa_all, aa_non_taa]
+    // The goggles' tube is a pass of its own.
+    let tube = Goggles::On { since: 10.0 }.picture(taa_all, 0.0, 1.0);
+    [taa_all, aa_non_taa, tube]
 }
 
 #[cfg(test)]
@@ -226,10 +238,16 @@ mod tests {
         assert_eq!(end.ssao.intensity, 0.0);
         assert_eq!(end.ssr, link.ssr);
         // At the exchange nothing that depends on a scene's own lights is left, from either
-        // side, and the rest is half way.
+        // side, and the rest is half way; nor is there on the frames around it.
+        let (before, after) = (between(&zone, &link, 0.41), between(&zone, &link, 0.59));
+        for near in [before, after] {
+            assert_eq!(near.ssao.gi_intensity, 0.0);
+            assert_eq!(near.contact_shadows.intensity, 0.0);
+        }
         let (before, after) = (between(&zone, &link, 0.4999), between(&zone, &link, 0.5));
         for mid in [before, after] {
-            assert!(mid.light_shafts.intensity < 1e-3);
+            assert!(mid.light_shafts.intensity < 1e-3 && mid.lens_flare.intensity < 1e-3);
+            assert!(mid.ssao.intensity < 1e-3 && mid.ssao.gi_intensity < 1e-3);
             assert!(mid.ssr.intensity < 1e-3 && mid.contact_shadows.intensity < 1e-3);
             assert!((mid.exposure - 1.2).abs() < 1e-3);
         }

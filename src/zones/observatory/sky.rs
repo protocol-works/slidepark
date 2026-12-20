@@ -76,7 +76,12 @@ fn backdrop(set: &mut Set<'_, '_>) -> BuildResult<()> {
     // The hills the sun is setting behind: two ridges with conifer silhouettes on the nearer one.
     let mut rng = Rng::new(77);
     for (distance, top, rough, tint) in [
-        (DISTANCE - 0.6, HORIZON - 0.005, 0.032, [0.11_f32, 0.075, 0.095]),
+        (
+            DISTANCE - 0.6,
+            HORIZON - 0.005,
+            0.032,
+            [0.11_f32, 0.075, 0.095],
+        ),
         (DISTANCE - 1.2, HORIZON - 0.045, 0.052, [0.028, 0.022, 0.03]),
     ] {
         const COLUMNS: u16 = 360;
@@ -243,8 +248,8 @@ fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
     let facing = |from: Vec3, to: Vec3| Quat::from_rotation_arc(Vec3::Y, (to - from).normalize());
     for _ in 0..110 {
         let theta = rng.range(0.18, 1.15);
-        let start = Vec3::Y * (DOME_BASE + DOME_RADIUS * theta.sin())
-            + along * (DOME_RADIUS * theta.cos());
+        let start =
+            Vec3::Y * (DOME_BASE + DOME_RADIUS * theta.sin()) + along * (DOME_RADIUS * theta.cos());
         let to_floor = start.y / sin;
         let to_wall = (DOME_RADIUS * theta.cos() + ROOM_RADIUS - 0.2) / cos;
         let length = to_floor.min(to_wall);
@@ -271,4 +276,40 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
     backdrop(set)?;
     sun(set)?;
     beam(set)
+}
+
+/// The beam past the pier in the middle of the room. Uniform 0 = its tint, 1 = how far from the
+/// middle and over which height nothing of it is left, and where all of it is there.
+const BEAM_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let p = in.world_pos;
+    let r = model.custom[1];
+    let beside = smoothstep(r.x, r.y, length(p.xz));
+    let there = max(beside, smoothstep(r.z, r.w, p.y));
+    let dust = textureSample(tex0, tex_sampler, in.uv).rgb;
+    return vec4<f32>(dust * model.custom[0].rgb * there, 1.0);
+}
+"#;
+
+/// Thins the sunbeam out towards the telescope's pier, which would cut its sheets off in straight
+/// lines.
+pub(super) fn clear_of_the_pier(scene: &mut Scene) {
+    for node in crate::interact::kit::find(scene, "sunbeam") {
+        let Some(mesh) = scene.mesh_mut(node) else {
+            continue;
+        };
+        let own = mesh.material;
+        let Some(map) = own.albedo_map else { continue };
+        let [r, g, b] = own.color;
+        mesh.shader = Some(
+            ShaderMaterial::from_fragment(BEAM_WGSL)
+                .with_uniform(0, [r, g, b, 1.0])
+                .with_uniform(1, [0.45, 1.25, 2.1, 3.2])
+                .with_texture(0, map)
+                .additive()
+                .with_depth_write(false)
+                .with_double_sided(true),
+        );
+    }
 }

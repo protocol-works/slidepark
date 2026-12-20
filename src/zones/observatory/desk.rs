@@ -44,6 +44,9 @@ pub struct Desk {
     pub view_at: Vec3,
     /// Where a visitor stands to read the charts.
     pub stand_at: Vec3,
+    /// A clear spot under the first lamp: its place on the desk top and the turn that faces the
+    /// room.
+    pub clear: (Vec3, Quat),
 }
 
 /// The rotation that turns local `+Z` towards the room's axis at `angle` around the room (and
@@ -487,6 +490,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
         view_from: wall_point(mid - 0.3, 3.55, 1.32),
         view_at: wall_point(mid + 0.07, 4.62, 0.98),
         stand_at: wall_point(mid + 0.12, 3.1, 0.0),
+        clear: (top(FROM + 0.235, 4.36), inward(FROM + 0.235)),
     })
 }
 

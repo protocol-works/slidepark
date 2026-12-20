@@ -21,9 +21,12 @@ use crate::audio::{Bank, BankLoader};
 use crate::bake::BakeQuality;
 use crate::files::Files;
 use crate::game::Game;
+use crate::hud_state::STOP_COUNT;
+use crate::links::LINKS;
 use crate::look;
 use crate::quality::{Quality, QualityPreset, TemporalChoice};
 use crate::world::{Builder, LoadOptions, Part, World};
+use crate::zones::{GREENHOUSE, ZONES};
 
 /// Seconds the loading screen takes to fade off the title.
 const CURTAIN_SECONDS: f32 = 1.4;
@@ -36,6 +39,24 @@ const LOADING_WARM_BUDGET: WarmBudget = WarmBudget {
     max_meshes: 24,
     max_pipelines: 6,
 };
+
+/// Files of one scene that a later one decodes again, as another kind of map or with another
+/// relief. The decoded textures of a scene outlive it, its files do not, apart from these.
+const KEPT: &[&str] = &[
+    "cistern/brick_height.jpg",
+    "cistern/hull_height.jpg",
+    "whale/ply_height.jpg",
+    "whale/sawn_height.jpg",
+];
+
+/// Drops the files of the zone `name`, whose scene is built, from memory. Shared textures stay
+/// cached in the [`Builder`]'s `Assets` and paths remain known to [`Files::exists`].
+fn drop_files(files: &Files, name: &str) {
+    let dir = format!("{name}/");
+    let bake = format!("bake/{name}.");
+    files
+        .evict(|path| (path.starts_with(&dir) || path.starts_with(&bake)) && !KEPT.contains(&path));
+}
 
 /// Where loading has got to.
 enum Stage {
@@ -160,14 +181,8 @@ impl Loading {
             } => match builder.step() {
                 Ok(_) => {
                     self.scenes.0 += 1;
-                    // Drop this zone's raw bytes from memory once built; shared textures stay
-                    // cached in `Builder`'s `Assets` and paths remain known to `Files::exists`.
                     if let Part::Zone(_) = part {
-                        let name = part.name();
-                        let dir = format!("{name}/");
-                        let bake = format!("bake/{name}.");
-                        self.files
-                            .evict(|path| path.starts_with(&dir) || path.starts_with(&bake));
+                        drop_files(&self.files, part.name());
                     }
                     Stage::Scenes {
                         builder,
@@ -216,9 +231,10 @@ impl Loading {
                         } else {
                             let queue =
                                 WarmQueue::for_world(&world, self.start.max_texels.is_none());
-                            self.status = queue
-                                .current()
-                                .map_or_else(|| "Ready".to_owned(), |p| format!("Warming {}", scene_title(p)));
+                            self.status = queue.current().map_or_else(
+                                || "Ready".to_owned(),
+                                |p| format!("Warming {}", scene_title(p)),
+                            );
                             Stage::Warm { world, bank, queue }
                         }
                     }
@@ -250,14 +266,15 @@ fn next_ready(builder: &Builder, source: &dyn Source) -> Option<(Part, bool)> {
     Some((part, source.group_done(part.name())))
 }
 
-/// A scene's name as the loading screen says it.
+/// A scene's name as the loading screen says it. The rooms under the hill are not on the park's
+/// map, and it does not give them away.
 fn scene_title(part: Part) -> String {
+    let place = |zone: usize| ZONES[if zone < STOP_COUNT { zone } else { GREENHOUSE }].name;
     match part {
-        Part::Zone(_) => format!("the {}", part.name()),
-        Part::Link(_) => {
-            let mut words = part.name().split('-');
-            let ride = words.next().unwrap_or("ride");
-            let to = words.next_back().unwrap_or("park");
+        Part::Zone(zone) => format!("the {}", place(zone)),
+        Part::Link(index) => {
+            let ride = part.name().split('-').next().unwrap_or("ride");
+            let to = LINKS.get(index).map_or("park", |link| place(link.to));
             format!("the {ride} to the {to}")
         }
     }
@@ -473,6 +490,62 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::Bytes;
+    use std::path::Path;
+
+    /// Everything the site ships, from this checkout, as if it had all arrived at once.
+    struct Arrived;
+
+    impl Source for Arrived {
+        fn poll(&mut self, files: &Files) -> Result<Progress, String> {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+            if files.exists("bake/observatory.bin") {
+                return Ok(Progress::default());
+            }
+            let list = std::fs::read_to_string(root.join("web/files.txt"))
+                .map_err(|e| format!("web/files.txt: {e}"))?;
+            let paths = list.lines().filter_map(|line| line.split_once('\t'));
+            for (group, path) in paths.filter(|(group, _)| *group != SOUND_GROUP) {
+                let folder = if path.starts_with("bake/") {
+                    "web"
+                } else {
+                    "assets"
+                };
+                let bytes = std::fs::read(root.join(folder).join(path))
+                    .map_err(|e| format!("{group}: {path}: {e}"))?;
+                files.insert(path.to_owned(), Bytes::from(bytes));
+            }
+            Ok(Progress::default())
+        }
+
+        fn group_done(&self, group: &str) -> bool {
+            group != SOUND_GROUP
+        }
+    }
+
+    /// The browser drops a zone's files once its scene is built, which no native run does: every
+    /// later scene must do without them.
+    #[test]
+    fn every_scene_of_the_site_builds_after_the_files_of_the_ones_before_are_dropped() {
+        let start = Start {
+            pixel_budget: (1600, 900),
+            mute: true,
+            quality: None,
+            taa: TemporalChoice::Automatic,
+            max_texels: Some(64),
+            home_hint: false,
+        };
+        let mut loading = Loading::new(Box::new(Arrived), start);
+        while matches!(loading.stage, Stage::Scenes { .. }) {
+            loading.step();
+        }
+        assert_eq!(
+            loading.failure(),
+            None,
+            "a file that a later scene decodes again belongs in KEPT"
+        );
+        assert_eq!(loading.scenes.0, loading.scenes.1);
+    }
 
     #[test]
     fn the_curtain_lifts_once_over_its_time_and_stays_lifted() {
@@ -490,6 +563,10 @@ mod tests {
         assert_eq!(scene_title(Part::Zone(1)), "the greenhouse");
         assert_eq!(scene_title(Part::Link(0)), "the slide to the greenhouse");
         assert_eq!(scene_title(Part::Link(3)), "the tram to the observatory");
+        let deep = LINKS.iter().position(|l| l.name == "slide-hall-deep-end");
+        let deep = deep.expect("the ride to the Deep End");
+        assert_eq!(scene_title(Part::Link(deep)), "the slide to the greenhouse");
+        assert_eq!(scene_title(Part::Zone(LINKS[deep].to)), "the greenhouse");
     }
 
     #[test]

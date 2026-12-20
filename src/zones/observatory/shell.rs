@@ -135,9 +135,17 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
             .with_ripples(0.012, 6.5, 0.7)
             .with_resolution_scale(0.6),
     );
-    // One slab: the railings keep the player off the stair well.
-    set.colliders
-        .push(Collider::floor(0.0, 0.0, 12.0, 12.0, 0.0));
+    // Round the stair well, off which the railings keep the player.
+    let Rect(x0, z0, x1, z1) = STAIR;
+    for around in [
+        Rect(-6.0, -6.0, 6.0, z0),
+        Rect(-6.0, z1, 6.0, 6.0),
+        Rect(-6.0, z0, x0, z1),
+        Rect(x1, z0, 6.0, z1),
+    ] {
+        let (at, (w, d)) = (around.center(), around.size());
+        set.colliders.push(Collider::floor(at.x, at.z, w, d, 0.0));
+    }
     Ok(())
 }
 
@@ -366,6 +374,27 @@ fn stair_well(set: &mut Set<'_, '_>) {
     side(x1 - x0, Vec3::new(mid.x, mid.y, z0), Vec3::Z);
     side(x1 - x0, Vec3::new(mid.x, mid.y, z1), Vec3::NEG_Z);
     set.solid(stone, set.mats.stone.with_color_hex(0x9a9a9a), "stair-pit");
+    const THICK: f32 = 0.3;
+    for (at, size) in [
+        (
+            mid.with_x(x0 - THICK * 0.5),
+            Vec3::new(THICK, DEPTH, z1 - z0),
+        ),
+        (
+            mid.with_x(x1 + THICK * 0.5),
+            Vec3::new(THICK, DEPTH, z1 - z0),
+        ),
+        (
+            mid.with_z(z0 - THICK * 0.5),
+            Vec3::new(x1 - x0, DEPTH, THICK),
+        ),
+        (
+            mid.with_z(z1 + THICK * 0.5),
+            Vec3::new(x1 - x0, DEPTH, THICK),
+        ),
+    ] {
+        set.colliders.push(Collider::cuboid(at, size));
+    }
 
     // Steps down towards +Z, worn stone treads.
     let mut steps = Batch::new();
@@ -378,6 +407,10 @@ fn stair_well(set: &mut Set<'_, '_>) {
             Vec3::new(mid.x, top - 0.25, z),
             Quat::IDENTITY,
         );
+        set.colliders.push(Collider::cuboid(
+            Vec3::new(mid.x, top - 0.25, z),
+            Vec3::new(x1 - x0, 0.5, going),
+        ));
     }
     steps.cuboid(
         Vec3::new(x1 - x0, 0.2, z1 - z0),

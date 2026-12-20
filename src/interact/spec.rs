@@ -6,9 +6,16 @@
 
 use relic::prelude::*;
 
+use super::bearer::Carrier;
+use super::current::Current;
+use super::wheel::Wheel;
 use crate::puzzle::PuzzleDef;
 use crate::script::Step;
 use crate::zone::Collider;
+
+mod effect;
+
+pub use effect::{Effect, EffectKind, Trigger};
 
 /// A position and an orientation.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,6 +49,184 @@ pub struct Item {
     pub mass: f32,
     /// Its orientation while carried, relative to the player's heading.
     pub hold: Quat,
+    /// How it behaves when nothing holds it.
+    pub nature: Nature,
+}
+
+/// How a loose [`Item`] behaves as a body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Nature {
+    /// Which way and how hard it falls, in multiples of gravity: `1.0` falls, `0.0` hangs in the
+    /// air and drifts, `-1.0` falls upwards.
+    pub gravity: f32,
+    /// A ball of radius `half.x` rather than a box: it rolls.
+    pub ball: bool,
+    /// How much of its speed it keeps off a hard surface, `0.0..1.0`.
+    pub bounce: f32,
+    /// Its density relative to water: below `1.0` it floats with that share of it submerged.
+    pub density: f32,
+    /// Light enough that walking into it pushes it along.
+    pub light: bool,
+    /// Heavier at the bottom: afloat it always comes upright, its own `+Y` up. Without a keel a
+    /// thing floats on its broad side, whichever way up.
+    pub keel: bool,
+}
+
+impl Nature {
+    /// Falls, lands with a knock and stays put.
+    pub const PLAIN: Self = Self {
+        gravity: 1.0,
+        ball: false,
+        bounce: 0.12,
+        density: 2.0,
+        light: false,
+        keel: false,
+    };
+    /// A ball full of air: rolls, bounces, floats high and can be kicked.
+    pub const BALL: Self = Self {
+        gravity: 1.0,
+        ball: true,
+        bounce: 0.72,
+        density: 0.12,
+        light: true,
+        keel: false,
+    };
+    /// Hangs in the air where it is put and drifts when it is pushed.
+    pub const HOVERS: Self = Self {
+        gravity: 0.0,
+        ball: false,
+        bounce: 0.45,
+        density: 0.5,
+        light: true,
+        keel: false,
+    };
+    /// Falls upwards and comes to rest under the ceiling.
+    pub const RISES: Self = Self {
+        gravity: -1.0,
+        ..Self::PLAIN
+    };
+
+    /// Sets the density relative to water.
+    pub const fn with_density(mut self, density: f32) -> Self {
+        self.density = density;
+        self
+    }
+
+    /// Sets how much speed is kept off a hard surface.
+    pub const fn with_bounce(mut self, bounce: f32) -> Self {
+        self.bounce = bounce;
+        self
+    }
+
+    /// Sets the pull of gravity, in multiples of it.
+    pub const fn with_gravity(mut self, gravity: f32) -> Self {
+        self.gravity = gravity;
+        self
+    }
+
+    /// Heavier at the bottom, so that it floats upright.
+    pub const fn with_keel(mut self) -> Self {
+        self.keel = true;
+        self
+    }
+
+    /// Walking into it pushes it along.
+    pub const fn kicked(mut self) -> Self {
+        self.light = true;
+        self
+    }
+}
+
+impl Default for Nature {
+    fn default() -> Self {
+        Self::PLAIN
+    }
+}
+
+/// A body of water that loose things float in. The player wades or swims by the colliders.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Water {
+    /// Lowest corner of the box it fills.
+    pub min: Vec3,
+    /// Highest corner.
+    pub max: Vec3,
+    /// It lies on the ceiling: its surface is the underside, and things bob on that.
+    pub flipped: bool,
+    /// Index into [`Gameplay::effects`] of the [`EffectKind::Move`] that raises and lowers its
+    /// surface, if it moves.
+    pub follows: Option<usize>,
+}
+
+/// A floor for the player alone, at the depth they tread water in: things sink through it.
+#[derive(Clone, Debug)]
+pub struct Tread {
+    /// The floor while the water stands at its authored height.
+    pub floor: Collider,
+    /// Index into [`Gameplay::waters`] of the water it sinks with.
+    pub water: usize,
+}
+
+/// Something to throw things at: a bell, a tin duck, a sign on one hinge.
+#[derive(Clone, Debug)]
+pub struct Mark {
+    /// Lower-case name for prompts ("bell").
+    pub name: &'static str,
+    /// Centre of the sphere that has to be hit.
+    pub centre: Vec3,
+    /// Its radius.
+    pub radius: f32,
+    /// The puzzle step that a hit completes, if it is part of the puzzle.
+    pub step: Option<usize>,
+    /// Meshes outlined while the player takes aim.
+    pub parts: Vec<NodeId>,
+}
+
+/// Something to play with that settles into one of a few states: a tap, a light switch, a dial
+/// with numbers, a bell push. It completes no step by itself; see [`Code`].
+#[derive(Clone, Debug)]
+pub struct Toy {
+    /// Lower-case name for prompts ("dial").
+    pub name: &'static str,
+    /// What using it is called ("Turn").
+    pub verb: &'static str,
+    /// Centre of the sphere the reticle must be on.
+    pub focus: Vec3,
+    /// Radius of that sphere.
+    pub radius: f32,
+    /// Meshes outlined while the reticle is on it.
+    pub parts: Vec<NodeId>,
+    /// How many states a use steps through, in a ring. `1` is a push button.
+    pub states: u8,
+    /// The state it starts in.
+    pub start: u8,
+    /// How it is turned by hand, if it is a wheel or a knob. A short press still moves it on by one
+    /// state, and wherever it is let go it settles in the nearest.
+    pub wheel: Option<Wheel>,
+}
+
+/// A combination: the step is completed once every listed toy is in the given state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Code {
+    /// `(index into [`Gameplay::toys`], state)`.
+    pub dials: Vec<(usize, u8)>,
+    /// The puzzle step it completes.
+    pub step: usize,
+}
+
+/// Where the then-and-now goggles lie until the player has them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    /// Their meshes, shown only while they wait there.
+    pub parts: Vec<NodeId>,
+    /// Centre of the sphere the reticle must be on.
+    pub focus: Vec3,
+    /// Radius of that sphere.
+    pub radius: f32,
+    /// The HUD's objective while they lie there. The way out is shut again until they are taken:
+    /// [`Gameplay::gate`] stands in it, and what [`Trigger::Unbarred`] holds up comes down.
+    pub objective: &'static str,
+    /// What the way out says in the meantime.
+    pub locked: &'static str,
 }
 
 /// A place that takes one particular [`Item`].
@@ -82,148 +267,44 @@ pub struct Fixture {
     pub step: usize,
     /// Seconds the interact key must be held; `0.0` for a single press.
     pub hold: f32,
+    /// How it is turned by hand, if it is a wheel or a crank: `hold` is then the time the key
+    /// alone takes, and a hand that goes round is quicker. What has been done stays done as far as
+    /// the wheel lets it.
+    pub wheel: Option<Wheel>,
     /// Meshes outlined while the reticle is on it.
     pub parts: Vec<NodeId>,
 }
 
-/// When an [`Effect`] starts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Trigger {
-    /// When this puzzle step is completed.
-    Step(usize),
-    /// When the puzzle is solved.
-    Solved,
-    /// While the fixture at this index is being held, following its progress exactly (a
-    /// wheel that turns as long as the key is down). Stays at the end once the step is done.
-    Holding(usize),
-}
-
-/// What an [`Effect`] does as its progress `k` runs from `0` to `1`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EffectKind {
-    /// Moves a node from one position to another.
-    Move {
-        /// The node.
-        node: NodeId,
-        /// Position at `k = 0`.
-        from: Vec3,
-        /// Position at `k = 1`.
-        to: Vec3,
-    },
-    /// Turns a node about a world-space axis through its own origin, from `base`.
-    Turn {
-        /// The node.
-        node: NodeId,
-        /// Orientation at `k = 0`.
-        base: Quat,
-        /// Unit axis.
-        axis: Vec3,
-        /// Angle at `k = 1`, radians.
-        angle: f32,
-    },
-    /// Turns an item about a world-space axis, on top of wherever the item is (a wheel
-    /// turning on its spindle). Progress is taken as it comes, not eased.
-    TurnItem {
-        /// Index into [`Gameplay::items`].
-        item: usize,
-        /// Unit axis.
-        axis: Vec3,
-        /// Angle at `k = 1`, radians.
-        angle: f32,
-    },
-    /// Shifts an item from wherever it is (a reel riding up in a hoist).
-    ShiftItem {
-        /// Index into [`Gameplay::items`].
-        item: usize,
-        /// Offset at `k = 1`.
-        by: Vec3,
-    },
-    /// Scales a node.
-    Scale {
-        /// The node.
-        node: NodeId,
-        /// Scale at `k = 0`.
-        from: Vec3,
-        /// Scale at `k = 1`.
-        to: Vec3,
-    },
-    /// Shows a node once the effect has started (hidden before).
-    Show(NodeId),
-    /// Sets a material's emissive strength.
-    Glow {
-        /// The node.
-        node: NodeId,
-        /// Strength at `k = 0`.
-        from: f32,
-        /// Strength at `k = 1`.
-        to: f32,
-    },
-    /// Scrolls a material's texture while the effect is on, `rate` UV units per second
-    /// (running water).
-    Scroll {
-        /// The node.
-        node: NodeId,
-        /// UV units per second.
-        rate: [f32; 2],
-    },
-    /// Scales the emissive strength the zone's own animation gave a material this frame (a
-    /// lamp the zone flickers, held dark until the puzzle lights it).
-    GlowScale {
-        /// The node.
-        node: NodeId,
-        /// Factor at `k = 0`.
-        from: f32,
-        /// Factor at `k = 1`.
-        to: f32,
-    },
-    /// Scales the intensity the zone's own animation gave the spot light at `index` this frame.
-    SpotScale {
-        /// Index among the scene's spot lights.
-        index: usize,
-        /// Factor at `k = 0`.
-        from: f32,
-        /// Factor at `k = 1`.
-        to: f32,
-    },
-    /// Sets the intensity of the point light at `index` in the scene.
-    PointLight {
-        /// Index among the scene's point lights.
-        index: usize,
-        /// Intensity at `k = 0`.
-        from: f32,
-        /// Intensity at `k = 1`.
-        to: f32,
-    },
-}
-
-/// A change in the scene driven by the puzzle: a gate lifting, water starting, lamps coming on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Effect {
-    /// What starts it.
-    pub trigger: Trigger,
-    /// Seconds after the trigger before it begins.
-    pub delay: f32,
-    /// Seconds it takes; `0.0` is instant.
-    pub seconds: f32,
-    /// What it does.
-    pub kind: EffectKind,
-}
-
-impl Effect {
-    /// An effect that starts at once and takes `seconds`.
-    pub const fn new(trigger: Trigger, seconds: f32, kind: EffectKind) -> Self {
-        Self {
-            trigger,
-            delay: 0.0,
-            seconds,
-            kind,
-        }
+impl Gameplay {
+    /// What the thing called `name` today is called, through the goggles if `then`.
+    pub fn called(&self, name: &'static str, then: bool) -> &'static str {
+        let other = self.then_names.iter().find(|(now, _)| then && *now == name);
+        other.map_or(name, |(_, then)| then)
     }
 
-    /// Starts `delay` seconds after the trigger.
-    pub const fn after(mut self, delay: f32) -> Self {
-        self.delay = delay;
-        self
+    /// Whether an effect says when `node` is shown.
+    pub fn shows(&self, node: NodeId) -> bool {
+        self.effects
+            .iter()
+            .any(|effect| matches!(effect.kind, EffectKind::Show(shown) if shown == node))
+    }
+
+    /// The meshes that the game moves about: what is carried, operated or hit, and what effects
+    /// turn and shift.
+    pub fn moving(&self) -> Vec<NodeId> {
+        let moved = self.effects.iter().filter_map(|effect| match effect.kind {
+            EffectKind::Move { node, .. }
+            | EffectKind::Turn { node, .. }
+            | EffectKind::Scale { node, .. }
+            | EffectKind::Swing { node, .. }
+            | EffectKind::Dial { node, .. } => Some(node),
+            _ => None,
+        });
+        let parts = (self.items.iter().map(|i| &i.parts))
+            .chain(self.fixtures.iter().map(|f| &f.parts))
+            .chain(self.toys.iter().map(|t| &t.parts))
+            .chain(self.marks.iter().map(|m| &m.parts));
+        moved.chain(parts.flatten().copied()).collect()
     }
 }
 
@@ -249,18 +330,54 @@ pub struct Gameplay {
     pub exit_name: &'static str,
     /// Loose things.
     pub items: Vec<Item>,
+    /// What things go by through the goggles, where that is something else: today's name and
+    /// the one of August 1988.
+    pub then_names: &'static [(&'static str, &'static str)],
+    /// Whether every loose thing is back in its place when the player comes in again.
+    pub tidies: bool,
     /// Places that take an item.
     pub sockets: Vec<Socket>,
     /// Things to operate.
     pub fixtures: Vec<Fixture>,
-    /// What the puzzle does to the scene.
+    /// Things to play with.
+    pub toys: Vec<Toy>,
+    /// Combinations of toys that complete a step.
+    pub codes: Vec<Code>,
+    /// Things to throw things at.
+    pub marks: Vec<Mark>,
+    /// Water that loose things float in.
+    pub waters: Vec<Water>,
+    /// Which of them run, and how.
+    pub currents: Vec<Current>,
+    /// A vessel that tips over by itself, time and again, for who listens.
+    pub pail: Option<NodeId>,
+    /// Where the goggles lie, if they can be found here.
+    pub goggles: Option<Found>,
+    /// What the way out says while it is shut for the last look through them, if that is to be
+    /// had here.
+    pub last_look: Option<&'static str>,
+    /// What all of these do to the scene. At most one [`EffectKind::Show`] per node.
     pub effects: Vec<Effect>,
     /// The puzzle.
     pub puzzle: PuzzleDef,
     /// Solid things the puzzle adds for good (a valve stand, a switchboard).
     pub colliders: Vec<Collider>,
-    /// What blocks the way to the exit until the puzzle is solved.
+    /// What blocks the way to the exit until the puzzle is solved, for the player and for what
+    /// they throw.
     pub gate: Vec<Collider>,
+    /// Openings that were walled up after 1988: what fills them today, as boxes, for the player and
+    /// for what they throw. With the goggles on one walks through, and the goggles do not go off
+    /// while one is in the wall.
+    pub passages: Vec<Collider>,
+    /// Seconds from the solution until the gate is out of the way and the exit can be taken.
+    pub opens: f32,
+    /// Places nothing can be fetched back from, as two opposite corners each: what comes to rest
+    /// in one is back where it started.
+    pub pits: Vec<(Vec3, Vec3)>,
+    /// Items that start on something that moves.
+    pub bearers: Vec<Carrier>,
+    /// Where the player treads water until the gate opens.
+    pub treads: Vec<Tread>,
     /// The scripted solution for the playthrough. It starts and must end at the pose the
     /// zone's own script starts from (the arrival, or the spawn in the first zone), so that
     /// script can follow it unchanged.

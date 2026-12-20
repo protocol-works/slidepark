@@ -8,14 +8,30 @@
 use rune::{Live, LiveText};
 
 use crate::app::touch::TouchButton;
+use crate::goggles::Viewer;
 use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
-use crate::hud_state::{HudState, Phase, PuzzleProgress, ZONE_COUNT};
+use crate::hud::strip::{self, Signs};
+use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT};
 use crate::quality::{QualityPreset, TemporalAa};
+use crate::zones::{GREENHOUSE, ZONES};
 
 /// Seconds a zone's title card stays up after arrival.
 const CARD_SECONDS: f64 = 5.5;
 /// Seconds after arrival before the card appears, so it lands once the fade-in has begun.
 const CARD_DELAY: f64 = 0.6;
+/// Seconds on foot before the names on the stop strip begin to turn, when they have to, and
+/// between one flap and the next.
+const TURN_DELAY: f64 = 2.0;
+const FLAP_SECONDS: f64 = 0.09;
+
+/// A wheel under the reticle, as far as the HUD's structure depends on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WheelView {
+    /// A hand is on it.
+    pub held: bool,
+    /// The way it opens, as the player sees it.
+    pub clockwise: bool,
+}
 
 /// The interaction prompt as drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,6 +46,8 @@ pub struct PromptView {
     pub reason: &'static str,
     /// The action needs the key held; a progress bar is shown.
     pub holds: bool,
+    /// It is a wheel to go round with.
+    pub wheel: Option<WheelView>,
 }
 
 /// A toast with a stable identity.
@@ -158,7 +176,8 @@ pub struct HudModel {
     pub phase: Phase,
     /// The line under the logo on the title screen.
     pub title_prompt: &'static str,
-    /// Index of the current stop.
+    /// Index of the current stop. A room that is not on the map does not know it: the first
+    /// slide leads to the greenhouse, so as far as the park's signs go this is the greenhouse.
     pub zone: usize,
     /// Its display name, or the ride's.
     pub zone_name: &'static str,
@@ -171,13 +190,27 @@ pub struct HudModel {
     /// The carried object.
     pub carrying: Option<&'static str>,
     /// Puzzle progress per stop.
-    pub puzzles: [PuzzleProgress; ZONE_COUNT],
+    pub puzzles: [PuzzleProgress; STOP_COUNT],
     /// Stops the player has stood in.
-    pub seen: [bool; ZONE_COUNT],
+    pub seen: [bool; STOP_COUNT],
     /// Toasts on screen, oldest first.
     pub toasts: Vec<ToastView>,
-    /// The stop whose title card is up.
-    pub card: Option<usize>,
+    /// The zone whose title card is up, and the chapter it belongs to.
+    pub card: Option<(usize, Chapter)>,
+    /// How far the story has come, and how deep under the hill the player is.
+    pub story: (Chapter, u8),
+    /// What the stop strip calls its stops.
+    pub signs: Signs,
+    /// The then-and-now goggles.
+    pub viewer: Viewer,
+    /// Neither the strip nor the way on is shown.
+    pub quiet: bool,
+    /// The stop strip is up: for a while after anything on it has changed.
+    pub strip: bool,
+    /// The objective is news; after a while it draws back into its corner.
+    pub fresh: bool,
+    /// Nothing is drawn over the picture, or only the last card.
+    pub bare: bool,
     /// Labels pinned to puzzle things in the scene, by slot.
     pub markers: [Option<TargetLabel>; MARKERS],
     /// The stop the marked ride leads to, when the ride's mouth is marked in the scene.
@@ -203,11 +236,80 @@ pub struct ModelTracker {
     next_toast: u32,
     /// When the current stop's title card appears and leaves.
     card_window: Option<(f64, f64)>,
-    was_on_foot: bool,
+    /// Where the player was last told the name of the place, and in which chapter.
+    place: Option<(usize, Chapter)>,
+    /// Per zone, the last chapter its card was shown in: a place is announced once in each.
+    announced: [Option<Chapter>; ZONES.len()],
+    /// How many of the line's names are forgotten on the strip, and since when they have been
+    /// turning to another number.
+    told: Option<u8>,
+    turning: Option<f64>,
     scratch: Vec<ToastView>,
+    /// What the strip last showed, and until when it is up.
+    shown: Option<Shown>,
+    strip_until: f64,
+    /// Until when the objective is news.
+    fresh_until: f64,
 }
 
+/// What the stop strip is about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shown {
+    phase: Phase,
+    place: usize,
+    puzzles: [PuzzleProgress; STOP_COUNT],
+    signs: Signs,
+}
+
+/// Seconds the strip stays up after something on it has changed: on foot and on a ride.
+const STRIP_SECONDS: (f64, f64) = (6.5, 4.5);
+/// Seconds an objective stands out.
+const FRESH_SECONDS: f64 = 9.0;
+
 impl ModelTracker {
+    /// Whether the stop strip is up at time `now`.
+    fn strip(&mut self, hud: &HudState, signs: Signs, now: f64) -> bool {
+        let shown = Shown {
+            phase: hud.phase,
+            place: hud.zone_index,
+            puzzles: hud.puzzles,
+            signs,
+        };
+        if self.shown != Some(shown) {
+            self.shown = Some(shown);
+            let (foot, ride) = STRIP_SECONDS;
+            let stays = if hud.phase == Phase::Riding {
+                ride
+            } else {
+                foot
+            };
+            self.strip_until = now + stays;
+        }
+        now < self.strip_until && !hud.quiet && hud.chapter != Chapter::Farewell
+    }
+
+    /// The names on the stop strip. They change only before the eyes of a player on foot.
+    fn signs(&mut self, hud: &HudState, now: f64) -> Signs {
+        let to = strip::forgotten((hud.chapter, hud.depth));
+        let lost = *self.told.get_or_insert(to);
+        let mut signs = Signs { lost, turn: None };
+        if lost != to && hud.phase == Phase::Playing {
+            let start = *self.turning.get_or_insert(now + TURN_DELAY);
+            let flap = ((now - start) / FLAP_SECONDS).max(0.0) as u8;
+            signs.turn = Some((to, flap));
+        }
+        let turned = signs.turn.is_some_and(|(_, flap)| flap >= strip::FLAPS);
+        if turned || hud.phase == Phase::Title {
+            self.told = Some(to);
+            self.turning = None;
+            signs = Signs {
+                lost: to,
+                turn: None,
+            };
+        }
+        signs
+    }
+
     /// Brings `model` up to date with `hud` at time `now` (seconds). Returns whether anything
     /// the view reads changed.
     pub fn update(
@@ -223,26 +325,53 @@ impl ModelTracker {
         let set = |changed: &mut bool, differs: bool| *changed |= differs;
 
         let on_foot = hud.phase == Phase::Playing;
-        let zone = hud.zone_index.min(ZONE_COUNT - 1);
-        if on_foot && (!self.was_on_foot || zone != model.zone) {
-            self.card_window = Some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
+        let zone = if hud.zone_index < STOP_COUNT {
+            hud.zone_index
+        } else {
+            GREENHOUSE
+        };
+        if hud.phase == Phase::Title {
+            self.announced = [None; ZONES.len()];
         }
-        if !on_foot {
+        // Putting the goggles on is worth more than the name of the place they are put
+        // on in; a card that comes with them on has something to say.
+        if hud.viewer != model.viewer && hud.viewer == Viewer::Then {
             self.card_window = None;
         }
-        self.was_on_foot = on_foot;
+        let place = on_foot.then_some((hud.zone_index, hud.chapter));
+        if place != self.place {
+            self.place = place;
+            self.card_window = None;
+            if let Some((index, chapter)) = place
+                && let Some(last) = self.announced.get_mut(index)
+                && *last != Some(chapter)
+            {
+                *last = Some(chapter);
+                self.card_window = Some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
+            }
+        }
         let card = self
             .card_window
             .filter(|(from, until)| (*from..*until).contains(&now))
-            .map(|_| zone);
+            .and(self.place);
 
+        let signs = self.signs(hud, now);
         let prompt = hud.prompt.map(|p| PromptView {
             verb: p.verb,
             object: p.object,
             available: p.available,
             reason: p.reason,
             holds: p.hold > 0.0,
+            wheel: p.wheel.map(|wheel| WheelView {
+                held: wheel.hand.is_some(),
+                clockwise: wheel.way < 0.0,
+            }),
         });
+        let strip = self.strip(hud, signs, now);
+        if hud.objective != model.objective || (strip && !model.strip) {
+            self.fresh_until = now + FRESH_SECONDS;
+        }
+        let closing = matches!(card, Some((_, Chapter::Farewell)));
         let mut seen = model.seen;
         if on_foot {
             seen[zone] = true;
@@ -289,13 +418,20 @@ impl ModelTracker {
         assign!(title_prompt, hud.title_prompt);
         assign!(zone, zone);
         assign!(zone_name, hud.zone_name);
-        assign!(objective, hud.objective);
+        assign!(objective, if closing { "" } else { hud.objective });
+        assign!(strip, strip);
+        assign!(fresh, now < self.fresh_until);
+        assign!(bare, hud.bare || closing);
         assign!(prompt, prompt);
         assign!(reticle, hud.reticle);
         assign!(carrying, hud.carrying);
         assign!(puzzles, hud.puzzles);
         assign!(seen, seen);
         assign!(card, card);
+        assign!(story, (hud.chapter, hud.depth));
+        assign!(signs, signs);
+        assign!(viewer, hud.viewer);
+        assign!(quiet, hud.quiet);
         assign!(markers, markers);
         assign!(exit_to, exit_to);
         assign!(overlays, overlays);
@@ -320,6 +456,8 @@ pub struct HudLive {
     pub breath: Live<f32>,
     /// Fraction of a held action completed.
     pub hold: Live<f32>,
+    /// Where the hand on a wheel is, from the middle of the reticle.
+    pub hand_at: Live<[f32; 2]>,
     /// Screen position of each pinned label's point, in view points.
     pub marker_at: [Live<[f32; 2]>; MARKERS],
     /// Opacity of each label: lower when the thing is hidden behind something, far off or
@@ -370,6 +508,7 @@ impl Default for HudLive {
             ride_at: Live::new([0.0; 2]),
             stats: std::array::from_fn(|_| LiveText::new("–")),
             gpu_total: LiveText::new("–"),
+            hand_at: Live::new([0.0; 2]),
             gpu_pass_names: std::array::from_fn(|_| LiveText::new("")),
             gpu_pass_times: std::array::from_fn(|_| LiveText::new("")),
             stick_at: Live::new([0.0; 2]),
@@ -383,77 +522,4 @@ impl Default for HudLive {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::hud_state::Toast;
-
-    fn playing(zone: usize) -> HudState {
-        HudState {
-            phase: Phase::Playing,
-            zone_index: zone,
-            ..HudState::default()
-        }
-    }
-
-    fn step(tracker: &mut ModelTracker, model: &mut HudModel, hud: &HudState, now: f64) -> bool {
-        tracker.update(model, hud, Overlays::default(), [None; MARKERS], None, now)
-    }
-
-    #[test]
-    fn an_unchanged_state_does_not_ask_for_a_rebuild() {
-        let (mut tracker, mut model) = (ModelTracker::default(), HudModel::default());
-        let mut hud = playing(0);
-        hud.push_toast("Valve open.");
-        assert!(step(&mut tracker, &mut model, &hud, 0.0));
-        // A toast ageing is not a change the view has to hear about.
-        hud.age_toasts(0.5);
-        assert!(!step(&mut tracker, &mut model, &hud, 0.1));
-    }
-
-    #[test]
-    fn the_title_card_comes_on_arrival_and_leaves() {
-        let (mut tracker, mut model) = (ModelTracker::default(), HudModel::default());
-        step(&mut tracker, &mut model, &playing(1), 10.0);
-        assert_eq!(model.card, None, "the card waits for the fade-in");
-        step(&mut tracker, &mut model, &playing(1), 11.0);
-        assert_eq!(model.card, Some(1));
-        assert!(step(&mut tracker, &mut model, &playing(1), 17.0));
-        assert_eq!(model.card, None);
-        // Riding and arriving somewhere else brings the next card.
-        let riding = HudState {
-            phase: Phase::Riding,
-            zone_index: 1,
-            ..HudState::default()
-        };
-        step(&mut tracker, &mut model, &riding, 20.0);
-        step(&mut tracker, &mut model, &playing(2), 30.0);
-        step(&mut tracker, &mut model, &playing(2), 31.0);
-        assert_eq!(model.card, Some(2));
-        assert_eq!(model.seen, [false, true, true, false]);
-    }
-
-    #[test]
-    fn toasts_keep_their_identity_while_others_come_and_go() {
-        let (mut tracker, mut model) = (ModelTracker::default(), HudModel::default());
-        let mut hud = playing(0);
-        hud.push_toast("One");
-        step(&mut tracker, &mut model, &hud, 0.0);
-        let first = model.toasts[0].id;
-        hud.age_toasts(1.0);
-        hud.push_toast("Two");
-        step(&mut tracker, &mut model, &hud, 1.0);
-        assert_eq!(model.toasts[0].id, first);
-        assert_ne!(model.toasts[1].id, first);
-        let second = model.toasts[1].id;
-        // The first expires; the second keeps its id. The same text again is a new toast.
-        hud.toasts.remove(0);
-        hud.toasts.push(Toast {
-            text: "Two",
-            age: 0.0,
-            ttl: 4.5,
-        });
-        step(&mut tracker, &mut model, &hud, 2.0);
-        assert_eq!(model.toasts[0].id, second);
-        assert_ne!(model.toasts[1].id, second);
-    }
-}
+mod tests;

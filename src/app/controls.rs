@@ -35,6 +35,8 @@ pub enum GameKey {
     Interact,
     /// F.
     Flashlight,
+    /// V: the then-and-now goggles.
+    Goggles,
     /// Q.
     Drop,
     /// Enter.
@@ -54,6 +56,7 @@ impl GameKey {
             PhysicalKeyCode::Space => Self::Jump,
             PhysicalKeyCode::KeyE => Self::Interact,
             PhysicalKeyCode::KeyF => Self::Flashlight,
+            PhysicalKeyCode::KeyV => Self::Goggles,
             PhysicalKeyCode::KeyQ => Self::Drop,
             PhysicalKeyCode::Enter | PhysicalKeyCode::NumpadEnter => Self::Start,
             PhysicalKeyCode::F5 => Self::Restart,
@@ -79,6 +82,7 @@ impl GameKey {
                 " " => Self::Jump,
                 "e" | "E" => Self::Interact,
                 "f" | "F" => Self::Flashlight,
+                "v" | "V" => Self::Goggles,
                 "q" | "Q" => Self::Drop,
                 _ => return None,
             },
@@ -139,6 +143,7 @@ impl Controls {
                 self.pending.interact |= pressed;
             }
             GameKey::Flashlight => self.pending.flashlight |= pressed,
+            GameKey::Goggles => self.pending.goggles |= pressed,
             GameKey::Drop => self.pending.drop |= pressed,
             GameKey::Start => self.pending.start |= pressed,
             GameKey::Restart => self.pending.restart |= pressed,

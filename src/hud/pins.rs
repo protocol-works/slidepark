@@ -11,9 +11,9 @@ use crate::hud::theme::{GLIDE, GLIDE_EXIT};
 
 use crate::hud::model::{HudLive, MARKERS, TargetLabel};
 use crate::hud::theme::{Halo, body, brass, cream, enamel, figures, ink, label, verdigris};
-use crate::hud_state::ZONE_COUNT;
+use crate::hud_state::STOP_COUNT;
 
-const DESTINATIONS: [&str; ZONE_COUNT] = [
+const DESTINATIONS: [&str; STOP_COUNT] = [
     "TO THE OBSERVATORY",
     "TO THE GREENHOUSE",
     "TO THE CINEMA",
@@ -68,7 +68,7 @@ pub fn exit_marker(to: usize, live: &HudLive) -> El {
         .items_center()
         .gap(2.0)
         .child(
-            text(DESTINATIONS[to % ZONE_COUNT])
+            text(DESTINATIONS[to % STOP_COUNT])
                 .font(label(9.5))
                 .color(cream(1.0))
                 .halo(),

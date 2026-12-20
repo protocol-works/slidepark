@@ -2,18 +2,42 @@
 
 use relic::prelude::*;
 
-use crate::links::Rider;
 use crate::links::door::Leaf;
 use crate::links::join::Placement;
+use crate::links::{LINKS, Rider};
 use crate::look;
 use crate::player;
 use crate::render::FrameView;
 use crate::title;
+use crate::zones::GREENHOUSE;
 
 use super::eye::{Eye, ease, hermite, paced, soft_floor, through};
 use super::{AISLE_SECONDS, DOOR_PACE, Game, Mode, Stage};
 
+/// An end of a ride.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    /// In the room it leaves.
+    Out,
+    /// In the room it arrives in.
+    Into,
+}
+
 impl Game {
+    /// The room on screen while `rider` is on `link`: the one it leaves until the scenes are
+    /// exchanged in the tube out of it, the one it arrives in once they are exchanged in the
+    /// tube into it, and neither in between. A ride may join a room to itself, so this goes by
+    /// where the rider is and not by which room it is.
+    fn room_shown(&self, link: usize, rider: &Rider) -> Option<Side> {
+        if self.tube_out(link).is_some_and(|end| rider.s < end.swap) {
+            Some(Side::Out)
+        } else if self.tube_in(link).is_some_and(|end| rider.s >= end.swap) {
+            Some(Side::Into)
+        } else {
+            None
+        }
+    }
+
     /// Which scene is on screen now.
     pub fn stage(&self) -> Stage {
         match self.mode {
@@ -21,15 +45,11 @@ impl Game {
                 Stage::Zone(zone)
             }
             Mode::Settle { link, .. } | Mode::Rise { link, .. } => Stage::Link(link),
-            Mode::Ride { link, rider } => {
-                if self.tube_out(link).is_some_and(|end| rider.s < end.swap) {
-                    Stage::Zone(link)
-                } else if self.tube_in(link).is_some_and(|end| rider.s >= end.swap) {
-                    Stage::Zone((link + 1) % self.zone_count())
-                } else {
-                    Stage::Link(link)
-                }
-            }
+            Mode::Ride { link, rider, .. } => match self.room_shown(link, &rider) {
+                Some(Side::Out) => Stage::Zone(LINKS[link].from),
+                Some(Side::Into) => Stage::Zone(LINKS[link].to),
+                None => Stage::Link(link),
+            },
         }
     }
 
@@ -37,13 +57,13 @@ impl Game {
     fn upcoming(&self) -> Option<Stage> {
         match self.mode {
             Mode::Walk { .. } | Mode::Alight { .. } => None,
-            Mode::Enter { zone, .. } => self.world.link(zone).map(|_| Stage::Link(zone)),
+            Mode::Enter { link, .. } => self.world.link(link).map(|_| Stage::Link(link)),
             Mode::Settle { .. } => None,
-            Mode::Rise { link, .. } => Some(Stage::Zone((link + 1) % self.zone_count())),
-            Mode::Ride { link, .. } => match self.stage() {
-                Stage::Zone(zone) if zone == link => Some(Stage::Link(link)),
-                Stage::Link(_) => Some(Stage::Zone((link + 1) % self.zone_count())),
-                Stage::Zone(_) => None,
+            Mode::Rise { link, .. } => Some(Stage::Zone(LINKS[link].to)),
+            Mode::Ride { link, rider, .. } => match self.room_shown(link, &rider) {
+                Some(Side::Out) => Some(Stage::Link(link)),
+                None => Some(Stage::Zone(LINKS[link].to)),
+                Some(Side::Into) => None,
             },
         }
     }
@@ -51,7 +71,7 @@ impl Game {
     /// The scene on the other side of the change of scene the player is nearest to, while one
     /// is coming or has just happened.
     pub fn other_side(&self) -> Option<Stage> {
-        let Mode::Ride { link, rider } = self.mode else {
+        let Mode::Ride { link, rider, .. } = self.mode else {
             return self.upcoming();
         };
         let on_screen = self.stage();
@@ -63,9 +83,9 @@ impl Game {
             }
         };
         if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
-            Some(other(link))
+            Some(other(LINKS[link].from))
         } else if self.tube_in(link).is_some_and(|end| rider.s > end.span.0) {
-            Some(other((link + 1) % self.zone_count()))
+            Some(other(LINKS[link].to))
         } else {
             None
         }
@@ -75,22 +95,29 @@ impl Game {
     /// (`1.0`) at the end of `link` in `zone`; `0.5` is the moment the scenes are exchanged.
     fn crossing(&self) -> Option<(usize, usize, f32)> {
         let ramp = |a: f32, b: f32, x: f32| ((x - a) / (b - a).max(1e-3)).clamp(0.0, 1.0);
-        let count = self.zone_count();
         match self.mode {
             Mode::Walk { .. } => None,
-            Mode::Enter { zone, t, from, .. } => {
-                let seconds = self.entry(zone, &from)?.2;
-                let door = self.door_out(zone).is_some();
-                Some((zone, zone, if door { 0.5 * ease(t / seconds) } else { 0.0 }))
+            Mode::Enter {
+                zone,
+                exit,
+                link,
+                t,
+                from,
+                ..
+            } => {
+                let seconds = self.entry(zone, exit, link, &from)?.2;
+                let door = self.door_out(link).is_some();
+                Some((zone, link, if door { 0.5 * ease(t / seconds) } else { 0.0 }))
             }
-            Mode::Settle { link, t } => Some((link, link, 0.5 + 0.5 * ramp(0.0, 1.4, t))),
+            Mode::Settle { link, t } => {
+                Some((LINKS[link].from, link, 0.5 + 0.5 * ramp(0.0, 1.4, t)))
+            }
             Mode::Rise { link, t, .. } => Some((
-                (link + 1) % count,
+                LINKS[link].to,
                 link,
                 1.0 - 0.5 * ramp(AISLE_SECONDS - 1.4, AISLE_SECONDS, t),
             )),
-            Mode::Alight { zone, t, .. } => {
-                let link = self.link_into(zone);
+            Mode::Alight { zone, link, t, .. } => {
                 let door = self.door_in(link).is_some();
                 Some((
                     zone,
@@ -102,7 +129,7 @@ impl Game {
                     },
                 ))
             }
-            Mode::Ride { link, rider } => {
+            Mode::Ride { link, rider, .. } => {
                 let s = rider.s;
                 if let Some(end) = self.tube_out(link).filter(|end| s < end.span.1) {
                     let k = if s < end.swap {
@@ -110,7 +137,7 @@ impl Game {
                     } else {
                         0.5 + 0.5 * ramp(end.swap, end.span.1, s)
                     };
-                    return Some((link, link, k));
+                    return Some((LINKS[link].from, link, k));
                 }
                 if let Some(end) = self.tube_in(link).filter(|end| s > end.span.0) {
                     let k = if s < end.swap {
@@ -118,15 +145,15 @@ impl Game {
                     } else {
                         0.5 - 0.5 * ramp(end.swap, end.span.1, s)
                     };
-                    return Some(((link + 1) % count, link, k));
+                    return Some((LINKS[link].to, link, k));
                 }
-                Some((link, link, 1.0))
+                Some((LINKS[link].from, link, 1.0))
             }
         }
     }
 
     /// The point of view now, in the coordinates of the scene on screen.
-    fn eye(&self) -> Option<Eye> {
+    pub(super) fn eye(&self) -> Option<Eye> {
         match self.mode {
             Mode::Walk { .. } => {
                 let mut shot = title::Shot {
@@ -141,11 +168,13 @@ impl Game {
             }
             Mode::Enter {
                 zone,
+                exit,
+                link,
                 t,
                 from,
                 velocity,
             } => {
-                let (to, arriving, seconds) = self.entry(zone, &from)?;
+                let (to, arriving, seconds) = self.entry(zone, exit, link, &from)?;
                 let k = t / seconds;
                 let at = hermite(from.at, velocity, to.at, arriving, seconds, k);
                 Some(from.turned(&to, ease(k), at))
@@ -170,14 +199,12 @@ impl Game {
                 ];
                 Some(from.turned(&to, ease((k - 0.3) / 0.7), through(path, k)))
             }
-            Mode::Ride { link, rider } => {
+            Mode::Ride { link, exit, rider } => {
                 let eye = self.rider_eye(link, &rider)?;
-                Some(match self.stage() {
-                    Stage::Link(_) => eye,
-                    Stage::Zone(zone) if zone == link && self.tube_out(link).is_some() => {
-                        eye.placed(&self.tube_out(link)?.place)
-                    }
-                    Stage::Zone(_) => eye.placed(&self.tube_in(link)?.place),
+                Some(match self.room_shown(link, &rider) {
+                    None => eye,
+                    Some(Side::Out) => eye.placed(&self.place_out(link, exit)?),
+                    Some(Side::Into) => eye.placed(&self.place_in(link)?),
                 })
             }
             Mode::Rise { link, rider, t } => {
@@ -201,13 +228,14 @@ impl Game {
                 Some(from.turned(&to, ease(k / 0.7), through(path, k)))
             }
             Mode::Alight {
-                zone,
+                link,
                 t,
                 from,
                 velocity,
+                ..
             } => {
-                let (to, seconds) = self.landing(zone, &from, velocity)?;
-                if self.door_in(self.link_into(zone)).is_some() {
+                let (to, seconds) = self.landing(link, &from, velocity)?;
+                if self.door_in(link).is_some() {
                     let k = t / seconds;
                     let at = hermite(from.at, velocity, to.at, Vec3::ZERO, seconds, k);
                     return Some(from.turned(&to, ease((k - 0.3) / 0.7), at));
@@ -262,6 +290,16 @@ impl Game {
         {
             post = post.with_outline(OutlineConfig::gold(2.0));
         }
+        if let Stage::Zone(zone) = stage {
+            let gain = self.world.zone(zone)?.zone.then_gain;
+            post = self.goggles.picture(post, self.time, gain);
+            if matches!(self.mode, Mode::Walk { .. }) {
+                eye.turn *= Quat::from_rotation_x(self.goggles.jump());
+            }
+            if zone == GREENHOUSE {
+                post.light_shafts.intensity *= self.ending.haze();
+            }
+        }
         Some(FrameView {
             scene: self.scene(stage)?,
             camera: eye.camera(aspect),
@@ -275,34 +313,28 @@ impl Game {
     /// `eye`, which is in the coordinates of scene `from`, in the coordinates of `to`: the
     /// two scenes of the ride in progress.
     fn carried(&self, eye: Eye, from: Stage, to: Stage) -> Option<Eye> {
-        let count = self.zone_count();
         // Link space into the zone's, for the door or tube of `link` that the player is at.
         let place = match self.mode {
-            Mode::Ride { link, rider } => {
-                let zone = match (from, to) {
-                    (Stage::Zone(zone), _) | (_, Stage::Zone(zone)) => zone,
-                    _ => return None,
-                };
-                if zone == link && self.tube_out(link).is_some() {
-                    self.tube_out(link)?.place
-                } else if let Some(end) = self.tube_in(link) {
-                    end.place
+            Mode::Ride { link, exit, rider } => {
+                if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
+                    self.place_out(link, exit)?
+                } else if let Some(place) = self.place_in(link) {
+                    place
                 } else {
                     let door = self.door_in(link)?;
                     self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
                 }
             }
-            Mode::Enter { zone, .. } | Mode::Settle { link: zone, .. } => {
-                let door = self.door_out(zone)?;
-                let rider = Rider::new(&self.world.link(zone)?.link.ride);
-                self.door_place(zone, &rider, &door.car_leaf, &door.zone_leaf)?
+            Mode::Enter { link, .. } | Mode::Settle { link, .. } => {
+                let door = self.door_out(link)?;
+                let rider = Rider::new(&self.world.link(link)?.link.ride);
+                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
             }
             Mode::Rise { link, rider, .. } => {
                 let door = self.door_in(link)?;
                 self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
             }
-            Mode::Alight { zone, .. } => {
-                let link = (zone + count - 1) % count;
+            Mode::Alight { link, .. } => {
                 let door = self.door_in(link)?;
                 let loaded = self.world.link(link)?;
                 let mut rider = Rider::new(&loaded.link.ride);

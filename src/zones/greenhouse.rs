@@ -12,6 +12,8 @@ mod flora;
 mod frame;
 mod geo;
 mod glass;
+mod home;
+mod loose;
 mod outside;
 mod pond;
 mod props;
@@ -23,8 +25,9 @@ mod water;
 
 use relic::prelude::*;
 
-use crate::assets::TexKind;
 use crate::assets::detail::Surface;
+use crate::assets::{TexKind, register};
+use crate::interact::things::Stuff;
 use crate::look;
 use crate::script::Step;
 use crate::zone::{BakeSpec, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene};
@@ -193,13 +196,31 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let puzzle_mats = puzzle::Mats {
         rust: gh.material("rust", 1.0)?,
         iron: gh.material("iron", 1.0)?,
-        timber: gh
-            .material("soil", 0.5)?
-            .with_color_hex(0x9a8262)
-            .with_roughness(0.84)
-            .with_normal_scale(0.55),
         clay: gh.material("terracotta", 0.6)?,
         foam: gh.ctx.texture(&mut gh.scene, "foam.png", TexKind::Color)?,
+        stuff: Stuff::new(gh.ctx, &mut gh.scene),
+        home: home::Maps {
+            ground: (
+                gh.ctx
+                    .texture(&mut gh.scene, "grass_albedo.jpg", TexKind::Color)?,
+                gh.ctx
+                    .texture(&mut gh.scene, "grass_roughness.jpg", TexKind::Data)?,
+            ),
+            hide: {
+                let mut shared = |file: &str, kind| -> BuildResult<TextureId> {
+                    let map = gh.ctx.assets.texture(file, kind)?;
+                    Ok(register(&mut gh.scene, &map))
+                };
+                (
+                    shared("links/first_whale_albedo.jpg", TexKind::Color)?,
+                    shared("links/first_skin_height.jpg", TexKind::Data)?,
+                )
+            },
+            weed: {
+                let map = (gh.ctx.assets).texture("links/first_kelp.webp", TexKind::Color)?;
+                register(&mut gh.scene, &map)
+            },
+        },
     };
 
     let Gh {
@@ -242,7 +263,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
                 .with_temporal(true)
                 .with_anisotropy(0.55)
                 .with_sky_mask(true)
-                .with_bounds([-HALF_W, 0.0, -HALF_L], [HALF_W, SPRING_Y + VAULT_R, HALF_L]),
+                .with_bounds(
+                    [-HALF_W, 0.0, -HALF_L],
+                    [HALF_W, SPRING_Y + VAULT_R, HALF_L],
+                ),
         ),
     );
 
@@ -295,6 +319,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     let stones = shell::stepping_stones();
     zone.puzzle = Some(puzzle::plan(puzzle_mats, mouth, stones.clone()));
+    zone.revisit = Some(loose::homecoming);
 
     // Zero-allocation animator: keeps the teal slide bore dry until the sluice lever sends
     // water down the flume, then ramps `NodeMut::set_wetness` from 0.0 to 0.75 over 0.85 s
@@ -305,6 +330,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut wet_targets: [Option<NodeId>; 6] = [None; 6];
     let mut wet_start: Option<f32> = None;
     let mut next_drip_step: u32 = 0;
+    let mut passing = home::passing();
+    let mut last = 0.0_f32;
     zone.animate = Some(Box::new(move |scene: &mut Scene, time: f32| {
         if !cached {
             let mut slot = 0;
@@ -321,14 +348,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             }
             cached = true;
         }
+        passing.step(scene, (time - last).clamp(0.0, 0.1));
+        last = time;
         // Gentle deterministic condensation drips from the ironwork into the flooded nave.
         let step = (time / 0.65).floor().max(0.0) as u32;
         if step >= next_drip_step {
             next_drip_step = step.saturating_add(1);
             let h1 = (step.wrapping_mul(2_654_435_761) as f32) / (u32::MAX as f32);
-            let h2 = (step
-                .wrapping_mul(2_246_822_519)
-                .wrapping_add(1_013_904_223) as f32)
+            let h2 = (step.wrapping_mul(2_246_822_519).wrapping_add(1_013_904_223) as f32)
                 / (u32::MAX as f32);
             let x = -5.5 + h1 * 11.0;
             let z = -11.0 + h2 * 22.0;
@@ -383,7 +410,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::LookAt(Vec3::new(-0.9, 3.4, 3.0)),
         Step::Shot("back"),
         Step::WalkTo(Vec3::new(0.0, 0.0, -12.1)),
-        Step::WalkTo(zone.exit.trigger_center),
+        Step::WalkTo(exit.trigger_center),
     ]);
     zone.script = script;
     Ok(zone)

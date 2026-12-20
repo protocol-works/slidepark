@@ -6,6 +6,9 @@ are joined by three waterslides and a tram back up the hill. Each building has a
 unlocks the next ride, and the scene changes as you ride from one building to the next with no
 cut and no fade.
 
+Go round once and the tram brings you back to where you began. The first slide is the wrong colour
+now, and somebody has left a pair of goggles on the desk.
+
 It is a demo for the [Relic](https://github.com/protocol-works/relic) 3D engine: a Relic scene
 with a HUD written in [Rune](https://github.com/anomalyco/rune) over it, baked light, generated
 textures and generated sound.
@@ -55,10 +58,11 @@ Press Enter or click to start, and click the window to capture the mouse.
 | W A S D or arrows | walk |
 | Shift | run |
 | Space | jump |
-| E or left mouse | pick up, fit, operate, ride once the way out is open (hold to turn a valve) |
+| E or left mouse | pick up, fit, operate, ride once the way out is open (hold, and go round with the mouse, to turn a valve) |
 | Q | put down what you carry |
 | Right mouse | throw it |
 | F | flashlight |
+| V | the goggles, on and off, once you have found them |
 | H | puzzle hints: labels on the things the puzzle still needs |
 | M | sound on or off |
 | F1 | render statistics |
@@ -66,8 +70,9 @@ Press Enter or click to start, and click the window to capture the mouse.
 | Esc | pause and release the mouse |
 
 A game controller (Xbox layout) works too: left stick walks (click it or hold LT to run), right
-stick looks, A uses (hold to turn a valve), B puts down, RT throws, X is the flashlight, Y jumps,
-Start pauses, View shows render statistics, D-pad up and down toggle puzzle hints and sound.
+stick looks, A uses (hold and circle the right stick to turn a valve), B puts down, RT throws, X is
+the flashlight, Y jumps, RB switches the goggles, Start pauses, View shows render statistics, D-pad
+up and down toggle puzzle hints and sound.
 
 On a phone or tablet, held sideways, the controls are on the screen:
 
@@ -75,9 +80,10 @@ On a phone or tablet, held sideways, the controls are on the screen:
 | --- | --- |
 | Left thumb, anywhere on the left half | a stick appears under it: walk, push past the ring to run |
 | Right thumb, on the right half | drag to look |
-| Use (bottom right, named for what it does) | pick up, fit, operate, ride (hold to turn a valve) |
+| Use (bottom right, named for what it does) | pick up, fit, operate, ride (hold, and circle with another finger, to turn a valve) |
 | Drop, Throw | put down or throw what you carry (shown only while carrying) |
 | Jump, Torch | jump; the flashlight |
+| Then, Now | the goggles, on and off, once you have found them |
 | Pause (top right) | the pause panel, with the quality buttons |
 
 Buttons that would do nothing are hidden. A key, a mouse click or the controller switches the HUD
@@ -95,7 +101,7 @@ upscaling).
 **[Play it at protocol-works.github.io/slidepark](https://protocol-works.github.io/slidepark/)**
 
 The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari; on a phone, Chrome
-on Android or Safari on iOS 26 or later). The page downloads about 215 MB the first time, with a
+on Android or Safari on iOS 26 or later). The page downloads about 200 MB the first time, with a
 loading bar, then plays as the window does. Click to start and capture the mouse; Esc releases it
 and pauses. On a touchscreen, tap to start (the page also asks for the whole screen, where the
 browser allows it). `?quality=low` in the address sets the quality, `?taa=off` the anti-aliasing.
@@ -124,6 +130,9 @@ cargo run --release -- --shots out/shots               # every scene's named sho
 cargo run --release -- --seams out/seams               # the frames around every change of scene
 cargo run --release -- --hud-tour out/tour             # one image per HUD element
 ```
+
+`--pace` plays the same route, drawing it as the window does, and prints how long the frames of each
+scene take.
 
 Captures render at High quality, whatever the machine, unless `--quality` and `--taa` ask for
 another.

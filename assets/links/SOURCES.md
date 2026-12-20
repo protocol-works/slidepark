@@ -35,3 +35,43 @@ Every file here was generated for this project; nothing was downloaded.
   (the observatory's riveted copper dome) and `ext_atlas_albedo.png` (signs, doors, windows,
   posters and decals for all four buildings in one sheet; every name and title on it is
   invented).
+- `beach_sand_*`, `beach_canvas_albedo.jpg`: generated with an image model, then made seamless (the
+  canvas cut to one repeat of its stripes); the sand's height map is derived from its picture.
+- `beach_notice_albedo.jpg`: drawn by script with the project's own font; the wording is invented.
+- `baths_clock_albedo.jpg`: the face of the clock in the swimming bath on the way to the Deep End,
+  drawn by `tools/baths_clock.py` with the project's own font; the maker's name is invented.
+- The three rides into the rooms also use pictures of the rooms they lead to, which are recorded
+  there: `assets/cistern/`, `assets/deep-end/`, `assets/hall/` and `assets/whale/`.
+- `tube_wall_yellow_*`: the coral walls recoloured by script to the gelcoat of the rides under the
+  hill, keeping their chalk, stains and moss.
+- `first_kelp.webp`: three blades of kelp generated with an image model, then cut out by script
+  into one sheet with alpha.
+- `first_whale_albedo.jpg` and `first_skin_height.jpg`: the whale of the first ride, of the passage to
+  Phase Two and of the last look in the greenhouse. Both are painted by `tools/whale_skin.py` over
+  the layout of her body in `src/links/whale/`: slate back, marbled belly, lips, callosities, the
+  scars of a propeller and the marks of teeth. The height map holds three grey pictures: in red a
+  close-up of whale skin that tiles, generated with an image model and evened out by script, in
+  green the relief of all of her, in blue flakes of old skin that tile.
+- `return_sheeting_height.jpg`: folded reinforced polythene generated with an image model, evened out
+  by script and made a height map.
+- `ride_drowned_*`, `ride_iron_*` and `ride_boards_*`: what the tubes of the second lap are made of
+  away from the hall: gelcoat with barnacles and weed, pitted iron with old green paint on it, and
+  scaffold boards. Each is one picture generated with an image model, evened out and made seamless
+  by script (`tools/ride_calm.py` then keeps the growth and the rust to patches); the height and
+  roughness maps are derived from it.
+- `ride_glazed_*`: white glazed tiles with crazing, chips and dirt in the joints, drawn by
+  `tools/ride_glazed.py`.
+- `ride_numbers.png`: the digits 1 to 9 as stencils, as the distance to their edge, drawn by
+  `tools/ride_numbers.py` with the project's own font.
+- `ride_maker.webp`: the cast plate of the iron lengths as a height map, drawn by
+  `tools/ride_maker.py` with the project's own font; maker and wording are invented.
+- `office_{vinyl,steel,laminate,wool}_*`: what the office on the way round is made of: worn vinyl
+  tiles, stove enamel, desk tops and the chair's cover. Each is one picture generated with an image
+  model, evened out and made seamless by script; the height maps are derived from it.
+- `office_sheet.webp`, `office_wear.webp`: everything in that office with ink or a colour of its own
+  (year planner, signs, notices, key board, towel, papers, keys of the machines), and the dirt on
+  its floor, drawn by `tools/office_sheet.py` with the project's own font; all wording is invented.
+- `office_light_{a,b,c}.webp`, `office_light.bin`: the light of that office each time round, traced
+  from the room itself by the test `trace_the_light` in
+  `src/links/under/returns/office/light/tests.rs` and packed by `tools/office_light.py`. Trace it
+  again after any change to the room.

@@ -12,7 +12,7 @@
 //!
 //! Distances along a slide are in metres from its top.
 
-mod course;
+pub(super) mod course;
 pub(super) mod structure;
 
 use std::sync::LazyLock;
@@ -22,7 +22,7 @@ use relic::prelude::*;
 use super::hill::{self, CINEMA, DEPOT, GOLDEN, GREENHOUSE, KeepClear, OBSERVATORY};
 use super::rail::{Gaze, Rail, RideSpec};
 use super::tube::{Form, Section, TubeStyle, Wear, add_far_tube, add_tube, sections};
-use super::{Link, RideMark};
+use super::{Bore, Link, RideMark};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 use structure::{Frames, Trestles};
 
@@ -241,20 +241,10 @@ fn style(index: usize) -> TubeStyle {
     }
 }
 
-/// What joining slide `index` to the buildings at its ends needs to know about it.
-pub(super) struct Ends {
-    /// The slide's tube style, which the hidden tube at each end is built with.
-    pub(super) style: TubeStyle,
-    /// The slide's colour at the top and at the bottom.
-    pub(super) colors: (u32, u32),
-    /// The rider's scripted glances as `(metres along the course, yaw, pitch)`.
-    pub(super) gaze: &'static [(f32, f32, f32)],
-}
-
-/// The ends of slide `index`.
-pub(super) fn ends(index: usize) -> Ends {
+/// The tube of slide `index`, for joining it to the buildings at its ends.
+fn bore(index: usize) -> Bore {
     let slide = &SLIDES[index];
-    Ends {
+    Bore {
         style: style(index),
         colors: ((slide.color)(0.0), (slide.color)(rails()[index].length())),
         gaze: slide.gaze,
@@ -384,6 +374,7 @@ fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
                 name,
             })
             .collect(),
+        bore: Some(bore(index)),
         carriage: None,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

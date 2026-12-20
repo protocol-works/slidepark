@@ -3,13 +3,16 @@
 
 use relic::prelude::Vec3;
 
-use crate::game::{Game, Mode};
-use crate::hud_state::Phase;
+use crate::game::{EBB, Ending, Game, Mode};
+use crate::goggles::Viewer;
+use crate::hud_state::{Chapter, Phase};
+use crate::interact::heard::Heard;
+use crate::links::TRAM;
 
 use super::cue::Listener;
 
 /// Most items of one zone the director follows for impacts.
-pub const MAX_ITEMS: usize = 8;
+pub const MAX_ITEMS: usize = 32;
 
 /// What kind of thing the reticle is on, when it is a puzzle part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +43,8 @@ pub struct Ride {
     pub link: usize,
     /// A tram (else a slide).
     pub tram: bool,
+    /// Under the hill, where there is no outdoors to hear.
+    pub under: bool,
     /// Metres per second.
     pub speed: f32,
     /// The ride's top speed.
@@ -50,6 +55,12 @@ pub struct Ride {
     pub remaining: f32,
     /// Length of the splash pool at the end (slides).
     pub splash: f32,
+    /// How near a lit room behind the wall is, `0.0..=1.0`.
+    pub office: f32,
+    /// The sign in the last of them has changed its mind.
+    pub called: bool,
+    /// The place whose air is round the tube, under the hill.
+    pub heard: &'static str,
 }
 
 /// Where the player is and what the game is doing.
@@ -105,8 +116,20 @@ pub struct Snapshot {
     pub velocity: Vec3,
     /// Whether the player stands on ground.
     pub grounded: bool,
-    /// What the player carries.
-    pub carrying: Option<&'static str>,
+    /// What the player carries, an index into [`Self::items`].
+    pub carrying: Option<usize>,
+    /// The goggles.
+    pub viewer: Viewer,
+    /// Whether the player is back from under the hill.
+    pub home: bool,
+    /// Which of its four choices the Landing Hall waits for, from `0`, on the second lap.
+    pub pick: Option<usize>,
+    /// How far the end of the second lap has come.
+    pub ending: Ending,
+    /// What the zone's loose things have been heard to do so far.
+    pub heard: Heard,
+    /// The vessel of the zone that tips over by itself: where it is, and whether it is over.
+    pub pail: Option<(Vec3, bool)>,
     /// The puzzle part under the reticle.
     pub aimed: Option<Aimed>,
     /// Puzzle steps done in the current zone.
@@ -123,6 +146,25 @@ pub struct Snapshot {
     pub items: [Option<ItemPos>; MAX_ITEMS],
 }
 
+impl Snapshot {
+    /// Whether the sea is over the house the player is in.
+    pub fn flooded(&self) -> bool {
+        match self.ending {
+            Ending::Sea { t } => t < EBB.0 + 4.0,
+            Ending::Again { .. } => true,
+            _ => false,
+        }
+    }
+}
+
+/// How near one of the offices beside the slide `link` is, `s` metres along it.
+fn office(link: &str, s: f32) -> f32 {
+    const FAR: f32 = 6.0;
+    (crate::links::offices(link).iter())
+        .map(|at| 1.0 - ((s - at).abs() / FAR).min(1.0))
+        .fold(0.0, f32::max)
+}
+
 /// Where the listener is while on `link`, at `speed` and `s` metres along its rail.
 fn ride(game: &Game, link: usize, speed: f32, s: f32) -> Where {
     let Some(loaded) = game.world.link(link) else {
@@ -134,11 +176,15 @@ fn ride(game: &Game, link: usize, speed: f32, s: f32) -> Where {
         link,
         // The game names its rides the same way (`ride_name` in game.rs).
         tram: loaded.name.starts_with("tram"),
+        under: link > TRAM,
         speed,
         max_speed: spec.max_speed.max(0.1),
         s,
         remaining: (length - s).max(0.0),
         splash: spec.splash,
+        office: office(loaded.name, s),
+        called: crate::links::called(loaded.name, s),
+        heard: crate::links::heard(loaded.name, s / length.max(1.0)),
     })
 }
 
@@ -186,7 +232,7 @@ pub fn snapshot(game: &Game) -> Snapshot {
             snap.place = ride(game, link, 0.0, rider.s);
             None
         }
-        Mode::Ride { link, rider } => {
+        Mode::Ride { link, rider, .. } => {
             snap.place = ride(game, link, rider.speed, rider.s);
             None
         }
@@ -195,20 +241,24 @@ pub fn snapshot(game: &Game) -> Snapshot {
     snap.feet = player.feet;
     snap.velocity = player.velocity;
     snap.grounded = player.grounded;
-    snap.carrying = hud.carrying;
+    snap.carrying = game.play().held();
+    snap.viewer = hud.viewer;
+    snap.home = matches!(hud.chapter, Chapter::Home | Chapter::Farewell);
+    snap.pick = game.route().clue().map(|clue| clue.pick);
+    snap.ending = game.ending();
     let Some(zone) = zone else {
         return snap;
     };
-    if let Some(progress) = hud.puzzles.get(zone) {
-        snap.done = progress.done;
-        snap.solved = progress.solved;
-    }
     let Some(loaded) = game.world.zone(zone) else {
         return snap;
     };
+    let (done, solved) = game.play().progress(zone, &loaded.zone.gameplay);
+    snap.done = done as u8;
+    snap.solved = solved;
     snap.zone_name = loaded.name;
+    snap.heard = game.play().heard(zone);
     let gameplay = &loaded.zone.gameplay;
-    snap.exit = loaded.zone.exit.mouth;
+    snap.exit = loaded.zone.exits.first().map_or(Vec3::ZERO, |e| e.mouth);
     snap.machine = gameplay.fixtures.last().map_or(snap.exit, |f| f.focus);
     snap.lamp = projector(loaded).unwrap_or(snap.machine);
     if let Some(prompt) = hud.prompt {
@@ -232,6 +282,11 @@ pub fn snapshot(game: &Game) -> Snapshot {
         });
     }
     let graph = loaded.zone.scene.graph();
+    snap.pail = gameplay.pail.and_then(|node| {
+        let pose = &graph.node(node)?.transform;
+        let over = 2.0 * pose.rotation.w.abs().min(1.0).acos();
+        Some((pose.position, over > 1.0))
+    });
     for (slot, item) in snap.items.iter_mut().zip(&gameplay.items) {
         *slot = item
             .parts

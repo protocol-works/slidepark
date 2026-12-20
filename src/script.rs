@@ -31,12 +31,33 @@ pub enum Step {
     Interact,
     /// Hold E for this many seconds (a valve that must be turned).
     Hold(f32),
+    /// Hold E and go round with the mouse: turns a wheel by hand, this many times in so many
+    /// seconds, anticlockwise if positive.
+    Wind {
+        /// Times the hand goes round.
+        turns: f32,
+        /// Seconds it takes.
+        seconds: f32,
+    },
     /// Press Q: put down what is carried.
     Drop,
     /// Press the right mouse button: throw what is carried.
     Throw,
     /// Toggle the flashlight.
     Flashlight,
+    /// Switch the then-and-now goggles on or off.
+    Goggles,
+    /// Film what happens next: `frames` pictures named `<zone>-<name>-01` and so on, the first at
+    /// once and then one every `every` seconds, while the script carries on. Only `--film` writes
+    /// them.
+    Film {
+        /// Name of the strip.
+        name: &'static str,
+        /// Number of pictures.
+        frames: u8,
+        /// Seconds between them.
+        every: f32,
+    },
     /// Jump.
     Jump,
 }
@@ -61,12 +82,18 @@ pub struct ScriptTick {
     pub input: Input,
     /// A screenshot to take after this tick, if a [`Step::Shot`] was reached.
     pub shot: Option<&'static str>,
+    /// A strip of pictures to start, if a [`Step::Film`] was reached: its name, the number of
+    /// pictures and the seconds between them.
+    pub film: Option<(&'static str, u8, f32)>,
 }
 
 /// Fastest scripted turn, radians per second.
 const TURN_RATE: f32 = 2.6;
 /// How close, in metres, counts as having reached a walk target.
 const ARRIVE_RADIUS: f32 = 0.3;
+
+/// Radius of the circle the mouse goes round in to turn a wheel, in radians of looking.
+const CIRCLE: f32 = 0.12;
 
 /// Plays a list of [`Step`]s.
 #[derive(Clone, Debug)]
@@ -134,6 +161,20 @@ impl ScriptRunner {
                     self.advance();
                 }
             }
+            Step::Wind { turns, seconds } => {
+                out.input.interact = self.timer <= dt;
+                out.input.interact_held = true;
+                if self.timer > dt {
+                    let round = std::f32::consts::TAU * turns / seconds.max(dt);
+                    // Off from the top of the rim.
+                    let first = Vec2::new(-round * CIRCLE * dt, 0.0);
+                    let way = Vec2::from_angle(round * self.timer).rotate(first);
+                    (out.input.look_yaw, out.input.look_pitch) = (-way.x, way.y);
+                }
+                if self.timer >= seconds {
+                    self.advance();
+                }
+            }
             Step::Drop => {
                 out.input.drop = true;
                 self.advance();
@@ -144,6 +185,18 @@ impl ScriptRunner {
             }
             Step::Flashlight => {
                 out.input.flashlight = true;
+                self.advance();
+            }
+            Step::Goggles => {
+                out.input.goggles = true;
+                self.advance();
+            }
+            Step::Film {
+                name,
+                frames,
+                every,
+            } => {
+                out.film = Some((name, frames, every));
                 self.advance();
             }
             Step::Jump => {

@@ -1,0 +1,103 @@
+//! The goggles on the HUD: the lettering an old video recorder writes over its picture while they
+//! show the park as it was, and the key that switches them on while they do not.
+
+use rune::{Align, Color, El, Family, TextStyle, Transition, col, row, text};
+
+use relic_rune::rune_srgb_color as srgb;
+
+use crate::goggles::Viewer;
+use crate::hud::model::Device;
+use crate::hud::theme::{GLIDE, GLIDE_EXIT, Halo, cap, caption, cream, sign};
+use crate::hud_state::Chapter;
+
+/// The day the goggles show: one in the park's last summer, and at the very end one in a summer
+/// it never had.
+const fn day(chapter: Chapter) -> &'static str {
+    match chapter {
+        Chapter::Home | Chapter::Farewell => "SUN 13 AUG 1989",
+        _ => "SUN 14 AUG 1988",
+    }
+}
+
+/// The pale green of a recorder's lettering.
+fn phosphor(alpha: f32) -> Color {
+    srgb(0xc8ffd2, alpha)
+}
+
+/// Lettering as a recorder draws it: heavy, monospaced, capitals.
+const fn recorder(size: f32) -> TextStyle {
+    TextStyle::new(size, 700.0)
+        .family(Family::Mono)
+        .tracking(size * 0.06)
+        .lh(size * 1.25)
+}
+
+/// What is written over the picture, for its top right corner.
+pub fn lettering(chapter: Chapter) -> El {
+    let line = |words: &'static str, size: f32| {
+        text(words)
+            .font(recorder(size))
+            .align(Align::End)
+            .color(phosphor(0.95))
+            .text_shadow(0.0, 0.0, 10.0, phosphor(0.55))
+            .halo()
+    };
+    col()
+        .key("viewer-then")
+        .items_end()
+        .gap(3.0)
+        .transition(Transition::opacity())
+        .transition_motion(GLIDE, GLIDE_EXIT)
+        .child(line("THEN ▶", 27.0))
+        .child(line(day(chapter), 15.0))
+}
+
+/// What switches them on.
+const fn key(device: Device) -> &'static str {
+    match device {
+        Device::Keys => "V",
+        Device::Pad => "RB",
+        Device::Touch => "THEN",
+    }
+}
+
+/// The call to put them on for the last look, for the middle of the picture: nothing goes on
+/// until they are.
+pub fn call(device: Device) -> El {
+    row()
+        .key("viewer-call")
+        .items_center()
+        .gap(14.0)
+        .transition(Transition::opacity())
+        .transition_motion(GLIDE, GLIDE_EXIT)
+        .child(cap(key(device), device))
+        .child(
+            text("PUT THE GOGGLES ON")
+                .font(sign(17.0, 620.0))
+                .color(cream(1.0))
+                .halo(),
+        )
+}
+
+/// The reminder of how to switch them on.
+pub fn reminder(device: Device) -> El {
+    row()
+        .key("viewer-now")
+        .items_center()
+        .gap(9.0)
+        .transition(Transition::opacity())
+        .transition_motion(GLIDE, GLIDE_EXIT)
+        .child(cap(key(device), device))
+        .child(caption("THEN"))
+}
+
+/// Whether anything is drawn for `viewer` in the top right corner, and what.
+pub fn corner(viewer: Viewer, device: Device, chapter: Chapter) -> Option<El> {
+    match viewer {
+        Viewer::None => None,
+        // A touchscreen has a button for it.
+        Viewer::Now if device == Device::Touch => None,
+        Viewer::Now => Some(reminder(device)),
+        Viewer::Then => Some(lettering(chapter)),
+    }
+}

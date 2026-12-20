@@ -1,6 +1,7 @@
 # Links
 
-The rides between the buildings: three waterslides down the hillside and the tram back up.
+The rides between the buildings: three waterslides down the hillside, the tram back up, and the
+slides under the hill that the second lap leads to.
 Commands run from the repository root. How a ride hands the player from one scene to the next is
 in [ARCHITECTURE.md](../../ARCHITECTURE.md#links-and-seamless-scene-changes).
 
@@ -14,7 +15,9 @@ cargo run --release -- --seams out/seams --link slide-cinema-depot     # one rid
 
 ## The rides
 
-`LINKS[i]` leaves `ZONES[i]` and arrives at `ZONES[(i + 1) % 4]`, so the route is a loop.
+Each entry of `LINKS` names the zones it joins. The first one to leave a zone is the one the park's
+map shows, and those four make a loop. [`src/route.rs`](../route.rs) decides which ride a way out
+leads to: the map's on the first lap, the rides under the hill on the second.
 
 | `--link` | The ride |
 | --- | --- |
@@ -22,6 +25,15 @@ cargo run --release -- --seams out/seams --link slide-cinema-depot     # one rid
 | `slide-greenhouse-cinema` | Out of the greenhouse's west gable, back along the glass roof, long banked bends across the hill and a hook round the back of the cinema. Teal. |
 | `slide-cinema-depot` | A wide sweep over the meadow looking back at the cinema, then the fast run down the valley into the depot's roof. Coral. |
 | `tram-depot-observatory` | Out of the dark shed, along the valley floor, up the long curve past the greenhouse and the slides, and round the summit to the observatory's dome against the sunset. The passenger sits on the right-hand bench, looking across the car. |
+| `slide-observatory-hall` | The second lap's first slide: the wrong colour, and longer than there is hill. Rings of every colour, long windows with the sea outside, and the hall's nine numbers along the last bend, two of them the wrong way round. |
+| `slide-hall-hall` | A wrong mouth: past the same waiting room three times, behind a long pane, with its chair nearer each time, and back to the Landing Hall behind somebody's wet feet on the ceiling. |
+| `slide-hall-whale` | Into Phase Two. Half way the tube has no roof, and it crosses a beach at the bottom of the sea, along a lamplit pier. |
+| `slide-hall-cistern` | Into the Cistern: dark iron after a lamp that runs ahead on a rail, a brick culvert with its river on the ceiling, and iron with windows on black water. |
+| `slide-hall-deep-end` | Into the Deep End, down the middle of a swimming bath that turns over round the rider. |
+| `slide-whale-hall` | Back to the hall through a length of tube that nobody finished, and one where their lamp still swings. |
+| `slide-cistern-hall` | Back through iron whose drops fall up, a brick bore where a stream leaves the floor and takes the crown, and under an open hatch. |
+| `slide-deep-end-hall` | Back through a tiled length, with a duck, a ball and a ring that are going down too, and ducklings that come up to meet her. |
+| `slide-hall-greenhouse` | The way out: sickly yellow turning to the park's own coral. |
 
 ## How a link is built
 
@@ -31,15 +43,33 @@ A link is its own `Scene` in hill space (`hill.rs`: metres, `+Y` up, the slope f
 
 - `rail.rs`: the rail, the ride's motion and its camera.
 - `tube.rs`: the waterslide tube builder, `add_tube(&mut scene, &rail, &TubeStyle)`: translucent
-  sections, steel hoops, the water film and the sleeves at both ends. `tube/far.rs` builds the
-  cheaper version seen from the hillside.
+  sections, steel hoops, the water film and the sleeves at both ends. A section is closed, open at
+  the top or, under the hill, `Glazed`: a window in each side, with the sea drawn on the glass by
+  the wall's own shader (`tube/wall.rs`). `tube/far.rs` builds the cheaper version seen from the
+  hillside.
 - `hill.rs` and `hill/`: the shared exterior set: terrain, sky, trees and meadow, paths and
   props, the four buildings seen from outside, the towers that carry the slides.
 - `slides.rs` and `slides/`: the three slide courses, laid out as straights and arcs, and their
   steelwork.
+- `under.rs` and `under/`: the rides under the hill, all one tube with no hillside round it, and
+  what each has half way: `first.rs` the colours and the sea behind the windows, `to_whale.rs`,
+  `to_cistern.rs` and `to_deep_end.rs` the ways in, `returns.rs` the ways back (`returns/office.rs`
+  is the waiting room, a real room with traced light of its own), and `home.rs` the street under the
+  sea on the way out. `make.rs` is what the tubes are built of on the way
+  (drowned gelcoat, riveted iron, tiles with panes, boards), `make/iron.rs` the dark iron lengths
+  with their own lamps, `returns/arrivals.rs` the one thing each ride to the hall ends with, and
+  `heard.rs` what each sounds like.
+- `whale.rs` and `whale/`: the whale, one body and one painted skin for every place that shows it:
+  outside the windows of the second lap's first slide, over the beach on the way to Phase Two
+  (there with the roof's straps still on) and over the greenhouse at the very end. Its swimming is in
+  its shader; `skin.rs` repeats the sum for the tests, so change both together.
 - `tram.rs` and `tram/`: the tram ride and the car built around the passenger.
 - `join.rs`, `door.rs`, `seam.rs`: how a ride meets the buildings at its ends. A zone describes
-  the tube or door its ride uses with `Zone::way_out` and `Zone::way_in`.
+  the tube or door its rides use with `Zone::ways_out` and `Zone::way_in`. Rides that share a mouth
+  and look alike there share one lining of it. The ride's own copy of that lining has no outside, so
+  under the hill it is shown only while it can be seen down the tube, never from a window.
+  A way in with no window or gap may say so (`Chute::without_windows`): what does not show through
+  its lip, or in the water that does, is then not drawn until the rider is out (`src/game/peek.rs`).
 
 Keep the first and last 6 m of every rail enclosed, so the change of scene happens out of sight.
 Record where every file in `assets/links/` came from in

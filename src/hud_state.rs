@@ -4,8 +4,11 @@
 //! and updates it in place (`Game::hud()` hands out a reference); the HUD only reads it.
 //! The shape is stable: fields are added, never renamed.
 
-/// Number of zones (and so of puzzles) in the park.
-pub const ZONE_COUNT: usize = 4;
+use crate::goggles::Viewer;
+
+/// Number of stops on the park's map: the four buildings with a puzzle, which come first in the
+/// zone registry. A zone past them is not on the map.
+pub const STOP_COUNT: usize = 4;
 /// Most toasts kept at once; older ones are dropped first.
 pub const MAX_TOASTS: usize = 4;
 
@@ -24,6 +27,29 @@ pub enum Phase {
     Riding,
 }
 
+/// How far the story has come, for what the signs on the HUD say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Chapter {
+    /// The first lap, as on the map.
+    #[default]
+    Park,
+    /// The second: the map is wrong, and the HUD goes on reading from it.
+    Astray,
+    /// Back on the map, with the goggles.
+    Home,
+    /// And after the last look through them.
+    Farewell,
+}
+
+/// A wheel that is turned by going round with the hand on its rim.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turning {
+    /// Which way it opens as the player sees it: `1.0` anticlockwise, `-1.0` clockwise.
+    pub way: f32,
+    /// Where on the rim the hand is, radians anticlockwise from the right, while one is on it.
+    pub hand: Option<f32>,
+}
+
 /// What pressing the interact key would do right now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Prompt {
@@ -38,6 +64,8 @@ pub struct Prompt {
     pub reason: &'static str,
     /// For actions that need the key held: progress `0.0..=1.0`. `0.0` otherwise.
     pub hold: f32,
+    /// The wheel, if it is one.
+    pub wheel: Option<Turning>,
 }
 
 /// Progress of one zone's puzzle.
@@ -76,8 +104,13 @@ pub struct HudState {
     pub title: &'static str,
     /// The line under the title ("Press Enter").
     pub title_prompt: &'static str,
-    /// Registry index of the zone the player is in, or was last in while riding.
+    /// Registry index of the zone the player is in, or was last in while riding. From
+    /// [`STOP_COUNT`] on it is a place that is not on the park's map.
     pub zone_index: usize,
+    /// How far the story has come.
+    pub chapter: Chapter,
+    /// How deep under the hill the player is: the hall's right mouths found so far.
+    pub depth: u8,
     /// Display name of that zone ("Observatory"), or of the ride while riding ("Slide", "Tram").
     pub zone_name: &'static str,
     /// The current objective, one short sentence; `""` when there is none.
@@ -89,7 +122,14 @@ pub struct HudState {
     /// Name of the carried object ("handwheel"), if any.
     pub carrying: Option<&'static str>,
     /// Puzzle progress of every zone, in registry order.
-    pub puzzles: [PuzzleProgress; ZONE_COUNT],
+    pub puzzles: [PuzzleProgress; STOP_COUNT],
+    /// The then-and-now goggles, as the player has them.
+    pub viewer: Viewer,
+    /// There is something to look at that nothing on the screen may stand in front of: no way on,
+    /// no strip of stops.
+    pub quiet: bool,
+    /// The picture is to be looked at with nothing at all over it.
+    pub bare: bool,
     /// Transient messages, oldest first, at most [`MAX_TOASTS`].
     pub toasts: Vec<Toast>,
     /// Whether the mouse pointer is captured by the window (set by the window shell through

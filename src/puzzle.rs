@@ -3,7 +3,7 @@
 //! Every zone has one small puzzle that unlocks its exit. A puzzle is a short list of steps
 //! ([`StepDef`]); a step may need earlier steps first. The world reports what the player did
 //! with [`PuzzleState::complete`], and the exit asks [`PuzzleState::solved`]. A [`Session`]
-//! holds the state of all four puzzles for one play session.
+//! holds the state of every zone's puzzle for one play session.
 
 /// Most steps a puzzle can have.
 pub const MAX_STEPS: usize = 8;
@@ -11,8 +11,11 @@ pub const MAX_STEPS: usize = 8;
 /// One step of a puzzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StepDef {
-    /// The objective line shown while this is the first step still open.
+    /// The objective line shown while this is the first step still open. It says what is the
+    /// matter, not what to do about it: that is for the room to show.
     pub objective: &'static str,
+    /// What to do about it, for a player who has been stuck for a while; `""` for nothing more.
+    pub plainly: &'static str,
     /// Bit mask of the steps that must be done before this one can be.
     pub needs: u8,
     /// Shown in the prompt when the step is tried too early ("The valve has no handwheel").
@@ -26,6 +29,7 @@ impl StepDef {
     pub const fn new(objective: &'static str) -> Self {
         Self {
             objective,
+            plainly: "",
             needs: 0,
             blocked: "",
             toast: "",
@@ -36,6 +40,12 @@ impl StepDef {
     pub const fn after(mut self, mask: u8, blocked: &'static str) -> Self {
         self.needs = mask;
         self.blocked = blocked;
+        self
+    }
+
+    /// Sets the plainer objective for whoever is stuck.
+    pub const fn plainly(mut self, plainly: &'static str) -> Self {
+        self.plainly = plainly;
         self
     }
 
@@ -128,22 +138,53 @@ impl PuzzleState {
     }
 
     /// The objective to show: that of the first open step whose prerequisites are met, else
-    /// of the first open step, else the solved objective.
-    pub fn objective(self, def: &PuzzleDef) -> &'static str {
+    /// of the first open step, else the solved objective. Whoever is `stuck` is told more plainly.
+    pub fn objective(self, def: &PuzzleDef, stuck: bool) -> &'static str {
         let open = |i: &usize| !self.is_done(*i);
         (0..def.len())
             .filter(open)
             .find(|i| self.blocked(def, *i).is_none())
             .or_else(|| (0..def.len()).find(open))
             .and_then(|i| def.steps.get(i))
-            .map_or(def.solved_objective, |s| s.objective)
+            .map_or(def.solved_objective, |s| {
+                if stuck && !s.plainly.is_empty() {
+                    s.plainly
+                } else {
+                    s.objective
+                }
+            })
+    }
+}
+
+/// Seconds in a room without getting any further after which its objective is put more plainly.
+const PATIENCE: f32 = 150.0;
+
+/// How long the player has been in a room without getting any further.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pondering {
+    /// The zone and the number of steps done there.
+    at: (usize, usize),
+    seconds: f32,
+}
+
+impl Pondering {
+    /// Another `dt` in `zone` with `done` steps behind the player; whether that is being stuck.
+    pub fn step(&mut self, dt: f32, zone: usize, done: usize) -> bool {
+        if self.at != (zone, done) {
+            *self = Self {
+                at: (zone, done),
+                seconds: 0.0,
+            };
+        }
+        self.seconds += dt;
+        self.seconds > PATIENCE
     }
 }
 
 /// The puzzles of one play session, by zone index.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Session {
-    puzzles: [PuzzleState; crate::hud_state::ZONE_COUNT],
+    puzzles: [PuzzleState; crate::zones::ZONES.len()],
 }
 
 impl Session {
@@ -188,17 +229,38 @@ mod tests {
     }
 
     #[test]
+    fn whoever_is_stuck_is_told_more_plainly_until_the_next_step() {
+        let mut def = valve();
+        def.steps[0] = def.steps[0].plainly("The handwheel hangs by the door");
+        let mut state = PuzzleState::default();
+        let mut pondering = Pondering::default();
+        let mut said = |state: PuzzleState, seconds: usize| {
+            let mut stuck = false;
+            for _ in 0..seconds {
+                stuck = pondering.step(1.0, 4, state.count());
+            }
+            state.objective(&def, stuck)
+        };
+        assert_eq!(said(state, 100), "Find the handwheel");
+        assert_eq!(said(state, 60), "The handwheel hangs by the door");
+        state.complete(&valve(), 0);
+        // A step with nothing plainer to say keeps its words.
+        assert_eq!(said(state, 1), "Turn the valve");
+        assert_eq!(said(state, 400), "Turn the valve");
+    }
+
+    #[test]
     fn steps_complete_in_order_and_solve_the_puzzle() {
         let def = valve();
         let mut state = PuzzleState::default();
-        assert_eq!(state.objective(&def), "Find the handwheel");
+        assert_eq!(state.objective(&def, false), "Find the handwheel");
         assert!(!state.solved(&def));
         assert_eq!(state.complete(&def, 0), Outcome::Done { solved: false });
-        assert_eq!(state.objective(&def), "Turn the valve");
+        assert_eq!(state.objective(&def, false), "Turn the valve");
         assert_eq!(state.complete(&def, 1), Outcome::Done { solved: true });
         assert!(state.solved(&def));
         assert_eq!(state.count(), 2);
-        assert_eq!(state.objective(&def), "Ride the slide");
+        assert_eq!(state.objective(&def, false), "Ride the slide");
     }
 
     #[test]
@@ -238,7 +300,7 @@ mod tests {
         };
         let mut state = PuzzleState::default();
         assert_eq!(state.complete(&def, 1), Outcome::Done { solved: false });
-        assert_eq!(state.objective(&def), "a");
+        assert_eq!(state.objective(&def, false), "a");
         assert_eq!(state.complete(&def, 2), Outcome::Blocked("not yet"));
         assert_eq!(state.complete(&def, 0), Outcome::Done { solved: false });
         assert_eq!(state.complete(&def, 2), Outcome::Done { solved: true });

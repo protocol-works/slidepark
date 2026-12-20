@@ -12,8 +12,8 @@ and Rune is pinned to the revision `relic-rune` uses, with Rune's own `[patch.cr
 
 ```mermaid
 flowchart LR
-    zones["src/zones<br/>four buildings"]
-    links["src/links<br/>three slides, tram, hillside"]
+    zones["src/zones<br/>four buildings, four rooms<br/>under the hill"]
+    links["src/links<br/>slides, tram, hillside"]
     world["world + bake<br/>load, light, join"]
     game["game<br/>player, interact, puzzle, title"]
     app["app<br/>window, captures, seams"]
@@ -31,10 +31,12 @@ flowchart LR
 
 | Part | Owns |
 | --- | --- |
-| `src/zone.rs`, `src/zones/` | The zone contract and the four buildings, each in its own file and asset folder ([guide](src/zones/README.md)) |
+| `src/zone.rs`, `src/zones/` | The zone contract, the four buildings and the four rooms under the hill, each in its own file and asset folder ([guide](src/zones/README.md)) |
 | `src/links/` | The rides: rails, the tube builder, the shared hillside, the seams where a ride meets a building ([guide](src/links/README.md)) |
 | `src/world.rs`, `src/bake.rs` | Loading: build every scene, bake or load its light, add the puzzle props, join the rides to the buildings |
 | `src/game.rs`, `src/player.rs`, `src/interact.rs`, `src/puzzle.rs`, `src/title.rs` | The game state and everything it steps |
+| `src/route.rs`, `src/goggles.rs` | Where each way out leads at this point of the story, and the then-and-now goggles |
+| `src/sea.rs` | The sea that the rooms under the hill have for a sky |
 | `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
 | `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
 | `src/audio.rs`, `src/audio/` | Sound, which watches the game |
@@ -75,6 +77,26 @@ The player is a capsule moved by collide-and-slide against the zone's static col
 gravity, jumping, stepping up ledges and snapping down stairs (`player.rs`). `Player::step` is a
 pure function of the previous state, the input and `dt`.
 
+Where a way out leads is not the zone's business but the story's. `Route` (`route.rs`) is `Park`
+on the first lap, when every way out leads where the park's map says, and `Astray` from the moment
+the tram has gone round: the observatory's slide then leads to the Landing Hall, whose nine mouths
+lead on only to whoever picks the right one. `Hunt` holds how many were found and draws the next
+right mouth from a hash, so the same game replays exactly. Four right picks lead through three rooms
+and back to the park.
+
+The goggles (`goggles.rs`) are found at the start of the second lap and are a switch from then on.
+They change what is drawn, never what is solid: each zone lists what to show `Then` and `Now`, and
+the picture goes through the engine's television effect, turned up by the zone's `then_gain` where the
+room is dark. A wall or a tube that was once freshly painted is a twin of today's mesh in another
+material (`interact::kit::swap`), made after the bake, so both share one lightmap. Where such a mesh
+stands in a slide, the ride hides it and its twin while the rider is inside, and the effects leave
+alone whatever a ride hides.
+
+The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
+goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the
+way and when the last card comes are all read off it, so the game ends whatever is done with the
+goggles in the meantime.
+
 The title is a small state machine of its own (`title.rs`): the game opens on a slow drift
 around a 3D logo over the observatory's telescope, lit by its own lamp, and on Enter the camera
 glides to the player's eyes in one eased move while the logo lifts away.
@@ -88,17 +110,18 @@ A zone is one building. Its `build` function returns a `Zone` (`src/zone.rs`):
 | `scene` | The building's own Relic `Scene`, in its own local coordinates |
 | `colliders` | What the player walks on and bumps into. Collision is separate from rendering |
 | `spawn`, `arrival` | Where the game starts in the zone, and where a ride delivers the player |
-| `exit` | The slide mouth: a trigger box in front of it, and an interact radius |
-| `way_out`, `way_in` | The tube or door its rides use, so the links can join them seamlessly |
+| `exits` | The slide mouths: for each a trigger box in front of it, and an interact radius |
+| `ways_out`, `way_in` | The tubes or doors its rides use, so the links can join them seamlessly |
 | `shots` | Named still cameras for review |
 | `post` | The zone's post-processing, starting from `look::base()` |
 | `baked`, `bake` | Lights that exist only in the bake, and how the bake is laid out |
 | `script` | The playthrough's walk from the end of the puzzle to the slide |
+| `revisit` | The walk of a visit on the second lap, for a zone that is different then |
 | `animate` | An optional per-frame closure for water, flicker and drifting props |
 | `puzzle`, `gameplay` | The puzzle builder run after the bake, and the `Gameplay` it returns |
 
-The zone registry (`src/zones/mod.rs`) lists the buildings in route order. `LINKS[i]` leaves
-`ZONES[i]` and arrives at `ZONES[(i + 1) % 4]`. The [zones guide](src/zones/README.md) has the
+The zone registry (`src/zones/mod.rs`) lists the buildings in route order, then the rooms under the
+hill. Each entry of `LINKS` names the zones it joins. The [zones guide](src/zones/README.md) has the
 buildings, a worked example and the authoring rules.
 
 ## Links and seamless scene changes
@@ -186,15 +209,33 @@ valley mist (`links/hill/sky.rs`).
 ## Gameplay and puzzles
 
 A zone describes its interactive things as data (`interact::spec::Gameplay`): loose items,
-sockets that take them, fixtures to operate, the effects these have on the scene, and the gate
-across the exit. `interact::Play` is the one piece of state the game owns for them: the session's
+sockets that take them, fixtures to operate, throw targets, dials and the combinations they make,
+water that things float in, the effects all of these have on the scene, and the gate across the
+exit. An effect runs once from a moment (a step done, a bell hit) or follows a state (the goggles on,
+a dial at 3) forwards and back. `interact::Play` is the one piece of state the game owns for them: the session's
 puzzles, each visited zone's runtime state, what the player is carrying and what the reticle is
 on.
 
 A carried item is not a rigid body: it rides a damped spring towards a point in front of the
 player, and a swept sphere keeps it on the player's side of walls. Put down or thrown, it becomes
-a loose rigid body. Puzzle logic (`puzzle.rs`) is pure state: a puzzle is a short list of steps,
-a step may need earlier steps first, and the exit asks whether the puzzle is solved. The exit
+a loose rigid body, whose `Nature` says whether it falls, bounces, floats, hangs in the air or falls
+upwards. Water lifts and slows it (`interact/float.rs`), and where that runs, as round the drain of
+the Deep End, a function of place and water level says how fast, how steep and which way
+(`interact/current.rs`).
+
+A fixture or a dial may have a `Wheel` (`interact/wheel.rs`). The key then takes hold of its rim, and
+while it is held the movement that would turn the head moves the hand instead (`Play::body` keeps
+head and feet still): going round turns the wheel, through a `Rim` that gives it weight. How far a
+fixture has been worked is state of its zone (`interact/runtime/work.rs`), forwards and back, and what
+the wheel moves follows it through `Trigger::Holding`. Its pawl holds it when it is let go.
+
+`Gameplay::passages` are openings that were walled up after 1988 (`interact/runtime/passage.rs`): each is
+a solid box for the player and for loose things, except with the goggles on. Nothing is ever walled in:
+the goggles do not go off while the player stands in one, and the wall waits for whatever lies in it.
+
+Puzzle logic (`puzzle.rs`) is pure state: a puzzle is a short list of steps,
+a step may need earlier steps first, and the exit asks whether the puzzle is solved. A step's objective
+says what is the matter; its plainer words are for a player who has been stuck for a while. The exit
 takes nobody until it is.
 
 ## HUD: Relic and Rune together
@@ -248,8 +289,13 @@ Sound watches the game rather than being driven by it. Once per drawn frame `aud
 reads public game state into a plain snapshot, the `Director` turns successive snapshots into a
 mix (one-shot cues plus the levels of the ambience beds and loops), and `audio::out` sends it to
 the device through `kira`. The director and the sound math (distance attenuation, panning, bed
-crossfades, footstep cadence) are pure and tested without a device. Every file is decoded at
-start-up. Only the windowed game opens a device; headless runs and tests never do. The sounds
+crossfades, footstep cadence) are pure and tested without a device. What a room sounds like is in
+plain tables: its beds, loops and solved puzzle in `audio/zones.rs`, and what answers a hit or a use,
+step by step in time with the animation, in `audio/answers.rs`. What goes by on a slide under the hill
+is in `audio/passing.rs`, by how far along the ride it is and not by the clock, so that it fits
+however fast the rider is; in the same way `audio/winding.rs` has what a wheel does on its way round
+under the hand. Every file is decoded at start-up. Only the windowed game opens a device;
+headless runs and tests never do. The sounds
 were generated with Stable Audio 3 Small-SFX ([sources](assets/audio/SOURCES.md)).
 
 ## One frame
@@ -290,9 +336,10 @@ build and adds the page and the assets. What differs in the browser:
   The controller is read through the browser's Gamepad API.
 - **Phones and tablets** (the page says `mobile`) render at most 1280 x 720 pixels before the
   preset's scale (a computer: 1600 x 900), however dense the screen, and load every texture
-  halved by 2x2 averaging until it has no more than 512 x 512 texels (`assets/shrink.rs`). At
-  full size the park's textures decode to about 1.8 GB of pixels, which a mobile browser tab
-  cannot hold; halved they come to about 300 MB. The site ships one set of files, so nothing is
+  halved by 2x2 averaging until it has no more than 512 x 512 texels, or a quarter of that for
+  relief and roughness maps (`assets/shrink.rs`). At full size the park's textures decode to
+  about 2 GB of pixels, which a mobile browser tab cannot hold; halved they come to about
+  300 MB. The site ships one set of files, so nothing is
   downloaded twice, and the shipped bakes still apply. `--mobile` loads textures the same way in
   the window, to see what a phone sees.
 - **The mouse** is captured with Rune's declarative pointer lock (`Capture::Element`): a click
@@ -316,8 +363,8 @@ captures its loading screen frame by frame.
 
 - **Logic** is unit tested where it lives: the player, puzzles, scripts, carrying, the title,
   rails and joins, controls, the HUD model and the audio director.
-- **The full route** is a test: `cargo test` plays the scripted route through all four
-  buildings and rides with baking off and no GPU, checks that no exit opens before its puzzle is
+- **The full route** is a test: `cargo test` plays the scripted route of both laps, every room and
+  every ride, with baking off and no GPU, checks that no exit opens before its puzzle is
   solved, and that the route replays exactly. A script that gets stuck fails it.
 - **The shell** is driven through Rune's headless runtime with real key events and the real
   view, without a GPU. The audio director is run against the full route with no device.

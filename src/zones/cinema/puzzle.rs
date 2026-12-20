@@ -4,11 +4,16 @@
 
 use relic::prelude::*;
 
+use super::loose::loose_things;
+use super::reel;
 use super::shell::DOOR;
 use super::{DOOR_Z, HW, RISE, STAGE_Y, Z_BACK, floor_y};
 use crate::interact::PuzzleBuilder;
 use crate::interact::kit::{self, Parts};
-use crate::interact::spec::{Effect, EffectKind, Fixture, Gameplay, Item, Pose3, Socket, Trigger};
+use crate::interact::spec::{
+    Effect, EffectKind, Fixture, Gameplay, Item, Nature, Pose3, Socket, Trigger,
+};
+use crate::interact::things::{self, Stuff};
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
 use crate::zone::Collider;
@@ -26,11 +31,19 @@ pub struct Projector {
     pub lens: NodeId,
     /// Index of the beam among the scene's spot lights.
     pub spot: usize,
+    /// The printed faces of the reel and of the hoist.
+    pub print: StandardMaterial,
+    /// Grain for the loose things.
+    pub stuff: Stuff,
 }
 
 /// The plan for the cinema's interactive things.
 pub fn plan(projector: Projector) -> PuzzleBuilder {
-    Box::new(move |scene: &mut Scene| build(scene, projector))
+    Box::new(move |scene: &mut Scene| {
+        let mut gameplay = build(scene, projector);
+        loose_things(scene, &projector.stuff, &mut gameplay);
+        gameplay
+    })
 }
 
 fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
@@ -41,12 +54,10 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         image,
         lens,
         spot,
+        ..
     } = projector;
     let red = kit::plain(0xa3382a, 0.36, 0.08);
-    let tin = kit::plain(0x9a958a, 0.4, 0.8);
-    let label = kit::plain(0xd8c9a0, 0.8, 0.0);
     let slot_dark = kit::plain(0x0b0a09, 0.9, 0.0);
-    let enamel = kit::plain(0x163836, 0.45, 0.05);
 
     // --- The film hoist against the back wall, under the booth. ----------------------------
     let foot = Vec3::new(1.2, RISE, Z_BACK - 0.34);
@@ -179,7 +190,12 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         );
     }
     let pilot_at = Vec3::new(box_x, box_y + 0.132, front_z - 0.006);
-    plate.rod(pilot_at + Vec3::Z * 0.012, pilot_at - Vec3::Z * 0.012, 0.028, 14);
+    plate.rod(
+        pilot_at + Vec3::Z * 0.012,
+        pilot_at - Vec3::Z * 0.012,
+        0.028,
+        14,
+    );
     plate.spawn(scene, brass, "hoist-plate-brass", origin);
 
     // Recessed dark lever slot and enamel nameplate on the front face.
@@ -191,12 +207,14 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     );
     recess.spawn(scene, slot_dark, "hoist-slot", origin);
     let mut badge = Parts::new();
-    badge.cuboid(
-        Vec3::new(0.15, 0.032, 0.01),
-        Vec3::new(box_x, box_y - 0.146, front_z - 0.005),
-        Quat::IDENTITY,
+    badge.card(
+        Vec3::new(box_x, box_y - 0.146, front_z - 0.0056),
+        Vec3::NEG_X * 0.15,
+        Vec3::Y * 0.0375,
+        reel::PLATE,
     );
-    badge.spawn(scene, enamel, "hoist-badge", origin);
+    let badge = badge.spawn(scene, projector.print, "hoist-badge", origin);
+    things::unshadowed(scene, badge);
 
     // Status pilot lamp at the top of the switchbox (lights warm amber when sent up).
     let mut pilot = Parts::new();
@@ -249,8 +267,12 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     let up = Quat::from_rotation_x(0.62);
     let lever_pose = Pose3::new(hinge + Vec3::Y * -0.015, up);
     let mut arm = Parts::new();
-    arm.rod(Vec3::ZERO, Vec3::NEG_Z * 0.2, 0.011, 10)
-        .rod(Vec3::NEG_Z * 0.175, Vec3::NEG_Z * 0.205, 0.018, 12);
+    arm.rod(Vec3::ZERO, Vec3::NEG_Z * 0.2, 0.011, 10).rod(
+        Vec3::NEG_Z * 0.175,
+        Vec3::NEG_Z * 0.205,
+        0.018,
+        12,
+    );
     let lever_arm = arm.spawn(scene, brass, "hoist-lever-arm", lever_pose);
     let mut grip = Parts::new();
     grip.rod(
@@ -261,26 +283,13 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     );
     let lever = grip.spawn(scene, red, "hoist-lever", lever_pose);
 
-    // --- The reel in its can, left on the stage under the screen. ---------------------------
-    const CAN: f32 = 0.19;
-    let mut can = Parts::new();
-    can.rod(Vec3::Y * -0.028, Vec3::Y * 0.028, CAN, 28).rod(
-        Vec3::Y * 0.012,
-        Vec3::Y * 0.034,
-        CAN + 0.006,
-        28,
-    );
-    let mut sticker = Parts::new();
-    sticker.rod(Vec3::Y * 0.03, Vec3::Y * 0.036, 0.085, 20);
-    let rest = Pose3::new(cradle_at + Vec3::Y * 0.04, Quat::IDENTITY);
+    // --- The reel, left on the stage under the screen. --------------------------------------
+    let rest = Pose3::new(cradle_at + Vec3::Y * (0.01 + reel::THICK), Quat::IDENTITY);
     let home = Pose3::new(
-        Vec3::new(0.5, STAGE_Y + 0.031, -8.75),
+        Vec3::new(0.5, STAGE_Y + reel::THICK + 0.002, -8.75),
         Quat::from_rotation_y(0.4),
     );
-    let reel = vec![
-        can.spawn(scene, tin, "film-can", home),
-        sticker.spawn(scene, label, "film-can-label", home),
-    ];
+    let reel = reel::build(scene, &projector, home);
     let lifted = Vec3::Y * (top - 1.05);
     let mut effects = vec![
         Effect::new(
@@ -416,10 +425,11 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     let mut items = vec![Item {
         name: "film reel",
         parts: reel,
-        half: Vec3::new(CAN, 0.03, CAN),
+        half: Vec3::new(reel::RADIUS, reel::THICK, reel::RADIUS),
         home,
         mass: 2.0,
         hold: Quat::from_rotation_x(0.9),
+        nature: Nature::PLAIN,
     }];
     let card = kit::plain(0xb8413a, 0.8, 0.0);
     for at in [
@@ -436,6 +446,7 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
             home,
             mass: 0.2,
             hold: Quat::IDENTITY,
+            nature: Nature::PLAIN,
         });
     }
 
@@ -505,6 +516,7 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
             step: 1,
             hold: 0.0,
             parts: vec![lever_arm, lever],
+            wheel: None,
         }],
         effects,
         puzzle: PuzzleDef {
@@ -528,7 +540,10 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
             Vec3::new(-HW - 0.2, 0.0, z0),
             Vec3::new(-HW - 0.04, DOOR.1, z1),
         )],
+        // The shutter is up far enough to walk under.
+        opens: lit + 2.8,
         solve,
         title: None,
+        ..Gameplay::default()
     }
 }

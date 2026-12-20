@@ -50,10 +50,12 @@ pub enum PadButton {
     Left = 1 << 11,
     /// D-pad right.
     Right = 1 << 12,
+    /// The right bumper: the then-and-now goggles.
+    RightBumper = 1 << 13,
 }
 
 /// How each [`PadButton`] is named by `gilrs`.
-const BUTTONS: [(Button, PadButton); 13] = [
+const BUTTONS: [(Button, PadButton); 14] = [
     (Button::South, PadButton::A),
     (Button::East, PadButton::B),
     (Button::West, PadButton::X),
@@ -63,6 +65,7 @@ const BUTTONS: [(Button, PadButton); 13] = [
     (Button::LeftThumb, PadButton::LeftStick),
     (Button::LeftTrigger2, PadButton::LeftTrigger),
     (Button::RightTrigger2, PadButton::RightTrigger),
+    (Button::RightTrigger, PadButton::RightBumper),
     (Button::DPadUp, PadButton::Up),
     (Button::DPadDown, PadButton::Down),
     (Button::DPadLeft, PadButton::Left),
@@ -299,6 +302,7 @@ pub fn poll(s: &mut Shell, tx: &mut Tx) {
         (PadButton::B, GameKey::Drop),
         (PadButton::X, GameKey::Flashlight),
         (PadButton::Y, GameKey::Jump),
+        (PadButton::RightBumper, GameKey::Goggles),
     ] {
         if pressed(button) {
             s.controls.key(key, true, false);

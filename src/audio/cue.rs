@@ -17,6 +17,16 @@ pub enum Sound {
     AmbDepot,
     /// Evening breeze, birds and crickets on the hillside (the rides).
     AmbHillside,
+    /// Fluorescent tubes, a far duct, a drip: the hall and the tubes under the hill.
+    AmbHall,
+    /// Sheeting stirring in a draught and something vast calling a long way off.
+    AmbWhale,
+    /// Drops falling with very long echoes.
+    AmbCistern,
+    /// The bottom of a pool.
+    AmbDeepEnd,
+    /// Small waves against posts in the evening, and gulls.
+    AmbSea,
     // Rides.
     /// Water rushing in the flume (loop).
     RideFlume,
@@ -58,6 +68,26 @@ pub enum Sound {
     ImpactSoft,
     /// A ceramic thing hitting the floor.
     ImpactCeramic,
+    /// Something full of air bouncing.
+    ImpactBall,
+    /// Something light and hollow hitting the floor.
+    ImpactPlastic,
+    /// Something falling into water.
+    SplashSmall,
+    /// A bell that was hit.
+    BellRing,
+    /// The building site's hooter.
+    SiteHooter,
+    /// Something vast answering it.
+    WhaleAnswer,
+    /// A dial or a switch moving on by one.
+    ToyClick,
+    /// The goggles switched on.
+    GogglesOn,
+    /// The goggles switched off.
+    GogglesOff,
+    /// The goggles' tube (loop, while they are on).
+    LoopStatic,
     /// Something fitted into its socket.
     SocketClunk,
     // Puzzles.
@@ -91,12 +121,65 @@ pub enum Sound {
     PowerOn,
     /// A lattice gate folding open.
     GateSlide,
+    /// A tank running out through its drain.
+    PoolDrain,
+    /// A swimming pool running out, for nearly half a minute.
+    PoolWhirl,
+    /// An iron grating dragged over tiles.
+    GrateDrag,
     /// A projector running (loop).
     LoopProjector,
     /// Water running (loop).
     LoopWater,
     /// Electrical hum (loop).
     LoopHum,
+    // What answers under the hill.
+    /// Something soft landing flat on water.
+    WetSlap,
+    /// A wet bare foot on concrete.
+    StepBare,
+    /// One drop falling into still water.
+    Drip,
+    /// A lot of water going from one side to the other.
+    Slosh,
+    /// A fluorescent tube flickering on.
+    TubeCatch,
+    /// An empty tin hitting the floor.
+    ImpactTin,
+    /// A ladder going over until something stops it.
+    LadderOver,
+    /// Water hammer in a pipe.
+    PipeKnock,
+    /// A pipe coughing up air before its water.
+    WaterCough,
+    /// Lamps on a string touching.
+    GlassClink,
+    /// Papers and chips whirled up and settling.
+    PaperWhirl,
+    /// One slow stroke of a big bell.
+    BellToll,
+    /// A rubber duck.
+    DuckSqueak,
+    /// A diving board drumming.
+    BoardTwang,
+    /// Flakes of paint pattering down.
+    Flakes,
+    /// A locker that has a pool in it.
+    LockerSlosh,
+    /// A bucket tipping out all it holds.
+    BucketTip,
+    /// A glasshouse under pressure.
+    IronGroan,
+    /// Something vast going past under water.
+    WashPast,
+    /// Her hum, close to the glass, while she looks in.
+    WhaleLook,
+    /// Weed dragged along the panes.
+    GlassBrush,
+    /// A lifeguard's whistle, and the hall it is blown in.
+    PoolWhistle,
+    /// A bucket on castors, rolling off over concrete.
+    Castors,
     // Title.
     /// The sting under the logo.
     TitleSting,
@@ -106,12 +189,17 @@ pub enum Sound {
 
 impl Sound {
     /// Every sound, in a fixed order ([`Self::index`] is the position in it).
-    pub const ALL: [Sound; 45] = [
+    pub const ALL: [Sound; 86] = [
         Sound::AmbObservatory,
         Sound::AmbGreenhouse,
         Sound::AmbCinema,
         Sound::AmbDepot,
         Sound::AmbHillside,
+        Sound::AmbHall,
+        Sound::AmbWhale,
+        Sound::AmbCistern,
+        Sound::AmbDeepEnd,
+        Sound::AmbSea,
         Sound::RideFlume,
         Sound::RideTube,
         Sound::RideSplash,
@@ -131,6 +219,16 @@ impl Sound {
         Sound::ImpactWood,
         Sound::ImpactSoft,
         Sound::ImpactCeramic,
+        Sound::ImpactBall,
+        Sound::ImpactPlastic,
+        Sound::SplashSmall,
+        Sound::BellRing,
+        Sound::SiteHooter,
+        Sound::WhaleAnswer,
+        Sound::ToyClick,
+        Sound::GogglesOn,
+        Sound::GogglesOff,
+        Sound::LoopStatic,
         Sound::SocketClunk,
         Sound::ValveSqueal,
         Sound::ValveOpen,
@@ -147,9 +245,35 @@ impl Sound {
         Sound::KnifeSwitch,
         Sound::PowerOn,
         Sound::GateSlide,
+        Sound::PoolDrain,
+        Sound::PoolWhirl,
+        Sound::GrateDrag,
         Sound::LoopProjector,
         Sound::LoopWater,
         Sound::LoopHum,
+        Sound::WetSlap,
+        Sound::StepBare,
+        Sound::Drip,
+        Sound::Slosh,
+        Sound::TubeCatch,
+        Sound::ImpactTin,
+        Sound::LadderOver,
+        Sound::PipeKnock,
+        Sound::WaterCough,
+        Sound::GlassClink,
+        Sound::PaperWhirl,
+        Sound::BellToll,
+        Sound::DuckSqueak,
+        Sound::BoardTwang,
+        Sound::Flakes,
+        Sound::LockerSlosh,
+        Sound::BucketTip,
+        Sound::IronGroan,
+        Sound::WashPast,
+        Sound::WhaleLook,
+        Sound::GlassBrush,
+        Sound::PoolWhistle,
+        Sound::Castors,
         Sound::TitleSting,
         Sound::TitleWhoosh,
     ];
@@ -168,6 +292,11 @@ impl Sound {
             Sound::AmbCinema => ("amb_cinema", 0),
             Sound::AmbDepot => ("amb_depot", 0),
             Sound::AmbHillside => ("amb_hillside", 0),
+            Sound::AmbHall => ("amb_hall", 0),
+            Sound::AmbWhale => ("amb_whale", 0),
+            Sound::AmbCistern => ("amb_cistern", 0),
+            Sound::AmbDeepEnd => ("amb_deep_end", 0),
+            Sound::AmbSea => ("amb_sea", 0),
             Sound::RideFlume => ("ride_flume", 0),
             Sound::RideTube => ("ride_tube", 0),
             Sound::RideSplash => ("ride_splash", 0),
@@ -187,6 +316,16 @@ impl Sound {
             Sound::ImpactWood => ("impact_wood", 2),
             Sound::ImpactSoft => ("impact_soft", 2),
             Sound::ImpactCeramic => ("impact_ceramic", 2),
+            Sound::ImpactBall => ("impact_ball", 2),
+            Sound::ImpactPlastic => ("impact_plastic", 2),
+            Sound::SplashSmall => ("splash_small", 2),
+            Sound::BellRing => ("bell_ring", 0),
+            Sound::SiteHooter => ("site_hooter", 0),
+            Sound::WhaleAnswer => ("whale_answer", 0),
+            Sound::ToyClick => ("toy_click", 0),
+            Sound::GogglesOn => ("goggles_on", 0),
+            Sound::GogglesOff => ("goggles_off", 0),
+            Sound::LoopStatic => ("loop_static", 0),
             Sound::SocketClunk => ("socket_clunk", 0),
             Sound::ValveSqueal => ("valve_squeal", 0),
             Sound::ValveOpen => ("valve_open", 0),
@@ -203,9 +342,35 @@ impl Sound {
             Sound::KnifeSwitch => ("knife_switch", 0),
             Sound::PowerOn => ("power_on", 0),
             Sound::GateSlide => ("gate_slide", 0),
+            Sound::PoolDrain => ("pool_drain", 0),
+            Sound::PoolWhirl => ("pool_whirl", 0),
+            Sound::GrateDrag => ("grate_drag", 0),
             Sound::LoopProjector => ("loop_projector", 0),
             Sound::LoopWater => ("loop_water", 0),
             Sound::LoopHum => ("loop_hum", 0),
+            Sound::WetSlap => ("wet_slap", 0),
+            Sound::StepBare => ("step_bare", 4),
+            Sound::Drip => ("drip", 2),
+            Sound::Slosh => ("slosh", 0),
+            Sound::TubeCatch => ("tube_catch", 2),
+            Sound::ImpactTin => ("impact_tin", 2),
+            Sound::LadderOver => ("ladder_over", 0),
+            Sound::PipeKnock => ("pipe_knock", 2),
+            Sound::WaterCough => ("water_cough", 0),
+            Sound::GlassClink => ("glass_clink", 0),
+            Sound::PaperWhirl => ("paper_whirl", 0),
+            Sound::BellToll => ("bell_toll", 0),
+            Sound::DuckSqueak => ("duck_squeak", 2),
+            Sound::BoardTwang => ("board_twang", 0),
+            Sound::Flakes => ("flakes", 0),
+            Sound::LockerSlosh => ("locker_slosh", 0),
+            Sound::BucketTip => ("bucket_tip", 0),
+            Sound::IronGroan => ("iron_groan", 0),
+            Sound::WashPast => ("wash_past", 0),
+            Sound::WhaleLook => ("whale_look", 0),
+            Sound::GlassBrush => ("glass_brush", 0),
+            Sound::PoolWhistle => ("pool_whistle", 0),
+            Sound::Castors => ("castors", 0),
             Sound::TitleSting => ("title_sting", 0),
             Sound::TitleWhoosh => ("title_whoosh", 0),
         }
@@ -221,6 +386,12 @@ impl Sound {
                 | Sound::AmbCinema
                 | Sound::AmbDepot
                 | Sound::AmbHillside
+                | Sound::AmbHall
+                | Sound::AmbWhale
+                | Sound::AmbCistern
+                | Sound::AmbDeepEnd
+                | Sound::AmbSea
+                | Sound::LoopStatic
                 | Sound::RideFlume
                 | Sound::RideTube
                 | Sound::TramMotor
@@ -234,20 +405,28 @@ impl Sound {
 }
 
 /// The ambience beds, in the order of [`Mix::beds`].
-pub const BEDS: [Sound; 5] = [
+pub const BEDS: [Sound; 10] = [
     Sound::AmbObservatory,
     Sound::AmbGreenhouse,
     Sound::AmbCinema,
     Sound::AmbDepot,
     Sound::AmbHillside,
+    Sound::AmbHall,
+    Sound::AmbWhale,
+    Sound::AmbCistern,
+    Sound::AmbDeepEnd,
+    Sound::AmbSea,
 ];
 
 /// The bed of the hillside, which the rides use.
 pub const HILLSIDE_BED: usize = 4;
 
+/// The bed of the Landing Hall, which the rides under the hill use.
+pub const HALL_BED: usize = 5;
+
 /// The continuous sounds whose level and rate the director sets every frame, in the order of
 /// [`Mix::loops`].
-pub const LOOPS: [Sound; 8] = [
+pub const LOOPS: [Sound; 9] = [
     Sound::RideFlume,
     Sound::RideTube,
     Sound::TramMotor,
@@ -256,6 +435,7 @@ pub const LOOPS: [Sound; 8] = [
     Sound::LoopProjector,
     Sound::LoopWater,
     Sound::LoopHum,
+    Sound::LoopStatic,
 ];
 
 /// One sound to start now.

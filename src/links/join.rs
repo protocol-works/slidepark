@@ -14,6 +14,7 @@
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::meshkit::Batch;
 use super::rail::Rail;
 use super::tube::{self, Form, Section, TubeStyle};
 use crate::zone::{BuildCtx, BuildResult, Chute};
@@ -27,11 +28,12 @@ const BEND_RADIUS: f32 = 4.0;
 const LEAST_TURN: f32 = 1.92;
 /// Straight tube between the slide's course and the bend. The scenes are exchanged at its end,
 /// where the course is too far behind to be seen and the bend hides everything ahead.
-const LEAD: f32 = 2.2;
+pub(super) const LEAD: f32 = 2.2;
 /// Straight tube between the bend and the zone's own tube.
 const TAIL: f32 = 1.0;
-/// How far the lining stands inside the bore the zone models.
-const INSET: f32 = 0.04;
+/// How far the lining stands inside the bore the zone models, and inside the first lengths of the
+/// slide's own tube: far enough to cover that tube's ribs and the gaskets in them.
+pub(super) const INSET: f32 = 0.055;
 
 /// A turn about the vertical and a shift: where a point of hill space lies in a zone.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,6 +164,19 @@ impl Approach {
     /// Length of the whole approach in metres.
     pub fn length(&self) -> f32 {
         length(&self.path)
+    }
+
+    /// The direction the light of a tube with lamps comes from, in the zone: from over the
+    /// rider's head and a little to one side, the same at every mouth once the mouths are laid
+    /// one on another.
+    pub fn lamplight(&self, leaving: bool) -> Vec3 {
+        let n = self.path.len();
+        let ahead = flat(if leaving {
+            self.path[n - 1] - self.path[n - 2]
+        } else {
+            self.path[1] - self.path[0]
+        });
+        (Vec3::Y + ahead.cross(Vec3::Y) * 0.35 + ahead * 0.2).normalize()
     }
 
     /// The direction the lining's light comes from, in the zone. The lining's pattern of
@@ -296,23 +311,149 @@ pub fn add_tunnel(
         .map(|m| m.node)
         .chain(scene.instanced_meshes()[before.1..].iter().map(|m| m.node))
         .collect();
+    let outside = named(scene, IN_THE_SEA).find_map(|mesh| mesh.shader.clone());
     let mut kept = Vec::new();
     for node in added {
-        let keep = scene
+        let name = scene
             .graph()
             .node(node)
-            .is_some_and(|n| KEPT.contains(&n.name.as_str()));
-        if keep {
-            kept.push(node);
-        } else {
+            .map_or_else(String::new, |n| n.name.clone());
+        if !KEPT.contains(&name.as_str()) {
             scene.remove_node(node);
+            continue;
         }
+        kept.push(node);
+        if let ("tube-section", Some(shader), Some(mesh)) =
+            (name.as_str(), &outside, scene.mesh_mut(node))
+        {
+            mesh.shader = Some(shader.clone());
+        }
+    }
+    if let Some(shader) = outside {
+        let ends = [
+            (points[0], points[0] - points[1]),
+            (
+                points[points.len() - 1],
+                points[points.len() - 1] - points[points.len() - 2],
+            ),
+        ];
+        for (at, out) in ends {
+            if !goes_on(scene, &kept, at) {
+                let cap = lid(at, out.normalize_or(Vec3::Z), style.radius + 0.05);
+                kept.push(
+                    scene.add(
+                        Mesh::from_shader(Geometry::custom(cap), shader.clone())
+                            .with_name("tube-lid")
+                            .with_pickable(false)
+                            .with_cast_shadow(false),
+                    ),
+                );
+            }
+        }
+    } else {
+        one_outside(scene, &mut kept);
     }
     Ok(kept)
 }
 
-/// A flat steel ring across the tube at `at`, facing along `axis`: the flange where a narrow
-/// length meets a wider one.
+/// Makes one mesh of the outer walls of the tunnel `kept`. It lies in a building or in the dark
+/// sleeve of a slide, so that its sections differ a little in brightness is never seen; but each
+/// would be drawn again into every shadow map, all the way down the hill.
+fn one_outside(scene: &mut Scene, kept: &mut Vec<NodeId>) {
+    let mut walls: Vec<(StandardMaterial, Batch)> = Vec::new();
+    kept.retain(|node| {
+        let named = scene.graph().node(*node).map(|n| n.name == "tube-section");
+        let Some(mesh) = scene.mesh_mut(*node).filter(|_| named == Some(true)) else {
+            return true;
+        };
+        let (mut data, material) = (mesh.geometry.to_mesh_data(), mesh.material);
+        // The shift that tells neighbours apart goes into the mesh.
+        for vertex in &mut data.vertices {
+            for k in 0..2 {
+                vertex.uv[k] += material.uv_offset[k] / material.uv_scale[k];
+            }
+        }
+        let like = StandardMaterial {
+            uv_offset: [0.0; 2],
+            ..material
+        };
+        let place = walls.iter().position(|(wall, _)| {
+            *wall
+                == StandardMaterial {
+                    color: wall.color,
+                    ..like
+                }
+        });
+        let place = place.unwrap_or_else(|| {
+            walls.push((like, Batch::new()));
+            walls.len() - 1
+        });
+        walls[place].1.append(&data, Mat4::IDENTITY);
+        scene.remove_node(*node);
+        false
+    });
+    for (material, wall) in walls {
+        for mesh in wall.finish() {
+            kept.push(
+                scene.add(
+                    Mesh::new(Geometry::custom(mesh), material)
+                        .with_name("tube-section")
+                        .with_cast_shadow(true),
+                ),
+            );
+        }
+    }
+}
+
+/// What a ride through open water calls the outside of its far end (`under/first/water.rs`). The
+/// hidden bends of such a ride are seen from its windows, and take that material outside.
+const IN_THE_SEA: &str = "sea-casing";
+
+/// Whether the hidden bends of the ride in `scene` can be seen from outside as they are.
+pub fn has_outside(scene: &Scene) -> bool {
+    named(scene, IN_THE_SEA).next().is_some()
+}
+
+/// The meshes of `scene` called `name`.
+fn named<'a>(scene: &'a Scene, name: &'a str) -> impl Iterator<Item = &'a MeshEntry> {
+    (scene.meshes().iter()).filter(move |mesh| {
+        let node = scene.graph().node(mesh.node);
+        node.is_some_and(|node| node.name == name)
+    })
+}
+
+/// Whether the tube of which `own` is a part is carried on by other tube at its end `at`.
+fn goes_on(scene: &Scene, own: &[NodeId], at: Vec3) -> bool {
+    ["tube-sleeve", "tube-section"].into_iter().any(|name| {
+        named(scene, name)
+            .filter(|mesh| !own.contains(&mesh.node))
+            .any(|mesh| {
+                let data = mesh.geometry.to_mesh_data();
+                (data.vertices.iter()).any(|v| Vec3::from(v.pos).distance(at) < 1.1)
+            })
+    })
+}
+
+/// A disc over the end of a tube at `at`, to be seen only from outside, `out` of it.
+fn lid(at: Vec3, out: Vec3, radius: f32) -> MeshData {
+    const SIDES: u16 = 24;
+    let right = out.cross(Vec3::Y).normalize_or(Vec3::X);
+    let up = right.cross(out);
+    let vertex = |p: Vec3| Vertex::new(p.to_array(), out.to_array(), [0.0, 0.0]);
+    let rim = (0..SIDES).map(|k| {
+        let (sin, cos) = (f32::from(k) / f32::from(SIDES) * std::f32::consts::TAU).sin_cos();
+        vertex(at + (right * cos + up * sin) * radius)
+    });
+    let vertices = std::iter::once(vertex(at)).chain(rim).collect();
+    let indices = (0..SIDES)
+        .flat_map(|k| [0, 1 + k, 1 + (k + 1) % SIDES])
+        .collect();
+    MeshData::new(vertices, indices)
+}
+
+/// What covers the joint at `at` where a narrow length meets a wider one, of `radii`, on the side
+/// to which `axis` points: a flat steel ring, or, in a tube lit by lamps, a collar like those at
+/// its other joints.
 pub fn add_flange(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -321,6 +462,19 @@ pub fn add_flange(
     radii: (f32, f32),
 ) -> BuildResult<()> {
     const SIDES: u16 = 48;
+    if let Some((fittings, along)) = lamplit_at(scene, at, radii.0) {
+        let wall = radii.1 - 0.02;
+        let mut collar = Batch::new();
+        tube::end_collar(&mut collar, at, axis, wall, wall - radii.0, along);
+        for mesh in collar.finish() {
+            scene.add(
+                Mesh::from_shader(Geometry::custom(mesh), fittings.clone())
+                    .with_name("tube-flange")
+                    .with_cast_shadow(false),
+            );
+        }
+        return Ok(());
+    }
     let right = axis.cross(Vec3::Y).normalize_or(Vec3::X);
     let up = right.cross(axis);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
@@ -347,6 +501,25 @@ pub fn add_flange(
             .with_cast_shadow(false),
     );
     Ok(())
+}
+
+/// In a tube lit by lamps, the material of its metal fittings, and how far along it `at` is. Its
+/// own wall tells, which is wider than `narrow`.
+fn lamplit_at(scene: &Scene, at: Vec3, narrow: f32) -> Option<(ShaderMaterial, f32)> {
+    let fittings = named(scene, "tube-trim").find_map(|mesh| mesh.shader.clone())?;
+    let along = named(scene, "tube-lining")
+        .filter_map(|mesh| mesh.shader.as_ref())
+        .map(|shader| shader.uniforms)
+        .filter(|told| told[4][3] > narrow + 0.01)
+        .map(|told| {
+            let place = |u: [f32; 4]| Vec3::new(u[0], u[1], u[2]);
+            let off = at - place(told[4]);
+            (off.length_squared(), told[6][3] + off.dot(place(told[5])))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))?
+        .1;
+    let crown = fittings.uniforms[0][3];
+    Some((fittings.with_uniform(0, [0.3, 0.32, 0.29, crown]), along))
 }
 
 #[cfg(test)]

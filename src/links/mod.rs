@@ -1,4 +1,4 @@
-//! Links: the rides between buildings. Three waterslides and the tram back up the hill.
+//! Links: the rides between the rooms. The waterslides of both laps and the tram back up the hill.
 //!
 //! A link is its own small scene: the player's camera is carried along a [`Rail`] by a
 //! [`Rider`], and the zone on the far side is swapped in while both scenes show the same
@@ -14,6 +14,8 @@
 //! - `join.rs`, `door.rs`, `seam.rs`: how a ride meets the buildings at its ends, so that the
 //!   change of scene cannot be seen.
 //! - `slides.rs`: the three slide links, each a curve handed to the tube builder.
+//! - `under.rs`: the rides under the hill, closed from end to end.
+//! - `whale.rs`: the whale that keeps pace with one of them, and is met again.
 //! - `tram.rs`: the tram ride from the depot back to the observatory.
 
 #[cfg(test)]
@@ -28,12 +30,17 @@ mod slides;
 mod sweep;
 mod tram;
 pub mod tube;
+mod under;
+pub(crate) mod whale;
+
+pub use under::{SIGN_DARK, called, heard, offices};
 
 use relic::prelude::*;
 
 pub use rail::{Rail, RideSpec, Rider};
 
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
+use crate::zones::{CINEMA, CISTERN, DEEP_END, DEPOT, GREENHOUSE, HALL, OBSERVATORY, WHALE};
 
 /// Drops temporary CPU caches retained across link builds once world loading finishes.
 pub(crate) fn clear_build_caches() {
@@ -47,6 +54,17 @@ pub struct RideMark {
     pub at: f32,
     /// File-name-safe name; the image is written as `<link>-<name>.png`.
     pub name: &'static str,
+}
+
+/// What joining a slide to the rooms at its ends needs to know about its tube.
+#[derive(Clone, Copy, Debug)]
+pub struct Bore {
+    /// The slide's tube style, which the hidden tube at each end is built with.
+    pub style: tube::TubeStyle,
+    /// The slide's colour at the top and at the bottom, sRGB.
+    pub colors: (u32, u32),
+    /// The rider's scripted glances as `(metres along the course, yaw, pitch)`.
+    pub gaze: &'static [(f32, f32, f32)],
 }
 
 /// One ride, as returned by its `build` function.
@@ -63,6 +81,8 @@ pub struct Link {
     pub shots: Vec<Shot>,
     /// Playthrough screenshots, by ride progress.
     pub marks: Vec<RideMark>,
+    /// The tube the rider slides down; `None` for the tram.
+    pub bore: Option<Bore>,
     /// A node moved along the rail with the rider (the tram car), if any.
     pub carriage: Option<NodeId>,
     /// Lights that exist only in the bake (see [`crate::zone::BakedLights`]).
@@ -78,27 +98,102 @@ pub struct Link {
 pub struct LinkDef {
     /// Short lowercase name, used for `--link` and screenshot file names.
     pub name: &'static str,
+    /// Registry index of the zone it leaves.
+    pub from: usize,
+    /// Registry index of the zone it arrives in.
+    pub to: usize,
     /// Builds the link. Its asset directory is `assets/links/`.
     pub build: fn(&mut BuildCtx<'_>) -> BuildResult<Link>,
 }
 
-/// The four rides, in route order: `LINKS[i]` leaves zone `i` and arrives in zone `i + 1`
-/// (wrapping, so the last one returns to the observatory).
-pub const LINKS: [LinkDef; 4] = [
+/// The rides. The first to leave each zone is the one on the park's own map, so the first four
+/// are the park's loop; [`crate::route`] decides when a way out leads anywhere else.
+pub const LINKS: [LinkDef; 13] = [
     LinkDef {
         name: "slide-observatory-greenhouse",
+        from: OBSERVATORY,
+        to: GREENHOUSE,
         build: slides::observatory_to_greenhouse,
     },
     LinkDef {
         name: "slide-greenhouse-cinema",
+        from: GREENHOUSE,
+        to: CINEMA,
         build: slides::greenhouse_to_cinema,
     },
     LinkDef {
         name: "slide-cinema-depot",
+        from: CINEMA,
+        to: DEPOT,
         build: slides::cinema_to_depot,
     },
     LinkDef {
         name: "tram-depot-observatory",
+        from: DEPOT,
+        to: OBSERVATORY,
         build: tram::build,
     },
+    LinkDef {
+        name: "slide-observatory-hall",
+        from: OBSERVATORY,
+        to: HALL,
+        build: under::observatory_to_hall,
+    },
+    LinkDef {
+        name: "slide-hall-hall",
+        from: HALL,
+        to: HALL,
+        build: under::hall_to_hall,
+    },
+    LinkDef {
+        name: "slide-hall-whale",
+        from: HALL,
+        to: WHALE,
+        build: under::hall_to_whale,
+    },
+    LinkDef {
+        name: "slide-whale-hall",
+        from: WHALE,
+        to: HALL,
+        build: under::whale_to_hall,
+    },
+    LinkDef {
+        name: "slide-hall-cistern",
+        from: HALL,
+        to: CISTERN,
+        build: under::hall_to_cistern,
+    },
+    LinkDef {
+        name: "slide-cistern-hall",
+        from: CISTERN,
+        to: HALL,
+        build: under::cistern_to_hall,
+    },
+    LinkDef {
+        name: "slide-hall-deep-end",
+        from: HALL,
+        to: DEEP_END,
+        build: under::hall_to_deep_end,
+    },
+    LinkDef {
+        name: "slide-deep-end-hall",
+        from: DEEP_END,
+        to: HALL,
+        build: under::deep_end_to_hall,
+    },
+    LinkDef {
+        name: "slide-hall-greenhouse",
+        from: HALL,
+        to: GREENHOUSE,
+        build: under::hall_to_greenhouse,
+    },
 ];
+
+/// Registry index of the tram.
+pub const TRAM: usize = 3;
+/// Registry index of the slide that leaves the observatory on the second lap.
+pub const DOWN: usize = 4;
+/// Registry index of the ride from the Landing Hall back to itself: a wrong mouth.
+pub const ROUND: usize = 5;
+/// Registry indices of the rides the hall's right mouths lead to, in the order they are found.
+pub const RIGHT: [usize; 4] = [6, 8, 10, 12];

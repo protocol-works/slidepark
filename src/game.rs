@@ -9,24 +9,35 @@
 //! a moment when both show the same thing: inside a hidden bend of slide tube that is built
 //! into both, or with the tram's door filling the view (see [`crate::links::seam`]).
 
+mod ending;
 mod eye;
 mod frame;
+#[cfg(test)]
+mod ground_tests;
+mod peek;
 mod step;
+#[cfg(test)]
+mod story_tests;
 mod view;
 
+pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
 pub use view::{shot_camera, slot};
 
 use relic::prelude::*;
 
-use crate::hud_state::{HudState, Phase};
-use crate::interact::Play;
-use crate::links::Rider;
+use crate::goggles::{self, Goggles};
+use crate::hud_state::{HudState, Phase, STOP_COUNT};
+use crate::interact::{Play, kit};
+use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, TubeEnd};
+use crate::links::{LINKS, Rider};
 use crate::player::{self, Player};
+use crate::route::Route;
 use crate::title::{Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
+use crate::zones::GREENHOUSE;
 
 /// Seconds a fade from black takes when the game starts.
 const FADE_IN_SECONDS: f32 = 0.7;
@@ -57,6 +68,10 @@ pub enum Mode {
     Enter {
         /// Registry index of the zone being left.
         zone: usize,
+        /// Which of the zone's ways out.
+        exit: usize,
+        /// Registry index of the link it leads to.
+        link: usize,
         /// Seconds since the entry began.
         t: f32,
         /// The player's point of view when the entry began.
@@ -76,6 +91,8 @@ pub enum Mode {
     Ride {
         /// Registry index of the link.
         link: usize,
+        /// Which of the ways out of the zone it leaves was taken.
+        exit: usize,
         /// The ride's state.
         rider: Rider,
     },
@@ -93,6 +110,8 @@ pub enum Mode {
     Alight {
         /// Registry index of the zone arrived in.
         zone: usize,
+        /// Registry index of the link that led here.
+        link: usize,
         /// Seconds since the ride ended.
         t: f32,
         /// The point of view when the ride ended.
@@ -128,6 +147,10 @@ pub struct Game {
     /// Everything that is loaded.
     pub world: World,
     mode: Mode,
+    /// Where the ways out lead now.
+    route: Route,
+    /// The then-and-now goggles.
+    goggles: Goggles,
     player: Player,
     /// Seconds of game time.
     time: f32,
@@ -143,8 +166,21 @@ pub struct Game {
     logo: Option<(usize, Logo)>,
     /// Scratch for `dress`: each scene's things in a tube, and whether to hide them.
     screens: Vec<(Stage, NodeId, bool)>,
+    /// Scratch for `dress`: those of `screens` that are to be hidden, usually none.
+    hiding: Vec<(Stage, NodeId)>,
+    /// Scratch for `dress`: the water in each zone's hidden bends, and whether to show it.
+    pools: Vec<(usize, NodeId, bool)>,
+    /// By zone, the ride that last arrived there.
+    came_by: Vec<Option<usize>>,
     /// Times the point of view has jumped ([`Self::cuts`]).
     cuts: u32,
+    /// How far the end of the second lap has come, and the node the greenhouse reads it from.
+    ending: Ending,
+    cue: Option<NodeId>,
+    /// By zone, what the switch of the goggles is drawn on.
+    tubes: Vec<Option<NodeId>>,
+    /// What riders on their way into a room see of it.
+    peeks: Vec<peek::Peek>,
 }
 
 impl Game {
@@ -152,46 +188,121 @@ impl Game {
     pub fn start_in_zone(mut world: World, zone: usize) -> Option<Self> {
         let spawn = world.zone(zone)?.zone.spawn;
         let play = Play::new(&mut world);
-        Some(Self {
+        let mut game = Self {
             play,
             title: None,
             logo: None,
             screens: Vec::new(),
+            hiding: Vec::new(),
+            pools: Vec::new(),
+            came_by: vec![None; world.zones.len()],
+            cue: Self::cue_in(&world),
+            tubes: Self::tubes_in(&mut world),
+            peeks: peek::Peek::all(&world),
             world,
             mode: Mode::Walk { zone },
+            route: Route::starting(zone >= STOP_COUNT),
+            goggles: Self::goggles_at(zone),
             player: Player::at(spawn),
             time: 0.0,
             fade: 0.0,
             flashlight_on: false,
             frame: 0,
             cuts: 0,
-        })
+            ending: Ending::default(),
+        };
+        game.settle();
+        Some(game)
+    }
+
+    /// Where the greenhouse reads off how far the end has come.
+    fn cue_in(world: &World) -> Option<NodeId> {
+        let scene = &world.zone(GREENHOUSE)?.zone.scene;
+        kit::find(scene, CUE).first().copied()
+    }
+
+    /// Puts what the switch of the goggles is drawn on into every zone, where it is not yet.
+    fn tubes_in(world: &mut World) -> Vec<Option<NodeId>> {
+        (world.zones.iter_mut())
+            .map(|loaded| {
+                let scene = &mut loaded.as_mut()?.zone.scene;
+                let there = kit::find(scene, goggles::SCREEN).first().copied();
+                Some(there.unwrap_or_else(|| scene.add(goggles::screen())))
+            })
+            .collect()
+    }
+
+    /// The goggles of a player who starts in `zone`: the rooms under the hill come after they
+    /// are found.
+    fn goggles_at(zone: usize) -> Goggles {
+        if zone >= STOP_COUNT {
+            Goggles::worn()
+        } else {
+            Goggles::Lost
+        }
     }
 
     /// A game starting at the top of `link`, or `None` when that link is not loaded.
     pub fn start_on_link(mut world: World, link: usize) -> Option<Self> {
+        let beneath = LINKS.get(link)?.from.max(LINKS.get(link)?.to);
         let rider = Rider::new(&world.link(link)?.link.ride);
         let play = Play::new(&mut world);
-        Some(Self {
+        let mut game = Self {
             play,
             title: None,
             logo: None,
             screens: Vec::new(),
+            hiding: Vec::new(),
+            pools: Vec::new(),
+            came_by: vec![None; world.zones.len()],
+            cue: Self::cue_in(&world),
+            tubes: Self::tubes_in(&mut world),
+            peeks: peek::Peek::all(&world),
             world,
-            mode: Mode::Ride { link, rider },
+            mode: Mode::Ride {
+                link,
+                exit: 0,
+                rider,
+            },
+            route: Route::starting(beneath >= STOP_COUNT),
+            goggles: Self::goggles_at(beneath),
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
             fade: 0.0,
             flashlight_on: false,
             frame: 0,
             cuts: 0,
-        })
+            ending: Ending::default(),
+        };
+        game.settle();
+        Some(game)
     }
 
-    /// A game starting two paces in front of the slide mouth of `zone` and already getting
+    /// Puts the game on its second lap with `found` of the hall's right mouths behind the player,
+    /// for looking at it without playing the first.
+    pub fn on_lap_two(mut self, found: u8) -> Self {
+        self.route = Route::lap_two(found);
+        if self.route.home() {
+            // Out of the last slide, where there is nothing left to do but look round.
+            self.goggles = Goggles::worn();
+            if let Mode::Walk { zone } = self.mode
+                && let Some(loaded) = self.world.zone(zone)
+            {
+                self.player = Player::at(loaded.zone.arrival);
+            }
+        }
+        for stop in 0..STOP_COUNT {
+            self.play.finish(stop, &mut self.world);
+        }
+        self.settle();
+        self
+    }
+
+    /// A game starting two paces in front of the mouth `link` leaves by and already getting
     /// in: for looking at a ride without walking to it first.
-    pub fn start_at_exit(world: World, zone: usize) -> Option<Self> {
-        let exit = world.zone(zone)?.zone.exit;
+    pub fn start_at_exit(world: World, link: usize) -> Option<Self> {
+        let zone = LINKS.get(link)?.from;
+        let exit = *world.zone(zone)?.zone.exits.first()?;
         let mut game = Self::start_in_zone(world, zone)?;
         let floor = exit.trigger_center.y - exit.trigger_half.y;
         let feet = exit.mouth - exit.direction * 2.0;
@@ -202,6 +313,8 @@ impl Game {
         game.fade = 1.0;
         game.mode = Mode::Enter {
             zone,
+            exit: 0,
+            link,
             t: 0.0,
             from: Eye::looking(
                 game.player.eye(),
@@ -250,6 +363,11 @@ impl Game {
         self.title.is_some()
     }
 
+    /// Whether the world is seen through the goggles.
+    pub fn goggles_on(&self) -> bool {
+        self.goggles.on()
+    }
+
     /// What the HUD shows.
     pub fn hud(&self) -> &HudState {
         self.play.hud()
@@ -269,6 +387,8 @@ impl Game {
     /// the first loaded zone.
     pub fn restart(&mut self) {
         self.cut();
+        self.came_by.fill(None);
+        self.ending = Ending::default();
         self.play.reset(&mut self.world);
         if let Some((zone, loaded)) = self
             .world
@@ -279,6 +399,8 @@ impl Game {
         {
             self.player = Player::at(loaded.zone.spawn);
             self.mode = Mode::Walk { zone };
+            self.goggles = Self::goggles_at(zone);
+            self.route = Route::starting(zone >= STOP_COUNT);
             self.fade = 0.0;
             // Back to the start moment, if this game has one.
             if let (Some(spot), true) = (loaded.zone.gameplay.title, self.logo.is_some()) {
@@ -286,6 +408,7 @@ impl Game {
                 self.fade = 1.0;
             }
         }
+        self.settle();
     }
 
     /// Ends the game and gives its world back.
@@ -309,6 +432,16 @@ impl Game {
         self.flashlight_on
     }
 
+    /// How far the end of the second lap has come.
+    pub fn ending(&self) -> Ending {
+        self.ending
+    }
+
+    /// Where the ways out lead now.
+    pub fn route(&self) -> Route {
+        self.route
+    }
+
     /// Seconds of game time.
     pub fn time(&self) -> f32 {
         self.time
@@ -317,7 +450,7 @@ impl Game {
     /// Progress of the current ride, `0.0..=1.0`, or `None` when not riding.
     pub fn ride_progress(&self) -> Option<f32> {
         match &self.mode {
-            Mode::Ride { link, rider } => {
+            Mode::Ride { link, rider, .. } => {
                 self.world.link(*link).map(|l| rider.progress(&l.link.rail))
             }
             Mode::Settle { .. } => Some(0.0),
@@ -326,8 +459,9 @@ impl Game {
         }
     }
 
-    fn zone_count(&self) -> usize {
-        self.world.zones.len().max(1)
+    /// The link that the first way out of `zone` leads to now.
+    pub fn way_on(&self, zone: usize) -> Option<usize> {
+        self.route.leads(zone, 0)
     }
 
     /// The tube by which `link` leaves its first zone, if it is joined that way.
@@ -346,6 +480,16 @@ impl Game {
         }
     }
 
+    /// Link space into the first zone of `link`, at its way out `exit`.
+    fn place_out(&self, link: usize, exit: usize) -> Option<Placement> {
+        Some(self.tube_out(link)?.mouths.get(exit)?.place)
+    }
+
+    /// Link space into the second zone of `link`.
+    fn place_in(&self, link: usize) -> Option<Placement> {
+        Some(self.tube_in(link)?.mouths.first()?.place)
+    }
+
     /// The door by which `link` leaves its first zone.
     fn door_out(&self, link: usize) -> Option<DoorEnd> {
         match &self.world.link(link)?.ends.out {
@@ -360,11 +504,6 @@ impl Game {
             End::Door(end) => Some(*end),
             _ => None,
         }
-    }
-
-    /// The link that arrives in `zone`.
-    fn link_into(&self, zone: usize) -> usize {
-        (zone + self.zone_count() - 1) % self.zone_count()
     }
 
     /// The rider's point of view on the rail of `link`, in hill space.
@@ -392,24 +531,23 @@ impl Game {
         ))
     }
 
-    /// Where an entry into the slide of `zone` ends: the point of view, the velocity there
-    /// and the seconds it takes from `from`.
-    fn entry(&self, zone: usize, from: &Eye) -> Option<(Eye, Vec3, f32)> {
-        let loaded = self.world.zone(zone)?;
-        let exit = &loaded.zone.exit;
-        if let (Some(end), Some(link)) = (self.tube_out(zone), self.world.link(zone)) {
-            let rider = Rider::new(&link.link.ride);
-            let eye = self.rider_eye(zone, &rider)?.placed(&end.place);
-            let velocity = end.place.direction(link.link.rail.tangent(0.0)) * rider.speed;
+    /// Where getting into `link` by the way out `exit` of `zone` ends: the point of view, the
+    /// velocity there and the seconds it takes from `from`.
+    fn entry(&self, zone: usize, exit: usize, link: usize, from: &Eye) -> Option<(Eye, Vec3, f32)> {
+        if let (Some(place), Some(loaded)) = (self.place_out(link, exit), self.world.link(link)) {
+            let rider = Rider::new(&loaded.link.ride);
+            let eye = self.rider_eye(link, &rider)?.placed(&place);
+            let velocity = place.direction(loaded.link.rail.tangent(0.0)) * rider.speed;
             let seconds = ((eye.at - from.at).length() / 2.2).clamp(0.9, 1.8);
             return Some((eye, velocity, seconds));
         }
-        if let Some(door) = self.door_out(zone) {
+        if let Some(door) = self.door_out(link) {
             let (at, forward) = door.zone_leaf.stand(player::EYE_HEIGHT, 1.0);
             let eye = Eye::looking(at, forward, Vec3::Y, player::FOV_Y);
             let seconds = ((at - from.at).length() / 1.1).clamp(0.6, 1.6);
             return Some((eye, forward * DOOR_PACE, seconds));
         }
+        let exit = self.world.zone(zone)?.zone.exits.get(exit)?;
         let eye = Eye::looking(
             exit.mouth + exit.direction * 0.4,
             exit.direction,
@@ -419,11 +557,11 @@ impl Game {
         Some((eye, exit.direction * 2.0, 1.2))
     }
 
-    /// Where the player stands after arriving in `zone`: the zone's place of arrival, or a
-    /// few paces in from the door when the ride ends at one.
-    fn arrival(&self, zone: usize) -> Option<crate::zone::Pose> {
-        let pose = self.world.zone(zone)?.zone.arrival;
-        let Some(door) = self.door_in(self.link_into(zone)) else {
+    /// Where the player stands after arriving by `link`: its zone's place of arrival, or a few
+    /// paces in from the door when the ride ends at one.
+    fn arrival(&self, link: usize) -> Option<crate::zone::Pose> {
+        let pose = self.world.zone(LINKS.get(link)?.to)?.zone.arrival;
+        let Some(door) = self.door_in(link) else {
             return Some(pose);
         };
         let (eye, forward) = door.zone_leaf.stand(player::EYE_HEIGHT, -1.0);
@@ -434,17 +572,17 @@ impl Game {
         ))
     }
 
-    /// Where an arrival in `zone` ends and the seconds it takes: standing at the zone's place
+    /// Where an arrival by `link` ends and the seconds it takes: standing at its zone's place
     /// of arrival.
-    fn landing(&self, zone: usize, from: &Eye, velocity: Vec3) -> Option<(Eye, f32)> {
-        let pose = self.arrival(zone)?;
+    fn landing(&self, link: usize, from: &Eye, velocity: Vec3) -> Option<(Eye, f32)> {
+        let pose = self.arrival(link)?;
         let eye = Eye::looking(
             pose.position + Vec3::Y * player::EYE_HEIGHT,
             yaw_forward(pose.yaw),
             Vec3::Y,
             player::FOV_Y,
         );
-        if self.door_in(self.link_into(zone)).is_some() {
+        if self.door_in(link).is_some() {
             return Some((eye, STEP_OUT_SECONDS));
         }
         // Slowing steadily from the speed of the ride to a stand.

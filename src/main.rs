@@ -22,6 +22,7 @@ mod bake;
 mod clock;
 mod files;
 mod game;
+mod goggles;
 mod hud;
 mod hud_state;
 mod input;
@@ -32,7 +33,9 @@ mod player;
 mod puzzle;
 mod quality;
 mod render;
+mod route;
 mod script;
+mod sea;
 mod title;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -54,11 +57,13 @@ slidepark [FLAGS]
 With no mode flag, opens a window: the Relic scene with a HUD written in Rune over it.
 Enter or a click starts the game.
   WASD move   Shift sprint   Space jump   F flashlight   M sound   H puzzle hints
+  V then and now, once the goggles are found
   Esc pause (releases the mouse)
   E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)
   Q   put down     right mouse   throw     F1 render statistics     F5 restart
 A game controller (Xbox layout) works too; A or Start leaves the title.
   left stick walk (click it, or hold LT, to run)   right stick look   Y jump   X flashlight
+  RB then and now
   A   pick up, fit, operate, ride (hold it to turn a valve)   B put down   RT throw
   Start pause (D-pad picks Quit or Resume, A presses it, B resumes)   View render statistics
   D-pad up puzzle hints   D-pad down sound
@@ -68,7 +73,12 @@ Modes
   --shots DIR         render every loaded scene's named shots to DIR
   --seams DIR         ride every link (or just --link NAME) from room to room and write the
                       frames around each change of scene to DIR, with how much they differ
+  --then              with --shots: the zones as the goggles show them
   --hud               with --playthrough: composite the HUD into the screenshots
+  --film              with --playthrough: also write the strips of key frames the scripts ask
+                      for (Step::Film), to check how things move
+  --pace              play the scripted route headlessly, drawing it as the window does, and
+                      print how long the frames of each scene take
   --hud-tour DIR      write one image per HUD element and state to DIR (with --size and --dpr
                       a phone's screen: --size 2532x1170 --dpr 3)
 
@@ -84,7 +94,11 @@ Web build
                       headless
 
 Scope
-  --zone NAME         load only this zone (observatory, greenhouse, cinema, depot)
+  --zone NAME         load only this zone (observatory, greenhouse, cinema, depot, hall,
+                      whale, cistern, deep-end)
+  --lap-two           start on the second lap, once the tram has been round
+  --pick N            start on the second lap with the Landing Hall at its choice 1 to 4,
+                      or with 5 at its end, back from under the hill
   --link NAME         load only this link (see src/links/mod.rs for the names)
 
 Lighting
@@ -114,6 +128,7 @@ Other
 
 enum RunMode {
     Window,
+    Pace,
     Playthrough(PathBuf),
     Shots(PathBuf),
     Seams(PathBuf),
@@ -131,6 +146,9 @@ struct Args {
     size: (u32, u32),
     auto_quit: Option<f32>,
     hud: bool,
+    film: bool,
+    lap_two: Option<u8>,
+    then: bool,
     vsync: bool,
     skip_title: bool,
     mute: bool,
@@ -150,6 +168,9 @@ fn parse_args() -> BuildResult<Option<Args>> {
         size: (1600, 900),
         auto_quit: None,
         hud: false,
+        film: false,
+        lap_two: None,
+        then: false,
         vsync: true,
         skip_title: false,
         mute: false,
@@ -167,7 +188,18 @@ fn parse_args() -> BuildResult<Option<Args>> {
             "--shots" => args.mode = RunMode::Shots(PathBuf::from(value()?)),
             "--seams" => args.mode = RunMode::Seams(PathBuf::from(value()?)),
             "--hud-tour" => args.mode = RunMode::HudTour(PathBuf::from(value()?)),
+            "--pace" => args.mode = RunMode::Pace,
             "--hud" => args.hud = true,
+            "--film" => args.film = true,
+            "--then" => args.then = true,
+            "--lap-two" => args.lap_two = args.lap_two.or(Some(0)),
+            "--pick" => {
+                let pick = value()?.parse::<u8>()?;
+                if !(1..=5).contains(&pick) {
+                    return Err("--pick expects 1 to 5".into());
+                }
+                args.lap_two = Some(pick - 1);
+            }
             "--export-web" => args.mode = RunMode::ExportWeb(PathBuf::from(value()?)),
             "--icons" => args.mode = RunMode::Icons(PathBuf::from(value()?)),
             "--site" => args.mode = RunMode::Site(PathBuf::from(value()?)),
@@ -286,22 +318,37 @@ fn main() -> BuildResult<()> {
         };
         return app::seams::measure(world, &rides, Some(out), args.size, capture).map(|_| ());
     }
-    let world = World::load(&options)?;
+    let world = match (&args.mode, args.zone, args.link) {
+        // Filmed with the rooms at both its ends, as it is in the game: they reach into its scene.
+        (RunMode::Playthrough(_), None, Some(link)) => World::load_ride(&options, link)?,
+        _ => World::load(&options)?,
+    };
     let route = match (args.zone, args.link) {
         (Some(zone), _) => Route::Zone(zone),
         (_, Some(link)) => Route::Link(link),
         _ => Route::Full,
     };
     match args.mode {
-        RunMode::Playthrough(out) if args.hud => {
-            app::hud_capture::playthrough(world, route, &out, args.size, capture_quality)
-        }
-        RunMode::Playthrough(out) => {
-            app::capture::playthrough(world, route, &out, args.size, capture)
-        }
+        RunMode::Playthrough(out) if args.hud => app::hud_capture::playthrough(
+            world,
+            route,
+            &out,
+            args.size,
+            capture_quality,
+            (args.film, args.lap_two),
+        ),
+        RunMode::Playthrough(out) => app::capture::playthrough(
+            world,
+            route,
+            &out,
+            args.size,
+            capture,
+            (args.film, args.lap_two),
+        ),
         RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size, args.dpr),
-        RunMode::Shots(out) => app::capture::shots(world, &out, args.size, capture),
+        RunMode::Shots(out) => app::capture::shots(world, &out, args.size, capture, args.then),
         RunMode::Seams(_) | RunMode::ExportWeb(_) | RunMode::Icons(_) | RunMode::Site(_) => Ok(()),
+        RunMode::Pace => app::pace::pace(world, route, args.size, capture, args.lap_two),
         RunMode::Window => {
             let game = match route {
                 Route::Link(link) => game::Game::start_on_link(world, link),
@@ -309,6 +356,10 @@ fn main() -> BuildResult<()> {
                 Route::Full => game::Game::start_in_zone(world, 0),
             }
             .ok_or("the starting scene is not loaded")?;
+            let game = match args.lap_two {
+                Some(found) => game.on_lap_two(found),
+                None => game,
+            };
             let game = if args.skip_title {
                 game
             } else {

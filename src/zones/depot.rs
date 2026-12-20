@@ -8,6 +8,7 @@
 //! Local axes: `+Y` up, the shed runs along `Z` with the big doors at `-Z` and the arrival end
 //! at `+Z`; the two tracks are at `x = -3.2` and `x = 3.2`.
 
+mod board;
 mod clutter;
 mod cracks;
 mod floor;
@@ -30,6 +31,7 @@ use relic::prelude::*;
 
 use crate::assets::TexKind;
 use crate::assets::detail::{Grain, Surface};
+use crate::interact::things::Stuff;
 use crate::look;
 use crate::script::Step;
 use crate::zone::{BakeSpec, BuildCtx, BuildResult, Exit, Pose, Shot, Zone, blank_scene};
@@ -368,6 +370,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         scene,
         colliders: Vec::new(),
         probe_lit: Vec::new(),
+        overgrowth: Vec::new(),
     };
     floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
@@ -417,6 +420,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         scene,
         colliders,
         probe_lit,
+        overgrowth,
     } = stage;
 
     // Arrival: beside the trough, looking down the shed at the doors.
@@ -433,14 +437,36 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = colliders;
+    let stuff = Stuff::new(ctx, &mut zone.scene);
+    let print = ctx.material(&mut zone.scene, "switchboard", 1.0)?;
     zone.puzzle = Some(puzzle::plan(puzzle::Power {
         iron: mats.iron,
-        brass: mats.brass,
         porcelain: mats.porcelain,
-        red: mats.red,
-        enamel: mats.enamel,
+        print: print.with_rim(0.0).with_roughness(0.5),
         lamps,
+        stuff,
+        overgrowth,
+        as_new: puzzle::AsNew {
+            painted: vec![
+                (mats.floor, 0x9c968a, 0.75),
+                (mats.corrugated, 0xb4bab2, 0.6),
+                (mats.rust, 0x55685c, 0.5),
+                (mats.plaster, 0xdcd2ba, 0.8),
+                (mats.livery_wreck, 0x6f9a86, 0.35),
+            ],
+            cleaned: vec![
+                (mats.brick, 1.5),
+                (mats.brickw, 1.5),
+                (mats.boards, 1.5),
+                (mats.setts, 1.4),
+                (mats.door, 1.5),
+                (mats.joinery, 1.4),
+            ],
+            // The puddles stay: that roof always leaked.
+            gone: vec![mats.marks, mats.leaves, mats.stain, mats.weeds],
+        },
     }));
+    zone.then_gain = 2.2;
 
     // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.
     for k in 0..7 {
@@ -626,7 +652,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(step_foot),
         Step::LookAt(Vec3::new(TRACKS[1] + 0.5, 1.7, platform_z - 2.6)),
         Step::Shot("boarding"),
-        Step::WalkTo(zone.exit.trigger_center),
+        Step::WalkTo(exit.trigger_center),
     ];
     Ok(zone)
 }

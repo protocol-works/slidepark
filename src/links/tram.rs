@@ -294,6 +294,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
                 name: "observatory-against-the-sun",
             },
         ],
+        bore: None,
         carriage: Some(car.node),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

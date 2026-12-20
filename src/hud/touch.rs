@@ -11,6 +11,7 @@ use rune::{El, Shadow, TouchEvent, TouchPhase, Transition, Tx, col, el, text};
 
 use crate::app::shell::Host;
 use crate::app::touch::{STICK_RADIUS, TouchButton};
+use crate::goggles::Viewer;
 use crate::hud::Layout;
 use crate::hud::model::{HudLive, HudModel};
 use crate::hud::theme::{
@@ -25,10 +26,11 @@ const CORNER: f32 = 24.0;
 
 /// Where a button sits: its centre, from the cluster's corner (left and up are negative), and
 /// its diameter, in canvas units. The largest, Use, sits right under the thumb.
-const SPOTS: [(TouchButton, [f32; 2], f32); 5] = [
+const SPOTS: [(TouchButton, [f32; 2], f32); 6] = [
     (TouchButton::Use, [-48.0, -48.0], 96.0),
     (TouchButton::Jump, [-148.0, -34.0], 68.0),
     (TouchButton::Torch, [-40.0, -142.0], 60.0),
+    (TouchButton::Goggles, [-40.0, -216.0], 60.0),
     (TouchButton::Drop, [-128.0, -122.0], 60.0),
     (TouchButton::Throw, [-212.0, -100.0], 60.0),
 ];
@@ -40,6 +42,7 @@ pub const BUTTON_KEYS: [&str; TouchButton::ALL.len()] = [
     "touch-throw",
     "touch-jump",
     "touch-torch",
+    "touch-goggles",
     "touch-pause",
 ];
 
@@ -62,6 +65,7 @@ pub fn shown(button: TouchButton, model: &HudModel) -> bool {
         TouchButton::Use => walking && model.prompt.is_some(),
         TouchButton::Drop | TouchButton::Throw => walking && model.carrying.is_some(),
         TouchButton::Jump => walking,
+        TouchButton::Goggles => walking && model.viewer != Viewer::None,
         TouchButton::Torch | TouchButton::Pause => in_play,
     }
 }
@@ -228,6 +232,8 @@ pub fn controls<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> E
             TouchButton::Throw => ("THROW".to_owned(), false),
             TouchButton::Jump => ("JUMP".to_owned(), false),
             TouchButton::Torch => ("TORCH".to_owned(), false),
+            TouchButton::Goggles if model.viewer == Viewer::Then => ("NOW".to_owned(), false),
+            TouchButton::Goggles => ("THEN".to_owned(), false),
             TouchButton::Pause => continue,
         };
         let letters = if button == TouchButton::Use {
@@ -344,6 +350,7 @@ mod tests {
             available: true,
             reason: "",
             holds: true,
+            wheel: None,
         });
         model.carrying = Some("Fuse");
         assert!(shown(TouchButton::Use, &model) && shown(TouchButton::Throw, &model));

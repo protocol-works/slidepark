@@ -99,6 +99,7 @@ impl Shell {
             TouchButton::Throw if down => self.controls.secondary_button(),
             TouchButton::Jump if down => self.controls.key(GameKey::Jump, true, false),
             TouchButton::Torch if down => self.controls.key(GameKey::Flashlight, true, false),
+            TouchButton::Goggles if down => self.controls.key(GameKey::Goggles, true, false),
             TouchButton::Pause if down && self.in_control() => {
                 self.toggle_pause();
                 rebuild = true;

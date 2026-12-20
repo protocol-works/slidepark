@@ -68,7 +68,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let step = model.custom[3].x;
     let half = model.custom[3].y;
     let steep = model.custom[3].w;
-    let open = model.custom[2].a;
+    // Where the light changes along the way: from `custom[5]` on there is another room overhead.
+    let on = clamp(dot(in.world_pos, model.custom[5].xyz) + model.custom[5].w, 0.0, 1.0);
+    let open = max(model.custom[2].a, smoothstep(0.0, 1.0, dot(in.world_pos, model.custom[9].xyz) + model.custom[9].w));
     let t = scene.time.x;
     let view = normalize(scene.camera_pos.xyz - in.world_pos);
     // How much of the stream one pixel covers decides how fine a ripple may be drawn.
@@ -102,10 +104,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
     // What the water mirrors. In a closed tube: the wall overhead, glowing on its sunward side,
     // and at a glancing angle the bright length of tube ahead. In a flume: the evening sky.
-    let sun = normalize(model.custom[0].xyz);
-    let warm = model.custom[1].rgb;
-    let wall = model.custom[2].rgb;
-    let lit = model.custom[4].rgb;
+    let sun = normalize(mix(model.custom[0].xyz, model.custom[10].xyz, on));
+    let warm = mix(model.custom[1].rgb, model.custom[6].rgb, on);
+    let wall = mix(model.custom[2].rgb, model.custom[7].rgb, on);
+    let lit = mix(model.custom[4].rgb, model.custom[8].rgb, on);
     let toward = max(dot(r, sun), 0.0);
     let side = clamp(dot(normalize(vec3<f32>(r.x, max(r.y, 0.0), r.z) + vec3<f32>(0.0, 1e-3, 0.0)), sun) * 0.5 + 0.5, 0.0, 1.0);
     let glancing = pow(clamp(1.0 - r.y, 0.0, 1.0), 4.0);
@@ -113,6 +115,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let cloud = noise(r.xz / (0.4 + max(r.y, 0.0)) * 1.3 + vec2<f32>(0.3, 0.7));
     let horizon = clamp(1.0 - r.y * 1.45, 0.0, 1.0);
     var sky = mix(vec3<f32>(0.34, 0.33, 0.48), vec3<f32>(1.0, 0.66, 0.40), pow(horizon, 1.35));
+    // At the bottom of the sea there is only the light coming down through it.
+    sky = mix(sky, mix(vec3<f32>(0.16, 0.42, 0.40), vec3<f32>(0.02, 0.10, 0.13), horizon), model.custom[4].w * (1.0 - on));
     sky = sky * (0.82 + 0.3 * smoothstep(0.4, 0.75, cloud));
     sky = mix(sky, warm * 1.05, pow(toward, 2.2) * 0.35);
     // Soft stretched golden glints along the ripples instead of sharp sub-pixel white dots.
@@ -157,9 +161,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     color = mix(color, leaf_color, leaf);
     alpha = mix(alpha, 1.0, leaf);
 
-    // The wet margin: the wall darkened in tongues with a hard edge, and a sheen on it.
-    let reach = model.custom[3].z * (0.6 + 0.45 * noise(vec2<f32>(s * 0.9, 3.3)) + 0.16 * noise(vec2<f32>(s * 6.0, 8.1)) + 0.05 * noise(vec2<f32>(s * 31.0, 1.0)));
-    let wet = smoothstep(reach, reach - 0.01, abs(x));
+    // The wet margin: the wall darkened in tongues, each bank with its own, and a sheen on it. It
+    // ends before the mesh does, which would cut it off along a ruler, and dries out upwards.
+    let shore = s + select(0.0, 43.7, x > 0.0);
+    let tongue = 0.44 + 0.32 * noise(vec2<f32>(shore * 0.9, 3.3)) + 0.13 * noise(vec2<f32>(shore * 6.0, 8.1)) + 0.04 * noise(vec2<f32>(shore * 31.0, 1.0));
+    let reach = model.custom[3].z * tongue + (noise(vec2<f32>(x * 38.0, shore * 30.0)) - 0.5) * 0.02;
+    let wet = smoothstep(reach, reach - 0.045, abs(x)) * mix(0.72, 1.0, smoothstep(reach, reach * 0.45, abs(x)));
     let film = min(env - glint, vec3<f32>(0.55)) * fresnel * 0.3;
     let film_alpha = wet * (0.3 + fresnel * 0.3);
     let out_alpha = mix(film_alpha, alpha, stream);
@@ -205,6 +212,8 @@ pub(super) struct WaterLook {
     pub sun_dir: Vec3,
     /// Sunlight, linear.
     pub warm: [f32; 3],
+    /// Whether what the open stretches mirror is the sea instead of the evening sky.
+    pub sunken: bool,
 }
 
 /// Adds the water along `rail`. `runs` lists stretches `(from, to, wall colour, open)` that
@@ -218,7 +227,9 @@ pub(super) fn add_water(
     let sun = look.sun_dir.normalize_or(Vec3::Y);
     for &(from, to, wall, open) in runs {
         // The light foam stands in: daylight in a flume, the wall's glow in a closed tube.
-        let lit = if open {
+        let lit = if open && look.sunken {
+            [0.5, 0.78, 0.72]
+        } else if open {
             [1.0, 0.9, 0.78]
         } else {
             [
@@ -250,7 +261,7 @@ pub(super) fn add_water(
                         steep,
                     ],
                 )
-                .with_uniform(4, [lit[0], lit[1], lit[2], 0.0])
+                .with_uniform(4, [lit[0], lit[1], lit[2], f32::from(look.sunken)])
                 .with_double_sided(true)
                 .with_depth_write(false)
                 .transparent();

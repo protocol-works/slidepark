@@ -74,18 +74,21 @@ pub enum TouchButton {
     Jump,
     /// The torch.
     Torch,
+    /// The then-and-now goggles, once found.
+    Goggles,
     /// Open the pause panel.
     Pause,
 }
 
 impl TouchButton {
     /// Every button.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Use,
         Self::Drop,
         Self::Throw,
         Self::Jump,
         Self::Torch,
+        Self::Goggles,
         Self::Pause,
     ];
 

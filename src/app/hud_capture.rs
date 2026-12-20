@@ -51,8 +51,11 @@ pub fn playthrough(
     out: &Path,
     size: (u32, u32),
     quality: Quality,
+    (film, lap_two): (bool, Option<u8>),
 ) -> BuildResult<()> {
-    let run = Playthrough::new(world, route)?;
+    let run = Playthrough::new(world, route)?
+        .with_film(film)
+        .on_lap_two(lap_two);
     let shell = Shell::scripted(run, size).with_quality(quality);
     let mut stepper = stepper(shell, size, 1.0)?;
     let mut count = 0;
@@ -61,6 +64,11 @@ pub fn playthrough(
         // The HUD advances every tick; the scene is only drawn for the frames that are kept.
         stepper.state_mut().draw_scene = tick.shot.is_some();
         stepper.step_by(f64::from(TICK))?;
+        if tick.shot.is_none() {
+            // Drawing is what moves the rooms. Springs and splashes step from frame to frame and
+            // would lag behind if only the pictures counted as frames.
+            stepper.state_mut().prepare_frame();
+        }
         if let Some(name) = tick.shot {
             count += 1;
             let path = out.join(format!("{count:02}-{name}.png"));
@@ -221,14 +229,14 @@ fn live(stepper: &mut HeadlessStepper<Shell>, out: &Path) -> BuildResult<()> {
             });
         first
     };
-    let mut shots = vec![("12-live", None)];
+    let mut shots = vec![("16-live", None)];
     if let Some(at) = target {
         shots = [0.32_f32, 0.0, -0.32]
             .iter()
             .enumerate()
             .map(|(i, &offset)| {
                 (
-                    ["12-live-pan-1", "13-live-pan-2", "14-live-pan-3"][i],
+                    ["16-live-pan-1", "17-live-pan-2", "18-live-pan-3"][i],
                     Some((at, offset)),
                 )
             })
@@ -251,14 +259,14 @@ fn live(stepper: &mut HeadlessStepper<Shell>, out: &Path) -> BuildResult<()> {
     for _ in 0..45 {
         stepper.step_by(TOUR_STEP)?;
     }
-    let path = out.join("15-live-stats.png");
+    let path = out.join("19-live-stats.png");
     save(stepper, &path)?;
     println!("{}", path.display());
     stepper.runtime_mut().key(KeyEvent::from(Key::Escape));
     for _ in 0..40 {
         stepper.step_by(TOUR_STEP)?;
     }
-    let path = out.join("16-live-paused.png");
+    let path = out.join("20-live-paused.png");
     save(stepper, &path)?;
     println!("{}", path.display());
     Ok(())

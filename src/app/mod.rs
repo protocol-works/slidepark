@@ -8,6 +8,7 @@ pub mod controls;
 pub mod export;
 pub mod hud_capture;
 pub mod icons;
+pub mod pace;
 pub mod pad;
 pub mod playthrough;
 pub mod seams;
