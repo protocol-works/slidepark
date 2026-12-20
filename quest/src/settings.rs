@@ -25,6 +25,10 @@ pub struct Settings {
     pub apply_vr_scene: bool,
     /// `script`: `1` plays the scripted route by itself, for measuring without a player.
     pub script: bool,
+    /// `lap_two` / `pick`: start on the second lap (`Some(0..=4)` for choices 1..=5).
+    pub lap_two: Option<u8>,
+    /// `then`: `1` starts with the then-and-now goggles worn and settled on `1988`.
+    pub then: bool,
     /// `mute`: `1` starts silent.
     pub mute: bool,
     /// `still`: `1` ignores how the head moves, so that every run draws the same view.
@@ -180,12 +184,28 @@ impl Settings {
             locomotion.comfort_vignette = flag;
         }
 
+        let mut lap_two = if opt_bool("lap_two")?.unwrap_or(false) {
+            Some(0)
+        } else {
+            None
+        };
+        if let Some(pick) = opt_number("pick")? {
+            let pick = pick as u8;
+            if !(1..=5).contains(&pick) {
+                return Err("debug.slidepark.pick expects 1 to 5".into());
+            }
+            lap_two = Some(pick - 1);
+        }
+        let then = opt_bool("then")?.unwrap_or(false);
+
         Ok(Self {
             zone,
             preset,
             vr,
             apply_vr_scene,
             script: opt_bool("script")?.unwrap_or(false),
+            lap_two,
+            then,
             mute: opt_bool("mute")?.unwrap_or(false),
             still: opt_bool("still")?.unwrap_or(false),
             without,

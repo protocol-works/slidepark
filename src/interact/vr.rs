@@ -28,11 +28,40 @@ impl Play {
             .map(|rt| rt.items.as_slice())
     }
 
-    /// Whether item `index` in `zone` is currently loose in the world.
+    /// Whether item `index` in `zone` can be targeted by a VR hand (loose and not flying fast,
+    /// or riding on a carrier such as Phase Two's whale).
     pub fn vr_item_is_loose(&self, zone: usize, index: usize) -> bool {
-        self.vr_items(zone)
-            .and_then(|items| items.get(index))
-            .is_some_and(|s| matches!(s.place, Place::Loose(_)))
+        let Some(rt) = self.zones.get(zone).and_then(Option::as_ref) else {
+            return false;
+        };
+        if rt.flies(index) {
+            return false;
+        }
+        rt.items
+            .get(index)
+            .is_some_and(|s| matches!(s.place, Place::Loose(_) | Place::Riding))
+    }
+
+    /// Why item `index` in `zone` cannot be taken yet by a player whose eyes are at `eye` (for
+    /// example, while riding out of reach under the whale).
+    pub fn vr_item_withheld(
+        &self,
+        zone: usize,
+        world: &World,
+        index: usize,
+        eye: Vec3,
+    ) -> Option<&'static str> {
+        let gameplay = &world.zone(zone)?.zone.gameplay;
+        let rt = self.zones.get(zone)?.as_ref()?;
+        rt.withheld(gameplay, index, eye)
+    }
+
+    /// Whether the then-and-now goggles are currently lying in `zone` waiting to be picked up.
+    pub fn vr_goggles_waiting(&self, zone: usize, world: &World) -> bool {
+        self.signals.waiting()
+            && world
+                .zone(zone)
+                .is_some_and(|loaded| loaded.zone.gameplay.goggles.is_some())
     }
 
     /// Whether puzzle `step` of `zone` is already completed.
@@ -150,6 +179,30 @@ impl Play {
         };
         let step = def.step;
         self.vr_complete_step(zone, world, step)
+    }
+
+    /// Steps `toy` in `zone` to its next state (taps, switches, whistle, hooter, dials) and
+    /// completes any dial combination (`Code`) that has come right.
+    pub fn vr_use_toy(&mut self, zone: usize, world: &mut World, toy: usize) -> bool {
+        let step_to_complete = {
+            let (Some(loaded), Some(runtime)) = (
+                world.zone(zone),
+                self.zones.get_mut(zone).and_then(Option::as_mut),
+            ) else {
+                return false;
+            };
+            let gameplay = &loaded.zone.gameplay;
+            if toy >= gameplay.toys.len() {
+                return false;
+            }
+            runtime.play(gameplay, toy);
+            let puzzle = self.session.puzzle(zone);
+            runtime.cracked(gameplay, |step| puzzle.is_done(step))
+        };
+        if let Some(step) = step_to_complete {
+            self.vr_complete_step(zone, world, step);
+        }
+        true
     }
 
     /// Sets the active VR fixture hold progress (`(fixture_index, 0.0..=1.0)`) for animations

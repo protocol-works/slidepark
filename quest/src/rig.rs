@@ -67,6 +67,7 @@ struct Pressed {
     drop: bool,
     throw: bool,
     flashlight: bool,
+    goggles: bool,
 }
 
 impl Pressed {
@@ -78,6 +79,7 @@ impl Pressed {
             drop: right.buttons.contains(XrButtons::SECONDARY),
             throw: right.squeeze > PRESSED,
             flashlight: left.buttons.contains(XrButtons::PRIMARY),
+            goggles: left.buttons.contains(XrButtons::SECONDARY),
         }
     }
 }
@@ -177,6 +179,7 @@ impl Rig {
             interact: !vr_hands && now.interact && !before.interact,
             interact_held: !vr_hands && now.interact,
             flashlight: !vr_hands && now.flashlight && !before.flashlight,
+            goggles: now.goggles && !before.goggles,
             drop: !vr_hands && now.drop && !before.drop,
             throw: !vr_hands && now.throw && !before.throw,
             ..Input::default()
@@ -281,12 +284,12 @@ mod tests {
     fn a_button_acts_once_per_press() {
         let mut rig = Rig::facing(0.0, Head::default());
         let held = XrActions::new(
-            XrControllerState::inactive(XrHand::Left),
+            XrControllerState::new(XrHand::Left).with_buttons(XrButtons::SECONDARY),
             XrControllerState::new(XrHand::Right).with_trigger(1.0),
         );
         let first = rig.input(Head::default(), &held, 0.0, 0.0);
         let second = rig.input(Head::default(), &held, 0.0, 0.0);
-        assert!(first.interact && first.interact_held);
-        assert!(!second.interact && second.interact_held);
+        assert!(first.interact && first.interact_held && first.goggles);
+        assert!(!second.interact && second.interact_held && !second.goggles);
     }
 }

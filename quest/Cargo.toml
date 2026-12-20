@@ -16,8 +16,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 slidepark = { path = ".." }
 # The same revision as slidepark's own.
-relic = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["xr"] }
-relic-xr = { git = "https://github.com/protocol-works/relic", rev = "270dcb5f4228a7f8d42aa1b347559912b48692f8", features = ["openxr-foveation"] }
+relic = { git = "https://github.com/protocol-works/relic", rev = "0980659b210332407da2d89b9084a6f545e06c41", features = ["xr"] }
+relic-xr = { git = "https://github.com/protocol-works/relic", rev = "0980659b210332407da2d89b9084a6f545e06c41", features = ["openxr-foveation"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6.1", features = ["native-activity"] }
@@ -33,6 +33,12 @@ parley_engine = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753eb
 [lints.rust]
 # One exception, in `src/lib.rs`: Android finds the entry point by its unmangled name.
 unsafe_code = "deny"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

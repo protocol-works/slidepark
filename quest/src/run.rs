@@ -2,7 +2,6 @@
 //! them.
 
 use std::ffi::CString;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,7 +15,7 @@ use relic::render::{
 use relic_xr::{
     OpenXrBackend, XrBackend, XrConfig, XrFrame, XrPerformanceLevel, XrPose, XrReferenceSpace,
 };
-use slidepark::audio::Audio;
+use slidepark::audio::{Audio, Bank};
 use slidepark::bake::BakeQuality;
 use slidepark::files::{Bytes, Files};
 use slidepark::game::Game;
@@ -25,7 +24,7 @@ use slidepark::zone::BuildResult;
 
 use crate::draw::{Canvas, Painter};
 use crate::drs::{DrsGovernor, to_xr_foveation};
-use crate::loading::{LoadProgress, LoadingScreen};
+use crate::loading::LoadingScreen;
 use crate::pack;
 use crate::play::Player;
 use crate::settings::Settings;
@@ -36,15 +35,22 @@ const LONGEST_FRAME: f32 = 0.1;
 /// Seconds between two lines of statistics.
 const REPORT_SECONDS: f32 = 2.0;
 
-type Loaded = Result<(World, Option<Box<Audio>>), String>;
+type DecodedBank = Result<Bank, String>;
+
+/// Incremental main-thread world builder paired with parallel background audio decoding.
+struct LoadingState {
+    builder: Option<Builder>,
+    world: Option<World>,
+    bank_rx: Receiver<DecodedBank>,
+    done_steps: u32,
+    total_steps: u32,
+    first_frame_drawn: bool,
+    screen: LoadingScreen,
+}
 
 /// What the app is doing.
 enum Stage {
-    Loading {
-        rx: Receiver<Loaded>,
-        progress: Arc<LoadProgress>,
-        screen: Box<LoadingScreen>,
-    },
+    Loading(Box<LoadingState>),
     Playing {
         player: Player,
         audio: Option<Box<Audio>>,
@@ -109,44 +115,22 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         ..LoadOptions::default()
     };
     settings.vr.apply_to_load_options(&mut options);
-    let (tx, rx) = mpsc::channel();
-    let progress = Arc::new(LoadProgress::new(10));
-    let worker_progress = Arc::clone(&progress);
-    let vr_cfg = settings.vr;
-    let apply_vr = settings.apply_vr_scene;
-    let without = settings.without.clone();
-    let mute = settings.mute;
-    let loader_files = files.clone();
+    let builder = Builder::new(options, None);
+    let total_steps = (builder.remaining().count() as u32 + 1).max(1);
+    let (bank_tx, bank_rx) = mpsc::channel();
+    let audio_files = files.clone();
     thread::spawn(move || {
-        let build = || -> BuildResult<(World, Option<Box<Audio>>)> {
-            let mut builder = Builder::new(options, None);
-            let parts = builder.remaining().count() as u32;
-            worker_progress.set_total(parts + 2);
-            while builder.step()?.is_some() {
-                worker_progress.advance();
-            }
-            let mut world = builder.finish();
-            if apply_vr {
-                vr_cfg.apply_to_world(&mut world);
-            }
-            trial::leave_out(&mut world, &without);
-            worker_progress.advance();
-            loader_files.evict(|path| !path.starts_with("audio/") && !path.starts_with("vr/"));
-            let audio = Audio::load_and_open(&loader_files, mute)
-                .map_err(|e| eprintln!("slidepark: playing without sound: {e}"))
-                .ok()
-                .map(Box::new);
-            loader_files.evict(|path| !path.starts_with("vr/"));
-            worker_progress.advance();
-            Ok((world, audio))
-        };
-        let _ = tx.send(build().map_err(|e| e.to_string()));
+        let _ = bank_tx.send(Bank::load(&audio_files));
     });
-    let mut stage = Stage::Loading {
-        rx,
-        progress,
-        screen: Box::new(LoadingScreen::new()),
-    };
+    let mut stage = Stage::Loading(Box::new(LoadingState {
+        builder: Some(builder),
+        world: None,
+        bank_rx,
+        done_steps: 0,
+        total_steps,
+        first_frame_drawn: false,
+        screen: LoadingScreen::new(),
+    }));
     let lod_bias = if settings.vr.anisotropy >= 4 {
         settings.vr.texture_lod_bias
     } else {
@@ -182,27 +166,67 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             return Ok(());
         }
         stage = match stage {
-            Stage::Loading {
-                rx,
-                progress,
-                screen,
-            } => match rx.try_recv() {
-                Err(TryRecvError::Empty) => Stage::Loading {
-                    rx,
-                    progress,
-                    screen,
-                },
-                Err(TryRecvError::Disconnected) => {
-                    return Err("world loader thread exited unexpectedly".into());
+            Stage::Loading(mut load) => {
+                if load.first_frame_drawn {
+                    if let Some(mut builder) = load.builder.take() {
+                        if builder.step()?.is_some() {
+                            load.done_steps += 1;
+                            load.builder = Some(builder);
+                        } else {
+                            let mut world = builder.finish();
+                            if settings.apply_vr_scene {
+                                settings.vr.apply_to_world(&mut world);
+                            }
+                            trial::leave_out(&mut world, &settings.without);
+                            files.evict(|path| {
+                                !path.starts_with("audio/") && !path.starts_with("vr/")
+                            });
+                            load.done_steps += 1;
+                            load.world = Some(world);
+                        }
+                    }
+                    if load.world.is_some() {
+                        match load.bank_rx.try_recv() {
+                            Ok(bank_res) => {
+                                let audio = bank_res
+                                    .and_then(|bank| Audio::open(bank, settings.mute))
+                                    .map_err(|e| eprintln!("slidepark: playing without sound: {e}"))
+                                    .ok()
+                                    .map(Box::new);
+                                println!(
+                                    "slidepark: loaded {:.1} s",
+                                    started.elapsed().as_secs_f32()
+                                );
+                                let world = load
+                                    .world
+                                    .take()
+                                    .ok_or("world missing after builder finish")?;
+                                let next = play(world, audio, &files, &settings)?;
+                                files.evict(|_| true);
+                                next
+                            }
+                            Err(TryRecvError::Empty) => Stage::Loading(load),
+                            Err(TryRecvError::Disconnected) => {
+                                println!(
+                                    "slidepark: loaded {:.1} s (audio thread disconnected)",
+                                    started.elapsed().as_secs_f32()
+                                );
+                                let world = load
+                                    .world
+                                    .take()
+                                    .ok_or("world missing after builder finish")?;
+                                let next = play(world, None, &files, &settings)?;
+                                files.evict(|_| true);
+                                next
+                            }
+                        }
+                    } else {
+                        Stage::Loading(load)
+                    }
+                } else {
+                    Stage::Loading(load)
                 }
-                Ok(Err(err)) => return Err(err.into()),
-                Ok(Ok((world, audio))) => {
-                    println!("slidepark: loaded {:.1} s", started.elapsed().as_secs_f32());
-                    let next = play(world, audio, &files, &settings)?;
-                    files.evict(|_| true);
-                    next
-                }
-            },
+            }
             playing => playing,
         };
         let Some(mut frame) = xr.begin_frame()? else {
@@ -212,11 +236,12 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             trial::hold_still(&mut frame.views);
         }
         match &mut stage {
-            Stage::Loading {
-                progress, screen, ..
-            } => {
+            Stage::Loading(load) => {
+                load.first_frame_drawn = true;
                 let dt = (frame.predicted_display_period_nanos as f32 * 1e-9).clamp(1e-3, 0.05);
-                screen.step(dt, &frame.views, progress.fraction());
+                let fraction = (load.done_steps as f32 / load.total_steps as f32).clamp(0.0, 1.0);
+                let screen = &mut load.screen;
+                screen.step(dt, &frame.views, fraction);
                 xr.set_sub_extent(None);
                 let formats = xr.target_formats();
                 let extent = xr.eye_extent();
@@ -284,6 +309,24 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 }
                 let game = player.game_mut();
                 game.prepare_frame();
+                if settings.apply_vr_scene {
+                    match game.stage() {
+                        slidepark::game::Stage::Zone(z) => {
+                            if let Some(loaded) =
+                                game.world.zones.get_mut(z).and_then(Option::as_mut)
+                            {
+                                settings.vr.clamp_frame_lights(&mut loaded.zone.scene);
+                            }
+                        }
+                        slidepark::game::Stage::Link(l) => {
+                            if let Some(loaded) =
+                                game.world.links.get_mut(l).and_then(Option::as_mut)
+                            {
+                                settings.vr.clamp_frame_lights(&mut loaded.link.scene);
+                            }
+                        }
+                    }
+                }
                 if let Some(audio) = audio {
                     audio.update(game);
                 }
@@ -429,9 +472,16 @@ fn play(
     settings: &Settings,
 ) -> BuildResult<Stage> {
     let player = if settings.script {
-        Player::script(world, settings.zone)?
+        Player::script(world, settings.zone, settings.lap_two, settings.then)?
     } else {
-        Player::wearer(world, files, settings.zone, settings.locomotion)?
+        Player::wearer(
+            world,
+            files,
+            settings.zone,
+            settings.lap_two,
+            settings.then,
+            settings.locomotion,
+        )?
     };
     Ok(Stage::Playing { player, audio })
 }

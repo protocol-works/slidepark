@@ -53,11 +53,22 @@ impl Player {
         mut world: World,
         files: &Files,
         zone: Option<usize>,
+        lap_two: Option<u8>,
+        then: bool,
         locomotion: LocomotionConfig,
     ) -> BuildResult<Self> {
         let visuals = VrVisuals::install(&mut world, files);
-        let mut game = Game::start_in_zone(world, zone.unwrap_or(0))
+        let game = Game::start_in_zone(world, zone.unwrap_or(0))
             .ok_or("the starting scene is not loaded")?;
+        let game = match lap_two {
+            Some(found) => game.on_lap_two(found),
+            None => game,
+        };
+        let mut game = if then {
+            game.with_goggles_settled()
+        } else {
+            game
+        };
         game.play_mut().enable_vr_mode();
         let toolbelt = Toolbelt::new(game.player().eye(), game.player().yaw);
         Ok(Self::Wearer(Box::new(WearerState {
@@ -72,9 +83,17 @@ impl Player {
     }
 
     /// The script, through `zone` or the whole park.
-    pub fn script(world: World, zone: Option<usize>) -> BuildResult<Self> {
+    pub fn script(
+        world: World,
+        zone: Option<usize>,
+        lap_two: Option<u8>,
+        then: bool,
+    ) -> BuildResult<Self> {
         let route = zone.map_or(Route::Full, Route::Zone);
-        let run = Playthrough::new(world, route)?;
+        let mut run = Playthrough::new(world, route)?.on_lap_two(lap_two);
+        if then {
+            run.game = run.game.with_goggles_settled();
+        }
         let camera = run
             .game
             .view(1.0)
@@ -114,6 +133,8 @@ impl Player {
                 let (yaw, pitch) = (game.player().yaw, game.player().pitch);
                 let mut input =
                     rig.input_with(dt, head, &frame.actions, yaw, pitch, locomotion.config, true);
+                let button_goggles = input.goggles;
+                input.goggles |= hands.take_goggles_toggle();
                 if !matches!(game.mode(), Mode::Walk { .. }) {
                     // The ride has its own idea of where to look; the head looks for itself.
                     (input.look_yaw, input.look_pitch) = (0.0, 0.0);
@@ -138,6 +159,9 @@ impl Player {
                 let mut stage_origin = origin(game, rig, !walking)?;
                 let mut actions_world = frame.actions.transformed_by(stage_origin);
                 let mut haptics = HapticQueue::default();
+                if button_goggles && walking && game.goggles_found() {
+                    haptics.push(XrHand::Left, 0.34, 0.035, 115.0);
+                }
 
                 let head_local_pos =
                     (frame.views.left.pose.position + frame.views.right.pose.position) * 0.5;

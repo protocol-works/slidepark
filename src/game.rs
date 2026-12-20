@@ -384,6 +384,19 @@ impl Game {
         self.goggles.on()
     }
 
+    /// Whether the player has found the then-and-now goggles.
+    pub fn goggles_found(&self) -> bool {
+        self.goggles.found()
+    }
+
+    /// Starts the game with the then-and-now goggles worn and settled on `1988` (for captures or
+    /// VR inspection).
+    pub fn with_goggles_settled(mut self) -> Self {
+        self.goggles = Goggles::settled();
+        self.settle();
+        self
+    }
+
     /// What the HUD shows.
     pub fn hud(&self) -> &HudState {
         self.play.hud()

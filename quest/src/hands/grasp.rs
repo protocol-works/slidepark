@@ -6,6 +6,8 @@
 //! hand, `-Y` = palm hollow, `-X` = thumb side / world-up at natural Touch grip orientation)
 //! and mirrored symmetrically for the left hand via [`GraspPose::for_hand`].
 
+mod under;
+
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
@@ -275,7 +277,7 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
             },
         },
         "flashlight" => flashlight_grasp_pose(),
-        _ => fallback_grasp_pose(),
+        other => under::grasp_pose_under(other).unwrap_or_else(fallback_grasp_pose),
     }
 }
 
@@ -300,7 +302,7 @@ fn fallback_grasp_pose() -> GraspPose {
 mod tests {
     use super::*;
 
-    const ALL_ITEMS: [&str; 10] = [
+    const ALL_ITEMS: &[&str] = &[
         "handwheel",
         "star atlas",
         "tin mug",
@@ -311,12 +313,48 @@ mod tests {
         "fuse",
         "oil can",
         "flashlight",
+        "beach ball",
+        "rubber ring",
+        "lifebuoy",
+        "rubber duck",
+        "bucket",
+        "kickboard",
+        "chair",
+        "bottle",
+        "foam mat",
+        "mop bucket",
+        "length of pipe",
+        "paint tin",
+        "hammer",
+        "trowel",
+        "plane",
+        "brush",
+        "level",
+        "hard hat",
+        "foam block",
+        "offcut",
+        "cone",
+        "iron weight",
+        "brick",
+        "diving brick",
+        "net floats",
+        "decoy",
+        "coil of rope",
+        "lantern",
+        "pull buoy",
+        "torpedo buoy",
+        "flipper",
+        "dive ring",
+        "dive stick",
+        "water polo ball",
+        "playball",
+        "wheel of the sluice",
     ];
 
     #[test]
     fn every_park_item_has_a_bespoke_grasp_pose() {
         let fallback = fallback_grasp_pose();
-        for name in ALL_ITEMS {
+        for &name in ALL_ITEMS {
             let pose = grasp_pose_for(name);
             assert_ne!(pose, fallback, "item '{name}' fell back to generic grasp");
             assert!(pose.item_rot.is_normalized(), "item '{name}' rot not normalized");
@@ -325,11 +363,34 @@ mod tests {
                 "item '{name}' hand_offset_rot not normalized"
             );
         }
+
+        let root_assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        for zone_idx in 0..slidepark::zones::ZONES.len() {
+            let world = slidepark::world::World::load(&slidepark::world::LoadOptions {
+                quality: slidepark::bake::BakeQuality::Off,
+                cache_dir: std::env::temp_dir().join("slidepark-grasp-test"),
+                only_zone: Some(zone_idx),
+                max_texels: Some(64 * 64),
+                files: slidepark::files::Files::disk(&root_assets),
+                ..Default::default()
+            })
+            .expect("zone builds");
+            for loaded in world.zones.iter().flatten() {
+                for item in &loaded.zone.gameplay.items {
+                    let pose = grasp_pose_for(item.name);
+                    assert_ne!(
+                        pose, fallback,
+                        "zone '{}' item '{}' fell back to generic grasp",
+                        loaded.name, item.name
+                    );
+                }
+            }
+        }
     }
 
     #[test]
     fn left_right_mirroring_is_symmetric_and_normalized() {
-        for name in ALL_ITEMS {
+        for &name in ALL_ITEMS {
             let r = grasp_pose_for(name).for_hand(XrHand::Right);
             let l = grasp_pose_for(name).for_hand(XrHand::Left);
             assert!((r.item_pos.x + l.item_pos.x).abs() < 1e-6);

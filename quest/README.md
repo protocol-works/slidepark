@@ -22,8 +22,12 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 | `transcode_astc.py` | Parallel, cached ASTC KTX2 texture transcoder (`cache/quest-astc/`) |
 | `examples/stereo.rs` | Headless desktop side-by-side stereo PNG capture for any `VrPreset` |
 
-Controls: left stick walks (press to run), right stick snap-turns 30°, right trigger uses, right
-grip throws, A jumps, B drops, X toggles the torch.
+Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
+`turn=smooth`), either gloved hand grabs loose items, turns valves, operates switches/dials/toys,
+and unhooks the chest-holstered brass flashlight (pull trigger while holding the torch to switch
+its beam), A jumps, and once the Then-and-Now Goggles are found on the second lap, raising either
+empty gloved hand to your temple/brow and clicking Grip/Trigger (or pressing Left Y) switches
+between today and August 1988.
 
 The headset must have developer mode enabled for the signed-in account.
 
@@ -33,21 +37,25 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
 `adb shell setprop debug.slidepark.<name> <value>`):
 
 - `preset=crisp|performance|balanced|fidelity|raw` (default **`crisp`**):
-  - `crisp` *(Fidelity default on Quest 3)*: `scale=0.65` (`1092×1144`/eye), **4× hardware MSAA**,
-    `refresh=72`, `space_warp=1` (`36→72 Hz` AppSW), `aniso=8`, Direct AgX tone mapping,
-    `SHADER_F16`, `1024²/512²` ASTC, glossy puddle fallbacks, env-only water (no planar reflection
-    or caustics), 1-cascade `1024²` low-PCF shadows, 1-sheet sunbeam, `foliage_density=0.55`.
-  - `performance` *(Smooth / Quest 3S & 80 Hz target)*: `scale=0.65`, `msaa=1` + single-pass
-    `VK_KHR_multiview`, `refresh=80`, `space_warp=1` (`40→80 Hz` AppSW), `aniso=8`, Direct AgX +
-    `SHADER_F16`, `1024²/512²` ASTC.
+  - `crisp` *(Default on Quest 3)*: `scale=1.00` (`1680×1760`/eye full native) + `ffr=high`
+    (`XR_FB_foveation_vulkan`), `msaa=1` + single-pass `VK_KHR_multiview`, `refresh=90`,
+    `space_warp=1` (`45→90 Hz` AppSW), `aniso=8`, `lod_bias=-0.5`, Direct AgX tone mapping,
+    `SHADER_F16`, `1024²/512²` ASTC, backlit foliage translucency, sunbeams, dust motes, glossy
+    puddle fallbacks, env-only water, 1-cascade `2048²` medium-PCF shadows.
+  - `performance` *(Quest 3S & extra headroom)*: `scale=0.65`, `ffr=medium`, `drs=1`, `msaa=1` +
+    single-pass `VK_KHR_multiview`, `refresh=80`, `space_warp=1` (`40→80 Hz` AppSW), `aniso=8`,
+    Direct AgX + `SHADER_F16`, `1024²/512²` ASTC.
   - `balanced`: `scale=0.75`, `Graded(Low)` HDR composite, `csm=2`, `shadow_atlas=2048`.
   - `fidelity`: `scale=0.85`, `msaa=4`, keeps detail/translucency/coats.
   - `raw`: unmodified desktop scene for A/B benchmarking.
-- Individual overrides: `zone=observatory|greenhouse|cinema|depot`, `scale=`, `msaa=1|4`,
-  `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
+- Individual overrides:
+  `zone=observatory|greenhouse|cinema|depot|hall|whale|cistern|deep-end`, `lap_two=0|1`,
+  `pick=1..5`, `then=0|1`, `scale=`, `msaa=1|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
+  `lod_bias=-2..2`, `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
   `finish=direct|low|balanced|high`, `prepass=0|1`, `mirrors=full|glossy|off`,
   `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=1024|2048|4096`,
-  `sunbeam=0..3`, `foliage=0.25..1.0`, `foliage_shadows=0|1`, `dust=0..1`, `script=0|1`,
+  `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
+  `dust=0..1`, `turn=snap|smooth`, `move=smooth|teleport`, `comfort=0|1`, `script=0|1`,
   `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`.
 
 ## ASTC KTX2 Texture Pipeline

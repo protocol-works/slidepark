@@ -33,6 +33,7 @@ pub(super) fn activate_target(
     button: GrabButton,
     is_distance: bool,
     grip: Pose3,
+    head_eye: Vec3,
     zone: usize,
     game: &mut Game,
     toolbelt: &mut Toolbelt,
@@ -58,6 +59,14 @@ pub(super) fn activate_target(
             }
         }
         VrTarget::Item(item) => {
+            if let Some(why) = game
+                .play()
+                .vr_item_withheld(zone, &game.world, item, head_eye)
+            {
+                game.play_mut().hud_mut().push_toast(why);
+                haptics.push(hand, 0.18, 0.05, 60.0);
+                return HandState::Empty;
+            }
             let Some(pickup_from) = game.play_mut().vr_pick_up(zone, item) else {
                 return HandState::Empty;
             };
@@ -115,9 +124,21 @@ pub(super) fn activate_target(
                 }
             }
         }
-        VrTarget::Exit => {
+        VrTarget::Toy(toy) => {
+            let (play, world) = game.split_mut();
+            if play.vr_use_toy(zone, world, toy) {
+                haptics.push(hand, 0.36, 0.035, 125.0);
+            }
+            HandState::Empty
+        }
+        VrTarget::Goggles => {
+            game.play_mut().vr_request_find_goggles();
+            haptics.push(hand, 0.55, 0.06, 95.0);
+            HandState::Empty
+        }
+        VrTarget::Exit(exit) => {
             if game.play().vr_can_ride(zone, &game.world) {
-                game.play_mut().vr_request_exit();
+                game.play_mut().vr_request_exit(exit);
                 haptics.push(hand, 0.5, 0.06, 90.0);
             } else if let Some(locked) = game
                 .world
@@ -176,12 +197,29 @@ pub(super) fn find_hover(
             best_prox = (d, Some(VrTarget::Fixture(idx)));
         }
     }
-    let exit = loaded.zone.exit;
-    if play.vr_can_ride(zone, &game.world)
-        && grip.position.distance(exit.mouth) <= exit.interact_radius * 0.75
-        && best_prox.1.is_none()
+    for (idx, toy) in gameplay.toys.iter().enumerate() {
+        let r = toy.radius + PROXIMITY_RADIUS;
+        let d = grip.position.distance(toy.focus);
+        if d <= r && d < best_prox.0 {
+            best_prox = (d, Some(VrTarget::Toy(idx)));
+        }
+    }
+    if play.vr_goggles_waiting(zone, &game.world)
+        && let Some(found) = &gameplay.goggles
     {
-        best_prox = (0.5, Some(VrTarget::Exit));
+        let r = found.radius + PROXIMITY_RADIUS;
+        let d = grip.position.distance(found.focus);
+        if d <= r && d < best_prox.0 {
+            best_prox = (d, Some(VrTarget::Goggles));
+        }
+    }
+    if play.vr_can_ride(zone, &game.world) && best_prox.1.is_none() {
+        for (idx, exit) in loaded.zone.exits.iter().enumerate() {
+            let d = grip.position.distance(exit.mouth);
+            if d <= exit.interact_radius * 0.75 && d < best_prox.0 {
+                best_prox = (d, Some(VrTarget::Exit(idx)));
+            }
+        }
     }
     if let Some(target) = best_prox.1 {
         return HandState::HoverProximity { target };
@@ -215,6 +253,22 @@ pub(super) fn find_hover(
                 fixture.radius + DISTANCE_CONE_PADDING,
             );
         }
+    }
+    for (idx, toy) in gameplay.toys.iter().enumerate() {
+        consider_ray(
+            VrTarget::Toy(idx),
+            toy.focus,
+            toy.radius + DISTANCE_CONE_PADDING,
+        );
+    }
+    if play.vr_goggles_waiting(zone, &game.world)
+        && let Some(found) = &gameplay.goggles
+    {
+        consider_ray(
+            VrTarget::Goggles,
+            found.focus,
+            found.radius + DISTANCE_CONE_PADDING,
+        );
     }
     if let Some(target) = best_dist.1 {
         HandState::HoverDistance {

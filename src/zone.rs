@@ -438,7 +438,7 @@ pub struct Visit {
 /// Called once per rendered frame with the scene and the game time in seconds. It must not
 /// allocate per frame or touch files, and it must depend on the time only, so the scripted
 /// playthrough stays reproducible.
-pub type Animator = Box<dyn FnMut(&mut Scene, f32) + Send>;
+pub type Animator = Box<dyn FnMut(&mut Scene, f32)>;
 
 /// One building, as returned by its `build` function.
 pub struct Zone {

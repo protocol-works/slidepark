@@ -39,6 +39,18 @@ FMT_COLOR = (166, "6x6", "-cs", 1024 * 1024)
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
+# Source images whose decoded RGBA8 pixels are sampled or dyed on the CPU during zone/link builds.
+CPU_READ_PATHS = {
+    "cinema/film_atlas.jpg",
+    "greenhouse/sky.jpg",
+    "links/hill_sky.jpg",
+    "cistern/brick_albedo.jpg",
+    "hall/trough_albedo.jpg",
+    "hall/casing_albedo.jpg",
+    "hall/ceiling_albedo.jpg",
+    "hall/ceilingthen_albedo.jpg",
+}
+
 
 def find_astcenc() -> str:
     env = os.environ.get("ASTCENC")
@@ -59,7 +71,7 @@ def find_astcenc() -> str:
 def classify(path: str):
     """Returns `(vk_format, block_str, astc_mode, max_texels)` or `None` if ineligible."""
     lower = path.lower()
-    if lower.startswith("bake/"):
+    if lower.startswith("bake/") or lower in CPU_READ_PATHS or lower.startswith("links/veg_"):
         return None
     p = Path(lower)
     if p.suffix not in IMAGE_EXTS:

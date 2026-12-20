@@ -3,6 +3,7 @@
 //! operation (instant and hold-to-turn), waist toolbelt flashlight, and Touch Plus haptic cues.
 
 pub mod grasp;
+mod motion;
 mod target;
 
 use relic::prelude::*;
@@ -14,27 +15,36 @@ use crate::toolbelt::Toolbelt;
 use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 pub use grasp::{FingerPose, GraspPose, HandVisualBlend};
 use grasp::ease_out_cubic;
+pub use motion::{HapticPulse, HapticQueue};
+use motion::PoseRing;
 use target::{SOCKET_SNAP_MARGIN, activate_target, find_hover, find_matching_socket, pose_of};
 
-/// Maximum physical throw speed (m/s).
-const MAX_THROW_SPEED: f32 = 7.5;
 /// Seconds for the glove offset & finger pose to relax smoothly back to live tracking on release.
 const RELEASE_BLEND_SECONDS: f32 = 0.12;
 /// Analog press / release thresholds (with hysteresis).
 const PRESS_ON: f32 = 0.62;
 const PRESS_OFF: f32 = 0.42;
 
+/// Maximum distance from eye centre (metres) for the temple/brow goggles-toggle gesture.
+const TEMPLE_GESTURE_RADIUS: f32 = 0.24;
+/// Minimum vertical offset relative to eye centre (metres) for the temple/brow gesture.
+const TEMPLE_MIN_DY: f32 = -0.12;
+
 /// What a VR hand can target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VrTarget {
-    /// A loose carryable item in the current zone.
+    /// A loose (or carrier-riding) carryable item in the current zone.
     Item(usize),
     /// A fixture to press or hold-operate (valve, sluice lever, hoist lever, knife switch).
     Fixture(usize),
-    /// The waist toolbelt flashlight.
+    /// A multi-state world toy (light switch, tap, lifeguard whistle, site hooter, dial).
+    Toy(usize),
+    /// The then-and-now goggles waiting on the Observatory desk at the start of Lap 2.
+    Goggles,
+    /// The chest-holstered flashlight.
     Flashlight,
-    /// The zone's unlocked exit (slide mouth / tram doorway).
-    Exit,
+    /// One of the zone's unlocked exits (slide mouth / tram doorway), by index in `Zone::exits`.
+    Exit(usize),
 }
 
 /// Which controller button initiated a hold so releasing that same button lets go.
@@ -111,91 +121,6 @@ pub enum HandState {
     },
 }
 
-/// A Touch Plus haptic pulse emitted by the interaction step.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HapticPulse {
-    /// Target controller hand.
-    pub hand: XrHand,
-    /// Strength in `0.0..=1.0`.
-    pub amplitude: f32,
-    /// Duration in seconds.
-    pub duration: f32,
-    /// LRA frequency in Hz (`~180` crisp hover tick, `~80` deeper grab/snap thump).
-    pub frequency_hz: f32,
-}
-
-/// Stack-allocated queue of haptic pulses emitted in one frame (zero heap allocations).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct HapticQueue {
-    items: [Option<HapticPulse>; 6],
-    len: usize,
-}
-
-impl HapticQueue {
-    /// Appends a pulse if space remains.
-    pub fn push(&mut self, hand: XrHand, amplitude: f32, duration: f32, frequency_hz: f32) {
-        if self.len < self.items.len() {
-            self.items[self.len] = Some(HapticPulse {
-                hand,
-                amplitude,
-                duration,
-                frequency_hz,
-            });
-            self.len += 1;
-        }
-    }
-
-    /// Iterates over queued pulses.
-    pub fn iter(&self) -> impl Iterator<Item = HapticPulse> + '_ {
-        self.items[..self.len].iter().copied().flatten()
-    }
-}
-
-/// Fixed 6-frame world-space pose ring buffer for smooth physical throw velocities.
-#[derive(Clone, Copy, Debug, Default)]
-struct PoseRing {
-    samples: [Option<(Pose3, f32)>; 6],
-    cursor: usize,
-}
-
-impl PoseRing {
-    fn record(&mut self, pose: Pose3, dt: f32) {
-        self.samples[self.cursor] = Some((pose, dt.max(1e-4)));
-        self.cursor = (self.cursor + 1) % self.samples.len();
-    }
-
-    fn velocity(&self) -> (Vec3, Vec3) {
-        let mut total_dt = 0.0_f32;
-        let mut oldest: Option<Pose3> = None;
-        let mut newest: Option<Pose3> = None;
-        for step in 0..self.samples.len() {
-            let idx = (self.cursor + step) % self.samples.len();
-            if let Some((pose, dt)) = self.samples[idx] {
-                if oldest.is_none() {
-                    oldest = Some(pose);
-                } else {
-                    total_dt += dt;
-                }
-                newest = Some(pose);
-            }
-        }
-        let (Some(a), Some(b)) = (oldest, newest) else {
-            return (Vec3::ZERO, Vec3::ZERO);
-        };
-        if total_dt < 1e-3 {
-            return (Vec3::ZERO, Vec3::ZERO);
-        }
-        let linear = ((b.position - a.position) / total_dt).clamp_length_max(MAX_THROW_SPEED);
-        let dq = (b.rotation * a.rotation.conjugate()).normalize();
-        let (axis, mut angle) = dq.to_axis_angle();
-        if angle > std::f32::consts::PI {
-            angle -= std::f32::consts::TAU;
-        }
-        let angular = (axis * (angle / total_dt)).clamp_length_max(12.0);
-        (linear, angular)
-    }
-}
-
 /// Release fade-out state so the glove smoothly relaxes back to live controller tracking.
 #[derive(Clone, Copy, Debug)]
 struct ReleaseBlend {
@@ -212,6 +137,7 @@ struct HandSlot {
     state: HandState,
     grip_down: bool,
     trigger_down: bool,
+    in_temple_zone: bool,
     ring: PoseRing,
     release_blend: Option<ReleaseBlend>,
 }
@@ -321,6 +247,8 @@ pub struct ValveProgress {
 pub struct VrHands {
     left: HandSlot,
     right: HandSlot,
+    /// Pending temple/brow gesture toggle for the then-and-now goggles.
+    goggles_toggle_requested: bool,
     /// Reusable buffer for outlined nodes (zero per-frame allocations).
     highlights: Vec<NodeId>,
 }
@@ -330,6 +258,7 @@ impl Default for VrHands {
         Self {
             left: HandSlot::default(),
             right: HandSlot::default(),
+            goggles_toggle_requested: false,
             highlights: Vec::with_capacity(8),
         }
     }
@@ -347,6 +276,11 @@ impl VrHands {
     /// Current smoothly blended visual glove offset and finger curl target for `hand`.
     pub fn visual_blend(&self, hand: XrHand) -> HandVisualBlend {
         self.slot(hand).visual_blend()
+    }
+
+    /// Consumes a pending temple/brow gesture request to toggle the then-and-now goggles.
+    pub fn take_goggles_toggle(&mut self) -> bool {
+        std::mem::take(&mut self.goggles_toggle_requested)
     }
 
     /// Releases any held items (returning them to physics) and docks the flashlight. Call when
@@ -662,6 +596,31 @@ impl VrHands {
                 }
             }
             HandState::Empty | HandState::HoverProximity { .. } | HandState::HoverDistance { .. } => {
+                let action_btn = if grip_pressed {
+                    Some(GrabButton::Grip)
+                } else if trig_pressed {
+                    Some(GrabButton::Trigger)
+                } else {
+                    None
+                };
+
+                // Physical VR Goggles gesture: once the then-and-now goggles are worn, raising an
+                // empty gloved hand to either temple/brow gives a subtle tactile frame-touch cue
+                // and clicking Grip/Trigger pulls the 1988 goggles down or flips them back up.
+                let at_temple = game.goggles_found() && is_at_temple(grip.position, head_eye);
+                let was_at_temple = std::mem::replace(&mut self.slot_mut(hand).in_temple_zone, at_temple);
+                if at_temple {
+                    if !was_at_temple {
+                        haptics.push(hand, 0.10, 0.015, 200.0);
+                    }
+                    if action_btn.is_some() {
+                        self.goggles_toggle_requested = true;
+                        haptics.push(hand, 0.48, 0.045, 105.0);
+                    }
+                    self.slot_mut(hand).state = HandState::Empty;
+                    return;
+                }
+
                 let prev_target = match state {
                     HandState::HoverProximity { target }
                     | HandState::HoverDistance { target, .. } => Some(target),
@@ -677,14 +636,6 @@ impl VrHands {
                     haptics.push(hand, 0.14, 0.018, 180.0);
                 }
 
-                let action_btn = if grip_pressed {
-                    Some(GrabButton::Grip)
-                } else if trig_pressed {
-                    Some(GrabButton::Trigger)
-                } else {
-                    None
-                };
-
                 if let (Some(button), Some(target)) = (action_btn, next_target) {
                     let is_distance = matches!(next_hover, HandState::HoverDistance { .. });
                     let new_state = activate_target(
@@ -693,6 +644,7 @@ impl VrHands {
                         button,
                         is_distance,
                         grip,
+                        head_eye,
                         zone,
                         game,
                         toolbelt,
@@ -725,7 +677,17 @@ impl VrHands {
                                 self.highlights.extend_from_slice(&def.parts);
                             }
                         }
-                        VrTarget::Flashlight | VrTarget::Exit => {}
+                        VrTarget::Toy(t) => {
+                            if let Some(def) = gameplay.toys.get(t) {
+                                self.highlights.extend_from_slice(&def.parts);
+                            }
+                        }
+                        VrTarget::Goggles => {
+                            if let Some(found) = &gameplay.goggles {
+                                self.highlights.extend_from_slice(&found.parts);
+                            }
+                        }
+                        VrTarget::Flashlight | VrTarget::Exit(_) => {}
                     },
                     HandState::OperatingFixture {
                         fixture,
@@ -745,6 +707,12 @@ impl VrHands {
         game.play_mut().vr_set_holding_fixture(holding);
         game.play_mut().vr_set_highlights(&self.highlights);
     }
+}
+
+/// Returns `true` when `grip_pos` is raised beside the player's temple or brow (`head_eye`).
+fn is_at_temple(grip_pos: Vec3, head_eye: Vec3) -> bool {
+    grip_pos.y >= head_eye.y + TEMPLE_MIN_DY
+        && grip_pos.distance(head_eye) <= TEMPLE_GESTURE_RADIUS
 }
 
 /// Computes the world-space pose of an object seated in `hand`'s gloved palm at blend factor `k`.
@@ -776,5 +744,16 @@ mod tests {
         let (lin, ang) = ring.velocity();
         assert!((lin.z + 3.0).abs() < 0.05, "expected -3 m/s, got {lin:?}");
         assert!(ang.length() < 1e-3);
+    }
+
+    #[test]
+    fn temple_gesture_zone_detects_hand_near_brow_and_rejects_chest_or_reach() {
+        let eye = Vec3::new(0.0, 1.65, 0.0);
+        assert!(is_at_temple(Vec3::new(0.14, 1.64, -0.04), eye));
+        assert!(is_at_temple(Vec3::new(-0.14, 1.60, -0.04), eye));
+        // Chest flashlight holster (-0.25 m Y) must never collide with the temple gesture.
+        assert!(!is_at_temple(Vec3::new(-0.14, 1.40, -0.17), eye));
+        // Outstretched hand (> 0.24 m) must never trigger the temple gesture.
+        assert!(!is_at_temple(Vec3::new(0.0, 1.65, -0.35), eye));
     }
 }

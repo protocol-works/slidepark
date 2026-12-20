@@ -278,9 +278,17 @@ impl Assets {
         let mut material = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.8)
             .with_albedo_map(register(scene, &albedo))
             .with_uv_scale(tile, tile);
+        let mut surface = surface;
         if let Some(normal) = self.normal_for(dir, name, 2.5)? {
             let normal = if surface.wants_height() {
-                self.with_height(dir, name, normal)?
+                if normal.compressed().is_some() {
+                    // Block-compressed KTX2 normal maps have no CPU RGBA8 buffer to pack height
+                    // into, and mobile VR disables parallax relief.
+                    surface = surface.with_relief(0.0);
+                    normal
+                } else {
+                    self.with_height(dir, name, normal)?
+                }
             } else {
                 normal
             };

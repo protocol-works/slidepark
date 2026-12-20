@@ -28,6 +28,19 @@ impl VrConfig {
         self.apply_foliage_and_props(scene);
     }
 
+    /// Clamps directional-light shadow cascades and shadow casting on `scene` before rendering a
+    /// frame, so per-frame animation hooks that swap `scene.directional_light` (such as Deep End's
+    /// `1988` toggle) cannot exceed the VR shadow budget.
+    pub fn clamp_frame_lights(&self, scene: &mut Scene) {
+        if !self.shadows {
+            scene.directional_light.cast_shadow = false;
+        }
+        let max_cascades = self.max_csm_cascades.clamp(1, 4);
+        if scene.directional_light.csm_cascades > max_cascades {
+            scene.directional_light.csm_cascades = max_cascades;
+        }
+    }
+
     fn apply_materials(&self, scene: &mut Scene) {
         let nodes: Vec<NodeId> = scene
             .meshes()
@@ -239,8 +252,9 @@ impl VrConfig {
             for node in decals {
                 scene.set_visible(node, false);
             }
-            // Single-side double-sided alpha-blended glass (Greenhouse `glass-clear`, Depot
-            // `tram_glass` / `pane_dirty`) to halve transparent overdraw in Performance tier.
+            // Single-side double-sided alpha-blended window glass (Greenhouse `glass-clear`, Depot
+            // `tram_glass` / `pane_dirty`) to halve transparent overdraw without touching curtains,
+            // banners, or 1988 room overlays.
             let alpha_glass: Vec<NodeId> = scene
                 .meshes()
                 .iter()
@@ -248,6 +262,10 @@ impl VrConfig {
                     m.material.blend_mode == BlendMode::Alpha
                         && m.material.double_sided
                         && m.material.alpha_cutoff == 0.0
+                        && scene.graph().node(m.node).is_some_and(|n| {
+                            let lower = n.name.to_ascii_lowercase();
+                            lower.contains("glass") || lower.contains("pane")
+                        })
                 })
                 .map(|m| m.node)
                 .collect();

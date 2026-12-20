@@ -21,8 +21,10 @@ pub enum VrPreset {
     /// Smooth / Quest 3S & 80 Hz target: `0.65` scale, 1× MSAA + single-pass `VK_KHR_multiview`,
     /// `40→80 Hz` AppSW, `aniso=8`, Direct AgX + `SHADER_F16`, glossy puddles, env-only water.
     Quest3Performance,
-    /// Fidelity default on Quest 3: `0.65` scale (`1092×1144`/eye), **4× hardware MSAA**,
-    /// `36→72 Hz` AppSW, `aniso=8`, Direct AgX + `SHADER_F16`, glossy puddles, env-only water.
+    /// Default Quest 3 profile: `1.00` native scale (`1680×1760`/eye) + `FFR High`, 1× MSAA +
+    /// single-pass `VK_KHR_multiview`, `45→90 Hz` AppSW, `aniso=8` (`lod_bias=-0.5`), Direct AgX +
+    /// `SHADER_F16`, backlit foliage translucency, sunbeams, dust motes, glossy puddles, and
+    /// env-only water.
     Quest3Crisp,
     /// Balanced Quest 3 profile: 2× MSAA, graded AgX output, 2-cascade shadows, decals kept,
     /// lean shaders and glossy puddle fallbacks.
@@ -114,7 +116,7 @@ impl VrPreset {
                 foveation: VrFoveation::High,
                 drs: false,
                 finish: VrFinish::Direct,
-                refresh_rate: Some(72.0),
+                refresh_rate: Some(90.0),
                 max_texels: Some(1024 * 1024),
                 data_max_texels: Some(MOBILE_TEXELS),
                 anisotropy: 8,
