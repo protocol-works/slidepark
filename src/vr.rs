@@ -135,7 +135,7 @@ impl VrPreset {
                 water: WaterMode::EnvOnly,
                 shadows: true,
                 shadow_quality: VrShadowQuality::Low,
-                shadow_atlas_size: 1024,
+                shadow_atlas_size: 512,
                 max_csm_cascades: 1,
                 cull_specular_only_lamps: true,
                 sunbeam_sheets: 1,
@@ -399,7 +399,7 @@ pub struct VrConfig {
     pub shadows: bool,
     /// Shadow-map PCF filtering tier (`Low` = 1-tap, `Medium` = 4-tap, `High` = 9-tap + PCSS).
     pub shadow_quality: VrShadowQuality,
-    /// Shadow atlas dimension in texels (`1024`, `2048`, or `4096`).
+    /// Shadow atlas dimension in texels (`512`, `1024`, `2048`, or `4096`).
     pub shadow_atlas_size: u32,
     /// Maximum CSM cascade count (`1..=4`).
     pub max_csm_cascades: u8,
@@ -547,7 +547,7 @@ impl VrConfig {
         self
     }
 
-    /// Sets the shadow atlas resolution in texels (`1024`, `2048`, or `4096`).
+    /// Sets the shadow atlas resolution in texels (`512`, `1024`, `2048`, or `4096`).
     #[must_use]
     pub const fn with_shadow_atlas_size(mut self, size: u32) -> Self {
         self.shadow_atlas_size = size;
@@ -584,32 +584,4 @@ impl VrConfig {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn presets_parse_and_configure_load_options() {
-        assert_eq!(
-            VrPreset::parse("performance"),
-            Some(VrPreset::Quest3Performance)
-        );
-        assert_eq!(VrPreset::parse("crisp"), Some(VrPreset::Quest3Crisp));
-        assert_eq!(
-            VrPreset::parse("Quest3-Balanced"),
-            Some(VrPreset::Quest3Balanced)
-        );
-        assert_eq!(VrPreset::parse("fidelity"), Some(VrPreset::Quest3Fidelity));
-        assert_eq!(VrPreset::parse("unknown"), None);
-
-        let mut opts = LoadOptions::default();
-        assert_eq!(opts.anisotropy, 8);
-        assert_eq!(opts.max_texels, None);
-
-        VrPreset::Quest3Performance
-            .config()
-            .apply_to_load_options(&mut opts);
-        assert_eq!(opts.max_texels, Some(1024 * 1024));
-        assert_eq!(opts.data_max_texels, Some(MOBILE_TEXELS));
-        assert_eq!(opts.anisotropy, 8);
-    }
-}
+mod tests;

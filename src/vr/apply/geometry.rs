@@ -233,10 +233,7 @@ impl VrConfig {
                     .filter(|m| {
                         m.cast_shadow
                             && !scene.graph().node(m.node).is_some_and(|n| {
-                                matches!(
-                                    n.name.as_str(),
-                                    "roof-beams" | "skylight-curbs" | "skylight-bars"
-                                )
+                                matches!(n.name.as_str(), "roof-beams" | "skylight-curbs")
                             })
                     })
                     .map(|m| m.node)
@@ -303,6 +300,18 @@ impl VrConfig {
                                                 | "hat-band"
                                                 | "cool"
                                                 | "glass"
+                                                | "air-bed"
+                                                | "inner-tube"
+                                                | "lane-float"
+                                                | "thrown-in"
+                                                | "boat"
+                                                | "boat-core"
+                                                | "ring-white"
+                                                | "ring-colour"
+                                                | "swim-ring"
+                                                | "beach-ball"
+                                                | "kickboard"
+                                                | "turtle"
                                         ) || name.contains("bunting")))
                                         || (scene_name == "hall" && name.starts_with("sunday-"))
                                 }))
@@ -318,17 +327,23 @@ impl VrConfig {
             // Moving hillside rides: drop < 2.0 m detail props, flanges, and straps from per-frame
             // CSM shadow rasterization while keeping slide tubes/towers, buildings, and tram car.
             name if name.contains("tram") || name.contains("slide") => {
+                let is_tram = name.contains("tram");
                 let micro: Vec<NodeId> = scene
                     .meshes()
                     .iter()
                     .filter(|m| {
                         m.cast_shadow
                             && scene.graph().node(m.node).is_some_and(|n| {
-                                !n.name.contains("tram") && !n.name.contains("tube")
+                                let nm = n.name.as_str();
+                                (is_tram
+                                    && (nm.starts_with("tube-")
+                                        || matches!(nm, "tram-iron" | "tram-floor")))
+                                    || (!nm.contains("tram")
+                                        && !nm.contains("tube")
+                                        && scene
+                                            .node_world_aabb(m.node)
+                                            .is_some_and(|b| b.size().max_element() < 2.0))
                             })
-                            && scene
-                                .node_world_aabb(m.node)
-                                .is_some_and(|b| b.size().max_element() < 2.0)
                     })
                     .map(|m| m.node)
                     .collect();

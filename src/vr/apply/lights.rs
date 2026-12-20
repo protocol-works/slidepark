@@ -5,14 +5,14 @@ use relic::prelude::*;
 
 use super::{VrConfig, WaterMode};
 
-/// Maximum simultaneous active runtime lights before Relic switches lit meshes from direct ALU
-/// shading to clustered froxel binning (`MIN_CLUSTERED_LIGHTS = 5`).
-const MAX_DIRECT_ACTIVE_LIGHTS: usize = 4;
+/// Maximum simultaneous active runtime lights in VR (`3 < MIN_CLUSTERED_LIGHTS = 5`), keeping
+/// lit meshes on direct ALU shading without excess unculled per-pixel point lights.
+const MAX_DIRECT_ACTIVE_LIGHTS: usize = 3;
 
 impl VrConfig {
     /// Clamps directional-light shadow cascades, shadow casting, water reflection flags, and the
-    /// active non-shadow-casting [`PointLight`] count (`<= 4` total active lights so per-frame
-    /// light animations never push rooms into clustered froxel multi-light PBR) before rendering.
+    /// active runtime light count (`<= 3` total active lights and zeroing Whale's secondary static
+    /// wall flood reset) before rendering.
     pub fn clamp_frame_lights(&self, scene: &mut Scene) {
         if let Some(fog) = &mut scene.fog {
             fog.probe_light = false;
@@ -35,6 +35,11 @@ impl VrConfig {
             self.apply_water(scene);
         }
         if self.cull_specular_only_lamps {
+            for lamp in scene.spot_lights_mut() {
+                if !lamp.cast_shadow && (lamp.intensity - 34.0).abs() < 0.1 {
+                    lamp.intensity = 0.0;
+                }
+            }
             cap_active_point_lights(scene, MAX_DIRECT_ACTIVE_LIGHTS);
         }
     }
@@ -116,7 +121,7 @@ impl VrConfig {
                             continue;
                         }
                         lamp.cast_shadow = false;
-                        if (lamp.range - 9.0).abs() < 0.2 {
+                        if (lamp.range - 9.0).abs() < 0.2 || (lamp.intensity - 34.0).abs() < 0.1 {
                             lamp.intensity = 0.0;
                             lamp.range = 0.05;
                         } else {

@@ -215,6 +215,23 @@ impl VrConfig {
                     m.emissive = -0.75;
                 }
             }
+            if scene_name == "whale" {
+                let whale_padding: Vec<NodeId> = scene
+                    .skinned_meshes()
+                    .iter()
+                    .filter(|m| {
+                        scene.graph().node(m.node).is_some_and(|n| {
+                            matches!(n.name.as_str(), "whale-foam" | "whale-card")
+                        })
+                    })
+                    .map(|m| m.node)
+                    .collect();
+                for node in whale_padding {
+                    if let Some(m) = scene.material_mut(node) {
+                        m.normal_map = None;
+                    }
+                }
+            }
         }
     }
 
@@ -290,7 +307,13 @@ impl VrConfig {
             };
             let is_decal = matches!(
                 name,
-                "wall-grime" | "floor-dirt" | "ground-cover" | "now-rust" | "weeps" | "stains"
+                "wall-grime"
+                    | "floor-dirt"
+                    | "ground-cover"
+                    | "now-rust"
+                    | "weeps"
+                    | "stains"
+                    | "tube-wear"
             ) || (scene_name == "cistern"
                 && name == "brick"
                 && m.shader.is_none()
@@ -409,6 +432,18 @@ impl VrConfig {
             for node in exterior_hill_glass {
                 if let Some(shader) = scene.shader_mut(node) {
                     shader.double_sided = false;
+                }
+            }
+        } else if self.simplify_shaders && valley_fog.len() > 1 {
+            for (idx, node) in valley_fog.into_iter().enumerate() {
+                if idx % 2 == 0 {
+                    if let Some(shader) = scene.shader_mut(node) {
+                        shader.double_sided = false;
+                        shader.uniforms[1][3] = (shader.uniforms[1][3] * 1.65).min(0.65);
+                    }
+                } else {
+                    geometry::clear_custom_mesh(scene, node);
+                    scene.set_visible(node, false);
                 }
             }
         }

@@ -5,6 +5,7 @@ pub(super) fn rewrite_whale_and_hill(s: &mut String) {
     rewrite_whale_puddles(s);
     rewrite_whale_sheeting(s);
     rewrite_whale_odd_pool(s);
+    rewrite_hill_sky_dome(s);
     rewrite_hill_valley_fog(s);
     rewrite_hill_old_glass(s);
     rewrite_slide_tube_water(s);
@@ -184,11 +185,28 @@ fn rewrite_whale_odd_pool(s: &mut String) {
     replace_exact(s, ODD_SLOPE_ORIG, ODD_SLOPE_VR);
 }
 
+fn rewrite_hill_sky_dome(s: &mut String) {
+    const DOME_GLARE_ORIG: &str = r#"    let disc = smoothstep(0.99993, 0.99998, toward);
+    color += warm * (disc * 120.0 + pow(toward, 3000.0) * 6.0 + pow(toward, 200.0) * 0.6);"#;
+
+    const DOME_GLARE_VR: &str = r#"    let disc = smoothstep(0.99993, 0.99998, toward);
+    let t2 = toward * toward;
+    let t4 = t2 * t2;
+    let t8 = t4 * t4;
+    let t16 = t8 * t8;
+    let t32 = t16 * t16;
+    let t64 = t32 * t32;
+    let t128 = t64 * t64;
+    color += warm * (disc * 120.0 + smoothstep(0.9988, 0.99992, toward) * 6.0 + (t128 * t64) * 0.6);"#;
+
+    replace_exact(s, DOME_GLARE_ORIG, DOME_GLARE_VR);
+}
+
 fn rewrite_hill_valley_fog(s: &mut String) {
     const FOG_SAMPLE_ORIG: &str = r#"    let n = textureSample(tex0, tex_sampler, uv).r * 0.62
         + textureSample(tex0, tex_sampler, uv * 2.9 + vec2<f32>(0.37, 0.11)).r * 0.38;"#;
 
-    const FOG_SAMPLE_VR: &str = r#"    let n = textureSample(tex0, tex_sampler, uv).r;"#;
+    const FOG_SAMPLE_VR: &str = r#"    let n = textureSample(tex0, tex_sampler, uv * 1.35).r;"#;
 
     replace_exact(s, FOG_SAMPLE_ORIG, FOG_SAMPLE_VR);
 }
@@ -325,8 +343,39 @@ fn rewrite_slide_tube_lining(s: &mut String) {
     let core = broken * smoothstep(0.65, 0.62, edge);
     albedo = albedo * mix(vec3<f32>(1.0), crack.rgb * 1.25, broken);"#;
 
-    const LINING_HEAD_VR: &str = r#"    var albedo = textureSample(tex0, tex_sampler, vec2<f32>(in.uv.x * lay.x + lay.z, in.uv.y * lay.y + lay.w)).rgb
-        * model.custom[3].w;
+    const LINING_HEAD_VR: &str = r#"    let uv0 = vec2<f32>(in.uv.x * lay.x + lay.z, in.uv.y * lay.y + lay.w);
+    if (glow_only > 0.5) {
+        let uv0_dx = dpdx(uv0);
+        let uv0_dy = dpdy(uv0);
+        let facing_g = dot(n, sun);
+        var out_glow = vec3<f32>(0.0);
+        if (facing_g > -0.42) {
+            var albedo_g = textureSampleGrad(tex0, tex_sampler, uv0, uv0_dx, uv0_dy).rgb
+                * model.custom[3].w;
+            let lamps_g = model.custom[7].w;
+            let pigment_g = model.custom[9].rgb;
+            albedo_g = mix(albedo_g, pigment_g * (0.15 + 2.0 * dot(albedo_g, vec3<f32>(0.3, 0.5, 0.2))), lamps_g);
+            let grey_g = dot(albedo_g, vec3<f32>(0.3, 0.5, 0.2));
+            let clear_g = 0.12 + 0.88 * smoothstep(0.02, 0.4, grey_g);
+            let vivid_g = max(mix(vec3<f32>(grey_g), albedo_g, 1.9), vec3<f32>(0.0));
+            let through_g = mix(vivid_g, pigment_g * (0.35 + 1.5 * grey_g), 0.55) * 1.5;
+            let wf_g = clamp((facing_g + 0.45) / 1.45, 0.0, 1.0);
+            let wrap_g = wf_g * wf_g;
+            let glow_g = 0.4 + 0.55 * model.custom[0].w;
+            let sunned_g = mix(vec3<f32>(dot(warm, vec3<f32>(0.33))), warm, 0.5 + 0.5 * model.custom[1].w);
+            let tinted_g = through_g * sunned_g;
+            let s1_g = max(dot(-to_eye, sun), 0.0);
+            let s2_g = s1_g * s1_g;
+            let s4_g = s2_g * s2_g;
+            let s8_g = s4_g * s4_g;
+            let at_sun_g = s8_g * s8_g * s2_g * smoothstep(0.0, 0.4, facing_g);
+            let dapple_g = mix(0.68, 0.5, lamps_g);
+            let light_g = (tinted_g * (wrap_g * 3.4) + (tinted_g + warm * 0.12) * (at_sun_g * 2.6)) * (dapple_g * clear_g * glow_g);
+            out_glow = light_g * 0.4;
+        }
+        return vec4<f32>(out_glow, 1.0);
+    }
+    var albedo = textureSample(tex0, tex_sampler, uv0).rgb * model.custom[3].w;
     var gap = 1.0;
     var weave = 0.5;
     var edge = 1.0;
@@ -362,6 +411,11 @@ fn rewrite_slide_tube_lining(s: &mut String) {
         s,
         "    let leafy = noise(q * 0.55) * 0.55 + noise(q * 1.7 + vec2<f32>(3.1, 7.7)) * 0.3 + noise(q * 4.3) * 0.15;\n    let trunks = noise(vec2<f32>(q.x * 1.9, q.y * 0.15));\n    let shade = 0.2 + 0.8 * smoothstep(0.42, 0.6, leafy * 0.75 + trunks * 0.25);",
         "    let shade = 0.2 + 0.8 * smoothstep(0.38, 0.62, noise(q * 0.65));",
+    );
+    replace_exact(
+        s,
+        "    let wrap = pow(clamp((facing + 0.45) / 1.45, 0.0, 1.0), 1.7);",
+        "    let wf = clamp((facing + 0.45) / 1.45, 0.0, 1.0);\n    let wrap = wf * sqrt(wf);",
     );
     replace_exact(
         s,

@@ -557,8 +557,8 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert_eq!(deep_end.point_lights()[1].intensity, 2.2);
     assert!(!deep_end.mesh_mut(lane_rope).expect("lane-rope").cast_shadow);
 
-    // Simulate per-frame 1988 batten/festoon point lights turning on (> 4 total active lights):
-    // `clamp_frame_lights` keeps the top `budget = 4 - 2 = 2` non-shadow point lights.
+    // Simulate per-frame 1988 batten/festoon point lights turning on (> 3 total active lights):
+    // `clamp_frame_lights` keeps the top `budget = 3 - 2 = 1` non-shadow point light.
     let mut hall_1988 = blank_scene(0x000000);
     hall_1988.directional_light = DirectionalLight::new(Vec3::Y, 4.0);
     hall_1988.add_spot_light(SpotLight::look_at(
@@ -584,5 +584,5 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .iter()
         .map(|l| l.intensity)
         .collect();
-    assert_eq!(intensities, vec![0.0, 1.5, 0.0, 2.1, 0.0]);
+    assert_eq!(intensities, vec![0.0, 0.0, 0.0, 2.1, 0.0]);
 }
