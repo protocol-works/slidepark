@@ -22,10 +22,10 @@ pub enum VrPreset {
     /// Smooth / Quest 3S & 80 Hz target: `0.65` scale, 1× MSAA + single-pass `VK_KHR_multiview`,
     /// `40→80 Hz` AppSW, `aniso=8`, Direct AgX + `SHADER_F16`, glossy puddles, env-only water.
     Quest3Performance,
-    /// Default Quest 3 profile: `0.88` scale (`1480×1548`/eye) + `FFR High`, 1× MSAA +
+    /// Default Quest 3 profile: `0.78` scale (`~1310×1372`/eye) + `FFR High`, 1× MSAA +
     /// single-pass `VK_KHR_multiview`, `45→90 Hz` AppSW, `aniso=8` (`lod_bias=-0.5`), Direct AgX +
-    /// `SHADER_F16`, backlit foliage translucency, sunbeams, dust motes, glossy puddles, and
-    /// VR-tuned procedural water/sea shaders.
+    /// `SHADER_F16`, warm emissive-tinted foliage, sunbeams, dust motes, glossy puddles, 1-tap
+    /// hardware PCF shadows, and VR-tuned procedural water/sea/tile shaders.
     Quest3Crisp,
     /// Balanced Quest 3 profile: 2× MSAA, graded AgX output, 2-cascade shadows, decals kept,
     /// lean shaders and glossy puddle fallbacks.
@@ -110,7 +110,7 @@ impl VrPreset {
                 simplify_shaders: true,
             },
             Self::Quest3Crisp => VrConfig {
-                render_scale: 0.88,
+                render_scale: 0.78,
                 msaa_samples: 1,
                 depth_prepass: false,
                 multiview: true,
@@ -127,21 +127,21 @@ impl VrPreset {
                 detail_maps: false,
                 hex_tiling: false,
                 transmission: false,
-                translucency: true,
-                translucency_emissive_fallback: 0.0,
+                translucency: false,
+                translucency_emissive_fallback: 0.16,
                 clearcoat_wetness: false,
                 lightmap_bilinear: true,
                 mirrors: MirrorMode::GlossyFallback,
                 water: WaterMode::EnvOnly,
                 shadows: true,
-                shadow_quality: VrShadowQuality::Medium,
-                shadow_atlas_size: 2048,
+                shadow_quality: VrShadowQuality::Low,
+                shadow_atlas_size: 1024,
                 max_csm_cascades: 1,
                 cull_specular_only_lamps: true,
                 sunbeam_sheets: 2,
                 decal_overlays: false,
-                dust_motes: 0.7,
-                foliage_density: 0.55,
+                dust_motes: 0.65,
+                foliage_density: 0.48,
                 foliage_shadows: false,
                 simplify_micro_props: true,
                 simplify_shaders: true,

@@ -8,6 +8,8 @@
 //! every visual motif: Snell's window, swimming fish silhouettes, sun shafts, dancing caustics,
 //! dust motes, and room reflections.
 
+mod rooms;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -59,6 +61,7 @@ fn rewrite_shader_wgsl(src: &Arc<str>, early_z_safe: bool) -> Arc<str> {
     rewrite_cistern(&mut s);
     rewrite_deep_end(&mut s);
     rewrite_hall(&mut s);
+    rooms::rewrite_rooms(&mut s);
     if early_z_safe {
         restore_early_z_in_fs_main(&mut s);
     }
@@ -600,6 +603,21 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         assert!(
             seen.iter().any(|w| w.contains("let gap_vr = abs(q.y - how.x);")),
             "expected hall lamp-ring direct gather rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("if (false && d < 1.1)")),
+            "expected deep-end surface 7-step afloat reflection skip to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("let slop_noise = (noise(p.xz * 3.1) - 0.5) * 0.9;")),
+            "expected deep-end skin slop loop hoist to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("if (how.w < 0.5 && abs(by - 1.0) < 0.02)")),
+            "expected hall air-light deferred texture early-out to match"
         );
     }
 }

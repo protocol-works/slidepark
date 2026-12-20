@@ -3,10 +3,11 @@
 
 use std::process::Command;
 
+use slidepark::links::LINKS;
 use slidepark::vr::{
     MirrorMode, VrConfig, VrFinish, VrFoveation, VrPreset, VrShadowQuality, WaterMode,
 };
-use slidepark::world::zone_index;
+use slidepark::world::{link_index, zone_index};
 use slidepark::zone::BuildResult;
 
 use crate::locomotion::{LocomotionConfig, MoveMode, TurnMode};
@@ -17,6 +18,8 @@ use crate::trial::{self, Part};
 pub struct Settings {
     /// `zone`: load only this zone.
     pub zone: Option<usize>,
+    /// `link`: load and start riding this link (by index `0..13` or registry name).
+    pub link: Option<usize>,
     /// `preset`: `performance`, `balanced`, `fidelity`, or `raw` (unmodified desktop scene).
     pub preset: Option<VrPreset>,
     /// Effective VR configuration (from `preset` with any per-field overrides applied).
@@ -44,6 +47,16 @@ impl Settings {
     pub fn read() -> BuildResult<Self> {
         let zone = match property("zone")? {
             Some(name) => Some(zone_index(&name).ok_or_else(|| format!("unknown zone '{name}'"))?),
+            None => None,
+        };
+        let link = match property("link")? {
+            Some(name) => Some(
+                name.parse::<usize>()
+                    .ok()
+                    .filter(|&idx| idx < LINKS.len())
+                    .or_else(|| link_index(&name))
+                    .ok_or_else(|| format!("unknown link '{name}'"))?,
+            ),
             None => None,
         };
         let (preset, apply_vr_scene, mut vr) = match property("preset")?.as_deref() {
@@ -200,6 +213,7 @@ impl Settings {
 
         Ok(Self {
             zone,
+            link,
             preset,
             vr,
             apply_vr_scene,

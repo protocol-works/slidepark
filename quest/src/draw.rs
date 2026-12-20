@@ -111,17 +111,25 @@ impl Painter {
         }
     }
 
-    /// Pre-uploads textures, geometry batches, and render pipelines for `scene` on the shared
+    /// Pre-uploads textures, geometry batches, and render pipelines for `view` on the shared
     /// renderer while loading so the first gameplay frame avoids lazy upload/compile spikes.
     pub fn warm_scene(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         formats: TargetFormats,
-        scene: &Scene,
+        view: &FrameView<'_>,
+        multiview: bool,
     ) {
+        let direct = matches!(self.finish, Finish::Direct);
         let renderer = self.ensure_renderer(device, formats);
-        let _ = renderer.warm_scene(device, queue, scene, WarmBudget::unlimited());
+        if direct {
+            renderer.set_direct_exposure(view.post.exposure);
+            if multiview && formats.samples <= 1 {
+                renderer.configure_stereo_multiview(device, formats);
+            }
+        }
+        let _ = renderer.warm_scene(device, queue, view.scene, WarmBudget::unlimited());
     }
 
     /// Returns `true` when `view` can be drawn in a single `VK_KHR_multiview` pass (Direct

@@ -1,0 +1,209 @@
+use super::*;
+use crate::vr::VrPreset;
+use crate::zone::blank_scene;
+
+#[test]
+fn material_simplification_strips_heavy_features_and_keeps_leaf_warmth() {
+    let mut scene = blank_scene(0x000000);
+    let tex = scene.add_texture(Texture2D::solid_rgba8([120, 180, 90, 255], true));
+    let leaf_node = scene.add(Mesh::new(
+        PlaneGeometry::new(1.0, 1.0),
+        StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.8)
+            .with_albedo_map(tex)
+            .with_translucency(0.4, 0xc4dc6a)
+            .with_clearcoat(0.5, 0.2)
+            .with_wetness(0.5)
+            .with_hex_tiling(true),
+    ));
+    let tube_node = scene.add(Mesh::new(
+        BoxGeometry::cube(1.0),
+        StandardMaterial::from_hex(0x4fb7a8).with_transmission(0.3, 1.45),
+    ));
+    let tile_node = scene.add(Mesh::new(
+        PlaneGeometry::new(1.0, 1.0),
+        StandardMaterial::from_hex(0xb9d3d6).with_ior(1.2),
+    ));
+    let proxy_node = scene.add(
+        Mesh::new(
+            BoxGeometry::cube(1.0),
+            StandardMaterial::from_hex(0x14140f).with_roughness(1.0),
+        )
+        .with_name("shade-room"),
+    );
+
+    VrPreset::Quest3Crisp
+        .config()
+        .apply_to_scene(&mut scene, "hall");
+
+    let leaf = scene.material_mut(leaf_node).expect("leaf material");
+    assert_eq!(leaf.translucency, 0.0);
+    assert!(leaf.emissive > 0.0);
+    assert_eq!(leaf.emissive_map, Some(tex));
+    assert_eq!(leaf.clearcoat, 0.0);
+    assert_eq!(leaf.wetness, 0.0);
+    assert!(!leaf.hex_tiling);
+    assert_eq!(leaf.ior, 1.5);
+    assert!(leaf.roughness < 0.8);
+
+    let tube = scene.material_mut(tube_node).expect("tube material");
+    assert_eq!(tube.transmission, 0.0);
+    assert_eq!(tube.ior, 1.5);
+
+    let tile = scene.material_mut(tile_node).expect("tile material");
+    assert_eq!(tile.ior, 1.5);
+
+    let proxy = scene.material_mut(proxy_node).expect("proxy material");
+    assert_eq!(proxy.emissive, -1.0);
+}
+
+#[test]
+fn mirror_fallback_water_env_only_lights_and_overdraw_apply_cleanly() {
+    let mut scene = blank_scene(0x000000);
+    scene.directional_light = DirectionalLight::new(Vec3::Y, 5.0)
+        .with_cast_shadow(true)
+        .with_csm(4, 120.0);
+    scene.add_point_light(PointLight::new(Vec3::Y, 0xffffff, 2.0, 8.0));
+    let reflector = scene.add_reflector(
+        Reflector::new(4.0, 3.0)
+            .with_position(Vec3::new(1.0, 0.0, -1.0))
+            .with_color_hex(0x68747e)
+            .with_roughness(0.11),
+    );
+    let water = scene.add_water(
+        Water::new(10.0, 10.0).with_surface(
+            WaterSurface::lake()
+                .with_planar_reflection(true)
+                .with_ripples_sim(true),
+        ),
+    );
+    // 3 sheets × 6 indices = 18 indices.
+    let sunbeam = scene.add(
+        Mesh::new(
+            Geometry::custom(MeshData::new(
+                vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); 12],
+                (0..18).collect(),
+            )),
+            StandardMaterial::from_hex(0xffcc88).additive(),
+        )
+        .with_name("sunbeam"),
+    );
+    let grime = scene.add(
+        Mesh::new(
+            PlaneGeometry::new(4.0, 4.0),
+            StandardMaterial::from_hex(0xffffff).transparent(0.999),
+        )
+        .with_name("wall-grime"),
+    );
+
+    VrPreset::Quest3Performance
+        .config()
+        .apply_to_scene(&mut scene, "observatory");
+
+    assert_eq!(scene.directional_light.csm_cascades, 1);
+    assert_eq!(scene.directional_light.csm_max_distance, 26.0);
+    assert_eq!(scene.point_lights()[0].intensity, 0.0);
+    assert!(
+        !scene
+            .graph()
+            .node(reflector)
+            .expect("reflector")
+            .transform
+            .visible
+    );
+    assert!(scene.meshes().iter().any(|m| {
+        scene.graph().node(m.node).map(|n| n.name.as_str()) == Some("vr-puddle-fallback")
+    }));
+    let water_entry = scene.water_mut(water).expect("water");
+    assert!(!water_entry.surface.planar_reflection);
+    assert!(!water_entry.surface.ripples_sim);
+    assert!(!scene.graph().node(grime).expect("grime").transform.visible);
+    if let Geometry::Custom(mesh) = &scene.mesh_mut(sunbeam).expect("sunbeam").geometry {
+        assert_eq!(mesh.indices, vec![6, 7, 8, 9, 10, 11]);
+    } else {
+        panic!("expected custom sunbeam mesh");
+    }
+}
+
+#[test]
+fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles() {
+    let quad = || {
+        Geometry::custom(MeshData::new(
+            vec![
+                Vertex::new([-0.5, 0.0, -0.5], [0.0, 1.0, 0.0], [0.0, 0.0]),
+                Vertex::new([0.5, 0.0, -0.5], [0.0, 1.0, 0.0], [1.0, 0.0]),
+                Vertex::new([0.5, 0.0, 0.5], [0.0, 1.0, 0.0], [1.0, 1.0]),
+                Vertex::new([-0.5, 0.0, 0.5], [0.0, 1.0, 0.0], [0.0, 1.0]),
+            ],
+            vec![0, 1, 2, 0, 2, 3],
+        ))
+    };
+
+    let mut cistern = blank_scene(0x000000);
+    cistern.add_rect_area_light(RectAreaLight::look_at(
+        Vec3::Y,
+        Vec3::ZERO,
+        0xffffff,
+        1.0,
+        10.0,
+        10.0,
+    ));
+    let near_brick = cistern.add(
+        Mesh::new(quad(), StandardMaterial::from_hex(0x884433))
+            .with_name("brick")
+            .with_position(Vec3::new(0.0, 1.0, -4.0)),
+    );
+    let far_brick = cistern.add(
+        Mesh::new(quad(), StandardMaterial::from_hex(0x884433))
+            .with_name("brick")
+            .with_position(Vec3::new(35.0, 1.0, 0.0)),
+    );
+    let age_twin = cistern.add(
+        Mesh::new(
+            quad(),
+            StandardMaterial::from_hex(0x333333)
+                .with_blend_mode(BlendMode::Alpha)
+                .with_depth_write(false),
+        )
+        .with_name("brick"),
+    );
+
+    VrPreset::Quest3Crisp
+        .config()
+        .apply_to_scene(&mut cistern, "cistern");
+
+    assert!(cistern.rect_area_lights().is_empty());
+    assert!(cistern.graph().world_visible(near_brick));
+    assert!(!cistern.graph().world_visible(far_brick));
+    if let Geometry::Custom(mesh) = &cistern.mesh_mut(age_twin).expect("age twin").geometry {
+        assert!(mesh.indices.is_empty());
+    } else {
+        panic!("expected custom age twin mesh");
+    }
+
+    let mut depot = blank_scene(0x000000);
+    let leaves = depot.add(Mesh::new(
+        quad(),
+        StandardMaterial::from_hex(0x554422)
+            .with_blend_mode(BlendMode::Alpha)
+            .with_depth_write(false)
+            .with_roughness(0.8),
+    ));
+    let puddles = depot.add(Mesh::new(
+        quad(),
+        StandardMaterial::from_hex(0x22282a)
+            .with_blend_mode(BlendMode::Alpha)
+            .with_depth_write(false)
+            .with_roughness(0.72),
+    ));
+
+    VrPreset::Quest3Crisp
+        .config()
+        .apply_to_scene(&mut depot, "depot");
+
+    if let Geometry::Custom(mesh) = &depot.mesh_mut(leaves).expect("leaves").geometry {
+        assert!(mesh.indices.is_empty());
+    }
+    if let Geometry::Custom(mesh) = &depot.mesh_mut(puddles).expect("puddles").geometry {
+        assert_eq!(mesh.indices.len(), 6);
+    }
+}

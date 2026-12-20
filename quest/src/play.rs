@@ -48,18 +48,23 @@ pub enum Player {
 }
 
 impl Player {
-    /// A player wearing the headset, in `zone` or where the game begins.
+    /// A player wearing the headset, in `zone`, on `link`, or where the game begins.
     pub fn wearer(
         mut world: World,
         files: &Files,
         zone: Option<usize>,
+        link: Option<usize>,
         lap_two: Option<u8>,
         then: bool,
         locomotion: LocomotionConfig,
     ) -> BuildResult<Self> {
         let visuals = VrVisuals::install(&mut world, files);
-        let game = Game::start_in_zone(world, zone.unwrap_or(0))
-            .ok_or("the starting scene is not loaded")?;
+        let game = if let Some(link_idx) = link {
+            Game::start_on_link(world, link_idx).ok_or("the starting link is not loaded")?
+        } else {
+            Game::start_in_zone(world, zone.unwrap_or(0))
+                .ok_or("the starting scene is not loaded")?
+        };
         let game = match lap_two {
             Some(found) => game.on_lap_two(found),
             None => game,

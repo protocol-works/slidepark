@@ -101,6 +101,7 @@ pub struct Play {
     hud: HudState,
     /// What the game last said about the story and the goggles.
     signals: Signals,
+    signals_synced: bool,
     /// How long the player has been looking for the next step.
     pondering: Pondering,
     vr_mode: bool,
@@ -124,6 +125,7 @@ impl Play {
                 ..HudState::default()
             },
             signals: Signals::default(),
+            signals_synced: false,
             pondering: Pondering::default(),
             vr_mode: false,
             vr_highlights: Vec::new(),
@@ -144,6 +146,7 @@ impl Play {
         }
         self.session.reset();
         self.signals = Signals::default();
+        self.signals_synced = false;
         self.pondering = Pondering::default();
         self.hands = Hands::Empty;
         self.target = Target::None;
@@ -251,8 +254,13 @@ impl Play {
     /// Tells every zone about the story and the goggles. Where the player is `watching` things
     /// change before their eyes; everywhere else they have changed already.
     pub fn sense(&mut self, dt: f32, signals: Signals, world: &World, watching: usize) {
+        let sync_all = !self.signals_synced || signals != self.signals;
+        self.signals_synced = true;
         self.signals = signals;
         for (zone, runtime) in self.zones.iter_mut().enumerate() {
+            if zone != watching && !sync_all {
+                continue;
+            }
             let (Some(runtime), Some(loaded)) = (runtime, world.zone(zone)) else {
                 continue;
             };

@@ -25,7 +25,7 @@ impl VrConfig {
         self.apply_water(scene);
         self.apply_lights(scene, scene_name);
         self.apply_overdraw(scene, scene_name);
-        self.apply_foliage_and_props(scene);
+        self.apply_foliage_and_props(scene, scene_name);
         if self.simplify_shaders {
             super::shaders::optimize_scene_shaders(scene);
         }
@@ -41,6 +41,9 @@ impl VrConfig {
         let max_cascades = self.max_csm_cascades.clamp(1, 4);
         if scene.directional_light.csm_cascades > max_cascades {
             scene.directional_light.csm_cascades = max_cascades;
+        }
+        if max_cascades == 1 && scene.directional_light.csm_max_distance > 26.0 {
+            scene.directional_light.csm_max_distance = 26.0;
         }
         if self.water != WaterMode::Planar
             && scene.waters().iter().any(|w| {
@@ -93,7 +96,8 @@ impl VrConfig {
                     || m.sheen > 0.0
                     || m.glint_strength > 0.0
                     || m.anisotropy > 0.0
-                    || m.iridescence > 0.0;
+                    || m.iridescence > 0.0
+                    || (m.transmission == 0.0 && (m.ior - 1.5).abs() > 1e-4);
                 if had_coat {
                     if m.wetness > 0.0 {
                         m.roughness = (m.roughness * (1.0 - 0.35 * m.wetness)).clamp(0.15, 1.0);
@@ -107,6 +111,27 @@ impl VrConfig {
                     if m.transmission == 0.0 {
                         m.ior = 1.5;
                     }
+                }
+            }
+        }
+        if !self.clearcoat_wetness {
+            // Landing Hall's `shade-room` and `shade-tenth` are unseen shadow-caster proxy shells
+            // inset 4 cm inside the real troughs/columns; mark them unlit so any fragments drawn
+            // before outer shells skip clustered PBR while casting identical shadows.
+            let shadow_proxies: Vec<NodeId> = scene
+                .meshes()
+                .iter()
+                .filter(|m| {
+                    scene
+                        .graph()
+                        .node(m.node)
+                        .is_some_and(|n| matches!(n.name.as_str(), "shade-room" | "shade-tenth"))
+                })
+                .map(|m| m.node)
+                .collect();
+            for node in shadow_proxies {
+                if let Some(m) = scene.material_mut(node) {
+                    m.emissive = -1.0;
                 }
             }
         }
@@ -185,6 +210,9 @@ impl VrConfig {
         if scene.directional_light.csm_cascades > max_cascades {
             scene.directional_light.csm_cascades = max_cascades;
         }
+        if max_cascades == 1 && scene.directional_light.csm_max_distance > 26.0 {
+            scene.directional_light.csm_max_distance = 26.0;
+        }
         if self.cull_specular_only_lamps {
             match scene_name {
                 // Observatory's 2 point lights exist only for specular highlights; their diffuse
@@ -195,6 +223,24 @@ impl VrConfig {
                             lamp.intensity = 0.0;
                         }
                     }
+                }
+                // Landing Hall's sun already casts crisp window-bar shadows and `patches` carry
+                // sunlit bounce; drop the redundant LTC `RectAreaLight`, unshadow the 24 m work
+                // flood, and tighten point-light radii to reduce clustered froxel overlap.
+                "hall" => {
+                    strip_rect_area_lights(scene);
+                    for lamp in scene.spot_lights_mut() {
+                        lamp.cast_shadow = false;
+                        lamp.range = lamp.range.min(15.0);
+                    }
+                    for lamp in scene.point_lights_mut() {
+                        lamp.range = (lamp.range * 0.65).max(3.2);
+                    }
+                }
+                // Cistern's `dapples` shaders already render animated water bounce onto the piers;
+                // drop the full-hall LTC `RectAreaLight`.
+                "cistern" => {
+                    strip_rect_area_lights(scene);
                 }
                 // Whale has 3 shadow-casting spot lights (sun caustic gobo, tripod flood, and a
                 // swaying 9 m work bulb that invalidates shadow maps every frame). Keep the sun
@@ -230,11 +276,27 @@ impl VrConfig {
             let Some(name) = scene.graph().node(m.node).map(|n| n.name.as_str()) else {
                 continue;
             };
+            let is_decal = matches!(
+                name,
+                "wall-grime" | "floor-dirt" | "ground-cover" | "now-rust" | "weeps" | "stains"
+            ) || (scene_name == "cistern"
+                && name == "brick"
+                && m.shader.is_none()
+                && m.material.blend_mode == BlendMode::Alpha
+                && !m.material.depth_write)
+                || (scene_name == "depot"
+                    && matches!(name, "" | "mesh")
+                    && m.shader.is_none()
+                    && m.material.blend_mode == BlendMode::Alpha
+                    && !m.material.depth_write
+                    && !m.material.double_sided
+                    && m.material.emissive == 0.0
+                    && (m.material.roughness - 0.72).abs() > 0.03);
             if name == "sunbeam" {
                 sunbeams.push(m.node);
             } else if name == "water-silt" {
                 water_silt.push(m.node);
-            } else if matches!(name, "wall-grime" | "floor-dirt" | "ground-cover") {
+            } else if is_decal {
                 decals.push(m.node);
             } else if matches!(
                 name,
@@ -287,6 +349,13 @@ impl VrConfig {
 
         if !self.decal_overlays {
             for node in decals {
+                // Empty custom mesh index lists as well as hiding the node so runtime `Trigger::Now`
+                // (`EffectKind::Show`) cannot resurrect decorative grime/age/stain twins on Frame 0.
+                if let Some(entry) = scene.mesh_mut(node)
+                    && let Geometry::Custom(mesh) = &mut entry.geometry
+                {
+                    std::sync::Arc::make_mut(mesh).indices.clear();
+                }
                 scene.set_visible(node, false);
             }
             // Single-side double-sided alpha-blended window glass (Greenhouse `glass-clear` and
@@ -356,7 +425,7 @@ impl VrConfig {
         }
     }
 
-    fn apply_foliage_and_props(&self, scene: &mut Scene) {
+    fn apply_foliage_and_props(&self, scene: &mut Scene, scene_name: &str) {
         let density = self.foliage_density.clamp(0.25, 1.0);
         let instanced_nodes: Vec<(NodeId, String, bool)> = scene
             .instanced_meshes()
@@ -442,7 +511,87 @@ impl VrConfig {
                     mat.alpha_to_coverage = false;
                 }
             }
+            self.prune_distant_and_micro_shadows(scene, scene_name);
         }
+    }
+
+    fn prune_distant_and_micro_shadows(&self, scene: &mut Scene, scene_name: &str) {
+        match scene_name {
+            // Cistern repeats 143 vaulted bays 37 m beyond the walkable platform into solid fog
+            // (`FOG = 5..35 m`) and lights shadows solely from its central oculus spotlight.
+            "cistern" => {
+                let candidates: Vec<(NodeId, bool, bool)> = scene
+                    .meshes()
+                    .iter()
+                    .filter_map(|m| {
+                        let name = scene.graph().node(m.node)?.name.as_str();
+                        let b = scene.node_world_aabb(m.node)?;
+                        let dx = (-6.85 - b.max.x).max(b.min.x - 6.85).max(0.0);
+                        let dz = (-11.35 - b.max.z).max(b.min.z - 11.35).max(0.0);
+                        let hide_beyond_fog = m.material.blend_mode == BlendMode::Opaque
+                            && matches!(name, "brick" | "stone" | "pit-floor")
+                            && dx.hypot(dz) > 24.0;
+                        let outside_oculus = m.cast_shadow
+                            && (b.max.x < -4.8
+                                || b.min.x > 4.8
+                                || b.max.z < -9.2
+                                || b.min.z > 0.2);
+                        (hide_beyond_fog || outside_oculus)
+                            .then_some((m.node, hide_beyond_fog, outside_oculus))
+                    })
+                    .collect();
+                for (node, hide, unshadow) in candidates {
+                    if hide {
+                        scene.set_visible(node, false);
+                    }
+                    if unshadow && let Some(mesh) = scene.mesh_mut(node) {
+                        mesh.cast_shadow = false;
+                    }
+                }
+            }
+            // Drop sub-0.75 m detail meshes from directional CSM shadow rasterization while keeping
+            // all architectural shells, roofs, trusses, frames, trams, and furniture shadows.
+            "depot" | "deep-end" | "whale" => {
+                let micro: Vec<NodeId> = scene
+                    .meshes()
+                    .iter()
+                    .filter(|m| {
+                        m.cast_shadow
+                            && scene
+                                .node_world_aabb(m.node)
+                                .is_some_and(|b| b.size().max_element() < 0.75)
+                    })
+                    .map(|m| m.node)
+                    .collect();
+                for node in micro {
+                    if let Some(mesh) = scene.mesh_mut(node) {
+                        mesh.cast_shadow = false;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Removes all [`RectAreaLight`]s from `scene` while preserving exact slice indices for extra
+/// directional, point, and spot lights referenced by gameplay effects and zone animators.
+fn strip_rect_area_lights(scene: &mut Scene) {
+    if scene.rect_area_lights().is_empty() {
+        return;
+    }
+    let dirs = scene.extra_directional_lights().to_vec();
+    let points = scene.point_lights().to_vec();
+    let spots = scene.spot_lights().to_vec();
+    scene.clear_extra_lights();
+    for light in dirs {
+        scene.add_directional_light(light);
+    }
+    for light in points {
+        scene.add_point_light(light);
+    }
+    for light in spots {
+        scene.add_spot_light(light);
     }
 }
 
@@ -474,109 +623,4 @@ fn thin_instances(inst: &mut InstancedMesh, density: f32) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::vr::VrPreset;
-    use crate::zone::blank_scene;
-
-    #[test]
-    fn material_simplification_strips_heavy_features_and_keeps_leaf_warmth() {
-        let mut scene = blank_scene(0x000000);
-        let tex = scene.add_texture(Texture2D::solid_rgba8([120, 180, 90, 255], true));
-        let leaf_node = scene.add(Mesh::new(
-            PlaneGeometry::new(1.0, 1.0),
-            StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.8)
-                .with_albedo_map(tex)
-                .with_translucency(0.4, 0xc4dc6a)
-                .with_clearcoat(0.5, 0.2)
-                .with_wetness(0.5)
-                .with_hex_tiling(true),
-        ));
-        let tube_node = scene.add(Mesh::new(
-            BoxGeometry::cube(1.0),
-            StandardMaterial::from_hex(0x4fb7a8).with_transmission(0.3, 1.45),
-        ));
-
-        VrPreset::Quest3Performance
-            .config()
-            .apply_to_scene(&mut scene, "observatory");
-
-        let leaf = scene.material_mut(leaf_node).expect("leaf material");
-        assert_eq!(leaf.translucency, 0.0);
-        assert!(leaf.emissive > 0.0);
-        assert_eq!(leaf.emissive_map, Some(tex));
-        assert_eq!(leaf.clearcoat, 0.0);
-        assert_eq!(leaf.wetness, 0.0);
-        assert!(!leaf.hex_tiling);
-        assert_eq!(leaf.ior, 1.5);
-        assert!(leaf.roughness < 0.8);
-
-        let tube = scene.material_mut(tube_node).expect("tube material");
-        assert_eq!(tube.transmission, 0.0);
-        assert_eq!(tube.ior, 1.5);
-    }
-
-    #[test]
-    fn mirror_fallback_water_env_only_lights_and_overdraw_apply_cleanly() {
-        let mut scene = blank_scene(0x000000);
-        scene.directional_light = DirectionalLight::new(Vec3::Y, 5.0)
-            .with_cast_shadow(true)
-            .with_csm(4, 120.0);
-        scene.add_point_light(PointLight::new(Vec3::Y, 0xffffff, 2.0, 8.0));
-        let reflector = scene.add_reflector(
-            Reflector::new(4.0, 3.0)
-                .with_position(Vec3::new(1.0, 0.0, -1.0))
-                .with_color_hex(0x68747e)
-                .with_roughness(0.11),
-        );
-        let water = scene.add_water(
-            Water::new(10.0, 10.0).with_surface(
-                WaterSurface::lake()
-                    .with_planar_reflection(true)
-                    .with_ripples_sim(true),
-            ),
-        );
-        // 3 sheets × 6 indices = 18 indices.
-        let sunbeam = scene.add(
-            Mesh::new(
-                Geometry::custom(MeshData::new(
-                    vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); 12],
-                    (0..18).collect(),
-                )),
-                StandardMaterial::from_hex(0xffcc88).additive(),
-            )
-            .with_name("sunbeam"),
-        );
-        let grime = scene.add(
-            Mesh::new(
-                PlaneGeometry::new(4.0, 4.0),
-                StandardMaterial::from_hex(0xffffff).transparent(0.999),
-            )
-            .with_name("wall-grime"),
-        );
-
-        VrPreset::Quest3Performance
-            .config()
-            .apply_to_scene(&mut scene, "observatory");
-
-        assert_eq!(scene.directional_light.csm_cascades, 1);
-        assert_eq!(scene.point_lights()[0].intensity, 0.0);
-        assert!(!scene.graph().node(reflector).expect("reflector").transform.visible);
-        assert!(
-            scene
-                .meshes()
-                .iter()
-                .any(|m| scene.graph().node(m.node).map(|n| n.name.as_str())
-                    == Some("vr-puddle-fallback"))
-        );
-        let water_entry = scene.water_mut(water).expect("water");
-        assert!(!water_entry.surface.planar_reflection);
-        assert!(!water_entry.surface.ripples_sim);
-        assert!(!scene.graph().node(grime).expect("grime").transform.visible);
-        if let Geometry::Custom(mesh) = &scene.mesh_mut(sunbeam).expect("sunbeam").geometry {
-            assert_eq!(mesh.indices, vec![6, 7, 8, 9, 10, 11]);
-        } else {
-            panic!("expected custom sunbeam mesh");
-        }
-    }
-}
+mod tests;

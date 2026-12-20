@@ -110,12 +110,16 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
     let mut options = LoadOptions {
         quality: BakeQuality::Shipped,
         cache_dir: app.internal_data_path().unwrap_or_default(),
-        only_zone: settings.zone,
+        only_zone: if settings.link.is_some() {
+            None
+        } else {
+            settings.zone
+        },
         files: files.clone(),
         ..LoadOptions::default()
     };
     settings.vr.apply_to_load_options(&mut options);
-    let builder = Builder::new(options, None);
+    let builder = Builder::new(options, settings.link);
     let total_steps = (builder.remaining().count() as u32 + 1).max(1);
     let (bank_tx, bank_rx) = mpsc::channel();
     let audio_files = files.clone();
@@ -482,6 +486,7 @@ fn enter_playing(
             world,
             files,
             settings.zone,
+            settings.link,
             settings.lap_two,
             settings.then,
             settings.locomotion,
@@ -491,7 +496,13 @@ fn enter_playing(
         let game = player.game_mut();
         game.prepare_frame();
         if let Some(view) = game.view(1.0) {
-            painter.warm_scene(xr.device(), xr.queue(), xr.target_formats(), view.scene);
+            painter.warm_scene(
+                xr.device(),
+                xr.queue(),
+                xr.target_formats(),
+                &view,
+                settings.vr.multiview,
+            );
         }
     }
     xr.set_performance_level(XrPerformanceLevel::SustainedHigh);
