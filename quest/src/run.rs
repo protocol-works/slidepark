@@ -89,7 +89,10 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             .with_space_warp(settings.vr.space_warp)
             .with_foveation_level(to_xr_foveation(settings.vr.foveation))
             .with_layer_sharpening(true)
-            .with_performance_level(XrPerformanceLevel::Boost)
+            .with_domain_performance_levels(
+                XrPerformanceLevel::Boost,
+                XrPerformanceLevel::SustainedLow,
+            )
             .with_optional_features(
                 HDR_COMPACT_FEATURES
                     | MULTIVIEW_FEATURES
@@ -468,9 +471,9 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
     }
 }
 
-/// Warms the starting scene on `painter` while `Boost` clocks are still active, switches OpenXR
-/// performance settings to steady-state `SustainedHigh` (`L4`) so Horizon OS does not expire the
-/// startup burst down to `L2`, and enters [`Stage::Playing`].
+/// Warms the starting scene on `painter` while `Boost` CPU clocks are active, then locks OpenXR
+/// performance domains to `CPU = SustainedHigh (L2)` + `GPU = Boost (L4, 640 MHz)` (`2 + 4 <= 6`
+/// sustained Horizon OS thermal budget) and enters [`Stage::Playing`].
 fn enter_playing(
     world: World,
     audio: Option<Box<Audio>>,
@@ -505,7 +508,7 @@ fn enter_playing(
             );
         }
     }
-    xr.set_performance_level(XrPerformanceLevel::SustainedHigh);
+    xr.set_domain_performance_levels(XrPerformanceLevel::SustainedHigh, XrPerformanceLevel::Boost);
     Ok(Stage::Playing { player, audio })
 }
 

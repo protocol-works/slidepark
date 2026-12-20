@@ -9,11 +9,12 @@
 //! dust motes, and room reflections.
 
 mod rooms;
+mod whale;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use relic::core::RenderTargetId;
+use relic::core::{RefreshPolicy, RenderTargetId};
 use relic::prelude::*;
 
 /// Maximum offscreen [`RenderTarget`] dimension in VR (downscales `whale`'s `640×640` soft water
@@ -49,6 +50,7 @@ pub(super) fn optimize_scene_shaders(scene: &mut Scene) {
         };
         rt.width = rt.width.clamp(1, MAX_VR_RENDER_TARGET_DIM);
         rt.height = rt.height.clamp(1, MAX_VR_RENDER_TARGET_DIM);
+        rt.refresh = RefreshPolicy::Interval(2);
         if let Some(sub_scene) = &mut rt.scene {
             optimize_scene_shaders(Arc::make_mut(sub_scene));
         }
@@ -62,6 +64,7 @@ fn rewrite_shader_wgsl(src: &Arc<str>, early_z_safe: bool) -> Arc<str> {
     rewrite_deep_end(&mut s);
     rewrite_hall(&mut s);
     rooms::rewrite_rooms(&mut s);
+    whale::rewrite_whale_and_hill(&mut s);
     if early_z_safe {
         restore_early_z_in_fs_main(&mut s);
     }
@@ -150,22 +153,18 @@ fn net(p: vec2<f32>, t: f32) -> f32 {
         );
     }
 
-    // Trim `swell` (called 3× per pixel for finite differences) from 3 noise2 octaves to 1.
-    const SWELL_ORIG: &str = r#"fn swell(p: vec2<f32>, t: f32, far: f32) -> f32 {
-    return 0.55 * sin(p.x * 0.31 + p.y * 0.17 + t * 0.62)
-        + 0.35 * sin(p.x * -0.22 + p.y * 0.47 - t * 0.81)
-        + 1.1 * (noise2(p * 0.42 + t * vec2<f32>(0.13, 0.07)) - 0.5)
-        + 0.5 * (noise2(p * 1.15 - t * vec2<f32>(0.21, 0.16)) - 0.5) * (1.0 - smoothstep(22.0, 60.0, far))
-        + 0.2 * (noise2(p * 3.1 + t * vec2<f32>(0.35, -0.27)) - 0.5) * (1.0 - smoothstep(12.0, 32.0, far));
-}"#;
+    // Replace 3-tap finite-difference `swell` (`3× noise2`/px) in `OVERHEAD_WGSL` with an
+    // analytic 3-wave `cos` swell gradient (`0× noise2`/px), preserving Snell's window shimmer.
+    const OVERHEAD_SWELL_DIFF_ORIG: &str = r#"    let e = 0.22;
+    let s0 = swell(p, t, far);
+    let slope = vec2<f32>(swell(p + vec2<f32>(e, 0.0), t, far) - s0, swell(p + vec2<f32>(0.0, e), t, far) - s0) / e;"#;
 
-    const SWELL_VR: &str = r#"fn swell(p: vec2<f32>, t: f32, far: f32) -> f32 {
-    return 0.55 * sin(p.x * 0.31 + p.y * 0.17 + t * 0.62)
-        + 0.35 * sin(p.x * -0.22 + p.y * 0.47 - t * 0.81)
-        + 1.1 * (noise2(p * 0.42 + t * vec2<f32>(0.13, 0.07)) - 0.5) * (1.0 - 0.35 * smoothstep(22.0, 60.0, far));
-}"#;
+    const OVERHEAD_SWELL_DIFF_VR: &str = r#"    let sw_c0 = cos(p.x * 0.31 + p.y * 0.17 + t * 0.62);
+    let sw_c1 = cos(p.x * -0.22 + p.y * 0.47 - t * 0.81);
+    let sw_c2 = cos(p.x * 0.73 - p.y * 0.61 + t * 1.07);
+    let slope = vec2<f32>(0.1705 * sw_c0 - 0.077 * sw_c1 + 0.21 * sw_c2, 0.0935 * sw_c0 + 0.1645 * sw_c1 - 0.18 * sw_c2);"#;
 
-    replace_exact(s, SWELL_ORIG, SWELL_VR);
+    replace_exact(s, OVERHEAD_SWELL_DIFF_ORIG, OVERHEAD_SWELL_DIFF_VR);
 
     // Keep 1 clear fish shoal layer instead of 3 stacked shoal calls per skylight pixel.
     const THREE_SHOALS_ORIG: &str = r#"    if (fish > 0.0) {
@@ -188,12 +187,12 @@ fn net(p: vec2<f32>, t: f32) -> f32 {
 
     replace_exact(s, THREE_SHOALS_ORIG, ONE_SHOAL_VR);
 
-    // Jittered volumetric shaft steps (20 -> 5 in sea::overhead, 14 -> 4 in greenhouse/home/deep)
+    // Jittered volumetric shaft steps (20 -> 3 in sea::overhead, 14 -> 4 in greenhouse/home/deep)
     // and dust mote depth layers (3 -> 1).
     replace_exact(
         s,
         "    var shafts = 0.0;\n    let steps = 20;",
-        "    var shafts = 0.0;\n    let steps = 5;",
+        "    var shafts = 0.0;\n    let steps = 3;",
     );
     replace_exact(
         s,
@@ -587,26 +586,29 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         for link in world.links.iter().flatten() {
             validate_scene_shaders(&link.link.scene, link.name, &mut seen);
         }
-        // Ensure our key VR rewrites actually matched the live zone shaders.
+        // Ensure our key VR rewrites actually matched the live zone and link shaders.
         assert!(
-            seen.iter().any(|w| w.contains("let steps = 5;")),
-            "expected sea::overhead 5-step rewrite to match"
-        );
-        assert!(
-            seen.iter().any(|w| w.contains("if (far >= 22.0 || below < -1.6)")),
-            "expected cistern dapple early-return rewrite to match"
-        );
-        assert!(
-            seen.iter().any(|w| w.contains("for (var turn = 0; turn < 1; turn++)")),
-            "expected deep-end caustic 1-turn rewrite to match"
-        );
-        assert!(
-            seen.iter().any(|w| w.contains("let gap_vr = abs(q.y - how.x);")),
-            "expected hall lamp-ring direct gather rewrite to match"
+            seen.iter()
+                .any(|w| w.contains("let steps = 3;") && w.contains("let sw_c0 =")),
+            "expected sea::overhead 3-step + analytic swell rewrite to match"
         );
         assert!(
             seen.iter()
-                .any(|w| w.contains("if (false && d < 1.1)")),
+                .any(|w| w.contains("if (far >= 22.0 || below < -1.6)")),
+            "expected cistern dapple early-return rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("for (var turn = 0; turn < 1; turn++)")),
+            "expected deep-end caustic 1-turn rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("let gap_vr = abs(q.y - how.x);")),
+            "expected hall lamp-ring direct gather rewrite to match"
+        );
+        assert!(
+            seen.iter().any(|w| w.contains("if (false && d < 1.1)")),
             "expected deep-end surface 7-step afloat reflection skip to match"
         );
         assert!(
@@ -616,8 +618,23 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         );
         assert!(
             seen.iter()
-                .any(|w| w.contains("if (how.w < 0.5 && abs(by - 1.0) < 0.02)")),
-            "expected hall air-light deferred texture early-out to match"
+                .any(|w| w.contains("if (!near_lolly && share < 0.045 && damp < 0.16)")),
+            "expected hall 1988 sheen early-out rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("let light = relic_probe_ambient(vec3<f32>(p.x, 1.4, p.z));")),
+            "expected whale puddle single-probe rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("let belly = sin(down * 3.14159)")),
+            "expected whale polythene sheeting analytic fold rewrite to match"
+        );
+        assert!(
+            seen.iter()
+                .any(|w| w.contains("let slope = vec2<f32>(2.55 * c0 - 1.085 * c1")),
+            "expected whale odd pool analytic swell rewrite to match"
         );
     }
 }

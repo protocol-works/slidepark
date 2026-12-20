@@ -155,7 +155,12 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     let far_brick = cistern.add(
         Mesh::new(quad(), StandardMaterial::from_hex(0x884433))
             .with_name("brick")
-            .with_position(Vec3::new(35.0, 1.0, 0.0)),
+            .with_position(Vec3::new(22.0, 1.0, 0.0)),
+    );
+    let weed = cistern.add(
+        Mesh::new(quad(), StandardMaterial::from_hex(0x336644))
+            .with_name("eye-weed")
+            .with_position(Vec3::new(0.0, 4.0, -4.5)),
     );
     let age_twin = cistern.add(
         Mesh::new(
@@ -174,6 +179,7 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert!(cistern.rect_area_lights().is_empty());
     assert!(cistern.graph().world_visible(near_brick));
     assert!(!cistern.graph().world_visible(far_brick));
+    assert!(!cistern.mesh_mut(weed).expect("eye-weed").cast_shadow);
     if let Geometry::Custom(mesh) = &cistern.mesh_mut(age_twin).expect("age twin").geometry {
         assert!(mesh.indices.is_empty());
     } else {
@@ -206,4 +212,85 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     if let Geometry::Custom(mesh) = &depot.mesh_mut(puddles).expect("puddles").geometry {
         assert_eq!(mesh.indices.len(), 6);
     }
+
+    let mut tram = blank_scene(0x000000);
+    let mut fog_nodes = Vec::new();
+    for _ in 0..6 {
+        let bank = ShaderMaterial::from_fragment(
+            "@fragment fn fs_main(in: VertOut) -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
+        )
+        .with_uniform(1, [0.5, 0.5, 0.5, 0.1])
+        .transparent()
+        .with_double_sided(true);
+        fog_nodes.push(
+            tram.add(
+                Mesh::new(quad(), StandardMaterial::default())
+                    .with_shader(bank)
+                    .with_name("valley-fog"),
+            ),
+        );
+    }
+    VrPreset::Quest3Crisp
+        .config()
+        .apply_to_scene(&mut tram, "tram-depot-observatory");
+    let visible_fog: Vec<NodeId> = fog_nodes
+        .into_iter()
+        .filter(|&n| tram.graph().world_visible(n))
+        .collect();
+    assert_eq!(visible_fog.len(), 2);
+    for node in visible_fog {
+        let shader = tram.shader_mut(node).expect("fog shader");
+        assert!(!shader.double_sided);
+        assert!((shader.uniforms[1][3] - 0.18).abs() < 1e-5);
+    }
+
+    let mut whale = blank_scene(0x000000);
+    let wall = whale.add(
+        Mesh::new(BoxGeometry::cube(8.0), StandardMaterial::from_hex(0x888888))
+            .with_name("hall-wall"),
+    );
+    let beams = whale.add(
+        Mesh::new(BoxGeometry::cube(8.0), StandardMaterial::from_hex(0x664422))
+            .with_name("roof-beams"),
+    );
+    let joint = whale.add_group("bone", Transform::IDENTITY);
+    let skeleton = Skeleton::new(vec![joint], vec![Mat4::IDENTITY]);
+    let skinned_mesh_data = MeshData::new(
+        vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); 3],
+        vec![0, 1, 2],
+    );
+    let core = whale.add_skinned_mesh(
+        SkinnedMesh::new(
+            skinned_mesh_data.clone(),
+            vec![[0; 4]; 3],
+            vec![[1.0, 0.0, 0.0, 0.0]; 3],
+            skeleton.clone(),
+            StandardMaterial::from_hex(0x557777).with_clearcoat(0.8, 0.1),
+        )
+        .with_name("whale-core"),
+    );
+    let film = whale.add_skinned_mesh(
+        SkinnedMesh::new(
+            skinned_mesh_data,
+            vec![[0; 4]; 3],
+            vec![[1.0, 0.0, 0.0, 0.0]; 3],
+            skeleton,
+            StandardMaterial::from_hex(0xffffff)
+                .with_clearcoat(0.9, 0.05)
+                .with_double_sided(true),
+        )
+        .with_name("whale-film"),
+    );
+    VrPreset::Quest3Crisp
+        .config()
+        .apply_to_scene(&mut whale, "whale");
+    assert!(!whale.mesh_mut(wall).expect("wall").cast_shadow);
+    assert!(whale.mesh_mut(beams).expect("beams").cast_shadow);
+    assert!(whale.skinned_mesh(core).expect("core").cast_shadow);
+    let core_mat = whale.material_mut(core).expect("core mat");
+    assert_eq!(core_mat.clearcoat, 0.0);
+    assert_eq!(core_mat.emissive, -1.0);
+    let film_mat = whale.material_mut(film).expect("film mat");
+    assert_eq!(film_mat.clearcoat, 0.0);
+    assert!(!film_mat.double_sided);
 }

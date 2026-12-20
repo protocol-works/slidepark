@@ -396,8 +396,6 @@ fn rewrite_hall_light_early_out(s: &mut String) {
     if (how.w < 0.5) { return over(clamp(by, 0.12, 2.1), vec3<f32>(0.0), behind); }"#;
 
     const HALL_LIGHT_HEAD_VR: &str = r#"    let q = in.world_pos;
-    let q_dx = dpdx(q.xz);
-    let q_dy = dpdy(q.xz);
     let side = select(vec2<f32>(q.x, -q.y), vec2<f32>(q.z, -q.y), abs(in.world_normal.x) > 0.5);
     let side_dx = dpdx(side);
     let side_dy = dpdy(side);
@@ -415,7 +413,7 @@ fn rewrite_hall_light_early_out(s: &mut String) {
     if (how.w < 0.5 && by <= 1.0) { return over(clamp(by, 0.12, 1.0), vec3<f32>(0.0), vec3<f32>(0.0)); }
     var skin = vec3<f32>(0.4, 0.43, 0.43);
     if (n.y > 0.5) {
-        skin = slab(q.xz, q_dx, q_dy);
+        skin = vec3<f32>(0.36, 0.38, 0.37);
     } else if (n.y >= -0.5) {
         let bare = textureSampleGrad(tex1, tex_sampler, side / 3.0, side_dx / 3.0, side_dy / 3.0).rgb * vec3<f32>(0.55, 0.54, 0.49);
         let painted = textureSampleGrad(tex2, tex_sampler, side / 2.6, side_dx / 2.6, side_dy / 2.6).rgb * vec3<f32>(0.29, 0.46, 0.51);
@@ -440,32 +438,54 @@ fn rewrite_hall_light_early_out(s: &mut String) {
         "    let r_n = noise(p * 19.0) - 0.5;\n    let rough = vec2<f32>(r_n, -r_n) * mix(0.018, 0.005, pool);",
     );
 
-    const HALL_SYRUP_ORIG: &str = r#"    // What has melted.
+    const HALL_SYRUP_ORIG: &str = r#"    let r = reflect(-view, n);
+    let seen = mirrored(in.world_pos, r, mix(0.3, 0.03, pool)) * mix(1.0, 0.62, pool) + glints(in.world_pos, r, mix(0.45, 0.2, pool)) * 1.3;
+    var share = fresnel * mix(0.3, 1.0, max(damp * 0.7, pool)) * (1.0 - 0.75 * joint * (1.0 - pool));
+    var by = (1.0 - share) * mix(1.0, 0.86, damp) * mix(1.0, 0.9, pool);
+    var more = seen * share;
+
+    // What has melted.
     let to = p - model.custom[0].xy;
     let spot = length(to * vec2<f32>(1.0, 1.25)) + (noise(p * 14.0) - 0.5) * 0.05 + (noise(p * 37.0) - 0.5) * 0.014;
     let syrup = smoothstep(0.088, 0.08, spot);
-    if (syrup > 0.0) {"#;
-
-    const HALL_SYRUP_VR: &str = r#"    let to = p - model.custom[0].xy;
-    if (dot(to, to) < 0.025) {
-        let spot = length(to * vec2<f32>(1.0, 1.25)) + (noise(p * 14.0) - 0.5) * 0.05;
-        let syrup = smoothstep(0.088, 0.08, spot);
-        if (syrup > 0.0) {"#;
-
-    const HALL_SYRUP_TAIL_ORIG: &str = r#"        more = mix(more, light * mix(vec3<f32>(0.5, 0.13, 0.1), vec3<f32>(0.46, 0.05, 0.04), thick) + seen * fresnel * 1.4, syrup);
+    if (syrup > 0.0) {
+        let light = relic_probe_light(in.world_pos, vec3<f32>(0.0, 1.0, 0.0));
+        let thick = smoothstep(0.088, 0.03, spot);
+        by = mix(by, 0.25, syrup);
+        more = mix(more, light * mix(vec3<f32>(0.5, 0.13, 0.1), vec3<f32>(0.46, 0.05, 0.04), thick) + seen * fresnel * 1.4, syrup);
     }
     return over(by, more, vec3<f32>(0.0));"#;
 
-    const HALL_SYRUP_TAIL_VR: &str = r#"        more = mix(more, light * mix(vec3<f32>(0.5, 0.13, 0.1), vec3<f32>(0.46, 0.05, 0.04), thick) + seen * fresnel * 1.4, syrup);
+    const HALL_SYRUP_VR: &str = r#"    let to = p - model.custom[0].xy;
+    let near_lolly = dot(to, to) < 0.025;
+    var share = fresnel * mix(0.3, 1.0, max(damp * 0.7, pool)) * (1.0 - 0.75 * joint * (1.0 - pool));
+    if (!near_lolly && share < 0.045 && damp < 0.16) {
+        return vec4<f32>(0.0);
+    }
+    let r = reflect(-view, n);
+    let amb = relic_probe_ambient(vec3<f32>(in.world_pos.x, 1.2, in.world_pos.z));
+    let up_t = (3.22 - in.world_pos.y) / max(r.y, 1e-3);
+    let wall_t = to_wall(in.world_pos, r);
+    let q_hit = in.world_pos + r * min(up_t, wall_t);
+    var room_ref = amb * select(mix(WALL, DADO, smoothstep(0.84, 0.76, q_hit.y)), CEILING, wall_t >= up_t);
+    if (wall_t < up_t && q_hit.x < -13.5) {
+        room_ref = mix(room_ref, panes_light() * 0.75, a_pane(q_hit, mix(0.3, 0.03, pool)));
+    }
+    let seen = room_ref * mix(1.0, 0.62, pool) + glints(in.world_pos, r, mix(0.45, 0.2, pool)) * 1.3;
+    var by = (1.0 - share) * mix(1.0, 0.86, damp) * mix(1.0, 0.9, pool);
+    var more = seen * share;
+    if (near_lolly) {
+        let spot = length(to * vec2<f32>(1.0, 1.25)) + (noise(p * 14.0) - 0.5) * 0.05;
+        let syrup = smoothstep(0.088, 0.08, spot);
+        if (syrup > 0.0) {
+            let thick = smoothstep(0.088, 0.03, spot);
+            by = mix(by, 0.25, syrup);
+            more = mix(more, amb * mix(vec3<f32>(0.5, 0.13, 0.1), vec3<f32>(0.46, 0.05, 0.04), thick) + seen * fresnel * 1.4, syrup);
         }
     }
     return over(by, more, vec3<f32>(0.0));"#;
 
-    if s.contains(HALL_SYRUP_ORIG) && s.contains(HALL_SYRUP_TAIL_ORIG) {
-        *s = s
-            .replace(HALL_SYRUP_ORIG, HALL_SYRUP_VR)
-            .replace(HALL_SYRUP_TAIL_ORIG, HALL_SYRUP_TAIL_VR);
-    }
+    replace_exact(s, HALL_SYRUP_ORIG, HALL_SYRUP_VR);
 }
 
 fn replace_exact(s: &mut String, needle: &str, replacement: &str) {

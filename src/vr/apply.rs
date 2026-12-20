@@ -1,5 +1,7 @@
 //! Applies a [`VrConfig`] to a loaded [`World`] or [`Scene`].
 
+mod geometry;
+
 use relic::core::LightmapFilter;
 use relic::prelude::*;
 
@@ -60,6 +62,7 @@ impl VrConfig {
             .iter()
             .map(|m| m.node)
             .chain(scene.instanced_meshes().iter().map(|m| m.node))
+            .chain(scene.skinned_meshes().iter().map(|m| m.node))
             .collect();
         for node in nodes {
             let Some(m) = scene.material_mut(node) else {
@@ -115,23 +118,45 @@ impl VrConfig {
             }
         }
         if !self.clearcoat_wetness {
-            // Landing Hall's `shade-room` and `shade-tenth` are unseen shadow-caster proxy shells
-            // inset 4 cm inside the real troughs/columns; mark them unlit so any fragments drawn
-            // before outer shells skip clustered PBR while casting identical shadows.
+            // Unseen shadow-caster proxy shells (`hall`'s `shade-room`/`shade-tenth` and `whale`'s
+            // inner `whale-core`/`then-whale-core`): mark them unlit (`emissive = -1.0`) so any
+            // fragments drawn in the main pass skip clustered PBR while casting identical shadows.
             let shadow_proxies: Vec<NodeId> = scene
                 .meshes()
                 .iter()
-                .filter(|m| {
-                    scene
-                        .graph()
-                        .node(m.node)
-                        .is_some_and(|n| matches!(n.name.as_str(), "shade-room" | "shade-tenth"))
-                })
                 .map(|m| m.node)
+                .chain(scene.skinned_meshes().iter().map(|m| m.node))
+                .filter(|&node| {
+                    scene.graph().node(node).is_some_and(|n| {
+                        matches!(
+                            n.name.as_str(),
+                            "shade-room" | "shade-tenth" | "whale-core" | "then-whale-core"
+                        )
+                    })
+                })
                 .collect();
             for node in shadow_proxies {
                 if let Some(m) = scene.material_mut(node) {
                     m.emissive = -1.0;
+                }
+            }
+            // `whale-film` is a closed shrink-wrap hull around the opaque whale; single-siding
+            // halves transparent skinned fragment shading without changing the silhouette.
+            let whale_films: Vec<NodeId> = scene
+                .skinned_meshes()
+                .iter()
+                .map(|m| m.node)
+                .chain(scene.meshes().iter().map(|m| m.node))
+                .filter(|&node| {
+                    scene
+                        .graph()
+                        .node(node)
+                        .is_some_and(|n| n.name == "whale-film")
+                })
+                .collect();
+            for node in whale_films {
+                if let Some(m) = scene.material_mut(node) {
+                    m.double_sided = false;
                 }
             }
         }
@@ -234,7 +259,7 @@ impl VrConfig {
                         lamp.range = lamp.range.min(15.0);
                     }
                     for lamp in scene.point_lights_mut() {
-                        lamp.range = (lamp.range * 0.65).max(3.2);
+                        lamp.range = (lamp.range * 0.48).max(2.6);
                     }
                 }
                 // Cistern's `dapples` shaders already render animated water bounce onto the piers;
@@ -272,6 +297,7 @@ impl VrConfig {
         let mut water_silt = Vec::new();
         let mut motes = Vec::new();
         let mut refractive_only = Vec::new();
+        let mut valley_fog = Vec::new();
         for m in scene.meshes() {
             let Some(name) = scene.graph().node(m.node).map(|n| n.name.as_str()) else {
                 continue;
@@ -294,6 +320,8 @@ impl VrConfig {
                     && (m.material.roughness - 0.72).abs() > 0.03);
             if name == "sunbeam" {
                 sunbeams.push(m.node);
+            } else if name == "valley-fog" {
+                valley_fog.push(m.node);
             } else if name == "water-silt" {
                 water_silt.push(m.node);
             } else if is_decal {
@@ -357,6 +385,31 @@ impl VrConfig {
                     std::sync::Arc::make_mut(mesh).indices.clear();
                 }
                 scene.set_visible(node, false);
+            }
+            // Hillside links spawn 6 stacked `560×125 m` double-sided `valley-fog` sheets; keep 2
+            // evenly spaced single-sided layers with `× 1.8` opacity compensation.
+            if valley_fog.len() > 2 {
+                let total = valley_fog.len();
+                for (idx, node) in valley_fog.into_iter().enumerate() {
+                    let keep = if total >= 5 {
+                        idx == 1 || idx == 4
+                    } else {
+                        idx == 0 || idx == total - 1
+                    };
+                    if keep {
+                        if let Some(shader) = scene.shader_mut(node) {
+                            shader.double_sided = false;
+                            shader.uniforms[1][3] *= 1.8;
+                        }
+                    } else {
+                        if let Some(entry) = scene.mesh_mut(node)
+                            && let Geometry::Custom(mesh) = &mut entry.geometry
+                        {
+                            std::sync::Arc::make_mut(mesh).indices.clear();
+                        }
+                        scene.set_visible(node, false);
+                    }
+                }
             }
             // Single-side double-sided alpha-blended window glass (Greenhouse `glass-clear` and
             // `washed-panes`, Depot `tram_glass` / `pane_dirty`) to halve transparent overdraw
@@ -424,154 +477,6 @@ impl VrConfig {
             }
         }
     }
-
-    fn apply_foliage_and_props(&self, scene: &mut Scene, scene_name: &str) {
-        let density = self.foliage_density.clamp(0.25, 1.0);
-        let instanced_nodes: Vec<(NodeId, String, bool)> = scene
-            .instanced_meshes()
-            .iter()
-            .map(|entry| {
-                let name = scene
-                    .graph()
-                    .node(entry.node)
-                    .map(|n| n.name.clone())
-                    .unwrap_or_default();
-                let is_cutout = entry.mesh.material.alpha_cutoff > 0.0;
-                (entry.node, name, is_cutout)
-            })
-            .collect();
-
-        for (node, name, is_cutout) in instanced_nodes {
-            if self.simplify_micro_props {
-                if matches!(
-                    name.as_str(),
-                    "seat-dust" | "seat-rips" | "seat-stuffing" | "debris"
-                ) {
-                    scene.set_visible(node, false);
-                    continue;
-                }
-                // Cinema `seat-backs` + `seat-occluders` already cast the row shadows; skip
-                // shadow-map passes for the curved sub-parts of 150+ seats.
-                if matches!(
-                    name.as_str(),
-                    "seat-standards" | "seat-armrests" | "seat-shells" | "seat-cushions"
-                ) && let Some(inst) = scene.instanced_mesh_mut(node)
-                {
-                    inst.cast_shadow = false;
-                }
-            }
-            if is_cutout && let Some(inst) = scene.instanced_mesh_mut(node) {
-                if !self.foliage_shadows {
-                    inst.cast_shadow = false;
-                }
-                // Skip A2C coverage overhead on distant/background foliage & small floor tufts.
-                if self.simplify_micro_props
-                    && matches!(name.as_str(), "bushes-outside" | "tufts" | "flowers")
-                {
-                    inst.material.alpha_to_coverage = false;
-                }
-                let effective = if name == "bushes-outside" && density < 0.999 {
-                    0.25
-                } else {
-                    density
-                };
-                if effective < 0.999 {
-                    thin_instances(inst, effective);
-                }
-            }
-        }
-        if !self.foliage_shadows {
-            let cutout_meshes: Vec<NodeId> = scene
-                .meshes()
-                .iter()
-                .filter(|m| m.cast_shadow && m.material.alpha_cutoff > 0.0)
-                .map(|m| m.node)
-                .collect();
-            for node in cutout_meshes {
-                if let Some(mesh) = scene.mesh_mut(node) {
-                    mesh.cast_shadow = false;
-                }
-            }
-        }
-        // Also disable A2C on distant outside tree billboards behind the greenhouse glass.
-        if self.simplify_micro_props {
-            let bg_trees: Vec<NodeId> = scene
-                .meshes()
-                .iter()
-                .filter(|m| {
-                    scene
-                        .graph()
-                        .node(m.node)
-                        .is_some_and(|n| n.name == "trees")
-                })
-                .map(|m| m.node)
-                .collect();
-            for node in bg_trees {
-                if let Some(mat) = scene.material_mut(node) {
-                    mat.alpha_to_coverage = false;
-                }
-            }
-            self.prune_distant_and_micro_shadows(scene, scene_name);
-        }
-    }
-
-    fn prune_distant_and_micro_shadows(&self, scene: &mut Scene, scene_name: &str) {
-        match scene_name {
-            // Cistern repeats 143 vaulted bays 37 m beyond the walkable platform into solid fog
-            // (`FOG = 5..35 m`) and lights shadows solely from its central oculus spotlight.
-            "cistern" => {
-                let candidates: Vec<(NodeId, bool, bool)> = scene
-                    .meshes()
-                    .iter()
-                    .filter_map(|m| {
-                        let name = scene.graph().node(m.node)?.name.as_str();
-                        let b = scene.node_world_aabb(m.node)?;
-                        let dx = (-6.85 - b.max.x).max(b.min.x - 6.85).max(0.0);
-                        let dz = (-11.35 - b.max.z).max(b.min.z - 11.35).max(0.0);
-                        let hide_beyond_fog = m.material.blend_mode == BlendMode::Opaque
-                            && matches!(name, "brick" | "stone" | "pit-floor")
-                            && dx.hypot(dz) > 24.0;
-                        let outside_oculus = m.cast_shadow
-                            && (b.max.x < -4.8
-                                || b.min.x > 4.8
-                                || b.max.z < -9.2
-                                || b.min.z > 0.2);
-                        (hide_beyond_fog || outside_oculus)
-                            .then_some((m.node, hide_beyond_fog, outside_oculus))
-                    })
-                    .collect();
-                for (node, hide, unshadow) in candidates {
-                    if hide {
-                        scene.set_visible(node, false);
-                    }
-                    if unshadow && let Some(mesh) = scene.mesh_mut(node) {
-                        mesh.cast_shadow = false;
-                    }
-                }
-            }
-            // Drop sub-0.75 m detail meshes from directional CSM shadow rasterization while keeping
-            // all architectural shells, roofs, trusses, frames, trams, and furniture shadows.
-            "depot" | "deep-end" | "whale" => {
-                let micro: Vec<NodeId> = scene
-                    .meshes()
-                    .iter()
-                    .filter(|m| {
-                        m.cast_shadow
-                            && scene
-                                .node_world_aabb(m.node)
-                                .is_some_and(|b| b.size().max_element() < 0.75)
-                    })
-                    .map(|m| m.node)
-                    .collect();
-                for node in micro {
-                    if let Some(mesh) = scene.mesh_mut(node) {
-                        mesh.cast_shadow = false;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
 }
 
 /// Removes all [`RectAreaLight`]s from `scene` while preserving exact slice indices for extra
@@ -593,33 +498,6 @@ fn strip_rect_area_lights(scene: &mut Scene) {
     for light in spots {
         scene.add_spot_light(light);
     }
-}
-
-/// Deterministically keeps an evenly strided `density` fraction (`0.25..1.0`) of `inst`'s
-/// instances while preserving spatial distribution and per-instance tints.
-fn thin_instances(inst: &mut InstancedMesh, density: f32) {
-    let count = inst.instance_count();
-    if count <= 4 {
-        return;
-    }
-    let matrices: Vec<Mat4> = inst.matrices().to_vec();
-    let colors: Option<Vec<[f32; 3]>> = inst.colors().map(<[[f32; 3]]>::to_vec);
-    let mut kept = 0_usize;
-    let mut accum = 0.0_f32;
-    for (i, &mat) in matrices.iter().enumerate() {
-        accum += density;
-        if accum >= 1.0 {
-            accum -= 1.0;
-            inst.set_matrix_at(kept, mat);
-            if let Some(cols) = &colors
-                && let Some(&c) = cols.get(i)
-            {
-                inst.set_color_at(kept, c);
-            }
-            kept += 1;
-        }
-    }
-    inst.set_instance_count(kept.max(1));
 }
 
 #[cfg(test)]
