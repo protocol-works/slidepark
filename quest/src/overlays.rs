@@ -1,13 +1,17 @@
-//! OpenXR `XrCompositionLayerQuad` manager driving [`VrHud`] and [`VrMenu`] in-headset, plus live
-//! runtime dispatch for all [`MenuCommand`] settings and zone jumps.
+//! OpenXR `XrCompositionLayerQuad` manager driving [`VrHud`], [`VrBanner`], [`VrPins`], and
+//! [`VrMenu`] in-headset, plus live runtime dispatch for [`MenuCommand`] settings, Left-`X` puzzle
+//! hints toggling, and room jumps.
 
 use std::sync::Arc;
 
 use relic::render::normalize_multiview_samples;
-use relic_xr::{OpenXrBackend, XrBackend, XrFrame, XrQuadLayer, XrQuadLayerId};
+use relic_xr::{
+    OpenXrBackend, XrBackend, XrButtons, XrFrame, XrHand, XrPose, XrQuadLayer, XrQuadLayerId,
+};
 use slidepark::audio::Audio;
 use slidepark::files::Files;
-use slidepark::game::{Game, Stage};
+use slidepark::game::{Game, Mode, Stage};
+use slidepark::hud::model::MARKERS;
 use slidepark::links::LINKS;
 use slidepark::streaming::{StreamEvent, ZoneStreamer};
 use slidepark::zone::BuildResult;
@@ -15,45 +19,70 @@ use slidepark::zone::BuildResult;
 use crate::draw::Painter;
 use crate::drs::DrsGovernor;
 use crate::hands::HapticQueue;
+use crate::hud::banner::{BANNER_HEIGHT_PX, BANNER_WIDTH_PX, VrBanner};
+use crate::hud::pins::{
+    EXIT_PIN_HEIGHT_PX, EXIT_PIN_WIDTH_PX, HINT_PIN_HEIGHT_PX, HINT_PIN_WIDTH_PX, VrPins,
+};
+use crate::hud::tracker::{VrHudTracker, VrStatsSnapshot};
 use crate::hud::{HUD_HEIGHT_PX, HUD_WIDTH_PX, UiFont, VrHud};
 use crate::menu::{MENU_HEIGHT_PX, MENU_WIDTH_PX, MenuCommand, MenuValues, VrMenu};
 use crate::play::Player;
 use crate::settings::Settings;
 
-/// Pairs [`VrHud`] and [`VrMenu`] with their OpenXR `XrCompositionLayerQuad` swapchains.
+/// Pairs [`VrHud`], [`VrBanner`], [`VrPins`], and [`VrMenu`] with their OpenXR
+/// `XrCompositionLayerQuad` swapchains (`7 <= 8` stack-allocated quad slots).
 pub struct VrOverlays {
+    tracker: VrHudTracker,
     hud: VrHud,
+    banner: VrBanner,
+    pins: VrPins,
     menu: VrMenu,
+    exit_pin_layer: Option<XrQuadLayerId>,
+    hint_pin_layers: [Option<XrQuadLayerId>; MARKERS],
     hud_layer: Option<XrQuadLayerId>,
+    banner_layer: Option<XrQuadLayerId>,
     menu_layer: Option<XrQuadLayerId>,
+    hints_enabled: bool,
+    stats_enabled: bool,
+    left_x_was_down: bool,
     alloc_scale: f32,
     last_active_zone: usize,
 }
 
 impl VrOverlays {
-    /// Loads `Inter-SemiBold.ttf` into a shared [`UiFont`] SDF atlas and allocates the HUD and
-    /// Settings Menu OpenXR quad swapchains on `xr`.
-    pub fn new(files: &Files, settings: &Settings, xr: &mut OpenXrBackend) -> BuildResult<Self> {
-        let font = UiFont::load(files);
-        let hud_layer = match xr.create_quad_layer(HUD_WIDTH_PX, HUD_HEIGHT_PX) {
+    /// Builds the embedded `Inter-SemiBold.ttf` SDF [`UiFont`] and allocates the OpenXR quad
+    /// swapchains on `xr` (ordered back-to-front: 3D world pins, peripheral HUD, horizon banner,
+    /// and Settings Menu).
+    pub fn new(settings: &Settings, xr: &mut OpenXrBackend) -> BuildResult<Self> {
+        let font = UiFont::try_embedded()?;
+        let mut alloc_quad = |name: &str, w: u32, h: u32| match xr.create_quad_layer(w, h) {
             Ok(id) => Some(id),
             Err(e) => {
-                eprintln!("slidepark: HUD XrQuadLayer unavailable: {e}");
+                eprintln!("slidepark: {name} XrQuadLayer unavailable: {e}");
                 None
             }
         };
-        let menu_layer = match xr.create_quad_layer(MENU_WIDTH_PX, MENU_HEIGHT_PX) {
-            Ok(id) => Some(id),
-            Err(e) => {
-                eprintln!("slidepark: Menu XrQuadLayer unavailable: {e}");
-                None
-            }
-        };
+        let exit_pin_layer = alloc_quad("ExitPin", EXIT_PIN_WIDTH_PX, EXIT_PIN_HEIGHT_PX);
+        let hint_pin_layers =
+            std::array::from_fn(|_| alloc_quad("HintPin", HINT_PIN_WIDTH_PX, HINT_PIN_HEIGHT_PX));
+        let hud_layer = alloc_quad("HUD", HUD_WIDTH_PX, HUD_HEIGHT_PX);
+        let banner_layer = alloc_quad("Banner", BANNER_WIDTH_PX, BANNER_HEIGHT_PX);
+        let menu_layer = alloc_quad("Menu", MENU_WIDTH_PX, MENU_HEIGHT_PX);
+
         Ok(Self {
+            tracker: VrHudTracker::default(),
             hud: VrHud::new(Arc::clone(&font)),
+            banner: VrBanner::new(Arc::clone(&font)),
+            pins: VrPins::new(Arc::clone(&font)),
             menu: VrMenu::new(font),
+            exit_pin_layer,
+            hint_pin_layers,
             hud_layer,
+            banner_layer,
             menu_layer,
+            hints_enabled: false,
+            stats_enabled: false,
+            left_x_was_down: false,
             alloc_scale: settings.vr.render_scale.max(0.25),
             last_active_zone: settings.zone.unwrap_or(0),
         })
@@ -64,8 +93,8 @@ impl VrOverlays {
         self.menu.is_open()
     }
 
-    /// Steps the Left-Menu VR Settings panel, triggers Touch Plus haptics, and applies any clicked
-    /// [`MenuCommand`] before gameplay steps for `frame`.
+    /// Steps the Left-Menu VR Settings panel and Left-`X` puzzle hints shortcut, triggers Touch
+    /// Plus haptics, and applies any clicked [`MenuCommand`] before gameplay steps for `frame`.
     #[expect(
         clippy::too_many_arguments,
         reason = "coordinates live settings, player, audio, DRS, painter, XR backend, and streamer"
@@ -73,6 +102,7 @@ impl VrOverlays {
     pub fn step_menu(
         &mut self,
         frame: &XrFrame,
+        telemetry: VrStatsSnapshot,
         settings: &mut Settings,
         player: &mut Player,
         audio: &mut Option<Box<Audio>>,
@@ -92,12 +122,35 @@ impl VrOverlays {
             render_scale: settings.vr.render_scale,
             locomotion: player.locomotion_config(),
             muted: audio.as_ref().map_or(settings.mute, |a| a.muted()),
+            hints: self.hints_enabled,
+            stats: self.stats_enabled,
+            telemetry,
             active_zone: self.last_active_zone,
         };
         let mut haptics = HapticQueue::default();
         let cmd = self
             .menu
             .step(&frame.views, &frame.actions, values, &mut haptics);
+
+        // Left `X` (`XrButtons::PRIMARY`) toggles 3D diegetic puzzle hints while walking with the
+        // menu closed (matching desktop `H` / `D-Pad Up`).
+        let x_down = frame.actions.left.buttons.contains(XrButtons::PRIMARY);
+        let x_edge = x_down && !self.left_x_was_down;
+        self.left_x_was_down = x_down;
+        if x_edge
+            && !self.menu.is_open()
+            && matches!(player.game_mut().mode(), Mode::Walk { .. })
+        {
+            self.hints_enabled = !self.hints_enabled;
+            haptics.push(XrHand::Left, 0.26, 0.028, 145.0);
+            let msg = if self.hints_enabled {
+                "Puzzle hints on"
+            } else {
+                "Puzzle hints off"
+            };
+            player.game_mut().play_mut().hud_mut().push_toast(msg);
+        }
+
         for pulse in haptics.iter() {
             let _ = xr.trigger_haptic_hz(
                 pulse.hand,
@@ -114,11 +167,68 @@ impl VrOverlays {
         Ok(())
     }
 
-    /// Updates [`VrHud`] from `game.hud()`, uploads any dirty RGBA8 pixels, and refreshes both
-    /// OpenXR `XrQuadLayer` placements for `frame`.
-    pub fn sync_layers(&mut self, dt: f32, frame: &XrFrame, game: &Game, xr: &mut OpenXrBackend) {
-        self.hud
-            .step(dt, &frame.views, game.hud(), self.menu.is_open());
+    /// Updates [`VrHudTracker`], [`VrPins`], [`VrHud`], [`VrBanner`], and [`VrMenu`] from `game`,
+    /// uploads dirty RGBA8 buffers, and refreshes all OpenXR `XrQuadLayer` placements for `frame`.
+    pub fn sync_layers(
+        &mut self,
+        dt: f32,
+        frame: &XrFrame,
+        stage_origin: XrPose,
+        telemetry: VrStatsSnapshot,
+        game: &Game,
+        xr: &mut OpenXrBackend,
+    ) {
+        let suppressed = self.menu.is_open();
+        let tracked = self.tracker.step(dt, game.hud());
+        let ride_progress = game.ride_progress().unwrap_or(0.0);
+
+        self.pins.step(
+            &frame.views,
+            stage_origin,
+            game,
+            &tracked,
+            self.hints_enabled,
+            suppressed,
+        );
+        self.hud.step(
+            dt,
+            &frame.views,
+            game.hud(),
+            &tracked,
+            ride_progress,
+            suppressed,
+        );
+        self.banner.step(
+            dt,
+            &frame.views,
+            game.hud(),
+            &tracked,
+            self.stats_enabled.then_some(telemetry),
+            suppressed,
+        );
+
+        if let Some(id) = self.exit_pin_layer {
+            if let Some(rgba) = self.pins.take_dirty_exit_pixels() {
+                let _ = xr.update_quad_layer_rgba(id, rgba);
+            }
+            let p = self.pins.exit_placement();
+            let _ = xr.set_quad_layer(
+                id,
+                XrQuadLayer::new(p.pose, p.size_meters).with_visible(p.visible),
+            );
+        }
+        for (slot, layer_opt) in self.hint_pin_layers.iter().enumerate() {
+            if let Some(id) = *layer_opt {
+                if let Some(rgba) = self.pins.take_dirty_hint_pixels(slot) {
+                    let _ = xr.update_quad_layer_rgba(id, rgba);
+                }
+                let p = self.pins.hint_placement(slot);
+                let _ = xr.set_quad_layer(
+                    id,
+                    XrQuadLayer::new(p.pose, p.size_meters).with_visible(p.visible),
+                );
+            }
+        }
 
         if let Some(id) = self.hud_layer {
             if let Some(rgba) = self.hud.take_dirty_pixels() {
@@ -126,6 +236,15 @@ impl VrOverlays {
             }
             let layer = XrQuadLayer::new(self.hud.pose(), self.hud.size_meters())
                 .with_visible(self.hud.is_visible());
+            let _ = xr.set_quad_layer(id, layer);
+        }
+
+        if let Some(id) = self.banner_layer {
+            if let Some(rgba) = self.banner.take_dirty_pixels() {
+                let _ = xr.update_quad_layer_rgba(id, rgba);
+            }
+            let layer = XrQuadLayer::new(self.banner.pose(), self.banner.size_meters())
+                .with_visible(self.banner.is_visible());
             let _ = xr.set_quad_layer(id, layer);
         }
 
@@ -223,6 +342,12 @@ impl VrOverlays {
                     audio.toggle_mute();
                 }
             }
+            MenuCommand::SetHints(on) => {
+                self.hints_enabled = on;
+            }
+            MenuCommand::SetStats(on) => {
+                self.stats_enabled = on;
+            }
             MenuCommand::JumpZone(zone) => {
                 if let Some(streamer) = streamer {
                     let events = streamer.ensure_zone_ready(zone, player.game_mut())?.to_vec();
@@ -230,10 +355,15 @@ impl VrOverlays {
                 }
                 if player.jump_to_zone(zone) {
                     self.last_active_zone = zone;
+                    self.hud.snap_to_head();
+                    self.banner.snap_to_head();
                 }
             }
             MenuCommand::ResetPosition => {
-                let _ = player.reset_position();
+                if player.reset_position() {
+                    self.hud.snap_to_head();
+                    self.banner.snap_to_head();
+                }
             }
             MenuCommand::Close => {}
         }

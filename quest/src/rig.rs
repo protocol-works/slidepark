@@ -182,6 +182,7 @@ impl Rig {
             goggles: now.goggles && !before.goggles,
             drop: !vr_hands && now.drop && !before.drop,
             throw: !vr_hands && now.throw && !before.throw,
+            start: (now.interact && !before.interact) || (now.jump && !before.jump),
             ..Input::default()
         }
     }

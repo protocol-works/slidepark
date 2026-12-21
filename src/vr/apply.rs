@@ -80,21 +80,53 @@ impl VrConfig {
     }
 
     fn apply_materials(&self, scene: &mut Scene, scene_name: &str) {
-        let nodes: Vec<NodeId> = scene
+        let nodes: Vec<(NodeId, bool, bool)> = scene
             .meshes()
             .iter()
-            .map(|m| m.node)
-            .chain(scene.instanced_meshes().iter().map(|m| m.node))
-            .chain(scene.skinned_meshes().iter().map(|m| m.node))
+            .map(|m| (m.node, false))
+            .chain(scene.instanced_meshes().iter().map(|m| (m.node, true)))
+            .chain(scene.skinned_meshes().iter().map(|m| (m.node, false)))
+            .map(|(node, is_instanced)| {
+                let is_foliage_name = scene.graph().node(node).is_some_and(|n| {
+                    let s = n.name.as_str();
+                    matches!(
+                        s,
+                        "leaves"
+                            | "foliage"
+                            | "ivy"
+                            | "fern"
+                            | "moss"
+                            | "vine"
+                            | "fronds"
+                            | "canopy"
+                            | "bushes-outside"
+                            | "tufts"
+                            | "flowers"
+                            | "meadow"
+                    )
+                });
+                (node, is_instanced, is_foliage_name)
+            })
             .collect();
-        for node in nodes {
+        for (node, is_instanced, is_foliage_name) in nodes {
             let Some(m) = scene.material_mut(node) else {
                 continue;
             };
-            // Alpha-to-coverage disables Adreno LRZ / Early-Z on dense cutout foliage, so it stays
-            // off unless MSAA is on and foliage is rich enough to cast shadows (Fidelity).
-            if (self.msaa_samples <= 1 || !self.foliage_shadows) && m.alpha_to_coverage {
+            // Under 2x/4x MSAA, smooth non-foliage architectural alpha-cutouts (grates, railings,
+            // signs, ironwork, lattice) via Ben Golus `fwidth` alpha-to-coverage while keeping A2C
+            // off on dense foliage leaf cards so Adreno LRZ / Early-Z stays active.
+            if self.msaa_samples <= 1 {
                 m.alpha_to_coverage = false;
+            } else {
+                let is_foliage =
+                    is_instanced || is_foliage_name || m.wind_sway > 0.0 || m.translucency > 0.0;
+                if is_foliage {
+                    if !self.foliage_shadows {
+                        m.alpha_to_coverage = false;
+                    }
+                } else if m.alpha_cutoff > 0.0 && m.blend_mode == BlendMode::Opaque {
+                    m.alpha_to_coverage = true;
+                }
             }
             if !self.parallax {
                 m.parallax = None;

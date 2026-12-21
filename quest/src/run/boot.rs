@@ -35,6 +35,7 @@ pub(super) struct LoadingState {
     pub(super) done_steps: u32,
     pub(super) total_steps: u32,
     pub(super) first_frame_drawn: bool,
+    pub(super) last_frame_index: u64,
     pub(super) screen: LoadingScreen,
 }
 
@@ -61,11 +62,7 @@ pub(super) fn step_boot_plan(
                     settings.vr.apply_to_world_with_files(&mut world, files);
                 }
                 trial::leave_out(&mut world, &settings.without);
-                files.evict(|path| {
-                    !path.starts_with("audio/")
-                        && !path.starts_with("vr/")
-                        && !path.starts_with("shared/fonts/")
-                });
+                files.evict(|path| !path.starts_with("audio/") && !path.starts_with("vr/"));
                 load.done_steps += 1;
                 load.built = Some((world, None));
             }
@@ -112,15 +109,29 @@ pub(super) fn try_finish_loading(
         started.elapsed().as_secs_f32(),
         ZoneStreamer::resident_count(&world),
     );
-    let next = enter_playing(world, streamer, audio, files, settings, xr, painter)?;
+    let last_frame_index = load.last_frame_index;
+    let next = enter_playing(
+        world,
+        streamer,
+        audio,
+        files,
+        settings,
+        xr,
+        painter,
+        last_frame_index,
+    )?;
     if settings.streaming {
-        files.evict(|path| path.starts_with("audio/") || path.starts_with("shared/fonts/"));
+        files.evict(|path| path.starts_with("audio/"));
     } else {
         files.evict(|_| true);
     }
     Ok(next)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "transitions loaded world, streamer, audio, files, XR session, and painter into Playing"
+)]
 fn enter_playing(
     world: World,
     mut streamer: Option<ZoneStreamer>,
@@ -129,8 +140,9 @@ fn enter_playing(
     settings: &Settings,
     xr: &mut OpenXrBackend,
     painter: &mut Painter,
+    last_frame_index: u64,
 ) -> BuildResult<Stage> {
-    let overlays = VrOverlays::new(files, settings, xr)?;
+    let overlays = VrOverlays::new(settings, xr)?;
     let mut player = if settings.script {
         Player::script(world, settings.zone, settings.lap_two, settings.then)?
     } else {
@@ -198,7 +210,7 @@ fn enter_playing(
                         WarmBudget::unlimited(),
                     )
                 {
-                    streamer.mark_gpu_warmed(part, 0);
+                    streamer.mark_gpu_warmed(part, last_frame_index);
                 }
             }
         }

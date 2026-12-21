@@ -3,6 +3,7 @@
 //! operation (instant and hold-to-turn), waist toolbelt flashlight, and Touch Plus haptic cues.
 
 pub mod grasp;
+mod hud_sync;
 mod motion;
 mod slot;
 mod target;
@@ -245,8 +246,9 @@ impl VrHands {
             self.goggles_toggle_requested = true;
         }
 
-        // Sync outline highlights and hold-fixture progress into `Play` (zero allocations).
+        // Sync outline highlights, hold-fixture progress, and VR hand HUD prompts/carried item.
         self.sync_highlights_and_holding(zone, game);
+        self.sync_vr_hud(zone, head_eye, game);
         haptics
     }
 

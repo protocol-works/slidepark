@@ -1,11 +1,12 @@
-//! Straight-alpha (unpremultiplied) sRGB RGBA8 drawing canvas and baked `Inter-SemiBold.ttf` SDF
-//! glyph renderer shared by [`super::VrHud`] and [`crate::menu::VrMenu`].
+//! Straight-alpha (unpremultiplied) sRGB RGBA8 drawing canvas and embedded `Inter-SemiBold.ttf`
+//! SDF glyph renderer shared by [`super::VrHud`], [`super::banner::VrBanner`],
+//! [`super::pins::VrPins`], and [`crate::menu::VrMenu`].
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use relic::core::{Font, SdfAtlasConfig, SdfFontAtlas};
 use relic::prelude::*;
-use slidepark::files::Files;
+use slidepark::zone::BuildResult;
 
 /// Enamel white: primary lettering (`0xf3ead6`).
 pub(crate) const CREAM: [u8; 3] = [243, 234, 214];
@@ -23,56 +24,65 @@ pub(crate) const ENAMEL_ACTIVE: [u8; 3] = [59, 77, 56];
 pub(crate) const INK: [u8; 3] = [6, 22, 22];
 /// Warm 1988 cathode-amber accent (`0xf5c26b`).
 pub(crate) const AMBER_1988: [u8; 3] = [245, 194, 107];
+/// Pale VCR camcorder phosphor green (`0xc8ffd2`, matches desktop `hud::viewer::phosphor`).
+pub(crate) const PHOSPHOR_1988: [u8; 3] = [200, 255, 210];
 /// Pasted paper slip over forgotten stop names (`0xe6d8ba`).
 pub(crate) const PASTED_SLIP: [u8; 3] = [230, 216, 186];
 
-/// Shared baked SDF glyph atlas for VR HUD and Left-Menu Settings surfaces.
+const EXTRA_SYMBOLS: [char; 10] = ['°', '×', '→', '—', '–', '·', '•', '▶', '↑', '↓'];
+
+static EMBEDDED_FONT: OnceLock<Result<Arc<UiFont>, String>> = OnceLock::new();
+
+/// Shared baked SDF glyph atlas built directly from [`slidepark::title::FONT_BYTES`]
+/// (`Inter-SemiBold.ttf`) with zero runtime disk or APK asset dependency.
 pub struct UiFont {
-    atlas: Option<SdfFontAtlas>,
+    atlas: SdfFontAtlas,
     em_px: f32,
     spread_px: f32,
 }
 
 impl UiFont {
-    /// Loads `shared/fonts/Inter-SemiBold.ttf` from `files` and bakes an SDF glyph atlas covering
-    /// printable ASCII and VR UI symbols (`°`, `×`, `→`, `—`, `·`).
-    pub fn load(files: &Files) -> Arc<Self> {
-        let parsed = files
-            .read("shared/fonts/Inter-SemiBold.ttf")
-            .ok()
-            .and_then(|bytes| Font::from_bytes(bytes).ok());
-        Arc::new(match parsed {
-            Some(font) => Self::from_font(&font),
-            None => Self::fallback(),
-        })
+    /// Returns the process-wide cached SDF glyph atlas baked from [`slidepark::title::FONT_BYTES`].
+    pub fn try_embedded() -> BuildResult<Arc<Self>> {
+        let cached = EMBEDDED_FONT.get_or_init(|| {
+            let font = Font::from_bytes(slidepark::title::FONT_BYTES)
+                .map_err(|e| format!("embedded Inter-SemiBold.ttf parse failed: {e}"))?;
+            Ok(Arc::new(Self::from_font(&font)))
+        });
+        match cached {
+            Ok(font) => Ok(Arc::clone(font)),
+            Err(err) => Err(err.clone().into()),
+        }
     }
 
-    /// Bakes an SDF UI font from `font`.
+    /// Bakes an SDF UI font from `font`, including all printable ASCII and every supported symbol
+    /// in `EXTRA_SYMBOLS`.
     pub fn from_font(font: &Font) -> Self {
         let config = SdfAtlasConfig::default()
-            .with_em_px(44)
+            .with_em_px(46)
             .with_spread_px(6)
             .with_max_size(1024);
-        let chars = ('!'..='~').chain(['°', '×', '→', '—', '·']);
+        let notdef = font.glyph_id('\0');
+        let chars = ('!'..='~').chain(
+            EXTRA_SYMBOLS
+                .into_iter()
+                .filter(|&ch| font.glyph_id(ch) != notdef),
+        );
         let atlas = SdfFontAtlas::build(font, chars, &config);
         Self {
-            atlas: Some(atlas),
-            em_px: 44.0,
+            atlas,
+            em_px: 46.0,
             spread_px: 6.0,
         }
     }
 
-    /// Font-free geometric fallback used only when unit tests run without asset packs.
-    pub const fn fallback() -> Self {
-        Self {
-            atlas: None,
-            em_px: 44.0,
-            spread_px: 6.0,
-        }
+    /// Number of requested glyphs that did not fit into the baked SDF texture (`0` expected).
+    pub fn omitted_glyphs(&self) -> usize {
+        self.atlas.omitted()
     }
 }
 
-/// Premultiplied sRGB RGBA8 drawing canvas shared by [`super::VrHud`] and [`crate::menu::VrMenu`].
+/// Straight-alpha sRGB RGBA8 drawing canvas shared across all VR OpenXR quad overlays.
 pub(crate) struct UiCanvas {
     width: u32,
     height: u32,
@@ -159,6 +169,44 @@ impl UiCanvas {
         }
     }
 
+    /// Fills an anti-aliased rounded rectangle centered at `(cx, cy)` and rotated by `angle_rad`
+    /// (used for crooked pasted paper slips and rotated brass diamonds).
+    pub(crate) fn fill_tilted_rect(
+        &mut self,
+        [cx, cy, w, h]: [f32; 4],
+        angle_rad: f32,
+        radius: f32,
+        rgb: [u8; 3],
+        alpha: f32,
+    ) {
+        if w <= 0.0 || h <= 0.0 || alpha <= 0.002 {
+            return;
+        }
+        let r = radius.clamp(0.0, 0.5 * w.min(h));
+        let (hx, hy) = (0.5 * w - r, 0.5 * h - r);
+        let (sin_a, cos_a) = angle_rad.sin_cos();
+        let bound_x = 0.5 * (w * cos_a.abs() + h * sin_a.abs()) + 2.0;
+        let bound_y = 0.5 * (w * sin_a.abs() + h * cos_a.abs()) + 2.0;
+        let x0 = ((cx - bound_x).floor() as i32).max(0);
+        let y0 = ((cy - bound_y).floor() as i32).max(0);
+        let x1 = ((cx + bound_x).ceil() as i32).min(self.width as i32);
+        let y1 = ((cy + bound_y).ceil() as i32).min(self.height as i32);
+        for py in y0..y1 {
+            let vy = py as f32 + 0.5 - cy;
+            for px in x0..x1 {
+                let vx = px as f32 + 0.5 - cx;
+                let lx = (vx * cos_a + vy * sin_a).abs() - hx;
+                let ly = (-vx * sin_a + vy * cos_a).abs() - hy;
+                let outside = Vec2::new(lx.max(0.0), ly.max(0.0)).length();
+                let dist = outside + lx.max(ly).min(0.0) - r;
+                let cov = (0.5 - dist).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    self.blend_pixel(px, py, rgb, alpha * cov);
+                }
+            }
+        }
+    }
+
     pub(crate) fn stroke_rounded_rect(
         &mut self,
         [x, y, w, h]: [f32; 4],
@@ -192,6 +240,87 @@ impl UiCanvas {
         }
     }
 
+    /// Draws an anti-aliased capsule segment from `p0` to `p1`.
+    pub(crate) fn draw_line(
+        &mut self,
+        p0: [f32; 2],
+        p1: [f32; 2],
+        thickness: f32,
+        rgb: [u8; 3],
+        alpha: f32,
+    ) {
+        if thickness <= 0.0 || alpha <= 0.002 {
+            return;
+        }
+        let a = Vec2::from(p0);
+        let b = Vec2::from(p1);
+        let ab = b - a;
+        let len_sq = ab.length_squared();
+        let half_t = 0.5 * thickness;
+        let pad = half_t + 1.5;
+        let x0 = ((a.x.min(b.x) - pad).floor() as i32).max(0);
+        let y0 = ((a.y.min(b.y) - pad).floor() as i32).max(0);
+        let x1 = ((a.x.max(b.x) + pad).ceil() as i32).min(self.width as i32);
+        let y1 = ((a.y.max(b.y) + pad).ceil() as i32).min(self.height as i32);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let p = Vec2::new(px as f32 + 0.5, py as f32 + 0.5);
+                let t = if len_sq > 1e-6 {
+                    ((p - a).dot(ab) / len_sq).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let dist = p.distance(a + ab * t) - half_t;
+                let cov = (0.55 - dist).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    self.blend_pixel(px, py, rgb, alpha * cov);
+                }
+            }
+        }
+    }
+
+    /// Fills a right-pointing VCR play triangle (`▶`) centered vertically around `cy`.
+    fn fill_play_triangle(
+        &mut self,
+        x_left: f32,
+        cy: f32,
+        size: f32,
+        rgb: [u8; 3],
+        alpha: f32,
+        halo: bool,
+    ) {
+        let h = size * 0.66;
+        let w = size * 0.58;
+        let p0 = Vec2::new(x_left, cy - 0.5 * h);
+        let p1 = Vec2::new(x_left + w, cy);
+        let p2 = Vec2::new(x_left, cy + 0.5 * h);
+        let x0 = ((x_left - 3.0).floor() as i32).max(0);
+        let y0 = ((cy - 0.5 * h - 3.0).floor() as i32).max(0);
+        let x1 = ((x_left + w + 3.0).ceil() as i32).min(self.width as i32);
+        let y1 = ((cy + 0.5 * h + 3.0).ceil() as i32).min(self.height as i32);
+        let edge_sd = |a: Vec2, b: Vec2, p: Vec2| -> f32 {
+            let e = b - a;
+            let n = Vec2::new(-e.y, e.x).normalize_or(Vec2::X);
+            (p - a).dot(n)
+        };
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let p = Vec2::new(px as f32 + 0.5, py as f32 + 0.5);
+                let inside = edge_sd(p0, p1, p).min(edge_sd(p1, p2, p)).min(edge_sd(p2, p0, p));
+                if halo {
+                    let h_cov = (inside + 2.2).clamp(0.0, 1.0);
+                    if h_cov > 0.004 {
+                        self.blend_pixel(px, py, INK, alpha * 0.68 * h_cov);
+                    }
+                }
+                let cov = (inside + 0.5).clamp(0.0, 1.0);
+                if cov > 0.003 {
+                    self.blend_pixel(px, py, rgb, alpha * cov);
+                }
+            }
+        }
+    }
+
     pub(crate) fn fill_circle(&mut self, cx: f32, cy: f32, r: f32, rgb: [u8; 3], alpha: f32) {
         self.fill_rounded_rect([cx - r, cy - r, 2.0 * r, 2.0 * r], r, rgb, alpha);
     }
@@ -209,13 +338,36 @@ impl UiCanvas {
     }
 
     pub(crate) fn draw_hline(&mut self, x: f32, y: f32, w: f32, rgb: [u8; 3], alpha: f32) {
-        self.fill_rounded_rect([x, y, w, 1.2], 0.5, rgb, alpha);
+        self.fill_rounded_rect([x, y, w, 1.3], 0.5, rgb, alpha);
+    }
+
+    /// Soft horizontal band of vertical feathered gradient (`alpha` peaks across the middle band).
+    pub(crate) fn fill_feathered_band(
+        &mut self,
+        y_top: f32,
+        height: f32,
+        rgb: [u8; 3],
+        peak_alpha: f32,
+    ) {
+        if height <= 1.0 || peak_alpha <= 0.002 {
+            return;
+        }
+        let y0 = (y_top.floor() as i32).max(0);
+        let y1 = ((y_top + height).ceil() as i32).min(self.height as i32);
+        for py in y0..y1 {
+            let t = ((py as f32 + 0.5 - y_top) / height).clamp(0.0, 1.0);
+            let env = smoothstep(0.0, 0.30, t) * (1.0 - smoothstep(0.70, 1.0, t));
+            let a = peak_alpha * env;
+            if a > 0.002 {
+                for px in 0..self.width as i32 {
+                    self.blend_pixel(px, py, rgb, a);
+                }
+            }
+        }
     }
 
     pub(crate) fn measure_text(font: &UiFont, text: &str, size_px: f32, tracking_px: f32) -> f32 {
-        let Some(atlas) = &font.atlas else {
-            return text.chars().count() as f32 * (size_px * 0.56 + tracking_px);
-        };
+        let atlas = &font.atlas;
         let face = atlas.font();
         let mut width = 0.0_f32;
         let mut prev = None;
@@ -229,6 +381,11 @@ impl UiCanvas {
                 continue;
             }
             let gid = face.glyph_id(ch);
+            if ch == '▶' && atlas.glyph(gid).is_none() {
+                width += size_px * 0.66;
+                prev = None;
+                continue;
+            }
             if let Some(p) = prev {
                 width += face.kerning(p, gid) * size_px;
             }
@@ -257,28 +414,7 @@ impl UiCanvas {
         if text.is_empty() || alpha <= 0.002 {
             return x;
         }
-        let Some(atlas) = &font.atlas else {
-            let mut pen = x;
-            let step = size_px * 0.56 + tracking_px;
-            for ch in text.chars() {
-                if ch != ' ' {
-                    self.fill_rounded_rect(
-                        [
-                            pen + 1.0,
-                            y_baseline - size_px * 0.72,
-                            (size_px * 0.44).max(2.0),
-                            (size_px * 0.70).max(3.0),
-                        ],
-                        1.5,
-                        rgb,
-                        alpha,
-                    );
-                }
-                pen += step;
-            }
-            return pen;
-        };
-
+        let atlas = &font.atlas;
         let face = atlas.font();
         let tex = atlas.texture();
         let (tw, th) = (tex.width() as f32, tex.height() as f32);
@@ -297,6 +433,19 @@ impl UiCanvas {
                 continue;
             }
             let gid = face.glyph_id(ch);
+            if ch == '▶' && atlas.glyph(gid).is_none() {
+                self.fill_play_triangle(
+                    pen + size_px * 0.04,
+                    y_baseline - size_px * 0.34,
+                    size_px,
+                    rgb,
+                    alpha,
+                    halo,
+                );
+                pen += size_px * 0.66;
+                prev = None;
+                continue;
+            }
             if let Some(p) = prev {
                 pen += face.kerning(p, gid) * size_px;
             }
@@ -366,6 +515,36 @@ impl UiCanvas {
             font,
             text,
             cx - 0.5 * w,
+            y_baseline,
+            size_px,
+            tracking_px,
+            rgb,
+            alpha,
+            halo,
+        );
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "right-aligned text draw helper forwards baseline, scale, tracking, color, and halo toggle"
+    )]
+    pub(crate) fn draw_text_right(
+        &mut self,
+        font: &UiFont,
+        text: &str,
+        x_right: f32,
+        y_baseline: f32,
+        size_px: f32,
+        tracking_px: f32,
+        rgb: [u8; 3],
+        alpha: f32,
+        halo: bool,
+    ) {
+        let w = Self::measure_text(font, text, size_px, tracking_px);
+        self.draw_text(
+            font,
+            text,
+            x_right - w,
             y_baseline,
             size_px,
             tracking_px,

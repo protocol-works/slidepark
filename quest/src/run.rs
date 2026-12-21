@@ -148,6 +148,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         done_steps: 0,
         total_steps,
         first_frame_drawn: false,
+        last_frame_index: 0,
         screen: LoadingScreen::new(),
     }));
     let mut painter = Painter::new(settings.vr.finish)
@@ -210,6 +211,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         match &mut stage {
             Stage::Loading(load) => {
                 load.first_frame_drawn = true;
+                load.last_frame_index = frame.frame_index;
                 let dt = (frame.predicted_display_period_nanos as f32 * 1e-9).clamp(1e-3, 0.05);
                 let fraction = (load.done_steps as f32 / load.total_steps as f32).clamp(0.0, 1.0);
                 let screen = &mut load.screen;
@@ -276,8 +278,10 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 } = playing.as_mut();
                 let began = Instant::now();
                 let dt = report.frame(&frame);
+                let telemetry = report.snapshot();
                 overlays.step_menu(
                     &frame,
+                    telemetry,
                     &mut settings,
                     player,
                     audio,
@@ -324,7 +328,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 if let Some(audio) = audio {
                     audio.update(game);
                 }
-                overlays.sync_layers(dt, &frame, game, &mut xr);
+                overlays.sync_layers(dt, &frame, origin, telemetry, game, &mut xr);
                 let mv_formats = multiview_formats(&xr, settings.vr.msaa_samples);
                 if let Some(streamer) = streamer {
                     warm_streamed_resident(

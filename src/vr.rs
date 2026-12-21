@@ -23,10 +23,11 @@ pub enum VrPreset {
     /// Smooth / Quest 3S & 80 Hz target: `0.65` scale, 1× MSAA + single-pass `VK_KHR_multiview`,
     /// `40→80 Hz` AppSW, `aniso=8`, Direct AgX + `SHADER_F16`, glossy puddles, env-only water.
     Quest3Performance,
-    /// Default Quest 3 profile: `0.64` scale (`1075×1126`/eye) + `FFR High`, 1× MSAA +
-    /// single-pass `VK_KHR_multiview`, `40→80 Hz` AppSW, `aniso=2` (`lod_bias=-0.20`), Direct AgX +
-    /// `SHADER_F16`, warm emissive-tinted foliage, sunbeams, dust motes, glossy puddles, `1024²`
-    /// 1-tap hardware PCF shadows, and VR-tuned procedural water/sea/tile shaders.
+    /// Default Quest 3 profile: `0.64` scale (`1076×1126`/eye) + `FFR High`, 2× MSAA +
+    /// single-pass `VK_KHR_multiview` (`LAZILY_ALLOCATED` GMEM), `40→80 Hz` AppSW, `aniso=2`
+    /// (`lod_bias=-0.20`), Direct AgX + `SHADER_F16`, warm emissive-tinted foliage, sunbeams, dust
+    /// motes, glossy puddles, `1024²` 1-tap hardware PCF shadows, and VR-tuned procedural
+    /// water/sea/tile shaders.
     Quest3Crisp,
     /// Balanced Quest 3 profile: 2× MSAA, graded AgX output, 2-cascade shadows, decals kept,
     /// lean shaders and glossy puddle fallbacks.
@@ -112,7 +113,7 @@ impl VrPreset {
             },
             Self::Quest3Crisp => VrConfig {
                 render_scale: 0.64,
-                msaa_samples: 1,
+                msaa_samples: 2,
                 depth_prepass: false,
                 multiview: true,
                 space_warp: true,

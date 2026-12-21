@@ -16,8 +16,9 @@ const NAME: &str = "SLIDEPARK";
 const TAGLINE: &str = "CLOSED FOR THE SEASON";
 /// Where the font lives under the assets directory.
 const FONT: &str = "shared/fonts/Inter-SemiBold.ttf";
-/// The logo's face, built into the binary so the title needs no file (and no download).
-static FONT_BYTES: &[u8] = include_bytes!("../assets/shared/fonts/Inter-SemiBold.ttf");
+/// The logo's face (`Inter-SemiBold.ttf`), built into the binary so 3D title text and VR SDF
+/// UI overlays need no disk or APK file.
+pub const FONT_BYTES: &[u8] = include_bytes!("../assets/shared/fonts/Inter-SemiBold.ttf");
 /// Seconds the glide from the title to the player's eyes takes.
 pub const GLIDE_SECONDS: f32 = 3.6;
 /// Vertical field of view of the title camera, radians.

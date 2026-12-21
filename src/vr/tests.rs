@@ -33,9 +33,60 @@ fn presets_parse_and_configure_load_options() {
 
     let crisp = VrPreset::Quest3Crisp.config();
     assert_eq!(crisp.render_scale, 0.64);
+    assert_eq!(crisp.msaa_samples, 2);
     assert_eq!(crisp.refresh_rate, Some(80.0));
     assert_eq!(crisp.texture_lod_bias, -0.20);
     assert_eq!(crisp.shadow_atlas_size, 1024);
+
+    let mut scene = blank_scene(0x000000);
+    let grate = scene.add(
+        Mesh::new(
+            PlaneGeometry::new(1.0, 1.0),
+            StandardMaterial::from_hex(0x444444).with_alpha_cutoff(0.5),
+        )
+        .with_name("iron-grate"),
+    );
+    let leaf = scene.add(
+        Mesh::new(
+            PlaneGeometry::new(1.0, 1.0),
+            StandardMaterial::from_hex(0x448833)
+                .with_alpha_cutoff(0.5)
+                .with_alpha_to_coverage(true)
+                .with_translucency(0.35, 0x88cc44),
+        )
+        .with_name("palm-leaf"),
+    );
+    let ferns = scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(
+            PlaneGeometry::new(1.0, 1.0),
+            StandardMaterial::from_hex(0x337722)
+                .with_alpha_cutoff(0.5)
+                .with_alpha_to_coverage(true),
+            vec![Mat4::IDENTITY; 4],
+        )
+        .with_name("ferns"),
+    );
+    crisp.apply_to_scene(&mut scene, "greenhouse");
+    assert!(
+        scene.material_mut(grate).expect("grate").alpha_to_coverage,
+        "non-foliage architectural cutout enables A2C under 2x MSAA"
+    );
+    assert!(
+        !scene.material_mut(leaf).expect("leaf").alpha_to_coverage,
+        "translucent foliage disables A2C on Quest3Crisp to preserve Adreno LRZ"
+    );
+    assert!(
+        !scene.material_mut(ferns).expect("ferns").alpha_to_coverage,
+        "instanced foliage disables A2C on Quest3Crisp"
+    );
+
+    VrPreset::Quest3Performance
+        .config()
+        .apply_to_scene(&mut scene, "greenhouse");
+    assert!(
+        !scene.material_mut(grate).expect("grate").alpha_to_coverage,
+        "1x MSAA disables A2C on all cutouts"
+    );
 }
 
 #[test]

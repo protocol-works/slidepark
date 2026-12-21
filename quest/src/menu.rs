@@ -4,7 +4,8 @@
 //! Toggled by the Left Controller Menu button (`XrButtons::MENU`). Interactive controls cover
 //! Preset (`Performance`/`Crisp`/`Balanced`/`Fidelity`), MSAA (`1×`/`2×`/`4×`), Render Scale,
 //! Turn Mode (`Snap 30°`/`Snap 45°`/`Smooth`), Move Mode (`Smooth`/`Teleport`), Comfort Vignette,
-//! Audio Mute, Zone Jump across all 8 rooms, and Reset Position.
+//! Audio Mute, 3D Diegetic Puzzle Hints (`Off`/`On`), Live Telemetry `Stats` (`Off`/`On`), Zone
+//! Jump across all 8 rooms, Reset Position, and a Touch Plus VR Controls Reference.
 
 mod layout;
 
@@ -19,6 +20,7 @@ use crate::hud::UiFont;
 use crate::hud::canvas::{
     AMBER_1988, BRASS, CREAM, ENAMEL, ENAMEL_ACTIVE, ENAMEL_HOVER, INK, UiCanvas, VERDIGRIS,
 };
+use crate::hud::tracker::VrStatsSnapshot;
 use crate::locomotion::{LocomotionConfig, MoveMode, TurnMode};
 pub use layout::{ControlId, intersect_quad};
 use layout::{ButtonRect, build_layout, command_for, is_active};
@@ -54,6 +56,12 @@ pub struct MenuValues {
     pub locomotion: LocomotionConfig,
     /// Whether game audio is currently muted.
     pub muted: bool,
+    /// Whether 3D diegetic puzzle hint markers are enabled (`Off` by default).
+    pub hints: bool,
+    /// Whether the live in-play render statistics badge is pinned (`Off` by default).
+    pub stats: bool,
+    /// Quantized live frame telemetry shown in the menu header.
+    pub telemetry: VrStatsSnapshot,
     /// Current zone registry index (`0..8`).
     pub active_zone: usize,
 }
@@ -75,6 +83,10 @@ pub enum MenuCommand {
     SetComfort(bool),
     /// Mute or unmute audio.
     SetMute(bool),
+    /// Enable or disable 3D diegetic puzzle target hint markers.
+    SetHints(bool),
+    /// Enable or disable the live in-play render statistics badge.
+    SetStats(bool),
     /// Jump immediately to a zone (`0..8`).
     JumpZone(usize),
     /// Reset the player to the current zone's spawn point.
@@ -157,7 +169,7 @@ impl VrMenu {
         self.laser_segment
     }
 
-    /// Current premultiplied RGBA8 pixel buffer.
+    /// Current straight-alpha RGBA8 pixel buffer.
     pub fn pixels(&self) -> &[u8] {
         self.canvas.pixels()
     }
@@ -314,9 +326,9 @@ impl VrMenu {
             &self.font,
             "SLIDEPARK · VR SETTINGS",
             44.0,
-            58.0,
-            24.0,
-            3.6,
+            54.0,
+            23.0,
+            3.4,
             CREAM,
             0.98,
             true,
@@ -325,30 +337,70 @@ impl VrMenu {
             &self.font,
             "LEFT MENU TO CLOSE · RIGHT TRIGGER TO SELECT",
             44.0,
-            80.0,
-            12.0,
-            1.5,
+            74.0,
+            11.5,
+            1.4,
             BRASS,
             0.82,
             false,
         );
-        self.canvas.draw_hline(40.0, 92.0, w - 80.0, BRASS, 0.55);
+
+        let stats_line = values.telemetry.format_line();
+        self.canvas.draw_text_right(
+            &self.font,
+            &stats_line,
+            w - 44.0,
+            56.0,
+            12.0,
+            1.0,
+            VERDIGRIS,
+            0.96,
+            false,
+        );
+        self.canvas.draw_hline(40.0, 86.0, w - 80.0, BRASS, 0.55);
 
         for (label, y) in [
-            ("QUALITY PRESET", 128.0),
-            ("MULTISAMPLE AA", 178.0),
-            ("RENDER SCALE", 228.0),
-            ("RIGHT-STICK TURN", 284.0),
-            ("LEFT-STICK MOVE", 334.0),
-            ("COMFORT & SOUND", 384.0),
-            ("JUMP TO ROOM", 444.0),
+            ("QUALITY PRESET", 119.0),
+            ("MULTISAMPLE AA", 161.0),
+            ("RENDER SCALE", 203.0),
+            ("RIGHT-STICK TURN", 253.0),
+            ("LEFT-STICK MOVE", 295.0),
+            ("COMFORT & SOUND", 337.0),
+            ("HINTS & TELEMETRY", 379.0),
+            ("JUMP TO ROOM", 431.0),
         ] {
             self.canvas
-                .draw_text(&self.font, label, 44.0, y, 13.5, 1.6, BRASS, 0.92, false);
+                .draw_text(&self.font, label, 44.0, y, 13.0, 1.5, BRASS, 0.92, false);
         }
-        self.canvas.draw_hline(40.0, 250.0, w - 80.0, BRASS, 0.26);
-        self.canvas.draw_hline(40.0, 408.0, w - 80.0, BRASS, 0.26);
-        self.canvas.draw_hline(40.0, 558.0, w - 80.0, BRASS, 0.38);
+        self.canvas.draw_hline(40.0, 222.0, w - 80.0, BRASS, 0.26);
+        self.canvas.draw_hline(40.0, 398.0, w - 80.0, BRASS, 0.26);
+        self.canvas.draw_hline(40.0, 500.0, w - 80.0, BRASS, 0.30);
+
+        // Touch Plus Controls legend (VR parity with desktop `hud::overlay::PAD_CONTROLS`).
+        self.canvas
+            .fill_rounded_rect([44.0, 510.0, w - 88.0, 54.0], 8.0, INK, 0.62);
+        self.canvas.draw_text_centered(
+            &self.font,
+            "TOUCH PLUS:  L-STICK Walk (Click = Run)  ·  R-STICK Turn  ·  GRIP / TRIGGER Grab, Fit & Turn",
+            w * 0.5,
+            531.0,
+            11.5,
+            0.4,
+            CREAM,
+            0.92,
+            false,
+        );
+        self.canvas.draw_text_centered(
+            &self.font,
+            "A Jump   ·   X Puzzle Hints   ·   Y / Touch Temple 1988 Goggles   ·   Reach Chest Grab Torch",
+            w * 0.5,
+            552.0,
+            11.5,
+            0.4,
+            BRASS,
+            0.92,
+            false,
+        );
 
         for btn in &self.buttons {
             let active = is_active(btn.id, values);
@@ -405,9 +457,9 @@ impl VrMenu {
                 &self.font,
                 btn.label,
                 btn.x + 0.5 * btn.w,
-                btn.y + btn.h * 0.66,
-                13.5,
-                1.1,
+                btn.y + btn.h * 0.67,
+                13.0,
+                1.0,
                 text_col,
                 0.98,
                 false,
@@ -447,22 +499,29 @@ fn pointer_ray(actions: &XrActions, views: &XrStereoViews) -> (Vec3, Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use slidepark::files::Files;
 
     fn default_values() -> MenuValues {
         MenuValues {
             preset: Some(VrPreset::Quest3Crisp),
-            msaa_samples: 1,
+            msaa_samples: 2,
             render_scale: 0.64,
             locomotion: LocomotionConfig::default(),
             muted: false,
+            hints: false,
+            stats: false,
+            telemetry: VrStatsSnapshot {
+                fps_tenths: 800,
+                cpu_ms_tenths: 58,
+                draw_calls: 138,
+                tris_k: 210,
+            },
             active_zone: 0,
         }
     }
 
     #[test]
-    fn left_menu_toggles_open_and_right_laser_clicks_controls() {
-        let font = UiFont::load(&Files::disk("../assets"));
+    fn left_menu_toggles_open_and_right_laser_clicks_msaa_and_hints_controls() {
+        let font = UiFont::try_embedded().expect("embedded Inter-SemiBold.ttf");
         let mut menu = VrMenu::new(font);
         let views = XrStereoViews::default();
         let mut actions = XrActions::default();
@@ -478,41 +537,53 @@ mod tests {
         assert!(menu.is_open());
         assert!(menu.take_dirty_pixels().is_some());
 
+        let mut click_button = |menu: &mut VrMenu, id: ControlId, actions: &mut XrActions| {
+            let anchor = menu.pose().expect("open anchor");
+            let btn = menu
+                .buttons
+                .iter()
+                .find(|b| b.id == id)
+                .expect("target button");
+            let u = (btn.x + 0.5 * btn.w) / MENU_WIDTH_PX as f32;
+            let v = (btn.y + 0.5 * btn.h) / MENU_HEIGHT_PX as f32;
+            let target_world = anchor.position
+                + anchor.orientation
+                    * Vec3::new(
+                        (u - 0.5) * MENU_WIDTH_M,
+                        (0.5 - v) * MENU_HEIGHT_M,
+                        0.0,
+                    );
+            let origin = Vec3::new(0.2, 0.0, 0.0);
+            let dir = (target_world - origin).normalize();
+            actions.right.active = true;
+            actions.right.aim_pose = Some(XrPose::new(
+                origin,
+                Quat::from_rotation_arc(Vec3::NEG_Z, dir),
+            ));
+            actions.right.buttons = XrButtons::TRIGGER_CLICK;
+            actions.right.trigger = 1.0;
+            let cmd = menu.step(&views, actions, default_values(), &mut haptics);
+            actions.right.buttons = XrButtons::NONE;
+            actions.right.trigger = 0.0;
+            let _ = menu.step(&views, actions, default_values(), &mut haptics);
+            cmd
+        };
+
         actions.left.buttons = XrButtons::NONE;
-        let anchor = menu.pose().expect("open anchor");
-        let msaa2_btn = menu
-            .buttons
-            .iter()
-            .find(|b| b.id == ControlId::Msaa(2))
-            .expect("2x msaa button");
-        let u = (msaa2_btn.x + 0.5 * msaa2_btn.w) / MENU_WIDTH_PX as f32;
-        let v = (msaa2_btn.y + 0.5 * msaa2_btn.h) / MENU_HEIGHT_PX as f32;
-        let target_world = anchor.position
-            + anchor.orientation
-                * Vec3::new(
-                    (u - 0.5) * MENU_WIDTH_M,
-                    (0.5 - v) * MENU_HEIGHT_M,
-                    0.0,
-                );
-        let origin = Vec3::new(0.2, 0.0, 0.0);
-        let dir = (target_world - origin).normalize();
-        actions.right.active = true;
-        actions.right.aim_pose = Some(XrPose::new(
-            origin,
-            Quat::from_rotation_arc(Vec3::NEG_Z, dir),
-        ));
-        actions.right.buttons = XrButtons::TRIGGER_CLICK;
-        actions.right.trigger = 1.0;
-
-        let cmd = menu.step(&views, &actions, default_values(), &mut haptics);
-        assert_eq!(cmd, Some(MenuCommand::SetMsaa(2)));
-        assert!(
-            menu.is_open(),
-            "MSAA switch keeps menu open for live comparison"
+        assert_eq!(
+            click_button(&mut menu, ControlId::Msaa(2), &mut actions),
+            Some(MenuCommand::SetMsaa(2))
         );
+        assert_eq!(
+            click_button(&mut menu, ControlId::Hints(true), &mut actions),
+            Some(MenuCommand::SetHints(true))
+        );
+        assert_eq!(
+            click_button(&mut menu, ControlId::Stats(true), &mut actions),
+            Some(MenuCommand::SetStats(true))
+        );
+        assert!(menu.is_open());
 
-        actions.right.buttons = XrButtons::NONE;
-        actions.right.trigger = 0.0;
         actions.left.buttons = XrButtons::MENU;
         assert_eq!(
             menu.step(&views, &actions, default_values(), &mut haptics),

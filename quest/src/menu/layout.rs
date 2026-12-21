@@ -18,6 +18,7 @@ const ZONE_BUTTONS: [(usize, &str); 8] = [
     (7, "DEEP END"),
 ];
 
+/// Interactive control identifier on [`super::VrMenu`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlId {
     Preset(VrPreset),
@@ -30,6 +31,8 @@ pub enum ControlId {
     MoveTeleport,
     Comfort(bool),
     Mute(bool),
+    Hints(bool),
+    Stats(bool),
     Zone(usize),
     ResetPosition,
     Resume,
@@ -92,6 +95,8 @@ pub(super) fn command_for(id: ControlId) -> MenuCommand {
         ControlId::MoveTeleport => MenuCommand::SetMove(MoveMode::Teleport),
         ControlId::Comfort(on) => MenuCommand::SetComfort(on),
         ControlId::Mute(muted) => MenuCommand::SetMute(muted),
+        ControlId::Hints(on) => MenuCommand::SetHints(on),
+        ControlId::Stats(on) => MenuCommand::SetStats(on),
         ControlId::Zone(z) => MenuCommand::JumpZone(z),
         ControlId::ResetPosition => MenuCommand::ResetPosition,
         ControlId::Resume => MenuCommand::Close,
@@ -114,16 +119,18 @@ pub(super) fn is_active(id: ControlId, v: &MenuValues) -> bool {
         ControlId::MoveTeleport => v.locomotion.movement == MoveMode::Teleport,
         ControlId::Comfort(on) => v.locomotion.comfort_vignette == on,
         ControlId::Mute(muted) => v.muted == muted,
+        ControlId::Hints(on) => v.hints == on,
+        ControlId::Stats(on) => v.stats == on,
         ControlId::Zone(z) => v.active_zone == z,
         ControlId::ResetPosition | ControlId::Resume => false,
     }
 }
 
 pub(super) fn build_layout() -> Vec<ButtonRect> {
-    let mut out = Vec::with_capacity(32);
+    let mut out = Vec::with_capacity(36);
     let x0 = 246.0_f32;
     let gap = 10.0_f32;
-    let row_h = 34.0_f32;
+    let row_h = 31.0_f32;
 
     let presets = [
         (VrPreset::Quest3Performance, "PERFORMANCE"),
@@ -136,7 +143,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
         out.push(ButtonRect {
             id: ControlId::Preset(p),
             x: x0 + i as f32 * (pw + gap),
-            y: 105.0,
+            y: 98.0,
             w: pw,
             h: row_h,
             label,
@@ -151,7 +158,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
         out.push(ButtonRect {
             id: ControlId::Msaa(s),
             x: x0 + i as f32 * (mw + gap),
-            y: 155.0,
+            y: 140.0,
             w: mw,
             h: row_h,
             label,
@@ -163,7 +170,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
         out.push(ButtonRect {
             id: ControlId::Scale(i),
             x: x0 + i as f32 * (sw + gap),
-            y: 205.0,
+            y: 182.0,
             w: sw,
             h: row_h,
             label,
@@ -182,7 +189,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
         out.push(ButtonRect {
             id,
             x: x0 + i as f32 * (tw + gap),
-            y: 261.0,
+            y: 232.0,
             w: tw,
             h: row_h,
             label,
@@ -200,7 +207,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
         out.push(ButtonRect {
             id,
             x: x0 + i as f32 * (mvw + gap),
-            y: 311.0,
+            y: 274.0,
             w: mvw,
             h: row_h,
             label,
@@ -220,7 +227,26 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
         out.push(ButtonRect {
             id,
             x: x0 + i as f32 * (cw + gap),
-            y: 361.0,
+            y: 316.0,
+            w: cw,
+            h: row_h,
+            label,
+        });
+    }
+
+    for (i, (id, label)) in [
+        (ControlId::Hints(false), "HINTS OFF"),
+        (ControlId::Hints(true), "HINTS ON (X)"),
+        (ControlId::Stats(false), "STATS OFF"),
+        (ControlId::Stats(true), "STATS ON"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        out.push(ButtonRect {
+            id,
+            x: x0 + i as f32 * (cw + gap),
+            y: 358.0,
             w: cw,
             h: row_h,
             label,
@@ -234,7 +260,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
         out.push(ButtonRect {
             id: ControlId::Zone(zone),
             x: x0 + col as f32 * (zw + gap),
-            y: 421.0 + row as f32 * (row_h + 10.0),
+            y: 410.0 + row as f32 * (row_h + 9.0),
             w: zw,
             h: row_h,
             label,
@@ -244,17 +270,17 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
     out.push(ButtonRect {
         id: ControlId::ResetPosition,
         x: 44.0,
-        y: 574.0,
+        y: 576.0,
         w: 220.0,
-        h: 40.0,
+        h: 38.0,
         label: "RESET POSITION",
     });
     out.push(ButtonRect {
         id: ControlId::Resume,
         x: MENU_WIDTH_PX as f32 - 264.0,
-        y: 574.0,
+        y: 576.0,
         w: 220.0,
-        h: 40.0,
+        h: 38.0,
         label: "RESUME GAME",
     });
     out

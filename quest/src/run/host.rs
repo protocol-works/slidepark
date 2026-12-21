@@ -11,6 +11,7 @@ use slidepark::game::Game;
 use slidepark::zone::BuildResult;
 
 use crate::draw::Painter;
+use crate::hud::tracker::VrStatsSnapshot;
 
 /// A gap over this (the headset was taken off) is not game time.
 const LONGEST_FRAME: f32 = 0.1;
@@ -63,7 +64,7 @@ pub(super) fn pump(app: &AndroidApp, wait: Duration) -> bool {
     going
 }
 
-/// Frame statistics, printed to the log.
+/// Frame statistics, printed to the log and exposed as a quantized live snapshot for `VrMenu`.
 pub(super) struct Report {
     last: Option<i64>,
     frames: u32,
@@ -71,6 +72,7 @@ pub(super) struct Report {
     late: u32,
     game: Duration,
     draw: Duration,
+    snapshot: VrStatsSnapshot,
 }
 
 impl Report {
@@ -82,7 +84,12 @@ impl Report {
             late: 0,
             game: Duration::ZERO,
             draw: Duration::ZERO,
+            snapshot: VrStatsSnapshot::default(),
         }
+    }
+
+    pub(super) const fn snapshot(&self) -> VrStatsSnapshot {
+        self.snapshot
     }
 
     /// The time from the frame before to `frame`, as the headset will show them.
@@ -105,6 +112,18 @@ impl Report {
     pub(super) fn add(&mut self, game: Duration, draw: Duration, painter: &Painter, now: &Game) {
         self.game += game;
         self.draw += draw;
+        if self.frames >= 16 && self.seconds > 0.05 {
+            let fps = (self.frames as f32 / self.seconds * 10.0).round();
+            let cpu_ms = ((self.game + self.draw).as_secs_f32() * 10_000.0 / self.frames as f32)
+                .round();
+            let stats = painter.stats();
+            self.snapshot = VrStatsSnapshot {
+                fps_tenths: fps.clamp(0.0, 2400.0) as u16,
+                cpu_ms_tenths: cpu_ms.clamp(0.0, 9999.0) as u16,
+                draw_calls: stats.draw_calls.min(u32::from(u16::MAX)) as u16,
+                tris_k: (stats.triangles / 1000).min(u64::from(u16::MAX)) as u16,
+            };
+        }
         if self.seconds < REPORT_SECONDS {
             return;
         }
@@ -123,6 +142,7 @@ impl Report {
         );
         *self = Self {
             last: self.last,
+            snapshot: self.snapshot,
             ..Self::new()
         };
     }

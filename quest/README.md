@@ -15,7 +15,7 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 | File | Purpose |
 |---|---|
 | `src/run.rs` | Android `NativeActivity` lifecycle (`InitWindow` wait), OpenXR loop, streaming & audio loader |
-| `src/hud.rs`, `src/menu.rs`, `src/overlays.rs` | `XrCompositionLayerQuad` SDF VR HUD and Left-Menu interactive VR Settings Overlay |
+| `src/hud.rs`, `src/hud/{banner,pins,tracker,canvas}.rs`, `src/menu.rs`, `src/overlays.rs` | Embedded `Inter-SemiBold.ttf` SDF peripheral VR HUD (`-21°`), transient arrival/`1988`/`Farewell` banner, 3D diegetic world-space Exit & Hint pins, and Left-Menu VR Settings Overlay |
 | `src/play.rs`, `src/rig.rs` | Headset and controller mapping to game input; tracked space origin |
 | `src/draw.rs` | Single-pass `VK_KHR_multiview` (`1×/2×/4×` MSAA + `FFR`) and 2-pass stereo drawing, SpaceWarp motion pass |
 | `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
@@ -26,7 +26,8 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
 `turn=smooth`), **Left Menu button** toggles the floating VR Settings Overlay (point with the right
 controller laser and pull Right Trigger to switch Preset, `1×/2×/4×` MSAA, Render Scale, Turn/Move
-Mode, Comfort Vignette, Audio Mute, Zone Jump across all 8 rooms, or Reset Position), either gloved
+Mode, Comfort Vignette, Audio Mute, 3D Puzzle Hints, Live Telemetry `Stats`, Zone Jump across all 8
+rooms, or Reset Position), **Left X** toggles 3D diegetic Puzzle Hint markers on foot, either gloved
 hand grabs loose items, turns valves, operates switches/dials/toys, and unhooks the chest-holstered
 brass flashlight (pull trigger while holding the torch to switch its beam), A jumps, and once the
 Then-and-Now Goggles are found on the second lap, raising either empty gloved hand to your
@@ -40,12 +41,13 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
 `adb shell setprop debug.slidepark.<name> <value>`):
 
 - `preset=crisp|performance|balanced|fidelity|raw` (default **`crisp`**):
-  - `crisp` *(Default on Quest 3)*: `scale=0.64` (`1075×1126`/eye) + `ffr=high`
-    (`XR_FB_foveation_vulkan`), `msaa=1` + single-pass `VK_KHR_multiview`, `refresh=80`,
+  - `crisp` *(Default on Quest 3)*: `scale=0.64` (`1076×1126`/eye) + `ffr=high`
+    (`XR_FB_foveation_vulkan`), `msaa=2` (`LAZILY_ALLOCATED` GMEM `2×` Multiview MSAA + non-foliage
+    architectural cutout `alpha_to_coverage`) + single-pass `VK_KHR_multiview`, `refresh=80`,
     `space_warp=1` (`40→80 Hz` AppSW), `aniso=2`, `lod_bias=-0.20`, Direct AgX tone mapping +
-    `XR_FB_composition_layer_settings` sharpening, `SHADER_F16`, `1024²/512²` ASTC, warm
-    emissive-tinted foliage, sunbeams, dust motes, glossy puddle fallbacks, env-only water,
-    1-cascade `1024²` hardware-PCF shadows.
+    `XR_FB_composition_layer_settings` (`QUALITY_SHARPENING` alongside `SpaceWarp`), `SHADER_F16`,
+    `2048²/1024²` streamed ASTC, warm emissive-tinted foliage, sunbeams, dust motes, glossy puddle
+    fallbacks, env-only water, 1-cascade `1024²` hardware-PCF shadows.
   - `performance` *(Quest 3S & extra headroom)*: `scale=0.65`, `ffr=medium`, `drs=1`, `msaa=1` +
     single-pass `VK_KHR_multiview`, `refresh=80`, `space_warp=1` (`40→80 Hz` AppSW), `aniso=8`,
     Direct AgX + `SHADER_F16`, `1024²/512²` ASTC.
