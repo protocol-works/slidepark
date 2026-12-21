@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use crate::assets::Assets;
-use crate::game::Stage;
+use crate::game::{Mode, Stage};
 use crate::links::LINKS;
 use crate::links::seam::{self, Gates, Lining};
 use crate::route::{MOUTHS, Route};
@@ -206,19 +206,67 @@ pub fn desired_window(stage: Stage, route: Route) -> Vec<Part> {
 }
 
 pub(super) fn lookahead_preheat(stage: Stage, route: Route, desired: &[Part]) -> Vec<Part> {
-    let mut extra = Vec::new();
+    let mut zones = Vec::new();
+    let mut links = Vec::new();
     if let Stage::Link(l) = stage {
         let next_z = LINKS[l].to;
         for next_l in outgoing_links(next_z, route) {
             let to_part = Part::Zone(LINKS[next_l].to);
-            if !desired.contains(&to_part) && !extra.contains(&to_part) {
-                extra.push(to_part);
+            if !desired.contains(&to_part) && !zones.contains(&to_part) {
+                zones.push(to_part);
             }
             let link_part = Part::Link(next_l);
-            if !desired.contains(&link_part) && !extra.contains(&link_part) {
-                extra.push(link_part);
+            if !desired.contains(&link_part) && !links.contains(&link_part) {
+                links.push(link_part);
             }
         }
     }
-    extra
+    zones.into_iter().chain(links).collect()
+}
+
+/// Computes `(desired, preheat)` for `mode` on `route`, pinning any active transition link and
+/// both of its endpoint zones in `desired` until the player settles into [`Mode::Walk`].
+pub(super) fn windows_for_mode(mode: Mode, route: Route) -> (Vec<Part>, Vec<Part>) {
+    match mode {
+        Mode::Walk { zone } => {
+            let stage = Stage::Zone(zone);
+            let desired = desired_window(stage, route);
+            let preheat = lookahead_preheat(stage, route, &desired);
+            (desired, preheat)
+        }
+        Mode::Enter { zone, link, .. } => {
+            let mut desired = desired_window(Stage::Zone(zone), route);
+            pin_link_in_desired(&mut desired, link);
+            let preheat = lookahead_preheat(Stage::Link(link), route, &desired);
+            (desired, preheat)
+        }
+        Mode::Settle { link, .. }
+        | Mode::Ride { link, .. }
+        | Mode::Rise { link, .. }
+        | Mode::Alight { link, .. } => {
+            let focus = Stage::Link(link);
+            let desired = desired_window(focus, route);
+            let preheat = lookahead_preheat(focus, route, &desired);
+            (desired, preheat)
+        }
+    }
+}
+
+fn pin_link_in_desired(desired: &mut Vec<Part>, link: usize) {
+    let first_link = desired
+        .iter()
+        .position(|p| matches!(p, Part::Link(_)))
+        .unwrap_or(desired.len());
+    let mut insert_at = first_link;
+    for z in [LINKS[link].from, LINKS[link].to] {
+        let part = Part::Zone(z);
+        if !desired.contains(&part) {
+            desired.insert(insert_at, part);
+            insert_at += 1;
+        }
+    }
+    let link_part = Part::Link(link);
+    if !desired.contains(&link_part) {
+        desired.push(link_part);
+    }
 }

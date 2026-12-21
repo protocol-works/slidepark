@@ -178,3 +178,80 @@ fn overdue_keepalives_go_before_newly_streamed_scenes() {
         Some((Part::Zone(CINEMA), false))
     );
 }
+
+#[test]
+fn full_park_loop_streams_every_zone_slide_and_tram_without_dropping_active_view() {
+    use crate::app::playthrough::{Playthrough, Route as PlayRoute};
+    use crate::zones::DEPOT;
+
+    let (world, mut streamer) = crisp_boot(OBSERVATORY);
+    let mut run = Playthrough::new(world, PlayRoute::Full).expect("start full playthrough");
+
+    let mut seen_zones = [false; 4];
+    let mut seen_links = [false; 4];
+    let mut returned_to_observatory = false;
+    // Full Lap 1 (4 puzzles + 3 slides + tram ride back to Observatory) is ~300 s of game time
+    // (~18,000 ticks at 60 Hz); cap at 40,000 ticks so a stuck ride fails fast.
+    for tick in 0..40_000 {
+        streamer.step(&mut run.game).expect("streamer step");
+        assert!(
+            ZoneStreamer::resident_count(&run.game.world) <= 4,
+            "tick {tick}: resident window exceeded 4 scenes"
+        );
+        let step = run.advance().expect("playthrough advance");
+        assert!(
+            run.game.view(1.0).is_some(),
+            "tick {tick}: view() returned None right after advance in mode {:?} / stage {:?}",
+            run.game.mode(),
+            run.game.stage()
+        );
+        run.game.prepare_frame();
+        assert!(
+            run.game.view(1.0).is_some(),
+            "tick {tick}: view() returned None after prepare_frame in mode {:?} / stage {:?}",
+            run.game.mode(),
+            run.game.stage()
+        );
+
+        match run.game.mode() {
+            Mode::Walk { zone } if zone < 4 => {
+                seen_zones[zone] = true;
+                if zone == OBSERVATORY && seen_zones[DEPOT] && seen_links[3] {
+                    // Step one more frame in Walk mode so Tram + Depot eviction runs cleanly too.
+                    streamer
+                        .step(&mut run.game)
+                        .expect("post-tram eviction step");
+                    run.game.prepare_frame();
+                    assert!(run.game.view(1.0).is_some());
+                    returned_to_observatory = true;
+                    break;
+                }
+            }
+            Mode::Ride { link, .. } if link < 4 => {
+                seen_links[link] = true;
+            }
+            _ => {}
+        }
+        assert!(!step.done, "playthrough ended before completing Lap 1 loop");
+    }
+
+    assert_eq!(
+        seen_zones,
+        [true, true, true, true],
+        "must walk in Observatory, Greenhouse, Cinema, and Depot"
+    );
+    assert_eq!(
+        seen_links,
+        [true, true, true, true],
+        "must ride all 3 slides and the tram"
+    );
+    assert!(
+        returned_to_observatory,
+        "must complete full park loop back into Observatory Walk mode"
+    );
+    assert!(
+        run.warnings().is_empty(),
+        "playthrough produced stuck warnings: {:?}",
+        run.warnings()
+    );
+}

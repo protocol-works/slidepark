@@ -19,9 +19,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use crate::assets::Assets;
-use crate::game::{Game, Stage};
+use crate::game::{Game, Mode, Stage};
 use crate::links::LINKS;
-use crate::links::seam::{self, Gates, Lining};
+use crate::links::seam::{self, End, Gates, Lining};
 use crate::route::Route;
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
@@ -29,7 +29,7 @@ use crate::world::{LinkAlone, LoadOptions, LoadedLink, LoadedZone, Part, World, 
 use crate::zone::BuildResult;
 use crate::zones::ZONES;
 
-use boot::lookahead_preheat;
+use boot::windows_for_mode;
 pub use boot::{StreamingBoot, desired_window};
 use worker::{Built, ReadyLink, Request, Worker};
 
@@ -149,10 +149,7 @@ impl ZoneStreamer {
         self.events.clear();
         self.drain_worker()?;
 
-        let stage = game.stage();
-        let route = game.route();
-        let desired = desired_window(stage, route);
-        let preheat = lookahead_preheat(stage, route, &desired);
+        let (desired, preheat) = windows_for_mode(game.mode(), game.route());
 
         self.evict_outside(game, &desired, &preheat);
         for &part in desired.iter().chain(&preheat) {
@@ -167,9 +164,7 @@ impl ZoneStreamer {
             if is_resident(&game.world, part) || !ends_resident(&game.world, part) {
                 continue;
             }
-            let active = matches!((stage, part), (Stage::Zone(s), Part::Zone(p)) if s == p)
-                || matches!((stage, part), (Stage::Link(s), Part::Link(p)) if s == p);
-            let now = active || urgent;
+            let now = is_required_now(game, part) || urgent;
             if now {
                 self.wait_for(part)?;
             }
@@ -376,12 +371,11 @@ impl ZoneStreamer {
         let mut changed = false;
         for l in 0..game.world.links.len() {
             if game.world.links[l].is_some() && !desired.contains(&Part::Link(l)) {
-                let old = game.world.links[l].take();
-                self.free(Box::new(old));
-                self.warm_state.remove(&Part::Link(l));
-                for lining in &mut self.all_linings {
-                    lining.links.retain(|&id| id != l);
+                if let Some(old) = game.world.links[l].take() {
+                    reset_evicted_link_seams(l, &old, &mut game.world.zones);
+                    self.free(Box::new(old));
                 }
+                self.warm_state.remove(&Part::Link(l));
                 self.events.push(StreamEvent::LinkEvicted(l));
                 changed = true;
             }
@@ -514,6 +508,60 @@ fn is_exit_urgent(game: &Game) -> bool {
         .exits
         .iter()
         .any(|exit| exit.mouth.distance(feet) <= URGENT_EXIT_METERS)
+}
+
+fn is_required_now(game: &Game, part: Part) -> bool {
+    let stage = game.stage();
+    if matches!((stage, part), (Stage::Zone(s), Part::Zone(p)) if s == p)
+        || matches!((stage, part), (Stage::Link(s), Part::Link(p)) if s == p)
+    {
+        return true;
+    }
+    match game.mode() {
+        Mode::Enter { link, .. }
+        | Mode::Settle { link, .. }
+        | Mode::Ride { link, .. }
+        | Mode::Rise { link, .. }
+        | Mode::Alight { link, .. } => {
+            part == Part::Link(link)
+                || part == Part::Zone(LINKS[link].from)
+                || part == Part::Zone(LINKS[link].to)
+        }
+        Mode::Walk { .. } => false,
+    }
+}
+
+/// Restores the resting `Walk` visibility/position of any tube screens, bend water, or tram door
+/// leaf in resident endpoint zones before `old` is evicted.
+fn reset_evicted_link_seams(index: usize, old: &LoadedLink, zones: &mut [Option<LoadedZone>]) {
+    let reset_end = |end: &End, zone_idx: usize, zones: &mut [Option<LoadedZone>]| {
+        let Some(loaded) = zones.get_mut(zone_idx).and_then(Option::as_mut) else {
+            return;
+        };
+        let scene = &mut loaded.zone.scene;
+        match end {
+            End::Tube(tube) => {
+                for mouth in &tube.mouths {
+                    for &(node, _) in &mouth.screens {
+                        if !loaded.zone.gameplay.shows(node) && !scene.graph().world_visible(node) {
+                            scene.set_visible(node, true);
+                        }
+                    }
+                    for &node in &mouth.water {
+                        if scene.graph().world_visible(node) {
+                            scene.set_visible(node, false);
+                        }
+                    }
+                }
+            }
+            End::Door(door) => {
+                door.zone_leaf.set(scene, 0.0);
+            }
+            End::Open => {}
+        }
+    };
+    reset_end(&old.ends.out, LINKS[index].from, zones);
+    reset_end(&old.ends.into, LINKS[index].to, zones);
 }
 
 #[cfg(test)]

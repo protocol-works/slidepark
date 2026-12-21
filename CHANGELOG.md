@@ -368,6 +368,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quest streaming keeps the active ride link and both of its endpoint zones pinned in the resident
+  window across the entire `Enter -> Settle -> Ride -> Rise -> Alight` transition (until `Mode::Walk`
+  resumes), preventing premature link eviction after crossing `into_end.swap` into the destination
+  room; evicted links also leave resident tube screens, bend water, tram door leaves, and contested
+  lining records in their resting `Walk` state.
 - Quest streaming adapts each scene for VR once: joining a link no longer re-runs the whole
   adaptation over the rooms at its ends (which added a second glossy stand-in per mirror and thinned
   sunbeams, dust and valley fog again), and no longer respawns the hands and flashlight into a room
