@@ -7,6 +7,7 @@
 //! receives the same policy.
 
 mod apply;
+pub mod bake;
 mod shaders;
 
 use crate::assets::shrink::MOBILE_TEXELS;

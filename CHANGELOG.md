@@ -11,17 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
   (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
-  desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo,
-  `XR_FB_foveation_vulkan` hardware fixed foveated rendering (`FFR High`), `40→80 Hz`
-  `XR_FB_space_warp` (Application SpaceWarp), `XR_KHR_visibility_mask` hidden-area depth pre-fill,
-  `XR_FB_composition_layer_settings` hardware sharpening, independent CPU/GPU
-  `XR_EXT_performance_settings` thermal domains (`CPU=L2, GPU=L4`), `SHADER_F16` + in-shader Direct
-  AgX tone mapping, VR-tuned procedural room/sea/water shaders and overdraw pruning, sculpted
-  organic leather gloves with bespoke per-item grasp poses across all eight rooms, chest-holstered
-  pendulum flashlight, tactile VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left
-  `Y` button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
-  (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
-  synchronization for clean Horizon OS launches. See `quest/README.md`.
+  desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo with
+  `1×/2×/4×` tile-resolved Multiview MSAA (`MULTISAMPLE_ARRAY`) + `XR_FB_foveation_vulkan` hardware
+  fixed foveated rendering (`FFR High`), `40→80 Hz` `XR_FB_space_warp` (Application SpaceWarp),
+  `XR_KHR_visibility_mask` hidden-area depth pre-fill, `XR_FB_composition_layer_settings` hardware
+  sharpening, independent CPU/GPU `XR_EXT_performance_settings` thermal domains (`CPU=L2, GPU=L4`),
+  `SHADER_F16` + in-shader Direct AgX tone mapping, compositor-sampled `XrCompositionLayerQuad`
+  SDF VR HUD (`quest/src/hud.rs`) and Left-Menu interactive VR Settings Overlay
+  (`quest/src/menu.rs`), feature-flagged background-threaded resident-window zone & link streaming
+  (`--features streaming`, `src/streaming.rs`, `3–4` resident scenes with `2048²/1024²` ASTC
+  textures), offline macOS procedural VR LUT baking (`--bake-vr` / `quest/bake_vr.py`,
+  `caustic_lut.ktx2` + `deep_end_grime.ktx2` with graceful procedural fallback), VR-tuned
+  procedural room/sea/water shaders and overdraw pruning, sculpted organic leather gloves with
+  bespoke per-item grasp poses across all eight rooms, chest-holstered pendulum flashlight, tactile
+  VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left `Y` button), 3D antique-brass
+  VR loading dial, parallel cached ASTC KTX2 texture transcoding (`quest/transcode_astc.py`,
+  `.ktx2` preference in `src/assets.rs`), and `InitWindow` synchronization for clean Horizon OS
+  launches. See `quest/README.md`.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.

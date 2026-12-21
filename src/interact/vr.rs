@@ -280,4 +280,45 @@ impl Play {
             Outcome::Nothing => false,
         }
     }
+
+    /// Rebinds `ZoneRuntime` and replays completed [`Session`] puzzle steps, socketed items, and
+    /// gate state onto a freshly streamed-in `zone` scene.
+    pub fn rebind_streamed_zone(&mut self, zone: usize, world: &mut World) {
+        self.vr_highlights.clear();
+        if self.zones.len() <= zone {
+            self.zones.resize_with(zone + 1, || None);
+        }
+        let Some(loaded) = world.zones.get_mut(zone).and_then(Option::as_mut) else {
+            self.zones[zone] = None;
+            return;
+        };
+        let gameplay = &loaded.zone.gameplay;
+        let mut rt = super::runtime::ZoneRuntime::new(gameplay, &mut loaded.physics);
+        let puzzle_state = self.session.puzzle(zone);
+        for (socket_idx, socket) in gameplay.sockets.iter().enumerate() {
+            if puzzle_state.is_done(socket.step)
+                && let Some(&item) = socket.accepts.first()
+            {
+                rt.place(gameplay, item, socket_idx, &mut loaded.physics);
+            }
+        }
+        for step in 0..gameplay.puzzle.len() {
+            if puzzle_state.is_done(step) {
+                rt.fire(gameplay, Trigger::Step(step));
+            }
+        }
+        let solved = puzzle_state.solved(&gameplay.puzzle);
+        if solved {
+            rt.fire(gameplay, Trigger::Solved);
+            rt.open_gate(&mut loaded.physics);
+        }
+        if let Some(slot) = self.hud.puzzles.get_mut(zone) {
+            let total = gameplay.puzzle.len();
+            slot.done = (0..total).filter(|&s| puzzle_state.is_done(s)).count() as u8;
+            slot.total = total as u8;
+            slot.solved = solved;
+        }
+        self.signals_synced = false;
+        self.zones[zone] = Some(rt);
+    }
 }

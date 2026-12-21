@@ -22,19 +22,23 @@ index c962022..1cbb712 100644
          };
          let mut fb_key = super::FramebufferKey {
              raw_pass: vk::RenderPass::null(),
-@@ -1031,6 +1032,21 @@ impl crate::CommandEncoder for super::CommandEncoder {
+@@ -1031,6 +1032,25 @@ impl crate::CommandEncoder for super::CommandEncoder {
              });
              fb_key.push_view(ds.target.view.identified_raw_view());
          }
 +        if desc.multiview_mask == core::num::NonZeroU32::new(0b11)
-+            && desc.sample_count == 1
 +            && desc.color_attachments.len() == 1
 +        {
 +            if let Some((fdm_view, fdm_format)) = desc
 +                .color_attachments
 +                .first()
 +                .and_then(|c| c.as_ref())
-+                .and_then(|c| c.target.view.fdm_view)
++                .and_then(|c| {
++                    c.target
++                        .view
++                        .fdm_view
++                        .or_else(|| c.resolve_target.as_ref().and_then(|r| r.view.fdm_view))
++                })
 +            {
 +                rp_key.fragment_density_map = Some(fdm_format);
 +                vk_clear_values.push(vk::ClearValue::default());
@@ -159,8 +163,8 @@ index d42f0a6..de183e9 100644
 +        if desc.dimension == wgt::TextureDimension::D2
 +            && desc.array_layer_count() == 2
 +            && desc.mip_level_count == 1
-+            && desc.sample_count == 1
-+            && vk_usage == vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
++            && (vk_usage == vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
++                || (desc.sample_count > 1 && vk_usage == vk::ImageUsageFlags::COLOR_ATTACHMENT))
 +            && self.shared.foveated_multiview_formats.lock().is_some()
 +        {
 +            raw_flags |= vk::ImageCreateFlags::SUBSAMPLED_EXT;
@@ -201,19 +205,24 @@ index d42f0a6..de183e9 100644
          })
      }
      unsafe fn destroy_texture_view(&self, view: super::TextureView) {
-@@ -2332,6 +2424,20 @@ impl crate::Device for super::Device {
+@@ -2332,6 +2424,25 @@ impl crate::Device for super::Device {
              vk_attachments.push(attarchment);
          }
  
 +        if desc.multiview_mask == NonZeroU32::new(0b11)
-+            && desc.multisample.count == 1
 +            && compatible_rp_key.colors.len() == 1
 +        {
 +            if let (Some((color_fmt, fdm_fmt)), Some(Some(cat))) = (
 +                *self.shared.foveated_multiview_formats.lock(),
-+                compatible_rp_key.colors.first(),
++                compatible_rp_key.colors.first_mut(),
 +            ) {
 +                if cat.base.format == color_fmt {
++                    if desc.multisample.count > 1 {
++                        cat.resolve = Some(super::AttachmentKey::compatible(
++                            color_fmt,
++                            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
++                        ));
++                    }
 +                    compatible_rp_key.fragment_density_map = Some(fdm_fmt);
 +                }
 +            }

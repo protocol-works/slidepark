@@ -8,10 +8,13 @@
 //! every visual motif: Snell's window, swimming fish silhouettes, sun shafts, dancing caustics,
 //! dust motes, and room reflections.
 
+mod baked;
 mod hall;
 mod rooms;
 mod sea;
 mod whale;
+
+pub(super) use baked::apply_baked_luts_to_scene;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -416,6 +419,50 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             seen.iter()
                 .any(|w| w.contains("if (how.y < 0.05 && how.w < 0.5 && q.y > how.x + 0.35)")),
             "expected hall air-light Visit 0 upper-room early-out to match"
+        );
+
+        // Also validate the pre-baked ASTC LUT shader upgrade path across all zones and links!
+        let bakes = crate::vr::bake::VrBakedTextures {
+            caustic_lut: Some(relic::core::Texture2D::solid_rgba8(
+                [128, 128, 128, 128],
+                false,
+            )),
+            deep_end_grime: Some(relic::core::Texture2D::solid_rgba8(
+                [128, 128, 128, 128],
+                false,
+            )),
+        };
+        preset.apply_to_world_with_bakes(&mut world, &bakes);
+        let mut baked_seen = HashSet::new();
+        for zone in world.zones.iter().flatten() {
+            validate_scene_shaders(&zone.zone.scene, zone.name, &mut baked_seen);
+        }
+        for link in world.links.iter().flatten() {
+            validate_scene_shaders(&link.link.scene, link.name, &mut baked_seen);
+        }
+        assert!(
+            baked_seen
+                .iter()
+                .any(|w| w.contains("textureSampleLevel(tex3, tex_sampler, uv_a + warp, 0.0).r")),
+            "expected sea Voronoi caustic LUT shader upgrade to match and validate"
+        );
+        assert!(
+            baked_seen.iter().any(|w| {
+                w.contains("textureSampleLevel(tex1, tex_sampler, at * 0.25 + seed * 0.13, grime_lod)")
+            }),
+            "expected deep-end skin 3-octave grime LUT shader upgrade to match and validate"
+        );
+        assert!(
+            baked_seen
+                .iter()
+                .any(|w| w.contains("textureSampleLevel(tex1, tex_sampler, at * 0.25, grime_lod)")),
+            "expected deep-end basin 3-octave grime LUT shader upgrade to match and validate"
+        );
+        assert!(
+            baked_seen
+                .iter()
+                .any(|w| w.contains("textureSampleLevel(tex3, tex_sampler, uv + vec2<f32>")),
+            "expected deep-end porthole Jacobian caustic LUT shader upgrade to match and validate"
         );
     }
 }

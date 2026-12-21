@@ -33,9 +33,14 @@ KTX2_MAGIC = b"\xabKTX 20\xbb\r\n\x1a\n"
 SCHEME_ZLIB = 3
 
 # (vk_format, block_str, astc_mode, max_texels)
-FMT_NORMAL = (157, "4x4", "-cl", 512 * 512)
+# With resident-window streaming active (`3-4` scenes resident vs `21`), Quest 3 keeps full
+# `2048x2048` ASTC 6x6 color maps and `1024x1024` ASTC 4x4 normal maps comfortably in RAM/VRAM.
+HI_TEXELS = os.environ.get("ASTC_2K", "1") != "0"
+FMT_NORMAL = (157, "4x4", "-cl", (1024 * 1024) if HI_TEXELS else (512 * 512))
+FMT_LUT = (157, "4x4", "-cl", 512 * 512)
+FMT_GRIME = (165, "6x6", "-cl", 1024 * 1024)
 FMT_DATA = (165, "6x6", "-cl", 512 * 512)
-FMT_COLOR = (166, "6x6", "-cs", 1024 * 1024)
+FMT_COLOR = (166, "6x6", "-cs", (2048 * 2048) if HI_TEXELS else (1024 * 1024))
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -80,6 +85,10 @@ def classify(path: str):
     # `_height` and `_normalgl` are read on the CPU to derive normal/relief maps.
     if stem.endswith(("_height", "_normalgl")):
         return None
+    if stem.endswith("_lut"):
+        return FMT_LUT
+    if stem.endswith("_grime"):
+        return FMT_GRIME
     if stem.endswith(("_normal", "_nrm")):
         return FMT_NORMAL
     if stem.endswith(("_roughness", "_ao", "_metallic", "_mask")):
@@ -234,19 +243,20 @@ def main():
         raw_entries.append((group, path, url, int(size_str)))
         seen_paths.add(path)
 
-    # Also stage Quest-only VR textures from `assets/vr/` so they get ASTC-transcoded into the APK
-    # without adding VR assets to the desktop/web `web/files.txt` manifest.
-    vr_src_dir = ROOT / "assets" / "vr"
-    if vr_src_dir.is_dir():
-        for src_img in sorted(vr_src_dir.iterdir()):
-            if src_img.is_file() and src_img.suffix.lower() in IMAGE_EXTS:
-                rel = f"vr/{src_img.name}"
-                if rel not in seen_paths:
-                    dst = assets_dir / rel
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src_img, dst)
-                    raw_entries.append(("vr", rel, rel, dst.stat().st_size))
-                    seen_paths.add(rel)
+    # Stage Quest-only VR textures from `assets/vr/` and pre-baked `OUT_DIR/assets/vr/` PNGs so
+    # they get ASTC-transcoded into the APK without adding VR assets to desktop/web `web/files.txt`.
+    for vr_src_dir in (ROOT / "assets" / "vr", assets_dir / "vr"):
+        if vr_src_dir.is_dir():
+            for src_img in sorted(vr_src_dir.iterdir()):
+                if src_img.is_file() and src_img.suffix.lower() in IMAGE_EXTS:
+                    rel = f"vr/{src_img.name}"
+                    if rel not in seen_paths:
+                        dst = assets_dir / rel
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        if src_img.resolve() != dst.resolve():
+                            shutil.copy2(src_img, dst)
+                        raw_entries.append(("vr", rel, rel, dst.stat().st_size))
+                        seen_paths.add(rel)
 
     orig_disk = sum(e[3] for e in raw_entries)
     workers = max(1, os.cpu_count() or 4)

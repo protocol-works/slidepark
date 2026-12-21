@@ -7,6 +7,11 @@ rust-version = "1.99"
 license = "MIT OR Apache-2.0"
 publish = false
 
+[features]
+default = []
+# Background-threaded resident-window zone & link streaming for standalone VR headsets.
+streaming = []
+
 [dependencies]
 # Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
 # wgpu comes from the engine (`relic::wgpu`) so the two can never disagree on its version.

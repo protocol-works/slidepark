@@ -43,6 +43,7 @@ pub struct DrsGovernor {
     base_foveation: XrFoveationLevel,
     target_frame_ms: f32,
     scale: f32,
+    manual_ceiling: f32,
     ema_ms: f32,
     cooldown: f32,
     slow_accum: f32,
@@ -66,6 +67,7 @@ impl DrsGovernor {
             base_foveation: to_xr_foveation(foveation),
             target_frame_ms,
             scale: 1.0,
+            manual_ceiling: 1.0,
             ema_ms: target_frame_ms,
             cooldown: WARMUP_SECONDS,
             slow_accum: 0.0,
@@ -74,15 +76,34 @@ impl DrsGovernor {
         }
     }
 
-    /// Current dynamic scale fraction (`0.65..=1.00`).
+    /// Current effective dynamic scale fraction (`0.65..=1.00`).
     pub const fn scale(&self) -> f32 {
-        self.scale
+        if self.enabled && self.scale < self.manual_ceiling {
+            self.scale
+        } else {
+            self.manual_ceiling
+        }
+    }
+
+    /// Caps the active sub-viewport fraction relative to the allocated swapchain (used when the
+    /// player lowers Render Scale live in the VR Settings Menu).
+    pub fn set_manual_ceiling(&mut self, ceiling: f32) {
+        self.manual_ceiling = ceiling.clamp(MIN_SCALE, 1.0);
+    }
+
+    /// Updates automatic DRS and base Fixed Foveated Rendering level after a live preset switch.
+    pub fn reconfigure(&mut self, enabled: bool, foveation: VrFoveation) {
+        self.enabled = enabled;
+        self.base_foveation = to_xr_foveation(foveation);
+        if !enabled {
+            self.scale = 1.0;
+        }
     }
 
     /// Desired `XrFoveationLevel` for the current scale (`Off` when `< 0.95` so a top-left
     /// `image_rect` sub-viewport is never shaded with an off-center density map).
     pub fn desired_foveation(&self) -> XrFoveationLevel {
-        if self.scale >= 0.949 {
+        if self.scale() >= 0.949 {
             self.base_foveation
         } else {
             XrFoveationLevel::Off
@@ -91,11 +112,12 @@ impl DrsGovernor {
 
     /// Active sub-viewport extent (`None` when at full `1.00` swapchain resolution).
     pub fn sub_extent(&self, swapchain_extent: [u32; 2]) -> Option<[u32; 2]> {
-        if !self.enabled || self.scale >= 0.995 {
+        let eff = self.scale();
+        if eff >= 0.995 {
             return None;
         }
         let even = |dim: u32| {
-            let scaled = ((dim as f32 * self.scale).round() as u32).clamp(2, dim);
+            let scaled = ((dim as f32 * eff).round() as u32).clamp(2, dim);
             (scaled & !1).max(2)
         };
         Some([even(swapchain_extent[0]), even(swapchain_extent[1])])

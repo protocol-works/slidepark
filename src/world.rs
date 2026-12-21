@@ -6,7 +6,7 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
 use crate::assets::Assets;
-use crate::bake::{BakeQuality, LightStore, light_scene};
+use crate::bake::{BakeQuality, BakedLight, LightStore, light_scene_with_predecoded};
 use crate::clock::Stopwatch;
 use crate::files::Files;
 use crate::links::seam::{self, Ends, Lining};
@@ -114,7 +114,7 @@ impl World {
 }
 
 /// One scene of the world, in the order [`Builder`] builds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
     /// A zone, by registry index.
     Zone(usize),
@@ -228,111 +228,130 @@ impl Builder {
     }
 
     fn build_zone(&mut self, index: usize) -> BuildResult<LoadedZone> {
-        let def = &ZONES[index];
-        let started = Stopwatch::start();
-        self.options.files.set_group(def.name);
-        let mut ctx = BuildCtx {
-            assets: &mut self.assets,
-            dir: def.name,
-        };
-        let mut zone = (def.build)(&mut ctx).map_err(|e| format!("zone '{}': {e}", def.name))?;
-        let report = light_scene(
-            def.name,
-            &mut zone.scene,
-            &zone.baked,
-            &zone.bake,
-            self.options.quality,
-            &self.store(),
-        )
-        .map_err(|e| format!("zone '{}': {e}", def.name))?;
-        // The flashlight is added after the bake so it is never baked.
-        let flashlight = zone.scene.add_spot_light(
-            SpotLight::new(Vec3::ZERO, Vec3::NEG_Z, 0xfff1d6, 0.0, 22.0, 0.42)
-                .with_angles(0.2, 0.42),
-        );
-        // Puzzle props are added after the bake too: they move, and the bake cache stays
-        // valid whatever the puzzle looks like.
-        crate::interact::install(&mut zone);
-        optimize_scene_meshes(&mut zone.scene);
-        let physics = collision_world(&zone.colliders);
-        println!(
-            "zone {:<12} {:>4} meshes  {:>3} colliders  lightmap {}x{}{}  {:.1}s",
-            def.name,
-            zone.scene.meshes().len(),
-            zone.colliders.len(),
-            report.atlas[0],
-            report.atlas[1],
-            if report.cached { " (cached)" } else { "" },
-            started.seconds(),
-        );
-        Ok(LoadedZone {
-            name: def.name,
-            zone,
-            physics,
-            flashlight,
-        })
-    }
-
-    fn store(&self) -> LightStore<'_> {
-        LightStore {
-            export: self.options.export.as_deref(),
-            ..LightStore::new(&self.options.cache_dir, &self.options.files)
-        }
+        build_zone_single(index, &self.options, &mut self.assets, None)
     }
 
     fn build_link(&mut self, index: usize) -> BuildResult<LoadedLink> {
-        let def = &LINKS[index];
-        let started = Stopwatch::start();
-        self.options.files.set_group(def.name);
-        let mut ctx = BuildCtx {
-            assets: &mut self.assets,
-            dir: "links",
-        };
-        let mut link = (def.build)(&mut ctx).map_err(|e| format!("link '{}': {e}", def.name))?;
-        let store = LightStore {
-            export: self.options.export.as_deref(),
-            ..LightStore::new(&self.options.cache_dir, &self.options.files)
-        };
-        light_scene(
-            def.name,
-            &mut link.scene,
-            &link.baked,
-            &link.bake,
-            self.options.quality,
-            &store,
-        )
-        .map_err(|e| format!("link '{}': {e}", def.name))?;
-        println!(
-            "link {:<30} {:>4} meshes  {:.0} m  {:.1}s",
-            def.name,
-            link.scene.meshes().len(),
-            link.rail.length(),
-            started.seconds(),
-        );
-        // Join the ride to the rooms at its ends. This comes after the bakes, which it
-        // leaves alone: everything it adds is lit by itself.
-        let ends = seam::join(
-            &mut ctx,
-            &mut self.linings,
+        build_link_single(
             index,
-            def,
-            &mut link,
+            &self.options,
+            &mut self.assets,
+            &mut self.linings,
             &mut self.zones,
+            None,
         )
-        .map_err(|e| format!("link '{}': {e}", def.name))?;
-        optimize_scene_meshes(&mut link.scene);
-        println!(
-            "link {:<30} joined  {:.0} m  {:.1}s",
-            def.name,
-            link.rail.length(),
-            started.seconds(),
-        );
-        Ok(LoadedLink {
-            name: def.name,
-            link,
-            ends,
-        })
     }
+}
+
+pub(crate) fn build_zone_single(
+    index: usize,
+    options: &LoadOptions,
+    assets: &mut Assets,
+    predecoded: Option<BakedLight>,
+) -> BuildResult<LoadedZone> {
+    let def = &ZONES[index];
+    let started = Stopwatch::start();
+    options.files.set_group(def.name);
+    let mut ctx = BuildCtx {
+        assets,
+        dir: def.name,
+    };
+    let mut zone = (def.build)(&mut ctx).map_err(|e| format!("zone '{}': {e}", def.name))?;
+    let store = LightStore {
+        export: options.export.as_deref(),
+        ..LightStore::new(&options.cache_dir, &options.files)
+    };
+    let report = light_scene_with_predecoded(
+        def.name,
+        &mut zone.scene,
+        &zone.baked,
+        &zone.bake,
+        options.quality,
+        &store,
+        predecoded,
+    )
+    .map_err(|e| format!("zone '{}': {e}", def.name))?;
+    // The flashlight is added after the bake so it is never baked.
+    let flashlight = zone.scene.add_spot_light(
+        SpotLight::new(Vec3::ZERO, Vec3::NEG_Z, 0xfff1d6, 0.0, 22.0, 0.42)
+            .with_angles(0.2, 0.42),
+    );
+    // Puzzle props are added after the bake too: they move, and the bake cache stays
+    // valid whatever the puzzle looks like.
+    crate::interact::install(&mut zone);
+    optimize_scene_meshes(&mut zone.scene);
+    let physics = collision_world(&zone.colliders);
+    println!(
+        "zone {:<12} {:>4} meshes  {:>3} colliders  lightmap {}x{}{}  {:.1}s",
+        def.name,
+        zone.scene.meshes().len(),
+        zone.colliders.len(),
+        report.atlas[0],
+        report.atlas[1],
+        if report.cached { " (cached)" } else { "" },
+        started.seconds(),
+    );
+    Ok(LoadedZone {
+        name: def.name,
+        zone,
+        physics,
+        flashlight,
+    })
+}
+
+pub(crate) fn build_link_single(
+    index: usize,
+    options: &LoadOptions,
+    assets: &mut Assets,
+    linings: &mut Vec<Lining>,
+    zones: &mut [Option<LoadedZone>],
+    predecoded: Option<BakedLight>,
+) -> BuildResult<LoadedLink> {
+    let def = &LINKS[index];
+    let started = Stopwatch::start();
+    options.files.set_group(def.name);
+    let mut ctx = BuildCtx {
+        assets,
+        dir: "links",
+    };
+    let mut link = (def.build)(&mut ctx).map_err(|e| format!("link '{}': {e}", def.name))?;
+    let store = LightStore {
+        export: options.export.as_deref(),
+        ..LightStore::new(&options.cache_dir, &options.files)
+    };
+    light_scene_with_predecoded(
+        def.name,
+        &mut link.scene,
+        &link.baked,
+        &link.bake,
+        options.quality,
+        &store,
+        predecoded,
+    )
+    .map_err(|e| format!("link '{}': {e}", def.name))?;
+    println!(
+        "link {:<30} {:>4} meshes  {:.0} m  {:.1}s",
+        def.name,
+        link.scene.meshes().len(),
+        link.rail.length(),
+        started.seconds(),
+    );
+    // Join the ride to the rooms at its ends. This comes after the bakes, which it
+    // leaves alone: everything it adds is lit by itself.
+    let ends = seam::join(&mut ctx, linings, index, def, &mut link, zones)
+        .map_err(|e| format!("link '{}': {e}", def.name))?;
+    optimize_scene_meshes(&mut link.scene);
+    println!(
+        "link {:<30} joined  {:.0} m  {:.1}s",
+        def.name,
+        link.rail.length(),
+        started.seconds(),
+    );
+    Ok(LoadedLink {
+        name: def.name,
+        link,
+        ends,
+    })
 }
 
 /// Reorders triangle indices on large custom meshes (`> 256` triangles) with Forsyth's

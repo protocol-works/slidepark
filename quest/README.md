@@ -14,20 +14,23 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 
 | File | Purpose |
 |---|---|
-| `src/run.rs` | Android `NativeActivity` lifecycle (`InitWindow` wait), OpenXR loop, background world + audio loader |
+| `src/run.rs` | Android `NativeActivity` lifecycle (`InitWindow` wait), OpenXR loop, streaming & audio loader |
+| `src/hud.rs`, `src/menu.rs`, `src/overlays.rs` | `XrCompositionLayerQuad` SDF VR HUD and Left-Menu interactive VR Settings Overlay |
 | `src/play.rs`, `src/rig.rs` | Headset and controller mapping to game input; tracked space origin |
-| `src/draw.rs` | Single-pass `VK_KHR_multiview` and 2-pass stereo drawing, SpaceWarp motion pass, hidden-area masks |
+| `src/draw.rs` | Single-pass `VK_KHR_multiview` (`1×/2×/4×` MSAA + `FFR`) and 2-pass stereo drawing, SpaceWarp motion pass |
 | `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
 | `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
-| `transcode_astc.py` | Parallel, cached ASTC KTX2 texture transcoder (`cache/quest-astc/`) |
+| `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
 | `examples/stereo.rs` | Headless desktop side-by-side stereo PNG capture for any `VrPreset` |
 
 Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
-`turn=smooth`), either gloved hand grabs loose items, turns valves, operates switches/dials/toys,
-and unhooks the chest-holstered brass flashlight (pull trigger while holding the torch to switch
-its beam), A jumps, and once the Then-and-Now Goggles are found on the second lap, raising either
-empty gloved hand to your temple/brow and clicking Grip/Trigger (or pressing Left Y) switches
-between today and August 1988.
+`turn=smooth`), **Left Menu button** toggles the floating VR Settings Overlay (point with the right
+controller laser and pull Right Trigger to switch Preset, `1×/2×/4×` MSAA, Render Scale, Turn/Move
+Mode, Comfort Vignette, Audio Mute, Zone Jump across all 8 rooms, or Reset Position), either gloved
+hand grabs loose items, turns valves, operates switches/dials/toys, and unhooks the chest-holstered
+brass flashlight (pull trigger while holding the torch to switch its beam), A jumps, and once the
+Then-and-Now Goggles are found on the second lap, raising either empty gloved hand to your
+temple/brow and clicking Grip/Trigger (or pressing Left Y) switches between today and August 1988.
 
 The headset must have developer mode enabled for the signed-in account.
 
@@ -51,23 +54,30 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   - `raw`: unmodified desktop scene for A/B benchmarking.
 - Individual overrides:
   `zone=observatory|greenhouse|cinema|depot|hall|whale|cistern|deep-end`, `lap_two=0|1`,
-  `pick=1..5`, `then=0|1`, `scale=`, `msaa=1|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
+  `pick=1..5`, `then=0|1`, `scale=`, `msaa=1|2|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
   `lod_bias=-2..2`, `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
   `finish=direct|low|balanced|high`, `prepass=0|1`, `mirrors=full|glossy|off`,
   `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=512|1024|2048|4096`,
   `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
-  `dust=0..1`, `turn=snap|smooth`, `move=smooth|teleport`, `comfort=0|1`, `script=0|1`,
-  `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`.
+  `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
+  `script=0|1`, `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`.
 
-## ASTC KTX2 Texture Pipeline
+## Zone Streaming & ASTC KTX2 / VR Bake Pipeline
 
-`quest/run.sh` runs `quest/transcode_astc.py` after `scripts/web-assets.py` (skip with `ASTC=0`).
-Using ARM `astcenc` (placed at `out/quest/astcenc-bin/bin/astcenc` or on `PATH`), it encodes
-textures into Zlib-supercompressed full-mipmap KTX2 containers cached under `cache/quest-astc/`:
+By default in full-park play (`streaming=1`), `ZoneStreamer` (`src/streaming.rs`, feature
+`streaming`) keeps only the reachable `3–4` scene window resident in RAM/VRAM while pre-decoding
+upcoming zone/link textures and shipped lightmaps on a background thread, unlocking `2048²` color
+and `1024²` normal ASTC texture caps.
 
-- Color / albedo / emissive: **ASTC 6×6 SRGB** (`1024²` cap)
-- Normal maps: **ASTC 4×4 UNORM** (`512²` cap)
+`quest/run.sh` runs `quest/bake_vr.py` (`cargo run --release -- --bake-vr cache/vr-bake`) followed
+by `quest/transcode_astc.py` after `scripts/web-assets.py` (skip with `ASTC=0`):
+
+- Color / albedo / emissive: **ASTC 6×6 SRGB** (`2048²` cap; `ASTC_2K=0` for `1024²`)
+- Normal maps: **ASTC 4×4 UNORM** (`1024²` cap; `ASTC_2K=0` for `512²`)
 - Data maps (roughness / AO / metallic / mask): **ASTC 6×6 UNORM** (`512²` cap)
+- Pre-baked VR LUTs: `vr/caustic_lut.ktx2` (**ASTC 4×4 UNORM**, `512²` crossing Voronoi + 5-wave
+  Jacobian caustic lattice) and `vr/deep_end_grime.ktx2` (**ASTC 6×6 UNORM**, `1024²` 3-octave
+  `deep-end` grime/lime/mould/drip atlas), falling back cleanly to procedural VR WGSL when absent.
 - Shipped lightmaps (`bake/*`) and CPU-derived maps (`*_height*`, `*_normalgl*`) stay untouched.
 
 GPU texture VRAM drops from ~1.72 GB desktop (~347.5 MB at `512²` RGBA8) to **107.4 MB** (`1024²`/`512²`

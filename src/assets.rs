@@ -24,6 +24,8 @@
 pub mod detail;
 pub mod normal;
 pub mod shrink;
+#[cfg(all(feature = "streaming", not(target_arch = "wasm32")))]
+mod streaming;
 pub mod uv;
 
 use std::collections::HashMap;

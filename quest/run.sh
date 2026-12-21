@@ -21,7 +21,7 @@ for arg in "$@"; do
     case "$arg" in
         --build-only) build_only=1 ;;
         --no-log) log=0 ;;
-        zone=* | link=* | lap_two=* | pick=* | then=* | preset=* | scale=* | msaa=* | finish=* | prepass=* | multiview=* | space_warp=* | ffr=* | drs=* | lod_bias=* | refresh=* | aniso=* | mirrors=* | water=* | csm=* | sunbeam=* | dust=* | translucency=* | decals=* | shadow_quality=* | shadow_atlas=* | foliage=* | foliage_shadows=* | turn=* | move=* | comfort=* | script=* | mute=* | still=* | without=*) values+=("$arg") ;;
+        zone=* | link=* | lap_two=* | pick=* | then=* | preset=* | scale=* | msaa=* | finish=* | prepass=* | multiview=* | space_warp=* | ffr=* | drs=* | lod_bias=* | refresh=* | aniso=* | mirrors=* | water=* | csm=* | sunbeam=* | dust=* | translucency=* | decals=* | shadow_quality=* | shadow_atlas=* | foliage=* | foliage_shadows=* | turn=* | move=* | comfort=* | streaming=* | script=* | mute=* | still=* | without=*) values+=("$arg") ;;
         *) echo "quest: unknown argument '$arg'" >&2; exit 2 ;;
     esac
 done
@@ -30,6 +30,7 @@ mkdir -p "$out"
 (cd "$quest" && cargo build --release --target aarch64-linux-android ${relic_patch[@]+"${relic_patch[@]}"})
 python3 "$root/scripts/web-assets.py" "$out"
 if [ "${ASTC:-1}" != "0" ]; then
+    RELIC_DIR="${RELIC_DIR:-}" python3 "$quest/bake_vr.py" "$out"
     python3 "$quest/transcode_astc.py" "$out"
 fi
 
@@ -71,7 +72,7 @@ echo "quest: built $apk ($(du -h "$apk" | cut -f1 | tr -d ' '))"
 adb="$sdk/platform-tools/adb"
 "$adb" install -r "$apk"
 "$adb" shell am force-stop "$app"
-for name in zone link lap_two pick then preset scale msaa finish prepass multiview space_warp ffr drs lod_bias refresh aniso mirrors water csm sunbeam dust translucency decals shadow_quality shadow_atlas foliage foliage_shadows turn move comfort script mute still without; do
+for name in zone link lap_two pick then preset scale msaa finish prepass multiview space_warp ffr drs lod_bias refresh aniso mirrors water csm sunbeam dust translucency decals shadow_quality shadow_atlas foliage foliage_shadows turn move comfort streaming script mute still without; do
     value=""
     for pair in ${values[@]+"${values[@]}"}; do
         [ "${pair%%=*}" = "$name" ] && value="${pair#*=}"

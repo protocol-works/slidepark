@@ -144,6 +144,37 @@ impl Files {
         }
     }
 
+    /// Lists relative file paths whose prefix matches `prefix` and whose raw bytes are present.
+    pub fn paths_with_prefix(&self, prefix: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        match self {
+            Self::Disk { root, .. } => {
+                let dir_rel = prefix.trim_end_matches('/');
+                if let Ok(entries) = std::fs::read_dir(root.join(dir_rel)) {
+                    for entry in entries.flatten() {
+                        if entry.path().is_file() {
+                            let rel = format!("{dir_rel}/{}", entry.file_name().to_string_lossy());
+                            if rel.starts_with(prefix) {
+                                out.push(rel);
+                            }
+                        }
+                    }
+                }
+            }
+            Self::Memory(files) => {
+                if let Ok(files) = files.lock() {
+                    for (path, slot) in files.iter() {
+                        if slot.is_some() && path.starts_with(prefix) {
+                            out.push(path.clone());
+                        }
+                    }
+                }
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
     /// Whether `rel` exists.
     pub fn exists(&self, rel: &str) -> bool {
         match self {

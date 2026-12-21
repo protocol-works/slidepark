@@ -8,8 +8,10 @@
 pub mod draw;
 pub mod drs;
 pub mod hands;
+pub mod hud;
 pub mod loading;
 pub mod locomotion;
+pub mod menu;
 pub mod pack;
 pub mod play;
 pub mod rig;
@@ -17,6 +19,8 @@ pub mod toolbelt;
 pub mod trial;
 pub mod visuals;
 
+#[cfg(target_os = "android")]
+mod overlays;
 #[cfg(target_os = "android")]
 mod run;
 #[cfg(target_os = "android")]

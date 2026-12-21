@@ -6,22 +6,63 @@ mod lights;
 use relic::core::LightmapFilter;
 use relic::prelude::*;
 
+use super::bake::VrBakedTextures;
 use super::{MirrorMode, VrConfig, WaterMode};
+use crate::files::Files;
 use crate::world::World;
 
 impl VrConfig {
+    /// Raises the texture decode ceiling to `2048²` color / `1024²` data maps when resident-window
+    /// zone streaming is active (`3–4` scenes resident instead of `21`).
+    #[must_use]
+    pub const fn with_streaming_texture_budget(mut self) -> Self {
+        if let Some(c) = self.max_texels
+            && c < 2048 * 2048
+        {
+            self.max_texels = Some(2048 * 2048);
+        }
+        if let Some(d) = self.data_max_texels
+            && d < 1024 * 1024
+        {
+            self.data_max_texels = Some(1024 * 1024);
+        }
+        self
+    }
     /// Applies this configuration uniformly to every loaded zone and link in `world`.
     pub fn apply_to_world(&self, world: &mut World) {
+        self.apply_to_world_with_bakes(world, &VrBakedTextures::default());
+    }
+
+    /// Applies this configuration uniformly to every loaded zone and link in `world`, binding any
+    /// pre-baked VR lookup textures (`vr/caustic_lut`, `vr/deep_end_grime`) present in `files`.
+    pub fn apply_to_world_with_files(&self, world: &mut World, files: &Files) {
+        let bakes = VrBakedTextures::load_optional(files);
+        self.apply_to_world_with_bakes(world, &bakes);
+    }
+
+    /// Applies this configuration uniformly to `world` using pre-loaded [`VrBakedTextures`].
+    pub fn apply_to_world_with_bakes(&self, world: &mut World, bakes: &VrBakedTextures) {
         for zone in world.zones.iter_mut().flatten() {
-            self.apply_to_scene(&mut zone.zone.scene, zone.name);
+            self.apply_to_scene_with_bakes(&mut zone.zone.scene, zone.name, bakes);
         }
         for link in world.links.iter_mut().flatten() {
-            self.apply_to_scene(&mut link.link.scene, link.name);
+            self.apply_to_scene_with_bakes(&mut link.link.scene, link.name, bakes);
         }
     }
 
     /// Applies this configuration to one `scene` named `scene_name`.
     pub fn apply_to_scene(&self, scene: &mut Scene, scene_name: &str) {
+        self.apply_to_scene_with_bakes(scene, scene_name, &VrBakedTextures::default());
+    }
+
+    /// Applies this configuration to one `scene` named `scene_name`, upgrading shaders with any
+    /// available [`VrBakedTextures`].
+    pub fn apply_to_scene_with_bakes(
+        &self,
+        scene: &mut Scene,
+        scene_name: &str,
+        bakes: &VrBakedTextures,
+    ) {
         if let Some(fog) = &mut scene.fog {
             fog.probe_light = false;
         }
@@ -34,6 +75,7 @@ impl VrConfig {
         self.apply_foliage_and_props(scene, scene_name);
         if self.simplify_shaders {
             super::shaders::optimize_scene_shaders(scene);
+            super::shaders::apply_baked_luts_to_scene(scene, bakes);
         }
     }
 

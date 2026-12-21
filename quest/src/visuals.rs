@@ -76,6 +76,23 @@ impl VrVisuals {
         Self { zones, links }
     }
 
+    /// Spawns VR hand, flashlight, ray, and halo nodes into a freshly streamed-in `zone`.
+    pub fn install_streamed_zone(&mut self, zone: usize, scene: &mut Scene, files: &Files) {
+        if self.zones.len() <= zone {
+            self.zones.resize_with(zone + 1, || None);
+        }
+        let mut assets = Assets::with_files(files.clone());
+        self.zones[zone] = Some(spawn_zone(scene, &mut assets));
+    }
+
+    /// Spawns VR comfort-vignette nodes into a freshly streamed-in `link`.
+    pub fn install_streamed_link(&mut self, link: usize, scene: &mut Scene) {
+        if self.links.len() <= link {
+            self.links.resize_with(link + 1, || None);
+        }
+        self.links[link] = Some(spawn_link(scene));
+    }
+
     /// Updates transforms and visibility of all VR overlays for the currently active stage.
     /// Performs zero heap allocations.
     #[expect(

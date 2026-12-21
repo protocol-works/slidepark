@@ -14,7 +14,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-slidepark = { path = ".." }
+slidepark = { path = "..", features = ["streaming"] }
 # The same revision as slidepark's own.
 relic = { git = "https://github.com/protocol-works/relic", rev = "0980659b210332407da2d89b9084a6f545e06c41", features = ["xr"] }
 relic-xr = { git = "https://github.com/protocol-works/relic", rev = "0980659b210332407da2d89b9084a6f545e06c41", features = ["openxr-foveation"] }

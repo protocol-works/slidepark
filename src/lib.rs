@@ -25,6 +25,8 @@ pub mod render;
 pub mod route;
 pub mod script;
 pub mod sea;
+#[cfg(all(feature = "streaming", not(target_arch = "wasm32")))]
+pub mod streaming;
 pub mod title;
 pub mod vr;
 #[cfg(target_arch = "wasm32")]

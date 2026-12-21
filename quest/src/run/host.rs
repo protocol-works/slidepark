@@ -1,0 +1,129 @@
+//! Android activity lifecycle pumping, APK asset reading, and rolling frame telemetry.
+
+use std::ffi::CString;
+use std::time::Duration;
+
+use android_activity::ndk::asset::AssetManager;
+use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
+use relic_xr::XrFrame;
+use slidepark::files::Bytes;
+use slidepark::game::Game;
+use slidepark::zone::BuildResult;
+
+use crate::draw::Painter;
+
+/// A gap over this (the headset was taken off) is not game time.
+const LONGEST_FRAME: f32 = 0.1;
+/// Seconds between two lines of statistics.
+const REPORT_SECONDS: f32 = 2.0;
+
+/// Reads a file from the APK.
+pub(super) fn read(assets: &AssetManager, name: &str) -> BuildResult<Bytes> {
+    let path = CString::new(name)?;
+    let mut asset = assets
+        .open(&path)
+        .ok_or_else(|| format!("{name} is not in the APK"))?;
+    let bytes = asset
+        .buffer()
+        .map_err(|e| format!("{name} could not be read from the APK: {e}"))?;
+    Ok(Bytes::from(bytes))
+}
+
+/// Waits for Android to attach the activity's native window before creating the OpenXR session.
+/// Returns `false` if the activity is destroyed before a window appears.
+pub(super) fn wait_for_window(app: &AndroidApp) -> bool {
+    let mut ready = app.native_window().is_some();
+    let mut going = true;
+    while going && !ready {
+        app.poll_events(Some(Duration::from_millis(16)), |event| match event {
+            PollEvent::Main(MainEvent::InitWindow { .. }) => ready = true,
+            PollEvent::Main(MainEvent::Destroy) => going = false,
+            _ => {}
+        });
+        if app.native_window().is_some() {
+            ready = true;
+        }
+    }
+    going
+}
+
+/// Handles Android's events. Returns whether the app goes on.
+pub(super) fn pump(app: &AndroidApp, wait: Duration) -> bool {
+    let mut going = true;
+    app.poll_events(Some(wait), |event| match event {
+        PollEvent::Main(MainEvent::Destroy) => going = false,
+        // The controllers come through OpenXR; Android's own queue must still be emptied.
+        PollEvent::Main(MainEvent::InputAvailable) => {
+            if let Ok(mut events) = app.input_events_iter() {
+                while events.next(|_| InputStatus::Unhandled) {}
+            }
+        }
+        _ => {}
+    });
+    going
+}
+
+/// Frame statistics, printed to the log.
+pub(super) struct Report {
+    last: Option<i64>,
+    frames: u32,
+    seconds: f32,
+    late: u32,
+    game: Duration,
+    draw: Duration,
+}
+
+impl Report {
+    pub(super) fn new() -> Self {
+        Self {
+            last: None,
+            frames: 0,
+            seconds: 0.0,
+            late: 0,
+            game: Duration::ZERO,
+            draw: Duration::ZERO,
+        }
+    }
+
+    /// The time from the frame before to `frame`, as the headset will show them.
+    pub(super) fn frame(&mut self, frame: &XrFrame) -> f32 {
+        let now = frame.predicted_display_time_nanos;
+        let nanos = now
+            - self
+                .last
+                .replace(now)
+                .unwrap_or(now - frame.predicted_display_period_nanos);
+        let dt = nanos as f32 * 1e-9;
+        self.frames += 1;
+        self.seconds += dt;
+        if nanos > frame.predicted_display_period_nanos * 3 / 2 {
+            self.late += 1;
+        }
+        dt.clamp(1e-4, LONGEST_FRAME)
+    }
+
+    pub(super) fn add(&mut self, game: Duration, draw: Duration, painter: &Painter, now: &Game) {
+        self.game += game;
+        self.draw += draw;
+        if self.seconds < REPORT_SECONDS {
+            return;
+        }
+        let per_frame = |time: Duration| time.as_secs_f32() * 1000.0 / self.frames as f32;
+        let stats = painter.stats();
+        println!(
+            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, {:?}",
+            self.frames as f32 / self.seconds,
+            self.late,
+            self.frames,
+            per_frame(self.game),
+            per_frame(self.draw),
+            stats.draw_calls,
+            stats.triangles / 1000,
+            now.stage(),
+        );
+        *self = Self {
+            last: self.last,
+            ..Self::new()
+        };
+    }
+}

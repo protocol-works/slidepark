@@ -156,6 +156,16 @@ impl<'a> LightStore<'a> {
     }
 }
 
+/// Pre-decodes `bake/<name>.{bin,png}` on a background thread for [`BakeQuality::Shipped`].
+#[cfg(all(feature = "streaming", not(target_arch = "wasm32")))]
+pub(crate) fn predecode_shipped(files: &Files, name: &str) -> Option<BakedLight> {
+    let shipped = |ext: &str| files.read(&format!("bake/{name}.{ext}")).ok();
+    shipped("bin").and_then(|bin| {
+        let atlas = shipped("png");
+        cache::decode(&bin, atlas.as_deref())
+    })
+}
+
 /// Lights `scene` for play: bakes (or loads from the cache, or from the shipped files) its
 /// lightmaps and irradiance volume and prepares its lights for runtime. See the module docs
 /// for what ends up where.
@@ -170,6 +180,18 @@ pub fn light_scene(
     spec: &BakeSpec,
     quality: BakeQuality,
     store: &LightStore<'_>,
+) -> BuildResult<BakeReport> {
+    light_scene_with_predecoded(name, scene, baked, spec, quality, store, None)
+}
+
+pub(crate) fn light_scene_with_predecoded(
+    name: &str,
+    scene: &mut Scene,
+    baked: &BakedLights,
+    spec: &BakeSpec,
+    quality: BakeQuality,
+    store: &LightStore<'_>,
+    predecoded: Option<BakedLight>,
 ) -> BuildResult<BakeReport> {
     let started = Stopwatch::start();
     if quality == BakeQuality::Off || !spec.enabled {
@@ -200,10 +222,12 @@ pub fn light_scene(
     let (light, cached) = if quality == BakeQuality::Shipped {
         // The unwrap is deterministic, so the shipped atlas matches the UVs generated here.
         generate_lightmap_uvs(scene, &settings);
-        let shipped = |ext: &str| store.files.read(&format!("bake/{name}.{ext}")).ok();
-        let light = shipped("bin").and_then(|bin| {
-            let atlas = shipped("png");
-            cache::decode(&bin, atlas.as_deref())
+        let light = predecoded.or_else(|| {
+            let shipped = |ext: &str| store.files.read(&format!("bake/{name}.{ext}")).ok();
+            shipped("bin").and_then(|bin| {
+                let atlas = shipped("png");
+                cache::decode(&bin, atlas.as_deref())
+            })
         });
         let Some(light) = light else {
             eprintln!("warning: no shipped bake for '{name}': it is lit without one");

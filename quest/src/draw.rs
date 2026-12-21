@@ -111,6 +111,29 @@ impl Painter {
         }
     }
 
+    /// Dynamically updates shadow filtering, shadow atlas resolution, and texture LOD bias on the
+    /// active renderer (for live VR Settings Menu preset switches).
+    pub fn update_quality(
+        &mut self,
+        shadow_quality: VrShadowQuality,
+        shadow_atlas_size: u32,
+        texture_lod_bias: f32,
+    ) {
+        let sq = match shadow_quality {
+            VrShadowQuality::Low => ShadowQuality::Low,
+            VrShadowQuality::Medium => ShadowQuality::Medium,
+            VrShadowQuality::High => ShadowQuality::High,
+        };
+        self.shadow_quality = sq;
+        self.shadow_atlas_size = shadow_atlas_size;
+        self.texture_lod_bias = texture_lod_bias;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_shadow_quality(sq);
+            renderer.set_shadow_atlas_size(shadow_atlas_size);
+            renderer.set_texture_lod_bias(texture_lod_bias);
+        }
+    }
+
     /// Pre-uploads textures, geometry batches, and render pipelines for `view` on the shared
     /// renderer while loading so the first gameplay frame avoids lazy upload/compile spikes.
     pub fn warm_scene(
@@ -121,15 +144,44 @@ impl Painter {
         view: &FrameView<'_>,
         multiview: bool,
     ) {
+        let _ = self.warm_scene_raw(
+            device,
+            queue,
+            formats,
+            view.scene,
+            view.post.exposure,
+            multiview,
+            WarmBudget::unlimited(),
+        );
+    }
+
+    /// Staged GPU pre-warming / keepalive touch for a background-streamed `scene`. Returns `true`
+    /// once all textures, geometry batches, and pipelines for `scene` are resident on the GPU.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "device + queue + formats + scene + exposure + multiview + budget"
+    )]
+    pub fn warm_scene_raw(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        formats: TargetFormats,
+        scene: &Scene,
+        exposure: f32,
+        multiview: bool,
+        budget: WarmBudget,
+    ) -> bool {
         let direct = matches!(self.finish, Finish::Direct);
         let renderer = self.ensure_renderer(device, formats);
         if direct {
-            renderer.set_direct_exposure(view.post.exposure);
-            if multiview && formats.samples <= 1 {
+            renderer.set_direct_exposure(exposure);
+            if multiview
+                && renderer.can_encode_stereo_multiview_with_samples(device, scene, formats.samples)
+            {
                 renderer.configure_stereo_multiview(device, formats);
             }
         }
-        let _ = renderer.warm_scene(device, queue, view.scene, WarmBudget::unlimited());
+        renderer.warm_scene(device, queue, scene, budget).complete
     }
 
     /// Returns `true` when `view` can be drawn in a single `VK_KHR_multiview` pass (Direct
@@ -140,11 +192,11 @@ impl Painter {
         formats: TargetFormats,
         view: &FrameView<'_>,
     ) -> bool {
-        if !matches!(self.finish, Finish::Direct) || formats.samples > 1 {
+        if !matches!(self.finish, Finish::Direct) {
             return false;
         }
         let renderer = self.ensure_renderer(device, formats);
-        renderer.can_encode_stereo_multiview(device, view.scene)
+        renderer.can_encode_stereo_multiview_with_samples(device, view.scene, formats.samples)
     }
 
     /// Draws `view`'s scene for both eyes in one `VK_KHR_multiview` pass into a 2-layer `D2Array`
@@ -181,6 +233,7 @@ impl Painter {
         if slot_changed {
             renderer.reset_space_warp_history();
         }
+        renderer.configure_stereo_multiview(device, formats);
         renderer.set_direct_exposure(view.post.exposure);
         renderer.encode_stereo_multiview_into(device, queue, encoder, view.scene, eyes, target);
         self.stats = renderer.stats();

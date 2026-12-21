@@ -19,6 +19,7 @@ mod step;
 #[cfg(test)]
 mod story_tests;
 mod view;
+mod vr;
 
 pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
@@ -415,22 +416,6 @@ impl Game {
     /// Split mutable access to gameplay interaction state and the loaded world.
     pub fn split_mut(&mut self) -> (&mut Play, &mut World) {
         (&mut self.play, &mut self.world)
-    }
-
-    /// Overrides the zone flashlight's position, direction, and state (used by VR toolbelt torch).
-    pub fn set_flashlight_override(&mut self, override_: Option<FlashlightOverride>) {
-        self.flashlight_override = override_;
-    }
-
-    /// Teleports the player's feet to `feet` while walking, resetting velocity and signaling a
-    /// camera cut so temporal / SpaceWarp history resets cleanly.
-    pub fn teleport_player(&mut self, feet: Vec3) {
-        if matches!(self.mode, Mode::Walk { .. }) {
-            self.player.feet = feet;
-            self.player.velocity = Vec3::ZERO;
-            self.player.grounded = true;
-            self.cut();
-        }
     }
 
     /// Tells the HUD state whether the window has captured the pointer.

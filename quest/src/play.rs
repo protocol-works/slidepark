@@ -119,9 +119,99 @@ impl Player {
         }
     }
 
+    /// Current VR locomotion and comfort configuration.
+    pub fn locomotion_config(&self) -> LocomotionConfig {
+        match self {
+            Self::Wearer(state) => state.locomotion.config,
+            Self::Script { .. } => LocomotionConfig::default(),
+        }
+    }
+
+    /// Updates VR locomotion and comfort configuration live.
+    pub fn set_locomotion_config(&mut self, config: LocomotionConfig) {
+        if let Self::Wearer(state) = self {
+            state.locomotion.config = config;
+        }
+    }
+
+    /// Releases any held items, jumps to `zone`'s spawn point, and re-centers the tracked rig.
+    pub fn jump_to_zone(&mut self, zone: usize) -> bool {
+        let Self::Wearer(state) = self else {
+            return false;
+        };
+        let prev = state.last_walk_zone.take().or(match state.game.mode() {
+            Mode::Walk { zone } => Some(zone),
+            _ => None,
+        });
+        state
+            .hands
+            .release_all(prev, &mut state.game, &mut state.toolbelt);
+        if state.game.jump_to_zone(zone) {
+            state.rig = None;
+            state.toolbelt = Toolbelt::new(state.game.player().eye(), state.game.player().yaw);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Releases held items, resets the player to the current zone's spawn, and re-centers the rig.
+    pub fn reset_position(&mut self) -> bool {
+        let Self::Wearer(state) = self else {
+            return false;
+        };
+        let prev = state.last_walk_zone.take().or(match state.game.mode() {
+            Mode::Walk { zone } => Some(zone),
+            _ => None,
+        });
+        state
+            .hands
+            .release_all(prev, &mut state.game, &mut state.toolbelt);
+        if state.game.reset_player_in_zone() {
+            state.rig = None;
+            state.toolbelt = Toolbelt::new(state.game.player().eye(), state.game.player().yaw);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Installs VR hand/torch/vignette overlay nodes into a freshly streamed-in `zone`.
+    pub fn install_streamed_zone_visuals(&mut self, zone: usize, files: &Files) {
+        if let Self::Wearer(state) = self
+            && let Some(loaded) = state.game.world.zones.get_mut(zone).and_then(Option::as_mut)
+        {
+            state
+                .visuals
+                .install_streamed_zone(zone, &mut loaded.zone.scene, files);
+        }
+    }
+
+    /// Installs VR comfort-vignette overlay nodes into a freshly streamed-in `link`.
+    pub fn install_streamed_link_visuals(&mut self, link: usize) {
+        if let Self::Wearer(state) = self
+            && let Some(loaded) = state.game.world.links.get_mut(link).and_then(Option::as_mut)
+        {
+            state
+                .visuals
+                .install_streamed_link(link, &mut loaded.link.scene);
+        }
+    }
+
     /// Advances the game to `frame`. Returns where the tracked space then stands in the scene
     /// on screen plus any Touch Plus haptic pulses emitted this frame.
     pub fn step(&mut self, frame: &XrFrame, dt: f32) -> BuildResult<(XrPose, HapticQueue)> {
+        self.step_with_menu(frame, dt, false)
+    }
+
+    /// Like [`Self::step`], suppressing locomotion and hand interactions while `menu_open` is
+    /// `true` so pointing and clicking on the Left-Menu VR Settings panel never fires tools.
+    pub fn step_with_menu(
+        &mut self,
+        frame: &XrFrame,
+        dt: f32,
+        menu_open: bool,
+    ) -> BuildResult<(XrPose, HapticQueue)> {
         let head = Head::between(&frame.views);
         match self {
             Self::Wearer(state) => {
@@ -136,10 +226,15 @@ impl Player {
                 } = state.as_mut();
                 let rig = rig.get_or_insert_with(|| Rig::facing(game.player().yaw, head));
                 let (yaw, pitch) = (game.player().yaw, game.player().pitch);
-                let mut input =
-                    rig.input_with(dt, head, &frame.actions, yaw, pitch, locomotion.config, true);
+                let mut input = if menu_open {
+                    Input::default()
+                } else {
+                    rig.input_with(dt, head, &frame.actions, yaw, pitch, locomotion.config, true)
+                };
                 let button_goggles = input.goggles;
-                input.goggles |= hands.take_goggles_toggle();
+                if !menu_open {
+                    input.goggles |= hands.take_goggles_toggle();
+                }
                 if !matches!(game.mode(), Mode::Walk { .. }) {
                     // The ride has its own idea of where to look; the head looks for itself.
                     (input.look_yaw, input.look_pitch) = (0.0, 0.0);
@@ -177,29 +272,38 @@ impl Player {
 
                 if let Some(zone) = walk_zone {
                     *last_walk_zone = Some(zone);
-                    let physics = game.world.zone(zone).map(|z| &z.physics);
-                    if let Some(landing) =
-                        locomotion.step(dt, true, false, &actions_world, physics)
-                    {
-                        game.teleport_player(landing);
-                        stage_origin = origin(game, rig, false)?;
-                        actions_world = frame.actions.transformed_by(stage_origin);
-                        head_world = XrPose::new(
-                            stage_origin.position + stage_origin.orientation * head_local_pos,
-                            (stage_origin.orientation * frame.views.left.pose.orientation)
-                                .normalize(),
+                    if !menu_open {
+                        let physics = game.world.zone(zone).map(|z| &z.physics);
+                        if let Some(landing) =
+                            locomotion.step(dt, true, false, &actions_world, physics)
+                        {
+                            game.teleport_player(landing);
+                            stage_origin = origin(game, rig, false)?;
+                            actions_world = frame.actions.transformed_by(stage_origin);
+                            head_world = XrPose::new(
+                                stage_origin.position
+                                    + stage_origin.orientation * head_local_pos,
+                                (stage_origin.orientation * frame.views.left.pose.orientation)
+                                    .normalize(),
+                            );
+                            haptics.push(XrHand::Left, 0.35, 0.035, 110.0);
+                        }
+                        let hand_haptics = hands.step(
+                            dt,
+                            zone,
+                            head_world.position,
+                            &actions_world,
+                            game,
+                            toolbelt,
                         );
-                        haptics.push(XrHand::Left, 0.35, 0.035, 110.0);
-                    }
-                    let hand_haptics =
-                        hands.step(dt, zone, head_world.position, &actions_world, game, toolbelt);
-                    for pulse in hand_haptics.iter() {
-                        haptics.push(
-                            pulse.hand,
-                            pulse.amplitude,
-                            pulse.duration,
-                            pulse.frequency_hz,
-                        );
+                        for pulse in hand_haptics.iter() {
+                            haptics.push(
+                                pulse.hand,
+                                pulse.amplitude,
+                                pulse.duration,
+                                pulse.frequency_hz,
+                            );
+                        }
                     }
                 } else {
                     if let Some(prev_zone) = last_walk_zone.take() {

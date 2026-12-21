@@ -40,6 +40,8 @@ pub struct Settings {
     pub without: Vec<Part>,
     /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
     pub locomotion: LocomotionConfig,
+    /// `streaming`: whether resident-window background zone streaming is active.
+    pub streaming: bool,
 }
 
 impl Settings {
@@ -211,19 +213,28 @@ impl Settings {
         }
         let then = opt_bool("then")?.unwrap_or(false);
 
+        let script = opt_bool("script")?.unwrap_or(false);
+        let streaming = opt_bool("streaming")?.unwrap_or(
+            apply_vr_scene && zone.is_none() && link.is_none() && !script,
+        );
+        if streaming {
+            vr = vr.with_streaming_texture_budget();
+        }
+
         Ok(Self {
             zone,
             link,
             preset,
             vr,
             apply_vr_scene,
-            script: opt_bool("script")?.unwrap_or(false),
+            script,
             lap_two,
             then,
             mute: opt_bool("mute")?.unwrap_or(false),
             still: opt_bool("still")?.unwrap_or(false),
             without,
             locomotion,
+            streaming,
         })
     }
 }

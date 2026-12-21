@@ -1,66 +1,59 @@
 //! The app's loop: the Android activity's events, the headset's frames, and the game between
 //! them.
 
-use std::ffi::CString;
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+mod boot;
+mod host;
+
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use android_activity::ndk::asset::AssetManager;
-use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
+use android_activity::AndroidApp;
 use relic::render::{
     HDR_COMPACT_FEATURES, MULTIVIEW_FEATURES, SHADER_F16_FEATURES, SUBGROUP_FEATURES,
     SpaceWarpMotionTarget, TEXTURE_COMPRESSION_FEATURES,
 };
 use relic_xr::{
-    OpenXrBackend, XrBackend, XrConfig, XrFrame, XrPerformanceLevel, XrPose, XrReferenceSpace,
+    OpenXrBackend, XrBackend, XrConfig, XrPerformanceLevel, XrPose, XrReferenceSpace,
 };
 use slidepark::audio::{Audio, Bank};
 use slidepark::bake::BakeQuality;
-use slidepark::files::{Bytes, Files};
-use slidepark::game::Game;
-use slidepark::world::{Builder, LoadOptions, World};
+use slidepark::streaming::{StreamingBoot, ZoneStreamer};
+use slidepark::world::{Builder, LoadOptions};
 use slidepark::zone::BuildResult;
 
+use boot::{
+    BootPlan, LoadingState, multiview_formats, step_boot_plan, try_finish_loading,
+    warm_streamed_resident,
+};
 use crate::draw::{Canvas, Painter};
 use crate::drs::{DrsGovernor, to_xr_foveation};
 use crate::loading::LoadingScreen;
+use crate::overlays::{VrOverlays, install_stream_events};
 use crate::pack;
 use crate::play::Player;
 use crate::settings::Settings;
 use crate::trial;
+use host::{Report, pump, read, wait_for_window};
 
-/// A gap over this (the headset was taken off) is not game time.
-const LONGEST_FRAME: f32 = 0.1;
-/// Seconds between two lines of statistics.
-const REPORT_SECONDS: f32 = 2.0;
-
-type DecodedBank = Result<Bank, String>;
-
-/// Incremental main-thread world builder paired with parallel background audio decoding.
-struct LoadingState {
-    builder: Option<Builder>,
-    world: Option<World>,
-    bank_rx: Receiver<DecodedBank>,
-    done_steps: u32,
-    total_steps: u32,
-    first_frame_drawn: bool,
-    screen: LoadingScreen,
+/// Active runtime state during gameplay.
+struct PlayingState {
+    player: Player,
+    audio: Option<Box<Audio>>,
+    overlays: VrOverlays,
+    streamer: Option<ZoneStreamer>,
 }
 
 /// What the app is doing.
 enum Stage {
     Loading(Box<LoadingState>),
-    Playing {
-        player: Player,
-        audio: Option<Box<Audio>>,
-    },
+    Playing(Box<PlayingState>),
 }
 
 /// Runs until the headset or Android ends the app.
 pub fn run(app: &AndroidApp) -> BuildResult<()> {
     let started = Instant::now();
-    let settings = Settings::read()?;
+    let mut settings = Settings::read()?;
     let preset_name = settings
         .preset
         .map_or("raw", slidepark::vr::VrPreset::label);
@@ -78,12 +71,17 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         return Ok(());
     }
 
+    let swapchain_samples = if settings.vr.multiview {
+        1
+    } else {
+        settings.vr.msaa_samples
+    };
     let mut xr = OpenXrBackend::new(
         XrConfig::new()
             .with_app_name("slidepark")
             .with_reference_space(XrReferenceSpace::Local)
             .with_clip_planes(0.05, 900.0)
-            .with_samples(settings.vr.msaa_samples)
+            .with_samples(swapchain_samples)
             .with_render_scale(settings.vr.render_scale)
             .with_refresh_rate(settings.vr.refresh_rate)
             .with_space_warp(settings.vr.space_warp)
@@ -122,16 +120,30 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         ..LoadOptions::default()
     };
     settings.vr.apply_to_load_options(&mut options);
-    let builder = Builder::new(options, settings.link);
-    let total_steps = (builder.remaining().count() as u32 + 1).max(1);
+    let (plan, total_steps) = if settings.streaming {
+        let vr_opt = settings.apply_vr_scene.then_some(settings.vr);
+        let boot = StreamingBoot::new(
+            options,
+            vr_opt,
+            settings.zone,
+            settings.link,
+            settings.lap_two,
+        );
+        let steps = (boot.total_steps() + 1).max(1);
+        (BootPlan::Streamed(Box::new(boot)), steps)
+    } else {
+        let builder = Builder::new(options, settings.link);
+        let steps = (builder.remaining().count() as u32 + 1).max(1);
+        (BootPlan::Full(Box::new(builder)), steps)
+    };
     let (bank_tx, bank_rx) = mpsc::channel();
     let audio_files = files.clone();
     thread::spawn(move || {
         let _ = bank_tx.send(Bank::load(&audio_files));
     });
     let mut stage = Stage::Loading(Box::new(LoadingState {
-        builder: Some(builder),
-        world: None,
+        plan: Some(plan),
+        built: None,
         bank_rx,
         done_steps: 0,
         total_steps,
@@ -170,60 +182,16 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         stage = match stage {
             Stage::Loading(mut load) => {
                 if load.first_frame_drawn {
-                    if let Some(mut builder) = load.builder.take() {
-                        if builder.step()?.is_some() {
-                            load.done_steps += 1;
-                            load.builder = Some(builder);
-                        } else {
-                            let mut world = builder.finish();
-                            if settings.apply_vr_scene {
-                                settings.vr.apply_to_world(&mut world);
-                            }
-                            trial::leave_out(&mut world, &settings.without);
-                            files.evict(|path| {
-                                !path.starts_with("audio/") && !path.starts_with("vr/")
-                            });
-                            load.done_steps += 1;
-                            load.world = Some(world);
-                        }
-                    }
-                    if load.world.is_some() {
-                        match load.bank_rx.try_recv() {
-                            Ok(bank_res) => {
-                                let audio = bank_res
-                                    .and_then(|bank| Audio::open(bank, settings.mute))
-                                    .map_err(|e| eprintln!("slidepark: playing without sound: {e}"))
-                                    .ok()
-                                    .map(Box::new);
-                                println!(
-                                    "slidepark: loaded {:.1} s",
-                                    started.elapsed().as_secs_f32()
-                                );
-                                let world = load
-                                    .world
-                                    .take()
-                                    .ok_or("world missing after builder finish")?;
-                                let next =
-                                    enter_playing(world, audio, &files, &settings, &mut xr, &mut painter)?;
-                                files.evict(|_| true);
-                                next
-                            }
-                            Err(TryRecvError::Empty) => Stage::Loading(load),
-                            Err(TryRecvError::Disconnected) => {
-                                println!(
-                                    "slidepark: loaded {:.1} s (audio thread disconnected)",
-                                    started.elapsed().as_secs_f32()
-                                );
-                                let world = load
-                                    .world
-                                    .take()
-                                    .ok_or("world missing after builder finish")?;
-                                let next =
-                                    enter_playing(world, None, &files, &settings, &mut xr, &mut painter)?;
-                                files.evict(|_| true);
-                                next
-                            }
-                        }
+                    step_boot_plan(&mut load, &settings, &files)?;
+                    if load.built.is_some() {
+                        try_finish_loading(
+                            load,
+                            &started,
+                            &files,
+                            &settings,
+                            &mut xr,
+                            &mut painter,
+                        )?
                     } else {
                         Stage::Loading(load)
                     }
@@ -299,10 +267,32 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     })?;
                 }
             }
-            Stage::Playing { player, audio } => {
+            Stage::Playing(playing) => {
+                let PlayingState {
+                    player,
+                    audio,
+                    overlays,
+                    streamer,
+                } = playing.as_mut();
                 let began = Instant::now();
                 let dt = report.frame(&frame);
-                let (origin, haptics) = player.step(&frame, dt)?;
+                overlays.step_menu(
+                    &frame,
+                    &mut settings,
+                    player,
+                    audio,
+                    &mut drs,
+                    &mut painter,
+                    &mut xr,
+                    streamer,
+                    &files,
+                )?;
+                if let Some(streamer) = streamer {
+                    let events = streamer.step(player.game_mut())?.to_vec();
+                    install_stream_events(player, &events, &files);
+                }
+                let (origin, haptics) =
+                    player.step_with_menu(&frame, dt, overlays.is_menu_open())?;
                 for pulse in haptics.iter() {
                     let _ = xr.trigger_haptic_hz(
                         pulse.hand,
@@ -334,10 +324,22 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 if let Some(audio) = audio {
                     audio.update(game);
                 }
+                overlays.sync_layers(dt, &frame, game, &mut xr);
+                let mv_formats = multiview_formats(&xr, settings.vr.msaa_samples);
+                if let Some(streamer) = streamer {
+                    warm_streamed_resident(
+                        streamer,
+                        game,
+                        &mut painter,
+                        &xr,
+                        mv_formats,
+                        settings.vr.multiview,
+                        frame.frame_index,
+                    );
+                }
                 let stepped = began.elapsed();
                 if let Some(view) = game.view(1.0) {
                     let eyes = frame.views.transformed_by(origin);
-                    let formats = xr.target_formats();
                     let extent = xr.eye_extent();
                     let delta_pose = prev_origin.replace(origin).map_or(XrPose::IDENTITY, |prev| {
                         let inv_rot = prev.orientation.conjugate();
@@ -348,7 +350,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     });
                     let use_multiview = settings.vr.multiview
                         && xr.is_array_swapchain()
-                        && painter.can_draw_multiview(xr.device(), formats, &view);
+                        && painter.can_draw_multiview(xr.device(), mv_formats, &view);
                     let use_space_warp = settings.vr.space_warp && xr.supports_space_warp();
                     let slot = view.slot;
                     let sub = drs.sub_extent(extent);
@@ -373,7 +375,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         color_array,
                                         extent,
                                         viewport,
-                                        formats,
+                                        mv_formats,
                                         &view,
                                         &eyes,
                                     );
@@ -401,7 +403,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         color_array,
                                         extent,
                                         viewport,
-                                        formats,
+                                        mv_formats,
                                         &view,
                                         &eyes,
                                     );
@@ -463,157 +465,5 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 report.add(stepped, began.elapsed() - stepped, &painter, game);
             }
         }
-    }
-}
-
-/// Warms the starting scene on `painter` while `Boost` CPU clocks are active, then sets OpenXR
-/// performance domains to `CPU = SustainedHigh (L2)` + `GPU = Boost (L4, 640 MHz)` so CPU draw
-/// submission stays fast while GPU clocks lock at maximum frequency, and enters [`Stage::Playing`].
-fn enter_playing(
-    world: World,
-    audio: Option<Box<Audio>>,
-    files: &Files,
-    settings: &Settings,
-    xr: &mut OpenXrBackend,
-    painter: &mut Painter,
-) -> BuildResult<Stage> {
-    let mut player = if settings.script {
-        Player::script(world, settings.zone, settings.lap_two, settings.then)?
-    } else {
-        Player::wearer(
-            world,
-            files,
-            settings.zone,
-            settings.link,
-            settings.lap_two,
-            settings.then,
-            settings.locomotion,
-        )?
-    };
-    {
-        let game = player.game_mut();
-        game.prepare_frame();
-        if let Some(view) = game.view(1.0) {
-            painter.warm_scene(
-                xr.device(),
-                xr.queue(),
-                xr.target_formats(),
-                &view,
-                settings.vr.multiview,
-            );
-        }
-    }
-    xr.set_domain_performance_levels(XrPerformanceLevel::SustainedHigh, XrPerformanceLevel::Boost);
-    Ok(Stage::Playing { player, audio })
-}
-
-/// Reads a file from the APK.
-fn read(assets: &AssetManager, name: &str) -> BuildResult<Bytes> {
-    let path = CString::new(name)?;
-    let mut asset = assets
-        .open(&path)
-        .ok_or_else(|| format!("{name} is not in the APK"))?;
-    let bytes = asset
-        .buffer()
-        .map_err(|e| format!("{name} could not be read from the APK: {e}"))?;
-    Ok(Bytes::from(bytes))
-}
-
-/// Waits for Android to attach the activity's native window before creating the OpenXR session.
-/// Returns `false` if the activity is destroyed before a window appears.
-fn wait_for_window(app: &AndroidApp) -> bool {
-    let mut ready = app.native_window().is_some();
-    let mut going = true;
-    while going && !ready {
-        app.poll_events(Some(Duration::from_millis(16)), |event| match event {
-            PollEvent::Main(MainEvent::InitWindow { .. }) => ready = true,
-            PollEvent::Main(MainEvent::Destroy) => going = false,
-            _ => {}
-        });
-        if app.native_window().is_some() {
-            ready = true;
-        }
-    }
-    going
-}
-
-/// Handles Android's events. Returns whether the app goes on.
-fn pump(app: &AndroidApp, wait: Duration) -> bool {
-    let mut going = true;
-    app.poll_events(Some(wait), |event| match event {
-        PollEvent::Main(MainEvent::Destroy) => going = false,
-        // The controllers come through OpenXR; Android's own queue must still be emptied.
-        PollEvent::Main(MainEvent::InputAvailable) => {
-            if let Ok(mut events) = app.input_events_iter() {
-                while events.next(|_| InputStatus::Unhandled) {}
-            }
-        }
-        _ => {}
-    });
-    going
-}
-
-/// Frame statistics, printed to the log.
-struct Report {
-    last: Option<i64>,
-    frames: u32,
-    seconds: f32,
-    late: u32,
-    game: Duration,
-    draw: Duration,
-}
-
-impl Report {
-    fn new() -> Self {
-        Self {
-            last: None,
-            frames: 0,
-            seconds: 0.0,
-            late: 0,
-            game: Duration::ZERO,
-            draw: Duration::ZERO,
-        }
-    }
-
-    /// The time from the frame before to `frame`, as the headset will show them.
-    fn frame(&mut self, frame: &XrFrame) -> f32 {
-        let now = frame.predicted_display_time_nanos;
-        let nanos = now
-            - self
-                .last
-                .replace(now)
-                .unwrap_or(now - frame.predicted_display_period_nanos);
-        let dt = nanos as f32 * 1e-9;
-        self.frames += 1;
-        self.seconds += dt;
-        if nanos > frame.predicted_display_period_nanos * 3 / 2 {
-            self.late += 1;
-        }
-        dt.clamp(1e-4, LONGEST_FRAME)
-    }
-
-    fn add(&mut self, game: Duration, draw: Duration, painter: &Painter, now: &Game) {
-        self.game += game;
-        self.draw += draw;
-        if self.seconds < REPORT_SECONDS {
-            return;
-        }
-        let per_frame = |time: Duration| time.as_secs_f32() * 1000.0 / self.frames as f32;
-        let stats = painter.stats();
-        println!(
-            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, {:?}",
-            self.frames as f32 / self.seconds,
-            self.late,
-            self.frames,
-            per_frame(self.game),
-            per_frame(self.draw),
-            stats.draw_calls,
-            stats.triangles / 1000,
-            now.stage(),
-        );
-        *self = Self {
-            last: self.last,
-            ..Self::new()
-        };
     }
 }
