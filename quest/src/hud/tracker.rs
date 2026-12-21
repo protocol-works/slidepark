@@ -7,8 +7,8 @@
 
 use slidepark::goggles::Viewer;
 use slidepark::hud::strip::{self, Signs};
-use slidepark::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT};
-use slidepark::zones::{GREENHOUSE, ZONES};
+use slidepark::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
+use slidepark::zones::ZONES;
 
 /// Seconds a zone arrival or `Farewell` card stays up once shown.
 pub const CARD_SECONDS: f32 = 5.5;
@@ -149,11 +149,7 @@ impl VrHudTracker {
         }
         let now = self.now;
         let on_foot = hud.phase == Phase::Playing;
-        let map_stop = if hud.zone_index < STOP_COUNT {
-            hud.zone_index
-        } else {
-            GREENHOUSE
-        };
+        let map_stop = map_stop(hud.zone_index);
 
         if hud.phase == Phase::Title {
             self.announced = [None; ZONES.len()];

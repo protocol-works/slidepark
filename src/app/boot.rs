@@ -21,12 +21,12 @@ use crate::audio::{Bank, BankLoader};
 use crate::bake::BakeQuality;
 use crate::files::Files;
 use crate::game::Game;
-use crate::hud_state::STOP_COUNT;
+use crate::hud_state::map_stop;
 use crate::links::LINKS;
 use crate::look;
 use crate::quality::{Quality, QualityPreset, TemporalChoice};
 use crate::world::{Builder, LoadOptions, Part, World};
-use crate::zones::{GREENHOUSE, ZONES};
+use crate::zones::ZONES;
 
 /// Seconds the loading screen takes to fade off the title.
 const CURTAIN_SECONDS: f32 = 1.4;
@@ -269,7 +269,7 @@ fn next_ready(builder: &Builder, source: &dyn Source) -> Option<(Part, bool)> {
 /// A scene's name as the loading screen says it. The rooms under the hill are not on the park's
 /// map, and it does not give them away.
 fn scene_title(part: Part) -> String {
-    let place = |zone: usize| ZONES[if zone < STOP_COUNT { zone } else { GREENHOUSE }].name;
+    let place = |zone: usize| ZONES[map_stop(zone)].name;
     match part {
         Part::Zone(zone) => format!("the {}", place(zone)),
         Part::Link(index) => {

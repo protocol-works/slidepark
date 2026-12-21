@@ -24,6 +24,9 @@ mod stage;
 mod tears;
 mod wreckage;
 
+pub(super) use loose::{RUIN, as_new};
+pub(super) use meshkit::hash;
+
 use relic::prelude::*;
 
 use crate::assets::detail::{Grain, Surface};
@@ -78,7 +81,7 @@ const BOARDS: Surface = Surface::grain(Grain::Wood, 0.83, 0.35, 0.5);
 const CONCRETE: Surface = Surface::grain(Grain::Stone, 0.61, 0.35, 0.6);
 
 /// Height of the stalls floor at `z`.
-fn floor_y(z: f32) -> f32 {
+pub(super) fn floor_y(z: f32) -> f32 {
     ((z - Z_RAKE.0) / (Z_RAKE.1 - Z_RAKE.0)).clamp(0.0, 1.0) * RISE
 }
 

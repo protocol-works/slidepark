@@ -38,10 +38,12 @@ impl Play {
                     gameplay.fixtures.get(f).map_or(&[], |f| &f.parts)
                 }
                 Target::Toy(t) if highlight => gameplay.toys.get(t).map_or(&[], |t| &t.parts),
-                Target::Mark(m) if highlight => gameplay.marks.get(m).map_or(&[], |m| &m.parts),
-                Target::Goggles if highlight => {
-                    gameplay.goggles.as_ref().map_or(&[], |g| &g.parts)
+                Target::Spot(s) if highlight => {
+                    let spot = gameplay.film.as_ref().and_then(|set| set.spots.get(s));
+                    spot.map_or(&[], |s| &s.parts)
                 }
+                Target::Mark(m) if highlight => gameplay.marks.get(m).map_or(&[], |m| &m.parts),
+                Target::Goggles if highlight => gameplay.goggles.as_ref().map_or(&[], |g| &g.parts),
                 _ => &[],
             }
         };

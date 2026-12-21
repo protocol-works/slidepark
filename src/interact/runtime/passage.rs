@@ -4,7 +4,7 @@
 use relic::physics::{PhysicsWorld, RigidBodyId};
 use relic::prelude::*;
 
-use super::ZoneRuntime;
+use super::{ItemState, ZoneRuntime};
 use crate::interact::bodies::fixed_body;
 use crate::interact::spec::Gameplay;
 use crate::player::{HEIGHT, RADIUS};
@@ -15,7 +15,7 @@ const TOUCH: f32 = 0.01;
 
 /// One such opening.
 #[derive(Clone, Debug)]
-pub(super) struct Passage {
+pub struct Passage {
     /// The box its wall fills.
     low: Vec3,
     high: Vec3,
@@ -26,7 +26,7 @@ pub(super) struct Passage {
 
 impl Passage {
     /// The opening as it is today.
-    pub(super) fn walled_up(
+    pub fn walled_up(
         wall: &Collider,
         walkers: &mut PhysicsWorld,
         props: &mut PhysicsWorld,
@@ -42,7 +42,7 @@ impl Passage {
     }
 
     /// Takes the wall out of the player's collision world for good.
-    pub(super) fn clear(&mut self, walkers: &mut PhysicsWorld) {
+    pub fn clear(&mut self, walkers: &mut PhysicsWorld) {
         if let Some(id) = self.wall.take() {
             walkers.remove_body(id);
         }
@@ -54,9 +54,39 @@ impl Passage {
     }
 
     /// Whether somebody whose feet are at `feet` stands in it.
-    fn stands(&self, feet: Vec3) -> bool {
+    pub fn stands(&self, feet: Vec3) -> bool {
         let half = Vec3::new(RADIUS, HEIGHT * 0.5, RADIUS);
         self.holds(feet + Vec3::Y * half.y, half)
+    }
+}
+
+impl Passage {
+    /// Takes the wall out of the way while `open` and puts it back after, but never where the player
+    /// stands or something lies.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "two callers, and all of it the room"
+    )]
+    pub fn keep(
+        &mut self,
+        open: bool,
+        wall: &Collider,
+        gameplay: &Gameplay,
+        items: &[ItemState],
+        walkers: &mut PhysicsWorld,
+        props: &mut PhysicsWorld,
+        feet: Vec3,
+    ) {
+        let lies = (items.iter().zip(&gameplay.items)).any(|(state, item)| {
+            let turn = state.pose.rotation;
+            let reach = (turn * Vec3::X).abs() * item.half.x
+                + (turn * Vec3::Y).abs() * item.half.y
+                + (turn * Vec3::Z).abs() * item.half.z;
+            !state.gone() && self.holds(state.pose.position, reach)
+        });
+        let stands = self.stands(feet);
+        set(&mut self.wall, !open && !stands, wall, walkers);
+        set(&mut self.stop, !open && !lies, wall, props);
     }
 }
 
@@ -94,16 +124,7 @@ impl ZoneRuntime {
             ..
         } = self;
         for (passage, wall) in passages.iter_mut().zip(&gameplay.passages) {
-            let lies = (items.iter().zip(&gameplay.items)).any(|(state, item)| {
-                let turn = state.pose.rotation;
-                let reach = (turn * Vec3::X).abs() * item.half.x
-                    + (turn * Vec3::Y).abs() * item.half.y
-                    + (turn * Vec3::Z).abs() * item.half.z;
-                passage.holds(state.pose.position, reach)
-            });
-            let stands = passage.stands(feet);
-            set(&mut passage.wall, !then && !stands, wall, walkers);
-            set(&mut passage.stop, !then && !lies, wall, props);
+            passage.keep(then, wall, gameplay, items, walkers, props, feet);
         }
     }
 }

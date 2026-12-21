@@ -349,7 +349,11 @@ fn projector(set: &mut Set) -> NodeId {
     // Cast-iron pedestal base under the mechanism.
     body.rod(head - Vec3::Y * 0.2, head - Vec3::Y * 0.72, 0.08, 12);
     body.rod(head - Vec3::Y * 0.72, head - Vec3::Y * 0.78, 0.24, 16);
-    let nodes = body.add(&mut set.scene, plain(0x141413, 0.45).with_metallic(0.55), "projector");
+    let nodes = body.add(
+        &mut set.scene,
+        plain(0x141413, 0.45).with_metallic(0.55),
+        "projector",
+    );
     set.probe_lit.extend(nodes);
     let bnodes = brass_kit.add(&mut set.scene, set.mats.brass, "projector-brass");
     set.probe_lit.extend(bnodes);

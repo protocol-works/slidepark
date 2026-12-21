@@ -6,9 +6,9 @@
 //! Landing Hall instead, and the hall's nine mouths lead on only to whoever picks the right one:
 //! see [`Hunt`].
 
-use crate::hud_state::Chapter;
-use crate::links::{DOWN, LINKS, RIGHT, ROUND, TRAM};
-use crate::zones::{GREENHOUSE, HALL, OBSERVATORY};
+use crate::hud_state::{Chapter, STOP_COUNT};
+use crate::links::{AWAY, BACK, DOWN, LINKS, MATINEE, RIGHT, ROUND, TRAM};
+use crate::zones::{GREENHOUSE, HALL, HOUSE, OBSERVATORY};
 
 /// Slide mouths in the Landing Hall.
 pub const MOUTHS: usize = 9;
@@ -30,7 +30,16 @@ pub enum Route {
         /// Milliseconds.
         looked: u32,
     },
+    /// The third lap: the goggles have the lens of 1936, and the picture house has the player
+    /// until its three lost reels are back.
+    Summer {
+        /// Reels brought back so far.
+        reels: u8,
+    },
 }
+
+/// The film's lost reels, and so the rooms of the third lap besides the picture house.
+pub const REELS: usize = AWAY.len();
 
 /// How long the last look through the goggles takes, in milliseconds.
 const LAST_LOOK: u32 = 13_000;
@@ -119,12 +128,25 @@ impl Hunt {
 }
 
 impl Route {
-    /// The route of a game that starts on the map, or in a room that is not on it.
-    pub fn starting(off_the_map: bool) -> Self {
-        if off_the_map {
-            Self::lap_two(0)
-        } else {
-            Self::Park
+    /// The route of a game that starts in `zone`: as early in the story as it can be there.
+    pub fn starting(zone: usize) -> Self {
+        match zone {
+            0..STOP_COUNT => Self::Park,
+            STOP_COUNT..HOUSE => Self::lap_two(0),
+            // The rooms of the film come in the order of their reels.
+            _ => Self::Summer {
+                reels: (zone.saturating_sub(HOUSE + 1) as u8).min(REELS as u8),
+            },
+        }
+    }
+
+    /// This route for a player put straight into `zone`, or where the story has to be for that.
+    pub fn moved_to(self, zone: usize) -> Self {
+        let there = Self::starting(zone);
+        match there {
+            Self::Astray(_) if !matches!(self, Self::Astray(_)) => there,
+            Self::Summer { .. } => there,
+            _ => self,
         }
     }
 
@@ -147,6 +169,10 @@ impl Route {
         match self {
             Self::Astray(_) if zone == OBSERVATORY => Some(DOWN),
             Self::Astray(hunt) if zone == HALL => Some(hunt.behind(exit)),
+            Self::Summer { .. } if zone == GREENHOUSE => Some(MATINEE),
+            Self::Summer { reels } if zone == HOUSE => {
+                AWAY.get(usize::from(reels).min(REELS - 1)).copied()
+            }
             _ => on_the_map(zone),
         }
     }
@@ -173,8 +199,36 @@ impl Route {
                     })
                 }
             }
+            Self::Summer { reels } if BACK.contains(&link) => Self::Summer {
+                reels: (reels + 1).min(REELS as u8),
+            },
             same => same,
         };
+    }
+
+    /// The lens of 1936 is in the goggles: the third lap begins.
+    pub fn fit_lens(&mut self) {
+        if !self.summer() {
+            *self = Self::Summer { reels: 0 };
+        }
+    }
+
+    /// Whether the goggles show the summer of 1936.
+    pub fn summer(self) -> bool {
+        matches!(self, Self::Summer { .. })
+    }
+
+    /// Reels brought back so far.
+    pub fn reels(self) -> u8 {
+        match self {
+            Self::Summer { reels } => reels,
+            _ => 0,
+        }
+    }
+
+    /// Whether the game has said goodbye, a little early.
+    pub fn farewell(self) -> bool {
+        self.chapter().0 == Chapter::Farewell
     }
 
     /// Whether the park has stopped keeping to its map.
@@ -202,10 +256,10 @@ impl Route {
         }
     }
 
-    /// Whether the player is home and the game has not said goodbye yet: until it has, the way out
-    /// of the greenhouse is shut.
+    /// Whether the player is home: until they have found the lens, the way out of the greenhouse is
+    /// shut.
     pub fn last_look(self) -> bool {
-        self.chapter().0 == Chapter::Home
+        self.home()
     }
 
     /// How far the story has come, and how many of the hall's right mouths are found.
@@ -215,6 +269,7 @@ impl Route {
             Self::Astray(hunt) => (Chapter::Astray, hunt.found),
             Self::Home { looked } if looked < LAST_LOOK => (Chapter::Home, 0),
             Self::Home { .. } => (Chapter::Farewell, 0),
+            Self::Summer { reels } => (Chapter::Summer, reels),
         }
     }
 
@@ -226,6 +281,7 @@ impl Route {
         match self.chapter().0 {
             Chapter::Home if zone == GREENHOUSE => Some("Put the goggles on for one last look."),
             Chapter::Farewell if zone == GREENHOUSE => Some("Stay as long as you like."),
+            Chapter::Summer if zone == GREENHOUSE => Some("Season 1936. Tonight only."),
             _ => None,
         }
     }
@@ -239,7 +295,6 @@ pub fn on_the_map(zone: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud_state::STOP_COUNT;
     use crate::zones::{GREENHOUSE, ZONES};
 
     /// Takes `exit` of `zone` and returns the zone it leads to.
@@ -295,7 +350,7 @@ mod tests {
             assert_eq!(route, Route::Home { looked: 0 });
             // Every room under the hill is on the way, and none twice.
             rooms.sort_unstable();
-            let under: Vec<usize> = (HALL + 1..ZONES.len()).collect();
+            let under: Vec<usize> = (HALL + 1..HOUSE).collect();
             assert_eq!(rooms, under);
         }
     }

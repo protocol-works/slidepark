@@ -112,6 +112,11 @@ impl PuzzleState {
         step < MAX_STEPS && self.done & (1 << step) != 0
     }
 
+    /// Bit mask of the steps done.
+    pub fn mask(self) -> u8 {
+        self.done
+    }
+
     /// Number of steps done.
     pub fn count(self) -> usize {
         self.done.count_ones() as usize
@@ -343,7 +348,7 @@ mod tests {
     fn a_zone_without_a_puzzle_is_open() {
         assert!(Session::default().can_ride(2, &PuzzleDef::default()));
         assert_eq!(
-            Session::default().complete(9, &valve(), 0),
+            Session::default().complete(crate::zones::ZONES.len(), &valve(), 0),
             Outcome::Nothing
         );
     }

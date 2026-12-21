@@ -7,6 +7,29 @@ use crate::interact::kit::{self, Parts};
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
 
+/// What there was none of while the house was open.
+pub const RUIN: [&str; 19] = [
+    "fallen-laths",
+    "fallen-timber",
+    "fallen-slabs",
+    "fallen-ceiling",
+    "fallen-bricks",
+    "plaster-chunks",
+    "seat-dust",
+    "seat-rips",
+    "seat-stuffing",
+    "water-stains",
+    "carpet-rot",
+    "screen-flaps",
+    "ivy",
+    "ferns",
+    "rubble",
+    "stains",
+    "cobwebs",
+    "cables",
+    "coffer-hole",
+];
+
 /// Bottles along the edge of the stage with things to throw at them, a bell, and the house as
 /// it was with the ceiling still up.
 pub fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
@@ -29,38 +52,17 @@ pub fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
     let (bell, swings) = things::bell(scene, stuff, wall, Vec3::NEG_X, gameplay.marks.len());
     gameplay.marks.push(bell);
     gameplay.effects.extend(swings);
-    for name in [
-        "fallen-laths",
-        "fallen-timber",
-        "fallen-slabs",
-        "fallen-ceiling",
-        "fallen-bricks",
-        "plaster-chunks",
-        "seat-dust",
-        "seat-rips",
-        "seat-stuffing",
-        "water-stains",
-        "carpet-rot",
-        "screen-flaps",
-        "ivy",
-        "ferns",
-        "rubble",
-        "stains",
-        "cobwebs",
-        "cables",
-        "coffer-hole",
-    ] {
+    for name in RUIN {
         let effects = kit::only(scene, name, Trigger::Now);
         gameplay.effects.extend(effects);
     }
-    let effects = as_new(scene, stuff);
+    let effects = as_new(scene, stuff, (Trigger::Now, Trigger::Then));
     gameplay.effects.extend(effects);
 }
 
 /// The house as it was when the first bathers came through its wall: plaster whole and painted,
 /// the carpet swept, every lamp lit.
-fn as_new(scene: &mut Scene, stuff: &Stuff) -> Vec<Effect> {
-    const CHANGE: (Trigger, Trigger) = (Trigger::Now, Trigger::Then);
+pub fn as_new(scene: &mut Scene, stuff: &Stuff, change: (Trigger, Trigger)) -> Vec<Effect> {
     let mut effects = Vec::new();
     for (name, hex, roughness) in [
         ("walls", 0xc98f7c_u32, 0.7),
@@ -74,7 +76,7 @@ fn as_new(scene: &mut Scene, stuff: &Stuff) -> Vec<Effect> {
         ("bay-brick", 0x86a89c, 0.7),
         ("bay-lath", 0x86a89c, 0.7),
     ] {
-        effects.extend(kit::swap(scene, name, CHANGE, |own| {
+        effects.extend(kit::swap(scene, name, change, |own| {
             kit::repainted(own, hex, roughness)
         }));
     }
@@ -85,15 +87,15 @@ fn as_new(scene: &mut Scene, stuff: &Stuff) -> Vec<Effect> {
         ("dado", 1.5),
         ("screen", 1.8),
     ] {
-        effects.extend(kit::swap(scene, name, CHANGE, |own| kit::scrubbed(own, by)));
+        effects.extend(kit::swap(scene, name, change, |own| kit::scrubbed(own, by)));
     }
     let varnish = stuff.timber(0x9a6a3e).with_clearcoat(0.6, 0.25);
-    effects.extend(kit::swap(scene, "stage", CHANGE, |_| varnish));
+    effects.extend(kit::swap(scene, "stage", change, |_| varnish));
     let joints = plank_joints(scene);
-    effects.push(Effect::new(Trigger::Then, 0.0, EffectKind::Show(joints)));
+    effects.push(Effect::new(change.1, 0.0, EffectKind::Show(joints)));
     // The tubes' lengths dim with depth, which the fresh colour keeps.
     for (name, hex) in [("teal-slide", 0x2c9a92_u32), ("coral-slide", 0xd9694a)] {
-        effects.extend(kit::swap(scene, name, CHANGE, |own| {
+        effects.extend(kit::swap(scene, name, change, |own| {
             let light = own.color.iter().sum::<f32>() / 3.0;
             kit::scrubbed(kit::repainted(own, hex, 0.3), light * 2.4)
         }));
@@ -104,7 +106,7 @@ fn as_new(scene: &mut Scene, stuff: &Stuff) -> Vec<Effect> {
             .and_then(|node| scene.meshes().iter().find(|m| m.node == *node))
             .map(|m| m.material);
         if let Some(glow) = glow {
-            effects.extend(kit::swap(scene, dead, CHANGE, |_| glow));
+            effects.extend(kit::swap(scene, dead, change, |_| glow));
         }
     }
     effects

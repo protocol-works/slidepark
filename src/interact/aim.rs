@@ -4,7 +4,9 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
 use super::carry::{Handle, Hands, HoldView, REACH};
-use super::runtime::{Place, ZoneRuntime};
+use super::film::state::{Taker, Unlike};
+use super::film::{FilmSet, FilmState, Year};
+use super::runtime::ZoneRuntime;
 use super::spec::Gameplay;
 use super::wheel::Wheel;
 use crate::hud_state::{Prompt, Turning};
@@ -33,6 +35,12 @@ pub enum Target {
     Goggles,
     /// One of the zone's ways out.
     Exit(usize),
+    /// A part of the film set that can be given colour.
+    Spot(usize),
+    /// A place on the film set that holds things.
+    Cradle(usize),
+    /// Something in the picture that looks like what is in the hand.
+    Swap(usize),
 }
 
 impl From<Handle> for Target {
@@ -42,6 +50,11 @@ impl From<Handle> for Target {
             Handle::Toy(index) => Self::Toy(index),
         }
     }
+}
+
+/// Whether the held item `held` could pass for what swap `index` shows, grey or not.
+fn looks_like(set: &FilmSet, film: &FilmState, index: usize, held: usize) -> bool {
+    film.unlike(set, index, held) != Some(Unlike::Shape)
 }
 
 /// What the reticle of `view` is on: the candidate whose pick sphere the view ray passes
@@ -89,8 +102,7 @@ pub fn aim(
     };
     if carried.is_none() {
         for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
-            let there = matches!(state.place, Place::Loose(_) | Place::Riding);
-            if there && !runtime.flies(index) {
+            if state.lies() && !runtime.flies(index) {
                 let radius = (item.half.length() * 0.9).max(0.2);
                 consider(Target::Item(index), state.pose.position, radius, REACH);
             }
@@ -112,6 +124,37 @@ pub fn aim(
     }
     if let Some(found) = gameplay.goggles.as_ref().filter(|_| goggles) {
         consider(Target::Goggles, found.focus, found.radius, REACH);
+    }
+    if let (Some(film), Some(set)) = (&runtime.film, &gameplay.film) {
+        if let Some(held) = carried {
+            for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
+                if index != held && state.lies() && film.passes(held, Taker::Item(index)) {
+                    let radius = (item.half.length() * 0.9).max(0.2);
+                    consider(Target::Item(index), state.pose.position, radius, REACH);
+                }
+            }
+            for (index, cradle) in set.cradles.iter().enumerate() {
+                let takes = cradle.accepts.is_empty() || cradle.accepts.contains(&held);
+                if takes && cradle.year == film.year() && film.cradled(index).is_none() {
+                    consider(Target::Cradle(index), cradle.focus, cradle.radius, REACH);
+                }
+            }
+        }
+        if film.year() == Year::Film {
+            for (index, spot) in set.spots.iter().enumerate() {
+                if !spot.step.is_some_and(&done) {
+                    consider(Target::Spot(index), spot.focus, spot.radius, REACH);
+                }
+            }
+            for (index, swap) in set.swaps.iter().enumerate() {
+                let near = swap.centre.distance(view.eye) < swap.reach;
+                if near && carried.is_some_and(|held| looks_like(set, film, index, held)) {
+                    // A little beside it is near enough.
+                    let easier = swap.radius + 0.03 * swap.centre.distance(view.eye);
+                    consider(Target::Swap(index), swap.centre, easier, swap.reach);
+                }
+            }
+        }
     }
     if carried.is_some() {
         for (index, mark) in gameplay.marks.iter().enumerate() {
@@ -148,6 +191,7 @@ pub fn prompt(
     blocked: impl Fn(usize) -> Option<&'static str>,
     withheld: impl Fn(usize) -> Option<&'static str>,
     worked: impl Fn(usize) -> f32,
+    refused: impl Fn(Target, usize) -> Option<&'static str>,
 ) -> Option<Prompt> {
     let offer = |verb, object, reason: Option<&'static str>, hold| Prompt {
         verb,
@@ -171,6 +215,9 @@ pub fn prompt(
         Target::None => None,
         Target::Item(index) => {
             let item = gameplay.items.get(index)?;
+            if hands.item().is_some() {
+                return Some(offer("Pass colour to", item.name, None, 0.0));
+            }
             Some(offer("Pick up", item.name, withheld(index), 0.0))
         }
         Target::Socket(index) => {
@@ -202,6 +249,23 @@ pub fn prompt(
         Target::Mark(index) => {
             let mark = gameplay.marks.get(index)?;
             Some(offer("Throw at", mark.name, None, 0.0))
+        }
+        Target::Spot(index) => {
+            let spot = gameplay.film.as_ref()?.spots.get(index)?;
+            let reason = match hands.item() {
+                Some(held) => refused(target, held),
+                None => Some("It is only a prop"),
+            };
+            Some(offer("Give colour to", spot.name, reason, 0.0))
+        }
+        Target::Cradle(index) => {
+            let cradle = gameplay.film.as_ref()?.cradles.get(index)?;
+            Some(offer(cradle.verb, cradle.name, None, 0.0))
+        }
+        Target::Swap(index) => {
+            let swap = gameplay.film.as_ref()?.swaps.get(index)?;
+            let reason = hands.item().and_then(|held| refused(target, held));
+            Some(offer("Swap with", swap.name, reason, 0.0))
         }
         Target::Goggles => Some(offer("Pick up", "goggles", None, 0.0)),
         Target::Exit(_) => {

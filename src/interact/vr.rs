@@ -12,9 +12,9 @@ use relic::prelude::*;
 
 pub use mechanisms::{VrLeverPreview, VrMechanism};
 
+use super::Play;
 use super::runtime::{ItemState, Place};
 use super::spec::{Pose3, Trigger};
-use super::Play;
 use crate::puzzle::Outcome;
 use crate::world::World;
 
@@ -42,9 +42,7 @@ impl Play {
         if rt.flies(index) {
             return false;
         }
-        rt.items
-            .get(index)
-            .is_some_and(|s| matches!(s.place, Place::Loose(_) | Place::Riding))
+        rt.items.get(index).is_some_and(ItemState::lies)
     }
 
     /// Why item `index` in `zone` cannot be taken yet by a player whose eyes are at `eye` (for
@@ -75,12 +73,7 @@ impl Play {
     }
 
     /// Why `step` in `zone` is currently blocked, or `None` if available (or already done).
-    pub fn vr_step_blocked(
-        &self,
-        zone: usize,
-        world: &World,
-        step: usize,
-    ) -> Option<&'static str> {
+    pub fn vr_step_blocked(&self, zone: usize, world: &World, step: usize) -> Option<&'static str> {
         let gameplay = &world.zone(zone)?.zone.gameplay;
         self.session.puzzle(zone).blocked(&gameplay.puzzle, step)
     }
@@ -104,7 +97,9 @@ impl Play {
             .get(zone)
             .and_then(Option::as_ref)
             .is_some_and(|rt| rt.opening());
-        self.session.can_ride(zone, &loaded.zone.gameplay.puzzle)
+        let way = (self.zones.get(zone).and_then(Option::as_ref))
+            .and_then(super::runtime::ZoneRuntime::way);
+        way.unwrap_or_else(|| self.session.can_ride(zone, &loaded.zone.gameplay.puzzle))
             && self.bar(&loaded.zone.gameplay).is_none()
             && !opening
     }
@@ -160,13 +155,7 @@ impl Play {
 
     /// Places VR-held `item` into `socket` in `zone` if accepted and unblocked. Returns `true`
     /// when the item was seated and its puzzle step completed.
-    pub fn vr_place(
-        &mut self,
-        zone: usize,
-        world: &mut World,
-        item: usize,
-        socket: usize,
-    ) -> bool {
+    pub fn vr_place(&mut self, zone: usize, world: &mut World, item: usize, socket: usize) -> bool {
         let Some(loaded) = world.zones.get_mut(zone).and_then(Option::as_mut) else {
             return false;
         };
@@ -209,12 +198,7 @@ impl Play {
     }
 
     /// Completes `fixture`'s puzzle step in `zone` if unblocked. Returns `true` if completed.
-    pub fn vr_complete_fixture(
-        &mut self,
-        zone: usize,
-        world: &mut World,
-        fixture: usize,
-    ) -> bool {
+    pub fn vr_complete_fixture(&mut self, zone: usize, world: &mut World, fixture: usize) -> bool {
         let Some(loaded) = world.zone(zone) else {
             return false;
         };
@@ -351,6 +335,7 @@ impl Play {
             rt.fire(gameplay, Trigger::Solved);
             rt.open_gate(&mut loaded.physics);
         }
+        rt.restore_film(gameplay, puzzle_state.mask(), self.signals.story.reels);
         if let Some(slot) = self.hud.puzzles.get_mut(zone) {
             let total = gameplay.puzzle.len();
             slot.done = (0..total).filter(|&s| puzzle_state.is_done(s)).count() as u8;

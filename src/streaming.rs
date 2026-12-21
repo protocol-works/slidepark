@@ -187,11 +187,7 @@ impl ZoneStreamer {
     ) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
         self.drain_worker()?;
-        let route = if zone >= crate::hud_state::STOP_COUNT && matches!(game.route(), Route::Park) {
-            Route::starting(true)
-        } else {
-            game.route()
-        };
+        let route = game.route().moved_to(zone);
         let desired = desired_window(Stage::Zone(zone), route);
         for &part in &desired {
             if !is_resident(&game.world, part) {

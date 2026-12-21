@@ -292,7 +292,11 @@ impl Game {
         }
         if let Stage::Zone(zone) = stage {
             let gain = self.world.zone(zone)?.zone.then_gain;
-            post = self.goggles.picture(post, self.time, gain);
+            post = if self.route.summer() {
+                self.goggles.film(post, self.time)
+            } else {
+                self.goggles.picture(post, self.time, gain)
+            };
             if matches!(self.mode, Mode::Walk { .. }) {
                 eye.turn *= Quat::from_rotation_x(self.goggles.jump());
             }

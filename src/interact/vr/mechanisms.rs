@@ -139,10 +139,9 @@ impl Play {
                         if hub.distance(def.focus) > def.radius + 0.15 {
                             continue;
                         }
-                        let rim_r = gameplay
-                            .items
-                            .get(item)
-                            .map_or(0.145, |it| (it.half.x.max(it.half.y) - 0.016).clamp(0.08, 0.24));
+                        let rim_r = gameplay.items.get(item).map_or(0.145, |it| {
+                            (it.half.x.max(it.half.y) - 0.016).clamp(0.08, 0.24)
+                        });
                         return Some(VrMechanism::Wheel {
                             hub,
                             axis: axis.normalize_or(Vec3::Z),
@@ -324,7 +323,12 @@ impl Play {
 
     /// Fast `O(1)` query returning `(focus, radius)` if `toy` is a push/poke button (not a wheel
     /// or `>= 8.5 cm` hinged lever).
-    pub fn vr_toy_button_target(&self, zone: usize, world: &World, toy: usize) -> Option<(Vec3, f32)> {
+    pub fn vr_toy_button_target(
+        &self,
+        zone: usize,
+        world: &World,
+        toy: usize,
+    ) -> Option<(Vec3, f32)> {
         let loaded = world.zone(zone)?;
         if loaded.zone.gameplay.toys.get(toy)?.wheel.is_some() {
             return None;
@@ -464,7 +468,11 @@ impl Play {
                     let Some(def) = gameplay.fixtures.get(fixture) else {
                         return;
                     };
-                    (Trigger::Step(def.step), def.parts.as_slice(), k.clamp(0.0, 1.0))
+                    (
+                        Trigger::Step(def.step),
+                        def.parts.as_slice(),
+                        k.clamp(0.0, 1.0),
+                    )
                 }
                 VrLeverPreview::Toy { toy, k } => {
                     let Some(def) = gameplay.toys.get(toy) else {

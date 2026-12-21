@@ -1,6 +1,7 @@
 //! The moving state of one zone's interactive things: where every item is, the rigid bodies
 //! of the loose ones, how far each scene effect has run, and what the puzzle has made solid.
 
+mod film;
 mod passage;
 mod show;
 mod state;
@@ -12,12 +13,13 @@ use relic::prelude::*;
 use super::bearer::withheld;
 use super::bodies::{STRIKE_PAUSE, fixed_body, loose_body, struck};
 use super::effects::{Signals, ease, follow, progress};
+use super::film::FilmState;
 use super::float;
 use super::heard::Heard;
 use super::spec::{EffectKind, Gameplay, Pose3, Trigger};
 use super::wheel::detent;
-use passage::Passage;
 
+pub use passage::Passage;
 pub use state::{Happened, ItemState, Place, ToyState, Walker};
 pub use work::wheel_of;
 
@@ -87,6 +89,8 @@ pub struct ZoneRuntime {
     marks: Vec<f32>,
     /// Per bearer: whether it was called since the last step.
     called: Vec<bool>,
+    /// The two years of a room of the third lap.
+    pub film: Option<FilmState>,
     /// Seconds this zone has been played, for things that bob.
     time: f32,
     /// What there was to hear.
@@ -107,7 +111,7 @@ impl ZoneRuntime {
         for carrier in &gameplay.bearers {
             carrier.by.borrow_mut().reset();
         }
-        let items = (gameplay.items.iter().enumerate())
+        let mut items: Vec<ItemState> = (gameplay.items.iter().enumerate())
             .map(|(index, item)| {
                 ItemState::at_home(item, gameplay.carrier(index).is_some(), &mut props)
             })
@@ -123,7 +127,10 @@ impl ZoneRuntime {
                 (walkers.add_body(body), rest)
             })
             .collect();
+        let film = (gameplay.film.as_ref())
+            .map(|set| FilmState::new(set, gameplay, &mut items, walkers, &mut props));
         Self {
+            film,
             props,
             items,
             clocks: vec![None; gameplay.effects.len()],
@@ -163,6 +170,9 @@ impl ZoneRuntime {
         for passage in &mut self.passages {
             passage.clear(walkers);
         }
+        if let Some(film) = &mut self.film {
+            film.retire(walkers);
+        }
     }
 
     /// The world a carried item is kept out of.
@@ -197,7 +207,14 @@ impl ZoneRuntime {
                 self.props.remove_body(body);
             }
             Place::Riding => {}
-            Place::Held | Place::Placed { .. } => return None,
+            Place::Resting { .. } => {
+                if let Some(film) = &mut self.film {
+                    film.uncradle(index);
+                }
+            }
+            Place::Held | Place::Placed { .. } | Place::Elsewhen | Place::Away | Place::Driven => {
+                return None;
+            }
         }
         state.place = Place::Held;
         Some(state.pose)
@@ -358,6 +375,9 @@ impl ZoneRuntime {
             toy.turns += 1.0;
             let state = toy.state;
             self.heard.play(def, state);
+            if let Some(film) = &mut self.film {
+                film.note(None, Some(index));
+            }
             self.fire(gameplay, Trigger::Used(index));
             self.call(gameplay, Trigger::Toy { toy: index, state });
         }
@@ -395,6 +415,9 @@ impl ZoneRuntime {
         {
             let holds = |trigger: Trigger| match trigger {
                 Trigger::Toy { toy, state } => self.toys.get(toy).is_some_and(|t| t.state == state),
+                Trigger::Flag(_) | Trigger::Warm(_) | Trigger::Given(_) | Trigger::Swapped(_) => {
+                    (self.film.as_ref()).is_some_and(|film| film.holds(trigger))
+                }
                 _ => signals.hold(trigger, &done, solved),
             };
             let on = holds(effect.trigger) && effect.also.is_none_or(holds);
@@ -416,7 +439,9 @@ impl ZoneRuntime {
             let k = progress(effect, clock);
             Some((k, (to.y - from.y) * ease(k)))
         };
-        moved().unwrap_or_default()
+        let (way, level) = moved().unwrap_or_default();
+        let risen = (self.film.as_ref()).and_then(|film| film.acts.tides.get(index));
+        (way, level + risen.copied().unwrap_or_default())
     }
 
     /// Advances the loose items, the seating of placed ones and the effects by `dt`. `walker`
@@ -442,6 +467,13 @@ impl ZoneRuntime {
             else {
                 continue;
             };
+            let set = gameplay.film.as_ref();
+            let real = self.is_real(index);
+            let floor = if real {
+                None
+            } else {
+                self.floor_under(index, id)
+            };
             let Some(body) = self.props.body_mut(id) else {
                 continue;
             };
@@ -455,7 +487,14 @@ impl ZoneRuntime {
                 float::push(body, item, &walker);
             }
             let (waters, currents) = (&gameplay.waters, &gameplay.currents);
-            let wet = float::water(body, item, waters, &tides, currents, dt);
+            let mut wading = tides;
+            if let (Some(film), Some(set)) = (&self.film, set) {
+                film.dry(set, real, &mut wading);
+            }
+            let wet = float::water(body, item, waters, &wading, currents, dt);
+            if let Some(film) = &self.film {
+                film.weigh(item, body, real, floor);
+            }
             if let (Some(now), None) = (wet, water)
                 && body.linear_velocity.y.abs() > 0.8
             {
@@ -506,9 +545,25 @@ impl ZoneRuntime {
                     } else {
                         // Out of the world, or of reach: back where it started.
                         state.go_home(item, gameplay.carrier(index).is_some(), &mut self.props);
+                        if let (Some(film), Some(set)) = (&mut self.film, &gameplay.film) {
+                            film.went_home(set, index);
+                            film.settle_years(index, state, &mut self.props);
+                        }
                     }
                 }
-                Place::Held | Place::Riding => {}
+                Place::Held | Place::Riding | Place::Elsewhen | Place::Away | Place::Driven => {}
+                Place::Resting { from, t } => {
+                    *t += dt;
+                    let rest = (self.film.as_ref().zip(gameplay.film.as_ref()))
+                        .and_then(|(film, set)| film.rest(set, index));
+                    if let Some(rest) = rest {
+                        let k = ease(*t / SEAT_SECONDS);
+                        state.pose = Pose3::new(
+                            from.position.lerp(rest.position, k),
+                            from.rotation.slerp(rest.rotation, k),
+                        );
+                    }
+                }
                 Place::Placed { socket, from, t } => {
                     *t += dt;
                     if let Some(rest) = gameplay.sockets.get(*socket).map(|s| s.rest) {
@@ -540,6 +595,9 @@ impl ZoneRuntime {
             if let Some(def) = gameplay.marks.get(mark) {
                 self.heard.strike(def);
             }
+            if let Some(film) = &mut self.film {
+                film.note(Some(mark), None);
+            }
             self.fire(gameplay, Trigger::Struck(mark));
         }
         if let Some(water) = happened.splash {
@@ -558,7 +616,11 @@ impl ZoneRuntime {
         self.items.iter().any(|s| match s.place {
             Place::Loose(id) => self.props.body(id).is_some_and(|b| !b.sleeping),
             Place::Held => true,
-            Place::Riding => false,
+            Place::Riding
+            | Place::Elsewhen
+            | Place::Away
+            | Place::Driven
+            | Place::Resting { .. } => false,
             Place::Placed { t, .. } => t < SEAT_SECONDS,
         })
     }

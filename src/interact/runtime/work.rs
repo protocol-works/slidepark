@@ -38,8 +38,7 @@ impl ZoneRuntime {
     /// Sets how far fixture `index` has been worked (`0.0..=1.0`, used by VR hand holds), firing
     /// pawl tooth clicks whenever a toothed wheel crosses into a new notch.
     pub fn set_worked(&mut self, gameplay: &Gameplay, index: usize, progress: f32) {
-        if let (Some(def), Some(slot)) =
-            (gameplay.fixtures.get(index), self.worked.get_mut(index))
+        if let (Some(def), Some(slot)) = (gameplay.fixtures.get(index), self.worked.get_mut(index))
         {
             let was = *slot;
             let now = progress.clamp(0.0, 1.0);

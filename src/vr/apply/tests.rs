@@ -215,7 +215,10 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     }
     assert!(cistern.graph().world_visible(near_dapple));
     assert!(!cistern.graph().world_visible(outer_dapple));
-    if let Geometry::Custom(mesh) = &cistern.mesh_mut(outer_dapple).expect("outer dapple").geometry
+    if let Geometry::Custom(mesh) = &cistern
+        .mesh_mut(outer_dapple)
+        .expect("outer dapple")
+        .geometry
     {
         assert!(mesh.indices.is_empty());
         assert!(mesh.vertices.is_empty());
@@ -335,8 +338,11 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
             .with_name("near-wood"),
     );
     let gh_frame = tram.add(
-        Mesh::new(BoxGeometry::cube(12.0), StandardMaterial::from_hex(0x334433))
-            .with_name("greenhouse-frame"),
+        Mesh::new(
+            BoxGeometry::cube(12.0),
+            StandardMaterial::from_hex(0x334433),
+        )
+        .with_name("greenhouse-frame"),
     );
     let leaf_cards = MeshData::new(
         vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); 40],
@@ -384,14 +390,28 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .config()
         .apply_to_scene(&mut tram, "tram-depot-observatory");
     assert_eq!(tram.directional_light.csm_max_distance, 15.0);
-    assert!(!tram.shader_mut(depot_glass_ext).expect("depot-glass").double_sided);
-    assert!(tram.shader_mut(tram_glass_cab).expect("tram-glass").double_sided);
+    assert!(
+        !tram
+            .shader_mut(depot_glass_ext)
+            .expect("depot-glass")
+            .double_sided
+    );
+    assert!(
+        tram.shader_mut(tram_glass_cab)
+            .expect("tram-glass")
+            .double_sided
+    );
     let meadow_inst = tram.instanced_mesh_mut(meadow).expect("meadow");
     assert!(!meadow_inst.material.alpha_to_coverage);
     assert_eq!(meadow_inst.material.wind_sway, 0.0);
     assert_eq!(meadow_inst.instance_count(), 5);
     assert!(!tram.mesh_mut(near_wood).expect("near-wood").cast_shadow);
-    assert!(!tram.mesh_mut(gh_frame).expect("greenhouse-frame").cast_shadow);
+    assert!(
+        !tram
+            .mesh_mut(gh_frame)
+            .expect("greenhouse-frame")
+            .cast_shadow
+    );
     let sprays_entry = tram.mesh_mut(near_sprays).expect("near-sprays");
     assert!(!sprays_entry.material.alpha_to_coverage);
     assert_eq!(sprays_entry.material.wind_sway, 0.0);
@@ -516,9 +536,19 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert!(!whale.mesh_mut(wall).expect("wall").cast_shadow);
     assert!(whale.mesh_mut(wall).expect("wall").receive_shadow);
     assert!(whale.mesh_mut(beams).expect("beams").cast_shadow);
-    assert!(!whale.mesh_mut(roof_boards).expect("roof-boards").receive_shadow);
+    assert!(
+        !whale
+            .mesh_mut(roof_boards)
+            .expect("roof-boards")
+            .receive_shadow
+    );
     assert!(whale.skinned_mesh(core).expect("core").cast_shadow);
-    assert!(!whale.skinned_mesh(loose_board).expect("loose-board").cast_shadow);
+    assert!(
+        !whale
+            .skinned_mesh(loose_board)
+            .expect("loose-board")
+            .cast_shadow
+    );
     assert!(!whale.skinned_mesh(film).expect("film").receive_shadow);
     assert!(!whale.spot_lights()[1].cast_shadow);
     assert_eq!(whale.spot_lights()[1].range, 14.0);
@@ -578,7 +608,12 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     );
     cfg.apply_to_scene(&mut hall_1988, "hall");
     cfg.clamp_frame_lights(&mut hall_1988);
-    assert!(!hall_1988.mesh_mut(sunday_towels).expect("sunday-towels").cast_shadow);
+    assert!(
+        !hall_1988
+            .mesh_mut(sunday_towels)
+            .expect("sunday-towels")
+            .cast_shadow
+    );
     let intensities: Vec<f32> = hall_1988
         .point_lights()
         .iter()

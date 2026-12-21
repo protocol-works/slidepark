@@ -223,7 +223,8 @@ impl Player {
                 if rise > 0.02 {
                     let over = slide(up.position, wanted);
                     if flat_distance(start, over.position) > progress + 1e-4
-                        && let Some((landed, hit)) = drop_vertical(world, over.position, rise + 0.02)
+                        && let Some((landed, hit)) =
+                            drop_vertical(world, over.position, rise + 0.02)
                         && landed.y > start.y + 0.005
                         && is_walkable_support(world, landed, hit)
                     {

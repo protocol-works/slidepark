@@ -56,6 +56,8 @@ pub enum Viewer {
     Now,
     /// On.
     Then,
+    /// On, with the lens of 1936.
+    Film,
 }
 
 impl Goggles {
@@ -170,6 +172,43 @@ impl Goggles {
             .with_radius(0.5 + 0.27 * tube)
             .with_softness(0.6 - 0.38 * tube);
         post
+    }
+
+    /// `post` as seen through them with the lens of 1936. That it is grey the engine sees to, in
+    /// the headset as well; the shafts of light take the colour of their lamps, so a room of the
+    /// film lights them white. `time` is the game's
+    /// clock, for the lamp of the projector.
+    pub fn film(self, mut post: PostProcessConfig, time: f32) -> PostProcessConfig {
+        let (reel, jolt) = self.tube();
+        let clear = self.clear();
+        post.light_shafts.intensity *= clear;
+        post.ssao.intensity *= clear;
+        post.ssao.gi_intensity *= clear;
+        post.contact_shadows.intensity *= clear;
+        if reel <= 0.0 {
+            return post;
+        }
+        post.lens_flare.intensity *= 1.0 - reel;
+        // The lamp is not quite steady: slow enough, and faint enough, for tired eyes.
+        let lamp = 1.0 + 0.010 * (time * 5.3).sin() + 0.008 * (time * 1.7).sin();
+        post.exposure *= 1.0 + (lamp * (1.0 + 0.35 * jolt) - 1.0) * reel;
+        post.bloom.intensity += 0.02 * reel;
+        post.film_grain.enabled = true;
+        post.film_grain.intensity += (0.022 + 0.05 * jolt) * reel;
+        post.vignette = VignetteConfig::new()
+            .with_intensity(0.3 + 0.32 * reel)
+            .with_radius(0.62)
+            .with_softness(0.55);
+        post
+    }
+
+    /// How grey the picture is, `0.0..=1.0`.
+    pub fn greyness(self) -> f32 {
+        match self {
+            Self::Lost => 0.0,
+            Self::On { since } => ease(LINE, OPEN, since),
+            Self::Off { since } => 1.0 - ease(0.0, FALLEN, since),
+        }
     }
 
     /// How much of the room is to be seen past what the switch covers.

@@ -52,6 +52,25 @@ pub fn lettering(chapter: Chapter) -> El {
         .child(line(day(chapter), 15.0))
 }
 
+/// What the lens of 1936 writes over its picture: the head of a reel.
+pub fn leader() -> El {
+    let line = |words: &'static str, size: f32, weight: f32| {
+        text(words)
+            .font(sign(size, weight))
+            .align(Align::End)
+            .color(cream(0.92))
+            .halo()
+    };
+    col()
+        .key("viewer-film")
+        .items_end()
+        .gap(4.0)
+        .transition(Transition::opacity())
+        .transition_motion(GLIDE, GLIDE_EXIT)
+        .child(line("1936", 27.0, 560.0))
+        .child(line("THE LAST SUMMER", 11.0, 650.0))
+}
+
 /// What switches them on.
 const fn key(device: Device) -> &'static str {
     match device {
@@ -99,5 +118,6 @@ pub fn corner(viewer: Viewer, device: Device, chapter: Chapter) -> Option<El> {
         Viewer::Now if device == Device::Touch => None,
         Viewer::Now => Some(reminder(device)),
         Viewer::Then => Some(lettering(chapter)),
+        Viewer::Film => Some(leader()),
     }
 }

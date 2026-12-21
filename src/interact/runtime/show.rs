@@ -22,6 +22,14 @@ impl ZoneRuntime {
                 (Place::Riding, Some(carrier)) => carrier.by.borrow().seat(),
                 _ => state.pose,
             };
+            if self.film.is_some() {
+                let there = self.there(index);
+                for part in &item.parts {
+                    if scene.graph().world_visible(*part) != there {
+                        scene.set_visible(*part, there);
+                    }
+                }
+            }
             for part in &item.parts {
                 if let Some(transform) = scene.transform_mut(*part) {
                     transform.position = pose.position;

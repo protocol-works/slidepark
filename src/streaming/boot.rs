@@ -43,7 +43,7 @@ impl StreamingBoot {
     ) -> Self {
         let route = match lap_two {
             Some(found) => Route::lap_two(found),
-            None => Route::starting(start_zone.unwrap_or(0) >= crate::hud_state::STOP_COUNT),
+            None => Route::starting(start_zone.unwrap_or(0)),
         };
         let stage = match start_link {
             Some(l) => Stage::Link(l),

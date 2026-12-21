@@ -542,7 +542,9 @@ mod tests {
     fn ktx2_astc_texture_is_preferred_and_keeps_compressed_payload() {
         // Minimal valid 4x4 ASTC 4x4 UNORM (vkFormat 157) KTX2 with 1 void-extent block (16 B).
         let mut ktx2 = Vec::with_capacity(80 + 24 + 16);
-        ktx2.extend_from_slice(&[0xAB, b'K', b'T', b'X', b' ', b'2', b'0', 0xBB, 0x0D, 0x0A, 0x1A, 0x0A]);
+        ktx2.extend_from_slice(&[
+            0xAB, b'K', b'T', b'X', b' ', b'2', b'0', 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
+        ]);
         for word in [157_u32, 1, 4, 4, 0, 0, 1, 1, 0] {
             ktx2.extend_from_slice(&word.to_le_bytes());
         }

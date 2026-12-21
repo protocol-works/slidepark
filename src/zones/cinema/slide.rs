@@ -90,8 +90,16 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let across = Vec3::new(0.55, 0.0, 0.83).normalize();
     let beam_y = saddle.y - TUBE_RADIUS - 0.06;
     let legs = [
-        Vec3::new(saddle.x - across.x * 1.05, beam_y, saddle.z - across.z * 1.05),
-        Vec3::new(saddle.x + across.x * 1.05, beam_y, saddle.z + across.z * 1.05),
+        Vec3::new(
+            saddle.x - across.x * 1.05,
+            beam_y,
+            saddle.z - across.z * 1.05,
+        ),
+        Vec3::new(
+            saddle.x + across.x * 1.05,
+            beam_y,
+            saddle.z + across.z * 1.05,
+        ),
     ];
     let leg_base = |i: usize| {
         let top = legs[i];

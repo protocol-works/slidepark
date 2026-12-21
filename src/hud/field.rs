@@ -10,7 +10,7 @@ use crate::hud::theme::{
     Halo, body, brass, cap, caption, cream, enamel, ink, pasted, plate, rule, sign, verdigris,
 };
 use crate::hud_state::{Chapter, STOP_COUNT};
-use crate::zones::{GREENHOUSE, OBSERVATORY, ZONES};
+use crate::zones::{GREENHOUSE, HOUSE, OBSERVATORY, ZONES};
 
 /// Width of the bar that fills while an action's key is held.
 pub const HOLD_WIDTH: f32 = 132.0;
@@ -52,10 +52,27 @@ const CARDS: [(&str, &str, &str); ZONES.len()] = [
     ),
     ("STOP TWO", "THE GREENHOUSE", "Mind your head"),
     ("STOP TWO", "THE GREENHOUSE", "No diving"),
+    (
+        "SEASON 1936",
+        "THE PICTURE HOUSE",
+        "The Last Summer, in ten reels. Three are missing.",
+    ),
+    ("REEL EIGHT", "THE PIER", "The sea was painted on a Tuesday"),
+    (
+        "REEL NINE",
+        "THE HOTEL",
+        "Guests are asked to mind the floor",
+    ),
+    (
+        "REEL TEN",
+        "THE MINIATURE",
+        "Please do not lean on the park",
+    ),
 ];
 
 const CARD_KEYS: [&str; ZONES.len()] = [
-    "card-0", "card-1", "card-2", "card-3", "card-4", "card-5", "card-6", "card-7",
+    "card-0", "card-1", "card-2", "card-3", "card-4", "card-5", "card-6", "card-7", "card-8",
+    "card-9", "card-10", "card-11",
 ];
 
 fn rise(distance: f32) -> Transition {
@@ -310,7 +327,7 @@ pub fn title_card((zone, chapter): (usize, Chapter)) -> El {
     };
     // The rooms under the hill have the stop's name pasted over their own.
     let name = text(name).font(sign(40.0, 560.0));
-    let name = if zone >= STOP_COUNT {
+    let name = if (STOP_COUNT..HOUSE).contains(&zone) {
         pasted(name, -0.014, [26.0, 3.0])
     } else {
         name.color(cream(1.0)).halo()

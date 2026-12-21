@@ -11,6 +11,7 @@
 
 mod ending;
 mod eye;
+mod film;
 mod frame;
 #[cfg(test)]
 mod ground_tests;
@@ -216,7 +217,7 @@ impl Game {
             peeks: peek::Peek::all(&world),
             world,
             mode: Mode::Walk { zone },
-            route: Route::starting(zone >= STOP_COUNT),
+            route: Route::starting(zone),
             goggles: Self::goggles_at(zone),
             player: Player::at(spawn),
             time: 0.0,
@@ -280,7 +281,7 @@ impl Game {
                 exit: 0,
                 rider,
             },
-            route: Route::starting(beneath >= STOP_COUNT),
+            route: Route::starting(beneath),
             goggles: Self::goggles_at(beneath),
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
@@ -440,7 +441,7 @@ impl Game {
             self.player = Player::at(loaded.zone.spawn);
             self.mode = Mode::Walk { zone };
             self.goggles = Self::goggles_at(zone);
-            self.route = Route::starting(zone >= STOP_COUNT);
+            self.route = Route::starting(zone);
             self.fade = 0.0;
             // Back to the start moment, if this game has one.
             if let (Some(spot), true) = (loaded.zone.gameplay.title, self.logo.is_some()) {

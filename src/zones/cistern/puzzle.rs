@@ -2,8 +2,8 @@
 //! rowing boat on the ceiling. Set both gauges to the level the boatman used, which only August
 //! 1988 still shows, and the water comes down with the boats on it, near enough to reach in.
 
-use std::f32::consts::TAU;
 use crate::shared::Shared;
+use std::f32::consts::TAU;
 
 use relic::prelude::*;
 

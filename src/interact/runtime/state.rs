@@ -57,6 +57,19 @@ pub enum Place {
     Riding,
     /// In the player's hands.
     Held,
+    /// In the other year, where it lies as it was left.
+    Elsewhen,
+    /// Nowhere, until it is brought.
+    Away,
+    /// Moved by the room's machine.
+    Driven,
+    /// In a cradle, from which it can be taken again; sliding in from `from` for the first moments.
+    Resting {
+        /// Where it was let go.
+        from: Pose3,
+        /// Seconds since then.
+        t: f32,
+    },
     /// Fitted in a socket, sliding in from `from` for the first moments.
     Placed {
         /// Index of the socket.
@@ -82,6 +95,39 @@ pub struct ItemState {
 }
 
 impl ItemState {
+    /// Whether the player has it in a hand.
+    pub const fn is_held(&self) -> bool {
+        matches!(self.place, Place::Held)
+    }
+
+    /// Whether a hand could take it.
+    pub const fn lies(&self) -> bool {
+        matches!(
+            self.place,
+            Place::Loose(_) | Place::Riding | Place::Resting { .. }
+        )
+    }
+
+    /// Whether there is nothing of it to be seen.
+    pub const fn gone(&self) -> bool {
+        matches!(self.place, Place::Elsewhen | Place::Away)
+    }
+
+    /// Takes it out of the world.
+    pub fn take_away(&mut self, props: &mut PhysicsWorld) {
+        if let Place::Loose(id) = self.place {
+            props.remove_body(id);
+        }
+        self.place = Place::Away;
+    }
+
+    /// Makes it a loose thing where it is.
+    pub fn put_down(&mut self, item: &Item, props: &mut PhysicsWorld) {
+        self.still = 0.0;
+        self.water = None;
+        self.place = Place::Loose(props.add_body(loose_body(item, self.pose)));
+    }
+
     /// `item` where it starts: asleep in `props`, or on what carries it.
     pub(super) fn at_home(item: &Item, carried: bool, props: &mut PhysicsWorld) -> Self {
         let place = if carried {

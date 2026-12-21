@@ -119,8 +119,8 @@ fn proscenium(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     for k in 0..11 {
         let frac = k as f32 / 10.0;
         let angle = (frac - 0.5) * 2.55;
-        let len = if k % 2 == 1 { 1.38 } else { 1.12 }
-            * (0.72 + 0.28 * (1.0 - (frac - 0.5).abs() * 2.0));
+        let len =
+            if k % 2 == 1 { 1.38 } else { 1.12 } * (0.72 + 0.28 * (1.0 - (frac - 0.5).abs() * 2.0));
         let dir = Vec3::new(angle.sin(), angle.cos(), 0.0);
         let ray_rot = Quat::from_rotation_z(-angle);
         crest.cuboid_rot(

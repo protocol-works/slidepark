@@ -87,7 +87,12 @@ pub(super) fn add_portal(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResu
                 Vec3::new(b.x, top, b.z),
                 Vec3::new(a.x, top, a.z),
             ],
-            [[0.0, TOP], [LENGTH + 6.2, TOP], [LENGTH + 6.2, 0.0], [0.0, 0.0]],
+            [
+                [0.0, TOP],
+                [LENGTH + 6.2, TOP],
+                [LENGTH + 6.2, 0.0],
+                [0.0, 0.0],
+            ],
             right * -side,
         );
     }

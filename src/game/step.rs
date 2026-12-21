@@ -3,11 +3,12 @@
 
 use relic::prelude::*;
 
-use crate::goggles::Goggles;
+use crate::goggles::{Goggles, Viewer};
 use crate::hud_state::Phase;
 use crate::input::Input;
 use crate::interact::Deed;
 use crate::interact::effects::Signals;
+use crate::interact::film::state::Story;
 use crate::links::seam::{End, RUN_ON};
 use crate::links::{LINKS, Rider};
 use crate::player::{self, Player};
@@ -39,7 +40,10 @@ impl Game {
             Stage::Link(_) => usize::MAX,
         };
         if !matches!(self.mode, Mode::Walk { .. }) {
-            self.goggles.lose_picture();
+            if !self.route.summer() {
+                // The film runs on by itself.
+                self.goggles.lose_picture();
+            }
             self.play.coast(dt, watching, &self.world);
         }
         self.play.sense(dt, self.signals(), &self.world, watching);
@@ -51,6 +55,7 @@ impl Game {
     /// Moves the end of the second lap on. `stage` is where the player is.
     fn end(&mut self, dt: f32, stage: Stage) {
         let at = match (self.route.home(), stage) {
+            (false, _) if self.route.summer() => return,
             (false, _) => Whereabouts::Elsewhere,
             (true, Stage::Zone(GREENHOUSE)) if matches!(self.mode, Mode::Walk { .. }) => {
                 Whereabouts::Inside
@@ -78,7 +83,10 @@ impl Game {
     /// Tells the HUD about the story and the goggles. `stage` is where the player is.
     fn tell(&mut self, stage: Stage) {
         let hud = self.play.hud_mut();
-        hud.viewer = self.goggles.viewer();
+        hud.viewer = match self.goggles.viewer() {
+            Viewer::Then if self.route.summer() => Viewer::Film,
+            viewer => viewer,
+        };
         (hud.chapter, hud.depth) = self.route.chapter();
         if let Stage::Zone(zone) = stage
             && hud.phase == Phase::Playing
@@ -96,7 +104,12 @@ impl Game {
     /// What the rooms have to know of the story and the goggles.
     fn signals(&self) -> Signals {
         Signals {
-            then: self.goggles.shows_then(),
+            then: self.goggles.shows_then() && !self.route.summer(),
+            film: self.goggles.shows_then() && self.route.summer(),
+            story: Story {
+                chapter: self.route.chapter().0,
+                reels: self.route.reels(),
+            },
             goggles: self.goggles.found(),
             astray: self.route.astray(),
             home: self.route.home(),
@@ -138,9 +151,8 @@ impl Game {
             self.flashlight_on = !self.flashlight_on;
         }
         if let (true, Mode::Walk { zone }) = (input.goggles, self.mode) {
-            if self.play.in_passage(zone, self.player.feet) {
-                let hud = self.play.hud_mut();
-                hud.push_toast("Not while you are in the wall");
+            if let Some(why) = self.play.no_switching(zone, self.player.feet) {
+                self.play.hud_mut().push_toast(why);
             } else {
                 self.goggles.toggle();
             }
@@ -168,10 +180,12 @@ impl Game {
                 // Carrying, puzzles and the exit: the ride starts by walking into the open
                 // exit or by using it, once the zone's puzzle is solved. Whatever is carried
                 // is put down.
-                match self
+                let deed = self
                     .play
-                    .walk(dt, input, zone, &self.player, &mut self.world)?
-                {
+                    .walk(dt, input, zone, &self.player, &mut self.world);
+                // A floor that moves takes along who stands on it.
+                self.player.feet += self.play.take_drift();
+                match deed? {
                     Deed::Ride(exit) => {
                         self.mode = Mode::Enter {
                             zone,
@@ -191,6 +205,11 @@ impl Game {
                         // They come on by themselves the first time.
                         self.goggles = Goggles::On { since: 0.0 };
                         self.play.hud_mut().push_toast("They still work");
+                    }
+                    Deed::Lens => {
+                        self.route.fit_lens();
+                        self.goggles = Goggles::On { since: 0.0 };
+                        self.play.hud_mut().push_toast("It fits the goggles");
                     }
                 }
                 None

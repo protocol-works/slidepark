@@ -78,8 +78,7 @@ impl VrConfig {
                             && matches!(
                                 name.as_str(),
                                 "meadow" | "far-trees" | "mid-trees" | "thorn" | "bramble"
-                            )))
-                {
+                            ))) {
                     0.25
                 } else {
                     density
@@ -185,14 +184,13 @@ impl VrConfig {
                             && matches!(name, "brick" | "stone" | "pit-floor")
                             && (c.x > 16.0 || c.z < -18.0))
                             || (name == "dapple" && (c.x > 8.0 || c.z < -13.0));
-                        let dynamic_or_micro = matches!(
-                            name,
-                            "eye-weed" | "now-pail" | "then-pail" | "gate"
-                        ) || name.contains("boat")
-                            || name.contains("hull")
-                            || name.contains("oar")
-                            || name.contains("lantern")
-                            || b.size().max_element() < 0.75;
+                        let dynamic_or_micro =
+                            matches!(name, "eye-weed" | "now-pail" | "then-pail" | "gate")
+                                || name.contains("boat")
+                                || name.contains("hull")
+                                || name.contains("oar")
+                                || name.contains("lantern")
+                                || b.size().max_element() < 0.75;
                         let unshadow = m.cast_shadow
                             && (dynamic_or_micro
                                 || b.max.x < -4.8

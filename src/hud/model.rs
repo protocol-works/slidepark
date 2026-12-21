@@ -11,9 +11,9 @@ use crate::app::touch::TouchButton;
 use crate::goggles::Viewer;
 use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud::strip::{self, Signs};
-use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT};
+use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
 use crate::quality::{QualityPreset, TemporalAa};
-use crate::zones::{GREENHOUSE, ZONES};
+use crate::zones::ZONES;
 
 /// Seconds a zone's title card stays up after arrival.
 const CARD_SECONDS: f64 = 5.5;
@@ -325,11 +325,7 @@ impl ModelTracker {
         let set = |changed: &mut bool, differs: bool| *changed |= differs;
 
         let on_foot = hud.phase == Phase::Playing;
-        let zone = if hud.zone_index < STOP_COUNT {
-            hud.zone_index
-        } else {
-            GREENHOUSE
-        };
+        let zone = map_stop(hud.zone_index);
         if hud.phase == Phase::Title {
             self.announced = [None; ZONES.len()];
         }

@@ -179,7 +179,11 @@ impl UserSettings {
     }
 
     /// Applies user graphics overrides on top of the scene's `post` and active `rendering`.
-    pub fn apply_post(&self, mut post: PostProcessConfig, rendering: &Rendering) -> PostProcessConfig {
+    pub fn apply_post(
+        &self,
+        mut post: PostProcessConfig,
+        rendering: &Rendering,
+    ) -> PostProcessConfig {
         let mut settings = rendering.settings;
         if let Some(on) = self.ssao_vbgi {
             settings.ssao = on;
@@ -439,41 +443,50 @@ pub fn settings_body<H: Host>(
 
     // 3. Anti-aliasing mode (Off / FXAA / SMAA / TAA).
     const AA_KEYS: [&str; 4] = ["set-aa-off", "set-aa-fxaa", "set-aa-smaa", "set-aa-taa"];
-    let aa_row = row().gap(6.0).children(AaMode::ALL.iter().enumerate().map(|(i, &mode)| {
-        pill_button::<H>(
-            AA_KEYS[i],
-            mode.label(),
-            quarter_w,
-            row_h,
-            settings.aa == mode,
-            false,
-            move |h: &mut H| {
-                if let Some(s) = h.shell_mut() {
-                    s.set_aa_mode(mode);
-                }
-            },
-        )
-    }));
+    let aa_row = row()
+        .gap(6.0)
+        .children(AaMode::ALL.iter().enumerate().map(|(i, &mode)| {
+            pill_button::<H>(
+                AA_KEYS[i],
+                mode.label(),
+                quarter_w,
+                row_h,
+                settings.aa == mode,
+                false,
+                move |h: &mut H| {
+                    if let Some(s) = h.shell_mut() {
+                        s.set_aa_mode(mode);
+                    }
+                },
+            )
+        }));
 
     // 4. Render scale (50% / 67% / 85% / 100%).
-    const SCALE_KEYS: [&str; 4] = ["set-scale-50", "set-scale-67", "set-scale-85", "set-scale-100"];
+    const SCALE_KEYS: [&str; 4] = [
+        "set-scale-50",
+        "set-scale-67",
+        "set-scale-85",
+        "set-scale-100",
+    ];
     const SCALE_LABELS: [&str; 4] = ["50%", "67%", "85%", "100%"];
-    let scale_row = row().gap(6.0).children(RENDER_SCALES.iter().enumerate().map(|(i, &scale)| {
-        let chosen = (settings.render_scale - scale).abs() < 0.04;
-        pill_button::<H>(
-            SCALE_KEYS[i],
-            SCALE_LABELS[i],
-            quarter_w,
-            row_h,
-            chosen,
-            false,
-            move |h: &mut H| {
-                if let Some(s) = h.shell_mut() {
-                    s.set_render_scale(scale);
-                }
-            },
-        )
-    }));
+    let scale_row = row()
+        .gap(6.0)
+        .children(RENDER_SCALES.iter().enumerate().map(|(i, &scale)| {
+            let chosen = (settings.render_scale - scale).abs() < 0.04;
+            pill_button::<H>(
+                SCALE_KEYS[i],
+                SCALE_LABELS[i],
+                quarter_w,
+                row_h,
+                chosen,
+                false,
+                move |h: &mut H| {
+                    if let Some(s) = h.shell_mut() {
+                        s.set_render_scale(scale);
+                    }
+                },
+            )
+        }));
 
     // 5. Feature toggles.
     let fx_row_1 = row()
@@ -581,7 +594,11 @@ pub fn settings_body<H: Host>(
         .gap(gap_y)
         .child(section_header(
             "GRAPHICS",
-            if quality.auto { "auto preset" } else { "custom" },
+            if quality.auto {
+                "auto preset"
+            } else {
+                "custom"
+            },
         ))
         .child(preset_row)
         .child(temporal_row)
@@ -652,7 +669,11 @@ pub fn settings_body<H: Host>(
 
     let mute_btn = lamp_toggle::<H>(
         "set-mute",
-        if settings.muted { "Audio Muted (M)" } else { "Audio Enabled (M)" },
+        if settings.muted {
+            "Audio Muted (M)"
+        } else {
+            "Audio Enabled (M)"
+        },
         RIGHT_COL_W,
         row_h,
         !settings.muted,

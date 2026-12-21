@@ -1,0 +1,274 @@
+//! What the player's hands do on the film set of 1936, with the mouse and in VR alike.
+
+use relic::prelude::*;
+
+use super::Play;
+use super::aim::Target;
+use super::film::state::{Taker, Unlike};
+use super::film::{Cue, Leak, MOST_LEAKS, Year};
+use super::runtime::ZoneRuntime;
+use super::spec::Gameplay;
+use crate::puzzle::PuzzleState;
+use crate::world::World;
+
+/// What came of using a thing on the film set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Done {
+    /// The puzzle step it completes.
+    pub step: Option<usize>,
+    /// The item that is in the hand now, if that has changed; `Some(None)` is an empty hand.
+    pub holds: Option<Option<usize>>,
+    /// Why nothing happened.
+    pub why: Option<&'static str>,
+}
+
+/// Why nothing happens.
+const PLAIN: &str = "It has no colour to give";
+const TOO_BRIGHT: &str = "The colour gives it away";
+const NOT_ALIKE: &str = "They look nothing alike";
+
+/// Uses the held item `held` on `target`.
+pub(super) fn work(
+    runtime: &mut ZoneRuntime,
+    gameplay: &Gameplay,
+    puzzle: PuzzleState,
+    target: Target,
+    held: usize,
+) -> Done {
+    let mut done = Done::default();
+    let Some(set) = &gameplay.film else {
+        return done;
+    };
+    match target {
+        Target::Item(item) => {
+            runtime.pass_colour(held, Taker::Item(item));
+        }
+        Target::Spot(index) => {
+            let Some(spot) = set.spots.get(index) else {
+                return done;
+            };
+            if let Some(why) = refusal(runtime, gameplay, puzzle, index, held) {
+                done.why = Some(why);
+            } else if runtime.pass_colour(held, Taker::Spot(index)) == Some(true) {
+                done.step = spot.step;
+            }
+        }
+        Target::Cradle(index) => {
+            if runtime.cradle(gameplay, index, held) {
+                done.holds = Some(None);
+            }
+        }
+        Target::Swap(index) => {
+            let step = set.swaps.get(index).and_then(|swap| swap.step);
+            if let Some(why) = mismatch(runtime, gameplay, puzzle, index, held) {
+                done.why = Some(why);
+            } else if let Some(other) = runtime.swap(gameplay, index, held) {
+                done.holds = Some(Some(other));
+                done.step = step;
+            }
+        }
+        _ => {}
+    }
+    done
+}
+
+/// Why the held item `held` gives no colour to spot `index` and takes none from it.
+pub(super) fn refusal(
+    runtime: &ZoneRuntime,
+    gameplay: &Gameplay,
+    puzzle: PuzzleState,
+    index: usize,
+    held: usize,
+) -> Option<&'static str> {
+    let spot = gameplay.film.as_ref()?.spots.get(index)?;
+    let film = runtime.film.as_ref()?;
+    if spot.step.is_some_and(|step| puzzle.is_done(step)) {
+        // What it did stays done.
+        return Some("It is real now");
+    }
+    if !film.passes(held, Taker::Spot(index)) {
+        return Some(PLAIN);
+    }
+    let step = spot.step.filter(|_| !film.given(index))?;
+    puzzle.blocked(&gameplay.puzzle, step)
+}
+
+/// Why the held item `held` does not change places with what swap `index` shows.
+pub(super) fn mismatch(
+    runtime: &ZoneRuntime,
+    gameplay: &Gameplay,
+    puzzle: PuzzleState,
+    index: usize,
+    held: usize,
+) -> Option<&'static str> {
+    let set = gameplay.film.as_ref()?;
+    let film = runtime.film.as_ref()?;
+    let swap = set.swaps.get(index)?;
+    match film.unlike(set, index, held) {
+        Some(Unlike::Colour) => Some(TOO_BRIGHT),
+        Some(Unlike::Shape) => Some(NOT_ALIKE),
+        None => puzzle.blocked(&gameplay.puzzle, swap.step?),
+    }
+}
+
+impl Play {
+    /// How far the floor has carried the player since this was last asked.
+    pub fn take_drift(&mut self) -> Vec3 {
+        std::mem::take(&mut self.drift)
+    }
+
+    /// The patches of colour in `zone` while it shows 1936, for an eye at `eye`, and how many.
+    pub fn patches(&self, zone: usize, eye: Vec3) -> ([Leak; MOST_LEAKS], usize) {
+        self.film(zone)
+            .map_or(([Leak::default(); MOST_LEAKS], 0), |film| film.patches(eye))
+    }
+
+    /// The two years of `zone`, if it has them.
+    pub fn film(&self, zone: usize) -> Option<&super::film::FilmState> {
+        self.zones.get(zone)?.as_ref()?.film.as_ref()
+    }
+
+    /// What there was to hear on the film set of `zone` in the last tick.
+    pub fn cues(&self, zone: usize) -> &[Cue] {
+        self.film(zone).map_or(&[], |film| &film.acts.cues)
+    }
+
+    /// Why the goggles cannot be switched by somebody who stands at `feet` in `zone`.
+    pub fn no_switching(&self, zone: usize, feet: Vec3) -> Option<&'static str> {
+        let runtime = self.zones.get(zone)?.as_ref()?;
+        if runtime.in_passage(feet) {
+            return Some("Not while you are in the wall");
+        }
+        let film = runtime.film.as_ref()?;
+        film.acts.refuses
+    }
+
+    /// What of the film set of `zone` the hand at `at`, which holds `held`, would pass colour to
+    /// or take it from: the nearest within `reach` metres.
+    pub fn vr_taker(
+        &self,
+        zone: usize,
+        world: &World,
+        held: usize,
+        at: Vec3,
+        reach: f32,
+    ) -> Option<Taker> {
+        let gameplay = &world.zone(zone)?.zone.gameplay;
+        let set = gameplay.film.as_ref()?;
+        let runtime = self.zones.get(zone)?.as_ref()?;
+        let film = runtime.film.as_ref()?;
+        let puzzle = self.session.puzzle(zone);
+        let items = (runtime.items.iter().zip(&gameplay.items).enumerate())
+            .filter(|(index, (state, _))| *index != held && (state.lies() || state.is_held()))
+            .map(|(index, (state, item))| {
+                let gap = state.pose.position.distance(at) - item.half.abs().max_element();
+                (gap, Taker::Item(index))
+            });
+        let spots = (set.spots.iter().enumerate())
+            .filter(|(index, _)| refusal(runtime, gameplay, puzzle, *index, held).is_none())
+            .map(|(index, spot)| (spot.focus.distance(at) - spot.radius, Taker::Spot(index)));
+        items
+            .chain(spots)
+            .filter(|(gap, taker)| *gap < reach && film.passes(held, *taker))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, taker)| taker)
+    }
+
+    /// Passes colour across between the held item `held` and `other`. Returns whether anything
+    /// happened.
+    pub fn vr_pass_colour(
+        &mut self,
+        zone: usize,
+        world: &mut World,
+        held: usize,
+        other: Taker,
+    ) -> bool {
+        let target = match other {
+            Taker::Item(item) => Target::Item(item),
+            Taker::Spot(spot) => Target::Spot(spot),
+        };
+        self.vr_work(zone, world, target, held)
+            .is_some_and(|d| d.why.is_none())
+    }
+
+    /// What the held item `held` would change places with, seen from `eye` past the hand at `at`:
+    /// roughly the same way is near enough, for either eye.
+    pub fn vr_lookalike(
+        &self,
+        zone: usize,
+        world: &World,
+        held: usize,
+        eye: Vec3,
+        at: Vec3,
+    ) -> Option<usize> {
+        let gameplay = &world.zone(zone)?.zone.gameplay;
+        let set = gameplay.film.as_ref()?;
+        let runtime = self.zones.get(zone)?.as_ref()?;
+        let film = runtime
+            .film
+            .as_ref()
+            .filter(|film| film.year() == Year::Film)?;
+        let puzzle = self.session.puzzle(zone);
+        let way = (at - eye).normalize_or_zero();
+        let off = |centre: Vec3, radius: f32| {
+            let to = centre - eye;
+            to.angle_between(way) - (radius / to.length().max(0.1)).atan()
+        };
+        (set.swaps.iter().enumerate())
+            .filter(|(index, swap)| {
+                film.unlike(set, *index, held).is_none()
+                    && mismatch(runtime, gameplay, puzzle, *index, held).is_none()
+                    && swap.centre.distance(eye) < swap.reach
+                    && off(swap.centre, swap.radius) < 0.16
+            })
+            .min_by(|(_, a), (_, b)| off(a.centre, a.radius).total_cmp(&off(b.centre, b.radius)))
+            .map(|(index, _)| index)
+    }
+
+    /// Changes the held item `held` for what swap `index` shows. Returns the item in the hand now.
+    pub fn vr_swap(
+        &mut self,
+        zone: usize,
+        world: &mut World,
+        index: usize,
+        held: usize,
+    ) -> Option<usize> {
+        self.vr_work(zone, world, Target::Swap(index), held)?
+            .holds?
+    }
+
+    /// Puts the held item `held` in the cradle within `reach` of `at`, if there is one that takes
+    /// it. Returns whether it is in it now.
+    pub fn vr_cradle(
+        &mut self,
+        zone: usize,
+        world: &mut World,
+        held: usize,
+        at: Vec3,
+        reach: f32,
+    ) -> bool {
+        let near = world.zone(zone).and_then(|loaded| {
+            let set = loaded.zone.gameplay.film.as_ref()?;
+            (set.cradles.iter()).position(|c| c.focus.distance(at) < c.radius + reach)
+        });
+        near.and_then(|index| self.vr_work(zone, world, Target::Cradle(index), held))
+            .is_some_and(|done| done.holds == Some(None))
+    }
+
+    fn vr_work(
+        &mut self,
+        zone: usize,
+        world: &mut World,
+        target: Target,
+        held: usize,
+    ) -> Option<Done> {
+        let puzzle = self.session.puzzle(zone);
+        let gameplay = &world.zone(zone)?.zone.gameplay;
+        let runtime = self.zones.get_mut(zone)?.as_mut()?;
+        let done = work(runtime, gameplay, puzzle, target, held);
+        if let Some(step) = done.step {
+            self.vr_complete_step(zone, world, step);
+        }
+        Some(done)
+    }
+}

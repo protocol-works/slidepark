@@ -1,4 +1,5 @@
-//! The zone registry: the four buildings in route order, then the rooms under the hill.
+//! The zone registry: the four buildings in route order, then the rooms under the hill, then those
+//! of the film.
 //!
 //! Each zone lives in its own file and its own `assets/<name>/` directory, and is owned by one
 //! agent. To work on a zone, edit only its file (and add files under its asset directory); this
@@ -9,8 +10,14 @@ mod cistern;
 mod deep_end;
 mod depot;
 mod greenhouse;
+mod guests;
 mod hall;
+mod hotel;
+mod house;
+mod miniature;
 mod observatory;
+mod pier;
+mod stand_in;
 #[cfg(test)]
 mod surface_tests;
 pub(crate) mod whale;
@@ -60,10 +67,18 @@ pub const WHALE: usize = 5;
 pub const CISTERN: usize = 6;
 /// Registry index of the Deep End.
 pub const DEEP_END: usize = 7;
+/// Registry index of the picture house of the third lap: the cinema, and the summer of 1936.
+pub const HOUSE: usize = 8;
+/// Registry index of the Pier, a sea painted on plywood.
+pub const PIER: usize = 9;
+/// Registry index of the Hotel, where every room has its own down.
+pub const HOTEL: usize = 10;
+/// Registry index of the Miniature, a model of the park and the park of the model.
+pub const MINIATURE: usize = 11;
 
-/// The four buildings on the park's map, in the order its route visits them, and then the rooms
-/// under the hill. Each entry of [`crate::links::LINKS`] names the two it joins.
-pub const ZONES: [ZoneDef; 8] = [
+/// The four buildings on the park's map, in the order its route visits them, then the rooms under
+/// the hill, then those of the third lap. Each entry of [`crate::links::LINKS`] names the two it joins.
+pub const ZONES: [ZoneDef; 12] = [
     ZoneDef {
         name: "observatory",
         build: observatory::build,
@@ -95,5 +110,21 @@ pub const ZONES: [ZoneDef; 8] = [
     ZoneDef {
         name: "deep-end",
         build: deep_end::build,
+    },
+    ZoneDef {
+        name: "house",
+        build: house::build,
+    },
+    ZoneDef {
+        name: "pier",
+        build: pier::build,
+    },
+    ZoneDef {
+        name: "hotel",
+        build: hotel::build,
+    },
+    ZoneDef {
+        name: "miniature",
+        build: miniature::build,
     },
 ];

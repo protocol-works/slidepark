@@ -7,7 +7,6 @@ use crate::goggles::{self, Goggles};
 use crate::hud_state::STOP_COUNT;
 use crate::interact::kit;
 use crate::player::Player;
-use crate::route::Route;
 use crate::zones::GREENHOUSE;
 
 impl Game {
@@ -53,9 +52,7 @@ impl Game {
         if zone >= STOP_COUNT && !self.goggles.found() {
             self.goggles = Goggles::worn();
         }
-        if zone >= STOP_COUNT && matches!(self.route, Route::Park) {
-            self.route = Route::starting(true);
-        }
+        self.route = self.route.moved_to(zone);
         self.cut();
         self.settle();
         true

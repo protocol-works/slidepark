@@ -254,7 +254,9 @@ pub(crate) fn light_scene_with_predecoded(
                     "zone {name}: baking {} lightmap (cached after first run)...",
                     quality.label()
                 );
-                let light = trace(name, scene, baked, &settings, volume_min, volume_max, counts);
+                let light = trace(
+                    name, scene, baked, &settings, volume_min, volume_max, counts,
+                );
                 cache::store(store.cache_dir, name, quality.label(), &path, &light)?;
                 (light, false)
             }

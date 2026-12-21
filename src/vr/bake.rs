@@ -235,8 +235,8 @@ pub fn bake_caustic_lut_rgba(size: u32) -> Vec<u8> {
             let la = periodic_voronoi_filament(u, v, 8, 1.1, 11);
             let lb = periodic_voronoi_filament(u, v, 8, 2.7, 97);
             let jac = periodic_jacobian_caustic(u, v);
-            let warp = 0.65 * periodic_noise(u, v, 4, 4, 31)
-                + 0.35 * periodic_noise(u, v, 8, 8, 73);
+            let warp =
+                0.65 * periodic_noise(u, v, 4, 4, 31) + 0.35 * periodic_noise(u, v, 8, 8, 73);
             let idx = (y * n + x) * 4;
             out[idx] = (la * 255.0).round() as u8;
             out[idx + 1] = (lb * 255.0).round() as u8;
@@ -259,8 +259,8 @@ pub fn bake_deep_end_grime_rgba(size: u32) -> Vec<u8> {
             let big = periodic_layers(u, v, 3, 101);
             let mid = periodic_layers(u, v, 10, 211);
             let fine = periodic_layers(u, v, 40, 307);
-            let drip = 0.70 * periodic_noise(u, v, 44, 2, 409)
-                + 0.30 * periodic_noise(u, v, 88, 4, 503);
+            let drip =
+                0.70 * periodic_noise(u, v, 44, 2, 409) + 0.30 * periodic_noise(u, v, 88, 4, 503);
             let idx = (y * n + x) * 4;
             out[idx] = (big.clamp(0.0, 1.0) * 255.0).round() as u8;
             out[idx + 1] = (mid.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -288,8 +288,20 @@ mod tests {
         assert_eq!(grime.len(), 32 * 32 * 4);
 
         // Verify non-degenerate dynamic range across channels and seamless boundary continuity.
-        let max_r = lut.as_chunks::<4>().0.iter().map(|p| p[0]).max().unwrap_or(0);
-        let max_b = lut.as_chunks::<4>().0.iter().map(|p| p[2]).max().unwrap_or(0);
+        let max_r = lut
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[0])
+            .max()
+            .unwrap_or(0);
+        let max_b = lut
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[2])
+            .max()
+            .unwrap_or(0);
         assert!(max_r > 180 && max_b > 140, "max_r={max_r}, max_b={max_b}");
 
         for row in 0..32 {

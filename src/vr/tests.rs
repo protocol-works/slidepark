@@ -108,12 +108,9 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
         "swim-ring",
         "beach-ball",
     ] {
-        floaters.push(
-            deep_end.add(
-                Mesh::new(BoxGeometry::cube(2.0), StandardMaterial::from_hex(0xddaa55))
-                    .with_name(name),
-            ),
-        );
+        floaters.push(deep_end.add(
+            Mesh::new(BoxGeometry::cube(2.0), StandardMaterial::from_hex(0xddaa55)).with_name(name),
+        ));
     }
     let diving_tower = deep_end.add(
         Mesh::new(BoxGeometry::cube(4.0), StandardMaterial::from_hex(0xcccccc))
@@ -134,7 +131,10 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
     }
     assert!(deep_end.mesh_mut(diving_tower).expect("tower").cast_shadow);
     assert_eq!(
-        deep_end.material_mut(plant_shade).expect("plant-shade").emissive,
+        deep_end
+            .material_mut(plant_shade)
+            .expect("plant-shade")
+            .emissive,
         -1.0
     );
     assert!(!deep_end.spot_lights()[0].cast_shadow);
@@ -226,7 +226,13 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
     assert!(whale.material_mut(body).expect("body").normal_map.is_some());
     assert!(whale.material_mut(foam).expect("foam").normal_map.is_none());
     assert!(whale.material_mut(card).expect("card").normal_map.is_none());
-    assert!(whale.material_mut(baleen).expect("baleen").normal_map.is_none());
+    assert!(
+        whale
+            .material_mut(baleen)
+            .expect("baleen")
+            .normal_map
+            .is_none()
+    );
     assert!(whale.spot_lights()[0].cast_shadow);
     assert_eq!(whale.spot_lights()[1].intensity, 300.0);
     assert_eq!(whale.spot_lights()[2].intensity, 0.0);
@@ -284,7 +290,9 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
     cfg.apply_to_scene(&mut tram, "tram-depot-observatory");
     assert!(tram.point_lights().iter().all(|l| l.intensity == 0.0));
     assert_eq!(
-        tram.instanced_mesh_mut(mid_wood).expect("mid-wood").instance_count(),
+        tram.instanced_mesh_mut(mid_wood)
+            .expect("mid-wood")
+            .instance_count(),
         8
     );
     assert!(!tram.graph().world_visible(tube_wear));
@@ -295,5 +303,9 @@ fn iteration_10_shadow_cache_whale_lights_and_hillside_trims_apply_cleanly() {
     assert!(!tram.mesh_mut(far_slide).expect("tube-section").cast_shadow);
     assert!(!tram.mesh_mut(tram_iron).expect("tram-iron").cast_shadow);
     assert!(!tram.mesh_mut(tram_floor).expect("tram-floor").cast_shadow);
-    assert!(tram.mesh_mut(tram_varnish).expect("tram-varnish").cast_shadow);
+    assert!(
+        tram.mesh_mut(tram_varnish)
+            .expect("tram-varnish")
+            .cast_shadow
+    );
 }

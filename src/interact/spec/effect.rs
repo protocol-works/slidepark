@@ -61,6 +61,18 @@ pub enum Trigger {
     },
     /// While the hall is being kind to a player who keeps missing.
     Mercy,
+    /// While the goggles show the summer of 1936.
+    Film,
+    /// While they do not: whatever else they show.
+    Unfilmed,
+    /// While the room's machine has this flag up ([`crate::interact::film::Acts::flags`]).
+    Flag(u32),
+    /// While this spot of the film set is in colour, its own or leaked.
+    Warm(usize),
+    /// While this spot of the film set has colour of its own.
+    Given(usize),
+    /// While the two of this swap have changed places.
+    Swapped(usize),
 }
 
 impl Trigger {
@@ -82,6 +94,12 @@ impl Trigger {
                 | Self::Lit(_)
                 | Self::Wrong { .. }
                 | Self::Mercy
+                | Self::Film
+                | Self::Unfilmed
+                | Self::Flag(_)
+                | Self::Warm(_)
+                | Self::Given(_)
+                | Self::Swapped(_)
         )
     }
 }

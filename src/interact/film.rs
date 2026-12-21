@@ -1,0 +1,414 @@
+//! The summer of 1936: a second year in the same room, which is a grey film set.
+//!
+//! A room of the third lap describes what is special about it as data ([`FilmSet`]) and brings a
+//! [`Machine`], a small state machine of its own for what no other room has: a tide that follows
+//! the moon, a piano that falls from room to room. The shared rules live in [`state`]:
+//!
+//! - Every thing is in one of two years ([`Year`]). What is held while the goggles are switched
+//!   comes along; what is not stays where it is, in its own year.
+//! - Today's things are in colour, and their colour leaks: whatever is near it is real for as long
+//!   as it stays. Grey things weigh nothing.
+//! - Colour can be passed on, to another thing or to a [`Spot`] of the set, and the giver turns
+//!   grey. Today gives everything its colour back.
+//! - A grey thing changes places with what looks like it from here ([`Swap`]).
+//!
+//! The mouse and the hands in VR do the same things through the same functions.
+
+use std::fmt;
+use std::sync::{Arc, RwLock};
+
+use relic::prelude::*;
+
+use super::float::MOST_WATERS;
+use super::runtime::{ItemState, ToyState};
+use super::spec::Pose3;
+use crate::hud_state::Chapter;
+use crate::shared::Shared;
+use crate::zone::Collider;
+
+pub mod state;
+
+#[cfg(test)]
+mod tests;
+
+pub use state::{FilmState, Tint};
+
+/// Most floors in one room that move with somebody on them.
+pub const MOST_DECKS: usize = 4;
+/// Most patches of colour drawn at once, as many as the engine takes.
+pub const MOST_LEAKS: usize = 8;
+
+/// Which of the two years a thing is in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Year {
+    /// The room as it is.
+    #[default]
+    Today,
+    /// The film set.
+    Film,
+}
+
+/// What the third lap has to know of one of the room's items, by the same index.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Thing {
+    /// The year it lies in at the start.
+    pub year: Year,
+    /// How far its colour reaches, in metres.
+    pub glow: f32,
+    /// It is not there until the room or a [`Swap`] brings it.
+    pub waits: bool,
+}
+
+impl Thing {
+    /// A thing of today, whose colour reaches `glow` metres.
+    pub const fn today(glow: f32) -> Self {
+        Self {
+            year: Year::Today,
+            glow,
+            waits: false,
+        }
+    }
+
+    /// A prop of the film.
+    pub const fn prop(glow: f32) -> Self {
+        Self {
+            year: Year::Film,
+            glow,
+            waits: false,
+        }
+    }
+
+    /// Not there until it is brought.
+    pub const fn waiting(mut self) -> Self {
+        self.waits = true;
+        self
+    }
+}
+
+/// A soft-edged patch of colour in the grey picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Leak {
+    /// Its middle.
+    pub at: Vec3,
+    /// How far it reaches.
+    pub radius: f32,
+    /// How strong it is, `0.0..=1.0`.
+    pub strength: f32,
+}
+
+impl Leak {
+    /// A full patch.
+    pub const fn new(at: Vec3, radius: f32) -> Self {
+        Self {
+            at,
+            radius,
+            strength: 1.0,
+        }
+    }
+
+    /// Sets how strong it is.
+    pub const fn with_strength(mut self, strength: f32) -> Self {
+        self.strength = strength;
+        self
+    }
+
+    /// How much colour it brings to `point`.
+    pub fn colour_at(&self, point: Vec3) -> f32 {
+        if self.radius <= 0.0 {
+            return 0.0;
+        }
+        let k = 1.0 - ((point.distance(self.at) / self.radius - SHARP) / (1.0 - SHARP));
+        let k = k.clamp(0.0, 1.0);
+        self.strength * k * k * (3.0 - 2.0 * k)
+    }
+}
+
+/// The part of a patch that is in full colour; it fades from there to its edge.
+pub const SHARP: f32 = 0.55;
+
+/// A part of the film set that can be given colour, for good or until it is taken back.
+#[derive(Clone, Debug)]
+pub struct Spot {
+    /// Lower-case name for prompts ("sandbag").
+    pub name: &'static str,
+    /// Centre of the sphere the reticle must be on, and what decides whether it is near colour.
+    pub focus: Vec3,
+    /// Radius of that sphere.
+    pub radius: f32,
+    /// How far its colour reaches once it has some.
+    pub glow: f32,
+    /// The puzzle step that giving it colour completes. Colour that did something stays.
+    pub step: Option<usize>,
+    /// Meshes outlined while the reticle is on it.
+    pub parts: Vec<NodeId>,
+}
+
+/// A place that holds whatever is put in it until it is taken out again: a dish, a hook.
+#[derive(Clone, Debug)]
+pub struct Cradle {
+    /// Lower-case name for prompts ("dish").
+    pub name: &'static str,
+    /// What putting something there is called ("Put in").
+    pub verb: &'static str,
+    /// The year it is there in.
+    pub year: Year,
+    /// The items it takes, by index; none means any.
+    pub accepts: Vec<usize>,
+    /// Where a thing lies in it.
+    pub rest: Pose3,
+    /// Centre of the sphere the reticle must be on.
+    pub focus: Vec3,
+    /// Radius of that sphere.
+    pub radius: f32,
+}
+
+/// Something in the picture that a grey thing of the same shape can change places with.
+#[derive(Clone, Debug)]
+pub struct Swap {
+    /// Lower-case name for prompts ("moon").
+    pub name: &'static str,
+    /// The items that look like it.
+    pub alike: Vec<usize>,
+    /// The item one holds afterwards: a [`Thing`] that waits.
+    pub gives: usize,
+    /// Where it is to be seen.
+    pub centre: Vec3,
+    /// How big it is there.
+    pub radius: f32,
+    /// From how far away it can be done.
+    pub reach: f32,
+    /// The puzzle step it completes.
+    pub step: Option<usize>,
+}
+
+/// A floor that moves with whoever stands on it, never turning: a boat, a hoist.
+#[derive(Clone, Debug)]
+pub struct Deck {
+    /// Its solid parts where it is at the start. The first is the one to stand on.
+    pub solids: Vec<Collider>,
+}
+
+/// What a room of the third lap adds to its [`super::Gameplay`].
+#[derive(Clone, Default)]
+pub struct FilmSet {
+    /// By item. Items past the end are things of today whose colour reaches [`GLOW`].
+    pub things: Vec<Thing>,
+    /// What can be given colour.
+    pub spots: Vec<Spot>,
+    /// What holds things.
+    pub cradles: Vec<Cradle>,
+    /// What changes places.
+    pub swaps: Vec<Swap>,
+    /// Walls that come and go: solid until the machine opens them ([`Acts::open`]).
+    pub barriers: Vec<Collider>,
+    /// Floors that move.
+    pub decks: Vec<Deck>,
+    /// Which of the room's waters are painted on the set: only where there is colour are they wet.
+    pub painted: Vec<usize>,
+    /// The item that is the lens for the goggles, if it is found here.
+    pub lens: Option<usize>,
+    /// What is special about the room.
+    pub machine: Option<Shared<dyn Machine + Send + Sync>>,
+}
+
+/// How far the colour of a thing reaches if nothing else is said.
+pub const GLOW: f32 = 1.5;
+
+impl FilmSet {
+    /// What is known of item `index`.
+    pub fn thing(&self, index: usize) -> Thing {
+        self.things
+            .get(index)
+            .copied()
+            .unwrap_or(Thing::today(GLOW))
+    }
+}
+
+impl fmt::Debug for FilmSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilmSet")
+            .field("things", &self.things)
+            .field("spots", &self.spots)
+            .field("swaps", &self.swaps)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The [`FilmSet::machine`] of a room that also animates its scene by `by`.
+pub fn run_by<M: Machine + Send + Sync + 'static>(
+    by: &Shared<M>,
+) -> Shared<dyn Machine + Send + Sync> {
+    let lock: Arc<RwLock<dyn Machine + Send + Sync>> = by.arc();
+    Shared::from_arc(lock)
+}
+
+/// What a [`Machine`] is told once per tick.
+#[derive(Clone, Copy, Debug)]
+pub struct Facts<'a> {
+    /// The year on show.
+    pub year: Year,
+    /// The player's feet and eyes and the way they look, while they are on foot in the room.
+    pub feet: Option<Vec3>,
+    /// See [`Self::feet`].
+    pub eye: Vec3,
+    /// See [`Self::feet`].
+    pub look: Vec3,
+    /// Every item: where it is and what holds it.
+    pub items: &'a [ItemState],
+    /// Every item: its year and whether it has its colour.
+    pub tints: &'a [Tint],
+    /// By spot: how much colour there is, its own or leaked, `0.0..=1.0`.
+    pub warmth: &'a [f32],
+    /// By spot: whether it was given colour of its own.
+    pub given: &'a [bool],
+    /// By swap: whether the two have changed places.
+    pub swapped: &'a [bool],
+    /// By cradle: the item in it.
+    pub cradled: &'a [Option<usize>],
+    /// Every toy.
+    pub toys: &'a [ToyState],
+    /// Bit mask of the puzzle steps done.
+    pub done: u8,
+    /// How far the story has come.
+    pub chapter: Chapter,
+    /// Reels brought back so far.
+    pub reels: u8,
+    /// The mark that was hit since the last tick.
+    pub struck: Option<usize>,
+    /// The toy that was used since the last tick.
+    pub used: Option<usize>,
+    /// Seconds since the player last got any further.
+    pub stuck: f32,
+}
+
+impl Facts<'_> {
+    /// Whether puzzle step `step` is done.
+    pub fn is_done(&self, step: usize) -> bool {
+        step < 8 && self.done & (1 << step) != 0
+    }
+
+    /// Whether spot `index` is in colour now.
+    pub fn warm(&self, index: usize) -> bool {
+        self.warmth.get(index).is_some_and(|w| *w > 0.5)
+    }
+
+    /// Whether item `index` is there to be seen and has its own colour.
+    pub fn coloured(&self, index: usize) -> bool {
+        self.tints
+            .get(index)
+            .is_some_and(|t| t.colour && t.year == self.year)
+    }
+
+    /// Whether the player holds item `index`.
+    pub fn holds(&self, index: usize) -> bool {
+        self.items.get(index).is_some_and(ItemState::is_held)
+    }
+}
+
+/// What a machine does with an item.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Drive {
+    /// Moves it: nobody can take it, and nothing pushes it.
+    To(Pose3),
+    /// Lets it go at that speed.
+    Free(Vec3),
+    /// Puts it back where it starts.
+    Home,
+    /// Takes it away until it is brought again.
+    Away,
+}
+
+/// Something to be heard, by a name the sound knows, and where.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cue {
+    /// The name of the sound.
+    pub name: &'static str,
+    /// Where it comes from.
+    pub at: Vec3,
+    /// How loud, `1.0` as recorded.
+    pub gain: f32,
+}
+
+/// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
+/// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::refuses`]) stays as it was left; the
+/// rest is emptied before every tick.
+#[derive(Clone, Debug, Default)]
+pub struct Acts {
+    /// Bit mask of the puzzle steps that are done now.
+    pub steps: u8,
+    /// Bit mask of the states that [`super::spec::Trigger::Flag`] asks for.
+    pub flags: u32,
+    /// Bit mask of the [`FilmSet::barriers`] that are out of the way.
+    pub open: u32,
+    /// Whether the way out is open, where that is not simply the puzzle being solved.
+    pub way: Option<bool>,
+    /// How far each [`FilmSet::decks`] is from where it started.
+    pub decks: [Vec3; MOST_DECKS],
+    /// How far each water is above its authored height.
+    pub tides: [f32; MOST_WATERS],
+    /// Why the goggles cannot be switched now, if they cannot.
+    pub refuses: Option<&'static str>,
+    /// The objective, where the puzzle's own does not do.
+    pub objective: Option<&'static str>,
+    /// Patches of colour besides those of things and spots.
+    pub leaks: Vec<Leak>,
+    /// What happens to items.
+    pub drives: Vec<(usize, Drive)>,
+    /// What there is to hear.
+    pub cues: Vec<Cue>,
+    /// Something to say.
+    pub toast: Option<&'static str>,
+}
+
+impl Acts {
+    /// Empties what lasts only a tick.
+    fn turn_over(&mut self) {
+        self.steps = 0;
+        self.toast = None;
+        self.leaks.clear();
+        self.drives.clear();
+        self.cues.clear();
+    }
+
+    /// Sets or clears flag `index`.
+    pub fn flag(&mut self, index: u32, on: bool) {
+        set_bit(&mut self.flags, index, on);
+    }
+
+    /// Opens or shuts barrier `index`.
+    pub fn barrier(&mut self, index: u32, open: bool) {
+        set_bit(&mut self.open, index, open);
+    }
+
+    /// Completes puzzle step `index`.
+    pub fn step(&mut self, index: usize) {
+        if index < 8 {
+            self.steps |= 1 << index;
+        }
+    }
+
+    /// Lets a sound be heard.
+    pub fn cue(&mut self, name: &'static str, at: Vec3, gain: f32) {
+        self.cues.push(Cue { name, at, gain });
+    }
+}
+
+fn set_bit(mask: &mut u32, index: u32, on: bool) {
+    let bit = 1_u32.checked_shl(index).unwrap_or(0);
+    if on {
+        *mask |= bit;
+    } else {
+        *mask &= !bit;
+    }
+}
+
+/// What is special about one room: pure state, stepped by the game, read by the room's own
+/// animation. Everything it does to the shared rules goes through [`Acts`].
+pub trait Machine {
+    /// Back to the start of a new game.
+    fn reset(&mut self);
+    /// The room was unloaded and is back: to where a player who has done `done` would find it.
+    fn restore(&mut self, done: u8, reels: u8);
+    /// Moves on by `dt` seconds.
+    fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts);
+}
