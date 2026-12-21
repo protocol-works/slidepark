@@ -80,7 +80,7 @@ fn column(e: f32, t: f32) -> (Vec3, f32) {
 }
 
 /// Makes the film, for something as big as a fist.
-pub(in super::super) fn film() -> Rc<[Geometry]> {
+pub(in super::super) fn film() -> Arc<[Geometry]> {
     let jets: Vec<Jet> = (0..JETS).map(Jet::new).collect();
     let low = Vec3::new(-0.5, -0.62, -0.5);
     let mut tank = Tank::new(low, Vec3::new(0.5, 0.03, 0.5), Vec3::splat(0.0088));

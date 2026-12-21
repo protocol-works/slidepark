@@ -1,8 +1,7 @@
 //! Everything that moves by itself or in answer to something: the light that comes and goes with
 //! the water, the boats, the drips, the splashes and the lamps.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use crate::shared::Shared;
 
 use relic::core::WaterRippleImpulse;
 use relic::prelude::*;
@@ -137,7 +136,7 @@ pub(super) struct Life {
     dust: NodeId,
     weed: Vec<NodeId>,
     /// Where the puzzle leaves what it has added, and what there is of it.
-    pub(super) inbox: Rc<RefCell<Option<Added>>>,
+    pub(super) inbox: Shared<Option<Added>>,
     added: Added,
     /// Where every lamp is and how bright it is now, as loose water sees it.
     lit: Vec<[f32; 4]>,
@@ -206,7 +205,7 @@ impl Life {
             afloat: parts.afloat,
             dust: parts.dust,
             weed: parts.weed,
-            inbox: Rc::default(),
+            inbox: Shared::default(),
             added: Added::default(),
             lit,
             signals: parts.signals,

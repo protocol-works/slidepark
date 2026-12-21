@@ -1,0 +1,296 @@
+//! Switches that take one cost out of a scene, to find out what a frame's time goes on. For
+//! measuring only: a scene with parts switched off does not look right.
+
+use relic::prelude::*;
+use relic_xr::{XrPose, XrStereoViews};
+use slidepark::world::World;
+use slidepark::zone::BuildResult;
+
+/// What can be left out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The pass that draws depth before the colours.
+    Prepass,
+    /// The mirrors of wet floors, which draw the scene once more.
+    Mirrors,
+    /// Shadows of the sun and the lamps.
+    Shadows,
+    /// Lamps that are not baked.
+    Lamps,
+    /// Normal, roughness and occlusion maps.
+    Maps,
+    /// Coats, wetness, relief and detail: what needs the larger shaders.
+    Coats,
+    /// Relief alone: the march through a height map.
+    Relief,
+    /// The fine second set of maps alone.
+    Detail,
+    /// The blend of three shifted copies that hides a texture's repeats, alone.
+    Tiling,
+    /// Wetness and varnish alone.
+    Gloss,
+    /// Glass that shows what is behind it, which needs a copy of the picture so far.
+    Glass,
+    /// Light shining through leaves.
+    Leaves,
+    /// Anisotropic filtering: the extra samples that keep textures sharp at a slant.
+    Aniso,
+    /// The four reads of a smooth lightmap, instead of one.
+    Smooth,
+    /// Surfaces that let light through: haze, shafts, glass, stains.
+    Layers,
+    /// Surfaces with shaders of their own.
+    Custom,
+    /// Loose points and sprites, such as dust.
+    Dust,
+    /// The meshes of one name, such as `mesh:sunbeam`.
+    Named(String),
+}
+
+impl Part {
+    /// Every part, with the name it is switched off by.
+    pub const ALL: [(&'static str, Self); 17] = [
+        ("prepass", Self::Prepass),
+        ("mirrors", Self::Mirrors),
+        ("shadows", Self::Shadows),
+        ("lamps", Self::Lamps),
+        ("maps", Self::Maps),
+        ("coats", Self::Coats),
+        ("relief", Self::Relief),
+        ("detail", Self::Detail),
+        ("tiling", Self::Tiling),
+        ("gloss", Self::Gloss),
+        ("glass", Self::Glass),
+        ("leaves", Self::Leaves),
+        ("aniso", Self::Aniso),
+        ("smooth", Self::Smooth),
+        ("layers", Self::Layers),
+        ("custom", Self::Custom),
+        ("dust", Self::Dust),
+    ];
+}
+
+/// Reads names separated by commas; `all` is every part and `mesh:NAME` the meshes of a name.
+pub fn parse(names: &str) -> BuildResult<Vec<Part>> {
+    let mut parts = Vec::new();
+    for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        if name == "all" {
+            parts.extend(Part::ALL.map(|(_, part)| part));
+            continue;
+        }
+        if let Some(mesh) = name.strip_prefix("mesh:") {
+            parts.push(Part::Named(mesh.to_owned()));
+            continue;
+        }
+        let part = Part::ALL
+            .into_iter()
+            .find(|(known, _)| *known == name)
+            .ok_or_else(|| format!("unknown part '{name}'"))?;
+        parts.push(part.1);
+    }
+    Ok(parts)
+}
+
+/// Puts both eyes where a head at rest has them, whatever the headset says, so that every run
+/// draws the same view.
+pub fn hold_still(views: &mut XrStereoViews) {
+    const HALF_EYE_DISTANCE: f32 = 0.032;
+    views.left.pose = XrPose::from_position(Vec3::X * -HALF_EYE_DISTANCE);
+    views.right.pose = XrPose::from_position(Vec3::X * HALF_EYE_DISTANCE);
+}
+
+/// Takes `parts` out of every loaded zone and link of `world`.
+pub fn leave_out(world: &mut World, parts: &[Part]) {
+    for zone in world.zones.iter_mut().flatten() {
+        for part in parts {
+            strip(&mut zone.zone.scene, part);
+        }
+    }
+    for link in world.links.iter_mut().flatten() {
+        for part in parts {
+            strip(&mut link.link.scene, part);
+        }
+    }
+}
+
+fn strip(scene: &mut Scene, part: &Part) {
+    match part {
+        // The painter's business.
+        Part::Prepass => {}
+        Part::Mirrors => {
+            let nodes: Vec<_> = scene.reflectors().iter().map(|r| r.node).collect();
+            for node in nodes {
+                scene.set_visible(node, false);
+            }
+            let waters: Vec<_> = scene.waters().iter().map(|w| w.node).collect();
+            for node in waters {
+                if let Some(water) = scene.water_mut(node) {
+                    water.surface.planar_reflection = false;
+                    water.surface.ripples_sim = false;
+                }
+            }
+        }
+        Part::Shadows => {
+            scene.directional_light.cast_shadow = false;
+            for lamp in scene.point_lights_mut() {
+                lamp.cast_shadow = false;
+            }
+            for lamp in scene.spot_lights_mut() {
+                lamp.cast_shadow = false;
+            }
+        }
+        Part::Lamps => {
+            for lamp in scene.point_lights_mut() {
+                lamp.intensity = 0.0;
+            }
+            for lamp in scene.spot_lights_mut() {
+                lamp.intensity = 0.0;
+            }
+        }
+        Part::Maps => materials(scene, |m| {
+            m.normal_map = None;
+            m.roughness_map = None;
+            m.ao_map = None;
+        }),
+        Part::Coats => materials(scene, |m| {
+            m.clearcoat = 0.0;
+            m.sheen = 0.0;
+            m.wetness = 0.0;
+            m.glint_strength = 0.0;
+            m.transmission = 0.0;
+            m.translucency = 0.0;
+            m.iridescence = 0.0;
+            m.anisotropy = 0.0;
+            m.hex_tiling = false;
+            m.parallax = None;
+            m.detail_map = None;
+        }),
+        Part::Relief => materials(scene, |m| m.parallax = None),
+        Part::Detail => materials(scene, |m| m.detail_map = None),
+        Part::Tiling => materials(scene, |m| m.hex_tiling = false),
+        Part::Gloss => materials(scene, |m| {
+            m.clearcoat = 0.0;
+            m.wetness = 0.0;
+        }),
+        Part::Glass => materials(scene, |m| m.transmission = 0.0),
+        Part::Leaves => materials(scene, |m| m.translucency = 0.0),
+        Part::Aniso => blunt(scene),
+        Part::Layers => hide(scene, |m| {
+            m.shader.is_none() && m.material.blend_mode != BlendMode::Opaque
+        }),
+        Part::Named(name) => {
+            let nodes: Vec<_> = scene
+                .meshes()
+                .iter()
+                .map(|m| m.node)
+                .filter(|node| scene.graph().node(*node).is_some_and(|n| n.name == *name))
+                .collect();
+            for node in nodes {
+                scene.set_visible(node, false);
+            }
+        }
+        Part::Custom => hide(scene, |m| m.shader.is_some()),
+        Part::Dust => {
+            scene.clear_points();
+            scene.clear_sprites();
+        }
+        Part::Smooth => {
+            let nodes: Vec<_> = scene.meshes().iter().map(|m| m.node).collect();
+            for node in nodes {
+                if let Some(lightmap) = scene.mesh_mut(node).and_then(|m| m.lightmap.as_mut()) {
+                    lightmap.filter = LightmapFilter::Texture;
+                }
+            }
+        }
+    }
+}
+
+/// Gives every material copies of its textures that are read without anisotropic filtering.
+fn blunt(scene: &mut Scene) {
+    let mut copies: Vec<(TextureId, TextureId)> = Vec::new();
+    let nodes: Vec<_> = scene
+        .meshes()
+        .iter()
+        .map(|m| m.node)
+        .chain(scene.instanced_meshes().iter().map(|m| m.node))
+        .collect();
+    for node in nodes {
+        let Some(mut material) = scene.material_mut(node).map(|m| *m) else {
+            continue;
+        };
+        let detail = material.detail_map.as_mut().map(|d| &mut d.texture);
+        let maps = [
+            material.albedo_map.as_mut(),
+            material.normal_map.as_mut(),
+            material.roughness_map.as_mut(),
+            material.emissive_map.as_mut(),
+            material.ao_map.as_mut(),
+            detail,
+        ];
+        for id in maps.into_iter().flatten() {
+            if let Some((_, copy)) = copies.iter().find(|(original, _)| original == id) {
+                *id = *copy;
+            } else if let Some(texture) = scene.texture(*id).cloned() {
+                let copy = scene.add_texture(texture.with_anisotropy(1));
+                copies.push((*id, copy));
+                *id = copy;
+            }
+        }
+        if let Some(slot) = scene.material_mut(node) {
+            *slot = material;
+        }
+    }
+}
+
+/// Hides the meshes `which` picks.
+fn hide(scene: &mut Scene, which: impl Fn(&MeshEntry) -> bool) {
+    let nodes: Vec<_> = scene
+        .meshes()
+        .iter()
+        .filter(|m| which(m))
+        .map(|m| m.node)
+        .collect();
+    for node in nodes {
+        scene.set_visible(node, false);
+    }
+}
+
+fn materials(scene: &mut Scene, change: impl Fn(&mut StandardMaterial)) {
+    let nodes: Vec<_> = scene
+        .meshes()
+        .iter()
+        .map(|m| m.node)
+        .chain(scene.instanced_meshes().iter().map(|m| m.node))
+        .collect();
+    for node in nodes {
+        if let Some(material) = scene.material_mut(node) {
+            change(material);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_still_head_gives_the_same_view_wherever_it_was() {
+        let mut views = XrStereoViews::default();
+        hold_still(&mut views);
+        let turned = XrPose::new(Vec3::new(1.0, 2.0, 3.0), Quat::from_rotation_y(0.7));
+        let mut moved = views.transformed_by(turned);
+        assert_ne!(moved.left.pose, views.left.pose);
+        hold_still(&mut moved);
+        assert_eq!(moved.left.pose, views.left.pose);
+        assert_eq!(moved.right.pose, views.right.pose);
+    }
+
+    #[test]
+    fn parts_are_read_by_name_and_an_unknown_one_is_refused() {
+        assert!(parse("").is_ok_and(|p| p.is_empty()));
+        assert!(parse("shadows, lamps").is_ok_and(|p| p == [Part::Shadows, Part::Lamps]));
+        assert!(parse("all").is_ok_and(|p| p.len() == Part::ALL.len()));
+        assert!(parse("mesh:sunbeam").is_ok_and(|p| p == [Part::Named("sunbeam".into())]));
+        assert!(parse("shadow").is_err());
+    }
+}

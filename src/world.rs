@@ -6,10 +6,10 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
 use crate::assets::Assets;
-use crate::bake::{BakeQuality, LightStore, light_scene};
+use crate::bake::{BakeQuality, BakedLight, LightStore, light_scene_with_predecoded};
 use crate::clock::Stopwatch;
 use crate::files::Files;
-use crate::links::seam::{self, Ends, Lining};
+use crate::links::seam::{self, Ends, Gates, Laid, Lining};
 use crate::links::{LINKS, Link};
 use crate::player::collision_world;
 use crate::zone::{BuildCtx, BuildResult, Zone};
@@ -26,6 +26,13 @@ pub struct LoadedZone {
     /// Index of the player's flashlight among the scene's spot lights.
     pub flashlight: usize,
 }
+
+// The streaming worker builds zones and links off the game thread and hands them over whole.
+const _: fn() = || {
+    fn is_send<T: Send>() {}
+    is_send::<LoadedZone>();
+    is_send::<LoadedLink>();
+};
 
 /// A link that is ready to ride.
 pub struct LoadedLink {
@@ -55,6 +62,11 @@ pub struct LoadOptions {
     /// Halve every texture over this many texels at load (a phone or tablet, see
     /// [`crate::assets::shrink`]); `None` loads them whole.
     pub max_texels: Option<u32>,
+    /// Optional tighter texel budget for non-color data maps (`_normal`, `_roughness`, `_ao`,
+    /// `_height`); falls back to `max_texels` when `None`.
+    pub data_max_texels: Option<u32>,
+    /// Anisotropic filtering ratio applied to loaded textures (`1..=16`, default `8`).
+    pub anisotropy: u8,
 }
 
 impl Default for LoadOptions {
@@ -68,6 +80,8 @@ impl Default for LoadOptions {
             files: Files::default(),
             export: None,
             max_texels: None,
+            data_max_texels: None,
+            anisotropy: 8,
         }
     }
 }
@@ -107,7 +121,7 @@ impl World {
 }
 
 /// One scene of the world, in the order [`Builder`] builds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
     /// A zone, by registry index.
     Zone(usize),
@@ -152,7 +166,10 @@ impl Builder {
     /// it joins.
     pub fn new(options: LoadOptions, ride: Option<usize>) -> Self {
         Self {
-            assets: Assets::with_files(options.files.clone()).with_max_texels(options.max_texels),
+            assets: Assets::with_files(options.files.clone())
+                .with_max_texels(options.max_texels)
+                .with_data_max_texels(options.data_max_texels)
+                .with_anisotropy(options.anisotropy),
             options,
             ride,
             zones: Vec::new(),
@@ -218,120 +235,225 @@ impl Builder {
     }
 
     fn build_zone(&mut self, index: usize) -> BuildResult<LoadedZone> {
-        let def = &ZONES[index];
-        let started = Stopwatch::start();
-        self.options.files.set_group(def.name);
-        let mut ctx = BuildCtx {
-            assets: &mut self.assets,
-            dir: def.name,
-        };
-        let mut zone = (def.build)(&mut ctx).map_err(|e| format!("zone '{}': {e}", def.name))?;
-        let report = light_scene(
-            def.name,
-            &mut zone.scene,
-            &zone.baked,
-            &zone.bake,
-            self.options.quality,
-            &self.store(),
-        )
-        .map_err(|e| format!("zone '{}': {e}", def.name))?;
-        // The flashlight is added after the bake so it is never baked.
-        let flashlight = zone.scene.add_spot_light(
-            SpotLight::new(Vec3::ZERO, Vec3::NEG_Z, 0xfff1d6, 0.0, 22.0, 0.42)
-                .with_angles(0.2, 0.42),
-        );
-        // Puzzle props are added after the bake too: they move, and the bake cache stays
-        // valid whatever the puzzle looks like.
-        crate::interact::install(&mut zone);
-        optimize_scene_meshes(&mut zone.scene);
-        let physics = collision_world(&zone.colliders);
-        println!(
-            "zone {:<12} {:>4} meshes  {:>3} colliders  lightmap {}x{}{}  {:.1}s",
-            def.name,
-            zone.scene.meshes().len(),
-            zone.colliders.len(),
-            report.atlas[0],
-            report.atlas[1],
-            if report.cached { " (cached)" } else { "" },
-            started.seconds(),
-        );
-        Ok(LoadedZone {
-            name: def.name,
-            zone,
-            physics,
-            flashlight,
-        })
-    }
-
-    fn store(&self) -> LightStore<'_> {
-        LightStore {
-            export: self.options.export.as_deref(),
-            ..LightStore::new(&self.options.cache_dir, &self.options.files)
-        }
+        build_zone_single(index, &self.options, &mut self.assets, None)
     }
 
     fn build_link(&mut self, index: usize) -> BuildResult<LoadedLink> {
-        let def = &LINKS[index];
-        let started = Stopwatch::start();
-        self.options.files.set_group(def.name);
-        let mut ctx = BuildCtx {
-            assets: &mut self.assets,
-            dir: "links",
-        };
-        let mut link = (def.build)(&mut ctx).map_err(|e| format!("link '{}': {e}", def.name))?;
-        let store = LightStore {
-            export: self.options.export.as_deref(),
-            ..LightStore::new(&self.options.cache_dir, &self.options.files)
-        };
-        light_scene(
-            def.name,
-            &mut link.scene,
-            &link.baked,
-            &link.bake,
-            self.options.quality,
-            &store,
-        )
-        .map_err(|e| format!("link '{}': {e}", def.name))?;
-        println!(
-            "link {:<30} {:>4} meshes  {:.0} m  {:.1}s",
-            def.name,
-            link.scene.meshes().len(),
-            link.rail.length(),
-            started.seconds(),
-        );
-        // Join the ride to the rooms at its ends. This comes after the bakes, which it
-        // leaves alone: everything it adds is lit by itself.
-        let ends = seam::join(
-            &mut ctx,
-            &mut self.linings,
+        build_link_single(
             index,
-            def,
-            &mut link,
+            &self.options,
+            &mut self.assets,
+            &mut self.linings,
             &mut self.zones,
+            None,
         )
-        .map_err(|e| format!("link '{}': {e}", def.name))?;
-        optimize_scene_meshes(&mut link.scene);
-        println!(
-            "link {:<30} joined  {:.0} m  {:.1}s",
-            def.name,
-            link.rail.length(),
-            started.seconds(),
-        );
-        Ok(LoadedLink {
-            name: def.name,
-            link,
-            ends,
-        })
     }
+}
+
+pub(crate) fn build_zone_single(
+    index: usize,
+    options: &LoadOptions,
+    assets: &mut Assets,
+    predecoded: Option<BakedLight>,
+) -> BuildResult<LoadedZone> {
+    let def = &ZONES[index];
+    let started = Stopwatch::start();
+    options.files.set_group(def.name);
+    let mut ctx = BuildCtx {
+        assets,
+        dir: def.name,
+    };
+    let mut zone = (def.build)(&mut ctx).map_err(|e| format!("zone '{}': {e}", def.name))?;
+    let store = LightStore {
+        export: options.export.as_deref(),
+        ..LightStore::new(&options.cache_dir, &options.files)
+    };
+    let report = light_scene_with_predecoded(
+        def.name,
+        &mut zone.scene,
+        &zone.baked,
+        &zone.bake,
+        options.quality,
+        &store,
+        predecoded,
+    )
+    .map_err(|e| format!("zone '{}': {e}", def.name))?;
+    // The flashlight is added after the bake so it is never baked.
+    let flashlight = zone.scene.add_spot_light(
+        SpotLight::new(Vec3::ZERO, Vec3::NEG_Z, 0xfff1d6, 0.0, 22.0, 0.42).with_angles(0.2, 0.42),
+    );
+    // Puzzle props are added after the bake too: they move, and the bake cache stays
+    // valid whatever the puzzle looks like.
+    crate::interact::install(&mut zone);
+    optimize_scene_meshes(&mut zone.scene, SceneMark::default());
+    let physics = collision_world(&zone.colliders);
+    println!(
+        "zone {:<12} {:>4} meshes  {:>3} colliders  lightmap {}x{}{}  {:.1}s",
+        def.name,
+        zone.scene.meshes().len(),
+        zone.colliders.len(),
+        report.atlas[0],
+        report.atlas[1],
+        if report.cached { " (cached)" } else { "" },
+        started.seconds(),
+    );
+    Ok(LoadedZone {
+        name: def.name,
+        zone,
+        physics,
+        flashlight,
+    })
+}
+
+pub(crate) fn build_link_single(
+    index: usize,
+    options: &LoadOptions,
+    assets: &mut Assets,
+    linings: &mut Vec<Lining>,
+    zones: &mut [Option<LoadedZone>],
+    predecoded: Option<BakedLight>,
+) -> BuildResult<LoadedLink> {
+    let link = build_link_alone(index, options, assets, predecoded, None)?;
+    join_link(index, assets, linings, zones, link).map(|(loaded, _)| loaded)
+}
+
+/// A link built and lit on its own, perhaps with its own side of the joins laid.
+pub(crate) struct LinkAlone {
+    /// The link.
+    pub link: Link,
+    /// Its side of the joins, when the gates of both its zones were known at build time.
+    pub laid: Option<Laid>,
+}
+
+/// How many meshes and instanced meshes a scene held before a step added more, so that a later
+/// pass can treat only what was added.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneMark {
+    /// Number of entries in [`Scene::meshes`].
+    pub meshes: usize,
+    /// Number of entries in [`Scene::instanced_meshes`].
+    pub instanced: usize,
+}
+
+impl SceneMark {
+    /// What `scene` holds now.
+    pub fn of(scene: &Scene) -> Self {
+        Self {
+            meshes: scene.meshes().len(),
+            instanced: scene.instanced_meshes().len(),
+        }
+    }
+}
+
+/// What [`join_link`] added to each scene: the marks taken just before it ran.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Joined {
+    /// The link's own scene.
+    pub link: SceneMark,
+    /// The zone the link leaves, if it was loaded.
+    pub from: Option<SceneMark>,
+    /// The zone the link arrives in, if it was loaded.
+    pub to: Option<SceneMark>,
+}
+
+/// Builds and lights link `index` on its own, not yet joined to the zones at its ends, and with
+/// `gates` (those of the zone it leaves and the zone it arrives in) lays its own side of the
+/// joins too. Touches no zone, so the streaming worker runs it off the game thread.
+pub(crate) fn build_link_alone(
+    index: usize,
+    options: &LoadOptions,
+    assets: &mut Assets,
+    predecoded: Option<BakedLight>,
+    gates: Option<(&Gates, &Gates)>,
+) -> BuildResult<LinkAlone> {
+    let def = &LINKS[index];
+    let started = Stopwatch::start();
+    options.files.set_group(def.name);
+    let mut ctx = BuildCtx {
+        assets,
+        dir: "links",
+    };
+    let mut link = (def.build)(&mut ctx).map_err(|e| format!("link '{}': {e}", def.name))?;
+    let store = LightStore {
+        export: options.export.as_deref(),
+        ..LightStore::new(&options.cache_dir, &options.files)
+    };
+    light_scene_with_predecoded(
+        def.name,
+        &mut link.scene,
+        &link.baked,
+        &link.bake,
+        options.quality,
+        &store,
+        predecoded,
+    )
+    .map_err(|e| format!("link '{}': {e}", def.name))?;
+    let laid = gates
+        .map(|(from, to)| seam::lay(&mut ctx, &mut link, Some(from), Some(to)))
+        .transpose()
+        .map_err(|e| format!("link '{}': {e}", def.name))?;
+    optimize_scene_meshes(&mut link.scene, SceneMark::default());
+    println!(
+        "link {:<30} {:>4} meshes  {:.0} m  {:.1}s{}",
+        def.name,
+        link.scene.meshes().len(),
+        link.rail.length(),
+        started.seconds(),
+        if laid.is_some() { "  (laid)" } else { "" },
+    );
+    Ok(LinkAlone { link, laid })
+}
+
+/// Joins a link built by [`build_link_alone`] to the rooms at its ends that are loaded in
+/// `zones`. This comes after the bakes, which it leaves alone: everything it adds is lit by
+/// itself. Returns the loaded link and what was added where.
+pub(crate) fn join_link(
+    index: usize,
+    assets: &mut Assets,
+    linings: &mut Vec<Lining>,
+    zones: &mut [Option<LoadedZone>],
+    alone: LinkAlone,
+) -> BuildResult<(LoadedLink, Joined)> {
+    let LinkAlone { mut link, laid } = alone;
+    let def = &LINKS[index];
+    let started = Stopwatch::start();
+    let mark = |zones: &[Option<LoadedZone>], z: usize| {
+        (zones.get(z).and_then(Option::as_ref)).map(|l| SceneMark::of(&l.zone.scene))
+    };
+    let joined = Joined {
+        link: SceneMark::of(&link.scene),
+        from: mark(zones, def.from),
+        to: mark(zones, def.to),
+    };
+    let mut ctx = BuildCtx {
+        assets,
+        dir: "links",
+    };
+    let ends = match laid {
+        Some(laid) => seam::join_laid(&mut ctx, linings, index, def, &mut link, laid, zones),
+        None => seam::join(&mut ctx, linings, index, def, &mut link, zones),
+    }
+    .map_err(|e| format!("link '{}': {e}", def.name))?;
+    optimize_scene_meshes(&mut link.scene, joined.link);
+    println!(
+        "link {:<30} joined  {:.0} m  {:.3}s",
+        def.name,
+        link.rail.length(),
+        started.seconds(),
+    );
+    let loaded = LoadedLink {
+        name: def.name,
+        link,
+        ends,
+    };
+    Ok((loaded, joined))
 }
 
 /// Reorders triangle indices on large custom meshes (`> 256` triangles) with Forsyth's
 /// post-transform vertex-cache optimizer. Runs after lightmap baking so UV2 unwrapping and
 /// cache keys remain bit-identical.
-fn optimize_scene_meshes(scene: &mut Scene) {
-    let nodes: Vec<NodeId> = scene
-        .meshes()
-        .iter()
+fn optimize_scene_meshes(scene: &mut Scene, from: SceneMark) {
+    let nodes: Vec<NodeId> = (scene.meshes().get(from.meshes..).unwrap_or_default().iter())
         .filter_map(|m| match &m.geometry {
             Geometry::Custom(mesh) if mesh.indices.len() > 256 * 3 => Some(m.node),
             _ => None,

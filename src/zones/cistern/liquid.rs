@@ -8,7 +8,7 @@ mod skin;
 pub(super) mod spatter;
 pub(super) mod spill;
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use relic::core::Vertex;
 use relic::prelude::*;
@@ -26,7 +26,7 @@ pub(super) const G: f32 = 9.81;
 #[derive(Clone)]
 pub(super) struct Film {
     pub(super) node: NodeId,
-    frames: Rc<[Geometry]>,
+    frames: Arc<[Geometry]>,
 }
 
 /// What every film is drawn with: clear water over the finished picture of the hall, dark along
@@ -183,7 +183,7 @@ impl Clear {
     pub(super) fn film(
         &self,
         scene: &mut Scene,
-        frames: Rc<[Geometry]>,
+        frames: Arc<[Geometry]>,
         name: &str,
         air: f32,
     ) -> Film {

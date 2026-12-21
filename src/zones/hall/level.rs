@@ -5,8 +5,8 @@
 //! The surface that is drawn goes by [`of_visit`]. What floats in it goes by the same heights
 //! through the game's own waters, with a [`Current`] that lets things up and down gently.
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use relic::prelude::*;
 
@@ -95,9 +95,9 @@ impl Body {
 #[derive(Debug)]
 struct Bodies {
     all: Vec<Body>,
-    were: RefCell<Vec<Vec3>>,
+    were: Mutex<Vec<Vec3>>,
     /// Whether the hall is full.
-    full: Cell<bool>,
+    full: AtomicBool,
 }
 
 impl Bodies {
@@ -112,7 +112,7 @@ impl Bodies {
 
     /// How fast the thing at `at` goes: it is the one that was nearest to there a tick ago.
     fn speed(&self, at: Vec3) -> f32 {
-        let mut were = self.were.borrow_mut();
+        let mut were = self.were.lock().unwrap_or_else(PoisonError::into_inner);
         let near = were.iter_mut().min_by(|a, b| {
             (**a - at)
                 .length_squared()
@@ -123,7 +123,7 @@ impl Bodies {
 
     /// The water that fills the hall: what is let go in it rises, unless it was thrown.
     fn rise(&self, at: Vec3, wide: f32, tide: f32) -> Flow {
-        self.full.set(tide > 0.0);
+        self.full.store(tide > 0.0, Ordering::Relaxed);
         if tide <= 0.0 {
             return Flow::default();
         }
@@ -150,7 +150,7 @@ impl Bodies {
 
     /// The water at the hip, or at the shins: what hung where the surface was is let down to it.
     fn sink(&self, at: Vec3, wide: f32, tide: f32) -> Flow {
-        if self.full.get() {
+        if self.full.load(Ordering::Relaxed) {
             return DRY;
         }
         if tide >= 0.0 {
@@ -180,10 +180,10 @@ pub(super) fn waters(play: &mut Gameplay, cues: &Cues) {
         flipped: false,
         follows: None,
     });
-    let bodies = Rc::new(Bodies {
+    let bodies = Arc::new(Bodies {
         all: play.items.iter().map(Body::of).collect(),
-        were: RefCell::new(play.items.iter().map(|item| item.home.position).collect()),
-        full: Cell::new(false),
+        were: Mutex::new(play.items.iter().map(|item| item.home.position).collect()),
+        full: AtomicBool::new(false),
     });
     let mut water = |low: f32, high: f32, visit: usize, node: NodeId| {
         let by = Vec3::Y * (STAND[visit] - high);
@@ -204,15 +204,15 @@ pub(super) fn waters(play: &mut Gameplay, cues: &Cues) {
     };
     let full = water(KEPT - 1.0, KEPT, FULL, cues.tides[0]);
     let hall = water(0.0, AIR, LOW, cues.tides[1]);
-    let things = Rc::clone(&bodies);
+    let things = Arc::clone(&bodies);
     play.currents.extend([
         Current {
             water: full,
-            flow: Rc::new(move |at, wide, tide| things.rise(at, wide, tide)),
+            flow: Arc::new(move |at, wide, tide| things.rise(at, wide, tide)),
         },
         Current {
             water: hall,
-            flow: Rc::new(move |at, wide, tide| bodies.sink(at, wide, tide)),
+            flow: Arc::new(move |at, wide, tide| bodies.sink(at, wide, tide)),
         },
     ]);
 }

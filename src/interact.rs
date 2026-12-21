@@ -22,6 +22,7 @@ pub mod runtime;
 pub mod spec;
 pub mod things;
 pub mod viewer;
+mod vr;
 pub mod wheel;
 
 use relic::prelude::*;
@@ -40,13 +41,14 @@ use effects::Signals;
 use heard::Heard;
 use runtime::{Walker, ZoneRuntime, wheel_of};
 pub use spec::Gameplay;
-use spec::Trigger;
+use spec::{Pose3, Trigger};
+pub use vr::{VrLeverPreview, VrMechanism};
 use wheel::Rim;
 
 /// Builds a zone's interactive things. It runs after the zone's light is baked, so nothing
 /// it adds is in the lightmap or changes the bake cache; everything it adds is lit by the
 /// irradiance volume.
-pub type PuzzleBuilder = Box<dyn FnOnce(&mut Scene) -> Gameplay>;
+pub type PuzzleBuilder = Box<dyn FnOnce(&mut Scene) -> Gameplay + Send>;
 
 /// Names of the zones on the HUD, by registry index.
 const ZONE_NAMES: [&str; STOP_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Tram depot"];
@@ -100,8 +102,17 @@ pub struct Play {
     hud: HudState,
     /// What the game last said about the story and the goggles.
     signals: Signals,
+    signals_synced: bool,
     /// How long the player has been looking for the next step.
     pondering: Pondering,
+    vr_mode: bool,
+    vr_highlights: Vec<NodeId>,
+    vr_holding: Option<(usize, f32)>,
+    vr_holding_toy: bool,
+    vr_lever_preview: Option<VrLeverPreview>,
+    vr_goggles_pose: Option<Pose3>,
+    vr_exit_requested: Option<usize>,
+    vr_found_goggles: bool,
 }
 
 impl Play {
@@ -118,7 +129,16 @@ impl Play {
                 ..HudState::default()
             },
             signals: Signals::default(),
+            signals_synced: false,
             pondering: Pondering::default(),
+            vr_mode: false,
+            vr_highlights: Vec::new(),
+            vr_holding: None,
+            vr_holding_toy: false,
+            vr_lever_preview: None,
+            vr_goggles_pose: None,
+            vr_exit_requested: None,
+            vr_found_goggles: false,
         };
         play.reset(world);
         play
@@ -133,9 +153,17 @@ impl Play {
         }
         self.session.reset();
         self.signals = Signals::default();
+        self.signals_synced = false;
         self.pondering = Pondering::default();
         self.hands = Hands::Empty;
         self.target = Target::None;
+        self.vr_highlights.clear();
+        self.vr_holding = None;
+        self.vr_holding_toy = false;
+        self.vr_lever_preview = None;
+        self.vr_goggles_pose = None;
+        self.vr_exit_requested = None;
+        self.vr_found_goggles = false;
         self.zones = world
             .zones
             .iter_mut()
@@ -192,14 +220,18 @@ impl Play {
 
     /// Whether something drawn is highlighted this frame.
     pub fn highlights(&self) -> bool {
-        matches!(
-            self.target,
-            Target::Item(_)
-                | Target::Fixture(_)
-                | Target::Toy(_)
-                | Target::Mark(_)
-                | Target::Goggles
-        )
+        if self.vr_mode {
+            !self.vr_highlights.is_empty()
+        } else {
+            matches!(
+                self.target,
+                Target::Item(_)
+                    | Target::Fixture(_)
+                    | Target::Toy(_)
+                    | Target::Mark(_)
+                    | Target::Goggles
+            )
+        }
     }
 
     /// The item in the player's hands, an index into the items of the zone they are in.
@@ -232,8 +264,13 @@ impl Play {
     /// Tells every zone about the story and the goggles. Where the player is `watching` things
     /// change before their eyes; everywhere else they have changed already.
     pub fn sense(&mut self, dt: f32, signals: Signals, world: &World, watching: usize) {
+        let sync_all = !self.signals_synced || signals != self.signals;
+        self.signals_synced = true;
         self.signals = signals;
         for (zone, runtime) in self.zones.iter_mut().enumerate() {
+            if zone != watching && !sync_all {
+                continue;
+            }
             let (Some(runtime), Some(loaded)) = (runtime, world.zone(zone)) else {
                 continue;
             };
@@ -333,7 +370,13 @@ impl Play {
 
         let mut ride = exits
             .iter()
-            .position(|exit| solved && exit.triggered_by(player.feet));
+            .position(|exit| solved && exit.triggered_by(player.feet))
+            .or_else(|| {
+                self.vr_exit_requested
+                    .take()
+                    .filter(|&index| solved && index < exits.len())
+            });
+        self.vr_exit_requested = None;
         let mut complete = None;
         let mut hands = self.hands;
         match &mut hands {
@@ -489,7 +532,14 @@ impl Play {
             }
         }
         self.hands = hands;
-        runtime.relax(dt, gameplay, self.hands.on());
+        if let Some((fixture, progress)) = self.vr_holding {
+            runtime.set_worked(gameplay, fixture, progress);
+        }
+        let held_handle = self
+            .vr_holding
+            .map(|(fixture, _)| Handle::Fixture(fixture))
+            .or_else(|| self.hands.on());
+        runtime.relax(dt, gameplay, held_handle);
         runtime.pass(gameplay, walkers, self.signals.then, player.feet);
 
         let walker = Walker {
@@ -501,7 +551,7 @@ impl Play {
             .or_else(|| gameplay.marks.get(happened.struck?)?.step)
             .or_else(|| {
                 // A combination is right once the last of it is let go, not in passing.
-                let settled = self.hands.on().is_none();
+                let settled = self.hands.on().is_none() && !self.vr_holding_toy;
                 settled.then(|| runtime.cracked(gameplay, |step| puzzle.is_done(step)))?
             });
         if let Some(step) = complete {
@@ -565,7 +615,7 @@ impl Play {
             slot.done = puzzle.count() as u8;
             slot.solved = solved;
         }
-        if found {
+        if found || std::mem::take(&mut self.vr_found_goggles) {
             return Some(Deed::Goggles);
         }
         ride.map(Deed::Ride)

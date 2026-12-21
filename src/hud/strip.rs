@@ -37,7 +37,7 @@ pub fn forgotten((chapter, depth): (Chapter, u8)) -> u8 {
 }
 
 /// Whether stop `i` is among the `lost` whose names are forgotten.
-fn renamed(i: usize, lost: u8) -> bool {
+pub fn is_renamed(i: usize, lost: u8) -> bool {
     FORGOTTEN
         .iter()
         .take(usize::from(lost))
@@ -46,11 +46,11 @@ fn renamed(i: usize, lost: u8) -> bool {
 
 /// What stop `i` is called once `lost` names are forgotten.
 fn name(i: usize, lost: u8) -> &'static str {
-    NAMES[if renamed(i, lost) { GREENHOUSE } else { i }]
+    NAMES[if is_renamed(i, lost) { GREENHOUSE } else { i }]
 }
 
 /// How each label sits that has been pasted over a name: nobody does that quite straight.
-const CROOKED: [f32; STOP_COUNT] = [-0.035, 0.0, 0.03, -0.02];
+pub const CROOKED: [f32; STOP_COUNT] = [-0.035, 0.0, 0.03, -0.02];
 
 /// The names on the line. They change in front of the player, letter by letter like the flaps of
 /// a departure board, so that nobody takes it for a mistake of the sign writer.
@@ -70,7 +70,7 @@ pub const FLAPS: u8 = (NAMES[GREENHOUSE].len() + 1 + FALLS) as u8;
 
 impl Signs {
     /// What stop `i` says, and whether it is changing.
-    fn read(self, i: usize) -> (String, bool) {
+    pub fn read(self, i: usize) -> (String, bool) {
         let old = name(i, self.lost);
         match self.turn {
             Some((to, flap)) if name(i, to) != old => {
@@ -203,7 +203,7 @@ fn stop(model: &HudModel, i: usize, riding: bool) -> El {
     let name = text(says).font(label(9.0));
     let name = if changing {
         name.color(brass(1.0)).halo()
-    } else if renamed(i, model.signs.lost) {
+    } else if is_renamed(i, model.signs.lost) {
         // Somebody has been round with a pot of paste: a slip of paper, over the old name.
         pasted(name, CROOKED[i], [6.0, 1.5])
     } else {

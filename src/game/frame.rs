@@ -234,10 +234,18 @@ impl Game {
                         .spot_lights_mut()
                         .get_mut(loaded.flashlight)
                     {
-                        light.position = eye + right * 0.18 - Vec3::Y * 0.16 + dir * 0.1;
-                        light.direction = dir;
-                        light.intensity = if lit { 7.0 } else { 0.0 };
-                        light.cast_shadow = lit;
+                        if let Some(ov) = self.flashlight_override {
+                            let active = ov.on && walking;
+                            light.position = ov.position;
+                            light.direction = ov.direction.normalize_or(Vec3::NEG_Z);
+                            light.intensity = if active { 7.5 } else { 0.0 };
+                            light.cast_shadow = active && ov.cast_shadow;
+                        } else {
+                            light.position = eye + right * 0.18 - Vec3::Y * 0.16 + dir * 0.1;
+                            light.direction = dir;
+                            light.intensity = if lit { 7.0 } else { 0.0 };
+                            light.cast_shadow = lit;
+                        }
                     }
                     if let Some((_, logo)) = self.logo.as_ref().filter(|(at, _)| *at == zone) {
                         logo.write(&mut loaded.zone.scene, self.title.as_ref(), time);

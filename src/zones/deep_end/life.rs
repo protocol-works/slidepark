@@ -1,8 +1,9 @@
 //! What moves by itself: the swell's light following the level of the water, rings where
 //! something touches a pool, and the pull of the drain.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
+
+use crate::shared::Shared;
 
 use relic::prelude::*;
 
@@ -30,7 +31,7 @@ pub(super) struct Watched {
     pub(super) answers: Option<Answers>,
     pub(super) brim: Option<Brim>,
     /// What floats on the long pool and goes with the water.
-    pub(super) whirl: Option<Rc<Whirl>>,
+    pub(super) whirl: Option<Arc<Whirl>>,
     /// What lies on the water in 1988.
     pub(super) bathers: Vec<Bather>,
     /// The rings on the pool in the wall, there in 1988.
@@ -134,7 +135,7 @@ pub(super) struct Life {
     pub(super) sea: Option<NodeId>,
     /// The swan and its seats, with the skins they had in 1988.
     pub(super) swan: Vec<(NodeId, StandardMaterial)>,
-    pub(super) watched: Rc<RefCell<Watched>>,
+    pub(super) watched: Shared<Watched>,
 }
 
 /// The fog of the baths, and that under water.
@@ -219,8 +220,7 @@ pub(super) fn animate(mut life: Life) -> Animator {
         let today = life
             .sea
             .is_none_or(|pane| scene.graph().world_visible(pane));
-        let watched = life.watched.try_borrow_mut();
-        let mut watched = watched.ok();
+        let mut watched = life.watched.try_borrow_mut();
         // The bell's strokes reach the pool a little after it is hit; a blow on the board shakes
         // flakes off it into the water.
         if let Some(answers) = watched.as_mut().and_then(|w| w.answers.as_mut()) {

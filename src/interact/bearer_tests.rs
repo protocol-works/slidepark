@@ -45,11 +45,11 @@ impl Bearer for Tray {
 struct Room {
     gameplay: Gameplay,
     runtime: ZoneRuntime,
-    tray: Rc<RefCell<Tray>>,
+    tray: Shared<Tray>,
 }
 
 fn room() -> Room {
-    let tray = Rc::new(RefCell::new(Tray::default()));
+    let tray = Shared::new(Tray::default());
     let item = |x: f32| Item {
         name: "box",
         parts: Vec::new(),
@@ -76,7 +76,7 @@ fn room() -> Room {
             item: 0,
             calls: vec![Trigger::Struck(0), Trigger::Toy { toy: 0, state: 1 }],
             passing: "It does not stop for you",
-            by: tray.clone(),
+            by: carried_by(&tray),
         }],
         ..Gameplay::default()
     };

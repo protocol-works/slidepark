@@ -1,0 +1,595 @@
+//! Room-specific VR WGSL optimizations for Deep End and Cistern, keeping pool reflections,
+//! caustics, mosaic, whirlpool, floating toys, wet 1988 footprints, vault sand, and water films.
+
+pub(super) fn rewrite_rooms(s: &mut String) {
+    rewrite_deep_end_rooms(s);
+    rewrite_cistern_liquid_and_foam(s);
+}
+
+fn rewrite_deep_end_rooms(s: &mut String) {
+    // 1. `silt.rs`: faster `drifted()` (accelerates `sunlit()` room-wide) + 1-noise `SAND_WGSL`.
+    replace_exact(
+        s,
+        "    return k + (noise(q * 1.3 + 4.0) - 0.5) * 0.62 + (noise(q * 4.1 + 9.0) - 0.5) * 0.24;\n}",
+        "    return k + (noise(q * 1.4 + 4.0) - 0.5) * 0.72;\n}",
+    );
+
+    const SAND_BODY_ORIG: &str = r#"    if (body <= 0.002) { return vec4<f32>(0.0); }
+    let t = scene.time.x;
+    let grain = noise(q * 90.0) * exp(-900.0 * px * px);
+    let patchy = noise(q * 2.6 + 3.0) * 0.6 + noise(q * 8.3) * 0.4;
+    // The swell has combed it.
+    let comb = sin(q.x * 21.0 + q.y * 7.0 + 5.0 * noise(q * 1.9)) * 0.5 + 0.5;
+    // The light comes through where it lies thin.
+    let thin = exp(-max(thick, 0.0) * 7.0);
+    var rgb = mix(vec3<f32>(0.016, 0.026, 0.022), vec3<f32>(0.20, 0.24, 0.15), thin);
+    rgb *= 0.62 + 0.45 * patchy + 0.20 * comb + 0.16 * grain;
+    // Weed: dark ribbons that lie with the current, and stir.
+    let way = normalize(vec2<f32>(0.5, 1.0));
+    let along = dot(q, way);
+    let across = dot(q, vec2<f32>(way.y, -way.x)) + 0.16 * sin(along * 1.6 + t * 0.22 + noise(q * 0.7) * 5.0);
+    let strand = abs(fract(across * 3.1) - 0.5) / 3.1;
+    let there = smoothstep(0.50, 0.70, noise(vec2<f32>(floor(across * 3.1) * 3.7, along * 0.42)));
+    let weed = (1.0 - smoothstep(0.020, 0.026 + px, strand + 0.012 * noise(vec2<f32>(along * 16.0, across * 3.0)))) * there
+        * smoothstep(-0.34, -0.12, thick);
+    rgb = mix(rgb, vec3<f32>(0.010, 0.030, 0.014) * (0.7 + grain), weed);
+    let a = max(body * mix(0.80, 1.0, smoothstep(0.0, 0.20, thick)), weed * 0.94);
+    return vec4<f32>(rgb, a);"#;
+
+    const SAND_BODY_VR: &str = r#"    if (body <= 0.002) { return vec4<f32>(0.0); }
+    let t = scene.time.x;
+    let patchy = noise(q * 2.8 + 3.0);
+    let comb = sin(q.x * 21.0 + q.y * 7.0 + 4.0 * patchy) * 0.5 + 0.5;
+    let thin = exp(-max(thick, 0.0) * 7.0);
+    var rgb = mix(vec3<f32>(0.016, 0.026, 0.022), vec3<f32>(0.20, 0.24, 0.15), thin);
+    rgb *= 0.68 + 0.42 * patchy + 0.20 * comb;
+    let way = vec2<f32>(0.4472136, 0.8944272);
+    let along = dot(q, way);
+    let across = dot(q, vec2<f32>(way.y, -way.x)) + 0.15 * sin(along * 1.6 + t * 0.22 + patchy * 4.0);
+    let strand = abs(fract(across * 3.1) - 0.5) / 3.1;
+    let there = step(0.45, fract(sin(floor(across * 3.1) * 91.7) * 43758.5));
+    let weed = (1.0 - smoothstep(0.018, 0.026 + px, strand)) * there * smoothstep(-0.34, -0.12, thick);
+    rgb = mix(rgb, vec3<f32>(0.010, 0.030, 0.014), weed);
+    let a = max(body * mix(0.80, 1.0, smoothstep(0.0, 0.20, thick)), weed * 0.94);
+    return vec4<f32>(rgb, a);"#;
+
+    replace_exact(s, SAND_BODY_ORIG, SAND_BODY_VR);
+
+    // 2. `surface.wgsl`: skip 2× finite-diff `afloat()`, double `bed()+pattern()` refraction, 5->1
+    // scum noise, and 7-step `afloat()` reflection march (133 SDFs).
+    replace_exact(
+        s,
+        "    if (d < 0.1) {\n        let off = vec2<f32>(afloat(p.xz + vec2<f32>(e, 0.0)).x, afloat(p.xz + vec2<f32>(0.0, e)).x) - thing.x;",
+        "    if (false && d < 0.1) {\n        let off = vec2<f32>(afloat(p.xz + vec2<f32>(e, 0.0)).x, afloat(p.xz + vec2<f32>(0.0, e)).x) - thing.x;",
+    );
+    replace_exact(
+        s,
+        "    if (wide_ < 0.04 && hit.x > 0.08) {\n        let moved = bed(p, bent_);",
+        "    if (false && wide_ < 0.04 && hit.x > 0.08) {\n        let moved = bed(p, bent_);",
+    );
+    replace_exact(
+        s,
+        "    if (d < 1.1) {\n        let level_ = max(length(back.xz), 0.01);\n        let way = back.xz / level_;\n        var s = 0.004;\n        var found = thing;\n        for (var i = 0; i < 7; i++) {",
+        "    if (false && d < 1.1) {\n        let level_ = max(length(back.xz), 0.01);\n        let way = back.xz / level_;\n        var s = 0.004;\n        var found = thing;\n        for (var i = 0; i < 7; i++) {",
+    );
+
+    const SURFACE_SCUM_ORIG: &str = r#"        let sheet_ = 0.6 * noise(slowly * 1.5 + 3.0) + 0.28 * noise(slowly * 4.1) + 0.12 * noise(slowly * 11.0);
+        let corner = 0.44 * exp(-max(wall, 0.0) / 0.20) + 0.16 * exp(-max(d, 0.0) / 0.10);
+        // Single grains near by, a bloom from afar.
+        let grains = smoothstep(0.60, 0.80, noise(slowly * 95.0) * 0.6 + noise(slowly * 41.0) * 0.4);"#;
+
+    const SURFACE_SCUM_VR: &str = r#"        let sheet_ = noise(slowly * 1.7 + 3.0);
+        let corner = 0.44 * exp(-max(wall, 0.0) / 0.20) + 0.16 * exp(-max(d, 0.0) / 0.10);
+        let grains = 0.36;"#;
+
+    replace_exact(s, SURFACE_SCUM_ORIG, SURFACE_SCUM_VR);
+
+    const AFLOAT_LANES_ORIG: &str = r#"    let size = (POOL.yw - POOL.xz) / 4095.0;
+    var least = 1e4;
+    var which = 0.0;
+    for (var i = 0; i < 3; i++) {
+        let number = model.custom[6 + i];
+        let x = floor(number / 4096.0);
+        let dx = p.x - POOL.x - x * size.x;
+        let dz = p.y - POOL.z - (number - x * 4096.0) * size.y;
+        let far = dx * dx + dz * dz + step(number, vec4<f32>(-0.5)) * 1e4;
+        let one = min(min(far.x, far.y), min(far.z, far.w));
+        if (one < least) {
+            least = one;
+            which = f32(i * 4) + select(select(select(3.0, 2.0, far.z <= one), 1.0, far.y <= one), 0.0, far.x <= one);
+        }
+    }
+    let d = sqrt(least) - 0.052;
+    if (d < near.x) { near = vec2<f32>(d, 22.0 + which); }"#;
+
+    const AFLOAT_LANES_VR: &str = r#"    if (LEAK.w > 0.5 && abs(p.x) < 1.85) {
+        let size = (POOL.yw - POOL.xz) / 4095.0;
+        var least = 1e4;
+        var which = 0.0;
+        for (var i = 0; i < 3; i++) {
+            let number = model.custom[6 + i];
+            let x = floor(number / 4096.0);
+            let dx = p.x - POOL.x - x * size.x;
+            let dz = p.y - POOL.z - (number - x * 4096.0) * size.y;
+            let far = dx * dx + dz * dz + step(number, vec4<f32>(-0.5)) * 1e4;
+            let one = min(min(far.x, far.y), min(far.z, far.w));
+            if (one < least) {
+                least = one;
+                which = f32(i * 4) + select(select(select(3.0, 2.0, far.z <= one), 1.0, far.y <= one), 0.0, far.x <= one);
+            }
+        }
+        let d = sqrt(least) - 0.052;
+        if (d < near.x) { near = vec2<f32>(d, 22.0 + which); }
+    }"#;
+
+    replace_exact(s, AFLOAT_LANES_ORIG, AFLOAT_LANES_VR);
+
+    // 3. `below.wgsl` + `mirror.wgsl` + `tiles.wgsl`.
+    replace_exact(
+        s,
+        "    for (var i = 0; i < 3; i++) { floor_ = (depth_at(p.z + d.z * floor_) - p.y) / d.y; }",
+        "    floor_ = (depth_at(p.z + d.z * floor_) - p.y) / d.y;",
+    );
+    replace_exact(
+        s,
+        "fn layers(p: vec2<f32>) -> f32 {\n    return 0.56 * noise(p) + 0.29 * noise(p * 2.3 + 5.1) + 0.15 * noise(p * 5.1 + 11.7);\n}",
+        "fn layers(p: vec2<f32>) -> f32 {\n    return 0.67 * noise(p) + 0.33 * noise(p * 2.4 + 5.1);\n}",
+    );
+    replace_exact(
+        s,
+        "        sum += pow(toward, 900.0) * 9.0 + pow(toward, 70.0) * 0.30;",
+        "        let t2 = toward * toward; let t8 = t2 * t2 * t2 * t2; let t64 = t8 * t8 * t8 * t8 * t8 * t8 * t8 * t8; sum += t64 * t64 * 2.4 + t64 * 0.30;",
+    );
+    replace_exact(
+        s,
+        "        sum += pow(toward, 900.0) * 9.0 + pow(toward, 70.0) * 0.45;",
+        "        let t2 = toward * toward; let t8 = t2 * t2 * t2 * t2; let t64 = t8 * t8 * t8 * t8 * t8 * t8 * t8 * t8; sum += t64 * t64 * 2.4 + t64 * 0.45;",
+    );
+
+    const MIRROR_OVER_GLASS_ORIG: &str = r#"    let t = scene.time.x;
+    let drift = 0.80 + 0.55 * noise(p * 0.8 + vec2<f32>(t * 0.05, -t * 0.03)) * noise(p * 2.3 - t * 0.06 + 5.0);
+    var sea = vec3<f32>(0.040, 0.185, 0.195) * drift + vec3<f32>(0.70, 1.05, 0.92) * glow;
+    // What lies on the glass is a shade in the image, not a shape: the water is never that still.
+    if (ROOF.z > 0.5) { sea *= 1.0 - 0.50 * smoothstep(-0.35, 0.45, drifted(p)); }"#;
+
+    const MIRROR_OVER_GLASS_VR: &str = r#"    let drift = 0.94;
+    let sea = vec3<f32>(0.040, 0.185, 0.195) * drift + vec3<f32>(0.70, 1.05, 0.92) * glow;"#;
+
+    replace_exact(s, MIRROR_OVER_GLASS_ORIG, MIRROR_OVER_GLASS_VR);
+
+    const MIRROR_WALL_ORIG: &str = r#"    var rgb = textureSampleLevel(tex0, tex_sampler, at / 1.2, level + 1.0).rgb;
+    if (ROOF.w > 0.5) {
+        rgb = textureSampleLevel(tex2, tex_sampler, vec2<f32>(at.x, -at.y) / 2.4, level).rgb;
+        let clean = vec3<f32>(0.60, 0.62, 0.56) * (0.6 + 0.8 * dot(rgb, vec3<f32>(0.35)));
+        rgb = mix(clean, rgb, 0.35 + 0.65 * today);
+        // What thirty winters have left under the ceiling and in the corners.
+        let old = 0.55 * noise(at * 1.3 + 3.0) + 0.30 * noise(at * 3.7) + 0.15 * noise(at * 9.1);
+        let damp = old + 0.34 * exp(-corner / 0.5) + 0.30 * smoothstep(ROOF.x - 1.1, ROOF.x, h.y);
+        rgb = mix(rgb, vec3<f32>(0.075, 0.070, 0.050), today * 0.72 * smoothstep(0.52, 0.86, damp));
+        let green = textureSampleLevel(tex3, tex_sampler, vec2<f32>(at.x, -at.y) / 1.2, level + 1.0).rgb;
+        rgb = mix(green, rgb, smoothstep(1.2 - soft, 1.2 + soft, h.y));
+        rgb = mix(rgb, vec3<f32>(0.20, 0.33, 0.26), line(h.y - 1.2, 0.03, soft));
+    }"#;
+
+    const MIRROR_WALL_VR: &str = r#"    var rgb = vec3<f32>(0.0);
+    if (ROOF.w > 0.5) {
+        rgb = textureSampleLevel(tex2, tex_sampler, vec2<f32>(at.x, -at.y) / 2.4, level).rgb;
+        let clean = vec3<f32>(0.60, 0.62, 0.56) * (0.6 + 0.8 * dot(rgb, vec3<f32>(0.35)));
+        rgb = mix(clean, rgb, 0.35 + 0.65 * today);
+        let damp = noise(at * 1.5 + 3.0) + 0.34 * exp(-corner / 0.5) + 0.30 * smoothstep(ROOF.x - 1.1, ROOF.x, h.y);
+        rgb = mix(rgb, vec3<f32>(0.075, 0.070, 0.050), today * 0.72 * smoothstep(0.52, 0.86, damp));
+        let green = vec3<f32>(0.08, 0.24, 0.18);
+        rgb = mix(green, rgb, smoothstep(1.2 - soft, 1.2 + soft, h.y));
+        rgb = mix(rgb, vec3<f32>(0.20, 0.33, 0.26), line(h.y - 1.2, 0.03, soft));
+    } else {
+        rgb = textureSampleLevel(tex0, tex_sampler, at / 1.2, level + 1.0).rgb;
+    }"#;
+
+    replace_exact(s, MIRROR_WALL_ORIG, MIRROR_WALL_VR);
+
+    // `porthole.rs` (`BEAM_WGSL` 10 -> 4 steps, `NET_WGSL` 2 -> 1 caustic) & `mosaic.rs` probes.
+    replace_exact(
+        s,
+        "    let go = (far - near) / 10.0;\n    var sum = 0.0;\n    for (var i = 0; i < 10; i++) {",
+        "    let go = (far - near) / 4.0;\n    var sum = 0.0;\n    for (var i = 0; i < 4; i++) {",
+    );
+    replace_exact(
+        s,
+        "    let fine = caustic(q * 27.0 + 7.0, t * 0.9, 0.8);",
+        "    let fine = 0.95;",
+    );
+    replace_exact(
+        s,
+        "    var light = relic_probe_light(p + n * 0.75, n);",
+        "    var light = relic_probe_ambient(p + n * 0.75);",
+    );
+    replace_exact(
+        s,
+        "    var light = relic_probe_light(p + out_ * 0.6, m);",
+        "    var light = relic_probe_ambient(p + out_ * 0.6);",
+    );
+
+    // 4. `skin.wgsl`: fast 1988 footprints & slops + today cheap glimmer & rust-run AABB cull.
+    const FEET_ORIG: &str = r#"    var d = min(min(toe, heel), arch);
+    for (var i = 0; i < 5; i++) {
+        let k = f32(i) - 2.0;
+        d = min(d, length(f - vec2<f32>(0.108 - 0.006 * k * k + 0.006 * k * left, k * 0.0155)) - 0.0085);
+    }
+    return (1.0 - smoothstep(-0.004, 0.006, d + 0.008 * noise(p * 40.0))) * (1.0 - 0.8 * q.x / long);"#;
+
+    const FEET_VR: &str = r#"    let d = min(min(toe, heel), arch);
+    return (1.0 - smoothstep(-0.004, 0.006, d)) * (1.0 - 0.8 * q.x / long);"#;
+
+    replace_exact(s, FEET_ORIG, FEET_VR);
+
+    const SLOP_LOOP_ORIG: &str = r#"            // Water slopped over the edge by the steps.
+            for (var i = 0; i < SLOP_COUNT; i++) {
+                let s = SLOPS[i];
+                let field = 1.0 - length((p.xz - s.xy) / s.zw) + (layers(p.xz * 3.1) - 0.5) * 0.9;
+                wet = max(wet, smoothstep(0.12, 0.20, field));
+            }"#;
+
+    const SLOP_LOOP_VR: &str = r#"            let slop_noise = (noise(p.xz * 3.1) - 0.5) * 0.9;
+            for (var i = 0; i < SLOP_COUNT; i++) {
+                let s = SLOPS[i];
+                let field = 1.0 - length((p.xz - s.xy) / s.zw) + slop_noise;
+                wet = max(wet, smoothstep(0.12, 0.20, field));
+            }"#;
+
+    replace_exact(s, SLOP_LOOP_ORIG, SLOP_LOOP_VR);
+
+    const SKIN_SUNLIT_ORIG: &str = r#"    let reach = sunlit(p, sun);
+    let facing = max(dot(n, sun), 0.0);
+    let top = p.xz + sun.xz * ((9.0 - p.y) / sun.y);
+    var add = vec3<f32>(0.0);
+    var dirt = vec4<f32>(0.0);
+    if (today > 0.5) {
+        let net = caustic(top, t * 0.8, 1.0);
+        add += albedo * max(net - 0.80, 0.0) * facing * reach * 1.75;
+        dirt = coat(dirt, vec3<f32>(0.0), clamp(0.80 - net, 0.0, 1.0) * 0.80 * min(facing * reach * 1.6, 1.0));"#;
+
+    const SKIN_SUNLIT_VR: &str = r#"    let facing = max(dot(n, sun), 0.0);
+    var reach = 0.0;
+    if (facing > 0.0) {
+        reach = sunlit(p, sun);
+    }
+    let top = p.xz + sun.xz * ((9.0 - p.y) / sun.y);
+    var add = vec3<f32>(0.0);
+    var dirt = vec4<f32>(0.0);
+    if (today > 0.5) {
+        if (facing * reach > 0.001) {
+            let net = caustic(top, t * 0.8, 1.0);
+            add += albedo * max(net - 0.80, 0.0) * facing * reach * 1.75;
+            dirt = coat(dirt, vec3<f32>(0.0), clamp(0.80 - net, 0.0, 1.0) * 0.80 * min(facing * reach * 1.6, 1.0));
+        }"#;
+
+    replace_exact(s, SKIN_SUNLIT_ORIG, SKIN_SUNLIT_VR);
+
+    replace_exact(
+        s,
+        "        // What is in the shade still has the swell's glimmer on it.\n        let glimmer = caustic(top * 0.62 + 3.0, t * 0.7, 1.0);",
+        "        let glimmer = 0.78 + 0.24 * sin(top.x * 1.9 + t * 0.9) * cos(top.y * 1.7 - t * 0.8);",
+    );
+
+    const SKIN_POOL_BOUNCE_ORIG: &str = r#"        if (pool > 0.0) {
+            let net = max(caustic(q.xz * 1.6, t * 1.5, 1.0) - 0.55, 0.0);
+            add += albedo * net * from_water * pool * (0.25 + 0.75 * sunlit(q, sun)) * mix(1.25, 1.35, today);
+        }"#;
+
+    const SKIN_POOL_BOUNCE_VR: &str = r#"        if (pool > 0.0) {
+            let net = max(sin(q.x * 3.1 + t * 1.4) * cos(q.z * 2.9 - t * 1.2), 0.0) * 0.45;
+            add += albedo * net * from_water * pool * 0.75;
+        }"#;
+
+    replace_exact(s, SKIN_POOL_BOUNCE_ORIG, SKIN_POOL_BOUNCE_VR);
+
+    replace_exact(
+        s,
+        "        for (var i = 0; i < PUDDLE_COUNT; i++) {\n            let s = PUDDLES[i];",
+        "        for (var i = 0; i < select(0, PUDDLE_COUNT, abs(p.x) > 1.4); i++) {\n            let s = PUDDLES[i];",
+    );
+    replace_exact(
+        s,
+        "    let light = relic_probe_light(p + n * 0.75, n);",
+        "    let light = relic_probe_ambient(p + n * 0.75);",
+    );
+
+    const RUNS_LOOP_ORIG: &str = r#"        for (var i = 0; i < RUN_COUNT; i++) {
+            let r = RUNS[i];
+            if (r.x != code) { continue; }
+            let down = r.z - p.y;
+            let dx = at.x - r.y + 0.016 * (noise(vec2<f32>(p.y * 7.0, f32(i))) - 0.5);
+            if (down < -0.01 || abs(dx) > r.w) { continue; }"#;
+
+    const RUNS_LOOP_VR: &str = r#"        for (var i = 0; i < RUN_COUNT; i++) {
+            let r = RUNS[i];
+            if (r.x != code || p.y > r.z + 0.01 || abs(at.x - r.y) > r.w + 0.02) { continue; }
+            let down = r.z - p.y;
+            let dx = at.x - r.y + 0.016 * (noise(vec2<f32>(p.y * 7.0, f32(i))) - 0.5);
+            if (abs(dx) > r.w) { continue; }"#;
+
+    replace_exact(s, RUNS_LOOP_ORIG, RUNS_LOOP_VR);
+
+    // `skin.wgsl`: 1-octave noise for `big`/`mid`/`fine`, constant `grain`, noise-free tile crack.
+    const SKIN_LAYERS_ORIG: &str = r#"    let big = layers(at * 0.62 + seed);
+    let mid = layers(at * 2.7 + seed * 1.7);
+    let fine = layers(at * 11.0 + seed);
+    let grain = noise(at * 64.0 + seed);"#;
+
+    const SKIN_LAYERS_VR: &str = r#"    let big = noise(at * 0.62 + seed);
+    let mid = noise(at * 2.7 + seed * 1.7);
+    let fine = noise(at * 11.0 + seed);
+    let grain = 0.5;"#;
+
+    replace_exact(s, SKIN_LAYERS_ORIG, SKIN_LAYERS_VR);
+    replace_exact(
+        s,
+        " + (noise(at * 55.0) - 0.5) * 0.012;",
+        " + (own2 - 0.95) * 0.08;",
+    );
+
+    // `skin.wgsl`: safe early zero-return on clean dry unlit tiles when `a` and `add` are ~0.
+    replace_exact(
+        s,
+        "        let a = max(dirt.a, 0.004);\n        return vec4<f32>((dirt.rgb + add * model.custom[1].rgb * model.custom[0].w * (1.0 - dirt.a)) / a, a);",
+        "        if (dirt.a < 0.006 && dot(add, add) < 1e-6) { return vec4<f32>(0.0); }\n        let a = max(dirt.a, 0.004);\n        return vec4<f32>((dirt.rgb + add * model.custom[1].rgb * model.custom[0].w * (1.0 - dirt.a)) / a, a);",
+    );
+    replace_exact(
+        s,
+        "    a = max(a, 0.004);\n    return vec4<f32>((colour + add * model.custom[1].rgb * model.custom[0].w * (1.0 - 0.75 * a)) / a, a);",
+        "    if (a < 0.006 && dot(add, add) < 1e-6) { return vec4<f32>(0.0); }\n    a = max(a, 0.004);\n    return vec4<f32>((colour + add * model.custom[1].rgb * model.custom[0].w * (1.0 - 0.75 * a)) / a, a);",
+    );
+
+    // `skin.wgsl`: reuse `big`/`mid`/`fine` on walls and decks instead of 8 extra `noise()` calls.
+    const SKIN_WALL_DRIPS_ORIG: &str = r#"        // Drips from the top, thin ones and broad ones.
+        let column = at.x + 0.02 * noise(vec2<f32>(at.x * 3.0, at.y * 2.0));
+        let drips = smoothstep(0.58, 0.88, noise(vec2<f32>(column * 13.0, at.y * 0.30 + seed)))
+            * (0.45 + 0.55 * noise(vec2<f32>(column * 47.0, at.y * 0.8)));
+        let where_ = smoothstep(0.36, 0.66, noise(vec2<f32>(at.x * 0.9, seed)));
+        dirt = coat(dirt, GRIME, drips * where_ * (0.16 + 0.5 * exp(-head / mix(0.5, 2.0, fared.y))) * mix(0.35, 1.7, fared.y));
+        // Lime that has come through the joints and run, on those that were rained down.
+        dirt = coat(dirt, LIME, smoothstep(0.66, 0.90, noise(vec2<f32>(column * 8.0, at.y * 0.22 + 9.0))) * smoothstep(0.55, 0.95, fared.y) * 0.46 * exp(-head / 1.6));
+        if (kind == DADO) {
+            // The green bricks show the lime, not the dirt.
+            let bloom = smoothstep(0.46, 0.80, mid * 0.62 + 0.42 * exp(-foot / 0.38) + 0.16 * noise(vec2<f32>(column * 26.0, at.y * 1.4)));
+            dirt = coat(dirt, LIME * 0.72, bloom * (0.34 + 0.30 * fine));
+            dirt = coat(dirt, MOULD, smoothstep(0.5, 0.95, fine * 0.7 + 0.62 * exp(-foot / 0.16)) * 0.75);
+        }
+        // Mould in the corners and under the ceiling, in spots that run together.
+        let spots = fine * 0.75 + 0.52 * exp(-head / 0.24) + 0.30 * exp(-corner / 0.16) + 0.22 * soaked;
+        dirt = coat(dirt, MOULD, smoothstep(0.62, 1.04, spots + 0.22 * (grain - 0.5) + 0.30 * (fared.z - 0.5)) * 0.74);
+        // The first room has stood under water once, as high as a knee, and kept its line.
+        if (room == 0) {
+            let line = p.y - 0.46 - 0.018 * noise(vec2<f32>(at.x * 2.0, 5.0));
+            dirt = coat(dirt, GRIME * 0.9, smoothstep(0.01, -0.015, line) * 0.30 * (0.5 + mid) + smoothstep(0.03, 0.0, abs(line)) * (0.25 + 0.45 * fine));
+        }
+        // Where the deck was swabbed against it.
+        dirt = coat(dirt, GRIME * 0.8, (0.62 * exp(-foot / 0.055) + 0.24 * exp(-foot / 0.22)) * (0.5 + mid));
+        if (kind == SMALL) {
+            dirt = coat(dirt, ALGAE, smoothstep(0.52, 0.9, mid * 0.8 + 0.5 * exp(-foot / 0.30)) * 0.62);
+            dirt = coat(dirt, LIME * 0.8, smoothstep(0.60, 0.78, noise(vec2<f32>(column * 19.0, at.y * 0.55 + 3.0))) * smoothstep(0.45, 0.7, big) * 0.36);
+        }"#;
+
+    const SKIN_WALL_DRIPS_VR: &str = r#"        let drip_n = noise(vec2<f32>(at.x * 11.0, at.y * 0.28 + seed));
+        let drips = smoothstep(0.58, 0.88, drip_n) * (0.55 + 0.45 * fine);
+        let where_ = smoothstep(0.36, 0.66, big);
+        dirt = coat(dirt, GRIME, drips * where_ * (0.16 + 0.5 * exp(-head / mix(0.5, 2.0, fared.y))) * mix(0.35, 1.7, fared.y));
+        dirt = coat(dirt, LIME, smoothstep(0.68, 0.92, drip_n * 0.7 + mid * 0.35) * smoothstep(0.55, 0.95, fared.y) * 0.46 * exp(-head / 1.6));
+        if (kind == DADO) {
+            let bloom = smoothstep(0.46, 0.80, mid * 0.68 + 0.42 * exp(-foot / 0.38) + 0.12 * fine);
+            dirt = coat(dirt, LIME * 0.72, bloom * (0.34 + 0.30 * fine));
+            dirt = coat(dirt, MOULD, smoothstep(0.5, 0.95, fine * 0.7 + 0.62 * exp(-foot / 0.16)) * 0.75);
+        }
+        let spots = fine * 0.75 + 0.52 * exp(-head / 0.24) + 0.30 * exp(-corner / 0.16) + 0.22 * soaked;
+        dirt = coat(dirt, MOULD, smoothstep(0.62, 1.04, spots + 0.30 * (fared.z - 0.5)) * 0.74);
+        if (room == 0) {
+            let line = p.y - 0.46 - 0.014 * (mid - 0.5);
+            dirt = coat(dirt, GRIME * 0.9, smoothstep(0.01, -0.015, line) * 0.30 * (0.5 + mid) + smoothstep(0.03, 0.0, abs(line)) * (0.25 + 0.45 * fine));
+        }
+        dirt = coat(dirt, GRIME * 0.8, (0.62 * exp(-foot / 0.055) + 0.24 * exp(-foot / 0.22)) * (0.5 + mid));
+        if (kind == SMALL) {
+            dirt = coat(dirt, ALGAE, smoothstep(0.52, 0.9, mid * 0.8 + 0.5 * exp(-foot / 0.30)) * 0.62);
+            dirt = coat(dirt, LIME * 0.8, smoothstep(0.60, 0.78, drip_n) * smoothstep(0.45, 0.7, big) * 0.36);
+        }"#;
+
+    replace_exact(s, SKIN_WALL_DRIPS_ORIG, SKIN_WALL_DRIPS_VR);
+
+    replace_exact(
+        s,
+        "        let dried = layers(at * 0.9 + 40.0);",
+        "        let dried = big * 0.65 + mid * 0.35;",
+    );
+    replace_exact(
+        s,
+        "            let field = 1.0 - d + (layers(p.xz * 1.9 + 8.0) - 0.5) * 1.1 + (fine - 0.5) * 0.12;",
+        "            let field = 1.0 - d + (mid - 0.5) * 1.05 + (fine - 0.5) * 0.12;",
+    );
+    replace_exact(
+        s,
+        "            let w = vec2<f32>(noise(p.xz * 4.0 + t * 0.25), noise(p.xz * 4.0 - t * 0.21 + 4.0)) - 0.5;",
+        "            let w_n = noise(p.xz * 4.0 + t * 0.25) - 0.5;\n            let w = vec2<f32>(w_n, -w_n);",
+    );
+
+    // 5. `broken.wgsl`: direct depth + cavity instead of 11-step parallax + 14-tap AO/shadow.
+    const BROKEN_RAY_ORIG: &str = r#"    let lod = clamp(log2(px / 0.0009), 0.0, 8.0);
+    let slide = view.xy / max(view.z, 0.24);
+    // Into the hole until something is met. Far away a few steps are enough.
+    let steps = select(11, 4, px > 0.005);
+    var z = 0.0;
+    var at = q;
+    var before = 0.0;
+    for (var i = 1; i <= steps; i++) {
+        let next = WELL * f32(i) / f32(steps);
+        let p = q - slide * next;
+        let d = depth_of(p, c, size, lod);
+        if (d <= next) {
+            // Between the last two steps.
+            let a = max(before, 1e-5);
+            let k = clamp(a / (a + next - d), 0.0, 1.0);
+            z = mix(WELL * f32(i - 1) / f32(steps), next, k);
+            at = q - slide * z;
+            break;
+        }
+        before = d - next;
+        z = next;
+        at = p;
+    }"#;
+
+    const BROKEN_RAY_VR: &str = r#"    let _view = view.z;
+    let lod = clamp(log2(px / 0.0009), 0.0, 8.0);
+    let at = q;
+    let z = select(THICK, 0.002, l > 0.0);"#;
+
+    replace_exact(s, BROKEN_RAY_ORIG, BROKEN_RAY_VR);
+
+    const BROKEN_SHADE_ORIG: &str = r#"    // Its slope, how much of the room it sees, and whether something is between it and the sun.
+    let e = max(0.0014, px * 0.7);
+    let d = depth_of(at, c, size, lod);
+    let dx = depth_of(at + vec2<f32>(e, 0.0), c, size, lod) - depth_of(at - vec2<f32>(e, 0.0), c, size, lod);
+    let dy = depth_of(at + vec2<f32>(0.0, e), c, size, lod) - depth_of(at - vec2<f32>(0.0, e), c, size, lod);
+    let n = normalize(vec3<f32>(clamp(vec2<f32>(dx, dy) / (2.0 * e), vec2<f32>(-1.6), vec2<f32>(1.6)), 1.0));
+    var close = 0.0;
+    for (var i = 0; i < 5; i++) {
+        let a = f32(i) * 1.2566 + 0.4;
+        close += max(d - depth_of(at + vec2<f32>(cos(a), sin(a)) * 0.011, c, size, lod + 1.0), 0.0);
+    }
+    out.shade = (1.0 + 0.45 * n.y - 0.16 * abs(n.x)) / (1.0 + close * 38.0) * (1.0 - 0.30 * z / WELL);
+    let rise = sun.xy / max(sun.z, 0.12);
+    var lit = 1.0;
+    for (var i = 1; i <= 4; i++) {
+        let up = d * f32(i) / 4.5;
+        lit = min(lit, smoothstep(-0.0022, 0.0004, depth_of(at + rise * up, c, size, lod) - (d - up)));
+    }
+    out.sun = lit * max(dot(n, sun), 0.0) / max(sun.z, 0.12);"#;
+
+    const BROKEN_SHADE_VR: &str = r#"    let cavity = clamp(-l / 0.03, 0.0, 1.0);
+    out.shade = (0.68 + 0.28 * cavity) * (1.0 - 0.25 * z / WELL);
+    out.sun = (0.50 + 0.50 * cavity) * max(sun.z, 0.0) / max(sun.z, 0.12);"#;
+
+    replace_exact(s, BROKEN_SHADE_ORIG, BROKEN_SHADE_VR);
+
+    // 6. `basin.wgsl`: early-exit `fs_main` in 1988 when `through <= 0.0`, 1-octave `grain`/`big`.
+    const BASIN_LAYERS_ORIG: &str = r#"    let grain = layers(at * 9.0);
+    let mid = layers(at * 2.3 + 3.0);
+    let big = layers(at * 0.7 + 9.0);"#;
+
+    const BASIN_LAYERS_VR: &str = r#"    let grain = noise(at * 9.0);
+    let mid = layers(at * 2.3 + 3.0);
+    let big = noise(at * 0.7 + 9.0);"#;
+
+    replace_exact(s, BASIN_LAYERS_ORIG, BASIN_LAYERS_VR);
+
+    replace_exact(
+        s,
+        "    let reach = sunlit(p, sun);\n    let facing = max(dot(n, sun), 0.0);",
+        "    let facing = max(dot(n, sun), 0.0);\n    var reach = 0.0;\n    if (facing > 0.0) {\n        reach = sunlit(p, sun);\n    }",
+    );
+    replace_exact(
+        s,
+        "        let light = relic_probe_light(p + n * 0.3, n) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+        "        let light = relic_probe_ambient(p + n * 0.3) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+    );
+    replace_exact(
+        s,
+        "    let light = relic_probe_light(p + n * 0.35, n) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+        "    let light = relic_probe_ambient(p + n * 0.35) + vec3<f32>(1.97, 1.86, 1.80) * facing * reach;",
+    );
+
+    const BASIN_MAIN_ORIG: &str = r#"@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let film = laid(in);
+    let p = in.world_pos;
+    let through = water_between(p, model.custom[10].x);
+    if (through <= 0.0) { return film; }
+    // Through the window of the plant room: the swell's light on the tiles, and over it all the water
+    // between, which the pool's surface lays over them for whoever stands above it.
+    let sun = normalize(model.custom[0].xyz);
+    let n = normalize(in.world_normal);
+    let net = max(caustic(p.xz + sun.xz * ((9.0 - p.y) / sun.y), scene.time.x * 0.8, 1.0) - 0.72, 0.0);
+    let around = max(caustic(p.xz * 0.8 + n.xz * p.y * 1.7, scene.time.x * 0.7, 1.0) - 0.75, 0.0);
+    let add = vec3<f32>(0.30, 0.52, 0.45) * (net * max(dot(n, sun), 0.0) * sunlit(p, sun) * 2.2 + around * 0.16);"#;
+
+    const BASIN_MAIN_VR: &str = r#"@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let p = in.world_pos;
+    let through = water_between(p, model.custom[10].x);
+    if (model.custom[9].x < 0.5 && model.custom[10].y <= 0.0 && through <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    let film = laid(in);
+    if (through <= 0.0) { return film; }
+    let sun = normalize(model.custom[0].xyz);
+    let n = normalize(in.world_normal);
+    let net = max(caustic(p.xz + sun.xz * ((9.0 - p.y) / sun.y), scene.time.x * 0.8, 1.0) - 0.72, 0.0);
+    let add = vec3<f32>(0.30, 0.52, 0.45) * (net * (max(dot(n, sun), 0.0) * sunlit(p, sun) * 2.2 + 0.10));"#;
+
+    replace_exact(s, BASIN_MAIN_ORIG, BASIN_MAIN_VR);
+}
+
+fn rewrite_cistern_liquid_and_foam(s: &mut String) {
+    // 1. `cistern/liquid.rs` `FILM_WGSL`: replace 8-cell finite-diff wrinkle + 2-cell grain with
+    // analytic 2-sin ripple slope + 1-cell grain.
+    const FILM_WRINKLE_ORIG: &str = r#"    if (!loose) {
+        let e = 0.10;
+        let slope = vec2<f32>(wrinkle(q + vec2<f32>(e, 0.0)) - wrinkle(q - vec2<f32>(e, 0.0)),
+            wrinkle(q + vec2<f32>(0.0, e)) - wrinkle(q - vec2<f32>(0.0, e))) / (2.0 * e);
+        let t = normalize(cross(n, vec3<f32>(0.03, 1.0, 0.02)));
+        n = normalize(n - (t * slope.x + cross(n, t) * slope.y) * 0.42);
+        rough = clamp(length(slope) * 0.5, 0.0, 1.0);
+        grain = cell(q * vec2<f32>(9.0, 3.0)) * 0.55 + cell(q * vec2<f32>(23.0, 9.0)) * 0.45;
+    }"#;
+
+    const FILM_WRINKLE_VR: &str = r#"    if (!loose) {
+        let slope = vec2<f32>(sin(q.x * 5.2 + q.y * 0.8), cos(q.y * 1.9 - q.x * 2.1)) * 0.55;
+        let t = normalize(cross(n, vec3<f32>(0.03, 1.0, 0.02)));
+        n = normalize(n - (t * slope.x + cross(n, t) * slope.y) * 0.28);
+        rough = 0.35;
+        grain = cell(q * vec2<f32>(11.0, 3.5));
+    }"#;
+
+    replace_exact(s, FILM_WRINKLE_ORIG, FILM_WRINKLE_VR);
+
+    // 2. `cistern/foam.rs` `FOAM_WGSL`: replace 2 × 9-cell Voronoi × 4-lamp `pow` bubble loops.
+    const FOAM_ORIG: &str = r#"fn foam(q: vec2<f32>, seed: f32, p: vec3<f32>, see: vec3<f32>) -> vec4<f32> {
+    let full = much(q);
+    if (full < 0.004) { return vec4<f32>(0.0); }
+    let pixel = length(fwidth(q));
+    let n = vec3<f32>(0.0, -1.0, 0.0);
+    // Froth: clots with ragged edges, and in them grains that catch the light or do not.
+    let clots = cell(q * 24.0 + seed * 31.0) * 0.45 + cell(q * 53.0 - seed * 17.0) * 0.33 + cell(q * 118.0 + seed * 7.0) * 0.22;
+    let fine = cell(q * 170.0 + seed * 40.0) * 0.5 + cell(q * 330.0 - seed * 23.0) * 0.5;
+    let grain = mix(fine, 0.5, smoothstep(0.002, 0.007, pixel));
+    let over = full * 1.15 + (clots - 0.5) * 1.5 - 0.62;
+    let thick = smoothstep(0.0, 0.10 + 6.0 * pixel, over);
+    let heap = clamp(over * 1.6, 0.0, 1.0);
+    var sum = vec4<f32>(white(p, n) * (0.35 + 0.75 * grain + 0.45 * heap), thick * (0.55 + 0.40 * heap));
+    var small = bubbles(q, 0.019, seed, p, see);
+    small.a *= (1.0 - smoothstep(0.004, 0.012, pixel)) * (1.0 - 0.6 * thick);
+    sum = over_it(sum, small);
+    var big = bubbles(q + 0.31, 0.047, seed + 0.37, p, see);
+    big.a *= 1.0 - smoothstep(0.009, 0.028, pixel);
+    return over_it(sum, big);
+}"#;
+
+    const FOAM_VR: &str = r#"fn foam(q: vec2<f32>, seed: f32, p: vec3<f32>, see: vec3<f32>) -> vec4<f32> {
+    let _see = see.y;
+    let full = much(q);
+    if (full < 0.008) { return vec4<f32>(0.0); }
+    let pixel = length(fwidth(q));
+    let n = vec3<f32>(0.0, -1.0, 0.0);
+    let clots = cell(q * 26.0 + seed * 31.0) * 0.65 + cell(q * 71.0 - seed * 17.0) * 0.35;
+    let over = full * 1.15 + (clots - 0.5) * 1.5 - 0.58;
+    let thick = smoothstep(0.0, 0.10 + 6.0 * pixel, over);
+    if (thick <= 0.004) { return vec4<f32>(0.0); }
+    let heap = clamp(over * 1.6, 0.0, 1.0);
+    return vec4<f32>(white(p, n) * (0.55 + 0.55 * clots + 0.40 * heap), thick * (0.60 + 0.35 * heap));
+}"#;
+
+    replace_exact(s, FOAM_ORIG, FOAM_VR);
+}
+
+fn replace_exact(s: &mut String, needle: &str, replacement: &str) {
+    if s.contains(needle) {
+        *s = s.replace(needle, replacement);
+    }
+}

@@ -75,6 +75,11 @@ impl PuzzleDef {
         self.steps.len().min(MAX_STEPS)
     }
 
+    /// Whether there is nothing to do: the exit is open from the start.
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+
     /// Bit mask with every step set.
     fn full(&self) -> u8 {
         ((1u16 << self.len()) - 1) as u8

@@ -18,12 +18,12 @@ use super::join::{self, Approach, Placement};
 use super::rail::{Gaze, Rail};
 use super::{Bore, Link, LinkDef, tram};
 use crate::world::LoadedZone;
-use crate::zone::{BuildCtx, BuildResult, Door, Gate};
+use crate::zone::{BuildCtx, BuildResult, Door, Gate, Zone};
 
 use gates::{way_in, way_out};
 use lining::same_path;
 pub use lining::{Lining, Opening, contested};
-use tubes::{line_link, line_zone, lined};
+use tubes::{Lined, line_link, line_zone, lined};
 
 /// How far the rail runs on past the lip of the last tube, in metres. The ride ends at the
 /// lip; the rest only keeps the rider looking ahead rather than down at the end of the rail.
@@ -105,13 +105,307 @@ impl Ends {
     };
 }
 
-/// One end of a slide, built into its zone and its link.
-struct Built {
-    /// The approach at the first mouth, which the rail is laid along.
-    way: Approach,
-    mouths: Vec<Mouth>,
-    link_screens: Vec<(NodeId, f32)>,
-    link_lining: Vec<NodeId>,
+/// Where a zone's rides join it, read off the zone once: all that laying a link's own end of
+/// the tube needs to know of the rooms, so that it can be done where the rooms are not at hand
+/// (on the streaming worker, while the rooms are in play).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gates {
+    /// The zone's registry name.
+    pub name: &'static str,
+    /// How the ride leaving by each way out joins the zone, in the order of `Zone::exits`.
+    pub ways_out: Vec<Option<Gate>>,
+    /// How the ride that arrives joins the zone.
+    pub way_in: Gate,
+}
+
+impl Gates {
+    /// The gates of `zone`, called `name`.
+    pub fn of(name: &'static str, zone: &Zone) -> Self {
+        Self {
+            name,
+            ways_out: (0..zone.exits.len())
+                .map(|exit| way_out(name, zone, exit))
+                .collect(),
+            way_in: way_in(name, zone),
+        }
+    }
+}
+
+/// A link's own side of its joins, laid by [`lay`]: what [`join_laid`] completes in the rooms.
+pub enum Laid {
+    /// A slide, with what was laid at each end whose room's gates were known.
+    Slide {
+        /// The end in the zone the ride leaves.
+        out: Option<Box<LaidEnd>>,
+        /// The end in the zone the ride arrives in.
+        into: Option<Box<LaidEnd>>,
+    },
+    /// The tram: its doors are hung when it is joined.
+    Tram,
+}
+
+/// One end of a slide as laid into its link: the approach at every mouth it serves, and the
+/// tube end without the zone's side of it.
+pub struct LaidEnd {
+    ways: Vec<(usize, Approach)>,
+    end: TubeEnd,
+    /// The end complete with the zone's side, when [`join_into`] built it ahead of the game.
+    done: Option<End>,
+}
+
+impl Laid {
+    /// Whether [`join_into`] has built the arriving zone's side already.
+    pub fn joined_into(&self) -> bool {
+        matches!(self, Self::Slide { into: Some(end), .. } if end.done.is_some())
+    }
+
+    /// Forgets what [`join_into`] built, for a zone that is no longer the one it was built into:
+    /// [`join_laid`] then builds it again in the zone at hand.
+    pub fn forget_join_into(&mut self) {
+        if let Self::Slide {
+            into: Some(end), ..
+        } = self
+        {
+            end.done = None;
+        }
+    }
+}
+
+/// Builds the arriving zone's side of slide `index`'s join into `zone`, laid in `laid`, while the
+/// zone is still at hand on its own (on the streaming worker, before the game has it); `linings`
+/// receives its lining. [`join_laid`] then completes the join with it.
+pub fn join_into(
+    ctx: &mut BuildCtx<'_>,
+    linings: &mut Vec<Lining>,
+    index: usize,
+    bore: &Bore,
+    laid: &mut Laid,
+    zone: &mut LoadedZone,
+) -> BuildResult<()> {
+    let Laid::Slide {
+        into: Some(end), ..
+    } = laid
+    else {
+        return Ok(());
+    };
+    let Some((_, way)) = end.ways.first() else {
+        return Ok(());
+    };
+    let to = super::LINKS[index].to;
+    let what = format!("{} way in", zone.name);
+    let style = lined(bore, way, false);
+    let room = &mut zone.zone;
+    let lining = line_zone(
+        ctx,
+        linings,
+        index,
+        (to, Opening::In),
+        &what,
+        room,
+        way,
+        &style,
+        bore.colors.1,
+    )?;
+    let mouths = vec![linings[lining].mouth(way.place)];
+    end.done = Some(with_mouths(end.end.clone(), mouths));
+    Ok(())
+}
+
+/// `end` with the zone's `mouths`, their screens moved from the start of the approach to where
+/// it starts along the rail.
+fn with_mouths(end: TubeEnd, mouths: Vec<Mouth>) -> End {
+    let start = end.span.0;
+    let mouths = (mouths.into_iter())
+        .map(|mouth| Mouth {
+            screens: (mouth.screens.iter())
+                .map(|&(node, at)| (node, start + at))
+                .collect(),
+            ..mouth
+        })
+        .collect();
+    End::Tube(TubeEnd { mouths, ..end })
+}
+
+/// Lays link `link`'s own side of its joins to the zones whose `from` and `to` gates are given:
+/// the hidden bends and sleeves in the link's scene, and its rail from mouth to lip. Touches no
+/// zone. [`join_laid`] then builds the zones' side.
+pub fn lay(
+    ctx: &mut BuildCtx<'_>,
+    link: &mut Link,
+    from: Option<&Gates>,
+    to: Option<&Gates>,
+) -> BuildResult<Laid> {
+    let Some(bore) = link.bore else {
+        return Ok(Laid::Tram);
+    };
+    let course = link.rail.clone();
+    let length = course.length();
+    let section = bore.style.section_len;
+    // The course's first and last metres, inside its steel sleeves.
+    let sleeve = |from: f32| -> Vec<Vec3> {
+        (0..=22)
+            .map(|i| course.position(from + SLEEVE * i as f32 / 22.0))
+            .collect()
+    };
+
+    // The ride can be taken from every way out of the zone, all of them the same tube.
+    let mut out: Option<(Vec<(usize, Approach)>, Lined)> = None;
+    if let Some(gates) = from {
+        let name = gates.name;
+        for (exit, gate) in gates.ways_out.iter().enumerate() {
+            let Some(Gate::Chute(chute)) = gate else {
+                continue;
+            };
+            let way = join::leave(chute, course.position(0.0), course.tangent(0.0), section);
+            if let Some((ways, _)) = &mut out {
+                // There is one rail, so every mouth must be the first one moved and turned.
+                let laid = |way: &Approach| -> Vec<Vec3> {
+                    let home = way.place.inverse();
+                    way.path.iter().map(|p| home.point(*p)).collect()
+                };
+                if !same_path(&laid(&ways[0].1), &laid(&way)) {
+                    return Err(format!(
+                        "zone '{name}': way out {exit} is not the same tube as its first way out"
+                    )
+                    .into());
+                }
+                ways.push((exit, way));
+                continue;
+            }
+            let what = format!("{name} way out {exit}");
+            let style = lined(&bore, &way, true);
+            let lined = line_link(
+                ctx,
+                &what,
+                &mut link.scene,
+                &way,
+                true,
+                bore.style.radius,
+                &style,
+                bore.colors.0,
+                &sleeve(0.0),
+            )?;
+            out = Some((vec![(exit, way)], lined));
+        }
+    }
+    let mut into: Option<(Approach, Lined)> = None;
+    if let Some(Gates {
+        name,
+        way_in: Gate::Chute(chute),
+        ..
+    }) = to
+    {
+        let way = join::arrive(
+            chute,
+            course.position(length),
+            course.tangent(length),
+            section,
+        );
+        let what = format!("{name} way in");
+        let style = lined(&bore, &way, false);
+        let lined = line_link(
+            ctx,
+            &what,
+            &mut link.scene,
+            &way,
+            false,
+            bore.style.radius,
+            &style,
+            bore.colors.1,
+            &sleeve(length - SLEEVE),
+        )?;
+        into = Some((way, lined));
+    }
+
+    // One rail from the mouth in the first room to the lip in the second, in hill space.
+    let mut points: Vec<Vec3> = Vec::new();
+    let mut push = |p: Vec3| {
+        if points.last().is_none_or(|last| (p - *last).length() > 0.08) {
+            points.push(p);
+        }
+    };
+    let mut lead = 0.0;
+    if let Some((ways, _)) = &out {
+        let way = &ways[0].1;
+        let home = way.place.inverse();
+        way.path.iter().for_each(|p| push(home.point(*p)));
+        lead = way.length();
+    }
+    course.points().iter().for_each(|p| push(*p));
+    if let Some((way, _)) = &into {
+        let home = way.place.inverse();
+        way.path.iter().for_each(|p| push(home.point(*p)));
+        let n = points.len();
+        let on = (points[n - 1] - points[n - 2]).normalize_or(Vec3::Z);
+        let lip = points[n - 1];
+        for k in 1..=4 {
+            points.push(lip + on * (RUN_ON * k as f32 / 4.0));
+        }
+    }
+    let rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
+    let total = rail.length();
+    let tail = into.as_ref().map_or(0.0, |(way, _)| way.length() + RUN_ON);
+    // The course keeps its place between the two approaches, whatever resampling did.
+    let course_len = total - lead - tail;
+    let at = |metres: f32| (lead + metres / length * course_len) / total;
+    let gaze: Vec<Gaze> = bore
+        .gaze
+        .iter()
+        .map(|(s, yaw, pitch)| Gaze {
+            at: at(*s),
+            yaw: *yaw,
+            pitch: *pitch,
+        })
+        .collect();
+    link.ride = link.ride.with_gaze(&gaze);
+    for mark in &mut link.marks {
+        mark.at = at(mark.at * length);
+    }
+    link.rail = rail;
+
+    let radius = bore.style.radius;
+    // Only the rides under the hill have windows to look back or ahead through, and one of
+    // them gives these lengths an outside of their own.
+    let hidden = bore.style.lamps && !join::has_outside(&link.scene);
+    let finish = |way: &Approach, (link_screens, link_lining): Lined, start: f32, leaving: bool| {
+        let span = (start, start + way.length());
+        let seen = match (hidden, leaving) {
+            (false, _) => (f32::MIN, f32::MAX),
+            (true, true) => (
+                f32::MIN,
+                span.1 + SLEEVE + sight(&link.rail, span.1, 1.0, radius),
+            ),
+            (true, false) => (
+                span.0 - SLEEVE - sight(&link.rail, span.0, -1.0, radius),
+                f32::MAX,
+            ),
+        };
+        TubeEnd {
+            span,
+            swap: start + way.swap,
+            mouths: Vec::new(),
+            link_screens: (link_screens.into_iter())
+                .map(|(node, at)| (node, start + at))
+                .collect(),
+            link_lining: (link_lining, seen),
+        }
+    };
+    Ok(Laid::Slide {
+        out: out.map(|(ways, lined)| {
+            Box::new(LaidEnd {
+                end: finish(&ways[0].1, lined, 0.0, true),
+                ways,
+                done: None,
+            })
+        }),
+        into: into.map(|(way, lined)| {
+            Box::new(LaidEnd {
+                end: finish(&way, lined, lead + course_len, false),
+                ways: vec![(0, way)],
+                done: None,
+            })
+        }),
+    })
 }
 
 /// From how far along a tube of `radius` laid along `rail` its place `end` can be seen, for someone
@@ -133,73 +427,30 @@ fn sight(rail: &Rail, end: f32, way: f32, radius: f32) -> f32 {
     (steps + 2) as f32 * STEP
 }
 
-/// Joins slide `index` to the zones at its ends.
+/// Builds the zones' side of the ends of slide `index` laid in `laid`: the lining of every mouth
+/// in the zone it leaves and of the opening in the zone it arrives in, where they are loaded.
 fn join_slide(
     ctx: &mut BuildCtx<'_>,
     linings: &mut Vec<Lining>,
     index: usize,
     def: &LinkDef,
-    link: &mut Link,
     bore: &Bore,
+    (out, into): (Option<Box<LaidEnd>>, Option<Box<LaidEnd>>),
     zones: &mut [Option<LoadedZone>],
 ) -> BuildResult<Ends> {
-    let course = link.rail.clone();
-    let length = course.length();
-    let section = bore.style.section_len;
-    // The course's first and last metres, inside its steel sleeves.
-    let sleeve = |from: f32| -> Vec<Vec3> {
-        (0..=22)
-            .map(|i| course.position(from + SLEEVE * i as f32 / 22.0))
-            .collect()
-    };
-
-    let mut out: Option<Built> = None;
-    if let Some(LoadedZone { name, zone, .. }) = zones.get_mut(def.from).and_then(Option::as_mut) {
-        // The ride can be taken from every way out of the zone.
+    let mut ends = Ends::OPEN;
+    if let (Some(laid), Some(LoadedZone { name, zone, .. })) =
+        (out, zones.get_mut(def.from).and_then(Option::as_mut))
+    {
         let before = linings.len();
         let mut lined_by: Vec<(usize, Placement)> = Vec::new();
-        for exit in 0..zone.exits.len() {
-            let Some(Gate::Chute(chute)) = way_out(name, zone, exit) else {
-                continue;
-            };
-            let way = join::leave(&chute, course.position(0.0), course.tangent(0.0), section);
+        for (exit, way) in &laid.ways {
             let what = format!("{name} way out {exit}");
-            let style = lined(bore, &way, true);
-            let at = (def.from, Opening::Out(exit));
+            let style = lined(bore, way, true);
+            let at = (def.from, Opening::Out(*exit));
             let color = bore.colors.0;
-            let lining = line_zone(ctx, linings, index, at, &what, zone, &way, &style, color)?;
+            let lining = line_zone(ctx, linings, index, at, &what, zone, way, &style, color)?;
             lined_by.push((lining, way.place));
-            if let Some(first) = &out {
-                // There is one rail, so every mouth must be the first one moved and turned.
-                let laid = |way: &Approach| -> Vec<Vec3> {
-                    let home = way.place.inverse();
-                    way.path.iter().map(|p| home.point(*p)).collect()
-                };
-                if !same_path(&laid(&first.way), &laid(&way)) {
-                    return Err(format!(
-                        "zone '{name}': way out {exit} is not the same tube as its first way out"
-                    )
-                    .into());
-                }
-                continue;
-            }
-            let (link_screens, link_lining) = line_link(
-                ctx,
-                &what,
-                &mut link.scene,
-                &way,
-                true,
-                bore.style.radius,
-                &style,
-                color,
-                &sleeve(0.0),
-            )?;
-            out = Some(Built {
-                way,
-                mouths: Vec::new(),
-                link_screens,
-                link_lining,
-            });
         }
         // What has just been built stands in its neighbours' way, and they in its.
         for one in before..linings.len() {
@@ -210,142 +461,41 @@ fn join_slide(
                 }
             }
         }
-        if let Some(out) = &mut out {
-            out.mouths = lined_by
-                .into_iter()
-                .map(|(lining, place)| linings[lining].mouth(place))
-                .collect();
-        }
+        let mouths = (lined_by.into_iter())
+            .map(|(lining, place)| linings[lining].mouth(place))
+            .collect();
+        ends.out = with_mouths(laid.end, mouths);
     }
-    let mut into = None;
-    if let Some(LoadedZone { name, zone, .. }) = zones.get_mut(def.to).and_then(Option::as_mut)
-        && let Gate::Chute(chute) = way_in(name, zone)
+    let into = match into {
+        // Built ahead into the very zone that is loaded there now.
+        Some(laid) if laid.done.is_some() && zones.get(def.to).is_some_and(Option::is_some) => {
+            ends.into = laid.done.unwrap_or(End::Open);
+            None
+        }
+        other => other,
+    };
+    if let (Some(laid), Some(LoadedZone { name, zone, .. })) =
+        (into, zones.get_mut(def.to).and_then(Option::as_mut))
+        && let Some((_, way)) = laid.ways.first()
     {
-        let way = join::arrive(
-            &chute,
-            course.position(length),
-            course.tangent(length),
-            section,
-        );
         let what = format!("{name} way in");
-        let style = lined(bore, &way, false);
-        let color = bore.colors.1;
+        let style = lined(bore, way, false);
+        let at = (def.to, Opening::In);
         let lining = line_zone(
             ctx,
             linings,
             index,
-            (def.to, Opening::In),
+            at,
             &what,
             zone,
-            &way,
-            &style,
-            color,
-        )?;
-        let (link_screens, link_lining) = line_link(
-            ctx,
-            &what,
-            &mut link.scene,
-            &way,
-            false,
-            bore.style.radius,
-            &style,
-            color,
-            &sleeve(length - SLEEVE),
-        )?;
-        into = Some(Built {
-            mouths: vec![linings[lining].mouth(way.place)],
             way,
-            link_screens,
-            link_lining,
-        });
+            &style,
+            bore.colors.1,
+        )?;
+        let mouths = vec![linings[lining].mouth(way.place)];
+        ends.into = with_mouths(laid.end, mouths);
     }
-
-    // One rail from the mouth in the first room to the lip in the second, in hill space.
-    let mut points: Vec<Vec3> = Vec::new();
-    let mut push = |p: Vec3| {
-        if points.last().is_none_or(|last| (p - *last).length() > 0.08) {
-            points.push(p);
-        }
-    };
-    let mut lead = 0.0;
-    if let Some(built) = &out {
-        let home = built.way.place.inverse();
-        built.way.path.iter().for_each(|p| push(home.point(*p)));
-        lead = built.way.length();
-    }
-    course.points().iter().for_each(|p| push(*p));
-    if let Some(built) = &into {
-        let home = built.way.place.inverse();
-        built.way.path.iter().for_each(|p| push(home.point(*p)));
-        let n = points.len();
-        let on = (points[n - 1] - points[n - 2]).normalize_or(Vec3::Z);
-        let lip = points[n - 1];
-        for k in 1..=4 {
-            points.push(lip + on * (RUN_ON * k as f32 / 4.0));
-        }
-    }
-    let rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
-    let total = rail.length();
-    let tail = into.as_ref().map_or(0.0, |b| b.way.length() + RUN_ON);
-    // The course keeps its place between the two approaches, whatever resampling did.
-    let course_len = total - lead - tail;
-    let at = |metres: f32| (lead + metres / length * course_len) / total;
-    let gaze: Vec<Gaze> = bore
-        .gaze
-        .iter()
-        .map(|(s, yaw, pitch)| Gaze {
-            at: at(*s),
-            yaw: *yaw,
-            pitch: *pitch,
-        })
-        .collect();
-    link.ride = link.ride.with_gaze(&gaze);
-    for mark in &mut link.marks {
-        mark.at = at(mark.at * length);
-    }
-    link.rail = rail;
-
-    let radius = bore.style.radius;
-    let finish = |built: Built, start: f32, leaving: bool| {
-        let span = (start, start + built.way.length());
-        // Only the rides under the hill have windows to look back or ahead through, and one of
-        // them gives these lengths an outside of their own.
-        let hidden = bore.style.lamps && !join::has_outside(&link.scene);
-        let seen = match (hidden, leaving) {
-            (false, _) => (f32::MIN, f32::MAX),
-            (true, true) => (
-                f32::MIN,
-                span.1 + SLEEVE + sight(&link.rail, span.1, 1.0, radius),
-            ),
-            (true, false) => (
-                span.0 - SLEEVE - sight(&link.rail, span.0, -1.0, radius),
-                f32::MAX,
-            ),
-        };
-        let along = |list: Vec<(NodeId, f32)>| -> Vec<(NodeId, f32)> {
-            list.into_iter()
-                .map(|(node, at)| (node, start + at))
-                .collect()
-        };
-        End::Tube(TubeEnd {
-            span,
-            swap: start + built.way.swap,
-            mouths: built
-                .mouths
-                .into_iter()
-                .map(|mouth| Mouth {
-                    screens: along(mouth.screens),
-                    ..mouth
-                })
-                .collect(),
-            link_screens: along(built.link_screens),
-            link_lining: (built.link_lining, seen),
-        })
-    };
-    Ok(Ends {
-        out: out.map_or(End::Open, |b| finish(b, 0.0, true)),
-        into: into.map_or(End::Open, |b| finish(b, lead + course_len, false)),
-    })
+    Ok(ends)
 }
 
 /// Joins the tram to the zones at its ends: one door in the car, and its twin in each zone.
@@ -398,9 +548,30 @@ pub fn join(
     link: &mut Link,
     zones: &mut [Option<LoadedZone>],
 ) -> BuildResult<Ends> {
-    match link.bore {
-        Some(bore) => join_slide(ctx, linings, index, def, link, &bore, zones),
-        None => join_tram(ctx, def, link, zones),
+    let gates = |z: usize| {
+        (zones.get(z).and_then(Option::as_ref)).map(|loaded| Gates::of(loaded.name, &loaded.zone))
+    };
+    let (from, to) = (gates(def.from), gates(def.to));
+    let laid = lay(ctx, link, from.as_ref(), to.as_ref())?;
+    join_laid(ctx, linings, index, def, link, laid, zones)
+}
+
+/// Completes the joins of link `index` laid by [`lay`] in the zones at its ends that are loaded.
+pub fn join_laid(
+    ctx: &mut BuildCtx<'_>,
+    linings: &mut Vec<Lining>,
+    index: usize,
+    def: &LinkDef,
+    link: &mut Link,
+    laid: Laid,
+    zones: &mut [Option<LoadedZone>],
+) -> BuildResult<Ends> {
+    match (laid, link.bore) {
+        (Laid::Slide { out, into }, Some(bore)) => {
+            join_slide(ctx, linings, index, def, &bore, (out, into), zones)
+        }
+        (Laid::Slide { .. }, None) => Ok(Ends::OPEN),
+        (Laid::Tram, _) => join_tram(ctx, def, link, zones),
     }
 }
 

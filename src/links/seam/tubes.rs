@@ -161,7 +161,9 @@ pub(super) fn line_zone(
         .iter()
         .position(|l| l.serves(at, &way.path, style, color))
     {
-        linings[index].links.push(link);
+        if !linings[index].links.contains(&link) {
+            linings[index].links.push(link);
+        }
         return Ok(index);
     }
     let moving = room.gameplay.moving();

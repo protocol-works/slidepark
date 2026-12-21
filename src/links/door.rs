@@ -75,6 +75,29 @@ pub fn add_leaf(
     parent: Option<NodeId>,
     door: &Door,
 ) -> BuildResult<Leaf> {
+    let rotation = Quat::from_rotation_y(door.through.x.atan2(door.through.z));
+    let slide = rotation * Vec3::X * (SIZE.x + 0.04);
+    let existing = parent.is_none().then(|| {
+        scene
+            .graph()
+            .iter()
+            .find(|(_, n)| {
+                n.parent.is_none()
+                    && n.name == "door-leaf"
+                    && n.transform.position.distance_squared(door.sill) < 1e-4
+            })
+            .map(|(id, _)| id)
+    }).flatten();
+    if let Some(existing) = existing {
+        let leaf = Leaf {
+            node: existing,
+            sill: door.sill,
+            rotation,
+            slide,
+        };
+        leaf.set(scene, 0.0);
+        return Ok(leaf);
+    }
     let wood = ctx
         .assets
         .texture("links/tram_varnish_albedo.jpg", TexKind::Color)?;
@@ -86,7 +109,6 @@ pub fn add_leaf(
             .with_uniform(0, [gain, gain * 0.93, gain * 0.84, 0.9])
             .with_texture(0, wood)
     };
-    let rotation = Quat::from_rotation_y(door.through.x.atan2(door.through.z));
     let transform = Transform::from_translation(door.sill).with_rotation(rotation);
     let group = match parent {
         Some(parent) => scene.add_group_to(parent, "door-leaf", transform),
@@ -123,6 +145,6 @@ pub fn add_leaf(
         node: group,
         sill: door.sill,
         rotation,
-        slide: rotation * Vec3::X * (SIZE.x + 0.04),
+        slide,
     })
 }

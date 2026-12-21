@@ -8,9 +8,7 @@ mod mouth;
 mod shaders;
 mod shudder;
 
-use std::cell::RefCell;
 use std::f32::consts::{FRAC_PI_2, TAU};
-use std::rc::Rc;
 
 use relic::prelude::*;
 
@@ -77,7 +75,7 @@ pub struct Flow {
 }
 
 /// Made by the puzzle, after the animation that moves it.
-pub type Shared = Rc<RefCell<Option<Flow>>>;
+pub type Shared = crate::shared::Shared<Option<Flow>>;
 
 /// When the water gets to `x` along the run.
 pub fn reaches(x: f32) -> f32 {

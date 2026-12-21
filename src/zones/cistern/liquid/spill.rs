@@ -84,7 +84,7 @@ impl Rope {
 
 /// Makes the film. Its origin is the bucket's trunnions, and the lip it goes over is on the side
 /// of `X`; it goes `rise` up.
-pub(in super::super) fn film(rise: f32) -> Rc<[Geometry]> {
+pub(in super::super) fn film(rise: f32) -> Arc<[Geometry]> {
     let ropes: Vec<Rope> = (0..ROPES).map(Rope::new).collect();
     let low = Vec3::new(-0.12, -0.16, -0.86);
     let mut tank = Tank::new(

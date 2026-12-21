@@ -2,9 +2,8 @@
 //! Nothing today says which goes where; through the goggles the run is finished, and every length
 //! of it has its colour and its name. Then the valve, and the water runs gap by gap to the slide.
 
-use std::cell::RefCell;
 use std::f32::consts::TAU;
-use std::rc::Rc;
+use crate::shared::Shared;
 
 use relic::prelude::*;
 
@@ -17,7 +16,7 @@ use super::{
     BACK_X, FRONT_X, Mats, WALL_X, WALL_Z, air, corner, deck, ground, kit, lamps, passage, route,
     stock, then, tins, toys, water,
 };
-use crate::interact::bearer::{Bearer, Carrier};
+use crate::interact::bearer::{Bearer, Carrier, carried_by};
 use crate::interact::kit::{Parts, find};
 use crate::interact::spec::{
     Effect, EffectKind, Fixture, Gameplay, Item, Nature, Pose3, Socket, Trigger,
@@ -74,7 +73,7 @@ pub struct Props {
     /// What floats down the river of 1988.
     pub afloat: then::Afloat,
     /// How the whale swims, and her bones.
-    pub swimmer: Rc<RefCell<Swimmer>>,
+    pub swimmer: Shared<Swimmer>,
     pub skeleton: Skeleton,
 }
 
@@ -338,7 +337,7 @@ pub fn build(scene: &mut Scene, props: &Props) -> Gameplay {
             item: CARRIED,
             calls: toys::CALLS.to_vec(),
             passing: "She does not stop for you",
-            by: props.swimmer.clone(),
+            by: carried_by(&props.swimmer),
         }],
         solve: route::solve(),
         ..Gameplay::default()

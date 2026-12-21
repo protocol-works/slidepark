@@ -24,6 +24,8 @@
 pub mod detail;
 pub mod normal;
 pub mod shrink;
+#[cfg(all(feature = "streaming", not(target_arch = "wasm32")))]
+mod streaming;
 pub mod uv;
 
 use std::collections::HashMap;
@@ -38,8 +40,9 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// Anisotropic filtering ratio given to every loaded texture.
 const ANISOTROPY: u8 = 8;
-/// File extensions tried, in order.
-const EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+/// File extensions tried, in order. Pre-compressed `.ktx2` (e.g. ASTC for Quest 3) wins when
+/// packed alongside source images.
+const EXTENSIONS: [&str; 5] = ["ktx2", "jpg", "jpeg", "png", "webp"];
 
 /// How a texture's bytes are interpreted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,6 +66,10 @@ pub struct Assets {
     grains: HashMap<Grain, Texture2D>,
     /// Most texels a texture keeps (on a phone or tablet); `None` keeps every texture whole.
     max_texels: Option<u32>,
+    /// Optional tighter texel budget for data maps (normal, roughness, AO, height).
+    data_max_texels: Option<u32>,
+    /// Anisotropic filtering ratio applied to loaded textures (`1..=16`).
+    anisotropy: u8,
 }
 
 impl Assets {
@@ -85,6 +92,8 @@ impl Assets {
             relief: HashMap::new(),
             grains: HashMap::new(),
             max_texels: None,
+            data_max_texels: None,
+            anisotropy: ANISOTROPY,
         }
     }
 
@@ -92,6 +101,19 @@ impl Assets {
     /// allows maps other than colour less); `None` keeps them whole.
     pub fn with_max_texels(mut self, max_texels: Option<u32>) -> Self {
         self.max_texels = max_texels;
+        self
+    }
+
+    /// Optional tighter texel budget for non-color data maps (`_normal`, `_roughness`, `_ao`,
+    /// `_height`); falls back to `max_texels` when `None`.
+    pub fn with_data_max_texels(mut self, data_max_texels: Option<u32>) -> Self {
+        self.data_max_texels = data_max_texels;
+        self
+    }
+
+    /// Anisotropic filtering ratio applied to every loaded texture (clamped to `1..=16`).
+    pub fn with_anisotropy(mut self, anisotropy: u8) -> Self {
+        self.anisotropy = anisotropy.clamp(1, 16);
         self
     }
 
@@ -123,20 +145,38 @@ impl Assets {
         if let Some(loaded) = self.textures.get(&(rel.to_owned(), kind)) {
             return Ok(loaded.clone());
         }
-        let bytes = self.files.read(rel).map_err(|e| format!("texture {e}"))?;
-        let texture = decode_image(&bytes)
+        // Prefer a pre-compressed sibling `.ktx2` (e.g. ASTC for Quest 3) when packed alongside
+        // an explicitly named `.png`/`.jpg` asset.
+        let ktx2_path = rel
+            .rsplit_once('.')
+            .filter(|(_, ext)| !ext.eq_ignore_ascii_case("ktx2"))
+            .map(|(stem, _)| format!("{stem}.ktx2"))
+            .filter(|candidate| self.files.exists(candidate));
+        let path = ktx2_path.as_deref().unwrap_or(rel);
+        let bytes = self.files.read(path).map_err(|e| format!("texture {e}"))?;
+        let mut texture = decode_image(&bytes)
             .map_err(|e| {
                 format!(
                     "texture {} could not be decoded: {e}",
-                    self.files.describe(rel)
+                    self.files.describe(path)
                 )
             })?
-            .with_srgb(kind == TexKind::Color)
             .with_wrap(TextureWrap::Repeat)
             .with_filter(TextureFilter::Linear)
-            .with_anisotropy(ANISOTROPY);
-        Ok(match self.max_texels {
-            Some(budget) => shrink::to_budget(texture, shrink::share(budget, kind)),
+            .with_anisotropy(self.anisotropy);
+        if texture.compressed().is_some() {
+            // GPU block-compressed KTX2 carries its own sRGB/linear format and mip chain.
+            return Ok((texture, 0));
+        }
+        texture = texture.with_srgb(kind == TexKind::Color);
+        let budget = match kind {
+            TexKind::Color => self.max_texels,
+            TexKind::Data => self
+                .data_max_texels
+                .or_else(|| self.max_texels.map(|b| shrink::share(b, TexKind::Data))),
+        };
+        Ok(match budget {
+            Some(budget) => shrink::to_budget(texture, budget),
             None => (texture, 0),
         })
     }
@@ -240,9 +280,17 @@ impl Assets {
         let mut material = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.8)
             .with_albedo_map(register(scene, &albedo))
             .with_uv_scale(tile, tile);
+        let mut surface = surface;
         if let Some(normal) = self.normal_for(dir, name, 2.5)? {
             let normal = if surface.wants_height() {
-                self.with_height(dir, name, normal)?
+                if normal.compressed().is_some() {
+                    // Block-compressed KTX2 normal maps have no CPU RGBA8 buffer to pack height
+                    // into, and mobile VR disables parallax relief.
+                    surface = surface.with_relief(0.0);
+                    normal
+                } else {
+                    self.with_height(dir, name, normal)?
+                }
             } else {
                 normal
             };
@@ -272,7 +320,11 @@ impl Assets {
 
     /// The shared `grain` texture, registered with `scene`.
     pub fn grain(&mut self, scene: &mut Scene, grain: Grain) -> TextureId {
-        let texture = self.grains.entry(grain).or_insert_with(|| grain.texture());
+        let aniso = self.anisotropy;
+        let texture = self
+            .grains
+            .entry(grain)
+            .or_insert_with(|| grain.texture().with_anisotropy(aniso));
         register(scene, texture)
     }
 
@@ -484,5 +536,42 @@ mod tests {
             .expect_err("no albedo either");
         assert!(err.to_string().contains("none_albedo"), "{err}");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn ktx2_astc_texture_is_preferred_and_keeps_compressed_payload() {
+        // Minimal valid 4x4 ASTC 4x4 UNORM (vkFormat 157) KTX2 with 1 void-extent block (16 B).
+        let mut ktx2 = Vec::with_capacity(80 + 24 + 16);
+        ktx2.extend_from_slice(&[0xAB, b'K', b'T', b'X', b' ', b'2', b'0', 0xBB, 0x0D, 0x0A, 0x1A, 0x0A]);
+        for word in [157_u32, 1, 4, 4, 0, 0, 1, 1, 0] {
+            ktx2.extend_from_slice(&word.to_le_bytes());
+        }
+        ktx2.extend_from_slice(&[0_u8; 32]); // dfd/kvd/sgd offsets & lengths
+        for qword in [104_u64, 16, 16] {
+            ktx2.extend_from_slice(&qword.to_le_bytes());
+        }
+        // ASTC void-extent constant color block (16 bytes).
+        ktx2.extend_from_slice(&[
+            0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x80, 0x00, 0x80, 0x00, 0xFF,
+            0xFF, 0xFF,
+        ]);
+
+        let files = Files::memory(Default::default());
+        files.insert(
+            "set/norm_normal.ktx2".to_owned(),
+            crate::files::Bytes::from(ktx2),
+        );
+        let mut assets = Assets::with_files(files).with_max_texels(Some(16));
+        let tex = assets
+            .texture("set/norm_normal.png", TexKind::Data)
+            .expect("decodes sibling ktx2");
+        assert_eq!((tex.width(), tex.height()), (4, 4));
+        assert!(!tex.srgb());
+        let compressed = tex.compressed().expect("keeps ASTC compressed levels");
+        assert_eq!(
+            compressed.format(),
+            relic::core::CompressedFormat::astc(4, 4).expect("astc 4x4")
+        );
+        assert_eq!(compressed.level_count(), 1);
     }
 }

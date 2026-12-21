@@ -1,0 +1,109 @@
+# slidepark on Meta Quest
+
+A native OpenXR app for Meta Quest 3 and 3S. It lives in its own workspace outside the main
+crate so the desktop and browser builds never pull in OpenXR or Android dependencies.
+
+```bash
+RELIC_DIR=../relic quest/run.sh zone=observatory   # build, install, start, follow the log
+RELIC_DIR=../relic quest/run.sh --build-only       # build out/quest/slidepark.apk
+ASTC=0 RELIC_DIR=../relic quest/run.sh --build-only # skip ASTC KTX2 transcoding
+```
+
+`RELIC_DIR` points at a Relic checkout with Android/OpenXR support in `relic-xr` and VR rendering
+features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
+
+| File | Purpose |
+|---|---|
+| `src/run.rs` | Android `NativeActivity` lifecycle (`InitWindow` wait), OpenXR loop, streaming & audio loader |
+| `src/hud.rs`, `src/hud/{banner,pins,tracker,canvas}.rs`, `src/menu.rs`, `src/overlays.rs` | Embedded `Inter-SemiBold.ttf` SDF peripheral VR HUD (`-21°`), transient arrival/`1988`/`Farewell` banner, 3D diegetic world-space Exit & Hint pins, and Left-Menu VR Settings Overlay |
+| `src/play.rs`, `src/rig.rs` | Headset and controller mapping to game input; tracked space origin |
+| `src/draw.rs` | Single-pass `VK_KHR_multiview` (`1×/2×/4×` MSAA + `FFR`) and 2-pass stereo drawing, SpaceWarp motion pass |
+| `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
+| `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
+| `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
+| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
+
+Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
+`turn=smooth`), **Left Menu button** toggles the floating VR Settings Overlay (point with the right
+controller laser and pull Right Trigger to switch Preset, `1×/2×/4×` MSAA, Render Scale, Turn/Move
+Mode, Comfort Vignette, Audio Mute, 3D Puzzle Hints, Live Telemetry `Stats`, Zone Jump across all 8
+rooms, or Reset Position), **Left X** toggles 3D diegetic Puzzle Hint markers on foot, either gloved
+hand grabs loose items directly within palm reach (`<= 0.34 m`), locks onto nearby graspable items
+(`<= 2.15 m`, bounded by Slidepark's `2.20 m` eye-reach and line-of-sight puzzle envelope) with
+Grip/Trigger and flicks the wrist back/up to launch them along a gravity parabola
+into the waiting palm, physically locks onto rotary valve wheels/clamps/dials/taps and hinged
+levers/switches within reach to turn or pull them `1:1` (or pokes push-buttons with a fingertip),
+and unhooks the chest-holstered brass flashlight (pull trigger while holding the torch to switch its
+beam), A jumps, and once the Then-and-Now Goggles are found on the second lap, raising either empty
+gloved hand to your temple/brow and clicking Grip/Trigger (or pressing Left Y) switches between
+today and August 1988.
+
+The headset must have developer mode enabled for the signed-in account.
+
+## Settings & VR Presets
+
+Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
+`adb shell setprop debug.slidepark.<name> <value>`):
+
+- `preset=crisp|performance|balanced|fidelity|raw` (default **`crisp`**):
+  - `crisp` *(Default on Quest 3)*: `scale=0.64` (`1076×1126`/eye) + `ffr=high`
+    (`XR_FB_foveation_vulkan`), `msaa=2` (`LAZILY_ALLOCATED` GMEM `2×` Multiview MSAA + non-foliage
+    architectural cutout `alpha_to_coverage`) + single-pass `VK_KHR_multiview`, `refresh=80`,
+    `space_warp=1` (`40→80 Hz` AppSW), `aniso=2`, `lod_bias=-0.20`, Direct AgX tone mapping +
+    `XR_FB_composition_layer_settings` (`QUALITY_SHARPENING` alongside `SpaceWarp`), `SHADER_F16`,
+    `2048²/1024²` streamed ASTC, warm emissive-tinted foliage, sunbeams, dust motes, glossy puddle
+    fallbacks, env-only water, 1-cascade `1024²` hardware-PCF shadows.
+  - `performance` *(Quest 3S & extra headroom)*: `scale=0.65`, `ffr=medium`, `drs=1`, `msaa=1` +
+    single-pass `VK_KHR_multiview`, `refresh=80`, `space_warp=1` (`40→80 Hz` AppSW), `aniso=8`,
+    Direct AgX + `SHADER_F16`, `1024²/512²` ASTC.
+  - `balanced`: `scale=0.75`, `Graded(Low)` HDR composite, `csm=2`, `shadow_atlas=2048`.
+  - `fidelity`: `scale=0.85`, `msaa=4`, keeps detail/translucency/coats.
+  - `raw`: unmodified desktop scene for A/B benchmarking.
+- Individual overrides:
+  `zone=observatory|greenhouse|cinema|depot|hall|whale|cistern|deep-end`, `lap_two=0|1`,
+  `pick=1..5`, `then=0|1`, `scale=`, `msaa=1|2|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
+  `lod_bias=-2..2`, `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
+  `finish=direct|low|balanced|high`, `prepass=0|1`, `mirrors=full|glossy|off`,
+  `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=512|1024|2048|4096`,
+  `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
+  `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
+  `script=0|1`, `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`.
+
+## Zone Streaming & ASTC KTX2 / VR Bake Pipeline
+
+By default in full-park play (`streaming=1`), `ZoneStreamer` (`src/streaming.rs`, feature
+`streaming`) keeps only the reachable `3–4` scene window resident in RAM/VRAM while pre-decoding
+upcoming zone/link textures and shipped lightmaps on a background thread, unlocking `2048²` color
+and `1024²` normal ASTC texture caps.
+
+`quest/run.sh` runs `quest/bake_vr.py` (`cargo run --release -- --bake-vr cache/vr-bake`) followed
+by `quest/transcode_astc.py` after `scripts/web-assets.py` (skip with `ASTC=0`):
+
+- Color / albedo / emissive: **ASTC 6×6 SRGB** (`2048²` cap; `ASTC_2K=0` for `1024²`)
+- Normal maps: **ASTC 4×4 UNORM** (`1024²` cap; `ASTC_2K=0` for `512²`)
+- Data maps (roughness / AO / metallic / mask): **ASTC 6×6 UNORM** (`512²` cap)
+- Pre-baked VR LUTs: `vr/caustic_lut.ktx2` (**ASTC 4×4 UNORM**, `512²` crossing Voronoi + 5-wave
+  Jacobian caustic lattice) and `vr/deep_end_grime.ktx2` (**ASTC 6×6 UNORM**, `1024²` 3-octave
+  `deep-end` grime/lime/mould/drip atlas), falling back cleanly to procedural VR WGSL when absent.
+- Shipped lightmaps (`bake/*`) and CPU-derived maps (`*_height*`, `*_normalgl*`) stay untouched.
+
+GPU texture VRAM drops from ~1.72 GB desktop (~347.5 MB at `512²` RGBA8) to **107.4 MB** (`1024²`/`512²`
+ASTC), and `Assets` (`src/assets.rs`) prefers `.ktx2` automatically when present.
+
+## Quest 3 Performance Summary
+
+Measured on Quest 3 (`Adreno 740`, `still=1 mute=1`, `SHADER_F16` unlocked, Direct AgX,
+`VK_KHR_multiview`, `XR_KHR_visibility_mask`, `XR_FB_space_warp`, `XR_EXT_performance_settings`
+Boost, `1024²/512²` ASTC):
+
+| Zone | Initial baseline (`840×880`, 4× MSAA) | Multiview + AppSW (`1260×1320`, 80 Hz) | 4× MSAA + AppSW (`1092×1144`, 72 Hz) |
+|---|---|---|---|
+| **observatory** | 10.1 fps (17.1 ms CPU, 372 draws) | **40.0/80 Hz locked** (3.6 ms CPU, 148 draws) | **36.0/72 Hz locked** (4.1 ms CPU, 233 draws) |
+| **cinema** | 24.5 fps (7.8 ms CPU, 246 draws) | **38.4/80 Hz** (3.5 ms CPU, 134 draws) | **30.1/72 Hz** (5.0 ms CPU, 238 draws) |
+| **depot** | 17.1 fps (14.3 ms CPU, 414 draws) | **25.3/80 Hz** (4.2 ms CPU, 137 draws) | **23.3/72 Hz** (5.4 ms CPU, 230 draws) |
+| **greenhouse** | 11.3 fps (14.3 ms CPU, 306 draws) | **26.6/80 Hz** (4.0 ms CPU, 121 draws) | **21.4/72 Hz** (4.5 ms CPU, 205 draws) |
+
+Use `preset=crisp` (default) for Quest 3 (`1075×1126`/eye + `FFR High`, `1024²` shadow atlas,
+`40→80 Hz` AppSW), or `preset=performance` for Dynamic Resolution Scaling (`drs=1`, `FFR Medium`)
+and Quest 3S (`40→80 Hz` AppSW). Both keep `1024²/512²` ASTC textures, `SHADER_F16`, and
+in-shader Direct AgX tone mapping.

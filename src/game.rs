@@ -19,6 +19,7 @@ mod step;
 #[cfg(test)]
 mod story_tests;
 mod view;
+mod vr;
 
 pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
@@ -142,6 +143,19 @@ pub enum Stage {
     Link(usize),
 }
 
+/// External pose and state for the zone's flashlight spot light (used by VR hand/toolbelt torch).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlashlightOverride {
+    /// World-space muzzle position.
+    pub position: Vec3,
+    /// Unit world-space beam direction.
+    pub direction: Vec3,
+    /// Whether the beam is switched on.
+    pub on: bool,
+    /// Whether the flashlight spot casts dynamic shadows (`false` on mobile VR to stay in budget).
+    pub cast_shadow: bool,
+}
+
 /// The whole game state.
 pub struct Game {
     /// Everything that is loaded.
@@ -157,6 +171,7 @@ pub struct Game {
     /// Exposure multiplier for the fade from black when the game starts.
     fade: f32,
     flashlight_on: bool,
+    flashlight_override: Option<FlashlightOverride>,
     frame: u32,
     /// Carrying, puzzles and the HUD state.
     play: Play,
@@ -207,6 +222,7 @@ impl Game {
             time: 0.0,
             fade: 0.0,
             flashlight_on: false,
+            flashlight_override: None,
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
@@ -270,6 +286,7 @@ impl Game {
             time: 0.0,
             fade: 0.0,
             flashlight_on: false,
+            flashlight_override: None,
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
@@ -368,6 +385,19 @@ impl Game {
         self.goggles.on()
     }
 
+    /// Whether the player has found the then-and-now goggles.
+    pub fn goggles_found(&self) -> bool {
+        self.goggles.found()
+    }
+
+    /// Starts the game with the then-and-now goggles worn and settled on `1988` (for captures or
+    /// VR inspection).
+    pub fn with_goggles_settled(mut self) -> Self {
+        self.goggles = Goggles::settled();
+        self.settle();
+        self
+    }
+
     /// What the HUD shows.
     pub fn hud(&self) -> &HudState {
         self.play.hud()
@@ -376,6 +406,16 @@ impl Game {
     /// Carrying and puzzle state, for the HUD's labels in the scene.
     pub fn play(&self) -> &Play {
         &self.play
+    }
+
+    /// Mutable access to carrying and puzzle state (for VR hand interaction hooks).
+    pub fn play_mut(&mut self) -> &mut Play {
+        &mut self.play
+    }
+
+    /// Split mutable access to gameplay interaction state and the loaded world.
+    pub fn split_mut(&mut self) -> (&mut Play, &mut World) {
+        (&mut self.play, &mut self.world)
     }
 
     /// Tells the HUD state whether the window has captured the pointer.

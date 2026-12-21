@@ -2,9 +2,7 @@
 //! along behind it, the packing chips it blows out when it is hailed, and the chips and papers that
 //! lie about until the mixer or the hooter stirs them up.
 
-use std::cell::RefCell;
 use std::f32::consts::TAU;
-use std::rc::Rc;
 
 use relic::prelude::*;
 
@@ -97,7 +95,7 @@ impl Answer {
 }
 
 /// Shared between the two.
-pub type Shared = Rc<RefCell<Loose>>;
+pub type Shared = crate::shared::Shared<Loose>;
 
 /// Adds the balls, the chips and the papers. `items` are the things that can be thrown.
 pub fn build(

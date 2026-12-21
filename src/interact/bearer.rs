@@ -1,13 +1,13 @@
 //! Things that move about by themselves with one of the loose things on them, and that come when
 //! they are called: the room owns how they move, the runtime what lies on them.
 
-use std::cell::RefCell;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::{Arc, RwLock};
 
 use relic::prelude::*;
 
 use super::spec::{Gameplay, Pose3, Trigger};
+use crate::shared::Shared;
 
 /// What a [`Bearer`] is about, for who listens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub struct Carrier {
     /// Why the item cannot be taken as it goes by.
     pub passing: &'static str,
     /// What carries it.
-    pub by: Rc<RefCell<dyn Bearer>>,
+    pub by: Shared<dyn Bearer + Send + Sync>,
 }
 
 impl fmt::Debug for Carrier {
@@ -58,6 +58,14 @@ impl fmt::Debug for Carrier {
             .field("calls", &self.calls)
             .finish_non_exhaustive()
     }
+}
+
+/// The [`Carrier::by`] of a bearer that its zone also moves through `by`.
+pub fn carried_by<B: Bearer + Send + Sync + 'static>(
+    by: &Shared<B>,
+) -> Shared<dyn Bearer + Send + Sync> {
+    let lock: Arc<RwLock<dyn Bearer + Send + Sync>> = by.arc();
+    Shared::from_arc(lock)
 }
 
 impl Gameplay {

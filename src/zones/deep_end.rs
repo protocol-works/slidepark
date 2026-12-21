@@ -61,8 +61,7 @@ mod whirl;
 mod works;
 mod wrong;
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use crate::shared::Shared;
 
 use relic::prelude::*;
 
@@ -406,7 +405,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     plant::build(&mut baths)?;
     let afloat = flotsam::build(&mut baths);
 
-    let watched = Rc::new(RefCell::new(life::Watched::default()));
+    let watched = Shared::new(life::Watched::default());
     let life = life::Life {
         waters,
         dance: [
@@ -417,7 +416,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         basin: find(&baths.scene, "basin"),
         sea: find(&baths.scene, "sea").first().copied(),
         swan: strays::swan_when_new(&baths.scene, &mats),
-        watched: Rc::clone(&watched),
+        watched: watched.clone(),
     };
     let Baths {
         scene,

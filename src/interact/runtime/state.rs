@@ -36,6 +36,18 @@ pub struct ToyState {
     pub(super) shown: f32,
 }
 
+impl ToyState {
+    /// Continuous turns accumulated by a rotary wheel or dial, in state units.
+    pub const fn turns(&self) -> f32 {
+        self.turns
+    }
+
+    /// Smoothed visual dial position currently rendered in the scene.
+    pub const fn shown(&self) -> f32 {
+        self.shown
+    }
+}
+
 /// Where an item is.
 #[derive(Clone, Copy, Debug)]
 pub enum Place {

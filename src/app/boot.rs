@@ -9,7 +9,7 @@
 mod source;
 mod view;
 
-pub use source::{FolderSource, Progress, SOUND_GROUP, Source};
+pub use source::{FolderSource, Progress, SOUND_GROUP, Source, parse_manifest};
 
 use relic::prelude::WarmBudget;
 use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};

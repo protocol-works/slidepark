@@ -12,44 +12,14 @@
 //!
 //! Run with `--help` for every flag.
 
-// The browser build runs only the window path: the headless modes are native tools.
-#![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
-
-mod app;
-mod assets;
-mod audio;
-mod bake;
-mod clock;
-mod files;
-mod game;
-mod goggles;
-mod hud;
-mod hud_state;
-mod input;
-mod interact;
-mod links;
-mod look;
-mod player;
-mod puzzle;
-mod quality;
-mod render;
-mod route;
-mod script;
-mod sea;
-mod title;
-#[cfg(target_arch = "wasm32")]
-mod web;
-mod world;
-mod zone;
-mod zones;
-
 use std::path::PathBuf;
 
-use app::playthrough::Route;
-use bake::BakeQuality;
-use quality::{QualityPreset, TemporalAa, TemporalChoice};
-use world::{LoadOptions, World};
-use zone::BuildResult;
+use slidepark::app::playthrough::Route;
+use slidepark::bake::BakeQuality;
+use slidepark::quality::{QualityPreset, TemporalAa, TemporalChoice};
+use slidepark::world::{LoadOptions, World};
+use slidepark::zone::BuildResult;
+use slidepark::{app, assets, game, links, quality, world, zones};
 
 const HELP: &str = "\
 slidepark [FLAGS]
@@ -82,10 +52,12 @@ Modes
   --hud-tour DIR      write one image per HUD element and state to DIR (with --size and --dpr
                       a phone's screen: --size 2532x1170 --dpr 3)
 
-Web build
+Web & VR build
   --export-web DIR    bake every scene at final quality (or take it from the cache) and write
                       the bakes and the list of files the game reads to DIR (normally web/),
                       for scripts/web-build.sh
+  --bake-vr DIR       pre-bake procedural VR lookup textures (caustic_lut.png,
+                      deep_end_grime.png) into DIR (normally cache/vr-bake/) for Quest ASTC
   --icons DIR         render the web app's Home Screen and manifest icons to DIR (normally
                       web/icons/)
   --site DIR          play from a built web site's folder, through its loading screen, as the
@@ -134,6 +106,7 @@ enum RunMode {
     Seams(PathBuf),
     HudTour(PathBuf),
     ExportWeb(PathBuf),
+    BakeVr(PathBuf),
     Icons(PathBuf),
     Site(PathBuf),
 }
@@ -201,6 +174,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
                 args.lap_two = Some(pick - 1);
             }
             "--export-web" => args.mode = RunMode::ExportWeb(PathBuf::from(value()?)),
+            "--bake-vr" => args.mode = RunMode::BakeVr(PathBuf::from(value()?)),
             "--icons" => args.mode = RunMode::Icons(PathBuf::from(value()?)),
             "--site" => args.mode = RunMode::Site(PathBuf::from(value()?)),
             "--loading-shots" => args.loading_shots = Some(PathBuf::from(value()?)),
@@ -265,7 +239,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    web::run();
+    slidepark::web::run();
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -282,6 +256,7 @@ fn main() -> BuildResult<()> {
     let window_quality = quality::Quality::chosen(args.render).with_temporal(args.taa);
     match &args.mode {
         RunMode::ExportWeb(dir) => return app::export::export_web(dir),
+        RunMode::BakeVr(dir) => return slidepark::vr::bake::export_vr_bakes(dir),
         RunMode::Icons(dir) => return app::icons::write(dir),
         RunMode::Site(site) => {
             let start = app::boot::Start {
@@ -348,7 +323,11 @@ fn main() -> BuildResult<()> {
         ),
         RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size, args.dpr),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size, capture, args.then),
-        RunMode::Seams(_) | RunMode::ExportWeb(_) | RunMode::Icons(_) | RunMode::Site(_) => Ok(()),
+        RunMode::Seams(_)
+        | RunMode::ExportWeb(_)
+        | RunMode::BakeVr(_)
+        | RunMode::Icons(_)
+        | RunMode::Site(_) => Ok(()),
         RunMode::Pace => app::pace::pace(world, route, args.size, capture, args.lap_two),
         RunMode::Window => {
             let game = match route {

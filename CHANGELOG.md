@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
+  (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
+  desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo with
+  `1×/2×/4×` tile-resolved Multiview MSAA (`MULTISAMPLE_ARRAY`, `2×` default on `Quest3Crisp` with
+  `LAZILY_ALLOCATED` GMEM attachments and non-foliage architectural cutout `alpha_to_coverage`) +
+  `XR_FB_foveation_vulkan` hardware fixed foveated rendering (`FFR High`), `40→80 Hz`
+  `XR_FB_space_warp` (Application SpaceWarp), `XR_KHR_visibility_mask` hidden-area depth pre-fill,
+  `XR_FB_composition_layer_settings` hardware sharpening, independent CPU/GPU
+  `XR_EXT_performance_settings` thermal domains (`CPU=L2, GPU=L4`), `SHADER_F16` + in-shader Direct
+  AgX tone mapping, embedded-`Inter-SemiBold.ttf` SDF `XrCompositionLayerQuad` overlays with full
+  desktop UI parity (unobtrusive `-21°` auto-hiding peripheral HUD with split-flap stop signs,
+  puzzle pips, traveling ride dot, wheel-turning guide, carried chip & stacked toasts in
+  `quest/src/hud.rs`; transient zone-arrival, `1988` phosphor stamp & `SEASON 1989` farewell banner
+  in `quest/src/hud/banner.rs`; 3D diegetic world-space Exit & Puzzle Hint markers in
+  `quest/src/hud/pins.rs`; and Left-Menu interactive VR Settings Overlay with `Hints`/`Stats`
+  toggles, live telemetry, and Touch Plus controls legend in `quest/src/menu.rs`), feature-flagged
+  background-threaded resident-window zone & link streaming
+  (`--features streaming`, `src/streaming.rs`, `3–4` resident scenes with `2048²/1024²` ASTC
+  textures), offline macOS procedural VR LUT baking (`--bake-vr` / `quest/bake_vr.py`,
+  `caustic_lut.ktx2` + `deep_end_grime.ktx2` with graceful procedural fallback), VR-tuned
+  procedural room/sea/water shaders and overdraw pruning, sculpted organic leather gloves with
+  visually calibrated bespoke per-item grasp poses across all 47 graspable items (`quest/examples/snap_grasps.rs`),
+  Half-Life: Alyx style gravity-glove distance lock (`<= 2.15 m`, bounded by Slidepark's `2.20 m`
+  eye-reach and dual line-of-sight puzzle envelope) + wrist-flick ballistic parabolic catch,
+  physical 1:1 world-space glove attachment onto rotary sluice valves/handwheels/clamps/taps and
+  hinged levers/switches plus debounced fingertip push-button pokes, chest-holstered pendulum
+  flashlight with symmetric left/right sabre-pointer grasp, tactile VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left `Y`
+  button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
+  (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
+  synchronization for clean Horizon OS launches. See `quest/README.md`.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.
@@ -160,6 +190,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
+  built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
+  collision and the VR adaptation) and moved into the world when ready; evicted scenes and
+  textures are freed on that thread too. The worker also lays each slide's own end of its tube
+  joins, and the arriving room's end when it builds that room alongside the slide. The game thread
+  only lines the room the ride leaves, one ride per frame, and waits only when the player needs a
+  scene that is not built yet. What zones
+  and their puzzles share is now `Send` (`src/shared.rs`) so a zone can cross threads.
+- Quest: glove and flashlight textures are decoded and their meshes lofted once for every
+  streamed-in zone; resident scenes are GPU-warmed within a small per-frame budget and kept warm
+  every 90 frames, with overdue keepalives handled first; the exit marker's occlusion ray no longer re-casts every frame while standing
+  still, marker labels fade in six steps instead of sixteen, and the 2 s log line reports the
+  longest game, draw and CPU frame and display gap of the window.
 - The greenhouse's two missing flume sections are easy to find: they are painted the same blue as the
   one still in place, both lie in plain sight on the way from the pool to the slide, and the
   objective says what colour to look for.
@@ -327,6 +370,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quest VR interactions on the second lap across Phase Two, the Cistern, the Landing Hall, and the
+  Deep End: Phase Two's three pipe-clamp handwheels now resolve to the clamp wheel hubs rather than
+  the auxiliary pipe-straightening `TurnItem` inside the gap (and check line-of-sight to the live
+  wheel rim contact point so adjacent socket colliders never self-occlude them, while allowing
+  chest-height gravity-glove aiming over the sun-deck rail to the whale's pallet); the Cistern's two
+  pier gauge handwheels resolve their world hubs, `±X` spindle axles, and clockwise `-π` travel from
+  the physical wheel meshes instead of the invisible `Vec3::ZERO` dial signal nodes; the Landing
+  Hall's visitor counter exposes a clickable/pokeable button rather than its internal digit drum;
+  and multi-turn handwheels commit progress directly onto `ZoneRuntime` across intermediate
+  wrist-reset releases and latch `1.0` upon completion.
+- Quest streaming keeps the active ride link and both of its endpoint zones pinned in the resident
+  window across the entire `Enter -> Settle -> Ride -> Rise -> Alight` transition (until `Mode::Walk`
+  resumes), preventing premature link eviction after crossing `into_end.swap` into the destination
+  room; evicted links also leave resident tube screens, bend water, tram door leaves, and contested
+  lining records in their resting `Walk` state.
+- Quest streaming adapts each scene for VR once: joining a link no longer re-runs the whole
+  adaptation over the rooms at its ends (which added a second glossy stand-in per mirror and thinned
+  sunbeams, dust and valley fog again), and no longer respawns the hands and flashlight into a room
+  that already had them.
 - In a browser the screen no longer goes black in the Landing Hall, and the Cistern's boiling water,
   splash rings and pail wash no longer black it out either. Chrome rejected their shaders, which
   measured the size of a pixel inside a branch, and then threw away every frame that drew them. Every

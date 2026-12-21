@@ -1,8 +1,7 @@
 //! The whale put together: its bones in the scene, its skin and wrapping bound to them, and the
 //! hook that swims it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use crate::shared::Shared;
 
 use relic::prelude::*;
 
@@ -21,7 +20,7 @@ pub struct Beast {
     bones: Vec<NodeId>,
     ends: Vec<NodeId>,
     /// How she swims, shared with the puzzle: it calls her, and she brings what she carries.
-    pub swimmer: Rc<RefCell<Swimmer>>,
+    pub swimmer: Shared<Swimmer>,
     /// Her bones, for whatever else is drawn on them.
     pub skeleton: Skeleton,
 }
@@ -281,7 +280,7 @@ impl Beast {
         let beast = Self {
             bones,
             ends,
-            swimmer: Rc::default(),
+            swimmer: Shared::default(),
             skeleton: body,
         };
         beast.place(scene, 0.0, 0.0, None);

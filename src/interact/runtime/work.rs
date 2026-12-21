@@ -35,6 +35,21 @@ impl ZoneRuntime {
         self.worked.get(index).copied().unwrap_or(0.0)
     }
 
+    /// Sets how far fixture `index` has been worked (`0.0..=1.0`, used by VR hand holds), firing
+    /// pawl tooth clicks whenever a toothed wheel crosses into a new notch.
+    pub fn set_worked(&mut self, gameplay: &Gameplay, index: usize, progress: f32) {
+        if let (Some(def), Some(slot)) =
+            (gameplay.fixtures.get(index), self.worked.get_mut(index))
+        {
+            let was = *slot;
+            let now = progress.clamp(0.0, 1.0);
+            *slot = now;
+            if def.wheel.is_some_and(|w| w.tooth(was) != w.tooth(now)) {
+                self.heard.tooth(def.focus);
+            }
+        }
+    }
+
     /// Works `what` for `dt` seconds with the hand `rim`, which moves by `drag`.
     pub fn work(
         &mut self,
@@ -86,10 +101,10 @@ impl ZoneRuntime {
         }
     }
 
-    /// Lets every fixture that no hand is on run back as far as it does.
+    /// Lets every unfinished fixture that no hand is on run back as far as it does.
     pub fn relax(&mut self, dt: f32, gameplay: &Gameplay, hand: Option<Handle>) {
         for (index, (worked, def)) in self.worked.iter_mut().zip(&gameplay.fixtures).enumerate() {
-            if hand != Some(Handle::Fixture(index)) && *worked > 0.0 {
+            if hand != Some(Handle::Fixture(index)) && *worked > 0.0 && *worked < 1.0 - 1e-4 {
                 *worked = match def.wheel {
                     Some(wheel) => wheel.let_go(*worked, dt),
                     None => (*worked - dt / SPRING_BACK).max(0.0),
@@ -99,7 +114,7 @@ impl ZoneRuntime {
     }
 
     /// Turns toy `index` by `states`, either way. Each state it comes to is a use of it.
-    fn turn(&mut self, gameplay: &Gameplay, index: usize, states: f32) {
+    pub fn turn(&mut self, gameplay: &Gameplay, index: usize, states: f32) {
         let (Some(toy), Some(def)) = (self.toys.get_mut(index), gameplay.toys.get(index)) else {
             return;
         };
@@ -119,6 +134,31 @@ impl ZoneRuntime {
     pub fn settle(&mut self, index: usize) {
         if let Some(toy) = self.toys.get_mut(index) {
             toy.turns = toy.turns.round();
+        }
+    }
+
+    /// Advances direct `Turn` / `Move` effect clocks on `parts` matching `trigger` to `at_k`
+    /// (`0.0..=1.0`) so a lever physically pulled to completion in VR does not jump back to `0.0`.
+    pub fn advance_lever_clocks(
+        &mut self,
+        gameplay: &Gameplay,
+        trigger: Trigger,
+        parts: &[NodeId],
+        at_k: f32,
+    ) {
+        let k = at_k.clamp(0.0, 1.0);
+        for (clock, effect) in self.clocks.iter_mut().zip(&gameplay.effects) {
+            if effect.trigger != trigger {
+                continue;
+            }
+            let on_part = match effect.kind {
+                crate::interact::spec::EffectKind::Turn { node, .. }
+                | crate::interact::spec::EffectKind::Move { node, .. } => parts.contains(&node),
+                _ => false,
+            };
+            if on_part {
+                *clock = Some(effect.delay + effect.seconds * k);
+            }
         }
     }
 }
