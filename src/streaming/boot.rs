@@ -6,11 +6,11 @@ use std::collections::{HashMap, VecDeque};
 use crate::assets::Assets;
 use crate::game::Stage;
 use crate::links::LINKS;
-use crate::links::seam::{self, Lining};
+use crate::links::seam::{self, Gates, Lining};
 use crate::route::{MOUTHS, Route};
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
-use crate::world::{LoadOptions, Part, World, build_link_single, build_zone_single};
+use crate::world::{LoadOptions, Part, World, build_link_alone, build_zone_single};
 use crate::zone::BuildResult;
 use crate::zones::{HALL, ZONES};
 
@@ -99,22 +99,18 @@ impl StreamingBoot {
                 self.zones[z] = Some(loaded);
             }
             Part::Link(l) => {
-                let mut loaded = build_link_single(
+                let mut link = build_link_alone(l, &self.options, &mut self.assets, None, None)?;
+                if let Some(vr) = &self.vr {
+                    vr.apply_to_scene_with_bakes(&mut link.link.scene, LINKS[l].name, &self.bakes);
+                }
+                let loaded = super::join_and_adapt(
                     l,
-                    &self.options,
+                    link,
+                    self.vr.as_ref(),
                     &mut self.assets,
                     &mut self.all_linings,
                     &mut self.zones,
-                    None,
                 )?;
-                if let Some(vr) = &self.vr {
-                    vr.apply_to_scene_with_bakes(&mut loaded.link.scene, loaded.name, &self.bakes);
-                    for end_z in [LINKS[l].from, LINKS[l].to] {
-                        if let Some(z) = self.zones.get_mut(end_z).and_then(Option::as_mut) {
-                            vr.apply_to_scene_with_bakes(&mut z.zone.scene, z.name, &self.bakes);
-                        }
-                    }
-                }
                 self.links[l] = Some(loaded);
             }
         }
@@ -137,6 +133,9 @@ impl StreamingBoot {
                 warm_state.insert(Part::Link(l), WarmStatus::Pending);
             }
         }
+        let gates = (self.zones.iter().enumerate())
+            .filter_map(|(z, slot)| slot.as_ref().map(|l| (z, Gates::of(l.name, &l.zone))))
+            .collect();
         let world = World {
             zones: self.zones,
             links: self.links,
@@ -149,6 +148,7 @@ impl StreamingBoot {
             self.assets,
             self.all_linings,
             warm_state,
+            gates,
         );
         (world, streamer)
     }

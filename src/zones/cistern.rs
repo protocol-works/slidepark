@@ -341,7 +341,7 @@ fn build_for(ctx: &mut BuildCtx<'_>, right: [u8; 2]) -> BuildResult<Zone> {
             signals,
             lamps,
             ferry,
-            inbox: std::rc::Rc::clone(&life.inbox),
+            inbox: life.inbox.clone(),
         },
         right,
     ));

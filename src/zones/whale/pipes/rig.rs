@@ -7,9 +7,7 @@
 //! All of it goes by one clock to a gap, which the game starts when the length is let go, and the
 //! hand on the gap's wheel carries on.
 
-use std::cell::RefCell;
 use std::f32::consts::{FRAC_PI_2, TAU};
-use std::rc::Rc;
 
 use relic::prelude::*;
 
@@ -81,7 +79,7 @@ pub struct Rig {
 }
 
 /// Made by the puzzle, after the animation that moves it.
-pub type Shared = Rc<RefCell<Option<Rig>>>;
+pub type Shared = crate::shared::Shared<Option<Rig>>;
 
 /// The eye of the arm over the gap at `x`.
 fn eye(x: f32) -> Vec3 {

@@ -2,8 +2,9 @@
 //! the sluice hangs in a room that only 1988 has a door to; the sluice, wound open by hand, lets the
 //! long pool out and bares the slide at its bottom.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
+
+use crate::shared::Shared;
 
 use relic::prelude::*;
 
@@ -123,7 +124,7 @@ pub(super) fn plan(
     stuff: Stuff,
     afloat: Vec<Afloat>,
     swan: Vec<MeshData>,
-    watched: Rc<RefCell<Watched>>,
+    watched: Shared<Watched>,
 ) -> PuzzleBuilder {
     Box::new(move |scene| {
         strays::rub_down(scene, swan);
@@ -141,15 +142,15 @@ pub(super) fn plan(
         let (thrown_in, effects) = flotsam::thrown_in(scene, &mats);
         game.effects.extend(effects);
         let floats: Vec<Afloat> = afloat.iter().cloned().chain(thrown_in).collect();
-        let whirl = Rc::new(Whirl::new(&floats));
-        let running = Rc::clone(&whirl);
+        let whirl = Arc::new(Whirl::new(&floats));
+        let running = Arc::clone(&whirl);
         game.currents.push(Current {
             water: LONG_POOL,
-            flow: Rc::new(move |at, wide, tide| running.runs(at, wide, tide)),
+            flow: Arc::new(move |at, wide, tide| running.runs(at, wide, tide)),
         });
         let keeper = Keeper::build(scene, &game.items);
         let wound = Progress::new(scene, &mut game, 0);
-        if let Ok(mut watched) = watched.try_borrow_mut() {
+        if let Some(mut watched) = watched.try_borrow_mut() {
             watched.keeper = Some(keeper);
             watched.flock = Some(flock);
             watched.wound = Some(wound);

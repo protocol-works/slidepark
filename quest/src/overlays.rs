@@ -9,7 +9,6 @@ use relic_xr::{
     OpenXrBackend, XrBackend, XrButtons, XrFrame, XrHand, XrPose, XrQuadLayer, XrQuadLayerId,
 };
 use slidepark::audio::Audio;
-use slidepark::files::Files;
 use slidepark::game::{Game, Mode, Stage};
 use slidepark::hud::model::MARKERS;
 use slidepark::links::LINKS;
@@ -110,7 +109,6 @@ impl VrOverlays {
         painter: &mut Painter,
         xr: &mut OpenXrBackend,
         streamer: &mut Option<ZoneStreamer>,
-        files: &Files,
     ) -> BuildResult<()> {
         match player.game_mut().stage() {
             Stage::Zone(z) => self.last_active_zone = z,
@@ -161,7 +159,7 @@ impl VrOverlays {
         }
         if let Some(cmd) = cmd {
             self.apply_command(
-                cmd, settings, player, audio, drs, painter, xr, streamer, files,
+                cmd, settings, player, audio, drs, painter, xr, streamer,
             )?;
         }
         Ok(())
@@ -274,7 +272,6 @@ impl VrOverlays {
         painter: &mut Painter,
         xr: &mut OpenXrBackend,
         streamer: &mut Option<ZoneStreamer>,
-        files: &Files,
     ) -> BuildResult<()> {
         match cmd {
             MenuCommand::SetPreset(preset) => {
@@ -351,7 +348,7 @@ impl VrOverlays {
             MenuCommand::JumpZone(zone) => {
                 if let Some(streamer) = streamer {
                     let events = streamer.ensure_zone_ready(zone, player.game_mut())?.to_vec();
-                    install_stream_events(player, &events, files);
+                    install_stream_events(player, &events);
                 }
                 if player.jump_to_zone(zone) {
                     self.last_active_zone = zone;
@@ -371,12 +368,15 @@ impl VrOverlays {
     }
 }
 
-/// Installs VR hand, toolbelt, and comfort-vignette overlay nodes onto newly streamed-in scenes.
-pub fn install_stream_events(player: &mut Player, events: &[StreamEvent], files: &Files) {
+/// Installs VR hand, toolbelt, and comfort-vignette overlay nodes onto newly streamed-in scenes
+/// and forgets those of evicted ones.
+pub fn install_stream_events(player: &mut Player, events: &[StreamEvent]) {
     for &ev in events {
         match ev {
-            StreamEvent::ZoneInstalled(z) => player.install_streamed_zone_visuals(z, files),
+            StreamEvent::ZoneInstalled(z) => player.install_streamed_zone_visuals(z),
             StreamEvent::LinkInstalled(l) => player.install_streamed_link_visuals(l),
+            StreamEvent::ZoneEvicted(z) => player.evict_streamed_visuals(Some(z), None),
+            StreamEvent::LinkEvicted(l) => player.evict_streamed_visuals(None, Some(l)),
         }
     }
 }

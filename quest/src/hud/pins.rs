@@ -41,6 +41,9 @@ const MARKER_FADE: f32 = 4.0;
 const MARKER_NEAR: f32 = 2.2;
 const OCCLUSION_STRIDE: u32 = 4;
 const STILL_SQ: f32 = 1.0e-4;
+/// Opacity levels a marker's label is drawn at: each change re-rasterizes and re-uploads its quad,
+/// so a fade across the band takes a handful of steps rather than one per frame.
+const ALPHA_STEPS: f32 = 6.0;
 
 const DESTINATIONS: [&str; STOP_COUNT] = [
     "TO THE OBSERVATORY",
@@ -68,9 +71,8 @@ impl OcclusionCache {
         target: Vec3,
         frame: u32,
     ) -> Option<f32> {
-        let same = self.valid
-            && self.zone == zone
-            && self.target.distance_squared(target) <= STILL_SQ;
+        let same =
+            self.valid && self.zone == zone && self.target.distance_squared(target) <= STILL_SQ;
         let still = same && self.eye.distance_squared(eye) <= STILL_SQ;
         let fresh = same && frame.wrapping_sub(self.frame) < OCCLUSION_STRIDE;
         if still || fresh {
@@ -265,7 +267,8 @@ impl VrPins {
         physics: Option<&PhysicsWorld>,
     ) {
         let hud = game.hud();
-        let shut = hud.quiet || hud.chapter == Chapter::Home || tracked.bare || tracked.card.is_some();
+        let shut =
+            hud.quiet || hud.chapter == Chapter::Home || tracked.bare || tracked.card.is_some();
         let exit_target = if hud.phase == Phase::Playing && !shut && hud.zone_index < STOP_COUNT {
             game.world
                 .zone(hud.zone_index)
@@ -292,20 +295,31 @@ impl VrPins {
         }
 
         let bob = 0.022 * (tracked.time * 1.9).sin();
-        let anchor_world = mouth + Vec3::Y * (0.20 + bob);
-        let hit_dist =
-            self.exit
-                .cache
-                .query(physics, hud.zone_index, eye_world, anchor_world, self.poll_frame);
+        let rest_world = mouth + Vec3::Y * 0.20;
+        let anchor_world = rest_world + Vec3::Y * bob;
+        // The occlusion ray aims at the marker's rest point: the bob moves it more than the
+        // cache's stillness tolerance, which would raycast every frame of standing still.
+        let hit_dist = self.exit.cache.query(
+            physics,
+            hud.zone_index,
+            eye_world,
+            rest_world,
+            self.poll_frame,
+        );
         let occ_alpha = if hit_dist.is_some() { 0.58 } else { 1.0 };
-        let alpha_step = (near_fade * occ_alpha * 16.0).round().clamp(0.0, 16.0) as u8;
+        let alpha_step = (near_fade * occ_alpha * ALPHA_STEPS)
+            .round()
+            .clamp(0.0, ALPHA_STEPS) as u8;
         if alpha_step == 0 {
             self.exit.placement.visible = false;
             return;
         }
 
         let scale = (dist * 0.28).clamp(0.48, 2.50);
-        let (base_w, base_h) = (EXIT_BASE_WIDTH_M * scale, EXIT_BASE_WIDTH_M * EXIT_ASPECT * scale);
+        let (base_w, base_h) = (
+            EXIT_BASE_WIDTH_M * scale,
+            EXIT_BASE_WIDTH_M * EXIT_ASPECT * scale,
+        );
         let Some(placement) = place_world_pin(
             eye_local,
             head_fwd_local,
@@ -383,14 +397,19 @@ impl VrPins {
                 self.poll_frame,
             );
             let occ_alpha = if hit_dist.is_some() { 0.58 } else { 1.0 };
-            let alpha_step = (range_fade * occ_alpha * 16.0).round().clamp(0.0, 16.0) as u8;
+            let alpha_step = (range_fade * occ_alpha * ALPHA_STEPS)
+                .round()
+                .clamp(0.0, ALPHA_STEPS) as u8;
             if alpha_step == 0 {
                 slot.placement.visible = false;
                 continue;
             }
 
             let scale = (dist * 0.27).clamp(0.45, 2.35);
-            let (base_w, base_h) = (HINT_BASE_WIDTH_M * scale, HINT_BASE_WIDTH_M * HINT_ASPECT * scale);
+            let (base_w, base_h) = (
+                HINT_BASE_WIDTH_M * scale,
+                HINT_BASE_WIDTH_M * HINT_ASPECT * scale,
+            );
             let Some(placement) = place_world_pin(
                 eye_local,
                 head_fwd_local,
@@ -457,7 +476,7 @@ pub(super) fn place_world_pin(
 
 pub(super) fn render_exit(canvas: &mut UiCanvas, font: &UiFont, key: ExitKey) {
     canvas.clear();
-    let alpha = f32::from(key.alpha_step) / 16.0;
+    let alpha = f32::from(key.alpha_step) / ALPHA_STEPS;
     let cx = EXIT_PIN_WIDTH_PX as f32 * 0.5;
     let dest = DESTINATIONS[key.to % STOP_COUNT];
     let dist_str = format!("{} m", key.metres);
@@ -489,7 +508,7 @@ pub(super) fn render_exit(canvas: &mut UiCanvas, font: &UiFont, key: ExitKey) {
 
 pub(super) fn render_hint(canvas: &mut UiCanvas, font: &UiFont, key: HintKey) {
     canvas.clear();
-    let alpha = f32::from(key.alpha_step) / 16.0;
+    let alpha = f32::from(key.alpha_step) / ALPHA_STEPS;
     let w = HINT_PIN_WIDTH_PX as f32;
     let cx = w * 0.5;
     let name_up = key.name.to_uppercase();

@@ -1,7 +1,7 @@
 //! Water that runs: a whirl over a drain, and what it does to the loose things in it.
 
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use relic::physics::RigidBody;
 use relic::prelude::*;
@@ -28,7 +28,7 @@ pub struct Current {
     pub water: usize,
     /// How it runs at a place, for a thing of some radius, while the surface is so far from its
     /// authored height.
-    pub flow: Rc<dyn Fn(Vec3, f32, f32) -> Flow>,
+    pub flow: Arc<dyn Fn(Vec3, f32, f32) -> Flow + Send + Sync>,
 }
 
 impl fmt::Debug for Current {

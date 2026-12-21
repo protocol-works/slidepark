@@ -1,58 +1,58 @@
-//! Resident-window zone and link streaming with background-threaded texture & lightmap
-//! pre-decoding (`--features streaming`, non-`wasm32` only).
+//! Resident-window zone and link streaming with a background build thread (`--features
+//! streaming`, non-`wasm32` only).
 //!
 //! Instead of holding all 21 scenes (`8` zones + `13` links, ~2.7 GB PSS on Quest 3) decoded in
 //! RAM and VRAM simultaneously, [`ZoneStreamer`] keeps only the active scene's reachable window
-//! (`3–4` scenes: current zone, outgoing link(s), destination zone(s)) resident in [`World`],
-//! pre-decoding upcoming scene textures and shipped lightmaps on a background [`std::thread`].
+//! (`3–4` scenes: current zone, outgoing link(s), destination zone(s)) resident in [`World`].
+//!
+//! Upcoming scenes are built whole on a worker thread (`worker.rs`) and installed by moving
+//! them into the world; scenes that leave the window are sent back to the worker to be freed.
+//! All the game thread does at a change of scene is that move and joining a ride's tube into
+//! the rooms at its ends, one join per frame. It waits for the worker only when the scene the
+//! player is in, or is about to enter, is not built yet.
 
 mod boot;
+mod worker;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use crate::assets::Assets;
-use crate::bake::{self, BakeQuality, BakedLight};
 use crate::game::{Game, Stage};
 use crate::links::LINKS;
-use crate::links::seam::{self, Lining};
+use crate::links::seam::{self, Gates, Lining};
 use crate::route::Route;
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
-use crate::world::{LoadOptions, Part, World, build_link_single, build_zone_single};
+use crate::world::{LinkAlone, LoadOptions, LoadedLink, LoadedZone, Part, World, join_link};
 use crate::zone::BuildResult;
 use crate::zones::ZONES;
 
-pub use boot::{StreamingBoot, desired_window};
 use boot::lookahead_preheat;
+pub use boot::{StreamingBoot, desired_window};
+use worker::{Built, Request, Worker};
 
 /// Distance from a slide exit mouth within which an outgoing link and its destination zone are
 /// guaranteed resident immediately so walking into a mouth never hits an unloaded slot.
 const URGENT_EXIT_METERS: f32 = 7.5;
 
-/// Frame interval between GPU warm keepalive touches (`< 240` `Renderer` `EVICT_AFTER_FRAMES`) so
-/// pre-warmed resident scenes stay hot in VRAM before the player enters the slide.
-pub const GPU_WARM_KEEPALIVE_FRAMES: u64 = 180;
+/// Frame interval between GPU warm keepalive touches (well under the `240`-frame
+/// `Renderer` `EVICT_AFTER_FRAMES`) so pre-warmed resident scenes stay hot in VRAM before the
+/// player enters the slide, even with every resident scene of the nine-mouth hall taking turns.
+pub const GPU_WARM_KEEPALIVE_FRAMES: u64 = 90;
 
-enum WorkerReq {
-    Preheat(Part),
-    Stop,
-}
-
-struct PreheatedPart {
-    part: Part,
-    assets: Assets,
-    shipped_bake: Option<BakedLight>,
-}
-
-/// Notification emitted when [`ZoneStreamer`] installs a new scene into [`Game::world`].
+/// Notification emitted when [`ZoneStreamer`] changes what [`Game::world`] holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StreamEvent {
-    /// `world.zones[zone]` was freshly built (or updated by `seam::join`) and rebound on `Game`.
+    /// `world.zones[zone]` holds a freshly built scene, rebound on `Game`.
     ZoneInstalled(usize),
-    /// `world.links[link]` was freshly built, joined, and installed.
+    /// `world.links[link]` holds a freshly built and joined scene.
     LinkInstalled(usize),
+    /// `world.zones[zone]` was emptied.
+    ZoneEvicted(usize),
+    /// `world.links[link]` was emptied.
+    LinkEvicted(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,25 +63,25 @@ pub(super) enum WarmStatus {
     Warmed { frame: u64 },
 }
 
-/// Runtime resident-window scene streamer paired with a background asset pre-decoder thread.
+/// Runtime resident-window scene streamer paired with a background build thread.
 pub struct ZoneStreamer {
-    options: LoadOptions,
     vr: Option<VrConfig>,
-    bakes: VrBakedTextures,
-    assets: Assets,
+    /// The links' textures, for joining a ride's tube into its rooms on the game thread.
+    join_assets: Assets,
     all_linings: Vec<Lining>,
-    req_tx: Sender<WorkerReq>,
-    res_rx: Receiver<PreheatedPart>,
+    req_tx: Sender<Request>,
+    res_rx: Receiver<Built>,
     worker: Option<JoinHandle<()>>,
     in_flight: HashSet<Part>,
-    preheated: HashMap<Part, Option<BakedLight>>,
+    ready_zones: HashMap<usize, Box<LoadedZone>>,
+    ready_links: HashMap<usize, Box<LinkAlone>>,
     warm_state: HashMap<Part, WarmStatus>,
     events: Vec<StreamEvent>,
 }
 
 impl Drop for ZoneStreamer {
     fn drop(&mut self) {
-        let _ = self.req_tx.send(WorkerReq::Stop);
+        let _ = self.req_tx.send(Request::Stop);
         if let Some(handle) = self.worker.take() {
             let _ = handle.join();
         }
@@ -96,22 +96,29 @@ impl ZoneStreamer {
         assets: Assets,
         all_linings: Vec<Lining>,
         warm_state: HashMap<Part, WarmStatus>,
+        gates: HashMap<usize, Gates>,
     ) -> Self {
-        let (req_tx, req_rx) = mpsc::channel::<WorkerReq>();
-        let (res_tx, res_rx) = mpsc::channel::<PreheatedPart>();
-        let worker_opts = options.clone();
-        let handle = thread::spawn(move || worker_loop(worker_opts, req_rx, res_tx));
-        Self {
+        let (req_tx, req_rx) = mpsc::channel::<Request>();
+        let (res_tx, res_rx) = mpsc::channel::<Built>();
+        let join_assets = assets.share_dirs(&["links"]);
+        let worker = Worker {
             options,
             vr,
             bakes,
             assets,
+            gates,
+        };
+        let handle = thread::spawn(move || worker.run(req_rx, res_tx));
+        Self {
+            vr,
+            join_assets,
             all_linings,
             req_tx,
             res_rx,
             worker: Some(handle),
             in_flight: HashSet::new(),
-            preheated: HashMap::new(),
+            ready_zones: HashMap::new(),
+            ready_links: HashMap::new(),
             warm_state,
             events: Vec::new(),
         }
@@ -121,6 +128,7 @@ impl ZoneStreamer {
     /// Settings Menu preset switch).
     pub fn set_vr_config(&mut self, vr: Option<VrConfig>) {
         self.vr = vr;
+        let _ = self.req_tx.send(Request::Vr(vr));
     }
 
     /// Number of currently resident scenes (`zones + links`) in `world`.
@@ -129,55 +137,44 @@ impl ZoneStreamer {
             + world.links.iter().filter(|l| l.is_some()).count()
     }
 
-    /// Advances streaming for the current frame: drains preheated assets, evicts scenes outside the
-    /// reachable resident window, requests background pre-decoding for upcoming scenes, and builds
-    /// ready or urgent scenes onto `game`.
+    /// Advances streaming for the current frame: takes in what the worker has built, evicts
+    /// scenes outside the reachable resident window, asks the worker for upcoming scenes, and
+    /// installs ready ones (at most one tube join per frame unless the player needs it now).
     pub fn step(&mut self, game: &mut Game) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
-        self.drain_worker();
+        self.drain_worker()?;
 
         let stage = game.stage();
         let route = game.route();
         let desired = desired_window(stage, route);
         let preheat = lookahead_preheat(stage, route, &desired);
 
-        self.evict_outside(game, &desired);
-
+        self.evict_outside(game, &desired, &preheat);
         for &part in desired.iter().chain(&preheat) {
-            if !is_resident(&game.world, part)
-                && !self.preheated.contains_key(&part)
-                && self.in_flight.insert(part)
-            {
-                let _ = self.req_tx.send(WorkerReq::Preheat(part));
+            if !is_resident(&game.world, part) {
+                self.request(part);
             }
         }
 
         let urgent = is_exit_urgent(game);
-        let mut built_this_frame = false;
+        let mut joined_this_frame = false;
         for &part in &desired {
-            if is_resident(&game.world, part) {
+            if is_resident(&game.world, part) || !ends_resident(&game.world, part) {
                 continue;
             }
-            if let Part::Link(l) = part
-                && (game.world.zone(LINKS[l].from).is_none()
-                    || game.world.zone(LINKS[l].to).is_none())
-            {
+            let active = matches!((stage, part), (Stage::Zone(s), Part::Zone(p)) if s == p)
+                || matches!((stage, part), (Stage::Link(s), Part::Link(p)) if s == p);
+            let now = active || urgent;
+            if now {
+                self.wait_for(part)?;
+            }
+            if part_is_link(part) && joined_this_frame && !now {
                 continue;
             }
-            let part_is_active = matches!(
-                (stage, part),
-                (Stage::Zone(sz), Part::Zone(pz)) if sz == pz
-            ) || matches!(
-                (stage, part),
-                (Stage::Link(sl), Part::Link(pl)) if sl == pl
-            );
-            let ready = self.preheated.contains_key(&part) || self.worker.is_none();
-            if part_is_active || urgent || (!built_this_frame && ready) {
-                self.build_and_install(part, game)?;
-                built_this_frame = true;
+            if self.install(part, game)? && part_is_link(part) {
+                joined_this_frame = true;
             }
         }
-
         Ok(&self.events)
     }
 
@@ -189,23 +186,29 @@ impl ZoneStreamer {
         game: &mut Game,
     ) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
-        self.drain_worker();
+        self.drain_worker()?;
         let route = if zone >= crate::hud_state::STOP_COUNT && matches!(game.route(), Route::Park) {
             Route::starting(true)
         } else {
             game.route()
         };
         let desired = desired_window(Stage::Zone(zone), route);
-        for part in desired {
+        for &part in &desired {
             if !is_resident(&game.world, part) {
-                self.build_and_install(part, game)?;
+                self.request(part);
+            }
+        }
+        for part in desired {
+            if !is_resident(&game.world, part) && ends_resident(&game.world, part) {
+                self.wait_for(part)?;
+                self.install(part, game)?;
             }
         }
         Ok(&self.events)
     }
 
     /// Selects up to one non-active resident [`Part`] needing incremental GPU warming or a
-    /// `180`-frame keepalive ping on `frame_index`. Returns `Some((part, is_initial_budgeted))`.
+    /// keepalive ping on `frame_index`. Returns `Some((part, is_initial_budgeted))`.
     pub fn next_gpu_warm_part(&self, frame_index: u64, active: Stage) -> Option<(Part, bool)> {
         let is_active = |part: Part| {
             matches!((active, part), (Stage::Zone(a), Part::Zone(b)) if a == b)
@@ -234,161 +237,240 @@ impl ZoneStreamer {
         }
     }
 
-    fn drain_worker(&mut self) {
-        while let Ok(done) = self.res_rx.try_recv() {
-            self.in_flight.remove(&done.part);
-            self.assets.absorb(done.assets);
-            self.preheated.insert(done.part, done.shipped_bake);
+    /// Asks the worker for `part` unless it is built, being built or resident.
+    fn request(&mut self, part: Part) {
+        if !self.is_ready(part)
+            && self.in_flight.insert(part)
+            && self.req_tx.send(Request::Build(part)).is_err()
+        {
+            self.in_flight.remove(&part);
         }
     }
 
-    fn evict_outside(&mut self, game: &mut Game, desired: &[Part]) {
-        let mut changed_linings = false;
-        for l in 0..game.world.links.len() {
-            if game.world.links[l].is_some() && !desired.contains(&Part::Link(l)) {
-                game.world.links[l] = None;
-                self.warm_state.remove(&Part::Link(l));
-                for lining in &mut self.all_linings {
-                    lining.links.retain(|&id| id != l);
-                }
-                changed_linings = true;
-            }
-        }
-        for z in 0..game.world.zones.len() {
-            if game.world.zones[z].is_some() && !desired.contains(&Part::Zone(z)) {
-                let pinned_by_link = game.world.links.iter().enumerate().any(|(l, slot)| {
-                    slot.is_some() && (LINKS[l].from == z || LINKS[l].to == z)
-                });
-                if !pinned_by_link {
-                    game.world.zones[z] = None;
-                    self.warm_state.remove(&Part::Zone(z));
-                    self.all_linings.retain(|lining| lining.zone != z);
-                    game.refresh_streamed_zone(z);
-                    changed_linings = true;
-                }
-            }
-        }
-        if changed_linings {
-            game.world.linings = seam::contested(self.all_linings.clone());
-            crate::links::clear_build_caches();
-            let mut keep_dirs: Vec<&str> = game
-                .world
-                .zones
-                .iter()
-                .enumerate()
-                .filter_map(|(z, s)| s.as_ref().map(|_| ZONES[z].name))
-                .collect();
-            if game.world.links.iter().any(Option::is_some)
-                || desired.iter().any(|p| matches!(p, Part::Link(_)))
-            {
-                keep_dirs.push("links");
-            }
-            for &part in self.preheated.keys() {
-                if let Part::Zone(z) = part {
-                    keep_dirs.push(ZONES[z].name);
-                } else {
-                    keep_dirs.push("links");
-                }
-            }
-            self.assets.retain_dirs(&keep_dirs);
+    fn is_ready(&self, part: Part) -> bool {
+        match part {
+            Part::Zone(z) => self.ready_zones.contains_key(&z),
+            Part::Link(l) => self.ready_links.contains_key(&l),
         }
     }
 
-    fn build_and_install(&mut self, part: Part, game: &mut Game) -> BuildResult<()> {
-        let predecoded = self.preheated.remove(&part).flatten();
+    /// Takes in everything the worker has finished, without waiting.
+    fn drain_worker(&mut self) -> BuildResult<()> {
+        while let Ok(built) = self.res_rx.try_recv() {
+            self.accept(built)?;
+        }
+        Ok(())
+    }
+
+    /// Waits until the worker has built `part`.
+    fn wait_for(&mut self, part: Part) -> BuildResult<()> {
+        while !self.is_ready(part) {
+            self.request(part);
+            let built = self
+                .res_rx
+                .recv()
+                .map_err(|_| format!("the streaming worker stopped before building {part:?}"))?;
+            self.accept(built)?;
+        }
+        Ok(())
+    }
+
+    fn accept(&mut self, built: Built) -> BuildResult<()> {
+        match built {
+            Built::Zone(z, loaded) => {
+                self.in_flight.remove(&Part::Zone(z));
+                self.ready_zones.insert(z, loaded);
+            }
+            Built::Link(l, link, assets) => {
+                self.in_flight.remove(&Part::Link(l));
+                self.join_assets.absorb(*assets);
+                self.ready_links.insert(l, link);
+            }
+            Built::Failed(part, error) => {
+                self.in_flight.remove(&part);
+                return Err(format!("streaming {}: {error}", part.name()).into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Moves a built `part` into the world. Returns whether there was one to install.
+    fn install(&mut self, part: Part, game: &mut Game) -> BuildResult<bool> {
         match part {
             Part::Zone(z) => {
-                let mut loaded =
-                    build_zone_single(z, &self.options, &mut self.assets, predecoded)?;
-                if let Some(vr) = &self.vr {
-                    vr.apply_to_scene_with_bakes(&mut loaded.zone.scene, loaded.name, &self.bakes);
-                }
+                let Some(loaded) = self.ready_zones.remove(&z) else {
+                    return Ok(false);
+                };
                 if game.world.zones.len() <= z {
                     game.world.zones.resize_with(z + 1, || None);
                 }
-                game.world.zones[z] = Some(loaded);
+                game.world.zones[z] = Some(*loaded);
                 game.refresh_streamed_zone(z);
-                self.warm_state.insert(Part::Zone(z), WarmStatus::Pending);
+                self.warm_state.insert(part, WarmStatus::Pending);
                 self.events.push(StreamEvent::ZoneInstalled(z));
             }
             Part::Link(l) => {
-                let mut loaded = build_link_single(
+                let Some(link) = self.ready_links.remove(&l) else {
+                    return Ok(false);
+                };
+                let loaded = join_and_adapt(
                     l,
-                    &self.options,
-                    &mut self.assets,
+                    *link,
+                    self.vr.as_ref(),
+                    &mut self.join_assets,
                     &mut self.all_linings,
                     &mut game.world.zones,
-                    predecoded,
                 )?;
-                if let Some(vr) = &self.vr {
-                    vr.apply_to_scene(&mut loaded.link.scene, loaded.name);
-                    for end_z in [LINKS[l].from, LINKS[l].to] {
-                        if let Some(z) =
-                            game.world.zones.get_mut(end_z).and_then(Option::as_mut)
-                        {
-                            vr.apply_to_scene(&mut z.zone.scene, z.name);
-                        }
-                    }
-                }
                 if game.world.links.len() <= l {
                     game.world.links.resize_with(l + 1, || None);
                 }
                 game.world.links[l] = Some(loaded);
                 game.world.linings = seam::contested(self.all_linings.clone());
                 game.refresh_streamed_peeks();
-                crate::links::clear_build_caches();
-                self.warm_state.insert(Part::Link(l), WarmStatus::Pending);
+                self.warm_state.insert(part, WarmStatus::Pending);
+                // The tube joined into each end is new to the GPU too.
+                for z in [LINKS[l].from, LINKS[l].to] {
+                    if let Some(status) = self.warm_state.get_mut(&Part::Zone(z)) {
+                        *status = WarmStatus::Pending;
+                    }
+                }
                 self.events.push(StreamEvent::LinkInstalled(l));
-                self.events.push(StreamEvent::ZoneInstalled(LINKS[l].from));
-                if LINKS[l].to != LINKS[l].from {
-                    self.events.push(StreamEvent::ZoneInstalled(LINKS[l].to));
+            }
+        }
+        Ok(true)
+    }
+
+    /// Hands `garbage` to the worker to drop, or drops it here when the worker is gone.
+    fn free(&self, garbage: Box<dyn Send>) {
+        let _ = self.req_tx.send(Request::Free(garbage));
+    }
+
+    fn evict_outside(&mut self, game: &mut Game, desired: &[Part], preheat: &[Part]) {
+        let wanted = |part: Part| desired.contains(&part) || preheat.contains(&part);
+        let mut changed = false;
+        for l in 0..game.world.links.len() {
+            if game.world.links[l].is_some() && !desired.contains(&Part::Link(l)) {
+                let old = game.world.links[l].take();
+                self.free(Box::new(old));
+                self.warm_state.remove(&Part::Link(l));
+                for lining in &mut self.all_linings {
+                    lining.links.retain(|&id| id != l);
+                }
+                self.events.push(StreamEvent::LinkEvicted(l));
+                changed = true;
+            }
+        }
+        for z in 0..game.world.zones.len() {
+            if game.world.zones[z].is_some() && !desired.contains(&Part::Zone(z)) {
+                let pinned_by_link =
+                    game.world.links.iter().enumerate().any(|(l, slot)| {
+                        slot.is_some() && (LINKS[l].from == z || LINKS[l].to == z)
+                    });
+                if !pinned_by_link {
+                    let old = game.world.zones[z].take();
+                    self.free(Box::new(old));
+                    self.warm_state.remove(&Part::Zone(z));
+                    self.all_linings.retain(|lining| lining.zone != z);
+                    game.refresh_streamed_zone(z);
+                    self.events.push(StreamEvent::ZoneEvicted(z));
+                    changed = true;
                 }
             }
         }
-        Ok(())
+        let stale_zones: Vec<usize> = (self.ready_zones.keys().copied())
+            .filter(|&z| !wanted(Part::Zone(z)))
+            .collect();
+        for z in stale_zones {
+            let old = self.ready_zones.remove(&z);
+            self.free(Box::new(old));
+        }
+        let stale_links: Vec<usize> = (self.ready_links.keys().copied())
+            .filter(|&l| !wanted(Part::Link(l)))
+            .collect();
+        for l in stale_links {
+            let old = self.ready_links.remove(&l);
+            self.free(Box::new(old));
+        }
+        if changed {
+            game.world.linings = seam::contested(self.all_linings.clone());
+            let keep_dirs = self.keep_dirs(&game.world, desired, preheat);
+            let outside = self.join_assets.take_outside(&keep_dirs);
+            self.free(Box::new(outside));
+            let _ = self.req_tx.send(Request::Retain(keep_dirs));
+        }
+    }
+
+    /// The asset directories of everything resident, built, being built or wanted.
+    fn keep_dirs(&self, world: &World, desired: &[Part], preheat: &[Part]) -> Vec<&'static str> {
+        let resident = (world.zones.iter().enumerate())
+            .filter(|(_, slot)| slot.is_some())
+            .map(|(z, _)| Part::Zone(z))
+            .chain(
+                (world.links.iter().enumerate())
+                    .filter(|(_, slot)| slot.is_some())
+                    .map(|(l, _)| Part::Link(l)),
+            );
+        let pending = (self.ready_zones.keys().map(|&z| Part::Zone(z)))
+            .chain(self.ready_links.keys().map(|&l| Part::Link(l)))
+            .chain(self.in_flight.iter().copied());
+        let mut dirs: Vec<&'static str> = Vec::new();
+        for part in resident
+            .chain(pending)
+            .chain(desired.iter().copied())
+            .chain(preheat.iter().copied())
+        {
+            let dir = match part {
+                Part::Zone(z) => ZONES[z].name,
+                Part::Link(_) => "links",
+            };
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+        dirs
     }
 }
 
-fn worker_loop(
-    options: LoadOptions,
-    req_rx: Receiver<WorkerReq>,
-    res_tx: Sender<PreheatedPart>,
-) {
-    while let Ok(req) = req_rx.recv() {
-        match req {
-            WorkerReq::Stop => break,
-            WorkerReq::Preheat(part) => {
-                let mut assets = Assets::with_files(options.files.clone())
-                    .with_max_texels(options.max_texels)
-                    .with_data_max_texels(options.data_max_texels)
-                    .with_anisotropy(options.anisotropy);
-                let dir = match part {
-                    Part::Zone(z) => ZONES[z].name,
-                    Part::Link(_) => "links",
-                };
-                assets.predecode_dir(dir);
-                let shipped_bake = (options.quality == BakeQuality::Shipped)
-                    .then(|| bake::predecode_shipped(&options.files, part.name()))
-                    .flatten();
-                if res_tx
-                    .send(PreheatedPart {
-                        part,
-                        assets,
-                        shipped_bake,
-                    })
-                    .is_err()
-                {
-                    break;
-                }
+/// Joins a link built on its own into the loaded zones at its ends and adapts what the join
+/// added to every scene with `vr`, leaving what was adapted already alone.
+fn join_and_adapt(
+    index: usize,
+    link: LinkAlone,
+    vr: Option<&VrConfig>,
+    assets: &mut Assets,
+    linings: &mut Vec<Lining>,
+    zones: &mut [Option<LoadedZone>],
+) -> BuildResult<LoadedLink> {
+    let (mut loaded, joined) = join_link(index, assets, linings, zones, link)?;
+    if let Some(vr) = vr {
+        vr.apply_to_new_meshes(&mut loaded.link.scene, loaded.name, joined.link);
+        let (from, to) = (LINKS[index].from, LINKS[index].to);
+        let ends = [(from, joined.from), (to, joined.to.filter(|_| to != from))];
+        for (z, mark) in ends {
+            if let (Some(mark), Some(zone)) = (mark, zones.get_mut(z).and_then(Option::as_mut)) {
+                vr.apply_to_new_meshes(&mut zone.zone.scene, zone.name, mark);
             }
         }
     }
+    Ok(loaded)
+}
+
+const fn part_is_link(part: Part) -> bool {
+    matches!(part, Part::Link(_))
 }
 
 fn is_resident(world: &World, part: Part) -> bool {
     match part {
         Part::Zone(z) => world.zone(z).is_some(),
         Part::Link(l) => world.link(l).is_some(),
+    }
+}
+
+/// Whether what `part` joins is loaded: always for a zone, both end zones for a link.
+fn ends_resident(world: &World, part: Part) -> bool {
+    match part {
+        Part::Zone(_) => true,
+        Part::Link(l) => world.zone(LINKS[l].from).is_some() && world.zone(LINKS[l].to).is_some(),
     }
 }
 
@@ -408,72 +490,4 @@ fn is_exit_urgent(game: &Game) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::vr::VrPreset;
-    use crate::zones::{CINEMA, GREENHOUSE, HALL, OBSERVATORY};
-
-    #[test]
-    fn desired_window_stays_bounded_across_park_and_nine_mouth_hall() {
-        let obs = desired_window(Stage::Zone(OBSERVATORY), Route::Park);
-        assert_eq!(
-            obs,
-            vec![
-                Part::Zone(OBSERVATORY),
-                Part::Zone(GREENHOUSE),
-                Part::Link(0),
-            ]
-        );
-        // Even in the 9-mouth Landing Hall, at most 2 zones and 2 links are needed at once!
-        let hall = desired_window(Stage::Zone(HALL), Route::lap_two(0));
-        assert!(hall.len() <= 4, "hall resident window = {hall:?}");
-    }
-
-    #[test]
-    fn streaming_evicts_past_zones_and_preserves_solved_puzzle_state_on_reload() {
-        let mut opts = LoadOptions {
-            quality: BakeQuality::Off,
-            cache_dir: std::env::temp_dir().join("slidepark-stream-test"),
-            ..LoadOptions::default()
-        };
-        let vr = VrPreset::Quest3Crisp.config();
-        vr.apply_to_load_options(&mut opts);
-
-        let mut boot = StreamingBoot::new(opts, Some(vr), Some(OBSERVATORY), None, None);
-        while boot.step().expect("boot step").is_some() {}
-        let (world, mut streamer) = boot.finish();
-        assert_eq!(ZoneStreamer::resident_count(&world), 3);
-
-        let mut game = Game::start_in_zone(world, OBSERVATORY).expect("start in observatory");
-        // Solve Observatory's puzzle and confirm progress is recorded in Session.
-        {
-            let (play, world) = game.split_mut();
-            play.finish(OBSERVATORY, world);
-        }
-        game.step(0.01, &crate::input::Input::default());
-        assert!(game.hud().puzzles[OBSERVATORY].solved);
-
-        // Jump to Cinema: Observatory is evicted once streamer steps in Cinema!
-        streamer
-            .ensure_zone_ready(CINEMA, &mut game)
-            .expect("stream cinema");
-        assert!(game.jump_to_zone(CINEMA));
-        streamer.step(&mut game).expect("evict observatory");
-        assert!(
-            game.world.zone(OBSERVATORY).is_none(),
-            "Observatory should be evicted while walking in Cinema"
-        );
-        assert!(ZoneStreamer::resident_count(&game.world) <= 4);
-
-        // Stream Observatory back in and jump back: puzzle remains solved and rebound!
-        streamer
-            .ensure_zone_ready(OBSERVATORY, &mut game)
-            .expect("reload observatory");
-        assert!(game.jump_to_zone(OBSERVATORY));
-        assert!(game.world.zone(OBSERVATORY).is_some());
-        assert!(
-            game.hud().puzzles[OBSERVATORY].solved,
-            "Observatory puzzle state must persist across eviction and reload"
-        );
-    }
-}
+mod tests;

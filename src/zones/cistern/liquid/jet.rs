@@ -77,7 +77,7 @@ impl Jet {
     }
 
     /// Makes its film.
-    pub(in super::super) fn film(&self) -> Rc<[Geometry]> {
+    pub(in super::super) fn film(&self) -> Arc<[Geometry]> {
         let flight = self.flight();
         let count = (self.period * RATE).round() as usize;
         let wide = self.radius * 1.35 + 0.15 * flight;
@@ -204,7 +204,7 @@ impl Jet {
     }
 
     /// What a turn of the wheel sends up: one ragged lump that tears as it goes.
-    pub(in super::super) fn gulp(&self) -> Rc<[Geometry]> {
+    pub(in super::super) fn gulp(&self) -> Arc<[Geometry]> {
         let flight = self.flight();
         let wide = self.radius * 1.9 + 0.34 * flight;
         let aside = self.leans * flight;

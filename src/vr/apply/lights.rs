@@ -27,14 +27,9 @@ impl VrConfig {
         if max_cascades == 1 && scene.directional_light.csm_max_distance > 26.0 {
             scene.directional_light.csm_max_distance = 26.0;
         }
-        if max_cascades == 1
+        let sun_shadows_only = max_cascades == 1
             && scene.directional_light.cast_shadow
-            && scene.directional_light.intensity > 0.0
-        {
-            for lamp in scene.spot_lights_mut() {
-                lamp.cast_shadow = false;
-            }
-        }
+            && scene.directional_light.intensity > 0.0;
         if self.water != WaterMode::Planar
             && scene.waters().iter().any(|w| {
                 w.surface.planar_reflection || w.surface.ripples_sim || w.surface.caustics > 0.0
@@ -42,12 +37,19 @@ impl VrConfig {
         {
             self.apply_water(scene);
         }
-        if self.cull_specular_only_lamps {
+        // One pass over the spot lights, writing only what changes: this runs every frame.
+        let cull = self.cull_specular_only_lamps;
+        if sun_shadows_only || cull {
             for lamp in scene.spot_lights_mut() {
-                if !lamp.cast_shadow && (lamp.intensity - 34.0).abs() < 0.1 {
+                if sun_shadows_only && lamp.cast_shadow {
+                    lamp.cast_shadow = false;
+                }
+                if cull && !lamp.cast_shadow && (lamp.intensity - 34.0).abs() < 0.1 {
                     lamp.intensity = 0.0;
                 }
             }
+        }
+        if cull {
             cap_active_point_lights(scene, MAX_DIRECT_ACTIVE_LIGHTS);
         }
     }
@@ -197,7 +199,9 @@ fn cap_active_point_lights(scene: &mut Scene, max_total: usize) {
         .filter(|l| l.cast_shadow && l.intensity > 0.0)
         .count();
 
-    let budget = max_total.min(MAX_DIRECT_ACTIVE_LIGHTS).saturating_sub(fixed_active);
+    let budget = max_total
+        .min(MAX_DIRECT_ACTIVE_LIGHTS)
+        .saturating_sub(fixed_active);
     let active_points = scene
         .point_lights()
         .iter()

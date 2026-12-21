@@ -25,6 +25,7 @@ pub mod render;
 pub mod route;
 pub mod script;
 pub mod sea;
+pub mod shared;
 #[cfg(all(feature = "streaming", not(target_arch = "wasm32")))]
 pub mod streaming;
 pub mod title;

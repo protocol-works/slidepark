@@ -16,7 +16,8 @@ use std::f32::consts::PI;
 use relic::prelude::*;
 use relic_xr::{XrControllerState, XrPose};
 
-use super::loft::{loft_mid_distal, loft_patch, loft_phalanx, loft_rings, merge_meshes};
+use super::MeshMemo;
+use super::loft::{RingSpec, loft_mid_distal, loft_patch, loft_phalanx, loft_rings, merge_meshes};
 use crate::hands::{FingerPose, HandState, HandVisualBlend};
 use profile::{build_cuff_lining_mesh, hand_profile_rings, spawn_cuff_snap};
 
@@ -72,85 +73,57 @@ pub struct GlovedHandNodes {
 impl GlovedHandNodes {
     /// Spawns one sculpted explorer leather glove (`side = -1.0` for left, `+1.0` for right).
     pub fn spawn(scene: &mut Scene, prefix: &str, side: f32, mats: GloveMaterials) -> Self {
+        Self::spawn_shared(scene, &mut MeshMemo::default(), prefix, side, mats)
+    }
+
+    /// [`Self::spawn`], taking the geometry from `memo` when it was built there before, so that
+    /// every zone scene shares one set of glove meshes.
+    pub fn spawn_shared(
+        scene: &mut Scene,
+        memo: &mut MeshMemo,
+        prefix: &str,
+        side: f32,
+        mats: GloveMaterials,
+    ) -> Self {
         let hand_rings = hand_profile_rings();
         let palm = add_hidden(
             scene,
-            loft_rings(&hand_rings, 28, side, 4.2, false, true),
+            memo,
+            || loft_rings(&hand_rings, 28, side, 4.2, false, true),
             mats.leather,
             format!("{prefix}-palm"),
         );
         let lining = add_hidden(
             scene,
-            build_cuff_lining_mesh(side),
+            memo,
+            || build_cuff_lining_mesh(side),
             mats.lining,
             format!("{prefix}-lining"),
         );
 
         // Merge all 4 saddle-leather panels into 1 single draw call per hand.
-        let knuckle_guard = loft_patch(
-            &hand_rings[7..=10],
-            0.24,
-            PI - 0.24,
-            20,
-            0.0028,
-            side,
-            4.2,
-            true,
-        );
-        let palm_patch = loft_patch(
-            &hand_rings[7..=10],
-            PI + 0.30,
-            2.0 * PI - 0.30,
-            16,
-            0.0020,
-            side,
-            4.2,
-            false,
-        );
-        let thenar_patch = loft_patch(
-            &hand_rings[4..=7],
-            PI - 0.15,
-            PI + 1.25,
-            12,
-            0.0020,
-            side,
-            4.2,
-            false,
-        );
-        let wrist_strap = loft_patch(
-            &hand_rings[1..=3],
-            -0.15,
-            PI + 0.15,
-            20,
-            0.0026,
-            side,
-            4.2,
-            false,
-        );
         let guard_panels = add_hidden(
             scene,
-            merge_meshes(&[
-                (knuckle_guard, Vec3::ZERO, Quat::IDENTITY),
-                (palm_patch, Vec3::ZERO, Quat::IDENTITY),
-                (thenar_patch, Vec3::ZERO, Quat::IDENTITY),
-                (wrist_strap, Vec3::ZERO, Quat::IDENTITY),
-            ]),
+            memo,
+            || guard_panels_mesh(&hand_rings, side),
             mats.guard,
             format!("{prefix}-guard-panels"),
         );
-        let snap = spawn_cuff_snap(scene, prefix, side, mats.brass);
+        let snap = spawn_cuff_snap(scene, memo, prefix, side, mats.brass);
 
         // 1. Opposing 2-segment thumb.
         let thumb = DigitNodes {
             proximal: add_hidden(
                 scene,
-                loft_phalanx(0.032, 0.0122, 0.0108, 0.0107, 0.0093, side, false),
+                memo,
+                || loft_phalanx(0.032, 0.0122, 0.0108, 0.0107, 0.0093, side, false),
                 mats.leather,
                 format!("{prefix}-thumb-prox"),
             ),
             distal: add_hidden(
                 scene,
-                loft_phalanx(0.028, 0.0105, 0.0091, 0.0088, 0.0074, side, true),
+                memo,
+                || loft_phalanx(0.028, 0.0105, 0.0091, 0.0088, 0.0074, side, true),
                 mats.leather,
                 format!("{prefix}-thumb-dist"),
             ),
@@ -164,7 +137,7 @@ impl GlovedHandNodes {
         // 2. Four independently articulated fingers (`index`, `middle`, `ring`, `pinky`), each
         // rotating around its own exact anatomical MCP knuckle and PIP hinge along the curved
         // metacarpal arch so zero joint shear or ulnar detachment can occur at any curl angle.
-        let spawn_finger = |scene: &mut Scene,
+        let mut spawn_finger = |scene: &mut Scene,
                             tag: &str,
                             pivot: Vec3,
                             (prox, mid, dist): (f32, f32, f32),
@@ -173,13 +146,15 @@ impl GlovedHandNodes {
                             base_pitch: f32| DigitNodes {
             proximal: add_hidden(
                 scene,
-                loft_phalanx(prox, rx, ry, rx * 0.90, ry * 0.88, side, false),
+                memo,
+                || loft_phalanx(prox, rx, ry, rx * 0.90, ry * 0.88, side, false),
                 mats.leather,
                 format!("{prefix}-{tag}-prox"),
             ),
             distal: add_hidden(
                 scene,
-                loft_mid_distal(mid, dist, rx * 0.89, ry * 0.87, rx * 0.66, ry * 0.62, side),
+                memo,
+                || loft_mid_distal(mid, dist, rx * 0.89, ry * 0.87, rx * 0.66, ry * 0.62, side),
                 mats.leather,
                 format!("{prefix}-{tag}-dist"),
             ),
@@ -399,16 +374,69 @@ fn live_finger_pose(ctrl: &XrControllerState, state: HandState) -> FingerPose {
 
 pub(super) fn add_hidden(
     scene: &mut Scene,
-    mesh: MeshData,
+    memo: &mut MeshMemo,
+    mesh: impl FnOnce() -> MeshData,
     mat: StandardMaterial,
     name: String,
 ) -> NodeId {
+    let geometry = memo.geometry(&name, mesh);
     let node = scene.add(
-        Mesh::new(Geometry::custom(mesh), mat)
+        Mesh::new(geometry, mat)
             .with_name(name)
             .with_cast_shadow(false)
             .with_reflect_in_mirrors(false),
     );
     scene.set_visible(node, false);
     node
+}
+
+/// All 4 saddle-leather panels of one glove (dorsal knuckle guard, palm grip patch, thenar patch
+/// and wrist strap), merged into one mesh.
+fn guard_panels_mesh(hand_rings: &[RingSpec], side: f32) -> MeshData {
+    let knuckle_guard = loft_patch(
+        &hand_rings[7..=10],
+        0.24,
+        PI - 0.24,
+        20,
+        0.0028,
+        side,
+        4.2,
+        true,
+    );
+    let palm_patch = loft_patch(
+        &hand_rings[7..=10],
+        PI + 0.30,
+        2.0 * PI - 0.30,
+        16,
+        0.0020,
+        side,
+        4.2,
+        false,
+    );
+    let thenar_patch = loft_patch(
+        &hand_rings[4..=7],
+        PI - 0.15,
+        PI + 1.25,
+        12,
+        0.0020,
+        side,
+        4.2,
+        false,
+    );
+    let wrist_strap = loft_patch(
+        &hand_rings[1..=3],
+        -0.15,
+        PI + 0.15,
+        20,
+        0.0026,
+        side,
+        4.2,
+        false,
+    );
+    merge_meshes(&[
+        (knuckle_guard, Vec3::ZERO, Quat::IDENTITY),
+        (palm_patch, Vec3::ZERO, Quat::IDENTITY),
+        (thenar_patch, Vec3::ZERO, Quat::IDENTITY),
+        (wrist_strap, Vec3::ZERO, Quat::IDENTITY),
+    ])
 }

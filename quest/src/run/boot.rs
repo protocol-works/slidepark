@@ -22,6 +22,14 @@ use crate::trial;
 
 pub(super) type DecodedBank = Result<Bank, String>;
 
+/// What warming a resident scene may upload or compile in one frame of play, for newly streamed
+/// scenes and keepalive pings alike: little enough that no frame hitches on Adreno pipeline
+/// creation or ASTC uploads. What is resident already is stamped for free.
+const PLAY_WARM_BUDGET: WarmBudget = WarmBudget::new()
+    .with_max_textures(2)
+    .with_max_meshes(4)
+    .with_max_pipelines(1);
+
 pub(super) enum BootPlan {
     Full(Box<Builder>),
     Streamed(Box<StreamingBoot>),
@@ -233,7 +241,7 @@ pub(super) fn warm_streamed_resident(
     multiview: bool,
     frame_index: u64,
 ) {
-    let Some((part, budgeted)) = streamer.next_gpu_warm_part(frame_index, game.stage()) else {
+    let Some((part, _)) = streamer.next_gpu_warm_part(frame_index, game.stage()) else {
         return;
     };
     let target = match part {
@@ -249,11 +257,6 @@ pub(super) fn warm_streamed_resident(
     let Some((scene, exposure)) = target else {
         return;
     };
-    let budget = if budgeted {
-        WarmBudget::default()
-    } else {
-        WarmBudget::unlimited()
-    };
     if painter.warm_scene_raw(
         xr.device(),
         xr.queue(),
@@ -261,7 +264,7 @@ pub(super) fn warm_streamed_resident(
         scene,
         exposure,
         multiview,
-        budget,
+        PLAY_WARM_BUDGET,
     ) {
         streamer.mark_gpu_warmed(part, frame_index);
     }

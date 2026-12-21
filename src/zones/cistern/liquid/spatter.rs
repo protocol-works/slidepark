@@ -11,7 +11,7 @@ const LASTS: f32 = 0.42;
 const THICK: f32 = 0.05;
 
 /// Makes the film; its origin is where the stream meets the iron.
-pub(in super::super) fn film() -> Rc<[Geometry]> {
+pub(in super::super) fn film() -> Arc<[Geometry]> {
     (0..(PERIOD * RATE).round() as u32)
         .map(|k| {
             let now = k as f32 / RATE;

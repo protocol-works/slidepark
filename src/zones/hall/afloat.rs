@@ -1,9 +1,8 @@
 //! What floats on the air of the hall, and what stirs it: the loose things, the rings whose cords
 //! have gone, tiles off the ceiling, and whoever wades about down there.
 
-use std::cell::RefCell;
 use std::f32::consts::{FRAC_PI_2, PI};
-use std::rc::Rc;
+use crate::shared::Shared;
 
 use relic::prelude::*;
 
@@ -137,7 +136,7 @@ fn make_way(pushed: &mut Vec2, home: Vec2, who: Vec2, wide: f32, dt: f32) {
 #[derive(Clone)]
 pub(super) struct Moorings {
     holders: Vec<NodeId>,
-    things: Rc<RefCell<Vec<Thing>>>,
+    things: Shared<Vec<Thing>>,
 }
 
 impl Moorings {
@@ -148,7 +147,7 @@ impl Moorings {
             .collect();
         Self {
             holders,
-            things: Rc::new(RefCell::new(Vec::with_capacity(count))),
+            things: Shared::new(Vec::with_capacity(count)),
         }
     }
 

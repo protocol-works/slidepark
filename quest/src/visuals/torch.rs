@@ -8,6 +8,7 @@ use relic::prelude::*;
 use slidepark::interact::kit::Parts;
 use slidepark::interact::spec::Pose3;
 
+use super::MeshMemo;
 use crate::toolbelt::Toolbelt;
 
 /// Materials for the vintage brass & enamel flashlight.
@@ -34,10 +35,22 @@ pub struct TorchNodes {
 impl TorchNodes {
     /// Spawns all flashlight sub-meshes (hidden until updated) into `scene`.
     pub fn spawn(scene: &mut Scene, mats: TorchMaterials) -> Self {
+        Self::spawn_shared(scene, &mut MeshMemo::default(), mats)
+    }
+
+    /// [`Self::spawn`], taking the geometry from `memo` when it was built there before, so that
+    /// every zone scene shares one set of flashlight meshes.
+    pub fn spawn_shared(scene: &mut Scene, memo: &mut MeshMemo, mats: TorchMaterials) -> Self {
         // 1. Knurled antique brass rear grip barrel (+0.024..+0.072 along Z).
         let mut knurl = Parts::new();
         knurl.rod(Vec3::Z * 0.024, Vec3::Z * 0.072, 0.0215, 18);
-        let brass_knurl = add_hidden(scene, knurl.mesh(), mats.brass_knurl, "vr-torch-knurl");
+        let brass_knurl = add_hidden(
+            scene,
+            memo,
+            || knurl.mesh(),
+            mats.brass_knurl,
+            "vr-torch-knurl",
+        );
 
         // 2. Smooth weathered brass trim: fluted tailcap, D-ring bail, collar rings, switch plate,
         //    and flared stepped head bezel (-Z is forward).
@@ -53,12 +66,7 @@ impl TorchNodes {
                 Vec3::new(0.0, 0.0, 0.099),
                 Quat::IDENTITY,
             )
-            .ring(
-                Vec3::new(0.0, -0.008, 0.112),
-                Vec3::Y,
-                0.014,
-                0.0022,
-            )
+            .ring(Vec3::new(0.0, -0.008, 0.112), Vec3::Y, 0.014, 0.0022)
             // Brass collar rings framing the enamel sleeve.
             .ring(Vec3::Z * 0.023, Vec3::Z, 0.0222, 0.0025)
             .ring(Vec3::Z * -0.044, Vec3::Z, 0.0228, 0.0028)
@@ -74,12 +82,24 @@ impl TorchNodes {
             .ring(Vec3::Z * -0.064, Vec3::Z, 0.0312, 0.0026)
             .ring(Vec3::Z * -0.096, Vec3::Z, 0.0358, 0.0032)
             .ring(Vec3::Z * -0.102, Vec3::Z, 0.0352, 0.0026);
-        let brass_trim = add_hidden(scene, trim.mesh(), mats.brass_trim, "vr-torch-trim");
+        let brass_trim = add_hidden(
+            scene,
+            memo,
+            || trim.mesh(),
+            mats.brass_trim,
+            "vr-torch-trim",
+        );
 
         // 3. Dark forest-green enamel mid-body sleeve (-0.044..+0.023).
         let mut enamel = Parts::new();
         enamel.rod(Vec3::Z * 0.023, Vec3::Z * -0.044, 0.0212, 18);
-        let enamel_body = add_hidden(scene, enamel.mesh(), mats.enamel, "vr-torch-enamel");
+        let enamel_body = add_hidden(
+            scene,
+            memo,
+            || enamel.mesh(),
+            mats.enamel,
+            "vr-torch-enamel",
+        );
 
         // 4. Sliding brass thumb switch (offset dynamically along -Z when ON).
         let mut slider = Parts::new();
@@ -94,7 +114,13 @@ impl TorchNodes {
                 Vec3::new(0.0, 0.0295, -0.002),
                 Quat::IDENTITY,
             );
-        let switch_slider = add_hidden(scene, slider.mesh(), mats.brass_trim, "vr-torch-switch");
+        let switch_slider = add_hidden(
+            scene,
+            memo,
+            || slider.mesh(),
+            mats.brass_trim,
+            "vr-torch-switch",
+        );
 
         // 5. Recessed polished chrome reflector dish inside the flared head.
         let mut dish = Parts::new();
@@ -102,7 +128,7 @@ impl TorchNodes {
         let chrome = StandardMaterial::from_hex(0xdce2e6)
             .with_roughness(0.12)
             .with_metallic(0.95);
-        let reflector = add_hidden(scene, dish.mesh(), chrome, "vr-torch-reflector");
+        let reflector = add_hidden(scene, memo, || dish.mesh(), chrome, "vr-torch-reflector");
 
         // 6. Warm incandescent filament bulb + front lens disc.
         let mut bulb = Parts::new();
@@ -112,7 +138,7 @@ impl TorchNodes {
         let bulb_mat = StandardMaterial::emissive_hex(0xffe19c, 0.0)
             .with_roughness(0.18)
             .with_metallic(0.0);
-        let bulb_lens = add_hidden(scene, bulb.mesh(), bulb_mat, "vr-torch-lens");
+        let bulb_lens = add_hidden(scene, memo, || bulb.mesh(), bulb_mat, "vr-torch-lens");
 
         Self {
             brass_knurl,
@@ -164,9 +190,16 @@ impl TorchNodes {
     }
 }
 
-fn add_hidden(scene: &mut Scene, mesh: MeshData, mat: StandardMaterial, name: &str) -> NodeId {
+fn add_hidden(
+    scene: &mut Scene,
+    memo: &mut MeshMemo,
+    mesh: impl FnOnce() -> MeshData,
+    mat: StandardMaterial,
+    name: &str,
+) -> NodeId {
+    let geometry = memo.geometry(name, mesh);
     let node = scene.add(
-        Mesh::new(Geometry::custom(mesh), mat)
+        Mesh::new(geometry, mat)
             .with_name(name)
             .with_cast_shadow(false)
             .with_reflect_in_mirrors(false),

@@ -72,6 +72,12 @@ pub(super) struct Report {
     late: u32,
     game: Duration,
     draw: Duration,
+    /// The longest single frame of the window: game step, draw, both together, and the gap
+    /// between two displayed frames, so that a hitch cannot hide in an average.
+    max_game: Duration,
+    max_draw: Duration,
+    max_cpu: Duration,
+    max_gap: f32,
     snapshot: VrStatsSnapshot,
 }
 
@@ -84,6 +90,10 @@ impl Report {
             late: 0,
             game: Duration::ZERO,
             draw: Duration::ZERO,
+            max_game: Duration::ZERO,
+            max_draw: Duration::ZERO,
+            max_cpu: Duration::ZERO,
+            max_gap: 0.0,
             snapshot: VrStatsSnapshot::default(),
         }
     }
@@ -103,6 +113,7 @@ impl Report {
         let dt = nanos as f32 * 1e-9;
         self.frames += 1;
         self.seconds += dt;
+        self.max_gap = self.max_gap.max(dt);
         if nanos > frame.predicted_display_period_nanos * 3 / 2 {
             self.late += 1;
         }
@@ -112,10 +123,13 @@ impl Report {
     pub(super) fn add(&mut self, game: Duration, draw: Duration, painter: &Painter, now: &Game) {
         self.game += game;
         self.draw += draw;
+        self.max_game = self.max_game.max(game);
+        self.max_draw = self.max_draw.max(draw);
+        self.max_cpu = self.max_cpu.max(game + draw);
         if self.frames >= 16 && self.seconds > 0.05 {
             let fps = (self.frames as f32 / self.seconds * 10.0).round();
-            let cpu_ms = ((self.game + self.draw).as_secs_f32() * 10_000.0 / self.frames as f32)
-                .round();
+            let cpu_ms =
+                ((self.game + self.draw).as_secs_f32() * 10_000.0 / self.frames as f32).round();
             let stats = painter.stats();
             self.snapshot = VrStatsSnapshot {
                 fps_tenths: fps.clamp(0.0, 2400.0) as u16,
@@ -130,7 +144,7 @@ impl Report {
         let per_frame = |time: Duration| time.as_secs_f32() * 1000.0 / self.frames as f32;
         let stats = painter.stats();
         println!(
-            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, {:?}",
+            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, max game {:.1} ms draw {:.1} ms cpu {:.1} ms gap {:.1} ms, {:?}",
             self.frames as f32 / self.seconds,
             self.late,
             self.frames,
@@ -138,6 +152,10 @@ impl Report {
             per_frame(self.draw),
             stats.draw_calls,
             stats.triangles / 1000,
+            self.max_game.as_secs_f32() * 1000.0,
+            self.max_draw.as_secs_f32() * 1000.0,
+            self.max_cpu.as_secs_f32() * 1000.0,
+            self.max_gap * 1000.0,
             now.stage(),
         );
         *self = Self {

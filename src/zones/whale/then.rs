@@ -26,9 +26,7 @@ mod whale;
 
 pub use twins::CALLED;
 
-use std::cell::RefCell;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-use std::rc::Rc;
 
 use relic::prelude::*;
 
@@ -316,7 +314,7 @@ pub struct Float {
 }
 
 /// Shared between what makes them and what moves them.
-pub type Afloat = Rc<RefCell<Vec<Float>>>;
+pub type Afloat = crate::shared::Shared<Vec<Float>>;
 
 /// Carries them along: out from behind the fall, and under the deck at the other end.
 pub fn drift(afloat: Afloat) -> Animator {

@@ -4,6 +4,7 @@ use relic::prelude::*;
 use slidepark::interact::kit::Parts;
 
 use super::super::loft::{RingSpec, loft_rings};
+use super::super::MeshMemo;
 use super::add_hidden;
 
 /// 13-ring anatomical hand profile (tailored cuff -> pleated wrist -> thenar/hypothenar swell ->
@@ -191,22 +192,26 @@ pub(super) fn build_cuff_lining_mesh(side: f32) -> MeshData {
 /// Small `10 mm` diameter dark burnished antique bronze-brass snap stud on the dorsal wrist strap.
 pub(super) fn spawn_cuff_snap(
     scene: &mut Scene,
+    memo: &mut MeshMemo,
     prefix: &str,
     side: f32,
     brass: StandardMaterial,
 ) -> NodeId {
-    let mut parts = Parts::new();
-    let x = -side * 0.009;
-    let y = 0.0252;
-    let z = 0.072;
-    parts
-        .cone(
-            Vec3::new(x, y, z),
-            Vec3::new(x, y + 0.0024, z),
-            0.0052,
-            0.0044,
-            14,
-        )
-        .ring(Vec3::new(x, y + 0.0012, z), Vec3::Y, 0.0050, 0.0009);
-    add_hidden(scene, parts.mesh(), brass, format!("{prefix}-snap"))
+    let snap = || {
+        let mut parts = Parts::new();
+        let x = -side * 0.009;
+        let y = 0.0252;
+        let z = 0.072;
+        parts
+            .cone(
+                Vec3::new(x, y, z),
+                Vec3::new(x, y + 0.0024, z),
+                0.0052,
+                0.0044,
+                14,
+            )
+            .ring(Vec3::new(x, y + 0.0012, z), Vec3::Y, 0.0050, 0.0009);
+        parts.mesh()
+    };
+    add_hidden(scene, memo, snap, brass, format!("{prefix}-snap"))
 }

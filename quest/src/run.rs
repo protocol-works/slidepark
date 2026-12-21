@@ -289,11 +289,13 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     &mut painter,
                     &mut xr,
                     streamer,
-                    &files,
                 )?;
                 if let Some(streamer) = streamer {
-                    let events = streamer.step(player.game_mut())?.to_vec();
-                    install_stream_events(player, &events, &files);
+                    let events = streamer.step(player.game_mut())?;
+                    if !events.is_empty() {
+                        let events = events.to_vec();
+                        install_stream_events(player, &events);
+                    }
                 }
                 let (origin, haptics) =
                     player.step_with_menu(&frame, dt, overlays.is_menu_open())?;

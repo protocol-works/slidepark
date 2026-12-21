@@ -188,6 +188,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
+  built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
+  collision and the VR adaptation) and moved into the world when ready; evicted scenes and
+  textures are freed on that thread too. The game thread only joins a ride's tube into its rooms,
+  one per frame, and waits only when the player needs a scene that is not built yet. What zones
+  and their puzzles share is now `Send` (`src/shared.rs`) so a zone can cross threads.
+- Quest: glove and flashlight textures are decoded and their meshes lofted once for every
+  streamed-in zone; resident scenes are GPU-warmed within a small per-frame budget and kept warm
+  every 90 frames; the exit marker's occlusion ray no longer re-casts every frame while standing
+  still, marker labels fade in six steps instead of sixteen, and the 2 s log line reports the
+  longest game, draw and CPU frame and display gap of the window.
 - The greenhouse's two missing flume sections are easy to find: they are painted the same blue as the
   one still in place, both lie in plain sight on the way from the pool to the slide, and the
   objective says what colour to look for.
@@ -355,6 +366,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quest streaming adapts each scene for VR once: joining a link no longer re-runs the whole
+  adaptation over the rooms at its ends (which added a second glossy stand-in per mirror and thinned
+  sunbeams, dust and valley fog again), and no longer respawns the hands and flashlight into a room
+  that already had them.
 - The cinema's seats, and some of the trees, chains, ivy and small things beside the rides, no longer
   vanish or blink when the whole park is loaded: updated Relic to `0980659`, which keeps things drawn
   in batches apart when two scenes number them alike (PR #117). It does the same for shadows, waves

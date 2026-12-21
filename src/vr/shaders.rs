@@ -29,10 +29,26 @@ const MAX_VR_RENDER_TARGET_DIM: u32 = 128;
 /// Optimizes procedural [`ShaderMaterial`]s and offscreen [`RenderTarget`]s in `scene` for mobile
 /// tile-based stereo GPUs.
 pub(super) fn optimize_scene_shaders(scene: &mut Scene) {
+    optimize_mesh_shaders(scene, 0);
+
+    let targets: Vec<RenderTargetId> = scene.render_targets().map(|(id, _)| id).collect();
+    for id in targets {
+        let Some(rt) = scene.render_target_mut(id) else {
+            continue;
+        };
+        rt.width = rt.width.clamp(1, MAX_VR_RENDER_TARGET_DIM);
+        rt.height = rt.height.clamp(1, MAX_VR_RENDER_TARGET_DIM);
+        rt.refresh = RefreshPolicy::Interval(6);
+        if let Some(sub_scene) = &mut rt.scene {
+            optimize_scene_shaders(Arc::make_mut(sub_scene));
+        }
+    }
+}
+
+/// Rewrites the [`ShaderMaterial`]s of the meshes of `scene` from index `first` on.
+pub(super) fn optimize_mesh_shaders(scene: &mut Scene, first: usize) {
     let mut cache: HashMap<(Arc<str>, bool), Arc<str>> = HashMap::new();
-    let nodes: Vec<NodeId> = scene
-        .meshes()
-        .iter()
+    let nodes: Vec<NodeId> = (scene.meshes().get(first..).unwrap_or_default().iter())
         .filter_map(|m| m.shader.as_ref().map(|_| m.node))
         .collect();
 
@@ -46,19 +62,6 @@ pub(super) fn optimize_scene_shaders(scene: &mut Scene) {
             .entry(key)
             .or_insert_with_key(|(src, safe)| rewrite_shader_wgsl(src, *safe));
         shader.wgsl = Arc::clone(rewritten);
-    }
-
-    let targets: Vec<RenderTargetId> = scene.render_targets().map(|(id, _)| id).collect();
-    for id in targets {
-        let Some(rt) = scene.render_target_mut(id) else {
-            continue;
-        };
-        rt.width = rt.width.clamp(1, MAX_VR_RENDER_TARGET_DIM);
-        rt.height = rt.height.clamp(1, MAX_VR_RENDER_TARGET_DIM);
-        rt.refresh = RefreshPolicy::Interval(6);
-        if let Some(sub_scene) = &mut rt.scene {
-            optimize_scene_shaders(Arc::make_mut(sub_scene));
-        }
     }
 }
 
@@ -207,7 +210,11 @@ fn relic_probe_light(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return p * n; }
 fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
 ";
 
-    fn validate_scene_shaders(scene: &relic::prelude::Scene, label: &str, seen: &mut HashSet<String>) {
+    fn validate_scene_shaders(
+        scene: &relic::prelude::Scene,
+        label: &str,
+        seen: &mut HashSet<String>,
+    ) {
         for mesh in scene.meshes() {
             let Some(shader) = &mesh.shader else {
                 continue;
@@ -307,8 +314,8 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             "expected cistern dapple early-return rewrite to match"
         );
         assert!(
-            seen.iter()
-                .any(|w| w.contains("let s = p - slope * lens;") && w.contains("for (var i = 0; i < 3; i++)")),
+            seen.iter().any(|w| w.contains("let s = p - slope * lens;")
+                && w.contains("for (var i = 0; i < 3; i++)")),
             "expected deep-end straight-line 3-wave caustic rewrite to match"
         );
         assert!(
@@ -380,7 +387,8 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             "expected hillside glass pow-free + alpha early-out rewrite to match"
         );
         assert!(
-            seen.iter().any(|w| w.contains("let go = (far - near) / 4.0;")),
+            seen.iter()
+                .any(|w| w.contains("let go = (far - near) / 4.0;")),
             "expected deep-end porthole 4-step beam rewrite to match"
         );
         assert!(
@@ -388,11 +396,13 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             "expected deep-end porthole net single-caustic rewrite to match"
         );
         assert!(
-            seen.iter().any(|w| w.contains("if (d > 0.03) { return vec4<f32>(0.0); }")),
+            seen.iter()
+                .any(|w| w.contains("if (d > 0.03) { return vec4<f32>(0.0); }")),
             "expected hall 1988 visitor prints early-out rewrite to match"
         );
         assert!(
-            seen.iter().any(|w| w.contains("let standing = (1.0 - abs(noise(vec2<f32>(da, db))")),
+            seen.iter()
+                .any(|w| w.contains("let standing = (1.0 - abs(noise(vec2<f32>(da, db))")),
             "expected slide tube water 2-noise sheet rewrite to match"
         );
         assert!(
@@ -448,7 +458,9 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
         );
         assert!(
             baked_seen.iter().any(|w| {
-                w.contains("textureSampleLevel(tex1, tex_sampler, at * 0.25 + seed * 0.13, grime_lod)")
+                w.contains(
+                    "textureSampleLevel(tex1, tex_sampler, at * 0.25 + seed * 0.13, grime_lod)",
+                )
             }),
             "expected deep-end skin 3-octave grime LUT shader upgrade to match and validate"
         );

@@ -2,9 +2,8 @@
 //! rowing boat on the ceiling. Set both gauges to the level the boatman used, which only August
 //! 1988 still shows, and the water comes down with the boats on it, near enough to reach in.
 
-use std::cell::RefCell;
 use std::f32::consts::TAU;
-use std::rc::Rc;
+use crate::shared::Shared;
 
 use relic::prelude::*;
 
@@ -58,7 +57,7 @@ pub(super) struct Plan {
     pub(super) lamps: Vec<Bulb>,
     /// The meshes of the boat that the one beyond the railings is like.
     pub(super) ferry: Vec<NodeId>,
-    pub(super) inbox: Rc<RefCell<Option<Added>>>,
+    pub(super) inbox: Shared<Option<Added>>,
 }
 
 /// The builder the zone stores, with the gauges wanting the bands `right`.

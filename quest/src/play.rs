@@ -177,13 +177,25 @@ impl Player {
     }
 
     /// Installs VR hand/torch/vignette overlay nodes into a freshly streamed-in `zone`.
-    pub fn install_streamed_zone_visuals(&mut self, zone: usize, files: &Files) {
+    pub fn install_streamed_zone_visuals(&mut self, zone: usize) {
         if let Self::Wearer(state) = self
             && let Some(loaded) = state.game.world.zones.get_mut(zone).and_then(Option::as_mut)
         {
             state
                 .visuals
-                .install_streamed_zone(zone, &mut loaded.zone.scene, files);
+                .install_streamed_zone(zone, &mut loaded.zone.scene);
+        }
+    }
+
+    /// Forgets the VR overlay nodes of an evicted `zone` or `link` scene.
+    pub fn evict_streamed_visuals(&mut self, zone: Option<usize>, link: Option<usize>) {
+        if let Self::Wearer(state) = self {
+            if let Some(zone) = zone {
+                state.visuals.evict_zone(zone);
+            }
+            if let Some(link) = link {
+                state.visuals.evict_link(link);
+            }
         }
     }
 

@@ -7,7 +7,11 @@
 
 pub mod gloved_hand;
 mod loft;
+mod marks;
+mod memo;
 pub mod torch;
+
+pub use memo::MeshMemo;
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -16,13 +20,13 @@ use relic_xr::{XrActions, XrHand, XrPose};
 use slidepark::assets::Assets;
 use slidepark::files::Files;
 use slidepark::game::{Game, Stage};
-use slidepark::interact::kit::Parts;
 use slidepark::world::World;
 
 use crate::hands::{HandState, HoverHint, SocketHint, ValveProgress, VrHands};
 use crate::locomotion::{ARC_STEPS, TeleportState};
 use crate::toolbelt::Toolbelt;
 use gloved_hand::{GloveMaterials, GlovedHandNodes};
+use marks::{spawn_bead_mesh, spawn_ray_mesh, spawn_ring_mesh, spawn_vignette_mesh};
 use torch::{TorchMaterials, TorchNodes};
 
 /// Number of radial progress beads around the Observatory valve.
@@ -52,6 +56,10 @@ struct LinkNodes {
 pub struct VrVisuals {
     zones: Vec<Option<ZoneNodes>>,
     links: Vec<Option<LinkNodes>>,
+    /// The glove and flashlight textures, decoded once for every scene.
+    assets: Assets,
+    /// The glove and flashlight geometry, lofted once for every scene.
+    memo: MeshMemo,
 }
 
 impl VrVisuals {
@@ -59,13 +67,14 @@ impl VrVisuals {
     /// loading PBR textures for the leather gloves and brass flashlight from `files`.
     pub fn install(world: &mut World, files: &Files) -> Self {
         let mut assets = Assets::with_files(files.clone());
+        let mut memo = MeshMemo::default();
         let zones = world
             .zones
             .iter_mut()
             .map(|loaded| {
                 loaded
                     .as_mut()
-                    .map(|z| spawn_zone(&mut z.zone.scene, &mut assets))
+                    .map(|z| spawn_zone(&mut z.zone.scene, &mut assets, &mut memo))
             })
             .collect();
         let links = world
@@ -73,16 +82,35 @@ impl VrVisuals {
             .iter_mut()
             .map(|loaded| loaded.as_mut().map(|l| spawn_link(&mut l.link.scene)))
             .collect();
-        Self { zones, links }
+        Self {
+            zones,
+            links,
+            assets,
+            memo,
+        }
     }
 
-    /// Spawns VR hand, flashlight, ray, and halo nodes into a freshly streamed-in `zone`.
-    pub fn install_streamed_zone(&mut self, zone: usize, scene: &mut Scene, files: &Files) {
+    /// Spawns VR hand, flashlight, ray, and halo nodes into a freshly streamed-in `zone`, reusing
+    /// the textures and geometry already made for other scenes (no file read, decode or loft).
+    pub fn install_streamed_zone(&mut self, zone: usize, scene: &mut Scene) {
         if self.zones.len() <= zone {
             self.zones.resize_with(zone + 1, || None);
         }
-        let mut assets = Assets::with_files(files.clone());
-        self.zones[zone] = Some(spawn_zone(scene, &mut assets));
+        self.zones[zone] = Some(spawn_zone(scene, &mut self.assets, &mut self.memo));
+    }
+
+    /// Forgets the nodes of `zone`, whose scene was evicted.
+    pub fn evict_zone(&mut self, zone: usize) {
+        if let Some(slot) = self.zones.get_mut(zone) {
+            *slot = None;
+        }
+    }
+
+    /// Forgets the nodes of `link`, whose scene was evicted.
+    pub fn evict_link(&mut self, link: usize) {
+        if let Some(slot) = self.links.get_mut(link) {
+            *slot = None;
+        }
     }
 
     /// Spawns VR comfort-vignette nodes into a freshly streamed-in `link`.
@@ -190,7 +218,7 @@ impl VrVisuals {
     }
 }
 
-fn spawn_zone(scene: &mut Scene, assets: &mut Assets) -> ZoneNodes {
+fn spawn_zone(scene: &mut Scene, assets: &mut Assets, memo: &mut MeshMemo) -> ZoneNodes {
     let leather = assets
         .material(scene, "vr", "leather_glove", 0.24)
         .map(|m| m.with_normal_scale(1.15))
@@ -237,11 +265,11 @@ fn spawn_zone(scene: &mut Scene, assets: &mut Assets) -> ZoneNodes {
         enamel,
     };
 
-    let hand_left = GlovedHandNodes::spawn(scene, "vr-hand-left", -1.0, glove_mats);
-    let hand_right = GlovedHandNodes::spawn(scene, "vr-hand-right", 1.0, glove_mats);
+    let hand_left = GlovedHandNodes::spawn_shared(scene, memo, "vr-hand-left", -1.0, glove_mats);
+    let hand_right = GlovedHandNodes::spawn_shared(scene, memo, "vr-hand-right", 1.0, glove_mats);
     let ray_left = spawn_ray_mesh(scene, "vr-ray-left");
     let ray_right = spawn_ray_mesh(scene, "vr-ray-right");
-    let torch = TorchNodes::spawn(scene, torch_mats);
+    let torch = TorchNodes::spawn_shared(scene, memo, torch_mats);
     let arc_beads = std::array::from_fn(|i| spawn_bead_mesh(scene, 0x7ce6d8, 0.018, i));
     let arc_ring = spawn_ring_mesh(scene, "vr-teleport-ring", 0x7ce6d8, 0.28, 0.014);
     let hover_rings = [
@@ -274,94 +302,6 @@ fn spawn_link(scene: &mut Scene) -> LinkNodes {
     LinkNodes {
         vignette: spawn_vignette_mesh(scene),
     }
-}
-
-/// Unit-length (`1.0 m` along `-Z`) unlit glowing ray rod scaled dynamically along `Z`.
-fn spawn_ray_mesh(scene: &mut Scene, name: &str) -> NodeId {
-    let mut parts = Parts::new();
-    parts.rod(Vec3::ZERO, Vec3::NEG_Z, 0.0045, 6);
-    let mat = StandardMaterial::from_hex(0xffd485)
-        .with_emissive(-1.35)
-        .with_blend_mode(BlendMode::Alpha)
-        .with_depth_write(false);
-    let node = scene.add(
-        Mesh::new(Geometry::custom(parts.mesh()), mat)
-            .with_name(name)
-            .with_cast_shadow(false)
-            .with_reflect_in_mirrors(false),
-    );
-    scene.set_visible(node, false);
-    node
-}
-
-fn spawn_bead_mesh(scene: &mut Scene, hex: u32, radius: f32, index: usize) -> NodeId {
-    let mut parts = Parts::new();
-    parts.cuboid(Vec3::splat(radius * 2.0), Vec3::ZERO, Quat::IDENTITY);
-    let mat = StandardMaterial::from_hex(hex).with_emissive(-1.4);
-    let node = scene.add(
-        Mesh::new(Geometry::custom(parts.mesh()), mat)
-            .with_name(format!("vr-bead-{index}"))
-            .with_cast_shadow(false)
-            .with_reflect_in_mirrors(false),
-    );
-    scene.set_visible(node, false);
-    node
-}
-
-fn spawn_ring_mesh(scene: &mut Scene, name: &str, hex: u32, radius: f32, tube: f32) -> NodeId {
-    let mut parts = Parts::new();
-    parts.ring(Vec3::ZERO, Vec3::Y, radius, tube);
-    let mat = StandardMaterial::from_hex(hex).with_emissive(-1.3);
-    let node = scene.add(
-        Mesh::new(Geometry::custom(parts.mesh()), mat)
-            .with_name(name)
-            .with_cast_shadow(false)
-            .with_reflect_in_mirrors(false),
-    );
-    scene.set_visible(node, false);
-    node
-}
-
-/// 1-draw-call flat annular dark mask positioned in front of the headset for ride comfort.
-fn spawn_vignette_mesh(scene: &mut Scene) -> NodeId {
-    let mesh = annulus_mesh(0.11, 0.36, 24);
-    let mat = StandardMaterial::from_hex(0x040507)
-        .with_emissive(-1.0)
-        .with_blend_mode(BlendMode::Alpha)
-        .with_depth_write(false)
-        .with_double_sided(true);
-    let node = scene.add(
-        Mesh::new(Geometry::custom(mesh), mat)
-            .with_name("vr-comfort-vignette")
-            .with_cast_shadow(false)
-            .with_reflect_in_mirrors(false),
-    );
-    scene.set_visible(node, false);
-    node
-}
-
-fn annulus_mesh(inner_r: f32, outer_r: f32, segments: u16) -> MeshData {
-    let mut vertices = Vec::with_capacity((segments as usize + 1) * 2);
-    let mut indices = Vec::with_capacity(segments as usize * 6);
-    for i in 0..=segments {
-        let a = i as f32 / segments as f32 * TAU;
-        let (c, s) = (a.cos(), a.sin());
-        vertices.push(Vertex {
-            pos: [c * inner_r, s * inner_r, 0.0],
-            normal: [0.0, 0.0, 1.0],
-            uv: [0.0, 0.0],
-        });
-        vertices.push(Vertex {
-            pos: [c * outer_r, s * outer_r, 0.0],
-            normal: [0.0, 0.0, 1.0],
-            uv: [1.0, 0.0],
-        });
-    }
-    for i in 0..segments {
-        let base = i * 2;
-        indices.extend_from_slice(&[base, base + 1, base + 2, base + 1, base + 3, base + 2]);
-    }
-    MeshData::new(vertices, indices)
 }
 
 fn update_ray(
