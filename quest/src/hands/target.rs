@@ -282,17 +282,68 @@ pub(super) fn within_puzzle_envelope(
     {
         return false;
     }
+    hand_los_clear(player_eye, hand_origin, centre, desktop_pick_r + 0.05, physics)
+}
+
+fn hand_los_clear(
+    player_eye: Vec3,
+    hand_origin: Vec3,
+    centre: Vec3,
+    margin: f32,
+    physics: &PhysicsWorld,
+) -> bool {
     let to_from_hand = centre - hand_origin;
     let hand_dist = to_from_hand.length();
-    let hand_clear = hand_dist - desktop_pick_r - 0.05;
-    if hand_clear > 0.0
-        && physics
+    let hand_clear = hand_dist - margin;
+    if hand_clear <= 0.0
+        || physics
             .raycast(&Ray::new(hand_origin, to_from_hand), hand_clear, None)
-            .is_some()
+            .is_none()
     {
-        return false;
+        return true;
     }
-    true
+    // Waist-high balcony/deck railings (e.g. Phase Two's sun-deck rail when aiming at the berthed
+    // whale pallet): if the controller is held below eye level on the player's own side of all
+    // colliders (`player_eye -> hand_origin` clear) and raising vertically to just below eye level
+    // at the hand's `(x, z)` clears the low railing, allow aiming over the rail.
+    if hand_origin.y + 0.08 < player_eye.y {
+        let eye_to_hand = hand_origin - player_eye;
+        let eh_dist = eye_to_hand.length();
+        if eh_dist > 1e-3
+            && physics
+                .raycast(&Ray::new(player_eye, eye_to_hand), eh_dist, None)
+                .is_none()
+        {
+            let over_rail = hand_origin.with_y(player_eye.y - 0.12);
+            let to_over = centre - over_rail;
+            let over_clear = to_over.length() - margin;
+            if over_clear <= 0.0
+                || physics
+                    .raycast(&Ray::new(over_rail, to_over), over_clear, None)
+                    .is_none()
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Mechanism envelope check for fixed `Fixture`s and `Toy`s: accepts unoccluded reach to either
+/// the authored `focus` or the live rim/handle `contact` point so adjacent socket colliders (such
+/// as Phase Two's filled pipe gap next to its draw-clamp handwheel) cannot self-occlude a wheel
+/// rim or open locker door handle in plain view.
+pub(super) fn within_mechanism_envelope(
+    player_eye: Vec3,
+    hand_origin: Vec3,
+    focus: Vec3,
+    contact: Vec3,
+    pick_r: f32,
+    physics: &PhysicsWorld,
+) -> bool {
+    within_puzzle_envelope(player_eye, hand_origin, focus, pick_r, physics)
+        || (contact != focus
+            && within_puzzle_envelope(player_eye, hand_origin, contact, pick_r, physics))
 }
 
 pub(super) fn find_hover(
@@ -353,7 +404,14 @@ pub(super) fn find_hover(
         let d = palm.distance(contact);
         if d <= 0.33
             && d < best_prox.0
-            && within_puzzle_envelope(player_eye, palm, fixture.focus, fixture.radius, physics)
+            && within_mechanism_envelope(
+                player_eye,
+                palm,
+                fixture.focus,
+                contact,
+                fixture.radius,
+                physics,
+            )
         {
             best_prox = (d, Some(VrTarget::Fixture(idx)));
         }
@@ -365,7 +423,7 @@ pub(super) fn find_hover(
         let d = palm.distance(contact);
         if d <= 0.32
             && d < best_prox.0
-            && within_puzzle_envelope(player_eye, palm, toy.focus, toy.radius, physics)
+            && within_mechanism_envelope(player_eye, palm, toy.focus, contact, toy.radius, physics)
         {
             best_prox = (d, Some(VrTarget::Toy(idx)));
         }
@@ -401,7 +459,7 @@ pub(super) fn find_hover(
     let mut consider_ray =
         |target: VrTarget, centre: Vec3, cone_radius: f32, desktop_pick_r: f32| {
             if within_puzzle_envelope(player_eye, origin, centre, desktop_pick_r, physics)
-                && let Some((score, hit)) = ray_cone_hit(origin, dir, centre, cone_radius, physics)
+                && let Some((score, hit)) = ray_cone_hit(origin, dir, centre, cone_radius)
                 && score < best_dist.0
             {
                 best_dist = (score, Some(target), hit);
@@ -446,7 +504,6 @@ fn ray_cone_hit(
     dir: Vec3,
     centre: Vec3,
     radius: f32,
-    physics: &PhysicsWorld,
 ) -> Option<(f32, Vec3)> {
     let to = centre - origin;
     let dist = to.length();
@@ -456,10 +513,6 @@ fn ray_cone_hit(
     }
     let off = (to - dir * along).length();
     if off > radius {
-        return None;
-    }
-    let clear = dist - radius - 0.05;
-    if clear > 0.0 && physics.raycast(&Ray::new(origin, to), clear, None).is_some() {
         return None;
     }
     let score = off / radius.max(1e-3) + along * 0.08;

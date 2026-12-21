@@ -5,6 +5,7 @@
 //! operation, and outlines through these methods while letting [`Play::walk`] keep stepping
 //! rigid-body physics, puzzle effects, exit triggers, and HUD/audio state.
 
+mod geom;
 mod mechanisms;
 
 use relic::prelude::*;
@@ -188,6 +189,25 @@ impl Play {
         self.vr_complete_step(zone, world, step)
     }
 
+    /// Directly commits `progress` (`0.0..=1.0`) onto `fixture` in `zone`'s [`super::runtime::ZoneRuntime`],
+    /// preserving intermediate pawl ratchet teeth across VR wrist-reset releases and latching `1.0`
+    /// on completion.
+    pub fn vr_set_fixture_worked(
+        &mut self,
+        zone: usize,
+        world: &World,
+        fixture: usize,
+        progress: f32,
+    ) {
+        let (Some(loaded), Some(runtime)) = (
+            world.zone(zone),
+            self.zones.get_mut(zone).and_then(Option::as_mut),
+        ) else {
+            return;
+        };
+        runtime.set_worked(&loaded.zone.gameplay, fixture, progress);
+    }
+
     /// Completes `fixture`'s puzzle step in `zone` if unblocked. Returns `true` if completed.
     pub fn vr_complete_fixture(
         &mut self,
@@ -202,7 +222,11 @@ impl Play {
             return false;
         };
         let step = def.step;
-        self.vr_complete_step(zone, world, step)
+        let done = self.vr_complete_step(zone, world, step);
+        if done {
+            self.vr_set_fixture_worked(zone, world, fixture, 1.0);
+        }
+        done
     }
 
     /// Steps `toy` in `zone` to its next state (taps, switches, whistle, hooter, dials) and
@@ -310,6 +334,11 @@ impl Play {
                 && let Some(&item) = socket.accepts.first()
             {
                 rt.place(gameplay, item, socket_idx, &mut loaded.physics);
+            }
+        }
+        for (fix_idx, fix) in gameplay.fixtures.iter().enumerate() {
+            if puzzle_state.is_done(fix.step) {
+                rt.set_worked(gameplay, fix_idx, 1.0);
             }
         }
         for step in 0..gameplay.puzzle.len() {

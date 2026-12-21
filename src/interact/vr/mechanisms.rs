@@ -4,6 +4,7 @@
 use relic::prelude::*;
 
 use super::Play;
+use super::geom::{find_lever_turn, mesh_rim_radius, node_world_pos, node_world_rot, ortho_unit};
 use crate::interact::effects::apply_by_hand;
 use crate::interact::spec::{EffectKind, Gameplay, Pose3, Trigger};
 use crate::world::World;
@@ -122,7 +123,7 @@ impl Play {
                     continue;
                 }
                 match effect.kind {
-                    EffectKind::TurnItem { item, axis, angle } => {
+                    EffectKind::TurnItem { item, axis, angle } if angle.abs() >= 1.0 => {
                         let hub = self
                             .vr_items(zone)
                             .and_then(|items| items.get(item))
@@ -133,6 +134,11 @@ impl Play {
                                 _ => Some(s.pose.position),
                             })
                             .unwrap_or(def.focus);
+                        // Ignore auxiliary `TurnItem` effects on distant props (such as Phase Two's
+                        // pipe-straightening adjustments inside the gap while turning the clamp).
+                        if hub.distance(def.focus) > def.radius + 0.15 {
+                            continue;
+                        }
                         let rim_r = gameplay
                             .items
                             .get(item)
@@ -141,19 +147,19 @@ impl Play {
                             hub,
                             axis: axis.normalize_or(Vec3::Z),
                             rim_radius: rim_r,
-                            angle_per_unit: if angle.abs() > 1e-3 {
-                                angle
-                            } else {
-                                wheel.travel
-                            },
+                            angle_per_unit: angle,
                             current_unit,
                             clamped_01: true,
                         });
                     }
                     EffectKind::Turn {
                         node, axis, angle, ..
-                    } => {
-                        let hub = node_world_pos(scene, node).unwrap_or(def.focus);
+                    } if angle.abs() >= 1.0
+                        && (def.parts.is_empty() || def.parts.contains(&node)) =>
+                    {
+                        let hub = node_world_pos(scene, node)
+                            .filter(|p| p.distance(def.focus) <= def.radius + 0.15)
+                            .unwrap_or(def.focus);
                         let ax = axis.normalize_or(Vec3::Z);
                         let rim_r = mesh_rim_radius(scene, node, ax)
                             .unwrap_or(def.radius * 0.62)
@@ -162,11 +168,7 @@ impl Play {
                             hub,
                             axis: ax,
                             rim_radius: rim_r,
-                            angle_per_unit: if angle.abs() > 1e-3 {
-                                angle
-                            } else {
-                                wheel.travel
-                            },
+                            angle_per_unit: angle,
                             current_unit,
                             clamped_01: true,
                         });
@@ -213,26 +215,35 @@ impl Play {
         let rt = self.zones.get(zone)?.as_ref()?;
         let toy_state = rt.toys.get(toy)?;
 
-        // 1. Rotary gauge valve / dial / cross-head tap (`EffectKind::Dial` or `def.wheel.is_some()`).
+        // 1a. Direct-mesh rotary gauge valve / cross-head tap (`EffectKind::Dial` on `def.parts`).
+        // Timed internal dials (`effect.seconds > 0`, e.g. Landing Hall's visitor counter drum) and
+        // invisible signal nodes outside `def.parts` (e.g. Cistern's `valve.dial` at `Vec3::ZERO`)
+        // are deliberately excluded here.
         for effect in &gameplay.effects {
-            if let EffectKind::Dial {
-                toy: dial_toy,
-                node,
-                axis,
-                angle,
-                ..
-            } = effect.kind
+            if effect.seconds <= 1e-4
+                && let EffectKind::Dial {
+                    toy: dial_toy,
+                    node,
+                    axis,
+                    angle,
+                    ..
+                } = effect.kind
                 && dial_toy == toy
+                && def.parts.contains(&node)
             {
-                let hub = node_world_pos(scene, node).unwrap_or(def.focus);
+                let hub = node_world_pos(scene, node)
+                    .filter(|p| p.distance(def.focus) <= def.radius + 0.15)
+                    .unwrap_or(def.focus);
                 let ax = axis.normalize_or(Vec3::Z);
                 let rim_r = mesh_rim_radius(scene, node, ax)
                     .unwrap_or(def.radius * 0.55)
                     .clamp(0.034, 0.22);
-                let per_unit = if angle.abs() > 1e-3 {
-                    angle
+                let per_unit = if let Some(w) = def.wheel {
+                    if angle.abs() > 1e-3 { angle } else { w.travel }
+                } else if angle.abs() > 1e-3 {
+                    angle.signum() * angle.abs().min(1.8)
                 } else {
-                    def.wheel.map_or(1.57, |w| w.travel)
+                    1.57
                 };
                 return Some(VrMechanism::Wheel {
                     hub,
@@ -244,11 +255,26 @@ impl Play {
                 });
             }
         }
+        // 1b. Animator-driven rotary wheel toys (e.g. Cistern's North/South pier gauge handwheels,
+        // where `EffectKind::Dial` drives an off-mesh signal node while `def.parts[0]` is the real
+        // cast-iron wheel mesh oriented with local `+Z` along the pier spindle normal).
         if let Some(wheel) = def.wheel {
+            let part = def.parts.first().copied();
+            let hub = part
+                .and_then(|n| node_world_pos(scene, n))
+                .filter(|p| p.distance(def.focus) <= def.radius + 0.15)
+                .unwrap_or(def.focus);
+            let axis = part
+                .and_then(|n| node_world_rot(scene, n))
+                .map_or(Vec3::Z, |rot| (rot * Vec3::Z).normalize_or(Vec3::Z));
+            let rim_radius = part
+                .and_then(|n| mesh_rim_radius(scene, n, axis))
+                .unwrap_or(def.radius * 0.58)
+                .clamp(0.06, 0.22);
             return Some(VrMechanism::Wheel {
-                hub: def.focus,
-                axis: Vec3::Z,
-                rim_radius: (def.radius * 0.58).clamp(0.06, 0.22),
+                hub,
+                axis,
+                rim_radius,
                 angle_per_unit: wheel.travel,
                 current_unit: toy_state.turns(),
                 clamped_01: false,
@@ -271,7 +297,7 @@ impl Play {
             }
         }
 
-        // 3. Push-button / poke toy (light switch, visitor counter, whistle, lamp, mixer).
+        // 3. Push-button / poke toy (light switch, visitor counter, whistle, lamp, mixer, ladder).
         Some(VrMechanism::Button {
             focus: def.focus,
             radius: def.radius,
@@ -474,120 +500,4 @@ impl Play {
             }
         }
     }
-}
-
-fn find_lever_turn(
-    scene: &Scene,
-    gameplay: &Gameplay,
-    trigger: Trigger,
-    parts: &[NodeId],
-    fallback_focus: Vec3,
-    current_k: f32,
-    reversible: bool,
-) -> Option<VrMechanism> {
-    // Prefer the last matching node in `parts` (typically the grip bar / knob mesh).
-    let mut chosen = None;
-    for &part in parts {
-        for effect in &gameplay.effects {
-            if effect.trigger == trigger
-                && let EffectKind::Turn {
-                    node,
-                    base,
-                    axis,
-                    angle,
-                } = effect.kind
-                && node == part
-                && angle.abs() > 0.05
-            {
-                chosen = Some((node, base, axis, angle));
-            }
-        }
-    }
-    let (node, base, axis, angle) = chosen?;
-    let pivot = node_world_pos(scene, node).unwrap_or(fallback_focus);
-    let ax = axis.normalize_or(Vec3::X);
-    // Tiny `< 8.5 cm` wall rocker toggles (e.g. Landing Hall's Bakelite light switch) behave as
-    // tactile fingertip push-buttons (`VrMechanism::Button`), while real `>= 8.5 cm` levers,
-    // knife switches, and locker doors expose a physical pull arc (`VrMechanism::Lever`).
-    let grip_offset = mesh_far_tip(scene, node)
-        .map(|local_tip| base * local_tip)
-        .filter(|off| (off - ax * off.dot(ax)).length() >= 0.085)?;
-    Some(VrMechanism::Lever {
-        pivot,
-        axis: ax,
-        angle,
-        grip_offset,
-        current_k,
-        reversible,
-    })
-}
-
-fn mesh_rim_radius(scene: &Scene, node: NodeId, axis: Vec3) -> Option<f32> {
-    let entry = scene.meshes().iter().find(|m| m.node == node)?;
-    let Geometry::Custom(data) = &entry.geometry else {
-        return None;
-    };
-    let aabb = data.local_aabb()?;
-    let rot = if scene.graph().is_live(node) {
-        scene.world_matrix(node).to_scale_rotation_translation().1
-    } else {
-        Quat::IDENTITY
-    };
-    let u = ortho_unit(axis);
-    let v = axis.cross(u).normalize_or(Vec3::Y);
-    let c = rot * aabb.center();
-    let h = aabb.half_extents();
-    let rx = rot * Vec3::X;
-    let ry = rot * Vec3::Y;
-    let rz = rot * Vec3::Z;
-    let support = |dir: Vec3| {
-        c.dot(dir).abs()
-            + h.x * rx.dot(dir).abs()
-            + h.y * ry.dot(dir).abs()
-            + h.z * rz.dot(dir).abs()
-    };
-    let r = support(u).max(support(v));
-    (r > 1e-2).then(|| (r - 0.013).max(0.032))
-}
-
-fn mesh_far_tip(scene: &Scene, node: NodeId) -> Option<Vec3> {
-    let entry = scene.meshes().iter().find(|m| m.node == node)?;
-    let Geometry::Custom(data) = &entry.geometry else {
-        return None;
-    };
-    let aabb = data.local_aabb()?;
-    let c = aabb.center();
-    let h = aabb.half_extents();
-    if h.max_element() < 1e-3 && c.length() < 1e-3 {
-        return None;
-    }
-    if c.length() >= h.max_element() * 0.65 {
-        return Some(c);
-    }
-    let axis_tip = |lo: f32, hi: f32, mid: f32| {
-        if hi.abs() > lo.abs() * 2.2 {
-            hi * 0.88
-        } else if lo.abs() > hi.abs() * 2.2 {
-            lo * 0.88
-        } else {
-            mid
-        }
-    };
-    Some(Vec3::new(
-        axis_tip(aabb.min.x, aabb.max.x, c.x),
-        axis_tip(aabb.min.y, aabb.max.y, c.y),
-        axis_tip(aabb.min.z, aabb.max.z, c.z),
-    ))
-}
-
-fn node_world_pos(scene: &Scene, node: NodeId) -> Option<Vec3> {
-    scene
-        .graph()
-        .is_live(node)
-        .then(|| scene.world_matrix(node).to_scale_rotation_translation().2)
-}
-
-fn ortho_unit(axis: Vec3) -> Vec3 {
-    let seed = if axis.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
-    axis.cross(seed).normalize_or(Vec3::X)
 }

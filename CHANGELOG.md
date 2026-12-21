@@ -368,6 +368,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quest VR interactions on the second lap across Phase Two, the Cistern, the Landing Hall, and the
+  Deep End: Phase Two's three pipe-clamp handwheels now resolve to the clamp wheel hubs rather than
+  the auxiliary pipe-straightening `TurnItem` inside the gap (and check line-of-sight to the live
+  wheel rim contact point so adjacent socket colliders never self-occlude them, while allowing
+  chest-height gravity-glove aiming over the sun-deck rail to the whale's pallet); the Cistern's two
+  pier gauge handwheels resolve their world hubs, `±X` spindle axles, and clockwise `-π` travel from
+  the physical wheel meshes instead of the invisible `Vec3::ZERO` dial signal nodes; the Landing
+  Hall's visitor counter exposes a clickable/pokeable button rather than its internal digit drum;
+  and multi-turn handwheels commit progress directly onto `ZoneRuntime` across intermediate
+  wrist-reset releases and latch `1.0` upon completion.
 - Quest streaming keeps the active ride link and both of its endpoint zones pinned in the resident
   window across the entire `Enter -> Settle -> Ride -> Rise -> Alight` transition (until `Mode::Walk`
   resumes), preventing premature link eviction after crossing `into_end.swap` into the destination

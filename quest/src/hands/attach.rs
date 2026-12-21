@@ -332,6 +332,7 @@ pub(super) fn step_attached_wheel(
                     .and_then(|z| z.zone.gameplay.fixtures.get(fixture))
                     .map(|f| (f.focus, f.radius.clamp(0.09, 0.28)));
                 let (play, world) = game.split_mut();
+                play.vr_set_fixture_worked(zone, world, fixture, 1.0);
                 let done = play.vr_complete_fixture(zone, world, fixture);
                 if done {
                     haptics.push(hand, 0.65, 0.08, 75.0);
@@ -341,6 +342,10 @@ pub(super) fn step_attached_wheel(
                     done.then(|| focus.map(|(p, r)| FeedbackCue::success(p, r)))
                         .flatten(),
                 );
+            }
+            {
+                let (play, world) = game.split_mut();
+                play.vr_set_fixture_worked(zone, world, fixture, clamped_unit);
             }
             (clamped_unit - start_unit) * per_unit
         }

@@ -467,9 +467,8 @@ impl HandSlot {
                     return toggled;
                 }
 
-                if action_btn.is_none()
-                    && let Some(cue) =
-                        check_button_poke(hand, zone, grip, &mut self.poked_toy, game, haptics)
+                if let Some(cue) =
+                    check_button_poke(hand, zone, grip, &mut self.poked_toy, game, haptics)
                 {
                     self.feedback = cue;
                 }
@@ -489,7 +488,13 @@ impl HandSlot {
                     haptics.push(hand, 0.14, 0.018, 180.0);
                 }
 
-                if let (Some(button), Some(target)) = (action_btn, next_target) {
+                let already_poked = matches!(
+                    next_target,
+                    Some(super::VrTarget::Toy(t)) if self.poked_toy == Some(t)
+                );
+                if let (Some(button), Some(target), false) =
+                    (action_btn, next_target, already_poked)
+                {
                     let is_distance = matches!(next_hover, HandState::HoverDistance { .. });
                     let (new_state, cue) = activate_target(
                         hand,

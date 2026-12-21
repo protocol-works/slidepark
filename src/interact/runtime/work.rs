@@ -101,10 +101,10 @@ impl ZoneRuntime {
         }
     }
 
-    /// Lets every fixture that no hand is on run back as far as it does.
+    /// Lets every unfinished fixture that no hand is on run back as far as it does.
     pub fn relax(&mut self, dt: f32, gameplay: &Gameplay, hand: Option<Handle>) {
         for (index, (worked, def)) in self.worked.iter_mut().zip(&gameplay.fixtures).enumerate() {
-            if hand != Some(Handle::Fixture(index)) && *worked > 0.0 {
+            if hand != Some(Handle::Fixture(index)) && *worked > 0.0 && *worked < 1.0 - 1e-4 {
                 *worked = match def.wheel {
                     Some(wheel) => wheel.let_go(*worked, dt),
                     None => (*worked - dt / SPRING_BACK).max(0.0),
