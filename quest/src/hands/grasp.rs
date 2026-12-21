@@ -217,25 +217,26 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
             },
         },
         // Observatory: tin mug (cylinder along Y, r = 0.045 m, D-handle ring at `+X = 0.06..0.09 m`).
-        // Held upright by its D-handle: index..ring hook around the handle bar (`z = -0.040`),
-        // pinky tucks beneath the lower handle curve, and thumb braces on top of the handle loop.
+        // Held upright by its D-handle: index & middle hook cleanly inside the D-handle loop clear
+        // of the tin wall, ring & pinky curl snugly beneath the lower handle root, and thumb braces
+        // on top of the upper handle arch.
         "tin mug" => {
             let item_rot = align_axes(
-                Vec3::new(0.22, 0.04, 0.975),
-                Vec3::new(-0.975, 0.05, 0.22),
+                Vec3::new(0.18, 0.04, 0.983),
+                Vec3::new(-0.983, 0.04, 0.18),
             );
             GraspPose {
-                item_pos: Vec3::new(0.008, -0.030, -0.124),
+                item_pos: Vec3::new(-0.010, -0.031, -0.138),
                 item_rot,
                 hand_offset_pos: Vec3::ZERO,
                 hand_offset_rot: Quat::from_rotation_z(0.12),
                 fingers: FingerPose {
-                    thumb: 0.48,
-                    index: 0.88,
-                    middle: 0.94,
-                    ring: 0.98,
-                    pinky: 1.05,
-                    thumb_oppose: 0.68,
+                    thumb: 0.50,
+                    index: 0.98,
+                    middle: 1.02,
+                    ring: 1.06,
+                    pinky: 1.10,
+                    thumb_oppose: 0.70,
                 },
             }
         }
@@ -329,27 +330,27 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
                 },
             }
         }
-        // Tram depot: tin oil can (cone `y = -0.10..+0.06`, long spout toward `(+0.16, +0.14, 0)`,
-        // rear loop handle rod at `x = -0.09..-0.13, y = -0.04..+0.02`).
-        // Gripped by the rear loop handle (`-X` seated inside the finger tunnel) with the long
-        // tapered spout (`+X`) aiming straight forward (`-Z`) along the hand's pointing axis!
+        // Tram depot: tin oil can (cone `y = -0.10..+0.06, r = 0.090..0.075`, long spout toward
+        // `(+0.16, +0.14, 0)`, rear loop at `x = -0.11`): flush palm-and-4-finger cylindrical wrap
+        // around the tin can body with the rear loop clear behind the thumb-web and the long
+        // tapered spout (`+X`) aiming straight forward (`-Z`)!
         "oil can" => {
             let item_rot = align_axes(
-                Vec3::new(-0.24, 0.04, -0.970),
-                Vec3::new(-0.970, 0.04, 0.24),
+                Vec3::new(-0.18, 0.04, -0.983),
+                Vec3::new(-0.983, 0.03, 0.18),
             );
             GraspPose {
-                item_pos: Vec3::new(-0.014, -0.032, -0.152),
+                item_pos: Vec3::new(0.012, -0.097, -0.046),
                 item_rot,
                 hand_offset_pos: Vec3::ZERO,
-                hand_offset_rot: Quat::from_rotation_y(-0.16),
+                hand_offset_rot: Quat::from_rotation_z(0.10),
                 fingers: FingerPose {
-                    thumb: 0.52,
-                    index: 0.86,
-                    middle: 0.92,
-                    ring: 0.96,
-                    pinky: 1.02,
-                    thumb_oppose: 0.66,
+                    thumb: 0.38,
+                    index: 0.40,
+                    middle: 0.43,
+                    ring: 0.46,
+                    pinky: 0.48,
+                    thumb_oppose: 0.46,
                 },
             }
         }

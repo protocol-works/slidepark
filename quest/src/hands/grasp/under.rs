@@ -36,36 +36,37 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
                 thumb_oppose: 0.34,
             },
         },
-        // 90 cm swimming ring (`r = 0.34 m`, tube `r = 0.115 m` in XZ): top-rim carry hanging below fist.
+        // 90 cm swimming ring (`r = 0.34 m`, tube `r = 0.115 m` in XZ): torus kept in `XZ` so its
+        // `+Y` outer tube wall (`y = -0.131 + 0.115 = -0.016`) rests flush on the palm with zero
+        // mesh burial while the ring hangs downward (`+X`) below the hand.
         "rubber ring" => GraspPose {
-            item_pos: Vec3::new(0.326, -0.116, -0.052),
-            item_rot: (Quat::from_rotation_y(-0.20) * Quat::from_rotation_x(FRAC_PI_2))
-                .normalize(),
+            item_pos: Vec3::new(0.325, -0.131, -0.052),
+            item_rot: Quat::from_rotation_z(-0.06),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(0.12),
+            hand_offset_rot: Quat::from_rotation_z(-0.14),
             fingers: FingerPose {
-                thumb: 0.30,
-                index: 0.33,
-                middle: 0.36,
-                ring: 0.38,
-                pinky: 0.40,
-                thumb_oppose: 0.40,
+                thumb: 0.28,
+                index: 0.30,
+                middle: 0.33,
+                ring: 0.35,
+                pinky: 0.37,
+                thumb_oppose: 0.38,
             },
         },
-        // Cork-and-canvas lifebuoy (`r = 0.28 m`, tube `r = 0.062 m` in XZ): top-rim carry hanging below fist.
+        // Cork-and-canvas lifebuoy (`r = 0.28 m`, tube `r = 0.062 m` in XZ): `+Y` outer canvas wall
+        // (`y = -0.078 + 0.062 = -0.016`) flush on the palm with open wrap and zero mesh burial.
         "lifebuoy" => GraspPose {
-            item_pos: Vec3::new(0.272, -0.072, -0.050),
-            item_rot: (Quat::from_rotation_y(-0.18) * Quat::from_rotation_x(FRAC_PI_2))
-                .normalize(),
+            item_pos: Vec3::new(0.268, -0.078, -0.050),
+            item_rot: Quat::from_rotation_z(-0.06),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(0.12),
+            hand_offset_rot: Quat::from_rotation_z(-0.12),
             fingers: FingerPose {
-                thumb: 0.44,
-                index: 0.52,
-                middle: 0.55,
-                ring: 0.58,
-                pinky: 0.60,
-                thumb_oppose: 0.52,
+                thumb: 0.42,
+                index: 0.46,
+                middle: 0.50,
+                ring: 0.53,
+                pinky: 0.56,
+                thumb_oppose: 0.50,
             },
         },
         "rubber duck" => GraspPose {
@@ -363,30 +364,24 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
                 thumb_oppose: 0.72,
             },
         },
-        // Clay / rubber brick (`0.215 X × 0.068 Y × 0.102 Z`): mason's span grip across the 6.8 cm
-        // broad-to-broad faces (`brick Y` along `glove Y`, palm bridging the narrow `-Z` edge face,
-        // thumb flat on one broad face, 4 fingers hooked across the opposite frog face).
-        "brick" | "diving brick" => {
-            let bx = Vec3::new(-0.32, 0.02, -0.947).normalize();
-            let by = Vec3::new(0.02, -0.999, -0.02).normalize();
-            let bz = bx.cross(by).normalize();
-            let by = bz.cross(bx).normalize();
-            let item_rot = Quat::from_mat3(&relic::glam::Mat3::from_cols(bx, by, bz)).normalize();
-            GraspPose {
-                item_pos: Vec3::new(0.034, -0.048, -0.072),
-                item_rot,
-                hand_offset_pos: Vec3::ZERO,
-                hand_offset_rot: Quat::from_rotation_y(-0.16),
-                fingers: FingerPose {
-                    thumb: 0.36,
-                    index: 0.42,
-                    middle: 0.45,
-                    ring: 0.47,
-                    pinky: 0.49,
-                    thumb_oppose: 0.46,
-                },
-            }
-        }
+        // Clay / rubber brick (`0.215 X × 0.068 Y × 0.102 Z`): overhand mason's claw span across
+        // the `10.2 cm` (`±0.051 Z`) width along glove `Z` (`z = +0.018` near face against opposed
+        // thumb, `y = -0.016` face flush on palm, `z = -0.084` far face hooked evenly by all 4
+        // curled fingers `index..pinky`).
+        "brick" | "diving brick" => GraspPose {
+            item_pos: Vec3::new(0.004, -0.050, -0.033),
+            item_rot: Quat::from_rotation_x(PI),
+            hand_offset_pos: Vec3::ZERO,
+            hand_offset_rot: Quat::from_rotation_z(-0.10),
+            fingers: FingerPose {
+                thumb: 0.50,
+                index: 0.68,
+                middle: 0.64,
+                ring: 0.66,
+                pinky: 0.68,
+                thumb_oppose: 0.64,
+            },
+        },
         "net floats" => GraspPose {
             item_pos: Vec3::new(0.040, -0.056, -0.048),
             item_rot: (Quat::from_rotation_y(-0.24) * upright).normalize(),
@@ -439,22 +434,29 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
                 thumb_oppose: 0.56,
             },
         },
-        // Hurricane storm lantern: gripped cleanly around the vertical middle section of the cool
-        // `+X` brass side-guard handle tube (`x = +0.094, y = +0.015`) clear of the hot glass/cap.
-        "lantern" => GraspPose {
-            item_pos: Vec3::new(0.016, -0.029, -0.138),
-            item_rot: upright_plus_x_fwd,
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(0.12),
-            fingers: FingerPose {
-                thumb: 0.60,
-                index: 0.94,
-                middle: 0.98,
-                ring: 1.02,
-                pinky: 1.06,
-                thumb_oppose: 0.72,
-            },
-        },
+        // Hurricane storm lantern (`fount y = -0.15..-0.084, r = 0.081`): upright cylindrical palm
+        // wrap around the smooth `-Z` side of the lower brass fuel fount (`item_pos.x = -0.118`) so
+        // the lit lantern stands vertically plumb above the hand clear of side tubes and wire bail.
+        "lantern" => {
+            let lx = Vec3::Z;
+            let ly = Vec3::NEG_X;
+            let lz = Vec3::NEG_Y;
+            let item_rot = Quat::from_mat3(&relic::glam::Mat3::from_cols(lx, ly, lz)).normalize();
+            GraspPose {
+                item_pos: Vec3::new(-0.118, -0.096, -0.046),
+                item_rot,
+                hand_offset_pos: Vec3::ZERO,
+                hand_offset_rot: Quat::from_rotation_z(0.10),
+                fingers: FingerPose {
+                    thumb: 0.38,
+                    index: 0.40,
+                    middle: 0.43,
+                    ring: 0.46,
+                    pinky: 0.48,
+                    thumb_oppose: 0.46,
+                },
+            }
+        }
 
         // --- Deep End (`src/zones/deep_end/`) -------------------------------------------------
         "pull buoy" => GraspPose {
