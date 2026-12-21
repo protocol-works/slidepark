@@ -31,7 +31,7 @@ use crate::zones::ZONES;
 
 use boot::lookahead_preheat;
 pub use boot::{StreamingBoot, desired_window};
-use worker::{Built, Request, Worker};
+use worker::{Built, ReadyLink, Request, Worker};
 
 /// Distance from a slide exit mouth within which an outgoing link and its destination zone are
 /// guaranteed resident immediately so walking into a mouth never hits an unloaded slot.
@@ -73,8 +73,10 @@ pub struct ZoneStreamer {
     res_rx: Receiver<Built>,
     worker: Option<JoinHandle<()>>,
     in_flight: HashSet<Part>,
-    ready_zones: HashMap<usize, Box<LoadedZone>>,
-    ready_links: HashMap<usize, Box<LinkAlone>>,
+    ready_zones: HashMap<usize, (Box<LoadedZone>, u64)>,
+    ready_links: HashMap<usize, Box<ReadyLink>>,
+    /// The worker's number of the build of every resident zone it built.
+    installed: HashMap<usize, u64>,
     warm_state: HashMap<Part, WarmStatus>,
     events: Vec<StreamEvent>,
 }
@@ -107,6 +109,8 @@ impl ZoneStreamer {
             bakes,
             assets,
             gates,
+            held: HashMap::new(),
+            builds: 0,
         };
         let handle = thread::spawn(move || worker.run(req_rx, res_tx));
         Self {
@@ -119,6 +123,7 @@ impl ZoneStreamer {
             in_flight: HashSet::new(),
             ready_zones: HashMap::new(),
             ready_links: HashMap::new(),
+            installed: HashMap::new(),
             warm_state,
             events: Vec::new(),
         }
@@ -207,27 +212,34 @@ impl ZoneStreamer {
         Ok(&self.events)
     }
 
-    /// Selects up to one non-active resident [`Part`] needing incremental GPU warming or a
-    /// keepalive ping on `frame_index`. Returns `Some((part, is_initial_budgeted))`.
+    /// Selects up to one non-active resident [`Part`] needing a keepalive ping or incremental GPU
+    /// warming on `frame_index`. Returns `Some((part, is_initial_budgeted))`.
+    ///
+    /// An overdue keepalive (the oldest first) goes before a newly streamed scene: warming new
+    /// scenes within the per-frame budget can take hundreds of frames, and a warm scene left
+    /// alone that long would be evicted from VRAM. A ping only stamps what is resident.
     pub fn next_gpu_warm_part(&self, frame_index: u64, active: Stage) -> Option<(Part, bool)> {
         let is_active = |part: Part| {
             matches!((active, part), (Stage::Zone(a), Part::Zone(b)) if a == b)
                 || matches!((active, part), (Stage::Link(a), Part::Link(b)) if a == b)
         };
-        for (&part, &status) in &self.warm_state {
-            if !is_active(part) && status == WarmStatus::Pending {
-                return Some((part, true));
-            }
+        let overdue = (self.warm_state.iter())
+            .filter(|(part, _)| !is_active(**part))
+            .filter_map(|(&part, &status)| match status {
+                WarmStatus::Warmed { frame }
+                    if frame_index.saturating_sub(frame) >= GPU_WARM_KEEPALIVE_FRAMES =>
+                {
+                    Some((part, frame))
+                }
+                _ => None,
+            })
+            .min_by_key(|&(_, frame)| frame);
+        if let Some((part, _)) = overdue {
+            return Some((part, false));
         }
-        for (&part, &status) in &self.warm_state {
-            if !is_active(part)
-                && let WarmStatus::Warmed { frame } = status
-                && frame_index.saturating_sub(frame) >= GPU_WARM_KEEPALIVE_FRAMES
-            {
-                return Some((part, false));
-            }
-        }
-        None
+        (self.warm_state.iter())
+            .find(|(part, status)| !is_active(**part) && **status == WarmStatus::Pending)
+            .map(|(&part, _)| (part, true))
     }
 
     /// Marks `part` as completely warmed on the GPU at `frame_index`.
@@ -277,9 +289,9 @@ impl ZoneStreamer {
 
     fn accept(&mut self, built: Built) -> BuildResult<()> {
         match built {
-            Built::Zone(z, loaded) => {
+            Built::Zone(z, loaded, build) => {
                 self.in_flight.remove(&Part::Zone(z));
-                self.ready_zones.insert(z, loaded);
+                self.ready_zones.insert(z, (loaded, build));
             }
             Built::Link(l, link, assets) => {
                 self.in_flight.remove(&Part::Link(l));
@@ -298,24 +310,38 @@ impl ZoneStreamer {
     fn install(&mut self, part: Part, game: &mut Game) -> BuildResult<bool> {
         match part {
             Part::Zone(z) => {
-                let Some(loaded) = self.ready_zones.remove(&z) else {
+                let Some((loaded, build)) = self.ready_zones.remove(&z) else {
                     return Ok(false);
                 };
                 if game.world.zones.len() <= z {
                     game.world.zones.resize_with(z + 1, || None);
                 }
                 game.world.zones[z] = Some(*loaded);
+                self.installed.insert(z, build);
                 game.refresh_streamed_zone(z);
                 self.warm_state.insert(part, WarmStatus::Pending);
                 self.events.push(StreamEvent::ZoneInstalled(z));
             }
             Part::Link(l) => {
-                let Some(link) = self.ready_links.remove(&l) else {
+                let Some(ready) = self.ready_links.remove(&l) else {
                     return Ok(false);
                 };
+                let ReadyLink {
+                    mut alone,
+                    linings,
+                    into_build,
+                } = *ready;
+                // The arriving zone's side was built with the zone that is resident there now,
+                // or it is built again here.
+                let to = LINKS[l].to;
+                if into_build.is_some() && self.installed.get(&to) == into_build.as_ref() {
+                    self.all_linings.extend(linings);
+                } else if let Some(laid) = &mut alone.laid {
+                    laid.forget_join_into();
+                }
                 let loaded = join_and_adapt(
                     l,
-                    *link,
+                    alone,
                     self.vr.as_ref(),
                     &mut self.join_assets,
                     &mut self.all_linings,
@@ -369,6 +395,7 @@ impl ZoneStreamer {
                 if !pinned_by_link {
                     let old = game.world.zones[z].take();
                     self.free(Box::new(old));
+                    self.installed.remove(&z);
                     self.warm_state.remove(&Part::Zone(z));
                     self.all_linings.retain(|lining| lining.zone != z);
                     game.refresh_streamed_zone(z);

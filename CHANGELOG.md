@@ -191,12 +191,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
   built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
   collision and the VR adaptation) and moved into the world when ready; evicted scenes and
-  textures are freed on that thread too. The game thread only joins a ride's tube into its rooms,
-  one per frame, and waits only when the player needs a scene that is not built yet. What zones
+  textures are freed on that thread too. The worker also lays each slide's own end of its tube
+  joins, and the arriving room's end when it builds that room alongside the slide. The game thread
+  only lines the room the ride leaves, one ride per frame, and waits only when the player needs a
+  scene that is not built yet. What zones
   and their puzzles share is now `Send` (`src/shared.rs`) so a zone can cross threads.
 - Quest: glove and flashlight textures are decoded and their meshes lofted once for every
   streamed-in zone; resident scenes are GPU-warmed within a small per-frame budget and kept warm
-  every 90 frames; the exit marker's occlusion ray no longer re-casts every frame while standing
+  every 90 frames, with overdue keepalives handled first; the exit marker's occlusion ray no longer re-casts every frame while standing
   still, marker labels fade in six steps instead of sixteen, and the 2 s log line reports the
   longest game, draw and CPU frame and display gap of the window.
 - The greenhouse's two missing flume sections are easy to find: they are painted the same blue as the

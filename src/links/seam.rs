@@ -149,6 +149,81 @@ pub enum Laid {
 pub struct LaidEnd {
     ways: Vec<(usize, Approach)>,
     end: TubeEnd,
+    /// The end complete with the zone's side, when [`join_into`] built it ahead of the game.
+    done: Option<End>,
+}
+
+impl Laid {
+    /// Whether [`join_into`] has built the arriving zone's side already.
+    pub fn joined_into(&self) -> bool {
+        matches!(self, Self::Slide { into: Some(end), .. } if end.done.is_some())
+    }
+
+    /// Forgets what [`join_into`] built, for a zone that is no longer the one it was built into:
+    /// [`join_laid`] then builds it again in the zone at hand.
+    pub fn forget_join_into(&mut self) {
+        if let Self::Slide {
+            into: Some(end), ..
+        } = self
+        {
+            end.done = None;
+        }
+    }
+}
+
+/// Builds the arriving zone's side of slide `index`'s join into `zone`, laid in `laid`, while the
+/// zone is still at hand on its own (on the streaming worker, before the game has it); `linings`
+/// receives its lining. [`join_laid`] then completes the join with it.
+pub fn join_into(
+    ctx: &mut BuildCtx<'_>,
+    linings: &mut Vec<Lining>,
+    index: usize,
+    bore: &Bore,
+    laid: &mut Laid,
+    zone: &mut LoadedZone,
+) -> BuildResult<()> {
+    let Laid::Slide {
+        into: Some(end), ..
+    } = laid
+    else {
+        return Ok(());
+    };
+    let Some((_, way)) = end.ways.first() else {
+        return Ok(());
+    };
+    let to = super::LINKS[index].to;
+    let what = format!("{} way in", zone.name);
+    let style = lined(bore, way, false);
+    let room = &mut zone.zone;
+    let lining = line_zone(
+        ctx,
+        linings,
+        index,
+        (to, Opening::In),
+        &what,
+        room,
+        way,
+        &style,
+        bore.colors.1,
+    )?;
+    let mouths = vec![linings[lining].mouth(way.place)];
+    end.done = Some(with_mouths(end.end.clone(), mouths));
+    Ok(())
+}
+
+/// `end` with the zone's `mouths`, their screens moved from the start of the approach to where
+/// it starts along the rail.
+fn with_mouths(end: TubeEnd, mouths: Vec<Mouth>) -> End {
+    let start = end.span.0;
+    let mouths = (mouths.into_iter())
+        .map(|mouth| Mouth {
+            screens: (mouth.screens.iter())
+                .map(|&(node, at)| (node, start + at))
+                .collect(),
+            ..mouth
+        })
+        .collect();
+    End::Tube(TubeEnd { mouths, ..end })
 }
 
 /// Lays link `link`'s own side of its joins to the zones whose `from` and `to` gates are given:
@@ -320,12 +395,14 @@ pub fn lay(
             Box::new(LaidEnd {
                 end: finish(&ways[0].1, lined, 0.0, true),
                 ways,
+                done: None,
             })
         }),
         into: into.map(|(way, lined)| {
             Box::new(LaidEnd {
                 end: finish(&way, lined, lead + course_len, false),
                 ways: vec![(0, way)],
+                done: None,
             })
         }),
     })
@@ -361,18 +438,6 @@ fn join_slide(
     (out, into): (Option<Box<LaidEnd>>, Option<Box<LaidEnd>>),
     zones: &mut [Option<LoadedZone>],
 ) -> BuildResult<Ends> {
-    let with_mouths = |end: TubeEnd, mouths: Vec<Mouth>| {
-        let start = end.span.0;
-        let mouths = (mouths.into_iter())
-            .map(|mouth| Mouth {
-                screens: (mouth.screens.iter())
-                    .map(|&(node, at)| (node, start + at))
-                    .collect(),
-                ..mouth
-            })
-            .collect();
-        End::Tube(TubeEnd { mouths, ..end })
-    };
     let mut ends = Ends::OPEN;
     if let (Some(laid), Some(LoadedZone { name, zone, .. })) =
         (out, zones.get_mut(def.from).and_then(Option::as_mut))
@@ -401,6 +466,14 @@ fn join_slide(
             .collect();
         ends.out = with_mouths(laid.end, mouths);
     }
+    let into = match into {
+        // Built ahead into the very zone that is loaded there now.
+        Some(laid) if laid.done.is_some() && zones.get(def.to).is_some_and(Option::is_some) => {
+            ends.into = laid.done.unwrap_or(End::Open);
+            None
+        }
+        other => other,
+    };
     if let (Some(laid), Some(LoadedZone { name, zone, .. })) =
         (into, zones.get_mut(def.to).and_then(Option::as_mut))
         && let Some((_, way)) = laid.ways.first()

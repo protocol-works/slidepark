@@ -136,4 +136,45 @@ fn step_builds_upcoming_scenes_off_the_game_thread_and_installs_them_whole() {
         "joining the slide into the greenhouse is not a new greenhouse"
     );
     assert_eq!(ZoneStreamer::resident_count(&game.world), 3);
+    // The cinema's side of the slide was built with the cinema on the worker, and handed over.
+    assert!(
+        streamer
+            .all_linings
+            .iter()
+            .any(|lining| lining.zone == CINEMA
+                && lining.opening == crate::links::seam::Opening::In
+                && lining.links.contains(&1))
+    );
+}
+
+#[test]
+fn overdue_keepalives_go_before_newly_streamed_scenes() {
+    let warm = HashMap::from([
+        (Part::Zone(GREENHOUSE), WarmStatus::Pending),
+        (Part::Zone(CINEMA), WarmStatus::Warmed { frame: 0 }),
+        (Part::Link(0), WarmStatus::Warmed { frame: 50 }),
+        (Part::Zone(OBSERVATORY), WarmStatus::Warmed { frame: 0 }),
+    ]);
+    let options = LoadOptions::default();
+    let assets = Assets::with_files(options.files.clone());
+    let streamer = ZoneStreamer::spawn(
+        options,
+        None,
+        VrBakedTextures::default(),
+        assets,
+        Vec::new(),
+        warm,
+        HashMap::new(),
+    );
+    let active = Stage::Zone(OBSERVATORY);
+    // Before any keepalive is due, the new scene is warmed.
+    assert_eq!(
+        streamer.next_gpu_warm_part(60, active),
+        Some((Part::Zone(GREENHOUSE), true))
+    );
+    // Once due, the oldest keepalive goes first; the active scene never needs one.
+    assert_eq!(
+        streamer.next_gpu_warm_part(150, active),
+        Some((Part::Zone(CINEMA), false))
+    );
 }
