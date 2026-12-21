@@ -4,6 +4,7 @@
 //! hand velocity, socket snap placement, waist toolbelt flashlight, and Touch Plus haptic cues.
 
 mod attach;
+mod feedback;
 mod flick;
 pub mod grasp;
 mod hud_sync;
@@ -309,6 +310,7 @@ impl VrHands {
         }
         toolbelt.dock_immediately(eye);
         game.play_mut().vr_set_holding_fixture(None);
+        game.play_mut().vr_set_holding_toy(false);
         game.play_mut().vr_set_lever_preview(None);
         game.play_mut().vr_set_goggles_flight_pose(None);
         self.highlights.clear();
@@ -481,6 +483,7 @@ impl VrHands {
     fn sync_highlights_and_holding(&mut self, zone: usize, game: &mut Game) {
         self.highlights.clear();
         let mut holding = None;
+        let mut holding_toy = false;
         if let Some(loaded) = game.world.zone(zone) {
             let gameplay = &loaded.zone.gameplay;
             for hand in [XrHand::Left, XrHand::Right] {
@@ -530,6 +533,7 @@ impl VrHands {
                             }
                         }
                         WheelOwner::Toy(toy) => {
+                            holding_toy = true;
                             if let Some(def) = gameplay.toys.get(toy) {
                                 self.highlights.extend_from_slice(&def.parts);
                             }
@@ -552,6 +556,7 @@ impl VrHands {
             }
         }
         game.play_mut().vr_set_holding_fixture(holding);
+        game.play_mut().vr_set_holding_toy(holding_toy);
         game.play_mut().vr_set_highlights(&self.highlights);
     }
 }

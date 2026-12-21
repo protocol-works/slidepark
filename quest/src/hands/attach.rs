@@ -346,14 +346,7 @@ pub(super) fn step_attached_wheel(
         }
         WheelOwner::Toy(toy) => {
             let target_unit = start_unit + accum_angle / per_unit;
-            let cur_turns = game
-                .play()
-                .vr_toy_mechanism(zone, &game.world, toy)
-                .and_then(|m| match m {
-                    VrMechanism::Wheel { current_unit, .. } => Some(current_unit),
-                    _ => None,
-                })
-                .unwrap_or(start_unit);
+            let cur_turns = game.play().vr_toy_turns(zone, toy);
             let delta_states = target_unit - cur_turns;
             if delta_states.abs() > 1e-4 {
                 let (play, world) = game.split_mut();

@@ -235,6 +235,12 @@ impl Play {
         self.vr_holding = holding;
     }
 
+    /// Marks whether a VR hand is currently turning a rotary `Toy` dial/wheel so dial combinations
+    /// (`Code`) only crack once the wheel is released, matching desktop behavior.
+    pub fn vr_set_holding_toy(&mut self, active: bool) {
+        self.vr_holding_toy = active;
+    }
+
     /// Replaces the VR-outlined node list in place (zero allocations after first fill).
     pub fn vr_set_highlights(&mut self, nodes: &[NodeId]) {
         self.vr_mode = true;

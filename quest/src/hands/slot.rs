@@ -14,6 +14,10 @@ use super::motion::{HapticQueue, PoseRing};
 use super::target::{activate_target, find_hover, find_matching_socket, pose_of};
 use super::{GrabButton, HandState};
 use crate::toolbelt::Toolbelt;
+use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
+
+pub use super::feedback::HoverHint;
+pub(super) use super::feedback::FeedbackCue;
 
 /// Seconds for the glove offset & finger pose to relax smoothly back to live tracking on release.
 const RELEASE_BLEND_SECONDS: f32 = 0.12;
@@ -25,105 +29,10 @@ const TEMPLE_GESTURE_RADIUS: f32 = 0.24;
 /// Minimum vertical offset relative to eye centre (metres) for the temple/brow gesture.
 const TEMPLE_MIN_DY: f32 = -0.12;
 
-/// Duration of the amber-red blocked/withheld ring pulse (seconds).
-pub(super) const BLOCKED_FLASH_SECONDS: f32 = 0.45;
-/// Duration of the verdigris-green completion ring flash (seconds).
-pub(super) const SUCCESS_FLASH_SECONDS: f32 = 0.35;
-
-/// World-space diegetic hover / feedback halo ring rendered in `Finish::Direct`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HoverHint {
-    /// World-space centre of the hovered or triggered target.
-    pub position: Vec3,
-    /// Halo ring radius in metres.
-    pub radius: f32,
-    /// Linear RGB tint (warm gold when available, amber-red when blocked, verdigris on completion).
-    pub tint: [f32; 3],
-}
-
-/// Short-lived diegetic feedback flash after pressing a blocked or completed target.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) enum FeedbackCue {
-    /// No active post-click flash.
-    #[default]
-    None,
-    /// Target was locked, blocked by an earlier step, or withheld out of reach.
-    Blocked {
-        position: Vec3,
-        radius: f32,
-        remaining: f32,
-    },
-    /// Puzzle step, toy, exit, or socket placement succeeded.
-    Success {
-        position: Vec3,
-        radius: f32,
-        remaining: f32,
-    },
-}
-
-impl FeedbackCue {
-    pub(super) const fn blocked(position: Vec3, radius: f32) -> Self {
-        Self::Blocked {
-            position,
-            radius,
-            remaining: BLOCKED_FLASH_SECONDS,
-        }
-    }
-
-    pub(super) const fn success(position: Vec3, radius: f32) -> Self {
-        Self::Success {
-            position,
-            radius,
-            remaining: SUCCESS_FLASH_SECONDS,
-        }
-    }
-
-    fn step(&mut self, dt: f32) {
-        match self {
-            Self::None => {}
-            Self::Blocked { remaining, .. } | Self::Success { remaining, .. } => {
-                *remaining -= dt.max(0.0);
-                if *remaining <= 0.0 {
-                    *self = Self::None;
-                }
-            }
-        }
-    }
-
-    pub(super) fn hint(self) -> Option<HoverHint> {
-        match self {
-            Self::None => None,
-            Self::Blocked {
-                position,
-                radius,
-                remaining,
-            } => {
-                let pulse = 0.72 + 0.28 * (remaining * 28.0).sin().abs();
-                Some(HoverHint {
-                    position,
-                    radius: radius * (0.94 + 0.10 * pulse),
-                    tint: [0.96, 0.24, 0.16],
-                })
-            }
-            Self::Success {
-                position,
-                radius,
-                remaining,
-            } => {
-                let expand = 1.12 - 0.18 * (remaining / SUCCESS_FLASH_SECONDS).clamp(0.0, 1.0);
-                Some(HoverHint {
-                    position,
-                    radius: radius * expand,
-                    tint: [0.42, 0.96, 0.68],
-                })
-            }
-        }
-    }
-}
-
 /// Release fade-out state so the glove smoothly relaxes back to live controller tracking.
 #[derive(Clone, Copy, Debug)]
 struct ReleaseBlend {
+    from_world_pose: Option<Pose3>,
     from_pos: Vec3,
     from_rot: Quat,
     from_fingers: FingerPose,
@@ -140,6 +49,7 @@ pub(super) struct HandSlot {
     pub(super) in_temple_zone: bool,
     pub(super) poked_toy: Option<usize>,
     pub(super) ring: PoseRing,
+    last_live_glove: Option<Pose3>,
     release_blend: Option<ReleaseBlend>,
     pub(super) feedback: FeedbackCue,
 }
@@ -149,6 +59,7 @@ impl HandSlot {
         let w = weight.clamp(0.0, 1.0);
         if w > 0.01 {
             self.release_blend = Some(ReleaseBlend {
+                from_world_pose: None,
                 from_pos: grasp.hand_offset_pos * w,
                 from_rot: Quat::IDENTITY.slerp(grasp.hand_offset_rot, w),
                 from_fingers: grasp.fingers,
@@ -156,6 +67,17 @@ impl HandSlot {
                 t: 0.0,
             });
         }
+    }
+
+    pub(super) fn start_world_release_blend(&mut self, world_pose: Pose3, fingers: FingerPose) {
+        self.release_blend = Some(ReleaseBlend {
+            from_world_pose: Some(world_pose),
+            from_pos: Vec3::ZERO,
+            from_rot: Quat::IDENTITY,
+            from_fingers: fingers,
+            from_weight: 1.0,
+            t: 0.0,
+        });
     }
 
     pub(super) fn step_timers(&mut self, dt: f32) {
@@ -194,9 +116,17 @@ impl HandSlot {
             },
             _ => {
                 if let Some(rb) = self.release_blend {
-                    let rem = 1.0 - ease_out_cubic(rb.t / RELEASE_BLEND_SECONDS);
+                    let ease = ease_out_cubic(rb.t / RELEASE_BLEND_SECONDS);
+                    let rem = 1.0 - ease;
+                    let world_pose = match (rb.from_world_pose, self.last_live_glove) {
+                        (Some(from_w), Some(live_w)) => Some(Pose3::new(
+                            from_w.position.lerp(live_w.position, ease),
+                            from_w.rotation.slerp(live_w.rotation, ease).normalize(),
+                        )),
+                        _ => None,
+                    };
                     HandVisualBlend {
-                        world_pose: None,
+                        world_pose,
                         hand_offset_pos: rb.from_pos * rem,
                         hand_offset_rot: Quat::IDENTITY.slerp(rb.from_rot, rem).normalize(),
                         fingers: Some((rb.from_fingers, rb.from_weight * rem)),
@@ -260,6 +190,15 @@ impl HandSlot {
             return false;
         };
         let grip = pose_of(grip_xr);
+        let side = match hand {
+            XrHand::Left => -1.0_f32,
+            XrHand::Right => 1.0_f32,
+        };
+        let live_rot = (grip.rotation * grip_to_hand_rotation(side)).normalize();
+        self.last_live_glove = Some(Pose3::new(
+            grip.position + live_rot * GRIP_PALM_OFFSET,
+            live_rot,
+        ));
         let aim = ctrl.aim_pose.unwrap_or(grip_xr);
         let state = self.state;
 
@@ -436,8 +375,8 @@ impl HandSlot {
                 accum_angle,
                 held_seconds,
                 last_tick,
+                attached_glove,
                 button,
-                ..
             } => {
                 let (next, cue) = step_attached_wheel(
                     hand,
@@ -464,6 +403,9 @@ impl HandSlot {
                 if let Some(c) = cue {
                     self.feedback = c;
                 }
+                if !matches!(next, HandState::AttachedWheel { .. }) {
+                    self.start_world_release_blend(attached_glove, WHEEL_FINGERS);
+                }
                 self.state = next;
             }
             HandState::AttachedLever {
@@ -473,6 +415,7 @@ impl HandSlot {
                 angle,
                 grip_offset,
                 last_tick,
+                attached_glove,
                 button,
                 ..
             } => {
@@ -493,6 +436,9 @@ impl HandSlot {
                 );
                 if let Some(c) = cue {
                     self.feedback = c;
+                }
+                if !matches!(next, HandState::AttachedLever { .. }) {
+                    self.start_world_release_blend(attached_glove, LEVER_FINGERS);
                 }
                 self.state = next;
             }

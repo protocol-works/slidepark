@@ -3,8 +3,8 @@
 use relic::prelude::*;
 use relic_xr::XrHand;
 use slidepark::game::Game;
+use slidepark::interact::VrLeverPreview;
 use slidepark::interact::spec::Pose3;
-use slidepark::interact::{VrLeverPreview, VrMechanism};
 
 use super::{AUTO_DETACH_DISTANCE, ortho};
 use crate::hands::flick::palm_world_pos;
@@ -239,13 +239,14 @@ pub(in crate::hands) fn check_button_poke(
         grip.position + hand_rot * (GRIP_PALM_OFFSET + Vec3::new(-side * 0.022, -0.012, -0.095));
 
     if let Some(prev) = *poked_toy {
-        let still_inside = match game.play().vr_toy_mechanism(zone, &game.world, prev) {
-            Some(VrMechanism::Button { focus, radius }) => {
+        let still_inside =
+            if let Some((focus, radius)) = game.play().vr_toy_button_target(zone, &game.world, prev)
+            {
                 let poke_r = (radius * 0.72).clamp(0.055, 0.11);
                 fingertip.distance(focus) <= poke_r + POKE_EXIT_HYSTERESIS
-            }
-            _ => false,
-        };
+            } else {
+                false
+            };
         if still_inside {
             return None;
         }
@@ -257,9 +258,7 @@ pub(in crate::hands) fn check_button_poke(
         .zone(zone)
         .map_or(0, |z| z.zone.gameplay.toys.len());
     for idx in 0..toy_count {
-        if let Some(VrMechanism::Button { focus, radius }) =
-            game.play().vr_toy_mechanism(zone, &game.world, idx)
-        {
+        if let Some((focus, radius)) = game.play().vr_toy_button_target(zone, &game.world, idx) {
             let poke_r = (radius * 0.72).clamp(0.055, 0.11);
             if fingertip.distance(focus) <= poke_r {
                 *poked_toy = Some(idx);

@@ -108,6 +108,7 @@ pub struct Play {
     vr_mode: bool,
     vr_highlights: Vec<NodeId>,
     vr_holding: Option<(usize, f32)>,
+    vr_holding_toy: bool,
     vr_lever_preview: Option<VrLeverPreview>,
     vr_goggles_pose: Option<Pose3>,
     vr_exit_requested: Option<usize>,
@@ -133,6 +134,7 @@ impl Play {
             vr_mode: false,
             vr_highlights: Vec::new(),
             vr_holding: None,
+            vr_holding_toy: false,
             vr_lever_preview: None,
             vr_goggles_pose: None,
             vr_exit_requested: None,
@@ -157,6 +159,7 @@ impl Play {
         self.target = Target::None;
         self.vr_highlights.clear();
         self.vr_holding = None;
+        self.vr_holding_toy = false;
         self.vr_lever_preview = None;
         self.vr_goggles_pose = None;
         self.vr_exit_requested = None;
@@ -548,7 +551,7 @@ impl Play {
             .or_else(|| gameplay.marks.get(happened.struck?)?.step)
             .or_else(|| {
                 // A combination is right once the last of it is let go, not in passing.
-                let settled = self.hands.on().is_none();
+                let settled = self.hands.on().is_none() && !self.vr_holding_toy;
                 settled.then(|| runtime.cracked(gameplay, |step| puzzle.is_done(step)))?
             });
         if let Some(step) = complete {

@@ -281,6 +281,28 @@ impl Play {
             .map_or(0.0, |t| t.shown())
     }
 
+    /// Current continuous accumulated state turns (`turns`) of `toy` in `zone` (`O(1)`).
+    pub fn vr_toy_turns(&self, zone: usize, toy: usize) -> f32 {
+        self.zones
+            .get(zone)
+            .and_then(Option::as_ref)
+            .and_then(|rt| rt.toys.get(toy))
+            .map_or(0.0, |t| t.turns())
+    }
+
+    /// Fast `O(1)` query returning `(focus, radius)` if `toy` is a push/poke button (not a wheel
+    /// or `>= 8.5 cm` hinged lever).
+    pub fn vr_toy_button_target(&self, zone: usize, world: &World, toy: usize) -> Option<(Vec3, f32)> {
+        let loaded = world.zone(zone)?;
+        if loaded.zone.gameplay.toys.get(toy)?.wheel.is_some() {
+            return None;
+        }
+        match self.vr_toy_mechanism(zone, world, toy)? {
+            VrMechanism::Button { focus, radius } => Some((focus, radius)),
+            VrMechanism::Wheel { .. } | VrMechanism::Lever { .. } => None,
+        }
+    }
+
     /// Continuously turns `toy`'s wheel/dial by `delta_states` (`1.0` = one notch/state), firing
     /// mechanical sounds and triggers whenever a notch boundary is crossed. Returns the current
     /// discrete state index.
@@ -499,18 +521,27 @@ fn mesh_rim_radius(scene: &Scene, node: NodeId, axis: Vec3) -> Option<f32> {
     let Geometry::Custom(data) = &entry.geometry else {
         return None;
     };
+    let aabb = data.local_aabb()?;
     let rot = if scene.graph().is_live(node) {
         scene.world_matrix(node).to_scale_rotation_translation().1
     } else {
         Quat::IDENTITY
     };
-    let mut max_r2 = 0.0_f32;
-    for v in &data.vertices {
-        let p = rot * Vec3::from(v.pos);
-        let planar = p - axis * p.dot(axis);
-        max_r2 = max_r2.max(planar.length_squared());
-    }
-    (max_r2 > 1e-4).then(|| (max_r2.sqrt() - 0.013).max(0.032))
+    let u = ortho_unit(axis);
+    let v = axis.cross(u).normalize_or(Vec3::Y);
+    let c = rot * aabb.center();
+    let h = aabb.half_extents();
+    let rx = rot * Vec3::X;
+    let ry = rot * Vec3::Y;
+    let rz = rot * Vec3::Z;
+    let support = |dir: Vec3| {
+        c.dot(dir).abs()
+            + h.x * rx.dot(dir).abs()
+            + h.y * ry.dot(dir).abs()
+            + h.z * rz.dot(dir).abs()
+    };
+    let r = support(u).max(support(v));
+    (r > 1e-2).then(|| (r - 0.013).max(0.032))
 }
 
 fn mesh_far_tip(scene: &Scene, node: NodeId) -> Option<Vec3> {
@@ -518,25 +549,29 @@ fn mesh_far_tip(scene: &Scene, node: NodeId) -> Option<Vec3> {
     let Geometry::Custom(data) = &entry.geometry else {
         return None;
     };
-    let verts = &data.vertices;
-    let mut max_r2 = 0.0_f32;
-    for v in verts {
-        max_r2 = max_r2.max(Vec3::from(v.pos).length_squared());
-    }
-    if max_r2 < 1e-4 {
+    let aabb = data.local_aabb()?;
+    let c = aabb.center();
+    let h = aabb.half_extents();
+    if h.max_element() < 1e-3 && c.length() < 1e-3 {
         return None;
     }
-    let threshold = max_r2 * 0.72;
-    let mut sum = Vec3::ZERO;
-    let mut count = 0_u32;
-    for v in verts {
-        let p = Vec3::from(v.pos);
-        if p.length_squared() >= threshold {
-            sum += p;
-            count += 1;
-        }
+    if c.length() >= h.max_element() * 0.65 {
+        return Some(c);
     }
-    (count > 0).then(|| sum / (count as f32))
+    let axis_tip = |lo: f32, hi: f32, mid: f32| {
+        if hi.abs() > lo.abs() * 2.2 {
+            hi * 0.88
+        } else if lo.abs() > hi.abs() * 2.2 {
+            lo * 0.88
+        } else {
+            mid
+        }
+    };
+    Some(Vec3::new(
+        axis_tip(aabb.min.x, aabb.max.x, c.x),
+        axis_tip(aabb.min.y, aabb.max.y, c.y),
+        axis_tip(aabb.min.z, aabb.max.z, c.z),
+    ))
 }
 
 fn node_world_pos(scene: &Scene, node: NodeId) -> Option<Vec3> {

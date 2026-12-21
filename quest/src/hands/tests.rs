@@ -334,10 +334,18 @@ fn observatory_valve_attaches_glove_to_rim_turns_1_to_1_and_auto_detaches() {
         "expected ~0.55 valve progress after 1.25 physical turns, got {mid_worked:.3}"
     );
 
-    // Pulling hand > 0.45 m away auto-detaches cleanly while preserving pawled progress.
+    // Pulling hand > 0.45 m away auto-detaches cleanly while preserving pawled progress, and
+    // glides the rendered glove back over 120 ms instead of snapping in 1 frame.
     let pull_away = hub + axis * 0.75;
     hands.step(1.0 / 72.0, 0, head, &mk_ctrl(pull_away, 1.0), &mut game, &mut belt);
     assert!(matches!(hands.state(XrHand::Right), HandState::Empty));
+    assert!(
+        hands.visual_blend(XrHand::Right).world_pose.is_some(),
+        "world_pose should blend smoothly back over 120 ms upon detach"
+    );
+    for _ in 0..11 {
+        hands.step(1.0 / 72.0, 0, head, &mk_ctrl(pull_away, 0.0), &mut game, &mut belt);
+    }
     assert!(hands.visual_blend(XrHand::Right).world_pose.is_none());
 }
 

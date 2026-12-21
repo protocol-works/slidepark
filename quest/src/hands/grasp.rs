@@ -185,21 +185,22 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
                 thumb_oppose: 0.48,
             },
         },
-        // Observatory: tin mug (cylinder along Y, handle ring at +X = 0.06..0.09 m).
-        // Held upright by its D-handle seated inside the curled fingers with mug body ahead.
+        // Observatory: tin mug (cylinder along Y, r = 0.045 m, D-handle at +X = 0.06..0.09 m).
+        // Cylindrical palm-and-finger wrap flush against the tin body (`y = -0.060`) with the
+        // D-handle protruding forward (`-Z`) past the thumb/index web and zero air gap.
         "tin mug" => GraspPose {
-            item_pos: Vec3::new(0.005, -0.030, -0.130),
-            item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(-FRAC_PI_2))
+            item_pos: Vec3::new(0.008, -0.060, -0.045),
+            item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(FRAC_PI_2))
                 .normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
-                thumb: 0.58,
-                index: 0.90,
-                middle: 0.94,
-                ring: 0.96,
-                pinky: 0.92,
-                thumb_oppose: 0.66,
+                thumb: 0.48,
+                index: 0.54,
+                middle: 0.58,
+                ring: 0.60,
+                pinky: 0.58,
+                thumb_oppose: 0.54,
             },
         },
         // Greenhouse: timber flume section (~0.51 m along X, 0.11 m Y, 0.28 m Z).
@@ -235,21 +236,21 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
                 thumb_oppose: 0.42,
             },
         },
-        // Cinema: 35mm metal film reel (disc in XZ, r=0.19 m, thickness ±0.021 m along Y).
-        // Pinched by the rear rim with reel thickness aligned to thumb-finger opposition, extending
-        // horizontally forward so it lays straight onto the hoist cradle.
+        // Cinema: 35mm metal film reel (disc in XZ, r=0.19 m, flange thickness ±0.021 m along Y).
+        // Flat-pad rim pinch between opposing thumb and relaxed finger pads (`curl = 0.34..0.38`)
+        // so zero fingers pierce the solid aluminum flange.
         "film reel" => GraspPose {
-            item_pos: Vec3::new(-0.035, -0.036, -0.218),
+            item_pos: Vec3::new(-0.035, -0.035, -0.210),
             item_rot: Quat::from_rotation_y(0.32),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.12),
+            hand_offset_rot: Quat::from_rotation_z(-0.10),
             fingers: FingerPose {
-                thumb: 0.46,
-                index: 0.68,
-                middle: 0.70,
-                ring: 0.72,
-                pinky: 0.70,
-                thumb_oppose: 0.56,
+                thumb: 0.38,
+                index: 0.34,
+                middle: 0.36,
+                ring: 0.38,
+                pinky: 0.36,
+                thumb_oppose: 0.46,
             },
         },
         // Cinema: cardboard popcorn tub (vertical cone along Y, r=0.055..0.075 m).
@@ -283,21 +284,21 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
                 thumb_oppose: 0.58,
             },
         },
-        // Tram depot: tin oil can (cone along Y, spout toward +X, handle rod at -X = -0.09..-0.13).
-        // Gripped around the rear `-X` handle loop upright with long spout aiming forward (`-Z`).
+        // Tram depot: tin oil can (cone along Y, r = 0.075..0.090 m, spout toward +X).
+        // Flush cylindrical palm-and-finger cradle around the tin body with spout aiming forward.
         "oil can" => GraspPose {
-            item_pos: Vec3::new(0.015, -0.030, -0.158),
+            item_pos: Vec3::new(-0.015, -0.098, -0.048),
             item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(FRAC_PI_2))
                 .normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
-                thumb: 0.62,
-                index: 0.88,
-                middle: 0.92,
-                ring: 0.94,
-                pinky: 0.90,
-                thumb_oppose: 0.68,
+                thumb: 0.38,
+                index: 0.42,
+                middle: 0.44,
+                ring: 0.46,
+                pinky: 0.44,
+                thumb_oppose: 0.46,
             },
         },
         "flashlight" => flashlight_grasp_pose(),

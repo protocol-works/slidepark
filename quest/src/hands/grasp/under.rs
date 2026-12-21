@@ -249,20 +249,20 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
                 thumb_oppose: 0.72,
             },
         },
-        // Jack plane (sole at `y = -0.0365`, nose `+X`, rear wooden tote handle at `(-0.090, +0.015, 0)`):
-        // gripped around the rear wooden tote (`z = -0.046`) with sole facing world down and nose forward.
+        // Jack plane (sole at `y = -0.0365`, nose `+X`, rear wooden tote handle `y = -0.033..+0.061`
+        // at `x ≈ -0.094`): raised `-0.012 X` so the rear wooden tote horn fills the finger tunnel.
         "plane" => GraspPose {
-            item_pos: Vec3::new(0.020, -0.030, -0.136),
+            item_pos: Vec3::new(-0.012, -0.030, -0.136),
             item_rot: upright_plus_x_fwd,
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
-                thumb: 0.64,
-                index: 0.90,
-                middle: 0.96,
-                ring: 1.02,
-                pinky: 1.06,
-                thumb_oppose: 0.72,
+                thumb: 0.62,
+                index: 0.88,
+                middle: 0.94,
+                ring: 0.98,
+                pinky: 1.02,
+                thumb_oppose: 0.70,
             },
         },
         // Wide paint brush (wooden handle `y = +0.005..+0.170`, orange bristles `y = -0.028..-0.094`):
@@ -408,35 +408,36 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
                 thumb_oppose: 0.56,
             },
         },
-        // Whittled wooden decoy drake (`0.36 X × 0.20 Y`, head `+Y`, bill `-X`):
-        // cradled under the carved wooden belly upright with bill pointing forward (`-Z`).
+        // Whittled wooden decoy drake (`0.36 X × 0.20 Y`, wide `±0.075 Z`, head `+Y`, bill `-X`):
+        // seated flush against the leather palm along its full carved side with bill forward (`-Z`).
         "decoy" => GraspPose {
-            item_pos: Vec3::new(0.025, -0.088, -0.062),
+            item_pos: Vec3::new(-0.025, -0.064, -0.042),
             item_rot: upright_neg_x_fwd,
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.16),
+            hand_offset_rot: Quat::from_rotation_z(-0.14),
             fingers: FingerPose {
                 thumb: 0.36,
-                index: 0.42,
-                middle: 0.44,
-                ring: 0.46,
-                pinky: 0.44,
+                index: 0.40,
+                middle: 0.42,
+                ring: 0.44,
+                pinky: 0.42,
                 thumb_oppose: 0.44,
             },
         },
-        // Made-up coil of rope (`r ≈ 0.17 m` in XZ): gripped at top of coil hanging below fist.
+        // Made-up coil of rope (`r ≈ 0.145 m` in XZ, bundle `r ≈ 0.035 m`): rotated upright into
+        // `XY` so the top rope bundle sits inside the finger tunnel while the open coil hangs below!
         "coil of rope" => GraspPose {
-            item_pos: Vec3::new(0.140, -0.048, -0.048),
-            item_rot: Quat::from_rotation_z(0.16),
+            item_pos: Vec3::new(0.145, -0.042, -0.048),
+            item_rot: Quat::from_rotation_x(FRAC_PI_2),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(0.12),
             fingers: FingerPose {
-                thumb: 0.52,
-                index: 0.64,
-                middle: 0.68,
-                ring: 0.70,
-                pinky: 0.68,
-                thumb_oppose: 0.58,
+                thumb: 0.50,
+                index: 0.58,
+                middle: 0.62,
+                ring: 0.64,
+                pinky: 0.62,
+                thumb_oppose: 0.56,
             },
         },
         // Burning storm lantern (`half = (0.10, 0.15, 0.085)`, brass vent neck under top cap at `+Y`):
@@ -473,13 +474,15 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
                 thumb_oppose: 0.44,
             },
         },
-        // Rescue torpedo buoy (`r_shell = 0.080`, 3 moulded grab handles at `r = 0.110`, `30° + k*120°`):
-        // rolled `+60°` so the `k = 0` white grab handle sits squarely inside the curled finger tunnel!
+        // Rescue torpedo buoy (`r_shell = 0.080`, 3 white grab handles at `r = 0.110`, `z = -0.10..+0.10`):
+        // oriented `rot_y(90°) * rot_z(60°)` so the `k = 0` white grab handle runs directly across all
+        // 4 curled fingers (`glove X`) at `y = -0.028` with a clean `3 cm` gap above the red shell!
         "torpedo buoy" => GraspPose {
-            item_pos: Vec3::new(0.005, -0.140, -0.048),
-            item_rot: Quat::from_rotation_z(PI / 3.0),
+            item_pos: Vec3::new(0.0, -0.138, -0.048),
+            item_rot: (Quat::from_rotation_y(-FRAC_PI_2) * Quat::from_rotation_z(PI / 3.0))
+                .normalize(),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.06),
+            hand_offset_rot: Quat::from_rotation_z(0.16),
             fingers: FingerPose {
                 thumb: 0.64,
                 index: 0.90,
