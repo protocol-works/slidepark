@@ -1,7 +1,10 @@
-//! Two-handed VR interaction state machine: proximity grab, aim-ray distance grab with
-//! spring pull, physical throwing from tracked hand velocity, socket snap placement, fixture
-//! operation (instant and hold-to-turn), waist toolbelt flashlight, and Touch Plus haptic cues.
+//! Two-handed VR interaction state machine: direct proximity grab (`<= 0.34 m`), Half-Life: Alyx
+//! style gravity-glove distance lock + wrist-flick parabolic flight, physical hand attachment onto
+//! rotary valve wheels and hinged levers, direct push-button pokes, physical throwing from tracked
+//! hand velocity, socket snap placement, waist toolbelt flashlight, and Touch Plus haptic cues.
 
+mod attach;
+mod flick;
 pub mod grasp;
 mod hud_sync;
 mod motion;
@@ -46,23 +49,88 @@ pub enum GrabButton {
     Trigger,
 }
 
+/// Payload launched by a gravity-glove distance wrist flick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlightPayload {
+    /// Loose carryable item by index in `Gameplay::items`.
+    Item(usize),
+    /// Then-and-now goggles waiting on the Observatory desk at the start of Lap 2.
+    Goggles,
+}
+
+/// Which zone target an attached rotary wheel belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WheelOwner {
+    /// Hold-to-turn wheel fixture (`Gameplay::fixtures[index]`).
+    Fixture(usize),
+    /// Rotary gauge valve / dial / tap toy (`Gameplay::toys[index]`).
+    Toy(usize),
+}
+
+/// Which zone target an attached hinged lever belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeverOwner {
+    /// Puzzle lever / knife switch fixture (`Gameplay::fixtures[index]`).
+    Fixture(usize),
+    /// Hinged 2-state switch / locker door toy (`Gameplay::toys[index]`).
+    Toy {
+        /// Toy index in `Gameplay::toys`.
+        index: usize,
+        /// State (`0` or `1`) at the moment the hand grabbed the handle.
+        start_state: u8,
+    },
+}
+
 /// Explicit per-hand interaction state machine.
 #[derive(Clone, Copy, Debug, Default)]
 pub enum HandState {
     /// Nothing hovered or held.
     #[default]
     Empty,
-    /// Hand grip sphere overlaps an interactive target.
+    /// Hand palm sphere overlaps an interactive target within direct reach (`<= 0.34 m`).
     HoverProximity {
         /// Target in direct reach.
         target: VrTarget,
     },
-    /// Aim ray points at a distant interactive target.
+    /// Aim ray points at a distant loose graspable item or waiting goggles (`<= 5.5 m`).
     HoverDistance {
-        /// Distant target.
+        /// Distant graspable target.
         target: VrTarget,
-        /// World-space aim hit point for rendering the ray.
+        /// World-space aim hit point for rendering the subtle aim ray.
         hit: Vec3,
+    },
+    /// Gravity-glove tether locked onto a distant graspable target; waiting for a brisk
+    /// backward/upward wrist flick to launch it along a ballistic parabola.
+    DistanceLock {
+        /// Locked distant target.
+        target: VrTarget,
+        /// Live world-space centre of the locked target.
+        anchor: Vec3,
+        /// Which button holds the lock.
+        button: GrabButton,
+        /// Seconds locked so far (drives subtle golden tether breathing).
+        elapsed: f32,
+    },
+    /// Item launched by a wrist flick, flying along an analytic ballistic parabola under gravity.
+    InFlight {
+        /// Which item (or goggles) is airborne.
+        payload: FlightPayload,
+        /// World-space launch position (`t = 0`).
+        start_pos: Vec3,
+        /// World-space launch orientation (`t = 0`).
+        start_rot: Quat,
+        /// Catch target position sampled at launch (`t = 0`).
+        launch_catch_pos: Vec3,
+        /// Initial ballistic velocity `v0` (`m/s`).
+        vel0: Vec3,
+        /// Total flight duration `T` (`s`).
+        duration: f32,
+        /// Elapsed flight time (`s`).
+        elapsed: f32,
+        /// Authored grasp pose mirrored for the catching hand.
+        grasp: GraspPose,
+        /// Button that initiated the flick.
+        button: GrabButton,
     },
     /// Holding a loose puzzle/fun item with smooth float-in and authored [`GraspPose`].
     HoldingItem {
@@ -74,7 +142,7 @@ pub enum HandState {
         grasp: GraspPose,
         /// Normalized float-in progress (`0.0 -> 1.0`).
         pull_t: f32,
-        /// Float-in duration in seconds (`0.16 s` proximity, `0.24 s` distance).
+        /// Float-in duration in seconds.
         pull_duration: f32,
         /// Whether the arrival haptic catch-thump has fired.
         caught: bool,
@@ -96,17 +164,58 @@ pub enum HandState {
         /// Which button holds the flashlight.
         button: GrabButton,
     },
-    /// Operating a hold-to-turn fixture (Observatory valve).
-    OperatingFixture {
-        /// Fixture index in `Gameplay::fixtures`.
-        fixture: usize,
-        /// Seconds held so far.
-        held: f32,
-        /// Required hold seconds.
-        duration: f32,
-        /// Last quantized haptic tick index.
-        last_tick: u32,
-        /// Which button holds the fixture.
+    /// Rendered leather glove is physically locked onto a rotary handwheel, sluice valve, clamp,
+    /// or tap rim and turns it 1:1 with the player's real hand rotation around `axis`.
+    AttachedWheel {
+        /// Which fixture or toy owns this wheel.
+        owner: WheelOwner,
+        /// World-space wheel hub centre.
+        hub: Vec3,
+        /// Unit world-space wheel rotation axis.
+        axis: Vec3,
+        /// Signed `axis` pointing toward the player's hand side of the wheel plane.
+        out_to_player: Vec3,
+        /// Physical radius from `hub` to the rim centerline (`m`).
+        rim_radius: f32,
+        /// Signed radians around `axis` per unit of fixture progress or toy state.
+        angle_per_unit: f32,
+        /// Fixture progress or toy turns at grab start.
+        start_unit: f32,
+        /// Unit radial vector from `hub` to the initial rim grab point.
+        grab_radial: Vec3,
+        /// Previous frame's projected hand radial vector.
+        prev_radial: Vec3,
+        /// Accumulated signed hand rotation around `axis` (`rad`).
+        accum_angle: f32,
+        /// Seconds attached so far.
+        held_seconds: f32,
+        /// Last quantized ratchet haptic tick index.
+        last_tick: i32,
+        /// World-space pose locking the rendered leather glove onto the rotating wheel rim.
+        attached_glove: Pose3,
+        /// Which button holds the wheel rim.
+        button: GrabButton,
+    },
+    /// Rendered leather glove is physically locked onto a hinged lever, knife switch, or locker
+    /// handle and pulls it 1:1 along its travel arc around `axis`.
+    AttachedLever {
+        /// Which fixture or toy owns this lever.
+        owner: LeverOwner,
+        /// World-space hinge pivot.
+        pivot: Vec3,
+        /// Unit world-space hinge rotation axis.
+        axis: Vec3,
+        /// Signed total sweep angle (`rad`) from `k = 0.0` to `k = 1.0`.
+        angle: f32,
+        /// World-space vector from `pivot` to the handle grip point at `k = 0.0`.
+        grip_offset: Vec3,
+        /// Current normalized lever travel (`0.0..=1.0`).
+        current_k: f32,
+        /// Last quantized detent haptic tick index.
+        last_tick: i32,
+        /// World-space pose locking the rendered leather glove onto the moving handle grip.
+        attached_glove: Pose3,
+        /// Which button holds the lever.
         button: GrabButton,
     },
 }
@@ -177,8 +286,15 @@ impl VrHands {
         let eye = game.player().eye();
         for hand in [XrHand::Left, XrHand::Right] {
             let slot = self.slot_mut(hand);
-            if let HandState::HoldingItem { item, .. } = slot.state
-                && let Some(z) = zone
+            let held_item = match slot.state {
+                HandState::HoldingItem { item, .. }
+                | HandState::InFlight {
+                    payload: FlightPayload::Item(item),
+                    ..
+                } => Some(item),
+                _ => None,
+            };
+            if let (Some(item), Some(z)) = (held_item, zone)
                 && let Some(pose) = game
                     .play()
                     .vr_items(z)
@@ -188,10 +304,13 @@ impl VrHands {
                 let (play, world) = game.split_mut();
                 play.vr_release(z, world, item, pose, Vec3::ZERO, Vec3::ZERO);
             }
+            slot.poked_toy = None;
             slot.state = HandState::Empty;
         }
         toolbelt.dock_immediately(eye);
         game.play_mut().vr_set_holding_fixture(None);
+        game.play_mut().vr_set_lever_preview(None);
+        game.play_mut().vr_set_goggles_flight_pose(None);
         self.highlights.clear();
         game.play_mut().vr_set_highlights(&self.highlights);
     }
@@ -305,26 +424,40 @@ impl VrHands {
                 | HandState::HoverDistance { target, .. } => {
                     target_hover_hint(zone, target, head_eye, game)
                 }
+                HandState::DistanceLock {
+                    target, elapsed, ..
+                } => target_hover_hint(zone, target, head_eye, game).map(|mut h| {
+                    h.radius *= 0.96 + 0.08 * (elapsed * 9.0).sin();
+                    h.tint = [1.0, 0.88, 0.44];
+                    h
+                }),
                 _ => None,
             }
         })
     }
 
-    /// Returns active hold-fixture progress (Observatory valve) if either hand is turning it.
+    /// Returns active hold-fixture progress (Observatory / Whale / Cistern / Deep End valve wheels)
+    /// if either hand is physically turning it.
     pub fn valve_progress(&self, zone: usize, game: &Game) -> Option<ValveProgress> {
         let gameplay = &game.world.zone(zone)?.zone.gameplay;
         for hand in [XrHand::Left, XrHand::Right] {
-            if let HandState::OperatingFixture {
-                fixture,
-                held,
-                duration,
+            if let HandState::AttachedWheel {
+                owner: WheelOwner::Fixture(fixture),
+                start_unit,
+                accum_angle,
+                angle_per_unit,
                 ..
             } = self.state(hand)
                 && let Some(def) = gameplay.fixtures.get(fixture)
             {
+                let per = if angle_per_unit.abs() > 1e-3 {
+                    angle_per_unit
+                } else {
+                    1.0
+                };
                 return Some(ValveProgress {
                     position: def.focus,
-                    progress: (held / duration.max(1e-3)).clamp(0.0, 1.0),
+                    progress: (start_unit + accum_angle / per).clamp(0.0, 1.0),
                 });
             }
         }
@@ -353,7 +486,8 @@ impl VrHands {
             for hand in [XrHand::Left, XrHand::Right] {
                 match self.state(hand) {
                     HandState::HoverProximity { target }
-                    | HandState::HoverDistance { target, .. } => match target {
+                    | HandState::HoverDistance { target, .. }
+                    | HandState::DistanceLock { target, .. } => match target {
                         VrTarget::Item(i) => {
                             if let Some(def) = gameplay.items.get(i) {
                                 self.highlights.extend_from_slice(&def.parts);
@@ -376,17 +510,43 @@ impl VrHands {
                         }
                         VrTarget::Flashlight | VrTarget::Exit(_) => {}
                     },
-                    HandState::OperatingFixture {
-                        fixture,
-                        held,
-                        duration,
+                    HandState::AttachedWheel {
+                        owner,
+                        start_unit,
+                        accum_angle,
+                        angle_per_unit,
                         ..
-                    } => {
-                        holding = Some((fixture, (held / duration.max(1e-3)).clamp(0.0, 1.0)));
-                        if let Some(def) = gameplay.fixtures.get(fixture) {
-                            self.highlights.extend_from_slice(&def.parts);
+                    } => match owner {
+                        WheelOwner::Fixture(fixture) => {
+                            let per = if angle_per_unit.abs() > 1e-3 {
+                                angle_per_unit
+                            } else {
+                                1.0
+                            };
+                            holding =
+                                Some((fixture, (start_unit + accum_angle / per).clamp(0.0, 1.0)));
+                            if let Some(def) = gameplay.fixtures.get(fixture) {
+                                self.highlights.extend_from_slice(&def.parts);
+                            }
                         }
-                    }
+                        WheelOwner::Toy(toy) => {
+                            if let Some(def) = gameplay.toys.get(toy) {
+                                self.highlights.extend_from_slice(&def.parts);
+                            }
+                        }
+                    },
+                    HandState::AttachedLever { owner, .. } => match owner {
+                        LeverOwner::Fixture(fixture) => {
+                            if let Some(def) = gameplay.fixtures.get(fixture) {
+                                self.highlights.extend_from_slice(&def.parts);
+                            }
+                        }
+                        LeverOwner::Toy { index, .. } => {
+                            if let Some(def) = gameplay.toys.get(index) {
+                                self.highlights.extend_from_slice(&def.parts);
+                            }
+                        }
+                    },
                     _ => {}
                 }
             }
@@ -397,42 +557,4 @@ impl VrHands {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::motion::PoseRing;
-    use super::slot::{FeedbackCue, HandSlot, is_at_temple};
-    use super::*;
-
-    #[test]
-    fn pose_ring_estimates_throw_velocity() {
-        let mut ring = PoseRing::default();
-        for i in 0..6 {
-            let p = Vec3::new(0.0, 1.0, -0.05 * i as f32);
-            ring.record(Pose3::new(p, Quat::IDENTITY), 1.0 / 60.0);
-        }
-        let (lin, ang) = ring.velocity();
-        assert!((lin.z + 3.0).abs() < 0.05, "expected -3 m/s, got {lin:?}");
-        assert!(ang.length() < 1e-3);
-    }
-
-    #[test]
-    fn temple_gesture_zone_detects_hand_near_brow_and_rejects_chest_or_reach() {
-        let eye = Vec3::new(0.0, 1.65, 0.0);
-        assert!(is_at_temple(Vec3::new(0.14, 1.64, -0.04), eye));
-        assert!(is_at_temple(Vec3::new(-0.14, 1.60, -0.04), eye));
-        // Chest flashlight holster (-0.25 m Y) must never collide with the temple gesture.
-        assert!(!is_at_temple(Vec3::new(-0.14, 1.40, -0.17), eye));
-        // Outstretched hand (> 0.24 m) must never trigger the temple gesture.
-        assert!(!is_at_temple(Vec3::new(0.0, 1.65, -0.35), eye));
-    }
-
-    #[test]
-    fn diegetic_feedback_cues_pulse_and_expire_deterministically() {
-        let mut slot = HandSlot::default();
-        slot.feedback = FeedbackCue::blocked(Vec3::Y, 0.2);
-        assert!(slot.feedback.hint().expect("blocked hint").tint[0] > 0.9);
-        slot.step_timers(0.25);
-        assert!(slot.feedback.hint().is_some());
-        slot.step_timers(0.25);
-        assert!(slot.feedback.hint().is_none());
-    }
-}
+mod tests;

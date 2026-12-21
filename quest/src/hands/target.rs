@@ -6,23 +6,25 @@ use relic_xr::{XrHand, XrPose};
 use slidepark::game::Game;
 use slidepark::interact::spec::{Gameplay, Pose3};
 
+use super::attach::{activate_fixture_direct, activate_toy_direct};
+use super::flick::{enter_distance_lock, palm_world_pos};
 use super::grasp::{flashlight_grasp_pose, grasp_pose_for};
 use super::slot::{FeedbackCue, HoverHint};
 use super::{GrabButton, HandState, HapticQueue, VrTarget};
 use crate::toolbelt::{TORCH_GRAB_RADIUS, Toolbelt};
 
-/// Proximity grab sphere radius around each hand's grip pose (metres).
-const PROXIMITY_RADIUS: f32 = 0.16;
-/// Maximum distance-grab aim-ray reach (metres).
-const DISTANCE_REACH: f32 = 3.5;
-/// Extra cone assist padding (metres) for aim-ray distance targeting.
+/// Natural direct-reach radius (`m`) around the gloved palm/finger-tunnel centre (`<= 0.34 m` for
+/// compact objects; large props get at most `+0.12 m` surface radius allowance so nothing can be
+/// direct-snatched from half a metre away).
+pub(super) const DIRECT_REACH_RADIUS: f32 = 0.30;
+/// Maximum distance-flick aim-ray reach (`m`) for loose graspable items and goggles.
+const DISTANCE_REACH: f32 = 5.5;
+/// Extra cone assist padding (`m`) for aim-ray distance lock targeting.
 const DISTANCE_CONE_PADDING: f32 = 0.14;
-/// Extra radius beyond a socket's focus radius for snapping a held item on release (metres).
+/// Extra radius beyond a socket's focus radius for snapping a held item on release (`m`).
 pub(super) const SOCKET_SNAP_MARGIN: f32 = 0.20;
-/// Float-in duration for proximity grabs (seconds).
-const PROXIMITY_PULL_SECONDS: f32 = 0.16;
-/// Float-in duration for distance grabs (seconds).
-const DISTANCE_PULL_SECONDS: f32 = 0.24;
+/// Short snap-into-palm duration (`s`) for direct proximity grabs.
+const PROXIMITY_PULL_SECONDS: f32 = 0.14;
 
 #[expect(
     clippy::too_many_arguments,
@@ -40,6 +42,10 @@ pub(super) fn activate_target(
     toolbelt: &mut Toolbelt,
     haptics: &mut HapticQueue,
 ) -> (HandState, Option<FeedbackCue>) {
+    if is_distance {
+        return enter_distance_lock(hand, target, button, head_eye, zone, game, haptics);
+    }
+
     match target {
         VrTarget::Flashlight => {
             if toolbelt.is_grabbable() {
@@ -82,12 +88,6 @@ pub(super) fn activate_target(
                 .and_then(|z| z.zone.gameplay.items.get(item))
                 .map_or("", |def| def.name);
             let grasp = grasp_pose_for(item_name).for_hand(hand);
-            let pull_duration = if is_distance {
-                DISTANCE_PULL_SECONDS
-            } else {
-                PROXIMITY_PULL_SECONDS
-            };
-            let _ = grip;
             haptics.push(hand, 0.28, 0.025, 130.0);
             (
                 HandState::HoldingItem {
@@ -95,7 +95,7 @@ pub(super) fn activate_target(
                     pickup_from,
                     grasp,
                     pull_t: 0.0,
-                    pull_duration,
+                    pull_duration: PROXIMITY_PULL_SECONDS,
                     caught: false,
                     button,
                 },
@@ -103,64 +103,9 @@ pub(super) fn activate_target(
             )
         }
         VrTarget::Fixture(fixture) => {
-            let Some(def) = game
-                .world
-                .zone(zone)
-                .and_then(|z| z.zone.gameplay.fixtures.get(fixture))
-                .cloned()
-            else {
-                return (HandState::Empty, None);
-            };
-            let halo_r = def.radius.clamp(0.09, 0.28);
-            if let Some(why) = game.play().vr_step_blocked(zone, &game.world, def.step) {
-                game.play_mut().hud_mut().push_toast(why);
-                haptics.push(hand, 0.18, 0.05, 60.0);
-                return (
-                    HandState::Empty,
-                    Some(FeedbackCue::blocked(def.focus, halo_r)),
-                );
-            }
-            if def.hold <= 0.0 {
-                let (play, world) = game.split_mut();
-                let cue = if play.vr_complete_fixture(zone, world, fixture) {
-                    haptics.push(hand, 0.55, 0.06, 80.0);
-                    Some(FeedbackCue::success(def.focus, halo_r))
-                } else {
-                    None
-                };
-                (HandState::Empty, cue)
-            } else {
-                let worked = game.play().vr_fixture_worked(zone, fixture);
-                let held = (worked * def.hold).clamp(0.0, def.hold);
-                let last_tick = (worked * 8.0) as u32;
-                haptics.push(hand, 0.3, 0.03, 100.0);
-                (
-                    HandState::OperatingFixture {
-                        fixture,
-                        held,
-                        duration: def.hold,
-                        last_tick,
-                        button,
-                    },
-                    None,
-                )
-            }
+            activate_fixture_direct(hand, fixture, button, grip, zone, game, haptics)
         }
-        VrTarget::Toy(toy) => {
-            let focus = game
-                .world
-                .zone(zone)
-                .and_then(|z| z.zone.gameplay.toys.get(toy))
-                .map(|t| (t.focus, t.radius.clamp(0.07, 0.24)));
-            let (play, world) = game.split_mut();
-            let cue = if play.vr_use_toy(zone, world, toy) {
-                haptics.push(hand, 0.36, 0.035, 125.0);
-                focus.map(|(pos, r)| FeedbackCue::success(pos, r))
-            } else {
-                None
-            };
-            (HandState::Empty, cue)
-        }
+        VrTarget::Toy(toy) => activate_toy_direct(hand, toy, button, grip, zone, game, haptics),
         VrTarget::Goggles => {
             let focus = game
                 .world
@@ -278,6 +223,7 @@ fn item_focus(zone: usize, item: usize, game: &Game) -> Option<(Vec3, f32)> {
 }
 
 pub(super) fn find_hover(
+    hand: XrHand,
     zone: usize,
     grip: Pose3,
     aim: XrPose,
@@ -290,8 +236,9 @@ pub(super) fn find_hover(
     let gameplay = &loaded.zone.gameplay;
     let physics = &loaded.physics;
     let play = game.play();
+    let palm = palm_world_pos(hand, grip);
 
-    // 1. Proximity grab takes priority over distance grab.
+    // 1. Direct natural palm reach (`<= 0.34 m` around palm centre) takes priority over distance lock.
     let mut best_prox = (f32::INFINITY, None);
     if toolbelt.is_grabbable() {
         let d = grip.position.distance(toolbelt.pose().position);
@@ -304,9 +251,11 @@ pub(super) fn find_hover(
             if !play.vr_item_is_loose(zone, idx) {
                 continue;
             }
-            let r = def.half.length().clamp(0.08, 0.28) + PROXIMITY_RADIUS;
-            let d = grip.position.distance(state.pose.position);
-            if d <= r && d < best_prox.0 {
+            // Cap large-prop surface allowance strictly so big props still require direct palm reach.
+            let surface_pad = def.half.min_element().clamp(0.02, 0.12);
+            let max_d = (DIRECT_REACH_RADIUS + surface_pad).min(0.42);
+            let d = palm.distance(state.pose.position);
+            if d <= max_d && d < best_prox.0 {
                 best_prox = (d, Some(VrTarget::Item(idx)));
             }
         }
@@ -315,32 +264,35 @@ pub(super) fn find_hover(
         if play.vr_is_step_done(zone, fixture.step) {
             continue;
         }
-        let r = fixture.radius + PROXIMITY_RADIUS;
-        let d = grip.position.distance(fixture.focus);
-        if d <= r && d < best_prox.0 {
+        let contact = play
+            .vr_fixture_mechanism(zone, &game.world, idx)
+            .map_or(fixture.focus, |m| m.nearest_contact_point(palm));
+        let d = palm.distance(contact);
+        if d <= 0.33 && d < best_prox.0 {
             best_prox = (d, Some(VrTarget::Fixture(idx)));
         }
     }
     for (idx, toy) in gameplay.toys.iter().enumerate() {
-        let r = toy.radius + PROXIMITY_RADIUS;
-        let d = grip.position.distance(toy.focus);
-        if d <= r && d < best_prox.0 {
+        let contact = play
+            .vr_toy_mechanism(zone, &game.world, idx)
+            .map_or(toy.focus, |m| m.nearest_contact_point(palm));
+        let d = palm.distance(contact);
+        if d <= 0.32 && d < best_prox.0 {
             best_prox = (d, Some(VrTarget::Toy(idx)));
         }
     }
     if play.vr_goggles_waiting(zone, &game.world)
         && let Some(found) = &gameplay.goggles
     {
-        let r = found.radius + PROXIMITY_RADIUS;
-        let d = grip.position.distance(found.focus);
-        if d <= r && d < best_prox.0 {
+        let d = palm.distance(found.focus);
+        if d <= 0.34 && d < best_prox.0 {
             best_prox = (d, Some(VrTarget::Goggles));
         }
     }
     if play.vr_can_ride(zone, &game.world) && best_prox.1.is_none() {
         for (idx, exit) in loaded.zone.exits.iter().enumerate() {
-            let d = grip.position.distance(exit.mouth);
-            if d <= exit.interact_radius * 0.75 && d < best_prox.0 {
+            let d = palm.distance(exit.mouth);
+            if d <= (exit.interact_radius * 0.55).min(0.55) && d < best_prox.0 {
                 best_prox = (d, Some(VrTarget::Exit(idx)));
             }
         }
@@ -349,7 +301,8 @@ pub(super) fn find_hover(
         return HandState::HoverProximity { target };
     }
 
-    // 2. Aim-ray distance grab (up to DISTANCE_REACH with cone assist + occlusion check).
+    // 2. Gravity-glove distance aim ray (`0.34..=5.5 m`): ONLY graspable loose `Item`s and waiting
+    // `Goggles`! Heavy fixed valves, levers, and buttons always require walking into direct reach.
     let origin = aim.position;
     let dir = (aim.orientation * Vec3::NEG_Z).normalize_or(Vec3::NEG_Z);
     let mut best_dist = (f32::INFINITY, None, Vec3::ZERO);
@@ -365,25 +318,9 @@ pub(super) fn find_hover(
             if !play.vr_item_is_loose(zone, idx) {
                 continue;
             }
-            let r = (def.half.length() * 0.95).max(0.18) + DISTANCE_CONE_PADDING;
+            let r = (def.half.length() * 0.85).clamp(0.14, 0.38) + DISTANCE_CONE_PADDING;
             consider_ray(VrTarget::Item(idx), state.pose.position, r);
         }
-    }
-    for (idx, fixture) in gameplay.fixtures.iter().enumerate() {
-        if !play.vr_is_step_done(zone, fixture.step) {
-            consider_ray(
-                VrTarget::Fixture(idx),
-                fixture.focus,
-                fixture.radius + DISTANCE_CONE_PADDING,
-            );
-        }
-    }
-    for (idx, toy) in gameplay.toys.iter().enumerate() {
-        consider_ray(
-            VrTarget::Toy(idx),
-            toy.focus,
-            toy.radius + DISTANCE_CONE_PADDING,
-        );
     }
     if play.vr_goggles_waiting(zone, &game.world)
         && let Some(found) = &gameplay.goggles
@@ -391,7 +328,7 @@ pub(super) fn find_hover(
         consider_ray(
             VrTarget::Goggles,
             found.focus,
-            found.radius + DISTANCE_CONE_PADDING,
+            found.radius.max(0.14) + DISTANCE_CONE_PADDING,
         );
     }
     if let Some(target) = best_dist.1 {

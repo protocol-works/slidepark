@@ -28,6 +28,7 @@ impl Play {
         let scene = &mut zone_ref.scene;
         let puzzle = self.session.puzzle(zone);
         runtime.write(scene, gameplay, |step| puzzle.is_done(step), hidden);
+        self.write_vr_preview(scene, gameplay);
         let parts: &[NodeId] = if self.vr_mode {
             if highlight { &self.vr_highlights } else { &[] }
         } else {

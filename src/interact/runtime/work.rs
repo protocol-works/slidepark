@@ -114,7 +114,7 @@ impl ZoneRuntime {
     }
 
     /// Turns toy `index` by `states`, either way. Each state it comes to is a use of it.
-    fn turn(&mut self, gameplay: &Gameplay, index: usize, states: f32) {
+    pub fn turn(&mut self, gameplay: &Gameplay, index: usize, states: f32) {
         let (Some(toy), Some(def)) = (self.toys.get_mut(index), gameplay.toys.get(index)) else {
             return;
         };
@@ -134,6 +134,31 @@ impl ZoneRuntime {
     pub fn settle(&mut self, index: usize) {
         if let Some(toy) = self.toys.get_mut(index) {
             toy.turns = toy.turns.round();
+        }
+    }
+
+    /// Advances direct `Turn` / `Move` effect clocks on `parts` matching `trigger` to `at_k`
+    /// (`0.0..=1.0`) so a lever physically pulled to completion in VR does not jump back to `0.0`.
+    pub fn advance_lever_clocks(
+        &mut self,
+        gameplay: &Gameplay,
+        trigger: Trigger,
+        parts: &[NodeId],
+        at_k: f32,
+    ) {
+        let k = at_k.clamp(0.0, 1.0);
+        for (clock, effect) in self.clocks.iter_mut().zip(&gameplay.effects) {
+            if effect.trigger != trigger {
+                continue;
+            }
+            let on_part = match effect.kind {
+                crate::interact::spec::EffectKind::Turn { node, .. }
+                | crate::interact::spec::EffectKind::Move { node, .. } => parts.contains(&node),
+                _ => false,
+            };
+            if on_part {
+                *clock = Some(effect.delay + effect.seconds * k);
+            }
         }
     }
 }

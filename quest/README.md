@@ -21,17 +21,21 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 | `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
 | `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
 | `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
-| `examples/stereo.rs` | Headless desktop side-by-side stereo PNG capture for any `VrPreset` |
+| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
 
 Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
 `turn=smooth`), **Left Menu button** toggles the floating VR Settings Overlay (point with the right
 controller laser and pull Right Trigger to switch Preset, `1×/2×/4×` MSAA, Render Scale, Turn/Move
 Mode, Comfort Vignette, Audio Mute, 3D Puzzle Hints, Live Telemetry `Stats`, Zone Jump across all 8
 rooms, or Reset Position), **Left X** toggles 3D diegetic Puzzle Hint markers on foot, either gloved
-hand grabs loose items, turns valves, operates switches/dials/toys, and unhooks the chest-holstered
-brass flashlight (pull trigger while holding the torch to switch its beam), A jumps, and once the
-Then-and-Now Goggles are found on the second lap, raising either empty gloved hand to your
-temple/brow and clicking Grip/Trigger (or pressing Left Y) switches between today and August 1988.
+hand grabs loose items directly within palm reach (`<= 0.34 m`), locks onto distant graspable items
+(`<= 5.5 m`) with Grip/Trigger and flicks the wrist back/up to launch them along a gravity parabola
+into the waiting palm, physically locks onto rotary valve wheels/clamps/dials/taps and hinged
+levers/switches within reach to turn or pull them `1:1` (or pokes push-buttons with a fingertip),
+and unhooks the chest-holstered brass flashlight (pull trigger while holding the torch to switch its
+beam), A jumps, and once the Then-and-Now Goggles are found on the second lap, raising either empty
+gloved hand to your temple/brow and clicking Grip/Trigger (or pressing Left Y) switches between
+today and August 1988.
 
 The headset must have developer mode enabled for the signed-in account.
 

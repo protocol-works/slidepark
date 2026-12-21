@@ -371,20 +371,42 @@ fn update_ray(
     state: HandState,
     walking: bool,
 ) {
-    if walking
-        && let HandState::HoverDistance { hit, .. } = state
-        && let Some(aim) = ctrl.aim_pose.or(ctrl.grip_pose)
-    {
-        let delta = hit - aim.position;
-        let len = delta.length();
-        if len > 0.05 {
-            scene.set_visible(ray_node, true);
-            if let Some(t) = scene.transform_mut(ray_node) {
-                t.position = aim.position;
-                t.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, delta / len);
-                t.scale = Vec3::new(1.0, 1.0, len);
+    if walking {
+        match state {
+            HandState::HoverDistance { hit, .. } => {
+                if let Some(aim) = ctrl.aim_pose.or(ctrl.grip_pose) {
+                    let delta = hit - aim.position;
+                    let len = delta.length();
+                    if len > 0.05 {
+                        scene.set_visible(ray_node, true);
+                        if let Some(t) = scene.transform_mut(ray_node) {
+                            t.position = aim.position;
+                            t.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, delta / len);
+                            t.scale = Vec3::new(0.65, 0.65, len);
+                        }
+                        return;
+                    }
+                }
             }
-            return;
+            HandState::DistanceLock {
+                anchor, elapsed, ..
+            } => {
+                if let Some(grip) = ctrl.grip_pose.or(ctrl.aim_pose) {
+                    let delta = anchor - grip.position;
+                    let len = delta.length();
+                    if len > 0.05 {
+                        let pulse = 1.15 + 0.30 * (elapsed * 10.0).sin();
+                        scene.set_visible(ray_node, true);
+                        if let Some(t) = scene.transform_mut(ray_node) {
+                            t.position = grip.position;
+                            t.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, delta / len);
+                            t.scale = Vec3::new(pulse, pulse, len);
+                        }
+                        return;
+                    }
+                }
+            }
+            _ => {}
         }
     }
     scene.set_visible(ray_node, false);

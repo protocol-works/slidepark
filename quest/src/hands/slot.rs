@@ -5,12 +5,15 @@ use relic_xr::{XrControllerState, XrHand};
 use slidepark::game::Game;
 use slidepark::interact::spec::Pose3;
 
+use super::attach::{
+    LEVER_FINGERS, WHEEL_FINGERS, check_button_poke, step_attached_lever, step_attached_wheel,
+};
+use super::flick::{step_distance_lock, step_in_flight};
 use super::grasp::{FingerPose, GraspPose, HandVisualBlend, ease_out_cubic};
 use super::motion::{HapticQueue, PoseRing};
 use super::target::{activate_target, find_hover, find_matching_socket, pose_of};
 use super::{GrabButton, HandState};
 use crate::toolbelt::Toolbelt;
-use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 
 /// Seconds for the glove offset & finger pose to relax smoothly back to live tracking on release.
 const RELEASE_BLEND_SECONDS: f32 = 0.12;
@@ -135,6 +138,7 @@ pub(super) struct HandSlot {
     grip_down: bool,
     trigger_down: bool,
     pub(super) in_temple_zone: bool,
+    pub(super) poked_toy: Option<usize>,
     pub(super) ring: PoseRing,
     release_blend: Option<ReleaseBlend>,
     pub(super) feedback: FeedbackCue,
@@ -170,25 +174,35 @@ impl HandSlot {
             | HandState::HoldingFlashlight { grasp, pull_t, .. } => {
                 let k = ease_out_cubic(pull_t);
                 HandVisualBlend {
+                    world_pose: None,
                     hand_offset_pos: grasp.hand_offset_pos * k,
                     hand_offset_rot: Quat::IDENTITY.slerp(grasp.hand_offset_rot, k).normalize(),
                     fingers: Some((grasp.fingers, k)),
                 }
             }
+            HandState::AttachedWheel { attached_glove, .. } => HandVisualBlend {
+                world_pose: Some(attached_glove),
+                hand_offset_pos: Vec3::ZERO,
+                hand_offset_rot: Quat::IDENTITY,
+                fingers: Some((WHEEL_FINGERS, 1.0)),
+            },
+            HandState::AttachedLever { attached_glove, .. } => HandVisualBlend {
+                world_pose: Some(attached_glove),
+                hand_offset_pos: Vec3::ZERO,
+                hand_offset_rot: Quat::IDENTITY,
+                fingers: Some((LEVER_FINGERS, 1.0)),
+            },
             _ => {
                 if let Some(rb) = self.release_blend {
                     let rem = 1.0 - ease_out_cubic(rb.t / RELEASE_BLEND_SECONDS);
                     HandVisualBlend {
+                        world_pose: None,
                         hand_offset_pos: rb.from_pos * rem,
                         hand_offset_rot: Quat::IDENTITY.slerp(rb.from_rot, rem).normalize(),
                         fingers: Some((rb.from_fingers, rb.from_weight * rem)),
                     }
                 } else {
-                    HandVisualBlend {
-                        hand_offset_pos: Vec3::ZERO,
-                        hand_offset_rot: Quat::IDENTITY,
-                        fingers: None,
-                    }
+                    HandVisualBlend::default()
                 }
             }
         }
@@ -264,7 +278,7 @@ impl HandSlot {
                     caught = true;
                     haptics.push(hand, 0.45, 0.04, 80.0);
                 }
-                let target = target_item_world_pose(hand, grip, grasp, k);
+                let target = grasp.item_world_pose(hand, grip, k);
                 let pose = Pose3::new(
                     pickup_from.position.lerp(target.position, k),
                     pickup_from.rotation.slerp(target.rotation, k).normalize(),
@@ -311,7 +325,7 @@ impl HandSlot {
                     caught = true;
                     haptics.push(hand, 0.45, 0.04, 80.0);
                 }
-                let target = target_item_world_pose(hand, grip, grasp, k);
+                let target = grasp.item_world_pose(hand, grip, k);
                 let pose = Pose3::new(
                     pickup_from.position.lerp(target.position, k),
                     pickup_from.rotation.slerp(target.rotation, k).normalize(),
@@ -355,54 +369,132 @@ impl HandSlot {
                     };
                 }
             }
-            HandState::OperatingFixture {
-                fixture,
-                mut held,
+            HandState::DistanceLock {
+                target,
+                button,
+                elapsed,
+                ..
+            } => {
+                self.state = step_distance_lock(
+                    hand,
+                    dt,
+                    zone,
+                    grip,
+                    target,
+                    button,
+                    elapsed,
+                    self.button_held(button),
+                    &self.ring,
+                    game,
+                    haptics,
+                );
+            }
+            HandState::InFlight {
+                payload,
+                start_pos,
+                start_rot,
+                launch_catch_pos,
+                vel0,
                 duration,
-                mut last_tick,
+                elapsed,
+                grasp,
                 button,
             } => {
-                let still_in_range = game
-                    .world
-                    .zone(zone)
-                    .and_then(|z| z.zone.gameplay.fixtures.get(fixture))
-                    .is_some_and(|def| grip.position.distance(def.focus) <= def.radius + 0.65);
-                if !self.button_held(button) || !still_in_range {
-                    self.state = HandState::Empty;
-                } else {
-                    held += dt;
-                    let tick = ((held / duration.max(1e-3)) * 8.0) as u32;
-                    if tick > last_tick {
-                        last_tick = tick;
-                        haptics.push(hand, 0.22, 0.025, 110.0);
-                    }
-                    if held >= duration {
-                        let focus = game
-                            .world
-                            .zone(zone)
-                            .and_then(|z| z.zone.gameplay.fixtures.get(fixture))
-                            .map(|f| (f.focus, f.radius.clamp(0.09, 0.28)));
-                        let (play, world) = game.split_mut();
-                        let done = play.vr_complete_fixture(zone, world, fixture);
-                        if done {
-                            haptics.push(hand, 0.65, 0.08, 75.0);
-                        }
-                        if done
-                            && let Some((pos, r)) = focus
-                        {
-                            self.feedback = FeedbackCue::success(pos, r);
-                        }
-                        self.state = HandState::Empty;
-                    } else {
-                        self.state = HandState::OperatingFixture {
-                            fixture,
-                            held,
-                            duration,
-                            last_tick,
-                            button,
-                        };
-                    }
+                let (next, cue) = step_in_flight(
+                    hand,
+                    dt,
+                    zone,
+                    grip,
+                    payload,
+                    start_pos,
+                    start_rot,
+                    launch_catch_pos,
+                    vel0,
+                    duration,
+                    elapsed,
+                    grasp,
+                    button,
+                    (self.grip_down, self.trigger_down),
+                    game,
+                    haptics,
+                );
+                if let Some(c) = cue {
+                    self.feedback = c;
                 }
+                self.state = next;
+            }
+            HandState::AttachedWheel {
+                owner,
+                hub,
+                axis,
+                out_to_player,
+                rim_radius,
+                angle_per_unit,
+                start_unit,
+                grab_radial,
+                prev_radial,
+                accum_angle,
+                held_seconds,
+                last_tick,
+                button,
+                ..
+            } => {
+                let (next, cue) = step_attached_wheel(
+                    hand,
+                    dt,
+                    zone,
+                    grip,
+                    owner,
+                    hub,
+                    axis,
+                    out_to_player,
+                    rim_radius,
+                    angle_per_unit,
+                    start_unit,
+                    grab_radial,
+                    prev_radial,
+                    accum_angle,
+                    held_seconds,
+                    last_tick,
+                    button,
+                    self.button_held(button),
+                    game,
+                    haptics,
+                );
+                if let Some(c) = cue {
+                    self.feedback = c;
+                }
+                self.state = next;
+            }
+            HandState::AttachedLever {
+                owner,
+                pivot,
+                axis,
+                angle,
+                grip_offset,
+                last_tick,
+                button,
+                ..
+            } => {
+                let (next, cue) = step_attached_lever(
+                    hand,
+                    zone,
+                    grip,
+                    owner,
+                    pivot,
+                    axis,
+                    angle,
+                    grip_offset,
+                    last_tick,
+                    button,
+                    self.button_held(button),
+                    game,
+                    haptics,
+                );
+                if let Some(c) = cue {
+                    self.feedback = c;
+                }
+                self.state = next;
             }
             HandState::Empty | HandState::HoverProximity { .. } | HandState::HoverDistance { .. } => {
                 let action_btn = if grip_pressed {
@@ -427,12 +519,19 @@ impl HandSlot {
                     return toggled;
                 }
 
+                if action_btn.is_none()
+                    && let Some(cue) =
+                        check_button_poke(hand, zone, grip, &mut self.poked_toy, game, haptics)
+                {
+                    self.feedback = cue;
+                }
+
                 let prev_target = match state {
                     HandState::HoverProximity { target }
                     | HandState::HoverDistance { target, .. } => Some(target),
                     _ => None,
                 };
-                let next_hover = find_hover(zone, grip, aim, game, toolbelt);
+                let next_hover = find_hover(hand, zone, grip, aim, game, toolbelt);
                 let next_target = match next_hover {
                     HandState::HoverProximity { target }
                     | HandState::HoverDistance { target, .. } => Some(target),
@@ -473,19 +572,4 @@ impl HandSlot {
 pub(super) fn is_at_temple(grip_pos: Vec3, head_eye: Vec3) -> bool {
     grip_pos.y >= head_eye.y + TEMPLE_MIN_DY
         && grip_pos.distance(head_eye) <= TEMPLE_GESTURE_RADIUS
-}
-
-/// Computes the world-space pose of an object seated in `hand`'s gloved palm at blend factor `k`.
-fn target_item_world_pose(hand: XrHand, grip: Pose3, grasp: GraspPose, k: f32) -> Pose3 {
-    let side = match hand {
-        XrHand::Left => -1.0_f32,
-        XrHand::Right => 1.0_f32,
-    };
-    let hand_offset_rot = Quat::IDENTITY.slerp(grasp.hand_offset_rot, k);
-    let hand_rot = (grip.rotation * grip_to_hand_rotation(side) * hand_offset_rot).normalize();
-    let hand_pos = grip.position + hand_rot * (GRIP_PALM_OFFSET + grasp.hand_offset_pos * k);
-    Pose3::new(
-        hand_pos + hand_rot * grasp.item_pos,
-        (hand_rot * grasp.item_rot).normalize(),
-    )
 }

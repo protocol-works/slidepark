@@ -41,7 +41,8 @@ use effects::Signals;
 use heard::Heard;
 use runtime::{Walker, ZoneRuntime, wheel_of};
 pub use spec::Gameplay;
-use spec::Trigger;
+use spec::{Pose3, Trigger};
+pub use vr::{VrLeverPreview, VrMechanism};
 use wheel::Rim;
 
 /// Builds a zone's interactive things. It runs after the zone's light is baked, so nothing
@@ -107,6 +108,8 @@ pub struct Play {
     vr_mode: bool,
     vr_highlights: Vec<NodeId>,
     vr_holding: Option<(usize, f32)>,
+    vr_lever_preview: Option<VrLeverPreview>,
+    vr_goggles_pose: Option<Pose3>,
     vr_exit_requested: Option<usize>,
     vr_found_goggles: bool,
 }
@@ -130,6 +133,8 @@ impl Play {
             vr_mode: false,
             vr_highlights: Vec::new(),
             vr_holding: None,
+            vr_lever_preview: None,
+            vr_goggles_pose: None,
             vr_exit_requested: None,
             vr_found_goggles: false,
         };
@@ -152,6 +157,8 @@ impl Play {
         self.target = Target::None;
         self.vr_highlights.clear();
         self.vr_holding = None;
+        self.vr_lever_preview = None;
+        self.vr_goggles_pose = None;
         self.vr_exit_requested = None;
         self.vr_found_goggles = false;
         self.zones = world

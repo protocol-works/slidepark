@@ -30,11 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   textures), offline macOS procedural VR LUT baking (`--bake-vr` / `quest/bake_vr.py`,
   `caustic_lut.ktx2` + `deep_end_grime.ktx2` with graceful procedural fallback), VR-tuned
   procedural room/sea/water shaders and overdraw pruning, sculpted organic leather gloves with
-  bespoke per-item grasp poses across all eight rooms, chest-holstered pendulum flashlight, tactile
-  VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left `Y` button), 3D antique-brass
-  VR loading dial, parallel cached ASTC KTX2 texture transcoding (`quest/transcode_astc.py`,
-  `.ktx2` preference in `src/assets.rs`), and `InitWindow` synchronization for clean Horizon OS
-  launches. See `quest/README.md`.
+  visually calibrated bespoke per-item grasp poses across all 47 graspable items (`quest/examples/snap_grasps.rs`),
+  Half-Life: Alyx style gravity-glove distance lock + wrist-flick ballistic parabolic catch,
+  physical 1:1 world-space glove attachment onto rotary sluice valves/handwheels/clamps/taps and
+  hinged levers/switches plus debounced fingertip push-button pokes, chest-holstered pendulum
+  flashlight, tactile VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left `Y`
+  button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
+  (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
+  synchronization for clean Horizon OS launches. See `quest/README.md`.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.

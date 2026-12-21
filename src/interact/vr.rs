@@ -5,7 +5,11 @@
 //! operation, and outlines through these methods while letting [`Play::walk`] keep stepping
 //! rigid-body physics, puzzle effects, exit triggers, and HUD/audio state.
 
+mod mechanisms;
+
 use relic::prelude::*;
+
+pub use mechanisms::{VrLeverPreview, VrMechanism};
 
 use super::runtime::{ItemState, Place};
 use super::spec::{Pose3, Trigger};
@@ -248,7 +252,7 @@ impl Play {
         self.vr_found_goggles = true;
     }
 
-    fn vr_complete_step(&mut self, zone: usize, world: &mut World, step: usize) -> bool {
+    pub(super) fn vr_complete_step(&mut self, zone: usize, world: &mut World, step: usize) -> bool {
         let (Some(loaded), Some(runtime)) = (
             world.zones.get_mut(zone).and_then(Option::as_mut),
             self.zones.get_mut(zone).and_then(Option::as_mut),

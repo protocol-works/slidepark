@@ -90,4 +90,45 @@ impl PoseRing {
         let angular = (axis * (angle / total_dt)).clamp_length_max(12.0);
         (linear, angular)
     }
+
+    /// Short-window (`<= 3` newest samples) linear and angular velocity for crisp wrist-flick
+    /// detection without diluting short impulses over the full throw buffer.
+    pub(super) fn flick_velocity(&self) -> (Vec3, Vec3) {
+        let n = self.samples.len();
+        let mut recent: [Option<(Pose3, f32)>; 3] = [None; 3];
+        let mut count = 0;
+        for back in 1..=n {
+            let idx = (self.cursor + n - back) % n;
+            if let Some(sample) = self.samples[idx] {
+                recent[count] = Some(sample);
+                count += 1;
+                if count == 3 {
+                    break;
+                }
+            }
+        }
+        if count < 2 {
+            return (Vec3::ZERO, Vec3::ZERO);
+        }
+        let newest = recent[0];
+        let oldest = recent[count - 1];
+        let mut total_dt = 0.0_f32;
+        for item in recent.iter().take(count - 1).flatten() {
+            total_dt += item.1;
+        }
+        let (Some((b, _)), Some((a, _))) = (newest, oldest) else {
+            return (Vec3::ZERO, Vec3::ZERO);
+        };
+        if total_dt < 1e-3 {
+            return (Vec3::ZERO, Vec3::ZERO);
+        }
+        let linear = (b.position - a.position) / total_dt;
+        let dq = (b.rotation * a.rotation.conjugate()).normalize();
+        let (axis, mut angle) = dq.to_axis_angle();
+        if angle > std::f32::consts::PI {
+            angle -= std::f32::consts::TAU;
+        }
+        let angular = axis * (angle / total_dt);
+        (linear, angular)
+    }
 }

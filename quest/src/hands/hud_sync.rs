@@ -9,7 +9,7 @@ use relic_xr::XrHand;
 use slidepark::game::Game;
 use slidepark::hud_state::{Prompt, Turning};
 
-use super::{HandState, VrHands, VrTarget};
+use super::{HandState, LeverOwner, VrHands, VrTarget, WheelOwner};
 
 impl VrHands {
     pub(super) fn sync_vr_hud(&self, zone: usize, head_eye: Vec3, game: &mut Game) {
@@ -26,20 +26,26 @@ impl VrHands {
                 _ => None,
             });
 
-        // Priority 1: Actively operating a hold-to-turn fixture (e.g. Observatory valve wheel).
+        // Priority 1: Actively attached to a wheel, lever, or gravity-glove distance lock.
         let operating_prompt =
             [XrHand::Right, XrHand::Left]
                 .into_iter()
                 .find_map(|hand| match self.state(hand) {
-                    HandState::OperatingFixture {
-                        fixture,
-                        held,
-                        duration,
+                    HandState::AttachedWheel {
+                        owner: WheelOwner::Fixture(fixture),
+                        start_unit,
+                        accum_angle,
+                        angle_per_unit,
                         ..
                     } => {
                         let gp = &game.world.zone(zone)?.zone.gameplay;
                         let def = gp.fixtures.get(fixture)?;
-                        let frac = (held / duration.max(1e-3)).clamp(0.0, 1.0);
+                        let per = if angle_per_unit.abs() > 1e-3 {
+                            angle_per_unit
+                        } else {
+                            1.0
+                        };
+                        let frac = (start_unit + accum_angle / per).clamp(0.0, 1.0);
                         let wheel = def.wheel.map(|w| Turning {
                             hand: Some(FRAC_PI_2 + frac * w.travel),
                             way: w.travel,
@@ -52,6 +58,66 @@ impl VrHands {
                             hold: frac,
                             wheel,
                         })
+                    }
+                    HandState::AttachedWheel {
+                        owner: WheelOwner::Toy(toy),
+                        accum_angle,
+                        ..
+                    } => {
+                        let gp = &game.world.zone(zone)?.zone.gameplay;
+                        let def = gp.toys.get(toy)?;
+                        let wheel = def.wheel.map(|w| Turning {
+                            hand: Some(FRAC_PI_2 + accum_angle),
+                            way: w.travel,
+                        });
+                        Some(Prompt {
+                            verb: def.verb,
+                            object: gp.called(def.name, then),
+                            available: true,
+                            reason: "",
+                            hold: 0.0,
+                            wheel,
+                        })
+                    }
+                    HandState::AttachedLever {
+                        owner: LeverOwner::Fixture(fixture),
+                        current_k,
+                        ..
+                    } => {
+                        let gp = &game.world.zone(zone)?.zone.gameplay;
+                        let def = gp.fixtures.get(fixture)?;
+                        Some(Prompt {
+                            verb: def.verb,
+                            object: gp.called(def.name, then),
+                            available: true,
+                            reason: "",
+                            hold: current_k,
+                            wheel: None,
+                        })
+                    }
+                    HandState::AttachedLever {
+                        owner: LeverOwner::Toy { index, .. },
+                        current_k,
+                        ..
+                    } => {
+                        let gp = &game.world.zone(zone)?.zone.gameplay;
+                        let def = gp.toys.get(index)?;
+                        Some(Prompt {
+                            verb: def.verb,
+                            object: gp.called(def.name, then),
+                            available: true,
+                            reason: "",
+                            hold: current_k,
+                            wheel: None,
+                        })
+                    }
+                    HandState::DistanceLock { target, .. } => {
+                        prompt_for_target(zone, target, head_eye, then, can_ride, game).map(
+                            |mut p| {
+                                p.verb = "Flick wrist to pull";
+                                p
+                            },
+                        )
                     }
                     _ => None,
                 });

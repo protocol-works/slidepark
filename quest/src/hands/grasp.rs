@@ -8,10 +8,13 @@
 
 mod under;
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 use relic_xr::XrHand;
+use slidepark::interact::spec::Pose3;
+
+use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 
 /// Target curl values for the 5 articulated glove fingers when grasping an object.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,6 +85,22 @@ impl GraspPose {
             },
         }
     }
+
+    /// Computes the world-space pose of an object seated in `hand`'s gloved palm at blend `k`
+    /// (`0.0..=1.0`, `1.0` = fully seated in [`Self`]).
+    pub fn item_world_pose(self, hand: XrHand, grip: Pose3, k: f32) -> Pose3 {
+        let side = match hand {
+            XrHand::Left => -1.0_f32,
+            XrHand::Right => 1.0_f32,
+        };
+        let hand_offset_rot = Quat::IDENTITY.slerp(self.hand_offset_rot, k);
+        let hand_rot = (grip.rotation * grip_to_hand_rotation(side) * hand_offset_rot).normalize();
+        let hand_pos = grip.position + hand_rot * (GRIP_PALM_OFFSET + self.hand_offset_pos * k);
+        Pose3::new(
+            hand_pos + hand_rot * self.item_pos,
+            (hand_rot * self.item_rot).normalize(),
+        )
+    }
 }
 
 /// Mirrors a quaternion across the `YZ` plane (`x -> -x`).
@@ -98,6 +117,9 @@ pub fn ease_out_cubic(t: f32) -> f32 {
 /// Smoothly blended visual glove offset & finger target returned to the glove renderer.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct HandVisualBlend {
+    /// Optional world-space override locking the rendered glove directly onto an attached valve
+    /// wheel rim or hinged lever handle.
+    pub world_pose: Option<Pose3>,
     /// Blended local translation offset of the glove relative to raw `grip_pose`.
     pub hand_offset_pos: Vec3,
     /// Blended local rotation offset of the glove relative to raw `grip_pose`.
@@ -132,158 +154,178 @@ pub fn flashlight_grasp_pose() -> GraspPose {
 pub fn grasp_pose_for(item_name: &str) -> GraspPose {
     match item_name {
         // Observatory: cast-iron red handwheel (ring in XY, r=0.15 m, spindle hole along Z).
-        // Rim held upright/forward so you can slot it straight onto the valve spindle.
+        // Rim seated squarely inside the curled finger tunnel (`z = -0.048`) upright above the fist.
         "handwheel" => GraspPose {
-            item_pos: Vec3::new(-0.135, -0.028, -0.022),
+            item_pos: Vec3::new(-0.148, -0.031, -0.048),
             item_rot: Quat::IDENTITY,
             hand_offset_pos: Vec3::new(0.0, 0.0, -0.008),
-            hand_offset_rot: Quat::from_rotation_z(0.16),
+            hand_offset_rot: Quat::from_rotation_z(0.14),
             fingers: FingerPose {
-                thumb: 0.68,
-                index: 0.94,
-                middle: 0.98,
+                thumb: 0.66,
+                index: 0.92,
+                middle: 0.96,
                 ring: 0.98,
-                pinky: 0.94,
-                thumb_oppose: 0.75,
+                pinky: 0.96,
+                thumb_oppose: 0.74,
             },
         },
         // Observatory: star atlas book (0.20 X × 0.06 Y × 0.27 Z).
-        // Held by the spine/side edge with thumb resting on the front cover.
+        // Pinched cleanly across its 6 cm spine thickness (`Y` along glove `Y`) extending forward.
         "star atlas" => GraspPose {
-            item_pos: Vec3::new(-0.078, -0.036, -0.035),
-            item_rot: Quat::from_rotation_z(0.32),
+            item_pos: Vec3::new(-0.072, -0.040, -0.125),
+            item_rot: Quat::from_rotation_x(0.08),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.22),
+            hand_offset_rot: Quat::from_rotation_z(-0.12),
             fingers: FingerPose {
                 thumb: 0.40,
-                index: 0.70,
-                middle: 0.74,
-                ring: 0.76,
-                pinky: 0.74,
-                thumb_oppose: 0.55,
+                index: 0.44,
+                middle: 0.46,
+                ring: 0.48,
+                pinky: 0.46,
+                thumb_oppose: 0.48,
             },
         },
-        // Observatory: tin mug (cylinder along Y, handle at +X = 0.06 m).
-        // Held upright with mug +Y mapped to hand -X (world up) and handle inside curled fingers.
+        // Observatory: tin mug (cylinder along Y, handle ring at +X = 0.06..0.09 m).
+        // Held upright by its D-handle seated inside the curled fingers with mug body ahead.
         "tin mug" => GraspPose {
-            item_pos: Vec3::new(0.0, -0.056, -0.018),
-            item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(PI)).normalize(),
+            item_pos: Vec3::new(0.005, -0.030, -0.130),
+            item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(-FRAC_PI_2))
+                .normalize(),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.14),
+            hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
-                thumb: 0.54,
-                index: 0.98,
-                middle: 1.00,
-                ring: 0.90,
-                pinky: 0.80,
-                thumb_oppose: 0.62,
+                thumb: 0.58,
+                index: 0.90,
+                middle: 0.94,
+                ring: 0.96,
+                pinky: 0.92,
+                thumb_oppose: 0.66,
             },
         },
         // Greenhouse: timber flume section (~0.51 m along X, 0.11 m Y, 0.28 m Z).
-        // Cradled lengthwise pointing forward (-Z) with open trough facing up (-X).
+        // Gripped firmly on the right side board (`+Z = +0.13 m`) upright and extending forward.
         "flume section" => GraspPose {
-            item_pos: Vec3::new(0.02, -0.068, -0.035),
+            item_pos: Vec3::new(0.035, -0.165, -0.180),
             item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(FRAC_PI_2))
                 .normalize(),
-            hand_offset_pos: Vec3::new(0.0, -0.008, 0.0),
-            hand_offset_rot: Quat::from_rotation_z(-0.28),
+            hand_offset_pos: Vec3::new(0.0, -0.006, 0.0),
+            hand_offset_rot: Quat::from_rotation_z(-0.14),
             fingers: FingerPose {
-                thumb: 0.50,
+                thumb: 0.46,
                 index: 0.66,
                 middle: 0.68,
                 ring: 0.70,
                 pinky: 0.68,
-                thumb_oppose: 0.55,
+                thumb_oppose: 0.54,
             },
         },
-        // Greenhouse: clay flowerpot (vertical cone along Y, r=0.08..0.11 m).
-        // Wide curved wrap grip upright.
+        // Greenhouse: clay flowerpot (vertical cone along Y, r=0.086..0.12 m).
+        // Tangential wide curved wrap against the outer terracotta wall.
         "flowerpot" => GraspPose {
-            item_pos: Vec3::new(0.0, -0.095, -0.022),
+            item_pos: Vec3::new(0.010, -0.126, -0.048),
             item_rot: Quat::from_rotation_z(FRAC_PI_2),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.10),
+            hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
-                thumb: 0.44,
-                index: 0.54,
-                middle: 0.56,
-                ring: 0.58,
-                pinky: 0.56,
-                thumb_oppose: 0.48,
+                thumb: 0.32,
+                index: 0.36,
+                middle: 0.38,
+                ring: 0.40,
+                pinky: 0.38,
+                thumb_oppose: 0.42,
             },
         },
-        // Cinema: metal film reel can (disc in XZ, r=0.19 m, thickness ±0.03 m along Y).
-        // Rim pinch angled gently flat so the label is visible and it drops cleanly onto the hoist.
+        // Cinema: 35mm metal film reel (disc in XZ, r=0.19 m, thickness ±0.021 m along Y).
+        // Pinched by the rear rim with reel thickness aligned to thumb-finger opposition, extending
+        // horizontally forward so it lays straight onto the hoist cradle.
         "film reel" => GraspPose {
-            item_pos: Vec3::new(-0.125, -0.042, -0.035),
-            item_rot: Quat::from_rotation_z(0.55),
+            item_pos: Vec3::new(-0.035, -0.036, -0.218),
+            item_rot: Quat::from_rotation_y(0.32),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.18),
+            hand_offset_rot: Quat::from_rotation_z(-0.12),
             fingers: FingerPose {
-                thumb: 0.52,
-                index: 0.78,
-                middle: 0.80,
-                ring: 0.82,
-                pinky: 0.78,
-                thumb_oppose: 0.60,
+                thumb: 0.46,
+                index: 0.68,
+                middle: 0.70,
+                ring: 0.72,
+                pinky: 0.70,
+                thumb_oppose: 0.56,
             },
         },
         // Cinema: cardboard popcorn tub (vertical cone along Y, r=0.055..0.075 m).
         "popcorn tub" => GraspPose {
-            item_pos: Vec3::new(0.0, -0.072, -0.020),
+            item_pos: Vec3::new(0.005, -0.084, -0.046),
             item_rot: Quat::from_rotation_z(FRAC_PI_2),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.10),
+            hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
-                thumb: 0.48,
-                index: 0.64,
-                middle: 0.66,
-                ring: 0.68,
-                pinky: 0.66,
-                thumb_oppose: 0.54,
+                thumb: 0.42,
+                index: 0.46,
+                middle: 0.48,
+                ring: 0.50,
+                pinky: 0.48,
+                thumb_oppose: 0.48,
             },
         },
         // Tram depot: porcelain main fuse (0.34 m along X, r=0.045..0.05 m).
-        // Tight cylinder wrap pointing forward (-Z) for easy slotting into the switchboard clips.
+        // Cylinder wrap pointing forward (-Z) for easy slotting into the switchboard clips.
         "fuse" => GraspPose {
-            item_pos: Vec3::new(0.0, -0.052, -0.018),
+            item_pos: Vec3::new(0.0, -0.062, -0.044),
             item_rot: Quat::from_rotation_y(FRAC_PI_2),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_x(0.06),
             fingers: FingerPose {
-                thumb: 0.62,
-                index: 0.80,
-                middle: 0.84,
-                ring: 0.84,
-                pinky: 0.82,
-                thumb_oppose: 0.68,
+                thumb: 0.50,
+                index: 0.58,
+                middle: 0.62,
+                ring: 0.64,
+                pinky: 0.62,
+                thumb_oppose: 0.58,
             },
         },
-        // Tram depot: tin oil can (vertical cone along Y, spout toward +X/+Y, handle at -X).
-        // Upright with spout aiming forward (-Z).
+        // Tram depot: tin oil can (cone along Y, spout toward +X, handle rod at -X = -0.09..-0.13).
+        // Gripped around the rear `-X` handle loop upright with long spout aiming forward (`-Z`).
         "oil can" => GraspPose {
-            item_pos: Vec3::new(0.0, -0.068, -0.020),
+            item_pos: Vec3::new(0.015, -0.030, -0.158),
             item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(FRAC_PI_2))
                 .normalize(),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.12),
+            hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
-                thumb: 0.54,
-                index: 0.82,
-                middle: 0.78,
-                ring: 0.76,
-                pinky: 0.74,
-                thumb_oppose: 0.60,
+                thumb: 0.62,
+                index: 0.88,
+                middle: 0.92,
+                ring: 0.94,
+                pinky: 0.90,
+                thumb_oppose: 0.68,
             },
         },
         "flashlight" => flashlight_grasp_pose(),
+        // Observatory / Hall: coin-operated seaside TV goggles (`0.206 X × 0.108 Y × 0.082 Z`,
+        // TV tube on `+Z`, rubber eyecups on `-Z`, rabbit ears on `+Y`), gripped by the right
+        // side housing upright with eyecups facing the wearer.
+        "goggles" => GraspPose {
+            item_pos: Vec3::new(0.018, -0.050, -0.126),
+            item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(-FRAC_PI_2))
+                .normalize(),
+            hand_offset_pos: Vec3::ZERO,
+            hand_offset_rot: Quat::from_rotation_z(-0.12),
+            fingers: FingerPose {
+                thumb: 0.40,
+                index: 0.56,
+                middle: 0.60,
+                ring: 0.62,
+                pinky: 0.60,
+                thumb_oppose: 0.52,
+            },
+        },
         other => under::grasp_pose_under(other).unwrap_or_else(fallback_grasp_pose),
     }
 }
 
 fn fallback_grasp_pose() -> GraspPose {
     GraspPose {
-        item_pos: Vec3::new(0.0, -0.036, -0.022),
+        item_pos: Vec3::new(0.0, -0.036, -0.046),
         item_rot: Quat::IDENTITY,
         hand_offset_pos: Vec3::ZERO,
         hand_offset_rot: Quat::IDENTITY,
@@ -313,6 +355,7 @@ mod tests {
         "fuse",
         "oil can",
         "flashlight",
+        "goggles",
         "beach ball",
         "rubber ring",
         "lifebuoy",

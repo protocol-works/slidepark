@@ -80,6 +80,24 @@ impl UiFont {
     pub fn omitted_glyphs(&self) -> usize {
         self.atlas.omitted()
     }
+
+    /// Stamps a crisp top-left enamel-and-brass title pill onto a `width × height` sRGB `RGBA8`
+    /// image buffer (used by headless `GraspPose` visual inspection contact sheets).
+    pub fn stamp_label(&self, rgba: &mut [u8], width: u32, height: u32, label: &str) {
+        if rgba.len() != (width * height * 4) as usize {
+            return;
+        }
+        let mut cv = UiCanvas {
+            width,
+            height,
+            pixels: std::mem::take(&mut Vec::from(&*rgba)),
+        };
+        let pill_w = (UiCanvas::measure_text(self, label, 15.0, 0.8) + 24.0).min(width as f32 - 8.0);
+        cv.fill_rounded_rect([6.0, 6.0, pill_w, 26.0], 6.0, INK, 0.82);
+        cv.stroke_rounded_rect([6.0, 6.0, pill_w, 26.0], 6.0, 1.0, BRASS, 0.72);
+        cv.draw_text(self, label, 16.0, 24.0, 15.0, 0.8, CREAM, 0.98, false);
+        rgba.copy_from_slice(cv.pixels());
+    }
 }
 
 /// Straight-alpha sRGB RGBA8 drawing canvas shared across all VR OpenXR quad overlays.
