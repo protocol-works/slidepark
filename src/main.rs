@@ -67,7 +67,7 @@ Web & VR build
 
 Scope
   --zone NAME         load only this zone (observatory, greenhouse, cinema, depot, hall,
-                      whale, cistern, deep-end)
+                      whale, cistern, deep-end); with --site, load all and start on foot there
   --lap-two           start on the second lap, once the tram has been round
   --pick N            start on the second lap with the Landing Hall at its choice 1 to 4,
                       or with 5 at its end, back from under the hill
@@ -270,6 +270,7 @@ fn main() -> BuildResult<()> {
                 taa: args.taa,
                 max_texels,
                 home_hint: false,
+                zone: args.zone.unwrap_or(0),
             };
             return match &args.loading_shots {
                 Some(out) => app::export::loading_shots(site, out, start, args.size),

@@ -177,6 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allows no page fullscreen, the title shows a one-time card explaining Add to Home Screen.
 - Render quality: Low, Balanced, High or Auto on the pause panel and `--quality` (`?quality=` in
   the browser). Auto picks a preset from the GPU and steps down while frames stay slow.
+- `?zone=hall` in the browser's address, and `--zone` with `--site`, start on foot in that room
+  instead of on the title, so every room can be checked in a browser without playing there.
 - Temporal anti-aliasing: TAA and Upscaling switches on the pause panel, `--taa
   off|native|upscaled` (`?taa=` in the browser), on and upscaling by default. TAA replaces SMAA
   and settles thin wires, fences and foliage that crawled; with upscaling, Balanced and Low
@@ -387,6 +389,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adaptation over the rooms at its ends (which added a second glossy stand-in per mirror and thinned
   sunbeams, dust and valley fog again), and no longer respawns the hands and flashlight into a room
   that already had them.
+- In a browser the screen no longer goes black in the Landing Hall, and the Cistern's boiling water,
+  splash rings and pail wash no longer black it out either. Chrome rejected their shaders, which
+  measured the size of a pixel inside a branch, and then threw away every frame that drew them. Every
+  custom shader of every room and ride now compiles in Chrome.
 - The cinema's seats, and some of the trees, chains, ivy and small things beside the rides, no longer
   vanish or blink when the whole park is loaded: updated Relic to `0980659`, which keeps things drawn
   in batches apart when two scenes number them alike (PR #117). It does the same for shadows, waves

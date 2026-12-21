@@ -60,9 +60,14 @@ fn bubbles(q: vec2<f32>, size: f32, seed: f32, p: vec3<f32>, see: vec3<f32>) -> 
     return out;
 }
 fn foam(q: vec2<f32>, seed: f32, p: vec3<f32>, see: vec3<f32>) -> vec4<f32> {
+    return foam_sized(q, seed, p, see, length(fwidth(q)));
+}
+// The same, for a pixel `pixel` wide on `q`. A browser compares neighbouring pixels only where all
+// of them still run, so a caller that may have returned or branched already takes the size itself
+// before it does.
+fn foam_sized(q: vec2<f32>, seed: f32, p: vec3<f32>, see: vec3<f32>, pixel: f32) -> vec4<f32> {
     let full = much(q);
     if (full < 0.004) { return vec4<f32>(0.0); }
-    let pixel = length(fwidth(q));
     let n = vec3<f32>(0.0, -1.0, 0.0);
     // Froth: clots with ragged edges, and in them grains that catch the light or do not.
     let clots = cell(q * 24.0 + seed * 31.0) * 0.45 + cell(q * 53.0 - seed * 17.0) * 0.33 + cell(q * 118.0 + seed * 7.0) * 0.22;

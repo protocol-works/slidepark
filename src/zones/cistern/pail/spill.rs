@@ -111,17 +111,23 @@ fn fs_main(in: WashOut) -> @location(0) vec4<f32> {
     let p = in.world_pos;
     let t = model.custom[0].x;
     let seed = model.custom[0].z;
+    // How wide a pixel is on a drop and on the sheet, taken before either returns: a browser
+    // compares neighbouring pixels only where all of them still run.
+    let d = length(in.at.xy);
+    let d_pixel = fwidth(d);
+    let q = in.at.xy;
+    let grown = 0.5 + 0.75 * (1.0 - exp(-1.55 * t));
+    let flow = q / grown + 0.02 * sin(q.yx * 11.0 + vec2<f32>(t * 0.6 + seed * 9.0, -t * 0.5));
+    let flow_pixel = length(fwidth(flow));
     if (in.at.z > 0.5) {
-        let d = length(in.at.xy);
         if (d > 1.0) { discard; }
         let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), see) + vec3<f32>(1e-4, 0.0, 0.0));
         let n = normalize(side * in.at.x + cross(see, side) * in.at.y + see * sqrt(max(1.0 - d * d, 0.0)));
         let m = mirrored(n, see);
         let colour = around(p, reflect(-see, n)) * m + around(p, refract(-see, n, 0.75)) * (1.0 - m) * 0.85 + lit(p, n) * 0.14;
         let wet = clear(colour, 0.2 + 0.35 * d * d);
-        return vec4<f32>(wet.rgb, wet.a * (1.0 - smoothstep(1.0 - 1.5 * fwidth(d), 1.0, d)));
+        return vec4<f32>(wet.rgb, wet.a * (1.0 - smoothstep(1.0 - 1.5 * d_pixel, 1.0, d)));
     }
-    let q = in.at.xy;
     let r = length(q);
     let th = atan2(q.y, q.x);
     let run = front(th);
@@ -141,9 +147,7 @@ fn fs_main(in: WashOut) -> @location(0) vec4<f32> {
     let tilt = smoothstep(0.02, 0.4, length(slope)) * fade;
     let more = max(bent - level * 0.85, vec3<f32>(0.0)) * (0.55 + mirrored(n, see)) + lit(p, n) * 0.05;
     let wet = clear(more * tilt, 0.24 * tilt);
-    let grown = 0.5 + 0.75 * (1.0 - exp(-1.55 * t));
-    let flow = q / grown + 0.02 * sin(q.yx * 11.0 + vec2<f32>(t * 0.6 + seed * 9.0, -t * 0.5));
-    let raft = foam(flow, seed, p, see);
+    let raft = foam_sized(flow, seed, p, see, flow_pixel);
     let white = raft.a * fade;
     let body = mix(wet.a, 1.0, white);
     return vec4<f32>(mix(wet.rgb * wet.a, raft.rgb, white) / max(body, 1e-3), body);

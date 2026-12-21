@@ -34,6 +34,11 @@ pub fn run() {
         // `?taa=off|native|upscaled`; upscaled otherwise.
         taa: crate::quality::host_temporal(),
         home_hint: crate::quality::device_field("homeScreenHint").is_some_and(|v| v.is_truthy()),
+        // `?zone=hall`: on foot in that room; the observatory's title otherwise.
+        zone: crate::quality::device_field("zone")
+            .and_then(|v| v.as_string())
+            .and_then(|name| crate::world::zone_index(name.trim()))
+            .unwrap_or(0),
     };
     boot::app(Box::new(PageSource), start).run();
 }

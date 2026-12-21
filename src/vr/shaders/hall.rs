@@ -296,16 +296,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let calm = slow * 0.05 + fine * 0.022;
     let rim = smoothstep(0.03, 0.004, standing(p, how.x)) * smoothstep(-0.02, 0.003, standing(p, how.x));
 
+    // Seen from below. The slopes are steeper for an eye that looks along it. Where the floor is
+    // read back is worked out for every pixel, from above too: how wide a pixel's share of it is
+    // comes from its neighbours, and a browser will not compare them inside the branch below.
+    let tilt = ring.yz * 1.4 + (slow * 0.16 + fine * 0.05) * mix(0.45, 1.0, smoothstep(1.0, 5.0, away));
+    let under_n = normalize(vec3<f32>(tilt.x, -1.0, tilt.y));
+    var under_r = reflect(ray, under_n);
+    under_r.y = min(under_r.y, -0.03);
+    let floor_at = (in.world_pos + under_r * (in.world_pos.y / -under_r.y)).xz;
+    let floor_dx = dpdx(floor_at);
+    let floor_dy = dpdy(floor_at);
     if (ray.y > 0.0) {
-        // The slopes are steeper for an eye that looks along it.
-        let tilt = ring.yz * 1.4 + (slow * 0.16 + fine * 0.05) * mix(0.45, 1.0, smoothstep(1.0, 5.0, away));
-        let n = normalize(vec3<f32>(tilt.x, -1.0, tilt.y));
+        let n = under_n;
         let c = clamp(dot(n, -ray), 0.0, 1.0);
         let mirror = smoothstep(0.7, 1.12, 1.77 * (1.0 - c * c));
-        var r = reflect(ray, n);
-        r.y = min(r.y, -0.03);
-        let q = in.world_pos + r * (in.world_pos.y / -r.y);
-        let seen = beneath(in.world_pos, r, dpdx(q.xz), dpdy(q.xz));
+        let r = under_r;
+        let seen = beneath(in.world_pos, r, floor_dx, floor_dy);
         let share = (0.03 + 0.89 * mirror) * smoothstep(0.1, 0.5, away) * how.y;
         // Round the window the light of the room over it is drawn together.
         let edge = smoothstep(0.45, 0.8, 1.77 * (1.0 - c * c)) * (1.0 - mirror);
