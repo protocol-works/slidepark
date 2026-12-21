@@ -126,7 +126,13 @@ impl Play {
                         let hub = self
                             .vr_items(zone)
                             .and_then(|items| items.get(item))
-                            .map_or(def.focus, |s| s.pose.position);
+                            .and_then(|s| match s.place {
+                                crate::interact::runtime::Place::Placed { socket, .. } => {
+                                    Some(gameplay.sockets.get(socket)?.rest.position)
+                                }
+                                _ => Some(s.pose.position),
+                            })
+                            .unwrap_or(def.focus);
                         let rim_r = gameplay
                             .items
                             .get(item)

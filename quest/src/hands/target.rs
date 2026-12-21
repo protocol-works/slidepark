@@ -18,9 +18,9 @@ use crate::toolbelt::{TORCH_GRAB_RADIUS, Toolbelt};
 /// direct-snatched from half a metre away).
 pub(super) const DIRECT_REACH_RADIUS: f32 = 0.30;
 /// Maximum distance-flick aim-ray reach (`m`) for loose graspable items and goggles.
-const DISTANCE_REACH: f32 = 5.5;
+pub(super) const DISTANCE_REACH: f32 = 2.15;
 /// Extra cone assist padding (`m`) for aim-ray distance lock targeting.
-const DISTANCE_CONE_PADDING: f32 = 0.14;
+pub(super) const DISTANCE_CONE_PADDING: f32 = 0.10;
 /// Extra radius beyond a socket's focus radius for snapping a held item on release (`m`).
 pub(super) const SOCKET_SNAP_MARGIN: f32 = 0.20;
 /// Short snap-into-palm duration (`s`) for direct proximity grabs.
@@ -36,21 +36,27 @@ pub(super) fn activate_target(
     button: GrabButton,
     is_distance: bool,
     grip: Pose3,
+    aim_origin: Vec3,
     head_eye: Vec3,
     zone: usize,
     game: &mut Game,
     toolbelt: &mut Toolbelt,
     haptics: &mut HapticQueue,
 ) -> (HandState, Option<FeedbackCue>) {
+    let _ = head_eye;
     if is_distance {
-        return enter_distance_lock(hand, target, button, head_eye, zone, game, haptics);
+        return enter_distance_lock(hand, target, button, aim_origin, zone, game, haptics);
     }
+
+    let player_eye = game.player().eye();
+    let palm = palm_world_pos(hand, grip);
 
     match target {
         VrTarget::Flashlight => {
             if toolbelt.is_grabbable() {
                 let pickup_from = toolbelt.pose();
                 toolbelt.grab(hand);
+                toolbelt.set_held_pose(hand, pickup_from);
                 let grasp = flashlight_grasp_pose().for_hand(hand);
                 haptics.push(hand, 0.28, 0.025, 130.0);
                 (
@@ -69,9 +75,27 @@ pub(super) fn activate_target(
             }
         }
         VrTarget::Item(item) => {
+            let in_envelope = game
+                .world
+                .zone(zone)
+                .and_then(|loaded| {
+                    let def = loaded.zone.gameplay.items.get(item)?;
+                    let st = game.play().vr_items(zone)?.get(item)?;
+                    Some(within_puzzle_envelope(
+                        player_eye,
+                        palm,
+                        st.pose.position,
+                        desktop_item_pick_radius(def.half),
+                        &loaded.physics,
+                    ))
+                })
+                .unwrap_or(false);
+            if !in_envelope {
+                return (HandState::Empty, None);
+            }
             if let Some(why) = game
                 .play()
-                .vr_item_withheld(zone, &game.world, item, head_eye)
+                .vr_item_withheld(zone, &game.world, item, player_eye)
             {
                 let cue = item_focus(zone, item, game)
                     .map(|(pos, r)| FeedbackCue::blocked(pos, r));
@@ -107,17 +131,21 @@ pub(super) fn activate_target(
         }
         VrTarget::Toy(toy) => activate_toy_direct(hand, toy, button, grip, zone, game, haptics),
         VrTarget::Goggles => {
-            let focus = game
+            let Some((focus_pos, focus_r, hint_r)) = game
                 .world
                 .zone(zone)
-                .and_then(|z| z.zone.gameplay.goggles.as_ref())
-                .map(|g| (g.focus, g.radius.clamp(0.09, 0.22)));
+                .and_then(|loaded| {
+                    let g = loaded.zone.gameplay.goggles.as_ref()?;
+                    within_puzzle_envelope(player_eye, palm, g.focus, g.radius, &loaded.physics)
+                        .then_some((g.focus, g.radius, g.radius.clamp(0.09, 0.22)))
+                })
+            else {
+                return (HandState::Empty, None);
+            };
+            let _ = focus_r;
             game.play_mut().vr_request_find_goggles();
             haptics.push(hand, 0.55, 0.06, 95.0);
-            (
-                HandState::Empty,
-                focus.map(|(pos, r)| FeedbackCue::success(pos, r)),
-            )
+            (HandState::Empty, Some(FeedbackCue::success(focus_pos, hint_r)))
         }
         VrTarget::Exit(exit) => {
             let mouth = game
@@ -166,9 +194,10 @@ pub(super) fn target_hover_hint(
     match target {
         VrTarget::Flashlight => None,
         VrTarget::Item(item) => {
+            let _ = head_eye;
             let (position, radius) = item_focus(zone, item, game)?;
             let blocked = play
-                .vr_item_withheld(zone, &game.world, item, head_eye)
+                .vr_item_withheld(zone, &game.world, item, game.player().eye())
                 .is_some();
             Some(HoverHint {
                 position,
@@ -222,6 +251,50 @@ fn item_focus(zone: usize, item: usize, game: &Game) -> Option<(Vec3, f32)> {
     Some((state.pose.position, radius))
 }
 
+/// Canonical desktop item selection radius (`src/interact/aim.rs:94`).
+pub(super) fn desktop_item_pick_radius(half: Vec3) -> f32 {
+    (half.length() * 0.9).max(0.20)
+}
+
+/// Enforces Slidepark's canonical `game.player().eye()` puzzle-reach envelope (`<= 2.20 m`) plus
+/// dual unoccluded collider line-of-sight (`player_eye -> centre` AND `hand_origin -> centre`).
+///
+/// Checking `game.player().eye()` alongside the hand prevents overhead controller extension while
+/// jumping, roomscale drift outside the collided player capsule, or reaching a controller through
+/// bars, glass, grates, or locked gates from bypassing puzzle barriers.
+pub(super) fn within_puzzle_envelope(
+    player_eye: Vec3,
+    hand_origin: Vec3,
+    centre: Vec3,
+    desktop_pick_r: f32,
+    physics: &PhysicsWorld,
+) -> bool {
+    let to_from_eye = centre - player_eye;
+    let eye_dist = to_from_eye.length();
+    if eye_dist - desktop_pick_r > slidepark::interact::carry::REACH {
+        return false;
+    }
+    let eye_clear = eye_dist - desktop_pick_r - 0.05;
+    if eye_clear > 0.0
+        && physics
+            .raycast(&Ray::new(player_eye, to_from_eye), eye_clear, None)
+            .is_some()
+    {
+        return false;
+    }
+    let to_from_hand = centre - hand_origin;
+    let hand_dist = to_from_hand.length();
+    let hand_clear = hand_dist - desktop_pick_r - 0.05;
+    if hand_clear > 0.0
+        && physics
+            .raycast(&Ray::new(hand_origin, to_from_hand), hand_clear, None)
+            .is_some()
+    {
+        return false;
+    }
+    true
+}
+
 pub(super) fn find_hover(
     hand: XrHand,
     zone: usize,
@@ -236,6 +309,7 @@ pub(super) fn find_hover(
     let gameplay = &loaded.zone.gameplay;
     let physics = &loaded.physics;
     let play = game.play();
+    let player_eye = game.player().eye();
     let palm = palm_world_pos(hand, grip);
 
     // 1. Direct natural palm reach (`<= 0.34 m` around palm centre) takes priority over distance lock.
@@ -255,7 +329,16 @@ pub(super) fn find_hover(
             let surface_pad = def.half.min_element().clamp(0.02, 0.12);
             let max_d = (DIRECT_REACH_RADIUS + surface_pad).min(0.42);
             let d = palm.distance(state.pose.position);
-            if d <= max_d && d < best_prox.0 {
+            if d <= max_d
+                && d < best_prox.0
+                && within_puzzle_envelope(
+                    player_eye,
+                    palm,
+                    state.pose.position,
+                    desktop_item_pick_radius(def.half),
+                    physics,
+                )
+            {
                 best_prox = (d, Some(VrTarget::Item(idx)));
             }
         }
@@ -268,7 +351,10 @@ pub(super) fn find_hover(
             .vr_fixture_mechanism(zone, &game.world, idx)
             .map_or(fixture.focus, |m| m.nearest_contact_point(palm));
         let d = palm.distance(contact);
-        if d <= 0.33 && d < best_prox.0 {
+        if d <= 0.33
+            && d < best_prox.0
+            && within_puzzle_envelope(player_eye, palm, fixture.focus, fixture.radius, physics)
+        {
             best_prox = (d, Some(VrTarget::Fixture(idx)));
         }
     }
@@ -277,7 +363,10 @@ pub(super) fn find_hover(
             .vr_toy_mechanism(zone, &game.world, idx)
             .map_or(toy.focus, |m| m.nearest_contact_point(palm));
         let d = palm.distance(contact);
-        if d <= 0.32 && d < best_prox.0 {
+        if d <= 0.32
+            && d < best_prox.0
+            && within_puzzle_envelope(player_eye, palm, toy.focus, toy.radius, physics)
+        {
             best_prox = (d, Some(VrTarget::Toy(idx)));
         }
     }
@@ -285,7 +374,10 @@ pub(super) fn find_hover(
         && let Some(found) = &gameplay.goggles
     {
         let d = palm.distance(found.focus);
-        if d <= 0.34 && d < best_prox.0 {
+        if d <= 0.34
+            && d < best_prox.0
+            && within_puzzle_envelope(player_eye, palm, found.focus, found.radius, physics)
+        {
             best_prox = (d, Some(VrTarget::Goggles));
         }
     }
@@ -301,25 +393,32 @@ pub(super) fn find_hover(
         return HandState::HoverProximity { target };
     }
 
-    // 2. Gravity-glove distance aim ray (`0.34..=5.5 m`): ONLY graspable loose `Item`s and waiting
-    // `Goggles`! Heavy fixed valves, levers, and buttons always require walking into direct reach.
+    // 2. Gravity-glove distance aim ray (`0.34..=2.15 m`, bounded by `player.eye()`'s `2.20 m`
+    // puzzle-reach & dual-LOS envelope): ONLY graspable loose `Item`s and waiting `Goggles`.
     let origin = aim.position;
     let dir = (aim.orientation * Vec3::NEG_Z).normalize_or(Vec3::NEG_Z);
     let mut best_dist = (f32::INFINITY, None, Vec3::ZERO);
-    let mut consider_ray = |target: VrTarget, centre: Vec3, radius: f32| {
-        if let Some((score, hit)) = ray_cone_hit(origin, dir, centre, radius, physics)
-            && score < best_dist.0
-        {
-            best_dist = (score, Some(target), hit);
-        }
-    };
+    let mut consider_ray =
+        |target: VrTarget, centre: Vec3, cone_radius: f32, desktop_pick_r: f32| {
+            if within_puzzle_envelope(player_eye, origin, centre, desktop_pick_r, physics)
+                && let Some((score, hit)) = ray_cone_hit(origin, dir, centre, cone_radius, physics)
+                && score < best_dist.0
+            {
+                best_dist = (score, Some(target), hit);
+            }
+        };
     if let Some(items) = play.vr_items(zone) {
         for (idx, (state, def)) in items.iter().zip(&gameplay.items).enumerate() {
             if !play.vr_item_is_loose(zone, idx) {
                 continue;
             }
-            let r = (def.half.length() * 0.85).clamp(0.14, 0.38) + DISTANCE_CONE_PADDING;
-            consider_ray(VrTarget::Item(idx), state.pose.position, r);
+            let r = (def.half.length() * 0.80).clamp(0.12, 0.32) + DISTANCE_CONE_PADDING;
+            consider_ray(
+                VrTarget::Item(idx),
+                state.pose.position,
+                r,
+                desktop_item_pick_radius(def.half),
+            );
         }
     }
     if play.vr_goggles_waiting(zone, &game.world)
@@ -328,7 +427,8 @@ pub(super) fn find_hover(
         consider_ray(
             VrTarget::Goggles,
             found.focus,
-            found.radius.max(0.14) + DISTANCE_CONE_PADDING,
+            found.radius.max(0.12) + DISTANCE_CONE_PADDING,
+            found.radius,
         );
     }
     if let Some(target) = best_dist.1 {
@@ -367,7 +467,10 @@ fn ray_cone_hit(
 }
 
 pub(super) fn find_matching_socket(zone: usize, item: usize, pos: Vec3, game: &Game) -> Option<usize> {
-    let gameplay: &Gameplay = &game.world.zone(zone)?.zone.gameplay;
+    let loaded = game.world.zone(zone)?;
+    let gameplay: &Gameplay = &loaded.zone.gameplay;
+    let physics = &loaded.physics;
+    let player_eye = game.player().eye();
     let play = game.play();
     gameplay
         .sockets
@@ -377,6 +480,7 @@ pub(super) fn find_matching_socket(zone: usize, item: usize, pos: Vec3, game: &G
             s.accepts.contains(&item)
                 && !play.vr_is_step_done(zone, s.step)
                 && play.vr_step_blocked(zone, &game.world, s.step).is_none()
+                && within_puzzle_envelope(player_eye, pos, s.focus, s.radius, physics)
         })
         .find_map(|(idx, s)| {
             (pos.distance(s.focus) <= s.radius + SOCKET_SNAP_MARGIN).then_some(idx)

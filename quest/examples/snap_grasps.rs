@@ -8,7 +8,7 @@
 //! Usage:
 //!   cargo run --manifest-path quest/Cargo.toml --example snap_grasps -- [OUT_DIR]
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use relic::prelude::*;
@@ -130,7 +130,7 @@ fn main() -> BuildResult<()> {
     let font = UiFont::try_embedded()?;
     let files = Files::disk(&assets_dir);
 
-    let mut rendered: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
+    let mut rendered: HashMap<String, Vec<u8>> = HashMap::new();
     let mut seen: HashSet<String> = HashSet::new();
 
     for zone_idx in 0..ZONES.len() {
@@ -151,31 +151,54 @@ fn main() -> BuildResult<()> {
         let mut assets = Assets::with_files(files.clone());
         let (glove_mats, torch_mats) = load_vr_materials(scene, &mut assets);
         let hand_right = GlovedHandNodes::spawn(scene, "snap-hand-right", 1.0, glove_mats);
+        let hand_left = GlovedHandNodes::spawn(scene, "snap-hand-left", -1.0, glove_mats);
         let torch = TorchNodes::spawn(scene, torch_mats);
 
-        // 1. In Observatory (`zone_idx == 0`), render `flashlight` and `goggles`.
+        // 1. In Observatory (`zone_idx == 0`), render `flashlight` (both right & left!) and `goggles`.
         if zone_idx == 0 {
             if seen.insert(String::from("flashlight")) {
-                let grasp = flashlight_grasp_pose().for_hand(XrHand::Right);
-                let grip = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-                let held_pose = grasp.item_world_pose(XrHand::Right, grip, 1.0);
-                let mut belt = Toolbelt::new(Vec3::new(0.0, 1.6, 0.0), 0.0);
-                belt.grab(XrHand::Right);
-                belt.set_held_pose(XrHand::Right, held_pose);
-                torch.update(scene, &belt, true);
-                let pair = render_item_pair(
-                    &mut headless,
-                    &font,
-                    scene,
-                    &hand_right,
-                    "flashlight",
-                    grasp,
-                    held_pose.position,
-                    Vec3::splat(0.11),
-                    zone_idx,
+                let mut lr_pairs: HashMap<String, Vec<u8>> = HashMap::new();
+                for (hand, hand_nodes, label) in [
+                    (XrHand::Right, &hand_right, "flashlight"),
+                    (XrHand::Left, &hand_left, "flashlight (left)"),
+                ] {
+                    let grasp = flashlight_grasp_pose().for_hand(hand);
+                    let grip = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+                    let held_pose = grasp.item_world_pose(hand, grip, 1.0);
+                    let mut belt = Toolbelt::new(Vec3::new(0.0, 1.6, 0.0), 0.0);
+                    belt.grab(hand);
+                    belt.set_held_pose(hand, held_pose);
+                    torch.update(scene, &belt, true);
+                    let pair = render_item_pair_for_hand(
+                        &mut headless,
+                        &font,
+                        scene,
+                        hand,
+                        hand_nodes,
+                        label,
+                        grasp,
+                        held_pose.position,
+                        Vec3::splat(0.11),
+                        zone_idx,
+                    )?;
+                    hand_nodes.update(
+                        scene,
+                        &XrControllerState::inactive(hand),
+                        HandState::Empty,
+                        HandVisualBlend::default(),
+                        false,
+                    );
+                    if hand == XrHand::Right {
+                        rendered.insert(String::from("flashlight"), pair.clone());
+                    }
+                    lr_pairs.insert(String::from(label), pair);
+                    torch.update(scene, &belt, false);
+                }
+                write_sheet(
+                    &out_dir.join("flashlight_lr.png"),
+                    &["flashlight", "flashlight (left)"],
+                    &lr_pairs,
                 )?;
-                rendered.insert(String::from("flashlight"), pair);
-                torch.update(scene, &belt, false);
             }
             if let Some(found) = &loaded.zone.gameplay.goggles
                 && seen.insert(String::from("goggles"))
@@ -357,7 +380,41 @@ fn render_item_pair(
     item_half: Vec3,
     slot: usize,
 ) -> BuildResult<Vec<u8>> {
-    let ctrl = XrControllerState::new(XrHand::Right)
+    render_item_pair_for_hand(
+        headless,
+        font,
+        scene,
+        XrHand::Right,
+        hand_right,
+        name,
+        grasp,
+        item_center,
+        item_half,
+        slot,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "renders paired close-up palm and dorsal studio views for either hand"
+)]
+fn render_item_pair_for_hand(
+    headless: &mut Headless,
+    font: &UiFont,
+    scene: &mut Scene,
+    hand: XrHand,
+    hand_nodes: &GlovedHandNodes,
+    name: &str,
+    grasp: slidepark_quest::hands::GraspPose,
+    item_center: Vec3,
+    item_half: Vec3,
+    slot: usize,
+) -> BuildResult<Vec<u8>> {
+    let side = match hand {
+        XrHand::Left => -1.0_f32,
+        XrHand::Right => 1.0_f32,
+    };
+    let ctrl = XrControllerState::new(hand)
         .with_grip_pose(Some(XrPose::IDENTITY))
         .with_squeeze(1.0)
         .with_trigger(0.4);
@@ -376,11 +433,11 @@ fn render_item_pair(
         hand_offset_rot: grasp.hand_offset_rot,
         fingers: Some((grasp.fingers, 1.0)),
     };
-    hand_right.update(scene, &ctrl, state, blend, true);
+    hand_nodes.update(scene, &ctrl, state, blend, true);
 
-    let hand_rot = (grip_to_hand_rotation(1.0) * grasp.hand_offset_rot).normalize();
+    let hand_rot = (grip_to_hand_rotation(side) * grasp.hand_offset_rot).normalize();
     let hand_pos = hand_rot * (GRIP_PALM_OFFSET + grasp.hand_offset_pos);
-    let tunnel = hand_pos + hand_rot * Vec3::new(-0.008, -0.028, -0.045);
+    let tunnel = hand_pos + hand_rot * Vec3::new(-side * 0.008, -0.028, -0.045);
 
     // Bias camera target toward the hand's grip tunnel so fingers-on-handle contact is crystal
     // clear even for large props (`chair`, `length of pipe`, `rubber ring`).
@@ -391,9 +448,9 @@ fn render_item_pair(
     let dist = (span * 2.05).max(max_h * 1.95 + 0.16);
 
     // Angle 1 (Left tile): Radial / Thumb-Channel 3/4 view looking down into the grip tunnel!
-    let dir_palm = Vec3::new(-0.56, 0.56, -0.61).normalize();
+    let dir_palm = Vec3::new(-side * 0.56, 0.56, -0.61).normalize();
     // Angle 2 (Right tile): Dorsal / Front-Quarter view showing back of hand + prop forward alignment!
-    let dir_dorsal = Vec3::new(0.68, 0.50, -0.53).normalize();
+    let dir_dorsal = Vec3::new(side * 0.68, 0.50, -0.53).normalize();
 
     let post = PostProcessConfig::new()
         .with_tone_mapping(ToneMapping::AgX)

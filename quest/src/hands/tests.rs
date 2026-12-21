@@ -2,6 +2,8 @@
 //! Half-Life: Alyx gravity-glove flick arc (`DistanceLock -> InFlight -> HoldingItem`), physical
 //! wheel rim attachment (`AttachedWheel`), hinged lever drag (`AttachedLever`), and button pokes.
 
+mod puzzle_reach;
+
 use std::f32::consts::TAU;
 use std::path::PathBuf;
 
@@ -23,7 +25,7 @@ use super::slot::{FeedbackCue, HandSlot, is_at_temple};
 use super::*;
 use crate::toolbelt::Toolbelt;
 
-fn load_zone_game(zone: usize) -> Game {
+pub(super) fn load_zone_game(zone: usize) -> Game {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
     let world = World::load(&LoadOptions {
         quality: BakeQuality::Off,
@@ -135,14 +137,8 @@ fn flick_impulse_detects_pull_and_wrist_snap_but_rejects_forward_push() {
 fn observatory_flick_grab_locks_launches_parabola_and_catches_or_drops_safely() {
     let mut game = load_zone_game(0);
     let mut hands = VrHands::default();
-    let head = Vec3::new(0.0, 1.65, 0.0);
-    let mut belt = Toolbelt::new(head, 0.0);
-
-    // Item 0 in Observatory is `"handwheel"` at `(1.25, 0.031, 2.95)` (~3.0 m from hand).
     let wheel_pos = game.play().vr_items(0).expect("items")[0].pose.position;
-    let hand_pos = Vec3::new(0.35, 1.20, 0.65);
-    let aim_dir = (wheel_pos - hand_pos).normalize();
-    let aim_rot = Quat::from_rotation_arc(Vec3::NEG_Z, aim_dir);
+
     let mk_actions = |pos: Vec3, rot: Quat, squeeze: f32| XrActions {
         right: XrControllerState::new(XrHand::Right)
             .with_grip_pose(Some(XrPose {
@@ -157,7 +153,32 @@ fn observatory_flick_grab_locks_launches_parabola_and_catches_or_drops_safely() 
         ..XrActions::default()
     };
 
-    // 1. Hover at ~2.5 m enters `HoverDistance`, NOT direct proximity grab.
+    // 0. Aiming from ~3.0 m away (`feet = (0, 0, 0)`, `hand = (0.35, 1.20, 0.65)`) is outside
+    // both `DISTANCE_REACH` (`2.15 m`) and `player.eye()`'s `2.20 m` puzzle envelope -> `Empty`.
+    game.teleport_player(Vec3::ZERO);
+    let far_head = game.player().eye();
+    let mut belt = Toolbelt::new(far_head, 0.0);
+    let far_hand = Vec3::new(0.35, 1.20, 0.65);
+    let far_rot = Quat::from_rotation_arc(Vec3::NEG_Z, (wheel_pos - far_hand).normalize());
+    hands.step(
+        1.0 / 72.0,
+        0,
+        far_head,
+        &mk_actions(far_hand, far_rot, 0.0),
+        &mut game,
+        &mut belt,
+    );
+    assert!(matches!(hands.state(XrHand::Right), HandState::Empty));
+
+    // Walk within natural convenience flick range (`feet = (0.85, 0, 1.65)`, ~1.66 m from hand).
+    game.teleport_player(Vec3::new(0.85, 0.0, 1.65));
+    let head = game.player().eye();
+    belt = Toolbelt::new(head, 0.0);
+    let hand_pos = Vec3::new(1.00, 1.20, 1.80);
+    let aim_dir = (wheel_pos - hand_pos).normalize();
+    let aim_rot = Quat::from_rotation_arc(Vec3::NEG_Z, aim_dir);
+
+    // 1. Hover at ~1.66 m enters `HoverDistance`, NOT direct proximity grab.
     hands.step(
         1.0 / 72.0,
         0,
@@ -260,6 +281,7 @@ fn observatory_valve_attaches_glove_to_rim_turns_1_to_1_and_auto_detaches() {
         },
         "handwheel fits onto Observatory valve spindle"
     );
+    game.step(1.0 / 72.0, &Input::default());
 
     let Some(VrMechanism::Wheel {
         hub,
@@ -273,7 +295,10 @@ fn observatory_valve_attaches_glove_to_rim_turns_1_to_1_and_auto_detaches() {
     };
 
     let mut hands = VrHands::default();
-    let head = hub + Vec3::new(0.0, 0.65, 0.55);
+    let face_out = Vec3::new(axis.x, 0.0, axis.z).normalize_or(Vec3::Z);
+    let side_tangent = Vec3::new(-face_out.z, 0.0, face_out.x);
+    game.teleport_player(Vec3::new(hub.x, 0.0, hub.z) + face_out * 1.05 + side_tangent * 0.35);
+    let head = game.player().eye();
     let mut belt = Toolbelt::new(head, 0.0);
 
     // Fixed valve at 1.8 m must NOT be targetable via distance ray!
@@ -309,13 +334,17 @@ fn observatory_valve_attaches_glove_to_rim_turns_1_to_1_and_auto_detaches() {
     let rim_top = hub + up_ortho * rim_radius;
     hands.step(1.0 / 72.0, 0, head, &mk_ctrl(rim_top, 0.0), &mut game, &mut belt);
     hands.step(1.0 / 72.0, 0, head, &mk_ctrl(rim_top, 1.0), &mut game, &mut belt);
-    assert!(matches!(
-        hands.state(XrHand::Right),
-        HandState::AttachedWheel {
-            owner: WheelOwner::Fixture(0),
-            ..
-        }
-    ));
+    assert!(
+        matches!(
+            hands.state(XrHand::Right),
+            HandState::AttachedWheel {
+                owner: WheelOwner::Fixture(0),
+                ..
+            }
+        ),
+        "expected AttachedWheel, got {:?} (hub={hub:?}, head={head:?}, rim_top={rim_top:?})",
+        hands.state(XrHand::Right)
+    );
     assert!(hands.visual_blend(XrHand::Right).world_pose.is_some());
 
     // Sweep hand 1.25 turns in the opening direction -> progress advances ~0.55.
@@ -371,7 +400,8 @@ fn cinema_hoist_lever_attaches_glove_previews_arc_and_latches_completion() {
     };
 
     let mut hands = VrHands::default();
-    let head = pivot + Vec3::new(0.0, 0.35, -0.65);
+    game.teleport_player(pivot + Vec3::new(0.0, 0.35 - slidepark::player::EYE_HEIGHT, -0.65));
+    let head = game.player().eye();
     let mut belt = Toolbelt::new(head, 0.0);
     let mk_ctrl = |pos: Vec3, squeeze: f32| XrActions {
         right: XrControllerState::new(XrHand::Right)
@@ -412,10 +442,11 @@ fn missed_flick_flight_and_button_poke_hysteresis_behave_safely() {
     // 1. Missed catch (button released while airborne) drops item back to loose rigid-body physics.
     let mut game = load_zone_game(0);
     let mut hands = VrHands::default();
-    let head = Vec3::new(0.0, 1.65, 0.0);
+    game.teleport_player(Vec3::new(0.85, 0.0, 1.65));
+    let head = game.player().eye();
     let mut belt = Toolbelt::new(head, 0.0);
     let wheel_pos = game.play().vr_items(0).expect("items")[0].pose.position;
-    let hand_pos = Vec3::new(0.35, 1.20, 0.65);
+    let hand_pos = Vec3::new(1.00, 1.20, 1.80);
     let aim_rot = Quat::from_rotation_arc(Vec3::NEG_Z, (wheel_pos - hand_pos).normalize());
     let mk_ctrl = |pos: Vec3, squeeze: f32| XrActions {
         right: XrControllerState::new(XrHand::Right)
@@ -460,6 +491,7 @@ fn missed_flick_flight_and_button_poke_hysteresis_behave_safely() {
     else {
         panic!("Landing Hall light switch must expose VrMechanism::Button");
     };
+    let inward_hall = -Vec3::new(focus.x, 0.0, focus.z).normalize_or(Vec3::Z);
     let mut poke_hands = VrHands::default();
     let side = 1.0_f32;
     let hand_rot = crate::visuals::gloved_hand::grip_to_hand_rotation(side);
@@ -473,12 +505,28 @@ fn missed_flick_flight_and_button_poke_hysteresis_behave_safely() {
         })),
         ..XrActions::default()
     };
-    let h1 = poke_hands.step(1.0 / 72.0, 4, focus + Vec3::Z * 0.5, &poke_ctrl(grip_on_btn), &mut hall, &mut belt);
+    // Reaching through the solid wall from behind (`-inward_hall`) must be blocked by LOS!
+    hall.teleport_player(Vec3::new(focus.x, 0.0, focus.z) - inward_hall * 0.65);
+    let behind_wall_eye = hall.player().eye();
+    let h_blocked = poke_hands.step(
+        1.0 / 72.0,
+        4,
+        behind_wall_eye,
+        &poke_ctrl(grip_on_btn),
+        &mut hall,
+        &mut belt,
+    );
+    assert_eq!(h_blocked.iter().count(), 0, "cannot poke switch through a solid wall");
+
+    // Standing inside the room in front of the wall pokes cleanly with exit hysteresis.
+    hall.teleport_player(Vec3::new(focus.x, 0.0, focus.z) + inward_hall * 0.70);
+    let hall_eye = hall.player().eye();
+    let h1 = poke_hands.step(1.0 / 72.0, 4, hall_eye, &poke_ctrl(grip_on_btn), &mut hall, &mut belt);
     assert!(h1.iter().any(|p| (p.frequency_hz - 180.0).abs() < 1.0), "first poke emits 180 Hz click");
-    let h2 = poke_hands.step(1.0 / 72.0, 4, focus + Vec3::Z * 0.5, &poke_ctrl(grip_on_btn), &mut hall, &mut belt);
+    let h2 = poke_hands.step(1.0 / 72.0, 4, hall_eye, &poke_ctrl(grip_on_btn), &mut hall, &mut belt);
     assert_eq!(h2.iter().count(), 0, "holding finger inside button must not rapid-fire");
     let withdrawn = grip_on_btn + Vec3::Z * 0.25;
-    let _ = poke_hands.step(1.0 / 72.0, 4, focus + Vec3::Z * 0.5, &poke_ctrl(withdrawn), &mut hall, &mut belt);
-    let h3 = poke_hands.step(1.0 / 72.0, 4, focus + Vec3::Z * 0.5, &poke_ctrl(grip_on_btn), &mut hall, &mut belt);
+    let _ = poke_hands.step(1.0 / 72.0, 4, hall_eye, &poke_ctrl(withdrawn), &mut hall, &mut belt);
+    let h3 = poke_hands.step(1.0 / 72.0, 4, hall_eye, &poke_ctrl(grip_on_btn), &mut hall, &mut belt);
     assert!(h3.iter().any(|p| (p.frequency_hz - 180.0).abs() < 1.0), "re-entering after withdrawal clicks again");
 }

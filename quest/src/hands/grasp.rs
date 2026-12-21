@@ -129,21 +129,38 @@ pub struct HandVisualBlend {
 }
 
 /// Returns the right-hand authored [`GraspPose`] for the chest-holstered vintage flashlight.
+///
+/// Uses an anatomical sabre / pointer torch grip:
+/// - The cylindrical barrel (`r = 0.0215 m`) runs diagonally through the curled 4-finger tunnel
+///   from the thumb-index opening (`-X, -Z`) out the pinky/hypothenar side (`+X, +Z`), completely
+///   clear of the leather wrist cuff, with all four fingers wrapped evenly around the barrel.
+/// - Combined with `-27°` ulnar wrist point (`hand_offset_rot`), the torch beam (`-Z`) shines
+///   straight ahead along the controller's natural forward pointing axis without wrist strain.
+/// - The brass sliding switch (`torch +Y`, `z = -0.006`) rolls directly under the opposing thumb
+///   pad symmetrically in both right and left hands (`for_hand`).
 pub fn flashlight_grasp_pose() -> GraspPose {
+    let beam_dir = Vec3::new(-0.72, 0.08, -0.689).normalize();
+    let torch_z = -beam_dir;
+    let switch_up = Vec3::new(-0.32, 0.93, 0.16);
+    let torch_x = switch_up.cross(torch_z).normalize();
+    let torch_y = torch_z.cross(torch_x).normalize();
+    let item_rot = Quat::from_mat3(&relic::glam::Mat3::from_cols(torch_x, torch_y, torch_z))
+        .normalize();
+    // Seat the knurled brass / rear-enamel grip station (`torch z = +0.008`) inside the curled
+    // 4-finger tunnel (`y = -0.0335, z = -0.041`), placing the brass slide switch (`z = -0.006`)
+    // dead-center beneath the opposing thumb pad and the diamond-knurled barrel across middle..pinky.
+    let tunnel = Vec3::new(-0.004, -0.0335, -0.041);
     GraspPose {
-        // Knurled brass barrel (torch local z ≈ +0.048) seated inside curled palm hollow;
-        // flared brass bezel extends cleanly past the index knuckle.
-        item_pos: Vec3::new(0.0, -0.028, -0.056),
-        // Roll torch +Y (sliding brass thumb switch) toward -X (right thumb side).
-        item_rot: Quat::from_rotation_z(FRAC_PI_2),
+        item_pos: tunnel - torch_z * 0.008,
+        item_rot,
         hand_offset_pos: Vec3::ZERO,
-        hand_offset_rot: Quat::from_rotation_x(0.06),
+        hand_offset_rot: Quat::from_rotation_y(-0.54),
         fingers: FingerPose {
-            thumb: 0.58,
-            index: 0.34,
-            middle: 1.06,
-            ring: 1.12,
-            pinky: 1.18,
+            thumb: 0.50,
+            index: 0.94,
+            middle: 1.00,
+            ring: 1.04,
+            pinky: 1.08,
             thumb_oppose: 0.72,
         },
     }

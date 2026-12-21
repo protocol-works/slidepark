@@ -10,6 +10,7 @@ use super::{AUTO_DETACH_DISTANCE, ortho};
 use crate::hands::flick::palm_world_pos;
 use crate::hands::motion::HapticQueue;
 use crate::hands::slot::FeedbackCue;
+use crate::hands::target::within_puzzle_envelope;
 use crate::hands::{GrabButton, HandState, LeverOwner};
 use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 
@@ -253,6 +254,7 @@ pub(in crate::hands) fn check_button_poke(
         *poked_toy = None;
     }
 
+    let player_eye = game.player().eye();
     let toy_count = game
         .world
         .zone(zone)
@@ -260,7 +262,13 @@ pub(in crate::hands) fn check_button_poke(
     for idx in 0..toy_count {
         if let Some((focus, radius)) = game.play().vr_toy_button_target(zone, &game.world, idx) {
             let poke_r = (radius * 0.72).clamp(0.055, 0.11);
-            if fingertip.distance(focus) <= poke_r {
+            let in_envelope = game
+                .world
+                .zone(zone)
+                .is_some_and(|loaded| {
+                    within_puzzle_envelope(player_eye, fingertip, focus, radius, &loaded.physics)
+                });
+            if fingertip.distance(focus) <= poke_r && in_envelope {
                 *poked_toy = Some(idx);
                 let (play, world) = game.split_mut();
                 if play.vr_use_toy(zone, world, idx) {

@@ -49,12 +49,10 @@ const MUZZLE_OFFSET: f32 = 0.105;
 pub enum TorchState {
     /// Hanging from the chest loop by its tailcap D-ring.
     Docked,
-    /// Held in the given hand at `grab_offset` relative to the hand's grip pose.
+    /// Held in the given hand (driven by [`crate::hands::grasp::flashlight_grasp_pose`]).
     Held {
         /// Which hand holds the flashlight.
         hand: XrHand,
-        /// Offset from hand grip pose to torch pose.
-        grab_offset: Pose3,
     },
     /// Gliding back from `from` into the chest holster after being dropped away.
     Returning {
@@ -139,24 +137,10 @@ impl Toolbelt {
         self.on
     }
 
-    /// Grabs the flashlight into `hand`, seating its knurled brass grip barrel inside the curled
-    /// gloved palm with the sliding brass thumb switch right under the thumb and the bezel
-    /// extending cleanly past the index knuckle.
+    /// Marks the flashlight as held by `hand` (preserving its current world pose until float-in
+    /// or [`crate::hands::grasp::flashlight_grasp_pose`] updates it via [`Self::set_held_pose`]).
     pub fn grab(&mut self, hand: XrHand) {
-        let side = match hand {
-            XrHand::Left => -1.0_f32,
-            XrHand::Right => 1.0_f32,
-        };
-        let hand_rot = crate::visuals::gloved_hand::grip_to_hand_rotation(side);
-        // Roll torch +Y (thumb switch) toward the thumb (-side * X in hand space) while keeping
-        // torch -Z (beam) aligned straight along the hand's pointing direction.
-        let torch_rot = (hand_rot * Quat::from_rotation_z(side * std::f32::consts::FRAC_PI_2))
-            .normalize();
-        // Seat the knurled barrel (torch local z ≈ +0.048) inside the curled palm hollow
-        // (hand local y ≈ -0.028, z ≈ -0.010).
-        let palm_hollow = hand_rot * Vec3::new(0.0, -0.028, -0.056);
-        let grab_offset = Pose3::new(palm_hollow, torch_rot);
-        self.state = TorchState::Held { hand, grab_offset };
+        self.state = TorchState::Held { hand };
     }
 
     /// Updates the world pose of the held flashlight directly (used by [`crate::hands::VrHands`]
@@ -230,16 +214,15 @@ impl Toolbelt {
             TorchState::Docked => {
                 self.pose = dock;
             }
-            TorchState::Held { hand, grab_offset } => {
+            TorchState::Held { hand } => {
                 let hand_pose = match hand {
                     XrHand::Left => left_grip,
                     XrHand::Right => right_grip,
                 };
                 if let Some(hp) = hand_pose {
-                    self.pose = Pose3::new(
-                        hp.position + hp.rotation * grab_offset.position,
-                        (hp.rotation * grab_offset.rotation).normalize(),
-                    );
+                    self.pose = crate::hands::grasp::flashlight_grasp_pose()
+                        .for_hand(hand)
+                        .item_world_pose(hand, hp, 1.0);
                 }
             }
             TorchState::Returning { from, mut t } => {

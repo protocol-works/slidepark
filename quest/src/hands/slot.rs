@@ -224,7 +224,9 @@ impl HandSlot {
                 );
                 toolbelt.set_held_pose(hand, pose);
 
-                if trig_pressed && button == GrabButton::Grip {
+                let toggle_pressed = (button == GrabButton::Grip && trig_pressed)
+                    || (button == GrabButton::Trigger && grip_pressed);
+                if toggle_pressed {
                     toolbelt.toggle();
                     haptics.push(hand, 0.35, 0.03, 180.0);
                 }
@@ -495,6 +497,7 @@ impl HandSlot {
                         button,
                         is_distance,
                         grip,
+                        aim.position,
                         head_eye,
                         zone,
                         game,

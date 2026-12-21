@@ -11,6 +11,9 @@ use slidepark::interact::spec::Pose3;
 use super::grasp::{GraspPose, grasp_pose_for};
 use super::motion::{HapticQueue, PoseRing};
 use super::slot::FeedbackCue;
+use super::target::{
+    DISTANCE_CONE_PADDING, DISTANCE_REACH, desktop_item_pick_radius, within_puzzle_envelope,
+};
 use super::{FlightPayload, GrabButton, HandState, VrTarget};
 use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 
@@ -88,42 +91,49 @@ pub(super) fn detect_flick_impulse(
 }
 
 /// Enters [`HandState::DistanceLock`] when the player squeezes Grip or Trigger while aiming at a
-/// distant loose `Item` or waiting `Goggles`.
+/// distant loose `Item` or waiting `Goggles` inside Slidepark's puzzle-reach and LOS envelope.
 pub(super) fn enter_distance_lock(
     hand: XrHand,
     target: VrTarget,
     button: GrabButton,
-    head_eye: Vec3,
+    aim_origin: Vec3,
     zone: usize,
     game: &mut Game,
     haptics: &mut HapticQueue,
 ) -> (HandState, Option<FeedbackCue>) {
+    let player_eye = game.player().eye();
     match target {
         VrTarget::Item(item) => {
+            let Some((anchor, half)) = game
+                .world
+                .zone(zone)
+                .and_then(|loaded| {
+                    let def = loaded.zone.gameplay.items.get(item)?;
+                    let st = game.play().vr_items(zone)?.get(item)?;
+                    let cone_r =
+                        (def.half.length() * 0.80).clamp(0.12, 0.32) + DISTANCE_CONE_PADDING;
+                    let ok = st.pose.position.distance(aim_origin) - cone_r <= DISTANCE_REACH
+                        && within_puzzle_envelope(
+                            player_eye,
+                            aim_origin,
+                            st.pose.position,
+                            desktop_item_pick_radius(def.half),
+                            &loaded.physics,
+                        );
+                    ok.then_some((st.pose.position, def.half))
+                })
+            else {
+                return (HandState::Empty, None);
+            };
             if let Some(why) = game
                 .play()
-                .vr_item_withheld(zone, &game.world, item, head_eye)
+                .vr_item_withheld(zone, &game.world, item, player_eye)
             {
-                let cue = game
-                    .world
-                    .zone(zone)
-                    .and_then(|z| z.zone.gameplay.items.get(item))
-                    .zip(game.play().vr_items(zone).and_then(|it| it.get(item)))
-                    .map(|(def, st)| {
-                        FeedbackCue::blocked(st.pose.position, def.half.length().clamp(0.08, 0.26))
-                    });
+                let cue = Some(FeedbackCue::blocked(anchor, half.length().clamp(0.08, 0.26)));
                 game.play_mut().hud_mut().push_toast(why);
                 haptics.push(hand, 0.18, 0.05, 60.0);
                 return (HandState::Empty, cue);
             }
-            let Some(anchor) = game
-                .play()
-                .vr_items(zone)
-                .and_then(|it| it.get(item))
-                .map(|st| st.pose.position)
-            else {
-                return (HandState::Empty, None);
-            };
             haptics.push(hand, 0.18, 0.022, 175.0);
             (
                 HandState::DistanceLock {
@@ -139,8 +149,19 @@ pub(super) fn enter_distance_lock(
             let Some(anchor) = game
                 .world
                 .zone(zone)
-                .and_then(|z| z.zone.gameplay.goggles.as_ref())
-                .map(|g| g.focus)
+                .and_then(|loaded| {
+                    let g = loaded.zone.gameplay.goggles.as_ref()?;
+                    let cone_r = g.radius.max(0.12) + DISTANCE_CONE_PADDING;
+                    let ok = g.focus.distance(aim_origin) - cone_r <= DISTANCE_REACH
+                        && within_puzzle_envelope(
+                            player_eye,
+                            aim_origin,
+                            g.focus,
+                            g.radius,
+                            &loaded.physics,
+                        );
+                    ok.then_some(g.focus)
+                })
             else {
                 return (HandState::Empty, None);
             };

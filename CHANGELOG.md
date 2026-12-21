@@ -31,10 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caustic_lut.ktx2` + `deep_end_grime.ktx2` with graceful procedural fallback), VR-tuned
   procedural room/sea/water shaders and overdraw pruning, sculpted organic leather gloves with
   visually calibrated bespoke per-item grasp poses across all 47 graspable items (`quest/examples/snap_grasps.rs`),
-  Half-Life: Alyx style gravity-glove distance lock + wrist-flick ballistic parabolic catch,
+  Half-Life: Alyx style gravity-glove distance lock (`<= 2.15 m`, bounded by Slidepark's `2.20 m`
+  eye-reach and dual line-of-sight puzzle envelope) + wrist-flick ballistic parabolic catch,
   physical 1:1 world-space glove attachment onto rotary sluice valves/handwheels/clamps/taps and
   hinged levers/switches plus debounced fingertip push-button pokes, chest-holstered pendulum
-  flashlight, tactile VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left `Y`
+  flashlight with symmetric left/right sabre-pointer grasp, tactile VR Then-and-Now Goggles (`1988 ↔ Now` temple/brow gesture and Left `Y`
   button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
   (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
   synchronization for clean Horizon OS launches. See `quest/README.md`.

@@ -28,8 +28,9 @@ Controls: left stick walks (press to run), right stick snap-turns 30° (or smoot
 controller laser and pull Right Trigger to switch Preset, `1×/2×/4×` MSAA, Render Scale, Turn/Move
 Mode, Comfort Vignette, Audio Mute, 3D Puzzle Hints, Live Telemetry `Stats`, Zone Jump across all 8
 rooms, or Reset Position), **Left X** toggles 3D diegetic Puzzle Hint markers on foot, either gloved
-hand grabs loose items directly within palm reach (`<= 0.34 m`), locks onto distant graspable items
-(`<= 5.5 m`) with Grip/Trigger and flicks the wrist back/up to launch them along a gravity parabola
+hand grabs loose items directly within palm reach (`<= 0.34 m`), locks onto nearby graspable items
+(`<= 2.15 m`, bounded by Slidepark's `2.20 m` eye-reach and line-of-sight puzzle envelope) with
+Grip/Trigger and flicks the wrist back/up to launch them along a gravity parabola
 into the waiting palm, physically locks onto rotary valve wheels/clamps/dials/taps and hinged
 levers/switches within reach to turn or pull them `1:1` (or pokes push-buttons with a fingertip),
 and unhooks the chest-holstered brass flashlight (pull trigger while holding the torch to switch its
