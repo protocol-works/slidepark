@@ -8,6 +8,8 @@
 //! Usage:
 //!   cargo run --manifest-path quest/Cargo.toml --example snap_grasps -- [OUT_DIR]
 
+mod pinky_sheet;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -153,6 +155,18 @@ fn main() -> BuildResult<()> {
         let hand_right = GlovedHandNodes::spawn(scene, "snap-hand-right", 1.0, glove_mats);
         let hand_left = GlovedHandNodes::spawn(scene, "snap-hand-left", -1.0, glove_mats);
         let torch = TorchNodes::spawn(scene, torch_mats);
+
+        if zone_idx == 0 {
+            pinky_sheet::render_pinky_curl_sheet(
+                &out_dir.join("pinky_curl.png"),
+                &mut headless,
+                &font,
+                scene,
+                (&hand_right, &hand_left),
+                (TILE_W, TILE_H),
+                zone_idx,
+            )?;
+        }
 
         // 1. In Observatory (`zone_idx == 0`), render `flashlight` (both right & left!) and `goggles`.
         if zone_idx == 0 {

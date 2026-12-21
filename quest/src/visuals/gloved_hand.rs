@@ -1,12 +1,12 @@
 //! Studio-grade articulated explorer leather-gloved VR hands modeled from real hand anatomy
 //! (`19 cm` metric scale) and the leather glove reference sheet.
 //!
-//! Optimized for mobile VR draw-call budgets (`10` nodes/hand, `20` total — down from `42`):
+//! Optimized for mobile VR draw-call budgets (`14` nodes/hand, `28` total — down from `42`):
 //! - All 4 burnished saddle-leather panels (dorsal knuckle guard, palm grip patch, thenar patch,
 //!   and wrap wrist strap) are merged into a single `guard_panels` draw call.
-//! - Middle, ring, and pinky fingers share 2 merged articulated groups (`grip_prox`, `grip_dist`)
-//!   driven smoothly by analog `squeeze` / `GraspPose`, while thumb (`2` nodes) and index (`2`
-//!   nodes) remain independently articulated for trigger & distance-grab pointing.
+//! - Each of the 5 digits (`thumb`, `index`, `middle`, `ring`, `pinky`) articulates independently
+//!   around its own exact anatomical MCP and PIP spherical joint centers so every finger stays
+//!   seamlessly connected to the palm and proximal phalanx at all curl angles (`0.0..=1.2`).
 //! - Every node sets `cast_shadow = false` and `reflect_in_mirrors = false`.
 
 mod profile;
@@ -55,7 +55,7 @@ pub struct GloveMaterials {
     pub brass: StandardMaterial,
 }
 
-/// Pre-spawned nodes for one articulated sculpted leather-gloved hand (`10` draw calls total).
+/// Pre-spawned nodes for one articulated sculpted leather-gloved hand (`14` draw calls total).
 pub struct GlovedHandNodes {
     palm: NodeId,
     lining: NodeId,
@@ -63,7 +63,9 @@ pub struct GlovedHandNodes {
     snap: NodeId,
     thumb: DigitNodes,
     index: DigitNodes,
-    grip_fingers: DigitNodes,
+    middle: DigitNodes,
+    ring: DigitNodes,
+    pinky: DigitNodes,
     side: f32,
 }
 
@@ -159,100 +161,70 @@ impl GlovedHandNodes {
             is_thumb: true,
         };
 
-        // 2. Independent index finger (proximal + smoothly pre-curved mid/distal loft).
-        let index = DigitNodes {
+        // 2. Four independently articulated fingers (`index`, `middle`, `ring`, `pinky`), each
+        // rotating around its own exact anatomical MCP knuckle and PIP hinge along the curved
+        // metacarpal arch so zero joint shear or ulnar detachment can occur at any curl angle.
+        let spawn_finger = |scene: &mut Scene,
+                            tag: &str,
+                            pivot: Vec3,
+                            (prox, mid, dist): (f32, f32, f32),
+                            (rx, ry): (f32, f32),
+                            splay_yaw: f32,
+                            base_pitch: f32| DigitNodes {
             proximal: add_hidden(
                 scene,
-                loft_phalanx(0.034, 0.0106, 0.0094, 0.0095, 0.0083, side, false),
-                mats.leather,
-                format!("{prefix}-index-prox"),
-            ),
-            distal: add_hidden(
-                scene,
-                loft_mid_distal(0.023, 0.020, 0.0094, 0.0082, 0.0070, 0.0058, side),
-                mats.leather,
-                format!("{prefix}-index-dist"),
-            ),
-            pivot: Vec3::new(-side * 0.025, 0.001, -0.045),
-            prox_len: 0.034,
-            splay_yaw: side * 0.07,
-            base_pitch: -0.04,
-            is_thumb: false,
-        };
-
-        // 3. Merged middle + ring + pinky grip group (2 draw calls instead of 9!).
-        let grip_pivot = Vec3::new(side * 0.011, 0.001, -0.042);
-        let grip_specs = [
-            // (knuckle_pos, prox, mid, dist, rx, ry, splay, pitch)
-            (
-                Vec3::new(-side * 0.005, 0.0035, -0.049),
-                0.038,
-                0.026,
-                0.021,
-                0.0108,
-                0.0096,
-                0.0,
-                -0.02,
-            ),
-            (
-                Vec3::new(side * 0.013, 0.0015, -0.042),
-                0.035,
-                0.024,
-                0.020,
-                0.0102,
-                0.0090,
-                -side * 0.05,
-                -0.04,
-            ),
-            (
-                Vec3::new(side * 0.027, -0.0025, -0.032),
-                0.027,
-                0.019,
-                0.017,
-                0.0090,
-                0.0080,
-                -side * 0.13,
-                -0.08,
-            ),
-        ];
-        let mut prox_parts = Vec::with_capacity(3);
-        let mut dist_parts = Vec::with_capacity(3);
-        let shared_prox_len = 0.034;
-        for (knuckle, prox, mid, dist, rx, ry, splay, pitch) in grip_specs {
-            let local_off = knuckle - grip_pivot;
-            let local_rot = Quat::from_rotation_y(splay) * Quat::from_rotation_x(pitch);
-            prox_parts.push((
                 loft_phalanx(prox, rx, ry, rx * 0.90, ry * 0.88, side, false),
-                local_off,
-                local_rot,
-            ));
-            // Position each distal segment relative to the shared PIP pivot.
-            let tip_off = local_off + local_rot * (Vec3::NEG_Z * prox) + Vec3::Z * shared_prox_len;
-            dist_parts.push((
-                loft_mid_distal(mid, dist, rx * 0.89, ry * 0.87, rx * 0.66, ry * 0.62, side),
-                tip_off,
-                local_rot,
-            ));
-        }
-        let grip_fingers = DigitNodes {
-            proximal: add_hidden(
-                scene,
-                merge_meshes(&prox_parts),
                 mats.leather,
-                format!("{prefix}-grip-prox"),
+                format!("{prefix}-{tag}-prox"),
             ),
             distal: add_hidden(
                 scene,
-                merge_meshes(&dist_parts),
+                loft_mid_distal(mid, dist, rx * 0.89, ry * 0.87, rx * 0.66, ry * 0.62, side),
                 mats.leather,
-                format!("{prefix}-grip-dist"),
+                format!("{prefix}-{tag}-dist"),
             ),
-            pivot: grip_pivot,
-            prox_len: shared_prox_len,
-            splay_yaw: 0.0,
-            base_pitch: -0.05,
+            pivot,
+            prox_len: prox,
+            splay_yaw,
+            base_pitch,
             is_thumb: false,
         };
+        let index = spawn_finger(
+            scene,
+            "index",
+            Vec3::new(-side * 0.0255, 0.0008, -0.0435),
+            (0.034, 0.023, 0.019),
+            (0.0105, 0.0094),
+            side * 0.06,
+            -0.04,
+        );
+        let middle = spawn_finger(
+            scene,
+            "middle",
+            Vec3::new(-side * 0.0065, 0.0024, -0.0475),
+            (0.037, 0.025, 0.020),
+            (0.0108, 0.0096),
+            0.0,
+            -0.03,
+        );
+        let ring = spawn_finger(
+            scene,
+            "ring",
+            Vec3::new(side * 0.0115, 0.0012, -0.0415),
+            (0.034, 0.023, 0.019),
+            (0.0102, 0.0090),
+            -side * 0.04,
+            -0.04,
+        );
+        let pinky = spawn_finger(
+            scene,
+            "pinky",
+            Vec3::new(side * 0.0262, -0.0010, -0.0295),
+            (0.027, 0.0185, 0.0165),
+            (0.0092, 0.0082),
+            -side * 0.09,
+            -0.06,
+        );
 
         Self {
             palm,
@@ -261,7 +233,9 @@ impl GlovedHandNodes {
             snap,
             thumb,
             index,
-            grip_fingers,
+            middle,
+            ring,
+            pinky,
             side,
         }
     }
@@ -334,10 +308,11 @@ impl GlovedHandNodes {
                 t.rotation = hand_rot;
             }
         }
-        let grip_avg = (fp.middle + fp.ring + fp.pinky) / 3.0;
         self.pose_digit(scene, hand_pos, hand_rot, &self.thumb, fp.thumb, fp.thumb_oppose);
         self.pose_digit(scene, hand_pos, hand_rot, &self.index, fp.index, 0.0);
-        self.pose_digit(scene, hand_pos, hand_rot, &self.grip_fingers, grip_avg, 0.0);
+        self.pose_digit(scene, hand_pos, hand_rot, &self.middle, fp.middle, 0.0);
+        self.pose_digit(scene, hand_pos, hand_rot, &self.ring, fp.ring, 0.0);
+        self.pose_digit(scene, hand_pos, hand_rot, &self.pinky, fp.pinky, 0.0);
     }
 
     fn pose_digit(
@@ -354,7 +329,10 @@ impl GlovedHandNodes {
                 * Quat::from_rotation_z(self.side * (0.42 + thumb_oppose * 0.48))
                 * Quat::from_rotation_x(d.base_pitch - curl * 0.50)
         } else {
-            Quat::from_rotation_y(d.splay_yaw) * Quat::from_rotation_x(d.base_pitch - curl * 0.68)
+            // Natural metacarpal adduction: outer fingers converge gently inward as the fist closes.
+            let adduction = 1.0 - curl.clamp(0.0, 1.15) * 0.72;
+            Quat::from_rotation_y(d.splay_yaw * adduction)
+                * Quat::from_rotation_x(d.base_pitch - curl * 0.68)
         };
         let prox_rot = (hand_rot * base_rot).normalize();
         let prox_pos = hand_pos + hand_rot * d.pivot;
@@ -381,8 +359,12 @@ impl GlovedHandNodes {
             self.thumb.distal,
             self.index.proximal,
             self.index.distal,
-            self.grip_fingers.proximal,
-            self.grip_fingers.distal,
+            self.middle.proximal,
+            self.middle.distal,
+            self.ring.proximal,
+            self.ring.distal,
+            self.pinky.proximal,
+            self.pinky.distal,
         ] {
             scene.set_visible(node, visible);
         }

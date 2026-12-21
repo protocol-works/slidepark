@@ -352,9 +352,9 @@ pub fn loft_phalanx(
     let tip_cap = if is_fingertip {
         rx_tip * 1.05
     } else {
-        rx_tip * 0.72
+        rx_tip * 0.96
     };
-    let base_cap = rx_base * 0.80;
+    let base_cap = rx_base * 1.06;
     let ring = |z: f32, rx: f32, ry: f32, bump: f32, flat: f32| RingSpec {
         z,
         center: Vec2::new(0.0, bump * 0.35),

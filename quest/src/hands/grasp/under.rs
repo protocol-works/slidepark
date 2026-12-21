@@ -12,18 +12,16 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
-use super::{FingerPose, GraspPose};
+use super::{FingerPose, GraspPose, align_axes};
 
 /// Look up a bespoke right-hand [`GraspPose`] for shared park props and second-lap room items.
 pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
     let upright = Quat::from_rotation_z(FRAC_PI_2);
     let upright_plus_z_fwd = (upright * Quat::from_rotation_y(PI)).normalize();
     let upright_plus_x_fwd = (upright * Quat::from_rotation_y(FRAC_PI_2)).normalize();
-    let upright_neg_x_fwd = (upright * Quat::from_rotation_y(-FRAC_PI_2)).normalize();
 
     let pose = match item_name {
         // --- Shared park props (`src/interact/things.rs`) -------------------------------------
-        // 40 cm inflatable beach ball (`r = 0.20 m`): wide open-finger spherical palm cradle.
         "beach ball" => GraspPose {
             item_pos: Vec3::new(-0.015, -0.218, -0.052),
             item_rot: upright,
@@ -31,46 +29,45 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
             hand_offset_rot: Quat::from_rotation_z(-0.20),
             fingers: FingerPose {
                 thumb: 0.22,
-                index: 0.26,
+                index: 0.25,
                 middle: 0.28,
                 ring: 0.30,
-                pinky: 0.28,
+                pinky: 0.32,
                 thumb_oppose: 0.34,
             },
         },
-        // 90 cm inflatable swimming ring (`r = 0.34 m`, tube `r = 0.115 m` in XZ):
-        // gripped tangentially around one side of the tube, tilted upright beside/ahead of the hand.
+        // 90 cm swimming ring (`r = 0.34 m`, tube `r = 0.115 m` in XZ): top-rim carry hanging below fist.
         "rubber ring" => GraspPose {
-            item_pos: Vec3::new(0.285, -0.118, -0.150),
-            item_rot: Quat::from_rotation_z(0.18),
+            item_pos: Vec3::new(0.326, -0.116, -0.052),
+            item_rot: (Quat::from_rotation_y(-0.20) * Quat::from_rotation_x(FRAC_PI_2))
+                .normalize(),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.16),
+            hand_offset_rot: Quat::from_rotation_z(0.12),
             fingers: FingerPose {
                 thumb: 0.30,
-                index: 0.34,
+                index: 0.33,
                 middle: 0.36,
                 ring: 0.38,
-                pinky: 0.36,
+                pinky: 0.40,
                 thumb_oppose: 0.40,
             },
         },
-        // Cork-and-canvas lifebuoy (`r = 0.28 m`, tube `r = 0.062 m` in XZ):
-        // firm grip around the canvas tube rim, hanging naturally down/forward.
+        // Cork-and-canvas lifebuoy (`r = 0.28 m`, tube `r = 0.062 m` in XZ): top-rim carry hanging below fist.
         "lifebuoy" => GraspPose {
-            item_pos: Vec3::new(0.248, -0.076, -0.125),
-            item_rot: Quat::from_rotation_z(0.16),
+            item_pos: Vec3::new(0.272, -0.072, -0.050),
+            item_rot: (Quat::from_rotation_y(-0.18) * Quat::from_rotation_x(FRAC_PI_2))
+                .normalize(),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.14),
+            hand_offset_rot: Quat::from_rotation_z(0.12),
             fingers: FingerPose {
-                thumb: 0.42,
-                index: 0.50,
-                middle: 0.52,
-                ring: 0.54,
-                pinky: 0.52,
-                thumb_oppose: 0.50,
+                thumb: 0.44,
+                index: 0.52,
+                middle: 0.55,
+                ring: 0.58,
+                pinky: 0.60,
+                thumb_oppose: 0.52,
             },
         },
-        // Rubber duck (`scale = 1.5..1.6`, `+Y` head, `+Z` orange beak): seated upright on palm, beak ahead.
         "rubber duck" => GraspPose {
             item_pos: Vec3::new(0.008, -0.066, -0.048),
             item_rot: upright_plus_z_fwd,
@@ -78,15 +75,13 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
             hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
                 thumb: 0.44,
-                index: 0.48,
-                middle: 0.52,
-                ring: 0.54,
-                pinky: 0.52,
+                index: 0.46,
+                middle: 0.50,
+                ring: 0.53,
+                pinky: 0.55,
                 thumb_oppose: 0.50,
             },
         },
-        // Galvanised bucket (`r_top = 0.141 m`, `y = -0.13..+0.13 m`, open mouth with resting bail):
-        // pinched over the top galvanised steel rim so thumb hooks inside the lip and fingers wrap outside.
         "bucket" => GraspPose {
             item_pos: Vec3::new(0.118, -0.168, -0.046),
             item_rot: upright,
@@ -94,31 +89,28 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
             hand_offset_rot: Quat::from_rotation_z(-0.10),
             fingers: FingerPose {
                 thumb: 0.52,
-                index: 0.68,
-                middle: 0.72,
+                index: 0.66,
+                middle: 0.70,
                 ring: 0.74,
-                pinky: 0.72,
+                pinky: 0.76,
                 thumb_oppose: 0.60,
             },
         },
-        // Foam kickboard (`0.29 X × 0.034 Y × 0.44 Z`, rounded nose at `-Z`):
-        // pinched across its 3.4 cm thickness (`Y` along glove `Y`) along the `+X` rail, extending forward.
+        // Foam kickboard (`0.29 X × 0.034 Y × 0.44 Z`): angled ~20° forward along forearm.
         "kickboard" => GraspPose {
-            item_pos: Vec3::new(-0.132, -0.033, -0.145),
-            item_rot: Quat::from_rotation_z(-0.06),
+            item_pos: Vec3::new(-0.118, -0.033, -0.155),
+            item_rot: (Quat::from_rotation_y(0.34) * Quat::from_rotation_z(-0.08)).normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(-0.10),
             fingers: FingerPose {
                 thumb: 0.36,
-                index: 0.34,
-                middle: 0.36,
-                ring: 0.38,
-                pinky: 0.36,
+                index: 0.33,
+                middle: 0.35,
+                ring: 0.37,
+                pinky: 0.39,
                 thumb_oppose: 0.44,
             },
         },
-        // Tubular stacking chair (`0.48 X × 0.80 Y × 0.54 Z`, top backrest at `y = +0.40, z = -0.24`):
-        // gripped squarely on the top backrest rail inside the curled fingers so the chair hangs below.
         "chair" => GraspPose {
             item_pos: Vec3::new(0.375, -0.030, -0.285),
             item_rot: upright_plus_z_fwd,
@@ -126,25 +118,25 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
             hand_offset_rot: Quat::from_rotation_z(0.14),
             fingers: FingerPose {
                 thumb: 0.58,
-                index: 0.84,
-                middle: 0.88,
+                index: 0.82,
+                middle: 0.86,
                 ring: 0.90,
-                pinky: 0.88,
+                pinky: 0.92,
                 thumb_oppose: 0.64,
             },
         },
-        // Green glass pop bottle (`r = 0.035 m`, `y = -0.12..+0.12 m`): upright cylinder wrap.
+        // Green glass pop bottle (`r = 0.035 m`, tapering shoulder/neck): higher shoulder grip + ~16° tilt.
         "bottle" => GraspPose {
-            item_pos: Vec3::new(0.015, -0.050, -0.044),
-            item_rot: upright,
+            item_pos: Vec3::new(-0.016, -0.044, -0.046),
+            item_rot: (Quat::from_rotation_y(-0.28) * upright).normalize(),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.08),
+            hand_offset_rot: Quat::from_rotation_y(-0.12),
             fingers: FingerPose {
-                thumb: 0.56,
-                index: 0.72,
-                middle: 0.76,
-                ring: 0.78,
-                pinky: 0.78,
+                thumb: 0.54,
+                index: 0.78,
+                middle: 0.74,
+                ring: 0.70,
+                pinky: 0.68,
                 thumb_oppose: 0.62,
             },
         },
@@ -200,105 +192,103 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
                 thumb_oppose: 0.34,
             },
         },
-        // Empty paint tin (`r = 0.0885 m`, `y = -0.097..+0.097 m`): tangential wide cylinder wrap upright.
+        // Empty paint tin (`r = 0.0885 m`, `y = -0.097..+0.097 m`): thumb-web under top rolled lip.
         "paint tin" => GraspPose {
-            item_pos: Vec3::new(0.005, -0.104, -0.046),
+            item_pos: Vec3::new(-0.038, -0.102, -0.048),
             item_rot: upright_plus_z_fwd,
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.08),
+            hand_offset_rot: Quat::from_rotation_z(0.12),
             fingers: FingerPose {
                 thumb: 0.36,
-                index: 0.40,
-                middle: 0.42,
+                index: 0.38,
+                middle: 0.41,
                 ring: 0.44,
-                pinky: 0.42,
-                thumb_oppose: 0.44,
+                pinky: 0.46,
+                thumb_oppose: 0.46,
             },
         },
-        // Claw hammer (wooden shaft along `Y` `-0.165..+0.155 m`, steel face `+X`, claw `-X` at `+Y`):
-        // gripped squarely inside the finger tunnel (`z = -0.046`) around the lower wooden shaft.
+        // Claw hammer: hickory shaft pitched ~24° forward toward `-Z` with graduated carpenter grip.
         "hammer" => GraspPose {
-            item_pos: Vec3::new(-0.065, -0.029, -0.046),
-            item_rot: upright_plus_x_fwd,
+            item_pos: Vec3::new(-0.058, -0.029, -0.058),
+            item_rot: (Quat::from_rotation_y(-0.42) * upright_plus_x_fwd).normalize(),
             hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.08),
-            fingers: FingerPose {
-                thumb: 0.66,
-                index: 0.94,
-                middle: 1.02,
-                ring: 1.06,
-                pinky: 1.10,
-                thumb_oppose: 0.74,
-            },
-        },
-        // Bricklayer's trowel (wooden handle `y = +0.066..+0.186` at `z = +0.046`, pointed blade `y = -0.175`):
-        // wooden handle seated along the finger tunnel (`z = -0.046`) with crank rising up and steel blade
-        // pointing straight forward (`-Z`).
-        "trowel" => GraspPose {
-            item_pos: Vec3::new(0.046, -0.029, -0.171),
-            item_rot: (Quat::from_rotation_z(-FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2))
-                .normalize(),
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.06),
-            fingers: FingerPose {
-                thumb: 0.64,
-                index: 0.92,
-                middle: 0.98,
-                ring: 1.02,
-                pinky: 1.06,
-                thumb_oppose: 0.72,
-            },
-        },
-        // Jack plane (sole at `y = -0.0365`, nose `+X`, rear wooden tote handle `y = -0.033..+0.061`
-        // at `x ≈ -0.094`): raised `-0.012 X` so the rear wooden tote horn fills the finger tunnel.
-        "plane" => GraspPose {
-            item_pos: Vec3::new(-0.012, -0.030, -0.136),
-            item_rot: upright_plus_x_fwd,
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.08),
-            fingers: FingerPose {
-                thumb: 0.62,
-                index: 0.88,
-                middle: 0.94,
-                ring: 0.98,
-                pinky: 1.02,
-                thumb_oppose: 0.70,
-            },
-        },
-        // Wide paint brush (wooden handle `y = +0.005..+0.170`, orange bristles `y = -0.028..-0.094`):
-        // gripped around the wooden handle (`y ≈ +0.095 -> z = -0.047`) with bristles pointing forward (`-Z`).
-        "brush" => GraspPose {
-            item_pos: Vec3::new(0.0, -0.028, -0.142),
-            item_rot: (Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2))
-                .normalize(),
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.06),
-            fingers: FingerPose {
-                thumb: 0.62,
-                index: 0.88,
-                middle: 0.94,
-                ring: 0.98,
-                pinky: 1.02,
-                thumb_oppose: 0.70,
-            },
-        },
-        // 60 cm spirit level (`0.60 X × 0.056 Y × 0.028 Z`): gripped across the rail so vials face eye.
-        "level" => GraspPose {
-            item_pos: Vec3::new(-0.010, -0.036, -0.048),
-            item_rot: Quat::from_rotation_z(0.12),
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.12),
+            hand_offset_rot: Quat::from_rotation_y(-0.20),
             fingers: FingerPose {
                 thumb: 0.54,
-                index: 0.74,
-                middle: 0.78,
+                index: 0.90,
+                middle: 0.98,
+                ring: 1.04,
+                pinky: 1.10,
+                thumb_oppose: 0.68,
+            },
+        },
+        // Bricklayer's trowel: diagonal palm-crease handle grip, thumb toward ferrule, blade ahead.
+        "trowel" => GraspPose {
+            item_pos: Vec3::new(0.046, -0.030, -0.171),
+            item_rot: (Quat::from_rotation_y(-0.18)
+                * Quat::from_rotation_z(-FRAC_PI_2)
+                * Quat::from_rotation_x(FRAC_PI_2))
+            .normalize(),
+            hand_offset_pos: Vec3::ZERO,
+            hand_offset_rot: Quat::from_rotation_y(-0.20),
+            fingers: FingerPose {
+                thumb: 0.52,
+                index: 0.90,
+                middle: 0.96,
+                ring: 1.02,
+                pinky: 1.08,
+                thumb_oppose: 0.68,
+            },
+        },
+        // Jack plane: pitched ~14° forward/down (`+0.20 Y`) so rear sole heel clears wrist while
+        // all 4 fingers wrap snugly through the rear wooden tote horn.
+        "plane" => GraspPose {
+            item_pos: Vec3::new(-0.006, -0.030, -0.132),
+            item_rot: (Quat::from_rotation_y(0.18) * upright_plus_x_fwd).normalize(),
+            hand_offset_pos: Vec3::ZERO,
+            hand_offset_rot: Quat::from_rotation_y(-0.14),
+            fingers: FingerPose {
+                thumb: 0.58,
+                index: 0.90,
+                middle: 0.96,
+                ring: 1.00,
+                pinky: 1.05,
+                thumb_oppose: 0.70,
+            },
+        },
+        // Wide paint brush: diagonal sabre handle wrap with thumb toward ferrule and bristles ahead.
+        "brush" => GraspPose {
+            item_pos: Vec3::new(-0.006, -0.029, -0.140),
+            item_rot: (Quat::from_rotation_y(-0.22)
+                * Quat::from_rotation_z(FRAC_PI_2)
+                * Quat::from_rotation_x(FRAC_PI_2))
+            .normalize(),
+            hand_offset_pos: Vec3::ZERO,
+            hand_offset_rot: Quat::from_rotation_y(-0.22),
+            fingers: FingerPose {
+                thumb: 0.52,
+                index: 0.86,
+                middle: 0.92,
+                ring: 0.98,
+                pinky: 1.04,
+                thumb_oppose: 0.68,
+            },
+        },
+        // 60 cm spirit level: tilted ~38° forward-diagonal with vials readable toward eyes.
+        "level" => GraspPose {
+            item_pos: Vec3::new(-0.016, -0.036, -0.054),
+            item_rot: (Quat::from_rotation_y(-0.62) * Quat::from_rotation_x(0.34)).normalize(),
+            hand_offset_pos: Vec3::ZERO,
+            hand_offset_rot: Quat::from_rotation_y(-0.20),
+            fingers: FingerPose {
+                thumb: 0.52,
+                index: 0.72,
+                middle: 0.76,
                 ring: 0.80,
-                pinky: 0.78,
+                pinky: 0.82,
                 thumb_oppose: 0.62,
             },
         },
-        // Builder's hard hat / 1988 sun hat (`half = (0.115, 0.074, 0.145)`): pinched cleanly on the
-        // `-X` side brim with dome out on the `-Y` palm side so nothing touches the back of the hand.
         "hard hat" => GraspPose {
             item_pos: Vec3::new(-0.036, -0.148, -0.058),
             item_rot: upright_plus_z_fwd,
@@ -306,63 +296,59 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
             hand_offset_rot: Quat::from_rotation_z(-0.12),
             fingers: FingerPose {
                 thumb: 0.44,
-                index: 0.54,
-                middle: 0.56,
-                ring: 0.58,
-                pinky: 0.56,
+                index: 0.50,
+                middle: 0.54,
+                ring: 0.57,
+                pinky: 0.59,
                 thumb_oppose: 0.52,
             },
         },
-        // Moulded whale packing block (`0.62 X × 0.30 Y × 0.42 Z`): pinched over the `-X` side wall rim.
+        // Moulded whale packing block: angled ~26° forward-diagonal on side wall rim.
         "foam block" => GraspPose {
-            item_pos: Vec3::new(0.115, -0.315, -0.160),
-            item_rot: upright_plus_z_fwd,
+            item_pos: Vec3::new(0.105, -0.312, -0.170),
+            item_rot: (Quat::from_rotation_y(0.44) * upright_plus_z_fwd).normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(-0.14),
             fingers: FingerPose {
                 thumb: 0.42,
-                index: 0.52,
-                middle: 0.54,
+                index: 0.50,
+                middle: 0.53,
                 ring: 0.56,
-                pinky: 0.54,
+                pinky: 0.58,
                 thumb_oppose: 0.50,
             },
         },
-        // Sawn scaffold-board offcut (`X` length, `0.038 Y × 0.225 Z`): pinched across its 3.8 cm
-        // thickness (`Y` along glove `Y`) on its lower rail extending forward.
+        // Sawn scaffold-board offcut: pinched across 3.8 cm thickness angled ~26° forward-diagonal.
         "offcut" => GraspPose {
-            item_pos: Vec3::new(-0.085, -0.035, -0.170),
-            item_rot: Quat::from_rotation_y(FRAC_PI_2),
+            item_pos: Vec3::new(-0.078, -0.035, -0.174),
+            item_rot: (Quat::from_rotation_y(1.14) * Quat::from_rotation_z(-0.06)).normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(-0.10),
             fingers: FingerPose {
                 thumb: 0.36,
-                index: 0.34,
-                middle: 0.36,
-                ring: 0.38,
-                pinky: 0.36,
+                index: 0.33,
+                middle: 0.35,
+                ring: 0.37,
+                pinky: 0.39,
                 thumb_oppose: 0.44,
             },
         },
-        // Traffic cone (`y = -0.226..+0.238 m`, upper white sleeve `r ≈ 0.054 m` at `y = +0.135`):
-        // gripped upright around the narrow upper reflective band.
         "cone" => GraspPose {
-            item_pos: Vec3::new(0.135, -0.070, -0.046),
+            item_pos: Vec3::new(0.135, -0.068, -0.046),
             item_rot: upright,
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
                 thumb: 0.48,
-                index: 0.54,
-                middle: 0.58,
-                ring: 0.60,
-                pinky: 0.58,
+                index: 0.60,
+                middle: 0.57,
+                ring: 0.54,
+                pinky: 0.51,
                 thumb_oppose: 0.56,
             },
         },
 
         // --- Cistern (`src/zones/cistern/`) ---------------------------------------------------
-        // Cast-iron weight (`r = 0.076 m`, iron ring at `y = +0.078`): gripped squarely by top iron ring.
         "iron weight" => GraspPose {
             item_pos: Vec3::new(0.082, -0.030, -0.046),
             item_rot: upright,
@@ -370,175 +356,188 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
             hand_offset_rot: Quat::from_rotation_z(0.14),
             fingers: FingerPose {
                 thumb: 0.64,
-                index: 0.92,
-                middle: 0.96,
-                ring: 0.98,
-                pinky: 0.96,
+                index: 0.90,
+                middle: 0.94,
+                ring: 0.97,
+                pinky: 0.99,
                 thumb_oppose: 0.72,
             },
         },
-        // Clay or rubber brick (`0.215 X × 0.070 Y × 0.105 Z`): pinched cleanly across its 7 cm `Y`
-        // thickness with length extending forward.
-        "brick" | "diving brick" => GraspPose {
-            item_pos: Vec3::new(0.005, -0.050, -0.078),
-            item_rot: Quat::from_rotation_y(FRAC_PI_2),
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.08),
-            fingers: FingerPose {
-                thumb: 0.38,
-                index: 0.46,
-                middle: 0.48,
-                ring: 0.50,
-                pinky: 0.48,
-                thumb_oppose: 0.48,
-            },
-        },
-        // Six cork net floats threaded on stiff cord (`0.52 X × 0.104 Y × 0.22 Z`): gripped at middle cork.
+        // Clay / rubber brick (`0.215 X × 0.068 Y × 0.102 Z`): mason's span grip across the 6.8 cm
+        // broad-to-broad faces (`brick Y` along `glove Y`, palm bridging the narrow `-Z` edge face,
+        // thumb flat on one broad face, 4 fingers hooked across the opposite frog face).
+        "brick" | "diving brick" => {
+            let bx = Vec3::new(-0.32, 0.02, -0.947).normalize();
+            let by = Vec3::new(0.02, -0.999, -0.02).normalize();
+            let bz = bx.cross(by).normalize();
+            let by = bz.cross(bx).normalize();
+            let item_rot = Quat::from_mat3(&relic::glam::Mat3::from_cols(bx, by, bz)).normalize();
+            GraspPose {
+                item_pos: Vec3::new(0.034, -0.048, -0.072),
+                item_rot,
+                hand_offset_pos: Vec3::ZERO,
+                hand_offset_rot: Quat::from_rotation_y(-0.16),
+                fingers: FingerPose {
+                    thumb: 0.36,
+                    index: 0.42,
+                    middle: 0.45,
+                    ring: 0.47,
+                    pinky: 0.49,
+                    thumb_oppose: 0.46,
+                },
+            }
+        }
         "net floats" => GraspPose {
             item_pos: Vec3::new(0.040, -0.056, -0.048),
-            item_rot: upright,
+            item_rot: (Quat::from_rotation_y(-0.24) * upright).normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_x(0.08),
             fingers: FingerPose {
                 thumb: 0.48,
-                index: 0.58,
-                middle: 0.62,
-                ring: 0.64,
-                pinky: 0.62,
+                index: 0.56,
+                middle: 0.60,
+                ring: 0.63,
+                pinky: 0.65,
                 thumb_oppose: 0.56,
             },
         },
-        // Whittled wooden decoy drake (`0.36 X × 0.20 Y`, wide `±0.075 Z`, head `+Y`, bill `-X`):
-        // seated flush against the leather palm along its full carved side with bill forward (`-Z`).
-        "decoy" => GraspPose {
-            item_pos: Vec3::new(-0.025, -0.064, -0.042),
-            item_rot: upright_neg_x_fwd,
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_z(-0.14),
-            fingers: FingerPose {
-                thumb: 0.36,
-                index: 0.40,
-                middle: 0.42,
-                ring: 0.44,
-                pinky: 0.42,
-                thumb_oppose: 0.44,
-            },
-        },
-        // Made-up coil of rope (`r ≈ 0.145 m` in XZ, bundle `r ≈ 0.035 m`): rotated upright into
-        // `XY` so the top rope bundle sits inside the finger tunnel while the open coil hangs below!
+        // Whittled decoy drake (`bill` at `-X`, green head at `+Y`, flat belly at `-Y`):
+        // `local +X` mapped to `+Z` so `-X` yellow bill aims straight forward (`-Z`) and `+Y` head
+        // stands upright (`-X`), cradled snugly under its carved wooden side/belly!
+        "decoy" => {
+            let item_rot = align_axes(
+                Vec3::new(0.18, 0.04, 0.983),
+                Vec3::new(-0.94, -0.28, 0.18),
+            );
+            GraspPose {
+                item_pos: Vec3::new(0.032, -0.070, -0.052),
+                item_rot,
+                hand_offset_pos: Vec3::ZERO,
+                hand_offset_rot: Quat::from_rotation_z(-0.14),
+                fingers: FingerPose {
+                    thumb: 0.38,
+                    index: 0.42,
+                    middle: 0.45,
+                    ring: 0.48,
+                    pinky: 0.50,
+                    thumb_oppose: 0.46,
+                },
+            }
+        }
         "coil of rope" => GraspPose {
             item_pos: Vec3::new(0.145, -0.042, -0.048),
-            item_rot: Quat::from_rotation_x(FRAC_PI_2),
+            item_rot: (Quat::from_rotation_y(-0.18) * Quat::from_rotation_x(FRAC_PI_2))
+                .normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(0.12),
             fingers: FingerPose {
                 thumb: 0.50,
-                index: 0.58,
-                middle: 0.62,
-                ring: 0.64,
-                pinky: 0.62,
+                index: 0.56,
+                middle: 0.60,
+                ring: 0.63,
+                pinky: 0.65,
                 thumb_oppose: 0.56,
             },
         },
-        // Burning storm lantern (`half = (0.10, 0.15, 0.085)`, brass vent neck under top cap at `+Y`):
-        // gripped around the narrow upper vent neck/cap so the lit globe hangs upright below the fist.
+        // Hurricane storm lantern: gripped cleanly around the vertical middle section of the cool
+        // `+X` brass side-guard handle tube (`x = +0.094, y = +0.015`) clear of the hot glass/cap.
         "lantern" => GraspPose {
-            item_pos: Vec3::new(0.156, -0.038, -0.046),
-            item_rot: upright_plus_z_fwd,
+            item_pos: Vec3::new(0.016, -0.029, -0.138),
+            item_rot: upright_plus_x_fwd,
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(0.12),
             fingers: FingerPose {
-                thumb: 0.58,
-                index: 0.76,
-                middle: 0.80,
-                ring: 0.82,
-                pinky: 0.80,
-                thumb_oppose: 0.64,
+                thumb: 0.60,
+                index: 0.94,
+                middle: 0.98,
+                ring: 1.02,
+                pinky: 1.06,
+                thumb_oppose: 0.72,
             },
         },
 
         // --- Deep End (`src/zones/deep_end/`) -------------------------------------------------
-        // Figure-8 foam pull buoy (`0.12 X × 0.096 Y × 0.23 Z`): gripped across narrow `Y` thickness
-        // (`±0.048 m`) on one rounded lobe so neither thumb nor fingers pierce the concave waist!
         "pull buoy" => GraspPose {
             item_pos: Vec3::new(0.015, -0.064, -0.056),
-            item_rot: Quat::IDENTITY,
+            item_rot: Quat::from_rotation_y(-0.18),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(-0.12),
             fingers: FingerPose {
                 thumb: 0.36,
-                index: 0.42,
-                middle: 0.44,
+                index: 0.40,
+                middle: 0.43,
                 ring: 0.46,
-                pinky: 0.44,
+                pinky: 0.48,
                 thumb_oppose: 0.44,
             },
         },
-        // Rescue torpedo buoy (`r_shell = 0.080`, 3 white grab handles at `r = 0.110`, `z = -0.10..+0.10`):
-        // oriented `rot_y(90°) * rot_z(60°)` so the `k = 0` white grab handle runs directly across all
-        // 4 curled fingers (`glove X`) at `y = -0.028` with a clean `3 cm` gap above the red shell!
         "torpedo buoy" => GraspPose {
-            item_pos: Vec3::new(0.0, -0.138, -0.048),
-            item_rot: (Quat::from_rotation_y(-FRAC_PI_2) * Quat::from_rotation_z(PI / 3.0))
+            item_pos: Vec3::new(0.0, -0.138, -0.046),
+            item_rot: (Quat::from_rotation_y(-FRAC_PI_2 + 0.18) * Quat::from_rotation_z(PI / 3.0))
                 .normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(0.16),
             fingers: FingerPose {
-                thumb: 0.64,
-                index: 0.90,
-                middle: 0.94,
-                ring: 0.96,
-                pinky: 0.94,
+                thumb: 0.62,
+                index: 0.88,
+                middle: 0.92,
+                ring: 0.95,
+                pinky: 0.98,
                 thumb_oppose: 0.70,
             },
         },
-        // Rubber swim flipper (`0.184 X × 0.064 Y × 0.50 Z`): pinched on the moulded `+X` foot-pocket
-        // side wall with the fin blade extending sleekly forward (`-Z`).
+        // Rubber swim flipper (`heel` at `-Z`, blue blade at `+Z`): gripped by dark rubber heel pocket, blade ahead.
         "flipper" => GraspPose {
-            item_pos: Vec3::new(-0.040, -0.030, -0.085),
-            item_rot: Quat::from_rotation_z(-0.08),
+            item_pos: Vec3::new(-0.044, -0.036, -0.210),
+            item_rot: (Quat::from_rotation_y(PI - 0.22) * Quat::from_rotation_x(0.14))
+                .normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(-0.10),
             fingers: FingerPose {
-                thumb: 0.36,
-                index: 0.34,
-                middle: 0.36,
-                ring: 0.38,
-                pinky: 0.36,
-                thumb_oppose: 0.44,
+                thumb: 0.42,
+                index: 0.44,
+                middle: 0.47,
+                ring: 0.50,
+                pinky: 0.52,
+                thumb_oppose: 0.50,
             },
         },
-        // Weighted dive ring (`r = 0.074 m`, `0.010 m` tube in XZ): `+X` rim seated inside finger tunnel.
         "dive ring" => GraspPose {
-            item_pos: Vec3::new(-0.074, -0.029, -0.048),
-            item_rot: Quat::from_rotation_x(FRAC_PI_2),
+            item_pos: Vec3::new(-0.070, -0.029, -0.056),
+            item_rot: (Quat::from_rotation_y(-0.34) * Quat::from_rotation_x(FRAC_PI_2))
+                .normalize(),
             hand_offset_pos: Vec3::ZERO,
             hand_offset_rot: Quat::from_rotation_z(0.12),
             fingers: FingerPose {
-                thumb: 0.68,
-                index: 0.94,
-                middle: 0.98,
-                ring: 1.00,
-                pinky: 0.98,
+                thumb: 0.66,
+                index: 0.90,
+                middle: 0.94,
+                ring: 0.98,
+                pinky: 1.00,
                 thumb_oppose: 0.74,
             },
         },
-        // Weighted dive stick (`r = 0.011 m`, `0.20 m` along `X`): baton fist wrap across all 4 fingers!
-        "dive stick" => GraspPose {
-            item_pos: Vec3::new(-0.005, -0.028, -0.048),
-            item_rot: Quat::IDENTITY,
-            hand_offset_pos: Vec3::ZERO,
-            hand_offset_rot: Quat::from_rotation_x(0.06),
-            fingers: FingerPose {
-                thumb: 0.70,
-                index: 0.98,
-                middle: 1.06,
-                ring: 1.10,
-                pinky: 1.14,
-                thumb_oppose: 0.78,
-            },
-        },
-        // Water polo ball (`r = 0.109 m`) and red rubber playball (`r = 0.115 m`): one-hand palming grip.
+        // Weighted dive stick (`r = 0.011 m`): snug ~36° diagonal forward sabre baton grip.
+        "dive stick" => {
+            let item_rot = align_axes(
+                Vec3::new(-0.68, 0.06, -0.731),
+                Vec3::new(-0.30, 0.93, 0.20),
+            );
+            GraspPose {
+                item_pos: Vec3::new(-0.006, -0.025, -0.038),
+                item_rot,
+                hand_offset_pos: Vec3::ZERO,
+                hand_offset_rot: Quat::from_rotation_y(-0.34),
+                fingers: FingerPose {
+                    thumb: 0.68,
+                    index: 1.04,
+                    middle: 1.10,
+                    ring: 1.14,
+                    pinky: 1.18,
+                    thumb_oppose: 0.80,
+                },
+            }
+        }
         "water polo ball" | "playball" => GraspPose {
             item_pos: Vec3::new(-0.010, -0.130, -0.048),
             item_rot: upright,
@@ -546,26 +545,24 @@ pub(super) fn grasp_pose_under(item_name: &str) -> Option<GraspPose> {
             hand_offset_rot: Quat::from_rotation_z(-0.18),
             fingers: FingerPose {
                 thumb: 0.30,
-                index: 0.34,
-                middle: 0.36,
-                ring: 0.38,
-                pinky: 0.36,
+                index: 0.32,
+                middle: 0.35,
+                ring: 0.37,
+                pinky: 0.39,
                 thumb_oppose: 0.40,
             },
         },
-        // 5-spoke red sluice wheel (`r ≈ 0.14 m` in XY, spindle hole along `Z`):
-        // upright rim grip seated squarely inside the finger tunnel (`z = -0.048`).
         "wheel of the sluice" => GraspPose {
-            item_pos: Vec3::new(-0.140, -0.030, -0.048),
-            item_rot: Quat::IDENTITY,
+            item_pos: Vec3::new(-0.140, -0.030, -0.046),
+            item_rot: Quat::from_rotation_y(-0.16),
             hand_offset_pos: Vec3::new(0.0, 0.0, -0.008),
             hand_offset_rot: Quat::from_rotation_z(0.14),
             fingers: FingerPose {
-                thumb: 0.66,
-                index: 0.92,
-                middle: 0.96,
-                ring: 0.98,
-                pinky: 0.96,
+                thumb: 0.64,
+                index: 0.90,
+                middle: 0.94,
+                ring: 0.97,
+                pinky: 0.98,
                 thumb_oppose: 0.74,
             },
         },
