@@ -123,7 +123,7 @@ pub(super) fn try_finish_loading(
 
 fn enter_playing(
     world: World,
-    streamer: Option<ZoneStreamer>,
+    mut streamer: Option<ZoneStreamer>,
     audio: Option<Box<Audio>>,
     files: &Files,
     settings: &Settings,
@@ -156,6 +156,51 @@ fn enter_playing(
                 &view,
                 settings.vr.multiview,
             );
+        }
+        // Every other resident scene of the streaming window goes up now, while the CPU is
+        // still boosted, rather than during the first seconds of play.
+        if let Some(streamer) = streamer.as_mut() {
+            let parts = game
+                .world
+                .zones
+                .iter()
+                .enumerate()
+                .filter(|(_, z)| z.is_some())
+                .map(|(i, _)| Part::Zone(i))
+                .chain(
+                    game.world
+                        .links
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, l)| l.is_some())
+                        .map(|(i, _)| Part::Link(i)),
+                )
+                .collect::<Vec<_>>();
+            for part in parts {
+                let target = match part {
+                    Part::Zone(z) => game
+                        .world
+                        .zone(z)
+                        .map(|l| (&l.zone.scene, l.zone.post.exposure)),
+                    Part::Link(l) => game
+                        .world
+                        .link(l)
+                        .map(|l| (&l.link.scene, l.link.post.exposure)),
+                };
+                if let Some((scene, exposure)) = target
+                    && painter.warm_scene_raw(
+                        xr.device(),
+                        xr.queue(),
+                        mv_formats,
+                        scene,
+                        exposure,
+                        settings.vr.multiview,
+                        WarmBudget::unlimited(),
+                    )
+                {
+                    streamer.mark_gpu_warmed(part, 0);
+                }
+            }
         }
     }
     xr.set_domain_performance_levels(XrPerformanceLevel::SustainedHigh, XrPerformanceLevel::Boost);

@@ -91,7 +91,9 @@ impl VrConfig {
             let Some(m) = scene.material_mut(node) else {
                 continue;
             };
-            if self.msaa_samples <= 1 && m.alpha_to_coverage {
+            // Alpha-to-coverage disables Adreno LRZ / Early-Z on dense cutout foliage, so it stays
+            // off unless MSAA is on and foliage is rich enough to cast shadows (Fidelity).
+            if (self.msaa_samples <= 1 || !self.foliage_shadows) && m.alpha_to_coverage {
                 m.alpha_to_coverage = false;
             }
             if !self.parallax {

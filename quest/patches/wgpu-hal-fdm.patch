@@ -155,24 +155,28 @@ index d42f0a6..de183e9 100644
      fn find_memory_type_index(
          &self,
          type_bits_req: u32,
-@@ -484,6 +556,16 @@ impl super::Device {
+@@ -484,6 +556,20 @@ impl super::Device {
              raw_flags |=
                  vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE;
          }
-+        let vk_usage = conv::map_texture_usage(desc.usage);
++        let mut vk_usage = conv::map_texture_usage(desc.usage);
++        // Relic XR: 2-layer multiview MSAA colour and depth attachments live only in tile memory
++        // (`TRANSIENT_ATTACHMENT` + `LAZILY_ALLOCATED`) and are subsampled under FFR.
 +        if desc.dimension == wgt::TextureDimension::D2
 +            && desc.array_layer_count() == 2
 +            && desc.mip_level_count == 1
 +            && (vk_usage == vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
 +                || (desc.sample_count > 1 && vk_usage == vk::ImageUsageFlags::COLOR_ATTACHMENT))
-+            && self.shared.foveated_multiview_formats.lock().is_some()
 +        {
-+            raw_flags |= vk::ImageCreateFlags::SUBSAMPLED_EXT;
++            vk_usage |= vk::ImageUsageFlags::TRANSIENT_ATTACHMENT;
++            if self.shared.foveated_multiview_formats.lock().is_some() {
++                raw_flags |= vk::ImageCreateFlags::SUBSAMPLED_EXT;
++            }
 +        }
  
          let mut vk_info = vk::ImageCreateInfo::default()
              .flags(raw_flags)
-@@ -494,7 +576,7 @@ impl super::Device {
+@@ -494,7 +580,7 @@ impl super::Device {
              .array_layers(desc.array_layer_count())
              .samples(vk::SampleCountFlags::from_raw(desc.sample_count))
              .tiling(tiling)
@@ -181,7 +185,18 @@ index d42f0a6..de183e9 100644
              .sharing_mode(vk::SharingMode::EXCLUSIVE)
              .initial_layout(vk::ImageLayout::UNDEFINED);
  
-@@ -1479,6 +1561,15 @@ impl crate::Device for super::Device {
+@@ -520,7 +606,9 @@ impl super::Device {
+         }
+         let mut req = unsafe { self.shared.raw.get_image_memory_requirements(raw) };
+ 
+-        if desc.usage.contains(wgt::TextureUses::TRANSIENT) {
++        if desc.usage.contains(wgt::TextureUses::TRANSIENT)
++            || vk_usage.contains(vk::ImageUsageFlags::TRANSIENT_ATTACHMENT)
++        {
+             let mem_type_index = self.find_memory_type_index(
+                 req.memory_type_bits,
+                 vk::MemoryPropertyFlags::LAZILY_ALLOCATED,
+@@ -1479,6 +1567,15 @@ impl crate::Device for super::Device {
  
          self.counters.texture_views.add(1);
  
@@ -197,7 +212,7 @@ index d42f0a6..de183e9 100644
          Ok(super::TextureView {
              raw_texture: texture.raw,
              raw,
-@@ -1489,6 +1580,7 @@ impl crate::Device for super::Device {
+@@ -1489,6 +1586,7 @@ impl crate::Device for super::Device {
              dimension: desc.dimension,
              texture_identity: texture.identity,
              view_identity: identity,
@@ -205,7 +220,7 @@ index d42f0a6..de183e9 100644
          })
      }
      unsafe fn destroy_texture_view(&self, view: super::TextureView) {
-@@ -2332,6 +2424,25 @@ impl crate::Device for super::Device {
+@@ -2332,6 +2430,25 @@ impl crate::Device for super::Device {
              vk_attachments.push(attarchment);
          }
  

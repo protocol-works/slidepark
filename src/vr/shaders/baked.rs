@@ -51,9 +51,11 @@ pub(in crate::vr) fn apply_baked_luts_to_scene(scene: &mut Scene, bakes: &VrBake
         let is_porthole = src.contains("let fine = 0.95;")
             && src.contains("fn caustic(p: vec2<f32>, t: f32, lens: f32) -> f32");
 
+        // Deep-end skins laid over tiles (`lay_as`) already bind albedo/bed/brick on 0/2/3 and
+        // the grime LUT on 1, so only `basin` and `film` skins have `tex3` free for caustics.
         let want_caustic_tex3 = bakes.caustic_lut.is_some()
             && tex_slots[3].is_none()
-            && (is_sea || is_cistern || is_porthole);
+            && (is_sea || is_cistern || is_porthole || is_skin || is_basin);
         let want_caustic_tex0 = false;
         let want_grime_tex1 =
             bakes.deep_end_grime.is_some() && tex_slots[1].is_none() && (is_skin || is_basin);
