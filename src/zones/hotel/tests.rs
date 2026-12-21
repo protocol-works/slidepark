@@ -1,0 +1,124 @@
+//! The fall and the rules of the house.
+
+use relic::prelude::*;
+
+use super::fall::{End, Path};
+use super::plan::{BACK, Cell, FRONT, WIDE};
+
+const DT: f32 = 1.0 / 120.0;
+
+#[test]
+fn a_fall_never_jumps_and_stays_in_the_house() {
+    for end in End::ALL {
+        let path = Path::new(end);
+        let long = path.seconds();
+        assert!((3.5..13.0).contains(&long), "{end:?} takes {long} s");
+        let mut last = path.at(0.0);
+        for k in 1..(long / DT) as u32 {
+            let now = path.at(k as f32 * DT);
+            let far = now.at.distance(last.at);
+            assert!(
+                far < 11.0 * DT,
+                "{end:?} is {} m/s fast at {}",
+                far / DT,
+                k as f32 * DT
+            );
+            let turned = now.turn.angle_between(last.turn);
+            assert!(
+                turned < 16.0 * DT,
+                "{end:?} spins {} at {}",
+                turned / DT,
+                k as f32 * DT
+            );
+            assert!(now.at.x.abs() < WIDE - 0.5 && now.at.z > BACK + 0.5 && now.at.y > 0.6);
+            last = now;
+        }
+    }
+}
+
+#[test]
+fn a_piano_passes_every_wall_through_a_hole() {
+    use super::plan::{ARCH_BC, ARCH_FE, DOOR_1, DOOR_2, DOOR_3, FLOORS, HOLE_CF, HOLE_DA, WALLS};
+    for end in End::ALL {
+        let path = Path::new(end);
+        let mut last = path.at(0.0).at;
+        for k in 1..(path.seconds() / DT) as u32 {
+            let t = k as f32 * DT;
+            let now = path.at(t).at;
+            if now.z < FRONT + 0.3 {
+                for (row, y) in FLOORS.into_iter().enumerate().skip(1) {
+                    if (last.y - y) * (now.y - y) <= 0.0 && last.y != now.y {
+                        let hole = match row {
+                            1 => DOOR_3,
+                            2 if now.x < 0.0 => HOLE_DA,
+                            2 => HOLE_CF,
+                            _ => DOOR_2,
+                        };
+                        let fits = now.x > hole.0 + 0.45 && now.x < hole.1 - 0.45;
+                        assert!(fits, "{end:?} meets floor {row} at x {} after {t} s", now.x);
+                    }
+                }
+                for x in [WALLS[1], WALLS[2]] {
+                    if (last.x - x) * (now.x - x) <= 0.0 && last.x != now.x && now.y < FLOORS[3] {
+                        let hole = match (x < 0.0, now.y > FLOORS[2]) {
+                            (true, _) => DOOR_1,
+                            (false, true) => ARCH_BC,
+                            (false, false) => ARCH_FE,
+                        };
+                        let fits = now.y > hole.0 + 0.4 && now.y < hole.1 - 0.4;
+                        assert!(fits, "{end:?} meets wall {x} at y {} after {t} s", now.y);
+                    }
+                }
+            }
+            last = now;
+        }
+    }
+}
+
+#[test]
+fn it_lands_on_its_feet_by_the_down_of_the_room() {
+    for (end, cell) in [(End::Bed, Cell::Bed), (End::Band, Cell::Band)] {
+        let path = Path::new(end);
+        let up = path.at(path.seconds()).turn * Vec3::Y;
+        assert!(up.dot(-cell.down()) > 0.99, "{end:?} ends with {up} up");
+    }
+    let path = Path::new(End::Cloud);
+    assert!((path.at(path.seconds()).turn * Vec3::Y).y > 0.99);
+}
+
+#[test]
+fn small_things_touch_what_the_piano_lands_on() {
+    for end in End::ALL {
+        let path = Path::new(end);
+        for (_, there) in path.hits(0.0, path.seconds()) {
+            let nut = there.small(0.12);
+            assert!((nut - there.at).dot(there.lean) > 0.3);
+        }
+    }
+}
+
+/// Prints what the room is made of, the heaviest first.
+#[test]
+#[ignore = "a measurement"]
+fn weigh() {
+    use std::collections::BTreeMap;
+    let mut assets = crate::assets::Assets::new();
+    let mut ctx = crate::zone::BuildCtx {
+        assets: &mut assets,
+        dir: "hotel",
+    };
+    let mut zone = super::build(&mut ctx).unwrap_or_else(|e| panic!("{e}"));
+    crate::interact::install(&mut zone);
+    let mut sums: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for mesh in zone.scene.meshes() {
+        let name = zone.scene.graph().node(mesh.node).map(|n| n.name.clone());
+        let entry = sums.entry(name.unwrap_or_default().to_string()).or_default();
+        entry.0 += 1;
+        entry.1 += mesh.geometry.triangle_count();
+    }
+    let mut sums: Vec<_> = sums.into_iter().collect();
+    sums.sort_by_key(|(_, (_, tris))| std::cmp::Reverse(*tris));
+    for (name, (count, tris)) in sums {
+        println!("{tris:>8} in {count:>3} {name}");
+    }
+}
