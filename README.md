@@ -104,7 +104,8 @@ The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari; o
 on Android or Safari on iOS 26 or later). The page downloads about 200 MB the first time, with a
 loading bar, then plays as the window does. Click to start and capture the mouse; Esc releases it
 and pauses. On a touchscreen, tap to start (the page also asks for the whole screen, where the
-browser allows it). `?quality=low` in the address sets the quality, `?taa=off` the anti-aliasing.
+browser allows it). `?quality=low` in the address sets the quality, `?taa=off` the anti-aliasing,
+and `?zone=hall` (any room's name, as `--zone` takes it) starts on foot in that room.
 
 An iPhone gives a web page no fullscreen, so on an iPhone add the park to the Home Screen (Share,
 then Add to Home Screen) and open it from there: it then plays fullscreen, without Safari's bars.

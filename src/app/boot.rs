@@ -352,6 +352,9 @@ pub struct Start {
     /// Offer, once, to add the park to the Home Screen (the page asks this of an iPhone browser
     /// outside the installed app).
     pub home_hint: bool,
+    /// The zone the game starts in (its index in `ZONES`): the observatory, with the title, unless
+    /// the page's address or `--zone` names another.
+    pub zone: usize,
 }
 
 /// Starts the game in `park` if loading has finished.
@@ -363,8 +366,9 @@ fn start_if_ready(park: &mut Park) {
     let Some((world, bank)) = loading.take() else {
         return;
     };
-    let Some(game) = Game::start_in_zone(world, 0) else {
-        loading.stage = Stage::Failed("the observatory did not load".into());
+    let Some(game) = Game::start_in_zone(world, start.zone) else {
+        let name = ZONES.get(start.zone).map_or("the first zone", |z| z.name);
+        loading.stage = Stage::Failed(format!("the {name} did not load"));
         return;
     };
     let loaded = (loading.progress.total, loading.scenes.1);
@@ -534,6 +538,7 @@ mod tests {
             taa: TemporalChoice::Automatic,
             max_texels: Some(64),
             home_hint: false,
+            zone: 0,
         };
         let mut loading = Loading::new(Box::new(Arrived), start);
         while matches!(loading.stage, Stage::Scenes { .. }) {
