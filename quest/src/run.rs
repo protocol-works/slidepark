@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use android_activity::AndroidApp;
+use relic::prelude::Vec3;
 use relic::render::{
     HDR_COMPACT_FEATURES, MULTIVIEW_FEATURES, SHADER_F16_FEATURES, SUBGROUP_FEATURES,
     SpaceWarpMotionTarget, TEXTURE_COMPRESSION_FEATURES,
@@ -19,6 +20,7 @@ use relic_xr::{
 use slidepark::audio::{Audio, Bank};
 use slidepark::bake::BakeQuality;
 use slidepark::streaming::{StreamingBoot, ZoneStreamer};
+use slidepark::vr::lamps::Dimmer;
 use slidepark::world::{Builder, LoadOptions};
 use slidepark::zone::BuildResult;
 
@@ -151,6 +153,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         last_frame_index: 0,
         screen: LoadingScreen::new(),
     }));
+    let mut dimmer = Dimmer::default().with_limit(settings.lamps);
     let mut painter = Painter::new(settings.vr.finish)
         .with_prepass(settings.vr.depth_prepass)
         .with_shadow_quality(settings.vr.shadow_quality)
@@ -309,18 +312,25 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 }
                 let game = player.game_mut();
                 game.prepare_frame();
-                let (eye, look) = (game.player().eye(), game.player().look_dir());
+                // On a ride the eyes are not where the player got on.
+                let (eye, look) = game.view(1.0).map_or_else(
+                    || (game.player().eye(), game.player().look_dir()),
+                    |view| {
+                        let way = view.camera.target - view.camera.eye;
+                        (view.camera.eye, way.normalize_or(Vec3::NEG_Z))
+                    },
+                );
                 let scene = match game.stage() {
                     slidepark::game::Stage::Zone(z) => (game.world.zones.get_mut(z))
                         .and_then(Option::as_mut)
-                        .map(|loaded| &mut loaded.zone.scene),
+                        .map(|loaded| (loaded.name, &mut loaded.zone.scene)),
                     slidepark::game::Stage::Link(l) => (game.world.links.get_mut(l))
                         .and_then(Option::as_mut)
-                        .map(|loaded| &mut loaded.link.scene),
+                        .map(|loaded| (loaded.name, &mut loaded.link.scene)),
                 };
-                if let Some(scene) = scene {
+                if let Some((name, scene)) = scene {
                     if settings.apply_vr_scene {
-                        settings.vr.clamp_frame_lights(scene);
+                        (settings.vr).clamp_scene_lights(scene, name, eye, &mut dimmer);
                     }
                     if let Some(film) = settings.film {
                         film.apply(scene, eye, look);

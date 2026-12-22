@@ -70,7 +70,32 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
   `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
   `script=0|1`, `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`,
-  `film=off|0..8` (for measuring: the grey picture of 1936 left out, or with so many patches of colour).
+  `film=off|0..8` (for measuring: the grey picture of 1936 left out, or with so many patches of colour),
+  `lamps=0..16` and `thin=0|1` (for measuring: at most so many lamps at once in the third lap, and
+  whether its meshes are thinned).
+
+## The third lap on the headset
+
+The four rooms of 1936 and their seven slides are built for a desktop. While one loads, `src/vr/`
+makes it lighter, on the headset only; the flat game never runs any of this.
+
+- **Lamps** (`vr/lamps.rs`): each room has a plan for how many lamps burn at once: 16 in the hotel,
+  8 in the other rooms, 4 on a slide. Those that matter most from where the player stands are lit,
+  and the ones at the limit fade instead of switching.
+- **Triangles** (`vr/thin.rs`, `vr/apply/shapes.rs`, `vr/apply/levels.rs`): a surface may be off by
+  what one pixel covers from the nearest place the eyes get to. What there are many of, seats and
+  audiences, gets coarser shapes with distance.
+- **Draws** (`vr/apply/gather.rs`): guests and chandeliers of the hotel are one skinned mesh each.
+- **Shadows and small things** (`vr/apply/summer.rs`): meshes called `flat-...` are left out, and what
+  is small or stands in a corner of its own throws no shadow. At most one lamp of a room does.
+- **Air** (`vr/air.rs`): the hotel and the picture house have a little fog instead of the shafts of
+  light, or whatever no lamp reaches would be black.
+
+To see it without a headset, and what a picture is spent on:
+
+```bash
+cargo run --release --example stereo -- ASSETS_DIR OUT_DIR hotel auto crisp - list
+```
 
 ## Zone Streaming & ASTC KTX2 / VR Bake Pipeline
 

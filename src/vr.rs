@@ -6,9 +6,12 @@
 //! call [`VrConfig::apply_to_world`] once the world finishes building so every zone and link
 //! receives the same policy.
 
+mod air;
 mod apply;
 pub mod bake;
+pub mod lamps;
 mod shaders;
+mod thin;
 
 use crate::assets::shrink::MOBILE_TEXELS;
 use crate::quality::QualityPreset;
@@ -109,6 +112,7 @@ impl VrPreset {
                 foliage_density: 0.55,
                 foliage_shadows: false,
                 simplify_micro_props: true,
+                thin: true,
                 simplify_shaders: true,
             },
             Self::Quest3Crisp => VrConfig {
@@ -146,6 +150,7 @@ impl VrPreset {
                 foliage_density: 0.42,
                 foliage_shadows: false,
                 simplify_micro_props: true,
+                thin: true,
                 simplify_shaders: true,
             },
             Self::Quest3Balanced => VrConfig {
@@ -183,6 +188,7 @@ impl VrPreset {
                 foliage_density: 0.85,
                 foliage_shadows: true,
                 simplify_micro_props: false,
+                thin: false,
                 simplify_shaders: true,
             },
             Self::Quest3Fidelity => VrConfig {
@@ -220,6 +226,7 @@ impl VrPreset {
                 foliage_density: 1.0,
                 foliage_shadows: true,
                 simplify_micro_props: false,
+                thin: false,
                 simplify_shaders: false,
             },
         }
@@ -420,6 +427,8 @@ pub struct VrConfig {
     pub foliage_shadows: bool,
     /// Hide tiny high-instance micro-overlays (`seat-dust`, `seat-rips`, `seat-stuffing`).
     pub simplify_micro_props: bool,
+    /// Take triangles out of the rooms and rides of the third lap where nobody can see it.
+    pub thin: bool,
     /// Rewrite procedural water/sea/caustic `ShaderMaterial` WGSL for mobile TBDR stereo GPUs.
     pub simplify_shaders: bool,
 }

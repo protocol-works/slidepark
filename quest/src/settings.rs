@@ -43,6 +43,8 @@ pub struct Settings {
     pub without: Vec<Part>,
     /// `film`: what to do to the grey picture of 1936, for measuring (see [`trial::FilmTrial`]).
     pub film: Option<FilmTrial>,
+    /// `lamps`: most lamps that burn at once in a room of the third lap, for measuring.
+    pub lamps: Option<usize>,
     /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
     pub locomotion: LocomotionConfig,
     /// `streaming`: whether resident-window background zone streaming is active.
@@ -188,6 +190,9 @@ impl Settings {
         if let Some(v) = opt_bool("cull_lamps")? {
             vr.cull_specular_only_lamps = v;
         }
+        if let Some(v) = opt_bool("thin")? {
+            vr.thin = v;
+        }
         if let Some(v) = opt_bool("decals")? {
             vr.decal_overlays = v;
         }
@@ -200,6 +205,8 @@ impl Settings {
         let film = property("film")?
             .map(|text| FilmTrial::parse(&text))
             .transpose()?;
+
+        let lamps = opt_number("lamps")?.map(|count| count.max(0.0) as usize);
 
         let mut locomotion = LocomotionConfig::default();
         if let Some(name) = property("turn")? {
@@ -258,6 +265,7 @@ impl Settings {
             still: opt_bool("still")?.unwrap_or(false),
             without,
             film,
+            lamps,
             locomotion,
             streaming,
         })

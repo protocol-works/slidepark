@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
   (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
   synchronization for clean Horizon OS launches. See `quest/README.md`.
+- The third lap on the headset: `zone=house|pier|hotel|miniature` and `reels=0..3` start in its rooms,
+  and its four rooms and seven slides are made lighter while they load, without a change to the flat
+  game: triangles go where nobody can see that they are missing, audiences and seats get coarser with
+  distance, and the lamps nearby burn while the others fade, so no lamp switches in sight.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.

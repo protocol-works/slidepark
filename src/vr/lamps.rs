@@ -1,0 +1,278 @@
+//! The lamps of the third lap on the headset. Its rooms have more of them than a headset shades
+//! at once, and one that is switched off when another gets brighter blinks. Here the lamps that
+//! matter least to the player fade out before they go, and one lamp a room throws shadows.
+
+use relic::prelude::*;
+
+/// What a room or ride may spend on lamps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Plan {
+    /// How many burn at once, the one with the shadow and those without.
+    lamps: usize,
+    /// The spot light that may throw a shadow, if any of them is worth it.
+    shadow: Option<usize>,
+}
+
+impl Plan {
+    /// The plan for the scene called `name`; `None` for the rooms and rides of the first two laps.
+    fn of(name: &str) -> Option<Self> {
+        let lamps = match name {
+            // One lamp for each of twelve rooms that are all seen at once. None reaches further
+            // than its own room, so that a wall has the light of two or three.
+            "hotel" => 16,
+            "house" | "pier" | "miniature" => 8,
+            "slide-greenhouse-house"
+            | "film-house-pier"
+            | "beam-pier-house"
+            | "corridor-house-hotel"
+            | "beam-hotel-house"
+            | "model-house-miniature"
+            | "beam-miniature-house" => 4,
+            _ => return None,
+        };
+        // The projector of the picture house shines over everybody's head, onto its screen.
+        let shadow = (name != "house").then_some(0);
+        Some(Self { lamps, shadow })
+    }
+}
+
+/// Whether the lamps of the scene called `name` are chosen here, and not by the cap on the lamps
+/// of the older rooms.
+pub(super) fn are_chosen(name: &str) -> bool {
+    Plan::of(name).is_some()
+}
+
+/// Most lamps of one scene that are looked after.
+const MOST: usize = 32;
+/// By how much a lamp must matter more than the first one left out to burn as bright as it should.
+const FADE: f32 = 0.35;
+
+/// How bright a lamp is meant to be, and what was made of it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Lamp {
+    full: f32,
+    left: f32,
+}
+
+/// What is written for a lamp that is out because there is no room for it. It is as dark as zero, and
+/// can be told from the zero of a lamp that the game has switched off.
+const OUT: f32 = -0.0;
+
+impl Lamp {
+    /// Takes note of a lamp that burns with `now`: if that is not what was left of it, the game has
+    /// set it since.
+    fn meet(&mut self, now: f32) {
+        if now.to_bits() != self.left.to_bits() {
+            self.full = now;
+        }
+    }
+
+    /// What is left of it with this `share` of its light.
+    fn keep(&mut self, share: f32) -> f32 {
+        self.left = if share > 0.0 { self.full * share } else { OUT };
+        self.left
+    }
+}
+
+/// Fades the lamps that a scene cannot afford. It remembers how bright they were meant to be: many
+/// are set once, when their room is built.
+#[derive(Debug, Default)]
+pub struct Dimmer {
+    /// Fewer lamps than planned, for measuring.
+    limit: Option<usize>,
+    scenes: Vec<(&'static str, [Lamp; MOST])>,
+}
+
+impl Dimmer {
+    /// Never leaves more than `limit` lamps on.
+    #[must_use]
+    pub const fn with_limit(mut self, limit: Option<usize>) -> Self {
+        self.limit = limit;
+        self
+    }
+
+    /// Chooses the lamps of `scene`, the zone or link called `name`, for a player with the eyes at
+    /// `eye`. Call it before each frame, once the game has set them.
+    pub fn choose(&mut self, scene: &mut Scene, name: &'static str, eye: Vec3) {
+        let Some(plan) = Plan::of(name) else {
+            return;
+        };
+        let at = (self.scenes.iter().position(|(known, _)| *known == name)).unwrap_or_else(|| {
+            self.scenes.push((name, [Lamp::default(); MOST]));
+            self.scenes.len() - 1
+        });
+        let lamps = &mut self.scenes[at].1;
+        let mut scores = [0.0_f32; MOST];
+        let mut free = self.limit.map_or(plan.lamps, |limit| limit.min(plan.lamps));
+        for (at, light) in scene.spot_lights_mut().iter_mut().enumerate() {
+            light.cast_shadow &= plan.shadow == Some(at);
+            if light.cast_shadow && light.intensity > 0.0 {
+                free = free.saturating_sub(1);
+            }
+        }
+        let spots = scene.spot_lights().len();
+        for (light, (lamp, score)) in
+            (scene.spot_lights().iter()).zip(lamps.iter_mut().zip(&mut scores))
+        {
+            // The shadow stays, whatever it costs, and is left alone.
+            if light.cast_shadow {
+                *lamp = Lamp::default();
+                continue;
+            }
+            lamp.meet(light.intensity);
+            *score = matters(lamp.full, light.position, eye);
+        }
+        for (light, (lamp, score)) in
+            (scene.point_lights().iter()).zip((lamps.iter_mut().zip(&mut scores)).skip(spots))
+        {
+            lamp.meet(light.intensity);
+            *score = matters(lamp.full, light.position, eye);
+        }
+        let first_out = nth(&scores, free);
+        for (at, light) in scene.spot_lights_mut().iter_mut().enumerate().take(MOST) {
+            if light.cast_shadow {
+                continue;
+            }
+            light.intensity = lamps[at].keep(share(scores[at], first_out));
+        }
+        let points = scene.point_lights_mut().iter_mut();
+        for (light, (lamp, score)) in points.zip(lamps.iter_mut().zip(scores).skip(spots)) {
+            light.intensity = lamp.keep(share(score, first_out));
+        }
+    }
+}
+
+/// How much a lamp matters to somebody at `eye`.
+fn matters(intensity: f32, at: Vec3, eye: Vec3) -> f32 {
+    intensity.max(0.0) / (1.0 + at.distance_squared(eye))
+}
+
+/// How much of its light a lamp keeps that matters as much as `score`, when the most important one
+/// for which there is no room matters as much as `first_out`.
+fn share(score: f32, first_out: f32) -> f32 {
+    if first_out <= 0.0 {
+        return 1.0;
+    }
+    let over = ((score - first_out) / (score * FADE).max(1e-9)).clamp(0.0, 1.0);
+    over * over * (3.0 - 2.0 * over)
+}
+
+/// The largest of `scores` after the `n` largest.
+fn nth(scores: &[f32; MOST], n: usize) -> f32 {
+    let mut sorted = *scores;
+    sorted.sort_unstable_by(|a, b| b.total_cmp(a));
+    sorted.get(n).copied().unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::zone::blank_scene;
+
+    const RIDE: &str = "corridor-house-hotel";
+
+    /// A row of lamps four metres apart along `x`.
+    fn row(count: usize) -> Scene {
+        let mut scene = blank_scene(0);
+        for at in 0..count {
+            let place = Vec3::X * (at as f32 * 4.0);
+            scene.add_point_light(PointLight::new(place, 0xffffff, 1.5, 3.4));
+        }
+        scene
+    }
+
+    fn lit(scene: &Scene) -> Vec<f32> {
+        scene.point_lights().iter().map(|l| l.intensity).collect()
+    }
+
+    #[test]
+    fn lamps_nearby_burn_and_no_more_than_planned() {
+        let (mut scene, mut dimmer) = (row(12), Dimmer::default());
+        dimmer.choose(&mut scene, RIDE, Vec3::X * 13.0);
+        let lit = lit(&scene);
+        assert!(lit.iter().filter(|i| **i > 0.0).count() <= 4, "{lit:?}");
+        assert_eq!(lit[3], 1.5);
+        assert_eq!(lit[9], 0.0);
+    }
+
+    #[test]
+    fn no_lamp_jumps_while_one_rides_past_and_all_come_back() {
+        let (mut scene, mut dimmer) = (row(12), Dimmer::default());
+        let mut before = None;
+        for step in 0..2200 {
+            dimmer.choose(&mut scene, RIDE, Vec3::X * (step as f32 * 0.02));
+            let now = lit(&scene);
+            if let Some(before) = before.replace(now.clone()) {
+                for (a, b) in before.iter().zip(&now) {
+                    assert!((a - b).abs() < 0.06, "{a} to {b} at {step}");
+                }
+            }
+        }
+        dimmer.choose(&mut scene, RIDE, Vec3::ZERO);
+        assert_eq!(lit(&scene)[0], 1.5);
+    }
+
+    #[test]
+    fn a_lamp_the_game_sets_is_taken_as_it_is() {
+        let (mut scene, mut dimmer) = (row(12), Dimmer::default());
+        dimmer.choose(&mut scene, RIDE, Vec3::ZERO);
+        assert_eq!(lit(&scene)[11], 0.0);
+        scene.point_lights_mut()[11].intensity = 900.0;
+        dimmer.choose(&mut scene, RIDE, Vec3::ZERO);
+        assert_eq!(lit(&scene)[11], 900.0);
+        // Switched off while there is no room for it.
+        scene.point_lights_mut()[0].intensity = 1.5;
+        dimmer.choose(&mut scene, RIDE, Vec3::X * 44.0);
+        assert_eq!(lit(&scene)[0], 0.0);
+        scene.point_lights_mut()[0].intensity = 0.0;
+        for x in [44.0, 0.0] {
+            dimmer.choose(&mut scene, RIDE, Vec3::X * x);
+            assert_eq!(lit(&scene)[0], 0.0);
+        }
+    }
+
+    #[test]
+    fn one_spot_throws_a_shadow_and_it_never_fades() {
+        let mut scene = row(6);
+        for power in [0.5, 400.0] {
+            let light = SpotLight::look_at(Vec3::Y * 9.0, Vec3::ZERO, 0xffffff, power, 20.0, 0.6);
+            scene.add_spot_light(light.with_cast_shadow(true));
+        }
+        let mut dimmer = Dimmer::default().with_limit(Some(2));
+        dimmer.choose(&mut scene, "pier", Vec3::ZERO);
+        let spots = scene.spot_lights();
+        assert_eq!((spots[0].cast_shadow, spots[1].cast_shadow), (true, false));
+        assert_eq!((spots[0].intensity, spots[1].intensity), (0.5, 400.0));
+        assert!(lit(&scene).iter().all(|i| *i == 0.0));
+    }
+
+    #[test]
+    fn older_rooms_are_left_alone() {
+        let mut scene = row(12);
+        Dimmer::default().choose(&mut scene, "whale", Vec3::ZERO);
+        assert!(lit(&scene).iter().all(|i| *i == 1.5));
+        assert!(!are_chosen("whale") && are_chosen("hotel"));
+    }
+
+    #[test]
+    fn every_plan_is_for_a_place_there_is() {
+        let known = |name: &str| {
+            crate::world::zone_index(name).is_some() || crate::world::link_index(name).is_some()
+        };
+        for name in [
+            "hotel",
+            "house",
+            "pier",
+            "miniature",
+            "slide-greenhouse-house",
+            "film-house-pier",
+            "beam-pier-house",
+            RIDE,
+            "beam-hotel-house",
+            "model-house-miniature",
+            "beam-miniature-house",
+        ] {
+            assert!(known(name) && are_chosen(name), "{name}");
+        }
+    }
+}

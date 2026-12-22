@@ -99,7 +99,7 @@ impl StreamingBoot {
             Part::Link(l) => {
                 let mut link = build_link_alone(l, &self.options, &mut self.assets, None, None)?;
                 if let Some(vr) = &self.vr {
-                    vr.apply_to_scene_with_bakes(&mut link.link.scene, LINKS[l].name, &self.bakes);
+                    vr.apply_to_link(&mut link.link, LINKS[l].name, &self.bakes);
                 }
                 let loaded = super::join_and_adapt(
                     l,

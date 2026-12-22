@@ -3,6 +3,7 @@
 
 use relic::prelude::*;
 
+use super::super::lamps::{self, Dimmer};
 use super::{VrConfig, WaterMode};
 
 /// Maximum simultaneous active runtime lights in VR (`3 < MIN_CLUSTERED_LIGHTS = 5`), keeping
@@ -14,6 +15,28 @@ impl VrConfig {
     /// active runtime light count (`<= 3` total active lights and zeroing Whale's secondary static
     /// wall flood reset) before rendering.
     pub fn clamp_frame_lights(&self, scene: &mut Scene) {
+        self.clamp_frame(scene, self.cull_specular_only_lamps);
+    }
+
+    /// Like [`Self::clamp_frame_lights`] for the zone or link called `name` and a player with the
+    /// eyes at `eye`: in the scenes of the third lap `dimmer` chooses the lamps.
+    pub fn clamp_scene_lights(
+        &self,
+        scene: &mut Scene,
+        name: &'static str,
+        eye: Vec3,
+        dimmer: &mut Dimmer,
+    ) {
+        let chosen = self.cull_specular_only_lamps && lamps::are_chosen(name);
+        self.clamp_frame(scene, self.cull_specular_only_lamps && !chosen);
+        if chosen {
+            super::super::air::fill(scene, name);
+            dimmer.choose(scene, name, eye);
+            super::gather::follow(scene);
+        }
+    }
+
+    fn clamp_frame(&self, scene: &mut Scene, cull: bool) {
         if let Some(fog) = &mut scene.fog {
             fog.probe_light = false;
         }
@@ -38,7 +61,6 @@ impl VrConfig {
             self.apply_water(scene);
         }
         // One pass over the spot lights, writing only what changes: this runs every frame.
-        let cull = self.cull_specular_only_lamps;
         if sun_shadows_only || cull {
             for lamp in scene.spot_lights_mut() {
                 if sun_shadows_only && lamp.cast_shadow {
@@ -81,7 +103,7 @@ impl VrConfig {
                 lamp.cast_shadow = false;
             }
         }
-        if self.cull_specular_only_lamps {
+        if self.cull_specular_only_lamps && !lamps::are_chosen(scene_name) {
             match scene_name {
                 // Observatory's 2 point lights exist only for specular highlights; their diffuse
                 // bounce is already baked into the lightmap.
