@@ -140,8 +140,13 @@ impl Pier {
         };
         if facts.year == Year::Today {
             let lid = DRIED + Vec3::Y * 0.15;
+            // It draws the eye from down in the tank, long before one is on the rock.
+            let lantern = Remark {
+                reach: 6.0,
+                ..remark("lantern", "It is only painted on", LANTERN, ASKS.0)
+            };
             acts.remarks.extend([
-                remark("lantern", "It is only painted on", LANTERN, ASKS.0),
+                lantern,
                 remark("pot of paint", "It dried up long ago", lid, 0.3),
             ]);
         } else if !facts.holds(PAPER_MOON) {
