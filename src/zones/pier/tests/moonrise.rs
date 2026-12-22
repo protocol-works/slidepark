@@ -324,3 +324,20 @@ fn the_moon_can_go_ahead_into_the_boat_and_sail_along() {
     assert!(room.level() > HIGH - 0.4, "{}", room.level());
     assert!(room.now.pick_up(PAPER_MOON).is_some());
 }
+
+#[test]
+fn let_go_in_the_boat_it_lies_in_the_boat() {
+    let mut room = Room::new(60.0);
+    room.fetch_the_moon();
+    room.at_the_top();
+    room.feet = room.deck();
+    room.hand = Vec3::new(-1.2, 1.1, 0.1);
+    room.run(0.5);
+    room.let_go(PAPER_MOON, Vec3::ZERO);
+    room.until("the bridge", 25.0, |pier| {
+        matches!(pier.ferry.duty, ferry::Duty::Moored(ferry::Bank::Bridge, _))
+    });
+    let at = room.now.items[PAPER_MOON].pose.position;
+    assert!(at.distance(room.deck()) < 1.2, "left behind at {at:.2}");
+    assert!(room.level() > HIGH - 0.4, "{}", room.level());
+}

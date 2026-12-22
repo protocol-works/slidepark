@@ -146,12 +146,16 @@ impl Pier {
             Some(rest) if at.distance(rest.spot(deck)) < TAKEN => Some(rest),
             _ if slow => {
                 let let_go = since.is_some_and(|t| t < 5.0 * SURE);
-                let boat = lands((deck, BOAT + Vec2::splat(0.05)), at);
-                if self.ferry.afloat() && boat.1 <= 0.0 {
-                    Some(Rest::Aboard(boat.0 - deck))
+                let arm = |so: bool| if let_go && so { ARM } else { 0.0 };
+                let deck_half = BOAT + Vec2::splat(0.05);
+                let (spot, out) = lands((deck, deck_half), at);
+                // Whoever stands in the boat means the boat, and whoever stands on the stairs those.
+                let manned =
+                    (facts.feet).is_some_and(|feet| self.ferry.carries(feet, self.tide.level));
+                if self.ferry.afloat() && out <= arm(manned) {
+                    Some(Rest::Aboard(spot - deck))
                 } else {
-                    let out = if let_go { ARM } else { 0.0 };
-                    ledge(at, out, self.toss.is_none()).map(Rest::Floor)
+                    ledge(at, arm(!manned), self.toss.is_none()).map(Rest::Floor)
                 }
             }
             _ => None,
