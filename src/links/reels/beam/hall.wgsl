@@ -12,7 +12,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let v = in.uv.y;
     let px = max(fwidth(s), 1e-4);
     let pv = max(fwidth(v), 1e-4);
-    let pix_ = px / 2.5 * 1.6 + 0.004;
+    let pix_ = px * 1.6 + 0.01;
     let to = lens_at() - at;
     let far = length(to);
     let l = to / max(far, 0.1);
@@ -66,12 +66,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let brass = vec3<f32>(0.62, 0.40, 0.16) * threads * (0.25 + 0.75 * noise2(normalize(vec2<f32>(at.y - 0.3, at.z) + 1e-4) * 2.6 + 5.0));
     c = mix(c, mix(vec3<f32>(0.020, 0.016, 0.014) * (0.6 + 0.8 * noise2(at.yz * 3.0)), brass, holds), back);
 
-    // Behind it the barrel: three broad steps of brass, so far apart that none of them flashes by.
-    // Right behind the glass all is black; further on it shows the lamp, and then teal from the house.
+    // Behind it the barrel. Right behind the glass all is black; then comes one step of brass that
+    // goes on to the end, brighter and brighter from the house: rings would flash by.
     let barrel = smoothstep(glass + 0.36, glass + 0.40, s);
-    let q = (s - glass) / 2.5;
-    let within = fract(q);
-    let ring = smoothstep(0.60, 0.60 + pix_, within) * smoothstep(1.0, 1.0 - pix_, within);
+    let past = s - glass - 4.4;
+    let ring = smoothstep(0.0, pix_, past);
     let lit = exp(-max(s - glass, 0.0) / 3.6) * (1.0 + 0.5 * smoothstep(0.0, 6.0, after));
     let ahead = exp(-max(model.custom[4].y - s, 0.0) / 2.8);
     let rim = pow(1.0 - abs(dot(n, way)), 2.0);
@@ -82,9 +81,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let streak = smoothstep(0.50, 0.78, wear);
     let hair = 0.90 + 0.10 * cos(round_ * 64.0 + 14.0 * wear);
     let worn = vec3<f32>(0.022, 0.018, 0.015) + vec3<f32>(0.40, 0.28, 0.15) * streak * hair;
-    var tube = mix(worn, vec3<f32>(0.66, 0.43, 0.17) * (0.42 + 0.95 * streak) * hair, ring);
-    // The edge of every step catches the light from behind.
-    tube += vec3<f32>(0.80, 0.55, 0.24) * smoothstep(0.045 + pix_, 0.0, abs(within - 0.60)) * 0.55;
+    var tube = mix(worn, vec3<f32>(0.66, 0.43, 0.17) * (0.45 + 0.50 * streak) * hair, ring);
+    // The edge of the step catches the light from behind.
+    tube += vec3<f32>(0.80, 0.55, 0.24) * smoothstep(0.08 + pix_, 0.0, abs(past)) * 0.30;
     tube *= smoothstep(1.0, 3.6, s - glass) * 0.95 + 0.05;
     tube *= vec3<f32>(1.0, 0.86, 0.62) * lit * (0.55 + 0.9 * rim) + vec3<f32>(0.26, 0.98, 0.84) * ahead * (0.3 + rim) + 0.012;
     // After the jam it has soot on it.
