@@ -80,3 +80,10 @@ bv = np.linspace(0, 1, BH)[:, None] * np.ones((1, BW))
 smoke = 0.55 * noise(BH, BW, 3, 4) + 0.45 * noise(BH, BW, 7, 9)
 light = (1 - 0.80 * step(0.0, 0.9, bv)) * step(1.0, 0.86, bv) * np.clip(0.80 + 0.30 * smoke, 0.1, 1.6)
 save(np.repeat((0.62 * light)[..., None], 3, 2), "beam_light.jpg", 88)
+
+# How dark it gets in the slides, from their mouth (above) to where they are out of sight.
+v = np.linspace(0, 1, 256)[:, None]
+grain = rng.normal(0, 0.006, (256, 16))
+deep = 0.985 * step(0.03, 0.80, v) ** 0.75
+out = np.ones((256, 16, 4)); out[..., 3] = np.clip(deep + grain * (v > 0.05) * (v < 0.95), 0, 1)
+Image.fromarray((out * 255).astype(np.uint8)).save(os.path.join(HERE, "gloom.png"), optimize=True)

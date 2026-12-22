@@ -29,7 +29,7 @@ fn finger(cotton: &mut Parts, seam: &mut Parts, joints: &[(Vec3, f32)]) {
         let (at, r) = joints[k];
         let way = (joints[k + 1].0 - joints[k - 1].0).normalize_or(Vec3::Y);
         for off in [-0.0032, 0.0, 0.0030] {
-            seam.ring(at + way * off, way, r * 1.012, 0.00035);
+            seam.ring(at + way * off, way, r * 1.010, 0.00050);
         }
     }
     // The seam down its side, where front and back are sewn together.
@@ -43,7 +43,7 @@ fn finger(cotton: &mut Parts, seam: &mut Parts, joints: &[(Vec3, f32)]) {
                 a.lerp(b, 0.5) + side * (full + 0.0002),
                 b + side * rb,
             ],
-            0.0006,
+            0.0009,
             6,
         );
     }
@@ -57,16 +57,16 @@ pub fn hand() -> [Parts; 4] {
     let mut seam = Parts::new();
     // The one that taps, and the next, bent, behind it.
     let points = [
-        (Vec3::new(0.0, 0.0086, 0.0), 0.0086),
-        (Vec3::new(0.0, 0.026, -0.0012), 0.0088),
+        (Vec3::new(0.0, 0.0074, 0.0), 0.0074),
+        (Vec3::new(0.0, 0.024, -0.0012), 0.0090),
         (Vec3::new(0.0, 0.050, 0.0030), 0.0096),
         (Vec3::new(0.001, 0.096, 0.0030), 0.0112),
     ];
     finger(&mut cotton, &mut seam, &points);
     let second = [
-        (Vec3::new(0.0195, 0.034, 0.024), 0.0085),
-        (Vec3::new(0.0200, 0.040, 0.007), 0.0090),
-        (Vec3::new(0.0205, 0.060, -0.003), 0.0098),
+        (Vec3::new(0.0192, 0.0165, 0.0095), 0.0074),
+        (Vec3::new(0.0197, 0.030, 0.0015), 0.0090),
+        (Vec3::new(0.0205, 0.056, -0.002), 0.0098),
         (Vec3::new(0.0215, 0.099, 0.0025), 0.0113),
     ];
     finger(&mut cotton, &mut seam, &second);

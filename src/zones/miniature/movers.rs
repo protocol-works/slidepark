@@ -258,7 +258,7 @@ fn lump(r: f32, seed: u32) -> MeshData {
 pub fn grove(track: &Track, kind: u32) -> Vec<Mat4> {
     let mut trees = Vec::new();
     let size = TABLE_MAX - TABLE_MIN;
-    for k in 0..900_u32 {
+    for k in 0..800_u32 {
         let h = |c: u32| hash(k * 3 + kind * 977, c * 31 + 5);
         let at = TABLE_MIN + size * Vec2::new(h(1), h(2));
         if !grows(at, track) {

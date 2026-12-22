@@ -59,7 +59,7 @@ impl Sides {
         let near = knocks.iter().map(|k| (t - k).abs()).fold(9.0, f32::min);
         // It comes slowly, as one reaches into a doll's house, and goes slower still.
         let there = smooth(((t - COMES) / 0.95).min((TAP - 0.3 - t) / 1.1));
-        Some((1.0 - there) * 1.6 + (near * 3.2).min(0.35))
+        Some((1.0 - there) * 1.6 + (near * 2.4).min(0.13))
     }
 
     /// How dark the shadow of the hand makes it, `0.0..=1.0`, and how far off to the side it still

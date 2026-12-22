@@ -33,6 +33,6 @@ soft = np.asarray(near.filter(ImageFilter.GaussianBlur(0.045 * M)), float) / 255
 wide = np.asarray(near.filter(ImageFilter.GaussianBlur(0.60 * M)), float) / 255
 y, x = np.mgrid[0:N, 0:N] / (N - 1) * 2 - 1
 edge = np.clip((1 - np.maximum(np.abs(x), np.abs(y))) / 0.06, 0, 1)
-a = np.clip(0.74 * soft + 0.26 * wide, 0, 0.88) * edge
+a = np.clip(0.88 * soft + 0.22 * wide, 0, 0.94) * edge
 out = np.full((N, N, 4), 255, np.uint8); out[..., 3] = (a * 255).astype(np.uint8)
 Image.fromarray(out).save(os.path.join(HERE, "hand_shadow.png"), optimize=True)

@@ -51,9 +51,9 @@ pub struct Shell {
     pub frame: Small,
     /// The back wall and the closet, which the other two lofts do not have.
     pub back: Small,
-    /// Boards, plaster and beams that the way out goes through here, and that only the other two
-    /// lofts have.
-    pub cut: [Small; 3],
+    /// Boards, plaster, beams, lining and frame that the way out goes through here, and that only
+    /// the other two lofts have.
+    pub cut: [Small; 5],
     /// What cannot be walked through.
     pub colliders: Vec<Collider>,
 }
@@ -156,7 +156,7 @@ const CUT: (f32, f32) = (-1.35, 0.72);
 
 fn floor(shell: &mut Shell) {
     let mut lay = |out: bool, (x0, x1): (f32, f32), (z0, z1): (f32, f32)| {
-        let [cut_boards, _, cut_beams] = &mut shell.cut;
+        let [cut_boards, _, cut_beams, ..] = &mut shell.cut;
         let (boards, beams) = if out {
             (cut_boards, cut_beams)
         } else {
@@ -226,12 +226,19 @@ fn slopes(shell: &mut Shell, deep: f32, mid: f32) {
         // The lining and the slates over it, with the skylight left out of the right-hand slope.
         let sky = (SKYLIGHT.x.abs() / LOFT_X, Vec2::new(0.62, 0.52));
         let sky_along = (1.0 - sky.0) * long;
-        let mut lay = |from: Vec2, to: Vec2| {
+        // Behind the wall of the closet the way out needs the room up to here.
+        let clear = (1.0 - (MOUTH.x + 0.06) / LOFT_X) * long;
+        let mut lay = |out: bool, from: Vec2, to: Vec2| {
             let place = |u: f32, v: f32, lift: f32| {
                 let p = from + (to - from) * Vec2::new(u, v);
                 (at(p.x, lift, p.y), p)
             };
-            shell.lining.sheet(2, 1, |u, v| {
+            let lining = if out {
+                &mut shell.cut[3]
+            } else {
+                &mut shell.lining
+            };
+            lining.sheet(2, 1, |u, v| {
                 let u = if side > 0.0 { u } else { 1.0 - u };
                 let (at, p) = place(u, 1.0 - v, 0.0);
                 (at, [p.x, p.y])
@@ -246,12 +253,15 @@ fn slopes(shell: &mut Shell, deep: f32, mid: f32) {
         if side > 0.0 {
             let (a, b) = (sky_along - sky.1.x, sky_along + sky.1.x);
             let (c, d) = (SKYLIGHT.z - sky.1.y, SKYLIGHT.z + sky.1.y);
-            lay(Vec2::new(0.0, z0), Vec2::new(a, z1));
-            lay(Vec2::new(b, z0), Vec2::new(long, z1));
-            lay(Vec2::new(a, z0), Vec2::new(b, c));
-            lay(Vec2::new(a, d), Vec2::new(b, z1));
+            for (out, z0, z1) in split(side) {
+                lay(out, Vec2::new(0.0, z0), Vec2::new(clear, z1));
+            }
+            lay(false, Vec2::new(clear, z0), Vec2::new(a, z1));
+            lay(false, Vec2::new(b, z0), Vec2::new(long, z1));
+            lay(false, Vec2::new(a, z0), Vec2::new(b, c));
+            lay(false, Vec2::new(a, d), Vec2::new(b, z1));
         } else {
-            lay(Vec2::new(0.0, z0), Vec2::new(long, z1));
+            lay(false, Vec2::new(0.0, z0), Vec2::new(long, z1));
         }
         // Barge boards close the roof at its ends, and a fascia at the eaves.
         for z in [LOFT_FRONT - WALL * 0.5, LOFT_BACK] {
@@ -260,8 +270,15 @@ fn slopes(shell: &mut Shell, deep: f32, mid: f32) {
                 .frame
                 .block(size, 0.004, at(long * 0.5, 0.04, z), turn);
         }
-        let size = Vec3::new(0.05, 0.16, deep + 0.1);
-        shell.frame.block(size, 0.004, at(-0.02, 0.05, mid), turn);
+        for (out, z0, z1) in split(side) {
+            let frame = if out {
+                &mut shell.cut[4]
+            } else {
+                &mut shell.frame
+            };
+            let size = Vec3::new(0.05, 0.16, z1 - z0);
+            frame.block(size, 0.004, at(-0.02, 0.05, (z0 + z1) * 0.5), turn);
+        }
         shell.colliders.push(Collider::Box {
             center: at(long * 0.5, 0.25, mid),
             half_extents: Vec3::new(long * 0.5 + 0.2, 0.25, deep * 0.5 + 0.5),
@@ -273,12 +290,17 @@ fn slopes(shell: &mut Shell, deep: f32, mid: f32) {
             if side > 0.0 && (z - SKYLIGHT.z).abs() < sky.1.y {
                 continue;
             }
-            shell.beams.block(
-                Vec3::new(long, 0.15, 0.085),
-                0.006,
-                at(long * 0.5, -0.075, z),
-                turn,
-            );
+            let through = side > 0.0 && (CUT.0..CUT.1).contains(&z);
+            let from = if through { clear } else { 0.0 };
+            let [_, _, cut_beams, ..] = &mut shell.cut;
+            let rafter = |beams: &mut Small, from: f32, to: f32| {
+                let size = Vec3::new(to - from, 0.15, 0.085);
+                beams.block(size, 0.006, at((from + to) * 0.5, -0.075, z), turn);
+            };
+            rafter(&mut shell.beams, from, long);
+            if through {
+                rafter(cut_beams, 0.0, clear);
+            }
         }
         shell.beams.block(
             Vec3::new(0.13, 0.17, deep),

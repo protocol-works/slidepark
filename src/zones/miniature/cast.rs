@@ -64,7 +64,8 @@ pub struct Cast {
     /// Everything that is lit by the bake, and how brightly.
     baked: Vec<(NodeId, f32)>,
     shaded: f32,
-    picture: Picture,
+    pub picture: Picture,
+    pub gloom: tubes::Gloom,
     meadow: [Vec<Vec4>; 3],
     bloomed: f32,
     /// What there is only in the film, in both years, and only today.
@@ -148,7 +149,7 @@ impl Cast {
         });
         let cord = fittings::cord().spawn(
             scene,
-            stuff.matt(0xb39d74),
+            stuff.matt(0x4a3a28),
             "cord",
             Pose3::new(CORD, Quat::IDENTITY),
         );
@@ -173,12 +174,17 @@ impl Cast {
         });
         let finger = scene.add_group("finger", Transform::IDENTITY.with_uniform_scale(TIMES));
         for (parts, paint) in hand::hand().into_iter().zip([
-            stuff.matt(0xf1ede2),
-            stuff.matt(0xb9b2a4),
+            stuff.matt(0xfffdf6),
+            stuff.matt(0x8d8577),
             stuff.matt(0xf6f4ee),
             stuff.matt(0x23262b),
         ]) {
             let mesh = Geometry::custom(parts.mesh());
+            // The weave stays as fine as cotton is, however large the hand.
+            let [u, v] = paint.uv_scale;
+            let paint = paint
+                .with_uv_scale(u * 14.0, v * 14.0)
+                .with_normal_scale(0.4);
             put(scene, finger, &mesh, paint, "finger");
         }
         let shadows = hand::shade().map(|mesh| {
@@ -192,6 +198,7 @@ impl Cast {
             glass.spawn(scene, stuff.paint(0x2a6fb0), "marble", HERE)
         };
         let picture = projector::build(scene, paints);
+        let gloom = tubes::Gloom::new(scene, paints);
         film.push(marble);
 
         let guests: Vec<Figure> = (GUESTS.iter().zip(&stage.guests))
@@ -251,6 +258,7 @@ impl Cast {
                 .filter_map(|m| Some((m.node, m.lightmap.as_ref()?.intensity)))
                 .collect(),
             picture,
+            gloom,
             meadow,
             shaded: 1.0,
             bloomed: -1.0,
@@ -323,6 +331,7 @@ impl Cast {
         }
         self.tap(scene, stage);
         self.picture.draw(scene, stage);
+        self.gloom.draw(scene, stage.player.map(|(feet, _)| feet));
         if (stage.bloom - self.bloomed).abs() > 1e-4 {
             self.bloomed = stage.bloom;
             for board in &self.boards {
@@ -367,7 +376,7 @@ impl Cast {
                 continue;
             };
             if let Some(paint) = scene.material_mut(node) {
-                paint.opacity = 0.92 * dark;
+                paint.opacity = dark;
                 // It comes in along the arm.
                 paint.uv_offset = [-0.80 * off / hand::COVERS, -0.60 * off / hand::COVERS];
             }
@@ -390,7 +399,7 @@ impl Cast {
         let y = (out * 0.60 + along * 0.80).normalize_or(out);
         let z = (-out - y * (-out).dot(y)).normalize_or(Vec3::NEG_Y);
         node.rotation = Quat::from_mat3(&relic::glam::Mat3::from_cols(y.cross(z), y, z));
-        node.position = SKYLIGHT + out * 0.085 - up * 0.1 + (y * 0.8 + out * 0.6) * (far * 1.9);
+        node.position = SKYLIGHT + out * 0.085 - along * 0.42 + (y * 0.8 + out * 0.6) * (far * 1.9);
     }
 }
 
@@ -422,7 +431,7 @@ pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
         beams,
         frame,
         back,
-        cut: [cut_boards, cut_plaster, cut_beams],
+        cut: [cut_boards, cut_plaster, cut_beams, cut_lining, cut_frame],
         ..
     } = shell;
     let mut kept = Vec::new();
@@ -436,7 +445,7 @@ pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
         ),
         (
             lining,
-            Small::new(),
+            cut_lining,
             paints.lining_old,
             paints.lining,
             "shell-lining",
@@ -457,7 +466,7 @@ pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
         ),
         (
             frame,
-            Small::new(),
+            cut_frame,
             paints.frame_old,
             paints.frame,
             "shell-frame",

@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::loft::BORE;
 use super::paints::{BEAM, Paints};
-use super::small::{Small, Swatch, paint, woven};
+use super::small::{Small, woven};
 use super::state::{MOUTH, Stage};
 use super::tubes;
 use crate::interact::kit::{Parts, plain};
@@ -111,7 +111,7 @@ fn screen() -> MeshData {
             )
         });
     }
-    paint(white.mesh(), Swatch::White)
+    white.mesh()
 }
 
 /// Sheets of light in the beam.
@@ -291,11 +291,11 @@ pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
         Vec3::ZERO,
     );
     let beam = hang(beam(), paints.beam, "beam", Vec3::ZERO);
-    let screen = hang(screen(), paints.paint, "screen", MOUTH);
+    let whitewash = paints.stuff.paint(0xe9e5da).with_normal_scale(0.4);
+    let screen = hang(screen(), whitewash, "screen", MOUTH);
     let stages = std::array::from_fn(|k| {
         let deep = RINGS * (1.0 - k as f32 / STAGES as f32);
-        let node = hang(tunnel(deep), paints.tunnel, "picture", MOUTH);
-        node
+        hang(tunnel(deep), paints.tunnel, "picture", MOUTH)
     });
     let dark = hang(round(WIDE, 0.022), paints.tunnel_dark, "picture", MOUTH);
     let rim = tubes::rim(Vec3::NEG_X).spawn(
@@ -315,6 +315,13 @@ pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
 }
 
 impl Picture {
+    /// What of it is before the way out, or round it, each with its place: the ride must leave it
+    /// where it is, since the game takes it away.
+    pub fn screens(&self) -> impl Iterator<Item = (NodeId, Vec3)> {
+        let all = [self.screen, self.dark, self.rim];
+        (all.into_iter().chain(self.stages)).map(|node| (node, MOUTH))
+    }
+
     /// Draws `stage`.
     pub fn draw(&self, scene: &mut Scene, stage: &Stage) {
         let whole = stage.mouth <= 0.0;

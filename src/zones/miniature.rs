@@ -198,6 +198,17 @@ fn furnish(
             angle: FRAC_PI_4,
         },
     ));
+    // They stay where they are; an effect that says so keeps the ride from clearing them away.
+    effects.extend(
+        (cast.picture.screens().chain(cast.gloom.screens())).map(|(node, at)| {
+            let kind = EffectKind::Move {
+                node,
+                from: at,
+                to: at,
+            };
+            Effect::new(Trigger::Film, 0.0, kind)
+        }),
+    );
     (gameplay(items, effects, &cast, stage), cast)
 }
 

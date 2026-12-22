@@ -57,6 +57,8 @@ pub struct Paints {
     pub beam: StandardMaterial,
     /// The shadow of a hand.
     pub shade: StandardMaterial,
+    /// How dark it gets in the slides.
+    pub gloom: StandardMaterial,
     pub brick_far: StandardMaterial,
     pub tube: StandardMaterial,
     /// The panes of the window.
@@ -86,7 +88,7 @@ impl Paints {
         let beams = set(scene, "miniature", "beam", 1.1)?.with_normal_scale(0.2);
         let edge = set(scene, "miniature", "boards", 0.42)?.with_normal_scale(0.2);
         let lining = set(scene, "miniature", "lining", 1.25)?.with_normal_scale(0.5);
-        let frame = set(scene, "miniature", "gloss", 0.8)?.with_normal_scale(0.35);
+        let frame = set(scene, "miniature", "gloss", 0.8)?.with_normal_scale(0.10);
         let slates = set(scene, "miniature", "slates", 1.3)?;
         let sheet = set(scene, "miniature", "sheet", 0.9)?.with_normal_scale(0.25);
         let brick_far = set(scene, "depot", "brick", 2.4)?;
@@ -146,6 +148,10 @@ impl Paints {
         let flakes = picture(scene, "miniature/snow.png")?;
         let hand = picture(scene, "miniature/hand_shadow.png")?;
         let shade = (plain(0x000000, 1.0, 0.0).with_albedo_map(hand)).transparent(1.0);
+        let deep = picture(scene, "miniature/gloom.png")?;
+        let gloom = (plain(0x000000, 1.0, 0.0).with_albedo_map(deep))
+            .with_double_sided(true)
+            .transparent(1.0);
         let dust = picture(scene, "miniature/beam_light.jpg")?;
         let beam = (plain(0xffffff, 1.0, 0.0).with_albedo_map(dust))
             .with_emissive_map(dust)
@@ -166,18 +172,19 @@ impl Paints {
                 .with_emissive_map(flakes)
                 .with_emissive(0.16)
                 .transparent(0.0),
-            boards,
+            // Oiled, and walked on; the beams have the smoke of the lamps on them.
+            boards: boards.with_color_hex(0xd2c8bc),
             boards_old,
             plaster,
             plaster_old,
-            beams,
+            beams: beams.with_color_hex(0x92979a),
             beams_old: beams.with_color_hex(0x6a7072),
             lining,
             lining_old: boards_old,
             marks,
             // Painted wood: its grain shows through a little.
             frame,
-            frame_old: frame.with_color_hex(0x9c9484).with_normal_scale(0.8),
+            frame_old: frame.with_color_hex(0x9c9484).with_normal_scale(0.4),
             slates,
             sheet,
             curtain,
@@ -189,6 +196,7 @@ impl Paints {
             sky,
             sky_cloth,
             shade,
+            gloom,
             brick_far,
             tube,
             wet: plain(0xf4f0dc, 0.04, 0.0)

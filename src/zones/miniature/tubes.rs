@@ -9,12 +9,15 @@ use relic::prelude::*;
 use super::loft::{BORE, LIP};
 use super::paints::Paints;
 use super::state::MOUTH;
-use crate::interact::kit::{Parts, plain};
+use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 
 /// How sharp the way out bends, about which angle, and how far it goes on after that.
-const BEND: f32 = 1.3;
-const FALLS: f32 = 0.9;
+const BEND: f32 = 1.15;
+const FALLS: f32 = 0.98;
+/// How far it goes level first, so that its end is flush with the wall, and how far behind it.
+const LEVEL_FOR: f32 = 0.32;
+const BEHIND: f32 = 0.06;
 const RUNS_ON: f32 = 2.6;
 /// Knots along the bend, and round a tube.
 const FINE: usize = 14;
@@ -24,13 +27,14 @@ const SECTION: f32 = 0.86;
 
 /// The middle of the way out, from the mouth on.
 pub fn way_out() -> Vec<Vec3> {
-    let mut path: Vec<Vec3> = (0..=FINE)
-        .map(|k| {
-            let a = FALLS * k as f32 / FINE as f32;
-            MOUTH + Vec3::new(a.sin(), a.cos() - 1.0, 0.0) * BEND
-        })
-        .collect();
-    let end = path[FINE];
+    let from = MOUTH + Vec3::X * BEHIND;
+    let mut path = vec![from, from + Vec3::X * (LEVEL_FOR * 0.5)];
+    let bend = from + Vec3::X * LEVEL_FOR;
+    path.extend((0..=FINE).map(|k| {
+        let a = FALLS * k as f32 / FINE as f32;
+        bend + Vec3::new(a.sin(), a.cos() - 1.0, 0.0) * BEND
+    }));
+    let end = path[path.len() - 1];
     let on = Vec3::new(FALLS.cos(), -FALLS.sin(), 0.0);
     path.extend((1..=6).map(|k| end + on * (RUNS_ON * k as f32 / 6.0)));
     path
@@ -140,31 +144,66 @@ pub fn seams(path: &[Vec3]) -> Parts {
     rubber
 }
 
-/// The dark at the far end of it.
-fn plug(end: Vec3, before: Vec3) -> Parts {
-    let mut dark = Parts::new();
-    let ahead = (end - before).normalize_or(Vec3::Z);
-    dark.turned(
-        &[(BORE + 0.02, 0.0), (0.001, 0.0)],
-        u32::from(ROUND),
-        end,
-        Quat::from_rotation_arc(Vec3::Y, ahead),
-    );
+/// Inner radius of the lining the ride brings along, which hides the tube behind it.
+const LINED: f32 = BORE - 0.055;
+
+/// The dark in it, which thickens until nothing is to be seen: a skin before that lining, closed at
+/// the end.
+fn gloom(path: &[Vec3]) -> MeshData {
+    let long: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
+    let mut dark = skin(path, (0.0, TAU), ROUND, |_, _| LINED - 0.03);
+    let end = path[path.len() - 1];
+    let first = (dark.vertices.len() - usize::from(ROUND) - 1) as u16;
+    let middle = dark.vertices.len() as u16;
+    (dark.vertices).push(Vertex::new(end.to_array(), [-1.0, 0.0, 0.0], [0.0, long]));
+    for i in 0..ROUND {
+        dark.indices.extend([first + i, middle, first + i + 1]);
+    }
+    for v in &mut dark.vertices {
+        v.uv = [v.uv[0], (v.uv[1] / long).min(0.998)];
+    }
     dark
+}
+
+/// The dark in both, and where each begins.
+pub struct Gloom([(NodeId, Vec3); 2]);
+
+impl Gloom {
+    /// Hangs it, once the light is baked.
+    pub fn new(scene: &mut Scene, paints: &Paints) -> Self {
+        // The way in is laid out the way one comes.
+        let back: Vec<Vec3> = way_in().into_iter().rev().collect();
+        Self([way_out(), back].map(|path| {
+            let mesh = Mesh::new(Geometry::custom(gloom(&path)), paints.gloom)
+                .with_name("gloom")
+                .with_cast_shadow(false);
+            (scene.add(mesh), path[0])
+        }))
+    }
+
+    /// What the ride must leave where it is, with its place.
+    pub fn screens(&self) -> impl Iterator<Item = (NodeId, Vec3)> {
+        self.0.iter().map(|(node, _)| (*node, Vec3::ZERO))
+    }
+
+    /// Eyes get used to the dark: it lifts for a `player` who comes near.
+    pub fn draw(&self, scene: &mut Scene, player: Option<Vec3>) {
+        for (node, mouth) in self.0 {
+            let far = player.map_or(9.0, |feet| (feet - mouth).with_y(0.0).length());
+            let k = ((far - 0.7) / 1.5).clamp(0.0, 1.0);
+            if let Some(paint) = scene.material_mut(node) {
+                paint.opacity = k * k * (3.0 - 2.0 * k);
+            }
+        }
+    }
 }
 
 /// Puts both into the scene, and the ring round the one that is there from the start.
 pub fn raise(scene: &mut Scene, paints: &Paints) {
     let (going, coming) = (way_out(), way_in());
-    let end = going.len() - 1;
-    let black = plain(0x000000, 1.0, 0.0).with_double_sided(true);
     let rubber = paints.stuff.matt(0x24221f).with_double_sided(true);
     let here = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    for (dark, seen) in [
-        (plug(going[end], going[end - 1]), &going),
-        (plug(coming[0], coming[1]), &coming),
-    ] {
-        dark.spawn(scene, black, "tube-plug", here);
+    for seen in [&going, &coming] {
         scene.add(Mesh::new(Geometry::custom(bore(seen)), paints.tube).with_name("bore"));
         seams(seen).spawn(scene, rubber, "bore-seams", here);
         let wet = Mesh::new(Geometry::custom(water(seen)), paints.wet)
@@ -193,6 +232,8 @@ pub fn rim(out: Vec3) -> Parts {
             (BORE + 0.004, 0.040),
             (BORE - 0.006, 0.030),
             (BORE - 0.004, -0.030),
+            // A sleeve back over the start of the tube, which lies a little behind the wall.
+            (BORE + 0.006, -BEHIND - 0.05),
         ],
         u32::from(ROUND),
         Vec3::ZERO,
@@ -214,7 +255,8 @@ mod tests {
     #[test]
     fn the_way_out_falls_out_of_sight() {
         let path = way_out();
-        assert_eq!(path[0], MOUTH);
+        // Level at first, or the foot of the lining stands out into the room.
+        assert!(path[0].distance(MOUTH) < 0.07 && path[1].y == MOUTH.y);
         let end = path[path.len() - 1];
         assert!(end.y < -1.0, "it ends at {end}");
         // From where one stands before it, the dark end hides behind the bend.
@@ -229,9 +271,9 @@ mod tests {
     fn a_tube_is_seen_from_inside() {
         let mesh = bore(&way_out());
         let at = |i: u16| Vec3::from(mesh.vertices[usize::from(i)].pos);
-        for tri in mesh.indices.chunks_exact(3) {
-            let (a, b, c) = (at(tri[0]), at(tri[1]), at(tri[2]));
-            let normal = Vec3::from(mesh.vertices[usize::from(tri[0])].normal);
+        for [i, j, k] in mesh.indices.as_chunks::<3>().0 {
+            let (a, b, c) = (at(*i), at(*j), at(*k));
+            let normal = Vec3::from(mesh.vertices[usize::from(*i)].normal);
             let face = (b - a).cross(c - a);
             assert!(face.length() < 1e-7 || face.dot(normal) > 0.0);
         }
