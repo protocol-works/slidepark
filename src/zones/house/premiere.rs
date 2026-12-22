@@ -222,6 +222,7 @@ impl Gala {
                 Night::Bowed(0.0, on_stage.unwrap_or_default())
             }
             Night::Stands(t) if t > WAITS && (sees(SCREEN.0) || t > WAITS + 12.0) => {
+                acts.cue("iris", SCREEN.0, 0.8);
                 Night::Closes(0.0, None)
             }
             Night::Stands(t) => Night::Stands(t + dt),
