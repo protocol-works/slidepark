@@ -190,7 +190,10 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
     } else if in_play && let Some(prompt) = model.prompt {
         layer = layer.child(
             el().key("prompt-anchor")
-                .absolute(width / 2.0 + 30.0, height / 2.0 - 12.0)
+                .absolute(
+                    width / 2.0 + 30.0 - field::PROMPT_PAD.0 + 4.0,
+                    height / 2.0 - 12.0 - field::PROMPT_PAD.1,
+                )
                 .child(field::prompt(prompt, live, model.overlays.device)),
         );
     }

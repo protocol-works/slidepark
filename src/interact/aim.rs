@@ -214,8 +214,8 @@ pub fn aim(
     }
     if best.1 == Target::None {
         // Of several mouths in reach, the one looked at most directly.
-        // One that is shut has nothing to say to somebody who looks past it.
-        let mut straightest = if open { 0.6 } else { 0.75 };
+        // It has nothing to say to somebody who looks past it.
+        let mut straightest = if open { 0.72 } else { 0.75 };
         for (index, exit) in exits.iter().enumerate() {
             let to = exit.mouth - view.eye;
             let straight = to.normalize_or_zero().dot(view.dir);

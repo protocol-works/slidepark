@@ -151,6 +151,9 @@ pub fn progress(live: &HudLive) -> El {
         )
 }
 
+/// How far the shade behind the prompt goes beyond its words, to the sides and up and down.
+pub const PROMPT_PAD: (f32, f32) = (11.0, 6.0);
+
 /// The prompt beside the reticle: the key cap (the controller's A, or the on-screen Use button
 /// for the `device` used last), verb and object, or why the action is not possible.
 pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
@@ -202,6 +205,11 @@ pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
             prompt.verb, prompt.object, prompt.available
         ))
         .gap(8.0)
+        .px(PROMPT_PAD.0)
+        .py(PROMPT_PAD.1)
+        .radius(9.0)
+        // White walls and lit screens are behind it as often as the dark.
+        .fill(ink(0.46))
         .transition(Transition::offset(-8.0, 0.0).combined(Transition::opacity()))
         .transition_motion(GLIDE, Spring::new(0.14, 0.0))
         .child(line);
