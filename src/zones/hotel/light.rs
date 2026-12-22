@@ -203,11 +203,11 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
         let power = Cell::ALL.get(index).map_or(
-            // Tea and bath, then the gallery.
-            if index < Cell::ALL.len() + 2 {
-                4.6
-            } else {
-                15.0
+            // Tea, bath, then the gallery.
+            match index.checked_sub(Cell::ALL.len()) {
+                Some(0) => 4.6,
+                Some(1) => 2.4,
+                _ => 15.0,
             },
             |cell| lamp(*cell),
         );

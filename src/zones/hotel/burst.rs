@@ -269,7 +269,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let above = smoothstep(-0.02, 0.10, up + 0.02);
     let edge = smoothstep(1.0, 0.8, max(abs(p.x), abs(p.y)));
     let gone = exp(-age * 1.15) * smoothstep(3.2, 2.2, age);
-    let alpha = body * above * edge * smoothstep(0.30, 0.72, cloud + 0.12) * gone * 0.30;
+    let alpha = body * above * edge * smoothstep(0.30, 0.72, cloud + 0.12) * gone * 0.19;
     let light = relic_probe_light(in.world_pos, vec3<f32>(0.0, 0.6, 0.8)) + vec3<f32>(0.42) * model.custom[0].z;
     let tone = vec3<f32>(0.92, 0.86, 0.76) * light * (0.42 + 0.5 * cloud);
     if (alpha < 0.004) { discard; }

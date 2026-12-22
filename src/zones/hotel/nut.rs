@@ -147,9 +147,13 @@ mod tests {
         for k in 0..2000_u32 {
             let (a, y) = (hash(k, 1) * TAU, 2.0 * hash(k, 2) - 1.0);
             let waist = (1.0 - y * y).sqrt();
-            let far = reach(Vec3::new(a.cos() * waist, y, a.sin() * waist));
+            let way = Vec3::new(a.cos() * waist, y, a.sin() * waist);
+            let far = reach(way);
+            // The dents of the eyes may go deeper than the shell between them.
+            let in_eye = (0..3).any(|k| way.dot(eye(k)).clamp(-1.0, 1.0).acos() < 0.33);
+            let least = if in_eye { 0.74 } else { 0.82 };
             // What keeps a grey one grey reaches 1.12 of its size.
-            assert!((0.82..1.12).contains(&(far / NUT)), "{far} at {a}, {y}");
+            assert!((least..1.12).contains(&(far / NUT)), "{far} at {a}, {y}");
         }
         for k in 0..3 {
             let beside = eye(k) + Vec3::new(0.0, -0.4, 0.0);

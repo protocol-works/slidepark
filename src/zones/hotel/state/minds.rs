@@ -107,7 +107,7 @@ impl Hotel {
         let step = waltz.map_or(0.0, |t| {
             0.035 * (t / BAR * std::f32::consts::PI).sin().abs()
         });
-        let ease = waltz.map_or(0.0, |t| smooth(t));
+        let ease = waltz.map_or(0.0, smooth);
         let circle = Vec3::new(turn.cos(), 0.0, -turn.sin()) * (0.2 * ease);
         let ducks = near && matches!(self.piano, Piano::Falls { .. });
         for (index, guest) in self.guests.iter_mut().enumerate() {
