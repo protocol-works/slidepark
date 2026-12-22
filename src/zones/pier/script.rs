@@ -83,7 +83,7 @@ pub fn solve() -> Vec<Step> {
         Shot("red-paint"),
         LookAt(POT + v(0.0, 0.36, 0.0)),
         Interact,
-        LookAt(v(-4.0, 1.7, 13.0)),
+        LookAt(v(-2.2, 1.6, 3.15)),
         Film {
             name: "red-hat",
             frames: 10,

@@ -15,7 +15,9 @@ pub const HIS_HAND: usize = 1;
 /// Seconds he looks at the ball next to the moon, and at anything that looks nothing like it.
 const COMPARES: (f32, f32) = (2.6, 1.3);
 /// Seconds what he throws is in the air.
-const THROWS: f32 = 0.62;
+const THROWS: f32 = 0.78;
+/// How far short of whoever threw it he throws it, for it to stop at their feet.
+const SHORT: f32 = 0.6;
 /// How the air holds back what weighs nothing, per second.
 const AIR: f32 = 1.1;
 /// What falls to the ground does so at this rate.
@@ -68,14 +70,15 @@ impl Pier {
             let on = if facts.year == Year::Film { dt } else { 0.0 };
             self.caught = Some((item, t + on));
         } else {
-            // To the chest of whoever threw it, a little short.
+            // It comes down in front of whoever threw it, where they see it.
             let feet = facts.feet.unwrap_or(JETTY);
             let feet = if feet.distance(palm) < 5.0 {
                 feet
             } else {
                 JETTY
             };
-            let to = feet + Vec3::Y * 0.9;
+            let back = (palm - feet).with_y(0.0);
+            let to = feet + back.clamp_length_max(SHORT) + Vec3::Y * 0.35;
             let way = throw(at, to, facts.coloured(item));
             acts.drives.push((item, Drive::Free(way)));
             acts.cue("pier-throws-back", at, 0.6);
