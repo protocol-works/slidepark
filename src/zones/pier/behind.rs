@@ -101,6 +101,13 @@ fn shell(set: &mut Set<'_>) {
     set.solid(&mut wall, v(left, top, z0), v(right, EAVES, z1));
     set.solid(&mut wall, v(left, FLOOR, z0), v(right, low, z1));
     gable(&mut wall, (z0 + z1) * 0.5, 0.2);
+    // The canvas in front of it is as good as a wall: what floats against it must not end up behind it.
+    set.colliders.extend([
+        Collider::aabb(v(-HALL, FLOOR, z1), v(left, 14.0, CLOTH)),
+        Collider::aabb(v(right, FLOOR, z1), v(HALL, 14.0, CLOTH)),
+        Collider::aabb(v(left, top, z1), v(right, 14.0, CLOTH)),
+        Collider::aabb(v(left, FLOOR, z1), v(right, low - 0.1, CLOTH)),
+    ]);
     set.put(wall, skins.boards, "wall");
     set.colliders
         .push(Collider::aabb(v(-HALL, EAVES, z0), v(HALL, 14.0, z1)));

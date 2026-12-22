@@ -10,10 +10,12 @@ use crate::player::collision_world;
 use plan::HIGH;
 use state::{BEACH_BALL, LIFEBUOY, LIGHTHOUSE, PAPER_MOON};
 
+mod moonrise;
 mod orders;
 mod pockets;
 mod sky;
 mod underfoot;
+mod upstairs;
 
 /// The room as the game has it, without its light. The player stands where a test puts them.
 struct Room {
@@ -24,6 +26,10 @@ struct Room {
     done: u8,
     feet: Vec3,
     look: Vec3,
+    /// Where the hand is, from the feet.
+    hand: Vec3,
+    /// How fast the player walks, for what lies in the way.
+    pace: Vec3,
     dt: f32,
 }
 
@@ -47,6 +53,8 @@ impl Room {
             done: 0,
             feet: script::ARRIVAL,
             look: Vec3::NEG_Z,
+            hand: Vec3::new(0.0, 1.24, -0.5),
+            pace: Vec3::ZERO,
             dt: 1.0 / rate,
         }
     }
@@ -61,7 +69,7 @@ impl Room {
     fn tick(&mut self) {
         let walker = Walker {
             feet: self.feet,
-            velocity: Vec3::ZERO,
+            velocity: self.pace,
         };
         let eye = self.feet + Vec3::Y * 1.62;
         let eyes = Some((walker, eye, self.look));
@@ -76,7 +84,7 @@ impl Room {
             .now
             .carry_walker(&self.game, &mut self.walkers, self.feet);
         // What is in a hand is in front of the player.
-        let hand = self.feet + Vec3::new(0.0, 1.24, -0.5);
+        let hand = self.feet + self.hand;
         for state in &mut self.now.items {
             if state.is_held() {
                 state.pose.position = hand;
@@ -313,23 +321,18 @@ fn whoever_comes_back_can_go_on() {
 }
 
 #[test]
-fn a_guest_points_when_nothing_happens_for_a_while() {
+fn the_man_at_the_hook_shows_how_one_throws() {
     let mut room = Room::new(60.0);
     room.film(true);
-    let palm = |room: &Room| room.pier.borrow().guests[0].posture().palm;
-    room.run(20.0);
-    let idle = palm(&room);
-    room.run(25.0);
-    let pointing = palm(&room);
-    assert!(
-        pointing.y > idle.y + 0.15 || pointing.distance(idle) > 0.3,
-        "{idle} to {pointing}"
-    );
-    room.run(30.0);
-    assert!(
-        palm(&room).distance(pointing) > 0.1,
-        "it does not act it out"
-    );
+    room.run(5.0);
+    let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+    for _ in 0..60 * 8 {
+        room.tick();
+        let palm = room.pier.borrow().guests[0].posture().palm;
+        (low, high) = (low.min(palm), high.max(palm));
+    }
+    assert!((high - low).y > 0.3, "{low} to {high}");
+    assert!((high - low).z > 0.3, "{low} to {high}");
 }
 
 #[test]

@@ -8,7 +8,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{BOARD, BOARDS, BOAT, CRATE, FLOOR, HOOK, RAFT, STAIR};
+use super::plan::{BOARD, BOARDS, BOAT, CRATE, HOOK, RAFT, STAIR, WRECKED};
 use super::shell::Set;
 use super::state::GUESTS;
 use super::tower::plank;
@@ -267,9 +267,6 @@ fn boat(set: &mut Set<'_>, stuff: &Stuff) -> [NodeId; 3] {
     set.loose.push(node);
     nodes
 }
-
-/// Where the wreck of the boat lies.
-const WRECKED: Vec3 = Vec3::new(5.7, FLOOR + 0.42, 6.2);
 
 /// What is solid about it.
 pub fn wreck() -> Collider {

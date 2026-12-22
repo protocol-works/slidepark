@@ -4,7 +4,7 @@ use relic::prelude::*;
 
 use super::*;
 use crate::interact::film::Remark;
-use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE, DRIED, LANTERN};
+use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE, DRIED, LANTERN, WRECKED};
 
 impl Machine for Pier {
     fn reset(&mut self) {
@@ -47,12 +47,15 @@ impl Machine for Pier {
         self.hits(dt, facts, acts);
         self.hail(dt, facts, acts);
         let need = self.need(facts);
-        acts.objective = self.says(need, facts.stuck);
+        acts.objective = self.says(dt, need, facts);
+        // At the sky one throws the moon, and nothing else, and only once the boat gets there.
+        let early = !(facts.holds(PAPER_MOON) && self.reaches(facts));
+        acts.early = u32::from(early);
         self.mind(dt, facts, need);
         self.catch(dt, facts, acts);
-        self.remark(facts, acts);
+        self.remark(need, facts, acts);
         self.year = facts.year;
-        self.glow(acts);
+        self.glow(facts, acts);
 
         // The plywood is there in 1936 only, and until the water has it.
         let film = facts.year == Year::Film;
@@ -130,7 +133,7 @@ const ASKS: (f32, f32) = (0.34, 0.42);
 
 impl Pier {
     /// Answers for whoever looks at something that is not what it looks like.
-    fn remark(&self, facts: &Facts<'_>, acts: &mut Acts) {
+    fn remark(&self, need: Need, facts: &Facts<'_>, acts: &mut Acts) {
         let remark = |of, says, at, radius| Remark {
             of,
             says,
@@ -148,8 +151,35 @@ impl Pier {
             acts.remarks.extend([
                 lantern,
                 remark("pot of paint", "It dried up long ago", lid, 0.3),
+                Remark {
+                    reach: 4.5,
+                    ..remark("boat", "It has a hole, and there is no water", WRECKED, 0.8)
+                },
             ]);
-        } else if !facts.holds(PAPER_MOON) {
+            return;
+        }
+        // From the steps and the jetty as well: it looks like something one could use.
+        let pot = Remark {
+            reach: 6.0,
+            ..remark(
+                "pot of paint",
+                "Paint of 1936 is as grey as the rest",
+                self.pot() + Vec3::Y * 0.15,
+                0.3,
+            )
+        };
+        acts.remarks.push(pot);
+        if matches!(need, Need::Water(_)) {
+            let chest = self.raft(0).0 + Vec3::Y * 1.3;
+            let says = if matches!(need, Need::Water(Colour::Held)) {
+                "Not for him. He shows where it goes: out on the waves"
+            } else {
+                "He throws something out on the waves, and holds nothing"
+            };
+            acts.remarks
+                .push(remark("man at the hook", says, chest, ASKS.1));
+        }
+        if !facts.holds(PAPER_MOON) {
             let chest = self.raft(GENTLEMAN).0 + Vec3::Y * 1.3;
             let says = "He throws whatever he is handed";
             acts.remarks.push(remark("gentleman", says, chest, ASKS.1));
@@ -177,6 +207,9 @@ impl Pier {
                 acts.drives
                     .push((index, Drive::Free(way * 2.4 + Vec3::Y * 1.3)));
                 lain.1 = 0.0;
+                if index == PAPER_MOON {
+                    self.rests = None;
+                }
             }
         }
     }

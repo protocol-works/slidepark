@@ -8,6 +8,8 @@ use crate::zones::pier::plan::RENT;
 /// How fast the moon has to leave a hand to fly, and how straight for the seam.
 const THROWN: f32 = 2.2;
 const STRAIGHT: f32 = 0.82;
+/// How straight at it, up and down as well, for somebody to have meant it.
+const AIMED: f32 = 0.9;
 /// How near to the canvas a moon in somebody's hands pushes it in, and how near it goes through.
 const PUSHES: f32 = 0.95;
 const THROUGH: f32 = 0.42;
@@ -29,7 +31,9 @@ impl Pier {
         let at = moon.pose.position;
         let film = facts.year == Year::Film;
         let whole = self.sky == Sky::Whole;
-        let ready = facts.is_done(STEP_TIDE) && film && whole;
+        // Until the sea is up there is nothing behind it that would hold a moon.
+        let ready = film && whole && self.reaches(facts);
+        self.held_out = (self.held_out + dt).min(60.0);
         let off = SEAM - at;
         let before = off.x.abs() < RENT.x && off.y.abs() < RENT.y + 0.2;
         let mut pressed = 0.0;
@@ -50,6 +54,11 @@ impl Pier {
                 let speed = (at - was) / dt;
                 let way = off.with_y(0.0).normalize_or(Vec3::NEG_Z);
                 let straight = speed.normalize_or_zero().with_y(0.0).dot(way);
+                let aimed = speed.length() > THROWN
+                    && speed.normalize_or_zero().dot(off.normalize_or_zero()) > AIMED;
+                if film && !ready && aimed && t > 0.0 {
+                    self.holds_out(acts);
+                }
                 if ready && t > 0.0 && speed.length() > THROWN && straight > STRAIGHT {
                     self.sky = Sky::Struck(at, 0.0);
                     acts.cue("pier-moon-flies", at, 1.0);
@@ -67,8 +76,12 @@ impl Pier {
                 self.sky = Sky::Struck(at, 0.0);
             } else {
                 // Too early, or the wrong thing: it opens, there is colour, and it closes.
-                self.ripple = 1.0;
+                let early = facts.year == Year::Film && !ready && off.length() < 2.5;
+                self.ripple = if early { 0.35 } else { 1.0 };
                 acts.cue("pier-canvas", SEAM, 0.8);
+                if early {
+                    self.holds_out(acts);
+                }
             }
         }
         self.ripple *= (-CLOSES * dt).exp();
@@ -78,6 +91,14 @@ impl Pier {
         };
         let to = self.ripple.max(pressed).max(flies);
         self.gape += (to - self.gape) * (1.0 - (-11.0 * dt).exp());
+    }
+
+    /// Says why the sky does not open for the moon yet, once for every throw.
+    fn holds_out(&mut self, acts: &mut Acts) {
+        if self.held_out > 4.0 {
+            acts.toast = Some("The sky holds. The sea is still too low for it");
+        }
+        self.held_out = 0.0;
     }
 
     /// Opens the sky for the moon that is at `at`.
@@ -120,6 +141,7 @@ impl Pier {
         let at = moon.pose.position;
         let grey = facts.tints.get(PAPER_MOON).is_some_and(|t| !t.colour);
         let held = moon.is_held();
+        self.lay_down(dt, facts, acts);
         self.moon = at;
         self.moon_there = f32::from(u8::from(!moon.gone()));
         self.push(dt, facts, acts);
@@ -129,19 +151,31 @@ impl Pier {
         let feet = facts.feet.unwrap_or(Vec3::Y * 20.0);
         let afloat = who == Passenger::Aboard || (facts.year == Year::Film && self.on_board(feet));
         // Once the boat is off to the bridge the sea sees it there, however the moon is held.
-        let along =
-            who == Passenger::Aboard && self.ferry.carries(at - Vec3::Y * 0.6, self.tide.level);
+        let along = who == Passenger::Aboard
+            && (self.moon_aboard() || self.ferry.carries(at - Vec3::Y * 0.6, self.tide.level));
         let bound = self.ferry.for_bridge() && self.swapped && along;
         let pull = if self.through() || bound {
             Pull::Through
         } else if !matches!(self.sea, Sea::Real(_)) || matches!(moon.place, Place::Away) {
             Pull::None
+        } else if self.moon_aboard() {
+            // Neither goes after the other.
+            Pull::Moon(self.tide.level + UNDER)
         } else if held && afloat {
             Pull::Afloat(feet.y, at.y)
         } else {
-            Pull::Moon(height(at, grey || held))
+            // What has been put down is as good as in a hand.
+            Pull::Moon(height(at, (grey || held) && self.rests.is_none()))
         };
         let floor = (!afloat).then_some(feet.y);
+        self.waits = match pull {
+            // While it flies it is on its way down.
+            Pull::Moon(at) if !held && (self.toss.is_none() || self.rests.is_some()) => {
+                let to = (at - UNDER).clamp(REST, HIGH);
+                (to - (feet.y + WASH).max(REST)).max(0.0)
+            }
+            _ => 0.0,
+        };
         match self.sea {
             Sea::Painted => self.tide.fill(dt, DRY),
             Sea::Flood(_, t) => self.tide.fill(dt, risen(t)),
@@ -171,9 +205,18 @@ impl Pier {
         {
             self.ferry.clear(at);
         }
+        let boarded = matches!(self.ferry.duty, ferry::Duty::Boarded(_));
         self.ferry.step(dt, level, who, self.through());
-        self.ferry
-            .strain(dt, self.time, self.tide.speed, who == Passenger::Aboard);
+        let off = boarded && matches!(self.ferry.duty, ferry::Duty::Carrying(_));
+        let pulls = self.call(dt, facts, acts);
+        self.ferry.strain(
+            dt,
+            self.time,
+            self.tide.speed,
+            pulls,
+            who == Passenger::Aboard,
+        );
+        self.tell(off, facts, acts);
         self.reel = match self.reel {
             Reel::Lying
                 if self.through()
@@ -182,6 +225,7 @@ impl Pier {
                         .is_some_and(|f| f.z < CLOTH - 0.5 && f.y > BRIDGE_TOP) =>
             {
                 acts.cue("pier-reel", REEL, 0.9);
+                acts.toast = Some("The lost reel. It rolls ahead, down the slide");
                 Reel::Rolling(0.0)
             }
             Reel::Rolling(t) => Reel::Rolling(t + dt),
@@ -192,7 +236,7 @@ impl Pier {
     }
 }
 
-/// Where the moon is on its way from `from` to the horizon.
+/// Where the moon is on its way from `from` to the seam in the sky.
 pub fn flight(from: Vec3, k: f32) -> Vec3 {
     let k = k.clamp(0.0, 1.0);
     let on = k * (0.55 + 0.45 * k);

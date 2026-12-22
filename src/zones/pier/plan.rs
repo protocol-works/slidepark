@@ -76,17 +76,17 @@ pub const BOAT: Vec2 = Vec2::new(0.75, 1.3);
 pub const FREEBOARD: f32 = 0.15;
 
 /// The boards the path of the moon turns into: middles, and half the size of each. They lead from the
-/// jetty past the boat to the foot of the painted sky, and with the sea up there to the bridge.
-pub const BOARDS: [Vec2; 7] = [
+/// jetty to the boat at the lighthouse and end there: to the sky there is only the boat.
+pub const BOARDS: [Vec2; 4] = [
     Vec2::new(-1.25, 0.05),
     Vec2::new(-0.65, -1.9),
     Vec2::new(-0.5, -3.85),
     Vec2::new(-0.45, -5.8),
-    Vec2::new(-0.45, -7.75),
-    Vec2::new(-0.43, -9.7),
-    Vec2::new(-0.42, -11.65),
 ];
 pub const BOARD: Vec2 = Vec2::new(0.55, 0.9);
+
+/// The boat of 1936 as it lies there today, with a hole in it.
+pub const WRECKED: Vec3 = Vec3::new(5.7, FLOOR + 0.42, 6.2);
 
 /// The hook of the lifebuoy, on a post at the root of the jetty.
 pub const HOOK: Vec3 = Vec3::new(-2.75, 1.22, 11.75);

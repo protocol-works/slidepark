@@ -235,6 +235,25 @@ fn heading(way: Vec3) -> Quat {
     Quat::from_rotation_y((-way.z).atan2(way.x) - FRAC_PI_2)
 }
 
+/// What one walks on up a flight from `foot`, the edge of its first tread, to `top`, that of the landing: a
+/// slope over the edges of the treads, and not to be seen. From a stand with the toes against a step nobody
+/// gets going.
+fn slope(set: &mut Set<'_>, foot: Vec3, top: Vec3, way: Vec3) {
+    let rise = LANDINGS[1] / f32::from(STEPS);
+    // The first step is steep, for its slope to be no longer than the toes of whoever goes by.
+    let start = foot - way * (rise * 1.2) - Vec3::Y * rise;
+    for (a, b) in [(start, foot), (foot, top)] {
+        let pitch = (b - a).normalize_or(way).y.asin();
+        let rotation = heading(way) * Quat::from_rotation_x(pitch);
+        let up = rotation * Vec3::Y;
+        set.colliders.push(Collider::Box {
+            center: (a + b) * 0.5 - up * 0.08,
+            half_extents: v((STAIR.1 - STAIR.0) * 0.5, 0.08, (b - a).length() * 0.5),
+            rotation,
+        });
+    }
+}
+
 fn stairs(set: &mut Set<'_>) {
     let (inner, outer) = STAIR;
     let wide = outer - inner;
@@ -270,6 +289,9 @@ fn stairs(set: &mut Set<'_>) {
             let thick = (girth, girth * 0.92);
             post(&mut posts, foot, Quat::IDENTITY, high + 0.12, thick);
         }
+        let ((first, way), (last, _)) = (tread(flight, 0), tread(flight, STEPS - 2));
+        let top = (last + way * (deep * 0.5)).with_y(LANDINGS[flight + 1]);
+        slope(set, first - way * (deep * 0.5), top, way);
         // Stringers under both ends of the treads.
         let (a, way) = tread(flight, 0);
         let (b, _) = tread(flight, STEPS - 2);
@@ -326,6 +348,7 @@ fn stairs(set: &mut Set<'_>) {
         }
     }
     rail::shafts(set, &mut treads);
+    rail::mouth(set);
     let skin = set.skins.jetty;
     set.put(treads, skin, "jetty");
     rails(set, &mut posts);

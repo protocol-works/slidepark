@@ -88,6 +88,9 @@ fn nor_with_the_moon_in_hand_and_the_sea_under_them() {
         for (turn, jumps) in [(-0.5, true), (0.0, false), (0.0, true), (0.5, true)] {
             let start = from + Vec3::Y * 0.02;
             let way = Quat::from_rotation_y(turn) * to;
+            // The sea makes way for them before they get there: see the test below.
+            room.feet = start;
+            room.run(3.0);
             let mut player = Player::at(Pose::facing(start, start + way));
             let walk = |room: &mut Room, player: &mut Player, jumps: bool, ticks: u32| {
                 for _ in 0..ticks {
@@ -105,6 +108,46 @@ fn nor_with_the_moon_in_hand_and_the_sea_under_them() {
         }
     }
     assert!(stuck.is_empty(), "stuck: {stuck:#?}");
+}
+
+#[test]
+fn the_sea_keeps_ahead_of_whoever_runs_down() {
+    let mut room = Room::new(60.0);
+    room.fetch_the_moon();
+    room.at_the_top();
+    room.let_go(PAPER_MOON, Vec3::ZERO);
+    room.run(2.0);
+    // Down every flight as fast as one gets, leaping or not.
+    for jumps in [false, true] {
+        room.feet = landing(3);
+        room.run(8.0);
+        assert!(room.pier.borrow().tide.level > 3.0, "it is not high water");
+        let mut player = Player::at(Pose::facing(landing(3), landing(2)));
+        let mut deepest = f32::MIN;
+        for flight in (0..3).rev() {
+            let goal = landing(flight);
+            for _ in 0..600 {
+                let to = goal - player.feet;
+                if to.with_y(0.0).length() < 0.35 {
+                    break;
+                }
+                player.yaw = (-to.x).atan2(-to.z);
+                player.step(TICK, &go(jumps), &room.walkers);
+                room.feet = player.feet;
+                room.tick();
+                player.feet = room.feet;
+                deepest = deepest.max(room.pier.borrow().tide.level - player.feet.y);
+            }
+            let left = (goal - player.feet).with_y(0.0).length();
+            assert!(left < 0.4, "flight {flight}, {jumps}: {left:.2} m short");
+        }
+        assert!(deepest < 1.2, "{deepest:.2} m of water over the feet");
+        assert!(
+            free(&room.walkers, player.feet),
+            "stuck at {:.2}",
+            player.feet
+        );
+    }
 }
 
 /// Drops somebody everywhere in the tank, and lets them try to walk on.
@@ -160,21 +203,25 @@ fn there_is_no_pocket_in_the_sea_round_the_boat_the_boards_and_the_bridge() {
 }
 
 #[test]
-fn the_boards_lead_from_the_boat_to_the_bridge() {
+fn the_boards_lead_from_the_jetty_to_the_boat_at_the_lighthouse() {
     let mut room = Room::new(60.0);
     room.fetch_the_moon();
-    for index in 0..4 {
-        room.feet = landing(index);
-        room.run(4.0);
-    }
+    room.feet = landing(0);
+    room.run(6.0);
     let level = room.pier.borrow().tide.level;
-    let mut stops = vec![room.deck()];
-    stops.extend(BOARDS[3..].iter().map(|b| Vec3::new(b.x, level, b.y)));
-    stops.push(BRIDGE);
-    let mut player = Player::at(Pose::facing(landing(3), stops[0]));
-    for to in stops {
+    let mut stops: Vec<Vec3> = (BOARDS[..2].iter())
+        .map(|b| Vec3::new(b.x, level, b.y))
+        .collect();
+    stops.push(room.deck());
+    stops.push(landing(0));
+    let start = Vec3::new(-1.4, 0.0, 1.6);
+    room.feet = start;
+    let mut player = Player::at(Pose::facing(start, stops[0]));
+    for (index, to) in stops.into_iter().enumerate() {
         let mut near = f32::INFINITY;
-        for _ in 0..60 * 4 {
+        for _ in 0..60 * 9 {
+            // The boat is where whoever is on the boards wants it.
+            let to = if index == 2 { room.deck() } else { to };
             let way = (to - player.feet).with_y(0.0);
             player.yaw = (-way.x).atan2(-way.z);
             player.step(TICK, &go(false), &room.walkers);
@@ -183,17 +230,16 @@ fn the_boards_lead_from_the_boat_to_the_bridge() {
             room.tick();
             player.feet = room.feet;
             near = way.length();
-            if near < 0.35 {
+            if near < 0.45 {
                 break;
             }
         }
-        assert!(near < 0.35, "not at {to:.2} but at {:.2}", player.feet);
-        assert!(
-            player.feet.y > level - 0.1,
-            "in the water at {}",
-            player.feet
-        );
+        assert!(near < 0.45, "not at {to:.2} but at {:.2}", player.feet);
+        assert!(player.feet.y > level - 0.1, "in the water: {}", player.feet);
     }
+    // None of them comes near the bridge.
+    let last = BOARDS[BOARDS.len() - 1];
+    assert!(last.y - plan::BOARD.y > BRIDGE.z + 5.0);
 }
 
 #[test]

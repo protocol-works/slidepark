@@ -12,7 +12,7 @@ pub const UNDER: f32 = 1.55;
 const CARRIED: f32 = 1.24;
 const WISH: f32 = 0.2;
 /// How far the sea comes up over the floor somebody stands on.
-const WASH: f32 = 0.25;
+pub const WASH: f32 = 0.25;
 /// How fast it gets out of the way of whoever comes down into it.
 const YIELDS: f32 = 2.0;
 /// How deep somebody wades in it who has fallen in, wherever that was.
