@@ -67,21 +67,29 @@ fn the_site_loads_scene_by_scene_within_its_memory() {
     const SCENE_TEXTURES: usize = 64 * MIB;
     const PARK_TEXTURES: usize = 640 * MIB;
 
-    /// Scenes built before there is a GPU.
-    const GPU_AFTER: usize = 2;
-
     let start = Start {
         pixel_budget: (1600, 900),
         mute: true,
         quality: None,
         taa: TemporalChoice::Automatic,
-        max_texels: Some(crate::assets::shrink::MOBILE_TEXELS),
+        textures: TextureSize::Phone,
         home_hint: false,
         zone: 0,
     };
     let gpu = relic::prelude::GpuContext::headless().ok();
     let mut viewport = (gpu.as_ref()).map(|gpu| EmbeddedViewport::new(&gpu.device));
     let mut loading = Loading::new(Box::new(Arrived), start);
+    loading.in_page = gpu.is_some();
+    let upload = |loading: &mut Loading, viewport: &mut Option<EmbeddedViewport>| {
+        if let (Some(gpu), Some(viewport), Stage::Uploading { builder, upload }) =
+            (&gpu, viewport, &mut loading.stage)
+        {
+            while !upload.is_done() {
+                upload.step(builder, viewport, (&gpu.device, &gpu.queue));
+            }
+            loading.step();
+        }
+    };
     let mut seen = std::collections::HashSet::new();
     let mut park_textures = 0;
     for part in Part::all() {
@@ -113,15 +121,16 @@ fn the_site_loads_scene_by_scene_within_its_memory() {
             textures / MIB
         );
         assert!(textures <= SCENE_TEXTURES, "{}", part.name());
-        if let (Some(gpu), Some(viewport), Stage::Uploading { builder, upload }) =
-            (&gpu, &mut viewport, &mut loading.stage)
-        {
-            while !upload.is_done() {
-                upload.step(builder, viewport, (&gpu.device, &gpu.queue));
+        upload(&mut loading, &mut viewport);
+        if gpu.is_some() && !loading.has_gpu && loading.scenes.0 == MAX_WAITING {
+            for _ in 0..50 {
+                loading.step();
             }
+            assert_eq!(loading.scenes.0, MAX_WAITING, "it waits for the GPU");
+            loading.has_gpu = true;
             loading.step();
+            upload(&mut loading, &mut viewport);
         }
-        loading.has_gpu = gpu.is_some() && loading.scenes.0 >= GPU_AFTER;
     }
     while matches!(loading.stage, Stage::Scenes { .. }) {
         loading.step();
@@ -168,6 +177,29 @@ fn the_site_loads_scene_by_scene_within_its_memory() {
             assert_eq!(missing, 0, "{}", part.name());
         }
     }
+}
+
+/// The hook that draws the game asks for it with the device it is about to draw on.
+#[test]
+fn a_game_whose_textures_went_with_their_device_is_not_drawn_once_more() {
+    let world = World::load(&LoadOptions {
+        quality: BakeQuality::Off,
+        only_zone: Some(0),
+        max_texels: Some(64),
+        ..LoadOptions::default()
+    });
+    let game = Game::start_in_zone(world.expect("the observatory builds"), 0);
+    let mut park = Park::Playing {
+        shell: Box::new(Shell::play(game.expect("it is loaded"), (1280, 720), None)),
+        curtain: Live::new(0.0),
+        fade: Fade::Over,
+        loaded: (0, 0),
+        kept_on: Some(3),
+    };
+    assert!(park.shell_on(3).is_some(), "the device that has them");
+    assert!(park.shell_on(4).is_none(), "another one");
+    assert!(matches!(park, Park::Lost { shown: false }));
+    assert!(park.shell_on(3).is_none(), "and that is that");
 }
 
 #[test]
