@@ -38,7 +38,7 @@ const ROUNDEL_R: f32 = 8.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct WheelKey {
-    clockwise: bool,
+    clockwise: Option<bool>,
     held: bool,
     angle_step: u8,
 }
@@ -78,7 +78,7 @@ impl HudKey {
                     let w = p.wheel.map(|turning| {
                         let angle = turning.hand.unwrap_or(0.0).rem_euclid(std::f32::consts::TAU);
                         WheelKey {
-                            clockwise: turning.way < 0.0,
+                            clockwise: (turning.way != 0.0).then_some(turning.way < 0.0),
                             held: turning.hand.is_some(),
                             angle_step: ((angle / std::f32::consts::TAU) * 24.0).round() as u8 % 24,
                         }
@@ -381,10 +381,10 @@ impl VrHud {
         );
 
         if let Some(wheel) = key.wheel.filter(|_| key.prompt_avail) {
-            let way = if wheel.clockwise {
-                "Hold & turn clockwise"
-            } else {
-                "Hold & turn anticlockwise"
+            let way = match wheel.clockwise {
+                Some(true) => "Hold & turn clockwise",
+                Some(false) => "Hold & turn anticlockwise",
+                None => "Hold & turn either way",
             };
             self.canvas
                 .draw_text(&self.font, way, tx, 56.0, 12.5, 0.4, CREAM, 0.80, false);

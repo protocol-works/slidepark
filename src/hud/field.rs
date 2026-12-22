@@ -222,10 +222,10 @@ pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
             Device::Pad => "the stick",
             Device::Touch => "a finger",
         };
-        let way = if wheel.clockwise {
-            "clockwise"
-        } else {
-            "anticlockwise"
+        let way = match wheel.clockwise {
+            Some(true) => "clockwise",
+            Some(false) => "anticlockwise",
+            None => "one way or the other",
         };
         let how = format!("Hold, and go round {way} with {with}");
         block = block.child(text(how).font(body(13.0, 420.0)).color(cream(0.78)).halo());

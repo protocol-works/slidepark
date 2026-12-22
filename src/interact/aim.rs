@@ -277,7 +277,10 @@ pub fn prompt(
     // A wheel, and the hand that is on it.
     let turning = |what: Handle, wheel: Option<Wheel>| {
         wheel.map(|wheel| Turning {
-            way: wheel.travel.signum(),
+            way: match what {
+                Handle::Fixture(_) => wheel.travel.signum(),
+                Handle::Toy(_) => 0.0,
+            },
             hand: match hands {
                 Hands::Using { what: on, rim, .. } if *on == what => Some(rim.at()),
                 _ => None,

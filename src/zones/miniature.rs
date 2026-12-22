@@ -323,7 +323,7 @@ fn gameplay(
                     teeth: 16,
                 }),
                 ..toy(
-                    "handwheel, one way or the other",
+                    "handwheel",
                     "Turn",
                     WHEEL_AT,
                     0.24,

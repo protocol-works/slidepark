@@ -46,6 +46,38 @@ pub const VOICES: &[Voice] = &[
             t(0.05, Throw, Used, 0.8).at_rate(0.85),
         ],
     ),
+    voice(
+        "tree-cracks",
+        2.0,
+        &[
+            t(0.0, ImpactWood, Used, 0.9).at_rate(1.4),
+            t(0.07, BoardTwang, Used, 0.5).at_rate(1.6),
+            t(0.3, ImpactWood, Used, 0.5).at_rate(1.8),
+            t(0.5, Flakes, Used, 0.4),
+        ],
+    ),
+    voice(
+        "film-leader",
+        3.0,
+        &[
+            t(0.0, ToyClick, Used, 0.9).at_rate(0.8),
+            t(0.06, FilmCan, Used, 0.15).at_rate(1.6),
+        ],
+    ),
+    voice(
+        "tin-slips",
+        1.5,
+        &[t(0.0, GlassClink, Used, 0.35).at_rate(0.6)],
+    ),
+    voice(
+        "tin-lands",
+        2.0,
+        &[
+            t(0.0, FilmCan, Used, 0.9).at_rate(0.85),
+            t(0.24, FilmCan, Used, 0.4).at_rate(1.05),
+            t(0.4, FilmCan, Used, 0.2).at_rate(1.2),
+        ],
+    ),
     voice("tram-bell", 8.0, &[t(0.0, TramBell, Used, 1.0)]).spaced(1.0),
     voice(
         "model-bell",

@@ -57,7 +57,8 @@ pub enum Chapter {
 /// A wheel that is turned by going round with the hand on its rim.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turning {
-    /// Which way it opens as the player sees it: `1.0` anticlockwise, `-1.0` clockwise.
+    /// Which way it opens as the player sees it: `1.0` anticlockwise, `-1.0` clockwise, `0.0` if it
+    /// goes one way as well as the other.
     pub way: f32,
     /// Where on the rim the hand is, radians anticlockwise from the right, while one is on it.
     pub hand: Option<f32>,

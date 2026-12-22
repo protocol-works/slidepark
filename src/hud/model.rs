@@ -29,8 +29,8 @@ const FLAP_SECONDS: f64 = 0.09;
 pub struct WheelView {
     /// A hand is on it.
     pub held: bool,
-    /// The way it opens, as the player sees it.
-    pub clockwise: bool,
+    /// The way it opens, as the player sees it, if it opens one way only.
+    pub clockwise: Option<bool>,
 }
 
 /// The interaction prompt as drawn.
@@ -363,7 +363,7 @@ impl ModelTracker {
             holds: p.hold > 0.0,
             wheel: p.wheel.map(|wheel| WheelView {
                 held: wheel.hand.is_some(),
-                clockwise: wheel.way < 0.0,
+                clockwise: (wheel.way != 0.0).then_some(wheel.way < 0.0),
             }),
         });
         let strip = self.strip(hud, signs, now);
