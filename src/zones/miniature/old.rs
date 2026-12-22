@@ -222,7 +222,10 @@ pub fn stage(scene: &mut Scene, paints: &Paints) -> Vec<NodeId> {
     });
     put(
         floor.mesh(),
-        paints.boards_old.with_uv_scale(0.4, 0.4),
+        paints
+            .boards_old
+            .with_uv_scale(0.8, 0.8)
+            .with_normal_scale(0.3),
         "stage",
     );
     let mut wall = Small::new();

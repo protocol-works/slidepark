@@ -90,6 +90,16 @@ impl Drips {
         self.next = (self.next + 1) % DRIPS;
     }
 
+    /// Whether a drop is in the air, and whether any flower has come of one.
+    pub fn falling(&self) -> bool {
+        self.drips.iter().any(|d| d.age > 0.0 && d.age < d.falls())
+    }
+
+    /// See [`Self::falling`].
+    pub fn opened(&self) -> bool {
+        self.drips.iter().any(|d| d.age > 0.0)
+    }
+
     /// Where drop `k` is in the frame of the table, if it is still falling.
     pub fn drop(&self, k: usize) -> Mat4 {
         let Some(drip) = (self.drips.get(k)).filter(|d| d.age > 0.0 && d.age < d.falls()) else {

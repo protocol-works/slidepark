@@ -3,11 +3,13 @@
 
 use std::f32::consts::TAU;
 
+use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::ground;
 use super::scale::{TABLE_MAX, TABLE_MIN};
-use super::small::{Small, woven};
+use super::small::{Small, Swatch, paint, woven};
+use crate::interact::kit::Parts;
 use crate::zones::cinema::hash;
 
 /// The wave the floor makes at the right end of the table: where along the table it is as high as
@@ -17,9 +19,10 @@ const DIES: f32 = 0.72;
 const START: f32 = 2.6;
 /// How far below the boards it runs out, so that it ends in a clean line.
 const SUNK: f32 = 0.014;
-/// The boards in it.
+/// The boards in it, how thick they are, and how far apart the uppermost lie.
 const BOARDS: usize = 7;
-const BOARD: f32 = 0.2;
+const THICK: f32 = 0.024;
+const GAPE: f32 = 0.030;
 
 /// How much of the wave there is at `z`, `0.0..=1.0`.
 pub fn crest(z: f32) -> f32 {
@@ -51,119 +54,202 @@ fn joints() -> [f32; BOARDS + 1] {
     })
 }
 
-/// The boards of it, bent along their length as the floor rises to the table.
+/// Board `k` at `z`: its middle, which way its width goes, which way its face looks, and half its
+/// width. The higher it lies, the more it has come away from its neighbours.
+fn plank(joints: &[f32; BOARDS + 1], k: usize, z: f32) -> (Vec3, Vec3, Vec3, f32) {
+    let (low, high) = (swell(joints[k], z), swell(joints[k + 1], z));
+    let wide = low.distance(high);
+    let way = (high - low).normalize_or(Vec3::NEG_X);
+    // Each has its own mind about where it lies.
+    let own = (hash(k as u32, 21) - 0.5) * crest(z);
+    let way = (Quat::from_rotation_z(own * 0.09) * way).normalize_or(way);
+    let face = way.cross(Vec3::Z).normalize_or(Vec3::Y);
+    let face = if face.y < 0.0 { -face } else { face };
+    let up = k as f32 / (BOARDS - 1) as f32;
+    let gap = 0.004 + GAPE * up * crest(z);
+    let lift = (0.006 + 0.012 * hash(k as u32, 23)) * crest(z);
+    (
+        (low + high) * 0.5 + face * lift,
+        way,
+        face,
+        (wide - gap) * 0.5,
+    )
+}
+
+/// The boards of it: whole planks, that bend along their length as the floor rises to the table.
 pub fn boards() -> MeshData {
-    const ALONG: u16 = 34;
+    const ALONG: u16 = 44;
     let (from, to) = (CREST.0 - DIES, CREST.1 + DIES);
     let mut wood = Small::new();
     let joints = joints();
-    for (k, pair) in joints.windows(2).enumerate() {
-        // Each laps a little over the one below it, more so where it is steep.
-        let proud = 0.004 + 0.010 * (k as f32 / BOARDS as f32);
-        let edge = |s: f32, z: f32, lift: f32| {
-            let slope = swell((s + 0.01).min(1.0), z) - swell((s - 0.01).max(0.0), z);
-            let out = Vec3::new(-slope.y, slope.x, 0.0).normalize_or(Vec3::NEG_Y) * -1.0;
-            swell(s, z) + out * lift * crest(z)
-        };
-        let along = |j: u16| from + (to - from) * f32::from(j) / f32::from(ALONG);
-        let across = START - BOARD * k as f32;
-        let mut face = |a: (f32, f32), b: (f32, f32), u: (f32, f32)| {
+    for k in 0..BOARDS {
+        let tint = START - 0.2 * k as f32;
+        // Round it: down the far edge, over the face, down the near edge, and back beneath.
+        let round = [
+            (-1.0, -1.0, 0.030),
+            (-1.0, -0.12, 0.012),
+            (-0.97, 0.0, 0.006),
+            (0.97, 0.0, 0.194),
+            (1.0, -0.12, 0.200),
+            (1.0, -1.0, 0.218),
+            (-1.0, -1.0, 0.418),
+        ];
+        // Every face has its own knots, so that its edges stay sharp.
+        for pair in round.windows(2) {
             let mesh = woven(1, ALONG, |i, j| {
-                let (z, near) = (along(j), i == 0);
-                let ((s, lift), u) = if near { (a, u.0) } else { (b, u.1) };
-                (edge(s, z, lift), [u, z + 0.37 * k as f32])
+                let z = from + (to - from) * f32::from(j) / f32::from(ALONG);
+                let (at, way, face, half) = plank(&joints, k, z);
+                let (side, deep, u) = pair[usize::from(1 - i)];
+                (
+                    at + way * (half * side) + face * (THICK * deep),
+                    [tint - u, z + 0.37 * k as f32],
+                )
             });
             wood.add(&mesh, Mat4::IDENTITY);
-        };
-        let gap = 0.004;
-        face(
-            (pair[0] + gap, proud),
-            (pair[1] - gap, 0.0),
-            (across - 0.004, across - BOARD + 0.004),
-        );
-        face(
-            (pair[0] + gap, -0.02),
-            (pair[0] + gap, proud),
-            (across - 0.03, across - 0.05),
-        );
+        }
     }
     wood.mesh()
 }
 
-/// How far down the wave its grass comes at `z`: in tongues, along some boards and not others.
-fn hem(z: f32) -> f32 {
-    let wave = 0.5 + 0.5 * (z * 7.3 + 1.1 * (z * 17.0).sin()).sin();
-    0.88 - 0.30 * wave - 0.03 * (z * 43.0).sin() - 0.012 * (z * 131.0).sin()
+/// What is between and on the boards: the earth they lie on, nails, and the grass that comes up
+/// through the gaps, thick at the table and only a blade here and there further down.
+pub fn growth() -> MeshData {
+    let mut all = Parts::new();
+    let joints = joints();
+    let (from, to) = (CREST.0 - DIES * 0.8, CREST.1 + DIES * 0.8);
+    let (low, high) = (joints[1], 1.0);
+    let earth = woven(6, 30, |i, j| {
+        let z = to - (to - from) * f32::from(j) / 30.0;
+        let s = high - (high - low) * f32::from(i) / 6.0;
+        let at = swell(s, z);
+        let sinks = 0.016 + 0.02 * (1.0 - crest(z));
+        (at - Vec3::new(sinks * s, sinks, 0.0), [s, z])
+    });
+    all.add(&paint(earth, Swatch::Bark), Mat4::IDENTITY);
+    let mut nails = Parts::new();
+    for k in 0..BOARDS {
+        for n in 0..3 {
+            let z = CREST.0 - 0.42 + 0.79 * n as f32 + 0.03 * hash(k as u32, 31);
+            let (at, way, face, half) = plank(&joints, k, z);
+            for side in [-0.72, 0.72] {
+                let at = at + way * (half * side);
+                nails.rod(at - face * 0.004, at + face * 0.0008, 0.0042, 6);
+            }
+        }
+    }
+    all.add(&paint(nails.mesh(), Swatch::Iron), Mat4::IDENTITY);
+    let mut blades = MeshData::new(Vec::new(), Vec::new());
+    for k in 1..=BOARDS {
+        let up = k as f32 / BOARDS as f32;
+        let count = (12.0 + 300.0 * up * up) as u32;
+        for n in 0..count {
+            let seed = k as u32 * 1000 + n;
+            let z = from + (to - from) * (n as f32 + hash(seed, 1)) / count as f32;
+            // It grows in patches, and nowhere where the wave has died down.
+            let patch = 0.5 + 0.5 * (z * 9.0 + k as f32 * 1.9).sin() * (z * 3.7 + 0.6).cos();
+            let rich = crest(z) * (0.35 + 0.65 * patch);
+            if hash(seed, 2) > rich * (0.35 + 0.8 * up) {
+                continue;
+            }
+            let (_, way, face, _) = plank(&joints, k.min(BOARDS - 1), z);
+            let foot = swell(joints[k], z) + way * (0.007 * (hash(seed, 3) - 0.5)) - face * 0.018;
+            let tall = (0.028 + 0.040 * hash(seed, 4)) * (0.45 + 0.55 * up);
+            let lean = Vec3::new(hash(seed, 5) - 0.35, 0.0, hash(seed, 6) - 0.5) * 0.9;
+            let ahead = (Vec3::Y * 0.8 + face * 0.6 + lean).normalize_or(Vec3::Y);
+            let side = Quat::from_axis_angle(ahead, hash(seed, 7) * TAU)
+                * ahead.any_orthonormal_vector()
+                * (0.0024 + 0.0016 * hash(seed, 8));
+            let normal = (face + Vec3::Y).normalize_or(Vec3::Y).to_array();
+            let base = blades.vertices.len() as u16;
+            let bend = foot + ahead * tall * 0.6;
+            let tip = foot + ahead * tall + lean * tall * 0.35;
+            for (at, uv) in [
+                (foot - side, [0.0, 0.0]),
+                (foot + side, [0.02, 0.0]),
+                (bend - side * 0.7, [0.0, 0.5 * tall]),
+                (bend + side * 0.7, [0.02, 0.5 * tall]),
+                (tip, [0.01, tall]),
+            ] {
+                (blades.vertices).push(Vertex::new(at.to_array(), normal, uv));
+            }
+            let faces = [0, 1, 2, 1, 3, 2, 2, 3, 4];
+            blades.indices.extend(faces.map(|i: u16| base + i));
+        }
+    }
+    all.add(&paint(blades, Swatch::Leaf), Mat4::IDENTITY);
+    all.mesh()
 }
 
-/// The grass of it, which thins out on its way down.
-pub fn grass() -> MeshData {
-    const ALONG: u16 = 220;
-    let (from, to) = (CREST.0 - DIES * 0.75, CREST.1 + DIES * 0.75);
-    let from = from.max(TABLE_MIN.y);
-    woven(14, ALONG, |i, j| {
-        // Towards the window, so that it faces up.
-        let z = to - (to - from) * f32::from(j) / f32::from(ALONG);
-        let k = f32::from(i) / 14.0;
-        let s = 1.0 - k * (1.0 - hem(z));
-        // It is a thin turf: at its lower edge it dips into the boards.
-        let thick = 0.022 * (1.0 - k.powi(6)) - 0.012 * k.powi(6);
-        let at = swell(s, z) + Vec3::new(thick * s, thick * (1.0 - 0.6 * s), 0.0);
-        let size = TABLE_MAX - TABLE_MIN;
-        // The grass of the edge of the table, drawn out over it.
-        let u = 0.997 - 0.11 * k;
-        (at, [u, (z - TABLE_MIN.y) / size.y])
-    })
-}
-
-/// Trees that stand on it, and tufts along the hem of the grass, the last of them between the
-/// boards of the floor.
+/// Trees that stand on it where it is still a hill.
 pub fn trees() -> Vec<Mat4> {
-    let place = |k: usize, s: f32, z: f32, high: f32| {
-        let turn = Quat::from_rotation_y(k as f32 * 2.4);
-        Mat4::from_scale_rotation_translation(Vec3::splat(high), turn, swell(s, z))
-    };
-    let mut all: Vec<Mat4> = [
-        (0.95, -1.05, 0.075),
-        (0.92, -0.55, 0.062),
-        (0.88, -0.86, 0.070),
-        (0.82, -0.34, 0.082),
-        (0.76, -1.12, 0.092),
-        (0.70, -0.66, 0.100),
-        (0.55, -0.98, 0.115),
-        (0.42, -0.42, 0.130),
-        (0.20, -0.80, 0.150),
+    [
+        (0.93, -1.05, 0.075),
+        (0.94, -0.48, 0.062),
+        (0.90, -0.80, 0.070),
+        (0.80, -0.30, 0.080),
+        (0.78, -1.00, 0.088),
+        (0.63, -0.62, 0.096),
     ]
     .into_iter()
     .enumerate()
-    .map(|(k, (s, z, high))| place(k, s, z, high))
-    .collect();
-    for k in 0..64 {
-        let z = CREST.0 - 0.12 + 1.15 * k as f32 / 63.0 + 0.03 * hash(k, 3);
-        let high = 0.014 + 0.024 * hash(k, 5);
-        let down = Mat4::from_translation(Vec3::NEG_Y * high * 0.35);
-        all.push(down * place(k as usize, hem(z) + 0.03 * hash(k, 9), z, high));
-    }
-    all
+    .map(|(k, (s, z, high))| {
+        let turn = Quat::from_rotation_y(k as f32 * 2.4);
+        Mat4::from_scale_rotation_translation(Vec3::splat(high), turn, swell(s, z))
+    })
+    .collect()
 }
 
 /// The way of the curtain: over the rail, down, out by the lowest pane, and up into the sky; each
 /// with how wide it is there.
-const WAY: [(Vec3, f32); 8] = [
+const WAY: [(Vec3, f32); 7] = [
     (Vec3::new(-2.42, 2.36, -2.50), 0.98),
     (Vec3::new(-2.41, 1.98, -2.49), 0.96),
-    (Vec3::new(-2.40, 1.55, -2.52), 0.90),
-    (Vec3::new(-2.46, 1.38, -3.10), 1.05),
-    (Vec3::new(-3.20, 2.60, -5.80), 2.6),
-    (Vec3::new(-7.0, 9.0, -15.0), 8.0),
-    (Vec3::new(-13.0, 21.0, -34.0), 22.0),
-    (Vec3::new(-14.0, 34.0, -62.0), 52.0),
+    (Vec3::new(-2.40, 1.56, -2.53), 0.88),
+    (Vec3::new(-2.40, 1.41, -2.92), 0.86),
+    (Vec3::new(-2.75, 2.10, -4.60), 1.7),
+    (Vec3::new(-4.60, 5.60, -10.0), 4.6),
+    (Vec3::new(-8.20, 12.5, -20.0), 11.0),
+];
+/// Where along it the cloth is paint, and may come apart.
+const FAR: f32 = 0.60;
+/// Where the paint begins, thinly, over the cloth.
+const OVER: f32 = 0.48;
+
+/// The clouds it comes apart into, on their way to the painted ones: where, how big, and which of
+/// the two pictures.
+const CLOUDS: [(Vec3, Vec2, u8); 6] = [
+    (Vec3::new(-9.6, 15.0, -24.0), Vec2::new(12.0, 8.0), 0),
+    (Vec3::new(-15.5, 17.5, -31.0), Vec2::new(17.0, 9.5), 1),
+    (Vec3::new(-8.0, 22.0, -38.0), Vec2::new(24.0, 12.0), 1),
+    (Vec3::new(-23.0, 27.0, -50.0), Vec2::new(32.0, 18.0), 0),
+    (Vec3::new(-6.0, 34.0, -62.0), Vec2::new(44.0, 21.0), 0),
+    (Vec3::new(-38.0, 38.0, -74.0), Vec2::new(52.0, 26.0), 1),
 ];
 
-/// The curtain that is the clouds.
-pub fn curtain() -> MeshData {
-    const ACROSS: u16 = 128;
-    const ALONG: u16 = 84;
+/// Those clouds, each turned to the window, the farthest first.
+pub fn clouds() -> MeshData {
+    let mut all = Parts::new();
+    for (at, size, which) in CLOUDS.into_iter().rev() {
+        let out = (Vec3::new(-0.8, 1.6, -1.9) - at).normalize_or(Vec3::Z);
+        let right = Vec3::Y.cross(out).normalize_or(Vec3::X);
+        let up = out.cross(right);
+        all.sheet(1, 1, |u, v| {
+            let p = right * ((u - 0.5) * size.x) + up * ((v - 0.5) * size.y);
+            (at + p, [(f32::from(which) + u) * 0.5, 1.0 - v])
+        });
+    }
+    all.mesh()
+}
+
+/// The curtain that is the clouds: the cloth, and its far end, which is paint.
+pub fn curtain() -> [MeshData; 2] {
+    [
+        cloth((0.0, FAR), (128, 64), |t| t * 0.5 / FAR),
+        cloth((OVER, 1.0), (64, 36), |t| (t - OVER) / (1.0 - OVER)),
+    ]
+}
+
+fn cloth((start, stop): (f32, f32), (across, along): (u16, u16), v: fn(f32) -> f32) -> MeshData {
     let middle = CatmullRomCurve::new(WAY.iter().map(|(at, _)| *at).collect());
     let wide = |t: f32| {
         let k = t * (WAY.len() - 1) as f32;
@@ -172,9 +258,9 @@ pub fn curtain() -> MeshData {
         let f = f * f * (3.0 - 2.0 * f);
         WAY[i].1 + (WAY[i + 1].1 - WAY[i].1) * f
     };
-    woven(ACROSS, ALONG, |i, j| {
-        let u = f32::from(i) / f32::from(ACROSS);
-        let t = f32::from(j) / f32::from(ALONG);
+    woven(across, along, |i, j| {
+        let u = f32::from(i) / f32::from(across);
+        let t = start + (stop - start) * f32::from(j) / f32::from(along);
         let at = middle.point(t);
         let ahead = (middle.point((t + 0.01).min(1.0)) - middle.point((t - 0.01).max(0.0)))
             .normalize_or(Vec3::NEG_Y);
@@ -182,7 +268,7 @@ pub fn curtain() -> MeshData {
         let out = side.cross(ahead).normalize_or(Vec3::Z);
         let w = wide(t);
         // Folds first, no two alike; far out they swell into heaps.
-        let far = ((t - 0.50) / 0.42).clamp(0.0, 1.0);
+        let far = ((t - 0.52) / 0.42).clamp(0.0, 1.0);
         let far = far * far * (3.0 - 2.0 * far);
         let wave = u * TAU * 8.0 + 1.3 * (u * 17.0).sin() + (t * 7.0).sin() * 0.7;
         let folds = (wave.sin() + 0.35 * (wave * 0.5 + 1.0).sin()) * (1.0 - far);
@@ -192,11 +278,13 @@ pub fn curtain() -> MeshData {
             // Round tops with sharp valleys between them.
             heaps += share * billow(a + waves, b);
         }
-        let depth = (0.024 + 0.012 * t) * w * folds + 0.50 * w * far * heaps;
-        // The end of it rounds off into nothing.
-        let round = 1.0 - (((t - 0.9) / 0.1).clamp(0.0, 1.0)).powi(2);
-        let spread = (u - 0.5) * w * (0.35 + 0.65 * round) * (1.0 + 0.2 * far * heaps);
-        (at + side * spread + out * depth, [u, t])
+        let depth = (0.024 + 0.012 * t) * w * folds + 0.34 * w * far * heaps;
+        let spread = (u - 0.5) * w * (1.0 + 0.2 * far * heaps);
+        // The paint lies on the side one sees.
+        let at = at + side * spread + out * depth;
+        let near = if start > 0.0 { 0.012 * w } else { 0.0 };
+        let eye = Vec3::new(-0.8, 1.6, -1.9);
+        (at + (eye - at).normalize_or(Vec3::Z) * near, [u, v(t)])
     })
 }
 
@@ -250,6 +338,6 @@ mod tests {
         for z in [CREST.0 - DIES, CREST.1 + DIES] {
             assert!(swell(1.0, z).y < 0.0);
         }
-        assert!(grass().vertices.iter().all(|v| v.pos[1] > -0.05));
+        assert!(growth().vertices.iter().all(|v| v.pos[1] > -0.08));
     }
 }
