@@ -1,6 +1,7 @@
 use super::*;
 use crate::bake::BakeQuality;
 use crate::interact::film::Year;
+use crate::player::Player;
 use crate::world::LoadOptions;
 
 /// Every loose thing in every zone lies where it was put: let go exactly at home, it

@@ -62,8 +62,9 @@ fn would_pass(set: &FilmSet, film: &FilmState, held: usize, index: usize) -> boo
     tomorrow || film.passes(held, Taker::Item(index))
 }
 
-/// How large the place of a thing that lies there today is, and from how far off one may ask about it.
-const TRACE: (f32, f32) = (0.55, 3.4);
+/// How large at least the place of a thing that lies there today is, and from how far off one may ask
+/// about it.
+const TRACE: (f32, f32) = (0.28, 3.4);
 
 /// Whether the held item `held` could pass for what swap `index` shows, grey or not.
 fn looks_like(set: &FilmSet, film: &FilmState, index: usize, held: usize) -> bool {
@@ -194,8 +195,9 @@ pub fn aim(
         for (index, at) in film.traces.places() {
             let to = at - view.eye;
             let along = to.dot(view.dir);
-            let off = (to - view.dir * along).length();
-            if along > 0.0 && along < TRACE.1 && off < TRACE.0.min(best.0) {
+            let half = gameplay.items.get(index).map_or(0.0, |i| i.half.length());
+            let off = (to - view.dir * along).length() / TRACE.0.max(half);
+            if along > 0.0 && along < TRACE.1 && off < best.0.min(1.0) {
                 best = (off, Target::Trace(index));
             }
         }
