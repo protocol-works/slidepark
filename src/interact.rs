@@ -709,7 +709,8 @@ impl Play {
         // The HUD.
         let puzzle = self.session.puzzle(zone);
         let solved = puzzle.solved(&gameplay.puzzle);
-        let stuck = self.pondering.step(dt, zone, puzzle.count());
+        let patience = puzzle.patience(&gameplay.puzzle);
+        let stuck = self.pondering.step(dt, zone, puzzle.count(), patience);
         let carried = self.hands.item();
         self.hud.phase = Phase::Playing;
         self.hud.zone_index = zone;
