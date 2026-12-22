@@ -1,10 +1,11 @@
 """Picks among the generated candidates by analysis, then trims, loops, levels and encodes them.
 
-    .venv/bin/python <this file> RAW_DIR OUT_DIR REPORT.json
+    .venv/bin/python <this file> RAW_DIR OUT_DIR REPORT.json [NAME ...]
 
 RAW_DIR holds generate.py's <name>__<seed>.wav files. OUT_DIR receives the game's FLAC files
 (assets/audio). Nobody listens: every choice here is made from measurements, and the report
-records them (chosen seed, loudness, peak, loop seam continuity).
+records them (chosen seed, loudness, peak, loop seam continuity). With names it makes only those and
+prints their rows for SOURCES.md; without, it makes all of them and writes that file.
 
 Needs numpy, soundfile and torchaudio (all in the stable-audio-3 environment) and ffmpeg.
 """
@@ -241,6 +242,18 @@ def slice_steps(x, fs, keep):
     return out
 
 
+def resample(y, fs, rate, loop):
+    """To the file's own rate. A loop is resampled as the circle it is, so that it stays closed."""
+    if rate == fs:
+        return y
+    if loop:
+        n = round(len(y) * rate / fs)
+        spectrum = np.fft.rfft(y, axis=0)[: n // 2 + 1]
+        return np.fft.irfft(spectrum, n, axis=0) * (n / len(y))
+    t = torch.from_numpy(np.ascontiguousarray(y.T))
+    return AF.resample(t, fs, rate).numpy().T
+
+
 # --- Levels and encoding -----------------------------------------------------------------
 
 def level(y, fs, target, loop):
@@ -282,9 +295,12 @@ def seam(y, fs):
 
 def main():
     raw, out, report_path = sys.argv[1:4]
+    only = set(sys.argv[4:])
     os.makedirs(out, exist_ok=True)
     report = {"model": MODEL, "files": {}}
     for spec in SOUNDS:
+        if only and spec["name"] not in only:
+            continue
         cands = []
         for seed in spec["seeds"]:
             path = os.path.join(raw, f"{spec['name']}__{seed}.wav")
@@ -335,6 +351,8 @@ def main():
                 name = spec["name"] if spec["keep"] == 1 else f"{spec['name']}_{i + 1}"
                 made.append((name, seed, y, is_loop))
         for name, seed, y, is_loop in made:
+            fs = 44100
+            y, fs = resample(y, fs, spec["rate"], is_loop), spec["rate"]
             y, loud = level(y, fs, target, is_loop)
             path = os.path.join(out, f"{name}.flac")
             encode(y, fs, path)
@@ -359,14 +377,29 @@ def main():
                   + (f"  seam x{entry['seam']['jump_over_typical']:.1f}" if is_loop else ""))
     with open(report_path, "w") as f:
         json.dump(report, f, indent=1)
-    write_sources(report, os.path.join(out, "SOURCES.md"))
+    if only:
+        print("\n".join(rows(report)))
+    else:
+        write_sources(report, os.path.join(out, "SOURCES.md"))
+
+
+def rows(report):
+    """The lines of the table in SOURCES.md."""
+    return [
+        f"| `{name}.flac` | {e['prompt']} | {e['seed']} | {e['generated_seconds']:g} | "
+        f"{'loop, ' if e['loop'] else ''}{e['seconds']:g} | {e['loudness_lufs']} LUFS | {e['peak_dbfs']} dBFS |"
+        for name, e in report["files"].items()
+    ]
+
+
+COMPUTED = "## Computed"
 
 
 def write_sources(report, path):
     lines = [
         "# Sound sources",
         "",
-        "Every sound here was generated locally with **Stable Audio 3 Small-SFX**",
+        "Every sound in the first table was generated locally with **Stable Audio 3 Small-SFX**",
         "(`stabilityai/stable-audio-3-small-sfx`, model id `small-sfx`, 44.1 kHz stereo), run offline",
         "on the CPU from a local checkout of Stability AI's `stable-audio-3` repository, with 8 sampling",
         "steps and the fixed seeds below. The model weights and their outputs are covered by the",
@@ -378,6 +411,8 @@ def write_sources(report, path):
         "(equal-power crossfade of the end into the start), downmixes positional and one-shot sounds",
         "to mono, levels them (BS.1770 loudness per category, peaks at most -1 dBFS) and encodes",
         "16-bit FLAC with ffmpeg. Footstep variants are single steps cut from one generated walk.",
+        "What belongs to the summer of 1936 is at 22.05 kHz: nothing in it is higher, and it is half",
+        "the size. With names after REPORT.json only those are made, and their rows are printed.",
         "",
         "Regenerate (about 15 minutes on an Apple laptop CPU):",
         "",
@@ -390,14 +425,15 @@ def write_sources(report, path):
         "| File | Prompt | Seed | Generated (s) | Final (s) | Loudness | Peak |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
-    for name, e in report["files"].items():
-        kind = "loop, " if e["loop"] else ""
-        lines.append(
-            f"| `{name}.flac` | {e['prompt']} | {e['seed']} | {e['generated_seconds']:g} | "
-            f"{kind}{e['seconds']:g} | {e['loudness_lufs']} LUFS | {e['peak_dbfs']} dBFS |"
-        )
+    lines += rows(report)
+    # What film.py makes is described below that, by hand.
+    computed = ""
+    if os.path.exists(path):
+        with open(path) as f:
+            _, mark, rest = f.read().partition(COMPUTED)
+        computed = "\n" + mark + rest if mark else ""
     with open(path, "w") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write("\n".join(lines) + "\n" + computed)
 
 
 if __name__ == "__main__":
