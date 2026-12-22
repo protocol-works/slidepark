@@ -9,6 +9,7 @@ use super::board::SIZE;
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
 use crate::interact::spec::{Item, Nature, Pose3};
+use crate::neon::{Neon, Shape, Turns};
 use crate::shared::Shared;
 
 /// Where the board hangs on its string, and the oil can that floats beside it.
@@ -267,6 +268,26 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
         Pose3::new(BOARD, Quat::IDENTITY),
     );
     (nodes, string)
+}
+
+/// Far out over the hill, where the rails lead: a thin spiral of neon that turns once in a minute.
+/// It is dark.
+pub fn vortex(scene: &mut Scene) -> (Neon, NodeId) {
+    let at = Vec3::new(-37.0, 52.0, -114.0);
+    let door = Vec3::new(-0.9, 1.6, -13.6);
+    let place = Transform {
+        rotation: Quat::from_rotation_arc(Vec3::Z, (door - at).normalize_or(Vec3::Z)),
+        ..Transform::from_translation(at)
+    };
+    let turns = Turns {
+        round: Vec3::Z,
+        seconds: 60.0,
+    };
+    let mut neon = Neon::default();
+    let spiral = Shape::spiral(15.0, 3, 2.0, -9.0, 0.55);
+    let node = neon.hang(scene, &spiral, 0.42, place, turns);
+    scene.set_visible(node, false);
+    (neon, node)
 }
 
 /// How many pieces each track has, and how long each is.

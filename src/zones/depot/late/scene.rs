@@ -10,6 +10,7 @@ use super::{Kit, booth, lost, stage};
 use crate::interact::film::Year;
 use crate::interact::spec::{Effect, EffectKind, Trigger};
 use crate::interact::things;
+use crate::neon::Neon;
 use crate::shared::Shared;
 use crate::zones::guests::Act;
 use crate::zones::guests::summer::Holiday;
@@ -26,6 +27,8 @@ pub struct Show {
     watch: NodeId,
     lamp: NodeId,
     string: NodeId,
+    /// The spiral far out in the sky, and its node.
+    vortex: (Shared<Neon>, NodeId),
     /// How high the car was when it was last drawn, and whether there was anybody.
     lifted: Shared<f32>,
     crowded: Shared<bool>,
@@ -71,6 +74,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     for node in small {
         things::tiny(scene, node);
     }
+    let (neon, spiral) = stage::vortex(scene);
     Show {
         people: Holiday::new(scene, &OUTFITS),
         gate,
@@ -81,6 +85,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
         watch,
         lamp,
         string,
+        vortex: (Shared::new(neon), spiral),
         lifted: Shared::new(0.0),
         crowded: Shared::new(false),
     }
@@ -95,11 +100,15 @@ impl Show {
             self.crowded.replace(true);
             self.people(scene, night);
             self.rails.draw(scene, night.bend());
+            let (neon, spiral) = &self.vortex;
+            scene.set_visible(*spiral, night.bend() > 0.0);
+            neon.borrow_mut().run(scene, night.time, night.bend());
             if let Some(material) = scene.material_mut(self.lamp) {
                 material.emissive = 5.0 * night.booth.glow();
             }
         } else if self.crowded.replace(false) {
             self.people.draw(scene, |_| None);
+            scene.set_visible(self.vortex.1, false);
             for node in self.walkman.into_iter().chain([self.watch]) {
                 scene.set_visible(node, false);
             }
