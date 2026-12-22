@@ -121,6 +121,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     zone.bake.probe_lit = loose;
     zone.post = haze(look::base());
     zone.then_gain = 1.0;
+    zone.film_contrast = 1.2;
 
     let pier = Shared::new(Pier::default());
     // The guests and the loose things are made with the puzzle, once the light is baked; the hook

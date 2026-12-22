@@ -393,3 +393,26 @@ fn a_machine_knows_how_long_nothing_has_happened() {
     rt.roll(DT, &gameplay, here, 1, Story::default());
     assert_eq!(rt.film.as_ref().map(FilmState::stuck), Some(0.0));
 }
+
+#[test]
+fn what_belongs_to_today_is_tidied_away_to_today() {
+    let (gameplay, mut walkers, told) = stage();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    rt.pick_up(BALL);
+    rt.show_film(&gameplay, true);
+    rt.pass_colour(BALL, Taker::Spot(0));
+    let_go(&mut rt, &gameplay, BALL, Vec3::new(3.0, 1.0, 3.0));
+    // Somebody comes back with the goggles on, and the room puts it where it was.
+    told.borrow_mut().acts = Some(Acts {
+        drives: vec![(BALL, Drive::Away), (BALL, Drive::Home)],
+        ..Acts::default()
+    });
+    run(&mut rt, &gameplay, 0.5, DT);
+    assert!(!rt.there(BALL), "it is not from 1936");
+    rt.show_film(&gameplay, false);
+    run(&mut rt, &gameplay, 0.5, DT);
+    assert!(rt.there(BALL));
+    assert!(at(&rt, BALL).distance(gameplay.items[BALL].home.position) < 0.1);
+    let film = rt.film.as_ref().expect("a film set");
+    assert!(film.tints[BALL].colour, "and it has its colour");
+}

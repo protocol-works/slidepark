@@ -1,0 +1,156 @@
+//! What everything is painted with. The model and the set outside share their materials, as they
+//! share their meshes; the lofts of three sizes share theirs.
+
+use relic::prelude::*;
+
+use super::park::Kind;
+use crate::assets::{TexKind, register};
+use crate::interact::kit::plain;
+use crate::interact::things::Stuff;
+use crate::zone::{BuildCtx, BuildResult};
+
+/// Every material of the room.
+#[derive(Clone, Copy, Debug)]
+pub struct Paints {
+    pub stuff: Stuff,
+    kinds: [StandardMaterial; 6],
+    /// The sheet of swatches.
+    pub paint: StandardMaterial,
+    /// The ground of the model, and the sides of the table.
+    pub ground: StandardMaterial,
+    pub edge: StandardMaterial,
+    /// Sponge, in two greens.
+    pub sponge: [StandardMaterial; 2],
+    pub snow: StandardMaterial,
+    /// The loft as it was, and as it is.
+    pub boards: StandardMaterial,
+    pub boards_old: StandardMaterial,
+    pub plaster: StandardMaterial,
+    pub plaster_old: StandardMaterial,
+    pub beams: StandardMaterial,
+    pub beams_old: StandardMaterial,
+    pub frame: StandardMaterial,
+    pub frame_old: StandardMaterial,
+    pub slates: StandardMaterial,
+    /// Cotton: the dust sheet, and the curtain that is the clouds.
+    pub sheet: StandardMaterial,
+    pub curtain: StandardMaterial,
+    /// The sky, with light behind it, and as the cloth it is.
+    pub sky: StandardMaterial,
+    pub sky_cloth: StandardMaterial,
+    /// The tunnel somebody painted on the wall.
+    pub tunnel: StandardMaterial,
+    pub brick_far: StandardMaterial,
+    pub tube: StandardMaterial,
+    /// The panes of the window.
+    pub pane: StandardMaterial,
+    /// What the jug lets into the valley.
+    pub water: StandardMaterial,
+}
+
+impl Paints {
+    /// Loads them.
+    pub fn new(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Self> {
+        let stuff = Stuff::new(ctx, scene);
+        let mut set = |scene: &mut Scene, dir: &str, name: &str, tile: f32| {
+            (ctx.assets.material(scene, dir, name, tile)).map(|m| m.with_rim(0.0))
+        };
+        let brick = set(scene, "depot", "brick", 0.09)?;
+        let stone = set(scene, "observatory", "ashlar", 0.16)?;
+        let timber = set(scene, "whale", "plank", 0.07)?;
+        let copper = set(scene, "observatory", "dome", 0.10)?;
+        let sponge = set(scene, "miniature", "sponge", 1.1)?;
+        let boards = set(scene, "miniature", "boards", 1.6)?.with_normal_scale(0.45);
+        let boards_old = set(scene, "miniature", "oldboards", 1.6)?;
+        let plaster = set(scene, "miniature", "fresh", 1.8)?.with_normal_scale(0.4);
+        let plaster_old = set(scene, "miniature", "plaster", 2.6)?.with_normal_scale(0.6);
+        let beams = set(scene, "miniature", "beam", 1.1)?.with_normal_scale(0.2);
+        let edge = set(scene, "miniature", "boards", 0.42)?.with_normal_scale(0.2);
+        let slates = set(scene, "miniature", "slates", 1.3)?;
+        let sheet = set(scene, "miniature", "sheet", 0.9)?.with_normal_scale(0.25);
+        let brick_far = set(scene, "depot", "brick", 2.4)?;
+        let tube = set(scene, "links", "tube_wall_yellow_clean", 2.0)?;
+        let render = set(scene, "links", "stucco", 0.12)?;
+        let paint = set(scene, "miniature", "paints", 1.0)?.with_normal_scale(0.35);
+        let glass = plain(0xdfeee6, 0.08, 0.0)
+            .transparent(0.24)
+            .with_double_sided(true);
+        let kinds = [
+            stone,
+            render.with_color_hex(0xf0dfbb),
+            brick,
+            copper,
+            timber,
+            glass,
+        ];
+        let mut picture = |scene: &mut Scene, name: &str| {
+            let map = ctx.assets.texture(name, TexKind::Color)?;
+            BuildResult::Ok(register(scene, &map))
+        };
+        let ground =
+            plain(0xffffff, 0.92, 0.0).with_albedo_map(picture(scene, "miniature/ground.jpg")?);
+        let clouds = picture(scene, "miniature/sky.jpg")?;
+        let sky = plain(0xffffff, 1.0, 0.0)
+            .with_emissive_map(clouds)
+            .with_emissive(0.7);
+        let sky_cloth = plain(0xb8b2a4, 0.95, 0.0)
+            .with_albedo_map(clouds)
+            .with_double_sided(true);
+        let cloth = picture(scene, "miniature/curtain.jpg")?;
+        let glow = picture(scene, "miniature/curtain_glow.jpg")?;
+        let curtain = (plain(0xffffff, 0.95, 0.0).with_albedo_map(cloth))
+            .with_emissive_map(glow)
+            .with_emissive(0.75)
+            .with_double_sided(true);
+        let tunnel =
+            plain(0xffffff, 0.7, 0.0).with_albedo_map(picture(scene, "miniature/tunnel.jpg")?);
+        Ok(Self {
+            stuff,
+            kinds,
+            paint,
+            ground,
+            edge: edge.with_color_hex(0xb09a80),
+            sponge: [
+                sponge.with_color_hex(0xf4ffe6),
+                sponge.with_color_hex(0xa8c4a8),
+            ],
+            snow: stuff
+                .matt(0xf4f7fa)
+                .with_opacity(0.0)
+                .with_blend_mode(BlendMode::Alpha),
+            boards,
+            boards_old,
+            plaster,
+            plaster_old,
+            beams,
+            beams_old: beams.with_color_hex(0x6a7072),
+            frame: stuff.paint(0xded8c8).with_normal_scale(0.25),
+            frame_old: stuff.paint(0x9c9686).with_normal_scale(0.5),
+            slates,
+            sheet,
+            curtain,
+            tunnel,
+            sky,
+            sky_cloth,
+            brick_far,
+            tube,
+            pane: plain(0xffffff, 0.05, 0.0)
+                .transparent(0.05)
+                .with_double_sided(true),
+            water: plain(0x2b5f63, 0.03, 0.0).transparent(0.80),
+        })
+    }
+
+    /// The material of the model's parts of `kind`; `None` is what is painted.
+    pub fn of(&self, kind: Option<Kind>) -> StandardMaterial {
+        match kind {
+            Some(Kind::Stone) => self.kinds[0],
+            Some(Kind::Render) => self.kinds[1],
+            Some(Kind::Brick) => self.kinds[2],
+            Some(Kind::Copper) => self.kinds[3],
+            Some(Kind::Timber) => self.kinds[4],
+            Some(Kind::Glass) => self.kinds[5],
+            _ => self.paint,
+        }
+    }
+}

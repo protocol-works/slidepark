@@ -75,3 +75,14 @@ Every file here was generated for this project; nothing was downloaded.
   from the room itself by the test `trace_the_light` in
   `src/links/under/returns/office/light/tests.rs` and packed by `tools/office_light.py`. Trace it
   again after any change to the room.
+- `reel_*`: what the film rides of the third lap are made of. Nothing on them is taken from a film.
+  - `reel_{pier,hotel,miniature}.jpg` (the pictures that play in the beams), `reel_street.jpg` (house
+    fronts at night), `reel_backdrop.jpg` (the painted evening sky), `reel_runner.jpg` and
+    `reel_door.jpg` (carpet and door of the corridor), `reel_ply_albedo.jpg`,
+    `reel_{cobbles,sponge,flock,wallpaper,wainscot}_albedo.jpg`: generated for this project with an
+    image model, then cropped; those that tile were evened out and made seamless by script. The
+    height maps of the cobbles and the sponge are derived from their pictures.
+  - `reel_diver.jpg` (the frames of the film strip: somebody dives from a tower) and
+    `reel_numbers.png` (the digits on the doors): drawn by `tools/reels.py`, the first over a picture
+    of an empty lido generated with an image model, the second with the project's own font.
+  - `reel_brush.jpg`: strokes of a brush as a height map, drawn by `tools/reel_brush.py`.

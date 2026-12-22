@@ -104,6 +104,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   low sun follows it into the house from the ridge to the pool. It leaves beads on the panes, drips from
   the ivy, kelp over a rib and a starfish on the stone, and an ordinary evening. Until then the slide
   to the cinema is chained off and dry, and the HUD says to put the goggles on, and with which key.
+- A third lap, "The Last Summer". On the evening the second lap ends with, a lens drops into the
+  greenhouse's pool. In the goggles it shows the summer of 1936, when a film of this park was shot
+  half a century before there was one: black and white, grain and all, and full of polite people
+  without heads. The slide to the cinema opens, and three missing reels are to be brought back.
+- 1936 has rules of its own. What is held while the goggles are switched comes along. Whatever is from
+  today keeps its colour there, and the colour leaks: a painted sea turns wet round a lifebuoy, a
+  sandbag gets its weight, popcorn that hung in the air falls down. Colour can be given away, which
+  leaves the giver grey, and what is grey changes places with whatever looks like it from here.
+- The Picture House, the cinema on an evening it has waited ninety years for, is visited four times,
+  and more seats are taken every time. The audience looks at what matters next, lifts its hats to
+  colour, passes a beach ball along over its heads and, on opening night, comes into bloom row by row.
+- The Pier: a film studio with a sea of plywood on rollers, a painted lighthouse and a moon of
+  papier-mâché. The sea goes wherever the moon is carried.
+- The Hotel: a ruined set round a stairwell in which every room has a down of its own, a palm that
+  takes ninety years to grow, and a grand piano to be sent through all of it.
+- The Miniature: a loft with the whole park as a model on its table, and the same park outside the
+  window, twenty times as big. What is done to the one happens to the other.
+- Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
+  turns over, the park's hillside becoming a toy, and the beam of the projector back, with the reel
+  just found playing in it.
+- `--reels N` starts at the Picture House with N reels brought back.
 - The Landing Hall is another room at every return. Its air has a surface at hip height, where
   rings, chairs and balls float and whatever crosses it, the player too, sends a ring across the room
   that bends the sight of the floor. The next time the whole floor is a still mirror. Then the hall

@@ -522,6 +522,23 @@ pub fn found() -> Vec<Step> {
     ]
 }
 
+/// And from there into the slide, whose way out is at `exit`: the third lap begins.
+pub fn away(exit: Vec3) -> Vec<Step> {
+    let mut steps = vec![
+        Step::WalkTo(Vec3::new(1.6, 0.0, -3.0)),
+        Step::WalkTo(Vec3::new(0.4, 0.0, -2.9)),
+        Step::WalkTo(Vec3::new(0.2, 0.0, -4.4)),
+        Step::WalkTo(Vec3::new(1.75, 0.0, -7.7)),
+    ];
+    steps.extend(
+        super::shell::stepping_stones()
+            .iter()
+            .map(|at| Step::WalkTo(*at)),
+    );
+    steps.extend([Step::WalkTo(Vec3::new(0.0, 0.0, -12.1)), Step::WalkTo(exit)]);
+    steps
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

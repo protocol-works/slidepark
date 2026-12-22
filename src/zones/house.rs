@@ -177,6 +177,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     }));
     // A house with its lights on, for an audience.
     zone.then_gain = 1.45;
+    zone.film_contrast = 1.14;
     zone.shots = shots();
     zone.revisit = Some(walks::revisit);
     zone.script = walks::script(
