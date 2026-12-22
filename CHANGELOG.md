@@ -256,6 +256,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on it, that is said, and the wheel does the rest. The film starts with a leader that counts down from
   three and waits until somebody looks. The paint can slips off its hook and is an empty can from then
   on, the reel rolls ahead down the slide, and the giant outside wears the player's own rucksack.
+- Whoever stops with a foot on the edge of a low step can walk on from there, at any frame rate.
+- At the Pier the seam in the sky is only offered once the boat reaches it, the moon stays where it is
+  put down, sails along in the boat and comes back over a rail, and the lighthouse is climbed without
+  catching on its corners.
 - The hoist in the picture house no longer asks for a reel once it has taken one up.
 - In the Miniature the dust sheet says why it stays where it is, and the reel on the tiny cinema
   glows softly for as long as one holds the wheel that looks like it.
