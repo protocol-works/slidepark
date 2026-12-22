@@ -96,7 +96,9 @@ pub fn thunder(set: &mut Set<'_>, steel: StandardMaterial) -> [NodeId; 2] {
     let mut frame = Parts::new();
     for side in [-1.0_f32, 1.0] {
         let x = SHEET.x + side * 0.68;
-        frame.cuboid(v(0.09, 2.5, 0.09), v(x, 1.25, SHEET.z), Quat::IDENTITY);
+        // On its end, for the grain.
+        let up = Quat::from_rotation_z(FRAC_PI_2);
+        frame.cuboid(v(2.5, 0.09, 0.09), v(x, 1.25, SHEET.z), up);
         frame.cuboid(v(0.08, 0.08, 0.9), v(x, 0.04, SHEET.z), Quat::IDENTITY);
         for z in [-1.0_f32, 1.0] {
             let (a, b) = (v(x, 0.08, SHEET.z + z * 0.4), v(x, 0.62, SHEET.z));

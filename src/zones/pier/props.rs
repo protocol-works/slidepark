@@ -44,12 +44,11 @@ pub struct Props {
     pub reel: NodeId,
     /// What floats up with the tide, and where it stands.
     pub floats: Vec<(NodeId, Vec3, f32)>,
-    /// The rain.
+    /// The rain, and where it hits.
     pub rain: NodeId,
+    pub rings: NodeId,
 }
 
-/// Drops of rain in the air at once.
-pub const DROPS: u16 = 1100;
 /// Slivers of light on the water, and where each lies.
 pub const GLITTER: u8 = 46;
 
@@ -142,17 +141,7 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props
     }
     let mut floats = floats(set, stuff);
     floats.extend(pot(set, stuff));
-    let rain = {
-        let mut one = Parts::new();
-        one.cuboid(v(0.009, 0.52, 0.009), Vec3::ZERO, Quat::IDENTITY);
-        let skin = plain(0xdfe8ee, 0.3, 0.0)
-            .with_emissive(0.55)
-            .with_opacity(0.42);
-        let mut all = InstancedMesh::new(Geometry::custom(one.mesh()), skin, usize::from(DROPS));
-        all.name = "rain".into();
-        all.cast_shadow = false;
-        set.scene.add_instanced_mesh(all)
-    };
+    let [rain, rings] = super::rain::build(set.scene);
     Props {
         boat,
         boards,
@@ -165,6 +154,7 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props
         reel,
         floats,
         rain,
+        rings,
     }
 }
 
@@ -361,10 +351,11 @@ fn post(set: &mut Set<'_>, stuff: &Stuff) {
     let foot = v(HOOK.x, 0.0, HOOK.z - 0.142);
     let mut post = Parts::new();
     post.block(
-        v(0.13, 2.0, 0.11),
+        v(2.0, 0.13, 0.11),
         0.012,
         foot + v(0.0, 1.0 - 0.3, 0.0),
-        Quat::IDENTITY,
+        // On its end, for the grain.
+        Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
     );
     set.trim(post, set.skins.timber, "buoy-post");
     let mut board = Parts::new();

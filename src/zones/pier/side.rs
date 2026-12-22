@@ -175,24 +175,52 @@ impl Fish {
         };
     }
 
-    /// Where fish `index` is, and which way it swims, with the sea at `level`.
-    pub fn pose(&self, index: usize, level: f32) -> Option<(Vec3, f32)> {
+    /// Where fish `index` is, which way it swims, and how far its nose is up, with the sea at `level`.
+    pub fn pose(&self, index: usize, level: f32) -> Option<(Vec3, f32, f32)> {
         match *self {
             Self::Flat => None,
             Self::Swimming(t, out) => Some(round(index, t, ease(0.0, 1.0, out), level)),
             Self::Diving(from, t) => {
-                let (to, yaw) = round(index, 0.0, 0.0, level);
+                let (to, yaw, _) = round(index, 0.0, 0.0, level);
                 let k = (t / DIVE).clamp(0.0, 1.0);
                 // In a bow over the first wave, and head first into the water.
                 let bow = Vec3::Y * (3.4 * k * (1.0 - k));
-                Some((from.lerp(to, k) + bow, yaw))
+                Some((from.lerp(to, k) + bow, yaw, 0.9 * (1.0 - 2.0 * k)))
             }
+        }
+    }
+
+    /// Whether fish `index` is in the air.
+    pub fn leaps(&self, index: usize) -> bool {
+        match *self {
+            Self::Swimming(t, _) => leap(index, t).is_some(),
+            _ => false,
+        }
+    }
+
+    /// Whether fish `index` has gone through the water in the last `dt`, either way.
+    pub fn breaks(&self, index: usize, dt: f32) -> bool {
+        match *self {
+            Self::Swimming(t, _) => leap(index, t).is_some() != leap(index, t - dt).is_some(),
+            _ => false,
         }
     }
 }
 
+/// How often a fish leaps, how long it is in the air, and how high it gets: a head over the edge of the
+/// tank, from the puddle.
+const LEAPS: (f32, f32, f32) = (4.6, 0.98, 1.55);
+
+/// How far through its leap fish `index` is after swimming for `t` seconds, if it is in one.
+fn leap(index: usize, t: f32) -> Option<f32> {
+    // The first comes soon after the splash.
+    let t = t - 0.9 - 1.1 * index as f32;
+    let k = t.rem_euclid(LEAPS.0) / LEAPS.1;
+    (t > 0.0 && k < 1.0).then_some(k)
+}
+
 /// A round of the puddle, or of the sea when it is `out`, with a leap now and then.
-fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32) {
+fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32, f32) {
     let n = index as f32;
     let ring = |mid: Vec3, wide: f32, long: f32, pace: f32| {
         let turn = t * pace + n * 2.09 + 1.2;
@@ -209,15 +237,13 @@ fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32) {
         0.34 + 0.05 * n,
     );
     let (at, way) = (small.0.lerp(wide.0, out), small.1.lerp(wide.1, out));
-    let leap = (t * 0.55 + n * 2.1).sin();
-    let up = if t > 1.0 {
-        (leap - 0.80).max(0.0) * 6.0 * (0.35 + 0.65 * out)
-    } else {
-        0.0
-    };
     let level = level.max(PUDDLE);
-    let y = (level - 0.1 + up).max(FLOOR + 0.2);
-    (at.with_y(y), (-way.x).atan2(-way.z))
+    let swims = (level - 0.1).max(FLOOR + 0.2);
+    let (up, nose) = leap(index, t).map_or((0.0, 0.0), |k| {
+        let high = LEAPS.2 * (1.0 - 0.28 * out);
+        (high * 4.0 * k * (1.0 - k), 1.15 * (1.0 - 2.0 * k))
+    });
+    (at.with_y(swims + up), (-way.x).atan2(-way.z), nose)
 }
 
 /// The reel, in the room behind the sky.

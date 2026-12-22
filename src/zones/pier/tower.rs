@@ -4,6 +4,8 @@
 
 mod light;
 
+pub use light::girth;
+
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
@@ -15,7 +17,7 @@ use crate::zone::Collider;
 use light::tower;
 
 /// Steps of one flight.
-const STEPS: u8 = 8;
+pub const STEPS: u8 = 8;
 /// How wide a plank is, and the gap to the next.
 const PLANK: f32 = 0.196;
 const GAP: f32 = 0.012;
@@ -53,6 +55,29 @@ pub fn plank(parts: &mut Parts, size: Vec3, at: Vec3, turn: Quat, which: u32) {
             (at + turn * p, uv)
         });
     }
+}
+
+/// A round post from `foot` up, as thick there as at its top, with the grain along it.
+fn post(parts: &mut Parts, foot: Vec3, lean: Quat, high: f32, (r0, r1): (f32, f32)) {
+    let which = (foot.x * 3.7 + foot.z * 5.3).rem_euclid(3.0);
+    parts.sheet(12, 3, |u, k| {
+        // The last bit of it is its worn head.
+        let (y, r) = match k {
+            k if k < 0.4 => (0.0, r0),
+            k if k < 0.8 => (high - 0.025, r1),
+            _ => (high, r1 * 0.62),
+        };
+        let turn = u * TAU;
+        let p = v(turn.cos() * r, y, -turn.sin() * r);
+        (foot + lean * p, [which + y, u * r0 * TAU])
+    });
+    let top = foot + lean * v(0.0, high, 0.0);
+    parts.sheet(12, 1, |u, k| {
+        let r = r1 * 0.62 * (1.0 - k) + 0.0005;
+        let turn = u * TAU;
+        let p = v(turn.cos() * r, 0.0, -turn.sin() * r);
+        (top + lean * p, [which + p.x, p.z])
+    });
 }
 
 /// Builds the jetty, the lighthouse and the painters' bridge.
@@ -106,18 +131,7 @@ fn jetty(set: &mut Set<'_>) {
             // At the root the posts leave room for the steps.
             let top = if k.is_multiple_of(2) { high } else { -0.05 };
             let long = top - FLOOR;
-            under.turned(
-                &[
-                    (0.001, 0.0),
-                    (0.085, 0.0),
-                    (0.078, long - 0.03),
-                    (0.06, long),
-                    (0.001, long + 0.005),
-                ],
-                12,
-                v(side, FLOOR, z),
-                lean,
-            );
+            post(&mut under, v(side, FLOOR, z), lean, long, (0.085, 0.078));
         }
         under.cuboid(
             v(x1 - x0, 0.14, 0.1),
@@ -200,7 +214,7 @@ fn rock(set: &mut Set<'_>) {
 }
 
 /// The middle of tread `step` of flight `flight`, the way up it, and its height.
-fn tread(flight: usize, step: u8) -> (Vec3, Vec3) {
+pub fn tread(flight: usize, step: u8) -> (Vec3, Vec3) {
     let (inner, outer) = STAIR;
     let mid = (inner + outer) * 0.5;
     let k = (f32::from(step) + 0.5) / f32::from(STEPS - 1);
@@ -251,18 +265,9 @@ fn stairs(set: &mut Set<'_>) {
             let out = Vec3::Y.cross(way) * -(wide * 0.5 - 0.05);
             let girth = 0.055 * (1.0 - climb) + 0.02 * climb;
             let high = 0.98;
-            posts.turned(
-                &[
-                    (0.001, -0.12),
-                    (girth, -0.12),
-                    (girth * 0.9, high - 0.03),
-                    (girth * 0.5, high),
-                    (0.001, high),
-                ],
-                10,
-                at + out,
-                Quat::IDENTITY,
-            );
+            let foot = at + out - Vec3::Y * 0.12;
+            let thick = (girth, girth * 0.92);
+            post(&mut posts, foot, Quat::IDENTITY, high + 0.12, thick);
         }
         // Stringers under both ends of the treads.
         let (a, way) = tread(flight, 0);
@@ -311,12 +316,12 @@ fn stairs(set: &mut Set<'_>) {
             );
         // A strut down to the tower, so that it does not hang in the air.
         for k in [-0.35_f32, 0.35] {
-            posts.rod(
-                at + v(sx * 0.35, -0.15, k),
+            let (a, b) = (
                 TOWER + v(sx * 0.95, y - 1.5, sz * 0.95 + k * 0.3),
-                0.045,
-                8,
+                at + v(sx * 0.35, -0.12, k),
             );
+            let lean = Quat::from_rotation_arc(Vec3::Y, (b - a).normalize_or(Vec3::Y));
+            post(&mut posts, a, lean, (b - a).length(), (0.045, 0.045));
         }
     }
     let skin = set.skins.jetty;
@@ -364,12 +369,8 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
         (1.0, -1.0, 2),
         (-1.0, -1.0, 3),
     ] {
-        posts.rod(
-            corner(sx, sz, LANDINGS[landing] - 0.1),
-            corner(sx, sz, LANDINGS[landing] + 1.02),
-            0.045,
-            10,
-        );
+        let foot = corner(sx, sz, LANDINGS[landing] - 0.1);
+        post(posts, foot, Quat::IDENTITY, 1.12, (0.047, 0.044));
     }
     // The top landing is open to the west, and closed to the south, where it ends.
     let (a, b) = (
@@ -378,7 +379,13 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
     );
     run(&[a, b]);
     for p in [a, b] {
-        posts.rod(p - Vec3::Y * 0.1, p + Vec3::Y * 1.02, 0.04, 10);
+        post(
+            posts,
+            p - Vec3::Y * 0.1,
+            Quat::IDENTITY,
+            1.12,
+            (0.042, 0.039),
+        );
     }
     let hemp = StandardMaterial::from_hex(0xa98d5e)
         .with_roughness(0.9)

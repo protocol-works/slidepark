@@ -1,6 +1,7 @@
 //! The painted sky: canvas from wall to wall with a seam in it, the moon on its wire, clouds and
 //! gulls of plywood on theirs, and the beam of the lighthouse.
 
+mod rags;
 mod seam;
 
 use std::f32::consts::TAU;
@@ -48,10 +49,10 @@ fn jag(y: f32) -> f32 {
     0.035 * (y * 17.0).sin() + 0.05 * (y * 7.3 + 1.0).sin() + 0.02 * (y * 41.0).sin()
 }
 
-/// A round of papier-mâché with the picture of the moon on both faces.
-pub fn moon_mesh(radius: f32) -> MeshData {
+/// A round of papier-mâché with the picture of the moon on both faces, `up` pieces from pole to pole.
+pub fn moon_mesh(radius: f32, up: u16) -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    let (up, round) = (30_u16, 60_u16);
+    let round = 2 * up;
     for j in 0..=up {
         let a = f32::from(j) / f32::from(up) * std::f32::consts::PI;
         for i in 0..=round {
@@ -93,7 +94,7 @@ pub struct Heavens {
     wire: NodeId,
     ball: Vec<NodeId>,
     clouds: [NodeId; 4],
-    gulls: [NodeId; 5],
+    gulls: NodeId,
     storm: [NodeId; 2],
     bolt: NodeId,
     beam: NodeId,
@@ -136,11 +137,6 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         .with_albedo_map(map)
         .with_emissive_map(map)
         .with_emissive(0.16);
-    let rag = ctx.texture(set.scene, "rag_albedo.png", TexKind::Color)?;
-    let rags = plain(0xffffff, 0.95, 0.0)
-        .with_albedo_map(rag)
-        .with_alpha_cutoff(0.5)
-        .with_double_sided(true);
 
     let (left, right) = (SEAM.x - RENT.x, SEAM.x + RENT.x);
     let (low, top) = (SEAM.y - RENT.y, SEAM.y + RENT.y);
@@ -160,37 +156,35 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         }
     };
     let mut canvas = Vec::new();
-    for (name, skin, z) in [
-        ("film-sky", paint, CLOTH),
-        ("today-sky", rags, CLOTH - 0.04),
-    ] {
-        for (a, b) in [
-            ((-HALL, FLOOR), (left, TOP)),
-            ((right, FLOOR), (HALL, TOP)),
-            ((left, FLOOR), (right, low)),
-            ((left, top), (right, TOP)),
-        ] {
-            let mut parts = Parts::new();
-            piece(&mut parts, a, b, z);
-            if name == "film-sky" && a == (left, top) {
-                // It is hemmed over the two sides of the seam.
-                parts.sheet(12, 1, |a, b| {
-                    let (x, y) = (left + (right - left) * a, top - HEM * (1.0 - b));
-                    (v(x, y, z + hangs(x, y) + 0.014 * (1.0 - b)), picture(x, y))
-                });
-            }
-            let node = set.trim(parts, skin, name);
-            unshadowed(set.scene, node);
-            if name == "film-sky" {
-                canvas.push(node);
-            }
+    let pieces = [
+        ((-HALL, FLOOR), (left, TOP)),
+        ((right, FLOOR), (HALL, TOP)),
+        ((left, FLOOR), (right, low)),
+        ((left, top), (right, TOP)),
+    ];
+    rags::build(set, ctx, pieces)?;
+    for (a, b) in pieces {
+        let mut parts = Parts::new();
+        piece(&mut parts, a, b, CLOTH);
+        if a == (left, top) {
+            // It is hemmed over the two sides of the seam.
+            parts.sheet(12, 1, |a, b| {
+                let (x, y) = (left + (right - left) * a, top - HEM * (1.0 - b));
+                (
+                    v(x, y, CLOTH + hangs(x, y) + 0.014 * (1.0 - b)),
+                    picture(x, y),
+                )
+            });
         }
+        let node = set.trim(parts, paint, "film-sky");
+        unshadowed(set.scene, node);
+        canvas.push(node);
     }
     let seam = seam::build(set, paint);
 
-    let skin = moon_skin(ctx, set.scene, 0.85)?;
+    let skin = moon_skin(ctx, set.scene, 0.78)?;
     let moon = set.scene.add(
-        Mesh::new(Geometry::custom(moon_mesh(MOON_RADIUS)), skin)
+        Mesh::new(Geometry::custom(moon_mesh(MOON_RADIUS, 72)), skin)
             .with_name("moon")
             .with_position(MOON)
             .with_cast_shadow(false),
@@ -250,20 +244,20 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         set.loose.push(node);
         node
     });
-    let gulls = [0_usize, 1, 2, 3, 4].map(|index| {
+    let gulls = {
         let mut parts = Parts::new();
         gull(&mut parts);
-        parts.rod(Vec3::Y * 0.05, Vec3::Y * (EAVES - GULLS[index].y), 0.004, 5);
+        // Up between the rafters, for the lowest of them.
+        parts.rod(Vec3::Y * 0.05, Vec3::Y * (EAVES - GULLS[0].y), 0.004, 5);
         let white = set.skins.ply.with_color_hex(0xf1efe8);
-        let node = parts.spawn(
-            set.scene,
+        let mut all = InstancedMesh::from_matrices(
+            Geometry::custom(parts.mesh()),
             white,
-            "film-gull",
-            Pose3::new(GULLS[index], Quat::IDENTITY),
+            GULLS.iter().map(|at| Mat4::from_translation(*at)),
         );
-        set.loose.push(node);
-        node
-    });
+        all.name = "film-gull".into();
+        set.scene.add_instanced_mesh(all)
+    };
     let bolt = {
         let mut parts = Parts::new();
         let line = [
@@ -499,21 +493,6 @@ impl Heavens {
                 Vec3::ONE,
             );
         }
-        for (index, gull) in self.gulls.into_iter().enumerate() {
-            let home = GULLS[index];
-            let n = index as f32;
-            let long = EAVES - home.y;
-            let lean =
-                0.62 * blow + 0.06 * (t * 0.8 + n * 1.3).sin() + 0.08 * blow * (t * 3.1 + n).sin();
-            let back = 0.05 * (t * 0.6 + n * 2.1).cos();
-            let at = home + v(lean.sin() * long, long * (1.0 - lean.cos()), back * long);
-            // They turn their beaks into the wind.
-            let turn = Quat::from_rotation_z(lean)
-                * Quat::from_rotation_y(
-                    0.5 + n * 0.8 + (1.57 - 0.5 - n * 0.8) * ease(0.1, 0.6, blow),
-                );
-            put(gull, film, at, turn, Vec3::ONE);
-        }
         let low = pier.thunder.low;
         for (part, back) in self.storm.into_iter().zip([0.0, 0.05]) {
             put(
@@ -545,6 +524,25 @@ impl Heavens {
             way,
             v(wide, wide, long),
         );
+        let gull = |index: usize| {
+            let home = GULLS[index % GULLS.len()];
+            let n = index as f32;
+            let long = EAVES - home.y;
+            let lean =
+                0.62 * blow + 0.06 * (t * 0.8 + n * 1.3).sin() + 0.08 * blow * (t * 3.1 + n).sin();
+            let back = 0.05 * (t * 0.6 + n * 2.1).cos();
+            let at = home + v(lean.sin() * long, long * (1.0 - lean.cos()), back * long);
+            // They turn their beaks into the wind.
+            let turn = Quat::from_rotation_z(lean)
+                * Quat::from_rotation_y(
+                    0.5 + n * 0.8 + (1.57 - 0.5 - n * 0.8) * ease(0.1, 0.6, blow),
+                );
+            Mat4::from_rotation_translation(turn, at)
+        };
+        scene.set_visible(self.gulls, film);
+        if let Some(mesh) = scene.instanced_mesh_mut(self.gulls) {
+            mesh.update_matrices(|index, matrix| *matrix = gull(index));
+        }
         if let Some(shader) = scene.shader_mut(self.beam) {
             shader.uniforms[0] = [bright, 0.0, 0.0, 0.0];
         }
@@ -558,7 +556,7 @@ impl Heavens {
         self.shine(scene, self.lamp, burns);
         // It is only paper, seen from behind.
         let paper = pier.fell.map_or(0.0, |(_, t)| ease(0.0, 1.2, t));
-        let moon = if film { 0.85 - 0.72 * paper } else { 0.0 };
+        let moon = if film { 0.78 - 0.65 * paper } else { 0.0 };
         self.shine(scene, self.moon, moon);
         self.seam.draw(scene, pier, film);
         let glow = 0.16 + 1.5 * pier.thunder.glow();
