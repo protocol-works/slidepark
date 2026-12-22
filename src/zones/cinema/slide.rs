@@ -84,23 +84,22 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
 
     // A rusted lattice trestle carries the slide over the front aisle. Each leg seats cleanly
     // on whichever surface lies beneath it (stage boards behind `Z_APRON`, stalls floor ahead),
-    // and the crossbar + curved cradle sit *under* the tube instead of cutting through it.
+    // and the beam between them slopes as the tube does, right under it: the trestle stands along
+    // the slide, not across it.
     let saddle = tube_point(0.5);
     let saddle_tan = (tube_point(0.51) - tube_point(0.49)).normalize();
     let across = Vec3::new(0.55, 0.0, 0.83).normalize();
-    let beam_y = saddle.y - TUBE_RADIUS - 0.06;
-    let legs = [
-        Vec3::new(
-            saddle.x - across.x * 1.05,
-            beam_y,
-            saddle.z - across.z * 1.05,
-        ),
-        Vec3::new(
-            saddle.x + across.x * 1.05,
-            beam_y,
-            saddle.z + across.z * 1.05,
-        ),
-    ];
+    let legs = [-1.05_f32, 1.05].map(|off| {
+        let over = saddle + across * off;
+        let near = |t: f32| (tube_point(t) - over).with_y(0.0).length_squared();
+        let t = (0..=60)
+            .map(|k| 0.2 + k as f32 / 100.0)
+            .min_by(|a, b| near(*a).total_cmp(&near(*b)))
+            .unwrap_or(0.5);
+        let way = (tube_point(t + 0.01) - tube_point(t - 0.01)).normalize();
+        let under = tube_point(t).y - (TUBE_RADIUS + 0.16) / way.with_y(0.0).length();
+        over.with_y(under)
+    });
     let leg_base = |i: usize| {
         let top = legs[i];
         let x = top.x + across.x * (i as f32 - 0.5) * 0.9;
@@ -130,7 +129,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         steel.rod(along_leg(1, f0), along_leg(0, f1), 0.022, 6);
         steel.rod(along_leg(0, f1), along_leg(1, f1), 0.022, 6);
     }
-    // Crossbar under the tube + curved cradle saddle + twin gussets cupping the lower hull.
+    // The beam under the tube, and the hoop that hangs in it by a short post.
     steel.rod(legs[0], legs[1], 0.055, 8);
     let saddle_rot = Quat::from_rotation_arc(Vec3::Z, saddle_tan);
     steel.append(
@@ -138,11 +137,9 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         Mat4::from_rotation_translation(saddle_rot, saddle),
         true,
     );
-    for (i, top) in legs.iter().enumerate() {
-        let sgn = if i == 0 { -1.0_f32 } else { 1.0 };
-        let grip = saddle + across * (sgn * TUBE_RADIUS * 0.82) - Vec3::Y * (TUBE_RADIUS * 0.56);
-        steel.rod(*top, grip, 0.036, 8);
-    }
+    let below = |tan: Vec3| tan * tan.y - Vec3::Y;
+    let under = saddle + below(saddle_tan).normalize() * (TUBE_RADIUS + 0.05);
+    steel.rod(legs[0].midpoint(legs[1]), under, 0.045, 8);
     // A steel collar band and hanger rod from the lintel hold the lower end.
     let low = tube_point(0.86);
     let low_tan = (tube_point(0.87) - tube_point(0.85)).normalize();
@@ -152,7 +149,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         true,
     );
     steel.rod(
-        low + Vec3::Y * (TUBE_RADIUS + 0.04),
+        low - below(low_tan).normalize() * (TUBE_RADIUS + 0.04),
         Vec3::new(low.x + 0.2, OPEN.1 + 0.3, Z_PROS - 0.42),
         0.014,
         6,
