@@ -17,7 +17,7 @@ use super::pour::{Pour, Shapes};
 use super::scale::{TABLE_TOP, TIMES, grown};
 use super::sides::BOATS;
 use super::small::{Swatch, woven};
-use super::state::{POURS_AT, PUFFS, Stage, TREE, Tree};
+use super::state::{POURS_AT, PUFFS, Stage, TREE, Tram, Tree};
 use super::tram;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::things::unshadowed;
@@ -30,6 +30,8 @@ pub struct Board {
     pub root: NodeId,
     tram: NodeId,
     headlamps: NodeId,
+    /// The conductor, and the light in the cabs: both are gone when the tram is home for good.
+    aboard: NodeId,
     conductor: conductor::Nodes,
     tree: NodeId,
     water: NodeId,
@@ -90,8 +92,15 @@ pub fn boards(
         Geometry::custom(tram::globes()),
     );
     let crew = conductor::Shapes::new();
-    let arcs = Geometry::custom(super::crew::light());
-    let neon = Geometry::custom(super::booth::neon());
+    // On the table the lamps of the crew are so small that they may be as bright as the cinema's.
+    let (arcs, neon) = (super::crew::light(), super::booth::neon());
+    let together = {
+        let mut all = Parts::new();
+        all.add(&arcs, Mat4::IDENTITY);
+        all.add(&neon, Mat4::IDENTITY);
+        shared(all)
+    };
+    let (arcs, neon) = (Geometry::custom(arcs), Geometry::custom(neon));
     let fallen = Geometry::custom(movers::fallen());
     let sponges = [0, 1].map(|kind| {
         let tree = Geometry::custom(movers::sponge(kind));
@@ -164,21 +173,27 @@ pub fn boards(
         for (paint, mesh) in &car[large] {
             put(scene, tram, mesh, *paint, "tram");
         }
+        let aboard = scene.add_group_to(tram, "aboard", Transform::IDENTITY);
         if size > 1.0 {
             for (mesh, glows) in [(&cabin, 0.55), (&globes, 2.6)] {
                 let warm = plain(0xffd9a0, 0.6, 0.0).with_emissive(glows);
-                let lit = put(scene, tram, mesh, warm, "cabin");
+                let lit = put(scene, aboard, mesh, warm, "cabin");
                 unshadowed(scene, lit);
             }
         }
-        let conductor = crew.seat(scene, tram, paints, size);
+        let conductor = crew.seat(scene, aboard, paints, size);
         let lens = plain(0xfff2d4, 0.3, 0.0);
         let headlamps = put(scene, tram, &glass[large], lens, "headlamps");
         let arc = plain(0xf6f8ff, 0.3, 0.0).with_emissive(11.0);
-        let lit = put(scene, root, &arcs, arc, "arc-lamps");
-        unshadowed(scene, lit);
-        let neon = put(scene, root, &neon, paints.neon, "neon");
-        unshadowed(scene, neon);
+        let lights: &[_] = if size > 1.0 {
+            &[(&arcs, arc), (&neon, paints.neon)]
+        } else {
+            &[(&together, paints.neon)]
+        };
+        for (mesh, glows) in lights {
+            let lit = put(scene, root, mesh, *glows, "neon");
+            unshadowed(scene, lit);
+        }
         let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
         put(scene, tree, &fallen, paints.painted(size), "fallen");
         for ((tree, grove), tint) in sponges.iter().zip(paints.sponge) {
@@ -224,6 +239,7 @@ pub fn boards(
             root,
             tram,
             headlamps,
+            aboard,
             conductor,
             tree,
             water,
@@ -258,6 +274,7 @@ impl Board {
             let full = if self.size > 1.0 { 1.3 } else { 14.0 };
             paint.emissive = full * stage.headlamp();
         }
+        scene.set_visible(self.aboard, stage.tram != Tram::Home);
         self.conductor.draw(scene, &stage.conductor);
         let rolled = stage.rolled();
         let shaken = match stage.tree {

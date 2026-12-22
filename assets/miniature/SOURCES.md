@@ -26,6 +26,10 @@ Everything here was made for this project. Sets are three files: `_albedo`, `_he
 | `hand_shadow.png` | the shadow of the hand over the skylight | drawn by `tools/hand_shadow.py` |
 | `ground.jpg` | meadow, paths and sand of the model, seen from above | put together by `tools/ground.py` from the grass of `assets/greenhouse` and the meadow of `assets/links` |
 | `slates_*` | the slates of the loft's roof | drawn by `tools/ground.py` |
+| `flats_*` | the same sixteen for the set outside: plywood, canvas, crepe paper, coach paint, wool and oilskin | drawn by `tools/flats.py` |
+| `plywood_*` | sheets of painted plywood, for the cinema of the set | drawn by `tools/flats.py` |
+| `matting.jpg`, `matting_height.jpg` | the grass matting on the ground of the set | drawn by `tools/flats.py` |
+| `pour.png`, `pour_water.png`, `pool.jpg` | the ropes of paint and of water, and the pool the paint makes | painted by `tools/pour.py` |
 | `paints_*` | sixteen swatches of poster paint for the model | drawn by `tools/paints.py` |
 
 Everything else in the room is modelled in code or uses the sets of the other rooms.

@@ -20,7 +20,7 @@ const FEET: Vec3 = Vec3::new(-0.22, FLOOR - 0.45, -0.22);
 /// How much lower everything is of somebody who sits.
 const SITS: f32 = 0.44;
 /// How far over the middle of a wheel the gloves have to be that hold its rim.
-const GRIPS: f32 = 0.235;
+const GRIPS: f32 = 0.195;
 
 /// What he is doing; all of it in the frame of the tram.
 #[derive(Clone, Copy, Debug)]
@@ -45,11 +45,12 @@ impl Conductor {
         self.manner.watch(Some(sees));
         match wheel {
             Some(wheel) => {
-                self.manner
-                    .act(Act::Raise(wheel + Vec3::new(0.04, GRIPS, 0.0)));
-                // The further out he has to hold it, the more he leans.
-                self.manner
-                    .bow(((FEET.x - 0.36 - wheel.x) * 0.8).clamp(0.0, 0.24));
+                // The further out he has to hold it, the more he leans; and his arms lean with him.
+                let bow = ((FEET.x - 0.36 - wheel.x) * 0.8).clamp(0.0, 0.24);
+                let rim = wheel + Vec3::new(0.02, GRIPS, 0.0) - FEET;
+                let rim = FEET + Quat::from_rotation_z(-bow) * rim;
+                self.manner.act(Act::Raise(rim));
+                self.manner.bow(bow);
             }
             None => {
                 if self.holds {
@@ -291,7 +292,8 @@ mod tests {
         }
         for palm in [he.manner.posture().palm, he.manner.left().palm] {
             let off = palm.distance(wheel);
-            assert!((off - super::super::loose::WHEEL_R).abs() < 0.07, "{off}");
+            assert!((off - super::super::loose::WHEEL_R).abs() < 0.04, "{off}");
+            assert!(palm.y > wheel.y + 0.12, "{palm}");
         }
         he.step(1.0 / 60.0, None, sees);
         assert!(matches!(he.manner.doing(), Act::Tip(_)));

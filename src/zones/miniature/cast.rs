@@ -201,6 +201,8 @@ impl Cast {
         let grass = Geometry::custom(turnings::growth());
         let green = paints.paint.with_double_sided(true);
         put(scene, swell, &grass, green, "swell-grass");
+        let turf = Geometry::custom(turnings::turf());
+        put(scene, swell, &turf, paints.ground[0], "swell-turf");
         let planks = Geometry::custom(turnings::boards());
         let wood = paints.boards.with_double_sided(true);
         put(scene, swell, &planks, wood, "swell-boards");

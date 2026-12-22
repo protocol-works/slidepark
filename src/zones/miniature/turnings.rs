@@ -18,7 +18,7 @@ const CREST: (f32, f32) = (-1.10, -0.35);
 const DIES: f32 = 0.72;
 const START: f32 = 2.6;
 /// How far below the boards it runs out, so that it ends in a clean line.
-const SUNK: f32 = 0.014;
+const SUNK: f32 = 0.034;
 /// The boards in it, how thick they are, and how far apart the uppermost lie.
 const BOARDS: usize = 7;
 const THICK: f32 = 0.024;
@@ -128,41 +128,6 @@ pub fn growth() -> MeshData {
         (at - Vec3::new(sinks * s, sinks, 0.0), [s, z])
     });
     all.add(&paint(earth, Swatch::Bark), Mat4::IDENTITY);
-    // The ground of the model runs on over the first two: turf with a ragged end, and the path.
-    let on_board = |k: usize, across: f32, z: f32, lift: f32| {
-        let (at, way, face, half) = plank(&joints, k, z);
-        at + way * (half * across) + face * lift
-    };
-    for k in [BOARDS - 1, BOARDS - 2] {
-        let turf = woven(6, 64, |i, j| {
-            let z = to - (to - from) * f32::from(j) / 64.0;
-            let ragged = 0.5 + 0.28 * (z * 11.0 + k as f32).sin() + 0.22 * (z * 29.0).sin();
-            let reach = if k == BOARDS - 1 {
-                1.55 + 0.45 * ragged
-            } else {
-                1.25 * ragged
-            };
-            let u = f32::from(i) / 6.0;
-            let hump = 0.004 + 0.010 * (u * std::f32::consts::PI).sin();
-            let across = 1.0 - reach * u * crest(z);
-            (
-                on_board(k, across, z, hump * crest(z) - 0.002),
-                [across * 0.1, z],
-            )
-        });
-        all.add(&paint(turf, Swatch::Leaf), Mat4::IDENTITY);
-        let path = woven(5, 8, |i, j| {
-            let u = f32::from(j) / 8.0;
-            let down = u + f32::from(u8::from(k < BOARDS - 1));
-            let wide = 0.105 - 0.030 * down + 0.012 * (down * 13.0).sin();
-            let mid = -0.62 + 0.10 * down + 0.03 * (down * 4.0).sin();
-            let z = mid - (f32::from(i) / 5.0 - 0.5) * wide;
-            let edge = (f32::from(i) / 5.0 - 0.5).abs() * 2.0;
-            let lift = 0.013 + 0.004 * (1.0 - edge * edge);
-            (on_board(k, 1.0 - 2.0 * u, z, lift), [u * 0.1, z])
-        });
-        all.add(&paint(path, Swatch::Skin), Mat4::IDENTITY);
-    }
     let mut nails = Parts::new();
     for k in 0..BOARDS {
         for n in 0..3 {
@@ -214,6 +179,42 @@ pub fn growth() -> MeshData {
         }
     }
     all.add(&paint(blades, Swatch::Leaf), Mat4::IDENTITY);
+    all.mesh()
+}
+
+/// The ground of the model, that runs on over the first two boards with a ragged end: its picture
+/// goes back the way it came, so that the grass and the path go over the edge.
+pub fn turf() -> MeshData {
+    let joints = joints();
+    let (from, to) = (CREST.0 - DIES * 0.8, CREST.1 + DIES * 0.8);
+    let mut all = Parts::new();
+    let mut before = 0.0;
+    for k in [BOARDS - 1, BOARDS - 2] {
+        let wide = plank(&joints, k, (from + to) * 0.5).3 * 2.0;
+        let turf = woven(8, 96, |i, j| {
+            let z = to - (to - from) * f32::from(j) / 96.0;
+            let (at, way, face, half) = plank(&joints, k, z);
+            let ragged = 0.5 + 0.28 * (z * 11.0 + k as f32).sin() + 0.22 * (z * 29.0).sin();
+            // The path goes a little further than the grass.
+            let path = (-((z + 0.66) / 0.07).powi(2)).exp();
+            let reach = if k == BOARDS - 1 {
+                0.86 + 0.14 * ragged
+            } else {
+                0.62 * ragged + 0.45 * path
+            };
+            let u = f32::from(i) / 8.0 * reach.min(1.0) * crest(z);
+            // It is as thick as a rug, and thin at its edges.
+            let hump = 0.011 * (1.0 - (2.0 * f32::from(i) / 8.0 - 1.0).powi(4)) * crest(z);
+            let far = before + u * wide;
+            let size = TABLE_MAX - TABLE_MIN;
+            (
+                at + way * (half * (1.0 - 2.0 * u)) + face * (hump - 0.001),
+                [1.0 - far / size.x, (z - TABLE_MIN.y) / size.y],
+            )
+        });
+        all.add(&turf, Mat4::IDENTITY);
+        before += wide;
+    }
     all.mesh()
 }
 
@@ -368,7 +369,7 @@ mod tests {
     #[test]
     fn the_swell_starts_on_the_floor_and_ends_on_the_table() {
         for z in [CREST.0, -0.7, CREST.1] {
-            assert!(swell(0.0, z).y.abs() < 0.02);
+            assert!(swell(0.0, z).y.abs() < 0.04);
             let top = swell(1.0, z);
             assert!((top.y - ground::height(TABLE_MAX.x, z)).abs() < 1e-3);
         }
