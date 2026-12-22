@@ -2,14 +2,17 @@
 //! from there every plank lies a step higher than the last, round the tower and up to the gallery. The
 //! posts of the jetty go up with them and get thinner until they are banisters.
 
+mod light;
+
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{BRIDGE, BRIDGE_SIZE, EDGE, FLOOR, GIRTH, JETTY, LANDINGS, LANTERN, MOORING, STAIR, TOWER};
+use super::plan::{BRIDGE, BRIDGE_SIZE, EDGE, FLOOR, JETTY, LANDINGS, STAIR, TOWER};
 use super::shell::Set;
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
+use light::tower;
 
 /// Steps of one flight.
 const STEPS: u8 = 8;
@@ -43,7 +46,10 @@ pub fn plank(parts: &mut Parts, size: Vec3, at: Vec3, turn: Quat, which: u32) {
             let (a, b) = (a * 2.0 - 1.0, b * 2.0 - 1.0);
             let p = out * off + along * (long * a) - across * (wide * b);
             let share = (wide / half.z).min(1.0);
-            let uv = [shift + long * a / 1.9, from + band * (0.5 + 0.5 * b * share)];
+            let uv = [
+                shift + long * a / 1.9,
+                from + band * (0.5 + 0.5 * b * share),
+            ];
             (at + turn * p, uv)
         });
     }
@@ -72,7 +78,11 @@ fn jetty(set: &mut Set<'_>) {
         plank(
             &mut deck,
             v(long, 0.045, pitch - GAP),
-            v((x0 + x1) * 0.5 + 0.02 * (n * 3.1).cos(), -0.0225 + 0.003 * (n * 5.3).sin(), z),
+            v(
+                (x0 + x1) * 0.5 + 0.02 * (n * 3.1).cos(),
+                -0.0225 + 0.003 * (n * 5.3).sin(),
+                z,
+            ),
             turn,
             k,
         );
@@ -81,7 +91,11 @@ fn jetty(set: &mut Set<'_>) {
     set.put(deck, skin, "jetty");
     let mut under = Parts::new();
     for x in [x0 + 0.25, x1 - 0.25] {
-        under.cuboid(v(0.14, 0.2, EDGE - end - 0.1), v(x, -0.15, (EDGE + end) * 0.5), Quat::IDENTITY);
+        under.cuboid(
+            v(0.14, 0.2, EDGE - end - 0.1),
+            v(x, -0.15, (EDGE + end) * 0.5),
+            Quat::IDENTITY,
+        );
     }
     let mut z = EDGE - 0.6;
     let mut k = 0_u32;
@@ -93,13 +107,23 @@ fn jetty(set: &mut Set<'_>) {
             let top = if k.is_multiple_of(2) { high } else { -0.05 };
             let long = top - FLOOR;
             under.turned(
-                &[(0.001, 0.0), (0.085, 0.0), (0.078, long - 0.03), (0.06, long), (0.001, long + 0.005)],
+                &[
+                    (0.001, 0.0),
+                    (0.085, 0.0),
+                    (0.078, long - 0.03),
+                    (0.06, long),
+                    (0.001, long + 0.005),
+                ],
                 12,
                 v(side, FLOOR, z),
                 lean,
             );
         }
-        under.cuboid(v(x1 - x0, 0.14, 0.1), v((x0 + x1) * 0.5, -0.3, z), Quat::IDENTITY);
+        under.cuboid(
+            v(x1 - x0, 0.14, 0.1),
+            v((x0 + x1) * 0.5, -0.3, z),
+            Quat::IDENTITY,
+        );
         z -= 1.55;
         k += 1;
     }
@@ -107,18 +131,27 @@ fn jetty(set: &mut Set<'_>) {
     for side in [x0 + 0.06, x1 - 0.06] {
         let mut z = EDGE - 1.8;
         while z > end {
-            under.cuboid(v(0.03, -FLOOR - 0.2, 0.12), v(side, (FLOOR - 0.1) * 0.5, z), Quat::IDENTITY);
+            under.cuboid(
+                v(0.03, -FLOOR - 0.2, 0.12),
+                v(side, (FLOOR - 0.1) * 0.5, z),
+                Quat::IDENTITY,
+            );
             z -= 0.27;
         }
     }
     let mut x = x0 + 0.2;
     while x < x1 {
-        under.cuboid(v(0.12, -FLOOR - 0.2, 0.03), v(x, (FLOOR - 0.1) * 0.5, end + 0.08), Quat::IDENTITY);
+        under.cuboid(
+            v(0.12, -FLOOR - 0.2, 0.03),
+            v(x, (FLOOR - 0.1) * 0.5, end + 0.08),
+            Quat::IDENTITY,
+        );
         x += 0.27;
     }
     let timber = set.skins.timber;
     set.trim(under, timber, "jetty-posts");
-    set.colliders.push(Collider::aabb(v(x0, FLOOR, end), v(x1, 0.0, EDGE + 0.1)));
+    set.colliders
+        .push(Collider::aabb(v(x0, FLOOR, end), v(x1, 0.0, EDGE + 0.1)));
 }
 
 /// The rock of plaster it stands on.
@@ -134,15 +167,20 @@ fn rock(set: &mut Set<'_>) {
         let y = FLOOR + (-0.06 - FLOOR) * b;
         let rough = (turn * 9.0).sin() * (y * 7.0).cos() + (turn * 23.0 + y * 5.0).sin() * 0.6;
         let foot = 0.12 * (1.0 - b) * (turn * 5.0).cos();
-        let inward = 0.07 + 0.05 * rough + foot.max(0.0) * 0.4 + 0.10 * (b * std::f32::consts::PI).sin();
+        let inward =
+            0.07 + 0.05 * rough + foot.max(0.0) * 0.4 + 0.10 * (b * std::f32::consts::PI).sin();
         let reach = reach - inward.max(0.0);
         let p = TOWER + v(c * reach, y, s * reach);
         (p, [a * 9.0 * 2.2, y])
     });
     let skin = set.skins.rock;
     set.put(rock, skin, "rock");
-    let (lo, hi) = (TOWER - v(r - 0.02, 0.0, r - 0.02), TOWER + v(r - 0.02, 0.0, r - 0.02));
-    set.colliders.push(Collider::aabb(lo.with_y(FLOOR - 0.1), hi.with_y(0.0)));
+    let (lo, hi) = (
+        TOWER - v(r - 0.02, 0.0, r - 0.02),
+        TOWER + v(r - 0.02, 0.0, r - 0.02),
+    );
+    set.colliders
+        .push(Collider::aabb(lo.with_y(FLOOR - 0.1), hi.with_y(0.0)));
     // Its top is planked like the jetty.
     let mut deck = Parts::new();
     let rows = (2.0 * r / (PLANK + GAP)) as u32;
@@ -166,7 +204,8 @@ fn tread(flight: usize, step: u8) -> (Vec3, Vec3) {
     let (inner, outer) = STAIR;
     let mid = (inner + outer) * 0.5;
     let k = (f32::from(step) + 0.5) / f32::from(STEPS - 1);
-    let y = LANDINGS[flight] + (LANDINGS[flight + 1] - LANDINGS[flight]) * f32::from(step + 1) / f32::from(STEPS);
+    let y = LANDINGS[flight]
+        + (LANDINGS[flight + 1] - LANDINGS[flight]) * f32::from(step + 1) / f32::from(STEPS);
     let run = -inner + 2.0 * inner * k;
     let (at, way) = match flight {
         0 => (v(run, y, mid), Vec3::X),
@@ -195,18 +234,31 @@ fn stairs(set: &mut Set<'_>) {
             // Two planks to a tread, across the flight.
             for side in [-1.0_f32, 1.0] {
                 let p = at + way * (side * deep * 0.25) - Vec3::Y * 0.0225;
-                plank(&mut treads, v(wide - 0.02, 0.045, deep * 0.5 - GAP), p, turn, which);
+                plank(
+                    &mut treads,
+                    v(wide - 0.02, 0.045, deep * 0.5 - GAP),
+                    p,
+                    turn,
+                    which,
+                );
                 which += 1;
             }
             let size = (turn * v(wide, 0.0, deep)).abs();
-            set.colliders.push(Collider::cuboid(at - Vec3::Y * 0.05, size.with_y(0.1)));
+            set.colliders
+                .push(Collider::cuboid(at - Vec3::Y * 0.05, size.with_y(0.1)));
             // The posts of the jetty, thinner with every step.
             let climb = (flight as f32 * 7.0 + f32::from(step)) / 21.0;
             let out = Vec3::Y.cross(way) * -(wide * 0.5 - 0.05);
             let girth = 0.055 * (1.0 - climb) + 0.02 * climb;
             let high = 0.98;
             posts.turned(
-                &[(0.001, -0.12), (girth, -0.12), (girth * 0.9, high - 0.03), (girth * 0.5, high), (0.001, high)],
+                &[
+                    (0.001, -0.12),
+                    (girth, -0.12),
+                    (girth * 0.9, high - 0.03),
+                    (girth * 0.5, high),
+                    (0.001, high),
+                ],
                 10,
                 at + out,
                 Quat::IDENTITY,
@@ -226,21 +278,45 @@ fn stairs(set: &mut Set<'_>) {
     }
     // The landings: jetty again, a square of it at every corner.
     let mid = (inner + outer) * 0.5;
-    for (index, (sx, sz)) in [(1.0_f32, 1.0_f32), (1.0, -1.0), (-1.0, -1.0)].into_iter().enumerate() {
+    for (index, (sx, sz)) in [(1.0_f32, 1.0_f32), (1.0, -1.0), (-1.0, -1.0)]
+        .into_iter()
+        .enumerate()
+    {
         let y = LANDINGS[index + 1];
         let at = TOWER + v(sx * mid, y, sz * mid);
         for k in 0..5_u8 {
             let off = (f32::from(k) - 2.0) * (wide / 5.0);
             let p = at + v(0.0, -0.0225, off);
-            plank(&mut treads, v(wide, 0.045, wide / 5.0 - GAP), p, Quat::IDENTITY, which);
+            plank(
+                &mut treads,
+                v(wide, 0.045, wide / 5.0 - GAP),
+                p,
+                Quat::IDENTITY,
+                which,
+            );
             which += 1;
         }
-        set.colliders.push(Collider::cuboid(at - Vec3::Y * 0.06, v(wide, 0.12, wide)));
-        posts.cuboid(v(wide, 0.12, 0.08), at + v(0.0, -0.11, -sz * 0.45), Quat::IDENTITY)
-            .cuboid(v(wide, 0.12, 0.08), at + v(0.0, -0.11, sz * 0.45), Quat::IDENTITY);
+        set.colliders
+            .push(Collider::cuboid(at - Vec3::Y * 0.06, v(wide, 0.12, wide)));
+        posts
+            .cuboid(
+                v(wide, 0.12, 0.08),
+                at + v(0.0, -0.11, -sz * 0.45),
+                Quat::IDENTITY,
+            )
+            .cuboid(
+                v(wide, 0.12, 0.08),
+                at + v(0.0, -0.11, sz * 0.45),
+                Quat::IDENTITY,
+            );
         // A strut down to the tower, so that it does not hang in the air.
         for k in [-0.35_f32, 0.35] {
-            posts.rod(at + v(sx * 0.35, -0.15, k), TOWER + v(sx * 0.95, y - 1.5, sz * 0.95 + k * 0.3), 0.045, 8);
+            posts.rod(
+                at + v(sx * 0.35, -0.15, k),
+                TOWER + v(sx * 0.95, y - 1.5, sz * 0.95 + k * 0.3),
+                0.045,
+                8,
+            );
         }
     }
     let skin = set.skins.jetty;
@@ -260,7 +336,10 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
                 .windows(2)
                 .flat_map(|w| {
                     let sag = (w[1] - w[0]).length() * 0.03;
-                    [w[0] + Vec3::Y * level, (w[0] + w[1]) * 0.5 + Vec3::Y * (level - sag)]
+                    [
+                        w[0] + Vec3::Y * level,
+                        (w[0] + w[1]) * 0.5 + Vec3::Y * (level - sag),
+                    ]
                 })
                 .chain(line.last().map(|p| *p + Vec3::Y * level))
                 .collect();
@@ -279,16 +358,31 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
         line.push(corner(sx, sz, LANDINGS[flight + 1]));
     }
     run(&line);
-    for (sx, sz, landing) in [(-0.62, 1.0, 0), (1.0, 1.0, 1), (1.0, -1.0, 2), (-1.0, -1.0, 3)] {
-        posts.rod(corner(sx, sz, LANDINGS[landing] - 0.1), corner(sx, sz, LANDINGS[landing] + 1.02), 0.045, 10);
+    for (sx, sz, landing) in [
+        (-0.62, 1.0, 0),
+        (1.0, 1.0, 1),
+        (1.0, -1.0, 2),
+        (-1.0, -1.0, 3),
+    ] {
+        posts.rod(
+            corner(sx, sz, LANDINGS[landing] - 0.1),
+            corner(sx, sz, LANDINGS[landing] + 1.02),
+            0.045,
+            10,
+        );
     }
     // The top landing is open to the west, and closed to the south, where it ends.
-    let (a, b) = (corner(-1.0, -0.58, LANDINGS[3]), corner(-0.58, -0.58, LANDINGS[3]));
+    let (a, b) = (
+        corner(-1.0, -0.58, LANDINGS[3]),
+        corner(-0.58, -0.58, LANDINGS[3]),
+    );
     run(&[a, b]);
     for p in [a, b] {
         posts.rod(p - Vec3::Y * 0.1, p + Vec3::Y * 1.02, 0.04, 10);
     }
-    let hemp = StandardMaterial::from_hex(0xa98d5e).with_roughness(0.9).with_rim(0.0);
+    let hemp = StandardMaterial::from_hex(0xa98d5e)
+        .with_roughness(0.9)
+        .with_rim(0.0);
     set.trim(rope, hemp, "flat-stair-rope");
     // Solid: along every flight, and round the landings.
     let r = STAIR.1;
@@ -311,121 +405,6 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
     wall(v(-r, 4.2, -1.5), v(-1.45, 4.2 + up, -1.5 + t));
 }
 
-/// How thick the tower is at height `y`.
-pub fn girth(y: f32) -> f32 {
-    let k = (y / 5.6).clamp(0.0, 1.0);
-    // A little hollow, as they are.
-    GIRTH.0 + (GIRTH.1 - GIRTH.0) * (1.0 - (1.0 - k) * (1.0 - k)) * 0.9 + (GIRTH.1 - GIRTH.0) * 0.1 * k
-}
-
-fn tower(set: &mut Set<'_>) {
-    let bands = 5_u8;
-    let top = 5.75;
-    let mut parts = [Parts::new(), Parts::new()];
-    for band in 0..bands {
-        let (a, b) = (top * f32::from(band) / f32::from(bands), top * f32::from(band + 1) / f32::from(bands));
-        parts[usize::from(band % 2)].sheet(48, 4, |u, k| {
-            let y = a + (b - a) * k;
-            let r = girth(y);
-            let turn = u * TAU;
-            let p = TOWER + v(turn.cos() * r, y, -turn.sin() * r);
-            (p, [u * 9.0, -y])
-        });
-    }
-    let [white, red] = parts;
-    let skin = set.skins.tower;
-    set.put(white, skin, "tower-white");
-    set.put(red, skin.with_color_hex(0xb03a2a), "tower-red");
-    set.colliders.push(Collider::cylinder(TOWER.with_y(FLOOR), 1.38, 14.5));
-
-    // The gallery and the lantern room.
-    let mut iron = Parts::new();
-    let base = v(TOWER.x, top, TOWER.z);
-    iron.turned(
-        &[(0.9, -0.3), (1.02, -0.26), (1.35, -0.06), (1.42, -0.04), (1.42, 0.03), (0.8, 0.04)],
-        40,
-        base,
-        Quat::IDENTITY,
-    );
-    for k in 0..16_u8 {
-        let a = f32::from(k) / 16.0 * TAU;
-        let p = base + v(a.cos() * 1.36, 0.0, a.sin() * 1.36);
-        iron.rod(p, p + Vec3::Y * 0.62, 0.014, 6);
-    }
-    iron.ring(base + Vec3::Y * 0.62, Vec3::Y, 1.36, 0.02).ring(base + Vec3::Y * 0.33, Vec3::Y, 1.36, 0.011);
-    for k in 0..8_u8 {
-        let a = (f32::from(k) + 0.5) / 8.0 * TAU;
-        let p = base + v(a.cos() * 0.72, 0.03, a.sin() * 0.72);
-        iron.cuboid(v(0.05, 1.45, 0.05), p + Vec3::Y * 0.72, Quat::from_rotation_y(-a));
-    }
-    iron.turned(
-        &[(0.001, 1.44), (0.84, 1.44), (0.86, 1.5), (0.62, 1.68), (0.3, 1.95), (0.1, 2.1), (0.12, 2.2), (0.001, 2.32)],
-        40,
-        base,
-        Quat::IDENTITY,
-    );
-    let metal = set.skins.iron.with_color_hex(0x8a8f8c);
-    set.trim(iron, metal, "lantern-room");
-
-    // Where the sea has stood: a line at every landing, washed out above and green below.
-    let mut stain = Parts::new();
-    let mut salt = Parts::new();
-    for (index, landing) in LANDINGS.iter().enumerate() {
-        let n = index as f32;
-        let line = |turn: f32, k: f32| {
-            let ragged = 0.02 * (turn * 4.0 + n).sin() + 0.018 * (turn * 11.0 + 2.0 * n).sin() + 0.012 * (turn * 26.0).sin();
-            let y = landing + 0.62 - k * (0.08 + ragged);
-            let r = girth(y) + 0.004;
-            TOWER + v(turn.cos() * r, y, -turn.sin() * r)
-        };
-        stain.sheet(64, 1, |u, k| (line(u * TAU, 1.0 - k), [u * 9.0, k * 0.08]));
-        salt.sheet(64, 1, |u, k| (line(u * TAU, 0.2 * (1.0 - k)) + Vec3::Y * 0.02, [u * 9.0, k * 0.03]));
-    }
-    set.trim(stain, skin.with_color_hex(0x58604a), "waterline");
-    set.trim(salt, skin.with_color_hex(0xe9e6da), "flat-waterline");
-    // The bar the boat is made fast to: its ring runs up and down with the sea.
-    let mut bar = Parts::new();
-    bar.rod(MOORING.with_y(0.05), MOORING.with_y(5.1), 0.018, 8);
-    for y in [0.2_f32, 1.8, 3.4, 5.0] {
-        bar.rod(MOORING.with_y(y), v(TOWER.x - 0.98, y, TOWER.z - 0.2), 0.014, 6);
-    }
-    let iron = set.skins.iron;
-    set.trim(bar, iron, "mooring-bar");
-
-    // The door is paint, its lantern a cut-out nailed beside it.
-    let mut door = Parts::new();
-    let face = |turn: f32, y: f32, off: f32| {
-        let r = girth(y) + off;
-        TOWER + v(turn.cos() * r, y, turn.sin() * r)
-    };
-    let side = std::f32::consts::PI * 0.75;
-    door.sheet(10, 8, |a, b| {
-        let turn = side + 0.62 - (a - 0.5) * 0.62;
-        let arch = 1.0 - 0.16 * ((a - 0.5) * 2.0).powi(2);
-        let y = 0.03 + 1.95 * b * arch;
-        (face(turn, y, 0.012), [a * 0.9, y])
-    });
-    let painted = set.skins.tower.with_color_hex(0x3f5a56);
-    set.trim(door, painted, "painted-door");
-    let mut lantern = Parts::new();
-    let out = (LANTERN - TOWER).with_y(0.0).normalize_or(Vec3::X);
-    let turn = Quat::from_rotation_arc(Vec3::Z, out);
-    lantern
-        .cuboid(v(0.3, 0.06, 0.03), LANTERN - Vec3::Y * 0.24, turn)
-        .cuboid(v(0.34, 0.05, 0.03), LANTERN + Vec3::Y * 0.2, turn)
-        .cuboid(v(0.2, 0.08, 0.03), LANTERN + Vec3::Y * 0.27, turn)
-        .cuboid(v(0.03, 0.4, 0.03), LANTERN + turn * v(-0.13, 0.0, 0.0), turn)
-        .cuboid(v(0.03, 0.4, 0.03), LANTERN + turn * v(0.13, 0.0, 0.0), turn)
-        .ring(LANTERN + Vec3::Y * 0.35, out, 0.05, 0.01)
-        .rod(LANTERN - out * 0.3 + Vec3::Y * 0.4, LANTERN + Vec3::Y * 0.4, 0.013, 8);
-    let mut pane = Parts::new();
-    pane.cuboid(v(0.24, 0.36, 0.012), LANTERN - Vec3::Y * 0.02, turn);
-    let glass = set.skins.tower.with_color_hex(0xf2cf74);
-    set.trim(pane, glass, "painted-lantern");
-    let iron = set.skins.iron;
-    set.trim(lantern, iron, "painted-lantern");
-}
-
 /// The bridge the painters of the sky stood on, on its ropes.
 fn bridge(set: &mut Set<'_>) {
     let mut deck = Parts::new();
@@ -443,13 +422,23 @@ fn bridge(set: &mut Set<'_>) {
     }
     let skin = set.skins.jetty;
     set.trim(deck, skin, "bridge");
-    set.colliders.push(Collider::cuboid(BRIDGE - Vec3::Y * 0.07, BRIDGE_SIZE));
+    set.colliders
+        .push(Collider::cuboid(BRIDGE - Vec3::Y * 0.07, BRIDGE_SIZE));
     let mut iron = Parts::new();
     let (hx, hz) = (BRIDGE_SIZE.x * 0.5, BRIDGE_SIZE.z * 0.5);
     for x in [-hx + 0.1, hx - 0.1] {
-        iron.cuboid(v(0.09, 0.1, BRIDGE_SIZE.z), BRIDGE + v(x, -0.1, 0.0), Quat::IDENTITY);
+        iron.cuboid(
+            v(0.09, 0.1, BRIDGE_SIZE.z),
+            BRIDGE + v(x, -0.1, 0.0),
+            Quat::IDENTITY,
+        );
         for z in [-hz + 0.06, hz - 0.06] {
-            iron.rod(BRIDGE + v(x, -0.1, z), v(BRIDGE.x + x, 8.5, BRIDGE.z + z * 0.4), 0.014, 6);
+            iron.rod(
+                BRIDGE + v(x, -0.1, z),
+                v(BRIDGE.x + x, 8.5, BRIDGE.z + z * 0.4),
+                0.014,
+                6,
+            );
         }
         for y in [0.5, 1.0] {
             iron.rod(BRIDGE + v(x, y, -hz), BRIDGE + v(x, y, hz), 0.016, 6);
@@ -459,6 +448,7 @@ fn bridge(set: &mut Set<'_>) {
     set.trim(iron, metal, "bridge-iron");
     for x in [-hx - 0.02, hx - 0.03] {
         let at = BRIDGE + v(x, 0.0, -hz);
-        set.colliders.push(Collider::aabb(at, at + v(0.05, 1.1, BRIDGE_SIZE.z)));
+        set.colliders
+            .push(Collider::aabb(at, at + v(0.05, 1.1, BRIDGE_SIZE.z)));
     }
 }

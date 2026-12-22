@@ -58,13 +58,16 @@ impl Room {
         };
         let eye = self.feet + Vec3::Y * 1.62;
         let eyes = Some((walker, eye, Vec3::NEG_Z));
-        self.now.roll(self.dt, &self.game, eyes, self.done, Story::default());
+        self.now
+            .roll(self.dt, &self.game, eyes, self.done, Story::default());
         if let Some(film) = &self.now.film {
             self.done |= film.acts.steps;
         }
         self.now.step(self.dt, &self.game, Some(walker));
         self.now.attend(self.dt, &self.game, &mut self.walkers);
-        self.feet += self.now.carry_walker(&self.game, &mut self.walkers, self.feet);
+        self.feet += self
+            .now
+            .carry_walker(&self.game, &mut self.walkers, self.feet);
         // What is in a hand is in front of the player.
         let hand = self.feet + Vec3::new(0.0, 1.24, -0.5);
         for state in &mut self.now.items {
@@ -86,9 +89,9 @@ impl Room {
     }
 
     fn take(&mut self, item: usize) {
-        self.now.pick_up(item).unwrap_or_else(|| {
-            panic!("{item} is not to be had: {:?}", self.now.items[item].place)
-        });
+        self.now
+            .pick_up(item)
+            .unwrap_or_else(|| panic!("{item} is not to be had: {:?}", self.now.items[item].place));
     }
 
     fn let_go(&mut self, item: usize, velocity: Vec3) {
@@ -110,7 +113,7 @@ impl Room {
     }
 
     /// Water, light and the moon in the hand, on the first landing.
-    fn to_the_moon(&mut self) {
+    fn fetch_the_moon(&mut self) {
         self.take(LIFEBUOY);
         self.film(true);
         self.feet = Vec3::new(-0.9, 0.0, 9.0);
@@ -135,7 +138,7 @@ impl Room {
     }
 
     /// Up the stairs and over to the bridge.
-    fn to_the_bridge(&mut self) {
+    fn reach_the_bridge(&mut self) {
         for index in 0..4 {
             self.feet = landing(index);
             self.run(4.0);
@@ -153,8 +156,8 @@ impl Room {
 fn it_ends_the_same_at_any_rate() {
     for rate in [60.0, 120.0] {
         let mut room = Room::new(rate);
-        room.to_the_moon();
-        room.to_the_bridge();
+        room.fetch_the_moon();
+        room.reach_the_bridge();
         let way = (SEAM - room.now.items[PAPER_MOON].pose.position).normalize();
         room.let_go(PAPER_MOON, way * 8.0);
         room.until("the sky", 8.0, Pier::through);
@@ -191,7 +194,7 @@ fn nothing_thrown_anywhere_is_lost() {
         for (from, velocity) in throws() {
             let mut room = Room::new(60.0);
             if item == PAPER_MOON {
-                room.to_the_moon();
+                room.fetch_the_moon();
             } else {
                 room.take(item);
                 room.film(true);
@@ -217,10 +220,15 @@ fn nothing_thrown_anywhere_is_lost() {
             if at.distance(room.game.items[item].home.position) < 0.1 {
                 continue;
             }
-            assert!(matches!(state.place, Place::Loose(_)), "{item} from {from} {velocity}: {state:?}");
+            assert!(
+                matches!(state.place, Place::Loose(_)),
+                "{item} from {from} {velocity}: {state:?}"
+            );
             if !reachable(&room, at) {
                 let level = room.pier.borrow().tide.level;
-                lost.push(format!("{item} from {from:.1} at {velocity:.1}: {at:.2}, sea {level:.2}"));
+                lost.push(format!(
+                    "{item} from {from:.1} at {velocity:.1}: {at:.2}, sea {level:.2}"
+                ));
             }
         }
     }
@@ -244,7 +252,7 @@ fn reachable(room: &Room, at: Vec3) -> bool {
 #[test]
 fn the_sea_follows_the_moon_without_a_jump() {
     let mut room = Room::new(60.0);
-    room.to_the_moon();
+    room.fetch_the_moon();
     let mut last = room.pier.borrow().tide.level;
     for (index, seconds) in [(1, 4.0), (3, 5.0), (0, 3.0), (2, 3.0)] {
         room.feet = landing(index);
@@ -255,7 +263,10 @@ fn the_sea_follows_the_moon_without_a_jump() {
             last = level;
         }
         assert!(last < landing(index).y + 0.3);
-        assert!(index == 0 || last > landing(index).y - 0.8, "{last} at landing {index}");
+        assert!(
+            index == 0 || last > landing(index).y - 0.8,
+            "{last} at landing {index}"
+        );
     }
 }
 
@@ -285,7 +296,7 @@ fn whoever_comes_back_can_go_on() {
         room.until("the sea", 40.0, |pier| pier.front() > 26.0);
         assert_eq!(room.now.swap(&room.game, 0, BEACH_BALL), Some(PAPER_MOON));
         room.done |= 0b100;
-        room.to_the_bridge();
+        room.reach_the_bridge();
         let way = (SEAM - room.now.items[PAPER_MOON].pose.position).normalize();
         room.let_go(PAPER_MOON, way * 8.0);
         room.until("the sky", 8.0, Pier::through);

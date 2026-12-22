@@ -65,7 +65,10 @@ pub fn solve() -> Vec<Step> {
         LookAt(WIND + v(0.86, 0.0, 0.0)),
         Wait(0.4),
         Shot("wind-machine"),
-        Wind { turns: -7.0, seconds: 5.0 },
+        Wind {
+            turns: -7.0,
+            seconds: 5.0,
+        },
         LookAt(v(1.0, 4.6, -4.0)),
         Wait(0.2),
         Shot("wind-blows"),
@@ -122,7 +125,11 @@ pub fn solve() -> Vec<Step> {
         Shot("lighthouse-warm"),
         // The first wave.
         LookAt(v(-1.0, 0.0, 6.0)),
-        Film { name: "sea", frames: 12, every: 0.7 },
+        Film {
+            name: "sea",
+            frames: 12,
+            every: 0.7,
+        },
         Wait(3.4),
         Shot("sea-turns"),
         Wait(3.0),
@@ -162,7 +169,11 @@ pub fn solve() -> Vec<Step> {
         Shot("from-the-bridge"),
         LookAt(SEAM),
         Wait(0.4),
-        Film { name: "sky", frames: 14, every: 0.3 },
+        Film {
+            name: "sky",
+            frames: 14,
+            every: 0.3,
+        },
         Throw,
         Wait(1.2),
         Shot("moon-flies"),
@@ -193,7 +204,11 @@ pub fn solve() -> Vec<Step> {
 
 /// Out through the sky.
 pub fn script(exit: Vec3) -> Vec<Step> {
-    vec![Step::WalkTo(v(0.9, 0.0, -13.2)), Step::WalkTo(v(0.9, 0.0, -16.2)), Step::WalkTo(exit)]
+    vec![
+        Step::WalkTo(v(0.9, 0.0, -13.2)),
+        Step::WalkTo(v(0.9, 0.0, -16.2)),
+        Step::WalkTo(exit),
+    ]
 }
 
 /// The pictures for `--shots`, all of them of today.

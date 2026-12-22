@@ -9,8 +9,8 @@ use relic::prelude::*;
 
 use super::ferry::{self, Ferry, Passenger};
 use super::plan::{
-    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, LANTERN, MOON, POT, REEL, REST, ROWS, SEAM, SHEET,
-    TOWER, WIND, ease, landing,
+    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, LANTERN, MOON, POT, REEL, REST,
+    ROWS, SEAM, SHEET, TOWER, WIND, ease, landing,
 };
 use super::side::{Fish, Hat, Thunder, Wind};
 use super::tide::{Pull, Tide, WADES, height};
@@ -342,7 +342,11 @@ impl Pier {
             }
         }
         let near = facts.warmth.get(LIGHTHOUSE).copied().unwrap_or_default();
-        let to = if self.lamp == Lamp::Painted { near } else { 0.0 };
+        let to = if self.lamp == Lamp::Painted {
+            near
+        } else {
+            0.0
+        };
         self.flicker += (to - self.flicker) * (1.0 - (-6.0 * dt).exp());
     }
 
@@ -387,7 +391,9 @@ impl Pier {
             _ => None,
         };
         if facts.struck == Some(0) {
-            if facts.is_done(STEP_TIDE) && self.sky == Sky::Whole && matches!(moon.place, Place::Loose(_))
+            if facts.is_done(STEP_TIDE)
+                && self.sky == Sky::Whole
+                && matches!(moon.place, Place::Loose(_))
                 && at.distance(SEAM) < 2.5
             {
                 self.sky = Sky::Struck(at, 0.0);
@@ -418,7 +424,8 @@ impl Pier {
         let feet = facts.feet.unwrap_or(Vec3::Y * 20.0);
         let afloat = who == Passenger::Aboard || (facts.year == Year::Film && self.on_board(feet));
         // Once the boat is off to the bridge the sea sees it there, however the moon is held.
-        let along = who == Passenger::Aboard && self.ferry.carries(at - Vec3::Y * 0.6, self.tide.level);
+        let along =
+            who == Passenger::Aboard && self.ferry.carries(at - Vec3::Y * 0.6, self.tide.level);
         let bound = self.ferry.for_bridge() && self.swapped && along;
         let pull = if self.through() || bound {
             Pull::Through
@@ -449,9 +456,15 @@ impl Pier {
             self.ferry.clear(at);
         }
         self.ferry.step(dt, level, who, self.through());
-        self.ferry.strain(dt, self.time, self.tide.speed, who == Passenger::Aboard);
+        self.ferry
+            .strain(dt, self.time, self.tide.speed, who == Passenger::Aboard);
         self.reel = match self.reel {
-            Reel::Lying if self.through() && facts.feet.is_some_and(|f| f.z < CLOTH - 0.5 && f.y > BRIDGE_TOP) => {
+            Reel::Lying
+                if self.through()
+                    && facts
+                        .feet
+                        .is_some_and(|f| f.z < CLOTH - 0.5 && f.y > BRIDGE_TOP) =>
+            {
                 acts.cue("pier-reel", REEL, 0.9);
                 Reel::Rolling(0.0)
             }
@@ -523,7 +536,11 @@ impl Pier {
             let act = if coin {
                 // Held up against the moon, moved away, and again.
                 let turn = (self.time * 0.16).fract();
-                let off = if turn < 0.62 { Vec3::ZERO } else { Vec3::new(5.0, -4.0, 0.0) };
+                let off = if turn < 0.62 {
+                    Vec3::ZERO
+                } else {
+                    Vec3::new(5.0, -4.0, 0.0)
+                };
                 Act::Point(MOON + off)
             } else if facts.stuck > 120.0 && index == 0 {
                 match at {
@@ -543,9 +560,11 @@ impl Pier {
     /// Where the room has colour besides what was given some.
     fn glow(&self, acts: &mut Acts) {
         // The pot of paint never went grey, nor did what it stands in.
-        acts.leaks.push(Leak::new(POT, 1.05).with_strength(1.0 - self.sunk(POT.x, POT.z)));
+        acts.leaks
+            .push(Leak::new(POT, 1.05).with_strength(1.0 - self.sunk(POT.x, POT.z)));
         if self.ferry.afloat() {
-            acts.leaks.push(Leak::new(self.ferry.deck(self.tide.level), 2.1));
+            acts.leaks
+                .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));
         }
         match self.sea {
             Sea::Real(front) if front < ALL => {
@@ -562,7 +581,8 @@ impl Pier {
         }
         if let Sky::Torn(t) = self.sky {
             let k = ease(0.0, 1.6, t);
-            acts.leaks.push(Leak::new(SEAM - Vec3::Z * 1.5, 1.0 + 4.6 * k).with_strength(k));
+            acts.leaks
+                .push(Leak::new(SEAM - Vec3::Z * 1.5, 1.0 + 4.6 * k).with_strength(k));
         }
     }
 }

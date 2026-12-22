@@ -59,7 +59,12 @@ fn housing(parts: &mut Parts, at: Vec3, to: Vec3, size: f32) {
     for side in [-1.0_f32, 1.0] {
         let ear = at + across * (0.29 * s * side);
         parts.bent(
-            &[ear, ear + Vec3::Y * 0.36 * s, top + across * (0.14 * s * side), top],
+            &[
+                ear,
+                ear + Vec3::Y * 0.36 * s,
+                top + across * (0.14 * s * side),
+                top,
+            ],
             0.014 * s,
             6,
         );

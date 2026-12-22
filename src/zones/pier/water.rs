@@ -36,7 +36,14 @@ pub fn build(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
 
 /// Tells it what there is to know. `moon` is where the moon shines and how much, `lights` how bright
 /// the canvas, the hall and the lighthouse are and how hard the lamp over the set.
-pub fn draw(scene: &mut Scene, sea: NodeId, pier: &Pier, film: bool, moon: (Vec3, f32), lights: [f32; 4]) {
+pub fn draw(
+    scene: &mut Scene,
+    sea: NodeId,
+    pier: &Pier,
+    film: bool,
+    moon: (Vec3, f32),
+    lights: [f32; 4],
+) {
     if let Some(mut node) = scene.node_mut_by_id(sea) {
         node.set_visible(film);
     }
@@ -57,10 +64,14 @@ pub fn draw(scene: &mut Scene, sea: NodeId, pier: &Pier, film: bool, moon: (Vec3
     shader.uniforms[5] = [LAMP.x, LAMP.y, LAMP.z, pier.light()];
     shader.uniforms[6] = [pier.aim.x, pier.aim.y, pier.aim.z, pier.wind.blows];
     let open = f32::from(u8::from(pier.through()));
-    shader.uniforms[7] = [pier.thunder.rain(), pier.thunder.glow(), open, pier.tide.speed];
+    shader.uniforms[7] = [
+        pier.thunder.rain(),
+        pier.thunder.glow(),
+        open,
+        pier.tide.speed,
+    ];
     let boat = pier.ferry.deck(0.0);
     let there = f32::from(u8::from(pier.ferry.afloat()));
     shader.uniforms[8] = [boat.x, boat.z, there, lights[3]];
     shader.uniforms[9] = [lights[0], lights[1], lights[2], 0.0];
-
 }

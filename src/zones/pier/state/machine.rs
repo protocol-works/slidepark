@@ -85,12 +85,19 @@ impl Pier {
         for (index, (state, lain)) in facts.items.iter().zip(&mut self.perched).enumerate() {
             let at = state.pose.position;
             let lies = matches!(state.place, Place::Loose(_)) && at.distance(lain.0) < 0.15;
-            *lain = if lies { (lain.0, lain.1 + dt) } else { (at, 0.0) };
+            *lain = if lies {
+                (lain.0, lain.1 + dt)
+            } else {
+                (at, 0.0)
+            };
             let bridge = at.z < BRIDGE.z + 0.9 && at.y > BRIDGE.y - 0.5 && !high && !up;
             let aloft = at.y > landing(3).y + 1.9;
             if lain.1 > 1.2 && (bridge || aloft) {
-                let way = (Vec3::new(-0.5, 0.0, 1.0) - at).with_y(0.0).normalize_or(Vec3::Z);
-                acts.drives.push((index, Drive::Free(way * 2.4 + Vec3::Y * 1.3)));
+                let way = (Vec3::new(-0.5, 0.0, 1.0) - at)
+                    .with_y(0.0)
+                    .normalize_or(Vec3::Z);
+                acts.drives
+                    .push((index, Drive::Free(way * 2.4 + Vec3::Y * 1.3)));
                 lain.1 = 0.0;
             }
         }

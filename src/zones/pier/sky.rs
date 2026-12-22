@@ -54,7 +54,9 @@ pub fn moon_mesh(radius: f32) -> MeshData {
             let b = f32::from(i) / f32::from(round) * TAU;
             let n = v(a.sin() * b.sin(), a.cos(), a.sin() * b.cos());
             // Paste and paper: a little lumpy, and flatter than a ball.
-            let lump = 1.0 + 0.012 * (n.x * 11.0).sin() * (n.y * 9.0).cos() + 0.01 * (n.z * 13.0 + n.y * 7.0).sin();
+            let lump = 1.0
+                + 0.012 * (n.x * 11.0).sin() * (n.y * 9.0).cos()
+                + 0.01 * (n.z * 13.0 + n.y * 7.0).sin();
             let p = v(n.x, n.y, n.z * 0.82) * (radius * lump);
             let flip = if n.z < 0.0 { -1.0 } else { 1.0 };
             // Nearly as one sees it from the front, but not drawn out along the rim.
@@ -111,7 +113,11 @@ const GULLS: [Vec3; 5] = [
 ];
 
 /// The skin of the moon, which has a lamp in it.
-pub fn moon_skin(ctx: &mut BuildCtx<'_>, scene: &mut Scene, glow: f32) -> BuildResult<StandardMaterial> {
+pub fn moon_skin(
+    ctx: &mut BuildCtx<'_>,
+    scene: &mut Scene,
+    glow: f32,
+) -> BuildResult<StandardMaterial> {
     let map = ctx.texture(scene, "moon_albedo.jpg", TexKind::Color)?;
     Ok(plain(0xffffff, 0.85, 0.0)
         .with_albedo_map(map)
@@ -122,9 +128,15 @@ pub fn moon_skin(ctx: &mut BuildCtx<'_>, scene: &mut Scene, glow: f32) -> BuildR
 /// Hangs the sky of 1936 and what is left of it today.
 pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildResult<Heavens> {
     let map = ctx.texture(set.scene, "sky_albedo.jpg", TexKind::Color)?;
-    let paint = plain(0xffffff, 0.95, 0.0).with_albedo_map(map).with_emissive_map(map).with_emissive(0.16);
+    let paint = plain(0xffffff, 0.95, 0.0)
+        .with_albedo_map(map)
+        .with_emissive_map(map)
+        .with_emissive(0.16);
     let rag = ctx.texture(set.scene, "rag_albedo.png", TexKind::Color)?;
-    let rags = plain(0xffffff, 0.95, 0.0).with_albedo_map(rag).with_alpha_cutoff(0.5).with_double_sided(true);
+    let rags = plain(0xffffff, 0.95, 0.0)
+        .with_albedo_map(rag)
+        .with_alpha_cutoff(0.5)
+        .with_double_sided(true);
 
     let (left, right) = (SEAM.x - RENT.x, SEAM.x + RENT.x);
     let (low, top) = (SEAM.y - RENT.y, SEAM.y + RENT.y);
@@ -137,7 +149,10 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         });
     };
     let mut canvas = Vec::new();
-    for (name, skin, z) in [("film-sky", paint, CLOTH), ("today-sky", rags, CLOTH - 0.04)] {
+    for (name, skin, z) in [
+        ("film-sky", paint, CLOTH),
+        ("today-sky", rags, CLOTH - 0.04),
+    ] {
         for (a, b) in [
             ((-HALL, FLOOR), (left, TOP)),
             ((right, FLOOR), (HALL, TOP)),
@@ -160,7 +175,11 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         parts.sheet(8, 30, |a, b| {
             let y = low + (top - low) * b;
             let edge = SEAM.x + jag(y);
-            let (from, to) = if side < 0.0 { (hinge, edge) } else { (edge, hinge) };
+            let (from, to) = if side < 0.0 {
+                (hinge, edge)
+            } else {
+                (edge, hinge)
+            };
             let x = from + (to - from) * a;
             (v(x - hinge, y - SEAM.y, hangs(x, y)), picture(x, y))
         });
@@ -171,8 +190,17 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
     });
     // The light behind the seam.
     let mut glow = Parts::new();
-    glow.card(v(SEAM.x, SEAM.y, CLOTH - 0.09), Vec3::X * 0.5, Vec3::Y * (2.0 * RENT.y), [0.0, 0.0, 1.0, 1.0]);
-    let behind = set.trim(glow, plain(0xa8875a, 1.0, 0.0).with_emissive(0.9), "behind-glow");
+    glow.card(
+        v(SEAM.x, SEAM.y, CLOTH - 0.09),
+        Vec3::X * 0.5,
+        Vec3::Y * (2.0 * RENT.y),
+        [0.0, 0.0, 1.0, 1.0],
+    );
+    let behind = set.trim(
+        glow,
+        plain(0xa8875a, 1.0, 0.0).with_emissive(0.9),
+        "behind-glow",
+    );
     unshadowed(set.scene, behind);
 
     let skin = moon_skin(ctx, set.scene, 0.85)?;
@@ -183,21 +211,57 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
             .with_cast_shadow(false),
     );
     let mut wire = Parts::new();
-    wire.rod(Vec3::Y * MOON_RADIUS * 0.98, v(0.0, EAVES - MOON.y, 0.0), 0.007, 6)
-        .ring(Vec3::Y * (MOON_RADIUS + 0.03), Vec3::Z, 0.035, 0.008);
-    let wire = wire.spawn(set.scene, set.skins.iron, "moon-wire", Pose3::new(MOON, Quat::IDENTITY));
+    wire.rod(
+        Vec3::Y * MOON_RADIUS * 0.98,
+        v(0.0, EAVES - MOON.y, 0.0),
+        0.007,
+        6,
+    )
+    .ring(Vec3::Y * (MOON_RADIUS + 0.03), Vec3::Z, 0.035, 0.008);
+    let wire = wire.spawn(
+        set.scene,
+        set.skins.iron,
+        "moon-wire",
+        Pose3::new(MOON, Quat::IDENTITY),
+    );
     set.loose.extend([moon, wire]);
     // The same thing as a beach ball, for whoever swaps them.
-    let ball = beach_ball(set.scene, stuff, [0xc4341f, 0x2f6f8f], Pose3::new(MOON, Quat::IDENTITY)).parts;
+    let ball = beach_ball(
+        set.scene,
+        stuff,
+        [0xc4341f, 0x2f6f8f],
+        Pose3::new(MOON, Quat::IDENTITY),
+    )
+    .parts;
     set.loose.extend(ball.iter().copied());
 
     let clouds = CLOUDS.map(|(at, size, flip)| {
         let mut parts = Parts::new();
         cloud(&mut parts, size, flip);
-        parts.rod(v(-size * 0.5, 0.2, 0.0), v(-size * 0.5, EAVES - at.y, 0.0), 0.006, 5)
-            .rod(v(size * 0.5, 0.2, 0.0), v(size * 0.5, EAVES - at.y, 0.0), 0.006, 5);
-        let pale = set.skins.canvas.with_color_hex(0xdfe3ea).with_double_sided(true);
-        let node = parts.spawn(set.scene, pale, "film-cloud", Pose3::new(at, Quat::IDENTITY));
+        parts
+            .rod(
+                v(-size * 0.5, 0.2, 0.0),
+                v(-size * 0.5, EAVES - at.y, 0.0),
+                0.006,
+                5,
+            )
+            .rod(
+                v(size * 0.5, 0.2, 0.0),
+                v(size * 0.5, EAVES - at.y, 0.0),
+                0.006,
+                5,
+            );
+        let pale = set
+            .skins
+            .canvas
+            .with_color_hex(0xdfe3ea)
+            .with_double_sided(true);
+        let node = parts.spawn(
+            set.scene,
+            pale,
+            "film-cloud",
+            Pose3::new(at, Quat::IDENTITY),
+        );
         set.loose.push(node);
         node
     });
@@ -206,18 +270,34 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         gull(&mut parts);
         parts.rod(Vec3::Y * 0.05, Vec3::Y * (EAVES - GULLS[index].y), 0.004, 5);
         let white = set.skins.ply.with_color_hex(0xf1efe8);
-        let node = parts.spawn(set.scene, white, "film-gull", Pose3::new(GULLS[index], Quat::IDENTITY));
+        let node = parts.spawn(
+            set.scene,
+            white,
+            "film-gull",
+            Pose3::new(GULLS[index], Quat::IDENTITY),
+        );
         set.loose.push(node);
         node
     });
     let bolt = {
         let mut parts = Parts::new();
-        let line = [(0.0, 0.0), (-0.34, -0.7), (-0.02, -0.62), (-0.3, -1.35), (0.05, -1.22), (-0.16, -2.0)];
+        let line = [
+            (0.0, 0.0),
+            (-0.34, -0.7),
+            (-0.02, -0.62),
+            (-0.3, -1.35),
+            (0.05, -1.22),
+            (-0.16, -2.0),
+        ];
         for (k, pair) in line.windows(2).enumerate() {
             let (a, b) = (v(pair[0].0, pair[0].1, 0.0), v(pair[1].0, pair[1].1, 0.0));
             let wide = 0.17 - 0.026 * k as f32;
             let turn = Quat::from_rotation_arc(Vec3::NEG_Y, (b - a).normalize_or(Vec3::NEG_Y));
-            parts.cuboid(v(wide, (b - a).length() + wide * 0.5, 0.02), (a + b) * 0.5, turn);
+            parts.cuboid(
+                v(wide, (b - a).length() + wide * 0.5, 0.02),
+                (a + b) * 0.5,
+                turn,
+            );
         }
         parts.rod(Vec3::ZERO, Vec3::Y * 4.0, 0.005, 5);
         let skin = plain(0xf4f1e2, 0.6, 0.0).with_emissive(0.7);
@@ -254,9 +334,15 @@ fn cloud(parts: &mut Parts, size: f32, flip: bool) {
                 let d = (x * turn - at) / r;
                 h * (1.0 - d * d).max(0.0).sqrt()
             };
-            let y = hump(-0.62, 0.36, 0.28).max(hump(-0.15, 0.42, 0.5)).max(hump(0.35, 0.36, 0.38)).max(hump(0.74, 0.26, 0.2));
+            let y = hump(-0.62, 0.36, 0.28)
+                .max(hump(-0.15, 0.42, 0.5))
+                .max(hump(0.35, 0.36, 0.38))
+                .max(hump(0.74, 0.26, 0.2));
             let x = x * size * side;
-            (v(x, (y * b - 0.05 * (1.0 - b)) * size, side * 0.012), [x * 0.7, y * b * 0.7])
+            (
+                v(x, (y * b - 0.05 * (1.0 - b)) * size, side * 0.012),
+                [x * 0.7, y * b * 0.7],
+            )
         });
     }
 }
@@ -309,12 +395,25 @@ fn light(scene: &mut Scene) -> (NodeId, NodeId) {
     );
     let mut lamp = Parts::new();
     lamp.turned(
-        &[(0.001, -0.42), (0.2, -0.4), (0.3, -0.2), (0.33, 0.0), (0.3, 0.2), (0.2, 0.4), (0.001, 0.42)],
+        &[
+            (0.001, -0.42),
+            (0.2, -0.4),
+            (0.3, -0.2),
+            (0.33, 0.0),
+            (0.3, 0.2),
+            (0.2, 0.4),
+            (0.001, 0.42),
+        ],
         28,
         Vec3::ZERO,
         Quat::IDENTITY,
     );
-    let lamp = lamp.spawn(scene, plain(0xb79d66, 0.4, 0.0).with_emissive(0.0), "lamp", Pose3::new(LAMP, Quat::IDENTITY));
+    let lamp = lamp.spawn(
+        scene,
+        plain(0xb79d66, 0.4, 0.0).with_emissive(0.0),
+        "lamp",
+        Pose3::new(LAMP, Quat::IDENTITY),
+    );
     (beam, unshadowed(scene, lamp))
 }
 
@@ -338,7 +437,10 @@ impl Heavens {
         let blow = pier.wind.blows;
         // The seam: a slit once the beam lies on it, and then the sky opens inwards.
         let lies = pier.aim.distance(SEAM);
-        let slit = 0.05 + 0.09 * ease(4.0, 0.5, lies) + 0.02 * (t * 1.1).sin() * (0.3 + blow) + 0.4 * pier.ripple * (0.5 + 0.5 * (t * 9.0).sin());
+        let slit = 0.05
+            + 0.09 * ease(4.0, 0.5, lies)
+            + 0.02 * (t * 1.1).sin() * (0.3 + blow)
+            + 0.4 * pier.ripple * (0.5 + 0.5 * (t * 9.0).sin());
         let open = match pier.sky {
             Sky::Torn(t) => {
                 let k = ease(0.0, 1.1, t);
@@ -349,19 +451,41 @@ impl Heavens {
         for (flap, side) in self.flaps.into_iter().zip([-1.0_f32, 1.0]) {
             let at = v(SEAM.x + side * RENT.x, SEAM.y, CLOTH);
             let own = open * if side > 0.0 { 1.0 } else { 0.72 };
-            put(flap, film, at, Quat::from_rotation_y(-side * own), Vec3::ONE);
+            put(
+                flap,
+                film,
+                at,
+                Quat::from_rotation_y(-side * own),
+                Vec3::ONE,
+            );
         }
-        put(self.behind, film && !pier.through(), Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+        put(
+            self.behind,
+            film && !pier.through(),
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
 
         // The moon sways when it thunders for the third time, and a little always.
-        let shaken = if pier.thunder.times >= 3 { pier.thunder.since.map_or(0.0, |t| (-t * 0.5).exp()) } else { 0.0 };
-        let sway = Quat::from_rotation_z(0.012 * (t * 0.7).sin() + 0.10 * blow + 0.13 * shaken * (t * 2.6).sin());
+        let shaken = if pier.thunder.times >= 3 {
+            pier.thunder.since.map_or(0.0, |t| (-t * 0.5).exp())
+        } else {
+            0.0
+        };
+        let sway = Quat::from_rotation_z(
+            0.012 * (t * 0.7).sin() + 0.10 * blow + 0.13 * shaken * (t * 2.6).sin(),
+        );
         let hung = v(MOON.x, EAVES, MOON.z);
         let hang = hung + sway * (MOON - hung);
         let (moon, at, size) = match pier.sky {
             Sky::Struck(from, t) => {
                 let k = t / FLIGHT;
-                (true, flight(from, k), (0.2 + 0.7 * ease(0.0, 0.9, k)) / MOON_RADIUS)
+                (
+                    true,
+                    flight(from, k),
+                    (0.2 + 0.7 * ease(0.0, 0.9, k)) / MOON_RADIUS,
+                )
             }
             _ => (!pier.swapped && !pier.through(), hang, 1.0),
         };
@@ -369,41 +493,75 @@ impl Heavens {
         put(self.wire, film, hang, sway, Vec3::ONE);
         let ball = pier.swapped || pier.through();
         for part in &self.ball {
-            put(*part, film && ball, hang, sway * Quat::from_rotation_y(0.4), Vec3::splat(MOON_RADIUS / 0.2));
+            put(
+                *part,
+                film && ball,
+                hang,
+                sway * Quat::from_rotation_y(0.4),
+                Vec3::splat(MOON_RADIUS / 0.2),
+            );
         }
         for (index, cloud) in self.clouds.into_iter().enumerate() {
             let home = CLOUDS[index].0;
             let n = index as f32;
-            let lean = 0.35 * blow + 0.015 * (t * 0.5 + n).sin() + 0.05 * blow * (t * 2.3 + n * 2.0).sin();
+            let lean =
+                0.35 * blow + 0.015 * (t * 0.5 + n).sin() + 0.05 * blow * (t * 2.3 + n * 2.0).sin();
             let long = EAVES - home.y;
             let at = home + v(lean.sin() * long, long * (1.0 - lean.cos()), 0.0);
-            put(cloud, film, at, Quat::from_rotation_z(lean * 0.3), Vec3::ONE);
+            put(
+                cloud,
+                film,
+                at,
+                Quat::from_rotation_z(lean * 0.3),
+                Vec3::ONE,
+            );
         }
         for (index, gull) in self.gulls.into_iter().enumerate() {
             let home = GULLS[index];
             let n = index as f32;
             let long = EAVES - home.y;
-            let lean = 0.62 * blow + 0.06 * (t * 0.8 + n * 1.3).sin() + 0.08 * blow * (t * 3.1 + n).sin();
+            let lean =
+                0.62 * blow + 0.06 * (t * 0.8 + n * 1.3).sin() + 0.08 * blow * (t * 3.1 + n).sin();
             let back = 0.05 * (t * 0.6 + n * 2.1).cos();
-            let at = home + v(lean.sin() * long, long * (1.0 - lean.cos()) , back * long);
+            let at = home + v(lean.sin() * long, long * (1.0 - lean.cos()), back * long);
             // They turn their beaks into the wind.
-            let turn = Quat::from_rotation_z(lean) * Quat::from_rotation_y(0.5 + n * 0.8 + (1.57 - 0.5 - n * 0.8) * ease(0.1, 0.6, blow));
+            let turn = Quat::from_rotation_z(lean)
+                * Quat::from_rotation_y(
+                    0.5 + n * 0.8 + (1.57 - 0.5 - n * 0.8) * ease(0.1, 0.6, blow),
+                );
             put(gull, film, at, turn, Vec3::ONE);
         }
         let down = pier.thunder.bolt();
-        put(self.bolt, film && down > 0.0, BOLT + Vec3::Y * (3.4 * (1.0 - down)), Quat::IDENTITY, Vec3::ONE);
+        put(
+            self.bolt,
+            film && down > 0.0,
+            BOLT + Vec3::Y * (3.4 * (1.0 - down)),
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
 
         let to = pier.aim - LAMP;
         let long = to.length().max(0.5);
         let way = Quat::from_rotation_arc(Vec3::NEG_Z, to / long);
         let wide = 0.95;
         let bright = pier.light();
-        put(self.beam, film && bright > 0.01, LAMP, way, v(wide, wide, long));
+        put(
+            self.beam,
+            film && bright > 0.01,
+            LAMP,
+            way,
+            v(wide, wide, long),
+        );
         if let Some(shader) = scene.shader_mut(self.beam) {
             shader.uniforms[0] = [bright, 0.0, 0.0, 0.0];
         }
-        let flick = pier.flicker * (0.35 + 0.65 * (t * 21.0).sin().max(0.0) * (t * 6.7).sin().abs());
-        let burns = if film { 7.0 * bright + 2.4 * flick } else { 0.0 };
+        let flick =
+            pier.flicker * (0.35 + 0.65 * (t * 21.0).sin().max(0.0) * (t * 6.7).sin().abs());
+        let burns = if film {
+            7.0 * bright + 2.4 * flick
+        } else {
+            0.0
+        };
         self.shine(scene, self.lamp, burns);
         let glow = 0.16 + 1.1 * pier.thunder.glow();
         for node in self.canvas.iter().chain(&self.flaps) {

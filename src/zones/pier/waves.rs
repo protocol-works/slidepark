@@ -66,7 +66,12 @@ fn back() -> MeshData {
     }
     parts.cuboid(v(PIECE, 0.06, 0.05), v(0.0, 0.12, -0.55), Quat::IDENTITY);
     for z in [-0.4_f32, 0.38] {
-        parts.rod(v(-PIECE * 0.5, 0.045, z), v(PIECE * 0.5, 0.045, z), 0.045, 6);
+        parts.rod(
+            v(-PIECE * 0.5, 0.045, z),
+            v(PIECE * 0.5, 0.045, z),
+            0.045,
+            6,
+        );
     }
     parts.mesh()
 }
@@ -91,7 +96,11 @@ impl Waves {
         }
         let place = |(at, _): &(Vec3, f32)| Mat4::from_translation(*at);
         let mut add = |mesh: MeshData, skin: StandardMaterial, name: &str| {
-            let mut all = InstancedMesh::from_matrices(Geometry::custom(mesh), skin, pieces.iter().map(place));
+            let mut all = InstancedMesh::from_matrices(
+                Geometry::custom(mesh),
+                skin,
+                pieces.iter().map(place),
+            );
             all.name = name.into();
             scene.add_instanced_mesh(all)
         };
@@ -110,9 +119,12 @@ impl Waves {
             let (home, row) = self.pieces[index];
             let sunk = pier.sunk(home.x, home.z);
             let phase = t * 0.75 * (0.8 + 0.2 * gust) + row * 2.2 + home.x * 0.05;
-            let at = home
-                + v(0.0, 0.05 * gust * (phase * 1.0 + home.x * 0.9).sin(), 0.15 * gust * phase.sin())
-                - Vec3::Y * (1.75 * sunk);
+            let at =
+                home + v(
+                    0.0,
+                    0.05 * gust * (phase * 1.0 + home.x * 0.9).sin(),
+                    0.15 * gust * phase.sin(),
+                ) - Vec3::Y * (1.75 * sunk);
             let lean = Quat::from_rotation_x(0.06 * gust * phase.cos() - 0.5 * sunk);
             let shown = if sunk > 0.995 { 0.0 } else { 1.0 };
             Mat4::from_scale_rotation_translation(Vec3::splat(shown), lean, at)
@@ -136,7 +148,11 @@ fn drape(side: f32, z: f32, k: f32) -> Vec3 {
         let h = k / HANG;
         let y = 7.6 - (7.6 - 0.55) * h;
         let spread = 1.0 + 0.5 * h;
-        return v(side * (HALL - 0.42 - (folds * spread + 0.05) - 0.15 * h * h), y, z);
+        return v(
+            side * (HALL - 0.42 - (folds * spread + 0.05) - 0.15 * h * h),
+            y,
+            z,
+        );
     }
     let h = (k - HANG) / (1.0 - HANG);
     let out = 0.62 + (HALL - DRAPE + 0.35 - 0.62) * (1.0 - (1.0 - h) * (1.0 - h)).max(h * 0.9);
@@ -157,11 +173,17 @@ pub fn drapes(set: &mut Set<'_>) {
     for side in [-1.0_f32, 1.0] {
         for (a, b) in [(-13.7_f32, -1.0_f32), (-1.0, 11.7)] {
             // What lies on the floor is still there today; what hung over it has come down.
-            for (name, from, to, rows) in [("film-drape", 0.0, HANG, 7), ("drape-foot", HANG, 1.0, 14)] {
+            for (name, from, to, rows) in
+                [("film-drape", 0.0, HANG, 7), ("drape-foot", HANG, 1.0, 14)]
+            {
                 let mut sheet = Parts::new();
                 sheet.sheet(150, rows, |u, k| {
                     // Facing into the hall on either side.
-                    let z = if side > 0.0 { a + (b - a) * u } else { b + (a - b) * u };
+                    let z = if side > 0.0 {
+                        a + (b - a) * u
+                    } else {
+                        b + (a - b) * u
+                    };
                     let k = from + (to - from) * k;
                     (drape(side, z, k), [z, k * 9.0])
                 });
@@ -181,7 +203,10 @@ pub fn drapes(set: &mut Set<'_>) {
         let iron = set.skins.iron;
         set.trim(rail, iron, "drape-rail");
         let (inner, outer) = (side * (DRAPE + 0.1), side * HALL);
-        set.colliders.push(Collider::aabb(v(inner, FLOOR, -14.0), v(outer, REST + 0.1, EDGE)));
+        set.colliders.push(Collider::aabb(
+            v(inner, FLOOR, -14.0),
+            v(outer, REST + 0.1, EDGE),
+        ));
     }
 }
 
@@ -210,9 +235,17 @@ pub fn wrecks(set: &mut Set<'_>) -> Vec<Collider> {
         let at = Mat4::from_rotation_translation(turn, v(x, FLOOR + y, z));
         painted.add(&mesh, at);
         bare.add(&bones, at);
-        solid.push(Collider::cuboid_yaw(v(x, FLOOR + 0.5, z), v(1.35, 1.0, 0.8), yaw));
+        solid.push(Collider::cuboid_yaw(
+            v(x, FLOOR + 0.5, z),
+            v(1.35, 1.0, 0.8),
+            yaw,
+        ));
     }
-    let faded = set.skins.waves.with_color_hex(0xc9c4b4).with_double_sided(true);
+    let faded = set
+        .skins
+        .waves
+        .with_color_hex(0xc9c4b4)
+        .with_double_sided(true);
     set.put(painted, faded, "today-waves");
     let ply = set.skins.ply.with_color_hex(0xa89c88);
     set.trim(bare, ply, "today-waves-back");

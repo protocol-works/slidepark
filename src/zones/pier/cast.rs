@@ -51,7 +51,11 @@ fn drop(index: usize, t: f32, rain: f32) -> Mat4 {
     let n = index as f32;
     let (a, b) = ((n * 0.618_034).fract(), (n * 0.754_878).fract());
     let fall = (n * 0.37 + t * (1.05 + 0.2 * a)).fract();
-    let at = v((a - 0.5) * 2.0 * (HALL - 0.8), 8.4 - 9.2 * fall, -12.5 + 24.0 * b);
+    let at = v(
+        (a - 0.5) * 2.0 * (HALL - 0.8),
+        8.4 - 9.2 * fall,
+        -12.5 + 24.0 * b,
+    );
     let there = if (n * 0.137).fract() < rain { 1.0 } else { 0.0 };
     Mat4::from_scale_rotation_translation(Vec3::splat(there), Quat::IDENTITY, at)
 }
@@ -72,7 +76,11 @@ fn sliver(index: usize, pier: &Pier) -> Mat4 {
     let bend = 0.35 * k * (n * 1.9).sin() + 0.1 * (t * 0.5 + n).sin() * k;
     let y = pier.tide.level + 0.035 + 0.02 * (t * 1.2 + z * 1.4).sin();
     let gone = if out < 0.05 { 0.0 } else { 1.0 };
-    let size = v(wide * out, 0.3 + 2.4 * near, deep * out * (blink * (1.0 - near) + near)) * gone;
+    let size = v(
+        wide * out,
+        0.3 + 2.4 * near,
+        deep * out * (blink * (1.0 - near) + near),
+    ) * gone;
     let turn = Quat::from_rotation_y(0.05 * (n * 3.3).sin());
     Mat4::from_scale_rotation_translation(size, turn, v(BOARDS[2].x + bend, y, z))
 }
@@ -96,17 +104,31 @@ impl Cast {
                 let k = ease(0.0, 6.6, t);
                 let away = (k * std::f32::consts::PI).sin();
                 let round = k * std::f32::consts::TAU;
-                posture.hat.0 += v(1.6 * round.sin(), 1.3 * away + 0.2 * (t * 5.0).sin() * away, -5.0 * away);
-                posture.hat.1 = Quat::from_rotation_y(round * 2.0) * Quat::from_rotation_z(0.6 * away) * posture.hat.1;
+                posture.hat.0 += v(
+                    1.6 * round.sin(),
+                    1.3 * away + 0.2 * (t * 5.0).sin() * away,
+                    -5.0 * away,
+                );
+                posture.hat.1 = Quat::from_rotation_y(round * 2.0)
+                    * Quat::from_rotation_z(0.6 * away)
+                    * posture.hat.1;
             } else {
-                let lift = 0.06 * pier.wind.blows * (0.6 + 0.4 * (pier.time * 9.0 + index as f32).sin());
+                let lift =
+                    0.06 * pier.wind.blows * (0.6 + 0.4 * (pier.time * 9.0 + index as f32).sin());
                 posture.hat.0 += v(0.5 * lift, lift, 0.0);
                 posture.hat.1 = Quat::from_rotation_z(-3.0 * lift) * posture.hat.1;
             }
             figure.pose(scene, &posture);
             if index == 1 {
                 let up = v(0.0, 0.075, 0.0);
-                put(scene, self.props.coin, film && !pier.swapped, posture.palm + up, Quat::IDENTITY, Vec3::ONE);
+                put(
+                    scene,
+                    self.props.coin,
+                    film && !pier.swapped,
+                    posture.palm + up,
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                );
             }
         }
         water::draw(scene, self.sea, pier, film, moonlight(pier), v4(pier, film));
@@ -150,7 +172,14 @@ impl Cast {
         let tied = afloat && rope.length() < 3.6;
         put(scene, props.ring, film, ring, Quat::IDENTITY, Vec3::ONE);
         let along = Quat::from_rotation_arc(Vec3::X, rope.normalize_or(Vec3::X));
-        put(scene, props.rope, tied, from, along, v(rope.length(), 1.0, 1.0));
+        put(
+            scene,
+            props.rope,
+            tied,
+            from,
+            along,
+            v(rope.length(), 1.0, 1.0),
+        );
         let (reel, turn, aside) = match pier.reel {
             Reel::Lying => (REEL, 0.0, 1.0),
             Reel::Rolling(t) => {
@@ -158,12 +187,30 @@ impl Cast {
                 let on = (t - 0.45).max(0.0);
                 let run = 0.35 * on + 0.9 * on * on;
                 let hop = 0.22 * ease(1.55, 1.95, run) - 0.5 * (run - 2.6).max(0.0);
-                (REEL + v(0.0, hop, -run), -run / 0.2, 1.0 - ease(0.0, 0.6, t))
+                (
+                    REEL + v(0.0, hop, -run),
+                    -run / 0.2,
+                    1.0 - ease(0.0, 0.6, t),
+                )
             }
         };
-        put(scene, props.reel, film && reel.z > -24.0, reel, Quat::from_rotation_y(1.25 * aside) * Quat::from_rotation_x(turn), Vec3::ONE);
+        put(
+            scene,
+            props.reel,
+            film && reel.z > -24.0,
+            reel,
+            Quat::from_rotation_y(1.25 * aside) * Quat::from_rotation_x(turn),
+            Vec3::ONE,
+        );
         for (index, node) in props.boards.into_iter().enumerate() {
-            put(scene, node, film && pier.boards[index] > 0.0, pier.board(index), Quat::IDENTITY, Vec3::ONE);
+            put(
+                scene,
+                node,
+                film && pier.boards[index] > 0.0,
+                pier.board(index),
+                Quat::IDENTITY,
+                Vec3::ONE,
+            );
         }
         if let Some(mut node) = scene.node_mut_by_id(props.glitter) {
             node.set_visible(film && pier.boards[2] > 0.05);
@@ -187,7 +234,11 @@ impl Cast {
             node.set_rotation(Quat::from_rotation_x(pier.thunder.sway()));
         }
         for (node, home, draught) in &props.floats {
-            let at = if film { pier.lifted(*home, *draught) } else { *home };
+            let at = if film {
+                pier.lifted(*home, *draught)
+            } else {
+                *home
+            };
             let up = ease(0.0, 0.4, at.y - home.y);
             let rock = Quat::from_rotation_z(0.05 * up * (t * 0.9 + home.x).sin());
             if let Some(mut node) = scene.node_mut_by_id(*node) {
@@ -237,7 +288,11 @@ impl Cast {
         }
         if let [moon, lamp, boat, ..] = scene.point_lights_mut() {
             let on = f32::from(u8::from(film));
-            let ahead = if matches!(pier.sky, Sky::Struck(..)) { 2.4 } else { 0.9 };
+            let ahead = if matches!(pier.sky, Sky::Struck(..)) {
+                2.4
+            } else {
+                0.9
+            };
             moon.position = at + v(0.0, 0.0, ahead);
             moon.intensity = on * 9.0 * glow;
             lamp.position = LAMP;
@@ -247,11 +302,12 @@ impl Cast {
                 boat.intensity = on * 16.0 * ease(0.0, 0.8, t);
             } else {
                 boat.position = deck + v(0.3, 1.35, -BOAT.y + 0.1);
-                boat.intensity = on * match (pier.sea, pier.sky) {
-                    (Sea::Painted, _) => 0.0,
-                    (_, Sky::Struck(..)) => 0.3,
-                    _ => 2.2,
-                };
+                boat.intensity = on
+                    * match (pier.sea, pier.sky) {
+                        (Sea::Painted, _) => 0.0,
+                        (_, Sky::Struck(..)) => 0.3,
+                        _ => 2.2,
+                    };
             }
         }
     }
@@ -270,5 +326,10 @@ fn moonlight(pier: &Pier) -> (Vec3, f32) {
 /// How bright the canvas, the hall and the lighthouse are to the water, and the hard lamp.
 fn v4(pier: &Pier, film: bool) -> [f32; 4] {
     let on = f32::from(u8::from(film));
-    [0.42 + 1.1 * pier.thunder.glow(), 1.0, 0.55 + 0.25 * pier.light(), on]
+    [
+        0.42 + 1.1 * pier.thunder.glow(),
+        1.0,
+        0.55 + 0.25 * pier.light(),
+        on,
+    ]
 }

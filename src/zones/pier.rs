@@ -41,7 +41,7 @@ use crate::zones::guests::{Dress, Figure, Hat};
 
 use cast::Cast;
 use plan::{
-    BALL, BOARD, BOARDS, BOAT, BRIDGE, DOOR, CLOTH, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN, MOON,
+    BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, DOOR, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN, MOON,
     MOON_RADIUS, RENT, REST, ROWS, SEAM, SHEET, WIND, landing,
 };
 use shell::{LIP, MOUTH, Set, Skins};
@@ -162,18 +162,32 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
 
 /// The lamps that burn while one plays: `Cast::light` says what each is for.
 fn lamps(scene: &mut Scene) {
-    let spot = |at: Vec3, to: Vec3, hue: u32, wide: f32| {
-        SpotLight::new(at, to - at, hue, 0.0, 40.0, wide)
-    };
+    let spot =
+        |at: Vec3, to: Vec3, hue: u32, wide: f32| SpotLight::new(at, to - at, hue, 0.0, 40.0, wide);
     let mut key = spot(Vec3::new(8.0, 12.0, 0.0), Vec3::ZERO, 0xfff3dc, 0.7);
     key.cast_shadow = true;
     key.shadow_light_radius = 0.03;
     scene.add_spot_light(key);
     for (at, to, hue, wide) in [
-        (Vec3::new(-8.6, 7.9, -12.6), Vec3::new(1.4, 0.4, 2.0), 0xcfdcf0, 0.8),
+        (
+            Vec3::new(-8.6, 7.9, -12.6),
+            Vec3::new(1.4, 0.4, 2.0),
+            0xcfdcf0,
+            0.8,
+        ),
         (plan::LAMP, MOON, 0xffeccb, 0.10),
-        (Vec3::new(-7.5, 7.6, -4.6), Vec3::new(-1.0, 5.2, CLOTH), 0xc9d6ea, 0.95),
-        (Vec3::new(0.0, 8.3, 18.4), Vec3::new(0.0, 0.0, 14.2), 0xf2e8d4, 1.12),
+        (
+            Vec3::new(-7.5, 7.6, -4.6),
+            Vec3::new(-1.0, 5.2, CLOTH),
+            0xc9d6ea,
+            0.95,
+        ),
+        (
+            Vec3::new(0.0, 8.3, 18.4),
+            Vec3::new(0.0, 0.0, 14.2),
+            0xf2e8d4,
+            1.12,
+        ),
     ] {
         let mut light = spot(at, to, hue, wide);
         light.cast_shadow = false;
@@ -190,9 +204,9 @@ fn daylight(zone: &mut Zone) {
     let mid = Vec3::new(4.0, 10.9, (a + b) * 0.5);
     let down = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
     let lean = Quat::from_rotation_z(-0.29);
-    zone.baked.rects.push(
-        RectAreaLight::new(mid, 0xcfe2f2, 34.0, 7.0, b - a - 0.4).with_rotation(lean * down),
-    );
+    zone.baked
+        .rects
+        .push(RectAreaLight::new(mid, 0xcfe2f2, 34.0, 7.0, b - a - 0.4).with_rotation(lean * down));
     // A door that stands open somewhere behind one, and the light under the eaves.
     for side in [-1.0_f32, 1.0] {
         zone.baked.rects.push(
@@ -270,7 +284,11 @@ fn furnish(
     let own = ["film-cloud", "film-gull", "film-coin"];
     for (sign, year) in [("film-", Trigger::Film), ("today-", Trigger::Unfilmed)] {
         let nodes = kit::find_all(scene, |name| name.starts_with(sign) && !own.contains(&name));
-        effects.extend(nodes.into_iter().map(|node| Effect::new(year, 0.0, EffectKind::Show(node))));
+        effects.extend(
+            nodes
+                .into_iter()
+                .map(|node| Effect::new(year, 0.0, EffectKind::Show(node))),
+        );
     }
     for name in ["waves", "waves-back"] {
         effects.extend(kit::only(scene, name, Trigger::Film));
@@ -435,7 +453,9 @@ fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
             StepDef::new("The way on is behind the sky. In between there is a sea of plywood.")
-                .plainly("What is from today is real here. Something of today's belongs on the water.")
+                .plainly(
+                    "What is from today is real here. Something of today's belongs on the water.",
+                )
                 .with_toast("That is water"),
             StepDef::new("The lighthouse is only painted, and so is its lamp.")
                 .plainly("The lighthouse would take the colour of the beach ball.")

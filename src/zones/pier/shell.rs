@@ -2,7 +2,9 @@
 
 use relic::prelude::*;
 
-use super::plan::{BACK, BRIDGE, BRIDGE_SIZE, CLOTH, EAVES, EDGE, FLOOR, FRONT, HALL, RENT, RIDGE, SEAM};
+use super::plan::{
+    BACK, BRIDGE, BRIDGE_SIZE, CLOTH, EAVES, EDGE, FLOOR, FRONT, HALL, RENT, RIDGE, SEAM,
+};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::interact::things::Stuff;
@@ -39,12 +41,19 @@ impl Skins {
         let mut skin = |name: &str, tile: f32| -> BuildResult<StandardMaterial> {
             Ok(ctx.material(scene, name, tile)?.with_rim(0.0))
         };
-        let (boards, jetty, tower) = (skin("boards", 2.4)?, skin("jetty", 1.0)?, skin("tower", 1.5)?);
+        let (boards, jetty, tower) = (
+            skin("boards", 2.4)?,
+            skin("jetty", 1.0)?,
+            skin("tower", 1.5)?,
+        );
         let (rock, ply, waves) = (skin("rock", 2.2)?, skin("ply", 1.6)?, skin("waves", 1.7)?);
         let canvas = skin("canvas", 1.8)?;
         Ok(Self {
             boards: boards.with_normal_scale(0.55),
-            concrete: ctx.assets.material(scene, "cinema", "concrete", 2.6)?.with_rim(0.0),
+            concrete: ctx
+                .assets
+                .material(scene, "cinema", "concrete", 2.6)?
+                .with_rim(0.0),
             jetty: jetty.with_normal_scale(0.6),
             tower: tower.with_normal_scale(0.4),
             rock,
@@ -69,7 +78,12 @@ pub struct Set<'a> {
 impl Set<'_> {
     /// Adds `parts` where they were modelled.
     pub fn put(&mut self, parts: Parts, skin: StandardMaterial, name: &str) -> NodeId {
-        parts.spawn(self.scene, skin, name, Pose3::new(Vec3::ZERO, Quat::IDENTITY))
+        parts.spawn(
+            self.scene,
+            skin,
+            name,
+            Pose3::new(Vec3::ZERO, Quat::IDENTITY),
+        )
     }
 
     /// [`Self::put`] without a lightmap: for what is small or thin.
@@ -105,7 +119,11 @@ pub fn build(set: &mut Set<'_>) {
             let z = BACK + bay * f32::from(k);
             boards.cuboid(
                 v(thick, EAVES - FLOOR, bay),
-                v(wall + side * thick * 0.5, (EAVES + FLOOR) * 0.5, z + bay * 0.5),
+                v(
+                    wall + side * thick * 0.5,
+                    (EAVES + FLOOR) * 0.5,
+                    z + bay * 0.5,
+                ),
                 Quat::IDENTITY,
             );
             if k > 0 {
@@ -117,7 +135,11 @@ pub fn build(set: &mut Set<'_>) {
             }
         }
         for y in [2.9_f32, 5.9] {
-            studs.cuboid(v(0.14, 0.18, FRONT - BACK), v(wall - side * 0.07, y, 0.0), Quat::IDENTITY);
+            studs.cuboid(
+                v(0.14, 0.18, FRONT - BACK),
+                v(wall - side * 0.07, y, 0.0),
+                Quat::IDENTITY,
+            );
         }
         set.put(boards, skins.boards, "wall");
         set.trim(studs, skins.timber, "studs");
@@ -144,7 +166,8 @@ fn front(set: &mut Set<'_>, thick: f32) {
     set.solid(&mut wall, v(left, FLOOR, z0), v(right, LIP.y - HOLE, z1));
     gable(&mut wall, z0 + thick * 0.5, thick);
     set.put(wall, skins.boards, "wall");
-    set.colliders.push(Collider::aabb(v(-HALL, EAVES, z0), v(HALL, 14.0, z1)));
+    set.colliders
+        .push(Collider::aabb(v(-HALL, EAVES, z0), v(HALL, 14.0, z1)));
     collar(set, LIP, 1.0);
 }
 
@@ -164,11 +187,20 @@ fn gable(wall: &mut Parts, z: f32, thick: f32) {
 /// The ring of a slide's mouth and the plate it sits in; `out` is the way it faces along `z`.
 fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
     let skins = set.skins;
-    let paint = StandardMaterial::from_hex(0xc9b04a).with_roughness(0.45).with_rim(0.0);
+    let paint = StandardMaterial::from_hex(0xc9b04a)
+        .with_roughness(0.45)
+        .with_rim(0.0);
     let into = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2 * out);
     let mut ring = Parts::new();
     ring.turned(
-        &[(0.86, 0.32), (0.86, -0.06), (0.88, -0.1), (0.98, -0.1), (1.0, -0.06), (1.0, 0.32)],
+        &[
+            (0.86, 0.32),
+            (0.86, -0.06),
+            (0.88, -0.1),
+            (0.98, -0.1),
+            (1.0, -0.06),
+            (1.0, 0.32),
+        ],
         32,
         at,
         into.inverse(),
@@ -203,15 +235,24 @@ fn back(set: &mut Set<'_>, thick: f32) {
     set.solid(&mut wall, v(left, FLOOR, z0), v(right, low, z1));
     gable(&mut wall, (z0 + z1) * 0.5, 0.2);
     set.put(wall, skins.boards, "wall");
-    set.colliders.push(Collider::aabb(v(-HALL, EAVES, z0), v(HALL, 14.0, z1)));
+    set.colliders
+        .push(Collider::aabb(v(-HALL, EAVES, z0), v(HALL, 14.0, z1)));
 
     let (half, high) = BEHIND;
     let (x0, x1) = (BRIDGE.x - half, BRIDGE.x + half);
     let mut room = Parts::new();
     for x in [x0 - thick, x1] {
-        set.solid(&mut room, v(x, low - 0.3, BACK), v(x + thick, low + high, z0));
+        set.solid(
+            &mut room,
+            v(x, low - 0.3, BACK),
+            v(x + thick, low + high, z0),
+        );
     }
-    set.solid(&mut room, v(x0, low + high, BACK), v(x1, low + high + 0.2, z0));
+    set.solid(
+        &mut room,
+        v(x0, low + high, BACK),
+        v(x1, low + high + 0.2, z0),
+    );
     let (a, b) = (MOUTH.x - HOLE, MOUTH.x + HOLE);
     let (d, u) = (MOUTH.y - HOLE, MOUTH.y + HOLE);
     set.solid(&mut room, v(x0, low, BACK - thick), v(a, low + high, BACK));
@@ -222,7 +263,11 @@ fn back(set: &mut Set<'_>, thick: f32) {
     let mut floor = Parts::new();
     set.solid(&mut floor, v(x0, low - 0.3, BACK), v(x1, low, z0));
     // And over the gap to the bridge.
-    set.solid(&mut floor, v(left, low - 0.1, z1), v(right, low, BRIDGE.z - BRIDGE_SIZE.z * 0.5));
+    set.solid(
+        &mut floor,
+        v(left, low - 0.1, z1),
+        v(right, low, BRIDGE.z - BRIDGE_SIZE.z * 0.5),
+    );
     set.put(floor, skins.ply, "behind-floor");
     collar(set, MOUTH, -1.0);
 }
@@ -240,7 +285,10 @@ fn floors(set: &mut Set<'_>) {
         );
     }
     set.put(deck, skins.boards.with_uv_scale(0.5, 0.5), "platform");
-    set.colliders.push(Collider::aabb(v(-HALL, FLOOR - 0.5, EDGE), v(HALL, 0.0, FRONT + 1.0)));
+    set.colliders.push(Collider::aabb(
+        v(-HALL, FLOOR - 0.5, EDGE),
+        v(HALL, 0.0, FRONT + 1.0),
+    ));
     let mut tank = Parts::new();
     tank.cuboid(
         v(2.0 * HALL, 0.4, EDGE - CLOTH + 0.6),
@@ -253,14 +301,24 @@ fn floors(set: &mut Set<'_>) {
         Quat::IDENTITY,
     );
     // A kerb at the edge of the tank.
-    tank.block(v(2.0 * HALL, 0.12, 0.3), 0.02, v(0.0, -0.045, EDGE + 0.13), Quat::IDENTITY);
-    set.colliders.push(Collider::floor(0.0, -1.0, 2.0 * HALL, 28.0, FLOOR));
+    tank.block(
+        v(2.0 * HALL, 0.12, 0.3),
+        0.02,
+        v(0.0, -0.045, EDGE + 0.13),
+        Quat::IDENTITY,
+    );
+    set.colliders
+        .push(Collider::floor(0.0, -1.0, 2.0 * HALL, 28.0, FLOOR));
     // Steps out of it on either side of the jetty.
     for (x0, x1) in [(-4.0, -2.6), (-0.4, 1.0)] {
         for k in 0..5_u8 {
             let k = f32::from(k);
             let y = -0.217 * (k + 1.0);
-            set.solid(&mut tank, v(x0, FLOOR, EDGE - 0.3 * (k + 1.0)), v(x1, y, EDGE - 0.3 * k));
+            set.solid(
+                &mut tank,
+                v(x0, FLOOR, EDGE - 0.3 * (k + 1.0)),
+                v(x1, y, EDGE - 0.3 * k),
+            );
         }
     }
     set.put(tank, skins.concrete, "tank");
@@ -274,7 +332,11 @@ fn roof(set: &mut Set<'_>) {
         let at = |k: f32, z: f32| v(side * HALL * (1.0 - k), EAVES + (RIDGE - EAVES) * k, z);
         for up in [0.0, 0.1] {
             slab.sheet(6, 3, |a, b| {
-                let z = if (side > 0.0) == (up > 0.0) { z1 + (z0 - z1) * a } else { z0 + (z1 - z0) * a };
+                let z = if (side > 0.0) == (up > 0.0) {
+                    z1 + (z0 - z1) * a
+                } else {
+                    z0 + (z1 - z0) * a
+                };
                 let k = from + (to - from) * b;
                 (at(k, z) + Vec3::Y * up, [k * 10.4, z])
             });
@@ -293,17 +355,23 @@ fn roof(set: &mut Set<'_>) {
         let n = f32::from(k);
         let z = a + (b - a) * (n + 0.5) / 26.0;
         let long = 0.25 + 0.75 * ((n * 2.7).sin() * 0.5 + 0.5) * ((n * 0.9).cos() * 0.4 + 0.6);
-        let (from, to) = if k % 2 == 0 { (0.22, 0.22 + long * 0.22) } else { (1.0 - long * 0.2, 1.0) };
+        let (from, to) = if k % 2 == 0 {
+            (0.22, 0.22 + long * 0.22)
+        } else {
+            (1.0 - long * 0.2, 1.0)
+        };
         let at = |k: f32| v(HALL * (1.0 - k), EAVES + (RIDGE - EAVES) * k + 0.05, z);
         let (p, q) = (at(from), at(to));
         broken.cuboid(
             v((q - p).length(), 0.03, 0.29),
             (p + q) * 0.5 + Vec3::Y * (0.03 * (n * 1.9).sin()),
-            Quat::from_rotation_z(-(RIDGE - EAVES).atan2(HALL)) * Quat::from_rotation_x(0.06 * (n * 3.1).sin()),
+            Quat::from_rotation_z(-(RIDGE - EAVES).atan2(HALL))
+                * Quat::from_rotation_x(0.06 * (n * 3.1).sin()),
         );
     }
     set.trim(broken, skins.boards, "today-broken-roof");
-    set.colliders.push(Collider::aabb(v(-HALL, RIDGE, BACK), v(HALL, 14.0, FRONT)));
+    set.colliders
+        .push(Collider::aabb(v(-HALL, RIDGE, BACK), v(HALL, 14.0, FRONT)));
 
     let mut truss = Parts::new();
     for k in 0..7_u8 {
@@ -320,7 +388,11 @@ fn roof(set: &mut Set<'_>) {
         for side in [-1.0_f32, 1.0] {
             beam(v(side * HALL, EAVES, z), v(0.0, RIDGE - 0.12, z), 0.22);
             beam(v(side * 4.6, chord, z), v(side * 4.6, 10.1, z), 0.14);
-            beam(v(side * 4.6, chord, z), v(side * 0.1, RIDGE - 0.35, z), 0.13);
+            beam(
+                v(side * 4.6, chord, z),
+                v(side * 0.1, RIDGE - 0.35, z),
+                0.13,
+            );
             beam(v(side * 4.6, chord, z), v(side * 8.2, 9.05, z), 0.12);
             beam(v(side * HALL, 6.7, z), v(side * 7.9, chord, z), 0.17);
         }

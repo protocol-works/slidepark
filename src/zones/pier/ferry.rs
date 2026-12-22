@@ -224,7 +224,11 @@ impl Ferry {
         // Off as gently as it stops.
         let way = to.map_or(0.0, |to| to - self.along);
         let pace = (2.0 * HEAVE * 0.8 * way.abs()).sqrt().min(PACE);
-        let wanted = if way.abs() < 0.004 { 0.0 } else { pace * way.signum() };
+        let wanted = if way.abs() < 0.004 {
+            0.0
+        } else {
+            pace * way.signum()
+        };
         self.speed += (wanted - self.speed).clamp(-HEAVE * dt * 1.6, HEAVE * dt * 1.6);
         let by = self.speed * dt;
         self.along = if to.is_some() && by.abs() > way.abs() && by * way >= 0.0 {
@@ -241,7 +245,11 @@ impl Ferry {
         let from_jetty = self.along < stop(1) * 0.5;
         let from_bridge = self.along > (stop(2) + stop(3)) * 0.5;
         if through {
-            if from_bridge { Bank::Tower } else { Bank::Bridge }
+            if from_bridge {
+                Bank::Tower
+            } else {
+                Bank::Bridge
+            }
         } else if from_jetty || from_bridge {
             Bank::Tower
         } else if high {
@@ -285,7 +293,13 @@ mod tests {
         assert_eq!(ferry.duty, Duty::Moored(Bank::Tower, false));
         assert!((ferry.along - stop(1)).abs() < 0.05);
         sail(&mut ferry, 4.0, REST, Passenger::At(Bank::Tower), false);
-        sail(&mut ferry, 6.0, HIGH - 0.06, Passenger::At(Bank::Tower), false);
+        sail(
+            &mut ferry,
+            6.0,
+            HIGH - 0.06,
+            Passenger::At(Bank::Tower),
+            false,
+        );
         assert!((ferry.along - stop(2)).abs() < 0.05, "it is up at the top");
         sail(&mut ferry, 9.0, HIGH - 0.06, Passenger::Aboard, false);
         assert_eq!(ferry.duty, Duty::Moored(Bank::Bridge, true));
