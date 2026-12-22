@@ -136,11 +136,6 @@ impl Platform {
         self.frame(door.sill - door.through * 0.3, door.through, hole);
     }
 
-    /// Something to be found there: a small post at `at`.
-    pub fn post(&mut self, at: Vec3) {
-        self.block(at + Vec3::Y * 0.5, Vec3::new(0.3, 1.0, 0.3), 0.0);
-    }
-
     /// The room, called `name`, where one arrives at `arrival`, with `machine` for what goes on in it.
     pub fn finish<M>(self, name: &'static str, arrival: Pose, machine: &Shared<M>) -> Zone
     where

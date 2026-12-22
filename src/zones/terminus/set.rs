@@ -42,11 +42,20 @@ impl Skins {
             .assets
             .texture("links/reel_cobbles_albedo.jpg", TexKind::Color)?;
         let picture = register(scene, &picture);
+        // The setts of the ride, with a relief and with water in their joints: here one walks on them.
+        let relief = ctx.assets.normal_from_height("terminus/setts_height.jpg", 2.2)?;
+        let relief = register(scene, &relief);
+        let wet = ctx
+            .assets
+            .texture("terminus/setts_roughness.jpg", TexKind::Data)?;
+        let wet = register(scene, &wet);
         let paint = from(ctx, scene, "links", "tram_paint", 1.4)?;
         Ok(Self {
-            setts: StandardMaterial::new([0.55, 0.52, 0.56], 0.0, 0.34)
+            setts: StandardMaterial::new([0.55, 0.52, 0.56], 0.0, 1.0)
                 .with_albedo_map(picture)
-                .with_clearcoat(0.35, 0.22),
+                .with_normal_map(relief)
+                .with_roughness_map(wet)
+                .with_rim(0.0),
             stone: from(ctx, scene, "observatory", "dressed", 1.6)?,
             ashlar: from(ctx, scene, "observatory", "ashlar", 2.6)?,
             kerb: from(ctx, scene, "links", "stone_wall", 3.0)?,

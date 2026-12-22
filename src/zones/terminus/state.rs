@@ -8,6 +8,7 @@ use relic::prelude::*;
 
 use super::double::Hangs;
 use super::plan::{self, STEPS};
+use super::stair::{self, Slab, Stair};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
 use crate::interact::spec::Pose3;
@@ -17,7 +18,7 @@ use crate::player::Footing;
 pub const RING: usize = 0;
 pub const SLABS: [usize; 2] = [1, 2];
 pub const POT: usize = 3;
-pub const BALL: usize = 4;
+/// The beach ball comes after them.
 pub const THINGS: usize = 5;
 /// Which steps of the stair the two loose slabs are.
 pub const LENT: [usize; 2] = [3, 4];
@@ -28,6 +29,8 @@ pub const LIFTED: usize = 1;
 pub const MENDED: usize = 2;
 pub const OPENED: usize = 3;
 pub const RUNG: usize = 4;
+/// No part of the way, only a kindness: the hand of the one in pink.
+pub const CLAPPED: usize = 5;
 
 /// What can be used.
 pub const CORD: usize = 0;
@@ -45,10 +48,6 @@ pub const DAIS_PARTS: u32 = 7;
 pub const TOWER: u32 = DAIS + DAIS_PARTS;
 pub const TOWER_PARTS: u32 = 8;
 pub const STAIR: u32 = TOWER + TOWER_PARTS;
-
-/// Flags for what shows itself.
-pub const POT_TAKEN: u32 = 0;
-pub const VISIT: u32 = 1;
 
 /// The trolley pole and what it has caught.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -94,23 +93,11 @@ impl Leaf {
     }
 }
 
-/// A piece of the stair.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Piece {
-    /// Whether it is there at all, and not lying about elsewhere as a loose thing.
-    pub here: bool,
-    /// Where it comes from.
-    pub from: Pose3,
-    /// How far it is on its way into its place, `0.0..=1.0`.
-    pub way: f32,
-}
-
 /// Seconds the pole takes to come down and hang still, the diamond to reach the goggles, the basket to
-/// lift, a step to fly, the hatch and a third of the iris to open.
+/// lift, the hatch and a third of the iris to open.
 pub const FALLS: f32 = 2.4;
 pub const GIVES: f32 = 0.9;
 pub const LIFTS: f32 = 3.2;
-const FLIES: f32 = 1.15;
 pub const SWINGS: f32 = 1.4;
 pub const TURNS: f32 = 2.6;
 
@@ -138,7 +125,11 @@ pub struct Terminus {
     pub basket: Leaf,
     /// The ring on the hook does not lift it.
     pub dry: bool,
-    pub stair: [Piece; STEPS],
+    pub stair: Stair,
+    /// The two steps that are lent to somebody.
+    pub slabs: [Slab; 2],
+    /// Whether the player has clapped the hand of the one who was here before them.
+    pub clapped: f32,
     /// The wall of the tower is the floor.
     pub wall: bool,
     pub hatch: Leaf,
@@ -149,6 +140,8 @@ pub struct Terminus {
     /// Seconds since something was thrown at the flap board.
     pub struck: f32,
     held: [bool; THINGS],
+    /// Whether each lent step was last picked up while time stood still.
+    still: [bool; 2],
 }
 
 impl Default for Terminus {
@@ -164,11 +157,9 @@ impl Default for Terminus {
             pole: Pole::Up,
             basket: Leaf::Shut,
             dry: false,
-            stair: std::array::from_fn(|k| Piece {
-                here: !LENT.contains(&k),
-                from: heap(k),
-                way: 0.0,
-            }),
+            stair: Stair::Lies,
+            slabs: [Slab::Loose; 2],
+            clapped: 999.0,
             wall: false,
             hatch: Leaf::Shut,
             rung: 0,
@@ -176,6 +167,7 @@ impl Default for Terminus {
             bell: 99.0,
             struck: 99.0,
             held: [false; THINGS],
+            still: [false; 2],
         }
     }
 }
@@ -184,30 +176,6 @@ impl Default for Terminus {
 pub fn ease(k: f32) -> f32 {
     let k = k.clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
-}
-
-/// How piece `k` of the stair lies on the setts.
-pub fn heap(k: usize) -> Pose3 {
-    // Metres out from the foot of the stair and to its right, the turn, and what it leans at.
-    const LIE: [(f32, f32, f32, f32); STEPS] = [
-        (1.2, -1.9, 0.5, 0.0),
-        (0.3, 2.2, -0.8, 0.0),
-        (0.75, 2.5, 0.35, 0.09),
-        (0.0, 0.0, 0.0, 0.0),
-        (0.0, 0.0, 0.0, 0.0),
-        (-1.3, -2.1, 1.3, 0.0),
-        (-1.5, 1.9, 0.2, 0.0),
-        (-0.4, -2.5, -0.4, 0.0),
-        (-3.3, 1.75, 1.45, 0.0),
-    ];
-    let (out, side, turn, lean) = LIE[k % STEPS];
-    let foot = plan::stair(0).0.with_y(0.0);
-    let half = plan::SLAB.y * 0.5;
-    let up = half + if lean > 0.0 { plan::SLAB.y + 0.02 } else { 0.005 };
-    Pose3::new(
-        foot + Vec3::new(out, up, side),
-        Quat::from_rotation_y(turn) * Quat::from_rotation_z(lean),
-    )
 }
 
 impl Terminus {
@@ -225,11 +193,11 @@ impl Terminus {
         if lit > 0 {
             (self.pole, self.basket) = (Pole::Bare, Leaf::Open);
         }
-        if lit > 1 {
-            for piece in &mut self.stair {
-                (piece.here, piece.way) = (true, 1.0);
-            }
-        }
+        self.stair = match lit {
+            0 => Stair::Lies,
+            1 => Stair::Leaps(0.0, true),
+            _ => Stair::Mended,
+        };
         if lit > 2 {
             self.hatch = Leaf::Open;
         }
@@ -286,33 +254,15 @@ impl Terminus {
         (edge, way)
     }
 
-    /// Where piece `k` of the stair is now.
-    pub fn piece(&self, k: usize) -> Pose3 {
-        let piece = &self.stair[k % STEPS];
-        let (top, size) = plan::stair(k);
-        let to = Pose3::new(top - Vec3::Y * size.y * 0.5, Quat::IDENTITY);
-        if piece.way >= 1.0 {
-            return to;
-        }
-        let e = ease(piece.way);
-        // Lying there they twitch, one after the other, as if somebody had called them.
-        let beat = (self.time * 0.26 + k as f32 * 0.171).fract();
-        let twitch = if self.lit == 1 && beat < 0.16 {
-            (beat / 0.16 * std::f32::consts::PI).sin()
-        } else {
-            0.0
-        };
-        let arc = Vec3::Y * (4.0 * e * (1.0 - e) * 0.8 + twitch * 0.10 * (1.0 - e));
-        let tilt = Quat::from_rotation_x(twitch * 0.09 * (1.0 - e));
-        Pose3::new(
-            piece.from.position.lerp(to.position, e) + arc,
-            piece.from.rotation.slerp(to.rotation, e) * tilt,
-        )
+    /// Where step `k` of the stair is now, if it is there at all.
+    pub fn piece(&self, k: usize) -> Option<Pose3> {
+        let lent = LENT.contains(&k) && self.stair != Stair::Mended;
+        (!lent).then(|| self.stair.step_at(k, self.time))
     }
 
-    /// Whether all of the stair is joined.
-    pub fn joined(&self) -> bool {
-        self.stair.iter().all(|piece| piece.way >= 1.0)
+    /// Whether time stands still.
+    pub fn stopped(&self) -> bool {
+        self.lit == 1 && self.beside
     }
 
     /// How things fall for whoever picks one up now.
@@ -321,6 +271,8 @@ impl Terminus {
             Fall::new(Vec3::Z, 1.0)
         } else if self.beside && self.lit == 0 {
             Fall::up(AFLOAT)
+        } else if self.stopped() {
+            Fall::nowhere()
         } else {
             Fall::down(1.0)
         }
@@ -333,6 +285,9 @@ impl Terminus {
                 acts.fall(index, self.falls());
                 if index == RING {
                     self.dry = !(self.beside && self.lit == 0);
+                }
+                if let Some(n) = SLABS.iter().position(|slab| *slab == index) {
+                    self.still[n] = self.stopped();
                 }
             }
             self.held[index] = held;
@@ -386,41 +341,16 @@ impl Terminus {
         }
     }
 
-    /// The second: the steps to the next arch are in pieces.
-    fn second(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        for (item, k) in SLABS.into_iter().zip(LENT) {
-            let (Some(state), Some(tint)) = (facts.items.get(item), facts.tints.get(item)) else {
-                continue;
-            };
-            let free = !state.is_held() && tint.year == Year::Beside && self.beside;
-            if free && !self.stair[k].here {
-                // Let go of next door, it goes where it belongs.
-                self.stair[k] = Piece {
-                    here: true,
-                    from: state.pose,
-                    way: 0.0,
-                };
-                acts.drives.push((item, Drive::Away));
-                acts.cue("terminus-rises", state.pose.position, 0.6);
-            }
+    /// The second: the stair to the next arch does not stay whole for longer than a blink.
+    fn second(&mut self, dt: f32, facts: &Facts<'_>, released: [bool; 2], acts: &mut Acts) {
+        let stopped = self.stopped();
+        let near = facts.feet.is_some_and(stair::calls);
+        if self.stair.step(dt, stopped, near) {
+            acts.cue("terminus-step", plan::stair(3).0.with_y(0.1), 0.9);
         }
-        for (k, piece) in self.stair.iter_mut().enumerate() {
-            let was = piece.way;
-            let lent = LENT.contains(&k);
-            let late = if lent { 0.0 } else { 0.35 + 0.22 * k as f32 };
-            if self.beside && piece.here && (self.since > late) {
-                piece.way = (piece.way + dt / FLIES).min(1.0);
-                if piece.way >= 1.0 && was < 1.0 {
-                    acts.cue("terminus-step", plan::stair(k).0, 0.7);
-                }
-            } else if !self.beside {
-                piece.way = (piece.way - dt / 0.8).max(0.0);
-                if lent && piece.way <= 0.0 {
-                    piece.from = heap_of_lent(k);
-                }
-            }
-        }
-        if self.joined() {
+        stair::hold(&mut self.slabs, released, dt, facts, acts);
+        let up = plan::stair(STEPS - 1).0;
+        if (facts.feet).is_some_and(|feet| feet.y > up.y - 0.1 && feet.distance(up) < 1.6) {
             acts.step(MENDED);
         }
     }
@@ -448,6 +378,10 @@ impl Terminus {
         if !self.beside {
             self.wall = false;
         }
+        if self.hatch == Leaf::Shut {
+            // It has always stood up there, and what is down for it is the wall.
+            acts.fall(POT, Fall::new(Vec3::Z, 1.0));
+        }
         if self.hatch == Leaf::Shut && facts.holds(POT) {
             self.hatch = Leaf::Opens(0.0);
             acts.cue("terminus-hatch", plan::TOWER + Vec3::Y * plan::HATCH, 0.7);
@@ -470,16 +404,6 @@ impl Terminus {
             acts.step(RUNG);
         }
     }
-}
-
-/// Where a lent slab falls when the stair comes apart: beside the others.
-fn heap_of_lent(k: usize) -> Pose3 {
-    let foot = plan::stair(0).0.with_y(plan::SLAB.y * 0.5 + 0.005);
-    let side = if k == LENT[0] { -1.45 } else { 1.4 };
-    Pose3::new(
-        foot + Vec3::new(2.0, 0.0, side),
-        Quat::from_rotation_y(side * 0.7),
-    )
 }
 
 /// A breath of wind.
@@ -507,6 +431,7 @@ impl Machine for Terminus {
         self.here += dt;
         self.bell += dt;
         self.struck += dt;
+        self.clapped += dt;
         if facts.struck == Some(FLAPS) {
             self.struck = 0.0;
             acts.cue("terminus-flaps", super::shelter::BOARD, 0.9);
@@ -529,7 +454,7 @@ impl Machine for Terminus {
             (0, Pole::Falls(_) | Pole::Gives(_), _) => "It has come down to have a look at you",
             (0, _, Leaf::Shut) => "That is rather high up for a slide",
             (0, ..) => "It is open",
-            (1, ..) if !self.joined() => "These used to be steps",
+            (1, ..) => "For a moment that was a stair",
             (2, ..) if self.hatch == Leaf::Shut => "Somebody up there waters the plants",
             (3, ..) if self.iris < 0.99 => "Everybody is here. The clock is shut",
             _ => "The slide",
@@ -547,11 +472,25 @@ impl Machine for Terminus {
         }) {
             acts.step(step);
         }
+        let had = self.held;
+        if self.lit != 2 {
+            acts.step(CLAPPED);
+        }
         self.hands(facts, acts);
+        let released = [0, 1].map(|n| {
+            let item = SLABS[n];
+            had[item] && !self.held[item] && self.stopped() && self.still[n]
+        });
         match self.lit {
             0 => self.first(dt, facts, acts),
-            1 => self.second(dt, facts, acts),
-            2 => self.third(dt, facts, acts),
+            1 => self.second(dt, facts, released, acts),
+            2 => {
+                if facts.is_done(CLAPPED) && self.clapped > 90.0 {
+                    self.clapped = 0.0;
+                    acts.cue("terminus-clap", super::cast::PALM, 1.0);
+                }
+                self.third(dt, facts, acts);
+            }
             _ => self.last(dt, facts, acts),
         }
         if facts.used == Some(CORD) {
@@ -560,15 +499,12 @@ impl Machine for Terminus {
             let over = Hangs::on(self.lit, self.here).over(plan::CORD);
             acts.cue("terminus-answer", over, 0.8);
         }
-        for (index, k) in SLABS.into_iter().zip(LENT) {
+        stair::floors(self.stair, self.stopped(), facts.feet, self.time, acts);
+        for index in SLABS {
             // Once the stair is mended for good nothing of it lies about.
-            if self.lit > 1 && self.stair[k].here && facts.items.get(index).is_some_and(|i| !i.gone()) {
+            if self.stair == Stair::Mended && facts.items.get(index).is_some_and(|i| !i.gone()) {
                 acts.drives.push((index, Drive::Away));
             }
-        }
-        acts.flag(POT_TAKEN, self.hatch != Leaf::Shut);
-        for k in 0..4 {
-            acts.flag(VISIT + k, u32::from(self.lit) >= k);
         }
         acts.barrier(BASKET, self.basket == Leaf::Open);
         acts.barrier(LID, self.lit < 2 || self.hatch != Leaf::Shut);
@@ -582,8 +518,10 @@ impl Machine for Terminus {
         for k in 0..TOWER_PARTS {
             acts.barrier(TOWER + k, self.lit < 2);
         }
-        for (k, piece) in self.stair.iter().enumerate() {
-            acts.barrier(STAIR + k as u32, piece.way < 1.0);
+        for k in 0..STEPS {
+            // The landing under the arch has always been there.
+            let there = self.stair == Stair::Mended || k + 1 == STEPS;
+            acts.barrier(STAIR + k as u32, !there);
         }
     }
 }

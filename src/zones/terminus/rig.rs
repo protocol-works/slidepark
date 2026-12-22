@@ -222,8 +222,10 @@ impl Rig {
         );
         for (k, node) in self.stair.iter().enumerate() {
             let pose = now.piece(k);
-            place(scene, *node, pose.position, pose.rotation, Vec3::ONE);
-            scene.set_visible(*node, now.stair[k].here);
+            scene.set_visible(*node, pose.is_some());
+            if let Some(pose) = pose {
+                place(scene, *node, pose.position, pose.rotation, Vec3::ONE);
+            }
         }
         let open = now.hatch.open(SWINGS) * 1.95;
         let hinge = TOWER + Vec3::new(0.0, HATCH + 1.0, -0.07);

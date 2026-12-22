@@ -117,9 +117,10 @@ pub fn arrival() -> Pose {
 pub const POLE: Vec3 = Vec3::new(0.0, 2.95, 0.4);
 pub const CAUGHT: Vec3 = Vec3::new(0.25, 6.6, 3.3);
 pub const DOWN: Vec3 = Vec3::new(-2.15, 2.12, 4.35);
-/// Where its rope is made fast at the back of the car, and the knot at the end of it.
-pub const CLEAT: Vec3 = Vec3::new(-0.98, 1.30, 5.44);
-pub const KNOT: Vec3 = Vec3::new(-1.02, 0.86, 5.50);
+/// The eye at the edge of the roof its rope goes through, and the knot at the end of it: higher than
+/// somebody without a head can reach.
+pub const CLEAT: Vec3 = Vec3::new(-1.24, 2.64, 5.40);
+pub const KNOT: Vec3 = Vec3::new(-1.27, 2.10, 5.44);
 
 /// The hinge of the basket over the first mouth, the edge its chain is made fast to when it is shut,
 /// and how long that chain is.

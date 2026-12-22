@@ -5,9 +5,9 @@ use relic::prelude::*;
 use super::plan::{self, BUOY, CORD, KNOT, SLAB};
 use super::rig::{self, Rig};
 use super::set::Skins;
-use super::state::{self, POT_TAKEN, ROPE, SIDES, STAIR, Terminus};
-use super::{hall, tower};
-use crate::interact::film::{Cradle, FilmSet, Thing, Year, run_by};
+use super::state::{self, CLAPPED, ROPE, SIDES, STAIR, Terminus};
+use super::{hall, stair, tower};
+use crate::interact::film::{Cradle, Deck, FilmSet, Thing, Year, run_by};
 use crate::interact::kit::Parts;
 use crate::interact::spec::{
     Effect, EffectKind, Fixture, Gameplay, Item, Mark, Nature, Pose3, Toy, Trigger,
@@ -154,7 +154,6 @@ pub fn furnish(
         .iter()
         .map(|node| Effect::new(Trigger::Here, 0.0, EffectKind::Show(*node)))
         .collect();
-    let _ = POT_TAKEN;
     let mut things = vec![Thing::of(Year::Today); state::THINGS];
     things[state::POT] = Thing::of(Year::Beside);
     let (low, high) = bounds();
@@ -171,6 +170,16 @@ pub fn furnish(
             hold: 0.9,
             wheel: None,
             parts: vec![knot],
+        },
+        Fixture {
+            name: "hand",
+            verb: "Clap",
+            focus: super::cast::PALM,
+            radius: 0.30,
+            step: CLAPPED,
+            hold: 0.0,
+            wheel: None,
+            parts: Vec::new(),
         }],
         toys: vec![Toy {
             name: "bell cord",
@@ -194,6 +203,7 @@ pub fn furnish(
             things,
             cradles: vec![cradle],
             barriers: barriers(),
+            decks: decks(),
             machine: Some(run_by(played)),
             apart: true,
             stays_grey: true,
@@ -217,12 +227,14 @@ fn puzzle() -> PuzzleDef {
             .plainly("A rope hangs from the pole at the back of the tram"),
         StepDef::new("That is rather high up for a slide")
             .plainly("Something that floats could lift the basket off the slide"),
-        StepDef::new("These used to be steps")
-            .plainly("Two of the steps are in use elsewhere"),
+        StepDef::new("For a moment that was a stair")
+            .plainly("Put the diamond on while the steps are up, and hang the missing ones between them"),
         StepDef::new("Somebody up there waters the plants")
             .plainly("Whoever waters the plants put the diamond on at the foot of the tower"),
         StepDef::new("Everybody is here. The clock is shut")
             .plainly("A tram goes when its bell is rung. So might a clock"),
+        StepDef::new("Somebody holds up a hand")
+            .plainly("It is a hand to be clapped"),
     ];
     PuzzleDef {
         steps,
@@ -230,6 +242,23 @@ fn puzzle() -> PuzzleDef {
         solved_objective: "The slide",
         solved_toast: "",
     }
+}
+
+/// The steps that are floors while time stands still, and what lies on the two lent ones.
+fn decks() -> Vec<Deck> {
+    let solid = |centre: Vec3, size: Vec3| Deck {
+        solids: vec![Collider::cuboid(centre, size)],
+    };
+    let mut decks: Vec<Deck> = (stair::LEAP.into_iter())
+        .map(|k| {
+            let (top, size) = plan::stair(k);
+            solid(top - Vec3::Y * size.y * 0.5, size)
+        })
+        .collect();
+    let film = SLAB.with_y(stair::FILM * 2.0);
+    let over = Vec3::Y * (SLAB.y * 0.5 + stair::FILM + 0.002);
+    decks.extend([solid(over, film), solid(over, film)]);
+    decks
 }
 
 /// The walls that come and go, in the order [`state`] counts them in.

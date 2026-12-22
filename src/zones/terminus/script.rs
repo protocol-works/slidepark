@@ -3,7 +3,8 @@
 use relic::prelude::*;
 
 use super::plan::{self, HIGH, THROUGH, arch};
-use super::state::{POT, RING, SLABS};
+use super::stair;
+use super::state::{LENT, POT, RING, SLABS};
 use crate::script::Step;
 use crate::zone::{Shot, Visit};
 
@@ -15,7 +16,6 @@ fn eye(at: Vec3) -> Vec3 {
 /// The first visit: the rope, the diamond, the ring and the swim.
 pub fn first() -> Vec<Step> {
     let mouth = arch(0) + Vec3::Y * HIGH;
-    let back = plan::arrival().position;
     let mut steps = vec![
         Step::Wait(0.6),
         Step::Shot("off-the-tram"),
@@ -70,7 +70,6 @@ pub fn first() -> Vec<Step> {
         Step::SwimTo(mouth - THROUGH[0] * 1.2),
         Step::SwimTo(mouth),
     ]);
-    let _ = back;
     steps
 }
 
@@ -87,49 +86,61 @@ pub fn again(visit: &Visit) -> Vec<Step> {
     }
 }
 
-/// The second: the two lent steps, carried over and let go of.
+/// The second: time is stopped while the steps are up, and the two lent ones are hung between them.
 fn second() -> Vec<Step> {
-    let foot = plan::stair(0).0.with_y(0.0) + Vec3::X * 1.6;
+    let on = |x: f32| Vec3::new(x, 0.0, plan::stair(0).0.z);
     let mut steps = vec![
         Step::Wait(0.5),
         Step::Shot("arrival"),
         Step::LookAt(plan::stair(3).0),
         Step::Shot("pieces"),
-        Step::Goggles,
-        Step::Wait(1.6),
-        Step::Shot("joining"),
-        Step::Wait(3.0),
-        Step::WalkTo(foot + Vec3::new(1.0, 0.0, 1.5)),
-        Step::LookAt(plan::stair(4).0),
-        Step::Shot("gap"),
-        Step::Goggles,
-        Step::Wait(1.0),
     ];
-    for (k, slab) in SLABS.into_iter().enumerate() {
+    for (n, slab) in SLABS.into_iter().enumerate() {
+        let (gap, below) = (plan::stair(LENT[n]).0, plan::stair(LENT[n] - 1).0);
+        let (way, near) = if n == 0 {
+            (Vec3::new(-5.0, 0.0, 4.6), Vec3::new(-3.2, 0.0, 4.6))
+        } else {
+            (Vec3::new(-9.0, 0.0, 6.0), Vec3::new(-6.4, 0.0, 6.6))
+        };
         steps.extend([
-            Step::WalkTo(if k == 0 { Vec3::new(-5.0, 0.0, 4.6) } else { Vec3::new(-9.0, 0.0, 6.0) }),
-            Step::WalkTo(if k == 0 { Vec3::new(-3.2, 0.0, 4.6) } else { Vec3::new(-6.4, 0.0, 6.6) }),
+            Step::WalkTo(way),
+            Step::WalkTo(near),
             Step::WalkToItem(slab),
             Step::LookAtItem(slab),
-            Step::Shot(if k == 0 { "doorstep" } else { "footstool" }),
+            Step::Shot(if n == 0 { "doorstep" } else { "footstool" }),
             Step::Interact,
             Step::Wait(0.5),
             Step::WalkTo(Vec3::new(-9.0, 0.0, 6.0)),
-            Step::WalkTo(foot + Vec3::X * 1.4),
+            // Out of its reach until it lies still, and then in time with it.
+            Step::WalkTo(on(-12.0)),
+            Step::LookAt(gap),
+            Step::Wait(stair::PERIOD + 0.6),
+            Step::WalkTo(on(-16.5)),
+            Step::LookAt(gap),
+            Step::Shot(if n == 0 { "leaps" } else { "leaps-again" }),
+            Step::Wait(1.35),
             Step::Goggles,
-            Step::Wait(1.0),
+            Step::Wait(1.2),
+            Step::Shot(if n == 0 { "stopped" } else { "stopped-again" }),
+            // It has to be let go of and taken again: now nothing is down for it.
             Step::Drop,
-            Step::Wait(0.7),
-            Step::Shot(if k == 0 { "flies" } else { "joined" }),
+            Step::Wait(1.0),
+            Step::LookAtItem(slab),
+            Step::Interact,
+            Step::Wait(0.5),
+            Step::WalkTo(below),
+            Step::LookAt(gap),
+            Step::Shot(if n == 0 { "gap" } else { "last-gap" }),
+            Step::Drop,
+            Step::Wait(1.0),
+            Step::Shot(if n == 0 { "hangs" } else { "whole" }),
         ]);
-        if k == 0 {
-            steps.extend([Step::Goggles, Step::Wait(1.2)]);
+        if n == 0 {
+            steps.extend([Step::WalkTo(on(-16.5)), Step::Goggles, Step::Wait(1.2)]);
         }
     }
     let mouth = plan::exits()[1];
     steps.extend([
-        Step::Wait(1.5),
-        Step::WalkTo(foot),
         Step::WalkTo(plan::stair(5).0),
         Step::WalkTo(plan::stair(8).0 + Vec3::X * 0.4),
         Step::Shot("way-out"),
@@ -148,6 +159,13 @@ fn third() -> Vec<Step> {
         Step::Shot("arrival"),
         Step::LookAt(tower + Vec3::Y * 8.0),
         Step::Shot("tower"),
+        Step::WalkTo(super::cast::PALM.with_y(0.0) + Vec3::new(0.0, 0.0, -1.3)),
+        Step::LookAt(super::cast::PALM),
+        Step::Wait(1.0),
+        Step::Shot("palm"),
+        Step::Interact,
+        Step::Wait(0.8),
+        Step::Shot("clapped"),
         Step::WalkTo(tower - Vec3::Z * 3.0),
         Step::LookAt(tower + Vec3::Y * 9.0),
         Step::Shot("foot-of-the-tower"),

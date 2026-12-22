@@ -20,7 +20,7 @@ const WIDE: f32 = OPENING + 0.45;
 /// Seconds the galaxy and the film take to go round once.
 const ROUND: [f32; 2] = [76.0, 64.0];
 /// Stars in the galaxy.
-const STARS: usize = 1500;
+const STARS: usize = 2600;
 /// Pictures on the film.
 const FRAMES: usize = 84;
 
@@ -167,9 +167,9 @@ impl Niches {
             dir: "greenhouse",
         };
         let tiles = greenhouse
-            .material(set.scene, "pooltile", 1.2)?
+            .material(set.scene, "pooltile", 3.4)?
             .with_rim(0.0)
-            .with_color_hex(0xf4f6f4);
+            .with_color_hex(0xffffff);
         let night = StandardMaterial::from_hex(0x0a1030)
             .with_roughness(0.9)
             .with_emissive(0.10)
@@ -190,7 +190,7 @@ impl Niches {
             let (_, turn, _) = frame(k).to_scale_rotation_translation();
             (frame(k).transform_point3(at), turn)
         };
-        let sky = place(0, Vec3::new(0.0, 3.7, -1.9));
+        let sky = place(0, Vec3::new(0.0, 3.9, -1.75));
         let swims = place(0, Vec3::new(0.0, 3.3, -0.95));
         let reel = place(1, Vec3::new(0.0, 0.0, -1.55));
         let (galaxy, whale) = deep_sky(set);
@@ -239,12 +239,12 @@ fn deep_sky(set: &mut Set<'_>) -> (NodeId, NodeId) {
         // Two arms that wind outwards, thicker in the middle, by a hash and not by chance.
         let hash = |salt: f32| ((k as f32 * 12.9898 + salt).sin() * 43_758.547).fract().abs();
         let out = hash(1.0).powf(0.75);
-        let r = 0.10 + 1.62 * out;
+        let r = 0.10 + 2.05 * out;
         let arm = (k % 2) as f32 * PI;
         let strays = (hash(2.0) - 0.5) * (0.35 + 0.8 * hash(5.0) * hash(5.0)) * 1.7;
         let a = arm + 4.6 * r.sqrt() + strays;
         let y = (hash(3.0) - 0.5) * 0.34 * (1.0 - out).powi(2);
-        let size = 0.0045 + 0.012 * hash(4.0).powi(5);
+        let size = 0.006 + 0.017 * hash(4.0).powi(5);
         *matrix = Mat4::from_scale_rotation_translation(
             Vec3::splat(size),
             Quat::IDENTITY,

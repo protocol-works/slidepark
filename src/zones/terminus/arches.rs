@@ -1,10 +1,10 @@
-//! The three arches with nothing behind them but the sky, the slides that go out through them, and the
-//! one that comes in.
+//! The three arches, the slides that go out through them, and the one that comes in. What is to be seen
+//! through an arch is in `niches.rs`.
 
 use relic::prelude::*;
 
 use super::plan::{self, HIGH, OPENING, PIER, SPRING, THROUGH, arch};
-use super::set::{Set, hewn, voussoir};
+use super::set::{Set, voussoir};
 use crate::interact::kit::Parts;
 use crate::zone::yaw_forward;
 
@@ -22,7 +22,7 @@ pub fn build(set: &mut Set<'_>) {
     let (mut shell, mut iron) = (Parts::new(), Parts::new());
     for (k, high) in [(0, HIGH), (1, plan::exits()[1].mouth.y)] {
         let (mouth, ahead) = (arch(k) + Vec3::Y * high, THROUGH[k]);
-        tube(&mut shell, &mut iron, mouth, ahead, if k == 0 { 1.0 } else { -1.0 });
+        tube(set, &mut shell, &mut iron, (mouth, ahead), if k == 0 { 1.0 } else { -1.0 });
         let across = ahead.cross(Vec3::Y);
         for side in [-1.0, 1.0] {
             let from = mouth + across * side * 0.98;
@@ -42,7 +42,7 @@ pub fn build(set: &mut Set<'_>) {
     let come = plan::arrival();
     let ahead = yaw_forward(come.yaw);
     let lip = come.position - ahead * 1.2 + Vec3::Y;
-    tube(&mut shell, &mut iron, lip, -ahead, 1.0);
+    tube(set, &mut shell, &mut iron, (lip, -ahead), 1.0);
     let across = ahead.cross(Vec3::Y);
     for side in [-0.75, 0.75] {
         iron.rod(
@@ -138,33 +138,78 @@ fn solids(set: &mut Set<'_>, foot: Vec3, ahead: Vec3) {
     }
 }
 
-/// A slide from outside: its lip at `mouth`, straight on along `ahead` as far as the rides know of, and
-/// then down and aside into the cloud.
-fn tube(shell: &mut Parts, iron: &mut Parts, mouth: Vec3, ahead: Vec3, side: f32) {
+/// The way a slide takes out of sight: from its lip at `mouth` straight on along `ahead` as far as the
+/// rides know of, and then down and aside into the cloud.
+pub fn course(mouth: Vec3, ahead: Vec3, side: f32) -> Vec<Vec3> {
     let across = ahead.cross(Vec3::Y) * side;
     let path = [
         (0.0, 0.0, 0.0),
-        (0.8, 0.0, 0.0),
-        (1.7, 0.0, 0.0),
-        (3.2, 0.25, 0.1),
-        (5.2, 1.2, 0.8),
-        (7.4, 3.2, 2.4),
-        (9.2, 6.4, 4.6),
+        (0.9, 0.0, 0.0),
+        (1.9, 0.02, 0.0),
+        (3.3, 0.35, 0.15),
+        (5.2, 1.3, 0.85),
+        (7.4, 3.3, 2.4),
+        (9.2, 6.5, 4.6),
         (10.4, 11.0, 7.0),
     ]
     .map(|(on, down, aside)| mouth + ahead * on - Vec3::Y * down + across * aside);
-    shell.bent(&path, 0.98, 28);
+    // Rounded off between those.
+    let last = path.len() - 1;
+    (0..=last * 4)
+        .map(|k| {
+            let (i, t) = ((k / 4).min(last - 1), k as f32 / 4.0);
+            let t = t - i as f32;
+            let at = |j: i32| path[(i as i32 + j).clamp(0, last as i32) as usize];
+            let (p, a, b, n) = (at(-1), at(0), at(1), at(2));
+            ((a * 2.0) + (b - p) * t
+                + (p * 2.0 - a * 5.0 + b * 4.0 - n) * t * t
+                + (a * 3.0 - p - b * 3.0 + n) * t * t * t)
+                * 0.5
+        })
+        .collect()
+}
+
+/// The wall of a pipe of radius `r` along `path`, seen from `within` or from without.
+pub fn pipe(parts: &mut Parts, path: &[Vec3], r: f32, within: bool) {
+    let last = path.len() - 1;
+    let along = last as u32;
+    let frame = |i: usize| {
+        let way = (path[(i + 1).min(last)] - path[i.saturating_sub(1)]).normalize_or(Vec3::X);
+        let right = way.cross(Vec3::Y).normalize_or(Vec3::Z);
+        (right, right.cross(way))
+    };
+    parts.sheet(32, along, |u, v| {
+        let k = v * last as f32;
+        let i = (k as usize).min(last - 1);
+        let t = k - i as f32;
+        let ((r0, u0), (r1, u1)) = (frame(i), frame(i + 1));
+        let (right, up) = (r0.lerp(r1, t).normalize_or(r0), u0.lerp(u1, t).normalize_or(u0));
+        let a = if within { u } else { 1.0 - u } * std::f32::consts::TAU;
+        let at = path[i].lerp(path[i + 1], t) + (right * a.cos() + up * a.sin()) * r;
+        (at, [u * 3.0, k * 0.5])
+    });
+}
+
+/// A slide from outside, open at its lip.
+fn tube(set: &mut Set<'_>, shell: &mut Parts, iron: &mut Parts, (mouth, ahead): (Vec3, Vec3), side: f32) {
+    let path = course(mouth, ahead, side);
+    pipe(shell, &path, 0.98, false);
     shell.ring(mouth, ahead, 0.95, 0.075);
-    for pair in path.windows(2).skip(1) {
+    for pair in path.windows(2).step_by(4).skip(1) {
         let way = (pair[1] - pair[0]).normalize_or(ahead);
         iron.ring(pair[0], way, 1.0, 0.03);
     }
-    // Between the lining and the shell there is nothing to be seen.
-    let (right, up) = (ahead.cross(Vec3::Y), Vec3::Y);
-    for k in 0..24 {
-        let a = |k: u32| k as f32 / 24.0 * std::f32::consts::TAU;
-        let at = |a: f32, r: f32| mouth + right * (a.cos() * r) + up * (a.sin() * r);
-        let ring = [at(a(k), 0.84), at(a(k), 1.0), at(a(k + 1), 1.0), at(a(k + 1), 0.84)];
-        hewn(shell, ring, ring.map(|p| p + ahead * 0.05));
-    }
+    lining(set, &path, 0);
+}
+
+/// The inside of a slide: lit at the lip, and dark where nobody can see any more.
+pub fn lining(set: &mut Set<'_>, path: &[Vec3], since: usize) {
+    let mut inside = Parts::new();
+    pipe(&mut inside, &path[..path.len().min(21)], 0.90, true);
+    let deep = set
+        .skins
+        .shell
+        .with_color_hex(0x4a4478)
+        .with_roughness(0.22);
+    set.lit(inside, deep, "terminus-lining", since);
 }

@@ -6,13 +6,14 @@
 //!
 //! One gets here by the tram's door the first time, and by slide after that. `plan.rs` says where
 //! everything is and `state.rs` what happens; `ground.rs`, `arches.rs`, `niches.rs`, `shelter.rs`,
-//! `tower.rs` and `hall.rs` build what stands still, `vault.rs`, `signs.rs`, `board.rs` and `rig.rs`
+//! `tower.rs`, `hall.rs` and `clouds.rs` build what stands still, `vault.rs`, `signs.rs`, `board.rs` and `rig.rs`
 //! what moves, `double.rs` the one overhead, `cast.rs` the guests, and `props.rs` what can be taken and
 //! used. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
 
 mod arches;
 mod board;
 mod cast;
+mod clouds;
 mod double;
 mod ground;
 mod hall;
@@ -25,6 +26,7 @@ mod set;
 mod shelter;
 mod show;
 mod signs;
+mod stair;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -69,6 +71,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     let sky = station::Heavens::new(&mut scene, &mut rides)?;
     let (quay, lantern) = station::Quay::new(&mut scene, &mut rides)?;
+    let clouds = clouds::Clouds::new(&mut scene);
     let tram = station::tram(&mut scene, &mut rides)?;
     let stuff = Stuff::new(ctx, &mut scene);
     let mut set = Set::new(&mut scene, ctx)?;
@@ -91,7 +94,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         over,
         ..
     } = set;
-    let mut light = |scene: &mut Scene, light: PointLight, from: u8| {
+    let light = |scene: &mut Scene, light: PointLight, from: u8| {
         (scene.add_point_light(light), light.intensity, from)
     };
     let mut lights = show::lamps();
@@ -102,6 +105,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let gleams = (0..show::GLEAMS.len())
         .map(|k| light(&mut scene, show::gleam(k), show::GLEAMS[k].2))
         .collect();
+    // There is nobody to light the setts up there but us.
+    lights.extend(show::glows());
     lights.extend(scene.point_lights().get(lantern).map(|flame| (*flame, 0)));
     let other = double::Double::new(
         &mut scene,
@@ -117,7 +122,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.exits = plan::exits().to_vec();
     zone.colliders = solids;
     zone.door_in = Some(station::door());
-    zone.post = station::look();
+    zone.post = crate::look::with_wet_reflections(station::look(), 1.0);
+    zone.post.ssr.max_distance = 26.0;
+    zone.post.ssr.max_steps = 64;
+    zone.post.ssr.max_roughness = 0.5;
     zone.bake = BakeSpec::disabled();
     zone.shots = script::shots();
     zone.script = script::first();
@@ -128,6 +136,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let rig = Shared::new(rig);
     let mut show = show::Show {
         sky,
+        clouds,
         quay,
         tram,
         since,

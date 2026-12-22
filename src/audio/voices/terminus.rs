@@ -86,6 +86,14 @@ pub const VOICES: &[Voice] = &[
     )
     .spaced(1.0),
     voice(
+        "terminus-clap",
+        1.5,
+        &[
+            t(0.0, ClapGlove, Used, 1.0).at_rate(0.9),
+            t(0.02, ClapGlove, Used, 0.8).at_rate(1.1),
+        ],
+    ),
+    voice(
         "terminus-flaps",
         3.0,
         &[

@@ -13,6 +13,9 @@ use super::state::{Leaf, Pole, Terminus};
 use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
 use crate::zones::guests::{Act, Bearing};
 
+/// Where the one in pink holds up a hand.
+pub const PALM: Vec3 = Vec3::new(-15.36, 1.50, 11.62);
+
 const WHITE: u32 = 0xf2eee4;
 const DENIM: Bottom = Bottom::Trousers(0x55749a);
 
@@ -35,6 +38,8 @@ const PINK: Outfit = shirt(0xf2a8b4, None, Bottom::Trousers(0xd89aa8))
 /// What somebody is there for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Part {
+    /// The conductor, who would like to pull the rope and is a head too short.
+    Conducts,
     /// Under the first arch, showing where the slide is.
     Points,
     /// On the bench in the waiting room, the feet up on a step.
@@ -78,6 +83,14 @@ fn roles() -> Vec<Role> {
     let clock = plan::CLOCK + Vec3::Y * 3.0;
     let mut all = vec![
         role(
+            Part::Conducts,
+            v(-1.72, 5.95),
+            plan::KNOT,
+            (0, 0),
+            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
+            1.02,
+        ),
+        role(
             Part::Points,
             arch(0) - THROUGH[0] * 2.7 + THROUGH[0].cross(Vec3::Y) * 1.7,
             arch(0),
@@ -111,8 +124,8 @@ fn roles() -> Vec<Role> {
         ),
         role(
             Part::Again,
-            v(-21.0, 8.9),
-            arch(1),
+            v(-15.6, 12.2),
+            v(-15.2, 0.0),
             (2, 2),
             PINK,
             0.97,
@@ -305,7 +318,31 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             Some(if looks(0.17) { Vec3::new(0.0, 1.5, 3.0) } else { plan::stair(8).0 }),
             Act::Hang,
         ),
-        Part::Again => (Some(plan::stair(5).0), Act::Point(plan::stair(5).0)),
+        Part::Again => {
+            let near = now.eye.distance(PALM) < 4.2;
+            if now.clapped < 2.4 {
+                (Some(now.eye), Act::Dance)
+            } else if now.clapped < 90.0 {
+                let up = plan::TOWER + Vec3::Y * plan::HATCH;
+                (Some(up), Act::Point(up))
+            } else if near {
+                (Some(now.eye), Act::Offer(PALM + Vec3::Y * 0.25))
+            } else {
+                // Still at it: that is how one did the stair.
+                (Some(plan::stair(5).0), Act::Rest)
+            }
+        }
+        Part::Conducts => {
+            let beat = (time * 0.12).fract();
+            match now.pole {
+                Pole::Up if beat < 0.5 => (Some(plan::KNOT), Act::HangUp(plan::KNOT + Vec3::Y * 0.3)),
+                Pole::Up if beat < 0.62 => (Some(plan::KNOT), Act::Rest),
+                // Nothing to be done. But there is somebody with a head.
+                Pole::Up => (Some(now.eye), Act::Offer(plan::KNOT)),
+                Pole::Falls(_) => (Some(now.tip()), Act::Clap),
+                _ => (Some(now.eye), Act::Rest),
+            }
+        }
         Part::Wonders => (
             Some(aloft(role.at)),
             if looks(0.23) { Act::Shade } else { Act::Rest },

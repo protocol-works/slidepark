@@ -13,9 +13,8 @@ use crate::interact::kit::Parts;
 use crate::zone::Collider;
 
 /// Where the columns stand, in degrees round the middle: not in the way of anything.
-const COLUMNS: [f32; 16] = [
-    161.2, 198.8, 234.6, 255.6, 285.0, 308.0, 331.0, 0.0, 28.0, 50.0, 66.0, 79.0, 101.5, 112.0,
-    124.5, 344.0,
+const COLUMNS: [f32; 14] = [
+    161.2, 198.8, 234.6, 255.6, 285.0, 305.0, 325.0, 15.0, 32.0, 50.0, 66.0, 79.0, 101.5, 124.5,
 ];
 /// How far out they stand, and how high they are.
 pub const OUT: f32 = 12.15;
@@ -109,6 +108,8 @@ fn great_clock(set: &mut Set<'_>) {
         let a = PI * 0.18 + t * 0.64;
         iron.rod(outer, at + Vec3::new(a.cos() * r, a.sin() * r, 0.1), 0.022, 6);
     }
+    let way = super::arches::course(at + Vec3::Z * 0.02, Vec3::NEG_Z, 1.0);
+    super::arches::lining(set, &way, 3);
     let mut stone = Parts::new();
     let mut steps = |y: f32, reach: f32| {
         let size = Vec3::new(DAIS_HALF * 2.0 + reach * 0.9, 0.3, DAIS_DEEP + reach + 0.6);

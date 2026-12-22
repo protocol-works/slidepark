@@ -91,21 +91,26 @@ fn pane(n: usize, u: f32, v: f32) -> Vec3 {
     at.with_y(at.y.max(0.03))
 }
 
-/// A cold lamp cannot be told from a hot one by its size: this is one, in its iron flower.
+/// A lamp in its iron flower.
 fn lamp() -> (Parts, Parts) {
     let (mut iron, mut bulb) = (Parts::new(), Parts::new());
     // It looks along `+Z`, into the hall.
-    iron.egg(Vec3::new(0.15, 0.15, 0.05), Vec3::ZERO, Quat::IDENTITY);
+    let on = |a: f32, r: f32, z: f32| Vec3::new(a.cos() * r, a.sin() * r, z);
     for k in 0..8 {
         let a = k as f32 / 8.0 * TAU;
-        let out = Vec3::new(a.cos(), a.sin(), 0.0);
-        iron.egg(
-            Vec3::new(0.075, 0.04, 0.022),
-            out * 0.15 + Vec3::Z * 0.03,
-            Quat::from_rotation_z(a) * Quat::from_rotation_y(-0.5),
-        );
+        let leaf = [on(a - 0.3, 0.05, 0.03), on(a - 0.2, 0.17, 0.05), on(a, 0.235, 0.09), on(a + 0.2, 0.17, 0.05)];
+        let root = on(a + 0.3, 0.05, 0.03);
+        for face in [[leaf[0], leaf[1], leaf[2], root], [root, leaf[1], leaf[2], leaf[3]]] {
+            super::set::hewn(&mut iron, face, face.map(|p| p - Vec3::Z * 0.014));
+        }
     }
-    bulb.egg(Vec3::splat(0.062), Vec3::Z * 0.085, Quat::IDENTITY);
+    iron.cone(Vec3::Z * -0.03, Vec3::Z * 0.045, 0.10, 0.07, 10);
+    bulb.turned(
+        &[(0.0, 0.03), (0.04, 0.04), (0.062, 0.09), (0.045, 0.135), (0.0, 0.15)],
+        8,
+        Vec3::ZERO,
+        Quat::from_rotation_x(PI * 0.5),
+    );
     (iron, bulb)
 }
 

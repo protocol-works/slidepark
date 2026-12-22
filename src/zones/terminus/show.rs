@@ -4,6 +4,7 @@ use relic::prelude::*;
 
 use super::board::Board;
 use super::cast::Cast;
+use super::clouds::Clouds;
 use super::double::{Double, Hangs};
 use super::niches::Niches;
 use super::rig::{self, Rig};
@@ -53,6 +54,13 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
     lamps
 }
 
+/// What the setts overhead are lit by besides, so that one sees what is up there.
+pub fn glows() -> Vec<(PointLight, u8)> {
+    [(-14.0, 8.0), (-19.0, 3.0), (-20.0, 13.0), (-8.0, 4.0)]
+        .map(|(x, z)| (PointLight::new(Vec3::new(x, 5.5, z), 0xffb468, 16.0, 17.0), 1))
+        .to_vec()
+}
+
 /// The light of the lamps in the vault, which are too many to be lights: a few in their stead, by how
 /// high they are, how far out and how far up the hall has to be.
 pub const GLEAMS: [(f32, f32, u8); 9] = [
@@ -78,6 +86,7 @@ pub fn gleam(k: usize) -> PointLight {
 /// All there is to move.
 pub struct Show {
     pub sky: station::Heavens,
+    pub clouds: Clouds,
     pub quay: station::Quay,
     pub tram: Animator,
     pub since: [NodeId; 4],
@@ -129,6 +138,8 @@ impl Show {
         }
         self.sky
             .show(scene, NIGHTS[visit], 0.15 + 0.10 * visit as f32, time);
+        let lamps = 0.35 + 0.35 * visit as f32;
+        (self.clouds).show(scene, self.sky.west(), NIGHTS[visit], lamps, time);
         self.quay.show(scene, now.eye);
         (self.tram)(scene, time);
         self.niches.show(scene, time);

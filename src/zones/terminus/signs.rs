@@ -72,14 +72,18 @@ fn reel() -> Figure {
     Figure { stars, lines }
 }
 
-/// A bathrobe with its sleeves out, nobody in it, and another behind it the other way up.
+/// A bathrobe with its sleeves out, and nobody in it.
 fn robe() -> Figure {
     let v = Vec2::new;
-    let coat = vec![v(-0.16, 0.62), v(-0.42, 0.52), v(-0.92, 0.10), v(-0.80, -0.08), v(-0.38, 0.18), v(-0.44, -0.72), v(0.44, -0.72), v(0.38, 0.18), v(0.80, -0.08), v(0.92, 0.10), v(0.42, 0.52), v(0.16, 0.62), v(-0.16, 0.62)];
-    let turned = coat.iter().map(|p| *p * v(0.72, -0.72) + v(0.12, 0.05)).collect();
+    let mirror = |line: &[Vec2]| -> Vec<Vec2> { line.iter().map(|p| v(-p.x, p.y)).collect() };
+    let half = vec![v(0.0, 0.80), v(0.14, 0.76), v(0.22, 0.66), v(0.50, 0.52), v(0.98, 0.10), v(0.86, -0.12), v(0.66, 0.06), v(0.42, 0.20), v(0.36, -0.06), v(0.46, -0.50), v(0.52, -0.86), v(0.24, -0.92), v(0.0, -0.90)];
+    let lapel = vec![v(0.22, 0.66), v(0.12, 0.36), v(-0.02, -0.02), v(0.06, -0.46), v(0.04, -0.90)];
+    let collar = vec![v(-0.22, 0.66), v(-0.13, 0.36), v(-0.02, -0.02)];
+    let belt = vec![v(-0.37, -0.02), v(-0.02, -0.06), v(0.37, -0.02)];
+    let ends = vec![v(0.16, -0.46), v(-0.02, -0.04), v(-0.10, -0.40)];
     Figure {
-        stars: vec![v(-0.16, 0.62), v(0.16, 0.62), v(-0.92, 0.10), v(0.92, 0.10), v(-0.44, -0.72), v(0.44, -0.72), v(0.0, -0.06)],
-        lines: vec![coat, turned, vec![v(-0.16, 0.62), v(0.0, -0.06), v(0.16, 0.62)], vec![v(-0.40, -0.10), v(0.0, -0.06), v(0.40, -0.10)], vec![v(0.0, -0.06), v(0.10, -0.34)]],
+        stars: vec![v(0.22, 0.66), v(-0.22, 0.66), v(0.98, 0.10), v(-0.98, 0.10), v(0.52, -0.86), v(-0.52, -0.86), v(-0.02, -0.04), v(0.0, 0.80)],
+        lines: vec![mirror(&half), half, lapel, collar, belt, ends],
     }
 }
 

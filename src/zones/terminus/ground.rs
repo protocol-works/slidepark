@@ -129,6 +129,34 @@ fn plate(set: &mut Set<'_>) {
     }
     let black = set.skins.black;
     set.lit(parts, black, "terminus-plate", 0);
+    // A star of brass is let into it and into the setts round it.
+    let mut star = Parts::new();
+    for k in 0..16 {
+        let a = k as f32 / 16.0 * TAU;
+        let (long, wide) = match k {
+            k if k % 4 == 0 => (2.35, 0.20),
+            k if k % 2 == 0 => (1.72, 0.15),
+            _ => (1.25, 0.085),
+        };
+        let way = Vec3::new(a.cos(), 0.0, a.sin());
+        let side = Vec3::new(-way.z, 0.0, way.x) * wide;
+        let y = Vec3::Y * (0.016 + 0.0008 * (k % 4) as f32);
+        let root = at + way * 0.34 + y;
+        let ring = [at + way * 0.16 + y, root + side, at + way * long + y, root - side];
+        super::set::hewn(&mut star, ring, ring.map(|p| p - Vec3::Y * 0.02));
+    }
+    for (r, thick) in [(1.02, 0.018), (2.05, 0.016), (2.2, 0.010)] {
+        star.add(
+            &relic::core::torus_mesh(r, thick, 6, 72),
+            Mat4::from_scale_rotation_translation(
+                Vec3::new(1.0, 0.35, 1.0),
+                Quat::IDENTITY,
+                at + Vec3::Y * 0.012,
+            ) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2),
+        );
+    }
+    let brass = set.skins.brass;
+    set.lit(star, brass, "terminus-star", 0);
 }
 
 /// The floors one walks on.

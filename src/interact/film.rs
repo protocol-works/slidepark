@@ -37,7 +37,7 @@ mod tests;
 pub use state::{FilmState, Tint};
 
 /// Most floors in one room that move with somebody on them.
-pub const MOST_DECKS: usize = 4;
+pub const MOST_DECKS: usize = 8;
 /// Most patches of colour drawn at once, as many as the engine takes.
 pub const MOST_LEAKS: usize = 8;
 

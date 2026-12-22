@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::state::{BALL, RING, SLABS};
+use super::state::{POT, RING, SLABS};
 use super::{plan, script};
 use crate::bake::BakeQuality;
 use crate::game::{Game, Mode};
@@ -14,6 +14,7 @@ use crate::zone::Visit;
 use crate::zones::TERMINUS;
 
 const DT: f32 = 1.0 / 60.0;
+const BALL: usize = POT + 1;
 
 /// What the script is told on visit `lit`.
 fn visit(lit: u8) -> Visit {
@@ -114,14 +115,14 @@ fn a_dry_ring_does_not_lift_the_basket() {
         Step::Wait(5.0),
     ];
     night.walk(hangs.clone());
-    assert_eq!(night.done(), 1, "it hangs there and no more");
+    assert_eq!(night.done(), 2, "it hangs there and no more");
     night.walk([
         Step::LookAtItem(RING),
         Step::Interact,
         Step::Wait(0.5),
     ]);
     night.walk(hangs);
-    assert_eq!(night.done(), 2, "{}", night.0.hud().objective);
+    assert_eq!(night.done(), 3, "{}", night.0.hud().objective);
 }
 
 /// Taking the diamond off half way up the tower ends on the setts, on one's feet.
@@ -166,4 +167,30 @@ fn what_is_thrown_over_the_edge_comes_back() {
         assert!(lies.y > -1.0, "{item} is at {lies}, it was at {home}");
         night.0.step(DT, &Input::default());
     }
+}
+
+/// What the station is made of, by name: the dearest first.
+#[test]
+fn it_is_made_of_so_much() {
+    let night = Night::new(3);
+    let scene = &night.0.world.zone(TERMINUS).expect("loaded").zone.scene;
+    let mut costs = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    let mut count = |node: NodeId, tris: usize| {
+        let name = scene.graph().node(node).map_or("?", |node| &node.name);
+        let cost = costs.entry(name.to_owned()).or_default();
+        *cost = (cost.0 + 1, cost.1 + tris);
+    };
+    for mesh in scene.meshes() {
+        count(mesh.node, mesh.geometry.triangle_count());
+    }
+    for mesh in scene.instanced_meshes() {
+        count(mesh.node, mesh.geometry.triangle_count() * mesh.matrices().len());
+    }
+    let mut costs: Vec<_> = costs.into_iter().collect();
+    costs.sort_by_key(|(_, (_, tris))| std::cmp::Reverse(*tris));
+    for (name, (draws, tris)) in costs.iter().take(45) {
+        println!("{tris:>9} {draws:>4}  {name}");
+    }
+    let all: usize = costs.iter().map(|(_, (_, tris))| tris).sum();
+    println!("{all:>9} in all");
 }
