@@ -163,6 +163,14 @@ impl Player {
         }
     }
 
+    /// Puts the player somewhere else at once, at rest. Heading and pitch are in the frame their
+    /// footing gives them.
+    pub fn put(&mut self, feet: Vec3, yaw: f32, pitch: f32) {
+        (self.feet, self.yaw, self.pitch) = (feet, yaw, pitch);
+        self.velocity = Vec3::ZERO;
+        self.grounded = false;
+    }
+
     /// Up for the player, in the room.
     pub fn up(&self) -> Vec3 {
         self.footing.stance * Vec3::Y
@@ -197,6 +205,7 @@ impl Player {
             eye: self.eye(),
             yaw: self.yaw,
             pitch: self.pitch,
+            stance: self.footing.stance,
             item: None,
         }
     }

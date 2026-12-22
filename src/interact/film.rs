@@ -435,6 +435,12 @@ pub struct Acts {
     pub curtain: f32,
     /// Something to say.
     pub toast: Option<&'static str>,
+    /// How the room holds the player: which wall is the floor, how much they weigh, whether they swim.
+    /// Which way is up changes only in the tick the goggles are switched, while nothing is seen.
+    pub footing: crate::player::Footing,
+    /// Where the player is put, for this tick only and with the same reserve: feet, heading and pitch,
+    /// the latter two in the frame [`Self::footing`] gives them.
+    pub put: Option<(Vec3, f32, f32)>,
 }
 
 impl Acts {
@@ -442,6 +448,7 @@ impl Acts {
     fn turn_over(&mut self) {
         self.steps = 0;
         self.toast = None;
+        self.put = None;
         self.shut = None;
         self.bright = None;
         self.remarks.clear();

@@ -11,7 +11,7 @@ use crate::interact::effects::Signals;
 use crate::interact::film::state::Story;
 use crate::links::seam::{End, RUN_ON};
 use crate::links::{LINKS, Rider};
-use crate::player::{self, Player};
+use crate::player::{self, Footing, Player};
 use crate::title;
 use crate::zones::GREENHOUSE;
 
@@ -198,6 +198,15 @@ impl Game {
                 self.player.feet += self.play.take_drift();
                 // The lights go down on the last picture, and up again on the first.
                 let curtain = self.play.film(zone).map_or(0.0, |film| film.acts.curtain);
+                match self.play.film(zone) {
+                    Some(film) => {
+                        self.player.stand(film.acts.footing);
+                        if let Some((feet, yaw, pitch)) = film.acts.put {
+                            self.player.put(feet, yaw, pitch);
+                        }
+                    }
+                    None => self.player.stand(Footing::default()),
+                }
                 if curtain >= 1.0 {
                     self.encore();
                     return Some(Event::Ended);
@@ -215,7 +224,7 @@ impl Game {
                             from: Eye::looking(
                                 self.player.eye(),
                                 self.player.look_dir(),
-                                Vec3::Y,
+                                self.player.up(),
                                 player::FOV_Y,
                             ),
                             velocity: self.player.velocity,

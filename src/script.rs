@@ -77,6 +77,8 @@ pub struct PlayerView {
     pub yaw: f32,
     /// Pitch in radians.
     pub pitch: f32,
+    /// From the player's own upright frame, which heading and pitch are in, to the room's.
+    pub stance: Quat,
     /// Where the item is that [`ScriptRunner::seeks`] asks for.
     pub item: Option<Vec3>,
 }
@@ -246,9 +248,9 @@ impl ScriptRunner {
                 }
             }
             Step::WalkTo(target) | Step::SprintTo(target) => {
-                let flat = Vec3::new(target.x - player.feet.x, 0.0, target.z - player.feet.z);
-                let distance = flat.length();
-                let yaw_err = wrap_angle(yaw_towards(player.feet, target) - player.yaw);
+                let way = player.stance.inverse() * (target - player.feet);
+                let distance = Vec3::new(way.x, 0.0, way.z).length();
+                let yaw_err = wrap_angle(yaw_towards(Vec3::ZERO, way) - player.yaw);
                 out.input.look_yaw = turn(yaw_err, dt);
                 // Level the view while walking.
                 out.input.look_pitch = turn(-0.04 - player.pitch, dt);
@@ -277,8 +279,8 @@ pub fn wrap_angle(angle: f32) -> f32 {
 
 /// Heading and pitch error between where the player looks and `target`.
 fn aim_error(player: &PlayerView, target: Vec3) -> (f32, f32) {
-    let to = target - player.eye;
-    let yaw_err = wrap_angle(yaw_towards(player.eye, target) - player.yaw);
+    let to = player.stance.inverse() * (target - player.eye);
+    let yaw_err = wrap_angle(yaw_towards(Vec3::ZERO, to) - player.yaw);
     let flat = Vec3::new(to.x, 0.0, to.z).length();
     let pitch = to.y.atan2(flat.max(1e-4));
     (yaw_err, pitch - player.pitch)
@@ -308,6 +310,7 @@ mod tests {
             eye: Vec3::Y,
             yaw: 0.0,
             pitch: 0.0,
+            stance: Quat::IDENTITY,
             item: None,
         };
         assert_eq!(runner.tick(0.016, &view).shot, Some("a"));

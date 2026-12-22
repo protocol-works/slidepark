@@ -488,6 +488,7 @@ fn what_is_held_up_covers_its_double_and_then_they_change_places() {
             dir,
             yaw: (-dir.x).atan2(-dir.z),
             velocity: Vec3::ZERO,
+            stance: Quat::IDENTITY,
         }
     };
     let view = looking(swap);

@@ -50,10 +50,12 @@ pub struct HoldView {
     pub eye: Vec3,
     /// Unit view direction.
     pub dir: Vec3,
-    /// Heading in radians.
+    /// Heading in radians, in the player's own upright frame.
     pub yaw: f32,
     /// The player's velocity.
     pub velocity: Vec3,
+    /// From that frame to the room's: another wall may be the floor.
+    pub stance: Quat,
 }
 
 /// A carried item's place in the hand.
@@ -145,14 +147,16 @@ pub fn sweep_radius(half: Vec3) -> f32 {
 /// The point a carried item of this [`sweep_radius`] is drawn towards.
 fn anchor(view: &HoldView, radius: f32) -> Vec3 {
     // Looking straight down or up would put the item in the player's feet or overhead.
-    let pitch = view.dir.y.clamp(-1.0, 1.0).asin().clamp(-0.9, 0.9);
+    let pitch = view.dir.dot(view.stance * Vec3::Y);
+    let pitch = pitch.clamp(-1.0, 1.0).asin().clamp(-0.9, 0.9);
     let flat = yaw_forward(view.yaw);
     let right = Vec3::new(-flat.z, 0.0, flat.x);
     let aim = flat * pitch.cos() + Vec3::Y * pitch.sin();
     let up = Vec3::Y * pitch.cos() - flat * pitch.sin();
     let bulk = (radius - HANDY).max(0.0);
-    view.eye + aim * (HOLD_DISTANCE + bulk * HOLD_OUT) + right * HOLD_RIGHT
-        - up * (HOLD_DOWN + bulk * HOLD_LOWER)
+    let from_eye = aim * (HOLD_DISTANCE + bulk * HOLD_OUT) + right * HOLD_RIGHT
+        - up * (HOLD_DOWN + bulk * HOLD_LOWER);
+    view.eye + view.stance * from_eye
 }
 
 /// `to`, or the nearest point to it a sphere of `radius` can reach from `from` without
@@ -200,9 +204,12 @@ impl Grip {
         self.follow(dt, view, anchor(view, radius), radius, world);
         // Turn with the player, and lean a little into the lag.
         let lag = self.spring.target - self.spring.value;
-        let lean_axis = Vec3::Y.cross(lag);
+        let lean_axis = (view.stance * Vec3::Y).cross(lag);
         let lean = Quat::from_scaled_axis(lean_axis.clamp_length_max(0.35) * 1.2);
-        self.turn(dt, lean * Quat::from_rotation_y(view.yaw) * hold);
+        self.turn(
+            dt,
+            lean * view.stance * Quat::from_rotation_y(view.yaw) * hold,
+        );
     }
 
     /// Advances the item by `dt` on its way to the point `out` metres from the eye towards `at`,
@@ -218,12 +225,11 @@ impl Grip {
     ) {
         let way = (at - view.eye).normalize_or(view.dir);
         self.follow(dt, view, view.eye + way * out, radius, world);
-        let yaw = (-way.x).atan2(-way.z);
-        let pitch = way.y.clamp(-1.0, 1.0).asin();
-        self.turn(
-            dt,
-            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * hold,
-        );
+        let own = view.stance.inverse() * way;
+        let yaw = (-own.x).atan2(-own.z);
+        let pitch = own.y.clamp(-1.0, 1.0).asin();
+        let face = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+        self.turn(dt, view.stance * face * hold);
     }
 
     /// Pulls the item towards `to`, on the player's side of whatever is in `world`.
@@ -235,7 +241,7 @@ impl Grip {
             // No room for the arm: down with it, or it would stand before the eyes.
             let short = (HOLD_DISTANCE - target.distance(view.eye)).max(0.0);
             let lowers = LOWERS * (radius / LOWERED).clamp(0.5, 1.5);
-            let down = target - Vec3::Y * (short * lowers);
+            let down = target - view.stance * Vec3::Y * (short * lowers);
             (target, _) = reachable(world, target, down, radius);
         }
         self.spring.set_target(target);
@@ -261,13 +267,14 @@ impl Grip {
     /// along the view direction, otherwise it is let go with a slight push.
     pub fn release(&self, view: &HoldView, throw: bool) -> (Vec3, Vec3) {
         let push = if throw {
-            view.dir * THROW_SPEED + Vec3::Y * 1.3
+            view.dir * THROW_SPEED + view.stance * Vec3::Y * 1.3
         } else {
             view.dir * DROP_SPEED
         };
         let linear = (self.spring.velocity + view.velocity * FOLLOW + push)
             .clamp_length_max(MAX_RELEASE_SPEED);
-        let right = view.dir.cross(Vec3::Y).normalize_or(Vec3::X);
+        let right = view.dir.cross(view.stance * Vec3::Y);
+        let right = right.normalize_or(view.stance * Vec3::X);
         let angular = if throw { right * -2.5 } else { Vec3::ZERO };
         (linear, angular)
     }
@@ -296,6 +303,7 @@ mod tests {
             dir: flat * pitch.cos() + Vec3::Y * pitch.sin(),
             yaw,
             velocity,
+            stance: Quat::IDENTITY,
         }
     }
 

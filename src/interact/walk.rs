@@ -44,6 +44,7 @@ impl Play {
             dir: player.look_dir(),
             yaw: player.yaw,
             velocity: player.velocity,
+            stance: player.footing().stance,
         };
         let puzzle = self.session.puzzle(zone);
         if puzzle.solved(&gameplay.puzzle) {

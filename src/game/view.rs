@@ -164,7 +164,7 @@ impl Game {
                 if let Some(title) = &self.title {
                     shot = title.camera(shot);
                 }
-                Some(Eye::looking(shot.eye, shot.dir, Vec3::Y, shot.fov))
+                Some(Eye::looking(shot.eye, shot.dir, self.player.up(), shot.fov))
             }
             Mode::Enter {
                 zone,

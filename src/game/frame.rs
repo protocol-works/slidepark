@@ -215,6 +215,7 @@ impl Game {
             match stage {
                 Stage::Zone(zone) => {
                     let (eye, dir) = (self.player.eye(), self.player.look_dir());
+                    let up = self.player.up();
                     let walking = matches!(self.mode, Mode::Walk { .. }) && self.title.is_none();
                     let lit = self.flashlight_on && walking;
                     let Some(loaded) = self.world.zones.get_mut(zone).and_then(Option::as_mut)
@@ -228,7 +229,7 @@ impl Game {
                     if let Some(animate) = &mut loaded.zone.animate {
                         animate(&mut loaded.zone.scene, time);
                     }
-                    let right = dir.cross(Vec3::Y).normalize_or(Vec3::X);
+                    let right = dir.cross(up).normalize_or(Vec3::X);
                     if let Some(light) = loaded
                         .zone
                         .scene
@@ -242,7 +243,7 @@ impl Game {
                             light.intensity = if active { 7.5 } else { 0.0 };
                             light.cast_shadow = active && ov.cast_shadow;
                         } else {
-                            light.position = eye + right * 0.18 - Vec3::Y * 0.16 + dir * 0.1;
+                            light.position = eye + right * 0.18 - up * 0.16 + dir * 0.1;
                             light.direction = dir;
                             light.intensity = if lit { 7.0 } else { 0.0 };
                             light.cast_shadow = lit;
