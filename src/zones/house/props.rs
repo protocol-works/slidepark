@@ -474,8 +474,8 @@ impl Props {
         let proud = Vec3::X * (0.046 * scale.x);
         put(self.light, middle + proud, Quat::IDENTITY, scale);
         for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
-            let swing = swing(house, side);
-            let hinge = middle + Vec3::Z * (side * half * scale.x);
+            let (swing, along) = swing(house, side);
+            let hinge = middle + Vec3::Z * (side * half * scale.x) + along;
             put(self.leaves[index], hinge, swing, scale);
             let pull = Vec3::new(0.02, 1.06 - TOP * 0.5, -side * (half - 0.067));
             put(
