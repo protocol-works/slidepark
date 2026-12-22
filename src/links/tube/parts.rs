@@ -39,11 +39,38 @@ pub(super) fn outward(right: Vec3, up: Vec3, phi: f32) -> Vec3 {
     -up * phi.cos() + right * phi.sin()
 }
 
+/// How far a wall may cut the corner of a bend, in metres.
+const STRAYS: f32 = 0.002;
+
+/// How many pieces a wall or the water in it needs between rail distances `from` and `to`: one where
+/// the rail runs straight, and one for every 0.3 m at most.
+pub(super) fn pieces(rail: &Rail, from: f32, to: f32) -> u32 {
+    let most = (((to - from) / 0.3).ceil() as u32).clamp(1, 400);
+    let around = |s: f32| {
+        let (center, right, up) = frame(rail, s);
+        [right, up, -right, -up].map(|out| center + out)
+    };
+    let at = |k: f32| around(from + (to - from) * k);
+    let near = |pieces: u32| {
+        (0..pieces).all(|i| {
+            let (a, b) = (i as f32 / pieces as f32, (i + 1) as f32 / pieces as f32);
+            let (start, end) = (at(a), at(b));
+            (1..8).all(|j| {
+                let k = j as f32 / 8.0;
+                let true_to_it = at(a + (b - a) * k);
+                (0..4)
+                    .all(|side| start[side].lerp(end[side], k).distance(true_to_it[side]) < STRAYS)
+            })
+        })
+    };
+    (1..most).find(|n| near(*n)).unwrap_or(most)
+}
+
 /// One length of wall between rail distances `from` and `to`. `u` is metres along the tube and
 /// `v` runs once around it. With `inside_out` the triangles face the axis but keep their
 /// outward normals: the additive layer that glows where the sun strikes the tube from outside.
 pub(super) fn shell(rail: &Rail, from: f32, to: f32, ring: &Ring, inside_out: bool) -> MeshData {
-    let rings = (((to - from) / 0.3).ceil() as u32).clamp(1, 64);
+    let rings = pieces(rail, from, to).min(64);
     let radial = ring.segments.clamp(6, 96);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for i in 0..=rings {
@@ -243,7 +270,7 @@ pub(super) fn strip(
     half_width: f32,
     inward: bool,
 ) {
-    let steps = (((to - from) / 0.3).ceil() as u32).max(1);
+    let steps = pieces(rail, from, to);
     let spread = half_width / radius;
     let edge = |s: f32, side: f32| {
         let (center, right, up) = frame(rail, s);

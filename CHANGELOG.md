@@ -358,6 +358,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The slides' tubes are lighter: straight stretches have fewer rings, vertices that are the same are
+  shared, the ribs have 64 sides, and closed tubes that are never seen from outside have no flanges,
+  bolts and strips there. Laps one to three take 37 MiB less for their meshes (596 to 559 MiB).
 - Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
   built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
   collision and the VR adaptation) and moved into the world when ready; evicted scenes and

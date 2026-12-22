@@ -154,6 +154,9 @@ pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
     (count, rail.length() / count as f32)
 }
 
+/// How many sections away from a window or an open stretch the outside of a tube can be seen.
+const IN_VIEW: usize = 8;
+
 /// Sides of a flange or rib: enough that the rider, a hand's breadth away, sees a circle.
 const HOOP_SIDES: u32 = 40;
 
@@ -206,9 +209,18 @@ pub fn add_tube(
         }
         section
     };
+    // Nobody sees the outside of a tube under the hill, but through its windows and from where it is
+    // open. One without sleeves ends in the middle of a room.
+    let hidden: Vec<bool> = (0..count)
+        .map(|i| {
+            let near = i.saturating_sub(IN_VIEW)..(i + IN_VIEW + 1).min(count);
+            let looks_out = |form| matches!(form, Form::Open | Form::Glazed | Form::Cracked);
+            style.lamps && style.sleeve > 0.0 && !near.into_iter().any(|j| looks_out(at(j).form))
+        })
+        .collect();
     // Whole sections are laid two to a mesh: the wall textures span a pair.
     let mut paired = false;
-    for i in 0..count {
+    for (i, unseen) in hidden.into_iter().enumerate() {
         let (from, to) = (i as f32 * step, (i + 1) as f32 * step);
         let mid = (from + to) * 0.5;
         let section = at(i);
@@ -323,17 +335,19 @@ pub fn add_tube(
             previous = Some(section.color);
         }
         let (reach, half) = if heavy { (0.16, 0.06) } else { (0.1, 0.045) };
-        hoop(
-            batch,
-            center,
-            tangent,
-            right,
-            up,
-            (radius + 0.004, radius + reach),
-            half,
-            half_arc,
-            HOOP_SIDES,
-        );
+        if !unseen {
+            hoop(
+                batch,
+                center,
+                tangent,
+                right,
+                up,
+                (radius + 0.004, radius + reach),
+                half,
+                half_arc,
+                HOOP_SIDES,
+            );
+        }
         // Under the coupling of a tube lit by lamps there is no rib: it would be hidden whole.
         if !(replaced && style.lamps) {
             recessed_hoop(
@@ -345,7 +359,11 @@ pub fn add_tube(
                 HOOP_SIDES, from,
             );
         }
-        let count_bolts = if section.form == Form::Open { 10 } else { 16 };
+        let count_bolts = match section.form {
+            _ if unseen => 0,
+            Form::Open => 10,
+            _ => 16,
+        };
         for b in 0..count_bolts {
             let phi =
                 -half_arc * 0.94 + 2.0 * half_arc * 0.94 * (b as f32 + 0.5) / count_bolts as f32;
@@ -365,16 +383,18 @@ pub fn add_tube(
                     0.04,
                     true,
                 );
-                strip(
-                    batch,
-                    rail,
-                    from,
-                    to,
-                    radius + 0.03,
-                    side * TAU * 0.25,
-                    0.045,
-                    false,
-                );
+                if !unseen {
+                    strip(
+                        batch,
+                        rail,
+                        from,
+                        to,
+                        radius + 0.03,
+                        side * TAU * 0.25,
+                        0.045,
+                        false,
+                    );
+                }
                 let mut s = from + 0.2;
                 while s < to - 0.1 {
                     let (c, (_, r, _)) = (rail.position(s), rail.frame(s));
