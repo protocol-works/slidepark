@@ -36,7 +36,7 @@ fn bore(parts: &mut Parts, a: Vec3, b: Vec3, radius: f32) {
 
 /// What stands still: the safe and its bed, the ends of the slides.
 pub fn build(set: &mut Set) {
-    let mut place = set.at(Mat4::IDENTITY, Kind::Prop, When::Both);
+    let mut place = set.at(Mat4::IDENTITY, Kind::Sinks, When::Both);
     let (front, back) = (SAFE.z, BACK + 0.1);
     let depth = front - back;
     let middle = (front + back) * 0.5;
@@ -98,6 +98,7 @@ pub fn build(set: &mut Set) {
         }
     });
     // Two mattresses, flat as biscuits under it and fat where they come out.
+    let mut place = set.at(Mat4::IDENTITY, Kind::Gives, When::Both);
     place.of(Skin::Ticking, |parts| {
         for (k, (wide, deep, y)) in [(3.0_f32, 2.35_f32, 0.0_f32), (2.75, 2.15, 0.15)]
             .into_iter()
@@ -121,7 +122,6 @@ pub fn build(set: &mut Set) {
             }
         }
     });
-    place.of(Skin::Red, |_| {});
     let solid = |low: Vec3, high: Vec3| Collider::aabb(low, high);
     set.solid.extend([
         // Up onto the mattresses in two steps, and into the doorway.
@@ -189,6 +189,9 @@ pub struct Vault {
     wheel: NodeId,
     /// The reel in the doorway.
     pub reel: Vec<NodeId>,
+    /// What goes down with it when something lands on it, and what gives under it.
+    pub sinks: Vec<NodeId>,
+    pub gives: Vec<NodeId>,
 }
 
 /// Builds what moves.
@@ -279,28 +282,40 @@ pub fn vault(scene: &mut Scene, stuff: &Stuff) -> Vault {
     ];
     let wheel = wheel.spawn(scene, brass, "safe-wheel", at);
 
-    // The reel on a stand, as in a museum.
+    // The reel on a stand, as in a museum: two flanges of a rim, a hub and five spokes, with the film
+    // between them.
     let mut tin = Parts::new();
-    for z in [-0.022_f32, 0.022] {
-        tin.sheet(48, 2, |u, v| {
-            let (a, r) = (if z > 0.0 { u } else { -u } * TAU, 0.05 + 0.17 * v);
-            // Three round windows would be nicer than none, and are drawn as dips.
-            let at = Vec3::new(a.cos() * r, a.sin() * r, z);
-            (at, [at.x, at.y])
-        });
-        tin.ring(Vec3::Z * z, Vec3::Z, 0.22, 0.006);
+    for z in [-0.021_f32, 0.021] {
+        let ring = [(0.185, 0.02), (0.045, 0.034)];
+        for (inner, wide) in ring {
+            let outer = inner + wide;
+            tin.turned(
+                &[
+                    (inner, -0.002),
+                    (outer, -0.002),
+                    (outer, 0.002),
+                    (inner, 0.002),
+                    (inner, -0.002),
+                ],
+                48,
+                Vec3::Z * z,
+                turn,
+            );
+        }
+        tin.ring(Vec3::Z * z, Vec3::Z, 0.206, 0.0055);
         for k in 0..5_u8 {
-            let a = f32::from(k) / 5.0 * TAU;
-            tin.ring(
-                Vec3::new(a.cos() * 0.135, a.sin() * 0.135, z * 1.1),
-                Vec3::Z,
-                0.042,
-                0.005,
+            let a = f32::from(k) / 5.0 * TAU + 0.3;
+            let way = Vec3::new(a.cos(), a.sin(), 0.0);
+            tin.block(
+                Vec3::new(0.12, 0.036, 0.0036),
+                0.001,
+                way * 0.132 + Vec3::Z * z,
+                Quat::from_rotation_z(a),
             );
         }
     }
-    tin.rod(Vec3::Z * -0.03, Vec3::Z * 0.03, 0.045, 20)
-        .rod(Vec3::NEG_Y * 0.22, Vec3::NEG_Y * 0.78, 0.018, 12)
+    tin.rod(Vec3::Z * -0.03, Vec3::Z * 0.03, 0.03, 20)
+        .rod(Vec3::NEG_Y * 0.2, Vec3::NEG_Y * 0.78, 0.018, 12)
         .turned(
             &[
                 (0.001, -0.86),
@@ -315,7 +330,12 @@ pub fn vault(scene: &mut Scene, stuff: &Stuff) -> Vault {
         );
     let mut film = Parts::new();
     film.turned(
-        &[(0.05, -0.017), (0.19, -0.017), (0.19, 0.017), (0.05, 0.017)],
+        &[
+            (0.05, -0.016),
+            (0.172, -0.016),
+            (0.172, 0.016),
+            (0.05, 0.016),
+        ],
         40,
         Vec3::ZERO,
         turn,
@@ -325,7 +345,13 @@ pub fn vault(scene: &mut Scene, stuff: &Stuff) -> Vault {
         tin.spawn(scene, stuff.metal(0xd8a93e, 0.24), "reel", there),
         film.spawn(scene, stuff.plastic(0x7c1f14), "reel-film", there),
     ];
-    Vault { door, wheel, reel }
+    Vault {
+        door,
+        wheel,
+        reel,
+        sinks: Vec::new(),
+        gives: Vec::new(),
+    }
 }
 
 impl Vault {
@@ -335,13 +361,30 @@ impl Vault {
         let k = hotel.safe;
         let bounce = (k * 9.0).sin() * (1.0 - k) * 0.16 * k;
         let swing = Quat::from_rotation_y(1.95 * smooth((k * 1.9).min(1.0)) - bounce);
+        let down = Vec3::NEG_Y * hotel.sunk.x;
+        for node in &self.sinks {
+            if let Some(mut node) = scene.node_mut_by_id(*node) {
+                node.set_position(down);
+            }
+        }
+        for node in &self.gives {
+            if let Some(mut node) = scene.node_mut_by_id(*node) {
+                node.set_scale(Vec3::new(1.0, 1.0 + down.y / 0.31, 1.0));
+            }
+        }
+        for node in &self.reel {
+            if let Some(mut node) = scene.node_mut_by_id(*node) {
+                node.set_position(REEL + down);
+            }
+        }
         for node in self.door {
             if let Some(mut node) = scene.node_mut_by_id(node) {
+                node.set_position(HINGE + down);
                 node.set_rotation(swing);
             }
         }
         if let Some(mut node) = scene.node_mut_by_id(self.wheel) {
-            node.set_position(HINGE + swing * Vec3::new(-HINGE.x, 0.0, 0.11));
+            node.set_position(HINGE + down + swing * Vec3::new(-HINGE.x, 0.0, 0.11));
             node.set_rotation(swing * Quat::from_rotation_z(k * 7.0));
         }
     }

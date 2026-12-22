@@ -218,11 +218,29 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff) -> Doors {
                 let y = low + (high - low) * v;
                 (point(a, r) + Vec3::Y * y, [a * r, y])
             });
+            // The cut through the middle: a riser with a rounded nosing over it, and round the front
+            // the same nosing once more.
+            let cut = -side * (half - 0.006);
             leaf.cuboid(
-                Vec3::new(0.006, high - low, r * 2.0),
-                Vec3::new(-side * (half - 0.004), (low + high) * 0.5, 0.0),
+                Vec3::new(0.012, high - low, r * 2.0),
+                Vec3::new(cut, (low + high) * 0.5, 0.0),
                 flat,
             );
+            let nose = Vec3::new(cut, high - 0.006, 0.0);
+            leaf.rod(nose - Vec3::Z * r, nose + Vec3::Z * r, 0.013, 8);
+            let round: Vec<Vec3> = (0..=16_u8)
+                .map(|k| {
+                    let a = (f32::from(k) / 16.0 - 0.5) * std::f32::consts::PI;
+                    point(a, r) + Vec3::Y * (high - 0.006)
+                })
+                .collect();
+            leaf.bent(&round, 0.013, 6);
+            // The carpet comes over the cut in a fringe.
+            for k in 0..34_u8 {
+                let z = (f32::from(k) / 33.0 * 2.0 - 1.0) * (r - 0.03);
+                let root = Vec3::new(-side * (half + 0.002), high + 0.001, z);
+                step.cone(root, root - Vec3::Y * 0.055, 0.006, 0.003, 4);
+            }
             step.sheet(30, 1, |u, v| {
                 let a = (u - 0.5) * std::f32::consts::PI * side;
                 let at = point(a, r * v.max(0.01)) + Vec3::Y * (high + 0.002);

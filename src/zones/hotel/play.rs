@@ -341,7 +341,8 @@ fn solve() -> Vec<Step> {
         Step::Shot("porter"),
         // The tea, before and after there is some colour in it.
         Step::WalkTo(floor(4.4, 0.95)),
-        Step::WalkTo(floor(5.15, 1.5)),
+        // Along the wall, where one sees who sits on it.
+        Step::WalkTo(floor(5.3, 2.75)),
         Step::LookAt(sugar),
         Step::Wait(0.3),
         Step::Shot("sugar"),

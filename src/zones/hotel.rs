@@ -16,6 +16,7 @@ mod fittings;
 mod furniture;
 mod kit;
 mod light;
+mod nut;
 mod palm;
 mod piano;
 mod plan;
@@ -34,7 +35,7 @@ mod wreck;
 use relic::prelude::*;
 
 use crate::interact::film::Year;
-use crate::interact::kit as parts;
+use crate::interact::kit::{self as parts, plain};
 use crate::interact::spec::{Effect, EffectKind, Trigger};
 use crate::interact::things::{self, Stuff};
 use crate::shared::Shared;
@@ -51,6 +52,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let skins = Skins::new(ctx, &mut scene, &stuff)?;
     let signs = ctx.material(&mut scene, "signs", 1.0)?.with_roughness(0.45);
     let signs = signs.with_rim(0.0).with_double_sided(false);
+    let coir = ctx.material(&mut scene, "husk", 0.17)?.with_roughness(0.95);
+    let leaf = ctx.material(&mut scene, "leaf", 1.0)?.with_roughness(0.55);
+    let coats = Coats {
+        nut: [coir, plain(0x1b110a, 0.7, 0.0)].map(|m| m.with_rim(0.0)),
+        leaf: leaf.with_rim(0.0).with_double_sided(true),
+    };
 
     let mut set = Set::new();
     shell::build(&mut set);
@@ -60,8 +67,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     safe::build(&mut set);
     let plates = doors::fittings(&mut set, &mut scene, signs);
     let boards = rooms::signs(&mut scene, signs);
-    let plastic = stuff.plastic(0xc9b04a).with_double_sided(true);
-    let slides = safe::slides(&mut scene, plastic);
+    let slides = safe::slides(&mut scene, slides(&stuff));
     let (mut probe_lit, colliders) = set.spawn(&mut scene, &skins);
     probe_lit.extend([slides, plates, boards]);
 
@@ -86,7 +92,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         }
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
-        let (gameplay, made) = furnish(scene, &stuff, &skins, signs, &hotel);
+        let (gameplay, made) = furnish(scene, &stuff, &skins, (signs, coats), &hotel);
         show.replace(Some(made));
         gameplay
     }));
@@ -131,18 +137,30 @@ impl Show {
     }
 }
 
+/// The plastic of the slides.
+fn slides(stuff: &Stuff) -> StandardMaterial {
+    stuff.plastic(0xc9b04a).with_double_sided(true)
+}
+
+/// What a coconut is made of, inside its eyes too, and the leaf of a palm.
+#[derive(Clone, Copy)]
+struct Coats {
+    nut: [StandardMaterial; 2],
+    leaf: StandardMaterial,
+}
+
 fn furnish(
     scene: &mut Scene,
     stuff: &Stuff,
     skins: &Skins,
-    signs: StandardMaterial,
+    (signs, coats): (StandardMaterial, Coats),
     hotel: &Shared<Hotel>,
 ) -> (crate::interact::Gameplay, Show) {
     let mut effects = Vec::new();
     let mut years = [Vec::new(), Vec::new()];
     // Everything that is a ruin today is new in 1936. What is of the shell has the same names as
     // the other things that are not fine, and must not get a second twin.
-    for kind in [Kind::Prop, Kind::Fine] {
+    for kind in [Kind::Prop, Kind::Fine, Kind::Sinks, Kind::Gives] {
         for skin in skins.all() {
             let film = skins.of(skin).1;
             let both = kit::name(kind, When::Both, skin);
@@ -154,14 +172,20 @@ fn furnish(
             years[1].extend(parts::find(scene, &kit::name(kind, When::Film, skin)));
         }
     }
-    // The enamel plates take the lamps of 1936 as everything else does.
-    for name in ["lever-plates", "hotel-signs"] {
+    // The enamel plates take the lamps of 1936 as everything else does, and so do the slides.
+    let plate = signs.with_color_hex(0x8a867d);
+    let slide = slides(stuff).with_color_hex(0x4a4322);
+    for (name, film) in [
+        ("lever-plates", plate),
+        ("hotel-signs", plate),
+        ("hotel-slides", slide),
+    ] {
         for node in parts::find(scene, name) {
             years[0].push(node);
-            years[1].extend(parts::twin(scene, node, signs.with_color_hex(0x8a867d)));
+            years[1].extend(parts::twin(scene, node, film));
         }
     }
-    let mut items = fittings::items(scene, stuff);
+    let mut items = fittings::items(scene, stuff, coats.nut);
     if let Some(pail) = items[state::BUCKET].parts.first()
         && let Some(mesh) = scene.mesh_mut(*pail)
     {
@@ -173,11 +197,15 @@ fn furnish(
     let (piano, grand) = piano::build(scene, stuff, signs);
     items.push(piano);
     let rope = rope::build(scene, stuff.matt(0x8f7444));
-    let vault = safe::vault(scene, stuff);
+    let mut vault = safe::vault(scene, stuff);
+    let named =
+        |scene: &Scene, prefix: &str| parts::find_all(scene, |name| name.starts_with(prefix));
+    vault.sinks = named(scene, "sinks-");
+    vault.gives = named(scene, "gives-");
     let coat = palm::Coat {
         bark: skins.of(Skin::Bark).0,
-        frond: skins.of(Skin::Frond).0,
-        leaf: stuff.matt(0x4d6b24).with_double_sided(true),
+        coir: coats.nut[0],
+        leaf: coats.leaf,
         husk: skins.of(Skin::Husk).0.with_double_sided(true),
         wood: skins.of(Skin::Wood).0,
         boards: skins.of(Skin::Boards).0,
@@ -186,7 +214,7 @@ fn furnish(
     let doors = doors::build(scene, skins, stuff);
     let gear = fittings::gear(scene, stuff, skins);
     let figures = figures::build(scene, stuff, &Hotel::default().guests);
-    let ivory = parts::plain(0xeee9dc, 0.3, 0.0);
+    let ivory = plain(0xeee9dc, 0.3, 0.0);
     let keys = burst::keys(scene, ivory);
     let clouds = burst::clouds(scene);
 
@@ -208,7 +236,7 @@ fn furnish(
     effects.extend(left.into_iter().map(|node| shown(node, lies)));
     // The balustrade over the gap, until the palm leans on it.
     let mut gap = Set::new();
-    shell::balustrade(&mut gap, When::Film, plan::GAP.0, plan::GAP.1);
+    shell::balustrade(&mut gap, When::Film, plan::GAP.0, plan::WIDE);
     let (rail, _) = gap.spawn(scene, skins);
     let whole = Trigger::Flag(state::FLAG_WHOLE);
     effects.extend(rail.into_iter().map(|node| shown(node, whole)));

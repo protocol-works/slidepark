@@ -61,6 +61,22 @@ pub fn round_table(place: &mut Place<'_>, radius: f32, high: f32) {
             let y = high - (high - 0.1) * over;
             (v(a.cos() * r, y, a.sin() * r), [a * radius, w])
         });
+        // A second cloth over it, with points, and a cord along its edge.
+        let hem = |a: f32| 0.17 + 0.05 * (a * 8.0).sin().abs();
+        let skirt = |a: f32, w: f32| {
+            let r = radius * w.min(0.5) * 2.0 + 0.012 + 0.03 * (w - 0.5).max(0.0) * 2.0;
+            let r = r + 0.012 * (a * 16.0).sin() * (w - 0.5).max(0.0) * 2.0;
+            let y = high + 0.004 - hem(a) * ((w - 0.5).max(0.0) * 2.0);
+            v(a.cos() * r, y, a.sin() * r)
+        };
+        p.sheet(96, 10, |u, w| {
+            let a = -u * TAU;
+            (skirt(a, w.max(0.02)), [a * radius, w])
+        });
+        let edge: Vec<Vec3> = (0..=96_u8)
+            .map(|k| skirt(f32::from(k) / 96.0 * TAU, 1.0))
+            .collect();
+        p.bent(&edge, 0.005, 5);
     });
     place.of(Skin::Wood, |p| {
         p.turned(
@@ -406,8 +422,18 @@ pub fn cup(p: &mut Parts, at: Vec3) {
     .ring(at + v(0.048, 0.045, 0.0), Vec3::Z, 0.016, 0.004);
 }
 
-/// A teapot.
+/// A teapot, for six.
 pub fn teapot(p: &mut Parts, at: Vec3) {
+    let mut small = Parts::new();
+    pot(&mut small, Vec3::ZERO);
+    let large = Mat4::from_scale_rotation_translation(Vec3::splat(POT), FLAT, at);
+    p.add(&small.mesh(), large);
+}
+
+/// How much larger it is than one for two.
+pub const POT: f32 = 1.55;
+
+fn pot(p: &mut Parts, at: Vec3) {
     p.turned(
         &[
             (0.045, 0.0),
@@ -419,10 +445,12 @@ pub fn teapot(p: &mut Parts, at: Vec3) {
             (0.045, 0.134),
             (0.02, 0.15),
             (0.008, 0.156),
-            (0.014, 0.17),
-            (0.001, 0.18),
+            (0.014, 0.164),
+            (0.015, 0.172),
+            (0.010, 0.18),
+            (0.001, 0.183),
         ],
-        26,
+        36,
         at,
         FLAT,
     )
@@ -432,8 +460,8 @@ pub fn teapot(p: &mut Parts, at: Vec3) {
             at + v(-0.125, 0.07, 0.0),
             at + v(-0.15, 0.125, 0.0),
         ],
-        0.014,
-        10,
+        0.015,
+        12,
     )
     .bent(
         &[
@@ -536,7 +564,7 @@ pub fn parlour_palm(place: &mut Place<'_>, high: f32, salt: u32) {
         p.rod(Vec3::Y * 0.25, Vec3::Y * (high * 0.45), 0.02, 8);
     });
     place.of(Skin::Frond, |p| {
-        super::palm::crown(p, Vec3::Y * (high * 0.45), 9, high * 0.55, salt, Vec3::ZERO);
+        super::palm::crown(p, Vec3::Y * (high * 0.45), 9, high * 0.55, salt);
     });
 }
 

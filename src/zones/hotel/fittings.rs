@@ -9,10 +9,13 @@ use relic::prelude::*;
 
 use super::cast::{PAGE, TEA, on_east_wall};
 use super::fall::smooth;
-use super::furniture::teapot;
+use super::furniture::{POT, teapot};
+use still::{BOWL, CUP};
 pub use still::{bath_light, build, tea_light, tub};
 
 use super::kit::{Skin, Skins};
+pub use super::nut::NUT;
+use super::nut::coconut;
 use super::plan::{BATH, BELL, CORD, CROWN, Cell, GALLERY, HOLLOW, HOOK};
 use super::rooms::NUTS;
 use super::scenes::{HATS, ROUND};
@@ -20,82 +23,35 @@ use super::slab::Slab;
 use super::state::Hotel;
 use crate::interact::film::Year;
 use crate::interact::kit::{Parts, plain};
-use crate::interact::spec::{Item, Nature, Pose3, Toy};
+use crate::interact::spec::{Item, Pose3, Toy};
 use crate::interact::things::{self, Stuff};
 
 const FLAT: Quat = Quat::IDENTITY;
-/// Radius of a coconut.
-pub const NUT: f32 = 0.115;
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// A coconut that starts at `home`.
-fn coconut(scene: &mut Scene, stuff: &Stuff, name: &'static str, home: Vec3, green: bool) -> Item {
-    let husk = if green {
-        stuff.matt(0x7c6a34)
-    } else {
-        stuff.matt(0x6b4a2a)
-    };
-    let mut nut = Parts::new();
-    nut.sheet(26, 18, |u, w| {
-        let (a, b) = (-u * TAU, w * PI);
-        let ridge = 1.0 + 0.035 * (a * 3.0).cos() * b.sin() + 0.008 * (a * 23.0).sin() * b.sin();
-        let r = NUT * ridge;
-        let at = v(
-            a.cos() * b.sin() * r,
-            -b.cos() * r * 1.12,
-            a.sin() * b.sin() * r,
-        );
-        (at, [a * NUT, b * NUT])
-    });
-    let mut eyes = Parts::new();
-    for k in 0..3_u8 {
-        let a = f32::from(k) / 3.0 * TAU;
-        eyes.knob(
-            v(0.014, 0.008, 0.014),
-            v(a.cos() * 0.035, NUT * 1.075, a.sin() * 0.035),
-            FLAT,
-        );
-    }
-    let home = Pose3::new(home, Quat::from_rotation_x(0.9));
-    let parts = vec![
-        nut.spawn(scene, husk, "coconut", home),
-        eyes.spawn(scene, stuff.matt(0x24180f), "coconut-eyes", home),
-    ];
-    Item {
-        name,
-        parts,
-        half: Vec3::splat(NUT),
-        home,
-        mass: 1.6,
-        hold: Quat::from_rotation_x(0.5),
-        nature: Nature {
-            ball: true,
-            ..Nature::PLAIN.with_bounce(0.3).with_density(0.7).kicked()
-        },
-    }
-}
-
-/// Everything loose but the piano, in the order of the indices in `state.rs`.
-pub fn items(scene: &mut Scene, stuff: &Stuff) -> Vec<Item> {
+/// Everything loose but the piano, in the order of the indices in `state.rs`; `coats` are the coir of
+/// a coconut and what its eyes are made of.
+pub fn items(scene: &mut Scene, stuff: &Stuff, coats: [StandardMaterial; 2]) -> Vec<Item> {
     let bucket = things::bucket(scene, stuff, Pose3::new(HOOK, Quat::from_rotation_y(0.4)));
     let mut items = vec![Item {
         name: "fire bucket",
         ..bucket
     }];
-    for at in NUTS {
-        items.push(coconut(scene, stuff, "coconut", at, false));
+    for (k, at) in NUTS.into_iter().enumerate() {
+        let turn = Quat::from_rotation_y(0.4 - 1.3 * k as f32) * Quat::from_rotation_x(0.8);
+        items.push(coconut(scene, coats, at, turn));
     }
-    for k in 0..3_u8 {
-        let x = (f32::from(k) - 1.0) * 0.27;
-        let at = v(
-            CROWN.x - 0.28 + x,
-            GALLERY + 0.72 + NUT + 0.004,
-            CROWN.z + 0.1,
-        );
-        items.push(coconut(scene, stuff, "coconut", at, true));
+    // Under the bunch they fell from.
+    for (k, (x, z)) in [(-0.47_f32, 0.05_f32), (-0.28, 0.12), (-0.09, 0.08)]
+        .into_iter()
+        .enumerate()
+    {
+        let at = v(CROWN.x + x, GALLERY + 0.72 + NUT + 0.004, CROWN.z + z);
+        let turn = Quat::from_rotation_y(2.1 * k as f32 - 0.9) * Quat::from_rotation_x(1.1);
+        items.push(coconut(scene, coats, at, turn));
     }
     items
 }
@@ -117,9 +73,14 @@ pub struct Gear {
     pub film: Vec<NodeId>,
 }
 
+/// The mouth of the pot's spout from the middle of its foot, to the left.
+const SPOUT: Vec2 = Vec2::new(0.15 * POT, 0.125 * POT);
+/// Seconds a splash lasts.
+const SPLASH: f32 = 1.15;
+
 /// Where the lump of sugar lies on the tea table.
 pub fn sugar() -> Vec3 {
-    TEA + on_east_wall() * v(0.06, 0.742, 0.27)
+    TEA + on_east_wall() * (BOWL + v(0.0, 0.094, 0.0))
 }
 
 /// Where the lamp of a room hangs from, in the room's own space.
@@ -293,21 +254,43 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
     teapot(&mut pot, Vec3::ZERO);
     let pot = pot.spawn(scene, skins.of(Skin::Enamel).1, "tea-pot", origin);
     let mut stream = Parts::new();
-    stream.cone(Vec3::ZERO, Vec3::NEG_Y, 0.006, 0.0035, 8);
+    let run = [0.0135_f32, 0.0115, 0.0125, 0.010, 0.0115, 0.0095];
+    for (k, pair) in run.windows(2).enumerate() {
+        let y = k as f32 / 5.0;
+        stream.cone(
+            Vec3::NEG_Y * y,
+            Vec3::NEG_Y * (y + 0.2),
+            pair[0],
+            pair[1],
+            10,
+        );
+    }
     let wet = stuff.plastic(0x8a4a1c);
     let stream = stream.spawn(scene, wet, "tea-stream", origin);
     let mut drops = Parts::new();
-    for k in 0..7_u8 {
-        // Wobbling out of the spout one after the other, the first the furthest.
-        let n = f32::from(k);
-        let at = v((n * 2.1).sin() * 0.05, 0.045 * n, (n * 1.7).cos() * 0.045);
-        let size = 0.026 - 0.0022 * n;
-        let long = 1.0 + 0.35 * (n * 1.3).sin();
-        drops.egg(v(size, size * long, size), at, Quat::from_rotation_z(n));
+    // One large blob on a neck, and three that have come off it.
+    let blob = |a: f32, b: f32| 1.0 + 0.10 * (3.0 * a).sin() * b.sin() + 0.07 * (2.0 * b).cos();
+    drops.sheet(30, 18, |u, w| {
+        let (a, b) = (-u * TAU, w * PI);
+        let way = v(a.cos() * b.sin(), -b.cos(), a.sin() * b.sin());
+        let neck = 0.75 * (((-way.y - 0.55) / 0.45).max(0.0)).powi(2);
+        let at = way * (0.066 * (blob(a, b) + neck)) + Vec3::Y * 0.105;
+        (at, [a, b])
+    });
+    for (at, size) in [
+        (v(0.085, 0.205, 0.02), 0.021),
+        (v(-0.05, 0.25, -0.03), 0.014),
+        (v(0.02, 0.275, 0.05), 0.009),
+    ] {
+        drops.egg(
+            v(size, size * 1.25, size),
+            at,
+            Quat::from_rotation_z(at.x * 9.0),
+        );
     }
     let drops = drops.spawn(scene, wet, "tea-drops", origin);
     let mut lump = Parts::new();
-    lump.block(Vec3::splat(0.03), 0.004, Vec3::ZERO, FLAT);
+    lump.block(Vec3::splat(0.034), 0.004, Vec3::ZERO, FLAT);
     let white = plain(0xf2ede0, 0.7, 0.0);
     let lump = lump.spawn(
         scene,
@@ -316,13 +299,32 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         Pose3::new(sugar(), on_east_wall()),
     );
     let mut splash = Parts::new();
-    for k in 0..22_u8 {
+    // A ring of tongues with drops at their ends, and a column in the middle.
+    for k in 0..15_u8 {
+        let a = f32::from(k) / 15.0 * TAU;
+        let long = 0.75 + 0.5 * (f32::from(k) * 0.618).fract();
+        let way = v(a.cos(), 0.0, a.sin() * 0.7);
+        let line = [
+            way * 0.17,
+            way * 0.23 + Vec3::Y * (0.17 * long),
+            way * (0.31 + 0.03 * long) + Vec3::Y * (0.33 * long),
+        ];
+        splash
+            .cone(line[0], line[1], 0.034, 0.02, 7)
+            .cone(line[1], line[2], 0.02, 0.006, 7)
+            .egg(Vec3::splat(0.017 * long), line[2] + way * 0.02, FLAT);
+    }
+    splash
+        .cone(Vec3::ZERO, Vec3::Y * 0.42, 0.07, 0.022, 12)
+        .egg(v(0.034, 0.05, 0.034), Vec3::Y * 0.47, FLAT)
+        .egg(Vec3::splat(0.022), v(0.01, 0.6, 0.0), FLAT);
+    for k in 0..34_u8 {
         let a = f32::from(k) * 2.4;
         let out = 0.35 + 0.65 * ((f32::from(k) * 0.618).fract());
         let high = 1.0 - 0.75 * out * out;
         let at = v(a.cos() * out * 0.42, high * 0.62, a.sin() * out * 0.34);
-        let size = 0.012 + 0.016 * (f32::from(k) * 0.37).fract();
-        splash.knob(v(size, size * 1.7, size), at, FLAT);
+        let size = 0.010 + 0.014 * (f32::from(k) * 0.37).fract();
+        splash.egg(v(size, size * 1.5, size), at, FLAT);
     }
     let clear = plain(0xdfeaf0, 0.08, 0.0);
     let splash = splash.spawn(scene, clear, "bath-splash", Pose3::new(BATH, FLAT));
@@ -347,7 +349,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
                     FLAT,
                 )
                 .rod(Vec3::ZERO, Vec3::NEG_Y * hang, 0.008, 8)
-                .knob(v(0.045, 0.06, 0.045), Vec3::NEG_Y * hang, FLAT);
+                .egg(v(0.045, 0.06, 0.045), Vec3::NEG_Y * hang, FLAT);
             let mut shade = Parts::new();
             for k in 0..5_u8 {
                 let a = f32::from(k) / 5.0 * TAU;
@@ -463,15 +465,20 @@ impl Gear {
         let k = t.rem_euclid(half) / half;
         let lift = smooth(k / 0.18) * (1.0 - smooth((k - 0.72) / 0.2));
         let tilt = smooth((k - 0.22) / 0.12) * (1.0 - smooth((k - 0.58) / 0.1));
-        let rest = v(0.0, 0.725, 0.24);
-        let over = v(side * 0.36, 1.02, 0.13);
+        let rest = v(0.0, 0.725, 0.29);
+        // The mouth of the spout comes over the middle of the cup.
+        let over = v(
+            side * (CUP.x + SPOUT.x * 0.73 + SPOUT.y * 0.68),
+            0.93,
+            CUP.z,
+        );
         let own = rest.lerp(over, lift);
         // Its spout is to its left.
         let turn = Quat::from_rotation_y(if side < 0.0 { PI } else { 0.0 } * lift)
             * Quat::from_rotation_z(0.75 * tilt);
         put(self.pot, TEA + wall * own, wall * turn, Vec3::ONE);
-        let spout = own + turn * v(-0.15, 0.125, 0.0);
-        let fall = (spout.y - 0.76).max(0.0);
+        let spout = own + turn * v(-SPOUT.x, SPOUT.y, 0.0);
+        let fall = (spout.y - CUP.y - 0.074).max(0.0);
         let pours = tilt > 0.85;
         let flows = if pours && scenes.sweet.is_some() {
             fall
@@ -492,16 +499,25 @@ impl Gear {
         } else {
             0.001
         };
-        let away = spout.lerp(v(side * 0.22, 1.24, 0.3), smooth(since * 1.2));
+        // It grows out of the spout, hangs there on its neck, and in the end lets go of it.
+        let off = smooth((since - 0.62) / 0.38);
+        let away = spout + v(side * 0.10, 0.34, 0.12) * off;
+        let beat = scenes.tea * 5.0;
+        let wobble = v(
+            1.0 + 0.13 * beat.sin(),
+            1.0 - 0.13 * beat.sin(),
+            1.0 + 0.10 * (beat * 0.8 + 1.0).sin(),
+        );
         put(
             self.drops,
             TEA + wall * away,
-            wall * Quat::from_rotation_y(since * 3.0) * Quat::from_rotation_z(since * 0.9 - 0.4),
-            Vec3::splat(size.max(0.001)),
+            wall * Quat::from_rotation_y(since * 2.0)
+                * Quat::from_rotation_z(0.25 * (beat * 0.5).sin()),
+            (wobble * size).max(Vec3::splat(0.001)),
         );
         // The lump hops into the cup on the left.
         let hop = scenes.sweet.map_or(0.0, |t| (t / 0.55).min(1.0));
-        let cup = TEA + wall * v(-0.2, 0.76, 0.13);
+        let cup = TEA + wall * (CUP * v(-1.0, 1.0, 1.0) + Vec3::Y * 0.06);
         let lies = sugar();
         let arc = wall * Vec3::Y * (0.6 * hop * (1.0 - hop));
         let whole = if hop < 1.0 { 1.0 } else { 0.001 };
@@ -513,13 +529,14 @@ impl Gear {
         );
         // A splash falls the way the bath does: up.
         let (at, t) = hotel.splash;
-        let wide = (t / 0.55).min(1.0);
-        let high = (wide * PI).sin();
+        let wide = (t / SPLASH).min(1.0);
+        // Up at once, and slowly back.
+        let high = (wide.powf(0.6) * PI).sin();
         put(
             self.splash,
             at,
             Quat::from_rotation_x(PI),
-            Vec3::new(0.3 + 0.9 * wide, high, 0.3 + 0.9 * wide).max(Vec3::splat(0.001)),
+            Vec3::new(0.55 + 0.85 * wide, 1.35 * high, 0.55 + 0.85 * wide).max(Vec3::splat(0.001)),
         );
         let film = hotel.year == Year::Film;
         scene.set_visible(self.splash, film && wide < 1.0);

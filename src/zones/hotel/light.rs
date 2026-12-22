@@ -42,21 +42,22 @@ const LAMP: Beam = Beam {
     from: Vec3::new(4.2, 19.5, 5.0),
     to: Vec3::new(-1.6, 5.0, -5.4),
     colour: 0xffffff,
-    power: 2500.0,
+    power: 3400.0,
     half: 0.42,
 };
-/// How bright the lamp of a room is: no two are alike.
+/// How bright the lamp of a room is: no two are alike, all are well under the lamp over the roof,
+/// and the one behind the piano, on the pale fan of the bandstand, is the brightest.
 const fn lamp(cell: Cell) -> f32 {
     match cell {
-        Cell::Bar => 7.0,
-        Cell::Safe => 2.2,
-        Cell::Desk => 5.5,
-        Cell::Study => 3.2,
-        Cell::Band => 4.2,
-        Cell::Parlour => 6.0,
-        Cell::Bed => 3.8,
-        Cell::Ball => 4.2,
-        Cell::Loft => 3.0,
+        Cell::Bar => 3.4,
+        Cell::Safe => 2.0,
+        Cell::Desk => 2.8,
+        Cell::Study => 1.9,
+        Cell::Band => 5.6,
+        Cell::Parlour => 2.7,
+        Cell::Bed => 2.4,
+        Cell::Ball => 2.5,
+        Cell::Loft => 2.6,
     }
 }
 
@@ -122,7 +123,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
-    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0035);
+    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0045);
 }
 
 /// What polished things reflect where there is nothing better: a dark hall, a bright roof light and
@@ -180,7 +181,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let lamps = [
         (KEY, beam.power),
         (RIM, hotel.beam),
-        (LOBBY, if film { 85.0 } else { 0.0 }),
+        (LOBBY, if film { 60.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {
         if let Some(light) = scene.spot_lights_mut().get_mut(index) {

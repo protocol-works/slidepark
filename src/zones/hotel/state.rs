@@ -66,7 +66,7 @@ const KEEP: f32 = 7.0;
 /// How long that throw takes.
 const TOSS: f32 = 1.7;
 /// How far the safe stays down in its mattresses with a piano on it.
-const SINKS: f32 = 0.075;
+pub const SINKS: f32 = 0.075;
 /// Seconds a door takes, and how long after the last lever the rope lets go.
 const DOOR: f32 = 1.4;
 const SLIPS: f32 = DOOR + 0.5;

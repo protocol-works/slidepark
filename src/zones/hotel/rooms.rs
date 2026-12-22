@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use super::furniture::{bottle, ivy, lamp, litter, picture, sconce};
 use super::kit::{Kind, Set, Skin, When, hash, room, step};
-use super::plan::{BACK, BELL, Cell, FLOORS, FRONT, GALLERY, HOLE_BACK, SOUTH};
+use super::plan::{BACK, BELL, Cell, FLOORS, FRONT, GALLERY, HOLE_BACK};
 use super::shell::hole;
 use super::slab::Slab;
 use crate::interact::kit::Parts;
@@ -336,7 +336,7 @@ fn ruin(set: &mut Set) {
         .into_iter()
         .enumerate()
         {
-            super::palm::crown(p, v(x, 0.02, z), 11, long, 600 + k as u32 * 20, Vec3::ZERO);
+            super::palm::crown(p, v(x, 0.02, z), 11, long, 600 + k as u32 * 20);
         }
     });
     place.of(Skin::Boards, |p| {
@@ -406,10 +406,10 @@ pub fn signs(scene: &mut Scene, material: StandardMaterial) -> NodeId {
     );
     let hook = super::plan::HOOK;
     card(
-        v(hook.x, hook.y + 0.62, SOUTH - 0.045),
+        v(hook.x, hook.y + 0.76, hook.z - 0.27 + 0.021),
         Vec2::new(0.4, 0.2),
         [0.75, 0.25, 1.0, 0.375],
-        Vec3::NEG_X,
+        Vec3::X,
     );
     card(
         v(-4.9, 10.8, z),

@@ -336,66 +336,14 @@ pub(super) fn gallery(set: &mut Set) {
         let foot = Vec3::new(x, 0.0, EDGE + 0.42);
         set.solid.push(Collider::cylinder(foot, 0.3, 4.65));
     }
+    super::rail::balustrade(set, When::Both, -WIDE, GAP.0);
+    super::rail::broken(set);
     for (a, b) in [(-WIDE, GAP.0), (GAP.1, WIDE)] {
-        balustrade(set, When::Both, a, b);
         set.solid.push(Collider::aabb(
             Vec3::new(a, GALLERY, EDGE - 0.07),
             Vec3::new(b, RAIL + 0.03, EDGE + 0.13),
         ));
     }
-}
-
-/// A length of balustrade along the edge of the gallery.
-pub fn balustrade(set: &mut Set, when: When, a: f32, b: f32) {
-    let z = EDGE + 0.03;
-    let world = Mat4::from_translation(Vec3::new(0.0, GALLERY, z));
-    let mut place = set.at(world, Kind::Prop, when);
-    let middle = (a + b) * 0.5;
-    place.of(Skin::Marble, |parts| {
-        parts.slab(
-            Vec3::new(b - a, 0.1, 0.2),
-            0.02,
-            Vec3::new(middle, 0.05, 0.0),
-            Quat::IDENTITY,
-        );
-        let count = ((b - a) / 0.27).round().max(1.0);
-        for k in 0..count as u32 {
-            let x = a + (k as f32 + 0.5) * (b - a) / count;
-            parts.turned(
-                &[
-                    (0.055, 0.1),
-                    (0.055, 0.15),
-                    (0.036, 0.18),
-                    (0.05, 0.26),
-                    (0.066, 0.38),
-                    (0.055, 0.5),
-                    (0.03, 0.66),
-                    (0.04, 0.72),
-                    (0.032, 0.76),
-                    (0.055, 0.82),
-                    (0.055, 0.88),
-                ],
-                12,
-                Vec3::new(x, 0.0, 0.0),
-                Quat::IDENTITY,
-            );
-        }
-    });
-    place.of(Skin::Wood, |parts| {
-        parts
-            .slab(
-                Vec3::new(b - a, 0.09, 0.17),
-                0.04,
-                Vec3::new(middle, 0.94, 0.0),
-                Quat::IDENTITY,
-            )
-            .slab(
-                Vec3::new(b - a, 0.03, 0.11),
-                0.01,
-                Vec3::new(middle, 0.885, 0.0),
-                Quat::IDENTITY,
-            );
-    });
 }
 
 /// The ceiling and the skylight in it.
