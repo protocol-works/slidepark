@@ -84,9 +84,9 @@ impl Paint {
         let figures = ctx.texture(scene, "counter.jpg", TexKind::Color)?;
         let worn = (
             ctx.assets
-                .texture("hall/trough_albedo.jpg", TexKind::Color)?,
+                .pixels("hall/trough_albedo.jpg", TexKind::Color)?,
             ctx.assets
-                .texture("hall/casing_albedo.jpg", TexKind::Color)?,
+                .pixels("hall/casing_albedo.jpg", TexKind::Color)?,
         );
         let skins = skins::all(scene, (&worn.0, &worn.1), &FADED);
         let pink = scene.add_texture(skins::tenth(&worn.0, 0xd9868f));
@@ -211,7 +211,7 @@ impl Fresh {
         let gloss = ctx.texture(scene, "troughthen_albedo.jpg", TexKind::Color)?;
         let tiles = ctx
             .assets
-            .texture("hall/ceilingthen_albedo.jpg", TexKind::Color)?;
+            .pixels("hall/ceilingthen_albedo.jpg", TexKind::Color)?;
         let ceiling = scene.add_texture(bars::new(&tiles));
         let brushed = ctx
             .assets

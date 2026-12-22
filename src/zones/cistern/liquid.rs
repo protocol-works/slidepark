@@ -228,6 +228,13 @@ impl Film {
     }
 }
 
+/// One picture of a film. All of them stay in memory, so without the room they grew into.
+fn picture(mut mesh: MeshData) -> Geometry {
+    mesh.vertices.shrink_to_fit();
+    mesh.indices.shrink_to_fit();
+    Geometry::custom(mesh)
+}
+
 /// Wrinkles a second that pass a point, as the shader has it.
 const PASS: f32 = 30.0;
 
@@ -310,5 +317,21 @@ fn drop(mesh: &mut MeshData, c: Vec3, radius: f32, way: Vec3, long: f32) {
             at(RINGS.len() as u16 - 1, k + 1),
             at(RINGS.len() as u16 - 1, k),
         ]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pictures_of_a_film_have_no_spare_room() {
+        for frame in crown::film().iter().chain(spatter::film().iter()) {
+            let Geometry::Custom(mesh) = frame else {
+                panic!("a picture is a custom mesh");
+            };
+            assert_eq!(mesh.vertices.capacity(), mesh.vertices.len());
+            assert_eq!(mesh.indices.capacity(), mesh.indices.len());
+        }
     }
 }

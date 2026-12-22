@@ -135,7 +135,7 @@ impl Paints {
             glass.with_opacity(0.16),
         ];
         let matting = {
-            let raffia = (ctx.assets).texture("miniature/matting.jpg", TexKind::Data)?;
+            let raffia = (ctx.assets).pixels("miniature/matting.jpg", TexKind::Data)?;
             let relief = (ctx.assets).normal_from_height("miniature/matting_height.jpg", 2.2)?;
             Texture2D::pack_detail_map(&raffia, &relief).map(|map| {
                 scene.add_texture(

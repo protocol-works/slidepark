@@ -102,6 +102,53 @@ fn build_sweep_segments(
     (segments, tube_aabb)
 }
 
+/// The triangles of `mesh`, placed by `world`, that could be struck by a ray along `segments`,
+/// as a mesh of their own. Every ray stays inside the box of its segment, so a triangle outside
+/// all the boxes can be left out without changing what is struck, or where. The rays are cast at
+/// this small mesh and it is thrown away: cast at the whole mesh, the engine would keep a search
+/// tree with it that is several times its size, and the park would carry one for every wall.
+fn near(mesh: &MeshData, world: Mat4, segments: &[SweepSegment], tube: &Aabb) -> MeshData {
+    let placed: Vec<Vec3> = (mesh.vertices.iter())
+        .map(|v| world.transform_point3(Vec3::from(v.pos)))
+        .collect();
+    let mut near = MeshData::default();
+    // Where each vertex of `mesh` went, once a triangle has needed it.
+    let mut moved: Vec<Option<u16>> = vec![None; mesh.vertices.len()];
+    for tri in mesh.indices.as_chunks::<3>().0 {
+        let corner = |k: usize| placed.get(usize::from(tri[k])).copied();
+        let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else {
+            continue;
+        };
+        let aabb = Aabb {
+            min: a.min(b).min(c),
+            max: a.max(b).max(c),
+        };
+        if !aabb_overlaps(&aabb, tube) || !segments.iter().any(|s| aabb_overlaps(&aabb, &s.aabb)) {
+            continue;
+        }
+        for &index in tri {
+            let from = usize::from(index);
+            let to = *moved[from].get_or_insert_with(|| {
+                near.vertices.push(mesh.vertices[from]);
+                // No more vertices than `mesh` has, which 16 bits count.
+                (near.vertices.len() - 1) as u16
+            });
+            near.indices.push(to);
+        }
+    }
+    near
+}
+
+/// `geometry` without the search tree a ray cast at it would leave behind.
+fn throwaway(geometry: &Geometry) -> Geometry {
+    match geometry {
+        Geometry::Custom(mesh) => {
+            Geometry::custom(MeshData::new(mesh.vertices.clone(), mesh.indices.clone()))
+        }
+        shape => shape.clone(),
+    }
+}
+
 struct GeometryRayTarget<'a> {
     geometry: &'a Geometry,
     local_aabb: Option<&'a Aabb>,
@@ -205,6 +252,7 @@ impl<'a> GeometryRayTarget<'a> {
 
 fn raycast_instanced(
     mesh: &InstancedMesh,
+    geometry: &Geometry,
     geom_aabb: Option<&Aabb>,
     inv_world: Mat4,
     ray: &Ray,
@@ -223,7 +271,6 @@ fn raycast_instanced(
     };
     let local_max_t = max_t * dir_len;
     let double_sided = mesh.material.double_sided;
-    let geometry = mesh.geometry();
     let matrices = mesh.matrices();
     let (_, hit_t) =
         mesh.spatial_index()
@@ -305,9 +352,16 @@ fn crossings(
             continue;
         }
         let world = scene.world_matrix(entry.node);
-        let local_aabb = entry.geometry.local_aabb();
+        let geometry = match &entry.geometry {
+            Geometry::Custom(mesh) => Geometry::custom(near(mesh, world, &segments, &tube_aabb)),
+            shape => shape.clone(),
+        };
+        if geometry.is_empty() {
+            continue;
+        }
+        let local_aabb = geometry.local_aabb();
         let target = GeometryRayTarget::new(
-            &entry.geometry,
+            &geometry,
             local_aabb.as_ref(),
             world,
             entry.material.double_sided,
@@ -334,9 +388,17 @@ fn crossings(
             continue;
         }
         let inv_world = world.inverse();
-        let geom_aabb = entry.mesh.geometry().local_aabb();
+        let geometry = throwaway(entry.mesh.geometry());
+        let geom_aabb = geometry.local_aabb();
         if let Some((at, far)) = sweep_candidate(&segments, &world_aabb, |ray, max_t| {
-            raycast_instanced(&entry.mesh, geom_aabb.as_ref(), inv_world, ray, max_t)
+            raycast_instanced(
+                &entry.mesh,
+                &geometry,
+                geom_aabb.as_ref(),
+                inv_world,
+                ray,
+                max_t,
+            )
         }) {
             found.push((entry.node, at, far));
         }

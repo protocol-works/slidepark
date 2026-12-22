@@ -121,7 +121,7 @@ pub(in super::super) fn film(rise: f32) -> Arc<[Geometry]> {
                 ((0.6 + 2.0 * G * p.y.max(0.0)).sqrt() - 0.77) / G
             });
             drops(&mut mesh, &ropes, now, rise);
-            Geometry::custom(mesh)
+            picture(mesh)
         })
         .collect()
 }

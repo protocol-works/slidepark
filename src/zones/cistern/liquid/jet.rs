@@ -97,7 +97,7 @@ impl Jet {
                 let mut mesh = tank.skin();
                 wrinkle(&mut mesh, |p| self.age(p.y));
                 self.drops(&mut mesh, now);
-                Geometry::custom(mesh)
+                picture(mesh)
             })
             .collect()
     }
@@ -261,7 +261,7 @@ impl Jet {
                     let long = streak(fast.length(), r);
                     drop(&mut mesh, p, r, fast.normalize_or(Vec3::Y), long);
                 }
-                Geometry::custom(mesh)
+                picture(mesh)
             })
             .collect()
     }

@@ -44,7 +44,7 @@ pub(super) fn skins(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Sk
     // The brick under it keeps its relief and its grain.
     let colour = ctx
         .assets
-        .texture("cistern/brick_albedo.jpg", TexKind::Color)?;
+        .pixels("cistern/brick_albedo.jpg", TexKind::Color)?;
     let relief = ctx
         .assets
         .normal_from_height("cistern/brick_height.jpg", 2.5)?;
