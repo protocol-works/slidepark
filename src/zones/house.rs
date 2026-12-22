@@ -16,8 +16,10 @@ mod corn;
 mod drain;
 mod dress;
 mod forest;
+mod lights;
 mod premiere;
 mod props;
+mod reel;
 mod relay;
 mod rig;
 mod roll;
@@ -153,7 +155,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             .with_angles(0.35, 0.7),
     );
     let spot = roll::lamp(&mut zone.scene);
-    let glows = dress::glows(&mut zone.scene);
+    let glows = lights::hang(&mut zone.scene);
     let house = Shared::new(House::default());
     // The nodes are made with the puzzle, once the light is baked; the hook that moves them is
     // made here and finds them then.
@@ -164,8 +166,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         if let Some(projector) = &mut projector {
             projector(scene, t);
         }
-        dress::light(scene, played.borrow().year);
-        dress::glow(scene, glows, &played.borrow());
         if let Some(lamp) = scene.spot_lights_mut().get_mut(lamp) {
             lamp.intensity = played.borrow().hoist_light();
         }
@@ -175,7 +175,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         }
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
-        let (gameplay, cast) = furnish(scene, &stuff, &looks, &house);
+        let (gameplay, cast) = furnish(scene, &stuff, &looks, &house, glows);
         show.replace(Some(cast));
         gameplay
     }));
@@ -235,7 +235,8 @@ struct Looks {
 /// Everything that moves.
 struct Cast {
     meadow: forest::Meadow,
-    reel: dress::Reel,
+    reel: reel::Reel,
+    lights: lights::Lights,
     rig: rig::Rig,
     corn: NodeId,
     props: props::Props,
@@ -250,7 +251,8 @@ impl Cast {
         house.corn.draw(scene, self.corn);
         self.props.draw(scene, house);
         self.drops.draw(scene, &house.drain);
-        (self.reel).draw(scene, house.time, house.loaded, house.still());
+        (self.reel).draw(scene, house.time, house.loaded, house.showing());
+        self.lights.draw(scene, house);
         self.meadow.draw(scene, house.time, |at| house.bloom(at));
         self.guests.draw(scene, |who| {
             house
@@ -271,6 +273,7 @@ fn furnish(
     stuff: &Stuff,
     looks: &Looks,
     house: &Shared<House>,
+    glows: (usize, usize),
 ) -> (Gameplay, Cast) {
     // Once the light is baked they may throw a shadow again.
     let ruins = cinema::RUIN
@@ -290,7 +293,7 @@ fn furnish(
     let show = premiere::Show::build(scene, stuff, &looks.forest, seats[2]);
     set.extend(seats);
     set.extend(&meadow.nodes);
-    let reel = dress::Reel::build(scene, looks.film.0, looks.film.1);
+    let reel = reel::Reel::build(scene, looks.film.0, looks.film.1);
     set.push(reel.node);
     let corn = corn::build(scene, stuff);
     let cart = cart::build(scene, stuff, &looks.cart);
@@ -334,7 +337,7 @@ fn furnish(
         scene,
         stuff,
         [0xc4341f, 0xd8a530],
-        Pose3::new(Vec3::new(-0.6, 0.2, -4.9), Quat::from_rotation_y(0.3)),
+        Pose3::new(state::BALL_LIES, Quat::from_rotation_y(0.3)),
     );
     let drops = drain::Drops::build(scene, &ball.parts);
     let [reel_item, programme, doorlet] = made.items;
@@ -435,11 +438,13 @@ fn furnish(
         film: Some(film_set),
         puzzle: PuzzleDef {
             steps: vec![
-                StepDef::new("The way out is behind the fire shutter.")
-                    .plainly("The bags on the rope weigh nothing. Colour gives them their weight.")
+                StepDef::new("Everything here is grey. Today isn't.")
+                    .plainly("Nothing here has a colour. Something in today's house has. Bring it.")
+                    .within(state::SLOW)
                     .with_toast("They weigh something now"),
                 StepDef::new("There is a door behind the shutter, but only a painted one.")
-                    .plainly("Today gives a thing its colour back. The painted door wants some.")
+                    .plainly("Give colour to the painted door. Today gives the ball its own back.")
+                    .within(state::SLOW)
                     .after(
                         1 << state::STEP_SHUTTER,
                         "The shutter falls as soon as you go",
@@ -447,12 +452,12 @@ fn furnish(
                     .with_toast("It was a door all along"),
                 StepDef::new("The reel you brought belongs up in the booth.")
                     .plainly("There is a hoist at the back of the house, in 1936. Put the reel on it.")
-                    .with_toast("There is more of the picture now"),
+                    .with_toast("The Pier. That is your ball up there"),
                 StepDef::new("There is a door, but only in the film.")
-                    .plainly("The door on the programme looks just like the one on the screen. Swap them, and hang it on the wall."),
+                    .plainly("The door on the programme looks just like the one on the screen. Hold it up to that, and hang what you get on the wall."),
                 StepDef::new("Another reel for the booth.")
                     .plainly("The hoist at the back takes it up. Throw it to them: they pass things along.")
-                    .with_toast("There is more of the picture now"),
+                    .with_toast("The Hotel. The piano is on its way down"),
                 StepDef::new("There is an audience in front of the door.")
                     .plainly("They pass things along. Throw them something with colour in it."),
                 StepDef::new("The last reel. The whole house is waiting for it.")
@@ -473,6 +478,7 @@ fn furnish(
         Cast {
             meadow,
             reel,
+            lights: lights::Lights::find(scene, glows),
             rig,
             corn,
             props: made.props,

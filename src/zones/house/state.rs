@@ -3,20 +3,22 @@
 //! on, the popcorn, and the guests. What later visits add is in `visits.rs`, and who comes to
 //! them in `cast.rs`.
 
+mod receive;
+
 use relic::prelude::*;
 
 use super::cast::{self, GUESTS, NEAREST, READER};
 use super::corn::{self, Corn};
 use super::drain::Drain;
-use super::dress;
 use super::premiere::{self, Gala, Night};
 use super::props::HOOK;
+use super::reel::{self, Showing};
 use super::relay::Hands;
 use super::rig::{BAGS, DOOR};
 use super::toy::Peep;
 use super::visits::{Feed, Hang, Leaflet, Pass, TRAY};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
-use crate::zones::guests::{Act, Manner};
+use crate::zones::guests::Manner;
 
 /// Indices of the things, the spots and the puzzle's steps.
 pub const BALL: usize = 0;
@@ -55,14 +57,72 @@ const PULL: (f32, f32) = (2.6, 5.2);
 /// The middle of the screen, and the scenes that stay on it: a door in the desert, and what is left
 /// of that once somebody has taken the door.
 const SCREEN: Vec3 = Vec3::new(0.0, 3.4, -10.2);
-const SCENE_DOOR: u8 = dress::STILLS;
-const SCENE_GONE: u8 = dress::STILLS + 1;
+const SCENE_DOOR: u8 = reel::STILLS;
+const SCENE_GONE: u8 = reel::STILLS + 1;
+/// How far up the lamps of the house stay while a new reel is on, and the seconds that takes them.
+const DIMMED: (f32, f32) = (0.1, 1.6);
 /// How far the colour of a reel reaches, for these are the ones in colour: as it is, over the hats
 /// of a few, and in a full house.
 const REEL_GLOW: (f32, f32, f32) = (1.3, 1.9, 2.7);
+/// The same of the ball while it hangs over the pier on the screen, and of the patch on the floor
+/// where it lies today and the player has yet to find it, with how much that breathes.
+const BALL_GLOW: f32 = 0.72;
+const BALL_PATCH: (f32, f32) = (1.15, 0.13);
+/// Where it lies.
+pub const BALL_LIES: Vec3 = Vec3::new(-1.75, 1.3, -6.75);
+/// Seconds after which whoever is slow on the first visit is told more plainly.
+pub const SLOW: u16 = 45;
+/// What is said to whoever has yet to find out where colour comes from, and what it is for: before
+/// they have looked at 1936, back from there with empty hands, with something in them, and there again.
+const BEFORE: &str = "Nobody is here today. In 1936 they were.";
+const EMPTY: &str = "Things still have their colour here. Take one along.";
+const ALONG: &str = "What you hold comes along to 1936.";
+const SHUTTER: &str = "The way out is behind the fire shutter.";
+const WEIGHT: &str = "The bags on the shutter's rope weigh nothing. Give colour to them.";
+/// What there is to be said about the way out, each time.
+const OPEN: [&str; 3] = [
+    "The door is open. Mind the paint.",
+    "It opens here as well. Out of the film you go.",
+    "They have made way for you. The door is open.",
+];
 /// Seconds without progress until a guest points, and the time between two tips of a hat.
 const PATIENCE: f32 = 60.0;
 const POLITE: f32 = 7.0;
+
+/// What the player knows of where colour comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lesson {
+    /// Nothing: they have not even looked at 1936.
+    New,
+    /// That there is none in 1936.
+    Grey,
+    /// That it comes along with what they hold; seconds since then.
+    Learnt(f32),
+}
+
+impl Lesson {
+    fn step(&mut self, dt: f32, facts: &Facts<'_>) {
+        *self = match *self {
+            Self::Learnt(t) => Self::Learnt(t + dt),
+            _ if facts.holds(BALL) => Self::Learnt(0.0),
+            Self::New if facts.year == Year::Film => Self::Grey,
+            same => same,
+        };
+    }
+
+    /// What there is to be said until the shutter is up: in 1936 or not, with a colour in the hand
+    /// or not. Nothing more than the first step of the puzzle says itself while that is news.
+    fn says(self, film: bool, holds: bool) -> Option<&'static str> {
+        match self {
+            _ if !film && holds => Some(ALONG),
+            Self::New if !film => Some(BEFORE),
+            _ if !film => Some(EMPTY),
+            Self::Learnt(t) if t > f32::from(SLOW) => Some(WEIGHT),
+            Self::Learnt(_) => Some(SHUTTER),
+            _ => None,
+        }
+    }
+}
 
 /// The state of the room.
 #[derive(Clone, Debug)]
@@ -98,6 +158,10 @@ pub struct House {
     /// Reels that are up in the booth, and whether the door is gone from the screen.
     pub loaded: u8,
     swapped: bool,
+    /// Seconds since the last of them was put on.
+    fed: f32,
+    /// How much the player knows by now of where colour comes from.
+    lesson: Lesson,
     /// Whether the way out has been found on this visit.
     found: bool,
     /// Everybody who is ever going to come.
@@ -134,6 +198,8 @@ impl Default for House {
             gala: Gala::default(),
             loaded: 0,
             swapped: false,
+            fed: reel::PREMIERE,
+            lesson: Lesson::New,
             found: false,
             guests: cast::everybody(),
             manners: 2.0,
@@ -183,19 +249,48 @@ impl House {
         }
     }
 
-    /// Where the booth's lamp has found the reel that runs away.
+    /// Whether the player has yet to find out that colour comes from today.
+    fn is_teaching(&self) -> bool {
+        self.reels == 0 && !matches!(self.lesson, Lesson::Learnt(_))
+    }
+
+    /// Where the booth's lamp has found something: the reel that runs away, or, in both years, the
+    /// place where the ball lies in one of them.
     pub fn followed(&self) -> Option<Vec3> {
+        if self.is_teaching() {
+            return Some(BALL_LIES - Vec3::Y * 0.1);
+        }
         let runs = self.reels == 1 && matches!(self.feed, Feed::Rolls(_) | Feed::Loose);
         self.runaway.filter(|_| runs)
     }
 
-    /// The scene that stays on the screen, if one does.
-    pub fn still(&self) -> Option<u8> {
-        if self.gala.night.runs() {
-            return Some(premiere::LAST_SCENE);
+    /// What is on the screen: whatever is new first, then the scene that stays, if one does.
+    pub fn showing(&self) -> Showing {
+        if let Some(last) = self.gala.night.picture() {
+            return last;
         }
         let waits = self.reels == 1 && self.loaded == 1 && self.hang == Hang::Bare;
-        waits.then_some(if self.swapped { SCENE_GONE } else { SCENE_DOOR })
+        if waits && !self.is_new() {
+            return Showing::Still(if self.swapped { SCENE_GONE } else { SCENE_DOOR });
+        }
+        Showing::premiere(self.fed, self.loaded)
+    }
+
+    /// Whether the scenes are on that nobody has seen since 1936.
+    fn is_new(&self) -> bool {
+        self.loaded > 0 && self.fed < reel::PREMIERE
+    }
+
+    /// How far up the lamps of the house are, `0.0..=1.0`: they go down for what is new.
+    pub fn lamps(&self) -> f32 {
+        let (low, takes) = DIMMED;
+        let into = self.fed.min(reel::PREMIERE - self.fed) / takes;
+        let down = if self.is_new() {
+            into.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (1.0 + (low - 1.0) * down * down * (3.0 - 2.0 * down)).min(self.gala.lamps())
     }
 
     /// Whether guest `index` has come by now.
@@ -231,6 +326,12 @@ impl House {
             _ => Pass::Nobody,
         };
         self.gala.arrive(reels > 2, is_done(STEP_LAST));
+        self.fed = reel::PREMIERE;
+        self.lesson = if done == 0 {
+            Lesson::New
+        } else {
+            Lesson::Learnt(0.0)
+        };
         self.found = self.is_found(done);
         self.door = f32::from(u8::from(self.found));
         self.rattle = 0.0;
@@ -245,33 +346,6 @@ impl House {
             _ => return false,
         };
         done & all == all
-    }
-
-    /// What everybody looks at: what matters next.
-    fn matter(&self, facts: &Facts<'_>) -> Vec3 {
-        let place = |index: usize| facts.items.get(index).map(|item| item.pose.position);
-        let ball = place(BALL);
-        if self.found {
-            return DOOR;
-        }
-        if self.wants_reel() {
-            return (place(REEL).filter(|_| !facts.holds(REEL))).unwrap_or(TRAY);
-        }
-        if self.reels == 1 && self.loaded == 1 {
-            return if facts.holds(DOORLET) { HOOK } else { SCREEN };
-        }
-        if self.reels == 2 {
-            let ball = ball.unwrap_or(DOOR);
-            return (self.pass.overhead(self.time, ball))
-                .map_or(DOOR, |over| if facts.holds(BALL) { ball } else { over });
-        }
-        if facts.is_done(STEP_SHUTTER) {
-            DOOR
-        } else if let Some(ball) = ball.filter(|_| facts.warm(SPOT_BAGS)) {
-            ball
-        } else {
-            BAGS
-        }
     }
 
     /// Moves the shutter on the rope of the bags.
@@ -297,79 +371,6 @@ impl House {
             self.speed = 0.0;
         }
     }
-
-    fn receive(&mut self, dt: f32, facts: &Facts<'_>) {
-        let matter = self.matter(facts);
-        let (reels, time, pass, shown) = (self.reels, self.time, self.pass, self.leaflet);
-        self.manners -= dt;
-        let ball = facts.items.get(BALL).map(|ball| ball.pose.position);
-        // Whoever is nearest to somebody with a grey ball, and in front of them if they can be.
-        let drained = facts
-            .feet
-            .filter(|_| facts.holds(BALL) && !facts.coloured(BALL));
-        let asks_for_goggles = drained.and_then(|feet| {
-            let far = |guest: &Manner| {
-                let way = (guest.head() - facts.eye).with_y(0.0);
-                let seen = facts.look.dot(way.normalize_or(Vec3::Z));
-                guest.head().distance(feet) + 2.5 * (0.6 - seen).max(0.0)
-            };
-            (self.guests.iter().enumerate())
-                .filter(|(index, _)| cast::since(*index) <= reels)
-                .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))
-                .map(|(index, _)| index)
-        });
-        let brings = facts.feet.filter(|_| facts.holds(REEL));
-        let over = pass.overhead(time, ball.unwrap_or(DOOR));
-        for (index, guest) in self.guests.iter_mut().enumerate() {
-            if cast::since(index) > reels {
-                continue;
-            }
-            if cast::on_their_feet(index) {
-                let (at, yaw) = cast::stands(index, reels, pass.parted());
-                guest.stand_at(at, yaw);
-            }
-            if reels > 2 && self.gala.night.runs() {
-                premiere::attend(guest, self.gala.night, matter, facts.eye, self.gala.climbed);
-                guest.step(dt);
-                continue;
-            }
-            guest.watch(Some(matter));
-            // Whoever is under it has a hand up.
-            let reached = over.filter(|over| {
-                let apart = (*over - guest.head()).with_y(0.0).length();
-                cast::on_their_feet(index) && apart < 0.85
-            });
-            let near = ball.is_some_and(|at| at.distance(guest.head()) < 1.7);
-            let greets = near && facts.coloured(BALL);
-            let reaches = (self.feed.handed()).and_then(|relay| relay.reaches(index, guest));
-            let asked = premiere::asks(guest, brings, reaches);
-            if asks_for_goggles == Some(index) {
-                // The ball has lost its colour, and they know where there is more: they show it.
-                guest.watch(Some(facts.eye));
-                guest.act(Act::Peer);
-            } else if self.feed == Feed::Kept(index) {
-                guest.watch(Some(facts.eye));
-                guest.act(Act::Offer(facts.eye - Vec3::Y * 0.4));
-            } else if self.manners <= 0.0 && greets {
-                guest.tip();
-                self.manners = POLITE;
-            } else if index == READER && shown == Leaflet::Shown {
-                guest.act(Act::Point(SCREEN));
-            } else if asked != Act::Rest {
-                guest.act(asked);
-            } else if index == NEAREST && pass == Pass::Waiting && !facts.holds(REEL) {
-                // Empty gloves, held out to whoever has something to throw.
-                guest.act(Act::Offer(facts.feet.unwrap_or(BAGS)));
-            } else if let Some(over) = reached {
-                guest.act(Act::Point(over));
-            } else if facts.stuck > PATIENCE && index == 0 && reels != 2 {
-                guest.act(Act::Point(matter));
-            } else {
-                guest.act(Act::Rest);
-            }
-            guest.step(dt);
-        }
-    }
 }
 
 impl House {
@@ -391,11 +392,16 @@ impl House {
         };
         if self.feed.step(dt, facts, acts, &hands, self.reels) {
             self.loaded = self.reels;
+            self.fed = 0.0;
             self.gala.start();
             acts.step(self.reel_step());
+            acts.cue("lamps-down", SCREEN, 0.7);
+            if self.reels < 3 {
+                acts.cue("new-scenes", SCREEN, 0.8);
+            }
         }
         self.swapped = facts.swapped.get(SWAP_DOOR) == Some(&true);
-        let wanted = self.still().is_some();
+        let wanted = matches!(self.showing(), Showing::Still(_));
         let film = facts.year == Year::Film;
         if self.reels == 1 {
             self.peep.step(dt, facts, acts);
@@ -429,8 +435,12 @@ impl House {
         });
         acts.refuses = (!film && crowded && among).then_some("Somebody is standing where you are");
         acts.objective = match self.feed {
-            _ if self.found => Some("The door is open."),
+            _ if self.found => Some(OPEN[usize::from(self.reels.min(2))]),
             Feed::Rolls(_) => Some("It seems to know the way."),
+            _ if film && self.is_new() => Some("Nobody has seen this since 1936."),
+            _ if self.reels == 0 && !facts.is_done(STEP_SHUTTER) => self
+                .lesson
+                .says(film, facts.coloured(BALL) && facts.holds(BALL)),
             _ => None,
         };
     }
@@ -454,6 +464,8 @@ impl Machine for House {
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
+        self.fed += dt;
+        self.lesson.step(dt, facts);
         let there = facts.year == Year::Today && !facts.holds(REEL);
         self.runaway = (facts.items.get(REEL).filter(|_| there)).map(|reel| reel.pose.position);
         self.year = facts.year;
@@ -476,6 +488,14 @@ impl Machine for House {
         }
         if facts.year == Year::Film {
             acts.leaks.push(SLIDE);
+            if let (reel::BALL_SCENE, ..) = self.showing().scene(self.loaded) {
+                acts.leaks.push(Leak::new(reel::BALL_OVER_PIER, BALL_GLOW));
+            }
+            if self.is_teaching() {
+                // It comes and goes like something breathing.
+                let far = BALL_PATCH.0 + BALL_PATCH.1 * (self.time * 1.7).sin();
+                acts.leaks.push(Leak::new(BALL_LIES - Vec3::Y * 0.15, far));
+            }
             let reel = (facts.items.get(REEL)).filter(|_| self.reels > 0);
             let here = facts.tints.get(REEL).is_some_and(|t| t.year == Year::Film);
             if let Some(reel) = reel.filter(|_| here && !matches!(self.feed, Feed::Empty(_))) {
@@ -523,5 +543,38 @@ impl Machine for House {
         acts.way = Some(self.door > 0.7);
         acts.barrier(WAY_OUT, self.door > 0.7);
         acts.flag(FLAG_OPEN, self.door > 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_comes_with_empty_hands_is_led_to_the_colour_and_back() {
+        let mut lesson = Lesson::New;
+        assert_eq!(lesson.says(false, false), Some(BEFORE));
+        // In 1936 the puzzle's own first line speaks.
+        assert_eq!(lesson.says(true, false), None);
+        lesson = Lesson::Grey;
+        assert_eq!(lesson.says(true, false), None);
+        assert_eq!(lesson.says(false, false), Some(EMPTY));
+        lesson = Lesson::Learnt(0.0);
+        assert_eq!(lesson.says(false, true), Some(ALONG));
+        assert_eq!(lesson.says(true, true), Some(SHUTTER));
+        // Whoever has put it down again is sent back for it.
+        assert_eq!(lesson.says(false, false), Some(EMPTY));
+        lesson = Lesson::Learnt(60.0);
+        assert_eq!(lesson.says(true, true), Some(WEIGHT));
+    }
+
+    #[test]
+    fn the_booth_shows_where_the_ball_lies_until_it_has_been_held() {
+        let mut house = House::default();
+        assert!(house.followed().is_some());
+        house.lesson = Lesson::Learnt(0.0);
+        assert_eq!(house.followed(), None);
+        house.arrive(2, 0);
+        assert_eq!(house.followed(), None);
     }
 }

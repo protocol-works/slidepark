@@ -11,6 +11,7 @@ mod show;
 use relic::prelude::*;
 
 use super::cast;
+use super::reel::Showing;
 use super::relay::Relay;
 use super::state::{FLOWER, REEL};
 use crate::interact::film::{Acts, Facts, Leak};
@@ -24,9 +25,10 @@ pub use show::Show;
 pub const BALL_IN_FILM: Vec3 = Vec3::new(-1.12, 4.5, -10.25);
 /// That scene.
 pub const LAST_SCENE: u8 = 14;
-/// Seconds of a dark screen before it, how many rows a second the colour takes, and how deep a row
-/// is.
-const LATE: f32 = 1.5;
+/// Seconds of the last reel before its colour comes, those of each of its new scenes before that, how
+/// many rows a second the colour takes, and how deep a row is.
+const LATE: f32 = 8.6;
+const EACH: f32 = 2.5;
 const RATE: f32 = 2.2;
 const ROW: f32 = 0.98;
 /// How far it has to go, and the part of that which is in full colour.
@@ -47,6 +49,8 @@ const IRIS: [f32; 3] = [2.0, 3.3, 4.3];
 const BALL: f32 = 1.05;
 /// When the lights begin to go down, and when they are out.
 const LIGHTS: (f32, f32) = (3.4, 5.6);
+/// Seconds the lamps of the house take to go down, and to come up again.
+const DIMS: (f32, f32) = (3.2, 3.6);
 /// The furthest corner of the screen from the ball.
 const CORNER: f32 = 5.4;
 /// Middle of the screen and half its size.
@@ -79,6 +83,8 @@ pub struct Gala {
     pub house: Vec<Manner>,
     /// The flowers that come down at the player's feet.
     pub posy: Posy,
+    /// How far up the lamps of the house are, `0.0..=1.0`.
+    lit: f32,
     /// Seconds the player has looked down from the stage.
     bent: f32,
     /// Seconds the player has been up there since the house got on its feet: that is what the last
@@ -96,6 +102,7 @@ impl Default for Gala {
             night: Night::Ahead,
             house: others().enumerate().map(seated).collect(),
             posy: Posy::None,
+            lit: 1.0,
             bent: 0.0,
             climbed: 0.0,
         }
@@ -133,6 +140,13 @@ impl Night {
             Self::Runs(t) => t,
             _ => 1e3,
         }
+    }
+
+    /// Whether the lamps of the house are to be up: they go down for the last reel, and come up again
+    /// for whoever takes a bow.
+    fn is_lit(self) -> bool {
+        !matches!(self, Self::Runs(_) | Self::Closes(..))
+            && !matches!(self, Self::Stands(t) if t < 0.8)
     }
 
     /// How far the colour has come from the screen: from row to row, with a breath at each.
@@ -184,7 +198,17 @@ impl Night {
         }
     }
 
-    /// Whether the last scene is on.
+    /// What is on the screen once the last reel runs.
+    pub fn picture(self) -> Option<Showing> {
+        let last = Showing::Still(LAST_SCENE);
+        match self {
+            Self::Ahead | Self::Waits => None,
+            Self::Runs(t) => Some(Showing::fresh(t, 3, EACH).unwrap_or(last)),
+            _ => Some(last),
+        }
+    }
+
+    /// Whether the last reel is on.
     pub fn runs(self) -> bool {
         !matches!(self, Self::Ahead | Self::Waits)
     }
@@ -208,6 +232,16 @@ impl Gala {
         }
     }
 
+    /// How far up the lamps of the house are, `0.0..=1.0`.
+    pub fn lamps(&self) -> f32 {
+        smooth(self.lit)
+    }
+
+    /// How much of the light from the screen is that of a sunset.
+    pub fn colour(&self) -> f32 {
+        smooth(self.night.reach() / 6.0)
+    }
+
     /// Moves on by `dt`. Everybody without anything better to do looks at `matter`, and reaches for
     /// it if the `relay` brings it to them.
     pub fn step(
@@ -218,6 +252,13 @@ impl Gala {
         matter: Vec3,
         relay: Option<Relay>,
     ) {
+        let (down, up) = DIMS;
+        let by = if self.night.is_lit() {
+            dt / up
+        } else {
+            -dt / down
+        };
+        self.lit = (self.lit + by).clamp(0.0, 1.0);
         let there = facts.feet.is_some();
         let sees =
             |at: Vec3| there && facts.look.dot((at - facts.eye).normalize_or(Vec3::Z)) > 0.82;
@@ -273,6 +314,7 @@ impl Gala {
             }
         }
         acts.objective = match self.night {
+            Night::Runs(t) if t < LATE => Some("The last reel."),
             Night::Runs(_) => Some("It was in colour all along."),
             Night::Stands(t) if t < 16.0 => Some("They are clapping. The stage is yours."),
             Night::Stands(_) => Some("Take a bow: up on the stage, face them and look down."),
@@ -328,14 +370,14 @@ mod tests {
     fn the_colour_comes_to_every_row_and_never_goes_back() {
         let mut last = 0.0;
         for k in 0..2000 {
-            let night = Night::Runs(k as f32 * 0.01);
+            let night = Night::Runs(k as f32 * 0.015);
             assert!(night.reach() >= last);
             last = night.reach();
         }
         assert_eq!(last, ALL);
         for guest in &Gala::default().house {
             assert!(guest.head().distance(BALL_IN_FILM) < ALL * FULL);
-            assert!(Night::Runs(20.0).bloom(guest.head()) > 0.99);
+            assert!(Night::Runs(28.0).bloom(guest.head()) > 0.99);
             assert!(Night::Runs(0.0).bloom(guest.head()).abs() < 1e-3);
         }
     }

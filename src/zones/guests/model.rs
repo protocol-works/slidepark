@@ -1,13 +1,15 @@
 //! What there is to be seen of a guest.
 
+mod cloth;
 mod hats;
 mod tailor;
 
 use relic::prelude::*;
 
 use super::{Bearing, Manner, Posture};
-use crate::interact::kit::plain;
+use crate::interact::kit::{Parts, plain};
 use crate::interact::things::Stuff;
+pub(super) use cloth::Wardrobe;
 use tailor::{Cloths, Grain};
 
 /// What somebody has on their head, or would.
@@ -85,9 +87,6 @@ pub struct Figure {
     size: f32,
 }
 
-/// White cotton.
-const GLOVE: u32 = 0xe9e6dc;
-
 /// The shapes of somebody's body, for one bearing. Their origin is on the floor.
 pub(super) struct Shapes {
     /// Coat, trousers and the left arm.
@@ -162,13 +161,12 @@ impl Shapes {
     /// A hat and its band.
     pub fn hat(kind: Hat, detail: Detail) -> (Geometry, Geometry) {
         let (hat, band) = hats::hat_of(kind, detail);
-        (Geometry::custom(hat.mesh()), Geometry::custom(band.mesh()))
+        let mut felt = Parts::new();
+        cloth::FELT.cut(&mut felt, |felt| {
+            felt.add(&hat.mesh(), Mat4::IDENTITY);
+        });
+        (Geometry::custom(felt.mesh()), Geometry::custom(band.mesh()))
     }
-}
-
-/// White cotton gloves.
-pub(super) fn cotton(stuff: &Stuff) -> StandardMaterial {
-    stuff.matt(GLOVE).with_double_sided(true)
 }
 
 /// Polished shoes, and silk.
@@ -184,9 +182,9 @@ pub(super) fn ribbon() -> StandardMaterial {
 }
 
 /// A hat with nobody under it, and its band, about the middle of the brim.
-pub fn hat(scene: &mut Scene, stuff: &Stuff, kind: Hat, felt: u32) -> [NodeId; 2] {
+pub fn hat(scene: &mut Scene, _: &Stuff, kind: Hat, felt: u32) -> [NodeId; 2] {
     let (crown, band) = Shapes::hat(kind, Detail::Fine);
-    let felt = stuff.matt(felt).with_double_sided(true);
+    let felt = Wardrobe::open(scene).felt.with_color_hex(felt);
     [
         scene.add(Mesh::new(crown, felt).with_name("loose-hat")),
         scene.add(Mesh::new(band, ribbon()).with_name("loose-hat-band")),
@@ -202,20 +200,21 @@ impl Figure {
     /// The same in another style. A child also needs a [`Manner::sized`].
     pub fn styled(
         scene: &mut Scene,
-        stuff: &Stuff,
+        _: &Stuff,
         dress: Dress,
         style: Style,
         manner: &Manner,
     ) -> Self {
-        let cloth = stuff.matt(dress.coat).with_double_sided(true);
-        let felt = stuff.matt(dress.felt).with_double_sided(true);
+        let wardrobe = Wardrobe::open(scene);
+        let cloth = wardrobe.of(style).with_color_hex(dress.coat);
+        let felt = wardrobe.felt.with_color_hex(dress.felt);
         let mut put = |shape: Geometry, material: StandardMaterial, name: &str| {
             scene.add(Mesh::new(shape, material).with_name(name))
         };
         let shapes = Shapes::of(style, manner.bearing, Detail::Fine);
         let arm = Shapes::arm(style, Detail::Fine);
         let (hat, band) = Shapes::hat(dress.hat, Detail::Fine);
-        let white = cotton(stuff);
+        let white = wardrobe.cotton;
         let mut upper = vec![put(arm.upper, cloth, "guest-sleeve")];
         upper.extend(arm.long.map(|long| put(long, white, "guest-glove")));
         let mut fore = vec![put(arm.hand, white, "guest-glove")];
