@@ -81,8 +81,15 @@ pub(in crate::zones::guests::model) fn fore(
     });
 }
 
+/// A glove alone, at the end of an arm that hangs from the origin to `palm`.
+pub(in crate::zones::guests::model) fn hand(cotton: &mut Parts, palm: Vec3, side: f32) {
+    cloth::GLOVE.cut(cotton, |cotton| {
+        glove(cotton, Vec3::ZERO, palm, side, 6, (6, 9));
+    });
+}
+
 /// A tube of cloth from `a` to `b` with a few creases, round at its start.
-pub(super) fn sleeve(
+pub(in crate::zones::guests::model) fn sleeve(
     cloth: &mut Parts,
     piece: Piece,
     (a, b): (Vec3, Vec3),

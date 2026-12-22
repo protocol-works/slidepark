@@ -2,6 +2,7 @@
 
 mod cloth;
 mod hats;
+pub(super) mod summer;
 mod tailor;
 
 use relic::prelude::*;
