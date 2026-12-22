@@ -83,7 +83,7 @@ pub(super) const FELT: Piece = piece(Cut::Felt, (0.64, 2.7), (1.02, 0.5));
 /// Balls come with coordinates of `0.0..=1.0`: a shoulder or a knee, and a hand.
 pub(super) const KNOB: Piece = Piece {
     scale: 0.4,
-    ..piece(Cut::Knob, (3.14, 1.6), (0.42, 0.42))
+    ..piece(Cut::Knob, (3.15, 1.6), (0.42, 0.42))
 };
 pub(super) const GLOVE: Piece = Piece {
     scale: 0.3,
@@ -335,7 +335,7 @@ fn weave() -> Texture2D {
     let high = |i: f32, j: f32| {
         let (u, v) = (i.rem_euclid(n) / n * STRIPES, j.rem_euclid(n) / n);
         let (stripe, across) = (u.floor(), u.fract());
-        let leans = if stripe as u32 % 2 == 0 {
+        let leans = if (stripe as u32).is_multiple_of(2) {
             across
         } else {
             1.0 - across
