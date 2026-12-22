@@ -124,7 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past
   the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls.
 - The Miniature: a loft with the whole park as a model on its table, and the same park outside the
-  window, twenty times as big. What is done to the one happens to the other.
+  window, twenty times as big. What is done to the one happens to the other: a ball rolls a tree off the
+  tram's rails, the floorboards rise into the model's hill, the curtain leaves by the window and is
+  clouds, and a tap on the tiny loft's roof is a gloved finger on one's own. The way out is a projected
+  picture, which stands still until a reel no larger than a button is on the projector.
 - Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
   turns over, the park's hillside becoming a toy, and the beam of the projector back, with the reel
   just found playing in it.
@@ -176,8 +179,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gowns, and some of them are children.
 - The guests help: a reel thrown to them goes from glove to glove over their hats to the hoist, and on
   opening night the full house passes it back row by row. When the ball has given its colour away,
-  one can see the colour go, and somebody shows that one should take the goggles off. A flower thrown
-  at the player can be thrown back, and somebody catches it and bows.
+  one can see the colour go, and somebody mimes with both gloves that one should take the goggles off.
+  A bouquet thrown to the player can be thrown back, and somebody catches it and holds it to their heart.
+- An ovation at the picture house: two hundred guests clap at the chest or over their heads, wave their
+  hats, throw them up and catch them, the children jump, and a few only get up once somebody is on the
+  stage.
+- The first reel for the picture house does not wait: it rolls off the stage and up the aisle to the
+  hoist with the lamp of the booth on it, and turns round to see where one is.
+- The houses of 1988 and 1936 have plaster without a crack, coffers with their gilt, and waxed boards on
+  the stage. In 1936 somebody sits in a deck chair in the flooded greenhouse, with a drink on a tray
+  that floats.
 - The lens of the goggles lets itself be found: a glint runs along the vault of the greenhouse, waits
   to be looked at, falls, and the ring and the ducks ride its waves.
 - Puzzle props worth a closer look: a slate switchboard with a voltmeter that comes up to 560 volts

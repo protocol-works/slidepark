@@ -18,10 +18,10 @@ use crate::zone::yaw_forward;
 pub const REACH: f32 = 2.2;
 /// How far in front of the eye a carried item floats.
 const HOLD_DISTANCE: f32 = 0.98;
-/// Where it floats relative to the view centre: to the right and below, like a hand, which
-/// also keeps the reticle clear for aiming at the place the item goes.
-const HOLD_RIGHT: f32 = 0.36;
-const HOLD_DOWN: f32 = 0.38;
+/// Where it floats relative to the view centre: to the right and below, like a hand, however far
+/// one looks up or down, so that it never stands before what one looks at.
+const HOLD_RIGHT: f32 = 0.42;
+const HOLD_DOWN: f32 = 0.4;
 /// Things with a [`sweep_radius`] over this are held further out and lower, by so many metres per
 /// metre, so that a ball or a chair does not stand in the player's way.
 const HANDY: f32 = 0.14;
@@ -121,13 +121,14 @@ pub fn sweep_radius(half: Vec3) -> f32 {
 /// The point a carried item of this [`sweep_radius`] is drawn towards.
 fn anchor(view: &HoldView, radius: f32) -> Vec3 {
     // Looking straight down or up would put the item in the player's feet or overhead.
-    let pitch = view.dir.y.clamp(-1.0, 1.0).asin().clamp(-0.7, 0.9);
+    let pitch = view.dir.y.clamp(-1.0, 1.0).asin().clamp(-0.9, 0.9);
     let flat = yaw_forward(view.yaw);
     let right = Vec3::new(-flat.z, 0.0, flat.x);
     let aim = flat * pitch.cos() + Vec3::Y * pitch.sin();
+    let up = Vec3::Y * pitch.cos() - flat * pitch.sin();
     let bulk = (radius - HANDY).max(0.0);
     view.eye + aim * (HOLD_DISTANCE + bulk * HOLD_OUT) + right * HOLD_RIGHT
-        - Vec3::Y * (HOLD_DOWN + bulk * HOLD_LOWER)
+        - up * (HOLD_DOWN + bulk * HOLD_LOWER)
 }
 
 /// `to`, or the nearest point to it a sphere of `radius` can reach from `from` without
@@ -265,6 +266,21 @@ mod tests {
         let settled = settled_at.expect("the item reaches the hand");
         assert!(settled < 0.6, "took {settled} s to settle");
         assert!(overshoot < 0.003, "overshot by {overshoot} m");
+    }
+
+    #[test]
+    fn what_is_held_stays_in_the_corner_however_one_looks() {
+        for radius in [0.08, MAX_SWEEP_RADIUS] {
+            for pitch in [-1.1_f32, -0.8, -0.4, 0.0, 0.4, 0.8] {
+                let view = view(Vec3::new(0.0, 1.65, 0.0), 0.6, pitch, Vec3::ZERO);
+                let to = anchor(&view, radius) - view.eye;
+                let right = view.dir.cross(Vec3::Y).normalize();
+                let below = -to.dot(right.cross(view.dir)) / to.dot(view.dir);
+                let beside = to.dot(right) / to.dot(view.dir);
+                assert!((0.15..0.6).contains(&below), "{below} below at {pitch}");
+                assert!((0.25..0.5).contains(&beside), "{beside} beside at {pitch}");
+            }
+        }
     }
 
     #[test]

@@ -13,24 +13,26 @@ pub const GUESTS: usize = 21;
 pub const READER: usize = 5;
 pub const NEAREST: usize = 20;
 
-/// Everybody who has a seat, in the order of [`GUESTS`] after the first: row, side and number.
+/// Everybody who has a seat, in the order of [`GUESTS`] after the first: row, side and number. By the
+/// third evening they sit one behind the other up to the hoist, no further apart than a reel is
+/// thrown.
 pub const TAKEN: [(u32, f32, u32); 13] = [
     // Those who were early.
     (0, -1.0, 1),
     (0, 1.0, 2),
     (3, -1.0, 4),
-    (5, 1.0, 1),
+    (5, -1.0, 0),
     // With the first reel back, the word gets about.
     (0, -1.0, 4),
-    (2, -1.0, 2),
+    (2, -1.0, 1),
     (2, 1.0, 6),
-    (4, 1.0, 3),
-    (6, -1.0, 1),
+    (8, 1.0, 0),
+    (6, 1.0, 0),
     // And with the second.
     (1, -1.0, 3),
-    (3, 1.0, 2),
-    (5, -1.0, 5),
-    (9, 1.0, 1),
+    (3, -1.0, 0),
+    (10, 1.0, 1),
+    (12, 1.0, 0),
 ];
 /// Index of the first of those who come only to stand in the way, and of the one before all of
 /// them, who joins them.

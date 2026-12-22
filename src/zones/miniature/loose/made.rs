@@ -91,8 +91,14 @@ pub(super) fn wheel(stuff: &Stuff) -> Made {
     ];
     wood.turned(&hub, 24, Vec3::ZERO, lie);
     for k in 0..SPOKES {
-        let out = Quat::from_rotation_z(k as f32 / SPOKES as f32 * TAU) * Vec3::Y;
-        wood.cone(out * 0.03, out * (r - 0.04), 0.015, 0.0115, 10);
+        // Flat staves, as wide as those of the reel.
+        let turn = Quat::from_rotation_z(k as f32 / SPOKES as f32 * TAU);
+        wood.block(
+            Vec3::new(0.034, r - 0.06, 0.020),
+            0.005,
+            turn * (Vec3::Y * (r * 0.53)),
+            turn,
+        );
     }
     let mut iron = Parts::new();
     let tyre = [
@@ -147,13 +153,14 @@ pub(super) fn reel(stuff: &Stuff, r: f32) -> Made {
     let mut film = Parts::new();
     let wound = [
         (0.045 * s, -0.016 * s),
-        (r * 0.80, -0.016 * s),
-        (r * 0.80, 0.016 * s),
+        // Little film is left: between the spokes one looks through.
+        (r * 0.42, -0.016 * s),
+        (r * 0.42, 0.016 * s),
         (0.045 * s, 0.016 * s),
     ];
     film.turned(&wound, 48, Vec3::ZERO, lie);
     vec![
-        (tin, stuff.paint(0xb9ad8c)),
+        (tin, stuff.paint(0xd8cfb4)),
         (film, plain(0x1c1512, 0.25, 0.0).with_clearcoat(0.6, 0.15)),
     ]
 }

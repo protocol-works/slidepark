@@ -1,6 +1,5 @@
 //! What stands and hangs about in the loft: the handwheel that rocks the table, the lamp with its
-//! cord, the hook over the model, the rack of balls, somebody who looks like the player, and a very
-//! large finger.
+//! cord, the hook over the model, the rack of balls, and somebody who looks like the player.
 
 use std::f32::consts::{PI, TAU};
 
@@ -109,7 +108,16 @@ pub fn lamp(long: f32) -> [Parts; 3] {
 /// The cord of the lamp, from its shade down to a wooden acorn at the origin.
 pub fn cord() -> Parts {
     let mut cord = Parts::new();
-    cord.rod(Vec3::ZERO, LAMP - CORD + Vec3::Y * 0.12, 0.0022, 5);
+    // It hangs slack: straight down over the acorn, then across to the shade.
+    let to = LAMP - CORD + Vec3::new(0.0, 0.12, 0.0);
+    let slack: Vec<Vec3> = (0..=16)
+        .map(|i| {
+            let k = i as f32 / 16.0;
+            let across = k * k * (0.45 + 0.55 * k);
+            Vec3::new(to.x * across, to.y * k, to.z * across)
+        })
+        .collect();
+    cord.bent(&slack, 0.0034, 7);
     cord.turned(
         &[
             (0.001, -0.034),
@@ -240,88 +248,4 @@ pub fn somebody() -> [Parts; 3] {
         );
     }
     [coat, boots, hands]
-}
-
-/// A hand in an oilskin sleeve with one finger out, pointing down along `-Y`; its tip is the
-/// origin. It is modelled in the size of a hand.
-pub fn finger() -> [Parts; 3] {
-    let mut skin = Parts::new();
-    // The finger that points: three joints.
-    let r = 0.0088;
-    let joints = [
-        Vec3::new(0.0, r, 0.0),
-        Vec3::new(0.0, 0.026, 0.001),
-        Vec3::new(0.0, 0.050, 0.0045),
-        Vec3::new(0.0, 0.092, 0.004),
-    ];
-    for (k, pair) in joints.windows(2).enumerate() {
-        let r = r + k as f32 * 0.0007;
-        skin.cone(pair[0], pair[1], r, r + 0.0008, 18);
-        skin.egg(Vec3::splat(r + 0.0004), pair[0], LEVEL);
-    }
-    // The others are folded into the palm.
-    for k in 0..3 {
-        let x = 0.0175 * (k as f32 + 1.0);
-        let r = 0.0092 - k as f32 * 0.0005;
-        let knuckle = Vec3::new(x, 0.092 + k as f32 * 0.004, 0.004);
-        let bend = knuckle + Vec3::new(0.0, -0.036 + k as f32 * 0.004, 0.012);
-        let tip = bend + Vec3::new(0.0, 0.020, 0.018);
-        skin.cone(bend, knuckle, r, r + 0.0008, 14);
-        skin.cone(tip, bend, r * 0.94, r, 14);
-        skin.egg(Vec3::splat(r * 1.02), bend, LEVEL);
-        skin.egg(Vec3::splat(r * 0.96), tip, LEVEL);
-    }
-    let thumb = Vec3::new(0.018, 0.078, 0.034);
-    skin.cone(thumb, Vec3::new(-0.012, 0.118, 0.018), 0.0095, 0.012, 14);
-    skin.egg(Vec3::splat(0.0097), thumb, LEVEL);
-    skin.block(
-        Vec3::new(0.076, 0.085, 0.030),
-        0.013,
-        Vec3::new(0.026, 0.130, 0.006),
-        LEVEL,
-    );
-    // The nail, on the back of the last joint.
-    let mut nail = Parts::new();
-    let back = Quat::from_rotation_x(0.10);
-    nail.egg(
-        Vec3::new(0.0062, 0.0088, 0.0016),
-        Vec3::new(0.0, 0.0098, -0.0080),
-        back,
-    );
-    let mut sleeve = Parts::new();
-    sleeve.turned(
-        &[
-            (0.030, 0.0),
-            (0.044, 0.0),
-            (0.046, 0.008),
-            (0.050, 0.16),
-            (0.056, 0.40),
-        ],
-        30,
-        Vec3::new(0.026, 0.175, 0.004),
-        LEVEL,
-    );
-    [skin, sleeve, nail]
-}
-
-/// The shadow of the hand on the floor, pointing along `-X` from the tip of the finger; `soft` is
-/// how far its edge has spread.
-pub fn hand_shadow(soft: f32) -> Parts {
-    let wide = |t: f32| {
-        let finger = 0.19 + 0.03 * t;
-        let hand = ((t - 1.75) / 0.35).clamp(0.0, 1.0);
-        let sleeve = ((t - 3.25) / 0.10).clamp(0.0, 1.0);
-        let round = (t / 0.19).clamp(0.0, 1.0);
-        let tip = (1.0 - (1.0 - round).powi(2)).sqrt();
-        finger * tip + 0.42 * hand * hand * (3.0 - 2.0 * hand) + 0.16 * sleeve
-    };
-    let mut shadow = Parts::new();
-    shadow.sheet(1, 60, |u, v| {
-        let t = v * 9.0 * (0.35 + 0.65 * v);
-        // The folded fingers lie to one side of the one that points.
-        let hand = ((t - 1.75) / 0.35).clamp(0.0, 1.0);
-        let z = (u - 0.5) * 2.0 * (wide(t) + soft) + 0.24 * hand;
-        (Vec3::new(t - soft, 0.0, z), [u, v])
-    });
-    shadow
 }

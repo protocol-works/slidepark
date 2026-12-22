@@ -14,7 +14,7 @@ use crate::interact::film::{Acts, Drive, Facts, Leak};
 use crate::interact::runtime::Place;
 
 /// How fast something has to hit the fallen tree to knock it off the track, metres per second.
-const KNOCK: f32 = 0.2;
+const KNOCK: f32 = 0.16;
 /// How high over the table its rules still hold.
 const CEILING: f32 = 2.1;
 /// Seconds something lies about on the set before it is back in the loft.
@@ -28,6 +28,9 @@ pub const NOTHING: Block = Block::Box {
     half: Vec3::ZERO,
 };
 
+/// How thick the tram is to what runs into it.
+const CAR_R: f32 = 0.045;
+
 impl Stage {
     /// Notes where everything is, and which of it is loose over the table.
     fn gather(&mut self, dt: f32, facts: &Facts<'_>, acts: &Acts) {
@@ -36,6 +39,7 @@ impl Stage {
             self.items[index] = (item.pose, own && !item.gone());
             let speed = (item.pose.position - self.was[index]) / dt.max(1e-4);
             self.was[index] = item.pose.position;
+            self.hangs[index] = speed.length() < 0.4;
             let at = self.rocked.back(item.pose.position);
             let loose = matches!(item.place, Place::Loose(_)) && self.items[index].1;
             let inside = ground::over(at) && at.y > TABLE_TOP - 0.1 && at.y < CEILING;
@@ -76,13 +80,25 @@ impl Stage {
                 && at.y < RIDGE;
             if !loose || inside {
                 self.astray[index] = 0.0;
+                // What has no weight and hangs under the roof sinks back to where a hand is.
+                if loose && self.hangs[index] && at.y > 2.0 && !self.real(index, facts, acts) {
+                    acts.drives.push((index, Drive::Free(Vec3::NEG_Y * 0.3)));
+                }
                 continue;
             }
             self.astray[index] += dt;
             if self.astray[index] > ASTRAY {
                 self.astray[index] = 0.0;
                 acts.drives.push((index, Drive::Home));
+                if facts.coloured(index) {
+                    // What came along from today goes back to today, and somebody has to say so.
+                    self.returned = 5.0;
+                }
             }
+        }
+        if self.returned > 0.0 {
+            self.returned -= dt;
+            acts.toast = Some("Too far out to fetch. It lies in the loft of today again");
         }
     }
 
@@ -148,12 +164,11 @@ impl Stage {
             }
             _ => NOTHING,
         };
-        let (at, turn) = self.car();
-        let nose = turn * Vec3::Z * 0.085;
+        let (a, b) = self.length();
         let car = Block::Bar {
-            a: at + nose + Vec3::Y * 0.06,
-            b: at - nose + Vec3::Y * 0.06,
-            radius: 0.045,
+            a,
+            b,
+            radius: CAR_R,
         };
         let count = self.blocks.len();
         for (slot, block) in self.blocks[count - 2..].iter_mut().zip([tree, car]) {
@@ -161,14 +176,25 @@ impl Stage {
         }
     }
 
-    /// Whether `body`, which came along at `came` metres per second, knocks the tree off the track.
+    /// The two ends of the tram, as thick as [`CAR_R`].
+    fn length(&self) -> (Vec3, Vec3) {
+        let (at, turn) = self.car();
+        let (mid, end) = (at + Vec3::Y * 0.06, turn * Vec3::Z * 0.085);
+        (mid + end, mid - end)
+    }
+
+    /// Whether `body`, which came along at `came` metres per second, knocks the tree off the track:
+    /// by itself, or by way of the tram, whose nose is against it.
     fn knock(&mut self, index: usize, body: &Body, came: f32, acts: &mut Acts) {
         let Tree::Across(shaken) = self.tree else {
             return;
         };
         let at = ground::on(TREE) + Vec3::Y * 0.022;
         let near = at + Vec3::Z * (body.at.z - at.z).clamp(-0.10, 0.10);
-        let touches = body.at.distance(near) < body.radius + 0.022 + 0.008;
+        let (a, b) = self.length();
+        let along = ((body.at - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+        let touches = body.at.distance(near) < body.radius + 0.022 + 0.008
+            || body.at.distance(a.lerp(b, along)) < body.radius + CAR_R + 0.008;
         if !touches || !body.heavy || SIZES[index].radius < 0.08 {
             return;
         }

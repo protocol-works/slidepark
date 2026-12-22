@@ -14,7 +14,16 @@ Everything here was made for this project. Sets are three files: `_albedo`, `_he
 | `sky.jpg` | the painted sky behind the set | picture generated with an image model, contrast evened out |
 | `curtain.jpg`, `curtain_glow.jpg` | the curtain that turns into clouds, and how much it glows | painted by `tools/cloths.py` |
 | `tunnel.jpg` | the way out as somebody painted it on the wall | painted by `tools/cloths.py` |
-| `fresh_*` | new plaster | drawn by `tools/cloths.py` |
+| `tunnel_dark.png` | how dark the end of that tunnel is | painted by `tools/cloths.py` |
+| `gloom.png` | how dark it gets in the slides | painted by `tools/cloths.py` |
+| `beam_light.jpg` | dust in the light of the projector | painted by `tools/cloths.py` |
+| `curtain_far.png`, `clouds.png` | the end of the curtain and the clouds it comes apart into | cut out of `sky.jpg` by `tools/clouds.py` |
+| `fresh_*` | new plaster with the laths showing through | drawn by `tools/walls.py` |
+| `lining_*` | limewashed boards under the roof | drawn by `tools/walls.py` |
+| `gloss_*` | gloss paint on the window's wood | drawn by `tools/walls.py` |
+| `wall_marks.png` | damp stains, and a height line in pencil | drawn by `tools/walls.py` |
+| `snow.png` | snow that runs out at its edge | drawn by `tools/walls.py` |
+| `hand_shadow.png` | the shadow of the hand over the skylight | drawn by `tools/hand_shadow.py` |
 | `ground.jpg` | meadow, paths and sand of the model, seen from above | put together by `tools/ground.py` from the grass of `assets/greenhouse` and the meadow of `assets/links` |
 | `slates_*` | the slates of the loft's roof | drawn by `tools/ground.py` |
 | `paints_*` | sixteen swatches of poster paint for the model | drawn by `tools/paints.py` |

@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::glam::Vec4;
 use relic::prelude::*;
 
+use super::crew;
 use super::ground::{self, CINEMA, CINEMA_HALF, DEPOT, DEPOT_HALF, DOME, GLASS, GLASS_HALF};
 use super::park::{Kind, Pile, Track, slides};
 use super::scale::{TABLE_MAX, TABLE_MIN, TIMES};
@@ -87,6 +88,26 @@ pub fn tram() -> Vec<(Option<Kind>, MeshData)> {
             let at = Vec3::new(x * 0.0205, floor + 0.0165, z1 + end * 0.0001);
             panel(&mut pile, at, Vec3::X, Vec2::new(0.0185, 0.022));
         }
+        // Where it goes: a board over the front windows, with a line of dark writing on it.
+        let board = Vec3::new(0.0, floor + 0.0705, z1 + end * 0.0012);
+        pile.of(Kind::Dark)
+            .cuboid(Vec3::new(0.040, 0.0088, 0.0016), board, LEVEL);
+        let mut x = -0.0165;
+        for (k, wide) in [2.2, 1.4, 1.8, 1.0, 2.4, 0.0, 1.6, 2.0, 1.2, 1.8]
+            .into_iter()
+            .enumerate()
+        {
+            let wide = wide * 0.001;
+            if wide > 0.0 {
+                let tall = if k % 3 == 1 { 0.0036 } else { 0.0046 };
+                pile.of(Kind::White).cuboid(
+                    Vec3::new(wide, tall, 0.0018),
+                    board + Vec3::X * (x + wide * 0.5),
+                    LEVEL,
+                );
+            }
+            x += wide + 0.0014;
+        }
         // Lamp, buffer beam and dash.
         let lamp = Vec3::new(0.0, floor + 0.022, z1);
         pile.of(Kind::White)
@@ -137,6 +158,16 @@ pub fn tram() -> Vec<(Option<Kind>, MeshData)> {
     pile.of(Kind::Iron)
         .rod(foot, foot + Vec3::new(0.0, 0.034, 0.075), 0.0011, 5);
     pile.finish()
+}
+
+/// The glass of its two headlamps, that glows by itself.
+pub fn headlamps() -> MeshData {
+    let mut glass = Small::new();
+    for end in [-1.0, 1.0] {
+        let lamp = Vec3::new(0.0, FLOOR / TIMES + 0.022, end * 0.105);
+        glass.rod(lamp, lamp + Vec3::Z * (end * 0.0046), 0.0060, 16);
+    }
+    glass.mesh()
 }
 
 /// A thin gold line round a panel `size` big in the middle `at`, which runs `along`.
@@ -227,7 +258,7 @@ fn lump(r: f32, seed: u32) -> MeshData {
 pub fn grove(track: &Track, kind: u32) -> Vec<Mat4> {
     let mut trees = Vec::new();
     let size = TABLE_MAX - TABLE_MIN;
-    for k in 0..900_u32 {
+    for k in 0..800_u32 {
         let h = |c: u32| hash(k * 3 + kind * 977, c * 31 + 5);
         let at = TABLE_MIN + size * Vec2::new(h(1), h(2));
         if !grows(at, track) {
@@ -264,6 +295,7 @@ fn grows(at: Vec2, track: &Track) -> bool {
         && clear(GLASS, GLASS_HALF, 0.035)
         && clear(CINEMA, CINEMA_HALF, 0.05)
         && clear(DEPOT, DEPOT_HALF, 0.035)
+        && clear(crew::PLACE, crew::HALF, 0.02)
         && !(0..60).any(|i| near(track.at(track.length() * i as f32 / 60.0).0, 0.06))
         && !(slides().iter()).any(|(_, way)| {
             way.windows(2)
