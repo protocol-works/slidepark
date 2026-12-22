@@ -429,8 +429,8 @@ fn closet(shell: &mut Shell) {
         (LOFT_FRONT, MOUTH.z - BORE, 0.0, top),
         (MOUTH.z + BORE, CLOSET, 0.0, top),
         (MOUTH.z - BORE, MOUTH.z + BORE, MOUTH.y + BORE, top),
-        (MOUTH.z - BORE, MOUTH.z + BORE, 0.0, MOUTH.y - BORE),
     ] {
+        // Under the lip of the mouth there is nothing: one steps in without a jolt.
         shell.colliders.push(Collider::aabb(
             Vec3::new(x, y0, z0),
             Vec3::new(x + 0.3, y1, z1),

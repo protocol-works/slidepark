@@ -226,7 +226,93 @@ fn body() -> Parts {
             LEVEL,
         );
     }
-    coloured([(oil, Swatch::Oil), (dark, Swatch::Dark)])
+    let [canvas, leather, brass, blanket] = rucksack();
+    coloured([
+        (oil, Swatch::Oil),
+        (dark, Swatch::Dark),
+        (canvas, Swatch::Navy),
+        (leather, Swatch::Bark),
+        (brass, Swatch::Gold),
+        (blanket, Swatch::Red),
+    ])
+}
+
+/// What they have on their back, since that is the side one sees: a canvas rucksack with leather
+/// straps, brass buckles, and a rolled blanket across the top of it.
+fn rucksack() -> [Small; 4] {
+    let [mut canvas, mut leather, mut brass, mut blanket] = std::array::from_fn(|_| Small::new());
+    let back = 0.262;
+    canvas.block(
+        Vec3::new(0.300, 0.340, 0.150),
+        0.045,
+        Vec3::new(0.0, 1.170, back),
+        LEVEL,
+    );
+    // Its flap, the pocket on it, and one at either side.
+    canvas.block(
+        Vec3::new(0.316, 0.170, 0.172),
+        0.040,
+        Vec3::new(0.0, 1.275, back + 0.004),
+        LEVEL,
+    );
+    canvas.block(
+        Vec3::new(0.190, 0.130, 0.060),
+        0.022,
+        Vec3::new(0.0, 1.090, back + 0.082),
+        LEVEL,
+    );
+    for side in [-1.0, 1.0] {
+        canvas.block(
+            Vec3::new(0.060, 0.170, 0.110),
+            0.022,
+            Vec3::new(side * 0.168, 1.110, back),
+            LEVEL,
+        );
+        // The straps that close the flap, each with its buckle.
+        let x = side * 0.082;
+        let strap = [
+            Vec3::new(x, 1.362, back - 0.020),
+            Vec3::new(x, 1.362, back + 0.080),
+            Vec3::new(x, 1.300, back + 0.094),
+            Vec3::new(x, 1.190, back + 0.094),
+        ];
+        for pair in strap.windows(2) {
+            let way = pair[1] - pair[0];
+            leather.block(
+                Vec3::new(0.026, way.length() + 0.008, 0.008),
+                0.002,
+                (pair[0] + pair[1]) * 0.5,
+                Quat::from_rotation_arc(Vec3::Y, way.normalize_or(Vec3::Y)),
+            );
+        }
+        brass.block(
+            Vec3::new(0.036, 0.028, 0.008),
+            0.003,
+            Vec3::new(x, 1.212, back + 0.099),
+            LEVEL,
+        );
+        // Over the shoulder, and under the arm.
+        leather.through(
+            &[
+                Vec3::new(side * 0.095, 1.380, back - 0.060),
+                Vec3::new(side * 0.112, 1.462, 0.090),
+                Vec3::new(side * 0.118, 1.478, -0.020),
+                Vec3::new(side * 0.122, 1.390, -0.160),
+                Vec3::new(side * 0.130, 1.240, -0.178),
+                Vec3::new(side * 0.200, 1.120, -0.080),
+                Vec3::new(side * 0.215, 1.060, 0.120),
+                Vec3::new(side * 0.130, 1.030, back - 0.060),
+            ],
+            0.013,
+            8,
+        );
+    }
+    let roll = Vec3::new(0.0, 1.412, back + 0.010);
+    blanket.rod(roll - Vec3::X * 0.205, roll + Vec3::X * 0.205, 0.056, 18);
+    for x in [-0.082, 0.082] {
+        leather.ring(roll + Vec3::X * x, Vec3::X, 0.057, 0.006);
+    }
+    [canvas, leather, brass, blanket]
 }
 
 /// The hood, about where the brim of a hat would be: it is up, there is a seam from the brow to

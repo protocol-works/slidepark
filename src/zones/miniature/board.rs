@@ -283,9 +283,13 @@ impl Board {
         };
         let away = rolled * rolled * (3.0 - 2.0 * rolled);
         let lies = TREE + Vec2::new(0.30, 0.10) * away;
-        let at =
-            ground::on(lies) + Vec3::Y * (0.012 + 0.05 * (away * PI).sin() + 0.05 * shaken.abs());
-        let turn = Quat::from_rotation_y(away * 0.9 + shaken) * Quat::from_rotation_z(-away * 5.2);
+        let at = ground::on(lies)
+            + Vec3::Y
+                * (0.012
+                    + 0.11 * (rolled * 2.0 * PI).sin().abs() * (1.0 - rolled)
+                    + 0.05 * shaken.abs());
+        let turn =
+            Quat::from_rotation_y(away * 0.9 + shaken) * Quat::from_rotation_z(-away * (TAU + 5.2));
         place(scene, self.tree, at, turn, Vec3::ONE);
 
         let flood = stage.sides.flood;

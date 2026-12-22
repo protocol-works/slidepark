@@ -248,6 +248,34 @@ pub(super) fn can(stuff: &Stuff) -> Made {
     ]
 }
 
+/// The same can once it has run out: one looks down into bare tin, with a little of every colour
+/// left at the bottom.
+pub(super) fn emptied(stuff: &Stuff) -> Made {
+    let mut made = can(stuff);
+    let (r, h) = (0.0745, 0.1);
+    let mut inside = Parts::new();
+    inside.turned(
+        &[(r, h - 0.013), (r, -h + 0.006), (0.001, -h + 0.006)],
+        36,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
+    let mut dregs = Parts::new();
+    dregs.turned(
+        &[
+            (0.052, -h + 0.0065),
+            (0.046, -h + 0.009),
+            (0.001, -h + 0.009),
+        ],
+        20,
+        Vec3::new(0.012, 0.0, 0.006),
+        Quat::IDENTITY,
+    );
+    made[1] = (inside, stuff.metal(0x6d6e69, 0.55).with_double_sided(true));
+    made.push((dregs, plain(0xf0a51c, 0.3, 0.0)));
+    made
+}
+
 /// An enamel jug.
 pub(super) fn jug(stuff: &Stuff) -> Made {
     let mut body = Parts::new();

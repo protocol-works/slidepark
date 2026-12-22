@@ -11,6 +11,7 @@ use loose::{BALL, CAN, GLOBE, JUG, REEL, WHEEL};
 use state::{HOOK, PROJECTOR, STEP_BALL, STEP_COLOUR, STEP_REEL, STEP_THREAD, STEP_TREE};
 
 mod dead_ends;
+mod second_look;
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -506,5 +507,13 @@ fn what_the_tram_brought_says_what_it_is_for() {
     rig.run(4.0);
     assert!(rig.rt.pick_up(CAN).is_some());
     rig.run(0.2);
-    assert!(rig.says().is_some_and(|text| text.contains("Pour it over")));
+    assert!(
+        rig.says()
+            .is_some_and(|text| text.contains("full of colour"))
+    );
+    rig.run(20.0);
+    assert!(
+        rig.says()
+            .is_some_and(|text| text.contains("Pour the can over"))
+    );
 }

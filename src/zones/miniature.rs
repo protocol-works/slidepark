@@ -26,6 +26,7 @@ mod park;
 mod pour;
 mod projector;
 mod reel;
+mod remarks;
 mod roll;
 mod scale;
 mod script;
@@ -35,6 +36,7 @@ mod state;
 mod table;
 #[cfg(test)]
 mod tests;
+mod tin;
 mod tram;
 mod tubes;
 mod turnings;
@@ -125,10 +127,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         0.46,
     ));
     scene.add_point_light(PointLight::new(old::GHOST, 0xffcf94, 0.0, 45.0));
+    // What the running picture throws back into the room.
+    scene.add_point_light(PointLight::new(projector::GLOWS, 0xfff2dc, 0.0, 5.5));
+    // Whoever only walks past the mouth, along the wall, does not leave: that takes a step into it.
     let exit = Exit {
-        trigger_center: Vec3::new(MOUTH.x - 0.42, 1.0, MOUTH.z),
-        trigger_half: Vec3::new(0.42, 1.2, 0.75),
-        interact_radius: 2.4,
+        trigger_center: Vec3::new(MOUTH.x + 0.12, 1.0, MOUTH.z),
+        trigger_half: Vec3::new(0.32, 1.2, 0.75),
+        interact_radius: 1.4,
         ..Exit::new(MOUTH, Vec3::X, 0.0)
     };
     let arrival = Pose::facing(ARRIVES.0, ARRIVES.1);
@@ -244,7 +249,7 @@ fn gameplay(
         things: loose::things(),
         cradles: vec![
             Cradle {
-                name: "model",
+                name: "park",
                 verb: "Pour over",
                 year: Year::Film,
                 accepts: vec![loose::CAN, loose::JUG],
@@ -259,17 +264,18 @@ fn gameplay(
                 verb: "Put the reel on",
                 year: Year::Film,
                 accepts: vec![loose::REEL],
-                wrong: "Its picture stands still. It wants a reel, and a real one",
+                // What it wants is said by the room itself, for as long as it wants it.
+                wrong: "",
                 rest: projector::on_spindle(),
                 focus: projector::SPINDLE - Vec3::Y * 0.12,
                 radius: 0.42,
             },
             Cradle {
-                name: "model",
+                name: "park",
                 verb: "Pour over",
                 year: Year::Film,
                 accepts: vec![loose::CAN, loose::JUG],
-                wrong: "The ring takes something that pours",
+                wrong: "",
                 rest: pour::tipped(),
                 focus: fittings::HOOK_AT,
                 radius: 0.16,
@@ -299,7 +305,7 @@ fn gameplay(
         barriers: vec![
             Collider::cuboid(ride - Vec3::Y * 0.06, Vec3::new(1.7, 0.12, 1.1)),
             Collider::aabb(
-                Vec3::new(MOUTH.x - 0.02, MOUTH.y - BORE, MOUTH.z - BORE),
+                Vec3::new(MOUTH.x - 0.02, 0.0, MOUTH.z - BORE),
                 Vec3::new(MOUTH.x + 0.3, MOUTH.y + BORE, MOUTH.z + BORE),
             ),
         ],
@@ -317,7 +323,7 @@ fn gameplay(
                     teeth: 16,
                 }),
                 ..toy(
-                    "handwheel",
+                    "handwheel, one way or the other",
                     "Turn",
                     WHEEL_AT,
                     0.24,
@@ -347,31 +353,30 @@ fn gameplay(
 fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
-            StepDef::new("Let a ball fall onto the park on the table, and look out of the window.")
-                .plainly("There are balls on the stands by the wall. Take one, and let go of it over the table.")
-                .within(45)
+            StepDef::new("There is a park on the table and the same one outside, and nothing moves in either.")
+                .plainly("Take a ball from the stands, let go of it over the park on the table, and look out of the window.")
+                .within(25)
                 .with_toast("What lies on the table lies outside too, as big as a house"),
             StepDef::new("The tram outside rings and cannot pass: a little tree lies across its track on the table.")
                 .plainly("Roll a ball against the little tree. The brass handwheel tilts the table.")
-                .within(45)
-                .with_toast("The tram is free"),
+                .within(30),
             StepDef::new("The projector has no reel, and the conductor has only brought a wheel.")
                 .plainly("On the table there is a tiny reel, on the roof of the cinema. Hold the cartwheel up to it.")
-                .within(45)
+                .within(25)
                 .after(1 << STEP_TREE, "The tram is still stuck")
                 .with_toast("It is as big as it looks"),
             StepDef::new("The way out is only a picture, and it stands still.")
                 .plainly("Put the reel on the projector.")
-                .within(45)
+                .within(25)
                 .after(1 << STEP_REEL, "The projector has no reel")
-                .with_toast("The picture runs"),
-            StepDef::new("The picture runs, but it is as grey as the park. The conductor has brought a can.")
-                .plainly("There is colour in the can at the window. Pour it over the park on the table.")
-                .within(45)
+                .with_toast("The picture runs: it is a film of a way out"),
+            StepDef::new("The film runs, as grey as the park on the table. The conductor has brought a can.")
+                .plainly("There is colour in the conductor's can. Pour it over the park on the table.")
+                .within(25)
                 .after(1 << STEP_TREE, "The tram is still stuck")
                 .with_toast("The colour runs over the hills"),
         ],
-        locked: "It is only a picture. It wants a reel, and colour.",
+        locked: "It is only a picture.",
         solved_objective: "The slide is real.",
         solved_toast: "",
     }
