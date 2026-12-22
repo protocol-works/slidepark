@@ -103,14 +103,20 @@ impl Line {
     pub(super) fn put(
         &self,
         scene: &mut Scene,
-        mesh: MeshData,
+        mut mesh: MeshData,
         look: ShaderMaterial,
         name: &str,
     ) -> NodeId {
+        // Moved here rather than by its node: whoever checks what is in the tube's way reads the
+        // mesh alone.
+        let place = self.place();
+        for v in &mut mesh.vertices {
+            v.pos = place.transform_point3(Vec3::from(v.pos)).to_array();
+            v.normal = place.transform_vector3(Vec3::from(v.normal)).to_array();
+        }
         scene.add(
             Mesh::from_shader(Geometry::custom(mesh), look)
                 .with_name(name)
-                .with_transform(self.transform(Vec3::ZERO))
                 .with_cast_shadow(false)
                 .with_pickable(false),
         )

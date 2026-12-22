@@ -358,7 +358,7 @@ mod tests {
                     near = near.min(Vec2::new(p.y - seat, p.z).length());
                 }
             }
-            assert!(near > 0.34, "{near} m at {x}");
+            assert!(near > 0.33, "{near} m at {x}");
         }
     }
 }

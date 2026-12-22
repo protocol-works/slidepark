@@ -58,9 +58,9 @@ const ROUND: (f32, f32) = (57.0, 66.0);
 const TURNS: [(f32, f32); 2] = [(19.0, 32.0), (40.0, 53.0)];
 /// A door every so many metres, on both sides, with a lamp half-way between.
 const PITCH: f32 = 3.0;
-/// Where the waiters stand, and which way they step: the second one's floor is a wall by then, and
-/// he steps up.
-const WAITERS: [(f32, f32); 2] = [(16.5, -1.0), (36.0, -1.0)];
+/// Where the waiters stand, and which way they step: the second one's floor is overhead by then, and
+/// he hangs from it.
+const WAITERS: [(f32, f32); 2] = [(16.5, -1.0), (52.5, -1.0)];
 
 /// How square the bore is at `x`.
 fn square(x: f32) -> f32 {

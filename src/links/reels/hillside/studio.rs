@@ -14,7 +14,7 @@ use crate::zone::{BuildCtx, BuildResult};
 /// Radius of the paper sun.
 pub(super) const SUN_SIZE: f32 = 1.15;
 /// How high the table is.
-const TABLE: f32 = 0.95;
+const TABLE: f32 = 1.55;
 /// Radius of the painted sky.
 const SKY: f32 = 82.0;
 
@@ -49,15 +49,11 @@ pub(super) fn build(
     // The boards of the loft, from under the table on.
     let planks = look::picture(scene, ctx, "wood_planks_albedo.jpg", TexKind::Color)?;
     let boards = look::picture(scene, ctx, "reel_ply_albedo.jpg", TexKind::Color)?;
-    let mut ground = Parts::new();
-    ground.sheet(1, 1, |u, v| {
-        let p = edge + side * (120.0 * (0.5 - u)) + land.over * (-6.0 + 60.0 * v);
-        (p.with_y(floor), [u * 120.0, v * 66.0])
-    });
+    let ground = boards_of(edge.with_y(floor), (land.over, side), made.beyond);
     let look = (made.shared)(LOFT_WGSL)
         .with_texture(0, planks)
         .with_double_sided(true);
-    nodes.push(put(scene, ground.mesh(), look, "outside-loft"));
+    nodes.push(put(scene, ground, look, "outside-loft"));
 
     let look = (made.shared)(EDGE_WGSL)
         .with_texture(0, boards)
@@ -98,6 +94,33 @@ pub(super) fn build(
         nodes.push(put(scene, mesh, brass.clone(), "outside-lamp"));
     }
     Ok(())
+}
+
+/// The floor of the loft, but for what lies behind the flat that hides the way out: the ride goes on
+/// down through it there.
+fn boards_of(middle: Vec3, (over, side): (Vec3, Vec3), beyond: &[Vec3]) -> MeshData {
+    const TILE: f32 = 2.0;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let end = beyond.len() - 1;
+    let (flat, ahead) = (beyond[end], beyond[end] - beyond[end - 1]);
+    let ahead = ahead.with_y(0.0).normalize_or(over);
+    for k in 0..60 * 30_u32 {
+        let (i, j) = ((k % 60) as f32 - 30.0, (k / 60) as f32 - 3.0);
+        let at = |di: f32, dj: f32| middle + side * (i + di) * TILE + over * (j + dj) * TILE;
+        let off = (at(0.5, 0.5) - flat).with_y(0.0);
+        let (behind, across) = (off.dot(ahead), off.dot(ahead.cross(Vec3::Y)).abs());
+        if behind > 0.0 && across < 8.0 + behind * 0.6 {
+            continue;
+        }
+        let base = mesh.vertices.len() as u16;
+        for (di, dj) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+            let uv = [(i + di) * TILE, (j + dj) * TILE];
+            mesh.vertices
+                .push(Vertex::new(at(di, dj).to_array(), [0.0, 1.0, 0.0], uv));
+        }
+        mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|n| base + n));
+    }
+    mesh
 }
 
 /// The side of the land where it was sawn off: how high over the table top, and how far along.
@@ -235,21 +258,20 @@ fn sleeve(models: &mut Models, beyond: &[Vec3], long: f32) {
             let i = (u * last as f32).round() as usize;
             let (right, up, _) = frame(i);
             let (sin, cos) = (v * std::f32::consts::TAU).sin_cos();
-            (beyond[i] + (right * cos + up * sin) * 0.99, [u, v])
+            (beyond[i] + (right * cos + up * sin) * 1.04, [u, v])
         });
     let (_, _, ahead) = frame(0);
     let lip = models.parts(Kind::Yellow, long);
-    lip.ring(beyond[0], ahead, 0.95, 0.05);
+    lip.ring(beyond[0], ahead, 0.98, 0.07);
     // Black cloth on a frame of battens; nobody sees the tube go on behind it.
     let (right, up, ahead) = frame(last);
     let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(right, up, -ahead));
     let at = beyond[last];
     let cloth = models.parts(Kind::Black, long);
     for (w, h, x, y) in [
-        (6.0, 3.0, -3.95, 0.4),
-        (6.0, 3.0, 3.95, 0.4),
-        (1.9, 0.95, 0.0, 1.425),
-        (1.9, 0.16, 0.0, -1.02),
+        (6.0, 3.0, -4.05, 0.4),
+        (6.0, 3.0, 4.05, 0.4),
+        (2.1, 0.84, 0.0, 1.48),
     ] {
         cloth.block(
             Vec3::new(w, h, 0.03),
