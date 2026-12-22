@@ -248,10 +248,10 @@ impl Pier {
             }
             Need::Light(how, there) => light(how, there),
             Need::Moon(_) if self.lamp != Lamp::Resting => Line::only(SEEKS),
-            Need::Moon(Double::Bright) if self.glares() => Line::new(
-                "The moon is grey, and the ball is not. The sea would wash it off.",
+            Need::Moon(Double::Bright | Double::Elsewhere) if self.glares() => Line::new(
+                "The moon is grey, and the ball is not. The sea would wash its colour off.",
                 45.0,
-                "Throw the ball in the sea. Fetch it, and hold it up to the moon.",
+                "The ball goes in the sea first, and up to the moon once it is grey.",
             ),
             Need::Moon(double) => moon(double, facts.stuck),
             Need::Tide(false) | Need::Sky { held: false, .. } if self.waits > WAITS => Line::new(

@@ -132,7 +132,8 @@ fn floor(dt: f32, was: Vec3, to: Option<Vec3>, borne: impl Fn(Vec3) -> bool) -> 
 
 /// How far round the painted lantern one asks about it, and round the gentleman.
 const ASKS: (f32, f32) = (0.34, 0.42);
-/// From how far away one asks about the seam: from wherever one could throw something at it.
+/// From how far away one asks about most things, and about the seam: from wherever one could throw something at it.
+const NEAR: f32 = 2.4;
 const SEEN: f32 = 13.0;
 
 impl Pier {
@@ -143,7 +144,7 @@ impl Pier {
             says,
             at,
             radius,
-            reach: 2.4,
+            reach: NEAR,
         };
         if facts.year == Year::Today {
             let lid = DRIED + Vec3::Y * 0.15;
@@ -172,53 +173,49 @@ impl Pier {
                 0.3,
             )
         };
-        acts.remarks.push(pot);
-        if matches!(need, Need::Water(_)) {
-            let chest = self.raft(0).0 + Vec3::Y * 1.3;
-            let says = if matches!(need, Need::Water(Colour::Held)) {
-                "Not for him. He shows where it goes: out on the waves"
-            } else {
-                "He throws something out on the waves, and holds nothing"
-            };
-            acts.remarks
-                .push(remark("man at the hook", says, chest, ASKS.1));
-        }
+        // Each has its place in the list whether it has something to say or not: what the player looks at
+        // is known by that, from one tick to the next.
+        let says = |of, says, at, radius, reach, so: bool| Remark {
+            of,
+            says,
+            at,
+            radius,
+            reach: if so { reach } else { NOWHERE },
+        };
+        let chest = |index: usize| self.raft(index).0 + Vec3::Y * 1.3;
+        let shows = if matches!(need, Need::Water(Colour::Held)) {
+            "Not for him. He shows where it goes: out on the waves"
+        } else {
+            "He throws something out on the waves, and holds nothing"
+        };
+        let paints = matches!(need, Need::Water(_));
+        // He holds his hand out for a ball, but not for this one.
         let brings = facts.holds(LIFEBUOY) || facts.holds(BEACH_BALL);
-        if brings && self.throws().is_none() {
-            // He holds his hand out for a ball, but not for this one.
-            let chest = self.raft(HATTED).0 + Vec3::Y * 1.3;
-            let says = "He bounces one of his own. The man behind him throws what he is handed";
-            let of = "man with the goggles";
-            acts.remarks.push(remark(of, says, chest, ASKS.1));
-        }
-        self.sewn(facts, acts);
-        if !facts.holds(PAPER_MOON) {
-            let chest = self.raft(GENTLEMAN).0 + Vec3::Y * 1.3;
-            let says = "He throws whatever he is handed, out on the sea";
-            acts.remarks.push(remark("gentleman", says, chest, ASKS.1));
-        }
-    }
-
-    /// Answers for the seam, which asks to be pulled at: to empty hands, and to a moon that comes too
-    /// early.
-    fn sewn(&self, facts: &Facts<'_>, acts: &mut Acts) {
-        if self.shows < 0.5 || self.sky != Sky::Whole {
-            return;
-        }
-        let says = if !facts.holds(PAPER_MOON) {
-            "Sewn too well for hands. It is as big as the moon"
-        } else if !self.reaches(facts) {
+        let bounces = "He bounces one of his own. The man behind him throws what he is handed";
+        let moon = facts.holds(PAPER_MOON);
+        let throws = "He throws whatever he is handed, out on the sea";
+        // The seam asks to be pulled at, and thrown at too early.
+        let seen = self.shows > 0.5 && self.sky == Sky::Whole;
+        let sewn = if moon {
             "The sea is still too low for it"
         } else {
-            return;
+            "Sewn too well for hands. It is as big as the moon"
         };
-        acts.remarks.push(Remark {
-            of: "seam in the sky",
-            says,
-            at: SEAM,
-            radius: 1.0,
-            reach: SEEN,
-        });
+        let ready = moon && self.reaches(facts);
+        acts.remarks.extend([
+            pot,
+            says("man at the hook", shows, chest(0), ASKS.1, NEAR, paints),
+            says(
+                "man with the goggles",
+                bounces,
+                chest(HATTED),
+                ASKS.1,
+                NEAR,
+                brings && !self.busy(),
+            ),
+            says("gentleman", throws, chest(GENTLEMAN), ASKS.1, NEAR, !moon),
+            says("seam in the sky", sewn, SEAM, 1.0, SEEN, seen && !ready),
+        ]);
     }
 
     /// Rolls what has come to lie where nobody gets to it back down to the sea.

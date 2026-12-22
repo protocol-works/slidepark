@@ -94,7 +94,7 @@ fn a_ball_thrown_at_the_moon_comes_back_grey() {
     room.look = (plan::MOON - eye).normalize();
     let said = room.listens(1.0);
     assert!(said.iter().any(|s| s.contains("wash")), "{said:?}");
-    assert!(room.told().contains("The sea would wash it off"));
+    assert!(room.told().contains("wash its colour off"));
     let way = (plan::MOON - eye).normalize() * 8.0 + Vec3::Y;
     room.let_go(BEACH_BALL, way);
     let said = room.listens(6.0);

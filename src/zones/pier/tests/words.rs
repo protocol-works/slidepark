@@ -8,7 +8,7 @@ use state::HIS_HAND;
 impl Room {
     fn remark(&self, of: &str) -> Option<Remark> {
         let film = self.now.film.as_ref().expect("a film set");
-        film.acts.remarks.iter().find(|r| r.of == of).copied()
+        (film.acts.remarks.iter().copied()).find(|r| r.of == of && r.reach > 0.0)
     }
 }
 

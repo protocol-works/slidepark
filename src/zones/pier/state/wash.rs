@@ -365,11 +365,12 @@ impl Pier {
             0.0
         };
         if was <= GLARES && self.wash.glare > GLARES {
-            acts.toast = Some("The ball is too bright for the moon. The sea would wash that off");
+            acts.toast = Some("The sea would wash the colour off");
         }
     }
 
-    /// The colour the sea has been given: it spreads, and some of it stays.
+    /// The colour the sea has been given: it spreads, and some of it stays, but for high water. That is
+    /// too much sea for it, and the moon hangs near.
     pub(super) fn tints(&self) -> impl Iterator<Item = Leak> {
         self.tinted()
             .into_iter()
@@ -383,7 +384,8 @@ impl Pier {
         self.wash.gave.map(|gave| {
             let (at, t) = gave?;
             let far = 0.5 + SPREADS.0 * ease(-0.3, RUNS.0, t);
-            let strength = 1.0 - (1.0 - SPREADS.1) * ease(RUNS.0, RUNS.1, t);
+            let thins = 1.0 - ease(HIGH - 3.0, HIGH - 1.2, level);
+            let strength = thins * (1.0 - (1.0 - SPREADS.1) * ease(RUNS.0, RUNS.1, t));
             Some((at.with_y(level), far, strength))
         })
     }
