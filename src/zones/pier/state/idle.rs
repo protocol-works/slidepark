@@ -3,6 +3,7 @@
 use relic::prelude::*;
 
 use super::*;
+use crate::zones::pier::paint::{HATTED, ON_HAT, Splash};
 use crate::zones::pier::plan::{BALL, PUDDLE, RAFT, WIND};
 
 /// How far over water a plywood fish feels it: it has no weight, and has to jump.
@@ -89,51 +90,120 @@ impl Pier {
     }
 
     /// What the guests do about it.
-    pub(super) fn mind(&mut self, dt: f32, facts: &Facts<'_>) {
-        let at = Self::at(facts);
-        let next = [HOOK, LANTERN, MOON, landing(3) + Vec3::Y * 1.2, SEAM, SEAM][at];
-        let moon = if self.swapped { MOON } else { next };
+    pub(super) fn mind(&mut self, dt: f32, facts: &Facts<'_>, need: Need) {
+        // Of the ball they can do nothing until the light is on the moon.
+        let early = matches!(need, Need::Water(_) | Need::Light(..));
+        let (next, today) = self.points_at(need, facts);
+        let looks = match need {
+            Need::Moon(_) if self.lamp != Lamp::Resting => self.aim,
+            Need::Tide(true) | Need::Sky { held: true, .. } => self.moon,
+            _ => next,
+        };
+        let shock = matches!(self.sea, Sea::Flood(_, t) if t < SHOCK);
+        let compares = self.compares();
         // The tide lifts them, and they mind their hats.
         let stands = [0, 1, 2].map(|index| self.raft(index).0 + Vec3::Y * RAFT.1);
+        let ball = missed(self.time);
         for (index, guest) in self.guests.iter_mut().enumerate() {
             let (_, yaw) = GUESTS[index];
             guest.stand_at(stands[index], yaw);
-            let coin = index == 1 && at <= STEP_MOON;
+            guest.hop(shock && index != GENTLEMAN);
+            if let (true, Sea::Flood(at, _)) = (shock, self.sea) {
+                // It is water, and nobody has seen it coming.
+                guest.watch(Some(at));
+                guest.act([Act::Wave, Act::Point(at), Act::ClapHigh][index]);
+                guest.step(dt);
+                continue;
+            }
             // By the place of the beach ball, with empty hands.
-            let plays = index == 2 && at <= STEP_LIGHT;
-            let ball = missed(self.time);
-            guest.watch(Some(match (coin, plays) {
-                (true, _) => MOON,
+            let plays = index == 2 && early;
+            let plate = index == GENTLEMAN && (early || matches!(need, Need::Moon(_)));
+            guest.watch(Some(match (plate || compares, plays) {
+                (true, _) if index == GENTLEMAN => MOON,
                 (_, true) => ball,
-                _ => moon,
+                _ => looks,
             }));
             let act = if plays {
                 // The hand goes down with it, and waits for it higher up.
                 Act::Point(ball.with_y(ball.y.max(0.75) + 0.12))
-            } else if coin {
+            } else if plate || (index == GENTLEMAN && compares) {
                 // Held up against the moon, moved away, and again.
                 let turn = (self.time * 0.16).fract();
-                let off = if turn < 0.62 {
+                let off = if turn < 0.62 || compares {
                     Vec3::ZERO
                 } else {
                     Vec3::new(5.0, -4.0, 0.0)
                 };
                 Act::Point(MOON + off)
-            } else if at == STEP_LIGHT && !facts.holds(BEACH_BALL) {
-                // Whoever crosses with empty hands is shown what they have left behind.
-                Act::Point(facts.items[BEACH_BALL].pose.position)
-            } else if facts.stuck > 60.0 && index == 0 {
-                match at {
-                    STEP_WATER => Act::Offer(Vec3::new(0.0, REST, 6.0)),
-                    _ => Act::Offer(next),
-                }
-            } else if facts.stuck > 25.0 {
-                Act::Point(next)
             } else {
-                Act::Rest
+                shows(need, facts, index, next, today)
             };
             guest.act(act);
             guest.step(dt);
         }
+    }
+
+    /// Lets somebody splash about with the red paint.
+    pub(super) fn splash_paint(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        let used = facts.used == Some(PAINT);
+        if used && facts.year == Year::Today {
+            // What is left of it is a red stone.
+            acts.toast = Some("It dried up long ago");
+            return;
+        }
+        match self.paint.step(dt, used) {
+            Some(Splash::Leaves) => {
+                self.paint.side = self.side();
+                acts.cue("pier-paint", self.pot(), 0.8);
+            }
+            Some(Splash::Lands(ON_HAT)) => {
+                self.guests[HATTED].tip();
+                acts.cue("pier-paint-lands", self.guests[HATTED].head(), 0.7);
+            }
+            Some(Splash::Lands(_)) => acts.cue("pier-paint-lands", self.pot(), 0.7),
+            Some(Splash::Dries) if facts.year == Year::Film => {
+                acts.toast = Some("Paint of 1936 dries grey");
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What guest `index`, who has nothing else to do, shows the player: `next` is where to go, and `today`
+/// whether that is to be found there.
+fn shows(need: Need, facts: &Facts<'_>, index: usize, next: Vec3, today: bool) -> Act {
+    let grey = matches!(
+        need,
+        Need::Water(Colour::Lost | Colour::Spent) | Need::Light(Colour::Lost | Colour::Spent, _)
+    );
+    // Whoever has what it takes in hand is left alone for a while.
+    let ready = matches!(
+        need,
+        Need::Water(Colour::Held)
+            | Need::Moon(Double::Ready)
+            | Need::Tide(true)
+            | Need::Sky { held: true, .. }
+    );
+    // Seconds until they point, and until they show how one takes goggles off.
+    let (begins, peers) = if matches!(need, Need::Water(_)) {
+        (25.0, 50.0)
+    } else if ready {
+        (16.0, 40.0)
+    } else {
+        (6.0, 20.0)
+    };
+    if facts.stuck < begins || need == Need::Nothing {
+        Act::Rest
+    } else if index == 0 && facts.year == Year::Film && (grey || today) && facts.stuck > peers {
+        // Take them off.
+        Act::Peer
+    } else if index == 0 && facts.stuck > 60.0 {
+        match need {
+            // Both gloves round it: something as round as that.
+            Need::Moon(Double::Ready) => Act::Raise(MOON),
+            _ => Act::Offer(next),
+        }
+    } else {
+        Act::Point(next)
     }
 }

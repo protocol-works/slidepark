@@ -36,15 +36,19 @@ pub const GIRTH: (f32, f32) = (1.45, 1.02);
 pub const STAIR: (f32, f32) = (1.5, 2.6);
 /// The four landings: south-west, south-east, north-east and north-west.
 pub const LANDINGS: [f32; 4] = [0.0, 1.4, 2.8, 4.2];
-/// The bar on the lighthouse the boat is made fast to.
-pub const MOORING: Vec3 = Vec3::new(4.4 - 1.46, 0.0, -4.62);
+/// The posts the boat is made fast to, at the foot of the lighthouse and at its top landing: where the
+/// rope goes round them.
+pub const MOORINGS: [Vec3; 2] = [
+    Vec3::new(1.93, 0.34, -3.42),
+    Vec3::new(4.4 - 2.55, 4.2 + 0.40, -4.0 - 0.58 * 2.55),
+];
 /// The lamp.
 pub const LAMP: Vec3 = Vec3::new(4.4, 6.75, -4.0);
 /// Where the lighthouse takes colour: a painted lantern by its door.
 pub const LANTERN: Vec3 = Vec3::new(3.3, 1.3, -2.9);
 
-/// The door beside it, which is paint as well.
-pub const DOOR: Vec3 = Vec3::new(3.03, 1.05, -3.76);
+/// The painted door beside it takes colour as well: the middle of the two, and how far that reaches.
+pub const WALL: (Vec3, f32) = (Vec3::new(3.16, 1.2, -3.32), 0.92);
 
 /// The painters' bridge under the sky: its middle and its size.
 pub const BRIDGE: Vec3 = Vec3::new(0.9, 4.2, -13.26);
@@ -72,10 +76,12 @@ pub const BOAT: Vec2 = Vec2::new(0.75, 1.3);
 pub const FREEBOARD: f32 = 0.15;
 
 /// The boards the path of the moon turns into: middles, and half the size of each.
-pub const BOARDS: [Vec2; 3] = [
+pub const BOARDS: [Vec2; 5] = [
     Vec2::new(-1.5, 0.05),
     Vec2::new(-1.5, -1.9),
     Vec2::new(-1.5, -3.85),
+    Vec2::new(-1.5, -5.8),
+    Vec2::new(-1.5, -7.75),
 ];
 pub const BOARD: Vec2 = Vec2::new(0.55, 0.9);
 

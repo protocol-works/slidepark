@@ -114,24 +114,44 @@ impl Waves {
         Self { nodes, pieces }
     }
 
+    /// How the piece of `row` that stands at `home` lies now.
+    pub fn lies(pier: &Pier, home: Vec3, row: f32) -> Mat4 {
+        let t = pier.time;
+        // When the water comes it knocks against all of them.
+        let gust = 1.0 + pier.wind.blows + 1.6 * pier.knocks();
+        // The first wave gets under it, tips it back and goes over it.
+        let (tips, sunk) = pier.sunk(home.x, home.z);
+        let phase = t * 0.75 * (0.8 + 0.2 * (1.0 + pier.wind.blows)) + row * 2.2 + home.x * 0.05;
+        let jolt = pier.knocks() * (t * 7.0 + row * 1.7 + home.x * 1.3).sin();
+        let at =
+            home + v(
+                0.0,
+                0.05 * gust * (phase + home.x * 0.9).sin() + 0.045 * jolt,
+                0.15 * gust.min(2.4) * phase.sin(),
+            ) + Vec3::Y * (0.34 * tips - 1.9 * sunk);
+        let lean = 0.06 * gust * phase.cos() + 0.05 * jolt - 0.75 * tips - 0.6 * sunk;
+        Mat4::from_rotation_translation(Quat::from_rotation_x(lean), at)
+    }
+
+    /// How far forward the painted face of a piece is `y` over its foot.
+    pub fn face_at(y: f32) -> f32 {
+        let s = (0..24)
+            .map(|k| f32::from(k as u8) / 24.0)
+            .find(|s| curl(*s).1 >= y)
+            .unwrap_or(1.0);
+        curl(s).0
+    }
+
     /// Rocks them, and lets them go under where the water comes.
     pub fn draw(&self, scene: &mut Scene, pier: &Pier) {
-        let t = pier.time;
-        let gust = 1.0 + pier.wind.blows;
         let place = |index: usize| {
             let (home, row) = self.pieces[index];
-            // The first wave gets under it, tips it back and goes over it.
-            let (tips, sunk) = pier.sunk(home.x, home.z);
-            let phase = t * 0.75 * (0.8 + 0.2 * gust) + row * 2.2 + home.x * 0.05;
-            let at =
-                home + v(
-                    0.0,
-                    0.05 * gust * (phase * 1.0 + home.x * 0.9).sin(),
-                    0.15 * gust * phase.sin(),
-                ) + Vec3::Y * (0.34 * tips - 1.9 * sunk);
-            let lean = Quat::from_rotation_x(0.06 * gust * phase.cos() - 0.75 * tips - 0.6 * sunk);
-            let shown = if sunk > 0.995 { 0.0 } else { 1.0 };
-            Mat4::from_scale_rotation_translation(Vec3::splat(shown), lean, at)
+            let shown = if pier.sunk(home.x, home.z).1 > 0.995 {
+                0.0
+            } else {
+                1.0
+            };
+            Self::lies(pier, home, row) * Mat4::from_scale(Vec3::splat(shown))
         };
         for node in self.nodes {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {

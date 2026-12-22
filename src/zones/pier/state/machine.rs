@@ -22,7 +22,7 @@ impl Machine for Pier {
         if did(STEP_LIGHT) {
             self.sea = Sea::Real(ALL);
             self.lamp = Lamp::Resting;
-            self.boards = [1.0; 3];
+            self.boards = [1.0; BOARDS.len()];
         }
         if did(STEP_SKY) {
             self.sky = Sky::Torn(60.0);
@@ -41,9 +41,13 @@ impl Machine for Pier {
         self.spread(dt, facts, acts);
         self.follow(dt, facts, acts);
         self.play(dt, facts, acts);
-        self.mind(dt, facts);
-        self.glow(acts);
+        self.splash_paint(dt, facts, acts);
+        let need = self.need(facts);
+        acts.objective = self.says(need, facts.stuck);
+        self.mind(dt, facts, need);
+        self.catch(dt, facts, acts);
         self.year = facts.year;
+        self.glow(acts);
 
         // The plywood is there in 1936 only, and until the water has it.
         let film = facts.year == Year::Film;
@@ -60,6 +64,11 @@ impl Machine for Pier {
         for index in WRECK..FISH_CRATE {
             acts.barrier(index, film);
         }
+        // The top landing ends in a rope for as long as there is nothing under it to step into.
+        let high = film && (self.tide.level > landing(3).y - 1.1 || through);
+        acts.barrier(GATE, high);
+        let to = f32::from(u8::from(high));
+        self.gate += (to - self.gate) * (1.0 - (-5.0 * dt).exp());
         acts.flag(OPEN, through);
         acts.way = Some(through);
         acts.tides[0] = self.tide.level - REST;
@@ -77,7 +86,8 @@ impl Machine for Pier {
         });
         // Whoever falls in wades, wherever it is, until the sea has set them down. This floor is
         // never put away: it would take them along. It lies under that of the tank instead.
-        let wade = Vec3::Y * (self.tide.level - WADES).max(SUNK);
+        let lift = self.climb(dt, facts);
+        let wade = Vec3::Y * ((self.tide.level - WADES).max(SUNK) + lift);
         self.floors[2] = match floor(dt, self.floors[2], film.then_some(wade), |at| {
             facts
                 .feet

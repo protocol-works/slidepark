@@ -71,7 +71,12 @@ pub fn draw(
     let boat = pier.ferry.deck(0.0);
     let there = f32::from(u8::from(pier.ferry.afloat()));
     shader.uniforms[8] = [boat.x, boat.z, there, lights[3]];
-    shader.uniforms[9] = [lights[0], lights[1], lights[2], 0.0];
+    shader.uniforms[9] = [
+        lights[0],
+        lights[1],
+        lights[2],
+        pier.flush().map_or(0.0, |l| l.strength),
+    ];
     let (raft, afloat) = pier.raft(1);
     shader.uniforms[10] = [from.x, from.z, raft.x, raft.z];
     shader.uniforms[11] = [afloat, pier.splash.1, pier.splash.0.x, pier.splash.0.z];

@@ -16,7 +16,7 @@ const WASH: f32 = 0.25;
 /// How fast it gets out of the way of whoever comes down into it.
 const YIELDS: f32 = 2.0;
 /// How deep somebody wades in it who has fallen in, wherever that was.
-pub const WADES: f32 = 0.85;
+pub const WADES: f32 = 0.66;
 /// How fast it rises and falls, at most.
 const FASTEST: (f32, f32) = (1.15, 1.5);
 /// The spring it hangs on: how stiff, and how quickly it calms down.

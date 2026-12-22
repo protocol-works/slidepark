@@ -25,7 +25,7 @@ const NONE: f32 = 1e5;
 // custom: 0 level, time, front, how far the film has run; 1..3 pools (x, z, radius, how high they
 // stand); 4 moon and its light; 5 lamp and its light; 6 where the beam ends, how hard it blows;
 // 7 rain, thunder, whether the sky is open, how fast the sea rises; 8 boat (x, z, there), key light;
-// 9 the light of the canvas, of the hall, of the tower; 10 where the film runs out from (x, z), and
+// 9 the light of the canvas, of the hall, of the tower, how green the first water is; 10 where the film runs out from (x, z), and
 // the raft of a guest (x, z); 11 how far that is afloat, and seconds since a splash at (z, w); 12 who
 // has the moon (x, z), and the way from them past it.
 
@@ -335,6 +335,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let pool = model.custom[i];
         tint = max(tint, step(0.1, pool.z) * smoothstep(pool.z * 1.5 + 0.01, pool.z * 0.4, distance(q, pool.xy)));
     }
+    tint = max(tint, model.custom[9].w);
     tint = max(tint, 0.55 * boat.z * smoothstep(1.5, 0.1, bd));
 
     // The paths of the lights: a faint one off the lie of the water, and in it the flashes of the

@@ -7,7 +7,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{BOARD, BOAT, CRATE, FLOOR, HOOK, POT, RAFT};
+use super::plan::{BOARD, BOARDS, BOAT, CRATE, FLOOR, HOOK, POT, RAFT, STAIR};
 use super::shell::Set;
 use super::state::GUESTS;
 use super::tower::plank;
@@ -31,15 +31,16 @@ fn at(position: Vec3) -> Pose3 {
 pub struct Props {
     /// The boat's hull, its planks and its lantern.
     pub boat: [NodeId; 3],
-    pub boards: [NodeId; 3],
+    pub boards: [NodeId; BOARDS.len()],
     /// The slivers of light that turn into boards, far to near.
     pub glitter: NodeId,
     pub drum: NodeId,
     pub sheet: [NodeId; 2],
     pub coin: NodeId,
-    /// The rope of the boat, a metre of it along `X`, and the ring it is made fast to.
+    /// The rope of the boat, a metre of it along `X` that sags by a metre, and those across the
+    /// top landing, from their post along `Z`.
     pub rope: NodeId,
-    pub ring: NodeId,
+    pub gate: [NodeId; 2],
     /// The lost reel.
     pub reel: NodeId,
     /// What floats up with the tide, and where it stands.
@@ -55,7 +56,7 @@ pub const GLITTER: u8 = 46;
 /// Builds them.
 pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props {
     let boat = boat(set, stuff);
-    let boards = [0_u32, 1, 2].map(|index| {
+    let boards = [0_u32, 1, 2, 3, 4].map(|index| {
         let mut parts = Parts::new();
         for k in 0..5_u8 {
             let wide = 2.0 * BOARD.x / 5.0;
@@ -99,13 +100,15 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props
         let mut parts = Parts::new();
         parts.turned(
             &[
-                (0.001, -0.0015),
-                (0.019, -0.0015),
-                (0.02, 0.0),
-                (0.019, 0.0015),
-                (0.001, 0.0015),
+                (0.001, -0.004),
+                (0.066, -0.004),
+                (0.099, 0.010),
+                (0.103, 0.014),
+                (0.099, 0.015),
+                (0.066, 0.001),
+                (0.001, 0.001),
             ],
-            20,
+            32,
             Vec3::ZERO,
             Quat::from_rotation_x(FRAC_PI_2),
         );
@@ -121,21 +124,32 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props
     let far = at(Vec3::NEG_Y * 60.0);
     let rope = {
         let mut parts = Parts::new();
-        parts.rod(Vec3::ZERO, Vec3::X, 0.014, 8);
+        let line: Vec<Vec3> = (0..=12)
+            .map(|k| {
+                let k = k as f32 / 12.0;
+                v(k, -k * (1.0 - k), 0.0)
+            })
+            .collect();
+        parts.bent(&line, 0.013, 7);
         parts.spawn(set.scene, stuff.matt(0xb39a6c), "boat-rope", far)
     };
-    let ring = {
+    let gate = [0, 1].map(|_| {
+        // A hook at the end of each.
+        let long = (1.0 - 0.58) * (STAIR.1 - 0.05);
         let mut parts = Parts::new();
-        parts.ring(Vec3::ZERO, Vec3::Y, 0.05, 0.011).ring(
-            v(-0.085, 0.0, 0.0),
-            Vec3::Z,
-            0.04,
-            0.009,
-        );
-        parts.spawn(set.scene, set.skins.iron, "boat-ring", far)
-    };
+        let line: Vec<Vec3> = (0..=8)
+            .map(|k| {
+                let k = k as f32 / 8.0;
+                v(0.0, -0.22 * k * (1.0 - k), long * k)
+            })
+            .collect();
+        parts
+            .bent(&line, 0.016, 7)
+            .ring(v(0.0, 0.0, long + 0.01), Vec3::X, 0.024, 0.006);
+        parts.spawn(set.scene, stuff.matt(0xa98d5e), "gate-rope", far)
+    });
     let reel = reel(set, stuff, far);
-    for node in [rope, ring, reel] {
+    for node in gate.into_iter().chain([rope, reel]) {
         unshadowed(set.scene, node);
         set.loose.push(node);
     }
@@ -150,7 +164,7 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props
         sheet,
         coin,
         rope,
-        ring,
+        gate,
         reel,
         floats,
         rain,
