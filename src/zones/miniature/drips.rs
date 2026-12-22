@@ -9,10 +9,10 @@ use super::ground;
 use super::loose::CAN;
 use super::scale::{TABLE_MAX, TABLE_MIN, outside};
 use super::state::Stage;
-use crate::interact::film::{Acts, Facts, Year};
+use crate::interact::film::{Acts, Facts, Leak, Year};
 
 /// Drops there are at most; the first flower goes when one more is wanted.
-pub const DRIPS: usize = 7;
+pub const DRIPS: usize = 5;
 /// Seconds between two of them, and what they fall with.
 const EVERY: f32 = 1.5;
 const G: f32 = 3.4;
@@ -52,6 +52,14 @@ impl Drips {
                 acts.cue("giant-flower", outside(drip.at), 0.6);
             }
         }
+        // It keeps its colour, and so does the giant one.
+        if facts.year == Year::Film && stage.bloom < 1.0 {
+            for drip in self.drips.iter().filter(|d| d.age > d.falls()) {
+                let at = stage.rocked.place(drip.at) + Vec3::Y * 0.05;
+                acts.leaks.push(Leak::new(at, 0.13));
+                acts.leaks.push(Leak::new(outside(at), 2.6));
+            }
+        }
         self.wait = (self.wait - dt).max(0.0);
         let full = stage.pours == 0.0 && facts.year == Year::Film;
         if full && facts.holds(CAN) && self.wait == 0.0 {
@@ -80,14 +88,6 @@ impl Drips {
             age: 1e-3,
         };
         self.next = (self.next + 1) % DRIPS;
-    }
-
-    /// How many flowers have opened.
-    #[cfg(test)]
-    pub fn open(&self) -> usize {
-        (self.drips.iter())
-            .filter(|d| d.age > d.falls() + 1.0)
-            .count()
     }
 
     /// Where drop `k` is in the frame of the table, if it is still falling.

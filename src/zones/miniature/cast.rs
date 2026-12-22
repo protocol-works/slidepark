@@ -166,14 +166,11 @@ impl Cast {
             group
         });
         let finger = scene.add_group("finger", Transform::IDENTITY.with_uniform_scale(TIMES));
-        for (parts, paint) in fittings::finger()
-            .into_iter()
-            .zip([
-                stuff.matt(0xd9a883),
-                stuff.paint(0xe8b81e),
-                stuff.paint(0xf0cdb4),
-            ])
-        {
+        for (parts, paint) in fittings::finger().into_iter().zip([
+            stuff.matt(0xd9a883),
+            stuff.paint(0xe8b81e),
+            stuff.paint(0xf0cdb4),
+        ]) {
             put(
                 scene,
                 finger,

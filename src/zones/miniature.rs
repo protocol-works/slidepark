@@ -23,9 +23,9 @@ mod sides;
 mod small;
 mod state;
 mod table;
-mod turnings;
 #[cfg(test)]
 mod tests;
+mod turnings;
 
 use std::f32::consts::{FRAC_PI_4, PI};
 
@@ -97,16 +97,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         )
         .with_cast_shadow(true),
     );
-    scene.add_spot_light(
-        SpotLight::look_at(
-            Vec3::new(-18.0, 34.0, -66.0),
-            Vec3::new(-2.0, 0.0, -40.0),
-            0xe8f0ff,
-            LIGHTS[2].film,
-            120.0,
-            0.46,
-        ),
-    );
+    scene.add_spot_light(SpotLight::look_at(
+        Vec3::new(-18.0, 34.0, -66.0),
+        Vec3::new(-2.0, 0.0, -40.0),
+        0xe8f0ff,
+        LIGHTS[2].film,
+        120.0,
+        0.46,
+    ));
     scene.add_point_light(PointLight::new(old::GHOST, 0xffcf94, 0.0, 45.0));
     let exit = Exit {
         trigger_center: Vec3::new(MOUTH.x - 0.42, 1.0, MOUTH.z),

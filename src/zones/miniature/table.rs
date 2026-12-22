@@ -31,10 +31,7 @@ pub const NOTHING: Block = Block::Box {
 impl Stage {
     /// Notes where everything is, and which of it is loose over the table.
     fn gather(&mut self, dt: f32, facts: &Facts<'_>, acts: &Acts) {
-        for index in 0..COUNT {
-            let Some(item) = facts.items.get(index) else {
-                continue;
-            };
+        for (index, item) in facts.items.iter().enumerate().take(COUNT) {
             let own = facts.tints.get(index).is_none_or(|t| t.year == facts.year);
             self.items[index] = (item.pose, own && !item.gone());
             let speed = (item.pose.position - self.was[index]) / dt.max(1e-4);
@@ -192,9 +189,8 @@ impl Stage {
         if !self.film || self.bloom >= 1.0 {
             return;
         }
-        for index in 0..COUNT {
-            let (pose, there) = self.items[index];
-            let radius = SIZES[index].radius;
+        for (index, (&(pose, there), size)) in self.items.iter().zip(&SIZES).enumerate() {
+            let radius = size.radius;
             let far = outside(pose.position);
             if there
                 && facts.coloured(index)

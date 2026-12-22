@@ -162,7 +162,12 @@ pub fn boards(
             scene.add_instanced_mesh_to(
                 root,
                 InstancedMesh::from_matrices(mesh, paint, none)
-                    .with_name("flowers")
+                    // Outside there are thousands of petals: more than a headset needs.
+                    .with_name(if size > 1.0 {
+                        "flat-flowers"
+                    } else {
+                        "flowers"
+                    })
                     .with_cast_shadow(false)
                     .with_frustum_culled(false),
             )

@@ -95,8 +95,7 @@ impl Rig {
         let loaded = self.world.zones[MINIATURE].as_mut().expect("loaded");
         self.rt = ZoneRuntime::new(&loaded.zone.gameplay, &mut loaded.physics);
         self.done = done;
-        self.rt
-            .restore_film(&loaded.zone.gameplay, done, 0);
+        self.rt.restore_film(&loaded.zone.gameplay, done, 0);
         self.cues.clear();
         self.year(true);
     }
@@ -265,8 +264,55 @@ fn the_ball_frees_the_tram_from_anywhere() {
             }
         }
     }
-    println!("{straight} of 20 by the wheel alone; not {}", hard.join("; "));
+    println!(
+        "{straight} of 20 by the wheel alone; not {}",
+        hard.join("; ")
+    );
     assert!(straight >= 10, "{}", hard.join("\n"));
+}
+
+/// What rolls off the end of the table does not stop beside it in the air.
+#[test]
+fn a_ball_that_rolls_off_comes_down() {
+    let mut rig = Rig::new();
+    rig.restart(1 << STEP_BALL | 1 << STEP_TREE);
+    for z in [-0.9, -0.3, 0.1, 0.3, 0.5] {
+        rig.year(false);
+        if rig.rt.pick_up(BALL).is_some() {
+            rig.year(true);
+            rig.turn(state::CYCLE * 0.25);
+            rig.drop(BALL, Vec3::new(1.55, 1.3, z), Vec3::X * 0.4);
+        } else {
+            rig.year(true);
+            assert!(rig.throw(BALL, Vec3::new(1.55, 1.3, z), Vec3::X * 0.4));
+        }
+        rig.run(4.0);
+        let lies = rig.at(BALL);
+        assert!(lies.y < 0.6, "let go at {z} it is at {lies}");
+    }
+}
+
+/// Everything stays where it was put down in the first place, but what is grey: once it was touched
+/// it hangs in the air over it.
+#[test]
+fn everything_lies_where_it_is_authored() {
+    let mut rig = Rig::new();
+    let homes = loose::homes();
+    for film in [false, true] {
+        rig.year(film);
+        let there: Vec<usize> = (0..loose::COUNT).filter(|i| rig.rt.there(*i)).collect();
+        assert!(there.len() >= 3, "{there:?} in the year {film}");
+        for &index in &there {
+            let from = rig.rt.pick_up(index).expect("it lies loose");
+            rig.with(|rt, gameplay| rt.release(gameplay, index, from, Vec3::ZERO, Vec3::ZERO));
+        }
+        rig.run(3.0);
+        for index in there {
+            let off = rig.at(index).distance(homes[index].position);
+            let far = if film { 0.7 } else { 0.11 };
+            assert!(off < far, "item {index} went {off} m, to {}", rig.at(index));
+        }
+    }
 }
 
 /// Nothing one needs is ever lost, wherever it is thrown and from wherever.

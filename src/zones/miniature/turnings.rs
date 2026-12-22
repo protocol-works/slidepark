@@ -22,7 +22,7 @@ const BOARDS: usize = 7;
 const BOARD: f32 = 0.2;
 
 /// How much of the wave there is at `z`, `0.0..=1.0`.
-fn crest(z: f32) -> f32 {
+pub fn crest(z: f32) -> f32 {
     let off = (CREST.0 - z).max(z - CREST.1).max(0.0) / DIES;
     let k = (1.0 - off).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)

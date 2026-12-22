@@ -4,7 +4,6 @@
 
 use relic::prelude::*;
 
-
 /// How many times as big everything is out there.
 pub const TIMES: f32 = 20.0;
 /// The one point that is in the same place at both sizes: just over the front edge of the table.

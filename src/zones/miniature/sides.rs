@@ -49,7 +49,7 @@ impl Sides {
     pub fn finger(&self) -> Option<f32> {
         let t = self.tap?;
         // The third time it knocks back: twice more, by itself.
-        let knocks: &[f32] = if self.taps % 3 == 0 {
+        let knocks: &[f32] = if self.taps.is_multiple_of(3) {
             &[TOUCH, TOUCH + 0.34, TOUCH + 0.52]
         } else {
             &[TOUCH]
@@ -120,7 +120,7 @@ impl Sides {
         let was = *t;
         *t += dt;
         let now = *t;
-        let again = self.taps % 3 == 0;
+        let again = self.taps.is_multiple_of(3);
         for (index, at) in [TOUCH, TOUCH + 0.34, TOUCH + 0.52].into_iter().enumerate() {
             if was < at && now >= at && (index == 0 || again) {
                 acts.cue("roof-tap", SKYLIGHT, 1.0);

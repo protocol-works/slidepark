@@ -170,7 +170,14 @@ pub fn table(scene: &mut Scene, paints: &Paints, track: &Track) -> Group {
     for (kind, mesh) in corner(track) {
         put(mesh, worn(paints.of(kind)), "old-park");
     }
-    put(sheet(), paints.sheet.with_color_hex(0xd9d0be).with_double_sided(true), "sheet");
+    put(
+        sheet(),
+        paints
+            .sheet
+            .with_color_hex(0xd9d0be)
+            .with_double_sided(true),
+        "sheet",
+    );
     rocked
 }
 

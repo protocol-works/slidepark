@@ -153,7 +153,7 @@ pub(super) fn reel(stuff: &Stuff, r: f32) -> Made {
     ];
     film.turned(&wound, 48, Vec3::ZERO, lie);
     vec![
-        (tin, stuff.metal(0xd9c48a, 0.24)),
+        (tin, stuff.paint(0xb9ad8c)),
         (film, plain(0x1c1512, 0.25, 0.0).with_clearcoat(0.6, 0.15)),
     ]
 }
@@ -287,7 +287,12 @@ pub(super) fn jug(stuff: &Stuff) -> Made {
         10,
     );
     vec![
-        (body, stuff.paint(0xe6e2d6).with_double_sided(true)),
+        (
+            body,
+            plain(0xe6e2d6, 0.24, 0.0)
+                .with_clearcoat(0.7, 0.12)
+                .with_double_sided(true),
+        ),
         (dark, stuff.paint(0x27437a)),
     ]
 }

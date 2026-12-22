@@ -155,25 +155,31 @@ pub fn build() -> Shell {
             Vec3::new(TABLE_MIN.x, 0.0, TABLE_MIN.y),
             Vec3::new(TABLE_MAX.x, TABLE_TOP, TABLE_MAX.y),
         ),
-        // At its end the floor rises to it in the film; today rolled skies are stacked there.
-        slope(),
         Collider::cuboid(BENCH.0, BENCH.1),
     ]);
+    // At its end the floor rises to it in the film; today rolled skies are stacked there.
+    shell.colliders.extend(wave());
     shell
 }
 
-/// What slopes down from the end of the table to the floor.
-fn slope() -> Collider {
+/// What slopes down from the end of the table to the floor: as high as the wave of boards is.
+fn wave() -> impl Iterator<Item = Collider> {
     const THICK: f32 = 0.3;
     let (low, high, long) = SLOPE;
-    let along = high - low;
-    let out = Vec2::new(along.y, -along.x).normalize_or(Vec2::X);
-    let middle = (low + high) * 0.5 - out * THICK * 0.5;
-    Collider::Box {
-        center: middle.extend(-0.75),
-        half_extents: Vec3::new(along.length(), THICK, long) * 0.5,
-        rotation: Quat::from_rotation_z(along.y.atan2(along.x)),
-    }
+    let front = -0.75 + long * 0.5;
+    let ends = [front - long, -0.35, -0.12, front];
+    (0..3).map(move |k| {
+        let (from, to) = (ends[k], ends[k + 1]);
+        let middle = (from + to) * 0.5;
+        let high = Vec2::new(high.x, high.y * super::turnings::crest(middle));
+        let along = high - low;
+        let out = Vec2::new(along.y, -along.x).normalize_or(Vec2::X);
+        Collider::Box {
+            center: ((low + high) * 0.5 - out * THICK * 0.5).extend(middle),
+            half_extents: Vec3::new(along.length(), THICK, to - from) * 0.5,
+            rotation: Quat::from_rotation_z(along.y.atan2(along.x)),
+        }
+    })
 }
 
 fn floor(shell: &mut Shell, deep: f32, mid: f32) {
