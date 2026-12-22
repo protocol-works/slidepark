@@ -30,6 +30,9 @@ impl Game {
         let before = self.stage();
         let event = self.advance(dt, input);
         let now = self.stage();
+        if let Some(eye) = self.eye() {
+            self.gaze.step(dt, eye.at, eye.turn * Vec3::NEG_Z);
+        }
         if let (Stage::Zone(zone), Stage::Link(link)) = (before, now) {
             // Out of sight of the room behind: it may change now.
             self.play.left(zone, &self.world);

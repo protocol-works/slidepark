@@ -156,7 +156,9 @@ impl Goggles {
         let hum = 1.0 + 0.018 * (time * 37.0).sin() + 0.012 * (time * 2.3).sin();
         post.exposure *= 1.0 + (1.14 * gain * hum * (1.0 + 0.5 * jolt) - 1.0) * tube;
         // The colours part only towards the corners, and what is in the middle stays sharp.
+        let swims = post.cinematic;
         post.cinematic = CinematicPostConfig::disabled()
+            .with_swim(swims.swim, swims.swim_time)
             .with_chromatic_aberration((0.0036 + 0.030 * jolt) * tube)
             .with_scanline_intensity((0.42 + 0.35 * jolt) * tube)
             .with_scanline_density(2.0 * LINES / 900.0)

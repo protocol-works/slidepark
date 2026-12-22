@@ -13,6 +13,7 @@ pub mod dream;
 pub mod echo;
 pub mod files;
 pub mod game;
+pub mod gaze;
 pub mod goggles;
 pub mod hud;
 pub mod hud_state;

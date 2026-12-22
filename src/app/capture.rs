@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::app::playthrough::{Playthrough, Route};
 use crate::game::{Game, shot_camera};
+use crate::gaze::Gaze;
 use crate::goggles::Goggles;
 use crate::input::Input;
 use crate::links::Rider;
@@ -94,7 +95,7 @@ pub fn shots(
         if let Some(animate) = &mut loaded.zone.animate {
             animate(&mut loaded.zone.scene, 0.0);
         }
-        let mut post = loaded.zone.post;
+        let mut post = Gaze::default().seen(loaded.zone.post);
         let mut suffix = "";
         if then {
             interact::show_then(&mut loaded.zone);
@@ -138,7 +139,7 @@ pub fn shots(
             let view = FrameView {
                 scene: &link.scene,
                 camera: shot_camera(shot, aspect),
-                post: look::for_frame(link.post, 1.0, 0),
+                post: look::for_frame(Gaze::default().seen(link.post), 1.0, 0),
                 slot: 0,
                 next: None,
                 cut: 0,

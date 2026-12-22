@@ -28,6 +28,7 @@ pub use view::{shot_camera, slot};
 
 use relic::prelude::*;
 
+use crate::gaze::Gaze;
 use crate::goggles::{self, Goggles};
 use crate::hud_state::{HudState, Phase, STOP_COUNT};
 use crate::interact::{Play, kit};
@@ -192,6 +193,8 @@ pub struct Game {
     pools: Vec<(usize, NodeId, bool)>,
     /// Whether the last reel has been shown: the ball is in the sky from then on.
     encore: bool,
+    /// What the player rests their eyes on.
+    gaze: Gaze,
     /// By zone, the ride that last arrived there.
     came_by: Vec<Option<usize>>,
     /// Times the point of view has jumped ([`Self::cuts`]).
@@ -229,6 +232,7 @@ impl Game {
             time: 0.0,
             fade: 0.0,
             encore: false,
+            gaze: Gaze::default(),
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
@@ -294,6 +298,7 @@ impl Game {
             time: 0.0,
             fade: 0.0,
             encore: false,
+            gaze: Gaze::default(),
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,

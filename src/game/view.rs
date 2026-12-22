@@ -285,7 +285,7 @@ impl Game {
                 Stage::Link(link) => self.world.link(link)?.link.post,
             },
         };
-        let mut post = post;
+        let mut post = self.gaze.seen(post);
         if matches!(self.mode, Mode::Walk { .. }) && self.title.is_none() && self.play.highlights()
         {
             post = post.with_outline(OutlineConfig::gold(2.0));

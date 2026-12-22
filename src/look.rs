@@ -83,6 +83,14 @@ pub fn with_shafts(post: PostProcessConfig, intensity: f32, density: f32) -> Pos
     )
 }
 
+/// Lets the view swim, by at most `deepest` (`0.0..=1.0`): slow waves that bend the picture round
+/// the spot the player looks at. How much of it there is, [`crate::gaze::Gaze`] says: at `1.0` a
+/// large room leans plainly after a long look and hardly at all for somebody who walks.
+pub fn with_swim(mut post: PostProcessConfig, deepest: f32) -> PostProcessConfig {
+    post.cinematic.swim = deepest;
+    post
+}
+
 /// Adds roughness- and normal-map-aware stochastic temporal screen-space reflections for wet
 /// floors, puddles and damp masonry.
 pub fn with_wet_reflections(post: PostProcessConfig, intensity: f32) -> PostProcessConfig {
@@ -160,6 +168,8 @@ pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> Po
     // neither may have any at the exchange.
     post.ssao.intensity *= own;
     post.ssao.gi_intensity *= own;
+
+    post.cinematic.swim = mix(zone.cinematic.swim, link.cinematic.swim);
 
     let (zv, lv) = (&zone.vignette, &link.vignette);
     post.vignette.enabled = zv.enabled || lv.enabled;
