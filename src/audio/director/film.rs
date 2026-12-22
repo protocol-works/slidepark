@@ -3,7 +3,7 @@
 
 use super::super::cue::{Cue, FILM_BED, Sound};
 use super::super::observe::{Snapshot, Where};
-use super::super::voices::{self, BOOTH, GRAMOPHONE, VOICES};
+use super::super::voices::{self, BOOTH, COUNT, GRAMOPHONE};
 use super::super::zones::{self, Anchor, Surface, t};
 use super::{Director, rides, zone_of};
 use crate::goggles::Viewer;
@@ -111,7 +111,7 @@ pub(super) struct Film {
     /// How far the wall of a tube is between the player and the rooms, `0.0..=1.0`.
     wall: f32,
     /// By voice: when it last started.
-    last: [f32; VOICES.len()],
+    last: [f32; COUNT],
     /// The cue that keeps the rolling going, and seconds since.
     rolls: Option<(Cue, f32)>,
     pub(super) ovation: Ovation,
@@ -122,7 +122,7 @@ impl Default for Film {
         Self {
             over: 0.0,
             wall: 0.0,
-            last: [f32::NEG_INFINITY; VOICES.len()],
+            last: [f32::NEG_INFINITY; COUNT],
             rolls: None,
             ovation: Ovation::None,
         }
