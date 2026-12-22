@@ -4,6 +4,7 @@
 mod descent;
 mod drops;
 mod minds;
+mod waltz;
 
 use relic::prelude::*;
 
@@ -47,9 +48,11 @@ pub const FLAG_REEL: u32 = 4;
 /// The balustrade has no gap.
 pub const FLAG_WHOLE: u32 = 5;
 pub const FLAG_WRECK: u32 = 6;
-/// Barriers: the gap in the balustrade, the door of the safe.
+/// Barriers: the gap in the balustrade, the door of the safe, and its mattresses while they are
+/// still fat.
 pub const WALL_GAP: u32 = 0;
 pub const WALL_SAFE: u32 = 1;
+pub const WALL_PILE: u32 = 2;
 /// How far below the room the trunk's floor waits until the palm has grown.
 pub const BURIED: f32 = 100.0;
 /// Which doors stand open at the start: with these, everything lands in the bed. One lever later it
@@ -65,11 +68,15 @@ const SHOWS: f32 = 2.6;
 const KEEP: f32 = 7.0;
 /// How long that throw takes.
 const TOSS: f32 = 1.7;
-/// How far the safe stays down in its mattresses with a piano on it.
-pub const SINKS: f32 = 0.075;
+/// How much higher the safe stands on its mattresses until something drives it down into them, and
+/// how much further than that they give at most.
+pub const PROUD: f32 = 0.34;
+const GIVE: f32 = 0.17;
 /// Seconds a door takes, and how long after the last lever the rope lets go.
 const DOOR: f32 = 1.4;
 const SLIPS: f32 = DOOR + 0.5;
+/// How long after the hit the door of the safe gives.
+const OPENS: f32 = 0.12;
 /// How much faster than a piano small things go, and how long they take to join its way.
 const NIMBLE: f32 = 0.95;
 const JOINING: f32 = 0.95;
@@ -179,11 +186,13 @@ pub struct Hotel {
     pub slack: f32,
     /// Seconds since a lever was moved, if one was since the last fall.
     pulled: Option<f32>,
-    /// Whether the safe has been hit hard enough, how far open it is, and how far it is down in its
+    /// Seconds since the safe was hit hard enough, how far open it is, and how far it is down in its
     /// mattresses and how fast.
-    sprung: bool,
+    pub sprung: Option<f32>,
     pub safe: f32,
     pub sunk: Vec2,
+    /// Seconds since something shook the whole house, and how high that threw everybody's hat.
+    pub thrown: (f32, f32),
     /// By room: how its lamp swings.
     pub swings: [Swing; 9],
     /// The last thing that hit something.
@@ -194,8 +203,15 @@ pub struct Hotel {
     /// Whether anything has come through the house yet, and whether the band has had its waltz.
     dropped: bool,
     waltzed: bool,
-    /// How far the conductor has stepped off his door.
+    /// How far the conductor has stepped off his door, and to where from the middle of it.
     aside: f32,
+    stands: Vec3,
+    /// Seconds since something came down on whoever sleeps on the first door.
+    pub alarm: Option<f32>,
+    /// By nut of the palm: whether it was grey when it was last in a hand in 1936; and where one got
+    /// its colour back today, and how long ago.
+    greys: [bool; PALM_NUTS.len()],
+    pub flush: (Vec3, f32),
     pub guests: [Guest; cast::MANY],
     manners: f32,
     /// The bell and the hats, the tea party, the bath.
@@ -232,9 +248,10 @@ impl Default for Hotel {
             hoist: TROLLEY,
             slack: 1.0,
             pulled: None,
-            sprung: false,
+            sprung: None,
             safe: 0.0,
             sunk: Vec2::ZERO,
+            thrown: (60.0, 0.0),
             swings: [Swing::default(); 9],
             bang: None,
             bangs: 0,
@@ -243,6 +260,10 @@ impl Default for Hotel {
             dropped: false,
             waltzed: false,
             aside: 0.0,
+            stands: waltz::aside(),
+            alarm: None,
+            greys: [false; PALM_NUTS.len()],
+            flush: (Vec3::ZERO, 60.0),
             guests: cast::guests(),
             manners: 3.0,
             scenes: Scenes::default(),
@@ -277,6 +298,11 @@ impl Hotel {
         let jolt = 0.3 * (-t * 6.0).exp() * (t * 26.0).sin().abs();
         let shut = self.doors[index] < 0.5;
         (self.doors[index] + if shut { jolt } else { -jolt }).clamp(0.0, 1.0)
+    }
+
+    /// How much higher than in the end the safe stands.
+    pub fn proud(&self) -> f32 {
+        PROUD - self.sunk.x
     }
 
     /// Seconds the piano has been playing on the stage, if it does.
@@ -315,13 +341,18 @@ impl Hotel {
         }
         self.jolts[index] = 0.0;
         acts.cue("hotel-lever-stuck", LEVERS[index], 0.9);
-        acts.toast = Some(if film {
-            // It shakes the house enough for a rope to slip.
+        if film {
+            // Somebody stands on that door, and stamps his foot. It shakes the house enough for a rope
+            // to slip.
             self.pulled = Some(0.0);
-            "The conductor stands on door 3. He only leaves it for a waltz"
+            acts.cue(
+                "hotel-conductor-stamps",
+                plan::Cell::Band.at(0.0, 0.3, 1.25),
+                0.9,
+            );
         } else {
-            "Rusted fast. In 1936 it was oiled"
-        });
+            acts.toast = Some("Rusted fast");
+        }
     }
 
     /// Whether anything is on its way through the house, or lies on a door: the doors wait for it.
@@ -347,6 +378,8 @@ impl Hotel {
         for (index, swing) in self.swings.iter_mut().enumerate() {
             let lamp = plan::Cell::ALL[index].at(0.0, 2.2, 1.6);
             let near = (1.0 - lamp.distance(at) / (4.5 + 3.5 * strength)).max(0.0) * strength;
+            // The last crash goes through the whole house.
+            let near = if strength > 1.5 { near.max(0.9) } else { near };
             let phase = index as f32 * 2.1 + at.x;
             swing.rate += Vec2::new(phase.cos(), phase.sin()) * (near * 3.4);
         }
@@ -380,7 +413,7 @@ impl Machine for Hotel {
             self.wish = [true, false, true];
             self.doors = self.wish.map(|open| f32::from(u8::from(open)));
             self.piano = Piano::Landed;
-            self.sunk.x = SINKS;
+            (self.sunk.x, self.sprung) = (PROUD, Some(60.0));
             (self.safe, self.comes) = (1.0, 1.0);
         }
     }
@@ -411,14 +444,15 @@ impl Machine for Hotel {
                 acts.cue("hotel-door", LEVERS[index], 0.8);
             }
         }
-        // The safe on its springs.
-        let rests = if self.sprung || self.piano == Piano::Landed {
-            SINKS
-        } else {
-            0.0
-        };
-        self.sunk.y += ((rests - self.sunk.x) * 260.0 - self.sunk.y * 7.0) * dt;
-        self.sunk.x = (self.sunk.x + self.sunk.y * dt).clamp(-0.03, 0.2);
+        // The safe on its springs: under half a ton of piano it goes all the way down, comes up again
+        // twice, and stays there.
+        let rests = if self.sprung.is_some() { PROUD } else { 0.0 };
+        self.sunk.y += ((rests - self.sunk.x) * 120.0 - self.sunk.y * 3.6) * dt;
+        let to = self.sunk.x + self.sunk.y * dt;
+        self.sunk.x = to.clamp(-0.08, PROUD + GIVE);
+        if to != self.sunk.x {
+            self.sunk.y = 0.0;
+        }
         for swing in &mut self.swings {
             swing.rate += (swing.angle * -13.0 - swing.rate * 0.55) * dt;
             swing.angle = (swing.angle + swing.rate * dt).clamp_length_max(1.0);
@@ -428,12 +462,15 @@ impl Machine for Hotel {
         }
         let swims = DUCKS.map(|duck| self.small[duck].is_some());
         self.scenes.step(dt, facts, acts, swims);
+        self.wake(dt, facts, acts);
         self.splash.1 += dt;
+        self.thrown.0 += dt;
         self.burst.step(dt, self.bang);
 
         let feet = facts.feet.unwrap_or(Vec3::new(0.0, 0.0, plan::SOUTH));
         let landed = self.piano == Piano::Landed;
-        if landed || self.sprung {
+        self.sprung = self.sprung.map(|t| t + dt);
+        if self.sprung.is_some_and(|t| t > OPENS) {
             self.safe = (self.safe + dt / 1.5).min(1.0);
         }
         if self.planted {
@@ -457,6 +494,7 @@ impl Machine for Hotel {
         acts.decks[0] = if palm { Vec3::Y * BURIED } else { Vec3::ZERO };
         acts.barrier(WALL_GAP, palm);
         acts.barrier(WALL_SAFE, self.safe > 0.6);
+        acts.barrier(WALL_PILE, self.sprung.is_some_and(|t| t > 1.5));
         acts.flag(FLAG_PALM, palm);
         acts.flag(FLAG_WHOLE, !palm);
         acts.flag(FLAG_SPROUT, self.planted && !today);

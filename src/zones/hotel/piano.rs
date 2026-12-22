@@ -6,6 +6,7 @@ use std::f32::consts::PI;
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::fall::smooth;
 use super::plan::PERCH;
 use super::rope::slung;
 use super::slab::Slab;
@@ -126,11 +127,65 @@ fn face(mesh: &mut MeshData, corners: [u16; 4]) {
     }
 }
 
+/// How many keys of ivory it has, and from one to the next.
+const KEYS: usize = 45;
+const PITCH: f32 = 1.27 / KEYS as f32;
+
+/// How far across key `index` is.
+fn key_at(index: usize) -> f32 {
+    -0.635 + (index as f32 + 0.5) * PITCH
+}
+
+/// Key `index` in the space of the piano, `down` radians down. The one that plays by itself has a
+/// node of its own.
+fn key(index: usize, down: f32) -> Mat4 {
+    let x = key_at(index);
+    let size = if (x - LONE).abs() > PITCH * 0.5 {
+        1.0
+    } else {
+        1e-3
+    };
+    Mat4::from_scale_rotation_translation(
+        Vec3::splat(size),
+        Quat::from_rotation_x(down),
+        Vec3::new(x, 0.205, 0.597),
+    )
+}
+
+/// How far down the waltz has key `index` just now: a bass on one, chords on two and three, and a
+/// tune over them that runs up and down.
+fn played(hotel: &Hotel, index: usize) -> f32 {
+    let Some((beat, life)) = hotel.beat() else {
+        return 0.0;
+    };
+    let down = |phase: f32| smooth(phase / 0.08) * (1.0 - smooth((phase - 0.45) / 0.4));
+    let bar = beat as usize / 3;
+    let low = 3 + (bar * 5) % 7;
+    let hand = if (beat as usize).is_multiple_of(3) {
+        index.abs_diff(low) < 2
+    } else {
+        let chord = 13 + (bar * 3) % 5;
+        [chord, chord + 1, chord + 3, chord + 4].contains(&index)
+    };
+    let eighth = (beat * 2.0) as usize;
+    let run = [0, 2, 4, 7, 9, 7, 5, 3, 6, 4, 2, 1][eighth % 12];
+    let tune = index.abs_diff(28 + run + bar % 4) < 2;
+    let left = if hand { down(beat.fract()) } else { 0.0 };
+    let right = if tune {
+        down((beat * 2.0).fract())
+    } else {
+        0.0
+    };
+    0.15 * left.max(right) * (0.4 + 0.6 * life)
+}
+
 /// Its nodes that move by themselves.
 #[derive(Clone, Copy, Debug)]
 pub struct Grand {
     pub lid: NodeId,
     pub key: NodeId,
+    /// All the others of ivory.
+    pub white: NodeId,
     /// The sling round it.
     pub sling: NodeId,
 }
@@ -147,19 +202,10 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
     let case = case().spawn(scene, lacquer, "piano", home);
     let metal = brasses().spawn(scene, brass, "piano-brass", home);
 
-    let (mut white, mut black) = (Parts::new(), Parts::new());
-    let keys = 45;
-    let pitch = 1.27 / keys as f32;
-    for k in 0..keys {
-        let x = -0.635 + (k as f32 + 0.5) * pitch;
-        if (x - LONE).abs() > pitch * 0.5 {
-            white.slab(
-                Vec3::new(pitch - 0.0022, 0.022, 0.15),
-                0.002,
-                Vec3::new(x, 0.205, 0.672),
-                flat,
-            );
-        }
+    let mut black = Parts::new();
+    let pitch = PITCH;
+    for k in 0..KEYS {
+        let x = key_at(k);
         if !matches!(k % 7, 2 | 6) {
             black.slab(
                 Vec3::new(pitch * 0.5, 0.026, 0.092),
@@ -175,8 +221,22 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
         Vec3::new(0.0, 0.183, 0.665),
         flat,
     );
-    let white = white.spawn(scene, ivory, "piano-keys", home);
-    things::unshadowed(scene, white);
+    // Every key of ivory for itself: they play without anybody.
+    let mut one = Parts::new();
+    one.block(
+        Vec3::new(pitch - 0.0022, 0.022, 0.15),
+        0.002,
+        Vec3::Z * 0.075,
+        flat,
+    );
+    let there = Mat4::from_rotation_translation(home.rotation, home.position);
+    let white: Vec<Mat4> = (0..KEYS).map(|k| there * key(k, 0.0)).collect();
+    let white = scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(Geometry::custom(one.mesh()), ivory, white)
+            .with_name("piano-keys")
+            .with_cast_shadow(false)
+            .with_frustum_culled(false),
+    );
     let black = black.spawn(scene, plain(0x121112, 0.3, 0.0), "piano-sharps", home);
     things::unshadowed(scene, black);
 
@@ -245,14 +305,19 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
 
     let item = Item {
         name: "grand piano",
-        parts: vec![case, metal, white, black, prints],
+        parts: vec![case, metal, black, prints],
         half: HALF,
         home,
         mass: 480.0,
         hold: Quat::IDENTITY,
         nature: Nature::PLAIN,
     };
-    let grand = Grand { lid, key, sling };
+    let grand = Grand {
+        lid,
+        key,
+        white,
+        sling,
+    };
     (item, grand)
 }
 
@@ -485,7 +550,15 @@ impl Grand {
                 k * (0.42 + 0.34 * (t * 7.0).sin())
             }
             Piano::Landed => 0.62,
-            _ => 0.04,
+            // In time, and wide on every first.
+            _ => hotel.beat().map_or(0.04, |(beat, life)| {
+                let first = if (beat as u32).is_multiple_of(3) {
+                    0.5
+                } else {
+                    0.24
+                };
+                0.04 + first * life * (beat.fract() * PI).sin()
+            }),
         };
         let mut put = |node: NodeId, at: Vec3, turn: Quat| {
             if let Some(mut node) = scene.node_mut_by_id(node) {
@@ -507,6 +580,12 @@ impl Grand {
             Vec3::new(0.0, 0.205, 0.597),
             Quat::from_rotation_x(0.085 * down),
         );
+        if let Some(mesh) = scene.instanced_mesh_mut(self.white) {
+            let there = Mat4::from_rotation_translation(pose.rotation, pose.position);
+            mesh.refit_matrices(|index, matrix| {
+                *matrix = there * key(index, played(hotel, index));
+            });
+        }
         scene.set_visible(self.sling, hotel.year == Year::Film && slung(hotel));
         if let Some(mut node) = scene.node_mut_by_id(self.sling) {
             node.set_position(pose.position);

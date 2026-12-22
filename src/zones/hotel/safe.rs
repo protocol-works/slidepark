@@ -5,9 +5,8 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::fall::smooth;
 use super::kit::{Kind, Set, Skin, When};
-use super::plan::{BACK, LIP, MOUTH, SAFE, SAFE_TOP, SOUTH};
+use super::plan::{BACK, LIP, MOUTH, SAFE, SAFE_TOP};
 use super::slab::Slab;
 use super::state::Hotel;
 use crate::interact::kit::Parts;
@@ -20,8 +19,13 @@ const HALF: f32 = 1.16;
 const DOORWAY: f32 = 0.93;
 /// Inner radius of a slide.
 const BORE: f32 = 0.85;
+/// How high its mattresses are in the end.
+const PILE: f32 = 0.31;
 /// The hinge of the door.
 const HINGE: Vec3 = Vec3::new(1.02, SAFE.y, SAFE.z + 0.06);
+/// How much of either slide the room models: the rides' own begin after two metres, and soon after
+/// that they bend away, through whatever would still be here.
+const STUB: f32 = 2.4;
 /// Where the reel stands.
 pub const REEL: Vec3 = Vec3::new(0.0, 1.16, SAFE.z - 0.12);
 
@@ -97,12 +101,17 @@ pub fn build(set: &mut Set) {
             parts.rod(HINGE.with_y(y - 0.12), HINGE.with_y(y + 0.12), 0.045, 16);
         }
     });
-    // Two mattresses, flat as biscuits under it and fat where they come out.
+    // Three mattresses as they are in the end, flat as biscuits under it and fat where they come out;
+    // until then they are twice as high.
     let mut place = set.at(Mat4::IDENTITY, Kind::Gives, When::Both);
     place.of(Skin::Ticking, |parts| {
-        for (k, (wide, deep, y)) in [(3.0_f32, 2.35_f32, 0.0_f32), (2.75, 2.15, 0.15)]
-            .into_iter()
-            .enumerate()
+        for (k, (wide, deep, y)) in [
+            (3.0_f32, 2.35_f32, 0.0_f32),
+            (2.88, 2.25, 0.1),
+            (2.75, 2.15, 0.2),
+        ]
+        .into_iter()
+        .enumerate()
         {
             for top in [true, false] {
                 parts.sheet(28, 24, |u, v| {
@@ -110,13 +119,13 @@ pub fn build(set: &mut Set) {
                     let edge = (1.0 - (2.0 * u - 1.0).abs()).min(1.0 - (2.0 * v - 1.0).abs());
                     let round = (edge * 9.0).min(1.0).sqrt();
                     let out = ((x.abs() - HALF).max(z - 0.72) / 0.3).clamp(0.0, 1.0);
-                    let fat = 0.062 + 0.045 * out;
+                    let fat = 0.044 + 0.028 * out;
                     let tuft = 0.012 * (x * 14.0).sin() * (z * 14.0).sin() * out;
                     let half = fat * round + tuft * round;
                     let side = if top { 1.0 } else { -1.0 };
-                    let twist = Quat::from_rotation_y(0.05 - 0.1 * k as f32);
+                    let twist = Quat::from_rotation_y([0.05, -0.06, 0.02][k]);
                     let own = Vec3::new(if top { x } else { -x }, 0.0, z);
-                    let at = twist * own + Vec3::new(0.0, y + 0.078 + side * half, middle + 0.28);
+                    let at = twist * own + Vec3::new(0.0, y + 0.052 + side * half, middle + 0.28);
                     (at, [x, z])
                 });
             }
@@ -149,21 +158,29 @@ pub fn build(set: &mut Set) {
 pub fn shut() -> Collider {
     Collider::aabb(
         Vec3::new(-0.8, 0.3, SAFE.z - 0.25),
-        Vec3::new(0.8, 2.2, SAFE.z + 0.12),
+        Vec3::new(0.8, 2.5, SAFE.z + 0.12),
+    )
+}
+
+/// The barrier that is the mattresses before anything has landed on them: nobody gets up there.
+pub fn pile() -> Collider {
+    Collider::aabb(
+        Vec3::new(-1.4, 0.0, BACK + 0.1),
+        Vec3::new(1.4, PILE + super::state::PROUD, SAFE.z + 0.62),
     )
 }
 
 /// The slides' own plastic at both ends.
 pub fn slides(scene: &mut Scene, material: StandardMaterial) -> NodeId {
     let mut tube = Parts::new();
-    bore(&mut tube, MOUTH + Vec3::Z * 0.02, MOUTH.with_z(-10.6), BORE);
-    let lip = LIP + Vec3::Z * 0.0;
     bore(
         &mut tube,
-        LIP.with_z(SOUTH + 3.6),
-        lip - Vec3::Z * 0.12,
+        MOUTH + Vec3::Z * 0.02,
+        MOUTH - Vec3::Z * STUB,
         BORE,
     );
+    let lip = LIP + Vec3::Z * 0.0;
+    bore(&mut tube, LIP + Vec3::Z * STUB, lip - Vec3::Z * 0.12, BORE);
     for (at, z) in [(MOUTH, 0.02_f32), (LIP, -0.12)] {
         hoop(&mut tube, at + Vec3::Z * z, BORE + 0.035, 0.036);
     }
@@ -359,9 +376,10 @@ impl Vault {
     pub fn draw(&self, scene: &mut Scene, hotel: &Hotel) {
         // It flies open, hits its stop and comes back a little.
         let k = hotel.safe;
-        let bounce = (k * 9.0).sin() * (1.0 - k) * 0.16 * k;
-        let swing = Quat::from_rotation_y(1.95 * smooth((k * 1.9).min(1.0)) - bounce);
-        let down = Vec3::NEG_Y * hotel.sunk.x;
+        let t = (k * 2.6).min(1.0);
+        let bounce = ((k - 0.38).max(0.0) * 13.0).sin() * (1.0 - k).powi(2) * 0.5;
+        let swing = Quat::from_rotation_y(2.1 * t * (1.6 - 0.6 * t) - bounce);
+        let down = Vec3::Y * hotel.proud();
         for node in &self.sinks {
             if let Some(mut node) = scene.node_mut_by_id(*node) {
                 node.set_position(down);
@@ -369,7 +387,7 @@ impl Vault {
         }
         for node in &self.gives {
             if let Some(mut node) = scene.node_mut_by_id(*node) {
-                node.set_scale(Vec3::new(1.0, 1.0 + down.y / 0.31, 1.0));
+                node.set_scale(Vec3::new(1.0, 1.0 + down.y / PILE, 1.0));
             }
         }
         for node in &self.reel {

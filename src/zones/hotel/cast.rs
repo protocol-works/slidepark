@@ -13,6 +13,8 @@ pub const GUARD: usize = 2;
 pub const CONDUCTOR: usize = 4;
 pub const SLEEPLESS: usize = 6;
 pub const HARPIST: usize = 9;
+/// Whose turn it is to pour, and who has the sugar.
+pub const POURER: usize = 10;
 /// The porter himself, whom nobody has seen yet.
 pub const PAGE: usize = 12;
 /// How high the stage is over its floor.
@@ -32,6 +34,8 @@ pub struct Guest {
     yaw: f32,
     /// How far they have gone down behind something.
     pub low: f32,
+    /// How high over their head their hat is, and how far it has turned over up there.
+    pub flung: (f32, f32),
 }
 
 impl Guest {
@@ -45,6 +49,7 @@ impl Guest {
             own,
             yaw,
             low: 0.0,
+            flung: (0.0, 0.0),
         }
     }
 
@@ -92,7 +97,11 @@ impl Guest {
         Posture {
             bearing: own.bearing,
             body: out(own.body),
-            hat: out(own.hat),
+            hat: {
+                let (up, over) = self.flung;
+                let (hat, tilt) = own.hat;
+                out((hat + Vec3::Y * up, tilt * Quat::from_rotation_x(over)))
+            },
             upper: out(own.upper),
             fore: out(own.fore),
             palm: at + turn * own.palm,
@@ -111,6 +120,19 @@ pub const TEA: Vec3 = Vec3::new(super::plan::WIDE, 1.45, 0.95);
 /// The turn that stands something on that wall.
 pub fn on_east_wall() -> Quat {
     Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
+}
+
+/// Where whoever would like some sugar is taken to be.
+pub const ASKS: Vec3 = Vec3::new(5.3, 1.62, 2.75);
+
+/// Where the glove with the sugar on it is.
+pub fn glove() -> Vec3 {
+    let mut guest = guests()[POURER];
+    guest.offer(ASKS);
+    for _ in 0..240 {
+        guest.manner.step(1.0 / 60.0);
+    }
+    guest.posture().palm
 }
 
 /// Everybody where they are at the start.

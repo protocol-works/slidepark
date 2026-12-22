@@ -6,6 +6,8 @@
 //! `furniture.rs` what stands in them, `doors.rs`, `piano.rs`, `safe.rs` and `palm.rs` the big moving
 //! parts, `fittings.rs` the small ones, `cast.rs` and `figures.rs` the guests.
 
+mod bandstand;
+mod bed;
 mod burst;
 mod canvas;
 mod cast;
@@ -26,6 +28,7 @@ mod rope;
 mod safe;
 mod scenes;
 mod shell;
+mod signals;
 mod slab;
 mod state;
 #[cfg(test)]
@@ -50,11 +53,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x000000);
     let stuff = Stuff::new(ctx, &mut scene);
     let skins = Skins::new(ctx, &mut scene, &stuff)?;
-    let signs = ctx.material(&mut scene, "signs", 1.0)?.with_roughness(0.45);
+    let signs = ctx.material(&mut scene, "signs", 1.0)?.with_roughness(0.72);
     let signs = signs.with_rim(0.0).with_double_sided(false);
     let coir = ctx.material(&mut scene, "husk", 0.17)?.with_roughness(0.95);
     let leaf = ctx.material(&mut scene, "leaf", 1.0)?.with_roughness(0.55);
+    let lacquer = ctx
+        .material(&mut scene, "lacquer", 1.1)?
+        .with_roughness(0.92);
     let coats = Coats {
+        lacquer: lacquer.with_rim(0.0).with_color_hex(0x8f7a72),
         nut: [coir, plain(0x120b07, 0.85, 0.0)].map(|m| m.with_rim(0.0)),
         leaf: leaf.with_rim(0.0).with_double_sided(true),
     };
@@ -65,6 +72,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     rooms::build(&mut set);
     fittings::build(&mut set);
     safe::build(&mut set);
+    bed::beside(&mut set);
+    bandstand::sockets(&mut set);
     let plates = doors::fittings(&mut set, &mut scene, signs);
     let boards = rooms::signs(&mut scene, signs);
     let slides = safe::slides(&mut scene, slides(&stuff));
@@ -108,10 +117,12 @@ struct Show {
     vault: safe::Vault,
     palm: palm::Palm,
     doors: doors::Doors,
+    band: [NodeId; 2],
     gear: fittings::Gear,
     figures: figures::Figures,
     rope: NodeId,
-    keys: NodeId,
+    keys: [NodeId; 2],
+    ring: NodeId,
     clouds: [NodeId; burst::CLOUDS],
 }
 
@@ -127,12 +138,14 @@ impl Show {
         self.vault.draw(scene, hotel);
         self.palm.draw(scene, hotel.sprout);
         self.doors.draw(scene, hotel);
+        bandstand::draw(scene, self.band, hotel);
         self.gear.draw(scene, hotel);
         self.figures.draw(scene, &hotel.guests);
         rope::draw(scene, self.rope, hotel);
         hotel.burst.draw(scene, self.keys);
         let lamps = f32::from(u8::from(film));
         burst::draw_clouds(scene, &self.clouds, &hotel.burst, lamps);
+        burst::draw_ring(scene, self.ring, &hotel.burst, lamps);
         light::draw(scene, hotel);
     }
 }
@@ -147,6 +160,8 @@ fn slides(stuff: &Stuff) -> StandardMaterial {
 struct Coats {
     nut: [StandardMaterial; 2],
     leaf: StandardMaterial,
+    /// Red lacquer that has come off the wood.
+    lacquer: StandardMaterial,
 }
 
 fn furnish(
@@ -192,7 +207,7 @@ fn furnish(
         mesh.material = stuff.paint(0xb3221a).with_double_sided(true);
     }
     for n in 0..state::DUCKS.len() {
-        items.push(things::duck(scene, stuff, 1.6, scenes::in_bath(n)));
+        items.push(things::duck(scene, stuff, 2.3, scenes::in_bath(n)));
     }
     let (piano, grand) = piano::build(scene, stuff, signs);
     items.push(piano);
@@ -210,16 +225,20 @@ fn furnish(
         boards: skins.of(Skin::Boards).0,
     };
     let palm = palm::build(scene, &coat);
-    let doors = doors::build(scene, skins, stuff);
+    let doors = doors::build(scene, skins, stuff, signs.with_color_hex(0xa8a398));
+    let band = bandstand::build(scene);
     let gear = fittings::gear(scene, stuff, skins);
     let figures = figures::build(scene, stuff, &Hotel::default().guests);
-    let ivory = plain(0xeee9dc, 0.3, 0.0);
+    // The follow spot is on them: they are no whiter than what is left of the keyboard.
+    let ivory = [plain(0x8e8778, 0.35, 0.0), plain(0x0d0c0c, 0.3, 0.0)];
     let keys = burst::keys(scene, ivory);
+    let ring = burst::ring(scene);
     let clouds = burst::clouds(scene);
 
     let shown = |node: NodeId, when: Trigger| Effect::new(when, 0.0, EffectKind::Show(node));
     let film = (gear.film.iter().copied())
-        .chain([grand.lid, grand.key])
+        .chain([grand.lid, grand.key, grand.white])
+        .chain(doors.sleeper.nodes())
         .chain(gear.shades())
         .chain(gear.hats())
         .chain(figures.nodes());
@@ -230,7 +249,7 @@ fn furnish(
     effects.extend(palm.sprout.iter().map(|node| shown(*node, sprouts)));
     let waits = Trigger::Flag(state::FLAG_REEL);
     effects.extend(vault.reel.iter().map(|node| shown(*node, waits)));
-    let left = wreck::build(scene, stuff, skins);
+    let left = wreck::build(scene, stuff, skins, coats.lacquer);
     let lies = Trigger::Flag(state::FLAG_WRECK);
     effects.extend(left.into_iter().map(|node| shown(node, lies)));
     // The balustrade over the gap, until the palm leans on it.
@@ -258,10 +277,12 @@ fn furnish(
         vault,
         palm,
         doors,
+        band,
         gear,
         figures,
         rope,
         keys,
+        ring,
         clouds,
     };
     (gameplay, show)

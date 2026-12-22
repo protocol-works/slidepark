@@ -7,10 +7,10 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::cast::{PAGE, TEA, on_east_wall};
+use super::cast::{PAGE, POURER, TEA, on_east_wall};
 use super::fall::smooth;
 use super::furniture::{POT, teapot};
-use still::{BOWL, CUP};
+use still::CUP;
 pub use still::{bath_light, build, tea_light, tub};
 
 use super::kit::{Skin, Skins, hash};
@@ -79,12 +79,14 @@ pub struct Gear {
 
 /// The mouth of the pot's spout from the middle of its foot, to the left.
 const SPOUT: Vec2 = Vec2::new(0.15 * POT, 0.125 * POT);
+/// How far the middle of a lump of sugar is over the palm it lies on.
+const ON_GLOVE: f32 = 0.055;
 /// Seconds a splash lasts.
 const SPLASH: f32 = 1.15;
 
-/// Where the lump of sugar lies on the tea table.
+/// Where the lump of sugar is: on the glove of whoever holds it out.
 pub fn sugar() -> Vec3 {
-    TEA + on_east_wall() * (BOWL + v(0.0, 0.094, 0.0))
+    super::cast::glove() + on_east_wall() * Vec3::Y * ON_GLOVE
 }
 
 /// Where the lamp of a room hangs from, in the room's own space.
@@ -296,7 +298,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
     let pale = plain(0x7d7770, 0.08, 0.0);
     let drops = drops.spawn(scene, pale, "tea-drops", origin);
     let mut lump = Parts::new();
-    lump.block(Vec3::splat(0.034), 0.004, Vec3::ZERO, FLAT);
+    lump.block(Vec3::splat(0.044), 0.005, Vec3::ZERO, FLAT);
     let white = plain(0xf2ede0, 0.7, 0.0);
     let lump = lump.spawn(
         scene,
@@ -337,7 +339,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         let size = 0.008 + 0.014 * h(3);
         splash.egg(v(size, size * 1.5, size), at, FLAT);
     }
-    let clear = plain(0x9fb2b8, 0.06, 0.0);
+    let clear = plain(0xd3dee1, 0.08, 0.0);
     let splash = splash.spawn(scene, clear, "bath-splash", Pose3::new(BATH, FLAT));
     film.extend([stream, drops, lump, splash]);
     for node in [stream, drops, lump, splash] {
@@ -529,7 +531,8 @@ impl Gear {
         // The lump hops into the cup on the left.
         let hop = scenes.sweet.map_or(0.0, |t| (t / 0.55).min(1.0));
         let cup = TEA + wall * (CUP * v(-1.0, 1.0, 1.0) + Vec3::Y * 0.06);
-        let lies = sugar();
+        // On a palm that is as steady as a palm can be.
+        let lies = hotel.guests[POURER].posture().palm + wall * Vec3::Y * ON_GLOVE;
         let arc = wall * Vec3::Y * (0.6 * hop * (1.0 - hop));
         let whole = if hop < 1.0 { 1.0 } else { 0.001 };
         put(

@@ -45,12 +45,20 @@ impl Hotel {
         let lost = idle && facts.stuck > LIGHTS && seen;
         let rests = self.piano_at.position;
         let (to, lux, rate) = match (self.piano, falls) {
+            // On the front of the stage, with its number and nobody on it, and dimmer with the music.
+            (Piano::Rests { end: End::Band, .. }, _) => {
+                let life = self.beat().map_or(0.5, |(_, life)| life);
+                let front = plan::Cell::Band.at(0.0, 0.35, 0.6);
+                (front, 2.2 + 3.4 * life, 6.0)
+            }
+            // In the bed, whoever sits up in it.
+            (Piano::Rests { end: End::Bed, .. }, _) => (super::super::bed::sits(), 7.0, 9.0),
             (_, Some((at, lux))) if idle => (at, lux, 9.0),
             _ if lost => (matter, 3.4, 1.3),
             (Piano::Hangs, _) => (rests, 4.4 - 1.6 * self.comes, 2.4),
             (Piano::Roped { .. }, _) => (rests, 3.0, 2.4),
             // It shines on into the open safe.
-            (Piano::Landed, _) => (rests, 1.5, 2.0),
+            (Piano::Landed, _) => (rests - Vec3::Y * 0.9, 2.6, 2.0),
             _ => (rests, 4.0, 11.0),
         };
         // As bright on whatever is close to the lamp as on what is not.
@@ -183,9 +191,9 @@ impl Hotel {
                         self.dropped = true;
                         acts.cue("hotel-nut-caught", caught(end), 0.8);
                         acts.toast = Some(match end {
-                            End::Bed => "Door 1 is somebody's bed. Caught in it",
-                            End::Cloud => "Out through door 2, into the clouds",
-                            End::Band => "Door 3 is shut. The band has it",
+                            End::Bed => "Somebody was asleep in there",
+                            End::Cloud => "Up into the clouds, and caught",
+                            End::Band => "The band has it",
                             End::Safe => "All the way down, onto the safe",
                         });
                         Some(Small::Caught { end, t: 0.0 })

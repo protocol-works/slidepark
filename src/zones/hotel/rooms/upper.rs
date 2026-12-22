@@ -96,10 +96,11 @@ pub(super) fn band(set: &mut Set) {
     place.of(Skin::Wood, |p| {
         p.slab(v(4.1, 0.32, 0.5), 0.02, v(0.0, 0.16, WALL + 0.25), FLAT);
     });
-    for (x, z, yaw) in [(-1.75, -2.6, 0.7), (1.72, -2.75, -0.7), (-1.85, -0.8, 1.2)] {
+    // All of it stands against the back: the floor in front of it is for dancing.
+    for (x, z, yaw) in [(-1.75, -2.6, 0.7), (1.72, -2.75, -0.7), (-0.95, -2.72, 0.2)] {
         chair(&mut place.moved(step(x, 0.0, z, yaw)));
     }
-    let mut stand = place.moved(step(1.35, 0.0, -0.95, 2.2));
+    let mut stand = place.moved(step(0.3, 0.0, -2.7, 0.1));
     stand.of(Skin::Iron, |p| {
         for k in 0..3_u8 {
             let a = f32::from(k) / 3.0 * 2.0 * PI;
@@ -127,7 +128,7 @@ pub(super) fn band(set: &mut Set) {
         );
     });
     // A cello that waits for its player.
-    let mut cello = place.moved(step(-1.9, 0.0, -1.75, 0.9));
+    let mut cello = place.moved(step(1.02, 0.0, -2.72, -0.3));
     cello.of(Skin::Wood, |p| {
         let lean = Quat::from_rotation_x(-0.2);
         p.egg(v(0.2, 0.19, 0.07), v(0.0, 0.34, 0.0), lean)
@@ -254,8 +255,6 @@ pub(super) fn bathroom(set: &mut Set) {
 pub(super) fn bedroom(set: &mut Set) {
     let mut place = set.at(room(Cell::Bed), Kind::Prop, When::Both);
     window(&mut place, v(0.15, 2.4, WALL), 1.0, 1.4);
-    // At the very edge of its floor: it stands straight out of the wall.
-    lamp(&mut place, v(1.22, 0.0, -0.42), 1.75);
     chest(&mut place.moved(step(1.18, 0.0, -2.75, 0.0)), 0.6, 0.85, 3);
     lamp(&mut place, v(1.18, 0.86, -2.8), 0.36);
     picture(&mut place, v(1.1, 2.1, WALL), 0.42, 0.55, Skin::Leather);
@@ -265,7 +264,7 @@ pub(super) fn bedroom(set: &mut Set) {
         for x in [1.05_f32, 1.18] {
             p.egg(
                 v(0.045, 0.035, 0.12),
-                v(x, 0.03, -0.7),
+                v(x, 0.03, -0.85),
                 Quat::from_rotation_y(0.2),
             );
         }

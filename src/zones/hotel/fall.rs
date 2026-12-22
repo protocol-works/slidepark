@@ -121,28 +121,30 @@ const START: [Knot; 6] = [
     ),
     by(v(-4.1, 9.0, DEEP), v(3.4, 0.6, 0.0), v(330.0, 5.0, 8.0)),
 ];
+/// How deep in the room it comes down on the bed: behind whoever sits up in it.
+const ON_BED: f32 = -6.08;
 /// Onto the folded-out bed, which has springs.
 const BED: [Knot; 5] = [
     hit(
-        v(-3.42, 9.0, DEEP),
+        v(-3.42, 9.0, ON_BED),
         v(5.0, -0.2, 0.0),
         v(-3.0, 0.1, 0.0),
         v(448.0, 0.0, 0.0),
         v(1.0, 0.0, 0.0),
         Hit::Soft,
     ),
-    by(v(-4.1, 9.02, DEEP), v(0.0, 0.0, 0.0), v(462.0, 10.0, 9.0)),
+    by(v(-4.1, 9.02, ON_BED), v(0.0, 0.0, 0.0), v(462.0, 10.0, 9.0)),
     hit(
-        v(-3.42, 9.0, DEEP),
+        v(-3.42, 9.0, ON_BED),
         v(3.0, 0.0, 0.0),
         v(-1.3, 0.0, 0.0),
         v(450.0, 14.0, 0.0),
         v(1.0, 0.0, 0.0),
         Hit::Soft,
     ),
-    by(v(-3.58, 9.0, DEEP), v(0.0, 0.0, 0.0), v(446.0, 15.0, 2.0)),
+    by(v(-3.58, 9.0, ON_BED), v(0.0, 0.0, 0.0), v(446.0, 15.0, 2.0)),
     hit(
-        v(-3.42, 9.0, DEEP),
+        v(-3.42, 9.0, ON_BED),
         v(1.2, 0.0, 0.0),
         v(0.0, 0.0, 0.0),
         v(450.0, 16.0, 0.0),

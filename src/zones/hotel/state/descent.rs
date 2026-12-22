@@ -4,7 +4,8 @@ use relic::prelude::*;
 
 use super::super::fall::{End, Hit, smooth, turned};
 use super::super::plan::{ADRIFT, GALLERY, HOIST, PERCH, SAFE_TOP, TROLLEY};
-use super::{BAR, Hotel, PIANO, Piano, SLIPS, SMALL, STEP_PIANO, TUNES, WALTZ, lone_key};
+use super::waltz::{TIRES, beats};
+use super::{Hotel, PIANO, Piano, SLIPS, SMALL, STEP_PIANO, TUNES, WALTZ, lone_key};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
 
@@ -76,15 +77,17 @@ impl Hotel {
             Piano::Rests { t, end } => {
                 let there = self.path(end).at(f32::MAX);
                 let mut pose = Pose3::new(there.at, there.turn);
-                if let Some(t) = self.waltz() {
+                if let Some((beat, life)) = self.beat() {
                     // One, two, three, on its feet.
-                    let beat = t / BAR;
                     let bounce = (beat.fract() * std::f32::consts::PI).sin();
                     let first = (beat as u32).is_multiple_of(3);
-                    pose.position.y += bounce * if first { 0.055 } else { 0.022 };
-                    let lilt = 2.0 * (beat / 3.0 * std::f32::consts::PI).sin();
+                    pose.position.y += life * bounce * if first { 0.10 } else { 0.04 };
+                    let lilt = 4.0 * life * (beat / 3.0 * std::f32::consts::PI).sin();
                     pose.rotation *= turned(Vec3::new(lilt, 0.0, 0.0));
-                    if beat.floor() > ((t - dt) / BAR).floor() {
+                    let (now, tires) = (t - TUNES, WALTZ - TIRES);
+                    if now >= tires && now - dt < tires {
+                        acts.cue("hotel-waltz-slows", pose.position, 0.8);
+                    } else if now < tires - 2.0 && beat.floor() > beats(now - dt).floor() {
                         acts.cue("hotel-waltz", pose.position, 0.8);
                     }
                     self.waltzed = true;
@@ -112,6 +115,10 @@ impl Hotel {
                 let out = from.position.lerp(front, smooth(k * 2.6));
                 let at = out.lerp(PERCH, smooth((k - 0.22) / 0.78));
                 let turn = from.rotation.slerp(Self::hung(0.0).rotation, k);
+                // Off the bed it goes up from the bed first, over whoever sits in it.
+                let lies = from.rotation * Vec3::Y;
+                let lift = 0.55 * (smooth(k * 2.6) * std::f32::consts::PI).sin();
+                let at = at + lies.with_y(0.0) * lift;
                 self.piano_at = Pose3::new(at, turn);
                 self.piano = if t >= long {
                     Piano::Roped { t: 0.0 }
@@ -134,7 +141,7 @@ impl Hotel {
             }
             Piano::Landed => {
                 let there = self.path(End::Safe).at(f32::MAX);
-                self.piano_at = Pose3::new(there.at - Vec3::Y * self.sunk.x, there.turn);
+                self.piano_at = Pose3::new(there.at + Vec3::Y * self.proud(), there.turn);
                 acts.drives.push((PIANO, Drive::To(self.piano_at)));
             }
         }
@@ -206,8 +213,10 @@ impl Hotel {
         let own = smooth(now / 0.7);
         let mut at = there.at + (from.position - start.at) * (1.0 - own);
         let turn = (there.turn * start.turn.inverse() * from.rotation).slerp(there.turn, own);
-        if end == End::Safe && at.y < SAFE_TOP + 0.8 {
-            at.y -= self.sunk.x.max(0.0);
+        if end == End::Safe {
+            // Whatever is on the safe goes up and down with it.
+            let on = 1.0 - smooth((there.at.y - SAFE_TOP - 0.7) / 0.5);
+            at.y += self.proud() * on;
         }
         self.piano_at = Pose3::new(at, turn);
         self.draught(dt, there.at, there.speed);
@@ -231,12 +240,21 @@ impl Hotel {
             }
             if end == End::Safe && at.at.y < 4.0 {
                 // Down with it into the mattresses, which have springs.
-                self.sunk.y += 1.4 * strength;
+                self.sunk.y += match hit {
+                    Hit::Smash => 3.2,
+                    Hit::Crash if self.sprung.is_none() => 1.9,
+                    _ => 0.35,
+                };
                 acts.cue("hotel-piano-springs", at.at - Vec3::Y * 2.0, 0.8);
+            }
+            match hit {
+                Hit::Smash => self.thrown = (0.0, 0.62),
+                Hit::Crash if self.sprung.is_none() => self.thrown = (0.0, 0.1),
+                _ => {}
             }
             if hit == Hit::Smash {
                 acts.step(STEP_PIANO);
-                self.sprung = true;
+                self.sprung = Some(0.0);
                 self.burst.flood(at.at);
             }
         }
@@ -247,9 +265,9 @@ impl Hotel {
         } else {
             self.dropped = true;
             acts.toast = Some(match end {
-                End::Bed => "Door 1 is a bed, and it was taken",
-                End::Cloud => "Door 2 leads out. The harp was in tune until now",
-                _ => "A waltz! The conductor comes down from his door",
+                End::Bed => "The bed was taken",
+                End::Cloud => "The harp was in tune until now",
+                _ => "A waltz!",
             });
             Piano::Rests { t: 0.0, end }
         };

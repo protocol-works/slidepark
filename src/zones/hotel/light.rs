@@ -200,22 +200,67 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         rim.color = LinearColour::of(colour);
         rim.direction = (hotel.lit - rim.position).normalize_or(Vec3::NEG_Y);
     }
+    // What gets its colour back today glows for a moment: with a lamp that has nothing else to do then.
+    let (at, since) = hotel.flush;
+    let glows = if film {
+        0.0
+    } else {
+        5.0 * (-since * 2.6).exp() * (since * 9.0).min(1.0)
+    };
+    let (awake, glow) = (
+        super::bed::burns(hotel.alarm),
+        super::bandstand::glow(hotel),
+    );
+    // A safe has a lamp inside, as an icebox has, and the door has just come off the switch.
+    let sprung = hotel.sprung.map(|t| t - 0.2).filter(|t| *t > 0.0);
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
         let power = Cell::ALL.get(index).map_or(
             // Tea, bath, then the gallery.
             match index.checked_sub(Cell::ALL.len()) {
                 Some(0) => 4.6,
-                Some(1) => 2.4,
+                Some(1) => 2.7,
                 _ => 15.0,
             },
-            |cell| lamp(*cell),
+            |cell| match cell {
+                // The one beside the bed is out until somebody drops in.
+                Cell::Bed if awake => 11.0,
+                Cell::Bed => 1.7,
+                Cell::Band => lamp(*cell) * (1.0 + 1.1 * glow),
+                Cell::Safe => sprung.map_or(lamp(*cell), |t| 7.0 + 11.0 * (-t * 1.6).exp()),
+                _ => lamp(*cell),
+            },
         );
+        if index == Cell::Safe as usize {
+            light.position = if sprung.is_some() {
+                super::safe::REEL + Vec3::new(0.0, 0.25, 0.55)
+            } else {
+                fittings::light(Cell::Safe)
+            };
+        }
+        if index == Cell::Bed as usize {
+            light.position = if awake {
+                super::bed::light()
+            } else {
+                fittings::light(Cell::Bed)
+            };
+        }
         light.intensity = if film {
             power * (1.0 - 0.25 * swing)
         } else {
             0.0
         };
+        if index == 0 {
+            light.position = if film {
+                fittings::light(Cell::Bar)
+            } else {
+                at + Vec3::Y * 0.3
+            };
+            light.color = LinearColour::of(if film { 0xffe2b4 } else { 0xff8a3c });
+            if !film {
+                light.intensity = if glows > 0.01 { glows } else { 0.0 };
+            }
+        }
     }
 }
 

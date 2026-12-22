@@ -47,16 +47,16 @@ pub const LIP: Vec3 = Vec3::new(0.0, 1.1, SOUTH);
 
 /// The planter: where a coconut lies in it.
 pub const HOLLOW: Vec3 = Vec3::new(-3.1, 0.8, 0.6);
-/// The dish behind the rail of the gallery, into which the guests throw back what they caught: its
+/// The dish on the rail of the gallery, right beside the levers, into which the guests throw back what they caught: its
 /// floor, and how far to either side of its middle things lie in it.
-pub const DISH: Vec3 = Vec3::new(2.55, RAIL + 0.03, EDGE + 0.07);
+pub const DISH: Vec3 = Vec3::new(2.04, RAIL + 0.03, EDGE + 0.07);
 pub const LIES: f32 = 0.3;
-/// The three levers, on this side of the rail and lower than its top: nothing is to stand between
-/// whoever is up here and the house.
+/// The three levers, on this side of the rail: their knobs come a hand over it, so that whoever pulls
+/// one has the house behind it in view, and they still leave the view of the safe free.
 pub const LEVERS: [Vec3; 3] = [
-    Vec3::new(0.0, RAIL - 0.3, EDGE + 0.2),
-    Vec3::new(0.62, RAIL - 0.3, EDGE + 0.2),
-    Vec3::new(1.24, RAIL - 0.3, EDGE + 0.2),
+    Vec3::new(0.0, RAIL - 0.08, EDGE + 0.2),
+    Vec3::new(0.62, RAIL - 0.08, EDGE + 0.2),
+    Vec3::new(1.24, RAIL - 0.08, EDGE + 0.2),
 ];
 /// Where the piano hangs in the air for whoever is on the gallery, and where it does while nobody
 /// is: in the middle of the picture for whoever comes in, before the pale fan of the bandstand.

@@ -290,7 +290,7 @@ fn bath(set: &mut Set) {
             let (s, c) = (w * TAU).sin_cos();
             let x = c.signum() * c.abs().powf(0.75) * 0.79 * u;
             let z = s.signum() * s.abs().powf(0.85) * 0.35 * u;
-            let y = 0.5 + 0.009 * ((x * 14.0).sin() + (z * 19.0 + x * 5.0).sin());
+            let y = 0.5 + 0.02 * ((x * 17.0).sin() + (z * 23.0 + x * 7.0).sin());
             (v(x, y, z), [x, z])
         });
     });
@@ -303,7 +303,7 @@ fn tea_lamp() -> Vec3 {
 
 /// Where the light over the bath comes from.
 pub fn bath_light() -> Vec3 {
-    BATH + v(0.35, -1.5, 0.75)
+    BATH + v(-0.25, -1.2, 0.2)
 }
 
 /// Where its light comes from: from the lamp, but so far round the table that whoever stands in the

@@ -11,7 +11,6 @@ use super::furniture::ivy;
 use super::kit::{Skin, Skins, hash};
 use super::piano::{outline, prism};
 use super::plan::{SAFE, SAFE_TOP};
-use super::state::SINKS;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
 use crate::interact::things::Stuff;
@@ -22,20 +21,25 @@ fn v(x: f32, y: f32, z: f32) -> Vec3 {
 
 /// Builds it, in the space of the middle of the safe's foot, `z` out of its front. It is there
 /// today, once the piano has landed.
-pub fn build(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Vec<NodeId> {
+pub fn build(
+    scene: &mut Scene,
+    stuff: &Stuff,
+    skins: &Skins,
+    lacquer: StandardMaterial,
+) -> Vec<NodeId> {
     let at = Pose3::new(SAFE.with_y(0.0), Quat::IDENTITY);
-    let top = SAFE_TOP - SINKS;
+    let top = SAFE_TOP;
     // The keyboard over the edge, lower on the right.
     let bed = Mat4::from_rotation_translation(
         Quat::from_rotation_z(-0.13) * Quat::from_rotation_y(-0.12) * Quat::from_rotation_x(0.85),
         v(0.38, top + 0.09, 0.09),
     );
-    // The red is still there where no sun gets to it.
-    let faded = plain(0x3a0d09, 0.7, 0.0);
+    let [ivory, black] = keys(bed);
     vec![
         iron(top).spawn(scene, stuff.metal(0x9a7440, 0.45), "wreck-iron", at),
-        wood(top, bed).spawn(scene, faded, "wreck-wood", at),
-        keys(bed).spawn(scene, plain(0xcfc4a4, 0.55, 0.0), "wreck-keys", at),
+        wood(top, bed).spawn(scene, lacquer, "wreck-wood", at),
+        ivory.spawn(scene, plain(0xb9ac88, 0.5, 0.0), "wreck-keys", at),
+        black.spawn(scene, plain(0x14100e, 0.45, 0.0), "wreck-keys-black", at),
         green(top).spawn(scene, skins.of(Skin::Ivy).0, "wreck-ivy", at),
     ]
 }
@@ -84,7 +88,7 @@ fn iron(top: f32) -> Parts {
             Quat::from_rotation_y(0.34)
                 * Quat::from_rotation_x(1.27)
                 * Quat::from_rotation_z(-0.07),
-            v(-1.30, 0.62, 0.30),
+            v(-1.30, 0.67, 0.30),
         ),
     );
     // Strings that let go: they run out over the edge, hang, and curl up at their ends. Those over
@@ -201,8 +205,9 @@ fn wood(top: f32, bed: Mat4) -> Parts {
     wood
 }
 
-fn keys(bed: Mat4) -> Parts {
-    let mut keys = Parts::new();
+/// What is left of the keys, the ivory ones and the black.
+fn keys(bed: Mat4) -> [Parts; 2] {
+    let (mut keys, mut black) = (Parts::new(), Parts::new());
     let key = v(0.021, 0.018, 0.145);
     for k in 0..52_u32 {
         let h = |s: u32| hash(k, 2400 + s);
@@ -223,6 +228,18 @@ fn keys(bed: Mat4) -> Parts {
             one.block(key, 0.002, own, turn);
             keys.add(&one.mesh(), bed);
         }
+        // A black one between two of them, but for two gaps in every seven.
+        if ![2, 6].contains(&(k % 7)) && h(6) < 0.84 && k < 51 {
+            let turn = Quat::from_rotation_x(if h(7) > 0.7 { 0.3 * h(8) } else { 0.0 });
+            let mut one = Parts::new();
+            one.block(
+                v(0.012, 0.02, 0.095),
+                0.002,
+                v(x + 0.0127, 0.028, 0.0) + turn * v(0.0, 0.0, 0.048),
+                turn,
+            );
+            black.add(&one.mesh(), bed);
+        }
     }
     // The rest lie on the mattresses and on the floor, up to the door.
     for k in 0..46_u32 {
@@ -230,22 +247,27 @@ fn keys(bed: Mat4) -> Parts {
         let (x, z) = (-1.9 + 3.6 * h(1), 0.1 + 2.0 * h(2).powf(1.4));
         // On the upper mattress, on the lower one, or down.
         let high = if x.abs() < 1.3 && z < 0.42 {
-            0.355
+            0.345
         } else if x.abs() < 1.42 && z < 0.60 {
-            0.205
+            0.24
         } else if x.abs() < 1.6 && z < 0.85 {
             continue;
         } else {
             0.012
         };
-        keys.block(
-            key,
+        let (into, size) = if k % 3 == 1 {
+            (&mut black, v(0.013, 0.02, 0.095))
+        } else {
+            (&mut keys, key)
+        };
+        into.block(
+            size,
             0.002,
             v(x, high, z),
             Quat::from_rotation_y(h(3) * PI) * Quat::from_rotation_z((h(4) - 0.5) * 0.3),
         );
     }
-    keys
+    [keys, black]
 }
 
 fn green(top: f32) -> Parts {

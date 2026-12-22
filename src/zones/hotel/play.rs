@@ -50,12 +50,12 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
         spots: vec![Spot {
             name: "sugar",
             focus: super::fittings::sugar(),
-            radius: 0.16,
+            radius: 0.3,
             glow: 1.7,
             step: None,
             parts: kit.sugar,
         }],
-        barriers: vec![super::palm::gap(), super::safe::shut()],
+        barriers: vec![super::palm::gap(), super::safe::shut(), super::safe::pile()],
         decks: vec![super::palm::deck()],
         machine: Some(run_by(hotel)),
         ..FilmSet::default()
@@ -111,13 +111,13 @@ fn puzzle() -> PuzzleDef {
             StepDef::new("Ninety years are a long time for a palm.")
                 .plainly("Go back to today and walk up the trunk to the gallery.")
                 .after(before(state::STEP_PLANT), "There is no way up yet"),
-            StepDef::new("There is a piano in the air. Colour gives things their weight.")
+            StepDef::new("There is a piano in the air, and a safe a long way under it.")
                 .plainly("Take a coconut of today into 1936 and give the piano its colour.")
                 .after(before(state::STEP_CLIMB), "Only from up there"),
-            StepDef::new("Down is another way in every room, and three doors decide which.")
+            StepDef::new("The piano has to come down on the safe. The house has other ideas.")
                 .plainly("1 open, 2 shut: then the piano comes down on the stage, which is door 3.")
                 .after(before(state::STEP_DROP), "Let something fall first"),
-            StepDef::new("The conductor stands on door 3. He only leaves it for a waltz.")
+            StepDef::new("Nearly. The safe is right under the band.")
                 .plainly("While the piano plays on the stage, pull lever 3.")
                 .after(before(state::STEP_PATH), "The band wants its waltz first")
                 .with_toast("That did it"),
@@ -135,6 +135,15 @@ fn puzzle() -> PuzzleDef {
 /// Where one stands on the gallery to reach something on the rail.
 fn at_rail(x: f32) -> Vec3 {
     Vec3::new(x, GALLERY, EDGE + 0.62)
+}
+
+/// Where one stands to pull a lever with the house behind it in view, and what one looks at then.
+fn at_lever(index: usize) -> [Step; 2] {
+    let lever = LEVERS[index];
+    [
+        Step::WalkTo(Vec3::new(lever.x, GALLERY, EDGE + 1.3)),
+        Step::LookAt(lever + Vec3::Y * 0.36),
+    ]
 }
 
 /// From the arrival to the reel and back.
@@ -232,9 +241,10 @@ fn solve() -> Vec<Step> {
         Step::LookAtItem(state::PIANO),
         Step::Wait(1.6),
         Step::Shot("rope"),
-        // 1 open, and the rope lets go: it leaves by the roof.
-        Step::WalkTo(at_rail(0.0)),
-        Step::LookAt(LEVERS[0]),
+    ]);
+    // 1 open, and the rope lets go: it leaves by the roof.
+    steps.extend(at_lever(0));
+    steps.extend([
         Step::Shot("levers"),
         Step::Interact,
         Step::Film {
@@ -267,9 +277,10 @@ fn solve() -> Vec<Step> {
         Step::LookAt(DISH),
         Step::Wait(1.8),
         Step::Shot("dish"),
-        // 2 shut: the band has it.
-        Step::WalkTo(at_rail(0.75)),
-        Step::LookAt(LEVERS[1]),
+    ]);
+    // 2 shut: the band has it.
+    steps.extend(at_lever(1));
+    steps.extend([
         Step::Film {
             name: "band",
             frames: 26,
@@ -282,21 +293,26 @@ fn solve() -> Vec<Step> {
         Step::LookAt(Vec3::new(0.0, 5.7, FRONT)),
         Step::Wait(2.6),
         Step::Shot("waltz"),
-        // The conductor is off his door, but for as long as it plays.
-        Step::WalkTo(at_rail(1.24)),
-        Step::LookAt(LEVERS[2]),
+    ]);
+    // The conductor is off his door, but for as long as it plays.
+    steps.extend(at_lever(2));
+    steps.extend([
         Step::Interact,
         Step::Film {
             name: "fall",
-            frames: 27,
+            frames: 36,
             every: 0.36,
         },
+        // Up to the rail: there is something to be seen down there.
+        Step::WalkTo(at_rail(0.55)),
     ]);
     steps.extend(follow(End::Safe));
     steps.extend([
-        Step::Wait(1.2),
+        Step::LookAt(Vec3::new(0.0, 2.3, -5.2)),
+        Step::Wait(0.45),
+        Step::Shot("hit"),
+        Step::Wait(2.4),
         Step::Shot("landed"),
-        Step::Wait(0.6),
         Step::WalkTo(at_rail(3.3)),
         Step::Goggles,
         Step::Wait(0.6),
@@ -311,8 +327,8 @@ fn solve() -> Vec<Step> {
     steps.extend(down);
     steps.extend([
         Step::WalkTo(floor(0.0, 0.5)),
-        Step::WalkTo(floor(-0.75, -2.35)),
-        Step::LookAt(Vec3::new(-0.7, 1.35, -5.9)),
+        Step::WalkTo(floor(-0.95, -3.25)),
+        Step::LookAt(Vec3::new(-0.2, 1.7, -6.0)),
         Step::Wait(0.3),
         Step::Shot("wreck"),
         Step::Goggles,
@@ -382,7 +398,7 @@ fn solve() -> Vec<Step> {
         Step::Interact,
         Step::Wait(0.1),
         Step::LookAt(plan::BATH - Vec3::Y * 1.0),
-        Step::Wait(1.2),
+        Step::Wait(0.75),
         Step::Shot("splash"),
         Step::Wait(1.4),
         Step::WalkTo(floor(1.2, 4.7)),
@@ -410,8 +426,15 @@ fn follow(end: End) -> Vec<Step> {
         // Eyes are ahead of it, and heads take their time.
         let at = path.at((t + 0.25).min(path.seconds())).at;
         // What is near is looked at, and of what is far the whole house is to be seen.
+        // But where it comes down on the safe there is nothing else to look at.
+        let last = end == End::Safe && at.y < 4.4 && t > 3.0;
         let share = 0.35 * ((-at.z - 1.0) / 4.0).clamp(0.0, 1.0);
-        let to = at.lerp(Vec3::new(-0.2, 5.4, FRONT), share);
+        let share = if last { 0.0 } else { share };
+        let to = if last {
+            Vec3::new(0.0, at.y.max(2.3), -5.2)
+        } else {
+            at.lerp(Vec3::new(-0.2, 5.4, FRONT), share)
+        };
         steps.push(Step::LookAt(to));
         steps.push(Step::Wait(0.2));
         t += 0.45;
