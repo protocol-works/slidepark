@@ -4,14 +4,16 @@
 use std::process::Command;
 
 use slidepark::links::LINKS;
+use slidepark::route::{Later, REELS};
 use slidepark::vr::{
     MirrorMode, VrConfig, VrFinish, VrFoveation, VrPreset, VrShadowQuality, WaterMode,
 };
 use slidepark::world::{link_index, zone_index};
 use slidepark::zone::BuildResult;
+use slidepark::zones::OBSERVATORY;
 
 use crate::locomotion::{LocomotionConfig, MoveMode, TurnMode};
-use crate::trial::{self, Part};
+use crate::trial::{self, FilmTrial, Part};
 
 /// The properties, read once at start-up.
 #[derive(Clone, Debug)]
@@ -28,8 +30,9 @@ pub struct Settings {
     pub apply_vr_scene: bool,
     /// `script`: `1` plays the scripted route by itself, for measuring without a player.
     pub script: bool,
-    /// `lap_two` / `pick`: start on the second lap (`Some(0..=4)` for choices 1..=5).
-    pub lap_two: Option<u8>,
+    /// `lap_two` / `pick`: start on the second lap (choices 1 to 5), or `reels`: in the picture
+    /// house of the third lap with so many of its reels (0 to 3).
+    pub later: Option<Later>,
     /// `then`: `1` starts with the then-and-now goggles worn and settled on `1988`.
     pub then: bool,
     /// `mute`: `1` starts silent.
@@ -38,6 +41,8 @@ pub struct Settings {
     pub still: bool,
     /// `without`: parts of the scene to leave out, for measuring (see [`crate::trial`]).
     pub without: Vec<Part>,
+    /// `film`: what to do to the grey picture of 1936, for measuring (see [`trial::FilmTrial`]).
+    pub film: Option<FilmTrial>,
     /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
     pub locomotion: LocomotionConfig,
     /// `streaming`: whether resident-window background zone streaming is active.
@@ -45,6 +50,12 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// The zone the player starts in, unless on a `link`.
+    pub fn start_zone(&self) -> usize {
+        self.zone
+            .unwrap_or(self.later.map_or(OBSERVATORY, Later::starts_in))
+    }
+
     /// Reads the properties. An unknown value is an error that names it.
     pub fn read() -> BuildResult<Self> {
         let zone = match property("zone")? {
@@ -186,6 +197,10 @@ impl Settings {
             vr.depth_prepass = false;
         }
 
+        let film = property("film")?
+            .map(|text| FilmTrial::parse(&text))
+            .transpose()?;
+
         let mut locomotion = LocomotionConfig::default();
         if let Some(name) = property("turn")? {
             locomotion.turn = TurnMode::parse(&name)
@@ -199,17 +214,26 @@ impl Settings {
             locomotion.comfort_vignette = flag;
         }
 
-        let mut lap_two = if opt_bool("lap_two")?.unwrap_or(false) {
-            Some(0)
-        } else {
-            None
-        };
+        let mut later = opt_bool("lap_two")?
+            .unwrap_or(false)
+            .then_some(Later::LapTwo(0));
         if let Some(pick) = opt_number("pick")? {
             let pick = pick as u8;
             if !(1..=5).contains(&pick) {
                 return Err("debug.slidepark.pick expects 1 to 5".into());
             }
-            lap_two = Some(pick - 1);
+            later = Some(Later::LapTwo(pick - 1));
+        }
+        if let Some(reels) = property("reels")? {
+            let reels = (reels.parse::<u8>().ok())
+                .filter(|&reels| usize::from(reels) <= REELS)
+                .ok_or_else(|| format!("debug.slidepark.reels '{reels}': expected 0 to {REELS}"))?;
+            let start = Later::Summer(reels);
+            if zone.is_some_and(|zone| zone != start.starts_in()) {
+                // The other rooms of the film each have their own number of reels.
+                return Err("debug.slidepark.reels goes with zone=house or no zone".into());
+            }
+            later = Some(start);
         }
         let then = opt_bool("then")?.unwrap_or(false);
 
@@ -228,11 +252,12 @@ impl Settings {
             vr,
             apply_vr_scene,
             script,
-            lap_two,
+            later,
             then,
             mute: opt_bool("mute")?.unwrap_or(false),
             still: opt_bool("still")?.unwrap_or(false),
             without,
+            film,
             locomotion,
             streaming,
         })

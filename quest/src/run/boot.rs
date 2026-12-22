@@ -152,14 +152,14 @@ fn enter_playing(
 ) -> BuildResult<Stage> {
     let overlays = VrOverlays::new(settings, xr)?;
     let mut player = if settings.script {
-        Player::script(world, settings.zone, settings.lap_two, settings.then)?
+        Player::script(world, settings.zone, settings.later, settings.then)?
     } else {
         Player::wearer(
             world,
             files,
-            settings.zone,
+            settings.start_zone(),
             settings.link,
-            settings.lap_two,
+            settings.later,
             settings.then,
             settings.locomotion,
         )?

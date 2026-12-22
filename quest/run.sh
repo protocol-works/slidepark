@@ -3,7 +3,7 @@
 #
 # usage: quest/run.sh [--build-only] [--no-log] [NAME=VALUE...]
 #   NAME=VALUE sets one of the app's settings for this run (see quest/src/settings.rs):
-#   zone=cinema scale=0.8 msaa=1 finish=direct script=1 mute=1 still=1 without=shadows,lamps. Those not named are cleared.
+#   zone=pier then=1 scale=0.8 msaa=1 finish=direct script=1 mute=1 still=1 without=shadows,lamps. Those not named are cleared.
 #
 # needs: the Android SDK and NDK (see quest/env.sh), `rustup target add aarch64-linux-android`,
 # and a headset with developer mode on. The APK is signed with a debug key kept in out/quest.
@@ -21,7 +21,7 @@ for arg in "$@"; do
     case "$arg" in
         --build-only) build_only=1 ;;
         --no-log) log=0 ;;
-        zone=* | link=* | lap_two=* | pick=* | then=* | preset=* | scale=* | msaa=* | finish=* | prepass=* | multiview=* | space_warp=* | ffr=* | drs=* | lod_bias=* | refresh=* | aniso=* | mirrors=* | water=* | csm=* | sunbeam=* | dust=* | translucency=* | decals=* | shadow_quality=* | shadow_atlas=* | foliage=* | foliage_shadows=* | turn=* | move=* | comfort=* | streaming=* | script=* | mute=* | still=* | without=*) values+=("$arg") ;;
+        zone=* | link=* | lap_two=* | pick=* | reels=* | then=* | film=* | preset=* | scale=* | msaa=* | finish=* | prepass=* | multiview=* | space_warp=* | ffr=* | drs=* | lod_bias=* | refresh=* | aniso=* | mirrors=* | water=* | csm=* | sunbeam=* | dust=* | translucency=* | decals=* | shadow_quality=* | shadow_atlas=* | foliage=* | foliage_shadows=* | turn=* | move=* | comfort=* | streaming=* | script=* | mute=* | still=* | without=*) values+=("$arg") ;;
         *) echo "quest: unknown argument '$arg'" >&2; exit 2 ;;
     esac
 done
@@ -72,7 +72,7 @@ echo "quest: built $apk ($(du -h "$apk" | cut -f1 | tr -d ' '))"
 adb="$sdk/platform-tools/adb"
 "$adb" install -r "$apk"
 "$adb" shell am force-stop "$app"
-for name in zone link lap_two pick then preset scale msaa finish prepass multiview space_warp ffr drs lod_bias refresh aniso mirrors water csm sunbeam dust translucency decals shadow_quality shadow_atlas foliage foliage_shadows turn move comfort streaming script mute still without; do
+for name in zone link lap_two pick reels then film preset scale msaa finish prepass multiview space_warp ffr drs lod_bias refresh aniso mirrors water csm sunbeam dust translucency decals shadow_quality shadow_atlas foliage foliage_shadows turn move comfort streaming script mute still without; do
     value=""
     for pair in ${values[@]+"${values[@]}"}; do
         [ "${pair%%=*}" = "$name" ] && value="${pair#*=}"

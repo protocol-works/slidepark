@@ -7,12 +7,12 @@ use crate::assets::Assets;
 use crate::game::{Mode, Stage};
 use crate::links::LINKS;
 use crate::links::seam::{self, Gates, Lining};
-use crate::route::{MOUTHS, Route};
+use crate::route::{Later, MOUTHS, Route};
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
 use crate::world::{LoadOptions, Part, World, build_link_alone, build_zone_single};
 use crate::zone::BuildResult;
-use crate::zones::{HALL, ZONES};
+use crate::zones::{HALL, OBSERVATORY, ZONES};
 
 use super::{WarmStatus, ZoneStreamer};
 
@@ -32,22 +32,20 @@ pub struct StreamingBoot {
 }
 
 impl StreamingBoot {
-    /// Plans the initial resident window for starting at `start_zone` (or `start_link`) on
-    /// `lap_two`.
+    /// Plans the initial resident window for starting at `start_zone` (or `start_link`), or where
+    /// `later` starts.
     pub fn new(
         options: LoadOptions,
         vr: Option<VrConfig>,
         start_zone: Option<usize>,
         start_link: Option<usize>,
-        lap_two: Option<u8>,
+        later: Option<Later>,
     ) -> Self {
-        let route = match lap_two {
-            Some(found) => Route::lap_two(found),
-            None => Route::starting(start_zone.unwrap_or(0)),
-        };
+        let start = start_zone.unwrap_or(later.map_or(OBSERVATORY, Later::starts_in));
+        let route = later.map_or_else(|| Route::starting(start), Route::later);
         let stage = match start_link {
             Some(l) => Stage::Link(l),
-            None => Stage::Zone(start_zone.unwrap_or(0)),
+            None => Stage::Zone(start),
         };
         let desired = desired_window(stage, route);
         let total_steps = (desired.len() as u32).max(1);

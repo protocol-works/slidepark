@@ -127,7 +127,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             vr_opt,
             settings.zone,
             settings.link,
-            settings.lap_two,
+            settings.later,
         );
         let steps = (boot.total_steps() + 1).max(1);
         (BootPlan::Streamed(Box::new(boot)), steps)
@@ -309,22 +309,21 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 }
                 let game = player.game_mut();
                 game.prepare_frame();
-                if settings.apply_vr_scene {
-                    match game.stage() {
-                        slidepark::game::Stage::Zone(z) => {
-                            if let Some(loaded) =
-                                game.world.zones.get_mut(z).and_then(Option::as_mut)
-                            {
-                                settings.vr.clamp_frame_lights(&mut loaded.zone.scene);
-                            }
-                        }
-                        slidepark::game::Stage::Link(l) => {
-                            if let Some(loaded) =
-                                game.world.links.get_mut(l).and_then(Option::as_mut)
-                            {
-                                settings.vr.clamp_frame_lights(&mut loaded.link.scene);
-                            }
-                        }
+                let (eye, look) = (game.player().eye(), game.player().look_dir());
+                let scene = match game.stage() {
+                    slidepark::game::Stage::Zone(z) => (game.world.zones.get_mut(z))
+                        .and_then(Option::as_mut)
+                        .map(|loaded| &mut loaded.zone.scene),
+                    slidepark::game::Stage::Link(l) => (game.world.links.get_mut(l))
+                        .and_then(Option::as_mut)
+                        .map(|loaded| &mut loaded.link.scene),
+                };
+                if let Some(scene) = scene {
+                    if settings.apply_vr_scene {
+                        settings.vr.clamp_frame_lights(scene);
+                    }
+                    if let Some(film) = settings.film {
+                        film.apply(scene, eye, look);
                     }
                 }
                 if let Some(audio) = audio {

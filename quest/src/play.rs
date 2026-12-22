@@ -5,6 +5,7 @@ use slidepark::app::playthrough::{Playthrough, Route, TICK};
 use slidepark::files::Files;
 use slidepark::game::{Game, Mode};
 use slidepark::input::Input;
+use slidepark::route::Later;
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
 
@@ -48,13 +49,13 @@ pub enum Player {
 }
 
 impl Player {
-    /// A player wearing the headset, in `zone`, on `link`, or where the game begins.
+    /// A player wearing the headset, in `zone`, on `link`, or where `later` in the story begins.
     pub fn wearer(
         mut world: World,
         files: &Files,
-        zone: Option<usize>,
+        zone: usize,
         link: Option<usize>,
-        lap_two: Option<u8>,
+        later: Option<Later>,
         then: bool,
         locomotion: LocomotionConfig,
     ) -> BuildResult<Self> {
@@ -62,11 +63,10 @@ impl Player {
         let game = if let Some(link_idx) = link {
             Game::start_on_link(world, link_idx).ok_or("the starting link is not loaded")?
         } else {
-            Game::start_in_zone(world, zone.unwrap_or(0))
-                .ok_or("the starting scene is not loaded")?
+            Game::start_in_zone(world, zone).ok_or("the starting scene is not loaded")?
         };
-        let game = match lap_two {
-            Some(found) => game.on_lap_two(found),
+        let game = match later {
+            Some(later) => game.at_later(later),
             None => game,
         };
         let mut game = if then {
@@ -91,11 +91,11 @@ impl Player {
     pub fn script(
         world: World,
         zone: Option<usize>,
-        lap_two: Option<u8>,
+        later: Option<Later>,
         then: bool,
     ) -> BuildResult<Self> {
         let route = zone.map_or(Route::Full, Route::Zone);
-        let mut run = Playthrough::new(world, route)?.on_lap_two(lap_two);
+        let mut run = Playthrough::new(world, route)?.at_later(later);
         if then {
             run.game = run.game.with_goggles_settled();
         }

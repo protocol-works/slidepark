@@ -6,13 +6,14 @@
 //! hand, `-Y` = palm hollow, `-X` = thumb side / world-up at natural Touch grip orientation)
 //! and mirrored symmetrically for the left hand via [`GraspPose::for_hand`].
 
+mod film;
 mod under;
 
 use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 use relic_xr::XrHand;
-use slidepark::interact::spec::Pose3;
+use slidepark::interact::spec::{Item, Pose3};
 
 use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 
@@ -380,9 +381,24 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
                 },
             }
         }
-        other => under::grasp_pose_under(other).unwrap_or_else(fallback_grasp_pose),
+        other => (under::grasp_pose_under(other))
+            .or_else(|| film::grasp_pose_film(other))
+            .unwrap_or_else(fallback_grasp_pose),
     }
 }
+
+/// [`grasp_pose_for`] the thing itself: a name can stand for things of more than one size.
+pub fn grasp_pose_of(item: &Item) -> GraspPose {
+    let mut pose = grasp_pose_for(item.name);
+    if item.name == "beach ball" {
+        // The palm stays on the skin of the small ones of the film's model, too.
+        pose.item_pos.y += PARK_BALL - item.half.y.min(PARK_BALL);
+    }
+    pose
+}
+
+/// Radius of the park's beach balls.
+const PARK_BALL: f32 = 0.2;
 
 fn fallback_grasp_pose() -> GraspPose {
     GraspPose {
@@ -453,6 +469,20 @@ mod tests {
         "water polo ball",
         "playball",
         "wheel of the sluice",
+        "programme",
+        "small door",
+        "bouquet",
+        "plywood fish",
+        "moon",
+        "grand piano",
+        "coconut",
+        "fire bucket",
+        "cartwheel",
+        "reel",
+        "can of colour",
+        "empty can",
+        "jug",
+        "snow globe",
     ];
 
     #[test]
@@ -481,7 +511,11 @@ mod tests {
             .expect("zone builds");
             for loaded in world.zones.iter().flatten() {
                 for item in &loaded.zone.gameplay.items {
-                    let pose = grasp_pose_for(item.name);
+                    // It grows out of the model, and says so to whoever wants to take it.
+                    if item.name == "little tree" {
+                        continue;
+                    }
+                    let pose = grasp_pose_of(item);
                     assert_ne!(
                         pose, fallback,
                         "zone '{}' item '{}' fell back to generic grasp",

@@ -70,6 +70,55 @@ impl Part {
     ];
 }
 
+/// What is done to the grey picture of 1936 to find out what it costs, or how it looks with so
+/// much colour in it. Without a film in the scene nothing happens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilmTrial {
+    /// The same set, in its own colours.
+    Off,
+    /// The grey picture with exactly so many patches of colour before the player.
+    Patches(usize),
+}
+
+impl FilmTrial {
+    /// Reads `off` or a number of patches.
+    pub fn parse(text: &str) -> BuildResult<Self> {
+        if text == "off" {
+            return Ok(Self::Off);
+        }
+        (text.parse().ok())
+            .filter(|count| *count <= Film::MAX_PATCHES)
+            .map(Self::Patches)
+            .ok_or_else(|| {
+                let most = Film::MAX_PATCHES;
+                format!("unknown film '{text}': expected off or 0 to {most}").into()
+            })
+    }
+
+    /// Changes the film of `scene` for a player with the eyes at `eye` who looks along `look`.
+    pub fn apply(self, scene: &mut Scene, eye: Vec3, look: Vec3) {
+        let Some(mut film) = scene.film else {
+            return;
+        };
+        let Self::Patches(count) = self else {
+            scene.set_film(None);
+            return;
+        };
+        film.patches = [FilmPatch::default(); Film::MAX_PATCHES];
+        let ahead = look.with_y(0.0).normalize_or(Vec3::NEG_Z);
+        let side = ahead.cross(Vec3::Y);
+        for (index, patch) in film.patches.iter_mut().enumerate().take(count) {
+            // Two rows, from left to right, that overlap as neighbours do in play.
+            let across = (index % 4) as f32 - 1.5;
+            let away = 2.5 + 2.0 * (index / 4) as f32;
+            // Low enough to lie on the floor, where everybody sees them.
+            let at = eye + ahead * away + side * (across * 1.4) - Vec3::Y * 1.2;
+            *patch = FilmPatch::new(at, 1.2);
+        }
+        scene.set_film(Some(film));
+    }
+}
+
 /// Reads names separated by commas; `all` is every part and `mesh:NAME` the meshes of a name.
 pub fn parse(names: &str) -> BuildResult<Vec<Part>> {
     let mut parts = Vec::new();
@@ -283,6 +332,27 @@ mod tests {
         hold_still(&mut moved);
         assert_eq!(moved.left.pose, views.left.pose);
         assert_eq!(moved.right.pose, views.right.pose);
+    }
+
+    #[test]
+    fn a_trial_of_the_film_has_as_many_patches_as_it_says_and_leaves_other_scenes_alone() {
+        let strong = |scene: &Scene| {
+            (scene.film.iter().flat_map(|film| &film.patches))
+                .filter(|patch| patch.is_active())
+                .count()
+        };
+        let mut scene = Scene::new();
+        FilmTrial::Patches(8).apply(&mut scene, Vec3::ZERO, Vec3::X);
+        assert!(scene.film.is_none());
+        for count in [0, 1, 8] {
+            scene.set_film(Some(Film::new()));
+            let trial = FilmTrial::parse(&count.to_string()).expect("a number");
+            trial.apply(&mut scene, Vec3::ZERO, Vec3::X);
+            assert_eq!(strong(&scene), count);
+        }
+        FilmTrial::Off.apply(&mut scene, Vec3::ZERO, Vec3::X);
+        assert!(scene.film.is_none());
+        assert!(FilmTrial::parse("9").is_err() && FilmTrial::parse("grey").is_err());
     }
 
     #[test]

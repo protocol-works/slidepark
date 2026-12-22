@@ -8,7 +8,7 @@ use slidepark::interact::spec::{Gameplay, Pose3};
 
 use super::attach::{activate_fixture_direct, activate_toy_direct};
 use super::flick::{enter_distance_lock, palm_world_pos};
-use super::grasp::{flashlight_grasp_pose, grasp_pose_for};
+use super::grasp::{flashlight_grasp_pose, grasp_pose_for, grasp_pose_of};
 use super::slot::{FeedbackCue, HoverHint};
 use super::{GrabButton, HandState, HapticQueue, VrTarget};
 use crate::toolbelt::{TORCH_GRAB_RADIUS, Toolbelt};
@@ -106,12 +106,10 @@ pub(super) fn activate_target(
             let Some(pickup_from) = game.play_mut().vr_pick_up(zone, item) else {
                 return (HandState::Empty, None);
             };
-            let item_name = game
-                .world
-                .zone(zone)
+            let grasp = (game.world.zone(zone))
                 .and_then(|z| z.zone.gameplay.items.get(item))
-                .map_or("", |def| def.name);
-            let grasp = grasp_pose_for(item_name).for_hand(hand);
+                .map_or_else(|| grasp_pose_for(""), grasp_pose_of)
+                .for_hand(hand);
             haptics.push(hand, 0.28, 0.025, 130.0);
             (
                 HandState::HoldingItem {

@@ -60,14 +60,17 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   - `fidelity`: `scale=0.85`, `msaa=4`, keeps detail/translucency/coats.
   - `raw`: unmodified desktop scene for A/B benchmarking.
 - Individual overrides:
-  `zone=observatory|greenhouse|cinema|depot|hall|whale|cistern|deep-end`, `lap_two=0|1`,
-  `pick=1..5`, `then=0|1`, `scale=`, `msaa=1|2|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
+  `zone=observatory|greenhouse|cinema|depot|hall|whale|cistern|deep-end|house|pier|hotel|miniature`,
+  `lap_two=0|1`, `pick=1..5`, `reels=0..3` (the picture house of the third lap with so many of its
+  reels back; the pier, the hotel and the miniature each start with their own number), `then=0|1`,
+  `scale=`, `msaa=1|2|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
   `lod_bias=-2..2`, `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
   `finish=direct|low|balanced|high`, `prepass=0|1`, `mirrors=full|glossy|off`,
   `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=512|1024|2048|4096`,
   `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
   `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
-  `script=0|1`, `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`.
+  `script=0|1`, `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`,
+  `film=off|0..8` (for measuring: the grey picture of 1936 left out, or with so many patches of colour).
 
 ## Zone Streaming & ASTC KTX2 / VR Bake Pipeline
 

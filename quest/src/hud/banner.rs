@@ -11,9 +11,10 @@ use std::sync::Arc;
 use relic::prelude::*;
 use relic_xr::{XrPose, XrStereoViews};
 use slidepark::goggles::Viewer;
+use slidepark::hud::field::title_words;
 use slidepark::hud_state::{Chapter, HudState, Phase, STOP_COUNT};
 use slidepark::script::wrap_angle;
-use slidepark::zones::{GREENHOUSE, OBSERVATORY, ZONES};
+use slidepark::zones::HOUSE;
 
 use super::UiFont;
 use super::canvas::{BRASS, CREAM, ENAMEL, INK, PASTED_SLIP, PHOSPHOR_1988, UiCanvas, VERDIGRIS};
@@ -29,44 +30,6 @@ pub const BANNER_WIDTH_M: f32 = 0.88;
 pub const BANNER_HEIGHT_M: f32 =
     BANNER_WIDTH_M * (BANNER_HEIGHT_PX as f32 / BANNER_WIDTH_PX as f32);
 
-/// Desktop `src/hud/field.rs` arrival title cards across all 8 zones.
-const CARDS: [(&str, &str, &str); ZONES.len()] = [
-    (
-        "STOP ONE",
-        "THE OBSERVATORY",
-        "The dome has not turned since the last season",
-    ),
-    (
-        "STOP TWO",
-        "THE GREENHOUSE",
-        "Palm house and wave pool, gone to seed",
-    ),
-    (
-        "STOP THREE",
-        "THE CINEMA",
-        "Dive-in pictures, nightly at nine",
-    ),
-    ("STOP FOUR", "THE DEPOT", "End of the line. The tram waits."),
-    (
-        "STOP TWO",
-        "THE GREENHOUSE",
-        "There have always been nine slides",
-    ),
-    (
-        "STOP TWO",
-        "THE GREENHOUSE",
-        "Please do not feed the exhibits",
-    ),
-    ("STOP TWO", "THE GREENHOUSE", "Mind your head"),
-    ("STOP TWO", "THE GREENHOUSE", "No diving"),
-];
-
-const WELCOME_BACK: (&str, &str, &str) = (
-    "STOP ONE",
-    "THE OBSERVATORY",
-    "Welcome back. Nothing has been moved.",
-);
-const HOME: (&str, &str, &str) = ("STOP TWO", "THE GREENHOUSE", "This time it really is");
 const FAREWELL: (&str, &str, &str) = (
     "SEASON 1989",
     "THANK YOU FOR YOUR VISIT",
@@ -87,6 +50,8 @@ enum CenterMode {
     ArrivalCard {
         zone: usize,
         chapter: Chapter,
+        /// Reels of the film that are back, which the card of the picture house counts.
+        reels: u8,
         fade_step: u8,
     },
     FarewellCard { fade_step: u8 },
@@ -121,6 +86,7 @@ impl BannerKey {
                 CenterMode::ArrivalCard {
                     zone,
                     chapter,
+                    reels: hud.depth,
                     fade_step,
                 }
             } else {
@@ -314,14 +280,11 @@ impl VrBanner {
             CenterMode::ArrivalCard {
                 zone,
                 chapter,
+                reels,
                 fade_step,
             } => {
                 let alpha = f32::from(fade_step) / 16.0;
-                let (number, name, line) = match (zone, chapter) {
-                    (OBSERVATORY, Chapter::Astray) => WELCOME_BACK,
-                    (GREENHOUSE, Chapter::Home) => HOME,
-                    _ => CARDS[zone.min(CARDS.len() - 1)],
-                };
+                let (number, name, line) = title_words((zone, chapter), reels);
                 self.canvas.fill_feathered_band(24.0, 192.0, INK, 0.58 * alpha);
                 self.canvas.draw_text_centered(
                     &self.font,
@@ -334,7 +297,7 @@ impl VrBanner {
                     alpha,
                     true,
                 );
-                if zone >= STOP_COUNT {
+                if (STOP_COUNT..HOUSE).contains(&zone) {
                     let slip_w = UiCanvas::measure_text(&self.font, name, 34.0, 3.6) + 52.0;
                     self.canvas.fill_tilted_rect(
                         [w * 0.5, 105.0, slip_w, 46.0],

@@ -8,7 +8,7 @@ use relic_xr::XrHand;
 use slidepark::game::Game;
 use slidepark::interact::spec::Pose3;
 
-use super::grasp::{GraspPose, grasp_pose_for};
+use super::grasp::{GraspPose, grasp_pose_for, grasp_pose_of};
 use super::motion::{HapticQueue, PoseRing};
 use super::slot::FeedbackCue;
 use super::target::{
@@ -255,12 +255,10 @@ fn launch_flight(
             let Some(from) = game.play_mut().vr_pick_up(zone, item) else {
                 return HandState::Empty;
             };
-            let item_name = game
-                .world
-                .zone(zone)
+            let grasp = (game.world.zone(zone))
                 .and_then(|z| z.zone.gameplay.items.get(item))
-                .map_or("", |def| def.name);
-            let grasp = grasp_pose_for(item_name).for_hand(hand);
+                .map_or_else(|| grasp_pose_for(""), grasp_pose_of)
+                .for_hand(hand);
             let catch = grasp.item_world_pose(hand, grip, 1.0).position;
             let duration = flight_duration(from.position.distance(catch));
             let vel0 = ballistic_initial_velocity(from.position, catch, duration);

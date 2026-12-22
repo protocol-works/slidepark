@@ -22,7 +22,6 @@ use crate::assets::Assets;
 use crate::game::{Game, Mode, Stage};
 use crate::links::LINKS;
 use crate::links::seam::{self, End, Gates, Lining};
-use crate::route::Route;
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
 use crate::world::{LinkAlone, LoadOptions, LoadedLink, LoadedZone, Part, World, join_link};
