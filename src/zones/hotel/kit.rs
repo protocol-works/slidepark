@@ -133,7 +133,7 @@ impl Skins {
         same(Skin::Husk, stuff.matt(0x5c4024), 1.0);
         let glass = StandardMaterial::glass(0xdfe8ea, 0.22).with_roughness(0.08);
         same(Skin::Glass, glass, 1.0);
-        same(Skin::Water, plain(0xa9bcc0, 0.05, 0.0), 1.0);
+        same(Skin::Water, plain(0x46585e, 0.05, 0.0), 1.0);
         // Two surfaces that have a picture of their own for either year.
         let mut pair = |name: &str, tile: f32, rough: f32| -> BuildResult<_> {
             let new = ctx.material(scene, name, tile)?.with_roughness(rough);
@@ -150,12 +150,18 @@ impl Skins {
         let linen = ctx.material(scene, "canvas", 2.6)?.with_roughness(0.92);
         all.insert(Skin::Plaster, (salmon.with_rim(0.0), linen.with_rim(0.0)));
         // Lamps burn in 1936.
-        let shade = plain(0xf6e6c4, 0.7, 0.0).with_double_sided(true);
+        // Pleated silk: bright enough to be lit, and no brighter than shows its folds.
+        let folds = scene.add_texture(super::canvas::folds());
+        let mut shade = plain(0xf6e6c4, 0.7, 0.0)
+            .with_double_sided(true)
+            .with_albedo_map(folds)
+            .with_uv_scale(10.0, 10.0);
+        shade.emissive_map = Some(folds);
         all.insert(
             Skin::Lamp,
             (
                 plain(0x8d8069, 0.8, 0.0).with_double_sided(true),
-                shade.with_emissive(1.15),
+                shade.with_emissive(0.85),
             ),
         );
         let mut cut = |dir: &str, file: &str| -> BuildResult<StandardMaterial> {

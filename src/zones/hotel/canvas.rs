@@ -26,6 +26,24 @@ pub fn stairs() -> Texture2D {
     Texture2D::from_rgba8(w, h, pixels)
 }
 
+/// A hand's breadth of the pleats of a lampshade: five folds, dark where they go in.
+pub fn folds() -> Texture2D {
+    const ACROSS: u32 = 160;
+    const DOWN: u32 = 4;
+    let mut pixels = Vec::with_capacity((ACROSS * DOWN * 4) as usize);
+    for _ in 0..DOWN {
+        for px in 0..ACROSS {
+            let fold = (px as f32 / ACROSS as f32 * 5.0).fract();
+            // Round on the outside, and a sharp crease between two of them.
+            let out = (1.0 - (2.0 * fold - 1.0).powi(2)).max(0.0).sqrt();
+            let c = (0.34 + 0.66 * out) * 255.0;
+            pixels.extend([c, c * 0.97, c * 0.90].map(|c| c as u8));
+            pixels.push(255);
+        }
+    }
+    Texture2D::from_rgba8(ACROSS, DOWN, pixels)
+}
+
 /// The colour at `x` from the middle (half to either side) and `y` down.
 fn picture(x: f32, y: f32) -> [f32; 3] {
     // The flight narrows towards its top, where there is a landing with a window.

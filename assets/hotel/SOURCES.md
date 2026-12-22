@@ -18,6 +18,8 @@ Every file in this folder was made for this project; nothing is third-party.
   `assets/hud/` (see `assets/hud/SOURCES.md`).
 - `husk_albedo.jpg`, `husk_height.jpg`, `leaf_albedo.jpg`: the coir of a coconut, strand by strand, and
   the leaflet of a palm, drawn by a script from noise.
+- `lacquer_albedo.jpg`, `lacquer_height.jpg`: red lacquer that has cracked and come off the wood, drawn by a
+  script from noise.
 - `stencil.png`: the numbers and words painted on the flats and the floor, drawn by the same script.
 
 The room also uses textures of the cinema and the greenhouse, listed in their own folders.

@@ -7,8 +7,9 @@ use super::plan::{EDGE, GALLERY, RAIL, down_at};
 use super::state::Bang;
 use crate::interact::kit::Parts;
 
-/// Keys in the air at once, and clouds of dust.
-const KEYS: usize = 96;
+/// Keys in the air at once, every third of them black, and clouds of dust.
+const KEYS: usize = 120;
+const BLACK: usize = KEYS / 3;
 pub const CLOUDS: usize = 5;
 /// The last of them is for the one that rolls over the floor of the lobby.
 const FLOOD: usize = CLOUDS - 1;
@@ -16,6 +17,10 @@ const FLOOD: usize = CLOUDS - 1;
 const SHED: f32 = 15.0;
 /// Seconds a cloud hangs about.
 const HANGS: f32 = 3.2;
+/// Seconds the ring takes to run over the floor and settle, how far it gets, and from where.
+const RUNS: f32 = 3.4;
+const REACHES: f32 = 8.5;
+const HEART: Vec3 = Vec3::new(0.0, 0.02, -5.7);
 
 /// One key.
 #[derive(Clone, Copy, Debug, Default)]
@@ -35,6 +40,8 @@ pub struct Cloud {
     pub into: Vec3,
     pub age: f32,
     pub size: f32,
+    /// How thick it is: what comes off a safe that has stood there for years is thicker.
+    pub thick: f32,
 }
 
 /// All of it.
@@ -42,6 +49,8 @@ pub struct Cloud {
 pub struct Burst {
     keys: [Key; KEYS],
     pub clouds: [Cloud; CLOUDS],
+    /// Seconds since a ring of dust ran out over the floor from under the safe.
+    ring: f32,
     next: usize,
     seen: u32,
 }
@@ -54,6 +63,7 @@ impl Default for Burst {
                 age: HANGS * 2.0,
                 ..Cloud::default()
             }; CLOUDS],
+            ring: RUNS * 2.0,
             next: 0,
             seen: 0,
         }
@@ -70,6 +80,7 @@ impl Burst {
         for cloud in &mut self.clouds {
             cloud.age += dt;
         }
+        self.ring += dt;
         for key in self.keys.iter_mut().filter(|key| key.out && !key.rests) {
             key.age += dt;
             // Every key falls the way things fall in the room it is in.
@@ -88,7 +99,7 @@ impl Burst {
             } else {
                 key.at = to;
             }
-            key.out = key.age < 16.0;
+            key.out = key.age < 24.0;
         }
     }
 
@@ -99,6 +110,7 @@ impl Burst {
             into: bang.into,
             age: 0.0,
             size: 0.35 + bang.strength.min(1.4),
+            thick: if bang.strength > 2.5 { 2.8 } else { 1.0 },
         };
         if !bang.keys {
             return;
@@ -130,28 +142,40 @@ impl Burst {
             into: Vec3::NEG_Y,
             age: 0.0,
             size: 2.9,
+            thick: 1.6,
         };
+        self.ring = 0.0;
     }
 
-    /// Puts the keys where they are in `node`.
-    pub fn draw(&self, scene: &mut Scene, node: NodeId) {
-        let Some(mesh) = scene.instanced_mesh_mut(node) else {
-            return;
-        };
-        mesh.refit_matrices(|index, matrix| {
-            let Some(key) = self.keys.get(index) else {
-                return;
+    /// Puts the keys where they are in `nodes`, the ivory ones and the black.
+    pub fn draw(&self, scene: &mut Scene, nodes: [NodeId; 2]) {
+        for (black, node) in nodes.into_iter().enumerate() {
+            let Some(mesh) = scene.instanced_mesh_mut(node) else {
+                continue;
             };
-            let n = index as f32;
-            let spin = if key.rests { 0.0 } else { key.age * 9.0 };
-            let turn = Quat::from_rotation_y(n * 2.4) * Quat::from_rotation_x(spin);
-            let scale = if key.out {
-                Vec3::ONE
-            } else {
-                Vec3::splat(1e-4)
-            };
-            *matrix = Mat4::from_scale_rotation_translation(scale, turn, key.at);
-        });
+            mesh.refit_matrices(|index, matrix| {
+                // They come off mixed, as they are on a keyboard: two of ivory and a black one.
+                let index = if black == 1 {
+                    index * 3 + 2
+                } else {
+                    index / 2 * 3 + index % 2
+                };
+                let Some(key) = self.keys.get(index) else {
+                    return;
+                };
+                let h = |salt: u32| hash(index as u32, 40 + salt);
+                // End over end, every one about an axis of its own; at rest it lies flat.
+                let yaw = Quat::from_rotation_y(h(1) * std::f32::consts::TAU);
+                let turn = if key.rests {
+                    yaw
+                } else {
+                    let lean = Quat::from_rotation_z((h(2) - 0.5) * 2.4);
+                    yaw * lean * Quat::from_rotation_x(key.age * (6.0 + 11.0 * h(3)))
+                };
+                let scale = Vec3::splat(if key.out { 1.0 } else { 1e-4 });
+                *matrix = Mat4::from_scale_rotation_translation(scale, turn, key.at);
+            });
+        }
     }
 }
 
@@ -172,22 +196,71 @@ fn lands(from: Vec3, to: Vec3) -> bool {
     })
 }
 
-/// The keys.
-pub fn keys(scene: &mut Scene, ivory: StandardMaterial) -> NodeId {
-    let mut key = Parts::new();
-    key.block(
-        Vec3::new(0.03, 0.022, 0.165),
-        0.003,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    );
-    let hidden = Mat4::from_scale(Vec3::splat(1e-4));
-    scene.add_instanced_mesh(
-        InstancedMesh::from_matrices(Geometry::custom(key.mesh()), ivory, vec![hidden; KEYS])
-            .with_name("piano-keys-loose")
-            .with_cast_shadow(false)
-            .with_frustum_culled(false),
+/// The keys: ivory, and black.
+pub fn keys(scene: &mut Scene, [ivory, black]: [StandardMaterial; 2]) -> [NodeId; 2] {
+    // Before anything has come off they wait in the middle of the room, too small to be seen.
+    let hidden =
+        Mat4::from_scale_rotation_translation(Vec3::splat(1e-4), Quat::IDENTITY, Vec3::Y * 2.0);
+    [
+        (Vec3::new(0.03, 0.022, 0.165), KEYS - BLACK, ivory),
+        (Vec3::new(0.017, 0.028, 0.115), BLACK, black),
+    ]
+    .map(|(size, count, coat)| {
+        let mut key = Parts::new();
+        key.cuboid(size, Vec3::ZERO, Quat::IDENTITY);
+        scene.add_instanced_mesh(
+            InstancedMesh::from_matrices(Geometry::custom(key.mesh()), coat, vec![hidden; count])
+                .with_name("piano-keys-loose")
+                .with_cast_shadow(false)
+                .with_frustum_culled(false),
+        )
+    })
+}
+
+/// The ring of dust that runs out over the floor from under the safe: three low curtains one behind
+/// the other, and a haze on the floor behind them. A metre in radius; whoever draws it makes it as
+/// wide as it has come.
+pub fn ring(scene: &mut Scene) -> NodeId {
+    let mut ring = Parts::new();
+    let turn = |u: f32| {
+        let (s, c) = ((u - 0.5) * 1.2 * std::f32::consts::PI).sin_cos();
+        Vec3::new(s, 0.0, c)
+    };
+    for k in 0..3_u8 {
+        let k = f32::from(k);
+        ring.sheet(48, 1, |u, v| {
+            let out = 1.0 - 0.07 * k + 0.05 * v;
+            (turn(u) * out + Vec3::Y * v, [k + 0.01 + 0.98 * u, v])
+        });
+    }
+    ring.sheet(48, 4, |u, v| {
+        (turn(u) * (0.45 + 0.6 * v), [3.01 + 0.98 * u, v])
+    });
+    let shader = ShaderMaterial::from_fragment(RING_WGSL)
+        .with_uniform(0, [100.0, RUNS, 0.0, 1.0])
+        .transparent();
+    scene.add(
+        Mesh::from_shader(Geometry::custom(ring.mesh()), shader)
+            .with_name("hotel-dust-ring")
+            .with_cast_shadow(false),
     )
+}
+
+/// Moves the ring on.
+pub fn draw_ring(scene: &mut Scene, node: NodeId, burst: &Burst, light: f32) {
+    let there = burst.ring < RUNS;
+    scene.set_visible(node, there);
+    let Some(mut node) = scene.node_mut_by_id(node).filter(|_| there) else {
+        return;
+    };
+    // Off like a shot, and slower and slower.
+    let out = 1.0 - (-burst.ring * 1.5).exp();
+    let wide = 1.3 + REACHES * out;
+    node.set_position(HEART);
+    node.set_scale(Vec3::new(wide, 0.35 + 0.95 * out, wide));
+    if let Some(shader) = node.shader_mut() {
+        shader.uniforms[0] = [burst.ring, RUNS, light, 1.0];
+    }
 }
 
 /// One node of cards for every cloud.
@@ -226,7 +299,7 @@ pub fn draw_clouds(scene: &mut Scene, nodes: &[NodeId; CLOUDS], burst: &Burst, l
         node.set_position(cloud.at);
         node.set_scale(Vec3::splat(if there { cloud.size } else { 1e-3 }));
         if let Some(shader) = node.shader_mut() {
-            shader.uniforms[0] = [cloud.age, shader.uniforms[0][1], light, 1.0];
+            shader.uniforms[0] = [cloud.age, shader.uniforms[0][1], light, cloud.thick];
             shader.uniforms[1] = cloud.into.extend(0.0).to_array();
         }
     }
@@ -234,7 +307,7 @@ pub fn draw_clouds(scene: &mut Scene, nodes: &[NodeId; CLOUDS], burst: &Burst, l
 
 /// Dust, thrown out along the floor that was hit and curling up from it.
 ///
-/// Uniform 0 = (seconds since, which cloud, how bright the lamps are, -), 1 = (towards the floor).
+/// Uniform 0 = (seconds since, which cloud, how bright the lamps are, how thick), 1 = (towards the floor).
 const DUST_WGSL: &str = r#"
 fn hash21(p: vec2<f32>) -> f32 {
     var q = fract(vec3<f32>(p.xyx) * 0.1031);
@@ -269,10 +342,56 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let above = smoothstep(-0.02, 0.10, up + 0.02);
     let edge = smoothstep(1.0, 0.8, max(abs(p.x), abs(p.y)));
     let gone = exp(-age * 1.15) * smoothstep(3.2, 2.2, age);
-    let alpha = body * above * edge * smoothstep(0.30, 0.72, cloud + 0.12) * gone * 0.19;
+    let alpha = body * above * edge * smoothstep(0.30, 0.72, cloud + 0.12) * gone
+        * min(0.19 * model.custom[0].w, 0.6);
     let light = relic_probe_light(in.world_pos, vec3<f32>(0.0, 0.6, 0.8)) + vec3<f32>(0.42) * model.custom[0].z;
     let tone = vec3<f32>(0.92, 0.86, 0.76) * light * (0.42 + 0.5 * cloud);
     if (alpha < 0.004) { discard; }
+    return vec4<f32>(tone, alpha);
+}
+"#;
+
+/// Dust that rolls over the floor in a ring.
+///
+/// Uniform 0 = (seconds since, seconds it lasts, how bright the lamps are, -).
+const RING_WGSL: &str = r#"
+fn hash21(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2<f32>(1.0, 0.0)), u.x),
+               mix(hash21(i + vec2<f32>(0.0, 1.0)), hash21(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let age = model.custom[0].x;
+    let card = floor(in.uv.x);
+    let along = fract(in.uv.x);
+    let p = in.world_pos;
+    let flat = step(2.5, card);
+    // It rolls: up at the front and over.
+    let around = along * 34.0 + card * 5.3;
+    let roll = vec2<f32>(around, in.uv.y * 2.2 - age * 1.6 + card);
+    let ground = p.xz * 1.7 + card;
+    let q = mix(roll, ground, flat);
+    let cloud = noise2(q) * 0.55 + noise2(q * 2.3 + 7.0) * 0.3 + noise2(q * 5.1 - 3.0) * 0.15;
+    let top = 0.55 + 0.45 * noise2(vec2<f32>(around * 0.6, age * 0.8));
+    let curtain = smoothstep(top, top * 0.35, in.uv.y);
+    let haze = smoothstep(0.0, 0.7, in.uv.y) * smoothstep(1.0, 0.9, in.uv.y) * 0.75;
+    let body = mix(curtain, haze, flat);
+    let ends = smoothstep(0.0, 0.06, along) * smoothstep(1.0, 0.94, along);
+    // The walls to either side of the safe keep it out of the rooms there.
+    let walls = 1.0 - step(p.z, -4.5) * step(2.15, abs(p.x));
+    let gone = smoothstep(model.custom[0].y, 0.5, age);
+    let alpha = body * ends * walls * smoothstep(0.24, 0.66, cloud + 0.1) * gone * 0.55;
+    if (alpha < 0.004) { discard; }
+    let light = relic_probe_light(p, vec3<f32>(0.0, 0.7, 0.7)) + vec3<f32>(0.5) * model.custom[0].z;
+    let tone = vec3<f32>(0.92, 0.87, 0.78) * light * (0.4 + 0.6 * cloud);
     return vec4<f32>(tone, alpha);
 }
 "#;
