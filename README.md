@@ -66,6 +66,7 @@ Press Enter or click to start, and click the window to capture the mouse.
 | V | the goggles, on and off, once you have found them |
 | H | puzzle hints: labels on the things the puzzle still needs |
 | M | sound on or off |
+| N | narrator: voice and subtitles, subtitles only, off |
 | F1 | render statistics |
 | F5 | start again, from the title |
 | Esc | pause and release the mouse |

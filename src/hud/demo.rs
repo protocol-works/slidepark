@@ -7,7 +7,8 @@
 use crate::goggles::Viewer;
 use crate::hud::model::{Device, Overlays, TargetLabel};
 use crate::hud_state::{Chapter, HudState, Phase, Prompt, PuzzleProgress, STOP_COUNT, Turning};
-use crate::zones::{GREENHOUSE, HALL};
+use crate::narrator;
+use crate::zones::{CISTERN, GREENHOUSE, HALL};
 
 /// Display names of the stops, in route order.
 const STOP_NAMES: [&str; STOP_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Depot"];
@@ -310,7 +311,28 @@ pub fn stages() -> Vec<Stage> {
     let mut s = touch(stage("touch-9-home-hint", out[0].hud.clone(), 0, 0, 1.4));
     s.overlays.home_hint = true;
     out.push(s);
+
+    // What the narrator says: over a bright picture and a dark one, a long line, a toast that has
+    // to make way, and between two thumbs.
+    let mut bright = saying("dome-early", 0);
+    bright.objective = "Find the wheel of the slide's valve";
+    out.push(stage("narrator-1-bright", bright, 0, 0, 9.0));
+    let mut dark = saying("cistern-wait", GREENHOUSE);
+    dark.zone_index = CISTERN;
+    out.push(stage("narrator-2-dark", dark, CISTERN, 0, 9.0));
+    let mut with_toast = saying("late-lost", 0);
+    with_toast.push_toast("Narrator: voice and subtitles");
+    out.push(stage("narrator-3-with-toast", with_toast, 0, 1, 1.6));
+    let long = saying("dome-wheel", 0);
+    out.push(touch(stage("narrator-4-touch", long, 0, 1, 1.6)));
     out
+}
+
+/// On foot in `zone` while the narrator says the line called `id`.
+fn saying(id: &str, zone: usize) -> HudState {
+    let mut hud = playing(zone, "");
+    hud.subtitle = narrator::lines().find(|line| line.id == id);
+    hud
 }
 
 /// The handwheel under the reticle, from `arrival`.
@@ -362,6 +384,10 @@ mod tests {
         assert!(any(&|s| s.hud.carrying.is_some()));
         assert!(any(&|s| !s.hud.toasts.is_empty()));
         assert!(any(&|s| s.target.is_some()));
+        assert!(any(&|s| s.hud.subtitle.is_some() && s.hud.toasts.is_empty()));
+        assert!(any(
+            &|s| s.hud.subtitle.is_some() && !s.hud.toasts.is_empty()
+        ));
         assert!(any(&|s| s.overlays.stats));
         assert!(any(&|s| s.overlays.paused));
         for device in [Device::Pad, Device::Touch] {
