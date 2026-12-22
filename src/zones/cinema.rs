@@ -17,7 +17,7 @@ mod loose;
 mod meshkit;
 mod puzzle;
 mod reel;
-mod seats;
+pub(super) mod seats;
 mod shell;
 mod slide;
 mod stage;
@@ -25,7 +25,7 @@ mod tears;
 mod wreckage;
 
 pub(super) use loose::{RUIN, as_new};
-pub(super) use meshkit::hash;
+pub(super) use meshkit::{hash, shash, sheet};
 
 use relic::prelude::*;
 

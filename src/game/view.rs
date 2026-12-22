@@ -293,7 +293,7 @@ impl Game {
         if let Stage::Zone(zone) = stage {
             let gain = self.world.zone(zone)?.zone.then_gain;
             post = if self.route.summer() {
-                self.goggles.film(post, self.time)
+                self.goggles.film(post, self.time, gain)
             } else {
                 self.goggles.picture(post, self.time, gain)
             };

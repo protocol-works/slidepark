@@ -385,6 +385,10 @@ mod tests {
             !run.game.route().astray(),
             "and the park keeps to its map again"
         );
+        assert!(
+            run.game.route().summer(),
+            "the lens of 1936 is in the goggles"
+        );
         (path, shots, run.warnings().to_vec())
     }
 
@@ -427,11 +431,16 @@ mod tests {
     fn the_full_route_completes_and_replays_exactly() {
         let (path, shots, warnings) = run();
         assert!(warnings.is_empty(), "{warnings:?}");
-        // Every zone and every link produced at least one screenshot, and the loop closed.
-        for name in crate::zones::ZONES
+        // Every zone and every link of the first two laps produced at least one screenshot, and
+        // the loop closed. The script does not go on into the third.
+        for name in crate::zones::ZONES[..crate::zones::HOUSE]
             .iter()
             .map(|z| z.name)
-            .chain(crate::links::LINKS.iter().map(|l| l.name))
+            .chain(
+                crate::links::LINKS[..crate::links::MATINEE]
+                    .iter()
+                    .map(|l| l.name),
+            )
         {
             assert!(
                 shots.iter().any(|s| s.starts_with(name)),

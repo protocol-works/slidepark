@@ -444,15 +444,27 @@ pub(super) fn sliced(mesh: &MeshData, step: f32) -> MeshData {
         )
     };
     let mut out = MeshData::new(Vec::new(), Vec::new());
+    let mut known = std::collections::HashMap::new();
     for tri in mesh.indices.as_chunks::<3>().0 {
         let mut rest: Vec<Vertex> = tri.map(|i| mesh.vertices[usize::from(i)]).to_vec();
         let low = rest.iter().fold(f32::MAX, |m, v| m.min(v.pos[1]));
         let high = rest.iter().fold(f32::MIN, |m, v| m.max(v.pos[1]));
         let mut fan = |shape: &[Vertex]| {
-            let base = out.vertices.len() as u16;
-            out.vertices.extend_from_slice(shape);
-            for k in 1..(shape.len() as u16).saturating_sub(1) {
-                out.indices.extend([base, base + k, base + k + 1]);
+            // Neighbours share their corners, or a door panel has more than a mesh can hold.
+            let mut corner = |vertex: &Vertex| {
+                let [x, y, z] = vertex.pos;
+                let [nx, ny, nz] = vertex.normal;
+                let [u, v] = vertex.uv;
+                *known
+                    .entry([x, y, z, nx, ny, nz, u, v].map(f32::to_bits))
+                    .or_insert_with(|| {
+                        out.vertices.push(*vertex);
+                        (out.vertices.len() - 1) as u16
+                    })
+            };
+            let corners: Vec<u16> = shape.iter().map(&mut corner).collect();
+            for k in 1..corners.len().saturating_sub(1) {
+                (out.indices).extend([corners[0], corners[k], corners[k + 1]]);
             }
         };
         let mut y = ((low / step).floor() + 1.0) * step;

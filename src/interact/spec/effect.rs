@@ -61,6 +61,10 @@ pub enum Trigger {
     },
     /// While the hall is being kind to a player who keeps missing.
     Mercy,
+    /// While the goggles show either summer: for what was as new in 1936 as in 1988.
+    Past,
+    /// While they show neither.
+    Present,
     /// While the goggles show the summer of 1936.
     Film,
     /// While they do not: whatever else they show.
@@ -84,6 +88,8 @@ impl Trigger {
             Self::Toy { .. }
                 | Self::Then
                 | Self::Now
+                | Self::Past
+                | Self::Present
                 | Self::Park
                 | Self::Astray
                 | Self::Unbarred

@@ -82,6 +82,13 @@ impl Game {
 
     /// Tells the HUD about the story and the goggles. `stage` is where the player is.
     fn tell(&mut self, stage: Stage) {
+        // A room with something going on says so itself.
+        let busy = match stage {
+            Stage::Zone(zone) => {
+                (self.play.film(zone)).is_some_and(|film| film.acts.objective.is_some())
+            }
+            Stage::Link(_) => false,
+        };
         let hud = self.play.hud_mut();
         hud.viewer = match self.goggles.viewer() {
             Viewer::Then if self.route.summer() => Viewer::Film,
@@ -90,6 +97,7 @@ impl Game {
         (hud.chapter, hud.depth) = self.route.chapter();
         if let Stage::Zone(zone) = stage
             && hud.phase == Phase::Playing
+            && !busy
             && let Some(line) = self.route.objective(zone)
         {
             hud.objective = line;

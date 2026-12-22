@@ -6,11 +6,14 @@
 //! shutter, the painted door), `corn.rs` (the popcorn) and `state.rs` (what happens).
 
 mod corn;
+mod dress;
+mod forest;
 mod rig;
 mod state;
 
 use relic::prelude::*;
 
+use crate::assets::TexKind;
 use crate::interact::film::{Cradle, FilmSet, Spot, Swap, Thing, Year, run_by};
 use crate::interact::kit;
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
@@ -25,14 +28,17 @@ use super::cinema;
 use state::House;
 
 /// What of the cinema is only there today.
-const TODAY: [&str; 4] = [
+const TODAY: [&str; 7] = [
     "exit-door",
     "exit-door-brass",
     "breach-bricks",
-    "seat-armrests",
+    "screen",
+    "screen-timber",
+    "screen-flaps",
+    "projected-image",
 ];
-/// How the three early guests are dressed.
-const EARLY: [Dress; 3] = [
+/// How the early guests are dressed.
+const EARLY: [Dress; state::GUESTS] = [
     Dress {
         hat: Hat::Bowler,
         coat: 0x2f3a4a,
@@ -48,6 +54,16 @@ const EARLY: [Dress; 3] = [
         coat: 0x3a5a4c,
         felt: 0x7a3346,
     },
+    Dress {
+        hat: Hat::Trilby,
+        coat: 0x5a4a34,
+        felt: 0x3a3128,
+    },
+    Dress {
+        hat: Hat::Bowler,
+        coat: 0x3c3a48,
+        felt: 0x201f24,
+    },
 ];
 
 /// Builds it from the cinema's own parts.
@@ -61,7 +77,22 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .material(&mut zone.scene, "rust", 1.0)?
         .with_metallic(0.3)
         .with_rim(0.0);
+    let boards = ctx
+        .material(&mut zone.scene, "boards", 2.0)?
+        .with_color_hex(0x8a6a4c)
+        .with_rim(0.0)
+        .with_double_sided(true);
+    let black = ctx.texture(&mut zone.scene, "black.png", TexKind::Color)?;
     let stuff = Stuff::new(&mut ctx, &mut zone.scene);
+    ctx.dir = "house";
+    let film = ctx.texture(&mut zone.scene, "reel.jpg", TexKind::Color)?;
+    let looks = Looks {
+        forest: forest::Looks::load(&mut ctx, &mut zone.scene)?,
+        sack: ctx.material(&mut zone.scene, "sack", 0.22)?.with_rim(0.0),
+        boards,
+        rust,
+        film: (film, black),
+    };
     let house = Shared::new(House::default());
     // The nodes are made with the puzzle, once the light is baked; the hook that moves them is
     // made here and finds them then.
@@ -72,15 +103,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         if let Some(projector) = &mut projector {
             projector(scene, t);
         }
+        dress::light(scene, played.borrow().year);
         if let Some(cast) = &*drawn.borrow() {
             cast.draw(scene, &played.borrow());
         }
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
-        let (gameplay, cast) = furnish(scene, &stuff, rust, &house);
+        let (gameplay, cast) = furnish(scene, &stuff, &looks, &house);
         show.replace(Some(cast));
         gameplay
     }));
+    // A house with its lights on, for an audience.
+    zone.then_gain = 1.45;
     zone.shots = shots();
     zone.script = script(
         zone.exits
@@ -90,8 +124,20 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     Ok(zone)
 }
 
+/// What the new things are made of.
+struct Looks {
+    forest: forest::Looks,
+    sack: StandardMaterial,
+    boards: StandardMaterial,
+    rust: StandardMaterial,
+    /// The scenes of the film, and black.
+    film: (TextureId, TextureId),
+}
+
 /// Everything that moves.
 struct Cast {
+    meadow: forest::Meadow,
+    reel: dress::Reel,
     rig: rig::Rig,
     corn: NodeId,
     guests: Vec<Figure>,
@@ -101,6 +147,8 @@ impl Cast {
     fn draw(&self, scene: &mut Scene, house: &House) {
         self.rig.draw(scene, house);
         house.corn.draw(scene, self.corn);
+        self.reel.draw(scene, house.time, house.reels);
+        self.meadow.draw(scene, house.time, |at| house.bloom(at));
         for (figure, manner) in self.guests.iter().zip(&house.guests) {
             figure.pose(scene, &manner.posture());
         }
@@ -110,10 +158,16 @@ impl Cast {
 fn furnish(
     scene: &mut Scene,
     stuff: &Stuff,
-    rust: StandardMaterial,
+    looks: &Looks,
     house: &Shared<House>,
 ) -> (Gameplay, Cast) {
-    let rig = rig::build(scene, stuff, rust);
+    let rig = rig::build(scene, stuff, looks.rust, looks.sack);
+    let meadow = forest::Meadow::build(scene, &looks.forest);
+    let mut set = forest::trees(scene, &looks.forest);
+    set.extend(dress::build(scene, looks.boards, &state::TAKEN));
+    set.extend(&meadow.nodes);
+    let reel = dress::Reel::build(scene, looks.film.0, looks.film.1);
+    set.push(reel.node);
     let (corn, cart) = corn::build(scene, stuff);
     let start = House::default();
     let guests: Vec<Figure> = (EARLY.iter().zip(&start.guests))
@@ -123,11 +177,16 @@ fn furnish(
     let film = |node: NodeId| Effect::new(Trigger::Film, 0.0, EffectKind::Show(node));
     let mut effects: Vec<Effect> = (rig.film.iter().copied())
         .chain(cart)
+        .chain(set)
         .chain([corn])
         .chain(guests.iter().flat_map(Figure::nodes).collect::<Vec<_>>())
         .map(film)
         .collect();
-    for name in cinema::RUIN.iter().chain(&TODAY) {
+    for name in cinema::RUIN
+        .iter()
+        .chain(&TODAY)
+        .chain(&cinema::seats::WORN)
+    {
         effects.extend(kit::only(scene, name, Trigger::Unfilmed));
     }
     effects.extend(cinema::as_new(
@@ -142,7 +201,7 @@ fn furnish(
         [0xc4341f, 0xd8a530],
         Pose3::new(Vec3::new(-0.6, 0.2, -4.9), Quat::from_rotation_y(0.3)),
     );
-    let set = FilmSet {
+    let film_set = FilmSet {
         things: vec![Thing::today(2.0)],
         spots: vec![
             Spot {
@@ -192,7 +251,7 @@ fn furnish(
         exit_name: "slide",
         items: vec![ball],
         effects,
-        film: Some(set),
+        film: Some(film_set),
         puzzle: PuzzleDef {
             steps: vec![
                 StepDef::new("The way out is behind the fire shutter.")
@@ -211,13 +270,22 @@ fn furnish(
             solved_toast: "",
         },
         colliders: vec![
-            Collider::cuboid(rig::DISH.with_y(0.5), Vec3::new(0.34, 1.0, 0.34)),
+            Collider::cuboid(rig::DISH.with_y(0.37), Vec3::new(0.34, 0.74, 0.34)),
             Collider::cuboid_yaw(corn::AT + Vec3::Y * 0.85, Vec3::new(0.8, 1.7, 0.6), -0.5),
         ],
         solve: solve(),
         ..Gameplay::default()
     };
-    (gameplay, Cast { rig, corn, guests })
+    (
+        gameplay,
+        Cast {
+            meadow,
+            reel,
+            rig,
+            corn,
+            guests,
+        },
+    )
 }
 
 /// From the arrival to the open door and back to the stage.
@@ -241,6 +309,26 @@ fn solve() -> Vec<Step> {
         Step::Goggles,
         Step::Wait(1.0),
         Step::Shot("ball-in-film"),
+        // The popcorn first: it is nearer, and it is popcorn.
+        Step::WalkTo(Vec3::new(1.9, 0.0, -4.75)),
+        Step::LookAt(corn::FOCUS),
+        Step::Shot("popcorn"),
+        Step::Film {
+            name: "corn",
+            frames: 8,
+            every: 0.12,
+        },
+        // The ball in the hand is near enough: it all comes down.
+        Step::WalkTo(Vec3::new(3.7, 0.0, -4.75)),
+        Step::LookAt(corn::FOCUS),
+        Step::Wait(1.6),
+        Step::Shot("popcorn-down"),
+        Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
+        Step::WalkTo(Vec3::new(0.35, 0.0, -2.3)),
+        Step::LookAt(Vec3::new(2.2, 0.4, -2.35)),
+        Step::Wait(1.2),
+        Step::Shot("meadow"),
+        Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
         Step::WalkTo(at_dish),
         Step::LookAt(rig::DISH),
         Step::Interact,

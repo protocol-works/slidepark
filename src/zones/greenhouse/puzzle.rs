@@ -7,6 +7,7 @@ use relic::core::plane_mesh;
 use relic::prelude::*;
 
 use self::flume::{HALF_WIDTH, jet_from_top, section, strip_from_origin};
+use super::lens::Scenery;
 use super::shell::{COPING_W, COPING_Y, PLATFORM_Y, POOL};
 use crate::interact::PuzzleBuilder;
 use crate::interact::kit::Parts;
@@ -16,6 +17,7 @@ use crate::interact::spec::{
 use crate::interact::things::Stuff;
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
+use crate::shared::Shared;
 use crate::zone::Collider;
 
 mod flume;
@@ -39,11 +41,18 @@ pub struct Mats {
 
 /// The plan for the greenhouse's interactive things. `mats` are the zone's own materials;
 /// `stones` are the stepping stones, in walking order towards the exit.
-pub fn plan(mats: Mats, mouth: Vec3, stones: Vec<Vec3>) -> PuzzleBuilder {
+pub fn plan(
+    mats: Mats,
+    mouth: Vec3,
+    stones: Vec<Vec3>,
+    show: Shared<Option<Scenery>>,
+) -> PuzzleBuilder {
     Box::new(move |scene: &mut Scene| {
         let mut gameplay = build(scene, mats, mouth, &stones);
         super::loose::add(scene, &mats.stuff, &mut gameplay);
         super::home::add(scene, mats.home, &mut gameplay);
+        let lens = super::lens::add(scene, &mats.stuff, &mut gameplay, mouth);
+        show.replace(Some(lens));
         gameplay
     })
 }

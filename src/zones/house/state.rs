@@ -6,7 +6,7 @@ use relic::prelude::*;
 
 use super::corn::{self, Corn};
 use super::rig::{BAGS, DOOR};
-use crate::interact::film::{Acts, Facts, Machine, Year};
+use crate::interact::film::{Acts, Facts, Leak, Machine, Year};
 use crate::zones::guests::{Act, Bearing, Manner};
 
 /// Indices of the things, the spots and the puzzle's steps.
@@ -18,6 +18,13 @@ pub const STEP_SHUTTER: usize = 0;
 pub const STEP_DOOR: usize = 1;
 /// The flag that is up once the way is open, in both years.
 pub const FLAG_OPEN: u32 = 0;
+
+/// How many have come before the doors open, and which seats they took: row, side and number.
+pub const GUESTS: usize = 5;
+pub const TAKEN: [(u32, f32, u32); GUESTS - 1] =
+    [(0, -1.0, 1), (0, 1.0, 2), (3, -1.0, 4), (5, 1.0, 1)];
+/// How far the colour of the slide reaches that brought the player here: it is of another time.
+const SLIDE: Leak = Leak::new(Vec3::new(3.4, 2.2, -7.7), 2.3);
 
 /// How far the shutter stands open by the one bag that was never quite grey.
 const AJAR: f32 = 0.05;
@@ -43,16 +50,29 @@ pub struct House {
     /// The popcorn.
     pub corn: Corn,
     /// Everybody who came early.
-    pub guests: [Manner; 3],
+    pub guests: [Manner; GUESTS],
     /// Seconds until the next hat is lifted.
     manners: f32,
     /// Seconds.
     pub time: f32,
+    /// The year on show.
+    pub year: Year,
+    /// Reels brought back.
+    pub reels: u8,
+    /// Where the ball is, and how much colour it brings.
+    pub shine: (Vec3, f32),
 }
 
 impl Default for House {
     fn default() -> Self {
-        let row = |x: f32| Vec3::new(x, crate::zones::cinema::floor_y(-3.3), -3.42);
+        let seat = |k: usize| {
+            let (row, side, index) = TAKEN[k];
+            Manner::new(
+                crate::zones::cinema::seats::place(row, side, index),
+                0.0,
+                Bearing::Seated,
+            )
+        };
         Self {
             weight: 0.0,
             shutter: AJAR,
@@ -67,16 +87,27 @@ impl Default for House {
                     -std::f32::consts::FRAC_PI_2,
                     Bearing::Standing,
                 ),
-                Manner::new(row(-1.615), 0.0, Bearing::Seated),
-                Manner::new(row(2.145), 0.0, Bearing::Seated),
+                seat(0),
+                seat(1),
+                seat(2),
+                seat(3),
             ],
             manners: 2.0,
             time: 0.0,
+            year: Year::Today,
+            reels: 0,
+            shine: (Vec3::ZERO, 0.0),
         }
     }
 }
 
 impl House {
+    /// How much a flower at `at` has opened, `0.0..=1.0`.
+    pub fn bloom(&self, at: Vec3) -> f32 {
+        let (ball, shine) = self.shine;
+        shine * (1.6 - at.distance(ball) / 1.6).clamp(0.0, 1.0)
+    }
+
     /// What everybody looks at: what matters next.
     fn matter(facts: &Facts<'_>) -> Vec3 {
         let ball = facts.items.get(BALL).map(|ball| ball.pose.position);
@@ -155,6 +186,20 @@ impl Machine for House {
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
+        self.year = facts.year;
+        self.reels = facts.reels;
+        let there = facts.coloured(BALL) && facts.year == Year::Film;
+        if let Some(ball) = facts.items.get(BALL) {
+            let to = f32::from(u8::from(there));
+            let ease = 1.0 - (-2.4 * dt).exp();
+            self.shine = (
+                ball.pose.position,
+                self.shine.1 + (to - self.shine.1) * ease,
+            );
+        }
+        if facts.year == Year::Film {
+            acts.leaks.push(SLIDE);
+        }
         // Today a rope that long is long gone, and the shutter stands as the film left it.
         if facts.year == Year::Film {
             let ease = 1.0 - (-7.0 * dt).exp();

@@ -452,6 +452,11 @@ impl Game {
         self.settle();
     }
 
+    /// The world it is played in.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
     /// Ends the game and gives its world back.
     pub fn into_world(self) -> World {
         self.world

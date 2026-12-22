@@ -36,6 +36,7 @@ pub fn homecoming(_visit: &Visit) -> Vec<Step> {
         Step::Wait(3.2),
     ];
     steps.extend(super::home::last_look());
+    steps.extend(super::lens::found());
     steps.extend([Step::Wait(0.8), Step::Shot("home")]);
     steps
 }
@@ -76,7 +77,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
         let end = |side: f32| Vec3::new(side * (COL_X - 0.08), 4.3, z + side * 1.5);
         (end(-1.0), end(1.0), 0.6)
     });
-    let shown = |node| Effect::new(Trigger::Then, 0.0, EffectKind::Show(node));
+    let shown = |node| Effect::new(Trigger::Past, 0.0, EffectKind::Show(node));
     gameplay.effects.extend(
         things::buntings(scene, stuff, &strings)
             .into_iter()
@@ -110,10 +111,21 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
         gameplay.effects.extend(kit::swap(
             scene,
             name,
-            (Trigger::Now, Trigger::Then),
+            (Trigger::Present, Trigger::Past),
             |own| kit::repainted(own, hex, roughness),
         ));
     }
+    // Its bore is lit by the pink sky it runs out into. In a clean shell the daylight that soaks
+    // through is teal as well, and there is less of it the deeper one looks.
+    gameplay.effects.extend(kit::swap(
+        scene,
+        "teal-bore",
+        (Trigger::Present, Trigger::Past),
+        |own| {
+            let depth = own.color[1];
+            kit::scrubbed(kit::repainted(own, 0x2fb5a8, 0.3), depth).with_emissive(0.55)
+        },
+    ));
     for name in [
         "ivy-strands",
         "water-silt",
@@ -123,7 +135,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
         "lily-hearts",
         "lily-flowers",
     ] {
-        let effects = kit::only(scene, name, Trigger::Now);
+        let effects = kit::only(scene, name, Trigger::Present);
         gameplay.effects.extend(effects);
     }
     tidied(scene, gameplay);
@@ -133,8 +145,8 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
 fn tidied(scene: &mut Scene, gameplay: &mut Gameplay) {
     let mut swap = |now: NodeId, then: NodeId| {
         gameplay.effects.extend([
-            Effect::new(Trigger::Now, 0.0, EffectKind::Show(now)),
-            Effect::new(Trigger::Then, 0.0, EffectKind::Show(then)),
+            Effect::new(Trigger::Present, 0.0, EffectKind::Show(now)),
+            Effect::new(Trigger::Past, 0.0, EffectKind::Show(then)),
         ]);
     };
     let twin = |scene: &mut Scene, node: NodeId| {

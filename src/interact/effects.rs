@@ -48,6 +48,8 @@ impl Signals {
             Trigger::Solved => solved,
             Trigger::Then => self.then,
             Trigger::Now => !self.then,
+            Trigger::Past => self.then || self.film,
+            Trigger::Present => !(self.then || self.film),
             Trigger::Park => !self.astray,
             Trigger::Astray => self.astray,
             Trigger::Drowned => self.home && self.then,
