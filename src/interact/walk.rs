@@ -78,6 +78,7 @@ impl Play {
                 waiting.is_some(),
                 solved,
                 |step| puzzle.is_done(step),
+                |step| puzzle.blocked(&gameplay.puzzle, step).is_none(),
             ),
         };
         let mut found = false;

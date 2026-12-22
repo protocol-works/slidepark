@@ -87,6 +87,7 @@ pub fn aim(
     goggles: bool,
     open: bool,
     done: impl Fn(usize) -> bool,
+    ready: impl Fn(usize) -> bool,
 ) -> Target {
     let carried = hands.item();
     let mut best = (f32::INFINITY, Target::None);
@@ -182,7 +183,12 @@ pub fn aim(
         }
     }
     if carried.is_some() {
+        let film = gameplay.film.is_some();
         for (index, mark) in gameplay.marks.iter().enumerate() {
+            // On the film set nothing is pointed out before its time.
+            if film && mark.step.is_some_and(|step| !ready(step)) {
+                continue;
+            }
             // From across a room a small thing is hard to keep in the reticle: it helps a little.
             let easier = mark.radius + 0.02 * (mark.centre - view.eye).length();
             consider(Target::Mark(index), mark.centre, easier, THROW_REACH);
