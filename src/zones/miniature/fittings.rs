@@ -244,7 +244,7 @@ pub fn somebody() -> [Parts; 3] {
 
 /// A hand in an oilskin sleeve with one finger out, pointing down along `-Y`; its tip is the
 /// origin. It is modelled in the size of a hand.
-pub fn finger() -> [Parts; 2] {
+pub fn finger() -> [Parts; 3] {
     let mut skin = Parts::new();
     // The finger that points: three joints.
     let r = 0.0088;
@@ -280,6 +280,14 @@ pub fn finger() -> [Parts; 2] {
         Vec3::new(0.026, 0.130, 0.006),
         LEVEL,
     );
+    // The nail, on the back of the last joint.
+    let mut nail = Parts::new();
+    let back = Quat::from_rotation_x(0.10);
+    nail.egg(
+        Vec3::new(0.0062, 0.0088, 0.0016),
+        Vec3::new(0.0, 0.0098, -0.0080),
+        back,
+    );
     let mut sleeve = Parts::new();
     sleeve.turned(
         &[
@@ -293,5 +301,27 @@ pub fn finger() -> [Parts; 2] {
         Vec3::new(0.026, 0.175, 0.004),
         LEVEL,
     );
-    [skin, sleeve]
+    [skin, sleeve, nail]
+}
+
+/// The shadow of the hand on the floor, pointing along `-X` from the tip of the finger; `soft` is
+/// how far its edge has spread.
+pub fn hand_shadow(soft: f32) -> Parts {
+    let wide = |t: f32| {
+        let finger = 0.19 + 0.03 * t;
+        let hand = ((t - 1.75) / 0.35).clamp(0.0, 1.0);
+        let sleeve = ((t - 3.25) / 0.10).clamp(0.0, 1.0);
+        let round = (t / 0.19).clamp(0.0, 1.0);
+        let tip = (1.0 - (1.0 - round).powi(2)).sqrt();
+        finger * tip + 0.42 * hand * hand * (3.0 - 2.0 * hand) + 0.16 * sleeve
+    };
+    let mut shadow = Parts::new();
+    shadow.sheet(1, 60, |u, v| {
+        let t = v * 9.0 * (0.35 + 0.65 * v);
+        // The folded fingers lie to one side of the one that points.
+        let hand = ((t - 1.75) / 0.35).clamp(0.0, 1.0);
+        let z = (u - 0.5) * 2.0 * (wide(t) + soft) + 0.24 * hand;
+        (Vec3::new(t - soft, 0.0, z), [u, v])
+    });
+    shadow
 }

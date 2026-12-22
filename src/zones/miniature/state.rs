@@ -4,15 +4,14 @@
 
 use relic::prelude::*;
 
-use super::ground;
-use super::loose::{BALL, CAN, COUNT, GLOBE, JUG, REEL, SIZES, WHEEL};
+use super::loose::{CAN, COUNT, GLOBE, REEL, SIZES, WHEEL};
 use super::park::{self, Track};
 use super::roll::{Block, Body};
 use super::scale::{ROCK, Rocked, outside};
 use super::sides::Sides;
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
 use crate::interact::spec::Pose3;
-use crate::zones::guests::{Act, Bearing, Manner};
+use crate::zones::guests::{Bearing, Manner};
 
 /// The puzzle's steps.
 pub const STEP_BALL: usize = 0;
@@ -38,8 +37,8 @@ const TRAM_SPEED: f32 = 0.15;
 pub const POUR: f32 = 4.5;
 const SPREAD: f32 = 5.0;
 /// Seconds without progress until a guest points, and until one shows how it goes.
-const PATIENCE: f32 = 60.0;
-const SHOWS: f32 = 120.0;
+pub const PATIENCE: f32 = 60.0;
+pub const SHOWS: f32 = 120.0;
 /// Clouds of dust there can be at once.
 pub const PUFFS: usize = 6;
 /// Half the open bay of the tram, and where the wheel and the can ride in it, in its own frame in
@@ -126,6 +125,8 @@ pub struct Stage {
     pub mouth: f32,
     /// Where the marble is in its groove, `-1.0..=1.0`, and how fast it goes.
     pub marble: (f32, f32),
+    /// Seconds each thing has been outside, where nobody can go.
+    pub(super) astray: [f32; COUNT],
     /// How far the lamps are shaken, and how fast that changes.
     pub shake: Vec2,
     /// How bright the lamps are.
@@ -135,7 +136,7 @@ pub struct Stage {
     pub(super) rumble: f32,
     pub sides: Sides,
     pub guests: [Manner; 3],
-    manners: f32,
+    pub(super) manners: f32,
     /// Seconds.
     pub time: f32,
     /// Where the player stands, and which way they face.
@@ -168,6 +169,7 @@ impl Default for Stage {
             bloom: 0.0,
             mouth: 0.0,
             marble: (0.0, 0.0),
+            astray: [0.0; COUNT],
             shake: Vec2::ZERO,
             lamp: 1.0,
             puffs: [Puff::default(); PUFFS],
@@ -317,7 +319,7 @@ impl Stage {
                 }
             }
             // Once the colour runs there is nothing left to bring, and it clears the view.
-            Tram::There if self.pours > 0.6 && self.empty() => {
+            Tram::There if self.pours > 0.6 && self.lands >= LANDS && self.empty() => {
                 bell(self, acts, 1.0);
                 Tram::Leaves(self.track.stop(), 0.0)
             }
@@ -361,6 +363,10 @@ impl Stage {
         let k = ((self.lands - 0.5) / (LANDS - 0.6)).clamp(0.0, 1.0);
         let k = k * k * (3.0 - 2.0 * k);
         for (seat, index) in [WHEEL, CAN].into_iter().enumerate() {
+            // Who comes back later finds only what is still of use.
+            if (index == WHEEL && self.taken) || (index == CAN && self.pours >= POUR) {
+                continue;
+            }
             let (from, to) = (self.ride(seat), self.homes[index]);
             let mut at = from.position.lerp(to.position, k);
             // The can is lifted over the edge of the sill.
@@ -455,76 +461,6 @@ impl Stage {
             acts.cue("mouth-opens", MOUTH, 1.0);
         }
     }
-
-    /// What everybody looks at: what matters next.
-    fn matter(&self, facts: &Facts<'_>) -> Vec3 {
-        let at = |index: usize| self.items[index].0.position;
-        if !facts.is_done(STEP_BALL) {
-            if facts.holds(BALL) {
-                POURS_AT
-            } else {
-                at(BALL)
-            }
-        } else if !facts.is_done(STEP_TREE) {
-            WHEEL_AT
-        } else if matches!(self.tram, Tram::Stuck(_) | Tram::Climbs(..)) {
-            self.ride(0).position
-        } else if !facts.is_done(STEP_REEL) {
-            if facts.holds(WHEEL) {
-                self.rocked.place(super::buildings::reel_at())
-            } else {
-                at(WHEEL)
-            }
-        } else if !facts.is_done(STEP_COLOUR) {
-            if facts.holds(CAN) {
-                POURS_AT + Vec3::Y * 0.7
-            } else {
-                at(CAN)
-            }
-        } else {
-            MOUTH
-        }
-    }
-
-    fn receive(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        let matter = self.matter(facts);
-        self.manners -= dt;
-        let ball = self.items[BALL].0.position;
-        let nearest = (0..self.guests.len())
-            .min_by(|a, b| {
-                let far = |i: usize| self.guests[i].head().distance(matter);
-                far(*a).total_cmp(&far(*b))
-            })
-            .unwrap_or(0);
-        for (index, guest) in self.guests.iter_mut().enumerate() {
-            guest.watch(Some(matter));
-            let greets = facts.coloured(BALL) && ball.distance(guest.head()) < 1.7;
-            if self.manners <= 0.0 && greets {
-                guest.tip();
-                self.manners = 7.0;
-            } else if facts.stuck > PATIENCE && index == nearest {
-                guest.act(Act::Point(matter));
-            } else {
-                guest.act(Act::Rest);
-            }
-            guest.step(dt);
-        }
-        // After two minutes the room shows how it goes, now and then, and stops again.
-        let shown = facts.stuck - SHOWS;
-        if shown > 0.0 && shown.rem_euclid(9.0) < dt {
-            if !facts.is_done(STEP_BALL) {
-                self.kick(
-                    ground::on(Vec2::new(ground::VALLEY_X, ground::VALLEY_Z)),
-                    0.5,
-                );
-                self.shake.y += 0.8;
-                acts.cue("giant-thud", outside(POURS_AT), 0.4);
-            } else if !facts.is_done(STEP_TREE) {
-                self.marble.1 += 0.8;
-                acts.cue("wheel-rattles", WHEEL_AT, 0.6);
-            }
-        }
-    }
 }
 
 /// Seconds between two tries of the tram.
@@ -587,9 +523,9 @@ impl Machine for Stage {
         }
         self.trail(dt, facts, acts);
         self.colour(dt, facts, acts);
-        let gone = [JUG, GLOBE].map(|i| self.items[i]);
+        let globe = self.items[GLOBE];
         let mut sides = std::mem::take(&mut self.sides);
-        sides.step(dt, facts, acts, self, gone);
+        sides.step(dt, facts, acts, self, globe);
         self.sides = sides;
         self.twins(facts, acts);
         acts.barrier(WALL_TRAM, self.tram != Tram::There);

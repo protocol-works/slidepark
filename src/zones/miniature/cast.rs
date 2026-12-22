@@ -60,6 +60,8 @@ pub struct Cast {
     bulbs: Vec<NodeId>,
     marble: NodeId,
     finger: NodeId,
+    /// Its shadow, on the floor.
+    shadow: NodeId,
     patches: Vec<NodeId>,
     meadow: [Vec<Vec4>; 3],
     bloomed: f32,
@@ -166,7 +168,11 @@ impl Cast {
         let finger = scene.add_group("finger", Transform::IDENTITY.with_uniform_scale(TIMES));
         for (parts, paint) in fittings::finger()
             .into_iter()
-            .zip([stuff.matt(0xd9a883), stuff.paint(0xe8b81e)])
+            .zip([
+                stuff.matt(0xd9a883),
+                stuff.paint(0xe8b81e),
+                stuff.paint(0xf0cdb4),
+            ])
         {
             put(
                 scene,
@@ -175,6 +181,21 @@ impl Cast {
                 paint,
                 "finger",
             );
+        }
+
+        let shadow = scene.add_group("hand-shadow", Transform::IDENTITY);
+        for (k, soft) in [0.0, 0.05, 0.11].into_iter().enumerate() {
+            let dark = plain(0x000000, 1.0, 0.0)
+                .transparent(0.26)
+                .with_double_sided(true);
+            let mesh = Geometry::custom(fittings::hand_shadow(soft).mesh());
+            let node = put(scene, shadow, &mesh, dark, "hand-shadow");
+            if let Some(node) = scene.transform_mut(node) {
+                node.position.y = 0.006 + 0.002 * k as f32;
+            }
+            if let Some(mesh) = scene.mesh_mut(node) {
+                mesh.cast_shadow = false;
+            }
         }
 
         let marble = {
@@ -225,6 +246,7 @@ impl Cast {
             bulbs,
             marble,
             finger,
+            shadow,
             patches,
             meadow,
             bloomed: -1.0,
@@ -278,8 +300,8 @@ impl Cast {
         }
         for lamp in self.lamps {
             if let Some(node) = scene.transform_mut(lamp) {
-                node.rotation = Quat::from_rotation_z(stage.shake.x)
-                    * Quat::from_rotation_x(stage.shake.x * 0.6);
+                node.rotation = Quat::from_rotation_z(stage.shake.x * 0.5)
+                    * Quat::from_rotation_x(stage.shake.x * 0.3);
             }
         }
         for bulb in &self.bulbs {
@@ -325,12 +347,18 @@ impl Cast {
     fn tap(&self, scene: &mut Scene, stage: &Stage) {
         let far = stage.sides.finger();
         scene.set_visible(self.finger, far.is_some());
+        scene.set_visible(self.shadow, far.is_some());
+        if let (Some(far), Some(node)) = (far, scene.transform_mut(self.shadow)) {
+            // It falls across the floor and over whoever looks into the tiny loft.
+            node.rotation = Quat::from_rotation_y(0.16);
+            node.position = Vec3::new(-0.30, 0.0, 1.22) + node.rotation * Vec3::X * (far * 2.6);
+        }
         let (Some(far), Some(node)) = (far, scene.transform_mut(self.finger)) else {
             return;
         };
         let lean = Quat::from_rotation_z(-0.42) * Quat::from_rotation_x(0.18);
         node.rotation = lean;
-        node.position = SKYLIGHT + Vec3::Y * 0.16 + lean * Vec3::Y * (far * 2.2);
+        node.position = SKYLIGHT + Vec3::new(-0.17, 0.19, 0.0) + lean * Vec3::Y * (far * 2.2);
     }
 }
 

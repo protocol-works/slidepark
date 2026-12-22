@@ -6,7 +6,9 @@ use relic::prelude::*;
 use super::ground;
 use super::loose::{COUNT, SIZES};
 use super::roll::{self, Block, Body};
-use super::scale::{HINGE, TABLE_TOP, TIMES, has_twin, outside};
+use super::scale::{
+    HINGE, LOFT_BACK, LOFT_FRONT, LOFT_X, RIDGE, TABLE_TOP, TIMES, has_twin, outside,
+};
 use super::state::{STEP_BALL, STEP_TREE, Stage, TREE, Tree};
 use crate::interact::film::{Acts, Drive, Facts, Leak};
 use crate::interact::runtime::Place;
@@ -15,6 +17,8 @@ use crate::interact::runtime::Place;
 const KNOCK: f32 = 0.2;
 /// How high over the table its rules still hold.
 const CEILING: f32 = 2.1;
+/// Seconds something lies about on the set before it is back in the loft.
+const ASTRAY: f32 = 2.5;
 /// The size of a beach ball, to which weights are compared.
 const BALL_R: f32 = 0.13;
 
@@ -62,9 +66,33 @@ impl Stage {
         }
     }
 
+    /// Brings back what flew out of the loft: nobody can go and get it from the set.
+    fn fetch(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        for index in 0..COUNT {
+            let at = self.items[index].0.position;
+            let loose = (facts.items.get(index))
+                .is_some_and(|item| matches!(item.place, Place::Loose(_)))
+                && self.items[index].1;
+            let inside = at.x.abs() < LOFT_X + 0.1
+                && at.z > LOFT_FRONT - 0.15
+                && at.z < LOFT_BACK + 0.1
+                && at.y < RIDGE;
+            if !loose || inside {
+                self.astray[index] = 0.0;
+                continue;
+            }
+            self.astray[index] += dt;
+            if self.astray[index] > ASTRAY {
+                self.astray[index] = 0.0;
+                acts.drives.push((index, Drive::Home));
+            }
+        }
+    }
+
     /// One tick of everything loose over the table.
     pub(super) fn roll(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.gather(dt, facts, acts);
+        self.fetch(dt, facts, acts);
         self.block_movers();
         let came = self
             .bodies

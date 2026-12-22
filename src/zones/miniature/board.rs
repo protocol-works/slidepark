@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::glam::Vec4;
 use relic::prelude::*;
 
+use super::drips::DRIPS;
 use super::ground::{self, DOME};
 use super::loose;
 use super::movers;
@@ -33,6 +34,9 @@ pub struct Board {
     wheel: NodeId,
     snow: NodeId,
     flakes: NodeId,
+    /// The drops from the can, and what comes up where they fall.
+    drops: NodeId,
+    opened: NodeId,
 }
 
 /// Hangs `geometry` in `group`.
@@ -115,6 +119,22 @@ pub fn boards(
                 .with_cast_shadow(false)
                 .with_frustum_culled(false),
         );
+        let none = vec![Mat4::from_scale(Vec3::ZERO); DRIPS];
+        let [drops, opened] = [
+            (&flake, stuff.paint(0xe03a26)),
+            (
+                &flowers[0][usize::from(size > 1.0)],
+                paints.paint.with_double_sided(true),
+            ),
+        ]
+        .map(|(mesh, paint)| {
+            scene.add_instanced_mesh_to(
+                root,
+                InstancedMesh::from_matrices(mesh.clone(), paint, none.clone())
+                    .with_name("drips")
+                    .with_frustum_culled(false),
+            )
+        });
         for (paint, mesh) in &park {
             put(scene, root, mesh, *paint, "park");
         }
@@ -131,8 +151,8 @@ pub fn boards(
         }
         let water = put(scene, root, &flood, paints.water, "flood");
         let boats = std::array::from_fn(|k| {
-            let paper = stuff.matt([0xf2efe6, 0xe8d9b0, 0xcfe0e4, 0xf0d0c6, 0xf2efe6][k % 5]);
-            put(scene, root, &boat, paper.with_double_sided(true), "boat")
+            let paper = stuff.matt([0xfbf8f0, 0xf6e7b8, 0xfbf8f0, 0xf6d2c6, 0xfbf8f0][k % 5]);
+            put(scene, root, &boat, paper, "boat")
         });
         let puffs = std::array::from_fn(|_| put(scene, root, &puff, dust, "puff"));
         let flowers = std::array::from_fn(|k| {
@@ -169,6 +189,8 @@ pub fn boards(
             wheel,
             snow,
             flakes,
+            drops,
+            opened,
         }
     })
 }
@@ -215,17 +237,19 @@ impl Board {
                 continue;
             }
             let along = (stage.sides.sail + k as f32 / BOATS as f32).rem_euclid(1.0);
-            let x = -1.25 + 2.35 * along;
-            let z = ground::VALLEY_Z + 0.075 * (along * 9.0 + k as f32 * 2.1).sin();
+            // From the near shore of the lake down to the end of the table.
+            let phase = along * 7.0 + k as f32 * 2.1;
+            let x = 0.0 + 1.60 * along;
+            let z = ground::VALLEY_Z - 0.06 + 0.10 * phase.sin();
             let bob = 0.0016 * (stage.time * 2.1 + k as f32).sin();
             let ends = (along.min(1.0 - along) * 14.0).min(1.0);
             place(
                 scene,
                 *boat,
                 Vec3::new(x, level + bob - 0.002, z),
-                Quat::from_rotation_y((along * 9.0 + k as f32 * 2.1).cos() * -0.3)
+                Quat::from_rotation_y(phase.cos() * -0.42)
                     * Quat::from_rotation_x((stage.time * 1.7 + k as f32).sin() * 0.06),
-                Vec3::splat(1.5 * ends),
+                Vec3::splat(2.3 * ends),
             );
         }
         for (node, puff) in self.puffs.iter().zip(&stage.puffs) {
@@ -247,6 +271,13 @@ impl Board {
             }
         }
         self.snows(scene, stage);
+        let drips = &stage.sides.drips;
+        if let Some(mesh) = scene.instanced_mesh_mut(self.drops) {
+            mesh.refit_matrices(|index, matrix| *matrix = drips.drop(index));
+        }
+        if let Some(mesh) = scene.instanced_mesh_mut(self.opened) {
+            mesh.refit_matrices(|index, matrix| *matrix = drips.flower(index));
+        }
         scene.set_visible(self.reel, !stage.taken);
         scene.set_visible(self.wheel, stage.taken);
     }
@@ -273,7 +304,7 @@ impl Board {
                 let speed = 0.05 + 0.03 * h(3);
                 let y = 1.55 - (h(4) * 0.6 + time * speed).rem_euclid(0.6);
                 let sway = 0.016 * (time * (0.7 + h(5)) + h(6) * 9.0).sin();
-                let size = (0.0014 + 0.0016 * h(7)) * (falls * 1.4 - h(8) * 0.4).clamp(0.0, 1.0);
+                let size = (0.0050 + 0.0036 * h(7)) * (falls * 1.4 - h(8) * 0.4).clamp(0.0, 1.0);
                 *matrix = Mat4::from_scale_rotation_translation(
                     Vec3::splat(size),
                     Quat::IDENTITY,
@@ -311,19 +342,24 @@ impl Board {
 }
 
 /// Flakes in the air over the hill.
-const FLAKES: usize = 260;
+const FLAKES: usize = 320;
 
 /// The snow on the hill: the ground again, a little higher, running out at its edge.
 fn snow() -> MeshData {
-    const N: u16 = 30;
+    const N: u16 = 64;
     let mut sheet = woven(N, N, |i, j| {
         let k = |i: u16| f32::from(i) / f32::from(N) * 2.0 - 1.0;
         // Knots in rings about the dome, so that the edge is round.
         let (x, z) = (k(i), -k(j));
         let square = x.abs().max(z.abs());
         let way = Vec2::new(x, z).normalize_or_zero();
-        let ragged = 1.0 + 0.16 * (way.x * 7.0 + way.y * 5.0).sin();
-        let at = DOME + way * square * 0.50 * ragged;
+        let round = way.y.atan2(way.x);
+        let ragged = 1.0
+            + 0.10 * (round * 3.0 + 1.0).sin()
+            + 0.06 * (round * 8.0).sin()
+            + 0.035 * (round * 21.0 + 2.0).sin()
+            + 0.02 * (round * 47.0).sin();
+        let at = DOME + way * square * 0.56 * ragged;
         let inside = at.clamp(super::scale::TABLE_MIN, super::scale::TABLE_MAX);
         let lift = 0.007 * (1.0 - square.powi(4)) - 0.004 * square.powi(8);
         (ground::on(inside) + Vec3::Y * lift, [at.x, at.y])

@@ -11,8 +11,8 @@ use super::state::{MOUTH, POURS_AT, WHEEL_AT};
 use crate::script::Step;
 use crate::zone::Shot;
 
-/// Where to stand to reach over the left half of the model.
-const LEFT: Vec3 = Vec3::new(-1.12, 0.0, 1.12);
+/// Where to stand to reach over the model and see the set behind it.
+const FRONT: Vec3 = Vec3::new(-0.05, 0.0, 1.14);
 /// Round the table to the window.
 const ROUND: [Vec3; 3] = [
     Vec3::new(-2.25, 0.0, 1.0),
@@ -40,24 +40,20 @@ pub fn solve() -> Vec<Step> {
         Step::Interact,
         Step::Wait(0.5),
         Step::Goggles,
-        Step::WalkTo(LEFT + Vec3::new(-0.45, 0.0, 0.35)),
-        Step::WalkTo(LEFT),
-        Step::LookAt(Vec3::new(-0.55, 1.05, 0.1)),
+        Step::WalkTo(FRONT + Vec3::Z * 0.45),
+        Step::WalkTo(FRONT),
+        Step::LookAt(Vec3::new(-0.45, 1.15, -2.5)),
         Step::Wait(0.6),
         Step::Shot("ball-over"),
         Step::Film {
             name: "drop",
-            frames: 8,
-            every: 0.22,
+            frames: 10,
+            every: 0.2,
         },
         Step::Drop,
-        Step::Wait(1.9),
-        Step::LookAt(set),
-        Step::WalkTo(LEFT + Vec3::new(-0.2, 0.0, 0.5)),
-        Step::WalkTo(Vec3::new(-0.35, 0.0, 1.6)),
-        Step::LookAt(Vec3::new(-0.6, 1.3, -4.0)),
-        Step::Wait(0.5),
+        Step::Wait(2.4),
         Step::Shot("ball-outside"),
+        Step::WalkTo(FRONT + Vec3::Z * 0.45),
         Step::WalkTo(at_wheel + Vec3::Z * 0.35),
         Step::WalkTo(at_wheel),
         Step::LookAt(WHEEL_AT),
@@ -78,15 +74,15 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(set),
         Step::Wait(1.2),
         Step::Shot("tram-climbs"),
+    ];
+    steps.extend(ROUND.map(Step::WalkTo));
+    steps.extend([
+        Step::LookAt(Vec3::new(3.5, 1.4, -5.0)),
         Step::Film {
             name: "tram",
             frames: 8,
             every: 0.9,
         },
-    ];
-    steps.extend(ROUND.map(Step::WalkTo));
-    steps.extend([
-        Step::LookAt(Vec3::new(3.5, 1.4, -5.0)),
         Step::Wait(3.5),
         Step::Shot("tram-comes"),
         Step::Wait(6.0),
@@ -109,6 +105,14 @@ pub fn solve() -> Vec<Step> {
         Step::Interact,
         Step::Wait(0.5),
         Step::Shot("can"),
+        Step::WalkTo(Vec3::new(-0.1, 0.0, -1.7)),
+        // A drop falls off the rim, and a flower opens where it fell.
+        Step::WalkTo(Vec3::new(-0.45, 0.0, -1.75)),
+        Step::LookAt(Vec3::new(-0.60, 1.50, -0.7)),
+        Step::Wait(1.6),
+        Step::LookAt(Vec3::new(-0.30, 1.46, -0.7)),
+        Step::Wait(2.7),
+        Step::Shot("drops"),
         Step::WalkTo(Vec3::new(-0.1, 0.0, -1.7)),
         Step::LookAt(POURS_AT + Vec3::Y * 0.35),
         Step::Wait(0.3),
@@ -163,15 +167,19 @@ fn play() -> Vec<Step> {
         Step::Shot("tiny-loft"),
         Step::LookAt(inside(SKYLIGHT)),
         Step::Interact,
-        Step::Wait(0.25),
+        Step::Wait(1.3),
+        Step::Shot("hand-shadow"),
+        Step::Wait(2.6),
+        Step::Interact,
         Step::LookAt(SKYLIGHT + Vec3::Y * 0.3),
-        Step::Shot("tap"),
         Step::Film {
             name: "tap",
-            frames: 6,
-            every: 0.25,
+            frames: 9,
+            every: 0.35,
         },
-        Step::Wait(1.8),
+        Step::Wait(0.75),
+        Step::Shot("tap"),
+        Step::Wait(2.4),
         // One cord, two lamps.
         Step::WalkTo(pours),
         Step::LookAt(CORD),
@@ -193,7 +201,7 @@ fn play() -> Vec<Step> {
         Step::LookAt(hook),
         Step::Interact,
         Step::Wait(6.0),
-        Step::LookAt(Vec3::new(0.0, 0.95, 0.1)),
+        Step::LookAt(Vec3::new(0.35, 1.0, 0.0)),
         Step::Wait(0.4),
         Step::Shot("flood"),
         Step::Film {
@@ -221,7 +229,7 @@ fn play() -> Vec<Step> {
     }
     steps.extend([
         Step::LookAt(Vec3::new(-1.1, 1.05, -0.9)),
-        Step::Wait(4.5),
+        Step::Wait(2.5),
         Step::Shot("snow"),
         Step::Drop,
         Step::Wait(0.5),
@@ -261,11 +269,17 @@ pub fn shots() -> Vec<Shot> {
         )
         .with_fov(70.0),
         Shot::new(
-            "set",
-            Vec3::new(3.0, 14.0, 6.0),
-            Vec3::new(-8.0, 0.0, -20.0),
+            "stage",
+            Vec3::new(1.5, 1.62, -1.95),
+            Vec3::new(6.0, 0.2, -16.0),
         )
-        .with_fov(60.0),
+        .with_fov(70.0),
+        Shot::new(
+            "skies",
+            Vec3::new(-2.5, 1.65, 2.0),
+            Vec3::new(-2.3, 0.7, -0.6),
+        )
+        .with_fov(64.0),
         Shot::new(
             "tiny-loft",
             Vec3::new(0.35, 1.35, 1.65),

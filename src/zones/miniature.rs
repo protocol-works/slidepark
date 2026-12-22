@@ -3,9 +3,11 @@
 //! the table happens out there at the same instant: both are drawn from one state
 //! (`miniature/state.rs`) at two sizes (`miniature/scale.rs`).
 
+mod audience;
 mod board;
 mod buildings;
 mod cast;
+mod drips;
 mod fittings;
 mod ground;
 mod loft;
