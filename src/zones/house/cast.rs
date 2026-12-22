@@ -51,7 +51,7 @@ const STANDS: [([(f32, f32); 2], f32); 8] = [
 ];
 
 /// And where they stand on opening night: along the back wall, on either side of the hoist.
-const USHERS: [f32; 8] = [-1.0, 3.2, -1.9, 4.1, -2.8, 5.0, -3.7, -4.6];
+const USHERS: [f32; 8] = [0.0, 2.4, -0.9, 3.3, -1.8, 4.2, -2.7, -3.6];
 
 /// The reels that have to be back before guest `index` comes.
 pub fn since(index: usize) -> u8 {

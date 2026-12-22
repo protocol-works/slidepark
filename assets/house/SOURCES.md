@@ -4,6 +4,9 @@ Every file in this folder was made for this project; nothing is third-party.
 
 - `reel.jpg`: the scenes of "The Last Summer", three by five of them, generated for this project
   with an image model and trimmed, evened out and laid out with a script (Pillow, NumPy).
+  In the tenth, a script hung the ball of the last scene over the pier of the third in place of the
+  moon; the thirteenth, a piano that comes down through the floors of a hotel, was generated the same
+  way as the others.
 - `bark_*.jpg`, `sack_*.jpg`: birch bark and sackcloth, generated for this project with an image
   model and made seamless, with height and roughness worked out from the picture by a script.
 - `bark_fringe.png`: flakes of the same bark, thinning out downwards, cut by a script.
@@ -23,3 +26,6 @@ Every file in this folder was made for this project; nothing is third-party.
   and cropped.
 - `programme.jpg`: the cover of a programme, laid out by a script: the door of `stills.jpg` as a
   halftone on paper.
+
+The cloth of the guests, which every room of 1936 shares, has no file: its herringbone, the folds and
+the shade under hats and arms are worked out by `src/zones/guests/model/cloth.rs` when they are made.

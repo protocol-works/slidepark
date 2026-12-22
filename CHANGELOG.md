@@ -188,6 +188,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An ovation at the picture house: two hundred guests clap at the chest or over their heads, wave their
   hats, throw them up and catch them, the children jump, and a few only get up once somebody is on the
   stage.
+- A reel pays off: whatever is on it is run first, with the lamps of the house down. After the Pier the
+  player's own ball hangs over the painted sea where the moon was, after the Hotel the piano comes
+  through the floors, and only then does the door stand in the desert. The last reel runs from the
+  dark into its colour, and the lamps come up again for the bow.
+- Whoever comes to 1936 with empty hands is shown where colour comes from: a guest gets up, takes off
+  goggles they have not got, and points to a patch of the carpet that has its colour already.
+- The guests wear herringbone with folds in it, with shade under their hats, arms and lapels and
+  between the rows.
 - The first reel for the picture house does not wait: it rolls off the stage and up the aisle to the
   hoist with the lamp of the booth on it, and turns round to see where one is.
 - The houses of 1988 and 1936 have plaster without a crack, coffers with their gilt, and waxed boards on

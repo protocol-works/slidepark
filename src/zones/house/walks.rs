@@ -20,8 +20,21 @@ pub(super) fn solve() -> Vec<Step> {
     let down = DOWN;
     let at_dish = Vec3::new(-2.4, 0.0, -4.75);
     let at_door = Vec3::new(-5.55, 0.0, -5.2);
-    let hold_ball = Vec3::new(-0.6, 0.2, -4.9);
+    let hold_ball = state::BALL_LIES;
     let mut steps = vec![Step::Goggles, Step::Wait(1.2), Step::Shot("film-arrival")];
+    // Somebody next to a patch of colour on the floor has something to say about that.
+    steps.extend([
+        Step::LookAt(Vec3::new(-1.35, 0.75, -4.2)),
+        Step::Film {
+            name: "come-and-see",
+            frames: 12,
+            every: 0.85,
+        },
+        Step::Wait(3.2),
+        Step::Shot("come-and-see"),
+        Step::Wait(4.4),
+        Step::Shot("points-there"),
+    ]);
     steps.extend([
         Step::WalkTo(down[0]),
         Step::WalkTo(down[1]),
@@ -194,21 +207,41 @@ fn to_the_back() -> [Step; 5] {
     ]
 }
 
-/// The reel in the hand is put on the hoist, and the picture looked at from there.
-fn put_it_on() -> [Step; 10] {
+/// The reel in the hand is put on the hoist by somebody who stands at `from` for that.
+fn put_it_on(from: Vec3) -> [Step; 7] {
     [
-        Step::WalkTo(Vec3::new(1.1, 1.5, 9.6)),
+        Step::WalkTo(from),
         Step::LookAt(visits::TRAY),
         Step::Shot("hoist"),
         Step::Interact,
         Step::Wait(1.6),
         Step::Shot("hoist-up"),
-        Step::Wait(1.8),
-        Step::WalkTo(Vec3::new(0.0, 1.5, 9.4)),
-        Step::LookAt(Vec3::new(0.0, 2.9, -10.0)),
-        Step::Wait(0.6),
+        Step::Wait(1.4),
     ]
 }
+
+/// The middle of the screen, for somebody who looks at it from the aisle.
+const PICTURE: Vec3 = Vec3::new(0.0, 3.3, -10.0);
+
+/// What the picture has to show for a reel that is back: all of its new scenes, and what comes after
+/// them. Whoever watches is `there` after so many seconds more.
+fn look_at_the_new(there: f32) -> [Step; 6] {
+    [
+        Step::WalkTo(Vec3::new(-0.2, 0.0, -1.6)),
+        Step::LookAt(PICTURE),
+        Step::Wait(there),
+        Step::Shot("new-scene"),
+        Step::Wait(3.4),
+        Step::Shot("house"),
+    ]
+}
+
+/// The strip of that.
+const NEW_SCENES: Step = Step::Film {
+    name: "new-scenes",
+    frames: 12,
+    every: 1.05,
+};
 
 /// The reel in the hand is thrown to somebody in the first row, and goes to the back over the hats.
 fn hand_it_over(frames: u8, every: f32) -> [Step; 10] {
@@ -233,9 +266,16 @@ fn hand_it_over(frames: u8, every: f32) -> [Step; 10] {
 /// The second visit: the door that is only in the film.
 fn fetch_the_door() -> Vec<Step> {
     let mut steps = run_after_the_reel();
-    steps.extend(put_it_on());
+    steps.extend(put_it_on(Vec3::new(1.1, 1.5, 9.6)));
     steps.extend([
-        Step::Shot("house"),
+        Step::WalkTo(Vec3::new(0.0, 1.5, 8.6)),
+        Step::LookAt(PICTURE),
+        NEW_SCENES,
+        Step::Wait(1.0),
+    ]);
+    steps.extend(look_at_the_new(2.2));
+    steps.extend([
+        Step::Wait(1.0),
         Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
         Step::WalkTo(Vec3::new(-1.9, 0.0, -4.95)),
         Step::LookAtItem(state::PROGRAMME),
@@ -276,11 +316,19 @@ fn throw_to_them() -> Vec<Step> {
     let mut steps = take_the_reel();
     steps.extend(hand_it_over(16, 0.6));
     steps.extend([
-        Step::Wait(2.4),
-        Step::Shot("house"),
+        // It is on its way up, and from the stage the screen is as large as a house.
+        Step::Wait(1.6),
+        Step::LookAt(PICTURE),
+        NEW_SCENES,
+        Step::Wait(1.4),
         Step::WalkTo(DOWN[0]),
         Step::WalkTo(DOWN[1]),
         Step::WalkTo(DOWN[2]),
+        Step::WalkTo(Vec3::new(-0.2, 0.0, -4.5)),
+    ]);
+    steps.extend(look_at_the_new(0.4));
+    steps.extend([
+        Step::WalkTo(Vec3::new(-0.2, 0.0, -4.5)),
         Step::WalkTo(Vec3::new(-2.2, 0.0, -4.8)),
         Step::LookAt(rig::DOOR + Vec3::Y * 0.6),
         Step::Shot("audience"),
@@ -335,16 +383,26 @@ fn opening_night() -> Vec<Step> {
         Step::Interact,
         Step::Wait(0.4),
     ]);
-    steps.extend(put_it_on());
+    // Everybody stands along the wall on either side of it, and waits.
     steps.extend([
-        Step::Shot("house"),
+        Step::WalkTo(Vec3::new(visits::TRAY.x, 1.5, 8.2)),
+        Step::LookAt(visits::TRAY + Vec3::Y * 0.3),
+        Step::Shot("in-line"),
+    ]);
+    steps.extend(put_it_on(Vec3::new(visits::TRAY.x, 1.5, 9.3)));
+    steps.extend([
+        Step::WalkTo(Vec3::new(0.0, 1.5, 9.4)),
+        Step::LookAt(Vec3::new(0.0, 2.9, -10.0)),
+        Step::Wait(0.6),
+        Step::Shot("lamps-down"),
         Step::Film {
             name: "colour-comes",
             frames: 12,
-            every: 0.8,
+            every: 1.4,
         },
-        Step::Wait(10.5),
+        Step::Wait(15.6),
         Step::Shot("in-colour"),
+        Step::Wait(4.0),
         Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
         Step::WalkTo(DOWN[2]),
         Step::WalkTo(DOWN[1]),
