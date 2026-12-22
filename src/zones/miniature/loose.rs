@@ -7,7 +7,7 @@ use relic::glam::EulerRot;
 use relic::prelude::*;
 
 pub use made::{SPOKES, tiny};
-use made::{ball, bucket, can, duck, globe, jug, reel, wheel};
+use made::{ball, bucket, can, duck, emptied, globe, jug, reel, wheel};
 
 use super::ground;
 use super::scale::TIMES;
@@ -28,7 +28,9 @@ pub const JUG: usize = 7;
 pub const GLOBE: usize = 8;
 pub const DUCK: usize = 9;
 pub const BUCKET: usize = 10;
-pub const COUNT: usize = 11;
+/// The can once it has run out.
+pub const EMPTY: usize = 11;
+pub const COUNT: usize = 12;
 /// The little tree across the track, which nobody can take: it is there to say why.
 pub const TREE_ITEM: usize = COUNT;
 
@@ -68,6 +70,7 @@ pub const SIZES: [Size; COUNT] = [
     size(0.09, false, 0.6),
     size(0.05, false, 0.5),
     size(0.13, false, 0.8),
+    size(0.1, false, 0.5),
 ];
 
 /// The rack for the balls on the left wall: the middles of its rings.
@@ -105,6 +108,7 @@ pub fn homes() -> [Pose3; COUNT] {
         at(3.70, bench + 0.085, 2.25, 0.0),
         at(-1.35, 0.05, 2.75, 0.9),
         at(-1.75, 0.13, 3.2, 0.2),
+        at(0.4, 0.1, 1.5, 0.0),
     ]
 }
 
@@ -123,6 +127,7 @@ pub fn things() -> Vec<Thing> {
         Thing::prop(glow(8)),
         Thing::today(glow(9)),
         Thing::today(glow(10)),
+        Thing::prop(glow(11)).waiting(),
         Thing::prop(0.0).unmarked(),
     ]
 }
@@ -285,6 +290,15 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Vec<Item>, Vec<Pair>) {
         Vec3::new(0.142, 0.13, 0.142),
         1.3,
         keel,
+        level,
+    );
+    add(
+        scene,
+        "empty can",
+        emptied(stuff),
+        Vec3::new(0.085, 0.1, 0.085),
+        0.4,
+        Nature::PLAIN.with_bounce(0.35),
         level,
     );
     // It has no picture of its own: that is the model's.

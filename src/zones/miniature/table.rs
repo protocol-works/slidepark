@@ -7,15 +7,14 @@ use super::ground;
 use super::lessons::over_table;
 use super::loose::{COUNT, SIZES};
 use super::roll::{self, Block, Body};
-use super::scale::{HINGE, LOFT_BACK, LOFT_FRONT, LOFT_X, RIDGE, TIMES, has_twin, outside};
-use super::state::{STEP_BALL, STEP_TREE, Stage, TREE, Tree};
+use super::scale::{HINGE, LOFT_BACK, LOFT_FRONT, LOFT_X, RIDGE, ROCK, TIMES, has_twin, outside};
+use super::state::{CYCLE, STEP_BALL, STEP_TREE, Stage, TREE, Tree};
 use crate::interact::film::{Acts, Drive, Facts, Leak};
 use crate::interact::runtime::Place;
 
-/// How fast something has to hit the fallen tree to knock it off the track, metres per second.
-const KNOCK: f32 = 0.16;
-/// Seconds of leaning on it that do as well.
-const LEANS: f32 = 1.6;
+/// How far from the fallen tree still counts as touching it: on a table that somebody tilts, and on
+/// a level one.
+const TOUCHES: (f32, f32) = (0.03, 0.008);
 /// How near to it something has to come down to do it.
 const BESIDE: f32 = 0.27;
 /// Seconds something lies about on the set before it is back in the loft.
@@ -35,6 +34,13 @@ const TREE_LONG: f32 = 0.15;
 const CAR_R: f32 = 0.045;
 
 impl Stage {
+    /// How far the handwheel has the table tilted. A quarter of a turn is all it takes, and a quarter
+    /// of a turn further it is still the same.
+    pub(super) fn leaning(&self) -> f32 {
+        let turned = (self.wound / CYCLE * std::f32::consts::TAU).sin();
+        ROCK * (turned * 1.42).clamp(-1.0, 1.0)
+    }
+
     /// Notes where everything is, and which of it is loose over the table.
     fn gather(&mut self, dt: f32, facts: &Facts<'_>) {
         for (index, item) in facts.items.iter().enumerate().take(COUNT) {
@@ -42,6 +48,7 @@ impl Stage {
             self.items[index] = (item.pose, own && !item.gone());
             let speed = (item.pose.position - self.was[index]) / dt.max(1e-4);
             self.was[index] = item.pose.position;
+            self.speeds[index] = speed;
             self.hangs[index] = speed.length() < 0.4;
             let at = self.rocked.back(item.pose.position);
             let loose = matches!(item.place, Place::Loose(_)) && self.items[index].1;
@@ -100,13 +107,9 @@ impl Stage {
         self.gather(dt, facts);
         self.fetch(dt, facts, acts);
         self.block_movers();
-        let came = self
-            .bodies
-            .map(|body| body.map_or(0.0, |b| b.velocity.length()));
         roll::step(&mut self.bodies, &self.blocks, self.rocked, dt);
         let mut fastest = 0.0_f32;
-        self.lessons.lean -= dt * 0.5;
-        for index in 0..COUNT {
+        for (index, size) in SIZES.iter().enumerate() {
             let Some(mut body) = self.bodies[index] else {
                 continue;
             };
@@ -133,9 +136,10 @@ impl Stage {
                 self.kick(body.at - Vec3::Y * body.radius, hard);
                 // What comes down right beside the tree makes it jump off the track.
                 let beside = Vec2::new(body.at.x, body.at.z).distance(TREE) < BESIDE;
-                let large = SIZES[index].radius > 0.08;
-                if self.film && beside && large && matches!(self.tree, Tree::Across(_)) {
-                    self.free(acts);
+                let large = size.radius > 0.08;
+                let waits = matches!(self.tree, Tree::Across(_));
+                if self.film && beside && large && waits && self.meant(index) {
+                    self.free(index, acts);
                 }
             }
             if body.rests {
@@ -145,7 +149,7 @@ impl Stage {
                 }
             }
             self.bodies[index] = Some(body);
-            self.knock(dt, index, &body, came[index], acts);
+            self.knock(index, &body, acts);
         }
         self.rumble -= dt * fastest;
         if self.rumble < 0.0 {
@@ -188,10 +192,10 @@ impl Stage {
         (mid + end, mid - end)
     }
 
-    /// Whether `body`, which came along at `came` metres per second, knocks the tree off the track:
-    /// by itself, or by way of the tram, whose nose is against it. What only leans there does it as
-    /// well, after a while.
-    fn knock(&mut self, dt: f32, index: usize, body: &Body, came: f32, acts: &mut Acts) {
+    /// Whether `body` knocks the tree off the track: by itself, or by way of the tram, whose nose is
+    /// against it. Whatever gets there does it if the player is behind it. What rolled there by
+    /// itself lies against it, and it is said what it takes.
+    fn knock(&mut self, index: usize, body: &Body, acts: &mut Acts) {
         let Tree::Across(shaken) = self.tree else {
             return;
         };
@@ -199,28 +203,41 @@ impl Stage {
         let near = at + Vec3::Z * (body.at.z - at.z).clamp(-TREE_LONG, TREE_LONG);
         let (a, b) = self.length();
         let along = ((body.at - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
-        let touches = body.at.distance(near) < body.radius + 0.022 + 0.008
-            || body.at.distance(a.lerp(b, along)) < body.radius + CAR_R + 0.008;
+        let meant = self.meant(index);
+        let near_by = if meant { TOUCHES.0 } else { TOUCHES.1 };
+        let touches = body.at.distance(near) < body.radius + 0.022 + near_by
+            || body.at.distance(a.lerp(b, along)) < body.radius + CAR_R + near_by;
         if !touches || SIZES[index].radius < 0.08 {
             return;
         }
-        self.lessons.lean = self.lessons.lean.max(0.0) + dt * 1.5;
-        if self.film && (came > KNOCK || self.lessons.lean > LEANS) {
-            self.free(acts);
+        if self.film && meant {
+            self.free(index, acts);
         } else {
+            self.lessons.leans |= self.film && SIZES[index].round;
             self.tree = Tree::Across((shaken + 0.05).min(1.0));
         }
     }
 
     /// The tree goes off the track.
-    fn free(&mut self, acts: &mut Acts) {
+    fn free(&mut self, index: usize, acts: &mut Acts) {
         let at = ground::on(TREE) + Vec3::Y * 0.022;
         self.tree = Tree::Rolls(0.0);
-        self.shake.y += 1.8;
-        self.kick(at, 0.8);
+        self.shake.y += 2.4;
+        self.kick(at, 1.0);
+        self.kick(at + Vec3::new(0.10, 0.0, 0.05), 0.7);
         acts.step(STEP_BALL);
         acts.step(STEP_TREE);
-        acts.cue("tree-rolls", outside(self.rocked.place(at)), 1.0);
+        let there = self.rocked.place(at);
+        acts.cue("tree-rolls", outside(there), 1.0);
+        acts.cue("tree-cracks", there, 0.8);
+        // The driver sees it, and rings before the tree has come to rest.
+        acts.cue("tram-bell", outside(there), 0.8);
+        self.lessons.quiet = 6.0;
+        acts.toast = Some(if SIZES[index].round {
+            "The ball has knocked the little tree off the track. The tram is free"
+        } else {
+            "That has knocked the little tree off the track. The tram is free"
+        });
     }
 
     /// The giant twin of what is in colour is in colour as well.

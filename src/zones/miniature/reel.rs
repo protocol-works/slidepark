@@ -27,13 +27,19 @@ pub enum Reel {
 }
 
 /// Seconds the reel takes from the projector into the mouth.
-const LEAVES: f32 = 3.4;
+const LEAVES: f32 = 6.5;
 /// Seconds it stays where it was let go before it goes to the projector.
 const IDLES: f32 = 0.7;
 /// How far from its place there it may lie.
 const NEAR: f32 = 1.4;
+/// Seconds until it leaves whether anybody looks or not.
+const LINGERS: f32 = 25.0;
+/// Seconds the film waits at its beginning until somebody looks at the wall.
+const TURNS: f32 = 6.0;
+/// Seconds of numbers before the film itself.
+pub const LEADER: f32 = 3.0;
 /// How often the picture jumps on by a ring in a second.
-const RUNS: f32 = 0.85;
+const RUNS: f32 = 1.2;
 
 /// Where the reel waits to be put on: beside the projector.
 fn waits() -> Pose3 {
@@ -65,6 +71,11 @@ fn leaves(k: f32) -> Pose3 {
     Pose3::new(at, face * Quat::from_rotation_z(-k * 26.0))
 }
 
+/// Whether the player has the picture on the wall before them.
+fn on_wall(facts: &Facts<'_>) -> bool {
+    (MOUTH - facts.eye).normalize_or_zero().dot(facts.look) > 0.82
+}
+
 impl Stage {
     /// Whether the reel has been taken off the tiny cinema.
     pub fn taken(&self) -> bool {
@@ -74,6 +85,13 @@ impl Stage {
     /// Whether the projector has its reel, or had it.
     pub fn threaded(&self) -> bool {
         matches!(self.reel, Reel::Threaded(_) | Reel::Leaves(_) | Reel::Gone)
+    }
+
+    /// Whether the player has the projector before them, or the way to the slide.
+    fn seen(&self, facts: &Facts<'_>) -> bool {
+        [SPINDLE, Vec3::new(2.5, 0.3, 1.0)]
+            .into_iter()
+            .any(|at| (at - facts.eye).normalize_or_zero().dot(facts.look) > 0.86)
     }
 
     /// One tick of the reel, of what turns with it, and of the picture on the wall.
@@ -89,11 +107,28 @@ impl Stage {
                 acts.cue("reel-threads", SPINDLE, 1.0);
                 Reel::Threaded(0.0)
             }
-            Reel::Threaded(_) if film && self.mouth >= 1.0 => {
+            // It goes ahead for whoever looks, and says where.
+            Reel::Threaded(_)
+                if film && self.mouth >= 1.0 && (self.seen(facts) || self.lingers > LINGERS) =>
+            {
                 acts.cue("reel-leaves", SPINDLE, 1.0);
+                acts.toast = Some("The film has run out. Its reel rolls ahead, down the slide");
                 Reel::Leaves(0.0)
             }
-            Reel::Threaded(t) => Reel::Threaded(t + dt),
+            Reel::Threaded(t) => {
+                if film && t < LEADER && (t.floor() < (t + dt).floor() || t == 0.0) {
+                    acts.cue("film-leader", MOUTH, 0.7);
+                }
+                // The numbers wait for whoever has not turned round to the wall yet.
+                let waits = t < 1.0 && self.lingers < TURNS && !on_wall(facts);
+                let next = if waits { (t + dt).fract() } else { t + dt };
+                self.lingers = if t < 1.0 || self.mouth >= 1.0 {
+                    self.lingers + dt
+                } else {
+                    0.0
+                };
+                Reel::Threaded(next)
+            }
             Reel::Leaves(t) if t >= LEAVES => {
                 acts.drives.push((REEL, Drive::Away));
                 Reel::Gone
@@ -190,7 +225,7 @@ impl Stage {
         // Without a reel the picture stands still; now and then it tries to jump on.
         let waits = facts.is_done(STEP_REEL) && !facts.is_done(STEP_THREAD);
         let runs = match self.reel {
-            Reel::Threaded(t) => RUNS * (t / 1.6).min(1.0),
+            Reel::Threaded(t) => RUNS * ((t - LEADER) / 0.8).clamp(0.0, 1.0),
             Reel::Loose if film && waits && shows => 0.10 * (self.time * 21.0).sin(),
             _ => 0.0,
         };

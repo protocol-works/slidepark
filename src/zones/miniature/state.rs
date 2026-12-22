@@ -11,8 +11,9 @@ use super::park::{self, Track};
 use super::pour::{Flow, OUT_THERE, TABLE_MIDDLE};
 use super::reel::Reel;
 use super::roll::{Block, Body};
-use super::scale::{ROCK, Rocked, outside};
+use super::scale::{Rocked, outside};
 use super::sides::Sides;
+use super::tin::Tin;
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
 use crate::interact::spec::Pose3;
 use crate::zones::guests::{Bearing, Manner};
@@ -112,6 +113,8 @@ pub struct Stage {
     /// Where every item is, and whether it is there to be seen.
     pub items: [(Pose3, bool); COUNT],
     pub(super) was: [Vec3; COUNT],
+    /// How fast each is.
+    pub(super) speeds: [Vec3; COUNT],
     /// What stands on the table: the last two are the tree and the tram.
     pub(super) blocks: Vec<Block>,
     /// The track.
@@ -126,6 +129,8 @@ pub struct Stage {
     /// Where the reel is on its way to the projector, and how long it has been lying about.
     pub(super) follows: Option<Pose3>,
     pub(super) idle: f32,
+    /// Seconds it has been on the projector since the slide is real.
+    pub(super) lingers: f32,
     /// How far the tiny reel has turned with the wheel that looks like it, and how fast it does.
     pub turning: (f32, f32),
     /// How far the picture on the wall has jumped on, in rings, and how much colour it has.
@@ -148,6 +153,8 @@ pub struct Stage {
     pub shake: Vec2,
     /// How bright the lamps are.
     pub lamp: f32,
+    /// What has become of the can.
+    pub(super) tin: Tin,
     pub puffs: [Puff; PUFFS],
     next_puff: usize,
     pub(super) rumble: f32,
@@ -178,6 +185,7 @@ impl Default for Stage {
             spins: [Quat::IDENTITY; COUNT],
             items: std::array::from_fn(|i| (homes[i], false)),
             was: std::array::from_fn(|i| homes[i].position),
+            speeds: [Vec3::ZERO; COUNT],
             blocks,
             track,
             tree: Tree::Across(0.0),
@@ -187,6 +195,7 @@ impl Default for Stage {
             reel: Reel::Tiny,
             follows: None,
             idle: 0.0,
+            lingers: 0.0,
             turning: (0.0, 0.0),
             runs: 0.0,
             tint: 0.0,
@@ -199,6 +208,7 @@ impl Default for Stage {
             lessons: Lessons::default(),
             shake: Vec2::ZERO,
             lamp: 1.0,
+            tin: Tin::Full,
             puffs: [Puff::default(); PUFFS],
             next_puff: 0,
             rumble: 0.0,
@@ -251,7 +261,7 @@ impl Stage {
     pub fn rolled(&self) -> f32 {
         match self.tree {
             Tree::Across(_) => 0.0,
-            Tree::Rolls(t) => (t / 0.9).min(1.0),
+            Tree::Rolls(t) => (t / ROLLS).min(1.0),
             Tree::Off => 1.0,
         }
     }
@@ -324,7 +334,7 @@ impl Stage {
     fn haul(&mut self, dt: f32, acts: &mut Acts) {
         self.tree = match self.tree {
             Tree::Across(shaken) => Tree::Across((shaken - dt * 0.8).max(0.0)),
-            Tree::Rolls(t) if t > 1.0 => Tree::Off,
+            Tree::Rolls(t) if t > ROLLS + 0.1 => Tree::Off,
             Tree::Rolls(t) => Tree::Rolls(t + dt),
             Tree::Off => Tree::Off,
         };
@@ -482,11 +492,7 @@ impl Stage {
             }
             self.pours += dt;
         }
-        if hung && self.pours >= POUR {
-            // Empty, it slips off the hook, and the other one off whatever holds that.
-            acts.drives
-                .push((CAN, Drive::Free(Vec3::new(1.1, 0.0, 0.20))));
-        }
+        self.empties(facts, acts);
         if self.pours > 0.7 {
             if self.bloom == 0.0 {
                 acts.cue("bloom", outside(POURS_AT), 1.0);
@@ -524,6 +530,8 @@ impl Stage {
     }
 }
 
+/// Seconds the little tree tumbles.
+const ROLLS: f32 = 1.5;
 /// Seconds between two tries of the tram.
 const NUDGES: f32 = 4.2;
 /// How far it falls back in between.
@@ -580,9 +588,9 @@ impl Machine for Stage {
         if let Some(wheel) = facts.toys.get(TOY_WHEEL) {
             self.wound = wheel.turns();
         }
-        let tilt = ROCK * (self.wound / CYCLE * std::f32::consts::TAU).sin();
+        let tilt = self.leaning();
         // The table is heavy: it comes after the wheel.
-        self.rocked.tilt += (tilt - self.rocked.tilt) * (1.0 - (-7.0 * dt).exp());
+        self.rocked.tilt += (tilt - self.rocked.tilt) * (1.0 - (-9.0 * dt).exp());
         let lit = facts.toys.get(TOY_CORD).is_none_or(|cord| cord.state == 0);
         self.roll(dt, facts, acts);
         self.settle(dt, lit);
@@ -595,6 +603,7 @@ impl Machine for Stage {
         self.wind(dt, facts, acts);
         self.colour(dt, facts, acts);
         self.answer(dt, facts, acts);
+        self.remark(acts);
         let globe = self.items[GLOBE];
         let mut sides = std::mem::take(&mut self.sides);
         sides.step(dt, facts, acts, self, globe);

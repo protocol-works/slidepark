@@ -8,6 +8,7 @@ use relic::prelude::*;
 
 use super::loft::BORE;
 use super::paints::{BEAM, Paints};
+use super::reel::{LEADER, Reel};
 use super::small::{Small, woven};
 use super::state::{MOUTH, Stage};
 use super::tubes;
@@ -53,6 +54,10 @@ const WIDE: f32 = BORE * 1.035;
 const SHRINK: f32 = 0.70;
 const VANISHES: Vec2 = Vec2::new(0.16 * BORE, -0.34 * BORE);
 const RINGS: f32 = 9.0;
+/// Where the light is that it throws back into the room.
+pub const GLOWS: Vec3 = Vec3::new(MOUTH.x - 1.15, MOUTH.y + 0.1, MOUTH.z + 0.1);
+/// Pictures a second, few enough to be seen.
+const FRAMES: f32 = 13.0;
 /// In how many steps it gives way.
 const STAGES: usize = 14;
 
@@ -67,6 +72,13 @@ pub struct Picture {
     dark: NodeId,
     beam: NodeId,
     lens: NodeId,
+    /// The start of the film: a pale round with a cross on it, the hand that goes round on it, and the
+    /// numbers that are counted down.
+    leader: [NodeId; 2],
+    hand: NodeId,
+    numbers: [NodeId; 3],
+    /// Scratches on the film, and the hair in the gate.
+    scratches: [NodeId; 3],
     /// The ring round the real one.
     rim: NodeId,
 }
@@ -315,6 +327,15 @@ pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
         hang(tunnel(deep), paints.tunnel, "picture", MOUTH)
     });
     let dark = hang(round(WIDE, 0.022), paints.tunnel_dark, "picture", MOUTH);
+    let pale = plain(0xe8e2d4, 1.0, 0.0).with_emissive(0.8);
+    let paper = hang(round(WIDE, 0.030), pale, "leader", MOUTH);
+    let ink = plain(0x0a0a0a, 1.0, 0.0);
+    let [lines, hand, three, two, one] =
+        leader().map(|part| hang(part.mesh(), ink, "leader", MOUTH));
+    let light = plain(0xfff6e2, 1.0, 0.0).with_emissive(1.3);
+    let mut inks = [light, light, ink].into_iter();
+    let scratches =
+        scratches().map(|part| hang(part.mesh(), inks.next().unwrap_or(ink), "scratch", MOUTH));
     let rim = tubes::rim(Vec3::NEG_X).spawn(
         scene,
         paints.stuff.paint(0xe0a81c).with_double_sided(true),
@@ -327,16 +348,38 @@ pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
         dark,
         beam,
         lens,
+        leader: [paper, lines],
+        hand,
+        numbers: [three, two, one],
+        scratches,
         rim,
     }
+}
+
+/// How bright the picture on the wall is; it does not burn evenly, and least of all when it runs.
+pub fn burns(stage: &Stage) -> f32 {
+    if !stage.film || stage.mouth >= 1.0 {
+        return 0.0;
+    }
+    if !stage.threaded() {
+        return 0.62 * (1.0 + 0.04 * (stage.time * 31.0).sin());
+    }
+    let frame = (stage.time * FRAMES) as u32;
+    let uneven = 0.30 * (hash(frame, 45) - 0.5);
+    let dips = if hash(frame, 46) > 0.95 { 0.30 } else { 0.0 };
+    1.38 * (1.0 + uneven - dips)
 }
 
 impl Picture {
     /// What of it is before the way out, or round it, each with its place: the ride must leave it
     /// where it is, since the game takes it away.
     pub fn screens(&self) -> impl Iterator<Item = (NodeId, Vec3)> {
-        let all = [self.screen, self.dark, self.rim];
-        (all.into_iter().chain(self.stages)).map(|node| (node, MOUTH))
+        let all = [self.screen, self.dark, self.rim, self.hand];
+        (all.into_iter().chain(self.stages))
+            .chain(self.leader)
+            .chain(self.numbers)
+            .chain(self.scratches)
+            .map(|node| (node, MOUTH))
     }
 
     /// Draws `stage`.
@@ -351,37 +394,31 @@ impl Picture {
             // It comes out of the wall round it.
             rim.scale.x = round.max(0.01);
         }
+        let light = burns(stage);
         let burns = stage.film && stage.mouth < 1.0;
         scene.set_visible(self.lens, burns);
         scene.set_visible(self.beam, burns);
-        let flicker = 1.0
-            + 0.05 * (stage.time * 31.0).sin()
-            + if stage.threaded() {
-                0.09 * (stage.time * 57.0).sin()
-            } else {
-                0.0
-            };
         if let Some(paint) = scene.material_mut(self.beam) {
             let clear = stage.player.map_or(1.0, |(feet, _)| beside(feet));
-            paint.opacity = BEAM * flicker * (1.0 - stage.mouth) * clear;
+            paint.opacity = (BEAM * (0.45 + 0.9 * light)).min(1.0) * (1.0 - stage.mouth) * clear;
             // The dust in it drifts round.
             paint.uv_offset = [stage.time * 0.013, 0.0];
         }
         // While the film runs it is brighter, and does not quite stand still in the gate.
         let runs = stage.threaded();
-        let bright = if runs { 1.05 } else { 0.70 };
+        let frame = (stage.time * FRAMES) as u32;
         let weave = if runs {
-            let frame = (stage.time * 16.0) as u32;
             let off = |salt: u32| hash(frame, salt) - 0.5;
-            let jumps = if hash(frame / 5, 77) > 0.86 {
-                0.020
+            let jumps = if hash(frame / 3, 77) > 0.90 {
+                0.045
             } else {
                 0.0
             };
-            Vec3::new(0.0, 0.011 * off(41) + jumps, 0.007 * off(43))
+            Vec3::new(0.0, 0.020 * off(41) + jumps, 0.012 * off(43))
         } else {
             Vec3::ZERO
         };
+        self.count(scene, stage, light, weave);
         let shown = ((stage.mouth * STAGES as f32) as usize).min(STAGES);
         for (k, node) in self.stages.into_iter().enumerate() {
             let here = burns && k == shown;
@@ -397,10 +434,116 @@ impl Picture {
                 let mix = |to: f32| 1.0 + (to - 1.0) * stage.tint;
                 // Yellow, as the slide behind it is.
                 paint.color = [mix(0.86), mix(0.56), mix(0.05)];
-                paint.emissive = bright * flicker;
+                paint.emissive = light;
             }
         }
     }
+}
+
+impl Picture {
+    /// The numbers before the film, and what is wrong with the film itself.
+    fn count(&self, scene: &mut Scene, stage: &Stage, light: f32, weave: Vec3) {
+        let at = match stage.reel {
+            Reel::Threaded(t) if stage.film && t < LEADER && stage.mouth <= 0.0 => Some(t),
+            _ => None,
+        };
+        for node in self.leader.into_iter().chain([self.hand]) {
+            scene.set_visible(node, at.is_some());
+        }
+        for (k, node) in self.numbers.into_iter().enumerate() {
+            scene.set_visible(node, at.is_some_and(|t| t as usize == k));
+        }
+        if let Some(t) = at {
+            for node in (self.leader.into_iter().chain([self.hand])).chain(self.numbers) {
+                if let Some(place) = scene.transform_mut(node) {
+                    place.position = MOUTH + weave;
+                }
+            }
+            if let Some(hand) = scene.transform_mut(self.hand) {
+                hand.rotation = Quat::from_rotation_x(t.fract() * TAU);
+            }
+            if let Some(paint) = scene.material_mut(self.leader[0]) {
+                paint.emissive = 0.72 * light;
+            }
+        }
+        // They are somewhere else in every picture, and in most there are none.
+        let frame = (stage.time * FRAMES) as u32;
+        let runs = stage.film && stage.threaded() && stage.mouth <= 0.0;
+        for (node, salt) in self.scratches.into_iter().zip([51, 61, 71]) {
+            let there = runs && hash(frame, salt) > 0.45;
+            scene.set_visible(node, there);
+            if let (true, Some(place)) = (there, scene.transform_mut(node)) {
+                // One wanders, the others jump.
+                let to = if salt == 51 {
+                    hash(frame / 9, salt + 1) - 0.5 + 0.03 * hash(frame, salt + 2)
+                } else {
+                    hash(frame, salt + 1) - 0.5
+                };
+                let up = 0.3 * (hash(frame, salt + 3) - 0.5);
+                place.position = MOUTH + Vec3::new(0.0, up, 1.1 * to) + weave;
+            }
+        }
+    }
+}
+
+/// The start of a film: the cross and the rings on its round, the hand, and the numbers in the order
+/// they are counted.
+fn leader() -> [Small; 5] {
+    let flat = |p: Vec2, out: f32| Vec3::new(-out, p.y, p.x);
+    let mut lines = Small::new();
+    for (long, tall) in [(1.9, 0.010), (0.010, 1.9)] {
+        let size = Vec3::new(0.002, tall * WIDE, long * WIDE);
+        lines.cuboid(size, Vec3::X * -0.032, LEVEL);
+    }
+    for r in [0.62, 0.74] {
+        lines.ring(Vec3::X * -0.033, Vec3::X, r * WIDE, 0.007);
+    }
+    let mut hand = Small::new();
+    let long = 0.94 * WIDE;
+    hand.cuboid(
+        Vec3::new(0.002, long, 0.020),
+        Vec3::new(-0.036, long * 0.5, 0.0),
+        LEVEL,
+    );
+    let arc = |from: f32, to: f32, middle: Vec2, r: f32| {
+        (0..=12).map(move |k| {
+            let a = from + (to - from) * k as f32 / 12.0;
+            middle + Vec2::new(a.cos(), a.sin()) * r
+        })
+    };
+    let three: Vec<Vec2> = (arc(2.6, -1.35, Vec2::new(0.0, 0.17), 0.15))
+        .chain(arc(1.35, -2.6, Vec2::new(0.0, -0.14), 0.18))
+        .collect();
+    let two: Vec<Vec2> = (arc(2.8, -0.75, Vec2::new(0.0, 0.16), 0.17))
+        .chain([Vec2::new(-0.18, -0.31), Vec2::new(0.20, -0.31)])
+        .collect();
+    let one = vec![
+        Vec2::new(-0.12, 0.20),
+        Vec2::new(0.03, 0.33),
+        Vec2::new(0.03, -0.32),
+    ];
+    let [three, two, one] = [three, two, one].map(|way| {
+        let mut ink = Small::new();
+        let way: Vec<Vec3> = way.into_iter().map(|p| flat(p, 0.034)).collect();
+        ink.through(&way, 0.030, 6);
+        ink
+    });
+    [lines, hand, three, two, one]
+}
+
+/// What is on the film besides the picture: two scratches and a hair.
+fn scratches() -> [Small; 3] {
+    let [mut long, mut short, mut hair] = [Small::new(), Small::new(), Small::new()];
+    long.cuboid(Vec3::new(0.001, 0.92, 0.0045), Vec3::X * -0.027, LEVEL);
+    short.cuboid(Vec3::new(0.001, 0.46, 0.0070), Vec3::X * -0.027, LEVEL);
+    let way: Vec<Vec3> = (0..=10)
+        .map(|k| {
+            let a = k as f32 * 0.42;
+            Vec3::new(-0.027, 0.10 * a.cos() + 0.02 * a, 0.075 * (a * 0.9).sin())
+        })
+        .collect();
+    hair.through(&way, 0.0035, 4);
+    [long, short, hair]
 }
 
 #[cfg(test)]

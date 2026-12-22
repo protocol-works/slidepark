@@ -320,6 +320,11 @@ impl Cast {
                 (old::GHOST, super::GHOST_LIGHT, 45.0)
             };
         }
+        if let Some(glow) = scene.point_lights_mut().get_mut(1) {
+            // Only what runs is bright enough to be seen on the boards.
+            let runs = stage.threaded() && stage.mouth < 1.0;
+            glow.intensity = f32::from(u8::from(runs)) * 1.5 * projector::burns(stage);
+        }
         // The hand takes the light from the room.
         let shaded = 1.0 - 0.45 * stage.sides.shade().map_or(0.0, |(dark, _)| dark);
         if (shaded - self.shaded).abs() > 1e-4 {

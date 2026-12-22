@@ -11,10 +11,10 @@ use super::scale::{Rocked, TABLE_MAX, TABLE_MIN};
 pub const FALL: f32 = 2.6;
 /// The share of the pull of a slope that a rolling ball turns into speed, and what the grass takes
 /// from it, per second.
-const ROLLS: f32 = 0.62;
-const DRAG: f32 = 0.22;
+const ROLLS: f32 = 0.95;
+const DRAG: f32 = 0.36;
 /// The slope on which a ball stays where it is, as a share of its weight.
-const STICKS: f32 = 0.009;
+const STICKS: f32 = 0.006;
 /// What is left of the speed after a bounce off the ground, off a wall and off another ball.
 const BOUNCE: (f32, f32, f32) = (0.42, 0.5, 0.75);
 /// A bounce slower than this is none.
