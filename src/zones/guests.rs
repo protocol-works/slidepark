@@ -12,6 +12,7 @@
 mod crowd;
 mod gesture;
 mod model;
+pub mod summer;
 
 use relic::prelude::*;
 
@@ -64,6 +65,18 @@ pub enum Act {
     /// Taking something off that sits where their eyes would be, with both gloves, and holding it
     /// out: how one says "take the goggles off" without a mouth.
     Peer,
+    /// Letting both arms hang, as people do in a queue in summer.
+    Hang,
+    /// A flat hand over where the eyes would be, against the sun.
+    Shade,
+    /// Patting the air over the collar, where something is missing.
+    Pat,
+    /// The left wrist up before the chest, where a watch is.
+    Watch,
+    /// Hanging something up with both hands on a hook over there, and showing how.
+    HangUp(Vec3),
+    /// Both arms up and dancing.
+    Dance,
 }
 
 /// What a guest is doing.
@@ -107,6 +120,10 @@ pub struct Manner {
     bow: f32,
     /// How tall they are; a grown-up is `1.0`.
     size: f32,
+    /// How far they look to the side before the shoulders come along, in radians.
+    neck: f32,
+    /// How far the hands that hang swing with the steps they take, in metres.
+    swing: f32,
 }
 
 /// Where the parts of a guest are, in the room.
@@ -187,7 +204,17 @@ impl Manner {
             bows: 0.0,
             bow: 0.0,
             size: 1.0,
+            neck: NECK.0 * 0.5,
+            swing: 0.0,
         }
+    }
+
+    /// The same guest without a head: they turn the whole of themselves to what they look at, and
+    /// let their arms hang.
+    pub fn headless(mut self) -> Self {
+        self.neck = 0.12;
+        self.act = Act::Hang;
+        self
     }
 
     /// The same guest, `size` times as tall as a grown-up.
@@ -308,7 +335,7 @@ impl Manner {
             Bearing::Seated if self.turns => 0.3 + (std::f32::consts::PI - 0.3) * self.risen,
             Bearing::Seated => 0.3 + 0.5 * self.risen,
         };
-        let body = (yaw - yaw.clamp(-NECK.0 * 0.5, NECK.0 * 0.5)).clamp(-most, most);
+        let body = (yaw - yaw.clamp(-self.neck, self.neck)).clamp(-most, most);
         self.shoulders = after(self.shoulders, body, TURN * 0.6, dt);
         let neck = (yaw - self.shoulders).clamp(-NECK.0, NECK.0);
         self.look.x = after(self.look.x, neck, TURN, dt);

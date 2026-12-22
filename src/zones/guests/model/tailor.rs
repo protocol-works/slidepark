@@ -11,8 +11,7 @@ use super::super::Bearing;
 use super::cloth;
 use super::{Detail, Style};
 use crate::interact::kit::Parts;
-use arms::sleeve;
-pub(super) use arms::{fore, upper};
+pub(super) use arms::{fore, hand, sleeve, upper};
 
 /// The cloth of one guest while they are being made, by what it is of.
 #[derive(Default)]
@@ -162,7 +161,7 @@ fn ring(cut: &[Ring; 9], v: f32) -> Ring {
 }
 
 /// A point `out` of a body of half `w` by `d`, `a` radians round from the front (`-Z`).
-fn round(a: f32, y: f32, w: f32, d: f32) -> Vec3 {
+pub(super) fn round(a: f32, y: f32, w: f32, d: f32) -> Vec3 {
     let (s, c) = a.sin_cos();
     // Squarer than an ellipse: shoulders and a flat back.
     let square = |x: f32| x.signum() * x.abs().powf(0.82);
