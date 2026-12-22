@@ -546,14 +546,14 @@ fn the_place_of_a_thing_of_today_shows_in_1936() {
     assert!(patches[..count].iter().any(|patch| patch.at == lies));
     assert_eq!(film.colour_at(lies), 0.0, "and nothing gets real by it");
     let mut seen = 0;
-    for _ in 0..156 {
+    for _ in 0..204 {
         run(&mut rt, &gameplay, DT, DT);
         let film = rt.film.as_ref().expect("a film set");
         seen += u32::from(film.traces.flickers(BALL));
         assert!(!film.traces.flickers(BAG));
         assert!(!rt.there(BALL), "it is no more than a picture");
     }
-    assert!((120..145).contains(&seen), "seen in {seen} of 156 frames");
+    assert!((192..202).contains(&seen), "seen in {seen} of 204 frames");
     rt.show_film(&gameplay, false);
     rt.pick_up(BALL).expect("it is there");
     rt.show_film(&gameplay, true);

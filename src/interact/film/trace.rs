@@ -14,9 +14,10 @@ const REACHES: (f32, f32) = (0.8, 1.25);
 const BREATH: (f32, f32, f32) = (0.8, 0.2, 1.7);
 /// Seconds it takes to come up once the goggles are on.
 const COMES: f32 = 1.2;
-/// Every so many seconds the things themselves drop out of the picture: from when to when.
-const SPLICE: f32 = 2.6;
-const GAPS: [(f32, f32); 3] = [(0.0, 0.2), (0.3, 0.36), (1.5, 1.6)];
+/// Every so many seconds the things themselves drop out of the picture: from when to when. Longer
+/// than a few frames, and it looks as if they were gone.
+const SPLICE: f32 = 3.4;
+const GAPS: [(f32, f32); 2] = [(0.0, 0.07), (0.2, 0.25)];
 
 /// The patches of one room. They are only to be seen: nothing gets wet or heavy in one.
 #[derive(Clone, Debug, Default)]
