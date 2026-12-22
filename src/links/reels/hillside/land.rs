@@ -25,13 +25,11 @@ pub(super) struct Near {
     pub(super) size: f32,
     /// How far off the ride is.
     pub(super) away: f32,
-    /// How far along the ride that is.
-    pub(super) x: f32,
 }
 
 pub(super) struct Land {
     /// The ride at every half metre: where, and how large the world is there.
-    rides: Vec<(Vec3, f32, f32)>,
+    rides: Vec<(Vec3, f32)>,
     /// The least and the greatest `x` and `z`.
     pub(super) low: Vec2,
     pub(super) high: Vec2,
@@ -44,14 +42,14 @@ impl Land {
     pub(super) fn new(open: &Open) -> Self {
         let long = open.length();
         let count = (long * 2.0) as u32;
-        let rides: Vec<(Vec3, f32, f32)> = (0..=count)
+        let rides: Vec<(Vec3, f32)> = (0..=count)
             .map(|i| {
                 let x = i as f32 * 0.5;
-                (open.rail.position(x), size(x), x)
+                (open.rail.position(x), size(x))
             })
             .collect();
         let (mut low, mut high) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
-        for (p, _, _) in &rides {
+        for (p, _) in &rides {
             low = low.min(Vec2::new(p.x, p.z));
             high = high.max(Vec2::new(p.x, p.z));
         }
@@ -68,22 +66,19 @@ impl Land {
 
     pub(super) fn near(&self, x: f32, z: f32) -> Near {
         let (mut sum, mut ride, mut scale) = (0.0, 0.0, 0.0);
-        let (mut away, mut along) = (f32::MAX, 0.0);
-        for (p, size, s) in &self.rides {
+        let mut away = f32::MAX;
+        for (p, size) in &self.rides {
             let d2 = (p.x - x).powi(2) + (p.z - z).powi(2);
             let w = 1.0 / (d2 + 0.4).powi(3);
             sum += w;
             ride += w * p.y;
             scale += w * size;
-            if d2 < away {
-                (away, along) = (d2, *s);
-            }
+            away = away.min(d2);
         }
         Near {
             ride: ride / sum,
             size: scale / sum,
             away: away.sqrt(),
-            x: along,
         }
     }
 
@@ -214,10 +209,10 @@ impl Land {
             // And the dark at its foot.
             blot(at, way, tree.wide * 0.5, tree.wide * 0.5, 0.35);
         }
-        for (p, _, x) in &self.rides {
+        for (i, (p, _)) in self.rides.iter().enumerate() {
             let over = p.y - self.ground(p.x, p.z) - 0.4;
             let at = Vec2::new(p.x, p.z) + throw(over);
-            if *x > 0.0 {
+            if i > 0 {
                 blot(at, way, 0.9, 0.9, 0.30);
             }
             blot(Vec2::new(p.x, p.z), way, 1.2, 1.2, 0.05);

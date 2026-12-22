@@ -27,7 +27,7 @@ pub(in crate::links) fn house_to_hotel(ctx: &mut BuildCtx<'_>) -> BuildResult<Li
     build(
         ctx,
         &Reel {
-            straight: &[(50.0, 3.5), (22.0, 1.0)],
+            straight: &[(72.0, 4.5)],
             bends: (-1.0, -1.0),
             colors: (CORAL, YELLOW),
             marks: &[

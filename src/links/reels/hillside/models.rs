@@ -94,7 +94,7 @@ impl Site<'_> {
         let s = size * self.scale;
         self.models
             .parts(kind, self.x)
-            .block(s, s.min_element() * 0.12, p, turn);
+            .block(s, s.min_element() * 0.03, p, turn);
     }
 
     fn rod(&mut self, kind: Kind, a: Vec3, b: Vec3, radius: f32) {
@@ -123,6 +123,8 @@ impl Site<'_> {
     fn house(&mut self, wall: Kind, roof: Kind, (w, h, d): (f32, f32, f32)) {
         let v = Vec3::new;
         self.block(wall, v(w, h, d), v(0.0, h * 0.5, 0.0));
+        // It stands on a slope: the cellar shows below.
+        self.block(Kind::Stone, v(w * 1.02, 4.0, d * 1.02), v(0.0, -1.9, 0.0));
         let rise = d * 0.36;
         let slope = rise.atan2(d * 0.5);
         for side in [-1.0_f32, 1.0] {
