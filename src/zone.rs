@@ -486,6 +486,8 @@ pub struct Zone {
     /// The scripted walk of a visit on the second lap, in place of the puzzle's solution and
     /// [`Self::script`], for a zone that is different then.
     pub revisit: Option<fn(&Visit) -> Vec<Step>>,
+    /// Doorways that show another room, which [`crate::world`] puts behind them.
+    pub portals: Vec<crate::portal::Portal>,
     /// Optional per-frame animation hook.
     pub animate: Option<Animator>,
     /// Builds the zone's interactive things once its light is baked (see `src/interact.rs`).
@@ -514,6 +516,7 @@ impl Zone {
             bake: BakeSpec::default(),
             script: Vec::new(),
             revisit: None,
+            portals: Vec::new(),
             animate: None,
             puzzle: None,
             gameplay: crate::interact::Gameplay::default(),

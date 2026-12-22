@@ -40,7 +40,7 @@ const WHEEL: [[f32; 3]; 5] = [
 ];
 
 /// The colour at `turn` round the wheel, `1.0` being once round.
-fn hue(turn: f32) -> [f32; 4] {
+pub fn hue(turn: f32) -> [f32; 4] {
     let at = turn.rem_euclid(1.0) * WHEEL.len() as f32;
     let (from, k) = (at as usize % WHEEL.len(), at.fract());
     let (a, b) = (WHEEL[from], WHEEL[(from + 1) % WHEEL.len()]);
@@ -267,6 +267,7 @@ struct Hung {
     turns: Turns,
     angle: f32,
     lamps: Vec<Lamp>,
+    dress: Vec<(NodeId, f32)>,
 }
 
 /// A light that hangs in a shape: where in it, and which of the scene's point lights it is.
@@ -314,8 +315,20 @@ impl Neon {
             },
             angle: 0.0,
             lamps: Vec::new(),
+            dress: Vec::new(),
         });
         node
+    }
+
+    /// Fastens `node`, which was added after it, to the shape last hung: it turns with it and is seen
+    /// when it is. It shines `glow` when the tubes are fully lit, if that is more than nothing.
+    pub fn dress(&mut self, scene: &mut Scene, node: NodeId, glow: f32) {
+        if let Some(hung) = self.hung.last_mut() {
+            scene.graph_mut().set_parent(node, Some(hung.node));
+            if glow > 0.0 {
+                hung.dress.push((node, glow));
+            }
+        }
     }
 
     /// Gives the shape last hung `count` lamps that go round with it, without shadows: each as bright
@@ -371,6 +384,13 @@ impl Neon {
             }
             if let Some(tubes) = scene.lines_mut(hung.node) {
                 tubes.emissive = GLOW * self.lit;
+            }
+            for &(node, glow) in &hung.dress {
+                if let Some(glass) = scene.instanced_mesh_mut(node) {
+                    glass.material.emissive = glow * self.lit;
+                } else if let Some(stuff) = scene.material_mut(node) {
+                    stuff.emissive = glow * self.lit;
+                }
             }
         }
         self.follow(scene);

@@ -1,6 +1,7 @@
 //! Loading: builds every zone and link, bakes or loads its light, and gets it ready to play.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
@@ -13,7 +14,7 @@ use crate::links::seam::{self, Ends, Gates, Laid, Lining};
 use crate::links::{LINKS, Link};
 use crate::player::collision_world;
 use crate::zone::{BuildCtx, BuildResult, Zone};
-use crate::zones::ZONES;
+use crate::zones::{LAST_DOOR, OBSERVATORY, ZONES};
 
 mod meshes;
 
@@ -189,7 +190,13 @@ impl Builder {
         match (part, self.ride) {
             (Part::Zone(index), Some(link)) => index == LINKS[link].from || index == LINKS[link].to,
             (Part::Link(index), Some(link)) => index == link,
-            (Part::Zone(index), None) => !restricted || self.options.only_zone == Some(index),
+            (Part::Zone(index), None) => {
+                let only = self.options.only_zone;
+                // The observatory is what one sees through the last door.
+                !restricted
+                    || only == Some(index)
+                    || (only == Some(LAST_DOOR) && index == OBSERVATORY)
+            }
             (Part::Link(index), None) => !restricted || self.options.only_link == Some(index),
         }
     }
@@ -245,12 +252,34 @@ impl Builder {
     }
 
     /// The world, once [`Self::step`] has returned `None`.
-    pub fn finish(self) -> World {
+    pub fn finish(mut self) -> World {
         crate::links::clear_build_caches();
+        self.open_portals();
         World {
             zones: self.zones,
             links: self.links,
             linings: seam::contested(self.linings),
+        }
+    }
+
+    /// Puts the rooms behind the doorways that show them, as they are now that they are lit.
+    fn open_portals(&mut self) {
+        let mut seen = Vec::new();
+        for (at, zone) in self.zones.iter().enumerate() {
+            let portals = zone.iter().flat_map(|zone| zone.zone.portals.iter());
+            for (i, portal) in portals.enumerate() {
+                if let Some(Some(other)) = self.zones.get(portal.zone) {
+                    seen.push((at, i, Arc::new(other.zone.scene.clone())));
+                }
+            }
+        }
+        for (at, i, room) in seen {
+            if let Some(Some(zone)) = self.zones.get_mut(at) {
+                let zone = &mut zone.zone;
+                if let Some(portal) = zone.portals.get(i) {
+                    portal.show(&mut zone.scene, room);
+                }
+            }
         }
     }
 

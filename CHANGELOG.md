@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
+  funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
+  that show another room with true depth (`src/portal.rs`).
 - The frame of a fourth lap, still bare: when the last reel has been shown the lights go up on the
   picture house as it is today, its door leads to the depot, and the late tram goes on up to Terminus, from
   where slides lead to three rooms and back and at last to a last door, where the game starts over with
