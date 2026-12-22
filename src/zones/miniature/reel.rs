@@ -76,11 +76,14 @@ fn on_wall(facts: &Facts<'_>) -> bool {
     (MOUTH - facts.eye).normalize_or_zero().dot(facts.look) > 0.82
 }
 
-/// How bright a light is that calls for as long as the tiny reel turns at `speed` with its double: it
-/// sinks and comes back slowly, and does not blink.
+/// How brightly the tiny reel glows at most: enough to stand out from white walls.
+const GLOW: f32 = 2.4;
+
+/// How brightly the tiny reel glows while it turns at `speed` with its double: the light comes and
+/// goes slowly, and does not blink.
 pub(super) fn beckons(speed: f32, time: f32) -> f32 {
     let calls = (speed / 1.2).clamp(0.0, 1.0);
-    1.0 - calls * 0.46 * (1.0 + (time * 3.6).sin())
+    calls * GLOW * 0.5 * (1.0 + (time * 3.6).sin())
 }
 
 impl Stage {
@@ -203,7 +206,7 @@ impl Stage {
         acts.drives.push((REEL, Drive::To(pose)));
     }
 
-    /// How brightly the cinema and the lamp over its reel burn, as a share of what they do at rest.
+    /// How brightly the reel on the roof of the tiny cinema glows.
     pub fn beckons(&self) -> f32 {
         beckons(self.turning.1, self.time)
     }

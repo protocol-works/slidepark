@@ -247,6 +247,7 @@ impl Posy {
             .is_some_and(|t| t.year == Year::Today);
         Some(match self {
             Self::None => "They bow back.",
+            Self::Flies(t, ..) if t > 0.4 * FLIGHT => "White flowers, among the poppies.",
             Self::Shown(_) | Self::Swings(_) | Self::Flies(..) => {
                 "Somebody in the front row has something for you."
             }

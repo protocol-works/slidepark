@@ -12,8 +12,6 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// How thick each sheet of the projector's light is.
 pub const BEAM: f32 = 0.075;
-/// How brightly the tubes round the roof of the cinema glow.
-pub const NEON: f32 = 3.4;
 
 /// Every material of the room.
 #[derive(Clone, Copy, Debug)]
@@ -272,7 +270,7 @@ impl Paints {
                 .transparent(0.05)
                 .with_double_sided(true),
             water: plain(0x2b5f63, 0.03, 0.0).transparent(0.80),
-            neon: plain(0xffe2bd, 0.3, 0.0).with_emissive(NEON),
+            neon: plain(0xffe2bd, 0.3, 0.0).with_emissive(3.4),
             pour,
             pour_water,
             pool,

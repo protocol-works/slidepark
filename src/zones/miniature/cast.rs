@@ -315,7 +315,7 @@ impl Cast {
             // Today it is the bulb on the empty stage, in the film the lamp over the tiny reel.
             let lamp = stage.rocked.place(booth::lamp_at());
             (ghost.position, ghost.intensity, ghost.range) = if stage.film {
-                (lamp, 0.022 * stage.lamp * stage.beckons(), 0.45)
+                (lamp, 0.022 * stage.lamp, 0.45)
             } else {
                 (old::GHOST, super::GHOST_LIGHT, 45.0)
             };

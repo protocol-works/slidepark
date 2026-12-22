@@ -11,7 +11,6 @@ use super::drips::DRIPS;
 use super::ground::{self, DOME};
 use super::loose;
 use super::movers;
-use super::paints::NEON;
 use super::paints::Paints;
 use super::park::{self, Track};
 use super::pour::{Pour, Shapes};
@@ -41,8 +40,8 @@ pub struct Board {
     flowers: [NodeId; 3],
     reel: NodeId,
     wheel: NodeId,
-    /// The tubes round the roof of the cinema.
-    neon: NodeId,
+    /// The rim and the spokes of the reel, which glow.
+    rim: [Option<NodeId>; 4],
     snow: NodeId,
     flakes: NodeId,
     /// The drops from the can, and what comes up where they fall.
@@ -193,10 +192,9 @@ pub fn boards(
         } else {
             &[(&together, paints.neon)]
         };
-        let mut neon = root;
         for (mesh, glows) in lights {
-            neon = put(scene, root, mesh, *glows, "neon");
-            unshadowed(scene, neon);
+            let lit = put(scene, root, mesh, *glows, "neon");
+            unshadowed(scene, lit);
         }
         let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
         put(scene, tree, &fallen, paints.painted(size), "fallen");
@@ -229,12 +227,16 @@ pub fn boards(
                     .with_frustum_culled(false),
             )
         });
-        let [reel, wheel] = [&tiny[0], &tiny[1]].map(|made| {
+        let mut rim = [None; 4];
+        let [reel, wheel] = [(&tiny[0], true), (&tiny[1], false)].map(|(made, glows)| {
             let at = Transform::from_translation(super::booth::reel_at())
                 .with_rotation(super::booth::REEL_LEAN);
             let group = scene.add_group_to(root, "tiny", at);
-            for (mesh, paint) in made {
-                put(scene, group, mesh, *paint, "tiny");
+            for (k, (mesh, paint)) in made.iter().enumerate() {
+                let part = put(scene, group, mesh, *paint, "tiny");
+                if glows && let Some(slot) = rim.get_mut(k) {
+                    *slot = Some(part);
+                }
             }
             group
         });
@@ -252,7 +254,7 @@ pub fn boards(
             flowers,
             reel,
             wheel,
-            neon,
+            rim,
             snow,
             flakes,
             drops,
@@ -274,9 +276,6 @@ impl Board {
         place(scene, self.root, root.position, root.rotation, root.scale);
         let (at, turn) = stage.car();
         place(scene, self.tram, at, turn, Vec3::ONE);
-        if let Some(paint) = scene.material_mut(self.neon) {
-            paint.emissive = NEON * stage.beckons();
-        }
         if let Some(paint) = scene.material_mut(self.headlamps) {
             // So near the window the same lamp would blind the camera.
             let full = if self.size > 1.0 { 1.3 } else { 14.0 };
@@ -364,6 +363,11 @@ impl Board {
         }
         if let Some(mesh) = scene.instanced_mesh_mut(self.opened) {
             mesh.refit_matrices(|index, matrix| *matrix = drips.flower(index));
+        }
+        for part in self.rim.into_iter().flatten() {
+            if let Some(paint) = scene.material_mut(part) {
+                paint.emissive = stage.beckons();
+            }
         }
         for (node, here) in [(self.reel, !stage.taken()), (self.wheel, stage.taken())] {
             scene.set_visible(node, here);

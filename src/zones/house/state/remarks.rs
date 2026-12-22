@@ -27,6 +27,8 @@ impl House {
         if facts.year == Year::Today {
             remark("bowl", "Empty for ninety years", DISH, 0.3, REACH);
             remark("film cans", "Empty, every one of them", CANS, 0.5, REACH);
+            let stuck = "Rusted fast. In 1936 it takes a film reel up to the booth";
+            remark("film hoist", stuck, TRAY, 0.4, REACH);
             return;
         }
         remark(
@@ -36,6 +38,12 @@ impl House {
             0.5,
             REACH,
         );
+        let hoist = match self.feed {
+            Feed::Rising(_) => "Up it goes, to the booth",
+            Feed::Empty(_) if self.reels > 0 => "The reel is up in the booth",
+            _ => "It takes a film reel up to the booth",
+        };
+        remark("film hoist", hoist, TRAY, 0.4, REACH);
         let other = "Not in use tonight. The steps on the left are";
         remark("cord", other, cord::CORD, 0.45, REACH);
         if self.reels == 0 {

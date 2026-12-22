@@ -430,7 +430,8 @@ fn furnish(
                 verb: "Put on",
                 year: Year::Film,
                 accepts: vec![state::REEL],
-                wrong: "It takes a film reel up to the booth",
+                // The room says it, as things stand.
+                wrong: "",
                 rest: Pose3::new(visits::TRAY, Quat::IDENTITY),
                 focus: visits::TRAY,
                 radius: 0.4,

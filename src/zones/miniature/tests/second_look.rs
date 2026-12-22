@@ -156,14 +156,13 @@ fn the_sheet_answers() {
     assert_eq!(remark(&rig, on), "");
 }
 
-/// The cinema on the table calls while the wheel that looks like its reel is held, all but dark at
-/// times, and never so fast that it flickers.
+/// The tiny reel glows while the wheel that looks like it is held, and never so fast that it flickers.
 #[test]
-fn the_cinema_calls_without_flickering() {
+fn the_reel_glows_without_flickering() {
     let levels = |speed: f32| (0..240).map(move |k| reel::beckons(speed, k as f32 / 60.0));
-    assert!(levels(0.0).all(|level| level == 1.0));
-    assert!(levels(1.2).any(|level| level < 0.15));
-    assert!(levels(1.2).any(|level| level > 0.95));
+    assert!(levels(0.0).all(|level| level == 0.0));
+    assert!(levels(1.2).any(|level| level < 0.1));
+    assert!(levels(1.2).any(|level| level > 2.0));
     let all: Vec<f32> = levels(1.2).collect();
-    assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.04));
+    assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.1));
 }
