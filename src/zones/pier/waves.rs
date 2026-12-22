@@ -3,7 +3,7 @@
 
 use relic::prelude::*;
 
-use super::plan::{DRAPE, EDGE, FLOOR, HALL, PIECE, REST, ROWS, ease};
+use super::plan::{CLOTH, DRAPE, EDGE, FLOOR, HALL, PIECE, REST, ROWS, ease};
 use super::shell::{Set, Skins};
 use super::state::Pier;
 use crate::interact::kit::Parts;
@@ -39,14 +39,14 @@ fn point(u: f32, s: f32) -> Vec3 {
 /// The painted face of one piece.
 fn face() -> MeshData {
     let mut parts = Parts::new();
-    parts.sheet(26, 8, |u, s| (point(u, s), [u * 1.7, -s * 1.75]));
+    parts.sheet(32, 9, |u, s| (point(u, s), [u * 1.7, -s * 1.75]));
     parts.mesh()
 }
 
 /// The lip, painted white, a finger thick, and the bare back.
 fn back() -> MeshData {
     let mut parts = Parts::new();
-    parts.sheet(26, 5, |u, s| {
+    parts.sheet(32, 5, |u, s| {
         let at = point(1.0 - u, s) - v(0.0, 0.006, 0.018);
         (at, [u * PIECE, at.y])
     });
@@ -202,13 +202,22 @@ pub fn drapes(set: &mut Set<'_>) {
         }
         let iron = set.skins.iron;
         set.trim(rail, iron, "drape-rail");
-        let (inner, outer) = (side * (DRAPE + 0.1), side * HALL);
-        set.colliders.push(Collider::aabb(
-            v(inner, FLOOR, -14.0),
-            v(outer, REST + 0.1, EDGE),
-        ));
+        // The heap is stepped as it rises, and a wall where it goes up steeply.
+        for (from, to, top) in [
+            (DRAPE + 0.1, HALL - 1.25, REST + 0.1),
+            (HALL - 1.25, HALL - 0.75, 0.0),
+            (HALL - 0.75, HALL, 14.0),
+        ] {
+            set.colliders.push(Collider::aabb(
+                v(side * from, FLOOR, CLOTH),
+                v(side * to, top, EDGE),
+            ));
+        }
     }
 }
+
+/// Higher than anybody gets with a jump and a step.
+pub const CLIMBS: f32 = 1.3;
 
 /// What is left of the waves today: a few on their faces, a few still up, none of them in a row.
 /// Returns what is solid about them.
@@ -235,9 +244,24 @@ pub fn wrecks(set: &mut Set<'_>) -> Vec<Collider> {
         let at = Mat4::from_rotation_translation(turn, v(x, FLOOR + y, z));
         painted.add(&mesh, at);
         bare.add(&bones, at);
+        // The box round it as it leans. What still stands is too high to get onto.
+        let leans = Quat::from_rotation_x(lean);
+        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for vertex in mesh.vertices.iter().chain(&bones.vertices) {
+            let p = leans * Vec3::from(vertex.pos) + Vec3::Y * y;
+            (low, high) = (low.min(p), high.max(p));
+        }
+        low.y = 0.0;
+        high.y = if y == 0.0 {
+            high.y.max(CLIMBS)
+        } else {
+            // One on its back is a low heap: only its sledge sticks up out of it.
+            high.y.min(0.45)
+        };
+        let middle = Quat::from_rotation_y(yaw) * ((low + high) * 0.5);
         solid.push(Collider::cuboid_yaw(
-            v(x, FLOOR + 0.5, z),
-            v(1.35, 1.0, 0.8),
+            v(x, FLOOR, z) + middle,
+            high - low,
             yaw,
         ));
     }

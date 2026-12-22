@@ -15,6 +15,8 @@ pub const EAVES: f32 = 8.6;
 pub const RIDGE: f32 = 11.6;
 /// The floor of the tank.
 pub const FLOOR: f32 = -1.3;
+/// Where the floors that move lie when there is no use for them: under that of the tank.
+pub const SUNK: f32 = FLOOR - 0.04;
 /// The painted sky.
 pub const CLOTH: f32 = -14.0;
 /// Where the painted sea ends and the painted sky begins.

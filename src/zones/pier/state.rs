@@ -10,9 +10,9 @@ use relic::prelude::*;
 use super::ferry::{self, Ferry, Passenger};
 use super::plan::{
     BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, LANTERN, MOON, POT, REEL, REST,
-    ROWS, SEAM, SHEET, TOWER, WIND, ease, landing,
+    ROWS, SEAM, SHEET, SUNK, TOWER, WIND, ease, landing,
 };
-use super::side::{Fish, Hat, Thunder, Wind};
+use super::side::{Fish, Hat, Reel, Thunder, Wind};
 use super::tide::{Pull, Tide, WADES, height};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
 use crate::interact::runtime::{Place, ToyState};
@@ -52,6 +52,10 @@ pub const FLIGHT: f32 = 1.7;
 pub const LANE: f32 = 1.15;
 /// Where what is not there is kept.
 const NOWHERE: f32 = -60.0;
+/// Where the boat and the boards are while they are not there: well under the tank.
+const STOWED: Vec3 = Vec3::new(0.0, SUNK - 1.0, 0.0);
+/// How fast a floor that is no longer there sets down whoever stands on it, in metres a second.
+const LOWERS: f32 = 3.5;
 
 /// What the sea is made of.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -130,17 +134,10 @@ pub struct Pier {
     mark: usize,
     /// How far the crank of the wind machine has been turned, in quarters.
     cranked: f32,
+    /// The floors that move: the boat, the boards and the one to wade on.
+    floors: [Vec3; 3],
     /// By item: where it has been lying, and for how long.
     perched: [(Vec3, f32); 6],
-}
-
-/// The reel, in the room behind the sky.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Reel {
-    /// Standing in front of the slide.
-    Lying,
-    /// Off down the slide, for so many seconds, ahead of whoever came for it.
-    Rolling(f32),
 }
 
 /// The bridge, less a step.
@@ -188,6 +185,7 @@ impl Default for Pier {
             lying: 0.0,
             mark: 0,
             cranked: 0.0,
+            floors: [STOWED, STOWED, Vec3::Y * SUNK],
             perched: [(Vec3::ZERO, 0.0); 6],
         }
     }

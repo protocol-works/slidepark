@@ -278,7 +278,7 @@ const WRECKED: Vec3 = Vec3::new(5.7, FLOOR + 0.42, 6.2);
 
 /// What is solid about it.
 pub fn wreck() -> Collider {
-    Collider::cuboid_yaw(WRECKED - Vec3::Y * 0.1, v(1.5, 0.6, 2.5), 0.9)
+    Collider::cuboid_yaw(WRECKED - Vec3::Y * 0.2, v(1.5, 0.44, 2.5), 0.9)
 }
 
 /// Red paint, left between two waves, still dripping.

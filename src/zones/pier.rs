@@ -42,7 +42,7 @@ use crate::zones::guests::{Dress, Figure, Hat};
 use cast::Cast;
 use plan::{
     BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, DOOR, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN, MOON,
-    MOON_RADIUS, RENT, REST, ROWS, SEAM, SHEET, WIND, landing,
+    MOON_RADIUS, RENT, REST, ROWS, SEAM, SHEET, SUNK, WIND, landing,
 };
 use shell::{LIP, MOUTH, Set, Skins};
 use state::Pier;
@@ -142,6 +142,9 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
             .collect();
         let probes = (scene.irradiance_volume.as_ref()).map_or(1.0, |volume| volume.intensity);
         let gameplay = furnish(scene, &stuff, paper, &guests, &fallen, &pier);
+        let filmed = (gameplay.items.iter().skip(state::PAPER_MOON))
+            .flat_map(|item| item.parts.iter().copied())
+            .collect();
         show.replace(Some(Cast {
             sky: heavens.clone(),
             waves: waves.clone(),
@@ -151,6 +154,8 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
             guests,
             baked,
             probes,
+            today: kit::find_all(scene, |name| name.starts_with("today-")),
+            filmed,
             lit: None,
         }));
         gameplay
@@ -319,10 +324,11 @@ fn furnish(
     barriers.push(props::wreck());
     barriers.extend(fallen.iter().cloned());
 
-    // Each floor has the middle of its top at the origin.
+    // The floors that move are built under that of the tank, where they are in nobody's way, each with
+    // the middle of its top at `SUNK`.
     let floor = |x: f32, z: f32, half: Vec2, thick: f32| {
         Collider::cuboid(
-            Vec3::new(x, thick * -0.5, z),
+            Vec3::new(x, SUNK - thick * 0.5, z),
             Vec3::new(2.0 * half.x, thick, 2.0 * half.y),
         )
     };
@@ -382,8 +388,8 @@ fn furnish(
             },
             Deck {
                 solids: vec![Collider::aabb(
-                    Vec3::new(-HALL, -0.4, CLOTH),
-                    Vec3::new(HALL, 0.0, EDGE),
+                    Vec3::new(-HALL, SUNK - 0.4, CLOTH),
+                    Vec3::new(HALL, SUNK, EDGE),
                 )],
             },
             // The seam in the sky: a wall that goes away, which nothing can be thrown through.

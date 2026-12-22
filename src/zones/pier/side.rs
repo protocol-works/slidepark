@@ -198,6 +198,15 @@ fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32) {
     (at.with_y(y), (-way.x).atan2(-way.z))
 }
 
+/// The reel, in the room behind the sky.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reel {
+    /// Standing in front of the slide.
+    Lying,
+    /// Off down the slide, for so many seconds, ahead of whoever came for it.
+    Rolling(f32),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,7 +3,7 @@
 use relic::prelude::*;
 
 use super::*;
-use crate::zones::pier::plan::BRIDGE;
+use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE};
 
 impl Machine for Pier {
     fn reset(&mut self) {
@@ -60,20 +60,50 @@ impl Machine for Pier {
         acts.flag(OPEN, through);
         acts.way = Some(through);
         acts.tides[0] = self.tide.level - REST;
-        let deck = self.ferry.deck(self.tide.level);
-        acts.decks[0] = if film && self.ferry.afloat() {
-            deck
-        } else {
-            Vec3::Y * NOWHERE
-        };
+        let deck = (film && self.ferry.afloat()).then(|| self.ferry.deck(self.tide.level));
+        let near = |half: Vec2| half + Vec2::splat(0.35);
+        self.floors[0] = floor(dt, self.floors[0], deck, |at| {
+            facts.feet.is_some_and(|feet| over(feet, at, near(BOAT)))
+        });
         // The boards are one floor, which is there once they all are.
         let boards = film && self.boards.iter().all(|up| *up > 0.9);
-        acts.decks[1] = Vec3::Y * if boards { self.board(0).y } else { NOWHERE };
+        let boards = boards.then(|| Vec3::Y * self.board(0).y);
+        self.floors[1] = floor(dt, self.floors[1], boards, |at| {
+            let on = |board: &Vec2| at + Vec3::new(board.x, 0.0, board.y);
+            (facts.feet).is_some_and(|feet| BOARDS.iter().any(|b| over(feet, on(b), near(BOARD))))
+        });
         // Whoever falls in wades, wherever it is, until the sea has set them down. This floor is
         // never put away: it would take them along. It lies under that of the tank instead.
-        let under = FLOOR - 0.03;
-        let wade = (self.tide.level - WADES).max(under);
-        acts.decks[2] = Vec3::Y * if film { wade } else { under };
+        let wade = Vec3::Y * (self.tide.level - WADES).max(SUNK);
+        self.floors[2] = match floor(dt, self.floors[2], film.then_some(wade), |at| {
+            facts
+                .feet
+                .is_some_and(|feet| (feet.y - at.y).abs() < 0.3 && feet.z < EDGE)
+        }) {
+            // This one is never further down: everybody in the tank stands over it.
+            at if at.y < SUNK => Vec3::Y * SUNK,
+            at => at,
+        };
+        for (deck, at) in acts.decks.iter_mut().zip(self.floors) {
+            *deck = at - Vec3::Y * SUNK;
+        }
+    }
+}
+
+/// Whether somebody at `feet` stands on a floor of `half` its size with its middle at `at`.
+fn over(feet: Vec3, at: Vec3, half: Vec2) -> bool {
+    let off = feet - at;
+    off.x.abs() < half.x && off.z.abs() < half.y && off.y.abs() < 0.3
+}
+
+/// Where a floor that was at `was` is next: at `to`, or away if there is none. A floor takes along
+/// whoever stands on it, so it does not go from under them all at once: it sets them down in the
+/// tank.
+fn floor(dt: f32, was: Vec3, to: Option<Vec3>, borne: impl Fn(Vec3) -> bool) -> Vec3 {
+    match to {
+        Some(to) => to,
+        None if borne(was) => was.with_y((was.y - LOWERS * dt).max(SUNK)),
+        None => STOWED,
     }
 }
 

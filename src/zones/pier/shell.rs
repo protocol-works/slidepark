@@ -168,6 +168,11 @@ fn front(set: &mut Set<'_>, thick: f32) {
     set.put(wall, skins.boards, "wall");
     set.colliders
         .push(Collider::aabb(v(-HALL, EAVES, z0), v(HALL, 14.0, z1)));
+    // One comes out of the slide, and does not climb back into it.
+    set.colliders.push(Collider::aabb(
+        v(left, FLOOR, z0 + 0.05),
+        v(right, LIP.y + HOLE, z0 + 0.15),
+    ));
     collar(set, LIP, 1.0);
 }
 
@@ -287,7 +292,7 @@ fn floors(set: &mut Set<'_>) {
     set.put(deck, skins.boards.with_uv_scale(0.5, 0.5), "platform");
     set.colliders.push(Collider::aabb(
         v(-HALL, FLOOR - 0.5, EDGE),
-        v(HALL, 0.0, FRONT + 1.0),
+        v(HALL, 0.0, FRONT),
     ));
     let mut tank = Parts::new();
     tank.cuboid(

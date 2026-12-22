@@ -5,9 +5,9 @@ use relic::prelude::*;
 use super::plan::{BOARDS, BOAT, HALL, LAMP, MOON, MOORING, REEL, SEAM, ease};
 use super::props::{GLITTER, Props};
 use super::rig::KEY;
-use super::side::Hat;
+use super::side::{Hat, Reel};
 use super::sky::Heavens;
-use super::state::{Pier, Reel, Sea, Sky};
+use super::state::{Pier, Sea, Sky};
 use super::water;
 use super::waves::Waves;
 use crate::interact::film::Year;
@@ -26,6 +26,9 @@ pub struct Cast {
     pub baked: Vec<(NodeId, f32)>,
     /// How bright the probes are today.
     pub probes: f32,
+    /// What there is only today and what only in 1936: for a picture taken before anybody plays.
+    pub today: Vec<NodeId>,
+    pub filmed: Vec<NodeId>,
     /// The year the light was last set for.
     pub lit: Option<Year>,
 }
@@ -89,6 +92,13 @@ impl Cast {
     /// Puts everything where `pier` has it. `moon` is where the moon in somebody's hands is.
     pub fn draw(&mut self, scene: &mut Scene, pier: &Pier) {
         let film = pier.year == Year::Film;
+        if self.lit.is_none() && !film {
+            for (nodes, there) in [(&self.today, true), (&self.filmed, false)] {
+                for node in nodes {
+                    scene.set_visible(*node, there);
+                }
+            }
+        }
         if self.lit != Some(pier.year) {
             self.lit = Some(pier.year);
             self.relight(scene, film);
@@ -306,7 +316,7 @@ impl Cast {
                     * match (pier.sea, pier.sky) {
                         (Sea::Painted, _) => 0.0,
                         (_, Sky::Struck(..)) => 0.3,
-                        _ => 2.2,
+                        _ => 1.6,
                     };
             }
         }

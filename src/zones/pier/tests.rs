@@ -10,6 +10,8 @@ use crate::player::collision_world;
 use plan::HIGH;
 use state::{BEACH_BALL, LIFEBUOY, PAPER_MOON};
 
+mod underfoot;
+
 /// The room as the game has it, without its light. The player stands where a test puts them.
 struct Room {
     game: Gameplay,
@@ -300,5 +302,58 @@ fn whoever_comes_back_can_go_on() {
         let way = (SEAM - room.now.items[PAPER_MOON].pose.position).normalize();
         room.let_go(PAPER_MOON, way * 8.0);
         room.until("the sky", 8.0, Pier::through);
+    }
+}
+
+#[test]
+fn a_guest_points_when_nothing_happens_for_a_minute() {
+    let mut room = Room::new(60.0);
+    room.film(true);
+    let palm = |room: &Room| room.pier.borrow().guests[0].posture().palm;
+    room.run(50.0);
+    let idle = palm(&room);
+    room.run(20.0);
+    let pointing = palm(&room);
+    assert!(
+        pointing.y > idle.y + 0.15 || pointing.distance(idle) > 0.3,
+        "{idle} to {pointing}"
+    );
+    room.run(60.0);
+    assert!(
+        palm(&room).distance(pointing) > 0.1,
+        "it does not act it out"
+    );
+}
+
+#[test]
+fn taking_the_goggles_off_afloat_sets_one_down() {
+    let mut room = Room::new(60.0);
+    room.fetch_the_moon();
+    for (what, high) in [("low", 0), ("high", 3)] {
+        room.film(true);
+        for index in 0..=high {
+            room.feet = landing(index);
+            room.run(4.0);
+        }
+        // In the boat, on the boards and in the water.
+        let boards = room.pier.borrow().board(1);
+        let level = room.pier.borrow().tide.level;
+        let water = Vec3::new(-5.0, level - tide::WADES, 3.0);
+        for from in [room.deck(), boards, water] {
+            room.film(true);
+            room.run(0.5);
+            room.feet = from;
+            room.tick();
+            room.film(false);
+            let mut last = room.feet;
+            for _ in 0..180 {
+                room.tick();
+                let by = last.distance(room.feet);
+                assert!(by < 0.1, "{what}: carried {by:.2} m at once from {last}");
+                last = room.feet;
+            }
+            assert!(last.y > FLOOR - 0.1, "{what}: {from} ended at {last}");
+            room.feet = landing(high);
+        }
     }
 }
