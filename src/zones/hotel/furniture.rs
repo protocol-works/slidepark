@@ -1,8 +1,12 @@
 //! Furniture, everything standing on its own floor at the origin with its front towards `+Z`.
 
+mod china;
+
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
+
+pub use china::{POT, cup, teapot};
 
 use super::kit::{Place, Skin, hash};
 use super::slab::Slab;
@@ -61,6 +65,22 @@ pub fn round_table(place: &mut Place<'_>, radius: f32, high: f32) {
             let y = high - (high - 0.1) * over;
             (v(a.cos() * r, y, a.sin() * r), [a * radius, w])
         });
+        // A second cloth over it, with points, and a cord along its edge.
+        let hem = |a: f32| 0.17 + 0.05 * (a * 8.0).sin().abs();
+        let skirt = |a: f32, w: f32| {
+            let r = radius * w.min(0.5) * 2.0 + 0.012 + 0.03 * (w - 0.5).max(0.0) * 2.0;
+            let r = r + 0.012 * (a * 16.0).sin() * (w - 0.5).max(0.0) * 2.0;
+            let y = high + 0.004 - hem(a) * ((w - 0.5).max(0.0) * 2.0);
+            v(a.cos() * r, y, a.sin() * r)
+        };
+        p.sheet(96, 10, |u, w| {
+            let a = -u * TAU;
+            (skirt(a, w.max(0.02)), [a * radius, w])
+        });
+        let edge: Vec<Vec3> = (0..=96_u8)
+            .map(|k| skirt(f32::from(k) / 96.0 * TAU, 1.0))
+            .collect();
+        p.bent(&edge, 0.005, 5);
     });
     place.of(Skin::Wood, |p| {
         p.turned(
@@ -374,79 +394,6 @@ pub fn lamp_of(place: &mut Place<'_>, skin: Skin, at: Vec3, high: f32) {
     });
 }
 
-/// A cup on its saucer.
-pub fn cup(p: &mut Parts, at: Vec3) {
-    p.turned(
-        &[
-            (0.001, 0.004),
-            (0.05, 0.004),
-            (0.072, 0.014),
-            (0.07, 0.018),
-            (0.03, 0.01),
-            (0.001, 0.01),
-        ],
-        20,
-        at,
-        FLAT,
-    )
-    .turned(
-        &[
-            (0.02, 0.012),
-            (0.024, 0.02),
-            (0.038, 0.04),
-            (0.043, 0.068),
-            (0.040, 0.068),
-            (0.034, 0.04),
-            (0.001, 0.026),
-        ],
-        20,
-        at,
-        FLAT,
-    )
-    .ring(at + v(0.048, 0.045, 0.0), Vec3::Z, 0.016, 0.004);
-}
-
-/// A teapot.
-pub fn teapot(p: &mut Parts, at: Vec3) {
-    p.turned(
-        &[
-            (0.045, 0.0),
-            (0.05, 0.008),
-            (0.085, 0.04),
-            (0.092, 0.075),
-            (0.075, 0.115),
-            (0.04, 0.13),
-            (0.045, 0.134),
-            (0.02, 0.15),
-            (0.008, 0.156),
-            (0.014, 0.17),
-            (0.001, 0.18),
-        ],
-        26,
-        at,
-        FLAT,
-    )
-    .bent(
-        &[
-            at + v(-0.075, 0.05, 0.0),
-            at + v(-0.125, 0.07, 0.0),
-            at + v(-0.15, 0.125, 0.0),
-        ],
-        0.014,
-        10,
-    )
-    .bent(
-        &[
-            at + v(0.08, 0.10, 0.0),
-            at + v(0.14, 0.11, 0.0),
-            at + v(0.14, 0.05, 0.0),
-            at + v(0.085, 0.04, 0.0),
-        ],
-        0.008,
-        8,
-    );
-}
-
 /// A bottle.
 pub fn bottle(p: &mut Parts, at: Vec3, high: f32) {
     p.turned(
@@ -536,7 +483,7 @@ pub fn parlour_palm(place: &mut Place<'_>, high: f32, salt: u32) {
         p.rod(Vec3::Y * 0.25, Vec3::Y * (high * 0.45), 0.02, 8);
     });
     place.of(Skin::Frond, |p| {
-        super::palm::crown(p, Vec3::Y * (high * 0.45), 9, high * 0.55, salt, Vec3::ZERO);
+        super::palm::crown(p, Vec3::Y * (high * 0.45), 9, high * 0.55, salt);
     });
 }
 

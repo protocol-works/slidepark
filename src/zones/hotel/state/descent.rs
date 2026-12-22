@@ -3,10 +3,14 @@
 use relic::prelude::*;
 
 use super::super::fall::{End, Hit, smooth, turned};
-use super::super::plan::{ADRIFT, GALLERY, PERCH};
-use super::{BEAT, Hotel, PIANO, Piano, SLIPS, SMALL, STEP_PIANO, lone_key};
+use super::super::plan::{ADRIFT, GALLERY, HOIST, PERCH, SAFE_TOP, TROLLEY};
+use super::{BAR, Hotel, PIANO, Piano, SLIPS, SMALL, STEP_PIANO, TUNES, WALTZ, lone_key};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
+
+/// How far colour nearby pulls it down, and how often the rope says so, in metres and seconds.
+const SAGS: f32 = 0.36;
+const CREAK: f32 = 1.7;
 
 impl Hotel {
     /// The piano.
@@ -19,24 +23,29 @@ impl Hotel {
         self.comes += (to - self.comes).clamp(-dt / 4.2, dt / 4.2);
         let near = smooth(self.comes);
         let place = ADRIFT.lerp(PERCH, near);
-        // Colour near it gives it a little of its weight: it sags, and it groans.
+        // Colour near it gives it a little of its weight: it sags until the rope that hung about it is
+        // tight, and that creaks.
         let warm = (0..SMALL).fold(0.0_f32, |most, index| {
             let at = facts.items.get(index).map(|item| item.pose.position);
             let warm = at.filter(|_| facts.coloured(index)).map_or(0.0, |at| {
-                1.0 - ((at.distance(place) - 1.0) / 1.6).clamp(0.0, 1.0)
+                1.0 - ((at.distance(place) - 1.9) / 0.9).clamp(0.0, 1.0)
             });
             most.max(warm)
         });
         let was = self.sinks;
-        self.sinks += (warm - self.sinks) * (1.0 - (-3.0 * dt).exp());
-        if film && was < 0.5 && self.sinks >= 0.5 && self.piano == Piano::Hangs {
+        self.sinks += (warm - self.sinks) * (1.0 - (-3.5 * dt).exp());
+        let hangs = film && self.piano == Piano::Hangs;
+        if hangs && was < 0.5 && self.sinks >= 0.5 {
             acts.cue("hotel-piano-groan", place, 0.7);
+        }
+        if hangs && self.sinks > 0.5 && (self.time / CREAK).fract() < dt / CREAK {
+            acts.cue("hotel-rope-creak", place + Vec3::Y, 0.6);
         }
         let key = lone_key(self.time);
         if film && self.piano == Piano::Hangs && key > 0.5 && lone_key(self.time - dt) <= 0.5 {
             acts.cue("hotel-piano-note", place, 0.6);
         }
-        let bob = (self.time * 0.8).sin() * 0.035;
+        let bob = (self.time * 0.8).sin() * 0.035 * (1.0 - self.sinks);
         let sway = Vec3::new(
             (self.time * 0.31).sin() * 3.0,
             (self.time * 0.23 + 1.0).sin() * 4.0,
@@ -45,20 +54,12 @@ impl Hotel {
         // From below one would see nothing but its underside: out there it shows its keys.
         let shows = Vec3::new(-7.0, 20.0, 27.0) * (1.0 - near);
         let hover = Pose3::new(
-            place + Vec3::Y * (bob - 0.09 * key - 0.22 * self.sinks),
-            turned(sway * (1.0 - self.sinks * 0.6) + shows),
+            place + Vec3::Y * (bob - 0.09 * key - SAGS * self.sinks),
+            // Under the rope it comes to hang straight.
+            turned(sway * (1.0 - self.sinks * 0.8) + shows),
         );
-        if facts.used.is_some_and(|toy| toy < 3) {
-            self.pulled = Some(0.0);
-        }
         self.pulled = self.pulled.map(|t| t + dt);
-        let roped = match self.piano {
-            Piano::Rests { t, end } => t > Self::rests(end) - 1.1,
-            Piano::Returns { .. } | Piano::Roped { .. } => true,
-            _ => false,
-        };
-        let runs = if roped { dt / 1.0 } else { -dt / 0.5 };
-        self.rope = (self.rope + runs).clamp(0.0, 1.0);
+        self.reel(dt, near);
         match self.piano {
             Piano::Hangs => {
                 let k = 1.0 - (-7.0 * dt).exp();
@@ -67,49 +68,35 @@ impl Hotel {
                     self.piano_at.rotation.slerp(hover.rotation, k),
                 );
                 if film && own {
-                    self.piano = Piano::Beat(0.0);
-                    acts.cue("hotel-piano-colour", place, 1.0);
+                    // That very instant.
+                    self.drop(acts);
                 }
             }
-            Piano::Beat(t) => {
-                // One corner goes first.
-                let k = (t / BEAT).clamp(0.0, 1.0);
-                let lurch = 0.16 * smooth(k * 2.4) + 0.05 * (k * 30.0).sin() * k;
-                let to = Pose3::new(PERCH - Vec3::Y * lurch, turned(Vec3::ZERO));
-                self.piano_at = Pose3::new(
-                    self.piano_at
-                        .position
-                        .lerp(to.position, (dt * 9.0).min(1.0)),
-                    self.piano_at
-                        .rotation
-                        .slerp(to.rotation, (dt * 9.0).min(1.0)),
-                );
-                self.piano = if t >= BEAT {
-                    acts.cue("hotel-piano-falls", PERCH, 1.0);
-                    let end = self.way();
-                    self.pulled = None;
-                    Piano::Falls { t: 0.0, end }
-                } else {
-                    Piano::Beat(t + dt)
-                };
-            }
-            Piano::Falls { t, end } => self.tumble(dt, t, end, acts),
+            Piano::Falls { t, end, from } => self.tumble(dt, t, (end, from), acts),
             Piano::Rests { t, end } => {
                 let there = self.path(end).at(f32::MAX);
                 let mut pose = Pose3::new(there.at, there.turn);
-                if end == End::Band && t > 0.9 && t < 5.2 {
-                    // Two bars of a waltz, on its feet: one, two, three.
-                    let beat = (t - 0.9) / 0.62;
+                if let Some(t) = self.waltz() {
+                    // One, two, three, on its feet.
+                    let beat = t / BAR;
                     let bounce = (beat.fract() * std::f32::consts::PI).sin();
                     let first = (beat as u32).is_multiple_of(3);
                     pose.position.y += bounce * if first { 0.055 } else { 0.022 };
-                    let was = ((t - dt - 0.9) / 0.62).floor();
-                    if beat.floor() > was {
+                    let lilt = 2.0 * (beat / 3.0 * std::f32::consts::PI).sin();
+                    pose.rotation *= turned(Vec3::new(lilt, 0.0, 0.0));
+                    if beat.floor() > ((t - dt) / BAR).floor() {
                         acts.cue("hotel-waltz", pose.position, 0.8);
                     }
+                    self.waltzed = true;
                 }
                 self.piano_at = pose;
-                self.piano = if t > Self::rests(end) {
+                self.piano = if end == End::Band && self.wish[super::STAGE] {
+                    // The stage opens under it.
+                    acts.cue("hotel-stage-opens", pose.position, 1.0);
+                    self.pulled = None;
+                    let (t, end) = (0.0, End::Safe);
+                    Piano::Falls { t, end, from: pose }
+                } else if t > Self::rests(end) {
                     acts.cue("hotel-piano-sigh", pose.position, 0.6);
                     acts.cue("hotel-hoist", pose.position, 0.9);
                     Piano::Returns { t: 0.0, from: pose }
@@ -138,15 +125,16 @@ impl Hotel {
                     // Somebody took its colour, and with it goes its weight.
                     Piano::Hangs
                 } else if film && self.pulled.is_some_and(|since| since > SLIPS) {
-                    acts.cue("hotel-piano-groan", PERCH, 1.0);
-                    Piano::Beat(0.0)
+                    acts.cue("hotel-rope-snaps", PERCH + Vec3::Y, 1.0);
+                    self.drop(acts);
+                    self.piano
                 } else {
                     Piano::Roped { t: t + dt }
                 };
             }
             Piano::Landed => {
                 let there = self.path(End::Safe).at(f32::MAX);
-                self.piano_at = Pose3::new(there.at, there.turn);
+                self.piano_at = Pose3::new(there.at - Vec3::Y * self.sunk.x, there.turn);
                 acts.drives.push((PIANO, Drive::To(self.piano_at)));
             }
         }
@@ -157,8 +145,45 @@ impl Hotel {
         match end {
             End::Bed => 3.0,
             End::Cloud => 3.6,
-            _ => 6.4,
+            _ => TUNES + WALTZ + 1.6,
         }
+    }
+
+    /// Lets it go from where it is.
+    fn drop(&mut self, acts: &mut Acts) {
+        acts.cue("hotel-piano-falls", self.piano_at.position, 1.0);
+        self.pulled = None;
+        let end = match self.way() {
+            // Nobody has ever fallen on an open stage: it only opens under a piano.
+            End::Safe => End::Band,
+            end => end,
+        };
+        let from = self.piano_at;
+        self.piano = Piano::Falls { t: 0.0, end, from };
+    }
+
+    /// The rope and the hoist it comes from: whether it is down at the piano, and how tight.
+    fn reel(&mut self, dt: f32, near: f32) {
+        let last = self.path(End::Safe);
+        let caught = last.when(Hit::Caught).unwrap_or_default();
+        let torn = last.when(Hit::Torn).unwrap_or_default();
+        let (down, tight, over) = match self.piano {
+            Piano::Hangs => (true, self.sinks, near),
+            Piano::Rests { t, end } => {
+                (t > Self::rests(end) - 1.1, 0.7, f32::from(end != End::Band))
+            }
+            Piano::Returns { .. } | Piano::Roped { .. } => (true, 1.0, 1.0),
+            Piano::Falls { t, end, .. } => {
+                let has = end == End::Safe && t > caught - 0.7 && t < torn;
+                (has, 1.0, f32::from(end != End::Safe))
+            }
+            Piano::Landed => (false, 0.0, 0.0),
+        };
+        let runs = if down { dt / 0.7 } else { -dt / 0.45 };
+        self.rope = (self.rope + runs).clamp(0.0, 1.0);
+        self.slack += (1.0 - tight - self.slack) * (1.0 - (-6.0 * dt).exp());
+        let to = TROLLEY.lerp(HOIST, over);
+        self.hoist += (to - self.hoist).clamp_length_max(dt * 2.2);
     }
 
     /// How it hangs on its rope, `t` seconds after it got there: it swings and turns a little.
@@ -173,28 +198,50 @@ impl Hotel {
         Pose3::new(PERCH + swing, turned(turn * dies))
     }
 
-    pub(super) fn tumble(&mut self, dt: f32, t: f32, end: End, acts: &mut Acts) {
+    fn tumble(&mut self, dt: f32, t: f32, (end, from): (End, Pose3), acts: &mut Acts) {
         let now = t + dt;
         let there = self.path(end).at(now);
-        self.piano_at = Pose3::new(there.at, there.turn);
+        // It leaves from wherever it was, and soon that does not matter any more.
+        let start = self.path(end).at(0.0);
+        let own = smooth(now / 0.7);
+        let mut at = there.at + (from.position - start.at) * (1.0 - own);
+        let turn = (there.turn * start.turn.inverse() * from.rotation).slerp(there.turn, own);
+        if end == End::Safe && at.y < SAFE_TOP + 0.8 {
+            at.y -= self.sunk.x.max(0.0);
+        }
+        self.piano_at = Pose3::new(at, turn);
         self.draught(dt, there.at, there.speed);
         let struck: Vec<_> = self.path(end).hits(t, now).collect();
         for (hit, at) in struck {
             let (name, strength) = match hit {
+                Hit::Smash => ("hotel-piano-crash", 2.0),
                 Hit::Crash => ("hotel-piano-crash", 1.0),
                 Hit::Knock => ("hotel-piano-knock", 0.6),
                 Hit::Soft => ("hotel-piano-springs", 0.35),
+                Hit::Caught => ("hotel-rope-catches", 0.0),
+                Hit::Torn => ("hotel-rope-snaps", 0.0),
                 Hit::No => continue,
             };
-            self.strike(at.at + at.lean * 0.5, at.lean, strength, true);
             acts.cue(name, at.at, 1.0);
+            if strength > 0.0 {
+                self.strike(at.at + at.lean * 0.5, at.lean, strength, true);
+            } else {
+                // Whatever was loose in it comes out.
+                self.strike(at.at, Vec3::Y, 0.7, true);
+            }
             if end == End::Safe && at.at.y < 4.0 {
+                // Down with it into the mattresses, which have springs.
+                self.sunk.y += 1.4 * strength;
+                acts.cue("hotel-piano-springs", at.at - Vec3::Y * 2.0, 0.8);
+            }
+            if hit == Hit::Smash {
                 acts.step(STEP_PIANO);
                 self.sprung = true;
+                self.burst.flood(at.at);
             }
         }
         self.piano = if now < self.path(end).seconds() {
-            Piano::Falls { t: now, end }
+            Piano::Falls { t: now, end, from }
         } else if end == End::Safe {
             Piano::Landed
         } else {
@@ -202,7 +249,7 @@ impl Hotel {
             acts.toast = Some(match end {
                 End::Bed => "Door 1 is a bed, and it was taken",
                 End::Cloud => "Door 2 leads out. The harp was in tune until now",
-                _ => "Door 3 is a stage. It plays a waltz",
+                _ => "A waltz! The conductor comes down from his door",
             });
             Piano::Rests { t: 0.0, end }
         };

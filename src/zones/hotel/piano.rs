@@ -6,7 +6,8 @@ use std::f32::consts::PI;
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::plan::{HOIST, PERCH};
+use super::plan::PERCH;
+use super::rope::slung;
 use super::slab::Slab;
 use super::state::{Hotel, Piano, lone_key};
 use crate::interact::film::Year;
@@ -130,9 +131,8 @@ fn face(mesh: &mut MeshData, corners: [u16; 4]) {
 pub struct Grand {
     pub lid: NodeId,
     pub key: NodeId,
-    /// The sling round it and the rope up to the ceiling.
+    /// The sling round it.
     pub sling: NodeId,
-    pub rope: NodeId,
 }
 
 /// Builds it; `signs` has the maker's name and the music. Returns the item and what moves on it.
@@ -242,9 +242,6 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
         )
         .egg(Vec3::new(0.035, 0.07, 0.035), ring, flat);
     let sling = sling.spawn(scene, hemp, "piano-sling", home);
-    let mut rope = Parts::new();
-    rope.rod(Vec3::ZERO, Vec3::NEG_Y, 0.017, 7);
-    let rope = rope.spawn(scene, hemp, "piano-rope", Pose3::new(HOIST, flat));
 
     let item = Item {
         name: "grand piano",
@@ -255,12 +252,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
         hold: Quat::IDENTITY,
         nature: Nature::PLAIN,
     };
-    let grand = Grand {
-        lid,
-        key,
-        sling,
-        rope,
-    };
+    let grand = Grand { lid, key, sling };
     (item, grand)
 }
 
@@ -484,8 +476,9 @@ impl Grand {
         // What weighs nothing does not stay shut.
         let floats = 0.62 + 0.05 * (hotel.time * 0.9).sin();
         let open = match hotel.piano {
-            Piano::Hangs => floats,
-            Piano::Beat(t) => floats * (1.0 - super::fall::smooth((t - 0.2) / 0.16)),
+            // Any weight at all, and it starts to close.
+            Piano::Hangs => floats * (1.0 - 0.6 * hotel.sinks),
+            Piano::Falls { t, .. } if slung(hotel) => 0.1 + 0.05 * (t * 5.0).sin(),
             Piano::Falls { t, .. } => {
                 // It flaps.
                 let k = (t / 0.8).min(1.0);
@@ -514,25 +507,10 @@ impl Grand {
             Vec3::new(0.0, 0.205, 0.597),
             Quat::from_rotation_x(0.085 * down),
         );
-        let film = hotel.year == Year::Film;
-        let held = film && matches!(hotel.piano, Piano::Returns { .. } | Piano::Roped { .. });
-        scene.set_visible(self.sling, held);
-        scene.set_visible(self.rope, film && hotel.rope > 0.0);
-        // The rope comes down for it, and runs up again when it lets go.
-        let ring = pose.position + Vec3::Y * 1.05;
-        let end = HOIST.lerp(ring, hotel.rope);
-        let way = end - HOIST;
+        scene.set_visible(self.sling, hotel.year == Year::Film && slung(hotel));
         if let Some(mut node) = scene.node_mut_by_id(self.sling) {
             node.set_position(pose.position);
-            node.set_rotation(Quat::IDENTITY);
-        }
-        if let Some(mut node) = scene.node_mut_by_id(self.rope) {
-            node.set_position(HOIST);
-            node.set_rotation(Quat::from_rotation_arc(
-                Vec3::NEG_Y,
-                way.normalize_or(Vec3::NEG_Y),
-            ));
-            node.set_scale(Vec3::new(1.0, way.length().max(0.01), 1.0));
+            node.set_rotation(pose.rotation);
         }
     }
 }

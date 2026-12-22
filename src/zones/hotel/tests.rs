@@ -34,7 +34,7 @@ fn a_fall_never_jumps_and_stays_in_the_house() {
     for end in End::ALL {
         let path = Path::new(end);
         let long = path.seconds();
-        assert!((3.5..13.0).contains(&long), "{end:?} takes {long} s");
+        assert!((3.5..14.0).contains(&long), "{end:?} takes {long} s");
         let mut last = path.at(0.0);
         for k in 1..(long / DT) as u32 {
             let now = path.at(k as f32 * DT);
@@ -61,8 +61,11 @@ fn a_fall_never_jumps_and_stays_in_the_house() {
 #[test]
 fn a_piano_passes_every_wall_through_a_hole() {
     use super::plan::{ARCH_BC, ARCH_FE, DOOR_1, DOOR_2, DOOR_3, FLOORS, HOLE_CF, HOLE_DA, WALLS};
-    for end in End::ALL {
-        let path = Path::new(end);
+    let ways = End::ALL.map(|end| (end, Path::new(end)));
+    for (end, path) in ways
+        .into_iter()
+        .chain([(End::Safe, Path::small(End::Safe))])
+    {
         let mut last = path.at(0.0).at;
         for k in 1..(path.seconds() / DT) as u32 {
             let t = k as f32 * DT;
@@ -111,9 +114,9 @@ fn it_lands_on_its_feet_by_the_down_of_the_room() {
 #[test]
 fn small_things_touch_what_the_piano_lands_on() {
     for end in End::ALL {
-        let path = Path::new(end);
+        let path = Path::small(end);
         for (_, there) in path.hits(0.0, path.seconds()) {
-            let nut = there.small(0.12);
+            let nut = there.small(super::fittings::NUT);
             assert!((nut - there.at).dot(there.lean) > 0.3);
         }
     }
@@ -160,4 +163,34 @@ fn weigh() {
     for (name, (count, tris)) in sums {
         println!("{tris:>8} in {count:>3} {name}");
     }
+}
+
+#[test]
+fn the_last_fall_comes_close_to_the_gallery_but_not_into_anybody() {
+    use super::fall::Hit;
+    use super::plan::{EDGE, GALLERY, RAIL};
+    use crate::player::EYE_HEIGHT;
+    let path = Path::new(End::Safe);
+    let who = Vec3::new(0.6, GALLERY + EYE_HEIGHT, EDGE + 0.62);
+    let mut near = f32::MAX;
+    for k in 0..(path.seconds() / DT) as u32 {
+        let now = path.at(k as f32 * DT);
+        near = near.min(now.at.distance(who));
+        // No corner of it reaches the rail.
+        for x in [-0.75_f32, 0.75] {
+            for (y, z) in [
+                (-0.5_f32, 0.55_f32),
+                (0.42, 0.55),
+                (0.2, 0.78),
+                (0.42, -0.8),
+            ] {
+                let corner = now.at + now.turn * Vec3::new(x, y, z);
+                assert!(corner.z < EDGE - 0.25, "{corner} at {}", k as f32 * DT);
+            }
+        }
+    }
+    assert!((2.0..3.0).contains(&near), "{near} m");
+    assert!(path.at(path.seconds()).at.y < RAIL);
+    let order = [Hit::Crash, Hit::Caught, Hit::Torn, Hit::Smash].map(|hit| path.when(hit));
+    assert!(order.is_sorted() && order[0].is_some(), "{order:?}");
 }

@@ -48,6 +48,7 @@ pub enum Skin {
     Ivy,
     Lamp,
     Glass,
+    Water,
     Paper,
     Red,
     Husk,
@@ -71,6 +72,10 @@ pub enum Kind {
     Prop,
     /// As [`Kind::Prop`], and left out where there is no strength to spare.
     Fine,
+    /// As [`Kind::Prop`], and goes down with the safe when something lands on it: the safe, and the
+    /// mattresses under it, which give.
+    Sinks,
+    Gives,
 }
 
 /// How much of today's light is left for the film.
@@ -128,6 +133,7 @@ impl Skins {
         same(Skin::Husk, stuff.matt(0x5c4024), 1.0);
         let glass = StandardMaterial::glass(0xdfe8ea, 0.22).with_roughness(0.08);
         same(Skin::Glass, glass, 1.0);
+        same(Skin::Water, plain(0xa9bcc0, 0.05, 0.0), 1.0);
         // Two surfaces that have a picture of their own for either year.
         let mut pair = |name: &str, tile: f32, rough: f32| -> BuildResult<_> {
             let new = ctx.material(scene, name, tile)?.with_roughness(rough);
@@ -149,7 +155,7 @@ impl Skins {
             Skin::Lamp,
             (
                 plain(0x8d8069, 0.8, 0.0).with_double_sided(true),
-                shade.with_emissive(4.2),
+                shade.with_emissive(1.15),
             ),
         );
         let mut cut = |dir: &str, file: &str| -> BuildResult<StandardMaterial> {
@@ -214,6 +220,9 @@ impl Skins {
             if let Some((_, film)) = all.get_mut(&skin) {
                 film.color = film.color.map(|c| c * 0.68);
             }
+        }
+        if let Some((_, film)) = all.get_mut(&Skin::Linen) {
+            film.color = film.color.map(|c| c * 0.72);
         }
         Ok(Self(all))
     }
@@ -329,7 +338,12 @@ impl Set {
 
 /// What the mesh of a heap is called.
 pub fn name(kind: Kind, when: When, skin: Skin) -> String {
-    let detail = if kind == Kind::Fine { "flat-" } else { "" };
+    let detail = match kind {
+        Kind::Fine => "flat-",
+        Kind::Sinks => "sinks-",
+        Kind::Gives => "gives-",
+        Kind::Shell | Kind::Prop => "",
+    };
     format!("{detail}hotel-{when:?}-{skin:?}")
 }
 

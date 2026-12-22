@@ -3,6 +3,7 @@
 use relic::prelude::*;
 
 use super::fall::End;
+use super::fittings::windfall;
 use super::plan::{
     self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, LEVERS,
     PERCH, TRUNK, WIDE,
@@ -29,10 +30,12 @@ pub struct Kit {
 
 /// Puts the puzzle together.
 pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
-    let mut things = vec![Thing::today(1.7), Thing::prop(1.5), Thing::prop(1.5)];
-    things.extend([Thing::today(1.7).waiting(); 3]);
-    things.extend([Thing::prop(1.3).waiting(); 3]);
-    things.push(Thing::prop(2.6));
+    // Near things are in colour too, but not from far: what has colour of its own is to be told from
+    // what is only close to some.
+    let mut things = vec![Thing::today(1.3), Thing::prop(0.95), Thing::prop(0.95)];
+    things.extend([Thing::today(1.05).waiting(); 3]);
+    things.extend([Thing::prop(1.0).waiting(); 3]);
+    things.push(Thing::prop(1.9));
     let film = FilmSet {
         things,
         cradles: vec![Cradle {
@@ -112,11 +115,11 @@ fn puzzle() -> PuzzleDef {
                 .plainly("Take a coconut of today into 1936 and give the piano its colour.")
                 .after(before(state::STEP_CLIMB), "Only from up there"),
             StepDef::new("Down is another way in every room, and three doors decide which.")
-                .plainly("1 open, 2 shut, 3 open: then things land on the safe.")
+                .plainly("1 open, 2 shut: then the piano comes down on the stage, which is door 3.")
                 .after(before(state::STEP_DROP), "Let something fall first"),
-            StepDef::new("The safe will not open for a coconut.")
-                .plainly("Give the piano a coconut's colour, with the doors as they are.")
-                .after(before(state::STEP_PATH), "The way has to be clear first")
+            StepDef::new("The conductor stands on door 3. He only leaves it for a waltz.")
+                .plainly("While the piano plays on the stage, pull lever 3.")
+                .after(before(state::STEP_PATH), "The band wants its waltz first")
                 .with_toast("That did it"),
             StepDef::new("The safe is open, and the reel is in it.")
                 .plainly("Go down and take the reel out of the safe.")
@@ -153,9 +156,10 @@ fn solve() -> Vec<Step> {
         Step::Goggles,
         Step::Wait(0.4),
         // The bucket of today, off its hook.
-        Step::WalkTo(floor(1.6, 5.6)),
+        Step::WalkTo(floor(1.2, 2.3)),
         Step::LookAt(HOOK),
-        Step::Wait(0.2),
+        Step::Wait(0.3),
+        Step::Shot("bucket"),
         Step::Interact,
         Step::WalkTo(floor(-1.2, 3.0)),
         Step::Goggles,
@@ -191,9 +195,11 @@ fn solve() -> Vec<Step> {
     steps.extend(up);
     steps.extend([
         Step::WalkTo(Vec3::new(5.2, GALLERY, 5.35)),
-        Step::LookAt(plan::CROWN + Vec3::new(-0.1, 0.1, 0.1)),
-        Step::Wait(0.3),
+        Step::LookAt(plan::CROWN + Vec3::new(-0.35, 0.42, 0.0)),
+        Step::Wait(0.4),
         Step::Shot("crown"),
+        Step::LookAt(windfall(1)),
+        Step::Wait(0.3),
         Step::Interact,
         Step::Wait(0.4),
         Step::WalkTo(at_rail(3.4)),
@@ -202,40 +208,56 @@ fn solve() -> Vec<Step> {
         Step::WalkTo(at_rail(1.9)),
         Step::LookAt(Vec3::new(-0.5, 5.6, FRONT)),
         Step::Shot("gallery"),
-        // The piano has come over to have a look. It leaves by the roof.
+        // The piano has come over to have a look. With colour near it, it hangs in its rope.
         Step::WalkTo(at_rail(-1.2)),
         Step::WalkTo(at_rail(-1.75)),
         Step::LookAt(PERCH),
         Step::Wait(1.8),
         Step::LookAtItem(state::PIANO),
         Step::Shot("piano"),
+        // Door 1 is a bed.
         Step::Film {
-            name: "cloud",
-            frames: 14,
-            every: 0.5,
+            name: "bed",
+            frames: 12,
+            every: 0.45,
         },
         Step::Interact,
-        Step::Wait(0.55),
     ]);
-    steps.extend(follow(End::Cloud));
+    steps.extend(follow(End::Bed));
+    steps.extend([
+        Step::LookAt(Vec3::new(-3.4, 8.8, FRONT)),
+        Step::Wait(0.8),
+        Step::Shot("sleeper"),
+        Step::Wait(3.4),
+        Step::LookAtItem(state::PIANO),
+        Step::Wait(1.6),
+        Step::Shot("rope"),
+        // 1 open, and the rope lets go: it leaves by the roof.
+        Step::WalkTo(at_rail(0.0)),
+        Step::LookAt(LEVERS[0]),
+        Step::Shot("levers"),
+        Step::Interact,
+        Step::Film {
+            name: "cloud",
+            frames: 16,
+            every: 0.5,
+        },
+    ]);
+    steps.extend(slips(End::Cloud));
     steps.extend([
         Step::LookAt(Vec3::new(2.0, 11.6, -5.0)),
         Step::Wait(1.0),
         Step::Shot("harp"),
-        Step::Wait(4.0),
-        Step::LookAt(Vec3::new(-1.0, 8.4, -1.0)),
-        Step::Wait(1.6),
-        Step::Shot("rope"),
         // The coconut is grey now. Today it has its colour back, and goes the same way.
         Step::WalkTo(at_rail(1.9)),
         Step::Goggles,
         Step::Wait(0.6),
         Step::Goggles,
-        Step::Wait(0.8),
+        Step::Wait(6.0),
         Step::LookAt(Vec3::new(0.4, 5.6, FRONT)),
         Step::Film {
             name: "nut",
-            frames: 26,
+            frames: 20,
             every: 0.45,
         },
         Step::Throw,
@@ -245,37 +267,30 @@ fn solve() -> Vec<Step> {
         Step::LookAt(DISH),
         Step::Wait(1.8),
         Step::Shot("dish"),
-        // 2 shut, and the rope lets go: the band has it.
+        // 2 shut: the band has it.
         Step::WalkTo(at_rail(0.75)),
         Step::LookAt(LEVERS[1]),
-        Step::Shot("levers"),
         Step::Film {
             name: "band",
             frames: 26,
             every: 0.5,
         },
         Step::Interact,
-        Step::Wait(0.5),
-        Step::LookAt(Vec3::new(-1.0, 6.4, FRONT)),
-        Step::Wait(2.2),
     ]);
-    steps.extend(follow(End::Band));
+    steps.extend(slips(End::Band));
     steps.extend([
         Step::LookAt(Vec3::new(0.0, 5.7, FRONT)),
-        Step::Wait(2.0),
+        Step::Wait(2.6),
         Step::Shot("waltz"),
-        Step::Wait(8.4),
-        // 3 open.
+        // The conductor is off his door, but for as long as it plays.
+        Step::WalkTo(at_rail(1.24)),
         Step::LookAt(LEVERS[2]),
+        Step::Interact,
         Step::Film {
             name: "fall",
-            frames: 28,
-            every: 0.5,
+            frames: 27,
+            every: 0.36,
         },
-        Step::Interact,
-        Step::Wait(0.5),
-        Step::LookAt(Vec3::new(-1.0, 6.0, FRONT)),
-        Step::Wait(2.2),
     ]);
     steps.extend(follow(End::Safe));
     steps.extend([
@@ -287,7 +302,7 @@ fn solve() -> Vec<Step> {
         Step::Wait(0.6),
         // One more coconut, for the others.
         Step::WalkTo(Vec3::new(5.0, GALLERY, 5.45)),
-        Step::LookAt(plan::CROWN + Vec3::new(-0.3, 0.1, 0.1)),
+        Step::LookAt(windfall(0)),
         Step::Wait(0.3),
         Step::Interact,
         Step::Wait(0.3),
@@ -296,7 +311,8 @@ fn solve() -> Vec<Step> {
     steps.extend(down);
     steps.extend([
         Step::WalkTo(floor(0.0, 0.5)),
-        Step::LookAt(REEL + Vec3::Y * 0.9),
+        Step::WalkTo(floor(-0.75, -2.35)),
+        Step::LookAt(Vec3::new(-0.7, 1.35, -5.9)),
         Step::Wait(0.3),
         Step::Shot("wreck"),
         Step::Goggles,
@@ -328,9 +344,15 @@ fn solve() -> Vec<Step> {
         Step::Shot("porter"),
         // The tea, before and after there is some colour in it.
         Step::WalkTo(floor(4.4, 0.95)),
-        Step::WalkTo(floor(5.15, 1.5)),
+        // Along the wall, where one sees who sits on it.
+        Step::WalkTo(floor(5.3, 2.75)),
         Step::LookAt(sugar),
-        Step::Wait(0.3),
+        Step::Film {
+            name: "blob",
+            frames: 11,
+            every: 0.5,
+        },
+        Step::Wait(3.0),
         Step::Shot("sugar"),
         Step::Interact,
         Step::Wait(2.5),
@@ -369,15 +391,27 @@ fn solve() -> Vec<Step> {
     steps
 }
 
+/// Waits at the levers until the rope lets go, and follows the piano to `end`.
+fn slips(end: End) -> Vec<Step> {
+    let mut steps = Vec::new();
+    for _ in 0..3 {
+        steps.extend([Step::LookAtItem(state::PIANO), Step::Wait(0.4)]);
+    }
+    steps.extend(follow(end));
+    steps
+}
+
 /// Looks after the piano all the way to `end`.
 fn follow(end: End) -> Vec<Step> {
     let path = super::fall::Path::new(end);
     let mut steps = Vec::new();
-    let mut t = 0.35;
+    let mut t = 0.1;
     while t < path.seconds() {
         // Eyes are ahead of it, and heads take their time.
         let at = path.at((t + 0.25).min(path.seconds())).at;
-        let to = at.lerp(Vec3::new(-0.2, 5.4, FRONT), 0.4);
+        // What is near is looked at, and of what is far the whole house is to be seen.
+        let share = 0.35 * ((-at.z - 1.0) / 4.0).clamp(0.0, 1.0);
+        let to = at.lerp(Vec3::new(-0.2, 5.4, FRONT), share);
         steps.push(Step::LookAt(to));
         steps.push(Step::Wait(0.2));
         t += 0.45;

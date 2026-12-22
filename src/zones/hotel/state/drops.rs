@@ -4,6 +4,8 @@ use relic::prelude::*;
 
 use super::super::cast;
 use super::super::fall::{End, Hit, JOIN, caught, hermite, smooth};
+use super::super::fittings::NUT;
+use super::super::light::FOLLOW;
 use super::super::plan::{self, BATH, CROWN, DISH, EDGE, GALLERY, HOLLOW, LIES, down_at};
 use super::{
     BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, Hotel, JOINING, KEEP, LIGHTS, NIMBLE, PALM_NUTS, Piano,
@@ -32,8 +34,8 @@ impl Hotel {
             return;
         }
         let falls = (0..SMALL).find_map(|index| match self.small[index] {
-            Some(Small::Falls { .. } | Small::Tossed { .. }) => Some((self.was[index], 1700.0)),
-            Some(Small::Caught { end, t }) if t < 3.0 => Some((caught(end), 600.0)),
+            Some(Small::Falls { .. } | Small::Tossed { .. }) => Some((self.was[index], 7.5)),
+            Some(Small::Caught { end, t }) if t < 3.0 => Some((caught(end), 2.8)),
             _ => None,
         });
         let idle = matches!(self.piano, Piano::Hangs | Piano::Roped { .. });
@@ -42,15 +44,18 @@ impl Hotel {
         let seen = matter.z < EDGE || matter.y > GALLERY;
         let lost = idle && facts.stuck > LIGHTS && seen;
         let rests = self.piano_at.position;
-        let (to, power, rate) = match (self.piano, falls) {
-            (_, Some((at, power))) if idle => (at, power, 9.0),
-            _ if lost => (matter, 520.0, 1.3),
-            // Close to the lamp it takes little.
-            (Piano::Hangs, _) => (rests, 520.0 - 340.0 * self.comes, 2.4),
-            (Piano::Roped { .. }, _) => (rests, 230.0, 2.4),
-            (Piano::Beat(t), _) => (rests, 180.0 + 250.0 * t, 60.0),
-            _ => (rests, 750.0, 9.0),
+        let (to, lux, rate) = match (self.piano, falls) {
+            (_, Some((at, lux))) if idle => (at, lux, 9.0),
+            _ if lost => (matter, 3.4, 1.3),
+            (Piano::Hangs, _) => (rests, 4.4 - 1.6 * self.comes, 2.4),
+            (Piano::Roped { .. }, _) => (rests, 3.0, 2.4),
+            // It shines on into the open safe.
+            (Piano::Landed, _) => (rests, 1.5, 2.0),
+            _ => (rests, 4.0, 11.0),
         };
+        // As bright on whatever is close to the lamp as on what is not.
+        let far = to.distance(FOLLOW).clamp(5.0, 20.0);
+        let power = lux * far * far;
         let k = 1.0 - (-rate * dt).exp();
         self.lit = self.lit.lerp(to, k);
         self.beam += (power - self.beam) * (1.0 - (-9.0 * dt).exp());
@@ -164,19 +169,18 @@ impl Hotel {
                     }
                     let clock = |t: f32| JOIN + (t - JOINING) * NIMBLE;
                     let struck: Vec<(Hit, Vec3, Vec3)> = self
-                        .path(end)
+                        .small_path(end)
                         .hits(clock(t).max(JOIN), clock(now))
-                        .map(|(hit, there)| (hit, there.small(0.12), there.lean))
+                        .map(|(hit, there)| (hit, there.small(NUT), there.lean))
                         .collect();
                     for (hit, at, into) in struck {
                         self.strike(at, into, 0.22, false);
                         let gain = if hit == Hit::Soft { 0.4 } else { 0.8 };
                         acts.cue("hotel-nut-knock", at, gain);
                     }
-                    let over = JOINING + (self.path(end).seconds() - JOIN) / NIMBLE + 0.6;
+                    let over = JOINING + (self.small_path(end).seconds() - JOIN) / NIMBLE + 0.6;
                     self.small[index] = if now > over {
                         self.dropped = true;
-                        self.found |= end == End::Safe;
                         acts.cue("hotel-nut-caught", caught(end), 0.8);
                         acts.toast = Some(match end {
                             End::Bed => "Door 1 is somebody's bed. Caught in it",
@@ -197,7 +201,9 @@ impl Hotel {
                 Some(Small::Caught { end, t }) => {
                     let palm = self.guests[Self::catcher(end)].posture().palm;
                     let up = -down_at(caught(end));
-                    let pose = Pose3::new(palm + up * 0.13, item.pose.rotation);
+                    // The glove closes on it.
+                    let at = caught(end).lerp(palm + up * (NUT + 0.012), smooth(t / 0.3));
+                    let pose = Pose3::new(at, item.pose.rotation);
                     self.small[index] = Some(Small::Caught { end, t: t + dt });
                     let shown = if end == End::Safe { SHOWS * 1.5 } else { SHOWS };
                     if film && upstairs && t > shown {
@@ -315,17 +321,17 @@ impl Hotel {
 
     /// Where something small is `t` seconds after it went over the edge.
     pub(super) fn small_at(&self, from: Vec3, speed: Vec3, t: f32, end: End) -> Pose3 {
-        let path = self.path(end);
+        let path = self.small_path(end);
         let spin = Quat::from_axis_angle(Vec3::new(0.6, 0.64, 0.48).normalize(), t * 7.0);
         if t < JOINING {
             let there = path.at(JOIN);
-            let to = (there.small(0.12), there.speed * (NIMBLE * JOINING));
+            let to = (there.small(NUT), there.speed * (NIMBLE * JOINING));
             let at = hermite((from, speed * JOINING), to, t / JOINING).0;
             return Pose3::new(at, spin);
         }
         let clock = JOIN + (t - JOINING) * NIMBLE;
         let there = path.at(clock.min(path.seconds()));
-        let on = there.small(0.12);
+        let on = there.small(NUT);
         let late = (clock - path.seconds()) / (0.6 * NIMBLE);
         if late <= 0.0 {
             return Pose3::new(on, spin);
