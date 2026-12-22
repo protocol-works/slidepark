@@ -5,6 +5,7 @@
 
 use relic::prelude::*;
 
+use super::cord;
 use super::relay::{Goal, Got, Hands, Relay};
 use super::state::{BALL, DOORLET, PROGRAMMES};
 use super::visits::{Pass, back};
@@ -118,6 +119,11 @@ impl Lost {
         }
     }
 
+    /// Whether somebody has item `index`.
+    pub fn has(&self, index: usize) -> bool {
+        matches!(self.errand, Errand::Passes(one, _) | Errand::Looks(_, one, _) if one == index)
+    }
+
     /// The guest who has something of the player's and looks at it.
     pub fn holder(&self) -> Option<usize> {
         match self.errand {
@@ -169,6 +175,14 @@ impl Lost {
             }
             // Once it rolls it goes on until it is out of there.
             let rolls = self.still[index] > ROLLS;
+            if rolls && facts.year == Year::Film && cord::keeps(at) {
+                // There is somebody behind the stage as well.
+                let to = Vec3::new(at.x.clamp(3.7, 4.3), 1.0, -4.1);
+                acts.cue("ball-caught", at, 0.5);
+                acts.drives.push((index, back(facts, index, at, to)));
+                self.still[index] = 0.0;
+                continue;
+            }
             if rolls && at.y > floor_y(at.z) + TOO_HIGH {
                 acts.drives.push((index, Drive::Home));
             } else if let Some(to) = way_out(at).filter(|_| rolls) {

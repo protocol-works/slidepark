@@ -4,6 +4,7 @@
 //! up and claps. They want to see somebody take a bow, and then the picture closes round a ball in
 //! the sky.
 
+mod bow;
 mod ovation;
 mod posy;
 mod show;
@@ -36,14 +37,18 @@ const ROW: f32 = 0.98;
 const ALL: f32 = 27.0;
 const FULL: f32 = 0.86;
 /// Seconds the applause waits for somebody to bow.
-const WAITS: f32 = 80.0;
-/// How far down somebody has to look for that to be a bow, and for how long.
-const DOWN: f32 = -0.55;
+const WAITS: f32 = 120.0;
+/// Seconds somebody has to look down for that to be a bow.
 const HELD: f32 = 0.3;
-/// Seconds from the bow until the picture may close, and until it does not wait to be looked at.
-const THANKS: (f32, f32) = (4.6, 13.0);
-/// The same while there are flowers at their feet, to be found and thrown back.
+/// Seconds from the bow until the picture may close.
+const THANKS: f32 = 4.6;
+/// Seconds somebody has to look at the picture until it does, and after which it waits no longer.
+const LOOKS: f32 = 0.6;
+const ENDS: f32 = 70.0;
+/// Seconds the flowers at their feet are what matters, to be found and thrown back.
 const LIES: f32 = 32.0;
+/// Seconds the picture stays round the ball at most for somebody who has looked away.
+const STAYS: f32 = 15.0;
 /// Seconds it waits for somebody who has a flower in the hand.
 const PATIENCE: f32 = 45.0;
 /// The picture closes round the ball, stays so, and closes: when, in seconds.
@@ -88,11 +93,21 @@ pub struct Gala {
     pub posy: Posy,
     /// How far up the lamps of the house are, `0.0..=1.0`.
     lit: f32,
-    /// Seconds the player has looked down from the stage.
+    /// Seconds the player has looked down from the stage, has looked at the picture, and has been up
+    /// there in front of the house.
     bent: f32,
+    looked: f32,
+    up: f32,
+    /// Seconds since everything but the picture was over, and those it has waited to be seen closing.
+    over: f32,
+    held: f32,
     /// Seconds the player has been up there since the house got on its feet: that is what the last
     /// few have waited for.
     pub climbed: f32,
+    /// Whoever of the house is to lift the hat next.
+    pub greets: Option<usize>,
+    /// Whether the player is up there in front of the house.
+    pub is_up: bool,
 }
 
 impl Default for Gala {
@@ -107,7 +122,13 @@ impl Default for Gala {
             posy: Posy::None,
             lit: 1.0,
             bent: 0.0,
+            looked: 0.0,
+            up: 0.0,
+            over: 0.0,
+            held: 0.0,
             climbed: 0.0,
+            greets: None,
+            is_up: false,
         }
     }
 }
@@ -127,7 +148,7 @@ fn others() -> impl Iterator<Item = (u32, f32, u32)> {
 }
 
 /// What number `who` of those came in.
-fn visitor(who: usize) -> (Dress, Style) {
+pub fn visitor(who: usize) -> (Dress, Style) {
     cast::person(who * 5 + who / 9 + 3)
 }
 
@@ -151,13 +172,6 @@ impl Night {
         }
     }
 
-    /// Whether the lamps of the house are to be up: they go down for the last reel, and come up again
-    /// for whoever takes a bow.
-    fn is_lit(self) -> bool {
-        !matches!(self, Self::Runs(_) | Self::Closes(..))
-            && !matches!(self, Self::Stands(t) if t < 0.8)
-    }
-
     /// How far the colour has come from the screen: from row to row, with a breath at each.
     fn reach(self) -> f32 {
         let rows = ((self.clock() - LATE) * RATE).max(0.0);
@@ -165,7 +179,7 @@ impl Night {
     }
 
     /// Seconds since the colour came to `at`; negative before.
-    fn since(self, at: Vec3) -> f32 {
+    pub fn since(self, at: Vec3) -> f32 {
         let rows = at.distance(BALL_IN_FILM) / FULL / ROW;
         self.clock() - LATE - rows / RATE
     }
@@ -246,6 +260,11 @@ impl Gala {
         smooth(self.lit)
     }
 
+    /// Where the booth's lamp is, if it has anything to show.
+    pub fn light(&self) -> Option<Vec3> {
+        bow::light(self.night, self.over)
+    }
+
     /// How much of the light from the screen is that of a sunset.
     pub fn colour(&self) -> f32 {
         smooth(self.night.reach() / 6.0)
@@ -262,22 +281,15 @@ impl Gala {
         relay: Option<Relay>,
     ) {
         let (down, up) = DIMS;
-        let by = if self.night.is_lit() {
-            dt / up
-        } else {
-            -dt / down
-        };
-        self.lit = (self.lit + by).clamp(0.0, 1.0);
-        let there = facts.feet.is_some();
-        let sees =
-            |at: Vec3| there && facts.look.dot((at - facts.eye).normalize_or(Vec3::Z)) > 0.82;
-        let on_stage = facts.feet.filter(|feet| feet.y > 0.9 && feet.z < -6.0);
-        let bends = on_stage.is_some() && facts.look.y < DOWN && facts.look.z > 0.0;
-        self.bent = if bends { self.bent + dt } else { 0.0 };
+        let to = bow::lamps(self.night, self.over > 0.0);
+        self.lit += (to - self.lit).clamp(-dt / down, dt / up);
+        let count = |on: bool, t: f32| if on { t + dt } else { 0.0 };
+        self.bent = count(bow::is_down(facts), self.bent);
+        self.looked = count(bow::sees_picture(facts), self.looked);
+        let looks = self.looked > LOOKS;
         self.night = match self.night {
-            Night::Runs(t) if self.night.reach() >= ALL => {
+            Night::Runs(_) if self.night.reach() >= ALL => {
                 acts.cue("applause", SCREEN.0 + Vec3::Z * 12.0, 1.0);
-                let _ = t;
                 Night::Stands(0.0)
             }
             Night::Runs(t) => {
@@ -288,28 +300,47 @@ impl Gala {
             }
             Night::Stands(_) if self.bent > HELD => {
                 acts.cue("flowers-fly", SCREEN.0 + Vec3::Z * 5.0, 0.8);
-                Night::Bowed(0.0, on_stage.unwrap_or_default())
+                Night::Bowed(0.0, facts.feet.unwrap_or(bow::MARK))
             }
-            Night::Stands(t) if t > WAITS && (sees(SCREEN.0) || t > WAITS + 12.0) => {
+            Night::Stands(t) if t > WAITS && (looks || t > WAITS + ENDS) => {
                 acts.cue("iris", SCREEN.0, 0.8);
                 Night::Closes(0.0, None)
             }
             Night::Stands(t) => Night::Stands(t + dt),
-            // Whoever has a flower in the hand is given the time to throw it.
+            // Whoever has a flower in the hand is given the time to throw it, and nobody has the end
+            // happen behind their back.
             Night::Bowed(t, at)
-                if t > THANKS.0
+                if t > THANKS
                     && !self.posy.busy()
                     && !(facts.holds(FLOWER) && t < PATIENCE)
-                    && (sees(SCREEN.0) || t > if self.posy.lies() { LIES } else { THANKS.1 }) =>
+                    && (looks || t > ENDS) =>
             {
                 acts.cue("iris", SCREEN.0, 0.8);
                 Night::Closes(0.0, Some(at))
             }
             Night::Bowed(t, at) => Night::Bowed(t + dt, at),
+            Night::Closes(t, at)
+                if (IRIS[0]..IRIS[1]).contains(&t) && self.looked <= 0.0 && self.held < STAYS =>
+            {
+                self.held += dt;
+                Night::Closes(t, at)
+            }
             Night::Closes(t, at) => Night::Closes(t + dt, at),
             same => same,
         };
-        let stands = matches!(self.night, Night::Stands(t) if on_stage.is_some() || t > 26.0);
+        let up_there = bow::is_up(facts);
+        self.is_up = up_there;
+        if up_there && matches!(self.night, Night::Stands(_)) {
+            self.up += dt;
+        }
+        let over = matches!(self.night, Night::Bowed(t, _) if t > THANKS
+            && !facts.holds(FLOWER)
+            && !self.posy.busy()
+            && !bow::has_flowers(self.posy.lies(), t));
+        if over {
+            self.over += dt;
+        }
+        let stands = matches!(self.night, Night::Stands(t) if up_there || t > 26.0);
         if stands || matches!(self.night, Night::Bowed(..) | Night::Closes(..)) {
             self.climbed += dt;
         }
@@ -325,16 +356,20 @@ impl Gala {
         acts.objective = match self.night {
             Night::Runs(t) if t < LATE => Some("The last reel."),
             Night::Runs(_) => Some("It was in colour all along."),
-            Night::Stands(t) if t < 16.0 => Some("They are clapping. The stage is yours."),
-            Night::Stands(_) => Some("Take a bow: up on the stage, face them and look down."),
+            Night::Stands(t) => Some(bow::says(t, self.up)),
             Night::Bowed(..) if facts.holds(FLOWER) => Some("Somebody would like that back."),
             Night::Bowed(..) if self.posy.busy() => Some("Somebody has something for you."),
-            Night::Bowed(t, _) if self.posy.lies() && (t < 0.6 * LIES || self.sees_posy(facts)) => {
+            Night::Bowed(t, _)
+                if bow::has_flowers(self.posy.lies(), t)
+                    || (self.posy.lies() && self.sees_posy(facts)) =>
+            {
                 Some("White flowers, among the poppies. Somebody would like them back.")
             }
-            Night::Bowed(..) if !sees(SCREEN.0) => Some("The picture goes on, on the screen."),
-            Night::Bowed(..) => Some("The picture goes on."),
-            Night::Closes(..) => Some("The end."),
+            Night::Closes(t, _) if t > IRIS[2] => Some("The end."),
+            Night::Bowed(..) | Night::Closes(..) if self.looked > 0.0 => {
+                Some("The picture goes on.")
+            }
+            Night::Bowed(..) | Night::Closes(..) => Some("The picture goes on, behind you."),
             _ => acts.objective,
         };
         let night = self.night;
@@ -344,7 +379,8 @@ impl Gala {
         let lies = lies.filter(|_| night == Night::Waits && relay.is_none());
         let shows = lies.map(|reel| reel.pose.position);
         let row = seats::place(0, 1.0, 0).z;
-        let brings = there && facts.holds(REEL) && night == Night::Waits;
+        let greets = self.greets.take();
+        let brings = facts.feet.is_some() && facts.holds(REEL) && night == Night::Waits;
         for (who, guest) in self.house.iter_mut().enumerate() {
             attend(guest, night, matter, facts.eye, self.climbed);
             if self.posy.has(who) {
@@ -356,6 +392,9 @@ impl Gala {
                     Some(at) => Act::Point(at),
                     None => asks(guest, brings.then_some(facts.eye), reaches),
                 });
+                if greets == Some(who) {
+                    guest.tip();
+                }
             }
             guest.step(dt);
         }

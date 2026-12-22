@@ -114,6 +114,17 @@ impl Evening {
         ]);
     }
 
+    /// Up there again, to the light in the middle.
+    fn up(&mut self) {
+        self.play([
+            Step::WalkTo(Vec3::new(-4.2, 0.0, -4.85)),
+            Step::WalkTo(Vec3::new(-4.1, 1.1, -6.75)),
+            Step::WalkTo(Vec3::new(-0.7, 1.1, -7.2)),
+            Step::LookAt(Vec3::new(0.0, 1.6, 6.0)),
+            Step::Wait(1.0),
+        ]);
+    }
+
     /// The reel is taken to the hoist, and its scenes are over.
     fn feed(&mut self) {
         let before = self.done();
@@ -250,12 +261,14 @@ fn a_ball_thrown_at_anybody_opens_the_way() {
             Step::Wait(0.6),
             Step::LookAt(to),
         ]);
+        // What is wrong is said, and what to do about it is not yet.
         assert!(
-            evening.says().contains("Throw them the ball"),
+            evening.says().contains("beside the stage"),
             "{}",
             evening.says()
         );
-        evening.play([Step::Throw]);
+        evening.play([Step::Throw, Step::Wait(0.2)]);
+        assert!(!evening.says().contains("ick"), "{}", evening.says());
         evening.wait(30.0, "the crowd has it", |e| e.done() == 5);
     }
 }
@@ -407,4 +420,131 @@ fn a_reel_thrown_at_anybody_gets_to_the_booth() {
         ]);
         evening.wait(40.0, "the reel is up", |e| e.done() > before);
     }
+}
+
+/// The last evening with the last reel in the booth, and the player in the aisle.
+fn applause() -> Evening {
+    let mut evening = Evening::new(3);
+    evening.play([Step::Wait(7.0)]);
+    evening.take(REEL);
+    evening.down();
+    evening.play([
+        Step::Goggles,
+        Step::WalkTo(Vec3::new(-0.2, 0.0, -4.5)),
+        Step::WalkTo(Vec3::new(1.2, 1.5, 9.3)),
+        Step::LookAt(TRAY),
+        Step::Wait(0.3),
+        Step::Interact,
+    ]);
+    evening.wait(60.0, "they clap", |e| {
+        e.says().contains("The stage is yours")
+    });
+    evening.play([Step::WalkTo(Vec3::new(0.0, 0.0, -4.4))]);
+    evening
+}
+
+/// The steps behind the slide are closed in 1936, and whoever went up there today gets down again.
+#[test]
+fn the_steps_behind_the_slide_are_closed_and_nobody_is_locked_in() {
+    let up = Vec3::new(4.2, 1.1, -6.6);
+    let foot = Vec3::new(4.0, 0.0, -4.5);
+    let mut evening = Evening::new(3);
+    evening.down();
+    evening.play([Step::WalkTo(foot), Step::Goggles, Step::Wait(0.6)]);
+    let push = Input {
+        forward: 1.0,
+        ..Input::default()
+    };
+    evening.play([Step::LookAt(up + Vec3::Y * 1.6), Step::Wait(0.2)]);
+    for _ in 0..180 {
+        evening.tick(&push);
+    }
+    assert!(
+        evening.0.player().feet.z > -5.0,
+        "{}",
+        evening.0.player().feet
+    );
+    evening.play([
+        Step::Goggles,
+        Step::Wait(0.6),
+        Step::WalkTo(up),
+        Step::Goggles,
+        Step::Wait(0.6),
+        Step::WalkTo(foot),
+    ]);
+}
+
+/// The picture waits with its end until the player looks at it.
+#[test]
+fn the_end_is_not_played_behind_anybody() {
+    let mut evening = applause();
+    evening.up();
+    assert!(!evening.says().contains("bow"), "{}", evening.says());
+    evening.play([
+        Step::LookAt(Vec3::new(-0.3, 1.1, -5.9)),
+        Step::Wait(0.6),
+        Step::LookAt(Vec3::new(0.0, 1.5, 0.0)),
+        Step::Wait(40.0),
+    ]);
+    assert!(evening.says().contains("behind you"), "{}", evening.says());
+    evening.play([Step::LookAt(Vec3::new(0.0, 3.6, -10.2))]);
+    evening.wait(8.0, "it ends", |e| e.says().contains("The end"));
+}
+
+/// What is thrown over the cord comes back.
+#[test]
+fn a_ball_behind_the_slide_comes_back() {
+    let mut evening = Evening::new(2);
+    evening.play([Step::Wait(1.0)]);
+    evening.take(BALL);
+    evening.down();
+    evening.play([
+        Step::WalkTo(Vec3::new(3.9, 0.0, -4.5)),
+        Step::Goggles,
+        Step::Wait(0.6),
+        Step::LookAt(Vec3::new(4.3, 2.4, -6.8)),
+        Step::Throw,
+        Step::Wait(0.8),
+    ]);
+    let there = evening.at(BALL);
+    assert!(super::cord::keeps(there), "{there}");
+    evening.wait(14.0, "it comes back", |e| {
+        let at = e.at(BALL);
+        !super::cord::keeps(at) && at.y < 0.7
+    });
+}
+
+/// Whoever turns to what plays no part, or not yet, hears something about it.
+#[test]
+fn everything_that_draws_the_eye_has_something_to_say() {
+    let mut evening = Evening::new(2);
+    evening.play([Step::Wait(1.0)]);
+    evening.down();
+    evening.play([
+        Step::WalkTo(Vec3::new(-0.8, 0.0, -4.7)),
+        Step::Goggles,
+        Step::Wait(1.0),
+    ]);
+    for (at, hears) in [
+        (Vec3::new(-2.4, 1.5, -5.78), "done their part"),
+        (Vec3::new(-5.6, 1.3, -5.1), "something to look at"),
+        (super::cord::CORD, "steps on the left"),
+    ] {
+        if at == super::cord::CORD {
+            evening.play([Step::WalkTo(Vec3::new(3.2, 0.0, -4.5))]);
+        }
+        evening.play([Step::LookAt(at), Step::Wait(0.2)]);
+        assert!(
+            evening.reason().contains(hears),
+            "{at}: {}",
+            evening.reason()
+        );
+    }
+    // There is a word about every guest as well.
+    evening.play([
+        Step::WalkTo(Vec3::new(-1.0, 0.0, -4.8)),
+        Step::LookAt(Vec3::new(-1.35, 0.95, -3.4)),
+        Step::Wait(0.3),
+    ]);
+    assert_ne!(evening.reason(), "");
 }

@@ -264,14 +264,45 @@ pub fn lamp(scene: &mut Scene) -> usize {
     )
 }
 
-/// Turns the lamp to the reel at `at`, if it is to have any light.
-pub fn follow(scene: &mut Scene, lamp: usize, at: Option<Vec3>) {
+/// What has the light of that lamp, and where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Beam {
+    /// Something that rolls or lies about.
+    On(Vec3),
+    /// White paper, which needs less.
+    Paper(Vec3),
+    /// Boards on the stage that wait for somebody. For that it hangs over them, and is seen in the
+    /// air unless they `hold` somebody, whom it would blind.
+    Above(Vec3, bool),
+}
+
+/// Where it hangs under the ceiling in front of the arch, from where it shines, how bright and how wide it is there.
+const ARCH: Vec3 = Vec3::new(0.2, 7.5, -4.5);
+const LIME: (f32, f32) = (190.0, 0.12);
+/// How much of the light paper gets.
+const PAPER: f32 = 0.42;
+
+/// Turns the lamp to whatever is to have its light, if anything is.
+pub fn follow(scene: &mut Scene, lamp: usize, beam: Option<Beam>) {
     let Some(lamp) = scene.spot_lights_mut().get_mut(lamp) else {
         return;
     };
-    let Some(at) = at else {
-        lamp.intensity = 0.0;
-        return;
+    let (at, part) = match beam {
+        None => {
+            lamp.intensity = 0.0;
+            // Without one it leaves no trace in the air, and costs nothing.
+            lamp.cast_shadow = false;
+            return;
+        }
+        Some(Beam::Above(at, holds)) => {
+            let (bright, wide) = LIME;
+            *lamp = SpotLight::look_at(ARCH, at, 0xfff0d8, bright, 12.0, wide)
+                .with_angles(wide * 0.86, wide)
+                .with_cast_shadow(!holds);
+            return;
+        }
+        Some(Beam::On(at)) => (at, 1.0),
+        Some(Beam::Paper(at)) => (at, PAPER),
     };
     let under = at.z > HANDS_OVER;
     let (from, bright, wide) = if under {
@@ -288,7 +319,7 @@ pub fn follow(scene: &mut Scene, lamp: usize, at: Option<Vec3>) {
         )
     };
     let fades = ((at.z - HANDS_OVER).abs() / 0.5).min(1.0);
-    *lamp = SpotLight::look_at(from, at, 0xfff0d8, bright * fades, 26.0, wide)
+    *lamp = SpotLight::look_at(from, at, 0xfff0d8, bright * fades * part, 26.0, wide)
         .with_angles(wide * 0.8, wide)
         // The rail of the balcony would be in its way.
         .with_cast_shadow(false);

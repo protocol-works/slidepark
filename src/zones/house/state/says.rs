@@ -2,20 +2,26 @@
 //! the one, and where the other is.
 
 use super::*;
-use crate::interact::carry::REACH;
 use crate::zones::house::visits::spoilt;
-use crate::zones::house::walks::DOOR_IN_FILM;
 
 /// Seconds after which whoever is slow on the first visit is told more plainly, and the same of the
 /// later ones.
 pub const SLOW: u16 = 45;
 const PLAIN: f32 = 35.0;
+/// Seconds one has something in the hand until it is said what it is for.
+const TRIES: f32 = 25.0;
+/// Seconds the door is on the screen until there is a first hint, the same for whoever has gone up to
+/// it, and until it is said plainly.
+const DOOR_HINTS: (f32, f32, f32) = (14.0, 5.0, 38.0);
+/// What there is to be said about something in the air.
+const FLIES: &str = "There it goes.";
 /// How near to the hoist one has to be to be told no more than what it is for.
 const AT_HOIST: f32 = 5.0;
 
 /// What is said to whoever has yet to find out where colour comes from, and what it is for: before
 /// they have looked at 1936, back from there with empty hands, with something in them, and there again.
-const BEFORE: &str = "Nobody is here today. In 1936 they were.";
+const BEFORE: &str =
+    "The missing reels are further on. Nobody is here today, but in 1936 they were.";
 const EMPTY: &str = "Things still have their colour here. Take one along.";
 const ALONG: &str = "What you hold comes along to 1936.";
 const SHUTTER: &str = "The way out is behind the fire shutter.";
@@ -103,6 +109,9 @@ fn on_stage(facts: &Facts<'_>, index: usize) -> bool {
 impl House {
     /// The objective, where that of the puzzle does not do.
     pub(super) fn says(&self, facts: &Facts<'_>) -> Option<&'static str> {
+        if self.found && self.pass.leaves() {
+            return Some("They make way for you.");
+        }
         if self.found {
             return Some(OPEN[usize::from(self.reels.min(2))]);
         }
@@ -168,22 +177,29 @@ impl House {
             Feed::Rolls(_) => return "It seems to know the way.",
             Feed::Handed(_) if film => return "They pass it on over their hats.",
             Feed::Kept(_) if film => {
-                return "They leave the rest to you: take it, and put it on the hoist.";
+                return "They leave the rest to you: take it, and put it on the hoist at the back.";
             }
             _ => {}
         }
+        if self.is_flying(facts, REEL) {
+            return FLIES;
+        }
         match whereabouts(facts, REEL) {
-            Whereabouts::Held if !film => {
+            Whereabouts::Held if !film && facts.stuck > PLAIN => {
                 "The hoist is stuck fast today. In 1936 it goes up to the booth."
             }
+            Whereabouts::Held if !film && facts.feet.is_some_and(near) => {
+                "The hoist is stuck fast today."
+            }
+            Whereabouts::Held if !film => "The booth wants the reel. The hoist is at the back.",
             Whereabouts::Held if facts.feet.is_some_and(near) => {
                 "Put the reel on the hoist, under the lamp."
             }
-            Whereabouts::Held if self.reels == 1 => {
-                "The booth wants the reel. The hoist is at the back, under the lamp."
+            Whereabouts::Held if self.reels > 1 && self.grip.knows(REEL, TRIES) => {
+                "Take the reel to the hoist at the back, or throw it to them: they pass things on."
             }
             Whereabouts::Held => {
-                "Take the reel to the hoist at the back, or throw it to them: they pass things on."
+                "The booth wants the reel. The hoist is at the back, under the lamp."
             }
             Whereabouts::Elsewhen if film => {
                 "You have left the reel in today. Take the goggles off."
@@ -199,10 +215,22 @@ impl House {
         }
     }
 
+    /// Whether item `index` has been thrown, and is still in the air or in somebody's gloves.
+    fn is_flying(&self, facts: &Facts<'_>, index: usize) -> bool {
+        let here = facts.tints.get(index).is_some_and(|t| t.year == facts.year);
+        here && (self.lost.has(index) || self.grip.flies(index, self.lost.still(index)))
+    }
+
     /// The second visit: the door that is only in the film.
     fn of_the_door(&self, facts: &Facts<'_>, film: bool) -> &'static str {
         if self.swapped {
+            if self.hang == Hang::Bare && self.is_flying(facts, DOORLET) {
+                return FLIES;
+            }
             return match (whereabouts(facts, DOORLET), film) {
+                (Whereabouts::Held, true) if !self.grip.knows(DOORLET, TRIES) => {
+                    "You have the door. All it needs is a wall."
+                }
                 (Whereabouts::Held, true) => {
                     "You have the door. There is a hook for it on the wall, to the left of the stage."
                 }
@@ -219,14 +247,32 @@ impl House {
             (true, true) if spoilt(facts).is_some() => {
                 "Today has coloured it in, and the film is grey. The lady has a fresh one for you."
             }
-            (true, true) => "The same door is on the screen. Hold the programme up to it.",
+            (true, true) if self.is_paper_known() => {
+                "The same door is on the screen. Hold the programme up to it."
+            }
+            (true, true) => "A door of paper. There is another one on the screen.",
             (false, true) => "The film with that door runs in 1936.",
             (false, false) => "Nothing is on today. In 1936 there is, with a door in it.",
-            (true, false) if facts.stuck > PLAIN => {
-                "A lady in the front row holds up a programme with that door on it. Take it."
+            (true, false) => {
+                let (first, sooner, plain) = DOOR_HINTS;
+                let t = self.fed - reel::PREMIERE;
+                let near = facts.feet.is_some_and(|feet| feet.z < -3.4);
+                if t > plain {
+                    "A lady in the front row holds up a programme with that door on it. Take it."
+                } else if t > if near { sooner } else { first } {
+                    "Somebody in the front row has seen this door before."
+                } else {
+                    "There is a door, but only in the film."
+                }
             }
-            (true, false) => "There is a door, but only in the film.",
         }
+    }
+
+    /// Whether they have had a programme in the hand for long enough.
+    fn is_paper_known(&self) -> bool {
+        PROGRAMMES
+            .into_iter()
+            .any(|index| self.grip.knows(index, TRIES))
     }
 
     /// The third visit: the audience in front of the door.
@@ -234,21 +280,29 @@ impl House {
         if film && (self.pass.busy() || self.lost.handed().is_some()) {
             return "They pass it on to those by the door.";
         }
+        if film && self.is_flying(facts, BALL) {
+            return FLIES;
+        }
         match (whereabouts(facts, BALL), film) {
             (Whereabouts::Held, true) if !facts.coloured(BALL) => FADED,
-            (Whereabouts::Held, true) => {
+            (Whereabouts::Held, true) if self.grip.knows(BALL, TRIES) => {
                 "They stand in front of the way out. Throw them the ball, and they make way."
             }
+            (Whereabouts::Held, true) => "They stand in front of the way out, beside the stage.",
             (Whereabouts::Held, false) => ALONG,
-            (Whereabouts::Here, true) => "Pick the ball up, and throw it to those by the door.",
+            (Whereabouts::Here, true) if self.grip.knows(BALL, TRIES) => {
+                "Pick the ball up, and throw it to those by the door."
+            }
+            (Whereabouts::Here, true) => "The ball lies about in here. Pick it up.",
+            (Whereabouts::Here, false) if facts.stuck < PLAIN => "The ball has its colour here.",
             (Whereabouts::Here, false) => {
                 "The ball has its colour here. They would like to see that."
             }
             (_, false) => "The ball is still in 1936.",
             _ if facts.stuck > PLAIN => {
-                "They stand in front of the way out, and want to see some colour. Today has a ball."
+                "They stand in front of the way out, and would like to see some colour. Today has some."
             }
-            _ => "They stand in front of the way out.",
+            _ => "They stand in front of the way out, beside the stage.",
         }
     }
 
@@ -264,69 +318,6 @@ impl House {
             (Year::Film, 2) if crowded => "They stand in front of it",
             (Year::Film, 2) => "The booth still waits for the reel",
             _ => "Nobody leaves before the end",
-        }
-    }
-
-    /// What there is to be said about whatever plays no part on this visit.
-    pub(super) fn remark(&self, facts: &Facts<'_>, acts: &mut Acts) {
-        let mut remark = |of, says, at, radius, reach| {
-            acts.remarks.push(Remark {
-                of,
-                says,
-                at,
-                radius,
-                reach,
-            });
-        };
-        if facts.year == Year::Today {
-            remark("bowl", "Empty for ninety years", DISH, 0.3, REACH);
-            remark("film cans", "Empty, every one of them", CANS, 0.5, REACH);
-            return;
-        }
-        remark(
-            "popcorn",
-            "It weighs nothing, and tastes of as much",
-            corn::FOCUS,
-            0.5,
-            REACH,
-        );
-        if self.reels == 0 {
-            let empty = "Something could lie in it, right under the bags";
-            remark("bowl", empty, DISH, 0.3, REACH);
-            return;
-        }
-        remark("bowl", "It has done its part", DISH, 0.3, REACH);
-        remark(
-            "sandbags",
-            "They hold the shutter up. Let them hang",
-            BAGS,
-            0.45,
-            REACH,
-        );
-        if self.reels == 1 && self.hang == Hang::Bare {
-            let paper = PROGRAMMES.into_iter().any(|index| facts.holds(index));
-            let why = if paper {
-                "A paper door will not do. The real one is in the film"
-            } else if self.swapped {
-                "The small door out of the film goes here"
-            } else {
-                "Something hung here once"
-            };
-            remark("hook", why, HOOK, 0.8, REACH);
-            if self.leaflet.item().is_some() || paper {
-                let alike = "Only something that looks just like it could take its place";
-                remark("door in the film", alike, DOOR_IN_FILM, 0.9, 16.0);
-            }
-        }
-        if self.reels > 2 {
-            let seat = premiere::free_seat() + Vec3::Y * 0.55;
-            remark(
-                "free seat",
-                "It is yours. Tonight you are needed up there",
-                seat,
-                0.4,
-                REACH,
-            );
         }
     }
 }

@@ -25,7 +25,7 @@ pub const BALL_OVER_PIER: Vec3 = Vec3::new(0.95, 5.02, -10.25);
 const SCENE: f32 = 6.0;
 const CUT: f32 = 0.22;
 /// Seconds of a scene of a new reel, and of all three of them.
-const FRESH: f32 = 4.0;
+pub const FRESH: f32 = 4.0;
 pub const PREMIERE: f32 = FRESH * 3.0;
 /// How brightly it shines.
 const SHINE: f32 = 0.95;

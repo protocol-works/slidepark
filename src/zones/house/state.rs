@@ -3,8 +3,13 @@
 //! on, the popcorn, and the guests. What later visits add is in `visits.rs`, and who comes to
 //! them in `cast.rs`.
 
+mod grip;
+mod polite;
 mod receive;
+mod remarks;
+mod rope;
 mod says;
+mod walls;
 
 use relic::prelude::*;
 
@@ -17,12 +22,17 @@ use super::props::HOOK;
 use super::reel::{self, Showing};
 use super::relay::Hands;
 use super::rig::{BAGS, DISH, DOOR};
+use super::roll::Beam;
 use super::toy::Peep;
 use super::visits::{Feed, Hang, Leaflet, Pass, TRAY};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Remark, Year};
 use crate::zones::guests::Manner;
+use grip::Grip;
+use polite::Meets;
+use rope::{AJAR, Rope};
 use says::Lesson;
 pub use says::SLOW;
+pub use walls::{HEAP_COUNT, walls};
 
 /// Indices of the things, the spots and the puzzle's steps.
 pub const BALL: usize = 0;
@@ -47,13 +57,6 @@ pub const CRADLE_HOIST: usize = 1;
 pub const CRADLE_WALL: usize = 2;
 /// The programme's door and the one on the screen.
 pub const SWAP_DOOR: usize = 0;
-/// The way out, and the audience in front of it.
-const WAY_OUT: u32 = 0;
-const AUDIENCE: u32 = 1;
-const MACHINE: u32 = 2;
-/// The first of what lies in heaps today, and how many of those there are.
-pub const HEAPS: u32 = 3;
-pub const HEAP_COUNT: u32 = 3;
 /// Three rusty cans in front of the stage.
 const CANS: Vec3 = Vec3::new(-1.75, 0.08, -5.2);
 /// The flag that is up once the way is open, in both years.
@@ -62,21 +65,19 @@ pub const FLAG_OPEN: u32 = 0;
 /// How far the colour of the slide reaches that brought the player here: it is of another time.
 const SLIDE: Leak = Leak::new(Vec3::new(3.4, 2.2, -7.7), 2.3);
 
-/// How far the shutter stands open by the one bag that was never quite grey.
-const AJAR: f32 = 0.05;
-/// How fast the shutter gains speed on its way up and down, in door heights per second squared, and how
-/// fast it goes up at most: the bags are not much heavier than it is.
-const PULL: (f32, f32) = (1.1, 5.2);
-const CREEPS: f32 = 0.34;
-/// Seconds the bags hesitate for somebody who does not look, and how fast they take on their weight
-/// and lose it.
-const HESITATES: f32 = 6.0;
-const SINKS: (f32, f32) = (2.6, 7.0);
 /// The middle of the screen, and the scenes that stay on it: a door in the desert, and what is left
 /// of that once somebody has taken the door.
 const SCREEN: Vec3 = Vec3::new(0.0, 3.4, -10.2);
 const SCENE_DOOR: u8 = reel::STILLS;
 const SCENE_GONE: u8 = reel::STILLS + 1;
+/// What the last scene of a reel has to do with the player, by the number of reels in the booth, and
+/// seconds into it until that is said.
+const SCENES: [Option<&str>; 3] = [
+    None,
+    Some("That is your ball up there"),
+    Some("The piano is on its way down"),
+];
+const SAID: f32 = 0.9;
 /// How far up the lamps of the house stay while a new reel is on, and the seconds that takes them.
 const DIMMED: (f32, f32) = (0.1, 1.6);
 /// How far the colour of a reel reaches, for these are the ones in colour: as it is, over the hats
@@ -89,18 +90,6 @@ pub const BALL_LIES: Vec3 = Vec3::new(-1.75, 1.3, -6.75);
 /// Seconds without progress until a guest points, and the time between two tips of a hat.
 const PATIENCE: f32 = 25.0;
 const POLITE: f32 = 7.0;
-
-/// What the rope with the bags does.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Rope {
-    /// Nothing: they weigh nothing.
-    #[default]
-    Slack,
-    /// They have got their colour, so many seconds ago, and wait for somebody to look.
-    Waits(f32),
-    /// It pulls.
-    Pulls,
-}
 
 /// The state of the room.
 #[derive(Clone, Debug)]
@@ -143,8 +132,13 @@ pub struct House {
     laid: Option<usize>,
     /// Seconds since the last of them was put on.
     fed: f32,
-    /// How much the player knows by now of where colour comes from.
+    /// How much the player knows by now of where colour comes from, and of what they have held.
     lesson: Lesson,
+    grip: Grip,
+    /// The guest they have turned to.
+    meets: Meets,
+    /// Where the programme is that somebody holds up.
+    paper: Option<Vec3>,
     /// Whether the way out has been found on this visit.
     found: bool,
     /// Everybody who is ever going to come.
@@ -186,6 +180,9 @@ impl Default for House {
             laid: None,
             fed: reel::PREMIERE,
             lesson: Lesson::New,
+            grip: Grip::default(),
+            meets: Meets::default(),
+            paper: None,
             found: false,
             guests: cast::everybody(),
             manners: 2.0,
@@ -241,13 +238,19 @@ impl House {
     }
 
     /// Where the booth's lamp has found something: the reel that runs away, or, in both years, the
-    /// place where the ball lies in one of them.
-    pub fn followed(&self) -> Option<Vec3> {
+    /// place where the ball lies in one of them, or the programme somebody holds up, or the boards
+    /// that wait for a bow.
+    pub fn followed(&self) -> Option<Beam> {
         if self.is_teaching() {
-            return Some(BALL_LIES - Vec3::Y * 0.1);
+            return Some(Beam::On(BALL_LIES - Vec3::Y * 0.1));
+        }
+        let night = self.gala.light().map(|at| Beam::Above(at, self.gala.is_up));
+        let theirs = night.or(self.paper.map(Beam::Paper));
+        if let Some(beam) = theirs.filter(|_| self.year == Year::Film) {
+            return Some(beam);
         }
         let runs = matches!(self.feed, Feed::Rolls(_) | Feed::Loose);
-        self.runaway.filter(|_| runs)
+        self.runaway.filter(|_| runs).map(Beam::On)
     }
 
     /// What is on the screen: whatever is new first, then the scene that stays, if one does.
@@ -307,6 +310,8 @@ impl House {
         };
         self.leaflet = Leaflet::None;
         self.lost = Lost::default();
+        self.grip = Grip::default();
+        self.paper = None;
         self.pass = match reels {
             2 if is_done(STEP_CROWD) => Pass::Parted(60.0),
             2 => Pass::Waiting,
@@ -333,54 +338,6 @@ impl House {
             _ => return false,
         };
         done & all == all
-    }
-
-    /// Moves the shutter on the rope of the bags. That is worth seeing: it begins when somebody looks.
-    fn haul(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        let warm = facts.warm(SPOT_BAGS);
-        let looks = looks_at(facts, BAGS, 0.8) || looks_at(facts, DOOR, 0.8);
-        self.rope = match self.rope {
-            _ if !warm => Rope::Slack,
-            Rope::Slack => Rope::Waits(0.0),
-            Rope::Waits(t) if looks || t > HESITATES || self.shutter > 0.2 => {
-                acts.cue("bags-sink", BAGS, 0.9);
-                Rope::Pulls
-            }
-            Rope::Waits(t) => Rope::Waits(t + dt),
-            Rope::Pulls => Rope::Pulls,
-        };
-        let (to, pace) = if self.rope == Rope::Pulls {
-            (1.0, SINKS.0)
-        } else {
-            (0.0, SINKS.1)
-        };
-        self.weight += (to - self.weight) * (1.0 - (-pace * dt).exp());
-        let up = self.weight > 0.6;
-        if up && self.speed <= 0.0 && self.shutter <= AJAR {
-            acts.cue("shutter-rises", DOOR + Vec3::Y, 1.0);
-        }
-        self.speed += if up { PULL.0 } else { -PULL.1 } * dt;
-        if up {
-            self.speed = self.speed.min(CREEPS);
-        }
-        self.shutter += self.speed * dt;
-        if self.shutter > 1.0 {
-            if self.speed > 0.25 {
-                acts.cue("shutter-top", DOOR + Vec3::Y, 0.7);
-            }
-            self.shutter = 1.0;
-            self.speed *= -0.22;
-        }
-        if self.shutter < AJAR {
-            if self.speed < -0.4 {
-                acts.cue("shutter-slam", DOOR, 1.0);
-            }
-            self.shutter = AJAR;
-            self.speed *= -0.18;
-        }
-        if self.speed.abs() < 0.12 && (self.shutter <= AJAR || self.shutter >= 1.0) {
-            self.speed = 0.0;
-        }
     }
 }
 
@@ -417,12 +374,17 @@ impl House {
         self.swapped = facts.swapped.get(SWAP_DOOR) == Some(&true);
         let wanted = self.showing() == Showing::Still(SCENE_DOOR);
         let film = facts.year == Year::Film;
+        self.paper = None;
         if self.reels == 1 {
             self.peep.step(dt, facts, acts);
+            // It stays the way it is once it is in the hand.
+            acts.kept |= 1 << SWAP_DOOR;
             let palm = self.guests[READER].posture().palm;
             // The guest is only there in the film, and so is what they hold.
             if film {
-                self.leaflet.step(wanted, palm, facts, acts);
+                self.leaflet.step(dt, wanted, palm, facts, acts);
+                let shown = self.leaflet.item().and_then(|index| facts.items.get(index));
+                self.paper = shown.map(|item| item.pose.position);
             }
             if self.hang.step(dt, facts, acts) {
                 acts.step(STEP_HANG);
@@ -443,19 +405,14 @@ impl House {
         let coloured = match self.reels {
             0 => true,
             1 => self.hang == Hang::Up,
-            _ => done & (1 << STEP_CROWD) != 0,
+            2 => done & (1 << STEP_CROWD) != 0,
+            // Nothing outshines the last reel until its colour is there.
+            _ => self.gala.night.since(DOOR) > 0.0,
         };
         acts.drained = u32::from(!coloured) << SPOT_DOOR;
-        // Nobody walks through an audience, and nobody appears in the middle of one.
-        let crowded = self.pass.crowded() || matches!(self.pass, Pass::Parted(t) if t < 1.2);
-        acts.barrier(AUDIENCE, !(film && crowded));
-        acts.barrier(MACHINE, !film);
-        for heap in 0..HEAP_COUNT {
-            acts.barrier(HEAPS + heap, film);
-        }
-        for line in 0..cast::LINES.len() as u32 {
-            acts.barrier(HEAPS + HEAP_COUNT + line, !(film && self.reels > 2));
-        }
+        // The bags have had their evening: they do their part, and draw no eyes.
+        acts.drained |= u32::from(self.reels > 0) << SPOT_BAGS;
+        self.wall_off(facts, acts);
         // After the first visit nobody is asked to paint the door or the bags.
         acts.absent = if self.reels > 0 {
             1 << SPOT_DOOR | 1 << SPOT_BAGS
@@ -473,7 +430,8 @@ impl House {
         let among = facts.feet.is_some_and(|feet| {
             feet.x < high.x + 0.35 && feet.x > low.x - 0.35 && feet.z < high.z + 0.35
         });
-        acts.refuses = (!film && crowded && among).then_some("Somebody is standing where you are");
+        acts.refuses =
+            (!film && self.pass.crowded() && among).then_some("Somebody is standing where you are");
         acts.objective = self.says(facts);
         acts.shut = Some(self.shut(facts));
         self.remark(facts, acts);
@@ -499,8 +457,11 @@ impl Machine for House {
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
+        let was = self.fed;
         self.fed += dt;
         self.lesson.step(dt, facts);
+        self.grip.step(dt, facts);
+        self.meet(dt, facts);
         let there = !facts.holds(REEL);
         self.runaway = (facts.items.get(REEL).filter(|_| there)).map(|reel| reel.pose.position);
         self.year = facts.year;
@@ -552,6 +513,11 @@ impl Machine for House {
             self.receive(dt, facts);
         }
         self.drain.step(dt, facts, acts);
+        // What the last of the new scenes shows is said when it is on.
+        let last = 2.0 * reel::FRESH + SAID;
+        if self.year == Year::Film && (was..self.fed).contains(&last) {
+            acts.toast = SCENES.get(usize::from(self.loaded)).copied().flatten();
+        }
         self.visit(dt, facts, acts);
         if facts.year == Year::Film && self.gala.night != Night::Ahead {
             let matter = self.matter(facts);
@@ -568,9 +534,7 @@ impl Machine for House {
         // The handle turns real and rattles while there is colour near and nothing opens yet.
         let real = self.real > 0.5 && (self.reels == 0 || self.reels == 2);
         self.rattle = if real && !open { self.rattle + dt } else { 0.0 };
-        acts.way = Some(self.door > 0.7);
-        acts.barrier(WAY_OUT, self.door > 0.7);
-        acts.flag(FLAG_OPEN, self.door > 0.0);
+        self.let_out(acts);
     }
 }
 

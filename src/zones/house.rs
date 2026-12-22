@@ -12,6 +12,7 @@
 
 mod cart;
 mod cast;
+mod cord;
 mod corn;
 mod drain;
 mod dress;
@@ -203,7 +204,7 @@ const IN_THE_WAY: [&str; 2] = ["film-ribbon", "film-cans"];
 /// Takes what fell or was piled up on the carpets since 1936 out of the `colliders`: it is only in the
 /// way today.
 fn heaps(colliders: &mut Vec<Collider>) -> Vec<Collider> {
-    const PLACES: [Vec2; state::HEAP_COUNT as usize] = [
+    const PLACES: [Vec2; state::HEAP_COUNT] = [
         Vec2::new(6.15, -4.5),
         Vec2::new(6.3, -0.55),
         Vec2::new(5.7, 9.75),
@@ -332,6 +333,7 @@ fn furnish(
     set.push(reel.node);
     let corn = corn::build(scene, stuff);
     let cart = cart::build(scene, stuff, &looks.cart);
+    set.extend(cord::build(scene, looks.rig.brass, looks.cloth.plush));
     let everybody: Vec<_> = (cast::everybody().into_iter().enumerate())
         .map(|(index, manner)| {
             let (dress, style) = cast::dress(index);
@@ -459,22 +461,7 @@ fn furnish(
             reach: 16.0,
             step: None,
         }],
-        barriers: [
-            Collider::aabb(
-                Vec3::new(-7.2, 0.0, rig::DOOR.z - rig::OPENING.0),
-                Vec3::new(-7.0, rig::OPENING.1, rig::DOOR.z + rig::OPENING.0),
-            ),
-            Collider::aabb(visits::CROWD.0, visits::CROWD.1),
-            // The popcorn machine is long gone today.
-            Collider::cuboid_yaw(corn::AT + Vec3::Y * 0.85, Vec3::new(0.8, 1.7, 0.6), -0.5),
-        ]
-        .into_iter()
-        .chain(heaps.iter().cloned())
-        // Those who have to stand on opening night, on either side of the hoist.
-        .chain(cast::LINES.map(|(from, to)| {
-            Collider::aabb(Vec3::new(from, 0.0, 10.12), Vec3::new(to, 3.4, 10.7))
-        }))
-        .collect(),
+        barriers: state::walls(heaps),
         machine: Some(run_by(house)),
         ..FilmSet::default()
     };
@@ -500,12 +487,12 @@ fn furnish(
                     .with_toast("It was a door all along"),
                 StepDef::new("The reel you brought belongs up in the booth.")
                     .plainly("There is a hoist at the back of the house, in 1936. Put the reel on it.")
-                    .with_toast("The Pier. That is your ball up there"),
+                    .with_toast("The Pier."),
                 StepDef::new("There is a door, but only in the film.")
                     .plainly("The door on the programme looks just like the one on the screen. Hold it up to that, and hang what you get on the wall."),
                 StepDef::new("Another reel for the booth.")
                     .plainly("The hoist at the back takes it up. Throw it to them: they pass things along.")
-                    .with_toast("The Hotel. The piano is on its way down"),
+                    .with_toast("The Hotel."),
                 StepDef::new("There is an audience in front of the door.")
                     .plainly("They pass things along. Throw them something with colour in it."),
                 StepDef::new("The last reel. The whole house is waiting for it.")
