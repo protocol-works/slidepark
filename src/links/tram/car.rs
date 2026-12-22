@@ -31,21 +31,21 @@ pub(super) const EYE_HEIGHT: f32 = 1.76;
 pub(super) const SEAT: f32 = 0.74;
 
 /// Top of the floor boards above the rail.
-const FLOOR: f32 = 0.55;
+pub(in crate::links) const FLOOR: f32 = 0.55;
 /// Half the inside width of the saloon.
-const HALF_WIDTH: f32 = 1.12;
+pub(in crate::links) const HALF_WIDTH: f32 = 1.12;
 /// Distance from the passenger to each bulkhead between saloon and platform.
-const BULKHEAD: f32 = 3.9;
+pub(in crate::links) const BULKHEAD: f32 = 3.9;
 /// Distance from the passenger to each end of the car.
 const END: f32 = 5.3;
 /// Window sill and window head.
-const SILL: f32 = 1.42;
-const HEAD: f32 = 2.54;
+pub(in crate::links) const SILL: f32 = 1.42;
+pub(in crate::links) const HEAD: f32 = 2.54;
 /// Where the ceiling arch springs from the walls, and how far it rises to the crown.
-const SPRING: f32 = 2.62;
-const RISE: f32 = 0.48;
+pub(in crate::links) const SPRING: f32 = 2.62;
+pub(in crate::links) const RISE: f32 = 0.48;
 /// Spacing of the window posts and roof ribs.
-const BAY: f32 = 1.3;
+pub(in crate::links) const BAY: f32 = 1.3;
 
 /// A light that travels with the car, in the car's own coordinates.
 #[derive(Clone, Copy, Debug)]

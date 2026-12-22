@@ -5,7 +5,7 @@
 //! standing against the sunset. The passenger sits on the right-hand bench, looking across
 //! the car.
 
-mod car;
+pub(super) mod car;
 
 use std::sync::LazyLock;
 
@@ -39,7 +39,7 @@ fn track_rail() -> &'static Rail {
 }
 
 /// The rail the passenger rides: the track, moved across to the seat on the right-hand bench.
-fn rail() -> &'static Rail {
+pub(super) fn rail() -> &'static Rail {
     static RAIL: LazyLock<Rail> = LazyLock::new(|| {
         let track = hill::track();
         let last = track.len() - 1;
@@ -185,12 +185,12 @@ pub(super) fn seated(cruise: f32) -> RideSpec {
     ride
 }
 
-/// Builds the tram link.
-pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let rail = rail().clone();
+/// The review cameras of the ride, which nothing on the hill may stand in front of.
+fn shots() -> Vec<Shot> {
+    let rail = rail();
     let length = rail.length();
     let at = |t: f32| rail.position(length * t);
-    let shots = vec![
+    vec![
         Shot::new(
             "track",
             at(0.6) + Vec3::new(-6.0, 2.0, 12.0),
@@ -254,8 +254,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             hill::OBSERVATORY + Vec3::Y * 7.0,
         )
         .with_fov(60.0),
-    ];
-    let views: Vec<(Vec3, Vec3)> = shots.iter().map(|s| (s.eye, s.target)).collect();
+    ]
+}
+
+/// The hill as it is seen from the tram, with the slides and the line up the east flank.
+pub(super) fn landscape(ctx: &mut BuildCtx<'_>) -> BuildResult<Scene> {
+    let views: Vec<(Vec3, Vec3)> = shots().iter().map(|s| (s.eye, s.target)).collect();
     let tubes: Vec<&[Vec3]> = slides::rails().iter().map(Rail::points).collect();
     let mut scene = hill::hillside_scene(
         ctx,
@@ -267,6 +271,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     )?;
     add_track(&mut scene, ctx)?;
     slides::add_slides_from_outside(&mut scene, ctx, None)?;
+    Ok(scene)
+}
+
+/// Builds the tram link.
+pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
+    let rail = rail().clone();
+    let shots = shots();
+    let mut scene = landscape(ctx)?;
     let (carriage, animate) = add_moving_car(&mut scene, ctx, &GOLDEN)?;
 
     // The same air as on the slides, exposed a little up for the shade inside the car.

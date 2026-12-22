@@ -40,7 +40,7 @@ leads to: the map's on the first lap, the rides under the hill on the second.
 | `model-house-miniature` | To the Miniature: the hillside of the first lap again, whose trees turn to sponge and whose bolts grow. |
 | `beam-pier-house`, `beam-hotel-house`, `beam-miniature-house` | Back: up the beam of the projector and out through its lens, with the reel just found playing in it. The third time the film jams, and burns. |
 | `slide-house-depot` | The last lap: the first lap's own slide from the cinema to the depot, from the house it was. |
-| `tram-depot-terminus` | The late tram, up into the sky. Bare for now. |
+| `tram-depot-terminus` | The late tram, which does not stop: `late.rs`, with a table of what happens when, and `late/`. The car stays level while the rails climb (`Rail::upright`), out over the valley and past a halt by the observatory, whose dome turns after it, through the cloud to the whale, and on into the night among turning neon, with water on the floor and a front that opens onto the same car, to one lantern. The bell cord sends a hoop of light down the train. |
 | `slide-terminus-*`, `slide-*-terminus` | From Terminus to the Deep Sky, the Cutting Room, the Other Yous and the last door, and back. One tube at both ends (`lucid.rs`), plain in between for now. |
 
 ## Something to use on the way
