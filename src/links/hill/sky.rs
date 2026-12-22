@@ -195,8 +195,9 @@ fn fog_noise() -> Texture2D {
 /// Lights `scene` for `hour` and adds the sky dome and the valley fog.
 pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<()> {
     let panorama = ctx.assets.texture("links/hill_sky.jpg", TexKind::Color)?;
+    let read = ctx.assets.pixels("links/hill_sky.jpg", TexKind::Color)?;
     scene.set_environment(Some(
-        EnvironmentConfig::new(environment(&panorama, hour))
+        EnvironmentConfig::new(environment(&read, hour))
             .with_intensity(1.0)
             .with_skybox(false),
     ));

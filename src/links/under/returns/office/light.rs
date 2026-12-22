@@ -136,7 +136,7 @@ impl Light {
             })
             .collect();
         let map = format!("links/office_light_{}.webp", ["a", "b", "c"][k.min(2)]);
-        let map = (ctx.assets.texture(&map, TexKind::Color)?)
+        let map = (ctx.assets.pixels(&map, TexKind::Color)?)
             .with_wrap(TextureWrap::ClampToEdge)
             .with_generate_mipmaps(false);
         Ok(Self {

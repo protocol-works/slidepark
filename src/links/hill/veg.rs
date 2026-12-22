@@ -144,6 +144,15 @@ pub(in super::super) fn clear_cache() {
     }
 }
 
+/// Lets go of the pixels of the cached pyramids that `keep` keeps a copy of.
+pub(in super::super) fn release_textures(keep: &mut dyn FnMut(&mut Texture2D) -> bool) {
+    if let Ok(mut loaded) = LOADED_MIPS.lock() {
+        for texture in loaded.values_mut() {
+            keep(texture);
+        }
+    }
+}
+
 /// Loads `links/<file>` with its own coverage-keeping mip chain, cached by name so the shared
 /// image is uploaded once.
 pub(super) fn mipped(
@@ -159,7 +168,7 @@ pub(super) fn mipped(
     }
     let texture = ctx
         .assets
-        .texture(&format!("links/{file}"), TexKind::Color)?
+        .pixels(&format!("links/{file}"), TexKind::Color)?
         .with_wrap(wrap);
     let texture = with_coverage_mips(texture, levels);
     if let Ok(mut loaded) = LOADED_MIPS.lock() {

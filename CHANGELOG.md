@@ -519,6 +519,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The browser version loads again instead of running out of memory: the pictures move to the
+  graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
+  search trees over and over. It looks the same. If the browser takes the graphics card away, a
+  screen says so and asks to reload the page.
 - The trestle under the cinema's teal slide no longer comes up through its floor.
 - Coming down the teal slide into the cinema one no longer goes through the sagging curtain: it is drawn
   aside, clear of the end of the slide.

@@ -9,7 +9,7 @@
 //! skin. The map spends most of its pixels on the park itself: its texture coordinates are
 //! stretched there ([`map_uv`]).
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
 use relic::prelude::*;
 
@@ -210,33 +210,45 @@ impl Biome {
     }
 }
 
+/// Lets go of the pixels of the cover map if it is painted and `keep` keeps a copy of it.
+pub(super) fn release_textures(keep: &mut dyn FnMut(&mut Texture2D) -> bool) {
+    if let Some(Ok(mut map)) = LazyLock::get(&MAP).map(Mutex::lock) {
+        keep(&mut map);
+    }
+}
+
 /// The cover map: sRGB colour with the strength of the cover in alpha. The photograph of
 /// forest floor is no longer sampled: under trees the ground is litter-coloured and the
 /// litter itself is scattered as cards.
-pub(super) fn cover_map(_litter: &Texture2D) -> Texture2D {
-    // The same for every ride, and a few seconds' work: painted once, on every core.
-    static MAP: LazyLock<Texture2D> = LazyLock::new(|| {
-        let mut rgba = vec![0_u8; SIZE * SIZE * 4];
-        // The browser build has one thread.
-        #[cfg(target_arch = "wasm32")]
-        paint_rows(&mut rgba, 0);
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let threads = std::thread::available_parallelism().map_or(4, usize::from);
-            let band = SIZE.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (index, rows) in rgba.chunks_mut(band * SIZE * 4).enumerate() {
-                    scope.spawn(move || paint_rows(rows, index * band));
-                }
-            });
-        }
-        Texture2D::from_rgba8(SIZE as u32, SIZE as u32, rgba)
-            .with_wrap(TextureWrap::ClampToEdge)
-            .with_filter(TextureFilter::Linear)
-            .with_anisotropy(8)
-    });
-    MAP.clone()
+pub(super) fn cover_map() -> Texture2D {
+    match MAP.lock() {
+        Ok(map) => map.clone(),
+        Err(poisoned) => poisoned.into_inner().clone(),
+    }
 }
+
+/// The same for every ride, and a few seconds' work: painted once, on every core.
+static MAP: LazyLock<Mutex<Texture2D>> = LazyLock::new(|| {
+    let mut rgba = vec![0_u8; SIZE * SIZE * 4];
+    // The browser build has one thread.
+    #[cfg(target_arch = "wasm32")]
+    paint_rows(&mut rgba, 0);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(4, usize::from);
+        let band = SIZE.div_ceil(threads);
+        std::thread::scope(|scope| {
+            for (index, rows) in rgba.chunks_mut(band * SIZE * 4).enumerate() {
+                scope.spawn(move || paint_rows(rows, index * band));
+            }
+        });
+    }
+    Texture2D::from_rgba8(SIZE as u32, SIZE as u32, rgba)
+        .with_wrap(TextureWrap::ClampToEdge)
+        .with_filter(TextureFilter::Linear)
+        .with_anisotropy(8)
+        .into()
+});
 
 /// Paints the rows of the cover map held in `rows`, the first of which is row `first`.
 fn paint_rows(rows: &mut [u8], first: usize) {

@@ -129,7 +129,7 @@ pub(in super::super) fn film() -> Arc<[Geometry]> {
             let mut mesh = tank.skin();
             wrinkle(&mut mesh, |p| -0.3 * p.y);
             drops(&mut mesh, &jets, now);
-            Geometry::custom(mesh)
+            picture(mesh)
         })
         .collect()
 }
