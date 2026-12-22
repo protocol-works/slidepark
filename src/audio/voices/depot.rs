@@ -40,11 +40,11 @@ pub const VOICES: &[Voice] = &[
     ),
     voice("depot-boombox", 3.0, &[t(0.0, SummerSong, Used, 1.0)]),
     // The same song as the others hear it out of two small pads of foam.
-    voice("depot-walkman", 0.8, &[t(0.0, SummerThin, Used, 1.0)]),
-    voice("depot-press", 0.8, &[t(0.0, ToyClick, Used, 0.9)]),
+    voice("depot-walkman", 1.0, &[t(0.0, SummerThin, Used, 1.0)]),
+    voice("depot-press", 1.0, &[t(0.0, ToyClick, Used, 0.9)]),
     voice(
         "depot-shutter",
-        0.8,
+        1.0,
         &[t(0.0, ToyClick, Used, 0.8).at_rate(0.7)],
     ),
     voice("depot-ball", 1.5, &[t(0.0, ImpactBall, Used, 1.0)]),

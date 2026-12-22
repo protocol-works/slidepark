@@ -43,7 +43,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
         effects.extend(nodes.iter().map(shown));
     };
     let [shelf, dust] = lost::shelf(scene, kit);
-    show(flags::SHED, &[shelf]);
+    show(flags::LATE, &[shelf]);
     show(flags::TODAY, &[dust]);
     let bracket = bracket(scene, kit);
     show(flags::LATE, &bracket);

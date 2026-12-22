@@ -261,11 +261,26 @@ pub(super) fn wreck_solids() -> [(Vec3, Vec3); 3] {
 }
 
 /// The way of somebody who knows: the things of today, the queue of 1988, the board of 1936.
-fn revisit(_visit: &Visit) -> Vec<Step> {
+fn revisit(visit: &Visit) -> Vec<Step> {
+    let step = TRACKS[1] - tram::HALF_WID;
+    if visit.lit.is_none() {
+        // Nobody waits here on any other lap: to the tram, and in.
+        return vec![
+            Step::Wait(0.6),
+            Step::WalkTo(Vec3::new(0.8, 0.0, 8.6)),
+            Step::WalkTo(Vec3::new(1.2, 0.0, -3.0)),
+            Step::WalkTo(Vec3::new(-0.2, 0.0, -6.4)),
+            Step::WalkTo(Vec3::new(0.9, 0.0, DOOR_Z + 0.6)),
+            Step::WalkTo(Vec3::new(step - 0.9, 0.0, DOOR_Z)),
+            Step::LookAt(Vec3::new(TRACKS[1] + 0.5, 1.7, DOOR_Z - 2.6)),
+            Step::Shot("again"),
+            Step::WalkTo(Vec3::new(TRACKS[1] - 0.3, 0.0, DOOR_Z)),
+        ];
+    }
     let people = Queue::default();
     let chest = |who: usize| people.all[who].head() - Vec3::Y * 0.3;
     let beside = |who: usize| people.all[who].manner.feet() + Vec3::X * -1.15;
-    let gate = Vec3::new(TRACKS[1] - tram::HALF_WID, 1.5, DOOR_Z);
+    let gate = Vec3::new(step, 1.5, DOOR_Z);
     let aisle = [Vec3::new(0.6, 0.0, 8.6), Vec3::new(0.0, 0.0, -3.0)];
     let shelf = Vec3::new(6.1, 0.0, 12.15);
     let office = Vec3::new(4.9, 0.0, 12.2);

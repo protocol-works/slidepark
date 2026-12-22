@@ -19,6 +19,8 @@ struct Room {
     late: Shared<Late>,
     chapter: Chapter,
     feet: Vec3,
+    /// Whether the player is in the room, and not still on a ride to it.
+    here: bool,
     dt: f32,
 }
 
@@ -60,6 +62,7 @@ impl Room {
             late,
             chapter: Chapter::Late,
             feet: Vec3::new(-0.3, 0.0, 5.0),
+            here: true,
             dt: 1.0 / 60.0,
         };
         room.run(0.2);
@@ -71,13 +74,14 @@ impl Room {
             feet: self.feet,
             velocity: Vec3::ZERO,
         };
-        let eyes = Some((walker, self.feet + Vec3::Y * 1.62, Vec3::NEG_Z));
+        let eyes = (self.here).then_some((walker, self.feet + Vec3::Y * 1.62, Vec3::NEG_Z));
         let story = Story {
             chapter: self.chapter,
             ..Story::default()
         };
         self.now.roll(self.dt, &self.game, eyes, 0b11, story);
-        self.now.step(self.dt, &self.game, Some(walker));
+        self.now
+            .step(self.dt, &self.game, self.here.then_some(walker));
         self.now.attend(self.dt, &self.game, &mut self.walkers);
         let hand = self.feet + Vec3::new(0.0, 1.24, -0.5);
         for state in &mut self.now.items {
@@ -284,6 +288,31 @@ fn the_board_hangs_on_its_string_until_somebody_takes_it() {
 }
 
 #[test]
+fn the_shelf_holds_what_is_on_it_for_somebody_who_was_here_before() {
+    let mut room = Room::new();
+    room.chapter = Chapter::default();
+    room.run(1.0);
+    assert!(!room.there(PHONES) && !room.there(SHADES));
+    // The room begins the evening while they are on the slide to it.
+    room.chapter = Chapter::Late;
+    room.here = false;
+    room.run(3.0);
+    room.here = true;
+    room.run(3.0);
+    for item in [PHONES, SHADES, CAP] {
+        let off = room.now.items[item].pose.position.distance(home(item));
+        assert!(room.there(item) && off < 0.1, "{item} is {off} m off");
+    }
+    // Once round all the years, and it still lies there.
+    for year in [Year::Film, Year::Then, Year::Today] {
+        room.show(year);
+        room.run(1.0);
+    }
+    let off = room.now.items[PHONES].pose.position.distance(home(PHONES));
+    assert!(off < 0.1, "{off} m");
+}
+
+#[test]
 fn a_ball_does_not_stay_in_the_pit() {
     let mut room = Room::new();
     room.show(Year::Then);
@@ -386,7 +415,7 @@ fn nobody_walks_through_anybody_or_jumps() {
             queue.board();
         }
         if tick >= 60 {
-            queue.to_the_nose();
+            queue.walk_to_the_nose();
         }
         queue.step(dt, 0.0, None, 0.0);
         for who in 0..CAST {

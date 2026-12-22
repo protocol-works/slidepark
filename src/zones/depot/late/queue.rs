@@ -236,7 +236,7 @@ impl Queue {
     }
 
     /// Sends the conductor on towards the nose of the car.
-    pub fn to_the_nose(&mut self) {
+    pub fn walk_to_the_nose(&mut self) {
         let (at, yaw) = AT_THE_NOSE;
         let staff = &mut self.all[CONDUCTOR];
         if staff.there() && self.legs <= ROUND.len() {

@@ -82,6 +82,8 @@ const SHOWS: f32 = 120.0;
 /// Seconds until something that was left where it is no use is back where it came from: in a year
 /// that is not on show, and anywhere.
 const FORGOTTEN: (f32, f32) = (7.0, 45.0);
+/// Seconds until the things of the evening are laid out.
+const OPENS: f32 = 0.1;
 /// Seconds somebody has the wrong thing on, and thinks about it.
 const TRIES: f32 = 3.2;
 
@@ -163,13 +165,18 @@ impl Default for Night {
 }
 
 /// The depot, before the last lap and on it.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub enum Late {
     /// Nothing of all this is there.
     #[default]
     Before,
-    /// It is the last evening. The first tick of it puts everything in its place.
-    Tonight { night: Night, year: Year, new: bool },
+    /// It is the last evening. Its things are laid out in `opens` seconds, if they are not yet: a wall
+    /// does not come back where something lies, and the shelf has to be there first.
+    Tonight {
+        night: Box<Night>,
+        year: Year,
+        opens: Option<f32>,
+    },
 }
 
 impl Late {
@@ -214,17 +221,22 @@ impl Machine for Late {
         }
         if matches!(self, Self::Before) {
             *self = Self::Tonight {
-                night: Night::default(),
+                night: Box::default(),
                 year: facts.year,
-                new: true,
+                opens: Some(OPENS),
             };
         }
-        let Self::Tonight { night, year, new } = self else {
+        let Self::Tonight { night, year, opens } = self else {
             return;
         };
-        if std::mem::take(new) {
-            for item in NEW.into_iter().filter(|item| *item != STRIP) {
-                acts.drives.push((item, Drive::Home));
+        // The room runs on while somebody is still on the way to it, but its walls wait for them.
+        if let Some(left) = opens.as_mut().filter(|_| facts.feet.is_some()) {
+            *left -= dt;
+            if *left <= 0.0 {
+                *opens = None;
+                for item in NEW.into_iter().filter(|item| *item != STRIP) {
+                    acts.drives.push((item, Drive::Home));
+                }
             }
         }
         *year = facts.year;
@@ -236,7 +248,7 @@ impl Machine for Late {
 /// 1988: the high chair and the photo booth.
 pub const GATE: u32 = 0;
 pub const SUMMER_WALLS: [u32; 3] = [1, 2, 3];
-/// The shelf, which is there today as well.
+/// The shelf, which is there in every year.
 pub const SHELF_WALL: u32 = 4;
 /// What stands there for the film.
 pub const FILM_WALLS: [u32; 5] = [5, 6, 7, 8, 9];
@@ -392,7 +404,7 @@ impl Night {
             Call::Boards(t) => {
                 *t += dt;
                 if *t > 1.5 {
-                    self.queue.to_the_nose();
+                    self.queue.walk_to_the_nose();
                 }
                 if self.named && self.queue.aboard() {
                     self.call = Call::Rises(0.0);
@@ -504,7 +516,7 @@ impl Night {
             acts.barrier(wall, !summer);
         }
         let film = facts.year == Year::Film;
-        acts.barrier(SHELF_WALL, film);
+        acts.barrier(SHELF_WALL, false);
         for wall in FILM_WALLS {
             acts.barrier(wall, !film);
         }
@@ -512,7 +524,7 @@ impl Night {
         // It weighs nothing, and settles a little below where it was hung.
         let near = |at: &Vec3| {
             let off = *at - super::home(SKY);
-            off.with_y(0.0).length() < 0.15 && off.y.abs() < 0.5
+            off.with_y(0.0).length() < 0.15 && off.y.abs() < 0.7
         };
         let board = facts.items.get(SKY).filter(|state| state.lies());
         self.strung = board.map(|state| state.pose.position).filter(near);

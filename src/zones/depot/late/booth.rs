@@ -454,8 +454,10 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
     let mut plugged = Parts::new();
     let mut points = up.to_vec();
     points.extend([
-        Vec3::new(-0.030, 1.47, -0.110),
-        Vec3::new(0.0, 1.535, -0.024),
+        // Over the collar, and to where the leads of the two pads meet.
+        Vec3::new(-0.075, 1.50, -0.120),
+        PLUG + Vec3::new(-0.035, -0.06, -0.035),
+        PLUG,
     ]);
     plugged.bent(&points, 0.0024, 6);
     let black = kit.stuff.plastic(0x202024);
@@ -465,6 +467,9 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
         plugged.spawn(scene, black, "walkman-plugged", still),
     ]
 }
+
+/// Where the leads of the headphones meet over the collar of whoever has them on.
+const PLUG: Vec3 = Vec3::new(0.0, 1.562, -0.052);
 
 /// The conductor's watch, face up in the palm, with its chain. Its origin is the middle of it.
 pub fn watch(scene: &mut Scene, kit: &Kit) -> NodeId {
