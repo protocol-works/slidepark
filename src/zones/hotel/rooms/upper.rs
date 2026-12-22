@@ -226,7 +226,7 @@ pub(super) fn gallery(set: &mut Set) {
             }
         });
         place.of(Skin::Brass, |p| {
-            p.bead(Vec3::splat(0.032), v(x + 0.4, 1.02, 0.1), FLAT).rod(
+            p.knob(Vec3::splat(0.032), v(x + 0.4, 1.02, 0.1), FLAT).rod(
                 v(x + 0.4, 1.02, 0.04),
                 v(x + 0.4, 1.02, 0.1),
                 0.012,

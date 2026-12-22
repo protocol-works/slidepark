@@ -21,7 +21,7 @@ pub trait Slab {
     /// As [`Parts::block`], with as few corners as its edge can do with.
     fn slab(&mut self, size: Vec3, radius: f32, at: Vec3, rotation: Quat) -> &mut Self;
     /// As [`Parts::egg`], for studs and knobs.
-    fn bead(&mut self, half: Vec3, at: Vec3, rotation: Quat) -> &mut Self;
+    fn knob(&mut self, half: Vec3, at: Vec3, rotation: Quat) -> &mut Self;
     /// As [`Parts::ring`], for one no bigger than a coin.
     fn link(&mut self, at: Vec3, radius: f32, tube: f32) -> &mut Self;
 }
@@ -39,7 +39,7 @@ impl Slab for Parts {
         }
     }
 
-    fn bead(&mut self, half: Vec3, at: Vec3, rotation: Quat) -> &mut Self {
+    fn knob(&mut self, half: Vec3, at: Vec3, rotation: Quat) -> &mut Self {
         let mesh = uv::rounded_box_m(Vec3::splat(2.0), 1.0, 1);
         self.add(
             &mesh,

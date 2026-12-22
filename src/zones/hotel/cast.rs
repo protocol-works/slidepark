@@ -64,6 +64,7 @@ impl Guest {
         let (at, turn) = (self.frame.position, self.frame.rotation);
         let out = |(p, q): (Vec3, Quat)| (at + turn * p, turn * q);
         Posture {
+            bearing: own.bearing,
             body: out(own.body),
             hat: out(own.hat),
             upper: out(own.upper),

@@ -178,7 +178,7 @@ fn bath(set: &mut Set) {
                 0.026,
                 8,
             )
-            .bead(v(0.045, 0.035, 0.045), v(x * 1.05, 0.03, z * 1.15), FLAT);
+            .knob(v(0.045, 0.035, 0.045), v(x * 1.05, 0.03, z * 1.15), FLAT);
         }
         // The taps stand on the ceiling, as they should.
         p.rod(v(-1.02, 0.0, 0.0), v(-1.02, 0.78, 0.0), 0.02, 12)
@@ -282,7 +282,7 @@ fn tea(set: &mut Set) {
             } else {
                 (f32::from(k) / 4.0 * TAU + 0.5, 0.045, 0.915)
             };
-            p.bead(
+            p.knob(
                 v(0.024, 0.022, 0.024),
                 v(a.cos() * r, y, -0.16 + a.sin() * r),
                 FLAT,

@@ -295,7 +295,7 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
         let mut lever = Parts::new();
         lever
             .cone(Vec3::ZERO, Vec3::Y * 0.36, 0.013, 0.010, 12)
-            .bead(Vec3::new(0.034, 0.04, 0.034), Vec3::Y * 0.38, flat)
+            .knob(Vec3::new(0.034, 0.04, 0.034), Vec3::Y * 0.38, flat)
             .rod(Vec3::X * -0.035, Vec3::X * 0.035, 0.022, 14);
         lever.spawn(
             scene,
