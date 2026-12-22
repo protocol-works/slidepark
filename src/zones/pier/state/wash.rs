@@ -344,12 +344,16 @@ impl Pier {
             .unwrap_or(here)
     }
 
-    /// Says what would help, to whoever holds a ball up to the moon that is too bright for it.
+    /// Says what would help whoever holds a ball up to the moon that is too bright for it, and
+    /// notices that they have seen it.
     fn dazzles(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let bright = facts.tints.get(BEACH_BALL).is_some_and(|t| t.colour);
         if !bright || self.swapped || self.sea == Sea::Painted {
             self.wash.glare = 0.0;
             return;
+        }
+        if matches!(self.sea, Sea::Real(_)) {
+            acts.bright = Some("The colour gives it away. The sea would wash it off");
         }
         let to = MOON - facts.eye;
         let looks = facts.feet.is_some()
@@ -357,16 +361,10 @@ impl Pier {
             && facts.holds(BEACH_BALL)
             && matches!(self.sea, Sea::Real(_))
             && to.angle_between(facts.look) < 0.6 * (MOON_RADIUS / to.length().max(0.1)).atan();
-        let was = self.wash.glare;
-        self.wash.glare = if looks {
-            (was + dt).min(60.0)
-        } else if was > GLARES {
-            was
-        } else {
-            0.0
-        };
-        if was <= GLARES && self.wash.glare > GLARES {
-            acts.toast = Some("The sea would wash the colour off");
+        if looks {
+            self.wash.glare = (self.wash.glare + dt).min(60.0);
+        } else if self.wash.glare <= GLARES {
+            self.wash.glare = 0.0;
         }
     }
 

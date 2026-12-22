@@ -201,7 +201,7 @@ pub(super) fn mismatch(
     let film = runtime.film.as_ref()?;
     let swap = set.swaps.get(index)?;
     match film.unlike(set, index, held) {
-        Some(Unlike::Colour) => Some(TOO_BRIGHT),
+        Some(Unlike::Colour) => film.acts.bright.or(Some(TOO_BRIGHT)),
         Some(Unlike::Shape) if swap.wants.is_empty() => Some(NOT_ALIKE),
         Some(Unlike::Shape) => Some(swap.wants),
         None => puzzle.blocked(&gameplay.puzzle, swap.step?),

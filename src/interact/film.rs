@@ -417,6 +417,8 @@ pub struct Acts {
     pub objective: Option<&'static str>,
     /// Why the way out is shut, where the puzzle's own words do not do.
     pub shut: Option<&'static str>,
+    /// Why nothing that still has its colour changes places here, where the usual words do not do.
+    pub bright: Option<&'static str>,
     /// Answers for whoever looks at things that play no part now.
     pub remarks: Vec<Remark>,
     /// Patches of colour besides those of things and spots.
@@ -438,6 +440,7 @@ impl Acts {
         self.steps = 0;
         self.toast = None;
         self.shut = None;
+        self.bright = None;
         self.remarks.clear();
         self.leaks.clear();
         self.drives.clear();

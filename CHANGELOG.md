@@ -257,6 +257,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   three and waits until somebody looks. The paint can slips off its hook and is an empty can from then
   on, the reel rolls ahead down the slide, and the giant outside wears the player's own rucksack.
 - Whoever stops with a foot on the edge of a low step can walk on from there, at any frame rate.
+- On the Pier the sea washes the colour off whatever falls into it once the lighthouse is lit, and brings
+  ball, lifebuoy and moon back within reach.
+- Things of today that show through in 1936 stutter, and no longer seem to be gone.
 - At the Pier the seam in the sky is only offered once the boat reaches it, the moon stays where it is
   put down, sails along in the boat and comes back over a rail, and the lighthouse is climbed without
   catching on its corners.

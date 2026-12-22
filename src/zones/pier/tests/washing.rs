@@ -76,6 +76,11 @@ impl Room {
         });
     }
 
+    /// Why a thing in colour does not change places with the moon, if the room has its own words.
+    fn reason(&self) -> Option<&'static str> {
+        self.now.film.as_ref().and_then(|film| film.acts.bright)
+    }
+
     /// Whether somebody who stands where the player is, or a step from there, gets hold of `item`.
     pub(super) fn at_hand(&self, item: usize) -> bool {
         let at = self.at(item);
@@ -92,8 +97,8 @@ fn a_ball_thrown_at_the_moon_comes_back_grey() {
     // Looking up at it with the ball in hand one is told what would help.
     let eye = room.feet + Vec3::Y * 1.62;
     room.look = (plan::MOON - eye).normalize();
-    let said = room.listens(1.0);
-    assert!(said.iter().any(|s| s.contains("wash")), "{said:?}");
+    room.run(1.0);
+    assert!(room.reason().is_some_and(|why| why.contains("wash it off")));
     assert!(room.told().contains("wash its colour off"));
     let way = (plan::MOON - eye).normalize() * 8.0 + Vec3::Y;
     room.let_go(BEACH_BALL, way);
@@ -129,6 +134,7 @@ fn before_the_lighthouse_has_its_colour_the_sea_takes_none() {
     for item in [LIFEBUOY, BEACH_BALL] {
         assert!(room.coloured(item), "{item} is needed yet");
     }
+    assert_eq!(room.reason(), None, "the sea is no help yet");
     // What still floats there when the first wave comes gives it what it has.
     room.fetch(LIFEBUOY);
     room.lights(LIFEBUOY);
