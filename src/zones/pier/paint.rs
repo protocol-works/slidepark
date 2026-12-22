@@ -1,5 +1,5 @@
-//! The pail of red paint that never went grey. One can splash it about: it is as red as anything for as
-//! long as it is wet, and then it is paint of 1936, and dries grey.
+//! The pail of paint. One can splash it about, onto the waves and onto a hat; it is paint of 1936, and as
+//! grey as everything else there.
 
 use std::f32::consts::TAU;
 
@@ -8,14 +8,12 @@ use relic::prelude::*;
 use super::plan::{FLOOR, ease};
 use super::state::Pier;
 use super::waves::Waves;
-use crate::interact::film::{Leak, Year};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
 use crate::interact::things::unshadowed;
 
-/// Seconds a splash is in the air, and seconds it stays wet.
+/// Seconds a splash is in the air.
 const FLIES: f32 = 0.55;
-const WET: (f32, f32) = (2.4, 4.4);
 /// Where it goes, one after the other: onto a wave, onto the hat of whoever stands by, and onto the
 /// next wave.
 pub const BLOTS: usize = 3;
@@ -37,8 +35,6 @@ pub struct Paint {
     pub since: [Option<f32>; BLOTS],
     /// Where round the hat it hits it, in radians, from the front.
     pub side: f32,
-    /// Whether it was said what becomes of it.
-    said: bool,
 }
 
 impl Default for Paint {
@@ -47,7 +43,6 @@ impl Default for Paint {
             next: 0,
             since: [None; BLOTS],
             side: 0.0,
-            said: false,
         }
     }
 }
@@ -59,8 +54,6 @@ pub enum Splash {
     Leaves,
     /// This one lands.
     Lands(usize),
-    /// The first of them has gone grey.
-    Dries,
 }
 
 impl Paint {
@@ -74,10 +67,6 @@ impl Paint {
             if was < FLIES && *t >= FLIES {
                 news = Some(Splash::Lands(index));
             }
-            if !self.said && *t > FLIES + WET.1 {
-                self.said = true;
-                news = Some(Splash::Dries);
-            }
         }
         if thrown {
             self.since[self.next] = Some(0.0);
@@ -85,21 +74,6 @@ impl Paint {
             news = Some(Splash::Leaves);
         }
         news
-    }
-
-    /// How wet blot `index` is, `0.0..=1.0`, once it is where it goes.
-    fn wet(&self, index: usize) -> Option<f32> {
-        let t = self.since.get(index).copied().flatten()?;
-        (t >= FLIES).then(|| 1.0 - ease(FLIES + WET.0, FLIES + WET.1, t))
-    }
-
-    /// The blot thrown last, for the one patch of colour there is for them all, and how strong that is.
-    fn last(&self) -> Option<(usize, f32)> {
-        (self.since.iter().enumerate())
-            .filter_map(|(index, since)| Some((index, (*since)?)))
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(index, _)| (index, self.wet(index).unwrap_or(1.0)))
-            .filter(|(_, strength)| *strength > 0.01)
     }
 }
 
@@ -137,21 +111,6 @@ impl Pier {
         to.x.atan2(to.z)
     }
 
-    /// The colour of the wet paint.
-    pub fn red(&self) -> Option<Leak> {
-        if self.year != Year::Film {
-            return None;
-        }
-        let (index, strength) = self.paint.last()?;
-        let t = self.paint.since[index]?;
-        let at = if t < FLIES {
-            self.drop(index, t)?
-        } else {
-            self.blot(index)?.w_axis.truncate()
-        };
-        Some(Leak::new(at, 0.62).with_strength(strength))
-    }
-
     /// Where blot `index` is `t` seconds after it left the pail.
     fn drop(&self, index: usize, t: f32) -> Option<Vec3> {
         let k = (t / FLIES).clamp(0.0, 1.0);
@@ -172,7 +131,7 @@ pub struct Red {
 impl Red {
     /// Builds it, out of sight.
     pub fn build(scene: &mut Scene) -> Self {
-        let red = plain(0xb01710, 0.3, 0.0).with_clearcoat(0.3, 0.25);
+        let red = plain(0x7c1a14, 0.3, 0.0).with_clearcoat(0.3, 0.25);
         let away = Pose3::new(Vec3::NEG_Y * 60.0, Quat::IDENTITY);
         let mut drops = Parts::new();
         for k in 0..9_u8 {
@@ -185,7 +144,7 @@ impl Red {
             let half = 0.013 + 0.017 * (n * 3.1).sin().abs();
             drops.egg(Vec3::new(half, half, half * 1.7), at, Quat::IDENTITY);
         }
-        let drops = drops.spawn(scene, red, "film-red-drops", away);
+        let drops = drops.spawn(scene, red, "film-paint-drops", away);
         let blots = [0.0_f32, 1.0, 2.0].map(|n| {
             let mut parts = Parts::new();
             // A round of it with arms, some long, and a rim that stands up a little; and what ran down.
@@ -214,7 +173,7 @@ impl Red {
                     Quat::IDENTITY,
                 );
             }
-            parts.spawn(scene, red, "film-red-blot", away)
+            parts.spawn(scene, red, "film-paint-blot", away)
         });
         for node in blots.into_iter().chain([drops]) {
             unshadowed(scene, node);
@@ -264,20 +223,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_lands_dries_and_can_be_splashed_again() {
+    fn it_lands_and_can_be_splashed_again() {
         let mut paint = Paint::default();
         let mut news = Vec::new();
-        for round in 0..4 {
+        for _ in 0..4 {
             news.extend(paint.step(0.01, true));
             for _ in 0..600 {
                 news.extend(paint.step(0.01, false));
             }
-            assert!(paint.last().is_none(), "round {round}: it is still wet");
         }
         let count = |what: Splash| news.iter().filter(|n| **n == what).count();
         assert_eq!(count(Splash::Leaves), 4);
         assert_eq!(count(Splash::Lands(0)), 2);
         assert_eq!(count(Splash::Lands(ON_HAT)), 1);
-        assert_eq!(count(Splash::Dries), 1, "it is said once");
     }
 }

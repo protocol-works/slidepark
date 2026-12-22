@@ -11,6 +11,7 @@ use plan::HIGH;
 use state::{BEACH_BALL, LIFEBUOY, LIGHTHOUSE, PAPER_MOON};
 
 mod orders;
+mod pockets;
 mod sky;
 mod underfoot;
 

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use relic::prelude::*;
 
-use super::plan::{CLOTH, DRAPE, EDGE, FLOOR, HALL, PIECE, REST, ROWS, ease};
+use super::plan::{CLOTH, DRAPE, EDGE, FLOOR, HALL, PIECE, POT, REST, ROWS, ease};
 use super::shell::{Set, Skins};
 use super::state::Pier;
 use crate::interact::kit::Parts;
@@ -333,7 +333,7 @@ pub fn drapes(set: &mut Set<'_>) {
 }
 
 /// How many of the waves are left today.
-pub const FALLEN: usize = 12;
+pub const FALLEN: usize = 13;
 
 /// Where they are, how they are turned and how they lean, and how high their feet are.
 const LIES: [(f32, f32, f32, f32, f32); FALLEN] = [
@@ -349,6 +349,8 @@ const LIES: [(f32, f32, f32, f32, f32); FALLEN] = [
     (6.0, 9.0, 0.35, -0.2, 0.0),
     (5.2, 3.4, 1.9, -1.3, 0.38),
     (6.9, 1.7, -0.7, 0.08, 0.0),
+    // On the place of the pot of paint.
+    (1.6, 9.75, 0.35, -1.12, 0.3),
 ];
 
 /// The drapes came down on these: no more than their tips stick out, over what is solid of the heap.
@@ -401,6 +403,10 @@ pub fn wrecks(set: &mut Set<'_>) -> Vec<Collider> {
             rotation: turn,
             scale: Vec3::ONE,
         });
+    }
+    // One gets no paint out of what lies under it.
+    if let Some(last) = solid.last_mut() {
+        *last = Collider::cuboid_yaw(v(POT.x, FLOOR + 0.31, POT.z), v(1.1, 0.62, 0.9), 0.35);
     }
     let faded = set
         .skins

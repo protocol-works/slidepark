@@ -1,4 +1,4 @@
-//! What stands about: the boat, the boards on the path of the moon, the pot of red paint, the post of
+//! What stands about: the boat, the boards on the path of the moon, the pot of paint, the post of
 //! the lifebuoy, the wind machine, the sheet of thunder and the crate of fish.
 
 mod toys;
@@ -7,7 +7,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{BOARD, BOARDS, BOAT, CRATE, FLOOR, HOOK, POT, RAFT, STAIR};
+use super::plan::{BOARD, BOARDS, BOAT, CRATE, DRIED, FLOOR, HOOK, POT, RAFT, STAIR};
 use super::shell::Set;
 use super::state::GUESTS;
 use super::tower::plank;
@@ -32,8 +32,6 @@ pub struct Props {
     /// The boat's hull, its planks and its lantern.
     pub boat: [NodeId; 3],
     pub boards: [NodeId; BOARDS.len()],
-    /// The slivers of light that turn into boards, far to near.
-    pub glitter: NodeId,
     pub drum: NodeId,
     pub sheet: [NodeId; 2],
     pub coin: NodeId,
@@ -50,13 +48,11 @@ pub struct Props {
     pub rings: NodeId,
 }
 
-/// Slivers of light on the water, and where each lies.
-pub const GLITTER: u8 = 46;
-
 /// Builds them.
 pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props {
     let boat = boat(set, stuff);
-    let boards = [0_u32, 1, 2, 3, 4].map(|index| {
+    let boards = std::array::from_fn(|index| {
+        let index = index as u32;
         let mut parts = Parts::new();
         for k in 0..5_u8 {
             let wide = 2.0 * BOARD.x / 5.0;
@@ -84,15 +80,6 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props
         set.loose.push(node);
         node
     });
-    let glitter = {
-        let mut one = Parts::new();
-        one.cuboid(v(1.0, 0.012, 1.0), Vec3::ZERO, Quat::IDENTITY);
-        let skin = set.skins.jetty.with_color_hex(0xe6eaec).with_emissive(0.05);
-        let mut all = InstancedMesh::new(Geometry::custom(one.mesh()), skin, usize::from(GLITTER));
-        all.name = "glitter".into();
-        all.cast_shadow = false;
-        set.scene.add_instanced_mesh(all)
-    };
     post(set, stuff);
     let drum = wind(set);
     let sheet = thunder(set, steel);
@@ -159,7 +146,6 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props
     Props {
         boat,
         boards,
-        glitter,
         drum,
         sheet,
         coin,
@@ -288,10 +274,8 @@ pub fn wreck() -> Collider {
     Collider::cuboid_yaw(WRECKED - Vec3::Y * 0.2, v(1.5, 0.44, 2.5), 0.9)
 }
 
-/// Red paint, left between the waves, still dripping. It floats.
-fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
-    let base = Vec3::ZERO;
-    let home = POT.with_y(FLOOR);
+/// A tin for paint.
+fn tin(at: Pose3) -> Parts {
     let mut tin = Parts::new();
     tin.turned(
         &[
@@ -306,10 +290,47 @@ fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
             (0.001, 0.17),
         ],
         28,
-        base,
-        Quat::IDENTITY,
-    )
-    .bent(
+        at.position,
+        at.rotation,
+    );
+    tin
+}
+
+/// What is left of it.
+fn dried(set: &mut Set<'_>, stuff: &Stuff) {
+    let lies = Pose3::new(
+        DRIED + Vec3::Y * 0.112,
+        Quat::from_rotation_y(2.2) * Quat::from_rotation_x(FRAC_PI_2 + 0.04),
+    );
+    let rust = stuff.metal(0x6b5a4a, 0.85);
+    let node = tin(lies).spawn(set.scene, rust, "today-pot", at(Vec3::ZERO));
+    let mut crust = Parts::new();
+    // It ran out of it once, and has cracked since.
+    let mouth = DRIED + (lies.rotation * Vec3::Y * 0.21).with_y(0.0);
+    let way = (lies.rotation * Vec3::Y).with_y(0.0).normalize_or(Vec3::Z);
+    crust.sheet(32, 3, |u, k| {
+        let turn = -u * TAU;
+        let r = k * (0.13 + 0.03 * (turn * 3.0).sin() + 0.02 * (turn * 7.0 + 1.0).sin());
+        let p = way * (turn.cos() * r * 1.5 + 0.12) + Vec3::Y.cross(way) * (turn.sin() * r);
+        let up = 0.012 * (1.0 - k) + 0.002;
+        (mouth + p + Vec3::Y * up, [p.x * 4.0, p.z * 4.0])
+    });
+    let crust = crust.spawn(
+        set.scene,
+        plain(0x4f2d27, 0.95, 0.0),
+        "today-pot-crust",
+        at(Vec3::ZERO),
+    );
+    set.loose.extend([node, crust]);
+}
+
+/// Paint, left between the waves of 1936, still dripping: as grey as everything there. It floats. Today
+/// it lies on its side, next to the wave that came down on its place, with a crust in it.
+fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
+    let base = Vec3::ZERO;
+    let home = POT.with_y(FLOOR);
+    let mut tin = tin(Pose3::new(base, Quat::IDENTITY));
+    tin.bent(
         &[
             base + v(-0.11, 0.18, 0.0),
             base + v(-0.1, 0.3, 0.05),
@@ -320,7 +341,7 @@ fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
         0.004,
         6,
     );
-    let tin = tin.spawn(set.scene, stuff.metal(0xa9a59b, 0.45), "pot", at(home));
+    let tin = tin.spawn(set.scene, stuff.metal(0xa9a59b, 0.45), "film-pot", at(home));
     let mut paint = Parts::new();
     paint.turned(
         &[(0.1, 0.17), (0.1, 0.178), (0.001, 0.178)],
@@ -346,7 +367,7 @@ fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
         Quat::from_rotation_z(-0.7),
     );
     let red = plain(0xb01710, 0.34, 0.0).with_clearcoat(0.25, 0.3);
-    let paint = paint.spawn(set.scene, red, "pot-paint", at(home));
+    let paint = paint.spawn(set.scene, red, "film-pot-paint", at(home));
     unshadowed(set.scene, paint);
     let mut handle = Parts::new();
     handle.cuboid(
@@ -354,8 +375,9 @@ fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
         brush + v(0.17, 0.145, 0.0),
         Quat::from_rotation_z(0.68),
     );
-    let handle = handle.spawn(set.scene, stuff.timber(0xb08a55), "pot", at(home));
+    let handle = handle.spawn(set.scene, stuff.timber(0xb08a55), "film-pot", at(home));
     set.colliders.push(Collider::cylinder(home, 0.12, 0.2));
+    dried(set, stuff);
     set.loose.extend([tin, paint, handle]);
     [tin, paint, handle].map(|node| (node, home, 0.12))
 }

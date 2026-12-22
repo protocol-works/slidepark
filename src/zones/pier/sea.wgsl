@@ -22,8 +22,7 @@ const CLOTH: f32 = -14.0;
 const FLOOR: f32 = -1.3;
 const NONE: f32 = 1e5;
 
-// custom: 0 level, time, front, how far the film has run; 1..3 pools (x, z, radius, how high they
-// stand); 4 moon and its light; 5 lamp and its light; 6 where the beam ends, how hard it blows;
+// custom: 0 level, time, front, how far the film has run; 1..3 not used; 4 moon and its light; 5 lamp and its light; 6 where the beam ends, how hard it blows;
 // 7 rain, thunder, whether the sky is open, how fast the sea rises; 8 boat (x, z, there), key light;
 // 9 the light of the canvas, of the hall, of the tower, how green the first water is; 10 where the film runs out from (x, z), and
 // the raft of a guest (x, z); 11 how far that is afloat, and seconds since a splash at (z, w); 12 who
@@ -63,16 +62,15 @@ fn crest(p: vec2<f32>) -> f32 {
     return (first + rows) * mix(1.0, smoothstep(0.0, 1.6, length(hull)), 0.8 * model.custom[8].z);
 }
 
-// How high the water stands at `p` without its waves.
-fn stand(p: vec2<f32>) -> f32 {
-    let pot = model.custom[1];
-    return max(model.custom[0].x, select(FLOOR - 0.02, pot.w, distance(p, pot.xy) < pot.z + 0.45));
+// How high the water stands without its waves.
+fn stand() -> f32 {
+    return max(model.custom[0].x, FLOOR - 0.02);
 }
 
 @vertex
 fn vs_main(@location(0) pos: vec3<f32>) -> VertOut {
     var p = (model.world * vec4<f32>(pos, 1.0)).xyz;
-    p.y = stand(p.xz) + swell(p.xz, model.custom[0].y).x + crest(p.xz);
+    p.y = stand() + swell(p.xz, model.custom[0].y).x + crest(p.xz);
     var out: VertOut;
     out.clip_pos = scene.view_proj * vec4<f32>(p, 1.0);
     out.world_pos = p;
@@ -122,12 +120,10 @@ fn stands_at(p: vec2<f32>, level: f32) -> f32 {
 // How far inside the edge of the water `p` is, in metres.
 fn inside(p: vec2<f32>) -> f32 {
     let rough = (noise2(p * 1.1 + 3.0) - 0.5) * 1.1 + (noise2(p * 3.3) - 0.5) * 0.42 + (noise2(p * 9.7) - 0.5) * 0.10;
-    let pot = model.custom[1];
-    let puddle = pot.z - distance(p, pot.xy) + rough * 0.45;
     let ran = model.custom[0].w;
     // It runs ahead in fingers, the further the longer.
     let film = select(-9.0, ran - distance(p, model.custom[10].xy) + rough * clamp(ran * 0.5, 0.3, 2.2), ran > 0.0);
-    return max(max(puddle, film), select(-9.0, 9.0, model.custom[0].z > 0.0));
+    return max(film, select(-9.0, 9.0, model.custom[0].z > 0.0));
 }
 
 fn canvas(at: vec3<f32>, soft: f32) -> vec3<f32> {

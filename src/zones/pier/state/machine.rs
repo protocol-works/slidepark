@@ -3,7 +3,8 @@
 use relic::prelude::*;
 
 use super::*;
-use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE};
+use crate::interact::film::Remark;
+use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE, DRIED, LANTERN};
 
 impl Machine for Pier {
     fn reset(&mut self) {
@@ -16,6 +17,7 @@ impl Machine for Pier {
         if did(STEP_WATER) {
             self.ferry.call();
             self.ferry.along = 0.0;
+            self.hail = catch::Hail::Over;
             self.sea = Sea::Flood(TOWER, 2.0 * FULL);
             self.tide.level = REST;
         }
@@ -42,10 +44,13 @@ impl Machine for Pier {
         self.follow(dt, facts, acts);
         self.play(dt, facts, acts);
         self.splash_paint(dt, facts, acts);
+        self.hits(dt, facts, acts);
+        self.hail(dt, facts, acts);
         let need = self.need(facts);
         acts.objective = self.says(need, facts.stuck);
         self.mind(dt, facts, need);
         self.catch(dt, facts, acts);
+        self.remark(facts, acts);
         self.year = facts.year;
         self.glow(acts);
 
@@ -120,7 +125,32 @@ fn floor(dt: f32, was: Vec3, to: Option<Vec3>, borne: impl Fn(Vec3) -> bool) -> 
     }
 }
 
+/// How far round the painted lantern one asks about it, and round the gentleman.
+const ASKS: (f32, f32) = (0.34, 0.42);
+
 impl Pier {
+    /// Answers for whoever looks at something that is not what it looks like.
+    fn remark(&self, facts: &Facts<'_>, acts: &mut Acts) {
+        let remark = |of, says, at, radius| Remark {
+            of,
+            says,
+            at,
+            radius,
+            reach: 2.4,
+        };
+        if facts.year == Year::Today {
+            let lid = DRIED + Vec3::Y * 0.15;
+            acts.remarks.extend([
+                remark("lantern", "It is only painted on", LANTERN, ASKS.0),
+                remark("pot of paint", "It dried up long ago", lid, 0.3),
+            ]);
+        } else if !facts.holds(PAPER_MOON) {
+            let chest = self.raft(GENTLEMAN).0 + Vec3::Y * 1.3;
+            let says = "He throws whatever he is handed";
+            acts.remarks.push(remark("gentleman", says, chest, ASKS.1));
+        }
+    }
+
     /// Rolls what has come to lie where nobody gets to it back down to the sea.
     fn tidy(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let high = self.through() || self.tide.level > ferry::BRIDGE_FROM - 0.3;

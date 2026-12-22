@@ -75,13 +75,16 @@ pub const BERTHS: [Vec2; 4] = [
 pub const BOAT: Vec2 = Vec2::new(0.75, 1.3);
 pub const FREEBOARD: f32 = 0.15;
 
-/// The boards the path of the moon turns into: middles, and half the size of each.
-pub const BOARDS: [Vec2; 5] = [
-    Vec2::new(-1.5, 0.05),
-    Vec2::new(-1.5, -1.9),
-    Vec2::new(-1.5, -3.85),
-    Vec2::new(-1.5, -5.8),
-    Vec2::new(-1.5, -7.75),
+/// The boards the path of the moon turns into: middles, and half the size of each. They lead from the
+/// jetty past the boat to the foot of the painted sky, and with the sea up there to the bridge.
+pub const BOARDS: [Vec2; 7] = [
+    Vec2::new(-1.25, 0.05),
+    Vec2::new(-0.65, -1.9),
+    Vec2::new(-0.5, -3.85),
+    Vec2::new(-0.45, -5.8),
+    Vec2::new(-0.45, -7.75),
+    Vec2::new(-0.43, -9.7),
+    Vec2::new(-0.42, -11.65),
 ];
 pub const BOARD: Vec2 = Vec2::new(0.55, 0.9);
 
@@ -89,9 +92,11 @@ pub const BOARD: Vec2 = Vec2::new(0.55, 0.9);
 pub const HOOK: Vec3 = Vec3::new(-2.75, 1.22, 11.75);
 /// Where the beach ball lies: at the end of the jetty, where whoever takes the boat comes past it.
 pub const BALL: Vec3 = Vec3::new(-1.95, 0.2, 3.9);
-/// The pot of red paint, in the gap between the waves where one sees it from the floor of the hall.
+/// The pot of paint, in the gap between the waves where one sees it from the floor of the hall.
 pub const POT: Vec3 = Vec3::new(1.55, FLOOR + 0.16, 9.5);
-/// How high the puddle round it stands.
+/// Where it lies today: a wave has come down on its place.
+pub const DRIED: Vec3 = Vec3::new(1.0, FLOOR, 10.35);
+/// How high a puddle stands on the floor of the tank.
 pub const PUDDLE: f32 = FLOOR + 0.06;
 /// The box a guest stands on, which is a raft when it has to be: half its width, and its height.
 pub const RAFT: (f32, f32) = (0.31, 0.16);

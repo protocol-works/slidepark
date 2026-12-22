@@ -304,8 +304,8 @@ fn furnish(
         "film-wet",
         "film-lips",
         "film-sitting",
-        "film-red-drops",
-        "film-red-blot",
+        "film-paint-drops",
+        "film-paint-blot",
     ];
     for (sign, year) in [("film-", Trigger::Film), ("today-", Trigger::Unfilmed)] {
         let nodes = kit::find_all(scene, |name| name.starts_with(sign) && !own.contains(&name));
@@ -483,12 +483,12 @@ fn furnish(
                 wheel: None,
             },
             Toy {
-                name: "red paint",
+                name: "paint of 1936: it dries grey",
                 verb: "Splash",
-                // Over its rim while it stands on the ground, and at it once it floats.
-                focus: POT + Vec3::Y * 0.36,
-                radius: 0.45,
-                parts: kit::find(scene, "pot-paint"),
+                // At its rim. Today a fallen wave lies on it, and nobody gets there.
+                focus: POT + Vec3::Y * 0.1,
+                radius: 0.24,
+                parts: kit::find(scene, "film-pot-paint"),
                 states: 1,
                 start: 0,
                 wheel: None,
@@ -510,10 +510,10 @@ fn puzzle() -> PuzzleDef {
                 .plainly("Today a lifebuoy hangs at the jetty. Bring it, and throw it on the sea.")
                 .within(45)
                 .with_toast("That is water"),
-            StepDef::new("The lighthouse is grey, lamp and all. It wants a colour from today.")
+            StepDef::new("The sea is filling up. Something comes across it.")
                 .after(step(state::STEP_WATER), "There is no sea to light yet")
                 .with_toast("The whole sea has seen it"),
-            StepDef::new("The light has stopped on the moon. It is round, and it is grey.")
+            StepDef::new("The light goes out over the sea, looking.")
                 .after(step(state::STEP_LIGHT), "It is too dark up there to tell")
                 .with_toast("You have the moon"),
             StepDef::new("The sea wants to be where the moon is.")
