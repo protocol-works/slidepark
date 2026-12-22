@@ -468,6 +468,9 @@ pub struct Zone {
     pub post: PostProcessConfig,
     /// How much further the goggles' camera is turned up here: more than `1.0` in a dark room.
     pub then_gain: f32,
+    /// How hard the film of 1936 is: the contrast of its grey, `1.0` for none. A bright room takes a
+    /// lot of it, in a dark one everybody in the shade would be lost.
+    pub film_contrast: f32,
     /// Lights that exist only in the bake.
     pub baked: BakedLights,
     /// Bake settings.
@@ -500,6 +503,7 @@ impl Zone {
             shots: Vec::new(),
             post: crate::look::base(),
             then_gain: 1.0,
+            film_contrast: crate::look::FILM_CONTRAST,
             baked: BakedLights::default(),
             bake: BakeSpec::default(),
             script: Vec::new(),

@@ -192,7 +192,8 @@ impl Goggles {
         // The lamp is not quite steady: slow enough, and faint enough, for tired eyes.
         let lamp = 1.0 + 0.010 * (time * 5.3).sin() + 0.008 * (time * 1.7).sin();
         post.exposure *= 1.0 + (gain * lamp * (1.0 + 0.35 * jolt) - 1.0) * reel;
-        post.bloom.intensity += 0.02 * reel;
+        // Bright things bleed into the dark round them, as they do on old stock.
+        post.bloom.intensity += 0.05 * reel;
         post.film_grain.enabled = true;
         post.film_grain.intensity += (0.022 + 0.05 * jolt) * reel;
         post.vignette = VignetteConfig::new()
