@@ -39,7 +39,9 @@ for k, (hexed, patchy, r) in enumerate(SWATCHES):
     high[y:y + CELL, x:x + CELL] = np.clip(0.55 + 0.018 * brush + 0.012 * grain - 0.12 * chips, 0, 1)
 
 def save(x, name, **options):
-    Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).save(os.path.join(HERE, name), **options)
+    # On the table nobody comes near enough for more than this.
+    im = Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS)
+    im.save(os.path.join(HERE, name), **options)
 
 save(albedo, "paints_albedo.jpg", quality=92)
 save(rough, "paints_roughness.jpg", quality=88)

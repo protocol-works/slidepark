@@ -22,7 +22,7 @@ const ROUND: [Vec3; 3] = [
 ];
 
 /// Where the window has nothing before it but the set.
-const AT_WINDOW: Vec3 = Vec3::new(0.05, 0.0, -1.95);
+const AT_WINDOW: Vec3 = Vec3::new(0.0, 0.0, -2.3);
 
 /// From the arrival to the open mouth, and back to where one arrives.
 pub fn solve() -> Vec<Step> {
@@ -51,7 +51,7 @@ pub fn solve() -> Vec<Step> {
     steps.extend(ROUND.map(Step::WalkTo));
     steps.extend([
         Step::WalkTo(AT_WINDOW),
-        Step::LookAt(Vec3::new(0.1, 1.95, -8.0)),
+        Step::LookAt(Vec3::new(-0.7, 2.3, -8.0)),
         Step::Wait(0.9),
         Step::Shot("somebody"),
         Step::WalkTo(ROUND[2]),

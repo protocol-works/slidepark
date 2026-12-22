@@ -4,6 +4,7 @@
 use relic::prelude::*;
 
 use super::park::Kind;
+use super::scale::{TABLE_MAX, TABLE_MIN, TIMES};
 use crate::assets::{TexKind, register};
 use crate::interact::kit::plain;
 use crate::interact::things::Stuff;
@@ -16,11 +17,14 @@ pub const BEAM: f32 = 0.075;
 #[derive(Clone, Copy, Debug)]
 pub struct Paints {
     pub stuff: Stuff,
-    kinds: [StandardMaterial; 6],
+    /// What the park is made of on the table, and outside.
+    kinds: [[StandardMaterial; 6]; 2],
+    /// The sheet of swatches of the set.
+    flats: StandardMaterial,
     /// The sheet of swatches.
     pub paint: StandardMaterial,
-    /// The ground of the model, and the sides of the table.
-    pub ground: StandardMaterial,
+    /// The ground of the model and of the set, and the sides of the table.
+    pub ground: [StandardMaterial; 2],
     pub edge: StandardMaterial,
     /// Sponge, in two greens.
     pub sponge: [StandardMaterial; 2],
@@ -106,7 +110,7 @@ impl Paints {
         let glass = plain(0xdfeee6, 0.08, 0.0)
             .transparent(0.24)
             .with_double_sided(true);
-        let kinds = [
+        let model = [
             stone,
             render.with_color_hex(0xf0dfbb),
             brick,
@@ -114,12 +118,50 @@ impl Paints {
             timber,
             glass,
         ];
+        // The set is as coarse as what it is built of: a metre of it is a metre.
+        let scaled = |paint: StandardMaterial, times: f32| {
+            let [u, v] = paint.uv_scale;
+            paint.with_uv_scale(u * times, v * times)
+        };
+        let plywood = set(scene, "miniature", "plywood", 2.44 / TIMES)?.with_normal_scale(0.8);
+        let flats = set(scene, "miniature", "flats", 1.0)?.with_normal_scale(0.7);
+        let outside = [
+            scaled(stone, 2.4),
+            // In the colours of the model.
+            plywood.with_color_hex(0xe3aa99),
+            brick,
+            copper,
+            scaled(timber, 1.8),
+            glass.with_opacity(0.16),
+        ];
+        let matting = {
+            let raffia = (ctx.assets).texture("miniature/matting.jpg", TexKind::Data)?;
+            let relief = (ctx.assets).normal_from_height("miniature/matting_height.jpg", 2.2)?;
+            Texture2D::pack_detail_map(&raffia, &relief).map(|map| {
+                scene.add_texture(
+                    map.with_wrap(TextureWrap::Repeat)
+                        .with_filter(TextureFilter::Linear)
+                        .with_anisotropy(8),
+                )
+            })
+        };
         let mut picture = |scene: &mut Scene, name: &str| {
             let map = ctx.assets.texture(name, TexKind::Color)?;
             BuildResult::Ok(register(scene, &map))
         };
         let ground =
             plain(0xffffff, 0.92, 0.0).with_albedo_map(picture(scene, "miniature/ground.jpg")?);
+        let mut matted = ground;
+        if let Some(map) = matting {
+            // Rolls of matting, two and a half metres wide.
+            let rolls = (TABLE_MAX - TABLE_MIN) * TIMES / 2.5;
+            matted = matted.with_detail_map(
+                DetailMap::new(map)
+                    .with_uv_scale(rolls.x, rolls.y)
+                    .with_albedo_strength(0.9)
+                    .with_normal_strength(0.8),
+            );
+        }
         let clouds = picture(scene, "miniature/sky.jpg")?;
         let sky = plain(0xffffff, 1.0, 0.0)
             .with_emissive_map(clouds)
@@ -181,9 +223,10 @@ impl Paints {
         let pool = wet_paint.with_albedo_map(picture(scene, "miniature/pool.jpg")?);
         Ok(Self {
             stuff,
-            kinds,
+            kinds: [model, outside],
+            flats,
             paint,
-            ground,
+            ground: [ground, matted],
             edge: edge.with_color_hex(0xb09a80),
             sponge: [
                 sponge.with_color_hex(0xf4ffe6),
@@ -237,20 +280,22 @@ impl Paints {
     }
 
     /// The sheet of swatches for something `size` times as big.
-    pub fn painted(&self, _size: f32) -> StandardMaterial {
-        self.paint
+    pub fn painted(&self, size: f32) -> StandardMaterial {
+        if size > 1.0 { self.flats } else { self.paint }
     }
 
-    /// The material of the model's parts of `kind`; `None` is what is painted.
-    pub fn of(&self, kind: Option<Kind>) -> StandardMaterial {
+    /// The material of the parts of `kind`, `size` times as large as on the table; `None` is what is
+    /// painted.
+    pub fn of(&self, kind: Option<Kind>, size: f32) -> StandardMaterial {
+        let kinds = &self.kinds[usize::from(size > 1.0)];
         match kind {
-            Some(Kind::Stone) => self.kinds[0],
-            Some(Kind::Render) => self.kinds[1],
-            Some(Kind::Brick) => self.kinds[2],
-            Some(Kind::Copper) => self.kinds[3],
-            Some(Kind::Timber) => self.kinds[4],
-            Some(Kind::Glass) => self.kinds[5],
-            _ => self.paint,
+            Some(Kind::Stone) => kinds[0],
+            Some(Kind::Render) => kinds[1],
+            Some(Kind::Brick) => kinds[2],
+            Some(Kind::Copper) => kinds[3],
+            Some(Kind::Timber) => kinds[4],
+            Some(Kind::Glass) => kinds[5],
+            _ => self.painted(size),
         }
     }
 }

@@ -284,7 +284,7 @@ impl Cast {
         }
         if let Some(node) = scene.transform_mut(self.curtain) {
             let sway = 0.0035 * (stage.time * 0.31).sin();
-            let rail = Vec3::new(-2.42, 2.36, -2.5);
+            let rail = Vec3::new(-2.82, 2.36, -2.5);
             node.rotation = Quat::from_rotation_z(sway) * Quat::from_rotation_x(sway * 0.6);
             node.position = rail - node.rotation * rail;
         }

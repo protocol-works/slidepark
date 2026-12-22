@@ -14,6 +14,7 @@ use super::tubes;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
 use crate::zone::Collider;
+use crate::zones::cinema::hash;
 
 const LEVEL: Quat = Quat::IDENTITY;
 
@@ -83,14 +84,18 @@ fn tunnel(deep: f32) -> MeshData {
 
 /// A round in the wall's plane, `out` before it, with one texture over all of it.
 fn round(radius: f32, out: f32) -> MeshData {
-    woven(64, 1, |i, j| {
+    let mut mesh = woven(64, 1, |i, j| {
         let way = Vec2::from_angle(-f32::from(i) / 64.0 * TAU) * (1.0 - f32::from(j));
         let p = way * radius;
         (
             Vec3::new(-out, p.y, p.x),
             [0.5 + way.x * 0.5, 0.5 - way.y * 0.5],
         )
-    })
+    });
+    for v in &mut mesh.vertices {
+        v.normal = Vec3::NEG_X.to_array();
+    }
+    mesh
 }
 
 /// The white round on the wall, and how it ran.
@@ -362,6 +367,21 @@ impl Picture {
             // The dust in it drifts round.
             paint.uv_offset = [stage.time * 0.013, 0.0];
         }
+        // While the film runs it is brighter, and does not quite stand still in the gate.
+        let runs = stage.threaded();
+        let bright = if runs { 1.05 } else { 0.70 };
+        let weave = if runs {
+            let frame = (stage.time * 16.0) as u32;
+            let off = |salt: u32| hash(frame, salt) - 0.5;
+            let jumps = if hash(frame / 5, 77) > 0.86 {
+                0.020
+            } else {
+                0.0
+            };
+            Vec3::new(0.0, 0.011 * off(41) + jumps, 0.007 * off(43))
+        } else {
+            Vec3::ZERO
+        };
         let shown = ((stage.mouth * STAGES as f32) as usize).min(STAGES);
         for (k, node) in self.stages.into_iter().enumerate() {
             let here = burns && k == shown;
@@ -369,12 +389,15 @@ impl Picture {
             if !here {
                 continue;
             }
+            if let Some(place) = scene.transform_mut(node) {
+                place.position = MOUTH + weave * (1.0 - stage.mouth);
+            }
             if let Some(paint) = scene.material_mut(node) {
                 paint.uv_offset = [0.0, -stage.runs];
                 let mix = |to: f32| 1.0 + (to - 1.0) * stage.tint;
                 // Yellow, as the slide behind it is.
                 paint.color = [mix(0.86), mix(0.56), mix(0.05)];
-                paint.emissive = 0.55 * flicker;
+                paint.emissive = bright * flicker;
             }
         }
     }

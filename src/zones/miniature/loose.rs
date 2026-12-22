@@ -81,8 +81,8 @@ pub fn homes() -> [Pose3; COUNT] {
     };
     let bench = BENCH.0.y + BENCH.1.y * 0.5;
     let lean = Vec2::new(-1.40, 0.40);
-    // Just inside the open panes, where the wheel hangs in the air.
-    let window = Pose3::new(Vec3::new(0.10, 1.15, -2.30), Quat::from_rotation_y(-0.7));
+    // Just inside the open panes, where the conductor holds the wheel out.
+    let window = Pose3::new(Vec3::new(0.10, 1.30, -2.60), Quat::from_rotation_y(-0.18));
     [
         at(-2.45, BALL_R, 1.75, 0.4),
         Pose3::new(RINGS[1] + Vec3::Y * 0.05, Quat::from_rotation_x(0.5)),

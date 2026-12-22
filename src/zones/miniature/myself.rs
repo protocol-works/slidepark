@@ -10,7 +10,7 @@ use super::board::put;
 use super::loose::COUNT;
 use super::paints::Paints;
 use super::scale::{TIMES, grown};
-use super::small::{Small, Swatch, paint, woven};
+use super::small::{Small, Swatch, paint_at, woven};
 use super::state::Stage;
 use crate::interact::film::Facts;
 use crate::interact::kit::Parts;
@@ -57,8 +57,8 @@ pub struct Myself {
 /// The tiny one and the giant one; the groups they hang in come with them.
 pub fn both(scene: &mut Scene, paints: &Paints) -> [(NodeId, Myself); 2] {
     let shared = |parts: Parts| Geometry::custom(parts.mesh());
-    let (body, hood, upper) = (shared(body()), shared(hood()), shared(upper()));
-    let fore = [1.0, -1.0].map(|side| shared(fore(side)));
+    let (body, hood, upper) = (shared(body()), shared(hood()), shared(upper(Swatch::Oil)));
+    let fore = [1.0, -1.0].map(|side| shared(sleeved(side)));
     [1.0 / TIMES, TIMES].map(|size| {
         let root = scene.add_group("self-size", grown(size));
         let coat = paints.painted(size).with_double_sided(true);
@@ -98,7 +98,7 @@ impl Myself {
 
 /// A skin through `rings`, each with its middle, its half axes and how high it is; `folds` stands
 /// out or in by a share of that. It is closed at the front, where nobody sees it.
-fn skin(rings: &[[f32; 4]], round: u16, folds: impl Fn(f32, f32) -> f32) -> MeshData {
+pub(super) fn skin(rings: &[[f32; 4]], round: u16, folds: impl Fn(f32, f32) -> f32) -> MeshData {
     let last = rings.len() as u16 - 1;
     woven(round, last, |i, j| {
         let [y, rx, rz, z] = rings[usize::from(j)];
@@ -110,10 +110,10 @@ fn skin(rings: &[[f32; 4]], round: u16, folds: impl Fn(f32, f32) -> f32) -> Mesh
 }
 
 /// Everything in one mesh, by its colour.
-fn coloured<const N: usize>(parts: [(Small, Swatch); N]) -> Parts {
+pub(super) fn coloured<const N: usize>(parts: [(Small, Swatch); N]) -> Parts {
     let mut all = Parts::new();
     for (part, swatch) in parts {
-        all.add(&paint(part.mesh(), swatch), Mat4::IDENTITY);
+        all.add(&paint_at(part.mesh(), swatch, 0.35), Mat4::IDENTITY);
     }
     all
 }
@@ -268,7 +268,7 @@ fn hood() -> Parts {
 }
 
 /// A sleeve from the shoulder down along `-Y` to the elbow.
-fn upper() -> Parts {
+pub(super) fn upper(coat: Swatch) -> Parts {
     let mut oil = Small::new();
     let rings = [
         [0.062, 0.004, 0.004, 0.0],
@@ -282,11 +282,11 @@ fn upper() -> Parts {
         [-ARM.0 - 0.056, 0.004, 0.004, 0.0],
     ];
     sleeve(&mut oil, &rings);
-    coloured([(oil, Swatch::Oil)])
+    coloured([(oil, coat)])
 }
 
 /// The same from the elbow to the cuff, with the hand on `side`, whose palm faces `+Z`.
-fn fore(side: f32) -> Parts {
+pub(super) fn fore(side: f32, coat: Swatch, hand: Swatch) -> Parts {
     let (mut oil, mut skin) = (Small::new(), Small::new());
     let rings = [
         [0.050, 0.004, 0.004, 0.0],
@@ -321,7 +321,12 @@ fn fore(side: f32) -> Parts {
     let tip = thumb + Vec3::new(-side * 0.036, -0.052, 0.022);
     skin.through(&[thumb, thumb.lerp(tip, 0.55), tip], 0.0125, 8);
     skin.egg(Vec3::splat(0.0125), tip, LEVEL);
-    coloured([(oil, Swatch::Oil), (skin, Swatch::Skin)])
+    coloured([(oil, coat), (skin, hand)])
+}
+
+/// The arm of the raincoat on `side`.
+fn sleeved(side: f32) -> Parts {
+    fore(side, Swatch::Oil, Swatch::Skin)
 }
 
 /// A sleeve through `rings`, from above, with creases round it.
@@ -338,7 +343,14 @@ mod tests {
 
     #[test]
     fn the_coat_is_seen_from_outside_and_costs_little() {
-        let all = [body(), hood(), upper(), fore(1.0), fore(-1.0)].map(Parts::mesh);
+        let all = [
+            body(),
+            hood(),
+            upper(Swatch::Oil),
+            sleeved(1.0),
+            sleeved(-1.0),
+        ]
+        .map(Parts::mesh);
         let count: usize = all.iter().map(|m| m.indices.len() / 3).sum();
         assert!(count < 9_000, "{count} triangles");
         for mesh in all {

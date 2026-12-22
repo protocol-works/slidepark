@@ -4,6 +4,7 @@
 
 use relic::prelude::*;
 
+use super::conductor::Conductor;
 use super::loose::{CAN, COUNT, GLOBE, SIZES, WHEEL};
 use super::park::{self, Track};
 use super::pour::Flow;
@@ -47,7 +48,7 @@ pub const SHOWS: f32 = 120.0;
 pub const PUFFS: usize = 6;
 /// Half the open bay of the tram, and where the wheel and the can ride in it, in its own frame in
 /// metres of the set.
-pub const RIDES: [Vec3; 2] = [Vec3::new(-0.12, 0.76, -0.22), Vec3::new(-0.30, 0.565, 0.44)];
+pub const RIDES: [Vec3; 2] = [Vec3::new(-0.62, 0.86, -0.22), Vec3::new(-0.30, 0.565, 0.44)];
 /// How high its floor is over the rails, in metres of the set.
 pub const FLOOR: f32 = 0.45;
 /// Middle of the way out.
@@ -151,6 +152,8 @@ pub struct Stage {
     pub(super) rumble: f32,
     pub sides: Sides,
     pub guests: [Manner; 3],
+    /// Who comes with the tram.
+    pub conductor: Conductor,
     pub(super) manners: f32,
     /// Seconds.
     pub time: f32,
@@ -205,6 +208,7 @@ impl Default for Stage {
                 Manner::new(Vec3::new(-3.55, 0.0, 0.55), -1.3, Bearing::Standing),
                 Manner::new(Vec3::new(2.62, 0.0, 2.98), 0.9, Bearing::Standing),
             ],
+            conductor: Conductor::default(),
             manners: 2.0,
             time: 0.0,
             player: None,
@@ -257,7 +261,9 @@ impl Stage {
         let (at, turn) = self.car();
         let turn = self.rocked.turn() * turn;
         let foot = outside(self.rocked.place(at));
-        Pose3::new(foot + turn * RIDES[k.min(1)], turn)
+        // The wheel is held so that it faces the window.
+        let faces = Quat::from_rotation_y(if k == 0 { -1.75 } else { 0.0 });
+        Pose3::new(foot + turn * RIDES[k.min(1)], turn * faces)
     }
 
     /// The middle of the floor of the bay of the tram on the set, once it is at the window.
@@ -401,6 +407,12 @@ impl Stage {
         })
     }
 
+    /// How far what the tram brought has been handed in.
+    fn handing(&self) -> f32 {
+        let k = ((self.lands - 0.5) / (LANDS - 0.6)).clamp(0.0, 1.0);
+        k * k * (3.0 - 2.0 * k)
+    }
+
     /// What the tram brings rides along until it is at the window, and is handed in there.
     fn deliver(&mut self, dt: f32, acts: &mut Acts) {
         if !self.film || self.lands >= LANDS {
@@ -409,23 +421,48 @@ impl Stage {
         if self.tram == Tram::There {
             self.lands += dt;
         }
-        let k = ((self.lands - 0.5) / (LANDS - 0.6)).clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
+        let k = self.handing();
         for (seat, index) in [WHEEL, CAN].into_iter().enumerate() {
             // Who comes back later finds only what is still of use.
             if (index == WHEEL && self.taken()) || (index == CAN && self.pours >= POUR) {
                 continue;
             }
-            let (from, to) = (self.ride(seat), self.homes[index]);
-            let mut at = from.position.lerp(to.position, k);
-            // The can is lifted over the edge of the sill.
-            at.y += 0.10 * (k * std::f32::consts::PI).sin();
-            let pose = Pose3::new(at, from.rotation.slerp(to.rotation, k).normalize());
+            let pose = self.handed(seat, index, k);
             acts.drives.push((index, Drive::To(pose)));
             if self.lands >= LANDS {
                 acts.drives.push((index, Drive::Free(Vec3::ZERO)));
             }
         }
+    }
+
+    /// Where item `index` is that rides on place `seat`, `k` of the way to where it belongs.
+    fn handed(&self, seat: usize, index: usize, k: f32) -> Pose3 {
+        let (from, to) = (self.ride(seat), self.homes[index]);
+        let mut at = from.position.lerp(to.position, k);
+        if index == CAN {
+            // The can is lifted over the edge of the sill.
+            at.y += 0.10 * (k * std::f32::consts::PI).sin();
+        }
+        Pose3::new(at, from.rotation.slerp(to.rotation, k).normalize())
+    }
+
+    /// The conductor has the wheel until somebody takes it.
+    fn conduct(&mut self, dt: f32, facts: &Facts<'_>) {
+        let (at, turn) = self.car();
+        let turn = self.rocked.turn() * turn;
+        let foot = outside(self.rocked.place(at));
+        let aboard = |p: Vec3| turn.inverse() * (p - foot);
+        let wheel = if self.lands < LANDS {
+            self.handed(0, WHEEL, self.handing()).position
+        } else {
+            self.items[WHEEL].0.position
+        };
+        let his = !self.taken()
+            && !facts.holds(WHEEL)
+            && wheel.distance(self.homes[WHEEL].position) < 0.12
+            || self.lands < LANDS && !self.taken();
+        self.conductor
+            .step(dt, his.then(|| aboard(wheel)), aboard(facts.eye));
     }
 
     /// The can runs out over the model, and the colour goes everywhere: over the hills, down the
@@ -557,6 +594,7 @@ impl Machine for Stage {
         if self.film {
             self.haul(dt, acts);
             self.deliver(dt, acts);
+            self.conduct(dt, facts);
             self.receive(dt, facts, acts);
         }
         self.wind(dt, facts, acts);

@@ -61,13 +61,15 @@ fn plank(joints: &[f32; BOARDS + 1], k: usize, z: f32) -> (Vec3, Vec3, Vec3, f32
     let wide = low.distance(high);
     let way = (high - low).normalize_or(Vec3::NEG_X);
     // Each has its own mind about where it lies.
-    let own = (hash(k as u32, 21) - 0.5) * crest(z);
+    let free = f32::from(u8::from(k > 0));
+    // The lowest is still one of the floor, and lies flush with it.
+    let own = (hash(k as u32, 21) - 0.5) * crest(z) * free;
     let way = (Quat::from_rotation_z(own * 0.09) * way).normalize_or(way);
     let face = way.cross(Vec3::Z).normalize_or(Vec3::Y);
     let face = if face.y < 0.0 { -face } else { face };
     let up = k as f32 / (BOARDS - 1) as f32;
     let gap = 0.004 + GAPE * up * crest(z);
-    let lift = (0.006 + 0.012 * hash(k as u32, 23)) * crest(z);
+    let lift = (0.006 + 0.012 * hash(k as u32, 23)) * crest(z) * free;
     (
         (low + high) * 0.5 + face * lift,
         way,
@@ -126,6 +128,41 @@ pub fn growth() -> MeshData {
         (at - Vec3::new(sinks * s, sinks, 0.0), [s, z])
     });
     all.add(&paint(earth, Swatch::Bark), Mat4::IDENTITY);
+    // The ground of the model runs on over the first two: turf with a ragged end, and the path.
+    let on_board = |k: usize, across: f32, z: f32, lift: f32| {
+        let (at, way, face, half) = plank(&joints, k, z);
+        at + way * (half * across) + face * lift
+    };
+    for k in [BOARDS - 1, BOARDS - 2] {
+        let turf = woven(6, 64, |i, j| {
+            let z = to - (to - from) * f32::from(j) / 64.0;
+            let ragged = 0.5 + 0.28 * (z * 11.0 + k as f32).sin() + 0.22 * (z * 29.0).sin();
+            let reach = if k == BOARDS - 1 {
+                1.55 + 0.45 * ragged
+            } else {
+                1.25 * ragged
+            };
+            let u = f32::from(i) / 6.0;
+            let hump = 0.004 + 0.010 * (u * std::f32::consts::PI).sin();
+            let across = 1.0 - reach * u * crest(z);
+            (
+                on_board(k, across, z, hump * crest(z) - 0.002),
+                [across * 0.1, z],
+            )
+        });
+        all.add(&paint(turf, Swatch::Leaf), Mat4::IDENTITY);
+        let path = woven(5, 8, |i, j| {
+            let u = f32::from(j) / 8.0;
+            let down = u + f32::from(u8::from(k < BOARDS - 1));
+            let wide = 0.105 - 0.030 * down + 0.012 * (down * 13.0).sin();
+            let mid = -0.62 + 0.10 * down + 0.03 * (down * 4.0).sin();
+            let z = mid - (f32::from(i) / 5.0 - 0.5) * wide;
+            let edge = (f32::from(i) / 5.0 - 0.5).abs() * 2.0;
+            let lift = 0.013 + 0.004 * (1.0 - edge * edge);
+            (on_board(k, 1.0 - 2.0 * u, z, lift), [u * 0.1, z])
+        });
+        all.add(&paint(path, Swatch::Skin), Mat4::IDENTITY);
+    }
     let mut nails = Parts::new();
     for k in 0..BOARDS {
         for n in 0..3 {
@@ -141,7 +178,7 @@ pub fn growth() -> MeshData {
     let mut blades = MeshData::new(Vec::new(), Vec::new());
     for k in 1..=BOARDS {
         let up = k as f32 / BOARDS as f32;
-        let count = (12.0 + 300.0 * up * up) as u32;
+        let count = (12.0 + 300.0 * up * up) as u32 * if k + 1 >= BOARDS { 2 } else { 1 };
         for n in 0..count {
             let seed = k as u32 * 1000 + n;
             let z = from + (to - from) * (n as f32 + hash(seed, 1)) / count as f32;

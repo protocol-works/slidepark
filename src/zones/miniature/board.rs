@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::glam::Vec4;
 use relic::prelude::*;
 
+use super::conductor;
 use super::drips::DRIPS;
 use super::ground::{self, DOME};
 use super::loose;
@@ -17,6 +18,7 @@ use super::scale::{TABLE_TOP, TIMES, grown};
 use super::sides::BOATS;
 use super::small::{Swatch, woven};
 use super::state::{POURS_AT, PUFFS, Stage, TREE, Tree};
+use super::tram;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::things::unshadowed;
 use crate::zones::cinema::hash;
@@ -28,6 +30,7 @@ pub struct Board {
     pub root: NodeId,
     tram: NodeId,
     headlamps: NodeId,
+    conductor: conductor::Nodes,
     tree: NodeId,
     water: NodeId,
     boats: [NodeId; BOATS],
@@ -70,13 +73,23 @@ pub fn boards(
     let ground = Geometry::custom(ground::mesh());
     let edge = Geometry::custom(ground::edge(TABLE_TOP - 0.05));
     let snow = Geometry::custom(snow());
-    let park: Vec<_> = (park::build(track).into_iter())
-        .map(|(kind, mesh)| (paints.of(kind), Geometry::custom(mesh)))
-        .collect();
-    let car: Vec<_> = (movers::tram().into_iter())
-        .map(|(kind, mesh)| (paints.of(kind), Geometry::custom(mesh)))
-        .collect();
-    let glass = Geometry::custom(movers::headlamps());
+    // What stands outside is as large and in the same places, but one comes nearer to it.
+    let made = |meshes: Vec<(Option<park::Kind>, MeshData)>, size: f32| -> Vec<_> {
+        (meshes.into_iter())
+            .map(|(kind, mesh)| (paints.of(kind, size), Geometry::custom(mesh)))
+            .collect()
+    };
+    let park = [
+        made(park::build(track, false), 1.0),
+        made(park::build(track, true), TIMES),
+    ];
+    let car = [made(movers::tram(), 1.0), made(tram::fine(), TIMES)];
+    let glass = [movers::headlamps(), tram::headlamps()].map(Geometry::custom);
+    let (cabin, globes) = (
+        Geometry::custom(tram::cabin()),
+        Geometry::custom(tram::globes()),
+    );
+    let crew = conductor::Shapes::new();
     let arcs = Geometry::custom(super::crew::light());
     let neon = Geometry::custom(super::booth::neon());
     let fallen = Geometry::custom(movers::fallen());
@@ -116,7 +129,8 @@ pub fn boards(
     let dust = plain(0xb8ab94, 1.0, 0.0).transparent(0.0);
     [1.0, TIMES].map(|size| {
         let root = scene.add_group("board", grown(size));
-        put(scene, root, &ground, paints.ground, "ground");
+        let large = usize::from(size > 1.0);
+        put(scene, root, &ground, paints.ground[large], "ground");
         put(scene, root, &edge, paints.edge, "edge");
         let snow = put(scene, root, &snow, paints.snow, "snow");
         let still = vec![Mat4::from_scale(Vec3::ZERO); FLAKES];
@@ -132,7 +146,7 @@ pub fn boards(
             (&flake, stuff.paint(0xe03a26)),
             (
                 &flowers[0][usize::from(size > 1.0)],
-                paints.paint.with_double_sided(true),
+                paints.painted(size).with_double_sided(true),
             ),
         ]
         .map(|(mesh, paint)| {
@@ -143,21 +157,30 @@ pub fn boards(
                     .with_frustum_culled(false),
             )
         });
-        for (paint, mesh) in &park {
-            put(scene, root, mesh, at_size(*paint, size), "park");
+        for (paint, mesh) in &park[large] {
+            put(scene, root, mesh, *paint, "park");
         }
         let tram = scene.add_group_to(root, "tram", Transform::IDENTITY);
-        for (paint, mesh) in &car {
-            put(scene, tram, mesh, at_size(*paint, size), "tram");
+        for (paint, mesh) in &car[large] {
+            put(scene, tram, mesh, *paint, "tram");
         }
-        let headlamps = put(scene, tram, &glass, plain(0xfff2d4, 0.3, 0.0), "headlamps");
+        if size > 1.0 {
+            for (mesh, glows) in [(&cabin, 0.55), (&globes, 2.6)] {
+                let warm = plain(0xffd9a0, 0.6, 0.0).with_emissive(glows);
+                let lit = put(scene, tram, mesh, warm, "cabin");
+                unshadowed(scene, lit);
+            }
+        }
+        let conductor = crew.seat(scene, tram, paints, size);
+        let lens = plain(0xfff2d4, 0.3, 0.0);
+        let headlamps = put(scene, tram, &glass[large], lens, "headlamps");
         let arc = plain(0xf6f8ff, 0.3, 0.0).with_emissive(11.0);
         let lit = put(scene, root, &arcs, arc, "arc-lamps");
         unshadowed(scene, lit);
         let neon = put(scene, root, &neon, paints.neon, "neon");
         unshadowed(scene, neon);
         let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
-        put(scene, tree, &fallen, paints.paint, "fallen");
+        put(scene, tree, &fallen, paints.painted(size), "fallen");
         for ((tree, grove), tint) in sponges.iter().zip(paints.sponge) {
             let trees =
                 InstancedMesh::from_matrices(tree.clone(), tint, grove.clone()).with_name("sponge");
@@ -172,7 +195,7 @@ pub fn boards(
         let puffs = std::array::from_fn(|_| put(scene, root, &puff, dust, "puff"));
         let flowers = std::array::from_fn(|k| {
             let none = vec![Mat4::from_scale(Vec3::ZERO); meadow[k].len()];
-            let paint = paints.paint.with_double_sided(true);
+            let paint = paints.painted(size).with_double_sided(true);
             let mesh = flowers[k][usize::from(size > 1.0)].clone();
             scene.add_instanced_mesh_to(
                 root,
@@ -201,6 +224,7 @@ pub fn boards(
             root,
             tram,
             headlamps,
+            conductor,
             tree,
             water,
             boats,
@@ -217,15 +241,6 @@ pub fn boards(
     })
 }
 
-/// `paint` as it looks `size` times as large: grain as coarse as logs is no grain.
-fn at_size(paint: StandardMaterial, size: f32) -> StandardMaterial {
-    if size > 1.0 {
-        paint.with_normal_scale(paint.normal_scale * 0.22)
-    } else {
-        paint
-    }
-}
-
 impl Board {
     /// Draws `stage`.
     pub fn draw(&self, scene: &mut Scene, stage: &Stage) {
@@ -239,8 +254,11 @@ impl Board {
         let (at, turn) = stage.car();
         place(scene, self.tram, at, turn, Vec3::ONE);
         if let Some(paint) = scene.material_mut(self.headlamps) {
-            paint.emissive = 14.0 * stage.headlamp();
+            // So near the window the same lamp would blind the camera.
+            let full = if self.size > 1.0 { 1.3 } else { 14.0 };
+            paint.emissive = full * stage.headlamp();
         }
+        self.conductor.draw(scene, &stage.conductor);
         let rolled = stage.rolled();
         let shaken = match stage.tree {
             Tree::Across(shaken) => shaken * (stage.time * 38.0).sin() * 0.05,
@@ -291,7 +309,8 @@ impl Board {
             let here = puff.size > 0.0 && life < 1.0;
             scene.set_visible(*node, here);
             if here {
-                let r = 0.05 + 0.16 * puff.size * (1.0 - (1.0 - life).powi(3));
+                let r = 0.05_f32.min(0.22 * puff.size)
+                    + 0.16 * puff.size * (1.0 - (1.0 - life).powi(3));
                 place(
                     scene,
                     *node,
@@ -300,7 +319,7 @@ impl Board {
                     Vec3::new(r, r * 0.45, r),
                 );
                 if let Some(paint) = scene.material_mut(*node) {
-                    paint.opacity = 0.34 * puff.size.min(1.0) * (1.0 - life).powi(2);
+                    paint.opacity = 0.34 * puff.size.clamp(0.6, 1.0) * (1.0 - life).powi(2);
                 }
             }
         }

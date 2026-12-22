@@ -38,11 +38,16 @@ pub enum Swatch {
 const TIGHT: f32 = 7.0;
 
 /// Turns the texture coordinates of `mesh`, which are in metres, into places in `swatch`.
-pub fn paint(mut mesh: MeshData, swatch: Swatch) -> MeshData {
+pub fn paint(mesh: MeshData, swatch: Swatch) -> MeshData {
+    paint_at(mesh, swatch, 1.0)
+}
+
+/// The same with the swatch `dense` times as fine.
+pub fn paint_at(mut mesh: MeshData, swatch: Swatch, dense: f32) -> MeshData {
     let cell = swatch as u8;
     let corner = Vec2::new(f32::from(cell % 4), f32::from(cell / 4));
     // There and back again, so that it stays inside its own field.
-    let fold = |x: f32| 1.0 - ((x * TIGHT).rem_euclid(2.0) - 1.0).abs();
+    let fold = |x: f32| 1.0 - ((x * TIGHT * dense).rem_euclid(2.0) - 1.0).abs();
     for v in &mut mesh.vertices {
         let at = Vec2::new(fold(v.uv[0]), fold(v.uv[1]));
         v.uv = ((corner + 0.06 + at * 0.88) * 0.25).to_array();

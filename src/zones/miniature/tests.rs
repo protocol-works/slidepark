@@ -25,7 +25,7 @@ fn the_model_is_light() {
         println!("{name:>10} {faces:>7} x {times}");
         all += faces * times;
     };
-    for (kind, mesh) in park::build(&track) {
+    for (kind, mesh) in park::build(&track, true) {
         count(&format!("{kind:?}"), faces(&mesh), 1);
     }
     for (kind, mesh) in movers::tram() {

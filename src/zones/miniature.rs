@@ -8,6 +8,7 @@ mod board;
 mod booth;
 mod buildings;
 mod cast;
+mod conductor;
 mod crew;
 mod drips;
 mod fittings;
@@ -33,6 +34,7 @@ mod state;
 mod table;
 #[cfg(test)]
 mod tests;
+mod tram;
 mod tubes;
 mod turnings;
 mod window;
@@ -318,30 +320,24 @@ fn gameplay(
 fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
-            StepDef::new("The park on the table is the park outside. Drop something into it.")
-                .plainly(
-                    "Drop the beach ball into the model. Only what has colour weighs anything.",
-                )
+            StepDef::new("Something outside is the size of this table.")
+                .plainly("The park on the table is the park outside. Drop something into it.")
                 .with_toast("A giant one has landed outside"),
-            StepDef::new("The tram outside is stuck behind a fallen tree.")
-                .plainly("Turn the brass handwheel: the ball rolls against the tree on the track.")
+            StepDef::new("The tram outside rings its bell, and does not come.")
+                .plainly("A fallen tree is in its way. The brass handwheel tilts the table.")
                 .with_toast("The tram is free"),
-            StepDef::new("There is a reel on the tiny cinema, with spokes like a wheel.")
-                .plainly("Hold the cartwheel from the tram and use it on the tiny reel.")
+            StepDef::new("The projector has no reel.")
+                .plainly("There is one on the tiny cinema. Hold the cartwheel from the tram to it.")
                 .after(1 << STEP_TREE, "The tram is still stuck")
                 .with_toast("It is as big as it looks"),
-            StepDef::new(
-                "The way out is only a picture, and it stands still. Its projector has no reel.",
-            )
-            .plainly("Put the reel on the projector.")
-            .after(1 << STEP_REEL, "The projector has no reel")
-            .with_toast("The picture runs"),
-            StepDef::new(
-                "The picture runs, but it is grey. The can from the tram has colour in it.",
-            )
-            .plainly("Pour the can of colour over the model.")
-            .after(1 << STEP_TREE, "The tram is still stuck")
-            .with_toast("The colour runs over the hills"),
+            StepDef::new("The way out is only a picture, and it stands still.")
+                .plainly("Put the reel on the projector.")
+                .after(1 << STEP_REEL, "The projector has no reel")
+                .with_toast("The picture runs"),
+            StepDef::new("The picture runs, but it is grey.")
+                .plainly("The can from the tram has colour in it. Pour it over the model.")
+                .after(1 << STEP_TREE, "The tram is still stuck")
+                .with_toast("The colour runs over the hills"),
         ],
         locked: "It is only a picture. It wants a reel, and colour.",
         solved_objective: "The slide is real.",

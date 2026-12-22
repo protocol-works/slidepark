@@ -143,6 +143,8 @@ impl Sides {
                 acts.cue("roof-tap", SKYLIGHT, 1.0);
                 acts.cue("tiny-tap", inside(SKYLIGHT), 0.3);
                 stage.shake.y += 1.6;
+                // It shakes the dust out of the frame.
+                stage.kick(inside(SKYLIGHT - Vec3::Y * 0.25), 0.14);
             }
         }
         if now > TAP {
