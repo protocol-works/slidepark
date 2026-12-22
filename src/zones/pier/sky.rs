@@ -47,7 +47,7 @@ fn jag(y: f32) -> f32 {
 /// A round of papier-mâché with the picture of the moon on both faces.
 pub fn moon_mesh(radius: f32) -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    let (up, round) = (18_u16, 36_u16);
+    let (up, round) = (30_u16, 60_u16);
     for j in 0..=up {
         let a = f32::from(j) / f32::from(up) * std::f32::consts::PI;
         for i in 0..=round {
@@ -57,7 +57,9 @@ pub fn moon_mesh(radius: f32) -> MeshData {
             let lump = 1.0 + 0.012 * (n.x * 11.0).sin() * (n.y * 9.0).cos() + 0.01 * (n.z * 13.0 + n.y * 7.0).sin();
             let p = v(n.x, n.y, n.z * 0.82) * (radius * lump);
             let flip = if n.z < 0.0 { -1.0 } else { 1.0 };
-            let edge = 0.985;
+            // Nearly as one sees it from the front, but not drawn out along the rim.
+            let off = n.z.abs().min(1.0).acos().max(0.02);
+            let edge = 0.985 * (0.5 + 0.5 * off / std::f32::consts::FRAC_PI_2 / off.sin()).min(1.0);
             mesh.vertices.push(Vertex::new(
                 p.to_array(),
                 n.to_array(),
@@ -170,7 +172,7 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
     // The light behind the seam.
     let mut glow = Parts::new();
     glow.card(v(SEAM.x, SEAM.y, CLOTH - 0.09), Vec3::X * 0.5, Vec3::Y * (2.0 * RENT.y), [0.0, 0.0, 1.0, 1.0]);
-    let behind = set.trim(glow, plain(0xffe2b0, 1.0, 0.0).with_emissive(1.1), "behind-glow");
+    let behind = set.trim(glow, plain(0xa8875a, 1.0, 0.0).with_emissive(0.9), "behind-glow");
     unshadowed(set.scene, behind);
 
     let skin = moon_skin(ctx, set.scene, 0.85)?;

@@ -9,13 +9,13 @@ use relic::prelude::*;
 
 use super::ferry::{self, Ferry, Passenger};
 use super::plan::{
-    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, LANTERN, MOON, POT, REST, ROWS, SEAM, SHEET,
+    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, LANTERN, MOON, POT, REEL, REST, ROWS, SEAM, SHEET,
     TOWER, WIND, ease, landing,
 };
-use super::side::{Fish, Thunder, Wind};
+use super::side::{Fish, Hat, Thunder, Wind};
 use super::tide::{Pull, Tide, WADES, height};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
-use crate::interact::runtime::Place;
+use crate::interact::runtime::{Place, ToyState};
 use crate::interact::spec::Pose3;
 use crate::zones::guests::{Act, Bearing, Manner};
 
@@ -112,6 +112,8 @@ pub struct Pier {
     /// Round pools of water in the painted sea: middle and radius.
     pub pools: [(Vec3, f32); 3],
     pub wind: Wind,
+    /// The lost reel.
+    pub reel: Reel,
     pub thunder: Thunder,
     pub fish: [Fish; 3],
     pub guests: [Manner; 3],
@@ -126,14 +128,31 @@ pub struct Pier {
     lying: f32,
     /// The last landing the sea came up to.
     mark: usize,
+    /// How far the crank of the wind machine has been turned, in quarters.
+    cranked: f32,
     /// By item: where it has been lying, and for how long.
     perched: [(Vec3, f32); 6],
 }
+
+/// The reel, in the room behind the sky.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reel {
+    /// Standing in front of the slide.
+    Lying,
+    /// Off down the slide, for so many seconds, ahead of whoever came for it.
+    Rolling(f32),
+}
+
+/// The bridge, less a step.
+const BRIDGE_TOP: f32 = 4.0;
 
 /// How the lifebuoy hangs.
 pub fn hung() -> Pose3 {
     Pose3::new(HOOK, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
 }
+
+/// How far over water a plywood fish feels it: it has no weight, and has to jump.
+const LEAP: f32 = 1.35;
 
 /// Where the guests stand, and which way they look when there is nothing to look at.
 pub const GUESTS: [(Vec3, f32); 3] = [
@@ -158,6 +177,7 @@ impl Default for Pier {
             boards: [0.0; 3],
             pools: [(POT, 0.8), (Vec3::ZERO, 0.0), (Vec3::ZERO, 0.0)],
             wind: Wind::default(),
+            reel: Reel::Lying,
             thunder: Thunder::default(),
             fish: [Fish::Flat; 3],
             guests: GUESTS.map(|(at, yaw)| Manner::new(at, yaw, Bearing::Standing)),
@@ -167,6 +187,7 @@ impl Default for Pier {
             toss: None,
             lying: 0.0,
             mark: 0,
+            cranked: 0.0,
             perched: [(Vec3::ZERO, 0.0); 6],
         }
     }
@@ -428,17 +449,30 @@ impl Pier {
             self.ferry.clear(at);
         }
         self.ferry.step(dt, level, who, self.through());
+        self.ferry.strain(dt, self.time, self.tide.speed, who == Passenger::Aboard);
+        self.reel = match self.reel {
+            Reel::Lying if self.through() && facts.feet.is_some_and(|f| f.z < CLOTH - 0.5 && f.y > BRIDGE_TOP) => {
+                acts.cue("pier-reel", REEL, 0.9);
+                Reel::Rolling(0.0)
+            }
+            Reel::Rolling(t) => Reel::Rolling(t + dt),
+            Reel::Lying => Reel::Lying,
+        };
         let wades = matches!(who, Passenger::Wading(_)) && feet.y > FLOOR + 0.15;
         acts.refuses = (afloat || wades).then_some("There is nothing to stand on today");
     }
 
     /// The things to play with.
     fn play(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        if self.wind.step(dt, facts.used == Some(DRUM)) {
+        let turns = facts.toys.get(DRUM).map_or(self.cranked, ToyState::turns);
+        let turned = (turns - self.cranked) * std::f32::consts::FRAC_PI_2;
+        self.cranked = turns;
+        let hat = self.wind.hat;
+        if self.wind.step(dt, turned) {
             acts.cue("pier-wind", WIND, 1.0);
-            if self.wind.hat == Some(dt) {
-                acts.cue("pier-hat-flies", self.guests[2].head(), 0.7);
-            }
+        }
+        if hat == Hat::On && self.wind.hat != hat {
+            acts.cue("pier-hat-flies", self.guests[2].head(), 0.7);
         }
         let shaken = facts.used == Some(THUNDER);
         self.thunder.step(dt, shaken);
@@ -451,7 +485,7 @@ impl Pier {
             Sea::Lane(open) if in_lane(at.x, at.z, open) => true,
             _ => pools
                 .iter()
-                .any(|(mid, r)| Vec2::new(at.x - mid.x, at.z - mid.z).length() < *r),
+                .any(|(mid, r)| Vec2::new(at.x - mid.x, at.z - mid.z).length() < *r + 1.2),
         };
         for (index, fish) in self.fish.iter_mut().enumerate() {
             let item = FISH[index];
@@ -461,11 +495,11 @@ impl Pier {
             let at = state.pose.position;
             let loose = matches!(state.place, Place::Loose(_)) && facts.year == Year::Film;
             let over = at.x.abs() < HALL && at.z < EDGE && at.z > CLOTH;
-            if *fish == Fish::Flat && loose && over && wet(at) && at.y < level + 0.62 {
+            if *fish == Fish::Flat && loose && over && wet(at) && at.y < level + LEAP {
                 *fish = Fish::Diving(at, 0.0);
                 acts.cue("pier-fish", at, 0.8);
             }
-            fish.step(dt);
+            fish.step(dt, matches!(sea, Sea::Real(front) if front > 12.0));
             if let Some((at, yaw)) = fish.pose(index, self.tide.level) {
                 let wag = 0.16 * (self.time * 7.0 + index as f32).sin();
                 let pose = Pose3::new(at, Quat::from_rotation_y(yaw + wag));

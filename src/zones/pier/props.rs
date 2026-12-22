@@ -32,6 +32,11 @@ pub struct Props {
     pub drum: NodeId,
     pub sheet: NodeId,
     pub coin: NodeId,
+    /// The rope of the boat, a metre of it along `X`, and the ring it is made fast to.
+    pub rope: NodeId,
+    pub ring: NodeId,
+    /// The lost reel.
+    pub reel: NodeId,
     /// What floats up with the tide, and where it stands.
     pub floats: Vec<(NodeId, Vec3, f32)>,
     /// The rain.
@@ -65,7 +70,7 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
     let glitter = {
         let mut one = Parts::new();
         one.cuboid(v(1.0, 0.012, 1.0), Vec3::ZERO, Quat::IDENTITY);
-        let skin = plain(0x9a9fa3, 0.5, 0.0).with_emissive(0.10);
+        let skin = set.skins.jetty.with_color_hex(0xe6eaec).with_emissive(0.05);
         let mut all = InstancedMesh::new(Geometry::custom(one.mesh()), skin, usize::from(GLITTER));
         all.name = "glitter".into();
         all.cast_shadow = false;
@@ -74,7 +79,7 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
     pot(set, stuff);
     post(set, stuff);
     let drum = wind(set);
-    let sheet = thunder(set, stuff);
+    let sheet = thunder(set);
     let coin = {
         let mut parts = Parts::new();
         parts.turned(&[(0.001, -0.0015), (0.019, -0.0015), (0.02, 0.0), (0.019, 0.0015), (0.001, 0.0015)], 20, Vec3::ZERO, Quat::from_rotation_x(FRAC_PI_2));
@@ -82,6 +87,22 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
     };
     tiny(set.scene, coin);
     set.loose.push(coin);
+    let far = at(Vec3::NEG_Y * 60.0);
+    let rope = {
+        let mut parts = Parts::new();
+        parts.rod(Vec3::ZERO, Vec3::X, 0.014, 8);
+        parts.spawn(set.scene, stuff.matt(0xb39a6c), "boat-rope", far)
+    };
+    let ring = {
+        let mut parts = Parts::new();
+        parts.ring(Vec3::ZERO, Vec3::Y, 0.05, 0.011).ring(v(-0.085, 0.0, 0.0), Vec3::Z, 0.04, 0.009);
+        parts.spawn(set.scene, set.skins.iron, "boat-ring", far)
+    };
+    let reel = reel(set, stuff, far);
+    for node in [rope, ring, reel] {
+        unshadowed(set.scene, node);
+        set.loose.push(node);
+    }
     let floats = floats(set, stuff);
     let rain = {
         let mut one = Parts::new();
@@ -99,6 +120,9 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
         drum,
         sheet,
         coin,
+        rope,
+        ring,
+        reel,
         floats,
         rain,
     }
@@ -208,6 +232,21 @@ fn pot(set: &mut Set<'_>, stuff: &Stuff) {
     set.colliders.push(Collider::cylinder(base, 0.12, 0.2));
 }
 
+/// The lost reel, on its edge: two flanges with holes to look through, and the film between them.
+fn reel(set: &mut Set<'_>, stuff: &Stuff, home: Pose3) -> NodeId {
+    let mut parts = Parts::new();
+    for x in [-0.024_f32, 0.024] {
+        parts.ring(Vec3::X * x, Vec3::X, 0.19, 0.009).ring(Vec3::X * x, Vec3::X, 0.055, 0.007);
+        for k in 0..5_u8 {
+            let turn = Quat::from_rotation_x(f32::from(k) * TAU / 5.0);
+            parts.cuboid(v(0.004, 0.14, 0.036), Vec3::X * x + turn * v(0.0, 0.12, 0.0), turn);
+        }
+    }
+    let film = [(0.03, -0.019), (0.15, -0.019), (0.15, 0.019), (0.03, 0.019)];
+    parts.turned(&film, 32, Vec3::ZERO, Quat::from_rotation_z(FRAC_PI_2));
+    parts.spawn(set.scene, stuff.metal(0xb9bdc0, 0.3), "reel", home)
+}
+
 /// The post with the hook of the lifebuoy, and the outline it left on the board behind it.
 fn post(set: &mut Set<'_>, stuff: &Stuff) {
     let foot = v(HOOK.x, 0.0, HOOK.z - 0.142);
@@ -288,12 +327,12 @@ fn wind(set: &mut Set<'_>) -> NodeId {
         (WIND + v(x, turn.cos() * r - hang, turn.sin() * r), [x, b * 1.7])
     });
     set.trim(cloth, set.skins.canvas.with_double_sided(true), "wind-cloth");
-    set.colliders.push(Collider::cuboid(WIND.with_y(0.7), v(1.4, 1.4, 0.8)));
+    set.colliders.push(Collider::cuboid(WIND.with_y(0.7), v(1.3, 1.4, 0.8)));
     drum
 }
 
 /// A sheet of steel on two chains in a frame.
-fn thunder(set: &mut Set<'_>, stuff: &Stuff) -> NodeId {
+fn thunder(set: &mut Set<'_>) -> NodeId {
     let mut frame = Parts::new();
     for side in [-1.0_f32, 1.0] {
         let x = SHEET.x + side * 0.68;
@@ -318,7 +357,7 @@ fn thunder(set: &mut Set<'_>, stuff: &Stuff) -> NodeId {
     }
     sheet.rod(v(-0.5, -1.94, 0.0), v(0.5, -1.94, 0.0), 0.014, 6);
     let hangs = v(SHEET.x, 2.4, SHEET.z);
-    let node = sheet.spawn(set.scene, stuff.metal(0xa4a8ab, 0.34).with_double_sided(true), "thunder-sheet", at(hangs));
+    let node = sheet.spawn(set.scene, plain(0xa4a8ab, 0.42, 0.35).with_double_sided(true), "thunder-sheet", at(hangs));
     set.loose.push(node);
     set.colliders.push(Collider::cuboid(SHEET.with_y(1.2), v(1.5, 2.4, 0.25)));
     node
@@ -413,7 +452,7 @@ pub fn fish(scene: &mut Scene, stuff: &Stuff, index: usize) -> Item {
             marks.cuboid(v(0.002, 0.11 - 0.024 * f32::from(k), 0.012), v(side * 0.0085, 0.0, z), Quat::from_rotation_x(0.12));
         }
     }
-    let home = Pose3::new(CRATE + v(-0.22 + 0.22 * index as f32, 0.27, 0.0), Quat::from_rotation_y(0.15 * index as f32 - 0.1) * Quat::from_rotation_x(-0.75));
+    let home = Pose3::new(CRATE + v(-0.34 + 0.34 * index as f32, 1.02 + 0.13 * (index % 2) as f32, 0.1 - 0.1 * index as f32), Quat::from_rotation_y(1.3 + 0.25 * index as f32));
     let body = body.spawn(scene, stuff.paint(hue).with_double_sided(false), "fish", home);
     let marks = marks.spawn(scene, stuff.matt(0xf3efe2), "fish-marks", home);
     let marks = unshadowed(scene, marks);

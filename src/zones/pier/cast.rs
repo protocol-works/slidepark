@@ -2,11 +2,12 @@
 
 use relic::prelude::*;
 
-use super::plan::{BOARDS, BOAT, HALL, LAMP, MOON, SEAM, ease};
+use super::plan::{BOARDS, BOAT, HALL, LAMP, MOON, MOORING, REEL, SEAM, ease};
 use super::props::{GLITTER, Props};
 use super::rig::KEY;
+use super::side::Hat;
 use super::sky::Heavens;
-use super::state::{Pier, Sea, Sky};
+use super::state::{Pier, Reel, Sea, Sky};
 use super::water;
 use super::waves::Waves;
 use crate::interact::film::Year;
@@ -90,7 +91,7 @@ impl Cast {
         self.light(scene, pier, film);
         for (index, (figure, manner)) in self.guests.iter().zip(&pier.guests).enumerate() {
             let mut posture = manner.posture();
-            if let (2, Some(t)) = (index, pier.wind.hat) {
+            if let (2, Hat::Away(t)) = (index, pier.wind.hat) {
                 // Off with the wind, round the room and back onto where the head would be.
                 let k = ease(0.0, 6.6, t);
                 let away = (k * std::f32::consts::PI).sin();
@@ -142,6 +143,23 @@ impl Cast {
         for node in props.boat {
             put(scene, node, afloat, deck, Quat::IDENTITY, Vec3::ONE);
         }
+        // Made fast to a ring that runs up and down a bar on the lighthouse.
+        let ring = MOORING.with_y((deck.y + 0.42).clamp(0.3, 4.9));
+        let from = deck + v(BOAT.x - 0.02, 0.12, 0.0);
+        let rope = ring + v(-0.1, 0.0, 0.0) - from;
+        let tied = afloat && rope.length() < 3.6;
+        put(scene, props.ring, film, ring, Quat::IDENTITY, Vec3::ONE);
+        let along = Quat::from_rotation_arc(Vec3::X, rope.normalize_or(Vec3::X));
+        put(scene, props.rope, tied, from, along, v(rope.length(), 1.0, 1.0));
+        let (reel, turn) = match pier.reel {
+            Reel::Lying => (REEL, 0.0),
+            Reel::Rolling(t) => {
+                let run = 0.35 * t + 0.9 * t * t;
+                let hop = 0.22 * ease(1.55, 1.95, run) - 0.5 * (run - 2.6).max(0.0);
+                (REEL + v(0.0, hop, -run), -run / 0.2)
+            }
+        };
+        put(scene, props.reel, film && reel.z > -24.0, reel, Quat::from_rotation_x(turn), Vec3::ONE);
         for (index, node) in props.boards.into_iter().enumerate() {
             put(scene, node, film && pier.boards[index] > 0.0, pier.board(index), Quat::IDENTITY, Vec3::ONE);
         }
@@ -193,10 +211,15 @@ impl Cast {
                 key.outer_angle = 0.74;
                 key.inner_angle = 0.40;
                 rim.intensity = 170.0;
-                beam.intensity = 190.0 * bright;
+                let near = match pier.sky {
+                    Sky::Struck(..) => 0.12,
+                    _ if pier.swapped => 0.45,
+                    _ => 1.0,
+                };
+                beam.intensity = 190.0 * bright * near;
                 beam.direction = (pier.aim - LAMP).normalize_or(Vec3::NEG_Z);
                 canvas.intensity = 60.0 + 140.0 * flash;
-                house.intensity = 70.0;
+                house.intensity = 105.0;
             } else {
                 key.position = v(9.4, 16.5, -6.2);
                 key.direction = (v(-1.6, -1.0, -0.4) - key.position).normalize_or(Vec3::NEG_Y);
@@ -212,7 +235,8 @@ impl Cast {
         }
         if let [moon, lamp, boat, ..] = scene.point_lights_mut() {
             let on = f32::from(u8::from(film));
-            moon.position = at + v(0.0, 0.0, 0.9);
+            let ahead = if matches!(pier.sky, Sky::Struck(..)) { 2.4 } else { 0.9 };
+            moon.position = at + v(0.0, 0.0, ahead);
             moon.intensity = on * 9.0 * glow;
             lamp.position = LAMP;
             lamp.intensity = on * 14.0 * bright;
@@ -221,7 +245,11 @@ impl Cast {
                 boat.intensity = on * 16.0 * ease(0.0, 0.8, t);
             } else {
                 boat.position = deck + v(0.3, 1.35, -BOAT.y + 0.1);
-                boat.intensity = on * if pier.sea == Sea::Painted { 0.0 } else { 2.2 };
+                boat.intensity = on * match (pier.sea, pier.sky) {
+                    (Sea::Painted, _) => 0.0,
+                    (_, Sky::Struck(..)) => 0.3,
+                    _ => 2.2,
+                };
             }
         }
     }
@@ -230,7 +258,7 @@ impl Cast {
 /// Where the moon shines from and how brightly.
 fn moonlight(pier: &Pier) -> (Vec3, f32) {
     match pier.sky {
-        Sky::Struck(from, t) => (super::state::flight(from, t / super::state::FLIGHT), 0.3),
+        Sky::Struck(from, t) => (super::state::flight(from, t / super::state::FLIGHT), 0.1),
         Sky::Torn(_) => (MOON, 0.0),
         Sky::Whole if pier.swapped => (pier.moon, pier.moon_there * 0.42),
         Sky::Whole => (MOON, 1.0),

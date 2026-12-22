@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::plan::{BALL, HOOK, LANTERN, MOON, SEAM, SHEET, WIND, landing};
+use super::plan::{BALL, CRATE, HOOK, LANTERN, MOON, POT, SEAM, SHEET, WIND, landing};
 use super::shell::LIP;
 use crate::script::Step;
 use crate::zone::Shot;
@@ -16,7 +16,7 @@ pub const ARRIVAL: Vec3 = Vec3::new(LIP.x, 0.0, LIP.z - 2.4);
 
 /// From the arrival to the open sky.
 pub fn solve() -> Vec<Step> {
-    use Step::{Drop, Film, Goggles, Interact, LookAt, Shot, Throw, Wait, WalkTo};
+    use Step::{Film, Goggles, Interact, LookAt, Shot, Throw, Wait, WalkTo, Wind};
     let up = [0, 1, 2, 3].map(landing);
     let mut steps = vec![
         LookAt(v(0.0, 1.6, 0.0)),
@@ -25,6 +25,50 @@ pub fn solve() -> Vec<Step> {
         Goggles,
         Wait(1.2),
         Shot("film-arrival"),
+        // Things that are only there to be played with: a storm on a sheet of steel,
+        WalkTo(v(6.4, 0.0, 16.0)),
+        LookAt(SHEET),
+        Wait(0.4),
+        Shot("thunder-sheet"),
+        Interact,
+        Wait(1.0),
+        Interact,
+        WalkTo(v(2.4, 0.0, 16.4)),
+        LookAt(v(-2.6, 4.4, -12.0)),
+        Shot("bolt"),
+        Wait(0.6),
+        Shot("rain"),
+        // fish of plywood, by a pot of paint that never went grey,
+        WalkTo(v(3.5, 0.0, 14.2)),
+        LookAt(CRATE + v(0.0, 1.1, 0.0)),
+        Wait(0.6),
+        Shot("fish-flat"),
+        Interact,
+        Wait(0.4),
+        WalkTo(v(2.2, 0.0, 12.8)),
+        LookAt(POT),
+        Wait(0.4),
+        Shot("pot"),
+        Throw,
+        Wait(0.75),
+        Shot("fish-dives"),
+        WalkTo(v(0.4, 0.0, 12.6)),
+        WalkTo(v(0.4, 0.0, 9.6)),
+        WalkTo(v(1.5, 0.0, 9.1)),
+        LookAt(POT),
+        Wait(0.6),
+        Shot("fish-swims"),
+        WalkTo(v(0.3, 0.0, 9.6)),
+        WalkTo(v(0.3, 0.0, 12.8)),
+        // and a drum that makes wind.
+        WalkTo(v(-4.6, 0.0, 15.6)),
+        LookAt(WIND + v(0.86, 0.0, 0.0)),
+        Wait(0.4),
+        Shot("wind-machine"),
+        Wind { turns: -7.0, seconds: 5.0 },
+        LookAt(v(1.0, 4.6, -4.0)),
+        Wait(0.2),
+        Shot("wind-blows"),
         // The hook is empty, and somebody looks at it.
         WalkTo(v(-1.2, 0.0, 13.6)),
         LookAt(HOOK),
@@ -94,11 +138,11 @@ pub fn solve() -> Vec<Step> {
     steps.extend([
         WalkTo(up[0]),
         WalkTo(up[1]),
-        LookAt(v(7.0, 0.0, 6.0)),
+        LookAt(v(1.6, 0.4, -2.4)),
         Wait(1.6),
         Shot("landing-one"),
         WalkTo(up[2]),
-        LookAt(v(8.0, 1.6, -10.0)),
+        LookAt(v(0.0, 2.0, -9.0)),
         Wait(1.6),
         Shot("landing-two"),
         WalkTo(up[3]),
@@ -127,9 +171,13 @@ pub fn solve() -> Vec<Step> {
         Wait(3.0),
         LookAt(v(-1.2, 5.6, -9.0)),
         Shot("ball-in-the-sky"),
-        WalkTo(v(0.9, 0.0, -13.2)),
-        LookAt(v(0.9, 5.2, -19.0)),
+        WalkTo(v(0.9, 0.0, -13.4)),
+        LookAt(v(0.9, 4.6, -17.4)),
         Wait(1.0),
+        Shot("reel"),
+        WalkTo(v(0.9, 0.0, -14.8)),
+        LookAt(v(0.9, 5.0, -19.0)),
+        Wait(0.7),
         Shot("behind"),
         // Today the way is open as well.
         Goggles,
@@ -140,7 +188,6 @@ pub fn solve() -> Vec<Step> {
         Goggles,
         Wait(0.6),
     ]);
-    let _ = (Drop, WIND, SHEET);
     steps
 }
 

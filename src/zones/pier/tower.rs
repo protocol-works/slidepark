@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{BRIDGE, BRIDGE_SIZE, EDGE, FLOOR, GIRTH, JETTY, LANDINGS, LANTERN, STAIR, TOWER};
+use super::plan::{BRIDGE, BRIDGE_SIZE, EDGE, FLOOR, GIRTH, JETTY, LANDINGS, LANTERN, MOORING, STAIR, TOWER};
 use super::shell::Set;
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
@@ -366,6 +366,31 @@ fn tower(set: &mut Set<'_>) {
     );
     let metal = set.skins.iron.with_color_hex(0x8a8f8c);
     set.trim(iron, metal, "lantern-room");
+
+    // Where the sea has stood: a line at every landing, washed out above and green below.
+    let mut stain = Parts::new();
+    let mut salt = Parts::new();
+    for (index, landing) in LANDINGS.iter().enumerate() {
+        let n = index as f32;
+        let line = |turn: f32, k: f32| {
+            let ragged = 0.03 * (turn * 5.0 + n).sin() + 0.02 * (turn * 13.0 + 2.0 * n).sin();
+            let y = landing + 0.62 - k * (0.17 + ragged);
+            let r = girth(y) + 0.004;
+            TOWER + v(turn.cos() * r, y, -turn.sin() * r)
+        };
+        stain.sheet(64, 1, |u, k| (line(u * TAU, 1.0 - k), [u * 9.0, k * 0.17]));
+        salt.sheet(64, 1, |u, k| (line(u * TAU, 0.16 * (1.0 - k)) + Vec3::Y * 0.02, [u * 9.0, k * 0.03]));
+    }
+    set.trim(stain, skin.with_color_hex(0x58604a), "waterline");
+    set.trim(salt, skin.with_color_hex(0xe9e6da), "flat-waterline");
+    // The bar the boat is made fast to: its ring runs up and down with the sea.
+    let mut bar = Parts::new();
+    bar.rod(MOORING.with_y(0.05), MOORING.with_y(5.1), 0.018, 8);
+    for y in [0.2_f32, 1.8, 3.4, 5.0] {
+        bar.rod(MOORING.with_y(y), v(TOWER.x - girth(y) + 0.02, y, TOWER.z), 0.014, 6);
+    }
+    let iron = set.skins.iron;
+    set.trim(bar, iron, "mooring-bar");
 
     // The door is paint, its lantern a cut-out nailed beside it.
     let mut door = Parts::new();

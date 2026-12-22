@@ -25,6 +25,7 @@ impl Machine for Pier {
         }
         if did(STEP_SKY) {
             self.sky = Sky::Torn(60.0);
+            self.reel = Reel::Rolling(60.0);
             self.aim = SEAM;
         }
     }

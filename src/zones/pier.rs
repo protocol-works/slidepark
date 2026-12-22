@@ -119,7 +119,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     );
     zone.bake.probe_spacing = 1.6;
     zone.bake.probe_lit = loose;
-    zone.post = look::with_shafts(look::base(), 0.9, 0.0035);
+    zone.post = haze(look::base());
     zone.then_gain = 1.0;
 
     let pier = Shared::new(Pier::default());
@@ -173,7 +173,7 @@ fn lamps(scene: &mut Scene) {
         (Vec3::new(-8.6, 7.9, -12.6), Vec3::new(1.4, 0.4, 2.0), 0xcfdcf0, 0.8),
         (plan::LAMP, MOON, 0xffeccb, 0.10),
         (Vec3::new(-7.5, 7.6, -4.6), Vec3::new(-1.0, 5.2, CLOTH), 0xc9d6ea, 0.95),
-        (Vec3::new(-5.0, 8.2, 17.0), Vec3::new(0.4, 0.0, 13.0), 0xf2e8d4, 0.85),
+        (Vec3::new(0.0, 8.3, 18.4), Vec3::new(0.0, 0.0, 14.2), 0xf2e8d4, 1.12),
     ] {
         let mut light = spot(at, to, hue, wide);
         light.cast_shadow = false;
@@ -200,6 +200,11 @@ fn daylight(zone: &mut Zone) {
                 .with_rotation(down),
         );
     }
+    // The room behind the sky has a window of its own; its light falls through the holes in the rags.
+    zone.baked.rects.push(
+        RectAreaLight::new(Vec3::new(BRIDGE.x, 7.3, -16.9), 0xffe6c4, 7.0, 2.4, 2.4)
+            .with_rotation(down),
+    );
     let mut sun = SpotLight::new(
         Vec3::new(9.4, 16.5, -6.2),
         Vec3::new(-11.0, -17.5, 5.8),
@@ -213,6 +218,20 @@ fn daylight(zone: &mut Zone) {
 }
 
 /// The moon as it lies in a hand.
+/// The haze in the hall. It scatters the light every way alike, so that it does not glare when one
+/// looks back at the lamp.
+fn haze(post: PostProcessConfig) -> PostProcessConfig {
+    post.with_light_shafts(
+        LightShaftConfig::new()
+            .with_intensity(1.0)
+            .with_density(0.0012)
+            .with_max_distance(30.0)
+            .with_steps(24)
+            .with_temporal(true)
+            .with_anisotropy(0.2),
+    )
+}
+
 fn paper_moon(scene: &mut Scene, skin: StandardMaterial) -> Item {
     // On the first landing, if it is ever lost.
     let home = Pose3::new(landing(0) + Vec3::Y * 1.15, Quat::from_rotation_y(-0.8));
@@ -375,9 +394,9 @@ fn furnish(
             Toy {
                 name: "wind machine",
                 verb: "Turn",
-                focus: WIND,
-                radius: 0.5,
-                parts: Vec::new(),
+                focus: WIND + Vec3::X * 0.86,
+                radius: 0.4,
+                parts: kit::find(scene, "wind-drum"),
                 states: 4,
                 start: 0,
                 wheel: Some(Wheel {

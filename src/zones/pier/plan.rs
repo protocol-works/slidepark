@@ -34,6 +34,8 @@ pub const GIRTH: (f32, f32) = (1.45, 1.02);
 pub const STAIR: (f32, f32) = (1.5, 2.6);
 /// The four landings: south-west, south-east, north-east and north-west.
 pub const LANDINGS: [f32; 4] = [0.0, 1.4, 2.8, 4.2];
+/// The bar on the lighthouse the boat is made fast to.
+pub const MOORING: Vec3 = Vec3::new(4.4 - 1.56, 0.0, -4.0);
 /// The lamp.
 pub const LAMP: Vec3 = Vec3::new(4.4, 6.75, -4.0);
 /// Where the lighthouse takes colour: a painted lantern by its door.
@@ -45,6 +47,9 @@ pub const BRIDGE_SIZE: Vec3 = Vec3::new(3.2, 0.14, 1.28);
 /// The seam in the sky: the middle of the opening behind it and half its size.
 pub const SEAM: Vec3 = Vec3::new(0.9, 5.45, CLOTH);
 pub const RENT: Vec2 = Vec2::new(1.15, 1.25);
+
+/// The lost reel, in the room behind the sky.
+pub const REEL: Vec3 = Vec3::new(0.9, 4.2 + 0.2, -16.9);
 
 /// The moon on its wire.
 pub const MOON: Vec3 = Vec3::new(-1.6, 6.5, -10.4);

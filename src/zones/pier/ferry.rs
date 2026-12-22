@@ -65,6 +65,8 @@ pub struct Ferry {
     /// How far it is along its way from the jetty, in metres, and how fast it goes.
     pub along: f32,
     speed: f32,
+    /// How far it pulls away from the lighthouse at its rope.
+    pub tug: f32,
 }
 
 impl Default for Ferry {
@@ -73,6 +75,7 @@ impl Default for Ferry {
             duty: Duty::Away,
             along: stop(2),
             speed: 0.0,
+            tug: 0.0,
         }
     }
 }
@@ -108,7 +111,17 @@ impl Ferry {
     /// Where the middle of its deck is while the sea stands at `level`.
     pub fn deck(&self, level: f32) -> Vec3 {
         let at = point(self.along);
-        Vec3::new(at.x, level + FREEBOARD, at.y)
+        Vec3::new(at.x - self.tug, level + FREEBOARD, at.y)
+    }
+
+    /// Lets it pull at its rope while nobody is in it: with every step of the sea at `rising`.
+    pub fn strain(&mut self, dt: f32, time: f32, rising: f32, manned: bool) {
+        let to = if manned {
+            0.0
+        } else {
+            0.09 * (rising.abs() * 2.5).min(1.0) * (0.5 + 0.5 * (time * 6.0).sin())
+        };
+        self.tug += (to - self.tug) * (1.0 - (-7.0 * dt).exp());
     }
 
     /// Whether it is there at all.

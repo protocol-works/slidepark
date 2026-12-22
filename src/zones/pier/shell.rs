@@ -50,7 +50,7 @@ impl Skins {
             rock,
             ply: ply.with_normal_scale(0.22),
             waves: waves.with_normal_scale(0.3),
-            canvas: canvas.with_normal_scale(0.45),
+            canvas: canvas.with_normal_scale(0.25),
             timber: stuff.timber(0x5a4733),
             iron: stuff.metal(0x3b3a39, 0.55),
         })

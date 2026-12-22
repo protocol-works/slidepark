@@ -31,14 +31,16 @@ fn swell(p: vec2<f32>, t: f32) -> vec3<f32> {
     let wild = 1.0 + 1.6 * model.custom[6].w + min(abs(model.custom[7].w) * 1.5, 1.0);
     var sum = vec3<f32>(0.0);
     var ways = array<vec4<f32>, 5>(
-        vec4<f32>(0.12, 0.99, 1.5, 0.020), vec4<f32>(-0.45, 0.89, 2.3, 0.012),
-        vec4<f32>(0.71, 0.70, 3.7, 0.006), vec4<f32>(-0.88, 0.47, 5.9, 0.0034), vec4<f32>(0.33, 0.94, 8.7, 0.0021));
+        vec4<f32>(0.12, 0.99, 1.5, 0.034), vec4<f32>(-0.45, 0.89, 2.3, 0.021),
+        vec4<f32>(0.71, 0.70, 3.7, 0.011), vec4<f32>(-0.88, 0.47, 5.9, 0.0060), vec4<f32>(0.33, 0.94, 8.7, 0.0036));
     for (var i = 0; i < 5; i++) {
         let w = ways[i];
         let phase = dot(p, w.xy) * w.z + t * sqrt(9.8 * w.z) * 0.42 + f32(i) * 1.7;
         sum += vec3<f32>(sin(phase), w.xy * (w.z * cos(phase))) * w.w * wild;
     }
-    return sum;
+    // Calmer round the boat, so that none of it comes in.
+    let b = max(abs(p - model.custom[8].xy) - vec2<f32>(0.75, 1.3), vec2<f32>(0.0));
+    return sum * mix(1.0, smoothstep(-0.5, 1.4, length(b)), model.custom[8].z);
 }
 fn crest(p: vec2<f32>) -> f32 {
     let front = model.custom[0].z;
@@ -84,7 +86,7 @@ fn canvas(at: vec3<f32>, soft: f32) -> vec3<f32> {
 fn mirrored(p: vec3<f32>, r: vec3<f32>, soft: f32) -> vec3<f32> {
     let ceiling = 8.7;
     var t = (ceiling - p.y) / max(r.y, 0.02);
-    var seen = vec3<f32>(0.012) * model.custom[9].y;
+    var seen = vec3<f32>(0.007) * model.custom[9].y;
     let side = (select(-9.3, 9.3, r.x > 0.0) - p.x) / select(-max(abs(r.x), 1e-4), max(abs(r.x), 1e-4), r.x > 0.0);
     if (side < t) {
         t = side;
@@ -181,9 +183,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let half_way = normalize(key - look);
     light += vec3<f32>(1.0, 0.95, 0.86) * boat.w * (pow(max(dot(n, half_way), 0.0), 420.0) * 5.0 + alive * pow(max(dot(n, half_way), 0.0), 90.0) * 0.5);
 
+    // And from the moon, wherever it is: its path.
+    let to_moon = model.custom[4].xyz - p;
+    let half_moon = normalize(normalize(to_moon) - look);
+    light += vec3<f32>(0.86, 0.92, 1.0) * model.custom[4].w * pow(max(dot(n, half_moon), 0.0), 240.0) * 2.6 / (1.0 + 0.05 * dot(to_moon, to_moon));
+
     // The water itself.
     let glow = exp(-distance(p, model.custom[5].xyz) * 0.22) * model.custom[5].w;
-    var body = mix(vec3<f32>(0.006, 0.026, 0.030), vec3<f32>(0.010, 0.165, 0.175), alive) * (0.35 + 0.8 * model.custom[9].y + 1.2 * glow + 1.5 * model.custom[7].y);
+    var body = mix(vec3<f32>(0.003, 0.012, 0.014), vec3<f32>(0.010, 0.165, 0.175), alive) * (0.55 + 0.45 * smoothstep(-0.05, 0.05, big.x)) * (0.35 + 0.8 * model.custom[9].y + 1.2 * glow + 1.5 * model.custom[7].y);
     let moonlit = exp(-distance(p.xz, model.custom[4].xz) * 0.16) * model.custom[4].w;
     body += vec3<f32>(0.010, 0.030, 0.036) * moonlit;
 
@@ -198,6 +205,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     foam = max(foam, exp(-length(jetty) * 12.0) * smoothstep(0.4, 0.75, bits + 0.18) * 0.8 * smoothstep(0.1, -0.1, model.custom[0].x));
     foam = max(foam, exp(-bd * 10.0) * smoothstep(0.4, 0.75, bits + 0.12) * boat.z * 0.6);
     foam = max(foam, (1.0 - smoothstep(0.02, 0.5, here)) * smoothstep(0.2, 0.5, bits + 0.15));
+    // The brush of whoever painted the plywood is still in it: a white edge on every swell.
+    let ridge = big.x + 0.012 * (noise2(q * vec2<f32>(1.3, 3.1) + 7.0) - 0.5);
+    let brush = noise2(q * vec2<f32>(3.0, 11.0) + vec2<f32>(t * 0.12, t * 0.25));
+    foam = max(foam, smoothstep(0.026, 0.060, ridge) * smoothstep(0.42, 0.74, brush) * 0.55);
     let white = vec3<f32>(0.42, 0.45, 0.46) * (0.45 * model.custom[9].y + 0.7 * moonlit + 0.8 * glow + 0.25);
     let color = mix(body * (1.0 - fresnel) + light, white, foam * 0.85);
     let clear = mix(0.90, 1.0, fresnel);
