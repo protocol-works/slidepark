@@ -172,8 +172,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gowns, and some of them are children.
 - The guests help: a reel thrown to them goes from glove to glove over their hats to the hoist, and on
   opening night the full house passes it back row by row. When the ball has given its colour away,
-  one can see the colour go, and somebody shows that one should take the goggles off. A flower thrown
-  at the player can be thrown back, and somebody catches it and bows.
+  one can see the colour go, and somebody mimes with both gloves that one should take the goggles off.
+  A bouquet thrown to the player can be thrown back, and somebody catches it and holds it to their heart.
+- An ovation at the picture house: two hundred guests clap at the chest or over their heads, wave their
+  hats, throw them up and catch them, the children jump, and a few only get up once somebody is on the
+  stage.
+- The first reel for the picture house does not wait: it rolls off the stage and up the aisle to the
+  hoist with the lamp of the booth on it, and turns round to see where one is.
+- The houses of 1988 and 1936 have plaster without a crack, coffers with their gilt, and waxed boards on
+  the stage. In 1936 somebody sits in a deck chair in the flooded greenhouse, with a drink on a tray
+  that floats.
 - The lens of the goggles lets itself be found: a glint runs along the vault of the greenhouse, waits
   to be looked at, falls, and the ring and the ducks ride its waves.
 - Puzzle props worth a closer look: a slate switchboard with a voltmeter that comes up to 560 volts
