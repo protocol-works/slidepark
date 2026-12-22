@@ -187,7 +187,7 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
         leaves,
         levers,
         signals: signals::build(scene, signs),
-        sleeper: bed::sleeper(scene, skins),
+        sleeper: bed::sleeper(scene),
     }
 }
 

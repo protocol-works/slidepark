@@ -217,25 +217,29 @@ pub fn keys(scene: &mut Scene, [ivory, black]: [StandardMaterial; 2]) -> [NodeId
     })
 }
 
-/// The ring of dust that runs out over the floor from under the safe: three low curtains one behind
-/// the other, and a haze on the floor behind them. A metre in radius; whoever draws it makes it as
-/// wide as it has come.
+/// The ring of dust that runs out over the floor from under the safe: three rows of puffs that all
+/// face the gallery, a metre in radius. Whoever draws it makes it as wide as it has come, and the
+/// puffs grow with it.
 pub fn ring(scene: &mut Scene) -> NodeId {
     let mut ring = Parts::new();
-    let turn = |u: f32| {
-        let (s, c) = ((u - 0.5) * 1.2 * std::f32::consts::PI).sin_cos();
-        Vec3::new(s, 0.0, c)
-    };
-    for k in 0..3_u8 {
-        let k = f32::from(k);
-        ring.sheet(48, 1, |u, v| {
-            let out = 1.0 - 0.07 * k + 0.05 * v;
-            (turn(u) * out + Vec3::Y * v, [k + 0.01 + 0.98 * u, v])
-        });
+    // Towards whoever looks down on it from behind the rail.
+    let up = Vec3::new(0.0, 0.84, -0.54);
+    let mut id = 0.0_f32;
+    for (row, count) in [(1.0_f32, 30_u32), (0.82, 24), (0.6, 16)] {
+        for k in 0..count {
+            let h = |salt: u32| hash(k + (row * 100.0) as u32 * 64, 2900 + salt);
+            let turn = (k as f32 + 0.8 * h(1)) / count as f32 - 0.5;
+            let (s, c) = (turn * 1.25 * std::f32::consts::PI).sin_cos();
+            let half = 0.15 + 0.07 * h(2);
+            let at = Vec3::new(s, 0.0, c) * (row - 0.06 * h(3)) + Vec3::Y * half * 0.82;
+            ring.sheet(1, 1, |u, v| {
+                let across = Vec3::X * ((2.0 * u - 1.0) * half);
+                let high = up * ((2.0 * v - 1.0) * half);
+                (at + across + high, [id + 0.01 + 0.98 * u, v])
+            });
+            id += 1.0;
+        }
     }
-    ring.sheet(48, 4, |u, v| {
-        (turn(u) * (0.45 + 0.6 * v), [3.01 + 0.98 * u, v])
-    });
     let shader = ShaderMaterial::from_fragment(RING_WGSL)
         .with_uniform(0, [100.0, RUNS, 0.0, 1.0])
         .transparent();
@@ -254,10 +258,10 @@ pub fn draw_ring(scene: &mut Scene, node: NodeId, burst: &Burst, light: f32) {
         return;
     };
     // Off like a shot, and slower and slower.
-    let out = 1.0 - (-burst.ring * 1.5).exp();
+    let out = 1.0 - (-burst.ring * 1.2).exp();
     let wide = 1.3 + REACHES * out;
     node.set_position(HEART);
-    node.set_scale(Vec3::new(wide, 0.35 + 0.95 * out, wide));
+    node.set_scale(Vec3::splat(wide));
     if let Some(shader) = node.shader_mut() {
         shader.uniforms[0] = [burst.ring, RUNS, light, 1.0];
     }
@@ -371,24 +375,16 @@ fn noise2(p: vec2<f32>) -> f32 {
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let age = model.custom[0].x;
     let card = floor(in.uv.x);
-    let along = fract(in.uv.x);
     let p = in.world_pos;
-    let flat = step(2.5, card);
-    // It rolls: up at the front and over.
-    let around = along * 34.0 + card * 5.3;
-    let roll = vec2<f32>(around, in.uv.y * 2.2 - age * 1.6 + card);
-    let ground = p.xz * 1.7 + card;
-    let q = mix(roll, ground, flat);
-    let cloud = noise2(q) * 0.55 + noise2(q * 2.3 + 7.0) * 0.3 + noise2(q * 5.1 - 3.0) * 0.15;
-    let top = 0.55 + 0.45 * noise2(vec2<f32>(around * 0.6, age * 0.8));
-    let curtain = smoothstep(top, top * 0.35, in.uv.y);
-    let haze = smoothstep(0.0, 0.7, in.uv.y) * smoothstep(1.0, 0.9, in.uv.y) * 0.75;
-    let body = mix(curtain, haze, flat);
-    let ends = smoothstep(0.0, 0.06, along) * smoothstep(1.0, 0.94, along);
+    let c = (vec2<f32>(fract(in.uv.x), in.uv.y) - 0.5) * 2.0;
+    // Every puff rolls over forwards, and frays.
+    let q = c * 1.7 + vec2<f32>(card * 5.31, card * 2.17 + age * 0.9);
+    let cloud = noise2(q) * 0.5 + noise2(q * 2.2 + 7.0) * 0.3 + noise2(q * 4.9 - 3.0) * 0.2;
+    let body = smoothstep(1.0, 0.1, length(c) + (cloud - 0.5) * 0.7) * smoothstep(1.0, 0.8, length(c));
     // The walls to either side of the safe keep it out of the rooms there.
     let walls = 1.0 - step(p.z, -4.5) * step(2.15, abs(p.x));
-    let gone = smoothstep(model.custom[0].y, 0.5, age);
-    let alpha = body * ends * walls * smoothstep(0.24, 0.66, cloud + 0.1) * gone * 0.55;
+    let gone = smoothstep(model.custom[0].y, 0.4, age) * smoothstep(0.0, 0.08, age);
+    let alpha = body * walls * gone * (0.25 + 0.5 * cloud);
     if (alpha < 0.004) { discard; }
     let light = relic_probe_light(p, vec3<f32>(0.0, 0.7, 0.7)) + vec3<f32>(0.5) * model.custom[0].z;
     let tone = vec3<f32>(0.92, 0.87, 0.78) * light * (0.4 + 0.6 * cloud);

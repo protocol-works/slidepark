@@ -219,7 +219,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
             // Tea, bath, then the gallery.
             match index.checked_sub(Cell::ALL.len()) {
                 Some(0) => 4.6,
-                Some(1) => 5.0,
+                Some(1) => 2.7,
                 _ => 15.0,
             },
             |cell| match cell {

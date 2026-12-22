@@ -77,6 +77,15 @@ impl<'a> Visit<'a> {
         }
     }
 
+    /// Whether `name` is to be heard within the next `seconds`.
+    fn hears(&mut self, name: &str, seconds: f32) -> bool {
+        (0..(seconds / DT).round() as u32).any(|_| {
+            self.run(DT);
+            let film = self.rt.film.as_ref();
+            film.is_some_and(|film| film.acts.cues.iter().any(|cue| cue.name == name))
+        })
+    }
+
     fn film(&mut self, on: bool) {
         self.rt.show_film(self.gameplay, on);
         self.run(0.1);
@@ -347,6 +356,21 @@ fn a_lump_of_sugar_takes_the_colour_of_a_coconut() {
     let given = (visit.rt).pass_colour(PALM_NUTS[0], Taker::Spot(SPOT_SUGAR));
     assert_eq!(given, Some(true));
     assert!(!visit.coloured(PALM_NUTS[0]));
+    // And it has its own again as soon as it is home.
+    visit.run(0.5);
+    visit.rt.show_film(visit.gameplay, false);
+    assert!(visit.hears("hotel-nut-flushes", 1.0));
+}
+
+#[test]
+fn whoever_sleeps_on_the_first_door_wakes_up_and_the_conductor_stands_his_ground() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, UPSTAIRS);
+    visit.film(true);
+    visit.rt.play(visit.gameplay, 2);
+    assert!(visit.hears("hotel-conductor-stamps", 0.2));
+    visit.wake();
+    assert!(visit.hears("hotel-bed-lamp", 12.0));
 }
 
 #[test]

@@ -12,7 +12,7 @@ use super::plan::{Cell, DOOR_1, FRONT, HOLE_BACK, THICK, WALLS};
 use super::slab::Slab;
 use super::state::Hotel;
 use crate::interact::film::Year;
-use crate::interact::kit::Parts;
+use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
 use crate::interact::things;
 
@@ -22,8 +22,10 @@ const WIDE: f32 = DOOR_1.1 - DOOR_1.0 - 0.04;
 const TOP: f32 = 0.38;
 /// How far it folds up.
 const FOLDS: f32 = -FRAC_PI_2 * 0.97;
-/// Where the sleeper's hips are, in the space of the bed.
-const HIPS: Vec3 = Vec3::new(-0.52, TOP + 0.09, LONG - 0.78);
+/// Where the sleeper's hips are, in the space of the bed, and how much nearer to the pillow they are
+/// once there is a piano on their feet.
+const HIPS: Vec3 = Vec3::new(-0.52, TOP + 0.09, LONG - 0.80);
+const SHRINKS: f32 = 0.28;
 /// From there up: the shoulders and the brim of the cap.
 const SHOULDERS: f32 = 0.5;
 const CAP: f32 = 0.74;
@@ -213,7 +215,7 @@ pub fn leaf(scene: &mut Scene, skins: &Skins) -> Leaf {
 }
 
 /// Whoever is in it: a nightshirt, two sleeves that fly up, and a cap with a tassel.
-pub fn sleeper(scene: &mut Scene, skins: &Skins) -> Sleeper {
+pub fn sleeper(scene: &mut Scene) -> Sleeper {
     let v = Vec3::new;
     let flat = Quat::IDENTITY;
     let hinge = hinge();
@@ -288,7 +290,8 @@ pub fn sleeper(scene: &mut Scene, skins: &Skins) -> Sleeper {
         .with_double_sided(true)
         .with_rim(0.0);
     let beside = Pose3::new(Cell::Bed.at(LAMP.x, 0.0, -LAMP.z), Cell::Bed.turn());
-    let linen = skins.of(Skin::Linen).1;
+    // Whiter than any sheet: it is all one sees of them.
+    let linen = plain(0xb9b5aa, 0.85, 0.0);
     let own = Sleeper {
         shirt: shirt.spawn(scene, linen, "sleeper", hinge),
         arms: arms.spawn(scene, linen, "sleeper-arms", hinge),
@@ -313,6 +316,7 @@ impl Sleeper {
         let lean = Quat::from_rotation_x(1.42 * (1.0 - up));
         let shakes = 0.05 * (t * 31.0).sin() * (-t * 0.8).exp() * up.clamp(0.0, 1.0);
         let round = Quat::from_rotation_y(shakes);
+        let hips = HIPS + Vec3::Z * SHRINKS * up.clamp(0.0, 1.0);
         let bed = hinge();
         let frame = bed.rotation * folds;
         let mut put = |node: NodeId, at: Vec3, turn: Quat| {
@@ -322,16 +326,16 @@ impl Sleeper {
             }
         };
         let turn = lean * round;
-        put(self.shirt, HIPS, turn);
+        put(self.shirt, hips, turn);
         // The arms go up with a will of their own, and shake.
         let fright = up.clamp(0.0, 1.1);
         let raise = Quat::from_rotation_x(-2.6 * (1.0 - fright));
-        let shoulders = HIPS + turn * Vec3::Y * SHOULDERS;
+        let shoulders = hips + turn * Vec3::Y * SHOULDERS;
         put(self.arms, shoulders, turn * raise);
         // The cap stays where it was for a moment, which is over the head.
         let hop = 4.0 * 0.34 * ((t - 0.05) / 0.62).clamp(0.0, 1.0);
         let hop = hop * (1.0 - ((t - 0.05) / 0.62).clamp(0.0, 1.0));
         let spin = Quat::from_rotation_y(TAU * smooth((t - 0.05) / 0.62));
-        put(self.cap, HIPS + turn * Vec3::Y * (CAP + hop), turn * spin);
+        put(self.cap, hips + turn * Vec3::Y * (CAP + hop), turn * spin);
     }
 }

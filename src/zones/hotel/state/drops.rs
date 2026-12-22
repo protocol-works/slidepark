@@ -52,7 +52,7 @@ impl Hotel {
                 (front, 2.2 + 3.4 * life, 6.0)
             }
             // In the bed, whoever sits up in it.
-            (Piano::Rests { end: End::Bed, .. }, _) => (super::super::bed::sits(), 13.0, 9.0),
+            (Piano::Rests { end: End::Bed, .. }, _) => (super::super::bed::sits(), 7.0, 9.0),
             (_, Some((at, lux))) if idle => (at, lux, 9.0),
             _ if lost => (matter, 3.4, 1.3),
             (Piano::Hangs, _) => (rests, 4.4 - 1.6 * self.comes, 2.4),

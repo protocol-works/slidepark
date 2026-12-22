@@ -133,7 +133,7 @@ impl Skins {
         same(Skin::Husk, stuff.matt(0x5c4024), 1.0);
         let glass = StandardMaterial::glass(0xdfe8ea, 0.22).with_roughness(0.08);
         same(Skin::Glass, glass, 1.0);
-        same(Skin::Water, plain(0x46585e, 0.05, 0.0), 1.0);
+        same(Skin::Water, plain(0x5d7178, 0.07, 0.0), 1.0);
         // Two surfaces that have a picture of their own for either year.
         let mut pair = |name: &str, tile: f32, rough: f32| -> BuildResult<_> {
             let new = ctx.material(scene, name, tile)?.with_roughness(rough);

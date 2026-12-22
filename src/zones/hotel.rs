@@ -61,7 +61,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .material(&mut scene, "lacquer", 1.1)?
         .with_roughness(0.5);
     let coats = Coats {
-        lacquer: lacquer.with_rim(0.0),
+        lacquer: lacquer.with_rim(0.0).with_color_hex(0x8f7a72),
         nut: [coir, plain(0x120b07, 0.85, 0.0)].map(|m| m.with_rim(0.0)),
         leaf: leaf.with_rim(0.0).with_double_sided(true),
     };
