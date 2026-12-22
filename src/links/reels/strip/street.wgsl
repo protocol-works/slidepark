@@ -48,9 +48,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let g2 = cross(n, px);
     let det = dot(px, g1);
     m = normalize(abs(det) * n - sign(det) * (hx * g1 + hy * g2) * 0.05 * (1.0 - wall));
-    let film = vec3<f32>(1.0, 0.88, 0.68) * 0.20 / (1.0 + pow(max(length(at.yz) - 1.2, 0.0), 2.0) * 0.35)
+    let film = vec3<f32>(1.0, 0.88, 0.68) * 0.62 / (1.0 + pow(max(length(at.yz) - 1.2, 0.0), 2.0) * 0.22)
         * smoothstep(8.0, 16.0, s);
-    let sky = vec3<f32>(0.036, 0.048, 0.070) * (0.6 + 0.4 * n.y);
+    let sky = vec3<f32>(0.075, 0.098, 0.138) * (0.6 + 0.4 * n.y);
     let light = sky + vec3<f32>(0.10, 0.125, 0.165) * max(dot(m, moon), 0.0) + lampglow(at, m) * 1.5 + film;
     var c = mix(stone, house, wall) * light;
     // Wet between the stones.
@@ -63,7 +63,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Velvet and a silken sea.
     let rim = pow(1.0 - max(dot(n, away), 0.0), 3.0);
     let fold = clamp(0.5 + 0.5 * n.x, 0.0, 1.0);
-    var velvet = vec3<f32>(0.20, 0.030, 0.038) * (0.05 + 1.5 * pow(max(dot(n, moon), 0.0), 1.4)) + vec3<f32>(0.20, 0.07, 0.08) * rim * 0.5;
+    var velvet = vec3<f32>(0.34, 0.075, 0.078) * (0.34 + 1.6 * pow(max(dot(n, moon), 0.0), 1.4)) + vec3<f32>(0.20, 0.07, 0.08) * rim * 0.5;
     velvet *= 0.35 + 0.65 * smoothstep(12.4, 2.0, high);
     let ripple = noise2(vec2<f32>(s * 3.1 + scene.time.x * 0.4, u * 2.2)) - noise2(vec2<f32>(s * 3.1 + 0.35 + scene.time.x * 0.4, u * 2.2));
     let w = normalize(n + vec3<f32>(ripple * 0.5, 0.0, ripple * 0.25));

@@ -11,6 +11,7 @@
 //! - `corridor.rs`, `corridor/`: the hotel corridor, to the Hotel.
 //! - `hillside.rs`, `hillside/`: lap one's hillside as a model, to the Miniature.
 //! - `beam.rs`, `beam/`: the beam, three times back to the house; the third time the film jams.
+//! - `trace.rs`: what there is of a ride in the tubes before and after it.
 //! - `line.rs`: the axes of the straight, and where on it the rider is.
 //! - `look.rs`: what the shaders of all of them share.
 
@@ -21,6 +22,7 @@ mod line;
 mod look;
 mod sheet;
 mod strip;
+mod trace;
 mod trolley;
 
 #[cfg(test)]
@@ -29,8 +31,9 @@ mod tests;
 use relic::prelude::*;
 
 use line::Line;
+pub(in crate::links) use trace::{Signs, Trace};
 
-use super::rail::{Rail, RideSpec};
+use super::rail::{Pace, Rail, RideSpec};
 use super::slides::course::Course;
 use super::tube::{Form, Section, TubeStyle, Wear, add_tube};
 use super::{Bore, Link, RideMark};
@@ -48,14 +51,13 @@ const TEAL: u32 = 0x45ae9c;
 /// The yellow of the slides under the hill, which the film sets are reached and left by.
 const YELLOW: u32 = 0xc9b04a;
 
-/// See [`Reel::drag`].
-const DRAG: f32 = 0.045;
-
 /// Radius of the slides.
 const RADIUS: f32 = 0.85;
 /// The straights a ride starts and ends with: length and fall in metres.
-const PLATFORM: (f32, f32) = (7.0, 1.0);
-const RUN_IN: (f32, f32) = (7.0, 0.8);
+const PLATFORM: (f32, f32) = (2.5, 0.3);
+const RUN_IN: (f32, f32) = (2.5, 0.3);
+/// How fast it goes through the closed ends, in metres per second.
+const TUBE: f32 = 7.6;
 /// The bends between them and the long straight: radius, degrees and fall. They are nearly flat: the
 /// camera, which stands square to the slope, tilts when it looks round a steep bend.
 const BEND_IN: (f32, f32, f32) = (7.0, 46.0, 0.7);
@@ -84,14 +86,21 @@ fn style() -> TubeStyle {
     }
 }
 
-/// How a rider moves in the picture: level, and never shaken about.
-fn ride(drag: f32) -> RideSpec {
+/// How a rider moves in the picture: level, never shaken about, and as fast as `pace` has it, which
+/// counts metres along a course of `length` metres whose open part starts at `from`.
+fn ride(pace: &[(f32, f32)], from: f32, length: f32) -> RideSpec {
     let mut ride = RideSpec::slide(RADIUS);
-    ride.gravity = 0.8;
-    ride.drag = drag;
+    ride.min_speed = 0.6;
     ride.sway = 0.0;
     ride.bank = 0.0;
-    ride
+    ride.level = true;
+    let pace: Vec<Pace> = (pace.iter())
+        .map(|&(x, speed)| Pace {
+            at: (from + x) / length,
+            speed,
+        })
+        .collect();
+    ride.with_pace(&pace)
 }
 
 /// Builds what is on the long straight and returns what moves there.
@@ -110,8 +119,10 @@ struct Reel {
     /// Where the rider glances on the straight: metres along it, radians to the left and up.
     gaze: &'static [(f32, f32, f32)],
     exposure: f32,
-    /// How much the water holds the rider back: the less, the longer they keep their pace.
-    drag: f32,
+    /// How fast the ride is: metres along the straight, and metres per second there.
+    pace: &'static [(f32, f32)],
+    /// What there is of it in the tube before it, and in the one after it.
+    traces: (Trace, Trace),
     dress: Dress,
 }
 
@@ -188,7 +199,7 @@ fn build(ctx: &mut BuildCtx<'_>, reel: &Reel) -> BuildResult<Link> {
     let animate = (reel.dress)(&mut scene, ctx, &line)?;
     let style = style();
     Ok(Link {
-        ride: ride(reel.drag),
+        ride: ride(reel.pace, line.from, length),
         post: crate::look::base().with_exposure(reel.exposure),
         shots: Vec::new(),
         marks: (reel.marks.iter())
@@ -201,6 +212,10 @@ fn build(ctx: &mut BuildCtx<'_>, reel: &Reel) -> BuildResult<Link> {
             style,
             colors: reel.colors,
             gaze: reel.gaze,
+            signs: Some(Signs {
+                traces: reel.traces,
+                closed: (from, to),
+            }),
         }),
         carriage: line.rider,
         baked: BakedLights::default(),

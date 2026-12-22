@@ -205,6 +205,7 @@ pub fn join_into(
         way,
         &style,
         bore.colors.1,
+        bore.signs.map(|signs| signs.at(false)),
     )?;
     let mouths = vec![linings[lining].mouth(way.place)];
     end.done = Some(with_mouths(end.end.clone(), mouths));
@@ -357,13 +358,32 @@ pub fn lay(
             pitch: *pitch,
         })
         .collect();
-    link.ride = link.ride.with_gaze(&gaze);
+    link.ride = link.ride.with_gaze(&gaze).moved(|s| at(s * length));
     for mark in &mut link.marks {
         mark.at = at(mark.at * length);
     }
     link.rail = rail;
 
     let radius = bore.style.radius;
+    if let Some(signs) = &bore.signs {
+        // Out of sight of the places where the scenes are exchanged.
+        let before = out.as_ref().map(|(ways, _)| {
+            let swap = ways[0].1.swap;
+            let seen = swap + sight(&link.rail, swap, 1.0, radius) + 0.5;
+            (seen, at(signs.closed.0) * total)
+        });
+        // Whoever comes to the second exchange looks ahead, and has all of it behind them.
+        let after = into.as_ref().map(|(way, _)| {
+            let swap = lead + course_len + way.swap;
+            (at(signs.closed.1) * total, swap - 0.5)
+        });
+        let bore = [
+            out.as_ref().map(|(ways, _)| ways[0].1.radius),
+            into.as_ref().map(|(way, _)| way.radius),
+        ];
+        let bore = bore.into_iter().flatten().fold(radius, f32::min);
+        signs.lay(ctx, &mut link.scene, (&link.rail, bore), before, after)?;
+    }
     // Only the rides under the hill have windows to look back or ahead through, and one of
     // them gives these lengths an outside of their own.
     let hidden = bore.style.lamps && !join::has_outside(&link.scene);
@@ -449,7 +469,10 @@ fn join_slide(
             let style = lined(bore, way, true);
             let at = (def.from, Opening::Out(*exit));
             let color = bore.colors.0;
-            let lining = line_zone(ctx, linings, index, at, &what, zone, way, &style, color)?;
+            let signs = bore.signs.map(|signs| signs.at(true));
+            let lining = line_zone(
+                ctx, linings, index, at, &what, zone, way, &style, color, signs,
+            )?;
             lined_by.push((lining, way.place));
         }
         // What has just been built stands in its neighbours' way, and they in its.
@@ -491,6 +514,7 @@ fn join_slide(
             way,
             &style,
             bore.colors.1,
+            bore.signs.map(|signs| signs.at(false)),
         )?;
         let mouths = vec![linings[lining].mouth(way.place)];
         ends.into = with_mouths(laid.end, mouths);

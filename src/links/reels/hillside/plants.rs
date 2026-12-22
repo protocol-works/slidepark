@@ -20,7 +20,9 @@ pub(super) struct Tree {
 /// Trees this much of life size and more are real ones.
 const REAL: f32 = 0.60;
 /// Sprays of leaves on a real one.
-const SPRAYS: u32 = 110;
+const SPRAYS: u32 = 660;
+/// Boughs they are on.
+const BOUGHS: u32 = 11;
 
 /// Where the trees stand: the smaller they are, the more there are, and none in the ride's way.
 fn wood(made: &Made<'_>) -> Vec<Tree> {
@@ -50,7 +52,8 @@ fn wood(made: &Made<'_>) -> Vec<Tree> {
                 .any(|d| d < 1.35 + wide * 1.6);
             let crowded = (trees.iter())
                 .any(|t| t.foot.with_y(0.0).distance(p.with_y(0.0)) < (t.wide + wide) * 0.72);
-            if close || inside || crowded {
+            // The way from the room winds about somewhere behind the first of them.
+            if close || inside || crowded || x < -1.0 {
                 continue;
             }
             let foot = p.with_y(made.land.ground(p.x, p.z) - 0.02);
@@ -119,11 +122,13 @@ fn sprays(mesh: &mut MeshData, tree: &Tree) {
     for k in 0..SPRAYS {
         let h = |i: u32| hash1(tree.seed * 97 + k, 40 + i);
         // Evenly round the crown, from its top down.
-        let y = 1.0 - 1.75 * (k as f32 + 0.5) / SPRAYS as f32;
+        let bough = k % BOUGHS;
+        let y = 1.0 - 1.75 * ((k / BOUGHS) as f32 + 0.5) / (SPRAYS / BOUGHS) as f32;
         let turn = k as f32 * 2.399_963 + h(1);
         let r = (1.0 - y * y).max(0.0).sqrt();
         let out = Vec3::new(r * turn.cos(), y, r * turn.sin());
-        let lumpy = 0.72
+        let lumpy = 0.68
+            + 0.16 * h(8)
             + 0.42
                 * noise(
                     out.x * 2.1 + h(9) * 0.1 + tree.seed as f32,
@@ -131,13 +136,27 @@ fn sprays(mesh: &mut MeshData, tree: &Tree) {
                     71,
                 );
         let crown = Vec3::new(tree.wide * 1.15, tree.high * 0.36, tree.wide * 1.15);
-        let at = tree.foot + Vec3::Y * tree.high * 0.62 + out * crown * lumpy;
+        // A crown is a few boughs, each with leaves of its own, and air between them.
+        let g = |i: u32| hash1(tree.seed * 31 + bough, 60 + i);
+        let (middle, full) = if bough == 0 {
+            (Vec3::Y * 0.12, 0.66)
+        } else {
+            let round = (bough as f32 + 0.6 * g(1)) * std::f32::consts::TAU / (BOUGHS - 1) as f32;
+            let high = 0.95 * g(2) - 0.45;
+            let off = 0.56 + 0.20 * g(3) - 0.35 * high.max(0.0);
+            (
+                Vec3::new(round.cos() * off, high, round.sin() * off),
+                0.36 + 0.17 * g(4),
+            )
+        };
+        let at = tree.foot + Vec3::Y * tree.high * 0.62 + (middle + out * full * lumpy) * crown;
+        let out = (middle * 0.6 + out).normalize_or(Vec3::Y);
         let face =
             (out + Vec3::new(h(2) - 0.5, h(3) - 0.5, h(4) - 0.5) * 1.1).normalize_or(Vec3::Y);
         let side = face.cross(Vec3::Y).normalize_or(Vec3::X);
         let up = side.cross(face);
         let (sin, cos) = (h(5) * 6.3).sin_cos();
-        let size = tree.high * (0.105 + 0.05 * h(6));
+        let size = tree.high * (0.050 + 0.030 * h(6));
         let (side, up) = (
             (side * cos + up * sin) * size,
             (up * cos - side * sin) * size,
@@ -163,7 +182,7 @@ fn lump(meshes: &mut Vec<MeshData>, tree: &Tree, s: f32) {
         let mesh = room(meshes, (rings + 1) * (round + 1));
         let h = |k| hash1(tree.seed, 20 + crown * 10 + k);
         let up = if crown == 0 { 0.58 } else { 0.82 };
-        let full = if s > REAL { 0.86 } else { 1.0 };
+        let full = if s > REAL { 0.58 } else { 1.0 };
         let r = Vec3::new(tree.wide, tree.high * 0.32, tree.wide)
             * full
             * if crown == 0 { 1.0 } else { 0.62 };
@@ -248,7 +267,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let l = model.custom[4].xyz;
     let through = pow(max(dot(-v, l), 0.0), 2.0);
     let under = 0.45 + 0.55 * smoothstep(-0.5, 0.6, n.y);
-    var c = t.rgb * vec3<f32>(1.0, 1.05, 0.72) * daylight(n, 0.9) * under * 1.15;
+    var c = t.rgb * vec3<f32>(1.0, 1.05, 0.72) * daylight(n, 0.9) * under * 1.45;
     c += t.rgb * vec3<f32>(1.5, 1.05, 0.25) * through * max(dot(n, l) * 0.5 + 0.6, 0.0) * 0.8;
     return vec4<f32>(aired(c, in.world_pos, 1.0), 1.0);
 }

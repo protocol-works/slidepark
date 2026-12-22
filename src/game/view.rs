@@ -93,7 +93,7 @@ impl Game {
 
     /// How far the look of the picture has moved from the zone's (`0.0`) to the link's
     /// (`1.0`) at the end of `link` in `zone`; `0.5` is the moment the scenes are exchanged.
-    fn crossing(&self) -> Option<(usize, usize, f32)> {
+    pub(super) fn crossing(&self) -> Option<(usize, usize, f32)> {
         let ramp = |a: f32, b: f32, x: f32| ((x - a) / (b - a).max(1e-3)).clamp(0.0, 1.0);
         match self.mode {
             Mode::Walk { .. } => None,
@@ -290,13 +290,22 @@ impl Game {
         {
             post = post.with_outline(OutlineConfig::gold(2.0));
         }
-        if let Stage::Zone(zone) = stage {
-            let gain = self.world.zone(zone)?.zone.then_gain;
-            post = if self.route.summer() {
-                self.goggles.film(post, self.time, gain)
-            } else {
-                self.goggles.picture(post, self.time, gain)
+        // The lens of 1936 is before the camera on the rides as well, and goes over from a room's
+        // to the ride's like the rest of the look.
+        if self.route.summer() {
+            let of = |zone: usize| Some(self.world.zone(zone)?.zone.then_gain);
+            let gain = match (self.crossing(), stage) {
+                (Some((zone, _, k)), _) => of(zone).map_or(1.0, |gain| gain + (1.0 - gain) * k),
+                (None, Stage::Zone(zone)) => of(zone)?,
+                (None, Stage::Link(_)) => 1.0,
             };
+            post = self.goggles.film(post, self.time, gain);
+        }
+        if let Stage::Zone(zone) = stage {
+            if !self.route.summer() {
+                let gain = self.world.zone(zone)?.zone.then_gain;
+                post = self.goggles.picture(post, self.time, gain);
+            }
             if matches!(self.mode, Mode::Walk { .. }) {
                 eye.turn *= Quat::from_rotation_x(self.goggles.jump());
             }

@@ -10,7 +10,7 @@ mod cistern;
 mod deep_end;
 mod depot;
 mod greenhouse;
-mod guests;
+pub(crate) mod guests;
 mod hall;
 mod hotel;
 mod house;

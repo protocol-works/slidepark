@@ -82,8 +82,38 @@ pub(super) fn build(
         .with_double_sided(true);
     nodes.push(put(scene, paper.mesh(), look, "outside-sun"));
 
+    let numbers = look::picture(scene, ctx, "reel_numbers.png", TexKind::Data)?;
+    let look = (made.shared)(FLAT_WGSL)
+        .with_texture(0, numbers)
+        .with_double_sided(true);
+    nodes.push(put(
+        scene,
+        canvas(made.beyond, floor),
+        look,
+        "outside-flats",
+    ));
+
     let mut models = Models::default();
     sleeve(&mut models, made.beyond, long);
+    for (foot, turn) in SPARES.map(|spare| spare_place(made.beyond, floor, spare)) {
+        let wood = models.parts(Kind::Wood, long);
+        let mut batten = |wide: f32, high: f32, x: f32, y: f32, lean: f32| {
+            wood.block(
+                Vec3::new(wide, high, 0.05),
+                0.004,
+                foot + turn * Vec3::new(x, y, 0.04),
+                turn * Quat::from_rotation_z(lean),
+            );
+        };
+        for x in [-0.5, 0.0, 0.5] {
+            batten(0.09, SPARE.1, x * (SPARE.0 - 0.09), SPARE.1 * 0.5, 0.0);
+        }
+        for y in [0.05, 1.5, SPARE.1 - 0.05] {
+            batten(SPARE.0, 0.09, 0.0, y, 0.0);
+        }
+        batten(1.1, 0.07, -1.25, SPARE.1 - 0.5, 0.75);
+        batten(1.1, 0.07, 1.25, SPARE.1 - 0.5, -0.75);
+    }
     lamp(&mut models, sun, (to, across), floor);
     legs(&mut models, made, (edge, side), (top, floor));
     let brass = (made.shared)(super::models::MODEL_WGSL)
@@ -263,23 +293,10 @@ fn sleeve(models: &mut Models, beyond: &[Vec3], long: f32) {
     let (_, _, ahead) = frame(0);
     let lip = models.parts(Kind::Yellow, long);
     lip.ring(beyond[0], ahead, 0.98, 0.07);
-    // Black cloth on a frame of battens; nobody sees the tube go on behind it.
+    // A flat on its frame of battens, seen from behind; nobody sees the tube go on beyond it.
     let (right, up, ahead) = frame(last);
     let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(right, up, -ahead));
     let at = beyond[last];
-    let cloth = models.parts(Kind::Black, long);
-    for (w, h, x, y) in [
-        (6.0, 3.0, -4.05, 0.4),
-        (6.0, 3.0, 4.05, 0.4),
-        (2.1, 0.84, 0.0, 1.48),
-    ] {
-        cloth.block(
-            Vec3::new(w, h, 0.03),
-            0.004,
-            at + turn * Vec3::new(x, y, 0.0),
-            turn,
-        );
-    }
     let wood = models.parts(Kind::Wood, long);
     for x in [-6.9, -3.0, 3.0, 6.9] {
         wood.block(
@@ -289,7 +306,27 @@ fn sleeve(models: &mut Models, beyond: &[Vec3], long: f32) {
             turn,
         );
     }
-    for y in [1.93, -1.12] {
+    // Braces across the corners, and a stage weight on the foot of each.
+    for (x, lean) in [(-5.9, 0.7_f32), (5.9, -0.7), (-3.9, -0.7), (3.9, 0.7)] {
+        wood.block(
+            Vec3::new(1.5, 0.07, 0.04),
+            0.004,
+            at + turn * Vec3::new(x, 1.35, 0.055),
+            turn * Quat::from_rotation_z(lean),
+        );
+    }
+    for y in [1.93, 0.45, -1.12] {
+        if y == 0.45 {
+            for x in [-4.95, 4.95] {
+                wood.block(
+                    Vec3::new(3.9, 0.08, 0.05),
+                    0.004,
+                    at + turn * Vec3::new(x, y, 0.05),
+                    turn,
+                );
+            }
+            continue;
+        }
         wood.block(
             Vec3::new(13.9, 0.09, 0.05),
             0.004,
@@ -297,6 +334,52 @@ fn sleeve(models: &mut Models, beyond: &[Vec3], long: f32) {
             turn,
         );
     }
+}
+
+/// The canvas of the flat round the way out, in metres from its middle.
+fn canvas(beyond: &[Vec3], floor: f32) -> MeshData {
+    let last = beyond.len() - 1;
+    let ahead = (beyond[last] - beyond[last - 1]).normalize_or(Vec3::X);
+    let right = ahead.cross(Vec3::Y).normalize_or(Vec3::Z);
+    let up = right.cross(ahead);
+    let mut parts = Parts::new();
+    for (w, h, x, y) in [
+        (6.0, 3.0, -4.05, 0.4),
+        (6.0, 3.0, 4.05, 0.4),
+        (2.1, 0.84, 0.0, 1.48),
+    ] {
+        parts.sheet(12, 6, |u, v| {
+            let (a, b) = (x + (u - 0.5) * w, y + (v - 0.5) * h);
+            // Canvas never hangs quite flat.
+            let slack = 0.02 * (a * 2.3).sin() * (b * 1.9 + 0.4).cos();
+            (beyond[last] + right * a + up * b + ahead * slack, [a, b])
+        });
+    }
+    for (foot, turn) in SPARES.map(|spare| spare_place(beyond, floor, spare)) {
+        parts.sheet(8, 4, |u, v| {
+            let (a, b) = ((u - 0.5) * SPARE.0, v * SPARE.1);
+            // The middle of it is where the first flat has its left number.
+            (foot + turn * Vec3::new(a, b, 0.0), [a - 4.5, b - 0.75])
+        });
+    }
+    parts.mesh()
+}
+
+/// Two more flats that lean about on the floor of the loft: how far past the end of the tube, how
+/// far to the right, and which way they are turned. And how wide and high they are.
+const SPARES: [(f32, f32, f32); 3] = [(1.5, -9.5, 0.45), (4.5, -14.0, 0.20), (2.5, 15.0, -0.35)];
+const SPARE: (f32, f32) = (3.4, 3.3);
+
+/// Where the foot of a spare flat is, and its axes: to the right, up, and back to the rider.
+fn spare_place(beyond: &[Vec3], floor: f32, (on, off, spin): (f32, f32, f32)) -> (Vec3, Quat) {
+    let last = beyond.len() - 1;
+    let ahead = (beyond[last] - beyond[0]).with_y(0.0).normalize_or(Vec3::X);
+    let right = ahead.cross(Vec3::Y);
+    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(right, Vec3::Y, -ahead));
+    (
+        (beyond[last] + ahead * on + right * off).with_y(floor),
+        Quat::from_rotation_y(spin) * turn * Quat::from_rotation_x(-0.10),
+    )
 }
 
 /// The legs of the table, and the rafters over the end of it.
@@ -360,7 +443,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c += vec3<f32>(1.0, 0.58, 0.24) * (1.05 * exp(-off * 11.0) + 0.42 * exp(-off * 2.8)) * mix(1.0, 0.45, near);
     // Under the cloth it is dark.
     let hem = smoothstep(-0.055, -0.045, high);
-    c = mix(vec3<f32>(0.020, 0.014, 0.010), c, hem);
+    c = mix(vec3<f32>(0.045, 0.034, 0.026), c, hem);
     return vec4<f32>(c, 1.0);
 }
 "#;
@@ -380,6 +463,36 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+const FLAT_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let p = in.world_pos;
+    let q = in.uv;
+    var n = normalize(in.world_normal);
+    let v = normalize(scene.camera_pos.xyz - p);
+    if (dot(n, v) < 0.0) { n = -n; }
+    let px = max(fwidth(q.x), fwidth(q.y));
+    let weave = (sin(q.x * 900.0) * sin(q.y * 900.0)) * smoothstep(0.004, 0.001, px);
+    let sized = noise2(q * 1.3) * 0.6 + noise2(q * 4.1) * 0.4;
+    var c = vec3<f32>(0.46, 0.39, 0.28) * (0.72 + 0.45 * sized + 0.06 * weave);
+    // Paint that came through from the front, along the bottom most of all.
+    let through = smoothstep(0.55, 0.75, noise2(q * vec2<f32>(1.1, 2.0) + 9.0));
+    c = mix(c, c * vec3<f32>(0.62, 0.74, 0.86), through * 0.7);
+    c *= 0.70 + 0.30 * smoothstep(-1.1, -0.5, q.y);
+    // Which flat it is, with a stencil and a brush.
+    let s = (q - vec2<f32>(select(4.4, -5.0, q.x < 0.0), 0.62)) / vec2<f32>(0.62, 0.78);
+    let digit = select(5.0, 2.0, s.x < 1.0);
+    let ink = textureSampleLevel(tex0, tex_sampler, vec2<f32>((digit + clamp(fract(s.x), 0.02, 0.98)) / 10.0, clamp(1.0 - s.y, 0.02, 0.98)), 0.0).r
+        * step(0.0, s.x) * step(s.x, 2.0) * step(0.0, s.y) * step(s.y, 1.0);
+    c = mix(c, vec3<f32>(0.05, 0.045, 0.05), ink * (0.65 + 0.35 * noise2(q * 23.0)));
+    let to = model.custom[5].xyz - p;
+    let d2 = dot(to, to);
+    let lamp = max(dot(n, to * inverseSqrt(d2)) * 0.8 + 0.2, 0.0) * 9.0 / (1.0 + d2 * 0.16);
+    let lit = c * (vec3<f32>(0.20, 0.165, 0.14) + SUNLIGHT * lamp * 0.55);
+    return vec4<f32>(aired(lit, p, 0.05), 1.0);
+}
+"#;
+
 const LOFT_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -389,7 +502,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let pool = 0.9 / (1.0 + dot(d, d) * 0.05);
     let v = normalize(scene.camera_pos.xyz - p);
     let glance = pow(1.0 - max(v.y, 0.0), 4.0);
-    var c = t * (vec3<f32>(0.10, 0.075, 0.055) + vec3<f32>(1.0, 0.68, 0.36) * pool);
+    var c = t * (vec3<f32>(0.19, 0.145, 0.105) + vec3<f32>(1.0, 0.68, 0.36) * pool * 1.3);
     c += vec3<f32>(1.0, 0.62, 0.30) * glance * pool * 0.10;
     return vec4<f32>(c, 1.0);
 }

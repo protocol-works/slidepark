@@ -59,6 +59,11 @@ pub(super) fn shader(line: &Line, body: &str) -> ShaderMaterial {
         .with_uniform(3, [-10.0, 0.0, 0.0, 0.0])
 }
 
+/// The same for something that stands anywhere else: there are no axes to be read, only the noise.
+pub(super) fn loose(body: &str) -> ShaderMaterial {
+    ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{SHARED_WGSL}{body}"))
+}
+
 /// Lets a little of 1936 go round the rider: what is near them keeps its colours. It comes and goes
 /// with the straight, since the rooms at the ends have patches of their own.
 pub(super) fn colours(scene: &mut Scene, line: &Line, x: f32) {
@@ -71,11 +76,12 @@ pub(super) fn colours(scene: &mut Scene, line: &Line, x: f32) {
 
 /// The same around `at`, which is `ends` metres from the nearer end of the open part.
 pub(super) fn colours_at(scene: &mut Scene, at: Vec3, ends: f32) {
-    let ends = (ends / 4.0).clamp(0.0, 1.0);
+    let ends = ((ends - 1.0) / 8.0).clamp(0.0, 1.0);
+    let ends = ends * ends * (3.0 - 2.0 * ends);
     if let Some(film) = &mut scene.film {
         film.patches[0] = if ends > 0.0 {
-            FilmPatch::new(at, 1.7)
-                .with_softness(2.1)
+            FilmPatch::new(at, 1.05)
+                .with_softness(0.75)
                 .with_strength(ends)
         } else {
             FilmPatch::NONE

@@ -3,7 +3,8 @@
 //! It starts as lap one: a flume over an evening hillside, trees, houses, the sun low ahead. At each
 //! of three bends everything but the flume is smaller. Trees turn to sponge on wire, the bolts of
 //! the flume grow as big as a head, the paint shows its brush strokes, and the sun is a paper disc
-//! with a lamp behind it. The land ends at the edge of the table it was built on.
+//! with a lamp behind it. The land ends at the edge of the table it was built on. In 1936 whoever is
+//! building it is still at work (`hands.rs`).
 //!
 //! The land is laid out round the ride (`land.rs`); how small things are is a matter of how far
 //! along the nearest piece of the ride they stand ([`size`]).
@@ -12,9 +13,10 @@ use relic::prelude::*;
 
 use super::super::{Bore, Link, RideMark};
 use super::line::{self, Follow};
+use super::trace::{Signs, Trace};
 use super::trolley::Trolley;
 use super::{
-    BEND_IN, BEND_OUT, CORAL, DRAG, LAPPED, PLATFORM, RUN_IN, YELLOW, closed, look, piece, ride,
+    BEND_IN, BEND_OUT, CORAL, LAPPED, PLATFORM, RUN_IN, TUBE, YELLOW, closed, look, piece, ride,
     style,
 };
 use crate::assets::TexKind;
@@ -25,6 +27,7 @@ use crate::sea::COMMON_WGSL;
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 
 mod flume;
+mod hands;
 mod land;
 mod models;
 mod plants;
@@ -38,6 +41,15 @@ const STRAIGHTS: [(f32, f32); 4] = [(10.0, 0.55), (5.0, 0.25), (6.0, 0.30), (15.
 const BENDS: [(f32, f32, f32); 3] = [(12.0, -62.0, 0.7), (11.0, 84.0, 0.75), (10.0, -72.0, 0.6)];
 /// Where each bend makes everything smaller, in metres along the open part, and by how much.
 const SHRINKS: [(f32, f32, f32); 3] = [(9.0, 24.0, 0.42), (26.0, 45.0, 0.40), (49.0, 62.0, 0.42)];
+/// How fast the ride is: metres along the open part, and metres per second there.
+const PACE: [(f32, f32); 6] = [
+    (0.0, TUBE),
+    (6.0, 6.6),
+    (30.0, 6.4),
+    (50.0, 5.4),
+    (62.0, 4.6),
+    (74.0, TUBE),
+];
 
 /// How large the world is at `x` metres along the open part: `1.0` is as large as life.
 fn size(x: f32) -> f32 {
@@ -135,6 +147,8 @@ pub(in crate::links) fn house_to_miniature(ctx: &mut BuildCtx<'_>) -> BuildResul
     models::build(&mut scene, ctx, &made, &mut nodes)?;
     studio::build(&mut scene, ctx, &made, &mut nodes)?;
 
+    let hands = hands::Hands::new(&mut scene, ctx, &made)?;
+
     let rider = scene.add_group(line::RIDER, Transform::from_translation(rail.position(0.0)));
     let trolley = Trolley::new(&mut scene, ctx, (-1.0, end + 0.5)).lit(&mut scene, 0xffd9a0, 2.4);
     let mut follow = Follow::default();
@@ -148,6 +162,7 @@ pub(in crate::links) fn house_to_miniature(ctx: &mut BuildCtx<'_>) -> BuildResul
         trolley.stand(scene, place);
         let at = path.position(from + follow.x + 0.9) - Vec3::Y * 0.5;
         look::colours_at(scene, at, follow.x.min(end - follow.x));
+        hands.step(scene, follow.x);
         look::tell(scene, &nodes, [follow.x, size(follow.x), follow.pace, time]);
     });
 
@@ -156,7 +171,7 @@ pub(in crate::links) fn house_to_miniature(ctx: &mut BuildCtx<'_>) -> BuildResul
         name,
     };
     Ok(Link {
-        ride: ride(DRAG),
+        ride: ride(&PACE, from, length),
         post: crate::look::base().with_exposure(1.05),
         shots: Vec::new(),
         marks: vec![
@@ -172,6 +187,10 @@ pub(in crate::links) fn house_to_miniature(ctx: &mut BuildCtx<'_>) -> BuildResul
             style: style(),
             colors: (CORAL, YELLOW),
             gaze: &[],
+            signs: Some(Signs {
+                traces: (Trace::Grass, Trace::Screw),
+                closed: (from, to),
+            }),
         }),
         carriage: Some(rider),
         baked: BakedLights::default(),

@@ -3,6 +3,7 @@
 use relic::prelude::*;
 
 use super::super::join::Placement;
+use super::super::reels::Trace;
 use super::super::tube::TubeStyle;
 use super::Mouth;
 
@@ -32,6 +33,7 @@ pub struct Lining {
     pub(super) screens: Vec<(NodeId, f32)>,
     pub(super) style: TubeStyle,
     pub(super) color: u32,
+    pub(super) signs: Option<Trace>,
     pub(super) path: Vec<Vec3>,
 }
 
@@ -76,10 +78,12 @@ impl Lining {
         path: &[Vec3],
         style: &TubeStyle,
         color: u32,
+        signs: Option<Trace>,
     ) -> bool {
         let close = |a: Vec3, b: Vec3| (a - b).length() < SAME_TUBE;
         (self.zone, self.opening) == at
             && self.color == color
+            && self.signs == signs
             && close(self.style.sun_dir, style.sun_dir)
             && TubeStyle {
                 sun_dir: style.sun_dir,

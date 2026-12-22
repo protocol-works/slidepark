@@ -156,6 +156,21 @@ const HEAD_ROLL: f32 = 0.6;
 /// The most glances one ride can script.
 const MAX_GAZES: usize = 16;
 
+/// How fast a slide is to be at one point of the ride; between two of them it changes softly.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pace {
+    /// Fraction of the rail's length, `0.0..=1.0`.
+    pub at: f32,
+    /// Metres per second.
+    pub speed: f32,
+}
+
+/// The most points a ride's pace can have.
+const MAX_PACES: usize = 12;
+/// How hard a slide with a set pace speeds up and slows down at most, in m/s²: a push nobody has
+/// to hold on for.
+const PUSH: f32 = 2.4;
+
 /// How a ride moves and where its camera sits.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RideSpec {
@@ -187,6 +202,12 @@ pub struct RideSpec {
     /// Scripted glances in ride order; only the first `gaze_count` are used.
     gaze: [Gaze; MAX_GAZES],
     gaze_count: usize,
+    /// How fast it is where, in ride order, instead of what slope and water make of it; only the
+    /// first `pace_count` are used, and none leaves it to them.
+    pace: [Pace; MAX_PACES],
+    pace_count: usize,
+    /// Whether the view keeps the horizon level however the rail falls.
+    pub level: bool,
 }
 
 impl RideSpec {
@@ -212,6 +233,12 @@ impl RideSpec {
                 pitch: 0.0,
             }; MAX_GAZES],
             gaze_count: 0,
+            pace: [Pace {
+                at: 0.0,
+                speed: 0.0,
+            }; MAX_PACES],
+            pace_count: 0,
+            level: false,
         }
     }
 
@@ -236,6 +263,12 @@ impl RideSpec {
                 pitch: 0.0,
             }; MAX_GAZES],
             gaze_count: 0,
+            pace: [Pace {
+                at: 0.0,
+                speed: 0.0,
+            }; MAX_PACES],
+            pace_count: 0,
+            level: false,
         }
     }
 
@@ -244,6 +277,38 @@ impl RideSpec {
         self.gaze_count = gaze.len().min(MAX_GAZES);
         self.gaze[..self.gaze_count].copy_from_slice(&gaze[..self.gaze_count]);
         self
+    }
+
+    /// Sets how fast a slide is where (at most twelve points, in ride order).
+    pub fn with_pace(mut self, pace: &[Pace]) -> Self {
+        self.pace_count = pace.len().min(MAX_PACES);
+        self.pace[..self.pace_count].copy_from_slice(&pace[..self.pace_count]);
+        self
+    }
+
+    /// The same ride on a rail on which what was at `at` is now at `to(at)`.
+    pub fn moved(mut self, to: impl Fn(f32) -> f32) -> Self {
+        for key in &mut self.pace[..self.pace_count] {
+            key.at = to(key.at);
+        }
+        self
+    }
+
+    /// The pace set for `progress` along the ride, if there is one.
+    fn pace_at(&self, progress: f32) -> Option<f32> {
+        let keys = &self.pace[..self.pace_count];
+        let (first, last) = (keys.first()?, keys.last()?);
+        if progress <= first.at {
+            return Some(first.speed);
+        }
+        for pair in keys.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if progress <= b.at {
+                let t = ((progress - a.at) / (b.at - a.at).max(1e-4)).clamp(0.0, 1.0);
+                return Some(a.speed + (b.speed - a.speed) * t * t * (3.0 - 2.0 * t));
+            }
+        }
+        Some(last.speed)
     }
 
     /// The scripted `(yaw, pitch)` at `progress` along the ride.
@@ -312,8 +377,13 @@ impl Rider {
             return;
         }
         let tangent = rail.tangent(self.s);
-        match spec.kind {
-            RideKind::Slide => {
+        match (spec.kind, spec.pace_at(self.progress(rail))) {
+            (RideKind::Slide, Some(pace)) => {
+                let deep = rail.length() - self.s < spec.splash;
+                let pace = if deep { pace.min(spec.start_speed) } else { pace };
+                self.speed += (pace - self.speed).clamp(-PUSH * dt, PUSH * dt);
+            }
+            (RideKind::Slide, None) => {
                 let pull = 9.81 * spec.gravity * -tangent.y;
                 // The deep water of the run-out takes the speed off again.
                 let wade = if rail.length() - self.s < spec.splash {
@@ -323,7 +393,7 @@ impl Rider {
                 };
                 self.speed += (pull - (spec.drag + wade) * self.speed) * dt;
             }
-            RideKind::Tram { cruise } => {
+            (RideKind::Tram { cruise }, _) => {
                 // Ease away from the stop and into the terminus.
                 let remaining = rail.length() - self.s;
                 let target = cruise.min(0.4 + remaining * 0.45);
@@ -363,7 +433,9 @@ impl Rider {
         // The water throws a slider about a little: two slow swings that never line up.
         let shake = spec.sway * pace * ((self.s * 0.83).sin() + 0.6 * (self.s * 1.91 + 1.3).sin());
         // In a tube the head points at the tube's axis; on a tram it stays nearly upright.
-        let up = if sliding {
+        let up = if spec.level {
+            Vec3::Y
+        } else if sliding {
             // The body leans all the way over in a bend; the head rights itself part of the way.
             let (tangent, _, level) = rail.level_frame(self.s);
             Quat::from_axis_angle(tangent, shake) * level.lerp(-hang, HEAD_ROLL).normalize()
@@ -387,7 +459,7 @@ impl Rider {
         let lead = -self.roll.value * spec.look_in;
         // A slider turns the head level with the ground however far over the body is leaning,
         // or every glance into a bend would be a glance at the floor.
-        let axis = if sliding {
+        let axis = if sliding && !spec.level {
             rail.level_frame(self.s).2
         } else {
             up

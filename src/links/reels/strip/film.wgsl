@@ -56,34 +56,42 @@ fn fs_main(in: VertOut, @builtin(front_facing) front: bool) -> @location(0) vec4
 
     // What is beside the rider is a streak, what is ahead of them stands sharp.
     let near = smoothstep(2.6, 0.9, abs(s - rider.x));
-    let blur = max(px, min(abs(rider.z) / 60.0, 0.16) * (0.28 + 0.5 * near) + 0.30 * near * smoothstep(2.0, 5.0, rider.z));
+    // The film runs too, a little slower than the trolley: so its holes pass by slowly enough to be
+    // seen, and never flash.
+    let f = s - 0.8 * rider.x;
+    let blur = max(px, min(abs(rider.z) / 60.0, 0.10) * 0.2 * near);
     let after = smoothstep(-px, px, s - model.custom[4].z - u * 0.12);
 
     // The sprocket holes and the picture, on the floor before the splice and up the side after it.
-    let hb = holes(vec2<f32>(s, abs(u)), vec2<f32>(1.76, 0.34), 0.5, 0.25, blur);
-    let ha = holes(vec2<f32>(s, u), vec2<f32>(0.62, 0.16), 0.5, 0.3, blur) + holes(vec2<f32>(s, u), vec2<f32>(4.05, 0.2), 0.5, 0.3, blur)
-        + holes(vec2<f32>(s, -u), vec2<f32>(1.3, 0.34), 0.5, 0.25, blur);
+    let hb = holes(vec2<f32>(f, abs(u)), vec2<f32>(2.29, 0.095), 0.54, 0.22, blur) + holes(vec2<f32>(f, abs(u)), vec2<f32>(0.88, 0.095), 0.54, 0.22, blur);
+    let ha = holes(vec2<f32>(f, u), vec2<f32>(0.76, 0.115), 0.66, 0.27, blur) + holes(vec2<f32>(f, u), vec2<f32>(3.78, 0.115), 0.66, 0.27, blur)
+        + holes(vec2<f32>(f, -u), vec2<f32>(1.76, 0.13), 0.66, 0.27, blur);
     let hole = mix(hb, ha, after);
 
-    let fb = s - 0.5;
+    // Before the splice a row of pictures stands along each side, for whoever looks ahead.
+    let hand = select(1.0, -1.0, u > 0.0);
+    let fb = f / 1.6 - 0.5 + 0.25 * hand;
     let kb = floor(fb);
-    let qb = vec2<f32>(u / 1.9 + 0.5, fract(fb));
-    let fa = s / 2.6;
+    let qb = vec2<f32>(0.5 + (fract(fb) - 0.5) * hand, (abs(u) - 1.03) / 1.11);
+    let fa = f / 2.6;
     let ka = floor(fa);
     let qa = vec2<f32>(fract(fa), (u - 1.1) / 2.35);
-    let pb = moving(qb, kb + rider.y, vec2<f32>(gu.x / 1.9, gx.x), vec2<f32>(gu.y / 1.9, gx.y));
+    let pb = moving(qb, kb + rider.y, vec2<f32>(gx.x / 1.6, gu.x / 1.11), vec2<f32>(gx.y / 1.6, gu.y / 1.11));
     let pa = moving(qa, ka + rider.y * 0.8, vec2<f32>(gx.x / 2.6, gu.x / 2.35), vec2<f32>(gx.y / 2.6, gu.y / 2.35));
-    let inb = smoothstep(0.93 + pu, 0.93 - pu, abs(u)) * (1.0 - marks(s, 1.0, 0.055, max(blur, px)));
-    let ina = smoothstep(1.17 + pu, 1.17 - pu, abs(u - 2.275)) * (1.0 - marks(s, 2.6, 0.09, max(blur * 0.4, px)));
+    let inb = smoothstep(0.545 + pu, 0.545 - pu, abs(abs(u) - 1.585)) * (1.0 - marks(f + 0.8 - 0.4 * hand, 1.6, 0.07, max(blur, px)));
+    let ina = smoothstep(1.17 + pu, 1.17 - pu, abs(u - 2.275)) * (1.0 - marks(f, 2.6, 0.09, max(blur * 0.4, px)));
     let picture = mix(pb * inb, pa * ina, after);
 
     // The projector's lamp behind it is never quite even.
     let lamp = 0.80 + 0.35 * noise2(vec2<f32>(s * 0.35, u * 0.6));
     let warm = vec3<f32>(1.0, 0.90, 0.74);
     let grain = hash21(floor(vec2<f32>(s, u) * 420.0)) - 0.5;
-    var c = vec3<f32>(0.012, 0.011, 0.010) + warm * pow(picture, 1.7) * 0.42 * lamp * (1.0 + grain * 0.12);
+    var c = vec3<f32>(0.012, 0.011, 0.010) + warm * pow(picture, 1.5) * 0.80 * lamp * (1.0 + grain * 0.12);
     // Light creeps round the holes into the film.
-    let halo = mix(holes(vec2<f32>(s, abs(u)), vec2<f32>(1.76, 0.42), 0.5, 0.36, blur + 0.22), ha * 0.5, after);
+    let halo = mix(holes(vec2<f32>(f, abs(u)), vec2<f32>(2.29, 0.16), 0.54, 0.32, blur + 0.22) + holes(vec2<f32>(f, abs(u)), vec2<f32>(0.88, 0.16), 0.54, 0.32, blur + 0.22), ha * 0.5, after);
+    // Numbers and ticks along the edge, as every film has them.
+    let tick = marks(f, 1.6, 0.03, max(blur, px)) * smoothstep(0.03, 0.02, abs(abs(u) - 0.70)) + marks(f + 0.4, 1.6, 0.16, max(blur, px)) * smoothstep(0.022, 0.012, abs(abs(u) - 0.70));
+    c += vec3<f32>(0.90, 0.55, 0.22) * tick * 0.5 * (1.0 - after);
     c += vec3<f32>(0.10, 0.060, 0.030) * halo * lamp;
     let side = at.y - eye.y;
     c = mix(c, warm * (0.74 + 0.10 * side) * (0.62 + 0.45 * lamp) * (1.0 - 0.22 * near), hole);
@@ -96,13 +104,13 @@ fn fs_main(in: VertOut, @builtin(front_facing) front: bool) -> @location(0) vec4
     let toward = select(-1.0, 1.0, r.z > 0.0);
     let t = (1.18 - at.z * toward) / max(abs(r.z), 0.05);
     let hit = at + r * t;
-    let bar = holes(vec2<f32>(hit.x, hit.y + 0.79 + 1.02), vec2<f32>(1.76, 0.36), 0.5, 0.25, blur + 0.05 + t * 0.02);
+    let bar = holes(vec2<f32>(hit.x - 0.8 * rider.x, hit.y + 0.79 + 1.02), vec2<f32>(2.29, 0.12), 0.54, 0.22, blur + 0.04 + t * 0.02) * 1.6;
     let fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, away), 0.0), 5.0);
     let flat_floor = smoothstep(0.85, 0.98, n.y) * open * (1.0 - lift);
     c += warm * bar * (0.10 + fresnel) * flat_floor * smoothstep(6.0, 2.0, t) * 0.9;
     // The moon over the street, and the sky, on what is wet and black.
     let moon = normalize(vec3<f32>(0.90, 0.34, -0.27));
-    c += vec3<f32>(0.50, 0.58, 0.72) * (gloss(n, moon, away, 0.22) * 0.9 + fresnel * 0.05) * open;
+    c += vec3<f32>(0.50, 0.58, 0.72) * (min(gloss(n, moon, away, 0.24), 1.1) * 0.55 + fresnel * 0.05) * open;
 
     // The splice: a bright cut, and the tape over it.
     let cut = s - model.custom[4].z - u * 0.12;
@@ -119,7 +127,7 @@ fn fs_main(in: VertOut, @builtin(front_facing) front: bool) -> @location(0) vec4
     let behind = max(dot(-n, moon), 0.0) * 0.6 + high * 0.55;
     var silk = mix(vec3<f32>(0.006, 0.018, 0.025), vec3<f32>(0.060, 0.155, 0.165), behind * behind) * weave;
     silk += vec3<f32>(0.55, 0.66, 0.70) * foam * (0.03 + 0.20 * high);
-    silk += vec3<f32>(0.62, 0.74, 0.86) * (gloss(n, moon, away, 0.34) * 1.2 + fresnel * 0.07);
+    silk += vec3<f32>(0.62, 0.74, 0.86) * (min(gloss(n, moon, away, 0.34), 1.2) * 0.8 + fresnel * 0.07);
     silk *= 0.55 + 0.8 * run;
     c = mix(c, silk, wash);
 

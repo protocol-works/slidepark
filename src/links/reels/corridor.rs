@@ -2,16 +2,21 @@
 //!
 //! The round bore squares off and is a hotel corridor: red runner, doors with brass numbers, lamps.
 //! A waiter with nobody in his tails steps aside. Then the corridor twists round the rider like a
-//! ribbon, a quarter turn until its doors hang overhead, and another; only two brass rails stay
-//! where they are, and carry the trolley. What is left goes round again.
+//! ribbon, a quarter turn until its doors hang overhead, and another. What does not turn is there to
+//! hold on to: the trolley, two brass rails that carry it, and a lit doorway at the far end, upright
+//! from first to last. What is left behind it goes round again.
+//!
+//! In 1936 there are shoes outside the doors, and a guest opens one and politely shuts it again
+//! (`guest.rs`).
 
 use relic::prelude::*;
 
 use super::super::Link;
 use super::line::{Follow, GROUND, Line};
 use super::sheet::{Side, Slice, corner, round, sheet, stations};
+use super::trace::Trace;
 use super::trolley::Trolley;
-use super::{CORAL, DRAG, LAPPED, Reel, YELLOW, build, look};
+use super::{CORAL, LAPPED, Reel, TUBE, YELLOW, build, look};
 use crate::assets::TexKind;
 use crate::interact::kit::Parts;
 use crate::interact::things::Stuff;
@@ -19,6 +24,7 @@ use crate::links::meshkit::smooth;
 use crate::zone::{Animator, BuildCtx, BuildResult};
 
 mod fittings;
+mod guest;
 mod waiter;
 
 use waiter::Waiter;
@@ -27,20 +33,30 @@ pub(in crate::links) fn house_to_hotel(ctx: &mut BuildCtx<'_>) -> BuildResult<Li
     build(
         ctx,
         &Reel {
-            straight: &[(72.0, 4.5)],
+            straight: &[(75.0, 4.3)],
             bends: (-1.0, -1.0),
             colors: (CORAL, YELLOW),
             marks: &[
                 (5.0, "squares"),
-                (12.0, "waiter"),
+                (10.5, "waiter"),
                 (24.0, "twist"),
                 (34.0, "overhead"),
-                (47.0, "upside-down"),
-                (58.0, "round"),
+                (51.5, "upside-down"),
+                (59.0, "doorway"),
             ],
             gaze: &[],
             exposure: 1.05,
-            drag: DRAG,
+            pace: &[
+                (0.0, TUBE),
+                (9.0, 5.2),
+                (17.0, 4.6),
+                (24.0, 6.0),
+                (46.0, 6.2),
+                (53.0, 4.8),
+                (58.0, 5.0),
+                (71.0, TUBE),
+            ],
+            traces: (Trace::Runner, Trace::Tray),
             dress,
         },
     )
@@ -52,15 +68,21 @@ const HIGH: f32 = 2.5;
 /// Radius of the tube's lining.
 const BORE: f32 = 0.79;
 /// Where the bore squares off and where it goes round again, in metres along the straight.
-const SQUARE: (f32, f32) = (4.0, 12.5);
-const ROUND: (f32, f32) = (57.0, 66.0);
-/// The two quarter turns.
-const TURNS: [(f32, f32); 2] = [(19.0, 32.0), (40.0, 53.0)];
+const SQUARE: (f32, f32) = (3.0, 9.5);
+const ROUND: (f32, f32) = (62.0, 70.0);
+/// The two quarter turns: long, so that they are slow.
+const TURNS: [(f32, f32); 2] = [(16.5, 35.0), (37.5, 56.0)];
+/// The lit doorway that stands upright at the end: where, half its width, and its height over the
+/// middle of the ride and under it.
+const DOORWAY: f32 = 61.0;
+const OPENING: (f32, f32, f32) = (0.78, 1.0, 0.86);
+/// The first and the last lamp.
+const LAMPS: (f32, f32) = (10.5, 58.5);
 /// A door every so many metres, on both sides, with a lamp half-way between.
 const PITCH: f32 = 3.0;
 /// Where the waiters stand, and which way they step: the second one's floor is overhead by then, and
 /// he hangs from it.
-const WAITERS: [(f32, f32); 2] = [(16.5, -1.0), (52.5, -1.0)];
+const WAITERS: [(f32, f32); 2] = [(15.2, -1.0), (56.6, -1.0)];
 
 /// How square the bore is at `x`.
 fn square(x: f32) -> f32 {
@@ -78,7 +100,7 @@ fn turned(x: f32) -> f32 {
 
 /// How much lower the floor lies than in the tube, so that the corridor turns about its middle.
 fn sunk(x: f32) -> f32 {
-    (HIGH * 0.5 - BORE) * smooth(17.0, 24.0, x) * (1.0 - smooth(ROUND.0, ROUND.1, x))
+    (HIGH * 0.5 - BORE) * smooth(14.0, 22.0, x) * (1.0 - smooth(ROUND.0, ROUND.1, x))
 }
 
 /// From the corridor as if it had never been turned, with its floor at [`GROUND`], to where it is.
@@ -116,7 +138,7 @@ fn shaped(look: ShaderMaterial, long: f32) -> ShaderMaterial {
     look.with_uniform(4, [LAPPED, long - LAPPED, HALF, HIGH])
         .with_uniform(5, [SQUARE.0, SQUARE.1, ROUND.0, ROUND.1])
         .with_uniform(6, [TURNS[0].0, TURNS[0].1, TURNS[1].0, TURNS[1].1])
-        .with_uniform(7, [PITCH, 13.5, 55.6, 0.0])
+        .with_uniform(7, [PITCH, LAMPS.0, LAMPS.1 + 0.1, DOORWAY])
 }
 
 fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<Animator> {
@@ -163,12 +185,19 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
     )
     .with_texture(2, panels)
     .with_double_sided(true);
-    for mesh in fittings::meshes().into_iter().chain([rails()]) {
+    for mesh in fittings::meshes().into_iter().chain([rails(), doorway()]) {
         nodes.push(line.put(scene, mesh, look.clone(), "corridor-fittings"));
     }
     let stuff = Stuff::new(ctx, scene);
 
-    let waiters = WAITERS.map(|(x, side)| Waiter::new(scene, &stuff, line, x, side));
+    let shoes = line.put(scene, fittings::shoes(), look, "corridor-fittings-shoes");
+    nodes.push(shoes);
+    let mut guest = guest::Guest::new(scene, ctx, &stuff, line)?;
+    let waiters = WAITERS
+        .into_iter()
+        .zip([waiter::Task::Lifts, waiter::Task::Pours])
+        .map(|((x, side), task)| Waiter::new(scene, &stuff, line, (x, side), task))
+        .collect::<Vec<_>>();
     let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5)).lit(scene, 0xffdcae, 1.5);
     let (line, mut follow) = (line.clone(), Follow::default());
     Ok(Box::new(move |scene: &mut Scene, time| {
@@ -178,6 +207,8 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
         for waiter in &waiters {
             waiter.step(scene, &line, follow.x);
         }
+        scene.set_visible(shoes, scene.film.is_some());
+        guest.step(scene, &line, follow.x, time);
         look::tell(scene, &nodes, [follow.x, 0.0, follow.pace, time]);
     }))
 }
@@ -185,7 +216,7 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
 /// The two rails that stay level. They lie in the runner and are left over when it turns away.
 fn rails() -> MeshData {
     let mut parts = Parts::new();
-    let (from, to) = (TURNS[0].0 - 3.0, ROUND.1 - 1.5);
+    let (from, to) = (TURNS[0].0 - 3.0, ROUND.1 - 1.0);
     for side in [-0.3, 0.3] {
         let mut x = from;
         while x < to - 0.1 {
@@ -209,6 +240,101 @@ fn rails() -> MeshData {
     mesh
 }
 
+/// The wall across the end with its doorway: panels, a frame, a bright strip inside it. It is not
+/// turned with the corridor.
+fn doorway() -> MeshData {
+    let (half, over, under) = OPENING;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let mut put = |parts: Parts, made: f32| {
+        let part = parts.mesh();
+        let base = mesh.vertices.len() as u16;
+        mesh.vertices.extend(part.vertices.iter().map(|v| {
+            let mut v = *v;
+            v.uv[1] = made * 2.0 + v.uv[1].rem_euclid(1.0) * 0.98 + 0.01;
+            v
+        }));
+        mesh.indices.extend(part.indices.iter().map(|i| base + i));
+    };
+    let up = Quat::IDENTITY;
+    let v = Vec3::new;
+    let mut wall = Parts::new();
+    let out = HALF + 0.3;
+    for side in [-1.0_f32, 1.0] {
+        let wide = out - half;
+        wall.block(
+            v(0.06, 2.0 * out, wide),
+            0.004,
+            v(DOORWAY, 0.0, side * (half + wide * 0.5)),
+            up,
+        );
+        // Panels on it.
+        for (y, high) in [(-0.62, 0.62), (0.36, 0.95)] {
+            wall.block(
+                v(0.05, high, 0.30),
+                0.012,
+                v(DOORWAY - 0.03, y, side * (half + 0.27)),
+                up,
+            );
+        }
+    }
+    wall.block(
+        v(0.06, out - over, 2.0 * half),
+        0.004,
+        v(DOORWAY, (out + over) * 0.5, 0.0),
+        up,
+    );
+    wall.block(
+        v(0.06, out - under, 2.0 * half),
+        0.004,
+        v(DOORWAY, -(out + under) * 0.5, 0.0),
+        up,
+    );
+    for side in [-1.0_f32, 1.0] {
+        wall.block(
+            v(0.16, over + under, 0.10),
+            0.014,
+            v(DOORWAY - 0.06, (over - under) * 0.5, side * (half + 0.05)),
+            up,
+        );
+    }
+    wall.block(
+        v(0.18, 0.13, 2.0 * half + 0.32),
+        0.014,
+        v(DOORWAY - 0.06, over + 0.065, 0.0),
+        up,
+    );
+    wall.block(
+        v(0.24, 0.04, 2.0 * half + 0.42),
+        0.012,
+        v(DOORWAY - 0.08, over + 0.15, 0.0),
+        up,
+    );
+    put(wall, 1.0);
+    // Light comes round the frame from behind, and over it hangs a lamp.
+    let mut glow = Parts::new();
+    for side in [-1.0_f32, 1.0] {
+        glow.block(
+            v(0.02, over + under - 0.02, 0.022),
+            0.004,
+            v(DOORWAY + 0.05, (over - under) * 0.5, side * (half - 0.012)),
+            up,
+        );
+    }
+    glow.block(
+        v(0.02, 0.022, 2.0 * half - 0.02),
+        0.004,
+        v(DOORWAY + 0.05, over - 0.012, 0.0),
+        up,
+    );
+    glow.egg(
+        v(0.05, 0.055, 0.16),
+        v(DOORWAY - 0.14, over + 0.21, 0.0),
+        up,
+    );
+    put(glow, 4.0);
+    mesh
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,7 +342,7 @@ mod tests {
     /// Wherever the corridor is turned to, it stays off the trolley and the rider.
     #[test]
     fn the_twist_leaves_room() {
-        for i in 0..720 {
+        for i in 0..750 {
             let x = i as f32 * 0.1;
             let (sin, cos) = turned(x).sin_cos();
             for (y, z) in [(-0.7, 0.3), (-0.55, 0.47), (0.45, 0.2), (0.0, 0.45)] {

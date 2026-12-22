@@ -1,29 +1,33 @@
 //! The film strip, to the Pier.
 //!
 //! The wall of the tube turns to film: pictures along its floor, sprocket holes up its sides and
-//! the light of the projector behind them. Its crown opens and it unrolls into a channel through a
+//! the light of the projector behind them. The film runs along with the trolley, a little slower: its
+//! holes stand sharp beside the rider and go by too slowly to flash. Its crown opens and it unrolls into a channel through a
 //! street at night. At a splice the pictures change over to the right side, which lifts into a
 //! breaking wave while the houses go soft and hang in pleats, and the street swells into a sea of
-//! cloth. The wave closes overhead, and is the tube again.
+//! cloth. The wave closes overhead, and is the tube again. In 1936 two stagehands crank it
+//! (`crew.rs`).
 
 use relic::prelude::*;
 
 use super::super::Link;
 use super::line::{Follow, Line};
 use super::sheet::{Side, Slice, corner, round, sheet, stations};
+use super::trace::Trace;
 use super::trolley::Trolley;
-use super::{CORAL, DRAG, LAPPED, Reel, YELLOW, build, look};
+use super::{CORAL, LAPPED, Reel, TUBE, YELLOW, build, look};
 use crate::assets::TexKind;
 use crate::links::meshkit::smooth;
 use crate::zone::{Animator, BuildCtx, BuildResult};
 
+mod crew;
 mod street;
 
 pub(in crate::links) fn house_to_pier(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     build(
         ctx,
         &Reel {
-            straight: &[(72.0, 4.5)],
+            straight: &[(70.0, 4.0)],
             bends: (1.0, -1.0),
             colors: (CORAL, YELLOW),
             marks: &[
@@ -36,7 +40,15 @@ pub(in crate::links) fn house_to_pier(ctx: &mut BuildCtx<'_>) -> BuildResult<Lin
             ],
             gaze: &[],
             exposure: 1.05,
-            drag: DRAG,
+            pace: &[
+                (0.0, TUBE),
+                (9.0, 6.2),
+                (32.0, 6.0),
+                (44.0, 5.2),
+                (56.0, 5.6),
+                (68.0, TUBE),
+            ],
+            traces: (Trace::Holes, Trace::Sea),
             dress,
         },
     )
@@ -48,7 +60,7 @@ const WAVE: (f32, f32) = (2.9, 5.6);
 /// Where the crown opens, the wave lifts, and it closes again, in metres along the straight.
 const OPENS: (f32, f32) = (8.0, 17.0);
 const LIFTS: (f32, f32) = (38.0, 51.0);
-const CLOSES: (f32, f32) = (56.0, 66.0);
+const CLOSES: (f32, f32) = (56.0, 65.0);
 /// Where the film is spliced.
 const SPLICE: f32 = 37.0;
 
@@ -116,6 +128,7 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
         nodes.push(line.put(scene, mesh, skin.clone(), "film"));
     }
     nodes.extend(street::build(scene, ctx, line)?);
+    let mut crew = crew::Crew::new(scene, ctx, line);
     let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5)).lit(scene, 0xdfe6ff, 1.5);
     let (line, mut follow) = (line.clone(), Follow::default());
     let mut film = Projector::default();
@@ -123,6 +136,7 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
         follow.step(scene, &line, time);
         trolley.step(scene, &line, &follow);
         look::colours(scene, &line, follow.x);
+        crew.step(scene, time);
         let frame = film.step(follow.x, follow.pace);
         look::tell(scene, &nodes, [follow.x, frame, follow.pace, time]);
     }))
@@ -140,7 +154,7 @@ impl Projector {
     fn step(&mut self, x: f32, pace: f32) -> f32 {
         let moved = (x - self.seen).clamp(0.0, 1.0);
         self.seen = x;
-        self.frame += moved * smooth(5.0, 7.0, pace);
+        self.frame += moved * smooth(4.2, 5.4, pace);
         self.frame
     }
 }

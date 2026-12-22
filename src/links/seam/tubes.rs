@@ -7,6 +7,7 @@ use super::crossing::{extent, intruders, named, nodes_since};
 use super::{CAP_SIZE, Lining, Opening, SLEEVE};
 use crate::links::Bore;
 use crate::links::join::{self, Approach};
+use crate::links::reels::Trace;
 use crate::links::tube::TubeStyle;
 use crate::zone::{BuildCtx, BuildResult, Zone};
 
@@ -155,11 +156,12 @@ pub(super) fn line_zone(
     way: &Approach,
     style: &TubeStyle,
     color: u32,
+    signs: Option<Trace>,
 ) -> BuildResult<usize> {
     let leaving = at.1 != Opening::In;
     if let Some(index) = linings
         .iter()
-        .position(|l| l.serves(at, &way.path, style, color))
+        .position(|l| l.serves(at, &way.path, style, color, signs))
     {
         if !linings[index].links.contains(&link) {
             linings[index].links.push(link);
@@ -190,6 +192,16 @@ pub(super) fn line_zone(
         zone.remove_node(node);
     }
     nodes.retain(|node| zone.graph().node(*node).is_some());
+    if let Some(signs) = signs {
+        // A sign of the ride, out of sight of the place where the scenes are exchanged.
+        let long = way.length();
+        let span = if leaving {
+            (1.6, way.swap - 0.4)
+        } else {
+            (long - join::length(way.modelled(leaving)), long - 1.6)
+        };
+        nodes.extend(signs.lay_faint(ctx, zone, (&way.path, way.radius), span)?);
+    }
     let water = named(zone, &nodes_since(zone, bend_from), "tube-water");
     let found = intruders(zone, &way.path, way.radius, &nodes, way.hidden);
     let screens = screens(zone, found, &moving, what);
@@ -215,6 +227,7 @@ pub(super) fn line_zone(
         screens,
         style: *style,
         color,
+        signs,
         path: way.path.clone(),
     });
     Ok(linings.len() - 1)

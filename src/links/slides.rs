@@ -248,6 +248,7 @@ fn bore(index: usize) -> Bore {
         style: style(index),
         colors: ((slide.color)(0.0), (slide.color)(rails()[index].length())),
         gaze: slide.gaze,
+        signs: None,
     }
 }
 
