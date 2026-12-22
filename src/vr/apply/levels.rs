@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use relic::prelude::*;
 
-use super::super::thin::thin;
+use super::super::thin::thin_afar;
 
 /// From how far away a coarser shape may take over, in metres.
 const FROM: [f32; 3] = [4.0, 9.0, 20.0];
@@ -30,7 +30,7 @@ pub(super) fn level(mesh: &mut InstancedMesh, name: &str, error: impl Fn(f32) ->
     }
     let mut last = Arc::clone(base);
     let coarser = |shape: &Arc<MeshData>, from: f32| {
-        thin(shape, |_| error(from)).map_or_else(|| Arc::clone(shape), Arc::new)
+        thin_afar(shape, error(from)).map_or_else(|| Arc::clone(shape), Arc::new)
     };
     let mut made: Vec<(f32, Arc<MeshData>)> = Vec::new();
     for old in mesh.lod_levels() {

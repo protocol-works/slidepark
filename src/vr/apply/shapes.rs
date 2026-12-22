@@ -319,7 +319,7 @@ mod tests {
         let mut scene = blank_scene(0);
         let [here, there, kept] =
             [(0.0, "a"), (60.0, "loft"), (60.0, "headlamps")].map(|(z, name)| {
-                let mesh = Arc::new(MeshData::unit_sphere(32, 48));
+                let mesh = Arc::new(MeshData::unit_sphere(96, 144));
                 ball(&mut scene, &mesh, Vec3::new(0.0, 1.0, -z), 1.0, name)
             });
         let full = count(&mut scene, here);
@@ -355,7 +355,7 @@ mod tests {
     #[test]
     fn a_shared_mesh_stays_shared_and_is_as_good_as_the_nearest_needs() {
         let mut scene = blank_scene(0);
-        let mesh = Arc::new(MeshData::unit_sphere(32, 48));
+        let mesh = Arc::new(MeshData::unit_sphere(96, 144));
         let near = ball(&mut scene, &mesh, Vec3::Y, 1.0, "a");
         let far = ball(&mut scene, &mesh, Vec3::new(0.0, 1.0, -90.0), 1.0, "b");
         thin_room(&mut scene, "miniature");

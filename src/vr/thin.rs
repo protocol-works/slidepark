@@ -10,6 +10,10 @@ use relic::prelude::*;
 /// How far the normal at a corner may lean from the triangle it belongs to: more would show as a
 /// shade across a flat face, unless it was there before.
 const LEAN: f32 = 0.86;
+/// How closely the shading of a point has to stay what it was, as the cosine between the normals.
+const SHADE: f32 = 0.98;
+/// The same for what is only drawn from afar.
+const SHADE_AFAR: f32 = 0.7;
 /// How far a triangle may turn when one of its corners moves.
 const TURN: f32 = 0.5;
 /// What is no longer than so many times the error is a dot that shows no shading.
@@ -18,6 +22,8 @@ const DOT: f32 = 5.0;
 const SLIP: f32 = 4.0;
 /// How much more it costs to move the open edge of a surface than the surface itself.
 const RIM: f64 = 12.0;
+/// How closely two triangles at an edge have to point the same way to be a fold, as a cosine.
+const FOLD: f32 = 0.7;
 /// Corners closer together than this are one, whatever they carry.
 const SAME: f32 = 1e-5;
 
@@ -101,13 +107,49 @@ impl PartialOrd for Move {
     }
 }
 
+/// What a surface has at one point.
+struct Look {
+    uv: Vec2,
+    light: Vec2,
+    /// Of any length.
+    normal: Vec3,
+}
+
+/// A triangle as it would be after a move.
+struct Moved {
+    /// The corner that would move.
+    was: u32,
+    corners: [u32; 3],
+    points: [Vec3; 3],
+    area: f32,
+}
+
+impl Moved {
+    /// How well `p` is inside: how much there is of the corner it is farthest from, below nothing if
+    /// it is outside.
+    fn holds(&self, p: Vec3) -> f32 {
+        within(self.points, p)
+            .into_iter()
+            .fold(f32::INFINITY, f32::min)
+    }
+}
+
 /// `mesh` with the triangles it does not need to stay close to what it was: within what `error` allows
 /// at each point, in the units it is modelled in. `None` if that would hardly make it lighter.
 pub(super) fn thin(mesh: &MeshData, error: impl Fn(Vec3) -> f32) -> Option<MeshData> {
+    thinned(mesh, error, SHADE)
+}
+
+/// [`thin`] for a shape that takes over at a distance, where nobody sees how a fold is shaded.
+pub(super) fn thin_afar(mesh: &MeshData, error: f32) -> Option<MeshData> {
+    thinned(mesh, |_| error, SHADE_AFAR)
+}
+
+fn thinned(mesh: &MeshData, error: impl Fn(Vec3) -> f32, shade: f32) -> Option<MeshData> {
     if mesh.indices.len() < 3 * 24 {
         return None;
     }
-    let mut work = Work::new(mesh, error);
+    let mut work = Work::new(mesh, error, shade);
     work.run();
     let kept = work.live.iter().filter(|live| **live).count();
     (kept * 10 < mesh.triangle_count() * 9).then(|| work.finish())
@@ -115,6 +157,8 @@ pub(super) fn thin(mesh: &MeshData, error: impl Fn(Vec3) -> f32) -> Option<MeshD
 
 struct Work<'a> {
     mesh: &'a MeshData,
+    /// How closely the shading has to stay what it was.
+    shade: f32,
     /// The place of each corner, and where the places are.
     place: Vec<u32>,
     at: Vec<Vec3>,
@@ -132,7 +176,7 @@ struct Work<'a> {
 }
 
 impl<'a> Work<'a> {
-    fn new(mesh: &'a MeshData, error: impl Fn(Vec3) -> f32) -> Self {
+    fn new(mesh: &'a MeshData, error: impl Fn(Vec3) -> f32, shade: f32) -> Self {
         let mut places: HashMap<[i64; 3], u32> = HashMap::with_capacity(mesh.vertices.len());
         let mut at = Vec::new();
         let place: Vec<u32> = (mesh.vertices.iter())
@@ -146,12 +190,13 @@ impl<'a> Work<'a> {
                 })
             })
             .collect();
-        let triangles: Vec<[u32; 3]> = (mesh.indices.chunks_exact(3))
+        let triangles: Vec<[u32; 3]> = (mesh.indices.as_chunks::<3>().0.iter())
             .map(|t| [u32::from(t[0]), u32::from(t[1]), u32::from(t[2])])
             .collect();
         let count = at.len();
         let mut work = Self {
             mesh,
+            shade,
             place,
             error: at.iter().map(|p| error(*p).max(1e-9)).collect(),
             at,
@@ -163,7 +208,7 @@ impl<'a> Work<'a> {
             changes: vec![0; count],
             gone: vec![false; count],
         };
-        let mut edges: HashMap<(u32, u32), (u32, u32)> = HashMap::new();
+        let mut edges: HashMap<(u32, u32), (u32, [u32; 2])> = HashMap::new();
         for index in 0..work.triangles.len() {
             let places = work.places(index as u32);
             let (normal, area) = facing(places.map(|p| work.at[p as usize]));
@@ -177,17 +222,28 @@ impl<'a> Work<'a> {
                 work.around[p as usize].push(index as u32);
                 work.quadrics[p as usize].add(&plane);
                 let next = places[(k + 1) % 3];
-                let edge = edges.entry((p.min(next), p.max(next))).or_insert((0, 0));
-                *edge = (edge.0 + 1, index as u32);
+                let (count, sides) = edges
+                    .entry((p.min(next), p.max(next)))
+                    .or_insert((0, [index as u32; 2]));
+                *count += 1;
+                sides[1] = index as u32;
             }
         }
-        // An open edge has nothing beside it that would hold it in place.
-        for ((a, b), (count, index)) in &edges {
-            if *count != 1 {
+        // An open edge has nothing beside it that would hold it in place, nor has one where cloth is
+        // folded flat upon itself.
+        for ((a, b), (count, sides)) in &edges {
+            let (from, to) = (work.at[*a as usize], work.at[*b as usize]);
+            let along = (to - from).normalize_or_zero();
+            let [one, other] = sides.map(|index| {
+                let middle: Vec3 = work.places(index).map(|p| work.at[p as usize]).iter().sum();
+                (middle / 3.0 - from)
+                    .reject_from_normalized(along)
+                    .normalize_or_zero()
+            });
+            if *count != 1 && one.dot(other) < FOLD {
                 continue;
             }
-            let (from, to) = (work.at[*a as usize], work.at[*b as usize]);
-            let (normal, _) = facing(work.places(*index).map(|p| work.at[p as usize]));
+            let (normal, _) = facing(work.places(sides[0]).map(|p| work.at[p as usize]));
             let side = (to - from).cross(normal).normalize_or_zero();
             let weight = f64::from((to - from).length_squared()) * RIM;
             let plane = Quadric::plane(side, from, weight);
@@ -238,7 +294,7 @@ impl<'a> Work<'a> {
                     .filter(|m| m.cost <= 1.0),
             );
         }
-        let mut swaps = Vec::new();
+        let (mut swaps, mut moved) = (Vec::new(), Vec::new());
         while let Some(step) = heap.pop() {
             let (from, to) = (step.from as usize, step.to as usize);
             if self.gone[from]
@@ -247,7 +303,7 @@ impl<'a> Work<'a> {
             {
                 continue;
             }
-            let Some(slipped) = self.may(step, &mut swaps) else {
+            let Some(slipped) = self.may(step, &mut swaps, &mut moved) else {
                 continue;
             };
             self.slipped[to] = slipped;
@@ -265,7 +321,7 @@ impl<'a> Work<'a> {
 
     /// How far the textures have slipped after the move, if it leaves a surface that looks the same.
     /// Fills `swaps` with which corner of the one place becomes which of the other.
-    fn may(&self, step: Move, swaps: &mut Vec<(u32, u32)>) -> Option<f32> {
+    fn may(&self, step: Move, swaps: &mut Vec<(u32, u32)>, moved: &mut Vec<Moved>) -> Option<f32> {
         let around = &self.around[step.from as usize];
         swaps.clear();
         // The last of something small must not go: many blades of grass are a meadow.
@@ -288,8 +344,7 @@ impl<'a> Work<'a> {
             }
         }
         let dot = DOT * self.allowed(step.from, step.to);
-        let mut best = (f32::NEG_INFINITY, 0.0);
-        let was = self.at[step.from as usize];
+        moved.clear();
         for triangle in around {
             let corners = self.triangles[*triangle as usize];
             let places = self.places(*triangle);
@@ -299,9 +354,7 @@ impl<'a> Work<'a> {
             let Some(k) = places.iter().position(|p| *p == step.from) else {
                 continue;
             };
-            let Some((_, new)) = swaps.iter().find(|(old, _)| *old == corners[k]) else {
-                return None;
-            };
+            let (_, new) = swaps.iter().find(|(old, _)| *old == corners[k])?;
             let old_points = places.map(|p| self.at[p as usize]);
             let mut points = old_points;
             points[k] = self.at[step.to as usize];
@@ -319,50 +372,92 @@ impl<'a> Work<'a> {
             if before.dot(after) < TURN {
                 return None;
             }
-            let normal = |v: u32| Vec3::from_array(self.mesh.vertices[v as usize].normal);
             let leant = (corners.iter())
-                .map(|v| normal(*v).dot(before).abs())
+                .map(|v| self.normal(*v).dot(before).abs())
                 .fold(1.0, f32::min);
-            if normal(*new).dot(after).abs() < leant.min(LEAN) {
+            if self.normal(*new).dot(after).abs() < leant.min(LEAN) {
                 return None;
             }
-            let mut moved = corners;
-            moved[k] = *new;
-            // Where the old corner was, the texture must be the one it had.
-            let inside = within(points, was);
-            let worst = inside.into_iter().fold(f32::INFINITY, f32::min);
-            if worst > best.0 {
-                best = (worst, self.slip(moved, inside, corners[k], area));
-            }
+            let mut after = corners;
+            after[k] = *new;
+            moved.push(Moved {
+                was: corners[k],
+                corners: after,
+                points,
+                area,
+            });
         }
+        // Where the old corner was, the texture must be the one it had, and in the middle of every
+        // triangle: along an edge it may fit although it is askew inside.
+        let was = self.at[step.from as usize];
+        let corner = (moved.iter())
+            .max_by(|a, b| a.holds(was).total_cmp(&b.holds(was)))
+            .map_or(0.0, |triangle| {
+                self.slip(triangle, was, &self.look([triangle.was; 3]))
+            });
+        let middles = around.iter().filter_map(|triangle| {
+            let corners = self.triangles[*triangle as usize];
+            let places = self.places(*triangle);
+            let own = corners[places.iter().position(|p| *p == step.from)?];
+            let middle = places.map(|p| self.at[p as usize]).iter().sum::<Vec3>() / 3.0;
+            let over = (moved.iter().filter(|triangle| triangle.was == own))
+                .max_by(|a, b| a.holds(middle).total_cmp(&b.holds(middle)))
+                .filter(|triangle| triangle.holds(middle) > -0.01)?;
+            Some(self.slip(over, middle, &self.look(corners)))
+        });
+        let slips = middles.fold(corner, f32::max);
         let before = self.slipped[step.from as usize].max(self.slipped[step.to as usize]);
-        let slipped = before + best.1;
+        let slipped = before + slips;
         (slipped <= SLIP * self.allowed(step.from, step.to)).then_some(slipped)
     }
 
-    /// How far the textures slip, in metres, at the point `inside` the triangle `corners`, where the
-    /// corner `old` was.
-    fn slip(&self, corners: [u32; 3], inside: [f32; 3], old: u32, area: f32) -> f32 {
-        let light = &self.mesh.lightmap_uvs;
-        let sets: [&dyn Fn(u32) -> Vec2; 2] = [
-            &|v| Vec2::from_array(self.mesh.vertices[v as usize].uv),
-            &|v| {
-                light
-                    .get(v as usize)
-                    .map_or(Vec2::ZERO, |uv| Vec2::from_array(*uv))
-            },
-        ];
-        (sets.iter())
-            .map(|uv| {
-                let [a, b, c] = corners.map(uv);
-                let dense = ((b - a).perp_dot(c - a).abs() * 0.5 / area).sqrt();
-                if dense < 1e-6 {
-                    return 0.0;
-                }
-                let now = a * inside[0] + b * inside[1] + c * inside[2];
-                now.distance(uv(old)) / dense
-            })
-            .fold(0.0, f32::max)
+    /// What the middle of three `corners` has: the texture, the baked light and the way it faces.
+    fn look(&self, corners: [u32; 3]) -> Look {
+        let middle = |uvs: [Vec2; 3]| (uvs[0] + uvs[1] + uvs[2]) / 3.0;
+        Look {
+            uv: middle(corners.map(|v| self.uv(v))),
+            light: middle(corners.map(|v| self.light(v))),
+            normal: corners.map(|v| self.normal(v)).iter().sum(),
+        }
+    }
+
+    fn normal(&self, corner: u32) -> Vec3 {
+        Vec3::from_array(self.mesh.vertices[corner as usize].normal)
+    }
+
+    fn uv(&self, corner: u32) -> Vec2 {
+        Vec2::from_array(self.mesh.vertices[corner as usize].uv)
+    }
+
+    fn light(&self, corner: u32) -> Vec2 {
+        let light = self.mesh.lightmap_uvs.get(corner as usize);
+        light.map_or(Vec2::ZERO, |uv| Vec2::from_array(*uv))
+    }
+
+    /// How far the textures slip, in metres, at `p` on `triangle`, where `want` was before: too far
+    /// for anything if it would be shaded differently.
+    fn slip(&self, triangle: &Moved, p: Vec3, want: &Look) -> f32 {
+        let inside = within(triangle.points, p);
+        let [a, b, c] = triangle.corners.map(|v| self.normal(v));
+        let normal = a * inside[0] + b * inside[1] + c * inside[2];
+        if normal
+            .normalize_or_zero()
+            .dot(want.normal.normalize_or_zero())
+            < self.shade
+        {
+            return f32::INFINITY;
+        }
+        let off = |[a, b, c]: [Vec2; 3], want: Vec2| {
+            let dense = ((b - a).perp_dot(c - a).abs() * 0.5 / triangle.area).sqrt();
+            let now = a * inside[0] + b * inside[1] + c * inside[2];
+            if dense < 1e-6 {
+                0.0
+            } else {
+                now.distance(want) / dense
+            }
+        };
+        let own = off(triangle.corners.map(|v| self.uv(v)), want.uv);
+        own.max(off(triangle.corners.map(|v| self.light(v)), want.light))
     }
 
     fn join(&mut self, step: Move, swaps: &[(u32, u32)]) {
@@ -430,154 +525,4 @@ fn within([a, b, c]: [Vec3; 3], p: Vec3) -> [f32; 3] {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A sheet of `n` by `n` fields, a metre wide, bent by `rise`.
-    fn sheet(n: u32, rise: impl Fn(f32, f32) -> f32) -> MeshData {
-        let mut vertices = Vec::new();
-        for j in 0..=n {
-            for i in 0..=n {
-                let (x, z) = (i as f32 / n as f32, j as f32 / n as f32);
-                vertices.push(Vertex::new([x, rise(x, z), z], [0.0, 1.0, 0.0], [x, z]));
-            }
-        }
-        let mut indices = Vec::new();
-        for j in 0..n {
-            for i in 0..n {
-                let a = j * (n + 1) + i;
-                let quad = [a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2];
-                indices.extend(quad.map(|v| v as u16));
-            }
-        }
-        let light = vertices.iter().map(|v| v.uv.map(|c| c * 0.5)).collect();
-        MeshData::new(vertices, indices).with_lightmap_uvs(light)
-    }
-
-    fn area(mesh: &MeshData) -> f32 {
-        let at = |i: u16| Vec3::from_array(mesh.vertices[usize::from(i)].pos);
-        (mesh.indices.chunks_exact(3))
-            .map(|t| facing([at(t[0]), at(t[1]), at(t[2])]).1)
-            .sum()
-    }
-
-    #[test]
-    fn a_flat_sheet_needs_two_triangles_and_keeps_its_edges_and_textures() {
-        let thin = thin(&sheet(20, |_, _| 0.0), |_| 0.001).expect("lighter");
-        assert!(thin.triangle_count() <= 6, "{}", thin.triangle_count());
-        assert!((area(&thin) - 1.0).abs() < 1e-4);
-        for (vertex, light) in thin.vertices.iter().zip(&thin.lightmap_uvs) {
-            assert_eq!(vertex.uv, [vertex.pos[0], vertex.pos[2]]);
-            assert_eq!(*light, vertex.uv.map(|c| c * 0.5));
-        }
-    }
-
-    #[test]
-    fn a_ball_stays_round_to_within_the_error() {
-        let ball = MeshData::unit_sphere(48, 64);
-        for error in [0.02, 0.004] {
-            let thin = thin(&ball, |_| error).expect("lighter");
-            assert!(thin.triangle_count() < ball.triangle_count() / 2);
-            let at = |i: u16| Vec3::from_array(thin.vertices[usize::from(i)].pos);
-            for t in thin.indices.chunks_exact(3) {
-                let middle = (at(t[0]) + at(t[1]) + at(t[2])) / 3.0;
-                assert!(middle.length() > 1.0 - 4.0 * error, "{}", middle.length());
-            }
-        }
-    }
-
-    #[test]
-    fn a_hill_is_kept() {
-        let hill = |x: f32, z: f32| 0.3 * (-((x - 0.5).powi(2) + (z - 0.5).powi(2)) * 40.0).exp();
-        let thin = thin(&sheet(40, hill), |_| 0.004).expect("lighter");
-        let top = thin.vertices.iter().map(|v| v.pos[1]).fold(0.0, f32::max);
-        assert!(top > 0.29, "{top}");
-    }
-
-    #[test]
-    fn what_is_far_away_is_coarser_than_what_is_near() {
-        let waves = |x: f32, z: f32| 0.01 * ((x * 40.0).sin() + (z * 40.0).cos());
-        let thin = thin(&sheet(60, waves), |p| 0.0002 + 0.01 * p.x).expect("lighter");
-        let near = thin.vertices.iter().filter(|v| v.pos[0] < 0.5).count();
-        assert!(
-            near * 2 > thin.vertices.len() * 3 / 2,
-            "{near} of {}",
-            thin.vertices.len()
-        );
-    }
-
-    #[test]
-    fn corners_with_two_faces_keep_both() {
-        // Two sheets that meet at an edge, each with its own corners there.
-        let mut mesh = sheet(10, |_, _| 0.0);
-        let first = mesh.vertices.len() as u16;
-        let wall: Vec<_> = (mesh.vertices.iter())
-            .map(|v| Vertex::new([v.pos[0], v.pos[2], 0.0], [0.0, 0.0, 1.0], v.uv))
-            .collect();
-        let more: Vec<u16> = mesh.indices.iter().map(|i| i + first).collect();
-        let light = mesh.lightmap_uvs.clone();
-        mesh.vertices.extend(wall);
-        mesh.indices.extend(more);
-        mesh.lightmap_uvs.extend(light);
-        let thin = thin(&mesh, |_| 0.001).expect("lighter");
-        assert!(thin.triangle_count() <= 12, "{}", thin.triangle_count());
-        assert!((area(&thin) - 2.0).abs() < 1e-3);
-        let at = |i: u16| thin.vertices[usize::from(i)];
-        for t in thin.indices.chunks_exact(3) {
-            let (normal, _) = facing([t[0], t[1], t[2]].map(|i| Vec3::from_array(at(i).pos)));
-            for i in t {
-                assert!(Vec3::from_array(at(*i).normal).dot(normal).abs() > 0.99);
-            }
-        }
-    }
-
-    #[test]
-    fn nothing_small_is_gone_for_good() {
-        // Twenty blades of grass, each two triangles on a stalk of two more.
-        let mut mesh = MeshData::new(Vec::new(), Vec::new());
-        for blade in 0..20 {
-            let base = mesh.vertices.len() as u16;
-            for k in 0..6_u16 {
-                let (x, y) = (
-                    blade as f32 + f32::from(k % 2) * 0.01,
-                    f32::from(k / 2) * 0.1,
-                );
-                mesh.vertices
-                    .push(Vertex::new([x, y, 0.0], [0.0, 0.0, 1.0], [x, y]));
-            }
-            mesh.indices
-                .extend([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5].map(|i| base + i));
-        }
-        let thin = thin(&mesh, |_| 0.5).expect("a lighter mesh");
-        for blade in 0..20 {
-            let there = |v: &Vertex| (v.pos[0] - blade as f32).abs() < 0.1;
-            assert!(thin.vertices.iter().any(there), "blade {blade} is gone");
-        }
-    }
-
-    #[test]
-    fn a_corner_that_is_nowhere_takes_nothing_else_with_it() {
-        let mut mesh = sheet(16, |x, _| 0.2 * (x * 5.0).sin());
-        mesh.vertices[0].pos[1] = f32::NAN;
-        let thin = thin(&mesh, |_| 0.002).expect("a lighter mesh");
-        let area = |mesh: &MeshData| -> f32 {
-            (mesh.indices.chunks_exact(3))
-                .map(|t| facing([0, 1, 2].map(|k| Vec3::from(mesh.vertices[t[k] as usize].pos))).1)
-                .filter(|area| area.is_finite())
-                .sum()
-        };
-        assert!((area(&thin) - area(&mesh)).abs() < 0.02);
-    }
-
-    #[test]
-    fn what_is_light_already_is_left_alone() {
-        assert!(thin(&sheet(2, |_, _| 0.0), |_| 0.01).is_none());
-        assert!(
-            thin(
-                &sheet(20, |x, z| 0.2 * (x * 9.0).sin() * (z * 7.0).cos()),
-                |_| 1e-6
-            )
-            .is_none()
-        );
-    }
-}
+mod tests;

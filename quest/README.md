@@ -83,11 +83,13 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   8 in the other rooms, 4 on a slide. Those that matter most from where the player stands are lit,
   and the ones at the limit fade instead of switching.
 - **Triangles** (`vr/thin.rs`, `vr/apply/shapes.rs`, `vr/apply/levels.rs`): a surface may be off by
-  what one pixel covers from the nearest place the eyes get to. What there are many of, seats and
-  audiences, gets coarser shapes with distance.
+  what one pixel covers from the nearest place the eyes get to, and its textures, baked light and
+  shading stay where they were. What there are many of, seats and audiences, gets coarser shapes
+  with distance.
 - **Draws** (`vr/apply/gather.rs`): guests and chandeliers of the hotel are one skinned mesh each.
-- **Shadows and small things** (`vr/apply/summer.rs`): meshes called `flat-...` are left out, and what
-  is small or stands in a corner of its own throws no shadow. At most one lamp of a room does.
+- **Shadows and small things** (`vr/apply/summer.rs`): meshes called `flat-...` are left out, but
+  for the ropes along the lighthouse's stairs, and what is small or stands in a corner of its own
+  throws no shadow. At most one lamp of a room does.
 - **Air** (`vr/air.rs`): the hotel and the picture house have a little fog instead of the shafts of
   light, or whatever no lamp reaches would be black.
 

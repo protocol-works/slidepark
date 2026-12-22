@@ -166,6 +166,7 @@ impl VrConfig {
                 (node, is_instanced, is_foliage_name, is_close)
             })
             .collect();
+        let is_summer = super::lamps::are_chosen(scene_name);
         for (node, is_instanced, is_foliage_name, is_close) in nodes {
             let Some(m) = scene.material_mut(node) else {
                 continue;
@@ -189,7 +190,9 @@ impl VrConfig {
             if !self.parallax {
                 m.parallax = None;
             }
-            if !self.detail_maps && !is_close {
+            // In the third lap some timber has no other picture than that of its grain.
+            let is_all_there_is = is_summer && m.albedo_map.is_none();
+            if !self.detail_maps && !is_close && !is_all_there_is {
                 m.detail_map = None;
             }
             if !self.hex_tiling {

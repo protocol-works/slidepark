@@ -8,6 +8,9 @@ use super::geometry::clear_custom_mesh;
 
 /// How the name of a mesh begins that is only there on a flat screen.
 const FLAT: &str = "flat-";
+/// What is marked so and stays: with nothing between the posts, the stairs of the lighthouse would have
+/// an invisible wall beside a drop.
+const RAILING: &str = "flat-stair-rope";
 /// What is smaller throws no shadow, unless it is on the list.
 const SMALL: f32 = 0.9;
 
@@ -58,10 +61,10 @@ pub(super) fn prune(scene: &mut Scene, name: &str) {
     let called = |scene: &Scene, node: NodeId, is: &dyn Fn(&str) -> bool| {
         (scene.graph().node(node)).is_some_and(|n| is(n.name.as_str()))
     };
-    let flat = |name: &str| name.starts_with(FLAT);
+    let flat = |name: &str| name.starts_with(FLAT) && name != RAILING;
     let slight = |scene: &Scene, node: NodeId| {
         called(scene, node, &|name| {
-            ON_A_COAT.contains(&name) || FURNISHED.contains(&name)
+            ON_A_COAT.contains(&name) || FURNISHED.contains(&name) || name == RAILING
         }) || (scene.node_world_aabb(node)).is_some_and(|b| b.size().max_element() < SMALL)
             && !called(scene, node, &|name| LOOSE.contains(&name))
     };
@@ -101,8 +104,9 @@ mod tests {
     #[test]
     fn what_is_for_a_flat_screen_is_gone_and_small_things_throw_no_shadow() {
         let mut scene = blank_scene(0);
-        let [flat, small, ball, wall] = [
+        let [flat, rope, small, ball, wall] = [
             ("flat-a", 2.0),
+            (RAILING, 2.0),
             ("cup", 0.2),
             ("coconut", 0.2),
             ("wall", 3.0),
@@ -118,8 +122,33 @@ mod tests {
         prune(&mut scene, "hotel");
         scene.set_visible(flat, true);
         let mut casts = |node| scene.mesh_mut(node).is_some_and(|m| m.cast_shadow);
-        assert_eq!([small, ball, wall].map(&mut casts), [false, true, true]);
-        let gone = scene.mesh_mut(flat).map(|m| m.geometry.is_empty());
-        assert_eq!(gone, Some(true));
+        assert_eq!(
+            [rope, small, ball, wall].map(&mut casts),
+            [false, false, true, true]
+        );
+        let gone = [flat, rope].map(|node| scene.mesh_mut(node).map(|m| m.geometry.is_empty()));
+        assert_eq!(gone, [Some(true), Some(false)]);
+    }
+
+    #[test]
+    fn timber_that_is_only_grain_keeps_it() {
+        let mut scene = blank_scene(0);
+        let grain = scene.add_texture(Texture2D::from_rgba8(1, 1, vec![128; 4]));
+        let timber = StandardMaterial::from_hex(0x5a4733).with_detail_map(DetailMap::new(grain));
+        let [plain, papered] = [timber, timber.with_albedo_map(grain)]
+            .map(|look| scene.add(Mesh::new(BoxGeometry::cube(1.0), look)));
+        let left = |name: &str| {
+            let mut scene = scene.clone();
+            crate::vr::VrPreset::Quest3Crisp
+                .config()
+                .apply_to_scene(&mut scene, name);
+            [plain, papered].map(|n| {
+                scene
+                    .material_mut(n)
+                    .is_some_and(|m| m.detail_map.is_some())
+            })
+        };
+        assert_eq!(left("pier"), [true, false]);
+        assert_eq!(left("depot"), [false, false]);
     }
 }
