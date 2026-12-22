@@ -5,7 +5,7 @@ use relic::prelude::*;
 use super::plan::{BACK, BRIDGE, CLOTH, EAVES, EDGE, FLOOR, FRONT, HALL, RIDGE};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
-use crate::interact::things::Stuff;
+use crate::interact::things::{Stuff, unshadowed};
 use crate::zone::{BuildCtx, BuildResult, Collider};
 
 /// The slide in and the slide out: the middles of their mouths.
@@ -45,7 +45,7 @@ impl Skins {
         let (rock, ply, waves) = (skin("rock", 2.2)?, skin("ply", 1.6)?, skin("waves", 1.7)?);
         let canvas = skin("canvas", 1.8)?;
         Ok(Self {
-            boards: boards.with_normal_scale(0.55),
+            boards: boards.with_normal_scale(0.32),
             concrete: ctx
                 .assets
                 .material(scene, "cinema", "concrete", 2.6)?
@@ -259,18 +259,31 @@ fn floors(set: &mut Set<'_>) {
     set.colliders
         .push(Collider::floor(0.0, -1.0, 2.0 * HALL, 28.0, FLOOR));
     // Steps out of it on either side of the jetty.
+    let mut steps = Parts::new();
     for (x0, x1) in [(-4.0, -2.6), (-0.4, 1.0)] {
         for k in 0..5_u8 {
             let k = f32::from(k);
             let y = -0.217 * (k + 1.0);
             set.solid(
-                &mut tank,
+                &mut steps,
                 v(x0, FLOOR, EDGE - 0.3 * (k + 1.0)),
                 v(x1, y, EDGE - 0.3 * k),
             );
         }
     }
     set.put(tank, skins.concrete, "tank");
+    set.trim(steps, skins.concrete, "steps");
+    // Boarded up at their sides, like the jetty.
+    let mut cheeks = Parts::new();
+    let slope = 1.085_f32.atan2(1.5);
+    for x in [-4.03, -2.57, -0.43, 1.03] {
+        cheeks.cuboid(
+            v(0.06, 0.40, 1.75),
+            v(x, -0.60, EDGE - 0.78),
+            Quat::from_rotation_x(-slope),
+        );
+    }
+    set.trim(cheeks, skins.jetty, "cheeks");
 }
 
 /// The roof on its trusses. Today there is a hole in it, and the sun comes in.
@@ -298,6 +311,18 @@ fn roof(set: &mut Set<'_>) {
     set.put(slope(1.0, b, FRONT, 0.0, 1.0), skins.boards, "roof");
     set.put(slope(1.0, a, b, 0.0, 0.22), skins.boards, "roof");
     set.trim(slope(1.0, a, b, 0.22, 1.0), skins.boards, "film-roof");
+    // The sky of today over it, a white summer's morning.
+    let mut above = Parts::new();
+    above.sheet(1, 1, |u, w| {
+        (v(-2.0 + 17.0 * w, 14.6 - 4.4 * w, -15.0 + 25.0 * u), [u, w])
+    });
+    let bright = StandardMaterial::from_hex(0xcfdde8)
+        .with_roughness(1.0)
+        .with_rim(0.0)
+        .with_emissive(1.1)
+        .with_double_sided(true);
+    let node = set.trim(above, bright, "today-heaven");
+    unshadowed(set.scene, node);
     // What is left of the boards at the edges of the hole.
     let mut broken = Parts::new();
     for k in 0..26_u8 {

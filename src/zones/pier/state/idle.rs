@@ -41,6 +41,7 @@ impl Pier {
                 .iter()
                 .any(|(mid, r)| Vec2::new(at.x - mid.x, at.z - mid.z).length() < *r + 1.2),
         };
+        self.splash.1 = (self.splash.1 + dt).min(60.0);
         for (index, fish) in self.fish.iter_mut().enumerate() {
             let item = FISH[index];
             let Some(state) = facts.items.get(item) else {
@@ -53,8 +54,12 @@ impl Pier {
                 *fish = Fish::Diving(at, 0.0);
                 acts.cue("pier-fish", at, 0.8);
             }
+            let dives = matches!(fish, Fish::Diving(..));
             fish.step(dt, matches!(sea, Sea::Real(front) if front > 12.0));
             if let Some((at, yaw)) = fish.pose(index, self.tide.level) {
+                if dives && matches!(fish, Fish::Swimming(..)) {
+                    self.splash = (at, 0.0);
+                }
                 let wag = 0.16 * (self.time * 7.0 + index as f32).sin();
                 let pose = Pose3::new(at, Quat::from_rotation_y(yaw + wag));
                 acts.drives.push((item, Drive::To(pose)));

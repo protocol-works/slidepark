@@ -35,7 +35,7 @@ pub struct Props {
     /// The slivers of light that turn into boards, far to near.
     pub glitter: NodeId,
     pub drum: NodeId,
-    pub sheet: NodeId,
+    pub sheet: [NodeId; 2],
     pub coin: NodeId,
     /// The rope of the boat, a metre of it along `X`, and the ring it is made fast to.
     pub rope: NodeId,
@@ -48,11 +48,13 @@ pub struct Props {
     pub rain: NodeId,
 }
 
+/// Drops of rain in the air at once.
+pub const DROPS: u16 = 1100;
 /// Slivers of light on the water, and where each lies.
 pub const GLITTER: u8 = 46;
 
 /// Builds them.
-pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
+pub fn build(set: &mut Set<'_>, stuff: &Stuff, steel: StandardMaterial) -> Props {
     let boat = boat(set, stuff);
     let boards = [0_u32, 1, 2].map(|index| {
         let mut parts = Parts::new();
@@ -93,7 +95,7 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
     };
     post(set, stuff);
     let drum = wind(set);
-    let sheet = thunder(set);
+    let sheet = thunder(set, steel);
     let coin = {
         let mut parts = Parts::new();
         parts.turned(
@@ -142,11 +144,11 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
     floats.extend(pot(set, stuff));
     let rain = {
         let mut one = Parts::new();
-        one.cuboid(v(0.004, 0.34, 0.004), Vec3::ZERO, Quat::IDENTITY);
+        one.cuboid(v(0.009, 0.52, 0.009), Vec3::ZERO, Quat::IDENTITY);
         let skin = plain(0xdfe8ee, 0.3, 0.0)
-            .with_emissive(0.5)
-            .with_opacity(0.4);
-        let mut all = InstancedMesh::new(Geometry::custom(one.mesh()), skin, 260);
+            .with_emissive(0.55)
+            .with_opacity(0.42);
+        let mut all = InstancedMesh::new(Geometry::custom(one.mesh()), skin, usize::from(DROPS));
         all.name = "rain".into();
         all.cast_shadow = false;
         set.scene.add_instanced_mesh(all)

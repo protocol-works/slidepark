@@ -64,6 +64,26 @@ fn drop(index: usize, t: f32, rain: f32) -> Mat4 {
     Mat4::from_scale_rotation_translation(Vec3::splat(there), Quat::IDENTITY, at)
 }
 
+/// Seconds a splash is in the air.
+const SPRAYS: f32 = 0.95;
+
+/// Drop `index` of a splash at `hit`, `t` seconds after it: a crown of them, up and out.
+fn spray(index: usize, hit: Vec3, t: f32) -> Mat4 {
+    if index >= 70 {
+        return Mat4::from_scale(Vec3::ZERO);
+    }
+    let n = index as f32;
+    let chance = |k: f32| ((n * k + 1.3).sin() * 4_375.5).rem_euclid(1.0);
+    let (a, b, c) = (chance(12.99), chance(78.23), chance(37.72));
+    let round = a * std::f32::consts::TAU;
+    let speed = v(round.cos(), 0.0, round.sin()) * (0.25 + 0.9 * b * c) + Vec3::Y * (1.2 + 2.5 * c);
+    let at = hit + speed * t + Vec3::NEG_Y * (4.9 * t * t);
+    let there = if at.y > hit.y - 0.05 { 1.0 } else { 0.0 };
+    // A drop, not a streak.
+    let size = v(0.8, 0.018 + 0.03 * a, 0.8) * (0.6 + 1.1 * b * b) * there;
+    Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, at)
+}
+
 /// Sliver `index` of the moon's path: far out a flicker of light, near the jetty as broad as a board.
 fn sliver(index: usize, pier: &Pier) -> Mat4 {
     let n = index as f32;
@@ -232,19 +252,26 @@ impl Cast {
             mesh.update_matrices(|index, matrix| *matrix = sliver(index, pier));
         }
         let rain = pier.thunder.rain();
+        let (hit, since) = pier.splash;
         if let Some(mut node) = scene.node_mut_by_id(props.rain) {
-            node.set_visible(film && rain > 0.01);
+            node.set_visible(film && (rain > 0.01 || since < SPRAYS));
         }
         if rain > 0.01
             && let Some(mesh) = scene.instanced_mesh_mut(props.rain)
         {
             mesh.update_matrices(|index, matrix| *matrix = drop(index, t, rain));
+        } else if since < SPRAYS
+            && let Some(mesh) = scene.instanced_mesh_mut(props.rain)
+        {
+            mesh.update_matrices(|index, matrix| *matrix = spray(index, hit, since));
         }
         if let Some(mut node) = scene.node_mut_by_id(props.drum) {
             node.set_rotation(Quat::from_rotation_x(-pier.wind.angle));
         }
-        if let Some(mut node) = scene.node_mut_by_id(props.sheet) {
-            node.set_rotation(Quat::from_rotation_x(pier.thunder.sway()));
+        for part in props.sheet {
+            if let Some(mut node) = scene.node_mut_by_id(part) {
+                node.set_rotation(Quat::from_rotation_x(pier.thunder.sway()));
+            }
         }
         for (node, home, draught) in &props.floats {
             let at = if film {
@@ -276,7 +303,7 @@ impl Cast {
                 key.intensity = 380.0;
                 key.outer_angle = 0.74;
                 key.inner_angle = 0.40;
-                rim.intensity = 170.0;
+                rim.intensity = 170.0 + 500.0 * flash;
                 let near = match pier.sky {
                     Sky::Struck(..) => 0.12,
                     // The seam is all it looks at once the moon is off its wire.
@@ -285,8 +312,8 @@ impl Cast {
                 };
                 beam.intensity = 190.0 * bright * near;
                 beam.direction = (pier.aim - LAMP).normalize_or(Vec3::NEG_Z);
-                canvas.intensity = 60.0 + 140.0 * flash;
-                house.intensity = 105.0;
+                canvas.intensity = 60.0 + 420.0 * flash;
+                house.intensity = 105.0 + 240.0 * flash;
             } else {
                 key.position = v(9.4, 16.5, -6.2);
                 key.direction = (v(-1.6, -1.0, -0.4) - key.position).normalize_or(Vec3::NEG_Y);
@@ -346,7 +373,7 @@ fn moonlight(pier: &Pier) -> (Vec3, f32) {
 fn v4(pier: &Pier, film: bool) -> [f32; 4] {
     let on = f32::from(u8::from(film));
     [
-        0.42 + 1.1 * pier.thunder.glow(),
+        0.42 + 2.2 * pier.thunder.glow(),
         1.0,
         0.55 + 0.25 * pier.light(),
         on,

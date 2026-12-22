@@ -89,7 +89,8 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     let fallen = waves::wrecks(&mut set);
     let heavens = sky::build(&mut set, ctx, &stuff)?;
     let bulb = behind::build(&mut set, ctx, &stuff)?;
-    let things = props::build(&mut set, &stuff);
+    let steel = ctx.material(set.scene, "thunder", 1.0)?.with_metallic(0.45);
+    let things = props::build(&mut set, &stuff, steel.with_rim(0.0));
     let glass = rig::build(&mut set);
     let mut loose = std::mem::take(&mut set.loose);
     loose.extend(heavens.loose());

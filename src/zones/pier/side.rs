@@ -69,6 +69,9 @@ pub struct Thunder {
     pub since: Option<f32>,
     /// Times it was shaken.
     pub times: u8,
+    /// How far the storm cloud has come down on its wires, `0.0..=1.0`, and how fast it falls.
+    pub low: f32,
+    falls: f32,
 }
 
 /// Seconds a thunderstorm lasts.
@@ -82,13 +85,32 @@ impl Thunder {
             self.since = Some(0.0);
             self.times = self.times.saturating_add(1);
         }
+        // Somebody up there lets the cloud go, and hauls it up again hand over hand.
+        let storm = self.since.is_some_and(|t| t > 0.1 && t < STORM - 3.0);
+        if storm {
+            self.falls += 5.5 * dt;
+            self.low += self.falls * dt;
+            if self.low >= 1.0 {
+                self.low = 1.0;
+                self.falls *= -0.32;
+            }
+        } else {
+            self.falls = 0.0;
+            let hand = 0.5 + 0.5 * (self.low * 40.0).sin();
+            self.low = (self.low - 0.55 * (0.25 + hand) * dt).max(0.0);
+        }
     }
 
     /// How brightly the clouds glow.
     pub fn glow(&self) -> f32 {
         self.since.map_or(0.0, |t| {
             let flash = |at: f32, k: f32| k * (-(t - at).max(0.0) * 3.4).exp() * step(at, t);
-            (flash(0.12, 1.0) + flash(0.55, 0.7) + flash(1.9, 0.5)).min(1.0)
+            (flash(0.10, 0.8)
+                + flash(0.34, 1.0)
+                + flash(1.5, 0.7)
+                + flash(2.35, 1.0)
+                + flash(3.9, 0.6))
+            .min(1.0)
         })
     }
 
@@ -162,7 +184,7 @@ impl Fish {
                 let (to, yaw) = round(index, 0.0, 0.0, level);
                 let k = (t / DIVE).clamp(0.0, 1.0);
                 // In a bow over the first wave, and head first into the water.
-                let bow = Vec3::Y * (1.5 * k * (1.0 - k));
+                let bow = Vec3::Y * (3.4 * k * (1.0 - k));
                 Some((from.lerp(to, k) + bow, yaw))
             }
         }
@@ -238,12 +260,15 @@ mod tests {
         thunder.step(0.1, true);
         thunder.step(0.15, false);
         assert!(thunder.glow() > 0.5);
-        for _ in 0..60 * 10 {
+        let mut low = 0.0_f32;
+        for _ in 0..60 * 14 {
             thunder.step(1.0 / 60.0, false);
+            low = low.max(thunder.low);
         }
+        assert_eq!(low, 1.0, "the cloud came down");
         assert_eq!(
-            (thunder.glow(), thunder.rain(), thunder.bolt()),
-            (0.0, 0.0, 0.0)
+            (thunder.glow(), thunder.rain(), thunder.bolt(), thunder.low),
+            (0.0, 0.0, 0.0, 0.0)
         );
     }
 

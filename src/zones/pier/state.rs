@@ -134,6 +134,8 @@ pub struct Pier {
     pub reel: Reel,
     pub thunder: Thunder,
     pub fish: [Fish; 3],
+    /// Where a fish went into the water last, and seconds since then.
+    pub splash: (Vec3, f32),
     pub guests: [Manner; 3],
     /// Whether the moon on the wire is a beach ball now.
     pub swapped: bool,
@@ -198,6 +200,7 @@ impl Default for Pier {
             reel: Reel::Lying,
             thunder: Thunder::default(),
             fish: [Fish::Flat; 3],
+            splash: (POT, 60.0),
             guests: GUESTS.map(|(at, yaw)| Manner::new(at, yaw, Bearing::Standing)),
             swapped: false,
             moon: MOON,

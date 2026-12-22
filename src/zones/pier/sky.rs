@@ -94,6 +94,7 @@ pub struct Heavens {
     ball: Vec<NodeId>,
     clouds: [NodeId; 4],
     gulls: [NodeId; 5],
+    storm: [NodeId; 2],
     bolt: NodeId,
     beam: NodeId,
     lamp: NodeId,
@@ -289,6 +290,23 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         set.loose.push(node);
         node
     };
+    // The storm: a cloud the colour of slate, twice as big as the others.
+    let storm = {
+        let mut parts = Parts::new();
+        cloud(&mut parts, 2.1, true);
+        // Its edge, where the moon catches it, is a second one a little larger behind it.
+        for x in [-1.1_f32, 1.0] {
+            parts.rod(v(x, 0.3, 0.0), v(x, 3.4, 0.0), 0.007, 5);
+        }
+        let ply = set.skins.canvas.with_double_sided(true);
+        let at = Pose3::new(STORM, Quat::IDENTITY);
+        let node = parts.spawn(set.scene, ply.with_color_hex(0x24272d), "film-cloud", at);
+        let mut edge = Parts::new();
+        cloud(&mut edge, 2.25, true);
+        let rim = edge.spawn(set.scene, ply.with_color_hex(0xd4d8dc), "film-cloud", at);
+        set.loose.extend([node, rim]);
+        [node, rim]
+    };
     let (beam, lamp) = light(set.scene);
     Ok(Heavens {
         canvas,
@@ -298,14 +316,16 @@ pub fn build(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>, stuff: &Stuff) -> BuildR
         ball,
         clouds,
         gulls,
+        storm,
         bolt,
         beam,
         lamp,
     })
 }
 
-/// Where the bolt hangs when it is down.
-const BOLT: Vec3 = Vec3::new(-4.3, 6.4, -12.5);
+/// Where the storm cloud and the bolt hang when they are down.
+const STORM: Vec3 = Vec3::new(-3.7, 5.75, -9.7);
+const BOLT: Vec3 = Vec3::new(-3.9, 5.75, -9.78);
 
 /// A cloud sawn out of ply: a flat foot and four humps.
 pub fn cloud(parts: &mut Parts, size: f32, flip: bool) {
@@ -494,13 +514,23 @@ impl Heavens {
                 );
             put(gull, film, at, turn, Vec3::ONE);
         }
+        let low = pier.thunder.low;
+        for (part, back) in self.storm.into_iter().zip([0.0, 0.05]) {
+            put(
+                part,
+                film && low > 0.0,
+                STORM + v(0.0, 3.3 * (1.0 - low) - 0.6 * back, -back),
+                Quat::from_rotation_z(0.05 * (t * 2.1).sin() + 0.2 * blow),
+                Vec3::ONE,
+            );
+        }
         let down = pier.thunder.bolt();
         put(
             self.bolt,
             film && down > 0.0,
             BOLT + Vec3::Y * (3.4 * (1.0 - down)),
             Quat::IDENTITY,
-            Vec3::ONE,
+            Vec3::splat(1.45),
         );
 
         let to = pier.aim - LAMP;
@@ -531,7 +561,7 @@ impl Heavens {
         let moon = if film { 0.85 - 0.72 * paper } else { 0.0 };
         self.shine(scene, self.moon, moon);
         self.seam.draw(scene, pier, film);
-        let glow = 0.16 + 1.1 * pier.thunder.glow();
+        let glow = 0.16 + 1.5 * pier.thunder.glow();
         for node in self.canvas.iter().chain(&self.seam.faces()) {
             self.shine(scene, *node, glow);
         }

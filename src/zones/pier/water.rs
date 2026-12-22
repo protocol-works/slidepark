@@ -74,5 +74,5 @@ pub fn draw(
     shader.uniforms[9] = [lights[0], lights[1], lights[2], 0.0];
     let (raft, afloat) = pier.raft(1);
     shader.uniforms[10] = [from.x, from.z, raft.x, raft.z];
-    shader.uniforms[11] = [afloat, 0.0, 0.0, 0.0];
+    shader.uniforms[11] = [afloat, pier.splash.1, pier.splash.0.x, pier.splash.0.z];
 }

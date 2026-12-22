@@ -1,12 +1,15 @@
 //! The painted sea: breakers of plywood on rollers, row behind row, and the black drapes of the
 //! studio, whose folds run out into them.
 
+use std::sync::Arc;
+
 use relic::prelude::*;
 
 use super::plan::{CLOTH, DRAPE, EDGE, FLOOR, HALL, PIECE, REST, ROWS, ease};
 use super::shell::{Set, Skins};
 use super::state::Pier;
 use crate::interact::kit::Parts;
+use crate::interact::things::unshadowed;
 use crate::zone::Collider;
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -163,6 +166,24 @@ fn drape(side: f32, z: f32, k: f32) -> Vec3 {
     v(side * (HALL - out - folds * (1.0 - h) * 0.6), y, z)
 }
 
+/// The foot of it as it lies today: torn off all along its upper edge, frayed at its near end, and in
+/// smaller folds.
+fn fallen(side: f32, z: f32, k: f32) -> Vec3 {
+    let h = (k - HANG) / (1.0 - HANG);
+    let mut p = drape(side, z, k);
+    let rag = 0.5 + 0.5 * (z * 2.3).sin() * (z * 5.9 + 1.7).cos();
+    // What tore away hangs over what is left, a different length everywhere.
+    p.y -= (0.10 + 0.34 * rag) * (1.0 - ease(0.0, 0.22, h));
+    let crease = 0.030 * (z * 23.0 + h * 9.0).sin() + 0.022 * (z * 9.7 - h * 14.0).sin();
+    p.y += crease * ease(0.02, 0.2, h) * (1.0 - ease(0.8, 1.0, h));
+    // Towards the end it thins out and lies flat, in tongues.
+    let end = ease(1.0, 0.0, 11.7 - z);
+    let tongue = 0.7 * (0.5 + 0.5 * (h * 11.0).sin()) * end;
+    p.z -= tongue;
+    p.y += (FLOOR + 0.03 + 0.05 * rag - p.y) * end * 0.8;
+    p
+}
+
 /// Hangs the drapes.
 pub fn drapes(set: &mut Set<'_>) {
     let cloth = set
@@ -171,12 +192,20 @@ pub fn drapes(set: &mut Set<'_>) {
         .with_color_hex(0x23252b)
         .with_roughness(0.78)
         .with_double_sided(true);
+    // Eighty-nine years of dust and sun.
+    let dusty = (set.skins.canvas)
+        .with_color_hex(0x8b857b)
+        .with_normal_scale(0.8)
+        .with_double_sided(true);
     for side in [-1.0_f32, 1.0] {
         for (a, b) in [(-13.7_f32, -1.0_f32), (-1.0, 11.7)] {
             // What lies on the floor is still there today; what hung over it has come down.
-            for (name, from, to, rows) in
-                [("film-drape", 0.0, HANG, 7), ("drape-foot", HANG, 1.0, 14)]
-            {
+            for (name, from, to, rows) in [
+                ("film-drape", 0.0, HANG, 7),
+                ("film-drape-foot", HANG, 1.0, 14),
+                ("today-drape-foot", HANG, 1.0, 14),
+            ] {
+                let today = name == "today-drape-foot";
                 let mut sheet = Parts::new();
                 sheet.sheet(150, rows, |u, k| {
                     // Facing into the hall on either side.
@@ -186,12 +215,19 @@ pub fn drapes(set: &mut Set<'_>) {
                         b + (a - b) * u
                     };
                     let k = from + (to - from) * k;
-                    (drape(side, z, k), [z, k * 9.0])
+                    let at = if today {
+                        fallen(side, z, k)
+                    } else {
+                        drape(side, z, k)
+                    };
+                    (at, [z, k * 9.0])
                 });
-                let node = set.trim(sheet, cloth, name);
-                if let Some(mesh) = set.scene.mesh_mut(node) {
-                    mesh.cast_shadow = false;
-                }
+                let node = if today {
+                    set.put(sheet, dusty, name)
+                } else {
+                    set.trim(sheet, cloth, name)
+                };
+                unshadowed(set.scene, node);
             }
         }
         let mut rail = Parts::new();
@@ -211,7 +247,7 @@ pub fn drapes(set: &mut Set<'_>) {
         ] {
             set.colliders.push(Collider::aabb(
                 v(side * from, FLOOR, CLOTH),
-                v(side * to, top, EDGE),
+                v(side * to, top, 10.95),
             ));
         }
     }
@@ -236,14 +272,31 @@ const LIES: [(f32, f32, f32, f32, f32); FALLEN] = [
     (6.9, 1.7, -0.7, 0.08, 0.0),
 ];
 
-/// Higher than anybody gets with a jump and a step.
-pub const CLIMBS: f32 = 1.3;
+/// What is solid about one piece: its face, its ribs and what is between them, and its sledge.
+fn hull() -> MeshData {
+    let mut parts = Parts::new();
+    let deep = |s: f32| 0.42 * (1.0 - s) + 0.06;
+    let behind = |u: f32, s: f32| point(u, s) - Vec3::Z * deep(s);
+    parts.sheet(12, 6, |u, s| (point(u, s), [u, s]));
+    parts.sheet(12, 6, |u, s| (behind(1.0 - u, s), [u, s]));
+    parts.sheet(12, 1, |u, k| {
+        (point(u, 1.0) - Vec3::Z * (deep(1.0) * k), [u, k])
+    });
+    parts.sheet(1, 6, |k, s| {
+        (point(1.0, s) - Vec3::Z * (deep(s) * k), [k, s])
+    });
+    parts.sheet(1, 6, |k, s| {
+        (point(0.0, s) - Vec3::Z * (deep(s) * (1.0 - k)), [k, s])
+    });
+    parts.cuboid(v(PIECE, 0.14, 1.25), v(0.0, 0.07, 0.0), Quat::IDENTITY);
+    parts.mesh()
+}
 
 /// What is left of the waves today: a few on their faces, a few still up, none of them in a row.
 /// Returns what is solid about them.
 pub fn wrecks(set: &mut Set<'_>) -> Vec<Collider> {
     let mut solid = Vec::new();
-    let (mesh, bones) = (face(), back());
+    let (mesh, bones, hull) = (face(), back(), Arc::new(hull()));
     let mut painted = Parts::new();
     let mut bare = Parts::new();
     for (x, z, yaw, lean, y) in LIES {
@@ -251,26 +304,12 @@ pub fn wrecks(set: &mut Set<'_>) -> Vec<Collider> {
         let at = Mat4::from_rotation_translation(turn, v(x, FLOOR + y, z));
         painted.add(&mesh, at);
         bare.add(&bones, at);
-        // The box round it as it leans. What still stands is too high to get onto.
-        let leans = Quat::from_rotation_x(lean);
-        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        for vertex in mesh.vertices.iter().chain(&bones.vertices) {
-            let p = leans * Vec3::from(vertex.pos) + Vec3::Y * y;
-            (low, high) = (low.min(p), high.max(p));
-        }
-        low.y = 0.0;
-        high.y = if y == 0.0 {
-            high.y.max(CLIMBS)
-        } else {
-            // One on its back is a low heap: only its sledge sticks up out of it.
-            high.y.min(0.45)
-        };
-        let middle = Quat::from_rotation_y(yaw) * ((low + high) * 0.5);
-        solid.push(Collider::cuboid_yaw(
-            v(x, FLOOR, z) + middle,
-            high - low,
-            yaw,
-        ));
+        solid.push(Collider::Mesh {
+            mesh: hull.clone(),
+            position: v(x, FLOOR + y, z),
+            rotation: turn,
+            scale: Vec3::ONE,
+        });
     }
     let faded = set
         .skins

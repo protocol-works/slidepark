@@ -126,10 +126,11 @@ fn shell(set: &mut Set<'_>) {
     set.solid(&mut room, v(b, low, BACK - thick), v(x1, low + high, BACK));
     set.solid(&mut room, v(a, u, BACK - thick), v(b, low + high, BACK));
     set.solid(&mut room, v(a, low, BACK - thick), v(b, d, BACK));
-    set.put(room, skins.boards.with_color_hex(0xa9998a), "behind");
+    let boards = skins.boards.with_normal_scale(0.25);
+    set.put(room, boards.with_color_hex(0xa9998a), "behind");
     let mut floor = Parts::new();
     set.solid(&mut floor, v(x0, low - 0.3, BACK), v(x1, low, z0));
-    set.put(floor, skins.boards.with_color_hex(0x83705c), "behind-floor");
+    set.put(floor, boards.with_color_hex(0x83705c), "behind-floor");
     // And over the gap to the bridge.
     let near = BRIDGE.z - BRIDGE_SIZE.z * 0.5;
     let mut sill = Parts::new();
