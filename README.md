@@ -7,7 +7,8 @@ unlocks the next ride, and the scene changes as you ride from one building to th
 cut and no fade.
 
 Go round once and the tram brings you back to where you began. The first slide is the wrong colour
-now, and somebody has left a pair of goggles on the desk.
+now, and somebody has left a pair of goggles on the desk. Go round again, look up when the sea has
+gone, and there is a third way through: a summer that was only ever filmed, in black and white.
 
 It is a demo for the [Relic](https://github.com/protocol-works/relic) 3D engine: a Relic scene
 with a HUD written in [Rune](https://github.com/anomalyco/rune) over it, baked light, generated
@@ -131,6 +132,15 @@ cargo run --release -- --shots out/shots               # every scene's named sho
 cargo run --release -- --seams out/seams               # the frames around every change of scene
 cargo run --release -- --hud-tour out/tour             # one image per HUD element
 ```
+
+`--by-word DIR` plays from lines on standard input, such as `walk 2; look 30 0; e`, and answers each
+with a picture in DIR.
+
+## Starting later
+
+`--lap-two` starts on the second lap, `--pick 1` to `--pick 5` at one of its picks, the last of which
+is its end in the greenhouse. `--reels 0..3` starts on the third lap, in the picture house, with so
+many reels brought back. The whole park is loaded and goes on from there.
 
 `--pace` plays the same route, drawing it as the window does, and prints how long the frames of each
 scene take.

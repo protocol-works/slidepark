@@ -134,7 +134,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
   turns over with a waiter on its ceiling, the park's hillside becoming a toy, and the beam of the
   projector back through a full house, with the reel just found playing in it. On the last of them the
-  film jams and burns, and the way on is through the hole. In 1936 there are people at work behind it.
+  film jams and burns, and the way on is through the hole. In 1936 there are people at work behind it,
+  and a house that gets up for the rider and raises its hats; today only the hats are left. A suitcase
+  with the labels of hotels that never were rides along, and the keys of all the rooms swing at the
+  end of the corridor.
 - Where something of today lies that is of use in 1936, its colour shows through there: a warm patch on
   the grey floor that breathes, and the thing itself for a moment every few seconds, like frames of
   another film spliced in. Looked at, it says what lies there. The beach ball of
