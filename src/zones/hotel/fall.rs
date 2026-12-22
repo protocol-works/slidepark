@@ -1,5 +1,6 @@
 //! The fall through the building: one way in through the front, and out of it four, by how the three
-//! doors stand. Every path is a line of knots with the speed things have there; between them they
+//! doors stand. A piano never takes the last of them in one go: it stops on the bandstand, and only
+//! from there, once the stage opens under it, does it go on to the safe. Every path is a line of knots with the speed things have there; between them they
 //! speed up and slow down as hard as a fall does, and round the corners the next room's down takes
 //! over. Nothing here is simulated, so it is the same fall every time.
 
@@ -16,7 +17,7 @@ pub enum End {
     Cloud,
     /// Door 3 is shut: it is the bandstand.
     Band,
-    /// On the safe.
+    /// On the safe. For a piano that is the way from the bandstand.
     Safe,
 }
 
@@ -44,6 +45,11 @@ pub enum Hit {
     Soft,
     Knock,
     Crash,
+    /// A rope takes it, and a rope tears.
+    Caught,
+    Torn,
+    /// The one everything was for.
+    Smash,
 }
 
 /// A point of a path.
@@ -222,8 +228,8 @@ const BAND: [Knot; 5] = [
     by(v(0.01, 5.155, DEEP), v(0.0, 0.0, 0.0), v(1080.6, 0.0, 0.0)),
     by(v(0.0, 5.14, DEEP), v(0.0, 0.0, 0.0), v(1080.0, 0.0, 0.0)),
 ];
-/// Through door 3, and that is that.
-const SAFE: [Knot; 7] = [
+/// Through door 3: the way of small things.
+const DOWN: [Knot; 4] = [
     by(
         v(0.1, 4.3, DEEP - 0.1),
         v(-0.9, -6.2, -0.5),
@@ -232,16 +238,79 @@ const SAFE: [Knot; 7] = [
     hit(
         v(0.02, 2.95, -6.2),
         v(-0.3, -7.7, -1.1),
-        v(0.25, 2.7, -0.7),
+        v(0.25, 2.7, 0.3),
         v(1090.0, 0.0, 9.0),
         v(0.0, -1.0, 0.0),
         Hit::Crash,
     ),
     by(
-        v(0.1, 3.34, -6.55),
-        v(0.25, 0.0, -0.95),
+        v(0.0, 3.34, -6.1),
+        v(-0.25, 0.0, 0.35),
         v(1066.0, 6.0, -9.0),
     ),
+    hit(
+        v(-0.1, 2.95, -5.95),
+        v(-0.3, -2.8, 0.3),
+        v(0.0, 0.0, 0.0),
+        v(1080.0, 9.0, 2.0),
+        v(0.0, -1.0, 0.0),
+        Hit::Knock,
+    ),
+];
+/// The last way of the piano. The stage opens under it; the safe holds, and the springs under the
+/// safe throw it back up through the hole. There a rope has it, and it swings out over the well, as
+/// far as the rail of the gallery and back; and over the hole the rope tears.
+const LAST: [Knot; 17] = [
+    by(v(0.0, 5.14, DEEP), v(0.0, 0.0, 0.0), v(1080.0, 0.0, 0.0)),
+    by(v(0.0, 5.03, DEEP), v(0.0, -0.6, 0.0), v(1081.0, 0.0, -2.0)),
+    by(
+        v(0.01, 4.1, DEEP - 0.2),
+        v(0.0, -4.6, -0.5),
+        v(1077.0, 0.0, 5.0),
+    ),
+    hit(
+        v(0.02, 2.95, -6.25),
+        v(0.0, -6.6, -0.6),
+        v(-0.05, 7.6, 1.3),
+        v(1085.0, 0.0, 8.0),
+        v(0.0, -1.0, 0.0),
+        Hit::Crash,
+    ),
+    by(v(-0.02, 4.7, -5.95), v(0.0, 5.0, 1.3), v(1091.0, 8.0, 20.0)),
+    by(v(0.0, 6.3, -5.1), v(0.1, 0.4, 1.6), v(1081.0, 20.0, 34.0)),
+    hit(
+        v(0.05, 6.1, -4.2),
+        v(0.1, -1.6, 1.5),
+        v(0.15, -0.6, 1.9),
+        v(1073.0, 12.0, 24.0),
+        v(0.0, 0.0, 0.0),
+        Hit::Caught,
+    ),
+    by(v(0.3, 5.42, -0.9), v(0.12, 0.0, 3.8), v(1079.0, -6.0, 0.0)),
+    by(v(0.5, 6.02, NEAR), v(0.0, 0.0, 0.0), v(1083.0, 12.0, -26.0)),
+    by(
+        v(0.3, 5.42, -0.9),
+        v(-0.12, 0.0, -3.8),
+        v(1077.0, 30.0, 0.0),
+    ),
+    hit(
+        v(0.06, 6.02, -3.95),
+        v(-0.1, 0.9, -2.0),
+        v(-0.1, 0.5, -2.0),
+        v(1084.0, 18.0, 22.0),
+        v(0.0, 0.0, 0.0),
+        Hit::Torn,
+    ),
+    by(v(0.03, 5.2, -5.0), v(0.0, -4.0, -1.9), v(1074.0, 10.0, 9.0)),
+    hit(
+        v(0.02, 2.95, -6.25),
+        v(0.0, -8.4, -1.9),
+        v(0.15, 2.4, -1.0),
+        v(1090.0, 0.0, 10.0),
+        v(0.0, -1.0, 0.0),
+        Hit::Smash,
+    ),
+    by(v(0.1, 3.3, -6.6), v(0.2, 0.0, -0.9), v(1066.0, 6.0, -9.0)),
     hit(
         v(0.18, 2.95, -6.88),
         v(0.2, -2.8, -0.5),
@@ -259,8 +328,10 @@ const SAFE: [Knot; 7] = [
         v(0.0, -1.0, 0.0),
         Hit::Knock,
     ),
-    by(v(0.2, 2.945, -6.94), v(0.0, 0.0, 0.0), v(1083.0, 11.0, 1.5)),
 ];
+/// How near to the gallery that swing comes: the piano's keys are then a good metre from the rail,
+/// and its middle not quite three from whoever stands there.
+pub const NEAR: f32 = 2.15;
 
 /// How big half a piano is towards what it lies on, by which the knots are set.
 const HALF_PIANO: f32 = 0.5;
@@ -294,15 +365,27 @@ pub struct Path {
 }
 
 impl Path {
-    /// The path that ends at `end`.
+    /// The way of the piano to `end`.
     pub fn new(end: End) -> Self {
+        match end {
+            End::Safe => Self::through(LAST.to_vec()),
+            _ => Self::small(end),
+        }
+    }
+
+    /// The way of anything small to `end`: always from the edge of the gallery.
+    pub fn small(end: End) -> Self {
         let mut knots = START.to_vec();
         match end {
             End::Bed => knots.extend(BED),
             End::Cloud => knots.extend(THROUGH.iter().chain(&CLOUD)),
             End::Band => knots.extend(THROUGH.iter().chain(&ROUND).chain(&BAND)),
-            End::Safe => knots.extend(THROUGH.iter().chain(&ROUND).chain(&SAFE)),
+            End::Safe => knots.extend(THROUGH.iter().chain(&ROUND).chain(&DOWN)),
         }
+        Self::through(knots)
+    }
+
+    fn through(knots: Vec<Knot>) -> Self {
         let mut times = vec![0.0];
         let mut now = 0.0;
         for pair in knots.windows(2) {
@@ -341,6 +424,12 @@ impl Path {
     /// How long it takes.
     pub fn seconds(&self) -> f32 {
         self.times.last().copied().unwrap_or_default()
+    }
+
+    /// When `hit` happens on it, if it does.
+    pub fn when(&self, hit: Hit) -> Option<f32> {
+        let at = self.knots.iter().position(|knot| knot.hit == hit)?;
+        self.times.get(at).copied()
     }
 
     /// Where it is `t` seconds after it was let go.
@@ -414,7 +503,7 @@ pub fn caught(end: End) -> Vec3 {
     match end {
         End::Bed => Cell::Bed.at(-0.25, 1.35, 1.45),
         End::Cloud => Vec3::new(4.35, 13.05, -5.6),
-        End::Band => Cell::Band.at(-1.18, 1.62, 1.1),
+        End::Band => Cell::Band.at(0.35, 1.7, 0.85),
         End::Safe => Vec3::new(-1.52, 1.75, -5.35),
     }
 }

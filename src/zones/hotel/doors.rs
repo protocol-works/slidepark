@@ -246,7 +246,7 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff) -> Doors {
         let mut lever = Parts::new();
         lever
             .cone(Vec3::ZERO, Vec3::Y * 0.36, 0.013, 0.010, 12)
-            .knob(Vec3::new(0.034, 0.04, 0.034), Vec3::Y * 0.38, flat)
+            .egg(Vec3::new(0.034, 0.04, 0.034), Vec3::Y * 0.38, flat)
             .rod(Vec3::X * -0.035, Vec3::X * 0.035, 0.022, 14);
         lever.spawn(
             scene,
@@ -413,9 +413,11 @@ impl Doors {
                 }
             }
         }
-        for (lever, open) in self.levers.iter().zip(hotel.doors) {
+        for (index, lever) in self.levers.iter().enumerate() {
             if let Some(mut node) = scene.node_mut_by_id(*lever) {
-                node.set_rotation(Quat::from_rotation_x(0.55 - 1.1 * smooth(open)));
+                // Up is open, down towards whoever pulls it is shut.
+                let over = smooth(hotel.lever(index));
+                node.set_rotation(Quat::from_rotation_x(0.62 - 0.6 * over));
             }
         }
     }

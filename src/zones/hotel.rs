@@ -21,6 +21,7 @@ mod piano;
 mod plan;
 mod play;
 mod rooms;
+mod rope;
 mod safe;
 mod scenes;
 mod shell;
@@ -103,6 +104,7 @@ struct Show {
     doors: doors::Doors,
     gear: fittings::Gear,
     figures: figures::Figures,
+    rope: NodeId,
     keys: NodeId,
     clouds: [NodeId; burst::CLOUDS],
 }
@@ -121,6 +123,7 @@ impl Show {
         self.doors.draw(scene, hotel);
         self.gear.draw(scene, hotel);
         self.figures.draw(scene, &hotel.guests);
+        rope::draw(scene, self.rope, hotel);
         hotel.burst.draw(scene, self.keys);
         let lamps = f32::from(u8::from(film));
         burst::draw_clouds(scene, &self.clouds, &hotel.burst, lamps);
@@ -169,6 +172,7 @@ fn furnish(
     }
     let (piano, grand) = piano::build(scene, stuff, signs);
     items.push(piano);
+    let rope = rope::build(scene, stuff.matt(0x8f7444));
     let vault = safe::vault(scene, stuff);
     let coat = palm::Coat {
         bark: skins.of(Skin::Bark).0,
@@ -229,6 +233,7 @@ fn furnish(
         doors,
         gear,
         figures,
+        rope,
         keys,
         clouds,
     };

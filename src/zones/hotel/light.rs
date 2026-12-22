@@ -18,7 +18,7 @@ const RIM: usize = 1;
 const LOBBY: usize = 2;
 
 /// Where the one on the piano hangs.
-const FOLLOW: Vec3 = Vec3::new(-0.6, 12.9, 5.4);
+pub const FOLLOW: Vec3 = Vec3::new(-0.6, 12.9, 5.4);
 
 /// Where the key light is, what it shines at, how strong it is and how wide its beam.
 struct Beam {

@@ -3,13 +3,15 @@
 use relic::prelude::*;
 
 use super::kit::hash;
-use super::plan::down_at;
+use super::plan::{EDGE, GALLERY, RAIL, down_at};
 use super::state::Bang;
 use crate::interact::kit::Parts;
 
 /// Keys in the air at once, and clouds of dust.
-const KEYS: usize = 42;
-pub const CLOUDS: usize = 4;
+const KEYS: usize = 96;
+pub const CLOUDS: usize = 5;
+/// The last of them is for the one that rolls over the floor of the lobby.
+const FLOOD: usize = CLOUDS - 1;
 /// Keys that come off at a crash.
 const SHED: f32 = 15.0;
 /// Seconds a cloud hangs about.
@@ -72,7 +74,13 @@ impl Burst {
             key.age += dt;
             // Every key falls the way things fall in the room it is in.
             key.speed += down_at(key.at) * (9.0 * dt);
-            let to = key.at + key.speed * dt;
+            let mut to = key.at + key.speed * dt;
+            let rail = EDGE - 0.1;
+            if key.at.z < rail && to.z >= rail && to.y < RAIL {
+                // Rattling against the balusters.
+                key.speed.z *= -0.35;
+                to.z = key.at.z;
+            }
             let floor = key.age > 0.25 && lands(key.at, to);
             if floor {
                 key.speed *= -0.28;
@@ -85,12 +93,12 @@ impl Burst {
     }
 
     fn start(&mut self, bang: Bang) {
-        let slot = bang.number as usize % CLOUDS;
+        let slot = bang.number as usize % FLOOD;
         self.clouds[slot] = Cloud {
             at: bang.at,
             into: bang.into,
             age: 0.0,
-            size: 0.35 + 1.0 * bang.strength,
+            size: 0.35 + bang.strength.min(1.4),
         };
         if !bang.keys {
             return;
@@ -102,14 +110,27 @@ impl Burst {
             let way = Vec3::new(h(1), h(2), h(3) + 0.35) * 2.0;
             // Off whatever was hit, and out to the front.
             let away = -bang.into;
+            // The last crash throws them as far as the gallery.
+            let far = (bang.strength - 1.0).max(0.0) * h(7).abs().sqrt();
+            let far = Vec3::new(1.6 * h(8), 4.6, 9.5) * far;
             self.keys[index] = Key {
                 at: bang.at + away * 0.5 + Vec3::new(h(4) * 1.2, h(5) * 0.3, 0.7),
-                speed: away * (2.6 + 2.0 * h(6)) + way * 1.7,
+                speed: away * (2.6 + 2.0 * h(6)) + way * 1.7 + far,
                 age: 0.0,
                 rests: false,
                 out: true,
             };
         }
+    }
+
+    /// Dust over the whole floor of the lobby, from what came down at `at`.
+    pub fn flood(&mut self, at: Vec3) {
+        self.clouds[FLOOD] = Cloud {
+            at: Vec3::new(at.x, 0.02, -3.4),
+            into: Vec3::NEG_Y,
+            age: 0.0,
+            size: 2.9,
+        };
     }
 
     /// Puts the keys where they are in `node`.
@@ -137,6 +158,9 @@ impl Burst {
 /// Whether something on its way from `from` to `to` meets a floor there.
 fn lands(from: Vec3, to: Vec3) -> bool {
     use super::plan::{Cell, FRONT};
+    if from.z > EDGE && from.y > GALLERY {
+        return to.y < GALLERY + 0.02;
+    }
     if to.z > FRONT || to.y > super::plan::FLOORS[3] {
         return to.y < 0.015;
     }
@@ -152,7 +176,7 @@ fn lands(from: Vec3, to: Vec3) -> bool {
 pub fn keys(scene: &mut Scene, ivory: StandardMaterial) -> NodeId {
     let mut key = Parts::new();
     key.block(
-        Vec3::new(0.028, 0.02, 0.15),
+        Vec3::new(0.03, 0.022, 0.165),
         0.003,
         Vec3::ZERO,
         Quat::IDENTITY,
@@ -168,7 +192,7 @@ pub fn keys(scene: &mut Scene, ivory: StandardMaterial) -> NodeId {
 
 /// One node of cards for every cloud.
 pub fn clouds(scene: &mut Scene) -> [NodeId; CLOUDS] {
-    [0_u32, 1, 2, 3].map(|n| {
+    [0_u32, 1, 2, 3, 4].map(|n| {
         let mut cards = Parts::new();
         for k in 0..5_u8 {
             let deep = f32::from(k) * 0.22 - 0.3;

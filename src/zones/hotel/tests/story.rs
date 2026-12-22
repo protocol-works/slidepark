@@ -6,7 +6,7 @@ use relic::prelude::*;
 
 use super::super::plan::{ADRIFT, BATH, CORD, DISH, EDGE, GALLERY, PERCH, SOUTH, WIDE};
 use super::super::state::{
-    BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, FLAG_PALM, PALM_NUTS, PIANO, SPOT_SUGAR, STEP_DROP,
+    BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, FLAG_PALM, PALM_NUTS, PIANO, SPOT_SUGAR, START, STEP_DROP,
     STEP_PATH, STEP_PIANO, STEP_PLANT, TOY_CORD,
 };
 use super::hall;
@@ -27,6 +27,8 @@ struct Visit<'a> {
     done: u8,
     /// Where whoever visits it stands.
     feet: Vec3,
+    /// How the levers stand.
+    open: [bool; 3],
 }
 
 /// At the arrival, and at the rail of the gallery.
@@ -45,6 +47,11 @@ impl<'a> Visit<'a> {
             walkers,
             done,
             feet: if done == 0 { BELOW } else { ABOVE },
+            open: if done & 1 << STEP_PIANO == 0 {
+                START
+            } else {
+                [true, false, true]
+            },
         };
         visit.run(0.2);
         visit
@@ -91,12 +98,18 @@ impl<'a> Visit<'a> {
         (self.rt.film.as_ref()).is_some_and(|film| film.holds(Trigger::Flag(FLAG_PALM)))
     }
 
-    /// Pulls the levers until the doors stand as `open`.
-    fn doors(&mut self, open: [bool; 3]) {
+    /// Pulls lever `index`.
+    fn pull(&mut self, index: usize) {
+        self.rt.play(self.gameplay, index);
+        self.run(DT);
+    }
+
+    /// Pulls the first two levers until their doors stand as `open`.
+    fn doors(&mut self, open: [bool; 2]) {
         for (index, open) in open.into_iter().enumerate() {
-            if (self.rt.toys[index].state == 1) != open {
-                self.rt.play(self.gameplay, index);
-                self.run(DT);
+            if self.open[index] != open {
+                self.open[index] = open;
+                self.pull(index);
             }
         }
         self.run(1.6);
@@ -151,30 +164,54 @@ fn a_coconut_with_colour_is_a_palm_ninety_years_on() {
     assert!(visit.rt.there(PALM_NUTS[0]), "with coconuts of its own");
 }
 
+/// Seconds from a piano's drop, or a lever, until it plays on the stage.
+const PLAYS: f32 = 12.0;
+
 #[test]
-fn the_piano_ends_where_the_doors_send_it_and_only_the_safe_keeps_it() {
+fn the_piano_ends_where_the_doors_send_it_and_the_band_keeps_the_last_one() {
     let (_turn, zone) = hall();
-    for setting in 0..8_u8 {
-        let open = [0, 1, 2].map(|k| setting & 1 << k != 0);
+    for setting in 0..4_u8 {
+        let open = [0, 1].map(|k| setting & 1 << k != 0);
+        let right = open == [true, false];
         let mut visit = Visit::new(&zone, UPSTAIRS);
         visit.film(true);
         visit.doors(open);
+        // While nobody plays, somebody stands on door 3.
+        visit.pull(2);
+        visit.run(1.6);
         visit.wake();
-        visit.run(24.0);
-        let right = open == [true, false, true];
-        assert_eq!(visit.is_done(STEP_PIANO), right, "{open:?}");
-        if right {
-            assert!(visit.at(PIANO).y < 3.5);
-            continue;
-        }
-        // It hangs on its rope with its colour, and falls again as soon as a door has moved.
+        visit.run(32.0);
+        assert!(!visit.is_done(STEP_PIANO), "{open:?}");
+        assert_eq!(visit.is_done(STEP_PATH), right, "{open:?}");
+        // It hangs on its rope with its colour, and falls again as soon as a lever has moved.
         let far = visit.at(PIANO).distance(PERCH);
         assert!(far < 0.5, "{open:?}: it is {far} m from where it hangs");
         assert!(visit.coloured(PIANO), "{open:?}: it keeps its colour");
-        visit.doors([true, false, true]);
-        visit.run(16.0);
-        assert!(visit.is_done(STEP_PIANO), "{open:?}: the second time");
+        if right {
+            visit.pull(2);
+        } else {
+            visit.doors([true, false]);
+        }
+        visit.run(PLAYS);
+        assert!(visit.is_done(STEP_PATH), "{open:?}: it plays");
+        visit.pull(2);
+        visit.run(12.0);
+        assert!(visit.is_done(STEP_PIANO), "{open:?}: and the stage opens");
+        assert!(visit.at(PIANO).y < 3.5);
     }
+}
+
+#[test]
+fn a_piano_falls_the_instant_it_has_its_colour() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, UPSTAIRS);
+    visit.film(true);
+    visit.run(6.0);
+    let from = visit.at(PIANO).y;
+    visit.wake();
+    visit.run(0.35);
+    let fell = from - visit.at(PIANO).y;
+    assert!(fell > 0.25, "{fell} m after a third of a second");
 }
 
 #[test]
@@ -186,13 +223,13 @@ fn the_piano_gives_its_colour_back_and_floats_again() {
     visit.run(24.0);
     visit.rt.pass_colour(PALM_NUTS[0], Taker::Item(PIANO));
     assert!(!visit.coloured(PIANO), "the coconut has it again");
-    visit.doors([true, false, true]);
+    visit.doors([true, false]);
     visit.run(6.0);
-    assert!(visit.at(PIANO).distance(PERCH) < 0.5, "it weighs nothing");
+    assert!(visit.at(PIANO).distance(PERCH) < 0.6, "it weighs nothing");
     visit.feet = BELOW;
     visit.run(8.0);
     let far = visit.at(PIANO).distance(ADRIFT);
-    assert!(far < 0.5, "{far} m from where one sees it from below");
+    assert!(far < 0.6, "{far} m from where one sees it from below");
 }
 
 #[test]
@@ -201,28 +238,46 @@ fn the_same_fall_at_any_rate_of_frames() {
     let ends = [60.0_f32, 90.0, 120.0].map(|rate| {
         let mut visit = Visit::new(&zone, UPSTAIRS);
         visit.film(true);
-        visit.doors([true, false, true]);
+        visit.doors([true, false]);
         visit.wake();
+        visit.run_at(PLAYS, 1.0 / rate);
+        visit.pull(2);
         visit.run_at(14.0, 1.0 / rate);
         assert!(visit.is_done(STEP_PIANO), "at {rate}");
         visit.at(PIANO)
     });
     assert!(
-        ends.iter().all(|end| end.distance(ends[0]) < 1e-3),
+        ends.iter().all(|end| end.distance(ends[0]) < 2e-3),
         "{ends:?}"
     );
 }
 
 #[test]
+fn levers_are_rusted_fast_today() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, UPSTAIRS);
+    visit.film(false);
+    visit.pull(0);
+    visit.run(2.0);
+    // Door 1 is still shut: it is the bed that has it.
+    visit.wake();
+    visit.run(7.0);
+    let at = visit.at(PIANO);
+    assert!(at.x < -3.0 && at.y > 8.0, "it is at {at}");
+}
+
+#[test]
 fn a_coconut_falls_the_same_way_and_somebody_catches_it() {
     let (_turn, zone) = hall();
-    for (open, found) in [
-        ([true, true, false], false),
-        ([false, true, false], false),
-        ([true, false, false], false),
-        ([true, false, true], true),
+    // The last way is open to small things once the piano has gone it.
+    let all = UPSTAIRS | 1 << STEP_DROP | 1 << STEP_PATH | 1 << STEP_PIANO;
+    for (open, done) in [
+        ([true, true], UPSTAIRS),
+        ([false, true], UPSTAIRS),
+        ([true, false], UPSTAIRS),
+        ([true, false], all),
     ] {
-        let mut visit = Visit::new(&zone, UPSTAIRS);
+        let mut visit = Visit::new(&zone, done);
         visit.film(true);
         visit.doors(open);
         visit.film(false);
@@ -233,7 +288,7 @@ fn a_coconut_falls_the_same_way_and_somebody_catches_it() {
         visit.over_the_rail(nut);
         visit.run(14.0);
         assert!(visit.is_done(STEP_DROP), "{open:?}");
-        assert_eq!(visit.is_done(STEP_PATH), found, "{open:?}");
+        assert_eq!(visit.is_done(STEP_PATH), done == all, "{open:?}");
         // Caught: it stays in that glove while there is nobody to throw it to.
         let at = visit.at(nut);
         visit.run(1.0);

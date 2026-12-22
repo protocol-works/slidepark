@@ -15,6 +15,8 @@ pub const SLEEPLESS: usize = 6;
 pub const HARPIST: usize = 9;
 /// The porter himself, whom nobody has seen yet.
 pub const PAGE: usize = 12;
+/// How high the stage is over its floor.
+pub const ON_STAGE: f32 = 0.195;
 /// How many there are.
 pub const MANY: usize = 13;
 
@@ -27,6 +29,7 @@ pub struct Guest {
     pub frame: Pose3,
     /// Where they stand in it.
     own: Vec3,
+    yaw: f32,
     /// How far they have gone down behind something.
     pub low: f32,
 }
@@ -40,8 +43,14 @@ impl Guest {
             manner: Manner::new(own, yaw, bearing),
             frame: Pose3::new(foot - up * own, up),
             own,
+            yaw,
             low: 0.0,
         }
+    }
+
+    /// Stands `by` metres from their own place, on their own floor, turned `yaw` further.
+    pub fn stand(&mut self, by: Vec3, yaw: f32) {
+        self.manner.stand_at(self.own + by, self.yaw + yaw);
     }
 
     /// Looks at `at` in the room.
@@ -134,7 +143,13 @@ pub fn guests() -> [Guest; MANY] {
         stand(Cell::Desk, 0.55, 2.2, PI),
         Guest::new(Vec3::new(-1.62, 0.0, -5.75), up, PI + 0.5, Bearing::Seated),
         sit(Cell::Study, -1.6, 1.0, PI - 0.5),
-        stand(Cell::Band, 1.62, 1.55, PI * 0.72),
+        // On the stage, which is a door, and nobody opens a door that somebody stands on.
+        Guest::new(
+            Cell::Band.at(0.0, ON_STAGE, 1.25),
+            up,
+            PI,
+            Bearing::Standing,
+        ),
         // In the bath, which comes up to the elbows.
         sit(Cell::Parlour, -0.36, 2.93, FRAC_PI_2 + PI),
         stand(Cell::Bed, -0.2, 2.88, PI),
