@@ -29,6 +29,9 @@ pub enum Step {
     WalkTo(Vec3),
     /// Like [`Step::WalkTo`], sprinting.
     SprintTo(Vec3),
+    /// Swim until the eyes are at this point, up and down as well, looking the way they go. It takes
+    /// water ([`crate::player::Footing::water`]).
+    SwimTo(Vec3),
     /// Write a screenshot named `<zone>-<name>`.
     Shot(&'static str),
     /// Press E.
@@ -99,6 +102,9 @@ pub struct ScriptTick {
 const TURN_RATE: f32 = 2.6;
 /// How close, in metres, counts as having reached a walk target.
 const ARRIVE_RADIUS: f32 = 0.3;
+/// The same for a swimmer, who drifts, and how far off the course they may look and still go on.
+const SWIM_RADIUS: f32 = 0.45;
+const COURSE: f32 = 0.45;
 /// How close is close enough to an item.
 const REACH_RADIUS: f32 = 1.05;
 
@@ -243,6 +249,27 @@ impl ScriptRunner {
                 if yaw_err.abs() < 0.01 && pitch_err.abs() < 0.01 {
                     self.advance();
                 } else if self.timer > 6.0 {
+                    self.stuck.push((self.index, step));
+                    self.advance();
+                }
+            }
+            Step::SwimTo(target) => {
+                let (yaw_err, pitch_err) = aim_error(player, target);
+                let to = player.stance.inverse() * (target - player.eye);
+                // Straight above or below it does not matter which way they are turned.
+                let yaw_err = if to.x.hypot(to.z) < 0.25 {
+                    0.0
+                } else {
+                    yaw_err
+                };
+                out.input.look_yaw = turn(yaw_err, dt);
+                out.input.look_pitch = turn(pitch_err, dt);
+                if yaw_err.abs().max(pitch_err.abs()) < COURSE {
+                    out.input.forward = 1.0;
+                }
+                if to.length() < SWIM_RADIUS {
+                    self.advance();
+                } else if self.timer > 30.0 {
                     self.stuck.push((self.index, step));
                     self.advance();
                 }
