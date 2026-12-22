@@ -106,6 +106,7 @@ pub fn loading_shots(site: &Path, out: &Path, start: Start, size: (u32, u32)) ->
         let failure = match stepper.state() {
             Park::Loading(loading) => loading.failure().map(str::to_owned),
             Park::Playing { .. } => break,
+            Park::Lost { .. } => Some("the graphics device was lost".to_owned()),
         };
         if let Some(why) = failure {
             save(&mut stepper, "failed")?;

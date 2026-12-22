@@ -89,10 +89,7 @@ pub(super) fn ground(x: f32, z: f32) -> f32 {
 
 /// Builds the surroundings.
 pub(super) fn build(gh: &mut Gh<'_, '_>, sun: Vec3) -> BuildResult<()> {
-    let panorama = gh
-        .ctx
-        .assets
-        .texture("greenhouse/sky.jpg", TexKind::Color)?;
+    let panorama = gh.ctx.assets.pixels("greenhouse/sky.jpg", TexKind::Color)?;
     gh.scene.set_environment(Some(
         EnvironmentConfig::new(sky(&panorama, sun))
             .with_intensity(0.35 / ENGINE_FILL)

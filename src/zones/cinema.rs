@@ -279,7 +279,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // the projector beam so the breaching teal slide, curtains, and stage catch patterned light.
     let atlas = ctx
         .assets
-        .texture("cinema/film_atlas.jpg", crate::assets::TexKind::Color)?;
+        .pixels("cinema/film_atlas.jpg", crate::assets::TexKind::Color)?;
     let (aw, ah) = (atlas.width() as usize, atlas.height() as usize);
     let (gw, gh) = ((aw / 4).max(1), (ah / 2).max(1));
     let src = atlas.rgba();
