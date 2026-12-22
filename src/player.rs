@@ -4,8 +4,15 @@
 //! [`Player::step`] is a pure function of the previous state, the input and `dt`: no clocks and
 //! no randomness, so a scripted input track always produces the same path.
 
+mod footing;
+#[cfg(test)]
+mod footing_tests;
+
 use relic::physics::{PhysicsShape, PhysicsWorld, RigidBody, SweepHit};
 use relic::prelude::*;
+
+use footing::Ground;
+pub use footing::{Footing, Medium, stance};
 
 use crate::input::Input;
 use crate::script::PlayerView;
@@ -39,24 +46,24 @@ const HALF_SEGMENT: f32 = HEIGHT * 0.5 - RADIUS;
 const VERTICAL_SKIN: f32 = 0.002;
 /// Critically damped spring frequency (rad/s) for vertical eye smoothing over steps.
 const EYE_SPRING_OMEGA: f32 = 18.0;
+/// Swimming speeds, metres per second, and how fast one gets there and comes to rest, per second.
+const SWIM_SPEED: f32 = 2.6;
+const DASH_SPEED: f32 = 4.4;
+const WATER_GRIP: f32 = 2.4;
+/// What a kick with the feet adds upwards.
+const KICK: f32 = 1.9;
 
 /// Sweeps the capsule's bottom hemisphere straight down without lateral slide deflection.
-fn drop_vertical(world: &PhysicsWorld, pos: Vec3, max_drop: f32) -> Option<(Vec3, SweepHit)> {
+fn drop_vertical(world: Ground<'_>, pos: Vec3, max_drop: f32) -> Option<(Vec3, SweepHit)> {
     let foot_sphere = pos - Vec3::Y * HALF_SEGMENT;
-    let hit = world.sweep_sphere(
-        foot_sphere,
-        RADIUS,
-        Vec3::NEG_Y,
-        max_drop + VERTICAL_SKIN,
-        None,
-    )?;
+    let hit = world.sweep(foot_sphere, RADIUS, Vec3::NEG_Y, max_drop + VERTICAL_SKIN)?;
     let drop = (hit.distance - VERTICAL_SKIN).max(0.0).min(max_drop);
     Some((Vec3::new(pos.x, pos.y - drop, pos.z), hit))
 }
 
 /// Whether `hit` from a vertical downward sweep is walkable ground: either its own contact normal
 /// is shallow enough, or it rests on the sharp top edge of a flat walkable tread.
-fn is_walkable_support(world: &PhysicsWorld, pos: Vec3, hit: SweepHit) -> bool {
+fn is_walkable_support(world: Ground<'_>, pos: Vec3, hit: SweepHit) -> bool {
     if hit.normal.y >= MAX_SLOPE_COS {
         return true;
     }
@@ -71,7 +78,7 @@ fn is_walkable_support(world: &PhysicsWorld, pos: Vec3, hit: SweepHit) -> bool {
     }
     let probe = hit.point + inward * 0.02 + Vec3::Y * 0.05;
     world
-        .sweep_sphere(probe, 0.015, Vec3::NEG_Y, 0.08, None)
+        .sweep(probe, 0.015, Vec3::NEG_Y, 0.08)
         .is_some_and(|tread| tread.normal.y >= MAX_SLOPE_COS)
 }
 
@@ -123,6 +130,8 @@ pub struct Player {
     eye_y_vel: f32,
     /// Distance walked on the ground, driving the head bob.
     stride: f32,
+    /// What the room holds the player by. [`Self::yaw`] and [`Self::pitch`] are in the frame it gives.
+    footing: Footing,
 }
 
 impl Player {
@@ -137,7 +146,31 @@ impl Player {
             eye_y_offset: 0.0,
             eye_y_vel: 0.0,
             stride: 0.0,
+            footing: Footing::default(),
         }
+    }
+
+    /// What the room holds the player by.
+    pub fn footing(&self) -> Footing {
+        self.footing
+    }
+
+    /// Holds the player by `footing` from now on, where they are.
+    pub fn stand(&mut self, footing: Footing) {
+        if self.footing != footing {
+            self.footing = footing;
+            self.grounded = false;
+        }
+    }
+
+    /// Up for the player, in the room.
+    pub fn up(&self) -> Vec3 {
+        self.footing.stance * Vec3::Y
+    }
+
+    /// Whether the player swims.
+    pub fn swims(&self) -> bool {
+        self.footing.medium == Medium::Water
     }
 
     fn center(feet: Vec3) -> Vec3 {
@@ -147,13 +180,14 @@ impl Player {
     /// Eye position, with vertical step smoothing and a slight head bob.
     pub fn eye(&self) -> Vec3 {
         let bob = (self.stride * 3.6).sin() * 0.018;
-        self.feet + Vec3::Y * (EYE_HEIGHT + self.eye_y_offset + bob)
+        self.feet + self.up() * (EYE_HEIGHT + self.eye_y_offset + bob)
     }
 
     /// Unit view direction.
     pub fn look_dir(&self) -> Vec3 {
         let flat = yaw_forward(self.yaw);
-        (flat * self.pitch.cos() + Vec3::Y * self.pitch.sin()).normalize_or(flat)
+        let own = (flat * self.pitch.cos() + Vec3::Y * self.pitch.sin()).normalize_or(flat);
+        self.footing.stance * own
     }
 
     /// The player as a script sees it.
@@ -175,6 +209,45 @@ impl Player {
         self.yaw = crate::script::wrap_angle(self.yaw + input.look_yaw);
         self.pitch = (self.pitch + input.look_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
 
+        let stance = self.footing.stance;
+        let ground = Ground { world, stance };
+        // From here to the end everything is in the player's own upright frame.
+        let own = stance.inverse();
+        (self.feet, self.velocity) = (own * self.feet, own * self.velocity);
+        match self.footing.medium {
+            Medium::Air { pull } => self.walk(dt, input, ground, GRAVITY * pull),
+            Medium::Water => self.swim(dt, input, ground),
+        }
+        (self.feet, self.velocity) = (stance * self.feet, stance * self.velocity);
+        self.settle_eye(dt);
+    }
+
+    /// One tick in water: one goes where one looks, and comes to rest.
+    fn swim(&mut self, dt: f32, input: &Input, ground: Ground<'_>) {
+        let flat = yaw_forward(self.yaw);
+        let ahead = flat * self.pitch.cos() + Vec3::Y * self.pitch.sin();
+        let right = Vec3::new(-flat.z, 0.0, flat.x);
+        let speed = if input.sprint { DASH_SPEED } else { SWIM_SPEED };
+        let wish = (ahead * input.forward + right * input.strafe).clamp_length_max(1.0) * speed;
+        let mut velocity = wish + (self.velocity - wish) * (-WATER_GRIP * dt).exp();
+        if input.jump {
+            velocity.y = (velocity.y + KICK).min(KICK + SWIM_SPEED);
+        }
+        let start = Self::center(self.feet);
+        // No slope is ground in water.
+        let moved = ground.slide(start, (RADIUS, HALF_SEGMENT), velocity * dt, 2.0);
+        let achieved = (moved.position - start) / dt;
+        self.velocity = if achieved.length() < velocity.length() {
+            achieved
+        } else {
+            velocity
+        };
+        self.feet = moved.position - Vec3::Y * (HALF_SEGMENT + RADIUS);
+        self.grounded = false;
+    }
+
+    /// One tick on foot, or in the air, with `gravity` metres per second squared.
+    fn walk(&mut self, dt: f32, input: &Input, world: Ground<'_>, gravity: f32) {
         // Horizontal velocity eases towards the wished velocity.
         let forward = yaw_forward(self.yaw);
         let right = Vec3::new(-forward.z, 0.0, forward.x);
@@ -202,10 +275,10 @@ impl Player {
                 jumped = true;
             }
         }
-        vy -= GRAVITY * dt;
+        vy -= gravity * dt;
 
         let slide = |from: Vec3, by: Vec3| {
-            world.move_character(from, RADIUS, HALF_SEGMENT, by, MAX_SLOPE_COS)
+            world.slide(from, (RADIUS, HALF_SEGMENT), by, MAX_SLOPE_COS)
         };
         let flat_distance = |a: Vec3, b: Vec3| Vec3::new(b.x - a.x, 0.0, b.z - a.z).length();
 
@@ -281,7 +354,10 @@ impl Player {
         if grounded {
             self.stride += Vec3::new(moved.x, 0.0, moved.z).length();
         }
+    }
 
+    /// Lets the eye come to rest at its height over the feet.
+    fn settle_eye(&mut self, dt: f32) {
         // Exact analytic critically damped spring toward 0.0: C¹ smooth, zero overshoot.
         let decay = (-EYE_SPRING_OMEGA * dt).exp();
         let c = self.eye_y_vel + EYE_SPRING_OMEGA * self.eye_y_offset;
