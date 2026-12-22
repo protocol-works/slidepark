@@ -3,7 +3,7 @@
 
 use relic::prelude::*;
 
-use crate::goggles::{Goggles, Viewer};
+use crate::goggles::{Goggles, View};
 use crate::hud_state::Phase;
 use crate::input::Input;
 use crate::interact::Deed;
@@ -40,8 +40,7 @@ impl Game {
             Stage::Link(_) => usize::MAX,
         };
         if !matches!(self.mode, Mode::Walk { .. }) {
-            if !self.route.summer() {
-                // The film runs on by itself.
+            if !self.mode.link().is_some_and(|link| self.route.runs_on(link)) {
                 self.goggles.lose_picture();
             }
             self.play.coast(dt, watching, &self.world);
@@ -67,7 +66,7 @@ impl Game {
             Looker {
                 at,
                 then: self.goggles.on(),
-                just_on: self.goggles == Goggles::On { since: 0.0 },
+                just_on: self.goggles == Goggles::put_on(View::Then),
                 calm: ending::calm(self.player.eye(), self.player.look_dir()),
             },
         );
@@ -89,11 +88,12 @@ impl Game {
             }
             Stage::Link(_) => false,
         };
-        let hud = self.play.hud_mut();
-        hud.viewer = match self.goggles.viewer() {
-            Viewer::Then if self.route.summer() => Viewer::Film,
-            viewer => viewer,
+        let turns_to = match stage {
+            Stage::Zone(zone) => self.goggles.next(self.route.views(zone)),
+            Stage::Link(_) => None,
         };
+        let hud = self.play.hud_mut();
+        (hud.viewer, hud.turns_to) = (self.goggles.viewer(), turns_to);
         (hud.chapter, hud.depth) = self.route.chapter();
         if let Stage::Zone(zone) = stage
             && hud.phase == Phase::Playing
@@ -111,9 +111,10 @@ impl Game {
 
     /// What the rooms have to know of the story and the goggles.
     fn signals(&self) -> Signals {
+        let shows = self.goggles.shows();
         Signals {
-            then: self.goggles.shows_then() && !self.route.summer(),
-            film: self.goggles.shows_then() && self.route.summer(),
+            then: shows == Some(View::Then),
+            film: shows == Some(View::Film),
             story: Story {
                 chapter: self.route.chapter().0,
                 reels: self.route.reels(),
@@ -165,7 +166,7 @@ impl Game {
             if let Some(why) = self.play.no_switching(zone, self.player.feet) {
                 self.play.hud_mut().push_toast(why);
             } else {
-                self.goggles.toggle();
+                self.goggles.toggle(self.route.views(zone));
             }
         }
         if !matches!(self.mode, Mode::Walk { .. }) {
@@ -232,12 +233,12 @@ impl Game {
                     }
                     Deed::Goggles => {
                         // They come on by themselves the first time.
-                        self.goggles = Goggles::On { since: 0.0 };
+                        self.goggles = Goggles::put_on(View::Then);
                         self.play.hud_mut().push_toast("They still work");
                     }
                     Deed::Lens => {
                         self.route.fit_lens();
-                        self.goggles = Goggles::On { since: 0.0 };
+                        self.goggles = Goggles::put_on(View::Film);
                         self.play.hud_mut().push_toast("It fits the goggles");
                     }
                 }

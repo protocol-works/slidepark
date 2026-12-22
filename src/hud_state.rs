@@ -4,7 +4,7 @@
 //! and updates it in place (`Game::hud()` hands out a reference); the HUD only reads it.
 //! The shape is stable: fields are added, never renamed.
 
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::zones::{CINEMA, GREENHOUSE, HOUSE};
 
 /// Number of stops on the park's map: the four buildings with a puzzle, which come first in the
@@ -139,6 +139,8 @@ pub struct HudState {
     pub puzzles: [PuzzleProgress; STOP_COUNT],
     /// The then-and-now goggles, as the player has them.
     pub viewer: Viewer,
+    /// What switching them leads to: `None` is the park as it is.
+    pub turns_to: Option<View>,
     /// There is something to look at that nothing on the screen may stand in front of: no way on,
     /// no strip of stops.
     pub quiet: bool,

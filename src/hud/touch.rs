@@ -11,13 +11,13 @@ use rune::{El, Shadow, TouchEvent, TouchPhase, Transition, Tx, col, el, text};
 
 use crate::app::shell::Host;
 use crate::app::touch::{STICK_RADIUS, TouchButton};
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::hud::Layout;
 use crate::hud::model::{HudLive, HudModel};
 use crate::hud::theme::{
     GLIDE, GLIDE_EXIT, MARGIN, body, brass, cream, enamel, ink, label, rule, sign,
 };
-use crate::hud_state::Phase;
+use crate::hud_state::{Chapter, Phase};
 
 /// Size of the pause button, in canvas units (drawn at least a finger wide).
 pub const PAUSE_SIZE: f32 = 52.0;
@@ -232,8 +232,16 @@ pub fn controls<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> E
             TouchButton::Throw => ("THROW".to_owned(), false),
             TouchButton::Jump => ("JUMP".to_owned(), false),
             TouchButton::Torch => ("TORCH".to_owned(), false),
-            TouchButton::Goggles if model.viewer == Viewer::Then => ("NOW".to_owned(), false),
-            TouchButton::Goggles => ("THEN".to_owned(), false),
+            TouchButton::Goggles => {
+                let words = match (model.viewer, model.turns_to) {
+                    (Viewer::Then, None) => "NOW",
+                    (Viewer::Beside, _) => "BACK",
+                    (_, Some(View::Film)) if model.story.0 != Chapter::Summer => "1936",
+                    (_, Some(View::Beside)) => "BESIDE",
+                    _ => "THEN",
+                };
+                (words.to_owned(), false)
+            }
             TouchButton::Pause => continue,
         };
         let letters = if button == TouchButton::Use {

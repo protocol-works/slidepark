@@ -4,7 +4,7 @@
 //! one of its named shots), so every element can be seen over bright and dark scenes without
 //! playing to the moment that produces it.
 
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::hud::model::{Device, Overlays, TargetLabel};
 use crate::hud_state::{Chapter, HudState, Phase, Prompt, PuzzleProgress, STOP_COUNT, Turning};
 use crate::zones::{GREENHOUSE, HALL};
@@ -212,6 +212,7 @@ pub fn stages() -> Vec<Stage> {
         let mut hud = playing(zone, objective);
         hud.puzzles = puzzles([3; STOP_COUNT], 3, [true; STOP_COUNT]);
         (hud.chapter, hud.viewer) = (chapter, viewer);
+        hud.turns_to = (viewer != Viewer::Then).then_some(View::Then);
         hud
     };
     let back = "Somebody left something on the desk.";

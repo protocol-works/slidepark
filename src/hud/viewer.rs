@@ -5,7 +5,7 @@ use rune::{Align, Color, El, Family, TextStyle, Transition, col, row, text};
 
 use relic_rune::rune_srgb_color as srgb;
 
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::hud::model::Device;
 use crate::hud::theme::{GLIDE, GLIDE_EXIT, Halo, cap, caption, cream, sign};
 use crate::hud_state::Chapter;
@@ -52,8 +52,8 @@ pub fn lettering(chapter: Chapter) -> El {
         .child(line(day(chapter), 15.0))
 }
 
-/// What the lens of 1936 writes over its picture, the head of a reel, and the key back to today.
-pub fn leader(device: Device) -> El {
+/// What the lens of 1936 writes over its picture, the head of a reel, and the key to what is next.
+pub fn leader(device: Device, turns_to: Option<View>) -> El {
     let line = |words: &'static str, size: f32, weight: f32| {
         text(words)
             .font(sign(size, weight))
@@ -72,13 +72,21 @@ pub fn leader(device: Device) -> El {
     if device == Device::Touch {
         return head;
     }
-    head.child(
-        row()
-            .items_center()
-            .gap(9.0)
-            .child(cap(key(device), device))
-            .child(caption("TODAY")),
-    )
+    head.child(switch(device, turns_to))
+}
+
+/// The key, and what it leads to.
+fn switch(device: Device, turns_to: Option<View>) -> El {
+    row()
+        .items_center()
+        .gap(9.0)
+        .child(cap(key(device), device))
+        .child(caption(match turns_to {
+            None => "TODAY",
+            Some(View::Then) => "THEN",
+            Some(View::Film) => "1936",
+            Some(View::Beside) => "BESIDE",
+        }))
 }
 
 /// What switches them on.
@@ -108,30 +116,34 @@ pub fn call(device: Device) -> El {
         )
 }
 
-/// The reminder of how to switch them on.
-pub fn reminder(device: Device, chapter: Chapter) -> El {
-    row()
-        .key("viewer-now")
-        .items_center()
-        .gap(9.0)
+/// The reminder of how to switch them: on, or with the diamond, which writes nothing, off again.
+pub fn reminder(device: Device, turns_to: Option<View>) -> El {
+    switch(device, turns_to)
+        .key(if turns_to.is_some() {
+            "viewer-now"
+        } else {
+            "viewer-beside"
+        })
         .transition(Transition::opacity())
         .transition_motion(GLIDE, GLIDE_EXIT)
-        .child(cap(key(device), device))
-        .child(caption(if chapter == Chapter::Summer {
-            "1936"
-        } else {
-            "THEN"
-        }))
 }
 
-/// Whether anything is drawn for `viewer` in the top right corner, and what.
-pub fn corner(viewer: Viewer, device: Device, chapter: Chapter) -> Option<El> {
+/// Whether anything is drawn for `viewer` in the top right corner, and what, where the key leads to
+/// `turns_to`.
+pub fn corner(
+    viewer: Viewer,
+    turns_to: Option<View>,
+    device: Device,
+    chapter: Chapter,
+) -> Option<El> {
     match viewer {
         Viewer::None => None,
         // A touchscreen has a button for it.
-        Viewer::Now if device == Device::Touch => None,
-        Viewer::Now => Some(reminder(device, chapter)),
+        Viewer::Now | Viewer::Beside if device == Device::Touch => None,
+        // Nothing to be seen but the place itself.
+        Viewer::Now if turns_to.is_none() => None,
+        Viewer::Now | Viewer::Beside => Some(reminder(device, turns_to)),
         Viewer::Then => Some(lettering(chapter)),
-        Viewer::Film => Some(leader(device)),
+        Viewer::Film => Some(leader(device, turns_to)),
     }
 }

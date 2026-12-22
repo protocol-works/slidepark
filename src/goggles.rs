@@ -1,11 +1,12 @@
 //! The then-and-now goggles: a viewer that shows the park as it was, on an old television tube.
 //!
-//! Pure state and a look. The game toggles them ([`Goggles::toggle`]), tells each zone whether
-//! they are on ([`crate::interact::spec::Trigger::Then`]), and passes the picture through
-//! [`Goggles::picture`], which bends and bands it like a worn cathode-ray tube. The switch is
-//! drawn by a [`screen`] over everything in the scene: a line that bursts open into a picture
-//! which rolls once and finds its colours, or a picture that falls in on a line, and that on a
-//! dot.
+//! Pure state and a look. They say themselves what they show ([`View`]); the route says what there
+//! is to be seen where the player is. The game switches them ([`Goggles::toggle`]), tells each zone
+//! what they show ([`crate::interact::spec::Trigger::Then`]), and passes the picture through
+//! [`Goggles::look`], which bends and bands 1988 like a worn cathode-ray tube, makes a film of 1936
+//! and leaves the place next door as it is. The switch is drawn by a [`screen`] over everything in
+//! the scene: a line that bursts open into a picture which rolls once and finds its colours, or a
+//! picture that falls in on a line, and that on a dot. Next door there is no tube: it is a blink.
 
 use relic::core::Vertex;
 use relic::prelude::*;
@@ -23,10 +24,26 @@ const FALLEN: f32 = 0.09;
 const DOT: f32 = 0.17;
 const PAST: f32 = 0.30;
 const COOL_DOWN: f32 = 0.68;
+/// How long the blink takes to open that the diamond is put before the eye with.
+const LIDS: f32 = 0.34;
+/// Seconds between two switches where the whole world changes with them.
+const REST: f32 = 1.0;
 /// What the [`screen`] is called.
 pub const SCREEN: &str = "goggles-screen";
 /// Scanlines down the height of the picture, as on a television of the time.
 const LINES: f32 = 240.0;
+
+/// What the goggles show besides the park as it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    /// August 1988, on a television tube.
+    #[default]
+    Then,
+    /// The summer of 1936, through the lens: a grey film.
+    Film,
+    /// The world next door, through the diamond, in full colour: which one it is depends on the place.
+    Beside,
+}
 
 /// The goggles: not found yet, or worn and off or on. `since` is seconds since the switch.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -36,12 +53,16 @@ pub enum Goggles {
     Lost,
     /// Worn, showing the park as it is.
     Off {
+        /// What they showed last.
+        was: View,
         /// Seconds since they were switched off.
         since: f32,
     },
-    /// Showing the park as it was.
+    /// Showing something else.
     On {
-        /// Seconds since they were switched on.
+        /// What.
+        shows: View,
+        /// Seconds since they were switched to it.
         since: f32,
     },
 }
@@ -58,17 +79,27 @@ pub enum Viewer {
     Then,
     /// On, with the lens of 1936.
     Film,
+    /// On, with the diamond.
+    Beside,
 }
 
 impl Goggles {
     /// Goggles the player already has, switched off long ago.
     pub const fn worn() -> Self {
-        Self::Off { since: 1e3 }
+        Self::Off {
+            was: View::Then,
+            since: 1e3,
+        }
     }
 
-    /// Goggles with a settled picture.
-    pub const fn settled() -> Self {
-        Self::On { since: 1e3 }
+    /// Goggles that have just been switched to `shows`.
+    pub const fn put_on(shows: View) -> Self {
+        Self::On { shows, since: 0.0 }
+    }
+
+    /// Goggles with a settled picture of `shows`.
+    pub const fn settled(shows: View) -> Self {
+        Self::On { shows, since: 1e3 }
     }
 
     /// Whether the player has them.
@@ -76,41 +107,69 @@ impl Goggles {
         self != Self::Lost
     }
 
-    /// Whether they show the park as it was.
+    /// Whether they show anything but the park as it is.
     pub fn on(self) -> bool {
         matches!(self, Self::On { .. })
     }
 
-    /// Whether there is still something to be seen of how it was: switched off, the picture falls
-    /// in with the old room in it.
-    pub fn shows_then(self) -> bool {
+    /// What there is still to be seen of something else: switched off, the picture falls in with the
+    /// old room in it.
+    pub fn shows(self) -> Option<View> {
         match self {
-            Self::Lost => false,
-            Self::Off { since } => since < FALLEN,
-            Self::On { .. } => true,
+            Self::Lost => None,
+            Self::Off { was, since } => (since < FALLEN).then_some(was),
+            Self::On { shows, .. } => Some(shows),
         }
     }
 
-    /// Switches them, if the player has them. Returns whether anything changed.
-    pub fn toggle(&mut self) -> bool {
-        *self = match self {
-            Self::Lost => return false,
-            Self::Off { .. } => Self::On { since: 0.0 },
-            Self::On { .. } => Self::Off { since: 0.0 },
+    /// Whether they were switched long enough ago for tired eyes to have it done again.
+    pub fn rested(self) -> bool {
+        match self {
+            Self::Lost => true,
+            Self::Off { since, .. } | Self::On { since, .. } => since >= REST,
+        }
+    }
+
+    /// What a switch leads to where `cycle` is what there is to be seen, one after the other and then
+    /// the park as it is: `None` for that.
+    pub fn next(self, cycle: &[View]) -> Option<View> {
+        match self {
+            Self::Lost => None,
+            Self::Off { .. } => cycle.first().copied(),
+            Self::On { shows, .. } => {
+                let at = cycle.iter().position(|view| *view == shows)?;
+                cycle.get(at + 1).copied()
+            }
+        }
+    }
+
+    /// Switches them on to the next of `cycle`, if the player has them. Returns whether anything
+    /// changed.
+    pub fn toggle(&mut self, cycle: &[View]) -> bool {
+        *self = match (*self, self.next(cycle)) {
+            (Self::Lost, _) | (Self::Off { .. }, None) => return false,
+            (_, Some(shows)) => Self::put_on(shows),
+            (Self::On { shows, .. }, None) => Self::Off {
+                was: shows,
+                since: 0.0,
+            },
         };
         true
     }
 
     /// Loses the picture, as when a ride takes the player out of range.
     pub fn lose_picture(&mut self) {
-        if self.on() {
-            *self = Self::Off { since: 0.0 };
+        if let Self::On { shows, .. } = *self {
+            *self = Self::Off {
+                was: shows,
+                since: 0.0,
+            };
         }
     }
 
     /// Advances by `dt` seconds.
     pub fn step(&mut self, dt: f32) {
-        if let Self::Off { since } | Self::On { since } = self {
+        if let Self::Off { since, .. } | Self::On { since, .. } = self {
             *since += dt;
         }
     }
@@ -120,7 +179,11 @@ impl Goggles {
         match self {
             Self::Lost => Viewer::None,
             Self::Off { .. } => Viewer::Now,
-            Self::On { .. } => Viewer::Then,
+            Self::On { shows, .. } => match shows {
+                View::Then => Viewer::Then,
+                View::Film => Viewer::Film,
+                View::Beside => Viewer::Beside,
+            },
         }
     }
 
@@ -129,15 +192,54 @@ impl Goggles {
     fn tube(self) -> (f32, f32) {
         match self {
             Self::Lost => (0.0, 0.0),
-            Self::On { since } => (1.0, 1.0 - ease(LINE, WARM_UP, since)),
-            Self::Off { since } => {
+            Self::On { since, .. } => (1.0, 1.0 - ease(LINE, WARM_UP, since)),
+            Self::Off { since, .. } => {
                 let left = 1.0 - ease(0.0, (FALLEN + DOT) * 0.5, since);
                 (left, left)
             }
         }
     }
 
-    /// `post` as seen through them. `time` is the game's clock, for the hum in the picture, and
+    /// What is in the glass now, or was until it was switched off.
+    fn glass(self) -> Option<View> {
+        match self {
+            Self::Lost => None,
+            Self::Off { was: view, .. } | Self::On { shows: view, .. } => Some(view),
+        }
+    }
+
+    /// `post` as seen through them, in a room or, if not `room`, on a ride. The rest is as in
+    /// [`Self::picture`].
+    pub fn look(
+        self,
+        post: PostProcessConfig,
+        room: bool,
+        time: f32,
+        gain: f32,
+    ) -> PostProcessConfig {
+        match self.glass() {
+            None => post,
+            // The tube has nothing to show of a ride.
+            Some(View::Then) if !room => post,
+            Some(View::Then) => self.picture(post, time, gain),
+            Some(View::Film) => self.film(post, time, gain),
+            Some(View::Beside) => self.beside(post),
+        }
+    }
+
+    /// `post` as seen through the diamond: nothing is done to the picture but to cover it for the
+    /// blink.
+    fn beside(self, mut post: PostProcessConfig) -> PostProcessConfig {
+        let clear = self.clear();
+        post.light_shafts.intensity *= clear;
+        post.lens_flare.intensity *= clear;
+        post.ssao.intensity *= clear;
+        post.ssao.gi_intensity *= clear;
+        post.contact_shadows.intensity *= clear;
+        post
+    }
+
+    /// `post` as seen through the tube. `time` is the game's clock, for the hum in the picture, and
     /// `gain` how far the room has its camera turned up.
     pub fn picture(self, mut post: PostProcessConfig, time: f32, gain: f32) -> PostProcessConfig {
         let (tube, jolt) = self.tube();
@@ -203,20 +305,23 @@ impl Goggles {
         post
     }
 
-    /// How grey the picture is, `0.0..=1.0`.
+    /// How grey the picture is, `0.0..=1.0`: only the film of 1936 is.
     pub fn greyness(self) -> f32 {
+        if self.glass() != Some(View::Film) {
+            return 0.0;
+        }
         match self {
             Self::Lost => 0.0,
-            Self::On { since } => ease(LINE, OPEN, since),
-            Self::Off { since } => 1.0 - ease(0.0, FALLEN, since),
+            Self::On { since, .. } => ease(LINE, OPEN, since),
+            Self::Off { since, .. } => 1.0 - ease(0.0, FALLEN, since),
         }
     }
 
     /// How much of the room is to be seen past what the switch covers.
     fn clear(self) -> f32 {
         match self {
-            Self::On { since } => ease(LINE, 0.40, since),
-            Self::Off { since } => {
+            Self::On { since, .. } => ease(LINE, 0.40, since),
+            Self::Off { since, .. } => {
                 (1.0 - ease(0.0, FALLEN, since)).max(ease(DOT * 0.85, PAST, since))
             }
             Self::Lost => 1.0,
@@ -226,7 +331,9 @@ impl Goggles {
     /// How far the picture jumps upwards while it catches, in radians.
     pub fn jump(self) -> f32 {
         match self {
-            Self::On { since } if (LINE..WARM_UP).contains(&since) => {
+            Self::On { shows, since }
+                if shows != View::Beside && (LINE..WARM_UP).contains(&since) =>
+            {
                 let k = since - LINE;
                 0.15 * (-k * 9.0).exp() * (k * 21.0).cos() * (1.0 - ease(0.3, WARM_UP, since))
             }
@@ -236,8 +343,11 @@ impl Goggles {
 
     /// What the [`screen`] shows now, or nothing when there is nothing to cover.
     fn sweep(self) -> Option<Sweep> {
+        if self.glass() == Some(View::Beside) {
+            return self.blink();
+        }
         match self {
-            Self::On { since } if since < WARM_UP => {
+            Self::On { since, .. } if since < WARM_UP => {
                 let opens = ((since - LINE) / (OPEN - LINE)).clamp(0.0, 1.0);
                 Some(Sweep {
                     high: LINE_HIGH + 1.2 * opens.powf(2.4),
@@ -247,10 +357,11 @@ impl Goggles {
                     flash: ease(LINE, OPEN * 0.7, since) * (1.0 - ease(OPEN * 0.7, 0.40, since)),
                     roll: 1.3 - 2.9 * ((since - 0.17) / 0.30),
                     pale: 1.0 - ease(0.26, WARM_UP, since),
+                    facets: 0.0,
                     since,
                 })
             }
-            Self::Off { since } if since < COOL_DOWN => {
+            Self::Off { since, .. } if since < COOL_DOWN => {
                 let falls = ease(0.0, FALLEN, since);
                 let gone = ease(FALLEN * 0.8, DOT, since);
                 Some(Sweep {
@@ -261,9 +372,40 @@ impl Goggles {
                     flash: 0.5 * falls * (1.0 - ease(FALLEN, DOT, since)),
                     roll: 9.0,
                     pale: 0.6 * falls * (1.0 - gone),
+                    facets: 0.0,
                     since,
                 })
             }
+            _ => None,
+        }
+    }
+
+    /// The same for the diamond: an eye that opens on the place next door, or shuts and opens on this
+    /// one. Nothing glows, and while it shows next door its facets stand round the edge.
+    fn blink(self) -> Option<Sweep> {
+        let shut = Sweep {
+            wide: 1.1,
+            roll: 9.0,
+            ..Sweep::default()
+        };
+        match self {
+            Self::On { since, .. } => Some(Sweep {
+                high: LINE_HIGH + 1.2 * ease(LINE, LIDS, since),
+                black: 1.0 - ease(LIDS * 0.9, LIDS, since),
+                facets: ease(LINE, LIDS, since),
+                since,
+                ..shut
+            }),
+            Self::Off { since, .. } if since < FALLEN + LIDS => Some(Sweep {
+                high: LINE_HIGH
+                    + 1.2
+                        * (1.0 - ease(0.0, FALLEN, since))
+                            .max(ease(FALLEN + LINE, FALLEN + LIDS, since)),
+                black: 1.0,
+                facets: 1.0 - ease(0.0, FALLEN, since),
+                since,
+                ..shut
+            }),
             _ => None,
         }
     }
@@ -289,6 +431,7 @@ impl Goggles {
             shader.uniforms[0] = [s.high, s.wide, s.black, s.glow];
             shader.uniforms[1] = [s.flash, s.roll, s.pale, s.since];
             shader.uniforms[2][0] = 1.0 / exposure.max(0.05);
+            shader.uniforms[2][1] = s.facets;
         }
     }
 }
@@ -311,6 +454,8 @@ struct Sweep {
     roll: f32,
     /// How much of the colour is still missing.
     pale: f32,
+    /// How much there is to be seen of the diamond's facets round the edge.
+    facets: f32,
     since: f32,
 }
 
@@ -319,7 +464,7 @@ fn ease(a: f32, b: f32, x: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
 }
 
-/// Uniforms: 0 and 1 = a [`Sweep`], 2 = what makes one unit of light full white.
+/// Uniforms: 0 and 1 = a [`Sweep`], 2 = what makes one unit of light full white, and the facets.
 const SCREEN_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut {
@@ -364,9 +509,28 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bar = abs(p.y - b.y);
     let gap = smoothstep(0.17, 0.13, bar);
     light = mix(light, vec3<f32>(0.016, 0.020, 0.020), gap) + vec3<f32>(0.5, 0.6, 0.6) * smoothstep(0.012, 0.0, abs(bar - 0.165)) * (1.0 - shut);
-    let cover = max(max(shut, veil), gap * step(b.y, 2.0) * (1.0 - smoothstep(0.0, 0.01, away)));
-    let alpha = clamp(max(cover, max(light.r, light.g)), 0.0, 1.0);
-    return vec4<f32>(light * unit / max(alpha, 0.004), alpha);
+    // A cut stone before the eye: a ring of straight facets at the very edge, each a little lighter or
+    // darker than the next, and a hair of light where two of them meet.
+    let stone = model.custom[2].y;
+    var cut = 0.0;
+    if (stone > 0.0) {
+        let q = p * vec2<f32>(0.86, 1.0);
+        let turn = (atan2(q.y, q.x) / 6.2831853 + 0.5) * 18.0;
+        let of = fract(turn) - 0.5;
+        // Straight from edge to edge, not round.
+        let out = length(q) * cos(of * 0.3491) / 0.9848;
+        let within = smoothstep(0.985, 1.02, out);
+        let tone = speck(vec2<f32>(floor(turn), 7.0));
+        let edge = smoothstep(0.03, 0.0, abs(abs(of) - 0.5) * out) + smoothstep(0.016, 0.0, abs(out - 1.0));
+        cut = stone * clamp(within * mix(0.05, 0.15, tone) + edge * 0.13 * smoothstep(0.96, 1.0, out), 0.0, 0.3);
+        light = mix(light, mix(vec3<f32>(0.10, 0.12, 0.18), vec3<f32>(0.80, 0.90, 1.0), max(tone, edge)), step(shut, 0.5) * step(0.001, cut));
+    }
+    let cover = max(max(max(shut, veil), cut), gap * step(b.y, 2.0) * (1.0 - smoothstep(0.0, 0.01, away)));
+    let lit = select(max(light.r, light.g), 0.0, stone > 0.0);
+    let alpha = clamp(max(cover, lit), 0.0, 1.0);
+    // The facets are a tint and not a light of their own.
+    let share = select(max(alpha, 0.004), 1.0, stone > 0.0);
+    return vec4<f32>(light * unit / share, alpha);
 }
 "#;
 
@@ -392,69 +556,4 @@ pub fn screen() -> Mesh {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nothing_happens_before_they_are_found() {
-        let mut goggles = Goggles::default();
-        assert!(!goggles.toggle() && !goggles.found() && !goggles.on());
-        let post = crate::look::base();
-        assert_eq!(goggles.picture(post, 1.0, 1.0), post);
-    }
-
-    #[test]
-    fn they_toggle_and_settle_both_ways() {
-        let mut goggles = Goggles::worn();
-        let post = crate::look::base();
-        assert_eq!(
-            goggles.picture(post, 1.0, 1.0),
-            post,
-            "off, nothing is changed"
-        );
-        assert!(goggles.toggle() && goggles.on());
-        let struck = goggles.picture(post, 1.0, 1.0);
-        for _ in 0..120 {
-            goggles.step(1.0 / 60.0);
-        }
-        let settled = goggles.picture(post, 1.0, 1.0);
-        assert!(settled.cinematic.scanline_intensity > 0.3);
-        assert!(settled.cinematic.crt_curvature < struck.cinematic.crt_curvature);
-        assert!((settled.exposure / post.exposure - 1.14).abs() < 0.06);
-        assert!(goggles.toggle() && !goggles.on());
-        for _ in 0..60 {
-            goggles.step(1.0 / 60.0);
-        }
-        assert_eq!(goggles.picture(post, 1.0, 1.0), post);
-    }
-
-    #[test]
-    fn a_ride_loses_the_picture_but_not_the_goggles() {
-        let mut goggles = Goggles::On { since: 5.0 };
-        goggles.lose_picture();
-        assert!(!goggles.on() && goggles.found());
-    }
-
-    /// The switch is over in well under a second, begins and ends in nothing, and the world is
-    /// back before the dot has gone out.
-    #[test]
-    fn the_switch_is_a_line_a_burst_and_a_dot() {
-        let on = |since: f32| Goggles::On { since }.sweep();
-        let off = |since: f32| Goggles::Off { since }.sweep();
-        let first = on(0.0).expect("struck");
-        assert!(first.high < 0.01 && first.wide < 0.05 && first.black == 1.0);
-        let line = on(LINE).expect("a line");
-        assert!(line.high < 0.01 && line.wide > 1.0);
-        assert!(on(OPEN).expect("open").high > 1.0);
-        assert!(on(0.69).is_none() && Goggles::settled().sweep().is_none());
-        let fallen = off(FALLEN).expect("a line");
-        assert!(fallen.high < 0.01 && fallen.wide > 0.5);
-        let dot = off(PAST).expect("the dot lingers");
-        assert!(dot.black < 1e-3 && dot.wide < 0.01 && dot.glow > 0.2);
-        assert!(off(0.69).is_none() && Goggles::worn().sweep().is_none());
-        assert!(Goggles::Lost.sweep().is_none());
-        for goggles in [Goggles::settled(), Goggles::worn(), Goggles::Lost] {
-            assert_eq!(goggles.jump(), 0.0);
-        }
-    }
-}
+mod tests;

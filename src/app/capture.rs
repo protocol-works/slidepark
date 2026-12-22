@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::app::playthrough::{Playthrough, Route};
 use crate::game::{Game, shot_camera};
-use crate::goggles::Goggles;
+use crate::goggles::{Goggles, View};
 use crate::input::Input;
 use crate::links::Rider;
 use crate::quality::Rendering;
@@ -102,7 +102,7 @@ pub fn shots(
             if let Some(animate) = &mut loaded.zone.animate {
                 animate(&mut loaded.zone.scene, 0.0);
             }
-            post = Goggles::settled().picture(post, 0.0, loaded.zone.then_gain);
+            post = Goggles::settled(View::Then).picture(post, 0.0, loaded.zone.then_gain);
             suffix = "-then";
         }
         for shot in &loaded.zone.shots {

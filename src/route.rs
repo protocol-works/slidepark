@@ -6,6 +6,7 @@
 //! Landing Hall instead, and the hall's nine mouths lead on only to whoever picks the right one:
 //! see [`Hunt`].
 
+use crate::goggles::View;
 use crate::hud_state::{Chapter, STOP_COUNT};
 use crate::links::{AWAY, BACK, DOWN, LINKS, MATINEE, RIGHT, ROUND, TRAM};
 use crate::zones::{GREENHOUSE, HALL, HOUSE, OBSERVATORY};
@@ -244,7 +245,21 @@ impl Route {
         }
     }
 
-    /// Whether the goggles show the summer of 1936.
+    /// What the goggles have to show in `zone` besides the park as it is, in the order a switch goes
+    /// through it.
+    pub fn views(self, _zone: usize) -> &'static [View] {
+        match self {
+            Self::Summer { .. } => &[View::Film],
+            _ => &[View::Then],
+        }
+    }
+
+    /// Whether the picture stays on for a ride on `link`: the film of the third lap runs on by itself.
+    pub fn runs_on(self, _link: usize) -> bool {
+        self.summer()
+    }
+
+    /// Whether this is the third lap, when the goggles show the summer of 1936.
     pub fn summer(self) -> bool {
         matches!(self, Self::Summer { .. })
     }

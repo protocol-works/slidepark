@@ -2,6 +2,7 @@
 
 use relic::prelude::*;
 
+use crate::goggles::Viewer;
 use crate::links::door::Leaf;
 use crate::links::join::Placement;
 use crate::links::{LINKS, Rider};
@@ -292,20 +293,16 @@ impl Game {
         }
         // The lens of 1936 is before the camera on the rides as well, and goes over from a room's
         // to the ride's like the rest of the look.
-        if self.route.summer() {
-            let of = |zone: usize| Some(self.world.zone(zone)?.zone.then_gain);
-            let gain = match (self.crossing(), stage) {
-                (Some((zone, _, k)), _) => of(zone).map_or(1.0, |gain| gain + (1.0 - gain) * k),
-                (None, Stage::Zone(zone)) => of(zone)?,
-                (None, Stage::Link(_)) => 1.0,
-            };
-            post = self.goggles.film(post, self.time, gain);
-        }
+        let of = |zone: usize| Some(self.world.zone(zone)?.zone.then_gain);
+        let gain = match (self.goggles.viewer(), self.crossing(), stage) {
+            (Viewer::Then | Viewer::Now, _, Stage::Zone(zone)) if !self.route.summer() => of(zone)?,
+            (_, Some((zone, _, k)), _) => of(zone).map_or(1.0, |gain| gain + (1.0 - gain) * k),
+            (_, None, Stage::Zone(zone)) => of(zone)?,
+            (_, None, Stage::Link(_)) => 1.0,
+        };
+        let room = matches!(stage, Stage::Zone(_));
+        post = self.goggles.look(post, room, self.time, gain);
         if let Stage::Zone(zone) = stage {
-            if !self.route.summer() {
-                let gain = self.world.zone(zone)?.zone.then_gain;
-                post = self.goggles.picture(post, self.time, gain);
-            }
             if matches!(self.mode, Mode::Walk { .. }) {
                 eye.turn *= Quat::from_rotation_x(self.goggles.jump());
             }

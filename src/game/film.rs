@@ -14,11 +14,7 @@ const SOFT: f32 = 1.0 - crate::interact::film::SHARP;
 impl Game {
     /// Gives the scene of `stage` the film the goggles show, or none.
     pub(super) fn roll_film(&mut self, stage: Stage) {
-        let grey = if self.route.summer() {
-            self.goggles.greyness()
-        } else {
-            0.0
-        };
+        let grey = self.goggles.greyness();
         // Between a room and a ride it goes over like the rest of the picture, so that the same is
         // seen on both sides of the exchange.
         let of = |zone: usize| {

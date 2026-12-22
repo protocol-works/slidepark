@@ -8,7 +8,7 @@
 
 use relic::prelude::*;
 
-use crate::goggles::Goggles;
+use crate::goggles::{Goggles, View};
 
 /// The contrast of the film of 1936 where a room does not ask for another.
 pub const FILM_CONTRAST: f32 = 1.35;
@@ -225,7 +225,7 @@ pub fn warm_post_configs() -> [PostProcessConfig; 3] {
         .with_taa(TaaConfig::new().with_upscaling(true));
     let aa_non_taa = base().with_fxaa(true).with_smaa(SmaaConfig::new());
     // The goggles' tube is a pass of its own.
-    let tube = Goggles::On { since: 10.0 }.picture(taa_all, 0.0, 1.0);
+    let tube = Goggles::settled(View::Then).picture(taa_all, 0.0, 1.0);
     [taa_all, aa_non_taa, tube]
 }
 

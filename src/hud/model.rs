@@ -8,7 +8,7 @@
 use rune::{Live, LiveText};
 
 use crate::app::touch::TouchButton;
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud::strip::{self, Signs};
 use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
@@ -203,6 +203,8 @@ pub struct HudModel {
     pub signs: Signs,
     /// The then-and-now goggles.
     pub viewer: Viewer,
+    /// What switching them leads to: `None` is the park as it is.
+    pub turns_to: Option<View>,
     /// Neither the strip nor the way on is shown.
     pub quiet: bool,
     /// The stop strip is up: for a while after anything on it has changed.
@@ -430,6 +432,7 @@ impl ModelTracker {
         assign!(story, (hud.chapter, hud.depth));
         assign!(signs, signs);
         assign!(viewer, hud.viewer);
+        assign!(turns_to, hud.turns_to);
         assign!(quiet, hud.quiet);
         assign!(markers, markers);
         assign!(exit_to, exit_to);
