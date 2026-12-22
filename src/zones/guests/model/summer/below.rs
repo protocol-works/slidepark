@@ -4,7 +4,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::cloth;
+use super::super::cloth::summer as cloth;
 use super::{Lay, Ring, done, from, level};
 use crate::interact::kit::{Parts, plain};
 
@@ -24,8 +24,8 @@ pub(in crate::zones::guests) fn hips() -> Geometry {
     ];
     from(cloth::HIPS, |cloth| {
         let lay = Lay {
-            folds: (0.0, 1.0),
-            faces: (22, 8),
+            of: None,
+            faces: (30, 14),
             ..Lay::WHOLE
         };
         lay.round(cloth, &CUT, level, |a, y| [a / TAU * 0.66, 1.03 - y]);
@@ -62,13 +62,13 @@ fn squared(x: f32) -> f32 {
 /// A white trainer: its origin is on the floor under the ankle, its toe towards `-Z`.
 pub(in crate::zones::guests) fn shoe() -> Geometry {
     let mut parts = Parts::new();
-    cloth::GLOVE.cut(&mut parts, |white| {
+    cloth::TRAINER.cut(&mut parts, |white| {
         // The upper: an arch over the sole at every place along it.
         white.sheet(10, 16, |u, v| {
             let (z, w, h) = last(v);
             let a = PI * (1.0 - u);
             let up = 0.018 + (h - 0.018) * a.sin().max(0.0).powf(0.8);
-            (Vec3::new(w * squared(a.cos()), up, z), [u * 0.3, v * 0.9])
+            (Vec3::new(w * squared(a.cos()), up, z), [u * 0.3, v * 0.32])
         });
         // The sole, a finger thick, that stands out a little.
         white.sheet(24, 2, |u, v| {
@@ -77,7 +77,7 @@ pub(in crate::zones::guests) fn shoe() -> Geometry {
             let (s, c) = (TAU * (1.0 - u)).sin_cos();
             let wide = 0.049 + 0.006 * c;
             let at = Vec3::new(wide * k * squared(s), y, -0.062 - 0.140 * k * squared(c));
-            (at, [u * 0.9, 0.5 + v * 0.1])
+            (at, [u * 0.45, 0.37 + v * 0.08])
         });
         // Five laces and the tongue.
         for k in 0..5_u8 {
@@ -95,14 +95,14 @@ pub(in crate::zones::guests) fn shoe() -> Geometry {
         );
     });
     // The hole that a foot goes into.
-    cloth::LINING.cut(&mut parts, |dark| {
+    cloth::WITHIN.cut(&mut parts, |dark| {
         dark.sheet(14, 1, |u, v| {
             let (s, c) = (TAU * (1.0 - u)).sin_cos();
             let k = 0.02 + 0.98 * v;
             let y = 0.0925 + 0.002 * v;
             (
                 Vec3::new(0.029 * s * k, y, 0.018 - 0.038 * c * k),
-                [u, 0.75],
+                [u * 0.3, 0.3],
             )
         });
     });
@@ -113,7 +113,7 @@ pub(in crate::zones::guests) fn shoe() -> Geometry {
 pub(in crate::zones::guests) fn sock() -> Geometry {
     let mut parts = Parts::new();
     let (low, high) = (Vec3::new(0.0, 0.075, 0.012), Vec3::new(0.0, 0.245, 0.016));
-    cloth::STOCKING.cut(&mut parts, |sock| {
+    cloth::SOCK.cut(&mut parts, |sock| {
         sock.sheet(16, 7, |u, v| {
             let (s, c) = (TAU * (1.0 - u)).sin_cos();
             let slouch = 0.0035 * (v * 24.0 + s).sin() * (1.0 - v);
@@ -122,12 +122,12 @@ pub(in crate::zones::guests) fn sock() -> Geometry {
             (at, [u * 0.3, 0.3 * (1.0 - v)])
         });
     });
-    cloth::LINING.cut(&mut parts, |dark| {
+    cloth::WITHIN.cut(&mut parts, |dark| {
         dark.sheet(16, 1, |u, v| {
             let (s, c) = (TAU * (1.0 - u)).sin_cos();
             let r = 0.002 + 0.043 * v;
             let at = high + Vec3::new(s * r, 0.03 * (v - 1.0), -c * r);
-            (at, [u, 0.75])
+            (at, [u * 0.3, 0.3])
         });
     });
     done(parts)

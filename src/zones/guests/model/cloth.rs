@@ -4,7 +4,8 @@
 //! broad enough to be seen from ten rows off. Both are worked out here when the first guest is
 //! made; nothing is loaded for them.
 
-mod summer;
+pub(super) mod summer;
+pub(super) mod weave;
 
 use std::f32::consts::{PI, TAU};
 use std::sync::LazyLock;
@@ -53,7 +54,7 @@ enum Cut {
     Stocking,
     Knob,
     Felt,
-    /// Of the last evening of 1988.
+    /// Of the last evening of 1988: it is cut from a sheet of its own.
     Summer(summer::Cut),
 }
 
@@ -94,11 +95,9 @@ pub(super) const GLOVE: Piece = Piece {
     ..piece(Cut::Glove, (3.34, 2.14), (0.32, 0.32))
 };
 
-pub(super) use summer::{BLOUSON, DENIM, FOREARM, HEM, HIPS, JERSEY, SHANK, UPPER, WITHIN};
-
-const ALL: [Piece; 24] = [
+const ALL: [Piece; 16] = [
     COAT, LINING, GOWN, SKIRT, THIGH, LAP, SHIN, SLEEVE, FORE, LAPEL, SHIRT, STOCKING, COLLAR,
-    FELT, KNOB, GLOVE, JERSEY, BLOUSON, DENIM, HIPS, UPPER, FOREARM, SHANK, WITHIN,
+    FELT, KNOB, GLOVE,
 ];
 
 impl Piece {
@@ -386,6 +385,16 @@ static BOLT: LazyLock<[Texture2D; 3]> = LazyLock::new(|| {
     [tones, leans, weave()]
 });
 
+/// `texture` in `scene`, which has it only once.
+pub(super) fn hung(scene: &mut Scene, texture: &Texture2D) -> TextureId {
+    let there =
+        (scene.textures().iter()).position(|other| other.content_id() == texture.content_id());
+    match there {
+        Some(index) => TextureId::from_raw(index as u32),
+        None => scene.add_texture(texture.clone()),
+    }
+}
+
 /// What everything on a guest is of, white.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::zones::guests) struct Wardrobe {
@@ -394,12 +403,6 @@ pub(in crate::zones::guests) struct Wardrobe {
     pub silk: StandardMaterial,
     pub cotton: StandardMaterial,
     pub felt: StandardMaterial,
-    /// Of a summer shirt: cotton that somebody has dyed.
-    pub jersey: StandardMaterial,
-    /// Of a blouson: thin and woven close, with a little shine.
-    pub nylon: StandardMaterial,
-    /// Of trousers: a twill, blue or whatever it was dyed.
-    pub denim: StandardMaterial,
 }
 
 impl Wardrobe {
@@ -413,18 +416,10 @@ impl Wardrobe {
 
     /// Gets it out for `scene`, which has the sheet and the weave only once.
     pub fn open(scene: &mut Scene) -> Self {
-        let [tones, leans, weave] = BOLT.each_ref().map(|texture| {
-            let there = (scene.textures().iter())
-                .position(|other| other.content_id() == texture.content_id());
-            match there {
-                Some(index) => TextureId::from_raw(index as u32),
-                None => scene.add_texture(texture.clone()),
-            }
-        });
-        // `fine` is how many times as fine the weave is as that of a coat, across and along.
-        let woven = |hex: u32, roughness: f32, (albedo, normal): (f32, f32), fine: (f32, f32)| {
+        let [tones, leans, weave] = BOLT.each_ref().map(|texture| hung(scene, texture));
+        let of = |hex: u32, roughness: f32, albedo: f32, normal: f32| {
             let detail = DetailMap::new(weave)
-                .with_uv_scale(SHEET / TILE * fine.0, SHEET / TILE * fine.1)
+                .with_uv_scale(SHEET / TILE, SHEET / TILE)
                 .with_albedo_strength(albedo)
                 .with_normal_strength(normal);
             plain(hex, roughness, 0.0)
@@ -434,16 +429,10 @@ impl Wardrobe {
                 .with_detail_map(detail)
                 .with_double_sided(true)
         };
-        let of = |hex, roughness, albedo, normal| {
-            woven(hex, roughness, (albedo, normal), (1.0, 1.0))
-        };
         Self {
             wool: of(0xffffff, 0.88, 1.0, 0.8).with_sheen(0.10, 0.55, 0xc8c4bc),
             silk: of(0xffffff, 0.52, 0.22, 0.25).with_sheen(0.22, 0.35, 0xe0dcd8),
             cotton: of(COTTON, 0.86, 0.12, 0.3),
-            jersey: woven(0xffffff, 0.94, (0.16, 0.35), (2.0, 2.0)),
-            nylon: woven(0xffffff, 0.60, (0.10, 0.22), (3.0, 3.0)).with_sheen(0.10, 0.5, 0xf0ece8),
-            denim: woven(0xffffff, 0.92, (0.75, 0.6), (6.0, 1.7)),
             // Felt has a nap that catches the light round its edge, or a dark hat is lost before a
             // dark wall.
             felt: of(0xffffff, 0.86, 0.20, 0.2)
@@ -478,8 +467,7 @@ mod tests {
 
     #[test]
     fn cloth_is_neither_black_nor_burnt_anywhere() {
-        // But it is dark up a sleeve.
-        for piece in ALL.into_iter().filter(|piece| piece.at != WITHIN.at) {
+        for piece in ALL {
             for k in 0..900_u32 {
                 let (x, y) = ((k % 30) as f32 / 29.0, (k / 30) as f32 / 29.0);
                 let tone = piece.cut.tone(x * piece.size.0, y * piece.size.1);

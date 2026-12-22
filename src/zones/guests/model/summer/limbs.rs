@@ -9,8 +9,8 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::cloth::{self, Piece};
-use super::print;
+use super::super::cloth::Piece;
+use super::super::cloth::summer as cloth;
 use crate::interact::kit::Parts;
 
 /// The two halves of a leg: from the hip to the knee, and from there to the ankle.
@@ -43,26 +43,33 @@ fn at(cut: &[Ring], v: f32) -> Ring {
     (through(a.0, b.0, c.0, d.0), through(a.1, b.1, c.1, d.1))
 }
 
-/// Lays cloth over `cut`, in `sides` faces. `crook` is where the limb bends, and how far the cloth
+/// How limbs are laid: faces round one.
+const SIDES: u32 = 24;
+
+/// Lays cloth over `cut`, `SIDES` faces round. `crook` is where the limb bends, and how far the cloth
 /// gives way there in front, as a part of its width. It gives none at a knee: both halves end in the
-/// same ball there, and one sees no edge between them.
+/// same ball there, and one sees no edge between them. `lies` is how far a fold stands out at a part
+/// of the way round and so far down.
 fn tube(
     parts: &mut Parts,
     cut: &[Ring],
-    sides: u32,
+    rows: u32,
     crook: (f32, f32),
+    lies: impl Fn(f32, f32) -> f32,
     uv: impl Fn(f32, f32) -> [f32; 2],
 ) {
-    parts.sheet(sides, cut.len() as u32 - 1, |u, v| {
+    parts.sheet(SIDES, rows, |u, v| {
         let (down, r) = at(cut, v);
-        let turn = TAU * (1.0 - u);
+        // From the outside of a right limb round behind it.
+        let turn = TAU * (1.25 - u);
         let (s, c) = turn.sin_cos();
-        let near = (-((down - crook.0) / 0.07).powi(2)).exp();
+        let near = (-((down - crook.0) / 0.085).powi(4)).exp();
         let gives = near * crook.1 * (0.5 - 0.5 * c).powi(2);
-        // No sleeve hangs quite round.
+        // No sleeve hangs quite round, but at a joint, where the next piece has to fit it, and at
+        // its ends.
         let slack = 0.022 * (turn * 2.0 + down * 13.0).sin() + 0.014 * (turn - down * 21.0).sin();
-        // But at a joint, where the next piece has to fit it.
-        let r = r * (1.0 + slack * (1.0 - near) * (r / 0.04).min(1.0) - gives);
+        let free = (1.0 - near) * ((r - 0.03) / 0.02).clamp(0.0, 1.0);
+        let r = r * (1.0 + slack * free - gives) + lies(u, down) * free;
         (Vec3::new(s * r, -down, c * r), uv(u, down))
     });
 }
@@ -72,20 +79,26 @@ fn cut(
     parts: &mut Parts,
     piece: Piece,
     rings: &[Ring],
-    sides: u32,
+    rows: u32,
     crook: (f32, f32),
     (round, over): (f32, f32),
 ) {
     piece.cut(parts, |cloth| {
-        tube(cloth, rings, sides, crook, |u, down| {
+        let lies = |u: f32, down: f32| piece.lies(u * round, down + over);
+        tube(cloth, rings, rows, crook, lies, |u, down| {
             [u * round, down + over]
         });
     });
 }
 
+/// No folds.
+fn flat(_: f32, _: f32) -> f32 {
+    0.0
+}
+
 /// The inside of a cuff that ends `end` down, `r` wide there, to where nobody can see: from its edge
 /// up, and closed at the top.
-fn inside(parts: &mut Parts, end: f32, r: f32, deep: f32, sides: u32) {
+fn inside(parts: &mut Parts, end: f32, r: f32, deep: f32) {
     let rings = [
         (end, r),
         (end - deep * 0.25, r * 0.95),
@@ -93,9 +106,7 @@ fn inside(parts: &mut Parts, end: f32, r: f32, deep: f32, sides: u32) {
         (end - deep * 0.98, 0.003),
     ];
     cloth::WITHIN.cut(parts, |dark| {
-        tube(dark, &rings, sides, NONE, |u, down| {
-            [u * 0.4, end - down]
-        });
+        tube(dark, &rings, 6, NONE, flat, |u, down| [u * 0.3, end - down]);
     });
 }
 
@@ -135,10 +146,10 @@ pub(in crate::zones::guests) fn long_sleeve() -> [Geometry; 2] {
         (0.262, 0.0410),
     ];
     let (mut arm, mut cuffed) = (Parts::new(), Parts::new());
-    let about = (0.47, OVER);
-    cut(&mut arm, cloth::UPPER, &upper, 14, (a, 0.05), about);
-    cut(&mut cuffed, cloth::FOREARM, &fore, 14, ELBOW, about);
-    inside(&mut cuffed, 0.262, 0.0410, 0.10, 14);
+    let about = (cloth::ARM, OVER);
+    cut(&mut arm, cloth::UPPER, &upper, 18, (a, 0.05), about);
+    cut(&mut cuffed, cloth::FOREARM, &fore, 18, ELBOW, about);
+    inside(&mut cuffed, 0.262, 0.0410, 0.10);
     [super::done(arm), super::done(cuffed)]
 }
 
@@ -155,12 +166,16 @@ pub(in crate::zones::guests) fn short_sleeve() -> [Geometry; 2] {
         (0.1865, 0.0765),
     ];
     let mut plain = Parts::new();
-    let about = (0.47, OVER);
-    cut(&mut plain, cloth::UPPER, &rings, 16, NONE, about);
-    inside(&mut plain, 0.1865, 0.0765, 0.12, 16);
+    let about = (cloth::ARM, OVER);
+    cut(&mut plain, cloth::UPPER, &rings, 13, NONE, about);
+    inside(&mut plain, 0.1865, 0.0765, 0.12);
     let mut flowers = Parts::new();
-    let tiled = |u: f32, down: f32| [u * 0.45 / print::TILE, down / print::TILE];
-    tube(&mut flowers, &rings, 16, NONE, tiled);
+    let tiled = |u: f32, down: f32| {
+        // Twice round, or it would not meet itself at the seam.
+        [u * 2.0, down * 2.0 / cloth::ARM]
+    };
+    let lies = |u: f32, down: f32| cloth::UPPER.lies(u * cloth::ARM, down + OVER);
+    tube(&mut flowers, &rings, 13, NONE, lies, tiled);
     // The print goes on on the inside.
     let back = [
         (0.1865, 0.0765),
@@ -168,7 +183,7 @@ pub(in crate::zones::guests) fn short_sleeve() -> [Geometry; 2] {
         (0.070, 0.064),
         (0.072, 0.003),
     ];
-    tube(&mut flowers, &back, 16, NONE, |u, down| {
+    tube(&mut flowers, &back, 6, NONE, flat, |u, down| {
         tiled(u, 0.373 - down)
     });
     [super::done(plain), super::done(flowers)]
@@ -192,18 +207,18 @@ pub(in crate::zones::guests) fn thigh() -> Geometry {
     ];
     let mut leg = Parts::new();
     let knee = (LEG.0, 0.0);
-    cut(&mut leg, cloth::DENIM, &rings, 16, knee, (0.60, HIP));
+    cut(&mut leg, cloth::DENIM, &rings, 20, knee, (0.60, HIP));
     super::done(leg)
 }
 
 /// The lower half of it, to a hem over the shoe that is turned up once.
 pub(in crate::zones::guests) fn shin() -> Geometry {
     let rings = [
-        (-0.0780, 0.003),
-        (-0.0675, 0.0390),
-        (-0.0390, 0.0675),
-        (0.000, 0.0780),
-        (0.070, 0.0775),
+        (-0.0750, 0.003),
+        (-0.0650, 0.0375),
+        (-0.0375, 0.0650),
+        (0.000, 0.0750),
+        (0.070, 0.0760),
         (0.140, 0.0760),
         (0.215, 0.0735),
         (0.285, 0.0725),
@@ -214,8 +229,8 @@ pub(in crate::zones::guests) fn shin() -> Geometry {
         (0.404, 0.0725),
     ];
     let mut leg = Parts::new();
-    cut(&mut leg, cloth::SHANK, &rings, 14, KNEES, (0.50, KNEE));
-    inside(&mut leg, 0.404, 0.0725, 0.11, 14);
+    cut(&mut leg, cloth::SHANK, &rings, 22, KNEES, (0.50, KNEE));
+    inside(&mut leg, 0.404, 0.0725, 0.11);
     super::done(leg)
 }
 
@@ -233,29 +248,25 @@ pub(in crate::zones::guests) fn short_leg() -> Geometry {
         (0.310, 0.1150),
     ];
     let mut leg = Parts::new();
-    cut(
-        &mut leg,
-        cloth::DENIM,
-        &rings,
-        18,
-        NONE,
-        (0.60, HIP),
-    );
-    inside(&mut leg, 0.310, 0.1150, 0.20, 18);
+    cut(&mut leg, cloth::DENIM, &rings, 22, NONE, (0.60, HIP));
+    inside(&mut leg, 0.310, 0.1150, 0.20);
     super::done(leg)
 }
 
 /// A band of terry cloth round a wrist: it tells where there would be a hand.
 pub(in crate::zones::guests) fn wristband() -> Geometry {
     let at = Vec3::NEG_Y * (super::super::super::ARM.1 * 0.74);
-    super::from(cloth::COLLAR, |band| {
+    super::from(cloth::JERSEY, |band| {
         band.sheet(16, 6, |u, v| {
             let (s, c) = (TAU * (1.0 - u)).sin_cos();
             // Round over and back in.
             let k = v * PI;
             let r = 0.0335 + 0.0065 * k.sin();
             let y = -0.030 * k.cos().signum() * k.cos().abs().powf(0.45);
-            (at + Vec3::new(s * r, y, -c * r), [u * 0.4, 0.05])
+            (
+                at + Vec3::new(s * r, y, -c * r),
+                [0.3 + u * 0.25, 0.30 + v * 0.06],
+            )
         });
     })
 }

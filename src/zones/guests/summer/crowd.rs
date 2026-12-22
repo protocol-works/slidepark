@@ -50,8 +50,14 @@ impl Holiday {
             poses: Shared::new(vec![None; cast.len()]),
         };
         let wardrobe = Wardrobe::open(scene);
-        let (jersey, nylon, denim) = (wardrobe.jersey, wardrobe.nylon, wardrobe.denim);
-        let print = shapes::printed_cloth(scene);
+        let shapes::Summer {
+            jersey,
+            nylon,
+            denim,
+            leather,
+            thread,
+        } = shapes::Summer::open(scene);
+        let print = shapes::printed_cloth(scene, thread);
         let body = [Limb::Body];
         let upper = BOTH.map(Limb::Upper);
         let fore = BOTH.map(Limb::Fore);
@@ -133,7 +139,7 @@ impl Holiday {
             those(&body, &printed),
             true,
         );
-                for bearing in [Bearing::Standing, Bearing::Seated] {
+        for bearing in [Bearing::Standing, Bearing::Seated] {
             let limb = [Limb::Dress(bearing)];
             wear(
                 scene,
@@ -213,7 +219,7 @@ impl Holiday {
         );
         // White trainers, but black shoes to a uniform.
         let shod = |o: &Outfit| Some(uniform(o).map_or(0xf4f1ea, |_| 0x1d1b1c));
-        wear(scene, shapes::shoe(), jersey, those(&foot, &shod), false);
+        wear(scene, shapes::shoe(), leather, those(&foot, &shod), false);
         let socks = |o: &Outfit| o.socks.then_some(uniform(o).map_or(0xf6f4ee, |_| 0x20222c));
         wear(scene, shapes::sock(), jersey, those(&foot, &socks), false);
         let ring = |o: &Outfit| o.ring;

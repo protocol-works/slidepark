@@ -103,5 +103,81 @@ fn a_whole_queue_is_drawn_with_one_mesh_for_each_piece_of_clothing() {
             triangles += mesh.geometry().to_mesh_data().indices.len() / 3;
         }
     }
-    assert!(triangles < 16_000, "{triangles} triangles of clothes");
+    assert!(triangles < 34_000, "{triangles} triangles of clothes");
+}
+
+/// Writes portraits of the clothes from a metre and a half to `out/studio`: standing, seated and
+/// with an arm raised, one of each cloth. `cargo test studio -- --ignored`
+#[test]
+#[ignore = "writes pictures"]
+fn studio() {
+    use crate::quality::{QualityPreset, Rendering, TemporalAa};
+    use crate::render::{FrameView, Headless, write_png};
+    let rendering = Rendering::of(QualityPreset::High, TemporalAa::Native);
+    let mut headless = Headless::new(1600, 900, rendering).expect("a GPU");
+    let who = [5_usize, 7, 3, 4, 9, 10];
+    let cast = who.map(|who| aboard::OUTFITS[who]);
+    for (name, bearing, act) in [
+        ("standing", Bearing::Standing, Act::Hang),
+        ("seated", Bearing::Seated, Act::Rest),
+        (
+            "raised",
+            Bearing::Seated,
+            Act::Point(Vec3::new(0.3, 3.4, -0.6)),
+        ),
+    ] {
+        let mut scene = Scene::new();
+        let floor = Mesh::new(
+            Geometry::Box(Vec3::new(20.0, 0.1, 20.0)),
+            StandardMaterial::from_hex(0x6a625a).with_roughness(0.9),
+        );
+        scene.add(floor.with_position(Vec3::NEG_Y * 0.05));
+        scene.directional_light =
+            DirectionalLight::new(Vec3::new(-0.75, 0.62, -0.62), 2.6).with_color_hex(0xffe2b8);
+        scene.hemisphere_light = Some(HemisphereLight::new(0xb8c4d8, 0x6a5a4c, 0.75));
+        let all = Holiday::new(&mut scene, &cast);
+        let mut guests: Vec<Casual> = (0..cast.len())
+            .map(|k| {
+                let x = (k as f32 - 2.5) * 0.78;
+                let mut guest = Casual::new(Vec3::X * x, -0.45, bearing);
+                guest.act(match act {
+                    Act::Point(at) => Act::Point(at + Vec3::X * x),
+                    act => act,
+                });
+                guest
+            })
+            .collect();
+        for guest in &mut guests {
+            wait(guest, 3.0);
+        }
+        all.draw(&mut scene, |who| guests.get(who).copied());
+        let high = if bearing == Bearing::Standing {
+            1.0
+        } else {
+            0.78
+        };
+        for (part, x) in [("a", -1.4_f32), ("b", 0.0), ("c", 1.45)] {
+            let eye = Vec3::new(x, high + 0.42, -1.55);
+            let camera = Camera::perspective(
+                eye,
+                Vec3::new(x, high - 0.06, 0.0),
+                Vec3::Y,
+                62.0_f32.to_radians(),
+                16.0 / 9.0,
+                0.05,
+                50.0,
+            );
+            let view = FrameView {
+                scene: &scene,
+                camera,
+                post: crate::look::base(),
+                slot: 0,
+                next: None,
+                cut: 0,
+            };
+            let picture = headless.capture(&view).expect("drawn");
+            let path = std::path::PathBuf::from(format!("out/studio/{name}-{part}.png"));
+            write_png(&path, 1600, 900, &picture).expect("written");
+        }
+    }
 }
