@@ -5,6 +5,7 @@
 //! `side.rs`), `shell.rs`, `tower.rs`, `waves.rs`, `sky.rs`, `props.rs` and `water.rs` build it, and
 //! `cast.rs` draws it.
 
+mod behind;
 mod cast;
 mod ferry;
 mod plan;
@@ -87,7 +88,9 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     waves::drapes(&mut set);
     let fallen = waves::wrecks(&mut set);
     let heavens = sky::build(&mut set, ctx, &stuff)?;
-    let things = props::build(&mut set, &stuff);
+    let bulb = behind::build(&mut set, ctx, &stuff)?;
+    let steel = ctx.material(set.scene, "thunder", 1.0)?.with_metallic(0.45);
+    let things = props::build(&mut set, &stuff, steel.with_rim(0.0));
     let glass = rig::build(&mut set);
     let mut loose = std::mem::take(&mut set.loose);
     loose.extend(heavens.loose());
@@ -151,7 +154,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
             waves: waves.clone(),
             props: things.clone(),
             sea,
-            glass,
+            burning: [(glass, 9.0), (bulb, 14.0)],
             guests,
             baked,
             probes,
@@ -222,7 +225,7 @@ fn daylight(zone: &mut Zone) {
     }
     // The room behind the sky has a window of its own; its light falls through the holes in the rags.
     zone.baked.rects.push(
-        RectAreaLight::new(Vec3::new(BRIDGE.x, 7.3, -16.9), 0xffe6c4, 7.0, 2.4, 2.4)
+        RectAreaLight::new(Vec3::new(BRIDGE.x, 7.3, -16.9), 0xffe6c4, 5.6, 2.4, 2.4)
             .with_rotation(down),
     );
     let mut sun = SpotLight::new(
@@ -243,7 +246,7 @@ fn daylight(zone: &mut Zone) {
 fn haze(post: PostProcessConfig) -> PostProcessConfig {
     post.with_light_shafts(
         LightShaftConfig::new()
-            .with_intensity(1.0)
+            .with_intensity(0.5)
             .with_density(0.0012)
             .with_max_distance(30.0)
             .with_steps(24)

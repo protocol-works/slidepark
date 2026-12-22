@@ -83,10 +83,12 @@ pub const BOARD: Vec2 = Vec2::new(0.55, 0.9);
 pub const HOOK: Vec3 = Vec3::new(-2.75, 1.22, 11.75);
 /// Where the beach ball lies.
 pub const BALL: Vec3 = Vec3::new(1.5, 0.2, 14.3);
-/// The pot of red paint between the waves.
-pub const POT: Vec3 = Vec3::new(2.95, FLOOR + 0.16, 9.1);
+/// The pot of red paint, in the gap between the waves where one sees it from the floor of the hall.
+pub const POT: Vec3 = Vec3::new(1.55, FLOOR + 0.16, 9.5);
 /// How high the puddle round it stands.
-pub const PUDDLE: f32 = FLOOR + 0.12;
+pub const PUDDLE: f32 = FLOOR + 0.06;
+/// The box a guest stands on, which is a raft when it has to be: half its width, and its height.
+pub const RAFT: (f32, f32) = (0.31, 0.16);
 /// The drum of the wind machine, the sheet of thunder and the crate of fish.
 pub const WIND: Vec3 = Vec3::new(-6.4, 1.05, 14.6);
 pub const SHEET: Vec3 = Vec3::new(6.6, 1.25, 14.4);
