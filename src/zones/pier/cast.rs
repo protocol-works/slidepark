@@ -2,7 +2,8 @@
 
 use relic::prelude::*;
 
-use super::plan::{BOARDS, BOAT, HALL, LAMP, MOON, MOORING, REEL, SEAM, ease};
+use super::behind::BULB;
+use super::plan::{BOARDS, BOAT, HALL, LAMP, MOON, MOORING, REEL, ease};
 use super::props::{GLITTER, Props};
 use super::rig::KEY;
 use super::side::{Hat, Reel};
@@ -19,8 +20,8 @@ pub struct Cast {
     pub waves: Waves,
     pub props: Props,
     pub sea: NodeId,
-    /// The glass of the lamp the hard light comes from.
-    pub glass: NodeId,
+    /// The glass of the lamp the hard light comes from and the bulb behind the sky, and how they glow.
+    pub burning: [(NodeId, f32); 2],
     pub guests: Vec<Figure>,
     /// The baked meshes and how bright their light is today.
     pub baked: Vec<(NodeId, f32)>,
@@ -157,8 +158,10 @@ impl Cast {
         if let Some(volume) = &mut scene.irradiance_volume {
             volume.intensity = self.probes * dim;
         }
-        if let Some(mesh) = scene.mesh_mut(self.glass) {
-            mesh.material.emissive = if film { 9.0 } else { 0.0 };
+        for (node, glow) in self.burning {
+            if let Some(mesh) = scene.mesh_mut(node) {
+                mesh.material.emissive = if film { glow } else { 0.0 };
+            }
         }
         scene.fog = Some(if film {
             Fog::new(0x0b0c0e, 10.0, 80.0)
@@ -276,7 +279,8 @@ impl Cast {
                 rim.intensity = 170.0;
                 let near = match pier.sky {
                     Sky::Struck(..) => 0.12,
-                    _ if pier.swapped => 0.45,
+                    // The seam is all it looks at once the moon is off its wire.
+                    _ if pier.swapped => 1.15,
                     _ => 1.0,
                 };
                 beam.intensity = 190.0 * bright * near;
@@ -303,13 +307,18 @@ impl Cast {
             } else {
                 0.9
             };
-            moon.position = at + v(0.0, 0.0, ahead);
-            moon.intensity = on * 9.0 * glow;
+            // In a hand it is never far from a rail: over the moon it is far enough from all of them.
+            let held = pier.swapped && pier.sky == Sky::Whole;
+            (moon.position, moon.intensity) = if held {
+                (at + v(0.0, 0.55, 0.0), on * 1.7 * pier.moon_there)
+            } else {
+                (at + v(0.0, 0.0, ahead), on * 9.0 * glow)
+            };
             lamp.position = LAMP;
             lamp.intensity = on * 14.0 * bright;
             if let Sky::Torn(t) = pier.sky {
-                boat.position = SEAM + v(0.0, 0.3, -2.0);
-                boat.intensity = on * 16.0 * ease(0.0, 0.8, t);
+                boat.position = BULB - Vec3::Y * 0.14;
+                boat.intensity = on * 7.0 * ease(0.0, 0.8, t);
             } else {
                 boat.position = deck + v(0.3, 1.35, -BOAT.y + 0.1);
                 boat.intensity = on
