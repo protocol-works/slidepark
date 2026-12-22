@@ -3,7 +3,7 @@
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::{Made, look, put, size};
+use super::{Made, clues, look, put, size};
 use crate::assets::TexKind;
 use crate::links::meshkit::{hash1, noise};
 use crate::zone::{BuildCtx, BuildResult};
@@ -53,7 +53,7 @@ fn wood(made: &Made<'_>) -> Vec<Tree> {
             let crowded = (trees.iter())
                 .any(|t| t.foot.with_y(0.0).distance(p.with_y(0.0)) < (t.wide + wide) * 0.72);
             // The way from the room winds about somewhere behind the first of them.
-            if close || inside || crowded || x < -1.0 {
+            if close || inside || crowded || x < -1.0 || clues::taken(made.open, p, wide) {
                 continue;
             }
             let foot = p.with_y(made.land.ground(p.x, p.z) - 0.02);

@@ -14,12 +14,14 @@
 //! - `trace.rs`: what there is of a ride in the tubes before and after it.
 //! - `line.rs`: the axes of the straight, and where on it the rider is.
 //! - `look.rs`: what the shaders of all of them share.
+//! - `trolley.rs`, `luggage.rs`: what the rider sits on, and what somebody left on it.
 
 mod beam;
 mod corridor;
 mod hillside;
 mod line;
 mod look;
+mod luggage;
 mod sheet;
 mod strip;
 mod trace;
@@ -90,7 +92,8 @@ fn style() -> TubeStyle {
 /// counts metres along a course of `length` metres whose open part starts at `from`.
 fn ride(pace: &[(f32, f32)], from: f32, length: f32) -> RideSpec {
     let mut ride = RideSpec::slide(RADIUS);
-    ride.min_speed = 0.6;
+    // The film that jams all but stops the ride.
+    ride.min_speed = 0.1;
     ride.sway = 0.0;
     ride.bank = 0.0;
     ride.level = true;

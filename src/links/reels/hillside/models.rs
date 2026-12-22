@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
-use super::{Made, flume, look, put, size};
+use super::{Made, clues, flume, look, put, size};
 use crate::assets::TexKind;
 use crate::interact::kit::Parts;
 use crate::links::meshkit::hash1;
@@ -31,6 +31,7 @@ pub(super) enum Kind {
     Brick = 13,
     Paper = 14,
     Yellow = 15,
+    Sponge = 16,
 }
 
 /// Parts by what they are made of and how large the world is where they stand.
@@ -289,6 +290,7 @@ pub(super) fn build(
 ) -> BuildResult<()> {
     let mut models = Models::default();
     flume::hardware(made, &mut models);
+    clues::build(&mut models, made.open, made.land);
     let long = made.open.length();
     // `out` metres to the right of the ride, turned to face it and then by `turn`.
     let mut site = |x: f32, out: f32, turn: f32, scale: f32, what: &dyn Fn(&mut Site<'_>)| {
@@ -441,8 +443,29 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         case 12: { c = vec3<f32>(0.030, 0.030, 0.034); rough = 0.45; }
         case 15: { c = vec3<f32>(0.52, 0.37, 0.075); rough = 0.4; }
         case 13: { c = vec3<f32>(0.36, 0.15, 0.09); }
+        case 16: { c = vec3<f32>(0.105, 0.135, 0.045) * (0.55 + 0.9 * noise2(p.xz * 34.0 + p.y * 21.0)); rough = 0.95; }
         default: { c = vec3<f32>(0.70, 0.64, 0.50); rough = 0.8; }
     }
+    // As long as the houses are houses they have a surface: boards that lap over each other, bricks,
+    // rows of tiles. Further on whoever built them only painted it.
+    let steep = sqrt(max(1.0 - g.y * g.y, 0.0));
+    let round_ = dot(p, normalize(vec3<f32>(g.z, 0.0, -g.x) + vec3<f32>(1e-4, 0.0, 0.0)));
+    let tiled = kind == 6 || kind == 9;
+    let bricked = kind == 13 || kind == 7;
+    let row = select(select(0.19, 0.105, bricked), 0.24, tiled) * size;
+    let wide = select(select(3.4, 0.24, bricked), 0.30, tiled) * size;
+    let high = p.y / max(steep, 0.3) / row;
+    let course = floor(high);
+    let lap = fract(high);
+    let beside = round_ / wide + 0.5 * (course - 2.0 * floor(course * 0.5)) + select(0.0, 0.37 * course, !tiled && !bricked);
+    let joint = abs(fract(beside) - 0.5) * wide;
+    let one = noise2(vec2<f32>(floor(beside) * 7.7, course * 3.1));
+    let fine = smoothstep(0.55, 0.16, max(fwidth(high), fwidth(round_) / max(wide, 1e-3)));
+    let shadow = smoothstep(0.80, 1.0, lap) * 0.55 + smoothstep(0.10, 0.0, lap) * 0.25
+        + smoothstep(0.013, 0.004, 0.5 * wide - joint) * select(0.20, 0.40, tiled || bricked);
+    let built = (1.0 - paint) * f32(tiled || bricked || kind == 5 || kind == 10) * smoothstep(0.25, 0.45, steep);
+    let weathered = noise2(vec2<f32>(round_ * 0.9, p.y * 0.35) / max(size, 0.05)) * 0.30;
+    c *= mix(1.0, (0.80 + 0.42 * one - weathered) * (1.0 - min(shadow, 0.8) * fine), built);
     let n = dented(g, p, dpdx(stroke), dpdy(stroke), dpdx(p), dpdy(p), 0.020 * paint * (1.0 - metal));
     c *= mix(1.0, 0.50 + 1.05 * stroke, 0.30 + 0.70 * paint * (1.0 - metal));
     let light = daylight(n, 0.92);

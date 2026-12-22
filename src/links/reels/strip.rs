@@ -129,7 +129,7 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
     }
     nodes.extend(street::build(scene, ctx, line)?);
     let mut crew = crew::Crew::new(scene, ctx, line);
-    let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5)).lit(scene, 0xdfe6ff, 1.5);
+    let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5))?.lit(scene, 0xdfe6ff, 1.5);
     let (line, mut follow) = (line.clone(), Follow::default());
     let mut film = Projector::default();
     Ok(Box::new(move |scene: &mut Scene, time| {

@@ -27,13 +27,13 @@ pub(in crate::links) enum Trace {
     Grass,
     /// Light that falls in through a hole overhead, with dust in it.
     Shaft,
-    /// A little of the sea.
+    /// A little of the sea, and a straw hat on it.
     Sea,
     /// Somebody's tray, and what was in the glass.
     Tray,
     /// A screw and some shavings.
     Screw,
-    /// Soot, and the light of the bare lamp.
+    /// Soot, and the light of the bare lamp; a hat, and what is left of the film.
     Soot,
 }
 
@@ -124,6 +124,8 @@ enum Made {
     Silver = 2,
     Steel = 3,
     Shaving = 4,
+    Felt = 5,
+    Ribbon = 6,
 }
 
 /// Small things, collected in one mesh.
@@ -389,9 +391,93 @@ fn things(wall: &Wall<'_>, (from, to): (f32, f32), trace: Trace, full: bool) -> 
                 all.put(shaving, Made::Shaving, world);
             }
         }
+        Trace::Sea if full => {
+            // It rides on the water and has turned a little on its way.
+            let turn = Quat::from_rotation_y(0.8) * Quat::from_rotation_x(0.10);
+            let place = Mat4::from_rotation_translation(
+                wall.turned(mid + 0.4, 0.42) * turn,
+                wall.at(mid + 0.4, 0.42, skin - 0.012),
+            );
+            hat(&mut all, BOATER, Made::Shaving, place);
+        }
+        Trace::Soot if full => {
+            let turn = Quat::from_rotation_y(-0.6) * Quat::from_rotation_z(0.22);
+            let place = Mat4::from_rotation_translation(
+                wall.turned(mid, 0.72) * turn,
+                wall.at(mid, 0.72, skin - 0.030),
+            );
+            hat(&mut all, BOWLER, Made::Felt, place);
+            // Curls of film that came along with the draught.
+            for i in 0..9_u32 {
+                let s = from + 1.0 + (to - from - 2.0) * hash1(i, 171);
+                let turn = (hash1(i, 172) - 0.5) * 2.0;
+                let r = 0.045 + 0.035 * hash1(i, 173);
+                let round = 2.6 + 2.6 * hash1(i, 174);
+                let curl: Vec<Vec3> = (0..=16)
+                    .map(|k| {
+                        let a = k as f32 / 16.0 * round;
+                        Vec3::new(r * a.sin() * 1.4, r - r * a.cos(), 0.0)
+                    })
+                    .collect();
+                let mut strip = Parts::new();
+                strip.strap(&curl, Vec3::Z, 0.035, 0.0012);
+                let spin = Quat::from_rotation_y(hash1(i, 175) * TAU);
+                let world = Mat4::from_rotation_translation(
+                    wall.turned(s, turn) * spin,
+                    wall.at(s, turn, skin - 0.006),
+                );
+                all.put(strip, Made::Ribbon, world);
+            }
+        }
         _ => {}
     }
     all
+}
+
+/// A hat as it is turned on a lathe, and the height and radius of its ribbon.
+type Turned = (&'static [(f32, f32)], (f32, f32));
+const BOATER: Turned = (
+    &[
+        (0.0, 0.004),
+        (0.16, 0.0),
+        (0.162, 0.006),
+        (0.098, 0.009),
+        (0.095, 0.080),
+        (0.088, 0.086),
+        (0.0, 0.087),
+    ],
+    (0.014, 0.0975),
+);
+const BOWLER: Turned = (
+    &[
+        (0.0, 0.006),
+        (0.105, 0.0),
+        (0.142, 0.012),
+        (0.146, 0.020),
+        (0.138, 0.018),
+        (0.102, 0.010),
+        (0.098, 0.050),
+        (0.088, 0.088),
+        (0.062, 0.112),
+        (0.030, 0.121),
+        (0.0, 0.123),
+    ],
+    (0.013, 0.1015),
+);
+
+/// Somebody's hat, on its brim.
+fn hat(all: &mut Things, (shape, (high, r)): Turned, made: Made, place: Mat4) {
+    let mut felt = Parts::new();
+    felt.turned(shape, 40, Vec3::ZERO, Quat::IDENTITY);
+    all.put(felt, made, place);
+    let mut ribbon = Parts::new();
+    ribbon.turned(
+        &[(r, high), (r + 0.0015, high + 0.003), (r, high + 0.026)],
+        40,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
+    all.put(ribbon, Made::Ribbon, place);
 }
 
 /// Blades that lean in from both sides, more and more of them, and one tree on a wire.

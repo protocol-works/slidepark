@@ -133,17 +133,15 @@ pub fn passing(link: &str) -> &'static [Row] {
             ];
             ROWS
         }
-        // A splice goes through the gate, and then the film stands up like a wave and goes over. In
-        // 1936 two people crank it: a pawl clicks for every notch of their roller.
+        // A splice goes through the gate, and then the film stands up like a wave and goes over. It is
+        // cranked, in 1936 by two people: a pawl clicks for every notch of the roller.
         "film-house-pier" => {
             const L: f32 = 70.0;
             const ROWS: &[Row] = &[
                 on(L, (37.0, 37.0), 1, ToyClick, 1.0, 0.40).at_rate(1.20, 1.20),
                 on(L, (42.0, 42.0), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.70, 0.70),
                 on(L, (54.0, 54.0), 1, Slosh, 2.0, 0.40).at_rate(0.60, 0.60),
-                on(L, (43.0, 57.0), 12, LeverClank, 4.0, 0.16)
-                    .at_rate(1.70, 1.60)
-                    .in_film(),
+                on(L, (43.0, 57.0), 12, LeverClank, 4.0, 0.16).at_rate(1.70, 1.60),
             ];
             ROWS
         }
@@ -166,34 +164,37 @@ pub fn passing(link: &str) -> &'static [Row] {
             ];
             ROWS
         }
-        // In 1936 two gloved hands stand a tree on the hill, and pat the ground round it.
+        // A tree is stood on the hill, in 1936 by two gloved hands, which pat the ground round it.
         "model-house-miniature" => {
             const ROWS: &[Row] = &[
-                row((0.57, 0.57), 1, ImpactSoft, 6.0, 0.40)
-                    .at_rate(0.60, 0.60)
-                    .in_film(),
+                row((0.57, 0.57), 1, ImpactSoft, 6.0, 0.40).at_rate(0.60, 0.60),
                 row((0.59, 0.63), 2, ClapGlove, 6.0, 0.24)
                     .at_rate(0.70, 0.65)
                     .in_film(),
             ];
             ROWS
         }
-        // The rows of the audience, where somebody claps with gloves on now and then.
+        // The rows of the audience, where in 1936 somebody claps with gloves on now and then.
         "beam-pier-house" | "beam-hotel-house" => {
             const L: f32 = 63.0;
-            const ROWS: &[Row] =
-                &[on(L, (14.0, 44.0), 7, ClapGlove, 1.5, 0.20).at_rate(0.95, 0.85)];
+            const ROWS: &[Row] = &[on(L, (14.0, 44.0), 7, ClapGlove, 1.5, 0.20)
+                .at_rate(0.95, 0.85)
+                .in_film()];
             ROWS
         }
-        // The film catches in its gate four times, and stands; it burns; and then one is through.
+        // The film catches in its gate four times, and stands, and so does the trolley, at 25.7 m; it
+        // burns, and there is a hole; and those behind it clap.
         "beam-miniature-house" => {
             const L: f32 = 57.0;
             const ROWS: &[Row] = &[
-                on(L, (11.0, 15.0), 2, ClapGlove, 1.5, 0.20),
+                on(L, (11.0, 15.0), 2, ClapGlove, 1.5, 0.20).in_film(),
                 on(L, (16.0, 20.8), 4, LeverClank, 4.0, 0.32).at_rate(1.40, 1.00),
                 on(L, (20.5, 20.5), 1, FilmOff, 4.0, 0.40),
-                on(L, (23.0, 29.0), 4, Flakes, 3.0, 0.32).at_rate(0.75, 0.55),
-                on(L, (29.0, 29.0), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.60, 0.60),
+                on(L, (23.6, 25.9), 4, Flakes, 3.0, 0.32).at_rate(0.75, 0.55),
+                on(L, (25.6, 25.6), 1, TitleWhoosh, 3.0, 0.40).at_rate(0.60, 0.60),
+                on(L, (31.0, 41.0), 5, ClapGlove, 1.5, 0.20)
+                    .at_rate(0.98, 0.88)
+                    .in_film(),
             ];
             ROWS
         }

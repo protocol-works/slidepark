@@ -76,12 +76,16 @@ Every file here was generated for this project; nothing was downloaded.
   `src/links/under/returns/office/light/tests.rs` and packed by `tools/office_light.py`. Trace it
   again after any change to the room.
 - `reel_*`: what the film rides of the third lap are made of. Nothing on them is taken from a film.
-  - `reel_{pier,hotel,miniature}.jpg` (the pictures that play in the beams), `reel_street.jpg` (house
+  - `reel_{pier,hotel}.jpg` (the pictures that play in the beams), `reel_street.jpg` (house
     fronts at night), `reel_backdrop.jpg` (the painted evening sky), `reel_runner.jpg` and
     `reel_door.jpg` (carpet and door of the corridor), `reel_ply_albedo.jpg`,
     `reel_{cobbles,sponge,flock,wallpaper,wainscot}_albedo.jpg`: generated for this project with an
     image model, then cropped; those that tile were evened out and made seamless by script. The
     height maps of the cobbles and the sponge are derived from their pictures.
+  - `reel_miniature.jpg` (the frame that jams and burns): the game's own model valley, a capture of
+    the room `miniature` once it is all in colour, straightened, cropped and a little brighter.
+  - `reel_luggage.jpg` (the labels on the suitcase and the plate of the trolley): drawn by
+    `tools/reel_luggage.py` with the project's own font; every hotel on it is invented.
   - `reel_cut_{pier,hotel,miniature}.jpg` with `reel_cut_*_cut.png` (the scenery that stands in the
     beams) and `reel_hands.jpg` with `reel_hands_cut.png` (the model maker's gloves and his tree):
     pictures of single things before a plain magenta ground, generated for this project with an image

@@ -4,6 +4,8 @@
 //!
 //! He is modelled on his feet at the origin, facing back along the ride, so his front is at `-X`
 //! and his left at `+Z`.
+//!
+//! Today there is even less of him: the tray steps aside by itself, and the decanter pours.
 
 use std::f32::consts::TAU;
 
@@ -38,6 +40,8 @@ pub(super) struct Waiter {
     x: f32,
     /// Which side he steps to, on the runner as he knows it.
     side: f32,
+    /// What there is of him in 1936 only.
+    him: Vec<NodeId>,
     /// The arm with the tray, and what is on it, if he lifts it.
     arm: Vec<NodeId>,
     tray: Vec<NodeId>,
@@ -56,7 +60,8 @@ impl Waiter {
         // The tray is on the side he does not step to.
         let hand = -side;
         let (silver, wine) = on_the_tray(hand, task);
-        let (mut arm, mut tray, mut cloth_over) = (Vec::new(), Vec::new(), None);
+        let (mut him, mut arm, mut tray) = (Vec::new(), Vec::new(), Vec::new());
+        let mut cloth_over = None;
         for (parts, material, name) in [
             (cloth(hand, task), stuff.matt(0x1d1b20), "waiter-tails"),
             (linen(hand, task), stuff.matt(0xe8e4da), "waiter-linen"),
@@ -64,7 +69,7 @@ impl Waiter {
             (arm_linen(hand), stuff.matt(0xe8e4da), "waiter-arm"),
             (napkin(hand), stuff.matt(0xe8e4da), "waiter-napkin"),
             (shoes(), plain(0x100e0d, 0.25, 0.0), "waiter-shoes"),
-            (silver, stuff.metal(0xd6d4cc, 0.2), "waiter-tray"),
+            (silver, plain(0xc9c7c0, 0.24, 0.25), "waiter-tray"),
             (wine, stuff.paint(0x7c1f1c), "waiter-wine"),
         ] {
             let part = scene.add_mesh_to(
@@ -76,6 +81,9 @@ impl Waiter {
                 .with_name(name)
                 .with_cast_shadow(false),
             );
+            if !matches!(name, "waiter-tray" | "waiter-wine" | "waiter-napkin") {
+                him.push(part);
+            }
             match name {
                 "waiter-napkin" if task == Task::Pours => {
                     scene.set_visible(part, false);
@@ -100,6 +108,7 @@ impl Waiter {
             node,
             x,
             side,
+            him,
             arm,
             tray,
             napkin: cloth_over,
@@ -108,6 +117,10 @@ impl Waiter {
 
     /// Puts him where he should be with the rider at `rider` metres along the straight.
     pub(super) fn step(&self, scene: &mut Scene, line: &Line, rider: f32) {
+        let film = scene.film.is_some();
+        for node in &self.him {
+            scene.set_visible(*node, film);
+        }
         let gone = 1.0 - smooth(NOTICED.1, NOTICED.0, self.x - rider);
         let way = |gone: f32| twist(Vec3::new(self.x, GROUND, self.side * ASIDE * gone));
         // Two steps, a turn towards whoever goes by, and the least of bows.

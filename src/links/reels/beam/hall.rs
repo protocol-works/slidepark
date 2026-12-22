@@ -1,5 +1,5 @@
 //! The house the beam goes through: a gilded horn, a hall of velvet, the wall with the lens and the
-//! barrel behind it, all one sheet with the tubes at its ends. And who sits in it.
+//! barrel behind it, all one sheet with the tubes at its ends.
 
 use std::f32::consts::PI;
 
@@ -7,13 +7,9 @@ use relic::prelude::*;
 
 use super::super::line::Line;
 use super::super::sheet::{Side, Slice, sheet, stations};
-use super::cuts::Cut;
 use super::{HALF, LAPPED, LENS, LENS_HIGH, PIT, Show, TOP};
 use crate::interact::kit::Parts;
-use crate::interact::things::Stuff;
-use crate::links::meshkit::{hash1, smooth};
-use crate::zone::{BuildCtx, yaw_towards};
-use crate::zones::guests::{Bearing, Crowd, Dress, Hat, Manner};
+use crate::links::meshkit::smooth;
 
 /// Radius of what lines the tubes, and of the corners of the house.
 const TUBE: f32 = 0.79;
@@ -123,133 +119,10 @@ pub(super) fn build(
     nodes.push(line.put(scene, way.mesh(), rays, "light-way"));
 }
 
-/// How far apart rows and seats are, how far the first seat is from the middle, and how many there
-/// are in a row on each side.
-const ROW: f32 = 1.25;
-const SEAT: f32 = 0.72;
-const AISLE: f32 = 1.42;
-const SEATS: u32 = 6;
-
-/// Those who came, in their seats.
-pub(super) struct Audience {
-    crowd: Crowd,
-    cast: Vec<Manner>,
-    /// Where each of them is along the straight, and which way they watched the film.
-    seats: Vec<f32>,
-    then: f32,
-}
-
-impl Audience {
-    /// Seats them wherever none of the `cuts` stands.
-    pub(super) fn new(
-        scene: &mut Scene,
-        ctx: &mut BuildCtx<'_>,
-        line: &Line,
-        show: Show,
-        cuts: &[Cut],
-    ) -> Self {
-        let stuff = Stuff::new(ctx, scene);
-        let last = show.jam().map_or(show.glass() - 4.5, |at| at - 1.6);
-        let (mut cast, mut seats) = (Vec::new(), Vec::new());
-        let mut chairs = Parts::new();
-        let rows = ((last - 11.0) / ROW) as u32;
-        for row in 0..rows {
-            let x = 11.0 + row as f32 * ROW;
-            if cuts.iter().any(|cut| cut.stands_at(x)) {
-                continue;
-            }
-            for k in 0..SEATS * 2 {
-                let side = if k % 2 == 0 { -1.0 } else { 1.0 };
-                let z =
-                    side * (AISLE + (k / 2) as f32 * SEAT + if row % 2 == 0 { 0.0 } else { 0.3 });
-                if z.abs() > HALF - 1.4 {
-                    continue;
-                }
-                let seat = row * 16 + k;
-                // Up the walls the floor rises.
-                let low = PIT + rise(z);
-                chair(&mut chairs, Vec3::new(x, low, z));
-                if hash1(seat, 21) > 0.66 {
-                    continue;
-                }
-                let feet = line.place().transform_point3(Vec3::new(x, low, z));
-                // They watch the film, which is where the ride comes from.
-                let yaw = yaw_towards(feet, feet - line.along.with_y(0.0));
-                let hat = match (hash1(seat, 22) * 8.0) as u32 {
-                    0..=2 => Hat::Trilby,
-                    3 | 4 => Hat::Bowler,
-                    5 | 6 => Hat::Cloche,
-                    _ => Hat::Top,
-                };
-                let coat =
-                    [0x62626c, 0x7c6858, 0x4e6468, 0x8a8274][(hash1(seat, 23) * 3.99) as usize];
-                let dress = Dress {
-                    hat,
-                    coat,
-                    felt: [0x4a4540, 0x85786a, 0xa89a84][(hash1(seat, 24) * 2.99) as usize],
-                };
-                cast.push((dress, Manner::new(feet, yaw, Bearing::Seated)));
-                seats.push(x);
-            }
-        }
-        line.stand(scene, chairs.mesh(), stuff.matt(0x8a2a2c), "light-seats");
-        let crowd = Crowd::rising(scene, &stuff, &cast, true);
-        // The lens is behind them: it draws the edge of every brim.
-        scene.directional_light.direction = (line.along + Vec3::Y * 0.10).normalize();
-        scene.directional_light.color = [1.0, 0.86, 0.64];
-        Self {
-            crowd,
-            cast: cast.into_iter().map(|(_, manner)| manner).collect(),
-            seats,
-            then: 0.0,
-        }
-    }
-
-    /// In 1936 the only colour in the house is what goes by on the trolley: they turn after it, and
-    /// here and there a hat is lifted.
-    pub(super) fn step(&mut self, scene: &mut Scene, line: &Line, x: f32, time: f32) {
-        let dt = (time - self.then).clamp(0.0, 0.1);
-        self.then = time;
-        // Nobody sits in the light at the ends, where the change of scene is.
-        let ends = ((x + 8.0).min(line.length() - x) / 4.0).clamp(0.0, 1.0);
-        scene.ambient_light.intensity = 0.55 * ends;
-        scene.directional_light.intensity = 3.4 * ends;
-        scene.fog = (ends > 0.0).then(|| Fog::new(0x33291e, 4.0, 80.0));
-        let then = scene.film.is_some();
-        let rider = line.place().transform_point3(Vec3::new(x + 0.6, 0.0, 0.0));
-        for (i, (manner, at)) in self.cast.iter_mut().zip(&self.seats).enumerate() {
-            let ahead = at - x;
-            manner.watch((then && (-3.0..15.0).contains(&ahead)).then_some(rider));
-            if then && hash1(i as u32, 31) < 0.16 && (4.5..6.0).contains(&ahead) {
-                manner.tip();
-            }
-            manner.step(dt);
-        }
-        let cast = &self.cast;
-        self.crowd.draw(scene, |who| cast.get(who).copied());
-    }
-}
-
 /// How much higher than the middle the floor is at `z`.
-fn rise(z: f32) -> f32 {
+pub(super) fn rise(z: f32) -> f32 {
     let over = (z.abs() - (HALF - ROUND)).max(0.0);
     ROUND - (ROUND * ROUND - over * over).max(0.0).sqrt()
-}
-
-/// A seat, its back to the lens.
-fn chair(parts: &mut Parts, at: Vec3) {
-    let turn = Quat::IDENTITY;
-    parts.cuboid(
-        Vec3::new(0.46, 0.10, 0.52),
-        at + Vec3::new(0.02, 0.38, 0.0),
-        turn,
-    );
-    parts.block(
-        Vec3::new(0.08, 0.50, 0.54),
-        0.03,
-        at + Vec3::new(0.27, 0.60, 0.0),
-        Quat::from_rotation_z(-0.12),
-    );
 }
 
 #[cfg(test)]

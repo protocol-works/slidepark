@@ -3,8 +3,9 @@
 //! It starts as lap one: a flume over an evening hillside, trees, houses, the sun low ahead. At each
 //! of three bends everything but the flume is smaller. Trees turn to sponge on wire, the bolts of
 //! the flume grow as big as a head, the paint shows its brush strokes, and the sun is a paper disc
-//! with a lamp behind it. The land ends at the edge of the table it was built on. In 1936 whoever is
-//! building it is still at work (`hands.rs`).
+//! with a lamp behind it. More and more of what it was made with lies about in it (`clues.rs`), and the
+//! land ends at the edge of the table it was built on. Whoever is building it is still at work
+//! (`hands.rs`).
 //!
 //! The land is laid out round the ride (`land.rs`); how small things are is a matter of how far
 //! along the nearest piece of the ride they stand ([`size`]).
@@ -26,6 +27,7 @@ use crate::links::slides::course::Course;
 use crate::sea::COMMON_WGSL;
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 
+mod clues;
 mod flume;
 mod hands;
 mod land;
@@ -150,7 +152,7 @@ pub(in crate::links) fn house_to_miniature(ctx: &mut BuildCtx<'_>) -> BuildResul
     let hands = hands::Hands::new(&mut scene, ctx, &made)?;
 
     let rider = scene.add_group(line::RIDER, Transform::from_translation(rail.position(0.0)));
-    let trolley = Trolley::new(&mut scene, ctx, (-1.0, end + 0.5)).lit(&mut scene, 0xffd9a0, 2.4);
+    let trolley = Trolley::new(&mut scene, ctx, (-1.0, end + 0.5))?.lit(&mut scene, 0xffd9a0, 2.4);
     let mut follow = Follow::default();
     let path = rail.clone();
     let animate: Animator = Box::new(move |scene: &mut Scene, time| {
