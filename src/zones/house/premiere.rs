@@ -11,6 +11,7 @@ mod show;
 use relic::prelude::*;
 
 use super::cast;
+use super::lost::looks_at;
 use super::reel::Showing;
 use super::relay::Relay;
 use super::state::{FLOWER, REEL};
@@ -111,6 +112,12 @@ impl Default for Gala {
 
 /// The seat in the front row that nobody has taken.
 const FREE: (u32, f32, u32) = (0, 1.0, 0);
+
+/// The floor under that seat.
+pub fn free_seat() -> Vec3 {
+    let (row, side, index) = FREE;
+    seats::place(row, side, index)
+}
 
 /// The seats of those who have only come tonight. One in the front row is free.
 fn others() -> impl Iterator<Item = (u32, f32, u32)> {
@@ -319,13 +326,22 @@ impl Gala {
             Night::Stands(t) if t < 16.0 => Some("They are clapping. The stage is yours."),
             Night::Stands(_) => Some("Take a bow: up on the stage, face them and look down."),
             Night::Bowed(..) if facts.holds(FLOWER) => Some("Somebody would like that back."),
-            Night::Bowed(t, _) if self.posy.lies() && t < 9.0 => Some("Flowers, and for you."),
-            Night::Bowed(..) => Some("Behind you."),
+            Night::Bowed(..) if self.posy.busy() => Some("Somebody has something for you."),
+            Night::Bowed(t, _) if self.posy.lies() && (t < 9.0 || self.sees_posy(facts)) => {
+                Some("White flowers, among the poppies. Somebody would like them back.")
+            }
+            Night::Bowed(..) if !sees(SCREEN.0) => Some("The picture goes on, on the screen."),
+            Night::Bowed(..) => Some("The picture goes on."),
             Night::Closes(..) => Some("The end."),
             _ => acts.objective,
         };
         let night = self.night;
         self.posy.step(dt, night, &mut self.house, facts, acts);
+        // Whoever sits in front of the stage sees where the reel lies that everybody waits for.
+        let lies = facts.items.get(REEL).filter(|reel| reel.lies());
+        let lies = lies.filter(|_| night == Night::Waits && relay.is_none());
+        let shows = lies.map(|reel| reel.pose.position);
+        let row = seats::place(0, 1.0, 0).z;
         let brings = there && facts.holds(REEL) && night == Night::Waits;
         for (who, guest) in self.house.iter_mut().enumerate() {
             attend(guest, night, matter, facts.eye, self.climbed);
@@ -333,10 +349,21 @@ impl Gala {
                 self.posy.act(guest, facts.eye);
             } else if night == Night::Waits {
                 let reaches = relay.and_then(|relay| relay.reaches(who + cast::GUESTS, guest));
-                guest.act(asks(guest, brings.then_some(facts.eye), reaches));
+                let front = (guest.feet().z - row).abs() < 0.1 && own(guest.feet()) > 0.4;
+                guest.act(match shows.filter(|_| front && reaches.is_none()) {
+                    Some(at) => Act::Point(at),
+                    None => asks(guest, brings.then_some(facts.eye), reaches),
+                });
             }
             guest.step(dt);
         }
+    }
+}
+
+impl Gala {
+    /// Whether the player looks at the flowers.
+    fn sees_posy(&self, facts: &Facts<'_>) -> bool {
+        (facts.items.get(FLOWER)).is_some_and(|flower| looks_at(facts, flower.pose.position, 0.88))
     }
 }
 

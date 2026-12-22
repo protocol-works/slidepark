@@ -4,21 +4,21 @@
 
 use relic::prelude::*;
 
-use super::relay::{Got, Hands, Relay};
+use super::lost;
+use super::relay::{Goal, Got, Hands, Relay};
 use super::rig::DOOR;
-use super::roll::Roll;
-use super::state::{BALL, CRADLE_HOIST, CRADLE_WALL, DOORLET, PROGRAMME, REEL, SPOT_DOOR};
+use super::roll::{Roll, Way};
+use super::state::{BALL, CRADLE_HOIST, CRADLE_WALL, DOORLET, PROGRAMMES, REEL, SPOT_DOOR};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
 use crate::zones::cinema::reel;
 
 /// Metres per second squared.
 const GRAVITY: f32 = 9.81;
-/// Where the reel comes out of the slide, and how fast.
+/// Where the reel comes out of the slide.
 const SLIDE: Vec3 = Vec3::new(3.0, 2.15, -7.85);
-const SPILLS: Vec3 = Vec3::new(-2.1, 0.9, -0.15);
 /// Seconds the player is there before that.
-const LATE: f32 = 0.9;
+const LATE: f32 = 0.35;
 /// Where a reel lies on the tray of the hoist, and how far that goes up.
 pub const TRAY: Vec3 = Vec3::new(1.2, 2.49, 10.71);
 pub const LIFT: f32 = 1.62;
@@ -74,15 +74,16 @@ impl Feed {
     }
 
     /// Moves on by `dt`. Returns whether the reel has got to the booth now. `hands` are those of
-    /// the audience. The first time (`reels` is `1`) it does not wait for the player but rolls on
-    /// ahead, and on opening night (`3`) the last of them leaves it to the player to put it on.
+    /// the audience, and `still` says for how many seconds the reel has lain where it is. The first
+    /// time (`reels` is `1`) it does not wait for the player but rolls on ahead, and on opening night
+    /// (`3`) the last of them leaves it to the player to put it on.
     pub fn step(
         &mut self,
         dt: f32,
         facts: &Facts<'_>,
         acts: &mut Acts,
         hands: &Hands<'_>,
-        reels: u8,
+        (reels, still): (u8, f32),
     ) -> bool {
         let mut there = false;
         let year = facts.tints.get(REEL).map(|t| t.year);
@@ -99,15 +100,17 @@ impl Feed {
                 acts.drives.push((REEL, Drive::To(out)));
                 Self::Spilled
             }
-            Self::Spilled if reels == 1 => {
+            Self::Spilled => {
                 acts.cue("reel-rolls", SLIDE, 0.8);
-                Self::Rolls(Roll::out_of(SLIDE))
+                let way = if reels == 1 { Way::House } else { Way::Stage };
+                Self::Rolls(Roll::out_of(SLIDE, way))
             }
             Self::Rolls(_) if facts.holds(REEL) => Self::Loose,
             // It waits where it is while nobody can see it.
             Self::Rolls(roll) if year != Some(facts.year) => Self::Rolls(roll),
             Self::Rolls(mut roll) => {
-                let lies = roll.step(dt, facts.feet, acts);
+                let seen = lost::looks_at(facts, roll.pose().position, 0.9);
+                let lies = roll.step(dt, facts.feet, seen, acts);
                 acts.drives.push((REEL, Drive::To(roll.pose())));
                 if lies {
                     // From here on it is a thing like any other.
@@ -117,19 +120,17 @@ impl Feed {
                     Self::Rolls(roll)
                 }
             }
-            Self::Spilled => {
-                acts.drives.push((REEL, Drive::Free(SPILLS)));
-                acts.cue("reel-falls", SLIDE, 0.8);
-                Self::Loose
-            }
             Self::Loose if facts.cradled.get(CRADLE_HOIST) == Some(&Some(REEL)) => {
                 acts.cue("hoist-goes", TRAY, 0.8);
                 Self::Rising(0.0)
             }
-            // Whoever it is thrown to knows where it goes.
+            // Whoever it is thrown to knows where it goes, and so does whoever finds it at their feet.
             Self::Loose => match reel.and_then(|reel| {
                 let at = reel.pose.position;
-                Some(Relay::caught(at, hands.under(at)?, hands))
+                let finds = lost::out_of_reach(at) && still > lost::LEFT;
+                let finds = || finds.then(|| hands.beside(at)).flatten();
+                let who = hands.under(at).or_else(finds)?;
+                Some(Relay::caught(at, who, hands, Goal::Hoist))
             }) {
                 Some(relay) => {
                     acts.cue("reel-handed", relay.at(), 0.7);
@@ -248,46 +249,70 @@ impl Hang {
     }
 }
 
-/// The programme a guest in the first row holds up against the screen.
+/// The programme a guest in the first row holds up against the screen. Today gives a programme its
+/// colours, and then the film does not take it any more; so there are two of them, and whenever the
+/// player has none that is any good she holds up the other, fresh from the printer's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Leaflet {
-    /// Nobody has one.
+    /// The guest has none to show.
     #[default]
     None,
-    /// The guest has it in their glove.
-    Shown,
-    /// Somebody took it.
-    Taken,
+    /// The guest has this one of [`PROGRAMMES`] in their glove.
+    Shown(usize),
+}
+
+/// Whether item `index` is about in 1936 and as grey as everything there.
+fn is_fresh(facts: &Facts<'_>, index: usize) -> bool {
+    let there = (facts.items.get(index)).is_some_and(|item| item.is_held() || item.lies());
+    there && (facts.tints.get(index)).is_some_and(|t| t.year == Year::Film && !t.colour)
+}
+
+/// The programme the player holds that is in colour, if they do.
+pub fn spoilt(facts: &Facts<'_>) -> Option<usize> {
+    PROGRAMMES
+        .into_iter()
+        .find(|index| facts.holds(*index) && !is_fresh(facts, *index))
 }
 
 impl Leaflet {
-    /// Moves on by `dt`, with the guest's `palm` where it is.
-    pub fn step(&mut self, dt: f32, wanted: bool, palm: Vec3, facts: &Facts<'_>, acts: &mut Acts) {
+    /// The item in the guest's glove.
+    pub fn item(self) -> Option<usize> {
+        match self {
+            Self::None => None,
+            Self::Shown(index) => Some(index),
+        }
+    }
+
+    /// Moves on in 1936, with the guest's `palm` where it is.
+    pub fn step(&mut self, wanted: bool, palm: Vec3, facts: &Facts<'_>, acts: &mut Acts) {
+        let mut bring = |index: usize| {
+            // Whatever has become of it: it is taken away, and comes back grey.
+            acts.drives.push((index, Drive::Away));
+            acts.drives.push((index, Drive::Home));
+            Self::Shown(index)
+        };
         *self = match *self {
-            Self::None if wanted => {
-                acts.drives.push((PROGRAMME, Drive::Home));
-                Self::Shown
+            Self::None if wanted && !PROGRAMMES.iter().any(|index| is_fresh(facts, *index)) => {
+                (PROGRAMMES.into_iter())
+                    .find(|index| !facts.holds(*index))
+                    .map_or(Self::None, &mut bring)
             }
-            Self::Shown if facts.holds(PROGRAMME) => Self::Taken,
-            Self::Shown => {
-                let at = (facts.items.get(PROGRAMME)).map_or(palm, |item| item.pose.position);
+            Self::None => Self::None,
+            Self::Shown(index) if facts.holds(index) => Self::None,
+            // Somebody has left their colour with it.
+            Self::Shown(index) if facts.tints.get(index).is_some_and(|t| t.colour) => bring(index),
+            Self::Shown(index) => {
+                let at = (facts.items.get(index)).map_or(palm, |item| item.pose.position);
                 let way = (palm + Vec3::Y * 0.07 - at) * 7.0;
-                let weight = if facts.tints.get(PROGRAMME).is_some_and(|t| t.colour) {
-                    GRAVITY * dt
-                } else {
-                    0.0
-                };
-                let free = Drive::Free(way + Vec3::Y * weight);
-                acts.drives.push((PROGRAMME, free));
-                Self::Shown
+                acts.drives.push((index, Drive::Free(way)));
+                Self::Shown(index)
             }
-            same => same,
         };
     }
 }
 
 /// Where the ball goes, from glove to glove: over the heads, and to the door.
-const OVER: [Vec3; 4] = [
+pub const OVER: [Vec3; 4] = [
     Vec3::new(-4.95, 2.12, -5.25),
     Vec3::new(-5.55, 2.2, -5.5),
     Vec3::new(-6.15, 2.14, -5.15),
@@ -301,6 +326,8 @@ const HOLDS: f32 = 1.3;
 /// Where the crowd stands, as a wall nobody climbs, and how high up it still catches something.
 pub const CROWD: (Vec3, Vec3) = (Vec3::new(-6.95, 0.0, -6.15), Vec3::new(-4.62, 3.2, -4.15));
 const CATCH: f32 = 2.7;
+/// Seconds in which they do not catch what they have just thrown.
+const LETS_GO: f32 = 2.2;
 /// Seconds they take to make room.
 const MAKES_ROOM: f32 = 1.8;
 
@@ -318,6 +345,8 @@ pub enum Pass {
     There(f32),
     /// It comes back the same way.
     Back(f32),
+    /// They have given it back as it was, and wait for a better one, for so many seconds.
+    Returned(f32),
     /// They have made room, for so many seconds.
     Parted(f32),
 }
@@ -344,6 +373,18 @@ fn along(from: Vec3, t: f32) -> Vec3 {
 const WAY: f32 = HANDS * OVER.len() as f32;
 
 impl Pass {
+    /// Whether `at` is where they stand, or just over the edge of that.
+    pub fn among(at: Vec3) -> bool {
+        let (low, high) = CROWD;
+        let along = at.x > low.x - 0.1 && at.x < high.x + 0.25;
+        along && at.z > low.z - 0.2 && at.z < high.z + 0.35
+    }
+
+    /// Whether they have the ball.
+    pub fn busy(self) -> bool {
+        matches!(self, Self::Over(..) | Self::There(_) | Self::Back(_))
+    }
+
     /// Whether they stand in the way.
     pub fn crowded(self) -> bool {
         !matches!(self, Self::Nobody | Self::Parted(_))
@@ -379,10 +420,7 @@ impl Pass {
         let mut opened = false;
         *self = match *self {
             Self::Waiting => {
-                let (low, high) = CROWD;
-                let over = at.x > low.x - 0.1 && at.x < high.x + 0.25;
-                let over = over && at.z > low.z - 0.2 && at.z < high.z + 0.35;
-                let over = over && at.y > 0.6 && at.y < CATCH;
+                let over = Self::among(at) && at.y > 0.6 && at.y < CATCH;
                 let theirs = facts.year == Year::Film
                     && ball.is_some_and(|ball| ball.lies())
                     && facts.tints.get(BALL).is_some_and(|t| t.year == Year::Film);
@@ -432,14 +470,16 @@ impl Pass {
                     Self::Back(t + dt)
                 } else {
                     let to = facts.feet.unwrap_or(Vec3::new(-2.0, 0.0, -5.0)) + Vec3::Y * 1.2;
-                    acts.drives.push((BALL, Drive::Free(thrown(OVER[0], to))));
+                    acts.drives.push((BALL, back(facts, BALL, OVER[0], to)));
                     if facts.is_done(super::state::STEP_CROWD) {
                         Self::Parted(0.0)
                     } else {
-                        Self::Waiting
+                        Self::Returned(0.0)
                     }
                 }
             }
+            Self::Returned(t) if t < LETS_GO => Self::Returned(t + dt),
+            Self::Returned(_) => Self::Waiting,
             Self::Parted(t) => Self::Parted(t + dt),
             Self::Nobody => Self::Nobody,
         };
@@ -449,11 +489,22 @@ impl Pass {
     /// What is overhead now, for whoever is to reach for it.
     pub fn overhead(self, time: f32, ball: Vec3) -> Option<Vec3> {
         match self {
-            Self::Waiting => Some(Self::hat(time)),
+            Self::Waiting | Self::Returned(_) => Some(Self::hat(time)),
             Self::Over(..) | Self::There(_) | Self::Back(_) => Some(ball),
             Self::Nobody | Self::Parted(_) => None,
         }
     }
+}
+
+/// How somebody throws item `index` back to the player at `to`. What is grey weighs nothing: it is
+/// pushed through the air, which holds it back until it hangs there within reach.
+pub fn back(facts: &Facts<'_>, index: usize, from: Vec3, to: Vec3) -> Drive {
+    const HELD_BACK: f32 = 1.1;
+    Drive::Free(if facts.coloured(index) {
+        thrown(from, to)
+    } else {
+        (to - from) * (0.82 * HELD_BACK)
+    })
 }
 
 /// How something is thrown from `from` so that it comes down at `to`, in a high and friendly arc

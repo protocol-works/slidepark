@@ -60,8 +60,8 @@ pub struct Props {
 /// Everything, sorted by when it is there.
 pub struct Made {
     pub props: Props,
-    /// The reel, the programme and the small door.
-    pub items: [Item; 3],
+    /// The reel, a programme, the small door, and another programme.
+    pub items: [Item; 4],
     /// Nodes there are only in the film.
     pub film: Vec<NodeId>,
     /// Nodes there are only today.
@@ -250,34 +250,36 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
 
     // --- The programme, printed on both sides. ---
     let held = Pose3::new(HELD, Quat::IDENTITY);
-    let mut sheets = Parts::new();
-    sheets.block(
-        LEAF * 2.0 - Vec3::splat(0.003),
-        0.002,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    );
-    let mut covers = Parts::new();
-    for out in [1.0_f32, -1.0] {
-        covers.card(
-            Vec3::Z * (out * LEAF.z),
-            Vec3::X * (out * LEAF.x * 2.0),
-            Vec3::Y * (LEAF.y * 2.0),
-            [0.0, 0.0, 1.0, 1.0],
+    let [programme, another] = [(); 2].map(|()| {
+        let mut sheets = Parts::new();
+        sheets.block(
+            LEAF * 2.0 - Vec3::splat(0.003),
+            0.002,
+            Vec3::ZERO,
+            Quat::IDENTITY,
         );
-    }
-    let programme = Item {
-        name: "programme",
-        parts: vec![
-            sheets.spawn(scene, stuff.matt(0xe4d9bd), "programme-sheets", held),
-            covers.spawn(scene, looks.programme, "programme-cover", held),
-        ],
-        half: LEAF,
-        home: held,
-        mass: 0.2,
-        hold: Quat::from_rotation_x(-0.12),
-        nature: Nature::PLAIN,
-    };
+        let mut covers = Parts::new();
+        for out in [1.0_f32, -1.0] {
+            covers.card(
+                Vec3::Z * (out * LEAF.z),
+                Vec3::X * (out * LEAF.x * 2.0),
+                Vec3::Y * (LEAF.y * 2.0),
+                [0.0, 0.0, 1.0, 1.0],
+            );
+        }
+        Item {
+            name: "programme",
+            parts: vec![
+                sheets.spawn(scene, stuff.matt(0xe4d9bd), "programme-sheets", held),
+                covers.spawn(scene, looks.programme, "programme-cover", held),
+            ],
+            half: LEAF,
+            home: held,
+            mass: 0.2,
+            hold: Quat::from_rotation_x(-0.12),
+            nature: Nature::PLAIN,
+        }
+    });
 
     // --- The door as one takes it off the screen. ---
     let small = Pose3::new(HOOK, Quat::from_rotation_y(FRAC_PI_2));
@@ -433,7 +435,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
             bricks,
             hat,
         },
-        items: [reel, programme, doorlet],
+        items: [reel, programme, doorlet, another],
         film,
         today: vec![bricks],
     }

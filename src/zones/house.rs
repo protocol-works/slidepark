@@ -6,7 +6,7 @@
 //! painted door), `shutter.rs`, `props.rs` (the hoist, the programme, the door on the wall),
 //! `toy.rs` (that door while it is small), `corn.rs` and `cart.rs` (the popcorn), `cast.rs` (the
 //! audience), and `state.rs`, `visits.rs`, `roll.rs` (the first reel, which runs
-//! ahead), `relay.rs` (what they hand on), `drain.rs` (the ball that
+//! ahead), `relay.rs` (what they hand on), `lost.rs` (what they pick up), `drain.rs` (the ball that
 //! loses its colour) and `premiere.rs` (what happens). `walks.rs` has the scripted player's way
 //! through all of it.
 
@@ -17,6 +17,7 @@ mod drain;
 mod dress;
 mod forest;
 mod lights;
+mod lost;
 mod premiere;
 mod props;
 mod reel;
@@ -25,6 +26,8 @@ mod rig;
 mod roll;
 mod shutter;
 mod state;
+#[cfg(test)]
+mod tests;
 mod toy;
 mod visits;
 mod walks;
@@ -67,6 +70,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     let mut zone = cinema::build(&mut ctx)?;
     settle(&mut zone.scene);
+    let heaps = heaps(&mut zone.colliders);
     let rust = ctx
         .material(&mut zone.scene, "rust", 1.0)?
         .with_metallic(0.3)
@@ -175,7 +179,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         }
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
-        let (gameplay, cast) = furnish(scene, &stuff, &looks, &house, glows);
+        let (gameplay, cast) = furnish(scene, &stuff, &looks, &house, (glows, &heaps));
         show.replace(Some(cast));
         gameplay
     }));
@@ -195,6 +199,37 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 /// What of today lies about besides the ruins themselves. All of that is hidden in 1936, but a shadow
 /// of it that is baked into the floor would stay.
 const IN_THE_WAY: [&str; 2] = ["film-ribbon", "film-cans"];
+
+/// Takes what fell or was piled up on the carpets since 1936 out of the `colliders`: it is only in the
+/// way today.
+fn heaps(colliders: &mut Vec<Collider>) -> Vec<Collider> {
+    const PLACES: [Vec2; state::HEAP_COUNT as usize] = [
+        Vec2::new(6.15, -4.5),
+        Vec2::new(6.3, -0.55),
+        Vec2::new(5.7, 9.75),
+    ];
+    let is_one = |collider: &Collider| {
+        let (middle, wide) = match collider {
+            Collider::Box {
+                center,
+                half_extents,
+                ..
+            } => (*center, half_extents.x),
+            Collider::Mesh { mesh, position, .. } => {
+                let (low, high) = (mesh.vertices.iter().map(|v| v.pos))
+                    .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), at| {
+                        (low.min(Vec3::from(at)), high.max(Vec3::from(at)))
+                    });
+                (*position + low.midpoint(high), (high.x - low.x) * 0.5)
+            }
+        };
+        let near = |place: &Vec2| Vec2::new(middle.x, middle.z).distance(*place) < 0.35;
+        wide < 1.2 && PLACES.iter().any(near)
+    };
+    let (gone, stay) = colliders.drain(..).partition(|collider| is_one(collider));
+    *colliders = stay;
+    gone
+}
 
 /// Makes the cinema ready for two years at once, before its light is baked.
 fn settle(scene: &mut Scene) {
@@ -273,7 +308,7 @@ fn furnish(
     stuff: &Stuff,
     looks: &Looks,
     house: &Shared<House>,
-    glows: (usize, usize),
+    (glows, heaps): ((usize, usize), &[Collider]),
 ) -> (Gameplay, Cast) {
     // Once the light is baked they may throw a shadow again.
     let ruins = cinema::RUIN
@@ -340,14 +375,16 @@ fn furnish(
         Pose3::new(state::BALL_LIES, Quat::from_rotation_y(0.3)),
     );
     let drops = drain::Drops::build(scene, &ball.parts);
-    let [reel_item, programme, doorlet] = made.items;
+    let [reel_item, programme, doorlet, another] = made.items;
     let film_set = FilmSet {
         things: vec![
             Thing::today(2.0),
             Thing::today(1.3).waiting(),
-            Thing::prop(1.0).waiting(),
+            // Of no use once it has been in today.
+            Thing::prop(1.0).waiting().unmarked(),
             Thing::prop(1.0).waiting(),
             Thing::prop(0.8).waiting(),
+            Thing::prop(1.0).waiting().unmarked(),
         ],
         spots: vec![
             Spot {
@@ -391,7 +428,7 @@ fn furnish(
                 verb: "Put on",
                 year: Year::Film,
                 accepts: vec![state::REEL],
-                wrong: "",
+                wrong: "It takes a film reel up to the booth",
                 rest: Pose3::new(visits::TRAY, Quat::IDENTITY),
                 focus: visits::TRAY,
                 radius: 0.4,
@@ -414,7 +451,7 @@ fn furnish(
         swaps: vec![Swap {
             name: "door in the film",
             wants: "",
-            alike: vec![state::PROGRAMME],
+            alike: state::PROGRAMMES.to_vec(),
             gives: state::DOORLET,
             centre: walks::DOOR_IN_FILM,
             radius: 0.9,
@@ -422,7 +459,7 @@ fn furnish(
             reach: 16.0,
             step: None,
         }],
-        barriers: vec![
+        barriers: [
             Collider::aabb(
                 Vec3::new(-7.2, 0.0, rig::DOOR.z - rig::OPENING.0),
                 Vec3::new(-7.0, rig::OPENING.1, rig::DOOR.z + rig::OPENING.0),
@@ -430,14 +467,17 @@ fn furnish(
             Collider::aabb(visits::CROWD.0, visits::CROWD.1),
             // The popcorn machine is long gone today.
             Collider::cuboid_yaw(corn::AT + Vec3::Y * 0.85, Vec3::new(0.8, 1.7, 0.6), -0.5),
-        ],
+        ]
+        .into_iter()
+        .chain(heaps.iter().cloned())
+        .collect(),
         machine: Some(run_by(house)),
         ..FilmSet::default()
     };
     let gameplay = Gameplay {
         display_name: "Picture House",
         exit_name: "slide",
-        items: vec![ball, reel_item, programme, doorlet, bouquet],
+        items: vec![ball, reel_item, programme, doorlet, bouquet, another],
         effects,
         film: Some(film_set),
         puzzle: PuzzleDef {

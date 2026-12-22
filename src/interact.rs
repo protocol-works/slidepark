@@ -537,6 +537,11 @@ impl Play {
                                 hands = Hands::Empty;
                             }
                         }
+                        Target::Remark(_) => {
+                            if let Some(remark) = filming::remark(runtime, gameplay, self.target) {
+                                self.hud.push_toast(remark.says);
+                            }
+                        }
                         // E on nothing puts the thing down.
                         Target::None | Target::Trace(_) => let_go = true,
                     }
@@ -644,7 +649,8 @@ impl Play {
                         | Target::Spot(_)
                         | Target::Cradle(_)
                         | Target::Swap(_)
-                        | Target::Trace(_) => {}
+                        | Target::Trace(_)
+                        | Target::Remark(_) => {}
                     }
                 }
             }
@@ -753,6 +759,11 @@ impl Play {
                 _ => None,
             },
         );
+        if let Some(remark) = filming::remark(runtime, gameplay, self.target)
+            && (carried.is_none() || matches!(self.target, Target::Remark(_)))
+        {
+            self.hud.prompt = Some(remark.prompt());
+        }
         if let Some(prompt) = &mut self.hud.prompt {
             prompt.object = gameplay.called(prompt.object, then);
             let comes_in = gameplay.film.as_ref().and_then(|film| film.lens);

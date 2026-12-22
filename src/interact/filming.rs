@@ -6,9 +6,10 @@ use super::Play;
 use super::aim::{ONLY_THEN, Target};
 use super::carry::HoldView;
 use super::film::state::{Taker, Unlike};
-use super::film::{Cue, Leak, MOST_LEAKS, Year};
+use super::film::{Cue, Leak, MOST_LEAKS, Remark, Year};
 use super::runtime::ZoneRuntime;
 use super::spec::Gameplay;
+use crate::hud_state::Prompt;
 use crate::puzzle::PuzzleState;
 use crate::world::World;
 
@@ -130,6 +131,33 @@ pub(super) fn work(
         _ => {}
     }
     done
+}
+
+/// What the room has to say about `target`, if it plays no part now.
+pub(super) fn remark(runtime: &ZoneRuntime, gameplay: &Gameplay, target: Target) -> Option<Remark> {
+    let remarks = &runtime.film.as_ref()?.acts.remarks;
+    match target {
+        Target::Remark(index) => remarks.get(index).copied(),
+        Target::Spot(index) => {
+            let at = gameplay.film.as_ref()?.spots.get(index)?.focus;
+            remarks.iter().find(|remark| remark.at == at).copied()
+        }
+        _ => None,
+    }
+}
+
+impl Remark {
+    /// It as a prompt, for something that cannot be used.
+    pub(super) fn prompt(self) -> Prompt {
+        Prompt {
+            verb: "Touch",
+            object: self.of,
+            available: false,
+            reason: self.says,
+            hold: 0.0,
+            wheel: None,
+        }
+    }
 }
 
 /// Why the held item `held` gives no colour to spot `index` and takes none from it.

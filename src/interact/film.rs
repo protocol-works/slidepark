@@ -366,8 +366,26 @@ pub struct Cue {
     pub gain: f32,
 }
 
+/// What there is to be said about something that looks as if it had a part to play and has none, or
+/// not now: whoever looks at it from close by gets an answer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Remark {
+    /// Lower-case name for the prompt ("sandbags").
+    pub of: &'static str,
+    /// The answer.
+    pub says: &'static str,
+    /// Centre of the sphere the reticle must be on. Said at a [`Spot`]'s focus, it takes the place of
+    /// what whoever has empty hands is told there.
+    pub at: Vec3,
+    /// Radius of that sphere.
+    pub radius: f32,
+    /// From how far away it is said.
+    pub reach: f32,
+}
+
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
-/// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::refuses`]) stays as it was left; the
+/// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
+/// [`Self::refuses`]) stays as it was left; the
 /// rest is emptied before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
@@ -386,12 +404,17 @@ pub struct Acts {
     /// Bit mask of the [`FilmSet::spots`] that have lost the colour they were given, for as long
     /// as that is so.
     pub drained: u32,
+    /// Bit mask of the [`FilmSet::spots`] that there is no reason to give colour to now: nobody is
+    /// asked to.
+    pub absent: u32,
     /// Why the goggles cannot be switched now, if they cannot.
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.
     pub objective: Option<&'static str>,
     /// Why the way out is shut, where the puzzle's own words do not do.
     pub shut: Option<&'static str>,
+    /// Answers for whoever looks at things that play no part now.
+    pub remarks: Vec<Remark>,
     /// Patches of colour besides those of things and spots.
     pub leaks: Vec<Leak>,
     /// What happens to items.
@@ -411,6 +434,7 @@ impl Acts {
         self.steps = 0;
         self.toast = None;
         self.shut = None;
+        self.remarks.clear();
         self.leaks.clear();
         self.drives.clear();
         self.cues.clear();
