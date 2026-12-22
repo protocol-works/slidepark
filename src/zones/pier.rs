@@ -399,7 +399,7 @@ fn furnish(
                 wrong: "",
                 rest: Pose3::new(gentleman + Vec3::Y * 0.4, Quat::IDENTITY),
                 focus: gentleman,
-                radius: 0.4,
+                radius: 0.55,
             },
         ],
         swaps: vec![Swap {

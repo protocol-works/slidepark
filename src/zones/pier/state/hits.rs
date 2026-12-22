@@ -6,7 +6,7 @@ use relic::prelude::*;
 use super::{BEACH_BALL, LIFEBUOY, Pier, STEP_LIGHT, STEP_WATER};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Year};
 use crate::interact::runtime::Place;
-use crate::zones::pier::plan::{STAIR, TOWER, WALL, ease};
+use crate::zones::pier::plan::{FLOOR, STAIR, TOWER, WALL, ease};
 
 /// How thick the tower is to what is thrown at it, and how high it goes.
 const THICK: f32 = 1.38;
@@ -15,20 +15,39 @@ const TALL: f32 = 7.8;
 const NEAR: f32 = 0.09;
 /// How much the way of a thing changes at once when it hits something, in metres a second, and how high
 /// over the rock that has to be for it to have been thrown at the stairs.
-const KNOCK: f32 = 1.8;
-const STAIRS: f32 = 0.45;
+const KNOCK: f32 = 1.2;
+const STAIRS: f32 = 0.3;
+/// How far from the stairs it may be by the time that is noticed, and seconds it has to have flown: what
+/// leaves a hand has not hit anything.
+const OFF: f32 = 0.3;
+const FLOWN: f32 = 0.06;
+/// How far it has to have come for the rock to count as well: what is put down there was not thrown at it.
+const CAME: f32 = 1.5;
 /// How far the colour it leaves goes, as far as that of the painted lantern.
 const LEFT: f32 = 3.3;
 
+/// How a thing of today flies.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Flown {
+    /// Where it was a moment ago, and how fast it went.
+    at: Vec3,
+    goes: Vec3,
+    /// Seconds since it left a hand.
+    since: f32,
+    /// Where that was.
+    left: Vec3,
+}
+
 /// Whether a thing with its middle at `at`, half as large as `half`, touches the tower; or, if it was
-/// `knocked` just now, the stairs round it.
-fn hits(at: Vec3, half: f32, knocked: bool) -> bool {
+/// `knocked` just now, the stairs round it, or the rock if it `came` from elsewhere.
+fn hits(at: Vec3, half: f32, knocked: bool, came: bool) -> bool {
     let off = at - TOWER;
     let far = Vec2::new(off.x, off.z).length();
     let tower = off.y > -0.05 && off.y < TALL && far < THICK + half + NEAR;
-    let wide = STAIR.1 + half;
-    let stairs = off.x.abs() < wide && off.z.abs() < wide && off.y > STAIRS && off.y < 5.4;
-    tower || (stairs && knocked)
+    let wide = STAIR.1 + half + OFF;
+    let low = if came { FLOOR } else { STAIRS };
+    let round = off.x.abs() < wide && off.z.abs() < wide && off.y > low && off.y < 5.4;
+    tower || (round && knocked)
 }
 
 impl Pier {
@@ -38,14 +57,24 @@ impl Pier {
         for (item, half) in [(LIFEBUOY, 0.33), (BEACH_BALL, 0.2)] {
             let state = &facts.items[item];
             let at = state.pose.position;
-            let (was, went) = self.flown[item];
-            let goes = (at - was) / dt;
-            self.flown[item] = (at, goes);
             let flies = matches!(state.place, Place::Loose(_)) && facts.year == Year::Film;
+            let was = self.flown[item];
+            let goes = (at - was.at) / dt;
+            self.flown[item] = Flown {
+                at,
+                goes,
+                since: if flies {
+                    (was.since + dt).min(1.0)
+                } else {
+                    0.0
+                },
+                left: if flies { was.left } else { at },
+            };
             // Before there is a sea it falls down onto the painted one, and that takes the colour.
             let wants = facts.is_done(STEP_WATER) && !self.through();
-            let knocked = goes.distance(went) > KNOCK;
-            if !(flies && wants && facts.coloured(item) && hits(at, half, knocked)) {
+            let knocked = was.since > FLOWN && goes.distance(was.goes) > KNOCK;
+            let came = (at - was.left).with_y(0.0).length() > CAME;
+            if !(flies && wants && facts.coloured(item) && hits(at, half, knocked, came)) {
                 continue;
             }
             self.hit = Some((at, 0.0));
@@ -55,7 +84,7 @@ impl Pier {
             // What is brought in 1936 has no colour: it goes and comes back in the same moment.
             acts.drives.push((item, Drive::Away));
             acts.drives.push((item, Drive::Free(goes * 0.6)));
-            self.flown[item] = (at, goes * 0.6);
+            (self.flown[item].since, self.flown[item].left) = (0.0, at);
         }
     }
 

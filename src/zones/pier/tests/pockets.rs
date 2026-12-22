@@ -89,7 +89,7 @@ fn nor_with_the_moon_in_hand_and_the_sea_under_them() {
             let start = from + Vec3::Y * 0.02;
             let way = Quat::from_rotation_y(turn) * to;
             let mut player = Player::at(Pose::facing(start, start + way));
-            let mut walk = |room: &mut Room, player: &mut Player, jumps: bool, ticks: u32| {
+            let walk = |room: &mut Room, player: &mut Player, jumps: bool, ticks: u32| {
                 for _ in 0..ticks {
                     player.step(TICK, &go(jumps), &room.walkers);
                     room.feet = player.feet;
@@ -119,7 +119,7 @@ fn holes(room: &Room, high: &[f32]) -> Vec<String> {
                     (room.walkers.raycast(&Ray::new(from, to), far, None)).is_some()
                 };
                 let round = |up: f32| (0..8).any(|n| hits(at + Vec3::Y * up, way(n, 8), RADIUS));
-                if hits(at, Vec3::Y, HEIGHT) || round(0.35) || round(1.3) {
+                if hits(at, Vec3::Y, HEIGHT) || (3..15).any(|k| round(0.1 * k as f32)) {
                     continue;
                 }
                 let mut player = Player::at(Pose::new(at, 0.0));

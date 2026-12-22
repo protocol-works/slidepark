@@ -178,8 +178,8 @@ pub struct Pier {
     stands: Vec3,
     /// Whether the boat has been noticed.
     hail: catch::Hail,
-    /// By thing of today: where it was a moment ago, and how fast it went.
-    flown: [(Vec3, Vec3); 2],
+    /// How the things of today fly.
+    flown: [hits::Flown; 2],
     /// Where something hit the lighthouse and left its colour, and seconds since then.
     hit: Option<(Vec3, f32)>,
     /// How far the water lifts somebody who wants to get out of it.
@@ -245,7 +245,7 @@ impl Default for Pier {
             caught: catch::Caught::default(),
             stands: Vec3::ZERO,
             hail: catch::Hail::default(),
-            flown: [(Vec3::ZERO, Vec3::ZERO); 2],
+            flown: Default::default(),
             hit: None,
             lift: 0.0,
             swapped: false,

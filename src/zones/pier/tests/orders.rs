@@ -246,7 +246,12 @@ fn what_is_put_down_on_the_jetty_is_not_on_the_sea() {
 
 #[test]
 fn a_colour_thrown_at_the_lighthouse_stays_there() {
-    for item in [LIFEBUOY, BEACH_BALL] {
+    // At the tower, and at the stairs next to it: what leaves the right hand goes a little to the right.
+    let marks = [Vec3::new(-0.9, 2.2, 0.9), Vec3::new(-0.4, 1.0, 2.5)];
+    for (item, mark) in [LIFEBUOY, BEACH_BALL]
+        .into_iter()
+        .flat_map(|i| marks.map(|m| (i, m)))
+    {
         let mut room = Room::new(60.0);
         let other = LIFEBUOY + BEACH_BALL - item;
         room.wet_with(other);
@@ -257,7 +262,7 @@ fn a_colour_thrown_at_the_lighthouse_stays_there() {
         room.feet = Vec3::new(-0.8, 0.0, 1.4);
         room.run(0.3);
         let hand = room.now.items[item].pose.position;
-        let to = TOWER + Vec3::new(-0.9, 2.2, 0.9);
+        let to = TOWER + mark;
         let long = 0.75;
         let way = (to - hand) / long + Vec3::Y * (0.5 * 9.81 * long);
         room.let_go(item, way);
@@ -276,6 +281,57 @@ fn a_colour_thrown_at_the_lighthouse_stays_there() {
         room.truly();
         assert!(reachable(&room, room.now.items[item].pose.position));
     }
+}
+
+#[test]
+fn a_throw_from_the_jetty_is_strong_enough_for_the_lighthouse() {
+    // As the hand throws it, along the look: at the foot of the tower, halfway up, at the top.
+    for item in [LIFEBUOY, BEACH_BALL] {
+        for high in [1.5, 3.0, 4.5, 6.0] {
+            let mut room = Room::new(60.0);
+            room.wet_with(LIFEBUOY + BEACH_BALL - item);
+            room.film(false);
+            room.take(item);
+            room.film(true);
+            room.feet = Vec3::new(-0.8, 0.0, 1.4);
+            room.run(0.3);
+            let eye = room.feet + Vec3::Y * 1.62;
+            let look = (TOWER + Vec3::Y * high - eye).normalize();
+            room.let_go(item, look * 5.5 + Vec3::Y * 1.3);
+            room.run(3.0);
+            assert!(room.did(state::STEP_LIGHT), "{item} at {high} m");
+        }
+    }
+}
+
+#[test]
+fn what_leaves_a_hand_on_the_stairs_has_not_hit_them_yet() {
+    for velocity in [Vec3::ZERO, Vec3::new(1.0, 2.0, 7.0)] {
+        let mut room = Room::new(60.0);
+        room.wet_with(LIFEBUOY);
+        room.film(false);
+        room.take(BEACH_BALL);
+        room.film(true);
+        room.feet = landing(1);
+        room.run(0.3);
+        room.let_go(BEACH_BALL, velocity);
+        room.run(0.15);
+        assert!(!room.did(state::STEP_LIGHT), "{velocity}");
+    }
+}
+
+#[test]
+fn what_is_put_down_at_the_lighthouse_keeps_its_colour() {
+    let mut room = Room::new(60.0);
+    room.wet_with(LIFEBUOY);
+    room.film(false);
+    room.take(BEACH_BALL);
+    room.film(true);
+    room.feet = TOWER + Vec3::new(-2.2, 0.0, 2.3);
+    room.run(0.3);
+    room.let_go(BEACH_BALL, Vec3::ZERO);
+    room.run(3.0);
+    assert!(!room.did(state::STEP_LIGHT));
 }
 
 #[test]
