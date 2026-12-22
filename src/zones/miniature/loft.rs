@@ -33,8 +33,8 @@ pub fn roof(x: f32) -> f32 {
     KNEE + (RIDGE - KNEE) * (1.0 - x.abs() / LOFT_X)
 }
 
-/// The slope at the end of the table: its lower and its upper edge, and how long it is.
-const SLOPE: (Vec2, Vec2, f32) = (Vec2::new(2.24, 0.0), Vec2::new(1.68, 0.76), 1.56);
+/// The slope at the end of the table: its lower and its upper edge.
+const SLOPE: (Vec2, Vec2) = (Vec2::new(2.24, 0.0), Vec2::new(1.68, 0.76));
 
 /// What the loft is built of.
 pub struct Shell {
@@ -127,28 +127,22 @@ pub fn build() -> Shell {
         Collider::cuboid(BENCH.0, BENCH.1),
     ]);
     // At its end the floor rises to it in the film; today rolled skies are stacked there.
-    shell.colliders.extend(wave());
+    shell.colliders.push(wave());
     shell
 }
 
-/// What slopes down from the end of the table to the floor: as high as the wave of boards is.
-fn wave() -> impl Iterator<Item = Collider> {
+/// What slopes down from the end of the table to the floor: the wave of boards.
+fn wave() -> Collider {
     const THICK: f32 = 0.3;
-    let (low, high, long) = SLOPE;
-    let front = -0.75 + long * 0.5;
-    let ends = [front - long, -0.35, -0.12, front];
-    (0..3).map(move |k| {
-        let (from, to) = (ends[k], ends[k + 1]);
-        let middle = (from + to) * 0.5;
-        let high = Vec2::new(high.x, high.y * super::turnings::crest(middle));
-        let along = high - low;
-        let out = Vec2::new(along.y, -along.x).normalize_or(Vec2::X);
-        Collider::Box {
-            center: ((low + high) * 0.5 - out * THICK * 0.5).extend(middle),
-            half_extents: Vec3::new(along.length(), THICK, to - from) * 0.5,
-            rotation: Quat::from_rotation_z(along.y.atan2(along.x)),
-        }
-    })
+    let (low, high) = SLOPE;
+    let (from, to) = super::turnings::ENDS;
+    let along = high - low;
+    let out = Vec2::new(along.y, -along.x).normalize_or(Vec2::X);
+    Collider::Box {
+        center: ((low + high) * 0.5 - out * THICK * 0.5).extend((from + to) * 0.5),
+        half_extents: Vec3::new(along.length(), THICK, to - from) * 0.5,
+        rotation: Quat::from_rotation_z(along.y.atan2(along.x)),
+    }
 }
 
 /// Where the way out goes through the floor and the wall under the eaves, front and back.

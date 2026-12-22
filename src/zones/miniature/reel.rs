@@ -5,11 +5,9 @@
 use relic::prelude::*;
 
 use super::booth::reel_at;
-use super::loose::{CAN, REEL, WHEEL, WHEEL_R};
+use super::loose::{REEL, WHEEL, WHEEL_R};
 use super::projector::{SPINDLE, on_spindle, stood};
-use super::state::{
-    MOUTH, PROJECTOR, SHOWS, STEP_COLOUR, STEP_REEL, STEP_THREAD, STEP_TREE, Stage, Tram,
-};
+use super::state::{MOUTH, PROJECTOR, SHOWS, STEP_REEL, STEP_THREAD, STEP_TREE, Stage, Tram};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
 
@@ -207,20 +205,6 @@ impl Stage {
             0.0
         };
         self.tint += (to - self.tint).clamp(-dt, dt);
-        let grey = facts.is_done(STEP_COLOUR) && !self.threaded();
-        acts.objective = grey.then_some(if self.reel == Reel::Tiny {
-            "One picture on the wall is still grey. Its projector has no reel: there is one on the tiny cinema."
-        } else {
-            "One picture on the wall is still grey. Put the reel on the projector."
-        });
-        // What one has in hand says what it is good for.
-        if film && facts.holds(WHEEL) && self.reel == Reel::Tiny {
-            acts.objective = Some(
-                "Only a cartwheel. But the tiny reel on the roof of the tiny cinema looks just like it.",
-            );
-        } else if film && facts.holds(CAN) && self.pours == 0.0 {
-            acts.objective = Some("The can is full of colour. Pour it over the park on the table.");
-        }
     }
 }
 

@@ -58,7 +58,6 @@ pub struct Cast {
     selves: [Myself; 2],
     lamps: [NodeId; 2],
     bulbs: Vec<NodeId>,
-    marble: NodeId,
     finger: NodeId,
     /// Its shadow, on the boards and on the model.
     shadows: [NodeId; 2],
@@ -182,14 +181,8 @@ impl Cast {
             scene.add(mesh.with_name("hand-shadow").with_cast_shadow(false))
         });
 
-        let marble = {
-            let mut glass = Parts::new();
-            glass.egg(Vec3::splat(0.011), Vec3::ZERO, Quat::IDENTITY);
-            glass.spawn(scene, stuff.paint(0x2a6fb0), "marble", HERE)
-        };
         let picture = projector::build(scene, paints);
         let gloom = tubes::Gloom::new(scene, paints);
-        film.push(marble);
 
         let guests: Vec<Figure> = (GUESTS.iter().zip(&stage.guests))
             .map(|(dress, manner)| Figure::new(scene, stuff, *dress, manner))
@@ -243,7 +236,6 @@ impl Cast {
             selves,
             lamps,
             bulbs,
-            marble,
             finger,
             shadows,
             baked: (scene.meshes().iter())
@@ -309,14 +301,6 @@ impl Cast {
             if let Some(paint) = scene.material_mut(*bulb) {
                 paint.emissive = 6.0 * stage.lamp;
             }
-        }
-        if let Some(node) = scene.transform_mut(self.marble) {
-            let z = super::scale::TABLE_MAX.y - 0.02;
-            let x = -0.75 + 0.62 * stage.marble.0;
-            node.position = stage
-                .rocked
-                .place(Vec3::new(x, ground::height(x, z) + 0.009, z));
-            node.rotation = Quat::from_rotation_z(-stage.marble.0 * 56.0);
         }
         self.tap(scene, stage);
         self.picture.draw(scene, stage);
