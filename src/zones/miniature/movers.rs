@@ -139,6 +139,16 @@ pub fn tram() -> Vec<(Option<Kind>, MeshData)> {
     pile.finish()
 }
 
+/// The glass of its two headlamps, that glows by itself.
+pub fn headlamps() -> MeshData {
+    let mut glass = Small::new();
+    for end in [-1.0, 1.0] {
+        let lamp = Vec3::new(0.0, FLOOR / TIMES + 0.022, end * 0.105);
+        glass.rod(lamp, lamp + Vec3::Z * (end * 0.0046), 0.0060, 16);
+    }
+    glass.mesh()
+}
+
 /// A thin gold line round a panel `size` big in the middle `at`, which runs `along`.
 fn panel(pile: &mut Pile, at: Vec3, along: Vec3, size: Vec2) {
     const LINE: f32 = 0.0009;

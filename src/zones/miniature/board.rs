@@ -25,6 +25,7 @@ pub struct Board {
     size: f32,
     pub root: NodeId,
     tram: NodeId,
+    headlamps: NodeId,
     tree: NodeId,
     water: NodeId,
     boats: [NodeId; BOATS],
@@ -72,6 +73,7 @@ pub fn boards(
     let car: Vec<_> = (movers::tram().into_iter())
         .map(|(kind, mesh)| (paints.of(kind), Geometry::custom(mesh)))
         .collect();
+    let glass = Geometry::custom(movers::headlamps());
     let fallen = Geometry::custom(movers::fallen());
     let sponges = [0, 1].map(|kind| {
         let tree = Geometry::custom(movers::sponge(kind));
@@ -142,6 +144,7 @@ pub fn boards(
         for (paint, mesh) in &car {
             put(scene, tram, mesh, *paint, "tram");
         }
+        let headlamps = put(scene, tram, &glass, plain(0xfff2d4, 0.3, 0.0), "headlamps");
         let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
         put(scene, tree, &fallen, paints.paint, "fallen");
         for ((tree, grove), tint) in sponges.iter().zip(paints.sponge) {
@@ -173,8 +176,8 @@ pub fn boards(
             )
         });
         let [reel, wheel] = [&tiny[0], &tiny[1]].map(|made| {
-            let lean = Quat::from_rotation_x(-0.7);
-            let at = Transform::from_translation(super::buildings::reel_at()).with_rotation(lean);
+            let at = Transform::from_translation(super::buildings::reel_at())
+                .with_rotation(super::buildings::REEL_LEAN);
             let group = scene.add_group_to(root, "tiny", at);
             for (mesh, paint) in made {
                 put(scene, group, mesh, *paint, "tiny");
@@ -185,6 +188,7 @@ pub fn boards(
             size,
             root,
             tram,
+            headlamps,
             tree,
             water,
             boats,
@@ -212,6 +216,9 @@ impl Board {
         place(scene, self.root, root.position, root.rotation, root.scale);
         let (at, turn) = stage.car();
         place(scene, self.tram, at, turn, Vec3::ONE);
+        if let Some(paint) = scene.material_mut(self.headlamps) {
+            paint.emissive = 14.0 * stage.headlamp();
+        }
         let rolled = stage.rolled();
         let shaken = match stage.tree {
             Tree::Across(shaken) => shaken * (stage.time * 38.0).sin() * 0.05,
@@ -283,8 +290,13 @@ impl Board {
         if let Some(mesh) = scene.instanced_mesh_mut(self.opened) {
             mesh.refit_matrices(|index, matrix| *matrix = drips.flower(index));
         }
-        scene.set_visible(self.reel, !stage.taken);
-        scene.set_visible(self.wheel, stage.taken);
+        for (node, here) in [(self.reel, !stage.taken()), (self.wheel, stage.taken())] {
+            scene.set_visible(node, here);
+            if let Some(node) = scene.transform_mut(node) {
+                node.rotation =
+                    super::buildings::REEL_LEAN * Quat::from_rotation_z(stage.turning.0);
+            }
+        }
     }
 
     /// The snow that lies on the hill, and what is still coming down.

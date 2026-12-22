@@ -5,6 +5,7 @@ use relic::prelude::*;
 use super::buildings::reel_at;
 use super::fittings::{CORD, HOOK_AT};
 use super::loose::{CAN, GLOBE, JUG, WHEEL, homes};
+use super::projector::SPINDLE;
 use super::scale::inside;
 use super::sides::SKYLIGHT;
 use super::state::{MOUTH, POURS_AT, WHEEL_AT};
@@ -92,20 +93,40 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(homes[WHEEL].position),
         Step::Interact,
         Step::Wait(0.6),
-        // Round to the front, where one looks down into the tiny cinema over the wheel.
+        // Round to the front: the reel on the tiny cinema to the left, the wheel in the hand to the
+        // right, and the one turns with the other.
         Step::WalkTo(Vec3::new(2.45, 0.0, -1.7)),
         Step::WalkTo(Vec3::new(2.45, 0.0, 1.5)),
-        Step::WalkTo(FRONT + Vec3::new(-0.35, 0.0, 0.25)),
-        Step::LookAt(reel_at()),
-        Step::Wait(0.6),
+        Step::WalkTo(FRONT + Vec3::new(-0.05, 0.0, 0.12)),
+        Step::LookAt(reel_at() + Vec3::new(0.16, -0.04, 0.0)),
+        Step::Wait(1.6),
         Step::Shot("wheel-like-reel"),
+        Step::LookAt(reel_at()),
+        Step::Wait(0.3),
         Step::Interact,
         Step::Wait(0.4),
-        Step::LookAt(Vec3::new(-0.7, 1.45, -2.5)),
+        Step::LookAt(Vec3::new(-0.75, 1.35, -2.5)),
         Step::Wait(0.8),
         Step::Shot("reel-in-hand"),
-        Step::Drop,
+        // The picture of a way out stands still until its projector has the reel.
+        Step::WalkTo(Vec3::new(-0.6, 0.0, 2.3)),
+        Step::LookAt(Vec3::new(2.7, 1.1, 1.0)),
+        Step::Wait(0.5),
+        Step::Shot("projector"),
+        Step::WalkTo(Vec3::new(0.9, 0.0, 2.35)),
+        Step::LookAt(SPINDLE - Vec3::Y * 0.08),
         Step::Wait(0.3),
+        Step::Film {
+            name: "thread",
+            frames: 8,
+            every: 0.3,
+        },
+        Step::Interact,
+        Step::Wait(2.0),
+        Step::LookAt(Vec3::new(2.75, 1.15, 1.1)),
+        Step::Wait(0.6),
+        Step::Shot("picture-runs"),
+        Step::WalkTo(Vec3::new(1.2, 0.0, 2.1)),
         Step::WalkTo(Vec3::new(2.45, 0.0, 1.5)),
         Step::WalkTo(Vec3::new(2.45, 0.0, -1.7)),
         Step::WalkTo(Vec3::new(0.35, 0.0, -2.1)),

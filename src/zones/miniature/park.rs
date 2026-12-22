@@ -405,6 +405,11 @@ pub fn blocks(track: &Track) -> Vec<Block> {
             0.17,
         ));
     }
+    let sign = buildings::BOX;
+    blocks.push(Block::Box {
+        at: on(CINEMA) + Vec3::new(sign.x, 0.16, sign.z),
+        half: Vec3::new(buildings::BOX_HALF.x, 0.16, buildings::BOX_HALF.z),
+    });
     for (_, way) in slides() {
         for pair in curve(&way, 6).windows(2) {
             blocks.push(Block::Bar {

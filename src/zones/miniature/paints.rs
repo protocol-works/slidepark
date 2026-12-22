@@ -9,6 +9,9 @@ use crate::interact::kit::plain;
 use crate::interact::things::Stuff;
 use crate::zone::{BuildCtx, BuildResult};
 
+/// How thick each sheet of the projector's light is.
+pub const BEAM: f32 = 0.05;
+
 /// Every material of the room.
 #[derive(Clone, Copy, Debug)]
 pub struct Paints {
@@ -38,8 +41,12 @@ pub struct Paints {
     /// The sky, with light behind it, and as the cloth it is.
     pub sky: StandardMaterial,
     pub sky_cloth: StandardMaterial,
-    /// The tunnel somebody painted on the wall.
+    /// The picture of a tunnel the projector throws on the wall: one ring of it, that repeats, and
+    /// the dark at its end.
     pub tunnel: StandardMaterial,
+    pub tunnel_dark: StandardMaterial,
+    /// The light on its way to the wall.
+    pub beam: StandardMaterial,
     pub brick_far: StandardMaterial,
     pub tube: StandardMaterial,
     /// The panes of the window.
@@ -102,8 +109,18 @@ impl Paints {
             .with_emissive_map(glow)
             .with_emissive(0.75)
             .with_double_sided(true);
-        let tunnel =
-            plain(0xffffff, 0.7, 0.0).with_albedo_map(picture(scene, "miniature/tunnel.jpg")?);
+        let ring = picture(scene, "miniature/tunnel.jpg")?;
+        let tunnel = (plain(0xffffff, 0.9, 0.0).with_albedo_map(ring))
+            .with_emissive_map(ring)
+            .with_emissive(0.5);
+        let end = picture(scene, "miniature/tunnel_dark.png")?;
+        let tunnel_dark = (plain(0x030303, 1.0, 0.0).with_albedo_map(end)).transparent(0.98);
+        let dust = picture(scene, "miniature/beam_light.jpg")?;
+        let beam = (plain(0xffffff, 1.0, 0.0).with_albedo_map(dust))
+            .with_emissive_map(dust)
+            .with_emissive(0.6)
+            .additive()
+            .with_opacity(BEAM);
         Ok(Self {
             stuff,
             kinds,
@@ -130,6 +147,8 @@ impl Paints {
             sheet,
             curtain,
             tunnel,
+            tunnel_dark,
+            beam,
             sky,
             sky_cloth,
             brick_far,

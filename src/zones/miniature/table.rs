@@ -82,7 +82,15 @@ impl Stage {
             if self.astray[index] > ASTRAY {
                 self.astray[index] = 0.0;
                 acts.drives.push((index, Drive::Home));
+                if facts.coloured(index) {
+                    // What came along from today goes back to today, and somebody has to say so.
+                    self.returned = 5.0;
+                }
             }
+        }
+        if self.returned > 0.0 {
+            self.returned -= dt;
+            acts.toast = Some("Too far out to fetch. It lies in the loft of today again");
         }
     }
 

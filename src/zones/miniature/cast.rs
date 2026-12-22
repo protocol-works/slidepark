@@ -1,8 +1,6 @@
 //! Everything that is there, and where it is drawn from: one state, at two sizes and sometimes at
 //! three. What is on the table hangs under one group in the model and under another on the set.
 
-use std::f32::consts::TAU;
-
 use relic::glam::Vec4;
 use relic::prelude::*;
 
@@ -13,11 +11,12 @@ use super::loft::{self, BORE, LIP, Shell};
 use super::loose::{self, Pair};
 use super::movers;
 use super::paints::Paints;
+use super::projector::{self, Picture};
 use super::scale::{TABLE_MAX, TIMES, grown};
 use super::sides::SKYLIGHT;
-use super::small::{Small, Swatch, paint};
+use super::small::Small;
 use super::state::{MOUTH, Stage};
-use super::{old, turnings};
+use super::{buildings, old, turnings};
 use crate::interact::kit::{self, Parts, plain};
 use crate::interact::spec::{Effect, Item, Pose3, Trigger};
 use crate::zones::guests::{Dress, Figure, Hat};
@@ -62,7 +61,7 @@ pub struct Cast {
     finger: NodeId,
     /// Its shadow, on the floor.
     shadow: NodeId,
-    patches: Vec<NodeId>,
+    picture: Picture,
     meadow: [Vec<Vec4>; 3],
     bloomed: f32,
     /// What there is only in the film, in both years, and only today.
@@ -200,7 +199,7 @@ impl Cast {
             glass.egg(Vec3::splat(0.011), Vec3::ZERO, Quat::IDENTITY);
             glass.spawn(scene, stuff.paint(0x2a6fb0), "marble", HERE)
         };
-        let patches = mouth(scene, paints);
+        let picture = projector::build(scene, paints);
         film.push(marble);
 
         let guests: Vec<Figure> = (GUESTS.iter().zip(&stage.guests))
@@ -244,7 +243,7 @@ impl Cast {
             marble,
             finger,
             shadow,
-            patches,
+            picture,
             meadow,
             bloomed: -1.0,
             film,
@@ -315,13 +314,7 @@ impl Cast {
             node.rotation = Quat::from_rotation_z(-stage.marble.0 * 56.0);
         }
         self.tap(scene, stage);
-        for (index, patch) in self.patches.iter().enumerate() {
-            // The paint gives way to the real thing from the middle outwards.
-            let gone = stage.mouth * (self.patches.len() as f32 + 0.5) > index as f32 + 0.5;
-            if scene.graph().world_visible(*patch) == gone {
-                scene.set_visible(*patch, !gone);
-            }
-        }
+        self.picture.draw(scene, stage);
         if (stage.bloom - self.bloomed).abs() > 1e-4 {
             self.bloomed = stage.bloom;
             for board in &self.boards {
@@ -329,7 +322,13 @@ impl Cast {
             }
         }
         if let Some(ghost) = scene.point_lights_mut().first_mut() {
-            ghost.intensity = if stage.film { 0.0 } else { super::GHOST_LIGHT };
+            // Today it is the bulb on the empty stage, in the film the lamp over the tiny reel.
+            let lamp = stage.rocked.place(buildings::lamp_at());
+            (ghost.position, ghost.intensity, ghost.range) = if stage.film {
+                (lamp, 0.022 * stage.lamp, 0.45)
+            } else {
+                (old::GHOST, super::GHOST_LIGHT, 45.0)
+            };
         }
         for (index, light) in scene.spot_lights_mut().iter_mut().enumerate() {
             if let Some(full) = super::LIGHTS.get(index) {
@@ -356,60 +355,6 @@ impl Cast {
         let lean = Quat::from_rotation_z(-0.42) * Quat::from_rotation_x(0.18);
         node.rotation = lean;
         node.position = SKYLIGHT + Vec3::new(-0.17, 0.19, 0.0) + lean * Vec3::Y * (far * 2.2);
-    }
-}
-
-/// The mouth that is painted on the wall, in rings, the innermost first: a tunnel in perspective,
-/// by somebody who had more yellow than time.
-fn mouth(scene: &mut Scene, paints: &Paints) -> Vec<NodeId> {
-    const RINGS: usize = 11;
-    let round = |k: usize| {
-        let far = k as f32 / RINGS as f32;
-        // The tunnel bends away: its rings crowd together towards one side.
-        let middle = Vec2::new(-0.34, 0.20) * (1.0 - far).powf(1.6) * BORE;
-        (middle, BORE * 1.035 * far.powf(1.25))
-    };
-    let mut patches: Vec<NodeId> = (0..RINGS)
-        .map(|k| {
-            let ((from, inner), (to, outer)) = (round(k), round(k + 1));
-            let mut ring = Parts::new();
-            ring.sheet(48, 1, |u, v| {
-                let way = Vec2::from_angle(u * TAU);
-                let p = (from + way * inner).lerp(to + way * outer, v);
-                let uv = p / (BORE * 2.07);
-                (Vec3::new(-0.012, p.y, p.x), [0.5 + uv.x, 0.5 - uv.y])
-            });
-            let mesh = Mesh::new(
-                Geometry::custom(ring.mesh()),
-                paints.tunnel.with_double_sided(true),
-            );
-            scene.add(mesh.with_name("painted-mouth").with_position(MOUTH))
-        })
-        .collect();
-    let mut ran = Parts::new();
-    drips(&mut ran);
-    let mesh = Mesh::new(
-        Geometry::custom(paint(ran.mesh(), Swatch::Yellow)),
-        paints.paint.with_double_sided(true),
-    );
-    patches.push(scene.add(mesh.with_name("painted-mouth").with_position(MOUTH)));
-    patches
-}
-
-/// Paint that ran down the wall under it.
-fn drips(ring: &mut Parts) {
-    for k in 0..9 {
-        let a = -2.55 + k as f32 * 0.24 + 0.05 * (k as f32 * 2.7).sin();
-        let long = 0.05 + 0.055 * (1.0 + (k as f32 * 4.1).sin());
-        let wide = 0.012 + 0.004 * (k as f32 * 1.9).cos();
-        let foot = Vec2::from_angle(a) * BORE * 1.02;
-        ring.sheet(1, 5, |u, v| {
-            let taper = if v > 0.8 { 1.25 } else { 0.7 + 0.3 * (1.0 - v) };
-            let z = foot.x + (u - 0.5) * wide * taper;
-            let y = foot.y + 0.01 - long * v;
-            // Never lower than the hole's own rim allows the wall to show.
-            (Vec3::new(-0.011, y, z), [u * 0.02, v * 0.1])
-        });
     }
 }
 

@@ -8,7 +8,7 @@ use crate::interact::spec::{Gameplay, Pose3};
 use crate::world::{LoadOptions, World};
 use crate::zones::MINIATURE;
 use loose::{BALL, CAN, GLOBE, JUG, REEL, WHEEL};
-use state::{HOOK, STEP_BALL, STEP_COLOUR, STEP_REEL, STEP_TREE};
+use state::{HOOK, PROJECTOR, STEP_BALL, STEP_COLOUR, STEP_REEL, STEP_THREAD, STEP_TREE};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -162,6 +162,12 @@ impl Rig {
         }
     }
 
+    /// Whether the way out can be taken, by the game and by what stands in it.
+    fn way(&self) -> (Option<bool>, bool) {
+        let acts = &self.rt.film.as_ref().expect("two years").acts;
+        (acts.way, acts.open & (1 << state::WALL_MOUTH) != 0)
+    }
+
     fn is(&self, step: usize) -> bool {
         self.done & (1 << step) != 0
     }
@@ -201,22 +207,64 @@ fn the_puzzle_goes_from_the_ball_to_the_mouth() {
     assert_eq!(reel, Some(REEL));
     rig.done |= 1 << STEP_REEL;
     rig.run(0.5);
-    // It never fills the hand: let go of, it comes along.
-    let from = Vec3::new(0.0, 1.2, 2.0);
-    rig.drop(REEL, from, Vec3::ZERO);
-    rig.feet = Vec3::new(-2.6, 0.0, 1.8);
-    rig.run(4.0);
-    let far = rig.at(REEL).distance(rig.feet);
-    assert!(far < 2.4, "the reel stays {far} m behind");
+    // Let go of anywhere, it goes to the projector and waits there.
+    rig.drop(REEL, Vec3::new(-2.6, 1.2, -1.8), Vec3::ZERO);
+    rig.run(9.0);
+    let off = rig.at(REEL).distance(projector::SPINDLE);
+    assert!(off < 1.4, "the reel stays {off} m from the projector");
+    assert!(rig.rt.pick_up(REEL).is_some());
+    assert!(rig.with(|rt, gameplay| rt.cradle(gameplay, PROJECTOR, REEL)));
+    rig.run(3.0);
+    assert!(rig.is(STEP_THREAD));
+    assert_eq!(rig.way(), (Some(false), false), "it is open without colour");
+    pour(&mut rig);
+    rig.run(12.0);
+    assert!(rig.is(STEP_COLOUR));
+    assert!(rig.cues.contains(&"mouth-opens"));
+    assert!(rig.way().1, "the way out stays shut");
+}
+
+/// Takes the can, lets a drop fall, and hangs it over the model.
+fn pour(rig: &mut Rig) {
     rig.feet = Vec3::new(-0.1, 0.0, -1.7);
     assert!(rig.rt.pick_up(CAN).is_some());
     rig.rt.items[CAN].pose.position = Vec3::new(-0.3, 1.45, -0.7);
     rig.run(4.0);
     assert!(rig.cues.contains(&"drop-falls"), "no drop fell off the can");
     assert!(rig.with(|rt, gameplay| rt.cradle(gameplay, HOOK, CAN)));
-    rig.run(12.0);
+}
+
+/// Who pours the colour first has a coloured room with one grey picture, and is told what it wants.
+#[test]
+fn colour_first_leaves_the_picture_grey_and_says_why() {
+    let mut rig = Rig::new();
+    rig.restart(1 << STEP_BALL | 1 << STEP_TREE);
+    rig.run(4.0);
+    pour(&mut rig);
+    rig.run(14.0);
     assert!(rig.is(STEP_COLOUR));
-    assert!(rig.cues.contains(&"mouth-opens"));
+    assert_eq!(
+        rig.way(),
+        (Some(false), false),
+        "it opened without its reel"
+    );
+    let says = |rig: &Rig| rig.rt.film.as_ref().and_then(|film| film.acts.objective);
+    assert!(says(&rig).is_some_and(|text| text.contains("tiny cinema")));
+    rig.done |= 1 << STEP_REEL;
+    assert!(rig.rt.pick_up(WHEEL).is_some(), "the wheel is gone");
+    let reel = rig.with(|rt, gameplay| {
+        let set = gameplay.film.as_ref()?;
+        rt.film.as_mut()?.swap(set, 0, WHEEL, &mut rt.items)
+    });
+    assert_eq!(reel, Some(REEL));
+    rig.run(0.5);
+    assert!(says(&rig).is_some_and(|text| text.contains("projector")));
+    assert!(rig.with(|rt, gameplay| rt.cradle(gameplay, PROJECTOR, REEL)));
+    rig.run(8.0);
+    assert!(
+        says(&rig).is_none() && rig.way().1,
+        "the way out stays shut"
+    );
 }
 
 /// Turns the wheel to and fro until the tree is out of the way, and puts the ball down once more
@@ -367,27 +415,35 @@ fn a_room_that_is_done_stays_done() {
     rig.restart(0);
     rig.run(1.0);
     let shut = stage(&rig);
-    for done in 0..16_u8 {
-        // The tram is free only after the ball, and everything else comes with the tram.
-        if done & 0b0010 != 0 && done & 1 == 0 || done > 0b0011 && done & 0b0010 == 0 {
+    for done in 0..32_u8 {
+        // The tram is free only after the ball, everything else comes with the tram, and the
+        // projector wants the reel first.
+        let has = |step: usize| done & (1 << step) != 0;
+        if has(STEP_TREE) && !has(STEP_BALL)
+            || done > 0b0011 && !has(STEP_TREE)
+            || has(STEP_THREAD) && !has(STEP_REEL)
+        {
             continue;
         }
         rig.restart(done);
         rig.run(3.0);
         assert_eq!(rig.done, done, "nothing happens by itself");
         // The tram stands at the window until the can is poured, and then the way out opens.
-        let changed = matches!(done, 0b0011 | 0b0111 | 0b1111);
-        assert_eq!(stage(&rig) != shut, changed, "after {done:04b}");
-        if done & 0b0010 != 0 && done & 0b1000 == 0 {
-            assert!(rig.within_reach(CAN), "after {done:04b}: {}", rig.at(CAN));
+        let changed = has(STEP_TREE) && !has(STEP_COLOUR) || done == 0b11111;
+        assert_eq!(stage(&rig) != shut, changed, "after {done:05b}");
+        if has(STEP_TREE) && !has(STEP_COLOUR) {
+            assert!(rig.within_reach(CAN), "after {done:05b}: {}", rig.at(CAN));
         }
-        if done & 0b0110 == 0b0010 {
-            assert!(rig.within_reach(WHEEL), "after {done:04b}");
+        if has(STEP_TREE) && !has(STEP_REEL) {
+            assert!(rig.within_reach(WHEEL), "after {done:05b}");
+        }
+        if has(STEP_REEL) && !has(STEP_THREAD) {
+            assert!(rig.within_reach(REEL), "after {done:05b}: {}", rig.at(REEL));
         }
         rig.year(false);
         rig.run(1.0);
         assert_eq!(rig.done, done);
-        if done == 0b1111 {
+        if done == 0b11111 {
             assert_ne!(stage(&rig).0, Some(false), "the way out is shut today");
         }
     }

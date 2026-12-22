@@ -1,0 +1,358 @@
+//! The projector and the picture it throws on the wall: a way out, ring behind ring, in black and
+//! white. It stands still until the projector has a reel, takes colour from the can only when it
+//! runs, and gives way to the real one from the middle outwards.
+
+use std::f32::consts::TAU;
+
+use relic::prelude::*;
+
+use super::loft::BORE;
+use super::paints::{BEAM, Paints};
+use super::small::{Small, Swatch, paint, woven};
+use super::state::{MOUTH, Stage};
+use crate::interact::kit::{Parts, plain};
+use crate::interact::spec::Pose3;
+use crate::zone::Collider;
+
+const LEVEL: Quat = Quat::IDENTITY;
+
+/// Where the projector stands, and how far it is turned to face the mouth.
+pub const FOOT: Vec3 = Vec3::new(1.95, 0.0, 2.85);
+pub const YAW: f32 = -0.4048;
+/// Its lens and the peg for the reel, in its own frame, in which it faces along `-Z`.
+const LENS: Vec3 = Vec3::new(0.0, 1.10, -0.36);
+const PEG: Vec3 = Vec3::new(-0.13, 1.51, -0.02);
+/// [`PEG`] in the loft.
+pub const SPINDLE: Vec3 = Vec3::new(1.8384, 1.51, 2.7804);
+
+/// A point of the projector's own frame in the loft.
+pub fn stood(p: Vec3) -> Vec3 {
+    FOOT + Quat::from_rotation_y(YAW) * p
+}
+
+/// How the reel sits on its peg.
+pub fn on_spindle() -> Pose3 {
+    let across = Quat::from_rotation_y(YAW + std::f32::consts::FRAC_PI_2);
+    Pose3::new(SPINDLE, across)
+}
+
+/// What one cannot walk through.
+pub fn solid() -> Collider {
+    Collider::Box {
+        center: stood(Vec3::new(0.0, 0.66, 0.03)),
+        half_extents: Vec3::new(0.15, 0.66, 0.32),
+        rotation: Quat::from_rotation_y(YAW),
+    }
+}
+
+/// The radius of the picture, how much smaller every ring of the tunnel is than the one before,
+/// the point they shrink to, and how many there are.
+const WIDE: f32 = BORE * 1.035;
+const SHRINK: f32 = 0.70;
+const VANISHES: Vec2 = Vec2::new(0.16 * BORE, -0.34 * BORE);
+const RINGS: f32 = 9.0;
+/// In how many steps it gives way.
+const STAGES: usize = 14;
+
+/// The nodes of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Picture {
+    /// The round of white paint on the wall it is thrown on.
+    screen: NodeId,
+    /// The picture, whole and with a hole of growing size in it.
+    stages: [NodeId; STAGES],
+    /// The dark at the end of it.
+    dark: NodeId,
+    beam: NodeId,
+    lens: NodeId,
+}
+
+/// The tunnel as far as `deep` rings in; each knot's texture runs once round and once per ring.
+fn tunnel(deep: f32) -> MeshData {
+    let fine = (deep * 4.0).ceil().max(1.0) as u16;
+    woven(64, fine, |i, j| {
+        let (u, t) = (f32::from(i) / 64.0, deep * f32::from(j) / f32::from(fine));
+        let near = SHRINK.powf(t);
+        let p = VANISHES * (1.0 - near) + Vec2::from_angle(-u * TAU) * WIDE * near;
+        (Vec3::new(-0.012, p.y, p.x), [u, t])
+    })
+}
+
+/// A round in the wall's plane, `out` before it, with one texture over all of it.
+fn round(radius: f32, out: f32) -> MeshData {
+    woven(64, 1, |i, j| {
+        let way = Vec2::from_angle(-f32::from(i) / 64.0 * TAU) * (1.0 - f32::from(j));
+        let p = way * radius;
+        (
+            Vec3::new(-out, p.y, p.x),
+            [0.5 + way.x * 0.5, 0.5 - way.y * 0.5],
+        )
+    })
+}
+
+/// The white round on the wall, and how it ran.
+fn screen() -> MeshData {
+    let mut white = Parts::new();
+    white.add(&round(WIDE * 1.03, 0.006), Mat4::IDENTITY);
+    for k in 0..9 {
+        let a = -2.55 + k as f32 * 0.24 + 0.05 * (k as f32 * 2.7).sin();
+        let long = 0.05 + 0.055 * (1.0 + (k as f32 * 4.1).sin());
+        let wide = 0.012 + 0.004 * (k as f32 * 1.9).cos();
+        let foot = Vec2::from_angle(a) * WIDE * 1.02;
+        white.sheet(1, 5, |u, v| {
+            let taper = if v > 0.8 { 1.25 } else { 0.7 + 0.3 * (1.0 - v) };
+            let z = foot.x + (u - 0.5) * wide * taper;
+            (
+                Vec3::new(-0.005, foot.y + 0.01 - long * v, z),
+                [u * 0.02, v * 0.1],
+            )
+        });
+    }
+    paint(white.mesh(), Swatch::White)
+}
+
+/// Sheets of light in the beam.
+const SHEETS: usize = 11;
+
+/// The light on its way: cones in cones, so that it is thickest in the middle.
+fn beam() -> MeshData {
+    let mut light = Parts::new();
+    let from = stood(LENS);
+    for k in 0..SHEETS {
+        let part = 1.0 - k as f32 / SHEETS as f32;
+        light.add(
+            &woven(40, 6, |i, j| {
+                let way = Vec2::from_angle(f32::from(i) / 40.0 * TAU) * part;
+                let near = from + Vec3::new(0.0, way.y, way.x) * 0.03;
+                let far = MOUTH + Vec3::new(-0.02, way.y * WIDE, way.x * WIDE);
+                let j = f32::from(j) / 6.0;
+                let u = f32::from(i) / 40.0 + k as f32 * 0.37;
+                (near.lerp(far, j), [u, j])
+            }),
+            Mat4::IDENTITY,
+        );
+    }
+    light.mesh()
+}
+
+/// The machine: a pillar, the head with its gate and lens, the lamp house with its chimney, and the
+/// arm with the empty peg. Painted parts, and bright ones.
+fn machine() -> [Small; 2] {
+    let (mut body, mut brass) = (Small::new(), Small::new());
+    let lie = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    body.turned(
+        &[
+            (0.001, 0.0),
+            (0.21, 0.0),
+            (0.21, 0.025),
+            (0.07, 0.07),
+            (0.045, 0.16),
+            (0.040, 0.72),
+            (0.065, 0.80),
+            (0.08, 0.84),
+        ],
+        28,
+        Vec3::ZERO,
+        LEVEL,
+    );
+    body.block(
+        Vec3::new(0.20, 0.035, 0.62),
+        0.008,
+        Vec3::new(0.0, 0.855, 0.06),
+        LEVEL,
+    );
+    // The head.
+    body.block(
+        Vec3::new(0.15, 0.30, 0.24),
+        0.02,
+        Vec3::new(0.0, 1.03, -0.09),
+        LEVEL,
+    );
+    body.block(
+        Vec3::new(0.012, 0.22, 0.16),
+        0.004,
+        Vec3::new(-0.081, 1.04, -0.09),
+        LEVEL,
+    );
+    // The lamp house, with slots for the heat, and its chimney.
+    body.block(
+        Vec3::new(0.21, 0.32, 0.25),
+        0.018,
+        Vec3::new(0.0, 1.035, 0.20),
+        LEVEL,
+    );
+    for side in [-1.0, 1.0] {
+        for k in 0..5 {
+            body.block(
+                Vec3::new(0.012, 0.012, 0.15),
+                0.002,
+                Vec3::new(side * 0.107, 0.93 + k as f32 * 0.03, 0.20),
+                Quat::from_rotation_z(side * 0.5),
+            );
+        }
+    }
+    body.turned(
+        &[
+            (0.05, 1.19),
+            (0.05, 1.30),
+            (0.072, 1.31),
+            (0.072, 1.325),
+            (0.02, 1.36),
+            (0.001, 1.36),
+        ],
+        20,
+        Vec3::Z * 0.21,
+        LEVEL,
+    );
+    // The arm for the reel.
+    body.bent(
+        &[
+            Vec3::new(-0.05, 1.12, -0.06),
+            Vec3::new(-0.055, 1.28, -0.05),
+            Vec3::new(-0.055, 1.42, -0.03),
+            Vec3::new(-0.055, 1.52, PEG.z),
+        ],
+        0.014,
+        8,
+    );
+    // Lens, peg, crank, and the wheels the film would run over.
+    brass.turned(
+        &[
+            (0.034, 0.20),
+            (0.034, 0.25),
+            (0.046, 0.255),
+            (0.046, 0.30),
+            (0.040, 0.305),
+            (0.040, 0.345),
+            (0.050, 0.35),
+            (0.050, 0.362),
+            (0.042, 0.362),
+            (0.040, 0.352),
+        ],
+        28,
+        Vec3::Y * LENS.y,
+        lie,
+    );
+    let peg = PEG + Vec3::X * 0.075;
+    brass.rod(peg, PEG - Vec3::X * 0.045, 0.0095, 12);
+    brass.egg(Vec3::splat(0.016), PEG - Vec3::X * 0.05, LEVEL);
+    for (y, z) in [(1.13, -0.13), (0.97, -0.13), (1.05, -0.04)] {
+        let at = Vec3::new(-0.088, y, z);
+        brass.rod(at, at - Vec3::X * 0.028, 0.017, 14);
+    }
+    let crank = Vec3::new(0.075, 1.02, -0.09);
+    brass.rod(crank, crank + Vec3::X * 0.05, 0.007, 8);
+    brass.rod(
+        crank + Vec3::X * 0.05,
+        crank + Vec3::new(0.05, -0.07, 0.02),
+        0.006,
+        8,
+    );
+    brass.rod(
+        crank + Vec3::new(0.05, -0.07, 0.02),
+        crank + Vec3::new(0.10, -0.07, 0.02),
+        0.009,
+        10,
+    );
+    [body, brass]
+}
+
+/// Puts up the projector and its picture.
+pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
+    let at = Pose3::new(FOOT, Quat::from_rotation_y(YAW));
+    let [body, brass] = machine();
+    body.spawn(
+        scene,
+        plain(0x3a4540, 0.42, 0.25).with_clearcoat(0.3, 0.3),
+        "projector",
+        at,
+    );
+    brass.spawn(scene, paints.stuff.metal(0xc99a45, 0.22), "projector", at);
+    let mut hang = |mesh: MeshData, paint: StandardMaterial, name: &str, at: Vec3| {
+        let mesh = Mesh::new(Geometry::custom(mesh), paint.with_double_sided(true));
+        scene.add(
+            mesh.with_name(name)
+                .with_position(at)
+                .with_cast_shadow(false),
+        )
+    };
+    let glow = plain(0xfff6e2, 1.0, 0.0).with_emissive(9.0);
+    let lens = hang(
+        woven(20, 1, |i, j| {
+            let way = Vec2::from_angle(f32::from(i) / 20.0 * TAU) * (1.0 - f32::from(j));
+            let p = LENS + Vec3::new(way.x, way.y, 0.004) * Vec3::new(0.04, 0.04, 1.0);
+            (stood(p), [0.0, 0.0])
+        }),
+        glow,
+        "lens",
+        Vec3::ZERO,
+    );
+    let beam = hang(beam(), paints.beam, "beam", Vec3::ZERO);
+    let screen = hang(screen(), paints.paint, "screen", MOUTH);
+    let stages = std::array::from_fn(|k| {
+        let deep = RINGS * (1.0 - k as f32 / STAGES as f32);
+        let node = hang(tunnel(deep), paints.tunnel, "picture", MOUTH);
+        node
+    });
+    let dark = hang(round(WIDE, 0.022), paints.tunnel_dark, "picture", MOUTH);
+    Picture {
+        screen,
+        stages,
+        dark,
+        beam,
+        lens,
+    }
+}
+
+impl Picture {
+    /// Draws `stage`.
+    pub fn draw(&self, scene: &mut Scene, stage: &Stage) {
+        let whole = stage.mouth <= 0.0;
+        scene.set_visible(self.screen, whole);
+        scene.set_visible(self.dark, whole && stage.film);
+        // The lamp burns while there is a picture, not quite evenly.
+        let burns = stage.film && stage.mouth < 1.0;
+        scene.set_visible(self.lens, burns);
+        scene.set_visible(self.beam, burns);
+        let flicker = 1.0
+            + 0.05 * (stage.time * 31.0).sin()
+            + if stage.threaded() {
+                0.09 * (stage.time * 57.0).sin()
+            } else {
+                0.0
+            };
+        if let Some(paint) = scene.material_mut(self.beam) {
+            paint.opacity = BEAM * flicker * (1.0 - stage.mouth);
+            // The dust in it drifts round.
+            paint.uv_offset = [stage.time * 0.013, 0.0];
+        }
+        let shown = ((stage.mouth * STAGES as f32) as usize).min(STAGES);
+        for (k, node) in self.stages.into_iter().enumerate() {
+            let here = burns && k == shown;
+            scene.set_visible(node, here);
+            if !here {
+                continue;
+            }
+            if let Some(paint) = scene.material_mut(node) {
+                paint.uv_offset = [0.0, -stage.runs];
+                let mix = |to: f32| 1.0 + (to - 1.0) * stage.tint;
+                // Yellow, as the slide behind it is.
+                paint.color = [mix(0.86), mix(0.56), mix(0.05)];
+                paint.emissive = 0.55 * flicker;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_peg_is_where_the_reel_goes() {
+        assert!(stood(PEG).distance(SPINDLE) < 2e-3, "{}", stood(PEG));
+        let ahead = Quat::from_rotation_y(YAW) * Vec3::NEG_Z;
+        let to = (MOUTH - FOOT).with_y(0.0).normalize();
+        assert!(ahead.dot(to) > 0.9999, "it does not face the mouth");
+    }
+}
