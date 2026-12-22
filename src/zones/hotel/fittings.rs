@@ -11,7 +11,7 @@ use super::cast::{TEA, on_east_wall};
 use super::furniture::teapot;
 pub use still::{bath_light, build, tea_light};
 
-use super::kit::{Skin, Skins};
+use super::kit::{Skin, Skins, Slab};
 use super::plan::{BELL, CORD, CROWN, Cell, EDGE, GALLERY, HOLLOW, HOOK, PERCH, RAIL, TRAY};
 use super::rooms::NUTS;
 use super::scenes::{HATS, ROUND};
@@ -50,7 +50,7 @@ fn coconut(scene: &mut Scene, stuff: &Stuff, name: &'static str, home: Vec3, gre
     let mut eyes = Parts::new();
     for k in 0..3_u8 {
         let a = f32::from(k) / 3.0 * TAU;
-        eyes.egg(
+        eyes.bead(
             v(0.014, 0.008, 0.014),
             v(a.cos() * 0.035, NUT * 1.075, a.sin() * 0.035),
             FLAT,
@@ -289,7 +289,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
                 0.0045,
                 6,
             )
-            .egg(v(0.011, 0.007, 0.011), v(0.0, 0.098, 0.0), FLAT);
+            .bead(v(0.011, 0.007, 0.011), v(0.0, 0.098, 0.0), FLAT);
             let node = hat.spawn(scene, felt, "porter-hat", Pose3::new(from, turn));
             things::unshadowed(scene, node);
             (node, from, to, turn)
@@ -320,7 +320,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
                     FLAT,
                 )
                 .rod(Vec3::ZERO, Vec3::NEG_Y * hang, 0.008, 8)
-                .egg(v(0.045, 0.06, 0.045), Vec3::NEG_Y * hang, FLAT);
+                .bead(v(0.045, 0.06, 0.045), Vec3::NEG_Y * hang, FLAT);
             let mut shade = Parts::new();
             for k in 0..5_u8 {
                 let a = f32::from(k) / 5.0 * TAU;

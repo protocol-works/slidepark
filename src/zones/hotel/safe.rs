@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use relic::prelude::*;
 
 use super::fall::smooth;
-use super::kit::{Kind, Set, Skin, When};
+use super::kit::{Kind, Set, Skin, Slab, When};
 use super::plan::{BACK, LIP, MOUTH, SAFE, SAFE_TOP, SOUTH};
 use super::state::Hotel;
 use crate::interact::kit::Parts;
@@ -82,7 +82,7 @@ pub fn build(set: &mut Set) {
                 2 => Vec2::new(-along * w, centre - h),
                 _ => Vec2::new(-w, centre + along * h),
             };
-            parts.egg(
+            parts.bead(
                 Vec3::new(0.022, 0.022, 0.012),
                 at.extend(front + 0.004),
                 Quat::IDENTITY,
@@ -230,7 +230,7 @@ pub fn vault(scene: &mut Scene, stuff: &Stuff) -> Vault {
             0.035,
             12,
         );
-        trim.egg(
+        trim.bead(
             Vec3::splat(0.022),
             axis + way * 0.84 + Vec3::Z * 0.095,
             Quat::IDENTITY,
@@ -265,7 +265,7 @@ pub fn vault(scene: &mut Scene, stuff: &Stuff) -> Vault {
         let way = Vec3::new(a.cos(), a.sin(), 0.0);
         wheel
             .rod(Vec3::Z * 0.09, way * 0.33 + Vec3::Z * 0.09, 0.012, 10)
-            .egg(
+            .bead(
                 Vec3::splat(0.026),
                 way * 0.34 + Vec3::Z * 0.09,
                 Quat::IDENTITY,

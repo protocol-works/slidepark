@@ -115,12 +115,17 @@ pub fn build(set: &mut Set) {
     stone.of(Skin::Marble, |p| {
         p.slab(v(1.3, 0.6, 0.62), 0.03, v(0.0, 0.34, 0.0), FLAT)
             .slab(v(1.4, 0.09, 0.72), 0.02, v(0.0, 0.66, 0.0), FLAT)
-            .slab(v(1.38, 0.09, 0.7), 0.02, v(0.0, 0.045, 0.0), FLAT);
+            .slab(v(1.38, 0.09, 0.7), 0.02, v(0.0, 0.045, 0.0), FLAT)
+            // And a shoulder to the wall: a coconut behind it would be out of anybody's reach.
+            .slab(v(0.22, 0.7, 1.08), 0.02, v(0.75, 0.35, -0.19), FLAT)
+            .slab(v(1.52, 0.52, 0.42), 0.02, v(0.1, 0.26, -0.54), FLAT);
     });
     stone.of(Skin::Soil, |p| {
         p.slab(v(1.18, 0.04, 0.5), 0.015, v(0.0, 0.7, 0.0), FLAT);
     });
     stone.solid(v(-0.68, 0.0, -0.35), v(0.68, 0.72, 0.35));
+    stone.solid(v(0.6, 0.0, -0.74), v(0.86, 0.7, 0.35));
+    stone.solid(v(-0.66, 0.0, -0.75), v(0.86, 0.52, -0.3));
 
     bath(set);
     tea(set);
@@ -172,7 +177,7 @@ fn bath(set: &mut Set) {
                 0.026,
                 8,
             )
-            .egg(v(0.045, 0.035, 0.045), v(x * 1.05, 0.03, z * 1.15), FLAT);
+            .bead(v(0.045, 0.035, 0.045), v(x * 1.05, 0.03, z * 1.15), FLAT);
         }
         // The taps stand on the ceiling, as they should.
         p.rod(v(-1.02, 0.0, 0.0), v(-1.02, 0.78, 0.0), 0.02, 12)
@@ -259,7 +264,7 @@ fn tea(set: &mut Set) {
             } else {
                 (0.045, 0.915)
             };
-            p.egg(
+            p.bead(
                 v(0.028, 0.022, 0.028),
                 v(a.cos() * r, y, -0.16 + a.sin() * r),
                 FLAT,

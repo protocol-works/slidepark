@@ -221,7 +221,7 @@ fn desk(set: &mut Set) {
                     0.006,
                     6,
                 );
-                p.ring(v(at, y + 0.012, WALL + 0.215), Vec3::Z, 0.013, 0.003);
+                p.link(v(at, y + 0.012, WALL + 0.215), 0.013, 0.003);
             }
         }
     });
@@ -268,7 +268,7 @@ fn desk(set: &mut Set) {
     trunk.of(Skin::Brass, |p| {
         for (a, y) in [(-0.4_f32, 0.0_f32), (0.4, 0.0), (-0.4, 0.46), (0.4, 0.46)] {
             for z in [-0.22_f32, 0.22] {
-                p.egg(Vec3::splat(0.028), v(a, y, z), FLAT);
+                p.bead(Vec3::splat(0.028), v(a, y, z), FLAT);
             }
         }
         p.slab(v(0.1, 0.08, 0.02), 0.006, v(0.0, 0.33, 0.225), FLAT);

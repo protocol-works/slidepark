@@ -208,7 +208,7 @@ pub const TREAD: f32 = 0.52;
 
 /// How far `feet` are from the trunk: to the side of its middle, and over its top.
 pub fn from_trunk(feet: Vec3) -> (f32, f32) {
-    let mut best = (f32::MAX, 0.0);
+    let mut best = (f32::MAX, 0.0_f32);
     for pair in TRUNK.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let way = (b - a).with_y(0.0);
@@ -218,7 +218,7 @@ pub fn from_trunk(feet: Vec3) -> (f32, f32) {
         let over = feet.y - on.y;
         // Under the high end and on it are different places.
         let far = aside + over.abs() * 0.25;
-        if far < best.0 + (best.1 as f32).abs() * 0.25 || best.0 == f32::MAX {
+        if far < best.0 + best.1.abs() * 0.25 || best.0 == f32::MAX {
             best = (aside, over);
         }
     }

@@ -1,9 +1,31 @@
 //! The fall and the rules of the house.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use relic::prelude::*;
 
 use super::fall::{End, Path};
 use super::plan::{BACK, Cell, FRONT, WIDE};
+
+use crate::assets::Assets;
+use crate::interact::install;
+use crate::zone::{BuildCtx, Zone};
+
+mod story;
+
+/// The room with its puzzle, as the player first finds it. One test at a time has one: it is big.
+fn hall() -> (MutexGuard<'static, ()>, Zone) {
+    static TURN: Mutex<()> = Mutex::new(());
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut assets = Assets::new();
+    let mut ctx = BuildCtx {
+        assets: &mut assets,
+        dir: "hotel",
+    };
+    let mut zone = super::build(&mut ctx).unwrap_or_else(|e| panic!("{e}"));
+    install(&mut zone);
+    (turn, zone)
+}
 
 const DT: f32 = 1.0 / 120.0;
 
@@ -102,13 +124,7 @@ fn small_things_touch_what_the_piano_lands_on() {
 #[ignore = "a measurement"]
 fn weigh() {
     use std::collections::BTreeMap;
-    let mut assets = crate::assets::Assets::new();
-    let mut ctx = crate::zone::BuildCtx {
-        assets: &mut assets,
-        dir: "hotel",
-    };
-    let mut zone = super::build(&mut ctx).unwrap_or_else(|e| panic!("{e}"));
-    crate::interact::install(&mut zone);
+    let (_turn, zone) = hall();
     let mut sums: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for mesh in zone.scene.meshes() {
         let name = zone.scene.graph().node(mesh.node).map(|n| n.name.clone());

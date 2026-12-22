@@ -48,7 +48,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                 let coat = part == 0 || part == 5 || part == 6;
                 let mesh = coarser(
                     &entry.geometry.to_mesh_data(),
-                    if coat { 0.02 } else { 0.008 },
+                    if coat { 0.026 } else { 0.011 },
                 );
                 let base = whole.vertices.len() as u16;
                 (whole.vertices).extend(
@@ -158,7 +158,7 @@ fn coarser(mesh: &MeshData, size: f32) -> MeshData {
     }
     let place = |index: usize| Vec3::from(vertices[index].pos);
     let mut indices = Vec::new();
-    for corner in mesh.indices.chunks_exact(3) {
+    for corner in mesh.indices.as_chunks::<3>().0 {
         let [a, b, c] = [0, 1, 2].map(|k| to[usize::from(corner[k])]);
         let area = (place(b) - place(a)).cross(place(c) - place(a));
         if area.length_squared() > 1e-14 {

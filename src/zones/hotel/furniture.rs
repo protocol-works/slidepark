@@ -171,7 +171,7 @@ pub fn chest(place: &mut Place<'_>, wide: f32, high: f32, rows: u32) {
         for k in 0..rows {
             let y = 0.12 + (k as f32 + 0.5) * row;
             for x in [-wide * 0.25, wide * 0.25] {
-                p.egg(Vec3::splat(0.014), v(x, y, 0.245), FLAT);
+                p.bead(Vec3::splat(0.014), v(x, y, 0.245), FLAT);
             }
         }
     });
@@ -276,7 +276,7 @@ pub fn curtains(place: &mut Place<'_>, wide: f32, high: f32) {
             12,
         );
         for side in [-1.0_f32, 1.0] {
-            p.egg(
+            p.bead(
                 Vec3::splat(0.036),
                 v(side * (wide * 0.5 + 0.12), high, 0.05),
                 FLAT,
@@ -324,7 +324,7 @@ pub fn window(place: &mut Place<'_>, at: Vec3, wide: f32, high: f32) {
 /// A sconce on the wall behind: the arm, and its shade.
 pub fn sconce(place: &mut Place<'_>, at: Vec3) {
     place.of(Skin::Brass, |p| {
-        p.egg(v(0.045, 0.075, 0.018), at + Vec3::Z * 0.01, FLAT)
+        p.bead(v(0.045, 0.075, 0.018), at + Vec3::Z * 0.01, FLAT)
             .bent(
                 &[at, at + v(0.0, -0.05, 0.09), at + v(0.0, 0.05, 0.13)],
                 0.009,
