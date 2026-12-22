@@ -51,7 +51,8 @@ pub fn build(set: &mut Set) {
                 Quat::IDENTITY,
             );
         }
-        for y in [floor + 0.03, SAFE_TOP - 0.08] {
+        // The lower one stays under the bore.
+        for y in [floor - 0.095, SAFE_TOP - 0.08] {
             parts.block(
                 Vec3::new(HALF * 2.0, 0.16, depth),
                 0.03,

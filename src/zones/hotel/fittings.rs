@@ -437,7 +437,7 @@ impl Gear {
         let lift = super::fall::smooth(k / 0.18) * (1.0 - super::fall::smooth((k - 0.72) / 0.2));
         let tilt =
             super::fall::smooth((k - 0.22) / 0.12) * (1.0 - super::fall::smooth((k - 0.58) / 0.1));
-        let rest = v(0.02, 0.725, 0.02);
+        let rest = v(0.0, 0.725, 0.24);
         let over = v(side * 0.36, 1.02, 0.13);
         let own = rest.lerp(over, lift);
         // Its spout is to its left.

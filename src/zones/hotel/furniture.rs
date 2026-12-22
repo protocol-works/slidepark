@@ -55,7 +55,7 @@ pub fn round_table(place: &mut Place<'_>, radius: f32, high: f32) {
         p.sheet(72, 14, |u, w| {
             let a = -u * TAU;
             let over = ((w - 0.35) / 0.65).max(0.0);
-            let flat = (w / 0.35).min(1.0);
+            let flat = (w / 0.35).clamp(0.05, 1.0);
             let fold = 0.055 * over * (a * 11.0).sin() + 0.02 * over * (a * 5.0 + 1.0).sin();
             let r = radius * flat + 0.02 * over + fold;
             let y = high - (high - 0.1) * over;
