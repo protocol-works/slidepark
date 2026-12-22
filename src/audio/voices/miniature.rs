@@ -37,6 +37,15 @@ pub const VOICES: &[Voice] = &[
         ],
     ),
     voice("tiny-tap", 1.0, &[t(0.0, ToyClick, Used, 1.0).at_rate(1.9)]),
+    // Somebody shows how it is done.
+    voice(
+        "ball-thrown",
+        2.0,
+        &[
+            t(0.0, ClapGlove, Used, 0.4).at_rate(0.9),
+            t(0.05, Throw, Used, 0.8).at_rate(0.85),
+        ],
+    ),
     voice("tram-bell", 8.0, &[t(0.0, TramBell, Used, 1.0)]).spaced(1.0),
     voice(
         "model-bell",

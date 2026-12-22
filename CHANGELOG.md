@@ -134,6 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clouds, paint poured from a can falls out of the sky, somebody in a yellow raincoat out there lifts an
   arm when one does, and a tap on the tiny loft's roof is a gloved finger on one's own. The way out is a
   projected picture, which stands still until a reel no larger than a button is on the projector.
+  Whatever is dropped on the table counts, in either year; the tram bumps against the little tree on
+  its rails until something rolls it away; and a guest shows the slow how it is done, with a ball.
 - Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
   turns over with a waiter on its ceiling, the park's hillside becoming a toy, and the beam of the
   projector back through a full house, with the reel just found playing in it. On the last of them the
