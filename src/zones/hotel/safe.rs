@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::fall::smooth;
 use super::kit::{Kind, Set, Skin, When};
-use super::plan::{BACK, LIP, MOUTH, SAFE, SAFE_TOP, SOUTH};
+use super::plan::{BACK, LIP, MOUTH, SAFE, SAFE_TOP};
 use super::slab::Slab;
 use super::state::Hotel;
 use crate::interact::kit::Parts;
@@ -22,6 +22,9 @@ const DOORWAY: f32 = 0.93;
 const BORE: f32 = 0.85;
 /// The hinge of the door.
 const HINGE: Vec3 = Vec3::new(1.02, SAFE.y, SAFE.z + 0.06);
+/// How much of either slide the room models: the rides' own begin after two metres, and soon after
+/// that they bend away, through whatever would still be here.
+const STUB: f32 = 2.4;
 /// Where the reel stands.
 pub const REEL: Vec3 = Vec3::new(0.0, 1.16, SAFE.z - 0.12);
 
@@ -156,11 +159,16 @@ pub fn shut() -> Collider {
 /// The slides' own plastic at both ends.
 pub fn slides(scene: &mut Scene, material: StandardMaterial) -> NodeId {
     let mut tube = Parts::new();
-    bore(&mut tube, MOUTH + Vec3::Z * 0.02, MOUTH.with_z(-10.6), BORE);
+    bore(
+        &mut tube,
+        MOUTH + Vec3::Z * 0.02,
+        MOUTH - Vec3::Z * STUB,
+        BORE,
+    );
     let lip = LIP + Vec3::Z * 0.0;
     bore(
         &mut tube,
-        LIP.with_z(SOUTH + 3.6),
+        LIP + Vec3::Z * STUB,
         lip - Vec3::Z * 0.12,
         BORE,
     );
