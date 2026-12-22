@@ -1,13 +1,15 @@
-//! The grand piano: half a ton of black lacquer that weighs nothing until somebody gives it colour.
+//! The grand piano: half a ton of lacquer that weighs nothing until somebody gives it colour, and
+//! the rope it comes back up on.
 
 use std::f32::consts::PI;
 
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::plan::PERCH;
+use super::plan::{HOIST, PERCH};
 use super::slab::Slab;
 use super::state::{Hotel, Piano, lone_key};
+use crate::interact::film::Year;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3};
 use crate::interact::things::{self, Stuff};
@@ -19,9 +21,14 @@ const CASE: (f32, f32) = (0.1, 0.4);
 /// The key that plays by itself.
 const LONE: f32 = 0.19;
 
-/// The outline of the case from above, from the bass end of the keys round the tail.
-fn outline() -> Vec<Vec2> {
-    let mut points = vec![Vec2::new(-0.72, 0.75), Vec2::new(-0.72, -0.35)];
+/// Where the case ends over the keys, and where the lid begins behind the music.
+const FRONT: f32 = 0.56;
+const LID: f32 = 0.27;
+
+/// The outline of the case from above, from the bass end round the tail to the treble end; `front`
+/// is its edge towards the keys.
+pub fn outline(front: f32) -> Vec<Vec2> {
+    let mut points = vec![Vec2::new(-0.72, front), Vec2::new(-0.72, -0.35)];
     // Round the tail and back along the bent side.
     for k in 0..=8 {
         let a = PI + PI * 0.62 * k as f32 / 8.0;
@@ -32,12 +39,12 @@ fn outline() -> Vec<Vec2> {
         let s = t * t * (3.0 - 2.0 * t);
         points.push(Vec2::new(-0.02 + 0.74 * s, -0.56 + 0.80 * t));
     }
-    points.push(Vec2::new(0.72, 0.75));
+    points.push(Vec2::new(0.72, front));
     points
 }
 
 /// A solid with `outline` for its plan, from `low` to `high`, with the edges a little rounded.
-fn prism(outline: &[Vec2], low: f32, high: f32, grow: f32) -> MeshData {
+pub fn prism(outline: &[Vec2], low: f32, high: f32, grow: f32) -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     let n = outline.len();
     let middle = Vec2::new(-0.2, 0.1);
@@ -123,57 +130,217 @@ fn face(mesh: &mut MeshData, corners: [u16; 4]) {
 pub struct Grand {
     pub lid: NodeId,
     pub key: NodeId,
+    /// The sling round it and the rope up to the ceiling.
+    pub sling: NodeId,
+    pub rope: NodeId,
 }
 
-/// Builds it. Returns the item and what moves on it.
-pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
-    // Red as a fire engine, which nobody would know who only saw the film.
-    let lacquer = plain(0x6e0f0a, 0.2, 0.0).with_clearcoat(1.0, 0.05);
-    let brass = stuff.metal(0xd2a550, 0.22);
-    let ivory = plain(0xeee9dc, 0.25, 0.0);
+/// Builds it; `signs` has the maker's name and the music. Returns the item and what moves on it.
+pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item, Grand) {
+    // The red of old lacquer: next to black, until a lamp finds it.
+    let lacquer = plain(0x420605, 0.14, 0.0).with_clearcoat(1.0, 0.03);
+    let brass = stuff.metal(0xd2a550, 0.2);
+    let ivory = plain(0xb5afa0, 0.22, 0.0);
     let home = Pose3::new(PERCH, Quat::IDENTITY);
-    let shape = outline();
     let flat = Quat::IDENTITY;
 
+    let case = case().spawn(scene, lacquer, "piano", home);
+    let metal = brasses().spawn(scene, brass, "piano-brass", home);
+
+    let (mut white, mut black) = (Parts::new(), Parts::new());
+    let keys = 45;
+    let pitch = 1.27 / keys as f32;
+    for k in 0..keys {
+        let x = -0.635 + (k as f32 + 0.5) * pitch;
+        if (x - LONE).abs() > pitch * 0.5 {
+            white.slab(
+                Vec3::new(pitch - 0.0022, 0.022, 0.15),
+                0.002,
+                Vec3::new(x, 0.205, 0.672),
+                flat,
+            );
+        }
+        if !matches!(k % 7, 2 | 6) {
+            black.slab(
+                Vec3::new(pitch * 0.5, 0.026, 0.092),
+                0.004,
+                Vec3::new(x + pitch * 0.5, 0.224, 0.64),
+                flat,
+            );
+        }
+    }
+    // Felt under the fallboard, and black between the keys.
+    black.cuboid(
+        Vec3::new(1.29, 0.02, 0.17),
+        Vec3::new(0.0, 0.183, 0.665),
+        flat,
+    );
+    let white = white.spawn(scene, ivory, "piano-keys", home);
+    things::unshadowed(scene, white);
+    let black = black.spawn(scene, plain(0x121112, 0.3, 0.0), "piano-sharps", home);
+    things::unshadowed(scene, black);
+
+    let mut prints = Parts::new();
+    let lean = Quat::from_rotation_x(-0.2);
+    prints
+        .card(
+            Vec3::new(0.0, 0.305, 0.5835),
+            Vec3::X * 0.4,
+            Vec3::Y * 0.09,
+            [0.75, 0.5, 1.0, 0.5625],
+        )
+        .card(
+            Vec3::new(-0.02, 0.555, 0.424),
+            Vec3::X * 0.36,
+            lean * Vec3::Y * 0.25,
+            [0.75, 0.5625, 1.0, 0.75],
+        );
+    // Paper under a follow spot would be a hole in the picture.
+    let prints = prints.spawn(scene, signs.with_color_hex(0x9c988f), "piano-prints", home);
+    things::unshadowed(scene, prints);
+
+    let x = -0.635 + ((LONE + 0.635) / pitch).floor() * pitch + pitch * 0.5;
+    let mut lone = Parts::new();
+    lone.block(
+        Vec3::new(pitch - 0.0022, 0.022, 0.15),
+        0.002,
+        Vec3::new(x, 0.0, 0.075),
+        flat,
+    );
+    let key = lone.spawn(scene, plain(0xc22a1e, 0.25, 0.0), "piano-lone-key", home);
+    let mut lid = Parts::new();
+    lid.add(
+        &prism(&outline(LID), 0.0, 0.026, 0.02),
+        Mat4::from_translation(Vec3::X * 0.72),
+    );
+    let lid = lid.spawn(scene, lacquer, "piano-lid", home);
+
+    let hemp = stuff.matt(0x8f7444);
+    let mut sling = Parts::new();
+    let ring = Vec3::Y * 1.05;
+    for (x, z) in [
+        (-0.5_f32, 0.42_f32),
+        (0.5, 0.42),
+        (-0.5, -0.42),
+        (0.16, -0.42),
+    ] {
+        let foot = Vec3::new(x, 0.1, z);
+        sling.rod(foot, ring, 0.013, 6);
+    }
+    sling
+        .rod(
+            Vec3::new(-0.74, 0.09, 0.42),
+            Vec3::new(0.74, 0.09, 0.42),
+            0.016,
+            6,
+        )
+        .rod(
+            Vec3::new(-0.74, 0.09, -0.42),
+            Vec3::new(0.3, 0.09, -0.42),
+            0.016,
+            6,
+        )
+        .egg(Vec3::new(0.035, 0.07, 0.035), ring, flat);
+    let sling = sling.spawn(scene, hemp, "piano-sling", home);
+    let mut rope = Parts::new();
+    rope.rod(Vec3::ZERO, Vec3::NEG_Y, 0.017, 7);
+    let rope = rope.spawn(scene, hemp, "piano-rope", Pose3::new(HOIST, flat));
+
+    let item = Item {
+        name: "grand piano",
+        parts: vec![case, metal, white, black, prints],
+        half: HALF,
+        home,
+        mass: 480.0,
+        hold: Quat::IDENTITY,
+        nature: Nature::PLAIN,
+    };
+    let grand = Grand {
+        lid,
+        key,
+        sling,
+        rope,
+    };
+    (item, grand)
+}
+
+/// Everything of it that is lacquered and does not move.
+fn case() -> Parts {
+    let flat = Quat::IDENTITY;
+    let shape = outline(FRONT);
     let mut case = Parts::new();
     case.add(&prism(&shape, CASE.0, CASE.1, 0.0), Mat4::IDENTITY);
     case.add(
         &prism(&shape, CASE.0 - 0.03, CASE.0 + 0.02, 0.012),
         Mat4::IDENTITY,
     );
-    // The key bed with its cheeks, in front of the case.
+    // The rim stands over the frame, and catches the light all the way round.
+    let mut rim: Vec<Vec3> = (outline(LID).iter())
+        .map(|p| Vec3::new(p.x * 0.988, CASE.1 + 0.002, p.y * 0.988))
+        .collect();
+    rim.push(rim[0]);
+    case.bent(&rim, 0.014, 6);
+    // The key bed, the slip in front of the keys, and the arms at both ends of them.
     case.block(
-        Vec3::new(1.44, 0.09, 0.2),
-        0.012,
-        Vec3::new(0.0, 0.145, 0.68),
+        Vec3::new(1.44, 0.075, 0.24),
+        0.014,
+        Vec3::new(0.0, 0.135, 0.655),
+        flat,
+    );
+    case.block(
+        Vec3::new(1.31, 0.04, 0.02),
+        0.007,
+        Vec3::new(0.0, 0.19, 0.757),
         flat,
     );
     for side in [-1.0_f32, 1.0] {
-        case.block(
-            Vec3::new(0.075, 0.17, 0.24),
-            0.03,
-            Vec3::new(side * 0.69, 0.22, 0.68),
-            flat,
+        let x = side * 0.684;
+        case.sheet(12, 8, |u, v| {
+            // An arm from the side: it comes down from the rim in one long curve and rolls up.
+            let z = 0.545 + 0.225 * v;
+            let top = 0.40 - 0.155 * super::fall::smooth((v - 0.05) / 0.75);
+            let round = (1.0 - ((v - 0.9).max(0.0) / 0.1).powi(2)).max(0.0).sqrt();
+            let (low, high) = (0.12, 0.12 + (top - 0.12) * round);
+            let a = -u * std::f32::consts::TAU;
+            let across = (a.cos() * 1.5).clamp(-1.0, 1.0) * 0.038;
+            let up = (a.sin() * 1.5).clamp(-1.0, 1.0) * 0.5 + 0.5;
+            (Vec3::new(x + across, low + (high - low) * up, z), [z, up])
+        });
+        case.rod(
+            Vec3::new(x - 0.041, 0.222, 0.742),
+            Vec3::new(x + 0.041, 0.222, 0.742),
+            0.034,
+            16,
         );
     }
+    // The fallboard, up, and the front board it leans on.
     case.block(
-        Vec3::new(1.3, 0.13, 0.018),
+        Vec3::new(1.3, 0.17, 0.02),
         0.008,
-        Vec3::new(0.0, 0.31, 0.585),
+        Vec3::new(0.0, 0.31, 0.571),
         flat,
     );
-    // The desk for the music, up.
-    case.block(
-        Vec3::new(0.72, 0.24, 0.016),
-        0.006,
-        Vec3::new(0.0, 0.53, 0.33),
-        Quat::from_rotation_x(-0.28),
-    );
-    for at in [
-        Vec3::new(-0.58, 0.0, 0.52),
-        Vec3::new(0.58, 0.0, 0.52),
-        Vec3::new(-0.38, 0.0, -0.5),
-    ] {
+    // The desk for the music, with a scroll at either end and a lip for the sheets.
+    let lean = Quat::from_rotation_x(-0.2);
+    let desk = Vec3::new(0.0, 0.53, 0.405);
+    case.block(Vec3::new(0.62, 0.25, 0.016), 0.006, desk, lean)
+        .block(
+            Vec3::new(0.84, 0.022, 0.05),
+            0.008,
+            Vec3::new(0.0, 0.413, 0.445),
+            flat,
+        );
+    for side in [-1.0_f32, 1.0] {
+        case.block(
+            Vec3::new(0.12, 0.16, 0.015),
+            0.006,
+            desk + Vec3::new(side * 0.355, -0.045, 0.009),
+            lean,
+        );
+        let at = desk + Vec3::new(side * 0.36, 0.045, -0.009);
+        case.rod(at - Vec3::Z * 0.012, at + Vec3::Z * 0.012, 0.05, 18);
+    }
+    for at in LEGS {
         case.block(Vec3::new(0.16, 0.12, 0.16), 0.02, at + Vec3::Y * 0.04, flat)
             .turned(
                 &[
@@ -210,34 +377,56 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
         Vec3::new(0.0, -0.39, 0.44),
         flat,
     );
-    let case = case.spawn(scene, lacquer, "piano", home);
+    case
+}
 
+/// Where its legs are.
+const LEGS: [Vec3; 3] = [
+    Vec3::new(-0.58, 0.0, 0.5),
+    Vec3::new(0.58, 0.0, 0.5),
+    Vec3::new(-0.38, 0.0, -0.5),
+];
+
+/// Its castors, pedals, hinges, and the frame with the strings under the lid.
+fn brasses() -> Parts {
+    let flat = Quat::IDENTITY;
     let mut metal = Parts::new();
-    for at in [
-        Vec3::new(-0.58, -0.47, 0.52),
-        Vec3::new(0.58, -0.47, 0.52),
-        Vec3::new(-0.38, -0.47, -0.5),
-    ] {
-        metal.rod(at - Vec3::X * 0.014, at + Vec3::X * 0.014, 0.03, 18);
-        metal.rod(at, at + Vec3::Y * 0.04, 0.012, 8);
+    for leg in LEGS {
+        let at = leg - Vec3::Y * 0.462;
+        metal
+            .rod(at - Vec3::X * 0.016, at + Vec3::X * 0.016, 0.036, 18)
+            .turned(
+                &[(0.018, 0.02), (0.036, 0.03), (0.034, 0.075), (0.04, 0.085)],
+                16,
+                at,
+                flat,
+            );
+        for side in [-0.022_f32, 0.022] {
+            metal.block(
+                Vec3::new(0.007, 0.055, 0.03),
+                0.002,
+                at + Vec3::new(side, 0.012, 0.0),
+                flat,
+            );
+        }
     }
     for x in [-0.07_f32, 0.0, 0.07] {
         metal.block(
-            Vec3::new(0.026, 0.01, 0.13),
-            0.004,
-            Vec3::new(x, -0.40, 0.55),
+            Vec3::new(0.03, 0.012, 0.15),
+            0.005,
+            Vec3::new(x, -0.40, 0.56),
             Quat::from_rotation_x(0.1),
         );
     }
     metal.block(
-        Vec3::new(1.28, 0.006, 0.012),
+        Vec3::new(1.28, 0.007, 0.012),
         0.002,
-        Vec3::new(0.0, 0.378, 0.592),
+        Vec3::new(0.0, 0.398, 0.578),
         flat,
     );
     for k in 0..3 {
         // The hinges of the lid.
-        let z = -0.2 + 0.32 * k as f32;
+        let z = -0.28 + 0.24 * k as f32;
         metal.block(
             Vec3::new(0.02, 0.016, 0.09),
             0.004,
@@ -245,90 +434,65 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
             flat,
         );
     }
-    // The frame and its struts, for when the lid is up.
+    frame(&mut metal, 6);
+    metal
+}
+
+/// The iron frame, gilded, with its struts and strings that have `sides` sides; the case is under it.
+pub fn frame(metal: &mut Parts, sides: u32) {
     metal.add(
-        &prism(&shape, CASE.1 - 0.01, CASE.1 + 0.003, -0.07),
+        &prism(&outline(LID - 0.02), CASE.1 - 0.01, CASE.1 + 0.003, -0.04),
         Mat4::IDENTITY,
     );
+    let y = CASE.1 + 0.012;
+    // How far back the frame reaches at `x`.
+    let tail = |x: f32| -0.66 + 0.80 * super::fall::smooth((x + 0.1) / 0.8);
     for k in 0..5_u8 {
-        let x = -0.5 + 0.22 * f32::from(k);
-        let tail = -0.62 + 0.13 * f32::from(k);
+        let x = -0.56 + 0.25 * f32::from(k);
         metal.rod(
-            Vec3::new(x, CASE.1 + 0.004, 0.34),
-            Vec3::new(x - 0.05, CASE.1 + 0.004, tail),
-            0.009,
-            6,
+            Vec3::new(x, y, LID - 0.04),
+            Vec3::new(x - 0.06, y, tail(x - 0.06) + 0.04),
+            0.011,
+            sides,
         );
     }
-    let metal = metal.spawn(scene, brass, "piano-brass", home);
-
-    let (mut white, mut black) = (Parts::new(), Parts::new());
-    let keys = 45;
-    let pitch = 1.27 / keys as f32;
-    for k in 0..keys {
-        let x = -0.635 + (k as f32 + 0.5) * pitch;
-        if (x - LONE).abs() > pitch * 0.5 {
-            white.slab(
-                Vec3::new(pitch - 0.0016, 0.022, 0.135),
-                0.002,
-                Vec3::new(x, 0.205, 0.665),
-                flat,
-            );
-        }
-        if !matches!(k % 7, 2 | 6) {
-            black.slab(
-                Vec3::new(pitch * 0.5, 0.022, 0.085),
-                0.004,
-                Vec3::new(x + pitch * 0.5, 0.222, 0.64),
-                flat,
-            );
-        }
+    for k in 0..26_u8 {
+        let x = -0.62 + 0.048 * f32::from(k);
+        metal.rod(
+            Vec3::new(x, y - 0.002, LID - 0.05),
+            Vec3::new(x - 0.03, y - 0.002, tail(x - 0.03) + 0.08),
+            0.0022,
+            3,
+        );
     }
-    let white = white.spawn(scene, ivory, "piano-keys", home);
-    things::unshadowed(scene, white);
-    let black = black.spawn(scene, plain(0x121112, 0.3, 0.0), "piano-sharps", home);
-    things::unshadowed(scene, black);
-
-    let x = -0.635 + ((LONE + 0.635) / pitch).floor() * pitch + pitch * 0.5;
-    let mut lone = Parts::new();
-    lone.block(
-        Vec3::new(pitch - 0.0016, 0.022, 0.135),
-        0.002,
-        Vec3::new(x, 0.0, 0.0675),
-        flat,
+    metal.bent(
+        &[
+            Vec3::new(-0.62, y + 0.006, 0.02),
+            Vec3::new(-0.3, y + 0.006, -0.02),
+            Vec3::new(0.1, y + 0.006, 0.08),
+            Vec3::new(0.6, y + 0.006, 0.19),
+        ],
+        0.012,
+        sides,
     );
-    let key = lone.spawn(scene, plain(0xc22a1e, 0.25, 0.0), "piano-lone-key", home);
-    let mut lid = Parts::new();
-    lid.add(
-        &prism(&shape, 0.0, 0.026, 0.02),
-        Mat4::from_translation(Vec3::X * 0.72),
-    );
-    let lid = lid.spawn(scene, lacquer, "piano-lid", home);
-    let item = Item {
-        name: "grand piano",
-        parts: vec![case, metal, white, black],
-        half: HALF,
-        home,
-        mass: 480.0,
-        hold: Quat::IDENTITY,
-        nature: Nature::PLAIN,
-    };
-    (item, Grand { lid, key })
 }
 
 impl Grand {
     /// Moves the lid and the key by what the piano is about. Everything else of it is an item's.
     pub fn draw(&self, scene: &mut Scene, hotel: &Hotel) {
         let pose = hotel.piano_at;
+        // What weighs nothing does not stay shut.
+        let floats = 0.62 + 0.05 * (hotel.time * 0.9).sin();
         let open = match hotel.piano {
+            Piano::Hangs => floats,
+            Piano::Beat(t) => floats * (1.0 - super::fall::smooth((t - 0.2) / 0.16)),
             Piano::Falls { t, .. } => {
                 // It flaps.
                 let k = (t / 0.8).min(1.0);
                 k * (0.42 + 0.34 * (t * 7.0).sin())
             }
             Piano::Landed => 0.62,
-            Piano::Rests { .. } => 0.04,
-            _ => 0.0,
+            _ => 0.04,
         };
         let mut put = |node: NodeId, at: Vec3, turn: Quat| {
             if let Some(mut node) = scene.node_mut_by_id(node) {
@@ -338,7 +502,7 @@ impl Grand {
         };
         put(
             self.lid,
-            Vec3::new(-0.72, CASE.1 + 0.002, 0.0),
+            Vec3::new(-0.72, CASE.1 + 0.004, 0.0),
             Quat::from_rotation_z(open.max(0.0)),
         );
         let down = match hotel.piano {
@@ -347,8 +511,28 @@ impl Grand {
         };
         put(
             self.key,
-            Vec3::new(0.0, 0.205, 0.5975),
+            Vec3::new(0.0, 0.205, 0.597),
             Quat::from_rotation_x(0.085 * down),
         );
+        let film = hotel.year == Year::Film;
+        let held = film && matches!(hotel.piano, Piano::Returns { .. } | Piano::Roped { .. });
+        scene.set_visible(self.sling, held);
+        scene.set_visible(self.rope, film && hotel.rope > 0.0);
+        // The rope comes down for it, and runs up again when it lets go.
+        let ring = pose.position + Vec3::Y * 1.05;
+        let end = HOIST.lerp(ring, hotel.rope);
+        let way = end - HOIST;
+        if let Some(mut node) = scene.node_mut_by_id(self.sling) {
+            node.set_position(pose.position);
+            node.set_rotation(Quat::IDENTITY);
+        }
+        if let Some(mut node) = scene.node_mut_by_id(self.rope) {
+            node.set_position(HOIST);
+            node.set_rotation(Quat::from_rotation_arc(
+                Vec3::NEG_Y,
+                way.normalize_or(Vec3::NEG_Y),
+            ));
+            node.set_scale(Vec3::new(1.0, way.length().max(0.01), 1.0));
+        }
     }
 }

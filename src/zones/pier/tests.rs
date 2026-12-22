@@ -10,6 +10,7 @@ use crate::player::collision_world;
 use plan::HIGH;
 use state::{BEACH_BALL, LIFEBUOY, PAPER_MOON};
 
+mod sky;
 mod underfoot;
 
 /// The room as the game has it, without its light. The player stands where a test puts them.

@@ -416,3 +416,28 @@ fn what_belongs_to_today_is_tidied_away_to_today() {
     let film = rt.film.as_ref().expect("a film set");
     assert!(film.tints[BALL].colour, "and it has its colour");
 }
+
+#[test]
+fn what_has_given_its_colour_away_stays_grey_next_to_it() {
+    let (gameplay, mut walkers, _) = stage();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    rt.pick_up(BALL);
+    rt.show_film(&gameplay, true);
+    rt.pass_colour(BALL, Taker::Spot(0));
+    // Next to the rope, which has it now.
+    let_go(&mut rt, &gameplay, BALL, Vec3::new(5.0, 1.0, 0.2));
+    run(&mut rt, &gameplay, 2.0, DT);
+    let film = rt.film.as_ref().expect("a film set");
+    let ball = at(&rt, BALL);
+    assert!(film.colour_at(ball) > 0.5, "there is colour all round it");
+    assert!(!film.real(BALL, ball) && ball.y > 0.5, "it weighs nothing");
+    let (patches, count) = film.patches(Vec3::new(5.0, 1.6, 3.0));
+    let grey: Vec<_> = patches[..count]
+        .iter()
+        .filter(|p| p.strength < 0.0)
+        .collect();
+    assert_eq!(grey.len(), 1);
+    assert!(grey[0].at.distance(ball) < 0.01 && grey[0].strength < -0.99);
+    // A prop of 1936 next to colour is in colour, as ever.
+    assert!(film.real(BAG, Vec3::new(5.0, 1.0, 0.0)));
+}

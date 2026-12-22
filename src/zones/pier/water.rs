@@ -1,10 +1,9 @@
-//! The sea itself: one sheet over the whole hall that rises and falls, and is only there where the
-//! plywood has turned to water.
+//! The sea itself: one level sheet over the whole hall that rises and falls.
 
 use relic::prelude::*;
 
 use super::plan::{BACK, FRONT, HALL, LAMP, PUDDLE};
-use super::state::{Pier, Sea};
+use super::state::{Pier, Sea, ran};
 use crate::assets::TexKind;
 use crate::interact::kit::{Parts, plain};
 use crate::sea::COMMON_WGSL;
@@ -50,15 +49,14 @@ pub fn draw(
     let Some(shader) = scene.shader_mut(sea) else {
         return;
     };
-    let lane = match pier.sea {
-        Sea::Painted => -99.0,
-        Sea::Lane(open) => super::ferry::point(open).y + 1.4,
-        Sea::Real(_) => 4.2,
+    let (from, film) = match pier.sea {
+        Sea::Painted => (Vec3::ZERO, 0.0),
+        Sea::Flood(from, t) => (from, ran(t)),
+        Sea::Real(_) => (Vec3::ZERO, 60.0),
     };
-    shader.uniforms[0] = [pier.tide.level, pier.time, pier.front(), lane];
+    shader.uniforms[0] = [pier.tide.level, pier.time, pier.front(), film];
     for (index, (at, radius)) in pier.pools.iter().enumerate() {
-        let high = if index == 0 { PUDDLE } else { pier.tide.level };
-        shader.uniforms[index + 1] = [at.x, at.z, *radius, high];
+        shader.uniforms[index + 1] = [at.x, at.z, *radius, PUDDLE];
     }
     shader.uniforms[4] = [moon.0.x, moon.0.y, moon.0.z, moon.1];
     shader.uniforms[5] = [LAMP.x, LAMP.y, LAMP.z, pier.light()];
@@ -74,4 +72,7 @@ pub fn draw(
     let there = f32::from(u8::from(pier.ferry.afloat()));
     shader.uniforms[8] = [boat.x, boat.z, there, lights[3]];
     shader.uniforms[9] = [lights[0], lights[1], lights[2], 0.0];
+    let (raft, afloat) = pier.raft(1);
+    shader.uniforms[10] = [from.x, from.z, raft.x, raft.z];
+    shader.uniforms[11] = [afloat, pier.splash.1, pier.splash.0.x, pier.splash.0.z];
 }

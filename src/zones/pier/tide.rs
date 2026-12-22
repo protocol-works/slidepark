@@ -55,6 +55,12 @@ impl Default for Tide {
 }
 
 impl Tide {
+    /// Puts it at `level`, while the tank fills.
+    pub fn fill(&mut self, dt: f32, level: f32) {
+        self.speed = (level - self.level) / dt;
+        self.level = level;
+    }
+
     /// Moves on by `dt`. `floor` is what the player stands on, unless that floats.
     pub fn step(&mut self, dt: f32, pull: Pull, floor: Option<f32>) {
         let to = match pull {

@@ -40,18 +40,25 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                     continue;
                 };
                 let (x, y) = (part as u32 * PATCH, index as u32 * PATCH);
-                paint(&mut pixels, (x, y), entry.material.color);
+                // White cotton would burn under the lamps of a stage.
+                let white = if matches!(part, 1 | 7) { 0.55 } else { 1.0 };
+                paint(&mut pixels, (x, y), entry.material.color.map(|c| c * white));
                 let uv = [
                     (part as f32 + 0.5) / ROW as f32,
                     (index as f32 + 0.5) / MANY as f32,
                 ];
                 // Cloth hangs in wide folds; hands and hats need theirs. Those upstairs are never
                 // nearer than across the well.
-                let coat = part == 0 || part == 5 || part == 6;
-                let mesh = coarser(
-                    &entry.geometry.to_mesh_data(),
-                    far * if coat { 0.026 } else { 0.011 },
-                );
+                let cell = match part {
+                    0 => 0.026,
+                    5 | 6 => 0.022,
+                    _ => 0.011,
+                };
+                // One stands before those down here: their cloth keeps every corner.
+                let mut mesh = entry.geometry.to_mesh_data();
+                if far > 1.0 || !matches!(part, 0 | 5 | 6) {
+                    mesh = coarser(&mesh, far * cell);
+                }
                 let base = whole.vertices.len() as u16;
                 (whole.vertices).extend(
                     mesh.vertices
@@ -70,8 +77,11 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
         .with_double_sided(true)
         .with_rim(0.0);
     let figures = made.into_iter().map(|parts| {
+        // The coat has nearly all of the shadow.
+        let mut coat = true;
         parts.map(|mesh| {
-            scene.add(Mesh::new(Geometry::custom(mesh), cloth).with_name("hotel-guest"))
+            let mesh = Mesh::new(Geometry::custom(mesh), cloth).with_name("hotel-guest");
+            scene.add(mesh.with_cast_shadow(std::mem::take(&mut coat)))
         })
     });
     Figures(figures.collect())

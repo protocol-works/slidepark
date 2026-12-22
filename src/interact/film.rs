@@ -92,7 +92,7 @@ pub struct Leak {
     pub at: Vec3,
     /// How far it reaches.
     pub radius: f32,
-    /// How strong it is, `0.0..=1.0`.
+    /// How strong it is, `0.0..=1.0`. One that is negative takes colour away.
     pub strength: f32,
 }
 
