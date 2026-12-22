@@ -53,9 +53,9 @@ const fn lamp(cell: Cell) -> f32 {
         Cell::Desk => 5.5,
         Cell::Study => 3.2,
         Cell::Band => 4.2,
-        Cell::Parlour => 7.5,
+        Cell::Parlour => 6.0,
         Cell::Bed => 3.8,
-        Cell::Ball => 8.5,
+        Cell::Ball => 4.2,
         Cell::Loft => 3.0,
     }
 }
