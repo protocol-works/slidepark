@@ -309,7 +309,12 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
     let mut lump = Parts::new();
     lump.block(Vec3::splat(0.03), 0.004, Vec3::ZERO, FLAT);
     let white = plain(0xf2ede0, 0.7, 0.0);
-    let lump = lump.spawn(scene, white, "sugar-lump", Pose3::new(sugar(), on_east_wall()));
+    let lump = lump.spawn(
+        scene,
+        white,
+        "sugar-lump",
+        Pose3::new(sugar(), on_east_wall()),
+    );
     let mut splash = Parts::new();
     for k in 0..22_u8 {
         let a = f32::from(k) * 2.4;
@@ -457,8 +462,7 @@ impl Gear {
         let side = if t < half { -1.0 } else { 1.0 };
         let k = t.rem_euclid(half) / half;
         let lift = smooth(k / 0.18) * (1.0 - smooth((k - 0.72) / 0.2));
-        let tilt =
-            smooth((k - 0.22) / 0.12) * (1.0 - smooth((k - 0.58) / 0.1));
+        let tilt = smooth((k - 0.22) / 0.12) * (1.0 - smooth((k - 0.58) / 0.1));
         let rest = v(0.0, 0.725, 0.24);
         let over = v(side * 0.36, 1.02, 0.13);
         let own = rest.lerp(over, lift);

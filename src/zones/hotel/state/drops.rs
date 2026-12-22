@@ -46,7 +46,7 @@ impl Hotel {
             (_, Some((at, power))) if idle => (at, power, 9.0),
             _ if lost => (matter, 520.0, 1.3),
             // Close to the lamp it takes little.
-            (Piano::Hangs, _) => (rests, 850.0 - 670.0 * self.comes, 2.4),
+            (Piano::Hangs, _) => (rests, 520.0 - 340.0 * self.comes, 2.4),
             (Piano::Roped { .. }, _) => (rests, 230.0, 2.4),
             (Piano::Beat(t), _) => (rests, 180.0 + 250.0 * t, 60.0),
             _ => (rests, 750.0, 9.0),
@@ -299,9 +299,7 @@ impl Hotel {
     /// The first of three places that is not one that `taken` finds with something.
     fn free(&self, taken: impl Fn(Small) -> Option<usize>) -> usize {
         (0..3)
-            .find(|slot| {
-                (self.small.iter().flatten()).all(|small| taken(*small) != Some(*slot))
-            })
+            .find(|slot| (self.small.iter().flatten()).all(|small| taken(*small) != Some(*slot)))
             .unwrap_or(0)
     }
 

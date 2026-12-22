@@ -157,31 +157,39 @@ pub(super) fn bathroom(set: &mut Set) {
     // The shower: a rail round the end of it and a curtain that hangs the way everything does here.
     let rail = 2.28;
     place.of(Skin::Brass, |p| {
-        p.rod(v(1.16, 0.0, WALL + 0.1), v(1.16, 2.5, WALL + 0.1), 0.018, 10)
-            .bent(
-                &[
-                    v(1.16, 2.45, WALL + 0.1),
-                    v(1.12, 2.62, WALL + 0.12),
-                    v(0.9, 2.6, deep),
-                    v(0.82, 2.46, deep),
-                ],
-                0.018,
-                10,
-            )
-            .turned(
-                &[(0.02, 0.0), (0.12, -0.05), (0.125, -0.065), (0.001, -0.065)],
-                22,
+        p.rod(
+            v(1.16, 0.0, WALL + 0.1),
+            v(1.16, 2.5, WALL + 0.1),
+            0.018,
+            10,
+        )
+        .bent(
+            &[
+                v(1.16, 2.45, WALL + 0.1),
+                v(1.12, 2.62, WALL + 0.12),
+                v(0.9, 2.6, deep),
                 v(0.82, 2.46, deep),
-                FLAT,
-            )
-            .rod(v(-1.42, rail, -2.5), v(1.42, rail, -2.5), 0.014, 8);
+            ],
+            0.018,
+            10,
+        )
+        .turned(
+            &[(0.02, 0.0), (0.12, -0.05), (0.125, -0.065), (0.001, -0.065)],
+            22,
+            v(0.82, 2.46, deep),
+            FLAT,
+        )
+        .rod(v(-1.42, rail, -2.5), v(1.42, rail, -2.5), 0.014, 8);
         // A rail for towels at the edge of the floor.
         for y in [0.55_f32, 0.98] {
             p.rod(v(-1.3, y, -0.95), v(-1.3, y, -0.25), 0.012, 8);
         }
         for z in [-0.95_f32, -0.25] {
-            p.rod(v(-1.3, 0.0, z), v(-1.3, 1.0, z), 0.014, 8)
-                .knob(Vec3::splat(0.024), v(-1.3, 1.01, z), FLAT);
+            p.rod(v(-1.3, 0.0, z), v(-1.3, 1.0, z), 0.014, 8).knob(
+                Vec3::splat(0.024),
+                v(-1.3, 1.01, z),
+                FLAT,
+            );
         }
     });
     place.of(Skin::Ticking, |p| {
@@ -306,17 +314,19 @@ pub(super) fn loft(set: &mut Set) {
                 let k = (turn - 0.95) / (2.0 * PI - 1.9);
                 let way = from + (2.0 * PI - 2.0 * from) * k;
                 let inner = v(middle + way.cos() * r, way.sin() * r, 0.0);
-                (
-                    moon + inner.lerp(outer, b) + Vec3::Z * off,
-                    [a, b],
-                )
+                (moon + inner.lerp(outer, b) + Vec3::Z * off, [a, b])
             });
         });
     }
     place.of(Skin::Husk, |p| {
         for x in [-0.38_f32, 0.0] {
             let y = (0.66_f32 * 0.66 - x * x).sqrt();
-            p.rod(moon + v(x, y - 0.03, -0.006), moon + v(x, 0.95, -0.006), 0.008, 5);
+            p.rod(
+                moon + v(x, y - 0.03, -0.006),
+                moon + v(x, 0.95, -0.006),
+                0.008,
+                5,
+            );
         }
     });
     clock(&mut place.moved(step(1.8, 0.0, -2.95, -0.35)));

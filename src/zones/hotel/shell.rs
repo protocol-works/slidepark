@@ -2,10 +2,12 @@
 //! finish of every room by its own up and down.
 
 mod well;
+mod windows;
 
 use relic::prelude::*;
 
-pub use well::{balustrade, stairs, windows};
+pub use well::{balustrade, stairs};
+pub use windows::windows;
 
 use super::kit::{Kind, Set, Skin, When, quad, room, without};
 use super::plan::{

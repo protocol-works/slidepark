@@ -212,7 +212,7 @@ impl Skins {
         // And what is white already would burn a hole in it.
         for skin in [Skin::Marble, Skin::Enamel, Skin::Linen] {
             if let Some((_, film)) = all.get_mut(&skin) {
-                film.color = film.color.map(|c| c * 0.8);
+                film.color = film.color.map(|c| c * 0.68);
             }
         }
         Ok(Self(all))

@@ -40,7 +40,9 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                     continue;
                 };
                 let (x, y) = (part as u32 * PATCH, index as u32 * PATCH);
-                paint(&mut pixels, (x, y), entry.material.color);
+                // White cotton would burn under the lamps of a stage.
+                let white = if matches!(part, 1 | 7) { 0.55 } else { 1.0 };
+                paint(&mut pixels, (x, y), entry.material.color.map(|c| c * white));
                 let uv = [
                     (part as f32 + 0.5) / ROW as f32,
                     (index as f32 + 0.5) / MANY as f32,
@@ -49,11 +51,14 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                 // nearer than across the well.
                 let cell = match part {
                     0 => 0.026,
-                    5 | 6 if far == 1.0 => 0.016,
                     5 | 6 => 0.022,
                     _ => 0.011,
                 };
-                let mesh = coarser(&entry.geometry.to_mesh_data(), far * cell);
+                // One stands before those down here: their cloth keeps every corner.
+                let mut mesh = entry.geometry.to_mesh_data();
+                if far > 1.0 || !matches!(part, 0 | 5 | 6) {
+                    mesh = coarser(&mesh, far * cell);
+                }
                 let base = whole.vertices.len() as u16;
                 (whole.vertices).extend(
                     mesh.vertices

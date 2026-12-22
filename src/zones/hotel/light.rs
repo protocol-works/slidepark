@@ -36,8 +36,8 @@ const SUN: Beam = Beam {
     power: 3800.0,
     half: 0.34,
 };
-/// One hard lamp over the glass of the roof, high up on the right: it lights the floors near the front and the faces of
-/// things, and leaves the backs of the rooms to themselves.
+/// One hard lamp over the glass of the roof, high up on the right: it lights the floors near the
+/// front and the faces of things, and leaves the backs of the rooms to themselves.
 const LAMP: Beam = Beam {
     from: Vec3::new(4.2, 19.5, 5.0),
     to: Vec3::new(-1.6, 5.0, -5.4),
@@ -201,7 +201,15 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     }
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
-        let power = Cell::ALL.get(index).map_or(6.5, |cell| lamp(*cell));
+        let power = Cell::ALL.get(index).map_or(
+            // Tea and bath, then the gallery.
+            if index < Cell::ALL.len() + 2 {
+                4.0
+            } else {
+                15.0
+            },
+            |cell| lamp(*cell),
+        );
         light.intensity = if film {
             power * (1.0 - 0.25 * swing)
         } else {

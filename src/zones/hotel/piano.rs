@@ -196,12 +196,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
             [0.75, 0.5625, 1.0, 0.75],
         );
     // Paper under a follow spot would be a hole in the picture.
-    let prints = prints.spawn(
-        scene,
-        signs.with_color_hex(0x9c988f),
-        "piano-prints",
-        home,
-    );
+    let prints = prints.spawn(scene, signs.with_color_hex(0x9c988f), "piano-prints", home);
     things::unshadowed(scene, prints);
 
     let x = -0.635 + ((LONE + 0.635) / pitch).floor() * pitch + pitch * 0.5;
@@ -223,13 +218,28 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
     let hemp = stuff.matt(0x8f7444);
     let mut sling = Parts::new();
     let ring = Vec3::Y * 1.05;
-    for (x, z) in [(-0.5_f32, 0.42_f32), (0.5, 0.42), (-0.5, -0.42), (0.16, -0.42)] {
+    for (x, z) in [
+        (-0.5_f32, 0.42_f32),
+        (0.5, 0.42),
+        (-0.5, -0.42),
+        (0.16, -0.42),
+    ] {
         let foot = Vec3::new(x, 0.1, z);
         sling.rod(foot, ring, 0.013, 6);
     }
     sling
-        .rod(Vec3::new(-0.74, 0.09, 0.42), Vec3::new(0.74, 0.09, 0.42), 0.016, 6)
-        .rod(Vec3::new(-0.74, 0.09, -0.42), Vec3::new(0.3, 0.09, -0.42), 0.016, 6)
+        .rod(
+            Vec3::new(-0.74, 0.09, 0.42),
+            Vec3::new(0.74, 0.09, 0.42),
+            0.016,
+            6,
+        )
+        .rod(
+            Vec3::new(-0.74, 0.09, -0.42),
+            Vec3::new(0.3, 0.09, -0.42),
+            0.016,
+            6,
+        )
         .egg(Vec3::new(0.035, 0.07, 0.035), ring, flat);
     let sling = sling.spawn(scene, hemp, "piano-sling", home);
     let mut rope = Parts::new();

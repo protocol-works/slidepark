@@ -5,9 +5,7 @@ use relic::prelude::*;
 use super::super::cast::{BARMAN, PAGE, TEA};
 use super::super::fall::{End, caught, smooth};
 use super::super::plan::{HOLLOW, HOOK, LEVERS, SAFE};
-use super::{
-    BAR_NUTS, BUCKET, Hotel, POINTS, Piano, SMALL, STEP_CLIMB, STEP_PIANO, Small, TELLS,
-};
+use super::{BAR_NUTS, BUCKET, Hotel, POINTS, Piano, SMALL, STEP_CLIMB, STEP_PIANO, Small, TELLS};
 use crate::interact::film::Facts;
 
 impl Hotel {

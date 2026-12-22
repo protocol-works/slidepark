@@ -8,7 +8,7 @@ use relic::prelude::*;
 use super::super::cast::{TEA, on_east_wall};
 use super::super::furniture::{chair, cup, lamp, lamp_of, parlour_palm, round_table, table};
 use super::super::kit::{Kind, Place, Set, Skin, When, step};
-use super::super::plan::{BATH, CROWN, FLOORS, GALLERY, DISH, HOLLOW, HOOK, LIES, WIDE};
+use super::super::plan::{BATH, CEILING, CROWN, DISH, FLOORS, GALLERY, HOLLOW, HOOK, LIES, WIDE};
 use super::super::slab::Slab;
 use super::{FLAT, v};
 use crate::zone::Collider;
@@ -335,8 +335,8 @@ fn tea(set: &mut Set) {
     // palm either.
     let at = TEA + v(-0.45, 0.0, 0.0);
     set.solid.push(Collider::cuboid(
-        at.with_y(3.3),
-        v(0.95, 6.6, 0.95),
+        at.with_y(CEILING * 0.5),
+        v(0.95, CEILING, 0.95),
     ));
 }
 

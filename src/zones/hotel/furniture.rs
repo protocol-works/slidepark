@@ -574,9 +574,7 @@ pub fn ivy(p: &mut Parts, at: Vec3, along: Vec3, out: Vec3, long: f32, salt: u32
             let narrow = half * (1.0 - 0.55 * b);
             let sway = 0.07 * (b * 5.0 + h(4) * 6.0).sin() * b;
             let bulge = 0.09 * (b * PI).sin() + 0.05 * h(5) + 0.03 * (1.0 - side * side);
-            let to = at
-                + along * middle
-                + along / wide * (side * narrow + sway)
+            let to = at + along * middle + along / wide * (side * narrow + sway)
                 - Vec3::Y * (own * b)
                 + out * (0.03 + bulge);
             // As much of the picture as there is of it, so that no leaf is longer than it is wide.

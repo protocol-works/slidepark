@@ -4,8 +4,8 @@ use relic::prelude::*;
 
 use super::fall::End;
 use super::plan::{
-    self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK,
-    LEVERS, PERCH, TRUNK, WIDE,
+    self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, LEVERS,
+    PERCH, TRUNK, WIDE,
 };
 use super::rooms::NUTS;
 use super::safe::REEL;
