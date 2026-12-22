@@ -1,4 +1,4 @@
-//! What goes by on the slides under the hill, to the ear: single sounds that are tied to places
+//! What goes by on the slides under the hill and the rides of film, to the ear: single sounds that are tied to places
 //! along a ride, as the things are that make them, so that they fit however fast somebody is. All
 //! of them are quiet: the water in the slide is the loud thing there.
 
@@ -107,6 +107,34 @@ pub fn passing(link: &str) -> &'static [Row] {
             ];
             ROWS
         }
+        // A splice goes through the gate, and then the film stands up like a wave and goes over.
+        "film-house-pier" => {
+            const ROWS: &[Row] = &[
+                row((0.50, 0.50), 1, ToyClick, 1.0, 0.40).at_rate(1.20, 1.20),
+                row((0.57, 0.57), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.70, 0.70),
+            ];
+            ROWS
+        }
+        // Two waiters with trays, the second on the ceiling. Where the corridor twists, it creaks.
+        "corridor-house-hotel" => {
+            const ROWS: &[Row] = &[
+                row((0.29, 0.29), 1, GlassClink, 2.0, 0.40).at_rate(1.20, 1.20),
+                row((0.32, 0.45), 2, BarrierCreak, 2.0, 0.20).at_rate(0.60, 0.70),
+                row((0.54, 0.66), 2, BarrierCreak, 2.0, 0.20).at_rate(0.55, 0.65),
+                row((0.66, 0.66), 1, GlassClink, 2.0, 0.40).at_rate(1.35, 1.35),
+            ];
+            ROWS
+        }
+        // The film catches twice, and stands; it burns; and then one is through.
+        "beam-miniature-house" => {
+            const ROWS: &[Row] = &[
+                row((0.37, 0.45), 2, LeverClank, 3.0, 0.30).at_rate(1.40, 1.20),
+                row((0.44, 0.44), 1, FilmOff, 3.0, 0.40),
+                row((0.50, 0.58), 2, Flakes, 3.0, 0.30).at_rate(0.70, 0.60),
+                row((0.58, 0.58), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.60, 0.60),
+            ];
+            ROWS
+        }
         _ => &[],
     }
 }
@@ -130,9 +158,9 @@ mod tests {
     use crate::links::LINKS;
 
     #[test]
-    fn what_goes_by_is_quiet_in_order_and_on_the_slides_under_the_hill() {
+    fn what_goes_by_is_quiet_and_in_order() {
         let with = (LINKS.iter()).filter(|link| !passing(link.name).is_empty());
-        assert_eq!(with.count(), 7);
+        assert_eq!(with.count(), 10, "seven under the hill and three of film");
         for row in LINKS.iter().flat_map(|link| passing(link.name)) {
             assert!(row.times > 0 && row.gain <= 0.4, "{row:?}");
             assert!(0.0 < row.along.0 && row.along.0 <= row.along.1 && row.along.1 < 1.0);

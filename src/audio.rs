@@ -16,6 +16,9 @@ pub mod mix;
 pub mod observe;
 pub mod out;
 pub mod passing;
+pub mod reels;
+pub mod sound;
+pub mod voices;
 pub mod winding;
 pub mod zones;
 

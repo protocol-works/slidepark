@@ -2,7 +2,10 @@
 
 use super::super::observe::{Aimed, ItemPos, PartKind};
 use super::*;
+use crate::goggles::Viewer;
 
+#[path = "director_tests/film.rs"]
+mod film;
 #[path = "director_tests/rides.rs"]
 mod rides;
 
