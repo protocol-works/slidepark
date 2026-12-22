@@ -5,6 +5,7 @@ use super::super::observe::{Ride, Snapshot, Where};
 use super::super::passing::{passing, trolley};
 use super::super::reels::{Reel, reel};
 use super::{Director, snap_count};
+use crate::goggles::Viewer;
 use crate::links::{LINKS, SIGN_DARK};
 
 /// The name of the link `ride` is on, and how far along it is, as a fraction.
@@ -131,7 +132,8 @@ impl Director {
         }
         let (_, from) = on_the_way(&was);
         let (link, to) = on_the_way(&now);
-        for row in passing(link) {
+        let film = snap.viewer == Viewer::Film;
+        for row in passing(link).iter().filter(|row| film || !row.film) {
             for (at, rate) in (0..row.times).map(|k| row.nth(k)) {
                 if from < at && at <= to {
                     let from = snap.listener.eye + snap.listener.forward * row.ahead;

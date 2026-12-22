@@ -29,7 +29,7 @@ fn ramp(from: f32, to: f32, x: f32) -> f32 {
 /// the ride: the first and the last bend of all of them.
 const STRAIGHT: (f32, f32) = (0.13, 0.85);
 /// Where the film jams on the last of them: it slows down, and stands.
-const JAMS: (f32, f32) = (0.35, 0.45);
+const JAMS: (f32, f32) = (0.32, 0.42);
 
 /// The ride called `link` at `at`, a fraction of its length, if it is one of these.
 pub fn reel(link: &str, at: f32) -> Option<Reel> {

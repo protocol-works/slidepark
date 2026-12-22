@@ -19,6 +19,8 @@ pub struct Row {
     pub gain: f32,
     /// The playback rate of the first, and what it runs to by the end of the row.
     pub rate: (f32, f32),
+    /// Whether what makes it is only there in 1936.
+    pub film: bool,
 }
 
 impl Row {
@@ -38,12 +40,36 @@ const fn row(along: (f32, f32), times: u8, sound: Sound, ahead: f32, gain: f32) 
         ahead,
         gain,
         rate: (1.0, 1.0),
+        film: false,
     }
+}
+
+/// The platform and the first bend before the straight of a ride of film.
+const BEFORE: f32 = 8.1;
+/// The second bend and the run into the room after it.
+const AFTER: f32 = 9.6;
+
+/// How long all of a ride of film is whose straight is `long`, in metres.
+pub const fn course(long: f32) -> f32 {
+    BEFORE + long + AFTER
+}
+
+/// The same for a ride of film whose straight is `long` metres: its places are metres along that,
+/// as they are where the ride is built.
+const fn on(long: f32, along: (f32, f32), times: u8, sound: Sound, ahead: f32, gain: f32) -> Row {
+    let all = course(long);
+    let along = ((BEFORE + along.0) / all, (BEFORE + along.1) / all);
+    row(along, times, sound, ahead, gain)
 }
 
 impl Row {
     const fn at_rate(mut self, from: f32, to: f32) -> Self {
         self.rate = (from, to);
+        self
+    }
+
+    const fn in_film(mut self) -> Self {
+        self.film = true;
         self
     }
 }
@@ -107,31 +133,67 @@ pub fn passing(link: &str) -> &'static [Row] {
             ];
             ROWS
         }
-        // A splice goes through the gate, and then the film stands up like a wave and goes over.
+        // A splice goes through the gate, and then the film stands up like a wave and goes over. In
+        // 1936 two people crank it: a pawl clicks for every notch of their roller.
         "film-house-pier" => {
+            const L: f32 = 70.0;
             const ROWS: &[Row] = &[
-                row((0.50, 0.50), 1, ToyClick, 1.0, 0.40).at_rate(1.20, 1.20),
-                row((0.57, 0.57), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.70, 0.70),
+                on(L, (37.0, 37.0), 1, ToyClick, 1.0, 0.40).at_rate(1.20, 1.20),
+                on(L, (42.0, 42.0), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.70, 0.70),
+                on(L, (54.0, 54.0), 1, Slosh, 2.0, 0.40).at_rate(0.60, 0.60),
+                on(L, (43.0, 57.0), 12, LeverClank, 4.0, 0.16)
+                    .at_rate(1.70, 1.60)
+                    .in_film(),
             ];
             ROWS
         }
-        // Two waiters with trays, the second on the ceiling. Where the corridor twists, it creaks.
+        // Two waiters with trays, the second on the ceiling, whose wine goes up into the glass.
+        // Where the corridor twists, it creaks. In 1936 somebody shuts a door again.
         "corridor-house-hotel" => {
+            const L: f32 = 75.0;
             const ROWS: &[Row] = &[
-                row((0.29, 0.29), 1, GlassClink, 2.0, 0.40).at_rate(1.20, 1.20),
-                row((0.32, 0.45), 2, BarrierCreak, 2.0, 0.20).at_rate(0.60, 0.70),
-                row((0.54, 0.66), 2, BarrierCreak, 2.0, 0.20).at_rate(0.55, 0.65),
-                row((0.66, 0.66), 1, GlassClink, 2.0, 0.40).at_rate(1.35, 1.35),
+                on(L, (13.5, 13.5), 1, GlassClink, 2.0, 0.40).at_rate(1.20, 1.20),
+                on(L, (17.0, 35.0), 3, BarrierCreak, 2.0, 0.22).at_rate(0.60, 0.70),
+                on(L, (38.0, 56.0), 3, BarrierCreak, 2.0, 0.22).at_rate(0.55, 0.65),
+                on(L, (53.0, 56.5), 5, Drip, 2.5, 0.22).at_rate(0.80, 1.60),
+                on(L, (55.5, 55.5), 1, GlassClink, 2.0, 0.40).at_rate(1.35, 1.35),
+                on(L, (15.5, 15.5), 1, GateSlide, 3.0, 0.14)
+                    .at_rate(1.60, 1.60)
+                    .in_film(),
+                on(L, (17.0, 17.0), 1, ImpactWood, 1.5, 0.40)
+                    .at_rate(0.70, 0.70)
+                    .in_film(),
             ];
             ROWS
         }
-        // The film catches twice, and stands; it burns; and then one is through.
-        "beam-miniature-house" => {
+        // In 1936 two gloved hands stand a tree on the hill, and pat the ground round it.
+        "model-house-miniature" => {
             const ROWS: &[Row] = &[
-                row((0.37, 0.45), 2, LeverClank, 3.0, 0.30).at_rate(1.40, 1.20),
-                row((0.44, 0.44), 1, FilmOff, 3.0, 0.40),
-                row((0.50, 0.58), 2, Flakes, 3.0, 0.30).at_rate(0.70, 0.60),
-                row((0.58, 0.58), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.60, 0.60),
+                row((0.57, 0.57), 1, ImpactSoft, 6.0, 0.40)
+                    .at_rate(0.60, 0.60)
+                    .in_film(),
+                row((0.59, 0.63), 2, ClapGlove, 6.0, 0.24)
+                    .at_rate(0.70, 0.65)
+                    .in_film(),
+            ];
+            ROWS
+        }
+        // The rows of the audience, where somebody claps with gloves on now and then.
+        "beam-pier-house" | "beam-hotel-house" => {
+            const L: f32 = 63.0;
+            const ROWS: &[Row] =
+                &[on(L, (14.0, 44.0), 7, ClapGlove, 1.5, 0.20).at_rate(0.95, 0.85)];
+            ROWS
+        }
+        // The film catches in its gate four times, and stands; it burns; and then one is through.
+        "beam-miniature-house" => {
+            const L: f32 = 57.0;
+            const ROWS: &[Row] = &[
+                on(L, (11.0, 15.0), 2, ClapGlove, 1.5, 0.20),
+                on(L, (16.0, 20.8), 4, LeverClank, 4.0, 0.32).at_rate(1.40, 1.00),
+                on(L, (20.5, 20.5), 1, FilmOff, 4.0, 0.40),
+                on(L, (23.0, 29.0), 4, Flakes, 3.0, 0.32).at_rate(0.75, 0.55),
+                on(L, (29.0, 29.0), 1, TitleWhoosh, 1.0, 0.40).at_rate(0.60, 0.60),
             ];
             ROWS
         }
@@ -160,7 +222,7 @@ mod tests {
     #[test]
     fn what_goes_by_is_quiet_and_in_order() {
         let with = (LINKS.iter()).filter(|link| !passing(link.name).is_empty());
-        assert_eq!(with.count(), 10, "seven under the hill and three of film");
+        assert_eq!(with.count(), 13, "seven under the hill and six of film");
         for row in LINKS.iter().flat_map(|link| passing(link.name)) {
             assert!(row.times > 0 && row.gain <= 0.4, "{row:?}");
             assert!(0.0 < row.along.0 && row.along.0 <= row.along.1 && row.along.1 < 1.0);

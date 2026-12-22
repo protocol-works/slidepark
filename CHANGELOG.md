@@ -132,8 +132,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arm when one does, and a tap on the tiny loft's roof is a gloved finger on one's own. The way out is a
   projected picture, which stands still until a reel no larger than a button is on the projector.
 - Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
-  turns over, the park's hillside becoming a toy, and the beam of the projector back, with the reel
-  just found playing in it.
+  turns over with a waiter on its ceiling, the park's hillside becoming a toy, and the beam of the
+  projector back through a full house, with the reel just found playing in it. On the last of them the
+  film jams and burns, and the way on is through the hole. In 1936 there are people at work behind it.
 - `--reels N` starts at the Picture House with N reels brought back.
 - The Landing Hall is another room at every return. Its air has a surface at hip height, where
   rings, chairs and balls float and whatever crosses it, the player too, sends a ring across the room

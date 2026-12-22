@@ -114,3 +114,26 @@ fn nothing_stands_in_the_way() {
         }
     }
 }
+
+/// The sounds along these rides are placed in metres along the straight, as things are here.
+#[test]
+fn the_rides_are_as_long_as_their_sounds_take_them_to_be() {
+    let long = |name: &str| match name {
+        "film-house-pier" => Some(70.0),
+        "corridor-house-hotel" => Some(75.0),
+        "beam-pier-house" | "beam-hotel-house" => Some(63.0),
+        "beam-miniature-house" => Some(57.0),
+        _ => None,
+    };
+    let mut seen = 0;
+    for (name, link) in all() {
+        let Some(long) = long(name) else { continue };
+        let (is, heard) = (link.rail.length(), crate::audio::passing::course(long));
+        assert!(
+            (is - heard).abs() < 1.0,
+            "{name}: {is:.1} m, not {heard:.1} m"
+        );
+        seen += 1;
+    }
+    assert_eq!(seen, 5);
+}

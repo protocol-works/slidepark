@@ -380,7 +380,11 @@ impl Rider {
         match (spec.kind, spec.pace_at(self.progress(rail))) {
             (RideKind::Slide, Some(pace)) => {
                 let deep = rail.length() - self.s < spec.splash;
-                let pace = if deep { pace.min(spec.start_speed) } else { pace };
+                let pace = if deep {
+                    pace.min(spec.start_speed)
+                } else {
+                    pace
+                };
                 self.speed += (pace - self.speed).clamp(-PUSH * dt, PUSH * dt);
             }
             (RideKind::Slide, None) => {
