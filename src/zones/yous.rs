@@ -51,6 +51,7 @@ fn hang(zone: &mut Zone) {
                 place,
                 Turns { round, seconds },
             );
+            neon.shine(&mut zone.scene, shape, 3, 30.0, 16.0);
         };
     let level = Quat::IDENTITY;
     // A tunnel past the way out, in three lengths that turn against each other.

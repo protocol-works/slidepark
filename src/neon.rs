@@ -5,6 +5,9 @@
 //! A shape is a bundle of glass tubes, straight pieces with a colour at either end. [`Neon`] keeps the
 //! shapes of a room and turns them. Nothing here flashes: how bright they are and how fast they turn
 //! only ever glides, and none goes round faster than [`FASTEST`].
+//!
+//! Tubes light nothing by themselves. [`Neon::shine`] gives a shape lamps of its own, in the colours of
+//! the tubes round them, that go round with it: so its light wanders over walls, floors and faces.
 
 use std::f32::consts::TAU;
 
@@ -19,6 +22,13 @@ const GLOW: f32 = 1.7;
 
 /// Seconds in which all of the light of a room can come or go.
 const GLIDES: f32 = 3.0;
+
+/// The halo round a tube, and how hot its middle is.
+const GLASS: LineGlow = LineGlow {
+    reach: 9.0,
+    strength: 0.22,
+    heat: 0.55,
+};
 
 /// The colours of the tubes, linear light, one running into the next round a wheel.
 const WHEEL: [[f32; 3]; 5] = [
@@ -196,7 +206,45 @@ impl Shape {
         shape
     }
 
-    /// Straight pieces it is made of: 64 bytes each on the graphics card.
+    /// `count` places on it far from one another, each with the colour of the tubes near it.
+    fn lamps(&self, count: usize) -> Vec<(Vec3, [f32; 3])> {
+        let mut places: Vec<Vec3> = Vec::with_capacity(count);
+        // The outermost first, and then always the one that is farthest from all there are.
+        let apart = |places: &[Vec3], p: Vec3| {
+            (places.iter())
+                .map(|q| q.distance_squared(p))
+                .fold(f32::MAX, f32::min)
+        };
+        for _ in 0..count {
+            let next = self.ends.iter().map(|end| end.pos).max_by(|a, b| {
+                if places.is_empty() {
+                    a.length_squared().total_cmp(&b.length_squared())
+                } else {
+                    apart(&places, *a).total_cmp(&apart(&places, *b))
+                }
+            });
+            places.extend(next);
+        }
+        let mut sums = vec![([0.0; 3], 0.0_f32); places.len()];
+        for end in &self.ends {
+            let nearest = (places.iter().enumerate())
+                .min_by(|(_, a), (_, b)| {
+                    (a.distance_squared(end.pos)).total_cmp(&b.distance_squared(end.pos))
+                })
+                .map_or(0, |(i, _)| i);
+            if let Some((sum, n)) = sums.get_mut(nearest) {
+                for (k, part) in sum.iter_mut().enumerate() {
+                    *part += end.color[k];
+                }
+                *n += 1.0;
+            }
+        }
+        (places.into_iter().zip(sums))
+            .map(|(at, (sum, n))| (at, sum.map(|part| part / n.max(1.0))))
+            .collect()
+    }
+
+    /// Straight pieces it is made of: 80 bytes each on the graphics card.
     pub fn pieces(&self) -> usize {
         self.ends.len() / 2
     }
@@ -218,6 +266,15 @@ struct Hung {
     rests: Quat,
     turns: Turns,
     angle: f32,
+    lamps: Vec<Lamp>,
+}
+
+/// A light that hangs in a shape: where in it, and which of the scene's point lights it is.
+#[derive(Clone, Debug)]
+struct Lamp {
+    at: Vec3,
+    light: usize,
+    bright: f32,
 }
 
 /// The neon of a room or a ride.
@@ -244,6 +301,7 @@ impl Neon {
             LineSegments::from_colored_vertices(shape.ends.clone())
                 .with_name("neon")
                 .with_width_world(thick)
+                .with_glow(GLASS)
                 .with_emissive(0.0)
                 .with_transform(place),
         );
@@ -255,8 +313,49 @@ impl Neon {
                 seconds: turns.seconds.signum() * turns.seconds.abs().max(FASTEST),
             },
             angle: 0.0,
+            lamps: Vec::new(),
         });
         node
+    }
+
+    /// Gives the shape last hung `count` lamps that go round with it, without shadows: each as bright
+    /// as `bright` when it is fully lit, and felt up to `reach` metres away.
+    pub fn shine(
+        &mut self,
+        scene: &mut Scene,
+        shape: &Shape,
+        count: usize,
+        bright: f32,
+        reach: f32,
+    ) {
+        let Some(hung) = self.hung.last_mut() else {
+            return;
+        };
+        for (at, colour) in shape.lamps(count) {
+            let mut lamp = PointLight::new(Vec3::ZERO, 0xff_ff_ff, 0.0, reach);
+            lamp.color = colour;
+            hung.lamps.push(Lamp {
+                at,
+                light: scene.add_point_light(lamp),
+                bright,
+            });
+        }
+    }
+
+    /// Takes the lamps of [`Self::shine`] to where their shapes are now, as bright as the tubes are.
+    /// [`Self::step`] does it; call it again after moving shapes, hiding them or changing their light.
+    pub fn follow(&self, scene: &mut Scene) {
+        for hung in self.hung.iter().filter(|hung| !hung.lamps.is_empty()) {
+            let there = scene.graph().world_visible(hung.node);
+            let lit = scene.lines_mut(hung.node).map_or(0.0, |t| t.emissive) / GLOW;
+            let place = scene.world_matrix(hung.node);
+            for lamp in &hung.lamps {
+                if let Some(light) = scene.point_lights_mut().get_mut(lamp.light) {
+                    light.position = place.transform_point3(lamp.at);
+                    light.intensity = if there { lamp.bright * lit } else { 0.0 };
+                }
+            }
+        }
     }
 
     /// Moves everything on by `dt` seconds, on the way to having `share` of its light and pace.
@@ -274,6 +373,7 @@ impl Neon {
                 tubes.emissive = GLOW * self.lit;
             }
         }
+        self.follow(scene);
     }
 
     /// [`Self::step`] for an animator, which is told the time: up to `time`, all the way there at once
@@ -337,6 +437,39 @@ mod tests {
                 shape.pieces()
             );
             assert!(shape.ends.iter().all(|end| end.pos.is_finite()), "{name}");
+        }
+    }
+
+    #[test]
+    fn its_lamps_are_its_colours_and_go_round_with_it() {
+        let mut scene = Scene::new();
+        let mut neon = Neon::default();
+        let turns = Turns {
+            round: Vec3::Z,
+            seconds: 20.0,
+        };
+        let shape = Shape::spiral(6.0, 3, 2.0, 0.0, 0.1);
+        let place = Transform::from_translation(Vec3::new(0.0, 5.0, -9.0));
+        neon.hang(&mut scene, &shape, 0.1, place, turns);
+        neon.shine(&mut scene, &shape, 4, 30.0, 12.0);
+        neon.step(&mut scene, TICK, 1.0);
+        let first: Vec<PointLight> = scene.point_lights_mut().to_vec();
+        assert_eq!(first.len(), 4);
+        for (i, a) in first.iter().enumerate() {
+            assert!(a.position.distance(place.position) < 6.1);
+            assert!(a.color.iter().sum::<f32>() > 0.3 && a.intensity < 1.0);
+            assert!(
+                first[..i]
+                    .iter()
+                    .all(|b| a.position.distance(b.position) > 3.0)
+            );
+        }
+        for _ in 0..600 {
+            neon.step(&mut scene, TICK, 1.0);
+        }
+        for (a, b) in scene.point_lights_mut().iter().zip(&first) {
+            assert!(a.position.distance(b.position) > 2.0, "it stands still");
+            assert!((a.intensity - 30.0).abs() < 0.1);
         }
     }
 
