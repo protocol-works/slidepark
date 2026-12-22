@@ -2,6 +2,7 @@
 //! of the loose ones, how far each scene effect has run, and what the puzzle has made solid.
 
 mod film;
+mod loose;
 mod passage;
 mod show;
 mod state;
@@ -11,7 +12,7 @@ use relic::physics::{PhysicsWorld, RigidBodyId};
 use relic::prelude::*;
 
 use super::bearer::withheld;
-use super::bodies::{STRIKE_PAUSE, fixed_body, loose_body, struck};
+use super::bodies::{STRIKE_PAUSE, fixed_body, loose_body};
 use super::effects::{Signals, ease, follow, progress};
 use super::film::{Cue, FilmState};
 use super::float;
@@ -75,10 +76,11 @@ pub struct ZoneRuntime {
     tides: [f32; float::MOST_WATERS],
     /// Per socket: the body it made solid in the player's collision world.
     solids: Vec<Option<RigidBodyId>>,
-    /// Anything below this height has left the world.
+    /// Anything below or above these heights has left the world.
     floor: f32,
-    /// Anything above this height has left the world.
     roof: f32,
+    /// The room from corner to corner, for whatever does not fall to the floor.
+    walls: (Vec3, Vec3),
     /// Toys, by index.
     pub toys: Vec<ToyState>,
     /// Per fixture: how far it has been worked, `0.0..=1.0`.
@@ -102,12 +104,13 @@ impl ZoneRuntime {
     /// collision world the player moves in.
     pub fn new(gameplay: &Gameplay, walkers: &mut PhysicsWorld) -> Self {
         let mut props = walkers.clone();
-        let (low, high) = props
+        let walls = props
             .bodies()
             .map(|(_, body)| body.world_aabb())
-            .fold((0.0_f32, 0.0_f32), |(low, high), b| {
-                (low.min(b.min.y), high.max(b.max.y))
+            .fold((Vec3::ZERO, Vec3::ZERO), |(low, high), b| {
+                (low.min(b.min), high.max(b.max))
             });
+        let (low, high) = (walls.0.y, walls.1.y);
         for carrier in &gameplay.bearers {
             carrier.by.borrow_mut().reset();
         }
@@ -143,6 +146,7 @@ impl ZoneRuntime {
             solids: vec![None; gameplay.sockets.len()],
             floor: low - 3.0,
             roof: high + 12.0,
+            walls: gameplay.bounds.unwrap_or(walls),
             toys: gameplay
                 .toys
                 .iter()
@@ -233,7 +237,7 @@ impl ZoneRuntime {
         else {
             return;
         };
-        let body = loose_body(item, pose)
+        let body = loose_body(item, state.fall, pose)
             .with_velocity(linear)
             .with_angular_velocity(angular);
         state.pose = pose;
@@ -463,125 +467,8 @@ impl ZoneRuntime {
         self.carry(dt, gameplay);
         let tides = std::array::from_fn(|water| self.tide(gameplay, water).1);
         let were = std::mem::replace(&mut self.tides, tides);
-        for (index, item) in gameplay.items.iter().enumerate() {
-            let Some(ItemState {
-                place: Place::Loose(id),
-                water,
-                ..
-            }) = self.items.get(index).copied()
-            else {
-                continue;
-            };
-            let set = gameplay.film.as_ref();
-            let real = self.is_real(index);
-            let floor = if real {
-                None
-            } else {
-                self.floor_under(index, id)
-            };
-            let Some(body) = self.props.body_mut(id) else {
-                continue;
-            };
-            if water.is_some_and(|w| tides.get(w) != were.get(w)) {
-                // What floats goes up and down with the water, asleep or not.
-                body.wake_up();
-            }
-            // What has no weight makes way as well.
-            if (item.nature.light || !real)
-                && let Some(walker) = walker
-            {
-                float::push(body, item, &walker);
-            }
-            let (waters, currents) = (&gameplay.waters, &gameplay.currents);
-            let mut wading = tides;
-            if let (Some(film), Some(set)) = (&self.film, set) {
-                film.dry(set, real, &mut wading);
-            }
-            let wet = float::water(body, item, waters, &wading, currents, dt);
-            if let Some(film) = &self.film {
-                film.weigh(item, body, real, floor);
-            }
-            if let (Some(now), None) = (wet, water)
-                && body.linear_velocity.y.abs() > 0.8
-            {
-                happened.splash = Some(now);
-                self.heard.splash(body.position);
-            }
-            self.items[index].water = wet;
-        }
-        let awake = self.items.iter().any(|s| match s.place {
-            Place::Loose(id) => self.props.body(id).is_some_and(|b| !b.sleeping),
-            _ => false,
-        });
-        if awake {
-            self.props.step(dt);
-        }
-        for (index, (state, item)) in self.items.iter_mut().zip(&gameplay.items).enumerate() {
-            match &mut state.place {
-                Place::Loose(id) => {
-                    let Some(body) = self.props.body(*id) else {
-                        continue;
-                    };
-                    let inside = self.floor..self.roof;
-                    let lost = body.sleeping
-                        && (gameplay.pits.iter())
-                            .any(|&(a, b)| within(body.position, a.min(b), a.max(b)));
-                    if body.position.is_finite() && inside.contains(&body.position.y) && !lost {
-                        state.still += dt;
-                        let adrift = item.nature.gravity == 0.0 || state.water.is_some();
-                        let bob = if adrift {
-                            float::bob(self.time, index, state.still, state.water.is_some())
-                        } else {
-                            Vec3::ZERO
-                        };
-                        let pose = Pose3::new(body.position + bob, body.rotation);
-                        if !body.sleeping
-                            && let Some(mark) = struck(
-                                gameplay,
-                                item,
-                                state.pose.position,
-                                pose.position,
-                                dt,
-                                &self.marks,
-                            )
-                        {
-                            happened.struck = Some(mark);
-                        }
-                        state.pose = pose;
-                    } else {
-                        // Out of the world, or of reach: back where it started.
-                        state.go_home(item, gameplay.carrier(index).is_some(), &mut self.props);
-                        if let (Some(film), Some(set)) = (&mut self.film, &gameplay.film) {
-                            film.went_home(set, index);
-                            film.settle_years(index, state, &mut self.props);
-                        }
-                    }
-                }
-                Place::Held | Place::Riding | Place::Elsewhen | Place::Away | Place::Driven => {}
-                Place::Resting { from, t } => {
-                    *t += dt;
-                    let rest = (self.film.as_ref().zip(gameplay.film.as_ref()))
-                        .and_then(|(film, set)| film.rest(set, index));
-                    if let Some(rest) = rest {
-                        let k = ease(*t / SEAT_SECONDS);
-                        state.pose = Pose3::new(
-                            from.position.lerp(rest.position, k),
-                            from.rotation.slerp(rest.rotation, k),
-                        );
-                    }
-                }
-                Place::Placed { socket, from, t } => {
-                    *t += dt;
-                    if let Some(rest) = gameplay.sockets.get(*socket).map(|s| s.rest) {
-                        let k = ease(*t / SEAT_SECONDS);
-                        state.pose = Pose3::new(
-                            from.position.lerp(rest.position, k),
-                            from.rotation.slerp(rest.rotation, k),
-                        );
-                    }
-                }
-            }
-        }
+        self.let_fall(dt, gameplay, walker, &were, &mut happened);
+        self.come_to_rest(dt, gameplay, &mut happened);
         for ((clock, phase), effect) in self
             .clocks
             .iter_mut()

@@ -2,6 +2,7 @@
 
 use relic::prelude::*;
 
+use super::film::Year;
 use super::film::state::Story;
 use super::spec::{Effect, EffectKind, Trigger};
 use crate::route::Clue;
@@ -10,7 +11,7 @@ use crate::route::Clue;
 /// ([`Trigger::is_state`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Signals {
-    /// The goggles are on.
+    /// The goggles are on, and show August 1988.
     pub then: bool,
     /// The player has the goggles.
     pub goggles: bool,
@@ -24,11 +25,23 @@ pub struct Signals {
     pub clue: Option<Clue>,
     /// The goggles are on, and show the summer of 1936.
     pub film: bool,
+    /// The goggles are on, and show the world next door.
+    pub beside: bool,
     /// How far the story has come, for the rooms of the third lap.
     pub story: Story,
 }
 
 impl Signals {
+    /// The year the goggles show.
+    pub fn year(&self) -> Year {
+        match (self.film, self.then, self.beside) {
+            (true, ..) => Year::Film,
+            (_, true, _) => Year::Then,
+            (.., true) => Year::Beside,
+            _ => Year::Today,
+        }
+    }
+
     /// Whether the goggles lie waiting to be picked up, with the way out shut until they are.
     pub fn waiting(&self) -> bool {
         self.astray && !self.goggles
@@ -49,7 +62,9 @@ impl Signals {
             Trigger::Then => self.then,
             Trigger::Now => !self.then,
             Trigger::Past => self.then || self.film,
-            Trigger::Present => !(self.then || self.film),
+            Trigger::Present => self.year() == Year::Today,
+            Trigger::Beside => self.beside,
+            Trigger::Here => !self.beside,
             Trigger::Park => !self.astray,
             Trigger::Astray => self.astray,
             Trigger::Drowned => self.home && self.then,

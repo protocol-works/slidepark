@@ -228,7 +228,7 @@ impl Play {
                     {
                         // Aimed at something: the arm finds the arc.
                         let from = grip.pose().position;
-                        linear = float::lob(from, mark.centre, def.nature.gravity);
+                        linear = float::lob(from, mark.centre, runtime.falls(item, def));
                     }
                     runtime.release(gameplay, item, grip.pose(), linear, angular);
                     hands = Hands::Empty;
@@ -415,10 +415,7 @@ impl Play {
             gameplay,
             &self.hands,
             gives,
-            runtime
-                .film
-                .as_ref()
-                .is_some_and(|film| film.year() == film::Year::Film),
+            (runtime.film.as_ref()).map_or(film::Year::Today, |film| film.year()),
             open,
             locked,
             |step| puzzle.blocked(&gameplay.puzzle, step),

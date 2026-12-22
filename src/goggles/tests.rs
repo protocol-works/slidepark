@@ -90,9 +90,15 @@ fn they_go_round_what_there_is_to_be_seen() {
             goggles.step(1.0 / 60.0);
         }
         assert!(goggles.rested());
-        assert_eq!(goggles.greyness(), f32::from(u8::from(goggles.viewer() == Viewer::Film)));
+        assert_eq!(
+            goggles.greyness(),
+            f32::from(u8::from(goggles.viewer() == Viewer::Film))
+        );
     }
-    assert_eq!(seen, [Viewer::Film, Viewer::Then, Viewer::Now, Viewer::Film]);
+    assert_eq!(
+        seen,
+        [Viewer::Film, Viewer::Then, Viewer::Now, Viewer::Film]
+    );
     // Where there is nothing else to be seen they stay off, and a picture from elsewhere goes.
     assert!(goggles.toggle(&[]) && !goggles.on() && !goggles.toggle(&[]));
 }
@@ -112,10 +118,18 @@ fn the_diamond_only_blinks() {
     for i in 0..60 {
         let since = i as f32 / 60.0;
         for goggles in [
-            Goggles::On { shows: View::Beside, since },
-            Goggles::Off { was: View::Beside, since },
+            Goggles::On {
+                shows: View::Beside,
+                since,
+            },
+            Goggles::Off {
+                was: View::Beside,
+                since,
+            },
         ] {
-            let Some(sweep) = goggles.sweep() else { continue };
+            let Some(sweep) = goggles.sweep() else {
+                continue;
+            };
             assert_eq!((sweep.glow, sweep.flash, sweep.pale), (0.0, 0.0, 0.0));
         }
     }

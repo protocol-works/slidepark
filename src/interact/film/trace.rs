@@ -46,7 +46,7 @@ impl Traces {
         items: &[ItemState],
     ) {
         self.places.clear();
-        if year == Year::Today {
+        if year != Year::Film {
             self.seconds = 0.0;
             return;
         }

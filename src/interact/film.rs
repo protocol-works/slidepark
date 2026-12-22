@@ -4,7 +4,7 @@
 //! [`Machine`], a small state machine of its own for what no other room has: a tide that follows
 //! the moon, a piano that falls from room to room. The shared rules live in [`state`]:
 //!
-//! - Every thing is in one of two years ([`Year`]). What is held while the goggles are switched
+//! - Every thing is in one year ([`Year`]), of which most rooms have two. What is held while the goggles are switched
 //!   comes along; what is not stays where it is, in its own year.
 //! - Today's things are in colour, and their colour leaks: whatever is near it is real for as long
 //!   as it stays. Grey things weigh nothing.
@@ -19,6 +19,7 @@ use std::sync::{Arc, RwLock};
 
 use relic::prelude::*;
 
+use super::fall::Fall;
 use super::float::MOST_WATERS;
 use super::runtime::{ItemState, ToyState};
 use super::spec::Pose3;
@@ -39,14 +40,33 @@ pub const MOST_DECKS: usize = 4;
 /// Most patches of colour drawn at once, as many as the engine takes.
 pub const MOST_LEAKS: usize = 8;
 
-/// Which of the two years a thing is in.
+/// Which year a thing is in. A room has today and the film set, and if it says so
+/// ([`FilmSet::apart`]) the other two as well.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Year {
     /// The room as it is.
     #[default]
     Today,
-    /// The film set.
+    /// The film set of 1936, the only one that is grey.
     Film,
+    /// August 1988.
+    Then,
+    /// The world next door, through the diamond.
+    Beside,
+}
+
+impl Year {
+    /// Why something of this year is no use while `now` is on show.
+    const fn elsewhen(self, now: Self) -> &'static str {
+        match (self, now) {
+            (Self::Film, _) => "Only in 1936",
+            (Self::Then, _) => "Only in 1988",
+            (Self::Beside, _) => "Only next door",
+            (Self::Today, Self::Then) => "Not in 1988",
+            (Self::Today, Self::Beside) => "Not next door",
+            (Self::Today, _) => "Not in 1936",
+        }
+    }
 }
 
 /// What the third lap has to know of one of the room's items, by the same index.
@@ -78,6 +98,16 @@ impl Thing {
         Self {
             year: Year::Film,
             glow,
+            waits: false,
+            traces: true,
+        }
+    }
+
+    /// A thing that is only there in `year` until somebody carries it over.
+    pub const fn of(year: Year) -> Self {
+        Self {
+            year,
+            glow: GLOW,
             waits: false,
             traces: true,
         }
@@ -183,12 +213,11 @@ impl Cradle {
     }
 
     /// Why nothing goes there now: `right` says whether one has something for it in hand, and
-    /// `filmed` whether this is 1936.
-    pub fn refusal(&self, right: bool, filmed: bool) -> Option<&'static str> {
-        match (right, filmed == (self.year == Year::Film)) {
+    /// `now` which year is on show.
+    pub fn refusal(&self, right: bool, now: Year) -> Option<&'static str> {
+        match (right, now == self.year) {
             (true, true) => None,
-            (true, false) if filmed => Some("Not in 1936"),
-            (true, false) => Some("Only in 1936"),
+            (true, false) => Some(self.year.elsewhen(now)),
             (false, _) => Some(self.wrong).filter(|why| !why.is_empty()),
         }
     }
@@ -244,6 +273,12 @@ pub struct FilmSet {
     /// Whether the room itself lays down what is let go of without its colour, so that nothing need be
     /// said about how little that weighs.
     pub settles: bool,
+    /// Whether 1988 and the world next door are years of their own here, with things of their own.
+    /// Everywhere else the goggles show today's things in them.
+    pub apart: bool,
+    /// Whether what has given its colour away stays grey, and without weight, where there is colour.
+    /// Everywhere else today gives it back.
+    pub stays_grey: bool,
     /// The item the lens for the goggles comes in, if it is found here. The goggles take the lens, and
     /// the item stays in the hand.
     pub lens: Option<usize>,
@@ -255,6 +290,14 @@ pub struct FilmSet {
 pub const GLOW: f32 = 1.5;
 
 impl FilmSet {
+    /// The year the things of this room are in while the goggles show `year`.
+    pub fn year(&self, year: Year) -> Year {
+        match year {
+            Year::Then | Year::Beside if !self.apart => Year::Today,
+            year => year,
+        }
+    }
+
     /// What is known of item `index`.
     pub fn thing(&self, index: usize) -> Thing {
         self.things
@@ -428,6 +471,10 @@ pub struct Acts {
     pub leaks: Vec<Leak>,
     /// What happens to items.
     pub drives: Vec<(usize, Drive)>,
+    /// How items fall from now on, by index, with [`None`] for as they did at the start. It is kept
+    /// until the thing is lost and back where it starts, when [`ItemState::fall`] is `None` again. A grey
+    /// thing whose fall is said has that weight and no other.
+    pub falls: Vec<(usize, Option<Fall>)>,
     /// What there is to hear.
     pub cues: Vec<Cue>,
     /// How far the lights have gone down on the whole game, `0.0..=1.0`. When they are out, it is
@@ -454,6 +501,7 @@ impl Acts {
         self.remarks.clear();
         self.leaks.clear();
         self.drives.clear();
+        self.falls.clear();
         self.cues.clear();
     }
 
@@ -472,6 +520,11 @@ impl Acts {
         if index < 8 {
             self.steps |= 1 << index;
         }
+    }
+
+    /// Lets item `index` fall like that from now on, wherever it is.
+    pub fn fall(&mut self, index: usize, fall: Fall) {
+        self.falls.push((index, Some(fall)));
     }
 
     /// Lets a sound be heard.

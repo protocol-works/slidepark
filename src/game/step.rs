@@ -40,7 +40,11 @@ impl Game {
             Stage::Link(_) => usize::MAX,
         };
         if !matches!(self.mode, Mode::Walk { .. }) {
-            if !self.mode.link().is_some_and(|link| self.route.runs_on(link)) {
+            if !self
+                .mode
+                .link()
+                .is_some_and(|link| self.route.runs_on(link))
+            {
                 self.goggles.lose_picture();
             }
             self.play.coast(dt, watching, &self.world);
@@ -115,6 +119,7 @@ impl Game {
         Signals {
             then: shows == Some(View::Then),
             film: shows == Some(View::Film),
+            beside: shows == Some(View::Beside),
             story: Story {
                 chapter: self.route.chapter().0,
                 reels: self.route.reels(),
@@ -184,7 +189,14 @@ impl Game {
                 let loaded = self.world.zone(zone)?;
                 let body = self.play.body(input, zone, &self.world);
                 self.player.step(dt, &body, &loaded.physics);
-                if self.player.feet.y < -40.0 {
+                let out = match loaded.zone.gameplay.bounds {
+                    Some((low, high)) => {
+                        let feet = self.player.feet;
+                        feet.cmplt(low).any() || feet.cmpgt(high).any()
+                    }
+                    None => self.player.feet.y < -40.0,
+                };
+                if out {
                     // Fell out of the world: back to the spawn.
                     self.player = Player::at(loaded.zone.spawn);
                     self.cut();

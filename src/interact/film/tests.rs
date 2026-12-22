@@ -2,9 +2,13 @@ use relic::physics::PhysicsWorld;
 
 use super::state::{Story, Taker, Unlike};
 use super::*;
+
 use crate::interact::runtime::{Place, Walker, ZoneRuntime};
 use crate::interact::spec::{Gameplay, Item, Nature, Water};
 use crate::player::collision_world;
+
+mod falls;
+mod years;
 
 const DT: f32 = 1.0 / 60.0;
 const BALL: usize = 0;
@@ -584,10 +588,10 @@ fn a_cradle_says_what_is_missing() {
     let (gameplay, ..) = stage();
     let set = gameplay.film.as_ref().expect("a film set");
     let mut dish = set.cradles[0].clone();
-    assert_eq!(dish.refusal(true, true), None);
-    assert_eq!(dish.refusal(false, true), None, "it takes no notice");
+    assert_eq!(dish.refusal(true, Year::Film), None);
+    assert_eq!(dish.refusal(false, Year::Film), None, "it takes no notice");
     dish.wrong = "It wants a ball";
     assert!(dish.takes(BALL) && !dish.takes(BAG));
-    assert_eq!(dish.refusal(false, true), Some("It wants a ball"));
-    assert_eq!(dish.refusal(true, false), Some("Only in 1936"));
+    assert_eq!(dish.refusal(false, Year::Film), Some("It wants a ball"));
+    assert_eq!(dish.refusal(true, Year::Today), Some("Only in 1936"));
 }

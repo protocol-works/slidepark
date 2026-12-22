@@ -399,8 +399,11 @@ impl Goggles {
             Self::Off { since, .. } if since < FALLEN + LIDS => Some(Sweep {
                 high: LINE_HIGH
                     + 1.2
-                        * (1.0 - ease(0.0, FALLEN, since))
-                            .max(ease(FALLEN + LINE, FALLEN + LIDS, since)),
+                        * (1.0 - ease(0.0, FALLEN, since)).max(ease(
+                            FALLEN + LINE,
+                            FALLEN + LIDS,
+                            since,
+                        )),
                 black: 1.0,
                 facets: 1.0 - ease(0.0, FALLEN, since),
                 since,

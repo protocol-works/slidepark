@@ -122,9 +122,9 @@ pub(super) fn work(
             if runtime.cradle(gameplay, index, held) {
                 done.holds = Some(None);
             } else {
-                let filmed = (runtime.film.as_ref()).is_some_and(|f| f.year() == Year::Film);
+                let now = (runtime.film.as_ref()).map_or(Year::Today, |f| f.year());
                 let cradle = set.cradles.get(index);
-                done.why = cradle.and_then(|c| c.refusal(c.takes(held), filmed));
+                done.why = cradle.and_then(|c| c.refusal(c.takes(held), now));
             }
         }
         Target::Swap(index) => {

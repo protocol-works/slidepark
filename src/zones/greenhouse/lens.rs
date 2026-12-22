@@ -381,7 +381,7 @@ impl Scenery {
                 // No colour: the beams in the haze keep what they are given. And the ironwork is white
                 // now, which is more than a film can take.
                 Year::Film => ([grey(colour); 3], bright * FILMED),
-                Year::Today => (colour, bright),
+                _ => (colour, bright),
             };
         }
     }

@@ -8,6 +8,8 @@ use crate::look::{FILM_CONTRAST, RIDE_CONTRAST};
 
 /// How far the grey of the film leans to a warm silver, linear.
 const SILVER: [f32; 3] = [1.03, 1.0, 0.95];
+/// How far everything is: a patch as large as that keeps the colour of the whole world and its sky.
+const EVERYTHING: f32 = 4.0 * Film::SKY_DISTANCE;
 /// The part of a patch over which it fades, as [`crate::interact::film::SHARP`] has it.
 const SOFT: f32 = 1.0 - crate::interact::film::SHARP;
 
@@ -26,21 +28,31 @@ impl Game {
             (None, Stage::Zone(zone)) => of(zone),
             (None, Stage::Link(_)) => RIDE_CONTRAST,
         };
+        let (leaks, count) = match stage {
+            Stage::Zone(zone) => {
+                let eye = self.eye().map_or(self.player.eye(), |eye| eye.at);
+                self.play.patches(zone, eye)
+            }
+            Stage::Link(_) => Default::default(),
+        };
+        // Outside the film, only what was carried out of it is grey.
+        let whole = grey <= 0.0 && count > 0;
+        let grey = if whole { 1.0 } else { grey };
         let film = (grey > 0.0).then(|| {
             let mut film = Film::new()
                 .with_grey(grey)
                 .with_tint(SILVER)
-                .with_grain(0.035)
+                .with_grain(if whole { 0.0 } else { 0.035 })
                 .with_contrast(contrast);
-            if let Stage::Zone(zone) = stage {
-                let eye = self.eye().map_or(self.player.eye(), |eye| eye.at);
-                let (leaks, count) = self.play.patches(zone, eye);
-                for (patch, leak) in film.patches.iter_mut().zip(&leaks[..count]) {
-                    *patch = FilmPatch::new(leak.at, leak.radius)
-                        // What is grey in the middle of colour is so to its very edge.
-                        .with_softness(if leak.strength < 0.0 { 0.05 } else { SOFT })
-                        .with_strength(leak.strength);
-                }
+            let (all, others) = film.patches.split_at_mut(usize::from(whole));
+            for patch in all {
+                *patch = FilmPatch::new(Vec3::ZERO, EVERYTHING).with_softness(0.01);
+            }
+            for (patch, leak) in others.iter_mut().zip(&leaks[..count]) {
+                *patch = FilmPatch::new(leak.at, leak.radius)
+                    // What is grey in the middle of colour is so to its very edge.
+                    .with_softness(if leak.strength < 0.0 { 0.05 } else { SOFT })
+                    .with_strength(leak.strength);
             }
             film
         });

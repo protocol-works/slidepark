@@ -14,6 +14,7 @@ pub mod carry;
 pub mod current;
 mod draw;
 pub mod effects;
+pub mod fall;
 pub mod film;
 mod filming;
 mod float;
@@ -60,7 +61,8 @@ pub fn install(zone: &mut Zone) {
     let Some(build) = zone.puzzle.take() else {
         return;
     };
-    let gameplay = build(&mut zone.scene);
+    let mut gameplay = build(&mut zone.scene);
+    gameplay.bounds = gameplay.bounds.or(zone.gameplay.bounds);
     zone.colliders.extend(gameplay.colliders.iter().cloned());
     for effect in &gameplay.effects {
         // As the player first finds it, without the goggles.
@@ -318,7 +320,7 @@ impl Play {
             };
             let gameplay = &loaded.zone.gameplay;
             let puzzle = self.session.puzzle(zone);
-            runtime.show_film(gameplay, signals.film);
+            runtime.show_year(gameplay, signals.year());
             // Only the room that the last look is had in is shut for it.
             let signals = Signals {
                 last_look: signals.last_look && gameplay.last_look.is_some(),
