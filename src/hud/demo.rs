@@ -314,9 +314,8 @@ pub fn stages() -> Vec<Stage> {
 
     // What the narrator says: over a bright picture and a dark one, a long line, a toast that has
     // to make way, and between two thumbs.
-    let mut bright = saying("dome-early", 0);
-    bright.objective = "Find the wheel of the slide's valve";
-    out.push(stage("narrator-1-bright", bright, 0, 0, 9.0));
+    let bright = saying("palms-taller", GREENHOUSE);
+    out.push(stage("narrator-1-bright", bright, GREENHOUSE, 0, 9.0));
     let mut dark = saying("cistern-wait", GREENHOUSE);
     dark.zone_index = CISTERN;
     out.push(stage("narrator-2-dark", dark, CISTERN, 0, 9.0));

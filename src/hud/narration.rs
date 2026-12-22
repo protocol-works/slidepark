@@ -23,7 +23,7 @@ pub fn subtitle(line: &'static Line, width: f32) -> El {
         .px(18.0)
         .py(7.0)
         .radius(8.0)
-        .fill(ink(0.5))
+        .fill(ink(0.6))
         .shadow(0.0, 14.0, ink(0.5))
         .transition(Transition::opacity())
         .transition_motion(DRIFT, DRIFT_EXIT)
