@@ -186,11 +186,9 @@ impl Pier {
         let way = throw(from.position, to, bright, long);
         acts.drives.push((item, Drive::Free(way)));
         acts.cue("pier-throws-back", from.position, 0.6);
-        acts.toast = Some(if out {
-            "He throws it on the sea"
-        } else {
-            "It has no colour, and he throws it back"
-        });
+        if !out {
+            acts.toast = Some("It has no colour, and he throws it back");
+        }
         self.caught = Caught::Thrown(to, 0.0);
     }
 

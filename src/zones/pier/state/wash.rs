@@ -126,8 +126,9 @@ fn outside(at: Vec2, blocks: Blocks) -> Vec2 {
     if free(at) {
         return at;
     }
-    (blocks.iter().flatten())
-        .flat_map(|block| block.sides(at))
+    let beside = |at: Vec2| (blocks.into_iter().flatten()).flat_map(move |block| block.sides(at));
+    // Beside one of them, or in the corner between two.
+    (beside(at).chain(beside(at).flat_map(beside)))
         .filter(|side| free(*side))
         .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
         .unwrap_or(at)

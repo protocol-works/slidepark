@@ -334,3 +334,22 @@ fn at_high_water_it_comes_to_the_top_of_the_stairs() {
         assert!(near, "from {x}, {z}: at {}", room.at(LIFEBUOY));
     }
 }
+
+#[test]
+fn the_ring_that_made_the_sea_comes_past_the_boat() {
+    // Wherever one stands on the jetty, whether the boat lies there or not.
+    for z in [1.5, 2.5, 3.5, 5.0, 8.0] {
+        let mut room = Room::new(60.0);
+        room.fetch(LIFEBUOY);
+        room.feet = Vec3::new(-1.3, 0.0, z);
+        room.run(0.3);
+        assert!(room.now.cradle(&room.game, HIS_HAND, LIFEBUOY));
+        room.until("the boat", 40.0, |pier| pier.ferry.along < 0.1);
+        room.run(12.0);
+        let at = room.at(LIFEBUOY);
+        // One goes to the edge for it, and a step along that where the boat lies.
+        room.feet.x = -0.6;
+        room.feet.z += (at.z - z).clamp(-1.4, 1.4);
+        assert!(room.at_hand(LIFEBUOY), "from {z}: at {at}");
+    }
+}
