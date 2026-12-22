@@ -71,7 +71,7 @@ pub const NOSE: Vec3 = Vec3::new(3.2, 1.50, -6.80);
 pub const LIFT: f32 = 0.10;
 const RISES: f32 = 4.5;
 /// Seconds until the rails are where they lead to, and until one may get in.
-const BENDS: f32 = 9.0;
+pub const BENDS: f32 = 9.0;
 const READY: f32 = 5.0;
 /// Seconds the gate takes to fold.
 const FOLDS: f32 = 2.2;
@@ -294,6 +294,14 @@ impl Night {
     pub fn bend(&self) -> f32 {
         match self.call {
             Call::Rises(t) => ease((t - 0.4) / BENDS),
+            _ => 0.0,
+        }
+    }
+
+    /// Seconds since the car let go of its rails.
+    pub fn risen(&self) -> f32 {
+        match self.call {
+            Call::Rises(t) => t,
             _ => 0.0,
         }
     }

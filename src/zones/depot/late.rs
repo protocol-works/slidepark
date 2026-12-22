@@ -13,6 +13,7 @@ mod booth;
 mod lost;
 mod play;
 mod queue;
+mod rails;
 mod scene;
 mod sheet;
 mod stage;
@@ -54,16 +55,19 @@ struct Kit {
     timber: StandardMaterial,
     rail: StandardMaterial,
     setts: StandardMaterial,
+    /// The bulbs under the roof that burn again.
+    bulbs: [Vec3; lost::BURN.len()],
 }
 
 /// Lets `zone`, whose puzzle is `plan`, have a last evening. `car` are the meshes of the tram that
-/// leaves.
+/// leaves, and `bulbs` hang under the roof.
 pub(super) fn join(
     ctx: &mut BuildCtx<'_>,
     zone: &mut Zone,
     mats: &Mats,
     plan: PuzzleBuilder,
     car: Vec<NodeId>,
+    bulbs: &[Vec3],
 ) -> BuildResult<()> {
     let sheet = ctx
         .material(&mut zone.scene, "late", 1.0)?
@@ -81,6 +85,7 @@ pub(super) fn join(
         timber: mats.wood_dark,
         rail: mats.rail,
         setts: mats.setts,
+        bulbs: lost::burning(bulbs),
     };
     let late = Shared::new(Late::default());
     #[cfg(test)]
@@ -437,15 +442,22 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::WalkTo(Vec3::new(1.9, 0.0, -5.3)),
         Step::LookAt(state::NOSE),
         Step::Interact,
-        Step::Wait(1.0),
+        Step::WalkTo(Vec3::new(-0.6, 0.0, -4.6)),
+        Step::WalkTo(Vec3::new(-3.0, 0.0, -14.4)),
+        Step::WalkTo(Vec3::new(-2.7, 0.0, -17.8)),
+        Step::LookAt(Vec3::new(-3.9, 5.4, -30.0)),
+        Step::Wait(5.4),
+        Step::Film {
+            name: "late-bends",
+            frames: 12,
+            every: 0.8,
+        },
+        Step::Wait(11.0),
+        Step::Shot("late-rails"),
         Step::WalkTo(Vec3::new(-0.6, 0.0, -4.6)),
         Step::LookAt(state::NOSE),
-        Step::Wait(9.0),
+        Step::Wait(0.4),
         Step::Shot("late-rises"),
-        Step::WalkTo(Vec3::new(-0.9, 0.0, -13.6)),
-        Step::LookAt(Vec3::new(1.6, 4.4, -26.0)),
-        Step::Wait(3.0),
-        Step::Shot("late-rails"),
         Step::WalkTo(Vec3::new(0.9, 0.0, DOOR_Z)),
         Step::LookAt(Vec3::new(TRACKS[1], 1.5, TRAM_Z)),
         Step::Shot("late-aboard"),

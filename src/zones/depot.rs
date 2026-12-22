@@ -379,7 +379,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     glazing::doors(&mut stage, &mats);
     roof::deck(&mut stage, &mats);
     roof::trusses(&mut stage, &mats);
-    roof::overhead(&mut stage, &mats);
+    let bulbs = roof::overhead(&mut stage, &mats);
     props::arrival(&mut stage, &mats);
     landing::build(&mut stage, &mats);
     props::office(&mut stage, &mats);
@@ -466,7 +466,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             gone: vec![mats.marks, mats.leaves, mats.stain, mats.weeds],
         },
     });
-    late::join(ctx, &mut zone, &mats, plan, running.parts)?;
+    late::join(ctx, &mut zone, &mats, plan, running.parts, &bulbs)?;
     zone.then_gain = 2.2;
 
     // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.

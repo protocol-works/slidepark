@@ -80,11 +80,7 @@ pub fn place(who: usize) -> (Vec3, f32) {
 fn seat(who: usize) -> (Vec3, f32) {
     const SHORTER: f32 = tram::BULKHEAD / 3.9;
     let (side, z) = aboard::SEATS[who];
-    let at = Vec3::new(
-        TRACKS[1] + side * aboard::SIDE,
-        FLOOR,
-        TRAM_Z + z * SHORTER,
-    );
+    let at = Vec3::new(TRACKS[1] + side * aboard::SIDE, FLOOR, TRAM_Z + z * SHORTER);
     (at, side * FRAC_PI_2)
 }
 

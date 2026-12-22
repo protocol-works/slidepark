@@ -325,8 +325,10 @@ fn sag(part: &mut Part, a: Vec3, b: Vec3, drop: f32, radius: f32) {
     part.pipe(&points, radius, 5);
 }
 
-/// Builds the overhead line, the span wires that carry it and the pendant lamps.
-pub(super) fn overhead(stage: &mut Stage, mats: &Mats) {
+/// Builds the overhead line, the span wires that carry it and the pendant lamps, and returns where
+/// the bulbs of those are.
+pub(super) fn overhead(stage: &mut Stage, mats: &Mats) -> Vec<Vec3> {
+    let mut bulbs = Vec::new();
     let mut wire = Part::new();
     let mut iron = Part::new();
     let mut enamel = Part::new();
@@ -413,7 +415,9 @@ pub(super) fn overhead(stage: &mut Stage, mats: &Mats) {
                 false,
             );
             enamel.tube(bottom + Vec3::Y * 0.07, bottom, 0.05, 0.05, 10, true);
-            porcelain.ball(bottom - Vec3::Y * 0.13, 0.045, 8);
+            let bulb = bottom - Vec3::Y * 0.13;
+            porcelain.ball(bulb, 0.045, 8);
+            bulbs.push(bulb);
         }
     }
     // A conduit run along each wall with drops to switch boxes.
@@ -430,4 +434,5 @@ pub(super) fn overhead(stage: &mut Stage, mats: &Mats) {
     stage.emit(iron, mats.iron, Emit::PROP);
     stage.emit(enamel, mats.enamel, Emit::GHOST);
     stage.emit(porcelain, mats.porcelain, Emit::GHOST);
+    bulbs
 }

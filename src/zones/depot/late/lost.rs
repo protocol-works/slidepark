@@ -306,7 +306,12 @@ pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
         Quat::IDENTITY,
     )
     .turned(
-        &[(0.0, 0.044), (0.031, 0.031), (0.063, 0.002), (0.078, -0.022)],
+        &[
+            (0.0, 0.044),
+            (0.031, 0.031),
+            (0.063, 0.002),
+            (0.078, -0.022),
+        ],
         24,
         hood,
         Quat::IDENTITY,
@@ -319,6 +324,39 @@ pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
         iron.spawn(scene, kit.stuff.plastic(0x23302a), "lost-lamp", still),
         bulb.spawn(scene, warm, "lost-bulb", still),
     ]
+}
+
+/// Near which places a lamp under the roof burns today that has been dead for thirty years: over the
+/// way in, and further down the shed.
+pub const BURN: [Vec3; 3] = [
+    Vec3::new(0.0, 6.0, 5.0),
+    Vec3::new(5.6, 6.0, 5.0),
+    Vec3::new(0.0, 6.0, -5.0),
+];
+/// Their light: its colour, how bright it is and how far it goes.
+pub const BURNS: (u32, f32, f32) = (0xffb870, 13.0, 13.0);
+
+/// Those of `bulbs` that are next to [`BURN`].
+pub fn burning(bulbs: &[Vec3]) -> [Vec3; BURN.len()] {
+    BURN.map(|near| {
+        (bulbs.iter().copied())
+            .min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)))
+            .unwrap_or(near)
+    })
+}
+
+/// The glass of those, lit.
+pub fn lit(scene: &mut Scene, kit: &Kit) -> NodeId {
+    let mut glass = Parts::new();
+    for bulb in kit.bulbs {
+        glass.egg(Vec3::splat(0.052), bulb, Quat::IDENTITY);
+    }
+    glass.spawn(
+        scene,
+        kit.stuff.matt(0xffd9a0).with_emissive(6.0),
+        "late-bulbs",
+        Pose3::new(Vec3::ZERO, Quat::IDENTITY),
+    )
 }
 
 /// The shelf by the office, and the dust and the tags there are on it today.
