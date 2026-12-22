@@ -177,7 +177,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     }));
     // A house with its lights on, for an audience.
     zone.then_gain = 1.45;
-    zone.film_contrast = 1.14;
+    zone.film_contrast = 1.24;
     zone.shots = shots();
     zone.revisit = Some(walks::revisit);
     zone.script = walks::script(
@@ -188,13 +188,16 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     Ok(zone)
 }
 
-/// What lies in the way of 1936: it is hidden then, but a shadow of it that is baked into the floor
-/// would stay.
-const IN_THE_WAY: [&str; 3] = ["film-ribbon", "film-cans", "fallen-laths"];
+/// What of today lies about besides the ruins themselves. All of that is hidden in 1936, but a shadow
+/// of it that is baked into the floor would stay.
+const IN_THE_WAY: [&str; 2] = ["film-ribbon", "film-cans"];
 
 /// Makes the cinema ready for two years at once, before its light is baked.
 fn settle(scene: &mut Scene) {
-    for name in IN_THE_WAY {
+    let ruins = cinema::RUIN
+        .into_iter()
+        .filter(|name| *name != "coffer-hole");
+    for name in ruins.chain(IN_THE_WAY) {
         for node in kit::find(scene, name) {
             things::unshadowed(scene, node);
         }
@@ -265,7 +268,10 @@ fn furnish(
     house: &Shared<House>,
 ) -> (Gameplay, Cast) {
     // Once the light is baked they may throw a shadow again.
-    for name in IN_THE_WAY {
+    let ruins = cinema::RUIN
+        .into_iter()
+        .filter(|name| *name != "coffer-hole");
+    for name in ruins.chain(IN_THE_WAY) {
         for node in kit::find(scene, name) {
             if let Some(mut node) = scene.node_mut_by_id(node) {
                 node.set_cast_shadow(true);

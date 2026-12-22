@@ -185,11 +185,13 @@ pub fn light(scene: &mut Scene, year: Year) {
 
 /// Light that is only there on a night with a film on: what the screen gives back to the first rows,
 /// and a lamp over either side door. Where from, how much and how far.
-const GLOWS: [(Vec3, f32, f32); 4] = [
+const GLOWS: [(Vec3, f32, f32); 5] = [
     (Vec3::new(-2.2, 3.0, -7.6), 3.4, 8.0),
     (Vec3::new(2.2, 3.0, -7.6), 3.4, 8.0),
     (Vec3::new(-5.7, 3.5, -4.4), 2.2, 6.0),
     (Vec3::new(5.7, 3.5, -4.4), 2.2, 6.0),
+    // In front of the hoist, for whoever holds the reel out there.
+    (Vec3::new(-0.3, 2.35, 8.0), 0.9, 4.5),
 ];
 
 /// Hangs them up, all of them out. Returns the first.

@@ -409,6 +409,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Coming down the teal slide into the cinema one no longer goes through the sagging curtain: it is drawn
+  aside, clear of the end of the slide.
 - Quest VR interactions on the second lap across Phase Two, the Cistern, the Landing Hall, and the
   Deep End: Phase Two's three pipe-clamp handwheels now resolve to the clamp wheel hubs rather than
   the auxiliary pipe-straightening `TurnItem` inside the gap (and check line-of-sight to the live
