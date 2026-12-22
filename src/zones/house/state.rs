@@ -7,9 +7,13 @@ use relic::prelude::*;
 
 use super::cast::{self, GUESTS, NEAREST, READER};
 use super::corn::{self, Corn};
+use super::drain::Drain;
+use super::dress;
 use super::premiere::{self, Gala, Night};
 use super::props::HOOK;
+use super::relay::Hands;
 use super::rig::{BAGS, DOOR};
+use super::toy::Peep;
 use super::visits::{Feed, Hang, Leaflet, Pass, TRAY};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
 use crate::zones::guests::{Act, Manner};
@@ -19,6 +23,7 @@ pub const BALL: usize = 0;
 pub const REEL: usize = 1;
 pub const PROGRAMME: usize = 2;
 pub const DOORLET: usize = 3;
+pub const FLOWER: usize = 4;
 pub const SPOT_BAGS: usize = 0;
 pub const SPOT_DOOR: usize = 1;
 pub const SPOT_CORN: usize = 2;
@@ -49,11 +54,12 @@ const AJAR: f32 = 0.05;
 const PULL: (f32, f32) = (2.6, 5.2);
 /// The middle of the screen, and the scenes that stay on it: a door in the desert, and what is left
 /// of that once somebody has taken the door.
-const SCREEN: Vec3 = Vec3::new(-0.93, 3.0, -10.2);
-const SCENE_DOOR: u8 = 9;
-const SCENE_GONE: u8 = 12;
-/// How far the colour of a reel reaches: these are the ones in colour.
-const REEL_GLOW: f32 = 1.3;
+const SCREEN: Vec3 = Vec3::new(0.0, 3.4, -10.2);
+const SCENE_DOOR: u8 = dress::STILLS;
+const SCENE_GONE: u8 = dress::STILLS + 1;
+/// How far the colour of a reel reaches, for these are the ones in colour: as it is, over the hats
+/// of a few, and in a full house.
+const REEL_GLOW: (f32, f32, f32) = (1.3, 1.9, 2.7);
 /// Seconds without progress until a guest points, and the time between two tips of a hat.
 const PATIENCE: f32 = 60.0;
 const POLITE: f32 = 7.0;
@@ -73,10 +79,16 @@ pub struct House {
     pub rattle: f32,
     /// The popcorn.
     pub corn: Corn,
+    /// The colour of the ball.
+    pub drain: Drain,
     /// The reel and the hoist.
     pub feed: Feed,
+    /// Where the reel lies about today.
+    runaway: Option<Vec3>,
     /// The door out of the film.
     pub hang: Hang,
+    /// That door while it is a small one.
+    pub peep: Peep,
     /// The programme.
     pub leaflet: Leaflet,
     /// The audience in front of the door.
@@ -112,8 +124,11 @@ impl Default for House {
             door: 0.0,
             rattle: 0.0,
             corn: Corn::new(),
+            drain: Drain::default(),
             feed: Feed::Empty(9.0),
+            runaway: None,
             hang: Hang::Bare,
+            peep: Peep::default(),
             leaflet: Leaflet::None,
             pass: Pass::Nobody,
             gala: Gala::default(),
@@ -150,7 +165,10 @@ impl House {
 
     /// Whether a reel is about that belongs on the hoist.
     pub fn wants_reel(&self) -> bool {
-        matches!(self.feed, Feed::Spilled | Feed::Loose)
+        matches!(
+            self.feed,
+            Feed::Spilled | Feed::Rolls(_) | Feed::Loose | Feed::Handed(_) | Feed::Kept(_)
+        )
     }
 
     /// How bright the lamp over the hoist is: it blinks while there is a reel to be put there, and
@@ -163,6 +181,12 @@ impl House {
         } else {
             9.0
         }
+    }
+
+    /// Where the booth's lamp has found the reel that runs away.
+    pub fn followed(&self) -> Option<Vec3> {
+        let runs = self.reels == 1 && matches!(self.feed, Feed::Rolls(_) | Feed::Loose);
+        self.runaway.filter(|_| runs)
     }
 
     /// The scene that stays on the screen, if one does.
@@ -279,7 +303,22 @@ impl House {
         let (reels, time, pass, shown) = (self.reels, self.time, self.pass, self.leaflet);
         self.manners -= dt;
         let ball = facts.items.get(BALL).map(|ball| ball.pose.position);
-        let drained = facts.holds(BALL) && !facts.coloured(BALL);
+        // Whoever is nearest to somebody with a grey ball, and in front of them if they can be.
+        let drained = facts
+            .feet
+            .filter(|_| facts.holds(BALL) && !facts.coloured(BALL));
+        let asks_for_goggles = drained.and_then(|feet| {
+            let far = |guest: &Manner| {
+                let way = (guest.head() - facts.eye).with_y(0.0);
+                let seen = facts.look.dot(way.normalize_or(Vec3::Z));
+                guest.head().distance(feet) + 2.5 * (0.6 - seen).max(0.0)
+            };
+            (self.guests.iter().enumerate())
+                .filter(|(index, _)| cast::since(*index) <= reels)
+                .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))
+                .map(|(index, _)| index)
+        });
+        let brings = facts.feet.filter(|_| facts.holds(REEL));
         let over = pass.overhead(time, ball.unwrap_or(DOOR));
         for (index, guest) in self.guests.iter_mut().enumerate() {
             if cast::since(index) > reels {
@@ -290,7 +329,7 @@ impl House {
                 guest.stand_at(at, yaw);
             }
             if reels > 2 && self.gala.night.runs() {
-                premiere::attend(guest, self.gala.night, matter, facts.eye);
+                premiere::attend(guest, self.gala.night, matter, facts.eye, self.gala.climbed);
                 guest.step(dt);
                 continue;
             }
@@ -301,16 +340,24 @@ impl House {
                 cast::on_their_feet(index) && apart < 0.85
             });
             let near = ball.is_some_and(|at| at.distance(guest.head()) < 1.7);
-            // They greet colour, and to a ball that has lost its own they show where the goggles
-            // sit.
             let greets = near && facts.coloured(BALL);
-            let nearest = index == 1;
-            if self.manners <= 0.0 && (greets || (drained && nearest)) {
+            let reaches = (self.feed.handed()).and_then(|relay| relay.reaches(index, guest));
+            let asked = premiere::asks(guest, brings, reaches);
+            if asks_for_goggles == Some(index) {
+                // The ball has lost its colour, and they know where there is more: they show it.
+                guest.watch(Some(facts.eye));
+                guest.act(Act::Peer);
+            } else if self.feed == Feed::Kept(index) {
+                guest.watch(Some(facts.eye));
+                guest.act(Act::Offer(facts.eye - Vec3::Y * 0.4));
+            } else if self.manners <= 0.0 && greets {
                 guest.tip();
                 self.manners = POLITE;
             } else if index == READER && shown == Leaflet::Shown {
                 guest.act(Act::Point(SCREEN));
-            } else if index == NEAREST && pass == Pass::Waiting {
+            } else if asked != Act::Rest {
+                guest.act(asked);
+            } else if index == NEAREST && pass == Pass::Waiting && !facts.holds(REEL) {
                 // Empty gloves, held out to whoever has something to throw.
                 guest.act(Act::Offer(facts.feet.unwrap_or(BAGS)));
             } else if let Some(over) = reached {
@@ -333,7 +380,16 @@ impl House {
 
     /// What only happens once there is a reel.
     fn visit(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        if self.feed.step(dt, facts, acts) {
+        let hands = Hands {
+            guests: &self.guests,
+            reels: self.reels,
+            house: if self.reels > 2 {
+                &self.gala.house
+            } else {
+                &[]
+            },
+        };
+        if self.feed.step(dt, facts, acts, &hands, self.reels) {
             self.loaded = self.reels;
             self.gala.start();
             acts.step(self.reel_step());
@@ -342,6 +398,7 @@ impl House {
         let wanted = self.still().is_some();
         let film = facts.year == Year::Film;
         if self.reels == 1 {
+            self.peep.step(dt, facts, acts);
             let palm = self.guests[READER].posture().palm;
             // The guest is only there in the film, and so is what they hold.
             if film {
@@ -371,7 +428,11 @@ impl House {
             feet.x < high.x + 0.35 && feet.x > low.x - 0.35 && feet.z < high.z + 0.35
         });
         acts.refuses = (!film && crowded && among).then_some("Somebody is standing where you are");
-        acts.objective = self.found.then_some("The door is open.");
+        acts.objective = match self.feed {
+            _ if self.found => Some("The door is open."),
+            Feed::Rolls(_) => Some("It seems to know the way."),
+            _ => None,
+        };
     }
 }
 
@@ -393,11 +454,13 @@ impl Machine for House {
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
+        let there = facts.year == Year::Today && !facts.holds(REEL);
+        self.runaway = (facts.items.get(REEL).filter(|_| there)).map(|reel| reel.pose.position);
         self.year = facts.year;
         if facts.reels != self.reels {
             self.arrive(facts.reels, facts.done);
             // What was left lying about has been tidied up.
-            for item in [REEL, PROGRAMME, DOORLET, BALL] {
+            for item in [REEL, PROGRAMME, DOORLET, FLOWER, BALL] {
                 acts.drives.push((item, Drive::Away));
             }
             acts.drives.push((BALL, Drive::Home));
@@ -416,7 +479,13 @@ impl Machine for House {
             let reel = (facts.items.get(REEL)).filter(|_| self.reels > 0);
             let here = facts.tints.get(REEL).is_some_and(|t| t.year == Year::Film);
             if let Some(reel) = reel.filter(|_| here && !matches!(self.feed, Feed::Empty(_))) {
-                acts.leaks.push(Leak::new(reel.pose.position, REEL_GLOW));
+                // While it goes from hand to hand it is what everybody looks at.
+                let glow = match (self.feed.handed(), self.reels) {
+                    (None, _) => REEL_GLOW.0,
+                    (Some(_), ..=2) => REEL_GLOW.1,
+                    _ => REEL_GLOW.2,
+                };
+                acts.leaks.push(Leak::new(reel.pose.position, glow));
             }
         }
         // Today a rope that long is long gone, and the shutter stands as the film left it.
@@ -434,10 +503,12 @@ impl Machine for House {
             }
             self.receive(dt, facts);
         }
+        self.drain.step(dt, facts, acts);
         self.visit(dt, facts, acts);
         if facts.year == Year::Film && self.gala.night != Night::Ahead {
             let matter = self.matter(facts);
-            self.gala.step(dt, facts, acts, matter);
+            let relay = self.feed.handed();
+            self.gala.step(dt, facts, acts, matter, relay);
         }
         self.found = self.is_found(facts.done | acts.steps);
         let open = self.found && self.shutter > 0.9 && self.hang.size() >= 1.0 - self.first();

@@ -4,8 +4,9 @@
 
 use relic::prelude::*;
 
-use super::loose::{CAN, COUNT, GLOBE, REEL, SIZES, WHEEL};
+use super::loose::{CAN, COUNT, GLOBE, SIZES, WHEEL};
 use super::park::{self, Track};
+use super::reel::Reel;
 use super::roll::{Block, Body};
 use super::scale::{ROCK, Rocked, outside};
 use super::sides::Sides;
@@ -17,7 +18,8 @@ use crate::zones::guests::{Bearing, Manner};
 pub const STEP_BALL: usize = 0;
 pub const STEP_TREE: usize = 1;
 pub const STEP_REEL: usize = 2;
-pub const STEP_COLOUR: usize = 3;
+pub const STEP_THREAD: usize = 3;
+pub const STEP_COLOUR: usize = 4;
 /// The toys.
 pub const TOY_WHEEL: usize = 0;
 pub const TOY_CORD: usize = 1;
@@ -26,8 +28,9 @@ pub const TOY_ROOF: usize = 2;
 /// until it is a real one.
 pub const WALL_TRAM: u32 = 0;
 pub const WALL_MOUTH: u32 = 1;
-/// The cradle over the table.
+/// What holds things: the hook over the table, and the peg of the projector.
 pub const HOOK: usize = 0;
+pub const PROJECTOR: usize = 1;
 
 /// How many states of the handwheel rock the table there and back once.
 pub const CYCLE: f32 = 16.0;
@@ -114,10 +117,15 @@ pub struct Stage {
     lands: f32,
     /// Where every item belongs.
     homes: [Pose3; COUNT],
-    /// Whether the reel has been taken out of the cinema.
-    pub taken: bool,
-    /// Where the reel hangs in the air behind the player, once it was let go.
-    follows: Option<Pose3>,
+    pub reel: Reel,
+    /// Where the reel is on its way to the projector, and how long it has been lying about.
+    pub(super) follows: Option<Pose3>,
+    pub(super) idle: f32,
+    /// How far the tiny reel has turned with the wheel that looks like it, and how fast it does.
+    pub turning: (f32, f32),
+    /// How far the picture on the wall has jumped on, in rings, and how much colour it has.
+    pub runs: f32,
+    pub tint: f32,
     /// Seconds the can has been pouring, and how far the colour has come, `0.0..=1.0`.
     pub pours: f32,
     pub bloom: f32,
@@ -127,6 +135,10 @@ pub struct Stage {
     pub marble: (f32, f32),
     /// Seconds each thing has been outside, where nobody can go.
     pub(super) astray: [f32; COUNT],
+    /// Whether it is all but still.
+    pub(super) hangs: [bool; COUNT],
+    /// Seconds it is still said that something is back in the other year.
+    pub(super) returned: f32,
     /// How far the lamps are shaken, and how fast that changes.
     pub shake: Vec2,
     /// How bright the lamps are.
@@ -163,13 +175,19 @@ impl Default for Stage {
             tram: Tram::Stuck(0.0),
             lands: 0.0,
             homes,
-            taken: false,
+            reel: Reel::Tiny,
             follows: None,
+            idle: 0.0,
+            turning: (0.0, 0.0),
+            runs: 0.0,
+            tint: 0.0,
             pours: 0.0,
             bloom: 0.0,
             mouth: 0.0,
             marble: (0.0, 0.0),
             astray: [0.0; COUNT],
+            hangs: [false; COUNT],
+            returned: 0.0,
             shake: Vec2::ZERO,
             lamp: 1.0,
             puffs: [Puff::default(); PUFFS],
@@ -179,7 +197,7 @@ impl Default for Stage {
             guests: [
                 Manner::new(Vec3::new(-2.75, 0.0, -2.05), -0.6, Bearing::Standing),
                 Manner::new(Vec3::new(-3.55, 0.0, 0.55), -1.3, Bearing::Standing),
-                Manner::new(Vec3::new(2.75, 0.0, 1.75), 0.9, Bearing::Standing),
+                Manner::new(Vec3::new(2.62, 0.0, 2.98), 0.9, Bearing::Standing),
             ],
             manners: 2.0,
             time: 0.0,
@@ -196,12 +214,26 @@ impl Stage {
     pub fn car(&self) -> (Vec3, Quat) {
         let s = match self.tram {
             // It nudges the tree and falls back.
-            Tram::Stuck(t) => park::STUCK + 0.012 * nudge(t),
+            Tram::Stuck(t) => park::STUCK + 0.034 * (nudge(t) - 1.0),
             Tram::Climbs(s, _) | Tram::Leaves(s, _) => s,
             Tram::There => self.track.stop(),
-            Tram::Home => park::STUCK,
+            Tram::Home => park::SHED,
         };
         self.track.car(s, 0.21)
+    }
+
+    /// How bright the headlamps of the tram are: they blink for help while it is stuck.
+    pub fn headlamp(&self) -> f32 {
+        match self.tram {
+            Tram::Stuck(t) => {
+                let k = t.rem_euclid(NUDGES);
+                f32::from(u8::from(
+                    k < 0.5 || (0.8..1.1).contains(&k) || (1.4..1.7).contains(&k),
+                ))
+            }
+            Tram::Home => 0.0,
+            _ => 1.0,
+        }
     }
 
     /// How far the tree has rolled out of the way, `0.0..=1.0`.
@@ -304,6 +336,16 @@ impl Stage {
                 if (t / NUDGES).floor() < (next / NUDGES).floor() && self.film {
                     bell(self, acts, 0.6);
                 }
+                // It runs up against the tree: the dust flies, and the tree shakes.
+                let hits = NUDGES * 0.08;
+                if t.rem_euclid(NUDGES) < hits && next.rem_euclid(NUDGES) >= hits && self.film {
+                    self.kick(super::ground::on(TREE), 0.55);
+                    if let Tree::Across(shaken) = &mut self.tree {
+                        *shaken = shaken.max(0.7);
+                    }
+                    let at = outside(super::ground::on(TREE));
+                    acts.cue("tram-bumps", at, 0.8);
+                }
                 Tram::Stuck(next)
             }
             Tram::Climbs(s, speed) => {
@@ -325,7 +367,7 @@ impl Stage {
             }
             Tram::There => Tram::There,
             Tram::Leaves(s, speed) => {
-                let left = s - park::STUCK;
+                let left = s - park::SHED;
                 let wanted = (TRAM_SPEED * 1.2).min(0.02 + left * 0.8);
                 let speed = speed + (wanted - speed).clamp(-0.2 * dt, 0.07 * dt);
                 if left < 0.002 {
@@ -364,7 +406,7 @@ impl Stage {
         let k = k * k * (3.0 - 2.0 * k);
         for (seat, index) in [WHEEL, CAN].into_iter().enumerate() {
             // Who comes back later finds only what is still of use.
-            if (index == WHEEL && self.taken) || (index == CAN && self.pours >= POUR) {
+            if (index == WHEEL && self.taken()) || (index == CAN && self.pours >= POUR) {
                 continue;
             }
             let (from, to) = (self.ride(seat), self.homes[index]);
@@ -377,38 +419,6 @@ impl Stage {
                 acts.drives.push((index, Drive::Free(Vec3::ZERO)));
             }
         }
-    }
-
-    /// The reel, once out of the hand, hangs over the player's shoulder and comes along.
-    fn trail(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        if facts.swapped.first().copied().unwrap_or_default() {
-            self.taken = true;
-        } else if facts.holds(WHEEL) || facts.holds(REEL) {
-            self.taken = false;
-        }
-        if !self.taken || facts.holds(REEL) || facts.year == Year::Today {
-            self.follows = None;
-            return;
-        }
-        let Some(_) = facts.feet else {
-            return;
-        };
-        let ahead = Vec3::new(facts.look.x, 0.0, facts.look.z).normalize_or(Vec3::NEG_Z);
-        let right = Vec3::new(-ahead.z, 0.0, ahead.x);
-        let bob = (self.time * 1.3).sin() * 0.015;
-        let to = facts.eye + right * 1.25 + ahead * 0.55 - Vec3::Y * (0.10 - bob);
-        let face =
-            Quat::from_rotation_arc(Vec3::Z, (facts.eye - to).with_y(0.0).normalize_or(Vec3::Z));
-        let from = (self.follows)
-            .or_else(|| facts.items.get(REEL).filter(|i| !i.gone()).map(|i| i.pose))
-            .unwrap_or(Pose3::new(to, face));
-        let k = 1.0 - (-3.2 * dt).exp();
-        let pose = Pose3::new(
-            from.position.lerp(to, k),
-            from.rotation.slerp(face, k).normalize(),
-        );
-        self.follows = Some(pose);
-        acts.drives.push((REEL, Drive::To(pose)));
     }
 
     /// The can runs out over the model, and the colour goes everywhere: over the hills, down the
@@ -454,7 +464,8 @@ impl Stage {
                 acts.leaks.push(Leak::new(at - Vec3::Y * 0.9, 0.7));
             }
         }
-        let opens = self.bloom >= 0.9 && facts.is_done(STEP_REEL) && facts.is_done(STEP_COLOUR);
+        let opens =
+            self.bloom >= 0.9 && self.threaded() && self.tint >= 1.0 && facts.is_done(STEP_COLOUR);
         let was = self.mouth;
         let to = f32::from(u8::from(opens));
         self.mouth += (to - self.mouth).clamp(-dt / 2.2, dt / 2.2);
@@ -492,13 +503,16 @@ impl Machine for Stage {
             (self.tree, self.tram) = (Tree::Off, Tram::There);
         }
         if is_done(STEP_REEL) {
-            self.taken = true;
+            self.reel = Reel::Loose;
+        }
+        if is_done(STEP_THREAD) {
+            self.reel = Reel::Threaded(9.0);
         }
         if is_done(STEP_COLOUR) {
             (self.pours, self.bloom) = (POUR, 1.0);
         }
-        if is_done(STEP_COLOUR) && is_done(STEP_REEL) {
-            self.mouth = 1.0;
+        if is_done(STEP_COLOUR) && is_done(STEP_THREAD) {
+            (self.mouth, self.tint, self.reel) = (1.0, 1.0, Reel::Gone);
         }
     }
 
@@ -522,7 +536,7 @@ impl Machine for Stage {
             self.deliver(dt, acts);
             self.receive(dt, facts, acts);
         }
-        self.trail(dt, facts, acts);
+        self.wind(dt, facts, acts);
         self.colour(dt, facts, acts);
         let globe = self.items[GLOBE];
         let mut sides = std::mem::take(&mut self.sides);

@@ -41,7 +41,8 @@ impl Game {
                 let (leaks, count) = self.play.patches(zone, eye);
                 for (patch, leak) in film.patches.iter_mut().zip(&leaks[..count]) {
                     *patch = FilmPatch::new(leak.at, leak.radius)
-                        .with_softness(SOFT)
+                        // What is grey in the middle of colour is so to its very edge.
+                        .with_softness(if leak.strength < 0.0 { 0.05 } else { SOFT })
                         .with_strength(leak.strength);
                 }
             }

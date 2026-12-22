@@ -2,9 +2,10 @@
 
 use relic::prelude::*;
 
-use super::buildings::reel_at;
+use super::booth::reel_at;
 use super::fittings::{CORD, HOOK_AT};
 use super::loose::{CAN, GLOBE, JUG, WHEEL, homes};
+use super::projector::SPINDLE;
 use super::scale::inside;
 use super::sides::SKYLIGHT;
 use super::state::{MOUTH, POURS_AT, WHEEL_AT};
@@ -24,7 +25,8 @@ const ROUND: [Vec3; 3] = [
 pub fn solve() -> Vec<Step> {
     let homes = homes();
     let ball = homes[super::loose::BALL].position;
-    let at_wheel = Vec3::new(WHEEL_AT.x, 0.0, 1.72);
+    // Beside the wheel, so that one looks past it at what the table does.
+    let at_wheel = Vec3::new(WHEEL_AT.x + 0.34, 0.0, 1.66);
     let set = Vec3::new(-0.6, 2.4, -12.0);
     let mut steps = vec![
         Step::Wait(0.4),
@@ -56,9 +58,10 @@ pub fn solve() -> Vec<Step> {
         Step::WalkTo(FRONT + Vec3::Z * 0.45),
         Step::WalkTo(at_wheel + Vec3::Z * 0.35),
         Step::WalkTo(at_wheel),
-        Step::LookAt(WHEEL_AT),
+        Step::LookAt(WHEEL_AT.lerp(Vec3::new(1.0, 0.8, 0.2), 0.45)),
         Step::Wait(0.3),
         Step::Shot("handwheel"),
+        Step::LookAt(WHEEL_AT),
         Step::Film {
             name: "tilt",
             frames: 12,
@@ -83,29 +86,58 @@ pub fn solve() -> Vec<Step> {
             frames: 8,
             every: 0.9,
         },
-        Step::Wait(3.5),
+        Step::Wait(0.35),
         Step::Shot("tram-comes"),
-        Step::Wait(6.0),
+        Step::Wait(9.0),
         Step::LookAt(homes[CAN].position.lerp(homes[WHEEL].position, 0.5)),
         Step::Wait(0.6),
         Step::Shot("tram-there"),
         Step::LookAt(homes[WHEEL].position),
         Step::Interact,
         Step::Wait(0.6),
-        // Round to the front, where one looks down into the tiny cinema over the wheel.
+        // Round to the front: the reel on the tiny cinema to the left, the wheel in the hand to the
+        // right, and the one turns with the other.
         Step::WalkTo(Vec3::new(2.45, 0.0, -1.7)),
         Step::WalkTo(Vec3::new(2.45, 0.0, 1.5)),
-        Step::WalkTo(FRONT + Vec3::new(-0.35, 0.0, 0.25)),
-        Step::LookAt(reel_at()),
-        Step::Wait(0.6),
+        // Within the light of the projector, which does not lie across what one sees.
+        Step::LookAt(Vec3::new(1.85, 0.45, -0.7)),
+        Step::Wait(0.5),
+        Step::Shot("in-the-light"),
+        Step::WalkTo(FRONT + Vec3::new(-0.05, 0.0, 0.12)),
+        Step::LookAt(reel_at() + Vec3::new(0.16, -0.04, 0.0)),
+        Step::Wait(1.6),
         Step::Shot("wheel-like-reel"),
+        Step::LookAt(reel_at()),
+        Step::Wait(0.3),
         Step::Interact,
-        Step::Wait(0.4),
-        Step::LookAt(Vec3::new(-0.7, 1.45, -2.5)),
+        Step::Film {
+            name: "reel-covered",
+            frames: 9,
+            every: 0.13,
+        },
+        Step::Wait(1.2),
+        Step::LookAt(Vec3::new(-0.75, 1.35, -2.5)),
         Step::Wait(0.8),
         Step::Shot("reel-in-hand"),
-        Step::Drop,
+        // The picture of a way out stands still until its projector has the reel.
+        Step::WalkTo(Vec3::new(-0.6, 0.0, 2.3)),
+        Step::LookAt(Vec3::new(2.7, 1.1, 1.0)),
+        Step::Wait(0.5),
+        Step::Shot("projector"),
+        Step::WalkTo(Vec3::new(0.9, 0.0, 2.35)),
+        Step::LookAt(SPINDLE - Vec3::Y * 0.08),
         Step::Wait(0.3),
+        Step::Film {
+            name: "thread",
+            frames: 8,
+            every: 0.3,
+        },
+        Step::Interact,
+        Step::Wait(2.0),
+        Step::LookAt(Vec3::new(2.75, 1.15, 1.1)),
+        Step::Wait(0.6),
+        Step::Shot("picture-runs"),
+        Step::WalkTo(Vec3::new(1.2, 0.0, 2.1)),
         Step::WalkTo(Vec3::new(2.45, 0.0, 1.5)),
         Step::WalkTo(Vec3::new(2.45, 0.0, -1.7)),
         Step::WalkTo(Vec3::new(0.35, 0.0, -2.1)),
@@ -175,19 +207,23 @@ fn play() -> Vec<Step> {
         Step::Shot("tiny-loft"),
         Step::LookAt(inside(SKYLIGHT)),
         Step::Interact,
-        Step::Wait(1.3),
+        Step::WalkTo(Vec3::new(-0.1, 0.0, 2.6)),
+        Step::LookAt(Vec3::new(0.4, 0.7, 0.2)),
+        Step::Wait(0.5),
         Step::Shot("hand-shadow"),
-        Step::Wait(2.6),
+        Step::Wait(2.8),
+        Step::WalkTo(Vec3::new(0.62, 0.0, 1.6)),
+        Step::LookAt(inside(SKYLIGHT)),
         Step::Interact,
         Step::LookAt(SKYLIGHT + Vec3::Y * 0.3),
         Step::Film {
             name: "tap",
             frames: 9,
-            every: 0.35,
+            every: 0.32,
         },
-        Step::Wait(0.75),
+        Step::Wait(1.7),
         Step::Shot("tap"),
-        Step::Wait(2.4),
+        Step::Wait(2.6),
         // One cord, two lamps.
         Step::WalkTo(pours),
         Step::LookAt(CORD),
@@ -284,8 +320,8 @@ pub fn shots() -> Vec<Shot> {
         .with_fov(70.0),
         Shot::new(
             "skies",
-            Vec3::new(3.0, 1.65, 1.5),
-            Vec3::new(1.85, 0.45, -0.7),
+            Vec3::new(2.95, 1.65, -1.9),
+            Vec3::new(1.75, 0.45, -0.1),
         )
         .with_fov(64.0),
         Shot::new(

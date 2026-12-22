@@ -4,11 +4,13 @@
 use relic::prelude::*;
 
 use super::ground;
-use super::loose::{BALL, CAN, WHEEL};
+use super::loose::{BALL, CAN, REEL, WHEEL};
+use super::projector::SPINDLE;
+use super::reel::Reel;
 use super::scale::outside;
 use super::state::{
-    MOUTH, PATIENCE, POURS_AT, SHOWS, STEP_BALL, STEP_COLOUR, STEP_REEL, STEP_TREE, Stage, Tram,
-    WHEEL_AT,
+    MOUTH, PATIENCE, POURS_AT, SHOWS, STEP_BALL, STEP_COLOUR, STEP_REEL, STEP_THREAD, STEP_TREE,
+    Stage, Tram, WHEEL_AT,
 };
 use crate::interact::film::{Acts, Facts};
 use crate::zones::guests::Act;
@@ -24,21 +26,30 @@ impl Stage {
                 at(BALL)
             }
         } else if !facts.is_done(STEP_TREE) {
-            WHEEL_AT
+            // Now and then they glance at what is stuck.
+            if (self.time * 0.16).fract() < 0.3 && !facts.holds(BALL) {
+                self.rocked.place(self.car().0)
+            } else {
+                WHEEL_AT
+            }
         } else if matches!(self.tram, Tram::Stuck(_) | Tram::Climbs(..)) {
             self.ride(0).position
         } else if !facts.is_done(STEP_REEL) {
             if facts.holds(WHEEL) {
-                self.rocked.place(super::buildings::reel_at())
+                self.rocked.place(super::booth::reel_at())
             } else {
                 at(WHEEL)
             }
+        } else if !facts.is_done(STEP_THREAD) {
+            if facts.holds(REEL) { SPINDLE } else { at(REEL) }
         } else if !facts.is_done(STEP_COLOUR) {
             if facts.holds(CAN) {
                 POURS_AT + Vec3::Y * 0.7
             } else {
                 at(CAN)
             }
+        } else if matches!(self.reel, Reel::Leaves(_)) {
+            at(REEL)
         } else {
             MOUTH
         }
@@ -81,7 +92,7 @@ impl Stage {
             } else if !facts.is_done(STEP_TREE) {
                 self.marble.1 += 0.8;
                 acts.cue("wheel-rattles", WHEEL_AT, 0.6);
-            } else if !facts.is_done(STEP_COLOUR) && facts.is_done(STEP_REEL) {
+            } else if !facts.is_done(STEP_COLOUR) && facts.is_done(STEP_THREAD) {
                 self.sides.drips.fall(POURS_AT + Vec3::Y * 0.5);
             }
         }

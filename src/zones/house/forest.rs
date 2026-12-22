@@ -1,6 +1,7 @@
 //! The forest on the screen does not keep to the screen: nearest to it the house's columns are
 //! birches from half their height up, further back only the bark has started, and where whole
-//! blocks of seats are missing a meadow stands in their place.
+//! blocks of seats are missing a meadow stands in their place. The house takes it as it comes: every
+//! tree has a brass collar with its name on it, and somebody has hung lamps in the branches.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -9,6 +10,7 @@ use relic::prelude::*;
 use crate::assets::TexKind;
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
+use crate::interact::things::Stuff;
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::cinema::{self, hash, shash, sheet};
 
@@ -19,11 +21,17 @@ pub struct Looks {
     fringe: StandardMaterial,
     leaves: StandardMaterial,
     poppies: StandardMaterial,
+    /// Brass, for what the house puts round a tree.
+    collar: StandardMaterial,
 }
 
 impl Looks {
-    /// Loads it.
-    pub fn load(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Self> {
+    /// Loads it; the collars are of `brass`.
+    pub fn load(
+        ctx: &mut BuildCtx<'_>,
+        scene: &mut Scene,
+        brass: StandardMaterial,
+    ) -> BuildResult<Self> {
         let bark = ctx.material(scene, "bark", 0.8)?.with_rim(0.0);
         let cut = |map: TextureId, through: u32| {
             StandardMaterial::from_hex(0xffffff)
@@ -43,6 +51,7 @@ impl Looks {
             fringe: bark_flakes(fringe),
             leaves: cut(twigs, 0xc8dc70),
             poppies: cut(poppies, 0xff6a4a),
+            collar: brass,
         })
     }
 }
@@ -91,7 +100,8 @@ const CEILING: f32 = 8.4;
 /// All but the foremost keep their lamps, so theirs begins above those.
 fn seam(turned: f32) -> (f32, f32) {
     if turned > 0.9 {
-        (2.5, 1.4)
+        // It starts over the foot of the column.
+        (3.3, 2.5)
     } else {
         (5.65 - 0.8 * turned, 4.45 - 0.5 * turned)
     }
@@ -118,7 +128,7 @@ const FRINGE: f32 = 1.7;
 fn trunk(sign: f32, z: f32, turned: f32, fringe: bool) -> MeshData {
     let (whole, start) = seam(turned);
     let seed = (z * 10.0) as u32 ^ u32::from(sign > 0.0);
-    sheet(64, if fringe { 40 } else { 80 }, move |u, v| {
+    sheet(44, if fringe { 26 } else { 52 }, move |u, v| {
         let angle = (u - 0.5) * TAU;
         let base = start - 0.5;
         let y = if fringe {
@@ -183,7 +193,7 @@ fn spray(leaves: &mut Parts, at: Vec3, size: f32, seed: u32) {
 }
 
 /// Builds the trees. They are there only in the film.
-pub fn trees(scene: &mut Scene, looks: &Looks) -> Vec<NodeId> {
+pub fn trees(scene: &mut Scene, looks: &Looks, stuff: &Stuff) -> Vec<NodeId> {
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     let mut wood = Parts::new();
     let mut flakes = Parts::new();
@@ -216,10 +226,82 @@ pub fn trees(scene: &mut Scene, looks: &Looks) -> Vec<NodeId> {
             }
         }
     }
+    let mut nodes = keep(scene, looks, stuff);
     let wood = wood.spawn(scene, looks.bark, "birches", origin);
     let leaves = leaves.spawn(scene, looks.leaves, "birch-leaves", origin);
     let flakes = flakes.spawn(scene, looks.fringe, "birch-flakes", origin);
-    vec![wood, flakes, leaves]
+    nodes.extend([wood, flakes, leaves]);
+    nodes
+}
+
+/// What the house has done about its trees: a collar round every column where the bark begins, a
+/// plate with a name on it, and a string of lamps from branch to branch.
+fn keep(scene: &mut Scene, looks: &Looks, stuff: &Stuff) -> Vec<NodeId> {
+    let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let (mut brass, mut cord, mut lamps) = (Parts::new(), Parts::new(), Parts::new());
+    for side in [-1.0_f32, 1.0] {
+        for (z, turned) in TURNED {
+            let y = seam(turned).1 - 0.42;
+            let wall = side * WALL;
+            // Round the three sides of the column that there are.
+            let half = Vec2::new(0.245, 0.402);
+            let corners = [
+                Vec3::new(wall, y, z - half.y),
+                Vec3::new(wall - side * half.x, y, z - half.y),
+                Vec3::new(wall - side * half.x, y, z + half.y),
+                Vec3::new(wall, y, z + half.y),
+            ];
+            for (up, r) in [(-0.045, 0.012), (0.0, 0.02), (0.045, 0.012)] {
+                for pair in corners.windows(2) {
+                    let up = Vec3::Y * up;
+                    brass.rod(pair[0] + up, pair[1] + up, r, 10);
+                }
+                for corner in &corners[1..3] {
+                    brass.egg(Vec3::splat(r), *corner + Vec3::Y * up, Quat::IDENTITY);
+                }
+            }
+            brass.cuboid(
+                Vec3::new(0.012, 0.13, 0.22),
+                Vec3::new(wall - side * (half.x + 0.022), y, z),
+                Quat::IDENTITY,
+            );
+        }
+        // From the first tree to the second and on to the third.
+        let mut hooks: Vec<Vec3> = (TURNED.iter())
+            .map(|(z, turned)| stem(side, *z, *turned, 6.1) - Vec3::X * (side * 0.24))
+            .collect();
+        hooks.insert(0, Vec3::new(side * 5.5, 6.5, -9.0));
+        for pair in hooks.windows(2) {
+            let sag = 0.55;
+            let points: Vec<Vec3> = (0..=16_u8)
+                .map(|k| {
+                    let k = f32::from(k) / 16.0;
+                    pair[0].lerp(pair[1], k) - Vec3::Y * (sag * 4.0 * k * (1.0 - k))
+                })
+                .collect();
+            cord.bent(&points, 0.007, 5);
+            for at in points.iter().skip(1).step_by(3) {
+                cord.rod(*at, *at - Vec3::Y * 0.05, 0.013, 8);
+                lamps.egg(
+                    Vec3::new(0.034, 0.045, 0.034),
+                    *at - Vec3::Y * 0.09,
+                    Quat::IDENTITY,
+                );
+            }
+        }
+    }
+    let lamp = StandardMaterial::from_hex(0xffe2b0)
+        .with_rim(0.0)
+        .with_emissive(5.0);
+    let lamps = lamps.spawn(scene, lamp, "tree-lamps", origin);
+    if let Some(mut node) = scene.node_mut_by_id(lamps) {
+        node.set_cast_shadow(false);
+    }
+    vec![
+        brass.spawn(scene, looks.collar, "tree-collars", origin),
+        cord.spawn(scene, stuff.matt(0x2a2622), "tree-cord", origin),
+        lamps,
+    ]
 }
 
 /// The meadow where the seats are missing.

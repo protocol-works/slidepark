@@ -5,17 +5,11 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
+use super::booth;
 use super::ground::{CINEMA, DEPOT, DOME, GLASS, on};
 use super::park::{Kind, Pile};
 
 const LEVEL: Quat = Quat::IDENTITY;
-
-/// Where the tiny reel hangs in the cinema, and how big it is.
-pub fn reel_at() -> Vec3 {
-    on(CINEMA) + Vec3::new(0.0, 0.074, 0.02)
-}
-/// See [`reel_at`].
-pub const REEL_R: f32 = 0.0145;
 
 /// The round stone tower and its dome.
 pub fn observatory(pile: &mut Pile) {
@@ -113,7 +107,7 @@ fn rail(pile: &mut Pile, at: Vec3, r: f32, posts: usize) {
 }
 
 /// A window `size` big with its frame, facing `turn`'s `+Z`; `round` has an arch over it.
-fn window(pile: &mut Pile, at: Vec3, turn: Quat, size: Vec2, round: bool) {
+pub fn window(pile: &mut Pile, at: Vec3, turn: Quat, size: Vec2, round: bool) {
     pile.of(Kind::Dark)
         .block(size.extend(0.002), 0.0005, at, turn);
     let bar = 0.0022;
@@ -348,6 +342,7 @@ pub fn cinema(pile: &mut Pile) {
         LEVEL,
     );
     house(pile);
+    booth::build(pile);
 }
 
 /// The inside of the cinema: stage, screen, drapes, rows of seats, and the stand of the reel.
@@ -408,21 +403,6 @@ fn house(pile: &mut Pile) {
             }
         }
     }
-    // A stand in the aisle, that holds the reel up to whoever looks in from above.
-    let reel = reel_at();
-    let iron = pile.of(Kind::Iron);
-    iron.rod(
-        at(0.0, 0.006, 0.02),
-        reel - Vec3::new(0.0, 0.003, 0.004),
-        0.0016,
-        8,
-    );
-    iron.turned(
-        &[(0.001, 0.0), (0.011, 0.0), (0.009, 0.003), (0.002, 0.006)],
-        16,
-        at(0.0, 0.012, 0.02),
-        LEVEL,
-    );
     for k in 0..3 {
         // Wall lights.
         for side in [-1.0, 1.0] {

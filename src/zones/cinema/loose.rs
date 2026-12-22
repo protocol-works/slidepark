@@ -6,6 +6,7 @@ use super::{HW, STAGE_Y, Z_APRON, Z_STAGE_BACK};
 use crate::interact::kit::{self, Parts};
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
+use crate::zone::{BuildCtx, BuildResult};
 
 /// What there was none of while the house was open.
 pub const RUIN: [&str; 19] = [
@@ -32,7 +33,7 @@ pub const RUIN: [&str; 19] = [
 
 /// Bottles along the edge of the stage with things to throw at them, a bell, and the house as
 /// it was with the ceiling still up.
-pub fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
+pub fn loose_things(scene: &mut Scene, stuff: &Stuff, fresh: &Fresh, gameplay: &mut Gameplay) {
     let at = |x: f32, y: f32, z: f32, yaw: f32| {
         Pose3::new(Vec3::new(x, y, z), Quat::from_rotation_y(yaw))
     };
@@ -57,43 +58,91 @@ pub fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
         gameplay.effects.extend(effects);
     }
     let change = (Trigger::Now, Trigger::Then);
-    let mut effects = as_new(scene, stuff, change);
+    let mut effects = as_new(scene, fresh, change, 1.5);
     effects.extend(kit::swap(scene, "screen", change, |own| {
         kit::scrubbed(own, 1.8)
     }));
     gameplay.effects.extend(effects);
 }
 
+/// How wide the boards of the stage are.
+const PLANK: f32 = 0.145;
+
+/// What the plaster was before it cracked: distemper laid on with a stipple brush, and the coffers of
+/// the ceiling with their gilt.
+#[derive(Clone, Copy, Debug)]
+pub struct Fresh {
+    pub plaster: StandardMaterial,
+    pub coffer: StandardMaterial,
+    /// Waxed boards for the stage.
+    pub boards: StandardMaterial,
+}
+
+impl Fresh {
+    /// Loads it; `ctx` is that of the cinema.
+    pub fn load(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Self> {
+        let plaster = ctx.material(scene, "fresh", 1.3)?.with_rim(0.0);
+        let coffer = ctx.material(scene, "freshcoffer", 1.0)?.with_rim(0.0);
+        // Eight planks on the sheet, and one of their edges is where the first joint is.
+        let deep = 8.0 * PLANK;
+        let boards = ctx
+            .material(scene, "newboards", 1.0)?
+            .with_uv_scale(0.5, 1.0 / deep)
+            .with_uv_offset(0.0, (-(Z_APRON - 0.06) / deep).fract())
+            .with_color_hex(0xd6c6b4)
+            .with_clearcoat(0.35, 0.35)
+            .with_rim(0.0);
+        Ok(Self {
+            // One feels it more than one sees it.
+            plaster: StandardMaterial {
+                normal_scale: 0.3,
+                ..plaster
+            },
+            coffer: StandardMaterial {
+                normal_scale: 0.8,
+                ..coffer
+            },
+            boards: StandardMaterial {
+                normal_scale: 0.4,
+                ..boards
+            },
+        })
+    }
+}
+
 /// The house as it was when the first bathers came through its wall: plaster whole and painted,
 /// the carpet swept, every lamp lit.
-pub fn as_new(scene: &mut Scene, stuff: &Stuff, change: (Trigger, Trigger)) -> Vec<Effect> {
+pub fn as_new(
+    scene: &mut Scene,
+    fresh: &Fresh,
+    change: (Trigger, Trigger),
+    wood: f32,
+) -> Vec<Effect> {
     let mut effects = Vec::new();
-    for (name, hex, roughness) in [
-        ("walls", 0xc98f7c_u32, 0.7),
-        ("ceiling-beams", 0xe0cfae, 0.7),
-        ("balcony", 0xe0cfae, 0.6),
-        ("proscenium", 0xe0cfae, 0.6),
-        ("sunburst-back", 0xc98f7c, 0.6),
-        ("exit-reveal", 0xe0cfae, 0.7),
-        ("coffers", 0xe4d6b8, 0.75),
-        ("wall-panels", 0x86a89c, 0.7),
-        ("bay-brick", 0x86a89c, 0.7),
-        ("bay-lath", 0x86a89c, 0.7),
+    for (name, hex) in [
+        ("walls", 0xd59a86_u32),
+        ("ceiling-beams", 0xeddcba),
+        ("balcony", 0xe4b59c),
+        ("proscenium", 0xeddcba),
+        ("sunburst-back", 0xd59a86),
+        ("exit-reveal", 0xeddcba),
+        ("wall-panels", 0x8fb3a6),
+        ("bay-brick", 0x8fb3a6),
+        ("bay-lath", 0x8fb3a6),
     ] {
-        effects.extend(kit::swap(scene, name, change, |own| {
-            kit::repainted(own, hex, roughness)
-        }));
+        let paint = fresh.plaster.with_color_hex(hex);
+        effects.extend(kit::swap(scene, name, change, |_| paint));
     }
+    effects.extend(kit::swap(scene, "coffers", change, |_| fresh.coffer));
     for (name, by) in [
         ("floor", 1.7),
         ("carpet", 1.9),
-        ("stage-front", 1.5),
-        ("dado", 1.5),
+        ("stage-front", wood),
+        ("dado", wood),
     ] {
         effects.extend(kit::swap(scene, name, change, |own| kit::scrubbed(own, by)));
     }
-    let varnish = stuff.timber(0x9a6a3e).with_clearcoat(0.6, 0.25);
-    effects.extend(kit::swap(scene, "stage", change, |_| varnish));
+    effects.extend(kit::swap(scene, "stage", change, |_| fresh.boards));
     let joints = plank_joints(scene);
     effects.push(Effect::new(change.1, 0.0, EffectKind::Show(joints)));
     // The tubes' lengths dim with depth, which the fresh colour keeps.
@@ -118,7 +167,6 @@ pub fn as_new(scene: &mut Scene, stuff: &Stuff, change: (Trigger, Trigger)) -> V
 /// The joints between the new boards of the stage, which run across it: long ones every plank, and
 /// a butt joint in each, staggered.
 fn plank_joints(scene: &mut Scene) -> NodeId {
-    const PLANK: f32 = 0.145;
     let mut joints = Parts::new();
     let y = STAGE_Y + 0.0006;
     let rows = ((Z_APRON - Z_STAGE_BACK) / PLANK) as usize;

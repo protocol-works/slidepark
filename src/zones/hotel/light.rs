@@ -18,7 +18,7 @@ const RIM: usize = 1;
 const LOBBY: usize = 2;
 
 /// Where the one on the piano hangs.
-const FOLLOW: Vec3 = Vec3::new(-0.6, 12.9, 5.4);
+pub const FOLLOW: Vec3 = Vec3::new(-0.6, 12.9, 5.4);
 
 /// Where the key light is, what it shines at, how strong it is and how wide its beam.
 struct Beam {
@@ -36,18 +36,35 @@ const SUN: Beam = Beam {
     power: 3800.0,
     half: 0.34,
 };
+/// One hard lamp over the glass of the roof, high up on the right: it lights the floors near the
+/// front and the faces of things, and leaves the backs of the rooms to themselves.
 const LAMP: Beam = Beam {
-    from: Vec3::new(6.8, 13.4, -2.9),
-    to: Vec3::new(-3.4, 3.6, -6.4),
+    from: Vec3::new(6.0, 26.5, 8.5),
+    to: Vec3::new(-1.6, 5.0, -5.4),
     colour: 0xffffff,
-    power: 760.0,
-    half: 0.6,
+    power: 7000.0,
+    half: 0.30,
 };
+/// How bright the lamp of a room is: no two are alike, all are well under the lamp over the roof,
+/// and the one behind the piano, on the pale fan of the bandstand, is the brightest.
+const fn lamp(cell: Cell) -> f32 {
+    match cell {
+        Cell::Bar => 3.4,
+        Cell::Safe => 2.0,
+        Cell::Desk => 8.0,
+        Cell::Study => 2.4,
+        Cell::Band => 5.6,
+        Cell::Parlour => 4.2,
+        Cell::Bed => 2.4,
+        Cell::Ball => 2.5,
+        Cell::Loft => 4.2,
+    }
+}
 
 /// Lights `zone` and says how its light is baked.
 pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
     let spot = |beam: &Beam| {
-        SpotLight::look_at(beam.from, beam.to, beam.colour, beam.power, 45.0, beam.half)
+        SpotLight::look_at(beam.from, beam.to, beam.colour, beam.power, 60.0, beam.half)
     };
     let mut key = spot(&SUN);
     key.cast_shadow = true;
@@ -67,12 +84,23 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         zone.scene.add_point_light(lamp);
     }
 
-    // And one each for the tea and the bath.
-    for at in [fittings::tea_light(), fittings::bath_light()] {
-        let mut lamp = PointLight::new(at, 0xffe2b4, 1.0, 4.2);
+    // And one each for the tea and the bath, and two for the gallery.
+    let gallery = [-2.6_f32, 3.4].map(|x| Vec3::new(x, 7.3, 5.7));
+    for at in [fittings::tea_light(), fittings::bath_light()]
+        .into_iter()
+        .chain(gallery)
+    {
+        let mut lamp = PointLight::new(at, 0xffe2b4, 1.0, 4.8);
         lamp.intensity = 0.0;
         zone.scene.add_point_light(lamp);
     }
+
+    zone.scene.set_environment(Some(
+        EnvironmentConfig::new(lobby_environment())
+            .with_intensity(0.55)
+            .with_background_intensity(0.0),
+    ));
+    zone.scene.set_studio_fill_intensity(0.0);
 
     let (half, middle) = SKYLIGHT;
     zone.baked.rects.push(
@@ -95,7 +123,55 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
-    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.0035);
+    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0028);
+}
+
+/// What polished things reflect where there is nothing better: a dark hall, a bright roof light and
+/// rows of lamps to the north, three tall windows to the south.
+fn lobby_environment() -> EnvironmentMap {
+    const W: u32 = 256;
+    const H: u32 = 128;
+    use std::f32::consts::{PI, TAU};
+    let mut pixels = Vec::with_capacity((W * H) as usize);
+    for j in 0..H {
+        let polar = (j as f32 + 0.5) / H as f32 * PI;
+        for i in 0..W {
+            let turn = (i as f32 + 0.5) / W as f32 * TAU;
+            let d = Vec3::new(
+                polar.sin() * turn.cos(),
+                polar.cos(),
+                polar.sin() * turn.sin(),
+            );
+            let mut rgb = Vec3::splat(0.035 + 0.03 * d.y.max(0.0));
+            if d.y > 0.25 {
+                let at = Vec2::new(d.x, d.z) / d.y;
+                let bars = (at.x * 4.0).fract().abs() > 0.08 && (at.y * 3.0).fract().abs() > 0.1;
+                if at.x.abs() < 0.8 && at.y.abs() < 0.55 && bars {
+                    rgb = Vec3::new(2.3, 2.4, 2.5);
+                }
+            }
+            if d.z < -0.2 {
+                // Three storeys of lit rooms, with a lamp in each.
+                let at = Vec2::new(d.x, d.y) / -d.z;
+                let (column, row) = ((at.x + 1.5).rem_euclid(1.0), (at.y + 0.3).rem_euclid(0.62));
+                if at.x.abs() < 1.5 && (-0.3..1.56).contains(&at.y) {
+                    let frame = !(0.05..0.95).contains(&column) || !(0.05..0.57).contains(&row);
+                    let lamp = Vec2::new(column - 0.5, row - 0.42).length();
+                    let glow = 0.25 + 5.0 * (-(lamp / 0.07).powi(2)).exp();
+                    rgb = Vec3::new(1.0, 0.86, 0.66) * if frame { 0.03 } else { glow };
+                }
+            }
+            if d.z > 0.2 {
+                let at = Vec2::new(d.x, d.y) / d.z;
+                let near = ((at.x / 0.62).round() * 0.62).clamp(-0.62, 0.62);
+                if (at.x - near).abs() < 0.12 && (0.15..0.75).contains(&at.y) {
+                    rgb = Vec3::new(1.9, 1.5, 1.05);
+                }
+            }
+            pixels.push(rgb.to_array());
+        }
+    }
+    EnvironmentMap::from_rgb_f32(W, H, pixels)
 }
 
 /// Sets the lamps to the year `hotel` is in.
@@ -105,7 +181,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let lamps = [
         (KEY, beam.power),
         (RIM, hotel.beam),
-        (LOBBY, if film { 34.0 } else { 0.0 }),
+        (LOBBY, if film { 130.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {
         if let Some(light) = scene.spot_lights_mut().get_mut(index) {
@@ -119,15 +195,72 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         (key.inner_angle, key.outer_angle) = (beam.half * 0.7, beam.half);
     }
     if let Some(rim) = scene.spot_lights_mut().get_mut(RIM) {
+        // Today it is the sun.
+        let colour = if film { 0xffffff } else { 0xffcf8c };
+        rim.color = LinearColour::of(colour);
         rim.direction = (hotel.lit - rim.position).normalize_or(Vec3::NEG_Y);
     }
+    // What gets its colour back today glows for a moment: with a lamp that has nothing else to do then.
+    let (at, since) = hotel.flush;
+    let glows = if film {
+        0.0
+    } else {
+        5.0 * (-since * 2.6).exp() * (since * 9.0).min(1.0)
+    };
+    let (awake, glow) = (
+        super::bed::burns(hotel.alarm),
+        super::bandstand::glow(hotel),
+    );
+    // A safe has a lamp inside, as an icebox has, and the door has just come off the switch.
+    let sprung = hotel.sprung.map(|t| t - 0.2).filter(|t| *t > 0.0);
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
+        let power = Cell::ALL.get(index).map_or(
+            // Tea, bath, then the gallery.
+            match index.checked_sub(Cell::ALL.len()) {
+                Some(0) => 4.6,
+                Some(1) => 2.7,
+                _ => 15.0,
+            },
+            |cell| match cell {
+                // The one beside the bed is out until somebody drops in.
+                Cell::Bed if awake => 11.0,
+                Cell::Bed => 1.7,
+                Cell::Band => lamp(*cell) * (1.0 + 1.1 * glow),
+                Cell::Safe => sprung.map_or(lamp(*cell), |t| 7.0 + 11.0 * (-t * 1.6).exp()),
+                _ => lamp(*cell),
+            },
+        );
+        if index == Cell::Safe as usize {
+            light.position = if sprung.is_some() {
+                super::safe::REEL + Vec3::new(0.0, 0.25, 0.55)
+            } else {
+                fittings::light(Cell::Safe)
+            };
+        }
+        if index == Cell::Bed as usize {
+            light.position = if awake {
+                super::bed::light()
+            } else {
+                fittings::light(Cell::Bed)
+            };
+        }
         light.intensity = if film {
-            8.0 * (1.0 - 0.25 * swing)
+            power * (1.0 - 0.25 * swing)
         } else {
             0.0
         };
+        if index == 0 {
+            light.position = if film {
+                fittings::light(Cell::Bar)
+            } else {
+                at + Vec3::Y * 0.3
+            };
+            light.color = LinearColour::of(if film { 0xffe2b4 } else { 0xff8a3c });
+            if !film {
+                light.intensity = if glows > 0.01 { glows } else { 0.0 };
+            }
+        }
     }
 }
 

@@ -34,7 +34,7 @@ fn a_fall_never_jumps_and_stays_in_the_house() {
     for end in End::ALL {
         let path = Path::new(end);
         let long = path.seconds();
-        assert!((3.5..13.0).contains(&long), "{end:?} takes {long} s");
+        assert!((3.5..14.0).contains(&long), "{end:?} takes {long} s");
         let mut last = path.at(0.0);
         for k in 1..(long / DT) as u32 {
             let now = path.at(k as f32 * DT);
@@ -61,8 +61,11 @@ fn a_fall_never_jumps_and_stays_in_the_house() {
 #[test]
 fn a_piano_passes_every_wall_through_a_hole() {
     use super::plan::{ARCH_BC, ARCH_FE, DOOR_1, DOOR_2, DOOR_3, FLOORS, HOLE_CF, HOLE_DA, WALLS};
-    for end in End::ALL {
-        let path = Path::new(end);
+    let ways = End::ALL.map(|end| (end, Path::new(end)));
+    for (end, path) in ways
+        .into_iter()
+        .chain([(End::Safe, Path::small(End::Safe))])
+    {
         let mut last = path.at(0.0).at;
         for k in 1..(path.seconds() / DT) as u32 {
             let t = k as f32 * DT;
@@ -111,9 +114,9 @@ fn it_lands_on_its_feet_by_the_down_of_the_room() {
 #[test]
 fn small_things_touch_what_the_piano_lands_on() {
     for end in End::ALL {
-        let path = Path::new(end);
+        let path = Path::small(end);
         for (_, there) in path.hits(0.0, path.seconds()) {
-            let nut = there.small(0.12);
+            let nut = there.small(super::fittings::NUT);
             assert!((nut - there.at).dot(there.lean) > 0.3);
         }
     }
@@ -159,5 +162,110 @@ fn weigh() {
     sums.sort_by_key(|(_, (_, tris))| std::cmp::Reverse(*tris));
     for (name, (count, tris)) in sums {
         println!("{tris:>8} in {count:>3} {name}");
+    }
+}
+
+#[test]
+fn the_last_fall_comes_close_to_the_gallery_but_not_into_anybody() {
+    use super::fall::Hit;
+    use super::plan::{EDGE, GALLERY, RAIL};
+    use crate::player::EYE_HEIGHT;
+    let path = Path::new(End::Safe);
+    let who = Vec3::new(0.6, GALLERY + EYE_HEIGHT, EDGE + 0.62);
+    let mut near = f32::MAX;
+    for k in 0..(path.seconds() / DT) as u32 {
+        let now = path.at(k as f32 * DT);
+        near = near.min(now.at.distance(who));
+        // No corner of it reaches the rail.
+        for x in [-0.75_f32, 0.75] {
+            for (y, z) in [
+                (-0.5_f32, 0.55_f32),
+                (0.42, 0.55),
+                (0.2, 0.78),
+                (0.42, -0.8),
+            ] {
+                let corner = now.at + now.turn * Vec3::new(x, y, z);
+                assert!(corner.z < EDGE - 0.25, "{corner} at {}", k as f32 * DT);
+            }
+        }
+    }
+    assert!((2.0..3.0).contains(&near), "{near} m");
+    assert!(path.at(path.seconds()).at.y < RAIL);
+    let order = [Hit::Crash, Hit::Caught, Hit::Torn, Hit::Smash].map(|hit| path.when(hit));
+    assert!(order.is_sorted() && order[0].is_some(), "{order:?}");
+}
+
+/// Whether any part of the triangle `corners` is nearer than `radius` to the line through `path`.
+fn stands_in(corners: [Vec3; 3], path: &[Vec3], radius: f32) -> bool {
+    let [a, b, c] = corners;
+    let (low, high) = (a.min(b).min(c) - radius, a.max(b).max(c) + radius);
+    let near: Vec<_> = (path.windows(2))
+        .filter(|pair| {
+            let (p, q) = (pair[0], pair[1]);
+            p.min(q).cmple(high).all() && p.max(q).cmpge(low).all()
+        })
+        .collect();
+    if near.is_empty() {
+        return false;
+    }
+    let long = a.distance(b).max(a.distance(c)).max(b.distance(c));
+    let cells = (long / 0.12).ceil().clamp(1.0, 200.0) as u32;
+    (0..=cells).any(|i| {
+        (0..=cells - i).any(|j| {
+            let (u, v) = (i as f32 / cells as f32, j as f32 / cells as f32);
+            let at = a + (b - a) * u + (c - a) * v;
+            near.iter().any(|pair| {
+                let way = pair[1] - pair[0];
+                let k = ((at - pair[0]).dot(way) / way.length_squared()).clamp(0.0, 1.0);
+                (pair[0] + way * k).distance(at) < radius
+            })
+        })
+    })
+}
+
+/// The rides hide what stands in their way, but this room shows its things of either year anew with
+/// every frame: so nothing of it may stand there, seen or unseen.
+#[test]
+fn nothing_of_the_room_stands_in_the_tubes_of_the_rides() {
+    use crate::links::join::{arrive, leave};
+    use crate::zone::Gate;
+    let (_turn, mut zone) = hall();
+    let ahead = Vec3::new(0.0, -0.2, -1.0).normalize();
+    let mut ways = Vec::new();
+    for (gate, leaves) in [(zone.ways_out.first(), true), (zone.way_in.as_ref(), false)] {
+        let Some(Gate::Chute(chute)) = gate else {
+            panic!("the room has no slide there");
+        };
+        let way = if leaves {
+            leave(chute, Vec3::ZERO, ahead, 2.0)
+        } else {
+            arrive(chute, Vec3::ZERO, ahead, 2.0)
+        };
+        // Right up to the lining: a centimetre of anything there is a hole in its wall.
+        ways.push((way.bend().to_vec(), way.radius - 0.002));
+    }
+    let machine = zone.gameplay.film.as_ref().and_then(|f| f.machine.clone());
+    let machine = machine.expect("somebody runs the house");
+    for done in [0_u8, 0b11, 0b11_1111] {
+        machine.borrow_mut().reset();
+        machine.borrow_mut().restore(done, 0);
+        if let Some(animate) = &mut zone.animate {
+            animate(&mut zone.scene, 1.0 / 60.0);
+        }
+        for mesh in zone.scene.meshes() {
+            let world = zone.scene.world_matrix(mesh.node);
+            let data = mesh.geometry.to_mesh_data();
+            let at = |i: u16| world.transform_point3(Vec3::from(data.vertices[usize::from(i)].pos));
+            for (path, radius) in &ways {
+                let inside = (data.indices.as_chunks::<3>().0.iter())
+                    .find(|corners| stands_in(corners.map(at), path, *radius));
+                let name = zone.scene.graph().node(mesh.node).map(|n| n.name.clone());
+                assert!(
+                    inside.is_none(),
+                    "{name:?} stands in a tube at {} with {done:b} done",
+                    inside.map_or(Vec3::ZERO, |corners| at(corners[0]))
+                );
+            }
+        }
     }
 }

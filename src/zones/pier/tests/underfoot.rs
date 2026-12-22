@@ -10,7 +10,6 @@ use crate::world::{LoadOptions, World};
 use crate::zone::Pose;
 use crate::zones::ZONES;
 use crate::zones::pier::plan::{CLOTH, CRATE, EDGE, FLOOR, HALL};
-use crate::zones::pier::waves::CLIMBS;
 
 const TICK: f32 = 1.0 / 60.0;
 /// How far what bears one may be off what one sees: as in the test of all the rooms.
@@ -50,8 +49,7 @@ fn nothing_unseen_bears_one_in_the_dry_tank() {
                 player.step(TICK, &Input::default(), &loaded.physics);
             }
             let feet = player.feet;
-            // What is higher than a jump and a step nobody gets onto from here.
-            if feet.y > FLOOR + CLIMBS - 0.05 || !player.grounded {
+            if !player.grounded {
                 continue;
             }
             stood += 1;

@@ -1,43 +1,41 @@
-//! The rope with the sandbags on one end and the fire shutter on the other, the dish under the
-//! bags, and the door that somebody painted on the wall behind the shutter.
+//! The rope with the sandbags on one end and the fire shutter on the other (that is in
+//! `shutter.rs`), the dish under the bags, and the door that somebody painted on the wall behind
+//! the shutter.
 
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
+use super::shutter::{self, Shutter};
 use super::state::House;
-use crate::interact::kit::{Parts, plain};
+use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::interact::things::Stuff;
-use crate::zones::cinema::{hash, sheet};
+use crate::zones::cinema::sheet;
 
 /// The middle of the painted door.
 pub const DOOR: Vec3 = Vec3::new(-7.0, 1.1, -5.3);
 /// Half its width, and its height.
 pub const OPENING: (f32, f32) = (0.95, 2.15);
+/// The top of the light over the two leaves: with it a door has the proportions of one.
+pub const TOP: f32 = 2.55;
 /// Where the bags are, more or less.
 pub const BAGS: Vec3 = Vec3::new(-2.4, 2.05, -5.78);
 /// Where a ball lies in the dish.
 pub const DISH: Vec3 = Vec3::new(-2.4, 0.945, -5.78);
 /// The two pulleys, over the bags and over the shutter.
-const PULLEYS: [Vec3; 2] = [Vec3::new(-2.4, 7.3, -5.78), Vec3::new(-6.72, 7.3, -5.98)];
-/// The drum the rope runs onto, at the end of the shutter's roll.
-const DRUM: Vec3 = Vec3::new(-6.86, 2.26, -6.4);
+const PULLEYS: [Vec3; 2] = [Vec3::new(-2.4, 7.3, -5.78), Vec3::new(-6.72, 7.3, -5.0)];
 /// Height of the hook while the bags weigh nothing, and how far it comes down.
 const HOOK: (f32, f32) = (2.74, 0.78);
-/// The slats of the shutter, and the box over the door they roll up into.
-const SLATS: u8 = 19;
-const BOX: (f32, f32) = (2.15, 2.44);
-
 /// The nodes that move.
 #[derive(Clone, Debug)]
 pub struct Rig {
     hook: NodeId,
     bags: [NodeId; 3],
     ropes: [NodeId; 2],
-    slats: NodeId,
-    foot: NodeId,
+    shutter: Shutter,
     leaves: [NodeId; 2],
+    light: NodeId,
     handles: [NodeId; 2],
     pulleys: [NodeId; 2],
     /// Everything there is only in the film, and the shutter, which there is in both years.
@@ -46,27 +44,6 @@ pub struct Rig {
 
 fn at(position: Vec3) -> Pose3 {
     Pose3::new(position, Quat::IDENTITY)
-}
-
-/// Height of one slat.
-fn slat_pitch() -> f32 {
-    OPENING.1 / f32::from(SLATS)
-}
-
-/// Where slat `row`, counted from the floor, is with the shutter `up` so far: on its way to the
-/// roll, or wound onto that.
-fn slat_at(row: u8, up: f32) -> Mat4 {
-    const ROLL: f32 = 0.085;
-    let y = (f32::from(row) + 0.5) * slat_pitch() + up * OPENING.1;
-    let axle = Vec3::new(DOOR.x + 0.012 + ROLL, BOX.0 + 0.13, DOOR.z);
-    let over = y - axle.y;
-    if over <= 0.0 {
-        return Mat4::from_translation(Vec3::new(DOOR.x + 0.012, y, DOOR.z));
-    }
-    let turn = Quat::from_rotation_z(-over / ROLL);
-    // Every turn lies inside the last one.
-    let radius = (ROLL - 0.004 * over / ROLL).max(0.02);
-    Mat4::from_rotation_translation(turn, axle + turn * (Vec3::NEG_X * radius))
 }
 
 /// Sandbag number `index` as cloth: tied at the neck, slumped at the foot and lumpy in between.
@@ -99,62 +76,22 @@ fn sandbag(index: u32) -> MeshData {
     })
 }
 
-/// A door painted on canvas: panels, and the light and shade that were never there. The left leaf
-/// is the left half.
-fn paint() -> Texture2D {
-    const W: u32 = 512;
-    const H: u32 = 580;
-    let mut pixels = Vec::with_capacity((W * H * 4) as usize);
-    for y in 0..H {
-        for x in 0..W {
-            let leaf = (x % (W / 2)) as f32 / (W / 2) as f32;
-            let v = y as f32 / H as f32;
-            let mut tone = 1.0_f32;
-            for (top, bottom) in [(0.07_f32, 0.36_f32), (0.42, 0.56), (0.62, 0.93)] {
-                let (left, right) = (0.16, 0.84);
-                let inside = leaf > left && leaf < right && v > top && v < bottom;
-                if inside {
-                    let (dx0, dx1) = (leaf - left, right - leaf);
-                    let (dy0, dy1) = ((v - top) * 2.2, (bottom - v) * 2.2);
-                    let edge = dx0.min(dx1).min(dy0).min(dy1);
-                    tone = if edge < 0.035 {
-                        // Lit from the upper left, by whoever held the brush.
-                        if edge == dx0 || edge == dy0 {
-                            0.52
-                        } else {
-                            1.38
-                        }
-                    } else {
-                        0.88
-                    };
-                }
-            }
-            // Brush strokes along the grain, and thin paint at the edges.
-            let stroke = hash(x / 3, y / 90 + 700) * 0.12 + hash(x, y) * 0.05;
-            let seam = if !(0.015..=0.985).contains(&leaf) {
-                0.35
-            } else {
-                1.0
-            };
-            let tone = tone * (0.88 + stroke) * seam;
-            for channel in [176.0_f32, 70.0, 48.0] {
-                pixels.push((channel * tone).clamp(0.0, 255.0) as u8);
-            }
-            pixels.push(255);
-        }
-    }
-    Texture2D::from_rgba8(W, H, pixels)
+/// What it is made of.
+#[derive(Clone, Copy, Debug)]
+pub struct Looks {
+    /// Sackcloth.
+    pub sack: StandardMaterial,
+    /// The slats of the shutter, and its hood.
+    pub steel: StandardMaterial,
+    /// Brass, dented and polished.
+    pub brass: StandardMaterial,
+    /// A door that somebody painted on canvas.
+    pub paint: StandardMaterial,
 }
 
 /// Builds all of it.
-pub fn build(
-    scene: &mut Scene,
-    stuff: &Stuff,
-    rust: StandardMaterial,
-    sack: StandardMaterial,
-) -> Rig {
+pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Rig {
     let iron = stuff.metal(0x4a4642, 0.5);
-    let brass = stuff.metal(0xc79a4b, 0.28);
     let enamel = stuff.paint(0xe6e2d6);
     let hemp = stuff.matt(0xa98d5e);
     let mut nodes = Vec::new();
@@ -285,104 +222,26 @@ pub fn build(
             .ring(Vec3::NEG_Y * 0.186, Vec3::Y, 0.034, 0.008)
             .ring(Vec3::NEG_Y * 0.2, Vec3::Y, 0.036, 0.008);
         let cloth = if index == 0 {
-            sack.with_color_hex(0xc65a3e)
+            looks.sack.with_color_hex(0xc65a3e)
         } else {
-            sack
+            looks.sack
         };
         bag.spawn(scene, cloth, "sandbag", at(BAGS))
     });
     nodes.extend(bags);
 
-    // The shutter: slats that hang from a roll in the box over the door.
-    let (half, high) = OPENING;
-    let pitch = slat_pitch();
-    let mut slat = Parts::new();
-    // Each is a shallow trough with a rolled edge that the next one hooks into.
-    slat.cuboid(
-        Vec3::new(0.006, pitch * 0.8, half * 2.0 - 0.01),
-        Vec3::new(0.007, 0.0, 0.0),
-        Quat::from_rotation_z(0.06),
-    )
-    .rod(
-        Vec3::new(0.0, pitch * 0.44, 0.005 - half),
-        Vec3::new(0.0, pitch * 0.44, half - 0.005),
-        0.0125,
-        8,
-    );
-    let slats = scene.add_instanced_mesh(
-        InstancedMesh::from_matrices(
-            Geometry::custom(slat.mesh()),
-            rust,
-            (0..SLATS)
-                .map(|row| slat_at(row, 0.0))
-                .collect::<Vec<Mat4>>(),
-        )
-        .with_name("house-shutter")
-        .with_frustum_culled(false),
-    );
-    let mut foot = Parts::new();
-    foot.block(
-        Vec3::new(0.05, 0.07, half * 2.0 - 0.02),
-        0.012,
-        Vec3::Y * 0.035,
-        Quat::IDENTITY,
-    )
-    .bent(
-        &[
-            Vec3::new(0.02, 0.05, -0.07),
-            Vec3::new(0.06, 0.055, -0.06),
-            Vec3::new(0.06, 0.055, 0.06),
-            Vec3::new(0.02, 0.05, 0.07),
-        ],
-        0.008,
-        8,
-    );
-    let foot = foot.spawn(scene, iron, "shutter-foot", at(DOOR.with_y(0.0)));
-    let mut housing = Parts::new();
-    let middle = (BOX.0 + BOX.1) * 0.5;
-    housing
-        .block(
-            Vec3::new(0.3, BOX.1 - BOX.0, half * 2.0 + 0.16),
-            0.025,
-            Vec3::new(DOOR.x + 0.12, middle, DOOR.z),
-            Quat::IDENTITY,
-        )
-        .block(
-            Vec3::new(0.05, BOX.0, 0.07),
-            0.01,
-            Vec3::new(DOOR.x + 0.012, BOX.0 * 0.5, DOOR.z - half - 0.03),
-            Quat::IDENTITY,
-        )
-        .block(
-            Vec3::new(0.05, BOX.0, 0.07),
-            0.01,
-            Vec3::new(DOOR.x + 0.012, BOX.0 * 0.5, DOOR.z + half + 0.03),
-            Quat::IDENTITY,
-        );
-    for k in 0..7_u8 {
-        let z = DOOR.z - half + 0.05 + f32::from(k) * (half * 2.0 - 0.1) / 6.0;
-        housing.egg(
-            Vec3::splat(0.011),
-            Vec3::new(DOOR.x + 0.27, BOX.1 - 0.05, z),
-            Quat::IDENTITY,
-        );
-    }
-    housing.spawn(scene, iron, "shutter-box", at(Vec3::ZERO));
-    let mut drum = Parts::new();
-    drum.rod(DRUM - Vec3::Z * 0.09, DRUM + Vec3::Z * 0.09, 0.07, 18)
-        .rod(DRUM, DRUM.with_x(-7.0), 0.02, 8);
-    drum.spawn(scene, iron, "shutter-drum", at(Vec3::ZERO));
+    let shutter = shutter::build(scene, stuff, looks.steel, looks.steel);
 
     // The painted door: canvas on a frame, in two leaves hinged at the sides.
-    let picture = scene.add_texture(paint());
-    let flat = plain(0xffffff, 0.85, 0.0).with_albedo_map(picture);
+    let (half, high) = OPENING;
+    let sill = 1.0 - high / TOP;
     let leaves = [-1.0_f32, 1.0].map(|side| {
         let mut leaf = Parts::new();
         // Seen from the room the left of the picture is towards +Z.
         let part = if side > 0.0 {
-            [0.0, 0.0, 0.5, 1.0]
+            [0.0, sill, 0.5, 1.0]
         } else {
-            [0.5, 0.0, 1.0, 1.0]
+            [0.5, sill, 1.0, 1.0]
         };
         let middle = Vec3::new(0.0, high * 0.5, -side * half * 0.5);
         for (x, out) in [(0.014, -1.0), (-0.014, 1.0)] {
@@ -394,43 +253,56 @@ pub fn build(
             );
         }
         let hinge = DOOR + Vec3::new(-0.06, -DOOR.y, side * half);
-        leaf.spawn(scene, flat, "painted-door", at(hinge))
+        leaf.spawn(scene, looks.paint, "painted-door", at(hinge))
     });
     nodes.extend(leaves);
+    // The light over it stays where it is.
+    let mut light = Parts::new();
+    light.card(
+        Vec3::new(DOOR.x + 0.014, (high + TOP) * 0.5, DOOR.z),
+        Vec3::NEG_Z * (half * 2.0),
+        Vec3::Y * (TOP - high),
+        [0.0, 0.0, 1.0, sill],
+    );
+    let light = light.spawn(scene, looks.paint, "painted-light", at(Vec3::ZERO));
+    nodes.push(light);
     let handles = [-1.0_f32, 1.0].map(|side| {
+        // A plate and a knob, where the painter has set them down in two strokes.
         let mut handle = Parts::new();
         handle
+            .block(
+                Vec3::new(0.012, 0.25, 0.07),
+                0.005,
+                Vec3::new(0.004, -0.045, side * 0.002),
+                Quat::IDENTITY,
+            )
             .turned(
                 &[
                     (0.001, 0.0),
-                    (0.03, 0.0),
-                    (0.028, 0.008),
-                    (0.011, 0.012),
-                    (0.011, 0.05),
+                    (0.03, 0.006),
+                    (0.024, 0.014),
+                    (0.011, 0.02),
+                    (0.011, 0.034),
+                    (0.024, 0.042),
+                    (0.031, 0.054),
+                    (0.031, 0.062),
+                    (0.022, 0.074),
+                    (0.001, 0.078),
                 ],
-                18,
+                26,
                 Vec3::ZERO,
                 Quat::from_rotation_z(-FRAC_PI_2),
-            )
-            .bent(
-                &[
-                    Vec3::new(0.05, 0.0, 0.0),
-                    Vec3::new(0.055, 0.0, side * 0.05),
-                    Vec3::new(0.05, 0.004, side * 0.12),
-                ],
-                0.011,
-                10,
             );
-        handle.spawn(scene, brass, "door-handle", at(DOOR))
+        handle.spawn(scene, looks.brass, "door-handle", at(DOOR))
     });
     nodes.extend(handles);
     Rig {
         hook,
         bags,
         ropes,
-        slats,
-        foot,
+        shutter,
         leaves,
+        light,
         handles,
         pulleys,
         film: nodes,
@@ -473,20 +345,14 @@ impl Rig {
             Vec3::new(1.0, taut, 1.0),
         );
         let far = PULLEYS[1] - Vec3::X * 0.13;
-        let to = DRUM + Vec3::X * 0.06 - far;
+        let to = shutter::ROPE - far;
         let down = Quat::from_rotation_arc(Vec3::NEG_Y, to.normalize_or(Vec3::NEG_Y));
         put(self.ropes[1], far, down, Vec3::new(1.0, to.length(), 1.0));
         for pulley in self.pulleys.iter().zip(PULLEYS) {
             let turn = Quat::from_rotation_z(-house.shutter * HOOK.1 / 0.13);
             put(*pulley.0, pulley.1, turn, Vec3::ONE);
         }
-        let (half, high) = OPENING;
-        put(
-            self.foot,
-            DOOR.with_y(high * house.shutter),
-            Quat::IDENTITY,
-            Vec3::ONE,
-        );
+        let (half, _) = OPENING;
         let k = house.door * house.door * (3.0 - 2.0 * house.door);
         let shake = house.shake();
         // Somebody has papered over it since.
@@ -495,14 +361,19 @@ impl Rig {
         } else {
             Vec3::splat(1e-4)
         };
+        put(self.light, Vec3::ZERO, Quat::IDENTITY, there);
         for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
             let hinge = DOOR + Vec3::new(-0.06, -DOOR.y, side * half);
             let swing = Quat::from_rotation_y(side * (1.72 * k + 0.012 * shake.abs()));
             put(self.leaves[index], hinge, swing, there);
-            let knob = Vec3::new(0.014, 1.04, -side * (half - 0.09));
+            let knob = Vec3::new(0.014, 0.91, -side * (half - 0.066));
             let turn = swing * Quat::from_rotation_x(side * 0.42 * shake.max(0.0));
             // Paint until there is colour, then brass.
-            let solid = Vec3::new(house.real.max(0.02), 1.0, 1.0);
+            let solid = if house.real > 0.03 {
+                Vec3::new(house.real, 1.0, 1.0)
+            } else {
+                Vec3::splat(1e-4)
+            };
             put(
                 self.handles[index],
                 hinge + swing * knob,
@@ -510,8 +381,6 @@ impl Rig {
                 solid * there,
             );
         }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.slats) {
-            mesh.refit_matrices(|index, matrix| *matrix = slat_at(index as u8, house.shutter));
-        }
+        self.shutter.draw(scene, house.shutter);
     }
 }

@@ -3,8 +3,7 @@
 
 use relic::prelude::*;
 
-use crate::interact::kit::{Parts, plain};
-use crate::interact::spec::Pose3;
+use crate::interact::kit::Parts;
 use crate::interact::things::Stuff;
 use crate::zones::cinema::hash;
 
@@ -124,108 +123,8 @@ impl Corn {
     }
 }
 
-/// Builds the machine and the grains. Returns the grains, and the parts that belong to the film.
-pub fn build(scene: &mut Scene, stuff: &Stuff) -> (NodeId, Vec<NodeId>) {
-    let origin = Pose3::new(AT, Quat::from_rotation_y(-0.5));
-    let red = stuff.paint(0xa52c20);
-    let brass = stuff.metal(0xc79a4b, 0.3);
-    let mut frame = Parts::new();
-    // A cart with a glass case and a striped roof.
-    frame
-        .block(
-            Vec3::new(0.7, 0.62, 0.5),
-            0.03,
-            Vec3::Y * 0.56,
-            Quat::IDENTITY,
-        )
-        .block(
-            Vec3::new(0.76, 0.05, 0.56),
-            0.02,
-            Vec3::Y * 0.89,
-            Quat::IDENTITY,
-        )
-        .block(
-            Vec3::new(0.76, 0.05, 0.56),
-            0.02,
-            Vec3::Y * 1.62,
-            Quat::IDENTITY,
-        )
-        .turned(
-            &[
-                (0.36, 0.0),
-                (0.3, 0.09),
-                (0.16, 0.16),
-                (0.05, 0.2),
-                (0.001, 0.21),
-            ],
-            24,
-            Vec3::Y * 1.64,
-            Quat::IDENTITY,
-        );
-    let mut metal = Parts::new();
-    for x in [-1.0_f32, 1.0] {
-        for z in [-1.0_f32, 1.0] {
-            let post = Vec3::new(x * 0.34, 0.0, z * 0.24);
-            metal.rod(post + Vec3::Y * 0.9, post + Vec3::Y * 1.6, 0.011, 8);
-        }
-        metal.ring(Vec3::new(x * 0.39, 0.3, 0.12), Vec3::X, 0.29, 0.014);
-        for spoke in 0..4_u8 {
-            let a = f32::from(spoke) * std::f32::consts::FRAC_PI_4;
-            let way = Vec3::new(0.0, a.sin(), a.cos()) * 0.285;
-            let hub = Vec3::new(x * 0.39, 0.3, 0.12);
-            metal.rod(hub - way, hub + way, 0.007, 6);
-        }
-    }
-    metal
-        .turned(
-            &[
-                (0.001, 0.0),
-                (0.1, 0.0),
-                (0.13, 0.04),
-                (0.13, 0.12),
-                (0.122, 0.12),
-                (0.12, 0.045),
-            ],
-            24,
-            Vec3::new(0.0, 1.3, 0.0),
-            Quat::IDENTITY,
-        )
-        .rod(
-            Vec3::new(0.0, 1.42, 0.0),
-            Vec3::new(0.0, 1.6, 0.0),
-            0.008,
-            8,
-        )
-        .rod(
-            Vec3::new(-0.36, 0.78, 0.3),
-            Vec3::new(0.36, 0.78, 0.3),
-            0.013,
-            10,
-        );
-    let mut glass = Parts::new();
-    for (x, z, turn) in [
-        (0.0, 0.24, 0.0),
-        (0.0, -0.24, std::f32::consts::PI),
-        (0.34, 0.0, std::f32::consts::FRAC_PI_2),
-        (-0.34, 0.0, -std::f32::consts::FRAC_PI_2),
-    ] {
-        let turn = Quat::from_rotation_y(turn);
-        let wide = if x == 0.0 { 0.68 } else { 0.48 };
-        glass.card(
-            Vec3::new(x, 1.25, z),
-            turn * Vec3::X * wide,
-            Vec3::Y * 0.7,
-            [0.0, 0.0, 1.0, 1.0],
-        );
-    }
-    let pane = plain(0xdfe8ea, 0.06, 0.0)
-        .with_opacity(0.14)
-        .with_double_sided(true);
-    let nodes = vec![
-        frame.spawn(scene, red, "corn-cart", origin),
-        metal.spawn(scene, brass, "corn-brass", origin),
-        glass.spawn(scene, pane, "corn-glass", origin),
-    ];
+/// Builds the grains.
+pub fn build(scene: &mut Scene, stuff: &Stuff) -> NodeId {
     let mut grain = Parts::new();
     for (at, half) in [
         (Vec3::ZERO, 0.012_f32),
@@ -242,7 +141,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (NodeId, Vec<NodeId>) {
     let matrices = (start.grains.iter())
         .map(|g| Mat4::from_translation(g.at))
         .collect::<Vec<Mat4>>();
-    let corn = scene.add_instanced_mesh(
+    scene.add_instanced_mesh(
         InstancedMesh::from_matrices(
             Geometry::custom(grain.mesh()),
             stuff.matt(0xf6e2a6),
@@ -251,8 +150,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (NodeId, Vec<NodeId>) {
         .with_name("corn")
         .with_cast_shadow(false)
         .with_frustum_culled(false),
-    );
-    (corn, nodes)
+    )
 }
 
 #[cfg(test)]

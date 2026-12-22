@@ -1,23 +1,22 @@
 //! Everything that is there, and where it is drawn from: one state, at two sizes and sometimes at
 //! three. What is on the table hangs under one group in the model and under another on the set.
 
-use std::f32::consts::TAU;
-
 use relic::glam::Vec4;
 use relic::prelude::*;
 
 use super::board::{self, Board, put};
 use super::fittings::{self, CORD, LAMP};
 use super::ground;
-use super::loft::{self, BORE, LIP, Shell};
+use super::loft::Shell;
 use super::loose::{self, Pair};
 use super::movers;
 use super::paints::Paints;
-use super::scale::{TABLE_MAX, TIMES, grown};
+use super::projector::{self, Picture};
+use super::scale::{KNEE, LOFT_X, RIDGE, TABLE_MAX, TIMES, grown};
 use super::sides::SKYLIGHT;
-use super::small::{Small, Swatch, paint};
-use super::state::{MOUTH, Stage};
-use super::{old, turnings};
+use super::small::Small;
+use super::state::Stage;
+use super::{booth, hand, joinery, old, tubes, turnings, window};
 use crate::interact::kit::{self, Parts, plain};
 use crate::interact::spec::{Effect, Item, Pose3, Trigger};
 use crate::zones::guests::{Dress, Figure, Hat};
@@ -60,9 +59,13 @@ pub struct Cast {
     bulbs: Vec<NodeId>,
     marble: NodeId,
     finger: NodeId,
-    /// Its shadow, on the floor.
-    shadow: NodeId,
-    patches: Vec<NodeId>,
+    /// Its shadow, on the boards and on the model.
+    shadows: [NodeId; 2],
+    /// Everything that is lit by the bake, and how brightly.
+    baked: Vec<(NodeId, f32)>,
+    shaded: f32,
+    pub picture: Picture,
+    pub gloom: tubes::Gloom,
     meadow: [Vec<Vec4>; 3],
     bloomed: f32,
     /// What there is only in the film, in both years, and only today.
@@ -90,7 +93,11 @@ impl Cast {
         let [tiny, _] = [1.0 / TIMES, TIMES].map(|size| {
             let root = scene.add_group("loft", grown(size));
             for (mesh, paint) in &shell.0 {
-                put(scene, root, mesh, *paint, "loft");
+                let node = put(scene, root, mesh, *paint, "loft");
+                // The giant one is behind every lamp there is.
+                if let (true, Some(mesh)) = (size > 1.0, scene.mesh_mut(node)) {
+                    mesh.cast_shadow = false;
+                }
             }
             if size > 1.0 {
                 film.push(root);
@@ -142,7 +149,7 @@ impl Cast {
         });
         let cord = fittings::cord().spawn(
             scene,
-            stuff.matt(0xb39d74),
+            stuff.matt(0x4a3a28),
             "cord",
             Pose3::new(CORD, Quat::IDENTITY),
         );
@@ -166,41 +173,32 @@ impl Cast {
             group
         });
         let finger = scene.add_group("finger", Transform::IDENTITY.with_uniform_scale(TIMES));
-        for (parts, paint) in fittings::finger().into_iter().zip([
-            stuff.matt(0xd9a883),
-            stuff.paint(0xe8b81e),
-            stuff.paint(0xf0cdb4),
+        for (parts, paint) in hand::hand().into_iter().zip([
+            stuff.matt(0xfffdf6),
+            stuff.matt(0x8d8577),
+            stuff.matt(0xf6f4ee),
+            stuff.matt(0x23262b),
         ]) {
-            put(
-                scene,
-                finger,
-                &Geometry::custom(parts.mesh()),
-                paint,
-                "finger",
-            );
+            let mesh = Geometry::custom(parts.mesh());
+            // The weave stays as fine as cotton is, however large the hand.
+            let [u, v] = paint.uv_scale;
+            let paint = paint
+                .with_uv_scale(u * 14.0, v * 14.0)
+                .with_normal_scale(0.4);
+            put(scene, finger, &mesh, paint, "finger");
         }
-
-        let shadow = scene.add_group("hand-shadow", Transform::IDENTITY);
-        for (k, soft) in [0.0, 0.05, 0.11].into_iter().enumerate() {
-            let dark = plain(0x000000, 1.0, 0.0)
-                .transparent(0.26)
-                .with_double_sided(true);
-            let mesh = Geometry::custom(fittings::hand_shadow(soft).mesh());
-            let node = put(scene, shadow, &mesh, dark, "hand-shadow");
-            if let Some(node) = scene.transform_mut(node) {
-                node.position.y = 0.006 + 0.002 * k as f32;
-            }
-            if let Some(mesh) = scene.mesh_mut(node) {
-                mesh.cast_shadow = false;
-            }
-        }
+        let shadows = hand::shade().map(|mesh| {
+            let mesh = Mesh::new(Geometry::custom(mesh), paints.shade);
+            scene.add(mesh.with_name("hand-shadow").with_cast_shadow(false))
+        });
 
         let marble = {
             let mut glass = Parts::new();
             glass.egg(Vec3::splat(0.011), Vec3::ZERO, Quat::IDENTITY);
             glass.spawn(scene, stuff.paint(0x2a6fb0), "marble", HERE)
         };
-        let patches = mouth(scene, paints);
+        let picture = projector::build(scene, paints);
+        let gloom = tubes::Gloom::new(scene, paints);
         film.push(marble);
 
         let guests: Vec<Figure> = (GUESTS.iter().zip(&stage.guests))
@@ -210,8 +208,9 @@ impl Cast {
         let (items, pairs) = loose::build(scene, stuff);
 
         let swell = scene.add_group("swell", Transform::IDENTITY);
-        let grass = Geometry::custom(turnings::grass());
-        put(scene, swell, &grass, paints.ground, "swell-grass");
+        let grass = Geometry::custom(turnings::growth());
+        let green = paints.paint.with_double_sided(true);
+        put(scene, swell, &grass, green, "swell-grass");
         let planks = Geometry::custom(turnings::boards());
         let wood = paints.boards.with_double_sided(true);
         put(scene, swell, &planks, wood, "swell-boards");
@@ -222,8 +221,19 @@ impl Cast {
                 .with_name("sponge"),
         );
         let curtain = scene.add_group("curtain", Transform::IDENTITY);
-        let cloth = Geometry::custom(turnings::curtain());
-        put(scene, curtain, &cloth, paints.curtain, "curtain");
+        for (cloth, paint) in
+            (turnings::curtain().into_iter()).zip([paints.curtain, paints.cloud_far])
+        {
+            let node = put(scene, curtain, &Geometry::custom(cloth), paint, "curtain");
+            if let (BlendMode::Alpha, Some(mesh)) = (paint.blend_mode, scene.mesh_mut(node)) {
+                mesh.cast_shadow = false;
+            }
+        }
+        let clouds = Mesh::new(Geometry::custom(turnings::clouds()), paints.clouds)
+            .with_name("clouds")
+            .with_cast_shadow(false)
+            .with_receive_shadow(false);
+        film.push(scene.add(clouds));
         let rail = turnings::rail();
         rail.spawn(scene, stuff.metal(0xb08a48, 0.3), "rail", HERE);
         film.extend([swell, curtain, sky(scene, paints)]);
@@ -243,9 +253,14 @@ impl Cast {
             bulbs,
             marble,
             finger,
-            shadow,
-            patches,
+            shadows,
+            baked: (scene.meshes().iter())
+                .filter_map(|m| Some((m.node, m.lightmap.as_ref()?.intensity)))
+                .collect(),
+            picture,
+            gloom,
             meadow,
+            shaded: 1.0,
             bloomed: -1.0,
             film,
             today,
@@ -315,13 +330,8 @@ impl Cast {
             node.rotation = Quat::from_rotation_z(-stage.marble.0 * 56.0);
         }
         self.tap(scene, stage);
-        for (index, patch) in self.patches.iter().enumerate() {
-            // The paint gives way to the real thing from the middle outwards.
-            let gone = stage.mouth * (self.patches.len() as f32 + 0.5) > index as f32 + 0.5;
-            if scene.graph().world_visible(*patch) == gone {
-                scene.set_visible(*patch, !gone);
-            }
-        }
+        self.picture.draw(scene, stage);
+        self.gloom.draw(scene, stage.player.map(|(feet, _)| feet));
         if (stage.bloom - self.bloomed).abs() > 1e-4 {
             self.bloomed = stage.bloom;
             for board in &self.boards {
@@ -329,87 +339,67 @@ impl Cast {
             }
         }
         if let Some(ghost) = scene.point_lights_mut().first_mut() {
-            ghost.intensity = if stage.film { 0.0 } else { super::GHOST_LIGHT };
+            // Today it is the bulb on the empty stage, in the film the lamp over the tiny reel.
+            let lamp = stage.rocked.place(booth::lamp_at());
+            (ghost.position, ghost.intensity, ghost.range) = if stage.film {
+                (lamp, 0.022 * stage.lamp, 0.45)
+            } else {
+                (old::GHOST, super::GHOST_LIGHT, 45.0)
+            };
+        }
+        // The hand takes the light from the room.
+        let shaded = 1.0 - 0.45 * stage.sides.shade().map_or(0.0, |(dark, _)| dark);
+        if (shaded - self.shaded).abs() > 1e-4 {
+            self.shaded = shaded;
+            for (node, full) in &self.baked {
+                if let Some(light) = scene.mesh_mut(*node).and_then(|m| m.lightmap.as_mut()) {
+                    light.intensity = full * shaded;
+                }
+            }
         }
         for (index, light) in scene.spot_lights_mut().iter_mut().enumerate() {
             if let Some(full) = super::LIGHTS.get(index) {
                 let own = if index < 2 { stage.lamp } else { 1.0 };
+                let own = if index == 0 { own * shaded } else { own };
                 let year = if stage.film { full.film } else { full.today };
                 light.intensity = year * own;
             }
         }
     }
 
-    /// The finger on the skylight.
+    /// The finger on the skylight, and the shadow of the hand, which comes first.
     fn tap(&self, scene: &mut Scene, stage: &Stage) {
+        let shade = stage.sides.shade();
+        for (index, node) in self.shadows.into_iter().enumerate() {
+            scene.set_visible(node, shade.is_some());
+            let Some((dark, off)) = shade else {
+                continue;
+            };
+            if let Some(paint) = scene.material_mut(node) {
+                paint.opacity = dark;
+                // It comes in along the arm.
+                paint.uv_offset = [-0.80 * off / hand::COVERS, -0.60 * off / hand::COVERS];
+            }
+            if let (1, Some(place)) = (index, scene.transform_mut(node)) {
+                *place = stage.rocked.transform(1.0);
+            }
+        }
         let far = stage.sides.finger();
         scene.set_visible(self.finger, far.is_some());
-        scene.set_visible(self.shadow, far.is_some());
-        if let (Some(far), Some(node)) = (far, scene.transform_mut(self.shadow)) {
-            // It falls across the floor and over whoever looks into the tiny loft.
-            node.rotation = Quat::from_rotation_y(0.16);
-            node.position = Vec3::new(-0.30, 0.0, 1.22) + node.rotation * Vec3::X * (far * 2.6);
-        }
         let (Some(far), Some(node)) = (far, scene.transform_mut(self.finger)) else {
             return;
         };
-        let lean = Quat::from_rotation_z(-0.42) * Quat::from_rotation_x(0.18);
-        node.rotation = lean;
-        node.position = SKYLIGHT + Vec3::new(-0.17, 0.19, 0.0) + lean * Vec3::Y * (far * 2.2);
-    }
-}
-
-/// The mouth that is painted on the wall, in rings, the innermost first: a tunnel in perspective,
-/// by somebody who had more yellow than time.
-fn mouth(scene: &mut Scene, paints: &Paints) -> Vec<NodeId> {
-    const RINGS: usize = 11;
-    let round = |k: usize| {
-        let far = k as f32 / RINGS as f32;
-        // The tunnel bends away: its rings crowd together towards one side.
-        let middle = Vec2::new(-0.34, 0.20) * (1.0 - far).powf(1.6) * BORE;
-        (middle, BORE * 1.035 * far.powf(1.25))
-    };
-    let mut patches: Vec<NodeId> = (0..RINGS)
-        .map(|k| {
-            let ((from, inner), (to, outer)) = (round(k), round(k + 1));
-            let mut ring = Parts::new();
-            ring.sheet(48, 1, |u, v| {
-                let way = Vec2::from_angle(u * TAU);
-                let p = (from + way * inner).lerp(to + way * outer, v);
-                let uv = p / (BORE * 2.07);
-                (Vec3::new(-0.012, p.y, p.x), [0.5 + uv.x, 0.5 - uv.y])
-            });
-            let mesh = Mesh::new(
-                Geometry::custom(ring.mesh()),
-                paints.tunnel.with_double_sided(true),
-            );
-            scene.add(mesh.with_name("painted-mouth").with_position(MOUTH))
-        })
-        .collect();
-    let mut ran = Parts::new();
-    drips(&mut ran);
-    let mesh = Mesh::new(
-        Geometry::custom(paint(ran.mesh(), Swatch::Yellow)),
-        paints.paint.with_double_sided(true),
-    );
-    patches.push(scene.add(mesh.with_name("painted-mouth").with_position(MOUTH)));
-    patches
-}
-
-/// Paint that ran down the wall under it.
-fn drips(ring: &mut Parts) {
-    for k in 0..9 {
-        let a = -2.55 + k as f32 * 0.24 + 0.05 * (k as f32 * 2.7).sin();
-        let long = 0.05 + 0.055 * (1.0 + (k as f32 * 4.1).sin());
-        let wide = 0.012 + 0.004 * (k as f32 * 1.9).cos();
-        let foot = Vec2::from_angle(a) * BORE * 1.02;
-        ring.sheet(1, 5, |u, v| {
-            let taper = if v > 0.8 { 1.25 } else { 0.7 + 0.3 * (1.0 - v) };
-            let z = foot.x + (u - 0.5) * wide * taper;
-            let y = foot.y + 0.01 - long * v;
-            // Never lower than the hole's own rim allows the wall to show.
-            (Vec3::new(-0.011, y, z), [u * 0.02, v * 0.1])
-        });
+        // It lies low over the glass, from the ridge down, so that one sees all of it.
+        let slope = Vec2::new(LOFT_X, RIDGE - KNEE).normalize();
+        let (out, up) = (
+            Vec3::new(slope.y, slope.x, 0.0),
+            Vec3::new(-slope.x, slope.y, 0.0),
+        );
+        let along = (up * 0.62 + Vec3::Z * 0.78).normalize_or(up);
+        let y = (out * 0.60 + along * 0.80).normalize_or(out);
+        let z = (-out - y * (-out).dot(y)).normalize_or(Vec3::NEG_Y);
+        node.rotation = Quat::from_mat3(&relic::glam::Mat3::from_cols(y.cross(z), y, z));
+        node.position = SKYLIGHT + out * 0.085 - along * 0.42 + (y * 0.8 + out * 0.6) * (far * 1.9);
     }
 }
 
@@ -435,32 +425,66 @@ pub struct Lofts(pub Vec<(Geometry, StandardMaterial)>);
 pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
     let Shell {
         boards,
+        lining,
         slates,
         plaster,
         beams,
         frame,
         back,
+        cut: [cut_boards, cut_plaster, cut_beams, cut_lining, cut_frame],
         ..
     } = shell;
     let mut kept = Vec::new();
-    for (parts, old, new, name) in [
-        (boards, paints.boards_old, paints.boards, "shell-boards"),
-        (plaster, paints.plaster_old, paints.plaster, "shell-plaster"),
-        (beams, paints.beams_old, paints.beams, "shell-beams"),
-        (frame, paints.frame_old, paints.frame, "shell-frame"),
+    for (parts, cut, old, new, name) in [
+        (
+            boards,
+            cut_boards,
+            paints.boards_old,
+            paints.boards,
+            "shell-boards",
+        ),
+        (
+            lining,
+            cut_lining,
+            paints.lining_old,
+            paints.lining,
+            "shell-lining",
+        ),
+        (
+            plaster,
+            cut_plaster,
+            paints.plaster_old,
+            paints.plaster,
+            "shell-plaster",
+        ),
+        (
+            beams,
+            cut_beams,
+            paints.beams_old,
+            paints.beams,
+            "shell-beams",
+        ),
+        (
+            frame,
+            cut_frame,
+            paints.frame_old,
+            paints.frame,
+            "shell-frame",
+        ),
     ] {
-        let mesh = Geometry::custom(parts.mesh());
-        scene.add(Mesh::new(mesh.clone(), old).with_name(name));
-        kept.push((mesh, new));
+        let mesh = parts.mesh();
+        // The other two are whole: no way out goes through them.
+        let mut whole = Parts::new();
+        whole.add(&mesh, Mat4::IDENTITY);
+        whole.add(&cut.mesh(), Mat4::IDENTITY);
+        scene.add(Mesh::new(Geometry::custom(mesh), old).with_name(name));
+        kept.push((Geometry::custom(whole.mesh()), new));
     }
     kept.push((Geometry::custom(slates.mesh()), paints.slates));
     back.spawn(scene, paints.plaster_old, "shell-plaster", HERE);
-    loft::trestle().spawn(scene, paints.beams_old, "shell-beams", HERE);
-    loft::bench().spawn(scene, paints.beams_old, "shell-beams", HERE);
-    for (a, b) in [(LIP + Vec3::Z * 2.4, LIP), (MOUTH, MOUTH + Vec3::X * 2.4)] {
-        let mesh = Geometry::custom(loft::tube(a, b, BORE));
-        scene.add(Mesh::new(mesh, paints.tube).with_name("bore"));
-    }
+    joinery::trestle().spawn(scene, paints.beams_old, "shell-beams", HERE);
+    joinery::bench().spawn(scene, paints.beams_old, "shell-beams", HERE);
+    tubes::raise(scene, paints);
     Lofts(kept)
 }
 
@@ -469,6 +493,7 @@ pub fn renew(scene: &mut Scene, paints: &Paints) -> Vec<Effect> {
     let years = (Trigger::Unfilmed, Trigger::Film);
     [
         ("shell-boards", paints.boards),
+        ("shell-lining", paints.lining),
         ("shell-plaster", paints.plaster),
         ("shell-beams", paints.beams),
         ("shell-frame", paints.frame),
@@ -480,8 +505,12 @@ pub fn renew(scene: &mut Scene, paints: &Paints) -> Vec<Effect> {
 
 /// The panes of the window, which nothing baked may see.
 pub fn glaze(scene: &mut Scene, paints: &Paints) {
-    let mesh = Mesh::new(Geometry::custom(loft::panes()), paints.pane)
+    let mesh = Mesh::new(Geometry::custom(window::panes()), paints.pane)
         .with_name("panes")
         .with_cast_shadow(false);
     scene.add(mesh);
+    let marks = Mesh::new(Geometry::custom(joinery::marks()), paints.marks)
+        .with_name("wall-marks")
+        .with_cast_shadow(false);
+    scene.add(marks);
 }

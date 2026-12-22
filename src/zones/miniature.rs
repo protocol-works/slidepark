@@ -5,17 +5,23 @@
 
 mod audience;
 mod board;
+mod booth;
 mod buildings;
 mod cast;
+mod crew;
 mod drips;
 mod fittings;
 mod ground;
+mod hand;
+mod joinery;
 mod loft;
 mod loose;
 mod movers;
 mod old;
 mod paints;
 mod park;
+mod projector;
+mod reel;
 mod roll;
 mod scale;
 mod script;
@@ -25,7 +31,9 @@ mod state;
 mod table;
 #[cfg(test)]
 mod tests;
+mod tubes;
 mod turnings;
+mod window;
 
 use std::f32::consts::{FRAC_PI_4, PI};
 
@@ -42,10 +50,11 @@ use crate::zone::{
 };
 
 use cast::{Cast, Lofts};
-use loft::{BORE, HATCH, LIP};
+use loft::{BORE, LIP};
 use paints::Paints;
 use scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, outside};
 use state::{MOUTH, STEP_COLOUR, STEP_REEL, STEP_TREE, Stage, WHEEL_AT};
+use window::HATCH;
 
 /// How bright a lamp is in the film, and how bright today.
 struct Light {
@@ -78,7 +87,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x05060a);
     let paints = Paints::new(ctx, &mut scene)?;
     let shell = loft::build();
-    let colliders = shell.colliders.clone();
+    let mut colliders = shell.colliders.clone();
+    colliders.push(projector::solid());
     let lofts = cast::raise(&mut scene, &paints, shell);
 
     let lamp = fittings::LAMP + Vec3::Y * 0.02;
@@ -115,12 +125,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let arrival = Pose::facing(Vec3::new(LIP.x, 0.0, 2.35), Vec3::new(-0.2, 0.0, -1.0));
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = colliders;
-    zone.ways_out = vec![Gate::Chute(
-        Chute::new(vec![MOUTH, MOUTH + Vec3::X * 2.4]).with_radius(BORE),
-    )];
-    zone.way_in = Some(Gate::Chute(
-        Chute::new(vec![LIP + Vec3::Z * 2.4, LIP]).with_radius(BORE),
-    ));
+    zone.ways_out = vec![Gate::Chute(Chute::new(tubes::way_out()).with_radius(BORE))];
+    zone.way_in = Some(Gate::Chute(Chute::new(tubes::way_in()).with_radius(BORE)));
     zone.baked.rects.push(
         // What comes in by the window.
         RectAreaLight::new(
@@ -194,6 +200,17 @@ fn furnish(
             angle: FRAC_PI_4,
         },
     ));
+    // They stay where they are; an effect that says so keeps the ride from clearing them away.
+    effects.extend(
+        (cast.picture.screens().chain(cast.gloom.screens())).map(|(node, at)| {
+            let kind = EffectKind::Move {
+                node,
+                from: at,
+                to: at,
+            };
+            Effect::new(Trigger::Film, 0.0, kind)
+        }),
+    );
     (gameplay(items, effects, &cast, stage), cast)
 }
 
@@ -216,24 +233,36 @@ fn gameplay(
     let ride = stage.borrow().landing();
     let set = FilmSet {
         things: loose::things(),
-        cradles: vec![Cradle {
-            name: "model",
-            verb: "Pour over",
-            year: Year::Film,
-            accepts: vec![loose::CAN, loose::JUG],
-            rest: Pose3::new(
-                fittings::HOOK_AT,
-                Quat::from_rotation_y(0.9) * Quat::from_rotation_x(2.05),
-            ),
-            focus: Vec3::new(-0.05, 1.22, 0.05),
-            radius: 0.62,
-        }],
+        cradles: vec![
+            Cradle {
+                name: "model",
+                verb: "Pour over",
+                year: Year::Film,
+                accepts: vec![loose::CAN, loose::JUG],
+                rest: Pose3::new(
+                    fittings::HOOK_AT,
+                    Quat::from_rotation_y(0.9) * Quat::from_rotation_x(2.05),
+                ),
+                focus: Vec3::new(-0.05, 1.22, 0.05),
+                radius: 0.62,
+            },
+            Cradle {
+                name: "projector",
+                verb: "Put the reel on",
+                year: Year::Film,
+                accepts: vec![loose::REEL],
+                rest: projector::on_spindle(),
+                focus: projector::SPINDLE - Vec3::Y * 0.12,
+                radius: 0.42,
+            },
+        ],
         swaps: vec![Swap {
             name: "tiny reel",
             alike: vec![loose::WHEEL],
             gives: loose::REEL,
-            centre: buildings::reel_at(),
-            radius: 0.07,
+            centre: booth::reel_at(),
+            radius: 0.10,
+            size: booth::REEL_R,
             reach: 2.6,
             step: Some(STEP_REEL),
         }],
@@ -295,19 +324,27 @@ fn puzzle() -> PuzzleDef {
             StepDef::new("The tram outside is stuck behind a fallen tree.")
                 .plainly("Turn the brass handwheel: the ball rolls against the tree on the track.")
                 .with_toast("The tram is free"),
-            StepDef::new("There is a reel in the tiny cinema, no bigger than a button.")
+            StepDef::new("There is a reel on the tiny cinema, with spokes like a wheel.")
                 .plainly("Hold the cartwheel from the tram and use it on the tiny reel.")
                 .after(1 << STEP_TREE, "The tram is still stuck")
                 .with_toast("It is as big as it looks"),
-            StepDef::new("The slide out is only painted on. The can on the tram has colour in it.")
-                .plainly("Pour the can of colour over the model.")
-                .after(1 << STEP_TREE, "The tram is still stuck")
-                .with_toast("The colour runs over the hills"),
+            StepDef::new(
+                "The way out is only a picture, and it stands still. Its projector has no reel.",
+            )
+            .plainly("Put the reel on the projector.")
+            .after(1 << STEP_REEL, "The projector has no reel")
+            .with_toast("The picture runs"),
+            StepDef::new(
+                "The picture runs, but it is grey. The can from the tram has colour in it.",
+            )
+            .plainly("Pour the can of colour over the model.")
+            .after(1 << STEP_TREE, "The tram is still stuck")
+            .with_toast("The colour runs over the hills"),
         ],
-        locked: "It is only painted on",
+        locked: "It is only a picture. It wants a reel, and colour.",
         solved_objective: "The slide is real.",
         solved_toast: "",
     }
 }
 
-const _: () = assert!(STEP_COLOUR == 3 && HATCH.0.x < HATCH.1.x);
+const _: () = assert!(STEP_COLOUR == 4 && HATCH.0.x < HATCH.1.x);

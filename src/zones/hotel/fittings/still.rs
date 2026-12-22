@@ -6,11 +6,12 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use relic::prelude::*;
 
 use super::super::cast::{TEA, on_east_wall};
-use super::super::furniture::{chair, cup, lamp, parlour_palm, round_table, table};
-use super::super::kit::{Kind, Set, Skin, When, step};
-use super::super::plan::{BATH, CROWN, FLOORS, GALLERY, HOLLOW, HOOK, TRAY, WIDE};
+use super::super::furniture::{chair, cup, lamp, lamp_of, parlour_palm, round_table, table};
+use super::super::kit::{Kind, Place, Set, Skin, When, hash, step};
+use super::super::plan::{BATH, CEILING, CROWN, DISH, FLOORS, GALLERY, HOLLOW, HOOK, LIES, WIDE};
 use super::super::slab::Slab;
 use super::{FLAT, v};
+use crate::interact::kit::Parts;
 use crate::zone::Collider;
 
 /// What does not move.
@@ -69,46 +70,72 @@ pub fn build(set: &mut Set) {
     });
     set.solid.push(Collider::cylinder(foot, 0.5, 0.74));
 
-    // The hook for the fire bucket, with a plate that says so.
-    let mut hook = set.at(
-        Mat4::from_rotation_translation(Quat::from_rotation_y(PI), HOOK),
-        Kind::Prop,
-        When::Both,
-    );
+    // The post for the fire bucket, as there is one on every stage. It stands in the way.
+    let mut hook = set.at(Mat4::from_translation(HOOK), Kind::Prop, When::Both);
+    let floor = -HOOK.y;
     hook.of(Skin::Iron, |p| {
-        p.slab(v(0.09, 0.2, 0.02), 0.006, v(0.0, 0.33, -0.33), FLAT)
-            .bent(
-                &[
-                    v(0.0, 0.33, -0.33),
-                    v(0.0, 0.31, -0.12),
-                    v(0.0, 0.24, 0.0),
-                    v(0.0, 0.28, 0.06),
-                ],
-                0.013,
-                10,
-            );
-        // A shelf bracket under it, so that it is not all on the handle.
-        p.slab(v(0.36, 0.025, 0.36), 0.008, v(0.0, -0.148, -0.16), FLAT)
-            .bent(
-                &[v(0.0, -0.16, 0.0), v(0.0, -0.24, -0.2), v(0.0, -0.4, -0.33)],
-                0.012,
-                8,
-            );
+        p.turned(
+            &[
+                (0.001, 0.05),
+                (0.06, 0.05),
+                (0.17, 0.025),
+                (0.185, 0.012),
+                (0.185, 0.0),
+            ]
+            .map(|(r, y)| (r, y + floor))
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>(),
+            28,
+            POST,
+            FLAT,
+        )
+        .rod(POST + Vec3::Y * floor, POST + Vec3::Y * 0.92, 0.021, 14)
+        .bent(
+            &[
+                POST + Vec3::Y * 0.36,
+                POST + v(0.0, 0.41, 0.10),
+                POST + v(0.0, 0.36, 0.22),
+                POST + v(0.0, 0.245, 0.24),
+                POST + v(0.0, 0.25, 0.29),
+            ],
+            0.012,
+            10,
+        );
+        // A little shelf under it, so that it is not all on the handle.
+        p.turned(
+            &[
+                (0.001, -0.15),
+                (0.13, -0.15),
+                (0.14, -0.142),
+                (0.13, -0.134),
+                (0.001, -0.134),
+            ],
+            28,
+            Vec3::ZERO,
+            FLAT,
+        )
+        .bent(
+            &[
+                v(0.0, -0.145, 0.02),
+                POST + v(0.0, -0.17, 0.14),
+                POST - Vec3::Y * 0.36,
+            ],
+            0.012,
+            8,
+        );
     });
-    hook.solid(v(-0.18, -0.16, -0.34), v(0.18, -0.136, 0.02));
+    hook.of(Skin::Red, |p| {
+        p.slab(v(0.44, 0.24, 0.02), 0.008, POST + v(0.0, 0.76, 0.008), FLAT);
+    });
+    hook.of(Skin::Brass, |p| {
+        p.egg(Vec3::splat(0.034), POST + Vec3::Y * 0.94, FLAT);
+    });
+    hook.solid(v(-0.13, -0.16, -0.13), v(0.13, -0.136, 0.13));
+    set.solid
+        .push(Collider::cylinder((HOOK + POST).with_y(0.0), 0.19, 2.0));
 
-    // The arm the tray hangs on.
-    let mut arm = set.at(Mat4::from_translation(TRAY), Kind::Prop, When::Both);
-    arm.of(Skin::Iron, |p| {
-        p.slab(v(0.08, 0.03, 0.2), 0.008, v(0.0, -0.085, 0.03), FLAT);
-        for x in [-0.2_f32, 0.2] {
-            p.bent(
-                &[v(0.0, -0.085, 0.0), v(x * 0.8, -0.06, 0.0), v(x, 0.0, 0.0)],
-                0.011,
-                8,
-            );
-        }
-    });
+    dish(set);
 
     // The flower box at the end of the gallery, for the palm to lie down on.
     let base = v(CROWN.x, GALLERY, CROWN.z);
@@ -134,10 +161,59 @@ pub fn build(set: &mut Set) {
     corridor(set);
 }
 
-/// A bath with feet, on the ceiling, which to the ducks is the floor.
-fn bath(set: &mut Set) {
-    let world = Mat4::from_rotation_translation(Quat::from_rotation_x(PI), BATH);
-    let mut tub = set.at(world, Kind::Prop, When::Both);
+/// Where the post of the fire bucket stands from it.
+const POST: Vec3 = Vec3::new(0.0, 0.0, -0.27);
+
+/// The long silver dish on the rail, into which everybody throws back what they caught.
+fn dish(set: &mut Set) {
+    let mut place = set.at(Mat4::from_translation(DISH), Kind::Prop, When::Both);
+    let half = v(LIES + 0.17, 0.0, 0.14);
+    place.of(Skin::Enamel, |p| {
+        p.block(
+            v(half.x * 2.0, 0.012, half.z * 2.0),
+            0.005,
+            v(0.0, -0.006, 0.0),
+            FLAT,
+        );
+        // A rolled rim, and a hollow for each.
+        let rim: Vec<Vec3> = (0..=36_u8)
+            .map(|k| {
+                let (s, c) = (f32::from(k) / 36.0 * TAU).sin_cos();
+                let square = |a: f32, e: f32| a.signum() * a.abs().powf(e);
+                v(square(c, 0.35) * half.x, 0.035, square(s, 0.35) * half.z)
+            })
+            .collect();
+        p.bent(&rim, 0.012, 8);
+        for pair in rim.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            p.sheet(1, 1, |u, w| {
+                let at = a.lerp(b, u) * v(1.0 - 0.06 * w, 1.0, 1.0 - 0.1 * w);
+                (at.with_y(0.035 * (1.0 - w)), [u, w])
+            });
+        }
+        for k in [-1.0_f32, 0.0, 1.0] {
+            p.ring(v(k * LIES, 0.004, 0.0), Vec3::Y, 0.075, 0.006);
+        }
+        for x in [-0.2_f32, 0.2] {
+            p.block(v(0.05, 0.05, 0.12), 0.01, v(x, -0.03, -0.02), FLAT);
+        }
+    });
+    place.solid(-half - Vec3::Y * 0.03, half);
+    for (a, b) in [
+        (v(-half.x, 0.0, -half.z), v(half.x, 0.05, -half.z + 0.015)),
+        (v(-half.x, 0.0, half.z - 0.015), v(half.x, 0.05, half.z)),
+        (v(-half.x, 0.0, -half.z), v(-half.x + 0.015, 0.05, half.z)),
+        (v(half.x - 0.015, 0.0, -half.z), v(half.x, 0.05, half.z)),
+        // And low walls between the hollows, so that nothing rolls from one to the next.
+        (v(-0.155, 0.0, -half.z), v(-0.145, 0.03, half.z)),
+        (v(0.145, 0.0, -half.z), v(0.155, 0.03, half.z)),
+    ] {
+        place.solid(a, b);
+    }
+}
+
+/// A tub with feet and a rolled rim, 1.7 m long.
+pub fn tub(tub: &mut Place<'_>) {
     tub.of(Skin::Enamel, |p| {
         let shape = |u: f32, w: f32, inset: f32| {
             let a = u * TAU;
@@ -160,8 +236,6 @@ fn bath(set: &mut Set) {
             (at, [a, b])
         });
     });
-    // It has a lamp to read by, on the same floor as the bath.
-    lamp(&mut tub, v(0.35, 0.0, -0.85), 1.45);
     tub.of(Skin::Brass, |p| {
         for (x, z) in [
             (-0.5_f32, -0.24_f32),
@@ -178,7 +252,7 @@ fn bath(set: &mut Set) {
                 0.026,
                 8,
             )
-            .knob(v(0.045, 0.035, 0.045), v(x * 1.05, 0.03, z * 1.15), FLAT);
+            .egg(v(0.05, 0.035, 0.05), v(x * 1.05, 0.032, z * 1.15), FLAT);
         }
         // The taps stand on the ceiling, as they should.
         p.rod(v(-1.02, 0.0, 0.0), v(-1.02, 0.78, 0.0), 0.02, 12)
@@ -201,13 +275,22 @@ fn bath(set: &mut Set) {
             );
         }
     });
+}
+
+/// A bath on the ceiling, which to the ducks is the floor.
+fn bath(set: &mut Set) {
+    let world = Mat4::from_rotation_translation(Quat::from_rotation_x(PI), BATH);
+    let mut place = set.at(world, Kind::Prop, When::Both);
+    tub(&mut place);
+    // It has a lamp to read by, on the same floor as the bath.
+    lamp(&mut place, v(0.35, 0.0, -0.85), 1.45);
     // The water lies in it as it would in any bath.
-    tub.only(When::Film).of(Skin::Glass, |p| {
+    place.only(When::Film).of(Skin::Water, |p| {
         p.sheet(6, 40, |u, w| {
             let (s, c) = (w * TAU).sin_cos();
             let x = c.signum() * c.abs().powf(0.75) * 0.79 * u;
             let z = s.signum() * s.abs().powf(0.85) * 0.35 * u;
-            let y = 0.5 + 0.006 * ((x * 9.0).sin() + (z * 13.0 + 1.0).sin());
+            let y = 0.5 + 0.02 * ((x * 17.0).sin() + (z * 23.0 + x * 7.0).sin());
             (v(x, y, z), [x, z])
         });
     });
@@ -215,48 +298,77 @@ fn bath(set: &mut Set) {
 
 /// Where the standard lamp by the tea table is, in the space of those who sit there.
 fn tea_lamp() -> Vec3 {
-    v(0.0, 0.0, -0.95)
+    v(-0.42, 0.0, -1.12)
 }
 
 /// Where the light over the bath comes from.
 pub fn bath_light() -> Vec3 {
-    BATH + v(0.35, -1.5, 0.75)
+    BATH + v(-0.25, -1.2, 0.2)
 }
 
-/// Where its light comes from.
+/// Where its light comes from: from the lamp, but so far round the table that whoever stands in the
+/// lobby sees the lit side of the china.
 pub fn tea_light() -> Vec3 {
-    TEA + on_east_wall() * (tea_lamp() + v(0.0, 1.5, 0.12))
+    TEA + on_east_wall() * v(-0.35, 1.7, 0.35)
 }
+
+/// On it: a cup, and another on the other side; the bowl of sugar; and how far off the cakes are.
+pub const CUP: Vec3 = Vec3::new(0.24, 0.727, 0.12);
+pub const BOWL: Vec3 = Vec3::new(0.0, 0.725, 0.06);
+const CAKE: f32 = -0.2;
 
 /// The tea table on the wall, laid.
 fn tea(set: &mut Set) {
     let world = Mat4::from_rotation_translation(on_east_wall(), TEA);
     let mut place = set.at(world, Kind::Prop, When::Both);
-    round_table(&mut place, 0.4, 0.72);
+    round_table(&mut place, 0.46, 0.72);
     chair(&mut place.moved(step(-0.86, 0.0, 0.0, FRAC_PI_2)));
     chair(&mut place.moved(step(0.86, 0.0, 0.0, -FRAC_PI_2)));
-    lamp(&mut place, tea_lamp(), 1.62);
+    lamp_of(&mut place, Skin::Wood, tea_lamp(), 1.62);
     place.of(Skin::Enamel, |p| {
-        cup(p, v(-0.2, 0.725, 0.13));
-        cup(p, v(0.2, 0.725, 0.13));
-        // The sugar.
+        for side in [-1.0_f32, 1.0] {
+            let big = Mat4::from_translation(v(side * CUP.x, CUP.y, CUP.z))
+                * Mat4::from_rotation_y(0.5 * side)
+                * Mat4::from_scale(Vec3::splat(1.3));
+            let mut one = Parts::new();
+            cup(&mut one, Vec3::ZERO);
+            p.add(&one.mesh(), big);
+        }
+        // The sugar, in an open bowl with two ears, heaped.
         p.turned(
             &[
-                (0.001, 0.72),
-                (0.026, 0.722),
-                (0.042, 0.745),
-                (0.036, 0.772),
-                (0.04, 0.776),
-                (0.012, 0.79),
-                (0.009, 0.8),
-                (0.001, 0.803),
-            ],
-            20,
-            v(0.0, 0.0, 0.0),
+                (0.001, 0.0),
+                (0.034, 0.0),
+                (0.03, 0.012),
+                (0.06, 0.035),
+                (0.068, 0.062),
+                (0.073, 0.066),
+                (0.066, 0.066),
+                (0.056, 0.04),
+                (0.001, 0.03),
+            ]
+            .map(|(r, y)| (r, y + BOWL.y)),
+            28,
+            BOWL.with_y(0.0),
             FLAT,
         );
+        for side in [-1.0_f32, 1.0] {
+            p.ring(BOWL + v(side * 0.08, 0.045, 0.0), Vec3::Z, 0.018, 0.004);
+        }
+        for k in 0..17_u32 {
+            let h = |s: u32| hash(k, 700 + s);
+            let a = k as f32 * 2.4;
+            let r = 0.043 * ((k as f32 + 0.5) / 17.0).sqrt();
+            let at = BOWL + v(a.cos() * r, 0.074 - 9.0 * r * r + 0.004 * h(1), a.sin() * r);
+            p.block(
+                Vec3::splat(0.021),
+                0.002,
+                at,
+                Quat::from_rotation_y(h(2) * PI) * Quat::from_rotation_x((h(3) - 0.5) * 1.4),
+            );
+        }
         // Cakes, on two floors.
-        for (y, r) in [(0.75_f32, 0.15_f32), (0.88, 0.075)] {
+        for (y, r) in [(0.75_f32, 0.15_f32), (0.90, 0.085)] {
             p.turned(
                 &[
                     (0.001, y),
@@ -265,14 +377,14 @@ fn tea(set: &mut Set) {
                     (0.001, y + 0.01),
                 ],
                 24,
-                v(0.0, 0.0, -0.16),
+                v(0.0, 0.0, CAKE),
                 FLAT,
             );
         }
     });
     place.of(Skin::Brass, |p| {
-        p.rod(v(0.0, 0.72, -0.16), v(0.0, 0.99, -0.16), 0.006, 8)
-            .ring(v(0.0, 1.01, -0.16), Vec3::Z, 0.02, 0.005);
+        p.rod(v(0.0, 0.72, CAKE), v(0.0, 1.03, CAKE), 0.006, 8)
+            .ring(v(0.0, 1.05, CAKE), Vec3::Z, 0.022, 0.005);
     });
     place.of(Skin::Leather, |p| {
         for k in 0..13_u8 {
@@ -280,18 +392,29 @@ fn tea(set: &mut Set) {
             let (a, r, y) = if k < 9 {
                 (f32::from(k) / 9.0 * TAU, 0.118, 0.785)
             } else {
-                (f32::from(k) / 4.0 * TAU + 0.5, 0.045, 0.915)
+                (f32::from(k) / 4.0 * TAU + 0.5, 0.045, 0.933)
             };
-            p.knob(
-                v(0.024, 0.022, 0.024),
-                v(a.cos() * r, y, -0.16 + a.sin() * r),
+            p.egg(
+                v(0.028, 0.02, 0.028),
+                v(a.cos() * r, y, CAKE + a.sin() * r),
                 FLAT,
             );
         }
     });
-    // One may lean on the wall beside it, but not on the cake.
+    place.only(When::Film).of(Skin::Leather, |p| {
+        // Tea as deep as it gets.
+        for side in [-1.0_f32, 1.0] {
+            let at = v(side * CUP.x, CUP.y + 0.074, CUP.z);
+            p.turned(&[(0.05, 0.0), (0.001, 0.0006)], 20, at, FLAT);
+        }
+    });
+    // One may lean on the wall beside it, but not on the cake, and not come down on it from the
+    // palm either.
     let at = TEA + v(-0.45, 0.0, 0.0);
-    set.solid.push(Collider::cuboid(at, v(0.95, 2.6, 0.95)));
+    set.solid.push(Collider::cuboid(
+        at.with_y(CEILING * 0.5),
+        v(0.95, CEILING, 0.95),
+    ));
 }
 
 /// A cloud of plywood on ropes over the roof.
@@ -314,7 +437,8 @@ fn cloud(set: &mut Set) {
             for side in [1.0_f32, -1.0] {
                 p.sheet(80, 2, |u, w| {
                     let x = (u - 0.5) * 4.9 * side;
-                    let high = if n == 0 { puff(x) } else { puff(x) * 1.6 };
+                    // Low in front, for whoever looks up at what is on it.
+                    let high = puff(x) * [0.4, 0.9, 1.8][n];
                     let low = -0.32 * (1.0 - (x / 2.45).powi(2)).max(0.0) - 0.06;
                     let y = low + (high + 0.02 - low) * w;
                     (v(x, y - 0.06, z + 0.012 * side), [x, y])

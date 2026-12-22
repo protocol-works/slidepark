@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use relic::prelude::*;
 
 use super::{at, v};
-use crate::interact::kit::{Parts, plain};
+use crate::interact::kit::Parts;
 use crate::interact::spec::{Item, Nature, Pose3};
 use crate::interact::things::{Stuff, unshadowed};
 use crate::zone::Collider;
@@ -91,12 +91,14 @@ pub fn wind(set: &mut Set<'_>) -> NodeId {
     drum
 }
 
-/// A sheet of steel on two chains in a frame.
-pub fn thunder(set: &mut Set<'_>) -> NodeId {
+/// A sheet of steel on two chains in a frame, with a handle along its foot. It has been shaken often.
+pub fn thunder(set: &mut Set<'_>, steel: StandardMaterial) -> [NodeId; 2] {
     let mut frame = Parts::new();
     for side in [-1.0_f32, 1.0] {
         let x = SHEET.x + side * 0.68;
-        frame.cuboid(v(0.09, 2.5, 0.09), v(x, 1.25, SHEET.z), Quat::IDENTITY);
+        // On its end, for the grain.
+        let up = Quat::from_rotation_z(FRAC_PI_2);
+        frame.cuboid(v(2.5, 0.09, 0.09), v(x, 1.25, SHEET.z), up);
         frame.cuboid(v(0.08, 0.08, 0.9), v(x, 0.04, SHEET.z), Quat::IDENTITY);
         for z in [-1.0_f32, 1.0] {
             let (a, b) = (v(x, 0.08, SHEET.z + z * 0.4), v(x, 0.62, SHEET.z));
@@ -107,26 +109,50 @@ pub fn thunder(set: &mut Set<'_>) -> NodeId {
     set.trim(frame, set.skins.timber, "thunder-frame");
     let mut sheet = Parts::new();
     for side in [-1.0_f32, 1.0] {
-        sheet.sheet(10, 18, |a, b| {
+        sheet.sheet(28, 44, |a, b| {
             let x = (a - 0.5) * 1.0 * side;
             let y = -0.22 - 1.72 * b;
-            let bend = 0.03 * (y * 3.1 + 0.6).sin() + 0.012 * (x * 7.0 + y * 2.0).sin();
-            (v(x, y, bend + side * -0.001), [x, y])
+            let bend = 0.045 * (y * 3.1 + 0.6).sin() + 0.018 * (x * 7.0 + y * 2.0).sin();
+            // Knees, elbows and one whole scene painter.
+            let dent = |at: Vec2, r: f32, deep: f32| {
+                deep * (-(Vec2::new(x, y) - at).length_squared() / (r * r)).exp()
+            };
+            let knocks = dent(Vec2::new(0.21, -1.32), 0.17, 0.035)
+                + dent(Vec2::new(-0.27, -1.05), 0.12, -0.028)
+                + dent(Vec2::new(0.05, -0.62), 0.10, 0.018)
+                + dent(Vec2::new(-0.12, -1.62), 0.13, 0.024)
+                + dent(Vec2::new(0.38, -0.86), 0.09, -0.02);
+            // One corner has been trodden on.
+            let bent = 0.13 * ((-x - 0.32).max(0.0) * (-y - 1.62).max(0.0) * 14.0).min(1.0);
+            let at = v(x, y, bend + knocks + bent + side * -0.001);
+            (at, [0.5 - x * side, b])
         });
         sheet.rod(v(side * 0.4, 0.0, 0.0), v(side * 0.4, -0.25, 0.0), 0.008, 6);
     }
-    sheet.rod(v(-0.5, -1.94, 0.0), v(0.5, -1.94, 0.0), 0.014, 6);
     let hangs = v(SHEET.x, 2.4, SHEET.z);
-    let node = sheet.spawn(
-        set.scene,
-        plain(0xa4a8ab, 0.42, 0.35).with_double_sided(true),
-        "thunder-sheet",
-        at(hangs),
-    );
-    set.loose.push(node);
+    let node = sheet.spawn(set.scene, steel, "thunder-sheet", at(hangs));
+    // A broomstick on two loops of rope, to shake it by.
+    let mut handle = Parts::new();
+    let y = -1.36;
+    handle.rod(v(-0.31, y, 0.13), v(0.31, y, 0.13), 0.019, 12);
+    for x in [-0.25_f32, 0.25] {
+        handle.bent(
+            &[
+                v(x, y + 0.09, 0.02),
+                v(x, y + 0.04, 0.12),
+                v(x, y - 0.025, 0.145),
+                v(x, y - 0.02, 0.10),
+                v(x, y + 0.05, 0.03),
+            ],
+            0.009,
+            6,
+        );
+    }
+    let handle = handle.spawn(set.scene, set.skins.jetty, "thunder-sheet", at(hangs));
+    set.loose.extend([node, handle]);
     set.colliders
         .push(Collider::cuboid(SHEET.with_y(1.2), v(1.5, 2.4, 0.25)));
-    node
+    [node, handle]
 }
 
 /// Fish `index` of plywood: flat, sawn out and painted on both sides.

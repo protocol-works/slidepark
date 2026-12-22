@@ -69,6 +69,9 @@ pub struct Thunder {
     pub since: Option<f32>,
     /// Times it was shaken.
     pub times: u8,
+    /// How far the storm cloud has come down on its wires, `0.0..=1.0`, and how fast it falls.
+    pub low: f32,
+    falls: f32,
 }
 
 /// Seconds a thunderstorm lasts.
@@ -82,13 +85,32 @@ impl Thunder {
             self.since = Some(0.0);
             self.times = self.times.saturating_add(1);
         }
+        // Somebody up there lets the cloud go, and hauls it up again hand over hand.
+        let storm = self.since.is_some_and(|t| t > 0.1 && t < STORM - 3.0);
+        if storm {
+            self.falls += 5.5 * dt;
+            self.low += self.falls * dt;
+            if self.low >= 1.0 {
+                self.low = 1.0;
+                self.falls *= -0.32;
+            }
+        } else {
+            self.falls = 0.0;
+            let hand = 0.5 + 0.5 * (self.low * 40.0).sin();
+            self.low = (self.low - 0.55 * (0.25 + hand) * dt).max(0.0);
+        }
     }
 
     /// How brightly the clouds glow.
     pub fn glow(&self) -> f32 {
         self.since.map_or(0.0, |t| {
             let flash = |at: f32, k: f32| k * (-(t - at).max(0.0) * 3.4).exp() * step(at, t);
-            (flash(0.12, 1.0) + flash(0.55, 0.7) + flash(1.9, 0.5)).min(1.0)
+            (flash(0.10, 0.8)
+                + flash(0.34, 1.0)
+                + flash(1.5, 0.7)
+                + flash(2.3, 1.0)
+                + flash(3.9, 0.7))
+            .min(1.0)
         })
     }
 
@@ -153,24 +175,52 @@ impl Fish {
         };
     }
 
-    /// Where fish `index` is, and which way it swims, with the sea at `level`.
-    pub fn pose(&self, index: usize, level: f32) -> Option<(Vec3, f32)> {
+    /// Where fish `index` is, which way it swims, and how far its nose is up, with the sea at `level`.
+    pub fn pose(&self, index: usize, level: f32) -> Option<(Vec3, f32, f32)> {
         match *self {
             Self::Flat => None,
             Self::Swimming(t, out) => Some(round(index, t, ease(0.0, 1.0, out), level)),
             Self::Diving(from, t) => {
-                let (to, yaw) = round(index, 0.0, 0.0, level);
+                let (to, yaw, _) = round(index, 0.0, 0.0, level);
                 let k = (t / DIVE).clamp(0.0, 1.0);
                 // In a bow over the first wave, and head first into the water.
-                let bow = Vec3::Y * (1.5 * k * (1.0 - k));
-                Some((from.lerp(to, k) + bow, yaw))
+                let bow = Vec3::Y * (3.4 * k * (1.0 - k));
+                Some((from.lerp(to, k) + bow, yaw, 0.9 * (1.0 - 2.0 * k)))
             }
+        }
+    }
+
+    /// Whether fish `index` is in the air.
+    pub fn leaps(&self, index: usize) -> bool {
+        match *self {
+            Self::Swimming(t, _) => leap(index, t).is_some(),
+            _ => false,
+        }
+    }
+
+    /// Whether fish `index` has gone through the water in the last `dt`, either way.
+    pub fn breaks(&self, index: usize, dt: f32) -> bool {
+        match *self {
+            Self::Swimming(t, _) => leap(index, t).is_some() != leap(index, t - dt).is_some(),
+            _ => false,
         }
     }
 }
 
+/// How often a fish leaps, how long it is in the air, and how high it gets: a head over the edge of the
+/// tank, from the puddle.
+const LEAPS: (f32, f32, f32) = (4.6, 0.98, 1.55);
+
+/// How far through its leap fish `index` is after swimming for `t` seconds, if it is in one.
+fn leap(index: usize, t: f32) -> Option<f32> {
+    // The first comes soon after the splash.
+    let t = t - 0.9 - 1.1 * index as f32;
+    let k = t.rem_euclid(LEAPS.0) / LEAPS.1;
+    (t > 0.0 && k < 1.0).then_some(k)
+}
+
 /// A round of the puddle, or of the sea when it is `out`, with a leap now and then.
-fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32) {
+fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32, f32) {
     let n = index as f32;
     let ring = |mid: Vec3, wide: f32, long: f32, pace: f32| {
         let turn = t * pace + n * 2.09 + 1.2;
@@ -187,15 +237,13 @@ fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32) {
         0.34 + 0.05 * n,
     );
     let (at, way) = (small.0.lerp(wide.0, out), small.1.lerp(wide.1, out));
-    let leap = (t * 0.55 + n * 2.1).sin();
-    let up = if t > 1.0 {
-        (leap - 0.80).max(0.0) * 6.0 * (0.35 + 0.65 * out)
-    } else {
-        0.0
-    };
-    let level = PUDDLE + (level - PUDDLE) * ease(0.0, 0.3, out);
-    let y = (level - 0.1 + up).max(FLOOR + 0.2);
-    (at.with_y(y), (-way.x).atan2(-way.z))
+    let level = level.max(PUDDLE);
+    let swims = (level - 0.1).max(FLOOR + 0.2);
+    let (up, nose) = leap(index, t).map_or((0.0, 0.0), |k| {
+        let high = LEAPS.2 * (1.0 - 0.28 * out);
+        (high * 4.0 * k * (1.0 - k), 1.15 * (1.0 - 2.0 * k))
+    });
+    (at.with_y(swims + up), (-way.x).atan2(-way.z), nose)
 }
 
 /// The reel, in the room behind the sky.
@@ -238,12 +286,15 @@ mod tests {
         thunder.step(0.1, true);
         thunder.step(0.15, false);
         assert!(thunder.glow() > 0.5);
-        for _ in 0..60 * 10 {
+        let mut low = 0.0_f32;
+        for _ in 0..60 * 14 {
             thunder.step(1.0 / 60.0, false);
+            low = low.max(thunder.low);
         }
+        assert_eq!(low, 1.0, "the cloud came down");
         assert_eq!(
-            (thunder.glow(), thunder.rain(), thunder.bolt()),
-            (0.0, 0.0, 0.0)
+            (thunder.glow(), thunder.rain(), thunder.bolt(), thunder.low),
+            (0.0, 0.0, 0.0, 0.0)
         );
     }
 

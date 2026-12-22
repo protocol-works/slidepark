@@ -1,22 +1,18 @@
-//! The hall: timber walls and roof, the tank, the floor one arrives on, and the room behind the sky.
+//! The hall: timber walls and roof, the tank and the floor one arrives on.
 
 use relic::prelude::*;
 
-use super::plan::{
-    BACK, BRIDGE, BRIDGE_SIZE, CLOTH, EAVES, EDGE, FLOOR, FRONT, HALL, RENT, RIDGE, SEAM,
-};
+use super::plan::{BACK, BRIDGE, CLOTH, EAVES, EDGE, FLOOR, FRONT, HALL, RIDGE};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
-use crate::interact::things::Stuff;
+use crate::interact::things::{Stuff, unshadowed};
 use crate::zone::{BuildCtx, BuildResult, Collider};
 
 /// The slide in and the slide out: the middles of their mouths.
 pub const LIP: Vec3 = Vec3::new(0.5, 1.1, FRONT);
 pub const MOUTH: Vec3 = Vec3::new(BRIDGE.x, BRIDGE.y + 1.05, BACK);
 /// Half the side of the square holes behind them.
-const HOLE: f32 = 0.93;
-/// Half the width of the room behind the sky, and its height.
-const BEHIND: (f32, f32) = (2.4, 3.3);
+pub const HOLE: f32 = 0.93;
 /// The hole in the roof today: from where to where along the hall, and how far up its slope.
 pub const BREACH: (f32, f32) = (-7.2, 1.6);
 
@@ -49,7 +45,7 @@ impl Skins {
         let (rock, ply, waves) = (skin("rock", 2.2)?, skin("ply", 1.6)?, skin("waves", 1.7)?);
         let canvas = skin("canvas", 1.8)?;
         Ok(Self {
-            boards: boards.with_normal_scale(0.55),
+            boards: boards.with_normal_scale(0.32),
             concrete: ctx
                 .assets
                 .material(scene, "cinema", "concrete", 2.6)?
@@ -128,9 +124,9 @@ pub fn build(set: &mut Set<'_>) {
             );
             if k > 0 {
                 studs.cuboid(
-                    v(0.2, EAVES - FLOOR, 0.22),
+                    v(EAVES - FLOOR, 0.2, 0.22),
                     v(wall - side * 0.1, (EAVES + FLOOR) * 0.5, z),
-                    Quat::IDENTITY,
+                    Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
                 );
             }
         }
@@ -149,7 +145,6 @@ pub fn build(set: &mut Set<'_>) {
         ));
     }
     front(set, thick);
-    back(set, thick);
     floors(set);
     roof(set);
 }
@@ -177,7 +172,7 @@ fn front(set: &mut Set<'_>, thick: f32) {
 }
 
 /// The triangle over a wall at `z`.
-fn gable(wall: &mut Parts, z: f32, thick: f32) {
+pub fn gable(wall: &mut Parts, z: f32, thick: f32) {
     for side in [-1.0_f32, 1.0] {
         let z = z + side * thick * 0.5;
         wall.sheet(1, 6, |a, b| {
@@ -190,11 +185,9 @@ fn gable(wall: &mut Parts, z: f32, thick: f32) {
 }
 
 /// The ring of a slide's mouth and the plate it sits in; `out` is the way it faces along `z`.
-fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
+pub fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
     let skins = set.skins;
-    let paint = StandardMaterial::from_hex(0xc9b04a)
-        .with_roughness(0.45)
-        .with_rim(0.0);
+    let paint = skins.tower.with_color_hex(0xd8b64a).with_roughness(0.62);
     let into = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2 * out);
     let mut ring = Parts::new();
     ring.turned(
@@ -206,15 +199,15 @@ fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
             (1.0, -0.06),
             (1.0, 0.32),
         ],
-        32,
+        72,
         at,
         into.inverse(),
     );
-    set.trim(ring, paint, "collar");
+    set.put(ring, paint, "collar");
     let mut plate = Parts::new();
     plate.turned(
         &[(0.99, -0.012), (1.42, -0.012), (1.42, 0.03)],
-        32,
+        72,
         at,
         into.inverse(),
     );
@@ -223,58 +216,7 @@ fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
         let bolt = at + v(a.cos() * 1.22, a.sin() * 1.22, -out * 0.012);
         plate.egg(v(0.028, 0.028, 0.02), bolt, Quat::IDENTITY);
     }
-    set.trim(plate, skins.tower.with_color_hex(0x5a5f5c), "collar");
-}
-
-/// The wall behind the painted sky, the room behind that, and the slide out of it.
-fn back(set: &mut Set<'_>, thick: f32) {
-    let skins = set.skins;
-    let z1 = CLOTH - 0.42;
-    let z0 = z1 - 0.2;
-    let (left, right) = (SEAM.x - RENT.x, SEAM.x + RENT.x);
-    let (low, top) = (BRIDGE.y, SEAM.y + RENT.y);
-    let mut wall = Parts::new();
-    set.solid(&mut wall, v(-HALL, FLOOR, z0), v(left, EAVES, z1));
-    set.solid(&mut wall, v(right, FLOOR, z0), v(HALL, EAVES, z1));
-    set.solid(&mut wall, v(left, top, z0), v(right, EAVES, z1));
-    set.solid(&mut wall, v(left, FLOOR, z0), v(right, low, z1));
-    gable(&mut wall, (z0 + z1) * 0.5, 0.2);
-    set.put(wall, skins.boards, "wall");
-    set.colliders
-        .push(Collider::aabb(v(-HALL, EAVES, z0), v(HALL, 14.0, z1)));
-
-    let (half, high) = BEHIND;
-    let (x0, x1) = (BRIDGE.x - half, BRIDGE.x + half);
-    let mut room = Parts::new();
-    for x in [x0 - thick, x1] {
-        set.solid(
-            &mut room,
-            v(x, low - 0.3, BACK),
-            v(x + thick, low + high, z0),
-        );
-    }
-    set.solid(
-        &mut room,
-        v(x0, low + high, BACK),
-        v(x1, low + high + 0.2, z0),
-    );
-    let (a, b) = (MOUTH.x - HOLE, MOUTH.x + HOLE);
-    let (d, u) = (MOUTH.y - HOLE, MOUTH.y + HOLE);
-    set.solid(&mut room, v(x0, low, BACK - thick), v(a, low + high, BACK));
-    set.solid(&mut room, v(b, low, BACK - thick), v(x1, low + high, BACK));
-    set.solid(&mut room, v(a, u, BACK - thick), v(b, low + high, BACK));
-    set.solid(&mut room, v(a, low, BACK - thick), v(b, d, BACK));
-    set.put(room, skins.boards, "behind");
-    let mut floor = Parts::new();
-    set.solid(&mut floor, v(x0, low - 0.3, BACK), v(x1, low, z0));
-    // And over the gap to the bridge.
-    set.solid(
-        &mut floor,
-        v(left, low - 0.1, z1),
-        v(right, low, BRIDGE.z - BRIDGE_SIZE.z * 0.5),
-    );
-    set.put(floor, skins.ply, "behind-floor");
-    collar(set, MOUTH, -1.0);
+    set.put(plate, skins.tower.with_color_hex(0x6d736f), "collar");
 }
 
 /// The floor one arrives on, the tank and its steps.
@@ -315,18 +257,22 @@ fn floors(set: &mut Set<'_>) {
     set.colliders
         .push(Collider::floor(0.0, -1.0, 2.0 * HALL, 28.0, FLOOR));
     // Steps out of it on either side of the jetty.
+    let mut steps = Parts::new();
     for (x0, x1) in [(-4.0, -2.6), (-0.4, 1.0)] {
         for k in 0..5_u8 {
             let k = f32::from(k);
             let y = -0.217 * (k + 1.0);
             set.solid(
-                &mut tank,
+                &mut steps,
                 v(x0, FLOOR, EDGE - 0.3 * (k + 1.0)),
                 v(x1, y, EDGE - 0.3 * k),
             );
         }
     }
     set.put(tank, skins.concrete, "tank");
+    // The kerb keeps the lamp of 1936 off their sides: a trace of the light that is there all the same.
+    let steps_skin = skins.concrete.with_emissive(0.03);
+    set.trim(steps, steps_skin, "steps");
 }
 
 /// The roof on its trusses. Today there is a hole in it, and the sun comes in.
@@ -354,6 +300,18 @@ fn roof(set: &mut Set<'_>) {
     set.put(slope(1.0, b, FRONT, 0.0, 1.0), skins.boards, "roof");
     set.put(slope(1.0, a, b, 0.0, 0.22), skins.boards, "roof");
     set.trim(slope(1.0, a, b, 0.22, 1.0), skins.boards, "film-roof");
+    // The sky of today over it, a white summer's morning.
+    let mut above = Parts::new();
+    above.sheet(1, 1, |u, w| {
+        (v(-2.0 + 17.0 * w, 14.6 - 4.4 * w, -15.0 + 25.0 * u), [u, w])
+    });
+    let bright = StandardMaterial::from_hex(0xcfdde8)
+        .with_roughness(1.0)
+        .with_rim(0.0)
+        .with_emissive(1.1)
+        .with_double_sided(true);
+    let node = set.trim(above, bright, "today-heaven");
+    unshadowed(set.scene, node);
     // What is left of the boards at the edges of the hole.
     let mut broken = Parts::new();
     for k in 0..26_u8 {

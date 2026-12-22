@@ -49,7 +49,7 @@ pub(super) fn build(set: &mut Set) {
             let mut head = place.moved(Mat4::from_rotation_translation(turn, top));
             let (count, wide) = (7 + (4.0 * own) as u32, 0.12 + 0.46 * own);
             head.of(Skin::Frond, |p| {
-                crown(p, Vec3::ZERO, count, wide, id, Vec3::ZERO);
+                crown(p, Vec3::ZERO, count, wide, id);
             });
         }
     }

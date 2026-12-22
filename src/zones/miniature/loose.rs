@@ -6,7 +6,7 @@ mod made;
 use relic::glam::EulerRot;
 use relic::prelude::*;
 
-pub use made::tiny;
+pub use made::{SPOKES, tiny};
 use made::{ball, bucket, can, duck, globe, jug, reel, wheel};
 
 use super::ground;
@@ -82,7 +82,7 @@ pub fn homes() -> [Pose3; COUNT] {
     let bench = BENCH.0.y + BENCH.1.y * 0.5;
     let lean = Vec2::new(-1.40, 0.40);
     // Just inside the open panes, where the wheel hangs in the air.
-    let window = Pose3::new(Vec3::new(0.10, 1.15, -2.30), Quat::from_rotation_y(0.5));
+    let window = Pose3::new(Vec3::new(0.10, 1.15, -2.30), Quat::from_rotation_y(-0.7));
     [
         at(-2.45, BALL_R, 1.75, 0.4),
         Pose3::new(RINGS[1] + Vec3::Y * 0.05, Quat::from_rotation_x(0.5)),
@@ -97,7 +97,7 @@ pub fn homes() -> [Pose3; COUNT] {
         at(3.72, bench + 0.125, 1.62, 0.6),
         at(3.70, bench + 0.085, 2.25, 0.0),
         at(-0.3, 0.05, 2.9, 0.9),
-        at(2.6, 0.13, 2.75, 0.2),
+        at(0.75, 0.13, 3.15, 0.2),
     ]
 }
 
@@ -137,8 +137,10 @@ impl Pair {
             spin.rotation = stage.spins[index];
         }
         let far = super::scale::outside(pose.position);
+        // The reel is as big as the wheel only in here; over the set it would be a hole in the sky.
         let shown = there
             && stage.film
+            && (index != REEL || stage.bodies[REEL].is_some())
             && far.length() < 150.0
             && super::scale::has_twin(pose.position, SIZES[index].radius);
         scene.set_visible(self.far, shown);

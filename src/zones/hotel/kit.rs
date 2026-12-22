@@ -16,6 +16,11 @@ use crate::zone::{BuildCtx, BuildResult, Collider};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Skin {
     Wallpaper,
+    /// The paper of the bar, of the bedroom, the walls of the ballroom and of the bathroom.
+    Fans,
+    Stripe,
+    Panel,
+    Tile,
     Plaster,
     Marble,
     Checker,
@@ -33,6 +38,8 @@ pub enum Skin {
     Enamel,
     Boards,
     Canvas,
+    Stencil,
+    Map,
     Sky,
     Pane,
     Soil,
@@ -41,6 +48,7 @@ pub enum Skin {
     Ivy,
     Lamp,
     Glass,
+    Water,
     Paper,
     Red,
     Husk,
@@ -64,10 +72,14 @@ pub enum Kind {
     Prop,
     /// As [`Kind::Prop`], and left out where there is no strength to spare.
     Fine,
+    /// As [`Kind::Prop`], and goes down with the safe when something lands on it: the safe, and the
+    /// mattresses under it, which give.
+    Sinks,
+    Gives,
 }
 
 /// How much of today's light is left for the film.
-const FILL: f32 = 0.42;
+const FILL: f32 = 0.24;
 
 /// Every surface as it is today and as it was.
 pub struct Skins(BTreeMap<Skin, (StandardMaterial, StandardMaterial)>);
@@ -89,7 +101,8 @@ impl Skins {
         same(Skin::Marble, marble, 0.72);
         let checker = ctx.material(scene, "checker", 2.4)?;
         same(Skin::Checker, checker, 0.55);
-        let parquet = ctx.material(scene, "parquet", 1.5)?;
+        // Waxed, but by now by many feet: a lamp behind it is not to set every scratch alight.
+        let parquet = ctx.material(scene, "parquet", 1.5)?.with_roughness(0.62);
         same(Skin::Parquet, parquet, 0.75);
         let bark = ctx.material(scene, "bark", 1.1)?;
         same(Skin::Bark, bark, 1.0);
@@ -120,6 +133,7 @@ impl Skins {
         same(Skin::Husk, stuff.matt(0x5c4024), 1.0);
         let glass = StandardMaterial::glass(0xdfe8ea, 0.22).with_roughness(0.08);
         same(Skin::Glass, glass, 1.0);
+        same(Skin::Water, plain(0x5d7178, 0.07, 0.0), 1.0);
         // Two surfaces that have a picture of their own for either year.
         let mut pair = |name: &str, tile: f32, rough: f32| -> BuildResult<_> {
             let new = ctx.material(scene, name, tile)?.with_roughness(rough);
@@ -128,15 +142,26 @@ impl Skins {
         };
         all.insert(Skin::Wallpaper, pair("wallpaper", 1.5, 0.78)?);
         all.insert(Skin::Carpet, pair("carpet", 1.7, 0.92)?);
-        let smooth = plain(0x77726a, 0.8, 0.0);
-        all.insert(Skin::Plaster, (salmon.with_rim(0.0), smooth.with_rim(0.0)));
+        all.insert(Skin::Fans, pair("fans", 1.9, 0.6)?);
+        all.insert(Skin::Stripe, pair("stripe", 1.28, 0.8)?);
+        all.insert(Skin::Panel, pair("panel", 3.0, 0.5)?);
+        all.insert(Skin::Tile, pair("tile", 1.28, 0.22)?);
+        // What is plaster today was canvas on frames, which is what a film set is made of.
+        let linen = ctx.material(scene, "canvas", 2.6)?.with_roughness(0.92);
+        all.insert(Skin::Plaster, (salmon.with_rim(0.0), linen.with_rim(0.0)));
         // Lamps burn in 1936.
-        let shade = plain(0xf6e6c4, 0.7, 0.0).with_double_sided(true);
+        // Pleated silk: bright enough to be lit, and no brighter than shows its folds.
+        let folds = scene.add_texture(super::canvas::folds());
+        let mut shade = plain(0xf6e6c4, 0.7, 0.0)
+            .with_double_sided(true)
+            .with_albedo_map(folds)
+            .with_uv_scale(10.0, 10.0);
+        shade.emissive_map = Some(folds);
         all.insert(
             Skin::Lamp,
             (
                 plain(0x8d8069, 0.8, 0.0).with_double_sided(true),
-                shade.with_emissive(4.2),
+                shade.with_emissive(0.85),
             ),
         );
         let mut cut = |dir: &str, file: &str| -> BuildResult<StandardMaterial> {
@@ -153,6 +178,15 @@ impl Skins {
         all.insert(Skin::Frond, (frond, frond));
         let ivy = cut("cinema", "ivy_albedo.png")?;
         all.insert(Skin::Ivy, (ivy, ivy));
+        let stencil = cut("hotel", "stencil.png")?.with_double_sided(false);
+        all.insert(Skin::Stencil, (stencil.with_color_hex(0x9a917f), stencil));
+        let globe = ctx
+            .assets
+            .texture("hotel/globe_albedo.jpg", TexKind::Color)?;
+        let globe = StandardMaterial::new([1.0; 3], 0.0, 0.32)
+            .with_albedo_map(register(scene, &globe))
+            .with_rim(0.0);
+        all.insert(Skin::Map, (globe.with_color_hex(0x9a8f7c), globe));
         let sky = ctx.assets.texture("greenhouse/sky.jpg", TexKind::Color)?;
         let sky = StandardMaterial::new([1.0; 3], 0.0, 0.95)
             .with_albedo_map(register(scene, &sky))
@@ -183,6 +217,18 @@ impl Skins {
             if let Some((_, film)) = all.get_mut(&skin) {
                 film.color = film.color.map(|c| c * 1.8);
             }
+        }
+        if let Some((_, film)) = all.get_mut(&Skin::Parquet) {
+            film.normal_map = None;
+        }
+        // And what is white already would burn a hole in it.
+        for skin in [Skin::Marble, Skin::Enamel, Skin::Linen] {
+            if let Some((_, film)) = all.get_mut(&skin) {
+                film.color = film.color.map(|c| c * 0.68);
+            }
+        }
+        if let Some((_, film)) = all.get_mut(&Skin::Linen) {
+            film.color = film.color.map(|c| c * 0.72);
         }
         Ok(Self(all))
     }
@@ -298,7 +344,12 @@ impl Set {
 
 /// What the mesh of a heap is called.
 pub fn name(kind: Kind, when: When, skin: Skin) -> String {
-    let detail = if kind == Kind::Fine { "flat-" } else { "" };
+    let detail = match kind {
+        Kind::Fine => "flat-",
+        Kind::Sinks => "sinks-",
+        Kind::Gives => "gives-",
+        Kind::Shell | Kind::Prop => "",
+    };
     format!("{detail}hotel-{when:?}-{skin:?}")
 }
 

@@ -1,12 +1,15 @@
 //! The painted sea: breakers of plywood on rollers, row behind row, and the black drapes of the
 //! studio, whose folds run out into them.
 
+use std::sync::Arc;
+
 use relic::prelude::*;
 
 use super::plan::{CLOTH, DRAPE, EDGE, FLOOR, HALL, PIECE, REST, ROWS, ease};
 use super::shell::{Set, Skins};
 use super::state::Pier;
 use crate::interact::kit::Parts;
+use crate::interact::things::unshadowed;
 use crate::zone::Collider;
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -117,15 +120,16 @@ impl Waves {
         let gust = 1.0 + pier.wind.blows;
         let place = |index: usize| {
             let (home, row) = self.pieces[index];
-            let sunk = pier.sunk(home.x, home.z);
+            // The first wave gets under it, tips it back and goes over it.
+            let (tips, sunk) = pier.sunk(home.x, home.z);
             let phase = t * 0.75 * (0.8 + 0.2 * gust) + row * 2.2 + home.x * 0.05;
             let at =
                 home + v(
                     0.0,
                     0.05 * gust * (phase * 1.0 + home.x * 0.9).sin(),
                     0.15 * gust * phase.sin(),
-                ) - Vec3::Y * (1.75 * sunk);
-            let lean = Quat::from_rotation_x(0.06 * gust * phase.cos() - 0.5 * sunk);
+                ) + Vec3::Y * (0.34 * tips - 1.9 * sunk);
+            let lean = Quat::from_rotation_x(0.06 * gust * phase.cos() - 0.75 * tips - 0.6 * sunk);
             let shown = if sunk > 0.995 { 0.0 } else { 1.0 };
             Mat4::from_scale_rotation_translation(Vec3::splat(shown), lean, at)
         };
@@ -162,6 +166,80 @@ fn drape(side: f32, z: f32, k: f32) -> Vec3 {
     v(side * (HALL - out - folds * (1.0 - h) * 0.6), y, z)
 }
 
+/// The foot of it as it lies today: it came down in heavy folds, one over the other, and its torn edge
+/// has rolled over.
+fn fallen(side: f32, z: f32, k: f32) -> Vec3 {
+    let h = (k - HANG) / (1.0 - HANG);
+    let mut p = drape(side, z, k);
+    // Folds as they hung, down the heap and out over the floor: round backs and sharp creases. They
+    // fan out on their way, and no two are as wide.
+    let run = z + 0.30 * h * (z * 0.9).sin() + 0.10 * (h * 4.0 + z * 2.1).sin();
+    let phase = run * 5.2 + 1.3 * (run * 0.83).sin() + 0.8 * (run * 2.3 + 0.7).sin();
+    let back = phase.sin().abs().powf(0.6);
+    let deep = 0.55 + 0.45 * (run * 1.13 + 2.0).sin();
+    let lies = ease(0.0, 0.10, h) * (1.0 - ease(0.80, 1.0, h));
+    p.y += (0.23 * back * deep - 0.10) * lies;
+    // Across them lie the two or three it fell in on itself.
+    let heap = (h * 9.5 + 1.2 * (z * 0.7).sin() + 0.5 * (z * 1.9).cos()).sin();
+    p.y += 0.055 * heap.max(-0.4) * lies;
+    // The torn edge, a different length everywhere, leans out from the wall and hangs over.
+    let rag = 0.5 + 0.5 * (z * 1.7).sin() * (z * 3.1 + 1.7).cos();
+    let top = 1.0 - ease(0.0, 0.20, h);
+    p.y -= (0.14 + 0.30 * rag) * top;
+    p.x -= side
+        * 0.20
+        * (h / 0.20 * std::f32::consts::PI)
+            .clamp(0.0, std::f32::consts::PI)
+            .sin();
+    p.y -= 0.16 * (1.0 - ease(0.0, 0.07, h));
+    // Towards the end it thins out and lies flat, in tongues.
+    let end = ease(1.0, 0.0, 11.7 - z);
+    let tongue = 0.7 * (0.5 + 0.5 * (h * 11.0).sin()) * end;
+    p.z -= tongue;
+    p.y += (FLOOR + 0.03 + 0.05 * rag - p.y) * end * 0.8;
+    p
+}
+
+/// Ropes that came down with it, over the folds and out into the tank: where each begins along the
+/// wall, which side, and how far along it goes.
+const ROPES: [(f32, f32, f32); 5] = [
+    (-1.0, 9.3, -3.4),
+    (-1.0, 2.6, 2.7),
+    (-1.0, -8.2, 3.6),
+    (1.0, 8.4, -4.2),
+    (1.0, -2.4, 3.1),
+];
+
+/// Lays them down.
+fn ropes(set: &mut Set<'_>) {
+    let mut rope = Parts::new();
+    for (index, (side, from, long)) in ROPES.into_iter().enumerate() {
+        let n = index as f32;
+        let line: Vec<Vec3> = (0..=44)
+            .map(|k| {
+                let t = k as f32 / 44.0;
+                // Down the heap in loops, and its end on the floor.
+                let z = from + long * t + 0.34 * (t * 15.0 + n).sin() * (1.0 - t * 0.5);
+                let h = (0.10 + 0.95 * t + 0.10 * (t * 21.0 + n * 2.0).cos()).min(1.6);
+                if h < 0.9 {
+                    fallen(side, z, HANG + (1.0 - HANG) * h) + Vec3::Y * 0.03
+                } else {
+                    let edge = fallen(side, z, HANG + (1.0 - HANG) * 0.9);
+                    let down = ease(0.9, 1.15, h);
+                    let y = (edge.y + 0.03) * (1.0 - down) + (FLOOR + 0.022) * down;
+                    v(edge.x - side * (h - 0.9) * 1.3, y, z)
+                }
+            })
+            .collect();
+        rope.bent(&line, 0.019, 6);
+    }
+    let hemp = StandardMaterial::from_hex(0x9c8357)
+        .with_roughness(0.92)
+        .with_rim(0.0);
+    let node = set.trim(rope, hemp, "today-rope");
+    unshadowed(set.scene, node);
+}
+
 /// Hangs the drapes.
 pub fn drapes(set: &mut Set<'_>) {
     let cloth = set
@@ -170,14 +248,23 @@ pub fn drapes(set: &mut Set<'_>) {
         .with_color_hex(0x23252b)
         .with_roughness(0.78)
         .with_double_sided(true);
+    // Eighty-nine years of dust and sun.
+    let dusty = (set.skins.canvas)
+        .with_color_hex(0xa3a4a8)
+        .with_normal_scale(0.35)
+        .with_double_sided(true);
+    ropes(set);
     for side in [-1.0_f32, 1.0] {
         for (a, b) in [(-13.7_f32, -1.0_f32), (-1.0, 11.7)] {
             // What lies on the floor is still there today; what hung over it has come down.
-            for (name, from, to, rows) in
-                [("film-drape", 0.0, HANG, 7), ("drape-foot", HANG, 1.0, 14)]
-            {
+            for (name, from, to, rows) in [
+                ("film-drape", 0.0, HANG, 7),
+                ("film-drape-foot", HANG, 1.0, 14),
+                ("today-drape-foot", HANG, 1.0, 26),
+            ] {
+                let today = name == "today-drape-foot";
                 let mut sheet = Parts::new();
-                sheet.sheet(150, rows, |u, k| {
+                sheet.sheet(if today { 270 } else { 150 }, rows, |u, k| {
                     // Facing into the hall on either side.
                     let z = if side > 0.0 {
                         a + (b - a) * u
@@ -185,12 +272,21 @@ pub fn drapes(set: &mut Set<'_>) {
                         b + (a - b) * u
                     };
                     let k = from + (to - from) * k;
-                    (drape(side, z, k), [z, k * 9.0])
+                    let at = if today {
+                        fallen(side, z, k)
+                    } else {
+                        drape(side, z, k)
+                    };
+                    // Two metres and a half of it lie in the heap.
+                    let down = if today { (k - HANG) * 6.6 } else { k * 9.0 };
+                    (at, [z, down])
                 });
-                let node = set.trim(sheet, cloth, name);
-                if let Some(mesh) = set.scene.mesh_mut(node) {
-                    mesh.cast_shadow = false;
-                }
+                let node = if today {
+                    set.put(sheet, dusty, name)
+                } else {
+                    set.trim(sheet, cloth, name)
+                };
+                unshadowed(set.scene, node);
             }
         }
         let mut rail = Parts::new();
@@ -210,7 +306,7 @@ pub fn drapes(set: &mut Set<'_>) {
         ] {
             set.colliders.push(Collider::aabb(
                 v(side * from, FLOOR, CLOTH),
-                v(side * to, top, EDGE),
+                v(side * to, top, 10.95),
             ));
         }
     }
@@ -235,41 +331,56 @@ const LIES: [(f32, f32, f32, f32, f32); FALLEN] = [
     (6.9, 1.7, -0.7, 0.08, 0.0),
 ];
 
-/// Higher than anybody gets with a jump and a step.
-pub const CLIMBS: f32 = 1.3;
+/// The drapes came down on these: no more than their tips stick out, over what is solid of the heap.
+const BURIED: [(f32, f32, f32, f32, f32); 5] = [
+    (-8.35, 7.3, 1.15, -0.30, 0.18),
+    (-8.45, -2.2, 1.9, 0.22, 0.10),
+    (8.40, 5.3, -1.25, -0.22, 0.22),
+    (8.30, -4.6, -1.7, 0.30, 0.12),
+    (8.45, -9.3, -1.1, -0.35, 0.15),
+];
+
+/// What is solid about one piece: its face, its ribs and what is between them, and its sledge.
+fn hull() -> MeshData {
+    let mut parts = Parts::new();
+    let deep = |s: f32| 0.42 * (1.0 - s) + 0.06;
+    let behind = |u: f32, s: f32| point(u, s) - Vec3::Z * deep(s);
+    parts.sheet(12, 6, |u, s| (point(u, s), [u, s]));
+    parts.sheet(12, 6, |u, s| (behind(1.0 - u, s), [u, s]));
+    parts.sheet(12, 1, |u, k| {
+        (point(u, 1.0) - Vec3::Z * (deep(1.0) * k), [u, k])
+    });
+    parts.sheet(1, 6, |k, s| {
+        (point(1.0, s) - Vec3::Z * (deep(s) * k), [k, s])
+    });
+    parts.sheet(1, 6, |k, s| {
+        (point(0.0, s) - Vec3::Z * (deep(s) * (1.0 - k)), [k, s])
+    });
+    parts.cuboid(v(PIECE, 0.14, 1.25), v(0.0, 0.07, 0.0), Quat::IDENTITY);
+    parts.mesh()
+}
 
 /// What is left of the waves today: a few on their faces, a few still up, none of them in a row.
 /// Returns what is solid about them.
 pub fn wrecks(set: &mut Set<'_>) -> Vec<Collider> {
     let mut solid = Vec::new();
-    let (mesh, bones) = (face(), back());
+    let (mesh, bones, hull) = (face(), back(), Arc::new(hull()));
     let mut painted = Parts::new();
     let mut bare = Parts::new();
-    for (x, z, yaw, lean, y) in LIES {
+    for (index, (x, z, yaw, lean, y)) in LIES.into_iter().chain(BURIED).enumerate() {
         let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(lean);
         let at = Mat4::from_rotation_translation(turn, v(x, FLOOR + y, z));
         painted.add(&mesh, at);
         bare.add(&bones, at);
-        // The box round it as it leans. What still stands is too high to get onto.
-        let leans = Quat::from_rotation_x(lean);
-        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        for vertex in mesh.vertices.iter().chain(&bones.vertices) {
-            let p = leans * Vec3::from(vertex.pos) + Vec3::Y * y;
-            (low, high) = (low.min(p), high.max(p));
+        if index >= FALLEN {
+            continue;
         }
-        low.y = 0.0;
-        high.y = if y == 0.0 {
-            high.y.max(CLIMBS)
-        } else {
-            // One on its back is a low heap: only its sledge sticks up out of it.
-            high.y.min(0.45)
-        };
-        let middle = Quat::from_rotation_y(yaw) * ((low + high) * 0.5);
-        solid.push(Collider::cuboid_yaw(
-            v(x, FLOOR, z) + middle,
-            high - low,
-            yaw,
-        ));
+        solid.push(Collider::Mesh {
+            mesh: hull.clone(),
+            position: v(x, FLOOR + y, z),
+            rotation: turn,
+            scale: Vec3::ONE,
+        });
     }
     let faded = set
         .skins

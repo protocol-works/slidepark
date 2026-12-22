@@ -71,6 +71,7 @@ fn stage() -> (Gameplay, PhysicsWorld, Shared<Told>) {
             gives: MOON,
             centre: Vec3::new(0.0, 8.0, -12.0),
             radius: 1.0,
+            size: 1.0,
             reach: 30.0,
             step: None,
         }],
@@ -415,4 +416,74 @@ fn what_belongs_to_today_is_tidied_away_to_today() {
     assert!(at(&rt, BALL).distance(gameplay.items[BALL].home.position) < 0.1);
     let film = rt.film.as_ref().expect("a film set");
     assert!(film.tints[BALL].colour, "and it has its colour");
+}
+
+#[test]
+fn what_has_given_its_colour_away_stays_grey_next_to_it() {
+    let (gameplay, mut walkers, _) = stage();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    rt.pick_up(BALL);
+    rt.show_film(&gameplay, true);
+    rt.pass_colour(BALL, Taker::Spot(0));
+    // Next to the rope, which has it now.
+    let_go(&mut rt, &gameplay, BALL, Vec3::new(5.0, 1.0, 0.2));
+    run(&mut rt, &gameplay, 2.0, DT);
+    let film = rt.film.as_ref().expect("a film set");
+    let ball = at(&rt, BALL);
+    assert!(film.colour_at(ball) > 0.5, "there is colour all round it");
+    assert!(!film.real(BALL, ball) && ball.y > 0.5, "it weighs nothing");
+    let (patches, count) = film.patches(Vec3::new(5.0, 1.6, 3.0));
+    let grey: Vec<_> = patches[..count]
+        .iter()
+        .filter(|p| p.strength < 0.0)
+        .collect();
+    assert_eq!(grey.len(), 1);
+    assert!(grey[0].at.distance(ball) < 0.01 && grey[0].strength < -0.99);
+    // A prop of 1936 next to colour is in colour, as ever.
+    assert!(film.real(BAG, Vec3::new(5.0, 1.0, 0.0)));
+}
+
+#[test]
+fn what_is_held_up_covers_its_double_and_then_they_change_places() {
+    use crate::interact::carry::{Grip, HoldView};
+    use crate::interact::filming::{Cover, cover};
+    let (gameplay, mut walkers, _) = stage();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    let swap = gameplay.film.as_ref().expect("a film set").swaps[0].centre;
+    let half = gameplay.items[BALL].half;
+    let eye = Vec3::new(0.0, 1.65, 0.0);
+    let looking = |at: Vec3| {
+        let dir = (at - eye).normalize();
+        HoldView {
+            eye,
+            dir,
+            yaw: (-dir.x).atan2(-dir.z),
+            velocity: Vec3::ZERO,
+        }
+    };
+    let view = looking(swap);
+    let up = |rt: &ZoneRuntime, view: &HoldView, t| cover(rt, &gameplay, (0, BALL), half, view, t);
+    rt.pick_up(BALL);
+    assert_eq!(up(&rt, &view, 0.0), Cover::Lowered, "there is no film on");
+    rt.show_film(&gameplay, true);
+    assert_eq!(up(&rt, &view, 0.0), Cover::Lowered, "its colour shows");
+    rt.pass_colour(BALL, Taker::Spot(0));
+
+    let mut grip = Grip::take(Pose3::new(Vec3::new(0.42, 1.25, -0.98), Quat::IDENTITY));
+    let mut t = 0.0;
+    while let Cover::Rises(at, out) = up(&rt, &view, t) {
+        assert_eq!(at, swap);
+        grip.cover(DT, &view, (at, out), 0.15, Quat::IDENTITY, rt.props());
+        t += DT;
+    }
+    assert_eq!(up(&rt, &view, t), Cover::Covers);
+    assert!((0.4..0.8).contains(&t), "it took {t} s");
+    let (near, far) = (grip.pose().position - eye, swap - eye);
+    let edge = |to: Vec3, radius: f32| (radius / to.length()).asin();
+    let hides = edge(near, 0.15) - near.angle_between(far) - edge(far, 1.0);
+    assert!(hides > 0.0, "the moon looks out by {} rad", -hides);
+
+    // Whoever turns away has thought better of it.
+    let away = looking(eye + Vec3::new(3.0, 0.0, 1.0));
+    assert_eq!(up(&rt, &away, 0.2), Cover::Lowered);
 }

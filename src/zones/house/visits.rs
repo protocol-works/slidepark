@@ -4,10 +4,13 @@
 
 use relic::prelude::*;
 
+use super::relay::{Got, Hands, Relay};
 use super::rig::DOOR;
+use super::roll::Roll;
 use super::state::{BALL, CRADLE_HOIST, CRADLE_WALL, DOORLET, PROGRAMME, REEL, SPOT_DOOR};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
+use crate::zones::cinema::reel;
 
 /// Metres per second squared.
 const GRAVITY: f32 = 9.81;
@@ -21,6 +24,8 @@ pub const TRAY: Vec3 = Vec3::new(1.2, 2.49, 10.71);
 pub const LIFT: f32 = 1.62;
 /// Seconds it takes to get there, and to come down again.
 const RIDE: f32 = 2.6;
+/// Seconds of that in which what was put on the tray settles.
+const SETTLES: f32 = 0.35;
 /// Seconds a door takes to grow.
 const GROWS: f32 = 1.3;
 
@@ -36,17 +41,31 @@ pub enum Feed {
     Coming(f32),
     /// It has come out of the slide.
     Spilled,
+    /// It has landed on its rim and rolls away.
+    Rolls(Roll),
     /// It lies about, or somebody has it.
     Loose,
+    /// The audience hands it on, from glove to glove.
+    Handed(Relay),
+    /// This one of them holds it out by the hoist, for the player.
+    Kept(usize),
     /// It is on its way up to the booth, for so many seconds.
     Rising(f32),
 }
 
 impl Feed {
+    /// The reel's way while the audience hands it on.
+    pub fn handed(self) -> Option<Relay> {
+        match self {
+            Self::Handed(relay) => Some(relay),
+            _ => None,
+        }
+    }
+
     /// How far up the tray is, `0.0..=1.0`.
     pub fn up(self) -> f32 {
         let k = match self {
-            Self::Rising(t) => (t - 0.35) / (RIDE - 0.35),
+            Self::Rising(t) => (t - SETTLES) / (RIDE - SETTLES),
             Self::Empty(t) => 1.0 - t / RIDE,
             _ => 0.0,
         };
@@ -54,9 +73,22 @@ impl Feed {
         k * k * (3.0 - 2.0 * k)
     }
 
-    /// Moves on by `dt`. Returns whether the reel has got to the booth now.
-    pub fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) -> bool {
+    /// Moves on by `dt`. Returns whether the reel has got to the booth now. `hands` are those of
+    /// the audience. The first time (`reels` is `1`) it does not wait for the player but rolls on
+    /// ahead, and on opening night (`3`) the last of them leaves it to the player to put it on.
+    pub fn step(
+        &mut self,
+        dt: f32,
+        facts: &Facts<'_>,
+        acts: &mut Acts,
+        hands: &Hands<'_>,
+        reels: u8,
+    ) -> bool {
         let mut there = false;
+        let year = facts.tints.get(REEL).map(|t| t.year);
+        let reel = facts.items.get(REEL).filter(|reel| reel.lies());
+        let theirs = facts.tints.get(REEL).is_some_and(|t| t.year == Year::Film);
+        let reel = reel.filter(|_| theirs && facts.year == Year::Film);
         *self = match *self {
             Self::Empty(t) => Self::Empty(t + dt),
             Self::Due if facts.feet.is_some() => Self::Coming(0.0),
@@ -67,6 +99,24 @@ impl Feed {
                 acts.drives.push((REEL, Drive::To(out)));
                 Self::Spilled
             }
+            Self::Spilled if reels == 1 => {
+                acts.cue("reel-rolls", SLIDE, 0.8);
+                Self::Rolls(Roll::out_of(SLIDE))
+            }
+            Self::Rolls(_) if facts.holds(REEL) => Self::Loose,
+            // It waits where it is while nobody can see it.
+            Self::Rolls(roll) if year != Some(facts.year) => Self::Rolls(roll),
+            Self::Rolls(mut roll) => {
+                let lies = roll.step(dt, facts.feet, acts);
+                acts.drives.push((REEL, Drive::To(roll.pose())));
+                if lies {
+                    // From here on it is a thing like any other.
+                    acts.drives.push((REEL, Drive::Free(Vec3::ZERO)));
+                    Self::Loose
+                } else {
+                    Self::Rolls(roll)
+                }
+            }
             Self::Spilled => {
                 acts.drives.push((REEL, Drive::Free(SPILLS)));
                 acts.cue("reel-falls", SLIDE, 0.8);
@@ -76,12 +126,52 @@ impl Feed {
                 acts.cue("hoist-goes", TRAY, 0.8);
                 Self::Rising(0.0)
             }
-            Self::Loose => Self::Loose,
+            // Whoever it is thrown to knows where it goes.
+            Self::Loose => match reel.and_then(|reel| {
+                let at = reel.pose.position;
+                Some(Relay::caught(at, hands.under(at)?, hands))
+            }) {
+                Some(relay) => {
+                    acts.cue("reel-handed", relay.at(), 0.7);
+                    Self::Handed(relay)
+                }
+                None => Self::Loose,
+            },
+            // The audience is only there in the film.
+            Self::Handed(relay) if facts.year == Year::Today => Self::Handed(relay),
+            Self::Handed(relay) => {
+                match relay.step(dt, hands, reels > 2) {
+                    Got::Along(on) => {
+                        let to = Pose3::new(on.at(), on.turn());
+                        acts.drives.push((REEL, Drive::To(to)));
+                        Self::Handed(on)
+                    }
+                    Got::Caught(on) => {
+                        acts.cue("reel-handed", on.at(), 0.45);
+                        Self::Handed(on)
+                    }
+                    Got::Up => {
+                        acts.cue("hoist-goes", TRAY, 0.8);
+                        // It lies there already.
+                        Self::Rising(SETTLES)
+                    }
+                    Got::Kept(who) => Self::Kept(who),
+                }
+            }
+            Self::Kept(_) if facts.holds(REEL) => Self::Loose,
+            Self::Kept(who) => {
+                let reel = facts.items.get(REEL).map(|reel| reel.pose);
+                let reel = reel.filter(|_| facts.year == Year::Film);
+                if let (Some(reel), Some(palms)) = (reel, hands.palms(who)) {
+                    acts.drives.push((REEL, held_out(reel, palms, dt)));
+                }
+                Self::Kept(who)
+            }
             Self::Rising(t) if t < RIDE => {
                 let up = Self::Rising(t).up();
                 let at = Pose3::new(TRAY + Vec3::Y * (LIFT * up), Quat::IDENTITY);
                 // It settles by itself first.
-                if t > 0.35 {
+                if t >= SETTLES {
                     acts.drives.push((REEL, Drive::To(at)));
                 }
                 Self::Rising(t + dt)
@@ -95,6 +185,22 @@ impl Feed {
         };
         there
     }
+}
+
+/// How `reel` is laid flat on both of somebody's `palms`, and kept there for whoever takes it.
+fn held_out(reel: Pose3, palms: Vec3, dt: f32) -> Drive {
+    let to = palms + Vec3::Y * (reel::THICK + 0.022);
+    let up = reel.rotation * Vec3::Y;
+    let flat = Vec3::Y * up.y.signum();
+    if up.dot(flat) < 0.998 || reel.position.distance(to) > 0.3 {
+        let k = 1.0 - (-7.0 * dt).exp();
+        let turn = Quat::from_rotation_arc(up, flat) * reel.rotation;
+        return Drive::To(Pose3::new(
+            reel.position.lerp(to, k),
+            reel.rotation.slerp(turn, k),
+        ));
+    }
+    Drive::Free((to - reel.position) * 8.0 + Vec3::Y * (GRAVITY * dt))
 }
 
 /// The door that is only in the film.
@@ -352,7 +458,7 @@ impl Pass {
 
 /// How something is thrown from `from` so that it comes down at `to`, in a high and friendly arc
 /// that ends just short of whoever is there.
-fn thrown(from: Vec3, to: Vec3) -> Vec3 {
+pub fn thrown(from: Vec3, to: Vec3) -> Vec3 {
     let far = (to - from).with_y(0.0);
     let short = from.with_y(to.y) + far * ((far.length() - 0.5) / far.length().max(0.6)).max(0.2);
     let t = 0.55 + 0.09 * far.length();

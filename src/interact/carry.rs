@@ -18,10 +18,10 @@ use crate::zone::yaw_forward;
 pub const REACH: f32 = 2.2;
 /// How far in front of the eye a carried item floats.
 const HOLD_DISTANCE: f32 = 0.98;
-/// Where it floats relative to the view centre: to the right and below, like a hand, which
-/// also keeps the reticle clear for aiming at the place the item goes.
-const HOLD_RIGHT: f32 = 0.36;
-const HOLD_DOWN: f32 = 0.38;
+/// Where it floats relative to the view centre: to the right and below, like a hand, however far
+/// one looks up or down, so that it never stands before what one looks at.
+const HOLD_RIGHT: f32 = 0.42;
+const HOLD_DOWN: f32 = 0.4;
 /// Things with a [`sweep_radius`] over this are held further out and lower, by so many metres per
 /// metre, so that a ball or a chair does not stand in the player's way.
 const HANDY: f32 = 0.14;
@@ -92,14 +92,34 @@ pub enum Hands {
         /// Where it is in the hand.
         grip: Grip,
     },
+    /// Holding an item up to something in the picture that looks like it: it rises until it covers
+    /// it, and then the two change places.
+    Covering {
+        /// Index of the item.
+        item: usize,
+        /// Where it is on its way up.
+        grip: Grip,
+        /// What it is held up to ([`crate::interact::film::FilmSet::swaps`]).
+        swap: usize,
+        /// Seconds since it set off.
+        t: f32,
+    },
 }
 
 impl Hands {
     /// The carried item, if any.
     pub fn item(&self) -> Option<usize> {
         match self {
-            Self::Carrying { item, .. } => Some(*item),
+            Self::Carrying { item, .. } | Self::Covering { item, .. } => Some(*item),
             _ => None,
+        }
+    }
+
+    /// The same hands, back at the hip with what they held up.
+    pub fn lowered(self) -> Self {
+        match self {
+            Self::Covering { item, grip, .. } => Self::Carrying { item, grip },
+            other => other,
         }
     }
 
@@ -121,13 +141,14 @@ pub fn sweep_radius(half: Vec3) -> f32 {
 /// The point a carried item of this [`sweep_radius`] is drawn towards.
 fn anchor(view: &HoldView, radius: f32) -> Vec3 {
     // Looking straight down or up would put the item in the player's feet or overhead.
-    let pitch = view.dir.y.clamp(-1.0, 1.0).asin().clamp(-0.7, 0.9);
+    let pitch = view.dir.y.clamp(-1.0, 1.0).asin().clamp(-0.9, 0.9);
     let flat = yaw_forward(view.yaw);
     let right = Vec3::new(-flat.z, 0.0, flat.x);
     let aim = flat * pitch.cos() + Vec3::Y * pitch.sin();
+    let up = Vec3::Y * pitch.cos() - flat * pitch.sin();
     let bulk = (radius - HANDY).max(0.0);
     view.eye + aim * (HOLD_DISTANCE + bulk * HOLD_OUT) + right * HOLD_RIGHT
-        - Vec3::Y * (HOLD_DOWN + bulk * HOLD_LOWER)
+        - up * (HOLD_DOWN + bulk * HOLD_LOWER)
 }
 
 /// `to`, or the nearest point to it a sphere of `radius` can reach from `from` without
@@ -172,9 +193,40 @@ impl Grip {
         hold: Quat,
         world: &PhysicsWorld,
     ) {
+        self.follow(dt, view, anchor(view, radius), radius, world);
+        // Turn with the player, and lean a little into the lag.
+        let lag = self.spring.target - self.spring.value;
+        let lean_axis = Vec3::Y.cross(lag);
+        let lean = Quat::from_scaled_axis(lean_axis.clamp_length_max(0.35) * 1.2);
+        self.turn(dt, lean * Quat::from_rotation_y(view.yaw) * hold);
+    }
+
+    /// Advances the item by `dt` on its way to the point `out` metres from the eye towards `at`,
+    /// where it stands before whatever is there, face on. The rest is as in [`Self::step`].
+    pub fn cover(
+        &mut self,
+        dt: f32,
+        view: &HoldView,
+        (at, out): (Vec3, f32),
+        radius: f32,
+        hold: Quat,
+        world: &PhysicsWorld,
+    ) {
+        let way = (at - view.eye).normalize_or(view.dir);
+        self.follow(dt, view, view.eye + way * out, radius, world);
+        let yaw = (-way.x).atan2(-way.z);
+        let pitch = way.y.clamp(-1.0, 1.0).asin();
+        self.turn(
+            dt,
+            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * hold,
+        );
+    }
+
+    /// Pulls the item towards `to`, on the player's side of whatever is in `world`.
+    fn follow(&mut self, dt: f32, view: &HoldView, to: Vec3, radius: f32, world: &PhysicsWorld) {
         // The sweep starts at the chest side of the eye, so a low item is not cut off by the
         // sphere scraping the player's own sight line along a table edge.
-        let (target, _) = reachable(world, view.eye, anchor(view, radius), radius);
+        let (target, _) = reachable(world, view.eye, to, radius);
         self.spring.set_target(target);
         self.spring.value += view.velocity * (dt * FOLLOW);
         self.spring.step(dt);
@@ -185,12 +237,9 @@ impl Grip {
             self.spring.velocity -= normal * into;
             self.spring.value = value;
         }
+    }
 
-        // Turn with the player, and lean a little into the lag.
-        let lag = self.spring.target - self.spring.value;
-        let lean_axis = Vec3::Y.cross(lag);
-        let lean = Quat::from_scaled_axis(lean_axis.clamp_length_max(0.35) * 1.2);
-        let wanted = lean * Quat::from_rotation_y(view.yaw) * hold;
+    fn turn(&mut self, dt: f32, wanted: Quat) {
         self.rotation = self
             .rotation
             .slerp(wanted, 1.0 - (-14.0 * dt).exp())
@@ -265,6 +314,21 @@ mod tests {
         let settled = settled_at.expect("the item reaches the hand");
         assert!(settled < 0.6, "took {settled} s to settle");
         assert!(overshoot < 0.003, "overshot by {overshoot} m");
+    }
+
+    #[test]
+    fn what_is_held_stays_in_the_corner_however_one_looks() {
+        for radius in [0.08, MAX_SWEEP_RADIUS] {
+            for pitch in [-1.1_f32, -0.8, -0.4, 0.0, 0.4, 0.8] {
+                let view = view(Vec3::new(0.0, 1.65, 0.0), 0.6, pitch, Vec3::ZERO);
+                let to = anchor(&view, radius) - view.eye;
+                let right = view.dir.cross(Vec3::Y).normalize();
+                let below = -to.dot(right.cross(view.dir)) / to.dot(view.dir);
+                let beside = to.dot(right) / to.dot(view.dir);
+                assert!((0.15..0.6).contains(&below), "{below} below at {pitch}");
+                assert!((0.25..0.5).contains(&beside), "{beside} beside at {pitch}");
+            }
+        }
     }
 
     #[test]

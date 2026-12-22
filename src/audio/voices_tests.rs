@@ -102,7 +102,7 @@ fn names_are_found_however_they_are_written() {
 
 #[test]
 fn the_voices_are_in_order_and_none_is_there_twice() {
-    for (index, voice) in VOICES.iter().enumerate() {
+    for (index, voice) in all().enumerate() {
         assert_eq!(find(voice.name).map(|(i, _)| i), Some(index), "{voice:?}");
         assert!(!voice.list.is_empty() || voice.keeps.is_some(), "{voice:?}");
         assert!(voice.keeps.is_none_or(Sound::is_loop), "{voice:?}");

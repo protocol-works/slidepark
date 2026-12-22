@@ -111,16 +111,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 1936 has rules of its own. What is held while the goggles are switched comes along. Whatever is from
   today keeps its colour there, and the colour leaks: a painted sea turns wet round a lifebuoy, a
   sandbag gets its weight, popcorn that hung in the air falls down. Colour can be given away, which
-  leaves the giver grey, and what is grey changes places with whatever looks like it from here.
+  leaves the giver grey, and what is grey changes places with whatever looks like it from here: it
+  rises until it covers its double, there is a cut, and it is the other that comes down into the hand.
 - The Picture House, the cinema on an evening it has waited ninety years for, is visited four times,
   and more seats are taken every time. The audience looks at what matters next, lifts its hats to
   colour, passes a beach ball along over its heads and, on opening night, comes into bloom row by row.
 - The Pier: a film studio with a sea of plywood on rollers, a painted lighthouse and a moon of
-  papier-mâché. The sea goes wherever the moon is carried.
+  papier-mâché. The sea goes wherever the moon is carried: it climbs the lighthouse behind the player,
+  foam, plywood, gulls and all, and the steps just taken go under. The lighthouse keeps the colour it
+  is given, plywood fish leap once they are in real water, and a sheet of tin makes the weather.
 - The Hotel: a ruined set round a stairwell in which every room has a down of its own, a palm that
-  takes ninety years to grow, and a grand piano to be sent through all of it.
+  takes ninety years to grow, and a grand piano to be sent through all of it: into a bed, onto a cloud,
+  to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past
+  the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls.
 - The Miniature: a loft with the whole park as a model on its table, and the same park outside the
-  window, twenty times as big. What is done to the one happens to the other.
+  window, twenty times as big. What is done to the one happens to the other: a ball rolls a tree off the
+  tram's rails, the floorboards rise into the model's hill, the curtain leaves by the window and is
+  clouds, and a tap on the tiny loft's roof is a gloved finger on one's own. The way out is a projected
+  picture, which stands still until a reel no larger than a button is on the projector.
 - Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
   turns over, the park's hillside becoming a toy, and the beam of the projector back, with the reel
   just found playing in it.
@@ -164,6 +172,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a sound of their own; a gramophone plays a waltz in the hotel, written for it. On opening night one
   pair of gloves begins to clap, and the house joins in row by row with the colour. The rides through
   the film rattle like a gate, and on the last one the projector slows down and stops.
+- The picture house of 1936 up close: velvet with piping on seats that are round at the shoulders, a
+  popcorn cart of chipped enamel with a gilt sign, a brass tray for the hoist, a fire shutter that
+  rolls up into its riveted hood, birches that the house has given collars, name plates and lamps, and
+  one design of the door from the screen to the wall. The door off the screen is a toy: its desert is
+  behind it wherever it is held, and the sand runs out. The guests come in coats, dinner jackets and
+  gowns, and some of them are children.
+- The guests help: a reel thrown to them goes from glove to glove over their hats to the hoist, and on
+  opening night the full house passes it back row by row. When the ball has given its colour away,
+  one can see the colour go, and somebody mimes with both gloves that one should take the goggles off.
+  A bouquet thrown to the player can be thrown back, and somebody catches it and holds it to their heart.
+- An ovation at the picture house: two hundred guests clap at the chest or over their heads, wave their
+  hats, throw them up and catch them, the children jump, and a few only get up once somebody is on the
+  stage.
+- The first reel for the picture house does not wait: it rolls off the stage and up the aisle to the
+  hoist with the lamp of the booth on it, and turns round to see where one is.
+- The houses of 1988 and 1936 have plaster without a crack, coffers with their gilt, and waxed boards on
+  the stage. In 1936 somebody sits in a deck chair in the flooded greenhouse, with a drink on a tray
+  that floats.
+- The lens of the goggles lets itself be found: a glint runs along the vault of the greenhouse, waits
+  to be looked at, falls, and the ring and the ducks ride its waves.
 - Puzzle props worth a closer look: a slate switchboard with a voltmeter that comes up to 560 volts
   in the depot, and a spoked reel with the film wound on it in the cinema.
 - Sound for all of it: a bed for every new room, splashes, bounces, bells, dials and the goggles, and
@@ -397,6 +425,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Coming down the teal slide into the cinema one no longer goes through the sagging curtain: it is drawn
+  aside, clear of the end of the slide.
 - Quest VR interactions on the second lap across Phase Two, the Cistern, the Landing Hall, and the
   Deep End: Phase Two's three pipe-clamp handwheels now resolve to the clamp wheel hubs rather than
   the auxiliary pipe-straightening `TurnItem` inside the gap (and check line-of-sight to the live

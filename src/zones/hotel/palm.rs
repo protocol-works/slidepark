@@ -1,6 +1,8 @@
 //! The palm: a coconut in a pot in 1936, and ninety years later a trunk one can walk up, with the
 //! banister of the painted stairs grown into it.
 
+mod crown;
+
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
@@ -9,12 +11,14 @@ use relic::prelude::*;
 
 use super::fall::smooth;
 use super::kit::hash;
-use super::plan::{CROWN, EDGE, GALLERY, GAP, HOLLOW, TREAD, TRUNK};
+use super::plan::{CROWN, EDGE, GALLERY, GAP, HOLLOW, SOUTH, TREAD, TRUNK, WIDE};
 use super::state::BURIED;
 use crate::interact::film::Deck;
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::zone::Collider;
+pub use crown::crown;
+use crown::{Plume, boots, bunch, plume};
 
 /// The trunk as it is to be seen: the way on top of it, and past that to the crown.
 fn spine() -> CatmullRomCurve3 {
@@ -22,8 +26,8 @@ fn spine() -> CatmullRomCurve3 {
     points.extend([
         Vec3::new(5.35, 4.72, 1.35),
         Vec3::new(5.95, 5.05, 3.0),
-        Vec3::new(6.4, 5.42, 4.35),
-        CROWN + Vec3::new(0.1, 0.12, 0.05),
+        Vec3::new(6.38, 5.46, 4.3),
+        CROWN + Vec3::new(0.07, 0.24, -0.1),
     ]);
     CatmullRomCurve3::new(points)
 }
@@ -64,52 +68,6 @@ fn trunk() -> MeshData {
     parts.mesh()
 }
 
-/// A frond that leaves `root` along `way`, arching over by its own weight.
-fn frond(parts: &mut Parts, root: Vec3, way: Vec3, long: f32, droop: f32, twist: f32) {
-    let flat = way.with_y(0.0).normalize_or(Vec3::X);
-    let rise = way.y;
-    let side = flat.cross(Vec3::Y);
-    let spine = |v: f32| {
-        let out = long * (v - 0.10 * v * v);
-        root + flat * out + Vec3::Y * (rise * long * v - droop * long * v * v)
-    };
-    for half in [-1.0_f32, 1.0] {
-        parts.sheet(1, 9, |u, v| {
-            // Both halves hang down from the rib like a tent.
-            let lean = half * (0.45 + 0.3 * v) + twist * v;
-            let across = side * lean.cos() * half - Vec3::Y * (half * lean.sin());
-            let edge = if half > 0.0 { u } else { 1.0 - u };
-            let at = spine(v) + across * (0.30 * long.sqrt() * edge);
-            (at, [0.5 + half * 0.5 * edge, 1.0 - v])
-        });
-    }
-}
-
-/// The crown of a palm at `at`: `count` fronds of about `long` metres. Those towards `free` stand up
-/// and leave the view of what lies below them.
-pub fn crown(parts: &mut Parts, at: Vec3, count: u32, long: f32, salt: u32, free: Vec3) {
-    for k in 0..count {
-        let h = |s: u32| hash(k, s + salt);
-        // The golden angle: no two over each other.
-        let a = k as f32 * 2.399_963 + h(1) * 0.3;
-        let level = k as f32 / count as f32;
-        let open = Vec3::new(a.cos(), 0.0, a.sin()).dot(free);
-        let held = smooth((open - 0.1) / 0.5);
-        let rise = 1.35 - 1.5 * level + held * (1.0 + 1.6 * level);
-        let long = long * (1.0 - 0.45 * held);
-        let way = Vec3::new(a.cos(), rise, a.sin());
-        let root = at + Vec3::new(a.cos(), 0.0, a.sin()) * 0.08;
-        frond(
-            parts,
-            root,
-            way,
-            long * (0.8 + 0.35 * h(2)),
-            (0.55 + 0.35 * (1.0 - level)) * (1.0 - 0.6 * held),
-            (h(3) - 0.5) * 0.7,
-        );
-    }
-}
-
 /// The nodes of the palm.
 #[derive(Clone, Debug)]
 pub struct Palm {
@@ -122,7 +80,8 @@ pub struct Palm {
 /// The surfaces it takes.
 pub struct Coat {
     pub bark: StandardMaterial,
-    pub frond: StandardMaterial,
+    pub coir: StandardMaterial,
+    pub leaf: StandardMaterial,
     pub wood: StandardMaterial,
     pub boards: StandardMaterial,
 }
@@ -159,26 +118,38 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
             10,
         );
     }
-    let mut leaves = Parts::new();
-    crown(
-        &mut leaves,
-        CROWN + Vec3::new(0.12, 0.25, 0.0),
-        22,
-        2.1,
-        11,
-        Vec3::new(-0.93, 0.0, 0.36),
-    );
+    let (mut leaves, mut coir) = (Parts::new(), Parts::new());
+    // The trunk ends in a shaggy knob that the fronds come out of, with a bunch of nuts under them.
+    let foot = CROWN + Vec3::new(0.07, 0.3, -0.12);
+    let front = Vec3::new(-0.93, 0.0, 0.36);
+    let along = Quat::from_rotation_z(0.10) * Quat::from_rotation_x(0.12);
+    boots(&mut coir, foot, along, 0.36);
+    bunch(&mut leaves, &mut coir, foot, front);
+    let room = |way: Vec3| {
+        let far = |gap: f32, speed: f32| if speed > 0.01 { gap / speed } else { f32::MAX };
+        far(WIDE - 0.12 - foot.x, way.x).min(far(SOUTH - 0.12 - foot.z, way.z))
+    };
+    let grown = Plume {
+        count: 21,
+        long: 1.95,
+        leaflets: 34,
+        salt: 1500,
+        free: front,
+        room: &room,
+    };
+    plume(&mut leaves, foot + along * (Vec3::Y * 0.33), &grown);
     // A few along the trunk, where it had second thoughts.
     for (k, t) in [0.33_f32, 0.52, 0.7].into_iter().enumerate() {
         let side = if k % 2 == 0 { -0.5 } else { 0.5 };
-        crown(
-            &mut leaves,
-            beside(side, -0.15, t),
-            5,
-            0.62,
-            40 + k as u32,
-            Vec3::ZERO,
-        );
+        let young = Plume {
+            count: 5,
+            long: 0.55,
+            leaflets: 13,
+            salt: 1550 + 70 * k as u32,
+            free: Vec3::ZERO,
+            room: &|_| f32::MAX,
+        };
+        plume(&mut leaves, beside(side, -0.15, t), &young);
     }
 
     // The banister: turned wood at the foot of the stairs, bark by the time it is up.
@@ -247,7 +218,8 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
     }
     let today = vec![
         wood.spawn(scene, coat.bark, "palm-trunk", origin),
-        leaves.spawn(scene, coat.frond, "palm-fronds", origin),
+        leaves.spawn(scene, coat.leaf, "palm-crown", origin),
+        coir.spawn(scene, coat.coir, "palm-coir", origin),
         rail.spawn(scene, coat.wood, "palm-banister", origin),
         grown.spawn(scene, coat.bark, "palm-shoots", origin),
         bridge.spawn(scene, coat.boards, "palm-bridge", origin),
@@ -265,17 +237,18 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
         10,
     );
     let mut green = Parts::new();
-    crown(
-        &mut green,
-        Vec3::new(-0.03, 0.42, 0.0),
-        8,
-        0.75,
-        90,
-        Vec3::ZERO,
-    );
+    let first = Plume {
+        count: 8,
+        long: 0.72,
+        leaflets: 17,
+        salt: 1850,
+        free: Vec3::ZERO,
+        room: &|_| f32::MAX,
+    };
+    plume(&mut green, Vec3::new(-0.03, 0.4, 0.0), &first);
     let sprout = vec![
         stem.spawn(scene, coat.bark, "sprout", there),
-        green.spawn(scene, coat.frond, "sprout-fronds", there),
+        green.spawn(scene, coat.leaf, "sprout-fronds", there),
     ];
     Palm { today, sprout }
 }
@@ -305,16 +278,17 @@ pub fn deck() -> Deck {
         let t = f32::from(k) / f32::from(count);
         // The way starts and ends level with a floor, wide open to it.
         for (aside, over) in [
-            (-last, 1.0_f32),
+            (-last, 1.4_f32),
             (-last, 0.0),
             (last, 0.0),
-            (last, 1.0),
-            (last + 0.06, 1.0),
+            (last, 1.4),
+            (last + 0.06, 1.4),
             (last + 0.06, -0.55),
             (-last - 0.06, -0.55),
-            (-last - 0.06, 1.0),
+            (-last - 0.06, 1.4),
         ] {
-            let low = t < 0.12;
+            // Where the banister begins, and too high to get up on from the pot.
+            let low = t < 0.2;
             let over = if over > 0.5 && low { 0.02 } else { over };
             let mut at = beside(aside, over, t);
             if low && over < 0.0 {

@@ -9,6 +9,9 @@ use crate::interact::kit::plain;
 use crate::interact::things::Stuff;
 use crate::zone::{BuildCtx, BuildResult};
 
+/// How thick each sheet of the projector's light is.
+pub const BEAM: f32 = 0.075;
+
 /// Every material of the room.
 #[derive(Clone, Copy, Debug)]
 pub struct Paints {
@@ -29,21 +32,39 @@ pub struct Paints {
     pub plaster_old: StandardMaterial,
     pub beams: StandardMaterial,
     pub beams_old: StandardMaterial,
+    /// The boards between the rafters: limewashed, once.
+    pub lining: StandardMaterial,
+    pub lining_old: StandardMaterial,
+    /// Stains, and what somebody has drawn on the wall in pencil.
+    pub marks: StandardMaterial,
     pub frame: StandardMaterial,
     pub frame_old: StandardMaterial,
     pub slates: StandardMaterial,
     /// Cotton: the dust sheet, and the curtain that is the clouds.
     pub sheet: StandardMaterial,
     pub curtain: StandardMaterial,
+    /// The end of it, and the clouds it comes apart into, in the paint of the sky.
+    pub cloud_far: StandardMaterial,
+    pub clouds: StandardMaterial,
     /// The sky, with light behind it, and as the cloth it is.
     pub sky: StandardMaterial,
     pub sky_cloth: StandardMaterial,
-    /// The tunnel somebody painted on the wall.
+    /// The picture of a tunnel the projector throws on the wall: one ring of it, that repeats, and
+    /// the dark at its end.
     pub tunnel: StandardMaterial,
+    pub tunnel_dark: StandardMaterial,
+    /// The light on its way to the wall.
+    pub beam: StandardMaterial,
+    /// The shadow of a hand.
+    pub shade: StandardMaterial,
+    /// How dark it gets in the slides.
+    pub gloom: StandardMaterial,
     pub brick_far: StandardMaterial,
     pub tube: StandardMaterial,
     /// The panes of the window.
     pub pane: StandardMaterial,
+    /// What runs down the slides.
+    pub wet: StandardMaterial,
     /// What the jug lets into the valley.
     pub water: StandardMaterial,
 }
@@ -62,10 +83,12 @@ impl Paints {
         let sponge = set(scene, "miniature", "sponge", 1.1)?;
         let boards = set(scene, "miniature", "boards", 1.6)?.with_normal_scale(0.45);
         let boards_old = set(scene, "miniature", "oldboards", 1.6)?;
-        let plaster = set(scene, "miniature", "fresh", 1.8)?.with_normal_scale(0.4);
+        let plaster = set(scene, "miniature", "fresh", 1.4)?.with_normal_scale(0.35);
         let plaster_old = set(scene, "miniature", "plaster", 2.6)?.with_normal_scale(0.6);
         let beams = set(scene, "miniature", "beam", 1.1)?.with_normal_scale(0.2);
         let edge = set(scene, "miniature", "boards", 0.42)?.with_normal_scale(0.2);
+        let lining = set(scene, "miniature", "lining", 1.25)?.with_normal_scale(0.5);
+        let frame = set(scene, "miniature", "gloss", 0.8)?.with_normal_scale(0.10);
         let slates = set(scene, "miniature", "slates", 1.3)?;
         let sheet = set(scene, "miniature", "sheet", 0.9)?.with_normal_scale(0.25);
         let brick_far = set(scene, "depot", "brick", 2.4)?;
@@ -102,8 +125,39 @@ impl Paints {
             .with_emissive_map(glow)
             .with_emissive(0.75)
             .with_double_sided(true);
-        let tunnel =
-            plain(0xffffff, 0.7, 0.0).with_albedo_map(picture(scene, "miniature/tunnel.jpg")?);
+        let mut drifting = |scene: &mut Scene, name: &str| {
+            let map = picture(scene, name)?;
+            BuildResult::Ok(
+                (plain(0xffffff, 1.0, 0.0).with_albedo_map(map))
+                    .with_emissive_map(map)
+                    .with_emissive(0.7)
+                    .with_double_sided(true)
+                    .transparent(1.0),
+            )
+        };
+        let cloud_far = drifting(scene, "miniature/curtain_far.png")?;
+        let clouds_near = drifting(scene, "miniature/clouds.png")?;
+        let ring = picture(scene, "miniature/tunnel.jpg")?;
+        let tunnel = (plain(0xffffff, 0.9, 0.0).with_albedo_map(ring))
+            .with_emissive_map(ring)
+            .with_emissive(0.5);
+        let end = picture(scene, "miniature/tunnel_dark.png")?;
+        let tunnel_dark = (plain(0x030303, 1.0, 0.0).with_albedo_map(end)).transparent(0.98);
+        let marks = picture(scene, "miniature/wall_marks.png")?;
+        let marks = (plain(0xffffff, 0.95, 0.0).with_albedo_map(marks)).transparent(1.0);
+        let flakes = picture(scene, "miniature/snow.png")?;
+        let hand = picture(scene, "miniature/hand_shadow.png")?;
+        let shade = (plain(0x000000, 1.0, 0.0).with_albedo_map(hand)).transparent(1.0);
+        let deep = picture(scene, "miniature/gloom.png")?;
+        let gloom = (plain(0x000000, 1.0, 0.0).with_albedo_map(deep))
+            .with_double_sided(true)
+            .transparent(1.0);
+        let dust = picture(scene, "miniature/beam_light.jpg")?;
+        let beam = (plain(0xffffff, 1.0, 0.0).with_albedo_map(dust))
+            .with_emissive_map(dust)
+            .with_emissive(0.6)
+            .additive()
+            .with_opacity(BEAM);
         Ok(Self {
             stuff,
             kinds,
@@ -114,26 +168,40 @@ impl Paints {
                 sponge.with_color_hex(0xf4ffe6),
                 sponge.with_color_hex(0xa8c4a8),
             ],
-            snow: stuff
-                .matt(0xf4f7fa)
-                .with_opacity(0.0)
-                .with_blend_mode(BlendMode::Alpha),
-            boards,
+            snow: (plain(0xffffff, 0.8, 0.0).with_albedo_map(flakes))
+                .with_emissive_map(flakes)
+                .with_emissive(0.16)
+                .transparent(0.0),
+            // Oiled, and walked on; the beams have the smoke of the lamps on them.
+            boards: boards.with_color_hex(0xd2c8bc),
             boards_old,
             plaster,
             plaster_old,
-            beams,
+            beams: beams.with_color_hex(0x92979a),
             beams_old: beams.with_color_hex(0x6a7072),
-            frame: stuff.paint(0xded8c8).with_normal_scale(0.25),
-            frame_old: stuff.paint(0x9c9686).with_normal_scale(0.5),
+            lining,
+            lining_old: boards_old,
+            marks,
+            // Painted wood: its grain shows through a little.
+            frame,
+            frame_old: frame.with_color_hex(0x9c9484).with_normal_scale(0.4),
             slates,
             sheet,
             curtain,
+            cloud_far,
+            clouds: clouds_near,
             tunnel,
+            tunnel_dark,
+            beam,
             sky,
             sky_cloth,
+            shade,
+            gloom,
             brick_far,
             tube,
+            wet: plain(0xf4f0dc, 0.04, 0.0)
+                .transparent(0.20)
+                .with_double_sided(true),
             pane: plain(0xffffff, 0.05, 0.0)
                 .transparent(0.05)
                 .with_double_sided(true),

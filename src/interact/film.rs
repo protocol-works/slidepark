@@ -92,7 +92,7 @@ pub struct Leak {
     pub at: Vec3,
     /// How far it reaches.
     pub radius: f32,
-    /// How strong it is, `0.0..=1.0`.
+    /// How strong it is, `0.0..=1.0`. One that is negative takes colour away.
     pub strength: f32,
 }
 
@@ -173,8 +173,10 @@ pub struct Swap {
     pub gives: usize,
     /// Where it is to be seen.
     pub centre: Vec3,
-    /// How big it is there.
+    /// How near to that one has to look.
     pub radius: f32,
+    /// Half its longest side: what is held up to it is held so that it hides that much.
+    pub size: f32,
     /// From how far away it can be done.
     pub reach: f32,
     /// The puzzle step it completes.

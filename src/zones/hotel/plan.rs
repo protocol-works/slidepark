@@ -47,16 +47,25 @@ pub const LIP: Vec3 = Vec3::new(0.0, 1.1, SOUTH);
 
 /// The planter: where a coconut lies in it.
 pub const HOLLOW: Vec3 = Vec3::new(-3.1, 0.8, 0.6);
-/// The tray on the rail of the gallery.
-pub const TRAY: Vec3 = Vec3::new(2.5, RAIL + 0.1, EDGE - 0.02);
-/// The three levers on the rail.
+/// The dish on the rail of the gallery, right beside the levers, into which the guests throw back what they caught: its
+/// floor, and how far to either side of its middle things lie in it.
+pub const DISH: Vec3 = Vec3::new(2.04, RAIL + 0.03, EDGE + 0.07);
+pub const LIES: f32 = 0.3;
+/// The three levers, on this side of the rail: their knobs come a hand over it, so that whoever pulls
+/// one has the house behind it in view, and they still leave the view of the safe free.
 pub const LEVERS: [Vec3; 3] = [
-    Vec3::new(0.0, RAIL + 0.16, EDGE + 0.02),
-    Vec3::new(0.62, RAIL + 0.16, EDGE + 0.02),
-    Vec3::new(1.24, RAIL + 0.16, EDGE + 0.02),
+    Vec3::new(0.0, RAIL - 0.08, EDGE + 0.2),
+    Vec3::new(0.62, RAIL - 0.08, EDGE + 0.2),
+    Vec3::new(1.24, RAIL - 0.08, EDGE + 0.2),
 ];
-/// Where the piano hangs in the air.
+/// Where the piano hangs in the air for whoever is on the gallery, and where it does while nobody
+/// is: in the middle of the picture for whoever comes in, before the pale fan of the bandstand.
 pub const PERCH: Vec3 = Vec3::new(-2.2, 5.72, 3.12);
+pub const ADRIFT: Vec3 = Vec3::new(0.05, 3.72, -0.6);
+/// Where the rope it is pulled up on comes from: the hoist runs along the ceiling, from over the
+/// gallery to over the middle of the well.
+pub const HOIST: Vec3 = Vec3::new(-2.2, CEILING - 0.05, 2.9);
+pub const TROLLEY: Vec3 = Vec3::new(0.25, CEILING - 0.05, -0.9);
 /// The flower box at the end of the gallery where the palm's crown comes to lie.
 pub const CROWN: Vec3 = Vec3::new(6.35, GALLERY + 0.86, 5.0);
 /// The desk bell.
@@ -64,8 +73,8 @@ pub const BELL: Vec3 = Vec3::new(4.1, 1.13, -5.05);
 /// The bath on the ceiling over the lobby, and its cord.
 pub const BATH: Vec3 = Vec3::new(4.3, 4.62, 5.6);
 pub const CORD: Vec3 = Vec3::new(3.2, 1.55, 5.6);
-/// The hook of the fire bucket.
-pub const HOOK: Vec3 = Vec3::new(1.9, 1.32, 6.62);
+/// The hook of the fire bucket: on a post of its own, where nobody who comes in can miss it.
+pub const HOOK: Vec3 = Vec3::new(1.75, 1.12, 0.9);
 
 /// The rooms, by row from the bottom and from the left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
