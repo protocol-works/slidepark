@@ -108,7 +108,8 @@ impl Ground<'_> {
         if self.stance == Quat::IDENTITY {
             return self.world.sweep_sphere(from, radius, dir, far, None);
         }
-        let hit = (self.world).sweep_sphere(self.stance * from, radius, self.stance * dir, far, None);
+        let hit =
+            (self.world).sweep_sphere(self.stance * from, radius, self.stance * dir, far, None);
         let back = self.stance.inverse();
         hit.map(|hit| SweepHit {
             point: back * hit.point,

@@ -277,9 +277,8 @@ impl Player {
         }
         vy -= gravity * dt;
 
-        let slide = |from: Vec3, by: Vec3| {
-            world.slide(from, (RADIUS, HALF_SEGMENT), by, MAX_SLOPE_COS)
-        };
+        let slide =
+            |from: Vec3, by: Vec3| world.slide(from, (RADIUS, HALF_SEGMENT), by, MAX_SLOPE_COS);
         let flat_distance = |a: Vec3, b: Vec3| Vec3::new(b.x - a.x, 0.0, b.z - a.z).length();
 
         // 1. Horizontal move, with an exact-distance step-up retry when a low riser blocks it.

@@ -61,7 +61,11 @@ fn every_wall_is_as_good_a_floor_as_the_floor() {
             player.step(DT, &Input::default(), &world);
         }
         assert!(player.grounded, "{up}: stands");
-        assert!((own(&player).y + 6.0).abs() < 0.02, "{up}: {}", own(&player));
+        assert!(
+            (own(&player).y + 6.0).abs() < 0.02,
+            "{up}: {}",
+            own(&player)
+        );
         // Up the step and down again, then into the wall, and along it into the corner.
         let mut path = Vec::new();
         for i in 0..900 {
@@ -73,11 +77,17 @@ fn every_wall_is_as_good_a_floor_as_the_floor() {
             };
             player.step(DT, &input, &world);
             let at = own(&player);
-            assert!(at.x.abs() < 5.72 && at.z.abs() < 5.72 && at.y > -6.02, "{up}: out at {at}");
+            assert!(
+                at.x.abs() < 5.72 && at.z.abs() < 5.72 && at.y > -6.02,
+                "{up}: out at {at}"
+            );
             path.push(at);
         }
         let highest = path.iter().take(200).map(|p| p.y).fold(f32::MIN, f32::max);
-        assert!((highest + 5.7).abs() < 0.03, "{up}: on the step at {highest}");
+        assert!(
+            (highest + 5.7).abs() < 0.03,
+            "{up}: on the step at {highest}"
+        );
         ends.push(path);
     }
     // The way over the floor is the engine's, the others are ours: they agree to the centimetre

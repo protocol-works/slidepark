@@ -9,6 +9,8 @@ pub mod assets;
 pub mod audio;
 pub mod bake;
 pub mod clock;
+pub mod dream;
+pub mod echo;
 pub mod files;
 pub mod game;
 pub mod goggles;
