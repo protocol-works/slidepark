@@ -103,7 +103,7 @@ pub const LINES: &[Line] = &[
     line("ride-rose", Ride(TERMINUS, LAST_DOOR), Rode(0.4),
         "Had this been the first slide, we'd still be on it."),
 
-    // Whatever the room does, the door is open for as long as the last line takes to come.
+    // The last line of all goes before anything else there is to say here.
     line("door-last", Room(LAST_DOOR), Lingers(1.5),
         "I'm early. Or it's very late."),
     line("door-plain", Room(LAST_DOOR), Arrived(9.0),
