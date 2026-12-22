@@ -311,9 +311,7 @@ pub fn impact(item: &str) -> Sound {
         "flume section" | "offcut" | "decoy" | "coconut" | "small door" | "plywood fish"
         | "cartwheel" => Sound::ImpactWood,
         "paint tin" | "tin can" => Sound::ImpactTin,
-        "flowerpot" | "fuse" | "bottle" | "brick" | "jug" | "snow globe" | "lens" => {
-            Sound::ImpactCeramic
-        }
+        "flowerpot" | "fuse" | "bottle" | "brick" | "jug" | "snow globe" => Sound::ImpactCeramic,
         "beach ball" | "water polo ball" | "playball" => Sound::ImpactBall,
         "rubber ring" | "rubber duck" | "kickboard" | "chair" | "lifebuoy" | "diving brick"
         | "hard hat" | "cone" | "mop bucket" | "dive ring" | "dive stick" | "torpedo buoy" => {

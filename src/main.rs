@@ -68,11 +68,13 @@ Web & VR build
 
 Scope
   --zone NAME         load only this zone (observatory, greenhouse, cinema, depot, hall,
-                      whale, cistern, deep-end); with --site, load all and start on foot there
+                      whale, cistern, deep-end, house, pier, hotel, miniature); with --site,
+                      load all and start on foot there
   --lap-two           start on the second lap, once the tram has been round
   --pick N            start on the second lap with the Landing Hall at its choice 1 to 4,
-                      or with 5 at its end, back from under the hill
-  --reels N           start in the picture house of the third lap with N of its reels, 0 to 3
+                      or with 5 at its end, in the greenhouse with the evening still to come
+  --reels N           start in the picture house of the third lap with N of its reels, 0 to 3,
+                      and go on from there; with --zone house, that one visit only
   --link NAME         load only this link (see src/links/mod.rs for the names)
 
 Lighting
@@ -181,7 +183,6 @@ fn parse_args() -> BuildResult<Option<Args>> {
                     return Err("--reels expects 0 to 3".into());
                 }
                 args.later = Some(Later::Summer(reels));
-                args.zone = args.zone.or(world::zone_index("house"));
             }
             "--export-web" => args.mode = RunMode::ExportWeb(PathBuf::from(value()?)),
             "--bake-vr" => args.mode = RunMode::BakeVr(PathBuf::from(value()?)),

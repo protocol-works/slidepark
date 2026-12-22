@@ -127,17 +127,10 @@ impl ZoneRuntime {
         self.film.as_ref()?.acts.way
     }
 
-    /// The item that is the lens, if the player has just taken hold of it.
+    /// The item the lens for the goggles comes in, if it is in the player's hand.
     pub fn lens(&self, gameplay: &Gameplay) -> Option<usize> {
         let lens = gameplay.film.as_ref()?.lens?;
         let state: &ItemState = self.items.get(lens)?;
         matches!(state.place, Place::Held).then_some(lens)
-    }
-
-    /// Takes item `index` out of the room for good.
-    pub fn spend(&mut self, index: usize) {
-        if let Some(state) = self.items.get_mut(index) {
-            state.take_away(&mut self.props);
-        }
     }
 }

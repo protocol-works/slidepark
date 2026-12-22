@@ -1,8 +1,9 @@
 //! How the third lap begins: after the goodbye a glint runs up the vault, and where it stops
 //! something lets go that belongs to a projector. It falls into the pool, with a splash that sets
-//! everything on the water rocking, and does not stay down. It fits the goggles, and in the grey
-//! summer they show then there is one thing with a colour, and one guest who knows what to do about
-//! it.
+//! everything on the water rocking, and does not stay down: it comes up in the middle of a swim ring.
+//! Whoever takes it has the ring in their hands when the goggles show the grey summer for the first
+//! time, and the ring is still red. That is the rule of the whole third lap: what one holds comes
+//! along, and brings its colour. One guest knows what to do about the rest.
 
 mod fall;
 mod lido;
@@ -15,8 +16,9 @@ use super::WATER_Y;
 use crate::hud_state::Chapter;
 use crate::interact::film::{Acts, Drive, Facts, FilmSet, Leak, Machine, Thing, Year, run_by};
 use crate::interact::kit::{self, Parts};
-use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Nature, Pose3, Trigger};
-use crate::interact::things::Stuff;
+use crate::interact::runtime::ItemState;
+use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
+use crate::interact::things::{self, Stuff};
 use crate::script::Step;
 use crate::shared::Shared;
 use crate::zones::guests::{Act, Dress, Figure, Hat, Manner};
@@ -58,8 +60,13 @@ const POINTS: f32 = 26.0;
 const GRAVITY: f32 = 9.81;
 /// How much of the evening sun there is in the film.
 const FILMED: f32 = 0.62;
-/// How far the slide's colour reaches.
+/// How far the slide's colour reaches, and that of the ring in one's hands.
 const COLOUR: f32 = 2.5;
+const RING: f32 = 2.4;
+/// Seconds in the grey picture until it is said out loud what has come along.
+const SAID: f32 = 3.2;
+/// How the ring hangs over the water: turned to whoever comes, with the lens in its middle.
+const LEANS: f32 = 1.1;
 
 /// How far it has come with the lens.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -96,8 +103,10 @@ pub struct Lens {
     afloat: Vec<usize>,
     /// The eye of whoever is here.
     eye: Vec3,
-    /// Which item it is, and the mouth of the slide.
+    /// Which item the ring is that it comes up in, where the lens is while it can be seen, and the
+    /// mouth of the slide.
     index: usize,
+    pose: Option<Pose3>,
     mouth: Vec3,
     /// Seconds the grey picture has been on.
     seen: f32,
@@ -115,6 +124,7 @@ impl Lens {
             afloat,
             eye: Vec3::ZERO,
             index,
+            pose: None,
             mouth,
             seen: 0.0,
             guest: lido::guest(),
@@ -179,7 +189,10 @@ impl Machine for Lens {
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
         self.year = facts.year;
-        let at = (facts.items.get(self.index)).map_or(TOP, |item| item.pose.position);
+        let ring = facts.items.get(self.index);
+        let held = ring.is_some_and(ItemState::is_held);
+        let lies = ring.map_or(Pose3::new(HANGS, Quat::IDENTITY), |item| item.pose);
+        let at = lies.position;
         self.eye = facts.eye;
         self.rock(dt, facts, acts);
         let sees = |at: Vec3, how: f32| {
@@ -188,7 +201,10 @@ impl Machine for Lens {
         self.way = match (self.way, facts.chapter) {
             (Way::Fitted, Chapter::Summer) => Way::Fitted,
             (_, Chapter::Summer) => {
-                acts.drives.push((self.index, Drive::Away));
+                // The lens is in the goggles, and the ring stays in the hand.
+                if !held {
+                    acts.drives.push((self.index, Drive::Away));
+                }
                 Way::Fitted
             }
             (Way::Awaited, Chapter::Farewell) => Way::Coming(0.0),
@@ -216,7 +232,7 @@ impl Machine for Lens {
             }
             (Way::Falling(t), _) => {
                 let to = falls(t);
-                acts.drives.push((self.index, Drive::To(to)));
+                self.pose = Some(to);
                 let wet = to.position.y < WATER_Y;
                 if wet && self.splash.is_none() {
                     acts.cue("lens", to.position, 1.0);
@@ -229,15 +245,16 @@ impl Machine for Lens {
                 }
             }
             (Way::Under(t), _) if t < UNDER => Way::Under(t + dt),
-            (Way::Under(_), _) => Way::Rising(0.0, at),
+            (Way::Under(_), _) => Way::Rising(0.0, self.pose.map_or(at, |pose| pose.position)),
             (Way::Rising(t, from), _) if t < RISE => {
                 let k = t / RISE;
                 let ease = k * k * (3.0 - 2.0 * k);
-                let turn = Quat::from_rotation_y(k * 2.4) * Quat::from_rotation_x(1.1);
-                acts.drives.push((
-                    self.index,
-                    Drive::To(Pose3::new(from.lerp(HANGS, ease), turn)),
-                ));
+                // Round once, and it faces the coping one comes along.
+                let turn =
+                    Quat::from_rotation_y(0.7 + (1.0 - ease) * TAU) * Quat::from_rotation_x(LEANS);
+                let to = Pose3::new(from.lerp(HANGS, ease), turn);
+                acts.drives.push((self.index, Drive::To(to)));
+                self.pose = Some(to);
                 Way::Rising(t + dt, from)
             }
             (Way::Hanging, _) if at.distance(HANGS) > ASTRAY => Way::Rising(0.0, at),
@@ -251,10 +268,14 @@ impl Machine for Lens {
                 let to = (HANGS + sway - at) * FINDS;
                 acts.drives
                     .push((self.index, Drive::Free(to + Vec3::Y * GRAVITY * dt)));
+                self.pose = Some(lies);
                 Way::Hanging
             }
             (way, _) => way,
         };
+        if self.way == Way::Fitted {
+            self.pose = None;
+        }
         if matches!(self.way, Way::Under(_) | Way::Rising(..) | Way::Hanging) {
             acts.objective = Some("Something has fallen into the pool.");
         } else {
@@ -267,7 +288,10 @@ impl Machine for Lens {
             .is_some_and(|feet| (feet - GUEST).with_y(0.0).length() < 1.0);
         acts.refuses = (!film && there).then_some("Somebody is sitting where you are");
         if film {
-            // The one thing that is not from here.
+            if self.seen < SAID && self.seen + dt >= SAID && held {
+                acts.toast = Some("The ring has come along, and its colour");
+            }
+            // The slide is not from here either.
             acts.leaks.push(Leak::new(self.mouth, COLOUR));
             acts.leaks
                 .push(Leak::new(self.mouth + Vec3::new(0.0, 0.2, -1.8), COLOUR));
@@ -309,7 +333,8 @@ fn glints(k: f32) -> Vec3 {
 pub struct Scenery {
     guest: Figure,
     fall: fall::Fall,
-    glass: NodeId,
+    /// The lens itself, its glass first.
+    parts: [NodeId; 3],
     lens: Shared<Lens>,
     /// The deck chair, and what goes with it.
     lido: lido::Lido,
@@ -328,7 +353,13 @@ impl Scenery {
         self.guest.pose(scene, &lens.guest.posture());
         self.fall.draw(scene, &lens);
         self.lido.draw(scene, lens.time);
-        if let Some(glass) = scene.material_mut(self.glass) {
+        for part in self.parts {
+            scene.set_visible(part, lens.pose.is_some());
+            if let (Some(pose), Some(place)) = (lens.pose, scene.transform_mut(part)) {
+                (place.position, place.rotation) = (pose.position, pose.rotation);
+            }
+        }
+        if let Some(glass) = scene.material_mut(self.parts[0]) {
             let beat = (lens.time * 1.9).sin().max(0.0).powi(6);
             glass.emissive = 0.35 + 3.4 * beat;
         }
@@ -359,12 +390,14 @@ impl Scenery {
 /// Puts it into the room, whose slide has its mouth at `mouth`.
 pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec3) -> Scenery {
     let index = gameplay.items.len();
-    let (item, glass) = model(scene, stuff);
-    gameplay.items.push(item);
     let afloat = (gameplay.items.iter().enumerate())
         .filter(|(_, item)| ["rubber ring", "rubber duck"].contains(&item.name))
         .map(|(index, _)| index)
         .collect();
+    let parts = model(scene, stuff);
+    let home = Pose3::new(HANGS, Quat::from_rotation_x(LEANS));
+    let ring = things::swim_ring(scene, stuff, 0xc8322b, home);
+    gameplay.items.push(ring);
     let start = Lens::new(index, mouth, afloat);
     let guest = Figure::new(
         scene,
@@ -383,7 +416,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
         .extend(guest.nodes().chain(lido.nodes.iter().copied()).map(shown));
     let lens = Shared::new(start);
     let mut things = vec![Thing::today(1.5); index];
-    things.push(Thing::today(1.2).waiting());
+    things.push(Thing::today(RING).waiting());
     gameplay.film = Some(FilmSet {
         things,
         lens: Some(index),
@@ -409,7 +442,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
         guest,
         fall: fall::Fall::build(scene),
         lido,
-        glass,
+        parts,
         lens,
         sun,
         bore,
@@ -422,7 +455,7 @@ fn grey([r, g, b]: [f32; 3]) -> f32 {
 }
 
 /// A projector's lens: a stepped brass barrel with its glass, and a strand of wet film round it.
-fn model(scene: &mut Scene, stuff: &Stuff) -> (Item, NodeId) {
+fn model(scene: &mut Scene, stuff: &Stuff) -> [NodeId; 3] {
     let home = Pose3::new(TOP, Quat::from_rotation_x(0.6));
     let mut barrel = Parts::new();
     let half = 0.085;
@@ -490,22 +523,11 @@ fn model(scene: &mut Scene, stuff: &Stuff) -> (Item, NodeId) {
         .with_roughness(0.25)
         .with_double_sided(true)
         .with_rim(0.0);
-    let glass = glass.spawn(scene, clear, "lens-glass", home);
-    let parts = vec![
+    [
+        glass.spawn(scene, clear, "lens-glass", home),
         barrel.spawn(scene, brass, "lens-barrel", home),
-        glass,
         film.spawn(scene, strip, "lens-film", home),
-    ];
-    let item = Item {
-        name: "lens",
-        parts,
-        half: Vec3::new(0.066, half, 0.066),
-        home,
-        mass: 0.9,
-        hold: Quat::from_rotation_x(-0.9),
-        nature: Nature::PLAIN,
-    };
-    (item, glass)
+    ]
 }
 
 /// From the goodbye to the grey picture and the slide in it.
@@ -535,7 +557,14 @@ pub fn found() -> Vec<Step> {
         Step::LookAt(HANGS),
         Step::Shot("lens"),
         Step::Interact,
+        Step::Film {
+            name: "ring-comes-along",
+            frames: 12,
+            every: 0.15,
+        },
+        Step::LookAt(Vec3::new(-0.6, 0.2, -2.6)),
         Step::Wait(1.6),
+        Step::Shot("ring-in-1936"),
         Step::LookAt(GUEST + Vec3::Y * 1.1),
         Step::Wait(1.0),
         Step::Shot("guest"),
@@ -589,5 +618,54 @@ mod tests {
         }
         assert!((last.y - WATER_Y).abs() < 0.15, "{last}");
         assert!((last - HANGS).with_y(0.0).length() < 0.35, "{last}");
+    }
+
+    /// The goggles take the lens, the ring stays in the hand, and it is the one red thing in 1936.
+    #[test]
+    fn the_ring_comes_along_into_1936_with_its_colour() {
+        use crate::bake::BakeQuality;
+        use crate::interact::film::state::Story;
+        use crate::interact::runtime::{Walker, ZoneRuntime};
+        use crate::world::{LoadOptions, World};
+        use crate::zones::GREENHOUSE;
+        let mut world = World::load(&LoadOptions {
+            quality: BakeQuality::Off,
+            cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+            only_zone: Some(GREENHOUSE),
+            only_link: None,
+            ..LoadOptions::default()
+        })
+        .expect("the greenhouse builds");
+        let loaded = world.zones[GREENHOUSE].as_mut().expect("loaded");
+        let gameplay = &loaded.zone.gameplay;
+        let mut rt = ZoneRuntime::new(gameplay, &mut loaded.physics);
+        let ring = gameplay.film.as_ref().and_then(|f| f.lens).expect("a lens");
+        let dt = 1.0 / 60.0;
+        let walker = Walker {
+            feet: Vec3::new(1.35, 0.0, -0.9),
+            velocity: Vec3::ZERO,
+        };
+        let run = |rt: &mut ZoneRuntime, chapter: Chapter, seconds: f32| {
+            let story = Story { chapter, reels: 0 };
+            let eye = walker.feet + Vec3::Y * 1.65;
+            for _ in 0..(seconds / dt) as u32 {
+                rt.roll(dt, gameplay, Some((walker, eye, Vec3::NEG_Z)), 0, story);
+                rt.step(dt, gameplay, Some(walker));
+            }
+        };
+        run(&mut rt, Chapter::Home, 2.0);
+        assert!(rt.items[ring].gone(), "the ring is there before the lens");
+        run(&mut rt, Chapter::Farewell, 60.0);
+        let at = rt.items[ring].pose.position;
+        assert!(at.distance(HANGS) < 0.4, "it hangs at {at}");
+        assert!(rt.lens(gameplay).is_none());
+        assert!(rt.pick_up(ring).is_some());
+        assert_eq!(rt.lens(gameplay), Some(ring));
+        run(&mut rt, Chapter::Summer, 0.1);
+        rt.show_film(gameplay, true);
+        run(&mut rt, Chapter::Summer, 1.0);
+        let film = rt.film.as_ref().expect("two years");
+        assert!(rt.items[ring].is_held() && film.has_colour(ring));
+        assert!(film.colour_at(rt.items[ring].pose.position) > 0.9);
     }
 }

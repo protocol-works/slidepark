@@ -700,11 +700,9 @@ impl Play {
         }
         runtime.attend(dt, gameplay, walkers);
         self.drift += runtime.carry_walker(gameplay, walkers, player.feet);
-        let lens = runtime.lens(gameplay);
-        if let Some(lens) = lens {
-            runtime.spend(lens);
-            self.hands = Hands::Empty;
-        }
+        // The goggles take the lens, once; what it came in stays in the hand, and comes along.
+        let searching = self.signals.story.chapter != Chapter::Summer;
+        let lens = runtime.lens(gameplay).filter(|_| searching);
 
         // The HUD.
         let puzzle = self.session.puzzle(zone);
@@ -749,6 +747,10 @@ impl Play {
         );
         if let Some(prompt) = &mut self.hud.prompt {
             prompt.object = gameplay.called(prompt.object, then);
+            let comes_in = gameplay.film.as_ref().and_then(|film| film.lens);
+            if searching && comes_in.is_some_and(|item| self.target == Target::Item(item)) {
+                prompt.object = "lens";
+            }
         }
         if let Some(slot) = self.hud.puzzles.get_mut(zone) {
             slot.done = puzzle.count() as u8;

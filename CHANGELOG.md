@@ -105,7 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the ivy, kelp over a rib and a starfish on the stone, and an ordinary evening. Until then the slide
   to the cinema is chained off and dry, and the HUD says to put the goggles on, and with which key.
 - A third lap, "The Last Summer". On the evening the second lap ends with, a lens drops into the
-  greenhouse's pool. In the goggles it shows the summer of 1936, when a film of this park was shot
+  greenhouse's pool and comes up in a red and white swim ring, which stays in the hand. In the goggles it shows the summer of 1936, when a film of this park was shot
   half a century before there was one: black and white, grain and all, and full of polite people
   without heads. The slide to the cinema opens, and three missing reels are to be brought back.
 - 1936 has rules of its own. What is held while the goggles are switched comes along. Whatever is from
@@ -135,7 +135,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   turns over with a waiter on its ceiling, the park's hillside becoming a toy, and the beam of the
   projector back through a full house, with the reel just found playing in it. On the last of them the
   film jams and burns, and the way on is through the hole. In 1936 there are people at work behind it.
-- `--reels N` starts at the Picture House with N reels brought back.
+- `--reels N` starts at the Picture House with N reels brought back, with the whole park round it; with
+  `--zone house` it loads that one room. `--pick 5` starts in the greenhouse, where the second lap ends.
 - The Landing Hall is another room at every return. Its air has a surface at hip height, where
   rings, chairs and balls float and whatever crosses it, the player too, sends a ring across the room
   that bends the sight of the floor. The next time the whole floor is a still mirror. Then the hall

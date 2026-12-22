@@ -304,6 +304,24 @@ impl Game {
         Some(game)
     }
 
+    /// Puts the player into `zone`, on foot where one arrives, if it is loaded and they are on foot.
+    fn stand_in(&mut self, zone: usize) {
+        if !matches!(self.mode, Mode::Walk { .. }) {
+            return;
+        }
+        let Some(loaded) = self.world.zone(zone) else {
+            return;
+        };
+        self.player = Player::at(loaded.zone.arrival);
+        self.mode = Mode::Walk { zone };
+        if self.title.take().is_some() {
+            // The title belongs to the room the game would have begun in.
+            let hud = self.play.hud_mut();
+            (hud.phase, hud.title_fade) = (Phase::Playing, 0.0);
+        }
+        self.cut();
+    }
+
     /// Puts the game on its second lap with `found` of the hall's right mouths behind the player,
     /// for looking at it without playing the first.
     pub fn on_lap_two(mut self, found: u8) -> Self {
@@ -311,11 +329,7 @@ impl Game {
         if self.route.home() {
             // Out of the last slide, where there is nothing left to do but look round.
             self.goggles = Goggles::worn();
-            if let Mode::Walk { zone } = self.mode
-                && let Some(loaded) = self.world.zone(zone)
-            {
-                self.player = Player::at(loaded.zone.arrival);
-            }
+            self.stand_in(Later::LapTwo(found).starts_in());
         }
         for stop in 0..STOP_COUNT {
             self.play.finish(stop, &mut self.world);
@@ -324,7 +338,8 @@ impl Game {
         self
     }
 
-    /// Puts the game wherever in the story `later` is.
+    /// Puts the game wherever in the story `later` is, and the player into the room it starts in if
+    /// that is loaded.
     pub fn at_later(mut self, later: Later) -> Self {
         let reels = match later {
             Later::LapTwo(found) => return self.on_lap_two(found),
@@ -332,11 +347,7 @@ impl Game {
         };
         self.route = Route::later(later);
         self.goggles = Goggles::worn();
-        if let Mode::Walk { zone } = self.mode
-            && let Some(loaded) = self.world.zone(zone)
-        {
-            self.player = Player::at(loaded.zone.arrival);
-        }
+        self.stand_in(later.starts_in());
         // What was done on the visits before: two steps on each.
         let done = (0..usize::from(reels) * 2).fold(0, |mask, step| mask | 1 << step);
         self.settle();

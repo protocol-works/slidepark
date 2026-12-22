@@ -207,7 +207,8 @@ pub struct FilmSet {
     pub decks: Vec<Deck>,
     /// Which of the room's waters are painted on the set: only where there is colour are they wet.
     pub painted: Vec<usize>,
-    /// The item that is the lens for the goggles, if it is found here.
+    /// The item the lens for the goggles comes in, if it is found here. The goggles take the lens, and
+    /// the item stays in the hand.
     pub lens: Option<usize>,
     /// What is special about the room.
     pub machine: Option<Shared<dyn Machine + Send + Sync>>,

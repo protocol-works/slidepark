@@ -136,6 +136,18 @@ pub enum Later {
     Summer(u8),
 }
 
+impl Later {
+    /// The room it starts in: the last slide of the second lap ends in the greenhouse, and the reels
+    /// are brought to the picture house.
+    pub fn starts_in(self) -> usize {
+        match self {
+            Self::LapTwo(found) if usize::from(found) >= RIGHT.len() => GREENHOUSE,
+            Self::LapTwo(_) => OBSERVATORY,
+            Self::Summer(_) => HOUSE,
+        }
+    }
+}
+
 impl Route {
     /// The route of a game that starts at `later`.
     pub fn later(later: Later) -> Self {
@@ -300,7 +312,9 @@ impl Route {
         match self.chapter().0 {
             Chapter::Home if zone == GREENHOUSE => Some("Put the goggles on for one last look."),
             Chapter::Farewell if zone == GREENHOUSE => Some("Stay as long as you like."),
-            Chapter::Summer if zone == GREENHOUSE => Some("Season 1936. Tonight only."),
+            Chapter::Summer if zone == GREENHOUSE => {
+                Some("Season 1936. What you hold keeps its colour.")
+            }
             _ => None,
         }
     }

@@ -350,6 +350,7 @@ mod tests {
     use crate::game::Stage;
     use crate::hud_state::STOP_COUNT;
     use crate::world::LoadOptions;
+    use crate::zones::{HOUSE, PIER};
     use relic::prelude::Vec3;
 
     fn world() -> World {
@@ -424,6 +425,32 @@ mod tests {
         (path, shots, run.warnings().to_vec())
     }
 
+    /// The picture house is where a game with reels starts, wherever it would have begun, and its
+    /// slide leads on to the pier. The end of the second lap is in the greenhouse.
+    #[test]
+    fn a_later_start_is_in_its_own_room_and_goes_on_from_there() {
+        let link = |name| crate::world::link_index(name).expect("a ride");
+        let world = |link| {
+            let options = LoadOptions {
+                quality: BakeQuality::Off,
+                cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+                ..LoadOptions::default()
+            };
+            World::load_ride(&options, link).expect("a ride and its two rooms")
+        };
+        let mut run = Playthrough::new(world(link("film-house-pier")), Route::Zone(PIER))
+            .expect("starts")
+            .at_later(Some(Later::Summer(0)));
+        assert_eq!(run.scene_name(), "house");
+        while !run.advance().expect("the slide is found").done {}
+        assert_eq!(run.scene_name(), "pier");
+        let home = Later::LapTwo(4);
+        let run = Playthrough::new(world(link("slide-greenhouse-house")), Route::Zone(HOUSE))
+            .expect("starts")
+            .at_later(Some(home));
+        assert_eq!(run.scene_name(), "greenhouse");
+    }
+
     /// Walks each zone's own script without solving its puzzle first: the walk ends at the
     /// exit, and the exit must not take the player.
     #[test]
@@ -462,7 +489,6 @@ mod tests {
     /// Each visit to the picture house can be played through, and its door stays shut until then.
     #[test]
     fn every_visit_to_the_picture_house_can_be_played() {
-        use crate::zones::HOUSE;
         for reels in 0..3 {
             let world = World::load(&LoadOptions {
                 quality: BakeQuality::Off,
