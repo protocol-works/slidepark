@@ -122,6 +122,7 @@ impl House {
         match self.reels {
             1 => Some(self.of_the_door(facts, film)),
             2 if !facts.is_done(STEP_CROWD) => Some(self.of_the_ball(facts, film)),
+            3.. if !film => Some("The evening goes on in 1936."),
             _ => None,
         }
     }

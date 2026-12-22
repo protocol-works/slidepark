@@ -210,6 +210,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that today is not grey, and what to do about that is put plainly after 45 seconds, not 150.
 - The guests wear herringbone with folds in it, with shade under their hats, arms and lapels and
   between the rows.
+- Nobody gets stuck in the picture house. The lady in the front row always has a fresh programme; what
+  rolls under the seats or into a corner comes back, and in 1936 a guest picks it up and hands it on or
+  throws it back; a ball thrown at anybody goes to those in front of the door, and a reel to the hoist,
+  even if it only lands at their feet. The reel one brings rolls into the first picture, and what there
+  is to do follows from what the player holds and where the rest of it lies.
+- What plays no part on an evening says so in a few dry words: the bowl, the sandbags, the popcorn, the
+  hook, the film cans. The sandbags wait to be looked at before they sink and the shutter goes up. The
+  title card shows which of the ten reels is the one just brought, and how many are missing.
 - The first reel for the picture house does not wait: it rolls off the stage and up the aisle to the
   hoist with the lamp of the booth on it, and turns round to see where one is.
 - The houses of 1988 and 1936 have plaster without a crack, coffers with their gilt, and waxed boards on

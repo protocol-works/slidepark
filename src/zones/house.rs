@@ -470,6 +470,10 @@ fn furnish(
         ]
         .into_iter()
         .chain(heaps.iter().cloned())
+        // Those who have to stand on opening night, on either side of the hoist.
+        .chain(cast::LINES.map(|(from, to)| {
+            Collider::aabb(Vec3::new(from, 0.0, 10.12), Vec3::new(to, 3.4, 10.7))
+        }))
         .collect(),
         machine: Some(run_by(house)),
         ..FilmSet::default()

@@ -42,6 +42,8 @@ const DOWN: f32 = -0.55;
 const HELD: f32 = 0.3;
 /// Seconds from the bow until the picture may close, and until it does not wait to be looked at.
 const THANKS: (f32, f32) = (4.6, 13.0);
+/// The same while there are flowers at their feet, to be found and thrown back.
+const LIES: f32 = 32.0;
 /// Seconds it waits for somebody who has a flower in the hand.
 const PATIENCE: f32 = 45.0;
 /// The picture closes round the ball, stays so, and closes: when, in seconds.
@@ -298,7 +300,7 @@ impl Gala {
                 if t > THANKS.0
                     && !self.posy.busy()
                     && !(facts.holds(FLOWER) && t < PATIENCE)
-                    && (sees(SCREEN.0) || t > THANKS.1) =>
+                    && (sees(SCREEN.0) || t > if self.posy.lies() { LIES } else { THANKS.1 }) =>
             {
                 acts.cue("iris", SCREEN.0, 0.8);
                 Night::Closes(0.0, Some(at))
@@ -327,7 +329,7 @@ impl Gala {
             Night::Stands(_) => Some("Take a bow: up on the stage, face them and look down."),
             Night::Bowed(..) if facts.holds(FLOWER) => Some("Somebody would like that back."),
             Night::Bowed(..) if self.posy.busy() => Some("Somebody has something for you."),
-            Night::Bowed(t, _) if self.posy.lies() && (t < 9.0 || self.sees_posy(facts)) => {
+            Night::Bowed(t, _) if self.posy.lies() && (t < 0.6 * LIES || self.sees_posy(facts)) => {
                 Some("White flowers, among the poppies. Somebody would like them back.")
             }
             Night::Bowed(..) if !sees(SCREEN.0) => Some("The picture goes on, on the screen."),

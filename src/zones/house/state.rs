@@ -453,6 +453,9 @@ impl House {
         for heap in 0..HEAP_COUNT {
             acts.barrier(HEAPS + heap, film);
         }
+        for line in 0..cast::LINES.len() as u32 {
+            acts.barrier(HEAPS + HEAP_COUNT + line, !(film && self.reels > 2));
+        }
         // After the first visit nobody is asked to paint the door or the bags.
         acts.absent = if self.reels > 0 {
             1 << SPOT_DOOR | 1 << SPOT_BAGS
