@@ -3,19 +3,25 @@
 //! then on the sea is where the moon is, a hand's breadth under it, and the moon can be had for a
 //! beach ball.
 
+mod catch;
+mod climb;
 mod idle;
 mod machine;
 mod moon;
+mod need;
 
 use relic::prelude::*;
 
+pub use catch::GENTLEMAN;
 pub use idle::GUESTS;
 pub use moon::flight;
+pub use need::{Colour, Double, Need};
 
 use super::ferry::{self, Ferry, Passenger};
+use super::paint::Paint;
 use super::plan::{
-    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, LANTERN, MOON, POT, REEL, REST,
-    ROWS, SEAM, SHEET, SUNK, TOWER, ease, landing,
+    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, MOON, POT, REEL, REST, ROWS, SEAM,
+    SHEET, SUNK, TOWER, ease, landing,
 };
 use super::side::{Fish, Hat, Reel, Thunder, Wind};
 use super::tide::{Pull, Tide, WADES, height};
@@ -34,6 +40,7 @@ pub const LIGHTHOUSE: usize = 0;
 /// The toys.
 pub const DRUM: usize = 0;
 pub const THUNDER: usize = 1;
+pub const PAINT: usize = 2;
 /// The steps.
 pub const STEP_WATER: usize = 0;
 pub const STEP_LIGHT: usize = 1;
@@ -42,8 +49,10 @@ pub const STEP_TIDE: usize = 3;
 pub const STEP_SKY: usize = 4;
 /// The barriers after the rows of waves: the wreck of the boat, and what else has fallen down since.
 pub const WRECK: u32 = ROWS.len() as u32;
-/// The last of the barriers: the crate of the fish, which is there in 1936 only.
+/// The crate of the fish, which is there in 1936 only.
 pub const FISH_CRATE: u32 = WRECK + 1 + super::waves::FALLEN as u32;
+/// The last of the barriers: the rope across the open end of the top landing.
+pub const GATE: u32 = FISH_CRATE + 1;
 /// The flag that the sky is open.
 pub const OPEN: u32 = 0;
 
@@ -56,8 +65,12 @@ const LOOKS: f32 = 6.5;
 /// Seconds the moon flies to the horizon.
 pub const FLIGHT: f32 = 1.7;
 /// Seconds until the water comes up, and until the tank is full.
-const RISES: f32 = 3.4;
-const FULL: f32 = 8.2;
+const RISES: f32 = 1.7;
+const FULL: f32 = 6.6;
+/// Seconds the shock of it goes through the hall, and seconds and metres the colour runs ahead of the
+/// water before it drains away again.
+const SHOCK: f32 = 5.5;
+const FLUSH: (f32, f32, f32) = (1.9, 5.2, 15.0);
 /// How deep a film of water is.
 pub const DRY: f32 = FLOOR + 0.015;
 /// Where what is not there is kept.
@@ -126,7 +139,7 @@ pub struct Pier {
     /// Where the moon went through the sky, and seconds since then.
     pub fell: Option<(Vec3, f32)>,
     /// How far up each of the boards on the path of the moon has come.
-    pub boards: [f32; 3],
+    pub boards: [f32; BOARDS.len()],
     /// Round pools of water in the painted sea: middle and radius.
     pub pools: [(Vec3, f32); 3],
     pub wind: Wind,
@@ -137,6 +150,10 @@ pub struct Pier {
     /// Where a fish went into the water last, and seconds since then.
     pub splash: (Vec3, f32),
     pub guests: [Manner; 3],
+    /// The red paint that is about.
+    pub paint: Paint,
+    /// How far the rope at the top landing is out of the way, `0.0..=1.0`.
+    pub gate: f32,
     /// Whether the moon on the wire is a beach ball now.
     pub swapped: bool,
     /// Where the small moon is, and how much of it there is to be seen.
@@ -154,6 +171,10 @@ pub struct Pier {
     mark: usize,
     /// How far the crank of the wind machine has been turned, in quarters.
     cranked: f32,
+    /// What the gentleman on the jetty has been given.
+    caught: catch::Caught,
+    /// How far the water lifts somebody who wants to get out of it.
+    lift: f32,
     /// The floors that move: the boat, the boards and the one to wade on.
     floors: [Vec3; 3],
     /// By item: where it has been lying, and for how long.
@@ -162,7 +183,7 @@ pub struct Pier {
 
 /// How far a film of water has run after `t` seconds.
 pub fn ran(t: f32) -> f32 {
-    0.5 * t + 0.62 * t * t
+    1.3 * t + 1.25 * t * t
 }
 
 /// How high the water stands after `t` seconds.
@@ -202,7 +223,7 @@ impl Default for Pier {
             ripple: 0.0,
             gape: 0.0,
             fell: None,
-            boards: [0.0; 3],
+            boards: [0.0; BOARDS.len()],
             pools: [(POT, 0.8), (Vec3::ZERO, 0.0), (Vec3::ZERO, 0.0)],
             wind: Wind::default(),
             reel: Reel::Lying,
@@ -210,6 +231,10 @@ impl Default for Pier {
             fish: [Fish::Flat; 3],
             splash: (POT, 60.0),
             guests: GUESTS.map(|(at, yaw)| Manner::new(at, yaw, Bearing::Standing)),
+            paint: Paint::default(),
+            gate: 0.0,
+            caught: None,
+            lift: 0.0,
             swapped: false,
             moon: MOON,
             moon_there: 0.0,
@@ -234,6 +259,25 @@ impl Pier {
     /// Whether the sky is open.
     pub fn through(&self) -> bool {
         matches!(self.sky, Sky::Torn(_))
+    }
+
+    /// How hard the first water knocks against everything, `0.0..=1.0`.
+    pub fn knocks(&self) -> f32 {
+        match self.sea {
+            Sea::Flood(_, t) if t < SHOCK => ease(0.0, 0.25, t) * (1.0 - t / SHOCK).powf(1.3),
+            _ => 0.0,
+        }
+    }
+
+    /// The colour of what fell in runs through the whole sea, before the grey has it back.
+    pub fn flush(&self) -> Option<Leak> {
+        match self.sea {
+            Sea::Flood(at, t) if t < FLUSH.1 => {
+                let far = 1.9 + (FLUSH.2 - 1.9) * ease(0.0, FLUSH.0, t);
+                Some(Leak::new(at, far).with_strength(1.0 - ease(FLUSH.0, FLUSH.1, t)))
+            }
+            _ => None,
+        }
     }
 
     /// How far the water has spread from the lighthouse.
@@ -329,11 +373,6 @@ impl Pier {
         Vec3::new(BOARDS[index].x, y, BOARDS[index].y)
     }
 
-    /// The step the player is at.
-    fn at(facts: &Facts<'_>) -> usize {
-        (0..=STEP_SKY).find(|s| !facts.is_done(*s)).unwrap_or(5)
-    }
-
     fn spread(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let film = facts.year == Year::Film;
         // Something of today's on the painted sea.
@@ -366,6 +405,15 @@ impl Pier {
             self.sea = Sea::Flood(at, 0.0);
             acts.step(STEP_WATER);
             acts.cue("pier-wet", at, 1.0);
+            self.splash = (at.with_y(DRY), 0.0);
+        }
+        // It is heard wherever one is, and all round.
+        if let Sea::Flood(_, t) = self.sea
+            && t < 0.4
+            && t + dt >= 0.4
+            && facts.feet.is_some()
+        {
+            acts.cue("pier-surge", facts.eye, 1.0);
         }
         if self.sea != Sea::Painted && !self.ferry.afloat() && self.tide.level > REST - 0.3 {
             self.ferry.call();
@@ -409,7 +457,7 @@ impl Pier {
         for (index, up) in self.boards.iter_mut().enumerate() {
             let far = from_tower(BOARDS[index].x, BOARDS[index].y);
             if self.sea != Sea::Painted && self.lamp == Lamp::Resting && far > 0.0 {
-                *up = (*up + dt * 0.5 / (1.0 + index as f32)).min(1.0);
+                *up = (*up + dt * 0.5 / (1.0 + 0.5 * index as f32)).min(1.0);
             }
         }
         let near = facts.warmth.get(LIGHTHOUSE).copied().unwrap_or_default();
@@ -445,6 +493,10 @@ impl Pier {
         if self.ferry.afloat() {
             acts.leaks
                 .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));
+        }
+        acts.leaks.extend(self.red());
+        if let Some(flush) = self.flush() {
+            acts.leaks.push(flush);
         }
         if let Sea::Real(front) = self.sea {
             // The colour runs up the lighthouse, and stays; and out with the first wave.

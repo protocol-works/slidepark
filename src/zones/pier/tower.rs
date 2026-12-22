@@ -10,7 +10,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{BRIDGE, BRIDGE_SIZE, EDGE, FLOOR, JETTY, LANDINGS, STAIR, TOWER};
+use super::plan::{BRIDGE, BRIDGE_SIZE, EDGE, FLOOR, JETTY, LANDINGS, MOORINGS, STAIR, TOWER};
 use super::shell::Set;
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
@@ -387,6 +387,16 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
             (0.042, 0.039),
         );
     }
+    // A short one at its foot for the boat, with the rope's last turns still round it.
+    let foot = MOORINGS[0].with_y(-0.1);
+    post(posts, foot, Quat::IDENTITY, 0.62, (0.062, 0.058));
+    for (k, at) in MOORINGS.into_iter().enumerate() {
+        let wide = if k == 0 { 0.068 } else { 0.052 };
+        for turn in 0..3_u8 {
+            let y = 0.026 * (f32::from(turn) - 1.0);
+            rope.ring(at + Vec3::Y * y, Vec3::Y, wide, 0.013);
+        }
+    }
     let hemp = StandardMaterial::from_hex(0xa98d5e)
         .with_roughness(0.9)
         .with_rim(0.0);
@@ -395,7 +405,8 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
     let r = STAIR.1;
     let mut wall = |a: Vec3, b: Vec3| set.colliders.push(Collider::aabb(TOWER + a, TOWER + b));
     let t = 0.05;
-    let up = 1.1;
+    // No higher than the rope: what comes to lie on it does lie on it.
+    let up = 0.97;
     for step in 0..4_u8 {
         let k = f32::from(step);
         let (z0, z1) = (-1.5 + 0.75 * k, -1.5 + 0.75 * (k + 1.0));

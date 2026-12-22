@@ -7,7 +7,7 @@ use relic::prelude::*;
 use super::v;
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
-use crate::zones::pier::plan::{FLOOR, GIRTH, LANDINGS, LANTERN, MOORING, TOWER};
+use crate::zones::pier::plan::{FLOOR, GIRTH, LANDINGS, LANTERN, TOWER};
 use crate::zones::pier::shell::Set;
 
 /// How thick the tower is at height `y`.
@@ -121,20 +121,6 @@ pub fn tower(set: &mut Set<'_>) {
     }
     set.trim(stain, skin.with_color_hex(0x58604a), "waterline");
     set.trim(salt, skin.with_color_hex(0xe9e6da), "flat-waterline");
-    // The bar the boat is made fast to: its ring runs up and down with the sea.
-    let mut bar = Parts::new();
-    bar.rod(MOORING.with_y(0.05), MOORING.with_y(5.1), 0.018, 8);
-    for y in [0.2_f32, 1.8, 3.4, 5.0] {
-        bar.rod(
-            MOORING.with_y(y),
-            v(TOWER.x - 0.98, y, TOWER.z - 0.2),
-            0.014,
-            6,
-        );
-    }
-    let iron = set.skins.iron;
-    set.trim(bar, iron, "mooring-bar");
-
     // The door is paint, its lantern a cut-out nailed beside it.
     let mut door = Parts::new();
     let face = |turn: f32, y: f32, off: f32| {

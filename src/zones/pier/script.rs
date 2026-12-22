@@ -75,6 +75,22 @@ pub fn solve() -> Vec<Step> {
         LookAt(POT),
         Wait(0.6),
         Shot("fish-swims"),
+        // The paint is red for as long as it is wet.
+        LookAt(POT + v(0.0, 0.36, 0.0)),
+        Interact,
+        LookAt(v(2.8, -0.5, 8.3)),
+        Wait(0.75),
+        Shot("red-paint"),
+        LookAt(POT + v(0.0, 0.36, 0.0)),
+        Interact,
+        LookAt(v(-4.0, 1.7, 13.0)),
+        Film {
+            name: "red-hat",
+            frames: 10,
+            every: 0.12,
+        },
+        Wait(0.9),
+        Shot("red-hat"),
         WalkTo(v(0.3, 0.0, 9.6)),
         WalkTo(v(0.3, 0.0, 12.8)),
         // and a drum that makes wind.

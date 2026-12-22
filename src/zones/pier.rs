@@ -1,14 +1,15 @@
 //! The Pier: a film studio with a dry tank in it, and in 1936 a sea of plywood on rollers under a
 //! moon of papier-mâché. Water comes from what belongs on it, and then goes where the moon goes.
 //!
-//! `plan.rs` says where everything is, `state.rs` what happens (with `tide.rs`, `ferry.rs` and
-//! `side.rs`), `shell.rs`, `tower.rs`, `waves.rs`, `sky.rs`, `props.rs` and `water.rs` build it, and
+//! `plan.rs` says where everything is, `state.rs` what happens (with `tide.rs`, `ferry.rs`,
+//! `side.rs` and `paint.rs`), `shell.rs`, `tower.rs`, `waves.rs`, `sky.rs`, `props.rs` and `water.rs` build it, and
 //! `cast.rs` draws it.
 
 mod behind;
 mod cast;
 mod ferry;
 mod flotsam;
+mod paint;
 mod plan;
 mod props;
 mod rain;
@@ -45,7 +46,7 @@ use crate::zones::guests::{Dress, Figure, Hat};
 use cast::Cast;
 use plan::{
     BACK, BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, DOOR, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN,
-    MOON, MOON_RADIUS, RENT, REST, ROWS, SEAM, SHEET, SUNK, WIND, landing,
+    MOON, MOON_RADIUS, POT, RENT, REST, ROWS, SEAM, SHEET, SUNK, TOWER, WIND, landing,
 };
 use shell::{LIP, MOUTH, Set, Skins};
 use state::Pier;
@@ -100,6 +101,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     let waves = waves::Waves::build(&mut scene, &skins);
     let sea = water::build(&mut scene, ctx)?;
     let flotsam = flotsam::build(&mut scene, &skins);
+    let red = paint::Red::build(&mut scene);
     let paper = sky::moon_skin(ctx, &mut scene, 0.42)?;
     lamps(&mut scene);
     // The light that is baked is today's, and what is not there today must not stand in it.
@@ -157,6 +159,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
             waves: waves.clone(),
             props: things.clone(),
             flotsam: flotsam.clone(),
+            red: red.clone(),
             sea,
             burning: [(glass, 9.0), (bulb, 14.0)],
             guests,
@@ -301,6 +304,8 @@ fn furnish(
         "film-wet",
         "film-lips",
         "film-sitting",
+        "film-red-drops",
+        "film-red-blot",
     ];
     for (sign, year) in [("film-", Trigger::Film), ("today-", Trigger::Unfilmed)] {
         let nodes = kit::find_all(scene, |name| name.starts_with(sign) && !own.contains(&name));
@@ -315,6 +320,7 @@ fn furnish(
     }
 
     let ring = state::hung();
+    let gentleman = state::GUESTS[state::GENTLEMAN].0 + Vec3::Y * 1.3;
     let mut items = vec![
         things::lifebuoy(scene, stuff, ring),
         things::beach_ball(
@@ -339,6 +345,11 @@ fn furnish(
     barriers.push(props::wreck());
     barriers.extend(fallen.iter().cloned());
     barriers.push(props::fish_crate());
+    let (out, top) = (TOWER.x - plan::STAIR.1, landing(3).y);
+    barriers.push(Collider::aabb(
+        Vec3::new(out, top, TOWER.z - plan::STAIR.1),
+        Vec3::new(out + 0.05, top + 0.97, TOWER.z - plan::STAIR.0),
+    ));
 
     // The floors that move are built under that of the tank, where they are in nobody's way, each with
     // the middle of its top at `SUNK`.
@@ -361,7 +372,7 @@ fn furnish(
             Spot {
                 name: "lighthouse",
                 focus: LANTERN,
-                radius: 0.45,
+                radius: 0.6,
                 glow: 3.3,
                 step: Some(state::STEP_LIGHT),
                 parts: Vec::new(),
@@ -376,19 +387,32 @@ fn furnish(
                 parts: kit::find(scene, "painted-door"),
             },
         ],
-        cradles: vec![Cradle {
-            name: "lifebuoy hook",
-            verb: "Hang up",
-            year: Year::Film,
-            accepts: vec![state::LIFEBUOY],
-            wrong: "",
-            rest: ring,
-            focus: HOOK,
-            radius: 0.3,
-        }],
+        cradles: vec![
+            Cradle {
+                name: "lifebuoy hook",
+                verb: "Hang up",
+                year: Year::Film,
+                accepts: vec![state::LIFEBUOY],
+                wrong: "",
+                rest: ring,
+                focus: HOOK,
+                radius: 0.3,
+            },
+            // He holds it up to the moon, and throws it back. The moon itself is not for him.
+            Cradle {
+                name: "gentleman",
+                verb: "Hand to",
+                year: Year::Film,
+                accepts: [&[state::LIFEBUOY, state::BEACH_BALL][..], &state::FISH].concat(),
+                wrong: "",
+                rest: Pose3::new(gentleman + Vec3::Y * 0.4, Quat::IDENTITY),
+                focus: gentleman,
+                radius: 0.4,
+            },
+        ],
         swaps: vec![Swap {
             name: "moon",
-            wants: "",
+            wants: "From here it is no bigger than a ball",
             alike: vec![state::BEACH_BALL],
             gives: state::PAPER_MOON,
             centre: MOON,
@@ -466,6 +490,17 @@ fn furnish(
                 start: 0,
                 wheel: None,
             },
+            Toy {
+                name: "red paint",
+                verb: "Splash",
+                // Over its rim while it stands on the ground, and at it once it floats.
+                focus: POT + Vec3::Y * 0.36,
+                radius: 0.45,
+                parts: kit::find(scene, "pot-paint"),
+                states: 1,
+                start: 0,
+                wheel: None,
+            },
         ],
         puzzle: puzzle(),
         solve: script::solve(),
@@ -476,29 +511,23 @@ fn furnish(
 fn puzzle() -> PuzzleDef {
     let step = |index: usize| 1_u8 << index;
     PuzzleDef {
+        // What there is to do depends on where the things of today are, and which of them is grey: the
+        // machine says it (`state/need.rs`). These are the words of whoever has only just come in.
         steps: vec![
-            StepDef::new("The way on is behind the sky. In between there is a sea of plywood.")
+            StepDef::new("The way on is behind the sky, across a sea of grey paint.")
                 .plainly("Today a lifebuoy hangs at the jetty. Bring it, and throw it on the sea.")
-                .within(75)
+                .within(45)
                 .with_toast("That is water"),
             StepDef::new("The lighthouse is grey, lamp and all. It wants a colour from today.")
-                .plainly("Today a beach ball lies at the end of the jetty. Give its colour to the lighthouse.")
-                .within(45)
                 .after(step(state::STEP_WATER), "There is no sea to light yet")
                 .with_toast("The whole sea has seen it"),
-            StepDef::new("The light has stopped on the moon.")
-                .plainly("The grey ball looks just like the moon. Hold it up to it.")
-                .within(75)
+            StepDef::new("The light has stopped on the moon. It is round, and it is grey.")
                 .after(step(state::STEP_LIGHT), "It is too dark up there to tell")
                 .with_toast("You have the moon"),
             StepDef::new("The sea wants to be where the moon is.")
-                .plainly("Carry the moon up the lighthouse. The sea comes along.")
-                .within(75)
                 .after(step(state::STEP_MOON), "The sea has no reason to")
                 .with_toast("High water"),
             StepDef::new("The light lies on a seam in the sky.")
-                .plainly("Take the boat to the painted sky and throw the moon at the horizon.")
-                .within(75)
                 .after(step(state::STEP_TIDE), "The sea does not come up that far"),
         ],
         locked: "The sky is in the way",

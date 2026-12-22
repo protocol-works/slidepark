@@ -15,7 +15,7 @@ const PATIENCE: f32 = 0.7;
 /// That is well under the bridge: somebody who looks down to see where they step holds the moon low,
 /// and the sea goes down a little. Once they are off it comes up again.
 pub const BRIDGE_FROM: f32 = HIGH - 0.95;
-const BRIDGE_UNTIL: f32 = HIGH - 1.5;
+pub const BRIDGE_UNTIL: f32 = HIGH - 1.5;
 
 /// Where it can take somebody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

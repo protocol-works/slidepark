@@ -1,0 +1,297 @@
+//! The things of today used in the wrong order, given away, and left in either year: there is always a
+//! way on, and what the room says is so.
+
+use super::*;
+use crate::interact::film::Year;
+use state::GENTLEMAN;
+
+impl Room {
+    /// Water from `item`, and the player at the lighthouse in 1936.
+    fn wet_with(&mut self, item: usize) {
+        self.take(item);
+        self.film(true);
+        self.feet = Vec3::new(-0.9, 0.0, 5.0);
+        self.run(0.2);
+        self.let_go(item, Vec3::new(4.0, 1.0, -1.0));
+        self.until("the boat", 30.0, |pier| pier.ferry.along < 0.1);
+        assert!(self.did(state::STEP_WATER));
+        self.feet = landing(0);
+        self.run(0.5);
+    }
+
+    /// Gives the colour of the held `item` to the lighthouse, as the game does it.
+    fn light_with(&mut self, item: usize) {
+        assert_eq!(self.now.pass_colour(item, Taker::Spot(0)), Some(true));
+        self.done |= 1 << state::STEP_LIGHT;
+        self.until("the light on the moon", 40.0, |pier| {
+            pier.lamp == state::Lamp::Resting
+        });
+    }
+
+    /// What the player is told now.
+    fn told(&mut self) -> &'static str {
+        self.tick();
+        self.truly();
+        let film = self.now.film.as_ref().expect("it is a film set");
+        film.acts.objective.unwrap_or_default()
+    }
+
+    /// Panics if what the room says is not so.
+    fn truly(&self) {
+        let film = self.now.film.as_ref().expect("it is a film set");
+        let Some(line) = film.acts.objective else {
+            assert!(self.pier.borrow().through(), "nothing is said");
+            return;
+        };
+        let items = &self.now.items;
+        let grey = |item: usize| !film.tints[item].colour;
+        let held = [LIFEBUOY, BEACH_BALL]
+            .into_iter()
+            .find(|i| items[*i].is_held());
+        let holds_moon = items[PAPER_MOON].is_held();
+        let today = |item: usize| film.tints[item].year == Year::Today;
+        let near = |item: usize| {
+            let at = items[item].pose.position;
+            !items[item].is_held() && at.distance(self.game.items[item].home.position) < 1.0
+        };
+        let so = [
+            ("What you hold has a colour", held.is_some_and(|i| !grey(i))),
+            ("Its colour is gone", held.is_some_and(grey)),
+            ("a lifebuoy hangs", today(LIFEBUOY) && near(LIFEBUOY)),
+            ("a beach ball lies", today(BEACH_BALL) && near(BEACH_BALL)),
+            ("The lifebuoy has a colour", !grey(LIFEBUOY)),
+            ("The beach ball has a colour", !grey(BEACH_BALL)),
+            (
+                "Lifebuoy and ball are grey",
+                grey(LIFEBUOY) && grey(BEACH_BALL),
+            ),
+            (
+                "as grey as your ball",
+                held == Some(BEACH_BALL) && grey(BEACH_BALL),
+            ),
+            (
+                "hold the grey ball",
+                held == Some(BEACH_BALL) && grey(BEACH_BALL),
+            ),
+            (
+                "The ball is as round and as grey",
+                held.is_none_or(|i| i != BEACH_BALL) && grey(BEACH_BALL),
+            ),
+            (
+                "Leave the colour of the ball",
+                held == Some(BEACH_BALL) && !grey(BEACH_BALL),
+            ),
+            (
+                "Bring the ball",
+                held != Some(BEACH_BALL) && !grey(BEACH_BALL),
+            ),
+            ("Take the moon", !holds_moon),
+            ("Fetch the moon", !holds_moon),
+            ("Carry the moon", holds_moon),
+            ("Throw the moon", holds_moon),
+            ("throw the moon", holds_moon),
+            (
+                "stopped on the moon",
+                self.pier.borrow().lamp == state::Lamp::Resting,
+            ),
+        ];
+        for (words, so) in so {
+            assert!(!line.contains(words) || so, "it is not so: {line:?}");
+        }
+    }
+
+    /// Lets a while pass, and hears both what is said at first and what is said to who is stuck.
+    fn waits(&mut self) -> &'static str {
+        for _ in 0..70 {
+            self.run(1.0);
+            self.truly();
+        }
+        self.told()
+    }
+}
+
+#[test]
+fn the_ball_on_the_sea_and_the_lifebuoy_on_the_lighthouse() {
+    let mut room = Room::new(60.0);
+    room.wet_with(BEACH_BALL);
+    assert!(room.waits().contains("colour"));
+    room.film(false);
+    room.take(LIFEBUOY);
+    room.film(true);
+    assert!(room.waits().contains("Give it to the lantern"));
+    room.light_with(LIFEBUOY);
+    // Now the ring is grey, and the ball is not.
+    assert!(room.waits().contains("Bring the ball"));
+    room.let_go(LIFEBUOY, Vec3::ZERO);
+    room.take(BEACH_BALL);
+    assert!(room.waits().contains("Leave the colour of the ball"));
+    let need = |room: &Room| {
+        let film = room.now.film.as_ref().expect("a film set");
+        film.tints[BEACH_BALL].colour
+    };
+    assert!(need(&room));
+    // The lighthouse takes a second colour.
+    assert_eq!(room.now.pass_colour(BEACH_BALL, Taker::Spot(0)), Some(true));
+    assert!(room.waits().contains("hold the grey ball up"));
+    assert_eq!(room.now.swap(&room.game, 0, BEACH_BALL), Some(PAPER_MOON));
+    room.done |= 1 << state::STEP_MOON;
+    assert!(room.waits().contains("Carry the moon"));
+    room.let_go(PAPER_MOON, Vec3::new(-1.0, 0.0, 1.0));
+    assert!(room.waits().contains("Take the moon"));
+}
+
+#[test]
+fn what_is_said_is_so_wherever_things_are() {
+    // Each of the two in turn: left in 1936, spent on the door, left there grey, and taken home.
+    for item in [LIFEBUOY, BEACH_BALL] {
+        for done in [0_u8, 0b1, 0b11] {
+            let mut room = Room::new(30.0);
+            room.done = done;
+            room.now.restore_film(&room.game, done, 0);
+            room.waits();
+            room.take(item);
+            room.waits();
+            room.film(true);
+            room.feet = landing(0);
+            room.waits();
+            assert_eq!(room.now.pass_colour(item, Taker::Spot(1)), Some(true));
+            room.waits();
+            room.let_go(item, Vec3::ZERO);
+            room.waits();
+            let other = LIFEBUOY + BEACH_BALL - item;
+            room.film(false);
+            room.waits();
+            room.take(other);
+            room.film(true);
+            room.waits();
+            // The door takes the second as well; now neither of them has any left.
+            assert_eq!(room.now.pass_colour(other, Taker::Spot(1)), Some(true));
+            room.waits();
+            room.let_go(other, Vec3::ZERO);
+            room.waits();
+            room.take(item);
+            room.film(false);
+            room.waits();
+        }
+    }
+}
+
+#[test]
+fn whoever_comes_back_is_told_to_fetch_the_moon_again() {
+    let mut room = Room::new(60.0);
+    room.done = 0b111;
+    room.now.restore_film(&room.game, 0b111, 0);
+    room.film(true);
+    assert!(room.waits().contains("Bring the ball"));
+}
+
+#[test]
+fn the_gentleman_throws_back_what_he_is_given() {
+    for (item, spent) in [(BEACH_BALL, false), (BEACH_BALL, true), (LIFEBUOY, false)] {
+        let mut room = Room::new(60.0);
+        room.take(item);
+        room.film(true);
+        room.feet = Vec3::new(-1.4, 0.0, 2.2);
+        room.run(0.5);
+        if spent {
+            room.now.pass_colour(item, Taker::Spot(1));
+        }
+        assert!(room.now.cradle(&room.game, 1, item), "he takes it");
+        room.run(0.8);
+        let palm = room.pier.borrow().guests[GENTLEMAN].posture().palm;
+        assert!(palm.distance(room.now.items[item].pose.position) < 0.35);
+        // Nobody gets stuck by looking away: he waits.
+        room.film(false);
+        room.run(6.0);
+        room.film(true);
+        room.run(5.0);
+        let state = &room.now.items[item];
+        assert!(matches!(state.place, Place::Loose(_)), "{state:?}");
+        assert!(reachable(&room, state.pose.position), "{state:?}");
+        let film = room.now.film.as_ref().expect("a film set");
+        assert_eq!(film.tints[item].colour, !spent, "it is as it was");
+    }
+}
+
+#[test]
+fn one_gets_out_of_the_water_at_the_lighthouse_the_boards_and_the_jetty() {
+    use crate::input::Input;
+    use crate::player::Player;
+    use crate::zone::Pose;
+
+    let shore = |room: &Room, what: usize| {
+        let boards = room.pier.borrow().board(2);
+        let west = TOWER.x - plan::STAIR.1;
+        [
+            // Where one starts in the water, and the point one walks towards.
+            (
+                Vec3::new(west - 1.4, 0.0, -4.6),
+                Vec3::new(west + 0.5, 0.0, -4.6),
+            ),
+            (boards + Vec3::new(-2.0, 0.0, 0.0), boards),
+            (Vec3::new(-4.2, 0.0, 6.4), Vec3::new(-1.5, 0.0, 6.4)),
+            (Vec3::new(5.0, 0.0, 9.0), Vec3::new(5.0, 0.0, 12.6)),
+        ][what]
+    };
+    for what in 0..4 {
+        let mut room = Room::new(60.0);
+        room.fetch_the_moon();
+        room.let_go(PAPER_MOON, Vec3::ZERO);
+        room.feet = script::ARRIVAL;
+        // Whatever it hangs over, the sea is somewhere under it.
+        room.run(12.0);
+        let (from, to) = shore(&room, what);
+        let wades = room.pier.borrow().tide.level - tide::WADES;
+        let start = from.with_y(wades.max(FLOOR) + 0.05);
+        let mut player = Player::at(Pose::facing(start, to));
+        let forward = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        let mut out = false;
+        for _ in 0..60 * 9 {
+            player.step(room.dt, &forward, &room.walkers);
+            room.feet = player.feet;
+            room.look = player.look_dir();
+            room.tick();
+            player.feet = room.feet;
+            let level = room.pier.borrow().tide.level;
+            if player.feet.y > level && player.grounded {
+                out = true;
+                break;
+            }
+        }
+        assert!(out, "shore {what}: still in the water at {}", player.feet);
+    }
+}
+
+#[test]
+fn the_top_landing_is_roped_off_until_the_sea_is_up() {
+    let mut room = Room::new(60.0);
+    room.fetch_the_moon();
+    let shut = |room: &Room| {
+        let film = room.now.film.as_ref().expect("a film set");
+        film.acts.open & (1 << state::GATE) == 0
+    };
+    assert!(shut(&room));
+    room.let_go(PAPER_MOON, Vec3::ZERO);
+    room.feet = landing(3);
+    room.run(3.0);
+    assert!(shut(&room), "there is nothing under it");
+    room.take(PAPER_MOON);
+    room.until("high water", 20.0, |pier| pier.tide.level > HIGH - 0.2);
+    assert!(!shut(&room));
+}
+
+#[test]
+fn a_ball_that_is_grey_when_the_light_comes_on_is_ready() {
+    let mut room = Room::new(60.0);
+    room.wet_with(LIFEBUOY);
+    room.film(false);
+    room.take(BEACH_BALL);
+    room.film(true);
+    room.light_with(BEACH_BALL);
+    assert!(room.told().contains("as grey as your ball"));
+    room.let_go(BEACH_BALL, Vec3::new(-1.0, 0.5, 1.0));
+    assert!(room.waits().contains("The ball is as round and as grey"));
+}

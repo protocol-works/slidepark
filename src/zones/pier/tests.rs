@@ -10,6 +10,7 @@ use crate::player::collision_world;
 use plan::HIGH;
 use state::{BEACH_BALL, LIFEBUOY, PAPER_MOON};
 
+mod orders;
 mod sky;
 mod underfoot;
 
@@ -21,6 +22,7 @@ struct Room {
     pier: Shared<Pier>,
     done: u8,
     feet: Vec3,
+    look: Vec3,
     dt: f32,
 }
 
@@ -43,6 +45,7 @@ impl Room {
             pier,
             done: 0,
             feet: script::ARRIVAL,
+            look: Vec3::NEG_Z,
             dt: 1.0 / rate,
         }
     }
@@ -60,7 +63,7 @@ impl Room {
             velocity: Vec3::ZERO,
         };
         let eye = self.feet + Vec3::Y * 1.62;
-        let eyes = Some((walker, eye, Vec3::NEG_Z));
+        let eyes = Some((walker, eye, self.look));
         self.now
             .roll(self.dt, &self.game, eyes, self.done, Story::default());
         if let Some(film) = &self.now.film {

@@ -4,7 +4,8 @@ use relic::prelude::*;
 
 use super::behind::BULB;
 use super::flotsam::Flotsam;
-use super::plan::{BOARDS, BOAT, LAMP, MOON, MOORING, REEL, ease};
+use super::paint::Red;
+use super::plan::{BOARDS, BOAT, LAMP, MOON, MOORINGS, REEL, STAIR, TOWER, ease};
 use super::props::{GLITTER, Props};
 use super::rain::{bursts, drop};
 use super::rig::KEY;
@@ -22,6 +23,7 @@ pub struct Cast {
     pub waves: Waves,
     pub props: Props,
     pub flotsam: Flotsam,
+    pub red: Red,
     pub sea: NodeId,
     /// The glass of the lamp the hard light comes from and the bulb behind the sky, and how they glow.
     pub burning: [(NodeId, f32); 2],
@@ -53,11 +55,15 @@ fn put(scene: &mut Scene, node: NodeId, shown: bool, at: Vec3, turn: Quat, scale
     }
 }
 
+/// How high over the lighthouse's foot the rope of its top landing is hooked in.
+const LANDING_TOP: f32 = super::plan::LANDINGS[3] + 0.93;
+
 /// Seconds a splash is in the air.
 const SPRAYS: f32 = 0.95;
 
-/// Drop `index` of a splash at `hit`, `t` seconds after it: a crown of them, up and out.
-fn spray(index: usize, hit: Vec3, t: f32) -> Mat4 {
+/// Drop `index` of a splash at `hit`, `t` seconds after it: a crown of them, up and out. `big` is how
+/// much more than a fish it was.
+fn spray(index: usize, hit: Vec3, t: f32, big: f32) -> Mat4 {
     if index >= 70 {
         return Mat4::from_scale(Vec3::ZERO);
     }
@@ -65,11 +71,12 @@ fn spray(index: usize, hit: Vec3, t: f32) -> Mat4 {
     let chance = |k: f32| ((n * k + 1.3).sin() * 4_375.5).rem_euclid(1.0);
     let (a, b, c) = (chance(12.99), chance(78.23), chance(37.72));
     let round = a * std::f32::consts::TAU;
-    let speed = v(round.cos(), 0.0, round.sin()) * (0.25 + 0.9 * b * c) + Vec3::Y * (1.2 + 2.5 * c);
+    let speed = v(round.cos(), 0.0, round.sin()) * (0.25 + 0.9 * b * c) * big
+        + Vec3::Y * (1.2 + 2.5 * c) * big.sqrt();
     let at = hit + speed * t + Vec3::NEG_Y * (4.9 * t * t);
     let there = if at.y > hit.y - 0.05 { 1.0 } else { 0.0 };
     // A drop, not a streak.
-    let size = v(0.8, 0.018 + 0.03 * a, 0.8) * (0.45 + 0.75 * b * b) * there;
+    let size = v(0.8, 0.018 + 0.03 * a, 0.8) * (0.45 + 0.75 * b * b) * there * big;
     Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, at)
 }
 
@@ -78,8 +85,8 @@ fn sliver(index: usize, pier: &Pier) -> Mat4 {
     let n = index as f32;
     let k = n / f32::from(GLITTER);
     let last = BOARDS[BOARDS.len() - 1].y - 1.15;
-    // Closer together near the boards.
-    let z = last - 6.6 * k.powf(1.25);
+    // Closer together near the boards, and none of them of a size to step on.
+    let z = last - 4.0 * k.powf(1.25);
     let t = pier.time;
     let near = 1.0 - ease(0.0, 0.5, k);
     // The far end of the path goes with the moon.
@@ -88,20 +95,18 @@ fn sliver(index: usize, pier: &Pier) -> Mat4 {
     } else {
         1.0
     };
-    let out = pier.boards[2] * (1.0 - ease(0.75, 1.0, k) * 0.4) * (1.0 - ease(0.7, 1.0, k / goes));
+    let out = pier.boards[BOARDS.len() - 1]
+        * (1.0 - ease(0.75, 1.0, k) * 0.4)
+        * (1.0 - ease(0.7, 1.0, k / goes));
     let blink = 0.35 + 0.65 * ((t * (0.9 + 0.13 * n % 0.7) + n * 2.4).sin() * 0.5 + 0.5);
-    let wide = (0.95 * near + 0.42 * (1.0 - near)) * (0.65 + 0.35 * (n * 2.7).sin().abs());
-    let deep = 0.13 * near + 0.028 * (1.0 - near);
+    let wide = (0.50 * near + 0.42 * (1.0 - near)) * (0.65 + 0.35 * (n * 2.7).sin().abs());
+    let deep = 0.032;
     let bend = 0.35 * k * (n * 1.9).sin() + 0.1 * (t * 0.5 + n).sin() * k;
     let y = pier.tide.level + 0.035 + 0.02 * (t * 1.2 + z * 1.4).sin();
     let gone = if out < 0.05 { 0.0 } else { 1.0 };
-    let size = v(
-        wide * out,
-        0.3 + 2.4 * near,
-        deep * out * (blink * (1.0 - near) + near),
-    ) * gone;
+    let size = v(wide * out, 0.3, deep * out * blink) * gone;
     let turn = Quat::from_rotation_y(0.05 * (n * 3.3).sin());
-    Mat4::from_scale_rotation_translation(size, turn, v(BOARDS[2].x + bend, y, z))
+    Mat4::from_scale_rotation_translation(size, turn, v(BOARDS[0].x + bend, y, z))
 }
 
 impl Cast {
@@ -122,6 +127,7 @@ impl Cast {
         self.sky.draw(scene, pier, film);
         self.waves.draw(scene, pier);
         self.things(scene, pier, film);
+        self.red.draw(scene, pier, film);
         self.light(scene, pier, film);
         for (index, (figure, manner)) in self.guests.iter().zip(&pier.guests).enumerate() {
             let mut posture = manner.posture();
@@ -146,11 +152,11 @@ impl Cast {
             }
             figure.pose(scene, &posture);
             if index == 1 {
-                let up = v(0.0, 0.075, 0.0);
+                let up = v(0.0, 0.10, 0.0);
                 put(
                     scene,
                     self.props.coin,
-                    film && !pier.swapped,
+                    film && !pier.swapped && !pier.compares(),
                     posture.palm + up,
                     Quat::IDENTITY,
                     Vec3::ONE,
@@ -194,21 +200,34 @@ impl Cast {
         for node in props.boat {
             put(scene, node, afloat, deck, Quat::IDENTITY, Vec3::ONE);
         }
-        // Made fast to a ring that runs up and down a bar on the lighthouse.
-        let ring = MOORING.with_y((deck.y + 0.42).clamp(0.3, 4.9));
-        let from = deck + v(BOAT.x - 0.02, 0.12, 0.0);
-        let rope = ring + v(-0.1, 0.0, 0.0) - from;
-        let tied = afloat && rope.length() < 3.6;
-        put(scene, props.ring, film, ring, Quat::IDENTITY, Vec3::ONE);
-        let along = Quat::from_rotation_arc(Vec3::X, rope.normalize_or(Vec3::X));
+        // Made fast to a post of the landing it lies at, by a rope with some slack in it.
+        let rope = MOORINGS.into_iter().find_map(|post| {
+            let from = deck + v(BOAT.x - 0.06, 0.24, if post.y < 1.0 { -0.95 } else { 0.95 });
+            let long = (post - from).length();
+            (afloat && long < 1.15 && (post.y - from.y).abs() < 0.75).then_some((from, post, long))
+        });
         put(
             scene,
             props.rope,
-            tied,
-            from,
-            along,
-            v(rope.length(), 1.0, 1.0),
+            rope.is_some(),
+            deck,
+            Quat::IDENTITY,
+            Vec3::ONE,
         );
+        if let Some((from, post, long)) = rope {
+            // The less of it is stretched the more hangs down; and it hangs down, however it runs.
+            let along = (post - from) / long;
+            let turn = Quat::from_rotation_y((-along.z).atan2(along.x))
+                * Quat::from_rotation_z(along.y.clamp(-1.0, 1.0).asin());
+            let slack = ((1.3 - long) * 0.42).clamp(0.05, 0.4);
+            put(scene, props.rope, true, from, turn, v(long, slack, 1.0));
+        }
+        // The rope at the top landing is hooked in, or hangs from its post.
+        let post = TOWER + v(-STAIR.1 + 0.05, LANDING_TOP, -STAIR.1 + 0.05);
+        let drops = Quat::from_rotation_x(1.35 * ease(0.0, 1.0, pier.gate));
+        for (node, down) in props.gate.into_iter().zip([0.0, 0.43]) {
+            put(scene, node, true, post - Vec3::Y * down, drops, Vec3::ONE);
+        }
         let (reel, turn, aside) = match pier.reel {
             Reel::Lying => (REEL, 0.0, 1.0),
             Reel::Rolling(t) => {
@@ -267,7 +286,12 @@ impl Cast {
         } else if since < SPRAYS
             && let Some(mesh) = scene.instanced_mesh_mut(props.rain)
         {
-            mesh.update_matrices(|index, matrix| *matrix = spray(index, hit, since));
+            let big = if matches!(pier.sea, Sea::Flood(..)) {
+                2.1
+            } else {
+                1.0
+            };
+            mesh.update_matrices(|index, matrix| *matrix = spray(index, hit, since, big));
         }
         if let Some(mut node) = scene.node_mut_by_id(props.drum) {
             node.set_rotation(Quat::from_rotation_x(-pier.wind.angle));
@@ -317,7 +341,12 @@ impl Cast {
                 beam.intensity = 190.0 * bright * near;
                 beam.direction = (pier.aim - LAMP).normalize_or(Vec3::NEG_Z);
                 canvas.intensity = 170.0 + 1100.0 * flash;
-                house.intensity = 190.0 + 420.0 * flash;
+                // The light comes back off the first water, all over the hall.
+                let t = pier.time;
+                let ripple =
+                    pier.knocks() * (0.5 + 0.28 * (t * 9.0).sin() + 0.22 * (t * 14.3 + 1.0).sin());
+                canvas.intensity += 420.0 * ripple;
+                house.intensity = 190.0 + 420.0 * flash + 330.0 * ripple;
             } else {
                 key.position = v(9.4, 16.5, -6.2);
                 key.direction = (v(-1.6, -1.0, -0.4) - key.position).normalize_or(Vec3::NEG_Y);
