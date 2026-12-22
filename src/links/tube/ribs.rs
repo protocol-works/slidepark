@@ -349,8 +349,8 @@ pub(super) fn recessed_hoop(
     along: f32,
 ) {
     let axes = (tangent, right, up);
-    // The rider's head is a hand's breadth away: no corners.
-    let segments = segments * 2;
+    // The rider's head is a hand's breadth away: no corners, and more sides than the wall has.
+    let segments = segments * 8 / 5;
     let mut ring = |section: &Section, part| {
         moulding(
             batch,

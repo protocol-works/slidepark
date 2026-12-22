@@ -6,7 +6,7 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::super::rail::Rail;
-use super::parts::{frame, outward};
+use super::parts::{frame, outward, pieces};
 
 /// Half the arc of the bottom the stream covers, and the arc the wet margin reaches, in radians.
 const STREAM: f32 = 0.4;
@@ -178,7 +178,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 /// The surface between `from` and `to`: flat across the stream, then up the wall as a film.
 fn surface(rail: &Rail, from: f32, to: f32, radius: f32) -> MeshData {
     const ACROSS: u32 = 14;
-    let rings = (((to - from) / 0.3).ceil() as u32).clamp(1, 400);
+    let rings = pieces(rail, from, to);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for i in 0..=rings {
         let s = from + (to - from) * (i as f32 / rings as f32);
