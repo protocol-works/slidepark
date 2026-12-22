@@ -486,7 +486,8 @@ impl ZoneRuntime {
                 // What floats goes up and down with the water, asleep or not.
                 body.wake_up();
             }
-            if item.nature.light
+            // What has no weight makes way as well.
+            if (item.nature.light || !real)
                 && let Some(walker) = walker
             {
                 float::push(body, item, &walker);

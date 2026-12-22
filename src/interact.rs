@@ -123,6 +123,8 @@ pub struct Play {
     vr_found_goggles: bool,
     /// How far a moving floor has carried the player.
     drift: Vec3,
+    /// Whether the player knows by now why grey things stay up.
+    told_weight: bool,
 }
 
 impl Play {
@@ -150,6 +152,7 @@ impl Play {
             vr_exit_requested: None,
             vr_found_goggles: false,
             drift: Vec3::ZERO,
+            told_weight: false,
         };
         play.reset(world);
         play
@@ -567,6 +570,10 @@ impl Play {
                     }
                     runtime.release(gameplay, item, grip.pose(), linear, angular);
                     hands = Hands::Empty;
+                    if !self.told_weight && !runtime.is_real(item) {
+                        self.told_weight = true;
+                        self.hud.push_toast(filming::WEIGHTLESS);
+                    }
                 }
             }
             Hands::Using { what, rim, turned } => {

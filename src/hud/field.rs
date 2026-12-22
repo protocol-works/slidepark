@@ -457,10 +457,18 @@ pub fn carried(item: &'static str, device: Device) -> El {
 /// the two buttons that do it.
 fn put_down(device: Device) -> El {
     let keys = row().items_center().gap(7.0);
+    let word = |word| text(word).font(body(13.0, 450.0)).color(cream(0.8));
+    let (drop, throw) = match device {
+        Device::Pad => ("B", "RT"),
+        _ => ("Q", "RIGHT CLICK"),
+    };
     match device {
         Device::Keys | Device::Pad => keys
-            .child(cap(if device == Device::Pad { "B" } else { "Q" }, device))
-            .child(text("Drop").font(body(13.0, 450.0)).color(cream(0.8))),
+            .child(cap(drop, device))
+            .child(word("Drop"))
+            .child(el().size(5.0, 1.0))
+            .child(cap(throw, device))
+            .child(word("Throw")),
         Device::Touch => keys.child(cap("DROP", device)).child(cap("THROW", device)),
     }
 }

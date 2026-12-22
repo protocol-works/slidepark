@@ -171,6 +171,30 @@ fn a_grey_thing_hangs_in_the_air_until_colour_comes_near() {
 }
 
 #[test]
+fn a_grey_thing_makes_way_for_whoever_walks_into_it() {
+    let (gameplay, mut walkers, _) = stage();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    rt.show_film(&gameplay, true);
+    rt.pick_up(BAG);
+    let_go(&mut rt, &gameplay, BAG, Vec3::new(5.0, 1.2, 5.0));
+    let mut walker = Walker {
+        feet: Vec3::new(5.0, 0.0, 6.5),
+        velocity: Vec3::new(0.0, 0.0, -1.6),
+    };
+    for _ in 0..120 {
+        walker.feet += walker.velocity * DT;
+        rt.roll(DT, &gameplay, None, 0, Story::default());
+        rt.step(DT, &gameplay, Some(walker));
+    }
+    let gone = at(&rt, BAG).z;
+    assert!(
+        gone < walker.feet.z,
+        "it hangs at {gone}, in the way of one at {}",
+        walker.feet.z
+    );
+}
+
+#[test]
 fn colour_is_given_and_taken_and_today_gives_it_back() {
     let (gameplay, mut walkers, _) = stage();
     let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
@@ -521,7 +545,7 @@ fn the_place_of_a_thing_of_today_shows_in_1936() {
         assert!(!film.traces.flickers(BAG));
         assert!(!rt.there(BALL), "it is no more than a picture");
     }
-    assert!((30..50).contains(&seen), "seen in {seen} of 156 frames");
+    assert!((120..145).contains(&seen), "seen in {seen} of 156 frames");
     rt.show_film(&gameplay, false);
     rt.pick_up(BALL).expect("it is there");
     rt.show_film(&gameplay, true);

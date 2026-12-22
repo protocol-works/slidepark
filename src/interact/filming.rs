@@ -24,6 +24,9 @@ pub(super) struct Done {
     pub why: Option<&'static str>,
 }
 
+/// Why a grey thing that was let go of does not come down.
+pub(super) const WEIGHTLESS: &str = "Without its colour it weighs nothing";
+
 /// Why nothing happens.
 const PLAIN: &str = "Its colour is gone. Today gives it back";
 const TOO_BRIGHT: &str = "The colour gives it away. Leave that somewhere first";

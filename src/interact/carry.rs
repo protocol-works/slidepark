@@ -27,6 +27,8 @@ const HOLD_DOWN: f32 = 0.4;
 const HANDY: f32 = 0.14;
 const HOLD_OUT: f32 = 2.2;
 const HOLD_LOWER: f32 = 0.9;
+/// How far it goes down for every metre by which a wall shortens the hold.
+const LOWERS: f32 = 0.9;
 /// Stiffness of the hold spring (critically damped: about 0.3 s to settle, no overshoot).
 const STIFFNESS: f32 = 320.0;
 /// Share of the player's own movement the item follows at once; the rest is spring lag.
@@ -226,7 +228,13 @@ impl Grip {
     fn follow(&mut self, dt: f32, view: &HoldView, to: Vec3, radius: f32, world: &PhysicsWorld) {
         // The sweep starts at the chest side of the eye, so a low item is not cut off by the
         // sphere scraping the player's own sight line along a table edge.
-        let (target, _) = reachable(world, view.eye, to, radius);
+        let (mut target, wall) = reachable(world, view.eye, to, radius);
+        if wall.is_some() {
+            // No room for the arm: down with it, or it would stand before the eyes.
+            let short = (HOLD_DISTANCE - target.distance(view.eye)).max(0.0);
+            let down = target - Vec3::Y * (short * LOWERS);
+            (target, _) = reachable(world, target, down, radius);
+        }
         self.spring.set_target(target);
         self.spring.value += view.velocity * (dt * FOLLOW);
         self.spring.step(dt);
@@ -317,6 +325,24 @@ mod tests {
     }
 
     #[test]
+    fn what_is_held_goes_down_before_a_wall_and_not_before_the_eyes() {
+        let world = room();
+        for near in [0.35_f32, 0.5, 0.7] {
+            let v = view(Vec3::new(0.0, 1.62, -3.0 + near), 0.0, 0.0, Vec3::ZERO);
+            let mut grip = Grip::take(Pose3::new(v.eye - Vec3::Y * 0.8, Quat::IDENTITY));
+            for _ in 0..240 {
+                grip.step(DT, &v, MAX_SWEEP_RADIUS, Quat::IDENTITY, &world);
+            }
+            let to = grip.pose().position - v.eye;
+            assert!(-to.y > 0.45, "{to} at {near} m from the wall");
+            assert!(
+                to.z - MAX_SWEEP_RADIUS > -near - 0.02,
+                "{to} is in the wall"
+            );
+        }
+    }
+
+    #[test]
     fn what_is_held_stays_in_the_corner_however_one_looks() {
         for radius in [0.08, MAX_SWEEP_RADIUS] {
             for pitch in [-1.1_f32, -0.8, -0.4, 0.0, 0.4, 0.8] {
@@ -352,7 +378,7 @@ mod tests {
             assert!(p.y - radius > -1e-3, "the item is under the floor");
         }
         // Pressed against the wall the item rests closer to the eye than the full hold.
-        let held = (grip.pose().position - eye).length();
+        let held = (grip.pose().position - eye).with_y(0.0).length();
         assert!(held < 0.6, "hold distance at the wall is {held}");
     }
 

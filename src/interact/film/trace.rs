@@ -1,6 +1,6 @@
 //! Where the things of today show through: in 1936 the floor has its colour in the place where one of
-//! them lies today, and every now and then the thing itself is there for a moment, like a few frames of
-//! another film that were spliced in; for whoever wonders what to fetch, and from where.
+//! them lies today, and the thing itself is there too, but for the frames in which it is not, like
+//! another film that runs through the same projector; for whoever wonders what to fetch, and from where.
 
 use relic::prelude::*;
 
@@ -14,9 +14,9 @@ const REACHES: (f32, f32) = (0.8, 1.25);
 const BREATH: (f32, f32, f32) = (0.8, 0.2, 1.7);
 /// Seconds it takes to come up once the goggles are on.
 const COMES: f32 = 1.2;
-/// Every so many seconds the things themselves are to be seen: from when to when.
+/// Every so many seconds the things themselves drop out of the picture: from when to when.
 const SPLICE: f32 = 2.6;
-const FRAMES: [(f32, f32); 2] = [(1.2, 1.3), (1.4, 1.95)];
+const GAPS: [(f32, f32); 3] = [(0.0, 0.2), (0.3, 0.36), (1.5, 1.6)];
 
 /// The patches of one room. They are only to be seen: nothing gets wet or heavy in one.
 #[derive(Clone, Debug, Default)]
@@ -67,7 +67,7 @@ impl Traces {
     /// Whether item `index` is to be seen at this moment, though it lies in today.
     pub fn flickers(&self, index: usize) -> bool {
         let at = self.seconds.rem_euclid(SPLICE);
-        (FRAMES.iter()).any(|(from, to)| (*from..*to).contains(&at))
+        !(GAPS.iter()).any(|(from, to)| (*from..*to).contains(&at))
             && self.places.iter().any(|(item, _)| *item == index)
     }
 

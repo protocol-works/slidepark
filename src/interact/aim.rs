@@ -346,7 +346,12 @@ pub fn prompt(
             let back = (hands.item() == Some(swap.gives)).then(|| swap.alike.first());
             let other = back.flatten().and_then(|&item| gameplay.items.get(item));
             let name = other.map_or(swap.name, |item| item.name);
-            Some(offer("Hold up to", name, reason, 0.0))
+            let verb = if other.is_some() {
+                "Change back with"
+            } else {
+                "Hold up to"
+            };
+            Some(offer(verb, name, reason, 0.0))
         }
         Target::Trace(index) => {
             let item = gameplay.items.get(index)?;
