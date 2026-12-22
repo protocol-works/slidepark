@@ -329,6 +329,45 @@ pub const VOICES: &[Voice] = {
                 t(2.3, DuckSqueak, Used, 0.6).at_rate(0.9),
             ],
         ),
+        // One goes up there again by itself.
+        voice(
+            "hotel-bath-splash",
+            2.5,
+            &[
+                t(0.0, SplashSmall, Used, 1.0).at_rate(1.15),
+                t(0.12, DuckSqueak, Used, 0.8).at_rate(1.05),
+                t(0.3, Slosh, Used, 0.4).at_rate(1.4),
+            ],
+        ),
+        // Seven rings: somebody has been under that hat all along.
+        voice(
+            "hotel-porter",
+            2.5,
+            &[
+                t(0.0, PaperWhirl, Used, 0.5).at_rate(1.5),
+                t(0.35, BoardTwang, Used, 0.6).at_rate(1.3),
+                t(0.75, ClapGlove, Used, 0.5),
+            ],
+        ),
+        voice(
+            "hotel-sugar",
+            1.5,
+            &[
+                t(0.0, GlassClink, Used, 0.7).at_rate(1.7),
+                t(0.18, GlassClink, Used, 0.5).at_rate(1.95),
+            ],
+        ),
+        // Up on its rope again, in five seconds.
+        voice(
+            "hotel-hoist",
+            5.0,
+            &[
+                t(0.0, LeverClank, Used, 0.5).at_rate(0.9),
+                t(0.3, HoistChain, Used, 0.9).at_rate(0.8),
+                t(2.4, HoistChain, Used, 0.8).at_rate(0.85),
+                t(4.7, PianoGroan, Used, 0.6).at_rate(1.3),
+            ],
+        ),
         voice(
             "hotel-door",
             3.0,
