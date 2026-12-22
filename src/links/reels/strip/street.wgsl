@@ -63,7 +63,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Velvet and a silken sea.
     let rim = pow(1.0 - max(dot(n, away), 0.0), 3.0);
     let fold = clamp(0.5 + 0.5 * n.x, 0.0, 1.0);
-    var velvet = vec3<f32>(0.34, 0.075, 0.078) * (0.14 + 1.6 * pow(max(dot(n, moon), 0.0), 1.4)) + vec3<f32>(0.20, 0.07, 0.08) * rim * 0.5;
+    var velvet = vec3<f32>(0.34, 0.075, 0.078) * (0.34 + 1.6 * pow(max(dot(n, moon), 0.0), 1.4)) + vec3<f32>(0.20, 0.07, 0.08) * rim * 0.5;
     velvet *= 0.35 + 0.65 * smoothstep(12.4, 2.0, high);
     let ripple = noise2(vec2<f32>(s * 3.1 + scene.time.x * 0.4, u * 2.2)) - noise2(vec2<f32>(s * 3.1 + 0.35 + scene.time.x * 0.4, u * 2.2));
     let w = normalize(n + vec3<f32>(ripple * 0.5, 0.0, ripple * 0.25));

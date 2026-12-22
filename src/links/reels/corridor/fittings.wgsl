@@ -29,8 +29,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let seen = reflect(-away, n);
     let shown = 0.10 + 0.75 * smoothstep(0.0, 0.7, seen.y) + 0.12 * noise2(at.xy * vec2<f32>(3.0, 60.0));
     let brass = vec3<f32>(0.56, 0.33, 0.105) * (light * 0.20 + 0.035 + light * shown * 0.7) + vec3<f32>(1.0, 0.75, 0.38) * bright * 2.0;
-    var c = leaf * 1.15 * light + warm * bright * 0.4;
-    c = select(c, wood * 1.1 * light + warm * bright * 0.4, kind == 1.0);
+    // The red of the wood goes dark on film: it is lifted, so that it still reads as wood there.
+    var c = pow(leaf, vec3<f32>(0.82)) * 1.05 * light + warm * bright * 0.4;
+    c = select(c, pow(wood, vec3<f32>(0.82)) * light + warm * bright * 0.4, kind == 1.0);
     c = select(c, brass, kind >= 2.0);
     let polish = vec3<f32>(0.045, 0.030, 0.022) * light * 1.6 + warm * (bright * 1.6 + 0.05 * pow(1.0 - max(dot(n, away), 0.0), 3.0));
     c = select(c, polish, kind == 5.0);

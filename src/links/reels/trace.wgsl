@@ -37,8 +37,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The light of a projector goes over the wall: slow patches, never a flash.
     let patch_ = smoothstep(0.50, 0.75, noise2(vec2<f32>(s * 0.9 - t * 1.6, v * 1.1 + t * 0.25)));
     if (kind < 0.5) {
-        c = mix(warm * 0.9, warm * 1.25, cut);
-        on = max(cut, 0.30 * round_ + 0.16 * patch_ * k);
+        // Those beside the rider all but run together into a band of light: they must not flash.
+        let apart = smoothstep(2.8, 7.0, distance(scene.camera_pos.xyz, in.world_pos));
+        let band = (0.34 * smoothstep(0.24, 0.10, abs(a - 1.18)) + 0.14 * cut) * grown;
+        c = mix(warm * 0.9, warm * 1.25, cut * apart);
+        on = max(mix(band, max(cut, 0.30 * round_), apart), 0.16 * patch_ * k);
     }
 
     // The runner, its end a little crooked, with a fringe; a brass plate with a number on the wall.

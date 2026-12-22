@@ -1,7 +1,8 @@
 //! The film strip, to the Pier.
 //!
 //! The wall of the tube turns to film: pictures along its floor, sprocket holes up its sides and
-//! the light of the projector behind them. Its crown opens and it unrolls into a channel through a
+//! the light of the projector behind them. The film runs along with the trolley, a little slower: its
+//! holes stand sharp beside the rider and go by too slowly to flash. Its crown opens and it unrolls into a channel through a
 //! street at night. At a splice the pictures change over to the right side, which lifts into a
 //! breaking wave while the houses go soft and hang in pleats, and the street swells into a sea of
 //! cloth. The wave closes overhead, and is the tube again. In 1936 two stagehands crank it

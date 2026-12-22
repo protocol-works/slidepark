@@ -42,11 +42,18 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let horn = smoothstep(9.6, 9.3, s);
     let k = s / 0.62;
     let inside = fract(k);
-    let edge = smoothstep(0.0, 0.08 + px / 0.62, inside) * smoothstep(1.0, 0.93 - px / 0.62, inside);
-    let glow = exp(-inside * 3.4) * (0.35 + 0.65 * smoothstep(2.6, 5.0, s));
-    let fan = 0.80 + 0.20 * smoothstep(-pv * 4.0, pv * 4.0, sin(v * 7.0 + select(0.0, 3.14159, fract(k * 0.5) > 0.5)));
+    // Beside the rider the steps go by too fast to be told apart, and must not flash: there they run
+    // together into what they are on average.
+    let apart = smoothstep(3.5, 9.0, span);
+    let edge = mix(0.93, smoothstep(0.0, 0.08 + px / 0.62, inside) * smoothstep(1.0, 0.93 - px / 0.62, inside), apart);
+    let glow = mix(0.284, exp(-inside * 3.4), apart) * (0.35 + 0.65 * smoothstep(2.6, 5.0, s));
+    let fan = mix(0.90, 0.80 + 0.20 * smoothstep(-pv * 4.0, pv * 4.0, sin(v * 7.0 + select(0.0, 3.14159, fract(k * 0.5) > 0.5))), apart);
     var bell = vec3<f32>(0.55, 0.33, 0.12) * fan * (0.10 + 0.9 * glow) * (0.45 + 0.55 * edge);
-    bell += vec3<f32>(1.0, 0.72, 0.36) * exp(-inside * 16.0) * 0.55 * smoothstep(0.5, 0.05, px / 0.62);
+    bell += vec3<f32>(1.0, 0.72, 0.36) * mix(0.0625, exp(-inside * 16.0), apart) * 0.55 * smoothstep(0.5, 0.05, px / 0.62);
+    // Flutes run the length of it: they stay where they are however fast one goes.
+    let flute = abs(sin(v * 5.2));
+    let groove = 0.42 + 0.58 * smoothstep(0.0, 0.75, flute) + 0.55 * smoothstep(0.93, 1.0, flute);
+    bell *= mix(groove * (0.62 + 0.5 * smoothstep(1.0, 9.0, span)), 1.0, apart * 0.75);
     c = mix(c, bell * shows(), horn);
 
     // The wall with the lens: black, and a brass ring to hold the glass.
@@ -61,7 +68,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Behind it the barrel: brass steps, bright from the lamp, then darker, then teal from the house.
     let barrel = smoothstep(glass + 0.36, glass + 0.40, s);
     let q = (s - glass) / 1.25;
-    let ring = smoothstep(0.50, 0.50 + px * 1.6 + 0.01, abs(fract(q) - 0.5) + 0.22);
+    let ring = mix(0.44, smoothstep(0.50, 0.50 + px * 1.6 + 0.01, abs(fract(q) - 0.5) + 0.22), smoothstep(3.0, 7.0, span));
     let turned_ = 0.75 + 0.25 * sin(s * 150.0) * smoothstep(0.03, 0.008, px);
     let lit = exp(-max(s - glass, 0.0) / 3.6) * (1.0 + 0.5 * smoothstep(0.0, 6.0, after));
     let ahead = exp(-max(model.custom[4].y - s, 0.0) / 2.8);
@@ -71,7 +78,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let streak = pow(0.5 + 0.5 * cos(round_ * 3.0 + 0.6), 6.0) + 0.5 * pow(0.5 + 0.5 * cos(round_ * 7.0 + 2.0), 10.0);
     let worn = vec3<f32>(0.075, 0.060, 0.048) + vec3<f32>(0.34, 0.24, 0.13) * streak * (0.7 + 0.3 * noise2(vec2<f32>(s * 30.0, round_ * 3.0)));
     var tube = mix(worn, vec3<f32>(0.72, 0.47, 0.19) * turned_ * (0.75 + 0.6 * streak), ring);
-    tube *= vec3<f32>(1.0, 0.86, 0.62) * lit * (0.55 + 0.9 * rim) + vec3<f32>(0.12, 0.48, 0.42) * ahead * (0.3 + rim) + 0.012;
+    tube *= vec3<f32>(1.0, 0.86, 0.62) * lit * (0.55 + 0.9 * rim) + vec3<f32>(0.26, 0.98, 0.84) * ahead * (0.3 + rim) + 0.012;
     // After the jam it has soot on it.
     let soot = smoothstep(0.35, 0.75, fbm2(vec2<f32>(s * 0.8, atan2(at.z, -at.y) * 1.4) + 5.0)) * smoothstep(0.0, 4.0, after);
     tube *= 1.0 - 0.75 * soot;
