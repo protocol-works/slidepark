@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CELL = 256
+CELL = 512
 # In the order of `Swatch` in src/zones/miniature/small.rs: colour, how patchy, roughness.
 SWATCHES = [
     (0x56616B, 0.16, 0.62), (0x3E403E, 0.14, 0.42), (0x0D0F13, 0.05, 0.25), (0x1C948F, 0.13, 0.34),
@@ -27,9 +27,9 @@ albedo = np.zeros((4 * CELL, 4 * CELL, 3)); rough = np.zeros((4 * CELL, 4 * CELL
 for k, (hexed, patchy, r) in enumerate(SWATCHES):
     y, x = (k // 4) * CELL, (k % 4) * CELL
     base = np.array([hexed >> 16, hexed >> 8 & 255, hexed & 255]) / 255
-    broad, brush, grain = cloud(CELL, (5, 4)), cloud(CELL, (4, 46)), cloud(CELL, (70, 70))
-    tone = 1 + patchy * (0.60 * broad + 0.40 * brush + 0.25 * grain)
-    chips = np.clip((cloud(CELL, (34, 34)) - 2.9) * 2.5, 0, 1)
+    broad, brush, grain = cloud(CELL, (6, 5)), cloud(CELL, (5, 90)), cloud(CELL, (170, 170))
+    tone = 1 + patchy * (0.42 * broad + 0.45 * brush + 0.25 * grain)
+    chips = np.clip((cloud(CELL, (60, 60)) - 3.0) * 2.5, 0, 1)
     shade = base[None, None] * tone[..., None]
     grey = shade.mean(2, keepdims=True)
     shade = shade + (grey - shade) * 0.10 * np.clip(broad, 0, 2)[..., None]

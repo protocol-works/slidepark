@@ -55,15 +55,15 @@ struct Light {
 /// the set, and the big light behind the set.
 const LIGHTS: [Light; 3] = [
     Light {
-        film: 9.0,
+        film: 5.6,
         today: 5.0,
     },
     Light {
-        film: 2400.0,
+        film: 1050.0,
         today: 0.0,
     },
     Light {
-        film: 2000.0,
+        film: 1500.0,
         today: 1100.0,
     },
 ];
@@ -142,7 +142,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Vec3::new(-LOFT_X + 0.5, 0.3, LOFT_FRONT + 0.3),
         Vec3::new(LOFT_X - 0.5, 3.6, LOFT_BACK - 0.3),
     );
-    zone.post = look::with_shafts(look::base().with_exposure(1.1), 0.16, 0.006);
+    zone.post = look::with_shafts(look::base().with_exposure(1.1), 0.10, 0.002);
     zone.shots = script::shots();
     zone.script = script::script(exit.trigger_center);
 

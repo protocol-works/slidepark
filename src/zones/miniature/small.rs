@@ -28,9 +28,7 @@ pub enum Swatch {
     Cream,
     Leaf,
     Bark,
-    Skin,
-    Navy,
-    Brass,
+    Navy = 14,
 }
 
 /// How often a swatch fits into a metre of the model.

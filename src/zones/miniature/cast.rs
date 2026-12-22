@@ -194,8 +194,9 @@ impl Cast {
         let swell = scene.add_group("swell", Transform::IDENTITY);
         let grass = Geometry::custom(turnings::grass());
         put(scene, swell, &grass, paints.ground, "swell-grass");
-        let planks = Geometry::custom(turnings::boards().mesh());
-        put(scene, swell, &planks, paints.boards, "swell-boards");
+        let planks = Geometry::custom(turnings::boards());
+        let wood = paints.boards.with_double_sided(true);
+        put(scene, swell, &planks, wood, "swell-boards");
         let tree = Geometry::custom(movers::sponge(0));
         scene.add_instanced_mesh_to(
             swell,
@@ -275,9 +276,6 @@ impl Cast {
                 node.rotation = Quat::from_rotation_y(yaw);
             }
         }
-        // The still cameras show the film without the game that says so.
-        let film = scene.graph().world_visible(self.boards[0].root)
-            && !scene.graph().world_visible(self.old);
         for lamp in self.lamps {
             if let Some(node) = scene.transform_mut(lamp) {
                 node.rotation = Quat::from_rotation_z(stage.shake.x)
@@ -312,12 +310,12 @@ impl Cast {
             }
         }
         if let Some(ghost) = scene.point_lights_mut().first_mut() {
-            ghost.intensity = if film { 0.0 } else { super::GHOST_LIGHT };
+            ghost.intensity = if stage.film { 0.0 } else { super::GHOST_LIGHT };
         }
         for (index, light) in scene.spot_lights_mut().iter_mut().enumerate() {
             if let Some(full) = super::LIGHTS.get(index) {
                 let own = if index < 2 { stage.lamp } else { 1.0 };
-                let year = if film { full.film } else { full.today };
+                let year = if stage.film { full.film } else { full.today };
                 light.intensity = year * own;
             }
         }
@@ -343,37 +341,34 @@ fn mouth(scene: &mut Scene, paints: &Paints) -> Vec<NodeId> {
     let round = |k: usize| {
         let far = k as f32 / RINGS as f32;
         // The tunnel bends away: its rings crowd together towards one side.
-        let middle = Vec2::new(-0.20, 0.10) * (1.0 - far).powf(1.6) * BORE;
+        let middle = Vec2::new(-0.34, 0.20) * (1.0 - far).powf(1.6) * BORE;
         (middle, BORE * 1.035 * far.powf(1.25))
     };
-    (0..RINGS)
+    let mut patches: Vec<NodeId> = (0..RINGS)
         .map(|k| {
             let ((from, inner), (to, outer)) = (round(k), round(k + 1));
             let mut ring = Parts::new();
             ring.sheet(48, 1, |u, v| {
                 let way = Vec2::from_angle(u * TAU);
                 let p = (from + way * inner).lerp(to + way * outer, v);
-                (
-                    Vec3::new(-0.012, p.y, p.x),
-                    [u * 2.2, v * 0.10 + k as f32 * 0.31],
-                )
+                let uv = p / (BORE * 2.07);
+                (Vec3::new(-0.012, p.y, p.x), [0.5 + uv.x, 0.5 - uv.y])
             });
-            if k == RINGS - 1 {
-                drips(&mut ring);
-            }
-            let swatch = if k == 0 { Swatch::Dark } else { Swatch::Yellow };
-            // Darker the further in, with a joint of the tube at every third ring.
-            let light = (0.12 + 0.88 * (k as f32 / RINGS as f32).powf(0.8))
-                * if k % 3 == 1 { 0.55 } else { 1.0 };
-            let level = (light.min(1.0) * 255.0) as u32;
-            let tint = (level << 16) | (level << 8) | level;
             let mesh = Mesh::new(
-                Geometry::custom(paint(ring.mesh(), swatch)),
-                paints.paint.with_color_hex(tint).with_double_sided(true),
+                Geometry::custom(ring.mesh()),
+                paints.tunnel.with_double_sided(true),
             );
             scene.add(mesh.with_name("painted-mouth").with_position(MOUTH))
         })
-        .collect()
+        .collect();
+    let mut ran = Parts::new();
+    drips(&mut ran);
+    let mesh = Mesh::new(
+        Geometry::custom(paint(ran.mesh(), Swatch::Yellow)),
+        paints.paint.with_double_sided(true),
+    );
+    patches.push(scene.add(mesh.with_name("painted-mouth").with_position(MOUTH)));
+    patches
 }
 
 /// Paint that ran down the wall under it.
@@ -397,8 +392,8 @@ fn drips(ring: &mut Parts) {
 fn sky(scene: &mut Scene, paints: &Paints) -> NodeId {
     let mut cloth = Small::new();
     cloth.sheet(24, 1, |u, v| {
-        let a = (u - 0.5) * 2.1;
-        let at = Vec3::new(118.0 * a.sin(), -10.0 + 118.0 * v, 20.0 - 118.0 * a.cos());
+        let a = (u - 0.5) * 1.75;
+        let at = Vec3::new(118.0 * a.sin(), -12.0 + 100.0 * v, 20.0 - 118.0 * a.cos());
         (at, [u, 1.0 - v])
     });
     let mesh = Mesh::new(Geometry::custom(cloth.mesh()), paints.sky)

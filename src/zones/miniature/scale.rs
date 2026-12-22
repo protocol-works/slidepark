@@ -4,7 +4,6 @@
 
 use relic::prelude::*;
 
-use crate::interact::spec::Pose3;
 
 /// How many times as big everything is out there.
 pub const TIMES: f32 = 20.0;
@@ -70,11 +69,6 @@ impl Rocked {
     /// Where a point of the loft is on the table.
     pub fn back(self, p: Vec3) -> Vec3 {
         HINGE + self.turn().inverse() * (p - HINGE)
-    }
-
-    /// [`Self::place`] for something that also points somewhere.
-    pub fn pose(self, pose: Pose3) -> Pose3 {
-        Pose3::new(self.place(pose.position), self.turn() * pose.rotation)
     }
 
     /// The transform of everything that stands on the table, `size` times as big (see [`grown`]).

@@ -236,6 +236,9 @@ impl Stage {
             return true;
         }
         let at = self.items[index].0.position;
+        if Leak::new(POURS_AT, self.flood()).colour_at(at) > 0.5 {
+            return true;
+        }
         let near = (0..COUNT).any(|other| {
             let (pose, there) = self.items[other];
             there
@@ -243,6 +246,11 @@ impl Stage {
                 && Leak::new(pose.position, SIZES[other].glow).colour_at(at) > 0.5
         });
         near || acts.leaks.iter().any(|leak| leak.colour_at(at) > 0.5)
+    }
+
+    /// How far the colour that was poured reaches in the loft.
+    fn flood(&self) -> f32 {
+        3.1 * (self.bloom / 0.6).min(1.0)
     }
 
     pub(super) fn kick(&mut self, at: Vec3, size: f32) {
@@ -382,7 +390,7 @@ impl Stage {
         let ahead = Vec3::new(facts.look.x, 0.0, facts.look.z).normalize_or(Vec3::NEG_Z);
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
         let bob = (self.time * 1.3).sin() * 0.015;
-        let to = facts.eye + right * 0.98 + ahead * 0.72 - Vec3::Y * (0.16 - bob);
+        let to = facts.eye + right * 1.25 + ahead * 0.55 - Vec3::Y * (0.10 - bob);
         let face =
             Quat::from_rotation_arc(Vec3::Z, (facts.eye - to).with_y(0.0).normalize_or(Vec3::Z));
         let from = (self.follows)
@@ -426,7 +434,7 @@ impl Stage {
             let grow = |from: f32, to: f32| ((k - from) / (to - from)).clamp(0.0, 1.0);
             acts.leaks
                 .push(Leak::new(outside(POURS_AT), 95.0 * grow(0.0, 0.8)));
-            acts.leaks.push(Leak::new(POURS_AT, 3.1 * grow(0.0, 0.6)));
+            acts.leaks.push(Leak::new(POURS_AT, self.flood()));
             acts.leaks
                 .push(Leak::new(Vec3::new(2.0, 0.35, -0.3), 1.5 * grow(0.5, 0.8)));
             acts.leaks

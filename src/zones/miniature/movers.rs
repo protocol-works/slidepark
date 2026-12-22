@@ -71,12 +71,11 @@ pub fn tram() -> Vec<(Option<Kind>, MeshData)> {
                 pile.of(Kind::White)
                     .block(Vec3::new(0.004, 0.036, 0.004), 0.0008, at, LEVEL);
             }
-            // A line along the panels.
-            pile.of(Kind::White).cuboid(
-                Vec3::new(0.0008, 0.0022, deep * 0.86),
-                Vec3::new(x * (half + 0.0002), floor + 0.026, mid),
-                LEVEL,
-            );
+            // Two panels, each with a line round it.
+            for k in [-1.0, 1.0] {
+                let at = Vec3::new(x * (half + 0.0001), floor + 0.0165, mid + k * deep * 0.235);
+                panel(&mut pile, at, Vec3::Z, Vec2::new(deep * 0.40, 0.022));
+            }
         }
         pile.of(Kind::White).block(
             Vec3::new(0.004, 0.036, 0.004),
@@ -84,6 +83,10 @@ pub fn tram() -> Vec<(Option<Kind>, MeshData)> {
             Vec3::new(0.0, floor + 0.05, z1 - end * 0.002),
             LEVEL,
         );
+        for x in [-1.0, 1.0] {
+            let at = Vec3::new(x * 0.0205, floor + 0.0165, z1 + end * 0.0001);
+            panel(&mut pile, at, Vec3::X, Vec2::new(0.0185, 0.022));
+        }
         // Lamp, buffer beam and dash.
         let lamp = Vec3::new(0.0, floor + 0.022, z1);
         pile.of(Kind::White)
@@ -134,6 +137,20 @@ pub fn tram() -> Vec<(Option<Kind>, MeshData)> {
     pile.of(Kind::Iron)
         .rod(foot, foot + Vec3::new(0.0, 0.034, 0.075), 0.0011, 5);
     pile.finish()
+}
+
+/// A thin gold line round a panel `size` big in the middle `at`, which runs `along`.
+fn panel(pile: &mut Pile, at: Vec3, along: Vec3, size: Vec2) {
+    const LINE: f32 = 0.0009;
+    let half = size * 0.5;
+    let flat = |long: Vec3| long.max(Vec3::splat(LINE * 0.7));
+    for side in [-1.0, 1.0] {
+        let gold = pile.of(Kind::Yellow);
+        let rail = along * size.x + Vec3::Y * LINE;
+        gold.cuboid(flat(rail), at + Vec3::Y * side * half.y, LEVEL);
+        let stile = along * LINE + Vec3::Y * size.y;
+        gold.cuboid(flat(stile), at + along * side * half.x, LEVEL);
+    }
 }
 
 /// The tree that lies across the track, along `Z`, with its roots up: the origin is in its trunk.
@@ -254,24 +271,27 @@ fn grows(at: Vec2, track: &Track) -> bool {
         })
 }
 
-/// A flower, one unit high, with its face up and petals of the colour `swatch`.
-pub fn flower(swatch: Swatch) -> MeshData {
+/// A flower, one unit high, with its face up and petals of the colour `swatch`; in the model it is
+/// too small for more than its outline, outside it is `fine`.
+pub fn flower(swatch: Swatch, fine: bool) -> MeshData {
+    let (across, along, round) = if fine { (2, 2, 6) } else { (1, 1, 3) };
     let mut petals = Small::new();
     for k in 0..6 {
         let turn = Quat::from_rotation_y(k as f32 / 6.0 * TAU);
         // A petal is a bent leaf: broad in the middle, its tip curling down.
-        petals.sheet(2, 2, |u, v| {
-            let wide = 0.05 + 0.30 * (v * PI * 0.86).sin();
+        petals.sheet(across, along, |u, v| {
+            let bent = 0.05 + 0.30 * (v * PI * 0.86).sin();
+            let wide = if fine { bent } else { 0.10 + 0.16 * v };
             let lift = 0.16 * (v * 2.4).sin() + 0.10 * (u - 0.5).abs();
             let at = Vec3::new((0.5 - u) * wide, 0.92 + lift, 0.04 + 0.46 * v);
             (turn * at, [u * 0.1, v * 0.12])
         });
     }
     let mut heart = Small::new();
-    heart.cone(Vec3::Y * 0.90, Vec3::Y * 1.02, 0.11, 0.05, 6);
+    heart.cone(Vec3::Y * 0.90, Vec3::Y * 1.02, 0.11, 0.05, round);
     let mut stalk = Small::new();
     stalk.cone(Vec3::ZERO, Vec3::Y * 0.92, 0.030, 0.020, 3);
-    for side in [-1.0, 1.0] {
+    for side in [-1.0, 1.0].into_iter().filter(|_| fine) {
         stalk.sheet(1, 2, |u, v| {
             let wide = 0.13 * (v * PI).sin().max(0.02);
             let at = Vec3::new(
@@ -314,11 +334,16 @@ pub fn meadow(track: &Track, colour: u32) -> Vec<Vec4> {
             let h = |c: u32| hash(k * 5 + colour * 1499 + 11, c * 17 + 3);
             let at = TABLE_MIN + size * Vec2::new(h(1), h(2));
             let open = at.y > 0.20 && at.y < 0.60;
+            // They stand together in patches, and leave the grass between them alone.
+            let patch = (at.x * 7.1 + colour as f32 * 1.3).sin() + (at.y * 8.3 - at.x * 2.1).sin();
+            if patch * 0.5 + 1.1 * h(6) < 0.45 {
+                return None;
+            }
             if !(grows(at, track) || open && h(4) > 0.35) {
                 return None;
             }
             let p = ground::on(at);
-            Some(p.extend(0.022 + 0.026 * h(3)))
+            Some(p.extend(0.017 + 0.026 * h(3)))
         })
         .collect()
 }

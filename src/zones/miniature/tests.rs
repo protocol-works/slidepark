@@ -31,19 +31,19 @@ fn the_model_is_light() {
         let flowers = movers::meadow(&track, colour).len();
         count(
             "flower",
-            faces(&movers::flower(small::Swatch::Red)),
+            faces(&movers::flower(small::Swatch::Red, true)),
             flowers,
         );
     }
     let shell = loft::build();
-    for part in [
-        shell.floor,
-        shell.lining,
-        shell.plaster,
-        shell.beams,
-        shell.frame,
+    for (name, part) in [
+        ("boards", shell.boards),
+        ("plaster", shell.plaster),
+        ("beams", shell.beams),
+        ("frame", shell.frame),
+        ("slates", shell.slates),
     ] {
-        count("loft", faces(&part.mesh()), 1);
+        count(name, faces(&part.mesh()), 1);
     }
     println!("{all} triangles");
     assert!(all < 200_000, "{all} triangles");

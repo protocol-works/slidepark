@@ -37,6 +37,9 @@ pub fn roof(x: f32) -> f32 {
     KNEE + (RIDGE - KNEE) * (1.0 - x.abs() / LOFT_X)
 }
 
+/// The slope at the end of the table: its lower and its upper edge, and how long it is.
+const SLOPE: (Vec2, Vec2, f32) = (Vec2::new(2.24, 0.0), Vec2::new(1.68, 0.76), 1.56);
+
 /// What the loft is built of.
 pub struct Shell {
     /// The floor and the boarding of the slopes.
@@ -152,9 +155,25 @@ pub fn build() -> Shell {
             Vec3::new(TABLE_MIN.x, 0.0, TABLE_MIN.y),
             Vec3::new(TABLE_MAX.x, TABLE_TOP, TABLE_MAX.y),
         ),
+        // At its end the floor rises to it in the film; today rolled skies are stacked there.
+        slope(),
         Collider::cuboid(BENCH.0, BENCH.1),
     ]);
     shell
+}
+
+/// What slopes down from the end of the table to the floor.
+fn slope() -> Collider {
+    const THICK: f32 = 0.3;
+    let (low, high, long) = SLOPE;
+    let along = high - low;
+    let out = Vec2::new(along.y, -along.x).normalize_or(Vec2::X);
+    let middle = (low + high) * 0.5 - out * THICK * 0.5;
+    Collider::Box {
+        center: middle.extend(-0.75),
+        half_extents: Vec3::new(along.length(), THICK, long) * 0.5,
+        rotation: Quat::from_rotation_z(along.y.atan2(along.x)),
+    }
 }
 
 fn floor(shell: &mut Shell, deep: f32, mid: f32) {

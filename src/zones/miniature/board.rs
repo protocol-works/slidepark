@@ -74,7 +74,7 @@ pub fn boards(
         (tree, movers::grove(track, kind))
     });
     let flowers = [Swatch::Red, Swatch::Gold, Swatch::Cream]
-        .map(|swatch| Geometry::custom(movers::flower(swatch)));
+        .map(|swatch| [false, true].map(|fine| Geometry::custom(movers::flower(swatch, fine))));
     let flake = Geometry::custom(relic::core::sphere_mesh(1.0, 3, 4));
     let boat = Geometry::custom(movers::boat().mesh());
     let flood = {
@@ -138,9 +138,10 @@ pub fn boards(
         let flowers = std::array::from_fn(|k| {
             let none = vec![Mat4::from_scale(Vec3::ZERO); meadow[k].len()];
             let paint = paints.paint.with_double_sided(true);
+            let mesh = flowers[k][usize::from(size > 1.0)].clone();
             scene.add_instanced_mesh_to(
                 root,
-                InstancedMesh::from_matrices(flowers[k].clone(), paint, none)
+                InstancedMesh::from_matrices(mesh, paint, none)
                     .with_name("flowers")
                     .with_cast_shadow(false)
                     .with_frustum_culled(false),

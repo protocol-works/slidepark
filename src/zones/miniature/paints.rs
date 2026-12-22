@@ -38,6 +38,8 @@ pub struct Paints {
     /// The sky, with light behind it, and as the cloth it is.
     pub sky: StandardMaterial,
     pub sky_cloth: StandardMaterial,
+    /// The tunnel somebody painted on the wall.
+    pub tunnel: StandardMaterial,
     pub brick_far: StandardMaterial,
     pub tube: StandardMaterial,
     /// The panes of the window.
@@ -58,14 +60,12 @@ impl Paints {
         let timber = set(scene, "whale", "plank", 0.07)?;
         let copper = set(scene, "observatory", "dome", 0.10)?;
         let sponge = set(scene, "miniature", "sponge", 1.1)?;
-        let boards = set(scene, "miniature", "boards", 1.6)?.with_normal_scale(0.7);
+        let boards = set(scene, "miniature", "boards", 1.6)?.with_normal_scale(0.45);
         let boards_old = set(scene, "miniature", "oldboards", 1.6)?;
-        let plaster = (set(scene, "whale", "skim", 2.4)?)
-            .with_color_hex(0xe9ece4)
-            .with_normal_scale(0.10);
-        let plaster_old = set(scene, "miniature", "plaster", 2.6)?;
-        let beams = set(scene, "miniature", "beam", 1.1)?.with_normal_scale(0.5);
-        let edge = set(scene, "miniature", "boards", 0.42)?.with_normal_scale(0.6);
+        let plaster = set(scene, "miniature", "fresh", 1.8)?.with_normal_scale(0.4);
+        let plaster_old = set(scene, "miniature", "plaster", 2.6)?.with_normal_scale(0.6);
+        let beams = set(scene, "miniature", "beam", 1.1)?.with_normal_scale(0.2);
+        let edge = set(scene, "miniature", "boards", 0.42)?.with_normal_scale(0.2);
         let slates = set(scene, "miniature", "slates", 1.3)?;
         let sheet = set(scene, "miniature", "sheet", 0.9)?.with_normal_scale(0.25);
         let brick_far = set(scene, "depot", "brick", 2.4)?;
@@ -92,10 +92,18 @@ impl Paints {
         let clouds = picture(scene, "miniature/sky.jpg")?;
         let sky = plain(0xffffff, 1.0, 0.0)
             .with_emissive_map(clouds)
-            .with_emissive(0.85);
+            .with_emissive(0.7);
         let sky_cloth = plain(0xb8b2a4, 0.95, 0.0)
             .with_albedo_map(clouds)
             .with_double_sided(true);
+        let cloth = picture(scene, "miniature/curtain.jpg")?;
+        let glow = picture(scene, "miniature/curtain_glow.jpg")?;
+        let curtain = (plain(0xffffff, 0.95, 0.0).with_albedo_map(cloth))
+            .with_emissive_map(glow)
+            .with_emissive(0.75)
+            .with_double_sided(true);
+        let tunnel =
+            plain(0xffffff, 0.7, 0.0).with_albedo_map(picture(scene, "miniature/tunnel.jpg")?);
         Ok(Self {
             stuff,
             kinds,
@@ -115,12 +123,13 @@ impl Paints {
             plaster,
             plaster_old,
             beams,
-            beams_old: beams.with_color_hex(0x857868),
-            frame: stuff.paint(0xded8c8),
-            frame_old: stuff.paint(0x9c9686),
+            beams_old: beams.with_color_hex(0x6a7072),
+            frame: stuff.paint(0xded8c8).with_normal_scale(0.25),
+            frame_old: stuff.paint(0x9c9686).with_normal_scale(0.5),
             slates,
             sheet,
-            curtain: sheet.with_color_hex(0xfffaf0).with_double_sided(true),
+            curtain,
+            tunnel,
             sky,
             sky_cloth,
             brick_far,
@@ -128,7 +137,7 @@ impl Paints {
             pane: plain(0xffffff, 0.05, 0.0)
                 .transparent(0.05)
                 .with_double_sided(true),
-            water: plain(0x3f7f96, 0.05, 0.0).transparent(0.78),
+            water: plain(0x2b5f63, 0.03, 0.0).transparent(0.80),
         })
     }
 

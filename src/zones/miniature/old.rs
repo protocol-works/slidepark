@@ -14,9 +14,11 @@ use super::park::{self, Kind, Pile, Track};
 use super::scale::{TABLE_MAX, TABLE_MIN, TABLE_TOP, outside};
 use super::small::{Small, Swatch, paint, woven};
 use crate::interact::kit::{Parts, plain};
+use crate::interact::spec::Pose3;
 use crate::zones::cinema::hash;
 
 const LEVEL: Quat = Quat::IDENTITY;
+const HOME: Pose3 = Pose3::new(Vec3::ZERO, LEVEL);
 /// How high the floor of the empty stage is, and where its back wall stands.
 const STAGE: f32 = -1.5;
 const WALL: f32 = -50.0;
@@ -76,13 +78,24 @@ fn sheet() -> MeshData {
         .map(|k| under(flat(k % row, k / row).clamp(TABLE_MIN, TABLE_MAX), &ways) + 0.006)
         .collect();
     let mut high = solid.clone();
-    for _ in 0..90 {
+    for _ in 0..420 {
         let was = high.clone();
         for j in 1..ALONG {
             for i in 1..ACROSS {
                 let k = j * row + i;
                 let mean = (was[k - 1] + was[k + 1] + was[k - row] + was[k + row]) * 0.25;
-                high[k] = solid[k].max(mean - 0.00035);
+                high[k] = solid[k].max(mean - 0.00022);
+            }
+        }
+    }
+    // Cotton takes no sharp corners.
+    for _ in 0..5 {
+        let was = high.clone();
+        for j in 1..ALONG {
+            for i in 1..ACROSS {
+                let k = j * row + i;
+                let round = was[k - 1] + was[k + 1] + was[k - row] + was[k + row];
+                high[k] = was[k] * 0.4 + round * 0.15 + 0.0004;
             }
         }
     }
@@ -157,8 +170,33 @@ pub fn table(scene: &mut Scene, paints: &Paints, track: &Track) -> Group {
     for (kind, mesh) in corner(track) {
         put(mesh, worn(paints.of(kind)), "old-park");
     }
-    put(sheet(), paints.sheet.with_double_sided(true), "sheet");
+    put(sheet(), paints.sheet.with_color_hex(0xd9d0be).with_double_sided(true), "sheet");
     rocked
+}
+
+/// Rolled skies, stacked against the end of the table, that nobody unrolled again.
+fn skies(scene: &mut Scene, paints: &Paints) -> NodeId {
+    let mut rolls = Parts::new();
+    for (x, y, r, long, slide) in [
+        (1.805, 0.090, 0.090, 1.62, 0.02),
+        (1.985, 0.085, 0.085, 1.50, -0.05),
+        (2.150, 0.075, 0.075, 1.40, 0.07),
+        (1.800, 0.262, 0.084, 1.56, 0.06),
+        (1.962, 0.246, 0.076, 1.66, -0.02),
+        (1.792, 0.420, 0.076, 1.72, 0.04),
+        (1.785, 0.566, 0.070, 1.48, -0.03),
+    ] {
+        let at = Vec3::new(x, y, -0.75 + slide);
+        // From the end one sees the turns of the cloth.
+        rolls.sheet(100, 1, |u, v| {
+            let a = u * TAU * 5.0;
+            let r = r * (0.42 + 0.58 * u);
+            let edge = 0.012 * (a * 1.7 + x * 40.0).sin();
+            let p = Vec3::new(a.cos() * r, a.sin() * r, (v - 0.5) * long + edge);
+            (at + p, [0.2 + u * 0.5, 0.5 + 0.35 * v])
+        });
+    }
+    rolls.spawn(scene, paints.sky_cloth, "rolls", HOME)
 }
 
 /// The empty stage. Returns its nodes.
@@ -289,5 +327,6 @@ pub fn stage(scene: &mut Scene, paints: &Paints) -> Vec<NodeId> {
         )
     });
     put(sky, paints.sky_cloth, "old-sky");
+    nodes.push(skies(scene, paints));
     nodes
 }
