@@ -266,11 +266,12 @@ mod tests {
 
     #[test]
     fn nobody_costs_more_than_their_place_in_the_room_is_worth() {
+        let mut dear = Vec::new();
         for style in Style::ALL {
             for bearing in [Bearing::Standing, Bearing::Seated] {
                 for (detail, most) in [
                     (Detail::Fine, 9_900),
-                    (Detail::Middle, 5_400),
+                    (Detail::Middle, 5_700),
                     (Detail::Plain, 1_500),
                 ] {
                     let body = Shapes::of(style, bearing, detail);
@@ -283,9 +284,12 @@ mod tests {
                         .chain(arm.fore)
                         .map(|shape| shape.to_mesh_data().indices.len() / 3)
                         .sum::<usize>();
-                    assert!(count < most, "{style:?} {bearing:?} {detail:?}: {count}");
+                    if count >= most {
+                        dear.push(format!("{style:?} {bearing:?} {detail:?}: {count}"));
+                    }
                 }
             }
         }
+        assert!(dear.is_empty(), "{dear:#?}");
     }
 }

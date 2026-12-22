@@ -189,7 +189,7 @@ pub(super) fn coat(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &
                 let a = (f32::from(k) / 16.0 - 0.5) * 3.7;
                 let low = (a * 0.5).cos().powi(2);
                 let at = round(a, 1.425 - 0.085 * low - drop, 0.112, 0.112 + 0.008 * low);
-                ball(&mut cloths.cotton, 0.0082, at, (4, 6));
+                ball(&mut cloths.cotton, 0.0082, at, (3, 6));
             }
         }
         return;
