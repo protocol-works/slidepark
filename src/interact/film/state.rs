@@ -20,6 +20,11 @@ const DRIFT: f32 = 0.05;
 /// How the air holds back what weighs nothing: along, and turning.
 const DRIFTS: (f32, f32) = (1.1, 0.7);
 
+/// How many things that have given their colour away are kept grey next to other colour, and how large
+/// they may be: the patch is a sphere, and a long thing would take the wall beside it along.
+const MOST_SPENT: usize = 2;
+const BULKY: f32 = 0.55;
+
 /// The year of an item and whether it has its colour.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tint {
@@ -69,6 +74,11 @@ pub struct FilmState {
     decks: Vec<DeckState>,
     /// All the colour there is.
     leaks: Vec<Leak>,
+    /// By item: the radius of the sphere round it if it is one of today's, which stays grey next to
+    /// other colour once it has given its own away.
+    today: Vec<Option<f32>>,
+    /// Those that have, as patches that take colour away.
+    spent: Vec<Leak>,
     /// What the machine last wanted.
     pub acts: Acts,
     /// Seconds since the player last got any further, and how far that was.
@@ -128,6 +138,18 @@ impl FilmState {
                 .collect(),
             decks,
             leaks: Vec::with_capacity(gameplay.items.len() + set.spots.len() + 16),
+            today: (gameplay.items.iter().enumerate())
+                .map(|(index, item)| {
+                    (set.thing(index).year == Year::Today).then(|| {
+                        if item.nature.ball {
+                            item.half.x * 1.12
+                        } else {
+                            item.half.length()
+                        }
+                    })
+                })
+                .collect(),
+            spent: Vec::with_capacity(gameplay.items.len()),
             acts: Acts::default(),
             stuck: (0.0, 0),
             struck: None,
@@ -206,11 +228,18 @@ impl FilmState {
         (self.leaks.iter()).fold(0.0, |most: f32, leak| most.max(leak.colour_at(point)))
     }
 
+    /// Whether item `index` is one of today's that has given its colour away: in 1936 it is grey, and
+    /// weighs nothing, whatever it lies next to.
+    fn is_spent(&self, index: usize) -> bool {
+        self.today.get(index).is_some_and(Option::is_some)
+            && self.tints.get(index).is_some_and(|t| !t.colour)
+    }
+
     /// Whether item `index`, at `point`, has its weight.
     pub fn real(&self, index: usize, point: Vec3) -> bool {
         self.year == Year::Today
             || self.tints.get(index).is_none_or(|t| t.colour)
-            || self.colour_at(point) > 0.5
+            || (!self.is_spent(index) && self.colour_at(point) > 0.5)
     }
 
     /// The patches to draw for an eye at `eye`, those that fill most of its view first, and how
@@ -221,11 +250,19 @@ impl FilmState {
         let weight = |leak: &Leak| {
             leak.radius * leak.strength.max(0.05) / (leak.at.distance(eye) - leak.radius).max(0.5)
         };
+        // What has to stay grey comes first, or the one patch that is left out gives it away.
+        for leak in self.spent.iter().filter(|l| l.strength < -0.004) {
+            if count < MOST_SPENT {
+                best[count] = *leak;
+                count += 1;
+            }
+        }
+        let first = count;
         for leak in self.leaks.iter().filter(|l| l.strength > 0.004) {
-            let place = best[..count]
+            let place = best[first..count]
                 .iter()
                 .position(|other| weight(other) < weight(leak))
-                .unwrap_or(count);
+                .map_or(count, |place| place + first);
             if place < MOST_LEAKS {
                 count = (count + 1).min(MOST_LEAKS);
                 best[place..count].rotate_right(1);
@@ -456,6 +493,7 @@ impl FilmState {
             *value += (to - *value).clamp(-dt / SPREAD, dt / SPREAD);
         };
         self.leaks.clear();
+        self.spent.clear();
         for (index, (tint, state)) in self.tints.iter_mut().zip(items).enumerate() {
             toward(&mut tint.shown, tint.colour);
             let there = tint.year == self.year && !matches!(state.place, Place::Away);
@@ -463,6 +501,18 @@ impl FilmState {
                 let glow = set.thing(index).glow;
                 self.leaks
                     .push(Leak::new(state.pose.position, glow).with_strength(tint.shown));
+            }
+            // The colour runs out of it as fast as it did into the other.
+            let radius = self.today.get(index).copied().flatten();
+            if let Some(radius) = radius.filter(|r| *r < BULKY && self.year == Year::Film && there)
+                && tint.shown < 1.0
+            {
+                let grey = Leak::new(state.pose.position, radius).with_strength(tint.shown - 1.0);
+                if state.is_held() {
+                    self.spent.insert(0, grey);
+                } else {
+                    self.spent.push(grey);
+                }
             }
         }
         let drained = self.acts.drained;
