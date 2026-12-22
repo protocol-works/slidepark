@@ -101,8 +101,8 @@ pub fn solve() -> Vec<Step> {
         Wait(0.5),
         Goggles,
         Wait(0.8),
-        WalkTo(v(-0.9, 0.0, 9.0)),
-        LookAt(v(1.1, -0.6, 5.0)),
+        WalkTo(v(-1.5, 0.0, 7.7)),
+        LookAt(v(1.9, -0.6, 4.2)),
         Shot("buoy-in-hand"),
         Film {
             name: "flood",

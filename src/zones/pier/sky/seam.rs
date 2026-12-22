@@ -110,13 +110,11 @@ pub fn build(set: &mut Set<'_>, paint: StandardMaterial) -> Seam {
                 let at = p - out * (s - up);
                 (hung(at, fore + 0.004), [p.x * 1.0, p.y])
             });
-            // A hem along the edges that have come undone.
-            for (a, b) in [(corner, corner + along)] {
-                let line: Vec<Vec3> = (0..=8)
-                    .map(|k| hung(a.lerp(b, k as f32 / 8.0), 0.012))
-                    .collect();
-                back.bent(&line, 0.011, 6);
-            }
+            // A hem along the edge that has come undone.
+            let line: Vec<Vec3> = (0..=8)
+                .map(|k| hung(corner + along * (k as f32 / 8.0), 0.012))
+                .collect();
+            back.bent(&line, 0.011, 6);
         }
         // Where the moon was to go: a circle of chalk, and nobody has painted it.
         let mut chalk = Parts::new();
@@ -257,7 +255,8 @@ impl Seam {
             }
         };
         for (nodes, side) in self.sides.into_iter().zip([-1.0_f32, 1.0]) {
-            let own = open * if side > 0.0 || whole { 1.0 } else { 0.92 };
+            // Neither of them quite as far as the frame behind it.
+            let own = open * if whole { 1.0 } else { 0.91 - 0.02 * side };
             let at = v(SEAM.x + side * RENT.x, SEAM.y, CLOTH);
             for node in nodes {
                 put(

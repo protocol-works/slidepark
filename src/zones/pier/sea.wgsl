@@ -291,6 +291,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     light += vec3<f32>(1.0, 0.95, 0.86) * boat.w * path(p, quick, look, vec3<f32>(8.2, 7.7, 12.4), 0.0014) * 0.35;
 
     let sway = slope.x * 1.6;
+    let uneven = 0.40 + 0.60 * smoothstep(-0.22, 0.20, tilt.x);
     let gleam = column(q, eye, moon.xyz, level, sway, t) * smoothstep(0.5, 0.9, moon.w);
     // One in somebody's hands is too near for a path: it lies in a ring of splinters.
     let under = p - moon.xyz;
@@ -298,8 +299,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let splinter = noise2(vec2<f32>(q.x * 5.6 + slope.x * 6.0, q.y * 13.0 + slope.y * 9.0 - t * 0.8)) * 0.62 + noise2(q * vec2<f32>(13.0, 29.0) + t) * 0.38;
     let least = mix(0.90, 0.42, ring_k);
     let near_moon = smoothstep(least, least + 0.24, splinter) * smoothstep(0.02, 0.2, ring_k);
-    light += vec3<f32>(0.80, 0.88, 0.95) * (gleam * 0.85 + near_moon * 0.62) * sea;
-    light += vec3<f32>(1.0, 0.74, 0.42) * column(q, eye, lamp.xyz, level, sway, t) * min(lamp.w, 1.0) * 0.40 * sea;
+    light += vec3<f32>(0.80, 0.88, 0.95) * (gleam * 0.95 + near_moon * 0.62) * uneven * sea;
+    light += vec3<f32>(1.0, 0.74, 0.42) * column(q, eye, lamp.xyz, level, sway, t) * min(lamp.w, 1.0) * 0.45 * uneven * sea;
 
     // The water itself: next to nothing, but for what comes back out of a crest with a light behind it.
     let glow = exp(-distance(p, lamp.xyz) * 0.22) * lamp.w;
@@ -316,9 +317,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // It breaks along its lip, and what breaks is drawn out down its back.
     let round = atan2(q.y - TOWER.y, q.x - TOWER.x);
     let lip = front + 0.45 + 0.16 * (noise2(vec2<f32>(round * 9.0, t * 0.6)) - 0.5);
-    let threads = noise2(vec2<f32>(round * 34.0, front * 1.3 + t * 0.5)) * 0.5 + noise2(vec2<f32>(round * 95.0, front * 3.1 - t * 0.3)) * 0.5;
+    let threads = noise2(vec2<f32>(round * 75.0, front * 1.5 + t * 0.5)) * 0.5 + noise2(vec2<f32>(round * 190.0, front * 4.3 - t * 0.3)) * 0.5;
     let cap = exp(-lip * lip * 60.0) * (0.45 + 0.55 * smoothstep(0.25, 0.5, threads));
-    let back = smoothstep(-2.6, -0.5, front) * smoothstep(0.12, -0.05, lip) * smoothstep(0.50, 0.80, threads) * 0.55;
+    let back = smoothstep(-2.6, -0.5, front) * smoothstep(0.12, -0.05, lip) * smoothstep(0.48, 0.86, threads) * 0.42;
     var foam = rolls * max(cap, back);
     let low = smoothstep(0.30, -0.15, level) * smoothstep(-0.95, -0.6, level);
     let rock = length(max(abs(q - TOWER) - vec2<f32>(2.5), vec2<f32>(0.0)));

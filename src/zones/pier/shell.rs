@@ -272,18 +272,9 @@ fn floors(set: &mut Set<'_>) {
         }
     }
     set.put(tank, skins.concrete, "tank");
-    set.trim(steps, skins.concrete, "steps");
-    // Boarded up at their sides, like the jetty.
-    let mut cheeks = Parts::new();
-    let slope = 1.085_f32.atan2(1.5);
-    for x in [-4.03, -2.57, -0.43, 1.03] {
-        cheeks.cuboid(
-            v(0.06, 0.40, 1.75),
-            v(x, -0.60, EDGE - 0.78),
-            Quat::from_rotation_x(-slope),
-        );
-    }
-    set.trim(cheeks, skins.jetty, "cheeks");
+    // The kerb keeps the lamp of 1936 off their sides: a trace of the light that is there all the same.
+    let steps_skin = skins.concrete.with_emissive(0.03);
+    set.trim(steps, steps_skin, "steps");
 }
 
 /// The roof on its trusses. Today there is a hole in it, and the sun comes in.

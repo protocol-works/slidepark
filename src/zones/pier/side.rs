@@ -108,8 +108,8 @@ impl Thunder {
             (flash(0.10, 0.8)
                 + flash(0.34, 1.0)
                 + flash(1.5, 0.7)
-                + flash(2.35, 1.0)
-                + flash(3.9, 0.6))
+                + flash(2.3, 1.0)
+                + flash(3.9, 0.7))
             .min(1.0)
         })
     }
