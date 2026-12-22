@@ -119,7 +119,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Pier: a film studio with a sea of plywood on rollers, a painted lighthouse and a moon of
   papier-mâché. The sea goes wherever the moon is carried: it climbs the lighthouse behind the player,
   foam, plywood, gulls and all, and the steps just taken go under. The lighthouse keeps the colour it
-  is given, plywood fish leap once they are in real water, and a sheet of tin makes the weather.
+  is given, plywood fish leap once they are in real water, and a sheet of tin makes the weather. Red
+  paint is good for a wave or for somebody's hat, a gentleman holds whatever he is handed up to the
+  moon and throws it back, and whoever falls in climbs out where they are. What is said there follows
+  what one holds and has given away, in whatever order.
 - The Hotel: a ruined set round a stairwell in which every room has a down of its own, a palm that
   takes ninety years to grow, and a grand piano to be sent through all of it: into a bed, onto a cloud,
   to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past

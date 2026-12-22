@@ -157,7 +157,9 @@ pub fn aim(
             for (index, spot) in set.spots.iter().enumerate() {
                 // What it did stays done, but it takes another colour from whoever has one too many.
                 let spare = carried.is_some_and(|held| film.has_colour(held));
-                if spare || !spot.step.is_some_and(&done) {
+                // Empty hands have nothing to hear from what is no longer grey.
+                let plain = carried.is_some() || !film.given(index);
+                if spare || (plain && !spot.step.is_some_and(&done)) {
                     consider(Target::Spot(index), spot.focus, spot.radius, REACH);
                 }
             }
@@ -322,7 +324,11 @@ pub fn prompt(
                 Some(held) => refused(target, held),
                 None => Some(swap.wants),
             };
-            Some(offer("Hold up to", swap.name, reason, 0.0))
+            // Whoever holds what was there sees what is there instead.
+            let back = (hands.item() == Some(swap.gives)).then(|| swap.alike.first());
+            let other = back.flatten().and_then(|&item| gameplay.items.get(item));
+            let name = other.map_or(swap.name, |item| item.name);
+            Some(offer("Hold up to", name, reason, 0.0))
         }
         Target::Trace(index) => {
             let item = gameplay.items.get(index)?;

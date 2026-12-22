@@ -114,6 +114,31 @@ pub const VOICES: &[Voice] = &[
             t(0.1, TitleWhoosh, Used, 0.4).at_rate(1.5),
         ],
     ),
+    // The pot of red paint: a brushful flies, and lands on a wave or on a hat.
+    voice(
+        "pier-paint",
+        2.0,
+        &[
+            t(0.0, WetSlap, Used, 0.6).at_rate(1.2),
+            t(0.08, Throw, Used, 0.5).at_rate(1.2),
+        ],
+    ),
+    voice(
+        "pier-paint-lands",
+        2.0,
+        &[
+            t(0.0, WetSlap, Used, 0.9).at_rate(0.85),
+            t(0.35, Drip, Used, 0.4),
+        ],
+    ),
+    voice(
+        "pier-throws-back",
+        2.0,
+        &[
+            t(0.0, ClapGlove, Used, 0.4).at_rate(0.9),
+            t(0.1, Throw, Used, 0.8).at_rate(0.8),
+        ],
+    ),
     // Then it rains for a moment, indoors.
     voice(
         "pier-thunder",
