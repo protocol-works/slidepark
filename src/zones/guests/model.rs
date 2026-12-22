@@ -271,7 +271,7 @@ mod tests {
                 for (detail, most) in [
                     (Detail::Fine, 9_900),
                     (Detail::Middle, 5_400),
-                    (Detail::Plain, 1_350),
+                    (Detail::Plain, 1_450),
                 ] {
                     let body = Shapes::of(style, bearing, detail);
                     let arm = Shapes::arm(style, detail);

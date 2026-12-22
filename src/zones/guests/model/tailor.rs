@@ -37,7 +37,7 @@ impl Grain {
     pub fn of(detail: Detail) -> &'static Self {
         match detail {
             Detail::Fine => &Self {
-                coat: (36, 18),
+                coat: (32, 16),
                 lining: (18, 8),
                 lapel: (4, 12),
                 sleeve: (13, 9),
@@ -46,7 +46,7 @@ impl Grain {
                 hat: 30,
             },
             Detail::Middle => &Self {
-                coat: (24, 12),
+                coat: (22, 10),
                 lining: (12, 5),
                 lapel: (3, 7),
                 sleeve: (9, 6),
