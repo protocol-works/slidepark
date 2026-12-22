@@ -7,6 +7,10 @@ use super::meshkit::{Kit, hash, shash, sheet};
 use super::{FALL, Set, floor_y};
 use crate::zone::Collider;
 
+mod whole;
+
+pub use whole::{Cloth, sit, whole};
+
 /// Distance between seat centres along a row.
 const PITCH: f32 = 0.53;
 /// Seats in each block of a row.
@@ -512,93 +516,4 @@ pub fn all() -> impl Iterator<Item = (u32, f32, u32)> {
             .filter(move |side| !CLEARED.contains(&(row, *side)))
             .flat_map(move |side| (0..PER_BLOCK).map(move |index| (row, side, index)))
     })
-}
-
-/// Folds the cushions of [`whole`] down as far as `down` says for each seat, `0.0..=1.0`. The
-/// balcony keeps its own up.
-pub fn sit(scene: &mut Scene, cushions: NodeId, down: impl Fn((u32, f32, u32)) -> f32) {
-    let mut seats = rows()
-        .into_iter()
-        .enumerate()
-        .flat_map(|(r, (z, y, upstairs))| {
-            let r = r as u32;
-            [-1.0_f32, 1.0]
-                .into_iter()
-                .filter(move |side| upstairs || !CLEARED.contains(&(r, *side)))
-                .flat_map(move |side| (0..PER_BLOCK).map(move |i| (r, side, i, z, y, upstairs)))
-        });
-    let Some(mesh) = scene.instanced_mesh_mut(cushions) else {
-        return;
-    };
-    mesh.refit_matrices(|_, matrix| {
-        let Some((r, side, i, z, y, upstairs)) = seats.next() else {
-            return;
-        };
-        let id = r * 64 + i + if side > 0.0 { 32 } else { 0 };
-        let down = if upstairs { 0.0 } else { down((r, side, i)) };
-        let up = TIPPED + shash(id, 81) * 0.02;
-        let base = Vec3::new(side * (BLOCK_X + PITCH * (i as f32 + 0.5)), y, z);
-        *matrix = Mat4::from_rotation_translation(
-            Quat::from_rotation_x(up + (0.04 - up) * down),
-            base + SEAT_PIVOT,
-        );
-    });
-}
-
-/// The house on its first night: every row that still has its place, whole, with the cushions up but
-/// for those in `taken`, as `(row, side, index)`. Returns the nodes.
-pub fn whole(scene: &mut Scene, taken: &[(u32, f32, u32)]) -> Vec<NodeId> {
-    let looks = ["seat-backs", "seat-shells", "seat-standards"].map(|name| {
-        (scene.instanced_meshes().iter())
-            .find(|entry| entry.mesh.name == name)
-            .map(|entry| entry.mesh.material)
-            .unwrap_or_default()
-    });
-    let [velvet, wood, iron] = looks;
-    let velvet = StandardMaterial {
-        albedo_map: None,
-        ..velvet.with_color_hex(0x7c2320)
-    };
-    let (mut backs, mut cushions, mut ends) = (Vec::new(), Vec::new(), Vec::new());
-    for (r, (z, y, upstairs)) in rows().into_iter().enumerate() {
-        let r = r as u32;
-        for side in [-1.0_f32, 1.0] {
-            if !upstairs && CLEARED.contains(&(r, side)) {
-                continue;
-            }
-            for i in 0..=PER_BLOCK {
-                let x = side * (BLOCK_X + PITCH * i as f32);
-                ends.push(Mat4::from_translation(Vec3::new(x + PITCH * 0.5, y, z)));
-            }
-            for i in 0..PER_BLOCK {
-                let id = r * 64 + i + if side > 0.0 { 32 } else { 0 };
-                let base = Vec3::new(side * (BLOCK_X + PITCH * (i as f32 + 0.5)), y, z);
-                let lean = Quat::from_rotation_x(RECLINE + shash(id, 80) * 0.012);
-                backs.push(Mat4::from_rotation_translation(lean, base + BACK_PIVOT));
-                let sat = !upstairs && taken.contains(&(r, side, i));
-                let tip = if sat {
-                    0.04
-                } else {
-                    TIPPED + shash(id, 81) * 0.02
-                };
-                let tip = Quat::from_rotation_x(tip);
-                cushions.push(Mat4::from_rotation_translation(tip, base + SEAT_PIVOT));
-            }
-        }
-    }
-    let mut add = |mesh: MeshData, look: StandardMaterial, at: &[Mat4], name: &str| {
-        scene.add_instanced_mesh(
-            InstancedMesh::from_matrices(Geometry::custom(mesh), look, at.iter().copied())
-                .with_name(name)
-                // Dark seats on a dark floor, and nearly always somebody in them.
-                .with_cast_shadow(false),
-        )
-    };
-    vec![
-        add(back_mesh(), velvet, &backs, "new-backs"),
-        add(shell_mesh(), wood, &backs, "new-shells"),
-        add(cushion_mesh(), velvet, &cushions, "new-cushions"),
-        add(standard_mesh(), iron, &ends, "new-standards"),
-        add(armrest_mesh(), wood, &ends, "new-armrests"),
-    ]
 }

@@ -164,6 +164,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a sound of their own; a gramophone plays a waltz in the hotel, written for it. On opening night one
   pair of gloves begins to clap, and the house joins in row by row with the colour. The rides through
   the film rattle like a gate, and on the last one the projector slows down and stops.
+- The picture house of 1936 up close: velvet with piping on seats that are round at the shoulders, a
+  popcorn cart of chipped enamel with a gilt sign, a brass tray for the hoist, a fire shutter that
+  rolls up into its riveted hood, birches that the house has given collars, name plates and lamps, and
+  one design of the door from the screen to the wall. The door off the screen is a toy: its desert is
+  behind it wherever it is held, and the sand runs out. The guests come in coats, dinner jackets and
+  gowns, and some of them are children.
+- The guests help: a reel thrown to them goes from glove to glove over their hats to the hoist, and on
+  opening night the full house passes it back row by row. When the ball has given its colour away,
+  one can see the colour go, and somebody shows that one should take the goggles off. A flower thrown
+  at the player can be thrown back, and somebody catches it and bows.
+- The lens of the goggles lets itself be found: a glint runs along the vault of the greenhouse, waits
+  to be looked at, falls, and the ring and the ducks ride its waves.
 - Puzzle props worth a closer look: a slate switchboard with a voltmeter that comes up to 560 volts
   in the depot, and a spoked reel with the film wound on it in the cinema.
 - Sound for all of it: a bed for every new room, splashes, bounces, bells, dials and the goggles, and
@@ -397,6 +409,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Coming down the teal slide into the cinema one no longer goes through the sagging curtain: it is drawn
+  aside, clear of the end of the slide.
 - Quest VR interactions on the second lap across Phase Two, the Cistern, the Landing Hall, and the
   Deep End: Phase Two's three pipe-clamp handwheels now resolve to the clamp wheel hubs rather than
   the auxiliary pipe-straightening `TurnItem` inside the gap (and check line-of-sight to the live

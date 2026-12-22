@@ -230,7 +230,13 @@ fn decals(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             &stalls,
         );
     }
-    rot.add(&mut set.scene, cutout(rot_map, 0.5), "carpet-rot");
+    for node in rot.add(&mut set.scene, cutout(rot_map, 0.5), "carpet-rot") {
+        // A few millimetres over the carpet: the bake would leave a black patch under it, which is
+        // there for good in the years that have no rot.
+        if let Some(mut rot) = set.scene.node_mut_by_id(node) {
+            rot.set_cast_shadow(false);
+        }
+    }
 
     // Water stains running down from the cornice.
     let grime_map = ctx.texture(&mut set.scene, "grime_albedo.png", TexKind::Color)?;

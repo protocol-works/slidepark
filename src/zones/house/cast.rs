@@ -4,8 +4,8 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
-use crate::zones::cinema::{floor_y, seats};
-use crate::zones::guests::{Bearing, Dress, Hat, Manner};
+use crate::zones::cinema::{floor_y, hash, seats};
+use crate::zones::guests::{Bearing, Dress, Hat, Manner, Style};
 
 /// How many there are in the end.
 pub const GUESTS: usize = 21;
@@ -35,16 +35,17 @@ pub const TAKEN: [(u32, f32, u32); 13] = [
 /// Index of the first of those who come only to stand in the way, and of the one before all of
 /// them, who joins them.
 const STANDING: usize = 1 + TAKEN.len();
-/// Where the crowd stands in front of the door, and where it steps aside to.
-const STANDS: [[(f32, f32); 2]; 8] = [
-    [(-6.35, -4.55), (-6.5, -3.4)],
-    [(-6.45, -5.8), (-6.55, -4.12)],
-    [(-5.95, -5.2), (-6.02, -4.14)],
-    [(-5.4, -5.85), (-5.46, -4.1)],
-    [(-5.5, -4.6), (-6.05, -3.5)],
-    [(-4.95, -5.3), (-4.92, -4.16)],
-    [(-6.0, -4.1), (-6.5, -2.75)],
-    [(-4.92, -4.5), (-5.95, -2.85)],
+/// Where the crowd stands in front of the door, where it steps aside to, and which part of the time
+/// for that goes by before each sets out: whoever stands in somebody's way goes first.
+const STANDS: [([(f32, f32); 2], f32); 8] = [
+    ([(-6.35, -4.55), (-6.5, -3.54)], 0.18),
+    ([(-6.45, -5.8), (-6.5, -4.12)], 0.62),
+    ([(-5.95, -5.2), (-5.93, -4.12)], 0.46),
+    ([(-5.4, -5.85), (-5.36, -4.12)], 0.62),
+    ([(-5.5, -4.6), (-5.93, -3.54)], 0.22),
+    ([(-4.95, -5.3), (-4.79, -4.12)], 0.40),
+    ([(-6.0, -4.1), (-6.2, -2.95)], 0.0),
+    ([(-4.92, -4.5), (-4.22, -4.12)], 0.0),
 ];
 
 /// And where they stand on opening night: along the back wall, on either side of the hoist.
@@ -62,12 +63,13 @@ pub fn since(index: usize) -> u8 {
 /// Everybody where they are when they come.
 pub fn everybody() -> [Manner; GUESTS] {
     std::array::from_fn(|index| {
+        let size = dress(index).1.size();
         if let Some((row, side, number)) = index.checked_sub(1).and_then(|k| TAKEN.get(k)) {
             let at = seats::place(*row, *side, *number);
-            return Manner::new(at, 0.0, Bearing::Seated);
+            return Manner::new(at, 0.0, Bearing::Seated).sized(size);
         }
         let (at, yaw) = stands(index, 0, 0.0);
-        Manner::new(at, yaw, Bearing::Standing)
+        Manner::new(at, yaw, Bearing::Standing).sized(size)
     })
 }
 
@@ -81,9 +83,8 @@ pub fn stands(index: usize, reels: u8, aside: f32) -> (Vec3, f32) {
     if reels > 2 {
         return (place((USHERS[slot.min(USHERS.len() - 1)], 10.3)), 0.0);
     }
-    let [before, after] = STANDS[slot.min(STANDS.len() - 1)];
-    // One after the other.
-    let own = (aside * 1.6 - 0.08 * slot as f32).clamp(0.0, 1.0);
+    let ([before, after], waits) = STANDS[slot.min(STANDS.len() - 1)];
+    let own = (aside * 1.62 - waits).clamp(0.0, 1.0);
     let at = place(before).lerp(place(after), own);
     // They look the way they wait for something to come from.
     (at, -FRAC_PI_2 - 0.5 * own * PI)
@@ -94,25 +95,57 @@ pub fn on_their_feet(index: usize) -> bool {
     index == 0 || index >= STANDING
 }
 
-/// What guest `index` came in.
-pub fn dress(index: usize) -> Dress {
-    const HATS: [Hat; 7] = [
-        Hat::Bowler,
-        Hat::Top,
-        Hat::Cloche,
-        Hat::Trilby,
-        Hat::Bowler,
-        Hat::Cloche,
-        Hat::Top,
+/// Somebody who comes to the pictures: what they wear, and what they look like from behind.
+/// Everybody is somebody else.
+pub fn person(index: usize) -> (Dress, Style) {
+    const STYLES: [(Style, Hat); 13] = [
+        (Style::Long, Hat::Bowler),
+        (Style::Gown, Hat::Cloche),
+        (Style::Short, Hat::Top),
+        (Style::Long, Hat::Trilby),
+        (Style::Gown, Hat::Cloche),
+        (Style::Short, Hat::Bowler),
+        (Style::Long, Hat::Trilby),
+        (Style::Child, Hat::Boater),
+        (Style::Gown, Hat::Cloche),
+        (Style::Short, Hat::Top),
+        (Style::Long, Hat::Bowler),
+        (Style::Short, Hat::Trilby),
+        (Style::Gown, Hat::Boater),
     ];
-    const COATS: [u32; 8] = [
-        0x2f3a4a, 0x4a2f2c, 0x3a5a4c, 0x5a4a34, 0x3c3a48, 0x6a3440, 0x2c4a58, 0x54503a,
+    // Dark cloth of all kinds, and gowns that are kept for an evening like this.
+    const COATS: [u32; 9] = [
+        0x2b323c, 0x3d2f2b, 0x35403a, 0x4a4033, 0x302e38, 0x4c343b, 0x2f3c43, 0x47453a, 0x28282c,
     ];
-    const FELTS: [u32; 5] = [0x1c1b1e, 0x17161a, 0x7a3346, 0x3a3128, 0x201f24];
-    Dress {
-        hat: HATS[index % HATS.len()],
-        coat: COATS[index % COATS.len()],
-        felt: FELTS[index % FELTS.len()],
+    const GOWNS: [u32; 7] = [
+        0x742a36, 0x35564d, 0x8a7440, 0x4b4662, 0x8e5e4c, 0x5a6670, 0x7c6670,
+    ];
+    const FELTS: [u32; 5] = [0x1c1b1e, 0x17161a, 0x4a2a30, 0x3a3128, 0x201f24];
+    let (style, hat) = STYLES[index % STYLES.len()];
+    // Not the same row after row.
+    let which = (hash(index as u32, 57) * 997.0) as usize;
+    let coat = match style {
+        Style::Gown => GOWNS[which % GOWNS.len()],
+        _ => COATS[which % COATS.len()],
+    };
+    let felt = match hat {
+        Hat::Boater => 0xc8b078,
+        // It goes with the gown.
+        Hat::Cloche => coat,
+        _ => FELTS[which % FELTS.len()],
+    };
+    (Dress { hat, coat, felt }, style)
+}
+
+/// What guest `index` came in. The [`READER`] is a lady with long gloves, and the [`NEAREST`] a
+/// gentleman in a dinner jacket.
+pub fn dress(index: usize) -> (Dress, Style) {
+    match index {
+        READER => person(1),
+        NEAREST => person(2),
+        // Two small ones, who have come to see the ball.
+        3 | 16 => person(7 + index * 13),
+        _ => person(index + usize::from(index % 13 == 7)),
     }
 }
 
@@ -123,12 +156,14 @@ mod tests {
     #[test]
     fn everybody_has_a_place_of_their_own() {
         for reels in 0..4 {
-            for aside in [0.0, 1.0] {
+            // On the way there as well.
+            for step in 0..=40_u8 {
+                let aside = f32::from(step) / 40.0;
                 let there: Vec<Vec3> = (0..GUESTS)
                     .filter(|index| since(*index) <= reels)
                     .map(|index| {
                         if on_their_feet(index) {
-                            stands(index, reels, aside).0
+                            stands(index, reels, aside).0.with_y(0.0)
                         } else {
                             everybody()[index].head().with_y(0.0)
                         }
@@ -136,7 +171,8 @@ mod tests {
                     .collect();
                 for (k, a) in there.iter().enumerate() {
                     for b in &there[k + 1..] {
-                        assert!(a.distance(*b) > 0.42, "{a} and {b} with {reels} reels");
+                        let apart = a.distance(*b);
+                        assert!(apart > 0.54, "{a} and {b} with {reels} reels at {aside}");
                     }
                 }
             }
@@ -147,7 +183,7 @@ mod tests {
     fn the_way_to_the_door_is_clear_once_they_have_made_room() {
         for index in (0..GUESTS).filter(|index| on_their_feet(*index)) {
             let (at, _) = stands(index, 2, 1.0);
-            assert!(at.z > -4.3, "guest {index} still stands at {at}");
+            assert!(at.z > -4.2, "guest {index} still stands at {at}");
         }
     }
 }
