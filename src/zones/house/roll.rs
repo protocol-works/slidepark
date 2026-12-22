@@ -52,6 +52,8 @@ const SPEED: f32 = 2.7;
 const EAGER: f32 = 3.6;
 /// How fast it is as long as nobody has looked at it, and as it comes out of the slide.
 const SHY: f32 = 1.5;
+/// Seconds it stays on the lip of that for whoever stands there.
+const PEEPS: f32 = 0.8;
 /// How far ahead it runs, and how far off somebody is for whom it waits.
 const AHEAD: (f32, f32) = (2.2, 3.4);
 /// How far round it turns to see who is coming, in radians, and how fast.
@@ -180,6 +182,11 @@ impl Roll {
         self.time += dt;
         if seen {
             self.seen += dt;
+        }
+        // It looks out of the slide before it lets itself go.
+        if self.way == Way::House && self.time < PEEPS {
+            self.waits = self.time;
+            return false;
         }
         let here = self.pose().position;
         let far = feet.map_or(f32::MAX, |feet| (feet - here).with_y(0.0).length());

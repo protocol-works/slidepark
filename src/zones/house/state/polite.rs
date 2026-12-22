@@ -14,6 +14,8 @@ const LONG: f32 = 0.25;
 /// How far below the hat the middle of a guest is, and how wide they are.
 const CHEST: f32 = 0.33;
 const WIDE: f32 = 0.42;
+/// How far below it the knees are.
+const KNEES: f32 = 1.15;
 
 /// The guest the player has turned to: which one, those of opening night after the others, and for
 /// how many seconds.
@@ -44,6 +46,17 @@ fn manners(style: Style, who: usize) -> (&'static str, &'static str) {
     }
 }
 
+/// The part of `guest` the player looks at, from the collar to the knees: nobody is less spoken to for
+/// being looked in the waistcoat.
+fn seen(guest: &Manner, facts: &Facts<'_>) -> Vec3 {
+    let head = guest.head();
+    let way = Vec2::new(facts.look.x, facts.look.z).length().max(0.2);
+    let far = (head - facts.eye).with_y(0.0).length();
+    let looks = facts.eye.y + facts.look.y / way * far;
+    let (low, high) = (head.y - KNEES * guest.size(), head.y - CHEST * guest.size());
+    head.with_y(looks.clamp(low, high))
+}
+
 impl House {
     /// Finds whoever the player has turned to.
     pub(super) fn meet(&mut self, dt: f32, facts: &Facts<'_>) {
@@ -63,7 +76,7 @@ impl House {
         let there = facts.year == Year::Film && facts.feet.is_some();
         let best = all
             .filter_map(|(who, guest)| {
-                let way = guest.head() - Vec3::Y * (CHEST * guest.size()) - facts.eye;
+                let way = seen(guest, facts) - facts.eye;
                 let straight = facts.look.dot(way.normalize_or_zero());
                 (way.length() < NEAR && straight > STRAIGHT).then_some((who, straight))
             })
@@ -85,7 +98,7 @@ impl House {
         };
         let (of, plain) = manners(style, who);
         if matches!(self.gala.night, Night::Bowed(..)) {
-            return self.after_the_bow(facts, who, style, guest.head());
+            return self.after_the_bow(facts, who, style, seen(guest, facts));
         }
         let plain = match self.gala.night {
             Night::Ahead | Night::Waits => plain,
@@ -104,7 +117,7 @@ impl House {
         Some(Remark {
             of,
             says,
-            at: guest.head() - Vec3::Y * (CHEST * guest.size()),
+            at: seen(guest, facts),
             radius: WIDE,
             reach: NEAR,
         })
@@ -117,7 +130,7 @@ impl House {
         facts: &Facts<'_>,
         who: usize,
         style: Style,
-        head: Vec3,
+        at: Vec3,
     ) -> Option<Remark> {
         let holds = facts.holds(FLOWER);
         let over = self.gala.posy.is_over();
@@ -143,7 +156,7 @@ impl House {
         Some(Remark {
             of,
             says,
-            at: head - Vec3::Y * CHEST,
+            at,
             radius: WIDE,
             reach: NEAR,
         })

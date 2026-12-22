@@ -89,10 +89,11 @@ fn the_flowers_go_back_to_the_lady_in_yellow() {
         evening.says()
     );
     evening.down();
-    for x in [-3.5, -2.45, -1.35] {
+    // Looked at in the face that is not there, in the waistcoat, and at the knees.
+    for (x, y) in [(-3.5, 1.3), (-2.45, 0.95), (-1.35, 0.65)] {
         evening.play([
             Step::WalkTo(Vec3::new(x, 0.0, -5.0)),
-            Step::LookAt(Vec3::new(x, 1.2, -3.4)),
+            Step::LookAt(Vec3::new(x, y, -3.4)),
             Step::Wait(0.6),
         ]);
         assert!(evening.reason().contains("Not "), "{}", evening.reason());
