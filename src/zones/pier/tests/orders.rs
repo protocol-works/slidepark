@@ -94,7 +94,12 @@ impl Room {
                 "Bring the ball",
                 held != Some(BEACH_BALL) && !grey(BEACH_BALL),
             ),
-            ("Take the moon", !holds_moon),
+            (
+                "Only the lifebuoy and the ball",
+                !grey(LIFEBUOY) && !grey(BEACH_BALL),
+            ),
+            ("Take the moon,", !holds_moon),
+            ("Take the moon along", holds_moon),
             ("Fetch the moon", !holds_moon),
             ("Carry the moon", holds_moon),
             ("Throw the moon", holds_moon),

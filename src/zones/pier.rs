@@ -452,7 +452,7 @@ fn furnish(
             follows: None,
         }],
         marks: vec![Mark {
-            name: "horizon",
+            name: "seam in the sky",
             centre: SEAM,
             radius: 0.9,
             step: None,
@@ -483,7 +483,7 @@ fn furnish(
                 wheel: None,
             },
             Toy {
-                name: "paint of 1936: it dries grey",
+                name: "grey paint of 1936",
                 verb: "Splash",
                 // At its rim. Today a fallen wave lies on it, and nobody gets there.
                 focus: POT + Vec3::Y * 0.1,
@@ -508,18 +508,18 @@ fn puzzle() -> PuzzleDef {
         steps: vec![
             StepDef::new("The way on is behind the sky, across a sea of grey paint.")
                 .plainly("Today a lifebuoy hangs at the jetty. Bring it, and throw it on the sea.")
-                .within(45)
+                .within(60)
                 .with_toast("That is water"),
             StepDef::new("The sea is filling up. Something comes across it.")
                 .after(step(state::STEP_WATER), "There is no sea to light yet")
                 .with_toast("The whole sea has seen it"),
-            StepDef::new("The light goes out over the sea, looking.")
+            StepDef::new("The lighthouse looks for something, out over the sea.")
                 .after(step(state::STEP_LIGHT), "It is too dark up there to tell")
                 .with_toast("You have the moon"),
             StepDef::new("The sea wants to be where the moon is.")
                 .after(step(state::STEP_MOON), "The sea has no reason to")
                 .with_toast("High water"),
-            StepDef::new("The light lies on a seam in the sky.")
+            StepDef::new("High water. The boat reaches the sky now.")
                 .after(step(state::STEP_TIDE), "The sea does not come up that far"),
         ],
         locked: "The sky is in the way",

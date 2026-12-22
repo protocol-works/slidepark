@@ -18,6 +18,10 @@ fn missed(time: f32) -> Vec3 {
     BALL + Vec3::Y * (BOUNCES.0 * 4.0 * k * (1.0 - k))
 }
 
+/// Seconds the man at the hook takes to throw what he does not have, and the waves he throws it at.
+const MIMES: f32 = 3.6;
+const WAVES: Vec3 = Vec3::new(-4.9, -0.2, 9.6);
+
 /// Where the guests stand, and which way they look when there is nothing to look at.
 pub const GUESTS: [(Vec3, f32); 3] = [
     (Vec3::new(-4.0, 0.0, 13.0), -0.7),
@@ -148,8 +152,24 @@ impl Pier {
                 };
                 Act::Point(MOON + off)
             } else {
-                shows(need, facts, index, next, today)
+                match shows(need, facts, index, next, today) {
+                    Act::Peer => Act::Peer,
+                    // Nothing is to be put in his hand: he shows how one throws, and where to.
+                    _ if index == 0 && matches!(need, Need::Water(_)) => {
+                        let k = (self.time / MIMES).fract();
+                        let back = (guest.head() - WAVES).with_y(0.0).normalize_or(Vec3::Z);
+                        match k {
+                            k if k < 0.36 => Act::Point(guest.head() + back * 0.7 + Vec3::Y * 1.0),
+                            k if k < 0.78 => Act::Point(WAVES),
+                            _ => Act::Rest,
+                        }
+                    }
+                    act => act,
+                }
             };
+            if index == 0 && matches!(need, Need::Water(_)) {
+                guest.watch(Some(WAVES));
+            }
             guest.act(act);
             guest.step(dt);
         }

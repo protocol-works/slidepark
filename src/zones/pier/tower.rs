@@ -326,6 +326,7 @@ fn stairs(set: &mut Set<'_>) {
         }
     }
     rail::shafts(set, &mut treads);
+    rail::mouth(set);
     let skin = set.skins.jetty;
     set.put(treads, skin, "jetty");
     rails(set, &mut posts);

@@ -10,6 +10,7 @@ mod idle;
 mod machine;
 mod moon;
 mod need;
+mod rest;
 
 use relic::prelude::*;
 
@@ -25,7 +26,7 @@ use super::plan::{
     SEAM, SHEET, SUNK, TOWER, ease, landing,
 };
 use super::side::{Fish, Hat, Reel, Thunder, Wind};
-use super::tide::{Pull, Tide, WADES, height};
+use super::tide::{Pull, Tide, UNDER, WADES, WASH, height};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
 use crate::interact::runtime::{Place, ToyState};
 use crate::interact::spec::Pose3;
@@ -63,7 +64,7 @@ const ALL: f32 = 27.0;
 /// Seconds the lamp takes to wake, and to look round before it finds the moon.
 const WAKES: f32 = 1.6;
 const LOOKS: f32 = 6.5;
-/// Seconds the moon flies to the horizon.
+/// Seconds the moon flies to the seam.
 pub const FLIGHT: f32 = 1.7;
 /// Seconds until the water comes up, and until the tank is full.
 const RISES: f32 = 1.7;
@@ -184,6 +185,20 @@ pub struct Pier {
     hit: Option<(Vec3, f32)>,
     /// How far the water lifts somebody who wants to get out of it.
     lift: f32,
+    /// Where the moon has been put down, to stay there.
+    rests: Option<Vec3>,
+    /// How far under the moon the sea stays for the sake of whoever stands down there.
+    waits: f32,
+    /// How high the sea has stood since it last rose.
+    crest: f32,
+    /// Seconds the boat has been calling from the top of the lighthouse.
+    calls: f32,
+    /// Seconds since the sky held against the moon.
+    held_out: f32,
+    /// What is asked now, and seconds since that was first said.
+    asks: (&'static str, f32),
+    /// What need not be said twice.
+    told: rest::Told,
     /// The floors that move: the boat, the boards and the one to wade on.
     floors: [Vec3; 3],
     /// By item: where it has been lying, and for how long.
@@ -248,6 +263,13 @@ impl Default for Pier {
             flown: Default::default(),
             hit: None,
             lift: 0.0,
+            rests: None,
+            waits: 0.0,
+            crest: REST,
+            calls: 0.0,
+            held_out: 60.0,
+            asks: ("", 0.0),
+            told: rest::Told::default(),
             swapped: false,
             moon: MOON,
             moon_there: 0.0,
@@ -484,12 +506,15 @@ impl Pier {
                 if self.ferry.carries(feet, self.tide.level) {
                     Passenger::Aboard
                 } else if self.on_board(feet) && self.tide.level > ferry::BRIDGE_UNTIL {
-                    // Up there the boards lead from the lighthouse to the bridge, not to the jetty.
-                    let on = feet.z < BOARDS[4].y;
+                    // Up there the jetty is under water.
+                    Passenger::At(ferry::Bank::Tower)
+                } else if self.on_board(feet) {
+                    // Down here they lead from the one to the other.
+                    let on = feet.z < BOARDS[1].y + BOARD.y;
                     Passenger::At(if on {
-                        ferry::Bank::Bridge
-                    } else {
                         ferry::Bank::Tower
+                    } else {
+                        ferry::Bank::Jetty
                     })
                 } else if feet.y < -0.25 || feet.y < self.tide.level - 0.5 * WADES {
                     Passenger::Wading(Vec2::new(feet.x, feet.z))
@@ -502,7 +527,8 @@ impl Pier {
     }
 
     /// Where the room has colour besides what was given some.
-    fn glow(&self, acts: &mut Acts) {
+    fn glow(&self, facts: &Facts<'_>, acts: &mut Acts) {
+        self.tinge(facts, acts);
         if self.ferry.afloat() {
             acts.leaks
                 .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));

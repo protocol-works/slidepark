@@ -17,6 +17,9 @@ const PATIENCE: f32 = 0.7;
 pub const BRIDGE_FROM: f32 = HIGH - 0.95;
 pub const BRIDGE_UNTIL: f32 = HIGH - 1.5;
 
+/// How far it goes for the sky before its rope has it again.
+const BOWS: f32 = 0.2;
+
 /// Where it can take somebody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bank {
@@ -65,8 +68,9 @@ pub struct Ferry {
     /// How far it is along its way from the jetty, in metres, and how fast it goes.
     pub along: f32,
     speed: f32,
-    /// How far it pulls away from the lighthouse at its rope.
+    /// How far it pulls away from the lighthouse at its rope, and how far towards the sky.
     pub tug: f32,
+    pub bow: f32,
 }
 
 impl Default for Ferry {
@@ -76,6 +80,7 @@ impl Default for Ferry {
             along: stop(2),
             speed: 0.0,
             tug: 0.0,
+            bow: 0.0,
         }
     }
 }
@@ -111,11 +116,19 @@ impl Ferry {
     /// Where the middle of its deck is while the sea stands at `level`.
     pub fn deck(&self, level: f32) -> Vec3 {
         let at = point(self.along);
-        Vec3::new(at.x - self.tug, level + FREEBOARD, at.y)
+        Vec3::new(at.x - self.tug, level + FREEBOARD, at.y - self.bow)
     }
 
-    /// Lets it pull at its rope while nobody is in it: with every step of the sea at `rising`.
-    pub fn strain(&mut self, dt: f32, time: f32, rising: f32, manned: bool) {
+    /// Whether it lies at the top of the lighthouse, with nobody in it.
+    pub fn waits_at_the_top(&self) -> bool {
+        self.duty == Duty::Waiting && (self.along - stop(2)).abs() < 0.1
+    }
+
+    /// Lets it pull at its rope while nobody is in it: with every step of the sea at `rising`, and with
+    /// its bow towards the sky as far as `on`.
+    pub fn strain(&mut self, dt: f32, time: f32, rising: f32, on: f32, manned: bool) {
+        let bow = if manned { 0.0 } else { BOWS * on };
+        self.bow += (bow - self.bow) * (1.0 - (-5.0 * dt).exp());
         let to = if manned {
             0.0
         } else {

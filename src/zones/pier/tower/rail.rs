@@ -19,6 +19,8 @@ const FIRST: u8 = 1;
 /// The corners that are boarded up, which landing each is at, and how wide the shafts are.
 const SHAFTS: [(f32, f32, usize); 2] = [(1.0, 1.0, 1), (1.0, -1.0, 2)];
 const WIDE: f32 = 0.56;
+/// How far from the corner they are cut off.
+const CUT: f32 = 0.3;
 
 /// The inner end of tread `step` of `flight`.
 fn end(flight: usize, step: u8) -> Vec3 {
@@ -30,14 +32,13 @@ fn end(flight: usize, step: u8) -> Vec3 {
 /// follow.
 pub fn inside(set: &mut Set<'_>, posts: &mut Parts) -> [Vec<Vec3>; 3] {
     let deep = 2.0 * STAIR.0 / f32::from(STEPS - 1);
+    let cut = STAIR.0 - CUT;
     [0_usize, 1, 2].map(|flight| {
-        let corner = |sx: f32, sz: f32, landing: usize| {
-            TOWER + v(sx * STAIR.0, LANDINGS[landing], sz * STAIR.0)
-        };
+        let at = |x: f32, z: f32, landing: usize| TOWER + v(x, LANDINGS[landing], z);
         let (from, to) = [
-            (None, corner(1.0, 1.0, 1)),
-            (Some(corner(1.0, 1.0, 1)), corner(1.0, -1.0, 2)),
-            (Some(corner(1.0, -1.0, 2)), corner(-1.0, -1.0, 3)),
+            (None, at(cut, STAIR.0, 1)),
+            (Some(at(STAIR.0, cut, 1)), at(STAIR.0, -cut, 2)),
+            (Some(at(cut, -STAIR.0, 2)), at(-STAIR.0, -STAIR.0, 3)),
         ][flight];
         let first = if flight == 0 { FIRST } else { 0 };
         let mut line: Vec<Vec3> = from.into_iter().collect();
@@ -51,11 +52,19 @@ pub fn inside(set: &mut Set<'_>, posts: &mut Parts) -> [Vec<Vec3>; 3] {
                 let foot = at - Vec3::Y * 0.12;
                 post(posts, foot, Quat::IDENTITY, 1.1, (girth, girth * 0.92));
             }
+            // At a corner that is cut off it stops short of it.
+            let (mut back, mut on) = (deep * 0.5, deep * 0.5);
+            if step == 0 {
+                back -= CUT;
+            }
+            if step == STEPS - 2 && flight < 2 {
+                on -= CUT;
+            }
             // On the tower's side of the treads, for them to stay as wide as they are.
             let into = Vec3::Y.cross(way) * 0.025;
-            let size = (way * deep + into * 2.0).abs();
+            let size = (way * (back + on) + into * 2.0).abs();
             set.colliders.push(Collider::cuboid(
-                at + into + Vec3::Y * ((SOLID - 0.1) * 0.5),
+                at + into + way * ((on - back) * 0.5) + Vec3::Y * ((SOLID - 0.1) * 0.5),
                 size.with_y(SOLID + 0.1),
             ));
         }
@@ -64,41 +73,107 @@ pub fn inside(set: &mut Set<'_>, posts: &mut Parts) -> [Vec<Vec3>; 3] {
     })
 }
 
+/// What leads one in at the foot of the first flight: where a rail begins right at a step one would
+/// catch on both at once, and stand still.
+pub fn mouth(set: &mut Set<'_>) {
+    let inner = v(
+        -STAIR.0 + 2.0 * STAIR.0 / f32::from(STEPS - 1),
+        0.0,
+        STAIR.0,
+    );
+    let outer = v(-STAIR.0, 0.0, STAIR.1 - 0.05);
+    for (from, way) in [(inner, v(-1.0, 0.0, -1.0)), (outer, v(-1.0, 0.0, 0.5))] {
+        let (long, way) = (0.3, way.normalize_or(Vec3::NEG_X));
+        // Its near side is in line with where the rail begins.
+        let off = v(way.z, 0.0, -way.x);
+        let off = off * (0.03 * off.z.signum() * way.z.signum());
+        set.colliders.push(Collider::cuboid_yaw(
+            TOWER + from + way * (long * 0.5) + off + Vec3::Y * 0.6,
+            v(long, 1.2, 0.06),
+            (-way.z).atan2(way.x),
+        ));
+    }
+}
+
 /// The shafts at the two back corners, from the rock up to the rope: nothing falls in there, and what
-/// comes to lie on their lids can be reached.
+/// comes to lie on their lids can be reached. The corner one goes round is cut off: on a sharp one, with
+/// a step right behind it, one gets caught.
 pub fn shafts(set: &mut Set<'_>, planks: &mut Parts) {
     for (sx, sz, landing) in SHAFTS {
-        let top = LANDINGS[landing] + ROPE + 0.03;
-        let mid = TOWER + v(sx, 0.0, sz) * (STAIR.0 - WIDE * 0.5);
-        for (side, turn) in [0.0_f32, 0.25, 0.5, 0.75].into_iter().enumerate() {
-            let turn = Quat::from_rotation_y(turn * std::f32::consts::TAU);
-            for k in 0..3_u8 {
-                let wide = WIDE / 3.0;
-                let off = v((f32::from(k) - 1.0) * wide, top * 0.5, WIDE * 0.5 - 0.0125);
+        let floor = LANDINGS[landing];
+        let top = floor + ROPE + 0.03;
+        let half = WIDE * 0.5;
+        let mid = TOWER + v(sx, 0.0, sz) * (STAIR.0 - half);
+        // Its outline, from the tower's side round to the corner.
+        let line = [
+            (-half, -half),
+            (half, -half),
+            (half, half - CUT),
+            (half - CUT, half),
+            (-half, half),
+        ]
+        .map(|(x, z)| v(x * sx, 0.0, z * sz));
+        for (side, a) in line.into_iter().enumerate() {
+            let b = line[(side + 1) % line.len()];
+            let long = (b - a).length();
+            let out = Vec3::Y.cross(b - a).normalize_or(Vec3::Z) * (sx * sz);
+            let turn = Quat::from_rotation_y(out.x.atan2(out.z));
+            let count = (long / 0.19).ceil() as u8;
+            let wide = long / f32::from(count);
+            for k in 0..count {
+                let on = a.lerp(b, (f32::from(k) + 0.5) / f32::from(count));
                 // The length of the plank goes up, its width across.
                 plank(
                     planks,
                     v(top, 0.025, wide - 0.008),
-                    mid + turn * off,
+                    mid + on - out * 0.0125 + Vec3::Y * (top * 0.5),
                     turn * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)
                         * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
                     landing as u32 * 31 + side as u32 * 5 + u32::from(k),
                 );
             }
         }
-        for k in 0..3_u8 {
+        for (k, short) in [0.0, 0.08, 0.24].into_iter().enumerate() {
             let wide = (WIDE + 0.05) / 3.0;
             plank(
                 planks,
-                v(WIDE + 0.05, 0.03, wide - 0.006),
-                mid + v(0.0, top + 0.015, (f32::from(k) - 1.0) * wide),
+                v(WIDE + 0.05 - short, 0.03, wide - 0.006),
+                mid + v(-0.5 * short * sx, top + 0.015, (k as f32 - 1.0) * wide * sz),
                 Quat::IDENTITY,
-                landing as u32 * 17 + u32::from(k),
+                landing as u32 * 17 + k as u32,
             );
         }
-        set.colliders.push(Collider::cuboid(
-            mid + Vec3::Y * ((top + 0.03) * 0.5),
-            v(WIDE, top + 0.03, WIDE),
+        let high = top + 0.03;
+        let mut solid = |x: (f32, f32), z: (f32, f32)| {
+            let at = v((x.0 + x.1) * 0.5 * sx, high * 0.5, (z.0 + z.1) * 0.5 * sz);
+            let size = v(x.1 - x.0, high, z.1 - z.0);
+            set.colliders.push(Collider::cuboid(mid + at, size));
+        };
+        solid((-half, half), (-half, half - CUT));
+        solid((-half, half - CUT), (-half, half));
+        // The cut, and the board that fills the floor in front of it.
+        let slant = CUT * std::f32::consts::SQRT_2;
+        let deep = slant * 0.5;
+        let yaw = std::f32::consts::FRAC_PI_4 * sx * sz;
+        let out = v(sx, 0.0, sz) * std::f32::consts::FRAC_1_SQRT_2;
+        let edge = mid + v(sx, 0.0, sz) * (half - CUT * 0.5);
+        set.colliders.push(Collider::cuboid_yaw(
+            edge - out * (deep * 0.5) + Vec3::Y * (high * 0.5),
+            v(slant, high, deep),
+            yaw,
+        ));
+        let board = edge + out * (deep * 0.5) + Vec3::Y * (floor - 0.012 - 0.0225);
+        plank(
+            planks,
+            v(slant, 0.045, deep),
+            board,
+            Quat::from_rotation_y(yaw),
+            landing as u32 * 13 + 3,
+        );
+        set.colliders.push(Collider::cuboid_yaw(
+            board - Vec3::Y * 0.02,
+            v(slant, 0.085, deep),
+            yaw,
         ));
     }
 }

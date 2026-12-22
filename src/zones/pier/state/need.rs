@@ -3,6 +3,7 @@
 
 use relic::prelude::*;
 
+use super::rest::WAITS;
 use super::{BEACH_BALL, LIFEBUOY, Lamp, PAPER_MOON, Pier, STEP_LIGHT, STEP_SKY, STEP_WATER};
 use crate::interact::film::{Facts, Year};
 use crate::zones::pier::ferry::{BRIDGE_UNTIL, Bank, bank};
@@ -16,6 +17,38 @@ const THERE: f32 = 0.6;
 /// Seconds until whoever has not thought of the ball is told of it, and until they are told that it has
 /// to be grey.
 const TRIED: (f32, f32) = (75.0, 150.0);
+/// Seconds one has for what is asked, however long one has been at it, before there is a hint, and before
+/// it is said outright.
+const THINKS: (f32, f32) = (10.0, 22.0);
+
+/// What the player is told: at first, then as a hint after so many seconds, and in the end outright.
+struct Line {
+    calmly: &'static str,
+    hint: Option<(f32, &'static str)>,
+    after: f32,
+    plainly: &'static str,
+}
+
+impl Line {
+    fn new(calmly: &'static str, after: f32, plainly: &'static str) -> Self {
+        Self {
+            calmly,
+            hint: None,
+            after,
+            plainly,
+        }
+    }
+
+    /// What is only asked, for as long as it lasts.
+    fn only(calmly: &'static str) -> Self {
+        Self::new(calmly, f32::INFINITY, "")
+    }
+
+    fn hint(mut self, after: f32, says: &'static str) -> Self {
+        self.hint = Some((after, says));
+        self
+    }
+}
 
 /// How it stands with the colour the next step takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +89,7 @@ pub enum Need {
     Moon(Double),
     /// The moon, up the lighthouse: whether it is in the hand.
     Tide(bool),
-    /// The moon, thrown at the horizon: whether it is in the hand, and whether that is far away and the
+    /// The moon, thrown at the seam in the sky: whether it is in the hand, and whether that is far away and the
     /// sea too low to get there.
     Sky { held: bool, far: bool, low: bool },
     /// Nothing: the sky is open.
@@ -150,113 +183,46 @@ impl Pier {
                 ..
             } => (landing(3) + Vec3::Y * 1.2, false),
             Need::Tide(false) | Need::Sky { held: false, .. } => (at(PAPER_MOON), false),
+            // The boat goes there.
+            Need::Sky { far: true, .. } => (self.ferry.deck(self.tide.level), false),
             Need::Sky { .. } | Need::Nothing => (SEAM, false),
         }
     }
 
-    /// What the player is told, who has got no further for `stuck` seconds. None of it may ever be
-    /// untrue.
-    pub(super) fn says(&self, need: Need, stuck: f32) -> Option<&'static str> {
-        let (calmly, after, plainly) = match need {
-            Need::Water(how) => (
-                "The way on is behind the sky, across a sea of grey paint.",
+    /// What the player is told, who has got no further for a while. None of it may ever be untrue.
+    pub(super) fn says(&mut self, dt: f32, need: Need, facts: &Facts<'_>) -> Option<&'static str> {
+        let stuck = facts.stuck;
+        let line = self.line(need, facts)?;
+        self.asks = if self.asks.0 == line.calmly {
+            (line.calmly, self.asks.1 + dt)
+        } else {
+            (line.calmly, 0.0)
+        };
+        let (_, asked) = self.asks;
+        Some(match line.hint {
+            _ if stuck > line.after && asked > THINKS.1 => line.plainly,
+            Some((after, says)) if stuck > after && asked > THINKS.0 => says,
+            _ => line.calmly,
+        })
+    }
+
+    fn line(&self, need: Need, facts: &Facts<'_>) -> Option<Line> {
+        Some(match need {
+            Need::Water(how) => water(how, facts),
+            Need::Light(..) if !self.ferry.afloat() => {
+                Line::only("The sea is filling up. Something comes across it.")
+            }
+            Need::Light(how, there) => light(how, there),
+            Need::Moon(_) if self.lamp != Lamp::Resting => {
+                Line::only("The lighthouse looks for something, out over the sea.")
+            }
+            Need::Moon(double) => moon(double, facts.stuck),
+            Need::Tide(false) | Need::Sky { held: false, .. } if self.waits > WAITS => Line::new(
+                "The sea makes way for you. The moon is higher up.",
                 45.0,
-                match how {
-                    Colour::Held => {
-                        "What you hold has a colour. Throw it on the painted sea of 1936."
-                    }
-                    Colour::Lost => {
-                        "Its colour is gone. Take it to today and back, and throw it on the sea."
-                    }
-                    Colour::Home => {
-                        "Today a lifebuoy hangs at the jetty. Bring it, and throw it on the sea."
-                    }
-                    Colour::About(LIFEBUOY) => {
-                        "The lifebuoy has a colour. Throw it on the painted sea of 1936."
-                    }
-                    Colour::About(_) => {
-                        "The beach ball has a colour. Throw it on the painted sea of 1936."
-                    }
-                    Colour::Spent => {
-                        "Lifebuoy and ball are grey. Today gives them their colour back, for the sea."
-                    }
-                },
+                "Fetch the moon from up there. The sea comes back with it.",
             ),
-            Need::Light(..) if !self.ferry.afloat() => (
-                "The sea is filling up. Something comes across it.",
-                f32::INFINITY,
-                "",
-            ),
-            Need::Light(how, there) => (
-                if there {
-                    "The lighthouse is grey, lamp and all. It wants a colour from today."
-                } else {
-                    "The red boat goes to the lighthouse. That is grey, and wants a colour from today."
-                },
-                40.0,
-                match how {
-                    Colour::Held if there => {
-                        "What you hold has a colour. Give it to the lantern by the painted door."
-                    }
-                    Colour::Held => {
-                        "What you hold has a colour. Take the boat, and give it to the lighthouse."
-                    }
-                    Colour::Lost => {
-                        "Its colour is gone. Today gives it back, and the lighthouse wants it."
-                    }
-                    Colour::Home => {
-                        "Today a beach ball lies at the end of the jetty. Give its colour to the lighthouse."
-                    }
-                    Colour::About(LIFEBUOY) => {
-                        "The lifebuoy has a colour. Give that to the lighthouse."
-                    }
-                    Colour::About(_) => "The beach ball has a colour. Give that to the lighthouse.",
-                    Colour::Spent => {
-                        "Lifebuoy and ball are grey. Today gives them their colour back, for the lighthouse."
-                    }
-                },
-            ),
-            Need::Moon(_) if self.lamp != Lamp::Resting => (
-                "The light goes out over the sea, looking.",
-                f32::INFINITY,
-                "",
-            ),
-            Need::Moon(double) => (
-                match double {
-                    Double::Ready | Double::Bright => {
-                        "The light has stopped on the moon. What you hold is just as round."
-                    }
-                    Double::Lies => "The light has stopped on the moon. The ball is just as round.",
-                    Double::Elsewhere => {
-                        "The light has stopped on the moon. Something of today is just as round."
-                    }
-                },
-                if matches!(double, Double::Ready | Double::Lies) {
-                    45.0
-                } else {
-                    TRIED.0
-                },
-                match double {
-                    Double::Ready => "Look at the moon, and hold the grey ball up to it.",
-                    Double::Lies => {
-                        "The ball is as grey as the moon. Fetch it, and hold it up to that."
-                    }
-                    // That it must be grey the moon says itself, to whoever holds it up in colour.
-                    Double::Bright if stuck < TRIED.1 => {
-                        "Look at the moon, and hold the ball up to it."
-                    }
-                    Double::Elsewhere if stuck < TRIED.1 => {
-                        "The beach ball is as round as the moon. Bring it, and hold it up to that."
-                    }
-                    Double::Bright => {
-                        "Leave the colour of the ball at the lighthouse. Then hold it up to the moon."
-                    }
-                    Double::Elsewhere => {
-                        "Bring the ball. Leave its colour at the lighthouse, then hold it up to the moon."
-                    }
-                },
-            ),
-            Need::Tide(held) => (
+            Need::Tide(held) => Line::new(
                 "The sea wants to be where the moon is.",
                 45.0,
                 if held {
@@ -265,22 +231,144 @@ impl Pier {
                     "Take the moon, and carry it up the lighthouse. The sea comes along."
                 },
             ),
-            Need::Sky { held, far, low } => (
-                "The light lies on a seam in the sky.",
-                45.0,
-                match (held, far, low) {
-                    (true, true, true) => {
-                        "The boat only gets to the sky at high water. Carry the moon up again."
-                    }
-                    (true, true, false) => {
-                        "Take the boat to the painted sky, and throw the moon at the horizon."
-                    }
-                    (true, false, _) => "Throw the moon at the seam in the sky.",
-                    (false, ..) => "Fetch the moon. It goes through the seam in the sky.",
-                },
-            ),
+            Need::Sky { held, far, low } => sky(held, far, low),
             Need::Nothing => return None,
-        };
-        Some(if stuck > after { plainly } else { calmly })
+        })
+    }
+}
+
+fn water(how: Colour, facts: &Facts<'_>) -> Line {
+    let line = Line::new(
+        "The way on is behind the sky, across a sea of grey paint.",
+        60.0,
+        match how {
+            Colour::Held => "What you hold has a colour. Throw it on the painted sea of 1936.",
+            Colour::Lost => {
+                "Its colour is gone. Take it to today and back, and throw it on the sea."
+            }
+            Colour::Home => {
+                "Today a lifebuoy hangs at the jetty. Bring it, and throw it on the sea."
+            }
+            Colour::About(LIFEBUOY) => {
+                "The lifebuoy has a colour. Throw it on the painted sea of 1936."
+            }
+            Colour::About(_) => "The beach ball has a colour. Throw it on the painted sea of 1936.",
+            Colour::Spent => {
+                "Lifebuoy and ball are grey. Today gives them their colour back, for the sea."
+            }
+        },
+    );
+    let bright = |index: usize| facts.tints.get(index).is_some_and(|t| t.colour);
+    if bright(LIFEBUOY) && bright(BEACH_BALL) {
+        line.hint(
+            18.0,
+            "1936 is grey. Only the lifebuoy and the ball of today have a colour, and it rubs off.",
+        )
+    } else {
+        line
+    }
+}
+
+fn light(how: Colour, there: bool) -> Line {
+    let plainly = match how {
+        Colour::Held if there => {
+            "What you hold has a colour. Give it to the lantern by the painted door."
+        }
+        Colour::Held => "What you hold has a colour. Take the boat, and give it to the lighthouse.",
+        Colour::Lost => "Its colour is gone. Today gives it back, and the lighthouse wants it.",
+        Colour::Home => {
+            "Today a beach ball lies at the end of the jetty. Give its colour to the lighthouse."
+        }
+        Colour::About(LIFEBUOY) => "The lifebuoy has a colour. Give that to the lighthouse.",
+        Colour::About(_) => "The beach ball has a colour. Give that to the lighthouse.",
+        Colour::Spent => {
+            "Lifebuoy and ball are grey. Today gives them their colour back, for the lighthouse."
+        }
+    };
+    if there {
+        Line::new(
+            "The lighthouse is grey, lamp and all. It wants a colour from today.",
+            40.0,
+            plainly,
+        )
+    } else {
+        Line::new("The red boat goes to the lighthouse.", 50.0, plainly).hint(
+            22.0,
+            "The lighthouse is grey, and wants a colour from today.",
+        )
+    }
+}
+
+fn moon(double: Double, stuck: f32) -> Line {
+    Line::new(
+        match double {
+            Double::Ready | Double::Bright => {
+                "The light has stopped on the moon. What you hold is just as round."
+            }
+            Double::Lies => "The light has stopped on the moon. The ball is just as round.",
+            Double::Elsewhere => {
+                "The light has stopped on the moon. Something of today is just as round."
+            }
+        },
+        if matches!(double, Double::Ready | Double::Lies) {
+            45.0
+        } else {
+            TRIED.0
+        },
+        match double {
+            Double::Ready => "Look at the moon, and hold the grey ball up to it.",
+            Double::Lies => "The ball is as grey as the moon. Fetch it, and hold it up to that.",
+            // That it must be grey the moon says itself, to whoever holds it up in colour.
+            Double::Bright if stuck < TRIED.1 => "Look at the moon, and hold the ball up to it.",
+            Double::Elsewhere if stuck < TRIED.1 => {
+                "The beach ball is as round as the moon. Bring it, and hold it up to that."
+            }
+            Double::Bright => {
+                "Leave the colour of the ball at the lighthouse. Then hold it up to the moon."
+            }
+            Double::Elsewhere => {
+                "Bring the ball. Leave its colour at the lighthouse, then hold it up to the moon."
+            }
+        },
+    )
+}
+
+fn sky(held: bool, far: bool, low: bool) -> Line {
+    match (held, far, low) {
+        // Up there, with the sea under one: first where to go, and then what with.
+        (true, true, false) => Line::new(
+            "High water. The boat reaches the sky now.",
+            35.0,
+            "Take the moon along in the boat, and throw it at the seam in the sky.",
+        )
+        .hint(
+            15.0,
+            "The boat goes to the seam in the sky. The moon goes with you.",
+        ),
+        (false, true, false) => Line::new(
+            "The boat reaches the sky now. The moon has to come along.",
+            35.0,
+            "Fetch the moon, and take it along in the boat to the seam in the sky.",
+        ),
+        (true, _, true) => Line::new(
+            "The sea is too low for the sky. It goes where the moon goes.",
+            30.0,
+            "Carry the moon to the top of the lighthouse again, and take the boat from there.",
+        ),
+        (false, _, true) => Line::new(
+            "The sea has gone down with the moon.",
+            30.0,
+            "Fetch the moon, and carry it to the top of the lighthouse again.",
+        ),
+        (true, false, false) => Line::new(
+            "The light lies on a seam in the sky.",
+            30.0,
+            "Throw the moon at the seam in the sky.",
+        ),
+        (false, false, false) => Line::new(
+            "The light lies on a seam in the sky. It is as big as the moon.",
+            30.0,
+            "Fetch the moon. It goes through the seam in the sky.",
+        ),
     }
 }

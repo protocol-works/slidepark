@@ -104,8 +104,8 @@ pub fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
         brush + v(0.08, 0.07, 0.0),
         Quat::from_rotation_z(-0.7),
     );
-    let red = plain(0xb01710, 0.34, 0.0).with_clearcoat(0.25, 0.3);
-    let paint = paint.spawn(set.scene, red, "film-pot-paint", at(home));
+    let grey = plain(0x777773, 0.34, 0.0).with_clearcoat(0.25, 0.3);
+    let paint = paint.spawn(set.scene, grey, "film-pot-paint", at(home));
     unshadowed(set.scene, paint);
     let mut handle = Parts::new();
     handle.cuboid(
@@ -113,7 +113,7 @@ pub fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
         brush + v(0.17, 0.145, 0.0),
         Quat::from_rotation_z(0.68),
     );
-    let handle = handle.spawn(set.scene, stuff.timber(0xb08a55), "film-pot", at(home));
+    let handle = handle.spawn(set.scene, stuff.timber(0x8a8885), "film-pot", at(home));
     set.colliders.push(Collider::cylinder(home, 0.12, 0.2));
     dried(set, stuff);
     set.loose.extend([tin, paint, handle]);
