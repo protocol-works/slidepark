@@ -4,7 +4,7 @@
 
 use relic::prelude::*;
 
-use super::model::{Arm, Detail, Dress, Hat, Shapes, Style, cotton, leather, ribbon};
+use super::model::{Arm, Detail, Dress, Hat, Shapes, Style, Wardrobe, leather, ribbon};
 use super::{Bearing, Manner, Posture, Reach};
 use crate::interact::things::Stuff;
 use crate::shared::Shared;
@@ -57,26 +57,26 @@ pub type Guest = (Dress, Style, Manner);
 impl Crowd {
     /// Makes everybody in `cast`, posed as they are. Whoever is not there yet can be hidden with
     /// [`Self::draw`].
-    pub fn new(scene: &mut Scene, stuff: &Stuff, cast: &[(Dress, Manner)]) -> Self {
-        Self::cut(scene, stuff, &coats(cast), (Detail::Fine, None), false)
+    pub fn new(scene: &mut Scene, _: &Stuff, cast: &[(Dress, Manner)]) -> Self {
+        Self::cut(scene, &coats(cast), (Detail::Fine, None), false)
     }
 
     /// Makes an audience that can get up out of its seats, `plain` if there are many of them. It is
     /// to be seen whenever [`Self::draw`] has somebody to draw: no effect is to show its nodes.
-    pub fn rising(scene: &mut Scene, stuff: &Stuff, cast: &[(Dress, Manner)], plain: bool) -> Self {
+    pub fn rising(scene: &mut Scene, _: &Stuff, cast: &[(Dress, Manner)], plain: bool) -> Self {
         let detail = if plain { Detail::Plain } else { Detail::Fine };
-        Self::cut(scene, stuff, &coats(cast), (detail, None), true)
+        Self::cut(scene, &coats(cast), (detail, None), true)
     }
 
     /// The same as [`Self::rising`] with everybody in a style of their own, and in as much
     /// `detail` as they are looked at: a step less of it from a few metres off.
-    pub fn styled(scene: &mut Scene, stuff: &Stuff, cast: &[Guest], detail: Detail) -> Self {
+    pub fn styled(scene: &mut Scene, _: &Stuff, cast: &[Guest], detail: Detail) -> Self {
         let far = match detail {
             Detail::Fine => Some((Detail::Middle, FAR.0)),
             Detail::Middle => Some((Detail::Plain, FAR.1)),
             Detail::Plain => None,
         };
-        Self::cut(scene, stuff, cast, (detail, far), true)
+        Self::cut(scene, cast, (detail, far), true)
     }
 
     /// Whether they throw shadows: nobody misses them in a full house.
@@ -90,7 +90,6 @@ impl Crowd {
 
     fn cut(
         scene: &mut Scene,
-        stuff: &Stuff,
         cast: &[Guest],
         (detail, far): (Detail, Option<(Detail, f32)>),
         rises: bool,
@@ -101,11 +100,8 @@ impl Crowd {
             detail,
             poses: Shared::new(vec![None; cast.len()]),
         };
-        let cloth = stuff.matt(0xffffff).with_double_sided(true);
-        let white = cotton(stuff);
-        // Felt has a nap that catches the light round its edge, or a dark hat is lost before a dark
-        // wall.
-        let crowns = cloth.with_sheen(0.9, 0.35, 0xb8b4ac).with_rim(0.28);
+        let wardrobe = Wardrobe::open(scene);
+        let (white, crowns) = (wardrobe.cotton, wardrobe.felt);
         let those = |wanted: &dyn Fn(&Guest) -> bool,
                      limbs: &[Limb],
                      colour: &dyn Fn(&Guest) -> Option<u32>| {
@@ -145,7 +141,7 @@ impl Crowd {
                 let body = [Limb::Body(bearing)];
                 let bare = those(&who, &body, &none);
                 let own = those(&who, &body, &coat);
-                crowd.add(scene, (near.coat, upon, cloth), own);
+                crowd.add(scene, (near.coat, upon, wardrobe.of(style)), own);
                 crowd.add(scene, (near.gloves, cotton, white), bare.clone());
                 crowd.add(scene, (near.shoes, shoes, leather()), bare);
             }
@@ -157,6 +153,7 @@ impl Crowd {
             if !cast.iter().any(theirs) {
                 continue;
             }
+            let cloth = wardrobe.of(style);
             let near = Shapes::arm(style, detail);
             let far = far.map(|(detail, from)| (Shapes::arm(style, detail), from));
             let beyond = |of: &dyn Fn(&Arm) -> Option<Geometry>| {
