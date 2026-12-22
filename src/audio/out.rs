@@ -12,7 +12,7 @@ use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Easing,
 
 use super::ASSET_DIR;
 use super::cue::{BEDS, Cue, LOOPS, LoopLevel, Mix, Sound};
-use super::mix::placement;
+use super::mix::placed;
 use crate::files::Files;
 
 /// Level of the whole mix, dB. The assets are normalised per category with headroom; this
@@ -247,7 +247,7 @@ impl Output {
 
     fn play(&mut self, mix: &Mix, cue: &Cue) {
         let (pan, distance_gain) = match cue.at {
-            Some(at) => placement(&mix.listener, at),
+            Some(at) => placed(&mix.listener, at, cue.size),
             None => (0.0, 1.0),
         };
         let gain = cue.gain * distance_gain;
@@ -274,7 +274,7 @@ impl Output {
 fn place(mix: &Mix, level: &LoopLevel) -> (f32, f32) {
     match level.at {
         Some(at) => {
-            let (pan, g) = placement(&mix.listener, at);
+            let (pan, g) = placed(&mix.listener, at, level.size);
             (pan, level.gain * g)
         }
         None => (0.0, level.gain),

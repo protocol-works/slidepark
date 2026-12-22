@@ -4,7 +4,37 @@
 use relic::prelude::Vec3;
 
 use super::bearer::Bearing;
+use super::film::Cue;
 use super::spec::{Gameplay, Mark, Toy};
+
+/// How many of the last sounds of a film set are kept: more than it makes between two pictures.
+const KEPT: usize = 16;
+
+/// What the machine of a film set lets be heard, counted, so that nothing is heard twice or missed
+/// however many ticks lie between two pictures.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Score {
+    /// How many there have been.
+    pub count: u32,
+    last: [Option<Cue>; KEPT],
+}
+
+impl Score {
+    /// Writes `cue` down.
+    pub fn note(&mut self, cue: Cue) {
+        if let Some(slot) = self.last.get_mut(self.count as usize % KEPT) {
+            *slot = Some(cue);
+        }
+        self.count = self.count.wrapping_add(1);
+    }
+
+    /// What has come since there were `before`, in order. None if there are fewer now: then it is
+    /// another score.
+    pub fn since(&self, before: u32) -> impl Iterator<Item = Cue> + '_ {
+        let new = self.count.saturating_sub(before).min(KEPT as u32);
+        (self.count - new..self.count).filter_map(|n| *self.last.get(n as usize % KEPT)?)
+    }
+}
 
 /// Everything the loose things of a zone have been heard to do, counted from the start of the
 /// game, each with where it last happened.
@@ -39,6 +69,8 @@ pub struct Heard {
     pub bearing: (Bearing, Vec3),
     /// Times that has changed: it was called, it came to rest, it went off, it was away again.
     pub bearings: u32,
+    /// What the film set lets be heard.
+    pub score: Score,
 }
 
 impl Heard {
@@ -108,6 +140,28 @@ impl Heard {
 mod tests {
     use super::*;
     use crate::interact::spec::Water;
+
+    #[test]
+    fn every_cue_is_read_once_however_long_nobody_listens() {
+        let cue = |name| Cue {
+            name,
+            at: Vec3::ZERO,
+            gain: 1.0,
+        };
+        let names = |score: &Score, since| score.since(since).map(|c| c.name).collect::<Vec<_>>();
+        let mut score = Score::default();
+        assert!(names(&score, 0).is_empty());
+        score.note(cue("one"));
+        score.note(cue("two"));
+        assert_eq!(names(&score, 0), ["one", "two"]);
+        assert_eq!(names(&score, 1), ["two"]);
+        assert!(names(&score, 2).is_empty());
+        for _ in 0..40 {
+            score.note(cue("more"));
+        }
+        assert_eq!(names(&score, 2).len(), KEPT);
+        assert!(names(&Score::default(), 7).is_empty(), "a new game");
+    }
 
     #[test]
     fn a_water_is_heard_once_when_it_sets_off_and_for_as_long_as_it_moves() {

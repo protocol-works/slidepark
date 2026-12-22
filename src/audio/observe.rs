@@ -7,7 +7,7 @@ use crate::game::{EBB, Ending, Game, Mode};
 use crate::goggles::Viewer;
 use crate::hud_state::{Chapter, Phase};
 use crate::interact::heard::Heard;
-use crate::links::TRAM;
+use crate::links::{MATINEE, TRAM};
 
 use super::cue::Listener;
 
@@ -118,6 +118,8 @@ pub struct Snapshot {
     pub grounded: bool,
     /// What the player carries, an index into [`Self::items`].
     pub carrying: Option<usize>,
+    /// Whether that has its colour, on a film set.
+    pub coloured: bool,
     /// The goggles.
     pub viewer: Viewer,
     /// Whether the player is back from under the hill.
@@ -176,7 +178,7 @@ fn ride(game: &Game, link: usize, speed: f32, s: f32) -> Where {
         link,
         // The game names its rides the same way (`ride_name` in game.rs).
         tram: loaded.name.starts_with("tram"),
-        under: link > TRAM,
+        under: link > TRAM && link != MATINEE,
         speed,
         max_speed: spec.max_speed.max(0.1),
         s,
@@ -257,6 +259,11 @@ pub fn snapshot(game: &Game) -> Snapshot {
     snap.solved = solved;
     snap.zone_name = loaded.name;
     snap.heard = game.play().heard(zone);
+    let tints = game.play().film(zone).map(|film| &film.tints);
+    snap.coloured = tints
+        .zip(snap.carrying)
+        .and_then(|(tints, held)| tints.get(held))
+        .is_some_and(|tint| tint.colour);
     let gameplay = &loaded.zone.gameplay;
     snap.exit = loaded.zone.exits.first().map_or(Vec3::ZERO, |e| e.mouth);
     snap.machine = gameplay.fixtures.last().map_or(snap.exit, |f| f.focus);

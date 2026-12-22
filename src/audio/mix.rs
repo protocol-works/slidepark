@@ -47,6 +47,12 @@ pub fn placement(listener: &Listener, at: Vec3) -> (f32, f32) {
     (pan, gain * behind)
 }
 
+/// [`placement`] of something that carries `size` times as far as a thing in the hand: a slammed
+/// shutter, a sea.
+pub fn placed(listener: &Listener, at: Vec3, size: f32) -> (f32, f32) {
+    placement(listener, listener.eye + (at - listener.eye) / size.max(1.0))
+}
+
 /// Moves crossfade weights towards `target` (an index into `weights`, or `None` for all
 /// silent) by `dt / seconds` per call: linear in amplitude, so a fade between two beds
 /// takes exactly `seconds` and never jumps.
@@ -198,6 +204,16 @@ mod tests {
         // A source in the player's hands is centred.
         let (close, _) = placement(&listener, Vec3::new(0.3, 0.0, 0.0));
         assert!(close.abs() < 0.1);
+    }
+
+    #[test]
+    fn what_is_large_carries_far_and_comes_from_the_same_side() {
+        let listener = Listener::default();
+        let at = Vec3::new(20.0, 0.0, -20.0);
+        let (pan, gain) = placed(&listener, at, 8.0);
+        assert!(gain > 0.3 && pan > 0.3, "{gain} {pan}");
+        assert!(placed(&listener, at, 1.0).1 < 0.05);
+        assert_eq!(placed(&listener, at, 0.0), placement(&listener, at));
     }
 
     #[test]

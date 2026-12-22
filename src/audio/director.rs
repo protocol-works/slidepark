@@ -11,9 +11,9 @@ use super::observe::{MAX_ITEMS, Ride, Snapshot, Where};
 use super::winding::winding;
 use super::zones::{self, Anchor, Timed};
 use crate::game::{EBB, Ending};
-use crate::goggles::Viewer;
 use crate::zones::{Footfall, ZONES, footfalls};
 
+mod film;
 mod hall;
 mod plant;
 mod rides;
@@ -53,6 +53,8 @@ pub struct Director {
     /// The steps of the hall's visitor, and the game time until which they are on their way.
     footfalls: Vec<Footfall>,
     visitor: f32,
+    /// The third lap.
+    film: film::Film,
 }
 
 impl Default for Director {
@@ -74,6 +76,7 @@ impl Default for Director {
             splashed: false,
             footfalls: footfalls(),
             visitor: f32::NEG_INFINITY,
+            film: film::Film::default(),
         }
     }
 }
@@ -99,6 +102,7 @@ impl Director {
 
         self.places(&prev, snap);
         self.beds(snap, dt);
+        self.film_bed(snap, dt);
         self.rides(&prev, snap);
         self.pass(&prev, snap);
         self.sign(&prev, snap);
@@ -109,6 +113,7 @@ impl Director {
         self.goggles(&prev, snap);
         self.ending(&prev, snap);
         self.puzzle(&prev, snap);
+        self.film(&prev, snap, dt);
         self.release_due(snap.time);
 
         self.prev = Some(*snap);
@@ -124,6 +129,11 @@ impl Director {
 
     /// Plays `list`, each in its time; `used` is what the player touched.
     fn timed(&mut self, snap: &Snapshot, used: Vec3, list: &[Timed]) {
+        self.sounds(snap, used, list, (1.0, 1.0));
+    }
+
+    /// The same at a gain, from something of a size ([`Cue::size`]).
+    fn sounds(&mut self, snap: &Snapshot, used: Vec3, list: &[Timed], (gain, size): (f32, f32)) {
         for t in list {
             let at = match t.anchor {
                 Anchor::Used => Some(used),
@@ -137,7 +147,8 @@ impl Director {
                 at,
                 ..Cue::head(t.sound)
             }
-            .with_gain(t.gain)
+            .with_gain(t.gain * gain)
+            .with_size(size)
             .with_rate(t.rate * self.vary.rate(0.03))
             .with_variant(self.vary.variant(snap_count(t.sound)));
             if t.delay <= 0.0 {
@@ -199,10 +210,18 @@ impl Director {
             Where::Nowhere => (None, 1.0),
             // Under the sea, until it goes down.
             Where::Walk { .. } if snap.flooded() => (Some(zones::bed("deep-end")), 1.0),
-            Where::Title { .. } | Where::Walk { .. } => (Some(zones::bed(snap.zone_name)), 1.0),
+            Where::Title { .. } | Where::Walk { .. } => (Some(zones::bed(film::air(snap))), 1.0),
+            // Between the rooms of film one hears the one and then the other, through the wall
+            // (`film_bed`).
+            Where::Enter { .. } if zones::filmed(snap.zone_name) => {
+                (Some(zones::bed(film::air(snap))), 1.0)
+            }
             // Climbing in: the room fades as the camera enters the tube.
             Where::Enter { .. } if zones::under(snap.zone_name) => (Some(HALL_BED), TUBE_HILLSIDE),
             Where::Enter { .. } => (Some(HILLSIDE_BED), TUBE_HILLSIDE),
+            Where::Ride(ride) if let Some(reel) = rides::film(&ride) => {
+                (Some(zones::bed(reel.heard)), 1.0)
+            }
             Where::Ride(ride) if ride.under => (Some(zones::bed(ride.heard)), TUBE_HILLSIDE),
             Where::Ride(ride) => (
                 Some(HILLSIDE_BED),
@@ -235,7 +254,8 @@ impl Director {
             self.fall = 0.0;
             return;
         }
-        let surface = zones::surface(snap.zone_name, snap.pick, snap.feet);
+        let surface = film::floor(snap)
+            .unwrap_or_else(|| zones::surface(snap.zone_name, snap.pick, snap.feet));
         let speed = Vec3::new(snap.velocity.x, 0.0, snap.velocity.z).length();
         if self.stride.advance(dt, speed, snap.grounded) {
             let count = snap_count(surface.step());
@@ -399,25 +419,6 @@ impl Director {
             self.hall(prev, snap);
         }
         self.plant(prev, snap);
-    }
-
-    /// The goggles: the switch, and the tube for as long as it is on.
-    fn goggles(&mut self, prev: &Snapshot, snap: &Snapshot) {
-        let on = snap.viewer == Viewer::Then;
-        match (prev.viewer, snap.viewer) {
-            (Viewer::None | Viewer::Now, Viewer::Then) => {
-                self.mix.push(Cue::head(Sound::GogglesOn).with_gain(0.7));
-            }
-            (Viewer::Then, Viewer::None | Viewer::Now) => {
-                self.mix.push(Cue::head(Sound::GogglesOff).with_gain(0.6));
-            }
-            _ => {}
-        }
-        if let Some(level) = self.mix.loop_mut(Sound::LoopStatic) {
-            level.gain = if on { 0.22 } else { 0.0 };
-            level.rate = 1.0;
-            level.at = None;
-        }
     }
 
     /// The end of the second lap: what goes over the greenhouse, by the clock of the show.

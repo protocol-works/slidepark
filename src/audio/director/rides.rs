@@ -3,6 +3,7 @@
 use super::super::cue::{Cue, Mix, Sound};
 use super::super::observe::{Ride, Snapshot, Where};
 use super::super::passing::{passing, trolley};
+use super::super::reels::{Reel, reel};
 use super::{Director, snap_count};
 use crate::links::{LINKS, SIGN_DARK};
 
@@ -12,7 +13,42 @@ fn on_the_way(ride: &Ride) -> (&'static str, f32) {
     (name, ride.s / (ride.s + ride.remaining).max(1.0))
 }
 
+/// What `ride` sounds like where it is, if it is one of the third lap's.
+pub(super) fn film(ride: &Ride) -> Option<Reel> {
+    let (link, at) = on_the_way(ride);
+    reel(link, at)
+}
+
 impl Director {
+    /// The rides of the third lap: less of the slide and more of what is put there instead, once
+    /// everything else has its level.
+    pub(super) fn reel(&mut self, snap: &Snapshot) {
+        let ride = match snap.place {
+            Where::Ride(ride) => film(&ride).map(|reel| (ride, reel)),
+            _ => None,
+        };
+        let Some((ride, reel)) = ride else {
+            self.set_loop(Sound::LoopGate, 0.0, 1.0);
+            return;
+        };
+        let k = (ride.speed / ride.max_speed).clamp(0.0, 1.0);
+        for sound in [Sound::RideFlume, Sound::RideTube] {
+            if let Some(level) = self.mix.loop_mut(sound) {
+                level.gain *= reel.water;
+            }
+        }
+        let (wheels, rate) = reel.wheels;
+        self.set_loop(
+            Sound::TramClatter,
+            wheels * k.sqrt(),
+            rate * (0.7 + 0.4 * k),
+        );
+        self.set_loop(Sound::LoopGate, reel.gate * k.sqrt(), 0.75 + 0.4 * k);
+        let (projector, rate) = reel.projector;
+        self.set_loop(Sound::LoopProjector, projector, rate);
+        self.set_loop(Sound::LoopWaltz, reel.waltz, 1.0);
+    }
+
     /// The ride loops, following speed, and the splash at the end of a slide.
     pub(super) fn rides(&mut self, prev: &Snapshot, snap: &Snapshot) {
         let ride = match snap.place {
