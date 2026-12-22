@@ -37,6 +37,7 @@ fn the_scripted_passenger_pulls_the_bell_cord_and_the_view_stays_level() {
     let mut pulled = Vec::new();
     let mut before: Option<Vec3> = None;
     let mut fastest = (0.0_f32, 0.0_f32);
+
     loop {
         let done = run.advance().expect("it arrives").done;
         run.game.prepare_frame();
@@ -45,7 +46,7 @@ fn the_scripted_passenger_pulls_the_bell_cord_and_the_view_stays_level() {
         {
             pulled.push(clock.seconds(progress));
         }
-        // (From one scene to the next the view is told in other coordinates.)
+        // From one scene to the next the view is told in other coordinates.
         let rides = matches!(run.game.mode(), Mode::Ride { .. });
         if !rides {
             before = None;
@@ -66,7 +67,8 @@ fn the_scripted_passenger_pulls_the_bell_cord_and_the_view_stays_level() {
             }
             before = Some(way);
         }
-        if done {
+        // There is no room to arrive in here, and the ride would start over.
+        if done || told(&run).is_some_and(|(_, progress)| progress > 0.998) {
             break;
         }
     }

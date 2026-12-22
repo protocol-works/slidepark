@@ -14,12 +14,14 @@
 //! | 37 to 46 | the cloud, and dusk over it (`late/sky.rs`) |
 //! | 42 to 60 | the whale (`late/whale.rs`) |
 //! | 50 to 85 | water, kelp and the ball (`late/water.rs`, `late/passengers.rs`) |
+//! | 53 to 86 | webs, spirals and lattices of neon, and a tunnel of it (`late/lights.rs`) |
 //! | 64 to 87 | the car opens onto the same car (`late/train.rs`) |
 //! | 80 to 91 | the lantern and the platform (`late/landing.rs`) |
 //!
 //! The bell cord (`late/rings.rs`) can be pulled all the way.
 
 mod landing;
+mod lights;
 mod line;
 mod passengers;
 mod rails;
@@ -74,7 +76,7 @@ const MARKS: [(f32, &str); 13] = [
     (15.0, "the-ground-falls-away"),
     (22.5, "over-the-greenhouse"),
     (29.0, "waved-on"),
-    (33.4, "the-dome-turns"),
+    (34.7, "the-dome-turns"),
     (45.5, "over-the-cloud"),
     (51.0, "an-eye-at-the-window"),
     (58.0, "water-and-kelp"),
@@ -130,6 +132,7 @@ struct Show {
     stop: stop::Stop,
     whale: whale::Whale,
     train: train::Train,
+    lights: lights::Lights,
     water: water::Water,
     rope: rings::Rope,
     passengers: passengers::Passengers,
@@ -174,6 +177,8 @@ impl Show {
             let [day, late, dark] = hours;
             day.lerp(late, dusk).lerp(dark, night).to_array()
         };
+        let [left, right] = lights::Lights::thrown(ride, time);
+        let thrown = (left + right) * 0.5;
         let lit = water::Lit {
             lamps,
             air: mix([
@@ -186,10 +191,13 @@ impl Show {
                 Vec3::new(0.40, 0.20, 0.25),
                 Vec3::new(0.014, 0.013, 0.040),
             ]),
+            neon: [left, right],
+            thrown,
         };
         let (_, wet) = passengers::ball(ride);
         (self.water).show(scene, (ride, time), &drawn, &self.rings, &lit, wet);
         self.rope.draw(scene, body, &self.rings, time);
+        (self.lights).show(scene, &now, body, &drawn, &self.rings);
         let sight = stop::Stop::sight(ride)
             .map(|at| body.inverse().transform_point3(at))
             .or_else(|| whale::Whale::eye(ride).filter(|eye| eye.length() < 60.0));
@@ -231,7 +239,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     rails::clear(&mut scene);
     let sky = sky::Sky::new(&mut scene);
     let stuff = Stuff::new(ctx, &mut scene);
-    let stop = stop::Stop::new(&mut scene, ctx, &stuff, &clock)?;
+    let stop = stop::Stop::new(&mut scene, ctx, &clock)?;
     rails::lay(&mut scene, ctx)?;
     let whale = whale::Whale::new(&mut scene, ctx)?;
 
@@ -258,6 +266,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let rope = rings::Rope::new(&mut scene, body, cloth, brass);
     let passengers = passengers::Passengers::new(&mut scene, &stuff, body);
     let landing = landing::Landing::new(&mut scene, ctx)?;
+    let (_, onward) = line::car(clock.progress(70.0));
+    let lights = lights::Lights::new(&mut scene, body, onward);
 
     let mut post = hill::outdoor_look(1.06, 1.0);
     post.ssao.enabled = true;
@@ -293,6 +303,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         stop,
         whale,
         train,
+        lights,
         water,
         rope,
         passengers,

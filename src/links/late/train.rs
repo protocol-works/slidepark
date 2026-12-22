@@ -13,7 +13,7 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::line::along;
-use crate::links::meshkit::{Batch, tint};
+use crate::links::meshkit::{Batch, smooth, tint};
 use crate::links::tram::car::{BULKHEAD, FLOOR, HALF_WIDTH, HEAD, RISE, SILL, SPRING};
 
 /// How many more lengths of the saloon there are, and how long each is.
@@ -187,6 +187,30 @@ impl Drawn {
             front: (joint - turned * Vec3::new(0.0, 0.0, -BULKHEAD), turned),
             count,
         }
+    }
+
+    /// The middle of the train `ahead` metres before the passenger (or behind), how it is turned
+    /// there, and how much of a train there is so far out.
+    pub(super) fn along(&self, ahead: f32) -> (Vec3, Quat, f32) {
+        let mut past = ahead - BULKHEAD;
+        for berth in &self.berths {
+            let long = LENGTH * berth.out;
+            if past > 0.0 && past <= long {
+                let own = berth.turn * Vec3::NEG_Z * (past - long * 0.5);
+                return (berth.at + own, berth.turn, 1.0);
+            }
+            if past > 0.0 {
+                past -= long;
+            }
+        }
+        let (at, turn) = self.front;
+        if past <= 0.0 {
+            // In the passenger's own length, up to its rear end.
+            let there = smooth(-BULKHEAD, -BULKHEAD + 0.8, ahead);
+            return (Vec3::NEG_Z * ahead, Quat::IDENTITY, there);
+        }
+        let own = turn * Vec3::NEG_Z * (BULKHEAD + past);
+        (at + own, turn, smooth(0.6, 0.0, past))
     }
 }
 
@@ -547,6 +571,13 @@ mod tests {
             }
             let (at, turn) = drawn.front;
             assert!((at + turn * (Vec3::NEG_Z * BULKHEAD)).distance(joint) < 1e-3);
+            // Whatever goes through all of it goes without a jump.
+            let mut last = drawn.along(-3.0).0;
+            for step in 1..700 {
+                let next = drawn.along(-3.0 + 0.1 * step as f32).0;
+                assert!(next.distance(last) < 0.2, "{ride} {step}");
+                last = next;
+            }
         }
         assert!(Drawn::at(60.0, 9.0).front.0.length() < 1e-3);
         assert!(Drawn::at(90.0, 9.0).front.0.length() < 1e-3);

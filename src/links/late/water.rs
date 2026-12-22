@@ -42,7 +42,7 @@ fn rings(z: f32) -> vec3<f32> {
 /// The water, a sheet of it in every length of the train. It shows what is over it: that is worked
 /// out, not drawn a second time. Uniform 5 = the
 /// dusk outside the windows; 6 = the other light; 7 =
-/// where the ball last touched it, and seconds since.
+/// where the ball last touched it, and seconds since; 8 and 9 = the neon outside, left and right.
 const WATER_WGSL: &str = r#"
 fn ripple(p: vec2<f32>, t: f32) -> f32 {
     let a = noise2(p * 2.1 + vec2<f32>(t * 0.21, -t * 0.13));
@@ -63,7 +63,10 @@ fn room(p: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
         let post = smoothstep(0.045, 0.075, abs(fract((q.z + 3.9) / 1.3 + 0.5) - 0.5) * 1.3);
         let pane = smoothstep(SILL, SILL + 0.05, q.y) * smoothstep(HEAD, HEAD - 0.05, q.y) * post;
         let wood = vec3<f32>(0.26, 0.13, 0.06) * (lamp * (0.25 + 0.6 * exp(-off * off)) + dark);
-        return mix(wood, model.custom[5].rgb, pane) * fade;
+        // Tubes of the tunnel go by outside, one after the other.
+        let tube = pow(0.5 + 0.5 * sin(q.z * 1.6 + q.y * 1.1 * sign(d.x) - model.custom[0].x * 0.7), 14.0);
+        let neon = select(model.custom[8].rgb, model.custom[9].rgb, d.x > 0.0) * (0.10 + 1.6 * tube);
+        return mix(wood, model.custom[5].rgb + neon, pane) * fade;
     }
     let near = off * off + q.x * q.x;
     let board = vec3<f32>(0.62, 0.52, 0.36) * (lamp * (0.18 + 1.1 * exp(-near * 1.6)) + dark);
@@ -235,6 +238,9 @@ pub(super) struct Lit {
     pub air: [f32; 3],
     /// What is outside the windows.
     pub outside: [f32; 3],
+    /// The light of the neon outside, by the left windows and by the right, and all over.
+    pub neon: [Vec3; 2],
+    pub thrown: Vec3,
 }
 
 impl Water {
@@ -298,23 +304,33 @@ impl Water {
     ) {
         let water = Self::stands(ride);
         let [r, g, b] = lamplight();
-        let mut tell = |node: NodeId, ahead: f32, rest: [[f32; 4]; 3]| {
+        let mut tell = |node: NodeId, ahead: f32, rest: [[f32; 4]; 5]| {
             if let Some(shader) = scene.shader_mut(node) {
                 shader.uniforms[0] = [time, water, ahead, 0.0];
                 shader.uniforms[1] = [r, g, b, lit.lamps * 0.34];
                 shader.uniforms[2..5].copy_from_slice(&rings.uniforms());
-                shader.uniforms[5..8].copy_from_slice(&rest);
+                shader.uniforms[5..10].copy_from_slice(&rest);
             }
         };
-        let [ar, ag, ab] = lit.air;
-        let air = [ar, ag, ab, 0.0];
+        let air = (Vec3::from(lit.air) + lit.thrown * 0.16)
+            .extend(0.0)
+            .to_array();
+        let [left, right] = lit.neon.map(|light| light.extend(0.0).to_array());
         let [or, og, ob] = lit.outside;
         let drop = [ball.0.x, ball.0.y, ball.1, 0.0];
         for (k, node) in self.sheets.iter().enumerate() {
-            tell(*node, k as f32 * LENGTH, [[or, og, ob, 1.0], air, drop]);
+            tell(
+                *node,
+                k as f32 * LENGTH,
+                [[or, og, ob, 1.0], air, drop, left, right],
+            );
         }
         let grown = along(&KELP, ride);
-        tell(self.kelp, 0.0, [[grown, 0.0, 0.0, 0.0], air, [0.0; 4]]);
+        tell(
+            self.kelp,
+            0.0,
+            [[grown, 0.0, 0.0, 0.0], air, [0.0; 4], left, right],
+        );
 
         for (k, sheet) in self.sheets.iter().enumerate() {
             let place = match k.checked_sub(1).and_then(|k| drawn.berths.get(k)) {

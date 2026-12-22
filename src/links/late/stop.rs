@@ -9,11 +9,11 @@ use std::f32::consts::{PI, TAU};
 use relic::prelude::*;
 
 use super::line::{self, Clock};
-use crate::interact::things::Stuff;
 use crate::links::hill::{self, GOLDEN, OBSERVATORY};
 use crate::links::meshkit::{Batch, add_batch, smooth};
 use crate::zone::{BuildCtx, BuildResult};
-use crate::zones::guests::{Bearing, Crowd, Detail, Dress, Hat, Manner, Style};
+use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
+use crate::zones::guests::{Act, Bearing};
 
 /// The foot of the dome over the observatory's terrace, and its radius (`hill/observatory.rs`).
 const FOOT: f32 = 9.52;
@@ -30,6 +30,18 @@ const LAGS: f32 = 1.3;
 const ASIDE: f32 = 3.45;
 const HALF: Vec2 = Vec2::new(1.3, 4.2);
 
+/// What the two who wait came in.
+const WAIT: [Outfit; 2] = [
+    Outfit::new(
+        Top::Blouson {
+            cloth: 0xf0a03c,
+            trim: 0x3f8fc0,
+        },
+        Bottom::Trousers(0x86a3bf),
+    ),
+    Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing),
+];
+
 /// The stop.
 pub(super) struct Stop {
     /// The copper and the iron of the dome.
@@ -39,8 +51,8 @@ pub(super) struct Stop {
     barrel: NodeId,
     /// Which way the slit looks on the hill.
     rest: f32,
-    waiting: Crowd,
-    manners: [Manner; 2],
+    waiting: Holiday,
+    guests: [Casual; 2],
     then: f32,
 }
 
@@ -63,7 +75,6 @@ impl Stop {
     pub(super) fn new(
         scene: &mut Scene,
         ctx: &mut BuildCtx<'_>,
-        stuff: &Stuff,
         clock: &Clock,
     ) -> BuildResult<Self> {
         let dome = (scene.meshes().iter())
@@ -138,14 +149,14 @@ impl Stop {
             }
         }
 
-        let (waiting, manners) = Self::landing(scene, ctx, stuff, clock)?;
+        let (waiting, guests) = Self::landing(scene, ctx, clock)?;
         Ok(Self {
             dome,
             slit,
             barrel,
             rest: angle(GOLDEN.sun_dir),
             waiting,
-            manners,
+            guests,
             then: 0.0,
         })
     }
@@ -154,9 +165,8 @@ impl Stop {
     fn landing(
         scene: &mut Scene,
         ctx: &mut BuildCtx<'_>,
-        stuff: &Stuff,
         clock: &Clock,
-    ) -> BuildResult<(Crowd, [Manner; 2])> {
+    ) -> BuildResult<(Holiday, [Casual; 2])> {
         let (at, way) = line::car(clock.progress(PASSES));
         let turn = Quat::from_rotation_arc(Vec3::NEG_Z, way);
         let deck = at + way.cross(Vec3::Y) * ASIDE + Vec3::Y * 0.12;
@@ -259,31 +269,11 @@ impl Stop {
 
         let heading = line::heading(turn);
         let stand = |x: f32, z: f32, turned: f32| {
-            Manner::new(place(x, 0.0, z), heading + turned, Bearing::Standing)
+            Casual::new(place(x, 0.0, z), heading + turned, Bearing::Standing)
         };
-        let manners = [stand(-0.35, -2.4, PI * 0.5), stand(-0.1, 0.6, PI * 0.5)];
-        let cast = [
-            (
-                Dress {
-                    hat: Hat::Boater,
-                    coat: 0xb98a4a,
-                    felt: 0xe0cd9c,
-                },
-                Style::Coat,
-                manners[0],
-            ),
-            (
-                Dress {
-                    hat: Hat::Cloche,
-                    coat: 0x5a7f95,
-                    felt: 0x7a3a44,
-                },
-                Style::Gown,
-                manners[1],
-            ),
-        ];
-        let waiting = Crowd::styled(scene, stuff, &cast, Detail::Plain);
-        Ok((waiting, manners))
+        let guests = [stand(-0.35, -2.4, PI * 0.5), stand(-0.1, 0.6, PI * 0.5)];
+        let waiting = Holiday::new(scene, &WAIT);
+        Ok((waiting, guests))
     }
 
     /// Where the slit looks after `ride` seconds, as an angle in plan.
@@ -334,15 +324,18 @@ impl Stop {
             transform.rotation = Quat::from_rotation_z(up);
         }
         let tram = car(clock, ride) + Vec3::Y * 1.6;
-        for (k, manner) in self.manners.iter_mut().enumerate() {
-            manner.watch(Some(tram));
-            if ride > PASSES - 2.2 + k as f32 * 0.5 && ride < PASSES + 0.5 {
-                manner.tip();
-            }
-            manner.step(dt);
+        for (k, guest) in self.guests.iter_mut().enumerate() {
+            guest.watch(Some(tram));
+            let from = PASSES - 2.4 + k as f32 * 0.6;
+            guest.act(if (from..PASSES + 1.6).contains(&ride) {
+                Act::Wave
+            } else {
+                Act::Hang
+            });
+            guest.step(dt, 0.0);
         }
-        let manners = &self.manners;
-        self.waiting.draw(scene, |who| manners.get(who).copied());
+        let guests = &self.guests;
+        self.waiting.draw(scene, |who| guests.get(who).copied());
     }
 
     /// What there is to look at here from within the car after `ride` seconds, in the world.

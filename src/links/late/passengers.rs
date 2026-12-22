@@ -14,28 +14,57 @@ use crate::interact::spec::Pose3;
 use crate::interact::things::{Stuff, beach_ball};
 use crate::links::meshkit::smooth;
 use crate::links::tram::car::FLOOR;
-use crate::zones::guests::{Act, Bearing, Crowd, Detail, Dress, Hat, Manner, Style};
-
-/// What somebody came in.
-type Worn = (Dress, Style);
+use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
+use crate::zones::guests::{Act, Bearing};
 
 /// The clothes of everybody aboard, by their place in [`SEATS`]; the last two are the conductor and
-/// whoever sits in the passenger's own seat further on.
+/// whoever sits in the passenger's own seat further on. They are those who queue at the depot, on the
+/// side of the aisle they went to.
 ///
 /// This is the one place to change them: whoever has other clothes for them changes this.
-fn worn() -> [Worn; SEATS.len() + 2] {
-    let of = |hat, coat, felt, style| (Dress { hat, coat, felt }, style);
+const fn worn() -> [(Outfit, f32); SEATS.len() + 2] {
+    const DENIM: Bottom = Bottom::Trousers(0x55749a);
+    const WHITE: u32 = 0xf2eee4;
+    const fn blouson(cloth: u32, trim: u32, bottom: Bottom) -> Outfit {
+        Outfit::new(Top::Blouson { cloth, trim }, bottom)
+    }
+    const fn shirt(cloth: u32, trim: Option<u32>, bottom: Bottom) -> Outfit {
+        Outfit::new(Top::Shirt { cloth, trim }, bottom)
+    }
     [
-        of(Hat::Boater, 0xb5563f, 0xd9c38f, Style::Coat),
-        of(Hat::Cloche, 0x3f7f86, 0xc9654c, Style::Gown),
-        of(Hat::Trilby, 0x8a7a4a, 0x4d4332, Style::Long),
-        of(Hat::Bowler, 0x4b5a7d, 0x2d2a2c, Style::Short),
-        of(Hat::Boater, 0xc78a3c, 0xe0cd9c, Style::Coat),
-        of(Hat::Cloche, 0x9a4f6e, 0x6b3550, Style::Gown),
-        of(Hat::Trilby, 0x5d7a55, 0x54503c, Style::Coat),
-        of(Hat::Bowler, 0x7a4a38, 0x332a28, Style::Long),
-        of(Hat::Bowler, 0x26304a, 0x1d2233, Style::Coat),
-        of(Hat::Trilby, 0xa9553a, 0x5a4636, Style::Coat),
+        (
+            shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)),
+            1.03,
+        ),
+        (blouson(0x2aa4ac, 0xd24a92, Bottom::Trousers(0x2aa4ac)), 1.0),
+        (blouson(0xeab0bc, 0x8fd0bd, DENIM), 1.0),
+        (
+            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
+            0.98,
+        ),
+        (blouson(0xb79ad8, 0xf0d060, DENIM), 1.01),
+        (
+            blouson(0xf0ece2, 0xe0683c, Bottom::Trousers(0x86a3bf)),
+            0.98,
+        ),
+        (
+            shirt(0x9ad0a0, Some(0x3c7a6a), Bottom::Trousers(0x6c7c8c)).bands(WHITE),
+            1.04,
+        ),
+        (
+            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4)).socks(),
+            0.72,
+        ),
+        (
+            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
+            1.02,
+        ),
+        (
+            shirt(0xf0dc86, None, Bottom::Trousers(0x86a3bf))
+                .bands(0xf0a83c)
+                .ring(0xf2c62e),
+            0.97,
+        ),
     ]
 }
 
@@ -52,7 +81,11 @@ const SEATS: [(f32, f32); 8] = [
     (1.0, 1.55),
 ];
 /// How far from the middle of the car they have their backs.
-const SIDE: f32 = 0.83;
+const SIDE: f32 = 0.80;
+/// How much higher than the floor their feet are, so that they sit on the bench and not in it.
+const OVER: f32 = 0.05;
+/// Where the conductor stands: at the front.
+const STAFF: Vec3 = Vec3::new(-0.30, FLOOR, -4.62);
 
 /// How many of them there are in a length ahead: all but those one cannot see for the arches, and
 /// the one in your seat.
@@ -86,8 +119,7 @@ pub(super) fn ball(ride: f32) -> (Option<Vec3>, (Vec2, f32)) {
     let low = FLOOR + Water::stands(ride).max(0.0) + ROUND - SINKS;
     let place = |at: Vec3| if at.y <= 0.0 { at.with_y(low) } else { at };
     let wet = (BALL.iter())
-        .filter(|(at, place)| *at <= ride && place.y <= 0.0)
-        .next_back()
+        .rfind(|(at, place)| *at <= ride && place.y <= 0.0)
         .map_or((Vec2::ZERO, 99.0), |(at, place)| {
             (Vec2::new(place.x, place.z), ride - at)
         });
@@ -106,59 +138,55 @@ pub(super) fn ball(ride: f32) -> (Option<Vec3>, (Vec2, f32)) {
     (flies, wet)
 }
 
-/// Everybody aboard.
+/// How many of them are there from one length to the next.
+const SEEN: [usize; 4] = [AHEAD, 5, 4, 3];
+
+/// Everybody aboard, and everybody in the lengths ahead: they are one crowd.
 pub(super) struct Passengers {
-    here: Crowd,
-    ahead: Crowd,
+    crowd: Holiday,
     /// Those in the seats and the conductor, and those in each length ahead.
-    manners: [Manner; SEATS.len() + 1],
-    others: [[Manner; AHEAD]; LENGTHS],
+    here: [Casual; HERE],
+    others: [[Casual; AHEAD]; LENGTHS],
     ball: Vec<NodeId>,
+    /// The clothes that throw a shadow, and whether they do now.
+    throws: Vec<NodeId>,
+    shade: bool,
     then: f32,
 }
+
+/// Those in the seats and the conductor.
+const HERE: usize = SEATS.len() + 1;
 
 /// Somebody in seat `k`, in the coordinates of the length they are in.
 fn seated(k: usize) -> (Vec3, f32) {
     let (side, z) = SEATS.get(k).copied().unwrap_or((1.0, 0.0));
     let yaw = side * std::f32::consts::FRAC_PI_2;
-    (Vec3::new(side * SIDE, FLOOR, z), yaw)
+    (Vec3::new(side * SIDE, FLOOR + OVER, z), yaw)
 }
 
 impl Passengers {
     /// Lets them aboard the car whose body is `body`.
     pub(super) fn new(scene: &mut Scene, stuff: &Stuff, body: NodeId) -> Self {
-        let worn = worn();
-        let manner = |k: usize| {
+        const WORN: [(Outfit, f32); SEATS.len() + 2] = worn();
+        let sits = |k: usize| {
             let (feet, yaw) = seated(k);
-            Manner::new(feet, yaw, Bearing::Seated)
+            // The one in the passenger's own seat comes after the conductor.
+            let (_, size) = WORN[if k < SEATS.len() { k } else { k + 1 }];
+            Casual::new(feet, yaw, Bearing::Seated).sized(size)
         };
-        let conductor = Manner::new(
-            Vec3::new(-0.30, FLOOR, -4.62),
-            std::f32::consts::PI,
-            Bearing::Standing,
-        );
-        let manners: [Manner; SEATS.len() + 1] = std::array::from_fn(|k| {
+        let here = std::array::from_fn(|k| {
             if k < SEATS.len() {
-                manner(k)
+                sits(k)
             } else {
-                conductor
+                Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing).sized(WORN[k].1)
             }
         });
-        let cast: Vec<_> = (worn.iter().zip(&manners))
-            .map(|((dress, style), manner)| (*dress, *style, *manner))
+        let others = [std::array::from_fn(sits); LENGTHS];
+        let cast: Vec<Outfit> = (0..HERE)
+            .chain((0..LENGTHS).flat_map(|_| (0..SEATS.len()).chain([HERE])))
+            .map(|k| WORN[k].0)
             .collect();
-        let here = Crowd::styled(scene, stuff, &cast, Detail::Middle);
-        let row: [Manner; AHEAD] = std::array::from_fn(manner);
-        let others = [row; LENGTHS];
-        let cast: Vec<_> = (0..LENGTHS)
-            .flat_map(|_| 0..AHEAD)
-            .map(|k| {
-                let (dress, style) = worn[if k < SEATS.len() { k } else { k + 1 }];
-                (dress, style, row[k])
-            })
-            .collect();
-        let ahead = Crowd::styled(scene, stuff, &cast, Detail::Plain);
-        ahead.shade(scene, false);
+        let crowd = Holiday::new(scene, &cast);
         let ball = beach_ball(
             scene,
             stuff,
@@ -166,18 +194,20 @@ impl Passengers {
             Pose3::new(Vec3::ZERO, Quat::IDENTITY),
         )
         .parts;
-        let nodes: Vec<NodeId> = (here.nodes().chain(ahead.nodes()))
-            .chain(ball.iter().copied())
+        let throws = (crowd.nodes())
+            .filter(|node| (scene.instanced_mesh_mut(*node)).is_some_and(|mesh| mesh.cast_shadow))
             .collect();
+        let nodes: Vec<NodeId> = crowd.nodes().chain(ball.iter().copied()).collect();
         for node in nodes {
             scene.graph_mut().set_parent(node, Some(body));
         }
         Self {
+            crowd,
             here,
-            ahead,
-            manners,
             others,
             ball,
+            throws,
+            shade: true,
             then: 0.0,
         }
     }
@@ -201,16 +231,31 @@ impl Passengers {
             left -= dt;
             self.step(dt, ride, drawn, rings, sight, ball);
         }
-        let manners = &self.manners;
-        self.here.draw(scene, |who| manners.get(who).copied());
-        let others = &self.others;
-        self.ahead.draw(scene, |who| {
+        // At night there is nothing left that throws a shadow of them.
+        let shade = ride < 63.5;
+        if shade != self.shade {
+            self.shade = shade;
+            for node in self.crowd.nodes() {
+                if let Some(mesh) = scene.instanced_mesh_mut(node) {
+                    mesh.cast_shadow = shade && self.throws.contains(&node);
+                }
+            }
+        }
+        let (here, others) = (&self.here, &self.others);
+        self.crowd.draw(scene, |who| {
+            let Some(who) = who.checked_sub(HERE) else {
+                return here.get(who).copied();
+            };
             let (length, seat) = (who / AHEAD, who % AHEAD);
+            // Far off one sees the first few and no more.
+            if seat >= SEEN[length.min(SEEN.len() - 1)] {
+                return None;
+            }
             let berth = drawn.berths.get(length)?;
             // They come up out of their seats like the seats themselves.
             let grown = smooth(0.45, 1.0, berth.out);
-            let manner = others.get(length)?.get(seat)?;
-            (grown > 0.0).then(|| manner.sized(grown.max(0.1)))
+            let guest = others.get(length)?.get(seat)?;
+            (grown > 0.0).then(|| guest.sized(guest.manner.size() * grown.max(0.1)))
         });
         for node in &self.ball {
             if let Some(transform) = scene.transform_mut(*node) {
@@ -236,17 +281,17 @@ impl Passengers {
         let lifts =
             |ahead: f32| (rings.passed(ahead)).is_some_and(|since| (-0.2..1.5).contains(&since));
         let down_the_train = Vec3::new(0.0, 1.7, -40.0);
-        for (k, manner) in self.manners.iter_mut().enumerate() {
+        for (k, guest) in self.here.iter_mut().enumerate() {
+            let manner = &mut guest.manner;
             let feet = manner.feet();
             let conducts = k == SEATS.len();
             if conducts {
                 // The conductor turns to the stop, waves it on, and turns back.
                 let (at, turn) = drawn.front;
-                let home = Vec3::new(-0.30, FLOOR, -4.62);
                 let aside = along(&[(24.6, 0.0), (26.8, 1.0), (32.6, 1.0), (35.0, 0.0)], ride);
                 let about = std::f32::consts::PI * (1.0 + 0.62 * aside);
                 let heading = heading(turn);
-                manner.stand_at(at + turn * home, about + heading);
+                manner.stand_at(at + turn * STAFF, about + heading);
             }
             let near = ball.filter(|ball| ball.distance(feet + Vec3::Y) < 1.5);
             let watched = match (near, sight) {
@@ -269,13 +314,14 @@ impl Passengers {
             } else {
                 Act::Rest
             });
-            manner.step(dt);
+            guest.step(dt, 0.0);
         }
         for (length, (row, berth)) in self.others.iter_mut().zip(&drawn.berths).enumerate() {
             if berth.out <= 0.0 {
                 continue;
             }
-            for (k, manner) in row.iter_mut().enumerate() {
+            for (k, guest) in row.iter_mut().enumerate() {
+                let manner = &mut guest.manner;
                 let (feet, yaw) = seated(k);
                 let heading = heading(berth.turn);
                 let at = berth.at + berth.turn * Vec3::new(feet.x, feet.y, feet.z * berth.out);
@@ -290,7 +336,7 @@ impl Passengers {
                 } else {
                     Act::Rest
                 });
-                manner.step(dt);
+                guest.step(dt, 0.0);
             }
         }
     }

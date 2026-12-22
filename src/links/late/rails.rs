@@ -111,7 +111,7 @@ pub(super) fn clear(scene: &mut Scene) {
             .filter(|matrix| {
                 let at = matrix.w_axis.truncate();
                 let aside = |p: Vec3| (p - at).with_y(0.0).length();
-                let blocks = (points.iter()).any(|(p, _)| {
+                let blocks = (points.iter()).any(|(p, s)| {
                     let size = matrix.y_axis.truncate().length();
                     aside(*p) < if *s > 300.0 { 13.0 } else { 3.4 }
                         && p.y - at.y < 16.0 * size.max(0.7)

@@ -15,15 +15,17 @@ const PACE: f32 = 2.7;
 /// Seconds between two rings, at least.
 const APART: f32 = 2.4;
 /// How far a ring gets before it has faded.
-const FAR: f32 = 26.0;
+const FAR: f32 = 19.0;
+/// The colours of one ring after the other, on [`wheel`].
+const HUES: [f32; 3] = [0.333, 0.667, 0.0];
 /// Seconds it takes to come up.
 const COMES: f32 = 0.9;
 
 /// The rings on their way.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Rings {
-    /// When each of the last three set out, in seconds of the ride, and its colour on the wheel.
-    out: [Option<(f32, f32)>; 3],
+    /// When each of the last three set out, in seconds of the ride, and which of [`HUES`] it has.
+    out: [Option<(f32, usize)>; 3],
     /// How many pulls have been seen, and how many still wait.
     seen: u32,
     waiting: u32,
@@ -45,7 +47,7 @@ impl Rings {
         if self.waiting > 0 && ride - last >= APART {
             self.waiting -= 1;
             self.out.rotate_right(1);
-            self.out[0] = Some((ride, 0.30 + 0.37 * (self.seen - self.waiting) as f32));
+            self.out[0] = Some((ride, (self.seen - self.waiting) as usize % HUES.len()));
         }
     }
 
@@ -57,13 +59,26 @@ impl Rings {
     /// Each of them for the shaders: its light, and how many metres ahead and behind it is.
     pub(super) fn uniforms(&self) -> [[f32; 4]; 3] {
         self.out.map(|ring| match ring {
-            Some((at, hue)) => {
-                let far = self.far(at);
-                let much = smooth(0.0, COMES, self.now - at) * (1.0 - smooth(FAR * 0.6, FAR, far));
-                (wheel(hue) * much).extend(far).to_array()
+            Some((at, which)) => {
+                let (far, much) = self.goes(at);
+                (wheel(HUES[which]) * much).extend(far).to_array()
             }
             None => [0.0; 4],
         })
+    }
+
+    /// How far a ring that set out at `at` is, and how much there is of it.
+    fn goes(&self, at: f32) -> (f32, f32) {
+        let far = self.far(at);
+        let much = smooth(0.0, COMES, self.now - at) * (1.0 - smooth(FAR * 0.6, FAR, far));
+        (far, much)
+    }
+
+    /// The same for the ring of colour `which` that is on its way, if there is one.
+    pub(super) fn hoop(&self, which: usize) -> (f32, f32) {
+        (self.out.iter().flatten())
+            .find(|(_, own)| *own == which)
+            .map_or((0.0, 0.0), |(at, _)| self.goes(*at))
     }
 
     /// Seconds since the ring that came last to a place `ahead` metres before the passenger (or behind)
@@ -177,7 +192,7 @@ impl Rope {
 }
 
 /// The light of a ring: its colour on a wheel of six, linear.
-fn wheel(hue: f32) -> Vec3 {
+pub(super) fn wheel(hue: f32) -> Vec3 {
     const COLOURS: [[f32; 3]; 6] = [
         [0.62, 0.16, 0.85],
         [1.0, 0.13, 0.26],
