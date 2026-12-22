@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where slides lead to three rooms and back and at last to a last door, where the game starts over with
   the ball in the sky. `--late 0..3` starts there. The goggles say themselves what they show, and in the
   depot that is 1936, then 1988, then today.
+- Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
+  tunnels and spirals that turn slowly.
 - A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its
   words stand at the foot of the picture. N steps through voice and subtitles, subtitles only and off, and so
   does the pause panel. The voice is synthetic, made
