@@ -295,11 +295,15 @@ fn slopes(shell: &mut Shell, deep: f32, mid: f32) {
                 LEVEL,
             );
         for side in [-1.0, 1.0] {
-            shell.beams.rod(
+            let (a, b) = (
                 Vec3::new(side * 0.06, y + 0.2, z),
                 Vec3::new(side * 0.95, roof(0.95) - 0.12, z),
-                0.05,
-                4,
+            );
+            shell.beams.block(
+                Vec3::new(a.distance(b), 0.085, 0.07),
+                0.006,
+                (a + b) * 0.5,
+                Quat::from_rotation_arc(Vec3::X, (b - a).normalize()),
             );
         }
     }

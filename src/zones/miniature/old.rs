@@ -116,7 +116,7 @@ fn sheet() -> MeshData {
 fn corner(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
     let mut pile = Pile::new();
     buildings::depot(&mut pile);
-    park::lay(&mut pile, track);
+    track.build(&mut pile);
     let mut meshes = pile.finish();
     let (tip, trees) = (
         Mat4::from_rotation_translation(

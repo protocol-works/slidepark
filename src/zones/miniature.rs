@@ -56,7 +56,7 @@ struct Light {
 const LIGHTS: [Light; 3] = [
     Light {
         film: 9.0,
-        today: 6.5,
+        today: 5.0,
     },
     Light {
         film: 2400.0,
@@ -64,12 +64,12 @@ const LIGHTS: [Light; 3] = [
     },
     Light {
         film: 2000.0,
-        today: 260.0,
+        today: 1100.0,
     },
 ];
 
 /// The bulb on the empty stage.
-const GHOST_LIGHT: f32 = 26.0;
+const GHOST_LIGHT: f32 = 70.0;
 
 /// Builds it.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
@@ -169,13 +169,18 @@ fn furnish(
     stage: &Shared<Stage>,
 ) -> (Gameplay, Cast) {
     cast::glaze(scene, paints);
-    let (cast, items) = Cast::new(scene, paints, lofts, &stage.borrow());
+    let (mut cast, items) = Cast::new(scene, paints, lofts, &stage.borrow());
     let show = |on: Trigger| move |node: &NodeId| Effect::new(on, 0.0, EffectKind::Show(*node));
     let mut effects: Vec<Effect> = (cast.film.iter().map(show(Trigger::Film)))
         .chain(cast.today.iter().map(show(Trigger::Unfilmed)))
         .collect();
     let lean = Quat::from_rotation_x(fittings::LEAN);
-    effects.extend(cast::renew(scene, paints));
+    for effect in cast::renew(scene, paints) {
+        if let (Trigger::Unfilmed, EffectKind::Show(node)) = (effect.trigger, effect.kind) {
+            cast.today.push(node);
+        }
+        effects.push(effect);
+    }
     effects.push(Effect::new(
         Trigger::Used(state::TOY_WHEEL),
         0.0,

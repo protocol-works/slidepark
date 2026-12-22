@@ -277,7 +277,8 @@ impl Track {
         ((front + rear) * 0.5, turn)
     }
 
-    fn build(&self, pile: &mut Pile) {
+    /// Lays its sleepers and rails, on a trestle where it is off the ground.
+    pub fn build(&self, pile: &mut Pile) {
         const GAUGE: f32 = 0.021;
         let steps = 58;
         for i in 0..=steps {
@@ -354,12 +355,6 @@ fn fence(pile: &mut Pile) {
     }
 }
 
-/// The track and the fence alone.
-pub fn lay(pile: &mut Pile, track: &Track) {
-    track.build(pile);
-    fence(pile);
-}
-
 /// Everything that stands on the table for good.
 pub fn build(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
     let mut pile = Pile::new();
@@ -368,7 +363,8 @@ pub fn build(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
     buildings::cinema(&mut pile);
     buildings::depot(&mut pile);
     tubes(&mut pile);
-    lay(&mut pile, track);
+    track.build(&mut pile);
+    fence(&mut pile);
     pile.finish()
 }
 

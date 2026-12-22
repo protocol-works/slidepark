@@ -120,12 +120,30 @@ impl Small {
 
     /// A box with a bevel of `radius`, or none if it is thin.
     pub fn block(&mut self, size: Vec3, radius: f32, at: Vec3, rotation: Quat) -> &mut Self {
-        if size.min_element() < 0.0095 {
-            self.0.cuboid(size, at, rotation);
+        let mut mesh = if size.min_element() < 0.0095 {
+            uv::box_m(size)
         } else {
-            let mesh = uv::rounded_box_m(size, radius, 1);
-            (self.0).add(&mesh, Mat4::from_rotation_translation(rotation, at));
+            uv::rounded_box_m(size, radius, 1)
+        };
+        // The grain runs along the longest side.
+        let long = [Vec3::X, Vec3::Y, Vec3::Z]
+            .into_iter()
+            .max_by(|a, b| a.dot(size).total_cmp(&b.dot(size)))
+            .unwrap_or(Vec3::X);
+        let shift = (at.x * 3.7 + at.y * 5.3 + at.z * 2.9).fract();
+        for v in &mut mesh.vertices {
+            let (p, n) = (Vec3::from(v.pos), Vec3::from(v.normal).abs());
+            let face = if n.x > n.y.max(n.z) {
+                Vec3::X
+            } else if n.y > n.z {
+                Vec3::Y
+            } else {
+                Vec3::Z
+            };
+            let across = (Vec3::ONE - long - face).max(Vec3::ZERO);
+            v.uv = [p.dot(long) + shift, p.dot(across) + shift + n.y * 0.31];
         }
+        (self.0).add(&mesh, Mat4::from_rotation_translation(rotation, at));
         self
     }
 

@@ -3,8 +3,8 @@
 use relic::prelude::*;
 
 use super::buildings::reel_at;
-use super::fittings::CORD;
-use super::loose::{CAN, JUG, WHEEL, homes};
+use super::fittings::{CORD, HOOK_AT};
+use super::loose::{CAN, GLOBE, JUG, WHEEL, homes};
 use super::scale::inside;
 use super::sides::SKYLIGHT;
 use super::state::{MOUTH, POURS_AT, WHEEL_AT};
@@ -53,6 +53,10 @@ pub fn solve() -> Vec<Step> {
         Step::Drop,
         Step::Wait(1.9),
         Step::LookAt(set),
+        Step::WalkTo(LEFT + Vec3::new(-0.2, 0.0, 0.5)),
+        Step::WalkTo(Vec3::new(-0.35, 0.0, 1.6)),
+        Step::LookAt(Vec3::new(-0.6, 1.3, -4.0)),
+        Step::Wait(0.5),
         Step::Shot("ball-outside"),
         Step::WalkTo(at_wheel + Vec3::Z * 0.35),
         Step::WalkTo(at_wheel),
@@ -120,12 +124,21 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(Vec3::new(-8.0, 1.5, -24.0)),
         Step::Wait(1.4),
         Step::Shot("bloom"),
+        Step::LookAt(Vec3::new(-3.2, 2.5, -4.0)),
+        Step::Wait(3.0),
+        Step::Shot("curtain-clouds"),
         Step::WalkTo(ROUND[1]),
         Step::WalkTo(ROUND[0]),
         Step::WalkTo(Vec3::new(-1.5, 0.0, 2.3)),
         Step::LookAt(Vec3::new(1.2, 0.9, -0.9)),
         Step::Wait(0.6),
         Step::Shot("all-in-colour"),
+        Step::WalkTo(Vec3::new(1.2, 0.0, 2.1)),
+        Step::WalkTo(Vec3::new(2.6, 0.0, 1.0)),
+        Step::LookAt(Vec3::new(1.9, 0.4, -0.7)),
+        Step::Wait(0.4),
+        Step::Shot("hill-of-boards"),
+        Step::WalkTo(Vec3::new(1.2, 0.0, 2.1)),
     ]);
     steps.extend(play());
     steps.extend([
@@ -138,24 +151,82 @@ pub fn solve() -> Vec<Step> {
 /// The side scenes.
 fn play() -> Vec<Step> {
     let homes = homes();
-    let roof = inside(SKYLIGHT);
-    vec![
-        Step::WalkTo(Vec3::new(1.0, 0.0, 2.1)),
-        Step::WalkTo(Vec3::new(0.95, 0.0, 1.55)),
-        Step::LookAt(roof),
+    let pours = Vec3::new(-0.45, 0.0, 1.35);
+    let hook = HOOK_AT + Vec3::new(-0.1, -0.3, 0.05);
+    let bench = Vec3::new(2.35, 0.0, 2.45);
+    let mut steps = vec![
+        // The tiny roof: tap it, and something taps on ours.
+        Step::WalkTo(Vec3::new(0.65, 0.0, 2.1)),
+        Step::WalkTo(Vec3::new(0.62, 0.0, 1.6)),
+        Step::LookAt(inside(Vec3::new(1.0, 2.2, 1.0))),
+        Step::Wait(0.3),
+        Step::Shot("tiny-loft"),
+        Step::LookAt(inside(SKYLIGHT)),
         Step::Interact,
-        Step::Wait(0.35),
+        Step::Wait(0.25),
         Step::LookAt(SKYLIGHT + Vec3::Y * 0.3),
         Step::Shot("tap"),
-        Step::Wait(1.6),
+        Step::Film {
+            name: "tap",
+            frames: 6,
+            every: 0.25,
+        },
+        Step::Wait(1.8),
+        // One cord, two lamps.
+        Step::WalkTo(pours),
         Step::LookAt(CORD),
-        Step::Wait(0.3),
-        Step::WalkTo(Vec3::new(2.5, 0.0, 1.65)),
+        Step::Interact,
+        Step::Wait(1.0),
+        Step::LookAt(Vec3::new(-0.3, 1.2, -2.0)),
+        Step::Shot("lamps-out"),
+        Step::LookAt(CORD),
+        Step::Interact,
+        Step::Wait(0.8),
+        // The jug.
+        Step::WalkTo(Vec3::new(0.4, 0.0, 2.3)),
+        Step::WalkTo(bench),
         Step::LookAt(homes[JUG].position),
         Step::Interact,
         Step::Wait(0.4),
-        Step::WalkTo(Vec3::new(1.2, 0.0, 1.3)),
-    ]
+        Step::WalkTo(Vec3::new(0.4, 0.0, 2.3)),
+        Step::WalkTo(pours),
+        Step::LookAt(hook),
+        Step::Interact,
+        Step::Wait(6.0),
+        Step::LookAt(Vec3::new(0.0, 0.95, 0.1)),
+        Step::Wait(0.4),
+        Step::Shot("flood"),
+        Step::Film {
+            name: "boats",
+            frames: 8,
+            every: 0.7,
+        },
+        Step::Wait(4.0),
+        Step::LookAt(HOOK_AT),
+        Step::Interact,
+        Step::Wait(0.6),
+        Step::WalkTo(Vec3::new(0.4, 0.0, 2.3)),
+        Step::Drop,
+        // The snow globe.
+        Step::WalkTo(bench),
+        Step::LookAt(homes[GLOBE].position),
+        Step::Interact,
+        Step::Wait(0.4),
+        Step::WalkTo(Vec3::new(0.4, 0.0, 2.3)),
+        Step::WalkTo(Vec3::new(-1.0, 0.0, 1.35)),
+    ];
+    for k in 0..8 {
+        let side = if k % 2 == 0 { 0.7 } else { -0.7 };
+        steps.push(Step::LookAt(Vec3::new(-1.2 + side, 1.3, -0.5)));
+    }
+    steps.extend([
+        Step::LookAt(Vec3::new(-1.1, 1.05, -0.9)),
+        Step::Wait(4.5),
+        Step::Shot("snow"),
+        Step::Drop,
+        Step::Wait(0.5),
+    ]);
+    steps
 }
 
 /// The way out.

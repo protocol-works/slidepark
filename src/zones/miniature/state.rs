@@ -343,7 +343,7 @@ impl Stage {
     }
 
     /// What the tram brings rides along until it is at the window, and is handed in there.
-    fn deliver(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+    fn deliver(&mut self, dt: f32, acts: &mut Acts) {
         if !self.film || self.lands >= LANDS {
             return;
         }
@@ -382,7 +382,7 @@ impl Stage {
         let ahead = Vec3::new(facts.look.x, 0.0, facts.look.z).normalize_or(Vec3::NEG_Z);
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
         let bob = (self.time * 1.3).sin() * 0.015;
-        let to = facts.eye + right * 0.62 + ahead * 0.62 - Vec3::Y * (0.12 - bob);
+        let to = facts.eye + right * 0.98 + ahead * 0.72 - Vec3::Y * (0.16 - bob);
         let face =
             Quat::from_rotation_arc(Vec3::Z, (facts.eye - to).with_y(0.0).normalize_or(Vec3::Z));
         let from = (self.follows)
@@ -407,6 +407,10 @@ impl Stage {
                 acts.cue("colour-pours-giant", outside(POURS_AT), 1.0);
             }
             self.pours += dt;
+        }
+        if hung == Some(CAN) && self.pours >= POUR {
+            // Empty, it slips off the hook, and the other one off whatever holds that.
+            acts.drives.push((CAN, Drive::Free(Vec3::new(0.25, 0.0, 0.35))));
         }
         if self.pours > 0.7 {
             if self.bloom == 0.0 {
@@ -570,7 +574,7 @@ impl Machine for Stage {
         self.settle(dt, lit);
         if self.film {
             self.haul(dt, acts);
-            self.deliver(dt, facts, acts);
+            self.deliver(dt, acts);
             self.receive(dt, facts, acts);
         }
         self.trail(dt, facts, acts);

@@ -238,6 +238,12 @@ impl Cast {
 
     /// Draws `stage`.
     pub fn draw(&mut self, scene: &mut Scene, stage: &Stage) {
+        if stage.time == 0.0 {
+            // The still cameras come before the game has said which year it is.
+            for node in &self.today {
+                scene.set_visible(*node, true);
+            }
+        }
         for board in &self.boards {
             board.draw(scene, stage);
         }
@@ -269,6 +275,9 @@ impl Cast {
                 node.rotation = Quat::from_rotation_y(yaw);
             }
         }
+        // The still cameras show the film without the game that says so.
+        let film = scene.graph().world_visible(self.boards[0].root)
+            && !scene.graph().world_visible(self.old);
         for lamp in self.lamps {
             if let Some(node) = scene.transform_mut(lamp) {
                 node.rotation = Quat::from_rotation_z(stage.shake.x)
@@ -303,12 +312,12 @@ impl Cast {
             }
         }
         if let Some(ghost) = scene.point_lights_mut().first_mut() {
-            ghost.intensity = if stage.film { 0.0 } else { super::GHOST_LIGHT };
+            ghost.intensity = if film { 0.0 } else { super::GHOST_LIGHT };
         }
         for (index, light) in scene.spot_lights_mut().iter_mut().enumerate() {
             if let Some(full) = super::LIGHTS.get(index) {
                 let own = if index < 2 { stage.lamp } else { 1.0 };
-                let year = if stage.film { full.film } else { full.today };
+                let year = if film { full.film } else { full.today };
                 light.intensity = year * own;
             }
         }

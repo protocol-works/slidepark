@@ -195,7 +195,7 @@ pub fn sponge(kind: u32) -> MeshData {
 
 /// A ragged ball of sponge.
 fn lump(r: f32, seed: u32) -> MeshData {
-    let mut mesh = relic::core::sphere_mesh(1.0, 4, 7);
+    let mut mesh = relic::core::sphere_mesh(1.0, 3, 7);
     for v in &mut mesh.vertices {
         let p = Vec3::from(v.pos);
         let cell = (p * 2.6 + Vec3::splat(9.0)).as_uvec3();
@@ -309,7 +309,7 @@ fn painted<const N: usize>(parts: [(Small, Swatch); N]) -> MeshData {
 /// stands under the can.
 pub fn meadow(track: &Track, colour: u32) -> Vec<Vec4> {
     let size = TABLE_MAX - TABLE_MIN;
-    (0..420_u32)
+    (0..720_u32)
         .filter_map(|k| {
             let h = |c: u32| hash(k * 5 + colour * 1499 + 11, c * 17 + 3);
             let at = TABLE_MIN + size * Vec2::new(h(1), h(2));
@@ -318,7 +318,7 @@ pub fn meadow(track: &Track, colour: u32) -> Vec<Vec4> {
                 return None;
             }
             let p = ground::on(at);
-            Some(p.extend(0.018 + 0.020 * h(3)))
+            Some(p.extend(0.022 + 0.026 * h(3)))
         })
         .collect()
 }

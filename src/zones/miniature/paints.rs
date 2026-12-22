@@ -62,9 +62,10 @@ impl Paints {
         let boards_old = set(scene, "miniature", "oldboards", 1.6)?;
         let plaster = (set(scene, "whale", "skim", 2.4)?)
             .with_color_hex(0xe9ece4)
-            .with_normal_scale(0.4);
+            .with_normal_scale(0.10);
         let plaster_old = set(scene, "miniature", "plaster", 2.6)?;
-        let beams = set(scene, "whale", "sawn", 1.2)?.with_normal_scale(0.4);
+        let beams = set(scene, "miniature", "beam", 1.1)?.with_normal_scale(0.5);
+        let edge = set(scene, "miniature", "boards", 0.42)?.with_normal_scale(0.6);
         let slates = set(scene, "miniature", "slates", 1.3)?;
         let sheet = set(scene, "miniature", "sheet", 0.9)?.with_normal_scale(0.25);
         let brick_far = set(scene, "depot", "brick", 2.4)?;
@@ -89,7 +90,7 @@ impl Paints {
         let ground =
             plain(0xffffff, 0.92, 0.0).with_albedo_map(picture(scene, "miniature/ground.jpg")?);
         let clouds = picture(scene, "miniature/sky.jpg")?;
-        let sky = plain(0x000000, 1.0, 0.0)
+        let sky = plain(0xffffff, 1.0, 0.0)
             .with_emissive_map(clouds)
             .with_emissive(0.85);
         let sky_cloth = plain(0xb8b2a4, 0.95, 0.0)
@@ -100,7 +101,7 @@ impl Paints {
             kinds,
             paint,
             ground,
-            edge: timber,
+            edge: edge.with_color_hex(0xb09a80),
             sponge: [
                 sponge.with_color_hex(0xf4ffe6),
                 sponge.with_color_hex(0xa8c4a8),
@@ -114,7 +115,7 @@ impl Paints {
             plaster,
             plaster_old,
             beams,
-            beams_old: beams.with_color_hex(0x8a7f72),
+            beams_old: beams.with_color_hex(0x857868),
             frame: stuff.paint(0xded8c8),
             frame_old: stuff.paint(0x9c9686),
             slates,
