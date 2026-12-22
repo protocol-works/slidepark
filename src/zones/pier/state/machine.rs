@@ -4,6 +4,7 @@ use relic::prelude::*;
 
 use super::*;
 use crate::interact::film::Remark;
+use crate::zones::pier::paint::HATTED;
 use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE, DRIED, LANTERN, WRECKED};
 
 impl Machine for Pier {
@@ -45,6 +46,7 @@ impl Machine for Pier {
         self.play(dt, facts, acts);
         self.splash_paint(dt, facts, acts);
         self.hits(dt, facts, acts);
+        self.wash(dt, facts, acts);
         self.hail(dt, facts, acts);
         let need = self.need(facts);
         acts.objective = self.says(dt, need, facts);
@@ -130,6 +132,9 @@ fn floor(dt: f32, was: Vec3, to: Option<Vec3>, borne: impl Fn(Vec3) -> bool) -> 
 
 /// How far round the painted lantern one asks about it, and round the gentleman.
 const ASKS: (f32, f32) = (0.34, 0.42);
+/// From how far away one asks about most things, and about the seam: from wherever one could throw something at it.
+const NEAR: f32 = 2.4;
+const SEEN: f32 = 13.0;
 
 impl Pier {
     /// Answers for whoever looks at something that is not what it looks like.
@@ -139,7 +144,7 @@ impl Pier {
             says,
             at,
             radius,
-            reach: 2.4,
+            reach: NEAR,
         };
         if facts.year == Year::Today {
             let lid = DRIED + Vec3::Y * 0.15;
@@ -168,22 +173,49 @@ impl Pier {
                 0.3,
             )
         };
-        acts.remarks.push(pot);
-        if matches!(need, Need::Water(_)) {
-            let chest = self.raft(0).0 + Vec3::Y * 1.3;
-            let says = if matches!(need, Need::Water(Colour::Held)) {
-                "Not for him. He shows where it goes: out on the waves"
-            } else {
-                "He throws something out on the waves, and holds nothing"
-            };
-            acts.remarks
-                .push(remark("man at the hook", says, chest, ASKS.1));
-        }
-        if !facts.holds(PAPER_MOON) {
-            let chest = self.raft(GENTLEMAN).0 + Vec3::Y * 1.3;
-            let says = "He throws whatever he is handed";
-            acts.remarks.push(remark("gentleman", says, chest, ASKS.1));
-        }
+        // Each has its place in the list whether it has something to say or not: what the player looks at
+        // is known by that, from one tick to the next.
+        let says = |of, says, at, radius, reach, so: bool| Remark {
+            of,
+            says,
+            at,
+            radius,
+            reach: if so { reach } else { NOWHERE },
+        };
+        let chest = |index: usize| self.raft(index).0 + Vec3::Y * 1.3;
+        let shows = if matches!(need, Need::Water(Colour::Held)) {
+            "Not for him. He shows where it goes: out on the waves"
+        } else {
+            "He throws something out on the waves, and holds nothing"
+        };
+        let paints = matches!(need, Need::Water(_));
+        // He holds his hand out for a ball, but not for this one.
+        let brings = facts.holds(LIFEBUOY) || facts.holds(BEACH_BALL);
+        let bounces = "He bounces one of his own. The man behind him throws what he is handed";
+        let moon = facts.holds(PAPER_MOON);
+        let throws = "He throws whatever he is handed, out on the sea";
+        // The seam asks to be pulled at, and thrown at too early.
+        let seen = self.shows > 0.5 && self.sky == Sky::Whole;
+        let sewn = if moon {
+            "The sea is still too low for it"
+        } else {
+            "Sewn too well for hands. It is as big as the moon"
+        };
+        let ready = moon && self.reaches(facts);
+        acts.remarks.extend([
+            pot,
+            says("man at the hook", shows, chest(0), ASKS.1, NEAR, paints),
+            says(
+                "man with the goggles",
+                bounces,
+                chest(HATTED),
+                ASKS.1,
+                NEAR,
+                brings && !self.busy(),
+            ),
+            says("gentleman", throws, chest(GENTLEMAN), ASKS.1, NEAR, !moon),
+            says("seam in the sky", sewn, SEAM, 1.0, SEEN, seen && !ready),
+        ]);
     }
 
     /// Rolls what has come to lie where nobody gets to it back down to the sea.

@@ -74,6 +74,9 @@ pub fn draw(
         lights[2],
         pier.flush().map_or(0.0, |l| l.strength),
     ];
+    for (slot, gave) in shader.uniforms[1..].iter_mut().zip(pier.tinted()) {
+        *slot = gave.map_or([0.0; 4], |(at, far, much)| [at.x, at.z, far, much]);
+    }
     let (raft, afloat) = pier.raft(1);
     shader.uniforms[10] = [from.x, from.z, raft.x, raft.z];
     shader.uniforms[11] = [afloat, pier.splash.1, pier.splash.0.x, pier.splash.0.z];

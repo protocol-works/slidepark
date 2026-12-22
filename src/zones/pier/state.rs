@@ -11,19 +11,22 @@ mod machine;
 mod moon;
 mod need;
 mod rest;
+mod wash;
 
 use relic::prelude::*;
 
 pub use catch::GENTLEMAN;
+#[cfg(test)]
+pub use catch::HIS_HAND;
 pub use idle::GUESTS;
 pub use moon::flight;
-pub use need::{Colour, Double, Need};
+pub use need::{Colour, Double, HIGH_WATER, Need, SEEKS};
 
 use super::ferry::{self, Ferry, Passenger};
 use super::paint::Paint;
 use super::plan::{
-    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, JETTY, LAMP, MOON, POT, REEL, REST, ROWS,
-    SEAM, SHEET, SUNK, TOWER, ease, landing,
+    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, JETTY, LAMP, MOON, MOON_RADIUS, POT, REEL,
+    REST, ROWS, SEAM, SHEET, SUNK, TOWER, ease, landing,
 };
 use super::side::{Fish, Hat, Reel, Thunder, Wind};
 use super::tide::{Pull, Tide, UNDER, WADES, WASH, height};
@@ -197,6 +200,11 @@ pub struct Pier {
     held_out: f32,
     /// What is asked now, and seconds since that was first said.
     asks: (&'static str, f32),
+    /// The objective as it was last said, seconds since the moon left a hand, and seconds since the sky
+    /// held against it.
+    voice: need::Voice,
+    /// What the sea has washed off, and what floats in it.
+    pub wash: wash::Wash,
     /// What need not be said twice.
     told: rest::Told,
     /// The floors that move: the boat, the boards and the one to wade on.
@@ -270,6 +278,8 @@ impl Default for Pier {
             held_out: 60.0,
             asks: ("", 0.0),
             told: rest::Told::default(),
+            voice: need::Voice::default(),
+            wash: wash::Wash::default(),
             swapped: false,
             moon: MOON,
             moon_there: 0.0,
@@ -534,6 +544,7 @@ impl Pier {
                 .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));
         }
         acts.leaks.extend(self.left());
+        acts.leaks.extend(self.tints());
         if let Some(flush) = self.flush() {
             acts.leaks.push(flush);
         }

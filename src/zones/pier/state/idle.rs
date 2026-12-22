@@ -109,6 +109,7 @@ impl Pier {
         // The tide lifts them, and they mind their hats.
         let stands = [0, 1, 2].map(|index| self.raft(index).0 + Vec3::Y * RAFT.1);
         let ball = missed(self.time);
+        let thrower = self.guests[GENTLEMAN].head();
         for (index, guest) in self.guests.iter_mut().enumerate() {
             let (_, yaw) = GUESTS[index];
             guest.stand_at(stands[index], yaw);
@@ -132,14 +133,19 @@ impl Pier {
                 continue;
             }
             // By the place of the beach ball, with empty hands.
-            let plays = index == 2 && early;
+            let brings = facts.holds(LIFEBUOY) || facts.holds(BEACH_BALL);
+            let plays = index == 2 && early && !brings;
             let plate = index == GENTLEMAN && (early || matches!(need, Need::Moon(_)));
             guest.watch(Some(match (plate, plays) {
                 (true, _) if index == GENTLEMAN => MOON,
                 (_, true) => ball,
                 _ => looks,
             }));
-            let act = if plays {
+            let act = if index == 2 && brings {
+                // That is not for him, but for the one behind him.
+                guest.watch(Some(thrower));
+                Act::Point(thrower)
+            } else if plays {
                 // The hand goes down with it, and waits for it higher up.
                 Act::Point(ball.with_y(ball.y.max(0.75) + 0.12))
             } else if plate {

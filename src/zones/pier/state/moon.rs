@@ -16,6 +16,8 @@ const THROUGH: f32 = 0.42;
 /// How fast the seam pulls itself together again.
 const CLOSES: f32 = 1.5;
 
+/// How deep the sea of 1936 may be where the goggles are put on.
+const SHALLOW: f32 = 0.6;
 /// How far down the floor of today may be for the goggles to come off in the water.
 const DROPS: f32 = 0.5;
 
@@ -99,6 +101,13 @@ impl Pier {
             acts.toast = Some("The sky holds. The sea is still too low for it");
         }
         self.held_out = 0.0;
+        self.voice.missed = Some(0.0);
+    }
+
+    /// The sky has just held against the moon.
+    #[cfg(test)]
+    pub fn throw_was_too_early(&mut self) {
+        self.voice.missed = Some(0.0);
     }
 
     /// Opens the sky for the moon that is at `at`.
@@ -189,7 +198,8 @@ impl Pier {
                 self.led = (Vec2::new(feet.x, feet.z), past.normalize());
             }
         }
-        if held && self.swapped && level > HIGH - 0.35 {
+        // Whoever has put it down up there, or in the boat, has got as far.
+        if self.swapped && level > HIGH - 0.35 {
             acts.step(STEP_TIDE);
         }
         // A splash at every landing it comes up to.
@@ -217,6 +227,7 @@ impl Pier {
             who == Passenger::Aboard,
         );
         self.tell(off, facts, acts);
+        self.comes_down(dt, facts, acts);
         self.reel = match self.reel {
             Reel::Lying
                 if self.through()
@@ -232,7 +243,17 @@ impl Pier {
             Reel::Lying => Reel::Lying,
         };
         let wades = matches!(who, Passenger::Wading(_)) && feet.y > FLOOR + DROPS;
-        acts.refuses = (afloat || wades).then_some("There is nothing to stand on today");
+        // And today, on the bottom of the tank, one would stand up to the chest in the sea of 1936. The
+        // steps lead out of there.
+        let drowns = facts.year == Year::Today
+            && facts
+                .feet
+                .is_some_and(|f| f.z < EDGE && f.y < level - SHALLOW);
+        acts.refuses = if afloat || wades {
+            Some("There is nothing to stand on today")
+        } else {
+            drowns.then_some("In 1936 the sea is over your waist here. Go up the steps first")
+        };
     }
 }
 
