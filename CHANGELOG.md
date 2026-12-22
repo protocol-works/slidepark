@@ -124,7 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past
   the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls.
 - The Miniature: a loft with the whole park as a model on its table, and the same park outside the
-  window, twenty times as big. What is done to the one happens to the other.
+  window, twenty times as big. What is done to the one happens to the other: a ball rolls a tree off the
+  tram's rails, the floorboards rise into the model's hill, the curtain leaves by the window and is
+  clouds, and a tap on the tiny loft's roof is a gloved finger on one's own. The way out is a projected
+  picture, which stands still until a reel no larger than a button is on the projector.
 - Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
   turns over, the park's hillside becoming a toy, and the beam of the projector back, with the reel
   just found playing in it.

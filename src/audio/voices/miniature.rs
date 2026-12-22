@@ -130,4 +130,51 @@ pub const VOICES: &[Voice] = &[
             t(0.32, ToyClick, Used, 0.7).at_rate(0.78),
         ],
     ),
+    // The tram runs up against the tree that lies across its rails, over and over.
+    voice(
+        "tram-bumps",
+        8.0,
+        &[
+            t(0.0, ImpactWood, Used, 0.7).at_rate(0.6),
+            t(0.04, ImpactMetal, Used, 0.35).at_rate(0.55),
+            t(0.25, BarrierCreak, Used, 0.3).at_rate(0.6),
+        ],
+    )
+    .spaced(0.5),
+    // Spoke by spoke, on the tiny cinema.
+    voice(
+        "reel-ticks",
+        1.0,
+        &[t(0.0, ToyClick, Used, 0.5).at_rate(1.7)],
+    )
+    .spaced(0.08),
+    voice(
+        "reel-threads",
+        2.0,
+        &[
+            t(0.0, FilmCan, Used, 0.8).at_rate(1.1),
+            t(0.3, ToyClick, Used, 0.6).at_rate(1.2),
+            t(0.6, ProjectorStart, Used, 1.0),
+        ],
+    ),
+    // The picture tries to jump on, and there is no film to do it with.
+    voice(
+        "projector-rattles",
+        2.0,
+        &[
+            t(0.0, LeverClank, Used, 0.35).at_rate(1.6),
+            t(0.15, ToyClick, Used, 0.5).at_rate(1.0),
+            t(0.29, ToyClick, Used, 0.4).at_rate(0.9),
+        ],
+    )
+    .spaced(1.0),
+    // It jumps off the projector and is down the way out before anybody else.
+    voice(
+        "reel-leaves",
+        2.5,
+        &[
+            t(0.0, FilmCan, Used, 0.7).at_rate(1.2),
+            t(0.2, Castors, Used, 0.9).at_rate(1.4),
+        ],
+    ),
 ];

@@ -147,6 +147,34 @@ pub const VOICES: &[Voice] = &[
             t(0.03, FilmCan, Used, 0.3).at_rate(1.4),
         ],
     ),
+    // It comes out of the slide by itself and sets off for the hoist.
+    voice(
+        "reel-rolls",
+        2.5,
+        &[
+            t(0.0, FilmCan, Used, 0.6).at_rate(1.15),
+            t(0.15, Castors, Used, 0.9).at_rate(1.2),
+        ],
+    ),
+    // Round and round on its rim, faster and lower, as a coin does.
+    voice(
+        "reel-lies-down",
+        2.0,
+        &[
+            t(0.0, FilmCan, Used, 0.4).at_rate(1.0),
+            t(0.22, FilmCan, Used, 0.35).at_rate(1.1),
+            t(0.38, FilmCan, Used, 0.3).at_rate(1.2),
+            t(0.5, FilmCan, Used, 0.25).at_rate(1.3),
+        ],
+    ),
+    voice(
+        "flower-thrown",
+        2.0,
+        &[
+            t(0.0, Throw, Used, 0.5).at_rate(1.1),
+            t(0.05, PaperWhirl, Used, 0.3).at_rate(1.6),
+        ],
+    ),
     voice(
         "flower-caught",
         2.0,

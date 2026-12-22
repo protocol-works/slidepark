@@ -92,7 +92,7 @@ impl Stage {
                 Reel::Threaded(0.0)
             }
             Reel::Threaded(_) if film && self.mouth >= 1.0 => {
-                acts.cue("reel-rolls", SPINDLE, 1.0);
+                acts.cue("reel-leaves", SPINDLE, 1.0);
                 Reel::Leaves(0.0)
             }
             Reel::Threaded(t) => Reel::Threaded(t + dt),
