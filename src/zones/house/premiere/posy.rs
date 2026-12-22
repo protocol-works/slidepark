@@ -35,6 +35,8 @@ const HIGH: f32 = 1.75;
 const HOPS: (f32, f32) = (0.36, 0.11);
 /// How long the thanks take.
 const THANKS: f32 = 3.4;
+/// Seconds after which she stands straight again.
+const BOWED: f32 = 3.6;
 /// How far from a hat they are still caught, and from hers.
 const CATCH: (f32, f32) = (0.75, 1.15);
 /// How near to somebody's feet they are picked up, and for how many seconds they have to lie there.
@@ -126,6 +128,19 @@ pub fn lands(at: Vec3) -> Vec3 {
 /// Where `guest` holds something to their chest.
 fn heart(guest: &Manner) -> Pose3 {
     let (body, turn) = guest.posture().body;
+    chest(guest, body, turn)
+}
+
+/// Where their gloves go for that: whoever bows takes the arms along.
+fn hands(guest: &Manner) -> Vec3 {
+    let (body, turn) = guest.posture().body;
+    let ahead = turn * Vec3::NEG_Z;
+    let upright = Quat::from_rotation_y((-ahead.x).atan2(-ahead.z));
+    chest(guest, body, upright).position
+}
+
+/// The place in front of the chest of `guest`, whose body stands at `body` with this `turn`.
+fn chest(guest: &Manner, body: Vec3, turn: Quat) -> Pose3 {
     let chest = guest.head().y - body.y - 0.42 * guest.size();
     Pose3::new(
         body + turn * Vec3::new(0.0, chest, -0.29),
@@ -200,10 +215,10 @@ impl Posy {
             Self::Flies(t, ..) if t < 0.7 => Act::Point(eye),
             Self::Flies(..) | Self::Theirs { .. } | Self::Passes(..) => Act::Want(eye),
             Self::Caught(at, t) if t < 0.3 => Act::Raise(at),
-            Self::Caught(..) => Act::Raise(heart(guest).position),
+            Self::Caught(..) => Act::Raise(hands(guest)),
         };
         let thanks = matches!(self, Self::Caught(_, t) if t > TAKEN + 0.2);
-        let bows = matches!(self, Self::Caught(_, t) if t > 2.1);
+        let bows = matches!(self, Self::Caught(_, t) if (2.1..BOWED).contains(&t));
         // Whoever has them on the far side of the stage is to see who wants them.
         let calls = matches!(self, Self::Theirs { .. }) && far > 3.4;
         guest.act(act);
@@ -463,6 +478,24 @@ mod tests {
                 let to = lands(at);
                 assert!((to - at).with_y(0.0).length() < 1.2, "{to} for {at}");
                 assert!(to.z < -7.0, "poppies grow there");
+            }
+        }
+    }
+
+    /// Through the bow of thanks and after it.
+    #[test]
+    fn she_never_lets_go_of_them() {
+        let mut house = Gala::default().house;
+        let lady = &mut house[OWNER];
+        let eye = Vec3::new(1.0, 1.65, -6.2);
+        for k in 0..60 * 8 {
+            let t = k as f32 / 60.0;
+            let posy = Posy::Caught(lady.head(), t);
+            posy.act(OWNER, lady, eye);
+            lady.step(1.0 / 60.0);
+            let at = heart(lady).position;
+            for palm in [lady.posture().palm, lady.left().palm] {
+                assert!(t < 1.6 || palm.distance(at) < 0.26, "{palm} for {at}, {t}");
             }
         }
     }
