@@ -294,6 +294,11 @@ impl Play {
         (puzzle.count(), open)
     }
 
+    /// Bit mask of the steps done of the puzzle of `zone`.
+    pub fn steps(&self, zone: usize) -> u8 {
+        self.session.puzzle(zone).mask()
+    }
+
     /// What the way out of a room says while the story keeps it shut.
     fn bar(&self, gameplay: &Gameplay) -> Option<&'static str> {
         let found = gameplay.goggles.as_ref().map(|found| found.locked);

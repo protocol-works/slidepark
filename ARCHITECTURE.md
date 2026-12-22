@@ -39,6 +39,7 @@ flowchart LR
 | `src/sea.rs` | The sea that the rooms under the hill have for a sky |
 | `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
 | `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
+| `src/narrator.rs`, `src/narrator/` | The inner voice: what it can say, and when it does |
 | `src/audio.rs`, `src/audio/` | Sound, which watches the game |
 | `src/app/` | The ways to run it: the window, the headless captures, the seam measurements, the browser's loading screen (`app/boot`) and the web export |
 | `src/quality.rs` | Render quality presets, device detection and the governor |
@@ -324,6 +325,24 @@ over those rooms and the applause of opening night are in `audio/director/film.r
 game opens a device; headless runs and tests never do. Most of the sounds were generated with Stable
 Audio 3 Small-SFX, and a few computed by a script ([sources](assets/audio/SOURCES.md)).
 
+## The narrator
+
+`narrator.rs` is pure state. Once per tick `game/narrate.rs` tells it a `Moment` (the place by its
+name in the zone registry, the chapter and visit, the puzzle's steps, the goggles, what is carried), and it
+says the first line of the lap's table that fits and has not been said, at least 20 seconds after the last. It
+waits for toasts, and breaks off for the title, the last card and any picture that is to be looked at with
+nothing over it. A line for a zone that is not in the registry is never reached and does no harm.
+
+The line goes out as `HudState::subtitle`, whatever the player has chosen: the setting only decides whether
+the HUD writes it and whether `Audio` plays it, so a run is the same with it on or off.
+
+A recording is `assets/voice/<id>.ogg`, best mono at 24 kHz; a line without one is only written. The audio
+library keeps what it decodes at eight bytes a sample, so `audio/speech.rs` decodes with it at start-up,
+keeps 16-bit mono (2.9 MB a minute at 24 kHz), and is a sound of its own to the mixer: the recording in the
+middle and a faint second copy 42 ms behind. Everything else is on a track that goes down 5 dB meanwhile.
+`cargo test narrator::tests::the_lines_as_a_page -- --ignored` writes all lines into the file that
+`LINES_PAGE` names, for whoever records them.
+
 ## One frame
 
 In the window, each frame:
@@ -359,11 +378,16 @@ build and adds the page and the assets. What differs in the browser:
 - **One scene's pixels at a time.** A page has 4 GiB for everything, and the park's textures
   decode to 3 GB. Each scene's textures go to the GPU as soon as the scene is built
   (`app/boot/upload.rs`), the renderer keeps its copies for good (`Renderer::keep_textures`), and
-  the scene and the asset cache let go of the pixels before the next scene is built. So code that
+  the scene and the asset cache let go of the pixels before the next scene is built. Until the
+  browser has handed out a GPU it builds no more than three scenes. So code that
   *reads* a texture's pixels asks for `Assets::pixels`, which decodes the file again if need be,
   and a file read again after its scene is built stands in `KEPT` (`app/boot.rs`). Nothing can
   upload a kept texture again: if the browser takes the GPU device away, a screen says so and asks
-  to reload the page. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
+  to reload the page. Nor can it be made smaller, so the size is settled when the page starts
+  (`assets/shrink.rs`): a page that starts on Low, by `?quality=low` or because the device calls
+  for it, decodes every texture halved until it has no more than 1024 x 1024 texels. A change to
+  or from Low later, by the player or the governor, leaves the textures as they are; the page has
+  to be loaded again for that. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
   scene and the park to a budget.
 - **The loading screen** (`app/boot`) is Rune, in the HUD's style: bytes loaded of the total,
   one pip per scene, and what it is fetching or building. It lifts into the title.

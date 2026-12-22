@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the film of 1936 gives the tram somewhere to go: it lifts off its rails, and those outside bend up
   into the sky. While they wait there are a ball, a boombox and a photo booth.
 
+- Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
+  tunnels and spirals that turn slowly.
+- A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its
+  words stand at the foot of the picture. N steps through voice and subtitles, subtitles only and off, and so
+  does the pause panel. The voice is synthetic, made
+  from that of a real person who agreed to it.
 - Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
   (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
   desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo with
@@ -531,7 +537,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
-  search trees over and over. It looks the same. If the browser takes the graphics card away, a
+  search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the
+  page's address loads smaller textures. If the browser takes the graphics card away, a
   screen says so and asks to reload the page.
 - The trestle under the cinema's teal slide no longer comes up through its floor.
 - Coming down the teal slide into the cinema one no longer goes through the sagging curtain: it is drawn

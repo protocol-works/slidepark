@@ -19,6 +19,8 @@ use rune::{App, AppSpec, Cx, El, KeyEvent, Live, Mods, Tx, el};
 use self::upload::{Device, Upload};
 use crate::app::shell::{self, Host, Shell};
 use crate::app::window::{self, FONTS, ParkCompositor, WINDOW_SIZE, WarmQueue};
+use crate::assets::TexKind;
+use crate::assets::shrink::TextureSize;
 use crate::audio::{Bank, BankLoader};
 use crate::bake::BakeQuality;
 use crate::files::Files;
@@ -41,6 +43,10 @@ const LOADING_WARM_BUDGET: WarmBudget = WarmBudget {
     max_meshes: 24,
     max_pipelines: 6,
 };
+
+/// Most scenes the browser builds before it has a GPU to upload them to: a few may start while it
+/// takes its time to hand one out, but memory does not hold the textures of all.
+const MAX_WAITING: usize = 3;
 
 /// Files of one scene that a later one decodes again: as another kind of map, with another
 /// relief, or because the first scene only made something else of them. The decoded textures that
@@ -125,6 +131,9 @@ pub struct Loading {
     has_gpu: bool,
     /// The scenes built and not uploaded yet: those from before there was a GPU, and the last.
     waiting: Vec<Part>,
+    /// Whether this is the browser, whose memory does not hold the park without a GPU to put the
+    /// textures on.
+    in_page: bool,
 }
 
 impl Loading {
@@ -134,7 +143,8 @@ impl Loading {
         let options = LoadOptions {
             quality: BakeQuality::Shipped,
             files: files.clone(),
-            max_texels: start.max_texels,
+            max_texels: start.textures.max_texels(TexKind::Color),
+            data_max_texels: start.textures.max_texels(TexKind::Data),
             ..LoadOptions::default()
         };
         let builder = Builder::new(options, None);
@@ -153,6 +163,7 @@ impl Loading {
             kept_on: None,
             has_gpu: false,
             waiting: Vec::new(),
+            in_page: cfg!(target_arch = "wasm32"),
         }
     }
 
@@ -215,6 +226,27 @@ impl Loading {
         }
     }
 
+    /// Whether building goes on only once there is a GPU to take the scenes that wait for one.
+    fn needs_gpu_now(&self, builder: &Builder) -> bool {
+        self.in_page
+            && !self.has_gpu
+            && (self.waiting.len() >= MAX_WAITING
+                || (!self.waiting.is_empty() && builder.remaining().next().is_none()))
+    }
+
+    /// What follows once `builder` has built a scene or got one onto the GPU: the upload of those
+    /// that wait for it, then the next scene.
+    fn after_scene(&mut self, builder: Box<Builder>) -> Stage {
+        if self.has_gpu && !self.waiting.is_empty() {
+            let upload = Upload::after(self.waiting.drain(..));
+            return Stage::Uploading { builder, upload };
+        }
+        Stage::Scenes {
+            builder,
+            announced: None,
+        }
+    }
+
     fn advance(&mut self, stage: Stage) -> Stage {
         match stage {
             Stage::Scenes {
@@ -227,22 +259,25 @@ impl Loading {
                         drop_files(&self.files, part.name());
                     }
                     self.waiting.push(part);
-                    if self.has_gpu {
-                        let upload = Upload::after(self.waiting.drain(..));
-                        Stage::Uploading { builder, upload }
-                    } else {
-                        Stage::Scenes {
-                            builder,
-                            announced: None,
-                        }
-                    }
+                    self.after_scene(builder)
                 }
                 Err(e) => Stage::Failed(format!("{}: {e}", scene_title(part))),
             },
-            Stage::Uploading { builder, upload } if upload.is_done() => Stage::Scenes {
+            Stage::Uploading { builder, upload } if upload.is_done() => self.after_scene(builder),
+            Stage::Scenes {
                 builder,
                 announced: None,
-            },
+            } if self.has_gpu && !self.waiting.is_empty() => self.after_scene(builder),
+            Stage::Scenes {
+                builder,
+                announced: None,
+            } if self.needs_gpu_now(&builder) => {
+                self.status = "Waiting for the graphics card".to_owned();
+                Stage::Scenes {
+                    builder,
+                    announced: None,
+                }
+            }
             Stage::Scenes {
                 builder,
                 announced: None,
@@ -250,7 +285,9 @@ impl Loading {
                 None => {
                     // Every scene is built: drop all remaining non-audio bytes before decoding
                     // sound so peak browser memory stays low.
-                    self.files.evict(|path| !path.starts_with("audio/"));
+                    let heard = ["audio/", "voice/"];
+                    self.files
+                        .evict(|path| !heard.iter().any(|dir| path.starts_with(dir)));
                     self.status = "Tuning the sound".to_owned();
                     Stage::Sound {
                         world: Box::new(builder.finish()),
@@ -281,8 +318,8 @@ impl Loading {
                             self.status = "Ready".to_owned();
                             Stage::Done(world, bank)
                         } else {
-                            let queue =
-                                WarmQueue::for_world(&world, self.start.max_texels.is_none());
+                            let phone = self.start.textures == TextureSize::Phone;
+                            let queue = WarmQueue::for_world(&world, !phone);
                             self.status = queue.current().map_or_else(
                                 || "Ready".to_owned(),
                                 |p| format!("Warming {}", scene_title(p)),
@@ -358,6 +395,13 @@ pub enum Park {
 }
 
 impl Park {
+    /// The game to draw on `device`, if there is one. This is asked before anything is drawn, so
+    /// that no frame shows the park without its textures.
+    fn shell_on(&mut self, device: u32) -> Option<&mut Shell> {
+        self.check_device(device);
+        self.shell_mut()
+    }
+
     /// Gives the game up if the textures were kept on a device other than `device`.
     fn check_device(&mut self, device: u32) {
         let kept_on = match self {
@@ -420,9 +464,8 @@ pub struct Start {
     pub quality: Option<QualityPreset>,
     /// Temporal anti-aliasing.
     pub taa: TemporalChoice,
-    /// Halve textures over this many texels at load (a phone or tablet); `None` keeps them
-    /// whole.
-    pub max_texels: Option<u32>,
+    /// How large the textures are decoded.
+    pub textures: TextureSize,
     /// Offer, once, to add the park to the Home Screen (the page asks this of an iPhone browser
     /// outside the installed app).
     pub home_hint: bool,
@@ -542,7 +585,7 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
     spec.families = ("Inter Variable", "IBM Plex Mono");
     spec.poll = Some(poll);
     let device = Device::default();
-    let watched = device.clone();
+    let (watched, drawn_on) = (device.clone(), device.clone());
     let relic = RelicCompositor::with_config(
         RelicConfig::web()
             .features(relic::render::GPU_TIMING_FEATURES)
@@ -559,8 +602,8 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
                     Park::Lost { .. } => {}
                 }
             })
-            .on_frame(|park: &mut Park, frame| {
-                if let Park::Playing { shell, .. } = park {
+            .on_frame(move |park: &mut Park, frame| {
+                if let Some(shell) = park.shell_on(drawn_on.now()) {
                     window::draw_scene(shell, frame);
                 }
             }),

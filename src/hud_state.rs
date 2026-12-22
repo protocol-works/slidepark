@@ -5,6 +5,7 @@
 //! The shape is stable: fields are added, never renamed.
 
 use crate::goggles::{View, Viewer};
+use crate::narrator::Line;
 use crate::zones::{CINEMA, DEPOT, GREENHOUSE, HOUSE, TERMINUS};
 
 /// Number of stops on the park's map: the four buildings with a puzzle, which come first in the
@@ -68,6 +69,50 @@ pub struct Turning {
     pub hand: Option<f32>,
 }
 
+/// What the player wants of the narrator.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Narration {
+    /// The voice, and what it says at the foot of the picture.
+    #[default]
+    Voice,
+    /// Only the latter.
+    Subtitles,
+    /// Neither.
+    Off,
+}
+
+impl Narration {
+    /// Every choice, in the order the key steps through them.
+    pub const ALL: [Self; 3] = [Self::Voice, Self::Subtitles, Self::Off];
+
+    /// The one after this.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Voice => Self::Subtitles,
+            Self::Subtitles => Self::Off,
+            Self::Off => Self::Voice,
+        }
+    }
+
+    /// What it is called on a button.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Voice => "Voice",
+            Self::Subtitles => "Subtitles",
+            Self::Off => "Off",
+        }
+    }
+
+    /// What a toast says about it.
+    pub fn told(self) -> &'static str {
+        match self {
+            Self::Voice => "Narrator: voice and subtitles",
+            Self::Subtitles => "Narrator: subtitles only",
+            Self::Off => "Narrator: off",
+        }
+    }
+}
+
 /// What pressing the interact key would do right now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Prompt {
@@ -127,7 +172,8 @@ pub struct HudState {
     pub zone_index: usize,
     /// How far the story has come.
     pub chapter: Chapter,
-    /// How deep under the hill the player is: the hall's right mouths found so far.
+    /// How far into that chapter: the hall's right mouths found, the reels brought back or the
+    /// constellations lit so far. The narrator goes by it to tell one visit from the next.
     pub depth: u8,
     /// Display name of that zone ("Observatory"), or of the ride while riding ("Slide", "Tram").
     pub zone_name: &'static str,
@@ -152,6 +198,9 @@ pub struct HudState {
     pub bare: bool,
     /// Transient messages, oldest first, at most [`MAX_TOASTS`].
     pub toasts: Vec<Toast>,
+    /// What the narrator is saying. It is there whether or not the player wants to read or hear it:
+    /// see [`Narration`].
+    pub subtitle: Option<&'static Line>,
     /// Whether the mouse pointer is captured by the window (set by the window shell through
     /// `Game::set_pointer_captured`; always `false` in headless runs).
     pub pointer_captured: bool,

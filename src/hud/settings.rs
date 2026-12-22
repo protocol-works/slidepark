@@ -6,8 +6,10 @@ use rune::{El, col, el, row, text};
 use crate::app::shell::Host;
 use crate::hud::Layout;
 use crate::hud::model::{QualityView, SettingsView};
+use crate::hud::narration;
 use crate::hud::overlay::{QUALITY_CHOICES, QUALITY_KEYS, TEMPORAL_KEYS, TEMPORAL_TOGGLES};
 use crate::hud::theme::{SETTLE, body, brass, cream, enamel, ink, label, sign, verdigris};
+use crate::hud_state::Narration;
 use crate::quality::{MOTION_FEEDBACK, QualityPreset, QualitySettings, Rendering, TemporalAa};
 
 /// Default vertical field of view in degrees (matches `player::FOV_Y = 1.082 rad`).
@@ -98,6 +100,8 @@ pub struct UserSettings {
     pub invert_y: bool,
     /// Master audio volume (`0.0..=1.0`).
     pub volume: f32,
+    /// What the player wants of the narrator.
+    pub narration: Narration,
 }
 
 impl Default for UserSettings {
@@ -114,6 +118,7 @@ impl Default for UserSettings {
             mouse_sensitivity: 1.0,
             invert_y: false,
             volume: 1.0,
+            narration: Narration::default(),
         }
     }
 }
@@ -236,7 +241,7 @@ fn section_header(title: &'static str, note: &'static str) -> El {
         .child(text(note).font(body(10.5, 420.0)).color(cream(0.58)))
 }
 
-fn pill_button<H: Host>(
+pub(super) fn pill_button<H: Host>(
     key: &'static str,
     words: &'static str,
     width: f32,
@@ -721,6 +726,12 @@ pub fn settings_body<H: Host>(
         .child(section_header("AUDIO", ""))
         .child(mute_btn)
         .child(vol_slider)
+        .child(section_header("NARRATOR", "N"))
+        .child(narration::choices::<H>(
+            settings.narration,
+            RIGHT_COL_W,
+            row_h,
+        ))
         .child(el().h(1.0).fill(brass(0.25)))
         .child(section_header("DISPLAY", ""))
         .child(stats_btn)

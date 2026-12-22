@@ -209,6 +209,10 @@ fn capture_ride(
     Ok((game.into_world(), seams))
 }
 
+/// Rides after which drawing starts over with an empty GPU: it would hold every room of the park in the
+/// end, beside the park itself.
+const FRESH: usize = 4;
+
 /// Measures the seams of `rides` in `world` drawn with `rendering`, writing the frames around
 /// each under `out` when given, and prints one line per seam.
 pub fn measure(
@@ -220,7 +224,10 @@ pub fn measure(
 ) -> BuildResult<Vec<Seam>> {
     let mut headless = Headless::new(size.0, size.1, rendering)?;
     let mut all = Vec::new();
-    for ride in rides {
+    for (done, ride) in rides.iter().enumerate() {
+        if done > 0 && done.is_multiple_of(FRESH) {
+            headless = Headless::new(size.0, size.1, rendering)?;
+        }
         let (back, seams) = capture_ride(world, *ride, &mut headless, out)?;
         world = back;
         for seam in &seams {

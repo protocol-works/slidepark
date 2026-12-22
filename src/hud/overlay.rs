@@ -70,7 +70,7 @@ pub fn title(prompt: &'static str, live: &HudLive, device: Device) -> El {
         )
 }
 
-const CONTROLS: [(&[&str], &str); 12] = [
+const CONTROLS: [(&[&str], &str); 13] = [
     (&["W", "A", "S", "D"], "Walk"),
     (&["SHIFT"], "Run"),
     (&["SPACE"], "Jump"),
@@ -81,6 +81,7 @@ const CONTROLS: [(&[&str], &str); 12] = [
     (&["V"], "Then and now, once found"),
     (&["H"], "Puzzle hints"),
     (&["M"], "Sound"),
+    (&["N"], "Narrator: voice, subtitles, off"),
     (&["F1"], "Render statistics"),
     (&["F5"], "Start again"),
 ];
