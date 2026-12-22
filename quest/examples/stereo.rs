@@ -2,15 +2,20 @@
 //! or ride, with both eyes side by side in a PNG at each of its screenshots. With the `direct` finish both eyes are drawn in one
 //! pass, as on the headset, if this computer can: then the draws and triangles are the headset's.
 //!
-//! usage: cargo run --release --example stereo -- ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then]
+//! usage: cargo run --release --example stereo -- ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then] [list] [whole]
+//!   [ride=LINK]
 //!   ASSETS_DIR is the folder `quest/run.sh` packs (`out/quest/assets`); PLACE is a zone or a link
 //!   by name (`pier`, `film-house-pier`); FINISH is `direct`,
 //!   `low`, `balanced` or `high`; PRESET is `raw`, `performance`, `balanced`, `fidelity` or
 //!   `crisp`; FILM is what the app's `film` setting takes (see [`FilmTrial`]), or `-` for the film as
-//!   it is; `then` starts with the goggles on, as the rides of the third lap are ridden.
+//!   it is; `then` starts with the goggles on, as the rides of the third lap are ridden;
+//!   `list` tells for each picture what its triangles are spent on; `ride` loads a room together with
+//!   that ride and the room at its other end, whose tubes are joined; `whole` leaves the rooms of the
+//!   third lap all their triangles, to compare with.
 
 use std::path::Path;
 
+use relic::prelude::Vec3;
 use relic::render::{
     GpuContext, GpuContextOptions, TargetFormats,
     supports_multiview_samples, wgpu,
@@ -23,6 +28,7 @@ use slidepark::files::Bytes;
 use slidepark::game::Stage;
 use slidepark::quality::QualityPreset;
 use slidepark::render::{FrameView, write_png};
+use slidepark::vr::lamps::Dimmer;
 use slidepark::vr::{VrFinish, VrPreset};
 use slidepark::world::{LoadOptions, World, link_index, zone_index};
 use slidepark::zone::BuildResult;
@@ -30,11 +36,14 @@ use slidepark_quest::draw::{Canvas, Finish, Painter};
 use slidepark_quest::pack;
 use slidepark_quest::rig::{Head, Rig};
 use slidepark_quest::trial::FilmTrial;
+use slidepark_quest::weigh;
 
 fn main() -> BuildResult<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [assets, out, place, rest @ ..] = args.as_slice() else {
-        return Err("usage: stereo ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then]".into());
+        return Err(
+            "usage: stereo ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then] [list]".into(),
+        );
     };
     let (zone, link) = (zone_index(place), link_index(place));
     let route = (zone.map(Route::Zone))
@@ -44,7 +53,13 @@ fn main() -> BuildResult<()> {
         None | Some("raw") => None,
         Some(name) => Some(VrPreset::parse(name).ok_or_else(|| format!("unknown preset '{name}'"))?),
     };
-    let vr = preset.map(VrPreset::config);
+    let mut vr = preset.map(VrPreset::config);
+    if let Some(cfg) = vr
+        .as_mut()
+        .filter(|_| rest.iter().any(|given| given == "whole"))
+    {
+        cfg.thin = false;
+    }
     let finish = match rest.first().map(String::as_str) {
         None => vr.map_or(Finish::Graded(QualityPreset::Low), |c| c.finish),
         Some("auto") => vr.map_or(Finish::Graded(QualityPreset::Low), |c| c.finish),
@@ -69,9 +84,17 @@ fn main() -> BuildResult<()> {
     if let Some(cfg) = &vr {
         cfg.apply_to_load_options(&mut opts);
     }
-    let mut world = World::load(&opts)?;
+    // The tube of a ride reaches into the rooms at both its ends.
+    let ride = rest.iter().find_map(|given| given.strip_prefix("ride="));
+    let mut world = match ride.map(|name| link_index(name).ok_or(name)) {
+        Some(Ok(ride)) => World::load_ride(&opts, ride)?,
+        Some(Err(name)) => return Err(format!("unknown ride '{name}'").into()),
+        None => World::load(&opts)?,
+    };
     if let Some(cfg) = &vr {
+        let began = std::time::Instant::now();
         cfg.apply_to_world(&mut world);
+        println!("adapted in {:.2} s", began.elapsed().as_secs_f32());
     }
     let samples = vr.map_or(4, |c| c.msaa_samples);
     let mut xr = HeadlessXrBackend::new(
@@ -94,9 +117,12 @@ fn main() -> BuildResult<()> {
             .with_water_scene_capture(cfg.water == slidepark::vr::WaterMode::Planar);
     }
     let mut run = Playthrough::new(world, route)?;
-    if rest.get(3).is_some_and(|word| word == "then") {
+    let said = |word: &str| rest.iter().skip(3).any(|given| given == word);
+    let listing = said("list");
+    if said("then") {
         run.game = run.game.with_goggles_settled();
     }
+    let mut dimmer = Dimmer::default();
     let mut rig = None;
     let mut shots = 0;
     loop {
@@ -107,19 +133,22 @@ fn main() -> BuildResult<()> {
             let Some(frame) = xr.begin_frame()? else {
                 return Err("the simulated headset gave no frame".into());
             };
-            let (eye, look) = (run.game.player().eye(), run.game.player().look_dir());
+            let (eye, look) = (run.game.view(1.0))
+                .map(|view| (view.camera.eye, view.camera.target - view.camera.eye))
+                .ok_or("the scene on screen is not loaded")?;
+            let look = look.normalize_or(Vec3::NEG_Z);
             // What the headset does to a scene before each frame.
             let scene = match run.game.stage() {
                 Stage::Zone(at) => (run.game.world.zones.get_mut(at))
                     .and_then(Option::as_mut)
-                    .map(|loaded| &mut loaded.zone.scene),
+                    .map(|loaded| (loaded.name, &mut loaded.zone.scene)),
                 Stage::Link(at) => (run.game.world.links.get_mut(at))
                     .and_then(Option::as_mut)
-                    .map(|loaded| &mut loaded.link.scene),
+                    .map(|loaded| (loaded.name, &mut loaded.link.scene)),
             };
-            if let Some(scene) = scene {
+            if let Some((name, scene)) = scene {
                 if let Some(cfg) = &vr {
-                    cfg.clamp_frame_lights(scene);
+                    cfg.clamp_scene_lights(scene, name, eye, &mut dimmer);
                 }
                 if let Some(film) = film {
                     film.apply(scene, eye, look);
@@ -170,6 +199,9 @@ fn main() -> BuildResult<()> {
                 stats.triangles / 1000,
                 if single { "one pass" } else { "two passes" }
             );
+            if listing {
+                print!("{}", weigh::list(view.scene, &eyes.left_camera()));
+            }
         }
         if tick.done {
             return Ok(());
