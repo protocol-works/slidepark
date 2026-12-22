@@ -92,6 +92,15 @@ material (`interact::kit::swap`), made after the bake, so both share one lightma
 stands in a slide, the ride hides it and its twin while the rider is inside, and the effects leave
 alone whatever a ride hides.
 
+The third lap is `Route::Summer`, which counts the reels brought back. It begins with the lens that
+falls into the greenhouse's pool, and from then on the goggles show 1936 (`Viewer::Film`) in place of
+1988. Here the goggles do change what is solid. A room of this lap has a `FilmSet` as data in its
+`Gameplay` and a `Machine` of its own (`interact/film.rs`, whose header has the rules); the shared state
+of the two years, which thing is in which, where the colour is and what it reaches, is in
+`interact/film/state.rs`. The grey itself is the engine's: every surface is graded where it is drawn,
+except in up to eight round patches of colour, so it needs no post-processing and works in a headset
+(`game/film.rs`). How hard the film is a zone says with `film_contrast`.
+
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the
 way and when the last card comes are all read off it, so the game ends whatever is done with the
