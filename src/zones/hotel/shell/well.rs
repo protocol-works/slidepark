@@ -34,6 +34,11 @@ pub(super) fn well(set: &mut Set) {
         Vec3::new(-WIDE, -0.4, BACK),
         Vec3::new(WIDE, 0.0, SOUTH),
     ));
+    // Nobody climbs back into the slide they came by: there is no floor in it.
+    set.solid.push(Collider::aabb(
+        Vec3::new(LIP.x - 1.0, 0.0, SOUTH + 0.02),
+        Vec3::new(LIP.x + 1.0, LIP.y + 1.0, SOUTH + 0.3),
+    ));
     for side in [-1.0_f32, 1.0] {
         set.block(
             Skin::Plaster,
