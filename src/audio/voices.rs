@@ -447,6 +447,49 @@ pub const VOICES: &[Voice] = {
                 t(0.35, ImpactWood, Used, 1.0).at_rate(0.6),
             ],
         ),
+        // Somebody stands on the door.
+        voice(
+            "hotel-lever-stuck",
+            2.0,
+            &[
+                t(0.0, LeverClank, Used, 0.6).at_rate(1.35),
+                t(0.2, ImpactWood, Used, 0.35).at_rate(1.4),
+            ],
+        ),
+        // The rope of the piano: it tightens, tears, and once it holds.
+        voice(
+            "hotel-rope-creak",
+            3.0,
+            &[t(0.0, BarrierCreak, Used, 0.35).at_rate(0.7)],
+        )
+        .spaced(1.0),
+        voice(
+            "hotel-rope-snaps",
+            5.0,
+            &[
+                t(0.0, BoardTwang, Used, 1.0).at_rate(1.4),
+                t(0.02, ImpactWood, Used, 0.5).at_rate(1.7),
+                t(0.25, ChainSwing, Used, 0.3).at_rate(1.4),
+            ],
+        ),
+        voice(
+            "hotel-rope-catches",
+            5.0,
+            &[
+                t(0.0, BoardTwang, Used, 0.9).at_rate(0.6),
+                t(0.1, BarrierCreak, Used, 0.8).at_rate(0.6),
+                t(0.15, PianoGroan, Used, 0.8).at_rate(0.8),
+            ],
+        ),
+        voice(
+            "hotel-stage-opens",
+            4.0,
+            &[
+                t(0.0, LeverClank, Used, 0.6).at_rate(0.7),
+                t(0.1, BarrierCreak, Used, 0.7).at_rate(1.3),
+                t(0.35, TimberLaid, Used, 0.8).at_rate(0.8),
+            ],
+        ),
         voice("hotel-piano-groan", 3.0, &[t(0.0, PianoGroan, Used, 1.0)]),
         voice("hotel-piano-note", 3.0, &[t(0.0, PianoNote, Used, 1.0)]),
         voice(

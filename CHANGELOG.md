@@ -120,7 +120,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   foam, plywood, gulls and all, and the steps just taken go under. The lighthouse keeps the colour it
   is given, plywood fish leap once they are in real water, and a sheet of tin makes the weather.
 - The Hotel: a ruined set round a stairwell in which every room has a down of its own, a palm that
-  takes ninety years to grow, and a grand piano to be sent through all of it.
+  takes ninety years to grow, and a grand piano to be sent through all of it: into a bed, onto a cloud,
+  to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past
+  the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls.
 - The Miniature: a loft with the whole park as a model on its table, and the same park outside the
   window, twenty times as big. What is done to the one happens to the other.
 - Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
