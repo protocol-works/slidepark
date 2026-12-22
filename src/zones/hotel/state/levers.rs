@@ -1,8 +1,10 @@
 //! The three levers: what each does to its door, and who has a say in that.
 
-use super::super::fall::smooth;
+use relic::prelude::*;
+
+use super::super::fall::{End, smooth};
 use super::super::plan::{Cell, GALLERY, LEVERS, knob};
-use super::{Hotel, STAGE, STEP_PATH, STEP_PIANO};
+use super::{Hotel, Piano, STAGE, STEP_PATH, STEP_PIANO, Small, TOY_CORD};
 use crate::interact::film::{Acts, Facts, Year};
 
 /// How often the conductor stamps his foot for somebody who has an eye on lever 3, and how long they
@@ -10,7 +12,38 @@ use crate::interact::film::{Acts, Facts, Year};
 const STAMPS: f32 = 3.4;
 const EYES: f32 = 0.35;
 
+/// How many toys the rest of each of those two levers is, one after the other after all others.
+const MORE: usize = 3;
+
+/// Which lever toy `toy` is a part of, if any.
+pub fn lever_of(toy: usize) -> Option<usize> {
+    match toy {
+        0 | 1 => Some(toy),
+        _ => (toy.checked_sub(TOY_CORD + 1))
+            .map(|more| more / MORE)
+            .filter(|lever| *lever < 2),
+    }
+}
+
 impl Hotel {
+    /// Where the next fall ends once the doors are as the levers have them.
+    pub fn next_end(&self) -> End {
+        if self.waltzed {
+            return End::Safe;
+        }
+        End::with([self.wish[0], self.wish[1], false])
+    }
+
+    /// Whatever is falling through the house just now.
+    pub fn on_its_way(&self) -> Option<Vec3> {
+        if matches!(self.piano, Piano::Falls { .. }) {
+            return Some(self.piano_at.position);
+        }
+        (self.small.iter().zip(self.was))
+            .find(|(small, _)| matches!(small, Some(Small::Falls { .. })))
+            .map(|(_, at)| at)
+    }
+
     /// How far lever `index` is over: with its door, but for a jolt where that does not give.
     pub fn lever(&self, index: usize) -> f32 {
         let t = self.jolts[index];
@@ -57,7 +90,7 @@ impl Hotel {
             let stage = Cell::Band.at(0.0, 0.3, 1.25);
             acts.cue("hotel-conductor-stamps", stage, 0.9);
         }
-        let Some(index) = facts.used.filter(|toy| *toy < STAGE) else {
+        let Some(index) = facts.used.and_then(lever_of) else {
             return;
         };
         if film {
@@ -65,6 +98,7 @@ impl Hotel {
             self.pulled = Some(0.0);
             self.moved = Some((index, 0.0));
             acts.toast = Some(match (index, self.wish[index]) {
+                _ if index == 1 && !self.wish[0] => "Door 2 moves. Nothing has got that far yet",
                 (0, true) => "Door 1 opens",
                 (0, _) => "Door 1 shuts",
                 (_, true) => "Door 2 opens",

@@ -389,7 +389,8 @@ pub(super) fn gallery(set: &mut Set) {
     runner.of(Skin::Carpet, |p| {
         p.sheet(1, 60, |a, b| {
             let s = b * total;
-            let across = z + (a - 0.5) * 2.0 * half;
+            // Its face is up here, and into the room on the wall.
+            let across = z + (0.5 - a) * 2.0 * half;
             let corner = -WIDE + 0.03;
             let at = if s < flat {
                 v(corner + bend + flat - s, y, across)

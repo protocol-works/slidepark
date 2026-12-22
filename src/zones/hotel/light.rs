@@ -245,10 +245,12 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
                 fittings::light(Cell::Bed)
             };
         }
-        light.intensity = if film {
-            power * (1.0 - 0.25 * swing)
-        } else {
-            0.0
+        // Two of them stand over the gallery, where today the sun leaves nothing but black.
+        let over = index >= Cell::ALL.len() + 2;
+        light.intensity = match (film, over) {
+            (true, _) => power * (1.0 - 0.25 * swing),
+            (false, true) => 3.0,
+            _ => 0.0,
         };
         if index == 0 {
             light.position = if film {

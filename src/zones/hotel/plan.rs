@@ -64,6 +64,26 @@ pub fn knob(index: usize) -> Vec3 {
     LEVERS[index] + Vec3::new(0.0, 0.5, 0.15)
 }
 
+/// How a lever is turned while its door is shut, and by how much less while it is open.
+pub const LEANS: (f32, f32) = (0.60, 0.58);
+/// The plate under a lever: its middle, and which way is up on it.
+pub const PLATE: Vec3 = Vec3::new(0.0, -0.225, 0.15);
+pub const PLATE_UP: Vec3 = Vec3::new(0.0, 0.83, -0.56);
+
+/// Everything of lever `index` that one can take hold of or point at, as balls: its plate, its foot,
+/// and its upper half with the knob, wherever that is just now.
+pub fn grips(index: usize) -> [(Vec3, f32); 4] {
+    let foot = LEVERS[index] - Vec3::Y * 0.1;
+    let along = |lean: f32, up: f32| foot + Quat::from_rotation_x(lean) * Vec3::Y * up;
+    let (shut, less) = LEANS;
+    [
+        (LEVERS[index] + PLATE, 0.17),
+        (along(shut - less * 0.5, 0.24), 0.13),
+        (along(shut, 0.5), 0.15),
+        (along(shut - less, 0.5), 0.15),
+    ]
+}
+
 /// Where the piano hangs in the air for whoever is on the gallery, and where it does while nobody
 /// is: in the middle of the picture for whoever comes in, before the pale fan of the bandstand.
 pub const PERCH: Vec3 = Vec3::new(-1.55, 5.72, 3.1);

@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::super::cast::CONDUCTOR;
-use super::super::fall::End;
+use super::super::fall::{End, Hit};
 use super::super::plan::{EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, LEVERS, SAFE, WALLS};
 use super::{
     BAR_NUTS, BUCKET, Hotel, LIGHTS, Piano, SMALL, STAGE, STEP_CLIMB, STEP_PIANO, STEP_REEL, Small,
@@ -54,7 +54,9 @@ impl Hotel {
             // There is nobody on that door now.
             return LEVERS[STAGE];
         }
-        if !matches!(self.piano, Piano::Hangs | Piano::Roped { .. }) {
+        // Everybody hears the rope give.
+        let gives = matches!(self.piano, Piano::Roped { t } if t > super::descent::GIVING);
+        if gives || !matches!(self.piano, Piano::Hangs | Piano::Roped { .. }) {
             return self.piano_at.position;
         }
         let position = |index: usize| facts.items.get(index).map(|item| item.pose.position);
@@ -115,7 +117,17 @@ impl Hotel {
         }
         let plainly = facts.stuck > TELLS;
         match self.piano {
-            Piano::Falls { end: End::Safe, .. } => return Some("There it goes."),
+            Piano::Falls {
+                end: End::Safe, t, ..
+            } => {
+                // It bounces off the safe, is caught, and comes down again.
+                let caught = self.path(End::Safe).when(Hit::Caught).unwrap_or_default();
+                return Some(if t < caught {
+                    "There it goes."
+                } else {
+                    "Not hard enough. Once more."
+                });
+            }
             Piano::Falls { end: End::Band, .. } => {
                 return Some("There it goes, round every corner.");
             }
@@ -145,23 +157,21 @@ impl Hotel {
                 "Beside the coconut the piano turns red, and heavy."
             }
             _ if !self.dropped && plainly => return None,
-            _ if !self.dropped && has => {
-                "What has a colour has weight. Over the rail with it, and see where it goes."
-            }
+            _ if !self.dropped && has => "What has a colour has weight. The piano has neither.",
             _ if !self.dropped => "The piano hangs there like a balloon: grey, without any weight.",
             End::Bed if plainly => "Door 1 is shut, and it is a bed. Lever 1 opens it.",
             End::Cloud if plainly => {
                 "Door 2 is open, so everything leaves by the roof. Lever 2 shuts it."
             }
-            End::Bed | End::Cloud if roped => {
-                "It has its weight now, but falls the wrong way. The levers turn the doors."
+            End::Bed if roped => {
+                "It ended in the bed on door 1. The rope will not hold for long. The levers turn the doors."
             }
-            End::Bed | End::Cloud => {
-                "Whatever falls goes where the doors send it. The levers turn them."
+            End::Cloud if roped => {
+                "It would leave by door 2. The rope will not hold for long. The levers turn the doors."
             }
-            _ if roped => {
-                "The way is right now, and the rope is old. A lever would shake it loose."
-            }
+            End::Bed => "Whatever falls ends in the bed on door 1. The levers turn the doors.",
+            End::Cloud => "Whatever falls leaves by door 2. The levers turn the doors.",
+            _ if roped => "The way is right now. It comes down by itself, the rope is old.",
             _ if plainly => "The doors are right now. The piano wants a coconut's colour.",
             _ => "The way is right now. The piano could take it too, if it weighed anything.",
         })

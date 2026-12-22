@@ -12,6 +12,12 @@ use crate::interact::spec::Pose3;
 /// How far colour nearby pulls it down, and how often the rope says so, in metres and seconds.
 const SAGS: f32 = 0.36;
 const CREAK: f32 = 1.7;
+/// How long the rope holds a piano that has its weight, for how long of that it gives, and how often it
+/// does, in seconds.
+const HOLDS: f32 = 20.0;
+const GIVES_WAY: f32 = 4.0;
+const BIT: f32 = 0.9;
+pub(super) const GIVING: f32 = HOLDS - GIVES_WAY;
 
 impl Hotel {
     /// The piano.
@@ -47,6 +53,7 @@ impl Hotel {
         if film && self.piano == Piano::Hangs && key > 0.5 && lone_key(self.time - dt) <= 0.5 {
             acts.cue("hotel-piano-note", place, 0.6);
         }
+        self.brushed(facts, acts);
         let bob = (self.time * 0.8).sin() * 0.035 * (1.0 - self.sinks);
         let sway = Vec3::new(
             (self.time * 0.31).sin() * 3.0,
@@ -129,22 +136,56 @@ impl Hotel {
             }
             Piano::Roped { t } => {
                 self.piano_at = Self::hung(t);
+                // The rope gives, bit by bit, for everybody to see and to hear.
+                let late = (t - GIVING).max(0.0);
+                let bits = (late / BIT).floor().min(4.0);
+                self.piano_at.position.y -= 0.045 * (bits + smooth(late.rem_euclid(BIT) / 0.12));
+                let creaks = film && up && t > GIVING && late.rem_euclid(BIT) < dt;
+                if creaks {
+                    acts.cue("hotel-rope-creak", PERCH + Vec3::Y, 1.0);
+                }
+                let gives = up && t > HOLDS;
                 self.piano = if !own {
                     // Somebody took its colour, and with it goes its weight.
                     self.lent = false;
                     Piano::Hangs
-                } else if film && self.pulled.is_some_and(|since| since > SLIPS) {
+                } else if film && (gives || self.pulled.is_some_and(|since| since > SLIPS)) {
                     acts.cue("hotel-rope-snaps", PERCH + Vec3::Y, 1.0);
                     self.drop(acts);
                     self.piano
                 } else {
-                    Piano::Roped { t: t + dt }
+                    // It waits for whoever is to see it.
+                    let runs = film && up && (t < GIVING || !self.busy());
+                    Piano::Roped {
+                        t: if runs { t + dt } else { t },
+                    }
                 };
             }
             Piano::Landed => {
                 let there = self.path(End::Safe).at(f32::MAX);
                 self.piano_at = Pose3::new(there.at + Vec3::Y * self.proud(), there.turn);
                 acts.drives.push((PIANO, Drive::To(self.piano_at)));
+            }
+        }
+    }
+
+    /// Something with a colour only came near it and lies somewhere else now: that was not enough, and
+    /// whoever threw it should know.
+    fn brushed(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        let film = facts.year == Year::Film;
+        if self.piano != Piano::Hangs || !film {
+            self.blushed = false;
+            return;
+        }
+        self.blushed |= self.sinks > 0.6;
+        if self.blushed && self.sinks < 0.45 {
+            self.blushed = false;
+            let coloured = |index: usize| facts.holds(index) && facts.coloured(index);
+            // Whoever meant something else needs no advice about pianos.
+            let to = self.piano_at.position - facts.eye;
+            let meant = to.angle_between(facts.look) < 0.6;
+            if meant && !(0..SMALL).any(coloured) && !self.weighs(facts) {
+                acts.toast = Some("Only near it. The colour has to touch the piano");
             }
         }
     }
@@ -268,8 +309,8 @@ impl Hotel {
         } else {
             self.dropped = true;
             acts.toast = Some(match end {
-                End::Bed => "The bed was taken",
-                End::Cloud => "The harp was in tune until now",
+                End::Bed => "Into the bed on door 1, and it was taken",
+                End::Cloud => "Out through door 2, onto the harp",
                 _ => "A waltz!",
             });
             Piano::Rests { t: 0.0, end }

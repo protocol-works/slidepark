@@ -298,7 +298,7 @@ fn a_piano_that_has_only_borrowed_its_colour_floats_again_after_a_wrong_way() {
     let speed = (visit.at(PIANO) - from).normalize() * 5.0 + Vec3::Y * 1.2;
     let pose = Pose3::new(from, Quat::IDENTITY);
     (visit.rt).release(&zone.gameplay, BALL, pose, speed, Vec3::ZERO);
-    visit.run(32.0);
+    visit.run(26.0);
     assert!(visit.is_done(STEP_DROP) || !visit.is_done(STEP_PATH));
     let far = visit.at(PIANO).distance(PERCH);
     assert!(far < 0.6, "it is {far} m from where it hangs");
@@ -366,4 +366,63 @@ fn a_ball_goes_through_the_house_and_comes_back_up() {
     let at = visit.at(BALL);
     assert!(at.y > GALLERY && at.distance(DISH) < 4.0, "it is at {at}");
     assert!(!matches!(visit.rt.items[BALL].place, Place::Held));
+}
+
+/// A coconut thrown at the conductor goes its way through the house, and leaves the piano alone.
+#[test]
+fn what_is_thrown_at_the_conductor_drops_no_piano() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, UPSTAIRS);
+    visit.film(true);
+    visit.run(5.0);
+    visit.film(false);
+    visit.take(PALM_NUTS[0]);
+    visit.film(true);
+    visit.feet = Vec3::new(0.9, GALLERY, EDGE + 0.8);
+    let eye = visit.feet + Vec3::Y * EYE_HEIGHT;
+    visit.look = (Vec3::new(0.0, 6.4, -5.75) - eye).normalize();
+    visit.run(0.2);
+    let pose = Pose3::new(eye + visit.look * 0.5, Quat::IDENTITY);
+    let speed = visit.look * 7.0 + Vec3::Y;
+    (visit.rt).release(&zone.gameplay, PALM_NUTS[0], pose, speed, Vec3::ZERO);
+    visit.run(9.0);
+    let far = visit.at(PIANO).distance(PERCH);
+    assert!(far < 0.6, "it is {far} m from where it hangs");
+    assert!(!visit.coloured(PIANO));
+    assert!(
+        visit.is_done(STEP_DROP),
+        "but it did fall through the house"
+    );
+}
+
+/// Every part of a lever is that lever, and nothing else is.
+#[test]
+fn a_whole_lever_is_one_thing_to_pull() {
+    use super::super::state::levers::lever_of;
+    let (_turn, zone) = hall();
+    for (index, toy) in zone.gameplay.toys.iter().enumerate() {
+        let named = match toy.name {
+            "lever 1" => Some(0),
+            "lever 2" => Some(1),
+            _ => None,
+        };
+        assert_eq!(lever_of(index), named, "{index}: {}", toy.name);
+    }
+}
+
+/// Whoever does nothing sees the piano come down again by itself.
+#[test]
+fn the_rope_gives_by_itself() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, UPSTAIRS);
+    visit.film(true);
+    visit.wake();
+    visit.run(26.0);
+    assert!(visit.at(PIANO).distance(PERCH) < 0.6, "on its rope");
+    let mut low = f32::MAX;
+    for _ in 0..24 {
+        visit.run(0.5);
+        low = low.min(visit.at(PIANO).y);
+    }
+    assert!(low < PERCH.y - 1.5, "it came no lower than {low}");
 }

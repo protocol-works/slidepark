@@ -207,7 +207,7 @@ fn the_piano_ends_where_the_doors_send_it_and_the_band_keeps_the_last_one() {
             "while nobody plays, somebody stands on door 3"
         );
         visit.wake();
-        visit.run(32.0);
+        visit.run(26.0);
         assert!(!visit.is_done(STEP_PIANO), "{open:?}");
         assert_eq!(visit.is_done(STEP_PATH), right, "{open:?}");
         assert!(visit.coloured(PIANO), "{open:?}: it keeps its colour");

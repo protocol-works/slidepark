@@ -137,19 +137,19 @@ impl Hotel {
             _ if self.potted && !film => "It lies in the earth of 1936, and is grey.",
             _ if self.potted => "It lies in the earth, and is grey. It wants some colour.",
             (_, Some(nut)) if colour(nut) && !film => {
-                "It is alive. In 1936 there is earth in the pot."
+                "It is alive. In 1936 somebody waters the pot."
             }
-            (_, Some(nut)) if colour(nut) => "It is alive. It wants earth.",
+            (_, Some(nut)) if colour(nut) => {
+                "It is alive. It wants earth, and somebody with a watering can."
+            }
             (_, Some(_)) => "It is as grey as everything here. Nothing grey grows.",
-            _ if alive && !film => {
-                "The coconut has a colour now. In 1936 there is earth in the pot."
-            }
+            _ if alive && !film => "The coconut has a colour now. In 1936 somebody waters the pot.",
             _ if alive => "The coconut has a colour now. It wants earth.",
             (Some(it), _) if !colour(it) => "It has given its colour away. Today gives it back.",
             (Some(_), _) if film => {
                 "Whatever comes near this colour wakes up. Something here could grow."
             }
-            (Some(_), _) => "Red. In 1936 nothing has a colour.",
+            (Some(_), _) => "Empty, but red. In 1936 nothing has a colour.",
             _ if film => "The stairs are only painted on. Somebody is watering an empty pot.",
             _ => "The stairs are only painted on. A palm has been forgotten here.",
         }
