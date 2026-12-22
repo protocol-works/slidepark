@@ -75,7 +75,11 @@ pub fn exits() -> [Exit; 4] {
         exit.trigger_half = Vec3::new(0.6, 0.62, 0.6);
         exit
     };
-    let second = Exit::new(arch(1) + Vec3::Y * (stair(STEPS - 1).0.y + MOUTH), THROUGH[1], stair(STEPS - 1).0.y);
+    let second = Exit::new(
+        arch(1) + Vec3::Y * (stair(STEPS - 1).0.y + MOUTH),
+        THROUGH[1],
+        stair(STEPS - 1).0.y,
+    );
     let third = {
         let mouth = TOWER + Vec3::Y * HATCH;
         let mut exit = Exit::new(mouth, Vec3::Z, 0.0);

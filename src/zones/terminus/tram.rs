@@ -13,13 +13,18 @@ const END: f32 = 5.33;
 
 pub fn solids(set: &mut Set<'_>) {
     let mut wall = |low: Vec3, high: Vec3| {
-        set.solids
-            .push(crate::zone::Collider::aabb(low, high));
+        set.solids.push(crate::zone::Collider::aabb(low, high));
     };
     let v = Vec3::new;
-    wall(v(-HALF - 0.05, FLOOR - 0.3, -END), v(HALF + 0.05, FLOOR, END));
+    wall(
+        v(-HALF - 0.05, FLOOR - 0.3, -END),
+        v(HALF + 0.05, FLOOR, END),
+    );
     // From the kerb to the car there is a hand's width of nothing.
-    wall(v(super::plan::KERB - 0.02, -0.4, -END - 0.1), v(-HALF, -0.004, END + 0.2));
+    wall(
+        v(super::plan::KERB - 0.02, -0.4, -END - 0.1),
+        v(-HALF, -0.004, END + 0.2),
+    );
     let roof = 2.62 + RAILS;
     for side in [-1.0_f32, 1.0] {
         let x = (side * HALF, side * (HALF + 0.08));
@@ -46,7 +51,11 @@ pub fn solids(set: &mut Set<'_>) {
     }
     for end in [-1.0_f32, 1.0] {
         wall(
-            v(-HALF - 0.05, FLOOR - 0.4, (end * END).min(end * (END + 0.1))),
+            v(
+                -HALF - 0.05,
+                FLOOR - 0.4,
+                (end * END).min(end * (END + 0.1)),
+            ),
             v(HALF + 0.05, roof, (end * END).max(end * (END + 0.1))),
         );
         // Nobody gets off on the far side.

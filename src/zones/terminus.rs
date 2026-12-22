@@ -82,7 +82,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     tower::build(&mut set);
     hall::build(&mut set);
     let niches = niches::Niches::new(&mut set, ctx)?;
-    let vault = vault::Vault::new(&mut set, ctx)?;
+    let vault = vault::Vault::new(&mut set);
     let signs = signs::Signs::new(&mut set);
     let board = board::Board::new(&mut set, ctx)?;
     let rig = rig::Rig::new(&mut set);
@@ -152,7 +152,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     let (now, twins, moves) = (played.clone(), doubles.clone(), rig.clone());
     zone.animate = Some(Box::new(move |scene, time| {
-        show.show(scene, &now.borrow(), &moves.borrow(), &twins.borrow()[0], time);
+        show.show(
+            scene,
+            &now.borrow(),
+            &moves.borrow(),
+            &twins.borrow()[0],
+            time,
+        );
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
         let (gameplay, twins) = props::furnish(scene, &stuff, &skins, &rig.borrow(), &played);

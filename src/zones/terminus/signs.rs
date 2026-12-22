@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::hall::{OUT, SPRING};
 use super::plan::{MIDDLE, OVER, THROUGH};
-use super::set::Set;
+use super::set::{Set, eyelet, stud};
 use super::state::ease;
 use super::vault::GROWS;
 use crate::interact::kit::Parts;
@@ -28,17 +28,58 @@ struct Figure {
 /// The whale, on its way up.
 fn whale() -> Figure {
     let v = Vec2::new;
-    let back = vec![v(0.98, 0.42), v(0.72, 0.58), v(0.40, 0.52), v(0.05, 0.34), v(-0.32, 0.22), v(-0.62, 0.26), v(-0.86, 0.44)];
-    let belly = vec![v(0.98, 0.42), v(0.86, 0.10), v(0.58, -0.16), v(0.22, -0.20), v(-0.18, -0.06), v(-0.52, 0.12), v(-0.86, 0.44)];
-    let fluke = vec![v(-0.86, 0.44), v(-1.0, 0.74), v(-0.76, 0.62), v(-0.62, 0.84), v(-0.86, 0.44)];
-    let fin = vec![v(0.44, -0.16), v(0.30, -0.52), v(0.18, -0.62), v(0.24, -0.20)];
+    let back = vec![
+        v(0.98, 0.42),
+        v(0.72, 0.58),
+        v(0.40, 0.52),
+        v(0.05, 0.34),
+        v(-0.32, 0.22),
+        v(-0.62, 0.26),
+        v(-0.86, 0.44),
+    ];
+    let belly = vec![
+        v(0.98, 0.42),
+        v(0.86, 0.10),
+        v(0.58, -0.16),
+        v(0.22, -0.20),
+        v(-0.18, -0.06),
+        v(-0.52, 0.12),
+        v(-0.86, 0.44),
+    ];
+    let fluke = vec![
+        v(-0.86, 0.44),
+        v(-1.0, 0.74),
+        v(-0.76, 0.62),
+        v(-0.62, 0.84),
+        v(-0.86, 0.44),
+    ];
+    let fin = vec![
+        v(0.44, -0.16),
+        v(0.30, -0.52),
+        v(0.18, -0.62),
+        v(0.24, -0.20),
+    ];
     let mut lines = vec![back, belly, fluke, fin];
     for k in 0..4 {
         let k = k as f32;
-        lines.push(vec![v(0.94 - 0.03 * k, 0.30 - 0.09 * k), v(0.62, 0.10 - 0.07 * k), v(0.24 - 0.05 * k, -0.02 - 0.05 * k)]);
+        lines.push(vec![
+            v(0.94 - 0.03 * k, 0.30 - 0.09 * k),
+            v(0.62, 0.10 - 0.07 * k),
+            v(0.24 - 0.05 * k, -0.02 - 0.05 * k),
+        ]);
     }
     Figure {
-        stars: vec![v(0.98, 0.42), v(0.40, 0.52), v(-0.32, 0.22), v(-0.86, 0.44), v(-1.0, 0.74), v(-0.62, 0.84), v(0.58, -0.16), v(0.18, -0.62), v(0.78, 0.34)],
+        stars: vec![
+            v(0.98, 0.42),
+            v(0.40, 0.52),
+            v(-0.32, 0.22),
+            v(-0.86, 0.44),
+            v(-1.0, 0.74),
+            v(-0.62, 0.84),
+            v(0.58, -0.16),
+            v(0.18, -0.62),
+            v(0.78, 0.34),
+        ],
         lines,
     }
 }
@@ -63,7 +104,10 @@ fn reel() -> Figure {
             (0..=10)
                 .map(|k| {
                     let t = k as f32 / 10.0;
-                    Vec2::new(-0.1 + 1.1 * t, -0.52 - off * (1.0 - 0.3 * t) - 0.22 * (t * PI * 1.3).sin())
+                    Vec2::new(
+                        -0.1 + 1.1 * t,
+                        -0.52 - off * (1.0 - 0.3 * t) - 0.22 * (t * PI * 1.3).sin(),
+                    )
                 })
                 .collect(),
         );
@@ -76,13 +120,42 @@ fn reel() -> Figure {
 fn robe() -> Figure {
     let v = Vec2::new;
     let mirror = |line: &[Vec2]| -> Vec<Vec2> { line.iter().map(|p| v(-p.x, p.y)).collect() };
-    let half = vec![v(0.0, 0.80), v(0.14, 0.76), v(0.22, 0.66), v(0.50, 0.52), v(0.98, 0.10), v(0.86, -0.12), v(0.66, 0.06), v(0.42, 0.20), v(0.36, -0.06), v(0.46, -0.50), v(0.52, -0.86), v(0.24, -0.92), v(0.0, -0.90)];
-    let lapel = vec![v(0.22, 0.66), v(0.12, 0.36), v(-0.02, -0.02), v(0.06, -0.46), v(0.04, -0.90)];
+    let half = vec![
+        v(0.0, 0.80),
+        v(0.14, 0.76),
+        v(0.22, 0.66),
+        v(0.50, 0.52),
+        v(0.98, 0.10),
+        v(0.86, -0.12),
+        v(0.66, 0.06),
+        v(0.42, 0.20),
+        v(0.36, -0.06),
+        v(0.46, -0.50),
+        v(0.52, -0.86),
+        v(0.24, -0.92),
+        v(0.0, -0.90),
+    ];
+    let lapel = vec![
+        v(0.22, 0.66),
+        v(0.12, 0.36),
+        v(-0.02, -0.02),
+        v(0.06, -0.46),
+        v(0.04, -0.90),
+    ];
     let collar = vec![v(-0.22, 0.66), v(-0.13, 0.36), v(-0.02, -0.02)];
     let belt = vec![v(-0.37, -0.02), v(-0.02, -0.06), v(0.37, -0.02)];
     let ends = vec![v(0.16, -0.46), v(-0.02, -0.04), v(-0.10, -0.40)];
     Figure {
-        stars: vec![v(0.22, 0.66), v(-0.22, 0.66), v(0.98, 0.10), v(-0.98, 0.10), v(0.52, -0.86), v(-0.52, -0.86), v(-0.02, -0.04), v(0.0, 0.80)],
+        stars: vec![
+            v(0.22, 0.66),
+            v(-0.22, 0.66),
+            v(0.98, 0.10),
+            v(-0.98, 0.10),
+            v(0.52, -0.86),
+            v(-0.52, -0.86),
+            v(-0.02, -0.04),
+            v(0.0, 0.80),
+        ],
         lines: vec![mirror(&half), half, lapel, collar, belt, ends],
     }
 }
@@ -114,17 +187,21 @@ fn place(k: usize) -> Transform {
 /// The frame: a heavy ring, a lighter one, spokes between them, and buds all round.
 fn frame() -> Parts {
     let mut iron = Parts::new();
-    for (r, thick) in [(RADIUS, 0.075), (RADIUS * 0.84, 0.028), (RADIUS + 0.2, 0.024)] {
+    for (r, thick) in [
+        (RADIUS, 0.075),
+        (RADIUS * 0.84, 0.028),
+        (RADIUS + 0.2, 0.024),
+    ] {
         iron.add(&relic::core::torus_mesh(r, thick, 8, 64), Mat4::IDENTITY);
     }
     for k in 0..32 {
         let a = k as f32 / 32.0 * TAU;
         let out = Vec3::new(a.cos(), a.sin(), 0.0);
         iron.rod(out * RADIUS * 0.84, out * (RADIUS + 0.2), 0.014, 5);
-        iron.bead(0.045, out * (RADIUS + 0.2), Quat::IDENTITY);
+        stud(&mut iron, out * (RADIUS + 0.2), 0.045);
         let next = (k as f32 + 0.5) / 32.0 * TAU;
         let mid = Vec3::new(next.cos(), next.sin(), 0.0) * RADIUS * 0.92;
-        iron.ring(mid, Vec3::Z, 0.075, 0.011);
+        eyelet(&mut iron, mid, Vec3::Z, 0.075, 0.011);
     }
     // What it hangs by.
     for side in [-0.6, 0.6_f32] {
@@ -163,7 +240,11 @@ impl Signs {
             }
         }
         // The net comes down into the waist once the hall is closed.
-        let there = if lit < 3 { 0.0 } else { ease((since - GROWS) / 4.0) };
+        let there = if lit < 3 {
+            0.0
+        } else {
+            ease((since - GROWS) / 4.0)
+        };
         self.neon.run(scene, time, there);
         for (lines, iron) in self.nets {
             scene.set_visible(lines, there > 0.0);
@@ -202,11 +283,17 @@ fn sign(set: &mut Set<'_>, k: usize, figure: &Figure) -> Sign {
     let (mut stars, mut settings) = (Parts::new(), Parts::new());
     for (j, star) in figure.stars.iter().enumerate() {
         let size = 0.034 + 0.022 * ((j * 7 % 5) as f32 / 4.0);
-        stars.egg(Vec3::splat(size), on(*star, 0.085), Quat::IDENTITY);
-        settings.ring(on(*star, 0.07), Vec3::Z, size + 0.016, 0.012);
+        stars.bead(size, on(*star, 0.085), Quat::IDENTITY);
+        eyelet(&mut settings, on(*star, 0.07), Vec3::Z, size + 0.016, 0.012);
     }
     let mut glass = Parts::new();
-    glass.dial(Vec3::ZERO, Vec3::X * RADIUS, Vec3::Y * RADIUS, 0.0, [0.0, 0.0, 1.0, 1.0]);
+    glass.dial(
+        Vec3::ZERO,
+        Vec3::X * RADIUS,
+        Vec3::Y * RADIUS,
+        0.0,
+        [0.0, 0.0, 1.0, 1.0],
+    );
     let put = |parts: Parts| {
         let mut there = Parts::new();
         there.add(&parts.mesh(), local);
@@ -263,14 +350,22 @@ fn nets(set: &mut Set<'_>) -> ([(NodeId, NodeId); 2], Neon) {
             let (from, to) = (end(a, -long), end(a + way * 1.9, long));
             iron.rod(from, to, 0.03, 6);
             let into = |p: Vec3| p - p.with_y(0.0).normalize_or(Vec3::X) * 0.055;
-            let points: Vec<Vec3> = (0..=10).map(|j| into(from.lerp(to, j as f32 / 10.0))).collect();
+            let points: Vec<Vec3> = (0..=10)
+                .map(|j| into(from.lerp(to, j as f32 / 10.0)))
+                .collect();
             let hue = if way > 0.0 { 0.0 } else { 0.55 };
             light.tube(&points, hue, hue + 0.45);
             for j in 0..=6 {
-                iron.bead(0.055, from.lerp(to, j as f32 / 6.0), Quat::IDENTITY);
+                stud(&mut iron, from.lerp(to, j as f32 / 6.0), 0.055);
             }
         }
-        for (k, thick) in [(0.0, 0.05), (0.25, 0.022), (0.5, 0.05), (0.75, 0.022), (1.0, 0.05)] {
+        for (k, thick) in [
+            (0.0, 0.05),
+            (0.25, 0.022),
+            (0.5, 0.05),
+            (0.75, 0.022),
+            (1.0, 0.05),
+        ] {
             let y = -long + 2.0 * long * k;
             let r = end_radius(k) * OUT * share;
             iron.add(

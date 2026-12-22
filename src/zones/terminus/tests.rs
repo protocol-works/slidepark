@@ -116,11 +116,7 @@ fn a_dry_ring_does_not_lift_the_basket() {
     ];
     night.walk(hangs.clone());
     assert_eq!(night.done(), 2, "it hangs there and no more");
-    night.walk([
-        Step::LookAtItem(RING),
-        Step::Interact,
-        Step::Wait(0.5),
-    ]);
+    night.walk([Step::LookAtItem(RING), Step::Interact, Step::Wait(0.5)]);
     night.walk(hangs);
     assert_eq!(night.done(), 3, "{}", night.0.hud().objective);
 }
@@ -169,6 +165,13 @@ fn what_is_thrown_over_the_edge_comes_back() {
     }
 }
 
+fn triangles(geometry: &Geometry) -> usize {
+    match geometry {
+        Geometry::Custom(mesh) => mesh.triangle_count(),
+        _ => 0,
+    }
+}
+
 /// What the station is made of, by name: the dearest first.
 #[test]
 fn it_is_made_of_so_much() {
@@ -181,10 +184,13 @@ fn it_is_made_of_so_much() {
         *cost = (cost.0 + 1, cost.1 + tris);
     };
     for mesh in scene.meshes() {
-        count(mesh.node, mesh.geometry.triangle_count());
+        count(mesh.node, triangles(&mesh.geometry));
     }
     for mesh in scene.instanced_meshes() {
-        count(mesh.node, mesh.geometry.triangle_count() * mesh.matrices().len());
+        count(
+            mesh.node,
+            triangles(mesh.mesh.geometry()) * mesh.mesh.matrices().len(),
+        );
     }
     let mut costs: Vec<_> = costs.into_iter().collect();
     costs.sort_by_key(|(_, (_, tris))| std::cmp::Reverse(*tris));

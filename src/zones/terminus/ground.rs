@@ -56,8 +56,7 @@ fn courses() -> MeshData {
         }
         for k in 0..SECTORS {
             let a = base + k * 2;
-            mesh.indices
-                .extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+            mesh.indices.extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
         }
     }
     mesh
@@ -142,7 +141,12 @@ fn plate(set: &mut Set<'_>) {
         let side = Vec3::new(-way.z, 0.0, way.x) * wide;
         let y = Vec3::Y * (0.016 + 0.0008 * (k % 4) as f32);
         let root = at + way * 0.34 + y;
-        let ring = [at + way * 0.16 + y, root + side, at + way * long + y, root - side];
+        let ring = [
+            at + way * 0.16 + y,
+            root + side,
+            at + way * long + y,
+            root - side,
+        ];
         super::set::hewn(&mut star, ring, ring.map(|p| p - Vec3::Y * 0.02));
     }
     for (r, thick) in [(1.02, 0.018), (2.05, 0.016), (2.2, 0.010)] {
@@ -169,7 +173,9 @@ fn floors(set: &mut Set<'_>) {
     const SLABS: i32 = 24;
     let deep = ROUND * 2.0 / SLABS as f32;
     for k in 0..SLABS {
-        let near = (k as f32 * deep - ROUND).abs().min(((k + 1) as f32 * deep - ROUND).abs());
+        let near = (k as f32 * deep - ROUND)
+            .abs()
+            .min(((k + 1) as f32 * deep - ROUND).abs());
         let half = (ROUND * ROUND - near * near).max(0.0).sqrt();
         let z = MIDDLE.z - ROUND + (k as f32 + 0.5) * deep;
         let (low, high) = (MIDDLE.x - half, (MIDDLE.x + half).min(KERB));
@@ -198,7 +204,12 @@ fn fences(set: &mut Set<'_>) {
             continue;
         }
         let long = TAU * (BRINK + 0.4) / SIDES as f32 + 0.1;
-        tall(set, at, Vec3::new(long, 0.0, 0.4), std::f32::consts::FRAC_PI_2 - a);
+        tall(
+            set,
+            at,
+            Vec3::new(long, 0.0, 0.4),
+            std::f32::consts::FRAC_PI_2 - a,
+        );
     }
     // Along the landing: its far side beyond the round, its two ends, and the kerb where no tram is.
     let end = MIDDLE.z - (BRINK * BRINK - (west - MIDDLE.x).powi(2)).max(0.0).sqrt();
@@ -209,8 +220,18 @@ fn fences(set: &mut Set<'_>) {
         0.0,
     );
     let middle = (west + KERB) * 0.5;
-    tall(set, Vec3::new(middle, 0.0, north + 0.1), Vec3::new(7.4, 0.0, 0.4), 0.0);
-    tall(set, Vec3::new(-1.6, 0.0, south + 0.2), Vec3::new(2.6, 0.0, 0.4), 0.0);
+    tall(
+        set,
+        Vec3::new(middle, 0.0, north + 0.1),
+        Vec3::new(7.4, 0.0, 0.4),
+        0.0,
+    );
+    tall(
+        set,
+        Vec3::new(-1.6, 0.0, south + 0.2),
+        Vec3::new(2.6, 0.0, 0.4),
+        0.0,
+    );
     for (from, to) in [(north, -5.35), (5.42, south)] {
         tall(
             set,
@@ -220,7 +241,12 @@ fn fences(set: &mut Set<'_>) {
         );
     }
     // And over the tram, and over everything.
-    tall(set, Vec3::new(1.4, 0.0, 0.0), Vec3::new(0.4, 0.0, 14.0), 0.0);
+    tall(
+        set,
+        Vec3::new(1.4, 0.0, 0.0),
+        Vec3::new(0.4, 0.0, 14.0),
+        0.0,
+    );
     set.solids.push(Collider::aabb(
         Vec3::new(-29.0, LID, -19.0),
         Vec3::new(3.0, LID + 0.5, 23.0),
@@ -245,7 +271,8 @@ fn railing(set: &mut Set<'_>) {
         MIDDLE + Vec3::new(a.cos(), 0.0, a.sin()) * (ROUND - 0.2)
     };
     let (west, _, south) = STRIP;
-    let stands = |at: Vec3| !(free(at) || at.x > west - 0.1 && at.z < south + 0.1 || at.x > KERB - 0.3);
+    let stands =
+        |at: Vec3| !(free(at) || at.x > west - 0.1 && at.z < south + 0.1 || at.x > KERB - 0.3);
     let mut line = |a: Vec3, b: Option<Vec3>| {
         parts.turned(
             &[

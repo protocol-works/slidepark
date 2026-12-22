@@ -142,13 +142,43 @@ fn roles() -> Vec<Role> {
     // On the last night everybody is there.
     let queue = [
         (-14.75, 3.3, blouson(0xb79ad8, 0xf0d060, DENIM), 1.01),
-        (-15.0, 4.5, blouson(0xf0ece2, 0xe0683c, Bottom::Trousers(0x86a3bf)), 0.98),
-        (-15.45, 5.8, shirt(0x9ad0a0, Some(0x3c7a6a), Bottom::Trousers(0x6c7c8c)).bands(WHITE), 1.04),
-        (-16.1, 6.9, shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)), 1.03),
-        (-17.0, 7.9, shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4)).socks(), 0.72),
-        (-17.6, 8.6, Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE), 0.98),
+        (
+            -15.0,
+            4.5,
+            blouson(0xf0ece2, 0xe0683c, Bottom::Trousers(0x86a3bf)),
+            0.98,
+        ),
+        (
+            -15.45,
+            5.8,
+            shirt(0x9ad0a0, Some(0x3c7a6a), Bottom::Trousers(0x6c7c8c)).bands(WHITE),
+            1.04,
+        ),
+        (
+            -16.1,
+            6.9,
+            shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)),
+            1.03,
+        ),
+        (
+            -17.0,
+            7.9,
+            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4)).socks(),
+            0.72,
+        ),
+        (
+            -17.6,
+            8.6,
+            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
+            0.98,
+        ),
         (-18.3, 10.2, blouson(0xeab0bc, 0x8fd0bd, DENIM), 1.0),
-        (-17.6, 11.8, blouson(0x2aa4ac, 0xd24a92, Bottom::Trousers(0x2aa4ac)), 1.0),
+        (
+            -17.6,
+            11.8,
+            blouson(0x2aa4ac, 0xd24a92, Bottom::Trousers(0x2aa4ac)),
+            1.0,
+        ),
     ];
     for (x, z, wears, size) in queue {
         all.push(role(Part::Queues, v(x, z), clock, (3, 3), wears, size));
@@ -157,7 +187,11 @@ fn roles() -> Vec<Role> {
         (-10.2, 11.6, shirt(0xf0c8a0, Some(WHITE), DENIM)),
         (-9.6, 12.6, blouson(0xe0683c, WHITE, DENIM)),
         (-20.6, 14.2, PINK),
-        (-8.6, 2.6, Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c))),
+        (
+            -8.6,
+            2.6,
+            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
+        ),
     ] {
         all.push(role(Part::Wonders, v(x, z), MIDDLE, (3, 3), wears, 1.0));
     }
@@ -200,10 +234,14 @@ impl Cast {
         let wears: Vec<Outfit> = roles.iter().map(|role| role.wears).collect();
         let crowd = Holiday::new(scene, &wears);
 
-        let wall = Holiday::new(scene, &[blouson(0x8fd0bd, 0xe0683c, Bottom::Trousers(0x6c7c8c))]);
+        let wall = Holiday::new(
+            scene,
+            &[blouson(0x8fd0bd, 0xe0683c, Bottom::Trousers(0x6c7c8c))],
+        );
         let lies = scene.add_group(
             "terminus-on-the-wall",
-            Transform::from_translation(plan::TOWER).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
+            Transform::from_translation(plan::TOWER)
+                .with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
         );
         for node in wall.nodes().collect::<Vec<_>>() {
             scene.graph_mut().set_parent(node, Some(lies));
@@ -242,8 +280,7 @@ impl Cast {
             let role = &self.roles[k];
             (role.from..=role.until).contains(&now.lit)
         };
-        self.crowd
-            .draw(scene, |k| there(k).then(|| self.here[k]));
+        self.crowd.draw(scene, |k| there(k).then(|| self.here[k]));
         let waters = now.lit == 2;
         self.wall.draw(scene, |_| waters.then_some(self.gardener));
         // Too small to be seen on the first visit.
@@ -268,12 +305,20 @@ impl Cast {
         let pot = Vec3::new(0.12, 0.2, plan::HATCH + 0.1);
         let beat = (time * 0.11).fract();
         self.gardener.go(
-            Vec3::new(-0.72, 0.0, plan::HATCH - if beat < 0.7 { 0.55 } else { 1.25 }),
+            Vec3::new(
+                -0.72,
+                0.0,
+                plan::HATCH - if beat < 0.7 { 0.55 } else { 1.25 },
+            ),
             0.8,
             crate::zone::yaw_towards(Vec3::new(-0.72, 0.0, plan::HATCH - 0.8), pot),
         );
         self.gardener.watch(Some(pot));
-        self.gardener.act(if beat < 0.62 { Act::Offer(pot + Vec3::Y * 0.5) } else { Act::Rest });
+        self.gardener.act(if beat < 0.62 {
+            Act::Offer(pot + Vec3::Y * 0.5)
+        } else {
+            Act::Rest
+        });
         self.gardener.step(dt, 0.0);
 
         // Up there somebody goes where the player goes, and looks up when they stand still.
@@ -288,8 +333,13 @@ impl Cast {
             self.double.facing()
         };
         self.double.go(feet, 3.4, yaw);
-        self.double.watch((self.still > 1.2).then(|| hangs.from_over(now.eye)));
-        self.double.act(if self.still > 4.0 && self.still < 8.0 { Act::Wave } else { Act::Rest });
+        self.double
+            .watch((self.still > 1.2).then(|| hangs.from_over(now.eye)));
+        self.double.act(if self.still > 4.0 && self.still < 8.0 {
+            Act::Wave
+        } else {
+            Act::Rest
+        });
         self.double.step(dt, 0.0);
     }
 }
@@ -303,19 +353,42 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         Part::Points => {
             let mouth = arch(0) + Vec3::Y * plan::HIGH;
             let shows = now.basket == Leaf::Shut && (time * 0.13).fract() < 0.55;
-            let sees = if now.pole == Pole::Bare || shows { mouth } else { plan::CAUGHT };
-            (Some(sees), if shows { Act::Point(mouth) } else { Act::Rest })
+            let sees = if now.pole == Pole::Bare || shows {
+                mouth
+            } else {
+                plan::CAUGHT
+            };
+            (
+                Some(sees),
+                if shows { Act::Point(mouth) } else { Act::Rest },
+            )
         }
         Part::Sits => (
-            Some(if looks(0.2) { super::shelter::CLOCK } else { plan::TOWER + Vec3::Y * 9.0 }),
-            if (time * 0.07).fract() < 0.18 { Act::Watch } else { Act::Rest },
+            Some(if looks(0.2) {
+                super::shelter::CLOCK
+            } else {
+                plan::TOWER + Vec3::Y * 9.0
+            }),
+            if (time * 0.07).fract() < 0.18 {
+                Act::Watch
+            } else {
+                Act::Rest
+            },
         ),
         Part::Pays => (
             Some(MACHINE + Vec3::Y * 1.1),
-            if looks(0.5) { Act::Offer(MACHINE + Vec3::Y * 1.0) } else { Act::Rest },
+            if looks(0.5) {
+                Act::Offer(MACHINE + Vec3::Y * 1.0)
+            } else {
+                Act::Rest
+            },
         ),
         Part::Boards => (
-            Some(if looks(0.17) { Vec3::new(0.0, 1.5, 3.0) } else { plan::stair(8).0 }),
+            Some(if looks(0.17) {
+                Vec3::new(0.0, 1.5, 3.0)
+            } else {
+                plan::stair(8).0
+            }),
             Act::Hang,
         ),
         Part::Again => {
@@ -335,7 +408,9 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         Part::Conducts => {
             let beat = (time * 0.12).fract();
             match now.pole {
-                Pole::Up if beat < 0.5 => (Some(plan::KNOT), Act::HangUp(plan::KNOT + Vec3::Y * 0.3)),
+                Pole::Up if beat < 0.5 => {
+                    (Some(plan::KNOT), Act::HangUp(plan::KNOT + Vec3::Y * 0.3))
+                }
                 Pole::Up if beat < 0.62 => (Some(plan::KNOT), Act::Rest),
                 // Nothing to be done. But there is somebody with a head.
                 Pole::Up => (Some(now.eye), Act::Offer(plan::KNOT)),
@@ -348,8 +423,18 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             if looks(0.23) { Act::Shade } else { Act::Rest },
         ),
         Part::Queues => (
-            Some(if looks(0.31) { plan::CLOCK + Vec3::Y * 3.0 } else { aloft(role.at) }),
-            if now.iris > 0.9 { Act::Dance } else if (time * 0.09).fract() < 0.2 { Act::Watch } else { Act::Rest },
+            Some(if looks(0.31) {
+                plan::CLOCK + Vec3::Y * 3.0
+            } else {
+                aloft(role.at)
+            }),
+            if now.iris > 0.9 {
+                Act::Dance
+            } else if (time * 0.09).fract() < 0.2 {
+                Act::Watch
+            } else {
+                Act::Rest
+            },
         ),
     };
     guest.watch(sees);

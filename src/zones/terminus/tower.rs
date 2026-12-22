@@ -73,16 +73,19 @@ pub fn build(set: &mut Set<'_>) {
     band(TOWER_HIGH + 0.2, 0.16, 0.34);
     // The frames of the window and of the hatch.
     let mut frame = |x: f32, y: f32, size: Vec2| {
-        mould.block(
-            size.extend(0.16),
-            0.012,
-            front(x, y, 0.02),
-            Quat::IDENTITY,
-        );
+        mould.block(size.extend(0.16), 0.012, front(x, y, 0.02), Quat::IDENTITY);
     };
     for side in [-1.0, 1.0] {
-        frame(side * (wide + 0.08), (sill + head) * 0.5, Vec2::new(0.16, head - sill + 0.32));
-        frame(0.0, if side < 0.0 { sill - 0.08 } else { head + 0.08 }, Vec2::new(wide * 2.0, 0.16));
+        frame(
+            side * (wide + 0.08),
+            (sill + head) * 0.5,
+            Vec2::new(0.16, head - sill + 0.32),
+        );
+        frame(
+            0.0,
+            if side < 0.0 { sill - 0.08 } else { head + 0.08 },
+            Vec2::new(wide * 2.0, 0.16),
+        );
     }
     mould.ring(front(0.0, HATCH, 0.0), Vec3::Z, 1.04, 0.07);
     for k in 0..4 {
@@ -142,7 +145,11 @@ fn lived_in(set: &mut Set<'_>) {
         );
     }
     let mut lights = Parts::new();
-    lights.egg(Vec3::splat(0.14), front(LAMP.1, LAMP.0, 2.02), Quat::IDENTITY);
+    lights.egg(
+        Vec3::splat(0.14),
+        front(LAMP.1, LAMP.0, 2.02),
+        Quat::IDENTITY,
+    );
     let burns = StandardMaterial::from_hex(0xffc88a)
         .with_emissive(2.6)
         .with_rim(0.0);
@@ -159,14 +166,29 @@ fn lived_in(set: &mut Set<'_>) {
         .with_rim(0.0);
     set.lit(pane, warm, "terminus-window", 2);
     for x in [-wide / 3.0, wide / 3.0] {
-        iron.cuboid(Vec3::new(0.035, head - sill, 0.05), front(x, (sill + head) * 0.5, 0.045), Quat::IDENTITY);
+        iron.cuboid(
+            Vec3::new(0.035, head - sill, 0.05),
+            front(x, (sill + head) * 0.5, 0.045),
+            Quat::IDENTITY,
+        );
     }
     for k in 1..4 {
         let y = sill + (head - sill) * k as f32 / 4.0;
-        iron.cuboid(Vec3::new(wide * 2.0, 0.035, 0.05), front(0.0, y, 0.045), Quat::IDENTITY);
+        iron.cuboid(
+            Vec3::new(wide * 2.0, 0.035, 0.05),
+            front(0.0, y, 0.045),
+            Quat::IDENTITY,
+        );
     }
     let (mut face, mut marks) = (Parts::new(), Parts::new());
-    dial(&mut face, &mut marks, front(0.0, 14.15, 0.05), Vec3::NEG_Z, 1.05, 0.0);
+    dial(
+        &mut face,
+        &mut marks,
+        front(0.0, 14.15, 0.05),
+        Vec3::NEG_Z,
+        1.05,
+        0.0,
+    );
     iron.ring(front(0.0, 14.15, 0.04), Vec3::Z, 1.1, 0.07);
     let (white, black, wood, green) = (
         set.skins.dial,
@@ -204,10 +226,7 @@ pub fn solids() -> [Collider; super::state::TOWER_PARTS as usize] {
         ),
         Collider::cuboid(front(0.0, CORNICE + 0.3, 0.0), Vec3::new(5.4, 0.6, 1.24)),
         // The bench and the lamp on the wall.
-        Collider::cuboid(
-            front(BENCH.1, BENCH.0, -0.24),
-            Vec3::new(0.52, 1.5, 0.48),
-        ),
+        Collider::cuboid(front(BENCH.1, BENCH.0, -0.24), Vec3::new(0.52, 1.5, 0.48)),
         Collider::cuboid(front(LAMP.1, LAMP.0, -1.0), Vec3::new(0.16, 0.16, 2.0)),
     ]
 }

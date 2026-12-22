@@ -15,9 +15,7 @@ use super::hall::{OUT, SPRING};
 use super::plan::{MIDDLE, OVER};
 use super::set::Set;
 use super::state::ease;
-use crate::assets::{TexKind, register};
 use crate::interact::kit::Parts;
-use crate::zone::{BuildCtx, BuildResult};
 
 /// Rods that lean one way; as many lean the other.
 const RODS: usize = 24;
@@ -98,15 +96,29 @@ fn lamp() -> (Parts, Parts) {
     let on = |a: f32, r: f32, z: f32| Vec3::new(a.cos() * r, a.sin() * r, z);
     for k in 0..8 {
         let a = k as f32 / 8.0 * TAU;
-        let leaf = [on(a - 0.3, 0.05, 0.03), on(a - 0.2, 0.17, 0.05), on(a, 0.235, 0.09), on(a + 0.2, 0.17, 0.05)];
+        let leaf = [
+            on(a - 0.3, 0.05, 0.03),
+            on(a - 0.2, 0.17, 0.05),
+            on(a, 0.235, 0.09),
+            on(a + 0.2, 0.17, 0.05),
+        ];
         let root = on(a + 0.3, 0.05, 0.03);
-        for face in [[leaf[0], leaf[1], leaf[2], root], [root, leaf[1], leaf[2], leaf[3]]] {
+        for face in [
+            [leaf[0], leaf[1], leaf[2], root],
+            [root, leaf[1], leaf[2], leaf[3]],
+        ] {
             super::set::hewn(&mut iron, face, face.map(|p| p - Vec3::Z * 0.014));
         }
     }
     iron.cone(Vec3::Z * -0.03, Vec3::Z * 0.045, 0.10, 0.07, 10);
     bulb.turned(
-        &[(0.0, 0.03), (0.04, 0.04), (0.062, 0.09), (0.045, 0.135), (0.0, 0.15)],
+        &[
+            (0.0, 0.03),
+            (0.04, 0.04),
+            (0.062, 0.09),
+            (0.045, 0.135),
+            (0.0, 0.15),
+        ],
         8,
         Vec3::ZERO,
         Quat::from_rotation_x(PI * 0.5),
@@ -115,26 +127,29 @@ fn lamp() -> (Parts, Parts) {
 }
 
 fn end(set: &mut Set<'_>, meshes: &Meshes, upper: Option<NodeId>) -> (End, NodeId) {
-    let many = |set: &mut Set<'_>, mesh: &Geometry, skin: StandardMaterial, count: usize, name: &str| {
-        let node = set.scene.add_instanced_mesh(
-            InstancedMesh::new(mesh.clone(), skin, count)
-                .with_name(name)
-                .with_cast_shadow(false)
-                .with_pickable(false)
-                .with_frustum_culled(false),
-        );
-        if let Some(group) = upper {
-            set.scene.graph_mut().set_parent(node, Some(group));
-        }
-        node
-    };
+    let many =
+        |set: &mut Set<'_>, mesh: &Geometry, skin: StandardMaterial, count: usize, name: &str| {
+            let node = set.scene.add_instanced_mesh(
+                InstancedMesh::new(mesh.clone(), skin, count)
+                    .with_name(name)
+                    .with_cast_shadow(false)
+                    .with_pickable(false)
+                    .with_frustum_culled(false),
+            );
+            if let Some(group) = upper {
+                set.scene.graph_mut().set_parent(node, Some(group));
+            }
+            node
+        };
     let iron = set.skins.iron;
     let bulbs = many(set, &meshes.bulb, meshes.burns, RODS * ROWS, "vault-bulbs");
     let end = End {
         rods: many(set, &meshes.rod, iron, RODS * 2, "vault-rods"),
         lamps: many(set, &meshes.flower, iron, RODS * ROWS, "vault-lamps"),
         hoop: many(set, &meshes.hoop, iron, 2, "vault-hoop"),
-        glass: std::array::from_fn(|n| many(set, &meshes.glass[n], meshes.pane, RODS, "vault-glass")),
+        glass: std::array::from_fn(|n| {
+            many(set, &meshes.glass[n], meshes.pane, RODS, "vault-glass")
+        }),
         lead: std::array::from_fn(|n| many(set, &meshes.lead[n], iron, RODS, "vault-lead")),
     };
     (end, bulbs)
@@ -153,16 +168,7 @@ struct Meshes {
 }
 
 impl Meshes {
-    fn new(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
-        let picture = ctx.assets.texture("terminus/glass.jpg", TexKind::Color)?;
-        let picture = register(set.scene, &picture);
-        let mut pane = StandardMaterial::new([0.8, 0.8, 0.8], 0.0, 0.22)
-            .with_albedo_map(picture)
-            .with_emissive_map(picture)
-            .with_emissive(0.55)
-            .with_rim(0.0)
-            .transparent(0.86);
-        pane.double_sided = true;
+    fn new(set: &Set<'_>) -> Self {
         let mut rod = Parts::new();
         // Two bars side by side.
         for side in [-0.075, 0.075] {
@@ -183,18 +189,18 @@ impl Meshes {
             Geometry::custom(parts.mesh())
         });
         let lead = std::array::from_fn(|n| Geometry::custom(tracery(n).mesh()));
-        Ok(Self {
+        Self {
             rod: Geometry::custom(rod.mesh()),
             flower: Geometry::custom(flower.mesh()),
             bulb: Geometry::custom(bulb.mesh()),
             hoop: Geometry::custom(hoop.mesh()),
             glass,
             lead,
-            pane,
+            pane: set.skins.leaded,
             burns: StandardMaterial::from_hex(0xffc27a)
                 .with_emissive(3.4)
                 .with_rim(0.0),
-        })
+        }
     }
 }
 
@@ -207,42 +213,38 @@ fn pane_at(n: usize, u: f32, v: f32) -> Vec3 {
     pane(n, u, v) - heart(n)
 }
 
-/// The iron in a pane: it follows the lead of the picture, thicker, so that it stands out.
+/// The iron a pane is set in: it stands out from the lead of the picture.
 fn tracery(n: usize) -> Parts {
     let mut parts = Parts::new();
     let inward = -heart(n).with_y(0.0).normalize_or(Vec3::X) * 0.02;
     let on = |u: f32, v: f32| pane_at(n, u, v) + inward;
-    let mut along = |points: Vec<Vec3>, thick: f32| {
-        parts.bent(&points, thick, 5);
-    };
-    let frame = [(0.085, 0.085), (0.915, 0.085), (0.915, 0.915), (0.085, 0.915), (0.085, 0.085)];
+    let (low, high) = (0.075, 0.925);
+    let frame = [
+        (low, low),
+        (high, low),
+        (high, high),
+        (low, high),
+        (low, low),
+    ];
     for pair in frame.windows(2) {
         let ((a, b), (c, d)) = (pair[0], pair[1]);
         let at = |t: f32| on(a + (c - a) * t, b + (d - b) * t);
-        along(vec![at(0.0), at(0.5), at(1.0)], 0.017);
+        parts.bent(&[at(0.0), at(0.5), at(1.0)], 0.017, 5);
+        // Stays that hold the glass.
+        parts.rod(at(0.5), on(0.5, 0.5).lerp(at(0.5), 0.86), 0.010, 4);
     }
-    let round = |r: &dyn Fn(f32) -> f32, count: usize| {
-        (0..=count)
-            .map(|k| {
-                let a = k as f32 / count as f32 * TAU;
-                on(0.5 + a.cos() * r(a), 0.5 + a.sin() * r(a))
-            })
-            .collect::<Vec<_>>()
-    };
-    along(round(&|_| 0.12, 16), 0.016);
-    along(round(&|a| 0.17 + 0.20 * (a * 2.0).cos().abs().powf(0.8), 48), 0.014);
     parts
 }
 
 impl Vault {
     /// Builds it over the columns and, in `overhead`, over those of the other Terminus.
-    pub fn new(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
-        let meshes = Meshes::new(set, ctx)?;
+    pub fn new(set: &mut Set<'_>) -> Self {
+        let meshes = Meshes::new(set);
         let [(low, a), (top, b)] = [None, Some(set.overhead)].map(|upper| end(set, &meshes, upper));
-        Ok(Self {
+        Self {
             ends: [low, top],
             bulbs: [a, b],
-        })
+        }
     }
 
     /// Where the hall has got to `since` seconds after visit `lit` began.

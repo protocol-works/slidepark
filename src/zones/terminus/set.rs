@@ -24,6 +24,8 @@ pub struct Skins {
     pub slats: StandardMaterial,
     /// Gelcoat of the slides.
     pub shell: StandardMaterial,
+    /// Leaded glass, which glows as much as the lamps behind it: four pictures in a square.
+    pub leaded: StandardMaterial,
     /// Glass with the lamplight in it, and the enamel of a dial lit from behind.
     pub glass: StandardMaterial,
     pub dial: StandardMaterial,
@@ -43,14 +45,26 @@ impl Skins {
             .texture("links/reel_cobbles_albedo.jpg", TexKind::Color)?;
         let picture = register(scene, &picture);
         // The setts of the ride, with a relief and with water in their joints: here one walks on them.
-        let relief = ctx.assets.normal_from_height("terminus/setts_height.jpg", 2.2)?;
+        let relief = ctx
+            .assets
+            .normal_from_height("terminus/setts_height.jpg", 2.2)?;
         let relief = register(scene, &relief);
         let wet = ctx
             .assets
             .texture("terminus/setts_roughness.jpg", TexKind::Data)?;
         let wet = register(scene, &wet);
+        let panes = ctx.assets.texture("terminus/glass.jpg", TexKind::Color)?;
+        let panes = register(scene, &panes);
+        let mut leaded = StandardMaterial::new([0.8, 0.8, 0.8], 0.0, 0.22)
+            .with_albedo_map(panes)
+            .with_emissive_map(panes)
+            .with_emissive(0.62)
+            .with_rim(0.0)
+            .transparent(0.90);
+        leaded.double_sided = true;
         let paint = from(ctx, scene, "links", "tram_paint", 1.4)?;
         Ok(Self {
+            leaded,
             setts: StandardMaterial::new([0.55, 0.52, 0.56], 0.0, 1.0)
                 .with_albedo_map(picture)
                 .with_normal_map(relief)
@@ -132,7 +146,13 @@ impl<'a> Set<'a> {
     }
 
     /// Something that glows or is seen through: it throws no shadow.
-    pub fn lit(&mut self, parts: Parts, skin: StandardMaterial, name: &str, since: usize) -> NodeId {
+    pub fn lit(
+        &mut self,
+        parts: Parts,
+        skin: StandardMaterial,
+        name: &str,
+        since: usize,
+    ) -> NodeId {
         let node = self.put(parts, skin, name, since);
         self.shadowless(node)
     }
@@ -189,6 +209,30 @@ pub fn hewn(parts: &mut Parts, near: [Vec3; 4], far: [Vec3; 4]) {
         face([near[k], near[next], far[next], far[k]]);
     }
     parts.add(&mesh, Mat4::IDENTITY);
+}
+
+/// A small ring of iron, for where there are hundreds of them.
+pub fn eyelet(parts: &mut Parts, at: Vec3, axis: Vec3, radius: f32, thick: f32) {
+    let turn = Quat::from_rotation_arc(Vec3::Z, axis.normalize_or(Vec3::Z));
+    let mesh = relic::core::torus_mesh(radius, thick, 5, 14);
+    parts.add(&mesh, Mat4::from_rotation_translation(turn, at));
+}
+
+/// A stud, likewise.
+pub fn stud(parts: &mut Parts, at: Vec3, radius: f32) {
+    let r = radius;
+    parts.turned(
+        &[
+            (0.0, -r),
+            (r * 0.8, -r * 0.6),
+            (r, 0.0),
+            (r * 0.8, r * 0.6),
+            (0.0, r),
+        ],
+        7,
+        at,
+        Quat::IDENTITY,
+    );
 }
 
 /// A piece of a ring in the plane of `right` and `up` round `middle`, from radius `r.0` to `r.1` and

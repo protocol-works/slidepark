@@ -80,15 +80,49 @@ impl Rig {
         let pole = set.put(arm, black, "terminus-pole", 0);
         let mut foot = Parts::new();
         foot.turned(
-            &[(0.0, -0.36), (0.2, -0.36), (0.2, -0.1), (0.1, -0.02), (0.07, 0.05), (0.0, 0.05)],
+            &[
+                (0.0, -0.36),
+                (0.2, -0.36),
+                (0.2, -0.1),
+                (0.1, -0.02),
+                (0.07, 0.05),
+                (0.0, 0.05),
+            ],
             16,
             POLE,
             Quat::IDENTITY,
         );
         set.put(foot, black, "terminus-pole-foot", 0);
 
+        // An arm at the corner of the roof, with a block the rope runs through.
+        let mut arm = Parts::new();
+        let root = CLEAT + Vec3::new(0.36, -0.14, -0.10);
+        arm.rod(root, CLEAT + Vec3::new(0.02, 0.045, 0.0), 0.017, 8);
+        arm.rod(
+            root - Vec3::Y * 0.12,
+            CLEAT + Vec3::new(0.16, -0.02, -0.04),
+            0.011,
+            6,
+        );
+        arm.cuboid(
+            Vec3::new(0.03, 0.26, 0.09),
+            root - Vec3::Y * 0.05,
+            Quat::IDENTITY,
+        );
+        for side in [-0.022, 0.022] {
+            arm.cone(
+                CLEAT + Vec3::Z * side,
+                CLEAT + Vec3::Z * side * 1.5,
+                0.05,
+                0.05,
+                16,
+            );
+        }
+        arm.ring(CLEAT, Vec3::Z, 0.030, 0.014);
+        set.put(arm, black, "terminus-pole-block", 0);
+
         let mut length = Parts::new();
-        length.rod(Vec3::ZERO, Vec3::Y, 0.011, 6);
+        strands(&mut length, 1.0, 5.0);
         let rope = set.scene.add_instanced_mesh(
             InstancedMesh::new(Geometry::custom(length.mesh()), hemp, LENGTHS)
                 .with_name("terminus-rope")
@@ -97,19 +131,32 @@ impl Rig {
                 .with_frustum_culled(false),
         );
         let mut knot = Parts::new();
-        knot.rod(CLEAT - KNOT, Vec3::ZERO, 0.011, 6);
+        {
+            let mut down = Parts::new();
+            strands(&mut down, CLEAT.distance(KNOT), 5.0);
+            let way = Quat::from_rotation_arc(Vec3::Y, (CLEAT - KNOT).normalize_or(Vec3::Y));
+            knot.add(&down.mesh(), Mat4::from_quat(way));
+        }
         knot.egg(Vec3::new(0.034, 0.04, 0.034), Vec3::ZERO, Quat::IDENTITY);
-        knot.egg(Vec3::new(0.026, 0.03, 0.03), Vec3::Y * -0.045, Quat::IDENTITY);
+        knot.egg(
+            Vec3::new(0.026, 0.03, 0.03),
+            Vec3::Y * -0.045,
+            Quat::IDENTITY,
+        );
         for k in 0..7 {
             let a = k as f32 / 7.0 * TAU;
             let out = Vec3::new(a.cos(), 0.0, a.sin());
-            knot.rod(out * 0.012 - Vec3::Y * 0.06, out * 0.03 - Vec3::Y * 0.17, 0.004, 4);
+            knot.rod(
+                out * 0.012 - Vec3::Y * 0.06,
+                out * 0.03 - Vec3::Y * 0.17,
+                0.004,
+                4,
+            );
         }
         let knot = {
             // It hangs from the cleat and swings there.
             let mut hung = Parts::new();
             hung.add(&knot.mesh(), Mat4::from_translation(KNOT - CLEAT));
-            hung.ring(Vec3::ZERO, Vec3::Z, 0.03, 0.008);
             set.lit(hung, hemp, "terminus-knot", 0)
         };
 
@@ -124,7 +171,12 @@ impl Rig {
             set.shadowless(node)
         };
         let mut card = Parts::new();
-        card.card(Vec3::ZERO, Vec3::X * 2.0, Vec3::Y * 2.0, [0.0, 0.0, 1.0, 1.0]);
+        card.card(
+            Vec3::ZERO,
+            Vec3::X * 2.0,
+            Vec3::Y * 2.0,
+            [0.0, 0.0, 1.0, 1.0],
+        );
         let glint = set.scene.add(
             Mesh::from_shader(
                 Geometry::custom(card.mesh()),
@@ -229,7 +281,13 @@ impl Rig {
         }
         let open = now.hatch.open(SWINGS) * 1.95;
         let hinge = TOWER + Vec3::new(0.0, HATCH + 1.0, -0.07);
-        place(scene, self.hatch, hinge, Quat::from_rotation_x(open), Vec3::ONE);
+        place(
+            scene,
+            self.hatch,
+            hinge,
+            Quat::from_rotation_x(open),
+            Vec3::ONE,
+        );
         self.open(scene, now.iris);
         // The cord gives, and swings when it is let go.
         let t = now.bell;
@@ -274,7 +332,13 @@ impl Rig {
         let Some(at) = at else {
             return;
         };
-        place(scene, self.gem, at, Quat::from_rotation_y(now.time * 0.5), Vec3::ONE);
+        place(
+            scene,
+            self.gem,
+            at,
+            Quat::from_rotation_y(now.time * 0.5),
+            Vec3::ONE,
+        );
         let off = now.eye - at;
         let far = off.length();
         let breath = 0.62 + 0.38 * (now.time * 1.3).sin();
@@ -328,6 +392,21 @@ fn place(scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat, scale: Vec3) {
     }
 }
 
+/// Rope: three strands laid round each other, `long` metres along `+Y`.
+fn strands(parts: &mut Parts, long: f32, turns: f32) {
+    let steps = (long * turns * 6.0).ceil() as u32;
+    for k in 0..3 {
+        let line: Vec<Vec3> = (0..=steps)
+            .map(|j| {
+                let t = j as f32 / steps as f32;
+                let a = (k as f32 / 3.0 + t * long * turns) * TAU;
+                Vec3::new(a.cos() * 0.0062, t * long, a.sin() * 0.0062)
+            })
+            .collect();
+        parts.bent(&line, 0.0070, 5);
+    }
+}
+
 /// A rod one metre long along `+Y`, between `a` and `b`.
 fn between(a: Vec3, b: Vec3) -> Mat4 {
     let way = b - a;
@@ -355,9 +434,24 @@ fn brilliant() -> Parts {
     let (wide, table) = (0.045, 0.026);
     for k in 0..ROUND {
         let k = k as f32;
-        face([at(wide, 0.0, k), at(wide, 0.0, k + 1.0), at(table, 0.017, k + 1.0), at(table, 0.017, k)]);
-        face([at(wide, -0.003, k), at(wide, -0.003, k + 1.0), at(0.004, -0.042, k + 1.0), at(0.004, -0.042, k)]);
-        face([at(table, 0.017, k), at(table, 0.017, k + 1.0), at(0.001, 0.018, k + 1.0), at(0.001, 0.018, k)]);
+        face([
+            at(wide, 0.0, k),
+            at(wide, 0.0, k + 1.0),
+            at(table, 0.017, k + 1.0),
+            at(table, 0.017, k),
+        ]);
+        face([
+            at(wide, -0.003, k),
+            at(wide, -0.003, k + 1.0),
+            at(0.004, -0.042, k + 1.0),
+            at(0.004, -0.042, k),
+        ]);
+        face([
+            at(table, 0.017, k),
+            at(table, 0.017, k + 1.0),
+            at(0.001, 0.018, k + 1.0),
+            at(0.001, 0.018, k),
+        ]);
     }
     parts
 }
@@ -427,18 +521,38 @@ fn lid() -> Parts {
     let mut parts = Parts::new();
     let middle = Vec3::NEG_Y * 1.0;
     parts.turned(
-        &[(0.0, -0.03), (1.0, -0.03), (1.0, 0.02), (0.94, 0.035), (0.9, 0.02), (0.0, 0.03)],
+        &[
+            (0.0, -0.03),
+            (1.0, -0.03),
+            (1.0, 0.02),
+            (0.94, 0.035),
+            (0.9, 0.02),
+            (0.0, 0.03),
+        ],
         40,
         middle,
         Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_Z),
     );
     for k in 0..12 {
         let a = k as f32 / 12.0 * TAU;
-        parts.bead(0.022, middle + Vec3::new(a.cos() * 0.97, a.sin() * 0.97, -0.03), Quat::IDENTITY);
+        parts.bead(
+            0.022,
+            middle + Vec3::new(a.cos() * 0.97, a.sin() * 0.97, -0.03),
+            Quat::IDENTITY,
+        );
     }
     for x in [-0.45, 0.45] {
-        parts.cuboid(Vec3::new(0.09, 1.7, 0.02), middle + Vec3::new(x, 0.08, -0.03), Quat::IDENTITY);
-        parts.rod(Vec3::new(x - 0.1, 0.0, -0.02), Vec3::new(x + 0.1, 0.0, -0.02), 0.03, 10);
+        parts.cuboid(
+            Vec3::new(0.09, 1.7, 0.02),
+            middle + Vec3::new(x, 0.08, -0.03),
+            Quat::IDENTITY,
+        );
+        parts.rod(
+            Vec3::new(x - 0.1, 0.0, -0.02),
+            Vec3::new(x + 0.1, 0.0, -0.02),
+            0.03,
+            10,
+        );
     }
     parts
 }

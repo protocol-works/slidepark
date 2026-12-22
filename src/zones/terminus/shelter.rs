@@ -53,7 +53,14 @@ pub fn build(set: &mut Set<'_>) {
     }
     let mut glass = Parts::new();
     let p = posts();
-    for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[3]), (p[3], p[4]), (p[4], p[5]), (p[5], p[6])] {
+    for (a, b) in [
+        (p[0], p[1]),
+        (p[1], p[2]),
+        (p[2], p[3]),
+        (p[3], p[4]),
+        (p[4], p[5]),
+        (p[5], p[6]),
+    ] {
         wall(&mut iron, &mut glass, a, b);
         let (mid, off) = ((a + b) * 0.5, b - a);
         let size = Vec3::new(off.x.abs().max(0.14), 3.0, off.z.abs().max(0.14));
@@ -104,8 +111,17 @@ fn wall(iron: &mut Parts, glass: &mut Parts, a: Vec3, b: Vec3) {
     let (long, along) = ((b - a).length(), (b - a).normalize_or(Vec3::X));
     let turn = Quat::from_rotation_arc(Vec3::X, along);
     let mid = (a + b) * 0.5;
-    iron.cuboid(Vec3::new(long, DADO - 0.1, 0.05), mid + Vec3::Y * (DADO * 0.5 + 0.02), turn);
-    for (y, high, deep) in [(0.08, 0.16, 0.11), (DADO, 0.07, 0.12), (BOWS, 0.05, 0.07), (EAVES - 0.06, 0.12, 0.12)] {
+    iron.cuboid(
+        Vec3::new(long, DADO - 0.1, 0.05),
+        mid + Vec3::Y * (DADO * 0.5 + 0.02),
+        turn,
+    );
+    for (y, high, deep) in [
+        (0.08, 0.16, 0.11),
+        (DADO, 0.07, 0.12),
+        (BOWS, 0.05, 0.07),
+        (EAVES - 0.06, 0.12, 0.12),
+    ] {
         iron.cuboid(Vec3::new(long, high, deep), mid + Vec3::Y * y, turn);
     }
     // The frame that stands proud on the panel.
@@ -123,7 +139,11 @@ fn wall(iron: &mut Parts, glass: &mut Parts, a: Vec3, b: Vec3) {
             );
         }
     }
-    iron.cuboid(Vec3::new(0.045, EAVES - DADO, 0.06), mid + Vec3::Y * (EAVES + DADO) * 0.5, turn);
+    iron.cuboid(
+        Vec3::new(0.045, EAVES - DADO, 0.06),
+        mid + Vec3::Y * (EAVES + DADO) * 0.5,
+        turn,
+    );
     let quarter = long * 0.25;
     for side in [-1.0, 1.0] {
         let middle = mid + along * side * quarter;
@@ -132,7 +152,9 @@ fn wall(iron: &mut Parts, glass: &mut Parts, a: Vec3, b: Vec3) {
         let bow: Vec<Vec3> = (0..=8)
             .map(|k| {
                 let t = k as f32 / 8.0 * std::f32::consts::PI;
-                middle + along * (t.cos() * r) + Vec3::Y * (BOWS + 0.04 + t.sin() * r.min(EAVES - BOWS - 0.16))
+                middle
+                    + along * (t.cos() * r)
+                    + Vec3::Y * (BOWS + 0.04 + t.sin() * r.min(EAVES - BOWS - 0.16))
             })
             .collect();
         iron.bent(&bow, 0.016, 6);
@@ -153,7 +175,12 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
     let at = |x: f32, y: f32, z: f32| SHELTER + Vec3::new(x, y, z);
     let low = EAVES + 0.02;
     let ridge = SHELTER_HALF.x * 0.45;
-    let corners = [at(-x, low, -z), at(x, low, -z), at(x, low, z), at(-x, low, z)];
+    let corners = [
+        at(-x, low, -z),
+        at(x, low, -z),
+        at(x, low, z),
+        at(-x, low, z),
+    ];
     let tops = [at(-ridge, RIDGE, 0.0), at(ridge, RIDGE, 0.0)];
     let slopes: [[Vec3; 4]; 4] = [
         [corners[0], corners[1], tops[1], tops[0]],
@@ -163,7 +190,11 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
     ];
     for [a, b, c, d] in slopes {
         let thick = Vec3::Y * 0.012;
-        hewn(glass, [a, b, c, d], [a + thick, b + thick, c + thick, d + thick]);
+        hewn(
+            glass,
+            [a, b, c, d],
+            [a + thick, b + thick, c + thick, d + thick],
+        );
         let ribs = ((b - a).length() / 0.55).round() as u32;
         for k in 0..=ribs {
             let t = k as f32 / ribs as f32;
@@ -175,7 +206,15 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
     iron.rod(tops[0], tops[1], 0.05, 10);
     for top in tops {
         iron.turned(
-            &[(0.0, 0.0), (0.07, 0.0), (0.05, 0.08), (0.075, 0.14), (0.03, 0.2), (0.018, 0.42), (0.0, 0.6)],
+            &[
+                (0.0, 0.0),
+                (0.07, 0.0),
+                (0.05, 0.08),
+                (0.075, 0.14),
+                (0.03, 0.2),
+                (0.018, 0.42),
+                (0.0, 0.6),
+            ],
             10,
             top,
             Quat::IDENTITY,
@@ -206,7 +245,8 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
             let curl: Vec<Vec3> = (0..=7)
                 .map(|k| {
                     let t = k as f32 / 7.0 * FRAC_PI_2;
-                    post + way * (0.08 + 0.78 * (1.0 - t.cos())) + Vec3::Y * (EAVES - 0.88 + 0.82 * t.sin())
+                    post + way * (0.08 + 0.78 * (1.0 - t.cos()))
+                        + Vec3::Y * (EAVES - 0.88 + 0.82 * t.sin())
                 })
                 .collect();
             iron.bent(&curl, 0.02, 7);
@@ -218,14 +258,30 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
             );
         }
     }
-    set.solid(SHELTER + Vec3::Y * 3.7, Vec3::new(x * 2.0, 1.2, z * 2.0), 0.0);
+    set.solid(
+        SHELTER + Vec3::Y * 3.7,
+        Vec3::new(x * 2.0, 1.2, z * 2.0),
+        0.0,
+    );
 }
 
 /// The clock on its bracket. It has twelve strokes on either face and no hands.
 fn clock(set: &mut Set<'_>, iron: &mut Parts) {
-    iron.rod(CLOCK + Vec3::Y * CLOCK_RADIUS, CLOCK.with_y(EAVES + 0.05), 0.022, 8);
+    iron.rod(
+        CLOCK + Vec3::Y * CLOCK_RADIUS,
+        CLOCK.with_y(EAVES + 0.05),
+        0.022,
+        8,
+    );
     iron.turned(
-        &[(0.0, -0.13), (CLOCK_RADIUS + 0.03, -0.13), (CLOCK_RADIUS + 0.055, -0.08), (CLOCK_RADIUS + 0.055, 0.08), (CLOCK_RADIUS + 0.03, 0.13), (0.0, 0.13)],
+        &[
+            (0.0, -0.13),
+            (CLOCK_RADIUS + 0.03, -0.13),
+            (CLOCK_RADIUS + 0.055, -0.08),
+            (CLOCK_RADIUS + 0.055, 0.08),
+            (CLOCK_RADIUS + 0.03, 0.13),
+            (0.0, 0.13),
+        ],
         36,
         CLOCK,
         Quat::from_rotation_arc(Vec3::Y, Vec3::Z),
@@ -244,7 +300,13 @@ fn clock(set: &mut Set<'_>, iron: &mut Parts) {
 pub fn dial(face: &mut Parts, marks: &mut Parts, at: Vec3, out: Vec3, radius: f32, hole: f32) {
     let right = Vec3::Y.cross(out).normalize_or(Vec3::X);
     let hole = (hole / radius).max(0.004);
-    face.dial(at, right * radius, Vec3::Y * radius, hole, [0.0, 0.0, 1.0, 1.0]);
+    face.dial(
+        at,
+        right * radius,
+        Vec3::Y * radius,
+        hole,
+        [0.0, 0.0, 1.0, 1.0],
+    );
     for k in 0..60 {
         let a = k as f32 / 60.0 * TAU;
         let way = right * a.sin() + Vec3::Y * a.cos();
@@ -307,7 +369,14 @@ fn furniture(set: &mut Set<'_>, iron: &mut Parts) {
     set.put(slats, wood, "terminus-bench", 0);
     iron.rod(LAMP + Vec3::Y * 0.1, LAMP.with_y(RIDGE - 0.1), 0.012, 6);
     iron.turned(
-        &[(0.02, 0.12), (0.05, 0.1), (0.07, 0.05), (0.21, -0.02), (0.215, -0.035), (0.0, -0.02)],
+        &[
+            (0.02, 0.12),
+            (0.05, 0.1),
+            (0.07, 0.05),
+            (0.21, -0.02),
+            (0.215, -0.035),
+            (0.0, -0.02),
+        ],
         24,
         LAMP,
         Quat::IDENTITY,
@@ -341,20 +410,64 @@ pub fn bench(slats: &mut Parts, iron: &mut Parts, at: Vec3, out: Vec3, long: f32
     let ends = (long / 1.3).ceil().max(1.0) as u32;
     for k in 0..=ends {
         let x = (k as f32 / ends as f32 - 0.5) * (long - 0.16);
-        let leg = |points: &[(f32, f32)]| points.iter().map(|(z, y)| place(x, *y, *z)).collect::<Vec<_>>();
-        iron.bent(&leg(&[(-0.24, 0.0), (-0.2, 0.16), (-0.23, 0.3), (-0.2, 0.43)]), 0.02, 8);
-        iron.bent(&leg(&[(0.32, 0.0), (0.22, 0.2), (0.21, 0.43), (0.28, 0.7), (0.35, 0.95)]), 0.02, 8);
+        let leg = |points: &[(f32, f32)]| {
+            points
+                .iter()
+                .map(|(z, y)| place(x, *y, *z))
+                .collect::<Vec<_>>()
+        };
+        iron.bent(
+            &leg(&[(-0.24, 0.0), (-0.2, 0.16), (-0.23, 0.3), (-0.2, 0.43)]),
+            0.02,
+            8,
+        );
+        iron.bent(
+            &leg(&[
+                (0.32, 0.0),
+                (0.22, 0.2),
+                (0.21, 0.43),
+                (0.28, 0.7),
+                (0.35, 0.95),
+            ]),
+            0.02,
+            8,
+        );
         iron.bent(&leg(&[(-0.2, 0.425), (0.21, 0.425)]), 0.016, 6);
-        iron.bent(&leg(&[(-0.24, 0.43), (-0.27, 0.6), (-0.2, 0.67), (0.0, 0.66), (0.26, 0.66)]), 0.016, 8);
+        iron.bent(
+            &leg(&[
+                (-0.24, 0.43),
+                (-0.27, 0.6),
+                (-0.2, 0.67),
+                (0.0, 0.66),
+                (0.26, 0.66),
+            ]),
+            0.016,
+            8,
+        );
     }
 }
 
 /// The ticket machine: a cast case with a slot, a drawer and a dial window.
 fn machine(set: &mut Set<'_>) {
     let mut case = Parts::new();
-    case.block(Vec3::new(0.5, 0.12, 0.42), 0.02, MACHINE + Vec3::Y * 0.06, Quat::IDENTITY);
-    case.block(Vec3::new(0.42, 1.2, 0.34), 0.03, MACHINE + Vec3::Y * 0.72, Quat::IDENTITY);
-    case.block(Vec3::new(0.48, 0.06, 0.4), 0.02, MACHINE + Vec3::Y * 1.34, Quat::IDENTITY);
+    case.block(
+        Vec3::new(0.5, 0.12, 0.42),
+        0.02,
+        MACHINE + Vec3::Y * 0.06,
+        Quat::IDENTITY,
+    );
+    case.block(
+        Vec3::new(0.42, 1.2, 0.34),
+        0.03,
+        MACHINE + Vec3::Y * 0.72,
+        Quat::IDENTITY,
+    );
+    case.block(
+        Vec3::new(0.48, 0.06, 0.4),
+        0.02,
+        MACHINE + Vec3::Y * 1.34,
+        Quat::IDENTITY,
+    );
     case.turned(
         &[(0.2, 0.0), (0.19, 0.06), (0.13, 0.13), (0.0, 0.16)],
         20,
@@ -364,10 +477,24 @@ fn machine(set: &mut Set<'_>) {
     set.solid(MACHINE + Vec3::Y * 0.7, Vec3::new(0.5, 1.4, 0.42), 0.0);
     let mut brass = Parts::new();
     let front = MACHINE - Vec3::Z * 0.172;
-    brass.block(Vec3::new(0.2, 0.05, 0.03), 0.008, front + Vec3::Y * 0.96, Quat::IDENTITY);
-    brass.block(Vec3::new(0.26, 0.13, 0.06), 0.012, front + Vec3::Y * 0.52, Quat::IDENTITY);
+    brass.block(
+        Vec3::new(0.2, 0.05, 0.03),
+        0.008,
+        front + Vec3::Y * 0.96,
+        Quat::IDENTITY,
+    );
+    brass.block(
+        Vec3::new(0.26, 0.13, 0.06),
+        0.012,
+        front + Vec3::Y * 0.52,
+        Quat::IDENTITY,
+    );
     brass.ring(front + Vec3::Y * 1.15, Vec3::Z, 0.09, 0.012);
-    let red = set.skins.black.with_color_hex(0x9c2f28).with_roughness(0.35);
+    let red = set
+        .skins
+        .black
+        .with_color_hex(0x9c2f28)
+        .with_roughness(0.35);
     set.put(case, red, "terminus-tickets", 0);
     let gilt = set.skins.brass;
     set.lit(brass, gilt, "terminus-tickets-brass", 0);

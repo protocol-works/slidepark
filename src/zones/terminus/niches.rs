@@ -45,7 +45,8 @@ fn frame(k: usize) -> Mat4 {
 fn apse(out: f32) -> Parts {
     let top = SPRING - 0.1;
     let mut parts = Parts::new();
-    let on = |a: f32, r: f32| Vec3::new(a.sin() * (WIDE + out) * r, 0.0, -a.cos() * (DEEP + out) * r);
+    let on =
+        |a: f32, r: f32| Vec3::new(a.sin() * (WIDE + out) * r, 0.0, -a.cos() * (DEEP + out) * r);
     let turned = |u: f32| {
         let u = if out > 0.0 { 1.0 - u } else { u };
         (u - 0.5) * PI
@@ -82,20 +83,34 @@ fn robe() -> Parts {
             let y = 0.12 + v * 1.32;
             let wide = r * match y {
                 y if y < 0.98 => 0.33 - 0.15 * (y / 0.98).powf(0.8),
-                y => 0.18 + 0.07 * ((y - 0.98) / 0.36).min(1.0) - 0.13 * ((y - 1.30) / 0.14).clamp(0.0, 1.0),
+                y => {
+                    0.18 + 0.07 * ((y - 0.98) / 0.36).min(1.0)
+                        - 0.13 * ((y - 1.30) / 0.14).clamp(0.0, 1.0)
+                }
             };
             let gap = if y > 1.05 { 0.35 } else { 0.05 };
             let a = -FRAC_PI_2 + gap + u * (TAU - 2.0 * gap);
             let r = wide * fold(a, y);
-            (Vec3::new(a.cos() * r, y, a.sin() * r * 0.72), [u * 1.4, v * 1.3])
+            (
+                Vec3::new(a.cos() * r, y, a.sin() * r * 0.72),
+                [u * 1.4, v * 1.3],
+            )
         }
     };
     parts.sheet(40, 14, |u, v| round(1.0)(1.0 - u, v));
     parts.sheet(40, 14, round(0.94));
     for side in [-1.0, 1.0] {
-        let arm = [(0.17, 1.33, 0.0), (0.27, 1.12, -0.02), (0.33, 0.92, -0.06), (0.32, 0.76, -0.15)]
-            .map(|(x, y, z)| Vec3::new(x * side, y, z));
-        for (pair, r) in arm.windows(2).zip([(0.075, 0.08), (0.08, 0.09), (0.09, 0.105)]) {
+        let arm = [
+            (0.17, 1.33, 0.0),
+            (0.27, 1.12, -0.02),
+            (0.33, 0.92, -0.06),
+            (0.32, 0.76, -0.15),
+        ]
+        .map(|(x, y, z)| Vec3::new(x * side, y, z));
+        for (pair, r) in arm
+            .windows(2)
+            .zip([(0.075, 0.08), (0.08, 0.09), (0.09, 0.105)])
+        {
             parts.cone(pair[0], pair[1], r.0, r.1, 14);
         }
         parts.egg(Vec3::new(0.085, 0.07, 0.085), arm[0], Quat::IDENTITY);
@@ -116,14 +131,18 @@ fn robe() -> Parts {
 fn whale() -> (Parts, Parts) {
     let (mut body, mut ribs) = (Parts::new(), Parts::new());
     // How thick it is, from the nose to the root of the tail, and how high its middle is there.
-    let thick = |v: f32| 0.46 * (v * PI * 0.93 + 0.06).sin().max(0.0).powf(0.62) * (1.0 - 0.72 * v * v);
+    let thick =
+        |v: f32| 0.46 * (v * PI * 0.93 + 0.06).sin().max(0.0).powf(0.62) * (1.0 - 0.72 * v * v);
     let spine = |v: f32| Vec3::new(0.0, 0.16 * (v * 2.4).sin() + 0.24 * v * v, -1.2 + 2.3 * v);
     body.sheet(26, 30, |u, v| {
         let a = -u * TAU;
         let r = thick(v) + 0.012;
         // Flat below, with a chin.
         let y = a.sin() * r * if a.sin() < 0.0 { 0.78 } else { 0.92 };
-        (spine(v) + Vec3::new(a.cos() * r, y, 0.0), [u * 2.0, v * 3.0])
+        (
+            spine(v) + Vec3::new(a.cos() * r, y, 0.0),
+            [u * 2.0, v * 3.0],
+        )
     });
     for side in [-1.0, 1.0] {
         let tail = spine(1.0);
@@ -136,7 +155,11 @@ fn whale() -> (Parts, Parts) {
         });
         body.sheet(5, 3, |u, v| {
             let root = spine(0.30) + Vec3::new(side * 0.34, -0.20, 0.0);
-            let at = Vec3::new(side * 0.42 * u, -0.30 * u, 0.42 * u + 0.24 * (1.0 - 0.8 * u) * (v - 0.4));
+            let at = Vec3::new(
+                side * 0.42 * u,
+                -0.30 * u,
+                0.42 * u + 0.24 * (1.0 - 0.8 * u) * (v - 0.4),
+            );
             (root + at, [u, v])
         });
         for k in 0..4 {
@@ -155,7 +178,11 @@ fn whale() -> (Parts, Parts) {
         }
         let v = 0.30;
         let r = thick(v);
-        ribs.bead(0.034, spine(v) + Vec3::new(side * r * 0.985, -0.02, 0.0), Quat::IDENTITY);
+        ribs.bead(
+            0.034,
+            spine(v) + Vec3::new(side * r * 0.985, -0.02, 0.0),
+            Quat::IDENTITY,
+        );
     }
     (body, ribs)
 }
@@ -210,9 +237,17 @@ impl Niches {
             * Quat::from_rotation_x(0.10 * (time * 0.21).sin());
         let bobs = Vec3::Y * 0.16 * (time * 0.21).cos();
         let poses = [
-            (self.galaxy, Vec3::ZERO, Quat::from_rotation_x(1.0) * Quat::from_rotation_y(turn(ROUND[0]))),
+            (
+                self.galaxy,
+                Vec3::ZERO,
+                Quat::from_rotation_x(1.0) * Quat::from_rotation_y(turn(ROUND[0])),
+            ),
             (self.whale, bobs, whale),
-            (self.film, Vec3::ZERO, Quat::from_rotation_y(-turn(ROUND[1]))),
+            (
+                self.film,
+                Vec3::ZERO,
+                Quat::from_rotation_y(-turn(ROUND[1])),
+            ),
         ];
         for ((node, off, pose), (at, frame)) in poses.into_iter().zip(self.at) {
             if let Some(place) = scene.transform_mut(node) {
@@ -237,7 +272,11 @@ fn deep_sky(set: &mut Set<'_>) -> (NodeId, NodeId) {
         .with_frustum_culled(false);
     stars.refit_matrices(|k, matrix| {
         // Two arms that wind outwards, thicker in the middle, by a hash and not by chance.
-        let hash = |salt: f32| ((k as f32 * 12.9898 + salt).sin() * 43_758.547).fract().abs();
+        let hash = |salt: f32| {
+            ((k as f32 * 12.9898 + salt).sin() * 43_758.547)
+                .fract()
+                .abs()
+        };
         let out = hash(1.0).powf(0.75);
         let r = 0.10 + 2.05 * out;
         let arm = (k % 2) as f32 * PI;
@@ -260,11 +299,21 @@ fn deep_sky(set: &mut Set<'_>) -> (NodeId, NodeId) {
         .with_rim(0.35)
         .transparent(0.78);
     glass.double_sided = true;
-    let whale = body.spawn(set.scene, glass, "niche-whale", super::set::still(Vec3::ZERO));
+    let whale = body.spawn(
+        set.scene,
+        glass,
+        "niche-whale",
+        super::set::still(Vec3::ZERO),
+    );
     let lines = StandardMaterial::from_hex(0xd4f6ff)
         .with_emissive(2.2)
         .with_rim(0.0);
-    let ribs = ribs.spawn(set.scene, lines, "niche-whale-lines", super::set::still(Vec3::ZERO));
+    let ribs = ribs.spawn(
+        set.scene,
+        lines,
+        "niche-whale-lines",
+        super::set::still(Vec3::ZERO),
+    );
     set.scene.graph_mut().set_parent(ribs, Some(whale));
     for node in [whale, ribs] {
         set.shadowless(node);
@@ -287,7 +336,11 @@ fn cutting_room(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
     let (mut pictures, mut strip) = (Parts::new(), Parts::new());
     let on = |k: f32, y: f32, out: f32| {
         let a = k * 0.355;
-        Vec3::new(a.cos() * (r + out), 0.35 + k * rise * 0.92 + y, a.sin() * (r + out))
+        Vec3::new(
+            a.cos() * (r + out),
+            0.35 + k * rise * 0.92 + y,
+            a.sin() * (r + out),
+        )
     };
     for k in 0..FRAMES {
         let (col, row) = ((k % 3) as f32, (k / 3 % 5) as f32);
@@ -303,7 +356,10 @@ fn cutting_room(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
         for side in [false, true] {
             strip.sheet(FRAMES as u32 * 4, 1, |u, v| {
                 let u = if side { 1.0 - u } else { u };
-                (on(u * last, low + (high - low) * v, 0.002), [u * 80.0, v * 0.1])
+                (
+                    on(u * last, low + (high - low) * v, 0.002),
+                    [u * 80.0, v * 0.1],
+                )
             });
         }
     }
@@ -353,8 +409,18 @@ fn other_yous(set: &mut Set<'_>) {
         // Where its hem is, which way is up for it, which way it looks, and its colour.
         (Vec3::new(0.35, 0.0, -1.5), Vec3::Y, Vec3::Z, 0xf4f0e6),
         (Vec3::new(-2.1, 3.4, -1.1), Vec3::X, Vec3::Z, 0xf2a8b4),
-        (Vec3::new(2.1, 5.3, -1.1), Vec3::NEG_X, Vec3::NEG_Y, 0xf0d060),
-        (Vec3::new(0.1, 6.6, -DEEP + 0.15), Vec3::Z, Vec3::Y, 0x8fc8e0),
+        (
+            Vec3::new(2.1, 5.3, -1.1),
+            Vec3::NEG_X,
+            Vec3::NEG_Y,
+            0xf0d060,
+        ),
+        (
+            Vec3::new(0.1, 6.6, -DEEP + 0.15),
+            Vec3::Z,
+            Vec3::Y,
+            0x8fc8e0,
+        ),
     ];
     let (_, turn, _) = frame(2).to_scale_rotation_translation();
     for (at, up, looks, hex) in stands {

@@ -328,7 +328,8 @@ impl Terminus {
         }
         if self.basket == Leaf::Shut && facts.cradled.first().is_some_and(Option::is_some) {
             if self.dry {
-                acts.objective = Some("The ring just hangs there. It has not been in the water yet");
+                acts.objective =
+                    Some("The ring just hangs there. It has not been in the water yet");
             } else {
                 self.basket = Leaf::Opens(0.0);
                 acts.drives.push((RING, Drive::Away));
@@ -464,12 +465,15 @@ impl Machine for Terminus {
             (2, true, true) => Footing::air(1.0).on(Vec3::NEG_Z),
             _ => Footing::default(),
         };
-        for step in [ROPE, LIFTED, MENDED, OPENED].into_iter().take(match self.lit {
-            0 => 0,
-            1 => 2,
-            2 => 3,
-            _ => 4,
-        }) {
+        for step in [ROPE, LIFTED, MENDED, OPENED]
+            .into_iter()
+            .take(match self.lit {
+                0 => 0,
+                1 => 2,
+                2 => 3,
+                _ => 4,
+            })
+        {
             acts.step(step);
         }
         let had = self.held;

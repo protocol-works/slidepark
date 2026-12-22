@@ -22,13 +22,24 @@ pub fn build(set: &mut Set<'_>) {
     let (mut shell, mut iron) = (Parts::new(), Parts::new());
     for (k, high) in [(0, HIGH), (1, plan::exits()[1].mouth.y)] {
         let (mouth, ahead) = (arch(k) + Vec3::Y * high, THROUGH[k]);
-        tube(set, &mut shell, &mut iron, (mouth, ahead), if k == 0 { 1.0 } else { -1.0 });
+        tube(
+            set,
+            &mut shell,
+            &mut iron,
+            (mouth, ahead),
+            if k == 0 { 1.0 } else { -1.0 },
+        );
         let across = ahead.cross(Vec3::Y);
         for side in [-1.0, 1.0] {
             let from = mouth + across * side * 0.98;
             let wall = arch(k) + across * side * OPENING + Vec3::Y * high;
             iron.rod(from + ahead * 0.2, wall + ahead * 0.2, 0.035, 10);
-            iron.rod(from + ahead * 0.2 - Vec3::Y * 0.1, wall + ahead * 0.2 - Vec3::Y * 0.9, 0.025, 8);
+            iron.rod(
+                from + ahead * 0.2 - Vec3::Y * 0.1,
+                wall + ahead * 0.2 - Vec3::Y * 0.9,
+                0.025,
+                8,
+            );
             iron.cuboid(
                 Vec3::new(0.05, 1.3, 0.3),
                 wall + ahead * 0.2 - Vec3::Y * 0.4,
@@ -161,7 +172,8 @@ pub fn course(mouth: Vec3, ahead: Vec3, side: f32) -> Vec<Vec3> {
             let t = t - i as f32;
             let at = |j: i32| path[(i as i32 + j).clamp(0, last as i32) as usize];
             let (p, a, b, n) = (at(-1), at(0), at(1), at(2));
-            ((a * 2.0) + (b - p) * t
+            ((a * 2.0)
+                + (b - p) * t
                 + (p * 2.0 - a * 5.0 + b * 4.0 - n) * t * t
                 + (a * 3.0 - p - b * 3.0 + n) * t * t * t)
                 * 0.5
@@ -183,7 +195,10 @@ pub fn pipe(parts: &mut Parts, path: &[Vec3], r: f32, within: bool) {
         let i = (k as usize).min(last - 1);
         let t = k - i as f32;
         let ((r0, u0), (r1, u1)) = (frame(i), frame(i + 1));
-        let (right, up) = (r0.lerp(r1, t).normalize_or(r0), u0.lerp(u1, t).normalize_or(u0));
+        let (right, up) = (
+            r0.lerp(r1, t).normalize_or(r0),
+            u0.lerp(u1, t).normalize_or(u0),
+        );
         let a = if within { u } else { 1.0 - u } * std::f32::consts::TAU;
         let at = path[i].lerp(path[i + 1], t) + (right * a.cos() + up * a.sin()) * r;
         (at, [u * 3.0, k * 0.5])
@@ -191,7 +206,13 @@ pub fn pipe(parts: &mut Parts, path: &[Vec3], r: f32, within: bool) {
 }
 
 /// A slide from outside, open at its lip.
-fn tube(set: &mut Set<'_>, shell: &mut Parts, iron: &mut Parts, (mouth, ahead): (Vec3, Vec3), side: f32) {
+fn tube(
+    set: &mut Set<'_>,
+    shell: &mut Parts,
+    iron: &mut Parts,
+    (mouth, ahead): (Vec3, Vec3),
+    side: f32,
+) {
     let path = course(mouth, ahead, side);
     pipe(shell, &path, 0.98, false);
     shell.ring(mouth, ahead, 0.95, 0.075);

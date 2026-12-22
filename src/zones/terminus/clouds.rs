@@ -25,9 +25,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let p = in.world_pos * 0.34 / big + vec3<f32>(late, 0.0, late * 0.6);
     let wool = noise2(p.xy + p.z * vec2<f32>(0.7, 0.3)) * 0.50 + noise2(p.zy * 2.3 + p.x) * 0.31 + noise2(p.xz * 5.1 + p.y * 2.0) * 0.19;
     let slope = vec3<f32>(noise2(p.zy * 2.3 + p.x + 0.35), noise2(p.xy + p.z * 0.7 + 0.35), noise2(p.xz * 2.1 + 0.35)) - 0.5;
-    let n = normalize(normalize(in.world_normal) + slope * 1.1);
+    let n = normalize(normalize(in.world_normal) + slope * 0.9);
     let last = normalize(vec3<f32>(model.custom[0].x, 0.16, model.custom[0].z));
     let open = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+    // Between two swells it is dark.
+    let deep = smoothstep(-0.15, 0.55, dot(normalize(in.world_normal), vec3<f32>(in.uv.x, sqrt(max(1.0 - dot(in.uv, in.uv), 0.0)), in.uv.y)));
     let edge = max(dot(normalize(in.world_normal), view), 0.0);
     // The night from above, blue, and nearly nothing from below.
     var color = mix(vec3<f32>(0.010, 0.010, 0.026), vec3<f32>(0.060, 0.062, 0.135), open * open * (0.55 + 0.7 * wool));
@@ -46,15 +48,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         var tint = vec3<f32>(0.10, 0.52, 0.72);
         if (k == 1) { tint = vec3<f32>(0.85, 0.36, 0.12); }
         if (k == 2) { tint = vec3<f32>(0.42, 0.66, 0.66); }
-        color += tint * 0.42 * (0.4 + 0.8 * wool) * clamp(dot(n, normalize(off)) * 0.6 + 0.4, 0.0, 1.0) / (1.0 + dot(off, off) * 0.028);
+        color += tint * 0.20 * (0.4 + 0.8 * wool) * clamp(dot(n, normalize(off)) * 0.6 + 0.4, 0.0, 1.0) / (1.0 + dot(off, off) * 0.028);
     }
-    let alpha = smoothstep(0.10, 0.85, edge + (wool - 0.5) * 1.15) * smoothstep(1.2, 9.0, far);
+    color *= 0.45 + 0.55 * deep;
+    // Far off it goes over into the evening.
+    let west = dot(normalize(-view.xz + vec2<f32>(1e-4, 0.0)), normalize(last.xz)) * 0.5 + 0.5;
+    color = mix(color, vec3<f32>(0.034, 0.026, 0.066) + vec3<f32>(0.20, 0.070, 0.080) * pow(west, 2.0) * (1.3 - night), smoothstep(30.0, 230.0, far) * 0.75);
+    // Thick towards its middle, frayed at its edges, and lost in the top of the cloud below.
+    let out = vec3<f32>(in.uv.x, sqrt(max(1.0 - dot(in.uv, in.uv), 0.0)), in.uv.y);
+    let thick = max(dot(out, view), 0.0);
+    let alpha = smoothstep(0.02, 0.46, thick + (wool - 0.5) * 0.75) * smoothstep(1.2, 9.0, far) * smoothstep(-6.4, -2.6, in.world_pos.y);
     return vec4<f32>(color, clamp(alpha, 0.0, 1.0));
 }
 "#;
 
 /// How many heaps there are.
-const HEAPS: u32 = 92;
+const HEAPS: u32 = 78;
 
 /// The banks.
 pub struct Clouds {
@@ -116,9 +125,38 @@ fn heap(k: u32) -> (Vec3, f32) {
     (MIDDLE + way * out + Vec3::Y * low, radius)
 }
 
+/// How a heap is lumped: the balls it is made of, by where their middles are and how large they are, in
+/// radii of the heap.
+fn balls(k: u32) -> [(Vec3, f32); 34] {
+    std::array::from_fn(|n| {
+        let roll = |salt: u32| hash(k * 64 + n as u32, 950 + salt);
+        let turn = roll(1) * TAU;
+        let up = 0.02 + 0.98 * roll(2);
+        let out = (1.0 - up * up).sqrt();
+        let way = Vec3::new(turn.cos() * out, up, turn.sin() * out);
+        // A dozen large ones, and small ones that sit on them.
+        if n < 12 {
+            (way * (0.36 + 0.16 * roll(3)), 0.40 + 0.18 * roll(4))
+        } else {
+            (way * (0.76 + 0.12 * roll(3)), 0.13 + 0.12 * roll(4))
+        }
+    })
+}
+
+/// How far the surface of `balls` is from the middle of the heap along `way`.
+fn surface(balls: &[(Vec3, f32)], way: Vec3) -> f32 {
+    (balls.iter())
+        .filter_map(|(at, r)| {
+            let on = way.dot(*at);
+            let left = on * on - at.length_squared() + r * r;
+            (left > 0.0).then(|| on + left.sqrt())
+        })
+        .fold(0.52, f32::max)
+}
+
 fn banks() -> MeshData {
-    const RINGS: u16 = 13;
-    const SIDES: u16 = 24;
+    const RINGS: u16 = 17;
+    const SIDES: u16 = 44;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for k in 0..HEAPS {
         let (at, radius) = heap(k);
@@ -126,30 +164,29 @@ fn banks() -> MeshData {
         if at.x + radius * 1.3 > -1.0 && at.length() < 60.0 {
             continue;
         }
+        let balls = balls(k);
         let place = |polar: f32, a: f32| {
-            let n = Vec3::new(polar.sin() * a.cos(), polar.cos(), polar.sin() * a.sin());
-            let lump = |size: f32| {
-                let q = n * size + Vec3::splat(k as f32 * 3.7);
-                noise(q.x + q.y * 0.6, q.z - q.y * 0.8)
-            };
-            let r = radius * (0.60 + 0.50 * lump(1.7) + 0.30 * lump(4.1) + 0.10 * lump(8.3));
-            at + n * r * Vec3::new(1.2, 0.80, 1.2)
+            let way = Vec3::new(polar.sin() * a.cos(), polar.cos(), polar.sin() * a.sin());
+            let rough = noise(way.x * 7.0 + k as f32 * 3.7, way.z * 7.0 + way.y * 3.0);
+            let r = radius * (surface(&balls, way) + 0.05 * rough);
+            at + way * r * Vec3::new(1.2, 0.86, 1.2)
         };
         let base = mesh.vertices.len() as u16;
         for ring in 0..=RINGS {
             // What is under the top of the cloud nobody sees.
-            let polar = f32::from(ring) / f32::from(RINGS) * PI * 0.66;
+            let polar = f32::from(ring) / f32::from(RINGS) * PI * 0.5;
             for side in 0..=SIDES {
                 let a = f32::from(side) / f32::from(SIDES) * TAU;
                 let p = place(polar, a);
-                let e = 0.09;
-                let (down, round) = (place(polar + e, a) - p, place(polar.max(0.05), a + e) - place(polar.max(0.05), a));
-                let n = round.cross(down);
+                let e = 0.05;
+                let round = place(polar.max(0.05), a + e) - place(polar.max(0.05), a - e);
+                let down = place(polar + e, a) - place(polar - e, a);
                 let out = (p - at).normalize_or(Vec3::Y);
+                let n = round.cross(down).normalize_or(out);
                 let n = if n.dot(out) < 0.0 { -n } else { n };
-                let n = (n.normalize_or(out) * 0.75 + out * 0.25).normalize_or(out);
+                // The shader wants to know which way the middle is: that is where it is thick.
                 mesh.vertices
-                    .push(Vertex::new(p.to_array(), n.to_array(), [0.0, 0.0]));
+                    .push(Vertex::new(p.to_array(), n.to_array(), [out.x, out.z]));
             }
         }
         let across = SIDES + 1;
@@ -173,7 +210,7 @@ mod tests {
         let mesh = banks();
         assert!(mesh.vertices.len() < 65_535);
         for vertex in &mesh.vertices {
-            let at = Vec3::from(vertex.position);
+            let at = Vec3::from(vertex.pos);
             let off = (at - MIDDLE).with_y(0.0).length();
             assert!(off > ROUND + 0.1 || at.y < -0.6, "{at}");
         }

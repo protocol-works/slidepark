@@ -35,12 +35,7 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
         lamps.push((PointLight::new(at, 0xffc083, 8.0, 14.0), from as u8));
     }
     lamps.push((
-        PointLight::new(
-            plan::CLOCK + Vec3::new(0.0, 3.0, 2.6),
-            0xffe2b4,
-            8.0,
-            14.0,
-        ),
+        PointLight::new(plan::CLOCK + Vec3::new(0.0, 3.0, 2.6), 0xffe2b4, 8.0, 14.0),
         3,
     ));
     // What the rooms behind the arches throw on the setts.
@@ -57,7 +52,12 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
 /// What the setts overhead are lit by besides, so that one sees what is up there.
 pub fn glows() -> Vec<(PointLight, u8)> {
     [(-14.0, 8.0), (-19.0, 3.0), (-20.0, 13.0), (-8.0, 4.0)]
-        .map(|(x, z)| (PointLight::new(Vec3::new(x, 5.5, z), 0xffb468, 16.0, 17.0), 1))
+        .map(|(x, z)| {
+            (
+                PointLight::new(Vec3::new(x, 5.5, z), 0xffb468, 16.0, 17.0),
+                1,
+            )
+        })
         .to_vec()
 }
 
@@ -117,7 +117,11 @@ impl Show {
             scene.set_visible(*group, k <= visit);
             if let Some(place) = scene.transform_mut(*group) {
                 let up = ease((now.here - 0.3) / RISES);
-                let deep = if k == visit { DEEP[k] * (1.0 - up) } else { 0.0 };
+                let deep = if k == visit {
+                    DEEP[k] * (1.0 - up)
+                } else {
+                    0.0
+                };
                 place.position = Vec3::NEG_Y * deep;
             }
         }

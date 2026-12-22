@@ -30,10 +30,7 @@ pub fn buoy() -> Pose3 {
 pub fn lent() -> [Pose3; 2] {
     let half = SLAB.y * 0.5;
     [
-        Pose3::new(
-            Vec3::new(-1.86, half + 0.002, 4.62),
-            Quat::IDENTITY,
-        ),
+        Pose3::new(Vec3::new(-1.86, half + 0.002, 4.62), Quat::IDENTITY),
         Pose3::new(
             plan::SHELTER + Vec3::new(-0.35, half + 0.002, 0.55),
             Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
@@ -74,7 +71,16 @@ fn slab(scene: &mut Scene, skins: &Skins, home: Pose3) -> Item {
 fn plant(scene: &mut Scene, stuff: &Stuff, home: Pose3) -> Item {
     let (mut clay, mut leaves) = (Parts::new(), Parts::new());
     clay.turned(
-        &[(0.0, -0.13), (0.085, -0.13), (0.115, 0.07), (0.135, 0.07), (0.135, 0.12), (0.115, 0.12), (0.105, 0.09), (0.0, 0.09)],
+        &[
+            (0.0, -0.13),
+            (0.085, -0.13),
+            (0.115, 0.07),
+            (0.135, 0.07),
+            (0.135, 0.12),
+            (0.115, 0.12),
+            (0.105, 0.09),
+            (0.0, 0.09),
+        ],
         24,
         Vec3::ZERO,
         Quat::IDENTITY,
@@ -86,7 +92,11 @@ fn plant(scene: &mut Scene, stuff: &Stuff, home: Pose3) -> Item {
         // A long leaf that bends over.
         leaves.sheet(2, 7, |u, v| {
             let wide = 0.034 * (v * std::f32::consts::PI * 0.92 + 0.2).sin().max(0.0);
-            let along = Vec3::new(out * v * v + 0.02, 0.09 + tall * (v - 0.35 * v * v * v), 0.0);
+            let along = Vec3::new(
+                out * v * v + 0.02,
+                0.09 + tall * (v - 0.35 * v * v * v),
+                0.0,
+            );
             let across = Vec3::Z * ((u - 0.5) * 2.0 * wide);
             let fold = Vec3::Y * ((u - 0.5).abs() * 0.02);
             (turn * (along + across + fold), [u, v])
@@ -161,26 +171,28 @@ pub fn furnish(
         display_name: "Terminus",
         exit_name: "slide",
         items,
-        fixtures: vec![Fixture {
-            name: "rope",
-            verb: "Pull",
-            focus: KNOT + Vec3::Y * 0.12,
-            radius: 0.34,
-            step: ROPE,
-            hold: 0.9,
-            wheel: None,
-            parts: vec![knot],
-        },
-        Fixture {
-            name: "hand",
-            verb: "Clap",
-            focus: super::cast::PALM,
-            radius: 0.30,
-            step: CLAPPED,
-            hold: 0.0,
-            wheel: None,
-            parts: Vec::new(),
-        }],
+        fixtures: vec![
+            Fixture {
+                name: "rope",
+                verb: "Pull",
+                focus: KNOT + Vec3::Y * 0.12,
+                radius: 0.34,
+                step: ROPE,
+                hold: 0.9,
+                wheel: None,
+                parts: vec![knot],
+            },
+            Fixture {
+                name: "hand",
+                verb: "Clap",
+                focus: super::cast::PALM,
+                radius: 0.30,
+                step: CLAPPED,
+                hold: 0.0,
+                wheel: None,
+                parts: Vec::new(),
+            },
+        ],
         toys: vec![Toy {
             name: "bell cord",
             verb: "Pull",
@@ -227,14 +239,14 @@ fn puzzle() -> PuzzleDef {
             .plainly("A rope hangs from the pole at the back of the tram"),
         StepDef::new("That is rather high up for a slide")
             .plainly("Something that floats could lift the basket off the slide"),
-        StepDef::new("For a moment that was a stair")
-            .plainly("Put the diamond on while the steps are up, and hang the missing ones between them"),
+        StepDef::new("For a moment that was a stair").plainly(
+            "Put the diamond on while the steps are up, and hang the missing ones between them",
+        ),
         StepDef::new("Somebody up there waters the plants")
             .plainly("Whoever waters the plants put the diamond on at the foot of the tower"),
         StepDef::new("Everybody is here. The clock is shut")
             .plainly("A tram goes when its bell is rung. So might a clock"),
-        StepDef::new("Somebody holds up a hand")
-            .plainly("It is a hand to be clapped"),
+        StepDef::new("Somebody holds up a hand").plainly("It is a hand to be clapped"),
     ];
     PuzzleDef {
         steps,
