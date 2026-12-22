@@ -4,7 +4,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::kit::{Place, Skin, hash};
+use super::kit::{Place, Skin, Slab, hash};
 use crate::interact::kit::Parts;
 
 const FLAT: Quat = Quat::IDENTITY;
@@ -44,7 +44,7 @@ pub fn table(place: &mut Place<'_>, wide: f32, deep: f32, high: f32) {
                 0.03,
             );
         }
-        p.block(v(wide, 0.035, deep), 0.01, v(0.0, high - 0.018, 0.0), FLAT);
+        p.slab(v(wide, 0.035, deep), 0.01, v(0.0, high - 0.018, 0.0), FLAT);
     });
 }
 
@@ -87,9 +87,9 @@ pub fn chair(place: &mut Place<'_>) {
                 8,
             );
         }
-        p.block(v(0.42, 0.05, 0.42), 0.012, v(0.0, 0.405, 0.0), FLAT);
+        p.slab(v(0.42, 0.05, 0.42), 0.012, v(0.0, 0.405, 0.0), FLAT);
         for (y, z, high) in [(0.95, -0.265, 0.09), (0.68, -0.21, 0.045)] {
-            p.block(
+            p.slab(
                 v(0.36, high, 0.022),
                 0.008,
                 v(0.0, y, z),
@@ -98,7 +98,7 @@ pub fn chair(place: &mut Place<'_>) {
         }
     });
     place.of(Skin::Velvet, |p| {
-        p.block(v(0.41, 0.07, 0.41), 0.03, v(0.0, 0.445, 0.0), FLAT);
+        p.slab(v(0.41, 0.07, 0.41), 0.03, v(0.0, 0.445, 0.0), FLAT);
     });
 }
 
@@ -106,18 +106,18 @@ pub fn chair(place: &mut Place<'_>) {
 pub fn armchair(place: &mut Place<'_>, seats: u32, skin: Skin) {
     let wide = 0.56 * seats as f32;
     place.of(skin, |p| {
-        p.block(v(wide + 0.3, 0.26, 0.74), 0.05, v(0.0, 0.2, 0.0), FLAT);
+        p.slab(v(wide + 0.3, 0.26, 0.74), 0.05, v(0.0, 0.2, 0.0), FLAT);
         for k in 0..seats {
             let x = (k as f32 + 0.5) * 0.56 - wide * 0.5;
-            p.block(v(0.54, 0.16, 0.6), 0.06, v(x, 0.38, 0.05), FLAT);
-            p.block(
+            p.slab(v(0.54, 0.16, 0.6), 0.06, v(x, 0.38, 0.05), FLAT);
+            p.slab(
                 v(0.54, 0.5, 0.17),
                 0.07,
                 v(x, 0.68, -0.24),
                 Quat::from_rotation_x(-0.16),
             );
         }
-        p.block(
+        p.slab(
             v(wide + 0.26, 0.62, 0.16),
             0.07,
             v(0.0, 0.52, -0.34),
@@ -125,7 +125,7 @@ pub fn armchair(place: &mut Place<'_>, seats: u32, skin: Skin) {
         );
         for side in [-1.0_f32, 1.0] {
             let x = side * (wide * 0.5 + 0.08);
-            p.block(v(0.17, 0.42, 0.72), 0.05, v(x, 0.36, 0.0), FLAT);
+            p.slab(v(0.17, 0.42, 0.72), 0.05, v(x, 0.36, 0.0), FLAT);
             p.rod(v(x, 0.57, -0.33), v(x, 0.57, 0.37), 0.095, 18);
         }
     });
@@ -145,17 +145,17 @@ pub fn armchair(place: &mut Place<'_>, seats: u32, skin: Skin) {
 /// A chest with `rows` drawers.
 pub fn chest(place: &mut Place<'_>, wide: f32, high: f32, rows: u32) {
     place.of(Skin::Wood, |p| {
-        p.block(
+        p.slab(
             v(wide, high - 0.1, 0.44),
             0.012,
             v(0.0, high * 0.5 + 0.03, 0.0),
             FLAT,
         )
-        .block(v(wide + 0.05, 0.03, 0.49), 0.01, v(0.0, high, 0.0), FLAT);
+        .slab(v(wide + 0.05, 0.03, 0.49), 0.01, v(0.0, high, 0.0), FLAT);
         let row = (high - 0.16) / rows as f32;
         for k in 0..rows {
             let y = 0.12 + (k as f32 + 0.5) * row;
-            p.block(
+            p.slab(
                 v(wide - 0.08, row - 0.03, 0.02),
                 0.006,
                 v(0.0, y, 0.225),
@@ -183,10 +183,10 @@ pub fn books(place: &mut Place<'_>, wide: f32, high: f32, salt: u32) {
     let row = high / rows as f32;
     place.of(Skin::Wood, |p| {
         for x in [-wide * 0.5, wide * 0.5] {
-            p.block(v(0.035, high, 0.28), 0.006, v(x, high * 0.5, 0.0), FLAT);
+            p.slab(v(0.035, high, 0.28), 0.006, v(x, high * 0.5, 0.0), FLAT);
         }
         for k in 0..=rows {
-            p.block(
+            p.slab(
                 v(wide, 0.028, 0.28),
                 0.006,
                 v(0.0, k as f32 * row + 0.014, 0.0),
@@ -194,7 +194,7 @@ pub fn books(place: &mut Place<'_>, wide: f32, high: f32, salt: u32) {
             );
         }
         p.cuboid(v(wide, high, 0.012), v(0.0, high * 0.5, -0.134), FLAT);
-        p.block(
+        p.slab(
             v(wide + 0.08, 0.05, 0.32),
             0.015,
             v(0.0, high + 0.03, 0.0),
@@ -216,7 +216,7 @@ pub fn books(place: &mut Place<'_>, wide: f32, high: f32, salt: u32) {
                     let gap = hash(id, 3) > 0.93;
                     if !gap && (hash(id, 4) * 4.0) as usize % 4 == n {
                         let lean = if hash(id, 5) > 0.9 { 0.16 } else { 0.0 };
-                        p.block(
+                        p.slab(
                             v(thick, tall, 0.16 + 0.04 * hash(id, 6)),
                             0.004,
                             v(x + thick * 0.5, k as f32 * row + 0.03 + tall * 0.5, 0.02),
@@ -240,7 +240,7 @@ pub fn picture(place: &mut Place<'_>, at: Vec3, wide: f32, high: f32, skin: Skin
             (v(0.055, high + 0.1, 0.035), wide * 0.5 + 0.02, 0.0),
             (v(0.055, high + 0.1, 0.035), -wide * 0.5 - 0.02, 0.0),
         ] {
-            p.block(size, 0.012, at + v(dx, dy, 0.02), FLAT);
+            p.slab(size, 0.012, at + v(dx, dy, 0.02), FLAT);
         }
     });
     place.of(skin, |p| {
@@ -300,7 +300,7 @@ pub fn window(place: &mut Place<'_>, at: Vec3, wide: f32, high: f32) {
             (v(0.1, high, 0.08), wide * 0.5 + 0.05, 0.0),
             (v(0.1, high, 0.08), -wide * 0.5 - 0.05, 0.0),
         ] {
-            p.block(size, 0.014, at + v(dx, dy, 0.03), FLAT);
+            p.slab(size, 0.014, at + v(dx, dy, 0.03), FLAT);
         }
     });
     place.of(Skin::Wood, |p| {
@@ -464,10 +464,10 @@ pub fn bottle(p: &mut Parts, at: Vec3, high: f32) {
 /// A clock in a tall case.
 pub fn clock(place: &mut Place<'_>) {
     place.of(Skin::Wood, |p| {
-        p.block(v(0.5, 0.42, 0.32), 0.015, v(0.0, 0.21, 0.0), FLAT)
-            .block(v(0.36, 0.95, 0.24), 0.012, v(0.0, 0.88, 0.0), FLAT)
-            .block(v(0.5, 0.5, 0.3), 0.015, v(0.0, 1.6, 0.0), FLAT)
-            .block(v(0.56, 0.05, 0.35), 0.015, v(0.0, 1.87, 0.0), FLAT);
+        p.slab(v(0.5, 0.42, 0.32), 0.015, v(0.0, 0.21, 0.0), FLAT)
+            .slab(v(0.36, 0.95, 0.24), 0.012, v(0.0, 0.88, 0.0), FLAT)
+            .slab(v(0.5, 0.5, 0.3), 0.015, v(0.0, 1.6, 0.0), FLAT)
+            .slab(v(0.56, 0.05, 0.35), 0.015, v(0.0, 1.87, 0.0), FLAT);
     });
     place.of(Skin::Paper, |p| {
         p.dial(
@@ -530,7 +530,7 @@ pub fn parlour_palm(place: &mut Place<'_>, high: f32, salt: u32) {
         p.rod(Vec3::Y * 0.25, Vec3::Y * (high * 0.45), 0.02, 8);
     });
     place.of(Skin::Frond, |p| {
-        super::palm::crown(p, Vec3::Y * (high * 0.45), 9, high * 0.55, salt);
+        super::palm::crown(p, Vec3::Y * (high * 0.45), 9, high * 0.55, salt, Vec3::ZERO);
     });
 }
 

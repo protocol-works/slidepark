@@ -1,15 +1,14 @@
 //! What stands in the nine rooms, each on its own floor.
 
-use std::f32::consts::{FRAC_PI_2, PI};
+mod upper;
+
+use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::furniture::{
-    armchair, books, bottle, chair, chest, clock, curtains, ivy, lamp, litter, parlour_palm,
-    picture, sconce, table, window,
-};
-use super::kit::{Kind, Set, Skin, When, hash, room, step};
-use super::plan::{BACK, BELL, Cell, FLOORS, FRONT, GALLERY, SOUTH, WIDE};
+use super::furniture::{bottle, ivy, lamp, litter, picture, sconce};
+use super::kit::{Kind, Set, Skin, Slab, When, hash, room, step};
+use super::plan::{BACK, BELL, Cell, FLOORS, FRONT, GALLERY, SOUTH};
 use crate::interact::kit::Parts;
 
 const FLAT: Quat = Quat::IDENTITY;
@@ -26,13 +25,13 @@ fn v(x: f32, y: f32, z: f32) -> Vec3 {
 pub fn build(set: &mut Set) {
     bar(set);
     desk(set);
-    study(set);
-    band(set);
-    parlour(set);
-    bedroom(set);
-    ballroom(set);
-    loft(set);
-    gallery(set);
+    upper::study(set);
+    upper::band(set);
+    upper::parlour(set);
+    upper::bedroom(set);
+    upper::ballroom(set);
+    upper::loft(set);
+    upper::gallery(set);
     ruin(set);
 }
 
@@ -42,7 +41,7 @@ fn bar(set: &mut Set) {
     let (wide, deep) = (3.3, -1.0);
     let x = -0.35;
     place.of(Skin::Wood, |p| {
-        p.block(v(wide, 1.0, 0.5), 0.02, v(x, 0.5, deep - 0.05), FLAT);
+        p.slab(v(wide, 1.0, 0.5), 0.02, v(x, 0.5, deep - 0.05), FLAT);
         for k in 0..30_u8 {
             let at = x + (f32::from(k) / 29.0 - 0.5) * (wide - 0.12);
             p.rod(
@@ -54,20 +53,20 @@ fn bar(set: &mut Set) {
         }
         // The shelves behind.
         for y in [1.15_f32, 1.62, 2.09] {
-            p.block(v(3.4, 0.035, 0.24), 0.008, v(0.0, y, WALL + 0.14), FLAT);
+            p.slab(v(3.4, 0.035, 0.24), 0.008, v(0.0, y, WALL + 0.14), FLAT);
         }
         for side in [-1.0_f32, 1.0] {
-            p.block(
+            p.slab(
                 v(0.09, 1.55, 0.27),
                 0.015,
                 v(side * 1.72, 1.55, WALL + 0.14),
                 FLAT,
             );
         }
-        p.block(v(3.7, 0.16, 0.32), 0.03, v(0.0, 2.4, WALL + 0.16), FLAT);
+        p.slab(v(3.7, 0.16, 0.32), 0.03, v(0.0, 2.4, WALL + 0.16), FLAT);
     });
     place.of(Skin::Marble, |p| {
-        p.block(v(wide + 0.16, 0.05, 0.72), 0.02, v(x, 1.045, deep), FLAT);
+        p.slab(v(wide + 0.16, 0.05, 0.72), 0.02, v(x, 1.045, deep), FLAT);
     });
     place.of(Skin::Brass, |p| {
         p.rod(
@@ -187,15 +186,15 @@ fn desk(set: &mut Set) {
     let deep = -0.62;
     let x = -0.35;
     place.of(Skin::Wood, |p| {
-        p.block(v(2.7, 1.04, 0.52), 0.02, v(x, 0.52, deep - 0.06), FLAT);
+        p.slab(v(2.7, 1.04, 0.52), 0.02, v(x, 0.52, deep - 0.06), FLAT);
         for k in 0..5_u8 {
             let at = x + (f32::from(k) - 2.0) * 0.53;
-            p.block(v(0.44, 0.7, 0.03), 0.01, v(at, 0.52, deep + 0.21), FLAT);
+            p.slab(v(0.44, 0.7, 0.03), 0.01, v(at, 0.52, deep + 0.21), FLAT);
         }
-        p.block(v(2.84, 0.05, 0.7), 0.018, v(x, 1.07, deep - 0.02), FLAT);
+        p.slab(v(2.84, 0.05, 0.7), 0.018, v(x, 1.07, deep - 0.02), FLAT);
         // Pigeon-holes for the keys, on the wall behind.
-        p.block(v(3.0, 0.05, 0.2), 0.01, v(0.0, 1.12, WALL + 0.12), FLAT)
-            .block(v(3.0, 0.08, 0.24), 0.015, v(0.0, 2.62, WALL + 0.13), FLAT);
+        p.slab(v(3.0, 0.05, 0.2), 0.01, v(0.0, 1.12, WALL + 0.12), FLAT)
+            .slab(v(3.0, 0.08, 0.24), 0.015, v(0.0, 2.62, WALL + 0.13), FLAT);
         for k in 0..=9_u8 {
             let at = (f32::from(k) / 9.0 - 0.5) * 2.96;
             p.cuboid(v(0.02, 1.48, 0.19), v(at, 1.87, WALL + 0.12), FLAT);
@@ -228,7 +227,7 @@ fn desk(set: &mut Set) {
             let at = ((k % 9) as f32 + 0.5) / 9.0 * 2.96 - 1.48;
             let y = 1.13 + 0.25 * ((k / 9) as f32);
             if hash(k, 72) > 0.6 {
-                p.block(
+                p.slab(
                     v(0.16, 0.012, 0.12),
                     0.002,
                     v(at, y + 0.02, WALL + 0.14),
@@ -237,7 +236,7 @@ fn desk(set: &mut Set) {
             }
         }
         // The guest book.
-        p.block(
+        p.slab(
             v(0.52, 0.03, 0.34),
             0.006,
             v(x + 0.45, 1.115, deep),
@@ -255,8 +254,8 @@ fn desk(set: &mut Set) {
     debug_assert!((foot + v(x - 1.0, 1.0, deep)).distance(BELL) < 1.0);
     let mut trunk = place.moved(step(1.65, 0.0, 0.7, -0.4));
     trunk.of(Skin::Leather, |p| {
-        p.block(v(0.8, 0.46, 0.44), 0.03, v(0.0, 0.23, 0.0), FLAT)
-            .block(
+        p.slab(v(0.8, 0.46, 0.44), 0.03, v(0.0, 0.23, 0.0), FLAT)
+            .slab(
                 v(0.56, 0.18, 0.38),
                 0.03,
                 v(0.05, 0.56, 0.0),
@@ -269,266 +268,9 @@ fn desk(set: &mut Set) {
                 p.egg(Vec3::splat(0.028), v(a, y, z), FLAT);
             }
         }
-        p.block(v(0.1, 0.08, 0.02), 0.006, v(0.0, 0.33, 0.225), FLAT);
+        p.slab(v(0.1, 0.08, 0.02), 0.006, v(0.0, 0.33, 0.225), FLAT);
     });
     trunk.solid(v(-0.42, 0.0, -0.24), v(0.42, 0.64, 0.24));
-}
-
-/// Upside down over the bar: a study, with somebody reading under a lamp that stands up from the
-/// ceiling, as we would say.
-fn study(set: &mut Set) {
-    let mut place = set.at(room(Cell::Study), Kind::Prop, When::Both);
-    // Upside down, right is left: the hole in the floor is a little left of the middle there.
-    armchair(
-        &mut place.moved(step(-1.62, 0.0, -1.9, -0.6)),
-        1,
-        Skin::Leather,
-    );
-    lamp(&mut place, v(-2.02, 0.0, -1.35), 1.5);
-    books(
-        &mut place.moved(step(1.15, 0.0, WALL + 0.17, 0.0)),
-        1.9,
-        2.15,
-        100,
-    );
-    books(
-        &mut place.moved(step(-1.05, 0.0, WALL + 0.17, 0.0)),
-        1.9,
-        2.15,
-        300,
-    );
-    chest(
-        &mut place.moved(step(1.98, 0.0, -0.8, -FRAC_PI_2)),
-        0.8,
-        0.8,
-        3,
-    );
-    place.of(Skin::Brass, |p| {
-        // A globe on the chest.
-        p.turned(
-            &[(0.1, 0.82), (0.02, 0.85), (0.015, 0.92)],
-            16,
-            v(1.98, 0.0, -0.8),
-            FLAT,
-        )
-        .ring(v(1.98, 1.07, -0.8), Vec3::X, 0.17, 0.008);
-    });
-    place.of(Skin::Leather, |p| {
-        p.egg(Vec3::splat(0.15), v(1.98, 1.07, -0.8), FLAT);
-    });
-}
-
-/// The bandstand and its chairs.
-fn band(set: &mut Set) {
-    let mut place = set.at(room(Cell::Band), Kind::Prop, When::Both);
-    curtains(
-        &mut place.moved(step(0.0, 0.0, WALL + 0.05, 0.0)),
-        4.1,
-        2.72,
-    );
-    window(&mut place, v(0.0, 1.7, WALL), 1.5, 1.3);
-    for (x, z, yaw) in [(-1.75, -2.6, 0.7), (1.72, -2.75, -0.7), (-1.85, -0.8, 1.2)] {
-        chair(&mut place.moved(step(x, 0.0, z, yaw)));
-    }
-    let mut stand = place.moved(step(1.35, 0.0, -0.95, 2.2));
-    stand.of(Skin::Iron, |p| {
-        for k in 0..3_u8 {
-            let a = f32::from(k) / 3.0 * 2.0 * PI;
-            p.rod(
-                v(0.0, 0.25, 0.0),
-                v(a.cos() * 0.24, 0.0, a.sin() * 0.24),
-                0.008,
-                6,
-            );
-        }
-        p.rod(v(0.0, 0.2, 0.0), v(0.0, 1.05, 0.0), 0.01, 8);
-        p.block(
-            v(0.46, 0.32, 0.01),
-            0.004,
-            v(0.0, 1.16, 0.0),
-            Quat::from_rotation_x(-0.45),
-        );
-    });
-    stand.fine().of(Skin::Paper, |p| {
-        p.block(
-            v(0.4, 0.27, 0.006),
-            0.002,
-            v(0.0, 1.165, 0.01),
-            Quat::from_rotation_x(-0.45),
-        );
-    });
-    // A cello that waits for its player.
-    let mut cello = place.moved(step(-1.9, 0.0, -1.75, 0.9));
-    cello.of(Skin::Wood, |p| {
-        let lean = Quat::from_rotation_x(-0.2);
-        p.egg(v(0.2, 0.19, 0.07), v(0.0, 0.34, 0.0), lean)
-            .egg(v(0.16, 0.17, 0.065), v(0.0, 0.62, -0.06), lean)
-            .block(v(0.045, 0.62, 0.03), 0.01, v(0.0, 1.0, -0.11), lean)
-            .egg(v(0.03, 0.05, 0.03), v(0.0, 1.32, -0.18), lean);
-    });
-}
-
-/// On its side, to the right of the band: somebody's parlour.
-fn parlour(set: &mut Set) {
-    let mut place = set.at(room(Cell::Parlour), Kind::Prop, When::Both);
-    armchair(
-        &mut place.moved(step(-0.75, 0.0, -1.75, -0.35)),
-        1,
-        Skin::Velvet,
-    );
-    armchair(
-        &mut place.moved(step(0.55, 0.0, -2.85, 0.0)),
-        2,
-        Skin::Velvet,
-    );
-    lamp(&mut place, v(-1.28, 0.0, -2.6), 1.45);
-    window(&mut place, v(0.0, 2.35, WALL), 1.1, 1.5);
-    picture(&mut place, v(1.05, 2.0, WALL), 0.5, 0.65, Skin::Leather);
-    picture(&mut place, v(-1.05, 2.1, WALL), 0.42, 0.5, Skin::Leather);
-    let mut tea = place.moved(step(0.72, 0.0, -1.35, 0.3));
-    table(&mut tea, 0.55, 0.45, 0.5);
-    tea.of(Skin::Brass, |p| {
-        // A gramophone.
-        p.sheet(24, 8, |a, b| {
-            let turn = a * 2.0 * PI;
-            let r = 0.02 + 0.17 * b * b;
-            let way = v(0.35, 0.62, 0.7).normalize();
-            let side = way.cross(Vec3::Y).normalize();
-            let up = side.cross(way);
-            let at = v(0.0, 0.66, -0.05) + way * (0.36 * b);
-            (at + (side * turn.cos() + up * turn.sin()) * r, [a, b])
-        });
-    });
-    tea.of(Skin::Wood, |p| {
-        p.block(v(0.34, 0.14, 0.32), 0.015, v(0.0, 0.575, 0.0), FLAT);
-    });
-}
-
-/// On its side, to the left of the ballroom. The bed is a door.
-fn bedroom(set: &mut Set) {
-    let mut place = set.at(room(Cell::Bed), Kind::Prop, When::Both);
-    window(&mut place, v(0.15, 2.4, WALL), 1.0, 1.4);
-    chest(&mut place.moved(step(1.18, 0.0, -2.75, 0.0)), 0.6, 0.85, 3);
-    lamp(&mut place, v(1.18, 0.86, -2.8), 0.36);
-    picture(&mut place, v(1.1, 2.1, WALL), 0.42, 0.55, Skin::Leather);
-    picture(&mut place, v(-1.05, 2.0, WALL), 0.5, 0.65, Skin::Leather);
-    // Slippers.
-    place.fine().of(Skin::Velvet, |p| {
-        for x in [1.05_f32, 1.18] {
-            p.egg(
-                v(0.045, 0.035, 0.12),
-                v(x, 0.03, -0.7),
-                Quat::from_rotation_y(0.2),
-            );
-        }
-    });
-}
-
-/// Upside down under the roof, with mirrors.
-fn ballroom(set: &mut Set) {
-    let mut place = set.at(room(Cell::Ball), Kind::Prop, When::Both);
-    for x in [-1.35_f32, 1.35] {
-        window(&mut place, v(x, 1.65, WALL), 0.9, 1.7);
-    }
-    curtains(&mut place.moved(step(0.0, 0.0, WALL + 0.04, 0.0)), 1.3, 2.5);
-    for (x, yaw) in [(-1.7_f32, 0.3_f32), (-1.1, -0.2), (1.8, -0.4)] {
-        chair(&mut place.moved(step(x, 0.0, -2.95, yaw)));
-    }
-    parlour_palm(&mut place.moved(step(-1.95, 0.0, -0.75, 0.0)), 1.7, 500);
-    sconce(&mut place, v(0.0, 1.9, WALL));
-}
-
-/// The loft, where what is left over stands about: the only room up there that has our down.
-fn loft(set: &mut Set) {
-    let mut place = set.at(room(Cell::Loft), Kind::Prop, When::Both);
-    let mut fall = place.moved(step(-1.6, 0.0, -2.75, 0.4));
-    fall.of(Skin::Boards, |p| {
-        p.block(v(0.9, 0.7, 0.6), 0.01, v(0.0, 0.35, 0.0), FLAT)
-            .block(
-                v(0.6, 0.45, 0.5),
-                0.01,
-                v(0.1, 0.93, 0.0),
-                Quat::from_rotation_y(0.3),
-            );
-    });
-    clock(&mut place.moved(step(1.8, 0.0, -2.95, -0.35)));
-    books(
-        &mut place.moved(step(0.35, 0.0, WALL + 0.17, 0.0)),
-        1.4,
-        1.5,
-        700,
-    );
-    window(&mut place, v(-0.9, 1.75, WALL), 0.9, 1.1);
-    armchair(
-        &mut place.moved(step(1.75, 0.0, -1.1, -1.1)),
-        1,
-        Skin::Leather,
-    );
-}
-
-/// The gallery: doors that lead nowhere, and lamps between them.
-fn gallery(set: &mut Set) {
-    let world = step(0.0, GALLERY, SOUTH - 0.03, PI);
-    let mut place = set.at(world, Kind::Prop, When::Both);
-    for x in [-4.6_f32, -1.6, 1.6, 4.6] {
-        place.of(Skin::Wood, |p| {
-            for side in [-1.0_f32, 1.0] {
-                p.block(
-                    v(0.13, 2.25, 0.09),
-                    0.015,
-                    v(x + side * 0.56, 1.125, 0.03),
-                    FLAT,
-                );
-            }
-            p.block(v(1.34, 0.17, 0.11), 0.02, v(x, 2.3, 0.04), FLAT)
-                .block(v(1.0, 2.18, 0.045), 0.006, v(x, 1.09, 0.02), FLAT);
-            for (y, high) in [(0.52_f32, 0.72_f32), (1.47, 0.92)] {
-                p.block(v(0.72, high, 0.025), 0.012, v(x, y, 0.045), FLAT);
-            }
-        });
-        place.of(Skin::Brass, |p| {
-            p.egg(Vec3::splat(0.032), v(x + 0.4, 1.02, 0.1), FLAT).rod(
-                v(x + 0.4, 1.02, 0.04),
-                v(x + 0.4, 1.02, 0.1),
-                0.012,
-                10,
-            );
-        });
-    }
-    for x in [-6.2_f32, -3.1, 0.0, 3.1, 6.2] {
-        sconce(&mut place, v(x, 1.95, 0.02));
-    }
-    // A runner along it, and up the wall at its west end, over the edge and on: it is the carpet of
-    // the study's floor further up.
-    let mut runner = set.at(Mat4::IDENTITY, Kind::Shell, When::Both);
-    let half = 0.7;
-    let z = 5.55;
-    let y = GALLERY + 0.026;
-    let bend = 0.55;
-    let quarter = bend * FRAC_PI_2;
-    let flat = 11.3;
-    let up = 3.4;
-    let total = flat + quarter + up;
-    runner.of(Skin::Carpet, |p| {
-        p.sheet(1, 60, |a, b| {
-            let s = b * total;
-            let across = z + (a - 0.5) * 2.0 * half;
-            let corner = -WIDE + 0.03;
-            let at = if s < flat {
-                v(corner + bend + flat - s, y, across)
-            } else if s < flat + quarter {
-                let turn = (s - flat) / bend;
-                v(
-                    corner + bend - bend * turn.sin(),
-                    y + bend * (1.0 - turn.cos()),
-                    across,
-                )
-            } else {
-                v(corner, y + bend + s - flat - quarter, across)
-            };
-            (at, [s, a * 2.0 * half])
-        });
-    });
 }
 
 /// What ninety years did: leaves in the corners, ivy over the edges, ferns where it is damp.
@@ -591,7 +333,7 @@ fn ruin(set: &mut Set) {
         .into_iter()
         .enumerate()
         {
-            super::palm::crown(p, v(x, 0.02, z), 11, long, 600 + k as u32 * 20);
+            super::palm::crown(p, v(x, 0.02, z), 11, long, 600 + k as u32 * 20, Vec3::ZERO);
         }
     });
     place.of(Skin::Boards, |p| {

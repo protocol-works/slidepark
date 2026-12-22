@@ -1,6 +1,8 @@
 //! The guests as they are drawn: the shared figures, made again with four meshes each and one
 //! material for all of them.
 
+use std::collections::BTreeMap;
+
 use relic::core::Vertex;
 use relic::prelude::*;
 
@@ -42,7 +44,12 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                     (part as f32 + 0.5) / ROW as f32,
                     (index as f32 + 0.5) / MANY as f32,
                 ];
-                let mesh = entry.geometry.to_mesh_data();
+                // Cloth hangs in wide folds; hands and hats need theirs.
+                let coat = part == 0 || part == 5 || part == 6;
+                let mesh = coarser(
+                    &entry.geometry.to_mesh_data(),
+                    if coat { 0.02 } else { 0.008 },
+                );
                 let base = whole.vertices.len() as u16;
                 (whole.vertices).extend(
                     mesh.vertices
@@ -107,4 +114,56 @@ impl Figures {
             }
         }
     }
+}
+
+/// `mesh` with everything in one box of `size` and facing the same side made one corner.
+fn coarser(mesh: &MeshData, size: f32) -> MeshData {
+    let mut boxes: BTreeMap<[i32; 4], usize> = BTreeMap::new();
+    let mut sums: Vec<(Vec3, Vec3, f32)> = Vec::new();
+    let to: Vec<usize> = (mesh.vertices.iter())
+        .map(|vertex| {
+            let (at, normal) = (Vec3::from(vertex.pos), Vec3::from(vertex.normal));
+            let cell = (at / size).floor();
+            // Both sides of a hem stay apart.
+            let side = normal.abs();
+            let axis = if side.x > side.y && side.x > side.z {
+                normal.x.signum() as i32
+            } else if side.y > side.z {
+                2 * normal.y.signum() as i32
+            } else {
+                3 * normal.z.signum() as i32
+            };
+            // Neighbours over an edge share their corner unless they face apart.
+            let key = [cell.x as i32, cell.y as i32, cell.z as i32, axis];
+            let index = *boxes.entry(key).or_insert_with(|| {
+                sums.push((Vec3::ZERO, Vec3::ZERO, 0.0));
+                sums.len() - 1
+            });
+            let sum = &mut sums[index];
+            *sum = (sum.0 + at, sum.1 + normal, sum.2 + 1.0);
+            index
+        })
+        .collect();
+    // One place for all sides of a box, so that no seam opens between them.
+    let mut places: BTreeMap<[i32; 3], (Vec3, f32)> = BTreeMap::new();
+    for (key, index) in &boxes {
+        let place = places.entry([key[0], key[1], key[2]]).or_default();
+        *place = (place.0 + sums[*index].0, place.1 + sums[*index].2);
+    }
+    let mut vertices = vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); sums.len()];
+    for (key, index) in &boxes {
+        let (sum, count) = places[&[key[0], key[1], key[2]]];
+        let normal = sums[*index].1.normalize_or(Vec3::Y);
+        vertices[*index] = Vertex::new((sum / count).to_array(), normal.to_array(), [0.0; 2]);
+    }
+    let place = |index: usize| Vec3::from(vertices[index].pos);
+    let mut indices = Vec::new();
+    for corner in mesh.indices.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| to[usize::from(corner[k])]);
+        let area = (place(b) - place(a)).cross(place(c) - place(a));
+        if area.length_squared() > 1e-14 {
+            indices.extend([a as u16, b as u16, c as u16]);
+        }
+    }
+    MeshData::new(vertices, indices)
 }

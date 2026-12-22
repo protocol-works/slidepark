@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::fittings;
-use super::plan::{BACK, CEILING, Cell, FRONT, SOUTH, WIDE};
+use super::plan::{BACK, CEILING, Cell, SOUTH, WIDE};
 use super::shell::SKYLIGHT;
 use super::state::Hotel;
 use crate::interact::film::Year;
@@ -30,14 +30,14 @@ const SUN: Beam = Beam {
     from: Vec3::new(5.0, 21.0, 6.2),
     to: Vec3::new(-2.6, 2.0, -4.6),
     colour: 0xffd9a0,
-    power: 2600.0,
+    power: 3600.0,
     half: 0.34,
 };
 const LAMP: Beam = Beam {
-    from: Vec3::new(4.6, 12.6, 6.4),
-    to: Vec3::new(-0.8, 4.6, -5.4),
+    from: Vec3::new(6.7, 13.0, 0.4),
+    to: Vec3::new(-2.6, 4.4, -6.2),
     colour: 0xffffff,
-    power: 900.0,
+    power: 620.0,
     half: 0.72,
 };
 
@@ -69,27 +69,23 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         RectAreaLight::new(
             Vec3::new(middle.x, CEILING - 0.02, middle.y),
             0xdfe9f2,
-            9.0,
+            11.0,
             half.x,
             half.y,
         )
         .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
     );
-    // Some of the evening comes in through the open front of the building behind the arrival.
-    zone.baked.rects.push(RectAreaLight::new(
-        Vec3::new(0.0, 3.0, SOUTH - 0.5),
-        0xffe6c4,
-        1.1,
-        4.5,
-        1.0,
-    ));
+    // The evening in the three windows over the gallery.
+    for (at, half) in super::shell::windows() {
+        let light = RectAreaLight::new(at - Vec3::Z * 0.12, 0xffc98c, 7.0, half.x, half.y);
+        zone.baked.rects.push(light);
+    }
     zone.bake = BakeSpec::default().with_texels_per_unit(12.0).with_volume(
         Vec3::new(-WIDE + 0.35, 0.35, BACK + 0.45),
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
-    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.55, 0.022);
-    let _ = FRONT;
+    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.012);
 }
 
 /// Sets the lamps to the year `hotel` is in.
@@ -98,7 +94,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let beam = if film { &LAMP } else { &SUN };
     let lamps = [
         (KEY, beam.power),
-        (RIM, if film { 260.0 } else { 0.0 }),
+        (RIM, if film { 60.0 } else { 0.0 }),
         (LOBBY, if film { 34.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {

@@ -11,15 +11,10 @@ use crate::zones::guests::{Act, Bearing, Dress, Hat, Manner, Posture};
 pub const BARMAN: usize = 0;
 pub const PORTER: usize = 1;
 pub const GUARD: usize = 2;
-pub const READER: usize = 3;
 pub const CONDUCTOR: usize = 4;
-pub const KNITTER: usize = 5;
 pub const SLEEPLESS: usize = 6;
 pub const WAITER: usize = 7;
-pub const CRITIC: usize = 8;
 pub const HARPIST: usize = 9;
-pub const HOSTESS: usize = 10;
-pub const VISITOR: usize = 11;
 /// How many there are.
 pub const MANY: usize = 12;
 
@@ -159,6 +154,8 @@ pub const DRESS: [Dress; MANY] = {
 
 #[cfg(test)]
 mod tests {
+    const READER: usize = 3;
+    const KNITTER: usize = 5;
     use super::*;
 
     #[test]

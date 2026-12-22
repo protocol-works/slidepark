@@ -6,10 +6,10 @@ use std::f32::consts::FRAC_PI_2;
 use relic::prelude::*;
 
 use super::fall::smooth;
-use super::kit::{Kind, Set, Skin, Skins, When};
+use super::kit::{Kind, Set, Skin, Skins, Slab, When};
 use super::plan::{Cell, DOOR_1, DOOR_2, DOOR_3, FLOORS, FRONT, HOLE_BACK, LEVERS, THICK, WALLS};
 use super::state::Hotel;
-use crate::interact::kit::{Parts, plain};
+use crate::interact::kit::Parts;
 use crate::interact::spec::{Pose3, Toy};
 use crate::interact::things::Stuff;
 
@@ -73,13 +73,13 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
     let long = DEEP - 0.04;
     let mut frame = Parts::new();
     frame
-        .block(
+        .slab(
             Vec3::new(wide, 0.12, long),
             0.02,
             Vec3::new(0.0, 0.06, long * 0.5),
             flat,
         )
-        .block(
+        .slab(
             Vec3::new(wide, 0.62, 0.06),
             0.03,
             Vec3::new(0.0, 0.4, 0.05),
@@ -103,7 +103,7 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
         );
     }
     let mut mattress = Parts::new();
-    mattress.block(
+    mattress.slab(
         Vec3::new(wide - 0.14, 0.26, long - 0.16),
         0.07,
         Vec3::new(0.0, 0.25, long * 0.5),
@@ -111,14 +111,14 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
     );
     let mut sheets = Parts::new();
     for x in [-0.44_f32, 0.44] {
-        sheets.block(
+        sheets.slab(
             Vec3::new(0.78, 0.16, 0.42),
             0.075,
             Vec3::new(x, 0.43, 0.32),
             Quat::from_rotation_x(0.18),
         );
     }
-    sheets.block(
+    sheets.slab(
         Vec3::new(wide - 0.1, 0.035, 0.3),
         0.012,
         Vec3::new(0.0, 0.41, 0.72),
@@ -166,14 +166,14 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
     let at = Vec3::new(DOOR_2.0 + 0.01, FLOORS[3], FRONT - DEEP * 0.5);
     let hinge = Pose3::new(at, flat);
     let mut hatch = Parts::new();
-    hatch.block(
+    hatch.slab(
         Vec3::new(wide, THICK - 0.06, DEEP - 0.04),
         0.015,
         Vec3::new(wide * 0.5 + 0.01, 0.02, 0.0),
         flat,
     );
     let mut face = Parts::new();
-    face.block(
+    face.slab(
         Vec3::new(wide, 0.03, DEEP - 0.04),
         0.006,
         Vec3::new(wide * 0.5 + 0.01, -0.105, 0.0),
@@ -217,7 +217,7 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
         let hinge = Pose3::new(Vec3::new(edge, FLOORS[1], FRONT - DEEP * 0.5), flat);
         let mut leaf = Parts::new();
         let inwards = -side * (half * 0.5);
-        leaf.block(
+        leaf.slab(
             Vec3::new(half - 0.02, THICK - 0.06, DEEP - 0.04),
             0.012,
             Vec3::new(inwards, 0.0, 0.0),
@@ -308,14 +308,14 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
         for lever in LEVERS {
             let at = lever - Vec3::Y * 0.13;
             for x in [-0.045_f32, 0.045] {
-                p.block(
+                p.slab(
                     Vec3::new(0.014, 0.1, 0.16),
                     0.005,
                     at + Vec3::new(x, 0.0, 0.0),
                     Quat::IDENTITY,
                 );
             }
-            p.block(
+            p.slab(
                 Vec3::new(0.2, 0.016, 0.2),
                 0.006,
                 at - Vec3::Y * 0.048,
@@ -408,9 +408,4 @@ impl Doors {
             })
             .collect()
     }
-}
-
-/// A dull red enamel for what must be found in the dark.
-pub fn red() -> StandardMaterial {
-    plain(0x9e2219, 0.35, 0.0)
 }

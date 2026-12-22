@@ -7,6 +7,7 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::plan::Cell;
+use crate::assets::uv;
 use crate::assets::{TexKind, register};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::things::Stuff;
@@ -34,6 +35,7 @@ pub enum Skin {
     Boards,
     Canvas,
     Sky,
+    Pane,
     Soil,
     Bark,
     Frond,
@@ -65,6 +67,9 @@ pub enum Kind {
     Fine,
 }
 
+/// How much of today's light is left for the film.
+const FILL: f32 = 0.42;
+
 /// Every surface as it is today and as it was.
 pub struct Skins(BTreeMap<Skin, (StandardMaterial, StandardMaterial)>);
 
@@ -79,7 +84,7 @@ impl Skins {
             old.clearcoat = 0.0;
             all.insert(skin, (old.with_rim(0.0), material.with_rim(0.0)));
         };
-        let marble = ctx.material(scene, "marble", 1.6)?;
+        let marble = ctx.material(scene, "marble", 1.6)?.with_normal_scale(0.07);
         same(Skin::Marble, marble, 0.72);
         let checker = ctx.material(scene, "checker", 2.4)?;
         same(Skin::Checker, checker, 0.55);
@@ -122,7 +127,7 @@ impl Skins {
         };
         all.insert(Skin::Wallpaper, pair("wallpaper", 1.5, 0.78)?);
         all.insert(Skin::Carpet, pair("carpet", 1.7, 0.92)?);
-        let smooth = marble.with_color_hex(0xf1ece0).with_roughness(0.75);
+        let smooth = plain(0xa39d92, 0.8, 0.0);
         all.insert(Skin::Plaster, (salmon.with_rim(0.0), smooth.with_rim(0.0)));
         // Lamps burn in 1936.
         let shade = plain(0xf6e6c4, 0.7, 0.0).with_double_sided(true);
@@ -152,12 +157,20 @@ impl Skins {
             .with_albedo_map(register(scene, &sky))
             .with_rim(0.0);
         all.insert(Skin::Sky, (sky.with_color_hex(0xb0aca0), sky));
+        // Glass that nobody has washed, with the evening behind it; at night it is black.
+        let pane = plain(0xffb870, 0.5, 0.0).with_emissive(1.4);
+        all.insert(Skin::Pane, (pane, plain(0x0b0b0c, 0.12, 0.0)));
         let stairs = scene.add_texture(super::canvas::stairs());
         let flat = StandardMaterial::new([1.0; 3], 0.0, 0.92)
             .with_albedo_map(stairs)
             .with_double_sided(true)
             .with_rim(0.0);
         all.insert(Skin::Canvas, (flat.with_color_hex(0xb8ab94), flat));
+        // By 1936's lamps the daylight that is baked in is only the fill: every surface takes less of
+        // it, and the lamps are the stronger for it.
+        for (_, film) in all.values_mut() {
+            film.color = film.color.map(|c| c * FILL);
+        }
         Ok(Self(all))
     }
 
@@ -172,6 +185,20 @@ impl Skins {
             let grey = plain(0x808080, 0.8, 0.0);
             (grey, grey)
         })
+    }
+}
+
+/// Boxes with an edge that catches the light, for things there are hundreds of.
+pub trait Slab {
+    /// As [`Parts::block`], with as few corners as its edge can do with.
+    fn slab(&mut self, size: Vec3, radius: f32, at: Vec3, rotation: Quat) -> &mut Self;
+}
+
+impl Slab for Parts {
+    fn slab(&mut self, size: Vec3, radius: f32, at: Vec3, rotation: Quat) -> &mut Self {
+        let segments = if radius < 0.026 { 1 } else { 2 };
+        let mesh = uv::rounded_box_m(size, radius, segments);
+        self.add(&mesh, Mat4::from_rotation_translation(rotation, at))
     }
 }
 

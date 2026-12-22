@@ -112,9 +112,11 @@ fn weigh() {
     let mut sums: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for mesh in zone.scene.meshes() {
         let name = zone.scene.graph().node(mesh.node).map(|n| n.name.clone());
-        let entry = sums.entry(name.unwrap_or_default().to_string()).or_default();
+        let entry = sums
+            .entry(name.unwrap_or_default().to_string())
+            .or_default();
         entry.0 += 1;
-        entry.1 += mesh.geometry.triangle_count();
+        entry.1 += mesh.geometry.to_mesh_data().triangle_count();
     }
     let mut sums: Vec<_> = sums.into_iter().collect();
     sums.sort_by_key(|(_, (_, tris))| std::cmp::Reverse(*tris));
