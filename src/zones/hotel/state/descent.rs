@@ -5,7 +5,7 @@ use relic::prelude::*;
 use super::super::fall::{End, Hit, smooth, turned};
 use super::super::plan::{ADRIFT, GALLERY, HOIST, PERCH, SAFE_TOP, TROLLEY};
 use super::waltz::{TIRES, beats};
-use super::{Hotel, PIANO, Piano, SLIPS, SMALL, STEP_PIANO, TUNES, WALTZ, lone_key};
+use super::{Hotel, PIANO, Piano, SLIPS, SMALL, WALTZ, lone_key};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
 
@@ -17,7 +17,7 @@ impl Hotel {
     /// The piano.
     pub(super) fn play(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let film = facts.year == Year::Film;
-        let own = facts.tints.get(PIANO).is_some_and(|tint| tint.colour);
+        let own = self.weighs(facts);
         // It drifts over to whoever comes up to the gallery, as things do that have no weight.
         let up = facts.feet.is_some_and(|feet| feet.y > GALLERY - 1.4);
         let to = f32::from(u8::from(up || self.piano != Piano::Hangs));
@@ -29,7 +29,7 @@ impl Hotel {
         let warm = (0..SMALL).fold(0.0_f32, |most, index| {
             let at = facts.items.get(index).map(|item| item.pose.position);
             let warm = at.filter(|_| facts.coloured(index)).map_or(0.0, |at| {
-                1.0 - ((at.distance(place) - 1.9) / 0.9).clamp(0.0, 1.0)
+                1.0 - ((at.distance(place) - 2.3) / 1.0).clamp(0.0, 1.0)
             });
             most.max(warm)
         });
@@ -42,7 +42,8 @@ impl Hotel {
         if hangs && self.sinks > 0.5 && (self.time / CREAK).fract() < dt / CREAK {
             acts.cue("hotel-rope-creak", place + Vec3::Y, 0.6);
         }
-        let key = lone_key(self.time);
+        // Down there they have something else to do than to listen to a piano.
+        let key = if up { lone_key(self.time) } else { 0.0 };
         if film && self.piano == Piano::Hangs && key > 0.5 && lone_key(self.time - dt) <= 0.5 {
             acts.cue("hotel-piano-note", place, 0.6);
         }
@@ -84,16 +85,16 @@ impl Hotel {
                     pose.position.y += life * bounce * if first { 0.10 } else { 0.04 };
                     let lilt = 4.0 * life * (beat / 3.0 * std::f32::consts::PI).sin();
                     pose.rotation *= turned(Vec3::new(lilt, 0.0, 0.0));
-                    let (now, tires) = (t - TUNES, WALTZ - TIRES);
+                    let (now, tires) = (self.waltz().unwrap_or_default(), WALTZ - TIRES);
                     if now >= tires && now - dt < tires {
                         acts.cue("hotel-waltz-slows", pose.position, 0.8);
                     } else if now < tires - 2.0 && beat.floor() > beats(now - dt).floor() {
                         acts.cue("hotel-waltz", pose.position, 0.8);
                     }
-                    self.waltzed = true;
                 }
+                self.waltzed |= end == End::Band;
                 self.piano_at = pose;
-                self.piano = if end == End::Band && self.wish[super::STAGE] {
+                self.piano = if end == End::Band && self.wish[super::STAGE] && film {
                     // The stage opens under it.
                     acts.cue("hotel-stage-opens", pose.position, 1.0);
                     self.pulled = None;
@@ -108,7 +109,7 @@ impl Hotel {
                 };
             }
             Piano::Returns { t, from } => {
-                let long = 5.0;
+                let long = 3.8;
                 let k = smooth(t / long);
                 // Out through the open front first, then up over the well.
                 let front = from.position.with_z(-2.6);
@@ -130,6 +131,7 @@ impl Hotel {
                 self.piano_at = Self::hung(t);
                 self.piano = if !own {
                     // Somebody took its colour, and with it goes its weight.
+                    self.lent = false;
                     Piano::Hangs
                 } else if film && self.pulled.is_some_and(|since| since > SLIPS) {
                     acts.cue("hotel-rope-snaps", PERCH + Vec3::Y, 1.0);
@@ -152,7 +154,8 @@ impl Hotel {
         match end {
             End::Bed => 3.0,
             End::Cloud => 3.6,
-            _ => TUNES + WALTZ + 1.6,
+            // The band keeps it until the stage opens.
+            _ => f32::INFINITY,
         }
     }
 
@@ -253,7 +256,7 @@ impl Hotel {
                 _ => {}
             }
             if hit == Hit::Smash {
-                acts.step(STEP_PIANO);
+                acts.toast = Some("That did it");
                 self.sprung = Some(0.0);
                 self.burst.flood(at.at);
             }

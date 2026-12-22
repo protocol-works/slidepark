@@ -16,6 +16,7 @@ mod fall;
 mod figures;
 mod fittings;
 mod furniture;
+mod garden;
 mod kit;
 mod light;
 mod nut;
@@ -39,7 +40,7 @@ use relic::prelude::*;
 
 use crate::interact::film::Year;
 use crate::interact::kit::{self as parts, plain};
-use crate::interact::spec::{Effect, EffectKind, Trigger};
+use crate::interact::spec::{Effect, EffectKind, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Chute, Exit, Gate, Pose, Zone, blank_scene};
@@ -74,6 +75,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     safe::build(&mut set);
     bed::beside(&mut set);
     bandstand::sockets(&mut set);
+    garden::build(&mut set);
     let plates = doors::fittings(&mut set, &mut scene, signs);
     let boards = rooms::signs(&mut scene, signs);
     let slides = safe::slides(&mut scene, slides(&stuff));
@@ -119,6 +121,7 @@ struct Show {
     doors: doors::Doors,
     band: [NodeId; 2],
     gear: fittings::Gear,
+    garden: garden::Garden,
     figures: figures::Figures,
     rope: NodeId,
     keys: [NodeId; 2],
@@ -140,6 +143,7 @@ impl Show {
         self.doors.draw(scene, hotel);
         bandstand::draw(scene, self.band, hotel);
         self.gear.draw(scene, hotel);
+        self.garden.draw(scene, hotel);
         self.figures.draw(scene, &hotel.guests);
         rope::draw(scene, self.rope, hotel);
         hotel.burst.draw(scene, self.keys);
@@ -209,6 +213,8 @@ fn furnish(
     for n in 0..state::DUCKS.len() {
         items.push(things::duck(scene, stuff, 2.3, scenes::in_bath(n)));
     }
+    let ball = Pose3::new(plan::PLAYS, Quat::from_rotation_z(0.4));
+    items.push(things::beach_ball(scene, stuff, [0xc8261c, 0xf0e6d0], ball));
     let (piano, grand) = piano::build(scene, stuff, signs);
     items.push(piano);
     let rope = rope::build(scene, stuff.matt(0x8f7444));
@@ -228,6 +234,7 @@ fn furnish(
     let doors = doors::build(scene, skins, stuff, signs.with_color_hex(0xa8a398));
     let band = bandstand::build(scene);
     let gear = fittings::gear(scene, stuff, skins);
+    let garden = garden::garden(scene, stuff, coats.leaf);
     let figures = figures::build(scene, stuff, &Hotel::default().guests);
     // The follow spot is on them: they are no whiter than what is left of the keyboard.
     let ivory = [plain(0x8e8778, 0.35, 0.0), plain(0x0d0c0c, 0.3, 0.0)];
@@ -241,10 +248,13 @@ fn furnish(
         .chain(doors.sleeper.nodes())
         .chain(gear.shades())
         .chain(gear.hats())
+        .chain(garden.film())
         .chain(figures.nodes());
     years[1].extend(film);
     let grown = Trigger::Flag(state::FLAG_PALM);
     effects.extend(palm.today.iter().map(|node| shown(*node, grown)));
+    let blooms = Trigger::Flag(state::FLAG_BLOOM);
+    effects.extend(garden.family.iter().map(|node| shown(*node, blooms)));
     let sprouts = Trigger::Flag(state::FLAG_SPROUT);
     effects.extend(palm.sprout.iter().map(|node| shown(*node, sprouts)));
     let waits = Trigger::Flag(state::FLAG_REEL);
@@ -268,6 +278,8 @@ fn furnish(
             effects,
             reel: vault.reel.clone(),
             sugar: vec![gear.lump],
+            flower: garden.flower(),
+            last: doors.last(),
         },
         hotel,
     );
@@ -279,6 +291,7 @@ fn furnish(
         doors,
         band,
         gear,
+        garden,
         figures,
         rope,
         keys,

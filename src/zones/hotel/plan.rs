@@ -58,16 +58,24 @@ pub const LEVERS: [Vec3; 3] = [
     Vec3::new(0.62, RAIL - 0.08, EDGE + 0.2),
     Vec3::new(1.24, RAIL - 0.08, EDGE + 0.2),
 ];
+/// The knob of lever `index`, half way between its two ends: at eye level, so that whoever has an eye
+/// on it has the doors behind it in view.
+pub fn knob(index: usize) -> Vec3 {
+    LEVERS[index] + Vec3::new(0.0, 0.5, 0.15)
+}
+
 /// Where the piano hangs in the air for whoever is on the gallery, and where it does while nobody
 /// is: in the middle of the picture for whoever comes in, before the pale fan of the bandstand.
-pub const PERCH: Vec3 = Vec3::new(-2.2, 5.72, 3.12);
+pub const PERCH: Vec3 = Vec3::new(-1.55, 5.72, 3.1);
 pub const ADRIFT: Vec3 = Vec3::new(0.05, 3.72, -0.6);
 /// Where the rope it is pulled up on comes from: the hoist runs along the ceiling, from over the
 /// gallery to over the middle of the well.
-pub const HOIST: Vec3 = Vec3::new(-2.2, CEILING - 0.05, 2.9);
+pub const HOIST: Vec3 = Vec3::new(-1.55, CEILING - 0.05, 2.9);
 pub const TROLLEY: Vec3 = Vec3::new(0.25, CEILING - 0.05, -0.9);
 /// The flower box at the end of the gallery where the palm's crown comes to lie.
 pub const CROWN: Vec3 = Vec3::new(6.35, GALLERY + 0.86, 5.0);
+/// Where a ball has been lying about up there.
+pub const PLAYS: Vec3 = Vec3::new(-3.6, GALLERY + 0.21, 5.9);
 /// The desk bell.
 pub const BELL: Vec3 = Vec3::new(4.1, 1.13, -5.05);
 /// The bath on the ceiling over the lobby, and its cord.
@@ -75,6 +83,9 @@ pub const BATH: Vec3 = Vec3::new(4.3, 4.62, 5.6);
 pub const CORD: Vec3 = Vec3::new(3.2, 1.55, 5.6);
 /// The hook of the fire bucket: on a post of its own, where nobody who comes in can miss it.
 pub const HOOK: Vec3 = Vec3::new(1.75, 1.12, 0.9);
+
+/// The sunflower beside it, whose head is there when it stands up.
+pub const FLOWER: Vec3 = Vec3::new(2.45, 1.22, 0.86);
 
 /// The rooms, by row from the bottom and from the left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

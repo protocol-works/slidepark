@@ -3,7 +3,10 @@
 
 mod descent;
 mod drops;
+mod guide;
+mod levers;
 mod minds;
+mod plant;
 mod waltz;
 
 use relic::prelude::*;
@@ -22,16 +25,20 @@ pub const BUCKET: usize = 0;
 pub const BAR_NUTS: [usize; 2] = [1, 2];
 pub const PALM_NUTS: [usize; 3] = [3, 4, 5];
 pub const DUCKS: [usize; 3] = [6, 7, 8];
-pub const PIANO: usize = 9;
+/// Something to play with, up on the gallery.
+pub const BALL: usize = 9;
+pub const PIANO: usize = 10;
 /// Everything that can fall through the house and be caught: all that comes before the piano.
-const SMALL: usize = 9;
+const SMALL: usize = 10;
 /// The cradles.
 pub const CRADLE_POT: usize = 0;
-/// The spot that takes colour: a lump of sugar.
+/// The spots that take colour: a lump of sugar and a sunflower.
 pub const SPOT_SUGAR: usize = 0;
-/// The toys: the levers of the three doors come first.
-pub const TOY_BELL: usize = 3;
-pub const TOY_CORD: usize = 4;
+pub const SPOT_FLOWER: usize = 1;
+/// The toys: the levers of the first two doors come first. The third is no toy: it does its work
+/// once, and until then says why it does not.
+pub const TOY_BELL: usize = 2;
+pub const TOY_CORD: usize = 3;
 /// The puzzle.
 pub const STEP_PLANT: usize = 0;
 pub const STEP_CLIMB: usize = 1;
@@ -48,11 +55,15 @@ pub const FLAG_REEL: u32 = 4;
 /// The balustrade has no gap.
 pub const FLAG_WHOLE: u32 = 5;
 pub const FLAG_WRECK: u32 = 6;
+/// The sunflowers have had ninety years.
+pub const FLAG_BLOOM: u32 = 7;
 /// Barriers: the gap in the balustrade, the door of the safe, and its mattresses while they are
 /// still fat.
 pub const WALL_GAP: u32 = 0;
 pub const WALL_SAFE: u32 = 1;
 pub const WALL_PILE: u32 = 2;
+/// And whoever waters the pot.
+pub const WALL_GARDENER: u32 = 3;
 /// How far below the room the trunk's floor waits until the palm has grown.
 pub const BURIED: f32 = 100.0;
 /// Which doors stand open at the start: with these, everything lands in the bed. One lever later it
@@ -82,15 +93,19 @@ const NIMBLE: f32 = 0.95;
 const JOINING: f32 = 0.95;
 /// Seconds the stage takes to open under a piano.
 const GIVES: f32 = 0.3;
-/// The piano on the stage: seconds until it plays, how long it does, and how long a beat is.
+/// The piano on the stage: seconds until it plays, how long a waltz is and how long everybody then
+/// gets their breath back before the next one, and how long a beat is.
 const TUNES: f32 = 0.9;
 const WALTZ: f32 = 11.0;
+const BREATH: f32 = 2.2;
 const BAR: f32 = 0.62;
 /// Seconds without progress until everybody points at what is wrong, until the follow spot goes
 /// there too, and until it is said in words, one door at a time.
 const POINTS: f32 = 16.0;
 const LIGHTS: f32 = 24.0;
 const TELLS: f32 = 42.0;
+/// Seconds after which whoever has not planted anything is told how.
+pub const PLAIN_AFTER: u16 = 60;
 
 /// Something small on its way through the house, or caught.
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +121,8 @@ pub enum Small {
     Caught { end: End, t: f32 },
     /// On its way back up to the gallery, into which part of the dish there.
     Tossed { from: Vec3, t: f32, slot: usize },
+    /// On its way over the rail into the piano, from where.
+    Handed { from: Vec3, t: f32 },
     /// Under the bath on the ceiling things fall into it.
     Rises { from: Pose3, t: f32, slot: usize },
     /// It floats in the bath.
@@ -159,6 +176,11 @@ pub struct Hotel {
     /// Seconds there has been colour in the pot, and whether something grows there.
     warm: f32,
     pub planted: bool,
+    /// Whether something lies in the pot.
+    potted: bool,
+    /// How far the sunflower stands up and how fast that changes, and whether its family has been seen.
+    pub stem: Vec2,
+    bloomed: bool,
     /// How far the sprout is out in 1936, `0.0..=1.0`.
     pub sprout: f32,
     /// Seconds the palm has been looked at, for its last leaves to settle.
@@ -168,6 +190,10 @@ pub struct Hotel {
     pub doors: [f32; 3],
     wish: [bool; 3],
     jolts: [f32; 3],
+    /// The door whose lever was last pulled, and how long ago; and for how long lever 3 has been
+    /// looked at.
+    moved: Option<(usize, f32)>,
+    eyed: f32,
     /// What falls and what was caught, by item.
     pub small: [Option<Small>; SMALL],
     was: [Vec3; SMALL],
@@ -176,6 +202,10 @@ pub struct Hotel {
     /// The piano, and where it is.
     pub piano: Piano,
     pub piano_at: Pose3,
+    /// Whether it has the colour of something that flew into it and is still in there.
+    lent: bool,
+    /// What was in hand a moment ago.
+    had: Option<usize>,
     /// How far down it is drawn by the colour near it, and by the key that goes down by itself.
     pub sinks: f32,
     /// How near it has come to the gallery from the middle of the well, `0.0..=1.0`.
@@ -230,16 +260,23 @@ impl Default for Hotel {
             year: Year::Today,
             warm: 0.0,
             planted: false,
+            potted: false,
+            stem: Vec2::ZERO,
+            bloomed: false,
             sprout: 0.0,
             grown: 0.0,
             doors: START.map(|open| f32::from(u8::from(open))),
             wish: START,
             jolts: [9.0; 3],
+            moved: None,
+            eyed: 0.0,
             small: [None; SMALL],
             was: [Vec3::ZERO; SMALL],
             splash: (Vec3::ZERO, 60.0),
             piano: Piano::Hangs,
             piano_at: Pose3::new(ADRIFT, Quat::IDENTITY),
+            lent: false,
+            had: None,
             lit: ADRIFT,
             beam: 0.0,
             sinks: 0.0,
@@ -292,27 +329,32 @@ impl Hotel {
         &self.ways[end as usize]
     }
 
-    /// How far lever `index` is over: with its door, but for a jolt where that does not give.
-    pub fn lever(&self, index: usize) -> f32 {
-        let t = self.jolts[index];
-        let jolt = 0.3 * (-t * 6.0).exp() * (t * 26.0).sin().abs();
-        let shut = self.doors[index] < 0.5;
-        (self.doors[index] + if shut { jolt } else { -jolt }).clamp(0.0, 1.0)
-    }
-
     /// How much higher than in the end the safe stands.
     pub fn proud(&self) -> f32 {
         PROUD - self.sunk.x
     }
 
-    /// Seconds the piano has been playing on the stage, if it does.
-    pub fn waltz(&self) -> Option<f32> {
+    /// Seconds into its waltz, if the piano is playing one on the stage, and how many there have been.
+    fn round(&self) -> Option<(f32, u32)> {
         match self.piano {
-            Piano::Rests { t, end: End::Band } => {
-                Some(t - TUNES).filter(|t| (0.0..WALTZ).contains(t))
+            Piano::Rests { t, end: End::Band } if t >= TUNES => {
+                let whole = WALTZ + BREATH;
+                let count = ((t - TUNES) / whole) as u32;
+                let now = t - TUNES - count as f32 * whole;
+                (now < WALTZ).then_some((now, count))
             }
             _ => None,
         }
+    }
+
+    /// Seconds the piano has been playing on the stage, if it does.
+    pub fn waltz(&self) -> Option<f32> {
+        self.round().map(|(t, _)| t)
+    }
+
+    /// Whether the piano has its weight, by a colour of its own or one that was thrown at it.
+    fn weighs(&self, facts: &Facts<'_>) -> bool {
+        self.lent || facts.tints.get(PIANO).is_some_and(|tint| tint.colour)
     }
 
     /// Whether the rope has the piano, `t` seconds into its last fall.
@@ -323,41 +365,11 @@ impl Hotel {
         safe && t >= caught && t < torn
     }
 
-    /// The levers: whoever pulls one gets the other half of what its door can do, but there is a man
-    /// on the third, and by today they have all rusted fast.
-    fn levers(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        for t in &mut self.jolts {
-            *t += dt;
-        }
-        let Some(index) = facts.used.filter(|toy| *toy < 3) else {
-            return;
-        };
-        let film = facts.year == Year::Film;
-        let gives = film && (index != STAGE || self.wish[STAGE] || self.waltz().is_some());
-        if gives {
-            self.wish[index] = !self.wish[index];
-            self.pulled = Some(0.0);
-            return;
-        }
-        self.jolts[index] = 0.0;
-        acts.cue("hotel-lever-stuck", LEVERS[index], 0.9);
-        if film {
-            // Somebody stands on that door, and stamps his foot. It shakes the house enough for a rope
-            // to slip.
-            self.pulled = Some(0.0);
-            acts.cue(
-                "hotel-conductor-stamps",
-                plan::Cell::Band.at(0.0, 0.3, 1.25),
-                0.9,
-            );
-        } else {
-            acts.toast = Some("Rusted fast");
-        }
-    }
-
-    /// Whether anything is on its way through the house, or lies on a door: the doors wait for it.
+    /// Whether anything is on its way through the house, or lies on a door that is not the stage: the
+    /// doors wait for it.
     pub fn busy(&self) -> bool {
-        matches!(self.piano, Piano::Falls { .. } | Piano::Rests { .. })
+        let lies = matches!(self.piano, Piano::Rests { end, .. } if end != End::Band);
+        lies || matches!(self.piano, Piano::Falls { .. })
             || (self.small.iter()).any(|s| matches!(s, Some(Small::Falls { .. })))
     }
 
@@ -409,6 +421,14 @@ impl Machine for Hotel {
             (self.sprout, self.grown) = (1.0, 20.0);
         }
         (self.dropped, self.waltzed) = (is_done(STEP_DROP), is_done(STEP_PATH));
+        if self.waltzed && !is_done(STEP_PIANO) {
+            // It plays on until somebody pulls the third lever.
+            self.wish = [true, false, false];
+            self.doors = self.wish.map(|open| f32::from(u8::from(open)));
+            self.comes = 1.0;
+            let (t, end) = (0.0, End::Band);
+            self.piano = Piano::Rests { t, end };
+        }
         if is_done(STEP_PIANO) {
             self.wish = [true, false, true];
             self.doors = self.wish.map(|open| f32::from(u8::from(open)));
@@ -422,7 +442,9 @@ impl Machine for Hotel {
         self.time += dt;
         self.year = facts.year;
         self.levers(dt, facts, acts);
+        self.bloom(dt, facts, acts);
         self.garden(dt, facts, acts);
+        self.hand_over(facts);
         self.drop_small(dt, facts, acts);
         if facts.year == Year::Film || !matches!(self.piano, Piano::Hangs) {
             self.play(dt, facts, acts);
@@ -435,6 +457,8 @@ impl Machine for Hotel {
             let to = f32::from(u8::from(self.wish[index]));
             let long = match (index, opens) {
                 (STAGE, true) => GIVES,
+                // Nobody has seen yet what lever 3 does.
+                (STAGE, _) if self.waltzed && self.piano != Piano::Landed => continue,
                 _ if busy => continue,
                 _ => DOOR,
             };
@@ -486,14 +510,12 @@ impl Machine for Hotel {
             acts.step(STEP_DROP);
             acts.step(STEP_PATH);
         }
-        if landed {
-            acts.step(STEP_PIANO);
-        }
         let today = facts.year == Year::Today;
         let palm = self.planted && today;
         acts.decks[0] = if palm { Vec3::Y * BURIED } else { Vec3::ZERO };
         acts.barrier(WALL_GAP, palm);
         acts.barrier(WALL_SAFE, self.safe > 0.6);
+        acts.barrier(WALL_GARDENER, today);
         acts.barrier(WALL_PILE, self.sprung.is_some_and(|t| t > 1.5));
         acts.flag(FLAG_PALM, palm);
         acts.flag(FLAG_WHOLE, !palm);
@@ -504,6 +526,15 @@ impl Machine for Hotel {
         let taken = facts.is_done(STEP_REEL);
         acts.flag(FLAG_REEL, !taken);
         acts.way = Some(taken);
+        let near = matches!(self.piano, Piano::Hangs) && facts.is_done(STEP_CLIMB);
+        let own = facts.tints.get(PIANO).is_some_and(|tint| tint.colour);
+        // It blushes when something with a colour comes near, and keeps what was thrown at it.
+        let blush = if near { self.sinks } else { 1.0 };
+        let has = !today && !own && (near || !matches!(self.piano, Piano::Hangs));
+        if has && blush > 0.02 {
+            let leak = Leak::new(self.piano_at.position, 1.9);
+            acts.leaks.push(leak.with_strength(blush.min(1.0)));
+        }
         if self.safe > 0.3 && !taken {
             acts.leaks
                 .push(Leak::new(SAFE + Vec3::Z * 0.3, 1.5).with_strength(self.safe));
@@ -512,7 +543,7 @@ impl Machine for Hotel {
         acts.refuses = if matches!(self.piano, Piano::Falls { .. }) {
             Some("Not now. Look at that")
         } else if palm && aside < plan::TREAD + 0.35 && over > -0.6 && feet.y > 0.35 {
-            Some("In 1936 there is nothing up here to stand on")
+            Some("In 1936 this palm is not here yet. A few steps on there is a floor")
         } else if self.planted
             && !today
             && aside < plan::TREAD + 0.45

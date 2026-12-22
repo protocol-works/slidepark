@@ -231,13 +231,14 @@ pub(super) fn flats(set: &mut Set) {
     }
 }
 
-/// Where the shadow of the piano falls while nobody is up there: somebody has painted its outline
-/// on the floor, as they do on a set, so that it is always put back in the same place.
+/// The place of the pot, painted on the floor as they do on a set, so that it is always put back in the
+/// same place: a word, and an arrow to it, for who comes in.
 pub(super) fn mark(set: &mut Set) {
-    let at = Vec3::new(-2.9, 0.004, -1.85);
-    let world = Mat4::from_rotation_translation(Quat::from_rotation_y(0.4), at);
+    let at = Vec3::new(-1.62, 0.004, 2.5);
+    let pot = super::super::plan::HOLLOW.with_y(0.0);
+    let way = (pot - at).with_y(0.0).normalize();
+    let world = Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::NEG_Z, way), at);
     let mut place = set.at(world, Kind::Prop, When::Both);
-    let shape = super::super::piano::outline(0.75);
     let line = |parts: &mut Parts, a: Vec2, b: Vec2, wide: f32| {
         let way = (b - a).normalize_or(Vec2::X);
         let (a, b) = (a - way * wide * 0.4, b + way * wide * 0.4);
@@ -249,21 +250,24 @@ pub(super) fn mark(set: &mut Set) {
         });
     };
     place.of(Skin::Stencil, |p| {
-        for (k, a) in shape.iter().enumerate() {
-            line(p, *a, shape[(k + 1) % shape.len()], 0.055);
-        }
-        for (x, z) in [(-0.58_f32, 0.52_f32), (0.58, 0.52), (-0.38, -0.5)] {
-            for turn in [0.7_f32, -0.7] {
-                let arm = Vec2::new(turn, 0.7).normalize() * 0.11;
-                line(p, Vec2::new(x, z) - arm, Vec2::new(x, z) + arm, 0.04);
-            }
+        let tip = Vec2::new(0.0, -0.62);
+        line(p, Vec2::new(0.0, -0.22), tip, 0.075);
+        for side in [-0.2_f32, 0.2] {
+            line(p, tip, tip + Vec2::new(side, 0.2), 0.075);
         }
         p.card(
-            Vec3::new(-0.02, 0.0, 0.18),
-            Vec3::X * 1.0,
+            Vec3::new(0.02, 0.0, 0.05),
+            Vec3::X * 0.92,
             Vec3::NEG_Z * 0.33,
-            [0.5, 0.78, 0.86, 1.0],
+            [0.52, 0.78, 0.81, 1.0],
         );
+        // Corners round where the pot stands.
+        let far = at.distance(pot);
+        for (x, z) in [(-0.68_f32, 0.68_f32), (0.68, 0.68)] {
+            let corner = Vec2::new(x, z - far);
+            line(p, corner, corner - Vec2::X * 0.24 * x.signum(), 0.055);
+            line(p, corner, corner - Vec2::Y * 0.24, 0.055);
+        }
     });
 }
 

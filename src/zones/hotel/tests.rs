@@ -11,6 +11,7 @@ use crate::assets::Assets;
 use crate::interact::install;
 use crate::zone::{BuildCtx, Zone};
 
+mod lost;
 mod story;
 
 /// The room with its puzzle, as the player first finds it. One test at a time has one: it is big.

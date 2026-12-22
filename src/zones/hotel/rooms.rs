@@ -17,8 +17,9 @@ use crate::interact::kit::Parts;
 const FLAT: Quat = Quat::IDENTITY;
 /// The wall at the back of a room, in the room's own space.
 const WALL: f32 = BACK - FRONT + 0.05;
-/// Where the grey coconuts lie on the bar, in the room.
-pub const NUTS: [Vec3; 2] = [Vec3::new(-4.05, 1.19, -5.4), Vec3::new(-4.42, 1.19, -5.46)];
+/// Where the grey coconuts are: one hangs in the air before the bar, at the height of a hand, as what
+/// weighs nothing does, on the way to the pot; and one lies on the counter.
+pub const NUTS: [Vec3; 2] = [Vec3::new(-3.0, 1.15, -2.75), Vec3::new(-4.42, 1.19, -5.46)];
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
@@ -430,6 +431,7 @@ pub fn signs(scene: &mut Scene, material: StandardMaterial) -> NodeId {
         Vec3::X * 0.24,
         [0.755, 0.88, 0.995, 0.995],
     );
+    super::garden::picture(&mut p);
     p.spawn(
         scene,
         material,

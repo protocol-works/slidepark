@@ -5,10 +5,9 @@ use relic::prelude::*;
 use super::fall::End;
 use super::fittings::windfall;
 use super::plan::{
-    self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, LEVERS,
-    PERCH, TRUNK, WIDE,
+    self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, PERCH,
+    TRUNK, WIDE,
 };
-use super::rooms::NUTS;
 use super::safe::REEL;
 use super::state::{self, Hotel};
 use crate::interact::bearer::{Carrier, carried_by};
@@ -26,6 +25,9 @@ pub struct Kit {
     pub effects: Vec<Effect>,
     pub reel: Vec<NodeId>,
     pub sugar: Vec<NodeId>,
+    pub flower: Vec<NodeId>,
+    /// The third lever.
+    pub last: NodeId,
 }
 
 /// Puts the puzzle together.
@@ -35,28 +37,35 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
     let mut things = vec![Thing::today(1.3), Thing::prop(0.95), Thing::prop(0.95)];
     things.extend([Thing::today(1.05).waiting(); 3]);
     things.extend([Thing::prop(1.0).waiting(); 3]);
+    things.push(Thing::today(1.25));
     things.push(Thing::prop(1.9));
     let film = FilmSet {
         things,
-        cradles: vec![Cradle {
-            name: "pot",
-            verb: "Plant in",
-            year: Year::Film,
-            accepts: vec![1, 2, 3, 4, 5],
-            wrong: "",
-            rest: Pose3::new(HOLLOW, Quat::IDENTITY),
-            focus: HOLLOW,
-            radius: 0.42,
-        }],
-        spots: vec![Spot {
-            name: "sugar",
-            focus: super::fittings::sugar(),
-            radius: 0.3,
-            glow: 1.7,
-            step: None,
-            parts: kit.sugar,
-        }],
-        barriers: vec![super::palm::gap(), super::safe::shut(), super::safe::pile()],
+        cradles: cradles(),
+        spots: vec![
+            Spot {
+                name: "sugar",
+                focus: super::fittings::sugar(),
+                radius: 0.3,
+                glow: 1.7,
+                step: None,
+                parts: kit.sugar,
+            },
+            Spot {
+                name: "flower",
+                focus: plan::FLOWER - Vec3::Y * 0.22,
+                radius: 0.36,
+                glow: 1.0,
+                step: None,
+                parts: kit.flower,
+            },
+        ],
+        barriers: vec![
+            super::palm::gap(),
+            super::safe::shut(),
+            super::safe::pile(),
+            super::garden::body(),
+        ],
         decks: vec![super::palm::deck()],
         machine: Some(run_by(hotel)),
         ..FilmSet::default()
@@ -67,20 +76,32 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
         items: kit.items,
         toys: kit.toys,
         effects: kit.effects,
-        fixtures: vec![Fixture {
-            name: "reel",
-            verb: "Take",
-            focus: REEL,
-            radius: 0.34,
-            step: state::STEP_REEL,
-            hold: 0.0,
-            wheel: None,
-            parts: kit.reel,
-        }],
+        fixtures: vec![
+            Fixture {
+                name: "reel",
+                verb: "Take",
+                focus: REEL,
+                radius: 0.34,
+                step: state::STEP_REEL,
+                hold: 0.0,
+                wheel: None,
+                parts: kit.reel,
+            },
+            Fixture {
+                name: "lever 3",
+                verb: "Pull",
+                focus: plan::knob(state::STAGE),
+                radius: 0.2,
+                step: state::STEP_PIANO,
+                hold: 0.0,
+                wheel: None,
+                parts: vec![kit.last],
+            },
+        ],
         bearers: vec![Carrier {
             item: state::PIANO,
             calls: Vec::new(),
-            passing: "There is no holding it, whatever it weighs",
+            passing: "It floats as long as it has no colour",
             by: carried_by(hotel),
         }],
         // Whatever ends up in the upper rooms, on the cloud or behind the desks comes back.
@@ -102,26 +123,54 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
     }
 }
 
+/// The pot, and the three hollows of the dish on the rail, which are for others to throw into.
+fn cradles() -> Vec<Cradle> {
+    let mut all = vec![Cradle {
+        name: "pot",
+        verb: "Plant in",
+        year: Year::Film,
+        accepts: vec![1, 2, 3, 4, 5],
+        wrong: "It is for a coconut palm",
+        rest: Pose3::new(HOLLOW, Quat::IDENTITY),
+        focus: HOLLOW,
+        radius: 0.42,
+    }];
+    all.extend([-1.0_f32, 0.0, 1.0].map(|side| {
+        let at = DISH + Vec3::X * (side * plan::LIES);
+        Cradle {
+            name: "tray",
+            verb: "Lay on",
+            year: Year::Film,
+            // It takes nothing: the only thing on this list is not to be carried.
+            accepts: vec![state::PIANO],
+            wrong: "For what the house throws back. Nothing is missing here",
+            rest: Pose3::new(at, Quat::IDENTITY),
+            focus: at - Vec3::Y * 0.06,
+            radius: 0.15,
+        }
+    }));
+    all
+}
+
 fn puzzle() -> PuzzleDef {
     let before = |step: usize| 1_u8 << step;
     PuzzleDef {
         steps: vec![
-            StepDef::new("The stairs are only painted on. Something else has to go up.").plainly(
-                "Today a red bucket hangs on a post. Give its colour to a coconut, and plant that.",
-            ).within(60),
+            StepDef::new("The stairs are only painted on. A palm has been forgotten here.")
+                .plainly("Today a red bucket hangs on a post. In 1936 it colours a coconut, and that goes into the pot.")
+                .within(state::PLAIN_AFTER),
             StepDef::new("Ninety years are a long time for a palm.")
                 .plainly("Go back to today and walk up the trunk to the gallery.")
                 .after(before(state::STEP_PLANT), "There is no way up yet"),
             StepDef::new("There is a piano in the air, and a safe a long way under it.")
-                .plainly("Today the palm has coconuts, up by the gallery. Bring one, and give the piano its colour.")
+                .plainly("Today the palm has coconuts, up by the gallery. Throw one over the rail in 1936.")
                 .after(before(state::STEP_CLIMB), "Only from up there"),
             StepDef::new("The piano has to come down on the safe. The house has other ideas.")
-                .plainly("1 open, 2 shut: then the piano comes down on the stage, which is door 3.")
+                .plainly("1 open, 2 shut. Then give the piano a coconut's colour.")
                 .after(before(state::STEP_DROP), "Let something fall first"),
             StepDef::new("Nearly. The safe is right under the band.")
-                .plainly("While the piano plays on the stage, pull lever 3.")
-                .after(before(state::STEP_PATH), "The band wants its waltz first")
-                .with_toast("That did it"),
+                .plainly("Lever 3 opens the stage under the piano.")
+                .after(before(state::STEP_PATH), "The conductor stands on that door"),
             StepDef::new("The safe is open, and the reel is in it.")
                 .plainly("Go down and take the reel out of the safe.")
                 .after(before(state::STEP_PIANO), "The safe is shut")
@@ -140,10 +189,10 @@ fn at_rail(x: f32) -> Vec3 {
 
 /// Where one stands to pull a lever with the house behind it in view, and what one looks at then.
 fn at_lever(index: usize) -> [Step; 2] {
-    let lever = LEVERS[index];
+    let lever = plan::knob(index);
     [
         Step::WalkTo(Vec3::new(lever.x, GALLERY, EDGE + 1.3)),
-        Step::LookAt(lever + Vec3::Y * 0.36),
+        Step::LookAt(lever),
     ]
 }
 
@@ -171,25 +220,34 @@ fn solve() -> Vec<Step> {
         Step::Wait(0.3),
         Step::Shot("bucket"),
         Step::Interact,
-        Step::WalkTo(floor(-1.2, 3.0)),
         Step::Goggles,
         Step::Wait(1.0),
-        Step::WalkTo(floor(-3.6, -3.4)),
-        Step::WalkTo(floor(-4.05, -4.25)),
-        Step::LookAt(NUTS[0]),
+        // Beside the post something wakes up as soon as there is colour near it.
+        Step::WalkTo(floor(1.7, 2.35)),
+        Step::LookAt(plan::FLOWER - Vec3::Y * 0.15),
+        Step::Wait(1.6),
+        Step::Shot("flower"),
+        Step::WalkTo(floor(-0.4, 1.6)),
+        Step::WalkTo(floor(-1.55, -1.6)),
+        Step::LookAtItem(state::BAR_NUTS[0]),
         Step::Wait(0.6),
+        Step::LookAtItem(state::BAR_NUTS[0]),
         Step::Shot("nut-in-reach"),
         // Colour goes across, the bucket is put down, and the coconut is picked up.
         Step::Interact,
         Step::Wait(0.7),
-        Step::LookAt(floor(-3.0, -3.0) + Vec3::Y),
+        Step::LookAt(floor(0.2, -1.9) + Vec3::Y),
         Step::Drop,
-        Step::Wait(0.3),
-        Step::LookAt(NUTS[0]),
+        Step::Wait(0.7),
+        Step::WalkTo(floor(-2.2, -2.05)),
+        Step::LookAtItem(state::BAR_NUTS[0]),
+        Step::Wait(0.4),
         Step::Interact,
         Step::Wait(0.5),
-        Step::WalkTo(floor(-3.1, -0.85)),
+        Step::WalkTo(floor(-0.8, 1.6)),
+        Step::WalkTo(floor(-2.0, 1.9)),
         Step::LookAt(HOLLOW),
+        Step::Wait(0.3),
         Step::Shot("pot"),
         Step::Interact,
         Step::Wait(3.6),
@@ -295,7 +353,7 @@ fn solve() -> Vec<Step> {
         Step::Wait(2.6),
         Step::Shot("waltz"),
     ]);
-    // The conductor is off his door, but for as long as it plays.
+    // The conductor is off his door for as long as there is something to dance to.
     steps.extend(at_lever(2));
     steps.extend([
         Step::Interact,

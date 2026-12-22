@@ -54,7 +54,8 @@ impl Hotel {
         let near = self.piano_at.position.distance(stage) < 2.3;
         let comes = matches!(self.piano, Piano::Falls { t, end: End::Band, .. }
             if t > self.path(End::Band).seconds() - 2.6);
-        let off = near || comes || self.doors[STAGE] > 0.02 || self.wish[STAGE];
+        let plays = matches!(self.piano, Piano::Rests { end: End::Band, .. });
+        let off = near || comes || plays || self.doors[STAGE] > 0.02 || self.wish[STAGE];
         let to = f32::from(u8::from(off));
         self.aside += (to - self.aside).clamp(-dt / 0.8, dt / 0.55);
         let k = smooth(self.aside);
@@ -62,22 +63,28 @@ impl Hotel {
         let beat = self.beat();
         let mut spin = 0.0;
         if let Some((beat, _)) = beat {
-            // From where he stands he falls into step, and ends facing the way he always does.
-            self.stands = orbit(ASIDE + beat / ROUND * TAU);
+            // From where he stands he falls into step, and ends facing the way he always does; and the
+            // next one begins where the last one ended.
             let all = beats(WALTZ);
+            let count = self.round().map_or(0, |(_, count)| count);
+            self.stands = orbit(ASIDE + (beat + all * count as f32) / ROUND * TAU);
             spin = (all / SPIN).round() * TAU * beat / all;
         } else if self.aside <= 0.0 {
             self.stands = aside();
         }
         let step = beat.map_or(0.0, |(beat, life)| 0.09 * life * (beat * PI).sin().abs());
         let ducks = near && matches!(self.piano, Piano::Falls { .. });
-        // A bow to the piano when it is over.
-        let over = matches!(self.piano, Piano::Rests { t, end: End::Band }
-            if t > super::TUNES + WALTZ - 0.5);
+        // A bow to the piano when it is over, before they start again.
+        let over = plays && self.waltz().is_none_or(|t| t > WALTZ - 0.5) && self.aside >= 1.0;
         // Whoever wants him off his door hears his foot.
         let cross = self.jolts[STAGE];
         let stamps = if self.year == Year::Film && cross < 1.3 && self.aside <= 0.0 {
-            0.13 * (cross * 7.3).sin().abs() * (1.0 - smooth(cross / 1.3))
+            // Up as the door goes from under him, and down on it with both feet.
+            0.3 * (std::f32::consts::PI * (cross / 0.42).min(1.0)).sin()
+                + 0.08
+                    * (cross * 7.3).sin().abs()
+                    * smooth((cross - 0.42) / 0.1)
+                    * (1.0 - smooth(cross / 1.3))
         } else {
             0.0
         };

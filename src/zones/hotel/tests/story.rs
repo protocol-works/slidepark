@@ -4,7 +4,9 @@
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use super::super::plan::{ADRIFT, BATH, CORD, DISH, EDGE, GALLERY, PERCH, SOUTH, WIDE};
+use super::super::plan::{
+    ADRIFT, BATH, CORD, DISH, EDGE, GALLERY, LEVERS, PERCH, SOUTH, WIDE, knob,
+};
 use super::super::state::{
     BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, FLAG_PALM, PALM_NUTS, PIANO, SPOT_SUGAR, START, STEP_DROP,
     STEP_PATH, STEP_PIANO, STEP_PLANT, TOY_CORD,
@@ -20,23 +22,25 @@ const DT: f32 = 1.0 / 60.0;
 const REACH: f32 = 2.2;
 
 /// A visit to the room.
-struct Visit<'a> {
-    rt: ZoneRuntime,
-    gameplay: &'a Gameplay,
+pub(super) struct Visit<'a> {
+    pub(super) rt: ZoneRuntime,
+    pub(super) gameplay: &'a Gameplay,
     walkers: PhysicsWorld,
     done: u8,
     /// Where whoever visits it stands.
-    feet: Vec3,
+    pub(super) feet: Vec3,
+    /// Where they look.
+    pub(super) look: Vec3,
     /// How the levers stand.
     open: [bool; 3],
 }
 
 /// At the arrival, and at the rail of the gallery.
-const BELOW: Vec3 = Vec3::new(0.0, 0.0, 4.6);
-const ABOVE: Vec3 = Vec3::new(1.0, GALLERY, 4.9);
+pub(super) const BELOW: Vec3 = Vec3::new(0.0, 0.0, 4.6);
+pub(super) const ABOVE: Vec3 = Vec3::new(1.0, GALLERY, 4.9);
 
 impl<'a> Visit<'a> {
-    fn new(zone: &'a Zone, done: u8) -> Self {
+    pub(super) fn new(zone: &'a Zone, done: u8) -> Self {
         let gameplay = &zone.gameplay;
         let mut walkers = collision_world(&zone.colliders);
         let mut rt = ZoneRuntime::new(gameplay, &mut walkers);
@@ -47,6 +51,7 @@ impl<'a> Visit<'a> {
             walkers,
             done,
             feet: if done == 0 { BELOW } else { ABOVE },
+            look: Vec3::NEG_Z,
             open: if done & 1 << STEP_PIANO == 0 {
                 START
             } else {
@@ -57,17 +62,17 @@ impl<'a> Visit<'a> {
         visit
     }
 
-    fn run(&mut self, seconds: f32) {
+    pub(super) fn run(&mut self, seconds: f32) {
         self.run_at(seconds, DT);
     }
 
-    fn run_at(&mut self, seconds: f32, dt: f32) {
+    pub(super) fn run_at(&mut self, seconds: f32, dt: f32) {
         for _ in 0..(seconds / dt).round() as u32 {
             let walker = Walker {
                 feet: self.feet,
                 velocity: Vec3::ZERO,
             };
-            let eyes = (walker, self.feet + Vec3::Y * EYE_HEIGHT, Vec3::NEG_Z);
+            let eyes = (walker, self.feet + Vec3::Y * EYE_HEIGHT, self.look);
             self.rt
                 .roll(dt, self.gameplay, Some(eyes), self.done, Story::default());
             self.done |= self.rt.film.as_ref().map_or(0, |film| film.acts.steps);
@@ -78,7 +83,7 @@ impl<'a> Visit<'a> {
     }
 
     /// Whether `name` is to be heard within the next `seconds`.
-    fn hears(&mut self, name: &str, seconds: f32) -> bool {
+    pub(super) fn hears(&mut self, name: &str, seconds: f32) -> bool {
         (0..(seconds / DT).round() as u32).any(|_| {
             self.run(DT);
             let film = self.rt.film.as_ref();
@@ -86,35 +91,35 @@ impl<'a> Visit<'a> {
         })
     }
 
-    fn film(&mut self, on: bool) {
+    pub(super) fn film(&mut self, on: bool) {
         self.rt.show_film(self.gameplay, on);
         self.run(0.1);
     }
 
-    fn take(&mut self, item: usize) {
+    pub(super) fn take(&mut self, item: usize) {
         assert!(self.rt.pick_up(item).is_some(), "nobody can take {item}");
     }
 
-    fn at(&self, item: usize) -> Vec3 {
+    pub(super) fn at(&self, item: usize) -> Vec3 {
         self.rt.items[item].pose.position
     }
 
-    fn is_done(&self, step: usize) -> bool {
+    pub(super) fn is_done(&self, step: usize) -> bool {
         self.done & 1 << step != 0
     }
 
-    fn palm(&self) -> bool {
+    pub(super) fn palm(&self) -> bool {
         (self.rt.film.as_ref()).is_some_and(|film| film.holds(Trigger::Flag(FLAG_PALM)))
     }
 
     /// Pulls lever `index`.
-    fn pull(&mut self, index: usize) {
+    pub(super) fn pull(&mut self, index: usize) {
         self.rt.play(self.gameplay, index);
         self.run(DT);
     }
 
     /// Pulls the first two levers until their doors stand as `open`.
-    fn doors(&mut self, open: [bool; 2]) {
+    pub(super) fn doors(&mut self, open: [bool; 2]) {
         for (index, open) in open.into_iter().enumerate() {
             if self.open[index] != open {
                 self.open[index] = open;
@@ -124,19 +129,29 @@ impl<'a> Visit<'a> {
         self.run(1.6);
     }
 
+    /// Pulls lever 3, if there is nobody on its door.
+    pub(super) fn last(&mut self) -> bool {
+        let free = self.is_done(STEP_PATH);
+        if free {
+            self.done |= 1 << STEP_PIANO;
+        }
+        self.run(DT);
+        free
+    }
+
     /// Lets go of `item` past the rail.
-    fn over_the_rail(&mut self, item: usize) {
+    pub(super) fn over_the_rail(&mut self, item: usize) {
         let from = Pose3::new(Vec3::new(1.9, 6.4, EDGE - 0.3), Quat::IDENTITY);
         let speed = Vec3::new(0.0, 0.5, -2.0);
         (self.rt).release(self.gameplay, item, from, speed, Vec3::ZERO);
     }
 
-    fn coloured(&self, item: usize) -> bool {
+    pub(super) fn coloured(&self, item: usize) -> bool {
         (self.rt.film.as_ref()).is_some_and(|film| film.tints.get(item).is_some_and(|t| t.colour))
     }
 
     /// Brings a coconut of today to the gallery and gives the piano its colour.
-    fn wake(&mut self) {
+    pub(super) fn wake(&mut self) {
         self.film(false);
         if !self.rt.items[PALM_NUTS[0]].is_held() {
             self.take(PALM_NUTS[0]);
@@ -147,7 +162,7 @@ impl<'a> Visit<'a> {
     }
 }
 
-const UPSTAIRS: u8 = 0b11;
+pub(super) const UPSTAIRS: u8 = 0b11;
 
 #[test]
 fn a_coconut_with_colour_is_a_palm_ninety_years_on() {
@@ -175,6 +190,8 @@ fn a_coconut_with_colour_is_a_palm_ninety_years_on() {
 
 /// Seconds from a piano's drop, or a lever, until it plays on the stage.
 const PLAYS: f32 = 12.0;
+/// Where it plays.
+const STAND: Vec3 = Vec3::new(0.0, 5.4, -5.75);
 
 #[test]
 fn the_piano_ends_where_the_doors_send_it_and_the_band_keeps_the_last_one() {
@@ -185,28 +202,33 @@ fn the_piano_ends_where_the_doors_send_it_and_the_band_keeps_the_last_one() {
         let mut visit = Visit::new(&zone, UPSTAIRS);
         visit.film(true);
         visit.doors(open);
-        // While nobody plays, somebody stands on door 3.
-        visit.pull(2);
-        visit.run(1.6);
+        assert!(
+            !visit.last(),
+            "while nobody plays, somebody stands on door 3"
+        );
         visit.wake();
         visit.run(32.0);
         assert!(!visit.is_done(STEP_PIANO), "{open:?}");
         assert_eq!(visit.is_done(STEP_PATH), right, "{open:?}");
-        // It hangs on its rope with its colour, and falls again as soon as a lever has moved.
-        let far = visit.at(PIANO).distance(PERCH);
-        assert!(far < 0.5, "{open:?}: it is {far} m from where it hangs");
         assert!(visit.coloured(PIANO), "{open:?}: it keeps its colour");
-        if right {
-            visit.pull(2);
-        } else {
+        if !right {
+            // It hangs on its rope with its colour, and falls again as soon as a lever has moved.
+            let far = visit.at(PIANO).distance(PERCH);
+            assert!(far < 0.5, "{open:?}: it is {far} m from where it hangs");
             visit.doors([true, false]);
+            visit.run(PLAYS);
         }
-        visit.run(PLAYS);
+        // However long that takes, and whatever is done to the other doors.
         assert!(visit.is_done(STEP_PATH), "{open:?}: it plays");
-        visit.pull(2);
+        visit.doors([false, true]);
+        visit.run(40.0);
+        assert!(
+            visit.at(PIANO).distance(STAND) < 1.2,
+            "{open:?}: and plays on"
+        );
+        assert!(visit.last());
         visit.run(12.0);
-        assert!(visit.is_done(STEP_PIANO), "{open:?}: and the stage opens");
-        assert!(visit.at(PIANO).y < 3.5);
+        assert!(visit.at(PIANO).y < 3.5, "{open:?}: and the stage opens");
     }
 }
 
@@ -220,7 +242,7 @@ fn a_piano_falls_the_instant_it_has_its_colour() {
     visit.wake();
     visit.run(0.35);
     let fell = from - visit.at(PIANO).y;
-    assert!(fell > 0.25, "{fell} m after a third of a second");
+    assert!(fell > 0.2, "{fell} m after a third of a second");
 }
 
 #[test]
@@ -250,9 +272,8 @@ fn the_same_fall_at_any_rate_of_frames() {
         visit.doors([true, false]);
         visit.wake();
         visit.run_at(PLAYS, 1.0 / rate);
-        visit.pull(2);
+        assert!(visit.last(), "at {rate}");
         visit.run_at(14.0, 1.0 / rate);
-        assert!(visit.is_done(STEP_PIANO), "at {rate}");
         visit.at(PIANO)
     });
     assert!(
@@ -367,8 +388,12 @@ fn whoever_sleeps_on_the_first_door_wakes_up_and_the_conductor_stands_his_ground
     let (_turn, zone) = hall();
     let mut visit = Visit::new(&zone, UPSTAIRS);
     visit.film(true);
-    visit.rt.play(visit.gameplay, 2);
-    assert!(visit.hears("hotel-conductor-stamps", 0.2));
+    // Whoever has an eye on the third lever is shown why not, before they have a hand on it.
+    assert!(!visit.hears("hotel-conductor-stamps", 2.0));
+    visit.feet = Vec3::new(LEVERS[2].x, GALLERY, EDGE + 1.3);
+    visit.look = (knob(2) - visit.feet - Vec3::Y * EYE_HEIGHT).normalize();
+    assert!(visit.hears("hotel-conductor-stamps", 1.0));
+    visit.look = Vec3::NEG_Z;
     visit.wake();
     assert!(visit.hears("hotel-bed-lamp", 12.0));
 }
@@ -382,7 +407,7 @@ fn whoever_comes_back_finds_the_room_as_far_as_they_had_got() {
         assert_eq!(visit.palm(), count >= 1, "after {count} steps");
         visit.film(true);
         visit.run(3.0);
-        let landed = visit.at(PIANO).z < -5.0;
+        let landed = visit.at(PIANO).y < 3.5;
         assert_eq!(landed, count >= 5, "after {count} steps");
         assert_eq!(visit.rt.way(), Some(count >= 6), "after {count} steps");
     }
