@@ -218,6 +218,24 @@ pub const VOICES: &[Voice] = &[
         ],
     ),
     voice(
+        "hotel-flower-wakes",
+        1.5,
+        &[
+            t(0.0, PaperWhirl, Used, 0.25).at_rate(1.5),
+            t(0.3, BoardTwang, Used, 0.3).at_rate(2.0),
+            t(0.62, ClapGlove, Used, 0.25).at_rate(1.7),
+        ],
+    ),
+    voice(
+        "hotel-pot-spits",
+        3.0,
+        &[
+            t(0.0, WetSlap, Used, 0.5).at_rate(0.7),
+            t(0.06, ClapGlove, Used, 0.7).at_rate(0.55),
+            t(0.1, Throw, Used, 0.6).at_rate(1.1),
+        ],
+    ),
+    voice(
         "hotel-palm-creak",
         5.0,
         &[

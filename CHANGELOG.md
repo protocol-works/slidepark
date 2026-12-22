@@ -128,6 +128,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past
   the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls. It
   wakes a sleeper in a bed on the wall, who puts the light on, and the conductor waltzes round it.
+  A guest waters the pot in which nothing grows yet, next to a label that says what would, and a
+  sunflower lifts its head for whatever has a colour. Each lever has a lamp at its door and one beside
+  it, and the lever nobody may pull says who stands on that door. A ball falls through the whole house
+  and is thrown back up.
 - The Miniature: a loft with the whole park as a model on its table, and the same park outside the
   window, twenty times as big. What is done to the one happens to the other: a ball rolls a tree off the
   tram's rails, the floorboards rise into the model's hill, the curtain leaves by the window and is
@@ -144,8 +148,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the labels of hotels that never were rides along, and the keys of all the rooms swing at the
   end of the corridor.
 - Where something of today lies that is of use in 1936, its colour shows through there: a warm patch on
-  the grey floor that breathes, and the thing itself for a moment every few seconds, like frames of
-  another film spliced in. Looked at, it says what lies there. The beach ball of
+  the grey floor that breathes, and the thing itself, but for the frames in which it is not there. Looked at, it says what lies there. The beach ball of
   the Pier lies at the end of the jetty, by the boat, and whoever crosses without it is shown where it
   is. Plain hints come sooner, and say where to look today. Places that hold things, and pictures that things
   can be held up to, say what they want to whoever comes without it, and what has its colour already
@@ -187,6 +190,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   between the lamps and their gulls, in the colour the slide should have been all along.
 - During the third lap the strip at the foot of the picture counts the ten reels of the film, and the
   key back to today stands beside the goggles' "1936".
+- What has given its colour away weighs nothing in 1936: let go of, it hangs in the air, and makes way
+  for whoever walks into it.
+- What is held goes down before a wall instead of up to the eyes, the card of what is carried says how
+  to throw it as well, prompts have a shade behind them, and a slide only offers itself to whoever
+  looks at it.
 - A thing that looks like another is "held up to" it: what comes of that is for the player to see.
 - After a slide the head turns level to where it is going, so the horizon no longer tilts.
 - The summer of 1936 can be heard: with the lens in the goggles a projector's whirr and the crackle of
