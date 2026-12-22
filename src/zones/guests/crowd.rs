@@ -5,8 +5,9 @@
 use relic::prelude::*;
 
 use super::model::{Arm, Detail, Dress, Hat, Shapes, Style, cotton, leather, ribbon};
-use super::{Bearing, Manner};
+use super::{Bearing, Manner, Posture, Reach};
 use crate::interact::things::Stuff;
+use crate::shared::Shared;
 
 /// The hats there are, in the order of their meshes.
 const HATS: [Hat; 5] = [Hat::Bowler, Hat::Top, Hat::Trilby, Hat::Cloche, Hat::Boater];
@@ -15,23 +16,28 @@ const HATS: [Hat; 5] = [Hat::Bowler, Hat::Top, Hat::Trilby, Hat::Cloche, Hat::Bo
 const FAR: (f32, f32) = (4.6, 4.2);
 
 /// Which part of a posture a shape follows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Limb {
     /// The body somebody has while they are like this.
     Body(Bearing),
     Hat,
-    Upper,
-    Fore,
+    /// Half an arm, and which one: `1.0` for the right.
+    Upper(f32),
+    Fore(f32),
 }
+
+/// One place in a mesh: whose, for what of them, and in which colour of their own, linear.
+type Place = (usize, Limb, Option<[f32; 3]>);
 
 /// One shape, and who has it.
 #[derive(Debug)]
 struct Part {
     node: NodeId,
-    limb: Limb,
-    /// The guests, by index, each with their own colour, linear.
-    who: Vec<(usize, Option<[f32; 3]>)>,
+    who: Vec<Place>,
 }
+
+/// Where everything of somebody is for one picture: posture, left arm and size.
+type Pose = (Posture, Reach, f32);
 
 /// A whole audience.
 #[derive(Debug)]
@@ -41,6 +47,8 @@ pub struct Crowd {
     hides: bool,
     /// How they are made. Of a hundred nobody misses the shadows.
     detail: Detail,
+    /// Everybody as they were last drawn, worked out once for all their shapes.
+    poses: Shared<Vec<Option<Pose>>>,
 }
 
 /// Somebody in an audience: what they came in, how it is cut, and what they do.
@@ -91,17 +99,24 @@ impl Crowd {
             parts: Vec::new(),
             hides: rises,
             detail,
+            poses: Shared::new(vec![None; cast.len()]),
         };
         let cloth = stuff.matt(0xffffff).with_double_sided(true);
         let white = cotton(stuff);
-        let those = |wanted: &dyn Fn(&Guest) -> bool, colour: &dyn Fn(&Guest) -> Option<u32>| {
-            (cast.iter().enumerate())
-                .filter(|(_, guest)| wanted(guest))
-                .map(|(index, guest)| {
+        // Felt has a nap that catches the light round its edge, or a dark hat is lost before a dark
+        // wall.
+        let crowns = cloth.with_sheen(0.9, 0.35, 0xb8b4ac).with_rim(0.28);
+        let those = |wanted: &dyn Fn(&Guest) -> bool,
+                     limbs: &[Limb],
+                     colour: &dyn Fn(&Guest) -> Option<u32>| {
+            (limbs.iter())
+                .flat_map(|limb| cast.iter().enumerate().map(move |who| (*limb, who)))
+                .filter(|(_, (_, guest))| wanted(guest))
+                .map(|(limb, (index, guest))| {
                     let own = colour(guest).map(|hex| StandardMaterial::from_hex(hex).color);
-                    (index, own)
+                    (index, limb, own)
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<Place>>()
         };
         let coat = |guest: &Guest| Some(guest.0.coat);
         let felt = |guest: &Guest| Some(guest.0.felt);
@@ -119,19 +134,20 @@ impl Crowd {
                 if !cast.iter().any(who) {
                     continue;
                 }
-                let near = Shapes::of(style, bearing, detail);
+                let near = Shapes::armless(style, bearing, detail);
                 let [upon, cotton, shoes] = match far {
                     Some((detail, from)) => {
-                        let far = Shapes::of(style, bearing, detail);
+                        let far = Shapes::armless(style, bearing, detail);
                         [far.coat, far.gloves, far.shoes].map(|shape| Some((shape, from)))
                     }
                     None => [None, None, None],
                 };
-                let body = Limb::Body(bearing);
-                let bare = those(&who, &none);
-                crowd.add(scene, (near.coat, upon, cloth), body, those(&who, &coat));
-                crowd.add(scene, (near.gloves, cotton, white), body, bare.clone());
-                crowd.add(scene, (near.shoes, shoes, leather()), body, bare);
+                let body = [Limb::Body(bearing)];
+                let bare = those(&who, &body, &none);
+                let own = those(&who, &body, &coat);
+                crowd.add(scene, (near.coat, upon, cloth), own);
+                crowd.add(scene, (near.gloves, cotton, white), bare.clone());
+                crowd.add(scene, (near.shoes, shoes, leather()), bare);
             }
         }
         // A sleeve is a sleeve, but for those of a gown.
@@ -148,17 +164,27 @@ impl Crowd {
             };
             let upper = beyond(&|arm| Some(arm.upper.clone()));
             let hand = beyond(&|arm| Some(arm.hand.clone()));
+            let left = beyond(&|arm| Some(arm.left.clone()));
             let long = beyond(&|arm| arm.long.clone());
             let fore = beyond(&|arm| arm.fore.clone());
-            let bare = those(&theirs, &none);
-            let own = those(&theirs, &coat);
-            crowd.add(scene, (near.upper, upper, cloth), Limb::Upper, own.clone());
-            crowd.add(scene, (near.hand, hand, white), Limb::Fore, bare.clone());
+            // A sleeve is that of either arm, but gloves have a thumb.
+            let (uppers, fores) = (
+                [Limb::Upper(1.0), Limb::Upper(-1.0)],
+                [Limb::Fore(1.0), Limb::Fore(-1.0)],
+            );
+            let own = those(&theirs, &uppers, &coat);
+            crowd.add(scene, (near.upper, upper, cloth), own);
+            for (shape, far, one) in [
+                (near.hand, hand, &fores[..1]),
+                (near.left, left, &fores[1..]),
+            ] {
+                crowd.add(scene, (shape, far, white), those(&theirs, one, &none));
+            }
             if let Some(shape) = near.long {
-                crowd.add(scene, (shape, long, white), Limb::Upper, bare);
+                crowd.add(scene, (shape, long, white), those(&theirs, &uppers, &none));
             }
             if let Some(shape) = near.fore {
-                crowd.add(scene, (shape, fore, cloth), Limb::Fore, own);
+                crowd.add(scene, (shape, fore, cloth), those(&theirs, &fores, &coat));
             }
         }
         for hat in HATS {
@@ -174,13 +200,9 @@ impl Crowd {
                 }
                 None => (None, None),
             };
-            crowd.add(scene, (crown, upon, cloth), Limb::Hat, those(&who, &felt));
-            crowd.add(
-                scene,
-                (band, round, ribbon()),
-                Limb::Hat,
-                those(&who, &none),
-            );
+            let hats = [Limb::Hat];
+            crowd.add(scene, (crown, upon, crowns), those(&who, &hats, &felt));
+            crowd.add(scene, (band, round, ribbon()), those(&who, &hats, &none));
         }
         crowd.draw(scene, |who| cast.get(who).map(|guest| guest.2));
         crowd
@@ -190,8 +212,7 @@ impl Crowd {
         &mut self,
         scene: &mut Scene,
         (shape, far, look): (Geometry, Option<(Geometry, f32)>, StandardMaterial),
-        limb: Limb,
-        who: Vec<(usize, Option<[f32; 3]>)>,
+        who: Vec<Place>,
     ) {
         let mut mesh = InstancedMesh::new(shape, look, who.len())
             .with_name("guests")
@@ -201,14 +222,13 @@ impl Crowd {
         if let Some((shape, from)) = far {
             mesh.push_lod_level(from, shape);
         }
-        for (slot, (_, colour)) in who.iter().enumerate() {
+        for (slot, (_, _, colour)) in who.iter().enumerate() {
             if let Some(colour) = colour {
                 mesh.set_color_at(slot, *colour);
             }
         }
         self.parts.push(Part {
             node: scene.add_instanced_mesh(mesh),
-            limb,
             who,
         });
     }
@@ -220,21 +240,26 @@ impl Crowd {
 
     /// Puts everybody where `manner` has them, and whoever it has not out of sight.
     pub fn draw(&self, scene: &mut Scene, manner: impl Fn(usize) -> Option<Manner>) {
+        let mut poses = self.poses.borrow_mut();
+        for (who, pose) in poses.iter_mut().enumerate() {
+            *pose = manner(who).map(|guest| (guest.posture(), guest.left(), guest.size()));
+        }
         for part in &self.parts {
             // Whoever is there and, if this is a body, has this one now, one after the other: a
             // guest who is on their feet does not cost a seated one as well.
             let there = || {
-                part.who.iter().filter_map(|(who, colour)| {
-                    let manner = manner(*who)?;
-                    let posture = manner.posture();
-                    let (at, turn) = match part.limb {
+                part.who.iter().filter_map(|(who, limb, colour)| {
+                    let (posture, left, size) = poses.get(*who)?.as_ref()?;
+                    let (at, turn) = match *limb {
                         Limb::Body(bearing) if bearing != posture.bearing => return None,
                         Limb::Body(_) => posture.body,
                         Limb::Hat => posture.hat,
-                        Limb::Upper => posture.upper,
-                        Limb::Fore => posture.fore,
+                        Limb::Upper(side) if side > 0.0 => posture.upper,
+                        Limb::Upper(_) => left.upper,
+                        Limb::Fore(side) if side > 0.0 => posture.fore,
+                        Limb::Fore(_) => left.fore,
                     };
-                    let size = Vec3::splat(manner.size());
+                    let size = Vec3::splat(*size);
                     let place = Mat4::from_scale_rotation_translation(size, turn, at);
                     Some((place, colour))
                 })

@@ -332,14 +332,23 @@ pub(super) fn legs(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &
     for side in [-1.0_f32, 1.0] {
         let [hip, knee, ankle] = leg(bearing, side);
         match style {
-            // Nothing: there is a hem, and a pair of shoes.
-            Style::Gown => {}
-            // Short trousers, socks, and a pair of knees that are not there.
+            // White stockings, from under the hem down.
+            Style::Gown => {
+                let from = knee.lerp(ankle, if bearing == Bearing::Seated { 0.4 } else { 0.1 });
+                let sides = grain.sleeve.0;
+                cloths.cotton.cone(from, ankle, 0.047, 0.031, sides);
+            }
+            // Short trousers, and stockings that go up under them.
             Style::Child => {
-                let cuff = hip.lerp(knee, 0.86);
+                // Far away they end at the knee, where the stockings begin.
+                let plain = grain.finger.is_none();
+                let cuff = hip.lerp(knee, if plain { 1.0 } else { 0.86 });
                 sleeve(&mut cloths.coat, hip, cuff, (0.098, 0.092), grain);
-                let sock = knee.lerp(ankle, 0.22);
-                sleeve(&mut cloths.cotton, sock, ankle, (0.054, 0.045), grain);
+                if !plain {
+                    let from = hip.lerp(knee, 0.8);
+                    cloths.cotton.cone(from, knee, 0.064, 0.057, grain.sleeve.0);
+                }
+                sleeve(&mut cloths.cotton, knee, ankle, (0.057, 0.042), grain);
             }
             _ => {
                 sleeve(&mut cloths.coat, hip, knee, (0.092, 0.074), grain);
@@ -508,8 +517,8 @@ fn mitten(cotton: &mut Parts, elbow: Vec3, palm: Vec3) {
 fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32, corners: u32, knob: (u32, u32)) {
     let way = (palm - elbow).normalize_or(Vec3::NEG_Y);
     let out = (Vec3::X - way * way.x).normalize_or(Vec3::Z);
-    let back = out.cross(-way);
-    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(out, -way, back));
+    let palmar = out.cross(-way);
+    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(out, -way, palmar));
     cotton
         .cone(
             wrist(elbow, palm) - way * 0.03,
@@ -528,8 +537,8 @@ fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32, corners: u32, k
         let long = [0.062, 0.074, 0.071, 0.054][usize::from(finger)];
         let root = palm + out * x + way * 0.034;
         // A little bent, as a hand is that holds nothing.
-        let knuckle = root + way * long * 0.55 - back * 0.006 * side;
-        let tip = knuckle + way * long * 0.45 - back * 0.018 * side;
+        let knuckle = root + way * long * 0.55 + palmar * 0.006;
+        let tip = knuckle + way * long * 0.45 + palmar * 0.018;
         cotton
             .rod(root, knuckle, 0.0105, corners)
             .rod(knuckle, tip, 0.0098, corners);
