@@ -31,8 +31,8 @@ const LENDS: (f32, f32) = (4.0, 2.2);
 pub struct Told {
     /// That the boat goes by itself.
     sails: bool,
-    /// That the sea goes down with the moon.
-    falls: bool,
+    /// That the sea goes down with the moon: with it out of the hand, and in it.
+    falls: [bool; 2],
     /// That it makes way.
     waits: bool,
 }
@@ -131,6 +131,7 @@ impl Pier {
             acts.toast = Some("It sails by itself");
         }
         let Tide { level, speed } = self.tide;
+        let held = usize::from(facts.holds(PAPER_MOON));
         if !self.swapped || speed > FALLS.1 {
             self.crest = level;
         }
@@ -142,8 +143,8 @@ impl Pier {
                 acts.toast = Some("The sea makes way for you");
             }
             self.crest = level;
-        } else if self.crest - level > FALLS.0 && speed < -FALLS.1 && !self.told.falls {
-            self.told.falls = true;
+        } else if self.crest - level > FALLS.0 && speed < -FALLS.1 && !self.told.falls[held] {
+            self.told.falls[held] = true;
             acts.toast = Some("The sea goes down with the moon");
         }
     }

@@ -23,7 +23,9 @@ fn one_gets_up_every_flight_with_the_moon_in_hand() {
         // Towards the tower.
         let aside = Vec3::Y.cross(way);
         for along in 0..30_u8 {
-            for off in [-0.24, -0.12, 0.0, 0.12, 0.24, 0.3, 0.36, 0.42, 0.5] {
+            for off in [
+                -0.24, -0.12, 0.0, 0.12, 0.24, 0.3, 0.36, 0.42, 0.5, 0.55, 0.6, 0.65, 0.7,
+            ] {
                 // As near to the tower as that there is only the landing.
                 if off > 0.24 && (along > 5 || flight == 0) {
                     continue;
@@ -35,7 +37,11 @@ fn one_gets_up_every_flight_with_the_moon_in_hand() {
                     start.step(TICK, &Input::default(), &room.walkers);
                 }
                 // Any further round one leans on the cut corner, and goes along it slowly.
-                for turn in (-6..=5).map(|n| n as f32 * 5.0) {
+                for turn in (-8..=5).map(|n| n as f32 * 5.0) {
+                    // From the last tread of the flight before, this is the end of its rail.
+                    if off > 0.5 && turn > 5.0 {
+                        continue;
+                    }
                     let look = Quat::from_rotation_y(turn.to_radians()) * way;
                     let mut player = Player::at(Pose::facing(start.feet, start.feet + look));
                     tried += 1;

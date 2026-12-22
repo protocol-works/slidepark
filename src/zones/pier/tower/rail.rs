@@ -162,18 +162,20 @@ pub fn shafts(set: &mut Set<'_>, planks: &mut Parts) {
             v(slant, high, deep),
             yaw,
         ));
-        let board = edge + out * (deep * 0.5) + Vec3::Y * (floor - 0.012 - 0.0225);
+        // Square to the steps on either side: a corner that sticks out over one of them holds a foot.
+        let wide = CUT * 0.8;
+        let on = half - wide * 0.5;
+        let board = mid + v(on * sx, floor - 0.012 - 0.0225, on * sz);
         plank(
             planks,
-            v(slant, 0.045, deep),
+            v(wide, 0.045, wide),
             board,
-            Quat::from_rotation_y(yaw),
+            Quat::IDENTITY,
             landing as u32 * 13 + 3,
         );
-        set.colliders.push(Collider::cuboid_yaw(
+        set.colliders.push(Collider::cuboid(
             board - Vec3::Y * 0.02,
-            v(slant, 0.085, deep),
-            yaw,
+            v(wide, 0.085, wide),
         ));
     }
 }
