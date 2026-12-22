@@ -329,8 +329,9 @@ impl Pier {
         let half = BOAT * 0.5;
         let deck = flat(self.ferry.deck(level));
         let boat = (self.ferry.afloat()).then(|| here.clamp(deck - half, deck + half));
-        let boards =
-            (0..BOARDS.len()).filter_map(|index| (self.boards[index] > 0.9).then(|| BOARDS[index]));
+        let boards = (0..BOARDS.len())
+            .filter(|index| self.boards[*index] > 0.9)
+            .map(|index| BOARDS[index]);
         let stairs = (0..4).map(landing).filter(|at| low(at.y)).map(flat);
         // The end of the jetty, and the edge of the tank.
         let dry = [
