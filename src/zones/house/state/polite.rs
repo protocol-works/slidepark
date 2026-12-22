@@ -5,7 +5,7 @@ use relic::prelude::*;
 
 use super::*;
 use crate::zones::guests::Style;
-use crate::zones::house::premiere::visitor;
+use crate::zones::house::premiere::{is_owner, visitor};
 
 /// How near one has to be, how straight one has to look, and how long, in seconds.
 const NEAR: f32 = 3.0;
@@ -84,6 +84,9 @@ impl House {
             (self.gala.house.get(who - GUESTS)?, visitor(who - GUESTS).1)
         };
         let (of, plain) = manners(style, who);
+        if matches!(self.gala.night, Night::Bowed(..)) {
+            return self.after_the_bow(facts, who, style, guest.head());
+        }
         let plain = match self.gala.night {
             Night::Ahead | Night::Waits => plain,
             Night::Stands(_) => "One bow, and a long look at you, as if it were your turn",
@@ -95,8 +98,6 @@ impl House {
             "A glove goes to where the goggles would be"
         } else if facts.holds(BALL) {
             "A long look, and a shake of the glove: it is yours"
-        } else if facts.holds(FLOWER) {
-            "Both gloves come up, as if to catch it"
         } else {
             plain
         };
@@ -104,6 +105,45 @@ impl House {
             of,
             says,
             at: guest.head() - Vec3::Y * (CHEST * guest.size()),
+            radius: WIDE,
+            reach: NEAR,
+        })
+    }
+
+    /// What there is to be said about guest `who` once the player has bowed: whoever is offered the
+    /// flowers knows whose they are.
+    fn after_the_bow(
+        &self,
+        facts: &Facts<'_>,
+        who: usize,
+        style: Style,
+        head: Vec3,
+    ) -> Option<Remark> {
+        let holds = facts.holds(FLOWER);
+        let over = self.gala.posy.is_over();
+        let (of, says) = match style {
+            _ if is_owner(who) => (
+                "lady in yellow",
+                match (holds, over) {
+                    (true, _) => "Both hands out: these are hers. Come closer, or throw them",
+                    (_, true) => "The hat nods at the picture, behind you",
+                    _ if self.gala.posy.is_hers() => "She holds them to where a heart would be",
+                    _ => "Both hands out, and empty. The white flowers are hers",
+                },
+            ),
+            _ if over => (
+                manners(style, who).0,
+                "The hat nods at the picture, behind you",
+            ),
+            Style::Gown if holds => ("lady", "Not hers. A nod to the lady in yellow"),
+            Style::Child if holds => ("child", "Not for children. A nod to the lady in yellow"),
+            _ if holds => ("gentleman", "Not his. A nod to the lady in yellow"),
+            _ => (manners(style, who).0, "The hat nods at the white flowers"),
+        };
+        Some(Remark {
+            of,
+            says,
+            at: head - Vec3::Y * CHEST,
             radius: WIDE,
             reach: NEAR,
         })

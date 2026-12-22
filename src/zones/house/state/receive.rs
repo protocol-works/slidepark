@@ -9,6 +9,9 @@ use crate::zones::guests::Act;
 /// Those who point at a reel that lies about: whoever sits in front of the stage, and the one who has
 /// no seat.
 const SHOWS: [usize; 4] = [0, 1, 2, READER];
+/// Those who point at the bare wall as soon as somebody has a door for it: the one who stands next to
+/// it, and those in front of the stage.
+const WALL: [usize; 5] = [0, 1, 2, READER, 5 + 1];
 /// Whoever sits next to where the ball lies, and shows that to somebody who has just arrived: seconds of taking off
 /// what they have not got, and of pointing to the place.
 const TEACHER: usize = 1;
@@ -80,6 +83,9 @@ impl House {
             self.gala.greets = Some(who);
             self.manners = POLITE;
         }
+        let offers = facts.holds(FLOWER) && matches!(self.gala.night, Night::Bowed(..));
+        let asked = self.meets.greets().filter(|_| offers);
+        self.gala.asked = asked.and_then(|who| who.checked_sub(GUESTS));
         for (index, guest) in self.guests.iter_mut().enumerate() {
             if cast::since(index) > reels {
                 continue;
@@ -89,7 +95,10 @@ impl House {
                 guest.stand_at(at, yaw);
             }
             if reels > 2 && self.gala.night.runs() {
-                premiere::attend(guest, self.gala.night, matter, facts.eye, self.gala.climbed);
+                premiere::attend(guest, &self.gala.tonight(matter, facts.eye));
+                if asked == Some(index) {
+                    premiere::nods(guest);
+                }
                 guest.step(dt);
                 continue;
             }
@@ -142,10 +151,11 @@ impl House {
                 // Up, round, and out with it: whoever has seen the door on the screen is to see this.
                 guest.watch(Some(facts.eye));
                 guest.act(Act::Offer(facts.eye));
-            } else if paper && !swapped && (index == READER || index == 0) {
+            } else if paper && !swapped && index == READER {
                 // From the paper to the picture: it is the same door.
                 guest.act(Act::Point(SCREEN));
-            } else if swapped && bare && index == 0 {
+            } else if swapped && bare && WALL.contains(&index) {
+                // From the stage one sees those in front of it, and they know where a door goes.
                 guest.act(Act::Point(HOOK));
             } else if asked != Act::Rest {
                 guest.act(asked);
@@ -158,7 +168,7 @@ impl House {
                 guest.act(Act::Offer(facts.feet.unwrap_or(BAGS)));
             } else if let Some(over) = reached {
                 guest.act(Act::Point(over));
-            } else if facts.stuck > PATIENCE && index == 0 && reels != 2 {
+            } else if facts.stuck > PATIENCE && index == 0 && matches!(reels, 0 | 3) {
                 guest.act(Act::Point(matter));
             } else {
                 guest.act(Act::Rest);

@@ -5,6 +5,7 @@
 //! the sky.
 
 mod bow;
+mod bunch;
 mod ovation;
 mod posy;
 mod show;
@@ -12,15 +13,16 @@ mod show;
 use relic::prelude::*;
 
 use super::cast;
-use super::lost::looks_at;
 use super::reel::Showing;
 use super::relay::Relay;
-use super::state::{FLOWER, REEL};
+use super::roll::Beam;
+use super::state::REEL;
 use crate::interact::film::{Acts, Facts, Leak};
 use crate::zones::cinema::seats;
 use crate::zones::guests::{Act, Bearing, Dress, Manner, Style};
-pub use ovation::attend;
-pub use posy::{Posy, bouquet};
+pub use bunch::bouquet;
+pub use ovation::{Tonight, attend};
+pub use posy::{Posy, gloves, is_owner, nods, stand};
 pub use show::Show;
 
 /// Where the colour comes from: the ball in the last scene of the picture.
@@ -40,17 +42,13 @@ const FULL: f32 = 0.86;
 const WAITS: f32 = 120.0;
 /// Seconds somebody has to look down for that to be a bow.
 const HELD: f32 = 0.3;
-/// Seconds from the bow until the picture may close.
-const THANKS: f32 = 4.6;
-/// Seconds somebody has to look at the picture until it does, and after which it waits no longer.
+/// Seconds from the end of everything else until the picture may close, those somebody has to look at
+/// it until it does, and those after which it waits no longer.
+const TURNS: f32 = 1.2;
 const LOOKS: f32 = 0.6;
 const ENDS: f32 = 70.0;
-/// Seconds the flowers at their feet are what matters, to be found and thrown back.
-const LIES: f32 = 32.0;
 /// Seconds the picture stays round the ball at most for somebody who has looked away.
 const STAYS: f32 = 15.0;
-/// Seconds it waits for somebody who has a flower in the hand.
-const PATIENCE: f32 = 45.0;
 /// The picture closes round the ball, stays so, and closes: when, in seconds.
 const IRIS: [f32; 3] = [2.0, 3.3, 4.3];
 /// How large the ball is.
@@ -104,10 +102,14 @@ pub struct Gala {
     /// Seconds the player has been up there since the house got on its feet: that is what the last
     /// few have waited for.
     pub climbed: f32,
+    /// How far the lady with the flowers has come forward, `0.0..=1.0`.
+    forward: f32,
+    /// Where the booth's lamp is, if it has anything to show.
+    pub light: Option<Beam>,
     /// Whoever of the house is to lift the hat next.
     pub greets: Option<usize>,
-    /// Whether the player is up there in front of the house.
-    pub is_up: bool,
+    /// Whoever of the house is offered the flowers.
+    pub asked: Option<usize>,
 }
 
 impl Default for Gala {
@@ -127,8 +129,10 @@ impl Default for Gala {
             over: 0.0,
             held: 0.0,
             climbed: 0.0,
+            forward: 0.0,
+            light: None,
             greets: None,
-            is_up: false,
+            asked: None,
         }
     }
 }
@@ -149,6 +153,9 @@ fn others() -> impl Iterator<Item = (u32, f32, u32)> {
 
 /// What number `who` of those came in.
 pub fn visitor(who: usize) -> (Dress, Style) {
+    if who == posy::OWNER {
+        return posy::dress();
+    }
     cast::person(who * 5 + who / 9 + 3)
 }
 
@@ -260,9 +267,21 @@ impl Gala {
         smooth(self.lit)
     }
 
-    /// Where the booth's lamp is, if it has anything to show.
-    pub fn light(&self) -> Option<Vec3> {
-        bow::light(self.night, self.over)
+    /// What everybody goes by who is there, with `eye` for the player's.
+    pub fn tonight(&self, matter: Vec3, eye: Vec3) -> Tonight {
+        Tonight {
+            night: self.night,
+            matter,
+            eye,
+            climbed: self.climbed,
+            up: self.up,
+            flowers: !self.posy.is_over(),
+        }
+    }
+
+    /// Whether the lady with the flowers stands in front of the row.
+    pub fn is_forward(&self) -> bool {
+        self.forward > 0.5
     }
 
     /// How much of the light from the screen is that of a sunset.
@@ -307,14 +326,9 @@ impl Gala {
                 Night::Closes(0.0, None)
             }
             Night::Stands(t) => Night::Stands(t + dt),
-            // Whoever has a flower in the hand is given the time to throw it, and nobody has the end
-            // happen behind their back.
-            Night::Bowed(t, at)
-                if t > THANKS
-                    && !self.posy.busy()
-                    && !(facts.holds(FLOWER) && t < PATIENCE)
-                    && (looks || t > ENDS) =>
-            {
+            // One thing after the other: first the flowers, and nobody has the end happen behind their
+            // back.
+            Night::Bowed(_, at) if self.over > TURNS && (looks || self.over > ENDS) => {
                 acts.cue("iris", SCREEN.0, 0.8);
                 Night::Closes(0.0, Some(at))
             }
@@ -329,16 +343,11 @@ impl Gala {
             same => same,
         };
         let up_there = bow::is_up(facts);
-        self.is_up = up_there;
         if up_there && matches!(self.night, Night::Stands(_)) {
             self.up += dt;
         }
-        let over = matches!(self.night, Night::Bowed(t, _) if t > THANKS
-            && !facts.holds(FLOWER)
-            && !self.posy.busy()
-            && !bow::has_flowers(self.posy.lies(), t));
-        if over {
-            self.over += dt;
+        if matches!(self.night, Night::Bowed(..)) {
+            self.over = count(self.posy.is_over(), self.over);
         }
         let stands = matches!(self.night, Night::Stands(t) if up_there || t > 26.0);
         if stands || matches!(self.night, Night::Bowed(..) | Night::Closes(..)) {
@@ -353,27 +362,27 @@ impl Gala {
                 acts.curtain = 1.0;
             }
         }
+        let goes_on = Some(if self.looked > 0.0 {
+            "The picture goes on."
+        } else {
+            "The picture goes on, behind you."
+        });
         acts.objective = match self.night {
             Night::Runs(t) if t < LATE => Some("The last reel."),
             Night::Runs(_) => Some("It was in colour all along."),
             Night::Stands(t) => Some(bow::says(t, self.up)),
-            Night::Bowed(..) if facts.holds(FLOWER) => Some("Somebody would like that back."),
-            Night::Bowed(..) if self.posy.busy() => Some("Somebody has something for you."),
-            Night::Bowed(t, _)
-                if bow::has_flowers(self.posy.lies(), t)
-                    || (self.posy.lies() && self.sees_posy(facts)) =>
-            {
-                Some("White flowers, among the poppies. Somebody would like them back.")
-            }
+            Night::Bowed(..) => self.posy.says(facts).or(goes_on),
             Night::Closes(t, _) if t > IRIS[2] => Some("The end."),
-            Night::Bowed(..) | Night::Closes(..) if self.looked > 0.0 => {
-                Some("The picture goes on.")
-            }
-            Night::Bowed(..) | Night::Closes(..) => Some("The picture goes on, behind you."),
+            Night::Closes(..) => goes_on,
             _ => acts.objective,
         };
         let night = self.night;
-        self.posy.step(dt, night, &mut self.house, facts, acts);
+        self.posy.step(dt, night, &self.house, facts, acts);
+        self.light = bow::light(night, self.over, up_there, |at| self.posy.light(at, facts));
+        if let Some(lady) = self.house.get_mut(posy::OWNER) {
+            posy::walks(&mut self.forward, self.posy.is_out(), lady, dt);
+        }
+        let tonight = self.tonight(matter, facts.eye);
         // Whoever sits in front of the stage sees where the reel lies that everybody waits for.
         let lies = facts.items.get(REEL).filter(|reel| reel.lies());
         let lies = lies.filter(|_| night == Night::Waits && relay.is_none());
@@ -382,10 +391,16 @@ impl Gala {
         let greets = self.greets.take();
         let brings = facts.feet.is_some() && facts.holds(REEL) && night == Night::Waits;
         for (who, guest) in self.house.iter_mut().enumerate() {
-            attend(guest, night, matter, facts.eye, self.climbed);
             if self.posy.has(who) {
-                self.posy.act(guest, facts.eye);
-            } else if night == Night::Waits {
+                self.posy.act(who, guest, facts.eye);
+                guest.step(dt);
+                continue;
+            }
+            attend(guest, &tonight);
+            if self.asked == Some(who) {
+                posy::nods(guest);
+            }
+            if night == Night::Waits {
                 let reaches = relay.and_then(|relay| relay.reaches(who + cast::GUESTS, guest));
                 let front = (guest.feet().z - row).abs() < 0.1 && own(guest.feet()) > 0.4;
                 guest.act(match shows.filter(|_| front && reaches.is_none()) {
@@ -398,13 +413,6 @@ impl Gala {
             }
             guest.step(dt);
         }
-    }
-}
-
-impl Gala {
-    /// Whether the player looks at the flowers.
-    fn sees_posy(&self, facts: &Facts<'_>) -> bool {
-        (facts.items.get(FLOWER)).is_some_and(|flower| looks_at(facts, flower.pose.position, 0.88))
     }
 }
 

@@ -17,9 +17,15 @@ use crate::zones::cinema::reel;
 /// Metres per second squared.
 const GRAVITY: f32 = 9.81;
 /// Where the reel comes out of the slide.
-const SLIDE: Vec3 = Vec3::new(3.0, 2.15, -7.85);
+pub const SLIDE: Vec3 = Vec3::new(3.0, 2.15, -7.85);
 /// Seconds the player is there before that.
 const LATE: f32 = 0.35;
+/// The first of them goes away behind the player's back: seconds until it is heard in the slide, until
+/// it comes out for somebody who looks at the mouth of that, and until it comes out anyway.
+const HEARD: f32 = 0.5;
+const COMES: (f32, f32) = (1.1, 3.6);
+/// How straight one has to look at it.
+const MOUTH: f32 = 0.9;
 /// Where a reel lies on the tray of the hoist, and how far that goes up.
 pub const TRAY: Vec3 = Vec3::new(1.2, 2.49, 10.71);
 pub const LIFT: f32 = 1.62;
@@ -96,6 +102,16 @@ impl Feed {
             Self::Due if facts.feet.is_some() => Self::Coming(0.0),
             Self::Due => Self::Due,
             Self::Coming(t) if t < LATE => Self::Coming(t + dt),
+            Self::Coming(t)
+                if reels == 1
+                    && t < COMES.1
+                    && !(t > COMES.0 && lost::looks_at(facts, SLIDE, MOUTH)) =>
+            {
+                if t < HEARD && t + dt >= HEARD {
+                    acts.cue("reel-rolls", SLIDE, 0.7);
+                }
+                Self::Coming(t + dt)
+            }
             Self::Coming(_) => {
                 let out = Pose3::new(SLIDE, Quat::from_rotation_z(1.25));
                 acts.drives.push((REEL, Drive::To(out)));

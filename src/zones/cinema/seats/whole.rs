@@ -292,7 +292,7 @@ pub fn whole(scene: &mut Scene, taken: &[(u32, f32, u32)], cloth: &Cloth) -> Vec
     let wood = kit::scrubbed(wood.with_color_hex(0xf0cca0), 2.3)
         .with_roughness(0.42)
         .with_clearcoat(0.4, 0.3);
-    let iron = iron.with_color_hex(0xc4b8a4).with_roughness(0.45);
+    let iron = iron.with_color_hex(0x9a8e7c).with_roughness(0.75);
     let (mut backs, mut cushions, mut ends) = (Vec::new(), Vec::new(), Vec::new());
     let mut tones = Vec::new();
     for (r, (z, y, upstairs)) in rows().into_iter().enumerate() {

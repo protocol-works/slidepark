@@ -161,6 +161,7 @@ impl House {
 
     fn of_the_reel(&self, facts: &Facts<'_>, film: bool) -> &'static str {
         const COMES: &str = "The reel you brought comes down the slide after you.";
+        const THERE: &str = "Your reel is out of the slide. It waits for you on the stage.";
         let near = |feet: Vec3| (feet - TRAY).with_y(0.0).length() < AT_HOIST;
         match self.feed {
             Feed::Rising(_) => return "Up it goes, to the booth.",
@@ -173,7 +174,8 @@ impl House {
                     "Your reel rolls about in 1936."
                 };
             }
-            Feed::Rolls(roll) if self.reels > 1 || roll.is_shy() => return COMES,
+            Feed::Rolls(roll) if self.reels == 1 && roll.is_shy() => return THERE,
+            Feed::Rolls(_) if self.reels > 1 => return COMES,
             Feed::Rolls(_) => return "It seems to know the way.",
             Feed::Handed(_) if film => return "They pass it on over their hats.",
             Feed::Kept(_) if film => {
