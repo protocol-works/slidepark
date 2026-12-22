@@ -256,6 +256,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on it, that is said, and the wheel does the rest. The film starts with a leader that counts down from
   three and waits until somebody looks. The paint can slips off its hook and is an empty can from then
   on, the reel rolls ahead down the slide, and the giant outside wears the player's own rucksack.
+- In the Miniature the dust sheet says why it stays where it is, and the lights of the tiny cinema sink
+  and come back for as long as one holds the wheel that looks like its reel.
 - E with nothing under the reticle keeps what is held in the hand; Q, B or the button on the screen puts
   it down. An explanation too long for the space beside the reticle goes on in the next line.
 - What hangs in the scenery to be hit is offered as a target only once its time has come, and a wheel

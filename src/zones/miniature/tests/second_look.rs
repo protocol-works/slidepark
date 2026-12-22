@@ -4,6 +4,7 @@
 use super::*;
 use loose::EMPTY;
 use projector::SPINDLE;
+use scale::TABLE_TOP;
 
 /// Beside the tree on its slope, so that a ball let go there leans on it.
 fn against_the_tree(rig: &Rig, ball: usize) -> bool {
@@ -140,4 +141,29 @@ fn walking_past_the_mouth_is_not_leaving() {
         }
     }
     assert!(exit.triggered_by(Vec3::new(MOUTH.x - 0.05, 0.0, MOUTH.z)));
+}
+
+/// The sheet says why it stays where it is, and in the film there is none.
+#[test]
+fn the_sheet_answers() {
+    let mut rig = Rig::new();
+    let on = Vec3::new(-0.4, TABLE_TOP + 0.2, 0.2);
+    rig.year(false);
+    rig.run(0.2);
+    assert!(remark(&rig, on).contains("1936"));
+    rig.year(true);
+    rig.run(0.2);
+    assert_eq!(remark(&rig, on), "");
+}
+
+/// The cinema on the table calls while the wheel that looks like its reel is held, all but dark at
+/// times, and never so fast that it flickers.
+#[test]
+fn the_cinema_calls_without_flickering() {
+    let levels = |speed: f32| (0..240).map(move |k| reel::beckons(speed, k as f32 / 60.0));
+    assert!(levels(0.0).all(|level| level == 1.0));
+    assert!(levels(1.2).any(|level| level < 0.15));
+    assert!(levels(1.2).any(|level| level > 0.95));
+    let all: Vec<f32> = levels(1.2).collect();
+    assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.04));
 }

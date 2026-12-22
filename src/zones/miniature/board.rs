@@ -11,6 +11,7 @@ use super::drips::DRIPS;
 use super::ground::{self, DOME};
 use super::loose;
 use super::movers;
+use super::paints::NEON;
 use super::paints::Paints;
 use super::park::{self, Track};
 use super::pour::{Pour, Shapes};
@@ -40,6 +41,8 @@ pub struct Board {
     flowers: [NodeId; 3],
     reel: NodeId,
     wheel: NodeId,
+    /// The tubes round the roof of the cinema.
+    neon: NodeId,
     snow: NodeId,
     flakes: NodeId,
     /// The drops from the can, and what comes up where they fall.
@@ -190,9 +193,10 @@ pub fn boards(
         } else {
             &[(&together, paints.neon)]
         };
+        let mut neon = root;
         for (mesh, glows) in lights {
-            let lit = put(scene, root, mesh, *glows, "neon");
-            unshadowed(scene, lit);
+            neon = put(scene, root, mesh, *glows, "neon");
+            unshadowed(scene, neon);
         }
         let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
         put(scene, tree, &fallen, paints.painted(size), "fallen");
@@ -248,6 +252,7 @@ pub fn boards(
             flowers,
             reel,
             wheel,
+            neon,
             snow,
             flakes,
             drops,
@@ -269,6 +274,9 @@ impl Board {
         place(scene, self.root, root.position, root.rotation, root.scale);
         let (at, turn) = stage.car();
         place(scene, self.tram, at, turn, Vec3::ONE);
+        if let Some(paint) = scene.material_mut(self.neon) {
+            paint.emissive = NEON * stage.beckons();
+        }
         if let Some(paint) = scene.material_mut(self.headlamps) {
             // So near the window the same lamp would blind the camera.
             let full = if self.size > 1.0 { 1.3 } else { 14.0 };

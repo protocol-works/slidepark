@@ -76,6 +76,13 @@ fn on_wall(facts: &Facts<'_>) -> bool {
     (MOUTH - facts.eye).normalize_or_zero().dot(facts.look) > 0.82
 }
 
+/// How bright a light is that calls for as long as the tiny reel turns at `speed` with its double: it
+/// sinks and comes back slowly, and does not blink.
+pub(super) fn beckons(speed: f32, time: f32) -> f32 {
+    let calls = (speed / 1.2).clamp(0.0, 1.0);
+    1.0 - calls * 0.46 * (1.0 + (time * 3.6).sin())
+}
+
 impl Stage {
     /// Whether the reel has been taken off the tiny cinema.
     pub fn taken(&self) -> bool {
@@ -194,6 +201,11 @@ impl Stage {
         );
         self.follows = Some(pose);
         acts.drives.push((REEL, Drive::To(pose)));
+    }
+
+    /// How brightly the cinema and the lamp over its reel burn, as a share of what they do at rest.
+    pub fn beckons(&self) -> f32 {
+        beckons(self.turning.1, self.time)
     }
 
     /// The tiny reel turns with the wheel that looks like it: in the hand always, and on the sill

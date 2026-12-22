@@ -8,12 +8,14 @@ use super::loft::BORE;
 use super::myself;
 use super::projector::SPINDLE;
 use super::reel::Reel;
-use super::scale::outside;
+use super::scale::{TABLE_TOP, outside};
 use super::state::{MOUTH, POUR, Stage};
 use crate::interact::film::{Acts, Remark};
 
 /// From how far off the things in the loft are looked at.
 const NEAR: f32 = 2.8;
+const SHEET: &str =
+    "Stiff with dust, it will not come off. In 1936 nobody has covered the park yet";
 
 impl Stage {
     /// Says it anew in every tick, as things stand.
@@ -61,6 +63,19 @@ impl Stage {
             3.4,
         );
         if !self.film {
+            // It lies over the whole back of the table, higher where the buildings are.
+            for (x, z) in [
+                (-1.2, -0.7),
+                (-1.2, 0.2),
+                (-0.4, -0.7),
+                (-0.4, 0.2),
+                (0.25, -0.8),
+                (0.25, -0.1),
+                (0.2, 0.4),
+            ] {
+                let at = Vec3::new(x, TABLE_TOP + 0.2, z);
+                say("dust sheet", SHEET, at, 0.55, 3.0);
+            }
             return;
         }
         let hill = if pouring {
