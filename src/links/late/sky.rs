@@ -28,8 +28,9 @@ const LATE: [(f32, f32); 2] = [(79.0, 1.0), (85.0, 0.70)];
 const MILK: [f32; 3] = [0.92, 0.66, 0.50];
 
 /// What is over the dome of the hill (`hill/sky.rs`). Uniforms 0 to 3 are that one's; 4 = (cloud,
-/// dusk, night, seconds), 5 = (metres ridden, how bright the night is, how far below the valley is).
-const DOME_WGSL: &str = r#"
+/// dusk, night, seconds), 5 = (metres ridden, how bright the night is, how far below the valley is, by
+/// what angle the scene is turned against the hill).
+pub(super) const DOME_WGSL: &str = r#"
 fn evening(dir: vec3<f32>) -> vec3<f32> {
     let sun = model.custom[0].xyz;
     let horizon = model.custom[0].w;
@@ -61,7 +62,9 @@ fn stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let when = model.custom[4];
-    let dir = normalize(in.world_pos - scene.camera_pos.xyz);
+    let look = normalize(in.world_pos - scene.camera_pos.xyz);
+    let turned = vec2<f32>(cos(model.custom[5].w), sin(model.custom[5].w));
+    let dir = vec3<f32>(turned.x * look.x + turned.y * look.z, look.y, turned.x * look.z - turned.y * look.x);
     var color = vec3<f32>(0.0);
     if (when.y < 1.0) {
         color = evening(dir);
@@ -131,7 +134,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 /// The top of the cloud. It lies round the car wherever that is, and its swells stay where they are.
 /// Uniform 0 = (the middle of it, how much of the night has come), 1 = (towards the last light, how
 /// bright the night is), 2 = (the light of the car and of the lantern: where, how strong).
-const TOP_WGSL: &str = r#"
+pub(super) const TOP_WGSL: &str = r#"
 fn swell(p: vec2<f32>) -> f32 {
     return 5.4 * noise2(p / 41.0) + 3.0 * noise2(p / 17.0 + 7.0) + 1.3 * noise2(p / 6.5 + 3.0);
 }
@@ -183,7 +186,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 const REACH: f32 = 560.0;
 
 /// A round sheet, close-meshed in the middle.
-fn sheet() -> MeshData {
+pub(super) fn sheet() -> MeshData {
     const RINGS: u16 = 74;
     const ROUND: u16 = 100;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());

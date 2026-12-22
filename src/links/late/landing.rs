@@ -14,7 +14,7 @@ const BURNS: [(f32, f32); 3] = [(74.0, 0.0), (80.0, 0.6), (87.0, 1.0)];
 /// How long and how wide the platform is, how high over the rails, and how far from their middle.
 const LONG: f32 = 30.0;
 const WIDE: f32 = 6.5;
-const HIGH: f32 = 0.36;
+pub(super) const HIGH: f32 = 0.36;
 const OFF: f32 = 1.42;
 /// Where the lantern stands, before the middle of the car where it stops, and from the edge.
 const LANTERN: (f32, f32) = (2.7, 1.5);
@@ -30,22 +30,29 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The landing.
-pub(super) struct Landing {
-    all: NodeId,
-    glow: NodeId,
-    light: usize,
-    flame: Vec3,
+/// The landing, wherever it is wanted: the ride goes to it, and Terminus is it.
+pub(super) struct Stage {
+    /// Everything but the glow.
+    pub all: NodeId,
+    pub glow: NodeId,
+    /// The flame, in the scene.
+    pub flame: Vec3,
 }
 
-impl Landing {
-    pub(super) fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
-        let (end, way) = line::car(1.0);
-        let turn = Quat::from_rotation_arc(Vec3::NEG_Z, way);
-        let all = scene.add_group(
-            "late-platform",
-            Transform::from_translation(end).with_rotation(turn),
-        );
+/// The landing at the end of the ride.
+pub(super) struct Landing {
+    stage: Stage,
+    light: usize,
+}
+
+impl Stage {
+    /// Builds it beside a car that stands at `place`, facing `-Z` there.
+    pub(super) fn new(
+        scene: &mut Scene,
+        ctx: &mut BuildCtx<'_>,
+        place: Transform,
+    ) -> BuildResult<Self> {
+        let all = scene.add_group("late-platform", place);
         let (mut top, mut edge, mut iron) = (Batch::new(), Batch::new(), Batch::new());
         // Setts, a little uneven, with a kerb of dressed stone along the rails.
         const CELLS: (u32, u32) = (16, 60);
@@ -185,25 +192,15 @@ impl Landing {
             .with_pickable(false)
             .with_frustum_culled(false),
         );
-        let world = end + turn * flame;
-        let light = scene.add_point_light(PointLight::new(world, 0xffb060, 0.0, 17.0));
         Ok(Self {
             all,
             glow,
-            light,
-            flame: world,
+            flame: place.position + place.rotation * flame,
         })
     }
 
-    /// Lights it. `eye` is about where the passenger's is.
-    pub(super) fn show(&self, scene: &mut Scene, ride: f32, eye: Vec3) {
-        let there = ride > THERE;
-        let burns = along(&BURNS, ride);
-        scene.set_visible(self.all, there);
-        scene.set_visible(self.glow, there && burns > 0.0);
-        if let Some(light) = scene.point_lights_mut().get_mut(self.light) {
-            light.intensity = if there { 11.0 * burns } else { 0.0 };
-        }
+    /// Turns the glow to `eye`, with `burns` for how bright the flame is.
+    pub(super) fn face(&self, scene: &mut Scene, burns: f32, eye: Vec3) {
         let off = eye - self.flame;
         let far = off.length();
         if let Some(transform) = scene.transform_mut(self.glow) {
@@ -216,5 +213,34 @@ impl Landing {
         if let Some(shader) = scene.shader_mut(self.glow) {
             shader.uniforms[0][0] = burns;
         }
+    }
+}
+
+/// The light of the lantern, at its `flame`, and how bright it is at its brightest.
+pub(super) fn lamp(flame: Vec3) -> PointLight {
+    PointLight::new(flame, 0xffb060, 11.0, 17.0)
+}
+
+impl Landing {
+    pub(super) fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let (end, way) = line::car(1.0);
+        let turn = Quat::from_rotation_arc(Vec3::NEG_Z, way);
+        let place = Transform::from_translation(end).with_rotation(turn);
+        let stage = Stage::new(scene, ctx, place)?;
+        let light = scene.add_point_light(lamp(stage.flame));
+        Ok(Self { stage, light })
+    }
+
+    /// Lights it. `eye` is about where the passenger's is.
+    pub(super) fn show(&self, scene: &mut Scene, ride: f32, eye: Vec3) {
+        let there = ride > THERE;
+        let burns = along(&BURNS, ride);
+        scene.set_visible(self.stage.all, there);
+        scene.set_visible(self.stage.glow, there && burns > 0.0);
+        if let Some(light) = scene.point_lights_mut().get_mut(self.light) {
+            let full = lamp(self.stage.flame).intensity;
+            light.intensity = if there { full * burns } else { 0.0 };
+        }
+        self.stage.face(scene, burns, eye);
     }
 }

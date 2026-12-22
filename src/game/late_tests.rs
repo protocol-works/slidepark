@@ -8,6 +8,7 @@ use crate::goggles::View;
 use crate::input::Input;
 use crate::player::Player;
 use crate::route::Later;
+use crate::script::ScriptRunner;
 use crate::world::{LoadOptions, World};
 use crate::zone::Pose;
 use crate::zones::TERMINUS;
@@ -39,6 +40,21 @@ fn wait(game: &mut Game) {
 fn put(game: &mut Game, feet: Vec3) {
     game.player = Player::at(Pose::new(feet, 0.0));
     game.step(TICK, &Input::default());
+}
+
+/// Follows the script of the first visit until the goggles show anything.
+fn walk_until_it_shows(game: &mut Game) {
+    let script = game.world.zone(TERMINUS).expect("loaded").zone.script.clone();
+    let mut walk = ScriptRunner::new(script);
+    for _ in 0..60 * 60 {
+        if game.goggles.shows().is_some() {
+            return;
+        }
+        let mut view = game.player().view();
+        view.item = walk.seeks().and_then(|item| game.item_at(item));
+        let input = walk.tick(TICK, &view).input;
+        game.step(TICK, &input);
+    }
 }
 
 /// Of the four mouths only the one whose turn it is takes anybody.
@@ -77,7 +93,7 @@ fn the_diamond_is_found_once_and_shows_the_world_next_door() {
     };
     game.step(TICK, &press);
     assert_eq!(game.goggles.shows(), None);
-    put(&mut game, Vec3::new(-3.0, 0.0, 3.2));
+    walk_until_it_shows(&mut game);
     assert_eq!(game.goggles.shows(), Some(View::Beside));
     game.step(TICK, &press);
     wait(&mut game);

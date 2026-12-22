@@ -1,0 +1,259 @@
+//! The round of setts beyond the landing, its rim, and what keeps everybody on it.
+
+use std::f32::consts::TAU;
+
+use relic::core::Vertex;
+use relic::prelude::*;
+
+use super::plan::{BRINK, KERB, LID, MIDDLE, ROUND, STRIP};
+use super::set::Set;
+use crate::interact::kit::Parts;
+use crate::zone::Collider;
+
+/// How wide a course of setts is, half of what their picture shows.
+const COURSE: f32 = 0.95;
+/// Where the landing lies over the round, it has to be a little higher.
+const UNDER: f32 = -0.012;
+
+pub fn build(set: &mut Set<'_>) {
+    let node = {
+        let mut parts = Parts::new();
+        parts.add(&courses(), Mat4::IDENTITY);
+        set.put(parts, set.skins.setts, "terminus-setts", 0)
+    };
+    set.shadowless(node);
+    rim(set);
+    plate(set);
+    floors(set);
+    fences(set);
+    railing(set);
+}
+
+/// Setts in rings round the middle, each course laid to its own round.
+fn courses() -> MeshData {
+    const SECTORS: u16 = 96;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let rings = ((ROUND - 0.4) / COURSE).ceil() as u16;
+    for ring in 0..rings {
+        let low = f32::from(ring) * COURSE;
+        let high = (low + COURSE).min(ROUND - 0.4);
+        let repeats = (TAU * (low + high) * 0.5 / 1.9).round().max(1.0);
+        let base = mesh.vertices.len() as u16;
+        for k in 0..=SECTORS {
+            let turn = f32::from(k) / f32::from(SECTORS);
+            let way = Vec2::from_angle(turn * TAU);
+            for r in [low, high] {
+                let at = MIDDLE + Vec3::new(way.x, 0.0, way.y) * r;
+                // Trodden a little hollow here and there.
+                let lies = 0.006 * ((at.x * 1.3).sin() * (at.z * 0.9).cos() - 1.0);
+                let tilt = Vec3::new(0.012 * (at.x * 1.3).cos(), 1.0, 0.009 * (at.z * 0.9).sin());
+                mesh.vertices.push(Vertex::new(
+                    at.with_y(UNDER + lies).to_array(),
+                    tilt.normalize().to_array(),
+                    [turn * repeats, r / 1.9],
+                ));
+            }
+        }
+        for k in 0..SECTORS {
+            let a = base + k * 2;
+            mesh.indices
+                .extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+        }
+    }
+    mesh
+}
+
+/// Dressed stones round the edge, and the wall they lie on, down into the cloud.
+fn rim(set: &mut Set<'_>) {
+    const STONES: u32 = 72;
+    let mut parts = Parts::new();
+    for k in 0..STONES {
+        let angle = |k: f32| k / STONES as f32 * TAU;
+        let (a, b) = (angle(k as f32 + 0.012), angle(k as f32 + 0.988));
+        let at = |a: f32, r: f32| MIDDLE + Vec3::new(a.cos(), 0.0, a.sin()) * r;
+        if at((a + b) * 0.5, ROUND).x > KERB - 0.5 {
+            continue;
+        }
+        let ring = [
+            at(a, ROUND - 0.42),
+            at(b, ROUND - 0.42),
+            at(b, ROUND),
+            at(a, ROUND),
+        ];
+        let top = 0.002 + 0.006 * (k as f32 * 2.7).sin();
+        super::set::hewn(
+            &mut parts,
+            ring.map(|p| p.with_y(top)),
+            ring.map(|p| p.with_y(-0.34)),
+        );
+    }
+    let kerb = set.skins.kerb;
+    set.put(parts, kerb, "terminus-rim", 0);
+    let mut wall = Parts::new();
+    wall.sheet(96, 1, |u, v| {
+        let a = -u * TAU;
+        let r = ROUND - 0.12 - 1.6 * v * v;
+        let at = MIDDLE + Vec3::new(a.cos() * r, -0.3 - 5.0 * v, a.sin() * r);
+        (at, [u * TAU * ROUND, v * 5.0])
+    });
+    set.lit(wall, kerb, "terminus-wall", 0);
+}
+
+/// The cast plate in the middle, with the hours on it and nothing to tell them by.
+fn plate(set: &mut Set<'_>) {
+    let mut parts = Parts::new();
+    let at = MIDDLE + Vec3::Y * -0.012;
+    parts.turned(
+        &[
+            (0.0, 0.0),
+            (0.94, 0.0),
+            (0.94, 0.012),
+            (0.88, 0.022),
+            (0.84, 0.014),
+            (0.3, 0.014),
+            (0.27, 0.022),
+            (0.0, 0.026),
+        ],
+        48,
+        at,
+        Quat::IDENTITY,
+    );
+    for k in 0..12 {
+        let turn = Quat::from_rotation_y(k as f32 / 12.0 * TAU);
+        let long = if k % 3 == 0 { 0.26 } else { 0.15 };
+        parts.cuboid(
+            Vec3::new(0.05, 0.012, long),
+            at + turn * Vec3::new(0.0, 0.017, 0.66),
+            turn,
+        );
+    }
+    let black = set.skins.black;
+    set.lit(parts, black, "terminus-plate", 0);
+}
+
+/// The floors one walks on.
+fn floors(set: &mut Set<'_>) {
+    let (west, north, south) = STRIP;
+    let strip = Vec3::new(KERB - west, 0.5, south - north);
+    let mid = Vec3::new((KERB + west) * 0.5, -0.25, (north + south) * 0.5);
+    set.solid(mid, strip, 0.0);
+    // The round, as slabs that reach at least as far as it does.
+    const SLABS: i32 = 24;
+    let deep = ROUND * 2.0 / SLABS as f32;
+    for k in 0..SLABS {
+        let near = (k as f32 * deep - ROUND).abs().min(((k + 1) as f32 * deep - ROUND).abs());
+        let half = (ROUND * ROUND - near * near).max(0.0).sqrt();
+        let z = MIDDLE.z - ROUND + (k as f32 + 0.5) * deep;
+        let (low, high) = (MIDDLE.x - half, (MIDDLE.x + half).min(KERB));
+        set.solid(
+            Vec3::new((low + high) * 0.5, -0.25 + super::ground::UNDER, z),
+            Vec3::new(high - low, 0.5, deep),
+            0.0,
+        );
+    }
+}
+
+/// Nobody falls or swims off: there is nothing to be seen of what holds them beyond the railing.
+fn fences(set: &mut Set<'_>) {
+    const HIGH: f32 = LID + 3.0;
+    let tall = |set: &mut Set<'_>, at: Vec3, size: Vec3, yaw: f32| {
+        set.solid(at + Vec3::Y * (HIGH * 0.5 - 1.0), size.with_y(HIGH), yaw);
+    };
+    let (west, north, south) = STRIP;
+    const SIDES: u32 = 48;
+    for k in 0..SIDES {
+        let a = (k as f32 + 0.5) / SIDES as f32 * TAU;
+        let way = Vec3::new(a.cos(), 0.0, a.sin());
+        let at = MIDDLE + way * (BRINK + 0.2);
+        let over_strip = at.x > west - 0.2 && at.z < south + 0.2;
+        if over_strip {
+            continue;
+        }
+        let long = TAU * (BRINK + 0.4) / SIDES as f32 + 0.1;
+        tall(set, at, Vec3::new(long, 0.0, 0.4), std::f32::consts::FRAC_PI_2 - a);
+    }
+    // Along the landing: its far side beyond the round, its two ends, and the kerb where no tram is.
+    let end = MIDDLE.z - (BRINK * BRINK - (west - MIDDLE.x).powi(2)).max(0.0).sqrt();
+    tall(
+        set,
+        Vec3::new(west + 0.05, 0.0, (north + end) * 0.5 - 0.2),
+        Vec3::new(0.4, 0.0, end - north),
+        0.0,
+    );
+    let middle = (west + KERB) * 0.5;
+    tall(set, Vec3::new(middle, 0.0, north + 0.1), Vec3::new(7.4, 0.0, 0.4), 0.0);
+    tall(set, Vec3::new(-1.6, 0.0, south + 0.2), Vec3::new(2.6, 0.0, 0.4), 0.0);
+    for (from, to) in [(north, -5.35), (5.42, south)] {
+        tall(
+            set,
+            Vec3::new(KERB + 0.35, 0.0, (from + to) * 0.5),
+            Vec3::new(0.4, 0.0, to - from),
+            0.0,
+        );
+    }
+    // And over the tram, and over everything.
+    tall(set, Vec3::new(1.4, 0.0, 0.0), Vec3::new(0.4, 0.0, 14.0), 0.0);
+    set.solids.push(Collider::aabb(
+        Vec3::new(-29.0, LID, -19.0),
+        Vec3::new(3.0, LID + 0.5, 23.0),
+    ));
+}
+
+/// Where there is no railing: round the arches, the tower and the clock, and where one comes in.
+fn free(at: Vec3) -> bool {
+    let near = |to: Vec3, by: f32| at.with_y(0.0).distance(to.with_y(0.0)) < by;
+    (0..3).any(|k| near(super::plan::arch(k), 2.9))
+        || near(super::plan::TOWER, 2.5)
+        || near(super::plan::CLOCK, 2.6)
+        || near(super::plan::arrival().position * 1.0, 2.6)
+}
+
+/// An iron railing with chains round the edge.
+fn railing(set: &mut Set<'_>) {
+    const POSTS: u32 = 60;
+    let mut parts = Parts::new();
+    let foot = |k: u32| {
+        let a = k as f32 / POSTS as f32 * TAU;
+        MIDDLE + Vec3::new(a.cos(), 0.0, a.sin()) * (ROUND - 0.2)
+    };
+    let (west, _, south) = STRIP;
+    let stands = |at: Vec3| !(free(at) || at.x > west - 0.1 && at.z < south + 0.1 || at.x > KERB - 0.3);
+    let mut line = |a: Vec3, b: Option<Vec3>| {
+        parts.turned(
+            &[
+                (0.0, 0.0),
+                (0.07, 0.0),
+                (0.06, 0.05),
+                (0.032, 0.09),
+                (0.026, 0.9),
+                (0.042, 0.92),
+                (0.042, 0.95),
+                (0.03, 0.97),
+                (0.036, 1.02),
+                (0.0, 1.05),
+            ],
+            10,
+            a,
+            Quat::IDENTITY,
+        );
+        for y in [0.5, 0.88] {
+            if let Some(b) = b {
+                let hang: Vec<Vec3> = (0..=4)
+                    .map(|i| {
+                        let t = i as f32 / 4.0;
+                        a.lerp(b, t) + Vec3::Y * (y - 0.32 * t * (1.0 - t))
+                    })
+                    .collect();
+                parts.bent(&hang, 0.011, 5);
+            }
+        }
+    };
+    for k in 0..POSTS {
+        let (a, b) = (foot(k), foot(k + 1));
+        if stands(a) {
+            line(a, stands(b).then_some(b));
+        }
+    }
+    let black = set.skins.black;
+    set.lit(parts, black, "terminus-railing", 0);
+}

@@ -1,0 +1,368 @@
+//! What grows over Terminus: iron rods on a ring of columns, leaded glass between them, a lamp wherever
+//! two of them cross. Every rod is straight; that they lean is what gives the hall its waist. From the
+//! second visit on they are higher every time, and on the last they meet those that come down from the
+//! Terminus overhead: then the two of them are one hall.
+//!
+//! The player sees it grow, so nothing of it is where it belongs from the start: it is instanced, and
+//! [`Vault::show`] puts every piece where it has got to.
+
+use std::f32::consts::{PI, TAU};
+
+use relic::glam::Mat3;
+use relic::prelude::*;
+
+use super::hall::{OUT, SPRING};
+use super::plan::{MIDDLE, OVER};
+use super::set::Set;
+use super::state::ease;
+use crate::assets::{TexKind, register};
+use crate::interact::kit::Parts;
+use crate::zone::{BuildCtx, BuildResult};
+
+/// Rods that lean one way; as many lean the other.
+const RODS: usize = 24;
+/// By how much a rod is turned round from its foot to its head. With so much those from below and those
+/// from above are the same lines.
+const LEAN: f32 = 97.5 / 180.0 * PI;
+/// Rows of crossings from the columns to the waist, the last being the waist itself.
+const ROWS: usize = 7;
+
+/// How far up the rods reach on each visit: `0.5` is the waist.
+const REACH: [f32; 4] = [0.0, 0.20, 0.36, 0.5];
+/// Seconds in which they get there, and what a pane or a lamp takes to open behind them.
+pub const GROWS: f32 = 10.0;
+const OPENS: f32 = 0.055;
+
+/// How high it is, from one ring of columns to the other.
+fn high() -> f32 {
+    OVER[3] - SPRING * 2.0
+}
+
+/// Where the rod that starts at `turn` and leans `way` is at `k` of the height, from the middle of the
+/// lower ring.
+fn rod(turn: f32, way: f32, k: f32) -> Vec3 {
+    let end = |a: f32, y: f32| Vec3::new(a.cos() * OUT, y, a.sin() * OUT);
+    end(turn, 0.0).lerp(end(turn + way * LEAN, high()), k)
+}
+
+/// The rod `k`, of those that lean `way`.
+fn start(k: usize, way: f32) -> f32 {
+    (k as f32 + 0.25 * way) / RODS as f32 * TAU
+}
+
+/// How far up row `row` of the crossings is, and how far from the middle.
+fn row(row: f32) -> (f32, f32) {
+    let turned = (7.5 * row - 3.75) / 180.0 * PI;
+    let k = turned.sin() / (turned.sin() + (LEAN - turned).sin());
+    let out = OUT * (LEAN * 0.5).cos() / (turned - LEAN * 0.5).cos();
+    (k, out)
+}
+
+/// The crossing `at` steps round from the first one in row `n`.
+fn crossing(n: f32, at: f32) -> Vec3 {
+    let (k, out) = row(n);
+    let turn = (at + n * 0.5) / RODS as f32 * TAU;
+    Vec3::new(turn.cos() * out, k * high(), turn.sin() * out)
+}
+
+/// One of the two ends the hall grows from.
+struct End {
+    rods: NodeId,
+    lamps: NodeId,
+    hoop: NodeId,
+    /// The panes and their iron, row by row.
+    glass: [NodeId; ROWS],
+    lead: [NodeId; ROWS],
+}
+
+/// The hall.
+pub struct Vault {
+    ends: [End; 2],
+    /// What burns in the lamps of either end.
+    bulbs: [NodeId; 2],
+}
+
+/// A pane between four crossings, from the lowest of them up either side. `n` is its lowest row.
+fn pane(n: usize, u: f32, v: f32) -> Vec3 {
+    let n = n as f32;
+    let (low, high) = (crossing(n, 0.0), crossing(n + 2.0, -1.0));
+    let (left, right) = (crossing(n + 1.0, -1.0), crossing(n + 1.0, 0.0));
+    let at = low.lerp(right, u).lerp(left.lerp(high, u), v);
+    at.with_y(at.y.max(0.03))
+}
+
+/// A cold lamp cannot be told from a hot one by its size: this is one, in its iron flower.
+fn lamp() -> (Parts, Parts) {
+    let (mut iron, mut bulb) = (Parts::new(), Parts::new());
+    // It looks along `+Z`, into the hall.
+    iron.egg(Vec3::new(0.15, 0.15, 0.05), Vec3::ZERO, Quat::IDENTITY);
+    for k in 0..8 {
+        let a = k as f32 / 8.0 * TAU;
+        let out = Vec3::new(a.cos(), a.sin(), 0.0);
+        iron.egg(
+            Vec3::new(0.075, 0.04, 0.022),
+            out * 0.15 + Vec3::Z * 0.03,
+            Quat::from_rotation_z(a) * Quat::from_rotation_y(-0.5),
+        );
+    }
+    bulb.egg(Vec3::splat(0.062), Vec3::Z * 0.085, Quat::IDENTITY);
+    (iron, bulb)
+}
+
+fn end(set: &mut Set<'_>, meshes: &Meshes, upper: Option<NodeId>) -> (End, NodeId) {
+    let many = |set: &mut Set<'_>, mesh: &Geometry, skin: StandardMaterial, count: usize, name: &str| {
+        let node = set.scene.add_instanced_mesh(
+            InstancedMesh::new(mesh.clone(), skin, count)
+                .with_name(name)
+                .with_cast_shadow(false)
+                .with_pickable(false)
+                .with_frustum_culled(false),
+        );
+        if let Some(group) = upper {
+            set.scene.graph_mut().set_parent(node, Some(group));
+        }
+        node
+    };
+    let iron = set.skins.iron;
+    let bulbs = many(set, &meshes.bulb, meshes.burns, RODS * ROWS, "vault-bulbs");
+    let end = End {
+        rods: many(set, &meshes.rod, iron, RODS * 2, "vault-rods"),
+        lamps: many(set, &meshes.flower, iron, RODS * ROWS, "vault-lamps"),
+        hoop: many(set, &meshes.hoop, iron, 2, "vault-hoop"),
+        glass: std::array::from_fn(|n| many(set, &meshes.glass[n], meshes.pane, RODS, "vault-glass")),
+        lead: std::array::from_fn(|n| many(set, &meshes.lead[n], iron, RODS, "vault-lead")),
+    };
+    (end, bulbs)
+}
+
+/// What it is made of, once for both ends.
+struct Meshes {
+    rod: Geometry,
+    flower: Geometry,
+    bulb: Geometry,
+    hoop: Geometry,
+    glass: [Geometry; ROWS],
+    lead: [Geometry; ROWS],
+    pane: StandardMaterial,
+    burns: StandardMaterial,
+}
+
+impl Meshes {
+    fn new(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let picture = ctx.assets.texture("terminus/glass.jpg", TexKind::Color)?;
+        let picture = register(set.scene, &picture);
+        let mut pane = StandardMaterial::new([0.8, 0.8, 0.8], 0.0, 0.22)
+            .with_albedo_map(picture)
+            .with_emissive_map(picture)
+            .with_emissive(0.55)
+            .with_rim(0.0)
+            .transparent(0.86);
+        pane.double_sided = true;
+        let mut rod = Parts::new();
+        // Two bars side by side.
+        for side in [-0.075, 0.075] {
+            rod.rod(Vec3::X * side, Vec3::X * side + Vec3::Y, 0.034, 6);
+        }
+        rod.cuboid(Vec3::new(0.11, 1.0, 0.02), Vec3::Y * 0.5, Quat::IDENTITY);
+        let (flower, bulb) = lamp();
+        let mut hoop = Parts::new();
+        let lies = Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+        hoop.add(&relic::core::torus_mesh(1.0, 0.009, 8, 96), lies);
+        let glass = std::array::from_fn(|n| {
+            let mut parts = Parts::new();
+            // Four pictures, one after the other, row by row.
+            let (i, j) = ((n % 2) as f32, (n / 2 % 2) as f32);
+            parts.sheet(6, 6, |u, v| {
+                (pane_at(n, u, v), [(u + i) * 0.5, (v + j) * 0.5])
+            });
+            Geometry::custom(parts.mesh())
+        });
+        let lead = std::array::from_fn(|n| Geometry::custom(tracery(n).mesh()));
+        Ok(Self {
+            rod: Geometry::custom(rod.mesh()),
+            flower: Geometry::custom(flower.mesh()),
+            bulb: Geometry::custom(bulb.mesh()),
+            hoop: Geometry::custom(hoop.mesh()),
+            glass,
+            lead,
+            pane,
+            burns: StandardMaterial::from_hex(0xffc27a)
+                .with_emissive(3.4)
+                .with_rim(0.0),
+        })
+    }
+}
+
+/// The middle of the first pane that begins in row `n`, which its mesh is built round.
+fn heart(n: usize) -> Vec3 {
+    pane(n, 0.5, 0.5)
+}
+
+fn pane_at(n: usize, u: f32, v: f32) -> Vec3 {
+    pane(n, u, v) - heart(n)
+}
+
+/// The iron in a pane: it follows the lead of the picture, thicker, so that it stands out.
+fn tracery(n: usize) -> Parts {
+    let mut parts = Parts::new();
+    let inward = -heart(n).with_y(0.0).normalize_or(Vec3::X) * 0.02;
+    let on = |u: f32, v: f32| pane_at(n, u, v) + inward;
+    let mut along = |points: Vec<Vec3>, thick: f32| {
+        parts.bent(&points, thick, 5);
+    };
+    let frame = [(0.085, 0.085), (0.915, 0.085), (0.915, 0.915), (0.085, 0.915), (0.085, 0.085)];
+    for pair in frame.windows(2) {
+        let ((a, b), (c, d)) = (pair[0], pair[1]);
+        let at = |t: f32| on(a + (c - a) * t, b + (d - b) * t);
+        along(vec![at(0.0), at(0.5), at(1.0)], 0.017);
+    }
+    let round = |r: &dyn Fn(f32) -> f32, count: usize| {
+        (0..=count)
+            .map(|k| {
+                let a = k as f32 / count as f32 * TAU;
+                on(0.5 + a.cos() * r(a), 0.5 + a.sin() * r(a))
+            })
+            .collect::<Vec<_>>()
+    };
+    along(round(&|_| 0.12, 16), 0.016);
+    along(round(&|a| 0.17 + 0.20 * (a * 2.0).cos().abs().powf(0.8), 48), 0.014);
+    parts
+}
+
+impl Vault {
+    /// Builds it over the columns and, in `overhead`, over those of the other Terminus.
+    pub fn new(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let meshes = Meshes::new(set, ctx)?;
+        let [(low, a), (top, b)] = [None, Some(set.overhead)].map(|upper| end(set, &meshes, upper));
+        Ok(Self {
+            ends: [low, top],
+            bulbs: [a, b],
+        })
+    }
+
+    /// Where the hall has got to `since` seconds after visit `lit` began.
+    pub fn show(&self, scene: &mut Scene, lit: u8, since: f32) {
+        let visit = usize::from(lit).min(3);
+        let from = REACH[visit.saturating_sub(1)];
+        let reach = if visit == 0 {
+            0.0
+        } else {
+            // The columns have to be there first.
+            let late = if visit == 1 { 4.5 } else { 0.8 };
+            from + (REACH[visit] - from) * ease((since - late) / (GROWS + 0.8 - late))
+        };
+        for (end, bulbs) in self.ends.iter().zip(self.bulbs) {
+            end.show(scene, bulbs, reach);
+        }
+    }
+}
+
+impl End {
+    fn show(&self, scene: &mut Scene, bulbs: NodeId, reach: f32) {
+        let there = reach > 0.0;
+        let foot = MIDDLE + Vec3::Y * SPRING;
+        let singles = [self.rods, self.lamps, self.hoop, bulbs];
+        for node in singles.iter().chain(&self.glass).chain(&self.lead) {
+            scene.set_visible(*node, there);
+        }
+        if !there {
+            return;
+        }
+        if let Some(rods) = scene.instanced_mesh_mut(self.rods) {
+            rods.refit_matrices(|index, matrix| {
+                let way = if index % 2 == 0 { 1.0 } else { -1.0 };
+                let turn = start(index / 2, way);
+                let (a, b) = (rod(turn, way, 0.0), rod(turn, way, reach));
+                let along = b - a;
+                let up = along.normalize_or(Vec3::Y);
+                let out = (a + b).with_y(0.0).normalize_or(Vec3::X);
+                let side = up.cross(out).normalize_or(Vec3::X);
+                let turn = Mat3::from_cols(side, up, side.cross(up));
+                // Those that lean one way lie on those that lean the other.
+                *matrix = Mat4::from_translation(foot + a - out * 0.05 * way)
+                    * Mat4::from_mat3(turn)
+                    * Mat4::from_scale(Vec3::new(1.0, along.length(), 1.0));
+            });
+        }
+        let opens = |k: f32| ease((reach - k) / OPENS + 0.02);
+        for node in [self.lamps, bulbs] {
+            if let Some(lamps) = scene.instanced_mesh_mut(node) {
+                lamps.refit_matrices(|index, matrix| {
+                    let n = (index / RODS + 1) as f32;
+                    let at = crossing(n, (index % RODS) as f32);
+                    let into = -at.with_y(0.0).normalize_or(Vec3::X);
+                    let size = opens(row(n).0) * (0.75 + 0.25 * at.with_y(0.0).length() / OUT);
+                    *matrix = Mat4::from_scale_rotation_translation(
+                        Vec3::splat(size.max(1e-4)),
+                        Quat::from_rotation_arc(Vec3::Z, into),
+                        foot + at + into * 0.13,
+                    );
+                });
+            }
+        }
+        if let Some(hoops) = scene.instanced_mesh_mut(self.hoop) {
+            hoops.refit_matrices(|index, matrix| {
+                // One on the columns, and one that goes up with the ends of the rods.
+                let k = if index == 0 { 0.0 } else { reach };
+                let at = rod(0.0, 1.0, k);
+                let out = at.with_y(0.0).length();
+                *matrix = Mat4::from_scale_rotation_translation(
+                    Vec3::new(out, 9.0, out),
+                    Quat::IDENTITY,
+                    foot + Vec3::Y * at.y,
+                );
+            });
+        }
+        for n in 0..ROWS {
+            // A pane opens from its middle, once there is iron all round it.
+            let grown = opens(row(n as f32 + 1.35).0);
+            let middle = heart(n);
+            for node in [self.glass[n], self.lead[n]] {
+                scene.set_visible(node, grown > 0.0);
+                if let Some(panes) = scene.instanced_mesh_mut(node) {
+                    panes.refit_matrices(|index, matrix| {
+                        let turn = Quat::from_rotation_y(-(index as f32) / RODS as f32 * TAU);
+                        *matrix = Mat4::from_scale_rotation_translation(
+                            Vec3::splat(grown.max(1e-4)),
+                            turn,
+                            foot + turn * middle,
+                        );
+                    });
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Rods that lean either way cross where the lamps are, and those from above are those from below.
+    #[test]
+    fn everything_meets() {
+        for n in 1..=ROWS {
+            let at = crossing(n as f32, 3.0);
+            let near = |way: f32| {
+                (0..RODS)
+                    .map(|k| rod(start(k, way), way, row(n as f32).0).distance(at))
+                    .fold(f32::MAX, f32::min)
+            };
+            assert!(near(1.0) < 0.01 && near(-1.0) < 0.01, "row {n}");
+        }
+        let (k, _) = row(ROWS as f32);
+        assert!((k - 0.5).abs() < 1e-4, "the last row is the waist: {k}");
+        for way in [-1.0, 1.0] {
+            let mine = rod(start(5, way), way, 0.5);
+            let theirs = |k: usize, way: f32| {
+                let at = rod(start(k, way), way, 0.5);
+                Vec3::new(at.x, high() - at.y, -at.z)
+            };
+            let near = (0..RODS)
+                .flat_map(|k| [theirs(k, 1.0), theirs(k, -1.0)])
+                .map(|at| at.distance(mine))
+                .fold(f32::MAX, f32::min);
+            assert!(near < 0.01, "they miss each other by {near}");
+        }
+    }
+}

@@ -1,0 +1,149 @@
+//! Puts everything where the machine says it is, once a frame.
+
+use relic::prelude::*;
+
+use super::board::Board;
+use super::cast::Cast;
+use super::double::{Double, Hangs};
+use super::niches::Niches;
+use super::rig::{self, Rig};
+use super::signs::Signs;
+use super::state::{Terminus, ease};
+use super::vault::Vault;
+use super::{plan, shelter};
+use crate::links::station;
+use crate::zone::Animator;
+
+/// How late it is on each visit: `1.0` is the night the tram came through, less is nearer to morning.
+const NIGHTS: [f32; 4] = [1.0, 0.92, 0.80, 0.64];
+/// How deep below its place what a visit brings starts from, and in how many seconds it comes up.
+const DEEP: [f32; 4] = [0.0, 14.0, 21.0, 7.5];
+const RISES: f32 = 6.5;
+
+/// A lamp: which light it is, how bright, and the visit it is there from.
+pub type Lamp = (usize, f32, u8);
+
+/// The lamps of the station: what they are, and the visit each is there from.
+pub fn lamps() -> Vec<(PointLight, u8)> {
+    let mut lamps = vec![(
+        PointLight::new(shelter::LAMP - Vec3::Y * 0.25, 0xffb870, 7.0, 10.0),
+        0,
+    )];
+    for (k, (_, from)) in shelter::LAMPS.into_iter().enumerate() {
+        let at = shelter::lamp(k) + Vec3::Y * (shelter::GLOBE + 0.05);
+        lamps.push((PointLight::new(at, 0xffc083, 8.0, 14.0), from as u8));
+    }
+    lamps.push((
+        PointLight::new(
+            plan::CLOCK + Vec3::new(0.0, 3.0, 2.6),
+            0xffe2b4,
+            8.0,
+            14.0,
+        ),
+        3,
+    ));
+    // What the rooms behind the arches throw on the setts.
+    for (k, (hex, bright)) in [(0x4cc8e8, 9.0), (0xff9a48, 6.0), (0xdfeaff, 7.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let at = plan::arch(k) + plan::THROUGH[k] * 0.9 + Vec3::Y * 4.4;
+        lamps.push((PointLight::new(at, hex, bright, 13.0), 0));
+    }
+    lamps
+}
+
+/// The light of the lamps in the vault, which are too many to be lights: a few in their stead, by how
+/// high they are, how far out and how far up the hall has to be.
+pub const GLEAMS: [(f32, f32, u8); 9] = [
+    (14.6, 8.5, 1),
+    (14.6, 8.5, 1),
+    (14.6, 8.5, 1),
+    (14.6, 8.5, 1),
+    (18.0, 6.5, 2),
+    (18.0, 6.5, 2),
+    (18.0, 6.5, 2),
+    (21.0, 2.0, 3),
+    (27.0, 6.0, 3),
+];
+
+/// The place of gleam `k`.
+pub fn gleam(k: usize) -> PointLight {
+    let (high, out, _) = GLEAMS[k % GLEAMS.len()];
+    let a = 0.6 + k as f32 * 2.4;
+    let at = plan::MIDDLE + Vec3::new(a.cos() * out, high, a.sin() * out);
+    PointLight::new(at, 0xffb468, 14.0, 20.0)
+}
+
+/// All there is to move.
+pub struct Show {
+    pub sky: station::Heavens,
+    pub quay: station::Quay,
+    pub tram: Animator,
+    pub since: [NodeId; 4],
+    pub over: [NodeId; 4],
+    pub lamps: Vec<Lamp>,
+    pub gleams: Vec<Lamp>,
+    pub board: Board,
+    pub niches: Niches,
+    pub signs: Signs,
+    pub vault: Vault,
+    pub other: Double,
+    pub cast: Cast,
+}
+
+impl Show {
+    pub fn show(
+        &mut self,
+        scene: &mut Scene,
+        now: &Terminus,
+        rig: &Rig,
+        ring: &[NodeId],
+        time: f32,
+    ) {
+        let visit = usize::from(now.lit).min(3);
+        let hangs = Hangs::on(now.lit, now.here);
+        for (k, group) in self.since.iter().chain(&self.over).enumerate() {
+            let k = k % 4;
+            scene.set_visible(*group, k <= visit);
+            if let Some(place) = scene.transform_mut(*group) {
+                let up = ease((now.here - 0.3) / RISES);
+                let deep = if k == visit { DEEP[k] * (1.0 - up) } else { 0.0 };
+                place.position = Vec3::NEG_Y * deep;
+            }
+        }
+        for (light, bright, from) in &self.lamps {
+            if let Some(light) = scene.point_lights_mut().get_mut(*light) {
+                light.intensity = if now.lit >= *from { *bright } else { 0.0 };
+            }
+        }
+        for (light, bright, from) in &self.gleams {
+            let k = match now.lit.cmp(from) {
+                std::cmp::Ordering::Less => 0.0,
+                std::cmp::Ordering::Equal => ease((now.here - 5.0) / 5.0),
+                std::cmp::Ordering::Greater => 1.0,
+            };
+            if let Some(light) = scene.point_lights_mut().get_mut(*light) {
+                light.intensity = bright * k;
+            }
+        }
+        self.sky
+            .show(scene, NIGHTS[visit], 0.15 + 0.10 * visit as f32, time);
+        self.quay.show(scene, now.eye);
+        (self.tram)(scene, time);
+        self.niches.show(scene, time);
+        self.other.show(scene, now.lit, hangs);
+        self.vault.show(scene, now.lit, now.here);
+        self.signs.show(scene, now.lit, now.here, time);
+        self.board.show(scene, now.lit, now.struck, time);
+        self.cast.show(scene, now, hangs, time);
+        rig.show(scene, now);
+        let hung = rig::hung(now);
+        for node in ring {
+            scene.set_visible(*node, hung.is_some());
+            if let (Some(place), Some(at)) = (scene.transform_mut(*node), hung) {
+                (place.position, place.rotation) = (at.position, at.rotation);
+            }
+        }
+    }
+}

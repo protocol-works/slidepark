@@ -1,0 +1,202 @@
+//! What the station is built with: its materials, its solids, and what is only there from a visit on.
+
+use relic::core::Vertex;
+use relic::prelude::*;
+
+use crate::assets::{TexKind, register};
+use crate::interact::kit::Parts;
+use crate::interact::spec::Pose3;
+use crate::zone::{BuildCtx, BuildResult, Collider};
+
+/// What things are made of. All of it is borrowed from rooms that were there before.
+#[derive(Clone, Copy)]
+pub struct Skins {
+    /// Wet setts, and their picture, whose repeats [`super::ground`] lays itself.
+    pub setts: StandardMaterial,
+    /// Dressed stone of arches, tower and steps, and the kerb.
+    pub stone: StandardMaterial,
+    pub ashlar: StandardMaterial,
+    pub kerb: StandardMaterial,
+    /// The green paint of the station's iron, and iron without any.
+    pub iron: StandardMaterial,
+    pub black: StandardMaterial,
+    pub brass: StandardMaterial,
+    pub slats: StandardMaterial,
+    /// Gelcoat of the slides.
+    pub shell: StandardMaterial,
+    /// Glass with the lamplight in it, and the enamel of a dial lit from behind.
+    pub glass: StandardMaterial,
+    pub dial: StandardMaterial,
+}
+
+impl Skins {
+    fn new(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Self> {
+        let from = |ctx: &mut BuildCtx<'_>, scene: &mut Scene, dir, name, size| {
+            let mut there = BuildCtx {
+                assets: ctx.assets,
+                dir,
+            };
+            there.material(scene, name, size).map(|m| m.with_rim(0.0))
+        };
+        let picture = ctx
+            .assets
+            .texture("links/reel_cobbles_albedo.jpg", TexKind::Color)?;
+        let picture = register(scene, &picture);
+        let paint = from(ctx, scene, "links", "tram_paint", 1.4)?;
+        Ok(Self {
+            setts: StandardMaterial::new([0.55, 0.52, 0.56], 0.0, 0.34)
+                .with_albedo_map(picture)
+                .with_clearcoat(0.35, 0.22),
+            stone: from(ctx, scene, "observatory", "dressed", 1.6)?,
+            ashlar: from(ctx, scene, "observatory", "ashlar", 2.6)?,
+            kerb: from(ctx, scene, "links", "stone_wall", 3.0)?,
+            iron: paint.with_color_hex(0x35584a).with_roughness(0.5),
+            black: paint.with_color_hex(0x2c3a36),
+            brass: from(ctx, scene, "links", "tram_brass", 1.0)?.with_metallic(1.0),
+            slats: from(ctx, scene, "links", "tram_bench", 1.1)?,
+            shell: StandardMaterial::from_hex(0x8f86b8)
+                .with_roughness(0.32)
+                .with_clearcoat(0.5, 0.2)
+                .with_rim(0.0),
+            glass: StandardMaterial::from_hex(0xcfd8cc)
+                .with_roughness(0.55)
+                .with_rim(0.0)
+                .transparent(0.42),
+            dial: StandardMaterial::from_hex(0xffe9c4)
+                .with_roughness(0.4)
+                .with_rim(0.0)
+                .with_emissive(0.85),
+        })
+    }
+}
+
+/// The station under construction.
+pub struct Set<'a> {
+    pub scene: &'a mut Scene,
+    pub skins: Skins,
+    pub solids: Vec<Collider>,
+    /// What is there from the first, the second, the third and the fourth visit on.
+    pub since: [NodeId; 4],
+    /// The Terminus overhead, and the same groups there.
+    pub overhead: NodeId,
+    pub over: [NodeId; 4],
+}
+
+impl<'a> Set<'a> {
+    pub fn new(scene: &'a mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let skins = Skins::new(ctx, scene)?;
+        let since = ["visit-1", "visit-2", "visit-3", "visit-4"]
+            .map(|name| scene.add_group(name, Transform::default()));
+        let overhead = scene.add_group("other-terminus", Transform::default());
+        let over = ["other-1", "other-2", "other-3", "other-4"].map(|name| {
+            let node = scene.add_group(name, Transform::default());
+            scene.graph_mut().set_parent(node, Some(overhead));
+            node
+        });
+        Ok(Self {
+            scene,
+            skins,
+            solids: Vec::new(),
+            since,
+            overhead,
+            over,
+        })
+    }
+
+    /// Adds `parts`, which are where they belong, from visit `since` on.
+    pub fn put(
+        &mut self,
+        parts: Parts,
+        skin: StandardMaterial,
+        name: &str,
+        since: usize,
+    ) -> NodeId {
+        let node = parts.spawn(self.scene, skin, name, still(Vec3::ZERO));
+        self.join(node, since)
+    }
+
+    /// Lets `node` be there from visit `since` on.
+    pub fn join(&mut self, node: NodeId, since: usize) -> NodeId {
+        let group = self.since[since.min(3)];
+        self.scene.graph_mut().set_parent(node, Some(group));
+        node
+    }
+
+    /// Something that glows or is seen through: it throws no shadow.
+    pub fn lit(&mut self, parts: Parts, skin: StandardMaterial, name: &str, since: usize) -> NodeId {
+        let node = self.put(parts, skin, name, since);
+        self.shadowless(node)
+    }
+
+    pub fn shadowless(&mut self, node: NodeId) -> NodeId {
+        if let Some(mesh) = self.scene.mesh_mut(node) {
+            mesh.cast_shadow = false;
+        }
+        node
+    }
+
+    /// A box nobody walks through.
+    pub fn solid(&mut self, centre: Vec3, size: Vec3, yaw: f32) {
+        self.solids.push(Collider::cuboid_yaw(centre, size, yaw));
+    }
+}
+
+/// At `at`, not turned.
+pub const fn still(at: Vec3) -> Pose3 {
+    Pose3::new(at, Quat::IDENTITY)
+}
+
+/// A block between eight corners: four round one face and the four opposite, in the same order.
+/// The texture lies on every side of it in metres.
+pub fn hewn(parts: &mut Parts, near: [Vec3; 4], far: [Vec3; 4]) {
+    let middle = (near.iter().chain(&far).copied().sum::<Vec3>()) / 8.0;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let mut face = |p: [Vec3; 4]| {
+        let mut normal = (p[2] - p[0]).cross(p[3] - p[1]).normalize_or(Vec3::Y);
+        let centre = p.iter().copied().sum::<Vec3>() / 4.0;
+        let out = normal.dot(centre - middle) >= 0.0;
+        if !out {
+            normal = -normal;
+        }
+        let u = (p[1] - p[0]).normalize_or(Vec3::X);
+        let v = normal.cross(u);
+        let base = mesh.vertices.len() as u16;
+        for corner in p {
+            let uv = [(corner - middle).dot(u), (corner - middle).dot(v)];
+            mesh.vertices
+                .push(Vertex::new(corner.to_array(), normal.to_array(), uv));
+        }
+        let order: [u16; 6] = if out {
+            [0, 1, 2, 0, 2, 3]
+        } else {
+            [0, 2, 1, 0, 3, 2]
+        };
+        mesh.indices.extend(order.map(|k| base + k));
+    };
+    face(near);
+    face(far);
+    for k in 0..4 {
+        let next = (k + 1) % 4;
+        face([near[k], near[next], far[next], far[k]]);
+    }
+    parts.add(&mesh, Mat4::IDENTITY);
+}
+
+/// A piece of a ring in the plane of `right` and `up` round `middle`, from radius `r.0` to `r.1` and
+/// from the angle `a.0` to `a.1`, reaching `deep` to either side along `ahead`.
+pub fn voussoir(
+    parts: &mut Parts,
+    middle: Vec3,
+    (right, up, ahead): (Vec3, Vec3, Vec3),
+    r: (f32, f32),
+    a: (f32, f32),
+    deep: f32,
+) {
+    let at = |r: f32, a: f32| middle + right * (a.cos() * r) + up * (a.sin() * r);
+    let ring = [at(r.0, a.0), at(r.1, a.0), at(r.1, a.1), at(r.0, a.1)];
+    hewn(
+        parts,
+        ring.map(|p| p - ahead * deep),
+        ring.map(|p| p + ahead * deep),
+    );
+}
