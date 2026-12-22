@@ -70,6 +70,24 @@ pub const VOICES: &[Voice] = {
                 t(0.6, BellRing, Used, 0.25).at_rate(1.7),
             ],
         ),
+        // Before that it is a light that runs along the vault, as thin as the rim of a glass.
+        voice(
+            "lens-glint",
+            4.0,
+            &[
+                t(0.0, GlassClink, Used, 0.35).at_rate(1.9),
+                t(0.12, BellRing, Used, 0.14).at_rate(2.0),
+            ],
+        ),
+        voice(
+            "lens-slips",
+            4.0,
+            &[
+                t(0.0, ToyClick, Used, 0.6).at_rate(0.7),
+                t(0.05, GlassClink, Used, 0.6).at_rate(0.8),
+                t(0.3, Throw, Used, 0.5).at_rate(0.6),
+            ],
+        ),
         // The picture house. The fire shutter, on its rope of sandbags.
         voice(
             "shutter-top",
@@ -141,6 +159,53 @@ pub const VOICES: &[Voice] = {
             &[
                 t(0.0, ClapGlove, Used, 0.9),
                 t(0.02, ImpactBall, Used, 0.35).at_rate(1.15),
+            ],
+        ),
+        // The colour runs out of the ball into something else, and later back again.
+        voice(
+            "ball-drains",
+            2.0,
+            &[
+                t(0.0, PaperWhirl, Used, 0.5).at_rate(1.3),
+                t(0.1, Drip, Used, 0.6).at_rate(1.3),
+                t(0.45, Drip, Used, 0.45).at_rate(1.0),
+                t(0.9, Drip, Used, 0.3).at_rate(0.75),
+            ],
+        ),
+        voice(
+            "colour-back",
+            2.0,
+            &[
+                t(0.0, Drip, Used, 0.3).at_rate(0.8),
+                t(0.3, Drip, Used, 0.45).at_rate(1.1),
+                t(0.6, Drip, Used, 0.6).at_rate(1.45),
+                t(0.65, PaperWhirl, Used, 0.4).at_rate(1.6),
+            ],
+        ),
+        // The desert behind the toy door.
+        voice(
+            "sand-runs",
+            1.0,
+            &[
+                t(0.0, BarrierCreak, Used, 0.25).at_rate(2.0),
+                t(0.2, Flakes, Used, 0.5).at_rate(1.9),
+            ],
+        ),
+        // From glove to glove over the hats.
+        voice(
+            "reel-handed",
+            2.0,
+            &[
+                t(0.0, ClapGlove, Used, 0.6).at_rate(0.85),
+                t(0.03, FilmCan, Used, 0.3).at_rate(1.4),
+            ],
+        ),
+        voice(
+            "flower-caught",
+            2.0,
+            &[
+                t(0.0, ClapGlove, Used, 0.5).at_rate(1.15),
+                t(0.05, PaperWhirl, Used, 0.3).at_rate(1.8),
             ],
         ),
         // Opening night. How loud they clap is `director/film.rs`'s affair: these are the ones who
