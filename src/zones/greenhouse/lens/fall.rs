@@ -137,7 +137,7 @@ impl Fall {
             }
             Way::Blinking(t) => {
                 let beat = (t * 2.9 + 1.2).sin().max(0.0).powi(3);
-                (Some((glints(1.0), 0.35 + 1.5 * beat)), None)
+                (Some((glints(1.0), 0.6 + 1.3 * beat)), None)
             }
             Way::Falling(t) => {
                 let pose = falls(t);

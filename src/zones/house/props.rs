@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::rig::{DOOR, OPENING, TOP};
 use super::state::House;
-use super::toy::{self, Toy};
+use super::toy::{self, SMALL, Toy};
 use super::visits::{LIFT, Pass, TRAY};
 use crate::interact::film::Year;
 use crate::interact::kit::{Parts, plain};
@@ -52,7 +52,7 @@ pub struct Props {
     light: NodeId,
     pulls: [NodeId; 2],
     toy: Toy,
-    wall: NodeId,
+    wall: [NodeId; 4],
     bricks: NodeId,
     hat: [NodeId; 2],
 }
@@ -359,8 +359,55 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
         Vec3::new(DOOR.x - 0.075, high * 0.5, DOOR.z),
         Quat::IDENTITY,
     );
-    let wall = wall.spawn(scene, looks.plaster, "blank-wall", origin());
-    film.push(wall);
+    let paint = |hex: u32| looks.plaster.with_color_hex(hex);
+    // Something hung there for years: the paint behind it has kept its colour, there is a line of
+    // dust where its frame was, and the hook is still in the wall.
+    let kept = SMALL.x + 0.10;
+    let plane = |out: f32| Vec3::new(DOOR.x - 0.065 + out, HOOK.y - 0.02, DOOR.z);
+    let mut pale = Parts::new();
+    pale.card(
+        plane(0.0016),
+        Vec3::NEG_Z * (kept * 2.0),
+        Vec3::Y * (kept * 2.7),
+        [0.0, 0.0, kept * 2.0, kept * 2.7],
+    );
+    let mut dust = Parts::new();
+    dust.card(
+        plane(0.0008),
+        Vec3::NEG_Z * (kept * 2.0 + 0.022),
+        Vec3::Y * (kept * 2.7 + 0.022),
+        [0.0, 0.0, kept * 2.0, kept * 2.7],
+    );
+    let mut hook = Parts::new();
+    let nail = plane(0.0) + Vec3::Y * (SMALL.y + 0.075);
+    hook.rod(nail - Vec3::X * 0.01, nail + Vec3::X * 0.016, 0.0035, 8)
+        .egg(
+            Vec3::new(0.004, 0.008, 0.008),
+            nail + Vec3::X * 0.017,
+            Quat::IDENTITY,
+        )
+        .cuboid(
+            Vec3::new(0.003, 0.05, 0.014),
+            nail + Vec3::new(0.004, -0.014, 0.0),
+            Quat::IDENTITY,
+        )
+        .bent(
+            &[
+                nail + Vec3::new(0.005, -0.036, 0.0),
+                nail + Vec3::new(0.011, -0.046, 0.0),
+                nail + Vec3::new(0.018, -0.040, 0.0),
+                nail + Vec3::new(0.019, -0.028, 0.0),
+            ],
+            0.0032,
+            7,
+        );
+    let wall = [
+        wall.spawn(scene, paint(0xc48b78), "blank-wall", origin()),
+        dust.spawn(scene, paint(0x8d6a5e), "blank-wall-dust", origin()),
+        pale.spawn(scene, paint(0xe8b8a4), "blank-wall-pale", origin()),
+        hook.spawn(scene, looks.brass, "blank-wall-hook", origin()),
+    ];
+    film.extend(wall);
     let mut bricks = Parts::new();
     bricks.card(
         Vec3::new(DOOR.x - 0.05, high * 0.5, DOOR.z),
@@ -437,12 +484,10 @@ impl Props {
                 scale,
             );
         }
-        put(
-            self.wall,
-            Vec3::ZERO,
-            Quat::IDENTITY,
-            there(house.reels > 0 && size < 1.0),
-        );
+        for node in self.wall {
+            let bare = there(house.reels > 0 && size < 1.0);
+            put(node, Vec3::ZERO, Quat::IDENTITY, bare);
+        }
         put(
             self.bricks,
             Vec3::ZERO,

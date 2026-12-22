@@ -98,7 +98,7 @@ pub(super) struct Shapes {
     pub shoes: Geometry,
 }
 
-/// The shapes of a right arm. They hang along `-Y`.
+/// The shapes of an arm. They hang along `-Y`, and but for the hand they are those of either one.
 #[derive(Clone)]
 pub(super) struct Arm {
     /// From the shoulder down.
@@ -107,21 +107,32 @@ pub(super) struct Arm {
     pub long: Option<Geometry>,
     /// From the elbow down, unless that is all glove.
     pub fore: Option<Geometry>,
-    /// The glove, from the elbow down as well.
+    /// The glove of the right hand, from the elbow down as well, and that of the left one.
     pub hand: Geometry,
+    pub left: Geometry,
 }
 
 impl Shapes {
-    /// Those for `bearing` of somebody in `style`.
+    /// Those for `bearing` of somebody in `style`, with a left arm that does nothing but rest.
     pub fn of(style: Style, bearing: Bearing, detail: Detail) -> Self {
+        Self::with(style, bearing, detail, true)
+    }
+
+    /// The same without that arm, for somebody who has two that move.
+    pub fn armless(style: Style, bearing: Bearing, detail: Detail) -> Self {
+        Self::with(style, bearing, detail, false)
+    }
+
+    fn with(style: Style, bearing: Bearing, detail: Detail, arm: bool) -> Self {
         let grain = Grain::of(detail);
         let mut cloths = Cloths::default();
         tailor::coat(&mut cloths, style, bearing, grain);
         tailor::legs(&mut cloths, style, bearing, grain);
-        // The left arm does nothing but rest.
-        let (shoulder, elbow, palm) = left_arm(bearing);
-        tailor::upper(&mut cloths, shoulder, elbow, style, grain);
-        tailor::fore(&mut cloths, elbow, palm, -1.0, style, grain);
+        if arm {
+            let (shoulder, elbow, palm) = left_arm(bearing);
+            tailor::upper(&mut cloths, shoulder, elbow, style, grain);
+            tailor::fore(&mut cloths, elbow, palm, -1.0, style, grain);
+        }
         Self {
             coat: Geometry::custom(cloths.coat.mesh()),
             gloves: Geometry::custom(cloths.cotton.mesh()),
@@ -129,19 +140,22 @@ impl Shapes {
         }
     }
 
-    /// The right arm that goes with it.
+    /// The arms that go with it.
     pub fn arm(style: Style, detail: Detail) -> Arm {
         let grain = Grain::of(detail);
         let (a, b) = super::ARM;
         let (mut upper, mut fore) = (Cloths::default(), Cloths::default());
         tailor::upper(&mut upper, Vec3::ZERO, Vec3::NEG_Y * a, style, grain);
         tailor::fore(&mut fore, Vec3::ZERO, Vec3::NEG_Y * b, 1.0, style, grain);
+        let mut other = Cloths::default();
+        tailor::fore(&mut other, Vec3::ZERO, Vec3::NEG_Y * b, -1.0, style, grain);
         let gown = style == Style::Gown;
         Arm {
             upper: Geometry::custom(upper.coat.mesh()),
             long: gown.then(|| Geometry::custom(upper.cotton.mesh())),
             fore: (!gown).then(|| Geometry::custom(fore.coat.mesh())),
             hand: Geometry::custom(fore.cotton.mesh()),
+            left: Geometry::custom(other.cotton.mesh()),
         }
     }
 
@@ -254,10 +268,13 @@ impl Figure {
 
 /// The shoulder, the elbow and the palm of the arm that rests.
 fn left_arm(bearing: Bearing) -> (Vec3, Vec3, Vec3) {
-    let mirrored = |p: Vec3| p * Vec3::new(-1.0, 1.0, 1.0);
     let shoulder = Vec3::new(0.185, 1.375 - bearing.drop(), 0.0);
     let (elbow, palm) = super::bend(shoulder, bearing.rest());
-    (mirrored(shoulder), mirrored(elbow), mirrored(palm))
+    (
+        super::mirrored(shoulder),
+        super::mirrored(elbow),
+        super::mirrored(palm),
+    )
 }
 
 #[cfg(test)]

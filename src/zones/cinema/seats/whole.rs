@@ -11,6 +11,7 @@ use super::{
     BACK_PIVOT, BLOCK_X, CLEARED, PER_BLOCK, PITCH, RECLINE, SEAT_PIVOT, TIPPED, armrest_mesh,
     rows, standard_mesh,
 };
+use crate::interact::kit;
 
 /// How finely a seat is made.
 #[derive(Clone, Copy, Debug)]
@@ -288,8 +289,7 @@ pub fn whole(scene: &mut Scene, taken: &[(u32, f32, u32)], cloth: &Cloth) -> Vec
     });
     let [wood, iron] = looks;
     // Waxed, and the iron enamelled: this is an evening they have dressed for.
-    let wood = wood
-        .with_color_hex(0xf0cca0)
+    let wood = kit::scrubbed(wood.with_color_hex(0xf0cca0), 2.3)
         .with_roughness(0.42)
         .with_clearcoat(0.4, 0.3);
     let iron = iron.with_color_hex(0xc4b8a4).with_roughness(0.45);

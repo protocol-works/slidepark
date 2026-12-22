@@ -81,8 +81,14 @@ pub(super) fn solve() -> Vec<Step> {
         Step::Wait(0.6),
         Step::Shot("bags-real"),
         // What is left in the hand is grey, and a guest knows what helps.
-        Step::LookAt(Vec3::new(-1.75, 1.2, -3.35)),
-        Step::Wait(1.4),
+        Step::LookAt(Vec3::new(-1.75, 1.15, -3.35)),
+        Step::Wait(1.0),
+        Step::Film {
+            name: "goggles-off",
+            frames: 9,
+            every: 0.4,
+        },
+        Step::Wait(2.7),
         Step::Shot("ball-grey"),
         Step::Drop,
         Step::Wait(1.6),
@@ -136,6 +142,47 @@ fn take_the_reel() -> Vec<Step> {
     ]
 }
 
+/// The first of the reels does not wait: it rolls off the stage and up the aisle, and has to be
+/// followed to the hoist, which is there in 1936.
+fn run_after_the_reel() -> Vec<Step> {
+    let mut steps = vec![
+        Step::Wait(1.0),
+        Step::LookAtItem(state::REEL),
+        Step::Shot("reel-out"),
+        Step::Film {
+            name: "reel-rolls",
+            frames: 14,
+            every: 0.35,
+        },
+    ];
+    // Whoever is astonished stands there and looks after it.
+    for _ in 0..12 {
+        steps.extend([Step::LookAtItem(state::REEL), Step::Wait(0.12)]);
+    }
+    steps.extend(DOWN.map(Step::WalkTo));
+    steps.extend([
+        Step::WalkTo(Vec3::new(-0.2, 0.0, -4.5)),
+        Step::LookAtItem(state::REEL),
+        Step::Wait(1.6),
+        Step::LookAtItem(state::REEL),
+        Step::Shot("reel-waits"),
+        Step::WalkTo(Vec3::new(0.0, 0.6, 1.5)),
+        Step::LookAtItem(state::REEL),
+        Step::Shot("reel-runs"),
+        Step::WalkTo(Vec3::new(0.0, 1.5, 7.6)),
+        Step::Wait(2.6),
+        Step::LookAtItem(state::REEL),
+        Step::Shot("reel-lies"),
+        Step::WalkToItem(state::REEL),
+        Step::LookAtItem(state::REEL),
+        Step::Interact,
+        Step::Wait(0.4),
+        Step::Goggles,
+        Step::Wait(1.0),
+    ]);
+    steps
+}
+
 /// From the stage up to the back wall.
 fn to_the_back() -> [Step; 5] {
     [
@@ -164,7 +211,7 @@ fn put_it_on() -> [Step; 10] {
 }
 
 /// The reel in the hand is thrown to somebody in the first row, and goes to the back over the hats.
-fn hand_it_over(frames: u8, every: f32) -> [Step; 9] {
+fn hand_it_over(frames: u8, every: f32) -> [Step; 10] {
     [
         Step::WalkTo(Vec3::new(-0.9, 1.1, -6.75)),
         Step::LookAt(Vec3::new(-1.6, 1.3, -3.4)),
@@ -177,15 +224,15 @@ fn hand_it_over(frames: u8, every: f32) -> [Step; 9] {
             frames,
             every,
         },
-        Step::LookAt(Vec3::new(0.0, 1.9, 2.0)),
-        Step::Wait(f32::from(frames) * every),
+        Step::Wait(1.2),
+        Step::LookAt(Vec3::new(-0.6, 1.8, 0.0)),
+        Step::Wait(f32::from(frames) * every - 1.0),
     ]
 }
 
 /// The second visit: the door that is only in the film.
 fn fetch_the_door() -> Vec<Step> {
-    let mut steps = take_the_reel();
-    steps.extend(to_the_back());
+    let mut steps = run_after_the_reel();
     steps.extend(put_it_on());
     steps.extend([
         Step::Shot("house"),
@@ -222,7 +269,7 @@ fn fetch_the_door() -> Vec<Step> {
 /// The third visit: an audience in front of the door.
 fn throw_to_them() -> Vec<Step> {
     let mut steps = take_the_reel();
-    steps.extend(hand_it_over(10, 0.6));
+    steps.extend(hand_it_over(16, 0.6));
     steps.extend([
         Step::Wait(2.4),
         Step::Shot("house"),
@@ -274,7 +321,7 @@ fn opening_night() -> Vec<Step> {
         Step::Goggles,
     ];
     steps.extend(take_the_reel());
-    steps.extend(hand_it_over(12, 0.5));
+    steps.extend(hand_it_over(18, 0.55));
     steps.extend(to_the_back());
     // One of them has it, and holds it out.
     steps.extend([
@@ -300,21 +347,29 @@ fn opening_night() -> Vec<Step> {
         Step::LookAt(Vec3::new(0.0, 1.6, 6.0)),
         Step::Wait(0.6),
         Step::Shot("ovation"),
+        Step::Film {
+            name: "ovation",
+            frames: 12,
+            every: 0.4,
+        },
+        Step::Wait(4.9),
+        Step::Shot("ovation-late"),
         Step::LookAt(Vec3::new(-0.3, 1.1, -5.9)),
         Step::Wait(0.6),
         Step::LookAt(Vec3::new(0.0, 1.5, 0.0)),
         Step::Film {
             name: "bow",
-            frames: 8,
-            every: 0.45,
+            frames: 12,
+            every: 0.4,
         },
+        Step::Wait(1.4),
         // One of the flowers is for throwing back.
         Step::LookAtItem(state::FLOWER),
         Step::Wait(0.3),
         Step::Shot("flower"),
         Step::Interact,
         Step::Wait(0.4),
-        Step::LookAt(Vec3::new(-1.8, 2.6, -3.0)),
+        Step::LookAt(Vec3::new(-1.6, 2.4, -3.2)),
         Step::Shot("flower-in-hand"),
         Step::Throw,
         Step::Film {
