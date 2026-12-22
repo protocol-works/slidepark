@@ -22,6 +22,7 @@
 
 #[cfg(test)]
 mod clearance_tests;
+pub mod cord;
 pub mod door;
 mod hill;
 pub mod join;
@@ -107,6 +108,8 @@ pub struct Link {
     pub bake: BakeSpec,
     /// Optional per-frame animation hook.
     pub animate: Option<Animator>,
+    /// The one thing to use on the way, if there is one.
+    pub cord: Option<cord::Cord>,
 }
 
 /// One entry of the link registry.

@@ -83,6 +83,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             gaze: &[],
             signs: None,
         }),
+        cord: None,
         carriage: None,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

@@ -104,6 +104,8 @@ pub struct ItemPos {
 pub struct Snapshot {
     /// Seconds of game time.
     pub time: f32,
+    /// Times the cord was pulled on the ride in progress.
+    pub pulls: u32,
     /// The broad state.
     pub place: Where,
     /// Registry name of the current zone ("observatory"), or `""`.
@@ -236,6 +238,9 @@ pub fn snapshot(game: &Game) -> Snapshot {
         }
         Mode::Ride { link, rider, .. } => {
             snap.place = ride(game, link, rider.speed, rider.s);
+            snap.pulls = (game.world.link(link))
+                .and_then(|loaded| loaded.link.cord.as_ref())
+                .map_or(0, |cord| cord.aboard.borrow().pulls);
             None
         }
     };

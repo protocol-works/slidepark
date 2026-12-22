@@ -5,10 +5,12 @@
 
 use relic::prelude::*;
 
+use super::cord::Cord;
 use super::hill::GOLDEN;
 use super::rail::Rail;
 use super::{Link, RideMark, tram};
 use crate::assets::uv::box_m;
+use crate::shared::Shared;
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 
 /// Colour of the evening, sRGB.
@@ -57,6 +59,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         .with_cast_shadow(false),
     );
     let (carriage, animate) = tram::add_moving_car(&mut scene, ctx, &GOLDEN)?;
+    // What the bell calls up on the way, the line has yet to show: a clone of `aboard` is for that.
+    let cord = Cord {
+        verb: "Pull",
+        object: "bell cord",
+        within: (0.12, 0.9),
+        scripted: &[0.5],
+        aboard: Shared::default(),
+    };
     Ok(Link {
         scene,
         ride: tram::seated(CRUISE),
@@ -73,6 +83,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             },
         ],
         bore: None,
+        cord: Some(cord),
         carriage: Some(carriage),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

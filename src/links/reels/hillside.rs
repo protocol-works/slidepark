@@ -194,6 +194,7 @@ pub(in crate::links) fn house_to_miniature(ctx: &mut BuildCtx<'_>) -> BuildResul
                 closed: (from, to),
             }),
         }),
+        cord: None,
         carriage: Some(rider),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

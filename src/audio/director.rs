@@ -192,6 +192,9 @@ impl Director {
             }
             _ => {}
         }
+        if snap.pulls > prev.pulls {
+            self.mix.push(Cue::head(Sound::TramBell).with_gain(0.7));
+        }
         if zone_of(prev.place) != zone_of(snap.place) {
             // A new room: no stride or fall carries over, and items start afresh.
             self.stride = Stride::default();

@@ -270,6 +270,11 @@ impl Playthrough {
                 }
             }
         }
+        if let Mode::Ride { link, .. } = self.game.mode()
+            && let Some(cord) = (self.game.world.link(link)).and_then(|l| l.link.cord.as_ref())
+        {
+            input.interact = cord.is_due();
+        }
         let event = self.game.step(TICK, &input);
         if let Some(film) = &mut self.film {
             film.left -= TICK;

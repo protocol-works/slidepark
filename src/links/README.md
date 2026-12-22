@@ -43,6 +43,12 @@ leads to: the map's on the first lap, the rides under the hill on the second.
 | `tram-depot-terminus` | The late tram, up into the sky. Bare for now. |
 | `slide-terminus-*`, `slide-*-terminus` | From Terminus to the Deep Sky, the Cutting Room, the Other Yous and the last door, and back. One tube at both ends (`lucid.rs`), plain in between for now. |
 
+## Something to use on the way
+
+A ride can have one thing to use, by the key that uses things in a room (`cord.rs`): put a `Cord` into
+`Link::cord` and keep a clone of its `aboard`, which says how far the ride is, how often it was pulled and
+where. `animate` reads that. `scripted` is where the scripted player pulls it.
+
 ## How a link is built
 
 A link is its own `Scene` in hill space (`hill.rs`: metres, `+Y` up, the slope falling towards

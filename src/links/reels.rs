@@ -220,6 +220,7 @@ fn build(ctx: &mut BuildCtx<'_>, reel: &Reel) -> BuildResult<Link> {
                 closed: (from, to),
             }),
         }),
+        cord: None,
         carriage: line.rider,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use crate::goggles::{Goggles, View};
-use crate::hud_state::Phase;
+use crate::hud_state::{Phase, Prompt};
 use crate::input::Input;
 use crate::interact::Deed;
 use crate::interact::effects::Signals;
@@ -332,6 +332,20 @@ impl Game {
                 let loaded = self.world.link(link)?;
                 let (rail, spec) = (&loaded.link.rail, &loaded.link.ride);
                 rider.step(dt, input, rail, spec);
+                if let Some(cord) = &loaded.link.cord
+                    && cord.ride(rider.progress(rail), input.interact)
+                {
+                    let hud = self.play.hud_mut();
+                    hud.reticle = true;
+                    hud.prompt = Some(Prompt {
+                        verb: cord.verb,
+                        object: cord.object,
+                        available: true,
+                        reason: "",
+                        hold: 0.0,
+                        wheel: None,
+                    });
+                }
                 let next = LINKS[link].to;
                 // A slide ends at the lip of its last tube; the rail runs on a little.
                 let arrived = match &loaded.ends.into {

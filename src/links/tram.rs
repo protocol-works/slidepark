@@ -314,6 +314,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             },
         ],
         bore: None,
+        cord: None,
         carriage: Some(carriage),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
