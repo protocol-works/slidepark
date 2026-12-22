@@ -5,10 +5,10 @@ use relic::prelude::*;
 
 use super::super::cast::CONDUCTOR;
 use super::super::fall::End;
-use super::super::plan::{EDGE, GALLERY, HOLLOW, HOOK, LEVERS, SAFE, WALLS, FLOORS, FRONT};
+use super::super::plan::{EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, LEVERS, SAFE, WALLS};
 use super::{
-    BAR_NUTS, BUCKET, Hotel, LIGHTS, Piano, SMALL, STAGE, STEP_CLIMB, STEP_PIANO, STEP_REEL,
-    Small, TELLS,
+    BAR_NUTS, BUCKET, Hotel, LIGHTS, Piano, SMALL, STAGE, STEP_CLIMB, STEP_PIANO, STEP_REEL, Small,
+    TELLS,
 };
 use crate::interact::film::{Facts, Year};
 
@@ -86,7 +86,7 @@ impl Hotel {
         let hangs = self.piano == Piano::Hangs;
         if let Some(at) = self.colour_in_hand(facts).filter(|_| hangs) {
             // From the one to the other and back: does nobody see it?
-            let first = (self.time / TO_AND_FRO) as u32 % 2 == 0;
+            let first = ((self.time / TO_AND_FRO) as u32).is_multiple_of(2);
             return if first { at } else { self.piano_at.position };
         }
         match self.way() {
@@ -116,6 +116,9 @@ impl Hotel {
         let plainly = facts.stuck > TELLS;
         match self.piano {
             Piano::Falls { end: End::Safe, .. } => return Some("There it goes."),
+            Piano::Falls { end: End::Band, .. } => {
+                return Some("There it goes, round every corner.");
+            }
             Piano::Falls { .. } => return Some("There it goes. Not on the safe."),
             Piano::Rests { end: End::Band, .. } if facts.is_done(STEP_PIANO) => {
                 return Some("The lever is over. In 1936 the stage will feel that.");
@@ -129,14 +132,16 @@ impl Hotel {
             Piano::Returns { .. } => return Some("They pull it up again."),
             _ => {}
         }
+        let flies = |small: &Option<Small>| matches!(small, Some(Small::Falls { .. }));
+        if self.small.iter().any(flies) {
+            return Some("There it goes. Where does it come out?");
+        }
         let roped = matches!(self.piano, Piano::Roped { .. });
         let has = self.colour_in_hand(facts).is_some();
         let way = self.way();
         Some(match way {
-            _ if !self.dropped && !film => {
-                "The palm bears coconuts by now, with all their colour."
-            }
-            _ if has && film && !roped && self.sinks > 0.5 => {
+            _ if !self.dropped && !film => "The palm bears coconuts by now, with all their colour.",
+            _ if film && !roped && self.sinks > 0.5 => {
                 "Beside the coconut the piano turns red, and heavy."
             }
             _ if !self.dropped && plainly => return None,
@@ -154,7 +159,9 @@ impl Hotel {
             End::Bed | End::Cloud => {
                 "Whatever falls goes where the doors send it. The levers turn them."
             }
-            _ if roped => "The way is right now, and the rope is old. A lever would shake it loose.",
+            _ if roped => {
+                "The way is right now, and the rope is old. A lever would shake it loose."
+            }
             _ if plainly => "The doors are right now. The piano wants a coconut's colour.",
             _ => "The way is right now. The piano could take it too, if it weighed anything.",
         })
@@ -163,7 +170,9 @@ impl Hotel {
     /// What is on its way or in a glove, and has just been let go by whoever is up there.
     pub(super) fn follows(&self) -> Option<(Vec3, f32)> {
         (0..SMALL).find_map(|index| match self.small[index] {
-            Some(Small::Falls { .. } | Small::Tossed { .. }) => Some((self.was[index], 7.5)),
+            Some(Small::Falls { .. } | Small::Tossed { .. } | Small::Handed { .. }) => {
+                Some((self.was[index], 7.5))
+            }
             Some(Small::Caught { end, t }) if t < 3.0 => {
                 Some((super::super::fall::caught(end), 2.8))
             }

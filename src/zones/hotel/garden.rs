@@ -92,7 +92,12 @@ pub fn build(set: &mut Set) {
         );
     });
     place.of(Skin::Soil, |p| {
-        p.turned(&[(0.152, 0.24), (0.08, 0.25), (0.001, 0.253)], 20, foot, FLAT);
+        p.turned(
+            &[(0.152, 0.24), (0.08, 0.25), (0.001, 0.253)],
+            20,
+            foot,
+            FLAT,
+        );
     });
     set.solid.push(Collider::cylinder(foot, 0.18, 0.3));
     // What is left of it today, unless somebody helps it.
@@ -115,7 +120,8 @@ pub fn build(set: &mut Set) {
 fn leaf(p: &mut Parts, at: Vec3, way: Vec3, long: f32) {
     let side = way.cross(Vec3::Y).normalize_or(Vec3::X);
     p.sheet(5, 8, |u, w| {
-        let wide = (w * std::f32::consts::PI).sin().max(0.0).powf(0.7) * (1.0 - 0.45 * w) * long * 0.42;
+        let wide =
+            (w * std::f32::consts::PI).sin().max(0.0).powf(0.7) * (1.0 - 0.45 * w) * long * 0.42;
         let across = u * 2.0 - 1.0;
         let mid = at + way * (long * w) - Vec3::Y * (long * 0.55 * w * w);
         let fold = Vec3::Y * (across.abs() * wide * 0.35);
@@ -134,7 +140,8 @@ fn petals(p: &mut Parts, at: Vec3, turn: Quat, size: f32, salt: u32) {
             let side = v(-a.sin(), a.cos(), 0.0);
             let back = -0.10 * ring as f32 + 0.10 * hash(k, salt + 7);
             p.sheet(2, 5, |u, w| {
-                let wide = size * 0.15 * (0.35 + (w * 2.7).sin().max(0.0) * 0.75) * (1.0 - w.powi(4));
+                let wide =
+                    size * 0.15 * (0.35 + (w * 2.7).sin().max(0.0) * 0.75) * (1.0 - w.powi(4));
                 let own = out * (size * 0.34 + (long - size * 0.34) * w)
                     + side * ((u * 2.0 - 1.0) * wide)
                     + Vec3::Z * (size * (back * w - 0.18 * w * w + 0.03));
@@ -146,7 +153,13 @@ fn petals(p: &mut Parts, at: Vec3, turn: Quat, size: f32, salt: u32) {
 
 /// The dark middle of it.
 fn face(p: &mut Parts, at: Vec3, turn: Quat, size: f32) {
-    let profile = [(0.40, -0.05), (0.43, 0.0), (0.40, 0.07), (0.22, 0.10), (0.001, 0.08)];
+    let profile = [
+        (0.40, -0.05),
+        (0.43, 0.0),
+        (0.40, 0.07),
+        (0.22, 0.10),
+        (0.001, 0.08),
+    ];
     let profile = profile.map(|(r, y): (f32, f32)| (r * size, y * size));
     let up = Quat::from_rotation_arc(Vec3::Y, Vec3::Z);
     p.turned(&profile, 26, at, turn * up);
@@ -173,12 +186,27 @@ pub fn garden(scene: &mut Scene, stuff: &Stuff, leaf_of: StandardMaterial) -> Ga
 
     let mut lower = Parts::new();
     lower.cone(Vec3::ZERO, Vec3::Y * LOWER, 0.013, 0.011, 8);
-    leaf(&mut lower, Vec3::Y * 0.16, v(0.8, 0.5, 0.3).normalize(), 0.24);
-    leaf(&mut lower, Vec3::Y * 0.30, v(-0.7, 0.55, 0.45).normalize(), 0.21);
+    leaf(
+        &mut lower,
+        Vec3::Y * 0.16,
+        v(0.8, 0.5, 0.3).normalize(),
+        0.24,
+    );
+    leaf(
+        &mut lower,
+        Vec3::Y * 0.30,
+        v(-0.7, 0.55, 0.45).normalize(),
+        0.21,
+    );
     let mut upper = Parts::new();
     upper.cone(Vec3::ZERO, Vec3::Y * UPPER, 0.011, 0.008, 8);
     upper.bead(0.012, Vec3::ZERO, FLAT);
-    leaf(&mut upper, Vec3::Y * 0.1, v(0.4, 0.6, -0.7).normalize(), 0.17);
+    leaf(
+        &mut upper,
+        Vec3::Y * 0.1,
+        v(0.4, 0.6, -0.7).normalize(),
+        0.17,
+    );
     // The head looks along Z when it is up.
     let (mut crown, mut eye) = (Parts::new(), Parts::new());
     let neck = v(0.0, 0.0, 0.035);
@@ -220,7 +248,13 @@ pub fn garden(scene: &mut Scene, stuff: &Stuff, leaf_of: StandardMaterial) -> Ga
         8,
     )
     .cone(v(0.0, -0.25, -0.07), v(0.0, -0.08, -0.31), 0.022, 0.012, 12)
-    .cone(v(0.0, -0.08, -0.31), v(0.0, -0.055, -0.345), 0.014, 0.038, 16);
+    .cone(
+        v(0.0, -0.08, -0.31),
+        v(0.0, -0.055, -0.345),
+        0.014,
+        0.038,
+        16,
+    );
     let can = can.spawn(scene, stuff.paint(0x3f6b52), "watering-can", origin);
 
     // Grey water does not know where down is either: it comes out in beads that hang about.
@@ -246,7 +280,12 @@ pub fn garden(scene: &mut Scene, stuff: &Stuff, leaf_of: StandardMaterial) -> Ga
         let lean = v(0.25 * (h(4) - 0.4), 0.0, 0.18 * h(5));
         let top = root + lean + Vec3::Y * high;
         stems.bent(
-            &[root, root + lean * 0.2 + Vec3::Y * high * 0.5, top - Vec3::Y * 0.05, top + v(0.0, 0.0, 0.03)],
+            &[
+                root,
+                root + lean * 0.2 + Vec3::Y * high * 0.5,
+                top - Vec3::Y * 0.05,
+                top + v(0.0, 0.0, 0.03),
+            ],
             0.013,
             7,
         );
@@ -254,12 +293,24 @@ pub fn garden(scene: &mut Scene, stuff: &Stuff, leaf_of: StandardMaterial) -> Ga
             let t = 0.2 + 0.14 * n as f32;
             let a = n as f32 * 2.4 + h(6) * TAU;
             let at = root.lerp(top, t).with_y(high * t) + lean * (0.0 - 0.3 * t);
-            leaf(&mut stems, at, v(a.cos(), 0.55, a.sin()).normalize(), 0.3 - 0.03 * n as f32);
+            leaf(
+                &mut stems,
+                at,
+                v(a.cos(), 0.55, a.sin()).normalize(),
+                0.3 - 0.03 * n as f32,
+            );
         }
         // They all look at who comes in.
-        let turn = Quat::from_rotation_y(-0.5 + 0.5 * (h(7) - 0.5)) * Quat::from_rotation_x(0.1 + 0.3 * h(8));
+        let turn = Quat::from_rotation_y(-0.5 + 0.5 * (h(7) - 0.5))
+            * Quat::from_rotation_x(0.1 + 0.3 * h(8));
         let size = 0.15 + 0.05 * h(9);
-        petals(&mut heads, top + turn * v(0.0, 0.0, 0.05), turn, size, 100 + k);
+        petals(
+            &mut heads,
+            top + turn * v(0.0, 0.0, 0.05),
+            turn,
+            size,
+            100 + k,
+        );
         face(&mut faces, top + turn * v(0.0, 0.0, 0.05), turn, size);
     }
     let family = vec![
@@ -301,7 +352,8 @@ impl Garden {
         let down = 1.0 - hotel.stem.x.clamp(-0.1, 1.15);
         let sway = 0.03 * (hotel.time * 0.9).sin();
         let foot = FLOWER.with_y(ROOT);
-        let one = Quat::from_rotation_z(-0.16 * down + sway * 0.5) * Quat::from_rotation_x(0.22 * down);
+        let one =
+            Quat::from_rotation_z(-0.16 * down + sway * 0.5) * Quat::from_rotation_x(0.22 * down);
         let two = one * Quat::from_rotation_x(1.45 * down) * Quat::from_rotation_z(sway);
         let head = two * Quat::from_rotation_x(-0.18 + 1.25 * down);
         let knee = foot + one * Vec3::Y * LOWER;
@@ -317,6 +369,10 @@ impl Garden {
         let turn = Quat::from_rotation_arc(Vec3::NEG_Z, way) * Quat::from_rotation_x(-tip);
         put(self.can, palm, turn);
         let bob = Vec3::Y * (0.03 * (hotel.time * 0.8).sin() + 0.06);
-        put(self.water, HOLLOW + bob, Quat::from_rotation_y(hotel.time * 0.11));
+        put(
+            self.water,
+            HOLLOW + bob,
+            Quat::from_rotation_y(hotel.time * 0.11),
+        );
     }
 }

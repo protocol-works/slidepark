@@ -5,11 +5,11 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
 use super::super::plan::{
-    ADRIFT, BATH, CORD, DISH, EDGE, GALLERY, HOLLOW, LEVERS, PERCH, SOUTH, WIDE, knob,
+    ADRIFT, BATH, CORD, DISH, EDGE, GALLERY, LEVERS, PERCH, SOUTH, WIDE, knob,
 };
 use super::super::state::{
-    BALL, BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, FLAG_PALM, PALM_NUTS, PIANO, SPOT_FLOWER,
-    SPOT_SUGAR, START, STEP_CLIMB, STEP_DROP, STEP_PATH, STEP_PIANO, STEP_PLANT, TOY_CORD,
+    BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, FLAG_PALM, PALM_NUTS, PIANO, SPOT_SUGAR, START, STEP_DROP,
+    STEP_PATH, STEP_PIANO, STEP_PLANT, TOY_CORD,
 };
 use super::hall;
 use crate::interact::film::state::{Story, Taker};
@@ -30,7 +30,7 @@ pub(super) struct Visit<'a> {
     /// Where whoever visits it stands.
     pub(super) feet: Vec3,
     /// Where they look.
-    look: Vec3,
+    pub(super) look: Vec3,
     /// How the levers stand.
     open: [bool; 3],
 }
@@ -202,7 +202,10 @@ fn the_piano_ends_where_the_doors_send_it_and_the_band_keeps_the_last_one() {
         let mut visit = Visit::new(&zone, UPSTAIRS);
         visit.film(true);
         visit.doors(open);
-        assert!(!visit.last(), "while nobody plays, somebody stands on door 3");
+        assert!(
+            !visit.last(),
+            "while nobody plays, somebody stands on door 3"
+        );
         visit.wake();
         visit.run(32.0);
         assert!(!visit.is_done(STEP_PIANO), "{open:?}");
@@ -219,7 +222,10 @@ fn the_piano_ends_where_the_doors_send_it_and_the_band_keeps_the_last_one() {
         assert!(visit.is_done(STEP_PATH), "{open:?}: it plays");
         visit.doors([false, true]);
         visit.run(40.0);
-        assert!(visit.at(PIANO).distance(STAND) < 1.2, "{open:?}: and plays on");
+        assert!(
+            visit.at(PIANO).distance(STAND) < 1.2,
+            "{open:?}: and plays on"
+        );
         assert!(visit.last());
         visit.run(12.0);
         assert!(visit.at(PIANO).y < 3.5, "{open:?}: and the stage opens");

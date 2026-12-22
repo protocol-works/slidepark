@@ -188,7 +188,12 @@ pub fn guests() -> [Guest; MANY] {
         tea(-0.86, -FRAC_PI_2),
         tea(0.86, FRAC_PI_2),
         stand(Cell::Desk, -0.72, 1.0, PI),
-        Guest::new(super::garden::STANDS, up, -FRAC_PI_2 - 0.3, Bearing::Standing),
+        Guest::new(
+            super::garden::STANDS,
+            up,
+            -FRAC_PI_2 - 0.3,
+            Bearing::Standing,
+        ),
     ]
 }
 

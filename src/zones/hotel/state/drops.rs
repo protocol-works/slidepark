@@ -12,7 +12,7 @@ use super::{
     SMALL, Small, TOSS, guide,
 };
 use crate::interact::film::{Acts, Drive, Facts, Leak, Year};
-use crate::interact::runtime::Place;
+use crate::interact::runtime::{ItemState, Place};
 use crate::interact::spec::Pose3;
 
 /// How far colour reaches round what falls, in metres.
@@ -46,7 +46,42 @@ fn meets(from: Vec3, speed: Vec3, piano: Vec3) -> bool {
     })
 }
 
+/// How far from the piano somebody on the gallery may stand to hand it something over the rail, and
+/// how long that is in the air.
+const HANDS: f32 = 5.2;
+const LOB: f32 = 0.5;
+
 impl Hotel {
+    /// Whoever looks at the piano and lets go of something with a colour has meant it for the piano,
+    /// also from further off than an arm is long.
+    pub(super) fn hand_over(&mut self, facts: &Facts<'_>) {
+        let had = self.had;
+        self.had = (0..SMALL).find(|index| facts.holds(*index));
+        let ready = facts.year == Year::Film
+            && self.piano == Piano::Hangs
+            && facts.is_done(super::STEP_CLIMB)
+            && facts.feet.is_some_and(|feet| feet.y > GALLERY - 0.3);
+        let Some(index) = had.filter(|index| ready && self.had.is_none() && facts.coloured(*index))
+        else {
+            return;
+        };
+        let loose = |item: &&ItemState| matches!(item.place, Place::Loose(_));
+        let Some(from) = facts
+            .items
+            .get(index)
+            .filter(loose)
+            .map(|item| item.pose.position)
+        else {
+            return;
+        };
+        let to = self.piano_at.position - facts.eye;
+        // About as wide as it looks from there.
+        let wide = (0.95 / to.length().max(1.0)).atan();
+        if to.length() < HANDS && to.angle_between(facts.look) < wide {
+            self.small[index] = Some(Small::Handed { from, t: 0.0 });
+        }
+    }
+
     /// The man at the follow spot: he goes after what falls, minds the piano while nothing does, and
     /// when nobody gets any further he looks for what is wrong.
     pub(super) fn light(&mut self, dt: f32, facts: &Facts<'_>) {
@@ -69,9 +104,7 @@ impl Hotel {
                 (door.unwrap_or(rests), 9.0, 14.0)
             }
             // Before there is a palm nobody needs to look at a piano.
-            (Piano::Hangs, None) if !self.planted && !lost => {
-                (matter, 3.4, 2.4)
-            }
+            (Piano::Hangs, None) if !self.planted && !lost => (matter, 3.4, 2.4),
             // On the front of the stage, with its number and nobody on it, and dimmer with the music.
             (Piano::Rests { end: End::Band, .. }, _) => {
                 let life = self.beat().map_or(0.5, |(_, life)| life);
@@ -119,11 +152,7 @@ impl Hotel {
                     let hangs = self.piano == Piano::Hangs && facts.is_done(super::STEP_CLIMB);
                     let hits = || meets(at, speed, self.piano_at.position);
                     if weighs && over && hangs && hits() {
-                        // Into the strings with it: that is one way to pass a colour on.
-                        self.lent = true;
-                        self.send_home(index, acts);
-                        acts.cue("hotel-piano-groan", self.piano_at.position, 1.0);
-                        acts.cue("hotel-nut-knock", at, 1.0);
+                        self.lend(index, at, acts);
                     } else if weighs && over {
                         self.small[index] = Some(Small::Falls {
                             from: at,
@@ -142,6 +171,23 @@ impl Hotel {
                         self.small[index] = Some(Small::Rises { from, t: 0.0, slot });
                         acts.drives.push((index, Drive::To(from)));
                         acts.cue("hotel-nut-falls", at, 0.7);
+                    }
+                }
+                Some(Small::Handed { .. }) if !film => self.send_home(index, acts),
+                Some(Small::Handed { from, t }) => {
+                    let now = t + dt;
+                    let k = (now / LOB).min(1.0);
+                    // Over the rail in an arc, whatever is in the way of a hand.
+                    let to = self.piano_at.position + Vec3::Y * 0.2;
+                    let arc = Vec3::Y * (0.5 * (k * std::f32::consts::PI).sin());
+                    let at = from.lerp(to, k) + arc;
+                    let spin = Quat::from_axis_angle(Vec3::X, -now * 7.0);
+                    acts.drives.push((index, Drive::To(Pose3::new(at, spin))));
+                    acts.leaks.push(Leak::new(at, HALO * 0.7));
+                    if k < 1.0 {
+                        self.small[index] = Some(Small::Handed { from, t: now });
+                    } else {
+                        self.lend(index, at, acts);
                     }
                 }
                 Some(Small::Falls { .. }) if !film && !prop => self.send_home(index, acts),
@@ -291,6 +337,14 @@ impl Hotel {
         }
     }
 
+    /// Into the strings with it: that is one way to pass a colour on.
+    fn lend(&mut self, index: usize, at: Vec3, acts: &mut Acts) {
+        self.lent = true;
+        self.send_home(index, acts);
+        acts.cue("hotel-piano-groan", self.piano_at.position, 1.0);
+        acts.cue("hotel-nut-knock", at, 1.0);
+    }
+
     /// Whoever has it lets it go, and it is where it was at first.
     fn send_home(&mut self, index: usize, acts: &mut Acts) {
         self.small[index] = None;
@@ -318,7 +372,14 @@ impl Hotel {
     }
 
     /// Where something small is `t` seconds after it went over the edge.
-    pub(super) fn small_at(&self, index: usize, from: Vec3, speed: Vec3, t: f32, end: End) -> Pose3 {
+    pub(super) fn small_at(
+        &self,
+        index: usize,
+        from: Vec3,
+        speed: Vec3,
+        t: f32,
+        end: End,
+    ) -> Pose3 {
         let path = self.small_path(end);
         let spin = Quat::from_axis_angle(Vec3::new(0.6, 0.64, 0.48).normalize(), t * 7.0);
         if t < JOINING {

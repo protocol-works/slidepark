@@ -81,7 +81,9 @@ impl Hotel {
         let stamps = if self.year == Year::Film && cross < 1.3 && self.aside <= 0.0 {
             // Up as the door goes from under him, and down on it with both feet.
             0.3 * (std::f32::consts::PI * (cross / 0.42).min(1.0)).sin()
-                + 0.08 * (cross * 7.3).sin().abs() * smooth((cross - 0.42) / 0.1)
+                + 0.08
+                    * (cross * 7.3).sin().abs()
+                    * smooth((cross - 0.42) / 0.1)
                     * (1.0 - smooth(cross / 1.3))
         } else {
             0.0

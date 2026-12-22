@@ -5,8 +5,8 @@ use relic::prelude::*;
 use super::fall::End;
 use super::fittings::windfall;
 use super::plan::{
-    self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, LEVERS,
-    PERCH, TRUNK, WIDE,
+    self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, PERCH,
+    TRUNK, WIDE,
 };
 use super::safe::REEL;
 use super::state::{self, Hotel};
@@ -42,22 +42,30 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
     let film = FilmSet {
         things,
         cradles: cradles(),
-        spots: vec![Spot {
-            name: "sugar",
-            focus: super::fittings::sugar(),
-            radius: 0.3,
-            glow: 1.7,
-            step: None,
-            parts: kit.sugar,
-        }, Spot {
-            name: "flower",
-            focus: plan::FLOWER - Vec3::Y * 0.22,
-            radius: 0.36,
-            glow: 1.0,
-            step: None,
-            parts: kit.flower,
-        }],
-        barriers: vec![super::palm::gap(), super::safe::shut(), super::safe::pile(), super::garden::body()],
+        spots: vec![
+            Spot {
+                name: "sugar",
+                focus: super::fittings::sugar(),
+                radius: 0.3,
+                glow: 1.7,
+                step: None,
+                parts: kit.sugar,
+            },
+            Spot {
+                name: "flower",
+                focus: plan::FLOWER - Vec3::Y * 0.22,
+                radius: 0.36,
+                glow: 1.0,
+                step: None,
+                parts: kit.flower,
+            },
+        ],
+        barriers: vec![
+            super::palm::gap(),
+            super::safe::shut(),
+            super::safe::pile(),
+            super::garden::body(),
+        ],
         decks: vec![super::palm::deck()],
         machine: Some(run_by(hotel)),
         ..FilmSet::default()
@@ -68,29 +76,32 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
         items: kit.items,
         toys: kit.toys,
         effects: kit.effects,
-        fixtures: vec![Fixture {
-            name: "reel",
-            verb: "Take",
-            focus: REEL,
-            radius: 0.34,
-            step: state::STEP_REEL,
-            hold: 0.0,
-            wheel: None,
-            parts: kit.reel,
-        }, Fixture {
-            name: "lever 3",
-            verb: "Pull",
-            focus: plan::knob(state::STAGE),
-            radius: 0.2,
-            step: state::STEP_PIANO,
-            hold: 0.0,
-            wheel: None,
-            parts: vec![kit.last],
-        }],
+        fixtures: vec![
+            Fixture {
+                name: "reel",
+                verb: "Take",
+                focus: REEL,
+                radius: 0.34,
+                step: state::STEP_REEL,
+                hold: 0.0,
+                wheel: None,
+                parts: kit.reel,
+            },
+            Fixture {
+                name: "lever 3",
+                verb: "Pull",
+                focus: plan::knob(state::STAGE),
+                radius: 0.2,
+                step: state::STEP_PIANO,
+                hold: 0.0,
+                wheel: None,
+                parts: vec![kit.last],
+            },
+        ],
         bearers: vec![Carrier {
             item: state::PIANO,
             calls: Vec::new(),
-            passing: "There is no holding it, whatever it weighs",
+            passing: "It floats as long as it has no colour",
             by: carried_by(hotel),
         }],
         // Whatever ends up in the upper rooms, on the cloud or behind the desks comes back.
@@ -178,10 +189,10 @@ fn at_rail(x: f32) -> Vec3 {
 
 /// Where one stands to pull a lever with the house behind it in view, and what one looks at then.
 fn at_lever(index: usize) -> [Step; 2] {
-    let lever = LEVERS[index];
+    let lever = plan::knob(index);
     [
         Step::WalkTo(Vec3::new(lever.x, GALLERY, EDGE + 1.3)),
-        Step::LookAt(lever + Vec3::Y * 0.36),
+        Step::LookAt(lever),
     ]
 }
 

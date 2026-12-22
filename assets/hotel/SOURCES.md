@@ -14,8 +14,8 @@ Every file in this folder was made for this project; nothing is third-party.
   flats, drawn by a script; the `-old` ones aged by it.
 - `globe_albedo.jpg`: an invented world, drawn by a script from noise.
 - `signs_albedo.jpg`: number plates, door signs, the lever plates, the maker's card of the piano, its
-  sheet music (random notes) and the dial of the safe, drawn by a script with the Inter typeface in
-  `assets/hud/` (see `assets/hud/SOURCES.md`).
+  sheet music (random notes), the dial of the safe and the picture on the label of the pot, drawn by
+  a script with the Inter typeface in `assets/hud/` (see `assets/hud/SOURCES.md`).
 - `husk_albedo.jpg`, `husk_height.jpg`, `leaf_albedo.jpg`: the coir of a coconut, strand by strand, and
   the leaflet of a palm, drawn by a script from noise.
 - `lacquer_albedo.jpg`, `lacquer_height.jpg`: red lacquer that has cracked and come off the wood, drawn by a

@@ -12,6 +12,7 @@ use super::story::{ABOVE, BELOW, UPSTAIRS, Visit};
 use crate::interact::film::state::Taker;
 use crate::interact::runtime::Place;
 use crate::interact::spec::Pose3;
+use crate::player::EYE_HEIGHT;
 
 impl Visit<'_> {
     /// Lets go of whatever is in hand, here and gently.
@@ -74,7 +75,9 @@ impl Visit<'_> {
     fn gets_a_nut(&mut self) -> Option<usize> {
         self.film(false);
         self.run(0.5);
-        let nut = PALM_NUTS.into_iter().find(|nut| self.holds(*nut) || self.rt.there(*nut))?;
+        let nut = PALM_NUTS
+            .into_iter()
+            .find(|nut| self.holds(*nut) || self.rt.there(*nut))?;
         if !self.holds(nut) {
             self.take(nut);
         }
@@ -141,7 +144,12 @@ fn whatever_is_done_down_there_a_palm_can_still_be_planted() {
     for item in [BUCKET, BAR_NUTS[0], BAR_NUTS[1]] {
         for film in [false, true] {
             for fate in FATES {
-                for then in [None, Some(Fate::Drops), Some(Fate::ToTheFlower), Some(Fate::IntoThePot)] {
+                for then in [
+                    None,
+                    Some(Fate::Drops),
+                    Some(Fate::ToTheFlower),
+                    Some(Fate::IntoThePot),
+                ] {
                     let mut visit = Visit::new(&zone, 0);
                     visit.film(item != BUCKET);
                     visit.take(item);
@@ -179,7 +187,11 @@ fn a_second_coconut_does_not_stay_in_the_pot() {
     visit.run(3.0);
     let film = visit.rt.film.as_ref();
     assert!(film.is_some_and(|film| film.cradled(CRADLE_POT).is_none()));
-    assert!(visit.at(nut).distance(HOLLOW) > 0.4, "it is at {}", visit.at(nut));
+    assert!(
+        visit.at(nut).distance(HOLLOW) > 0.4,
+        "it is at {}",
+        visit.at(nut)
+    );
 }
 
 #[test]
@@ -211,7 +223,10 @@ fn whatever_is_done_up_there_a_coconut_with_a_colour_is_to_be_had() {
         visit.run(1.0);
     }
     visit.run(12.0);
-    assert!(visit.gets_a_nut().is_some(), "three grey ones and none to be had");
+    assert!(
+        visit.gets_a_nut().is_some(),
+        "three grey ones and none to be had"
+    );
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -234,7 +249,10 @@ fn a_piano_takes_the_colour_of_what_is_thrown_at_it() {
         visit.run(1.5);
         assert!(visit.at(PIANO).y < PERCH.y - 0.5, "{item}: it falls");
         visit.run(12.0);
-        assert!(visit.is_done(STEP_PATH), "{item}: to where the doors send it");
+        assert!(
+            visit.is_done(STEP_PATH),
+            "{item}: to where the doors send it"
+        );
         visit.film(false);
         visit.run(0.5);
         assert!(visit.rt.there(item), "{item} is where it was");
@@ -242,6 +260,28 @@ fn a_piano_takes_the_colour_of_what_is_thrown_at_it() {
         assert!(visit.last());
         visit.run(12.0);
         assert!(visit.at(PIANO).y < 3.5, "{item}: and on");
+    }
+}
+
+#[test]
+fn whoever_looks_at_the_piano_and_lets_go_has_meant_it_for_the_piano() {
+    let (_turn, zone) = hall();
+    for x in [-2.6, -1.5, 0.3, 1.3] {
+        let mut visit = Visit::new(&zone, UPSTAIRS);
+        visit.film(true);
+        visit.run(5.0);
+        visit.film(false);
+        visit.take(PALM_NUTS[0]);
+        visit.film(true);
+        visit.feet = Vec3::new(x, GALLERY, EDGE + 1.0);
+        let eye = visit.feet + Vec3::Y * EYE_HEIGHT;
+        visit.look = (visit.at(PIANO) - eye).normalize();
+        visit.run(0.2);
+        let from = visit.feet + Vec3::new(0.3, 1.2, -0.5);
+        let pose = Pose3::new(from, Quat::IDENTITY);
+        (visit.rt).release(&zone.gameplay, PALM_NUTS[0], pose, Vec3::ZERO, Vec3::ZERO);
+        visit.run(1.2);
+        assert!(visit.at(PIANO).y < PERCH.y - 0.5, "from x = {x}");
     }
 }
 
@@ -301,7 +341,11 @@ fn whoever_goes_down_and_away_in_the_middle_of_it_finds_it_as_it_was() {
     visit.run(20.0);
     visit.film(true);
     visit.run(14.0);
-    assert!(visit.is_done(STEP_PATH), "the piano is at {}", visit.at(PIANO));
+    assert!(
+        visit.is_done(STEP_PATH),
+        "the piano is at {}",
+        visit.at(PIANO)
+    );
     visit.feet = ABOVE;
     visit.run(1.0);
     assert!(visit.last());

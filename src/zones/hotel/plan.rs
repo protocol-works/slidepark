@@ -58,9 +58,10 @@ pub const LEVERS: [Vec3; 3] = [
     Vec3::new(0.62, RAIL - 0.08, EDGE + 0.2),
     Vec3::new(1.24, RAIL - 0.08, EDGE + 0.2),
 ];
-/// The knob of lever `index`.
+/// The knob of lever `index`, half way between its two ends: at eye level, so that whoever has an eye
+/// on it has the doors behind it in view.
 pub fn knob(index: usize) -> Vec3 {
-    LEVERS[index] + Vec3::Y * 0.2
+    LEVERS[index] + Vec3::new(0.0, 0.5, 0.15)
 }
 
 /// Where the piano hangs in the air for whoever is on the gallery, and where it does while nobody

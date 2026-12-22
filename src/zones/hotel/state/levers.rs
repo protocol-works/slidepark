@@ -1,15 +1,13 @@
 //! The three levers: what each does to its door, and who has a say in that.
 
-use relic::prelude::*;
-
 use super::super::fall::smooth;
-use super::super::plan::{Cell, GALLERY, LEVERS};
+use super::super::plan::{Cell, GALLERY, LEVERS, knob};
 use super::{Hotel, STAGE, STEP_PATH, STEP_PIANO};
 use crate::interact::film::{Acts, Facts, Year};
 
 /// How often the conductor stamps his foot for somebody who has an eye on lever 3, and how long they
 /// have to have it there.
-const STAMPS: f32 = 4.5;
+const STAMPS: f32 = 3.4;
 const EYES: f32 = 0.35;
 
 impl Hotel {
@@ -26,7 +24,7 @@ impl Hotel {
     pub fn leaf(&self, door: usize) -> f32 {
         let t = self.jolts[door];
         let sags = if door == STAGE && self.doors[door] < 0.02 {
-            0.2 * smooth(t / 0.22) * (1.0 - smooth((t - 0.34) / 0.1))
+            0.26 * smooth(t / 0.22) * (1.0 - smooth((t - 0.34) / 0.1))
         } else {
             0.0
         };
@@ -44,7 +42,7 @@ impl Hotel {
         // The third is pulled once, and only while nobody stands on its door.
         self.wish[STAGE] = facts.is_done(STEP_PIANO);
         let stands = !facts.is_done(STEP_PATH) && self.aside <= 0.0;
-        let to = LEVERS[STAGE] + Vec3::Y * 0.2 - facts.eye;
+        let to = knob(STAGE) - facts.eye;
         let eyed = film
             && stands
             && facts.feet.is_some_and(|feet| feet.y > GALLERY - 0.3)
@@ -66,6 +64,12 @@ impl Hotel {
             self.wish[index] = !self.wish[index];
             self.pulled = Some(0.0);
             self.moved = Some((index, 0.0));
+            acts.toast = Some(match (index, self.wish[index]) {
+                (0, true) => "Door 1 opens",
+                (0, _) => "Door 1 shuts",
+                (_, true) => "Door 2 opens",
+                _ => "Door 2 shuts",
+            });
         } else {
             self.jolts[index] = 0.0;
             acts.cue("hotel-lever-stuck", LEVERS[index], 0.9);

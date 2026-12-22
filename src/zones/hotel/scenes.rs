@@ -128,12 +128,20 @@ impl Scenes {
 
     fn soak(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts, gone: [bool; 3]) {
         if facts.year != Year::Film {
+            if facts.used == Some(TOY_CORD) {
+                acts.toast = Some("It has been dry for ninety years");
+            }
             return;
         }
         self.plug = self.plug.map(|t| t + dt);
         if facts.used == Some(TOY_CORD) && self.plug.is_none_or(|t| t > 1.5) {
             self.plug = Some(0.0);
             acts.cue("hotel-bath-plug", BATH, 0.9);
+            // Whoever comes with a bucket wants water.
+            let full = (0..facts.items.len()).any(|index| facts.holds(index));
+            if full {
+                acts.toast = Some("No water in there. Only ducks");
+            }
             for (n, out) in self.out.iter_mut().enumerate() {
                 if out.is_none() || gone[n] {
                     // One after the other.

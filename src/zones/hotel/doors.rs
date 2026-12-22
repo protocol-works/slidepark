@@ -173,8 +173,8 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
     let levers = [0_usize, 1, 2].map(|index| {
         let mut lever = Parts::new();
         lever
-            .cone(Vec3::ZERO, Vec3::Y * 0.36, 0.013, 0.010, 12)
-            .egg(Vec3::new(0.034, 0.04, 0.034), Vec3::Y * 0.38, flat)
+            .cone(Vec3::ZERO, Vec3::Y * 0.60, 0.015, 0.011, 12)
+            .egg(Vec3::new(0.038, 0.045, 0.038), Vec3::Y * 0.62, flat)
             .rod(Vec3::X * -0.035, Vec3::X * 0.035, 0.022, 14);
         lever.spawn(
             scene,
@@ -374,7 +374,7 @@ impl Doors {
             if let Some(mut node) = scene.node_mut_by_id(*lever) {
                 // Up is open, down towards whoever pulls it is shut.
                 let over = smooth(hotel.lever(index));
-                node.set_rotation(Quat::from_rotation_x(0.62 - 0.6 * over));
+                node.set_rotation(Quat::from_rotation_x(0.60 - 0.58 * over));
             }
         }
     }
@@ -393,7 +393,7 @@ impl Doors {
                 name,
                 verb: "Pull",
                 focus: super::plan::knob(index),
-                radius: 0.2,
+                radius: 0.22,
                 parts: vec![self.levers[index]],
                 states: 2,
                 start: u8::from(super::state::START[index]),

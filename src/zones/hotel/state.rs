@@ -121,6 +121,8 @@ pub enum Small {
     Caught { end: End, t: f32 },
     /// On its way back up to the gallery, into which part of the dish there.
     Tossed { from: Vec3, t: f32, slot: usize },
+    /// On its way over the rail into the piano, from where.
+    Handed { from: Vec3, t: f32 },
     /// Under the bath on the ceiling things fall into it.
     Rises { from: Pose3, t: f32, slot: usize },
     /// It floats in the bath.
@@ -202,6 +204,8 @@ pub struct Hotel {
     pub piano_at: Pose3,
     /// Whether it has the colour of something that flew into it and is still in there.
     lent: bool,
+    /// What was in hand a moment ago.
+    had: Option<usize>,
     /// How far down it is drawn by the colour near it, and by the key that goes down by itself.
     pub sinks: f32,
     /// How near it has come to the gallery from the middle of the well, `0.0..=1.0`.
@@ -272,6 +276,7 @@ impl Default for Hotel {
             piano: Piano::Hangs,
             piano_at: Pose3::new(ADRIFT, Quat::IDENTITY),
             lent: false,
+            had: None,
             lit: ADRIFT,
             beam: 0.0,
             sinks: 0.0,
@@ -439,6 +444,7 @@ impl Machine for Hotel {
         self.levers(dt, facts, acts);
         self.bloom(dt, facts, acts);
         self.garden(dt, facts, acts);
+        self.hand_over(facts);
         self.drop_small(dt, facts, acts);
         if facts.year == Year::Film || !matches!(self.piano, Piano::Hangs) {
             self.play(dt, facts, acts);

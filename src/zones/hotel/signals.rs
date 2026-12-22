@@ -127,12 +127,13 @@ pub fn build(scene: &mut Scene, paint: StandardMaterial) -> Signals {
         }
     });
     let lit = StandardMaterial::new([1.0, 0.86, 0.6], 0.0, 0.6)
-        .with_emissive(1.5)
+        .with_emissive(1.1)
         .with_rim(0.0);
     let mut lamp = |at: Vec3, size: f32, turn: Quat| {
         let mut glass = Parts::new();
         glass.turned(
-            &[(1.0, 0.0), (0.8, 0.3), (0.45, 0.48), (0.001, 0.54)].map(|(r, y)| (r * size, y * size)),
+            &[(1.0, 0.0), (0.8, 0.3), (0.45, 0.48), (0.001, 0.54)]
+                .map(|(r, y)| (r * size, y * size)),
             26,
             Vec3::ZERO,
             turn,
@@ -144,7 +145,13 @@ pub fn build(scene: &mut Scene, paint: StandardMaterial) -> Signals {
     };
     let face = Quat::from_rotation_x(FRAC_PI_2);
     let lamps = LAMPS.map(|at| lamp(at + Vec3::Z * 0.035, GLASS, face));
-    let pilots = LEVERS.map(|at| lamp(at + BESIDE + Vec3::Y * 0.012, PILOT, Quat::from_rotation_x(0.5)));
+    let pilots = LEVERS.map(|at| {
+        lamp(
+            at + BESIDE + Vec3::Y * 0.012,
+            PILOT,
+            Quat::from_rotation_x(0.5),
+        )
+    });
     Signals {
         arms: arms.to_vec(),
         lamps,
@@ -158,7 +165,12 @@ pub fn cases(place: &mut Place<'_>) {
     place.of(Skin::Black, |p| {
         for at in LEVERS {
             p.turned(
-                &[(0.001, 0.01), (PILOT, 0.01), (PILOT + 0.012, 0.008), (PILOT + 0.012, -0.05)],
+                &[
+                    (PILOT + 0.012, -0.05),
+                    (PILOT + 0.012, 0.008),
+                    (PILOT, 0.01),
+                    (0.001, 0.01),
+                ],
                 22,
                 at + BESIDE,
                 Quat::from_rotation_x(0.5),
@@ -167,10 +179,10 @@ pub fn cases(place: &mut Place<'_>) {
         for at in LAMPS {
             p.turned(
                 &[
-                    (0.001, 0.045),
-                    (GLASS, 0.03),
-                    (GLASS + 0.055, 0.03),
                     (GLASS + 0.055, -0.06),
+                    (GLASS + 0.055, 0.03),
+                    (GLASS, 0.03),
+                    (0.001, 0.045),
                 ],
                 26,
                 at,
