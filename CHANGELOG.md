@@ -123,7 +123,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Hotel: a ruined set round a stairwell in which every room has a down of its own, a palm that
   takes ninety years to grow, and a grand piano to be sent through all of it: into a bed, onto a cloud,
   to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past
-  the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls.
+  the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls. It
+  wakes a sleeper in a bed on the wall, who puts the light on, and the conductor waltzes round it.
 - The Miniature: a loft with the whole park as a model on its table, and the same park outside the
   window, twenty times as big. What is done to the one happens to the other: a ball rolls a tree off the
   tram's rails, the floorboards rise into the model's hill, the curtain leaves by the window and is

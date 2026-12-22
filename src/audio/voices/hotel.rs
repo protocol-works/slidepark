@@ -145,6 +145,43 @@ pub const VOICES: &[Voice] = &[
     ),
     // Seven beats, 0.62 s apart, and a cue for each: the first brings the whole phrase.
     voice("hotel-waltz", 4.0, &[t(0.0, PianoWaltz, Used, 1.0)]).spaced(6.0),
+    // The last three seconds of it, slower and slower, and one low note to sit down on.
+    voice(
+        "hotel-waltz-slows",
+        4.0,
+        &[
+            t(0.0, PianoNote, Used, 0.9),
+            t(0.7, PianoNote, Used, 0.6).at_rate(1.26),
+            t(1.5, PianoNote, Used, 0.55).at_rate(1.5),
+            t(2.5, PianoNote, Used, 0.9).at_rate(0.5),
+        ],
+    ),
+    // Somebody is woken by a piano, and puts the light on.
+    voice(
+        "hotel-bed-lamp",
+        3.0,
+        &[
+            t(0.0, ToyClick, Used, 0.9).at_rate(1.1),
+            t(0.12, BoardTwang, Used, 0.4).at_rate(1.5),
+        ],
+    ),
+    voice(
+        "hotel-conductor-stamps",
+        4.0,
+        &[
+            t(0.0, ImpactWood, Used, 0.8).at_rate(0.8),
+            t(0.26, ImpactWood, Used, 1.0).at_rate(0.72),
+        ],
+    ),
+    voice(
+        "hotel-nut-flushes",
+        1.0,
+        &[
+            t(0.0, Drip, Used, 0.4).at_rate(0.9),
+            t(0.22, Drip, Used, 0.5).at_rate(1.2),
+            t(0.4, Drip, Used, 0.6).at_rate(1.6),
+        ],
+    ),
     voice(
         "hotel-piano-sigh",
         3.0,
