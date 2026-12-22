@@ -276,23 +276,11 @@ fn finish(rig: &mut Rig) -> Result<(), String> {
     }
     if !rig.is(STEP_REEL) {
         fetch(rig, WHEEL)?;
-        // Today gives it a colour, and that has to go somewhere first.
-        if rig
-            .rt
-            .film
-            .as_ref()
-            .is_some_and(|film| film.has_colour(WHEEL))
-        {
-            let grey = (0..COUNT).find(|other| {
-                *other != WHEEL
-                    && rig.rt.items[*other].lies()
-                    && (rig.rt.film.as_ref()).is_some_and(|film| {
-                        film.passes(WHEEL, crate::interact::film::state::Taker::Item(*other))
-                    })
-            });
-            let grey = grey.ok_or("nothing takes the colour of the wheel")?;
-            rig.rt
-                .pass_colour(WHEEL, crate::interact::film::state::Taker::Item(grey));
+        // Today gives it a colour, and that runs out where it is laid down.
+        if (rig.rt.film.as_ref()).is_some_and(|film| film.has_colour(WHEEL)) {
+            rig.drop(WHEEL, Vec3::new(1.0, 1.0, 2.4), Vec3::ZERO);
+            rig.run(2.5);
+            fetch(rig, WHEEL)?;
         }
         let reel = rig.with(|rt, gameplay| rt.swap(gameplay, 0, WHEEL));
         if reel != Some(REEL) {
@@ -337,4 +325,70 @@ fn a_ball_put_down_by_the_tree_is_enough() {
             }
         }
     }
+}
+
+/// Whoever has carried the wheel into today is told where it is and why it is no double any more, and
+/// putting it down in 1936 is all it takes.
+#[test]
+fn a_wheel_that_was_in_today_says_how_it_goes_on() {
+    let mut rig = Rig::new();
+    let says = |rig: &Rig, part: &str| {
+        let text = rig.says().unwrap_or_default();
+        assert!(text.contains(part), "'{text}' and not '{part}'");
+    };
+    rig.restart(1 << STEP_BALL | 1 << STEP_TREE);
+    rig.run(4.0);
+    assert!(rig.rt.pick_up(WHEEL).is_some());
+    rig.year(false);
+    rig.run(0.3);
+    says(&rig, "along into 1936");
+    rig.drop(WHEEL, Vec3::new(1.0, 1.0, 2.4), Vec3::ZERO);
+    rig.run(1.5);
+    says(&rig, "lies here today");
+    rig.year(true);
+    rig.run(0.3);
+    says(&rig, "left behind");
+    rig.year(false);
+    rig.run(0.3);
+    assert!(rig.rt.pick_up(WHEEL).is_some());
+    rig.year(true);
+    rig.run(0.3);
+    says(&rig, "in colour");
+    rig.drop(WHEEL, Vec3::new(1.0, 1.0, 2.4), Vec3::ZERO);
+    rig.run(2.5);
+    assert!(rig.toasts.iter().any(|said| said.contains("run out")));
+    assert!(rig.within_reach(WHEEL) && rig.rt.pick_up(WHEEL).is_some());
+    rig.run(0.3);
+    says(&rig, "Only a cartwheel");
+    assert_eq!(
+        rig.with(|rt, gameplay| rt.swap(gameplay, 0, WHEEL)),
+        Some(REEL)
+    );
+}
+
+/// The can hung over the table of today says that it waits, and runs as soon as it is 1936.
+#[test]
+fn a_can_hung_up_today_runs_in_1936() {
+    let mut rig = Rig::new();
+    rig.restart(1 << STEP_BALL | 1 << STEP_TREE | 1 << STEP_REEL | 1 << STEP_THREAD);
+    rig.run(6.0);
+    assert!(rig.rt.pick_up(CAN).is_some());
+    rig.year(false);
+    rig.run(0.3);
+    if rig.with(|rt, gameplay| rt.cradle(gameplay, HOOK, CAN)) {
+        rig.run(1.0);
+        assert!(
+            rig.says()
+                .is_some_and(|text| text.contains("only runs in 1936"))
+        );
+    } else {
+        assert!(rig.says().is_some_and(|text| text.contains("into 1936")));
+    }
+    rig.year(true);
+    rig.run(0.5);
+    if rig.rt.items[CAN].is_held() {
+        assert!(rig.with(|rt, gameplay| rt.cradle(gameplay, HOOK, CAN)));
+    }
+    rig.run(16.0);
+    assert!(rig.is(STEP_COLOUR));
 }

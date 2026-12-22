@@ -147,9 +147,9 @@ pub fn lips() -> impl Iterator<Item = (Vec3, Vec3, f32)> {
 
 /// The sides of the table down to `foot`, as a strip of metre UVs: what the ground was cut from.
 ///
-/// On our table it stands, along the front, a little `proud` of the ground, so that what rolls
-/// gently stays on.
-pub fn edge(foot: f32, proud: bool) -> MeshData {
+/// Along the front it stands a little proud of the ground from `proud` to the right, so that what
+/// rolls gently stays on.
+pub fn edge(foot: f32, proud: f32) -> MeshData {
     const ALONG: u16 = 60;
     let (a, b) = (TABLE_MIN, TABLE_MAX);
     let corners = [
@@ -168,7 +168,7 @@ pub fn edge(foot: f32, proud: bool) -> MeshData {
         for i in 0..=ALONG {
             let k = f32::from(i) / f32::from(ALONG);
             let mut top = on(side[0].lerp(side[1], k));
-            if proud && way.x > 0.5 {
+            if way.x > 0.5 && top.x >= proud {
                 top.y += lip(top.x);
             }
             for y in [top.y, foot] {
@@ -191,15 +191,12 @@ pub fn edge(foot: f32, proud: bool) -> MeshData {
             }
         }
     }
-    if !proud {
-        return mesh;
-    }
     // The top of the board along the front, and its back.
     let base = mesh.vertices.len() as u16;
     for i in 0..=ALONG {
         let x = a.x + (b.x - a.x) * f32::from(i) / f32::from(ALONG);
         let low = on(Vec2::new(x, b.y));
-        let high = low + Vec3::Y * lip(x);
+        let high = low + Vec3::Y * if x >= proud { lip(x) } else { 0.0 };
         let back = Vec3::Z * LIP_THICK;
         for (at, normal, v) in [
             (high, Vec3::Y, 0.0),
@@ -243,7 +240,7 @@ mod tests {
 
     #[test]
     fn the_ground_and_its_sides_face_outwards() {
-        for (mesh, up) in [(mesh(), true), (edge(0.6, true), false)] {
+        for (mesh, up) in [(mesh(), true), (edge(0.6, -9.0), false)] {
             assert!(mesh.vertices.len() < 65_535);
             for t in mesh.indices.chunks(3) {
                 let p = |k: usize| Vec3::from(mesh.vertices[usize::from(t[k])].pos);

@@ -73,7 +73,7 @@ pub fn boards(
     let stuff = &paints.stuff;
     let shared = |parts: Parts| Geometry::custom(parts.mesh());
     let ground = Geometry::custom(ground::mesh());
-    let edges = [true, false].map(|proud| Geometry::custom(ground::edge(TABLE_TOP - 0.05, proud)));
+    let edges = [-9.0, 9.0].map(|proud| Geometry::custom(ground::edge(TABLE_TOP - 0.05, proud)));
     let snow = Geometry::custom(snow());
     // What stands outside is as large and in the same places, but one comes nearer to it.
     let made = |meshes: Vec<(Option<park::Kind>, MeshData)>, size: f32| -> Vec<_> {

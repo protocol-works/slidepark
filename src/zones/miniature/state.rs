@@ -485,7 +485,7 @@ impl Stage {
         if hung && self.pours >= POUR {
             // Empty, it slips off the hook, and the other one off whatever holds that.
             acts.drives
-                .push((CAN, Drive::Free(Vec3::new(0.25, 0.0, 0.35))));
+                .push((CAN, Drive::Free(Vec3::new(1.1, 0.0, 0.20))));
         }
         if self.pours > 0.7 {
             if self.bloom == 0.0 {

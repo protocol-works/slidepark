@@ -11,6 +11,7 @@ use super::reel::Reel;
 use super::scale::TABLE_TOP;
 use super::state::{
     HOOK, RING, STEP_BALL, STEP_COLOUR, STEP_THREAD, STEP_TREE, Stage, TOY_WHEEL, Tram, Tree,
+    WHEEL_AT,
 };
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::runtime::Place;
@@ -22,7 +23,7 @@ pub(super) const CEILING: f32 = 2.1;
 /// How far over its place something of today comes through into 1936, so that it falls.
 const FALLS: f32 = 0.34;
 /// How far a ball has to be rolled by the handwheel alone to have shown that it does.
-const SHOWN: f32 = 0.3;
+const SHOWN: f32 = 0.12;
 /// The guest by the stands, and the balls there: the seconds without progress until each is thrown.
 const THROWER: usize = 1;
 const THROWS: [(usize, f32); 2] = [(1, 28.0), (2, 58.0)];
@@ -33,6 +34,10 @@ const LANDS_AT: Vec3 = Vec3::new(-0.62, 1.30, 0.34);
 /// Seconds of looking at something until it is said what it is about, and until the same is said again.
 const LOOKS: f32 = 1.1;
 const AGAIN: f32 = 24.0;
+
+/// Seconds a cartwheel in the colour of today lies in 1936 until it is grey.
+const PALES: f32 = 0.9;
+const PALED: &str = "Its colour has run out. Now it looks just like the tiny reel";
 
 const NOT_TODAY: &str = "Nothing falls outside today. In 1936 it would: put the goggles on";
 const EMPTY_TODAY: &str =
@@ -53,6 +58,8 @@ pub struct Lessons {
     /// The ball that is being thrown, for so many seconds, and how many there were.
     throw: Option<(usize, f32)>,
     throws: usize,
+    /// Seconds the cartwheel has been lying about in the colour of today.
+    bright: f32,
     /// Seconds something has been leaning on the little tree.
     pub(super) lean: f32,
     /// Seconds the sheet has been looked at, and until something may be said again.
@@ -69,6 +76,7 @@ impl Default for Lessons {
             told: [false; COUNT],
             throw: None,
             throws: 0,
+            bright: 0.0,
             lean: 0.0,
             gaze: 0.0,
             quiet: 0.0,
@@ -114,6 +122,34 @@ impl Stage {
                 self.lessons.brings[index] = Some((0, Pose3::new(up, item.pose.rotation)));
                 self.lessons.touched[index] = true;
             }
+        }
+    }
+
+    /// A cartwheel that was in today comes back in colour, and is no double of a grey reel any more.
+    /// Laid down, it turns grey again.
+    fn pale(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        let Some(item) = facts.items.get(WHEEL) else {
+            return;
+        };
+        if let Some((ticks, pose)) = self.lessons.brings[WHEEL] {
+            let (drive, next) = match ticks {
+                0 => (Drive::To(pose), Some((1, pose))),
+                _ => (Drive::Free(Vec3::ZERO), None),
+            };
+            acts.drives.push((WHEEL, drive));
+            self.lessons.brings[WHEEL] = next;
+            return;
+        }
+        let lies = self.film
+            && self.reel == Reel::Tiny
+            && facts.coloured(WHEEL)
+            && matches!(item.place, Place::Loose(_));
+        self.lessons.bright = if lies { self.lessons.bright + dt } else { 0.0 };
+        if self.lessons.bright > PALES {
+            self.lessons.bright = 0.0;
+            acts.drives.push((WHEEL, Drive::Away));
+            self.lessons.brings[WHEEL] = Some((0, item.pose));
+            acts.toast = Some(PALED);
         }
     }
 
@@ -176,6 +212,7 @@ impl Stage {
             let falls = Drive::Free(Vec3::new(-0.3, 0.0, 0.2));
             acts.drives.push((super::loose::JUG, falls));
         }
+        self.pale(dt, facts, acts);
         acts.objective = self.says(facts);
     }
 
@@ -224,23 +261,70 @@ impl Stage {
                 "The can hangs over the table, but it only runs in 1936."
             });
         }
-        // What one has in hand says what it is good for.
-        if film && facts.holds(WHEEL) && self.reel == Reel::Tiny {
-            return Some(
-                "Only a cartwheel. But the tiny reel on the roof of the tiny cinema looks just like it.",
-            );
-        }
-        if film && facts.holds(CAN) && !done(STEP_COLOUR) {
-            return Some("The can is full of colour. Pour it over the park on the table.");
-        }
-        if facts.holds(REEL) && !done(STEP_THREAD) {
-            return Some("A real reel. Put it on the projector.");
-        }
-        (done(STEP_COLOUR) && !self.threaded()).then_some(if self.reel == Reel::Tiny {
-            "One picture on the wall is still grey. Its projector has no reel: there is one on the tiny cinema."
-        } else {
-            "One picture on the wall is still grey. Put the reel on the projector."
+        self.in_hand(facts).or_else(|| self.left(facts)).or_else(|| {
+            (done(STEP_COLOUR) && !self.threaded()).then_some(if self.reel == Reel::Tiny {
+                "One picture on the wall is still grey. Its projector has no reel: there is one on the tiny cinema."
+            } else {
+                "One picture on the wall is still grey. Put the reel on the projector."
+            })
         })
+    }
+
+    /// What the thing in hand is good for.
+    fn in_hand(&self, facts: &Facts<'_>) -> Option<&'static str> {
+        if facts.holds(WHEEL) && self.reel == Reel::Tiny {
+            return Some(match (self.film, facts.coloured(WHEEL)) {
+                (false, _) => {
+                    "Take the cartwheel along into 1936. The tiny reel on the park there looks just like it."
+                }
+                (true, false) => {
+                    "Only a cartwheel. But the tiny reel on the roof of the tiny cinema looks just like it."
+                }
+                (true, true) => {
+                    "The tiny reel is grey, and the cartwheel is in colour. Put it down, and the colour runs out of it."
+                }
+            });
+        }
+        if facts.holds(CAN) && !facts.is_done(STEP_COLOUR) {
+            return Some(if self.film {
+                "The can is full of colour. Pour it over the park on the table."
+            } else {
+                "Take the can along into 1936, and pour it over the park on the table."
+            });
+        }
+        (facts.holds(REEL) && !facts.is_done(STEP_THREAD))
+            .then_some("A real reel. Put it on the projector.")
+    }
+
+    /// Where the thing is that is wanted next, if it was left behind in today.
+    fn left(&self, facts: &Facts<'_>) -> Option<&'static str> {
+        let today = |index: usize| {
+            facts
+                .tints
+                .get(index)
+                .is_some_and(|tint| tint.year == Year::Today)
+                && (facts.items.get(index))
+                    .is_some_and(|item| matches!(item.place, Place::Loose(_) | Place::Elsewhen))
+        };
+        let film = self.film;
+        if self.reel == Reel::Tiny && today(WHEEL) {
+            return Some(if film {
+                "The cartwheel was left behind in the loft of today."
+            } else {
+                "The cartwheel lies here today. Take it back along into 1936."
+            });
+        }
+        if self.reel == Reel::Loose && today(REEL) {
+            return film.then_some("The reel was left behind in the loft of today.");
+        }
+        if self.threaded() && !facts.is_done(STEP_COLOUR) && today(CAN) {
+            return Some(if film {
+                "The can of colour was left behind in the loft of today."
+            } else {
+                "The can of colour stands here today. Take it back along into 1936."
+            });
+        }
+        None
     }
 
     /// The guest by the stands takes a ball down and throws it onto the park for whoever has not.
@@ -248,6 +332,7 @@ impl Stage {
         let homes = homes();
         if self.lessons.throw.is_none()
             && !facts.is_done(STEP_BALL)
+            && !(0..COUNT).any(|index| facts.holds(index))
             && let Some(&(ball, after)) = THROWS.get(self.lessons.throws)
             && facts.stuck > after
         {
@@ -313,5 +398,8 @@ fn at_sheet(facts: &Facts<'_>) -> bool {
     }
     let far = (TABLE_TOP + 0.22 - facts.eye.y) / down;
     let at = facts.eye + facts.look * far;
-    far < 2.4 && ground::over(at) && at.x < 0.6
+    // Whoever aims at the handwheel does not mean what lies behind it.
+    let wheel = WHEEL_AT - facts.eye;
+    let past = wheel.distance(facts.look * wheel.dot(facts.look)) > 0.3;
+    far < 3.4 && past && ground::over(at) && at.x < 0.6
 }
