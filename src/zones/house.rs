@@ -5,7 +5,8 @@
 //! The shell is the cinema's own. What is new is in `rig.rs` (the rope with the sandbags, the
 //! painted door), `shutter.rs`, `props.rs` (the hoist, the programme, the door on the wall),
 //! `toy.rs` (that door while it is small), `corn.rs` and `cart.rs` (the popcorn), `cast.rs` (the
-//! audience), and `state.rs`, `visits.rs`, `relay.rs` (what they hand on), `drain.rs` (the ball that
+//! audience), and `state.rs`, `visits.rs`, `roll.rs` (the first reel, which runs
+//! ahead), `relay.rs` (what they hand on), `drain.rs` (the ball that
 //! loses its colour) and `premiere.rs` (what happens). `walks.rs` has the scripted player's way
 //! through all of it.
 
@@ -19,6 +20,7 @@ mod premiere;
 mod props;
 mod relay;
 mod rig;
+mod roll;
 mod shutter;
 mod state;
 mod toy;
@@ -71,10 +73,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_rim(0.0)
         .with_double_sided(true);
     let print = ctx.material(&mut zone.scene, "reel", 1.0)?.with_rim(0.0);
-    let plaster = ctx
-        .material(&mut zone.scene, "plaster", 3.2)?
-        .with_color_hex(0xb4c6dc)
-        .with_rim(0.0);
+    let fresh = cinema::Fresh::load(&mut ctx, &mut zone.scene)?;
     let brick = ctx
         .material(&mut zone.scene, "brick", 1.5)?
         .with_color_hex(0x8a8078)
@@ -121,7 +120,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             .with_emissive_map(stills)
             .with_emissive(0.9),
         programme: props::printed(programme, 0.8),
-        plaster,
+        plaster: fresh.plaster,
         brick,
     };
     let looks = Looks {
@@ -143,6 +142,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             plush,
             cord: stuff.matt(0xc49a52).with_sheen(0.3, 0.5, 0xf0d8a0),
         },
+        fresh,
         film: ([film, stills], black),
     };
     // Whoever comes with a reel is to see from the front where that goes.
@@ -150,6 +150,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         SpotLight::look_at(props::LAMP, visits::TRAY, 0xffd9a0, 0.0, 6.0, 0.7)
             .with_angles(0.35, 0.7),
     );
+    let spot = roll::lamp(&mut zone.scene);
     let glows = dress::glows(&mut zone.scene);
     let house = Shared::new(House::default());
     // The nodes are made with the puzzle, once the light is baked; the hook that moves them is
@@ -166,6 +167,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         if let Some(lamp) = scene.spot_lights_mut().get_mut(lamp) {
             lamp.intensity = played.borrow().hoist_light();
         }
+        roll::follow(scene, spot, played.borrow().followed());
         if let Some(cast) = &*drawn.borrow() {
             cast.draw(scene, &played.borrow());
         }
@@ -223,6 +225,7 @@ struct Looks {
     rig: rig::Looks,
     cart: cart::Looks,
     cloth: cinema::seats::Cloth,
+    fresh: cinema::Fresh,
     /// The scenes of the film with the ones that stay, and black.
     film: ([TextureId; 2], TextureId),
 }
@@ -281,7 +284,7 @@ fn furnish(
     let rig = rig::build(scene, stuff, &looks.rig);
     let meadow = forest::Meadow::build(scene, &looks.forest);
     let mut set = forest::trees(scene, &looks.forest, stuff);
-    let seats = dress::build(scene, stuff, &looks.cloth, &cast::TAKEN);
+    let seats = dress::build(scene, looks.fresh.boards, &looks.cloth, &cast::TAKEN);
     let show = premiere::Show::build(scene, stuff, &looks.forest, seats[2]);
     set.extend(seats);
     set.extend(&meadow.nodes);
@@ -297,7 +300,7 @@ fn furnish(
         .collect();
     let guests = Crowd::styled(scene, stuff, &everybody, Detail::Fine);
     let made = props::build(scene, stuff, &looks.props);
-    let poppy = premiere::poppy(scene, stuff);
+    let bouquet = premiere::bouquet(scene, stuff);
     let film = |node: NodeId| Effect::new(Trigger::Film, 0.0, EffectKind::Show(node));
     let mut effects: Vec<Effect> = (rig.film.iter().copied())
         .chain(cart)
@@ -319,7 +322,7 @@ fn furnish(
     }
     effects.extend(cinema::as_new(
         scene,
-        stuff,
+        &looks.fresh,
         (Trigger::Unfilmed, Trigger::Film),
         // A film has no eye for dark wood: it was waxed for the evening.
         4.2,
@@ -424,7 +427,7 @@ fn furnish(
     let gameplay = Gameplay {
         display_name: "Picture House",
         exit_name: "slide",
-        items: vec![ball, reel_item, programme, doorlet, poppy],
+        items: vec![ball, reel_item, programme, doorlet, bouquet],
         effects,
         film: Some(film_set),
         puzzle: PuzzleDef {

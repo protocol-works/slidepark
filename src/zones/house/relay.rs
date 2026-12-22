@@ -8,15 +8,23 @@ use super::cast::{self, GUESTS};
 use super::visits::TRAY;
 use crate::zones::guests::Manner;
 
-/// How far over the place of a head something is passed.
-const OVER: f32 = 0.5;
-/// How far from their middle they still catch it, and how much lower than they pass it.
+/// How far over the place of a head something is passed: as high as two gloves get, and just over the
+/// hat.
+const OVER: f32 = 0.27;
+/// How far from their middle they still catch it, and how much higher and lower than they pass it.
 const CATCH: f32 = 0.62;
-const LOW: f32 = 0.75;
+const HIGH: f32 = 0.58;
+const LOW: f32 = 0.55;
 /// How far back the next pair of gloves has to be at least.
 const BACK: f32 = 0.55;
-/// Seconds one pair takes to give it to the next, and more for every metre in between.
-const TAKES: (f32, f32) = (0.3, 0.085);
+/// Seconds the first pair has it, how much less each one after that needs, and the least.
+const TAKES: (f32, f32, f32) = (1.1, 0.9, 0.62);
+/// The part of that in which it is in their gloves, and more seconds for every metre over the first
+/// that it flies.
+const HOLDS: f32 = 0.34;
+const FAR: f32 = 0.13;
+/// Seconds arms stay up after it has left.
+const AFTER: f32 = 0.4;
 
 /// Everybody who could lend a hand.
 #[derive(Clone, Copy, Debug)]
@@ -53,8 +61,9 @@ impl Hands<'_> {
     }
 
     /// The glove guest `who` holds something out with.
-    pub fn palm(&self, who: usize) -> Option<Vec3> {
-        self.who(who).map(|guest| guest.posture().palm)
+    pub fn palms(&self, who: usize) -> Option<Vec3> {
+        let both = |guest: &Manner| guest.posture().palm.midpoint(guest.left().palm);
+        self.who(who).map(both)
     }
 
     /// Whoever catches something at `at`.
@@ -62,7 +71,7 @@ impl Hands<'_> {
         let near = |guest: &Manner| {
             let there = passes(guest);
             let apart = (there - at).with_y(0.0).length();
-            (apart < CATCH && at.y < there.y + 0.35 && at.y > there.y - LOW).then_some(apart)
+            (apart < CATCH && at.y < there.y + HIGH && at.y > there.y - LOW).then_some(apart)
         };
         (self.all())
             .filter_map(|(who, guest)| Some((who, near(guest)?)))
@@ -102,7 +111,10 @@ pub struct Relay {
     to: Vec3,
     /// Who has it at the end of this toss; nobody if that is the hoist.
     pub who: Option<usize>,
-    /// Seconds since it left.
+    /// Who has just had it, and how many had it before.
+    last: Option<usize>,
+    nth: u8,
+    /// Seconds since the last one got it.
     t: f32,
 }
 
@@ -126,45 +138,97 @@ impl Relay {
             from: at,
             to: hands.over(who).unwrap_or(at),
             who: Some(who),
+            last: None,
+            nth: 0,
             t: 0.0,
         }
     }
 
-    fn takes(&self) -> f32 {
-        TAKES.0 + TAKES.1 * self.from.distance(self.to)
+    /// Seconds they have it, and those it is in the air after that.
+    fn takes(&self) -> (f32, f32) {
+        let far = self.from.distance(self.to);
+        if self.last.is_none() {
+            // It only settles in the first pair of gloves.
+            return (0.0, 0.2 + 0.2 * far);
+        }
+        let (first, less, least) = TAKES;
+        let whole = (first * less.powi(i32::from(self.nth))).max(least);
+        let holds = whole * HOLDS;
+        (holds, whole - holds + FAR * (far - 1.0).max(0.0))
+    }
+
+    /// How far through the air it is, `0.0..=1.0`.
+    fn way(&self) -> f32 {
+        let (holds, flies) = self.takes();
+        ((self.t - holds) / flies).clamp(0.0, 1.0)
     }
 
     /// Where it is.
     pub fn at(&self) -> Vec3 {
-        let k = (self.t / self.takes()).clamp(0.0, 1.0);
-        let high = 0.10 + 0.13 * self.from.distance(self.to);
+        let k = self.way();
+        let far = self.from.distance(self.to);
+        let high = if self.last.is_some() {
+            0.05 + 0.12 * far
+        } else {
+            0.0
+        };
         // It leaves quickly, and hangs for a moment before it is caught.
-        let ease = k + 0.12 * (k * std::f32::consts::TAU).sin();
-        self.from.lerp(self.to, ease.clamp(0.0, 1.0)) + Vec3::Y * (high * 4.0 * k * (1.0 - k))
+        let ease = k + 0.08 * (k * std::f32::consts::TAU).sin();
+        // Two arms give a little when they get it, and before they let go.
+        let (holds, _) = self.takes();
+        let sink = 0.05 * (std::f32::consts::PI * (self.t / holds.max(1e-3)).min(1.0)).sin();
+        let up = high * 4.0 * k * (1.0 - k) - sink;
+        self.from.lerp(self.to, ease.clamp(0.0, 1.0)) + Vec3::Y * up
     }
 
-    /// How it is turned: its broad side to the front, and flat when it comes to the hoist.
+    /// How it is turned: tipped towards the front over the hats, so that it can be seen from there,
+    /// and flat when it comes to the hoist.
     pub fn turn(&self) -> Quat {
-        let k = (self.t / self.takes()).clamp(0.0, 1.0);
-        let up = if self.who.is_none() { 1.0 - k } else { 1.0 };
+        let up = if self.who.is_none() {
+            1.0 - self.way()
+        } else {
+            1.0
+        };
         let at = self.at();
-        Quat::from_rotation_y((at.z - at.x) * 0.25 * up) * Quat::from_rotation_x(1.3 * up)
+        Quat::from_rotation_x(0.62 * up) * Quat::from_rotation_y((at.z - at.x) * 0.5 * up)
+    }
+
+    /// Where guest `index` lifts their gloves for it: whoever gets it next is ready before it comes,
+    /// and whoever had it looks after it for a moment.
+    pub fn reaches(&self, index: usize, guest: &Manner) -> Option<Vec3> {
+        let theirs = passes(guest);
+        let follows = |at: Vec3| {
+            if at.distance(theirs) < 0.3 {
+                at
+            } else {
+                theirs
+            }
+        };
+        let gone = self.t - self.takes().0;
+        if self.who == Some(index) || (self.last == Some(index) && gone < AFTER) {
+            Some(follows(self.at()))
+        } else {
+            None
+        }
     }
 
     /// Moves on by `dt`. At the last pair of gloves it is `kept` there, or thrown on to the hoist.
     pub fn step(self, dt: f32, hands: &Hands<'_>, kept: bool) -> Got {
         let t = self.t + dt;
-        if t < self.takes() {
+        let (holds, flies) = self.takes();
+        if t < holds + flies {
             return Got::Along(Self { t, ..self });
         }
         let Some(who) = self.who else {
             return Got::Up;
         };
-        let on = |to: Vec3, who: Option<usize>| {
+        let on = |to: Vec3, next: Option<usize>| {
             Got::Caught(Self {
                 from: self.to,
                 to,
-                who,
+                who: next,
+                last: Some(who),
+                nth: self.nth.saturating_add(u8::from(self.last.is_some())),
                 t: 0.0,
             })
         };
@@ -180,6 +244,7 @@ impl Relay {
 mod tests {
     use super::super::premiere::Gala;
     use super::*;
+    use crate::zones::guests::Act;
 
     /// How it goes from `at`: how many have it, how long it takes, and who keeps it.
     fn pass(at: Vec3, hands: &Hands<'_>, kept: bool) -> (usize, f32, Option<usize>) {
@@ -217,7 +282,7 @@ mod tests {
                 }
                 let at = hands.over(who).unwrap_or_default() - Vec3::Y * 0.3;
                 let (_, seconds, keeps) = pass(at, &hands, false);
-                assert!(seconds < 9.0 && keeps.is_none(), "{seconds} s from {who}");
+                assert!(seconds < 13.0 && keeps.is_none(), "{seconds} s from {who}");
             }
         }
     }
@@ -240,9 +305,58 @@ mod tests {
         for x in [-4.0, -1.4, 1.4, 4.6] {
             let (count, seconds, keeps) = pass(Vec3::new(x, 1.7, -3.4), &hands, true);
             assert!((9..18).contains(&count), "{count} of them have it");
-            assert!(seconds < 9.0, "{seconds}");
+            assert!((6.0..13.0).contains(&seconds), "{seconds}");
             let there = keeps.and_then(|who| hands.over(who)).unwrap_or_default();
             assert!((there - TRAY).with_y(0.0).length() < 2.6, "{there}");
         }
+    }
+
+    #[test]
+    fn it_is_in_somebodys_gloves_whenever_it_is_not_in_the_air() {
+        let mut guests = cast::everybody();
+        let at = passes(&guests[1]) - Vec3::Y * 0.2;
+        let mut relay = {
+            let hands = Hands {
+                guests: &guests,
+                reels: 2,
+                house: &[],
+            };
+            Relay::caught(at, 1, &hands)
+        };
+        let (mut held, mut apart) = (0, Vec::new());
+        for _ in 0..2000 {
+            for (index, guest) in guests.iter_mut().enumerate() {
+                let reaches = relay.reaches(index, guest);
+                guest.act(reaches.map_or(Act::Rest, Act::Raise));
+                guest.step(1.0 / 60.0);
+            }
+            let hands = Hands {
+                guests: &guests,
+                reels: 2,
+                house: &[],
+            };
+            let was = relay;
+            relay = match relay.step(1.0 / 60.0, &hands, false) {
+                Got::Along(on) => on,
+                Got::Caught(on) => {
+                    // Now two gloves are on it.
+                    if let Some(who) = was.who {
+                        held += 1;
+                        for palm in [guests[who].posture().palm, guests[who].left().palm] {
+                            apart.push(palm.distance(was.at()));
+                        }
+                    }
+                    if let (Some(who), Some(next)) = (was.who, on.who) {
+                        let step = guests[who].feet().distance(guests[next].feet());
+                        assert!(step < 2.9, "{step} m from {who} to {next}");
+                    }
+                    on
+                }
+                Got::Up | Got::Kept(_) => break,
+            };
+        }
+        assert!(held > 6, "{held} of them have it");
+        let most = apart.iter().copied().fold(0.0, f32::max);
+        assert!(most < 0.3, "a glove is {most} m from its middle");
     }
 }

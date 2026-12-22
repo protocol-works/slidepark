@@ -7,7 +7,6 @@ use relic::prelude::*;
 use crate::interact::film::Year;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
-use crate::interact::things::Stuff;
 use crate::zones::cinema::{self, hash, shash, sheet};
 
 /// Middle of the screen and half its size.
@@ -16,10 +15,14 @@ const HALF: Vec2 = Vec2::new(3.6, 2.03);
 /// The cinema's two lamps, in the order it makes them: the projector, and the sun through its roof.
 const LAMPS: (usize, usize) = (0, 1);
 
+/// Half the width of the carpet in the aisle, and how wide the boards on either side of it are.
+const AISLE: f32 = 0.75;
+const PLANK: f32 = 0.136;
+
 /// Builds the parts that are there only in the film.
 pub fn build(
     scene: &mut Scene,
-    stuff: &Stuff,
+    boards: StandardMaterial,
     cloth: &cinema::seats::Cloth,
     taken: &[(u32, f32, u32)],
 ) -> Vec<NodeId> {
@@ -29,16 +32,19 @@ pub fn build(
         .with_roughness(0.8);
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     nodes.push(canvas(0.0).spawn(scene, white, "new-screen", origin));
-    let boards = stuff
-        .timber(0x7c5638)
-        .with_clearcoat(0.4, 0.3)
+    // The same as on the stage, a little narrower.
+    let deep = 8.0 * PLANK;
+    let boards = boards
+        .with_color_hex(0xa08468)
+        .with_uv_scale(0.5, 1.0 / deep)
+        .with_uv_offset(0.0, (1.0 - AISLE / deep).fract())
         .with_double_sided(true);
     // Boards under the seats, waxed, where there is bare concrete today.
     let mut floor = Parts::new();
     for side in [-1.0_f32, 1.0] {
         floor.add(
             &sheet(2, 24, |u, v| {
-                let (x, z) = (side * (0.75 + 4.9 * u), -4.22 + 12.5 * v);
+                let (x, z) = (side * (AISLE + 4.9 * u), -4.22 + 12.5 * v);
                 let at = Vec3::new(x, cinema::floor_y(z) + 0.007, z);
                 (at, [z, x])
             }),
@@ -50,7 +56,7 @@ pub fn build(
     let mut joints = Parts::new();
     for side in [-1.0_f32, 1.0] {
         for plank in 0..36_u8 {
-            let x = side * (0.75 + 0.136 * f32::from(plank));
+            let x = side * (AISLE + PLANK * f32::from(plank));
             joints.sheet(1, 12, |u, v| {
                 let z = -4.22 + 12.5 * v;
                 (
@@ -185,13 +191,16 @@ pub fn light(scene: &mut Scene, year: Year) {
 
 /// Light that is only there on a night with a film on: what the screen gives back to the first rows,
 /// and a lamp over either side door. Where from, how much and how far.
-const GLOWS: [(Vec3, f32, f32); 5] = [
+const GLOWS: [(Vec3, f32, f32); 7] = [
     (Vec3::new(-2.2, 3.0, -7.6), 3.4, 8.0),
     (Vec3::new(2.2, 3.0, -7.6), 3.4, 8.0),
     (Vec3::new(-5.7, 3.5, -4.4), 2.2, 6.0),
     (Vec3::new(5.7, 3.5, -4.4), 2.2, 6.0),
     // In front of the hoist, for whoever holds the reel out there.
     (Vec3::new(-0.3, 2.35, 8.0), 0.9, 4.5),
+    // The two lamps in the ceiling under the balcony, onto the backs of the seats.
+    (Vec3::new(-3.5, 3.55, 8.6), 3.4, 11.0),
+    (Vec3::new(3.5, 3.55, 8.6), 3.4, 11.0),
 ];
 
 /// Hangs them up, all of them out. Returns the first.

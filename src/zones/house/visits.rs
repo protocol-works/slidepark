@@ -6,9 +6,11 @@ use relic::prelude::*;
 
 use super::relay::{Got, Hands, Relay};
 use super::rig::DOOR;
+use super::roll::Roll;
 use super::state::{BALL, CRADLE_HOIST, CRADLE_WALL, DOORLET, PROGRAMME, REEL, SPOT_DOOR};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
+use crate::zones::cinema::reel;
 
 /// Metres per second squared.
 const GRAVITY: f32 = 9.81;
@@ -39,6 +41,8 @@ pub enum Feed {
     Coming(f32),
     /// It has come out of the slide.
     Spilled,
+    /// It has landed on its rim and rolls away.
+    Rolls(Roll),
     /// It lies about, or somebody has it.
     Loose,
     /// The audience hands it on, from glove to glove.
@@ -50,10 +54,10 @@ pub enum Feed {
 }
 
 impl Feed {
-    /// Where the reel is while the audience hands it on.
-    pub fn handed(self) -> Option<Vec3> {
+    /// The reel's way while the audience hands it on.
+    pub fn handed(self) -> Option<Relay> {
         match self {
-            Self::Handed(relay) => Some(relay.at()),
+            Self::Handed(relay) => Some(relay),
             _ => None,
         }
     }
@@ -70,16 +74,18 @@ impl Feed {
     }
 
     /// Moves on by `dt`. Returns whether the reel has got to the booth now. `hands` are those of
-    /// the audience; `gala` says whether the last of them leaves it to the player to put it on.
+    /// the audience. The first time (`reels` is `1`) it does not wait for the player but rolls on
+    /// ahead, and on opening night (`3`) the last of them leaves it to the player to put it on.
     pub fn step(
         &mut self,
         dt: f32,
         facts: &Facts<'_>,
         acts: &mut Acts,
         hands: &Hands<'_>,
-        gala: bool,
+        reels: u8,
     ) -> bool {
         let mut there = false;
+        let year = facts.tints.get(REEL).map(|t| t.year);
         let reel = facts.items.get(REEL).filter(|reel| reel.lies());
         let theirs = facts.tints.get(REEL).is_some_and(|t| t.year == Year::Film);
         let reel = reel.filter(|_| theirs && facts.year == Year::Film);
@@ -92,6 +98,24 @@ impl Feed {
                 let out = Pose3::new(SLIDE, Quat::from_rotation_z(1.25));
                 acts.drives.push((REEL, Drive::To(out)));
                 Self::Spilled
+            }
+            Self::Spilled if reels == 1 => {
+                acts.cue("reel-rolls", SLIDE, 0.8);
+                Self::Rolls(Roll::out_of(SLIDE))
+            }
+            Self::Rolls(_) if facts.holds(REEL) => Self::Loose,
+            // It waits where it is while nobody can see it.
+            Self::Rolls(roll) if year != Some(facts.year) => Self::Rolls(roll),
+            Self::Rolls(mut roll) => {
+                let lies = roll.step(dt, facts.feet, acts);
+                acts.drives.push((REEL, Drive::To(roll.pose())));
+                if lies {
+                    // From here on it is a thing like any other.
+                    acts.drives.push((REEL, Drive::Free(Vec3::ZERO)));
+                    Self::Loose
+                } else {
+                    Self::Rolls(roll)
+                }
             }
             Self::Spilled => {
                 acts.drives.push((REEL, Drive::Free(SPILLS)));
@@ -116,7 +140,7 @@ impl Feed {
             // The audience is only there in the film.
             Self::Handed(relay) if facts.year == Year::Today => Self::Handed(relay),
             Self::Handed(relay) => {
-                match relay.step(dt, hands, gala) {
+                match relay.step(dt, hands, reels > 2) {
                     Got::Along(on) => {
                         let to = Pose3::new(on.at(), on.turn());
                         acts.drives.push((REEL, Drive::To(to)));
@@ -136,13 +160,10 @@ impl Feed {
             }
             Self::Kept(_) if facts.holds(REEL) => Self::Loose,
             Self::Kept(who) => {
-                if let (Some(reel), Some(palm)) = (reel_at(facts), hands.palm(who)) {
-                    // It stands on the glove, on its rim.
-                    let way = (palm + Vec3::Y * 0.2 - reel) * 6.0;
-                    let free = Drive::Free(way + Vec3::Y * (GRAVITY * dt));
-                    if facts.year == Year::Film {
-                        acts.drives.push((REEL, free));
-                    }
+                let reel = facts.items.get(REEL).map(|reel| reel.pose);
+                let reel = reel.filter(|_| facts.year == Year::Film);
+                if let (Some(reel), Some(palms)) = (reel, hands.palms(who)) {
+                    acts.drives.push((REEL, held_out(reel, palms, dt)));
                 }
                 Self::Kept(who)
             }
@@ -166,9 +187,20 @@ impl Feed {
     }
 }
 
-/// Where the reel is.
-fn reel_at(facts: &Facts<'_>) -> Option<Vec3> {
-    facts.items.get(REEL).map(|reel| reel.pose.position)
+/// How `reel` is laid flat on both of somebody's `palms`, and kept there for whoever takes it.
+fn held_out(reel: Pose3, palms: Vec3, dt: f32) -> Drive {
+    let to = palms + Vec3::Y * (reel::THICK + 0.022);
+    let up = reel.rotation * Vec3::Y;
+    let flat = Vec3::Y * up.y.signum();
+    if up.dot(flat) < 0.998 || reel.position.distance(to) > 0.3 {
+        let k = 1.0 - (-7.0 * dt).exp();
+        let turn = Quat::from_rotation_arc(up, flat) * reel.rotation;
+        return Drive::To(Pose3::new(
+            reel.position.lerp(to, k),
+            reel.rotation.slerp(turn, k),
+        ));
+    }
+    Drive::Free((to - reel.position) * 8.0 + Vec3::Y * (GRAVITY * dt))
 }
 
 /// The door that is only in the film.

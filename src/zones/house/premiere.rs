@@ -4,17 +4,20 @@
 //! up and claps. They want to see somebody take a bow, and then the picture closes round a ball in
 //! the sky.
 
+mod ovation;
 mod posy;
 mod show;
 
 use relic::prelude::*;
 
 use super::cast;
+use super::relay::Relay;
 use super::state::{FLOWER, REEL};
 use crate::interact::film::{Acts, Facts, Leak};
 use crate::zones::cinema::seats;
 use crate::zones::guests::{Act, Bearing, Dress, Manner, Style};
-pub use posy::{Posy, poppy};
+pub use ovation::attend;
+pub use posy::{Posy, bouquet};
 pub use show::Show;
 
 /// Where the colour comes from: the ball in the last scene of the picture.
@@ -44,8 +47,6 @@ const IRIS: [f32; 3] = [2.0, 3.3, 4.3];
 const BALL: f32 = 1.05;
 /// When the lights begin to go down, and when they are out.
 const LIGHTS: (f32, f32) = (3.4, 5.6);
-/// Seconds somebody stays in their seat when the colour has come, and up to one more.
-const LINGERS: f32 = 0.5;
 /// The furthest corner of the screen from the ball.
 const CORNER: f32 = 5.4;
 /// Middle of the screen and half its size.
@@ -76,10 +77,13 @@ pub struct Gala {
     pub night: Night,
     /// Whoever has only come tonight.
     pub house: Vec<Manner>,
-    /// The one flower that comes down at the player's feet.
+    /// The flowers that come down at the player's feet.
     pub posy: Posy,
     /// Seconds the player has looked down from the stage.
     bent: f32,
+    /// Seconds the player has been up there since the house got on its feet: that is what the last
+    /// few have waited for.
+    pub climbed: f32,
 }
 
 impl Default for Gala {
@@ -93,6 +97,7 @@ impl Default for Gala {
             house: others().enumerate().map(seated).collect(),
             posy: Posy::None,
             bent: 0.0,
+            climbed: 0.0,
         }
     }
 }
@@ -143,10 +148,9 @@ impl Night {
     }
 
     /// How far down the cushion of the seat at `place` is: they fold up when somebody has got up, but
-    /// for the `free` one.
-    fn seated(self, place: Vec3, free: bool) -> f32 {
-        let head = Manner::new(place, 0.0, Bearing::Seated).head();
-        let up = self.since(head) - LINGERS - own(head) - 0.35;
+    /// for the `free` one. The player has been on the stage for `climbed` seconds.
+    fn seated(self, place: Vec3, free: bool, climbed: f32) -> f32 {
+        let up = ovation::risen(self, place, climbed) - 0.35;
         if free { 1.0 } else { 1.0 - smooth(up / 0.5) }
     }
 
@@ -205,14 +209,14 @@ impl Gala {
     }
 
     /// Moves on by `dt`. Everybody without anything better to do looks at `matter`, and reaches for
-    /// it if it is passed `over` their hat.
+    /// it if the `relay` brings it to them.
     pub fn step(
         &mut self,
         dt: f32,
         facts: &Facts<'_>,
         acts: &mut Acts,
         matter: Vec3,
-        over: Option<Vec3>,
+        relay: Option<Relay>,
     ) {
         let there = facts.feet.is_some();
         let sees =
@@ -255,6 +259,10 @@ impl Gala {
             Night::Closes(t, at) => Night::Closes(t + dt, at),
             same => same,
         };
+        let stands = matches!(self.night, Night::Stands(t) if on_stage.is_some() || t > 26.0);
+        if stands || matches!(self.night, Night::Bowed(..) | Night::Closes(..)) {
+            self.climbed += dt;
+        }
         if self.night.reach() > 0.0 {
             acts.leaks.push(Leak::new(BALL_IN_FILM, self.night.reach()));
         }
@@ -269,6 +277,7 @@ impl Gala {
             Night::Stands(t) if t < 16.0 => Some("They are clapping. The stage is yours."),
             Night::Stands(_) => Some("Take a bow: up on the stage, face them and look down."),
             Night::Bowed(..) if facts.holds(FLOWER) => Some("Somebody would like that back."),
+            Night::Bowed(t, _) if self.posy.lies() && t < 9.0 => Some("Flowers, and for you."),
             Night::Bowed(..) => Some("Behind you."),
             Night::Closes(..) => Some("The end."),
             _ => acts.objective,
@@ -277,52 +286,31 @@ impl Gala {
         self.posy.step(dt, night, &mut self.house, facts, acts);
         let brings = there && facts.holds(REEL) && night == Night::Waits;
         for (who, guest) in self.house.iter_mut().enumerate() {
-            attend(guest, night, matter, facts.eye);
+            attend(guest, night, matter, facts.eye, self.climbed);
             if self.posy.has(who) {
-                self.posy.thank(guest, facts.eye);
+                self.posy.act(guest, facts.eye);
             } else if night == Night::Waits {
-                guest.act(asks(guest, brings.then_some(facts.eye), over));
+                let reaches = relay.and_then(|relay| relay.reaches(who + cast::GUESTS, guest));
+                guest.act(asks(guest, brings.then_some(facts.eye), reaches));
             }
             guest.step(dt);
         }
     }
 }
 
-/// What `guest` does with their hands while something is on its way to the hoist: they reach for what
-/// is passed `over` them, and hold them out to whoever `brings` it.
-pub fn asks(guest: &Manner, brings: Option<Vec3>, over: Option<Vec3>) -> Act {
+/// What `guest` does with their hands while something is on its way to the hoist: they lift them to
+/// what they are to pass along, wherever that `reaches` them, and hold one out to whoever `brings`
+/// it.
+pub fn asks(guest: &Manner, brings: Option<Vec3>, reaches: Option<Vec3>) -> Act {
     let head = guest.head();
-    let near = |at: &Vec3, far: f32| (*at - head).with_y(0.0).length() < far;
-    if let Some(over) = over.filter(|at| near(at, 0.8) && guest.size() > 0.9) {
-        Act::Point(over)
-    } else if let Some(eye) = brings.filter(|at| near(at, 4.6) && own(head) > 0.45) {
+    let near = |at: &Vec3| (*at - head).with_y(0.0).length() < 4.6;
+    if let Some(at) = reaches {
+        Act::Raise(at)
+    } else if let Some(eye) = brings.filter(|at| near(at) && own(guest.feet()) > 0.45) {
         Act::Offer(eye - Vec3::Y * 0.4)
     } else {
         Act::Rest
     }
-}
-
-/// What somebody in the audience does `tonight`, to whom `eye` has come. Until the reel runs they
-/// look at `matter`.
-pub fn attend(guest: &mut Manner, tonight: Night, matter: Vec3, eye: Vec3) {
-    let head = guest.head();
-    let up = tonight.since(head) > LINGERS + own(head);
-    guest.rise(up);
-    let (gaze, act, bow) = match tonight {
-        Night::Ahead | Night::Waits => (matter, Act::Rest, 0.0),
-        Night::Runs(_) if up => (SCREEN.0, Act::Clap, 0.0),
-        Night::Runs(_) => (SCREEN.0, Act::Rest, 0.0),
-        Night::Stands(_) => (eye, Act::Clap, 0.0),
-        Night::Bowed(t, _) if t < 0.35 + 0.5 * own(head) => (eye, Act::Clap, 0.0),
-        Night::Bowed(t, _) if t < 2.3 + 0.5 * own(head) => (eye, Act::Rest, 0.4),
-        // All of them know what is behind the player.
-        Night::Bowed(..) if own(head) > 0.72 => (SCREEN.0, Act::Point(SCREEN.0), 0.0),
-        Night::Bowed(..) => (SCREEN.0, Act::Clap, 0.0),
-        Night::Closes(..) => (SCREEN.0, Act::Rest, 0.0),
-    };
-    guest.watch(Some(gaze));
-    guest.act(act);
-    guest.bow(bow);
 }
 
 #[cfg(test)]

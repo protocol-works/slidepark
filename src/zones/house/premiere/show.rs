@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use relic::prelude::*;
 
 use super::super::{cast, forest};
+use super::posy;
 use super::{BALL_IN_FILM, CORNER, FREE, Gala, Night, SCREEN, visitor};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
@@ -127,12 +128,12 @@ impl Show {
         let night = gala.night;
         let tonight = night != Night::Ahead;
         // They fold up behind whoever gets up.
-        let moving = matches!(night, Night::Runs(_));
+        let moving = matches!(night, Night::Runs(_)) || (gala.climbed > 0.0 && gala.climbed < 9.0);
         if self.full.replace(tonight) != tonight || moving {
             seats::sit(scene, self.cushions, |seat| {
                 if tonight {
                     let (row, side, index) = seat;
-                    night.seated(seats::place(row, side, index), seat == FREE)
+                    night.seated(seats::place(row, side, index), seat == FREE, gala.climbed)
                 } else {
                     f32::from(u8::from(cast::TAKEN.contains(&seat)))
                 }
@@ -253,6 +254,9 @@ fn in_the_air(slot: u32, t: f32, at: Vec3, gala: &Gala) -> Mat4 {
         cinema::STAGE_Y + 0.035,
         (at.z + round.sin() * far).clamp(-9.6, -6.4),
     );
+    // They leave some room round the one thing that is not a poppy.
+    let off = (to - posy::lands(at)).with_y(0.0);
+    let to = to + off.normalize_or(Vec3::NEG_X) * (posy::CLEAR - off.length()).max(0.0);
     let k = (t / FLIGHT).min(1.0);
     let high = 4.0 * k * (1.0 - k) * (1.1 + 0.5 * hash(slot, 84));
     // It tumbles, and comes to lie on its side.
