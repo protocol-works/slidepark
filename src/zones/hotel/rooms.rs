@@ -1,5 +1,6 @@
 //! What stands in the nine rooms, each on its own floor.
 
+mod paper;
 mod upper;
 
 use std::f32::consts::PI;
@@ -32,6 +33,7 @@ pub fn build(set: &mut Set) {
     upper::ballroom(set);
     upper::loft(set);
     upper::gallery(set);
+    paper::build(set);
     ruin(set);
 }
 

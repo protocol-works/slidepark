@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use super::cast::{TEA, on_east_wall};
 use super::furniture::teapot;
-pub use still::build;
+pub use still::{build, tea_light};
 
 use super::kit::{Skin, Skins};
 use super::plan::{BELL, CORD, CROWN, Cell, EDGE, GALLERY, HOLLOW, HOOK, PERCH, RAIL, TRAY};
@@ -294,6 +294,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
                 );
             }
             let node = hat.spawn(scene, felt, "porter-hat", Pose3::new(from, turn));
+            things::unshadowed(scene, node);
             (node, from, to, turn)
         })
         .collect();

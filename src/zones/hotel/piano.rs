@@ -5,11 +5,12 @@ use std::f32::consts::PI;
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::kit::Slab;
 use super::plan::PERCH;
 use super::state::{Hotel, Piano, lone_key};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3};
-use crate::interact::things::Stuff;
+use crate::interact::things::{self, Stuff};
 
 /// Half its size: across the keys, high, and from the keys to the tail.
 pub const HALF: Vec3 = Vec3::new(0.74, 0.5, 0.76);
@@ -251,7 +252,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
     for k in 0..keys {
         let x = -0.635 + (k as f32 + 0.5) * pitch;
         if (x - LONE).abs() > pitch * 0.5 {
-            white.block(
+            white.slab(
                 Vec3::new(pitch - 0.0016, 0.022, 0.135),
                 0.002,
                 Vec3::new(x, 0.205, 0.665),
@@ -259,7 +260,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
             );
         }
         if !matches!(k % 7, 2 | 6) {
-            black.block(
+            black.slab(
                 Vec3::new(pitch * 0.5, 0.022, 0.085),
                 0.004,
                 Vec3::new(x + pitch * 0.5, 0.222, 0.64),
@@ -268,7 +269,9 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
         }
     }
     let white = white.spawn(scene, ivory, "piano-keys", home);
+    things::unshadowed(scene, white);
     let black = black.spawn(scene, plain(0x121112, 0.3, 0.0), "piano-sharps", home);
+    things::unshadowed(scene, black);
 
     let x = -0.635 + ((LONE + 0.635) / pitch).floor() * pitch + pitch * 0.5;
     let mut lone = Parts::new();

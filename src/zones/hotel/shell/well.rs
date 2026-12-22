@@ -44,9 +44,9 @@ pub(super) fn well(set: &mut Set) {
         let mut place = set.at(Mat4::IDENTITY, Kind::Shell, When::Both);
         let uv = |at: Vec3| [at.z, -at.y];
         let (a, b) = if side > 0.0 {
-            (FRONT, SOUTH)
-        } else {
             (SOUTH, FRONT)
+        } else {
+            (FRONT, SOUTH)
         };
         for (skin, low, high, off) in [
             (Skin::Marble, 0.0, 1.1, 0.02),

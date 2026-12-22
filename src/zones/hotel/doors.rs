@@ -42,13 +42,6 @@ pub fn bed_hinge() -> Pose3 {
     Pose3::new(at, Cell::Bed.turn())
 }
 
-/// Where the bed is while its door is `open`: `0.0` lies over the hole.
-pub fn bed(open: f32) -> Pose3 {
-    let hinge = bed_hinge();
-    let turn = Quat::from_rotation_x(-FRAC_PI_2 * 0.97 * ease(open));
-    Pose3::new(hinge.position, hinge.rotation * turn)
-}
-
 /// A leaf that is let go swings hard and settles.
 fn ease(k: f32) -> f32 {
     let s = smooth(k);
@@ -118,6 +111,23 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
             Quat::from_rotation_x(0.18),
         );
     }
+    // Whoever sleeps here is as empty as everybody else, and keeps the hat on.
+    let tilt = Quat::from_rotation_x(-1.15) * Quat::from_rotation_y(0.3);
+    let mut hat = Parts::new();
+    hat.turned(
+        &[
+            (0.165, 0.0),
+            (0.162, 0.012),
+            (0.106, 0.006),
+            (0.104, 0.07),
+            (0.09, 0.115),
+            (0.05, 0.135),
+            (0.001, 0.138),
+        ],
+        30,
+        Vec3::new(-0.42, 0.56, 0.36),
+        tilt,
+    );
     sheets.slab(
         Vec3::new(wide - 0.1, 0.035, 0.3),
         0.012,
@@ -149,6 +159,7 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
     let nodes = vec![
         frame.spawn(scene, wood, "door-bed", hinge),
         mattress.spawn(scene, ticking, "door-bed-mattress", hinge),
+        hat.spawn(scene, stuff.matt(0x2a2023), "door-bed-hat", hinge),
         sheets.spawn(scene, linen, "door-bed-sheets", hinge),
         blanket.spawn(scene, velvet, "door-bed-blanket", hinge),
         sign.spawn(scene, signs, "door-sign", hinge),

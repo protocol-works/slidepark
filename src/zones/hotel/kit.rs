@@ -127,7 +127,7 @@ impl Skins {
         };
         all.insert(Skin::Wallpaper, pair("wallpaper", 1.5, 0.78)?);
         all.insert(Skin::Carpet, pair("carpet", 1.7, 0.92)?);
-        let smooth = plain(0xa39d92, 0.8, 0.0);
+        let smooth = plain(0x77726a, 0.8, 0.0);
         all.insert(Skin::Plaster, (salmon.with_rim(0.0), smooth.with_rim(0.0)));
         // Lamps burn in 1936.
         let shade = plain(0xf6e6c4, 0.7, 0.0).with_double_sided(true);
@@ -277,11 +277,16 @@ impl Set {
         for ((kind, when, skin), heap) in self.heaps {
             let (today, film) = skins.of(skin);
             let material = if when == When::Film { film } else { today };
+            // Nobody misses the shadow of a door handle.
+            let slight = matches!(
+                skin,
+                Skin::Glass | Skin::Brass | Skin::Paper | Skin::Enamel | Skin::Lamp | Skin::Pane
+            );
             for mesh in heap {
                 let node = scene.add(
                     Mesh::new(Geometry::custom(mesh), material)
                         .with_name(name(kind, when, skin))
-                        .with_cast_shadow(kind != Kind::Fine && skin != Skin::Glass),
+                        .with_cast_shadow(kind != Kind::Fine && !slight),
                 );
                 if kind != Kind::Shell {
                     loose.push(node);

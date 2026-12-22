@@ -44,7 +44,7 @@ pub fn build(set: &mut Set) {
             let way = v(a.cos(), 0.0, a.sin());
             p.bent(
                 &[
-                    way * 0.32 + Vec3::Y * 0.21,
+                    way * 0.275 + Vec3::Y * 0.2,
                     way * 0.468 + Vec3::Y * 0.38,
                     way * 0.536 + Vec3::Y * 0.58,
                 ],
@@ -206,6 +206,16 @@ fn bath(set: &mut Set) {
     });
 }
 
+/// Where the standard lamp by the tea table is, in the space of those who sit there.
+fn tea_lamp() -> Vec3 {
+    v(0.0, 0.0, -0.95)
+}
+
+/// Where its light comes from.
+pub fn tea_light() -> Vec3 {
+    TEA + on_east_wall() * (tea_lamp() + v(0.0, 1.5, 0.12))
+}
+
 /// The tea table on the wall, laid.
 fn tea(set: &mut Set) {
     let world = Mat4::from_rotation_translation(on_east_wall(), TEA);
@@ -213,6 +223,7 @@ fn tea(set: &mut Set) {
     round_table(&mut place, 0.4, 0.72);
     chair(&mut place.moved(step(-0.86, 0.0, 0.0, FRAC_PI_2)));
     chair(&mut place.moved(step(0.86, 0.0, 0.0, -FRAC_PI_2)));
+    lamp(&mut place, tea_lamp(), 1.62);
     place.of(Skin::Enamel, |p| {
         cup(p, v(-0.2, 0.725, 0.13));
         cup(p, v(0.2, 0.725, 0.13));

@@ -37,7 +37,7 @@ const LAMP: Beam = Beam {
     from: Vec3::new(6.7, 13.0, 0.4),
     to: Vec3::new(-2.6, 4.4, -6.2),
     colour: 0xffffff,
-    power: 620.0,
+    power: 900.0,
     half: 0.72,
 };
 
@@ -54,7 +54,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         light.intensity = 0.0;
         light
     };
-    let rim = dark(Vec3::new(-6.6, 12.9, 5.6), Vec3::new(1.5, 4.5, -4.6), 0.75);
+    let rim = dark(Vec3::new(-6.6, 12.9, 5.6), super::plan::PERCH, 0.4);
     zone.scene.add_spot_light(rim);
     let lobby = dark(Vec3::new(6.0, 4.2, 6.2), Vec3::new(-3.6, 0.4, 0.8), 0.95);
     zone.scene.add_spot_light(lobby);
@@ -63,6 +63,11 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         lamp.intensity = 0.0;
         zone.scene.add_point_light(lamp);
     }
+
+    // And one over the tea.
+    let mut lamp = PointLight::new(fittings::tea_light(), 0xffe2b4, 1.0, 4.2);
+    lamp.intensity = 0.0;
+    zone.scene.add_point_light(lamp);
 
     let (half, middle) = SKYLIGHT;
     zone.baked.rects.push(
@@ -85,7 +90,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
-    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.012);
+    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.007);
 }
 
 /// Sets the lamps to the year `hotel` is in.
@@ -94,7 +99,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let beam = if film { &LAMP } else { &SUN };
     let lamps = [
         (KEY, beam.power),
-        (RIM, if film { 60.0 } else { 0.0 }),
+        (RIM, if film { 420.0 } else { 0.0 }),
         (LOBBY, if film { 34.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {
@@ -108,10 +113,10 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         key.color = LinearColour::of(beam.colour);
         (key.inner_angle, key.outer_angle) = (beam.half * 0.7, beam.half);
     }
-    for (light, cell) in scene.point_lights_mut().iter_mut().zip(Cell::ALL) {
-        let swing = hotel.swings[cell as usize].angle.length();
+    for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
+        let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
         light.intensity = if film {
-            5.5 * (1.0 - 0.25 * swing)
+            8.0 * (1.0 - 0.25 * swing)
         } else {
             0.0
         };
