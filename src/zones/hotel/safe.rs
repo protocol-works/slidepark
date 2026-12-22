@@ -6,8 +6,9 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use relic::prelude::*;
 
 use super::fall::smooth;
-use super::kit::{Kind, Set, Skin, Slab, When};
+use super::kit::{Kind, Set, Skin, When};
 use super::plan::{BACK, LIP, MOUTH, SAFE, SAFE_TOP, SOUTH};
+use super::slab::Slab;
 use super::state::Hotel;
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;

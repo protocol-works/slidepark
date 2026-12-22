@@ -6,7 +6,7 @@ use relic::prelude::*;
 use super::fittings;
 use super::plan::{BACK, CEILING, Cell, SOUTH, WIDE};
 use super::shell::SKYLIGHT;
-use super::state::{Hotel, Piano};
+use super::state::Hotel;
 use crate::interact::film::Year;
 use crate::look;
 use crate::zone::{BakeSpec, Zone};
@@ -102,16 +102,9 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
 pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let film = hotel.year == Year::Film;
     let beam = if film { &LAMP } else { &SUN };
-    // It is up once there is something to follow.
-    let follow = match (film, hotel.piano) {
-        (false, _) => 0.0,
-        (true, Piano::Hangs) => 170.0,
-        (true, Piano::Beat(t)) => 170.0 + 700.0 * t,
-        (true, _) => 760.0,
-    };
     let lamps = [
         (KEY, beam.power),
-        (RIM, follow),
+        (RIM, hotel.beam),
         (LOBBY, if film { 34.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {
@@ -126,7 +119,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         (key.inner_angle, key.outer_angle) = (beam.half * 0.7, beam.half);
     }
     if let Some(rim) = scene.spot_lights_mut().get_mut(RIM) {
-        rim.direction = (hotel.piano_at.position - rim.position).normalize_or(Vec3::NEG_Y);
+        rim.direction = (hotel.lit - rim.position).normalize_or(Vec3::NEG_Y);
     }
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());

@@ -7,11 +7,12 @@ use relic::prelude::*;
 
 pub use well::{balustrade, stairs, windows};
 
-use super::kit::{Kind, Set, Skin, Slab, When, quad, room, without};
+use super::kit::{Kind, Set, Skin, When, quad, room, without};
 use super::plan::{
     ARCH_BC, ARCH_FE, BACK, CEILING, Cell, DOOR_1, DOOR_2, DOOR_3, FLOORS, FRONT, HOLE_BACK,
     HOLE_CF, HOLE_DA, THICK, WALLS, WIDE,
 };
+use super::slab::Slab;
 
 /// Height of the panelling in a room.
 const DADO: f32 = 0.92;

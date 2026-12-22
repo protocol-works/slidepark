@@ -4,16 +4,45 @@ use relic::prelude::*;
 
 use super::super::cast;
 use super::super::fall::{End, Hit, JOIN, caught, hermite, smooth};
-use super::super::plan::{self, EDGE, HOLLOW, down_at};
+use super::super::plan::{self, EDGE, HOLLOW, PERCH, down_at};
 use super::{
-    BAR_NUTS, CRADLE_POT, CRADLE_TRAY, Hotel, JOINING, KEEP, NIMBLE, PALM_NUTS, SMALL, SPROUT,
-    STEP_PLANT, Small,
+    BAR_NUTS, CRADLE_POT, CRADLE_TRAY, Hotel, JOINING, KEEP, NIMBLE, PALM_NUTS, Piano, SMALL,
+    SPROUT, STEP_PLANT, Small,
 };
-use crate::interact::film::{Acts, Drive, Facts, Year};
+use crate::interact::film::{Acts, Drive, Facts, Leak, Year};
 use crate::interact::runtime::Place;
 use crate::interact::spec::Pose3;
 
+/// How far colour reaches round what falls, in metres.
+const HALO: f32 = 1.9;
+
 impl Hotel {
+    /// The man at the follow spot: he goes after what falls, and otherwise minds the piano.
+    pub(super) fn light(&mut self, dt: f32) {
+        let falls = (0..SMALL).find_map(|index| match self.small[index] {
+            Some(Small::Falls { .. }) => Some(self.was[index]),
+            Some(Small::Caught { end, t }) if t < 3.0 => Some(caught(end)),
+            _ => None,
+        });
+        let (to, power) = match (self.year, self.piano, falls) {
+            (Year::Today, ..) => (PERCH, 0.0),
+            (_, Piano::Hangs, Some(at)) => (at, 520.0),
+            (_, Piano::Hangs, None) => (PERCH, 170.0),
+            (_, Piano::Beat(t), _) => (self.piano_at.position, 170.0 + 700.0 * t),
+            _ => (self.piano_at.position, 760.0),
+        };
+        let k = 1.0 - (-9.0 * dt).exp();
+        self.lit = if falls.is_some() || matches!(self.piano, Piano::Hangs) {
+            self.lit.lerp(to, k)
+        } else {
+            to
+        };
+        self.beam += (power - self.beam) * k;
+        if self.year == Year::Today {
+            self.beam = 0.0;
+        }
+    }
+
     /// The pot: what lies in it sprouts once it has colour.
     pub(super) fn garden(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let film = facts.year == Year::Film;
@@ -110,6 +139,8 @@ impl Hotel {
                     let now = t + dt;
                     let pose = self.small_at(from, speed, now, end);
                     acts.drives.push((index, Drive::To(pose)));
+                    // It is small and the house is tall: colour goes with it for all to see.
+                    acts.leaks.push(Leak::new(pose.position, HALO));
                     let clock = |t: f32| JOIN + (t - JOINING) * NIMBLE;
                     let struck: Vec<(Hit, Vec3, Vec3)> = self
                         .path(end)
@@ -160,6 +191,8 @@ impl Hotel {
                         self.small[index] = None;
                     } else if film {
                         acts.drives.push((index, Drive::To(pose)));
+                        let fades = 1.0 - smooth((t - 3.0) / 2.0);
+                        acts.leaks.push(Leak::new(palm, HALO).with_strength(fades));
                     }
                 }
             }

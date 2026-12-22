@@ -24,6 +24,7 @@ mod rooms;
 mod safe;
 mod scenes;
 mod shell;
+mod slab;
 mod state;
 #[cfg(test)]
 mod tests;

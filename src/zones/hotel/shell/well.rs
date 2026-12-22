@@ -5,10 +5,11 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
-use super::super::kit::{Kind, Set, Skin, Slab, When, quad, step, without};
+use super::super::kit::{Kind, Set, Skin, When, quad, step, without};
 use super::super::plan::{
     BACK, CEILING, EDGE, FLOORS, FRONT, GALLERY, GAP, LIP, RAIL, SOUTH, WIDE,
 };
+use super::super::slab::Slab;
 use super::{SKIM, SKYLIGHT};
 use crate::zone::Collider;
 

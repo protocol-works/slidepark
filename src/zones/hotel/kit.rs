@@ -4,11 +4,9 @@
 use std::collections::BTreeMap;
 
 use relic::core::Vertex;
-use relic::core::torus_mesh;
 use relic::prelude::*;
 
 use super::plan::Cell;
-use crate::assets::uv;
 use crate::assets::{TexKind, register};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::things::Stuff;
@@ -194,36 +192,6 @@ impl Skins {
             let grey = plain(0x808080, 0.8, 0.0);
             (grey, grey)
         })
-    }
-}
-
-/// Boxes with an edge that catches the light, for things there are hundreds of.
-pub trait Slab {
-    /// As [`Parts::block`], with as few corners as its edge can do with.
-    fn slab(&mut self, size: Vec3, radius: f32, at: Vec3, rotation: Quat) -> &mut Self;
-    /// As [`Parts::egg`], for studs and knobs.
-    fn bead(&mut self, half: Vec3, at: Vec3, rotation: Quat) -> &mut Self;
-    /// As [`Parts::ring`], for one no bigger than a coin.
-    fn link(&mut self, at: Vec3, radius: f32, tube: f32) -> &mut Self;
-}
-
-impl Slab for Parts {
-    fn slab(&mut self, size: Vec3, radius: f32, at: Vec3, rotation: Quat) -> &mut Self {
-        let segments = if radius < 0.026 { 1 } else { 2 };
-        let mesh = uv::rounded_box_m(size, radius, segments);
-        self.add(&mesh, Mat4::from_rotation_translation(rotation, at))
-    }
-
-    fn bead(&mut self, half: Vec3, at: Vec3, rotation: Quat) -> &mut Self {
-        let mesh = uv::rounded_box_m(Vec3::splat(2.0), 1.0, 2);
-        self.add(
-            &mesh,
-            Mat4::from_scale_rotation_translation(half, rotation, at),
-        )
-    }
-
-    fn link(&mut self, at: Vec3, radius: f32, tube: f32) -> &mut Self {
-        self.add(&torus_mesh(radius, tube, 4, 9), Mat4::from_translation(at))
     }
 }
 

@@ -58,7 +58,7 @@ pub const START: [bool; 3] = [true, true, false];
 const SPROUT: f32 = 0.9;
 const KEEP: f32 = 7.0;
 /// How much faster than a piano small things go, and how long they take to join its way.
-const NIMBLE: f32 = 1.15;
+const NIMBLE: f32 = 0.95;
 const JOINING: f32 = 0.95;
 /// The beat for which a piano that weighs half a ton again hangs where it is.
 const BEAT: f32 = 0.85;
@@ -163,6 +163,9 @@ pub struct Hotel {
     pub scenes: Scenes,
     /// Dust and keys.
     pub burst: Burst,
+    /// What the man at the follow spot points it at, and how bright it is.
+    pub lit: Vec3,
+    pub beam: f32,
 }
 
 impl Default for Hotel {
@@ -181,6 +184,8 @@ impl Default for Hotel {
             tipped: 0.0,
             piano: Piano::Hangs,
             piano_at: Pose3::new(PERCH, Quat::IDENTITY),
+            lit: PERCH,
+            beam: 0.0,
             sinks: 0.0,
             drains: 0.0,
             sprung: false,
@@ -280,6 +285,7 @@ impl Machine for Hotel {
         if facts.year == Year::Film || !matches!(self.piano, Piano::Hangs) {
             self.play(dt, facts, acts);
         }
+        self.light(dt);
         // The doors wait for whatever is on its way.
         if !self.busy() {
             for (index, door) in self.doors.iter_mut().enumerate() {

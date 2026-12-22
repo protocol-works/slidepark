@@ -8,9 +8,10 @@ use std::f32::consts::PI;
 use relic::prelude::*;
 
 use super::furniture::{bottle, ivy, lamp, litter, picture, sconce};
-use super::kit::{Kind, Set, Skin, Slab, When, hash, room, step};
+use super::kit::{Kind, Set, Skin, When, hash, room, step};
 use super::plan::{BACK, BELL, Cell, FLOORS, FRONT, GALLERY, HOLE_BACK, SOUTH};
 use super::shell::hole;
+use super::slab::Slab;
 use crate::interact::kit::Parts;
 
 const FLAT: Quat = Quat::IDENTITY;

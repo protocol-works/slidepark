@@ -4,7 +4,8 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::kit::{Place, Skin, Slab, hash};
+use super::kit::{Place, Skin, hash};
+use super::slab::Slab;
 use crate::interact::kit::Parts;
 
 const FLAT: Quat = Quat::IDENTITY;

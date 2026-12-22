@@ -5,8 +5,8 @@ use std::f32::consts::PI;
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::kit::Slab;
 use super::plan::PERCH;
+use super::slab::Slab;
 use super::state::{Hotel, Piano, lone_key};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3};

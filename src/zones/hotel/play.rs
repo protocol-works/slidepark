@@ -208,7 +208,7 @@ fn solve() -> Vec<Step> {
             every: 0.5,
         },
         Step::Throw,
-        Step::Wait(7.5),
+        Step::Wait(9.0),
         Step::Shot("nut-caught"),
         // 2 shut, 3 open.
         Step::WalkTo(at_rail(0.7)),
@@ -236,7 +236,7 @@ fn solve() -> Vec<Step> {
         Step::Interact,
         Step::Wait(1.4),
         Step::LookAt(Vec3::new(0.0, 5.8, FRONT)),
-        Step::Wait(7.6),
+        Step::Wait(9.4),
         Step::Shot("nut-on-safe"),
         // And one for the piano.
         Step::WalkTo(at_rail(3.4)),
@@ -261,14 +261,17 @@ fn solve() -> Vec<Step> {
             every: 0.5,
         },
         Step::Interact,
-        Step::Wait(0.7),
+        // It has done its part, and is in the way.
+        Step::LookAt(PERCH - Vec3::Y * 2.0),
+        Step::Drop,
+        Step::LookAt(PERCH),
+        Step::Wait(0.55),
     ]);
     steps.extend(follow());
     steps.extend([
         Step::Wait(1.2),
         Step::Shot("landed"),
         Step::Wait(1.0),
-        Step::Drop,
         Step::WalkTo(at_rail(-1.0)),
         Step::WalkTo(at_rail(3.3)),
         Step::Goggles,

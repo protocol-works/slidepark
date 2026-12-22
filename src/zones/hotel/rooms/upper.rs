@@ -8,8 +8,9 @@ use super::super::furniture::{
     armchair, books, chair, chest, clock, curtains, lamp, parlour_palm, picture, sconce, table,
     window,
 };
-use super::super::kit::{Kind, Set, Skin, Slab, When, room, step};
+use super::super::kit::{Kind, Set, Skin, When, room, step};
 use super::super::plan::{Cell, GALLERY, SOUTH, WIDE};
+use super::super::slab::Slab;
 use super::{FLAT, WALL, v};
 
 /// Upside down over the bar: a study, with somebody reading under a lamp that stands up from the

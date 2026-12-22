@@ -11,10 +11,11 @@ use super::cast::{TEA, on_east_wall};
 use super::furniture::teapot;
 pub use still::{bath_light, build, tea_light};
 
-use super::kit::{Skin, Skins, Slab};
+use super::kit::{Skin, Skins};
 use super::plan::{BELL, CORD, CROWN, Cell, EDGE, GALLERY, HOLLOW, HOOK, PERCH, RAIL, TRAY};
 use super::rooms::NUTS;
 use super::scenes::{HATS, ROUND};
+use super::slab::Slab;
 use super::state::Hotel;
 use crate::interact::kit::Parts;
 use crate::interact::spec::{Item, Nature, Pose3, Toy};

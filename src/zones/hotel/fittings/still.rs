@@ -7,8 +7,9 @@ use relic::prelude::*;
 
 use super::super::cast::{TEA, on_east_wall};
 use super::super::furniture::{chair, cup, lamp, parlour_palm, round_table, table};
-use super::super::kit::{Kind, Set, Skin, Slab, When, step};
+use super::super::kit::{Kind, Set, Skin, When, step};
 use super::super::plan::{BATH, CROWN, FLOORS, GALLERY, HOLLOW, HOOK, TRAY, WIDE};
+use super::super::slab::Slab;
 use super::{FLAT, v};
 use crate::zone::Collider;
 
@@ -202,11 +203,12 @@ fn bath(set: &mut Set) {
     });
     // The water lies in it as it would in any bath.
     tub.only(When::Film).of(Skin::Glass, |p| {
-        p.sheet(20, 10, |u, w| {
-            let (x, z) = ((u - 0.5) * 1.52, (0.5 - w) * 0.66);
-            let round = 1.0 - ((x / 0.8).powi(6) + (z / 0.36).powi(6)).min(1.0);
+        p.sheet(6, 40, |u, w| {
+            let (s, c) = (w * TAU).sin_cos();
+            let x = c.signum() * c.abs().powf(0.75) * 0.79 * u;
+            let z = s.signum() * s.abs().powf(0.85) * 0.35 * u;
             let y = 0.5 + 0.006 * ((x * 9.0).sin() + (z * 13.0 + 1.0).sin());
-            (v(x, if round > 0.0 { y } else { 0.45 }, z), [x, z])
+            (v(x, y, z), [x, z])
         });
     });
 }
@@ -238,7 +240,7 @@ fn tea(set: &mut Set) {
         cup(p, v(-0.2, 0.725, 0.13));
         cup(p, v(0.2, 0.725, 0.13));
         // Cakes, on two floors.
-        for (y, r) in [(0.75_f32, 0.13_f32), (0.88, 0.09)] {
+        for (y, r) in [(0.75_f32, 0.15_f32), (0.88, 0.075)] {
             p.turned(
                 &[
                     (0.001, y),
@@ -257,15 +259,15 @@ fn tea(set: &mut Set) {
             .ring(v(0.0, 1.01, -0.16), Vec3::Z, 0.02, 0.005);
     });
     place.of(Skin::Leather, |p| {
-        for k in 0..7_u8 {
-            let a = f32::from(k) / 7.0 * TAU;
-            let (r, y) = if k < 5 {
-                (0.085, 0.785)
+        for k in 0..13_u8 {
+            // Nine below and four above.
+            let (a, r, y) = if k < 9 {
+                (f32::from(k) / 9.0 * TAU, 0.118, 0.785)
             } else {
-                (0.045, 0.915)
+                (f32::from(k) / 4.0 * TAU + 0.5, 0.045, 0.915)
             };
             p.bead(
-                v(0.028, 0.022, 0.028),
+                v(0.024, 0.022, 0.024),
                 v(a.cos() * r, y, -0.16 + a.sin() * r),
                 FLAT,
             );
