@@ -10,10 +10,47 @@
 use relic::prelude::Texture2D;
 
 use super::TexKind;
+use crate::quality::QualityPreset;
 
 /// Most texels a texture keeps on a phone or tablet: 512 x 512, or as many in another shape (a
 /// 4:1 sky panorama keeps 1024 x 256). The park's textures then come to about 300 MB.
 pub const MOBILE_TEXELS: u32 = 512 * 512;
+
+/// Most texels a texture keeps where the browser starts on the Low preset: 1024 x 1024, or as many
+/// in another shape.
+pub const LOW_TEXELS: u32 = 1024 * 1024;
+
+/// How large the browser decodes the park's textures. It is settled before the first one is: the
+/// GPU then holds the only copy, which nothing can make smaller or larger again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureSize {
+    /// As they are in the files.
+    Full,
+    /// For a small graphics card: colour, relief and roughness maps up to [`LOW_TEXELS`].
+    Low,
+    /// For a phone or tablet: colour up to [`MOBILE_TEXELS`], the rest a quarter ([`share`]).
+    Phone,
+}
+
+impl TextureSize {
+    /// The size for a device that is `mobile` or not and starts on `preset`.
+    pub fn of(mobile: bool, preset: QualityPreset) -> Self {
+        match preset {
+            _ if mobile => Self::Phone,
+            QualityPreset::Low => Self::Low,
+            QualityPreset::Balanced | QualityPreset::High => Self::Full,
+        }
+    }
+
+    /// Most texels a texture of `kind` keeps, `None` for all of them.
+    pub fn max_texels(self, kind: TexKind) -> Option<u32> {
+        match self {
+            Self::Full => None,
+            Self::Low => Some(LOW_TEXELS),
+            Self::Phone => Some(share(MOBILE_TEXELS, kind)),
+        }
+    }
+}
 
 /// What a texture of `kind` may keep of `max_texels`: colour all of it, the relief and roughness
 /// maps a quarter. They are half of the park's textures, and on a small screen nobody sees the
@@ -103,6 +140,21 @@ mod tests {
         let texture = || Texture2D::from_linear_rgba8(1024, 1024, vec![90; 1024 * 1024 * 4]);
         let side = |kind| to_budget(texture(), share(MOBILE_TEXELS, kind)).0.width();
         assert_eq!((side(TexKind::Color), side(TexKind::Data)), (512, 256));
+    }
+
+    #[test]
+    fn a_computer_that_starts_on_low_gets_smaller_textures_and_a_phone_the_smallest() {
+        use QualityPreset::{Balanced, High, Low};
+        let limits = |mobile, preset| {
+            let size = TextureSize::of(mobile, preset);
+            [TexKind::Color, TexKind::Data].map(|kind| size.max_texels(kind))
+        };
+        assert_eq!(limits(false, High), [None; 2]);
+        assert_eq!(limits(false, Balanced), [None; 2]);
+        assert_eq!(limits(false, Low), [Some(1024 * 1024); 2]);
+        for preset in QualityPreset::ALL {
+            assert_eq!(limits(true, preset), [Some(512 * 512), Some(256 * 256)]);
+        }
     }
 
     #[test]

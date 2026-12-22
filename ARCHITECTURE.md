@@ -347,11 +347,16 @@ build and adds the page and the assets. What differs in the browser:
 - **One scene's pixels at a time.** A page has 4 GiB for everything, and the park's textures
   decode to 3 GB. Each scene's textures go to the GPU as soon as the scene is built
   (`app/boot/upload.rs`), the renderer keeps its copies for good (`Renderer::keep_textures`), and
-  the scene and the asset cache let go of the pixels before the next scene is built. So code that
+  the scene and the asset cache let go of the pixels before the next scene is built. Until the
+  browser has handed out a GPU it builds no more than three scenes. So code that
   *reads* a texture's pixels asks for `Assets::pixels`, which decodes the file again if need be,
   and a file read again after its scene is built stands in `KEPT` (`app/boot.rs`). Nothing can
   upload a kept texture again: if the browser takes the GPU device away, a screen says so and asks
-  to reload the page. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
+  to reload the page. Nor can it be made smaller, so the size is settled when the page starts
+  (`assets/shrink.rs`): a page that starts on Low, by `?quality=low` or because the device calls
+  for it, decodes every texture halved until it has no more than 1024 x 1024 texels. A change to
+  or from Low later, by the player or the governor, leaves the textures as they are; the page has
+  to be loaded again for that. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
   scene and the park to a budget.
 - **The loading screen** (`app/boot`) is Rune, in the HUD's style: bytes loaded of the total,
   one pip per scene, and what it is fetching or building. It lifts into the title.

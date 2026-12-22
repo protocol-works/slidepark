@@ -283,7 +283,10 @@ fn main() -> BuildResult<()> {
                 mute: args.mute,
                 quality: args.render,
                 taa: args.taa,
-                max_texels,
+                textures: assets::shrink::TextureSize::of(
+                    args.mobile,
+                    quality::starting_preset(args.render, &quality::host_hints()),
+                ),
                 home_hint: false,
                 zone: args.zone.unwrap_or(0),
             };
