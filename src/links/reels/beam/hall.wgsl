@@ -66,7 +66,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let lit = exp(-max(s - glass, 0.0) / 3.6) * (1.0 + 0.5 * smoothstep(0.0, 6.0, after));
     let ahead = exp(-max(model.custom[4].y - s, 0.0) / 2.8);
     let rim = pow(1.0 - abs(dot(n, way)), 2.0);
-    var tube = mix(vec3<f32>(0.030, 0.027, 0.024), vec3<f32>(0.72, 0.47, 0.19) * turned_, ring);
+    // Between the steps it is blacked, but worn, and shows the light in long streaks.
+    let round_ = atan2(at.z, -at.y);
+    let streak = pow(0.5 + 0.5 * cos(round_ * 3.0 + 0.6), 6.0) + 0.5 * pow(0.5 + 0.5 * cos(round_ * 7.0 + 2.0), 10.0);
+    let worn = vec3<f32>(0.075, 0.060, 0.048) + vec3<f32>(0.34, 0.24, 0.13) * streak * (0.7 + 0.3 * noise2(vec2<f32>(s * 30.0, round_ * 3.0)));
+    var tube = mix(worn, vec3<f32>(0.72, 0.47, 0.19) * turned_ * (0.75 + 0.6 * streak), ring);
     tube *= vec3<f32>(1.0, 0.86, 0.62) * lit * (0.55 + 0.9 * rim) + vec3<f32>(0.12, 0.48, 0.42) * ahead * (0.3 + rim) + 0.012;
     // After the jam it has soot on it.
     let soot = smoothstep(0.35, 0.75, fbm2(vec2<f32>(s * 0.8, atan2(at.z, -at.y) * 1.4) + 5.0)) * smoothstep(0.0, 4.0, after);
