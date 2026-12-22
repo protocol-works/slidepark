@@ -10,6 +10,7 @@ use super::ground;
 use super::loft::Shell;
 use super::loose::{self, Pair};
 use super::movers;
+use super::myself::{self, Myself};
 use super::paints::Paints;
 use super::projector::{self, Picture};
 use super::scale::{KNEE, LOFT_X, RIDGE, TABLE_MAX, TIMES, grown};
@@ -54,7 +55,7 @@ pub struct Cast {
     pairs: Vec<Pair>,
     guests: Vec<Figure>,
     /// The player, tiny and giant.
-    selves: [NodeId; 2],
+    selves: [Myself; 2],
     lamps: [NodeId; 2],
     bulbs: Vec<NodeId>,
     marble: NodeId,
@@ -157,20 +158,9 @@ impl Cast {
         fittings::hook(scene, paints);
         fittings::rack(scene, paints);
 
-        let body = fittings::somebody().map(|parts| Geometry::custom(parts.mesh()));
-        let coats = [
-            stuff.paint(0xe8b81e).with_double_sided(true),
-            stuff.paint(0x2f4a3a),
-            stuff.matt(0xd9a883),
-        ];
-        let selves = [1.0 / TIMES, TIMES].map(|size| {
-            let root = scene.add_group("self-size", grown(size));
+        let selves = myself::both(scene, paints).map(|(root, me)| {
             film.push(root);
-            let group = scene.add_group_to(root, "self", Transform::IDENTITY);
-            for (mesh, paint) in body.iter().zip(coats) {
-                put(scene, group, mesh, paint, "self");
-            }
-            group
+            me
         });
         let finger = scene.add_group("finger", Transform::IDENTITY.with_uniform_scale(TIMES));
         for (parts, paint) in hand::hand().into_iter().zip([
@@ -211,6 +201,8 @@ impl Cast {
         let grass = Geometry::custom(turnings::growth());
         let green = paints.paint.with_double_sided(true);
         put(scene, swell, &grass, green, "swell-grass");
+        let turf = Geometry::custom(turnings::turf());
+        put(scene, swell, &turf, paints.ground[0], "swell-turf");
         let planks = Geometry::custom(turnings::boards());
         let wood = paints.boards.with_double_sided(true);
         put(scene, swell, &planks, wood, "swell-boards");
@@ -294,7 +286,7 @@ impl Cast {
         }
         if let Some(node) = scene.transform_mut(self.curtain) {
             let sway = 0.0035 * (stage.time * 0.31).sin();
-            let rail = Vec3::new(-2.42, 2.36, -2.5);
+            let rail = Vec3::new(-2.82, 2.36, -2.5);
             node.rotation = Quat::from_rotation_z(sway) * Quat::from_rotation_x(sway * 0.6);
             node.position = rail - node.rotation * rail;
         }
@@ -305,10 +297,7 @@ impl Cast {
             figure.pose(scene, &manner.posture());
         }
         for me in self.selves {
-            if let (Some(node), Some((feet, yaw))) = (scene.transform_mut(me), stage.player) {
-                node.position = feet;
-                node.rotation = Quat::from_rotation_y(yaw);
-            }
+            me.draw(scene, stage);
         }
         for lamp in self.lamps {
             if let Some(node) = scene.transform_mut(lamp) {

@@ -28,8 +28,8 @@ fn finger(cotton: &mut Parts, seam: &mut Parts, joints: &[(Vec3, f32)]) {
     for k in 1..last {
         let (at, r) = joints[k];
         let way = (joints[k + 1].0 - joints[k - 1].0).normalize_or(Vec3::Y);
-        for off in [-0.0032, 0.0, 0.0030] {
-            seam.ring(at + way * off, way, r * 1.010, 0.00050);
+        for off in [-0.0036, 0.0, 0.0034] {
+            seam.ring(at + way * off, way, r * 1.012, 0.00095);
         }
     }
     // The seam down its side, where front and back are sewn together.
@@ -43,7 +43,7 @@ fn finger(cotton: &mut Parts, seam: &mut Parts, joints: &[(Vec3, f32)]) {
                 a.lerp(b, 0.5) + side * (full + 0.0002),
                 b + side * rb,
             ],
-            0.0009,
+            0.0016,
             6,
         );
     }
@@ -55,19 +55,20 @@ fn finger(cotton: &mut Parts, seam: &mut Parts, joints: &[(Vec3, f32)]) {
 pub fn hand() -> [Parts; 4] {
     let mut cotton = Parts::new();
     let mut seam = Parts::new();
-    // The one that taps, and the next, bent, behind it.
+    // The one that taps: it stands upright on the glass, arches at both joints, and goes back to the
+    // hand from there. The next is curled up beside it.
     let points = [
-        (Vec3::new(0.0, 0.0074, 0.0), 0.0074),
-        (Vec3::new(0.0, 0.024, -0.0012), 0.0090),
-        (Vec3::new(0.0, 0.050, 0.0030), 0.0096),
-        (Vec3::new(0.001, 0.096, 0.0030), 0.0112),
+        (Vec3::new(0.0, 0.0056, -0.0050), 0.0074),
+        (Vec3::new(0.0, 0.0215, -0.0215), 0.0089),
+        (Vec3::new(0.0005, 0.0500, -0.0285), 0.0098),
+        (Vec3::new(0.001, 0.0960, 0.0010), 0.0112),
     ];
     finger(&mut cotton, &mut seam, &points);
     let second = [
-        (Vec3::new(0.0192, 0.0165, 0.0095), 0.0074),
-        (Vec3::new(0.0197, 0.030, 0.0015), 0.0090),
-        (Vec3::new(0.0205, 0.056, -0.002), 0.0098),
-        (Vec3::new(0.0215, 0.099, 0.0025), 0.0113),
+        (Vec3::new(0.0190, 0.0600, 0.0290), 0.0078),
+        (Vec3::new(0.0195, 0.0450, 0.0130), 0.0090),
+        (Vec3::new(0.0205, 0.0570, -0.0120), 0.0100),
+        (Vec3::new(0.0215, 0.0990, 0.0025), 0.0113),
     ];
     finger(&mut cotton, &mut seam, &second);
     for (x, low, r) in [(0.0405, 0.070, 0.0094), (0.0585, 0.080, 0.0084)] {
@@ -80,9 +81,9 @@ pub fn hand() -> [Parts; 4] {
         finger(&mut cotton, &mut seam, &folded);
     }
     let thumb = [
-        (Vec3::new(0.012, 0.078, 0.034), 0.0098),
-        (Vec3::new(-0.006, 0.090, 0.028), 0.0106),
-        (Vec3::new(-0.016, 0.120, 0.015), 0.0125),
+        (Vec3::new(-0.0150, 0.0480, 0.0120), 0.0092),
+        (Vec3::new(-0.0230, 0.0700, 0.0100), 0.0106),
+        (Vec3::new(-0.0190, 0.1140, 0.0080), 0.0128),
     ];
     finger(&mut cotton, &mut seam, &thumb);
     // The palm, and the glove's own cuff with its roll.
@@ -118,7 +119,7 @@ pub fn hand() -> [Parts; 4] {
                 Vec3::new(x * 0.9 + 0.002, 0.130, -0.0116),
                 Vec3::new(x * 0.8 + 0.005, 0.150, -0.0112),
             ],
-            0.0011,
+            0.0018,
             8,
         );
     }

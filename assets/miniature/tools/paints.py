@@ -11,7 +11,7 @@ SWATCHES = [
     (0x56616B, 0.16, 0.62), (0x3E403E, 0.14, 0.42), (0x0D0F13, 0.05, 0.25), (0x1C948F, 0.13, 0.34),
     (0xD9674F, 0.13, 0.34), (0xDFAE34, 0.13, 0.34), (0x9C2A26, 0.18, 0.85), (0xE9E4D6, 0.09, 0.55),
     (0xD63A26, 0.12, 0.60), (0xEFAE22, 0.12, 0.60), (0xF2EDE0, 0.08, 0.60), (0x4F8238, 0.18, 0.70),
-    (0x5F4830, 0.24, 0.90), (0xD6A27C, 0.06, 0.60), (0x27506E, 0.12, 0.50), (0xB98B45, 0.14, 0.32),
+    (0x5F4830, 0.24, 0.90), (0xD6A27C, 0.06, 0.60), (0x27506E, 0.12, 0.50), (0xF0B614, 0.05, 0.30),
 ]
 rng = np.random.default_rng(1936)
 
@@ -39,7 +39,9 @@ for k, (hexed, patchy, r) in enumerate(SWATCHES):
     high[y:y + CELL, x:x + CELL] = np.clip(0.55 + 0.018 * brush + 0.012 * grain - 0.12 * chips, 0, 1)
 
 def save(x, name, **options):
-    Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).save(os.path.join(HERE, name), **options)
+    # On the table nobody comes near enough for more than this.
+    im = Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS)
+    im.save(os.path.join(HERE, name), **options)
 
 save(albedo, "paints_albedo.jpg", quality=92)
 save(rough, "paints_roughness.jpg", quality=88)

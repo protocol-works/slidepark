@@ -10,7 +10,7 @@ use super::crew;
 use super::ground::{self, CINEMA, CINEMA_HALF, DEPOT, DEPOT_HALF, DOME, GLASS, GLASS_HALF};
 use super::park::{Kind, Pile, Track, slides};
 use super::scale::{TABLE_MAX, TABLE_MIN, TIMES};
-use super::small::{Small, Swatch, paint};
+use super::small::{Small, Swatch, paint, woven};
 use super::state::FLOOR;
 use crate::interact::kit::Parts;
 use crate::zones::cinema::hash;
@@ -306,18 +306,44 @@ fn grows(at: Vec2, track: &Track) -> bool {
 /// A flower, one unit high, with its face up and petals of the colour `swatch`; in the model it is
 /// too small for more than its outline, outside it is `fine`.
 pub fn flower(swatch: Swatch, fine: bool) -> MeshData {
-    let (across, along, round) = if fine { (2, 2, 6) } else { (1, 1, 3) };
+    let round = if fine { 6 } else { 3 };
     let mut petals = Small::new();
     for k in 0..6 {
         let turn = Quat::from_rotation_y(k as f32 / 6.0 * TAU);
         // A petal is a bent leaf: broad in the middle, its tip curling down.
-        petals.sheet(across, along, |u, v| {
-            let bent = 0.05 + 0.30 * (v * PI * 0.86).sin();
-            let wide = if fine { bent } else { 0.10 + 0.16 * v };
-            let lift = 0.16 * (v * 2.4).sin() + 0.10 * (u - 0.5).abs();
-            let at = Vec3::new((0.5 - u) * wide, 0.92 + lift, 0.04 + 0.46 * v);
-            (turn * at, [u * 0.1, v * 0.12])
-        });
+        if !fine {
+            petals.sheet(1, 1, |u, v| {
+                let wide = 0.10 + 0.16 * v;
+                let lift = 0.16 * (v * 2.4).sin() + 0.10 * (u - 0.5).abs();
+                let at = Vec3::new((0.5 - u) * wide, 0.92 + lift, 0.04 + 0.46 * v);
+                (turn * at, [u * 0.1, v * 0.12])
+            });
+            continue;
+        }
+        // Outside it is two sheets of crepe paper with a wire between them: a cushion, creased
+        // along its middle, its edge not quite even.
+        let own = hash(k, 71) - 0.5;
+        petals.add(
+            &woven(4, 2, |i, j| {
+                let v: f32 = [0.0, 0.52, 1.0][usize::from(j)];
+                let wide = [0.08, 0.38, 0.07][usize::from(j)] * (1.0 + 0.22 * own);
+                let (x, y): (f32, f32) = [
+                    (-0.5, 0.0),
+                    (0.0, -0.028),
+                    (0.5, 0.0),
+                    (0.0, 0.030),
+                    (-0.5, 0.0),
+                ][usize::from(i)];
+                let lift = 0.17 * (v * 2.5).sin() + 0.10 * x.abs() + 0.05 * own * v;
+                let at = Vec3::new(
+                    x * wide,
+                    0.92 + lift + y * (v * PI).sin().max(0.15),
+                    0.04 + 0.47 * v,
+                );
+                (turn * at, [0.03 + f32::from(i) * 0.022, v * 0.10])
+            }),
+            Mat4::IDENTITY,
+        );
     }
     let mut heart = Small::new();
     heart.cone(Vec3::Y * 0.90, Vec3::Y * 1.02, 0.11, 0.05, round);

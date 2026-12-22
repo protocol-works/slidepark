@@ -18,7 +18,7 @@ const CREST: (f32, f32) = (-1.10, -0.35);
 const DIES: f32 = 0.72;
 const START: f32 = 2.6;
 /// How far below the boards it runs out, so that it ends in a clean line.
-const SUNK: f32 = 0.014;
+const SUNK: f32 = 0.034;
 /// The boards in it, how thick they are, and how far apart the uppermost lie.
 const BOARDS: usize = 7;
 const THICK: f32 = 0.024;
@@ -61,13 +61,15 @@ fn plank(joints: &[f32; BOARDS + 1], k: usize, z: f32) -> (Vec3, Vec3, Vec3, f32
     let wide = low.distance(high);
     let way = (high - low).normalize_or(Vec3::NEG_X);
     // Each has its own mind about where it lies.
-    let own = (hash(k as u32, 21) - 0.5) * crest(z);
+    let free = f32::from(u8::from(k > 0));
+    // The lowest is still one of the floor, and lies flush with it.
+    let own = (hash(k as u32, 21) - 0.5) * crest(z) * free;
     let way = (Quat::from_rotation_z(own * 0.09) * way).normalize_or(way);
     let face = way.cross(Vec3::Z).normalize_or(Vec3::Y);
     let face = if face.y < 0.0 { -face } else { face };
     let up = k as f32 / (BOARDS - 1) as f32;
     let gap = 0.004 + GAPE * up * crest(z);
-    let lift = (0.006 + 0.012 * hash(k as u32, 23)) * crest(z);
+    let lift = (0.006 + 0.012 * hash(k as u32, 23)) * crest(z) * free;
     (
         (low + high) * 0.5 + face * lift,
         way,
@@ -141,7 +143,7 @@ pub fn growth() -> MeshData {
     let mut blades = MeshData::new(Vec::new(), Vec::new());
     for k in 1..=BOARDS {
         let up = k as f32 / BOARDS as f32;
-        let count = (12.0 + 300.0 * up * up) as u32;
+        let count = (12.0 + 300.0 * up * up) as u32 * if k + 1 >= BOARDS { 2 } else { 1 };
         for n in 0..count {
             let seed = k as u32 * 1000 + n;
             let z = from + (to - from) * (n as f32 + hash(seed, 1)) / count as f32;
@@ -180,6 +182,42 @@ pub fn growth() -> MeshData {
     all.mesh()
 }
 
+/// The ground of the model, that runs on over the first two boards with a ragged end: its picture
+/// goes back the way it came, so that the grass and the path go over the edge.
+pub fn turf() -> MeshData {
+    let joints = joints();
+    let (from, to) = (CREST.0 - DIES * 0.8, CREST.1 + DIES * 0.8);
+    let mut all = Parts::new();
+    let mut before = 0.0;
+    for k in [BOARDS - 1, BOARDS - 2] {
+        let wide = plank(&joints, k, (from + to) * 0.5).3 * 2.0;
+        let turf = woven(8, 96, |i, j| {
+            let z = to - (to - from) * f32::from(j) / 96.0;
+            let (at, way, face, half) = plank(&joints, k, z);
+            let ragged = 0.5 + 0.28 * (z * 11.0 + k as f32).sin() + 0.22 * (z * 29.0).sin();
+            // The path goes a little further than the grass.
+            let path = (-((z + 0.66) / 0.07).powi(2)).exp();
+            let reach = if k == BOARDS - 1 {
+                0.86 + 0.14 * ragged
+            } else {
+                0.62 * ragged + 0.45 * path
+            };
+            let u = f32::from(i) / 8.0 * reach.min(1.0) * crest(z);
+            // It is as thick as a rug, and thin at its edges.
+            let hump = 0.011 * (1.0 - (2.0 * f32::from(i) / 8.0 - 1.0).powi(4)) * crest(z);
+            let far = before + u * wide;
+            let size = TABLE_MAX - TABLE_MIN;
+            (
+                at + way * (half * (1.0 - 2.0 * u)) + face * (hump - 0.001),
+                [1.0 - far / size.x, (z - TABLE_MIN.y) / size.y],
+            )
+        });
+        all.add(&turf, Mat4::IDENTITY);
+        before += wide;
+    }
+    all.mesh()
+}
+
 /// Trees that stand on it where it is still a hill.
 pub fn trees() -> Vec<Mat4> {
     [
@@ -199,16 +237,16 @@ pub fn trees() -> Vec<Mat4> {
     .collect()
 }
 
-/// The way of the curtain: over the rail, down, out by the lowest pane, and up into the sky; each
-/// with how wide it is there.
+/// The way of the curtain: over the rail, where it is drawn aside, down, out by the lowest pane, and
+/// up into the sky to the left of all there is to see; each with how wide it is there.
 const WAY: [(Vec3, f32); 7] = [
-    (Vec3::new(-2.42, 2.36, -2.50), 0.98),
-    (Vec3::new(-2.41, 1.98, -2.49), 0.96),
-    (Vec3::new(-2.40, 1.56, -2.53), 0.88),
-    (Vec3::new(-2.40, 1.41, -2.92), 0.86),
-    (Vec3::new(-2.75, 2.10, -4.60), 1.7),
-    (Vec3::new(-4.60, 5.60, -10.0), 4.6),
-    (Vec3::new(-8.20, 12.5, -20.0), 11.0),
+    (Vec3::new(-2.82, 2.36, -2.50), 0.50),
+    (Vec3::new(-2.82, 1.98, -2.49), 0.48),
+    (Vec3::new(-2.79, 1.56, -2.53), 0.46),
+    (Vec3::new(-2.74, 1.40, -2.92), 0.46),
+    (Vec3::new(-3.32, 2.60, -3.30), 0.75),
+    (Vec3::new(-3.90, 5.30, -6.10), 2.30),
+    (Vec3::new(-6.00, 11.0, -14.0), 6.50),
 ];
 /// Where along it the cloth is paint, and may come apart.
 const FAR: f32 = 0.60;
@@ -218,7 +256,7 @@ const OVER: f32 = 0.48;
 /// The clouds it comes apart into, on their way to the painted ones: where, how big, and which of
 /// the two pictures.
 const CLOUDS: [(Vec3, Vec2, u8); 6] = [
-    (Vec3::new(-9.6, 15.0, -24.0), Vec2::new(12.0, 8.0), 0),
+    (Vec3::new(-7.8, 14.0, -19.0), Vec2::new(11.0, 7.5), 0),
     (Vec3::new(-15.5, 17.5, -31.0), Vec2::new(17.0, 9.5), 1),
     (Vec3::new(-8.0, 22.0, -38.0), Vec2::new(24.0, 12.0), 1),
     (Vec3::new(-23.0, 27.0, -50.0), Vec2::new(32.0, 18.0), 0),
@@ -318,7 +356,7 @@ pub fn rail() -> Small {
         rail.rod(Vec3::new(x, y, z), Vec3::new(x, y, z - 0.2), 0.008, 6);
     }
     for k in 0..12 {
-        let x = -2.88 + k as f32 / 11.0 * 0.94;
+        let x = -3.05 + k as f32 / 11.0 * 0.46;
         rail.ring(Vec3::new(x, y - 0.006, z), Vec3::X, 0.02, 0.0025);
     }
     rail
@@ -331,7 +369,7 @@ mod tests {
     #[test]
     fn the_swell_starts_on_the_floor_and_ends_on_the_table() {
         for z in [CREST.0, -0.7, CREST.1] {
-            assert!(swell(0.0, z).y.abs() < 0.02);
+            assert!(swell(0.0, z).y.abs() < 0.04);
             let top = swell(1.0, z);
             assert!((top.y - ground::height(TABLE_MAX.x, z)).abs() < 1e-3);
         }

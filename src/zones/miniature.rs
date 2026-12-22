@@ -8,6 +8,7 @@ mod board;
 mod booth;
 mod buildings;
 mod cast;
+mod conductor;
 mod crew;
 mod drips;
 mod fittings;
@@ -17,9 +18,11 @@ mod joinery;
 mod loft;
 mod loose;
 mod movers;
+mod myself;
 mod old;
 mod paints;
 mod park;
+mod pour;
 mod projector;
 mod reel;
 mod roll;
@@ -31,6 +34,7 @@ mod state;
 mod table;
 #[cfg(test)]
 mod tests;
+mod tram;
 mod tubes;
 mod turnings;
 mod window;
@@ -40,7 +44,7 @@ use std::f32::consts::{FRAC_PI_4, PI};
 use relic::prelude::*;
 
 use crate::interact::film::{Cradle, FilmSet, Swap, Year, run_by};
-use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Pose3, Toy, Trigger};
+use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Toy, Trigger};
 use crate::interact::wheel::Wheel;
 use crate::look;
 use crate::puzzle::{PuzzleDef, StepDef};
@@ -50,7 +54,7 @@ use crate::zone::{
 };
 
 use cast::{Cast, Lofts};
-use loft::{BORE, LIP};
+use loft::BORE;
 use paints::Paints;
 use scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, outside};
 use state::{MOUTH, STEP_COLOUR, STEP_REEL, STEP_TREE, Stage, WHEEL_AT};
@@ -78,6 +82,10 @@ const LIGHTS: [Light; 3] = [
         today: 1100.0,
     },
 ];
+
+/// Where one gets to one's feet, and what one looks at: from this corner the cinema and the dome are
+/// to be seen on the table and, over them, by the window.
+const ARRIVES: (Vec3, Vec3) = (Vec3::new(2.1, 0.0, 1.6), Vec3::new(-1.0, 0.0, -1.35));
 
 /// The bulb on the empty stage.
 const GHOST_LIGHT: f32 = 70.0;
@@ -122,7 +130,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         interact_radius: 2.4,
         ..Exit::new(MOUTH, Vec3::X, 0.0)
     };
-    let arrival = Pose::facing(Vec3::new(LIP.x, 0.0, 2.35), Vec3::new(-0.2, 0.0, -1.0));
+    let arrival = Pose::facing(ARRIVES.0, ARRIVES.1);
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = colliders;
     zone.ways_out = vec![Gate::Chute(Chute::new(tubes::way_out()).with_radius(BORE))];
@@ -239,10 +247,7 @@ fn gameplay(
                 verb: "Pour over",
                 year: Year::Film,
                 accepts: vec![loose::CAN, loose::JUG],
-                rest: Pose3::new(
-                    fittings::HOOK_AT,
-                    Quat::from_rotation_y(0.9) * Quat::from_rotation_x(2.05),
-                ),
+                rest: pour::tipped(),
                 focus: Vec3::new(-0.05, 1.22, 0.05),
                 radius: 0.62,
             },
@@ -316,30 +321,24 @@ fn gameplay(
 fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
-            StepDef::new("The park on the table is the park outside. Drop something into it.")
-                .plainly(
-                    "Drop the beach ball into the model. Only what has colour weighs anything.",
-                )
+            StepDef::new("Something outside is the size of this table.")
+                .plainly("The park on the table is the park outside. Drop something into it.")
                 .with_toast("A giant one has landed outside"),
-            StepDef::new("The tram outside is stuck behind a fallen tree.")
-                .plainly("Turn the brass handwheel: the ball rolls against the tree on the track.")
+            StepDef::new("The tram outside rings its bell, and does not come.")
+                .plainly("A fallen tree is in its way. The brass handwheel tilts the table.")
                 .with_toast("The tram is free"),
-            StepDef::new("There is a reel on the tiny cinema, with spokes like a wheel.")
-                .plainly("Hold the cartwheel from the tram and use it on the tiny reel.")
+            StepDef::new("The projector has no reel.")
+                .plainly("There is one on the tiny cinema. Hold the cartwheel from the tram to it.")
                 .after(1 << STEP_TREE, "The tram is still stuck")
                 .with_toast("It is as big as it looks"),
-            StepDef::new(
-                "The way out is only a picture, and it stands still. Its projector has no reel.",
-            )
-            .plainly("Put the reel on the projector.")
-            .after(1 << STEP_REEL, "The projector has no reel")
-            .with_toast("The picture runs"),
-            StepDef::new(
-                "The picture runs, but it is grey. The can from the tram has colour in it.",
-            )
-            .plainly("Pour the can of colour over the model.")
-            .after(1 << STEP_TREE, "The tram is still stuck")
-            .with_toast("The colour runs over the hills"),
+            StepDef::new("The way out is only a picture, and it stands still.")
+                .plainly("Put the reel on the projector.")
+                .after(1 << STEP_REEL, "The projector has no reel")
+                .with_toast("The picture runs"),
+            StepDef::new("The picture runs, but it is grey.")
+                .plainly("The can from the tram has colour in it. Pour it over the model.")
+                .after(1 << STEP_TREE, "The tram is still stuck")
+                .with_toast("The colour runs over the hills"),
         ],
         locked: "It is only a picture. It wants a reel, and colour.",
         solved_objective: "The slide is real.",

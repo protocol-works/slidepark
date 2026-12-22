@@ -64,7 +64,7 @@ const ALL: [Kind; KINDS] = [
 
 impl Kind {
     /// The swatch of what is only painted.
-    fn swatch(self) -> Option<Swatch> {
+    pub fn swatch(self) -> Option<Swatch> {
         Some(match self {
             Self::Slate => Swatch::Slate,
             Self::Iron => Swatch::Iron,
@@ -99,6 +99,15 @@ impl Pile {
 
     /// The meshes, by what they are made of; `None` is what is painted from the swatches.
     pub fn finish(self) -> Vec<(Option<Kind>, MeshData)> {
+        self.finish_as(1.0, Kind::swatch)
+    }
+
+    /// The same with other swatches, `dense` times as fine: for what one sees from near by.
+    pub fn finish_as(
+        self,
+        dense: f32,
+        swatch: impl Fn(Kind) -> Option<Swatch>,
+    ) -> Vec<(Option<Kind>, MeshData)> {
         let mut painted = Parts::new();
         let mut meshes = Vec::new();
         for (kind, parts) in ALL.into_iter().zip(self.parts) {
@@ -106,9 +115,9 @@ impl Pile {
             if mesh.vertices.is_empty() {
                 continue;
             }
-            match kind.swatch() {
+            match swatch(kind) {
                 Some(swatch) => {
-                    painted.add(&small::paint(mesh, swatch), Mat4::IDENTITY);
+                    painted.add(&small::paint_at(mesh, swatch, dense), Mat4::IDENTITY);
                 }
                 None => meshes.push((Some(kind), mesh)),
             }
@@ -358,7 +367,8 @@ fn fence(pile: &mut Pile) {
 }
 
 /// Everything that stands on the table for good.
-pub fn build(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
+/// `large` is the set outside, with what holds it up.
+pub fn build(track: &Track, large: bool) -> Vec<(Option<Kind>, MeshData)> {
     let mut pile = Pile::new();
     buildings::observatory(&mut pile);
     buildings::greenhouse(&mut pile);
@@ -368,6 +378,9 @@ pub fn build(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
     track.build(&mut pile);
     fence(&mut pile);
     super::crew::build(&mut pile);
+    if large {
+        super::tram::braces(&mut pile);
+    }
     pile.finish()
 }
 

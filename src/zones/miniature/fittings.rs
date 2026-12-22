@@ -1,5 +1,5 @@
 //! What stands and hangs about in the loft: the handwheel that rocks the table, the lamp with its
-//! cord, the hook over the model, the rack of balls, and somebody who looks like the player.
+//! cord, the hook over the model, and the rack of balls.
 
 use std::f32::consts::{PI, TAU};
 
@@ -186,66 +186,4 @@ pub fn rack(scene: &mut Scene, paints: &Paints) {
         );
     }
     iron.spawn(scene, paints.stuff.paint(0xb9b2a0), "rack", HERE);
-}
-
-/// Somebody the size of the player, in what the player might have come in: a yellow oilskin and
-/// boots. Whoever it is stands with their back to us.
-pub fn somebody() -> [Parts; 3] {
-    let mut coat = Parts::new();
-    coat.turned(
-        &[
-            (0.25, 0.52),
-            (0.262, 0.52),
-            (0.23, 0.80),
-            (0.205, 1.05),
-            (0.215, 1.28),
-            (0.18, 1.42),
-            (0.09, 1.49),
-        ],
-        22,
-        Vec3::ZERO,
-        LEVEL,
-    );
-    // The hood is up.
-    coat.egg(
-        Vec3::new(0.125, 0.155, 0.135),
-        Vec3::new(0.0, 1.60, 0.01),
-        LEVEL,
-    );
-    for side in [-1.0, 1.0] {
-        coat.bent(
-            &[
-                Vec3::new(side * 0.17, 1.38, 0.0),
-                Vec3::new(side * 0.27, 1.18, -0.02),
-                Vec3::new(side * 0.26, 0.98, -0.16),
-                Vec3::new(side * 0.20, 0.96, -0.30),
-            ],
-            0.06,
-            10,
-        );
-    }
-    let mut boots = Parts::new();
-    for side in [-1.0, 1.0] {
-        boots.cone(
-            Vec3::new(side * 0.10, 0.04, 0.0),
-            Vec3::new(side * 0.10, 0.56, 0.0),
-            0.07,
-            0.085,
-            12,
-        );
-        boots.egg(
-            Vec3::new(0.06, 0.05, 0.13),
-            Vec3::new(side * 0.10, 0.045, -0.05),
-            LEVEL,
-        );
-    }
-    let mut hands = Parts::new();
-    for side in [-1.0, 1.0] {
-        hands.egg(
-            Vec3::new(0.04, 0.045, 0.06),
-            Vec3::new(side * 0.195, 0.96, -0.36),
-            LEVEL,
-        );
-    }
-    [coat, boots, hands]
 }

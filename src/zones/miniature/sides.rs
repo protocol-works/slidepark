@@ -5,6 +5,7 @@ use relic::prelude::*;
 
 use super::drips::Drips;
 use super::loose::{GLOBE, JUG};
+use super::pour::Flow;
 use super::scale::{inside, outside};
 use super::state::{HOOK, POURS_AT, Stage, TOY_ROOF};
 use crate::interact::film::{Acts, Facts, Year};
@@ -29,6 +30,7 @@ pub struct Sides {
     /// How high the water stands, `0.0..=1.0`, and whether the jug is running.
     pub flood: f32,
     pub pouring: bool,
+    pub water: Flow,
     floods: u32,
     /// How far the boats have come, and how fast they go.
     pub sail: f32,
@@ -89,6 +91,10 @@ impl Sides {
             acts.cue("jug-pours-giant", outside(POURS_AT), 1.0);
         }
         self.pouring = pours;
+        if self.water.step(dt, pours) {
+            acts.cue("water-lands", POURS_AT, 0.6);
+            acts.cue("water-lands-giant", outside(POURS_AT), 0.9);
+        }
         let rate = if pours { dt / FILLS } else { -dt / DRAINS };
         self.flood = (self.flood + rate).clamp(0.0, 1.0);
         if self.flood > 0.3 {
@@ -137,6 +143,8 @@ impl Sides {
                 acts.cue("roof-tap", SKYLIGHT, 1.0);
                 acts.cue("tiny-tap", inside(SKYLIGHT), 0.3);
                 stage.shake.y += 1.6;
+                // It shakes the dust out of the frame.
+                stage.kick(inside(SKYLIGHT - Vec3::Y * 0.25), 0.14);
             }
         }
         if now > TAP {
