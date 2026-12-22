@@ -39,7 +39,7 @@ pub(in super::super) fn film() -> Arc<[Geometry]> {
                     drop(&mut mesh, p, r, go.normalize_or(Vec3::Y), long.min(7.0));
                 }
             }
-            Geometry::custom(mesh)
+            picture(mesh)
         })
         .collect()
 }
