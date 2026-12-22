@@ -52,6 +52,12 @@ pub(crate) fn clear_build_caches() {
     hill::clear_build_caches();
 }
 
+/// Lets go of the pixels of every texture that is held for later rides and that `keep` keeps a
+/// copy of elsewhere, releasing the handle it is given.
+pub(crate) fn release_textures(keep: &mut dyn FnMut(&mut Texture2D) -> bool) {
+    hill::release_textures(keep);
+}
+
 /// A screenshot taken during the scripted playthrough when the ride passes a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RideMark {

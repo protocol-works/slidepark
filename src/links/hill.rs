@@ -92,11 +92,7 @@ pub(super) fn hillside_scene(
             v.normal = bent.to_array();
         }
     }
-    let litter = ctx.assets.texture(
-        "links/ground_forest_albedo.jpg",
-        crate::assets::TexKind::Color,
-    )?;
-    let cover = scene.add_texture(cover::cover_map(&litter));
+    let cover = scene.add_texture(cover::cover_map());
     scene.add(
         Mesh::new(
             Geometry::custom(cover::cover_mesh(&terrain)),
@@ -139,6 +135,12 @@ pub(super) fn hillside_scene(
 /// Drops temporary CPU caches retained across link builds once loading finishes.
 pub(super) fn clear_build_caches() {
     veg::clear_cache();
+}
+
+/// Lets go of the pixels of the textures held across link builds that `keep` keeps a copy of.
+pub(super) fn release_textures(keep: &mut dyn FnMut(&mut Texture2D) -> bool) {
+    veg::release_textures(keep);
+    cover::release_textures(keep);
 }
 
 /// The grade every ride shares: the common look without ambient occlusion, whose depth

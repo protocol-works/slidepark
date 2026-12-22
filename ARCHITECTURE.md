@@ -161,7 +161,9 @@ same difference a tick earlier. The [links guide](src/links/README.md) lists the
 1. bakes its light, or loads the bake from `cache/`;
 2. adds what must not be baked: the player's flashlight and the puzzle props, which move;
 3. joins each ride to the rooms at its ends (`links::seam::join`), which adds only things that
-   light themselves.
+   light themselves;
+4. packs its meshes without spare room and shares each mesh that an earlier scene already has
+   (`world/meshes.rs`), because neighbouring rides are built over the same hillside.
 
 The bake (`bake.rs`) uses Relic's CPU path tracer. It writes a lightmap atlas for static meshes
 and an irradiance volume of probes for everything else. Lights listed in `Zone::baked` are baked
@@ -361,6 +363,15 @@ build and adds the page and the assets. What differs in the browser:
   (`web/index.html`) shows the loading screen while the wasm downloads, then fetches the files
   in manifest order on six connections; the game builds each scene as soon as its files are
   in, so downloading and building overlap.
+- **One scene's pixels at a time.** A page has 4 GiB for everything, and the park's textures
+  decode to 3 GB. Each scene's textures go to the GPU as soon as the scene is built
+  (`app/boot/upload.rs`), the renderer keeps its copies for good (`Renderer::keep_textures`), and
+  the scene and the asset cache let go of the pixels before the next scene is built. So code that
+  *reads* a texture's pixels asks for `Assets::pixels`, which decodes the file again if need be,
+  and a file read again after its scene is built stands in `KEPT` (`app/boot.rs`). Nothing can
+  upload a kept texture again: if the browser takes the GPU device away, a screen says so and asks
+  to reload the page. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
+  scene and the park to a budget.
 - **The loading screen** (`app/boot`) is Rune, in the HUD's style: bytes loaded of the total,
   one pip per scene, and what it is fetching or building. It lifts into the title.
 - **Sound** decodes from memory and opens on the first click or key, as browsers require.
@@ -369,8 +380,8 @@ build and adds the page and the assets. What differs in the browser:
   preset's scale (a computer: 1600 x 900), however dense the screen, and load every texture
   halved by 2x2 averaging until it has no more than 512 x 512 texels, or a quarter of that for
   relief and roughness maps (`assets/shrink.rs`). At full size the park's textures decode to
-  about 2 GB of pixels, which a mobile browser tab cannot hold; halved they come to about
-  300 MB. The site ships one set of files, so nothing is
+  about 3 GB of pixels, which a mobile browser tab cannot hold; halved they come to about
+  600 MB. The site ships one set of files, so nothing is
   downloaded twice, and the shipped bakes still apply. `--mobile` loads textures the same way in
   the window, to see what a phone sees.
 - **The mouse** is captured with Rune's declarative pointer lock (`Capture::Element`): a click
