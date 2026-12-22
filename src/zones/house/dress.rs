@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use crate::interact::kit::{Parts, plain};
+use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::zones::cinema::{self, sheet};
 
@@ -45,21 +45,5 @@ pub fn build(
         );
     }
     nodes.push(floor.spawn(scene, boards, "new-boards", origin));
-    // The joints between them, which run down the house.
-    let mut joints = Parts::new();
-    for side in [-1.0_f32, 1.0] {
-        for plank in 0..36_u8 {
-            let x = side * (AISLE + PLANK * f32::from(plank));
-            joints.sheet(1, 12, |u, v| {
-                let z = -4.22 + 12.5 * v;
-                (
-                    Vec3::new(x + 0.005 * u, cinema::floor_y(z) + 0.0085, z),
-                    [u, v],
-                )
-            });
-        }
-    }
-    let gap = plain(0x140e0a, 0.9, 0.0).with_double_sided(true);
-    nodes.push(joints.spawn(scene, gap, "new-boards-joints", origin));
     nodes
 }

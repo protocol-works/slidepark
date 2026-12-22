@@ -332,8 +332,9 @@ impl FilmState {
     /// Why the held item `held` does not change places with what swap `index` shows now.
     pub fn unlike(&self, set: &FilmSet, index: usize, held: usize) -> Option<Unlike> {
         let swap = set.swaps.get(index)?;
+        let kept = self.acts.kept & 1_u32.checked_shl(index as u32).unwrap_or(0) != 0;
         let fits = if self.swapped(index) {
-            held == swap.gives
+            held == swap.gives && !kept
         } else {
             swap.alike.contains(&held)
         };

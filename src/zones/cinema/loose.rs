@@ -2,9 +2,9 @@
 
 use relic::prelude::*;
 
-use super::{HW, STAGE_Y, Z_APRON, Z_STAGE_BACK};
-use crate::interact::kit::{self, Parts};
-use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
+use super::{HW, STAGE_Y, Z_APRON};
+use crate::interact::kit;
+use crate::interact::spec::{Effect, Gameplay, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -143,8 +143,6 @@ pub fn as_new(
         effects.extend(kit::swap(scene, name, change, |own| kit::scrubbed(own, by)));
     }
     effects.extend(kit::swap(scene, "stage", change, |_| fresh.boards));
-    let joints = plank_joints(scene);
-    effects.push(Effect::new(change.1, 0.0, EffectKind::Show(joints)));
     // The tubes' lengths dim with depth, which the fresh colour keeps.
     for (name, hex) in [("teal-slide", 0x2c9a92_u32), ("coral-slide", 0xd9694a)] {
         effects.extend(kit::swap(scene, name, change, |own| {
@@ -162,36 +160,4 @@ pub fn as_new(
         }
     }
     effects
-}
-
-/// The joints between the new boards of the stage, which run across it: long ones every plank, and
-/// a butt joint in each, staggered.
-fn plank_joints(scene: &mut Scene) -> NodeId {
-    let mut joints = Parts::new();
-    let y = STAGE_Y + 0.0006;
-    let rows = ((Z_APRON - Z_STAGE_BACK) / PLANK) as usize;
-    for row in 0..rows {
-        let z = Z_APRON - 0.06 - PLANK * row as f32;
-        joints.cuboid(
-            Vec3::new(2.0 * HW, 0.001, 0.005),
-            Vec3::new(0.0, y, z),
-            Quat::IDENTITY,
-        );
-        let start = -HW + (row * 7 % 12) as f32 * 0.3;
-        for k in 0..4 {
-            let x = start + 3.6 * k as f32;
-            if x.abs() < HW - 0.05 {
-                let at = Vec3::new(x, y, z - PLANK * 0.5);
-                joints.cuboid(Vec3::new(0.004, 0.001, PLANK), at, Quat::IDENTITY);
-            }
-        }
-    }
-    let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let node = joints.spawn(
-        scene,
-        kit::plain(0x9a7850, 0.9, 0.0),
-        "stage-joints",
-        origin,
-    );
-    things::unshadowed(scene, node)
 }
