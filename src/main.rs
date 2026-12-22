@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use slidepark::app::playthrough::Route;
 use slidepark::bake::BakeQuality;
 use slidepark::quality::{QualityPreset, TemporalAa, TemporalChoice};
+use slidepark::route::Later;
 use slidepark::world::{LoadOptions, World};
 use slidepark::zone::BuildResult;
 use slidepark::{app, assets, game, links, quality, world, zones};
@@ -71,6 +72,7 @@ Scope
   --lap-two           start on the second lap, once the tram has been round
   --pick N            start on the second lap with the Landing Hall at its choice 1 to 4,
                       or with 5 at its end, back from under the hill
+  --reels N           start in the picture house of the third lap with N of its reels, 0 to 3
   --link NAME         load only this link (see src/links/mod.rs for the names)
 
 Lighting
@@ -120,7 +122,7 @@ struct Args {
     auto_quit: Option<f32>,
     hud: bool,
     film: bool,
-    lap_two: Option<u8>,
+    later: Option<Later>,
     then: bool,
     vsync: bool,
     skip_title: bool,
@@ -142,7 +144,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
         auto_quit: None,
         hud: false,
         film: false,
-        lap_two: None,
+        later: None,
         then: false,
         vsync: true,
         skip_title: false,
@@ -165,13 +167,21 @@ fn parse_args() -> BuildResult<Option<Args>> {
             "--hud" => args.hud = true,
             "--film" => args.film = true,
             "--then" => args.then = true,
-            "--lap-two" => args.lap_two = args.lap_two.or(Some(0)),
+            "--lap-two" => args.later = args.later.or(Some(Later::LapTwo(0))),
             "--pick" => {
                 let pick = value()?.parse::<u8>()?;
                 if !(1..=5).contains(&pick) {
                     return Err("--pick expects 1 to 5".into());
                 }
-                args.lap_two = Some(pick - 1);
+                args.later = Some(Later::LapTwo(pick - 1));
+            }
+            "--reels" => {
+                let reels = value()?.parse::<u8>()?;
+                if reels > 3 {
+                    return Err("--reels expects 0 to 3".into());
+                }
+                args.later = Some(Later::Summer(reels));
+                args.zone = args.zone.or(world::zone_index("house"));
             }
             "--export-web" => args.mode = RunMode::ExportWeb(PathBuf::from(value()?)),
             "--bake-vr" => args.mode = RunMode::BakeVr(PathBuf::from(value()?)),
@@ -311,7 +321,7 @@ fn main() -> BuildResult<()> {
             &out,
             args.size,
             capture_quality,
-            (args.film, args.lap_two),
+            (args.film, args.later),
         ),
         RunMode::Playthrough(out) => app::capture::playthrough(
             world,
@@ -319,7 +329,7 @@ fn main() -> BuildResult<()> {
             &out,
             args.size,
             capture,
-            (args.film, args.lap_two),
+            (args.film, args.later),
         ),
         RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size, args.dpr),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size, capture, args.then),
@@ -328,7 +338,7 @@ fn main() -> BuildResult<()> {
         | RunMode::BakeVr(_)
         | RunMode::Icons(_)
         | RunMode::Site(_) => Ok(()),
-        RunMode::Pace => app::pace::pace(world, route, args.size, capture, args.lap_two),
+        RunMode::Pace => app::pace::pace(world, route, args.size, capture, args.later),
         RunMode::Window => {
             let game = match route {
                 Route::Link(link) => game::Game::start_on_link(world, link),
@@ -336,8 +346,8 @@ fn main() -> BuildResult<()> {
                 Route::Full => game::Game::start_in_zone(world, 0),
             }
             .ok_or("the starting scene is not loaded")?;
-            let game = match args.lap_two {
-                Some(found) => game.on_lap_two(found),
+            let game = match args.later {
+                Some(later) => game.at_later(later),
                 None => game,
             };
             let game = if args.skip_title {

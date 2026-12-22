@@ -3,7 +3,7 @@
 
 use crate::game::{Event, Game, Mode};
 use crate::input::Input;
-use crate::route::MOUTHS;
+use crate::route::{Later, MOUTHS};
 use crate::script::{ScriptRunner, Step};
 use crate::world::World;
 use crate::zone::{BuildResult, Visit};
@@ -113,10 +113,10 @@ impl Playthrough {
         self
     }
 
-    /// Starts on the second lap, with the first `found` picks of the hall done.
-    pub fn on_lap_two(mut self, found: Option<u8>) -> Self {
-        if let Some(found) = found {
-            self.game = self.game.on_lap_two(found);
+    /// Starts wherever in the story `later` is.
+    pub fn at_later(mut self, later: Option<Later>) -> Self {
+        if let Some(later) = later {
+            self.game = self.game.at_later(later);
             // The first lap went through it once, and the end of the second is there.
             self.homecomings = 1 + u8::from(self.game.route().home());
             self.load_script();
@@ -130,7 +130,9 @@ impl Playthrough {
         let route = self.game.route();
         let loaded = self.game.world.zone(zone)?;
         let home = self.homecomings == 2;
-        if let (true, Some(revisit)) = (route.astray() || home, loaded.zone.revisit) {
+        let reels = route.reels();
+        let again = route.astray() || home || (route.summer() && reels > 0);
+        if let (true, Some(revisit)) = (again, loaded.zone.revisit) {
             let clue = route.clue().filter(|_| zone == HALL);
             let mut take = clue.map_or(0, |clue| clue.mouth);
             if clue.is_some() && !self.missed && self.route == Route::Full {
@@ -138,7 +140,7 @@ impl Playthrough {
                 self.missed = true;
                 take = (take + 4) % MOUTHS;
             }
-            return Some(revisit(&Visit { clue, take }));
+            return Some(revisit(&Visit { clue, reels, take }));
         }
         let mut steps = loaded.zone.gameplay.solve.clone();
         steps.extend_from_slice(&loaded.zone.script);
@@ -209,7 +211,9 @@ impl Playthrough {
         let mut input = Input::default();
         let scene_before = self.scene_name();
         if let (Mode::Walk { .. }, Some(runner)) = (self.game.mode(), &mut self.runner) {
-            let scripted = runner.tick(TICK, &self.game.player().view());
+            let mut view = self.game.player().view();
+            view.item = runner.seeks().and_then(|item| self.game.item_at(item));
+            let scripted = runner.tick(TICK, &view);
             input = scripted.input;
             if let Some(name) = scripted.shot {
                 tick.shot = Some(format!("{scene_before}-{name}"));
@@ -424,6 +428,35 @@ mod tests {
             let hud = game.hud();
             assert!(!hud.puzzles[zone].solved);
             assert!(!hud.objective.is_empty(), "zone {zone} gives no nudge");
+        }
+    }
+
+    /// Each visit to the picture house can be played through, and its door stays shut until then.
+    #[test]
+    fn every_visit_to_the_picture_house_can_be_played() {
+        use crate::zones::HOUSE;
+        for reels in 0..3 {
+            let world = World::load(&LoadOptions {
+                quality: BakeQuality::Off,
+                cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+                only_zone: Some(HOUSE),
+                only_link: None,
+                ..LoadOptions::default()
+            })
+            .expect("the zone builds");
+            let mut run = Playthrough::new(world, Route::Zone(HOUSE))
+                .expect("starts")
+                .at_later(Some(Later::Summer(reels)));
+            let mut told = false;
+            while !run.advance().expect("it does not get stuck").done {
+                told |= !run.game.hud().objective.is_empty();
+            }
+            assert!(told, "nobody says what to do with {reels} reels");
+            assert!(
+                run.warnings().is_empty(),
+                "with {reels} reels: {:?}",
+                run.warnings()
+            );
         }
     }
 

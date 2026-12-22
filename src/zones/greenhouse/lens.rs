@@ -9,7 +9,7 @@ use relic::prelude::*;
 use super::WATER_Y;
 use crate::hud_state::Chapter;
 use crate::interact::film::{Acts, Drive, Facts, FilmSet, Leak, Machine, Thing, Year, run_by};
-use crate::interact::kit::Parts;
+use crate::interact::kit::{self, Parts};
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Nature, Pose3, Trigger};
 use crate::interact::things::Stuff;
 use crate::script::Step;
@@ -192,6 +192,10 @@ pub struct Scenery {
     lens: Shared<Lens>,
     /// The colour of the evening sun.
     sun: [f32; 3],
+    /// The bore of the slide, as it is and as the only thing in colour. It changes in place: what an
+    /// effect shows and hides stays whole where the rides are joined to the room, and would stand
+    /// in the tube.
+    bore: Vec<(NodeId, [StandardMaterial; 2])>,
 }
 
 impl Scenery {
@@ -202,6 +206,16 @@ impl Scenery {
         if let Some(glass) = scene.material_mut(self.glass) {
             let beat = (lens.time * 1.9).sin().max(0.0).powi(6);
             glass.emissive = 0.35 + 3.4 * beat;
+        }
+        let film = lens.year == Year::Film;
+        for (node, looks) in &self.bore {
+            if let Some(own) = scene.material_mut(*node) {
+                let look = looks[usize::from(film)];
+                own.color = look.color;
+                own.albedo_map = look.albedo_map;
+                own.roughness = look.roughness;
+                own.emissive = look.emissive;
+            }
         }
         // Before the lens is in the goggles the light is the sea's (`home/passing.rs`).
         if lens.way == Way::Fitted {
@@ -242,11 +256,22 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
         ..FilmSet::default()
     });
     let sun = scene.directional_light.color;
+    // It is lit by the pink sky it runs out into. In a clean shell the daylight that soaks through
+    // is teal as well, and there is less of it the deeper one looks.
+    let bore = (scene.meshes().iter())
+        .filter(|m| (scene.graph().node(m.node)).is_some_and(|node| node.name == "teal-bore"))
+        .map(|m| {
+            let own = m.material;
+            let new = kit::scrubbed(kit::repainted(own, 0x2fb5a8, 0.3), own.color[1]);
+            (m.node, [own, new.with_emissive(0.55)])
+        })
+        .collect();
     Scenery {
         guest,
         glass,
         lens,
         sun,
+        bore,
     }
 }
 

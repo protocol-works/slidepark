@@ -6,6 +6,7 @@ use crate::app::playthrough::{Playthrough, Route};
 use crate::clock::Stopwatch;
 use crate::quality::Rendering;
 use crate::render::Headless;
+use crate::route::Later;
 use crate::world::World;
 use crate::zone::BuildResult;
 
@@ -44,10 +45,10 @@ pub fn pace(
     route: Route,
     size: (u32, u32),
     rendering: Rendering,
-    lap_two: Option<u8>,
+    later: Option<Later>,
 ) -> BuildResult<()> {
     let mut headless = Headless::new(size.0, size.1, rendering)?;
-    let mut run = Playthrough::new(world, route)?.on_lap_two(lap_two);
+    let mut run = Playthrough::new(world, route)?.at_later(later);
     let mut pace = Pace::default();
     let mut done = false;
     while !done {

@@ -5,10 +5,9 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::puzzle::Projector;
 use crate::interact::kit::{self, Parts};
 use crate::interact::spec::Pose3;
-use crate::interact::things;
+use crate::interact::things::{self, Stuff};
 
 /// The reel's radius.
 pub const RADIUS: f32 = 0.19;
@@ -75,9 +74,14 @@ fn side(steel: &mut Parts, y: f32, way: f32) {
     }
 }
 
-/// Builds the reel lying flat at `home`.
-pub fn build(scene: &mut Scene, projector: &Projector, home: Pose3) -> Vec<NodeId> {
-    let steel_look = projector.stuff.metal(0xb4b6b2, 0.36);
+/// Builds the reel lying flat at `home`, with its faces from the sheet `prints`.
+pub fn build(
+    scene: &mut Scene,
+    stuff: &Stuff,
+    prints: StandardMaterial,
+    home: Pose3,
+) -> Vec<NodeId> {
+    let steel_look = stuff.metal(0xb4b6b2, 0.36);
     let celluloid = kit::plain(0x241a14, 0.22, 0.0)
         .with_clearcoat(0.5, 0.18)
         .with_double_sided(true);
@@ -136,7 +140,7 @@ pub fn build(scene: &mut Scene, projector: &Projector, home: Pose3) -> Vec<NodeI
     let at = Vec3::new(0.0, SIDE + 0.0026, -0.0435);
     print.card(at, Vec3::X * 0.052, Vec3::NEG_Z * 0.026, LABEL);
 
-    let print = print.spawn(scene, projector.print, "film-wound", home);
+    let print = print.spawn(scene, prints, "film-wound", home);
     let film = film.spawn(scene, celluloid, "film-edge", home);
     things::unshadowed(scene, print);
     vec![

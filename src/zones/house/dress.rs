@@ -79,14 +79,14 @@ const SHINE: f32 = 0.95;
 const REELS: [&[u8]; 4] = [&[0, 1], &[2, 3], &[4, 5], &[6, 7, 8]];
 
 impl Reel {
-    /// Hangs it up. `scenes` holds three by four of them, and `black` is black.
+    /// Hangs it up. `scenes` holds three by five of them, and `black` is black.
     pub fn build(scene: &mut Scene, scenes: TextureId, black: TextureId) -> Self {
         let light = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
             .with_rim(0.0)
             .with_albedo_map(black)
             .with_emissive_map(scenes)
             .with_emissive(SHINE)
-            .with_uv_scale(1.0 / 3.0, 0.25)
+            .with_uv_scale(1.0 / 3.0, 0.2)
             .additive();
         let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
         let node = canvas(0.012).spawn(scene, light, "new-picture", origin);
@@ -97,7 +97,8 @@ impl Reel {
     }
 
     /// Shows what is on at `time` with `reels` of the lost ones brought back.
-    pub fn draw(self, scene: &mut Scene, time: f32, reels: u8) {
+    /// Only the scene `still`, if there is one.
+    pub fn draw(self, scene: &mut Scene, time: f32, reels: u8, still: Option<u8>) {
         let held = REELS.len().min(usize::from(reels) + 1);
         let count: usize = REELS[..held].iter().map(|reel| reel.len()).sum();
         let at = (time / SCENE).max(0.0);
@@ -105,7 +106,9 @@ impl Reel {
         let cell = (REELS[..held].iter().copied().flatten().copied())
             .nth(nth)
             .unwrap_or_default();
-        let k = at.fract();
+        let cell = still.unwrap_or(cell);
+        // One that stays does not go dark in between.
+        let k = if still.is_some() { 0.5 } else { at.fract() };
         // Twelve pictures a second, none of them quite where the last one was.
         let frame = (time * 12.0).max(0.0) as u32;
         let weave = Vec2::new(shash(frame, 5) * 0.0012, shash(frame, 6) * 0.0022);
@@ -114,10 +117,10 @@ impl Reel {
         let (x, y) = (f32::from(cell % 3), f32::from(cell / 3));
         let edge = (k.min(1.0 - k) * SCENE / CUT).clamp(0.0, 1.0);
         if let Some(material) = scene.material_mut(self.node) {
-            material.uv_scale = [zoom / 3.0, zoom * 0.25];
+            material.uv_scale = [zoom / 3.0, zoom * 0.2];
             material.uv_offset = [
                 (x + (1.0 - zoom) * 0.5 + weave.x) / 3.0,
-                (y + (1.0 - zoom) * 0.5 + weave.y) * 0.25,
+                (y + (1.0 - zoom) * 0.5 + weave.y) * 0.2,
             ];
             material.emissive = SHINE * edge * (0.94 + 0.06 * hash(frame, 17));
         }

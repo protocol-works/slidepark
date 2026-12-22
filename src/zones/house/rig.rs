@@ -488,21 +488,27 @@ impl Rig {
             Vec3::ONE,
         );
         let k = house.door * house.door * (3.0 - 2.0 * house.door);
-        // A rattle in fits and starts.
-        let shake = if house.rattle > 0.0 && (house.rattle * 0.9).fract() < 0.55 {
-            (house.rattle * 46.0).sin()
+        let shake = house.shake();
+        // Somebody has papered over it since.
+        let there = if house.reels == 0 {
+            Vec3::ONE
         } else {
-            0.0
+            Vec3::splat(1e-4)
         };
         for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
             let hinge = DOOR + Vec3::new(-0.06, -DOOR.y, side * half);
             let swing = Quat::from_rotation_y(side * (1.72 * k + 0.012 * shake.abs()));
-            put(self.leaves[index], hinge, swing, Vec3::ONE);
+            put(self.leaves[index], hinge, swing, there);
             let knob = Vec3::new(0.014, 1.04, -side * (half - 0.09));
             let turn = swing * Quat::from_rotation_x(side * 0.42 * shake.max(0.0));
             // Paint until there is colour, then brass.
             let solid = Vec3::new(house.real.max(0.02), 1.0, 1.0);
-            put(self.handles[index], hinge + swing * knob, turn, solid);
+            put(
+                self.handles[index],
+                hinge + swing * knob,
+                turn,
+                solid * there,
+            );
         }
         if let Some(mesh) = scene.instanced_mesh_mut(self.slats) {
             mesh.refit_matrices(|index, matrix| *matrix = slat_at(index as u8, house.shutter));

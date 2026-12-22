@@ -16,7 +16,7 @@ mod lamps;
 mod loose;
 mod meshkit;
 mod puzzle;
-mod reel;
+pub(super) mod reel;
 pub(super) mod seats;
 mod shell;
 mod slide;
@@ -54,7 +54,7 @@ const Z_BACK: f32 = 11.0;
 /// Ceiling height above the front of the stalls.
 const CEIL: f32 = 9.0;
 /// Height of the stage floor.
-const STAGE_Y: f32 = 1.1;
+pub(super) const STAGE_Y: f32 = 1.1;
 /// Half the width and the top of the proscenium opening.
 const OPEN: (f32, f32) = (4.4, 5.9);
 /// The front edge of the balcony and its soffit height.

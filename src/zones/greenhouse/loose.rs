@@ -115,17 +115,6 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
             |own| kit::repainted(own, hex, roughness),
         ));
     }
-    // Its bore is lit by the pink sky it runs out into. In a clean shell the daylight that soaks
-    // through is teal as well, and there is less of it the deeper one looks.
-    gameplay.effects.extend(kit::swap(
-        scene,
-        "teal-bore",
-        (Trigger::Present, Trigger::Past),
-        |own| {
-            let depth = own.color[1];
-            kit::scrubbed(kit::repainted(own, 0x2fb5a8, 0.3), depth).with_emissive(0.55)
-        },
-    ));
     for name in [
         "ivy-strands",
         "water-silt",

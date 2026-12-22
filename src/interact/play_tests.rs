@@ -1,5 +1,6 @@
 use super::*;
 use crate::bake::BakeQuality;
+use crate::interact::film::Year;
 use crate::world::LoadOptions;
 
 /// Every loose thing in every zone lies where it was put: let go exactly at home, it
@@ -27,7 +28,15 @@ fn every_item_rests_where_it_is_authored() {
         // What falls upwards may lie on the floor until it is first touched.
         let stays = |item: &spec::Item| item.nature.gravity >= 0.0;
         // And what rides on something is not there to be let go.
-        let lies = |i: &usize| stays(&gameplay.items[*i]) && gameplay.carrier(*i).is_none();
+        // Neither is what has yet to come, or is in the other summer.
+        let here = |i: usize| {
+            (gameplay.film.as_ref()).is_none_or(|film| {
+                let thing = film.thing(i);
+                !thing.waits && thing.year == Year::Today
+            })
+        };
+        let lies =
+            |i: &usize| stays(&gameplay.items[*i]) && gameplay.carrier(*i).is_none() && here(*i);
         for index in (0..gameplay.items.len()).filter(lies) {
             let from = runtime.pick_up(index).expect("loose at the start");
             runtime.release(gameplay, index, from, Vec3::ZERO, Vec3::ZERO);
@@ -36,7 +45,7 @@ fn every_item_rests_where_it_is_authored() {
             runtime.step(1.0 / 120.0, gameplay, None);
         }
         for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
-            if gameplay.carrier(index).is_some() {
+            if gameplay.carrier(index).is_some() || !here(index) {
                 continue;
             }
             let drift = (state.pose.position - item.home.position).length();

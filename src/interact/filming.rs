@@ -129,7 +129,6 @@ impl Play {
     }
 
     /// Where item `index` of `zone` is.
-    #[cfg(test)]
     pub fn item_at(&self, zone: usize, index: usize) -> Option<Vec3> {
         let runtime = self.zones.get(zone)?.as_ref()?;
         Some(runtime.items.get(index)?.pose.position)

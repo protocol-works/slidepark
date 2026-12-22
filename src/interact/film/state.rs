@@ -465,8 +465,15 @@ impl FilmState {
                     .push(Leak::new(state.pose.position, glow).with_strength(tint.shown));
             }
         }
-        for ((own, given), spot) in self.own.iter_mut().zip(&self.given).zip(&set.spots) {
-            toward(own, *given);
+        let drained = self.acts.drained;
+        let has = |index: usize, given: bool| {
+            given && drained & 1_u32.checked_shl(index as u32).unwrap_or(0) == 0
+        };
+        for (index, spot) in set.spots.iter().enumerate() {
+            let (Some(own), Some(given)) = (self.own.get_mut(index), self.given.get(index)) else {
+                continue;
+            };
+            toward(own, has(index, *given));
             if self.year == Year::Film && *own > 0.0 {
                 self.leaks
                     .push(Leak::new(spot.focus, spot.glow).with_strength(*own));
@@ -480,7 +487,7 @@ impl FilmState {
             let now = if self.year == Year::Film {
                 self.colour_at(spot.focus)
             } else {
-                f32::from(u8::from(self.given(index)))
+                f32::from(u8::from(has(index, self.given(index))))
             };
             if let Some(warmth) = self.warmth.get_mut(index) {
                 *warmth = now;

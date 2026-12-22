@@ -9,11 +9,13 @@
     reason = "a cast for every room of the third lap; not every room uses all of it"
 )]
 
+mod crowd;
 mod model;
 
 use relic::prelude::*;
 
-pub use model::{Dress, Figure, Hat};
+pub use crowd::Crowd;
+pub use model::{Dress, Figure, Hat, hat};
 
 /// Seconds it takes to lift a hat and put it back.
 const TIP: f32 = 2.4;

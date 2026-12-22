@@ -11,6 +11,7 @@ use crate::input::Input;
 use crate::links::Rider;
 use crate::quality::Rendering;
 use crate::render::{FrameView, Headless};
+use crate::route::Later;
 use crate::world::World;
 use crate::zone::BuildResult;
 use crate::zones::HOUSE;
@@ -24,12 +25,12 @@ pub fn playthrough(
     out: &Path,
     size: (u32, u32),
     rendering: Rendering,
-    (film, lap_two): (bool, Option<u8>),
+    (film, later): (bool, Option<Later>),
 ) -> BuildResult<()> {
     let mut headless = Headless::new(size.0, size.1, rendering)?;
     let mut run = Playthrough::new(world, route)?
         .with_film(film)
-        .on_lap_two(lap_two);
+        .at_later(later);
     let mut count = 0;
     loop {
         let tick = run.advance()?;

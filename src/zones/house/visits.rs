@@ -1,0 +1,398 @@
+//! What is different every time one comes back to the picture house: a reel to send up to the
+//! booth, and another way out. The second time the door is only in the film, and has to be fetched
+//! from there. The third time there is an audience in front of it, which is glad to help.
+
+use relic::prelude::*;
+
+use super::rig::DOOR;
+use super::state::{BALL, CRADLE_HOIST, CRADLE_WALL, DOORLET, PROGRAMME, REEL, SPOT_DOOR};
+use crate::interact::film::{Acts, Drive, Facts, Year};
+use crate::interact::spec::Pose3;
+
+/// Metres per second squared.
+const GRAVITY: f32 = 9.81;
+/// Where the reel comes out of the slide, and how fast.
+const SLIDE: Vec3 = Vec3::new(3.0, 2.15, -7.85);
+const SPILLS: Vec3 = Vec3::new(-2.1, 0.9, -0.15);
+/// Seconds the player is there before that.
+const LATE: f32 = 0.9;
+/// Where a reel lies on the tray of the hoist, and how far that goes up.
+pub const TRAY: Vec3 = Vec3::new(1.2, 2.49, 10.71);
+pub const LIFT: f32 = 1.62;
+/// Seconds it takes to get there, and to come down again.
+const RIDE: f32 = 2.6;
+/// Seconds a door takes to grow.
+const GROWS: f32 = 1.3;
+
+/// The reel and the hoist.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Feed {
+    /// There is nothing to send up, or it has been done. The tray is on its way down for so long.
+    Empty(f32),
+    /// The player has brought a reel, and has been here for so many seconds.
+    #[default]
+    Due,
+    /// See [`Self::Due`].
+    Coming(f32),
+    /// It has come out of the slide.
+    Spilled,
+    /// It lies about, or somebody has it.
+    Loose,
+    /// It is on its way up to the booth, for so many seconds.
+    Rising(f32),
+}
+
+impl Feed {
+    /// How far up the tray is, `0.0..=1.0`.
+    pub fn up(self) -> f32 {
+        let k = match self {
+            Self::Rising(t) => (t - 0.35) / (RIDE - 0.35),
+            Self::Empty(t) => 1.0 - t / RIDE,
+            _ => 0.0,
+        };
+        let k = k.clamp(0.0, 1.0);
+        k * k * (3.0 - 2.0 * k)
+    }
+
+    /// Moves on by `dt`. Returns whether the reel has got to the booth now.
+    pub fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) -> bool {
+        let mut there = false;
+        *self = match *self {
+            Self::Empty(t) => Self::Empty(t + dt),
+            Self::Due if facts.feet.is_some() => Self::Coming(0.0),
+            Self::Due => Self::Due,
+            Self::Coming(t) if t < LATE => Self::Coming(t + dt),
+            Self::Coming(_) => {
+                let out = Pose3::new(SLIDE, Quat::from_rotation_z(1.25));
+                acts.drives.push((REEL, Drive::To(out)));
+                Self::Spilled
+            }
+            Self::Spilled => {
+                acts.drives.push((REEL, Drive::Free(SPILLS)));
+                acts.cue("reel-falls", SLIDE, 0.8);
+                Self::Loose
+            }
+            Self::Loose if facts.cradled.get(CRADLE_HOIST) == Some(&Some(REEL)) => {
+                acts.cue("hoist-goes", TRAY, 0.8);
+                Self::Rising(0.0)
+            }
+            Self::Loose => Self::Loose,
+            Self::Rising(t) if t < RIDE => {
+                let up = Self::Rising(t).up();
+                let at = Pose3::new(TRAY + Vec3::Y * (LIFT * up), Quat::IDENTITY);
+                // It settles by itself first.
+                if t > 0.35 {
+                    acts.drives.push((REEL, Drive::To(at)));
+                }
+                Self::Rising(t + dt)
+            }
+            Self::Rising(_) => {
+                acts.drives.push((REEL, Drive::Away));
+                acts.cue("projector-starts", TRAY + Vec3::Y * 3.0, 0.9);
+                there = true;
+                Self::Empty(0.0)
+            }
+        };
+        there
+    }
+}
+
+/// The door that is only in the film.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Hang {
+    /// There is only a wall.
+    #[default]
+    Bare,
+    /// It has been hung on that, and grows, for so many seconds.
+    Growing(f32),
+    /// It has always been there.
+    Up,
+}
+
+impl Hang {
+    /// How big it is, `0.0..=1.0`.
+    pub fn size(self) -> f32 {
+        match self {
+            Self::Bare => 0.0,
+            Self::Growing(t) => {
+                // A little too big, and then just right.
+                let k = (t / GROWS).clamp(0.0, 1.0) - 1.0;
+                (1.0 + 2.4 * k * k * k + 1.4 * k * k).clamp(0.0, 1.06)
+            }
+            Self::Up => 1.0,
+        }
+    }
+
+    /// Moves on by `dt`. Returns whether it is a door now.
+    pub fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) -> bool {
+        match *self {
+            Self::Bare if facts.cradled.get(CRADLE_WALL) == Some(&Some(DOORLET)) => {
+                acts.cue("door-grows", DOOR, 0.9);
+                acts.drives.push((DOORLET, Drive::Away));
+                *self = Self::Growing(0.0);
+            }
+            Self::Growing(t) if t < GROWS => *self = Self::Growing(t + dt),
+            Self::Growing(_) => {
+                *self = Self::Up;
+                return true;
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
+/// The programme a guest in the first row holds up against the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaflet {
+    /// Nobody has one.
+    #[default]
+    None,
+    /// The guest has it in their glove.
+    Shown,
+    /// Somebody took it.
+    Taken,
+}
+
+impl Leaflet {
+    /// Moves on by `dt`, with the guest's `palm` where it is.
+    pub fn step(&mut self, dt: f32, wanted: bool, palm: Vec3, facts: &Facts<'_>, acts: &mut Acts) {
+        *self = match *self {
+            Self::None if wanted => {
+                acts.drives.push((PROGRAMME, Drive::Home));
+                Self::Shown
+            }
+            Self::Shown if facts.holds(PROGRAMME) => Self::Taken,
+            Self::Shown => {
+                let at = (facts.items.get(PROGRAMME)).map_or(palm, |item| item.pose.position);
+                let way = (palm + Vec3::Y * 0.07 - at) * 7.0;
+                let weight = if facts.tints.get(PROGRAMME).is_some_and(|t| t.colour) {
+                    GRAVITY * dt
+                } else {
+                    0.0
+                };
+                let free = Drive::Free(way + Vec3::Y * weight);
+                acts.drives.push((PROGRAMME, free));
+                Self::Shown
+            }
+            same => same,
+        };
+    }
+}
+
+/// Where the ball goes, from glove to glove: over the heads, and to the door.
+const OVER: [Vec3; 4] = [
+    Vec3::new(-4.95, 2.12, -5.25),
+    Vec3::new(-5.55, 2.2, -5.5),
+    Vec3::new(-6.15, 2.14, -5.15),
+    Vec3::new(-6.6, 1.45, -5.3),
+];
+/// Seconds from one to the next, and what they toss it up by.
+const HANDS: f32 = 0.62;
+const TOSS: f32 = 0.32;
+/// Seconds they hold it to the door.
+const HOLDS: f32 = 1.3;
+/// Where the crowd stands, as a wall nobody climbs, and how high up it still catches something.
+pub const CROWD: (Vec3, Vec3) = (Vec3::new(-6.95, 0.0, -6.15), Vec3::new(-4.62, 3.2, -4.15));
+const CATCH: f32 = 2.7;
+/// Seconds they take to make room.
+const MAKES_ROOM: f32 = 1.8;
+
+/// The audience in front of the door.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Pass {
+    /// There is none.
+    #[default]
+    Nobody,
+    /// They wait, and pass a hat about meanwhile.
+    Waiting,
+    /// They have the ball, for so many seconds, from where they caught it.
+    Over(f32, Vec3),
+    /// They hold it to the door.
+    There(f32),
+    /// It comes back the same way.
+    Back(f32),
+    /// They have made room, for so many seconds.
+    Parted(f32),
+}
+
+/// A place on the way of the ball, `t` seconds after `from` was left.
+fn along(from: Vec3, t: f32) -> Vec3 {
+    let stops = |k: usize| {
+        if k == 0 {
+            from
+        } else {
+            OVER[(k - 1).min(OVER.len() - 1)]
+        }
+    };
+    let at = (t / HANDS).max(0.0);
+    let (k, part) = (at as usize, at.fract());
+    if k >= OVER.len() {
+        return OVER[OVER.len() - 1];
+    }
+    let ease = part * part * (3.0 - 2.0 * part);
+    stops(k).lerp(stops(k + 1), ease) + Vec3::Y * (TOSS * 4.0 * part * (1.0 - part))
+}
+
+/// Seconds it is on its way.
+const WAY: f32 = HANDS * OVER.len() as f32;
+
+impl Pass {
+    /// Whether they stand in the way.
+    pub fn crowded(self) -> bool {
+        !matches!(self, Self::Nobody | Self::Parted(_))
+    }
+
+    /// How far they have stepped aside, `0.0..=1.0`.
+    pub fn parted(self) -> f32 {
+        match self {
+            Self::Parted(t) => {
+                let k = (t / MAKES_ROOM).clamp(0.0, 1.0);
+                k * k * (3.0 - 2.0 * k)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Where the hat is that they pass about at `time`, or at rest.
+    pub fn hat(time: f32) -> Vec3 {
+        // There and back, with a rest at either end.
+        let round = WAY - HANDS;
+        let k = (time / (round + 1.4)).rem_euclid(2.0);
+        let k = if k > 1.0 { 2.0 - k } else { k };
+        along(
+            OVER[0],
+            HANDS + (k * (round + 1.4) - 0.7).clamp(0.0, round - 0.01),
+        )
+    }
+
+    /// Moves on by `dt`. Returns whether the door has its colour now.
+    pub fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) -> bool {
+        let ball = facts.items.get(BALL);
+        let at = ball.map_or(Vec3::ZERO, |ball| ball.pose.position);
+        let mut opened = false;
+        *self = match *self {
+            Self::Waiting => {
+                let (low, high) = CROWD;
+                let over = at.x > low.x - 0.1 && at.x < high.x + 0.25;
+                let over = over && at.z > low.z - 0.2 && at.z < high.z + 0.35;
+                let over = over && at.y > 0.6 && at.y < CATCH;
+                let theirs = facts.year == Year::Film
+                    && ball.is_some_and(|ball| ball.lies())
+                    && facts.tints.get(BALL).is_some_and(|t| t.year == Year::Film);
+                if over && theirs {
+                    acts.cue("ball-caught", at, 0.7);
+                    Self::Over(0.0, at)
+                } else {
+                    Self::Waiting
+                }
+            }
+            Self::Over(t, from) => {
+                let to = Pose3::new(along(from, t), Quat::from_rotation_y(t * 1.7));
+                acts.drives.push((BALL, Drive::To(to)));
+                if (t / HANDS) as u32 != ((t + dt) / HANDS) as u32 {
+                    acts.cue("ball-caught", to.position, 0.45);
+                }
+                if t + dt < WAY {
+                    Self::Over(t + dt, from)
+                } else {
+                    Self::There(0.0)
+                }
+            }
+            Self::There(t) => {
+                let shake = Vec3::new(0.0, (t * 9.0).sin() * 0.01, 0.0);
+                let to = Pose3::new(
+                    OVER[OVER.len() - 1] + shake,
+                    Quat::from_rotation_y(WAY * 1.7),
+                );
+                acts.drives.push((BALL, Drive::To(to)));
+                if t < HOLDS {
+                    Self::There(t + dt)
+                } else {
+                    opened = facts.warm(SPOT_DOOR) && facts.coloured(BALL);
+                    if !opened {
+                        acts.toast = Some("It has no colour left");
+                    }
+                    Self::Back(0.0)
+                }
+            }
+            Self::Back(t) => {
+                // Only as far as the first pair of gloves: from there it is thrown.
+                let last = WAY - HANDS;
+                if t < last {
+                    let turn = Quat::from_rotation_y((WAY - t) * 1.7);
+                    let to = Pose3::new(along(OVER[0], WAY - t - 0.001), turn);
+                    acts.drives.push((BALL, Drive::To(to)));
+                    Self::Back(t + dt)
+                } else {
+                    let to = facts.feet.unwrap_or(Vec3::new(-2.0, 0.0, -5.0)) + Vec3::Y * 1.2;
+                    acts.drives.push((BALL, Drive::Free(thrown(OVER[0], to))));
+                    if facts.is_done(super::state::STEP_CROWD) {
+                        Self::Parted(0.0)
+                    } else {
+                        Self::Waiting
+                    }
+                }
+            }
+            Self::Parted(t) => Self::Parted(t + dt),
+            Self::Nobody => Self::Nobody,
+        };
+        opened
+    }
+
+    /// What is overhead now, for whoever is to reach for it.
+    pub fn overhead(self, time: f32, ball: Vec3) -> Option<Vec3> {
+        match self {
+            Self::Waiting => Some(Self::hat(time)),
+            Self::Over(..) | Self::There(_) | Self::Back(_) => Some(ball),
+            Self::Nobody | Self::Parted(_) => None,
+        }
+    }
+}
+
+/// How something is thrown from `from` so that it comes down at `to`, in a high and friendly arc
+/// that ends just short of whoever is there.
+fn thrown(from: Vec3, to: Vec3) -> Vec3 {
+    let far = (to - from).with_y(0.0);
+    let short = from.with_y(to.y) + far * ((far.length() - 0.5) / far.length().max(0.6)).max(0.2);
+    let t = 0.55 + 0.09 * far.length();
+    let way = (short - from) / t;
+    way + Vec3::Y * (0.5 * GRAVITY * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_passed_never_jumps() {
+        let from = Vec3::new(-4.8, 1.7, -4.6);
+        let mut last = along(from, 0.0);
+        assert!(last.distance(from) < 1e-3);
+        for tick in 1..=(WAY * 60.0) as u32 {
+            let at = along(from, tick as f32 / 60.0);
+            assert!(at.distance(last) < 0.12, "{last} to {at}");
+            last = at;
+        }
+        assert!(last.distance(OVER[OVER.len() - 1]) < 0.05);
+        let mut last = Pass::hat(0.0);
+        for tick in 1..2000 {
+            let at = Pass::hat(tick as f32 / 60.0);
+            assert!(at.distance(last) < 0.12, "{last} to {at}");
+            last = at;
+        }
+    }
+
+    #[test]
+    fn a_friendly_throw_comes_down_in_front_of_whoever_it_is_for() {
+        for to in [Vec3::new(-2.0, 1.2, -5.0), Vec3::new(2.5, 1.2, -4.8)] {
+            let mut way = thrown(OVER[0], to);
+            let mut at = OVER[0];
+            while at.y > to.y || way.y > 0.0 {
+                way.y -= GRAVITY / 240.0;
+                at += way / 240.0;
+            }
+            assert!(at.distance(to) < 0.75, "{at} for {to}");
+        }
+    }
+}

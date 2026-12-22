@@ -68,6 +68,14 @@ impl Parts {
         )
     }
 
+    /// A small ball of radius `r`, such as a knuckle or a rivet, with few corners.
+    pub fn bead(&mut self, r: f32, at: Vec3, rotation: Quat) -> &mut Self {
+        self.add(
+            &sphere_mesh(1.0, 6, 10),
+            Mat4::from_scale_rotation_translation(Vec3::splat(r), rotation, at),
+        )
+    }
+
     /// A solid turned on a lathe: `profile` lists `(radius, height)` from the bottom up, standing
     /// at `at` with its axis turned from `+Y` by `rotation` (metre UVs).
     pub fn turned(
