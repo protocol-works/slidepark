@@ -5,8 +5,9 @@ use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
-use super::rig::{DOOR, OPENING};
+use super::rig::{DOOR, OPENING, TOP};
 use super::state::House;
+use super::toy::{self, Toy};
 use super::visits::{LIFT, Pass, TRAY};
 use crate::interact::film::Year;
 use crate::interact::kit::{Parts, plain};
@@ -14,9 +15,8 @@ use crate::interact::spec::{Item, Nature, Pose3};
 use crate::interact::things::Stuff;
 use crate::zones::cinema::{STAGE_Y, reel};
 
-/// Half the size of the programme and of the small door.
+/// Half the size of the programme.
 const LEAF: Vec3 = Vec3::new(0.105, 0.147, 0.006);
-const SMALL: Vec3 = Vec3::new(0.125, 0.145, 0.014);
 /// Where somebody in the first row holds the programme up.
 const HELD: Vec3 = Vec3::new(-3.0, 1.62, -4.05);
 /// Where the small door goes on the wall.
@@ -29,9 +29,15 @@ pub const LAMP: Vec3 = Vec3::new(TRAY.x + 0.55, 3.85, 10.3);
 pub struct Looks {
     pub rust: StandardMaterial,
     pub brass: StandardMaterial,
+    /// Brass that has been knocked about for years.
+    pub beaten: StandardMaterial,
+    /// Oak, oiled by hands.
+    pub oak: StandardMaterial,
     /// The printed faces of a reel.
     pub print: StandardMaterial,
     pub sun: StandardMaterial,
+    /// The desert that the door stood in, with a light of its own.
+    pub desert: StandardMaterial,
     pub programme: StandardMaterial,
     pub plaster: StandardMaterial,
     pub brick: StandardMaterial,
@@ -40,10 +46,12 @@ pub struct Looks {
 /// The nodes that move.
 #[derive(Clone, Copy, Debug)]
 pub struct Props {
-    tray: NodeId,
+    tray: [NodeId; 2],
     lamp: NodeId,
     leaves: [NodeId; 2],
-    knobs: [NodeId; 2],
+    light: NodeId,
+    pulls: [NodeId; 2],
+    toy: Toy,
     wall: NodeId,
     bricks: NodeId,
     hat: [NodeId; 2],
@@ -62,21 +70,6 @@ pub struct Made {
 
 fn origin() -> Pose3 {
     Pose3::new(Vec3::ZERO, Quat::IDENTITY)
-}
-
-/// One face of a leaf of the door: `side` is -1 for the left half as one looks at it along `-Z`.
-fn half_of(face: &mut Parts, side: f32, size: Vec2, z: f32, out: f32) {
-    let part = if side < 0.0 {
-        [0.0, 0.0, 0.5, 1.0]
-    } else {
-        [0.5, 0.0, 1.0, 1.0]
-    };
-    face.card(
-        Vec3::new(side * size.x * 0.5, 0.0, z),
-        Vec3::X * (out * size.x),
-        Vec3::Y * size.y,
-        part,
-    );
 }
 
 /// Builds all of it.
@@ -113,37 +106,95 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
         );
     }
     shaft.spawn(scene, looks.rust, "hoist-rails", origin());
+    // The tray: a pan of beaten brass with a rolled rim, and oak slats in it for the cans to lie on.
+    let hung = Pose3::new(TRAY, Quat::IDENTITY);
     let mut tray = Parts::new();
     tray.block(
-        Vec3::new(0.54, 0.02, 0.46),
-        0.006,
-        Vec3::NEG_Y * 0.042,
+        Vec3::new(0.56, 0.014, 0.48),
+        0.005,
+        Vec3::NEG_Y * 0.052,
         Quat::IDENTITY,
     );
-    for (size, at) in [
-        (Vec3::new(0.54, 0.05, 0.016), Vec3::new(0.0, -0.01, -0.222)),
-        (Vec3::new(0.54, 0.05, 0.016), Vec3::new(0.0, -0.01, 0.222)),
-        (Vec3::new(0.016, 0.05, 0.46), Vec3::new(-0.262, -0.01, 0.0)),
-        (Vec3::new(0.016, 0.05, 0.46), Vec3::new(0.262, -0.01, 0.0)),
-    ] {
-        tray.block(size, 0.004, at, Quat::IDENTITY);
-    }
+    let rim = Vec3::new(0.272, 0.016, 0.232);
     for side in [-1.0_f32, 1.0] {
-        tray.rod(
-            Vec3::new(side * 0.262, 0.0, 0.0),
-            Vec3::new(side * 0.262, 3.3, 0.0),
-            0.005,
-            6,
+        let (x, z) = (side * rim.x, side * rim.z);
+        tray.block(
+            Vec3::new(0.56, 0.072, 0.012),
+            0.004,
+            Vec3::new(0.0, -0.02, z),
+            Quat::IDENTITY,
+        )
+        .block(
+            Vec3::new(0.012, 0.072, 0.48),
+            0.004,
+            Vec3::new(x, -0.02, 0.0),
+            Quat::IDENTITY,
+        )
+        .rod(
+            Vec3::new(-rim.x, rim.y, z),
+            Vec3::new(rim.x, rim.y, z),
+            0.0095,
+            12,
+        )
+        .rod(
+            Vec3::new(x, rim.y, -rim.z),
+            Vec3::new(x, rim.y, rim.z),
+            0.0095,
+            12,
         );
+        for end in [-1.0_f32, 1.0] {
+            let corner = Vec3::new(x, rim.y, end * rim.z);
+            tray.bead(0.012, corner, Quat::IDENTITY);
+            // A strap round each corner, riveted.
+            tray.block(
+                Vec3::new(0.07, 0.03, 0.017),
+                0.003,
+                Vec3::new(side * 0.243, -0.022, end * rim.z),
+                Quat::IDENTITY,
+            )
+            .bead(
+                0.007,
+                Vec3::new(side * 0.226, -0.022, end * (rim.z + 0.008)),
+                Quat::IDENTITY,
+            )
+            .bead(
+                0.007,
+                Vec3::new(side * 0.256, -0.022, end * (rim.z + 0.008)),
+                Quat::IDENTITY,
+            );
+        }
+        // An ear on either side for its cable.
+        tray.ring(Vec3::new(x, 0.042, 0.0), Vec3::X, 0.018, 0.005)
+            .rod(Vec3::new(x, 0.056, 0.0), Vec3::new(x, 3.3, 0.0), 0.0045, 6);
     }
     // The spindle that a reel sits on.
-    tray.rod(Vec3::NEG_Y * 0.04, Vec3::Y * 0.05, 0.0085, 12);
-    let tray = tray.spawn(
-        scene,
-        looks.brass,
-        "hoist-tray",
-        Pose3::new(TRAY, Quat::IDENTITY),
+    tray.turned(
+        &[
+            (0.001, -0.046),
+            (0.05, -0.046),
+            (0.046, -0.034),
+            (0.0085, -0.03),
+            (0.0085, 0.046),
+            (0.001, 0.052),
+        ],
+        20,
+        Vec3::ZERO,
+        Quat::IDENTITY,
     );
+    let mut bed = Parts::new();
+    for slat in 0..6_u8 {
+        let z = -0.1875 + 0.075 * f32::from(slat);
+        bed.block(
+            Vec3::new(0.525, 0.012, 0.066),
+            0.0035,
+            Vec3::new(0.0, -0.04, z),
+            Quat::IDENTITY,
+        );
+    }
+    let tray = [
+        tray.spawn(scene, looks.beaten, "hoist-tray", hung),
+        bed.spawn(scene, looks.oak, "hoist-bed", hung),
+    ];
     let lamp_at = LAMP + Vec3::Y * 0.02;
     let lean = Quat::from_rotation_arc(Vec3::NEG_Y, (TRAY - LAMP).normalize());
     let mut shade = Parts::new();
@@ -230,50 +281,21 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
 
     // --- The door as one takes it off the screen. ---
     let small = Pose3::new(HOOK, Quat::from_rotation_y(FRAC_PI_2));
-    let mut slab = Parts::new();
-    slab.block(SMALL * 2.0, 0.004, Vec3::ZERO, Quat::IDENTITY);
-    let mut faces = Parts::new();
-    for out in [1.0_f32, -1.0] {
-        for side in [-1.0_f32, 1.0] {
-            let size = Vec2::new(SMALL.x - 0.008, SMALL.y * 2.0 - 0.016);
-            half_of(&mut faces, side * out, size, out * (SMALL.z + 0.0008), out);
-        }
-    }
-    let mut handles = Parts::new();
-    for out in [1.0_f32, -1.0] {
-        for side in [-1.0_f32, 1.0] {
-            handles.egg(
-                Vec3::new(0.0045, 0.0045, 0.006),
-                Vec3::new(side * 0.012, -0.004, out * (SMALL.z + 0.005)),
-                Quat::IDENTITY,
-            );
-        }
-    }
-    let doorlet = Item {
-        name: "small door",
-        parts: vec![
-            slab.spawn(scene, looks.brass, "doorlet-frame", small),
-            faces.spawn(scene, looks.sun, "doorlet", small),
-            handles.spawn(scene, looks.brass, "doorlet-knobs", small),
-        ],
-        half: SMALL,
-        home: small,
-        mass: 0.6,
-        hold: Quat::from_rotation_y(0.25),
-        nature: Nature::PLAIN,
-    };
+    let (doorlet, toy) = toy::build(scene, stuff, looks, small);
+    film.push(toy.loose());
 
     // --- The same door on the wall: two leaves about their hinges, and a knob on each. ---
     let (half, high) = OPENING;
+    let sill = 1.0 - high / TOP;
     let leaves = [-1.0_f32, 1.0].map(|side| {
         // As one looks at the wall, along -X, +Z is to the left.
         let mut leaf = Parts::new();
-        let middle = Vec3::new(0.0, 0.0, -side * half * 0.5);
+        let middle = Vec3::new(0.0, (high - TOP) * 0.5, -side * half * 0.5);
         for (x, out) in [(0.02, 1.0_f32), (-0.02, -1.0)] {
             let part = if side > 0.0 {
-                [0.0, 0.0, 0.5, 1.0]
+                [0.0, sill, 0.5, 1.0]
             } else {
-                [0.5, 0.0, 1.0, 1.0]
+                [0.5, sill, 1.0, 1.0]
             };
             leaf.card(
                 middle + Vec3::X * x,
@@ -282,30 +304,53 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
                 part,
             );
         }
-        leaf.spawn(scene, looks.sun, "sun-door", origin())
+        // The edges of it.
+        for z in [0.0, -side * half] {
+            leaf.sheet(1, 1, |u, v| {
+                let at = Vec3::new(0.02 - 0.04 * u, middle.y + high * (v - 0.5), z);
+                (at, [0.004 + 0.008 * u, 0.5 + 0.4 * v])
+            });
+        }
+        leaf.spawn(
+            scene,
+            looks.sun.with_double_sided(true),
+            "sun-door",
+            origin(),
+        )
     });
-    let knobs = [(); 2].map(|()| {
-        let mut knob = Parts::new();
-        knob.turned(
-            &[
-                (0.001, 0.0),
-                (0.034, 0.0),
-                (0.032, 0.008),
-                (0.011, 0.012),
-                (0.011, 0.034),
-                (0.026, 0.044),
-                (0.031, 0.058),
-                (0.024, 0.071),
-                (0.001, 0.075),
-            ],
-            24,
-            Vec3::ZERO,
-            Quat::from_rotation_z(-FRAC_PI_2),
-        );
-        knob.spawn(scene, looks.brass, "sun-knob", origin())
+    // The light over it does not open.
+    let mut light = Parts::new();
+    light.card(
+        Vec3::new(0.0, high * 0.5, 0.0),
+        Vec3::NEG_Z * (half * 2.0),
+        Vec3::Y * (TOP - high),
+        [0.0, 0.0, 1.0, sill],
+    );
+    let light = light.spawn(scene, looks.sun, "sun-light", origin());
+    let pulls = [(); 2].map(|()| {
+        // A bar of brass on two feet.
+        let mut pull = Parts::new();
+        let bar = Vec3::X * 0.058;
+        pull.rod(bar - Vec3::Y * 0.2, bar + Vec3::Y * 0.2, 0.0135, 16);
+        for y in [-1.0_f32, 1.0] {
+            pull.egg(
+                Vec3::new(0.0165, 0.012, 0.0165),
+                bar + Vec3::Y * (y * 0.2),
+                Quat::IDENTITY,
+            );
+            let foot = Vec3::Y * (y * 0.15);
+            pull.rod(foot, foot + bar, 0.009, 12).turned(
+                &[(0.001, 0.0), (0.021, 0.0), (0.019, 0.006), (0.009, 0.01)],
+                18,
+                foot,
+                Quat::from_rotation_z(-FRAC_PI_2),
+            );
+        }
+        pull.spawn(scene, looks.brass, "sun-pull", origin())
     });
     film.extend(leaves);
-    film.extend(knobs);
+    film.push(light);
+    film.extend(pulls);
 
     // --- What is in the wall otherwise: plaster then, and bricks today. ---
     let mut wall = Parts::new();
@@ -334,7 +379,9 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
             tray,
             lamp,
             leaves,
-            knobs,
+            light,
+            pulls,
+            toy,
             wall,
             bricks,
             hat,
@@ -360,29 +407,33 @@ impl Props {
         };
         let there = |yes: bool| if yes { Vec3::ONE } else { GONE };
         let tray = TRAY + Vec3::Y * (LIFT * house.feed.up());
-        put(self.tray, tray, Quat::IDENTITY, Vec3::ONE);
+        for node in self.tray {
+            put(node, tray, Quat::IDENTITY, Vec3::ONE);
+        }
 
         // The door grows out of the place it was hung in.
         let size = house.hang.size();
-        let (half, high) = OPENING;
-        let middle = Vec3::new(DOOR.x - 0.03, high * 0.5, DOOR.z);
+        let (half, _) = OPENING;
+        let middle = Vec3::new(DOOR.x - 0.03, TOP * 0.5, DOOR.z);
         let middle = HOOK.lerp(middle, size.clamp(0.0, 1.0));
         let scale = if size > 0.0 {
             Vec3::splat(size.max(0.06))
         } else {
             GONE
         };
+        // The light stands in front of the wall, the leaves in the opening.
+        let proud = Vec3::X * (0.046 * scale.x);
+        put(self.light, middle + proud, Quat::IDENTITY, scale);
         let k = house.door * house.door * (3.0 - 2.0 * house.door);
         for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
             let swing = Quat::from_rotation_y(side * (1.72 * k + 0.012 * house.shake().abs()));
             let hinge = middle + Vec3::Z * (side * half * scale.x);
             put(self.leaves[index], hinge, swing, scale);
-            let knob = Vec3::new(0.02, -0.03, -side * (half - 0.085));
-            let turn = swing * Quat::from_rotation_x(house.shake() * 0.5);
+            let pull = Vec3::new(0.02, 1.06 - TOP * 0.5, -side * (half - 0.067));
             put(
-                self.knobs[index],
-                hinge + swing * (knob * scale),
-                turn,
+                self.pulls[index],
+                hinge + swing * (pull * scale),
+                swing,
                 scale,
             );
         }
@@ -404,6 +455,7 @@ impl Props {
         for node in self.hat {
             put(node, hat, tilt, there(passed));
         }
+        self.toy.draw(scene, &house.peep);
         let lit = 0.3 + house.hoist_light() * 0.5;
         if let Some(lamp) = scene.material_mut(self.lamp) {
             lamp.emissive = lit;

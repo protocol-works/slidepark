@@ -5,8 +5,9 @@ use std::f32::consts::PI;
 use relic::prelude::*;
 
 use crate::interact::film::Year;
-use crate::interact::kit::Parts;
+use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
+use crate::interact::things::Stuff;
 use crate::zones::cinema::{self, hash, shash, sheet};
 
 /// Middle of the screen and half its size.
@@ -18,15 +19,20 @@ const LAMPS: (usize, usize) = (0, 1);
 /// Builds the parts that are there only in the film.
 pub fn build(
     scene: &mut Scene,
-    boards: StandardMaterial,
+    stuff: &Stuff,
+    cloth: &cinema::seats::Cloth,
     taken: &[(u32, f32, u32)],
 ) -> Vec<NodeId> {
-    let mut nodes = cinema::seats::whole(scene, taken);
+    let mut nodes = cinema::seats::whole(scene, taken, cloth);
     let white = StandardMaterial::from_hex(0x444441)
         .with_rim(0.0)
         .with_roughness(0.8);
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     nodes.push(canvas(0.0).spawn(scene, white, "new-screen", origin));
+    let boards = stuff
+        .timber(0x7c5638)
+        .with_clearcoat(0.4, 0.3)
+        .with_double_sided(true);
     // Boards under the seats, waxed, where there is bare concrete today.
     let mut floor = Parts::new();
     for side in [-1.0_f32, 1.0] {
@@ -40,6 +46,22 @@ pub fn build(
         );
     }
     nodes.push(floor.spawn(scene, boards, "new-boards", origin));
+    // The joints between them, which run down the house.
+    let mut joints = Parts::new();
+    for side in [-1.0_f32, 1.0] {
+        for plank in 0..36_u8 {
+            let x = side * (0.75 + 0.136 * f32::from(plank));
+            joints.sheet(1, 12, |u, v| {
+                let z = -4.22 + 12.5 * v;
+                (
+                    Vec3::new(x + 0.005 * u, cinema::floor_y(z) + 0.0085, z),
+                    [u, v],
+                )
+            });
+        }
+    }
+    let gap = plain(0x140e0a, 0.9, 0.0).with_double_sided(true);
+    nodes.push(joints.spawn(scene, gap, "new-boards-joints", origin));
     nodes
 }
 
@@ -67,7 +89,13 @@ fn canvas(lift: f32) -> Parts {
 pub struct Reel {
     /// Its node.
     pub node: NodeId,
+    /// The picture, and the two scenes of it that stay on the screen.
+    scenes: TextureId,
+    stills: TextureId,
 }
+
+/// The number of the first still: the scenes of the picture come before it.
+pub const STILLS: u8 = 15;
 
 /// Seconds a scene lasts, and the time at either end of it in which it is dark.
 const SCENE: f32 = 6.0;
@@ -79,8 +107,9 @@ const SHINE: f32 = 0.95;
 const REELS: [&[u8]; 4] = [&[0, 1], &[2, 3], &[4, 5], &[6, 7, 8]];
 
 impl Reel {
-    /// Hangs it up. `scenes` holds three by five of them, and `black` is black.
-    pub fn build(scene: &mut Scene, scenes: TextureId, black: TextureId) -> Self {
+    /// Hangs it up. `scenes` holds three by five of them, `stills` two, one over the other, and
+    /// `black` is black.
+    pub fn build(scene: &mut Scene, [scenes, stills]: [TextureId; 2], black: TextureId) -> Self {
         let light = StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
             .with_rim(0.0)
             .with_albedo_map(black)
@@ -93,7 +122,11 @@ impl Reel {
         if let Some(mut node) = scene.node_mut_by_id(node) {
             node.set_cast_shadow(false);
         }
-        Self { node }
+        Self {
+            node,
+            scenes,
+            stills,
+        }
     }
 
     /// Shows what is on at `time` with `reels` of the lost ones brought back.
@@ -114,13 +147,20 @@ impl Reel {
         let weave = Vec2::new(shash(frame, 5) * 0.0012, shash(frame, 6) * 0.0022);
         // The camera moves in a little.
         let zoom = 1.0 - 0.07 * k - 0.02;
-        let (x, y) = (f32::from(cell % 3), f32::from(cell / 3));
+        let (sheet, across, down, cell) = if cell < STILLS {
+            (self.scenes, 3_u8, 5_u8, cell)
+        } else {
+            (self.stills, 1, 2, cell - STILLS)
+        };
+        let (x, y) = (f32::from(cell % across), f32::from(cell / across));
+        let size = Vec2::new(1.0 / f32::from(across), 1.0 / f32::from(down));
         let edge = (k.min(1.0 - k) * SCENE / CUT).clamp(0.0, 1.0);
         if let Some(material) = scene.material_mut(self.node) {
-            material.uv_scale = [zoom / 3.0, zoom * 0.2];
+            material.emissive_map = Some(sheet);
+            material.uv_scale = [zoom * size.x, zoom * size.y];
             material.uv_offset = [
-                (x + (1.0 - zoom) * 0.5 + weave.x) / 3.0,
-                (y + (1.0 - zoom) * 0.5 + weave.y) * 0.2,
+                (x + (1.0 - zoom) * 0.5 + weave.x) * size.x,
+                (y + (1.0 - zoom) * 0.5 + weave.y) * size.y,
             ];
             material.emissive = SHINE * edge * (0.94 + 0.06 * hash(frame, 17));
         }
@@ -140,6 +180,39 @@ pub fn light(scene: &mut Scene, year: Year) {
     // The roof is whole, so there is no sun.
     if let Some(sun) = lamps.get_mut(LAMPS.1).filter(|_| film) {
         sun.intensity = 0.0;
+    }
+}
+
+/// Light that is only there on a night with a film on: what the screen gives back to the first rows,
+/// and a lamp over either side door. Where from, how much and how far.
+const GLOWS: [(Vec3, f32, f32); 4] = [
+    (Vec3::new(-2.2, 3.0, -7.6), 3.4, 8.0),
+    (Vec3::new(2.2, 3.0, -7.6), 3.4, 8.0),
+    (Vec3::new(-5.7, 3.5, -4.4), 2.2, 6.0),
+    (Vec3::new(5.7, 3.5, -4.4), 2.2, 6.0),
+];
+
+/// Hangs them up, all of them out. Returns the first.
+pub fn glows(scene: &mut Scene) -> usize {
+    let mut first = usize::MAX;
+    for (at, _, far) in GLOWS {
+        first = first.min(scene.add_point_light(PointLight::new(at, 0xffe6c4, 0.0, far)));
+    }
+    first
+}
+
+/// Sets them, from the `first`, to how the evening is. The two of the screen flicker with it.
+pub fn glow(scene: &mut Scene, first: usize, house: &super::state::House) {
+    let film = house.year == Year::Film;
+    let frame = (house.time * 12.0).max(0.0) as u32;
+    let shines = 0.86 + 0.14 * hash(frame, 17);
+    let lamps = scene.point_lights_mut().iter_mut().skip(first);
+    for (nth, (lamp, (_, bright, _))) in lamps.zip(GLOWS).enumerate() {
+        lamp.intensity = match (film, nth) {
+            (false, _) => 0.0,
+            (true, 0 | 1) => bright * shines,
+            _ => bright,
+        };
     }
 }
 

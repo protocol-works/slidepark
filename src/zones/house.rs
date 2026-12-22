@@ -3,18 +3,25 @@
 //! on the wall behind that.
 //!
 //! The shell is the cinema's own. What is new is in `rig.rs` (the rope with the sandbags, the
-//! shutter, the painted door), `props.rs` (the hoist, the programme, the door off the screen),
-//! `corn.rs` (the popcorn), `cast.rs` (the audience), and `state.rs`, `visits.rs` and
-//! `premiere.rs` (what happens). `walks.rs` has the scripted player's way through all of it.
+//! painted door), `shutter.rs`, `props.rs` (the hoist, the programme, the door on the wall),
+//! `toy.rs` (that door while it is small), `corn.rs` and `cart.rs` (the popcorn), `cast.rs` (the
+//! audience), and `state.rs`, `visits.rs`, `relay.rs` (what they hand on), `drain.rs` (the ball that
+//! loses its colour) and `premiere.rs` (what happens). `walks.rs` has the scripted player's way
+//! through all of it.
 
+mod cart;
 mod cast;
 mod corn;
+mod drain;
 mod dress;
 mod forest;
 mod premiere;
 mod props;
+mod relay;
 mod rig;
+mod shutter;
 mod state;
+mod toy;
 mod visits;
 mod walks;
 
@@ -28,13 +35,13 @@ use crate::interact::things::{self, Stuff};
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Shot, Zone};
-use crate::zones::guests::Crowd;
+use crate::zones::guests::{Crowd, Detail};
 
 use super::cinema;
 use state::House;
 
 /// What of the cinema is only there today.
-const TODAY: [&str; 7] = [
+const TODAY: [&str; 9] = [
     "exit-door",
     "exit-door-brass",
     "breach-bricks",
@@ -42,7 +49,10 @@ const TODAY: [&str; 7] = [
     "screen-timber",
     "screen-flaps",
     "projected-image",
+    "film-ribbon",
+    "film-cans",
 ];
+
 /// Builds it from the cinema's own parts.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut ctx = BuildCtx {
@@ -50,6 +60,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         dir: "cinema",
     };
     let mut zone = cinema::build(&mut ctx)?;
+    settle(&mut zone.scene);
     let rust = ctx
         .material(&mut zone.scene, "rust", 1.0)?
         .with_metallic(0.3)
@@ -71,31 +82,75 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let black = ctx.texture(&mut zone.scene, "black.png", TexKind::Color)?;
     let stuff = Stuff::new(&mut ctx, &mut zone.scene);
     ctx.dir = "house";
+    let mut load = |name: &str, tile_m: f32| -> BuildResult<StandardMaterial> {
+        Ok(ctx.material(&mut zone.scene, name, tile_m)?.with_rim(0.0))
+    };
+    let beaten = load("brass", 0.55)?
+        .with_metallic(0.4)
+        .with_color_hex(0xfff0d0);
+    let enamel = load("enamel", 0.85)?.with_clearcoat(0.8, 0.08);
+    let plush = load("plush", 0.92)?.with_sheen(0.55, 0.42, 0xe08a78);
+    let soft = |look: StandardMaterial, normal_scale: f32| StandardMaterial {
+        normal_scale,
+        ..look
+    };
+    let (beaten, enamel, plush) = (soft(beaten, 0.35), soft(enamel, 0.3), soft(plush, 0.35));
+    // One picture for the whole door, inlay and all, under a coat of lacquer.
+    let sun = load("sundoor", 1.0)?.with_clearcoat(0.5, 0.16);
+    let sack = load("sack", 0.22)?;
+    let steel = load("steel", 1.1)?
+        .with_metallic(0.15)
+        .with_color_hex(0x9ea49c);
+    let steel = soft(steel, 0.3);
+    let painted = soft(load("painted", 1.0)?, 0.55);
     let film = ctx.texture(&mut zone.scene, "reel.jpg", TexKind::Color)?;
-    let sun = ctx.texture(&mut zone.scene, "sun_door.jpg", TexKind::Color)?;
+    let stills = ctx.texture(&mut zone.scene, "stills.jpg", TexKind::Color)?;
     let programme = ctx.texture(&mut zone.scene, "programme.jpg", TexKind::Color)?;
+    let sign = ctx.texture(&mut zone.scene, "popcorn.jpg", TexKind::Color)?;
+    let oak = boards.with_color_hex(0xc79a6a).with_double_sided(false);
     let props = props::Looks {
         rust,
         brass: stuff.metal(0xc79a4b, 0.28),
+        beaten,
+        oak,
         print,
-        sun: props::printed(sun, 0.32),
+        sun,
+        desert: StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0)
+            .with_rim(0.0)
+            .with_albedo_map(black)
+            .with_emissive_map(stills)
+            .with_emissive(0.9),
         programme: props::printed(programme, 0.8),
         plaster,
         brick,
     };
     let looks = Looks {
         props,
-        forest: forest::Looks::load(&mut ctx, &mut zone.scene)?,
-        sack: ctx.material(&mut zone.scene, "sack", 0.22)?.with_rim(0.0),
-        boards,
-        rust,
-        film: (film, black),
+        forest: forest::Looks::load(&mut ctx, &mut zone.scene, beaten)?,
+        rig: rig::Looks {
+            sack,
+            steel,
+            brass: beaten,
+            paint: painted,
+        },
+        cart: cart::Looks {
+            enamel,
+            brass: beaten,
+            sign: props::printed(sign, 0.34).with_clearcoat(0.5, 0.15),
+            wood: oak,
+        },
+        cloth: cinema::seats::Cloth {
+            plush,
+            cord: stuff.matt(0xc49a52).with_sheen(0.3, 0.5, 0xf0d8a0),
+        },
+        film: ([film, stills], black),
     };
     // Whoever comes with a reel is to see from the front where that goes.
     let lamp = zone.scene.add_spot_light(
         SpotLight::look_at(props::LAMP, visits::TRAY, 0xffd9a0, 0.0, 6.0, 0.7)
             .with_angles(0.35, 0.7),
     );
+    let glows = dress::glows(&mut zone.scene);
     let house = Shared::new(House::default());
     // The nodes are made with the puzzle, once the light is baked; the hook that moves them is
     // made here and finds them then.
@@ -107,6 +162,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             projector(scene, t);
         }
         dress::light(scene, played.borrow().year);
+        dress::glow(scene, glows, &played.borrow());
         if let Some(lamp) = scene.spot_lights_mut().get_mut(lamp) {
             lamp.intensity = played.borrow().hoist_light();
         }
@@ -131,15 +187,40 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     Ok(zone)
 }
 
+/// What lies in the way of 1936: it is hidden then, but a shadow of it that is baked into the floor
+/// would stay.
+const IN_THE_WAY: [&str; 3] = ["film-ribbon", "film-cans", "fallen-laths"];
+
+/// Makes the cinema ready for two years at once, before its light is baked.
+fn settle(scene: &mut Scene) {
+    for name in IN_THE_WAY {
+        for node in kit::find(scene, name) {
+            things::unshadowed(scene, node);
+        }
+    }
+    // The hood of the shutter takes the place of the exit sign, which goes up over it.
+    const FROM: Vec3 = Vec3::new(-7.0, 2.36, rig::DOOR.z);
+    const TO: Vec3 = Vec3::new(-7.0, 2.955, rig::DOOR.z);
+    const SIZE: f32 = 0.78;
+    for name in ["exit-sign", "exit-sign-box"] {
+        for node in kit::find(scene, name) {
+            if let Some(sign) = scene.transform_mut(node) {
+                sign.position = TO - FROM * SIZE;
+                sign.scale = Vec3::splat(SIZE);
+            }
+        }
+    }
+}
+
 /// What the new things are made of.
 struct Looks {
     props: props::Looks,
     forest: forest::Looks,
-    sack: StandardMaterial,
-    boards: StandardMaterial,
-    rust: StandardMaterial,
-    /// The scenes of the film, and black.
-    film: (TextureId, TextureId),
+    rig: rig::Looks,
+    cart: cart::Looks,
+    cloth: cinema::seats::Cloth,
+    /// The scenes of the film with the ones that stay, and black.
+    film: ([TextureId; 2], TextureId),
 }
 
 /// Everything that moves.
@@ -150,6 +231,7 @@ struct Cast {
     corn: NodeId,
     props: props::Props,
     guests: Crowd,
+    drops: drain::Drops,
     show: premiere::Show,
 }
 
@@ -158,6 +240,7 @@ impl Cast {
         self.rig.draw(scene, house);
         house.corn.draw(scene, self.corn);
         self.props.draw(scene, house);
+        self.drops.draw(scene, &house.drain);
         (self.reel).draw(scene, house.time, house.loaded, house.still());
         self.meadow.draw(scene, house.time, |at| house.bloom(at));
         self.guests.draw(scene, |who| {
@@ -180,22 +263,34 @@ fn furnish(
     looks: &Looks,
     house: &Shared<House>,
 ) -> (Gameplay, Cast) {
-    let rig = rig::build(scene, stuff, looks.rust, looks.sack);
+    // Once the light is baked they may throw a shadow again.
+    for name in IN_THE_WAY {
+        for node in kit::find(scene, name) {
+            if let Some(mut node) = scene.node_mut_by_id(node) {
+                node.set_cast_shadow(true);
+            }
+        }
+    }
+    let rig = rig::build(scene, stuff, &looks.rig);
     let meadow = forest::Meadow::build(scene, &looks.forest);
-    let mut set = forest::trees(scene, &looks.forest);
-    let seats = dress::build(scene, looks.boards, &cast::TAKEN);
+    let mut set = forest::trees(scene, &looks.forest, stuff);
+    let seats = dress::build(scene, stuff, &looks.cloth, &cast::TAKEN);
     let show = premiere::Show::build(scene, stuff, &looks.forest, seats[2]);
     set.extend(seats);
     set.extend(&meadow.nodes);
     let reel = dress::Reel::build(scene, looks.film.0, looks.film.1);
     set.push(reel.node);
-    let (corn, cart) = corn::build(scene, stuff);
+    let corn = corn::build(scene, stuff);
+    let cart = cart::build(scene, stuff, &looks.cart);
     let everybody: Vec<_> = (cast::everybody().into_iter().enumerate())
-        .map(|(index, manner)| (cast::dress(index), manner))
+        .map(|(index, manner)| {
+            let (dress, style) = cast::dress(index);
+            (dress, style, manner)
+        })
         .collect();
-    let guests = Crowd::rising(scene, stuff, &everybody, false);
+    let guests = Crowd::styled(scene, stuff, &everybody, Detail::Fine);
     let made = props::build(scene, stuff, &looks.props);
-
+    let poppy = premiere::poppy(scene, stuff);
     let film = |node: NodeId| Effect::new(Trigger::Film, 0.0, EffectKind::Show(node));
     let mut effects: Vec<Effect> = (rig.film.iter().copied())
         .chain(cart)
@@ -219,6 +314,8 @@ fn furnish(
         scene,
         stuff,
         (Trigger::Unfilmed, Trigger::Film),
+        // A film has no eye for dark wood: it was waxed for the evening.
+        4.2,
     ));
 
     let ball = things::beach_ball(
@@ -227,6 +324,7 @@ fn furnish(
         [0xc4341f, 0xd8a530],
         Pose3::new(Vec3::new(-0.6, 0.2, -4.9), Quat::from_rotation_y(0.3)),
     );
+    let drops = drain::Drops::build(scene, &ball.parts);
     let [reel_item, programme, doorlet] = made.items;
     let film_set = FilmSet {
         things: vec![
@@ -234,6 +332,7 @@ fn furnish(
             Thing::today(1.3).waiting(),
             Thing::prop(1.0).waiting(),
             Thing::prop(1.0).waiting(),
+            Thing::prop(0.8).waiting(),
         ],
         spots: vec![
             Spot {
@@ -318,7 +417,7 @@ fn furnish(
     let gameplay = Gameplay {
         display_name: "Picture House",
         exit_name: "slide",
-        items: vec![ball, reel_item, programme, doorlet],
+        items: vec![ball, reel_item, programme, doorlet, poppy],
         effects,
         film: Some(film_set),
         puzzle: PuzzleDef {
@@ -339,12 +438,12 @@ fn furnish(
                 StepDef::new("There is a door, but only in the film.")
                     .plainly("The door on the programme looks just like the one on the screen. Swap them, and hang it on the wall."),
                 StepDef::new("Another reel for the booth.")
-                    .plainly("The hoist at the back of the house takes it up.")
+                    .plainly("The hoist at the back takes it up. Throw it to them: they pass things along.")
                     .with_toast("There is more of the picture now"),
                 StepDef::new("There is an audience in front of the door.")
                     .plainly("They pass things along. Throw them something with colour in it."),
                 StepDef::new("The last reel. The whole house is waiting for it.")
-                    .plainly("Everybody looks at the hoist at the back. Put the reel on it."),
+                    .plainly("Throw it to them. They hand it to the back, where the hoist is."),
             ],
             locked: "The fire shutter is down",
             solved_objective: "The door is open.",
@@ -365,6 +464,7 @@ fn furnish(
             corn,
             props: made.props,
             guests,
+            drops,
             show,
         },
     )
