@@ -152,7 +152,7 @@ impl Play {
                             && puzzle.blocked(&gameplay.puzzle, s.step).is_none()
                     })
                 };
-                let (mut let_go, mut throw) = (input.drop, input.throw);
+                let mut throw = input.throw;
                 if input.interact {
                     match self.target {
                         Target::Socket(socket) => {
@@ -206,11 +206,11 @@ impl Play {
                                 self.hud.push_toast(remark.says);
                             }
                         }
-                        // E on nothing puts the thing down.
-                        Target::None | Target::Trace(_) => let_go = true,
+                        // Putting it down has a key of its own.
+                        Target::None | Target::Trace(_) => {}
                     }
                 }
-                let_go |= throw;
+                let let_go = input.drop || throw;
                 if let Hands::Carrying { item, grip } = hands
                     && (let_go || ride.is_some())
                 {

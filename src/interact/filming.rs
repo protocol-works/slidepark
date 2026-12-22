@@ -40,7 +40,7 @@ const ARM: (f32, f32) = (0.55, 1.6);
 const HIDES: f32 = 0.94;
 /// Share of the way to the double at which it is held at most.
 const BEFORE: f32 = 0.68;
-/// How far one may look away from the double meanwhile, in radians.
+/// How far one may look away from the middle of the double meanwhile, in radians, or else beside it.
 const LOOKS_AWAY: f32 = 0.7;
 
 /// What comes of holding an item up for one more tick.
@@ -73,7 +73,12 @@ pub(super) fn cover(
     });
     let to = swap.centre - view.eye;
     let distance = to.length();
-    if !alike || distance > swap.reach + swap.radius || to.angle_between(view.dir) > LOOKS_AWAY {
+    // Close to something large one may look at its edge, and that is far from its middle.
+    let along = to.dot(view.dir);
+    let beside = (to - view.dir * along).length();
+    let on_it = along > 0.0 && beside <= swap.radius + 0.03 * distance;
+    let away = !on_it && to.angle_between(view.dir) > LOOKS_AWAY;
+    if !alike || distance > swap.reach + swap.radius || away {
         return Cover::Lowered;
     }
     if t >= COVERS {

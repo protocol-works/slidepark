@@ -184,9 +184,11 @@ pub fn aim(
     }
     if carried.is_some() {
         let film = gameplay.film.is_some();
+        let early = runtime.film.as_ref().map_or(0, |film| film.acts.early);
         for (index, mark) in gameplay.marks.iter().enumerate() {
             // On the film set nothing is pointed out before its time.
-            if film && mark.step.is_some_and(|step| !ready(step)) {
+            let bit = 1_u32.checked_shl(index as u32).unwrap_or(0);
+            if early & bit != 0 || (film && mark.step.is_some_and(|step| !ready(step))) {
                 continue;
             }
             // From across a room a small thing is hard to keep in the reticle: it helps a little.

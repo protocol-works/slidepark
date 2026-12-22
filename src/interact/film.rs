@@ -385,8 +385,8 @@ pub struct Remark {
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
 /// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
-/// [`Self::kept`], [`Self::refuses`]) stays as it was left; the
-/// rest is emptied before every tick.
+/// [`Self::early`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
+/// before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
     /// Bit mask of the puzzle steps that are done now.
@@ -407,6 +407,8 @@ pub struct Acts {
     /// Bit mask of the [`FilmSet::spots`] that there is no reason to give colour to now: nobody is
     /// asked to.
     pub absent: u32,
+    /// Bit mask of the marks ([`super::spec::Gameplay::marks`]) there is no sense in throwing at yet.
+    pub early: u32,
     /// Bit mask of the [`FilmSet::swaps`] that stay as they are once the two have changed places.
     pub kept: u32,
     /// Why the goggles cannot be switched now, if they cannot.

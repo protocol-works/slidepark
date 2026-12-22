@@ -512,6 +512,14 @@ fn what_is_held_up_covers_its_double_and_then_they_change_places() {
     let hides = edge(near, 0.15) - near.angle_between(far) - edge(far, 1.0);
     assert!(hides > 0.0, "the moon looks out by {} rad", -hides);
 
+    // Right in front of something large one may look at its edge: it is offered there, so it works.
+    let near = |up: f32| HoldView {
+        eye: swap + Vec3::Z * 1.2,
+        ..looking(eye + Vec3::new(0.0, up, -1.0))
+    };
+    assert_ne!(up(&rt, &near(0.95), 0.2), Cover::Lowered);
+    assert_eq!(up(&rt, &near(2.0), 0.2), Cover::Lowered);
+
     // Whoever turns away has thought better of it.
     let away = looking(eye + Vec3::new(3.0, 0.0, 1.0));
     assert_eq!(up(&rt, &away, 0.2), Cover::Lowered);

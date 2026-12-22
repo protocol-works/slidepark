@@ -27,8 +27,10 @@ const HOLD_DOWN: f32 = 0.4;
 const HANDY: f32 = 0.14;
 const HOLD_OUT: f32 = 2.2;
 const HOLD_LOWER: f32 = 0.9;
-/// How far it goes down for every metre by which a wall shortens the hold.
+/// How far something of the size [`LOWERED`] goes down for every metre by which a wall shortens the
+/// hold: what is larger goes further, or it would hide the way, and what is small stays in sight.
 const LOWERS: f32 = 0.9;
+const LOWERED: f32 = 0.17;
 /// Stiffness of the hold spring (critically damped: about 0.3 s to settle, no overshoot).
 const STIFFNESS: f32 = 320.0;
 /// Share of the player's own movement the item follows at once; the rest is spring lag.
@@ -232,7 +234,8 @@ impl Grip {
         if wall.is_some() {
             // No room for the arm: down with it, or it would stand before the eyes.
             let short = (HOLD_DISTANCE - target.distance(view.eye)).max(0.0);
-            let down = target - Vec3::Y * (short * LOWERS);
+            let lowers = LOWERS * (radius / LOWERED).clamp(0.5, 1.5);
+            let down = target - Vec3::Y * (short * lowers);
             (target, _) = reachable(world, target, down, radius);
         }
         self.spring.set_target(target);

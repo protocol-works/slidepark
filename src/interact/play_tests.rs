@@ -1,5 +1,6 @@
 use super::*;
 use crate::bake::BakeQuality;
+use crate::interact::carry::Grip;
 use crate::interact::film::Year;
 use crate::player::Player;
 use crate::world::LoadOptions;
@@ -253,4 +254,38 @@ fn a_hand_on_a_wheel_keeps_the_head_still() {
     assert!(play.hud().puzzles[OBSERVATORY].solved, "the water runs");
     assert!((yaw - looked.0).abs() < 1e-4 && (pitch - looked.1).abs() < 1e-4);
     assert!((feet - stood).with_y(0.0).length() < 0.02);
+}
+
+/// A press of E with nothing under the reticle leaves what is held in the hand: Q puts it down.
+#[test]
+fn what_is_held_is_put_down_with_its_own_key_only() {
+    use crate::zones::OBSERVATORY;
+    const DT: f32 = 1.0 / 60.0;
+    let mut world = observatory();
+    let mut play = Play::new(&mut world);
+    let spawn = world.zone(OBSERVATORY).expect("loaded").zone.spawn;
+    let mut player = Player::at(spawn);
+    player.pitch = 1.4;
+    let pose = play.zones[OBSERVATORY]
+        .as_mut()
+        .and_then(|runtime| runtime.pick_up(0))
+        .expect("something loose");
+    play.hands = Hands::Carrying {
+        item: 0,
+        grip: Grip::take(pose),
+    };
+    let mut press = |input: Input| {
+        play.walk(DT, &input, OBSERVATORY, &player, &mut world);
+        (play.target, play.hands.item())
+    };
+    let e = Input {
+        interact: true,
+        ..Input::default()
+    };
+    assert_eq!(press(e), (Target::None, Some(0)));
+    let q = Input {
+        drop: true,
+        ..Input::default()
+    };
+    assert_eq!(press(q).1, None);
 }
