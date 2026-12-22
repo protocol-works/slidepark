@@ -24,7 +24,7 @@ mod stage;
 mod tears;
 mod wreckage;
 
-pub(super) use loose::{RUIN, as_new};
+pub(super) use loose::{Fresh, RUIN, as_new};
 pub(super) use meshkit::{hash, shash, sheet};
 
 use relic::prelude::*;
@@ -367,6 +367,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .material(&mut zone.scene, "reel", 1.0)?
         .with_rim(0.0)
         .with_roughness(0.55);
+    let fresh = Fresh::load(ctx, &mut zone.scene)?;
     zone.puzzle = Some(puzzle::plan(puzzle::Projector {
         rust,
         brass,
@@ -375,6 +376,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         spot,
         print,
         stuff,
+        fresh,
     }));
     zone.bake = BakeSpec::default().with_texels_per_unit(6.5).with_volume(
         Vec3::new(-HW + 0.5, 1.62, Z_STAGE_BACK + 0.6),
