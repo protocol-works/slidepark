@@ -446,19 +446,16 @@ impl Pier {
             acts.leaks
                 .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));
         }
-        match self.sea {
-            Sea::Real(front) => {
-                // The colour runs up the lighthouse, and stays; and out with the first wave.
-                let up = ease(0.0, 7.0, front) * STAYS.1;
-                for y in [up.min(STAYS.0), up.max(STAYS.0)] {
-                    acts.leaks.push(Leak::new(TOWER + Vec3::Y * y, STAYS.2));
-                }
-                let fade = 1.0 - ease(ALL * 0.6, ALL, front);
-                let way = Vec3::new(-0.55, 0.0, 0.83);
-                let at = (TOWER + way * front).with_y(self.tide.level);
-                acts.leaks.push(Leak::new(at, 3.4).with_strength(fade));
+        if let Sea::Real(front) = self.sea {
+            // The colour runs up the lighthouse, and stays; and out with the first wave.
+            let up = ease(0.0, 7.0, front) * STAYS.1;
+            for y in [up.min(STAYS.0), up.max(STAYS.0)] {
+                acts.leaks.push(Leak::new(TOWER + Vec3::Y * y, STAYS.2));
             }
-            _ => {}
+            let fade = 1.0 - ease(ALL * 0.6, ALL, front);
+            let way = Vec3::new(-0.55, 0.0, 0.83);
+            let at = (TOWER + way * front).with_y(self.tide.level);
+            acts.leaks.push(Leak::new(at, 3.4).with_strength(fade));
         }
         if let Sky::Torn(t) = self.sky {
             let k = ease(0.0, 1.6, t);

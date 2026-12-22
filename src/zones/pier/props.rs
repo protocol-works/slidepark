@@ -351,10 +351,11 @@ fn post(set: &mut Set<'_>, stuff: &Stuff) {
     let foot = v(HOOK.x, 0.0, HOOK.z - 0.142);
     let mut post = Parts::new();
     post.block(
-        v(0.13, 2.0, 0.11),
+        v(2.0, 0.13, 0.11),
         0.012,
         foot + v(0.0, 1.0 - 0.3, 0.0),
-        Quat::IDENTITY,
+        // On its end, for the grain.
+        Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
     );
     set.trim(post, set.skins.timber, "buoy-post");
     let mut board = Parts::new();

@@ -69,7 +69,7 @@ fn spray(index: usize, hit: Vec3, t: f32) -> Mat4 {
     let at = hit + speed * t + Vec3::NEG_Y * (4.9 * t * t);
     let there = if at.y > hit.y - 0.05 { 1.0 } else { 0.0 };
     // A drop, not a streak.
-    let size = v(0.8, 0.018 + 0.03 * a, 0.8) * (0.9 + 1.5 * b * b) * there;
+    let size = v(0.8, 0.018 + 0.03 * a, 0.8) * (0.45 + 0.75 * b * b) * there;
     Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, at)
 }
 
@@ -333,10 +333,11 @@ impl Cast {
         }
         if let [moon, lamp, boat, ..] = scene.point_lights_mut() {
             let on = f32::from(u8::from(film));
-            let ahead = if matches!(pier.sky, Sky::Struck(..)) {
-                2.4
+            // In flight it grows towards its lamp.
+            let (ahead, strong) = if matches!(pier.sky, Sky::Struck(..)) {
+                (2.4, 5.0)
             } else {
-                0.9
+                (0.9, 9.0)
             };
             // In a hand it is never far from a rail, and right over the moon it would burn its top: up
             // here it is far enough from all of them.
@@ -344,7 +345,7 @@ impl Cast {
             (moon.position, moon.intensity) = if held {
                 (at + v(0.0, 1.15, 0.0), on * 2.4 * pier.moon_there)
             } else {
-                (at + v(0.0, 0.0, ahead), on * 9.0 * glow)
+                (at + v(0.0, 0.0, ahead), on * strong * glow)
             };
             lamp.position = LAMP;
             lamp.intensity = on * 14.0 * bright;

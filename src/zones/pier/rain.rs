@@ -116,7 +116,7 @@ pub fn bursts(index: usize, pier: &Pier) -> Mat4 {
     let high = 0.9 * (age * std::f32::consts::PI).sin();
     Mat4::from_scale_rotation_translation(
         v(wide, high.max(0.02), wide),
-        Quat::from_rotation_y(a * 6.28),
+        Quat::from_rotation_y(a * std::f32::consts::TAU),
         at + Vec3::Y * 0.004,
     )
 }
