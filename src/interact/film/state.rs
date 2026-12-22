@@ -288,7 +288,8 @@ impl FilmState {
         };
         let theirs = match other {
             Taker::Item(item) => self.present(item).then(|| self.tints.get(item)),
-            Taker::Spot(spot) => return self.given.get(spot).is_some_and(|g| *g != mine.colour),
+            // One can always leave a colour with something painted, whether it needs it or not.
+            Taker::Spot(spot) => return self.given.get(spot).is_some_and(|g| mine.colour || *g),
         };
         theirs.flatten().is_some_and(|t| t.colour != mine.colour)
     }

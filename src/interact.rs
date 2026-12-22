@@ -394,7 +394,8 @@ impl Play {
                 self.hud.push_toast(gameplay.puzzle.solved_toast);
             }
         }
-        let locked = bar.unwrap_or(gameplay.puzzle.locked);
+        let shut = runtime.film.as_ref().and_then(|film| film.acts.shut);
+        let locked = bar.or(shut).unwrap_or(gameplay.puzzle.locked);
         let way = runtime.way();
         let solved = way.unwrap_or_else(|| self.session.can_ride(zone, &gameplay.puzzle))
             && bar.is_none()
@@ -412,6 +413,7 @@ impl Play {
                 walkers,
                 exits,
                 waiting.is_some(),
+                solved,
                 |step| puzzle.is_done(step),
             ),
         };
@@ -736,6 +738,10 @@ impl Play {
             gameplay,
             &self.hands,
             gives,
+            runtime
+                .film
+                .as_ref()
+                .is_some_and(|film| film.year() == film::Year::Film),
             open,
             locked,
             |step| puzzle.blocked(&gameplay.puzzle, step),

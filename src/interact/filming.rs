@@ -3,7 +3,7 @@
 use relic::prelude::*;
 
 use super::Play;
-use super::aim::Target;
+use super::aim::{ONLY_THEN, Target};
 use super::carry::HoldView;
 use super::film::state::{Taker, Unlike};
 use super::film::{Cue, Leak, MOST_LEAKS, Year};
@@ -24,8 +24,8 @@ pub(super) struct Done {
 }
 
 /// Why nothing happens.
-const PLAIN: &str = "It has no colour to give";
-const TOO_BRIGHT: &str = "The colour gives it away";
+const PLAIN: &str = "Its colour is gone. Today gives it back";
+const TOO_BRIGHT: &str = "The colour gives it away. Leave that somewhere first";
 const NOT_ALIKE: &str = "They look nothing alike";
 
 /// Seconds it takes to hold something up to its double, and to look at it for a moment.
@@ -95,7 +95,9 @@ pub(super) fn work(
     };
     match target {
         Target::Item(item) => {
-            runtime.pass_colour(held, Taker::Item(item));
+            if runtime.pass_colour(held, Taker::Item(item)).is_none() {
+                done.why = Some(ONLY_THEN);
+            }
         }
         Target::Spot(index) => {
             let Some(spot) = set.spots.get(index) else {
@@ -111,8 +113,9 @@ pub(super) fn work(
             if runtime.cradle(gameplay, index, held) {
                 done.holds = Some(None);
             } else {
-                let wrong = set.cradles.get(index).map(|cradle| cradle.wrong);
-                done.why = wrong.filter(|why| !why.is_empty());
+                let filmed = (runtime.film.as_ref()).is_some_and(|f| f.year() == Year::Film);
+                let cradle = set.cradles.get(index);
+                done.why = cradle.and_then(|c| c.refusal(c.takes(held), filmed));
             }
         }
         Target::Swap(index) => {
@@ -139,7 +142,7 @@ pub(super) fn refusal(
 ) -> Option<&'static str> {
     let spot = gameplay.film.as_ref()?.spots.get(index)?;
     let film = runtime.film.as_ref()?;
-    if spot.step.is_some_and(|step| puzzle.is_done(step)) {
+    if spot.step.is_some_and(|step| puzzle.is_done(step)) && !film.has_colour(held) {
         // What it did stays done.
         return Some("It is real now");
     }
@@ -163,7 +166,8 @@ pub(super) fn mismatch(
     let swap = set.swaps.get(index)?;
     match film.unlike(set, index, held) {
         Some(Unlike::Colour) => Some(TOO_BRIGHT),
-        Some(Unlike::Shape) => Some(NOT_ALIKE),
+        Some(Unlike::Shape) if swap.wants.is_empty() => Some(NOT_ALIKE),
+        Some(Unlike::Shape) => Some(swap.wants),
         None => puzzle.blocked(&gameplay.puzzle, swap.step?),
     }
 }

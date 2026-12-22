@@ -388,6 +388,7 @@ fn furnish(
         }],
         swaps: vec![Swap {
             name: "moon",
+            wants: "",
             alike: vec![state::BEACH_BALL],
             gives: state::PAPER_MOON,
             centre: MOON,

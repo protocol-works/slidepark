@@ -165,7 +165,8 @@ pub struct Cradle {
     pub year: Year,
     /// The items it takes, by index; none means any.
     pub accepts: Vec<usize>,
-    /// What is said to whoever tries it with anything else; it takes no notice of that if it is `""`.
+    /// What is said to whoever comes with anything else or with nothing, in either year; it takes no
+    /// notice of them if it is `""`.
     pub wrong: &'static str,
     /// Where a thing lies in it.
     pub rest: Pose3,
@@ -175,11 +176,31 @@ pub struct Cradle {
     pub radius: f32,
 }
 
+impl Cradle {
+    /// Whether it holds item `item`.
+    pub fn takes(&self, item: usize) -> bool {
+        self.accepts.is_empty() || self.accepts.contains(&item)
+    }
+
+    /// Why nothing goes there now: `right` says whether one has something for it in hand, and
+    /// `filmed` whether this is 1936.
+    pub fn refusal(&self, right: bool, filmed: bool) -> Option<&'static str> {
+        match (right, filmed == (self.year == Year::Film)) {
+            (true, true) => None,
+            (true, false) if filmed => Some("Not in 1936"),
+            (true, false) => Some("Only in 1936"),
+            (false, _) => Some(self.wrong).filter(|why| !why.is_empty()),
+        }
+    }
+}
+
 /// Something in the picture that a grey thing of the same shape can change places with.
 #[derive(Clone, Debug)]
 pub struct Swap {
     /// Lower-case name for prompts ("moon").
     pub name: &'static str,
+    /// What is said to whoever looks at it with anything else or with nothing in hand, or `""`.
+    pub wants: &'static str,
     /// The items that look like it.
     pub alike: Vec<usize>,
     /// The item one holds afterwards: a [`Thing`] that waits.
@@ -369,6 +390,8 @@ pub struct Acts {
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.
     pub objective: Option<&'static str>,
+    /// Why the way out is shut, where the puzzle's own words do not do.
+    pub shut: Option<&'static str>,
     /// Patches of colour besides those of things and spots.
     pub leaks: Vec<Leak>,
     /// What happens to items.
@@ -387,6 +410,7 @@ impl Acts {
     fn turn_over(&mut self) {
         self.steps = 0;
         self.toast = None;
+        self.shut = None;
         self.leaks.clear();
         self.drives.clear();
         self.cues.clear();

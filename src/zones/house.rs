@@ -413,6 +413,7 @@ fn furnish(
         // The door in the desert, on the screen.
         swaps: vec![Swap {
             name: "door in the film",
+            wants: "",
             alike: vec![state::PROGRAMME],
             gives: state::DOORLET,
             centre: walks::DOOR_IN_FILM,

@@ -54,6 +54,12 @@ impl From<Handle> for Target {
     }
 }
 
+/// Whether colour goes across between the held item `held` and item `index`, or would if this were 1936.
+fn would_pass(set: &FilmSet, film: &FilmState, held: usize, index: usize) -> bool {
+    let tomorrow = film.year() == Year::Today && !set.spots.is_empty() && film.present(index);
+    tomorrow || film.passes(held, Taker::Item(index))
+}
+
 /// How large the place of a thing that lies there today is, and from how far off one may ask about it.
 const TRACE: (f32, f32) = (0.55, 3.4);
 
@@ -76,6 +82,7 @@ pub fn aim(
     walkers: &PhysicsWorld,
     exits: &[Exit],
     goggles: bool,
+    open: bool,
     done: impl Fn(usize) -> bool,
 ) -> Target {
     let carried = hands.item();
@@ -131,30 +138,34 @@ pub fn aim(
         consider(Target::Goggles, found.focus, found.radius, REACH);
     }
     if let (Some(film), Some(set)) = (&runtime.film, &gameplay.film) {
+        for (index, cradle) in set.cradles.iter().enumerate() {
+            let takes = carried.is_some_and(|held| cradle.takes(held));
+            let ready = takes && cradle.year == film.year();
+            if (ready || !cradle.wrong.is_empty()) && film.cradled(index).is_none() {
+                consider(Target::Cradle(index), cradle.focus, cradle.radius, REACH);
+            }
+        }
         if let Some(held) = carried {
             for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
-                if index != held && state.lies() && film.passes(held, Taker::Item(index)) {
+                if index != held && state.lies() && would_pass(set, film, held, index) {
                     let radius = (item.half.length() * 0.9).max(0.2);
                     consider(Target::Item(index), state.pose.position, radius, REACH);
-                }
-            }
-            for (index, cradle) in set.cradles.iter().enumerate() {
-                let takes = cradle.accepts.is_empty() || cradle.accepts.contains(&held);
-                let says = takes || !cradle.wrong.is_empty();
-                if says && cradle.year == film.year() && film.cradled(index).is_none() {
-                    consider(Target::Cradle(index), cradle.focus, cradle.radius, REACH);
                 }
             }
         }
         if film.year() == Year::Film {
             for (index, spot) in set.spots.iter().enumerate() {
-                if !spot.step.is_some_and(&done) {
+                // What it did stays done, but it takes another colour from whoever has one too many.
+                let spare = carried.is_some_and(|held| film.has_colour(held));
+                if spare || !spot.step.is_some_and(&done) {
                     consider(Target::Spot(index), spot.focus, spot.radius, REACH);
                 }
             }
             for (index, swap) in set.swaps.iter().enumerate() {
                 let near = swap.centre.distance(view.eye) < swap.reach;
-                if near && carried.is_some_and(|held| looks_like(set, film, index, held)) {
+                let alike = carried.is_some_and(|held| looks_like(set, film, index, held));
+                let asks = !swap.wants.is_empty() && !film.swapped(index);
+                if near && (alike || asks) {
                     // A little beside it is near enough.
                     let easier = swap.radius + 0.03 * swap.centre.distance(view.eye);
                     consider(Target::Swap(index), swap.centre, easier, swap.reach);
@@ -184,7 +195,8 @@ pub fn aim(
     }
     if best.1 == Target::None {
         // Of several mouths in reach, the one looked at most directly.
-        let mut straightest = 0.6;
+        // One that is shut has nothing to say to somebody who looks past it.
+        let mut straightest = if open { 0.6 } else { 0.75 };
         for (index, exit) in exits.iter().enumerate() {
             let to = exit.mouth - view.eye;
             let straight = to.normalize_or_zero().dot(view.dir);
@@ -205,7 +217,11 @@ const fn colouring(gives: bool) -> &'static str {
     }
 }
 
-/// The prompt for `target`. `gives` says whether the thing in hand has a colour, `worked` says how far a fixture has been worked.
+/// Why colour does not go across today.
+pub const ONLY_THEN: &str = "Colour only comes off in 1936";
+
+/// The prompt for `target`. `gives` says whether the thing in hand has a colour, `filmed` whether
+/// this is 1936, `worked` says how far a fixture has been worked.
 #[allow(
     clippy::too_many_arguments,
     reason = "one caller; a struct would only rename them"
@@ -215,6 +231,7 @@ pub fn prompt(
     gameplay: &Gameplay,
     hands: &Hands,
     gives: bool,
+    filmed: bool,
     open: bool,
     locked: &'static str,
     blocked: impl Fn(usize) -> Option<&'static str>,
@@ -245,8 +262,8 @@ pub fn prompt(
         Target::Item(index) => {
             let item = gameplay.items.get(index)?;
             if hands.item().is_some() {
-                let verb = colouring(gives);
-                return Some(offer(verb, item.name, None, 0.0));
+                let reason = (!filmed).then_some(ONLY_THEN);
+                return Some(offer(colouring(gives), item.name, reason, 0.0));
             }
             Some(offer("Pick up", item.name, withheld(index), 0.0))
         }
@@ -295,14 +312,16 @@ pub fn prompt(
         }
         Target::Cradle(index) => {
             let cradle = gameplay.film.as_ref()?.cradles.get(index)?;
-            let fits = |held| cradle.accepts.is_empty() || cradle.accepts.contains(&held);
-            let wrong = hands.item().is_some_and(|held| !fits(held));
-            let reason = wrong.then_some(cradle.wrong);
+            let takes = hands.item().is_some_and(|held| cradle.takes(held));
+            let reason = cradle.refusal(takes, filmed);
             Some(offer(cradle.verb, cradle.name, reason, 0.0))
         }
         Target::Swap(index) => {
             let swap = gameplay.film.as_ref()?.swaps.get(index)?;
-            let reason = hands.item().and_then(|held| refused(target, held));
+            let reason = match hands.item() {
+                Some(held) => refused(target, held),
+                None => Some(swap.wants),
+            };
             Some(offer("Hold up to", swap.name, reason, 0.0))
         }
         Target::Trace(index) => {

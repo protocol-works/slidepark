@@ -67,6 +67,7 @@ fn stage() -> (Gameplay, PhysicsWorld, Shared<Told>) {
         }],
         swaps: vec![Swap {
             name: "moon",
+            wants: "",
             alike: vec![BALL],
             gives: MOON,
             centre: Vec3::new(0.0, 8.0, -12.0),
@@ -512,9 +513,48 @@ fn the_place_of_a_thing_of_today_shows_in_1936() {
     let (patches, count) = film.patches(Vec3::new(0.0, 1.6, 4.0));
     assert!(patches[..count].iter().any(|patch| patch.at == lies));
     assert_eq!(film.colour_at(lies), 0.0, "and nothing gets real by it");
+    let mut seen = 0;
+    for _ in 0..156 {
+        run(&mut rt, &gameplay, DT, DT);
+        let film = rt.film.as_ref().expect("a film set");
+        seen += u32::from(film.traces.flickers(BALL));
+        assert!(!film.traces.flickers(BAG));
+        assert!(!rt.there(BALL), "it is no more than a picture");
+    }
+    assert!((30..50).contains(&seen), "seen in {seen} of 156 frames");
     rt.show_film(&gameplay, false);
     rt.pick_up(BALL).expect("it is there");
     rt.show_film(&gameplay, true);
     run(&mut rt, &gameplay, 1.0, DT);
     assert!(places(&rt).is_empty(), "it has come along");
+}
+
+/// Whoever gave the wrong thing's colour away can still make the right one grey.
+#[test]
+fn what_has_its_colour_takes_another_one_too() {
+    let (gameplay, mut walkers, _) = stage();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    rt.pick_up(BALL);
+    rt.show_film(&gameplay, true);
+    assert_eq!(rt.pass_colour(BALL, Taker::Spot(0)), Some(true));
+    rt.show_film(&gameplay, false);
+    rt.show_film(&gameplay, true);
+    assert!(rt.film.as_ref().is_some_and(|film| film.has_colour(BALL)));
+    assert_eq!(rt.pass_colour(BALL, Taker::Spot(0)), Some(true));
+    let film = rt.film.as_ref().expect("a film set");
+    assert!(film.given(0) && !film.has_colour(BALL));
+}
+
+/// A place for a thing says what it wants, and in which year.
+#[test]
+fn a_cradle_says_what_is_missing() {
+    let (gameplay, ..) = stage();
+    let set = gameplay.film.as_ref().expect("a film set");
+    let mut dish = set.cradles[0].clone();
+    assert_eq!(dish.refusal(true, true), None);
+    assert_eq!(dish.refusal(false, true), None, "it takes no notice");
+    dish.wrong = "It wants a ball";
+    assert!(dish.takes(BALL) && !dish.takes(BAG));
+    assert_eq!(dish.refusal(false, true), Some("It wants a ball"));
+    assert_eq!(dish.refusal(true, false), Some("Only in 1936"));
 }

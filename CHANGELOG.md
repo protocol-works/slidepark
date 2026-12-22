@@ -136,9 +136,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   projector back through a full house, with the reel just found playing in it. On the last of them the
   film jams and burns, and the way on is through the hole. In 1936 there are people at work behind it.
 - Where something of today lies that is of use in 1936, its colour shows through there: a warm patch on
-  the grey floor that breathes, and that says what lies there when it is looked at. The beach ball of
+  the grey floor that breathes, and the thing itself for a moment every few seconds, like frames of
+  another film spliced in. Looked at, it says what lies there. The beach ball of
   the Pier lies at the end of the jetty, by the boat, and whoever crosses without it is shown where it
-  is. Plain hints come sooner, and say where to look today.
+  is. Plain hints come sooner, and say where to look today. Places that hold things, and pictures that things
+  can be held up to, say what they want to whoever comes without it, and what has its colour already
+  takes another one, so that the wrong order leaves nobody stuck.
 - `--reels N` starts at the Picture House with N reels brought back, with the whole park round it; with
   `--zone house` it loads that one room. `--pick 5` starts in the greenhouse, where the second lap ends.
 - The Landing Hall is another room at every return. Its air has a surface at hip height, where

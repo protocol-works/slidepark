@@ -266,6 +266,7 @@ fn gameplay(
         ],
         swaps: vec![Swap {
             name: "tiny reel",
+            wants: "",
             alike: vec![loose::WHEEL],
             gives: loose::REEL,
             centre: booth::reel_at(),
