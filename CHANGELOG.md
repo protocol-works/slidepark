@@ -238,6 +238,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whatever he is handed out to sea, and back again once there is one. The kite and the ring round it
   keep quiet until the moon is in the hand, rope rails keep whoever climbs the stairs on them, and at
   high water boards lead from the end of the jetty to the bridge.
+- In the Hotel a small plan beside the levers shows where the next fall ends, with a line that changes as
+  they are pulled, and a lamp burns at OPEN or SHUT. A piano that has been hauled up comes down again by
+  itself, creaking first, and says where it landed; colour that only came near it says so. The
+  conductor stamps at whatever is not a piano, and the gallery has its carpet.
 - In the Miniature the table tilts at the first touch of its wheel, one way or the other, and balls
   roll at once. The little tree goes over with a crack, dust and shaking lamps; if a ball merely leans
   on it, that is said, and the wheel does the rest. The film starts with a leader that counts down from
