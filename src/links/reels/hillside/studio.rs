@@ -13,8 +13,8 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// Radius of the paper sun.
 pub(super) const SUN_SIZE: f32 = 1.15;
-/// How high the table is.
-const TABLE: f32 = 1.55;
+/// How high the table is: the way out never comes down to the floor.
+const TABLE: f32 = 1.90;
 /// Radius of the painted sky.
 const SKY: f32 = 82.0;
 
@@ -126,20 +126,16 @@ pub(super) fn build(
     Ok(())
 }
 
-/// The floor of the loft, but for where the ride goes down through it behind the flat.
+/// The floor of the loft. The way out goes on over it behind the flat.
 fn boards_of(middle: Vec3, (over, side): (Vec3, Vec3), beyond: &[Vec3]) -> MeshData {
-    const TILE: f32 = 1.0;
+    const TILE: f32 = 2.0;
     // The boards run the way the ride does.
     let ahead = (beyond[1] - beyond[0]).with_y(0.0).normalize_or(over);
     let right = ahead.cross(Vec3::Y);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    for k in 0..120 * 60_u32 {
-        let (i, j) = ((k % 120) as f32 - 60.0, (k / 120) as f32 - 6.0);
+    for k in 0..60 * 30_u32 {
+        let (i, j) = ((k % 60) as f32 - 30.0, (k / 60) as f32 - 3.0);
         let at = |di: f32, dj: f32| middle + side * (i + di) * TILE + over * (j + dj) * TILE;
-        let off = |p: &Vec3| at(0.5, 0.5) - *p;
-        if (beyond.iter()).any(|p| off(p).y.abs() < 1.6 && off(p).with_y(0.0).length() < 1.9) {
-            continue;
-        }
         let base = mesh.vertices.len() as u16;
         for (di, dj) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
             let p = at(di, dj);

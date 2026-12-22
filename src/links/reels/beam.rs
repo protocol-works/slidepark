@@ -69,7 +69,7 @@ pub(in crate::links) fn miniature_to_house(ctx: &mut BuildCtx<'_>) -> BuildResul
                 (25.5, 0.22),
                 (25.6, 0.22),
                 (26.4, 1.7),
-                (30.5, 3.2),
+                (30.5, 3.7),
                 (35.0, 5.4),
                 (50.0, TUBE),
             ],
