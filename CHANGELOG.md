@@ -233,6 +233,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   round and holds her programme out in the light of the booth; on the third the crowd walks off up the
   side aisle, clear of the door. Guests lift their hats to whoever turns to them. What to do is said in
   steps: first what is wrong, and only after a while how to help it.
+- At the Pier a ball or a lifebuoy with its colour lights the lighthouse wherever it hits it, tower, stairs
+  or rock. The boat rings its bell when it is there, and the guests turn to it. The gentleman throws
+  whatever he is handed out to sea, and back again once there is one. The kite and the ring round it
+  keep quiet until the moon is in the hand, rope rails keep whoever climbs the stairs on them, and at
+  high water boards lead from the end of the jetty to the bridge.
+- In the Miniature the table tilts at the first touch of its wheel, one way or the other, and balls
+  roll at once. The little tree goes over with a crack, dust and shaking lamps; if a ball merely leans
+  on it, that is said, and the wheel does the rest. The film starts with a leader that counts down from
+  three and waits until somebody looks. The paint can slips off its hook and is an empty can from then
+  on, the reel rolls ahead down the slide, and the giant outside wears the player's own rucksack.
+- What hangs in the scenery to be hit is offered as a target only once its time has come, and a wheel
+  that turns both ways says so.
 - Nobody gets stuck in the picture house. The lady in the front row always has a fresh programme; what
   rolls under the seats or into a corner comes back, and in 1936 a guest picks it up and hands it on or
   throws it back; a ball thrown at anybody goes to those in front of the door, and a reel to the hoist,
