@@ -1,6 +1,10 @@
-//! How the third lap begins: after the goodbye something drops into the pool that belongs to a
-//! projector, and does not stay down. It fits the goggles, and in the grey summer they show then
-//! there is one thing with a colour, and one guest who knows what to do about it.
+//! How the third lap begins: after the goodbye a glint runs up the vault, and where it stops
+//! something lets go that belongs to a projector. It falls into the pool, with a splash that sets
+//! everything on the water rocking, and does not stay down. It fits the goggles, and in the grey
+//! summer they show then there is one thing with a colour, and one guest who knows what to do about
+//! it.
+
+mod fall;
 
 use std::f32::consts::{PI, TAU};
 
@@ -24,10 +28,23 @@ const PAUSE: f32 = 3.4;
 const UNDER: f32 = 1.5;
 /// Seconds it takes to come up again.
 const RISE: f32 = 2.6;
-/// How high over the water it is let go of on its way down, so that it splashes like anything else,
-/// and how long it may take from there: something may float where it lands.
-const LET_GO: f32 = 0.5;
-const LANDS: f32 = 1.2;
+/// Where the glint starts on the glass, and seconds it takes from there to the top.
+const GLINT: Vec3 = Vec3::new(-4.35, 6.2, -9.5);
+const RUNS: f32 = 2.1;
+/// Seconds it waits for somebody to look before it runs up the glass, and seconds it waits at the
+/// top before the thing falls anyway.
+const WAITS: (f32, f32) = (14.0, 9.0);
+/// How straight somebody has to look at something to see it.
+const SEES: (f32, f32) = (0.74, 0.7);
+/// Seconds the fall takes, and those until it is as fast as it gets.
+const FALLS: f32 = 2.7;
+const GAINS: f32 = 0.55;
+/// How deep it goes.
+const DEEP: f32 = 0.5;
+/// How fast the wave of the splash goes, how far it is felt, and how hard.
+const WAVE: f32 = 1.9;
+const FELT: f32 = 3.4;
+const SHOVES: f32 = 1.15;
 /// How fast it finds back to its place, per second, and how far off it may be pushed.
 const FINDS: f32 = 1.3;
 const ASTRAY: f32 = 0.8;
@@ -49,10 +66,12 @@ enum Way {
     Awaited,
     /// The goodbye has been said, so many seconds ago.
     Coming(f32),
+    /// A glint runs up the vault, for so many seconds.
+    Glinting(f32),
+    /// It has got to the top and blinks there, for so many seconds.
+    Blinking(f32),
     /// It is in the air, for so many seconds.
     Falling(f32),
-    /// It has been let go of, so many seconds ago.
-    Landing(f32),
     /// It is in the pool, for so many seconds.
     Under(f32),
     /// It is on its way up from where it was, for so many seconds.
@@ -67,6 +86,13 @@ enum Way {
 #[derive(Clone, Debug)]
 pub struct Lens {
     way: Way,
+    /// Seconds since it hit the water, and the things afloat that have felt that, as a bit mask.
+    splash: Option<f32>,
+    felt: u32,
+    /// Which items are afloat in the pool.
+    afloat: Vec<usize>,
+    /// The eye of whoever is here.
+    eye: Vec3,
     /// Which item it is, and the mouth of the slide.
     index: usize,
     mouth: Vec3,
@@ -78,15 +104,46 @@ pub struct Lens {
 }
 
 impl Lens {
-    fn new(index: usize, mouth: Vec3) -> Self {
+    fn new(index: usize, mouth: Vec3, afloat: Vec<usize>) -> Self {
         Self {
             way: Way::default(),
+            splash: None,
+            felt: 0,
+            afloat,
+            eye: Vec3::ZERO,
             index,
             mouth,
             seen: 0.0,
             guest: Manner::new(GUEST, PI * 0.8, Bearing::Standing),
             time: 0.0,
             year: Year::default(),
+        }
+    }
+
+    /// Whatever is afloat is thrown up and away when the wave gets to it.
+    fn rock(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        let Some(t) = self.splash else {
+            return;
+        };
+        self.splash = Some(t + dt);
+        let middle = HANGS.with_y(WATER_Y);
+        for (nth, index) in self.afloat.iter().enumerate() {
+            let bit = 1_u32.checked_shl(nth as u32).unwrap_or(0);
+            let Some(item) = facts.items.get(*index).filter(|item| item.lies()) else {
+                continue;
+            };
+            let way = (item.pose.position - middle).with_y(0.0);
+            let far = way.length();
+            let afloat = (item.pose.position.y - WATER_Y).abs() < 0.3;
+            if self.felt & bit != 0 || far > FELT || t < far / WAVE {
+                continue;
+            }
+            self.felt |= bit;
+            if afloat {
+                let force = SHOVES * (1.0 - 0.6 * far / FELT);
+                let shove = way.normalize_or(Vec3::X) * force + Vec3::Y * (force * 1.1);
+                acts.drives.push((*index, Drive::Free(shove)));
+            }
         }
     }
 
@@ -111,7 +168,7 @@ impl Lens {
 
 impl Machine for Lens {
     fn reset(&mut self) {
-        *self = Self::new(self.index, self.mouth);
+        *self = Self::new(self.index, self.mouth, std::mem::take(&mut self.afloat));
     }
 
     fn restore(&mut self, _done: u8, _reels: u8) {}
@@ -120,36 +177,53 @@ impl Machine for Lens {
         self.time += dt;
         self.year = facts.year;
         let at = (facts.items.get(self.index)).map_or(TOP, |item| item.pose.position);
-        let mut drive = |by: Drive| acts.drives.push((self.index, by));
-        let mut splash = false;
+        self.eye = facts.eye;
+        self.rock(dt, facts, acts);
+        let sees = |at: Vec3, how: f32| {
+            facts.feet.is_some() && facts.look.dot((at - facts.eye).normalize_or(Vec3::Y)) > how
+        };
         self.way = match (self.way, facts.chapter) {
             (Way::Fitted, Chapter::Summer) => Way::Fitted,
             (_, Chapter::Summer) => {
-                drive(Drive::Away);
+                acts.drives.push((self.index, Drive::Away));
                 Way::Fitted
             }
             (Way::Awaited, Chapter::Farewell) => Way::Coming(0.0),
             (way @ (Way::Awaited | Way::Coming(_)), Chapter::Park | Chapter::Home) => way,
             (Way::Coming(t), _) if t < PAUSE => Way::Coming(t + dt),
-            (Way::Coming(_), _) => Way::Falling(0.0),
+            (Way::Coming(t), _) if sees(GLINT, SEES.0) || t > PAUSE + WAITS.0 => {
+                acts.cue("lens-glint", GLINT, 0.7);
+                Way::Glinting(0.0)
+            }
+            (Way::Coming(t), _) => Way::Coming(t + dt),
+            (Way::Glinting(t), _) if t < RUNS => Way::Glinting(t + dt),
+            (Way::Glinting(_), _) => Way::Blinking(0.0),
+            // It has to be seen, but nobody waits for ever.
+            (Way::Blinking(t), _)
+                if t > 0.5 && (sees(TOP.lerp(HANGS, 0.45), SEES.1) || t > WAITS.1) =>
+            {
+                acts.cue("lens-slips", TOP, 0.8);
+                Way::Falling(0.0)
+            }
+            (Way::Blinking(t), _) => {
+                if (t / 2.2).fract() > ((t + dt) / 2.2).fract() {
+                    acts.cue("lens-glint", TOP, 0.5);
+                }
+                Way::Blinking(t + dt)
+            }
             (Way::Falling(t), _) => {
-                let drop = 0.5 * GRAVITY * t * t;
-                let to = Pose3::new(
-                    TOP - Vec3::Y * drop,
-                    Quat::from_rotation_x(0.6 + t * 2.0) * Quat::from_rotation_z(t),
-                );
-                if to.position.y > WATER_Y + LET_GO {
-                    drive(Drive::To(to));
+                let to = falls(t);
+                acts.drives.push((self.index, Drive::To(to)));
+                let wet = to.position.y < WATER_Y;
+                if wet && self.splash.is_none() {
+                    acts.cue("lens", to.position, 1.0);
+                    (self.splash, self.felt) = (Some(0.0), 0);
+                }
+                if to.position.y > WATER_Y - DEEP {
                     Way::Falling(t + dt)
                 } else {
-                    drive(Drive::Free(Vec3::NEG_Y * (GRAVITY * t)));
-                    Way::Landing(0.0)
+                    Way::Under(0.0)
                 }
-            }
-            (Way::Landing(t), _) if at.y > WATER_Y && t < LANDS => Way::Landing(t + dt),
-            (Way::Landing(_), _) => {
-                splash = true;
-                Way::Under(0.0)
             }
             (Way::Under(t), _) if t < UNDER => Way::Under(t + dt),
             (Way::Under(_), _) => Way::Rising(0.0, at),
@@ -157,7 +231,10 @@ impl Machine for Lens {
                 let k = t / RISE;
                 let ease = k * k * (3.0 - 2.0 * k);
                 let turn = Quat::from_rotation_y(k * 2.4) * Quat::from_rotation_x(1.1);
-                drive(Drive::To(Pose3::new(from.lerp(HANGS, ease), turn)));
+                acts.drives.push((
+                    self.index,
+                    Drive::To(Pose3::new(from.lerp(HANGS, ease), turn)),
+                ));
                 Way::Rising(t + dt, from)
             }
             (Way::Hanging, _) if at.distance(HANGS) > ASTRAY => Way::Rising(0.0, at),
@@ -169,14 +246,12 @@ impl Machine for Lens {
                     (self.time * 0.5).cos() * 0.04,
                 );
                 let to = (HANGS + sway - at) * FINDS;
-                drive(Drive::Free(to + Vec3::Y * GRAVITY * dt));
+                acts.drives
+                    .push((self.index, Drive::Free(to + Vec3::Y * GRAVITY * dt)));
                 Way::Hanging
             }
             (way, _) => way,
         };
-        if splash {
-            acts.cue("lens", at, 1.0);
-        }
         if matches!(self.way, Way::Under(_) | Way::Rising(..) | Way::Hanging) {
             acts.objective = Some("Something has fallen into the pool.");
         } else {
@@ -192,9 +267,39 @@ impl Machine for Lens {
     }
 }
 
+/// Where it is `t` seconds after it has let go: it never gets faster than one can follow, and swings
+/// from side to side on its strand of film.
+fn falls(t: f32) -> Pose3 {
+    let run = |t: f32| t - GAINS * (1.0 - (-t / GAINS).exp());
+    let down = (TOP.y - WATER_Y) * run(t) / run(FALLS);
+    let swing = (t * 1.3).min(1.0) * 0.2;
+    let at = Vec3::new(
+        TOP.x + swing * (t * 3.1).sin(),
+        TOP.y - down,
+        TOP.z + swing * 0.6 * (t * 2.3).cos(),
+    );
+    let turn = Quat::from_rotation_y(t * 1.8)
+        * Quat::from_rotation_z(0.5 * (t * 3.1).cos())
+        * Quat::from_rotation_x(0.6 + 0.4 * (t * 2.3).sin());
+    Pose3::new(at, turn)
+}
+
+/// Where the glint is on the glass, a part `k` of the way to the top.
+fn glints(k: f32) -> Vec3 {
+    // Along the curve of the vault, not through the air.
+    let mid = Vec3::Y * super::SPRING_Y;
+    let k = k * k * (3.0 - 2.0 * k);
+    let (a, b) = (GLINT - mid, TOP - mid);
+    let flat = |v: Vec3| v.with_z(0.0);
+    let way = flat(a).lerp(flat(b), k).normalize_or(Vec3::Y);
+    let r = flat(a).length() + (flat(b).length() - flat(a).length()) * k;
+    mid + way * r + Vec3::Z * (a.z + (b.z - a.z) * k)
+}
+
 /// What of it is drawn anew every frame.
 pub struct Scenery {
     guest: Figure,
+    fall: fall::Fall,
     glass: NodeId,
     lens: Shared<Lens>,
     /// The colour of the evening sun.
@@ -210,6 +315,7 @@ impl Scenery {
     pub fn draw(&self, scene: &mut Scene) {
         let lens = self.lens.borrow();
         self.guest.pose(scene, &lens.guest.posture());
+        self.fall.draw(scene, &lens);
         if let Some(glass) = scene.material_mut(self.glass) {
             let beat = (lens.time * 1.9).sin().max(0.0).powi(6);
             glass.emissive = 0.35 + 3.4 * beat;
@@ -240,7 +346,11 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
     let index = gameplay.items.len();
     let (item, glass) = model(scene, stuff);
     gameplay.items.push(item);
-    let start = Lens::new(index, mouth);
+    let afloat = (gameplay.items.iter().enumerate())
+        .filter(|(_, item)| ["rubber ring", "rubber duck"].contains(&item.name))
+        .map(|(index, _)| index)
+        .collect();
+    let start = Lens::new(index, mouth, afloat);
     let guest = Figure::new(
         scene,
         stuff,
@@ -275,6 +385,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
         .collect();
     Scenery {
         guest,
+        fall: fall::Fall::build(scene),
         glass,
         lens,
         sun,
@@ -377,14 +488,26 @@ fn model(scene: &mut Scene, stuff: &Stuff) -> (Item, NodeId) {
 /// From the goodbye to the grey picture and the slide in it.
 pub fn found() -> Vec<Step> {
     vec![
-        Step::LookAt(HANGS - Vec3::Y * 0.1),
-        Step::Wait(PAUSE - 2.6),
+        Step::WalkTo(Vec3::new(1.75, 0.0, 2.6)),
+        Step::LookAt(Vec3::new(-0.5, 5.3, -3.6)),
+        Step::Wait(0.6),
+        Step::Film {
+            name: "lens-glint",
+            frames: 8,
+            every: 0.28,
+        },
+        Step::Wait(1.6),
+        // Down after it.
+        Step::LookAt(Vec3::new(0.5, 2.6, -2.6)),
         Step::Film {
             name: "lens-falls",
-            frames: 20,
-            every: 0.36,
+            frames: 22,
+            every: 0.2,
         },
-        Step::Wait(8.2),
+        Step::Wait(1.4),
+        Step::LookAt(Vec3::new(0.5, 0.5, -2.6)),
+        Step::Wait(5.0),
+        Step::WalkTo(Vec3::new(1.75, 0.0, 1.9)),
         Step::WalkTo(Vec3::new(1.35, 0.0, -0.9)),
         Step::LookAt(HANGS),
         Step::Shot("lens"),
@@ -397,4 +520,34 @@ pub fn found() -> Vec<Step> {
         Step::Wait(2.4),
         Step::Shot("season-1936"),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_glint_stays_under_the_glass_and_ends_where_the_fall_begins() {
+        assert!(glints(0.0).distance(GLINT) < 1e-3);
+        assert!(glints(1.0).distance(TOP) < 1e-3);
+        for k in 0..=20_u8 {
+            let at = glints(f32::from(k) / 20.0);
+            let r = Vec2::new(at.x, at.y - super::super::SPRING_Y).length();
+            assert!(r < super::super::VAULT_R - 0.05, "{at}");
+        }
+    }
+
+    #[test]
+    fn the_fall_can_be_followed_and_ends_in_the_pool() {
+        let mut last = falls(0.0).position;
+        assert!(last.distance(TOP) < 0.2);
+        for tick in 1..=(FALLS * 60.0) as u32 {
+            let at = falls(tick as f32 / 60.0).position;
+            assert!((at.y - last.y).abs() * 60.0 < 5.0, "it is too fast");
+            assert!(at.y < last.y);
+            last = at;
+        }
+        assert!((last.y - WATER_Y).abs() < 0.15, "{last}");
+        assert!((last - HANGS).with_y(0.0).length() < 0.35, "{last}");
+    }
 }
