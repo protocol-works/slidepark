@@ -16,6 +16,11 @@ use crate::zone::{BuildCtx, BuildResult, Collider};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Skin {
     Wallpaper,
+    /// The paper of the bar, of the bedroom, the walls of the ballroom and of the bathroom.
+    Fans,
+    Stripe,
+    Panel,
+    Tile,
     Plaster,
     Marble,
     Checker,
@@ -27,12 +32,15 @@ pub enum Skin {
     Ticking,
     Linen,
     Brass,
+    Pewter,
     Iron,
     Black,
     Leather,
     Enamel,
     Boards,
     Canvas,
+    Stencil,
+    Map,
     Sky,
     Pane,
     Soil,
@@ -67,7 +75,7 @@ pub enum Kind {
 }
 
 /// How much of today's light is left for the film.
-const FILL: f32 = 0.42;
+const FILL: f32 = 0.24;
 
 /// Every surface as it is today and as it was.
 pub struct Skins(BTreeMap<Skin, (StandardMaterial, StandardMaterial)>);
@@ -111,6 +119,7 @@ impl Skins {
             0.6,
         );
         same(Skin::Brass, stuff.metal(0xc79a4b, 0.26), 0.55);
+        same(Skin::Pewter, stuff.metal(0xd9d6cc, 0.38), 0.7);
         same(Skin::Iron, stuff.metal(0x3b3c40, 0.45), 0.8);
         let black = plain(0x0c0b0c, 0.16, 0.0).with_clearcoat(0.9, 0.06);
         same(Skin::Black, black, 1.0);
@@ -128,8 +137,13 @@ impl Skins {
         };
         all.insert(Skin::Wallpaper, pair("wallpaper", 1.5, 0.78)?);
         all.insert(Skin::Carpet, pair("carpet", 1.7, 0.92)?);
-        let smooth = plain(0x77726a, 0.8, 0.0);
-        all.insert(Skin::Plaster, (salmon.with_rim(0.0), smooth.with_rim(0.0)));
+        all.insert(Skin::Fans, pair("fans", 1.9, 0.6)?);
+        all.insert(Skin::Stripe, pair("stripe", 1.28, 0.8)?);
+        all.insert(Skin::Panel, pair("panel", 3.0, 0.5)?);
+        all.insert(Skin::Tile, pair("tile", 1.28, 0.22)?);
+        // What is plaster today was canvas on frames, which is what a film set is made of.
+        let linen = ctx.material(scene, "canvas", 2.6)?.with_roughness(0.92);
+        all.insert(Skin::Plaster, (salmon.with_rim(0.0), linen.with_rim(0.0)));
         // Lamps burn in 1936.
         let shade = plain(0xf6e6c4, 0.7, 0.0).with_double_sided(true);
         all.insert(
@@ -153,6 +167,15 @@ impl Skins {
         all.insert(Skin::Frond, (frond, frond));
         let ivy = cut("cinema", "ivy_albedo.png")?;
         all.insert(Skin::Ivy, (ivy, ivy));
+        let stencil = cut("hotel", "stencil.png")?.with_double_sided(false);
+        all.insert(Skin::Stencil, (stencil.with_color_hex(0x9a917f), stencil));
+        let globe = ctx
+            .assets
+            .texture("hotel/globe_albedo.jpg", TexKind::Color)?;
+        let globe = StandardMaterial::new([1.0; 3], 0.0, 0.32)
+            .with_albedo_map(register(scene, &globe))
+            .with_rim(0.0);
+        all.insert(Skin::Map, (globe.with_color_hex(0x9a8f7c), globe));
         let sky = ctx.assets.texture("greenhouse/sky.jpg", TexKind::Color)?;
         let sky = StandardMaterial::new([1.0; 3], 0.0, 0.95)
             .with_albedo_map(register(scene, &sky))

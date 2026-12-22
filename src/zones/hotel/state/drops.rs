@@ -4,10 +4,10 @@ use relic::prelude::*;
 
 use super::super::cast;
 use super::super::fall::{End, Hit, JOIN, caught, hermite, smooth};
-use super::super::plan::{self, EDGE, HOLLOW, PERCH, down_at};
+use super::super::plan::{self, BATH, CROWN, DISH, EDGE, GALLERY, HOLLOW, LIES, down_at};
 use super::{
-    BAR_NUTS, CRADLE_POT, CRADLE_TRAY, Hotel, JOINING, KEEP, NIMBLE, PALM_NUTS, Piano, SMALL,
-    SPROUT, STEP_PLANT, Small,
+    BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, Hotel, JOINING, KEEP, LIGHTS, NIMBLE, PALM_NUTS, Piano,
+    SHOWS, SMALL, SPROUT, STEP_PLANT, Small, TOSS,
 };
 use crate::interact::film::{Acts, Drive, Facts, Leak, Year};
 use crate::interact::runtime::Place;
@@ -15,32 +15,44 @@ use crate::interact::spec::Pose3;
 
 /// How far colour reaches round what falls, in metres.
 const HALO: f32 = 2.7;
+/// The patches it leaves behind: how many, and how many seconds apart.
+const TRAIL: (u8, f32) = (4, 0.17);
+/// How near below the middle of the bath the ceiling is what things fall to.
+const UNDER: f32 = 1.35;
 
 impl Hotel {
-    /// The man at the follow spot: he goes after what falls, and otherwise minds the piano.
-    pub(super) fn light(&mut self, dt: f32) {
+    /// The man at the follow spot: he goes after what falls, minds the piano while nothing does, and
+    /// when nobody gets any further he looks for what is wrong.
+    pub(super) fn light(&mut self, dt: f32, facts: &Facts<'_>) {
+        if self.year == Year::Today {
+            // The sun stands in a hole in the roof, over what has grown there.
+            let to = CROWN + Vec3::new(-0.3, 0.3, 0.1);
+            self.lit = to;
+            self.beam = if self.planted { 420.0 } else { 0.0 };
+            return;
+        }
         let falls = (0..SMALL).find_map(|index| match self.small[index] {
-            Some(Small::Falls { .. }) => Some((self.was[index], 1700.0)),
+            Some(Small::Falls { .. } | Small::Tossed { .. }) => Some((self.was[index], 1700.0)),
             Some(Small::Caught { end, t }) if t < 3.0 => Some((caught(end), 600.0)),
             _ => None,
         });
-        let (to, power) = match (self.year, self.piano, falls) {
-            (Year::Today, ..) => (PERCH, 0.0),
-            (_, Piano::Hangs, Some(falls)) => falls,
-            (_, Piano::Hangs, None) => (PERCH, 170.0),
-            (_, Piano::Beat(t), _) => (self.piano_at.position, 170.0 + 700.0 * t),
-            _ => (self.piano_at.position, 760.0),
+        let idle = matches!(self.piano, Piano::Hangs | Piano::Roped { .. });
+        let matter = self.matter(facts);
+        // What is under the gallery is out of its reach.
+        let seen = matter.z < EDGE || matter.y > GALLERY;
+        let lost = idle && facts.stuck > LIGHTS && seen;
+        let rests = self.piano_at.position;
+        let (to, power, rate) = match (self.piano, falls) {
+            (_, Some((at, power))) if idle => (at, power, 9.0),
+            _ if lost => (matter, 520.0, 1.3),
+            (Piano::Hangs, _) => (rests, 420.0, 2.4),
+            (Piano::Roped { .. }, _) => (rests, 620.0, 2.4),
+            (Piano::Beat(t), _) => (rests, 420.0 + 500.0 * t, 60.0),
+            _ => (rests, 800.0, 60.0),
         };
-        let k = 1.0 - (-9.0 * dt).exp();
-        self.lit = if falls.is_some() || matches!(self.piano, Piano::Hangs) {
-            self.lit.lerp(to, k)
-        } else {
-            to
-        };
-        self.beam += (power - self.beam) * k;
-        if self.year == Year::Today {
-            self.beam = 0.0;
-        }
+        let k = 1.0 - (-rate * dt).exp();
+        self.lit = self.lit.lerp(to, k);
+        self.beam += (power - self.beam) * (1.0 - (-9.0 * dt).exp());
     }
 
     /// The pot: what lies in it sprouts once it has colour.
@@ -91,20 +103,13 @@ impl Hotel {
     /// Lets everything small with a weight fall through the house once it is over the edge.
     pub(super) fn drop_small(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let film = facts.year == Year::Film;
-        let laid = facts.cradled.get(CRADLE_TRAY).copied().flatten();
-        let weighs = laid.filter(|index| film && facts.coloured(*index));
-        self.tray = if weighs.is_some() {
-            self.tray + dt
-        } else {
-            0.0
-        };
-        let tips = weighs.is_some() && self.tray > 0.45;
-        let to = f32::from(u8::from(tips));
-        self.tipped += (to - self.tipped) * (1.0 - (-7.0 * dt).exp());
+        let upstairs = facts.feet.is_some_and(|feet| feet.y > GALLERY - 1.4);
         for index in 0..SMALL {
             let Some(item) = facts.items.get(index) else {
                 continue;
             };
+            // What belongs to 1936 waits there while one is away; the rest is of today.
+            let prop = BAR_NUTS.contains(&index) || DUCKS.contains(&index);
             let at = item.pose.position;
             let speed = (at - self.was[index]) / dt.max(1e-4);
             self.was[index] = at;
@@ -113,20 +118,25 @@ impl Hotel {
                 None => {
                     let over = at.z < EDGE - 0.12 && at.y > 3.0 && at.z > plan::FRONT;
                     let loose = matches!(item.place, Place::Loose(_));
-                    let tipped = laid == Some(index) && self.tray > 0.62;
-                    if film && facts.coloured(index) && (over && loose || tipped) {
-                        let speed = if tipped {
-                            Vec3::new(0.0, 0.6, -1.6)
-                        } else {
-                            speed.clamp_length_max(6.0)
-                        };
+                    let weighs = film && facts.coloured(index) && loose;
+                    let aside = (at - BATH).with_y(0.0).length();
+                    if weighs && over {
                         self.small[index] = Some(Small::Falls {
                             from: at,
-                            speed,
+                            speed: speed.clamp_length_max(6.0),
                             t: 0.0,
                             end,
                         });
                         acts.drives.push((index, Drive::To(item.pose)));
+                        acts.cue("hotel-nut-falls", at, 0.7);
+                    } else if weighs && aside < UNDER && at.y < BATH.y - 0.3 {
+                        let slot = self.free(|small| match small {
+                            Small::Rises { slot, .. } | Small::Bathes { slot, .. } => Some(slot),
+                            _ => None,
+                        });
+                        let from = item.pose;
+                        self.small[index] = Some(Small::Rises { from, t: 0.0, slot });
+                        acts.drives.push((index, Drive::To(from)));
                         acts.cue("hotel-nut-falls", at, 0.7);
                     }
                 }
@@ -141,6 +151,15 @@ impl Hotel {
                     acts.drives.push((index, Drive::To(pose)));
                     // It is small and the house is tall: colour goes with it for all to see.
                     acts.leaks.push(Leak::new(pose.position, HALO));
+                    for k in 1..=TRAIL.0 {
+                        let ago = f32::from(k) * TRAIL.1;
+                        let share = 1.0 - f32::from(k) / f32::from(TRAIL.0 + 1);
+                        if now > ago {
+                            let was = self.small_at(from, speed, now - ago, end).position;
+                            let leak = Leak::new(was, HALO * (0.45 + 0.5 * share));
+                            acts.leaks.push(leak.with_strength(share.sqrt()));
+                        }
+                    }
                     let clock = |t: f32| JOIN + (t - JOINING) * NIMBLE;
                     let struck: Vec<(Hit, Vec3, Vec3)> = self
                         .path(end)
@@ -178,25 +197,110 @@ impl Hotel {
                     let up = -down_at(caught(end));
                     let pose = Pose3::new(palm + up * 0.13, item.pose.rotation);
                     self.small[index] = Some(Small::Caught { end, t: t + dt });
-                    let home = if film {
-                        t > KEEP && BAR_NUTS.contains(&index)
-                    } else {
-                        !BAR_NUTS.contains(&index)
-                    };
-                    if home {
-                        acts.drives.push((index, Drive::Away));
-                        if !PALM_NUTS.contains(&index) || self.planted {
-                            acts.drives.push((index, Drive::Home));
-                        }
-                        self.small[index] = None;
+                    let shown = if end == End::Safe { SHOWS * 1.5 } else { SHOWS };
+                    if film && upstairs && t > shown {
+                        // Up to whoever let it fall.
+                        let lies = |slot: usize| DISH + Vec3::X * (LIES * (slot as f32 - 1.0));
+                        let slot = (0..3)
+                            .find(|slot| {
+                                (facts.items.iter().enumerate()).all(|(other, item)| {
+                                    let far = item.pose.position.distance(lies(*slot));
+                                    other == index || other >= SMALL || far > 0.26
+                                })
+                            })
+                            .unwrap_or(1);
+                        let from = pose.position;
+                        self.small[index] = Some(Small::Tossed { from, t: 0.0, slot });
+                        acts.cue("hotel-nut-falls", from, 0.5);
+                    } else if film == prop && (t > KEEP || !film) {
+                        self.send_home(index, acts);
                     } else if film {
                         acts.drives.push((index, Drive::To(pose)));
                         let fades = 1.0 - smooth((t - 3.0) / 2.0);
                         acts.leaks.push(Leak::new(palm, HALO).with_strength(fades));
                     }
                 }
+                Some(Small::Tossed { .. } | Small::Rises { .. }) if !film => {
+                    if !prop {
+                        self.send_home(index, acts);
+                    }
+                }
+                Some(Small::Tossed { from, t, slot }) => {
+                    let to = DISH + Vec3::new(LIES * (slot as f32 - 1.0), 0.2, 0.0);
+                    let now = t + dt;
+                    let k = now / TOSS;
+                    // Out through the open front, up in one long throw, and down behind the rail.
+                    let rises = (to.y - from.y).max(0.0) * 1.6 + 3.0;
+                    let leaves = Vec3::new(0.0, rises, 7.5) * TOSS;
+                    let lands = Vec3::new(0.0, -4.0, 1.0) * TOSS;
+                    let at = hermite((from, leaves), (to, lands), k.min(1.0)).0;
+                    let spin = Quat::from_axis_angle(Vec3::X, now * 9.0);
+                    acts.drives.push((index, Drive::To(Pose3::new(at, spin))));
+                    acts.leaks.push(Leak::new(at, HALO * 0.7));
+                    self.small[index] = if k >= 1.0 {
+                        acts.drives
+                            .push((index, Drive::Free(Vec3::new(0.0, -0.8, 0.0))));
+                        acts.cue("hotel-nut-knock", to, 0.8);
+                        None
+                    } else {
+                        Some(Small::Tossed { from, t: now, slot })
+                    };
+                }
+                Some(Small::Rises { from, t, slot }) => {
+                    let to = super::super::scenes::berth(index, slot);
+                    // As fast as anything falls that far.
+                    let long = (2.0 * (to.position.y - from.position.y).max(0.4) / 9.0).sqrt();
+                    let now = t + dt;
+                    let k = (now / long).min(1.0);
+                    let level = from.position.lerp(to.position, smooth(k));
+                    let high = from.position.y + (to.position.y - from.position.y) * k * k;
+                    let turn = from.rotation.slerp(to.rotation, smooth(k));
+                    let pose = Pose3::new(level.with_y(high), turn);
+                    acts.drives.push((index, Drive::To(pose)));
+                    self.small[index] = if k >= 1.0 {
+                        self.splash = (to.position, 0.0);
+                        acts.cue("hotel-bath-splash", to.position, 1.0);
+                        Some(Small::Bathes { t: 0.0, slot })
+                    } else {
+                        Some(Small::Rises { from, t: now, slot })
+                    };
+                }
+                Some(Small::Bathes { t, slot }) => {
+                    let now = t + dt;
+                    self.small[index] = Some(Small::Bathes { t: now, slot });
+                    let duck = DUCKS.contains(&index);
+                    let plug = facts.used == Some(super::TOY_CORD);
+                    let long = !duck && now > 9.0;
+                    if film == prop && (!film || long || duck && plug) {
+                        self.send_home(index, acts);
+                    } else if film {
+                        // It goes under, comes up again and bobs.
+                        let mut pose = super::super::scenes::berth(index, slot);
+                        let dips = 0.22 * (-now * 2.2).exp() * (now * 7.0).cos();
+                        pose.position.y += dips + 0.012 * (now * 1.4 + slot as f32).sin();
+                        acts.drives.push((index, Drive::To(pose)));
+                    }
+                }
             }
         }
+    }
+
+    /// Whoever has it lets it go, and it is where it was at first.
+    fn send_home(&mut self, index: usize, acts: &mut Acts) {
+        self.small[index] = None;
+        acts.drives.push((index, Drive::Away));
+        if index == BUCKET || !PALM_NUTS.contains(&index) || self.planted {
+            acts.drives.push((index, Drive::Home));
+        }
+    }
+
+    /// The first of three places that is not one that `taken` finds with something.
+    fn free(&self, taken: impl Fn(Small) -> Option<usize>) -> usize {
+        (0..3)
+            .find(|slot| {
+                (self.small.iter().flatten()).all(|small| taken(*small) != Some(*slot))
+            })
+            .unwrap_or(0)
     }
 
     /// Who catches what comes out at `end`.

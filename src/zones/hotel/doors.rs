@@ -7,7 +7,9 @@ use relic::prelude::*;
 
 use super::fall::smooth;
 use super::kit::{Kind, Set, Skin, Skins, When};
-use super::plan::{Cell, DOOR_1, DOOR_2, DOOR_3, FLOORS, FRONT, HOLE_BACK, LEVERS, THICK, WALLS};
+use super::plan::{
+    Cell, DOOR_1, DOOR_2, DOOR_3, EDGE, FLOORS, FRONT, HOLE_BACK, LEVERS, RAIL, THICK, WALLS, WIDE,
+};
 use super::slab::Slab;
 use super::state::Hotel;
 use crate::interact::kit::Parts;
@@ -50,7 +52,7 @@ fn ease(k: f32) -> f32 {
 }
 
 /// Builds them.
-pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMaterial) -> Doors {
+pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff) -> Doors {
     let wood = skins.of(Skin::Wood).1;
     let carpet = skins.of(Skin::Carpet).1;
     let parquet = skins.of(Skin::Parquet).1;
@@ -148,22 +150,12 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
         // Facing up: across first, then towards the head.
         (Vec3::new(x, y, long + 0.82 - 0.13 - z), [x, z])
     });
-    let mut sign = Parts::new();
-    number(
-        &mut sign,
-        0,
-        Vec3::new(0.0, -0.012, long * 0.5),
-        Vec3::X,
-        Vec3::Z,
-        0.42,
-    );
     let nodes = vec![
         frame.spawn(scene, wood, "door-bed", hinge),
         mattress.spawn(scene, ticking, "door-bed-mattress", hinge),
         hat.spawn(scene, stuff.matt(0x2a2023), "door-bed-hat", hinge),
         sheets.spawn(scene, linen, "door-bed-sheets", hinge),
         blanket.spawn(scene, velvet, "door-bed-blanket", hinge),
-        sign.spawn(scene, signs, "door-sign", hinge),
     ];
     leaves.push(Leaf {
         nodes,
@@ -191,28 +183,9 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
         Vec3::new(wide * 0.5 + 0.01, -0.105, 0.0),
         flat,
     );
-    let mut sign = Parts::new();
-    let middle = Vec3::new(wide * 0.5 + 0.01, 0.0, 0.0);
-    number(
-        &mut sign,
-        1,
-        middle - Vec3::Y * 0.124,
-        Vec3::NEG_X,
-        Vec3::Z,
-        0.42,
-    );
-    number(
-        &mut sign,
-        1,
-        middle + Vec3::new(0.0, 0.114, 0.0),
-        Vec3::X,
-        Vec3::NEG_Z,
-        0.42,
-    );
     let nodes = vec![
         hatch.spawn(scene, wood, "door-hatch", hinge),
         face.spawn(scene, parquet, "door-hatch-parquet", hinge),
-        sign.spawn(scene, signs, "door-sign", hinge),
     ];
     leaves.push(Leaf {
         nodes,
@@ -256,31 +229,9 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
                 (at, [at.x, at.z])
             });
         }
-        let mut sign = Parts::new();
-        // Its number is on the underside, over the safe.
-        if side < 0.0 {
-            number(
-                &mut sign,
-                2,
-                Vec3::new(half * 0.5, -0.1, 0.0),
-                Vec3::X,
-                Vec3::Z,
-                0.36,
-            );
-        } else {
-            number(
-                &mut sign,
-                2,
-                Vec3::new(-half * 0.5, -0.1, 0.0),
-                Vec3::X,
-                Vec3::Z,
-                0.36,
-            );
-        }
         let nodes = vec![
             leaf.spawn(scene, wood, "door-stage", hinge),
             step.spawn(scene, carpet, "door-stage-carpet", hinge),
-            sign.spawn(scene, signs, "door-sign", hinge),
         ];
         leaves.push(Leaf {
             nodes,
@@ -307,14 +258,27 @@ pub fn build(scene: &mut Scene, skins: &Skins, stuff: &Stuff, signs: StandardMat
     Doors { leaves, levers }
 }
 
-/// A plate with the number of a door.
-pub fn number(p: &mut Parts, index: usize, at: Vec3, right: Vec3, up: Vec3, size: f32) {
+/// The number of a door, big enough for whoever stands across the well.
+fn number(p: &mut Parts, index: usize, at: Vec3, size: f32) {
     let x = index as f32 * 0.25;
-    p.card(at, right * size, up * size, [x, 0.0, x + 0.25, 0.5]);
+    let part = [x + 0.002, 0.752, x + 0.248, 0.998];
+    p.card(at, Vec3::X * size, Vec3::Y * size, part);
 }
+
+/// Where the number of each door is on the front of the house, and how big.
+const NUMBERS: [Vec3; 3] = [
+    Vec3::new(WALLS[1], DOOR_1.1 + 0.36, FRONT + 0.125),
+    Vec3::new(DOOR_2.1 + 0.5, FLOORS[3], FRONT + 0.125),
+    Vec3::new(DOOR_3.1 + 0.5, FLOORS[1], FRONT + 0.125),
+];
+const LARGE: f32 = 0.64;
 
 /// The stands of the levers with their numbers, and the ropes from them to the doors.
 pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> NodeId {
+    // A plate under each lever, tilted up at whoever stands at the rail: up is open, down is shut.
+    let plate = |lever: Vec3| lever + Vec3::new(0.0, -0.215, 0.165);
+    let up = Vec3::new(0.0, 0.72, -0.69);
+    let turn = Quat::from_rotation_arc(Vec3::Y, up.normalize_or(Vec3::Y));
     let mut place = set.at(Mat4::IDENTITY, Kind::Prop, When::Both);
     place.of(Skin::Iron, |p| {
         for lever in LEVERS {
@@ -332,50 +296,103 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
                 0.006,
                 at - Vec3::Y * 0.048,
                 Quat::IDENTITY,
+            )
+            .slab(
+                Vec3::new(0.48, 0.28, 0.014),
+                0.006,
+                plate(lever) - turn * Vec3::Z * 0.009,
+                turn,
+            );
+        }
+        for at in NUMBERS {
+            p.slab(
+                Vec3::new(LARGE + 0.03, LARGE + 0.03, 0.03),
+                0.01,
+                at - Vec3::Z * 0.017,
+                Quat::IDENTITY,
             );
         }
     });
-    // Over pulleys on the front of the house to the door each of them works.
-    let to = [
-        Vec3::new(WALLS[1] + 0.02, DOOR_1.1 + 0.25, FRONT + 0.12),
-        Vec3::new(DOOR_2.0 - 0.2, FLOORS[3] + 0.02, FRONT + 0.12),
-        Vec3::new(DOOR_3.1 + 0.16, FLOORS[1] + 0.02, FRONT + 0.12),
+    // Along the rail, up the walls at the side and along the front of the house to the door each of
+    // them works, so that nothing hangs across the well.
+    let rail = EDGE - 0.13;
+    let side = WIDE - 0.09;
+    let front = FRONT + 0.16;
+    let ways: [&[Vec3]; 3] = [
+        &[
+            Vec3::new(0.0, RAIL - 0.16, rail),
+            Vec3::new(-side, RAIL - 0.16, rail),
+            Vec3::new(-side, 7.45, rail),
+            Vec3::new(-side, 7.45, front),
+            Vec3::new(-side, 10.62, front),
+            Vec3::new(WALLS[1] - 0.42, 10.62, front),
+            Vec3::new(WALLS[1] - 0.42, DOOR_1.1 + 0.05, front),
+        ],
+        &[
+            Vec3::new(0.62, RAIL - 0.16, rail),
+            Vec3::new(side, RAIL - 0.16, rail),
+            Vec3::new(side, 7.45, rail),
+            Vec3::new(side, 7.45, front),
+            Vec3::new(side, 10.62, front),
+            Vec3::new(DOOR_2.1 + 0.05, 10.62, front),
+            Vec3::new(DOOR_2.1 + 0.05, FLOORS[3] + 0.1, front),
+        ],
+        &[
+            Vec3::new(1.24, RAIL - 0.22, rail),
+            Vec3::new(side, RAIL - 0.22, rail),
+            Vec3::new(side, 4.74, rail),
+            Vec3::new(side, 4.74, front),
+            Vec3::new(DOOR_3.1 + 0.05, 4.62, front),
+            Vec3::new(DOOR_3.1 + 0.05, FLOORS[1], front),
+        ],
     ];
     let mut wheels = set.at(Mat4::IDENTITY, Kind::Fine, When::Both);
     wheels.of(Skin::Brass, |p| {
-        for at in to {
-            p.turned(
-                &[
-                    (0.001, -0.02),
-                    (0.07, -0.02),
-                    (0.055, 0.0),
-                    (0.07, 0.02),
-                    (0.001, 0.02),
-                ],
-                18,
-                at,
-                Quat::from_rotation_z(FRAC_PI_2),
-            );
+        for (n, way) in ways.iter().enumerate() {
+            for corner in way.windows(3) {
+                // A pulley in every corner, in the plane of it.
+                let (a, b) = (corner[1] - corner[0], corner[2] - corner[1]);
+                let axis = a.cross(b).normalize_or(Vec3::X);
+                p.turned(
+                    &[
+                        (0.001, -0.014),
+                        (0.05, -0.014),
+                        (0.04, 0.0),
+                        (0.05, 0.014),
+                        (0.001, 0.014),
+                    ],
+                    16,
+                    corner[1] + Vec3::Y * (0.004 * n as f32),
+                    Quat::from_rotation_arc(Vec3::Y, axis),
+                );
+            }
         }
     });
     wheels.of(Skin::Red, |p| {
-        for (lever, at) in LEVERS.into_iter().zip(to) {
-            let from = lever + Vec3::new(0.0, -0.12, -0.1);
-            let points: Vec<Vec3> = (0..=10)
-                .map(|k| {
-                    let t = k as f32 / 10.0;
-                    from.lerp(at + Vec3::Y * 0.06, t) - Vec3::Y * (0.5 * t * (1.0 - t))
-                })
-                .collect();
-            p.bent(&points, 0.007, 5);
+        for (lever, way) in LEVERS.into_iter().zip(ways) {
+            p.rod(lever + Vec3::new(0.0, -0.14, -0.1), way[0], 0.007, 5);
+            for pair in way.windows(2) {
+                p.rod(pair[0], pair[1], 0.007, 5);
+            }
         }
     });
     let mut plates = Parts::new();
     for (index, lever) in LEVERS.into_iter().enumerate() {
-        // Tilted up at whoever stands at the rail.
-        let at = lever + Vec3::new(0.0, -0.155, 0.125);
-        let up = Vec3::new(0.0, 0.75, -0.66);
-        number(&mut plates, index, at, Vec3::X, up, 0.15);
+        let x = index as f32 * 0.25;
+        plates
+            .card(
+                plate(lever) + Vec3::X * 0.095,
+                Vec3::X * 0.26,
+                up * 0.26,
+                [x + 0.004, 0.504, x + 0.246, 0.746],
+            )
+            .card(
+                plate(lever) - Vec3::X * 0.135,
+                Vec3::X * 0.17,
+                up * 0.17,
+                [x + 0.01, 0.005, x + 0.24, 0.245],
+            );
+        number(&mut plates, index, NUMBERS[index], LARGE);
     }
     plates.spawn(
         scene,

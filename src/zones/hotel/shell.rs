@@ -16,6 +16,8 @@ use super::slab::Slab;
 
 /// Height of the panelling in a room.
 const DADO: f32 = 0.92;
+/// Height of the panelling where the whole room is panelled.
+const TALL: f32 = 2.24;
 /// How far finishes stand off the structure.
 const SKIM: f32 = 0.012;
 /// Half the size of the skylight, and its middle.
@@ -51,6 +53,8 @@ pub fn build(set: &mut Set) {
     well::well(set);
     well::gallery(set);
     well::ceiling(set);
+    well::flats(set);
+    well::mark(set);
 }
 
 /// The walls and floors between the rooms, with the holes in them.
@@ -164,14 +168,30 @@ fn structure(set: &mut Set) {
     );
 }
 
-/// The skin of the inside of `cell`: a floor where its floor is, paper on what are walls to it.
+/// What the walls of `cell` are covered with, and how high its panelling is.
+const fn walls(cell: Cell) -> (Skin, f32) {
+    match cell {
+        Cell::Bar => (Skin::Fans, DADO),
+        Cell::Study => (Skin::Wood, TALL),
+        Cell::Band => (Skin::Curtain, 0.0),
+        Cell::Parlour => (Skin::Tile, 0.0),
+        Cell::Bed => (Skin::Stripe, 0.0),
+        Cell::Ball => (Skin::Panel, 0.0),
+        Cell::Loft => (Skin::Boards, 0.0),
+        Cell::Safe | Cell::Desk => (Skin::Wallpaper, DADO),
+    }
+}
+
+/// The skin of the inside of `cell`: a floor where its floor is, and on what are walls to it a
+/// finish that no other room has.
 fn finish(set: &mut Set, cell: Cell) {
     let (low, high) = cell.air();
     let (down, up) = (cell.down(), -cell.down());
     let ground = FLOORS[cell.place().1] == 0.0;
+    let (paper, dado) = walls(cell);
     let floor = match cell {
-        Cell::Bar | Cell::Safe | Cell::Desk => Skin::Checker,
-        Cell::Study | Cell::Bed | Cell::Parlour => Skin::Carpet,
+        Cell::Bar | Cell::Safe | Cell::Desk | Cell::Parlour => Skin::Checker,
+        Cell::Study | Cell::Bed => Skin::Carpet,
         _ => Skin::Parquet,
     };
     let foot = cell.foot();
@@ -208,10 +228,13 @@ fn finish(set: &mut Set, cell: Cell) {
         } else if way.dot(up) > 0.5 {
             lay(Skin::Plaster, whole, 0.0);
         } else {
-            lay(Skin::Wallpaper, whole, 0.0);
+            lay(paper, whole, 0.0);
+            if dado == 0.0 {
+                continue;
+            }
             // Panelling as high as this room's own dado.
             let base = foot.dot(along);
-            let top = base + DADO * up.dot(along);
+            let top = base + dado * up.dot(along);
             let band = (
                 Vec2::new(base.min(top), BACK),
                 Vec2::new(base.max(top), FRONT),
@@ -225,9 +248,12 @@ fn finish(set: &mut Set, cell: Cell) {
     let depth = FRONT - BACK;
     let mut own = set.at(room(cell), Kind::Shell, When::Both);
     for (skin, from, to, off) in [
-        (Skin::Wallpaper, 0.0, size.y, SKIM),
-        (Skin::Wood, 0.0, DADO, SKIM + 0.02),
+        (paper, 0.0, size.y, SKIM),
+        (Skin::Wood, 0.0, dado, SKIM + 0.02),
     ] {
+        if from == to {
+            continue;
+        }
         for (a, b) in [(-size.x * 0.5, -gap), (gap, size.x * 0.5)] {
             own.of(skin, |parts| {
                 quad(
@@ -251,8 +277,14 @@ fn finish(set: &mut Set, cell: Cell) {
     }
     // Mouldings: a rail on the panelling, a skirting and a cornice, along the back.
     let wide = size.x;
+    if matches!(cell, Cell::Parlour | Cell::Loft) {
+        return;
+    }
     own.of(Skin::Wood, |parts| {
-        for (y, high, deep) in [(DADO, 0.05, 0.055), (0.07, 0.14, 0.045)] {
+        for (y, high, deep) in [(dado, 0.05, 0.055), (0.07, 0.14, 0.045)] {
+            if y == 0.0 {
+                continue;
+            }
             for (a, b) in [(-wide * 0.5, -gap), (gap, wide * 0.5)] {
                 if gap == 0.0 && b > 0.0 && a == 0.0 {
                     continue;
@@ -272,13 +304,14 @@ fn finish(set: &mut Set, cell: Cell) {
         }
         // Stiles, so that the panelling is panels.
         let panels = (wide / 0.62).round().max(1.0);
-        for k in 0..=panels as u32 {
+        let many = if dado == 0.0 { 0 } else { panels as u32 + 1 };
+        for k in 0..many {
             let x = (k as f32 / panels - 0.5) * (wide - 0.09);
             if x.abs() > gap {
                 parts.slab(
-                    Vec3::new(0.09, DADO - 0.12, 0.022),
+                    Vec3::new(0.09, dado - 0.12, 0.022),
                     0.006,
-                    Vec3::new(x, DADO * 0.5 + 0.05, -depth + SKIM + 0.028),
+                    Vec3::new(x, dado * 0.5 + 0.05, -depth + SKIM + 0.028),
                     Quat::IDENTITY,
                 );
             }

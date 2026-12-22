@@ -110,6 +110,57 @@ pub fn crown(parts: &mut Parts, at: Vec3, count: u32, long: f32, salt: u32, free
     }
 }
 
+/// The fronds at the end of the trunk, with every leaflet: one stands right in front of them. Those
+/// towards `free` leave the way to the nuts open.
+fn feathered(parts: &mut Parts, at: Vec3, free: Vec3) {
+    let count = 19_u32;
+    for k in 0..count {
+        let h = |s: u32| hash(k, 1500 + s);
+        let a = k as f32 * 2.399_963 + h(1) * 0.3;
+        let level = k as f32 / count as f32;
+        let flat = Vec3::new(a.cos(), 0.0, a.sin());
+        let held = smooth((flat.dot(free) - 0.1) / 0.5);
+        let long = (1.75 + 0.5 * h(2)) * (1.0 - 0.45 * held);
+        let rise = 1.5 - 1.5 * level + held * (0.9 + 1.5 * level);
+        let droop = (0.62 + 0.4 * level) * (1.0 - 0.6 * held);
+        let rib = |t: f32| {
+            at + flat * (0.06 + long * (t - 0.12 * t * t))
+                + Vec3::Y * long * (rise * t - (rise * 0.45 + droop) * t * t)
+        };
+        let line: Vec<Vec3> = (0..=8_u8).map(|j| rib(f32::from(j) / 8.0)).collect();
+        for (j, pair) in line.windows(2).enumerate() {
+            let thick = |j: usize| 0.017 * (1.0 - j as f32 / 8.5);
+            parts.cone(pair[0], pair[1], thick(j), thick(j + 1), 5);
+        }
+        let side = flat.cross(Vec3::Y);
+        for j in 0..30_u32 {
+            let t = 0.17 + 0.82 * j as f32 / 29.0;
+            let root = rib(t);
+            let ahead = (rib((t + 0.02).min(1.0)) - rib(t - 0.02)).normalize_or(flat);
+            let up = side.cross(ahead);
+            // Longest in the middle; the last ones point ahead.
+            let size = (0.12 + 0.42 * (t * PI).sin().max(0.0).powf(0.7)) * (0.7 + 0.14 * long);
+            for half in [-1.0_f32, 1.0] {
+                let odd = hash(j + 40 * k, if half > 0.0 { 1600 } else { 1601 });
+                if odd > 0.95 {
+                    continue;
+                }
+                let way = (side * half * (1.0 - 0.45 * t)
+                    + ahead * (0.45 + 0.6 * t)
+                    + up * (0.28 - 0.2 * odd))
+                    .normalize_or(side);
+                let blade = ahead * 0.017;
+                parts.sheet(1, 3, |u, v| {
+                    let wide = (1.0 - v).powf(0.6) * (0.5 + 1.6 * v).min(1.0);
+                    let sag = Vec3::Y * (0.5 * size * v * v * (0.6 + 0.8 * odd));
+                    let p = root + way * (size * v) - sag + blade * ((u - 0.5) * 2.0 * wide);
+                    (p, [u, v])
+                });
+            }
+        }
+    }
+}
+
 /// The nodes of the palm.
 #[derive(Clone, Debug)]
 pub struct Palm {
@@ -123,6 +174,8 @@ pub struct Palm {
 pub struct Coat {
     pub bark: StandardMaterial,
     pub frond: StandardMaterial,
+    pub leaf: StandardMaterial,
+    pub husk: StandardMaterial,
     pub wood: StandardMaterial,
     pub boards: StandardMaterial,
 }
@@ -159,15 +212,50 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
             10,
         );
     }
-    let mut leaves = Parts::new();
-    crown(
-        &mut leaves,
-        CROWN + Vec3::new(0.12, 0.25, 0.0),
-        22,
-        2.1,
-        11,
-        Vec3::new(-0.93, 0.0, 0.36),
+    let (mut leaves, mut feathers, mut husk) = (Parts::new(), Parts::new(), Parts::new());
+    let heart = CROWN + Vec3::new(0.12, 0.25, 0.0);
+    feathered(&mut feathers, heart, Vec3::new(-0.93, 0.0, 0.36));
+    // The trunk ends in a green shaft that the fronds come out of, wrapped in the fibre of older
+    // ones, with a bunch of nuts on stalks under it.
+    let foot = CROWN + Vec3::new(0.06, -0.08, -0.12);
+    let along = Quat::from_rotation_arc(Vec3::Y, (heart - foot).normalize_or(Vec3::Y));
+    feathers.turned(
+        &[
+            (0.13, 0.0),
+            (0.175, 0.07),
+            (0.165, 0.2),
+            (0.11, 0.36),
+            (0.05, 0.5),
+            (0.001, 0.56),
+        ],
+        20,
+        foot,
+        along,
     );
+    husk.turned(
+        &[(0.12, -0.16), (0.2, -0.08), (0.215, 0.02), (0.19, 0.1), (0.15, 0.12)],
+        24,
+        foot,
+        along,
+    );
+    for k in 0..9_u32 {
+        let h = |s: u32| hash(k, 1700 + s);
+        let a = 1.9 + 2.9 * k as f32 / 8.0;
+        let way = Vec3::new(a.cos(), 0.0, a.sin());
+        let tip = foot + way * (0.34 + 0.2 * h(1)) + Vec3::Y * (0.02 - 0.12 * h(2));
+        husk.bent(
+            &[
+                foot + way * 0.12 + Vec3::Y * 0.1,
+                foot + way * 0.3 + Vec3::Y * (0.2 + 0.08 * h(3)),
+                tip + Vec3::Y * 0.1,
+            ],
+            0.012,
+            6,
+        );
+        // The youngest are still small.
+        let size = 0.045 + 0.04 * h(4);
+        husk.egg(Vec3::new(size, size * 1.2, size), tip, Quat::IDENTITY);
+    }
     // A few along the trunk, where it had second thoughts.
     for (k, t) in [0.33_f32, 0.52, 0.7].into_iter().enumerate() {
         let side = if k % 2 == 0 { -0.5 } else { 0.5 };
@@ -248,6 +336,8 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
     let today = vec![
         wood.spawn(scene, coat.bark, "palm-trunk", origin),
         leaves.spawn(scene, coat.frond, "palm-fronds", origin),
+        feathers.spawn(scene, coat.leaf, "palm-crown", origin),
+        husk.spawn(scene, coat.husk, "palm-husk", origin),
         rail.spawn(scene, coat.wood, "palm-banister", origin),
         grown.spawn(scene, coat.bark, "palm-shoots", origin),
         bridge.spawn(scene, coat.boards, "palm-bridge", origin),

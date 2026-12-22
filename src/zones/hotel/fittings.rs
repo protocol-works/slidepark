@@ -1,5 +1,5 @@
-//! Everything that is there to be used or that moves at the side: the pot, the coconuts, the tray,
-//! the bell and its hats, the bath and its cord, the tea party, the cloud, and the lamps.
+//! Everything that is there to be used or that moves at the side: the pot, the coconuts, the bell and
+//! its hats, the bath and its cord, the tea party, the cloud, and the lamps.
 
 mod still;
 
@@ -7,17 +7,18 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::cast::{TEA, on_east_wall};
+use super::cast::{PAGE, TEA, on_east_wall};
+use super::fall::smooth;
 use super::furniture::teapot;
-pub use still::{bath_light, build, tea_light};
+pub use still::{bath_light, build, tea_light, tub};
 
 use super::kit::{Skin, Skins};
-use super::plan::{BELL, CORD, CROWN, Cell, EDGE, GALLERY, HOLLOW, HOOK, PERCH, RAIL, TRAY};
+use super::plan::{BATH, BELL, CORD, CROWN, Cell, GALLERY, HOLLOW, HOOK};
 use super::rooms::NUTS;
 use super::scenes::{HATS, ROUND};
 use super::slab::Slab;
 use super::state::Hotel;
-use crate::interact::kit::Parts;
+use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3, Toy};
 use crate::interact::things::{self, Stuff};
 
@@ -101,15 +102,23 @@ pub fn items(scene: &mut Scene, stuff: &Stuff) -> Vec<Item> {
 /// What moves at the side.
 #[derive(Clone, Debug)]
 pub struct Gear {
-    tray: NodeId,
     bell: [NodeId; 2],
     cord: NodeId,
     hats: Vec<(NodeId, Vec3, Vec3, Quat)>,
     pot: NodeId,
     stream: NodeId,
+    /// Tea that does not know where down is, one lump of sugar, and what jumps out of a bath.
+    drops: NodeId,
+    pub lump: NodeId,
+    splash: NodeId,
     lamps: Vec<(NodeId, NodeId, Cell)>,
     /// Those that are there in 1936 only.
     pub film: Vec<NodeId>,
+}
+
+/// Where the lump of sugar lies on the tea table.
+pub fn sugar() -> Vec3 {
+    TEA + on_east_wall() * v(0.06, 0.742, 0.27)
 }
 
 /// Where the lamp of a room hangs from, in the room's own space.
@@ -148,24 +157,6 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
     let brass = stuff.metal(0xcda24e, 0.22);
     let origin = Pose3::new(Vec3::ZERO, FLAT);
     let mut film = Vec::new();
-    let mut tray = Parts::new();
-    tray.turned(
-        &[
-            (0.001, -0.02),
-            (0.1, -0.016),
-            (0.17, 0.0),
-            (0.185, 0.03),
-            (0.192, 0.034),
-            (0.178, 0.004),
-            (0.1, -0.008),
-            (0.001, -0.012),
-        ],
-        36,
-        Vec3::ZERO,
-        FLAT,
-    );
-    let tray = tray.spawn(scene, brass, "tray", Pose3::new(TRAY, FLAT));
-
     let at = Pose3::new(BELL, FLAT);
     let mut foot = Parts::new();
     foot.turned(
@@ -302,8 +293,37 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
     let pot = pot.spawn(scene, skins.of(Skin::Enamel).1, "tea-pot", origin);
     let mut stream = Parts::new();
     stream.cone(Vec3::ZERO, Vec3::NEG_Y, 0.006, 0.0035, 8);
-    let stream = stream.spawn(scene, stuff.plastic(0x8a4a1c), "tea-stream", origin);
-    film.push(stream);
+    let wet = stuff.plastic(0x8a4a1c);
+    let stream = stream.spawn(scene, wet, "tea-stream", origin);
+    let mut drops = Parts::new();
+    for k in 0..7_u8 {
+        // Wobbling out of the spout one after the other, the first the furthest.
+        let n = f32::from(k);
+        let at = v((n * 2.1).sin() * 0.05, 0.045 * n, (n * 1.7).cos() * 0.045);
+        let size = 0.026 - 0.0022 * n;
+        let long = 1.0 + 0.35 * (n * 1.3).sin();
+        drops.egg(v(size, size * long, size), at, Quat::from_rotation_z(n));
+    }
+    let drops = drops.spawn(scene, wet, "tea-drops", origin);
+    let mut lump = Parts::new();
+    lump.block(Vec3::splat(0.03), 0.004, Vec3::ZERO, FLAT);
+    let white = plain(0xf2ede0, 0.7, 0.0);
+    let lump = lump.spawn(scene, white, "sugar-lump", Pose3::new(sugar(), on_east_wall()));
+    let mut splash = Parts::new();
+    for k in 0..22_u8 {
+        let a = f32::from(k) * 2.4;
+        let out = 0.35 + 0.65 * ((f32::from(k) * 0.618).fract());
+        let high = 1.0 - 0.75 * out * out;
+        let at = v(a.cos() * out * 0.42, high * 0.62, a.sin() * out * 0.34);
+        let size = 0.012 + 0.016 * (f32::from(k) * 0.37).fract();
+        splash.egg(v(size, size * 1.7, size), at, FLAT);
+    }
+    let clear = plain(0xdfeaf0, 0.08, 0.0);
+    let splash = splash.spawn(scene, clear, "bath-splash", Pose3::new(BATH, FLAT));
+    film.extend([stream, drops, lump, splash]);
+    for node in [stream, drops, lump, splash] {
+        things::unshadowed(scene, node);
+    }
 
     let (dead, lit) = skins.of(Skin::Lamp);
     let _ = dead;
@@ -352,14 +372,15 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
             (frame, shade, cell)
         })
         .collect();
-    let _ = (EDGE, RAIL, PERCH);
     Gear {
-        tray,
         bell: [foot, dome],
         cord,
         hats,
         pot,
         stream,
+        drops,
+        lump,
+        splash,
         lamps,
         film,
     }
@@ -411,19 +432,19 @@ impl Gear {
                 node.set_scale(scale);
             }
         };
-        put(
-            self.tray,
-            TRAY,
-            Quat::from_rotation_x(-1.05 * hotel.tipped),
-            Vec3::ONE,
-        );
         let scenes = &hotel.scenes;
         let ring = (scenes.since * 60.0).sin() * (-scenes.since * 9.0).exp();
         let rung = if scenes.rings > 0 { ring * 0.05 } else { 0.0 };
         put(self.bell[1], BELL, Quat::from_rotation_z(rung), Vec3::ONE);
-        let pulled = scenes.bath.map_or(0.0, |t| (t * 2.4).min(PI).sin() * 0.14);
+        let pulled = scenes.plug.map_or(0.0, |t| (t * 2.4).min(PI).sin() * 0.14);
         put(self.cord, CORD - Vec3::Y * pulled, FLAT, Vec3::ONE);
-        for ((node, from, to, turn), up) in self.hats.iter().zip(scenes.hats) {
+        // The first of the hats is on his head when he comes himself.
+        let (page, worn) = hotel.guests[PAGE].posture().hat;
+        for (n, ((node, from, to, turn), up)) in self.hats.iter().zip(scenes.hats).enumerate() {
+            if n == 0 && scenes.porter() {
+                put(*node, page + worn * v(0.0, 0.07, 0.0), worn, Vec3::ONE);
+                continue;
+            }
             let spin = Quat::from_rotation_y((1.0 - up) * 2.5);
             let small = Vec3::splat(if up > 0.02 { 1.0 } else { 0.001 });
             put(*node, from.lerp(*to, up), *turn * spin, small);
@@ -434,9 +455,9 @@ impl Gear {
         let half = ROUND * 0.5;
         let side = if t < half { -1.0 } else { 1.0 };
         let k = t.rem_euclid(half) / half;
-        let lift = super::fall::smooth(k / 0.18) * (1.0 - super::fall::smooth((k - 0.72) / 0.2));
+        let lift = smooth(k / 0.18) * (1.0 - smooth((k - 0.72) / 0.2));
         let tilt =
-            super::fall::smooth((k - 0.22) / 0.12) * (1.0 - super::fall::smooth((k - 0.58) / 0.1));
+            smooth((k - 0.22) / 0.12) * (1.0 - smooth((k - 0.58) / 0.1));
         let rest = v(0.0, 0.725, 0.24);
         let over = v(side * 0.36, 1.02, 0.13);
         let own = rest.lerp(over, lift);
@@ -446,20 +467,64 @@ impl Gear {
         put(self.pot, TEA + wall * own, wall * turn, Vec3::ONE);
         let spout = own + turn * v(-0.15, 0.125, 0.0);
         let fall = (spout.y - 0.76).max(0.0);
-        let flows = if tilt > 0.85 { fall } else { 0.0 };
+        let pours = tilt > 0.85;
+        let flows = if pours && scenes.sweet.is_some() {
+            fall
+        } else {
+            0.0
+        };
         put(
             self.stream,
             TEA + wall * spout,
             wall,
             Vec3::new(1.0, flows.max(0.0005), 1.0),
         );
+        // What it pours instead hangs about over the table until it is gone.
+        let since = ((k - 0.27) / 0.6).clamp(0.0, 1.0);
+        let there = scenes.sweet.is_none() && since > 0.0 && since < 1.0;
+        let size = if there {
+            (since * 9.0).min(1.0) * (1.0 - smooth((since - 0.86) / 0.14))
+        } else {
+            0.001
+        };
+        let away = spout.lerp(v(side * 0.22, 1.24, 0.3), smooth(since * 1.2));
+        put(
+            self.drops,
+            TEA + wall * away,
+            wall * Quat::from_rotation_y(since * 3.0) * Quat::from_rotation_z(since * 0.9 - 0.4),
+            Vec3::splat(size.max(0.001)),
+        );
+        // The lump hops into the cup on the left.
+        let hop = scenes.sweet.map_or(0.0, |t| (t / 0.55).min(1.0));
+        let cup = TEA + wall * v(-0.2, 0.76, 0.13);
+        let lies = sugar();
+        let arc = wall * Vec3::Y * (0.6 * hop * (1.0 - hop));
+        let whole = if hop < 1.0 { 1.0 } else { 0.001 };
+        put(
+            self.lump,
+            lies.lerp(cup, hop) + arc,
+            wall * Quat::from_rotation_x(hop * 9.0),
+            Vec3::splat(whole),
+        );
+        // A splash falls the way the bath does: up.
+        let (at, t) = hotel.splash;
+        let wide = (t / 0.55).min(1.0);
+        let high = (wide * PI).sin();
+        put(
+            self.splash,
+            at,
+            Quat::from_rotation_x(PI),
+            Vec3::new(0.3 + 0.9 * wide, high, 0.3 + 0.9 * wide).max(Vec3::splat(0.001)),
+        );
         for (frame, shade, cell) in &self.lamps {
             let swing = hotel.swings[*cell as usize].angle;
             let turn =
                 cell.turn() * Quat::from_rotation_z(swing.x) * Quat::from_rotation_x(swing.y);
             let at = cell.foot() + cell.turn() * hook(*cell);
-            put(*frame, at, turn, Vec3::ONE);
-            put(*shade, at, turn, Vec3::ONE);
+            // A ballroom has the biggest, and it stands up in the middle of the picture.
+            let size = Vec3::splat(if *cell == Cell::Ball { 1.6 } else { 1.0 });
+            put(*frame, at, turn, size);
+            put(*shade, at, turn, size);
         }
     }
 }

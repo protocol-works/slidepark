@@ -36,13 +36,29 @@ const SUN: Beam = Beam {
     power: 3800.0,
     half: 0.34,
 };
+/// One hard lamp from high up on the right: it lights the floors near the front and the faces of
+/// things, and leaves the backs of the rooms to themselves.
 const LAMP: Beam = Beam {
-    from: Vec3::new(6.8, 13.4, -2.9),
-    to: Vec3::new(-3.4, 3.6, -6.4),
+    from: Vec3::new(6.7, 13.5, 0.6),
+    to: Vec3::new(-2.6, 3.4, -5.6),
     colour: 0xffffff,
-    power: 760.0,
-    half: 0.6,
+    power: 1500.0,
+    half: 0.72,
 };
+/// How bright the lamp of a room is: no two are alike.
+const fn lamp(cell: Cell) -> f32 {
+    match cell {
+        Cell::Bar => 7.0,
+        Cell::Safe => 2.2,
+        Cell::Desk => 5.5,
+        Cell::Study => 3.2,
+        Cell::Band => 4.2,
+        Cell::Parlour => 7.5,
+        Cell::Bed => 3.8,
+        Cell::Ball => 8.5,
+        Cell::Loft => 3.0,
+    }
+}
 
 /// Lights `zone` and says how its light is baked.
 pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
@@ -57,7 +73,8 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         light.intensity = 0.0;
         light
     };
-    let rim = dark(FOLLOW, super::plan::PERCH, 0.16);
+    let mut rim = dark(FOLLOW, super::plan::PERCH, 0.16);
+    rim.cast_shadow = true;
     zone.scene.add_spot_light(rim);
     let lobby = dark(Vec3::new(6.0, 4.2, 6.2), Vec3::new(-3.6, 0.4, 0.8), 0.95);
     zone.scene.add_spot_light(lobby);
@@ -73,6 +90,13 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         lamp.intensity = 0.0;
         zone.scene.add_point_light(lamp);
     }
+
+    zone.scene.set_environment(Some(
+        EnvironmentConfig::new(lobby_environment())
+            .with_intensity(0.55)
+            .with_background_intensity(0.0),
+    ));
+    zone.scene.set_studio_fill_intensity(0.0);
 
     let (half, middle) = SKYLIGHT;
     zone.baked.rects.push(
@@ -98,6 +122,54 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
     zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.0035);
 }
 
+/// What polished things reflect where there is nothing better: a dark hall, a bright roof light and
+/// rows of lamps to the north, three tall windows to the south.
+fn lobby_environment() -> EnvironmentMap {
+    const W: u32 = 256;
+    const H: u32 = 128;
+    use std::f32::consts::{PI, TAU};
+    let mut pixels = Vec::with_capacity((W * H) as usize);
+    for j in 0..H {
+        let polar = (j as f32 + 0.5) / H as f32 * PI;
+        for i in 0..W {
+            let turn = (i as f32 + 0.5) / W as f32 * TAU;
+            let d = Vec3::new(
+                polar.sin() * turn.cos(),
+                polar.cos(),
+                polar.sin() * turn.sin(),
+            );
+            let mut rgb = Vec3::splat(0.035 + 0.03 * d.y.max(0.0));
+            if d.y > 0.25 {
+                let at = Vec2::new(d.x, d.z) / d.y;
+                let bars = (at.x * 4.0).fract().abs() > 0.08 && (at.y * 3.0).fract().abs() > 0.1;
+                if at.x.abs() < 0.8 && at.y.abs() < 0.55 && bars {
+                    rgb = Vec3::new(2.3, 2.4, 2.5);
+                }
+            }
+            if d.z < -0.2 {
+                // Three storeys of lit rooms, with a lamp in each.
+                let at = Vec2::new(d.x, d.y) / -d.z;
+                let (column, row) = ((at.x + 1.5).rem_euclid(1.0), (at.y + 0.3).rem_euclid(0.62));
+                if at.x.abs() < 1.5 && (-0.3..1.56).contains(&at.y) {
+                    let frame = !(0.05..0.95).contains(&column) || !(0.05..0.57).contains(&row);
+                    let lamp = Vec2::new(column - 0.5, row - 0.42).length();
+                    let glow = 0.25 + 5.0 * (-(lamp / 0.07).powi(2)).exp();
+                    rgb = Vec3::new(1.0, 0.86, 0.66) * if frame { 0.03 } else { glow };
+                }
+            }
+            if d.z > 0.2 {
+                let at = Vec2::new(d.x, d.y) / d.z;
+                let near = ((at.x / 0.62).round() * 0.62).clamp(-0.62, 0.62);
+                if (at.x - near).abs() < 0.12 && (0.15..0.75).contains(&at.y) {
+                    rgb = Vec3::new(1.9, 1.5, 1.05);
+                }
+            }
+            pixels.push(rgb.to_array());
+        }
+    }
+    EnvironmentMap::from_rgb_f32(W, H, pixels)
+}
+
 /// Sets the lamps to the year `hotel` is in.
 pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let film = hotel.year == Year::Film;
@@ -119,12 +191,16 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         (key.inner_angle, key.outer_angle) = (beam.half * 0.7, beam.half);
     }
     if let Some(rim) = scene.spot_lights_mut().get_mut(RIM) {
+        // Today it is the sun.
+        let colour = if film { 0xffffff } else { 0xffcf8c };
+        rim.color = LinearColour::of(colour);
         rim.direction = (hotel.lit - rim.position).normalize_or(Vec3::NEG_Y);
     }
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
+        let power = Cell::ALL.get(index).map_or(5.0, |cell| lamp(*cell));
         light.intensity = if film {
-            8.0 * (1.0 - 0.25 * swing)
+            power * (1.0 - 0.25 * swing)
         } else {
             0.0
         };

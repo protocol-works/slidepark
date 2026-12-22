@@ -344,7 +344,12 @@ pub fn sconce(place: &mut Place<'_>, at: Vec3) {
 
 /// A lamp on a table or, `high`, on the floor.
 pub fn lamp(place: &mut Place<'_>, at: Vec3, high: f32) {
-    place.of(Skin::Brass, |p| {
+    lamp_of(place, Skin::Brass, at, high);
+}
+
+/// A lamp with a foot of `skin`.
+pub fn lamp_of(place: &mut Place<'_>, skin: Skin, at: Vec3, high: f32) {
+    place.of(skin, |p| {
         p.turned(
             &[
                 (0.09, 0.0),
@@ -556,9 +561,27 @@ pub fn litter(p: &mut Parts, wide: f32, deep: f32, count: u32, salt: u32) {
 /// Ivy hanging `long` metres from an edge `wide` across.
 pub fn ivy(p: &mut Parts, at: Vec3, along: Vec3, out: Vec3, long: f32, salt: u32) {
     let shift = hash(salt, 3);
-    p.sheet(8, 6, |a, b| {
-        let bulge = 0.10 * (b * PI).sin() + 0.05 * (a * 17.0 + shift * 9.0).sin();
-        let to = at + along * (a - 0.5) - Vec3::Y * (long * b) + out * (0.06 + bulge);
-        (to, [shift + a * along.length() / 2.4, 0.02 + b * 0.95])
-    });
+    let wide = along.length();
+    // Strands of their own length each, that hang apart and draw together below.
+    let many = (wide / 0.42).ceil().max(2.0) as u32;
+    for k in 0..many {
+        let h = |s: u32| hash(k, salt * 7 + s);
+        let middle = (k as f32 + 0.5 + 0.5 * (h(1) - 0.5)) / many as f32 - 0.5;
+        let own = long * (0.35 + 0.75 * h(2));
+        let half = 0.17 + 0.13 * h(3);
+        p.sheet(2, 5, |a, b| {
+            let side = (a - 0.5) * 2.0;
+            let narrow = half * (1.0 - 0.55 * b);
+            let sway = 0.07 * (b * 5.0 + h(4) * 6.0).sin() * b;
+            let bulge = 0.09 * (b * PI).sin() + 0.05 * h(5) + 0.03 * (1.0 - side * side);
+            let to = at
+                + along * middle
+                + along / wide * (side * narrow + sway)
+                - Vec3::Y * (own * b)
+                + out * (0.03 + bulge);
+            // As much of the picture as there is of it, so that no leaf is longer than it is wide.
+            let u = shift + h(6) + side * narrow / 2.4;
+            (to, [u, 0.02 + (h(7) * 0.3 + b * own / 2.4).min(0.95)])
+        });
+    }
 }

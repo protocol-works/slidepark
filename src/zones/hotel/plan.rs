@@ -47,16 +47,22 @@ pub const LIP: Vec3 = Vec3::new(0.0, 1.1, SOUTH);
 
 /// The planter: where a coconut lies in it.
 pub const HOLLOW: Vec3 = Vec3::new(-3.1, 0.8, 0.6);
-/// The tray on the rail of the gallery.
-pub const TRAY: Vec3 = Vec3::new(2.5, RAIL + 0.1, EDGE - 0.02);
+/// The dish behind the rail of the gallery, into which the guests throw back what they caught: its
+/// floor, and how far to either side of its middle things lie in it.
+pub const DISH: Vec3 = Vec3::new(2.55, RAIL + 0.03, EDGE + 0.07);
+pub const LIES: f32 = 0.3;
 /// The three levers on the rail.
 pub const LEVERS: [Vec3; 3] = [
     Vec3::new(0.0, RAIL + 0.16, EDGE + 0.02),
     Vec3::new(0.62, RAIL + 0.16, EDGE + 0.02),
     Vec3::new(1.24, RAIL + 0.16, EDGE + 0.02),
 ];
-/// Where the piano hangs in the air.
+/// Where the piano hangs in the air for whoever is on the gallery, and where it does while nobody
+/// is: in the middle of the picture for whoever comes in.
 pub const PERCH: Vec3 = Vec3::new(-2.2, 5.72, 3.12);
+pub const ADRIFT: Vec3 = Vec3::new(-1.5, 3.85, -0.5);
+/// Where the rope it is pulled up on comes from.
+pub const HOIST: Vec3 = Vec3::new(-2.2, CEILING - 0.05, 2.9);
 /// The flower box at the end of the gallery where the palm's crown comes to lie.
 pub const CROWN: Vec3 = Vec3::new(6.35, GALLERY + 0.86, 5.0);
 /// The desk bell.

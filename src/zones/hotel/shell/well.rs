@@ -10,6 +10,7 @@ use super::super::plan::{
     BACK, CEILING, EDGE, FLOORS, FRONT, GALLERY, GAP, LIP, RAIL, SOUTH, WIDE,
 };
 use super::super::slab::Slab;
+use crate::interact::kit::Parts;
 use super::{SKIM, SKYLIGHT};
 use crate::zone::Collider;
 
@@ -152,6 +153,111 @@ pub(super) fn well(set: &mut Set) {
                 );
             }
         }
+    });
+}
+
+/// How the walls over the paper look from behind the set: canvas on frames, with braces, and what
+/// the carpenters wrote on it.
+pub(super) fn flats(set: &mut Set) {
+    let (low, high) = (4.68, CEILING - 0.05);
+    let ends = [-4.45_f32, -2.42, -0.6, 1.2, 3.0, 4.35];
+    for side in [-1.0_f32, 1.0] {
+        let x = side * (WIDE - 0.03);
+        let mut place = set.at(Mat4::IDENTITY, Kind::Prop, When::Film);
+        place.of(Skin::Boards, |p| {
+            for z in ends {
+                p.slab(
+                    Vec3::new(0.05, high - low, 0.09),
+                    0.008,
+                    Vec3::new(x, (low + high) * 0.5, z),
+                    Quat::IDENTITY,
+                );
+            }
+            for y in [low + 0.05, 7.72, 10.75, high - 0.05] {
+                p.slab(
+                    Vec3::new(0.05, 0.09, ends[5] - ends[0]),
+                    0.008,
+                    Vec3::new(x, y, (ends[5] + ends[0]) * 0.5),
+                    Quat::IDENTITY,
+                );
+            }
+            for (n, pair) in ends.windows(2).enumerate() {
+                for (m, (y0, y1)) in [(7.76_f32, 10.71_f32), (10.79, 13.9)].into_iter().enumerate()
+                {
+                    // One brace across every frame, but not where something is written.
+                    if (n + m) % 2 == 0 {
+                        continue;
+                    }
+                    let (a, b) = (Vec2::new(pair[0], y0), Vec2::new(pair[1], y1));
+                    let way = b - a;
+                    p.slab(
+                        Vec3::new(0.03, way.length() - 0.05, 0.07),
+                        0.006,
+                        Vec3::new(x, (y0 + y1) * 0.5, (a.x + b.x) * 0.5),
+                        Quat::from_rotation_x(way.x.atan2(way.y)),
+                    );
+                }
+            }
+        });
+        place.of(Skin::Stencil, |p| {
+            // `across` is to the right for whoever looks at that wall.
+            let across = Vec3::Z * side;
+            let x = side * (WIDE - 0.014);
+            let numbers = [[0.0, 0.0, 0.33, 0.5], [0.33, 0.0, 0.66, 0.5], [0.69, 0.0, 1.0, 0.5]];
+            for (n, z) in [(0_usize, 2.1_f32), (1, -1.5), (2, -3.45)] {
+                let part = numbers[(n + usize::from(side < 0.0)) % 3];
+                p.card(Vec3::new(x, 9.35, z), across * 1.1, Vec3::Y * 1.65, part);
+            }
+            p.card(
+                Vec3::new(x, 11.6, 0.3),
+                across * 1.5,
+                Vec3::Y * 0.47,
+                [0.0, 0.52, 0.5, 0.78],
+            );
+            // Which it is not.
+            p.card(
+                Vec3::new(x, 12.9, -3.45),
+                across * -1.7,
+                Vec3::Y * -0.42,
+                [0.5, 0.52, 1.0, 0.78],
+            );
+        });
+    }
+}
+
+/// Where the shadow of the piano falls while nobody is up there: somebody has painted its outline
+/// on the floor, as they do on a set, so that it is always put back in the same place.
+pub(super) fn mark(set: &mut Set) {
+    let at = Vec3::new(-1.95, 0.004, -2.75);
+    let world = Mat4::from_rotation_translation(Quat::from_rotation_y(0.4), at);
+    let mut place = set.at(world, Kind::Prop, When::Both);
+    let shape = super::super::piano::outline(0.75);
+    let line = |parts: &mut Parts, a: Vec2, b: Vec2, wide: f32| {
+        let way = (b - a).normalize_or(Vec2::X);
+        let (a, b) = (a - way * wide * 0.4, b + way * wide * 0.4);
+        let out = Vec2::new(-way.y, way.x) * wide * 0.5;
+        parts.sheet(1, 1, |u, v| {
+            let p = a.lerp(b, u) + out * (1.0 - 2.0 * v);
+            // Any part of the stencil that is all paint.
+            (Vec3::new(p.x, 0.0, p.y), [0.90 + 0.06 * u, 0.82 + 0.12 * v])
+        });
+    };
+    place.of(Skin::Stencil, |p| {
+        for (k, a) in shape.iter().enumerate() {
+            line(p, *a, shape[(k + 1) % shape.len()], 0.055);
+        }
+        for (x, z) in [(-0.58_f32, 0.52_f32), (0.58, 0.52), (-0.38, -0.5)] {
+            for turn in [0.7_f32, -0.7] {
+                let arm = Vec2::new(turn, 0.7).normalize() * 0.11;
+                line(p, Vec2::new(x, z) - arm, Vec2::new(x, z) + arm, 0.04);
+            }
+        }
+        p.card(
+            Vec3::new(-0.02, 0.0, 0.18),
+            Vec3::X * 1.0,
+            Vec3::NEG_Z * 0.33,
+            [0.5, 0.78, 0.86, 1.0],
+        );
     });
 }
 

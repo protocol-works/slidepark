@@ -9,14 +9,14 @@ use crate::zones::guests::{Act, Bearing, Dress, Hat, Manner, Posture};
 
 /// Who is who.
 pub const BARMAN: usize = 0;
-pub const PORTER: usize = 1;
 pub const GUARD: usize = 2;
 pub const CONDUCTOR: usize = 4;
 pub const SLEEPLESS: usize = 6;
-pub const WAITER: usize = 7;
 pub const HARPIST: usize = 9;
+/// The porter himself, whom nobody has seen yet.
+pub const PAGE: usize = 12;
 /// How many there are.
-pub const MANY: usize = 12;
+pub const MANY: usize = 13;
 
 /// Somebody, and what is up for them.
 #[derive(Clone, Copy, Debug)]
@@ -25,6 +25,10 @@ pub struct Guest {
     pub manner: Manner,
     /// Their own space in the room.
     pub frame: Pose3,
+    /// Where they stand in it.
+    own: Vec3,
+    /// How far they have gone down behind something.
+    pub low: f32,
 }
 
 impl Guest {
@@ -35,6 +39,8 @@ impl Guest {
         Self {
             manner: Manner::new(own, yaw, bearing),
             frame: Pose3::new(foot - up * own, up),
+            own,
+            low: 0.0,
         }
     }
 
@@ -46,6 +52,17 @@ impl Guest {
     /// A point of the room in their own space.
     fn inward(&self, at: Vec3) -> Vec3 {
         self.frame.rotation.inverse() * (at - self.frame.position)
+    }
+
+    /// Where they stand in the room, down or not.
+    pub fn floor(&self) -> Vec3 {
+        self.frame.position + self.frame.rotation * self.own
+    }
+
+    /// How their own space lies in the room while they are down as far as they are.
+    fn place(&self) -> (Vec3, Quat) {
+        let turn = self.frame.rotation;
+        (self.frame.position - turn * Vec3::Y * self.low, turn)
     }
 
     /// Points at something in the room.
@@ -61,7 +78,7 @@ impl Guest {
     /// Where their parts are in the room.
     pub fn posture(&self) -> Posture {
         let own = self.manner.posture();
-        let (at, turn) = (self.frame.position, self.frame.rotation);
+        let (at, turn) = self.place();
         let out = |(p, q): (Vec3, Quat)| (at + turn * p, turn * q);
         Posture {
             bearing: own.bearing,
@@ -75,7 +92,8 @@ impl Guest {
 
     /// Where their hat is in the room.
     pub fn head(&self) -> Vec3 {
-        self.frame.position + self.frame.rotation * self.manner.head()
+        let (at, turn) = self.place();
+        at + turn * self.manner.head()
     }
 }
 
@@ -115,9 +133,10 @@ pub fn guests() -> [Guest; MANY] {
         stand(Cell::Bar, 0.4, 2.35, PI),
         stand(Cell::Desk, 0.55, 2.2, PI),
         Guest::new(Vec3::new(-1.62, 0.0, -5.75), up, PI + 0.5, Bearing::Seated),
-        sit(Cell::Study, -1.6, 1.9, PI - 0.6),
+        sit(Cell::Study, -1.6, 1.0, PI - 0.5),
         stand(Cell::Band, 1.62, 1.55, PI * 0.72),
-        sit(Cell::Parlour, -0.75, 1.75, PI - 0.4),
+        // In the bath, which comes up to the elbows.
+        sit(Cell::Parlour, -0.36, 2.93, FRAC_PI_2 + PI),
         stand(Cell::Bed, -0.2, 2.88, PI),
         stand(Cell::Ball, 1.62, 1.5, PI + 0.5),
         stand(Cell::Loft, -1.72, 1.2, PI - 0.5),
@@ -129,6 +148,7 @@ pub fn guests() -> [Guest; MANY] {
         ),
         tea(-0.86, -FRAC_PI_2),
         tea(0.86, FRAC_PI_2),
+        stand(Cell::Desk, -0.72, 1.0, PI),
     ]
 }
 
@@ -150,6 +170,7 @@ pub const DRESS: [Dress; MANY] = {
         dress(Hat::Cloche, 0xe8e2d2, 0xd9b64c),
         dress(Hat::Cloche, 0x3a5a4c, 0x7a3346),
         dress(Hat::Trilby, 0x74492c, 0x3c2a1e),
+        dress(Hat::Bowler, 0x7a2028, 0x7a2028),
     ]
 };
 
@@ -182,7 +203,7 @@ mod tests {
                 Cell::Study => READER,
                 Cell::Parlour => KNITTER,
                 Cell::Bed => SLEEPLESS,
-                _ => WAITER,
+                _ => 7,
             };
             let guest = guests()[index];
             let up = guest.head() - guest.posture().body.0;

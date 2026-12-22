@@ -47,11 +47,13 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                 ];
                 // Cloth hangs in wide folds; hands and hats need theirs. Those upstairs are never
                 // nearer than across the well.
-                let coat = part == 0 || part == 5 || part == 6;
-                let mesh = coarser(
-                    &entry.geometry.to_mesh_data(),
-                    far * if coat { 0.026 } else { 0.011 },
-                );
+                let cell = match part {
+                    0 => 0.026,
+                    5 | 6 if far == 1.0 => 0.013,
+                    5 | 6 => 0.022,
+                    _ => 0.011,
+                };
+                let mesh = coarser(&entry.geometry.to_mesh_data(), far * cell);
                 let base = whole.vertices.len() as u16;
                 (whole.vertices).extend(
                     mesh.vertices
