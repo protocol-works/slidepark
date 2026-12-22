@@ -76,32 +76,32 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
         items: kit.items,
         toys: kit.toys,
         effects: kit.effects,
-        fixtures: vec![
-            Fixture {
-                name: "reel",
-                verb: "Take",
-                focus: REEL,
-                radius: 0.34,
-                step: state::STEP_REEL,
-                hold: 0.0,
-                wheel: None,
-                parts: kit.reel,
-            },
-            Fixture {
-                name: "lever 3",
-                verb: "Pull",
-                focus: plan::knob(state::STAGE),
-                radius: 0.2,
-                step: state::STEP_PIANO,
-                hold: 0.0,
-                wheel: None,
-                parts: vec![kit.last],
-            },
-        ],
+        fixtures: [Fixture {
+            name: "reel",
+            verb: "Take",
+            focus: REEL,
+            radius: 0.34,
+            step: state::STEP_REEL,
+            hold: 0.0,
+            wheel: None,
+            parts: kit.reel,
+        }]
+        .into_iter()
+        .chain(plan::grips(state::STAGE).map(|(focus, radius)| Fixture {
+            name: "lever 3",
+            verb: "Pull",
+            focus,
+            radius,
+            step: state::STEP_PIANO,
+            hold: 0.0,
+            wheel: None,
+            parts: vec![kit.last],
+        }))
+        .collect(),
         bearers: vec![Carrier {
             item: state::PIANO,
             calls: Vec::new(),
-            passing: "It floats as long as it has no colour",
+            passing: "Grey it floats, with a colour it falls",
             by: carried_by(hotel),
         }],
         // Whatever ends up in the upper rooms, on the cloud or behind the desks comes back.
@@ -123,33 +123,18 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
     }
 }
 
-/// The pot, and the three hollows of the dish on the rail, which are for others to throw into.
+/// The pot. What it says to whoever has nothing for it is up to [`Hotel::remark`].
 fn cradles() -> Vec<Cradle> {
-    let mut all = vec![Cradle {
+    vec![Cradle {
         name: "pot",
         verb: "Plant in",
         year: Year::Film,
         accepts: vec![1, 2, 3, 4, 5],
-        wrong: "It is for a coconut palm",
+        wrong: "",
         rest: Pose3::new(HOLLOW, Quat::IDENTITY),
         focus: HOLLOW,
         radius: 0.42,
-    }];
-    all.extend([-1.0_f32, 0.0, 1.0].map(|side| {
-        let at = DISH + Vec3::X * (side * plan::LIES);
-        Cradle {
-            name: "tray",
-            verb: "Lay on",
-            year: Year::Film,
-            // It takes nothing: the only thing on this list is not to be carried.
-            accepts: vec![state::PIANO],
-            wrong: "For what the house throws back. Nothing is missing here",
-            rest: Pose3::new(at, Quat::IDENTITY),
-            focus: at - Vec3::Y * 0.06,
-            radius: 0.15,
-        }
-    }));
-    all
+    }]
 }
 
 fn puzzle() -> PuzzleDef {
@@ -163,7 +148,7 @@ fn puzzle() -> PuzzleDef {
                 .plainly("Go back to today and walk up the trunk to the gallery.")
                 .after(before(state::STEP_PLANT), "There is no way up yet"),
             StepDef::new("There is a piano in the air, and a safe a long way under it.")
-                .plainly("Today the palm has coconuts, up by the gallery. Throw one over the rail in 1936.")
+                .plainly("Today the palm has coconuts, up by the gallery. In 1936 the piano takes the colour of one.")
                 .after(before(state::STEP_CLIMB), "Only from up there"),
             StepDef::new("The piano has to come down on the safe. The house has other ideas.")
                 .plainly("1 open, 2 shut. Then give the piano a coconut's colour.")
@@ -174,7 +159,7 @@ fn puzzle() -> PuzzleDef {
             StepDef::new("The safe is open, and the reel is in it.")
                 .plainly("Go down and take the reel out of the safe.")
                 .after(before(state::STEP_PIANO), "The safe is shut")
-                .with_toast("The fourth reel"),
+                .with_toast("Reel nine"),
         ],
         locked: "The safe is shut",
         solved_objective: "Behind the reel there is a slide.",

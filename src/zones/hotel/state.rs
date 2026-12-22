@@ -4,9 +4,10 @@
 mod descent;
 mod drops;
 mod guide;
-mod levers;
+pub mod levers;
 mod minds;
 mod plant;
+mod remarks;
 mod waltz;
 
 use relic::prelude::*;
@@ -208,6 +209,8 @@ pub struct Hotel {
     had: Option<usize>,
     /// How far down it is drawn by the colour near it, and by the key that goes down by itself.
     pub sinks: f32,
+    /// Whether something with a colour was so near that it turned red.
+    blushed: bool,
     /// How near it has come to the gallery from the middle of the well, `0.0..=1.0`.
     comes: f32,
     /// How far down the rope is, from where, and how much of it hangs loose.
@@ -280,6 +283,7 @@ impl Default for Hotel {
             lit: ADRIFT,
             beam: 0.0,
             sinks: 0.0,
+            blushed: false,
             comes: 0.0,
             rope: 1.0,
             hoist: TROLLEY,
@@ -523,6 +527,7 @@ impl Machine for Hotel {
         acts.flag(FLAG_SAFE, self.safe > 0.0);
         acts.flag(FLAG_WRECK, landed && today);
         acts.objective = self.says(facts);
+        self.remark(facts, acts);
         let taken = facts.is_done(STEP_REEL);
         acts.flag(FLAG_REEL, !taken);
         acts.way = Some(taken);

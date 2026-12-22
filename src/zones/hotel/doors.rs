@@ -4,10 +4,12 @@
 use relic::prelude::*;
 
 use super::bed::{self, Sleeper};
+use super::board;
 use super::fall::smooth;
 use super::kit::{Kind, Set, Skin, Skins, When};
 use super::plan::{
-    DOOR_1, DOOR_2, DOOR_3, EDGE, FLOORS, FRONT, HOLE_BACK, LEVERS, RAIL, THICK, WALLS, WIDE,
+    DOOR_1, DOOR_2, DOOR_3, EDGE, FLOORS, FRONT, GALLERY, HOLE_BACK, LEVERS, PLATE, PLATE_UP, RAIL,
+    THICK, WALLS, WIDE,
 };
 use super::signals::{self, Signals};
 use super::slab::Slab;
@@ -208,8 +210,8 @@ const LARGE: f32 = 0.64;
 /// The stands of the levers with their numbers, and the ropes from them to the doors.
 pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> NodeId {
     // A plate under each lever, tilted up at whoever stands behind the rail: up is open, down is shut.
-    let plate = |lever: Vec3| lever + Vec3::new(0.0, -0.225, 0.15);
-    let up = Vec3::new(0.0, 0.83, -0.56);
+    let plate = |lever: Vec3| lever + PLATE;
+    let up = PLATE_UP;
     let turn = Quat::from_rotation_arc(Vec3::Y, up.normalize_or(Vec3::Y));
     let mut place = set.at(Mat4::IDENTITY, Kind::Prop, When::Both);
     place.of(Skin::Iron, |p| {
@@ -230,14 +232,15 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
                 Quat::IDENTITY,
             )
             .slab(
-                Vec3::new(0.54, 0.31, 0.014),
+                Vec3::new(0.605, 0.31, 0.014),
                 0.006,
-                plate(lever) - turn * Vec3::Z * 0.009,
+                plate(lever) + Vec3::X * 0.032 - turn * Vec3::Z * 0.009,
                 turn,
             );
         }
         // Posts that hold them up behind the rail.
         for x in [
+            LEVERS[0].x - 0.85,
             LEVERS[0].x - 0.29,
             LEVERS[1].x * 0.5,
             LEVERS[1].x * 1.5,
@@ -246,7 +249,7 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
             let top = Vec3::new(x, RAIL - 0.17, EDGE + 0.2);
             p.rod(top.with_y(super::plan::GALLERY), top, 0.018, 10);
         }
-        let (a, b) = (LEVERS[0].x - 0.29, LEVERS[2].x + 0.29);
+        let (a, b) = (LEVERS[0].x - 0.85, LEVERS[2].x + 0.29);
         p.rod(
             Vec3::new(a, RAIL - 0.24, EDGE + 0.2),
             Vec3::new(b, RAIL - 0.24, EDGE + 0.2),
@@ -279,7 +282,8 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
         ],
         &[
             Vec3::new(0.62, RAIL - 0.16, rail),
-            Vec3::new(side, RAIL - 0.16, rail),
+            Vec3::new(0.62, GALLERY - 0.13, rail),
+            Vec3::new(side, GALLERY - 0.13, rail),
             Vec3::new(side, 7.45, rail),
             Vec3::new(side, 7.45, front),
             Vec3::new(side, 10.62, front),
@@ -288,7 +292,8 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
         ],
         &[
             Vec3::new(1.24, RAIL - 0.22, rail),
-            Vec3::new(side, RAIL - 0.22, rail),
+            Vec3::new(1.24, GALLERY - 0.17, rail),
+            Vec3::new(side, GALLERY - 0.17, rail),
             Vec3::new(side, 4.74, rail),
             Vec3::new(side, 4.74, front),
             Vec3::new(DOOR_3.1 + 0.05, 4.62, front),
@@ -325,6 +330,7 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
             }
         }
     });
+    board::back(&mut set.at(Mat4::IDENTITY, Kind::Prop, When::Both));
     signals::cases(&mut set.at(Mat4::IDENTITY, Kind::Prop, When::Both));
     let mut plates = Parts::new();
     for (index, lever) in LEVERS.into_iter().enumerate() {
@@ -347,6 +353,7 @@ pub fn fittings(set: &mut Set, scene: &mut Scene, signs: StandardMaterial) -> No
     for (index, at) in NUMBERS.into_iter().enumerate() {
         number(&mut plates, index, at, LARGE);
     }
+    board::plan(&mut plates);
     plates.spawn(
         scene,
         signs,
@@ -374,7 +381,8 @@ impl Doors {
             if let Some(mut node) = scene.node_mut_by_id(*lever) {
                 // Up is open, down towards whoever pulls it is shut.
                 let over = smooth(hotel.lever(index));
-                node.set_rotation(Quat::from_rotation_x(0.60 - 0.58 * over));
+                let (shut, less) = super::plan::LEANS;
+                node.set_rotation(Quat::from_rotation_x(shut - less * over));
             }
         }
     }
@@ -384,21 +392,24 @@ impl Doors {
         self.levers[2]
     }
 
-    /// The first two levers as things to use.
-    pub fn toys(&self) -> Vec<Toy> {
-        ["lever 1", "lever 2"]
-            .into_iter()
-            .enumerate()
-            .map(|(index, name)| Toy {
-                name,
+    /// The first two levers as things to use: a toy for every part of them that one can point at. The
+    /// first of each come first, and [`super::state::lever_of`] knows the rest.
+    pub fn toys(&self) -> [Vec<Toy>; 2] {
+        let toys = |lever: usize| {
+            super::plan::grips(lever).map(|(focus, radius)| Toy {
+                name: ["lever 1", "lever 2"][lever],
                 verb: "Pull",
-                focus: super::plan::knob(index),
-                radius: 0.22,
-                parts: vec![self.levers[index]],
-                states: 2,
-                start: u8::from(super::state::START[index]),
+                focus,
+                radius,
+                parts: vec![self.levers[lever]],
+                states: 1,
+                start: 0,
                 wheel: None,
             })
-            .collect()
+        };
+        let [one, two] = [0, 1].map(toys);
+        let first = vec![one[0].clone(), two[0].clone()];
+        let rest = one.into_iter().skip(1).chain(two.into_iter().skip(1));
+        [first, rest.collect()]
     }
 }

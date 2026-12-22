@@ -42,7 +42,7 @@ fn meets(from: Vec3, speed: Vec3, piano: Vec3) -> bool {
         let t = f32::from(k) * 0.04;
         let at = from + speed * t - Vec3::Y * (4.9 * t * t) - piano;
         // Its case, and not what is under it.
-        at.x.abs() < 0.95 && at.z.abs() < 0.95 && at.y.abs() < 0.62
+        at.x.abs() < 1.2 && at.z.abs() < 1.2 && at.y.abs() < 0.9
     })
 }
 
@@ -76,7 +76,7 @@ impl Hotel {
         };
         let to = self.piano_at.position - facts.eye;
         // About as wide as it looks from there.
-        let wide = (0.95 / to.length().max(1.0)).atan();
+        let wide = (1.35 / to.length().max(1.0)).atan();
         if to.length() < HANDS && to.angle_between(facts.look) < wide {
             self.small[index] = Some(Small::Handed { from, t: 0.0 });
         }
@@ -154,6 +154,7 @@ impl Hotel {
                     if weighs && over && hangs && hits() {
                         self.lend(index, at, acts);
                     } else if weighs && over {
+                        self.call(facts, acts);
                         self.small[index] = Some(Small::Falls {
                             from: at,
                             speed: speed.clamp_length_max(6.0),
@@ -227,9 +228,9 @@ impl Hotel {
                         self.dropped = true;
                         acts.cue("hotel-nut-caught", caught(end), 0.8);
                         acts.toast = Some(match end {
-                            End::Bed => "Somebody was asleep in there",
-                            End::Cloud => "Up into the clouds, and caught",
-                            End::Band => "The band has it",
+                            End::Bed => "Into the bed on door 1, and caught",
+                            End::Cloud => "Out through door 2, and caught",
+                            End::Band => "The conductor has it. He stays where he is",
                             End::Safe => "All the way down, onto the safe",
                         });
                         Some(Small::Caught { end, t: 0.0 })
@@ -334,6 +335,18 @@ impl Hotel {
                     }
                 }
             }
+        }
+    }
+
+    /// The conductor, at whom somebody throws something: he only makes room for a piano.
+    fn call(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        let to = self.guests[cast::CONDUCTOR].head() - Vec3::Y * 0.4 - facts.eye;
+        let stands = self.aside <= 0.0 && !facts.is_done(super::STEP_PATH);
+        if stands && to.angle_between(facts.look) < 0.13 {
+            self.jolts[super::STAGE] = 0.0;
+            acts.cue("hotel-conductor-stamps", facts.eye + to, 0.9);
+            acts.toast = Some("He only makes room for a piano");
+            self.blushed = false;
         }
     }
 

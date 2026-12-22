@@ -6,9 +6,10 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
+use super::board::Board;
 use super::fall::smooth;
 use super::kit::{Place, Skin};
-use super::plan::{DOOR_1, DOOR_2, DOOR_3, FLOORS, FRONT, LEVERS, WALLS};
+use super::plan::{DOOR_1, DOOR_2, DOOR_3, FLOORS, FRONT, LEVERS, PLATE, PLATE_UP, WALLS};
 use super::state::Hotel;
 use crate::interact::film::Year;
 use crate::interact::kit::Parts;
@@ -21,8 +22,8 @@ const FIELDS: u8 = 7;
 /// The plane they turn in, before everything on the front of the house.
 const PLANE: f32 = FRONT + 0.19;
 /// Black and white on the sheet of the signs.
-const INK: [f32; 2] = [0.762, 0.012];
-const CREAM: [f32; 2] = [0.0245, 0.2935];
+pub const INK: [f32; 2] = [0.762, 0.012];
+pub const CREAM: [f32; 2] = [0.0245, 0.2935];
 
 /// Where the lamp of each door is: beside its number.
 pub const LAMPS: [Vec3; 3] = [
@@ -32,9 +33,19 @@ pub const LAMPS: [Vec3; 3] = [
 ];
 /// How big its glass is.
 const GLASS: f32 = 0.17;
-/// The little ones beside the levers: how big, and where from the lever.
-const PILOT: f32 = 0.034;
-const BESIDE: Vec3 = Vec3::new(0.2, -0.066, 0.06);
+/// The little ones beside the two words on every plate: how big, and where from its middle, to the
+/// right and up or down.
+const PILOT: f32 = 0.024;
+const BESIDE: Vec2 = Vec2::new(0.289, 0.07);
+
+/// Where the lamp beside OPEN is on the plate of `lever`, or the one beside SHUT.
+fn pilot(lever: Vec3, open: bool) -> (Vec3, Quat) {
+    let up = PLATE_UP.normalize_or(Vec3::Y);
+    let turn = Quat::from_rotation_arc(Vec3::Y, up);
+    let high = if open { BESIDE.y } else { -BESIDE.y };
+    let at = lever + PLATE + Vec3::X * BESIDE.x + up * high;
+    (at, turn * Quat::from_rotation_x(FRAC_PI_2))
+}
 
 /// One arm: its door, its pivot, and how it is turned when that is shut and open.
 #[derive(Clone, Copy, Debug)]
@@ -50,7 +61,8 @@ struct Arm {
 pub struct Signals {
     arms: Vec<Arm>,
     pub lamps: [NodeId; 3],
-    pilots: [NodeId; 3],
+    pilots: [[NodeId; 2]; 3],
+    board: Board,
 }
 
 /// Where the arms are: by door, their pivots and how they are turned shut and open.
@@ -145,17 +157,18 @@ pub fn build(scene: &mut Scene, paint: StandardMaterial) -> Signals {
     };
     let face = Quat::from_rotation_x(FRAC_PI_2);
     let lamps = LAMPS.map(|at| lamp(at + Vec3::Z * 0.035, GLASS, face));
-    let pilots = LEVERS.map(|at| {
-        lamp(
-            at + BESIDE + Vec3::Y * 0.012,
-            PILOT,
-            Quat::from_rotation_x(0.5),
-        )
+    let pilots = LEVERS.map(|lever| {
+        [true, false].map(|open| {
+            let (at, turn) = pilot(lever, open);
+            lamp(at + turn * Vec3::Y * 0.012, PILOT, turn)
+        })
     });
+    let board = Board::new(scene, lit);
     Signals {
         arms: arms.to_vec(),
         lamps,
         pilots,
+        board,
     }
 }
 
@@ -163,17 +176,18 @@ pub fn build(scene: &mut Scene, paint: StandardMaterial) -> Signals {
 pub fn cases(place: &mut Place<'_>) {
     let face = Quat::from_rotation_x(FRAC_PI_2);
     place.of(Skin::Black, |p| {
-        for at in LEVERS {
+        for (lever, open) in LEVERS.into_iter().flat_map(|l| [(l, true), (l, false)]) {
+            let (at, turn) = pilot(lever, open);
             p.turned(
                 &[
-                    (PILOT + 0.012, -0.05),
-                    (PILOT + 0.012, 0.008),
+                    (PILOT + 0.01, -0.03),
+                    (PILOT + 0.01, 0.008),
                     (PILOT, 0.01),
                     (0.001, 0.01),
                 ],
-                22,
-                at + BESIDE,
-                Quat::from_rotation_x(0.5),
+                18,
+                at,
+                turn,
             );
         }
         for at in LAMPS {
@@ -214,8 +228,11 @@ impl Signals {
         for (index, lamp) in self.lamps.into_iter().enumerate() {
             let on = film && hotel.doors[index] > 0.6;
             scene.set_visible(lamp, on);
-            scene.set_visible(self.pilots[index], on);
+            for (pilot, open) in self.pilots[index].into_iter().zip([true, false]) {
+                scene.set_visible(pilot, film && on == open);
+            }
         }
+        self.board.draw(scene, hotel);
     }
 }
 

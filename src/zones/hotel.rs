@@ -8,6 +8,7 @@
 
 mod bandstand;
 mod bed;
+mod board;
 mod burst;
 mod canvas;
 mod cast;
@@ -269,8 +270,9 @@ fn furnish(
     let whole = Trigger::Flag(state::FLAG_WHOLE);
     effects.extend(rail.into_iter().map(|node| shown(node, whole)));
 
-    let mut toys = doors.toys();
+    let [mut toys, more] = doors.toys();
     toys.extend(gear.toys());
+    toys.extend(more);
     let gameplay = play::gameplay(
         play::Kit {
             items,

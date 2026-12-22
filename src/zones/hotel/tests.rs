@@ -270,3 +270,38 @@ fn nothing_of_the_room_stands_in_the_tubes_of_the_rides() {
         }
     }
 }
+
+/// The runner of the gallery lies with its face up, and what goes up the wall faces the room: from
+/// behind one would see nothing of it but the black it leaves in the light.
+#[test]
+fn the_runner_shows_its_face() {
+    use super::plan::{EDGE, GALLERY};
+    let (_turn, zone) = hall();
+    let graph = zone.scene.graph();
+    let (mut floor, mut wall) = (0.0_f32, 0.0_f32);
+    for mesh in zone.scene.meshes() {
+        let named = graph.node(mesh.node).map(|n| n.name.contains("Carpet"));
+        if named != Some(true) {
+            continue;
+        }
+        let world = graph.world_matrix(mesh.node);
+        let data = mesh.geometry.to_mesh_data();
+        for face in data.indices.chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| {
+                let vertex = &data.vertices[usize::from(face[k])];
+                world.transform_point3(Vec3::from(vertex.pos))
+            });
+            let faces = (b - a).cross(c - a);
+            let middle = (a + b + c) / 3.0;
+            if middle.z < EDGE || middle.y < GALLERY {
+                continue;
+            }
+            if middle.y < GALLERY + 0.04 {
+                floor += faces.y;
+            } else if middle.x < 0.1 - WIDE {
+                wall += faces.x;
+            }
+        }
+    }
+    assert!(floor > 1.0 && wall > 1.0, "{floor} up, {wall} to the room");
+}
