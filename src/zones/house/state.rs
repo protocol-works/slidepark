@@ -124,7 +124,7 @@ pub struct House {
     pub feed: Feed,
     /// What lies about, and who picks it up.
     pub lost: Lost,
-    /// Where the reel lies about today.
+    /// Where the reel lies about, in this year or the other.
     runaway: Option<Vec3>,
     /// The door out of the film.
     pub hang: Hang,
@@ -246,7 +246,7 @@ impl House {
         if self.is_teaching() {
             return Some(BALL_LIES - Vec3::Y * 0.1);
         }
-        let runs = self.reels == 1 && matches!(self.feed, Feed::Rolls(_) | Feed::Loose);
+        let runs = matches!(self.feed, Feed::Rolls(_) | Feed::Loose);
         self.runaway.filter(|_| runs)
     }
 
@@ -498,7 +498,7 @@ impl Machine for House {
         self.time += dt;
         self.fed += dt;
         self.lesson.step(dt, facts);
-        let there = facts.year == Year::Today && !facts.holds(REEL);
+        let there = !facts.holds(REEL);
         self.runaway = (facts.items.get(REEL).filter(|_| there)).map(|reel| reel.pose.position);
         self.year = facts.year;
         if facts.reels != self.reels {

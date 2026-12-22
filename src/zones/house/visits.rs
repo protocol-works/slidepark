@@ -109,7 +109,7 @@ impl Feed {
             // It waits where it is while nobody can see it.
             Self::Rolls(roll) if year != Some(facts.year) => Self::Rolls(roll),
             Self::Rolls(mut roll) => {
-                let seen = lost::looks_at(facts, roll.pose().position, 0.9);
+                let seen = lost::looks_at(facts, roll.pose().position, 0.8);
                 let lies = roll.step(dt, facts.feet, seen, acts);
                 acts.drives.push((REEL, Drive::To(roll.pose())));
                 if lies {
@@ -127,8 +127,8 @@ impl Feed {
             // Whoever it is thrown to knows where it goes, and so does whoever finds it at their feet.
             Self::Loose => match reel.and_then(|reel| {
                 let at = reel.pose.position;
-                let finds = lost::out_of_reach(at) && still > lost::LEFT;
-                let finds = || finds.then(|| hands.beside(at)).flatten();
+                let finds = || hands.beside(at, lost::out_of_reach(at));
+                let finds = || (still > lost::LEFT).then(finds).flatten();
                 let who = hands.under(at).or_else(finds)?;
                 Some(Relay::caught(at, who, hands, Goal::Hoist))
             }) {

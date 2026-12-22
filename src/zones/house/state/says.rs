@@ -95,6 +95,11 @@ fn whereabouts(facts: &Facts<'_>, index: usize) -> Whereabouts {
     }
 }
 
+/// Whether item `index` lies on the stage.
+fn on_stage(facts: &Facts<'_>, index: usize) -> bool {
+    (facts.items.get(index)).is_some_and(|item| item.pose.position.z < -6.2)
+}
+
 impl House {
     /// The objective, where that of the puzzle does not do.
     pub(super) fn says(&self, facts: &Facts<'_>) -> Option<&'static str> {
@@ -109,7 +114,8 @@ impl House {
             return self.on_the_first(facts, film);
         }
         // Whoever has come for the door already is told about that.
-        let for_them = facts.holds(BALL) && self.pass != Pass::Nobody;
+        let passes = film && (self.pass.busy() || self.lost.handed().is_some());
+        let for_them = (facts.holds(BALL) || passes) && self.pass != Pass::Nobody;
         if self.is_due() && !for_them {
             return Some(self.of_the_reel(facts, film));
         }
@@ -149,6 +155,14 @@ impl House {
         match self.feed {
             Feed::Rising(_) => return "Up it goes, to the booth.",
             Feed::Due | Feed::Coming(_) | Feed::Spilled => return COMES,
+            Feed::Rolls(_) if whereabouts(facts, REEL) == Whereabouts::Away => return COMES,
+            Feed::Rolls(_) if whereabouts(facts, REEL) == Whereabouts::Elsewhen => {
+                return if film {
+                    "Your reel has just come down in today. Take the goggles off."
+                } else {
+                    "Your reel rolls about in 1936."
+                };
+            }
             Feed::Rolls(roll) if self.reels > 1 || roll.is_shy() => return COMES,
             Feed::Rolls(_) => return "It seems to know the way.",
             Feed::Handed(_) if film => return "They pass it on over their hats.",
@@ -159,7 +173,7 @@ impl House {
         }
         match whereabouts(facts, REEL) {
             Whereabouts::Held if !film => {
-                "There is no hoist today. In 1936 one goes up to the booth."
+                "The hoist is stuck fast today. In 1936 it goes up to the booth."
             }
             Whereabouts::Held if facts.feet.is_some_and(near) => {
                 "Put the reel on the hoist, under the lamp."
@@ -175,7 +189,9 @@ impl House {
             }
             Whereabouts::Elsewhen => "The reel is in 1936.",
             _ => match facts.items.get(REEL).map(|reel| reel.pose.position) {
-                Some(at) if at.z < -6.2 => "The reel you brought lies on the stage. Pick it up.",
+                Some(_) if on_stage(facts, REEL) => {
+                    "The reel you brought lies on the stage. Pick it up."
+                }
                 Some(at) if near(at) => "The reel lies at the back, by the hoist. Pick it up.",
                 _ => "The reel lies on the floor of the house. Pick it up.",
             },
@@ -190,10 +206,11 @@ impl House {
                     "You have the door. There is a hook for it on the wall, to the left of the stage."
                 }
                 (Whereabouts::Held, false) => "The wall for it is in 1936. Today it is bricked up.",
-                (Whereabouts::Elsewhen, true) => "You have left the door in today. Fetch it.",
-                (Whereabouts::Elsewhen, false) => "The door is still in 1936.",
-                _ if self.hang == Hang::Bare => "The door lies there. It wants to hang on a wall.",
-                _ => "It grows.",
+                (Whereabouts::Elsewhen, true) => "You have left the small door in today. Fetch it.",
+                (Whereabouts::Elsewhen, false) => "The small door is still in 1936.",
+                _ if self.hang != Hang::Bare => "It grows.",
+                _ if on_stage(facts, DOORLET) => "The small door lies on the stage. Pick it up.",
+                _ => "The small door lies on the floor of the house. Pick it up.",
             };
         }
         let held = PROGRAMMES.into_iter().any(|index| facts.holds(index));
@@ -241,6 +258,7 @@ impl House {
             (Year::Today, _) => "Bricked up. That was not always so",
             (Year::Film, 0) if self.shutter < 0.9 => "The fire shutter is down",
             (Year::Film, 0) => "The door is only painted on",
+            (Year::Film, 1) if self.hang != Hang::Bare => "The door is not quite there yet",
             (Year::Film, 1) => "There is a hook, and no door",
             (Year::Film, 2) if crowded => "They stand in front of it",
             (Year::Film, 2) => "The booth still waits for the reel",
@@ -288,6 +306,8 @@ impl House {
             let paper = PROGRAMMES.into_iter().any(|index| facts.holds(index));
             let why = if paper {
                 "A paper door will not do. The real one is in the film"
+            } else if self.swapped {
+                "The small door out of the film goes here"
             } else {
                 "Something hung here once"
             };

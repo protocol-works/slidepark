@@ -189,7 +189,7 @@ fn plank_joints(scene: &mut Scene) -> NodeId {
     let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     let node = joints.spawn(
         scene,
-        kit::plain(0x2a1a0e, 0.9, 0.0),
+        kit::plain(0x6e5238, 0.9, 0.0),
         "stage-joints",
         origin,
     );

@@ -13,14 +13,16 @@ use crate::zones::cinema::{STAGE_Y, floor_y, reel};
 
 /// Its way over the floor, clear of what came down from the ceiling: a turn on the stage as if it looked about, off the edge, up the aisle, and
 /// round to the hoist.
-const HOUSE: [(f32, f32); 14] = [
+const HOUSE: [(f32, f32); 16] = [
     (3.0, -7.85),
-    (1.6, -7.7),
-    (0.2, -7.75),
-    (-0.9, -7.5),
-    (-1.25, -7.0),
-    (-0.8, -6.5),
-    (-0.35, -5.7),
+    (1.6, -7.75),
+    (0.2, -7.9),
+    (-1.2, -7.95),
+    (-2.1, -7.7),
+    (-2.15, -7.35),
+    (-1.5, -7.2),
+    (-0.9, -6.8),
+    (-0.4, -5.8),
     (0.1, -4.6),
     (0.42, -2.6),
     (0.5, 1.5),
@@ -31,17 +33,16 @@ const HOUSE: [(f32, f32); 14] = [
 ];
 /// The way of the later ones: across the picture in front of whoever has just got up from the mat, and
 /// no further.
-const STAGE: [(f32, f32); 6] = [
+const STAGE: [(f32, f32); 5] = [
     (3.0, -7.85),
-    (1.6, -7.6),
-    (0.7, -7.35),
-    (0.0, -7.3),
-    (-0.45, -7.45),
-    (-0.6, -7.75),
+    (1.6, -7.75),
+    (0.2, -7.9),
+    (-1.2, -7.95),
+    (-2.05, -7.7),
 ];
 /// How far the first has come when it is at the edge of the stage. There it waits until somebody has
 /// looked at it for so long, once the title has gone, or for so many seconds at most.
-const AT_EDGE: f32 = 4.15;
+const AT_EDGE: f32 = 5.1;
 const SEEN: f32 = 0.5;
 const TITLE: (f32, f32) = (6.0, 15.0);
 /// The edge of the stage.
@@ -183,7 +184,7 @@ impl Roll {
         let left = self.way.whole() - self.run;
         let (near, off) = AHEAD;
         // It leaves the stage by itself, and is well on its way before it waits for anybody.
-        let calls = if self.run < 6.4 {
+        let calls = if self.run < 8.6 {
             1.0
         } else {
             ((off - far) / (off - near)).clamp(0.0, 1.0)
@@ -276,11 +277,13 @@ pub fn follow(scene: &mut Scene, lamp: usize, at: Option<Vec3>) {
     let (from, bright, wide) = if under {
         (UNDER, BRIGHT.1, WIDE.1)
     } else {
-        // As bright on the stage, far off and at a slant, as it is in the aisle.
+        // As bright on the stage, far off and at a slant, as it is in the aisle; and the boards are
+        // darker than the carpet.
         let far = BOOTH.distance(at);
+        let dark = if at.z < EDGE { 1.8 } else { 1.0 };
         (
             BOOTH,
-            BRIGHT.0 * far.powi(3) / (BOOTH.y - at.y).max(1.0),
+            BRIGHT.0 * dark * far.powi(3) / (BOOTH.y - at.y).max(1.0),
             WIDE.0,
         )
     };

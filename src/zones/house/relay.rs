@@ -11,10 +11,11 @@ use crate::zones::guests::Manner;
 /// How far over the place of a head something is passed: as high as two gloves get, and just over the
 /// hat.
 const OVER: f32 = 0.27;
-/// How far from their middle they still catch it, and how much higher and lower than they pass it.
-const CATCH: f32 = 0.62;
+/// How far from their middle they still catch it, and how much higher and lower than they pass it: down
+/// to their knees, since whoever throws from the stage throws low.
+const CATCH: f32 = 0.85;
 const HIGH: f32 = 0.58;
-const LOW: f32 = 0.55;
+const LOW: f32 = 1.0;
 /// How far back the next pair of gloves has to be at least.
 const BACK: f32 = 0.55;
 /// Seconds the first pair has it, how much less each one after that needs, and the least.
@@ -23,8 +24,10 @@ const TAKES: (f32, f32, f32) = (1.1, 0.9, 0.62);
 /// that it flies.
 const HOLDS: f32 = 0.34;
 const FAR: f32 = 0.13;
-/// How near a guest has to be to something on the floor to pick it up.
+/// How near a guest has to be to something on the floor to pick it up: where nobody else gets to it,
+/// and where it has landed at their feet.
 const STOOPS: f32 = 2.4;
+const AT_FEET: f32 = 1.35;
 /// Seconds arms stay up after it has left.
 const AFTER: f32 = 0.4;
 
@@ -100,12 +103,13 @@ impl Hands<'_> {
             .map(|(who, _)| who)
     }
 
-    /// Whoever sits next to something that lies on the floor at `at`.
-    pub fn beside(&self, at: Vec3) -> Option<usize> {
+    /// Whoever picks up what lies on the floor at `at`: with `lost`, where nobody else gets to it.
+    pub fn beside(&self, at: Vec3, lost: bool) -> Option<usize> {
+        let near = if lost { STOOPS } else { AT_FEET };
         let far = |guest: &Manner| (passes(guest) - at).with_y(0.0).length();
         (self.all())
             .map(|(who, guest)| (who, far(guest)))
-            .filter(|(_, far)| *far < STOOPS)
+            .filter(|(_, far)| *far < near)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(who, _)| who)
     }

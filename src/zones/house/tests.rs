@@ -382,3 +382,29 @@ fn the_carpets_are_clear_in_1936() {
         Step::WalkTo(Vec3::new(6.35, 0.0, -3.9)),
     ]);
 }
+
+/// "They pass things on": from the edge of the stage the reel is thrown at anybody, high or low, and
+/// gets to the booth.
+#[test]
+fn a_reel_thrown_at_anybody_gets_to_the_booth() {
+    for (from, to) in [
+        // At the lap of somebody in the front row, and at their feet.
+        (Vec3::new(-0.6, 1.1, -6.6), Vec3::new(-1.6, 1.0, -3.4)),
+        (Vec3::new(1.4, 1.1, -6.6), Vec3::new(2.1, 0.4, -3.7)),
+        // At those who stand in front of the door.
+        (Vec3::new(-3.0, 1.1, -6.6), Vec3::new(-5.6, 1.6, -5.1)),
+    ] {
+        let mut evening = Evening::new(2);
+        let before = evening.done();
+        evening.play([Step::Wait(7.0)]);
+        evening.take(REEL);
+        evening.play([
+            Step::WalkTo(from),
+            Step::Goggles,
+            Step::Wait(0.6),
+            Step::LookAt(to),
+            Step::Throw,
+        ]);
+        evening.wait(40.0, "the reel is up", |e| e.done() > before);
+    }
+}

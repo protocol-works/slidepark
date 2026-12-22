@@ -203,8 +203,11 @@ impl Lost {
                     let caught = (THROWN.contains(&self.speed[index]))
                         .then(|| hands.under(at))
                         .flatten();
-                    let finds = out_of_reach(at) && self.still[index] > LEFT;
-                    let who = caught.or_else(|| finds.then(|| hands.beside(at)).flatten())?;
+                    // What is worth something to those by the door is picked up wherever it lands.
+                    let lost = out_of_reach(at);
+                    let finds = lost || (door && index == BALL && facts.coloured(BALL));
+                    let finds = finds && self.still[index] > LEFT;
+                    let who = caught.or_else(|| finds.then(|| hands.beside(at, lost)).flatten())?;
                     Some((index, at, who))
                 });
                 found.map_or(Errand::Rests(0.0), |(index, at, who)| {

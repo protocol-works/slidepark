@@ -5,7 +5,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
-use super::rig::{DOOR, OPENING, TOP};
+use super::rig::{DOOR, OPENING, TOP, swing};
 use super::state::House;
 use super::toy::{self, SMALL, Toy};
 use super::visits::{LIFT, Pass, TRAY};
@@ -473,9 +473,8 @@ impl Props {
         // The light stands in front of the wall, the leaves in the opening.
         let proud = Vec3::X * (0.046 * scale.x);
         put(self.light, middle + proud, Quat::IDENTITY, scale);
-        let k = house.door * house.door * (3.0 - 2.0 * house.door);
         for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
-            let swing = Quat::from_rotation_y(side * (1.72 * k + 0.012 * house.shake().abs()));
+            let swing = swing(house, side);
             let hinge = middle + Vec3::Z * (side * half * scale.x);
             put(self.leaves[index], hinge, swing, scale);
             let pull = Vec3::new(0.02, 1.06 - TOP * 0.5, -side * (half - 0.067));
