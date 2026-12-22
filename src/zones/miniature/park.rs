@@ -427,6 +427,7 @@ pub fn blocks(track: &Track) -> Vec<Block> {
         half: Vec3::new(booth::BOX_HALF.x, 0.16, booth::BOX_HALF.z),
     });
     blocks.push(super::crew::block());
+    blocks.extend(ground::lips().map(|(a, b, radius)| Block::Bar { a, b, radius }));
     for (_, way) in slides() {
         for pair in curve(&way, 6).windows(2) {
             blocks.push(Block::Bar {

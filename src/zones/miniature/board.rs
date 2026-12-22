@@ -73,7 +73,7 @@ pub fn boards(
     let stuff = &paints.stuff;
     let shared = |parts: Parts| Geometry::custom(parts.mesh());
     let ground = Geometry::custom(ground::mesh());
-    let edge = Geometry::custom(ground::edge(TABLE_TOP - 0.05));
+    let edges = [true, false].map(|proud| Geometry::custom(ground::edge(TABLE_TOP - 0.05, proud)));
     let snow = Geometry::custom(snow());
     // What stands outside is as large and in the same places, but one comes nearer to it.
     let made = |meshes: Vec<(Option<park::Kind>, MeshData)>, size: f32| -> Vec<_> {
@@ -140,7 +140,7 @@ pub fn boards(
         let root = scene.add_group("board", grown(size));
         let large = usize::from(size > 1.0);
         put(scene, root, &ground, paints.ground[large], "ground");
-        put(scene, root, &edge, paints.edge, "edge");
+        put(scene, root, &edges[large], paints.edge, "edge");
         let snow = put(scene, root, &snow, paints.snow, "snow");
         let still = vec![Mat4::from_scale(Vec3::ZERO); FLAKES];
         let flakes = scene.add_instanced_mesh_to(
@@ -278,12 +278,13 @@ impl Board {
         self.conductor.draw(scene, &stage.conductor);
         let rolled = stage.rolled();
         let shaken = match stage.tree {
-            Tree::Across(shaken) => shaken * (stage.time * 38.0).sin() * 0.05,
+            Tree::Across(shaken) => shaken * (stage.time * 38.0).sin() * 0.15,
             _ => 0.0,
         };
         let away = rolled * rolled * (3.0 - 2.0 * rolled);
         let lies = TREE + Vec2::new(0.30, 0.10) * away;
-        let at = ground::on(lies) + Vec3::Y * (0.012 + 0.05 * (away * PI).sin());
+        let at =
+            ground::on(lies) + Vec3::Y * (0.012 + 0.05 * (away * PI).sin() + 0.05 * shaken.abs());
         let turn = Quat::from_rotation_y(away * 0.9 + shaken) * Quat::from_rotation_z(-away * 5.2);
         place(scene, self.tree, at, turn, Vec3::ONE);
 

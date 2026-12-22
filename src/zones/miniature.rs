@@ -15,6 +15,7 @@ mod fittings;
 mod ground;
 mod hand;
 mod joinery;
+mod lessons;
 mod loft;
 mod loose;
 mod movers;
@@ -44,7 +45,7 @@ use std::f32::consts::{FRAC_PI_4, PI};
 use relic::prelude::*;
 
 use crate::interact::film::{Cradle, FilmSet, Swap, Year, run_by};
-use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Toy, Trigger};
+use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Pose3, Toy, Trigger};
 use crate::interact::wheel::Wheel;
 use crate::look;
 use crate::puzzle::{PuzzleDef, StepDef};
@@ -258,15 +259,35 @@ fn gameplay(
                 verb: "Put the reel on",
                 year: Year::Film,
                 accepts: vec![loose::REEL],
-                wrong: "It wants a reel, and a real one",
+                wrong: "Its picture stands still. It wants a reel, and a real one",
                 rest: projector::on_spindle(),
                 focus: projector::SPINDLE - Vec3::Y * 0.12,
                 radius: 0.42,
             },
+            Cradle {
+                name: "model",
+                verb: "Pour over",
+                year: Year::Film,
+                accepts: vec![loose::CAN, loose::JUG],
+                wrong: "The ring takes something that pours",
+                rest: pour::tipped(),
+                focus: fittings::HOOK_AT,
+                radius: 0.16,
+            },
+            Cradle {
+                name: "stand",
+                verb: "Put on",
+                year: Year::Film,
+                accepts: vec![usize::MAX],
+                wrong: "Here a ball only lies about. On the park on the table it does something",
+                rest: Pose3::new(loose::RINGS[0], Quat::IDENTITY),
+                focus: loose::RINGS[0],
+                radius: 0.17,
+            },
         ],
         swaps: vec![Swap {
             name: "tiny reel",
-            wants: "",
+            wants: "It wants something larger that looks just like it",
             alike: vec![loose::WHEEL],
             gives: loose::REEL,
             centre: booth::reel_at(),
@@ -316,6 +337,7 @@ fn gameplay(
         ],
         effects,
         film: Some(set),
+        bearers: vec![loose::wedged()],
         puzzle: puzzle(),
         solve: script::solve(),
         ..Gameplay::default()
@@ -325,13 +347,13 @@ fn gameplay(
 fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
-            StepDef::new("The park on the table is the park outside, down to the tram.")
-                .plainly("Drop something on the table, and look out of the window. A ball will do.")
-                .within(60)
-                .with_toast("A giant one has landed outside"),
-            StepDef::new("The tram outside rings its bell, and does not come.")
-                .plainly("A fallen tree is in its way, on the table too. The brass handwheel tilts it.")
-                .within(60)
+            StepDef::new("Let a ball fall onto the park on the table, and look out of the window.")
+                .plainly("There are balls on the stands by the wall. Take one, and let go of it over the table.")
+                .within(45)
+                .with_toast("What lies on the table lies outside too, as big as a house"),
+            StepDef::new("The tram outside rings and cannot pass: a little tree lies across its track on the table.")
+                .plainly("Roll a ball against the little tree. The brass handwheel tilts the table.")
+                .within(45)
                 .with_toast("The tram is free"),
             StepDef::new("The projector has no reel, and the conductor has only brought a wheel.")
                 .plainly("On the table there is a tiny reel, on the roof of the cinema. Hold the cartwheel up to it.")

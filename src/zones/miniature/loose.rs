@@ -12,10 +12,12 @@ use made::{ball, bucket, can, duck, globe, jug, reel, wheel};
 use super::ground;
 use super::scale::TIMES;
 use super::state::Stage;
+use crate::interact::bearer::{Bearer, Bearing, Carrier, carried_by};
 use crate::interact::film::Thing;
 use crate::interact::kit::Parts;
 use crate::interact::spec::{Item, Nature, Pose3};
 use crate::interact::things::Stuff;
+use crate::shared::Shared;
 
 /// The things, by index.
 pub const BALL: usize = 0;
@@ -24,7 +26,11 @@ pub const REEL: usize = 5;
 pub const CAN: usize = 6;
 pub const JUG: usize = 7;
 pub const GLOBE: usize = 8;
+pub const DUCK: usize = 9;
+pub const BUCKET: usize = 10;
 pub const COUNT: usize = 11;
+/// The little tree across the track, which nobody can take: it is there to say why.
+pub const TREE_ITEM: usize = COUNT;
 
 /// Radius of the beach balls, and of the wheel and the reel.
 pub const BALL_R: f32 = 0.13;
@@ -80,7 +86,8 @@ pub fn homes() -> [Pose3; COUNT] {
         Pose3::new(Vec3::new(x, y, z), Quat::from_rotation_y(yaw))
     };
     let bench = BENCH.0.y + BENCH.1.y * 0.5;
-    let lean = Vec2::new(-1.40, 0.40);
+    // Between the hills, where the first turn of the handwheel rolls it over to the depot.
+    let lean = Vec2::new(0.05, -0.08);
     // Just inside the open panes, where the conductor holds the wheel out.
     let window = Pose3::new(Vec3::new(0.10, 1.30, -2.60), Quat::from_rotation_y(-0.18));
     [
@@ -116,6 +123,7 @@ pub fn things() -> Vec<Thing> {
         Thing::prop(glow(8)),
         Thing::today(glow(9)),
         Thing::today(glow(10)),
+        Thing::prop(0.0).unmarked(),
     ]
 }
 
@@ -279,5 +287,48 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Vec<Item>, Vec<Pair>) {
         keel,
         level,
     );
+    // It has no picture of its own: that is the model's.
+    items.push(Item {
+        name: "little tree",
+        parts: Vec::new(),
+        half: Vec3::splat(0.05),
+        home: tree_seat(),
+        mass: 1.0,
+        hold: level,
+        nature: slow,
+    });
     (items, pairs)
+}
+
+/// Where the little tree is looked at.
+fn tree_seat() -> Pose3 {
+    let at = ground::on(super::state::TREE) + Vec3::Y * 0.03;
+    Pose3::new(at, Quat::IDENTITY)
+}
+
+/// The track under the little tree: it holds it fast.
+struct Wedged;
+
+impl Bearer for Wedged {
+    fn reset(&mut self) {}
+
+    fn step(&mut self, _dt: f32, _called: bool, _laden: bool) {}
+
+    fn seat(&self) -> Pose3 {
+        tree_seat()
+    }
+
+    fn bearing(&self) -> Bearing {
+        Bearing::Away
+    }
+}
+
+/// Why the little tree cannot be taken.
+pub fn wedged() -> Carrier {
+    Carrier {
+        item: TREE_ITEM,
+        calls: Vec::new(),
+        passing: "Wedged fast across the track. Something that rolls could knock it away",
+        by: carried_by(&Shared::new(Wedged)),
+    }
 }

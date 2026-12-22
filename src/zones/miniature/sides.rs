@@ -4,10 +4,11 @@
 use relic::prelude::*;
 
 use super::drips::Drips;
+use super::lessons::hung;
 use super::loose::{GLOBE, JUG};
 use super::pour::Flow;
 use super::scale::{inside, outside};
-use super::state::{HOOK, POURS_AT, Stage, TOY_ROOF};
+use super::state::{POURS_AT, Stage, TOY_ROOF};
 use crate::interact::film::{Acts, Facts, Year};
 use crate::interact::spec::Pose3;
 
@@ -84,7 +85,7 @@ impl Sides {
     ) {
         let film = facts.year == Year::Film;
         // The jug on the hook runs out, and never runs dry.
-        let pours = film && facts.cradled.get(HOOK).copied().flatten() == Some(JUG);
+        let pours = film && hung(facts, JUG);
         if pours && !self.pouring {
             self.floods += 1;
             acts.cue("jug-pours", POURS_AT + Vec3::Y * 0.4, 0.8);

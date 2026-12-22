@@ -166,7 +166,7 @@ pub fn table(scene: &mut Scene, paints: &Paints, track: &Track) -> Group {
         paints.ground[0].with_color_hex(0x9a8c74),
         "ground",
     );
-    put(ground::edge(TABLE_TOP - 0.05), paints.beams, "edge");
+    put(ground::edge(TABLE_TOP - 0.05, true), paints.beams, "edge");
     for (kind, mesh) in corner(track) {
         put(mesh, worn(paints.of(kind, 1.0)), "old-park");
     }

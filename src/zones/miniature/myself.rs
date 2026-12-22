@@ -9,7 +9,7 @@ use relic::prelude::*;
 use super::board::put;
 use super::loose::COUNT;
 use super::paints::Paints;
-use super::scale::{TIMES, grown};
+use super::scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, TIMES, grown, outside};
 use super::small::{Small, Swatch, paint_at, woven};
 use super::state::Stage;
 use crate::interact::film::Facts;
@@ -48,6 +48,8 @@ pub fn follow(me: &mut Manner, dt: f32, facts: &Facts<'_>, feet: Vec3, yaw: f32,
 /// The nodes of one of them.
 #[derive(Clone, Copy, Debug)]
 pub struct Myself {
+    /// The one outside.
+    giant: Option<NodeId>,
     body: NodeId,
     hood: NodeId,
     /// The right arm and the left one, each from the shoulder and from the elbow down.
@@ -64,6 +66,7 @@ pub fn both(scene: &mut Scene, paints: &Paints) -> [(NodeId, Myself); 2] {
         let coat = paints.painted(size).with_double_sided(true);
         let mut hang = |mesh: &Geometry| put(scene, root, mesh, coat, "self");
         let me = Myself {
+            giant: (size > 1.0).then_some(root),
             body: hang(&body),
             hood: hang(&hood),
             arms: [0, 1].map(|side| [hang(&upper), hang(&fore[side])]),
@@ -77,6 +80,10 @@ impl Myself {
     pub fn draw(&self, scene: &mut Scene, stage: &Stage) {
         if stage.player.is_none() {
             return;
+        }
+        if let Some(root) = self.giant {
+            let clear = stage.film && stage.player.is_some_and(|(feet, _)| stands_clear(feet));
+            scene.set_visible(root, clear);
         }
         let posture = stage.me.posture();
         let left = stage.me.left();
@@ -94,6 +101,20 @@ impl Myself {
             }
         }
     }
+}
+
+/// How far round itself the giant one reaches with its arms, in metres of the set.
+const REACH: f32 = 13.0;
+
+/// Whether the giant one, whose small self stands at `feet`, is clear of the loft: from close to the
+/// table its coat would hang through the room.
+pub(super) fn stands_clear(feet: Vec3) -> bool {
+    let far = outside(feet);
+    let nearest = far.clamp(
+        Vec3::new(-LOFT_X, far.y, LOFT_FRONT),
+        Vec3::new(LOFT_X, far.y, LOFT_BACK),
+    );
+    nearest.distance(far) > REACH
 }
 
 /// A skin through `rings`, each with its middle, its half axes and how high it is; `folds` stands

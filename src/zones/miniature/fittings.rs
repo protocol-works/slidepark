@@ -52,7 +52,7 @@ pub fn helm(scene: &mut Scene, paints: &Paints) -> NodeId {
     // The rod that hauls the table up and down.
     let crank = Vec3::new(1.12, 0.62, 0.80);
     stand.rod(gear - Vec3::Y * 0.05, crank, 0.011, 10);
-    stand.ring(crank, Vec3::Z, 0.03, 0.009);
+    stand.block(Vec3::new(0.05, 0.07, 0.10), 0.008, crank, LEVEL);
     stand.spawn(scene, iron, "helm", HERE);
     let mut wheel = Parts::new();
     wheel.ring(Vec3::ZERO, Vec3::Z, WHEEL_R, 0.0115);

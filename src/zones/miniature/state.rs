@@ -5,6 +5,7 @@
 use relic::prelude::*;
 
 use super::conductor::Conductor;
+use super::lessons::{Lessons, hung};
 use super::loose::{CAN, COUNT, GLOBE, SIZES, WHEEL};
 use super::park::{self, Track};
 use super::pour::{Flow, OUT_THERE, TABLE_MIDDLE};
@@ -30,9 +31,11 @@ pub const TOY_ROOF: usize = 2;
 /// until it is a real one.
 pub const WALL_TRAM: u32 = 0;
 pub const WALL_MOUTH: u32 = 1;
-/// What holds things: the hook over the table, and the peg of the projector.
+/// What holds things: the hook over the table, which is found from anywhere over it, the peg of the
+/// projector, and the ring of the hook itself. Nothing is ever put on the empty stand.
 pub const HOOK: usize = 0;
 pub const PROJECTOR: usize = 1;
+pub const RING: usize = 2;
 
 /// How many states of the handwheel rock the table there and back once.
 pub const CYCLE: f32 = 16.0;
@@ -135,14 +138,12 @@ pub struct Stage {
     pub paint: Flow,
     /// How much of the way out is real.
     pub mouth: f32,
-    /// Where the marble is in its groove, `-1.0..=1.0`, and how fast it goes.
-    pub marble: (f32, f32),
     /// Seconds each thing has been outside, where nobody can go.
     pub(super) astray: [f32; COUNT],
     /// Whether it is all but still.
     pub(super) hangs: [bool; COUNT],
-    /// Seconds it is still said that something is back in the other year.
-    pub(super) returned: f32,
+    /// What was tried, and what is answered.
+    pub(super) lessons: Lessons,
     /// How far the lamps are shaken, and how fast that changes.
     pub shake: Vec2,
     /// How bright the lamps are.
@@ -193,10 +194,9 @@ impl Default for Stage {
             bloom: 0.0,
             paint: Flow::default(),
             mouth: 0.0,
-            marble: (0.0, 0.0),
             astray: [0.0; COUNT],
             hangs: [false; COUNT],
-            returned: 0.0,
+            lessons: Lessons::default(),
             shake: Vec2::ZERO,
             lamp: 1.0,
             puffs: [Puff::default(); PUFFS],
@@ -225,7 +225,7 @@ impl Stage {
     pub fn car(&self) -> (Vec3, Quat) {
         let s = match self.tram {
             // It nudges the tree and falls back.
-            Tram::Stuck(t) => park::STUCK + 0.034 * (nudge(t) - 1.0),
+            Tram::Stuck(t) => park::STUCK + BACKS * (nudge(t) - 1.0),
             Tram::Climbs(s, _) | Tram::Leaves(s, _) => s,
             Tram::There => self.track.stop(),
             Tram::Home => park::SHED,
@@ -317,14 +317,6 @@ impl Stage {
         self.lamp += (lamp - self.lamp) * (1.0 - (-14.0 * dt).exp());
         for puff in &mut self.puffs {
             puff.age += dt;
-        }
-        let groove = self.rocked.tilt * 9.0 * if self.film { 1.0 } else { 0.6 };
-        let (at, speed) = &mut self.marble;
-        *speed += (groove - *speed * 0.5) * dt;
-        *at += *speed * dt;
-        if at.abs() > 1.0 {
-            *at = at.clamp(-1.0, 1.0);
-            *speed *= -0.35;
         }
     }
 
@@ -470,8 +462,8 @@ impl Stage {
     /// The can runs out over the model, and the colour goes everywhere: over the hills, down the
     /// side of the table, along the boards and into the mouth on the wall.
     fn colour(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        let hung = facts.cradled.get(HOOK).copied().flatten();
-        let runs = hung == Some(CAN) && facts.year == Year::Film && self.pours < POUR;
+        let hung = hung(facts, CAN);
+        let runs = hung && facts.year == Year::Film && self.pours < POUR;
         if self.paint.step(dt, runs) {
             acts.cue("paint-lands", POURS_AT, 0.8);
             acts.cue("paint-lands-giant", outside(POURS_AT), 1.0);
@@ -490,7 +482,7 @@ impl Stage {
             }
             self.pours += dt;
         }
-        if hung == Some(CAN) && self.pours >= POUR {
+        if hung && self.pours >= POUR {
             // Empty, it slips off the hook, and the other one off whatever holds that.
             acts.drives
                 .push((CAN, Drive::Free(Vec3::new(0.25, 0.0, 0.35))));
@@ -534,6 +526,8 @@ impl Stage {
 
 /// Seconds between two tries of the tram.
 const NUDGES: f32 = 4.2;
+/// How far it falls back in between.
+const BACKS: f32 = 0.055;
 
 /// How far the tram is into a try, `0.0..=1.0`: up to the tree, and slowly back.
 fn nudge(t: f32) -> f32 {
@@ -600,6 +594,7 @@ impl Machine for Stage {
         }
         self.wind(dt, facts, acts);
         self.colour(dt, facts, acts);
+        self.answer(dt, facts, acts);
         let globe = self.items[GLOBE];
         let mut sides = std::mem::take(&mut self.sides);
         sides.step(dt, facts, acts, self, globe);

@@ -10,7 +10,7 @@ use super::reel::Reel;
 use super::scale::outside;
 use super::state::{
     MOUTH, PATIENCE, POURS_AT, SHOWS, STEP_BALL, STEP_COLOUR, STEP_REEL, STEP_THREAD, STEP_TREE,
-    Stage, Tram, WHEEL_AT,
+    Stage, TREE, Tram, WHEEL_AT,
 };
 use crate::interact::film::{Acts, Facts};
 use crate::zones::guests::Act;
@@ -20,15 +20,12 @@ impl Stage {
     fn matter(&self, facts: &Facts<'_>) -> Vec3 {
         let at = |index: usize| self.items[index].0.position;
         if !facts.is_done(STEP_BALL) {
-            if facts.holds(BALL) {
-                POURS_AT
-            } else {
-                at(BALL)
-            }
+            // Whatever anybody has to throw belongs there.
+            POURS_AT
         } else if !facts.is_done(STEP_TREE) {
-            // Now and then they glance at what is stuck.
-            if (self.time * 0.16).fract() < 0.3 && !facts.holds(BALL) {
-                self.rocked.place(self.car().0)
+            // From what is in the way to what may help, and back.
+            if (self.time * 0.16).fract() < 0.6 {
+                self.rocked.place(ground::on(TREE))
             } else {
                 WHEEL_AT
             }
@@ -59,6 +56,8 @@ impl Stage {
     /// One tick of the audience.
     pub(super) fn receive(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let matter = self.matter(facts);
+        self.throw(dt, facts, acts);
+        let busy = self.throws(1);
         self.manners -= dt;
         let ball = self.items[BALL].0.position;
         let nearest = (0..self.guests.len())
@@ -69,8 +68,11 @@ impl Stage {
             .unwrap_or(0);
         for (index, guest) in self.guests.iter_mut().enumerate() {
             guest.watch(Some(matter));
+            let thrower = index == 1 && busy;
             let greets = facts.coloured(BALL) && ball.distance(guest.head()) < 1.7;
-            if self.manners <= 0.0 && greets {
+            if thrower {
+                // Their hands are full.
+            } else if self.manners <= 0.0 && greets {
                 guest.tip();
                 self.manners = 7.0;
             } else if facts.stuck > PATIENCE && index == nearest {
@@ -91,7 +93,8 @@ impl Stage {
                 self.shake.y += 0.8;
                 acts.cue("giant-thud", outside(POURS_AT), 0.4);
             } else if !facts.is_done(STEP_TREE) {
-                self.marble.1 += 0.8;
+                // The table gives a start, and settles again.
+                self.rocked.tilt += 0.014;
                 acts.cue("wheel-rattles", WHEEL_AT, 0.6);
             } else if !facts.is_done(STEP_COLOUR) && facts.is_done(STEP_THREAD) {
                 self.sides.drips.fall(POURS_AT + Vec3::Y * 0.5);

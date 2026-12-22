@@ -10,6 +10,8 @@ use crate::zones::MINIATURE;
 use loose::{BALL, CAN, GLOBE, JUG, REEL, WHEEL};
 use state::{HOOK, PROJECTOR, STEP_BALL, STEP_COLOUR, STEP_REEL, STEP_THREAD, STEP_TREE};
 
+mod dead_ends;
+
 const DT: f32 = 1.0 / 60.0;
 
 fn faces(mesh: &MeshData) -> usize {
@@ -66,6 +68,8 @@ struct Rig {
     feet: Vec3,
     look: Vec3,
     cues: Vec<&'static str>,
+    /// What was said, in order.
+    toasts: Vec<&'static str>,
 }
 
 impl Rig {
@@ -87,6 +91,7 @@ impl Rig {
             feet: Vec3::new(0.0, 0.0, 2.4),
             look: Vec3::NEG_Z,
             cues: Vec::new(),
+            toasts: Vec::new(),
         }
     }
 
@@ -97,6 +102,7 @@ impl Rig {
         self.done = done;
         self.rt.restore_film(&loaded.zone.gameplay, done, 0);
         self.cues.clear();
+        self.toasts.clear();
         self.year(true);
     }
 
@@ -124,6 +130,7 @@ impl Rig {
             let acts = &self.rt.film.as_ref().expect("two years").acts;
             self.done |= acts.steps;
             self.cues.extend(acts.cues.iter().map(|cue| cue.name));
+            self.toasts.extend(acts.toast);
         }
     }
 
@@ -160,6 +167,11 @@ impl Rig {
             self.with(|rt, gameplay| rt.play(gameplay, state::TOY_WHEEL));
             self.run(0.08);
         }
+    }
+
+    /// The objective, where the room itself says it.
+    fn says(&self) -> Option<&'static str> {
+        (self.rt.film.as_ref()).and_then(|film| film.acts.objective)
     }
 
     /// Whether the way out can be taken, by the game and by what stands in it.
@@ -248,8 +260,7 @@ fn colour_first_leaves_the_picture_grey_and_says_why() {
         (Some(false), false),
         "it opened without its reel"
     );
-    let says = |rig: &Rig| rig.rt.film.as_ref().and_then(|film| film.acts.objective);
-    assert!(says(&rig).is_some_and(|text| text.contains("tiny cinema")));
+    assert!(rig.says().is_some_and(|text| text.contains("tiny cinema")));
     rig.done |= 1 << STEP_REEL;
     assert!(rig.rt.pick_up(WHEEL).is_some(), "the wheel is gone");
     let reel = rig.with(|rt, gameplay| {
@@ -258,11 +269,11 @@ fn colour_first_leaves_the_picture_grey_and_says_why() {
     });
     assert_eq!(reel, Some(REEL));
     rig.run(0.5);
-    assert!(says(&rig).is_some_and(|text| text.contains("projector")));
+    assert!(rig.says().is_some_and(|text| text.contains("projector")));
     assert!(rig.with(|rt, gameplay| rt.cradle(gameplay, PROJECTOR, REEL)));
     rig.run(8.0);
     assert!(
-        says(&rig).is_none() && rig.way().1,
+        rig.says().is_none() && rig.way().1,
         "the way out stays shut"
     );
 }
@@ -482,16 +493,18 @@ fn what_the_tram_brought_says_what_it_is_for() {
     let mut rig = Rig::new();
     rig.restart(1 << STEP_BALL | 1 << STEP_TREE);
     rig.run(4.0);
-    let says = |rig: &Rig| rig.rt.film.as_ref().and_then(|film| film.acts.objective);
-    assert!(says(&rig).is_none());
+    assert!(rig.says().is_none());
     assert!(rig.rt.pick_up(WHEEL).is_some());
     rig.run(0.2);
-    assert!(says(&rig).is_some_and(|text| text.contains("Only a cartwheel")));
+    assert!(
+        rig.says()
+            .is_some_and(|text| text.contains("Only a cartwheel"))
+    );
     assert!(!rig.with(|rt, gameplay| rt.cradle(gameplay, PROJECTOR, WHEEL)));
     let mut rig = Rig::new();
     rig.restart(1 << STEP_BALL | 1 << STEP_TREE);
     rig.run(4.0);
     assert!(rig.rt.pick_up(CAN).is_some());
     rig.run(0.2);
-    assert!(says(&rig).is_some_and(|text| text.contains("Pour it over")));
+    assert!(rig.says().is_some_and(|text| text.contains("Pour it over")));
 }
