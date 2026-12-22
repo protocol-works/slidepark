@@ -117,6 +117,11 @@ pub struct QualitySettings {
     pub upscaled_scale: f32,
     /// Maximum width or height (in texels) of uploaded 2D scene textures (`None` = full
     /// resolution). Capped to `1024` on `Low` to save VRAM and bandwidth.
+    ///
+    /// In the browser this alone does nothing: the GPU holds the only copy of the textures, which
+    /// cannot be made smaller. A page that starts on `Low` ([`starting_preset`]) decodes them
+    /// smaller instead ([`crate::assets::shrink::TextureSize`]); a change to or from `Low` later
+    /// leaves them as they are until the page is loaded again.
     pub max_texture_dim: Option<u32>,
     /// 4x MSAA on the scene pass while TAA is off (SMAA smooths edges either way). TAA
     /// resolves the edges itself, so with it on the scene pass is drawn once per pixel.
@@ -312,6 +317,14 @@ impl DeviceProfile {
             format!("{} · {}", self.name, self.gpu.label())
         }
     }
+}
+
+/// The preset the browser starts on, as far as it is known before there is a GPU device: the one
+/// asked for, or what `hints` recommend.
+pub fn starting_preset(asked: Option<QualityPreset>, hints: &HostHints) -> QualityPreset {
+    asked.unwrap_or_else(|| {
+        DeviceProfile::classify(wgpu::DeviceType::Other, "", hints).recommended()
+    })
 }
 
 /// Counts slow frames over a window and reports when most of it was slow.
