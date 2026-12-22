@@ -136,8 +136,9 @@ fn furnish(
 ) -> (crate::interact::Gameplay, Show) {
     let mut effects = Vec::new();
     let mut years = [Vec::new(), Vec::new()];
-    // Everything that is a ruin today is new in 1936.
-    for kind in [Kind::Shell, Kind::Prop, Kind::Fine] {
+    // Everything that is a ruin today is new in 1936. What is of the shell has the same names as
+    // the other things that are not fine, and must not get a second twin.
+    for kind in [Kind::Prop, Kind::Fine] {
         for skin in skins.all() {
             let film = skins.of(skin).1;
             let both = kit::name(kind, When::Both, skin);

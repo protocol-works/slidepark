@@ -14,19 +14,19 @@ use crate::interact::runtime::Place;
 use crate::interact::spec::Pose3;
 
 /// How far colour reaches round what falls, in metres.
-const HALO: f32 = 1.9;
+const HALO: f32 = 2.7;
 
 impl Hotel {
     /// The man at the follow spot: he goes after what falls, and otherwise minds the piano.
     pub(super) fn light(&mut self, dt: f32) {
         let falls = (0..SMALL).find_map(|index| match self.small[index] {
-            Some(Small::Falls { .. }) => Some(self.was[index]),
-            Some(Small::Caught { end, t }) if t < 3.0 => Some(caught(end)),
+            Some(Small::Falls { .. }) => Some((self.was[index], 1700.0)),
+            Some(Small::Caught { end, t }) if t < 3.0 => Some((caught(end), 600.0)),
             _ => None,
         });
         let (to, power) = match (self.year, self.piano, falls) {
             (Year::Today, ..) => (PERCH, 0.0),
-            (_, Piano::Hangs, Some(at)) => (at, 520.0),
+            (_, Piano::Hangs, Some(falls)) => falls,
             (_, Piano::Hangs, None) => (PERCH, 170.0),
             (_, Piano::Beat(t), _) => (self.piano_at.position, 170.0 + 700.0 * t),
             _ => (self.piano_at.position, 760.0),

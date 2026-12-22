@@ -30,6 +30,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
         let mut bench = Scene::new();
         let figure = Figure::new(&mut bench, stuff, DRESS[index], &guest.manner);
         let nodes: Vec<NodeId> = figure.nodes().collect();
+        let far = if guest.head().y > 4.5 { 1.6 } else { 1.0 };
         made.push(GROUPS.map(|group| {
             let mut whole = MeshData::new(Vec::new(), Vec::new());
             for part in group {
@@ -44,11 +45,12 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                     (part as f32 + 0.5) / ROW as f32,
                     (index as f32 + 0.5) / MANY as f32,
                 ];
-                // Cloth hangs in wide folds; hands and hats need theirs.
+                // Cloth hangs in wide folds; hands and hats need theirs. Those upstairs are never
+                // nearer than across the well.
                 let coat = part == 0 || part == 5 || part == 6;
                 let mesh = coarser(
                     &entry.geometry.to_mesh_data(),
-                    if coat { 0.026 } else { 0.011 },
+                    far * if coat { 0.026 } else { 0.011 },
                 );
                 let base = whole.vertices.len() as u16;
                 (whole.vertices).extend(

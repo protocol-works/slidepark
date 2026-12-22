@@ -173,7 +173,13 @@ impl Skins {
             film.color = film.color.map(|c| c * FILL);
         }
         // Dark reds and browns come out black on this film, and were painted lighter for it.
-        for skin in [Skin::Wood, Skin::Velvet, Skin::Leather, Skin::Curtain] {
+        for skin in [
+            Skin::Wood,
+            Skin::Parquet,
+            Skin::Velvet,
+            Skin::Leather,
+            Skin::Curtain,
+        ] {
             if let Some((_, film)) = all.get_mut(&skin) {
                 film.color = film.color.map(|c| c * 1.8);
             }

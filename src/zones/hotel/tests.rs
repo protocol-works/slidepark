@@ -121,6 +121,27 @@ fn small_things_touch_what_the_piano_lands_on() {
 
 /// Prints what the room is made of, the heaviest first.
 #[test]
+fn nothing_is_there_twice() {
+    let (_turn, zone) = hall();
+    let mut places = std::collections::BTreeMap::new();
+    for mesh in zone.scene.meshes() {
+        let name = zone.scene.graph().node(mesh.node).map(|n| n.name.clone());
+        let name = name.unwrap_or_default().to_string();
+        if !name.contains("hotel-Both") {
+            continue;
+        }
+        // Once today and once in 1936.
+        let data = mesh.geometry.to_mesh_data();
+        let first = data.vertices.first().map(|v| v.pos.map(f32::to_bits));
+        let count = places
+            .entry((name.clone(), first, data.vertices.len()))
+            .or_insert(0);
+        *count += 1;
+        assert!(*count <= 2, "{name}");
+    }
+}
+
+#[test]
 #[ignore = "a measurement"]
 fn weigh() {
     use std::collections::BTreeMap;
