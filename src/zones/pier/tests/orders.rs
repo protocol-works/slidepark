@@ -227,7 +227,14 @@ fn the_gentleman_throws_back_what_he_is_given() {
         room.film(false);
         room.run(6.0);
         room.film(true);
-        room.run(5.0);
+        // It comes to the feet of whoever gave it to him.
+        let (feet, mut nearest) = (room.feet, f32::INFINITY);
+        for _ in 0..60 * 5 {
+            room.tick();
+            let at = room.now.items[item].pose.position;
+            nearest = nearest.min((at - feet).with_y(0.0).length());
+        }
+        assert!(nearest < 0.75, "{nearest} m short of them");
         let state = &room.now.items[item];
         assert!(matches!(state.place, Place::Loose(_)), "{state:?}");
         assert!(reachable(&room, state.pose.position), "{state:?}");
