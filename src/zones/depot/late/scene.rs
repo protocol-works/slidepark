@@ -1,0 +1,150 @@
+//! The scene of the last evening: everything the [`Night`] moves is drawn from here.
+
+use relic::prelude::*;
+
+use super::board::{Gate, bracket, papers};
+use super::queue::{CONDUCTOR, LISTENER, OUTFITS};
+use super::stage::Rails;
+use super::state::{Head, Late, Night, flags};
+use super::{Kit, booth, lost, stage};
+use crate::interact::film::Year;
+use crate::interact::spec::{Effect, EffectKind, Trigger};
+use crate::shared::Shared;
+use crate::zones::guests::Act;
+use crate::zones::guests::summer::Holiday;
+
+/// Everything that moves.
+pub struct Show {
+    people: Holiday,
+    gate: Gate,
+    rails: Rails,
+    /// The car, whose meshes were all built in place, and its bracket.
+    car: Vec<NodeId>,
+    bracket: Vec<NodeId>,
+    walkman: [NodeId; 3],
+    watch: NodeId,
+    lamp: NodeId,
+    string: NodeId,
+    /// How high the car was when it was last drawn, and whether there was anybody.
+    lifted: Shared<f32>,
+    crowded: Shared<bool>,
+}
+
+/// Builds all of it, and says which of it is there when.
+pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<Effect>) -> Show {
+    let mut show = |flag: u32, nodes: &[NodeId]| {
+        let shown = |node: &NodeId| Effect::new(Trigger::Flag(flag), 0.0, EffectKind::Show(*node));
+        effects.extend(nodes.iter().map(shown));
+    };
+    let [shelf, dust] = lost::shelf(scene, kit);
+    show(flags::SHED, &[shelf]);
+    show(flags::TODAY, &[dust]);
+    let bracket = bracket(scene, kit);
+    show(flags::LATE, &bracket);
+    let gate = Gate::new(scene, kit);
+    show(flags::LATE, &[gate.lattice, gate.board]);
+    show(flags::SHED, &[papers(scene, kit)]);
+    let (studio, string) = stage::studio(scene, kit);
+    show(flags::SET, &studio);
+    show(flags::HANGS, &[string]);
+    let rails = Rails::new(scene, kit);
+    show(flags::RISEN, &rails.nodes());
+    show(flags::SUMMER, &booth::high_chair(scene, kit));
+    let lamp = booth::lamp(scene);
+    let walkman = booth::walkman(scene, kit);
+    let watch = booth::watch(scene, kit);
+    show(flags::SUMMER, &[lamp]);
+    for node in walkman.into_iter().chain([watch]) {
+        scene.set_visible(node, false);
+    }
+    Show {
+        people: Holiday::new(scene, &OUTFITS),
+        gate,
+        rails,
+        car,
+        bracket,
+        walkman,
+        watch,
+        lamp,
+        string,
+        lifted: Shared::new(0.0),
+        crowded: Shared::new(false),
+    }
+}
+
+impl Show {
+    /// Draws the evening as it is now.
+    pub fn draw(&self, scene: &mut Scene, late: &Late) {
+        let night = late.night();
+        let summer = night.filter(|(_, year)| *year == Year::Then);
+        if let Some((night, _)) = summer {
+            self.crowded.replace(true);
+            self.people(scene, night);
+            self.rails.draw(scene, night.bend());
+            if let Some(material) = scene.material_mut(self.lamp) {
+                material.emissive = 5.0 * night.booth.glow();
+            }
+        } else if self.crowded.replace(false) {
+            self.people.draw(scene, |_| None);
+            for node in self.walkman.into_iter().chain([self.watch]) {
+                scene.set_visible(node, false);
+            }
+        }
+        if let Some((night, Year::Film)) = night {
+            let sway = 0.012 * (night.time * 0.9).sin();
+            put(
+                scene,
+                self.string,
+                stage::BOARD,
+                Quat::from_rotation_z(sway),
+            );
+        }
+        let (open, lift) = summer.map_or((0.0, 0.0), |(night, _)| (night.gate(), night.lift()));
+        if night.is_some() {
+            self.gate.draw(scene, open, lift);
+        }
+        if self.lifted.replace(lift) != lift {
+            for node in &self.car {
+                put(scene, *node, Vec3::Y * lift, Quat::IDENTITY);
+            }
+            let nose = super::state::NOSE - Vec3::Z * 0.018 + Vec3::Y * lift;
+            for node in &self.bracket {
+                put(scene, *node, nose, Quat::IDENTITY);
+            }
+        }
+    }
+
+    /// Draws everybody, and what they have on them.
+    fn people(&self, scene: &mut Scene, night: &Night) {
+        let all = &night.queue.all;
+        self.people.draw(scene, |who| all.get(who).copied());
+        let who = &all[LISTENER];
+        let (at, turn) = who.stands();
+        let plays = matches!(night.heads[0], Head::Worn(_));
+        let [body, loose, plugged] = self.walkman;
+        for (node, there) in [(body, true), (loose, !plays), (plugged, plays)] {
+            scene.set_visible(node, there);
+            let nods = if node == loose {
+                Quat::from_rotation_y(0.05 * (night.time * 0.8).sin())
+            } else {
+                Quat::IDENTITY
+            };
+            put(scene, node, at, turn * nods);
+        }
+        let staff = &all[CONDUCTOR];
+        let looks = staff.manner.doing() == Act::Watch;
+        scene.set_visible(self.watch, looks);
+        if looks {
+            let turn = Quat::from_rotation_y(staff.facing()) * Quat::from_rotation_x(0.35);
+            put(scene, self.watch, staff.palm() + Vec3::Y * 0.022, turn);
+        }
+    }
+}
+
+/// Puts `node` there, turned like that.
+fn put(scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat) {
+    if let Some(transform) = scene.transform_mut(node) {
+        transform.position = at;
+        transform.rotation = turn;
+    }
+}

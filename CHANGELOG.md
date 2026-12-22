@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where slides lead to three rooms and back and at last to a last door, where the game starts over with
   the ball in the sky. `--late 0..3` starts there. The goggles say themselves what they show, and in the
   depot that is 1936, then 1988, then today.
+- The last evening of August 1988 in the depot: fourteen guests with nobody in their clothes wait for the
+  late tram, and three of them miss something that belongs on a head. It is lost property today. A board
+  from the film of 1936 gives the tram somewhere to go: it lifts off its rails, and those outside bend up
+  into the sky. While they wait there are a ball, a boombox and a photo booth.
 
 - Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
   (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving

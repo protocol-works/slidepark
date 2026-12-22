@@ -291,10 +291,11 @@ pub struct FilmSet {
 pub const GLOW: f32 = 1.5;
 
 impl FilmSet {
-    /// The year the things of this room are in while the goggles show `year`.
-    pub fn year(&self, year: Year) -> Year {
+    /// The year the things of this room are in while the goggles show `year`; `together` is
+    /// [`Acts::together`].
+    pub fn year(&self, year: Year, together: bool) -> Year {
         match year {
-            Year::Then | Year::Beside if !self.apart => Year::Today,
+            Year::Then | Year::Beside if !self.apart || together => Year::Today,
             year => year,
         }
     }
@@ -434,7 +435,7 @@ pub struct Remark {
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
 /// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
-/// [`Self::early`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
+/// [`Self::early`], [`Self::absent_toys`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
 /// before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
@@ -458,6 +459,11 @@ pub struct Acts {
     pub absent: u32,
     /// Bit mask of the marks ([`super::spec::Gameplay::marks`]) there is no sense in throwing at yet.
     pub early: u32,
+    /// Bit mask of the toys ([`super::spec::Gameplay::toys`]) that are not there now.
+    pub absent_toys: u32,
+    /// Whether 1988 and the world next door show today's things for now, though the room keeps them
+    /// apart ([`FilmSet::apart`]): it does so only on a later lap.
+    pub together: bool,
     /// Bit mask of the [`FilmSet::swaps`] that stay as they are once the two have changed places.
     pub kept: u32,
     /// Why the goggles cannot be switched now, if they cannot.
