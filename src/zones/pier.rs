@@ -41,7 +41,7 @@ use crate::zones::guests::{Dress, Figure, Hat};
 
 use cast::Cast;
 use plan::{
-    BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN, MOON,
+    BALL, BOARD, BOARDS, BOAT, BRIDGE, DOOR, CLOTH, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN, MOON,
     MOON_RADIUS, RENT, REST, ROWS, SEAM, SHEET, WIND, landing,
 };
 use shell::{LIP, MOUTH, Set, Skins};
@@ -325,6 +325,15 @@ fn furnish(
                 glow: 3.3,
                 step: Some(state::STEP_LIGHT),
                 parts: Vec::new(),
+            },
+            // It only turns green, but whoever needs a grey ball can always leave the colour here.
+            Spot {
+                name: "painted door",
+                focus: DOOR,
+                radius: 0.4,
+                glow: 1.3,
+                step: None,
+                parts: kit::find(scene, "painted-door"),
             },
         ],
         cradles: vec![Cradle {

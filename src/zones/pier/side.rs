@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::plan::{FLOOR, POT, TOWER, ease};
+use super::plan::{FLOOR, POT, PUDDLE, TOWER, ease};
 
 /// The wind machine: a slatted drum under a length of canvas. It is heavy, and runs on when the hand
 /// has left it.
@@ -189,6 +189,7 @@ fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32) {
     let (at, way) = (small.0.lerp(wide.0, out), small.1.lerp(wide.1, out));
     let leap = (t * 0.55 + n * 2.1).sin();
     let up = if t > 1.0 { (leap - 0.80).max(0.0) * 6.0 * (0.35 + 0.65 * out) } else { 0.0 };
+    let level = PUDDLE + (level - PUDDLE) * ease(0.0, 0.3, out);
     let y = (level - 0.1 + up).max(FLOOR + 0.2);
     (at.with_y(y), (-way.x).atan2(-way.z))
 }

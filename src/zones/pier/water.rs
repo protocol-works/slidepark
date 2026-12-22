@@ -3,7 +3,7 @@
 
 use relic::prelude::*;
 
-use super::plan::{BACK, FRONT, HALL, LAMP};
+use super::plan::{BACK, FRONT, HALL, LAMP, PUDDLE};
 use super::state::{Pier, Sea};
 use crate::assets::TexKind;
 use crate::interact::kit::{Parts, plain};
@@ -50,7 +50,8 @@ pub fn draw(scene: &mut Scene, sea: NodeId, pier: &Pier, film: bool, moon: (Vec3
     };
     shader.uniforms[0] = [pier.tide.level, pier.time, pier.front(), lane];
     for (index, (at, radius)) in pier.pools.iter().enumerate() {
-        shader.uniforms[index + 1] = [at.x, at.z, *radius, 0.0];
+        let high = if index == 0 { PUDDLE } else { pier.tide.level };
+        shader.uniforms[index + 1] = [at.x, at.z, *radius, high];
     }
     shader.uniforms[4] = [moon.0.x, moon.0.y, moon.0.z, moon.1];
     shader.uniforms[5] = [LAMP.x, LAMP.y, LAMP.z, pier.light()];

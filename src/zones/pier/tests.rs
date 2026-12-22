@@ -258,3 +258,36 @@ fn the_sea_follows_the_moon_without_a_jump() {
         assert!(index == 0 || last > landing(index).y - 0.8, "{last} at landing {index}");
     }
 }
+
+#[test]
+fn whoever_comes_back_can_go_on() {
+    for done in [0b1_u8, 0b11, 0b111, 0b1111, 0b1_1111] {
+        let mut room = Room::new(60.0);
+        room.done = done;
+        room.now.restore_film(&room.game, done, 0);
+        room.film(true);
+        room.run(2.0);
+        if done == 0b1_1111 {
+            assert_eq!(room.now.way(), Some(true));
+            continue;
+        }
+        assert!(room.pier.borrow().ferry.afloat(), "no boat after {done:b}");
+        room.film(false);
+        room.take(BEACH_BALL);
+        room.film(true);
+        room.feet = landing(0);
+        room.run(1.0);
+        // The lighthouse has its colour already, or else gets it now; the painted door takes it too.
+        let spot = usize::from(done & 0b10 != 0);
+        let passed = room.now.pass_colour(BEACH_BALL, Taker::Spot(spot));
+        assert_eq!(passed, Some(true), "after {done:b}");
+        room.done |= 0b10;
+        room.until("the sea", 40.0, |pier| pier.front() > 26.0);
+        assert_eq!(room.now.swap(&room.game, 0, BEACH_BALL), Some(PAPER_MOON));
+        room.done |= 0b100;
+        room.to_the_bridge();
+        let way = (SEAM - room.now.items[PAPER_MOON].pose.position).normalize();
+        room.let_go(PAPER_MOON, way * 8.0);
+        room.until("the sky", 8.0, Pier::through);
+    }
+}

@@ -35,11 +35,14 @@ pub const STAIR: (f32, f32) = (1.5, 2.6);
 /// The four landings: south-west, south-east, north-east and north-west.
 pub const LANDINGS: [f32; 4] = [0.0, 1.4, 2.8, 4.2];
 /// The bar on the lighthouse the boat is made fast to.
-pub const MOORING: Vec3 = Vec3::new(4.4 - 1.56, 0.0, -4.0);
+pub const MOORING: Vec3 = Vec3::new(4.4 - 1.46, 0.0, -4.62);
 /// The lamp.
 pub const LAMP: Vec3 = Vec3::new(4.4, 6.75, -4.0);
 /// Where the lighthouse takes colour: a painted lantern by its door.
 pub const LANTERN: Vec3 = Vec3::new(3.3, 1.3, -2.9);
+
+/// The door beside it, which is paint as well.
+pub const DOOR: Vec3 = Vec3::new(3.03, 1.05, -3.76);
 
 /// The painters' bridge under the sky: its middle and its size.
 pub const BRIDGE: Vec3 = Vec3::new(0.9, 4.2, -13.26);
@@ -80,6 +83,8 @@ pub const HOOK: Vec3 = Vec3::new(-2.75, 1.22, 11.75);
 pub const BALL: Vec3 = Vec3::new(1.5, 0.2, 14.3);
 /// The pot of red paint between the waves.
 pub const POT: Vec3 = Vec3::new(2.95, FLOOR + 0.16, 9.1);
+/// How high the puddle round it stands.
+pub const PUDDLE: f32 = FLOOR + 0.12;
 /// The drum of the wind machine, the sheet of thunder and the crate of fish.
 pub const WIND: Vec3 = Vec3::new(-6.4, 1.05, 14.6);
 pub const SHEET: Vec3 = Vec3::new(6.6, 1.25, 14.4);

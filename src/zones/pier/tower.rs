@@ -373,13 +373,13 @@ fn tower(set: &mut Set<'_>) {
     for (index, landing) in LANDINGS.iter().enumerate() {
         let n = index as f32;
         let line = |turn: f32, k: f32| {
-            let ragged = 0.03 * (turn * 5.0 + n).sin() + 0.02 * (turn * 13.0 + 2.0 * n).sin();
-            let y = landing + 0.62 - k * (0.17 + ragged);
+            let ragged = 0.02 * (turn * 4.0 + n).sin() + 0.018 * (turn * 11.0 + 2.0 * n).sin() + 0.012 * (turn * 26.0).sin();
+            let y = landing + 0.62 - k * (0.08 + ragged);
             let r = girth(y) + 0.004;
             TOWER + v(turn.cos() * r, y, -turn.sin() * r)
         };
-        stain.sheet(64, 1, |u, k| (line(u * TAU, 1.0 - k), [u * 9.0, k * 0.17]));
-        salt.sheet(64, 1, |u, k| (line(u * TAU, 0.16 * (1.0 - k)) + Vec3::Y * 0.02, [u * 9.0, k * 0.03]));
+        stain.sheet(64, 1, |u, k| (line(u * TAU, 1.0 - k), [u * 9.0, k * 0.08]));
+        salt.sheet(64, 1, |u, k| (line(u * TAU, 0.2 * (1.0 - k)) + Vec3::Y * 0.02, [u * 9.0, k * 0.03]));
     }
     set.trim(stain, skin.with_color_hex(0x58604a), "waterline");
     set.trim(salt, skin.with_color_hex(0xe9e6da), "flat-waterline");
@@ -387,7 +387,7 @@ fn tower(set: &mut Set<'_>) {
     let mut bar = Parts::new();
     bar.rod(MOORING.with_y(0.05), MOORING.with_y(5.1), 0.018, 8);
     for y in [0.2_f32, 1.8, 3.4, 5.0] {
-        bar.rod(MOORING.with_y(y), v(TOWER.x - girth(y) + 0.02, y, TOWER.z), 0.014, 6);
+        bar.rod(MOORING.with_y(y), v(TOWER.x - 0.98, y, TOWER.z - 0.2), 0.014, 6);
     }
     let iron = set.skins.iron;
     set.trim(bar, iron, "mooring-bar");
@@ -418,6 +418,10 @@ fn tower(set: &mut Set<'_>) {
         .cuboid(v(0.03, 0.4, 0.03), LANTERN + turn * v(0.13, 0.0, 0.0), turn)
         .ring(LANTERN + Vec3::Y * 0.35, out, 0.05, 0.01)
         .rod(LANTERN - out * 0.3 + Vec3::Y * 0.4, LANTERN + Vec3::Y * 0.4, 0.013, 8);
+    let mut pane = Parts::new();
+    pane.cuboid(v(0.24, 0.36, 0.012), LANTERN - Vec3::Y * 0.02, turn);
+    let glass = set.skins.tower.with_color_hex(0xf2cf74);
+    set.trim(pane, glass, "painted-lantern");
     let iron = set.skins.iron;
     set.trim(lantern, iron, "painted-lantern");
 }

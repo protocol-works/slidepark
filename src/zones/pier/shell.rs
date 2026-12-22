@@ -169,7 +169,7 @@ fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
     let mut ring = Parts::new();
     ring.turned(
         &[(0.86, 0.32), (0.86, -0.06), (0.88, -0.1), (0.98, -0.1), (1.0, -0.06), (1.0, 0.32)],
-        48,
+        32,
         at,
         into.inverse(),
     );
@@ -177,7 +177,7 @@ fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
     let mut plate = Parts::new();
     plate.turned(
         &[(0.99, -0.012), (1.42, -0.012), (1.42, 0.03)],
-        48,
+        32,
         at,
         into.inverse(),
     );
@@ -186,7 +186,7 @@ fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
         let bolt = at + v(a.cos() * 1.22, a.sin() * 1.22, -out * 0.012);
         plate.egg(v(0.028, 0.028, 0.02), bolt, Quat::IDENTITY);
     }
-    set.trim(plate, skins.iron, "collar");
+    set.trim(plate, skins.tower.with_color_hex(0x5a5f5c), "collar");
 }
 
 /// The wall behind the painted sky, the room behind that, and the slide out of it.

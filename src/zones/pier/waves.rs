@@ -39,21 +39,21 @@ fn point(u: f32, s: f32) -> Vec3 {
 /// The painted face of one piece.
 fn face() -> MeshData {
     let mut parts = Parts::new();
-    parts.sheet(32, 11, |u, s| (point(u, s), [u * 1.7, -s * 1.75]));
+    parts.sheet(26, 8, |u, s| (point(u, s), [u * 1.7, -s * 1.75]));
     parts.mesh()
 }
 
 /// The lip, painted white, a finger thick, and the bare back.
 fn back() -> MeshData {
     let mut parts = Parts::new();
-    parts.sheet(32, 9, |u, s| {
+    parts.sheet(26, 5, |u, s| {
         let at = point(1.0 - u, s) - v(0.0, 0.006, 0.018);
         (at, [u * PIECE, at.y])
     });
     // Ribs sawn to the curve, on a sledge.
     for x in [-0.42_f32, 0.42] {
         for side in [-1.0_f32, 1.0] {
-            parts.sheet(1, 9, |a, s| {
+            parts.sheet(1, 5, |a, s| {
                 let s = s * 0.86;
                 let (z, y) = curl(s);
                 let deep = 0.42 * (1.0 - s) + 0.05;
@@ -66,7 +66,7 @@ fn back() -> MeshData {
     }
     parts.cuboid(v(PIECE, 0.06, 0.05), v(0.0, 0.12, -0.55), Quat::IDENTITY);
     for z in [-0.4_f32, 0.38] {
-        parts.rod(v(-PIECE * 0.5, 0.045, z), v(PIECE * 0.5, 0.045, z), 0.045, 8);
+        parts.rod(v(-PIECE * 0.5, 0.045, z), v(PIECE * 0.5, 0.045, z), 0.045, 6);
     }
     parts.mesh()
 }
@@ -157,7 +157,7 @@ pub fn drapes(set: &mut Set<'_>) {
     for side in [-1.0_f32, 1.0] {
         for (a, b) in [(-13.7_f32, -1.0_f32), (-1.0, 11.7)] {
             // What lies on the floor is still there today; what hung over it has come down.
-            for (name, from, to, rows) in [("film-drape", 0.0, HANG, 24), ("drape-foot", HANG, 1.0, 22)] {
+            for (name, from, to, rows) in [("film-drape", 0.0, HANG, 7), ("drape-foot", HANG, 1.0, 14)] {
                 let mut sheet = Parts::new();
                 sheet.sheet(150, rows, |u, k| {
                     // Facing into the hall on either side.
@@ -165,7 +165,10 @@ pub fn drapes(set: &mut Set<'_>) {
                     let k = from + (to - from) * k;
                     (drape(side, z, k), [z, k * 9.0])
                 });
-                set.trim(sheet, cloth, name);
+                let node = set.trim(sheet, cloth, name);
+                if let Some(mesh) = set.scene.mesh_mut(node) {
+                    mesh.cast_shadow = false;
+                }
             }
         }
         let mut rail = Parts::new();

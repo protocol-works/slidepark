@@ -18,8 +18,9 @@ struct VertOut {
 
 const TOWER: vec2<f32> = vec2<f32>(4.4, -4.0);
 const CLOTH: f32 = -14.0;
+const FLOOR: f32 = -1.3;
 
-// custom: 0 level, time, front, where the lane ends; 1..3 pools (x, z, radius);
+// custom: 0 level, time, front, where the lane ends; 1..3 pools (x, z, radius, how high they stand);
 // 4 moon and its light; 5 lamp and its light; 6 where the beam ends, how hard it blows;
 // 7 rain, thunder, whether the sky is open, how fast the sea rises; 8 boat (x, z, there), key light;
 // 9 the light of the canvas, of the hall, of the tower, foam of the boards.
@@ -49,10 +50,26 @@ fn crest(p: vec2<f32>) -> f32 {
     return 0.42 * exp(-off * off * 1.7) + 0.10 * exp(-(off + 2.1) * (off + 2.1) * 1.4);
 }
 
+// How high the water stands at `p` without its waves: at the level of the sea where there is one, and
+// where it ends it goes down to the floor in a round edge, like a drop's.
+fn stand(p: vec2<f32>) -> f32 {
+    let level = model.custom[0].x;
+    var y = mix(FLOOR, level, 1.0 - smoothstep(-0.9, 0.35, front_at(p)));
+    for (var i = 1; i < 4; i++) {
+        let pool = model.custom[i];
+        let k = 1.0 - smoothstep(pool.z - 0.5, pool.z + 0.15, distance(p, pool.xy));
+        y = max(y, mix(FLOOR, max(pool.w, FLOOR), k));
+    }
+    let lane = (1.0 - smoothstep(0.75, 1.35, abs(p.x - 0.9))) * (1.0 - smoothstep(-0.4, 0.5, p.y - model.custom[0].w));
+    return max(y, mix(FLOOR, level, lane));
+}
+
 @vertex
 fn vs_main(@location(0) pos: vec3<f32>) -> VertOut {
     var p = (model.world * vec4<f32>(pos, 1.0)).xyz;
-    p.y = model.custom[0].x + swell(p.xz, model.custom[0].y).x + crest(p.xz);
+    let y = stand(p.xz);
+    let deep = smoothstep(FLOOR, FLOOR + 0.7, y);
+    p.y = y + swell(p.xz, model.custom[0].y).x * deep + crest(p.xz);
     var out: VertOut;
     out.clip_pos = scene.view_proj * vec4<f32>(p, 1.0);
     out.world_pos = p;
@@ -146,6 +163,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     var slope = big.yz + vec2<f32>(rx - r0, rz - r0) / e * 0.021 * fine * (1.0 + 1.3 * model.custom[6].w);
     let c0 = crest(q);
     slope += vec2<f32>(crest(q + vec2<f32>(e, 0.0)) - c0, crest(q + vec2<f32>(0.0, e)) - c0) / e;
+    let s0 = stand(q);
+    slope += vec2<f32>(stand(q + vec2<f32>(e, 0.0)) - s0, stand(q + vec2<f32>(0.0, e)) - s0) / e;
 
     // Rings: rain, and what the boat sends out.
     let rain = model.custom[7].x;

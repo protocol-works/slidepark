@@ -151,15 +151,17 @@ impl Cast {
         put(scene, props.ring, film, ring, Quat::IDENTITY, Vec3::ONE);
         let along = Quat::from_rotation_arc(Vec3::X, rope.normalize_or(Vec3::X));
         put(scene, props.rope, tied, from, along, v(rope.length(), 1.0, 1.0));
-        let (reel, turn) = match pier.reel {
-            Reel::Lying => (REEL, 0.0),
+        let (reel, turn, aside) = match pier.reel {
+            Reel::Lying => (REEL, 0.0, 1.0),
             Reel::Rolling(t) => {
-                let run = 0.35 * t + 0.9 * t * t;
+                // It turns to the slide, and goes.
+                let on = (t - 0.45).max(0.0);
+                let run = 0.35 * on + 0.9 * on * on;
                 let hop = 0.22 * ease(1.55, 1.95, run) - 0.5 * (run - 2.6).max(0.0);
-                (REEL + v(0.0, hop, -run), -run / 0.2)
+                (REEL + v(0.0, hop, -run), -run / 0.2, 1.0 - ease(0.0, 0.6, t))
             }
         };
-        put(scene, props.reel, film && reel.z > -24.0, reel, Quat::from_rotation_x(turn), Vec3::ONE);
+        put(scene, props.reel, film && reel.z > -24.0, reel, Quat::from_rotation_y(1.25 * aside) * Quat::from_rotation_x(turn), Vec3::ONE);
         for (index, node) in props.boards.into_iter().enumerate() {
             put(scene, node, film && pier.boards[index] > 0.0, pier.board(index), Quat::IDENTITY, Vec3::ONE);
         }
