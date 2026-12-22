@@ -11,7 +11,8 @@ use crate::app::touch::TouchButton;
 use crate::goggles::{View, Viewer};
 use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud::strip::{self, Signs};
-use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
+use crate::hud_state::{Chapter, HudState, Narration, Phase, PuzzleProgress, STOP_COUNT, map_stop};
+use crate::narrator::Line;
 use crate::quality::{QualityPreset, TemporalAa};
 use crate::zones::{HOUSE, ZONES};
 
@@ -90,6 +91,8 @@ pub struct Overlays {
     /// Labels on the puzzle things still waiting for the player are shown (H). Off by default,
     /// so the puzzles are found by looking; the prompt at the reticle always shows.
     pub hints: bool,
+    /// What the player wants of the narrator, which decides whether its words are written down.
+    pub narration: Narration,
     /// What was used last: prompts, the title and the pause panel show its glyphs, and on
     /// [`Device::Touch`] the on-screen controls are drawn.
     pub device: Device,
@@ -144,6 +147,8 @@ pub struct SettingsView {
     pub muted: bool,
     /// Master audio volume (`0.0..=1.0`).
     pub volume: f32,
+    /// What the player wants of the narrator.
+    pub narration: Narration,
     /// Render statistics plate visible (F1).
     pub stats: bool,
 }
@@ -164,6 +169,7 @@ impl Default for SettingsView {
             invert_y: false,
             muted: false,
             volume: 1.0,
+            narration: Narration::default(),
             stats: false,
         }
     }
@@ -195,6 +201,10 @@ pub struct HudModel {
     pub seen: [bool; STOP_COUNT],
     /// Toasts on screen, oldest first.
     pub toasts: Vec<ToastView>,
+    /// What the narrator is saying, if the player wants to read it.
+    pub subtitle: Option<&'static Line>,
+    /// The toasts keep clear of the subtitle, and stay where they are when it goes before them.
+    pub raised: bool,
     /// The zone whose title card is up, and the chapter it belongs to.
     pub card: Option<(usize, Chapter)>,
     /// How far the story has come, and how deep under the hill the player is.
@@ -380,6 +390,13 @@ impl ModelTracker {
             seen[zone] = true;
         }
 
+        let subtitle = (hud.subtitle).filter(|_| overlays.narration != Narration::Off);
+        let raised = if model.toasts.is_empty() {
+            subtitle.is_some()
+        } else {
+            model.raised || subtitle.is_some()
+        };
+
         // Toasts: one that was up last tick has the same text and is older; anything else is new.
         self.scratch.clear();
         let mut old = 0;
@@ -418,6 +435,8 @@ impl ModelTracker {
             }};
         }
         assign!(phase, hud.phase);
+        assign!(subtitle, subtitle);
+        assign!(raised, raised);
         assign!(title_prompt, hud.title_prompt);
         assign!(zone, zone);
         assign!(zone_name, hud.zone_name);

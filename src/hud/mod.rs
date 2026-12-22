@@ -14,6 +14,7 @@ pub mod field;
 pub mod icon;
 pub mod install;
 pub mod model;
+pub mod narration;
 pub mod overlay;
 pub mod pins;
 pub mod settings;
@@ -300,6 +301,7 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
     }
 
     let strip_foot = 30.0 + safe_bottom;
+    let words_foot = strip_foot + strip::HEIGHT + 26.0;
     if in_play && model.strip {
         // A soft shade at the foot of the frame, so the strip reads over any floor.
         layer = layer.child(
@@ -335,11 +337,20 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
                     Some(0.0),
                     None,
                     Some(0.0),
-                    Some(strip_foot + strip::HEIGHT + 26.0),
+                    Some(words_foot + if model.raised { narration::HEIGHT } else { 0.0 }),
                 )
                 .center()
                 .child(field::toasts(&model.toasts)),
         );
+        // What the narrator says, clear of the strip and of the toasts.
+        let mut words = el()
+            .key("subtitle-anchor")
+            .pin(Some(0.0), None, Some(0.0), Some(words_foot))
+            .center();
+        if let Some(line) = model.subtitle {
+            words = words.child(narration::subtitle(line, width));
+        }
+        layer = layer.child(words);
     }
     // On a touchscreen the thumbs own the lower corners: the carried chip moves up under the
     // objective.

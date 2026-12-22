@@ -57,6 +57,12 @@ impl Shell {
                 }
                 shown
             }
+            Key::Text(ref text) if text.eq_ignore_ascii_case("n") && !self.overlays.paused => {
+                if !repeat && self.in_control() {
+                    self.step_narration();
+                }
+                shown
+            }
             Key::Text(ref text) if text.eq_ignore_ascii_case("h") && !self.overlays.paused => {
                 if !repeat {
                     self.overlays.hints = !self.overlays.hints;

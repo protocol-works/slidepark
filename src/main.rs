@@ -27,7 +27,7 @@ slidepark [FLAGS]
 
 With no mode flag, opens a window: the Relic scene with a HUD written in Rune over it.
 Enter or a click starts the game.
-  WASD move   Shift sprint   Space jump   F flashlight   M sound   H puzzle hints
+  WASD move   Shift sprint   Space jump   F flashlight   M sound   H puzzle hints   N narrator
   V then and now, once the goggles are found
   Esc pause (releases the mouse)
   E / left mouse   pick up, fit, operate, ride (hold it to turn a valve)

@@ -250,7 +250,9 @@ impl Loading {
                 None => {
                     // Every scene is built: drop all remaining non-audio bytes before decoding
                     // sound so peak browser memory stays low.
-                    self.files.evict(|path| !path.starts_with("audio/"));
+                    let heard = ["audio/", "voice/"];
+                    self.files
+                        .evict(|path| !heard.iter().any(|dir| path.starts_with(dir)));
                     self.status = "Tuning the sound".to_owned();
                     Stage::Sound {
                         world: Box::new(builder.finish()),

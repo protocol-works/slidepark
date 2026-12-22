@@ -14,7 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where slides lead to three rooms and back and at last to a last door, where the game starts over with
   the ball in the sky. `--late 0..3` starts there. The goggles say themselves what they show, and in the
   depot that is 1936, then 1988, then today.
-
+- A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its
+  words stand at the foot of the picture. N steps through voice and subtitles, subtitles only and off, and so
+  does the pause panel. The voice is synthetic, made
+  from that of a real person who agreed to it.
 - Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
   (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
   desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo with

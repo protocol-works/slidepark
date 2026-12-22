@@ -27,7 +27,7 @@ use crate::hud::model::{
 use crate::hud::settings::{
     AaMode, MAX_FOV_DEG, MAX_SENSITIVITY, MIN_FOV_DEG, MIN_SENSITIVITY, PauseTab, UserSettings,
 };
-use crate::hud_state::{HudState, Phase, STOP_COUNT};
+use crate::hud_state::{HudState, Narration, Phase, STOP_COUNT};
 use crate::input::Input;
 use crate::links::LINKS;
 use crate::look;
@@ -303,6 +303,7 @@ impl Shell {
             self.sound = match Audio::open(bank, muted) {
                 Ok(mut audio) => {
                     audio.set_volume(self.settings.volume);
+                    audio.set_voice(self.settings.narration == Narration::Voice);
                     Sound::On(Box::new(audio))
                 }
                 Err(e) => {
@@ -541,6 +542,21 @@ impl Shell {
         }
     }
 
+    /// What the player wants of the narrator.
+    pub fn set_narration(&mut self, narration: Narration) {
+        self.settings.narration = narration;
+        if let Sound::On(audio) = &mut self.sound {
+            audio.set_voice(narration == Narration::Voice);
+        }
+    }
+
+    /// Steps on to the narrator's next setting, and says which that is.
+    pub fn step_narration(&mut self) {
+        let next = self.settings.narration.next();
+        self.set_narration(next);
+        self.game_mut().announce(next.told());
+    }
+
     /// Resets all graphics, control, and audio settings to their defaults.
     pub fn reset_settings(&mut self) {
         self.settings = UserSettings::default();
@@ -548,6 +564,7 @@ impl Shell {
         if let Sound::On(audio) = &mut self.sound {
             audio.set_volume(1.0);
         }
+        self.set_narration(self.settings.narration);
     }
 
     /// Closes the pause panel.
@@ -734,7 +751,10 @@ impl Shell {
         let mut changed = self.tracker.update(
             &mut self.model,
             hud,
-            self.overlays,
+            Overlays {
+                narration: self.settings.narration,
+                ..self.overlays
+            },
             markers.map(|m| m.map(|(_, label)| label)),
             exit.map(|(_, to)| to),
             now,
@@ -789,6 +809,7 @@ impl Shell {
                 invert_y: self.settings.invert_y,
                 muted: self.is_muted(),
                 volume: self.settings.volume,
+                narration: self.settings.narration,
                 stats: self.overlays.stats,
             };
             if settings_view != self.model.settings {
