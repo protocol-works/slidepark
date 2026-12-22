@@ -38,11 +38,12 @@ const AHEAD: (f32, f32) = (2.2, 3.4);
 /// How far round it turns to see who is coming, in radians, and how fast.
 const LOOKS: (f32, f32) = (1.25, 2.6);
 /// The booth's lamp stays on it: from over the picture as far as the balcony lets it, and from under
-/// that on. Where the one hands over to the other, how bright they are, and how wide.
+/// that on. Where the one hands over to the other, how much of the one falls on the floor and how bright
+/// the other is, and how wide.
 const BOOTH: Vec3 = Vec3::new(1.2, 6.5, 8.6);
 const UNDER: Vec3 = Vec3::new(0.35, 3.85, 6.9);
 const HANDS_OVER: f32 = 4.6;
-const BRIGHT: (f32, f32) = (260.0, 13.0);
+const BRIGHT: (f32, f32) = (1.1, 13.0);
 const WIDE: (f32, f32) = (0.05, 0.17);
 /// Metres per second squared, and what is left of a fall.
 const GRAVITY: f32 = 9.81;
@@ -215,11 +216,19 @@ pub fn follow(scene: &mut Scene, lamp: usize, at: Option<Vec3>) {
     let (from, bright, wide) = if under {
         (UNDER, BRIGHT.1, WIDE.1)
     } else {
-        (BOOTH, BRIGHT.0, WIDE.0)
+        // As bright on the stage, far off and at a slant, as it is in the aisle.
+        let far = BOOTH.distance(at);
+        (
+            BOOTH,
+            BRIGHT.0 * far.powi(3) / (BOOTH.y - at.y).max(1.0),
+            WIDE.0,
+        )
     };
     let fades = ((at.z - HANDS_OVER).abs() / 0.5).min(1.0);
     *lamp = SpotLight::look_at(from, at, 0xfff0d8, bright * fades, 26.0, wide)
-        .with_angles(wide * 0.8, wide);
+        .with_angles(wide * 0.8, wide)
+        // The rail of the balcony would be in its way.
+        .with_cast_shadow(false);
 }
 
 #[cfg(test)]

@@ -438,11 +438,13 @@ fn furnish(
         film: Some(film_set),
         puzzle: PuzzleDef {
             steps: vec![
-                StepDef::new("The way out is behind the fire shutter.")
-                    .plainly("Nothing here has a colour. Something in today's house has.")
+                StepDef::new("Everything here is grey. Today isn't.")
+                    .plainly("Nothing here has a colour. Something in today's house has. Bring it.")
+                    .within(state::SLOW)
                     .with_toast("They weigh something now"),
                 StepDef::new("There is a door behind the shutter, but only a painted one.")
-                    .plainly("Today gives a thing its colour back. The painted door wants some.")
+                    .plainly("Give colour to the painted door. Today gives the ball its own back.")
+                    .within(state::SLOW)
                     .after(
                         1 << state::STEP_SHUTTER,
                         "The shutter falls as soon as you go",
@@ -452,7 +454,7 @@ fn furnish(
                     .plainly("There is a hoist at the back of the house, in 1936. Put the reel on it.")
                     .with_toast("The Pier. That is your ball up there"),
                 StepDef::new("There is a door, but only in the film.")
-                    .plainly("The door on the programme looks just like the one on the screen. Swap them, and hang it on the wall."),
+                    .plainly("The door on the programme looks just like the one on the screen. Hold it up to that, and hang what you get on the wall."),
                 StepDef::new("Another reel for the booth.")
                     .plainly("The hoist at the back takes it up. Throw it to them: they pass things along.")
                     .with_toast("The Hotel. The piano is on its way down"),

@@ -69,10 +69,16 @@ const REEL_GLOW: (f32, f32, f32) = (1.3, 1.9, 2.7);
 const BALL_GLOW: f32 = 0.72;
 const BALL_PATCH: (f32, f32) = (1.15, 0.13);
 /// Where it lies.
-pub const BALL_LIES: Vec3 = Vec3::new(-0.6, 0.2, -4.9);
-/// What is said to whoever takes long to find out where colour comes from, and what it is for.
-const COLOUR: &str = "Nothing here has a colour. Something in today's house has.";
-const WEIGHT: &str = "The bags weigh nothing. Colour gives them their weight.";
+pub const BALL_LIES: Vec3 = Vec3::new(-1.75, 1.3, -6.75);
+/// Seconds after which whoever is slow on the first visit is told more plainly.
+pub const SLOW: u16 = 45;
+/// What is said to whoever has yet to find out where colour comes from, and what it is for: before
+/// they have looked at 1936, back from there with empty hands, with something in them, and there again.
+const BEFORE: &str = "Nobody is here today. In 1936 they were.";
+const EMPTY: &str = "Things still have their colour here. Take one along.";
+const ALONG: &str = "What you hold comes along to 1936.";
+const SHUTTER: &str = "The way out is behind the fire shutter.";
+const WEIGHT: &str = "The bags on the shutter's rope weigh nothing. Give colour to them.";
 /// What there is to be said about the way out, each time.
 const OPEN: [&str; 3] = [
     "The door is open. Mind the paint.",
@@ -82,6 +88,41 @@ const OPEN: [&str; 3] = [
 /// Seconds without progress until a guest points, and the time between two tips of a hat.
 const PATIENCE: f32 = 60.0;
 const POLITE: f32 = 7.0;
+
+/// What the player knows of where colour comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lesson {
+    /// Nothing: they have not even looked at 1936.
+    New,
+    /// That there is none in 1936.
+    Grey,
+    /// That it comes along with what they hold; seconds since then.
+    Learnt(f32),
+}
+
+impl Lesson {
+    fn step(&mut self, dt: f32, facts: &Facts<'_>) {
+        *self = match *self {
+            Self::Learnt(t) => Self::Learnt(t + dt),
+            _ if facts.holds(BALL) => Self::Learnt(0.0),
+            Self::New if facts.year == Year::Film => Self::Grey,
+            same => same,
+        };
+    }
+
+    /// What there is to be said until the shutter is up: in 1936 or not, with a colour in the hand
+    /// or not. Nothing more than the first step of the puzzle says itself while that is news.
+    fn says(self, film: bool, holds: bool) -> Option<&'static str> {
+        match self {
+            _ if !film && holds => Some(ALONG),
+            Self::New if !film => Some(BEFORE),
+            _ if !film => Some(EMPTY),
+            Self::Learnt(t) if t > f32::from(SLOW) => Some(WEIGHT),
+            Self::Learnt(_) => Some(SHUTTER),
+            _ => None,
+        }
+    }
+}
 
 /// The state of the room.
 #[derive(Clone, Debug)]
@@ -119,8 +160,8 @@ pub struct House {
     swapped: bool,
     /// Seconds since the last of them was put on.
     fed: f32,
-    /// Whether the player knows by now where colour comes from.
-    taught: bool,
+    /// How much the player knows by now of where colour comes from.
+    lesson: Lesson,
     /// Whether the way out has been found on this visit.
     found: bool,
     /// Everybody who is ever going to come.
@@ -158,7 +199,7 @@ impl Default for House {
             loaded: 0,
             swapped: false,
             fed: reel::PREMIERE,
-            taught: false,
+            lesson: Lesson::New,
             found: false,
             guests: cast::everybody(),
             manners: 2.0,
@@ -208,8 +249,17 @@ impl House {
         }
     }
 
-    /// Where the booth's lamp has found the reel that runs away.
+    /// Whether the player has yet to find out that colour comes from today.
+    fn is_teaching(&self) -> bool {
+        self.reels == 0 && !matches!(self.lesson, Lesson::Learnt(_))
+    }
+
+    /// Where the booth's lamp has found something: the reel that runs away, or, in both years, the
+    /// place where the ball lies in one of them.
     pub fn followed(&self) -> Option<Vec3> {
+        if self.is_teaching() {
+            return Some(BALL_LIES - Vec3::Y * 0.1);
+        }
         let runs = self.reels == 1 && matches!(self.feed, Feed::Rolls(_) | Feed::Loose);
         self.runaway.filter(|_| runs)
     }
@@ -277,7 +327,11 @@ impl House {
         };
         self.gala.arrive(reels > 2, is_done(STEP_LAST));
         self.fed = reel::PREMIERE;
-        self.taught = done != 0;
+        self.lesson = if done == 0 {
+            Lesson::New
+        } else {
+            Lesson::Learnt(0.0)
+        };
         self.found = self.is_found(done);
         self.door = f32::from(u8::from(self.found));
         self.rattle = 0.0;
@@ -384,10 +438,9 @@ impl House {
             _ if self.found => Some(OPEN[usize::from(self.reels.min(2))]),
             Feed::Rolls(_) => Some("It seems to know the way."),
             _ if film && self.is_new() => Some("Nobody has seen this since 1936."),
-            // Whoever is slow is told, one thing after the other.
-            _ if self.reels == 0 && facts.stuck > PATIENCE && !facts.is_done(STEP_SHUTTER) => {
-                Some(if self.taught { WEIGHT } else { COLOUR })
-            }
+            _ if self.reels == 0 && !facts.is_done(STEP_SHUTTER) => self
+                .lesson
+                .says(film, facts.coloured(BALL) && facts.holds(BALL)),
             _ => None,
         };
     }
@@ -412,7 +465,7 @@ impl Machine for House {
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
         self.fed += dt;
-        self.taught |= facts.holds(BALL);
+        self.lesson.step(dt, facts);
         let there = facts.year == Year::Today && !facts.holds(REEL);
         self.runaway = (facts.items.get(REEL).filter(|_| there)).map(|reel| reel.pose.position);
         self.year = facts.year;
@@ -438,7 +491,7 @@ impl Machine for House {
             if let (reel::BALL_SCENE, ..) = self.showing().scene(self.loaded) {
                 acts.leaks.push(Leak::new(reel::BALL_OVER_PIER, BALL_GLOW));
             }
-            if self.reels == 0 && !self.taught {
+            if self.is_teaching() {
                 // It comes and goes like something breathing.
                 let far = BALL_PATCH.0 + BALL_PATCH.1 * (self.time * 1.7).sin();
                 acts.leaks.push(Leak::new(BALL_LIES - Vec3::Y * 0.15, far));
@@ -490,5 +543,38 @@ impl Machine for House {
         acts.way = Some(self.door > 0.7);
         acts.barrier(WAY_OUT, self.door > 0.7);
         acts.flag(FLAG_OPEN, self.door > 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_comes_with_empty_hands_is_led_to_the_colour_and_back() {
+        let mut lesson = Lesson::New;
+        assert_eq!(lesson.says(false, false), Some(BEFORE));
+        // In 1936 the puzzle's own first line speaks.
+        assert_eq!(lesson.says(true, false), None);
+        lesson = Lesson::Grey;
+        assert_eq!(lesson.says(true, false), None);
+        assert_eq!(lesson.says(false, false), Some(EMPTY));
+        lesson = Lesson::Learnt(0.0);
+        assert_eq!(lesson.says(false, true), Some(ALONG));
+        assert_eq!(lesson.says(true, true), Some(SHUTTER));
+        // Whoever has put it down again is sent back for it.
+        assert_eq!(lesson.says(false, false), Some(EMPTY));
+        lesson = Lesson::Learnt(60.0);
+        assert_eq!(lesson.says(true, true), Some(WEIGHT));
+    }
+
+    #[test]
+    fn the_booth_shows_where_the_ball_lies_until_it_has_been_held() {
+        let mut house = House::default();
+        assert!(house.followed().is_some());
+        house.lesson = Lesson::Learnt(0.0);
+        assert_eq!(house.followed(), None);
+        house.arrive(2, 0);
+        assert_eq!(house.followed(), None);
     }
 }

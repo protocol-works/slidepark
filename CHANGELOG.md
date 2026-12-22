@@ -197,7 +197,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through the floors, and only then does the door stand in the desert. The last reel runs from the
   dark into its colour, and the lamps come up again for the bow.
 - Whoever comes to 1936 with empty hands is shown where colour comes from: a guest gets up, takes off
-  goggles they have not got, and points to a patch of the carpet that has its colour already.
+  goggles they have not got, and points to a patch of the stage that has its colour already. In
+  today's house the ball lies there, under the lamp of the booth. The first line on the screen says
+  that today is not grey, and what to do about that is put plainly after 45 seconds, not 150.
 - The guests wear herringbone with folds in it, with shade under their hats, arms and lapels and
   between the rows.
 - The first reel for the picture house does not wait: it rolls off the stage and up the aisle to the

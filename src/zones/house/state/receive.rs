@@ -46,7 +46,7 @@ impl House {
     pub(super) fn receive(&mut self, dt: f32, facts: &Facts<'_>) {
         let matter = self.matter(facts);
         let (reels, time, pass, shown) = (self.reels, self.time, self.pass, self.leaflet);
-        let taught = self.taught;
+        let teaching = self.is_teaching();
         self.manners -= dt;
         let ball = facts.items.get(BALL).map(|ball| ball.pose.position);
         // Whoever is nearest to somebody with a grey ball, and in front of them if they can be.
@@ -90,7 +90,7 @@ impl House {
             let reaches = (self.feed.handed()).and_then(|relay| relay.reaches(index, guest));
             let asked = premiere::asks(guest, brings, reaches);
             // Whoever has just come has empty hands, and nobody here can say it.
-            let teaches = index == TEACHER && reels == 0 && !taught;
+            let teaches = index == TEACHER && teaching;
             if index == TEACHER {
                 guest.rise(teaches);
             }

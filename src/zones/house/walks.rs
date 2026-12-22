@@ -34,23 +34,30 @@ pub(super) fn solve() -> Vec<Step> {
         Step::Shot("come-and-see"),
         Step::Wait(4.4),
         Step::Shot("points-there"),
+        // So that is what there is without the goggles.
+        Step::Goggles,
+        Step::Wait(0.8),
+        Step::Shot("ball-today"),
+        Step::LookAt(hold_ball),
+        Step::WalkToItem(state::BALL),
+        Step::LookAtItem(state::BALL),
+        Step::Shot("ball-lies"),
+        Step::Interact,
+        Step::Wait(0.6),
+        Step::LookAt(Vec3::new(-1.35, 1.1, -3.6)),
+        Step::Goggles,
+        Step::Wait(1.0),
+        Step::Shot("ball-in-film"),
     ]);
     steps.extend([
         Step::WalkTo(down[0]),
         Step::WalkTo(down[1]),
         Step::LookAt(rig::DOOR + Vec3::Y * 0.7),
         Step::Shot("shutter-down"),
-        Step::Goggles,
         Step::WalkTo(down[2]),
     ]);
     steps.extend([
         Step::WalkTo(Vec3::new(-1.7, 0.0, -4.75)),
-        Step::LookAt(hold_ball),
-        Step::Interact,
-        Step::Wait(0.5),
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::Shot("ball-in-film"),
         Step::LookAt(rig::DOOR + Vec3::Y * 0.5),
         Step::Shot("painted-door"),
         // The popcorn first: it is nearer, and it is popcorn.

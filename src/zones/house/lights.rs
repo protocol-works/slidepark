@@ -54,9 +54,9 @@ const SUNSET: [f32; 3] = [1.0, 0.72, 0.47];
 const DOWN: (f32, f32) = (0.27, 0.08);
 
 /// What spills out of the booth besides the picture, over the balcony and down on the front rows.
-/// Where from, whereto, how much, and how wide.
+/// It hangs in front of the balcony, which would throw no shadow. Where from, whereto, how much, and how wide.
 const SPILL: (Vec3, Vec3, f32, (f32, f32)) = (
-    Vec3::new(0.7, 6.3, 8.6),
+    Vec3::new(0.6, 5.7, 6.1),
     Vec3::new(0.0, 0.9, -2.2),
     45.0,
     (0.36, 0.64),
