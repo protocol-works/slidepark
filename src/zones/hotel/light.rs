@@ -36,14 +36,14 @@ const SUN: Beam = Beam {
     power: 3800.0,
     half: 0.34,
 };
-/// One hard lamp from high up on the right: it lights the floors near the front and the faces of
+/// One hard lamp over the glass of the roof, high up on the right: it lights the floors near the front and the faces of
 /// things, and leaves the backs of the rooms to themselves.
 const LAMP: Beam = Beam {
-    from: Vec3::new(6.7, 13.5, 0.6),
-    to: Vec3::new(-2.6, 3.4, -5.6),
+    from: Vec3::new(4.2, 19.5, 5.0),
+    to: Vec3::new(-1.6, 5.0, -5.4),
     colour: 0xffffff,
-    power: 1500.0,
-    half: 0.72,
+    power: 2500.0,
+    half: 0.42,
 };
 /// How bright the lamp of a room is: no two are alike.
 const fn lamp(cell: Cell) -> f32 {
@@ -73,8 +73,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         light.intensity = 0.0;
         light
     };
-    let mut rim = dark(FOLLOW, super::plan::PERCH, 0.16);
-    rim.cast_shadow = true;
+    let rim = dark(FOLLOW, super::plan::PERCH, 0.16);
     zone.scene.add_spot_light(rim);
     let lobby = dark(Vec3::new(6.0, 4.2, 6.2), Vec3::new(-3.6, 0.4, 0.8), 0.95);
     zone.scene.add_spot_light(lobby);
@@ -84,9 +83,13 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         zone.scene.add_point_light(lamp);
     }
 
-    // And one each for the tea and the bath.
-    for at in [fittings::tea_light(), fittings::bath_light()] {
-        let mut lamp = PointLight::new(at, 0xffe2b4, 1.0, 4.2);
+    // And one each for the tea and the bath, and two for the gallery.
+    let gallery = [-2.6_f32, 3.4].map(|x| Vec3::new(x, 7.3, 5.7));
+    for at in [fittings::tea_light(), fittings::bath_light()]
+        .into_iter()
+        .chain(gallery)
+    {
+        let mut lamp = PointLight::new(at, 0xffe2b4, 1.0, 4.8);
         lamp.intensity = 0.0;
         zone.scene.add_point_light(lamp);
     }
@@ -119,7 +122,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
-    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.0035);
+    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0035);
 }
 
 /// What polished things reflect where there is nothing better: a dark hall, a bright roof light and
@@ -177,7 +180,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let lamps = [
         (KEY, beam.power),
         (RIM, hotel.beam),
-        (LOBBY, if film { 34.0 } else { 0.0 }),
+        (LOBBY, if film { 85.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {
         if let Some(light) = scene.spot_lights_mut().get_mut(index) {
@@ -198,7 +201,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     }
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
-        let power = Cell::ALL.get(index).map_or(5.0, |cell| lamp(*cell));
+        let power = Cell::ALL.get(index).map_or(6.5, |cell| lamp(*cell));
         light.intensity = if film {
             power * (1.0 - 0.25 * swing)
         } else {

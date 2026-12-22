@@ -49,7 +49,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
                 // nearer than across the well.
                 let cell = match part {
                     0 => 0.026,
-                    5 | 6 if far == 1.0 => 0.013,
+                    5 | 6 if far == 1.0 => 0.016,
                     5 | 6 => 0.022,
                     _ => 0.011,
                 };
@@ -72,8 +72,11 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, guests: &[Guest; MANY]) -> Figure
         .with_double_sided(true)
         .with_rim(0.0);
     let figures = made.into_iter().map(|parts| {
+        // The coat has nearly all of the shadow.
+        let mut coat = true;
         parts.map(|mesh| {
-            scene.add(Mesh::new(Geometry::custom(mesh), cloth).with_name("hotel-guest"))
+            let mesh = Mesh::new(Geometry::custom(mesh), cloth).with_name("hotel-guest");
+            scene.add(mesh.with_cast_shadow(std::mem::take(&mut coat)))
         })
     });
     Figures(figures.collect())

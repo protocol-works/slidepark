@@ -127,7 +127,7 @@ pub fn build(set: &mut Set) {
 fn dish(set: &mut Set) {
     let mut place = set.at(Mat4::from_translation(DISH), Kind::Prop, When::Both);
     let half = v(LIES + 0.17, 0.0, 0.14);
-    place.of(Skin::Pewter, |p| {
+    place.of(Skin::Enamel, |p| {
         p.block(
             v(half.x * 2.0, 0.012, half.z * 2.0),
             0.005,
@@ -331,9 +331,13 @@ fn tea(set: &mut Set) {
             );
         }
     });
-    // One may lean on the wall beside it, but not on the cake.
+    // One may lean on the wall beside it, but not on the cake, and not come down on it from the
+    // palm either.
     let at = TEA + v(-0.45, 0.0, 0.0);
-    set.solid.push(Collider::cuboid(at, v(0.95, 2.6, 0.95)));
+    set.solid.push(Collider::cuboid(
+        at.with_y(3.3),
+        v(0.95, 6.6, 0.95),
+    ));
 }
 
 /// A cloud of plywood on ropes over the roof.

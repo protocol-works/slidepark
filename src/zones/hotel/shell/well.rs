@@ -228,7 +228,7 @@ pub(super) fn flats(set: &mut Set) {
 /// Where the shadow of the piano falls while nobody is up there: somebody has painted its outline
 /// on the floor, as they do on a set, so that it is always put back in the same place.
 pub(super) fn mark(set: &mut Set) {
-    let at = Vec3::new(-1.95, 0.004, -2.75);
+    let at = Vec3::new(-2.9, 0.004, -1.85);
     let world = Mat4::from_rotation_translation(Quat::from_rotation_y(0.4), at);
     let mut place = set.at(world, Kind::Prop, When::Both);
     let shape = super::super::piano::outline(0.75);

@@ -32,7 +32,6 @@ pub enum Skin {
     Ticking,
     Linen,
     Brass,
-    Pewter,
     Iron,
     Black,
     Leather,
@@ -97,7 +96,8 @@ impl Skins {
         same(Skin::Marble, marble, 0.72);
         let checker = ctx.material(scene, "checker", 2.4)?;
         same(Skin::Checker, checker, 0.55);
-        let parquet = ctx.material(scene, "parquet", 1.5)?;
+        // Waxed, but by now by many feet: a lamp behind it is not to set every scratch alight.
+        let parquet = ctx.material(scene, "parquet", 1.5)?.with_roughness(0.62);
         same(Skin::Parquet, parquet, 0.75);
         let bark = ctx.material(scene, "bark", 1.1)?;
         same(Skin::Bark, bark, 1.0);
@@ -119,7 +119,6 @@ impl Skins {
             0.6,
         );
         same(Skin::Brass, stuff.metal(0xc79a4b, 0.26), 0.55);
-        same(Skin::Pewter, stuff.metal(0xd9d6cc, 0.38), 0.7);
         same(Skin::Iron, stuff.metal(0x3b3c40, 0.45), 0.8);
         let black = plain(0x0c0b0c, 0.16, 0.0).with_clearcoat(0.9, 0.06);
         same(Skin::Black, black, 1.0);
@@ -205,6 +204,15 @@ impl Skins {
         ] {
             if let Some((_, film)) = all.get_mut(&skin) {
                 film.color = film.color.map(|c| c * 1.8);
+            }
+        }
+        if let Some((_, film)) = all.get_mut(&Skin::Parquet) {
+            film.normal_map = None;
+        }
+        // And what is white already would burn a hole in it.
+        for skin in [Skin::Marble, Skin::Enamel, Skin::Linen] {
+            if let Some((_, film)) = all.get_mut(&skin) {
+                film.color = film.color.map(|c| c * 0.8);
             }
         }
         Ok(Self(all))

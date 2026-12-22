@@ -151,6 +151,13 @@ fn furnish(
             years[1].extend(parts::find(scene, &kit::name(kind, When::Film, skin)));
         }
     }
+    // The enamel plates take the lamps of 1936 as everything else does.
+    for name in ["lever-plates", "hotel-signs"] {
+        for node in parts::find(scene, name) {
+            years[0].push(node);
+            years[1].extend(parts::twin(scene, node, signs.with_color_hex(0x8a867d)));
+        }
+    }
     let mut items = fittings::items(scene, stuff);
     if let Some(pail) = items[state::BUCKET].parts.first()
         && let Some(mesh) = scene.mesh_mut(*pail)

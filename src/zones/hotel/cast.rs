@@ -158,14 +158,14 @@ pub const DRESS: [Dress; MANY] = {
         Dress { hat, coat, felt }
     }
     [
-        dress(Hat::Trilby, 0xd8d2c4, 0x4a2a24),
+        dress(Hat::Trilby, 0x8f8a7e, 0x4a2a24),
         dress(Hat::Bowler, 0x6e1f26, 0x541a20),
         dress(Hat::Bowler, 0x2c3340, 0x17171b),
         dress(Hat::Trilby, 0x6a5636, 0x4a3b26),
         dress(Hat::Top, 0x19191d, 0x121215),
         dress(Hat::Cloche, 0x7d5a76, 0x9b3d56),
-        dress(Hat::Cloche, 0xc9d3dc, 0x7e93a8),
-        dress(Hat::Top, 0xe2dccd, 0x1b1a1d),
+        dress(Hat::Cloche, 0x8d9aa8, 0x7e93a8),
+        dress(Hat::Top, 0xa8a294, 0x1b1a1d),
         dress(Hat::Bowler, 0x4c5a3a, 0x2a2f22),
         dress(Hat::Cloche, 0xe8e2d2, 0xd9b64c),
         dress(Hat::Cloche, 0x3a5a4c, 0x7a3346),

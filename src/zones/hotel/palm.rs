@@ -238,22 +238,22 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
         foot,
         along,
     );
-    for k in 0..9_u32 {
+    for k in 0..6_u32 {
         let h = |s: u32| hash(k, 1700 + s);
-        let a = 1.9 + 2.9 * k as f32 / 8.0;
+        let a = 1.2 + 2.6 * k as f32 / 5.0;
         let way = Vec3::new(a.cos(), 0.0, a.sin());
-        let tip = foot + way * (0.34 + 0.2 * h(1)) + Vec3::Y * (0.02 - 0.12 * h(2));
+        let tip = foot + way * (0.27 + 0.09 * h(1)) + Vec3::Y * (0.1 + 0.05 * h(2));
         husk.bent(
             &[
                 foot + way * 0.12 + Vec3::Y * 0.1,
-                foot + way * 0.3 + Vec3::Y * (0.2 + 0.08 * h(3)),
-                tip + Vec3::Y * 0.1,
+                foot + way * 0.24 + Vec3::Y * (0.27 + 0.06 * h(3)),
+                tip + Vec3::Y * 0.04,
             ],
-            0.012,
+            0.01,
             6,
         );
         // The youngest are still small.
-        let size = 0.045 + 0.04 * h(4);
+        let size = 0.036 + 0.026 * h(4);
         husk.egg(Vec3::new(size, size * 1.2, size), tip, Quat::IDENTITY);
     }
     // A few along the trunk, where it had second thoughts.
@@ -395,16 +395,17 @@ pub fn deck() -> Deck {
         let t = f32::from(k) / f32::from(count);
         // The way starts and ends level with a floor, wide open to it.
         for (aside, over) in [
-            (-last, 1.0_f32),
+            (-last, 1.4_f32),
             (-last, 0.0),
             (last, 0.0),
-            (last, 1.0),
-            (last + 0.06, 1.0),
+            (last, 1.4),
+            (last + 0.06, 1.4),
             (last + 0.06, -0.55),
             (-last - 0.06, -0.55),
-            (-last - 0.06, 1.0),
+            (-last - 0.06, 1.4),
         ] {
-            let low = t < 0.12;
+            // Where the banister begins, and too high to get up on from the pot.
+            let low = t < 0.2;
             let over = if over > 0.5 && low { 0.02 } else { over };
             let mut at = beside(aside, over, t);
             if low && over < 0.0 {

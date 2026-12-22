@@ -45,10 +45,11 @@ impl Hotel {
         let (to, power, rate) = match (self.piano, falls) {
             (_, Some((at, power))) if idle => (at, power, 9.0),
             _ if lost => (matter, 520.0, 1.3),
-            (Piano::Hangs, _) => (rests, 420.0, 2.4),
-            (Piano::Roped { .. }, _) => (rests, 620.0, 2.4),
-            (Piano::Beat(t), _) => (rests, 420.0 + 500.0 * t, 60.0),
-            _ => (rests, 800.0, 60.0),
+            // Close to the lamp it takes little.
+            (Piano::Hangs, _) => (rests, 850.0 - 670.0 * self.comes, 2.4),
+            (Piano::Roped { .. }, _) => (rests, 230.0, 2.4),
+            (Piano::Beat(t), _) => (rests, 180.0 + 250.0 * t, 60.0),
+            _ => (rests, 750.0, 9.0),
         };
         let k = 1.0 - (-rate * dt).exp();
         self.lit = self.lit.lerp(to, k);
@@ -140,6 +141,7 @@ impl Hotel {
                         acts.cue("hotel-nut-falls", at, 0.7);
                     }
                 }
+                Some(Small::Falls { .. }) if !film && !prop => self.send_home(index, acts),
                 Some(Small::Falls {
                     from,
                     speed,

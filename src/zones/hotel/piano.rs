@@ -138,9 +138,9 @@ pub struct Grand {
 /// Builds it; `signs` has the maker's name and the music. Returns the item and what moves on it.
 pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item, Grand) {
     // The red of old lacquer: next to black, until a lamp finds it.
-    let lacquer = plain(0x5c0a08, 0.16, 0.0).with_clearcoat(1.0, 0.03);
+    let lacquer = plain(0x420605, 0.14, 0.0).with_clearcoat(1.0, 0.03);
     let brass = stuff.metal(0xd2a550, 0.2);
-    let ivory = plain(0xeee9dc, 0.22, 0.0);
+    let ivory = plain(0xb5afa0, 0.22, 0.0);
     let home = Pose3::new(PERCH, Quat::IDENTITY);
     let flat = Quat::IDENTITY;
 
@@ -195,7 +195,13 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, signs: StandardMaterial) -> (Item
             lean * Vec3::Y * 0.25,
             [0.75, 0.5625, 1.0, 0.75],
         );
-    let prints = prints.spawn(scene, signs, "piano-prints", home);
+    // Paper under a follow spot would be a hole in the picture.
+    let prints = prints.spawn(
+        scene,
+        signs.with_color_hex(0x9c988f),
+        "piano-prints",
+        home,
+    );
     things::unshadowed(scene, prints);
 
     let x = -0.635 + ((LONE + 0.635) / pitch).floor() * pitch + pitch * 0.5;

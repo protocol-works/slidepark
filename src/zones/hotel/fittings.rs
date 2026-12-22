@@ -18,6 +18,7 @@ use super::rooms::NUTS;
 use super::scenes::{HATS, ROUND};
 use super::slab::Slab;
 use super::state::Hotel;
+use crate::interact::film::Year;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3, Toy};
 use crate::interact::things::{self, Stuff};
@@ -316,7 +317,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         let high = 1.0 - 0.75 * out * out;
         let at = v(a.cos() * out * 0.42, high * 0.62, a.sin() * out * 0.34);
         let size = 0.012 + 0.016 * (f32::from(k) * 0.37).fract();
-        splash.egg(v(size, size * 1.7, size), at, FLAT);
+        splash.knob(v(size, size * 1.7, size), at, FLAT);
     }
     let clear = plain(0xdfeaf0, 0.08, 0.0);
     let splash = splash.spawn(scene, clear, "bath-splash", Pose3::new(BATH, FLAT));
@@ -516,6 +517,16 @@ impl Gear {
             Quat::from_rotation_x(PI),
             Vec3::new(0.3 + 0.9 * wide, high, 0.3 + 0.9 * wide).max(Vec3::splat(0.001)),
         );
+        let film = hotel.year == Year::Film;
+        scene.set_visible(self.splash, film && wide < 1.0);
+        scene.set_visible(self.drops, film && there);
+        let mut put = |node: NodeId, at: Vec3, turn: Quat, scale: Vec3| {
+            if let Some(mut node) = scene.node_mut_by_id(node) {
+                node.set_position(at);
+                node.set_rotation(turn);
+                node.set_scale(scale);
+            }
+        };
         for (frame, shade, cell) in &self.lamps {
             let swing = hotel.swings[*cell as usize].angle;
             let turn =
