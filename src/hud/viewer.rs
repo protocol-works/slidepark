@@ -52,8 +52,8 @@ pub fn lettering(chapter: Chapter) -> El {
         .child(line(day(chapter), 15.0))
 }
 
-/// What the lens of 1936 writes over its picture: the head of a reel.
-pub fn leader() -> El {
+/// What the lens of 1936 writes over its picture, the head of a reel, and the key back to today.
+pub fn leader(device: Device) -> El {
     let line = |words: &'static str, size: f32, weight: f32| {
         text(words)
             .font(sign(size, weight))
@@ -61,14 +61,24 @@ pub fn leader() -> El {
             .color(cream(0.92))
             .halo()
     };
-    col()
+    let head = col()
         .key("viewer-film")
         .items_end()
         .gap(4.0)
         .transition(Transition::opacity())
         .transition_motion(GLIDE, GLIDE_EXIT)
         .child(line("1936", 27.0, 560.0))
-        .child(line("THE LAST SUMMER", 11.0, 650.0))
+        .child(line("THE LAST SUMMER", 11.0, 650.0));
+    if device == Device::Touch {
+        return head;
+    }
+    head.child(
+        row()
+            .items_center()
+            .gap(9.0)
+            .child(cap(key(device), device))
+            .child(caption("TODAY")),
+    )
 }
 
 /// What switches them on.
@@ -99,7 +109,7 @@ pub fn call(device: Device) -> El {
 }
 
 /// The reminder of how to switch them on.
-pub fn reminder(device: Device) -> El {
+pub fn reminder(device: Device, chapter: Chapter) -> El {
     row()
         .key("viewer-now")
         .items_center()
@@ -107,7 +117,11 @@ pub fn reminder(device: Device) -> El {
         .transition(Transition::opacity())
         .transition_motion(GLIDE, GLIDE_EXIT)
         .child(cap(key(device), device))
-        .child(caption("THEN"))
+        .child(caption(if chapter == Chapter::Summer {
+            "1936"
+        } else {
+            "THEN"
+        }))
 }
 
 /// Whether anything is drawn for `viewer` in the top right corner, and what.
@@ -116,8 +130,8 @@ pub fn corner(viewer: Viewer, device: Device, chapter: Chapter) -> Option<El> {
         Viewer::None => None,
         // A touchscreen has a button for it.
         Viewer::Now if device == Device::Touch => None,
-        Viewer::Now => Some(reminder(device)),
+        Viewer::Now => Some(reminder(device, chapter)),
         Viewer::Then => Some(lettering(chapter)),
-        Viewer::Film => Some(leader()),
+        Viewer::Film => Some(leader(device)),
     }
 }

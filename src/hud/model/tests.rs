@@ -148,3 +148,18 @@ fn toasts_keep_their_identity_while_others_come_and_go() {
     assert_eq!(model.toasts[0].id, second);
     assert_ne!(model.toasts[1].id, second);
 }
+
+#[test]
+fn the_first_look_at_1936_is_not_labelled_with_the_old_place() {
+    let (mut tracker, mut model) = (ModelTracker::default(), HudModel::default());
+    for (zone, card) in [(GREENHOUSE, None), (HOUSE, Some((HOUSE, Chapter::Summer)))] {
+        let hud = HudState {
+            chapter: Chapter::Summer,
+            viewer: Viewer::Film,
+            ..playing(zone)
+        };
+        step(&mut tracker, &mut model, &hud, zone as f64 * 20.0);
+        step(&mut tracker, &mut model, &hud, zone as f64 * 20.0 + 1.0);
+        assert_eq!(model.card, card);
+    }
+}

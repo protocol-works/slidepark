@@ -1,6 +1,8 @@
 //! Camera poses ([`Eye`]) and smooth curve/easing helpers for on-rails entries, landings, and
 //! tram doors.
 
+use std::f32::consts::{PI, TAU};
+
 use relic::prelude::*;
 
 use crate::links::door::SLIDE_SECONDS;
@@ -67,6 +69,27 @@ impl Eye {
         Self {
             at,
             turn: self.turn.slerp(to.turn, k),
+            fov: self.fov + (to.fov - self.fov) * k,
+        }
+    }
+
+    /// Like [`Self::turned`] between two level points of view, and level all the way: the head goes
+    /// round and up by itself, so the horizon never tilts.
+    pub(super) fn turned_level(&self, to: &Self, k: f32, at: Vec3) -> Self {
+        let level = |eye: &Self| (eye.turn * Vec3::X).y.abs() < 0.02;
+        if !(level(self) && level(to)) {
+            return self.turned(to, k, at);
+        }
+        let angles = |eye: &Self| {
+            let dir = eye.forward();
+            ((-dir.x).atan2(-dir.z), dir.y.clamp(-1.0, 1.0).asin())
+        };
+        let ((yaw, pitch), (to_yaw, to_pitch)) = (angles(self), angles(to));
+        let around = (to_yaw - yaw + PI).rem_euclid(TAU) - PI;
+        Self {
+            at,
+            turn: Quat::from_rotation_y(yaw + around * k)
+                * Quat::from_rotation_x(pitch + (to_pitch - pitch) * k),
             fov: self.fov + (to.fov - self.fov) * k,
         }
     }
@@ -182,6 +205,20 @@ mod tests {
         let back = Eye::of(&eye.camera(1.6));
         assert!((back.forward() - eye.forward()).length() < 1e-4);
         assert!((back.at - eye.at).length() < 1e-6 && (back.fov - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_head_that_turns_level_never_tilts() {
+        let look = |dir: Vec3| Eye::looking(Vec3::ZERO, dir, Vec3::Y, 1.0);
+        let (down, aside) = (look(Vec3::new(0.0, -0.8, -1.0)), look(Vec3::X));
+        for step in 0..=10 {
+            let eye = down.turned_level(&aside, step as f32 / 10.0, Vec3::ZERO);
+            assert!((eye.turn * Vec3::X).y.abs() < 1e-5);
+        }
+        let end = down.turned_level(&aside, 1.0, Vec3::ZERO);
+        assert!((end.forward() - aside.forward()).length() < 1e-4);
+        let start = down.turned_level(&aside, 0.0, Vec3::ZERO);
+        assert!((start.forward() - down.forward()).length() < 1e-4);
     }
 
     #[test]

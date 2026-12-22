@@ -13,7 +13,7 @@ use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud::strip::{self, Signs};
 use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
 use crate::quality::{QualityPreset, TemporalAa};
-use crate::zones::ZONES;
+use crate::zones::{HOUSE, ZONES};
 
 /// Seconds a zone's title card stays up after arrival.
 const CARD_SECONDS: f64 = 5.5;
@@ -343,7 +343,10 @@ impl ModelTracker {
                 && *last != Some(chapter)
             {
                 *last = Some(chapter);
-                self.card_window = Some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
+                // The first look at 1936 speaks for itself, and only its own rooms have a card.
+                let silent = chapter == Chapter::Summer && index < HOUSE;
+                self.card_window =
+                    (!silent).then_some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
             }
         }
         let card = self

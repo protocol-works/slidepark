@@ -246,7 +246,7 @@ impl Game {
                 // of dipping under the water and the edge of the pool it lands in.
                 let lowest = from.at.y.min(to.at.y) - 0.15;
                 at.y = soft_floor(at.y, lowest, 0.2);
-                Some(from.turned(&to, ease(k), at))
+                Some(from.turned_level(&to, ease(k), at))
             }
         }
     }
