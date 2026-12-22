@@ -19,11 +19,17 @@ impl Game {
         } else {
             0.0
         };
-        let contrast = match stage {
-            Stage::Zone(zone) => self.world.zones.get(zone).and_then(Option::as_ref),
-            Stage::Link(_) => None,
-        }
-        .map_or(FILM_CONTRAST, |loaded| loaded.zone.film_contrast);
+        // Between a room and a ride it goes over like the rest of the picture, so that the same is
+        // seen on both sides of the exchange.
+        let of = |zone: usize| {
+            (self.world.zones.get(zone).and_then(Option::as_ref))
+                .map_or(FILM_CONTRAST, |loaded| loaded.zone.film_contrast)
+        };
+        let contrast = match (self.crossing(), stage) {
+            (Some((zone, _, k)), _) => of(zone) + (FILM_CONTRAST - of(zone)) * k,
+            (None, Stage::Zone(zone)) => of(zone),
+            (None, Stage::Link(_)) => FILM_CONTRAST,
+        };
         let film = (grey > 0.0).then(|| {
             let mut film = Film::new()
                 .with_grey(grey)
