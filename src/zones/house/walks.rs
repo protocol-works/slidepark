@@ -170,6 +170,14 @@ fn take_the_reel() -> Vec<Step> {
 /// followed to the hoist, which is there in 1936.
 fn run_after_the_reel() -> Vec<Step> {
     let mut steps = vec![
+        // Something rumbles in the slide, and comes out for whoever turns round.
+        Step::Wait(0.7),
+        Step::LookAt(visits::SLIDE),
+        Step::Film {
+            name: "reel-comes",
+            frames: 6,
+            every: 0.2,
+        },
         Step::Wait(1.0),
         Step::LookAtItem(state::REEL),
         Step::Shot("reel-out"),
@@ -451,26 +459,46 @@ fn opening_night() -> Vec<Step> {
         Step::LookAt(Vec3::new(0.0, 1.5, 0.0)),
         Step::Film {
             name: "bow",
-            frames: 12,
+            frames: 9,
             every: 0.4,
         },
-        Step::Wait(1.4),
+        Step::Wait(2.9),
+        // One of them has come forward, with something in her hand.
+        Step::LookAt(premiere::gloves() + Vec3::Y * 0.3),
+        Step::Film {
+            name: "throws",
+            frames: 14,
+            every: 0.3,
+        },
+        Step::Wait(1.6),
+        Step::Shot("hers"),
+        Step::Wait(4.0),
         // One of the flowers is for throwing back.
         Step::LookAtItem(state::FLOWER),
         Step::Wait(0.3),
         Step::Shot("flower"),
         Step::Interact,
         Step::Wait(0.4),
-        Step::LookAt(Vec3::new(-1.6, 2.4, -3.2)),
+        Step::LookAt(premiere::gloves()),
         Step::Shot("flower-in-hand"),
-        Step::Throw,
+        // Those in the first row know that they are not theirs.
+        Step::WalkTo(DOWN[1]),
+        Step::WalkTo(DOWN[2]),
+        Step::WalkTo(Vec3::new(-1.6, 0.0, -4.9)),
+        Step::LookAt(Vec3::new(-1.88, 1.25, -3.4)),
+        Step::Wait(1.2),
+        Step::Shot("not-theirs"),
+        Step::WalkTo(Vec3::new(0.7, 0.0, -5.2)),
+        Step::LookAt(premiere::gloves()),
+        Step::Wait(0.4),
+        Step::Shot("give"),
+        Step::Interact,
         Step::Film {
             name: "flower-back",
-            frames: 6,
+            frames: 9,
             every: 0.4,
         },
-        Step::LookAt(Vec3::new(-1.6, 1.3, -3.2)),
-        Step::Wait(3.6),
+        Step::Wait(1.6),
         Step::Shot("behind-you"),
         Step::LookAt(premiere::BALL_IN_FILM - Vec3::Y * 0.7),
         Step::Film {

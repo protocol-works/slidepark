@@ -50,6 +50,10 @@ const EDGE: f32 = -6.2;
 /// How fast it goes with somebody close behind it, and how fast it gets there.
 const SPEED: f32 = 2.7;
 const EAGER: f32 = 3.6;
+/// How fast it is as long as nobody has looked at it, and as it comes out of the slide.
+const SHY: f32 = 1.5;
+/// Seconds it stays on the lip of that for whoever stands there.
+const PEEPS: f32 = 0.8;
 /// How far ahead it runs, and how far off somebody is for whom it waits.
 const AHEAD: (f32, f32) = (2.2, 3.4);
 /// How far round it turns to see who is coming, in radians, and how fast.
@@ -156,7 +160,7 @@ impl Roll {
             time: 0.0,
             seen: 0.0,
             run: 0.0,
-            speed: 2.4,
+            speed: if way == Way::House { SHY } else { 2.4 },
             y: at.y,
             fall: 0.0,
             waits: 0.0,
@@ -179,6 +183,11 @@ impl Roll {
         if seen {
             self.seen += dt;
         }
+        // It looks out of the slide before it lets itself go.
+        if self.way == Way::House && self.time < PEEPS {
+            self.waits = self.time;
+            return false;
+        }
         let here = self.pose().position;
         let far = feet.map_or(f32::MAX, |feet| (feet - here).with_y(0.0).length());
         let left = self.way.whole() - self.run;
@@ -195,7 +204,8 @@ impl Roll {
         } else {
             left
         };
-        let to = SPEED * calls * (left_here * 0.9).clamp(0.0, 1.0);
+        let pace = if self.is_shy() { SHY } else { SPEED };
+        let to = pace * calls * (left_here * 0.9).clamp(0.0, 1.0);
         self.speed += (to - self.speed) * (1.0 - (-EAGER * dt).exp());
         self.waits = if self.speed < 0.25 && left > 0.3 {
             self.waits + dt
@@ -274,11 +284,16 @@ pub enum Beam {
     /// Boards on the stage that wait for somebody. For that it hangs over them, and is seen in the
     /// air unless they `hold` somebody, whom it would blind.
     Above(Vec3, bool),
+    /// The same light and softer, on somebody or something in front of the stage or on it, and
+    /// never to be seen in the air: it would hang like fog before those behind.
+    Soft(Vec3),
 }
 
 /// Where it hangs under the ceiling in front of the arch, from where it shines, how bright and how wide it is there.
 const ARCH: Vec3 = Vec3::new(0.2, 7.5, -4.5);
 const LIME: (f32, f32) = (190.0, 0.12);
+/// How much of that somebody gets.
+const SOFT: f32 = 0.32;
 /// How much of the light paper gets.
 const PAPER: f32 = 0.42;
 
@@ -294,11 +309,15 @@ pub fn follow(scene: &mut Scene, lamp: usize, beam: Option<Beam>) {
             lamp.cast_shadow = false;
             return;
         }
-        Some(Beam::Above(at, holds)) => {
+        Some(Beam::Above(at, _) | Beam::Soft(at)) => {
             let (bright, wide) = LIME;
-            *lamp = SpotLight::look_at(ARCH, at, 0xfff0d8, bright, 12.0, wide)
+            let (part, seen) = match beam {
+                Some(Beam::Above(_, holds)) => (1.0, !holds),
+                _ => (SOFT, false),
+            };
+            *lamp = SpotLight::look_at(ARCH, at, 0xfff0d8, bright * part, 12.0, wide)
                 .with_angles(wide * 0.86, wide)
-                .with_cast_shadow(!holds);
+                .with_cast_shadow(seen);
             return;
         }
         Some(Beam::On(at)) => (at, 1.0),

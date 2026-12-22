@@ -19,6 +19,7 @@ const STEPS: u32 = 3;
 const BESIDE: u32 = STEPS + cord::SIDES as u32;
 const HEAPS: u32 = BESIDE + 1;
 const LINES: u32 = HEAPS + HEAP_COUNT as u32;
+const LADY: u32 = LINES + cast::LINES.len() as u32;
 
 /// All of them, with what lies in `heaps` today.
 pub fn walls(heaps: &[Collider]) -> Vec<Collider> {
@@ -37,6 +38,7 @@ pub fn walls(heaps: &[Collider]) -> Vec<Collider> {
         .chain(cast::LINES.map(|(from, to)| {
             Collider::aabb(Vec3::new(from, 0.0, 10.12), Vec3::new(to, 3.4, 10.7))
         }))
+        .chain([premiere::stand()].map(|(low, high)| Collider::aabb(low, high)))
         .collect()
 }
 
@@ -62,6 +64,7 @@ impl House {
         for line in 0..cast::LINES.len() as u32 {
             acts.barrier(LINES + line, !(film && self.reels > 2));
         }
+        acts.barrier(LADY, !(film && self.gala.is_forward()));
     }
 
     /// Opens the way out as far as the door is.

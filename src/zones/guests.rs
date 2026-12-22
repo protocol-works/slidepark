@@ -49,6 +49,8 @@ pub enum Act {
     Point(Vec3),
     /// Holding out a hand for something, or with something in it, towards there.
     Offer(Vec3),
+    /// Holding out both hands for something that is on its way back from there, palms up.
+    Want(Vec3),
     /// Clapping, in front of the chest.
     Clap,
     /// Clapping over the hat.

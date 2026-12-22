@@ -1,14 +1,18 @@
 //! The clothes of a guest: a coat, a jacket or a gown with a hollow where a neck would be, a shirt
 //! front with collar and tie and nobody in it, sleeves, gloves and shoes.
 
+mod arms;
+
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
 use super::super::Bearing;
-use super::cloth::{self, Piece};
+use super::cloth;
 use super::{Detail, Style};
 use crate::interact::kit::Parts;
+use arms::sleeve;
+pub(super) use arms::{fore, upper};
 
 /// The cloth of one guest while they are being made, by what it is of.
 #[derive(Default)]
@@ -141,9 +145,9 @@ fn cut(style: Style, bearing: Bearing) -> [Ring; 9] {
             (1.02, 0.166, 0.122, 0.0),
             (1.16, 0.160, 0.116, 0.0),
             (1.28, 0.180, 0.126, 0.0),
-            (1.36, 0.190, 0.112, 0.10),
-            (1.405, 0.180, 0.100, 0.52),
-            (1.43, 0.150, 0.090, 0.86),
+            (1.36, 0.190, 0.112, 0.0),
+            (1.405, 0.170, 0.102, 0.0),
+            (1.43, 0.124, 0.092, 0.0),
         ],
     }
 }
@@ -181,7 +185,24 @@ pub(super) fn coat(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &
         // From one edge of the front round the back to the other.
         let a = open + (TAU - 2.0 * open) * u;
         let fold = deep * (a * folds).sin() * (1.0 - v).powi(2);
-        let at = round(a, y - drop, w + fold - inset, d + fold - inset);
+        // The round neck of a gown is cut low in front, and its lining comes up to the edge.
+        let (low, inset) = if style == Style::Gown {
+            let near = 1.0 - (1.0 - ((v - 0.625) / 0.375).clamp(0.0, 1.0)).powi(3);
+            let edge = ((v - 0.8) / 0.2).clamp(0.0, 1.0);
+            (
+                near * a.cos().max(0.0).powf(1.4),
+                inset * (1.0 - 0.75 * edge),
+            )
+        } else {
+            (0.0, inset)
+        };
+        let deep = d + 0.016 * low;
+        let at = round(
+            a,
+            y - 0.082 * low - drop,
+            w + fold - inset,
+            deep + fold - inset,
+        );
         (at, [a * 0.2, y])
     };
     let cloth = &mut cloths.coat;
@@ -194,19 +215,28 @@ pub(super) fn coat(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &
         cloth.sheet(grain.coat.0, grain.coat.1, |u, v| shell(1.0 - u, v, 0.0));
     });
     // The lining is coarser: behind the shirt, or its corners would come out in front of that.
-    let behind = if style == Style::Gown { 0.012 } else { 0.042 };
+    let behind = if style == Style::Gown { 0.024 } else { 0.042 };
     cloth::LINING.cut(cloth, |cloth| {
         cloth.sheet(grain.lining.0, grain.lining.1, |u, v| shell(u, v, behind));
     });
     if style == Style::Gown {
         // Pearls lie round the neck there is none of.
         if grain.finger.is_some() {
-            for k in 0..17_u8 {
-                let a = (f32::from(k) / 16.0 - 0.5) * 3.7;
-                let low = (a * 0.5).cos().powi(2);
-                let at = round(a, 1.425 - 0.085 * low - drop, 0.112, 0.112 + 0.008 * low);
+            for k in 0..13_u8 {
+                let a = (f32::from(k) / 12.0 - 0.5) * 2.2;
+                let (at, _) = shell(a.rem_euclid(TAU) / TAU, 0.86, -0.007);
                 ball(&mut cloths.cotton, 0.0082, at, (3, 6));
             }
+            // A white edge to the neck, that keeps it round.
+            cloth::COLLAR.cut(&mut cloths.cotton, |cotton| {
+                cotton.sheet(grain.coat.0 * 3 / 4, 3, |u, v| {
+                    let (at, _) = shell(1.0 - u, 1.0, 0.0);
+                    let out = (at.with_y(0.0)).normalize_or(Vec3::NEG_Z);
+                    let turn = v * TAU;
+                    let off = out * turn.cos() + Vec3::Y * turn.sin();
+                    (at + off * 0.0055, [u * 0.4, v * 0.03])
+                });
+            });
         }
         return;
     }
@@ -266,7 +296,7 @@ fn shirt(cloths: &mut Cloths, style: Style, cut: &[Ring; 9], drop: f32, grain: &
     });
     // A stand-up collar with two wings, open to the air inside.
     let neck = cut[8].0 - drop - 0.012;
-    let sides = if fine { 14 } else { 9 };
+    let sides = if fine { 18 } else { 9 };
     for inside in [false, true] {
         cloth::COLLAR.cut(&mut cloths.cotton, |cotton| {
             cotton.sheet(sides, 1, |u, v| {
@@ -282,13 +312,19 @@ fn shirt(cloths: &mut Cloths, style: Style, cut: &[Ring; 9], drop: f32, grain: &
     let throat = Vec3::new(0.0, neck - 0.004, -0.081);
     let turn = Quat::from_rotation_x(0.18);
     if fine {
-        for side in [-1.0_f32, 1.0] {
-            cloth::GLOVE.cut(&mut cloths.cotton, |cotton| {
-                cotton.cuboid(
-                    Vec3::new(0.034, 0.024, 0.003),
-                    throat + Vec3::new(side * 0.026, 0.020, 0.004),
-                    turn * Quat::from_rotation_z(side * 0.55),
-                );
+        // Each wing hangs down from the edge of the collar to a tip.
+        for (side, front) in [(-1.0_f32, true), (-1.0, false), (1.0, true), (1.0, false)] {
+            cloth::COLLAR.cut(&mut cloths.cotton, |cotton| {
+                cotton.sheet(2, 1, |u, v| {
+                    let u = if front == (side > 0.0) { u } else { 1.0 - u };
+                    let a = side * (0.10 + 0.62 * u);
+                    let long = 0.034 * (1.0 - u).powf(0.8);
+                    let r = 0.0725 + (0.004 + 0.011 * (1.0 - u)) * v;
+                    (
+                        round(a, neck + 0.032 - long * v, r, r),
+                        [u * 0.05, v * 0.03],
+                    )
+                });
             });
         }
     }
@@ -428,10 +464,14 @@ fn shoe(black: &mut Parts, sole: Vec3, side: f32, style: Style, grain: &Grain) {
                 sole + Vec3::new(0.0, 0.032 + heel * 0.7, -0.065),
             ),
         )
-        .cuboid(
-            Vec3::new(wide * 1.7, 0.012, 0.15),
-            sole + Vec3::new(0.0, 0.006, -0.11),
-            turn,
+        // The sole goes no further than the shoe does.
+        .add(
+            &sphere_mesh(1.0, 2, 9),
+            Mat4::from_scale_rotation_translation(
+                Vec3::new(wide * 1.02, 0.013, 0.134),
+                turn,
+                sole + Vec3::new(0.0, 0.012, -0.065),
+            ),
         )
         .cuboid(
             Vec3::new(wide * 1.1, heel + 0.012, 0.05),
@@ -473,152 +513,4 @@ fn skirt(cloth: &mut Parts, grain: &Grain) {
             });
         });
     }
-}
-
-/// Where a sleeve ends and the glove shows.
-fn wrist(elbow: Vec3, palm: Vec3) -> Vec3 {
-    elbow.lerp(palm, 0.76)
-}
-
-/// The upper half of an arm, from the shoulder to the elbow. A gown has a short sleeve, and gloves
-/// that go up to that.
-pub(super) fn upper(cloths: &mut Cloths, a: Vec3, b: Vec3, style: Style, grain: &Grain) {
-    if style == Style::Gown {
-        let short = (a, a.lerp(b, 0.42));
-        let long = (a.lerp(b, 0.52), b);
-        sleeve(
-            &mut cloths.coat,
-            cloth::SLEEVE,
-            short,
-            (0.066, 0.078),
-            grain,
-        );
-        sleeve(
-            &mut cloths.cotton,
-            cloth::GLOVE,
-            long,
-            (0.042, 0.036),
-            grain,
-        );
-    } else {
-        sleeve(
-            &mut cloths.coat,
-            cloth::SLEEVE,
-            (a, b),
-            (0.072, 0.058),
-            grain,
-        );
-    }
-}
-
-/// The lower half, from the elbow to a hand whose middle is at `palm`; `side` is `1.0` for a right
-/// one.
-pub(super) fn fore(
-    cloths: &mut Cloths,
-    elbow: Vec3,
-    palm: Vec3,
-    side: f32,
-    style: Style,
-    grain: &Grain,
-) {
-    let end = wrist(elbow, palm);
-    if style == Style::Gown {
-        let glove = &mut cloths.cotton;
-        sleeve(glove, cloth::GLOVE, (elbow, end), (0.036, 0.030), grain);
-    } else {
-        let coat = &mut cloths.coat;
-        sleeve(coat, cloth::FORE, (elbow, end), (0.058, 0.05), grain);
-        // A finger's breadth of cuff.
-        let way = (palm - elbow).normalize_or(Vec3::NEG_Y);
-        let sides = grain.sleeve.0.max(8);
-        cloth::GLOVE.cut(&mut cloths.cotton, |cotton| {
-            cotton.cone(end - way * 0.02, end + way * 0.014, 0.041, 0.042, sides);
-        });
-    }
-    cloth::GLOVE.cut(&mut cloths.cotton, |cotton| match grain.finger {
-        Some(corners) => glove(cotton, elbow, palm, side, corners, grain.ball),
-        None => mitten(cotton, elbow, palm),
-    });
-}
-
-/// A tube of cloth from `a` to `b` with a few creases, round at its start.
-fn sleeve(
-    cloth: &mut Parts,
-    piece: Piece,
-    (a, b): (Vec3, Vec3),
-    (ra, rb): (f32, f32),
-    grain: &Grain,
-) {
-    // A long glove lies closer than a sleeve.
-    let deep = if ra < 0.045 { 0.0011 } else { 0.0035 };
-    let way = (b - a).normalize_or(Vec3::NEG_Y);
-    let side = way.any_orthonormal_vector();
-    let up = side.cross(way);
-    let length = a.distance(b);
-    ball(cloth, ra * 0.985, a, grain.ball);
-    // The creases that a coarse one has no corners for are in the cloth.
-    let metre = 1.0 / piece.scale();
-    piece.cut(cloth, |cloth| {
-        cloth.sheet(grain.sleeve.0, grain.sleeve.1, |u, v| {
-            let turn = u * TAU;
-            let crease = deep * (v * 21.0 + (turn * 2.0).sin() * 1.4).sin();
-            let r = ra + (rb - ra) * v + crease;
-            let round = side * turn.cos() + up * turn.sin();
-            let uv = [turn * ra * metre, v * length * metre];
-            (a + way * (length * v) + round * r, uv)
-        });
-    });
-}
-
-/// A glove from further off.
-fn mitten(cotton: &mut Parts, elbow: Vec3, palm: Vec3) {
-    let way = (palm - elbow).normalize_or(Vec3::NEG_Y);
-    let turn = Quat::from_rotation_arc(Vec3::Y, way);
-    cotton.add(
-        &sphere_mesh(1.0, 5, 6),
-        Mat4::from_scale_rotation_translation(
-            Vec3::new(0.044, 0.105, 0.03),
-            turn,
-            palm + way * 0.025,
-        ),
-    );
-}
-
-/// A glove at the end of an arm that comes from `elbow`, with its middle at `palm`.
-fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32, corners: u32, knob: (u32, u32)) {
-    let way = (palm - elbow).normalize_or(Vec3::NEG_Y);
-    let out = (Vec3::X - way * way.x).normalize_or(Vec3::Z);
-    let palmar = out.cross(-way);
-    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(out, -way, palmar));
-    cotton
-        .cone(
-            wrist(elbow, palm) - way * 0.03,
-            palm - way * 0.03,
-            0.034,
-            0.036,
-            corners * 2,
-        )
-        .add(
-            &sphere_mesh(1.0, knob.0 + 2, knob.1 + 2),
-            Mat4::from_scale_rotation_translation(Vec3::new(0.043, 0.052, 0.021), turn, palm),
-        );
-    let small = (4, corners);
-    for finger in 0..4_u8 {
-        let x = -0.03 + 0.02 * f32::from(finger);
-        let long = [0.062, 0.074, 0.071, 0.054][usize::from(finger)];
-        let root = palm + out * x + way * 0.034;
-        // A little bent, as a hand is that holds nothing.
-        let knuckle = root + way * long * 0.55 + palmar * 0.006;
-        let tip = knuckle + way * long * 0.45 + palmar * 0.018;
-        cotton
-            .rod(root, knuckle, 0.0105, corners)
-            .rod(knuckle, tip, 0.0098, corners);
-        bead(cotton, 0.0102, knuckle, small);
-        bead(cotton, 0.0098, tip, small);
-    }
-    let thumb = palm - out * (0.036 * side) - way * 0.008;
-    let end = thumb - out * (0.026 * side) + way * 0.042;
-    cotton.rod(thumb, end, 0.0125, corners);
-    bead(cotton, 0.0123, end, small);
-    bead(cotton, 0.0132, thumb, small);
 }

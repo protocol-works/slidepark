@@ -6,6 +6,7 @@
 use relic::prelude::*;
 
 use super::{Night, SCREEN, bow};
+use crate::zones::cinema::seats;
 use crate::zones::guests::{Act, Bearing, Manner};
 
 /// Seconds somebody stays in their seat when the colour has come, and up to one more.
@@ -14,6 +15,10 @@ const LINGERS: f32 = 0.5;
 const CLAPS: f32 = 1.4;
 /// How far back a hat can be thrown up: over the rows behind that is the balcony.
 const OPEN: f32 = 4.6;
+/// How deep they bow, in radians.
+const DEEP: f32 = 0.52;
+/// The rows in front of this one are those next to the lady with the flowers.
+const FRONT: u32 = 3;
 
 /// Something of its own for whoever has their place at `feet`, `0.0..1.0`, another for each `salt`.
 fn own(feet: Vec3, salt: f32) -> f32 {
@@ -51,11 +56,28 @@ fn joy(guest: &Manner) -> (Act, bool) {
     (act, false)
 }
 
-/// What somebody in the audience does `tonight`, to whom `eye` has come, who has been on the stage
-/// for `climbed` seconds. Until the reel runs they look at `matter`.
-pub fn attend(guest: &mut Manner, tonight: Night, matter: Vec3, eye: Vec3, climbed: f32) {
+/// What everybody goes by.
+#[derive(Clone, Copy, Debug)]
+pub struct Tonight {
+    /// How far the evening has come.
+    pub night: Night,
+    /// What they look at until the reel runs.
+    pub matter: Vec3,
+    /// Who has come to them.
+    pub eye: Vec3,
+    /// Seconds that somebody has been on the stage or ought to have been, and has been `up` there.
+    pub climbed: f32,
+    /// See [`Self::climbed`].
+    pub up: f32,
+    /// Whether one of them has flowers to give, or wants them back: nobody takes the eye off her.
+    pub flowers: bool,
+}
+
+/// What somebody in the audience does `tonight`.
+pub fn attend(guest: &mut Manner, tonight: &Tonight) {
+    let Tonight { night, eye, .. } = *tonight;
     let feet = guest.feet();
-    let up = risen(tonight, feet, climbed);
+    let up = risen(night, feet, tonight.climbed);
     guest.rise(up > 0.0);
     let (joy, jumps) = joy(guest);
     let cheers = |at: Vec3| match up {
@@ -63,21 +85,33 @@ pub fn attend(guest: &mut Manner, tonight: Night, matter: Vec3, eye: Vec3, climb
         ..CLAPS => (at, Act::Clap, 0.0),
         _ => (at, joy, 0.0),
     };
+    // Close to the stage they clap as one does in good seats, with both hands to themselves.
+    let front = feet.z < seats::place(FRONT, 1.0, 0).z - 0.1;
+    let claps = |at: Vec3| {
+        if front && up > 0.0 {
+            (at, Act::Clap, 0.0)
+        } else {
+            cheers(at)
+        }
+    };
     // Not all of them bow at once.
-    let slow = 0.7 * own(feet, 5.0);
-    let (gaze, act, bow) = match tonight {
-        Night::Ahead | Night::Waits => (matter, Act::Rest, 0.0),
+    let slow = 0.5 * own(feet, 5.0);
+    let (gaze, act, bow) = match night {
+        Night::Ahead | Night::Waits => (tonight.matter, Act::Rest, 0.0),
         Night::Runs(_) => cheers(SCREEN.0),
         // Somebody has to begin.
-        Night::Stands(t) if up > CLAPS && bow::invites(feet, t, climbed, own(feet, 5.0)) => {
-            (eye, Act::Rest, 0.45)
+        Night::Stands(t) if up > CLAPS && bow::invites(feet, t, tonight.up, own(feet, 5.0)) => {
+            (eye, Act::Rest, DEEP)
         }
         Night::Stands(_) => cheers(eye),
         Night::Bowed(t, _) if t < 0.35 + slow => cheers(eye),
-        Night::Bowed(t, _) if t < 2.3 + slow => (eye, Act::Rest, 0.4),
+        Night::Bowed(t, _) if t < 2.5 + slow && up > 0.0 => (eye, Act::Rest, DEEP),
+        Night::Bowed(..) if tonight.flowers => claps(eye),
         // All of them know what is behind the player.
-        Night::Bowed(..) if own(feet, 6.0) > 0.45 => (SCREEN.0, Act::Point(SCREEN.0), 0.0),
-        Night::Bowed(..) => cheers(SCREEN.0),
+        Night::Bowed(..) if own(feet, 6.0) > 0.45 && !front => {
+            (SCREEN.0, Act::Point(SCREEN.0), 0.0)
+        }
+        Night::Bowed(..) => claps(SCREEN.0),
         Night::Closes(..) => (SCREEN.0, Act::Rest, 0.0),
     };
     guest.hop(jumps && act == joy);
@@ -96,6 +130,14 @@ mod tests {
         let mut house = Gala::default().house;
         let many = house.len();
         let eye = Vec3::new(-0.6, 2.7, -7.0);
+        let tonight = |night: Night, up: f32| Tonight {
+            night,
+            matter: eye,
+            eye,
+            climbed: up + 1.0,
+            up,
+            flowers: true,
+        };
         for tick in 0..900 {
             let night = if tick < 600 {
                 Night::Runs(tick as f32 / 30.0)
@@ -103,7 +145,7 @@ mod tests {
                 Night::Stands(tick as f32 / 30.0 - 20.0)
             };
             for guest in &mut house {
-                attend(guest, night, eye, eye, 0.0);
+                attend(guest, &tonight(night, 0.0));
                 guest.step(1.0 / 30.0);
             }
         }
@@ -117,8 +159,14 @@ mod tests {
         let late = count(|act| act == Act::Rest);
         assert!((3..16).contains(&late), "{late} are late");
         for guest in &mut house {
-            attend(guest, Night::Stands(12.0), eye, eye, 7.0);
+            attend(guest, &tonight(Night::Stands(12.0), 5.6));
             assert_ne!(guest.doing(), Act::Rest);
+        }
+        // With the flowers about nobody near them holds a hand out to anybody.
+        let bowed = tonight(Night::Bowed(8.0, eye), 9.0);
+        for guest in house.iter_mut().filter(|guest| guest.feet().z < -1.4) {
+            attend(guest, &bowed);
+            assert_eq!(guest.doing(), Act::Clap);
         }
     }
 }

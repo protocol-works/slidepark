@@ -55,6 +55,8 @@ pub const STEP_LAST: usize = 6;
 pub const CRADLE_DISH: usize = 0;
 pub const CRADLE_HOIST: usize = 1;
 pub const CRADLE_WALL: usize = 2;
+/// The gloves of the lady the flowers belong to.
+pub const CRADLE_LADY: usize = 3;
 /// The programme's door and the one on the screen.
 pub const SWAP_DOOR: usize = 0;
 /// Three rusty cans in front of the stage.
@@ -244,8 +246,10 @@ impl House {
         if self.is_teaching() {
             return Some(Beam::On(BALL_LIES - Vec3::Y * 0.1));
         }
-        let night = self.gala.light().map(|at| Beam::Above(at, self.gala.is_up));
-        let theirs = night.or(self.paper.map(Beam::Paper));
+        let wall = self.swapped && self.reels == 1 && self.hang == Hang::Bare;
+        let theirs = (self.gala.light)
+            .or(self.paper.map(Beam::Paper))
+            .or(wall.then_some(Beam::On(HOOK)));
         if let Some(beam) = theirs.filter(|_| self.year == Year::Film) {
             return Some(beam);
         }

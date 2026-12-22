@@ -448,6 +448,16 @@ fn furnish(
                 focus: props::HOOK,
                 radius: 0.8,
             },
+            Cradle {
+                name: "lady in yellow",
+                verb: "Give to",
+                year: Year::Film,
+                accepts: vec![state::FLOWER],
+                wrong: "",
+                rest: Pose3::new(premiere::gloves(), Quat::IDENTITY),
+                focus: premiere::gloves(),
+                radius: 0.55,
+            },
         ],
         // The door in the desert, on the screen.
         swaps: vec![Swap {

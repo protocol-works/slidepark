@@ -212,7 +212,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The guests help: a reel thrown to them goes from glove to glove over their hats to the hoist, and on
   opening night the full house passes it back row by row. When the ball has given its colour away,
   one can see the colour go, and somebody mimes with both gloves that one should take the goggles off.
-  A bouquet thrown to the player can be thrown back, and somebody catches it and holds it to their heart.
+  A bouquet thrown to the player can be given back.
 - An ovation at the picture house: two hundred guests clap at the chest or over their heads, wave their
   hats, throw them up and catch them, the children jump, and a few only get up once somebody is on the
   stage.
@@ -226,6 +226,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that today is not grey, and what to do about that is put plainly after 45 seconds, not 150.
 - The guests wear herringbone with folds in it, with shade under their hats, arms and lapels and
   between the rows.
+- The white flowers of the last evening belong to somebody: a lady in yellow comes forward out of the
+  front row, throws them, and waits in a soft light with both hands out. Everybody else says whose they
+  are, and passes them on if they get them; what is said gets plainer, down to where she stands; and
+  the picture waits until she has them back, or lets the player keep them. The first six rows bow
+  together when it is said that they do. Gowns have a round neck with a white edge, and shirts a collar
+  with wings.
+- On the second visit the reel is heard in the slide and comes out when somebody looks there, and those
+  in the front row, the gentleman by the door and the booth's lamp show the wall as soon as there is a
+  door for it, and not before.
 - The last evening at the picture house leads to the bow: a light falls on the boards in the middle of
   the stage, the man in the coat bows first and the front row after him, and a plush cord closes the
   steps that lead behind the slide. A bow counts in front of the audience only, and the picture waits

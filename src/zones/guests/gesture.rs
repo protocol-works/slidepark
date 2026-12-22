@@ -103,6 +103,21 @@ impl Manner {
                 let way = Vec3::new(way.x, 0.0, way.z).normalize_or(Vec3::NEG_Z);
                 one(shoulder + way * 0.46 - Vec3::Y * 0.22, PI)
             }
+            Act::Want(at) => {
+                let to = toward(at);
+                let way = Vec3::new(to.x, 0.0, to.z).normalize_or(Vec3::NEG_Z);
+                let across = Vec3::Y.cross(way);
+                // Close together, as for a tray, and they ask a little.
+                let asks = 0.035 * (self.time * 5.2).sin().max(0.0);
+                let mid = Vec3::Y * (shoulder.y - 0.20 + asks) + way * 0.45;
+                let hands = [mid - across * 0.10, mid + across * 0.10];
+                Aim {
+                    hands,
+                    roll: PI,
+                    lift: 0.0,
+                    rate: 7.0,
+                }
+            }
             Act::Clap => {
                 let wide = 0.13 + 0.07 * self.whim(1.0);
                 let high = -0.10 + 0.13 * self.whim(2.0);

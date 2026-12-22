@@ -1,6 +1,8 @@
 //! The house played off the script, in the game itself: whatever is dropped, thrown or carried into
 //! the wrong year, there is always a way on.
 
+mod last;
+
 use relic::prelude::*;
 
 use super::state::{BALL, DOORLET, PROGRAMMES, REEL};
@@ -422,27 +424,6 @@ fn a_reel_thrown_at_anybody_gets_to_the_booth() {
     }
 }
 
-/// The last evening with the last reel in the booth, and the player in the aisle.
-fn applause() -> Evening {
-    let mut evening = Evening::new(3);
-    evening.play([Step::Wait(7.0)]);
-    evening.take(REEL);
-    evening.down();
-    evening.play([
-        Step::Goggles,
-        Step::WalkTo(Vec3::new(-0.2, 0.0, -4.5)),
-        Step::WalkTo(Vec3::new(1.2, 1.5, 9.3)),
-        Step::LookAt(TRAY),
-        Step::Wait(0.3),
-        Step::Interact,
-    ]);
-    evening.wait(60.0, "they clap", |e| {
-        e.says().contains("The stage is yours")
-    });
-    evening.play([Step::WalkTo(Vec3::new(0.0, 0.0, -4.4))]);
-    evening
-}
-
 /// The steps behind the slide are closed in 1936, and whoever went up there today gets down again.
 #[test]
 fn the_steps_behind_the_slide_are_closed_and_nobody_is_locked_in() {
@@ -472,23 +453,6 @@ fn the_steps_behind_the_slide_are_closed_and_nobody_is_locked_in() {
         Step::Wait(0.6),
         Step::WalkTo(foot),
     ]);
-}
-
-/// The picture waits with its end until the player looks at it.
-#[test]
-fn the_end_is_not_played_behind_anybody() {
-    let mut evening = applause();
-    evening.up();
-    assert!(!evening.says().contains("bow"), "{}", evening.says());
-    evening.play([
-        Step::LookAt(Vec3::new(-0.3, 1.1, -5.9)),
-        Step::Wait(0.6),
-        Step::LookAt(Vec3::new(0.0, 1.5, 0.0)),
-        Step::Wait(40.0),
-    ]);
-    assert!(evening.says().contains("behind you"), "{}", evening.says());
-    evening.play([Step::LookAt(Vec3::new(0.0, 3.6, -10.2))]);
-    evening.wait(8.0, "it ends", |e| e.says().contains("The end"));
 }
 
 /// What is thrown over the cord comes back.

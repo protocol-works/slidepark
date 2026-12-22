@@ -4,7 +4,8 @@
 
 use relic::prelude::*;
 
-use super::{BALL_IN_FILM, LIES, Night, SCREEN};
+use super::super::roll::Beam;
+use super::{BALL_IN_FILM, Night, SCREEN};
 use crate::interact::film::Facts;
 use crate::zones::cinema::{STAGE_Y, seats};
 
@@ -27,8 +28,12 @@ const AFTER: f32 = 0.34;
 /// on, from one time to the next, and how long they stay down.
 const BACK: f32 = 10.0;
 const FIRST: f32 = 3.0;
-const AGAIN: (f32, f32) = (11.0, 8.0);
+const AGAIN: f32 = 11.0;
 const STAYS: f32 = 1.7;
+/// The same for the first rows, by the seconds somebody has been up there: they go down together, just
+/// when that is said, and stay down for longer than they stand. Which rows those are.
+const ROWS: (f32, f32, f32) = (5.7, 5.6, 3.6);
+const FRONT: u32 = 6;
 /// Seconds on the stage after which it is said what the bowing means, and what to do; and the seconds
 /// of applause after which whoever is still down there is told.
 const HINTS: (f32, f32) = (6.0, 20.0);
@@ -62,28 +67,43 @@ pub fn lamps(tonight: Night, over: bool) -> f32 {
     }
 }
 
-/// Where the booth's lamp is `tonight`, `turned` seconds after it has left whoever took the bow.
-pub fn light(tonight: Night, turned: f32) -> Option<Vec3> {
+/// Where the booth's lamp is `tonight`, `turned` seconds after there was nothing left to show but the
+/// picture. The player `is_up` or not, and until then the light has gone from where they bowed to the
+/// `flowers`.
+pub fn light(
+    tonight: Night,
+    turned: f32,
+    is_up: bool,
+    flowers: impl Fn(Vec3) -> Beam,
+) -> Option<Beam> {
     match tonight {
-        Night::Stands(t) if t > 0.8 => Some(MARK),
-        Night::Bowed(_, at) => Some(at.lerp(UNDER, super::smooth(turned / TRAVELS))),
+        Night::Stands(t) if t > 0.8 => Some(Beam::Above(MARK, is_up)),
+        Night::Bowed(_, at) if turned <= 0.0 => Some(flowers(at)),
+        Night::Bowed(..) => {
+            let from = Vec3::new(UNDER.x, STAGE_Y, -6.6);
+            Some(Beam::Above(
+                from.lerp(UNDER, super::smooth(turned / TRAVELS)),
+                is_up,
+            ))
+        }
         _ => None,
     }
 }
 
 /// Whether whoever has their place at `feet` bows, `t` seconds into the applause, to somebody who has
-/// been on the stage for `climbed` seconds. `own` is something of theirs, `0.0..1.0`.
-pub fn invites(feet: Vec3, t: f32, climbed: f32, own: f32) -> bool {
-    let (since, again) = if feet.z > BACK {
+/// been `up` on the stage for so many seconds. `own` is something of theirs, `0.0..1.0`.
+pub fn invites(feet: Vec3, t: f32, up: f32, own: f32) -> bool {
+    let (since, again, stays) = if feet.z > BACK {
         // The man in the coat stands next to the hoist, and is the first.
         let slow = if feet.x.abs() < 0.1 { 0.0 } else { 0.5 + own };
-        (t - FIRST - slow, AGAIN.0)
-    } else if feet.z < seats::place(0, 1.0, 0).z + 0.1 {
-        (climbed - 1.6 - 0.9 * own, AGAIN.1)
+        (t - FIRST - slow, AGAIN, STAYS)
+    } else if feet.z < seats::place(FRONT, 1.0, 0).z - 0.1 {
+        let (first, again, stays) = ROWS;
+        (up - first - 0.4 * own, again, stays)
     } else {
         return false;
     };
-    since > 0.0 && since.rem_euclid(again) < STAYS
+    since > 0.0 && since.rem_euclid(again) < stays
 }
 
 /// What there is to be said `t` seconds into the applause, to somebody who has been `up` there for
@@ -102,11 +122,6 @@ pub fn says(t: f32, up: f32) -> &'static str {
 pub fn sees_picture(facts: &Facts<'_>) -> bool {
     let sees = |at: Vec3| facts.look.dot((at - facts.eye).normalize_or(Vec3::Z)) > 0.82;
     facts.feet.is_some() && (sees(SCREEN.0) || sees(BALL_IN_FILM))
-}
-
-/// Whether the flowers that `lie` there since the bow `t` seconds ago are still what matters.
-pub fn has_flowers(lie: bool, t: f32) -> bool {
-    lie && t < 0.6 * LIES
 }
 
 #[cfg(test)]
@@ -163,7 +178,14 @@ mod tests {
         assert!(coat < next);
         assert_eq!(first(front, |_| 0.0), None);
         assert!(first(front, |t| t).is_some());
-        assert_eq!(first(seats::place(4, -1.0, 2), |t| t), None);
+        assert_eq!(first(seats::place(9, -1.0, 2), |t| t), None);
+        // While it is said that they bow they are mostly seen to.
+        let said = (0..400).map(|k| k as f32 * 0.05);
+        let said = said.filter(|up| says(9.0, *up).contains("They bow"));
+        let (all, down) = said.fold((0, 0), |(all, down), up| {
+            (all + 1, down + u32::from(invites(front, 9.0, up, 0.5)))
+        });
+        assert!(down * 2 > all && all > 200, "{down} of {all}");
     }
 
     #[test]
