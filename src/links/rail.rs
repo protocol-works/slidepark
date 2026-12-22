@@ -13,6 +13,8 @@ pub struct Rail {
     /// How far the cross-section is rolled into the bend at each point, in radians (positive
     /// in a right-hand bend). Empty for a level rail.
     bank: Vec<f32>,
+    /// Whether whoever rides here stays level however it climbs, and their car with them.
+    upright: bool,
 }
 
 impl Rail {
@@ -25,7 +27,15 @@ impl Rail {
             spacing: length / divisions as f32,
             points,
             bank: Vec::new(),
+            upright: false,
         }
+    }
+
+    /// The same rail for a car that stays level on it, as that of a funicular does.
+    #[must_use]
+    pub fn upright(mut self) -> Self {
+        self.upright = true;
+        self
     }
 
     /// Banks the rail's cross-section into its bends the way a flume is built: by the angle a
@@ -455,7 +465,10 @@ impl Rider {
             .max(0.5);
         // A slider looks down the middle of the tube; a tram passenger looks level.
         let level = if sliding { 0.0 } else { 1.0 };
-        let aim = rail.position(self.s + ahead) + hang * (spec.eye_drop * level);
+        let mut aim = rail.position(self.s + ahead) + hang * (spec.eye_drop * level);
+        if rail.upright {
+            aim.y = eye.y;
+        }
         let forward = (aim - eye).normalize_or(rail.tangent(self.s));
         let side = forward.cross(up).normalize_or(Vec3::X);
         let (gaze_yaw, gaze_pitch) = spec.gaze_at(self.progress(rail));
@@ -479,6 +492,9 @@ impl Rider {
         let (tangent, _, _) = rail.frame(self.s);
         let flat = Vec3::new(tangent.x, 0.0, tangent.z).normalize_or(Vec3::NEG_Z);
         let yaw = Quat::from_rotation_arc(Vec3::NEG_Z, flat);
+        if rail.upright {
+            return (rail.position(self.s), yaw);
+        }
         let pitch =
             Quat::from_axis_angle(flat.cross(Vec3::Y).normalize_or(Vec3::X), tangent.y.asin());
         (rail.position(self.s), pitch * yaw)

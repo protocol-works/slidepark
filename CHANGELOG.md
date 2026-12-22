@@ -18,7 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   late tram, and three of them miss something that belongs on a head. It is lost property today. A board
   from the film of 1936 gives the tram somewhere to go: it lifts off its rails, and those outside bend up
   into the sky. While they wait there are a ball, a boombox and a photo booth.
-
+- The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
+  dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
+  the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its
+  front opens onto the same car. The bell cord sends a hoop of light down the train, and the guests lift a hand to
+  it.
 - Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
   tunnels and spirals that turn slowly.
 - A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its
