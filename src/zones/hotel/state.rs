@@ -1,0 +1,378 @@
+//! What happens in the hotel, as pure state: the coconut in the pot, the three doors, the things
+//! that fall through the house, the piano, the safe, and what everybody makes of it.
+
+mod descent;
+mod drops;
+mod minds;
+
+use relic::prelude::*;
+
+use super::burst::Burst;
+use super::cast::{self, Guest};
+use super::fall::{End, Path, smooth};
+use super::plan::{self, GALLERY, LEVERS, PERCH, SAFE, from_trunk};
+use super::scenes::Scenes;
+use crate::interact::bearer::{Bearer, Bearing};
+use crate::interact::film::{Acts, Facts, Leak, Machine, Year};
+use crate::interact::spec::Pose3;
+
+/// The items.
+pub const BUCKET: usize = 0;
+pub const BAR_NUTS: [usize; 2] = [1, 2];
+pub const PALM_NUTS: [usize; 3] = [3, 4, 5];
+pub const PIANO: usize = 6;
+pub const DUCKS: [usize; 3] = [7, 8, 9];
+/// Everything that can fall through the house and be caught.
+const SMALL: usize = 6;
+/// The cradles.
+pub const CRADLE_POT: usize = 0;
+pub const CRADLE_TRAY: usize = 1;
+/// The toys: the levers of the three doors come first.
+pub const TOY_BELL: usize = 3;
+pub const TOY_CORD: usize = 4;
+/// The puzzle.
+pub const STEP_PLANT: usize = 0;
+pub const STEP_CLIMB: usize = 1;
+pub const STEP_DROP: usize = 2;
+pub const STEP_PATH: usize = 3;
+pub const STEP_PIANO: usize = 4;
+pub const STEP_REEL: usize = 5;
+/// Flags: the palm is there today, there is a sprout in the pot in 1936, the gap in the balustrade
+/// is open, the safe is open, the reel is still in it.
+pub const FLAG_PALM: u32 = 0;
+pub const FLAG_SPROUT: u32 = 1;
+pub const FLAG_SAFE: u32 = 3;
+pub const FLAG_REEL: u32 = 4;
+/// The balustrade has no gap.
+pub const FLAG_WHOLE: u32 = 5;
+/// Barriers: the gap in the balustrade, the door of the safe.
+pub const WALL_GAP: u32 = 0;
+pub const WALL_SAFE: u32 = 1;
+/// How far below the room the trunk's floor waits until the palm has grown.
+pub const BURIED: f32 = 100.0;
+/// Which doors stand open at the start: with these, everything leaves by the roof.
+pub const START: [bool; 3] = [true, true, false];
+
+/// Seconds a coconut takes to sprout, and how long somebody hangs on to what they caught before it
+/// goes back to the bar.
+const SPROUT: f32 = 0.9;
+const KEEP: f32 = 7.0;
+/// How much faster than a piano small things go, and how long they take to join its way.
+const NIMBLE: f32 = 0.95;
+const JOINING: f32 = 0.95;
+/// The beat for which a piano that weighs half a ton again hangs where it is.
+const BEAT: f32 = 0.85;
+/// Seconds without progress until somebody points, and until they show how it is done.
+const PATIENCE: f32 = 50.0;
+
+/// Something small on its way through the house, or caught.
+#[derive(Clone, Copy, Debug)]
+pub enum Small {
+    /// Falling: from where, how fast it was let go, since when, and where to.
+    Falls {
+        from: Vec3,
+        speed: Vec3,
+        t: f32,
+        end: End,
+    },
+    /// In somebody's glove, since when.
+    Caught { end: End, t: f32 },
+}
+
+/// What the piano is about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Piano {
+    /// It hangs in the air over the edge.
+    Hangs,
+    /// It has colour, and it has not noticed yet.
+    Beat(f32),
+    /// Down it goes.
+    Falls { t: f32, end: End },
+    /// It is where it should not be.
+    Rests { t: f32, end: End },
+    /// It has lost its colour and floats back, from there.
+    Returns { t: f32, from: Pose3 },
+    /// On the safe, for good.
+    Landed,
+}
+
+/// Something that shakes: which chandelier hangs how far out, and how fast it swings.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Swing {
+    pub angle: Vec2,
+    rate: Vec2,
+}
+
+/// A thing that happened just now, for whoever draws dust and keys.
+#[derive(Clone, Copy, Debug)]
+pub struct Bang {
+    pub at: Vec3,
+    /// Towards what was hit.
+    pub into: Vec3,
+    pub strength: f32,
+    /// It was the piano.
+    pub keys: bool,
+    /// Counts up with every one.
+    pub number: u32,
+}
+
+/// The state of the room.
+#[derive(Clone, Debug)]
+pub struct Hotel {
+    /// Seconds.
+    pub time: f32,
+    /// The year on show.
+    pub year: Year,
+    /// Seconds there has been colour in the pot, and whether something grows there.
+    warm: f32,
+    pub planted: bool,
+    /// How far the sprout is out in 1936, `0.0..=1.0`.
+    pub sprout: f32,
+    /// Seconds the palm has been looked at, for its last leaves to settle.
+    pub grown: f32,
+    /// How far open the doors are.
+    pub doors: [f32; 3],
+    /// What falls and what was caught, by item.
+    pub small: [Option<Small>; SMALL],
+    was: [Vec3; SMALL],
+    /// Seconds something with a weight has lain in the tray, and how far that is tipped.
+    tray: f32,
+    pub tipped: f32,
+    /// The piano, and where it is.
+    pub piano: Piano,
+    pub piano_at: Pose3,
+    /// How far down it is drawn by the colour near it, and by the key that goes down by itself.
+    pub sinks: f32,
+    /// How much of its colour is left, for the patch around it while it drains.
+    drains: f32,
+    /// Whether the safe has been hit, and how far open it is.
+    sprung: bool,
+    pub safe: f32,
+    /// By room: how its lamp swings.
+    pub swings: [Swing; 9],
+    /// The last thing that hit something.
+    pub bang: Option<Bang>,
+    bangs: u32,
+    paths: [Path; 4],
+    /// Whether anything has come through the house yet, and whether to the safe.
+    dropped: bool,
+    found: bool,
+    pub guests: [Guest; cast::MANY],
+    manners: f32,
+    /// The bell and the hats, the tea party, the bath.
+    pub scenes: Scenes,
+    /// Dust and keys.
+    pub burst: Burst,
+    /// What the man at the follow spot points it at, and how bright it is.
+    pub lit: Vec3,
+    pub beam: f32,
+}
+
+impl Default for Hotel {
+    fn default() -> Self {
+        Self {
+            time: 0.0,
+            year: Year::Today,
+            warm: 0.0,
+            planted: false,
+            sprout: 0.0,
+            grown: 0.0,
+            doors: START.map(|open| f32::from(u8::from(open))),
+            small: [None; SMALL],
+            was: [Vec3::ZERO; SMALL],
+            tray: 0.0,
+            tipped: 0.0,
+            piano: Piano::Hangs,
+            piano_at: Pose3::new(PERCH, Quat::IDENTITY),
+            lit: PERCH,
+            beam: 0.0,
+            sinks: 0.0,
+            drains: 0.0,
+            sprung: false,
+            safe: 0.0,
+            swings: [Swing::default(); 9],
+            bang: None,
+            bangs: 0,
+            paths: End::ALL.map(Path::new),
+            dropped: false,
+            found: false,
+            guests: cast::guests(),
+            manners: 3.0,
+            scenes: Scenes::default(),
+            burst: Burst::default(),
+        }
+    }
+}
+
+/// Whether the key that plays by itself is down, and how far.
+pub fn lone_key(time: f32) -> f32 {
+    let t = time.rem_euclid(6.5);
+    if t < 1.1 {
+        smooth(t / 0.07) * (1.0 - smooth((t - 0.5) / 0.6))
+    } else {
+        0.0
+    }
+}
+
+impl Hotel {
+    fn path(&self, end: End) -> &Path {
+        &self.paths[end as usize]
+    }
+
+    /// Whether anything is on its way through the house: the doors wait for it.
+    pub fn busy(&self) -> bool {
+        matches!(self.piano, Piano::Beat(_) | Piano::Falls { .. })
+            || (self.small.iter()).any(|s| matches!(s, Some(Small::Falls { .. })))
+    }
+
+    /// Where a fall that starts now ends.
+    pub fn way(&self) -> End {
+        End::with(self.doors.map(|open| open > 0.5))
+    }
+
+    fn strike(&mut self, at: Vec3, into: Vec3, strength: f32, keys: bool) {
+        self.bangs = self.bangs.wrapping_add(1);
+        self.bang = Some(Bang {
+            at,
+            into,
+            strength,
+            keys,
+            number: self.bangs,
+        });
+        for (index, swing) in self.swings.iter_mut().enumerate() {
+            let lamp = plan::Cell::ALL[index].at(0.0, 2.2, 1.6);
+            let near = (1.0 - lamp.distance(at) / 5.5).max(0.0) * strength;
+            let phase = index as f32 * 2.1 + at.x;
+            swing.rate += Vec2::new(phase.cos(), phase.sin()) * (near * 3.4);
+        }
+    }
+
+    /// The air something big drags along sets lamps swinging.
+    fn draught(&mut self, dt: f32, at: Vec3, speed: Vec3) {
+        for (index, swing) in self.swings.iter_mut().enumerate() {
+            let cell = plan::Cell::ALL[index];
+            let lamp = cell.at(0.0, 2.2, 1.6);
+            let near = (1.0 - lamp.distance(at) / 2.6).max(0.0);
+            let own = cell.turn().inverse() * speed;
+            swing.rate += Vec2::new(own.x, -own.z) * (near * dt * 3.2);
+        }
+    }
+}
+
+impl Machine for Hotel {
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    fn restore(&mut self, done: u8, _reels: u8) {
+        let is_done = |step: usize| done & (1 << step) != 0;
+        self.planted = is_done(STEP_PLANT);
+        if self.planted {
+            (self.sprout, self.grown) = (1.0, 20.0);
+        }
+        (self.dropped, self.found) = (is_done(STEP_DROP), is_done(STEP_PATH));
+        if is_done(STEP_PIANO) {
+            self.piano = Piano::Landed;
+            self.safe = 1.0;
+        }
+    }
+
+    fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        self.time += dt;
+        self.year = facts.year;
+        self.garden(dt, facts, acts);
+        self.drop_small(dt, facts, acts);
+        if facts.year == Year::Film || !matches!(self.piano, Piano::Hangs) {
+            self.play(dt, facts, acts);
+        }
+        self.light(dt);
+        // The doors wait for whatever is on its way.
+        if !self.busy() {
+            for (index, door) in self.doors.iter_mut().enumerate() {
+                let open = facts.toys.get(index).map_or(START[index], |t| t.state == 1);
+                let to = f32::from(u8::from(open));
+                let was = *door;
+                *door += (to - *door).clamp(-dt / 0.7, dt / 0.7);
+                if was != to && *door == to {
+                    acts.cue("hotel-door", LEVERS[index], 0.8);
+                }
+            }
+        }
+        for swing in &mut self.swings {
+            swing.rate += (swing.angle * -13.0 - swing.rate * 0.55) * dt;
+            swing.angle = (swing.angle + swing.rate * dt).clamp_length_max(1.0);
+        }
+        if facts.year == Year::Film {
+            self.receive(dt, facts);
+        }
+        self.scenes.step(dt, facts, acts);
+        self.burst.step(dt, self.bang);
+
+        let feet = facts.feet.unwrap_or(Vec3::new(0.0, 0.0, plan::SOUTH));
+        let landed = self.piano == Piano::Landed;
+        if landed || self.sprung {
+            self.safe = (self.safe + dt / 1.5).min(1.0);
+        }
+        if self.planted {
+            acts.step(STEP_PLANT);
+        }
+        if feet.y > GALLERY - 0.25 {
+            acts.step(STEP_CLIMB);
+        }
+        if self.dropped {
+            acts.step(STEP_DROP);
+        }
+        if self.found || landed {
+            acts.step(STEP_DROP);
+            acts.step(STEP_PATH);
+        }
+        if landed {
+            acts.step(STEP_PIANO);
+        }
+        let today = facts.year == Year::Today;
+        let palm = self.planted && today;
+        acts.decks[0] = if palm { Vec3::Y * BURIED } else { Vec3::ZERO };
+        acts.barrier(WALL_GAP, palm);
+        acts.barrier(WALL_SAFE, self.safe > 0.6);
+        acts.flag(FLAG_PALM, palm);
+        acts.flag(FLAG_WHOLE, !palm);
+        acts.flag(FLAG_SPROUT, self.planted && !today);
+        acts.flag(FLAG_SAFE, self.safe > 0.0);
+        let taken = facts.is_done(STEP_REEL);
+        acts.flag(FLAG_REEL, !taken);
+        acts.way = Some(taken);
+        if self.safe > 0.3 && !taken {
+            acts.leaks
+                .push(Leak::new(SAFE + Vec3::Z * 0.3, 1.5).with_strength(self.safe));
+        }
+        let (aside, over) = from_trunk(feet);
+        acts.refuses = if self.busy() && matches!(self.piano, Piano::Beat(_) | Piano::Falls { .. })
+        {
+            Some("Not now. Look at that")
+        } else if palm && aside < plan::TREAD + 0.35 && over > -0.6 && feet.y > 0.35 {
+            Some("In 1936 there is nothing up here to stand on")
+        } else if self.planted
+            && !today
+            && aside < plan::TREAD + 0.45
+            && (-1.9..1.2).contains(&over)
+        {
+            Some("Something grows where you stand. Step aside")
+        } else {
+            None
+        };
+    }
+}
+
+impl Bearer for Hotel {
+    fn reset(&mut self) {}
+
+    fn step(&mut self, _dt: f32, _called: bool, _laden: bool) {}
+
+    fn seat(&self) -> Pose3 {
+        self.piano_at
+    }
+
+    fn bearing(&self) -> Bearing {
+        Bearing::Away
+    }
+}

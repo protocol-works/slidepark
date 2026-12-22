@@ -1,14 +1,222 @@
 //! The Hotel: a ruined film set round one tall stairwell, and in 1936 every room of it has its own
 //! down.
+//!
+//! `plan.rs` says where everything is, `state.rs` what happens and `fall.rs` how things fall from
+//! room to room. The rest builds what there is to be seen: `shell.rs` the walls, `rooms.rs` and
+//! `furniture.rs` what stands in them, `doors.rs`, `piano.rs`, `safe.rs` and `palm.rs` the big moving
+//! parts, `fittings.rs` the small ones, `cast.rs` and `figures.rs` the guests.
+
+mod burst;
+mod canvas;
+mod cast;
+mod doors;
+mod fall;
+mod figures;
+mod fittings;
+mod furniture;
+mod kit;
+mod light;
+mod palm;
+mod piano;
+mod plan;
+mod play;
+mod rooms;
+mod safe;
+mod scenes;
+mod shell;
+mod slab;
+mod state;
+#[cfg(test)]
+mod tests;
 
 use relic::prelude::*;
 
-use super::stand_in;
-use crate::zone::{BuildCtx, BuildResult, Zone};
+use crate::interact::film::Year;
+use crate::interact::kit as parts;
+use crate::interact::spec::{Effect, EffectKind, Trigger};
+use crate::interact::things::{self, Stuff};
+use crate::shared::Shared;
+use crate::zone::{BuildCtx, BuildResult, Chute, Exit, Gate, Pose, Zone, blank_scene};
+
+use kit::{Kind, Set, Skin, Skins, When};
+use plan::{LIP, MOUTH, SOUTH};
+use state::Hotel;
 
 /// Builds it.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
-    let mut zone = stand_in::room(ctx, Vec3::new(16.0, 18.0, 16.0))?;
-    zone.gameplay.display_name = "The Hotel";
+    let mut scene = blank_scene(0x000000);
+    let stuff = Stuff::new(ctx, &mut scene);
+    let skins = Skins::new(ctx, &mut scene, &stuff)?;
+    let signs = ctx.material(&mut scene, "signs", 1.0)?.with_roughness(0.45);
+    let signs = signs.with_rim(0.0).with_double_sided(false);
+
+    let mut set = Set::new();
+    shell::build(&mut set);
+    shell::stairs(&mut set);
+    rooms::build(&mut set);
+    fittings::build(&mut set);
+    safe::build(&mut set);
+    let plates = doors::fittings(&mut set, &mut scene, signs);
+    let boards = rooms::signs(&mut scene, signs);
+    let plastic = stuff.plastic(0xc9b04a).with_double_sided(true);
+    let slides = safe::slides(&mut scene, plastic);
+    let (mut probe_lit, colliders) = set.spawn(&mut scene, &skins);
+    probe_lit.extend([slides, plates, boards]);
+
+    let arrival = Pose::facing(Vec3::new(0.0, 0.0, SOUTH - 2.4), Vec3::ZERO);
+    let exit = Exit::new(MOUTH, Vec3::NEG_Z, 0.0);
+    let mut zone = Zone::new(scene, arrival, exit);
+    zone.colliders = colliders;
+    zone.ways_out = vec![Gate::Chute(Chute::new(vec![MOUTH, MOUTH - Vec3::Z * 2.0]))];
+    zone.way_in = Some(Gate::Chute(Chute::new(vec![LIP + Vec3::Z * 2.0, LIP])));
+    light::set(&mut zone, probe_lit);
+    zone.shots = play::shots();
+    zone.script = play::script(exit.trigger_center);
+
+    let hotel = Shared::new(Hotel::default());
+    // The nodes are made with the puzzle, once the light is baked; the hook that moves them is made
+    // here and finds them then.
+    let show: Shared<Option<Show>> = Shared::new(None);
+    let (played, drawn) = (hotel.clone(), show.clone());
+    zone.animate = Some(Box::new(move |scene, _| {
+        if let Some(show) = &*drawn.borrow() {
+            show.draw(scene, &played.borrow());
+        }
+    }));
+    zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
+        let (gameplay, made) = furnish(scene, &stuff, &skins, signs, &hotel);
+        show.replace(Some(made));
+        gameplay
+    }));
     Ok(zone)
+}
+
+/// Everything that moves.
+struct Show {
+    /// What there is only today, and only in 1936. This hook shows the one or the other by itself,
+    /// so that `--shots` finds the room furnished too.
+    years: [Vec<NodeId>; 2],
+    grand: piano::Grand,
+    vault: safe::Vault,
+    palm: palm::Palm,
+    doors: doors::Doors,
+    gear: fittings::Gear,
+    figures: figures::Figures,
+    keys: NodeId,
+    clouds: [NodeId; burst::CLOUDS],
+}
+
+impl Show {
+    fn draw(&self, scene: &mut Scene, hotel: &Hotel) {
+        let film = hotel.year == Year::Film;
+        for (nodes, on) in self.years.iter().zip([!film, film]) {
+            for node in nodes {
+                scene.set_visible(*node, on);
+            }
+        }
+        self.grand.draw(scene, hotel);
+        self.vault.draw(scene, hotel);
+        self.palm.draw(scene, hotel.sprout);
+        self.doors.draw(scene, hotel);
+        self.gear.draw(scene, hotel);
+        self.figures.draw(scene, &hotel.guests);
+        hotel.burst.draw(scene, self.keys);
+        let lamps = f32::from(u8::from(film));
+        burst::draw_clouds(scene, &self.clouds, &hotel.burst, lamps);
+        light::draw(scene, hotel);
+    }
+}
+
+fn furnish(
+    scene: &mut Scene,
+    stuff: &Stuff,
+    skins: &Skins,
+    signs: StandardMaterial,
+    hotel: &Shared<Hotel>,
+) -> (crate::interact::Gameplay, Show) {
+    let mut effects = Vec::new();
+    let mut years = [Vec::new(), Vec::new()];
+    // Everything that is a ruin today is new in 1936. What is of the shell has the same names as
+    // the other things that are not fine, and must not get a second twin.
+    for kind in [Kind::Prop, Kind::Fine] {
+        for skin in skins.all() {
+            let film = skins.of(skin).1;
+            let both = kit::name(kind, When::Both, skin);
+            for node in parts::find(scene, &both) {
+                years[0].push(node);
+                years[1].extend(parts::twin(scene, node, film));
+            }
+            years[0].extend(parts::find(scene, &kit::name(kind, When::Today, skin)));
+            years[1].extend(parts::find(scene, &kit::name(kind, When::Film, skin)));
+        }
+    }
+    let mut items = fittings::items(scene, stuff);
+    if let Some(pail) = items[state::BUCKET].parts.first()
+        && let Some(mesh) = scene.mesh_mut(*pail)
+    {
+        mesh.material = stuff.paint(0xb3221a).with_double_sided(true);
+    }
+    let (piano, grand) = piano::build(scene, stuff);
+    items.push(piano);
+    for n in 0..state::DUCKS.len() {
+        items.push(things::duck(scene, stuff, 1.6, scenes::in_bath(n)));
+    }
+    let vault = safe::vault(scene, stuff);
+    let coat = palm::Coat {
+        bark: skins.of(Skin::Bark).0,
+        frond: skins.of(Skin::Frond).0,
+        wood: skins.of(Skin::Wood).0,
+        boards: skins.of(Skin::Boards).0,
+    };
+    let palm = palm::build(scene, &coat);
+    let doors = doors::build(scene, skins, stuff, signs);
+    let gear = fittings::gear(scene, stuff, skins);
+    let figures = figures::build(scene, stuff, &Hotel::default().guests);
+    let ivory = parts::plain(0xeee9dc, 0.3, 0.0);
+    let keys = burst::keys(scene, ivory);
+    let clouds = burst::clouds(scene);
+
+    let shown = |node: NodeId, when: Trigger| Effect::new(when, 0.0, EffectKind::Show(node));
+    let film = (gear.film.iter().copied())
+        .chain([grand.lid, grand.key])
+        .chain(gear.shades())
+        .chain(gear.hats())
+        .chain(figures.nodes());
+    years[1].extend(film);
+    let grown = Trigger::Flag(state::FLAG_PALM);
+    effects.extend(palm.today.iter().map(|node| shown(*node, grown)));
+    let sprouts = Trigger::Flag(state::FLAG_SPROUT);
+    effects.extend(palm.sprout.iter().map(|node| shown(*node, sprouts)));
+    let waits = Trigger::Flag(state::FLAG_REEL);
+    effects.extend(vault.reel.iter().map(|node| shown(*node, waits)));
+    // The balustrade over the gap, until the palm leans on it.
+    let mut gap = Set::new();
+    shell::balustrade(&mut gap, When::Film, plan::GAP.0, plan::GAP.1);
+    let (rail, _) = gap.spawn(scene, skins);
+    let whole = Trigger::Flag(state::FLAG_WHOLE);
+    effects.extend(rail.into_iter().map(|node| shown(node, whole)));
+
+    let mut toys = doors.toys();
+    toys.extend(gear.toys());
+    let gameplay = play::gameplay(
+        play::Kit {
+            items,
+            toys,
+            effects,
+            reel: vault.reel.clone(),
+        },
+        hotel,
+    );
+    let show = Show {
+        years,
+        grand,
+        vault,
+        palm,
+        doors,
+        gear,
+        figures,
+        keys,
+        clouds,
+    };
+    (gameplay, show)
 }

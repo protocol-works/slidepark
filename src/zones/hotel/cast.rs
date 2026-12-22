@@ -1,0 +1,191 @@
+//! The guests, who stand on whatever is their floor: the shared [`Manner`] in a space of their own,
+//! turned into the room's.
+
+use relic::prelude::*;
+
+use super::plan::{Cell, FLOORS};
+use crate::interact::spec::Pose3;
+use crate::zones::guests::{Act, Bearing, Dress, Hat, Manner, Posture};
+
+/// Who is who.
+pub const BARMAN: usize = 0;
+pub const PORTER: usize = 1;
+pub const GUARD: usize = 2;
+pub const CONDUCTOR: usize = 4;
+pub const SLEEPLESS: usize = 6;
+pub const WAITER: usize = 7;
+pub const HARPIST: usize = 9;
+/// How many there are.
+pub const MANY: usize = 12;
+
+/// Somebody, and what is up for them.
+#[derive(Clone, Copy, Debug)]
+pub struct Guest {
+    /// What they are doing, where up is up.
+    pub manner: Manner,
+    /// Their own space in the room.
+    pub frame: Pose3,
+}
+
+impl Guest {
+    fn new(foot: Vec3, up: Quat, yaw: f32, bearing: Bearing) -> Self {
+        // Their own floor is at the origin, a different corner of it for everybody, so that no two
+        // of them breathe in step.
+        let own = Vec3::new(foot.x, 0.0, foot.y * 1.7 + foot.z);
+        Self {
+            manner: Manner::new(own, yaw, bearing),
+            frame: Pose3::new(foot - up * own, up),
+        }
+    }
+
+    /// Looks at `at` in the room.
+    pub fn watch(&mut self, at: Vec3) {
+        self.manner.watch(Some(self.inward(at)));
+    }
+
+    /// A point of the room in their own space.
+    fn inward(&self, at: Vec3) -> Vec3 {
+        self.frame.rotation.inverse() * (at - self.frame.position)
+    }
+
+    /// Points at something in the room.
+    pub fn point(&mut self, at: Vec3) {
+        self.manner.act(Act::Point(self.inward(at)));
+    }
+
+    /// Holds a hand out, or up, towards `at`.
+    pub fn offer(&mut self, at: Vec3) {
+        self.manner.act(Act::Offer(self.inward(at)));
+    }
+
+    /// Where their parts are in the room.
+    pub fn posture(&self) -> Posture {
+        let own = self.manner.posture();
+        let (at, turn) = (self.frame.position, self.frame.rotation);
+        let out = |(p, q): (Vec3, Quat)| (at + turn * p, turn * q);
+        Posture {
+            body: out(own.body),
+            hat: out(own.hat),
+            upper: out(own.upper),
+            fore: out(own.fore),
+            palm: at + turn * own.palm,
+        }
+    }
+
+    /// Where their hat is in the room.
+    pub fn head(&self) -> Vec3 {
+        self.frame.position + self.frame.rotation * self.manner.head()
+    }
+}
+
+/// The tea party's table on the wall of the well, and the way up from it.
+pub const TEA: Vec3 = Vec3::new(super::plan::WIDE, 1.45, 0.95);
+/// The turn that stands something on that wall.
+pub fn on_east_wall() -> Quat {
+    Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
+}
+
+/// Everybody where they are at the start.
+pub fn guests() -> [Guest; MANY] {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let stand = |cell: Cell, right: f32, deep: f32, yaw: f32| {
+        Guest::new(
+            cell.at(right, 0.0, deep),
+            cell.turn(),
+            yaw,
+            Bearing::Standing,
+        )
+    };
+    let sit = |cell: Cell, right: f32, deep: f32, yaw: f32| {
+        Guest::new(cell.at(right, 0.0, deep), cell.turn(), yaw, Bearing::Seated)
+    };
+    let wall = on_east_wall();
+    // Beside the table: one below it and one over it, as the room sees them.
+    let tea = |along: f32, yaw: f32| {
+        Guest::new(
+            TEA + Vec3::new(-0.0, along, 0.0),
+            wall,
+            yaw,
+            Bearing::Seated,
+        )
+    };
+    let up = Quat::IDENTITY;
+    [
+        stand(Cell::Bar, 0.4, 2.35, PI),
+        stand(Cell::Desk, 0.55, 2.2, PI),
+        Guest::new(Vec3::new(-1.62, 0.0, -5.75), up, PI + 0.5, Bearing::Seated),
+        sit(Cell::Study, -1.6, 1.9, PI - 0.6),
+        stand(Cell::Band, 1.62, 1.55, PI * 0.72),
+        sit(Cell::Parlour, -0.75, 1.75, PI - 0.4),
+        stand(Cell::Bed, -0.2, 2.88, PI),
+        stand(Cell::Ball, 1.62, 1.5, PI + 0.5),
+        stand(Cell::Loft, -1.72, 1.2, PI - 0.5),
+        Guest::new(
+            Vec3::new(4.5, FLOORS[3] + 1.17, -5.95),
+            up,
+            PI - 0.9,
+            Bearing::Seated,
+        ),
+        tea(-0.86, -FRAC_PI_2),
+        tea(0.86, FRAC_PI_2),
+    ]
+}
+
+/// What they came in: the greys are for the film, the colours for whoever brings some.
+pub const DRESS: [Dress; MANY] = {
+    const fn dress(hat: Hat, coat: u32, felt: u32) -> Dress {
+        Dress { hat, coat, felt }
+    }
+    [
+        dress(Hat::Trilby, 0xd8d2c4, 0x4a2a24),
+        dress(Hat::Bowler, 0x6e1f26, 0x541a20),
+        dress(Hat::Bowler, 0x2c3340, 0x17171b),
+        dress(Hat::Trilby, 0x6a5636, 0x4a3b26),
+        dress(Hat::Top, 0x19191d, 0x121215),
+        dress(Hat::Cloche, 0x7d5a76, 0x9b3d56),
+        dress(Hat::Cloche, 0xc9d3dc, 0x7e93a8),
+        dress(Hat::Top, 0xe2dccd, 0x1b1a1d),
+        dress(Hat::Bowler, 0x4c5a3a, 0x2a2f22),
+        dress(Hat::Cloche, 0xe8e2d2, 0xd9b64c),
+        dress(Hat::Cloche, 0x3a5a4c, 0x7a3346),
+        dress(Hat::Trilby, 0x74492c, 0x3c2a1e),
+    ]
+};
+
+#[cfg(test)]
+mod tests {
+    const READER: usize = 3;
+    const KNITTER: usize = 5;
+    use super::*;
+
+    #[test]
+    fn guests_on_walls_and_ceilings_look_at_what_they_are_told_to() {
+        for (index, mut guest) in guests().into_iter().enumerate() {
+            let head = guest.head();
+            let ahead = guest.posture().hat.1 * Vec3::NEG_Z;
+            let at = head + ahead * 3.0 + guest.frame.rotation * Vec3::new(0.3, 0.5, 0.2);
+            guest.watch(at);
+            for _ in 0..400 {
+                guest.manner.step(1.0 / 60.0);
+            }
+            let (hat, turn) = guest.posture().hat;
+            let off = (turn * Vec3::NEG_Z).angle_between(at - hat);
+            assert!(off < 0.2, "guest {index} looks {off} rad past it");
+        }
+    }
+
+    #[test]
+    fn guests_have_their_feet_on_their_own_floor() {
+        for cell in [Cell::Study, Cell::Parlour, Cell::Bed, Cell::Ball] {
+            let index = match cell {
+                Cell::Study => READER,
+                Cell::Parlour => KNITTER,
+                Cell::Bed => SLEEPLESS,
+                _ => WAITER,
+            };
+            let guest = guests()[index];
+            let up = guest.head() - guest.posture().body.0;
+            assert!(up.normalize().dot(-cell.down()) > 0.98, "{cell:?}");
+        }
+    }
+}
