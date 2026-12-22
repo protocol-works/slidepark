@@ -24,6 +24,8 @@ mod slides;
 mod vines;
 mod water;
 
+pub use lens::away;
+
 use relic::prelude::*;
 
 use crate::assets::detail::Surface;

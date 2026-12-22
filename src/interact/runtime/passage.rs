@@ -77,14 +77,16 @@ impl Passage {
         props: &mut PhysicsWorld,
         feet: Vec3,
     ) {
-        let lies = (items.iter().zip(&gameplay.items)).any(|(state, item)| {
-            let turn = state.pose.rotation;
-            let reach = (turn * Vec3::X).abs() * item.half.x
-                + (turn * Vec3::Y).abs() * item.half.y
-                + (turn * Vec3::Z).abs() * item.half.z;
-            !state.gone() && self.holds(state.pose.position, reach)
-        });
-        let stands = self.stands(feet);
+        // What is thrown at a wall that stands there does not open it.
+        let lies = self.stop.is_none()
+            && (items.iter().zip(&gameplay.items)).any(|(state, item)| {
+                let turn = state.pose.rotation;
+                let reach = (turn * Vec3::X).abs() * item.half.x
+                    + (turn * Vec3::Y).abs() * item.half.y
+                    + (turn * Vec3::Z).abs() * item.half.z;
+                !state.gone() && self.holds(state.pose.position, reach)
+            });
+        let stands = self.wall.is_none() && self.stands(feet);
         set(&mut self.wall, !open && !stands, wall, walkers);
         set(&mut self.stop, !open && !lies, wall, props);
     }

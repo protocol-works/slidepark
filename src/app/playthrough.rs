@@ -2,6 +2,7 @@
 //! real game one tick at a time and says when a screenshot is due.
 
 use crate::game::{Event, Game, Mode};
+use crate::goggles::Viewer;
 use crate::input::Input;
 use crate::route::{Later, MOUTHS};
 use crate::script::{ScriptRunner, Step};
@@ -16,7 +17,7 @@ const IDLE_LIMIT: f32 = 6.0;
 /// Seconds the playthrough looks at the title before it presses Enter.
 const TITLE_SECONDS: f32 = 2.0;
 /// Longest playthrough, in seconds of game time.
-const TIME_LIMIT: f32 = 2400.0;
+const TIME_LIMIT: f32 = 3600.0;
 /// Where the full route ends: the second time the player reaches it, after everything.
 const LAST_STOP: usize = GREENHOUSE;
 
@@ -129,7 +130,7 @@ impl Playthrough {
     fn steps(&mut self, zone: usize) -> Option<Vec<Step>> {
         let route = self.game.route();
         let loaded = self.game.world.zone(zone)?;
-        let home = self.homecomings == 2;
+        let home = self.homecomings == 2 && !route.summer();
         let reels = route.reels();
         let again = route.astray() || home || (route.summer() && reels > 0);
         if let (true, Some(revisit)) = (again, loaded.zone.revisit) {
@@ -140,7 +141,13 @@ impl Playthrough {
                 self.missed = true;
                 take = (take + 4) % MOUTHS;
             }
-            return Some(revisit(&Visit { clue, reels, take }));
+            let mut steps = revisit(&Visit { clue, reels, take });
+            if home && self.route == Route::Full {
+                // And on into the third lap, by the slide the lens has opened.
+                let exit = loaded.zone.exits.first().map(|exit| exit.trigger_center);
+                steps.extend(exit.into_iter().flat_map(crate::zones::to_the_matinee));
+            }
+            return Some(steps);
         }
         let mut steps = loaded.zone.gameplay.solve.clone();
         steps.extend_from_slice(&loaded.zone.script);
@@ -156,7 +163,14 @@ impl Playthrough {
         self.note_stuck();
         self.runner = match self.game.mode() {
             // First the puzzle that opens the exit, then the zone's own walk.
-            Mode::Walk { zone } => self.steps(zone).map(ScriptRunner::new),
+            Mode::Walk { zone } => self.steps(zone).map(|mut steps| {
+                let route = self.game.route();
+                if route.summer() && !matches!(self.game.hud().viewer, Viewer::None | Viewer::Now) {
+                    // The rooms of the film are written for somebody who comes in today.
+                    steps.splice(0..0, [Step::Goggles, Step::Wait(1.0)]);
+                }
+                ScriptRunner::new(steps)
+            }),
             _ => None,
         };
         self.idle = 0.0;
@@ -227,17 +241,24 @@ impl Playthrough {
                     left: 0.0,
                 });
             }
-            if runner.finished() && self.homecomings == 2 {
+            let last = self.homecomings == 2 && self.route != Route::Full;
+            if runner.finished() && last {
                 // Home again, and played enough.
                 self.note_stuck();
                 self.closing = Some(1.5);
             } else if runner.finished() {
                 self.idle += TICK;
                 if self.idle > IDLE_LIMIT {
+                    self.note_stuck();
                     let feet = self.game.player().feet;
+                    let hud = self.game.hud();
+                    let route = self.game.route();
+                    let trouble = &self.warnings;
                     return Err(format!(
-                        "zone '{scene_before}': the script ended without entering the slide (player at {feet:.2}); \
-                         its last step should walk into `exit.trigger_center`"
+                        "zone '{scene_before}': the script ended without entering the slide (player at {feet:.2}, \
+                         {route:?}, told {:?}, {trouble:?}); \
+                         its last step should walk into `exit.trigger_center`",
+                        hud.objective
                     )
                     .into());
                 }
@@ -388,17 +409,18 @@ mod tests {
             }
         }
         // Four rides round the park, one down to the hall, one wrong, three rooms there and
-        // back, and the way out.
-        assert_eq!(rides, 4 + 1 + 1 + 6 + 1);
-        assert_eq!(changes, 2 * rides, "every ride changes the scene twice");
+        // back, and the way out. Then one to the pictures and three there and back.
+        assert_eq!(rides, 4 + 1 + 1 + 6 + 1 + 1 + 6);
+        assert_eq!(
+            changes,
+            2 * rides + 1,
+            "every ride changes the scene twice, and the end once"
+        );
         assert!(
             !run.game.route().astray(),
             "and the park keeps to its map again"
         );
-        assert!(
-            run.game.route().summer(),
-            "the lens of 1936 is in the goggles"
-        );
+        assert!(run.game.seen_it_all(), "the last reel has been shown");
         (path, shots, run.warnings().to_vec())
     }
 
@@ -470,16 +492,9 @@ mod tests {
     fn the_full_route_completes_and_replays_exactly() {
         let (path, shots, warnings) = run();
         assert!(warnings.is_empty(), "{warnings:?}");
-        // Every zone and every link of the first two laps produced at least one screenshot, and
-        // the loop closed. The script does not go on into the third.
-        for name in crate::zones::ZONES[..crate::zones::HOUSE]
-            .iter()
-            .map(|z| z.name)
-            .chain(
-                crate::links::LINKS[..crate::links::MATINEE]
-                    .iter()
-                    .map(|l| l.name),
-            )
+        // Every zone and every link produced at least one screenshot, and it ended where it began.
+        for name in (crate::zones::ZONES.iter().map(|z| z.name))
+            .chain(crate::links::LINKS.iter().map(|l| l.name))
         {
             assert!(
                 shots.iter().any(|s| s.starts_with(name)),
@@ -492,7 +507,7 @@ mod tests {
             assert!(shots.contains(&solved), "{solved} missing: {shots:?}");
         }
         assert_eq!(shots.first().map(String::as_str), Some("observatory-title"));
-        assert_eq!(shots.last().map(String::as_str), Some("greenhouse-return"));
+        assert_eq!(shots.last().map(String::as_str), Some("observatory-return"));
         assert!(path.iter().all(|p| p.is_finite()));
 
         let (again, shots_again, _) = run();

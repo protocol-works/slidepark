@@ -4,6 +4,7 @@
 use relic::prelude::*;
 
 use super::{Game, Stage};
+use crate::look::FILM_CONTRAST;
 
 /// How far the grey of the film leans to a warm silver, linear.
 const SILVER: [f32; 3] = [1.03, 1.0, 0.95];
@@ -18,12 +19,17 @@ impl Game {
         } else {
             0.0
         };
+        let contrast = match stage {
+            Stage::Zone(zone) => self.world.zones.get(zone).and_then(Option::as_ref),
+            Stage::Link(_) => None,
+        }
+        .map_or(FILM_CONTRAST, |loaded| loaded.zone.film_contrast);
         let film = (grey > 0.0).then(|| {
             let mut film = Film::new()
                 .with_grey(grey)
                 .with_tint(SILVER)
                 .with_grain(0.035)
-                .with_contrast(1.08);
+                .with_contrast(contrast);
             if let Stage::Zone(zone) = stage {
                 let eye = self.eye().map_or(self.player.eye(), |eye| eye.at);
                 let (leaks, count) = self.play.patches(zone, eye);

@@ -91,7 +91,7 @@ impl ZoneRuntime {
         } = self;
         if let (Some(film), Some(set)) = (film, &gameplay.film) {
             film.step(dt, set, items, toys, walker, done, story);
-            film.drive(gameplay, items, props);
+            film.drive(set, gameplay, items, props);
             for cue in &film.acts.cues {
                 heard.score.note(*cue);
             }
