@@ -262,6 +262,7 @@ fn gameplay(
             gives: loose::REEL,
             centre: booth::reel_at(),
             radius: 0.10,
+            size: booth::REEL_R,
             reach: 2.6,
             step: Some(STEP_REEL),
         }],

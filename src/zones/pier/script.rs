@@ -163,7 +163,12 @@ pub fn solve() -> Vec<Step> {
         Wait(3.6),
         Shot("beam-on-moon"),
         Interact,
-        Wait(1.0),
+        Film {
+            name: "moon-covered",
+            frames: 9,
+            every: 0.13,
+        },
+        Wait(1.5),
         Shot("moon-in-hand"),
     ];
     // The way up; the sea comes along.

@@ -4,6 +4,7 @@ use relic::prelude::*;
 
 use super::Play;
 use super::aim::Target;
+use super::carry::HoldView;
 use super::film::state::{Taker, Unlike};
 use super::film::{Cue, Leak, MOST_LEAKS, Year};
 use super::runtime::ZoneRuntime;
@@ -26,6 +27,59 @@ pub(super) struct Done {
 const PLAIN: &str = "It has no colour to give";
 const TOO_BRIGHT: &str = "The colour gives it away";
 const NOT_ALIKE: &str = "They look nothing alike";
+
+/// Seconds it takes to hold something up to its double, and to look at it for a moment.
+const COVERS: f32 = 0.62;
+/// How near and how far from the eye it is held.
+const ARM: (f32, f32) = (0.55, 1.6);
+/// What is held up looks a little larger than its double.
+const HIDES: f32 = 0.94;
+/// Share of the way to the double at which it is held at most.
+const BEFORE: f32 = 0.68;
+/// How far one may look away from the double meanwhile, in radians.
+const LOOKS_AWAY: f32 = 0.7;
+
+/// What comes of holding an item up for one more tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Cover {
+    /// It is on its way: here, and so many metres from the eye.
+    Rises(Vec3, f32),
+    /// It covers its double.
+    Covers,
+    /// The player looks elsewhere, or there is nothing left to cover.
+    Lowered,
+}
+
+/// How it goes with the held item `held`, of the half extents `half`, held up to swap `index` for
+/// `t` seconds.
+pub(super) fn cover(
+    runtime: &ZoneRuntime,
+    gameplay: &Gameplay,
+    (index, held): (usize, usize),
+    half: Vec3,
+    view: &HoldView,
+    t: f32,
+) -> Cover {
+    let set = gameplay.film.as_ref();
+    let Some(swap) = set.and_then(|set| set.swaps.get(index)) else {
+        return Cover::Lowered;
+    };
+    let alike = set.zip(runtime.film.as_ref()).is_some_and(|(set, film)| {
+        film.year() == Year::Film && film.unlike(set, index, held).is_none()
+    });
+    let to = swap.centre - view.eye;
+    let distance = to.length();
+    if !alike || distance > swap.reach + swap.radius || to.angle_between(view.dir) > LOOKS_AWAY {
+        return Cover::Lowered;
+    }
+    if t >= COVERS {
+        return Cover::Covers;
+    }
+    // As far off as makes it hide the other, as far as the arm goes, and well before it.
+    let hides = HIDES * distance * half.max_element() / swap.size.max(1e-3);
+    let out = hides.clamp(ARM.0, ARM.1).min(BEFORE * distance);
+    Cover::Rises(swap.centre, out)
+}
 
 /// Uses the held item `held` on `target`.
 pub(super) fn work(

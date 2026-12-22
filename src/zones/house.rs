@@ -411,6 +411,7 @@ fn furnish(
             gives: state::DOORLET,
             centre: walks::DOOR_IN_FILM,
             radius: 0.9,
+            size: 1.5,
             reach: 16.0,
             step: None,
         }],

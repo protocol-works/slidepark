@@ -13,7 +13,7 @@ use relic::prelude::*;
 use super::bearer::withheld;
 use super::bodies::{STRIKE_PAUSE, fixed_body, loose_body, struck};
 use super::effects::{Signals, ease, follow, progress};
-use super::film::FilmState;
+use super::film::{Cue, FilmState};
 use super::float;
 use super::heard::Heard;
 use super::spec::{EffectKind, Gameplay, Pose3, Trigger};
@@ -366,6 +366,11 @@ impl ZoneRuntime {
             }
             self.heard.bear(by.bearing(), seat.position);
         }
+    }
+
+    /// Lets the cue `name` be heard at `at`, `gain` loud.
+    pub fn call_out(&mut self, name: &'static str, at: Vec3, gain: f32) {
+        self.heard.score.note(Cue { name, at, gain });
     }
 
     /// Uses toy `index`: it moves on to its next state.

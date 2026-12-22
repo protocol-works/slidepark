@@ -391,6 +391,7 @@ fn furnish(
             gives: state::PAPER_MOON,
             centre: MOON,
             radius: MOON_RADIUS,
+            size: MOON_RADIUS,
             reach: 34.0,
             step: Some(state::STEP_MOON),
         }],

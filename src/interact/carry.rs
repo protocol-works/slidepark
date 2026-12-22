@@ -92,14 +92,34 @@ pub enum Hands {
         /// Where it is in the hand.
         grip: Grip,
     },
+    /// Holding an item up to something in the picture that looks like it: it rises until it covers
+    /// it, and then the two change places.
+    Covering {
+        /// Index of the item.
+        item: usize,
+        /// Where it is on its way up.
+        grip: Grip,
+        /// What it is held up to ([`crate::interact::film::FilmSet::swaps`]).
+        swap: usize,
+        /// Seconds since it set off.
+        t: f32,
+    },
 }
 
 impl Hands {
     /// The carried item, if any.
     pub fn item(&self) -> Option<usize> {
         match self {
-            Self::Carrying { item, .. } => Some(*item),
+            Self::Carrying { item, .. } | Self::Covering { item, .. } => Some(*item),
             _ => None,
+        }
+    }
+
+    /// The same hands, back at the hip with what they held up.
+    pub fn lowered(self) -> Self {
+        match self {
+            Self::Covering { item, grip, .. } => Self::Carrying { item, grip },
+            other => other,
         }
     }
 
@@ -173,9 +193,40 @@ impl Grip {
         hold: Quat,
         world: &PhysicsWorld,
     ) {
+        self.follow(dt, view, anchor(view, radius), radius, world);
+        // Turn with the player, and lean a little into the lag.
+        let lag = self.spring.target - self.spring.value;
+        let lean_axis = Vec3::Y.cross(lag);
+        let lean = Quat::from_scaled_axis(lean_axis.clamp_length_max(0.35) * 1.2);
+        self.turn(dt, lean * Quat::from_rotation_y(view.yaw) * hold);
+    }
+
+    /// Advances the item by `dt` on its way to the point `out` metres from the eye towards `at`,
+    /// where it stands before whatever is there, face on. The rest is as in [`Self::step`].
+    pub fn cover(
+        &mut self,
+        dt: f32,
+        view: &HoldView,
+        (at, out): (Vec3, f32),
+        radius: f32,
+        hold: Quat,
+        world: &PhysicsWorld,
+    ) {
+        let way = (at - view.eye).normalize_or(view.dir);
+        self.follow(dt, view, view.eye + way * out, radius, world);
+        let yaw = (-way.x).atan2(-way.z);
+        let pitch = way.y.clamp(-1.0, 1.0).asin();
+        self.turn(
+            dt,
+            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * hold,
+        );
+    }
+
+    /// Pulls the item towards `to`, on the player's side of whatever is in `world`.
+    fn follow(&mut self, dt: f32, view: &HoldView, to: Vec3, radius: f32, world: &PhysicsWorld) {
         // The sweep starts at the chest side of the eye, so a low item is not cut off by the
         // sphere scraping the player's own sight line along a table edge.
-        let (target, _) = reachable(world, view.eye, anchor(view, radius), radius);
+        let (target, _) = reachable(world, view.eye, to, radius);
         self.spring.set_target(target);
         self.spring.value += view.velocity * (dt * FOLLOW);
         self.spring.step(dt);
@@ -186,12 +237,9 @@ impl Grip {
             self.spring.velocity -= normal * into;
             self.spring.value = value;
         }
+    }
 
-        // Turn with the player, and lean a little into the lag.
-        let lag = self.spring.target - self.spring.value;
-        let lean_axis = Vec3::Y.cross(lag);
-        let lean = Quat::from_scaled_axis(lean_axis.clamp_length_max(0.35) * 1.2);
-        let wanted = lean * Quat::from_rotation_y(view.yaw) * hold;
+    fn turn(&mut self, dt: f32, wanted: Quat) {
         self.rotation = self
             .rotation
             .slerp(wanted, 1.0 - (-14.0 * dt).exp())

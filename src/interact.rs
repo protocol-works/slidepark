@@ -40,6 +40,7 @@ pub use aim::Target;
 use aim::{aim, prompt};
 use carry::{Grip, Handle, Hands, HoldView};
 use effects::Signals;
+use filming::Cover;
 use heard::Heard;
 use runtime::{Walker, ZoneRuntime, wheel_of};
 pub use spec::Gameplay;
@@ -401,6 +402,8 @@ impl Play {
         self.target = match self.hands {
             // A hand on a wheel stays on it: the head does not turn while it does.
             Hands::Using { what, .. } if wheel_of(gameplay, what).is_some() => what.into(),
+            // Nothing else is in the way of a thing that is being held up.
+            Hands::Covering { .. } => Target::None,
             _ => aim(
                 &view,
                 gameplay,
@@ -425,7 +428,44 @@ impl Play {
         self.vr_exit_requested = None;
         let mut complete = None;
         let mut hands = self.hands;
+        if input.drop || input.throw || ride.is_some() {
+            hands = hands.lowered();
+        }
         match &mut hands {
+            Hands::Covering {
+                item,
+                grip,
+                swap,
+                t,
+            } => {
+                let (item, index) = (*item, *swap);
+                *t += dt;
+                let def = gameplay.items.get(item);
+                let half = def.map_or(Vec3::splat(0.1), |def| def.half);
+                match filming::cover(runtime, gameplay, (index, item), half, &view, *t) {
+                    Cover::Rises(at, out) => {
+                        let radius = carry::sweep_radius(half);
+                        let hold = def.map_or(Quat::IDENTITY, |def| def.hold);
+                        grip.cover(dt, &view, (at, out), radius, hold, runtime.props());
+                        if let Some(state) = runtime.items.get_mut(item) {
+                            state.pose = grip.pose();
+                        }
+                    }
+                    Cover::Covers => {
+                        let target = Target::Swap(index);
+                        let done = filming::work(runtime, gameplay, puzzle, target, item);
+                        complete = done.step;
+                        // The other one comes down into the hand from there.
+                        let grip = *grip;
+                        hands = match done.holds {
+                            Some(Some(item)) => Hands::Carrying { item, grip },
+                            _ => hands.lowered(),
+                        };
+                        runtime.call_out("lookalikes-cut", grip.pose().position, 0.8);
+                    }
+                    Cover::Lowered => hands = hands.lowered(),
+                }
+            }
             Hands::Carrying { item, grip } => {
                 let item = *item;
                 if let Some(def) = gameplay.items.get(item) {
@@ -470,19 +510,29 @@ impl Play {
                         Target::Mark(_) => throw = true,
                         Target::Exit(exit) if solved => ride = Some(exit),
                         Target::Exit(_) => self.hud.push_toast(locked),
-                        Target::Item(_) | Target::Spot(_) | Target::Cradle(_) | Target::Swap(_) => {
+                        Target::Swap(swap) => {
+                            match filming::mismatch(runtime, gameplay, puzzle, swap, item) {
+                                Some(why) => self.hud.push_toast(why),
+                                None => {
+                                    let (grip, t) = (*grip, 0.0);
+                                    runtime.call_out("held-up", grip.pose().position, 0.5);
+                                    hands = Hands::Covering {
+                                        item,
+                                        grip,
+                                        swap,
+                                        t,
+                                    };
+                                }
+                            }
+                        }
+                        Target::Item(_) | Target::Spot(_) | Target::Cradle(_) => {
                             let done = filming::work(runtime, gameplay, puzzle, self.target, item);
                             if let Some(why) = done.why {
                                 self.hud.push_toast(why);
                             }
                             complete = done.step;
-                            match done.holds {
-                                Some(Some(other)) => {
-                                    let grip = Grip::take(grip.pose());
-                                    hands = Hands::Carrying { item: other, grip };
-                                }
-                                Some(None) => hands = Hands::Empty,
-                                None => {}
+                            if done.holds == Some(None) {
+                                hands = Hands::Empty;
                             }
                         }
                         // E on nothing puts the thing down.
@@ -719,7 +769,7 @@ impl Play {
             Hands::Using { what, .. } => world
                 .zone(zone)
                 .is_some_and(|loaded| wheel_of(&loaded.zone.gameplay, what).is_some()),
-            Hands::Empty | Hands::Carrying { .. } => false,
+            Hands::Empty | Hands::Carrying { .. } | Hands::Covering { .. } => false,
         };
         if busy && input.interact_held {
             Input {
@@ -743,7 +793,7 @@ impl Play {
         self.hud.age_toasts(dt);
         self.hands = match self.hands {
             Hands::Using { .. } | Hands::Spent => Hands::Empty,
-            other => other,
+            other => other.lowered(),
         };
         self.target = Target::None;
         self.hud.phase = phase;

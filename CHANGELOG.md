@@ -111,7 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 1936 has rules of its own. What is held while the goggles are switched comes along. Whatever is from
   today keeps its colour there, and the colour leaks: a painted sea turns wet round a lifebuoy, a
   sandbag gets its weight, popcorn that hung in the air falls down. Colour can be given away, which
-  leaves the giver grey, and what is grey changes places with whatever looks like it from here.
+  leaves the giver grey, and what is grey changes places with whatever looks like it from here: it
+  rises until it covers its double, there is a cut, and it is the other that comes down into the hand.
 - The Picture House, the cinema on an evening it has waited ninety years for, is visited four times,
   and more seats are taken every time. The audience looks at what matters next, lifts its hats to
   colour, passes a beach ball along over its heads and, on opening night, comes into bloom row by row.

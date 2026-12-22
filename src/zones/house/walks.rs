@@ -247,7 +247,12 @@ fn fetch_the_door() -> Vec<Step> {
         Step::Wait(0.4),
         Step::Shot("door-in-film"),
         Step::Interact,
-        Step::Wait(0.9),
+        Step::Film {
+            name: "door-covered",
+            frames: 9,
+            every: 0.13,
+        },
+        Step::Wait(1.4),
         Step::Shot("door-in-hand"),
         Step::WalkTo(Vec3::new(-4.9, 0.0, -5.2)),
         Step::LookAt(props::HOOK),

@@ -110,7 +110,12 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(reel_at()),
         Step::Wait(0.3),
         Step::Interact,
-        Step::Wait(0.4),
+        Step::Film {
+            name: "reel-covered",
+            frames: 9,
+            every: 0.13,
+        },
+        Step::Wait(1.2),
         Step::LookAt(Vec3::new(-0.75, 1.35, -2.5)),
         Step::Wait(0.8),
         Step::Shot("reel-in-hand"),

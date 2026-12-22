@@ -7,6 +7,20 @@ use Anchor::{Head, Used};
 
 /// What the room calls out.
 pub const VOICES: &[Voice] = &[
+    // In every room: a thing is held up to its double, and with a cut in the film it is the other.
+    voice(
+        "held-up",
+        1.0,
+        &[t(0.0, PaperWhirl, Used, 0.35).at_rate(1.5)],
+    ),
+    voice(
+        "lookalikes-cut",
+        1.5,
+        &[
+            t(0.0, ToyClick, Used, 0.9).at_rate(1.5),
+            t(0.02, FilmOff, Used, 0.4).at_rate(1.8),
+        ],
+    ),
     // The greenhouse: something of brass and glass comes down on the tiles of the pool.
     voice(
         "lens",
