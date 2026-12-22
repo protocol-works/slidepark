@@ -47,8 +47,8 @@ pub const LAMP: Vec3 = Vec3::new(4.4, 6.75, -4.0);
 /// Where the lighthouse takes colour: a painted lantern by its door.
 pub const LANTERN: Vec3 = Vec3::new(3.3, 1.3, -2.9);
 
-/// The door beside it, which is paint as well.
-pub const DOOR: Vec3 = Vec3::new(3.03, 1.05, -3.76);
+/// The painted door beside it takes colour as well: the middle of the two, and how far that reaches.
+pub const WALL: (Vec3, f32) = (Vec3::new(3.16, 1.2, -3.32), 0.92);
 
 /// The painters' bridge under the sky: its middle and its size.
 pub const BRIDGE: Vec3 = Vec3::new(0.9, 4.2, -13.26);

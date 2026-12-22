@@ -14,6 +14,9 @@ const THROUGH: f32 = 0.42;
 /// How fast the seam pulls itself together again.
 const CLOSES: f32 = 1.5;
 
+/// How far down the floor of today may be for the goggles to come off in the water.
+const DROPS: f32 = 0.5;
+
 impl Pier {
     /// How far the seam gapes, `0.0..=1.0`: from a push, or from something that hit it.
     pub fn gives(&self) -> f32 {
@@ -184,7 +187,7 @@ impl Pier {
             Reel::Rolling(t) => Reel::Rolling(t + dt),
             Reel::Lying => Reel::Lying,
         };
-        let wades = matches!(who, Passenger::Wading(_)) && feet.y > FLOOR + 0.15;
+        let wades = matches!(who, Passenger::Wading(_)) && feet.y > FLOOR + DROPS;
         acts.refuses = (afloat || wades).then_some("There is nothing to stand on today");
     }
 }

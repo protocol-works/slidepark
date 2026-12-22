@@ -45,8 +45,8 @@ use crate::zones::guests::{Dress, Figure, Hat};
 
 use cast::Cast;
 use plan::{
-    BACK, BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, DOOR, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN,
-    MOON, MOON_RADIUS, POT, RENT, REST, ROWS, SEAM, SHEET, SUNK, TOWER, WIND, landing,
+    BACK, BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, EAVES, EDGE, FLOOR, HALL, HOOK, MOON,
+    MOON_RADIUS, POT, RENT, REST, ROWS, SEAM, SHEET, SUNK, TOWER, WALL, WIND, landing,
 };
 use shell::{LIP, MOUTH, Set, Skins};
 use state::Pier;
@@ -369,22 +369,14 @@ fn furnish(
             Thing::prop(0.9),
         ],
         spots: vec![
+            // Lantern and painted door are one place: either is what somebody would hold a colour to.
             Spot {
                 name: "lighthouse",
-                focus: LANTERN,
-                radius: 0.6,
+                focus: WALL.0,
+                radius: WALL.1,
                 glow: 3.3,
                 step: Some(state::STEP_LIGHT),
                 parts: Vec::new(),
-            },
-            // It only turns green, but whoever needs a grey ball can always leave the colour here.
-            Spot {
-                name: "painted door",
-                focus: DOOR,
-                radius: 0.4,
-                glow: 1.3,
-                step: None,
-                parts: kit::find(scene, "painted-door"),
             },
         ],
         cradles: vec![

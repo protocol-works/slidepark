@@ -21,7 +21,10 @@ impl Room {
 
     /// Gives the colour of the held `item` to the lighthouse, as the game does it.
     fn light_with(&mut self, item: usize) {
-        assert_eq!(self.now.pass_colour(item, Taker::Spot(0)), Some(true));
+        assert_eq!(
+            self.now.pass_colour(item, Taker::Spot(LIGHTHOUSE)),
+            Some(true)
+        );
         self.done |= 1 << state::STEP_LIGHT;
         self.until("the light on the moon", 40.0, |pier| {
             pier.lamp == state::Lamp::Resting
@@ -131,7 +134,10 @@ fn the_ball_on_the_sea_and_the_lifebuoy_on_the_lighthouse() {
     };
     assert!(need(&room));
     // The lighthouse takes a second colour.
-    assert_eq!(room.now.pass_colour(BEACH_BALL, Taker::Spot(0)), Some(true));
+    assert_eq!(
+        room.now.pass_colour(BEACH_BALL, Taker::Spot(LIGHTHOUSE)),
+        Some(true)
+    );
     assert!(room.waits().contains("hold the grey ball up"));
     assert_eq!(room.now.swap(&room.game, 0, BEACH_BALL), Some(PAPER_MOON));
     room.done |= 1 << state::STEP_MOON;
@@ -142,7 +148,7 @@ fn the_ball_on_the_sea_and_the_lifebuoy_on_the_lighthouse() {
 
 #[test]
 fn what_is_said_is_so_wherever_things_are() {
-    // Each of the two in turn: left in 1936, spent on the door, left there grey, and taken home.
+    // Each of the two in turn: left in 1936, spent on the lighthouse, left there grey, and taken home.
     for item in [LIFEBUOY, BEACH_BALL] {
         for done in [0_u8, 0b1, 0b11] {
             let mut room = Room::new(30.0);
@@ -154,7 +160,13 @@ fn what_is_said_is_so_wherever_things_are() {
             room.film(true);
             room.feet = landing(0);
             room.waits();
-            assert_eq!(room.now.pass_colour(item, Taker::Spot(1)), Some(true));
+            assert_eq!(
+                room.now.pass_colour(item, Taker::Spot(LIGHTHOUSE)),
+                Some(true)
+            );
+            if done != 0 {
+                room.done |= 1 << state::STEP_LIGHT;
+            }
             room.waits();
             room.let_go(item, Vec3::ZERO);
             room.waits();
@@ -164,8 +176,11 @@ fn what_is_said_is_so_wherever_things_are() {
             room.take(other);
             room.film(true);
             room.waits();
-            // The door takes the second as well; now neither of them has any left.
-            assert_eq!(room.now.pass_colour(other, Taker::Spot(1)), Some(true));
+            // The lighthouse takes the second as well; now neither of them has any left.
+            assert_eq!(
+                room.now.pass_colour(other, Taker::Spot(LIGHTHOUSE)),
+                Some(true)
+            );
             room.waits();
             room.let_go(other, Vec3::ZERO);
             room.waits();
@@ -174,6 +189,14 @@ fn what_is_said_is_so_wherever_things_are() {
             room.waits();
         }
     }
+}
+
+#[test]
+fn nothing_that_has_its_colour_is_said_to_be_grey() {
+    // A place without a step never counts as done, and so it is called grey for ever.
+    let room = Room::new(1.0);
+    let film = room.game.film.as_ref().expect("it is a film set");
+    assert!(film.spots.iter().all(|spot| spot.step.is_some()));
 }
 
 #[test]
@@ -194,7 +217,7 @@ fn the_gentleman_throws_back_what_he_is_given() {
         room.feet = Vec3::new(-1.4, 0.0, 2.2);
         room.run(0.5);
         if spent {
-            room.now.pass_colour(item, Taker::Spot(1));
+            room.now.pass_colour(item, Taker::Spot(LIGHTHOUSE));
         }
         assert!(room.now.cradle(&room.game, 1, item), "he takes it");
         room.run(0.8);
@@ -262,6 +285,37 @@ fn one_gets_out_of_the_water_at_the_lighthouse_the_boards_and_the_jetty() {
             }
         }
         assert!(out, "shore {what}: still in the water at {}", player.feet);
+    }
+}
+
+#[test]
+fn the_goggles_come_off_and_on_in_shallow_water() {
+    use crate::input::Input;
+    use crate::player::Player;
+    use crate::zone::Pose;
+
+    let mut room = Room::new(60.0);
+    room.wet_with(BEACH_BALL);
+    let wades = room.pier.borrow().tide.level - tide::WADES;
+    let mut player = Player::at(Pose::facing(
+        Vec3::new(-6.0, wades + 0.02, 3.0),
+        Vec3::new(-6.0, wades, -3.0),
+    ));
+    for (film, floor) in [(true, wades), (false, FLOOR), (true, wades)] {
+        room.film(film);
+        for _ in 0..180 {
+            player.step(room.dt, &Input::default(), &room.walkers);
+            room.feet = player.feet;
+            room.tick();
+            player.feet = room.feet;
+        }
+        assert!(
+            (player.feet.y - floor).abs() < 0.12,
+            "stands at {} and not at {floor}",
+            player.feet.y
+        );
+        let film = room.now.film.as_ref().expect("a film set");
+        assert_eq!(film.acts.refuses, None);
     }
 }
 

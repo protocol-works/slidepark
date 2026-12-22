@@ -89,15 +89,12 @@ fn sliver(index: usize, pier: &Pier) -> Mat4 {
     let z = last - 4.0 * k.powf(1.25);
     let t = pier.time;
     let near = 1.0 - ease(0.0, 0.5, k);
-    // The far end of the path goes with the moon.
-    let goes = if pier.swapped || pier.through() {
-        0.30
-    } else {
-        1.0
-    };
+    // The path goes with the moon; without one these would be nothing but sticks.
+    let shines = f32::from(u8::from(!pier.swapped && !pier.through()));
     let out = pier.boards[BOARDS.len() - 1]
+        * shines
         * (1.0 - ease(0.75, 1.0, k) * 0.4)
-        * (1.0 - ease(0.7, 1.0, k / goes));
+        * (1.0 - ease(0.7, 1.0, k));
     let blink = 0.35 + 0.65 * ((t * (0.9 + 0.13 * n % 0.7) + n * 2.4).sin() * 0.5 + 0.5);
     let wide = (0.50 * near + 0.42 * (1.0 - near)) * (0.65 + 0.35 * (n * 2.7).sin().abs());
     let deep = 0.032;

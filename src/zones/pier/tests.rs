@@ -8,7 +8,7 @@ use crate::interact::film::state::{Story, Taker};
 use crate::interact::runtime::{Place, Walker, ZoneRuntime};
 use crate::player::collision_world;
 use plan::HIGH;
-use state::{BEACH_BALL, LIFEBUOY, PAPER_MOON};
+use state::{BEACH_BALL, LIFEBUOY, LIGHTHOUSE, PAPER_MOON};
 
 mod orders;
 mod sky;
@@ -136,7 +136,10 @@ impl Room {
         });
         self.feet = landing(0);
         self.tick();
-        assert_eq!(self.now.pass_colour(BEACH_BALL, Taker::Spot(0)), Some(true));
+        assert_eq!(
+            self.now.pass_colour(BEACH_BALL, Taker::Spot(LIGHTHOUSE)),
+            Some(true)
+        );
         self.done |= 1 << state::STEP_LIGHT;
         self.until("the sea", 30.0, |pier| pier.front() > 26.0);
         assert_eq!(self.now.swap(&self.game, 0, BEACH_BALL), Some(PAPER_MOON));
@@ -294,9 +297,8 @@ fn whoever_comes_back_can_go_on() {
         room.film(true);
         room.feet = landing(0);
         room.run(1.0);
-        // The lighthouse has its colour already, or else gets it now; the painted door takes it too.
-        let spot = usize::from(done & 0b10 != 0);
-        let passed = room.now.pass_colour(BEACH_BALL, Taker::Spot(spot));
+        // The lighthouse has its colour already, or else gets it now: it takes a second one too.
+        let passed = room.now.pass_colour(BEACH_BALL, Taker::Spot(LIGHTHOUSE));
         assert_eq!(passed, Some(true), "after {done:b}");
         room.done |= 0b10;
         room.until("the sea", 40.0, |pier| pier.front() > 26.0);
