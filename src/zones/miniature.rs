@@ -1,14 +1,311 @@
-//! The Miniature: a dusty loft with the model of the park on a table, and in 1936 the full-size set
-//! of the model outside its window.
+//! The Miniature: a loft over a film stage, with the whole water park as a model on its table, and
+//! outside its window the same park as the set of a film, twenty times as big. Whatever happens on
+//! the table happens out there at the same instant: both are drawn from one state
+//! (`miniature/state.rs`) at two sizes (`miniature/scale.rs`).
+
+mod audience;
+mod board;
+mod buildings;
+mod cast;
+mod drips;
+mod fittings;
+mod ground;
+mod loft;
+mod loose;
+mod movers;
+mod old;
+mod paints;
+mod park;
+mod roll;
+mod scale;
+mod script;
+mod sides;
+mod small;
+mod state;
+mod table;
+#[cfg(test)]
+mod tests;
+mod turnings;
+
+use std::f32::consts::{FRAC_PI_4, PI};
 
 use relic::prelude::*;
 
-use super::stand_in;
-use crate::zone::{BuildCtx, BuildResult, Zone};
+use crate::interact::film::{Cradle, FilmSet, Swap, Year, run_by};
+use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Pose3, Toy, Trigger};
+use crate::interact::wheel::Wheel;
+use crate::look;
+use crate::puzzle::{PuzzleDef, StepDef};
+use crate::shared::Shared;
+use crate::zone::{
+    BakeSpec, BuildCtx, BuildResult, Chute, Collider, Exit, Gate, Pose, Zone, blank_scene,
+};
+
+use cast::{Cast, Lofts};
+use loft::{BORE, HATCH, LIP};
+use paints::Paints;
+use scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, outside};
+use state::{MOUTH, STEP_COLOUR, STEP_REEL, STEP_TREE, Stage, WHEEL_AT};
+
+/// How bright a lamp is in the film, and how bright today.
+struct Light {
+    film: f32,
+    today: f32,
+}
+
+/// The lamps, in the order of the scene's spot lights: the one over the table, the giant one over
+/// the set, and the big light behind the set.
+const LIGHTS: [Light; 3] = [
+    Light {
+        film: 5.6,
+        today: 5.0,
+    },
+    Light {
+        film: 1050.0,
+        today: 0.0,
+    },
+    Light {
+        film: 1500.0,
+        today: 1100.0,
+    },
+];
+
+/// The bulb on the empty stage.
+const GHOST_LIGHT: f32 = 70.0;
 
 /// Builds it.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
-    let mut zone = stand_in::room(ctx, Vec3::new(12.0, 6.0, 12.0))?;
-    zone.gameplay.display_name = "The Miniature";
+    let mut scene = blank_scene(0x05060a);
+    let paints = Paints::new(ctx, &mut scene)?;
+    let shell = loft::build();
+    let colliders = shell.colliders.clone();
+    let lofts = cast::raise(&mut scene, &paints, shell);
+
+    let lamp = fittings::LAMP + Vec3::Y * 0.02;
+    scene.add_spot_light(
+        SpotLight::new(lamp, Vec3::NEG_Y, 0xfff0d8, LIGHTS[0].film, 7.0, 1.12)
+            .with_cast_shadow(true),
+    );
+    scene.add_spot_light(
+        SpotLight::look_at(
+            Vec3::new(6.0, 30.0, 4.0),
+            outside(Vec3::new(-0.2, 0.8, -0.2)),
+            0xfff4e4,
+            LIGHTS[1].film,
+            140.0,
+            0.72,
+        )
+        .with_cast_shadow(true),
+    );
+    scene.add_spot_light(SpotLight::look_at(
+        Vec3::new(-18.0, 34.0, -66.0),
+        Vec3::new(-2.0, 0.0, -40.0),
+        0xe8f0ff,
+        LIGHTS[2].film,
+        120.0,
+        0.46,
+    ));
+    scene.add_point_light(PointLight::new(old::GHOST, 0xffcf94, 0.0, 45.0));
+    let exit = Exit {
+        trigger_center: Vec3::new(MOUTH.x - 0.42, 1.0, MOUTH.z),
+        trigger_half: Vec3::new(0.42, 1.2, 0.75),
+        interact_radius: 2.4,
+        ..Exit::new(MOUTH, Vec3::X, 0.0)
+    };
+    let arrival = Pose::facing(Vec3::new(LIP.x, 0.0, 2.35), Vec3::new(-0.2, 0.0, -1.0));
+    let mut zone = Zone::new(scene, arrival, exit);
+    zone.colliders = colliders;
+    zone.ways_out = vec![Gate::Chute(
+        Chute::new(vec![MOUTH, MOUTH + Vec3::X * 2.4]).with_radius(BORE),
+    )];
+    zone.way_in = Some(Gate::Chute(
+        Chute::new(vec![LIP + Vec3::Z * 2.4, LIP]).with_radius(BORE),
+    ));
+    zone.baked.rects.push(
+        // What comes in by the window.
+        RectAreaLight::new(
+            Vec3::new(0.0, 2.2, LOFT_FRONT - 0.5),
+            0xdfe8f4,
+            3.4,
+            6.0,
+            2.6,
+        )
+        .with_rotation(Quat::from_rotation_y(PI)),
+    );
+    zone.baked.points.push(PointLight::new(
+        Vec3::new(1.5, 2.4, 2.4),
+        0xffd9a8,
+        1.6,
+        9.0,
+    ));
+    zone.bake = BakeSpec::default().with_texels_per_unit(10.0).with_volume(
+        Vec3::new(-LOFT_X + 0.5, 0.3, LOFT_FRONT + 0.3),
+        Vec3::new(LOFT_X - 0.5, 3.6, LOFT_BACK - 0.3),
+    );
+    zone.post = look::with_shafts(look::base().with_exposure(1.1), 0.10, 0.002);
+    zone.shots = script::shots();
+    zone.script = script::script(exit.trigger_center);
+
+    let stage = Shared::new(Stage::default());
+    let show: Shared<Option<Cast>> = Shared::new(None);
+    let (played, drawn) = (stage.clone(), show.clone());
+    zone.animate = Some(Box::new(move |scene, _| {
+        if let Some(cast) = &mut *drawn.borrow_mut() {
+            cast.draw(scene, &played.borrow());
+        }
+    }));
+    zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
+        let (gameplay, cast) = furnish(scene, &paints, &lofts, &stage);
+        show.replace(Some(cast));
+        gameplay
+    }));
     Ok(zone)
 }
+
+fn furnish(
+    scene: &mut Scene,
+    paints: &Paints,
+    lofts: &Lofts,
+    stage: &Shared<Stage>,
+) -> (Gameplay, Cast) {
+    cast::glaze(scene, paints);
+    let (mut cast, items) = Cast::new(scene, paints, lofts, &stage.borrow());
+    let show = |on: Trigger| move |node: &NodeId| Effect::new(on, 0.0, EffectKind::Show(*node));
+    let mut effects: Vec<Effect> = (cast.film.iter().map(show(Trigger::Film)))
+        .chain(cast.today.iter().map(show(Trigger::Unfilmed)))
+        .collect();
+    let lean = Quat::from_rotation_x(fittings::LEAN);
+    for effect in cast::renew(scene, paints) {
+        if let (Trigger::Unfilmed, EffectKind::Show(node)) = (effect.trigger, effect.kind) {
+            cast.today.push(node);
+        }
+        effects.push(effect);
+    }
+    effects.push(Effect::new(
+        Trigger::Used(state::TOY_WHEEL),
+        0.0,
+        EffectKind::Dial {
+            toy: state::TOY_WHEEL,
+            node: cast.wheel,
+            base: lean,
+            axis: lean * Vec3::Z,
+            angle: FRAC_PI_4,
+        },
+    ));
+    (gameplay(items, effects, &cast, stage), cast)
+}
+
+fn gameplay(
+    items: Vec<Item>,
+    effects: Vec<Effect>,
+    cast: &Cast,
+    stage: &Shared<Stage>,
+) -> Gameplay {
+    let toy = |name, verb, focus, radius, part, states| Toy {
+        name,
+        verb,
+        focus,
+        radius,
+        parts: vec![part],
+        states,
+        start: 0,
+        wheel: None,
+    };
+    let ride = stage.borrow().landing();
+    let set = FilmSet {
+        things: loose::things(),
+        cradles: vec![Cradle {
+            name: "model",
+            verb: "Pour over",
+            year: Year::Film,
+            accepts: vec![loose::CAN, loose::JUG],
+            rest: Pose3::new(
+                fittings::HOOK_AT,
+                Quat::from_rotation_y(0.9) * Quat::from_rotation_x(2.05),
+            ),
+            focus: Vec3::new(-0.05, 1.22, 0.05),
+            radius: 0.62,
+        }],
+        swaps: vec![Swap {
+            name: "tiny reel",
+            alike: vec![loose::WHEEL],
+            gives: loose::REEL,
+            centre: buildings::reel_at(),
+            radius: 0.07,
+            reach: 2.6,
+            step: Some(STEP_REEL),
+        }],
+        barriers: vec![
+            Collider::cuboid(ride - Vec3::Y * 0.06, Vec3::new(1.7, 0.12, 1.1)),
+            Collider::aabb(
+                Vec3::new(MOUTH.x - 0.02, MOUTH.y - BORE, MOUTH.z - BORE),
+                Vec3::new(MOUTH.x + 0.3, MOUTH.y + BORE, MOUTH.z + BORE),
+            ),
+        ],
+        machine: Some(run_by(stage)),
+        ..FilmSet::default()
+    };
+    Gameplay {
+        display_name: "The Miniature",
+        exit_name: "slide",
+        items,
+        toys: vec![
+            Toy {
+                wheel: Some(Wheel {
+                    travel: FRAC_PI_4,
+                    teeth: 16,
+                }),
+                ..toy(
+                    "handwheel",
+                    "Turn",
+                    WHEEL_AT,
+                    0.24,
+                    cast.wheel,
+                    state::CYCLE as u8,
+                )
+            },
+            toy("lamp cord", "Pull", fittings::CORD, 0.14, cast.cord, 2),
+            toy(
+                "tiny roof",
+                "Tap",
+                scale::inside(sides::SKYLIGHT),
+                0.12,
+                cast.roof,
+                1,
+            ),
+        ],
+        effects,
+        film: Some(set),
+        puzzle: puzzle(),
+        solve: script::solve(),
+        ..Gameplay::default()
+    }
+}
+
+fn puzzle() -> PuzzleDef {
+    PuzzleDef {
+        steps: vec![
+            StepDef::new("The park on the table is the park outside. Drop something into it.")
+                .plainly(
+                    "Drop the beach ball into the model. Only what has colour weighs anything.",
+                )
+                .with_toast("A giant one has landed outside"),
+            StepDef::new("The tram outside is stuck behind a fallen tree.")
+                .plainly("Turn the brass handwheel: the ball rolls against the tree on the track.")
+                .with_toast("The tram is free"),
+            StepDef::new("There is a reel in the tiny cinema, no bigger than a button.")
+                .plainly("Hold the cartwheel from the tram and use it on the tiny reel.")
+                .after(1 << STEP_TREE, "The tram is still stuck")
+                .with_toast("It is as big as it looks"),
+            StepDef::new("The slide out is only painted on. The can on the tram has colour in it.")
+                .plainly("Pour the can of colour over the model.")
+                .after(1 << STEP_TREE, "The tram is still stuck")
+                .with_toast("The colour runs over the hills"),
+        ],
+        locked: "It is only painted on",
+        solved_objective: "The slide is real.",
+        solved_toast: "",
+    }
+}
+
+const _: () = assert!(STEP_COLOUR == 3 && HATCH.0.x < HATCH.1.x);
