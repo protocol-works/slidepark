@@ -10,6 +10,7 @@ use super::loft::BORE;
 use super::paints::{BEAM, Paints};
 use super::small::{Small, Swatch, paint, woven};
 use super::state::{MOUTH, Stage};
+use super::tubes;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
 use crate::zone::Collider;
@@ -65,6 +66,8 @@ pub struct Picture {
     dark: NodeId,
     beam: NodeId,
     lens: NodeId,
+    /// The ring round the real one.
+    rim: NodeId,
 }
 
 /// The tunnel as far as `deep` rings in; each knot's texture runs once round and once per ring.
@@ -263,7 +266,7 @@ pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
     let [body, brass] = machine();
     body.spawn(
         scene,
-        plain(0x3a4540, 0.42, 0.25).with_clearcoat(0.3, 0.3),
+        plain(0x6c766c, 0.42, 0.2).with_clearcoat(0.3, 0.3),
         "projector",
         at,
     );
@@ -295,12 +298,19 @@ pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
         node
     });
     let dark = hang(round(WIDE, 0.022), paints.tunnel_dark, "picture", MOUTH);
+    let rim = tubes::rim(Vec3::NEG_X).spawn(
+        scene,
+        paints.stuff.paint(0xe0a81c).with_double_sided(true),
+        "mouth-rim",
+        Pose3::new(MOUTH, LEVEL),
+    );
     Picture {
         screen,
         stages,
         dark,
         beam,
         lens,
+        rim,
     }
 }
 
@@ -311,6 +321,12 @@ impl Picture {
         scene.set_visible(self.screen, whole);
         scene.set_visible(self.dark, whole && stage.film);
         // The lamp burns while there is a picture, not quite evenly.
+        let round = ((stage.mouth - 0.6) / 0.4).clamp(0.0, 1.0);
+        scene.set_visible(self.rim, round > 0.0);
+        if let Some(rim) = scene.transform_mut(self.rim) {
+            // It comes out of the wall round it.
+            rim.scale.x = round.max(0.01);
+        }
         let burns = stage.film && stage.mouth < 1.0;
         scene.set_visible(self.lens, burns);
         scene.set_visible(self.beam, burns);

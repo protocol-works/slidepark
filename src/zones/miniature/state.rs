@@ -135,6 +135,8 @@ pub struct Stage {
     pub marble: (f32, f32),
     /// Seconds each thing has been outside, where nobody can go.
     pub(super) astray: [f32; COUNT],
+    /// Whether it is all but still.
+    pub(super) hangs: [bool; COUNT],
     /// Seconds it is still said that something is back in the other year.
     pub(super) returned: f32,
     /// How far the lamps are shaken, and how fast that changes.
@@ -184,6 +186,7 @@ impl Default for Stage {
             mouth: 0.0,
             marble: (0.0, 0.0),
             astray: [0.0; COUNT],
+            hangs: [false; COUNT],
             returned: 0.0,
             shake: Vec2::ZERO,
             lamp: 1.0,
@@ -214,7 +217,7 @@ impl Stage {
             Tram::Stuck(t) => park::STUCK + 0.034 * (nudge(t) - 1.0),
             Tram::Climbs(s, _) | Tram::Leaves(s, _) => s,
             Tram::There => self.track.stop(),
-            Tram::Home => park::STUCK,
+            Tram::Home => park::SHED,
         };
         self.track.car(s, 0.21)
     }
@@ -364,7 +367,7 @@ impl Stage {
             }
             Tram::There => Tram::There,
             Tram::Leaves(s, speed) => {
-                let left = s - park::STUCK;
+                let left = s - park::SHED;
                 let wanted = (TRAM_SPEED * 1.2).min(0.02 + left * 0.8);
                 let speed = speed + (wanted - speed).clamp(-0.2 * dt, 0.07 * dt);
                 if left < 0.002 {

@@ -3,10 +3,10 @@
 
 use relic::prelude::*;
 
-use super::buildings;
 use super::ground::{self, CINEMA, DEPOT, DOME, GLASS, on};
 use super::roll::Block;
 use super::small::{self, Small, Swatch};
+use super::{booth, buildings};
 use crate::interact::kit::Parts;
 
 /// What the parts of the model are made of.
@@ -219,7 +219,9 @@ pub struct Track {
 }
 
 /// How far along the track the tram stands against the tree, and where it stops at the window.
-pub const STUCK: f32 = 0.34;
+pub const STUCK: f32 = 0.755;
+/// How far along it the tram stands in its depot.
+pub const SHED: f32 = 0.34;
 
 impl Track {
     /// Lays it.
@@ -365,6 +367,7 @@ pub fn build(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
     tubes(&mut pile);
     track.build(&mut pile);
     fence(&mut pile);
+    super::crew::build(&mut pile);
     pile.finish()
 }
 
@@ -405,11 +408,12 @@ pub fn blocks(track: &Track) -> Vec<Block> {
             0.17,
         ));
     }
-    let sign = buildings::BOX;
+    let sign = booth::BOX;
     blocks.push(Block::Box {
         at: on(CINEMA) + Vec3::new(sign.x, 0.16, sign.z),
-        half: Vec3::new(buildings::BOX_HALF.x, 0.16, buildings::BOX_HALF.z),
+        half: Vec3::new(booth::BOX_HALF.x, 0.16, booth::BOX_HALF.z),
     });
+    blocks.push(super::crew::block());
     for (_, way) in slides() {
         for pair in curve(&way, 6).windows(2) {
             blocks.push(Block::Bar {

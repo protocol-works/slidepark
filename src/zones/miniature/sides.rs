@@ -17,9 +17,11 @@ const DRAINS: f32 = 40.0;
 pub const BOATS: usize = 5;
 /// Where the skylight of the loft is, on the slope of its roof, and how that faces.
 pub const SKYLIGHT: Vec3 = Vec3::new(1.35, 3.97, 1.15);
-/// Seconds a tap takes, and when in it the finger touches.
-pub const TAP: f32 = 3.4;
-pub const TOUCH: f32 = 1.35;
+/// Seconds a tap takes, when in it the finger touches, and when it is first seen: its shadow comes
+/// a good second before.
+pub const TAP: f32 = 5.0;
+pub const TOUCH: f32 = 2.5;
+const COMES: f32 = 1.25;
 
 /// The state of all three.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -47,7 +49,7 @@ pub struct Sides {
 impl Sides {
     /// How far the finger is from the glass, in lengths of itself: `0.0` touches it.
     pub fn finger(&self) -> Option<f32> {
-        let t = self.tap?;
+        let t = self.tap.filter(|t| *t > COMES)?;
         // The third time it knocks back: twice more, by itself.
         let knocks: &[f32] = if self.taps.is_multiple_of(3) {
             &[TOUCH, TOUCH + 0.34, TOUCH + 0.52]
@@ -56,8 +58,17 @@ impl Sides {
         };
         let near = knocks.iter().map(|k| (t - k).abs()).fold(9.0, f32::min);
         // It comes slowly, as one reaches into a doll's house, and goes slower still.
-        let there = smooth((t / 1.0).min((TAP - t) / 1.1));
+        let there = smooth(((t - COMES) / 0.95).min((TAP - 0.3 - t) / 1.1));
         Some((1.0 - there) * 1.6 + (near * 3.2).min(0.35))
+    }
+
+    /// How dark the shadow of the hand makes it, `0.0..=1.0`, and how far off to the side it still
+    /// is, in metres.
+    pub fn shade(&self) -> Option<(f32, f32)> {
+        let t = self.tap?;
+        let (comes, goes) = (smooth(t / 1.3), smooth((TAP - t) / 1.2));
+        let near = comes.min(goes);
+        Some((near, (1.0 - near) * 5.0))
     }
 
     /// One tick.

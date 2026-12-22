@@ -36,7 +36,7 @@ impl Stage {
             self.ride(0).position
         } else if !facts.is_done(STEP_REEL) {
             if facts.holds(WHEEL) {
-                self.rocked.place(super::buildings::reel_at())
+                self.rocked.place(super::booth::reel_at())
             } else {
                 at(WHEEL)
             }

@@ -17,6 +17,7 @@ use super::sides::BOATS;
 use super::small::{Swatch, woven};
 use super::state::{POURS_AT, PUFFS, Stage, TREE, Tree};
 use crate::interact::kit::{Parts, plain};
+use crate::interact::things::unshadowed;
 use crate::zones::cinema::hash;
 
 /// What there is of the table at one size.
@@ -74,6 +75,7 @@ pub fn boards(
         .map(|(kind, mesh)| (paints.of(kind), Geometry::custom(mesh)))
         .collect();
     let glass = Geometry::custom(movers::headlamps());
+    let arcs = Geometry::custom(super::crew::light());
     let fallen = Geometry::custom(movers::fallen());
     let sponges = [0, 1].map(|kind| {
         let tree = Geometry::custom(movers::sponge(kind));
@@ -102,7 +104,7 @@ pub fn boards(
         }
         shared(cloud)
     };
-    let tiny = loose::tiny(stuff, super::buildings::REEL_R).map(|made| {
+    let tiny = loose::tiny(stuff, super::booth::REEL_R).map(|made| {
         made.into_iter()
             .map(|(p, m)| (shared(p), m))
             .collect::<Vec<_>>()
@@ -138,13 +140,16 @@ pub fn boards(
             )
         });
         for (paint, mesh) in &park {
-            put(scene, root, mesh, *paint, "park");
+            put(scene, root, mesh, at_size(*paint, size), "park");
         }
         let tram = scene.add_group_to(root, "tram", Transform::IDENTITY);
         for (paint, mesh) in &car {
-            put(scene, tram, mesh, *paint, "tram");
+            put(scene, tram, mesh, at_size(*paint, size), "tram");
         }
         let headlamps = put(scene, tram, &glass, plain(0xfff2d4, 0.3, 0.0), "headlamps");
+        let arc = plain(0xf6f8ff, 0.3, 0.0).with_emissive(11.0);
+        let lit = put(scene, root, &arcs, arc, "arc-lamps");
+        unshadowed(scene, lit);
         let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
         put(scene, tree, &fallen, paints.paint, "fallen");
         for ((tree, grove), tint) in sponges.iter().zip(paints.sponge) {
@@ -176,8 +181,8 @@ pub fn boards(
             )
         });
         let [reel, wheel] = [&tiny[0], &tiny[1]].map(|made| {
-            let at = Transform::from_translation(super::buildings::reel_at())
-                .with_rotation(super::buildings::REEL_LEAN);
+            let at = Transform::from_translation(super::booth::reel_at())
+                .with_rotation(super::booth::REEL_LEAN);
             let group = scene.add_group_to(root, "tiny", at);
             for (mesh, paint) in made {
                 put(scene, group, mesh, *paint, "tiny");
@@ -202,6 +207,15 @@ pub fn boards(
             opened,
         }
     })
+}
+
+/// `paint` as it looks `size` times as large: grain as coarse as logs is no grain.
+fn at_size(paint: StandardMaterial, size: f32) -> StandardMaterial {
+    if size > 1.0 {
+        paint.with_normal_scale(paint.normal_scale * 0.22)
+    } else {
+        paint
+    }
 }
 
 impl Board {
@@ -284,6 +298,9 @@ impl Board {
         }
         self.snows(scene, stage);
         let drips = &stage.sides.drips;
+        // Nothing is drawn of what is not there.
+        scene.set_visible(self.drops, drips.falling());
+        scene.set_visible(self.opened, drips.opened());
         if let Some(mesh) = scene.instanced_mesh_mut(self.drops) {
             mesh.refit_matrices(|index, matrix| *matrix = drips.drop(index));
         }
@@ -293,8 +310,7 @@ impl Board {
         for (node, here) in [(self.reel, !stage.taken()), (self.wheel, stage.taken())] {
             scene.set_visible(node, here);
             if let Some(node) = scene.transform_mut(node) {
-                node.rotation =
-                    super::buildings::REEL_LEAN * Quat::from_rotation_z(stage.turning.0);
+                node.rotation = super::booth::REEL_LEAN * Quat::from_rotation_z(stage.turning.0);
             }
         }
     }
@@ -336,6 +352,7 @@ impl Board {
         let from = POURS_AT;
         {
             for (node, meadow) in self.flowers.iter().zip(meadow) {
+                scene.set_visible(*node, bloom > 0.0);
                 let Some(mesh) = scene.instanced_mesh_mut(*node) else {
                     continue;
                 };
@@ -361,10 +378,10 @@ impl Board {
 /// Flakes in the air over the hill.
 const FLAKES: usize = 320;
 
-/// The snow on the hill: the ground again, a little higher, running out at its edge.
+/// The snow on the hill: the ground again, a little higher; its picture runs out at the edge.
 fn snow() -> MeshData {
     const N: u16 = 64;
-    let mut sheet = woven(N, N, |i, j| {
+    woven(N, N, |i, j| {
         let k = |i: u16| f32::from(i) / f32::from(N) * 2.0 - 1.0;
         // Knots in rings about the dome, so that the edge is round.
         let (x, z) = (k(i), -k(j));
@@ -376,15 +393,12 @@ fn snow() -> MeshData {
             + 0.06 * (round * 8.0).sin()
             + 0.035 * (round * 21.0 + 2.0).sin()
             + 0.02 * (round * 47.0).sin();
-        let at = DOME + way * square * 0.56 * ragged;
+        let at = DOME + way * square * 0.60 * ragged;
         let inside = at.clamp(super::scale::TABLE_MIN, super::scale::TABLE_MAX);
-        let lift = 0.007 * (1.0 - square.powi(4)) - 0.004 * square.powi(8);
-        (ground::on(inside) + Vec3::Y * lift, [at.x, at.y])
-    });
-    for v in &mut sheet.vertices {
-        v.uv = [v.uv[0] * 3.0, v.uv[1] * 3.0];
-    }
-    sheet
+        let lift = 0.007 * (1.0 - square.powi(4)) + 0.0015;
+        let map = (at - DOME) / (2.0 * 0.62) + 0.5;
+        (ground::on(inside) + Vec3::Y * lift, map.to_array())
+    })
 }
 
 /// How high the water stands on the table.

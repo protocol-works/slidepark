@@ -5,11 +5,15 @@
 
 mod audience;
 mod board;
+mod booth;
 mod buildings;
 mod cast;
+mod crew;
 mod drips;
 mod fittings;
 mod ground;
+mod hand;
+mod joinery;
 mod loft;
 mod loose;
 mod movers;
@@ -27,7 +31,9 @@ mod state;
 mod table;
 #[cfg(test)]
 mod tests;
+mod tubes;
 mod turnings;
+mod window;
 
 use std::f32::consts::{FRAC_PI_4, PI};
 
@@ -44,10 +50,11 @@ use crate::zone::{
 };
 
 use cast::{Cast, Lofts};
-use loft::{BORE, HATCH, LIP};
+use loft::{BORE, LIP};
 use paints::Paints;
 use scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, outside};
 use state::{MOUTH, STEP_COLOUR, STEP_REEL, STEP_TREE, Stage, WHEEL_AT};
+use window::HATCH;
 
 /// How bright a lamp is in the film, and how bright today.
 struct Light {
@@ -118,12 +125,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let arrival = Pose::facing(Vec3::new(LIP.x, 0.0, 2.35), Vec3::new(-0.2, 0.0, -1.0));
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = colliders;
-    zone.ways_out = vec![Gate::Chute(
-        Chute::new(vec![MOUTH, MOUTH + Vec3::X * 2.4]).with_radius(BORE),
-    )];
-    zone.way_in = Some(Gate::Chute(
-        Chute::new(vec![LIP + Vec3::Z * 2.4, LIP]).with_radius(BORE),
-    ));
+    zone.ways_out = vec![Gate::Chute(Chute::new(tubes::way_out()).with_radius(BORE))];
+    zone.way_in = Some(Gate::Chute(Chute::new(tubes::way_in()).with_radius(BORE)));
     zone.baked.rects.push(
         // What comes in by the window.
         RectAreaLight::new(
@@ -244,7 +247,7 @@ fn gameplay(
             name: "tiny reel",
             alike: vec![loose::WHEEL],
             gives: loose::REEL,
-            centre: buildings::reel_at(),
+            centre: booth::reel_at(),
             radius: 0.10,
             reach: 2.6,
             step: Some(STEP_REEL),

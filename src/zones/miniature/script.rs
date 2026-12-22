@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::buildings::reel_at;
+use super::booth::reel_at;
 use super::fittings::{CORD, HOOK_AT};
 use super::loose::{CAN, GLOBE, JUG, WHEEL, homes};
 use super::projector::SPINDLE;
@@ -25,7 +25,8 @@ const ROUND: [Vec3; 3] = [
 pub fn solve() -> Vec<Step> {
     let homes = homes();
     let ball = homes[super::loose::BALL].position;
-    let at_wheel = Vec3::new(WHEEL_AT.x, 0.0, 1.72);
+    // Beside the wheel, so that one looks past it at what the table does.
+    let at_wheel = Vec3::new(WHEEL_AT.x + 0.34, 0.0, 1.66);
     let set = Vec3::new(-0.6, 2.4, -12.0);
     let mut steps = vec![
         Step::Wait(0.4),
@@ -57,9 +58,10 @@ pub fn solve() -> Vec<Step> {
         Step::WalkTo(FRONT + Vec3::Z * 0.45),
         Step::WalkTo(at_wheel + Vec3::Z * 0.35),
         Step::WalkTo(at_wheel),
-        Step::LookAt(WHEEL_AT),
+        Step::LookAt(WHEEL_AT.lerp(Vec3::new(1.0, 0.8, 0.2), 0.45)),
         Step::Wait(0.3),
         Step::Shot("handwheel"),
+        Step::LookAt(WHEEL_AT),
         Step::Film {
             name: "tilt",
             frames: 12,
@@ -196,19 +198,23 @@ fn play() -> Vec<Step> {
         Step::Shot("tiny-loft"),
         Step::LookAt(inside(SKYLIGHT)),
         Step::Interact,
-        Step::Wait(1.3),
+        Step::WalkTo(Vec3::new(-0.1, 0.0, 2.6)),
+        Step::LookAt(Vec3::new(0.4, 0.7, 0.2)),
+        Step::Wait(0.5),
         Step::Shot("hand-shadow"),
-        Step::Wait(2.6),
+        Step::Wait(2.8),
+        Step::WalkTo(Vec3::new(0.62, 0.0, 1.6)),
+        Step::LookAt(inside(SKYLIGHT)),
         Step::Interact,
         Step::LookAt(SKYLIGHT + Vec3::Y * 0.3),
         Step::Film {
             name: "tap",
             frames: 9,
-            every: 0.35,
+            every: 0.32,
         },
-        Step::Wait(0.75),
+        Step::Wait(1.7),
         Step::Shot("tap"),
-        Step::Wait(2.4),
+        Step::Wait(2.6),
         // One cord, two lamps.
         Step::WalkTo(pours),
         Step::LookAt(CORD),

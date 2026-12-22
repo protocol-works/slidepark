@@ -4,7 +4,7 @@
 
 use relic::prelude::*;
 
-use super::buildings::reel_at;
+use super::booth::reel_at;
 use super::loose::{REEL, WHEEL, WHEEL_R};
 use super::projector::{SPINDLE, on_spindle, stood};
 use super::state::{

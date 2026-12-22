@@ -73,16 +73,6 @@ dark = np.maximum(dark, step(0.955, 1.0, np.hypot(x, y)) * 0.55)
 out = np.ones((N, N, 4)); out[..., 3] = np.clip(dark, 0, 1)
 Image.fromarray((out * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(os.path.join(HERE, "tunnel_dark.png"), optimize=True)
 
-N = 1024
-# Fresh plaster: trowelled smooth, a little cloudy where it dried.
-trowel = noise(N, N, 9, 26) * 0.5 + noise(N, N, 30, 12) * 0.35
-grain = noise(N, N, 300, 300)
-broad = noise(N, N, 2.5, 2.5)
-tone = 0.80 * (1 + 0.018 * trowel + 0.012 * grain + 0.022 * broad)
-save(tone[..., None] * np.array([1.0, 0.975, 0.925]), "fresh_albedo.jpg")
-save(np.repeat((0.5 + 0.05 * trowel + 0.03 * grain)[..., None], 3, 2), "fresh_height.jpg", 88)
-save(np.repeat((0.80 + 0.03 * trowel + 0.03 * grain)[..., None], 3, 2), "fresh_roughness.jpg", 86)
-
 # The light on its way to the wall, across it once round and down it from the lens: it thins out,
 # and dust hangs in it.
 BW, BH = 512, 256
