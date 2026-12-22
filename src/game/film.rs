@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::{Game, Stage};
-use crate::look::FILM_CONTRAST;
+use crate::look::{FILM_CONTRAST, RIDE_CONTRAST};
 
 /// How far the grey of the film leans to a warm silver, linear.
 const SILVER: [f32; 3] = [1.03, 1.0, 0.95];
@@ -26,9 +26,9 @@ impl Game {
                 .map_or(FILM_CONTRAST, |loaded| loaded.zone.film_contrast)
         };
         let contrast = match (self.crossing(), stage) {
-            (Some((zone, _, k)), _) => of(zone) + (FILM_CONTRAST - of(zone)) * k,
+            (Some((zone, _, k)), _) => of(zone) + (RIDE_CONTRAST - of(zone)) * k,
             (None, Stage::Zone(zone)) => of(zone),
-            (None, Stage::Link(_)) => FILM_CONTRAST,
+            (None, Stage::Link(_)) => RIDE_CONTRAST,
         };
         let film = (grey > 0.0).then(|| {
             let mut film = Film::new()

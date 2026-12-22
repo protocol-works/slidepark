@@ -230,7 +230,13 @@ fn seats(scene: &mut Scene, stuff: &Stuff, places: &[Mat4]) {
         );
     };
     let mut plush = Parts::new();
-    block(&mut plush, v(0.46, 0.10, 0.50), 0.03, v(0.02, 0.385, 0.0), turn);
+    block(
+        &mut plush,
+        v(0.46, 0.10, 0.50),
+        0.03,
+        v(0.02, 0.385, 0.0),
+        turn,
+    );
     block(
         &mut plush,
         v(0.09, 0.50, 0.50),
@@ -241,7 +247,13 @@ fn seats(scene: &mut Scene, stuff: &Stuff, places: &[Mat4]) {
     let mut wood = Parts::new();
     for side in [-1.0_f32, 1.0] {
         let z = side * 0.29;
-        block(&mut wood, v(0.40, 0.035, 0.055), 0.012, v(0.03, 0.62, z), turn);
+        block(
+            &mut wood,
+            v(0.40, 0.035, 0.055),
+            0.012,
+            v(0.03, 0.62, z),
+            turn,
+        );
         wood.cuboid(v(0.06, 0.62, 0.035), v(0.20, 0.31, z), turn);
         wood.cuboid(v(0.05, 0.24, 0.035), v(-0.13, 0.50, z), turn);
     }

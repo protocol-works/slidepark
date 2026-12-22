@@ -197,6 +197,25 @@ pub const VOICES: &[Voice] = &[
             t(0.05, PaperWhirl, Used, 0.3).at_rate(1.8),
         ],
     ),
+    // A screening. The house lights go down one row after the other, and what is new is shown.
+    voice(
+        "lamps-down",
+        6.0,
+        &[
+            t(0.0, KnifeSwitch, Used, 0.45).at_rate(0.8),
+            t(0.35, ToyClick, Used, 0.35).at_rate(0.8),
+            t(0.7, ToyClick, Used, 0.3).at_rate(0.72),
+            t(1.05, ToyClick, Used, 0.25).at_rate(0.65),
+        ],
+    ),
+    voice(
+        "new-scenes",
+        6.0,
+        &[
+            t(1.2, FilmOn, Used, 0.7).at_rate(0.9),
+            t(1.5, PaperWhirl, Used, 0.3).at_rate(1.3),
+        ],
+    ),
     // Opening night. How loud they clap is `director/film.rs`'s affair: these are the ones who
     // are heard above the rest once everybody is on their feet.
     voice(

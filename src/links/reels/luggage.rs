@@ -161,7 +161,12 @@ fn brass() -> Parts {
                 8,
             );
         }
-        parts.rod(on(x - 0.016, top + 0.003, z), on(x + 0.019, top, z), 0.0024, 6);
+        parts.rod(
+            on(x - 0.016, top + 0.003, z),
+            on(x + 0.019, top, z),
+            0.0024,
+            6,
+        );
         // The locks, and what holds the grip.
         parts.block(
             Vec3::new(0.010, 0.036, 0.052),
@@ -222,7 +227,12 @@ mod tests {
     #[test]
     fn it_all_stays_below_the_handle() {
         let (mut top, mut low) = (f32::MIN, f32::MAX);
-        for v in body().mesh().vertices.iter().chain(&straps().mesh().vertices) {
+        for v in body()
+            .mesh()
+            .vertices
+            .iter()
+            .chain(&straps().mesh().vertices)
+        {
             top = top.max(v.pos[1]);
         }
         for v in &plate().mesh().vertices {

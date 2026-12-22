@@ -146,7 +146,8 @@ pub fn passing(link: &str) -> &'static [Row] {
             ROWS
         }
         // Two waiters with trays, the second on the ceiling, whose wine goes up into the glass.
-        // Where the corridor twists, it creaks. In 1936 somebody shuts a door again.
+        // Where the corridor twists, it creaks, and at its end the keys of all the rooms swing. In 1936
+        // somebody shuts a door again.
         "corridor-house-hotel" => {
             const L: f32 = 75.0;
             const ROWS: &[Row] = &[
@@ -155,6 +156,8 @@ pub fn passing(link: &str) -> &'static [Row] {
                 on(L, (38.0, 56.0), 3, BarrierCreak, 2.0, 0.22).at_rate(0.55, 0.65),
                 on(L, (53.0, 56.5), 5, Drip, 2.5, 0.22).at_rate(0.80, 1.60),
                 on(L, (55.5, 55.5), 1, GlassClink, 2.0, 0.40).at_rate(1.35, 1.35),
+                // Room keys, on two rails.
+                on(L, (59.5, 70.5), 9, GlassClink, 1.5, 0.13).at_rate(1.75, 2.00),
                 on(L, (15.5, 15.5), 1, GateSlide, 3.0, 0.14)
                     .at_rate(1.60, 1.60)
                     .in_film(),
@@ -183,7 +186,7 @@ pub fn passing(link: &str) -> &'static [Row] {
             ROWS
         }
         // The film catches in its gate four times, and stands, and so does the trolley, at 25.6 m; it
-        // burns, and there is a hole; and those behind it clap.
+        // burns, and there is a hole; and those behind it get up from their seats, and clap.
         "beam-miniature-house" => {
             const L: f32 = 57.0;
             const ROWS: &[Row] = &[
@@ -191,7 +194,12 @@ pub fn passing(link: &str) -> &'static [Row] {
                 on(L, (16.0, 20.8), 4, LeverClank, 4.0, 0.32).at_rate(1.40, 1.00),
                 on(L, (20.5, 20.5), 1, FilmOff, 4.0, 0.40),
                 on(L, (23.6, 25.9), 4, Flakes, 3.0, 0.32).at_rate(0.75, 0.55),
+                on(L, (25.5, 25.5), 1, BarrierCreak, 0.5, 0.26).at_rate(0.80, 0.80),
                 on(L, (25.6, 25.6), 1, TitleWhoosh, 3.0, 0.40).at_rate(0.60, 0.60),
+                on(L, (25.7, 25.7), 1, LeverClank, 0.5, 0.30).at_rate(0.75, 0.75),
+                on(L, (26.2, 30.6), 5, ImpactSoft, 5.0, 0.16)
+                    .at_rate(1.30, 1.55)
+                    .in_film(),
                 on(L, (31.0, 41.0), 5, ClapGlove, 1.5, 0.20)
                     .at_rate(0.98, 0.88)
                     .in_film(),

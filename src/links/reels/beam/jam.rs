@@ -101,6 +101,10 @@ mod tests {
             last = off;
         }
         assert!(last < 0.0, "{last}");
-        assert_eq!(heat.step(20.0, 9.0), 20.0, "and the next time it is whole again");
+        assert_eq!(
+            heat.step(20.0, 9.0),
+            20.0,
+            "and the next time it is whole again"
+        );
     }
 }

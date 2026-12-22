@@ -115,11 +115,7 @@ fn hang() -> Vec<Key> {
                 continue;
             }
             keys.push(Key {
-                at: Vec3::new(
-                    RAILS.0 + 0.45 + i as f32 * APART,
-                    HIGH - 0.012,
-                    side * SIDE,
-                ),
+                at: Vec3::new(RAILS.0 + 0.45 + i as f32 * APART, HIGH - 0.012, side * SIDE),
                 spin: (hash1(seed, 142) - 0.5) * 1.6,
                 whim: hash1(seed, 143),
             });
@@ -153,9 +149,21 @@ fn key() -> Parts {
     parts.ring(v(0.0, -0.002, 0.0), Vec3::X, 0.014, 0.0022);
     parts.ring(v(0.0, -0.034, 0.0), Vec3::Z, 0.019, 0.0040);
     parts.rod(v(0.0, -0.052, 0.0), v(0.0, -0.128, 0.0), 0.0046, 8);
-    parts.egg(v(0.0072, 0.0050, 0.0072), v(0.0, -0.060, 0.0), Quat::IDENTITY);
-    parts.cuboid(v(0.026, 0.0085, 0.0045), v(0.014, -0.106, 0.0), Quat::IDENTITY);
-    parts.cuboid(v(0.021, 0.0085, 0.0045), v(0.012, -0.121, 0.0), Quat::IDENTITY);
+    parts.egg(
+        v(0.0072, 0.0050, 0.0072),
+        v(0.0, -0.060, 0.0),
+        Quat::IDENTITY,
+    );
+    parts.cuboid(
+        v(0.026, 0.0085, 0.0045),
+        v(0.014, -0.106, 0.0),
+        Quat::IDENTITY,
+    );
+    parts.cuboid(
+        v(0.021, 0.0085, 0.0045),
+        v(0.012, -0.121, 0.0),
+        Quat::IDENTITY,
+    );
     parts
 }
 

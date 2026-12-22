@@ -115,7 +115,11 @@ fn tree(models: &mut Models, open: &Open, land: &Land) {
         let a = hash1(i, 151) * std::f32::consts::TAU;
         let out = high * (0.05 + 0.15 * hash1(i, 152));
         let at = base
-            + Vec3::new(a.cos() * out, high * (0.66 + 0.30 * hash1(i, 153)), a.sin() * out);
+            + Vec3::new(
+                a.cos() * out,
+                high * (0.66 + 0.30 * hash1(i, 153)),
+                a.sin() * out,
+            );
         let r = high * (0.060 + 0.045 * hash1(i, 154));
         models
             .parts(Kind::Sponge, x)
@@ -148,7 +152,9 @@ fn tape(models: &mut Models, open: &Open, land: &Land) {
         let i = (f as usize).min(steps - 1);
         way[i].lerp(way[i + 1], f - i as f32)
     };
-    models.parts(Kind::Yellow, x).strap(&way, ahead, wide, 0.012);
+    models
+        .parts(Kind::Yellow, x)
+        .strap(&way, ahead, wide, 0.012);
     // A line for every centimetre, longer ones for every five and ten.
     let mark = 0.01 * k * PLAIN;
     for i in 1..(long / mark) as u32 {
@@ -162,13 +168,17 @@ fn tape(models: &mut Models, open: &Open, land: &Land) {
         let from = -ahead * wide * 0.5;
         let to = from + ahead * wide * share;
         let up = Vec3::Y * 0.011;
-        models.parts(Kind::Black, x).sheet(1, 1, |u, v| {
-            (a.lerp(b, v) + from.lerp(to, u) + up, [u, v])
-        });
+        models
+            .parts(Kind::Black, x)
+            .sheet(1, 1, |u, v| (a.lerp(b, v) + from.lerp(to, u) + up, [u, v]));
     }
     // The case it comes out of, and the hook at its end.
     let end = along(long);
-    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(right, Vec3::Y, right.cross(Vec3::Y)));
+    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(
+        right,
+        Vec3::Y,
+        right.cross(Vec3::Y),
+    ));
     let body = Vec3::new(0.062, 0.060, 0.030) * k * PLAIN;
     models.parts(Kind::Steel, x).block(
         body,
@@ -244,7 +254,11 @@ fn clamp(models: &mut Models, open: &Open, land: &Land) {
     let (at, ahead, right) = beside(open, (x, out));
     let foot = at.with_y(land.ground(at.x, at.z));
     let side = right * out.signum();
-    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(ahead, Vec3::Y, ahead.cross(Vec3::Y)));
+    let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(
+        ahead,
+        Vec3::Y,
+        ahead.cross(Vec3::Y),
+    ));
     let v = |a: f32, y: f32, s: f32| foot + (ahead * a + Vec3::Y * y + side * s) * k;
     // The boards stand on edge out of the grass.
     for (kind, s, high) in [(Kind::Wood, 0.0, 0.110), (Kind::Paper, 0.013, 0.085)] {
@@ -268,7 +282,12 @@ fn clamp(models: &mut Models, open: &Open, land: &Land) {
         v(-0.05, high, 0.050),
     ];
     iron.bent(&bow, 0.0070 * k, 10);
-    iron.rod(v(-0.05, high, -0.034), v(-0.05, high, -0.007), 0.0085 * k, 14);
+    iron.rod(
+        v(-0.05, high, -0.034),
+        v(-0.05, high, -0.007),
+        0.0085 * k,
+        14,
+    );
     iron.rod(v(-0.05, high, 0.040), v(-0.05, high, 0.062), 0.0115 * k, 14);
     let steel = models.parts(Kind::Steel, x);
     steel.rod(v(-0.05, high, 0.022), v(-0.05, high, 0.112), 0.0052 * k, 12);
@@ -277,8 +296,17 @@ fn clamp(models: &mut Models, open: &Open, land: &Land) {
         let s = 0.066 + 0.0042 * f32::from(i);
         steel.ring(v(-0.05, high, s), side, 0.0052 * k, 0.0011 * k);
     }
-    steel.rod(v(-0.05, high - 0.030, 0.108), v(-0.05, high + 0.034, 0.108), 0.0028 * k, 8);
+    steel.rod(
+        v(-0.05, high - 0.030, 0.108),
+        v(-0.05, high + 0.034, 0.108),
+        0.0028 * k,
+        8,
+    );
     for y in [-0.030, 0.034] {
-        steel.egg(Vec3::splat(0.0046 * k), v(-0.05, high + y, 0.108), Quat::IDENTITY);
+        steel.egg(
+            Vec3::splat(0.0046 * k),
+            v(-0.05, high + y, 0.108),
+            Quat::IDENTITY,
+        );
     }
 }

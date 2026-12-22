@@ -10,8 +10,11 @@ use relic::prelude::*;
 
 use crate::goggles::Goggles;
 
-/// The contrast of the film of 1936 where a room does not ask for another, and on the rides.
+/// The contrast of the film of 1936 where a room does not ask for another.
 pub const FILM_CONTRAST: f32 = 1.35;
+
+/// The same on a ride, where light and dark go by so fast that harder ones would flicker.
+pub const RIDE_CONTRAST: f32 = 1.05;
 
 /// The shared grade: AgX tone mapping, restrained bloom, SSAO, subtle contact shadows, SMAA,
 /// fine grain and a soft vignette. Exposure is `1.0`; set it per zone so mid-greys land mid-grey.
