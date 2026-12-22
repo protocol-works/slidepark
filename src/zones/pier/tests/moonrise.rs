@@ -28,7 +28,7 @@ impl Room {
     }
 
     /// The player at the top of the lighthouse, with the moon and the sea.
-    fn at_the_top(&mut self) {
+    pub(super) fn at_the_top(&mut self) {
         for index in 0..4 {
             self.feet = landing(index);
             self.run(4.0);

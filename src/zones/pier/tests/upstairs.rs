@@ -8,8 +8,9 @@ use crate::zone::Pose;
 
 /// As long as in the game: the shorter it is, the less of a step one gets up in one.
 const TICK: f32 = 1.0 / 120.0;
-/// Ticks somebody may stand still who walks on.
-const HELD: u32 = 60;
+/// Ticks somebody may stand still who walks on up the middle. Who leans on the boarding at a corner slides
+/// along it slowly, and only has to arrive.
+const HELD: u32 = 24;
 
 #[test]
 fn one_gets_up_every_flight_with_the_moon_in_hand() {
@@ -25,7 +26,7 @@ fn one_gets_up_every_flight_with_the_moon_in_hand() {
         let aside = Vec3::Y.cross(way);
         for along in 0..30_u8 {
             for off in [
-                -0.24, -0.12, 0.0, 0.12, 0.24, 0.3, 0.36, 0.42, 0.5, 0.55, 0.6,
+                -0.24, -0.12, 0.0, 0.12, 0.24, 0.3, 0.36, 0.42, 0.5, 0.55, 0.6, 0.65, 0.7,
             ] {
                 // As near to the tower as that there is only the landing.
                 if off > 0.24 && (along > 5 || flight == 0) {
@@ -37,8 +38,8 @@ fn one_gets_up_every_flight_with_the_moon_in_hand() {
                 for _ in 0..80 {
                     start.step(TICK, &Input::default(), &room.walkers);
                 }
-                // Any further round one leans on the cut corner, and goes along it slowly.
-                for turn in (-6..=4).map(|n| n as f32 * 5.0) {
+                // Any further round one looks at the tower.
+                for turn in (-8..=5).map(|n| n as f32 * 5.0) {
                     // From the last tread of the flight before, this is the end of its rail.
                     if off > 0.5 && turn > 5.0 {
                         continue;
@@ -46,8 +47,9 @@ fn one_gets_up_every_flight_with_the_moon_in_hand() {
                     let look = Quat::from_rotation_y(turn.to_radians()) * way;
                     let mut player = Player::at(Pose::facing(start.feet, start.feet + look));
                     tried += 1;
-                    let mut held = 0;
-                    for _ in 0..300 {
+                    let (mut held, mut arrived) = (0, false);
+                    let lane = off.abs() < 0.3 && turn.abs() < 17.0;
+                    for _ in 0..600 {
                         let was = player.feet;
                         let input = Input {
                             forward: 1.0,
@@ -57,11 +59,12 @@ fn one_gets_up_every_flight_with_the_moon_in_hand() {
                         let by = (player.feet - was).with_y(0.0).length();
                         let slow = by < 0.25 * WALK_SPEED * TICK;
                         held = if slow { held + 1 } else { 0 };
-                        if held > HELD || (player.feet - last).dot(way) > 0.2 {
+                        arrived = (player.feet - last).dot(way) > 0.2;
+                        if (lane && held > HELD) || arrived {
                             break;
                         }
                     }
-                    if held > HELD {
+                    if !arrived {
                         let (a, b) = (start.feet - TOWER, player.feet - TOWER);
                         stuck.push(format!("{flight}: from {a:.2} turned {turn}: {b:.2}"));
                     }
@@ -91,7 +94,7 @@ fn one_starts_again_from_wherever_on_the_stairs_one_has_stopped() {
             }
             for turn in [-25.0_f32, 0.0, 25.0] {
                 let look = Quat::from_rotation_y(turn.to_radians()) * way;
-                let mut player = start.clone();
+                let mut player = start;
                 player.yaw = (-look.x).atan2(-look.z);
                 let on = Input {
                     forward: 1.0,

@@ -88,7 +88,7 @@ fn nor_with_the_moon_in_hand_and_the_sea_under_them() {
         for (turn, jumps) in [(-0.5, true), (0.0, false), (0.0, true), (0.5, true)] {
             let start = from + Vec3::Y * 0.02;
             let way = Quat::from_rotation_y(turn) * to;
-            // The sea makes way for them before they get there.
+            // The sea makes way for them before they get there: see the test below.
             room.feet = start;
             room.run(3.0);
             let mut player = Player::at(Pose::facing(start, start + way));
@@ -108,6 +108,46 @@ fn nor_with_the_moon_in_hand_and_the_sea_under_them() {
         }
     }
     assert!(stuck.is_empty(), "stuck: {stuck:#?}");
+}
+
+#[test]
+fn the_sea_keeps_ahead_of_whoever_runs_down() {
+    let mut room = Room::new(60.0);
+    room.fetch_the_moon();
+    room.at_the_top();
+    room.let_go(PAPER_MOON, Vec3::ZERO);
+    room.run(2.0);
+    // Down every flight as fast as one gets, leaping or not.
+    for jumps in [false, true] {
+        room.feet = landing(3);
+        room.run(8.0);
+        assert!(room.pier.borrow().tide.level > 3.0, "it is not high water");
+        let mut player = Player::at(Pose::facing(landing(3), landing(2)));
+        let mut deepest = f32::MIN;
+        for flight in (0..3).rev() {
+            let goal = landing(flight);
+            for _ in 0..600 {
+                let to = goal - player.feet;
+                if to.with_y(0.0).length() < 0.35 {
+                    break;
+                }
+                player.yaw = (-to.x).atan2(-to.z);
+                player.step(TICK, &go(jumps), &room.walkers);
+                room.feet = player.feet;
+                room.tick();
+                player.feet = room.feet;
+                deepest = deepest.max(room.pier.borrow().tide.level - player.feet.y);
+            }
+            let left = (goal - player.feet).with_y(0.0).length();
+            assert!(left < 0.4, "flight {flight}, {jumps}: {left:.2} m short");
+        }
+        assert!(deepest < 1.2, "{deepest:.2} m of water over the feet");
+        assert!(
+            free(&room.walkers, player.feet),
+            "stuck at {:.2}",
+            player.feet
+        );
+    }
 }
 
 /// Drops somebody everywhere in the tank, and lets them try to walk on.
