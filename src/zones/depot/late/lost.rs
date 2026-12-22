@@ -4,6 +4,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
+use super::super::{TRACKS, WRECK_Z, tram};
 use super::state::{CAP, SHADES};
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
@@ -22,8 +23,11 @@ pub fn homes() -> [Pose3; 3] {
             TOP + Vec3::new(-0.01, 0.026, -0.03),
             Quat::from_rotation_y(PI),
         ),
-        // In the wreck, behind the panel that is gone.
-        Pose3::new(Vec3::new(-2.36, 0.795, 0.66), Quat::from_rotation_y(-1.1)),
+        // Somebody hung it over the headlamp of the wreck, the badge to whoever comes in.
+        Pose3::new(
+            Vec3::new(TRACKS[0] - 0.045, 1.345, WRECK_Z + tram::HALF_LEN + 0.115),
+            Quat::from_rotation_z(0.10) * Quat::from_rotation_y(PI + 0.35),
+        ),
     ]
 }
 
@@ -124,7 +128,7 @@ pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
     };
     for side in [1.0_f32, -1.0] {
         let cx = side * 0.035;
-        frame.bent(&rim(cx), 0.0034, 7);
+        frame.bent(&rim(cx), 0.0046, 7);
         lens.egg(
             Vec3::new(0.0285, 0.0205, 0.0026),
             Vec3::new(cx, 0.0, 0.0008),
@@ -138,7 +142,7 @@ pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
                 hinge + Vec3::new(side * 0.002, -0.002, 0.095),
                 hinge + Vec3::new(-side * 0.003, -0.022, 0.13),
             ],
-            0.003,
+            0.004,
             6,
         );
     }
@@ -316,18 +320,19 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
         Vec3::Z * (HALF.y * 2.0 - 0.03),
         sheet::DUST,
     );
-    // The tags, tied to the rail: two of them to things that are still there.
+    // The tags hang over the front edge: two of them are tied to things that are still there.
     for (k, x) in [0.37_f32, -0.01, -0.43].into_iter().enumerate() {
-        let knot = Vec3::new(TOP.x + x, TOP.y + 0.05, TOP.z + HALF.y - 0.019);
+        let knot = Vec3::new(TOP.x + x, TOP.y + 0.003, TOP.z - HALF.y - 0.003);
         let lean = Quat::from_rotation_z([0.10, -0.07, 0.16][k]) * Quat::from_rotation_y(PI);
         let (right, up) = (lean * Vec3::X * 0.12, lean * Vec3::Y * 0.05);
         dust.card(
-            knot - Vec3::new(0.0, 0.052, 0.006),
+            knot - Vec3::new(0.0, 0.052, 0.002),
             right,
             up,
             sheet::TAGS[k],
         );
-        dust.rod(knot, knot - right * 0.38 - Vec3::Y * 0.047, 0.0012, 4);
+        dust.rod(knot, knot - right * 0.38 - Vec3::Y * 0.047, 0.0012, 4)
+            .rod(knot, knot + Vec3::Z * [0.12, 0.13, 0.02][k], 0.0012, 4);
     }
     let dust = dust.spawn(scene, kit.sheet, "lost-tags", still);
     [wood, dust]

@@ -469,14 +469,16 @@ impl Night {
             let far = state.pose.position.distance(from) > 4.0;
             let place = super::home(item).distance(state.pose.position) > 0.9;
             // What lies about in its own year is only of no use where nobody would find it.
-            let lost = astray || (place && !ball && (far || state.pose.position.y > 2.6));
+            // A ball may lie anywhere but in one of the pits, where no arm is long enough.
+            let sunk = ball && state.pose.position.y < -0.4;
+            let lost = astray || sunk || (place && !ball && (far || state.pose.position.y > 2.6));
             self.left[slot] = if lost { self.left[slot] + dt } else { 0.0 };
-            let most = if hidden && astray {
+            let most = if (hidden && astray) || sunk {
                 FORGOTTEN.0
             } else {
                 FORGOTTEN.1
             };
-            if self.left[slot] > most && (hidden || far) {
+            if self.left[slot] > most && (hidden || far || sunk) {
                 self.left[slot] = 0.0;
                 acts.drives.push((item, Drive::Home));
             }

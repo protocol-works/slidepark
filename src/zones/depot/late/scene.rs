@@ -9,6 +9,7 @@ use super::state::{Head, Late, Night, flags};
 use super::{Kit, booth, lost, stage};
 use crate::interact::film::Year;
 use crate::interact::spec::{Effect, EffectKind, Trigger};
+use crate::interact::things;
 use crate::shared::Shared;
 use crate::zones::guests::Act;
 use crate::zones::guests::summer::Holiday;
@@ -32,6 +33,8 @@ pub struct Show {
 
 /// Builds all of it, and says which of it is there when.
 pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<Effect>) -> Show {
+    // The chair, the canvas and what stands before it cast shadows; the rest is too small to be missed.
+    let first = scene.meshes().len();
     let mut show = |flag: u32, nodes: &[NodeId]| {
         let shown = |node: &NodeId| Effect::new(Trigger::Flag(flag), 0.0, EffectKind::Show(*node));
         effects.extend(nodes.iter().map(shown));
@@ -56,6 +59,17 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     show(flags::SUMMER, &[lamp]);
     for node in walkman.into_iter().chain([watch]) {
         scene.set_visible(node, false);
+    }
+    let big = ["high-chair", "film-sky", "film-camera"];
+    let small: Vec<NodeId> = (scene.meshes().iter().skip(first))
+        .map(|mesh| mesh.node)
+        .filter(|node| {
+            let named = scene.graph().node(*node).map(|node| node.name.to_string());
+            named.is_none_or(|name| !big.contains(&name.as_str()))
+        })
+        .collect();
+    for node in small {
+        things::tiny(scene, node);
     }
     Show {
         people: Holiday::new(scene, &OUTFITS),

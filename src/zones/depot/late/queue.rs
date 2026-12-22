@@ -116,7 +116,13 @@ pub const DOOR_Z: f32 = TRAM_Z + (tram::DOORWAY.0 + tram::DOORWAY.1) * 0.5;
 pub const FLOOR: f32 = tram::FLOOR + 0.012;
 /// The place of the conductor by the gate, and at the nose of the car.
 const BY_THE_GATE: (Vec3, f32) = (Vec3::new(1.30, 0.0, DOOR_Z - 0.95), PI);
-const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(2.30, 0.0, -6.0), 0.9);
+const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(4.05, 0.0, -6.15), -0.55);
+/// How the conductor gets from one to the other: past the queue, and round the nose.
+const ROUND: [Vec3; 3] = [
+    Vec3::new(0.55, 0.0, DOOR_Z + 0.4),
+    Vec3::new(1.05, 0.0, -5.75),
+    Vec3::new(3.6, 0.0, -5.35),
+];
 /// The seat of the lifeguard: the floor under feet that hang.
 pub const CHAIR: Vec3 = Vec3::new(3.6, 0.0, 6.6);
 const HIGH: f32 = 1.62;
@@ -144,6 +150,8 @@ enum Way {
 pub struct Queue {
     pub all: [Casual; CAST],
     ways: [Way; CAST],
+    /// How much of the way to the nose the conductor has set out on.
+    legs: usize,
     /// Seconds since the gate was opened, if it was.
     boards: Option<f32>,
 }
@@ -200,6 +208,7 @@ impl Default for Queue {
         Self {
             all,
             ways: [Way::Waits; CAST],
+            legs: 0,
             boards: None,
         }
     }
@@ -227,26 +236,20 @@ impl Queue {
         self.ways.get(who) == Some(&Way::Waits)
     }
 
-    /// Sends the conductor to the nose of the car.
+    /// Sends the conductor on towards the nose of the car.
     pub fn to_the_nose(&mut self) {
         let (at, yaw) = AT_THE_NOSE;
         let staff = &mut self.all[CONDUCTOR];
-        if staff.there() && staff.manner.feet().distance(at) > 0.1 {
-            // Past the queue, not through it.
-            let round = Vec3::new(0.55, 0.0, DOOR_Z + 0.4);
-            let feet = staff.manner.feet();
-            if feet.z < DOOR_Z + 0.2 {
-                staff.go(round, PACE, yaw);
-            } else {
-                staff.go(at, PACE, yaw);
-            }
+        if staff.there() && self.legs <= ROUND.len() {
+            let to = ROUND.get(self.legs).copied().unwrap_or(at);
+            staff.go(to, PACE, yaw);
+            self.legs += 1;
         }
     }
 
     /// Whether the conductor is at the nose of the car.
     pub fn at_the_nose(&self) -> bool {
-        let staff = &self.all[CONDUCTOR];
-        staff.there() && staff.manner.feet().distance(AT_THE_NOSE.0) < 0.1
+        self.legs > ROUND.len() && self.all[CONDUCTOR].there()
     }
 
     /// Moves everybody on by `dt` seconds. `feet` are the player's, whom nobody stands in the way of,

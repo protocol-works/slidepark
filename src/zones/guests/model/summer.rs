@@ -426,7 +426,16 @@ pub(in crate::zones::guests) fn short_sleeve() -> [Geometry; 2] {
         &sphere_mesh(1.0, 7, 12),
         Mat4::from_scale(Vec3::splat(0.0735)),
     );
-    hole(&mut print, end, 0.079, 0.09);
+    // The print goes on on the inside.
+    print.sheet(14, 1, |u, v| {
+        let (s, c) = (TAU * u).sin_cos();
+        let r = 0.002 + 0.077 * (1.0 - v);
+        let at = end + Vec3::new(c * r, 0.002 + 0.09 * v, s * r);
+        (
+            at,
+            [u * 0.45 / print::TILE, (0.185 + 0.09 * v) / print::TILE],
+        )
+    });
     [done(plain), done(print)]
 }
 

@@ -14,7 +14,7 @@ use crate::interact::spec::{Item, Nature, Pose3, Toy};
 pub const BOX: Vec3 = Vec3::new(2.06, 0.555, 3.2);
 /// The slot of the photo booth, and its button.
 pub const SLOT: Vec3 = Vec3::new(5.745, 1.16, 11.46);
-const BUTTON: Vec3 = Vec3::new(5.79, 1.36, 11.46);
+pub const BUTTON: Vec3 = Vec3::new(5.79, 1.36, 11.46);
 /// The booth: its middle on the floor, and half its size.
 const BOOTH: Vec3 = Vec3::new(6.38, 0.0, 10.95);
 const HALF: Vec3 = Vec3::new(0.56, 1.0, 0.76);
@@ -402,21 +402,21 @@ pub fn high_chair(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
 /// what sits over the collar. Its origin is on the floor under whoever wears it.
 pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let hip = Vec3::new(0.205, 0.955, -0.045);
+    let hip = Vec3::new(-0.205, 0.955, -0.045);
     let mut body = Parts::new();
-    let turn = Quat::from_rotation_y(-0.1);
+    let turn = Quat::from_rotation_y(0.1);
     body.block(Vec3::new(0.034, 0.115, 0.086), 0.006, hip, turn)
         .block(
             Vec3::new(0.004, 0.05, 0.062),
             0.0015,
-            hip + turn * Vec3::new(0.018, 0.012, 0.0),
+            hip + turn * Vec3::new(-0.018, 0.012, 0.0),
             turn,
         );
     for k in 0..4 {
         body.block(
             Vec3::new(0.008, 0.007, 0.013),
             0.002,
-            hip + turn * Vec3::new(0.004, 0.060, -0.027 + 0.018 * k as f32),
+            hip + turn * Vec3::new(-0.004, 0.060, -0.027 + 0.018 * k as f32),
             turn,
         );
     }
@@ -424,29 +424,29 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
     let socket = hip + Vec3::new(0.0, 0.058, 0.035);
     let up = [
         socket,
-        socket + Vec3::new(0.012, 0.07, -0.02),
-        Vec3::new(0.200, 1.21, -0.125),
-        Vec3::new(0.120, 1.40, -0.150),
+        socket + Vec3::new(-0.012, 0.07, -0.02),
+        Vec3::new(-0.200, 1.21, -0.125),
+        Vec3::new(-0.120, 1.40, -0.150),
     ];
     let mut loose = Parts::new();
     let mut points = up.to_vec();
     // Up past the collar, and there it stops: a plug that has nothing to be plugged into.
     points.extend([
-        Vec3::new(0.100, 1.52, -0.150),
-        Vec3::new(0.125, 1.60, -0.140),
-        Vec3::new(0.110, 1.655, -0.120),
+        Vec3::new(-0.100, 1.52, -0.150),
+        Vec3::new(-0.125, 1.60, -0.140),
+        Vec3::new(-0.110, 1.655, -0.120),
     ]);
     loose.bent(&points, 0.0024, 6);
     loose.rod(
-        Vec3::new(0.110, 1.655, -0.120),
-        Vec3::new(0.102, 1.685, -0.112),
+        Vec3::new(-0.110, 1.655, -0.120),
+        Vec3::new(-0.102, 1.685, -0.112),
         0.0044,
         8,
     );
     let mut plugged = Parts::new();
     let mut points = up.to_vec();
     points.extend([
-        Vec3::new(0.030, 1.47, -0.110),
+        Vec3::new(-0.030, 1.47, -0.110),
         Vec3::new(0.0, 1.535, -0.024),
     ]);
     plugged.bent(&points, 0.0024, 6);

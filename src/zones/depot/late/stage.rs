@@ -257,9 +257,9 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
     let eye = Vec3::new(0.24, SIZE.y * 0.5 + 0.02, 0.0);
     let knot = Vec3::Y * 0.5;
     for x in [-1.0_f32, 1.0] {
-        string.rod(eye * Vec3::new(x, 1.0, 1.0), knot, 0.0022, 5);
+        string.rod(eye * Vec3::new(x, 1.0, 1.0), knot, 0.004, 6);
     }
-    string.rod(knot, Vec3::Y * 4.6, 0.0022, 5);
+    string.rod(knot, Vec3::Y * 4.6, 0.004, 6);
     let string = string.spawn(
         scene,
         kit.stuff.matt(0xb8b2a4),
@@ -270,12 +270,12 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
 }
 
 /// How many pieces each track has, and how long each is.
-const PIECES: usize = 44;
+const PIECES: usize = 60;
 const PIECE: f32 = 1.5;
 /// Sleepers to a piece.
 const TIES: usize = 2;
 /// How steeply the rails rise in the end, in radians, and after how many metres.
-const STEEP: (f32, f32) = (1.02, 46.0);
+const STEEP: (f32, f32) = (0.92, 38.0);
 
 /// The rails outside, which can bend.
 pub struct Rails {
@@ -293,11 +293,15 @@ fn piece(track: usize, s: usize, k: f32, from: Vec3) -> (Vec3, Quat, Vec3) {
     let out = (s as f32 + 0.5) * PIECE;
     let rise = (out / STEEP.1).min(1.0);
     let pitch = STEEP.0 * k * rise * rise * (3.0 - 2.0 * rise);
-    // They lean over to the left on the way, and come back: seen from the shed they cross both
-    // doorways.
-    let side = if track == 0 { 0.14 } else { 0.30 };
-    let yaw = side * k * (out / 13.0).sin() * rise.sqrt();
-    let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+    // First apart, so that each is seen through its own doorway; far up they swing back and cross.
+    let side = if track == 0 { 1.0 } else { -1.0 };
+    let apart = ((out - 2.0) / 16.0).clamp(0.0, 1.0);
+    let back = ((out - 36.0) / 34.0).clamp(0.0, 1.0);
+    let smooth = |k: f32| k * k * (3.0 - 2.0 * k);
+    let yaw = side * k * (0.36 * smooth(apart) - 1.25 * smooth(back));
+    let roll = side * k * (0.16 * smooth(apart) - 0.5 * smooth(back));
+    let turn =
+        Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(roll);
     let along = turn * Vec3::NEG_Z * PIECE;
     (from + along * 0.5, turn, from + along)
 }

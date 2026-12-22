@@ -267,6 +267,19 @@ fn whatever_is_thrown_away_or_left_in_the_wrong_year_comes_back() {
 }
 
 #[test]
+fn a_ball_does_not_stay_in_the_pit() {
+    let mut room = Room::new();
+    room.show(Year::Then);
+    room.take(BALL);
+    room.throw(BALL, Vec3::new(3.2, -0.9, 0.0), Vec3::ZERO);
+    room.run(2.0);
+    assert!(room.now.items[BALL].pose.position.y < -0.4);
+    room.run(8.0);
+    let off = room.now.items[BALL].pose.position.distance(home(BALL));
+    assert!(off < 0.3, "{off} m from where it belongs");
+}
+
+#[test]
 fn the_ball_comes_back_and_the_third_time_it_stays_in_the_air() {
     let mut room = Room::new();
     room.show(Year::Then);
@@ -354,6 +367,8 @@ fn nobody_walks_through_anybody_or_jumps() {
     for tick in 0..(50.0 / dt) as u32 {
         if tick == 60 {
             queue.board();
+        }
+        if tick >= 60 {
             queue.to_the_nose();
         }
         queue.step(dt, 0.0, None, 0.0);

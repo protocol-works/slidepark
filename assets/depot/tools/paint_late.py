@@ -244,14 +244,14 @@ put(worn(img, 0.12, 9), 512, 160)
 # --- The painted sky that hangs in the doorways. --------------------------------------------------
 W, H = 416, 480
 y, x = np.mgrid[0 : H * S, 0 : W * S].astype(np.float32) / S
-base = 150 + 60 * (y / H)
+base = 92 + 70 * (y / H)
 puff = np.zeros_like(base)
 rng = np.random.default_rng(36)
-for k in range(46):
-    cx, cy = rng.uniform(0, W), 90 + 330 * rng.random() ** 0.7
+for k in range(70):
+    cx, cy = rng.uniform(0, W), 60 + 400 * rng.random() ** 0.8
     r = rng.uniform(16, 46) * (0.7 + 0.6 * cy / H)
     dist = np.hypot((x - cx) / 1.7, y - cy) / r
-    lit = np.clip(1 - dist, 0, 1) ** 0.6 * (0.75 + 0.35 * np.clip((cy - y) / r, -1, 1))
+    lit = np.clip(1 - dist, 0, 1) ** 0.6 * (0.62 + 0.48 * np.clip((cy - y) / r, -1, 1))
     puff = np.maximum(puff, lit)
 base = base * (1 - puff) + 236 * puff
 # Brush marks, in long strokes.

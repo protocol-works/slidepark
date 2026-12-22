@@ -72,9 +72,12 @@ pub(super) fn join(
     let kit = Kit {
         stuff: Stuff::new(ctx, &mut zone.scene),
         sheet,
-        canvas: sheet.with_double_sided(true).with_roughness(0.95),
+        canvas: sheet
+            .with_double_sided(true)
+            .with_roughness(0.95)
+            .with_color_hex(0xf2f2f2),
         brass: mats.brass,
-        wood: mats.varnish,
+        wood: mats.varnish.with_color_hex(0x9c9484),
         timber: mats.wood_dark,
         rail: mats.rail,
         setts: mats.setts,
@@ -107,7 +110,7 @@ fn home_pose(item: usize) -> Pose3 {
         CAP => cap,
         SKY => Pose3::new(stage::BOARD, Quat::IDENTITY),
         CAN => Pose3::new(stage::CAN, Quat::from_rotation_y(0.5)),
-        BALL => Pose3::new(Vec3::new(0.35, 0.2, 2.5), Quat::from_rotation_y(1.2)),
+        BALL => Pose3::new(Vec3::new(-1.25, 0.2, -0.6), Quat::from_rotation_y(1.2)),
         _ => Pose3::new(booth::SLOT, booth::turned()),
     }
 }
@@ -153,9 +156,17 @@ fn add(
         things::beach_ball(scene, &kit.stuff, [0xe8588c, 0x35a6b4], at(BALL)),
     ];
     gameplay.items.extend(items);
+    // None of it is large enough for its shadow or its reflection to be missed, and each would cost
+    // eight draws.
+    for part in gameplay.items.iter().skip(OLD).flat_map(|item| &item.parts) {
+        things::tiny(scene, *part);
+    }
     let show = scene::build(scene, kit, car, &mut gameplay.effects);
     let mut shown = Vec::new();
     gameplay.toys.extend(booth::toys(scene, kit, &mut shown));
+    for node in &shown {
+        things::tiny(scene, *node);
+    }
     gameplay.effects.extend(shown.into_iter().map(|node| {
         use crate::interact::spec::{Effect, EffectKind, Trigger};
         let summer = Trigger::Flag(state::flags::SUMMER);
@@ -234,21 +245,18 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
     all
 }
 
-/// The body of the wreck, with room behind the panel that is gone for what lies in there.
-pub(super) fn wreck_solids() -> [(Vec3, Vec3); 5] {
+/// The body of the wreck, and what sticks out in front of it no higher than its headlamp, where
+/// something hangs.
+pub(super) fn wreck_solids() -> [(Vec3, Vec3); 3] {
     let (x0, x1) = (TRACKS[0] - 1.25, TRACKS[0] + 1.25);
-    let (z0, z1) = (
-        WRECK_Z - tram::HALF_LEN - 0.45,
-        WRECK_Z + tram::HALF_LEN + 0.45,
-    );
-    let (low, high) = (0.785, 1.62);
-    let (deep, n0, n1) = (-2.72, 0.22, 1.12);
+    let (z0, z1) = (WRECK_Z - tram::HALF_LEN, WRECK_Z + tram::HALF_LEN);
     [
-        (Vec3::new(x0, 0.0, z0), Vec3::new(x1, low, z1)),
-        (Vec3::new(x0, high, z0), Vec3::new(x1, 3.4, z1)),
-        (Vec3::new(x0, low, z0), Vec3::new(deep, high, z1)),
-        (Vec3::new(deep, low, z0), Vec3::new(x1, high, n0)),
-        (Vec3::new(deep, low, n1), Vec3::new(x1, high, z1)),
+        (Vec3::new(x0, 0.0, z0 - 0.45), Vec3::new(x1, 3.4, z1 - 0.02)),
+        (Vec3::new(x0, 0.0, z1 - 0.02), Vec3::new(x1, 1.0, z1 + 0.45)),
+        (
+            Vec3::new(TRACKS[0] - 0.17, 1.0, z1 - 0.02),
+            Vec3::new(TRACKS[0] + 0.1, 1.335, z1 + 0.22),
+        ),
     ]
 }
 
@@ -297,6 +305,58 @@ fn revisit(_visit: &Visit) -> Vec<Step> {
         Step::Wait(1.0),
         Step::Shot("late-conductor"),
     ];
+    // While they wait: the ball, the boombox and the photo booth.
+    let dancer = people.all[queue::DANCER].manner.feet();
+    steps.extend([
+        Step::WalkToItem(BALL),
+        Step::LookAtItem(BALL),
+        Step::Interact,
+        Step::Wait(0.3),
+        Step::WalkTo(Vec3::new(-0.5, 0.0, -2.6)),
+        Step::LookAt(people.all[queue::FIRST + 4].head()),
+        Step::Throw,
+        Step::Film {
+            name: "late-ball",
+            frames: 12,
+            every: 0.3,
+        },
+        Step::Wait(1.4),
+        Step::Shot("late-ball"),
+        Step::Wait(3.0),
+        Step::WalkTo(booth::BOX - Vec3::X * 1.1),
+        Step::LookAt(booth::BOX),
+        Step::Interact,
+        Step::Wait(1.2),
+        Step::Shot("late-music"),
+        Step::LookAt(booth::BOX),
+        Step::Interact,
+        Step::WalkTo(dancer - Vec3::X * 2.4),
+        Step::LookAt(dancer + Vec3::Y * 0.9),
+        Step::Film {
+            name: "late-spin",
+            frames: 12,
+            every: 0.3,
+        },
+        Step::Wait(1.0),
+        Step::Shot("late-spin"),
+        Step::WalkTo(aisle[0]),
+        Step::WalkTo(Vec3::new(4.9, 0.0, 11.5)),
+        Step::LookAt(booth::BUTTON),
+        Step::Interact,
+        Step::Wait(2.8),
+        Step::Shot("late-booth"),
+        Step::Wait(6.0),
+        Step::LookAtItem(STRIP),
+        Step::Wait(0.3),
+        Step::Shot("late-strip"),
+        Step::WalkTo(Vec3::new(4.7, 0.0, 12.3)),
+        Step::WalkTo(Vec3::new(4.7, 0.0, 14.3)),
+        Step::LookAt(Vec3::new(6.95, 1.55, 16.6)),
+        Step::Wait(0.3),
+        Step::Shot("late-office"),
+        Step::WalkTo(Vec3::new(4.7, 0.0, 12.3)),
+        Step::WalkTo(aisle[0]),
+    ]);
     // Back to today for the other two.
     steps.extend([
         Step::Goggles,
@@ -318,12 +378,13 @@ fn revisit(_visit: &Visit) -> Vec<Step> {
         Step::Wait(1.8),
         Step::Shot("late-sunglasses"),
         Step::Goggles,
-        Step::WalkTo(Vec3::new(-1.25, 0.0, 0.66)),
+        Step::WalkTo(Vec3::new(-2.2, 0.0, 5.5)),
         Step::LookAtItem(CAP),
         Step::Wait(0.2),
         Step::Shot("late-cap"),
         Step::Interact,
         Step::Wait(0.3),
+        Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
         Step::WalkTo(aisle[1]),
         Step::WalkTo(Vec3::new(0.1, 0.0, -8.4)),
         Step::Goggles,
