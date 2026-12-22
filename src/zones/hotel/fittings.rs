@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use super::cast::{TEA, on_east_wall};
 use super::furniture::teapot;
-pub use still::{build, tea_light};
+pub use still::{bath_light, build, tea_light};
 
 use super::kit::{Skin, Skins};
 use super::plan::{BELL, CORD, CROWN, Cell, EDGE, GALLERY, HOLLOW, HOOK, PERCH, RAIL, TRAY};
@@ -261,14 +261,18 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         .into_iter()
         .map(|(from, to, turn)| {
             let mut hat = Parts::new();
-            // A pillbox with a strap, as porters wear.
+            // A pillbox with a band and a strap, as porters wear.
             hat.turned(
                 &[
+                    (0.088, 0.0),
                     (0.094, 0.0),
-                    (0.1, 0.0),
-                    (0.1, 0.075),
-                    (0.092, 0.084),
-                    (0.001, 0.086),
+                    (0.099, 0.004),
+                    (0.099, 0.026),
+                    (0.094, 0.03),
+                    (0.1, 0.082),
+                    (0.094, 0.09),
+                    (0.05, 0.094),
+                    (0.001, 0.095),
                 ],
                 30,
                 Vec3::ZERO,
@@ -276,23 +280,16 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
             )
             .bent(
                 &[
-                    v(-0.098, 0.01, 0.0),
-                    v(-0.07, -0.13, 0.02),
-                    v(0.0, -0.18, 0.03),
-                    v(0.07, -0.13, 0.02),
-                    v(0.098, 0.01, 0.0),
+                    v(-0.093, 0.012, 0.0),
+                    v(-0.08, -0.06, 0.03),
+                    v(0.0, -0.1, 0.05),
+                    v(0.08, -0.06, 0.03),
+                    v(0.093, 0.012, 0.0),
                 ],
-                0.005,
+                0.0045,
                 6,
-            );
-            for k in 0..9_u8 {
-                let a = f32::from(k) / 9.0 * TAU;
-                hat.egg(
-                    Vec3::splat(0.009),
-                    v(a.cos() * 0.1, 0.04, a.sin() * 0.1),
-                    FLAT,
-                );
-            }
+            )
+            .egg(v(0.011, 0.007, 0.011), v(0.0, 0.098, 0.0), FLAT);
             let node = hat.spawn(scene, felt, "porter-hat", Pose3::new(from, turn));
             things::unshadowed(scene, node);
             (node, from, to, turn)

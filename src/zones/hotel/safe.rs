@@ -90,7 +90,7 @@ pub fn build(set: &mut Set) {
         }
     });
     place.of(Skin::Brass, |parts| {
-        parts.ring(SAFE + Vec3::Z * 0.01, Vec3::Z, DOORWAY + 0.03, 0.028);
+        hoop(parts, SAFE + Vec3::Z * 0.01, DOORWAY + 0.03, 0.028);
         for y in [0.55_f32, 1.9] {
             parts.rod(HINGE.with_y(y - 0.12), HINGE.with_y(y + 0.12), 0.045, 16);
         }
@@ -163,7 +163,7 @@ pub fn slides(scene: &mut Scene, material: StandardMaterial) -> NodeId {
         BORE,
     );
     for (at, z) in [(MOUTH, 0.02_f32), (LIP, -0.12)] {
-        tube.ring(at + Vec3::Z * z, Vec3::Z, BORE + 0.035, 0.036);
+        hoop(&mut tube, at + Vec3::Z * z, BORE + 0.035, 0.036);
     }
     // The outside of the length that sticks out of the wall.
     tube.sheet(40, 1, |u, v| {
@@ -236,7 +236,7 @@ pub fn vault(scene: &mut Scene, stuff: &Stuff) -> Vault {
             Quat::IDENTITY,
         );
     }
-    trim.ring(axis + Vec3::Z * 0.1, Vec3::Z, 0.52, 0.02);
+    hoop(&mut trim, axis + Vec3::Z * 0.1, 0.52, 0.02);
     // The dial, off the middle.
     trim.turned(
         &[
@@ -343,4 +343,20 @@ impl Vault {
             node.set_rotation(swing * Quat::from_rotation_z(k * 7.0));
         }
     }
+}
+
+/// A big ring round the `Z` axis at `at` that is round from close by.
+fn hoop(parts: &mut Parts, at: Vec3, radius: f32, thick: f32) {
+    let profile: Vec<(f32, f32)> = (0..=10_u8)
+        .map(|k| {
+            let a = f32::from(k) / 10.0 * std::f32::consts::TAU;
+            (radius + thick * a.cos(), thick * a.sin())
+        })
+        .collect();
+    parts.turned(
+        &profile,
+        72,
+        at,
+        Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+    );
 }

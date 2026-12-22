@@ -9,7 +9,8 @@ use relic::prelude::*;
 
 use super::furniture::{bottle, ivy, lamp, litter, picture, sconce};
 use super::kit::{Kind, Set, Skin, Slab, When, hash, room, step};
-use super::plan::{BACK, BELL, Cell, FLOORS, FRONT, GALLERY, SOUTH};
+use super::plan::{BACK, BELL, Cell, FLOORS, FRONT, GALLERY, HOLE_BACK, SOUTH};
+use super::shell::hole;
 use crate::interact::kit::Parts;
 
 const FLAT: Quat = Quat::IDENTITY;
@@ -237,13 +238,13 @@ fn desk(set: &mut Set) {
                 );
             }
         }
-        // The guest book.
-        p.slab(
-            v(0.52, 0.03, 0.34),
-            0.006,
-            v(x + 0.45, 1.115, deep),
-            Quat::from_rotation_y(0.08),
-        );
+        // The guest book, open.
+        p.sheet(24, 1, |a, b| {
+            let side = (a - 0.5) * 2.0;
+            let rise = 0.034 * (1.0 - side.abs().powi(3)) * (side.abs() * 5.0).min(1.0);
+            let at = v(side * 0.27, 1.098 + rise, (0.5 - b) * 0.36);
+            (v(x + 0.45, 0.0, deep) + at, [a, b])
+        });
     });
     lamp(&mut place, v(x + 1.1, 1.095, deep), 0.42);
     picture(&mut place, v(0.0, 3.25, WALL), 1.5, 0.75, Skin::Sky);
@@ -279,18 +280,17 @@ fn desk(set: &mut Set) {
 fn ruin(set: &mut Set) {
     for (n, cell) in Cell::ALL.into_iter().enumerate() {
         let salt = 1000 + n as u32 * 50;
-        let size = cell.size();
         let mut place = set.at(room(cell), Kind::Fine, When::Today);
-        place.of(Skin::Plaster, |p| litter(p, size.x - 0.4, 3.0, 40, salt));
-        place.of(Skin::Boards, |p| litter(p, size.x - 0.4, 3.0, 26, salt + 9));
+        place.of(Skin::Plaster, |p| strew(p, cell, 40, salt));
+        place.of(Skin::Boards, |p| strew(p, cell, 26, salt + 9));
     }
     for cell in Cell::ALL.into_iter().skip(3) {
         let mut place = set.at(room(cell), Kind::Fine, When::Today);
         // Off the shelves and out of the drawers.
         place
-            .moved(Mat4::from_translation(v(0.0, 0.0, -2.9)))
+            .moved(Mat4::from_translation(v(0.0, 0.0, -2.95)))
             .of(Skin::Paper, |p| {
-                litter(p, 2.4, 0.7, 16, cell as u32 * 11);
+                litter(p, 2.4, 0.6, 16, cell as u32 * 11);
             });
     }
     let mut place = set.at(Mat4::IDENTITY, Kind::Prop, When::Today);
@@ -355,6 +355,33 @@ fn ruin(set: &mut Set) {
     place.of(Skin::Plaster, |p| {
         litter(p, 13.0, 10.0, 90, 78);
     });
+}
+
+/// Rubble on the floor of `cell`, but not over a hole in it.
+fn strew(p: &mut Parts, cell: Cell, count: u32, salt: u32) {
+    let gap = hole(cell, cell.down());
+    for k in 0..count {
+        let h = |s: u32| hash(k, salt + 400 + s);
+        let at = v(
+            (h(1) - 0.5) * (cell.size().x - 0.4),
+            0.0,
+            -0.1 - (h(2) * 3.1),
+        );
+        let there = cell.foot() + cell.turn() * at;
+        // Holes run along the wall or floor they are in.
+        let along = if cell.down().x.abs() > 0.5 {
+            there.y
+        } else {
+            there.x
+        };
+        let over = gap.is_some_and(|(a, b)| (a - 0.1..b + 0.1).contains(&along));
+        if over && at.z > HOLE_BACK - FRONT - 0.1 {
+            continue;
+        }
+        let mut one = Parts::new();
+        litter(&mut one, 0.02, 0.02, 1, salt + k * 9);
+        p.add(&one.mesh(), Mat4::from_translation(at));
+    }
 }
 
 /// The signs over the bar, the desk and the bucket, and the name of the house.

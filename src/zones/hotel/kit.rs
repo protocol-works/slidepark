@@ -84,7 +84,9 @@ impl Skins {
             old.clearcoat = 0.0;
             all.insert(skin, (old.with_rim(0.0), material.with_rim(0.0)));
         };
-        let marble = ctx.material(scene, "marble", 1.6)?.with_normal_scale(0.07);
+        // Polished: its veins are colour and not relief.
+        let mut marble = ctx.material(scene, "marble", 1.6)?;
+        marble.normal_map = None;
         same(Skin::Marble, marble, 0.72);
         let checker = ctx.material(scene, "checker", 2.4)?;
         same(Skin::Checker, checker, 0.55);
@@ -170,6 +172,12 @@ impl Skins {
         // it, and the lamps are the stronger for it.
         for (_, film) in all.values_mut() {
             film.color = film.color.map(|c| c * FILL);
+        }
+        // Dark reds and browns come out black on this film, and were painted lighter for it.
+        for skin in [Skin::Wood, Skin::Velvet, Skin::Leather, Skin::Curtain] {
+            if let Some((_, film)) = all.get_mut(&skin) {
+                film.color = film.color.map(|c| c * 1.8);
+            }
         }
         Ok(Self(all))
     }

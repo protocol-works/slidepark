@@ -113,7 +113,7 @@ pub fn guests() -> [Guest; MANY] {
     [
         stand(Cell::Bar, 0.4, 2.35, PI),
         stand(Cell::Desk, 0.55, 2.2, PI),
-        Guest::new(Vec3::new(1.62, 0.0, -5.75), up, PI - 0.5, Bearing::Seated),
+        Guest::new(Vec3::new(-1.62, 0.0, -5.75), up, PI + 0.5, Bearing::Seated),
         sit(Cell::Study, -1.6, 1.9, PI - 0.6),
         stand(Cell::Band, 1.62, 1.55, PI * 0.72),
         sit(Cell::Parlour, -0.75, 1.75, PI - 0.4),

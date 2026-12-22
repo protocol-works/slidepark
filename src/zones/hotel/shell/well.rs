@@ -77,6 +77,13 @@ pub(super) fn well(set: &mut Set) {
                     Quat::IDENTITY,
                 );
             }
+            // Where the front of the house meets the well.
+            parts.slab(
+                Vec3::new(0.16, CEILING, 0.3),
+                0.02,
+                Vec3::new(side * (WIDE - 0.08), CEILING * 0.5, FRONT + 0.05),
+                Quat::IDENTITY,
+            );
             // Pilasters up the plaster.
             for z in [-4.2_f32, -0.6, 3.0] {
                 for (wide, deep) in [(0.5, 0.05), (0.34, 0.08)] {

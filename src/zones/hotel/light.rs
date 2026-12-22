@@ -67,10 +67,12 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         zone.scene.add_point_light(lamp);
     }
 
-    // And one over the tea.
-    let mut lamp = PointLight::new(fittings::tea_light(), 0xffe2b4, 1.0, 4.2);
-    lamp.intensity = 0.0;
-    zone.scene.add_point_light(lamp);
+    // And one each for the tea and the bath.
+    for at in [fittings::tea_light(), fittings::bath_light()] {
+        let mut lamp = PointLight::new(at, 0xffe2b4, 1.0, 4.2);
+        lamp.intensity = 0.0;
+        zone.scene.add_point_light(lamp);
+    }
 
     let (half, middle) = SKYLIGHT;
     zone.baked.rects.push(

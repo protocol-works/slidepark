@@ -415,6 +415,6 @@ pub fn caught(end: End) -> Vec3 {
         End::Bed => Cell::Bed.at(-0.25, 1.35, 1.45),
         End::Cloud => Vec3::new(4.35, 13.05, -5.6),
         End::Band => Cell::Band.at(-1.18, 1.62, 1.1),
-        End::Safe => Vec3::new(1.52, 1.75, -5.35),
+        End::Safe => Vec3::new(-1.52, 1.75, -5.35),
     }
 }

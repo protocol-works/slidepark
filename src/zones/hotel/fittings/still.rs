@@ -38,19 +38,17 @@ pub fn build(set: &mut Set) {
             Vec3::ZERO,
             FLAT,
         );
-        for k in 0..18_u8 {
-            // Fluting.
-            let a = f32::from(k) / 18.0 * TAU;
-            let way = v(a.cos(), 0.0, a.sin());
-            p.bent(
-                &[
-                    way * 0.275 + Vec3::Y * 0.2,
-                    way * 0.468 + Vec3::Y * 0.38,
-                    way * 0.536 + Vec3::Y * 0.58,
-                ],
-                0.022,
-                6,
-            );
+        // Two rings of beads.
+        for (r, y, size) in [(0.468_f32, 0.39_f32, 0.016_f32), (0.542, 0.645, 0.018)] {
+            for k in 0..40_u8 {
+                let a = f32::from(k) / 40.0 * TAU;
+                p.slab(
+                    Vec3::splat(size * 2.0),
+                    size,
+                    v(a.cos() * r, y, a.sin() * r),
+                    Quat::from_rotation_y(-a),
+                );
+            }
         }
     });
     pot.of(Skin::Soil, |p| {
@@ -156,6 +154,8 @@ fn bath(set: &mut Set) {
             (at, [a, b])
         });
     });
+    // It has a lamp to read by, on the same floor as the bath.
+    lamp(&mut tub, v(0.35, 0.0, -0.85), 1.45);
     tub.of(Skin::Brass, |p| {
         for (x, z) in [
             (-0.5_f32, -0.24_f32),
@@ -209,6 +209,11 @@ fn bath(set: &mut Set) {
 /// Where the standard lamp by the tea table is, in the space of those who sit there.
 fn tea_lamp() -> Vec3 {
     v(0.0, 0.0, -0.95)
+}
+
+/// Where the light over the bath comes from.
+pub fn bath_light() -> Vec3 {
+    BATH + v(0.35, -1.5, 0.75)
 }
 
 /// Where its light comes from.
