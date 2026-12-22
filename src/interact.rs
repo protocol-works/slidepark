@@ -726,6 +726,8 @@ impl Play {
         };
         self.hud.reticle = true;
         let then = self.signals.then;
+        let gives =
+            (runtime.film.as_ref().zip(carried)).is_some_and(|(film, held)| film.has_colour(held));
         let carried = carried.and_then(|i| gameplay.items.get(i));
         self.hud.carrying = carried.map(|i| gameplay.called(i.name, then));
         let open = way.unwrap_or(solved) && bar.is_none() && !runtime.opening();
@@ -733,6 +735,7 @@ impl Play {
             self.target,
             gameplay,
             &self.hands,
+            gives,
             open,
             locked,
             |step| puzzle.blocked(&gameplay.puzzle, step),

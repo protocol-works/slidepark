@@ -7,7 +7,7 @@ use relic::prelude::*;
 use super::conductor::Conductor;
 use super::loose::{CAN, COUNT, GLOBE, SIZES, WHEEL};
 use super::park::{self, Track};
-use super::pour::Flow;
+use super::pour::{Flow, OUT_THERE, TABLE_MIDDLE};
 use super::reel::Reel;
 use super::roll::{Block, Body};
 use super::scale::{ROCK, Rocked, outside};
@@ -283,7 +283,7 @@ impl Stage {
             return true;
         }
         let at = self.items[index].0.position;
-        if Leak::new(POURS_AT, self.flood()).colour_at(at) > 0.5 {
+        if self.poured().colour_at(at) > 0.5 {
             return true;
         }
         let near = (0..COUNT).any(|other| {
@@ -295,9 +295,11 @@ impl Stage {
         near || acts.leaks.iter().any(|leak| leak.colour_at(at) > 0.5)
     }
 
-    /// How far the colour that was poured reaches in the loft.
-    fn flood(&self) -> f32 {
-        3.1 * (self.bloom / 0.6).min(1.0)
+    /// The colour that was poured, as it spreads from the hook over the table. The loft around it
+    /// stays grey: a whole room in colour is for the last evening in the picture house.
+    fn poured(&self) -> Leak {
+        let k = (self.bloom / 0.6).min(1.0);
+        Leak::new(POURS_AT.lerp(TABLE_MIDDLE, k), 2.4 * k)
     }
 
     pub(super) fn kick(&mut self, at: Vec3, size: f32) {
@@ -505,13 +507,12 @@ impl Stage {
         if self.film && self.bloom > 0.0 {
             let k = self.bloom;
             let grow = |from: f32, to: f32| ((k - from) / (to - from)).clamp(0.0, 1.0);
+            for (at, reach) in OUT_THERE {
+                acts.leaks.push(Leak::new(at, reach * grow(0.0, 0.8)));
+            }
+            acts.leaks.push(self.poured());
             acts.leaks
-                .push(Leak::new(outside(POURS_AT), 95.0 * grow(0.0, 0.8)));
-            acts.leaks.push(Leak::new(POURS_AT, self.flood()));
-            acts.leaks
-                .push(Leak::new(Vec3::new(2.0, 0.35, -0.3), 1.5 * grow(0.5, 0.8)));
-            acts.leaks
-                .push(Leak::new(MOUTH + Vec3::X * 0.5, 2.6 * grow(0.65, 1.0)));
+                .push(Leak::new(MOUTH + Vec3::X * 0.5, 1.6 * grow(0.65, 1.0)));
         } else if self.film && matches!(self.items[CAN], (_, true)) {
             // What is in the can shines out of it.
             let at = self.items[CAN].0.position;

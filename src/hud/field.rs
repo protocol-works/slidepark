@@ -250,7 +250,7 @@ pub fn objective(words: &'static str, fresh: bool) -> El {
                 .child(rule(34.0).opacity(0.7)),
         );
     }
-    let (size, strength) = if fresh { (19.0, 1.0) } else { (15.0, 0.72) };
+    let (size, strength) = if fresh { (19.0, 1.0) } else { (15.0, 0.94) };
     block.child(
         el().key("objective-words").size(520.0, 26.0).child(
             text(words)

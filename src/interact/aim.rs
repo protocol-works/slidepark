@@ -177,7 +177,16 @@ pub fn aim(
     best.1
 }
 
-/// The prompt for `target`. `worked` says how far a fixture has been worked.
+/// What the thing in hand does with one of the other kind: it gives its colour, or takes theirs.
+const fn colouring(gives: bool) -> &'static str {
+    if gives {
+        "Give colour to"
+    } else {
+        "Take colour from"
+    }
+}
+
+/// The prompt for `target`. `gives` says whether the thing in hand has a colour, `worked` says how far a fixture has been worked.
 #[allow(
     clippy::too_many_arguments,
     reason = "one caller; a struct would only rename them"
@@ -186,6 +195,7 @@ pub fn prompt(
     target: Target,
     gameplay: &Gameplay,
     hands: &Hands,
+    gives: bool,
     open: bool,
     locked: &'static str,
     blocked: impl Fn(usize) -> Option<&'static str>,
@@ -216,7 +226,8 @@ pub fn prompt(
         Target::Item(index) => {
             let item = gameplay.items.get(index)?;
             if hands.item().is_some() {
-                return Some(offer("Pass colour to", item.name, None, 0.0));
+                let verb = colouring(gives);
+                return Some(offer(verb, item.name, None, 0.0));
             }
             Some(offer("Pick up", item.name, withheld(index), 0.0))
         }
@@ -252,11 +263,11 @@ pub fn prompt(
         }
         Target::Spot(index) => {
             let spot = gameplay.film.as_ref()?.spots.get(index)?;
-            let reason = match hands.item() {
-                Some(held) => refused(target, held),
-                None => Some("It is only a prop"),
-            };
-            Some(offer("Give colour to", spot.name, reason, 0.0))
+            // What it lacks is for the player to find out.
+            Some(match hands.item() {
+                Some(held) => offer(colouring(gives), spot.name, refused(target, held), 0.0),
+                None => offer("Touch", spot.name, Some("It is only a prop"), 0.0),
+            })
         }
         Target::Cradle(index) => {
             let cradle = gameplay.film.as_ref()?.cradles.get(index)?;
@@ -265,7 +276,7 @@ pub fn prompt(
         Target::Swap(index) => {
             let swap = gameplay.film.as_ref()?.swaps.get(index)?;
             let reason = hands.item().and_then(|held| refused(target, held));
-            Some(offer("Swap with", swap.name, reason, 0.0))
+            Some(offer("Hold up to", swap.name, reason, 0.0))
         }
         Target::Goggles => Some(offer("Pick up", "goggles", None, 0.0)),
         Target::Exit(_) => {

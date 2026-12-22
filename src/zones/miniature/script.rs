@@ -213,7 +213,6 @@ pub fn solve() -> Vec<Step> {
 
 /// The side scenes.
 fn play() -> Vec<Step> {
-    let homes = homes();
     let pours = Vec3::new(-0.45, 0.0, 1.35);
     let hook = HOOK_AT + Vec3::new(-0.1, -0.3, 0.05);
     let bench = Vec3::new(2.35, 0.0, 2.45);
@@ -256,7 +255,7 @@ fn play() -> Vec<Step> {
         // The jug.
         Step::WalkTo(Vec3::new(0.4, 0.0, 2.3)),
         Step::WalkTo(bench),
-        Step::LookAt(homes[JUG].position),
+        Step::LookAtItem(JUG),
         Step::Interact,
         Step::Wait(0.4),
         Step::WalkTo(Vec3::new(0.4, 0.0, 2.3)),
@@ -280,7 +279,7 @@ fn play() -> Vec<Step> {
         Step::Drop,
         // The snow globe.
         Step::WalkTo(bench),
-        Step::LookAt(homes[GLOBE].position),
+        Step::LookAtItem(GLOBE),
         Step::Interact,
         Step::Wait(0.4),
         Step::WalkTo(Vec3::new(0.4, 0.0, 2.3)),

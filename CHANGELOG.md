@@ -169,6 +169,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ride home goes down a seaside street at the bottom of the sea, all its lamps lit. The sea sinks
   past the windows as the rider goes on, until the trough runs out over the water into the evening,
   between the lamps and their gulls, in the colour the slide should have been all along.
+- During the third lap the strip at the foot of the picture counts the ten reels of the film, and the
+  key back to today stands beside the goggles' "1936".
+- A thing that looks like another is "held up to" it: what comes of that is for the player to see.
+- After a slide the head turns level to where it is going, so the horizon no longer tilts.
 - The summer of 1936 can be heard: with the lens in the goggles a projector's whirr and the crackle of
   old film lie over every room, and are gone with them. The shutter, the popcorn, the sea of plywood
   that stands up, the thunder sheet, the piano that falls sideways and the giant ball outside all have

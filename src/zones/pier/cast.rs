@@ -316,8 +316,8 @@ impl Cast {
                 };
                 beam.intensity = 190.0 * bright * near;
                 beam.direction = (pier.aim - LAMP).normalize_or(Vec3::NEG_Z);
-                canvas.intensity = 60.0 + 1100.0 * flash;
-                house.intensity = 105.0 + 420.0 * flash;
+                canvas.intensity = 170.0 + 1100.0 * flash;
+                house.intensity = 190.0 + 420.0 * flash;
             } else {
                 key.position = v(9.4, 16.5, -6.2);
                 key.direction = (v(-1.6, -1.0, -0.4) - key.position).normalize_or(Vec3::NEG_Y);

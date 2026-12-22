@@ -122,8 +122,60 @@ pub fn ride_offset(zone: usize, chapter: Chapter, progress: f32) -> [f32; 2] {
     }
 }
 
+/// The reels of the film, and how many of them never got lost.
+const REELS: u8 = 10;
+const KEPT: u8 = 7;
+const REEL_KEYS: [&str; REELS as usize] = [
+    "reel-1", "reel-2", "reel-3", "reel-4", "reel-5", "reel-6", "reel-7", "reel-8", "reel-9",
+    "reel-10",
+];
+
+/// Whether reel number `n`, from 1, is there once `back` of the lost ones have been brought back.
+fn has_reel(n: u8, back: u8) -> bool {
+    n <= KEPT + back
+}
+
+/// In the summer of 1936 there is no line yet: the strip counts the reels of the film.
+fn reels(back: u8) -> El {
+    let reel = |n: u8| {
+        let has = has_reel(n, back);
+        let disc = el()
+            .size(ROUNDEL, ROUNDEL)
+            .radius(ROUNDEL / 2.0)
+            .center()
+            .shadow(2.0, 8.0, ink(0.65));
+        let disc = if has {
+            disc.fill(cream(0.92))
+                .border(2.0, ink(0.85))
+                .child(el().size(7.0, 7.0).radius(3.5).fill(ink(0.85)))
+        } else {
+            disc.fill(ink(0.35)).border(1.5, cream(0.6))
+        };
+        col()
+            .key(REEL_KEYS[usize::from(n - 1)])
+            .items_center()
+            .gap(7.0)
+            .child(disc)
+            .child(
+                text(n.to_string())
+                    .font(label(9.0))
+                    .color(cream(if has { 0.95 } else { 0.6 }))
+                    .halo(),
+            )
+    };
+    row()
+        .key("strip-reels")
+        .size(WIDTH, HEIGHT)
+        .center()
+        .gap(18.0)
+        .children((1..=REELS).map(reel))
+}
+
 /// The strip for `model`.
 pub fn strip(model: &HudModel, live: &HudLive) -> El {
+    if let (Chapter::Summer, back) = model.story {
+        return reels(back);
+    }
     let riding = model.phase == Phase::Riding;
     let mut track = el().key("strip").size(WIDTH, HEIGHT);
     for i in 0..STOP_COUNT - 1 {
@@ -251,6 +303,12 @@ mod tests {
         assert_eq!(ride_offset(0, park, 0.5), [STEP * 0.5, 0.0]);
         assert_eq!(ride_offset(2, park, 2.0), [STEP, 0.0]);
         assert_eq!(ride_offset(3, park, 1.0), [-STEP * 3.0, 0.0]);
+    }
+
+    #[test]
+    fn the_last_three_reels_are_missing_until_they_are_brought_back() {
+        let there = |back| (1..=REELS).filter(|n| has_reel(*n, back)).count();
+        assert_eq!([0, 1, 2, 3].map(there), [7, 8, 9, 10]);
     }
 
     #[test]

@@ -33,6 +33,18 @@ const SOAKS: f32 = 5.0;
 /// Drops of the splash.
 const DROPS: usize = 70;
 
+/// Where the colour reaches outside the window, and how far: round the can in the sky, where it
+/// lands, over the hills behind and to both sides. None of it comes back in through the window.
+pub const OUT_THERE: [(Vec3, f32); 5] = [
+    (Vec3::new(-6.25, 13.0, -14.0), 15.0),
+    (Vec3::new(-6.25, -1.6, -12.05), 9.5),
+    (Vec3::new(-6.6, -2.0, -52.0), 48.0),
+    (Vec3::new(-26.0, -2.0, -17.0), 17.0),
+    (Vec3::new(18.0, -2.0, -19.0), 17.0),
+];
+/// The middle of the table, on the model.
+pub const TABLE_MIDDLE: Vec3 = Vec3::new(0.0, 0.85, -0.25);
+
 /// How the can and the jug hang on the hook.
 pub fn tipped() -> Pose3 {
     let turn = Quat::from_rotation_y(TURN) * Quat::from_rotation_x(TIPS);
@@ -340,5 +352,26 @@ mod tests {
                 assert!(face.length() < 1e-7 || face.normalize().dot(normal) > -0.35);
             }
         }
+    }
+
+    /// A room that turns to colour as a whole is for the last evening in the picture house.
+    #[test]
+    fn the_colour_outside_does_not_come_in_through_the_window() {
+        use super::super::scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, RIDGE, outside};
+        use crate::interact::film::Leak;
+        let most = |at: Vec3| {
+            let leaks = OUT_THERE.map(|(from, reach)| Leak::new(from, reach).colour_at(at));
+            leaks.into_iter().fold(0.0, f32::max)
+        };
+        for k in 0..1000 {
+            let part = Vec3::new((k % 10) as f32, (k / 10 % 10) as f32, (k / 100) as f32) / 9.0;
+            let (low, high) = (
+                Vec3::new(-LOFT_X, 0.0, LOFT_FRONT),
+                Vec3::new(LOFT_X, RIDGE, LOFT_BACK),
+            );
+            let at = low + (high - low) * part;
+            assert!(most(at) < 0.1, "{at} has {}", most(at));
+        }
+        assert!(most(outside(POURS_AT)) > 0.95 && most(outside(HOOK_AT)) > 0.95);
     }
 }

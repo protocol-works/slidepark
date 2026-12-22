@@ -459,3 +459,18 @@ fn somebody_points_when_nothing_happens() {
     rig.run(85.0);
     assert!(rig.cues.contains(&"giant-thud"), "nothing was shown");
 }
+
+/// The loft stays grey, so the jug and the globe hang in the air there; both can still be had.
+#[test]
+fn the_jug_still_floods_the_valley_in_the_grey_loft() {
+    let mut rig = Rig::new();
+    rig.restart(0b11111);
+    rig.run(30.0);
+    for item in [JUG, GLOBE] {
+        assert!(rig.within_reach(item), "item {item}: {}", rig.at(item));
+    }
+    assert!(rig.rt.pick_up(JUG).is_some());
+    assert!(rig.with(|rt, gameplay| rt.cradle(gameplay, HOOK, JUG)));
+    rig.run(4.0);
+    assert!(rig.cues.contains(&"water-lands"), "the valley is dry");
+}

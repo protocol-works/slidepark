@@ -272,6 +272,11 @@ impl FilmState {
         (best, count)
     }
 
+    /// Whether item `index` has a colour to give.
+    pub fn has_colour(&self, index: usize) -> bool {
+        self.tints.get(index).is_some_and(|tint| tint.colour)
+    }
+
     /// Whether colour would go across between the held item `held` and `other`.
     pub fn passes(&self, held: usize, other: Taker) -> bool {
         let Some(mine) = self.tints.get(held).filter(|_| self.year == Year::Film) else {
