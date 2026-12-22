@@ -254,7 +254,7 @@ pub fn cap(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
         brass.spawn(scene, kit.brass, "cap-brass", home),
     ];
     Item {
-        name: "conductor's cap",
+        name: "cap",
         parts,
         half: Vec3::new(0.12, 0.05, 0.12),
         home,

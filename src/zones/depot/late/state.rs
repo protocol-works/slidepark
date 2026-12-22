@@ -138,6 +138,8 @@ pub struct Night {
     /// Seconds since anything got any further, and since the start.
     idle: f32,
     pub time: f32,
+    /// Where the board is on its string, until somebody takes it down.
+    pub strung: Option<Vec3>,
 }
 
 impl Default for Night {
@@ -155,6 +157,7 @@ impl Default for Night {
             left: [0.0; 8],
             idle: 0.0,
             time: 0.0,
+            strung: None,
         }
     }
 }
@@ -486,7 +489,7 @@ impl Night {
     }
 
     /// What the rest of the game is told.
-    fn tell(&self, facts: &Facts<'_>, acts: &mut Acts) {
+    fn tell(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
         let summer = facts.year == Year::Then;
         acts.together = false;
         acts.flag(flags::LATE, true);
@@ -506,10 +509,14 @@ impl Night {
             acts.barrier(wall, !film);
         }
         acts.flag(flags::SHED, !film);
-        let hangs = (facts.items.get(SKY)).is_some_and(|state| {
-            state.lies() && state.pose.position.distance(super::home(SKY)) < 0.15
-        });
-        acts.flag(flags::HANGS, film && hangs);
+        // It weighs nothing, and settles a little below where it was hung.
+        let near = |at: &Vec3| {
+            let off = *at - super::home(SKY);
+            off.with_y(0.0).length() < 0.15 && off.y.abs() < 0.5
+        };
+        let board = facts.items.get(SKY).filter(|state| state.lies());
+        self.strung = board.map(|state| state.pose.position).filter(near);
+        acts.flag(flags::HANGS, film && self.strung.is_some());
         let waits = matches!(self.heads[1], Head::Missing);
         acts.early = u32::from(!summer || !waits) << HIGH_CHAIR;
         acts.absent_toys = if summer { 0 } else { u32::MAX };

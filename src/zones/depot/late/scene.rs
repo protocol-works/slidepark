@@ -109,7 +109,7 @@ impl Show {
             put(
                 scene,
                 self.string,
-                stage::BOARD,
+                night.strung.unwrap_or(stage::BOARD),
                 Quat::from_rotation_z(sway),
             );
         }

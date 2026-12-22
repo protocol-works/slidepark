@@ -375,6 +375,14 @@ pub fn high_chair(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
             beam(Vec3::new(-half, y, z), Vec3::new(half, y, z), 0.022, wide);
         }
     }
+    // A board in front under the seat.
+    let half = 0.44 - 0.055 * 1.95 + 0.02;
+    beam(
+        Vec3::new(-half, 1.94, -0.325),
+        Vec3::new(half, 1.94, -0.325),
+        0.19,
+        0.022,
+    );
     for k in 0..4 {
         let y = 2.28 + 0.17 * k as f32;
         let (half, z) = (0.44 - 0.055 * y, 0.52 - 0.0847 * y - 0.05);

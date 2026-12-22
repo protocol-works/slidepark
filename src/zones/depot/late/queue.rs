@@ -34,9 +34,8 @@ pub const OUTFITS: [Outfit; CAST] = [
             cloth: 0xf0ead8,
             trim: Some(0xc8402f),
         },
-        Bottom::Shorts(0xc8402f),
+        Bottom::Trousers(0xc8402f),
     )
-    .socks()
     .bands(0xc8402f),
     Outfit::new(
         Top::Blouson {

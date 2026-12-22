@@ -262,7 +262,7 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
     string.rod(knot, Vec3::Y * 4.6, 0.004, 6);
     let string = string.spawn(
         scene,
-        kit.stuff.matt(0xb8b2a4),
+        kit.stuff.matt(0x24221f),
         "film-string",
         Pose3::new(BOARD, Quat::IDENTITY),
     );

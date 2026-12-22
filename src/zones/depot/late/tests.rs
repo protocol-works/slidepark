@@ -267,6 +267,23 @@ fn whatever_is_thrown_away_or_left_in_the_wrong_year_comes_back() {
 }
 
 #[test]
+fn the_board_hangs_on_its_string_until_somebody_takes_it() {
+    let mut room = Room::new();
+    let hangs = |room: &Room| {
+        let film = room.now.film.as_ref().expect("a film set");
+        film.holds(crate::interact::spec::Trigger::Flag(state::flags::HANGS))
+    };
+    assert!(!hangs(&room));
+    room.show(Year::Film);
+    room.run(3.0);
+    let board = &room.now.items[SKY];
+    assert!(hangs(&room), "{:?} at {:?}", board.place, board.pose);
+    room.take(SKY);
+    room.run(0.2);
+    assert!(!hangs(&room));
+}
+
+#[test]
 fn a_ball_does_not_stay_in_the_pit() {
     let mut room = Room::new();
     room.show(Year::Then);

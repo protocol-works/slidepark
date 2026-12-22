@@ -218,9 +218,10 @@ pub fn papers(scene: &mut Scene, kit: &Kit) -> NodeId {
         (turn * right * wide, turn * Vec3::Y * high)
     };
     let (r, u) = lean(0.012, 0.62, 0.93);
-    paper.card(Vec3::new(wall, 1.62, 18.05), r, u, sheet::POSTER);
+    paper.card(Vec3::new(wall, 1.62, 15.98), r, u, sheet::POSTER);
     let (r, u) = lean(-0.02, 0.27, 0.36);
-    paper.card(Vec3::new(wall - 0.004, 1.6, 15.35), r, u, sheet::CALENDAR);
+    // Pinned over the notices nobody reads, at the end next to the lamp.
+    paper.card(Vec3::new(wall - 0.03, 1.72, 16.72), r, u, sheet::CALENDAR);
     paper.spawn(
         scene,
         kit.sheet,

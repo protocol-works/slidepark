@@ -69,7 +69,7 @@ pub(in crate::zones::guests) fn short_leg() -> Geometry {
     let grain = Grain::of(Detail::Fine);
     let fall = (Vec3::ZERO, end);
     tailor::sleeve(&mut cloth, cloth::DENIM, fall, (0.098, 0.119), grain);
-    cloth::LINING.cut(&mut cloth, |dark| hole(dark, end, 0.117, 0.20));
+    cloth::LINING.cut(&mut cloth, |dark| hole(dark, end, 0.117, 0.15));
     done(cloth)
 }
 
