@@ -57,7 +57,7 @@ pub fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
         gameplay.effects.extend(effects);
     }
     let change = (Trigger::Now, Trigger::Then);
-    let mut effects = as_new(scene, stuff, change);
+    let mut effects = as_new(scene, stuff, change, 1.5);
     effects.extend(kit::swap(scene, "screen", change, |own| {
         kit::scrubbed(own, 1.8)
     }));
@@ -66,7 +66,12 @@ pub fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
 
 /// The house as it was when the first bathers came through its wall: plaster whole and painted,
 /// the carpet swept, every lamp lit.
-pub fn as_new(scene: &mut Scene, stuff: &Stuff, change: (Trigger, Trigger)) -> Vec<Effect> {
+pub fn as_new(
+    scene: &mut Scene,
+    stuff: &Stuff,
+    change: (Trigger, Trigger),
+    wood: f32,
+) -> Vec<Effect> {
     let mut effects = Vec::new();
     for (name, hex, roughness) in [
         ("walls", 0xc98f7c_u32, 0.7),
@@ -87,8 +92,8 @@ pub fn as_new(scene: &mut Scene, stuff: &Stuff, change: (Trigger, Trigger)) -> V
     for (name, by) in [
         ("floor", 1.7),
         ("carpet", 1.9),
-        ("stage-front", 1.5),
-        ("dado", 1.5),
+        ("stage-front", wood),
+        ("dado", wood),
     ] {
         effects.extend(kit::swap(scene, name, change, |own| kit::scrubbed(own, by)));
     }
