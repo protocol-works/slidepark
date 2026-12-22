@@ -128,6 +128,12 @@ impl Play {
         self.zones.get(zone)?.as_ref()?.film.as_ref()
     }
 
+    /// Where item `index` of `zone` is.
+    pub fn item_at(&self, zone: usize, index: usize) -> Option<Vec3> {
+        let runtime = self.zones.get(zone)?.as_ref()?;
+        Some(runtime.items.get(index)?.pose.position)
+    }
+
     /// What there was to hear on the film set of `zone` in the last tick.
     pub fn cues(&self, zone: usize) -> &[Cue] {
         self.film(zone).map_or(&[], |film| &film.acts.cues)

@@ -29,7 +29,7 @@ pub mod wheel;
 
 use relic::prelude::*;
 
-use crate::hud_state::{HudState, Phase, PuzzleProgress, STOP_COUNT};
+use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT};
 use crate::input::Input;
 use crate::player::Player;
 use crate::puzzle::{Outcome, Pondering, Session};
@@ -80,7 +80,10 @@ pub fn install(zone: &mut Zone) {
 pub fn show_then(zone: &mut Zone) {
     for effect in &zone.gameplay.effects {
         if effect.trigger.is_state() && effect.also.is_none() {
-            let on = matches!(effect.trigger, Trigger::Then | Trigger::Astray);
+            let on = matches!(
+                effect.trigger,
+                Trigger::Then | Trigger::Past | Trigger::Astray
+            );
             effects::apply(&mut zone.scene, &effect.kind, f32::from(u8::from(on)), 0.0);
         }
     }
@@ -220,6 +223,23 @@ impl Play {
         );
     }
 
+    /// Does the steps `done` of the puzzle of `zone`, a room of the film, as if the player had been
+    /// there before and is back with `reels` reels.
+    pub fn finish_steps(&mut self, zone: usize, done: u8, reels: u8, world: &mut World) {
+        let (Some(loaded), Some(Some(runtime))) = (
+            world.zones.get_mut(zone).and_then(Option::as_mut),
+            self.zones.get_mut(zone),
+        ) else {
+            return;
+        };
+        let gameplay = &loaded.zone.gameplay;
+        for step in (0..gameplay.puzzle.len()).filter(|step| done & (1 << step) != 0) {
+            self.session.complete(zone, &gameplay.puzzle, step);
+            runtime.fire(gameplay, Trigger::Step(step));
+        }
+        runtime.restore_film(gameplay, self.session.puzzle(zone).mask(), reels);
+    }
+
     /// What the HUD shows.
     pub fn hud(&self) -> &HudState {
         &self.hud
@@ -275,6 +295,11 @@ impl Play {
         let found = gameplay.goggles.as_ref().map(|found| found.locked);
         (found.filter(|_| self.signals.waiting()))
             .or(gameplay.last_look.filter(|_| self.signals.last_look))
+            .map(|line| match self.signals.story.chapter {
+                // The look has been had, and what it was for is on its way.
+                Chapter::Farewell => "Not yet. There is something in the air",
+                _ => line,
+            })
     }
 
     /// Tells every zone about the story and the goggles. Where the player is `watching` things

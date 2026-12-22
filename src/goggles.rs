@@ -176,9 +176,9 @@ impl Goggles {
 
     /// `post` as seen through them with the lens of 1936. That it is grey the engine sees to, in
     /// the headset as well; the shafts of light take the colour of their lamps, so a room of the
-    /// film lights them white. `time` is the game's
-    /// clock, for the lamp of the projector.
-    pub fn film(self, mut post: PostProcessConfig, time: f32) -> PostProcessConfig {
+    /// film lights them white. `time` is the game's clock, for the lamp of the projector, and
+    /// `gain` how far the room has its camera opened.
+    pub fn film(self, mut post: PostProcessConfig, time: f32, gain: f32) -> PostProcessConfig {
         let (reel, jolt) = self.tube();
         let clear = self.clear();
         post.light_shafts.intensity *= clear;
@@ -191,7 +191,7 @@ impl Goggles {
         post.lens_flare.intensity *= 1.0 - reel;
         // The lamp is not quite steady: slow enough, and faint enough, for tired eyes.
         let lamp = 1.0 + 0.010 * (time * 5.3).sin() + 0.008 * (time * 1.7).sin();
-        post.exposure *= 1.0 + (lamp * (1.0 + 0.35 * jolt) - 1.0) * reel;
+        post.exposure *= 1.0 + (gain * lamp * (1.0 + 0.35 * jolt) - 1.0) * reel;
         post.bloom.intensity += 0.02 * reel;
         post.film_grain.enabled = true;
         post.film_grain.intensity += (0.022 + 0.05 * jolt) * reel;

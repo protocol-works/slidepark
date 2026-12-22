@@ -127,7 +127,26 @@ impl Hunt {
     }
 }
 
+/// A place in the story to start from, for looking at it without playing what comes before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Later {
+    /// The second lap, with so many of the hall's right mouths found.
+    LapTwo(u8),
+    /// The third lap, with so many reels brought back.
+    Summer(u8),
+}
+
 impl Route {
+    /// The route of a game that starts at `later`.
+    pub fn later(later: Later) -> Self {
+        match later {
+            Later::LapTwo(found) => Self::lap_two(found),
+            Later::Summer(reels) => Self::Summer {
+                reels: reels.min(REELS as u8),
+            },
+        }
+    }
+
     /// The route of a game that starts in `zone`: as early in the story as it can be there.
     pub fn starting(zone: usize) -> Self {
         match zone {

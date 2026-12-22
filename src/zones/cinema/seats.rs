@@ -477,3 +477,85 @@ pub(super) fn build(set: &mut Set) {
         set.probe_lit.push(node);
     }
 }
+
+/// The nodes of the seats as they are, broken and all.
+pub const WORN: [&str; 5] = [
+    "seat-backs",
+    "seat-cushions",
+    "seat-shells",
+    "seat-standards",
+    "seat-armrests",
+];
+
+/// The middle of each stretch of floor that lost its seats, and half its size.
+pub fn cleared() -> [(Vec3, Vec2); CLEARED.len()] {
+    CLEARED.map(|(row, side)| {
+        let z = -3.3 + row as f32 * 0.92;
+        let half = PITCH * PER_BLOCK as f32 * 0.5;
+        let x = side * (BLOCK_X + half);
+        (Vec3::new(x, floor_y(z), z + 0.03), Vec2::new(half, 0.36))
+    })
+}
+
+/// Where somebody sits in seat `index` of the block on `side` in `row`: the floor under them.
+pub fn place(row: u32, side: f32, index: u32) -> Vec3 {
+    let z = -3.3 + row as f32 * 0.92;
+    let x = side * (BLOCK_X + PITCH * (index as f32 + 0.5));
+    Vec3::new(x, floor_y(z), z - 0.1)
+}
+
+/// The house on its first night: every row that still has its place, whole, with the cushions up but
+/// for those in `taken`, as `(row, side, index)`. Returns the nodes.
+pub fn whole(scene: &mut Scene, taken: &[(u32, f32, u32)]) -> Vec<NodeId> {
+    let looks = ["seat-backs", "seat-shells", "seat-standards"].map(|name| {
+        (scene.instanced_meshes().iter())
+            .find(|entry| entry.mesh.name == name)
+            .map(|entry| entry.mesh.material)
+            .unwrap_or_default()
+    });
+    let [velvet, wood, iron] = looks;
+    let velvet = StandardMaterial {
+        albedo_map: None,
+        ..velvet.with_color_hex(0x7c2320)
+    };
+    let (mut backs, mut cushions, mut ends) = (Vec::new(), Vec::new(), Vec::new());
+    for (r, (z, y, upstairs)) in rows().into_iter().enumerate() {
+        let r = r as u32;
+        for side in [-1.0_f32, 1.0] {
+            if !upstairs && CLEARED.contains(&(r, side)) {
+                continue;
+            }
+            for i in 0..=PER_BLOCK {
+                let x = side * (BLOCK_X + PITCH * i as f32);
+                ends.push(Mat4::from_translation(Vec3::new(x + PITCH * 0.5, y, z)));
+            }
+            for i in 0..PER_BLOCK {
+                let id = r * 64 + i + if side > 0.0 { 32 } else { 0 };
+                let base = Vec3::new(side * (BLOCK_X + PITCH * (i as f32 + 0.5)), y, z);
+                let lean = Quat::from_rotation_x(RECLINE + shash(id, 80) * 0.012);
+                backs.push(Mat4::from_rotation_translation(lean, base + BACK_PIVOT));
+                let sat = !upstairs && taken.contains(&(r, side, i));
+                let tip = if sat {
+                    0.04
+                } else {
+                    TIPPED + shash(id, 81) * 0.02
+                };
+                let tip = Quat::from_rotation_x(tip);
+                cushions.push(Mat4::from_rotation_translation(tip, base + SEAT_PIVOT));
+            }
+        }
+    }
+    let mut add = |mesh: MeshData, look: StandardMaterial, at: &[Mat4], name: &str| {
+        scene.add_instanced_mesh(
+            InstancedMesh::from_matrices(Geometry::custom(mesh), look, at.iter().copied())
+                .with_name(name),
+        )
+    };
+    vec![
+        add(back_mesh(), velvet, &backs, "new-backs"),
+        add(shell_mesh(), wood, &backs, "new-shells"),
+        add(cushion_mesh(), velvet, &cushions, "new-cushions"),
+        add(standard_mesh(), iron, &ends, "new-standards"),
+        add(armrest_mesh(), wood, &ends, "new-armrests"),
+    ]
+}

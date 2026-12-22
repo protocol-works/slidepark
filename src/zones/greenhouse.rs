@@ -13,6 +13,7 @@ mod frame;
 mod geo;
 mod glass;
 mod home;
+mod lens;
 mod loose;
 mod outside;
 mod pond;
@@ -30,6 +31,7 @@ use crate::assets::{TexKind, register};
 use crate::interact::things::Stuff;
 use crate::look;
 use crate::script::Step;
+use crate::shared::Shared;
 use crate::zone::{BakeSpec, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene};
 
 use geo::Rng;
@@ -318,7 +320,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     ];
 
     let stones = shell::stepping_stones();
-    zone.puzzle = Some(puzzle::plan(puzzle_mats, mouth, stones.clone()));
+    // Made with the puzzle, once the light is baked, and drawn from here.
+    let lens: Shared<Option<lens::Scenery>> = Shared::new(None);
+    let plan = puzzle::plan(puzzle_mats, mouth, stones.clone(), lens.clone());
+    zone.puzzle = Some(plan);
     zone.revisit = Some(loose::homecoming);
 
     // Zero-allocation animator: keeps the teal slide bore dry until the sluice lever sends
@@ -333,6 +338,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut passing = home::passing();
     let mut last = 0.0_f32;
     zone.animate = Some(Box::new(move |scene: &mut Scene, time: f32| {
+        if let Some(lens) = &*lens.borrow() {
+            lens.draw(scene);
+        }
         if !cached {
             let mut slot = 0;
             for (id, node) in scene.graph().iter() {

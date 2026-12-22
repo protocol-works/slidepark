@@ -21,6 +21,7 @@ use crate::hud::model::Device;
 use crate::hud::theme::MARGIN;
 use crate::quality::Quality;
 use crate::render::write_png;
+use crate::route::Later;
 use crate::world::World;
 use crate::zone::BuildResult;
 
@@ -51,11 +52,11 @@ pub fn playthrough(
     out: &Path,
     size: (u32, u32),
     quality: Quality,
-    (film, lap_two): (bool, Option<u8>),
+    (film, later): (bool, Option<Later>),
 ) -> BuildResult<()> {
     let run = Playthrough::new(world, route)?
         .with_film(film)
-        .on_lap_two(lap_two);
+        .at_later(later);
     let shell = Shell::scripted(run, size).with_quality(quality);
     let mut stepper = stepper(shell, size, 1.0)?;
     let mut count = 0;

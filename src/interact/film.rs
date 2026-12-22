@@ -330,7 +330,7 @@ pub struct Cue {
 }
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
-/// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::refuses`]) stays as it was left; the
+/// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::refuses`]) stays as it was left; the
 /// rest is emptied before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
@@ -346,6 +346,9 @@ pub struct Acts {
     pub decks: [Vec3; MOST_DECKS],
     /// How far each water is above its authored height.
     pub tides: [f32; MOST_WATERS],
+    /// Bit mask of the [`FilmSet::spots`] that have lost the colour they were given, for as long
+    /// as that is so.
+    pub drained: u32,
     /// Why the goggles cannot be switched now, if they cannot.
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.

@@ -5,13 +5,16 @@
 use std::path::Path;
 
 use crate::app::playthrough::{Playthrough, Route};
-use crate::game::shot_camera;
+use crate::game::{Game, shot_camera};
 use crate::goggles::Goggles;
+use crate::input::Input;
 use crate::links::Rider;
 use crate::quality::Rendering;
 use crate::render::{FrameView, Headless};
+use crate::route::Later;
 use crate::world::World;
 use crate::zone::BuildResult;
+use crate::zones::HOUSE;
 use crate::{interact, look};
 
 /// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment, drawn
@@ -22,12 +25,12 @@ pub fn playthrough(
     out: &Path,
     size: (u32, u32),
     rendering: Rendering,
-    (film, lap_two): (bool, Option<u8>),
+    (film, later): (bool, Option<Later>),
 ) -> BuildResult<()> {
     let mut headless = Headless::new(size.0, size.1, rendering)?;
     let mut run = Playthrough::new(world, route)?
         .with_film(film)
-        .on_lap_two(lap_two);
+        .at_later(later);
     let mut count = 0;
     loop {
         let tick = run.advance()?;
@@ -80,7 +83,14 @@ pub fn shots(
 ) -> BuildResult<()> {
     let mut headless = Headless::new(size.0, size.1, rendering)?;
     let aspect = headless.aspect();
-    for loaded in world.zones.iter_mut().flatten() {
+    if then {
+        world = film_stills(world, &mut headless, out, aspect)?;
+    }
+    for (zone, loaded) in world.zones.iter_mut().enumerate() {
+        let Some(loaded) = loaded else { continue };
+        if then && zone >= HOUSE {
+            continue;
+        }
         if let Some(animate) = &mut loaded.zone.animate {
             animate(&mut loaded.zone.scene, 0.0);
         }
@@ -141,11 +151,44 @@ pub fn shots(
     Ok(())
 }
 
+/// The named shots of the rooms of the third lap in 1936, a few seconds after the goggles went on.
+fn film_stills(
+    mut world: World,
+    headless: &mut Headless,
+    out: &Path,
+    aspect: f32,
+) -> BuildResult<World> {
+    const DT: f32 = 1.0 / 60.0;
+    for zone in HOUSE..world.zones.len() {
+        if world.zone(zone).is_none() {
+            continue;
+        }
+        let mut game = Game::start_in_zone(world, zone)
+            .ok_or("a room that is loaded can be started in")?
+            .with_goggles_settled();
+        for _ in 0..180 {
+            game.step(DT, &Input::default());
+        }
+        game.prepare_frame();
+        if let Some(loaded) = game.world().zone(zone) {
+            for shot in &loaded.zone.shots {
+                let Some(mut view) = game.view(aspect) else {
+                    continue;
+                };
+                view.camera = shot_camera(shot, aspect);
+                let path = out.join(format!("{}-{}-1936.png", loaded.name, shot.name));
+                headless.capture_to(&view, &path)?;
+                println!("{}", path.display());
+            }
+        }
+        world = game.into_world();
+    }
+    Ok(world)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::Game;
-    use crate::input::Input;
     use crate::quality::{QualityPreset, TemporalAa, TemporalChoice};
     use crate::world::LoadOptions;
 

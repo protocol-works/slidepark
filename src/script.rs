@@ -21,6 +21,10 @@ pub enum Step {
     Wait(f32),
     /// Turn the camera until it looks at this point.
     LookAt(Vec3),
+    /// Turn the camera until it looks at this item of the room, wherever that is by now.
+    LookAtItem(usize),
+    /// Walk up to this item of the room until it is within reach.
+    WalkToItem(usize),
     /// Walk to this point (height ignored), facing the way of travel.
     WalkTo(Vec3),
     /// Like [`Step::WalkTo`], sprinting.
@@ -73,6 +77,8 @@ pub struct PlayerView {
     pub yaw: f32,
     /// Pitch in radians.
     pub pitch: f32,
+    /// Where the item is that [`ScriptRunner::seeks`] asks for.
+    pub item: Option<Vec3>,
 }
 
 /// What one runner tick asks for.
@@ -91,6 +97,8 @@ pub struct ScriptTick {
 const TURN_RATE: f32 = 2.6;
 /// How close, in metres, counts as having reached a walk target.
 const ARRIVE_RADIUS: f32 = 0.3;
+/// How close is close enough to an item.
+const REACH_RADIUS: f32 = 1.05;
 
 /// Radius of the circle the mouse goes round in to turn a wheel, in radians of looking.
 const CIRCLE: f32 = 0.12;
@@ -127,6 +135,14 @@ impl ScriptRunner {
         &self.stuck
     }
 
+    /// The item the current step is about.
+    pub fn seeks(&self) -> Option<usize> {
+        match self.steps.get(self.index)? {
+            Step::LookAtItem(item) | Step::WalkToItem(item) => Some(*item),
+            _ => None,
+        }
+    }
+
     fn advance(&mut self) {
         self.index += 1;
         self.timer = 0.0;
@@ -139,7 +155,22 @@ impl ScriptRunner {
             return out;
         };
         self.timer += dt;
+        // What is about an item is about the place where that is now.
+        let near = if matches!(step, Step::WalkToItem(_)) {
+            REACH_RADIUS
+        } else {
+            ARRIVE_RADIUS
+        };
+        let step = match (step, player.item) {
+            (Step::LookAtItem(_), Some(at)) => Step::LookAt(at),
+            (Step::WalkToItem(_), Some(at)) => Step::WalkTo(at),
+            _ => step,
+        };
         match step {
+            Step::LookAtItem(_) | Step::WalkToItem(_) => {
+                self.stuck.push((self.index, step));
+                self.advance();
+            }
             Step::Wait(seconds) => {
                 if self.timer >= seconds {
                     self.advance();
@@ -225,7 +256,7 @@ impl ScriptRunner {
                     out.input.forward = 1.0;
                 }
                 out.input.sprint = matches!(step, Step::SprintTo(_));
-                if distance < ARRIVE_RADIUS {
+                if distance < near {
                     self.advance();
                 } else if self.timer > 30.0 {
                     self.stuck.push((self.index, step));
@@ -277,6 +308,7 @@ mod tests {
             eye: Vec3::Y,
             yaw: 0.0,
             pitch: 0.0,
+            item: None,
         };
         assert_eq!(runner.tick(0.016, &view).shot, Some("a"));
         assert_eq!(runner.tick(0.016, &view).shot, None);

@@ -56,7 +56,11 @@ pub fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
         let effects = kit::only(scene, name, Trigger::Now);
         gameplay.effects.extend(effects);
     }
-    let effects = as_new(scene, stuff, (Trigger::Now, Trigger::Then));
+    let change = (Trigger::Now, Trigger::Then);
+    let mut effects = as_new(scene, stuff, change);
+    effects.extend(kit::swap(scene, "screen", change, |own| {
+        kit::scrubbed(own, 1.8)
+    }));
     gameplay.effects.extend(effects);
 }
 
@@ -85,7 +89,6 @@ pub fn as_new(scene: &mut Scene, stuff: &Stuff, change: (Trigger, Trigger)) -> V
         ("carpet", 1.9),
         ("stage-front", 1.5),
         ("dado", 1.5),
-        ("screen", 1.8),
     ] {
         effects.extend(kit::swap(scene, name, change, |own| kit::scrubbed(own, by)));
     }

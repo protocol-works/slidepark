@@ -424,11 +424,13 @@ impl BakeSpec {
     }
 }
 
-/// What a script for the second lap has to know.
+/// What a script for a later lap has to know.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Visit {
     /// What the Landing Hall shows.
     pub clue: Option<Clue>,
+    /// Reels of the film brought back so far.
+    pub reels: u8,
     /// The way out to take.
     pub take: usize,
 }

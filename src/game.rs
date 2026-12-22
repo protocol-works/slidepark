@@ -35,11 +35,11 @@ use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, TubeEnd};
 use crate::links::{LINKS, Rider};
 use crate::player::{self, Player};
-use crate::route::Route;
+use crate::route::{Later, Route};
 use crate::title::{Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
-use crate::zones::GREENHOUSE;
+use crate::zones::{GREENHOUSE, HOUSE};
 
 /// Seconds a fade from black takes when the game starts.
 const FADE_IN_SECONDS: f32 = 0.7;
@@ -316,6 +316,27 @@ impl Game {
         self
     }
 
+    /// Puts the game wherever in the story `later` is.
+    pub fn at_later(mut self, later: Later) -> Self {
+        let reels = match later {
+            Later::LapTwo(found) => return self.on_lap_two(found),
+            Later::Summer(reels) => reels,
+        };
+        self.route = Route::later(later);
+        self.goggles = Goggles::worn();
+        if let Mode::Walk { zone } = self.mode
+            && let Some(loaded) = self.world.zone(zone)
+        {
+            self.player = Player::at(loaded.zone.arrival);
+        }
+        // What was done on the visits before: two steps on each.
+        let done = (0..usize::from(reels) * 2).fold(0, |mask, step| mask | 1 << step);
+        self.settle();
+        self.play.finish_steps(HOUSE, done, reels, &mut self.world);
+        self.settle();
+        self
+    }
+
     /// A game starting two paces in front of the mouth `link` leaves by and already getting
     /// in: for looking at a ride without walking to it first.
     pub fn start_at_exit(world: World, link: usize) -> Option<Self> {
@@ -452,6 +473,11 @@ impl Game {
         self.settle();
     }
 
+    /// The world it is played in.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
     /// Ends the game and gives its world back.
     pub fn into_world(self) -> World {
         self.world
@@ -465,6 +491,14 @@ impl Game {
     /// The player (meaningful while walking).
     pub fn player(&self) -> &Player {
         &self.player
+    }
+
+    /// Where item `index` of the zone is that the player is in.
+    pub fn item_at(&self, index: usize) -> Option<Vec3> {
+        match self.mode {
+            Mode::Walk { zone } => self.play.item_at(zone, index),
+            _ => None,
+        }
     }
 
     /// Whether the player's torch is on.

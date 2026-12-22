@@ -163,6 +163,7 @@ impl Player {
             eye: self.eye(),
             yaw: self.yaw,
             pitch: self.pitch,
+            item: None,
         }
     }
 

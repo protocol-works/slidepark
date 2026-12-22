@@ -289,7 +289,7 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         Vec3::new(0.5, STAGE_Y + reel::THICK + 0.002, -8.75),
         Quat::from_rotation_y(0.4),
     );
-    let reel = reel::build(scene, &projector, home);
+    let reel = reel::build(scene, &projector.stuff, projector.print, home);
     let lifted = Vec3::Y * (top - 1.05);
     let mut effects = vec![
         Effect::new(

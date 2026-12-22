@@ -44,18 +44,29 @@ pub struct Figure {
 /// White cotton.
 const GLOVE: u32 = 0xe9e6dc;
 
-impl Figure {
-    /// Makes one guest of `dress`, posed as `manner` has it.
-    pub fn new(scene: &mut Scene, stuff: &Stuff, dress: Dress, manner: &Manner) -> Self {
-        let cloth = stuff.matt(dress.coat).with_double_sided(true);
-        let felt = stuff.matt(dress.felt).with_double_sided(true);
-        let cotton = stuff.matt(GLOVE);
-        let leather = plain(0x15110e, 0.28, 0.0).with_clearcoat(0.6, 0.2);
-        let origin = crate::interact::spec::Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-        let mut put = |parts: Parts, material: StandardMaterial, name: &str| {
-            parts.spawn(scene, material, name, origin)
-        };
-        let bearing = manner.bearing;
+/// The shapes of somebody's body, for one bearing. Their origin is on the floor.
+pub(super) struct Shapes {
+    /// Coat, trousers and the left arm.
+    pub coat: Geometry,
+    /// The left glove.
+    pub gloves: Geometry,
+    /// See the name.
+    pub shoes: Geometry,
+}
+
+/// The shapes of a right arm. They hang along `-Y`.
+pub(super) struct Arm {
+    /// From the shoulder down.
+    pub upper: Geometry,
+    /// From the elbow down.
+    pub fore: Geometry,
+    /// The glove, from the elbow down as well.
+    pub hand: Geometry,
+}
+
+impl Shapes {
+    /// Those for `bearing`.
+    pub fn of(bearing: Bearing) -> Self {
         let mut coat = Parts::new();
         coat_of(&mut coat, bearing);
         let mut gloves = Parts::new();
@@ -70,6 +81,15 @@ impl Figure {
         sleeve(&mut coat, shoulder, elbow, (0.072, 0.058));
         sleeve(&mut coat, elbow, wrist(elbow, palm), (0.058, 0.05));
         glove(&mut gloves, elbow, palm, -1.0);
+        Self {
+            coat: Geometry::custom(coat.mesh()),
+            gloves: Geometry::custom(gloves.mesh()),
+            shoes: Geometry::custom(shoes.mesh()),
+        }
+    }
+
+    /// The right arm, the same for everybody.
+    pub fn arm() -> Arm {
         let (mut upper, mut fore, mut hand) = (Parts::new(), Parts::new(), Parts::new());
         let (a, b) = super::ARM;
         sleeve(&mut upper, Vec3::ZERO, Vec3::NEG_Y * a, (0.072, 0.058));
@@ -81,21 +101,71 @@ impl Figure {
             (0.058, 0.05),
         );
         glove(&mut hand, Vec3::ZERO, palm, 1.0);
-        let mut hat = Parts::new();
-        let mut band = Parts::new();
-        hat_of(&mut hat, &mut band, dress.hat);
-        let ribbon = plain(0x0d0c0c, 0.5, 0.0);
+        Arm {
+            upper: Geometry::custom(upper.mesh()),
+            fore: Geometry::custom(fore.mesh()),
+            hand: Geometry::custom(hand.mesh()),
+        }
+    }
+
+    /// A hat and its band.
+    pub fn hat(kind: Hat) -> (Geometry, Geometry) {
+        let (mut hat, mut band) = (Parts::new(), Parts::new());
+        hat_of(&mut hat, &mut band, kind);
+        (Geometry::custom(hat.mesh()), Geometry::custom(band.mesh()))
+    }
+}
+
+/// White cotton gloves.
+pub(super) fn cotton(stuff: &Stuff) -> StandardMaterial {
+    stuff.matt(GLOVE)
+}
+
+/// Polished shoes.
+pub(super) fn leather() -> StandardMaterial {
+    plain(0x15110e, 0.28, 0.0).with_clearcoat(0.6, 0.2)
+}
+
+/// The band of a hat.
+pub(super) fn ribbon() -> StandardMaterial {
+    plain(0x0d0c0c, 0.5, 0.0)
+}
+
+/// A hat with nobody under it, and its band, about the middle of the brim.
+pub fn hat(scene: &mut Scene, stuff: &Stuff, kind: Hat, felt: u32) -> [NodeId; 2] {
+    let (crown, band) = Shapes::hat(kind);
+    let felt = stuff.matt(felt).with_double_sided(true);
+    [
+        scene.add(Mesh::new(crown, felt).with_name("loose-hat")),
+        scene.add(Mesh::new(band, ribbon()).with_name("loose-hat-band")),
+    ]
+}
+
+impl Figure {
+    /// Makes one guest of `dress`, posed as `manner` has it.
+    pub fn new(scene: &mut Scene, stuff: &Stuff, dress: Dress, manner: &Manner) -> Self {
+        let cloth = stuff.matt(dress.coat).with_double_sided(true);
+        let felt = stuff.matt(dress.felt).with_double_sided(true);
+        let mut put = |shape: Geometry, material: StandardMaterial, name: &str| {
+            scene.add(Mesh::new(shape, material).with_name(name))
+        };
+        let shapes = Shapes::of(manner.bearing);
+        let arm = Shapes::arm();
+        let (hat, band) = Shapes::hat(dress.hat);
         let figure = Self {
             body: vec![
-                put(coat, cloth, "guest-coat"),
-                put(gloves, cotton, "guest-glove"),
-                put(shoes, leather, "guest-shoes"),
+                put(shapes.coat, cloth, "guest-coat"),
+                put(shapes.gloves, cotton(stuff), "guest-glove"),
+                put(shapes.shoes, leather(), "guest-shoes"),
             ],
-            hat: vec![put(hat, felt, "guest-hat"), put(band, ribbon, "guest-band")],
-            upper: vec![put(upper, cloth, "guest-sleeve")],
+            hat: vec![
+                put(hat, felt, "guest-hat"),
+                put(band, ribbon(), "guest-band"),
+            ],
+            upper: vec![put(arm.upper, cloth, "guest-sleeve")],
             fore: vec![
-                put(fore, cloth, "guest-sleeve"),
-                put(hand, cotton, "guest-glove"),
+                put(arm.fore, cloth, "guest-sleeve"),
+                put(arm.hand, cotton(stuff), "guest-glove"),
             ],
         };
         figure.pose(scene, &manner.posture());
@@ -182,8 +252,8 @@ fn coat_of(coat: &mut Parts, bearing: Bearing) {
         );
         (at, [a * 0.2, y])
     };
-    coat.sheet(48, 28, |u, v| shell(1.0 - u, v, 0.0));
-    coat.sheet(48, 28, |u, v| shell(u, v, 0.012));
+    coat.sheet(40, 20, |u, v| shell(1.0 - u, v, 0.0));
+    coat.sheet(24, 12, |u, v| shell(u, v, 0.012));
     // The collar stands up behind and falls into lapels.
     for side in [-1.0_f32, 1.0] {
         coat.sheet(4, 14, |u, v| {
@@ -254,8 +324,11 @@ fn sleeve(cloth: &mut Parts, a: Vec3, b: Vec3, (ra, rb): (f32, f32)) {
     let side = way.any_orthonormal_vector();
     let up = side.cross(way);
     let length = a.distance(b);
-    cloth.egg(Vec3::splat(ra * 0.985), a, Quat::IDENTITY);
-    cloth.sheet(18, 12, |u, v| {
+    cloth.add(
+        &sphere_mesh(1.0, 9, 14),
+        Mat4::from_scale_rotation_translation(Vec3::splat(ra * 0.985), Quat::IDENTITY, a),
+    );
+    cloth.sheet(14, 10, |u, v| {
         let turn = u * TAU;
         let crease = 0.0035 * (v * 21.0 + (turn * 2.0).sin() * 1.4).sin();
         let r = ra + (rb - ra) * v + crease;
@@ -289,15 +362,15 @@ fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32) {
         cotton
             .rod(root, knuckle, 0.0105, 10)
             .rod(knuckle, tip, 0.0098, 10)
-            .egg(Vec3::splat(0.0102), knuckle, turn)
-            .egg(Vec3::splat(0.0098), tip, turn);
+            .bead(0.0102, knuckle, turn)
+            .bead(0.0098, tip, turn);
     }
     let thumb = palm - out * (0.036 * side) - way * 0.008;
     let end = thumb - out * (0.026 * side) + way * 0.042;
     cotton
         .rod(thumb, end, 0.0125, 10)
-        .egg(Vec3::splat(0.0123), end, turn)
-        .egg(Vec3::splat(0.0132), thumb, turn);
+        .bead(0.0123, end, turn)
+        .bead(0.0132, thumb, turn);
 }
 
 /// A hat whose brim lies in the plane of its origin, and its band.
@@ -371,7 +444,7 @@ fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat) {
             0.030,
         ),
     };
-    hat.turned(profile, 40, Vec3::ZERO, Quat::IDENTITY);
+    hat.turned(profile, 30, Vec3::ZERO, Quat::IDENTITY);
     // Its inside, seen from below.
     let inside: Vec<(f32, f32)> = (0..=8)
         .map(|k| {
@@ -379,7 +452,7 @@ fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat) {
             (0.0885 * a.cos().max(0.01), 0.004 + 0.1 * a.sin())
         })
         .collect();
-    band.turned(&inside, 28, Vec3::ZERO, Quat::IDENTITY);
+    band.turned(&inside, 16, Vec3::ZERO, Quat::IDENTITY);
     band.turned(
         &[
             (round, tall - 0.016),
@@ -387,7 +460,7 @@ fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat) {
             (round + 0.002, tall + 0.014),
             (round - 0.002, tall + 0.016),
         ],
-        40,
+        30,
         Vec3::ZERO,
         Quat::IDENTITY,
     );
