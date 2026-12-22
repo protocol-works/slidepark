@@ -5,19 +5,22 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::super::line::Line;
-use super::{GLASS, OPEN, radius};
 use crate::links::meshkit::hash1;
 
 /// How many there are.
-const SPECKS: u32 = 2600;
+const SPECKS: u32 = 3000;
+/// Where it starts, and how wide it is at the most.
+const OPEN: f32 = 3.0;
+const WIDE: f32 = 3.4;
 
 /// Adds them, told the same as `like`.
-pub(super) fn add(scene: &mut Scene, line: &Line, like: &ShaderMaterial) -> NodeId {
+pub(super) fn add(scene: &mut Scene, line: &Line, like: &ShaderMaterial, glass: f32) -> NodeId {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for i in 0..SPECKS {
-        let x = OPEN.0 + 1.0 + (GLASS - OPEN.0 - 2.0) * hash1(i, 1);
+        let x = OPEN + (glass - OPEN - 1.0) * hash1(i, 1);
+        let wide = (0.6 + 0.4 * (x - OPEN)).min(WIDE);
         let (out, turn) = (
-            hash1(i, 2).sqrt() * radius(x) * 0.93,
+            hash1(i, 2).sqrt() * wide,
             hash1(i, 3) * std::f32::consts::TAU,
         );
         let at = Vec3::new(x, out * turn.sin(), out * turn.cos());

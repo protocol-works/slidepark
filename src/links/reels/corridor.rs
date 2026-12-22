@@ -11,7 +11,7 @@ use super::super::Link;
 use super::line::{Follow, GROUND, Line};
 use super::sheet::{Side, Slice, corner, round, sheet, stations};
 use super::trolley::Trolley;
-use super::{CORAL, DRAG, LAPPED, Reel, YELLOW, build, look};
+use super::{CORAL, LAPPED, Reel, TUBE, YELLOW, build, look};
 use crate::assets::TexKind;
 use crate::interact::kit::Parts;
 use crate::interact::things::Stuff;
@@ -40,7 +40,7 @@ pub(in crate::links) fn house_to_hotel(ctx: &mut BuildCtx<'_>) -> BuildResult<Li
             ],
             gaze: &[],
             exposure: 1.05,
-            drag: DRAG,
+            pace: &[(0.0, TUBE), (8.0, 6.0), (60.0, 6.0), (70.0, TUBE)],
             dress,
         },
     )

@@ -357,7 +357,7 @@ pub fn lay(
             pitch: *pitch,
         })
         .collect();
-    link.ride = link.ride.with_gaze(&gaze);
+    link.ride = link.ride.with_gaze(&gaze).moved(|s| at(s * length));
     for mark in &mut link.marks {
         mark.at = at(mark.at * length);
     }
