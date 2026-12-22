@@ -28,6 +28,7 @@ mod slab;
 mod state;
 #[cfg(test)]
 mod tests;
+mod wreck;
 
 use relic::prelude::*;
 
@@ -150,26 +151,35 @@ fn furnish(
             years[1].extend(parts::find(scene, &kit::name(kind, When::Film, skin)));
         }
     }
+    // The enamel plates take the lamps of 1936 as everything else does.
+    for name in ["lever-plates", "hotel-signs"] {
+        for node in parts::find(scene, name) {
+            years[0].push(node);
+            years[1].extend(parts::twin(scene, node, signs.with_color_hex(0x8a867d)));
+        }
+    }
     let mut items = fittings::items(scene, stuff);
     if let Some(pail) = items[state::BUCKET].parts.first()
         && let Some(mesh) = scene.mesh_mut(*pail)
     {
         mesh.material = stuff.paint(0xb3221a).with_double_sided(true);
     }
-    let (piano, grand) = piano::build(scene, stuff);
-    items.push(piano);
     for n in 0..state::DUCKS.len() {
         items.push(things::duck(scene, stuff, 1.6, scenes::in_bath(n)));
     }
+    let (piano, grand) = piano::build(scene, stuff, signs);
+    items.push(piano);
     let vault = safe::vault(scene, stuff);
     let coat = palm::Coat {
         bark: skins.of(Skin::Bark).0,
         frond: skins.of(Skin::Frond).0,
+        leaf: stuff.matt(0x4d6b24).with_double_sided(true),
+        husk: skins.of(Skin::Husk).0.with_double_sided(true),
         wood: skins.of(Skin::Wood).0,
         boards: skins.of(Skin::Boards).0,
     };
     let palm = palm::build(scene, &coat);
-    let doors = doors::build(scene, skins, stuff, signs);
+    let doors = doors::build(scene, skins, stuff);
     let gear = fittings::gear(scene, stuff, skins);
     let figures = figures::build(scene, stuff, &Hotel::default().guests);
     let ivory = parts::plain(0xeee9dc, 0.3, 0.0);
@@ -189,6 +199,9 @@ fn furnish(
     effects.extend(palm.sprout.iter().map(|node| shown(*node, sprouts)));
     let waits = Trigger::Flag(state::FLAG_REEL);
     effects.extend(vault.reel.iter().map(|node| shown(*node, waits)));
+    let left = wreck::build(scene, stuff, skins);
+    let lies = Trigger::Flag(state::FLAG_WRECK);
+    effects.extend(left.into_iter().map(|node| shown(node, lies)));
     // The balustrade over the gap, until the palm leans on it.
     let mut gap = Set::new();
     shell::balustrade(&mut gap, When::Film, plan::GAP.0, plan::GAP.1);
@@ -204,6 +217,7 @@ fn furnish(
             toys,
             effects,
             reel: vault.reel.clone(),
+            sugar: vec![gear.lump],
         },
         hotel,
     );

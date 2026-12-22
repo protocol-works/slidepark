@@ -30,7 +30,7 @@ pub fn build(set: &mut Set) {
     desk(set);
     upper::study(set);
     upper::band(set);
-    upper::parlour(set);
+    upper::bathroom(set);
     upper::bedroom(set);
     upper::ballroom(set);
     upper::loft(set);
@@ -395,33 +395,40 @@ pub fn signs(scene: &mut Scene, material: StandardMaterial) -> NodeId {
     card(
         v(-4.75, 4.32, z),
         Vec2::new(0.6, 0.3),
-        [0.5, 0.5, 0.75, 0.75],
+        [0.5, 0.25, 0.75, 0.375],
         Vec3::X,
     );
     card(
         v(4.75, 4.32, z),
         Vec2::new(1.2, 0.3),
-        [0.0, 0.5, 0.5, 0.75],
+        [0.0, 0.25, 0.5, 0.375],
         Vec3::X,
     );
     let hook = super::plan::HOOK;
     card(
         v(hook.x, hook.y + 0.62, SOUTH - 0.045),
         Vec2::new(0.4, 0.2),
-        [0.75, 0.5, 1.0, 0.75],
+        [0.75, 0.25, 1.0, 0.375],
         Vec3::NEG_X,
     );
     card(
         v(-4.9, 10.8, z),
         Vec2::new(1.9, 0.38),
-        [0.0, 0.75, 0.624, 1.0],
+        [0.0, 0.375, 0.624, 0.5],
         Vec3::X,
     );
     card(
         v(5.2, 10.8, z),
         Vec2::new(0.9, 0.3),
-        [0.625, 0.75, 1.0, 1.0],
+        [0.625, 0.375, 1.0, 0.5],
         Vec3::X,
+    );
+    // The bathroom's is upright for whoever goes there on foot.
+    p.card(
+        v(super::plan::WALLS[2] + 0.02, 7.25, z),
+        Vec3::NEG_Y * 0.5,
+        Vec3::X * 0.24,
+        [0.755, 0.88, 0.995, 0.995],
     );
     p.spawn(
         scene,

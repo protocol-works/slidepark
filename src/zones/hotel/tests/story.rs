@@ -4,14 +4,14 @@
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use super::super::plan::{GALLERY, PERCH, SOUTH, WIDE};
+use super::super::plan::{ADRIFT, BATH, CORD, DISH, EDGE, GALLERY, PERCH, SOUTH, WIDE};
 use super::super::state::{
-    BAR_NUTS, BUCKET, CRADLE_POT, CRADLE_TRAY, FLAG_PALM, PALM_NUTS, PIANO, STEP_DROP, STEP_PATH,
-    STEP_PIANO, STEP_PLANT,
+    BAR_NUTS, BUCKET, CRADLE_POT, DUCKS, FLAG_PALM, PALM_NUTS, PIANO, SPOT_SUGAR, STEP_DROP,
+    STEP_PATH, STEP_PIANO, STEP_PLANT, TOY_CORD,
 };
 use super::hall;
 use crate::interact::film::state::{Story, Taker};
-use crate::interact::runtime::{Place, ZoneRuntime};
+use crate::interact::runtime::{Place, Walker, ZoneRuntime};
 use crate::interact::spec::{Gameplay, Pose3, Trigger};
 use crate::player::{EYE_HEIGHT, HEIGHT, RADIUS, collision_world};
 use crate::zone::Zone;
@@ -25,7 +25,13 @@ struct Visit<'a> {
     gameplay: &'a Gameplay,
     walkers: PhysicsWorld,
     done: u8,
+    /// Where whoever visits it stands.
+    feet: Vec3,
 }
+
+/// At the arrival, and at the rail of the gallery.
+const BELOW: Vec3 = Vec3::new(0.0, 0.0, 4.6);
+const ABOVE: Vec3 = Vec3::new(1.0, GALLERY, 4.9);
 
 impl<'a> Visit<'a> {
     fn new(zone: &'a Zone, done: u8) -> Self {
@@ -38,6 +44,7 @@ impl<'a> Visit<'a> {
             gameplay,
             walkers,
             done,
+            feet: if done == 0 { BELOW } else { ABOVE },
         };
         visit.run(0.2);
         visit
@@ -49,11 +56,16 @@ impl<'a> Visit<'a> {
 
     fn run_at(&mut self, seconds: f32, dt: f32) {
         for _ in 0..(seconds / dt).round() as u32 {
+            let walker = Walker {
+                feet: self.feet,
+                velocity: Vec3::ZERO,
+            };
+            let eyes = (walker, self.feet + Vec3::Y * EYE_HEIGHT, Vec3::NEG_Z);
             self.rt
-                .roll(dt, self.gameplay, None, self.done, Story::default());
+                .roll(dt, self.gameplay, Some(eyes), self.done, Story::default());
             self.done |= self.rt.film.as_ref().map_or(0, |film| film.acts.steps);
             self.rt
-                .carry_walker(self.gameplay, &mut self.walkers, Vec3::new(0.0, 0.0, 4.6));
+                .carry_walker(self.gameplay, &mut self.walkers, self.feet);
             self.rt.step(dt, self.gameplay, None);
         }
     }
@@ -87,7 +99,18 @@ impl<'a> Visit<'a> {
                 self.run(DT);
             }
         }
-        self.run(1.0);
+        self.run(1.6);
+    }
+
+    /// Lets go of `item` past the rail.
+    fn over_the_rail(&mut self, item: usize) {
+        let from = Pose3::new(Vec3::new(1.9, 6.4, EDGE - 0.3), Quat::IDENTITY);
+        let speed = Vec3::new(0.0, 0.5, -2.0);
+        (self.rt).release(self.gameplay, item, from, speed, Vec3::ZERO);
+    }
+
+    fn coloured(&self, item: usize) -> bool {
+        (self.rt.film.as_ref()).is_some_and(|film| film.tints.get(item).is_some_and(|t| t.colour))
     }
 
     /// Brings a coconut of today to the gallery and gives the piano its colour.
@@ -144,14 +167,32 @@ fn the_piano_ends_where_the_doors_send_it_and_only_the_safe_keeps_it() {
             assert!(visit.at(PIANO).y < 3.5);
             continue;
         }
-        // It is back, grey, and can be given colour again.
+        // It hangs on its rope with its colour, and falls again as soon as a door has moved.
         let far = visit.at(PIANO).distance(PERCH);
         assert!(far < 0.5, "{open:?}: it is {far} m from where it hangs");
+        assert!(visit.coloured(PIANO), "{open:?}: it keeps its colour");
         visit.doors([true, false, true]);
-        visit.wake();
-        visit.run(12.0);
+        visit.run(16.0);
         assert!(visit.is_done(STEP_PIANO), "{open:?}: the second time");
     }
+}
+
+#[test]
+fn the_piano_gives_its_colour_back_and_floats_again() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, UPSTAIRS);
+    visit.film(true);
+    visit.wake();
+    visit.run(24.0);
+    visit.rt.pass_colour(PALM_NUTS[0], Taker::Item(PIANO));
+    assert!(!visit.coloured(PIANO), "the coconut has it again");
+    visit.doors([true, false, true]);
+    visit.run(6.0);
+    assert!(visit.at(PIANO).distance(PERCH) < 0.5, "it weighs nothing");
+    visit.feet = BELOW;
+    visit.run(8.0);
+    let far = visit.at(PIANO).distance(ADRIFT);
+    assert!(far < 0.5, "{far} m from where one sees it from below");
 }
 
 #[test]
@@ -188,20 +229,69 @@ fn a_coconut_falls_the_same_way_and_somebody_catches_it() {
         let nut = PALM_NUTS[1];
         visit.take(nut);
         visit.film(true);
-        assert!(visit.rt.cradle(&zone.gameplay, CRADLE_TRAY, nut));
+        visit.feet = BELOW;
+        visit.over_the_rail(nut);
         visit.run(14.0);
         assert!(visit.is_done(STEP_DROP), "{open:?}");
         assert_eq!(visit.is_done(STEP_PATH), found, "{open:?}");
-        // Caught: it stays in that glove until one goes back to today, where it hangs again.
+        // Caught: it stays in that glove while there is nobody to throw it to.
         let at = visit.at(nut);
         visit.run(1.0);
         assert!(at.distance(visit.at(nut)) < 0.4, "{open:?} moves on");
+        // And comes back up, with its colour, as soon as there is.
+        visit.feet = ABOVE;
+        visit.run(7.0);
+        let far = visit.at(nut).distance(DISH);
+        assert!(far < 0.6, "{open:?}: {far} m from the dish");
+        assert!(visit.coloured(nut), "{open:?}");
+        visit.take(nut);
+        visit.over_the_rail(nut);
+        visit.run(3.0);
+        assert!(visit.at(nut).distance(DISH) > 1.0, "{open:?}: once more");
+        // Today it hangs on its tree again.
         visit.film(false);
         visit.run(0.5);
         let home = zone.gameplay.items[nut].home.position;
         let far = visit.at(nut).distance(home);
         assert!(visit.rt.there(nut) && far < 0.6, "{open:?}: {far} m away");
     }
+}
+
+#[test]
+fn a_duck_with_a_colour_falls_up_into_its_bath() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, 0);
+    visit.film(true);
+    visit.rt.play(&zone.gameplay, TOY_CORD);
+    visit.run(8.0);
+    let duck = DUCKS[0];
+    assert!(visit.at(duck).y < 1.6, "let out, at {}", visit.at(duck));
+    visit.take(duck);
+    visit.film(false);
+    visit.film(true);
+    assert!(visit.coloured(duck));
+    let from = Pose3::new(Vec3::new(BATH.x - 0.3, 1.4, CORD.z), Quat::IDENTITY);
+    (visit.rt).release(&zone.gameplay, duck, from, Vec3::ZERO, Vec3::ZERO);
+    visit.run(3.0);
+    let at = visit.at(duck);
+    assert!(at.distance(BATH) < 1.0 && at.y > 3.6, "it is at {at}");
+    visit.film(false);
+    visit.run(1.0);
+    visit.film(true);
+    visit.run(1.0);
+    assert!(visit.at(duck).distance(BATH) < 1.0, "and at home there");
+}
+
+#[test]
+fn a_lump_of_sugar_takes_the_colour_of_a_coconut() {
+    let (_turn, zone) = hall();
+    let mut visit = Visit::new(&zone, UPSTAIRS);
+    visit.film(false);
+    visit.take(PALM_NUTS[0]);
+    visit.film(true);
+    let given = (visit.rt).pass_colour(PALM_NUTS[0], Taker::Spot(SPOT_SUGAR));
+    assert_eq!(given, Some(true));
+    assert!(!visit.coloured(PALM_NUTS[0]));
 }
 
 #[test]
@@ -213,7 +303,7 @@ fn whoever_comes_back_finds_the_room_as_far_as_they_had_got() {
         assert_eq!(visit.palm(), count >= 1, "after {count} steps");
         visit.film(true);
         visit.run(3.0);
-        let landed = visit.at(PIANO).distance(PERCH) > 2.0;
+        let landed = visit.at(PIANO).z < -5.0;
         assert_eq!(landed, count >= 5, "after {count} steps");
         assert_eq!(visit.rt.way(), Some(count >= 6), "after {count} steps");
     }

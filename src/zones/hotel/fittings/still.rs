@@ -6,9 +6,9 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use relic::prelude::*;
 
 use super::super::cast::{TEA, on_east_wall};
-use super::super::furniture::{chair, cup, lamp, parlour_palm, round_table, table};
-use super::super::kit::{Kind, Set, Skin, When, step};
-use super::super::plan::{BATH, CROWN, FLOORS, GALLERY, HOLLOW, HOOK, TRAY, WIDE};
+use super::super::furniture::{chair, cup, lamp, lamp_of, parlour_palm, round_table, table};
+use super::super::kit::{Kind, Place, Set, Skin, When, step};
+use super::super::plan::{BATH, CEILING, CROWN, DISH, FLOORS, GALLERY, HOLLOW, HOOK, LIES, WIDE};
 use super::super::slab::Slab;
 use super::{FLAT, v};
 use crate::zone::Collider;
@@ -97,18 +97,7 @@ pub fn build(set: &mut Set) {
     });
     hook.solid(v(-0.18, -0.16, -0.34), v(0.18, -0.136, 0.02));
 
-    // The arm the tray hangs on.
-    let mut arm = set.at(Mat4::from_translation(TRAY), Kind::Prop, When::Both);
-    arm.of(Skin::Iron, |p| {
-        p.slab(v(0.08, 0.03, 0.2), 0.008, v(0.0, -0.085, 0.03), FLAT);
-        for x in [-0.2_f32, 0.2] {
-            p.bent(
-                &[v(0.0, -0.085, 0.0), v(x * 0.8, -0.06, 0.0), v(x, 0.0, 0.0)],
-                0.011,
-                8,
-            );
-        }
-    });
+    dish(set);
 
     // The flower box at the end of the gallery, for the palm to lie down on.
     let base = v(CROWN.x, GALLERY, CROWN.z);
@@ -134,10 +123,56 @@ pub fn build(set: &mut Set) {
     corridor(set);
 }
 
-/// A bath with feet, on the ceiling, which to the ducks is the floor.
-fn bath(set: &mut Set) {
-    let world = Mat4::from_rotation_translation(Quat::from_rotation_x(PI), BATH);
-    let mut tub = set.at(world, Kind::Prop, When::Both);
+/// The long silver dish on the rail, into which everybody throws back what they caught.
+fn dish(set: &mut Set) {
+    let mut place = set.at(Mat4::from_translation(DISH), Kind::Prop, When::Both);
+    let half = v(LIES + 0.17, 0.0, 0.14);
+    place.of(Skin::Enamel, |p| {
+        p.block(
+            v(half.x * 2.0, 0.012, half.z * 2.0),
+            0.005,
+            v(0.0, -0.006, 0.0),
+            FLAT,
+        );
+        // A rolled rim, and a hollow for each.
+        let rim: Vec<Vec3> = (0..=36_u8)
+            .map(|k| {
+                let (s, c) = (f32::from(k) / 36.0 * TAU).sin_cos();
+                let square = |a: f32, e: f32| a.signum() * a.abs().powf(e);
+                v(square(c, 0.35) * half.x, 0.035, square(s, 0.35) * half.z)
+            })
+            .collect();
+        p.bent(&rim, 0.012, 8);
+        for pair in rim.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            p.sheet(1, 1, |u, w| {
+                let at = a.lerp(b, u) * v(1.0 - 0.06 * w, 1.0, 1.0 - 0.1 * w);
+                (at.with_y(0.035 * (1.0 - w)), [u, w])
+            });
+        }
+        for k in [-1.0_f32, 0.0, 1.0] {
+            p.ring(v(k * LIES, 0.004, 0.0), Vec3::Y, 0.075, 0.006);
+        }
+        for x in [-0.2_f32, 0.2] {
+            p.block(v(0.05, 0.05, 0.12), 0.01, v(x, -0.03, -0.02), FLAT);
+        }
+    });
+    place.solid(-half - Vec3::Y * 0.03, half);
+    for (a, b) in [
+        (v(-half.x, 0.0, -half.z), v(half.x, 0.05, -half.z + 0.015)),
+        (v(-half.x, 0.0, half.z - 0.015), v(half.x, 0.05, half.z)),
+        (v(-half.x, 0.0, -half.z), v(-half.x + 0.015, 0.05, half.z)),
+        (v(half.x - 0.015, 0.0, -half.z), v(half.x, 0.05, half.z)),
+        // And low walls between the hollows, so that nothing rolls from one to the next.
+        (v(-0.155, 0.0, -half.z), v(-0.145, 0.03, half.z)),
+        (v(0.145, 0.0, -half.z), v(0.155, 0.03, half.z)),
+    ] {
+        place.solid(a, b);
+    }
+}
+
+/// A tub with feet and a rolled rim, 1.7 m long.
+pub fn tub(tub: &mut Place<'_>) {
     tub.of(Skin::Enamel, |p| {
         let shape = |u: f32, w: f32, inset: f32| {
             let a = u * TAU;
@@ -160,8 +195,6 @@ fn bath(set: &mut Set) {
             (at, [a, b])
         });
     });
-    // It has a lamp to read by, on the same floor as the bath.
-    lamp(&mut tub, v(0.35, 0.0, -0.85), 1.45);
     tub.of(Skin::Brass, |p| {
         for (x, z) in [
             (-0.5_f32, -0.24_f32),
@@ -201,8 +234,17 @@ fn bath(set: &mut Set) {
             );
         }
     });
+}
+
+/// A bath on the ceiling, which to the ducks is the floor.
+fn bath(set: &mut Set) {
+    let world = Mat4::from_rotation_translation(Quat::from_rotation_x(PI), BATH);
+    let mut place = set.at(world, Kind::Prop, When::Both);
+    tub(&mut place);
+    // It has a lamp to read by, on the same floor as the bath.
+    lamp(&mut place, v(0.35, 0.0, -0.85), 1.45);
     // The water lies in it as it would in any bath.
-    tub.only(When::Film).of(Skin::Glass, |p| {
+    place.only(When::Film).of(Skin::Glass, |p| {
         p.sheet(6, 40, |u, w| {
             let (s, c) = (w * TAU).sin_cos();
             let x = c.signum() * c.abs().powf(0.75) * 0.79 * u;
@@ -215,7 +257,7 @@ fn bath(set: &mut Set) {
 
 /// Where the standard lamp by the tea table is, in the space of those who sit there.
 fn tea_lamp() -> Vec3 {
-    v(0.0, 0.0, -0.95)
+    v(-0.42, 0.0, -1.12)
 }
 
 /// Where the light over the bath comes from.
@@ -235,7 +277,7 @@ fn tea(set: &mut Set) {
     round_table(&mut place, 0.4, 0.72);
     chair(&mut place.moved(step(-0.86, 0.0, 0.0, FRAC_PI_2)));
     chair(&mut place.moved(step(0.86, 0.0, 0.0, -FRAC_PI_2)));
-    lamp(&mut place, tea_lamp(), 1.62);
+    lamp_of(&mut place, Skin::Wood, tea_lamp(), 1.62);
     place.of(Skin::Enamel, |p| {
         cup(p, v(-0.2, 0.725, 0.13));
         cup(p, v(0.2, 0.725, 0.13));
@@ -289,9 +331,13 @@ fn tea(set: &mut Set) {
             );
         }
     });
-    // One may lean on the wall beside it, but not on the cake.
+    // One may lean on the wall beside it, but not on the cake, and not come down on it from the
+    // palm either.
     let at = TEA + v(-0.45, 0.0, 0.0);
-    set.solid.push(Collider::cuboid(at, v(0.95, 2.6, 0.95)));
+    set.solid.push(Collider::cuboid(
+        at.with_y(CEILING * 0.5),
+        v(0.95, CEILING, 0.95),
+    ));
 }
 
 /// A cloud of plywood on ropes over the roof.
