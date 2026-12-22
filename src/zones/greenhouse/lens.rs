@@ -121,6 +121,7 @@ impl Machine for Lens {
         self.year = facts.year;
         let at = (facts.items.get(self.index)).map_or(TOP, |item| item.pose.position);
         let mut drive = |by: Drive| acts.drives.push((self.index, by));
+        let mut splash = false;
         self.way = match (self.way, facts.chapter) {
             (Way::Fitted, Chapter::Summer) => Way::Fitted,
             (_, Chapter::Summer) => {
@@ -146,7 +147,10 @@ impl Machine for Lens {
                 }
             }
             (Way::Landing(t), _) if at.y > WATER_Y && t < LANDS => Way::Landing(t + dt),
-            (Way::Landing(_), _) => Way::Under(0.0),
+            (Way::Landing(_), _) => {
+                splash = true;
+                Way::Under(0.0)
+            }
             (Way::Under(t), _) if t < UNDER => Way::Under(t + dt),
             (Way::Under(_), _) => Way::Rising(0.0, at),
             (Way::Rising(t, from), _) if t < RISE => {
@@ -170,6 +174,9 @@ impl Machine for Lens {
             }
             (way, _) => way,
         };
+        if splash {
+            acts.cue("lens", at, 1.0);
+        }
         if matches!(self.way, Way::Under(_) | Way::Rising(..) | Way::Hanging) {
             acts.objective = Some("Something has fallen into the pool.");
         } else {
