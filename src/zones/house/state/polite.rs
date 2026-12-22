@@ -14,6 +14,8 @@ const LONG: f32 = 0.25;
 /// How far below the hat the middle of a guest is, and how wide they are.
 const CHEST: f32 = 0.33;
 const WIDE: f32 = 0.42;
+/// How far from the middle of a guest one still looks at them and not past them.
+const BROAD: f32 = 0.3;
 /// How far below it the knees are.
 const KNEES: f32 = 1.15;
 
@@ -78,7 +80,14 @@ impl House {
             .filter_map(|(who, guest)| {
                 let way = seen(guest, facts) - facts.eye;
                 let straight = facts.look.dot(way.normalize_or_zero());
-                (way.length() < NEAR && straight > STRAIGHT).then_some((who, straight))
+                let beside = facts.look.cross(way).length();
+                // Whoever stands in front hides those behind.
+                let rank = if beside < BROAD * guest.size() {
+                    1.0 + NEAR - way.length()
+                } else {
+                    straight
+                };
+                (way.length() < NEAR && straight > STRAIGHT).then_some((who, rank))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .filter(|_| there);

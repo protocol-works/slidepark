@@ -109,6 +109,7 @@ fn the_flowers_go_back_to_the_lady_in_yellow() {
     ]);
     assert!(!evening.holds(FLOWER));
     assert!(evening.says().contains("has them"), "{}", evening.says());
+    assert!(evening.reason().contains("a heart"), "{}", evening.reason());
     evening.wait(6.0, "the picture goes on", |e| {
         e.says().contains("behind you")
     });
