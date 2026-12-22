@@ -294,9 +294,12 @@ plain tables: its beds, loops and solved puzzle in `audio/zones.rs`, and what an
 step by step in time with the animation, in `audio/answers.rs`. What goes by on a slide under the hill
 is in `audio/passing.rs`, by how far along the ride it is and not by the clock, so that it fits
 however fast the rider is; in the same way `audio/winding.rs` has what a wheel does on its way round
-under the hand. Every file is decoded at start-up. Only the windowed game opens a device;
-headless runs and tests never do. The sounds
-were generated with Stable Audio 3 Small-SFX ([sources](assets/audio/SOURCES.md)).
+under the hand. The film sets of 1936 call out what can be heard by a name (`Acts::cue`); what each
+name sounds like is in `audio/voices.rs`, and a test there fails for a name without a sound. The film
+over those rooms and the applause of opening night are in `audio/director/film.rs`, and
+`audio/reels.rs` has the rides between them. Every file is decoded at start-up. Only the windowed
+game opens a device; headless runs and tests never do. Most of the sounds were generated with Stable
+Audio 3 Small-SFX, and a few computed by a script ([sources](assets/audio/SOURCES.md)).
 
 ## One frame
 

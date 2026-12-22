@@ -32,7 +32,7 @@ src/assets.rs      textures and materials (+ assets/uv.rs metre-UV meshes, asset
 src/look.rs        the shared post-processing look; src/render.rs the headless render path
 src/hud_state.rs   what the HUD shows; src/hud/ the Rune view
 src/audio.rs       sound (+ audio/: observe, director, mix, cue, out, zones, answers, passing,
-                   winding)
+                   winding, voices, reels)
 src/app/           window, shell, controls, captures, playthrough, seams, boot (web loading)
 src/quality.rs     render quality presets, detection, governor
 src/files.rs       the asset loader (disk or memory); src/web.rs the page's downloader

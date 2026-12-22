@@ -137,6 +137,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ride home goes down a seaside street at the bottom of the sea, all its lamps lit. The sea sinks
   past the windows as the rider goes on, until the trough runs out over the water into the evening,
   between the lamps and their gulls, in the colour the slide should have been all along.
+- The summer of 1936 can be heard: with the lens in the goggles a projector's whirr and the crackle of
+  old film lie over every room, and are gone with them. The shutter, the popcorn, the sea of plywood
+  that stands up, the thunder sheet, the piano that falls sideways and the giant ball outside all have
+  a sound of their own; a gramophone plays a waltz in the hotel, written for it. On opening night one
+  pair of gloves begins to clap, and the house joins in row by row with the colour. The rides through
+  the film rattle like a gate, and on the last one the projector slows down and stops.
 - Puzzle props worth a closer look: a slate switchboard with a voltmeter that comes up to 560 volts
   in the depot, and a spoked reel with the film wound on it in the cinema.
 - Sound for all of it: a bed for every new room, splashes, bounces, bells, dials and the goggles, and
