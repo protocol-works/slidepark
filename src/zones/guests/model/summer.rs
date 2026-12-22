@@ -4,6 +4,7 @@
 //! that one shape does for every step.
 
 mod below;
+mod limbs;
 mod print;
 
 use std::f32::consts::{PI, TAU};
@@ -15,8 +16,9 @@ use super::cloth::{self, Piece};
 use super::tailor::{self, Cloths, Grain};
 use super::{Detail, Style};
 use crate::interact::kit::Parts;
-pub(in crate::zones::guests) use below::{
-    LEG, hips, shin, shoe, short_leg, sock, swim_ring, thigh, vinyl,
+pub(in crate::zones::guests) use below::{hips, shoe, sock, swim_ring, vinyl};
+pub(in crate::zones::guests) use limbs::{
+    LEG, long_sleeve, shin, short_leg, short_sleeve, thigh, wristband,
 };
 pub(in crate::zones::guests) use print::cloth as printed_cloth;
 
@@ -241,9 +243,9 @@ fn hem(cloth: &mut Parts, cut: &[Ring]) {
 pub(in crate::zones::guests) fn blouson() -> Geometry {
     from(cloth::BLOUSON, |cloth| {
         let lay = Lay {
-            from: 0.08,
+            from: 0.125,
             folds: (0.006, 9.0),
-            faces: (34, 18),
+            faces: (36, 16),
             ..Lay::WHOLE
         };
         lay.round(cloth, &BLOUSON, level, bodily);
@@ -257,7 +259,8 @@ pub(in crate::zones::guests) fn blouson_trim() -> Geometry {
         let point = |a: f32| 0.13 * (1.0 - (a.sin().abs()).powf(0.8));
         let yoke = Lay {
             out: 0.0032,
-            folds: (0.0, 1.0),
+            // It lies in the folds of what it is sewn to.
+            folds: (0.006, 9.0),
             faces: (36, 9),
             ..Lay::WHOLE
         };
@@ -278,7 +281,7 @@ pub(in crate::zones::guests) fn blouson_trim() -> Geometry {
         );
         let band = Lay {
             to: 0.15,
-            out: 0.002,
+            out: 0.0065,
             folds: (0.0014, 40.0),
             faces: (56, 2),
             ..Lay::WHOLE
@@ -314,29 +317,24 @@ pub(in crate::zones::guests) fn printed_shirt() -> Geometry {
     done(cloth)
 }
 
-/// The upper half of a dress.
-pub(in crate::zones::guests) fn bodice() -> Geometry {
+/// A dress, for somebody who stands or sits. Its origin is where that of a shirt is.
+pub(in crate::zones::guests) fn dress(bearing: Bearing) -> Geometry {
     let mut cloth = Parts::new();
-    let lay = Lay {
+    let bodice = Lay {
         folds: (0.0, 1.0),
         ..Lay::WHOLE
     };
-    lay.round(&mut cloth, &BODICE, level, printed);
-    done(cloth)
-}
-
-/// The lower half of it, for somebody who stands or sits. A seated one has its origin where the
-/// standing one has: on the floor.
-pub(in crate::zones::guests) fn skirt(bearing: Bearing) -> Geometry {
-    let mut cloth = Parts::new();
-    // The middle, half the width, half the thickness, from the waist over the lap to the knees.
-    let path: [(Vec3, f32, f32); 6] = [
-        (Vec3::new(0.0, 0.60, 0.03), 0.165, 0.120),
-        (Vec3::new(0.0, 0.54, -0.06), 0.205, 0.105),
-        (Vec3::new(0.0, 0.535, -0.22), 0.215, 0.088),
-        (Vec3::new(0.0, 0.535, -0.38), 0.220, 0.082),
-        (Vec3::new(0.0, 0.49, -0.49), 0.225, 0.082),
-        (Vec3::new(0.0, 0.40, -0.52), 0.235, 0.085),
+    bodice.round(&mut cloth, &BODICE, level, printed);
+    // The middle, half the width, half the thickness: from the waist over the lap to the knees.
+    let path: [(Vec3, f32, f32); 8] = [
+        (Vec3::new(0.0, 1.045, 0.0), 0.164, 0.118),
+        (Vec3::new(0.0, 0.960, -0.005), 0.186, 0.128),
+        (Vec3::new(0.0, 0.875, -0.065), 0.206, 0.118),
+        (Vec3::new(0.0, 0.830, -0.180), 0.214, 0.104),
+        (Vec3::new(0.0, 0.795, -0.300), 0.219, 0.096),
+        (Vec3::new(0.0, 0.735, -0.400), 0.224, 0.092),
+        (Vec3::new(0.0, 0.645, -0.440), 0.229, 0.092),
+        (Vec3::new(0.0, 0.555, -0.450), 0.236, 0.095),
     ];
     for inside in [false, true] {
         let inset = if inside { 0.004 } else { 0.0 };
@@ -344,26 +342,31 @@ pub(in crate::zones::guests) fn skirt(bearing: Bearing) -> Geometry {
             let lay = Lay {
                 folds: (0.020, 11.0),
                 out: -inset,
-                faces: (66, 9),
+                faces: (54, 7),
                 inside,
                 ..Lay::WHOLE
             };
             lay.round(&mut cloth, &SKIRT, level, printed);
             continue;
         }
-        cloth.sheet(40, 14, |u, v| {
+        cloth.sheet(36, 14, |u, v| {
             let at = v * (path.len() - 1) as f32;
             let i = (at as usize).min(path.len() - 2);
             let k = at - i as f32;
             let (a, b) = (path[i], path[i + 1]);
-            let along = (b.0 - path[i.saturating_sub(1)].0).normalize_or(Vec3::NEG_Z);
+            // Which way it runs changes little by little, or there would be an edge at each ring.
+            let way = |n: usize| {
+                let (from, to) = (n.saturating_sub(1), (n + 1).min(path.len() - 1));
+                (path[to].0 - path[from].0).normalize_or(Vec3::NEG_Y)
+            };
+            let along = way(i).lerp(way(i + 1), k).normalize_or(Vec3::NEG_Y);
             let up = Vec3::X.cross(along);
             let turn = TAU * if inside { 1.0 - u } else { u };
             let fold = 0.010 * (turn * 9.0).sin() * v * v - inset;
             let wide = a.1 + (b.1 - a.1) * k + fold;
             let thick = a.2 + (b.2 - a.2) * k + fold;
             let p = a.0.lerp(b.0, k) - Vec3::X * (wide * turn.cos()) + up * (thick * turn.sin());
-            (p, printed(turn, v * 0.6))
+            (p, printed(turn, 1.045 - v * 0.75))
         });
     }
     done(cloth)
@@ -379,79 +382,6 @@ pub(in crate::zones::guests) fn uniform() -> [Geometry; 2] {
         jacket.add(&cloths.black.mesh(), Mat4::IDENTITY);
     });
     [done(jacket), done(cloths.cotton)]
-}
-
-/// The upper half of a long sleeve, and the lower one with a cuff that is gathered.
-pub(in crate::zones::guests) fn long_sleeve() -> [Geometry; 2] {
-    let grain = Grain::of(Detail::Fine);
-    let (a, b) = super::super::ARM;
-    let (mut upper, mut fore) = (Parts::new(), Parts::new());
-    let (elbow, wrist) = (Vec3::NEG_Y * a, Vec3::NEG_Y * (b * 0.84));
-    let down = (Vec3::ZERO, elbow);
-    tailor::sleeve(&mut upper, cloth::SLEEVE, down, (0.076, 0.066), grain);
-    let down = (Vec3::ZERO, wrist + Vec3::Y * 0.03);
-    tailor::sleeve(&mut fore, cloth::FORE, down, (0.066, 0.054), grain);
-    cloth::FORE.cut(&mut fore, |cuff| {
-        cuff.cone(wrist + Vec3::Y * 0.034, wrist, 0.050, 0.041, 14);
-    });
-    cloth::LINING.cut(&mut fore, |dark| hole(dark, wrist, 0.0405, 0.05));
-    [done(upper), done(fore)]
-}
-
-/// The dark end of a sleeve or a leg that nobody comes out of.
-fn hole(dark: &mut Parts, end: Vec3, r: f32, deep: f32) {
-    dark.sheet(14, 1, |u, v| {
-        let (s, c) = (TAU * u).sin_cos();
-        let r = 0.002 + (r - 0.002) * (1.0 - v);
-        (end + Vec3::new(c * r, 0.002 + deep * v, s * r), [u, 0.7])
-    });
-}
-
-/// A short sleeve, from the shoulder down; one cut from the sheet, and one from the print.
-pub(in crate::zones::guests) fn short_sleeve() -> [Geometry; 2] {
-    let grain = Grain::of(Detail::Fine);
-    let end = Vec3::NEG_Y * 0.185;
-    let fall = (Vec3::ZERO, end);
-    let mut plain = Parts::new();
-    tailor::sleeve(&mut plain, cloth::SLEEVE, fall, (0.074, 0.079), grain);
-    cloth::LINING.cut(&mut plain, |dark| hole(dark, end, 0.078, 0.09));
-    let mut print = Parts::new();
-    print.sheet(14, 5, |u, v| {
-        let (s, c) = (TAU * u).sin_cos();
-        let r = 0.074 + 0.007 * v;
-        let at = end * v + Vec3::new(c * r, 0.0, -s * r);
-        (at, [u * 0.45 / print::TILE, v * 0.185 / print::TILE])
-    });
-    print.add(
-        &sphere_mesh(1.0, 7, 12),
-        Mat4::from_scale(Vec3::splat(0.0735)),
-    );
-    // The print goes on on the inside.
-    print.sheet(14, 1, |u, v| {
-        let (s, c) = (TAU * u).sin_cos();
-        let r = 0.002 + 0.077 * (1.0 - v);
-        let at = end + Vec3::new(c * r, 0.002 + 0.09 * v, s * r);
-        (
-            at,
-            [u * 0.45 / print::TILE, (0.185 + 0.09 * v) / print::TILE],
-        )
-    });
-    [done(plain), done(print)]
-}
-
-/// A band of terry cloth round a wrist: it tells where there would be a hand.
-pub(in crate::zones::guests) fn wristband() -> Geometry {
-    let at = Vec3::NEG_Y * (super::super::ARM.1 * 0.74);
-    from(cloth::COLLAR, |band| {
-        band.sheet(16, 6, |u, v| {
-            let (s, c) = (TAU * (1.0 - u)).sin_cos();
-            // Round over and back in.
-            let k = v * PI;
-            let r = 0.0335 + 0.0065 * k.sin();
-            let y = -0.030 * k.cos().signum() * k.cos().abs().powf(0.45);
-            (at + Vec3::new(s * r, y, -c * r), [u * 0.4, 0.05])
-        });
-    })
 }
 
 /// A white glove, for either hand; `1.0` for the right one.

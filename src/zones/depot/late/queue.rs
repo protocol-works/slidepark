@@ -5,11 +5,11 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
-use crate::zones::guests::summer::{Bottom, Casual, Outfit, Top};
+use crate::zones::guests::summer::Casual;
+use crate::zones::guests::summer::aboard::{self, SIZES};
+pub use crate::zones::guests::summer::aboard::{CAST, OUTFITS};
 use crate::zones::guests::{Act, Bearing};
 
-/// Everybody there is: the conductor, the lifeguard, and those who queue, from the gate back.
-pub const CAST: usize = 14;
 /// The conductor, by the gate.
 pub const CONDUCTOR: usize = 0;
 /// The lifeguard, on a high chair.
@@ -20,95 +20,6 @@ pub const FIRST: usize = 2;
 pub const LISTENER: usize = 5;
 /// The one who can do more than tap a foot.
 pub const DANCER: usize = 8;
-
-/// The denim of most of them.
-const DENIM: Bottom = Bottom::Trousers(0x55749a);
-const PALE: Bottom = Bottom::Trousers(0x86a3bf);
-const WHITE: u32 = 0xf2eee4;
-
-/// What each of them came in.
-pub const OUTFITS: [Outfit; CAST] = [
-    Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
-    Outfit::new(
-        Top::Shirt {
-            cloth: 0xf0ead8,
-            trim: Some(0xc8402f),
-        },
-        Bottom::Trousers(0xc8402f),
-    )
-    .bands(0xc8402f),
-    Outfit::new(
-        Top::Blouson {
-            cloth: 0xeab0bc,
-            trim: 0x8fd0bd,
-        },
-        DENIM,
-    ),
-    Outfit::new(
-        Top::Shirt {
-            cloth: 0xe6dcc4,
-            trim: Some(0xa8583c),
-        },
-        Bottom::Trousers(0xb09a72),
-    ),
-    Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
-    Outfit::new(
-        Top::Blouson {
-            cloth: 0x2aa4ac,
-            trim: 0xd24a92,
-        },
-        Bottom::Trousers(0x2aa4ac),
-    ),
-    Outfit::new(
-        Top::Shirt {
-            cloth: 0xf0dc86,
-            trim: None,
-        },
-        PALE,
-    )
-    .bands(0xf0a83c)
-    .ring(0xf2c62e),
-    Outfit::new(
-        Top::Blouson {
-            cloth: 0xb79ad8,
-            trim: 0xf0d060,
-        },
-        DENIM,
-    ),
-    Outfit::new(Top::Print(0xffd9b8), Bottom::Shorts(0xe8e23c))
-        .socks()
-        .bands(0xee5a8c),
-    Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing),
-    Outfit::new(
-        Top::Shirt {
-            cloth: 0x6cbcd6,
-            trim: Some(WHITE),
-        },
-        Bottom::Shorts(0x2f6fb4),
-    )
-    .socks(),
-    Outfit::new(
-        Top::Blouson {
-            cloth: 0xf0ece2,
-            trim: 0xe0683c,
-        },
-        PALE,
-    ),
-    Outfit::new(Top::Dress(0xffe08c), Bottom::Nothing),
-    Outfit::new(
-        Top::Shirt {
-            cloth: 0x9ad0a0,
-            trim: Some(0x3c7a6a),
-        },
-        Bottom::Trousers(0x6c7c8c),
-    )
-    .bands(WHITE),
-];
-
-/// How tall each of them is.
-const SIZES: [f32; CAST] = [
-    1.02, 1.0, 1.0, 1.03, 0.98, 1.0, 0.97, 1.01, 0.99, 0.95, 0.72, 0.98, 0.70, 1.04,
-];
 
 /// Where the platform doorway is along the car, and the top of the car's floor.
 pub const DOOR_Z: f32 = TRAM_Z + (tram::DOORWAY.0 + tram::DOORWAY.1) * 0.5;
@@ -124,7 +35,7 @@ const ROUND: [Vec3; 3] = [
 ];
 /// The seat of the lifeguard: the floor under feet that hang.
 pub const CHAIR: Vec3 = Vec3::new(3.6, 0.0, 6.6);
-const HIGH: f32 = 1.62;
+const HIGH: f32 = 1.59;
 /// How far apart people queue, in metres.
 const APART: f32 = 0.78;
 /// How fast they walk to the door, and seconds from one of them to the next.
@@ -164,12 +75,16 @@ pub fn place(who: usize) -> (Vec3, f32) {
     (at, 0.14 * (k * 1.7 + 0.6).sin())
 }
 
-/// The seat of `who`: the floor under it, and which way they look from there.
+/// The seat of `who`: the floor under it, and which way they look from there. It is the one they have
+/// on the ride, by the same window: this car is a hand's breadth shorter than that one.
 fn seat(who: usize) -> (Vec3, f32) {
-    let k = who.saturating_sub(FIRST);
-    let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
-    let z = TRAM_Z - 2.9 + 1.05 * (k / 2) as f32;
-    let at = Vec3::new(TRACKS[1] + side * 0.80, FLOOR + 0.05, z);
+    const SHORTER: f32 = tram::BULKHEAD / 3.9;
+    let (side, z) = aboard::SEATS[who];
+    let at = Vec3::new(
+        TRACKS[1] + side * aboard::SIDE,
+        FLOOR,
+        TRAM_Z + z * SHORTER,
+    );
     (at, side * FRAC_PI_2)
 }
 

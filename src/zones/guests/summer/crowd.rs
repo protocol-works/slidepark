@@ -13,8 +13,8 @@ use crate::shared::Shared;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Limb {
     Body,
-    /// The skirt of somebody who is like this.
-    Skirt(Bearing),
+    /// The dress of somebody who is like this.
+    Dress(Bearing),
     Upper(usize),
     Fore(usize),
     Thigh(usize),
@@ -50,7 +50,7 @@ impl Holiday {
             poses: Shared::new(vec![None; cast.len()]),
         };
         let wardrobe = Wardrobe::open(scene);
-        let (jersey, nylon, denim) = (wardrobe.jersey, wardrobe.nylon, wardrobe.wool);
+        let (jersey, nylon, denim) = (wardrobe.jersey, wardrobe.nylon, wardrobe.denim);
         let print = shapes::printed_cloth(scene);
         let body = [Limb::Body];
         let upper = BOTH.map(Limb::Upper);
@@ -133,12 +133,11 @@ impl Holiday {
             those(&body, &printed),
             true,
         );
-        wear(scene, shapes::bodice(), print, those(&body, &dress), true);
-        for bearing in [Bearing::Standing, Bearing::Seated] {
-            let limb = [Limb::Skirt(bearing)];
+                for bearing in [Bearing::Standing, Bearing::Seated] {
+            let limb = [Limb::Dress(bearing)];
             wear(
                 scene,
-                shapes::skirt(bearing),
+                shapes::dress(bearing),
                 print,
                 those(&limb, &dress),
                 true,
@@ -270,10 +269,10 @@ impl Holiday {
                     let pose = poses.get(*who)?.as_ref()?;
                     let (at, turn) = match *limb {
                         Limb::Body => pose.body,
-                        Limb::Skirt(bearing) if (bearing == Bearing::Seated) != pose.seated => {
+                        Limb::Dress(bearing) if (bearing == Bearing::Seated) != pose.seated => {
                             return None;
                         }
-                        Limb::Skirt(_) => pose.seat,
+                        Limb::Dress(_) => pose.body,
                         Limb::Upper(i) => pose.arms.get(i)?.upper,
                         Limb::Fore(i) => pose.arms.get(i)?.fore,
                         Limb::Thigh(i) => *pose.thighs.get(i)?,

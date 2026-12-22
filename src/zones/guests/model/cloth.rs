@@ -4,6 +4,8 @@
 //! broad enough to be seen from ten rows off. Both are worked out here when the first guest is
 //! made; nothing is loaded for them.
 
+mod summer;
+
 use std::f32::consts::{PI, TAU};
 use std::sync::LazyLock;
 
@@ -51,10 +53,8 @@ enum Cut {
     Stocking,
     Knob,
     Felt,
-    Jersey,
-    Blouson,
-    Denim,
-    Hips,
+    /// Of the last evening of 1988.
+    Summer(summer::Cut),
 }
 
 const fn piece(cut: Cut, at: (f32, f32), size: (f32, f32)) -> Piece {
@@ -94,18 +94,11 @@ pub(super) const GLOVE: Piece = Piece {
     ..piece(Cut::Glove, (3.34, 2.14), (0.32, 0.32))
 };
 
-/// Of the summer of 1988: a shirt and a blouson from [`HEM`] up, a leg from the hip down, and the
-/// seat of the trousers round the hips.
-pub(super) const JERSEY: Piece = piece(Cut::Jersey, (0.0, 3.24), (1.28, 0.74));
-pub(super) const BLOUSON: Piece = piece(Cut::Blouson, (1.32, 3.24), (1.28, 0.74));
-pub(super) const DENIM: Piece = piece(Cut::Denim, (2.64, 3.24), (0.6, 0.74));
-pub(super) const HIPS: Piece = piece(Cut::Hips, (3.3, 3.24), (0.66, 0.36));
-/// How high over the floor the two that go round the body begin.
-pub(super) const HEM: f32 = 0.84;
+pub(super) use summer::{BLOUSON, DENIM, FOREARM, HEM, HIPS, JERSEY, SHANK, UPPER, WITHIN};
 
-const ALL: [Piece; 20] = [
+const ALL: [Piece; 24] = [
     COAT, LINING, GOWN, SKIRT, THIGH, LAP, SHIN, SLEEVE, FORE, LAPEL, SHIRT, STOCKING, COLLAR,
-    FELT, KNOB, GLOVE, JERSEY, BLOUSON, DENIM, HIPS,
+    FELT, KNOB, GLOVE, JERSEY, BLOUSON, DENIM, HIPS, UPPER, FOREARM, SHANK, WITHIN,
 ];
 
 impl Piece {
@@ -246,56 +239,7 @@ impl Cut {
                 // Under the brim, and where the band is.
                 (0.30 + 0.70 * smooth(0.035, 0.075, y)) * dark(0.35 * line(y, 0.125, 0.02))
             }
-            Self::Jersey => {
-                // Under the arms, and a hem and two seams.
-                let y = y + HEM;
-                let beneath = side * smooth(0.95, 1.2, y) * dark(smooth(1.32, 1.42, y));
-                let seams = line(a, PI * 0.5, 0.03) + line(a, PI * 1.5, 0.03);
-                dark(0.30 * beneath)
-                    * dark(0.25 * seams)
-                    * dark(0.35 * line(y, 0.905, 0.004))
-                    * dark(0.12 * creases(x, y * 0.6, 31).max(0.0))
-            }
-            Self::Blouson => {
-                let y = y + HEM;
-                let beneath = side * smooth(0.95, 1.2, y) * dark(smooth(1.32, 1.42, y));
-                // A zip up the front, two slanting pockets, and it is gathered over the band.
-                let zip = line(a, 0.0, 0.035) + line(a, TAU, 0.035);
-                let pocket = |at: f32| {
-                    let slant = (a - at) - (y - 1.06) * 1.6 * (PI - at).signum();
-                    line(slant, 0.0, 0.03) * smooth(0.98, 1.0, y) * smooth(1.14, 1.12, y)
-                };
-                let gathers = 0.5 + 0.5 * (a * 26.0 + 2.0 * noise(a * 3.0, y * 9.0, 32)).sin();
-                dark(0.30 * beneath)
-                    * dark(0.55 * zip)
-                    * dark(0.5 * (pocket(0.85) + pocket(TAU - 0.85)))
-                    * dark(0.28 * gathers * smooth(1.04, 0.96, y))
-            }
-            Self::Denim => {
-                // Paler where it has been knelt in and sat on, and stitched down the outside.
-                let worn = line(y, 0.40, 0.12) * line(x, 0.29, 0.10);
-                dark(0.20 - 0.20 * worn)
-                    * dark(0.30 * line(x, 0.02, 0.006))
-                    * dark(0.16 * creases(x, y, 33).max(0.0))
-                    * dark(0.40 * line(y, 0.70, 0.004))
-            }
-            Self::Hips => {
-                // From the middle of the front round to it again: a fly and four pockets.
-                let round = (x / 0.66).fract();
-                let front = line(round, 0.0, 0.012) + line(round, 1.0, 0.012);
-                let hip = |at: f32| line(round - at, 0.10 * (y - 0.12), 0.007);
-                let seat = |at: f32| {
-                    let inside = (round - at).abs();
-                    let edge = line(inside, 0.075, 0.006) * smooth(0.21, 0.20, y);
-                    let brim = line(y, 0.09, 0.005) * smooth(0.078, 0.074, inside);
-                    (edge + brim) * smooth(0.085, 0.09, y)
-                };
-                dark(0.35 * front * smooth(0.20, 0.17, y))
-                    * dark(0.35 * (hip(0.14) + hip(0.86)))
-                    * dark(0.30 * (seat(0.38) + seat(0.62)))
-                    * dark(0.45 * line(y, 0.035, 0.004))
-                    * dark(0.25 * smooth(0.18, 0.32, y))
-            }
+            Self::Summer(cut) => cut.tone(x, y),
         }
     }
 
@@ -337,19 +281,7 @@ impl Cut {
             }
             Self::Glove => 0.0010 * noise(x * 42.0, y * 42.0, 22),
             Self::Felt => 0.0006 * noise(x * 24.0, y * 24.0, 19),
-            Self::Jersey => {
-                0.0055 * noise(a * 2.2 + 0.5 * noise(a, y * 3.0, 34), y * 2.6, 35)
-                    + 0.0020 * creases(x, y * 0.7, 31)
-            }
-            Self::Blouson => {
-                // Thin stuff that holds air, and every crease it was ever folded in.
-                let gathers = (a * 26.0 + 2.0 * noise(a * 3.0, (y + HEM) * 9.0, 32)).sin();
-                0.0028 * gathers * smooth(0.26, 0.10, y)
-                    + 0.0068 * noise(a * 3.1 + 0.8 * noise(a * 1.7, y * 5.0, 36), y * 6.5, 37)
-                    + 0.0020 * noise(a * 9.0, y * 17.0, 38)
-            }
-            Self::Denim => 0.0036 * creases(x, y, 33) * (0.45 + 0.55 * smooth(0.5, 0.7, y)),
-            Self::Hips => 0.0024 * creases(x * 2.0, y, 39),
+            Self::Summer(cut) => cut.height(x, y),
             Self::Lapel | Self::Lining | Self::Collar | Self::Stocking | Self::Knob => 0.0,
         }
     }
@@ -464,8 +396,10 @@ pub(in crate::zones::guests) struct Wardrobe {
     pub felt: StandardMaterial,
     /// Of a summer shirt: cotton that somebody has dyed.
     pub jersey: StandardMaterial,
-    /// Of a blouson: thin, with a shine.
+    /// Of a blouson: thin and woven close, with a little shine.
     pub nylon: StandardMaterial,
+    /// Of trousers: a twill, blue or whatever it was dyed.
+    pub denim: StandardMaterial,
 }
 
 impl Wardrobe {
@@ -487,9 +421,10 @@ impl Wardrobe {
                 None => scene.add_texture(texture.clone()),
             }
         });
-        let of = |hex: u32, roughness: f32, albedo: f32, normal: f32| {
+        // `fine` is how many times as fine the weave is as that of a coat, across and along.
+        let woven = |hex: u32, roughness: f32, (albedo, normal): (f32, f32), fine: (f32, f32)| {
             let detail = DetailMap::new(weave)
-                .with_uv_scale(SHEET / TILE, SHEET / TILE)
+                .with_uv_scale(SHEET / TILE * fine.0, SHEET / TILE * fine.1)
                 .with_albedo_strength(albedo)
                 .with_normal_strength(normal);
             plain(hex, roughness, 0.0)
@@ -499,12 +434,16 @@ impl Wardrobe {
                 .with_detail_map(detail)
                 .with_double_sided(true)
         };
+        let of = |hex, roughness, albedo, normal| {
+            woven(hex, roughness, (albedo, normal), (1.0, 1.0))
+        };
         Self {
             wool: of(0xffffff, 0.88, 1.0, 0.8).with_sheen(0.10, 0.55, 0xc8c4bc),
             silk: of(0xffffff, 0.52, 0.22, 0.25).with_sheen(0.22, 0.35, 0xe0dcd8),
             cotton: of(COTTON, 0.86, 0.12, 0.3),
-            jersey: of(0xffffff, 0.88, 0.10, 0.25),
-            nylon: of(0xffffff, 0.40, 0.05, 0.1).with_sheen(0.25, 0.4, 0xf0ece8),
+            jersey: woven(0xffffff, 0.94, (0.16, 0.35), (2.0, 2.0)),
+            nylon: woven(0xffffff, 0.60, (0.10, 0.22), (3.0, 3.0)).with_sheen(0.10, 0.5, 0xf0ece8),
+            denim: woven(0xffffff, 0.92, (0.75, 0.6), (6.0, 1.7)),
             // Felt has a nap that catches the light round its edge, or a dark hat is lost before a
             // dark wall.
             felt: of(0xffffff, 0.86, 0.20, 0.2)
@@ -539,7 +478,8 @@ mod tests {
 
     #[test]
     fn cloth_is_neither_black_nor_burnt_anywhere() {
-        for piece in ALL {
+        // But it is dark up a sleeve.
+        for piece in ALL.into_iter().filter(|piece| piece.at != WITHIN.at) {
             for k in 0..900_u32 {
                 let (x, y) = ((k % 30) as f32 / 29.0, (k / 30) as f32 / 29.0);
                 let tone = piece.cut.tone(x * piece.size.0, y * piece.size.1);

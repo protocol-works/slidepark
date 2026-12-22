@@ -44,6 +44,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     };
     let [shelf, dust] = lost::shelf(scene, kit);
     show(flags::LATE, &[shelf]);
+    show(flags::LATE, &lost::lamp(scene, kit));
     show(flags::TODAY, &[dust]);
     let bracket = bracket(scene, kit);
     show(flags::LATE, &bracket);
@@ -63,6 +64,14 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     for node in walkman.into_iter().chain([watch]) {
         scene.set_visible(node, false);
     }
+    let (colour, bright, far) = lost::GLOW;
+    let index = scene.add_point_light(PointLight::new(lost::BULB, colour, 0.0, far));
+    let on = EffectKind::PointLight {
+        index,
+        from: 0.0,
+        to: bright,
+    };
+    effects.push(Effect::new(Trigger::Flag(flags::LATE), 0.0, on));
     let big = ["high-chair", "film-sky", "film-camera"];
     let small: Vec<NodeId> = (scene.meshes().iter().skip(first))
         .map(|mesh| mesh.node)

@@ -264,6 +264,63 @@ pub fn cap(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
     }
 }
 
+/// Where the bulb of the lamp over the shelf is, and what it gives: its colour, how much and how far.
+pub const BULB: Vec3 = Vec3::new(TOP.x - 0.30, TOP.y + 0.335, TOP.z - 0.02);
+pub const GLOW: (u32, f32, f32) = (0xffc684, 0.55, 2.6);
+
+/// A small lamp on a bent neck, screwed to the end of the shelf: somebody still leaves it on.
+pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
+    let foot = Vec3::new(TOP.x - HALF.x + 0.05, TOP.y, TOP.z + HALF.y - 0.045);
+    let hood = BULB + Vec3::Y * 0.03;
+    let mut iron = Parts::new();
+    iron.turned(
+        &[(0.030, 0.0), (0.030, 0.006), (0.012, 0.014), (0.0, 0.016)],
+        18,
+        foot,
+        Quat::IDENTITY,
+    )
+    .bent(
+        &[
+            foot + Vec3::Y * 0.01,
+            foot + Vec3::new(0.0, 0.20, 0.004),
+            foot + Vec3::new(0.02, 0.345, -0.01),
+            foot + Vec3::new(0.10, 0.435, -0.05),
+            hood + Vec3::new(-0.045, 0.095, 0.02),
+            hood + Vec3::Y * 0.05,
+        ],
+        0.0055,
+        8,
+    )
+    // The shade: enamel, open below, and seen from within as well.
+    .turned(
+        &[
+            (0.078, -0.022),
+            (0.066, 0.004),
+            (0.034, 0.034),
+            (0.017, 0.048),
+            (0.013, 0.066),
+            (0.0, 0.068),
+        ],
+        24,
+        hood,
+        Quat::IDENTITY,
+    )
+    .turned(
+        &[(0.0, 0.044), (0.031, 0.031), (0.063, 0.002), (0.078, -0.022)],
+        24,
+        hood,
+        Quat::IDENTITY,
+    );
+    let mut bulb = Parts::new();
+    bulb.egg(Vec3::new(0.017, 0.022, 0.017), BULB, Quat::IDENTITY);
+    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let warm = kit.stuff.matt(0xffe2b4).with_emissive(3.0);
+    [
+        iron.spawn(scene, kit.stuff.plastic(0x23302a), "lost-lamp", still),
+        bulb.spawn(scene, warm, "lost-bulb", still),
+    ]
+}
+
 /// The shelf by the office, and the dust and the tags there are on it today.
 pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
