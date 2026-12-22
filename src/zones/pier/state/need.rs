@@ -13,6 +13,9 @@ const SEA_FIRST: [usize; 2] = [LIFEBUOY, BEACH_BALL];
 const TOWER_FIRST: [usize; 2] = [BEACH_BALL, LIFEBUOY];
 /// How far from where it starts a thing may be to be called there still.
 const THERE: f32 = 0.6;
+/// Seconds until whoever has not thought of the ball is told of it, and until they are told that it has
+/// to be grey.
+const TRIED: (f32, f32) = (75.0, 150.0);
 
 /// How it stands with the colour the next step takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,8 +182,17 @@ impl Pier {
                     }
                 },
             ),
+            Need::Light(..) if !self.ferry.afloat() => (
+                "The sea is filling up. Something comes across it.",
+                f32::INFINITY,
+                "",
+            ),
             Need::Light(how, there) => (
-                "The lighthouse is grey, lamp and all. It wants a colour from today.",
+                if there {
+                    "The lighthouse is grey, lamp and all. It wants a colour from today."
+                } else {
+                    "The red boat goes to the lighthouse. That is grey, and wants a colour from today."
+                },
                 40.0,
                 match how {
                     Colour::Held if there => {
@@ -210,16 +222,31 @@ impl Pier {
                 "",
             ),
             Need::Moon(double) => (
-                if double == Double::Ready {
-                    "The light has stopped on the moon. It is as round and as grey as your ball."
-                } else {
-                    "The light has stopped on the moon. It is round, and it is grey."
+                match double {
+                    Double::Ready | Double::Bright => {
+                        "The light has stopped on the moon. What you hold is just as round."
+                    }
+                    Double::Lies => "The light has stopped on the moon. The ball is just as round.",
+                    Double::Elsewhere => {
+                        "The light has stopped on the moon. Something of today is just as round."
+                    }
                 },
-                30.0,
+                if matches!(double, Double::Ready | Double::Lies) {
+                    45.0
+                } else {
+                    TRIED.0
+                },
                 match double {
                     Double::Ready => "Look at the moon, and hold the grey ball up to it.",
                     Double::Lies => {
-                        "The ball is as round and as grey. Fetch it, and hold it up to the moon."
+                        "The ball is as grey as the moon. Fetch it, and hold it up to that."
+                    }
+                    // That it must be grey the moon says itself, to whoever holds it up in colour.
+                    Double::Bright if stuck < TRIED.1 => {
+                        "Look at the moon, and hold the ball up to it."
+                    }
+                    Double::Elsewhere if stuck < TRIED.1 => {
+                        "The beach ball is as round as the moon. Bring it, and hold it up to that."
                     }
                     Double::Bright => {
                         "Leave the colour of the ball at the lighthouse. Then hold it up to the moon."

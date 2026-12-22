@@ -34,6 +34,9 @@ fn gapes(y: f32) -> f32 {
     0.005 + 0.013 * (y * 22.4).sin().abs()
 }
 
+/// Which part of a side the chalk is.
+const CHALK: usize = 2;
+
 /// What moves of it.
 #[derive(Clone, Debug)]
 pub struct Seam {
@@ -258,10 +261,10 @@ impl Seam {
             // Neither of them quite as far as the frame behind it.
             let own = open * if whole { 1.0 } else { 0.91 - 0.02 * side };
             let at = v(SEAM.x + side * RENT.x, SEAM.y, CLOTH);
-            for node in nodes {
+            for (index, node) in nodes.into_iter().enumerate() {
                 put(
                     node,
-                    film,
+                    film && (index != CHALK || pier.shows > 0.5),
                     at,
                     Quat::from_rotation_y(-side * own),
                     Vec3::ONE,
@@ -279,8 +282,8 @@ impl Seam {
             v(apart, 1.0, 1.0),
         );
         for (node, by) in [
-            (self.behind, 1.0 + 0.8 * give),
-            (self.halo, 0.10 + 0.35 * give),
+            (self.behind, 0.05 + 0.95 * pier.shows + 0.8 * give),
+            (self.halo, 0.10 * pier.shows + 0.35 * give),
         ] {
             if let Some(mut node) = scene.node_mut_by_id(node) {
                 node.set_visible(film && whole);

@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::plan::{BACK, FRONT, HALL, LAMP, PUDDLE};
+use super::plan::{BACK, FRONT, HALL, LAMP};
 use super::state::{Pier, Sea, ran};
 use crate::assets::TexKind;
 use crate::interact::kit::{Parts, plain};
@@ -55,9 +55,6 @@ pub fn draw(
         Sea::Real(_) => (Vec3::ZERO, 60.0),
     };
     shader.uniforms[0] = [pier.tide.level, pier.time, pier.front(), film];
-    for (index, (at, radius)) in pier.pools.iter().enumerate() {
-        shader.uniforms[index + 1] = [at.x, at.z, *radius, PUDDLE];
-    }
     shader.uniforms[4] = [moon.0.x, moon.0.y, moon.0.z, moon.1];
     shader.uniforms[5] = [LAMP.x, LAMP.y, LAMP.z, pier.light()];
     shader.uniforms[6] = [pier.aim.x, pier.aim.y, pier.aim.z, pier.wind.blows];

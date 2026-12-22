@@ -68,16 +68,22 @@ impl Room {
                 "Lifebuoy and ball are grey",
                 grey(LIFEBUOY) && grey(BEACH_BALL),
             ),
+            ("What you hold is just as round", held == Some(BEACH_BALL)),
             (
-                "as grey as your ball",
-                held == Some(BEACH_BALL) && grey(BEACH_BALL),
+                "Something of today is just as round",
+                held != Some(BEACH_BALL) && !grey(BEACH_BALL),
+            ),
+            ("The red boat goes", self.pier.borrow().ferry.afloat()),
+            (
+                "is filling up",
+                self.done & 1 != 0 && !self.pier.borrow().ferry.afloat(),
             ),
             (
                 "hold the grey ball",
                 held == Some(BEACH_BALL) && grey(BEACH_BALL),
             ),
             (
-                "The ball is as round and as grey",
+                "The ball is as grey as the moon",
                 held.is_none_or(|i| i != BEACH_BALL) && grey(BEACH_BALL),
             ),
             (
@@ -105,7 +111,7 @@ impl Room {
 
     /// Lets a while pass, and hears both what is said at first and what is said to who is stuck.
     fn waits(&mut self) -> &'static str {
-        for _ in 0..70 {
+        for _ in 0..155 {
             self.run(1.0);
             self.truly();
         }
@@ -209,9 +215,140 @@ fn whoever_comes_back_is_told_to_fetch_the_moon_again() {
 }
 
 #[test]
-fn the_gentleman_throws_back_what_he_is_given() {
+fn the_gentleman_throws_a_colour_on_the_sea() {
+    let mut room = Room::new(60.0);
+    room.take(LIFEBUOY);
+    room.film(true);
+    room.feet = Vec3::new(-1.4, 0.0, 3.4);
+    room.run(0.5);
+    assert!(room.now.cradle(&room.game, 1, LIFEBUOY), "he takes it");
+    room.until("the water", 8.0, |pier| {
+        matches!(pier.sea, state::Sea::Flood(..))
+    });
+    let at = room.now.items[LIFEBUOY].pose.position;
+    assert!(at.x > -0.3 && at.z < 1.5, "on the sea, and not at {at}");
+    assert!(room.did(state::STEP_WATER));
+    room.until("the boat", 30.0, |pier| pier.ferry.along < 0.1);
+    assert!(reachable(&room, room.now.items[LIFEBUOY].pose.position));
+}
+
+#[test]
+fn what_is_put_down_on_the_jetty_is_not_on_the_sea() {
+    let mut room = Room::new(60.0);
+    room.take(LIFEBUOY);
+    room.film(true);
+    room.feet = Vec3::new(-1.4, 0.0, 6.4);
+    room.run(0.3);
+    room.let_go(LIFEBUOY, Vec3::ZERO);
+    room.run(4.0);
+    assert_eq!(room.pier.borrow().sea, state::Sea::Painted);
+}
+
+#[test]
+fn a_colour_thrown_at_the_lighthouse_stays_there() {
+    // At the tower, and at the stairs next to it: what leaves the right hand goes a little to the right.
+    let marks = [Vec3::new(-0.9, 2.2, 0.9), Vec3::new(-0.4, 1.0, 2.5)];
+    for (item, mark) in [LIFEBUOY, BEACH_BALL]
+        .into_iter()
+        .flat_map(|i| marks.map(|m| (i, m)))
+    {
+        let mut room = Room::new(60.0);
+        let other = LIFEBUOY + BEACH_BALL - item;
+        room.wet_with(other);
+        room.film(false);
+        room.take(item);
+        room.film(true);
+        // From the end of the jetty, as one throws.
+        room.feet = Vec3::new(-0.8, 0.0, 1.4);
+        room.run(0.3);
+        let hand = room.now.items[item].pose.position;
+        let to = TOWER + mark;
+        let long = 0.75;
+        let way = (to - hand) / long + Vec3::Y * (0.5 * 9.81 * long);
+        room.let_go(item, way);
+        for _ in 0..60 * 3 {
+            room.tick();
+        }
+        assert!(room.did(state::STEP_LIGHT), "{item} left nothing");
+        let film = room.now.film.as_ref().expect("a film set");
+        assert!(!film.tints[item].colour, "{item} still has it");
+        assert!(film.warm(LIGHTHOUSE), "the lighthouse has not");
+        assert!(matches!(room.now.items[item].place, Place::Loose(_)));
+        room.until("the light on the moon", 40.0, |pier| {
+            pier.lamp == state::Lamp::Resting
+        });
+        room.run(6.0);
+        room.truly();
+        assert!(reachable(&room, room.now.items[item].pose.position));
+    }
+}
+
+#[test]
+fn a_throw_from_the_jetty_is_strong_enough_for_the_lighthouse() {
+    // As the hand throws it, along the look: at the foot of the tower, halfway up, at the top.
+    for item in [LIFEBUOY, BEACH_BALL] {
+        for high in [1.5, 3.0, 4.5, 6.0] {
+            let mut room = Room::new(60.0);
+            room.wet_with(LIFEBUOY + BEACH_BALL - item);
+            room.film(false);
+            room.take(item);
+            room.film(true);
+            room.feet = Vec3::new(-0.8, 0.0, 1.4);
+            room.run(0.3);
+            let eye = room.feet + Vec3::Y * 1.62;
+            let look = (TOWER + Vec3::Y * high - eye).normalize();
+            room.let_go(item, look * 5.5 + Vec3::Y * 1.3);
+            room.run(3.0);
+            assert!(room.did(state::STEP_LIGHT), "{item} at {high} m");
+        }
+    }
+}
+
+#[test]
+fn what_leaves_a_hand_on_the_stairs_has_not_hit_them_yet() {
+    for velocity in [Vec3::ZERO, Vec3::new(1.0, 2.0, 7.0)] {
+        let mut room = Room::new(60.0);
+        room.wet_with(LIFEBUOY);
+        room.film(false);
+        room.take(BEACH_BALL);
+        room.film(true);
+        room.feet = landing(1);
+        room.run(0.3);
+        room.let_go(BEACH_BALL, velocity);
+        room.run(0.15);
+        assert!(!room.did(state::STEP_LIGHT), "{velocity}");
+    }
+}
+
+#[test]
+fn what_is_put_down_at_the_lighthouse_keeps_its_colour() {
+    let mut room = Room::new(60.0);
+    room.wet_with(LIFEBUOY);
+    room.film(false);
+    room.take(BEACH_BALL);
+    room.film(true);
+    room.feet = TOWER + Vec3::new(-2.2, 0.0, 2.3);
+    room.run(0.3);
+    room.let_go(BEACH_BALL, Vec3::ZERO);
+    room.run(3.0);
+    assert!(!room.did(state::STEP_LIGHT));
+}
+
+#[test]
+fn the_boat_is_greeted_once() {
+    let mut room = Room::new(60.0);
+    room.wet_with(LIFEBUOY);
+    assert!(room.pier.borrow().hails(), "it has only just come");
+    room.run(6.0);
+    assert!(!room.pier.borrow().hails());
+}
+
+#[test]
+fn the_gentleman_throws_back_what_he_is_given_once_there_is_a_sea() {
     for (item, spent) in [(BEACH_BALL, false), (BEACH_BALL, true), (LIFEBUOY, false)] {
         let mut room = Room::new(60.0);
+        room.wet_with(LIFEBUOY + BEACH_BALL - item);
+        room.film(false);
         room.take(item);
         room.film(true);
         room.feet = Vec3::new(-1.4, 0.0, 2.2);
@@ -229,7 +366,7 @@ fn the_gentleman_throws_back_what_he_is_given() {
         room.film(true);
         // It comes to the feet of whoever gave it to him.
         let (feet, mut nearest) = (room.feet, f32::INFINITY);
-        for _ in 0..60 * 5 {
+        for _ in 0..60 * 6 {
             room.tick();
             let at = room.now.items[item].pose.position;
             nearest = nearest.min((at - feet).with_y(0.0).length());
@@ -240,6 +377,7 @@ fn the_gentleman_throws_back_what_he_is_given() {
         assert!(reachable(&room, state.pose.position), "{state:?}");
         let film = room.now.film.as_ref().expect("a film set");
         assert_eq!(film.tints[item].colour, !spent, "it is as it was");
+        assert!(!room.pier.borrow().busy(), "his hand is free again");
     }
 }
 
@@ -352,7 +490,7 @@ fn a_ball_that_is_grey_when_the_light_comes_on_is_ready() {
     room.take(BEACH_BALL);
     room.film(true);
     room.light_with(BEACH_BALL);
-    assert!(room.told().contains("as grey as your ball"));
+    assert!(room.told().contains("What you hold is just as round"));
     room.let_go(BEACH_BALL, Vec3::new(-1.0, 0.5, 1.0));
-    assert!(room.waits().contains("The ball is as round and as grey"));
+    assert!(room.waits().contains("The ball is as grey as the moon"));
 }

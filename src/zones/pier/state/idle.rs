@@ -43,13 +43,11 @@ impl Pier {
         if shaken {
             acts.cue("pier-thunder", SHEET, 1.0);
         }
-        let (sea, pools, level) = (self.sea, self.pools, self.tide.level);
+        let (sea, level) = (self.sea, self.tide.level);
         let wet = |at: Vec3| match sea {
             Sea::Real(front) if front > from_tower(at.x, at.z) => true,
             Sea::Flood(..) if level > FLOOR + 0.4 => true,
-            _ => pools
-                .iter()
-                .any(|(mid, r)| Vec2::new(at.x - mid.x, at.z - mid.z).length() < *r + 1.2),
+            _ => false,
         };
         self.splash.1 = (self.splash.1 + dt).min(60.0);
         for (index, fish) in self.fish.iter_mut().enumerate() {
@@ -100,7 +98,10 @@ impl Pier {
             _ => next,
         };
         let shock = matches!(self.sea, Sea::Flood(_, t) if t < SHOCK);
-        let compares = self.compares();
+        let throws = self.throws();
+        let boat = self
+            .hails()
+            .then(|| self.ferry.deck(self.tide.level) + Vec3::Y * 0.4);
         // The tide lifts them, and they mind their hats.
         let stands = [0, 1, 2].map(|index| self.raft(index).0 + Vec3::Y * RAFT.1);
         let ball = missed(self.time);
@@ -115,10 +116,21 @@ impl Pier {
                 guest.step(dt);
                 continue;
             }
+            // What he has in his hand comes first, and then the boat: it has only just come.
+            let busy = throws.filter(|_| index == GENTLEMAN).or_else(|| {
+                let act = [Act::Point, |_| Act::Wave, Act::Point][index];
+                boat.map(|at| (at, act(at)))
+            });
+            if let Some((at, act)) = busy {
+                guest.watch(Some(at));
+                guest.act(act);
+                guest.step(dt);
+                continue;
+            }
             // By the place of the beach ball, with empty hands.
             let plays = index == 2 && early;
             let plate = index == GENTLEMAN && (early || matches!(need, Need::Moon(_)));
-            guest.watch(Some(match (plate || compares, plays) {
+            guest.watch(Some(match (plate, plays) {
                 (true, _) if index == GENTLEMAN => MOON,
                 (_, true) => ball,
                 _ => looks,
@@ -126,10 +138,10 @@ impl Pier {
             let act = if plays {
                 // The hand goes down with it, and waits for it higher up.
                 Act::Point(ball.with_y(ball.y.max(0.75) + 0.12))
-            } else if plate || (index == GENTLEMAN && compares) {
+            } else if plate {
                 // Held up against the moon, moved away, and again.
                 let turn = (self.time * 0.16).fract();
-                let off = if turn < 0.62 || compares {
+                let off = if turn < 0.62 {
                     Vec3::ZERO
                 } else {
                     Vec3::new(5.0, -4.0, 0.0)
@@ -143,14 +155,10 @@ impl Pier {
         }
     }
 
-    /// Lets somebody splash about with the red paint.
+    /// Lets somebody splash about with the paint.
     pub(super) fn splash_paint(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        let used = facts.used == Some(PAINT);
-        if used && facts.year == Year::Today {
-            // What is left of it is a red stone.
-            acts.toast = Some("It dried up long ago");
-            return;
-        }
+        // Today there is a wave on top of it.
+        let used = facts.used == Some(PAINT) && facts.year == Year::Film;
         match self.paint.step(dt, used) {
             Some(Splash::Leaves) => {
                 self.paint.side = self.side();
@@ -161,10 +169,7 @@ impl Pier {
                 acts.cue("pier-paint-lands", self.guests[HATTED].head(), 0.7);
             }
             Some(Splash::Lands(_)) => acts.cue("pier-paint-lands", self.pot(), 0.7),
-            Some(Splash::Dries) if facts.year == Year::Film => {
-                acts.toast = Some("Paint of 1936 dries grey");
-            }
-            _ => {}
+            None => {}
         }
     }
 }

@@ -5,6 +5,7 @@
 
 mod catch;
 mod climb;
+mod hits;
 mod idle;
 mod machine;
 mod moon;
@@ -20,8 +21,8 @@ pub use need::{Colour, Double, Need};
 use super::ferry::{self, Ferry, Passenger};
 use super::paint::Paint;
 use super::plan::{
-    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, MOON, POT, REEL, REST, ROWS, SEAM,
-    SHEET, SUNK, TOWER, ease, landing,
+    BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, JETTY, LAMP, MOON, POT, REEL, REST, ROWS,
+    SEAM, SHEET, SUNK, TOWER, ease, landing,
 };
 use super::side::{Fish, Hat, Reel, Thunder, Wind};
 use super::tide::{Pull, Tide, WADES, height};
@@ -136,12 +137,12 @@ pub struct Pier {
     /// How hard something hit the canvas, and how far the seam gapes from that or from a push.
     ripple: f32,
     gape: f32,
+    /// How far the seam shows, `0.0..=1.0`: it is nothing to look at until there is a moon for it.
+    pub shows: f32,
     /// Where the moon went through the sky, and seconds since then.
     pub fell: Option<(Vec3, f32)>,
     /// How far up each of the boards on the path of the moon has come.
     pub boards: [f32; BOARDS.len()],
-    /// Round pools of water in the painted sea: middle and radius.
-    pub pools: [(Vec3, f32); 3],
     pub wind: Wind,
     /// The lost reel.
     pub reel: Reel,
@@ -150,7 +151,7 @@ pub struct Pier {
     /// Where a fish went into the water last, and seconds since then.
     pub splash: (Vec3, f32),
     pub guests: [Manner; 3],
-    /// The red paint that is about.
+    /// The paint that is about.
     pub paint: Paint,
     /// How far the rope at the top landing is out of the way, `0.0..=1.0`.
     pub gate: f32,
@@ -171,8 +172,16 @@ pub struct Pier {
     mark: usize,
     /// How far the crank of the wind machine has been turned, in quarters.
     cranked: f32,
-    /// What the gentleman on the jetty has been given.
+    /// What the gentleman on the jetty is about.
     caught: catch::Caught,
+    /// Where the player stands, for him to throw it to.
+    stands: Vec3,
+    /// Whether the boat has been noticed.
+    hail: catch::Hail,
+    /// How the things of today fly.
+    flown: [hits::Flown; 2],
+    /// Where something hit the lighthouse and left its colour, and seconds since then.
+    hit: Option<(Vec3, f32)>,
     /// How far the water lifts somebody who wants to get out of it.
     lift: f32,
     /// The floors that move: the boat, the boards and the one to wade on.
@@ -222,9 +231,9 @@ impl Default for Pier {
             sky: Sky::Whole,
             ripple: 0.0,
             gape: 0.0,
+            shows: 0.0,
             fell: None,
             boards: [0.0; BOARDS.len()],
-            pools: [(POT, 0.8), (Vec3::ZERO, 0.0), (Vec3::ZERO, 0.0)],
             wind: Wind::default(),
             reel: Reel::Lying,
             thunder: Thunder::default(),
@@ -233,7 +242,11 @@ impl Default for Pier {
             guests: GUESTS.map(|(at, yaw)| Manner::new(at, yaw, Bearing::Standing)),
             paint: Paint::default(),
             gate: 0.0,
-            caught: None,
+            caught: catch::Caught::default(),
+            stands: Vec3::ZERO,
+            hail: catch::Hail::default(),
+            flown: Default::default(),
+            hit: None,
             lift: 0.0,
             swapped: false,
             moon: MOON,
@@ -248,6 +261,11 @@ impl Default for Pier {
             perched: [(Vec3::ZERO, 0.0); 6],
         }
     }
+}
+
+/// Whether something at `at` lies on the jetty, and not on the sea.
+fn on_jetty(at: Vec3) -> bool {
+    at.x > JETTY.0 && at.x < JETTY.1 && at.z > JETTY.2 && at.y > -0.1
 }
 
 /// How far a point of the sea is from the lighthouse.
@@ -385,20 +403,8 @@ impl Pier {
                 && at.x.abs() < HALL
                 && at.z < EDGE
                 && at.z > CLOTH
+                && !on_jetty(at)
         });
-        for (index, item) in [LIFEBUOY, BEACH_BALL].into_iter().enumerate() {
-            let state = &facts.items[item];
-            let (mid, r) = &mut self.pools[index + 1];
-            let there = film
-                && facts.coloured(item)
-                && state.pose.position.y < REST + 0.45
-                && !matches!(state.place, Place::Away);
-            if there {
-                *mid = state.pose.position;
-            }
-            let to = if there { 1.75 } else { 0.0 };
-            *r += (to - *r) * (1.0 - (-2.0 * dt).exp());
-        }
         self.lying = if lies.is_some() { self.lying + dt } else { 0.0 };
         if let Some(index) = lies.filter(|_| self.lying > 0.35 && self.sea == Sea::Painted) {
             let at = facts.items[index].pose.position;
@@ -457,9 +463,11 @@ impl Pier {
         for (index, up) in self.boards.iter_mut().enumerate() {
             let far = from_tower(BOARDS[index].x, BOARDS[index].y);
             if self.sea != Sea::Painted && self.lamp == Lamp::Resting && far > 0.0 {
-                *up = (*up + dt * 0.5 / (1.0 + 0.5 * index as f32)).min(1.0);
+                *up = (*up + dt * 0.5 / (1.0 + 0.4 * index as f32)).min(1.0);
             }
         }
+        let to = f32::from(u8::from(self.swapped || self.sky != Sky::Whole));
+        self.shows += (to - self.shows) * (1.0 - (-1.4 * dt).exp());
         let near = facts.warmth.get(LIGHTHOUSE).copied().unwrap_or_default();
         let to = if self.lamp == Lamp::Painted {
             near
@@ -475,6 +483,14 @@ impl Pier {
             Some(feet) if facts.year == Year::Film => {
                 if self.ferry.carries(feet, self.tide.level) {
                     Passenger::Aboard
+                } else if self.on_board(feet) && self.tide.level > ferry::BRIDGE_UNTIL {
+                    // Up there the boards lead from the lighthouse to the bridge, not to the jetty.
+                    let on = feet.z < BOARDS[4].y;
+                    Passenger::At(if on {
+                        ferry::Bank::Bridge
+                    } else {
+                        ferry::Bank::Tower
+                    })
                 } else if feet.y < -0.25 || feet.y < self.tide.level - 0.5 * WADES {
                     Passenger::Wading(Vec2::new(feet.x, feet.z))
                 } else {
@@ -487,14 +503,11 @@ impl Pier {
 
     /// Where the room has colour besides what was given some.
     fn glow(&self, acts: &mut Acts) {
-        // The pot of paint never went grey, nor did what it stands in.
-        acts.leaks
-            .push(Leak::new(self.pot() + Vec3::Y * 0.16, 1.05));
         if self.ferry.afloat() {
             acts.leaks
                 .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));
         }
-        acts.leaks.extend(self.red());
+        acts.leaks.extend(self.left());
         if let Some(flush) = self.flush() {
             acts.leaks.push(flush);
         }
@@ -519,7 +532,10 @@ impl Pier {
         } else {
             // Where the corner of the canvas hangs down one sees that there is more behind it.
             let at = SEAM + Vec3::new(0.18, 0.72 - 0.5 * self.gape, 0.05);
-            acts.leaks.push(Leak::new(at, 0.8 + 1.5 * self.gape));
+            let far = 0.8 * self.shows + 1.5 * self.gape;
+            if far > 0.05 {
+                acts.leaks.push(Leak::new(at, far));
+            }
         }
     }
 }

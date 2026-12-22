@@ -3,6 +3,7 @@
 //! posts of the jetty go up with them and get thinner until they are banisters.
 
 mod light;
+mod rail;
 
 pub use light::girth;
 
@@ -324,6 +325,7 @@ fn stairs(set: &mut Set<'_>) {
             post(&mut posts, a, lean, (b - a).length(), (0.045, 0.045));
         }
     }
+    rail::shafts(set, &mut treads);
     let skin = set.skins.jetty;
     set.put(treads, skin, "jetty");
     rails(set, &mut posts);
@@ -371,6 +373,9 @@ fn rails(set: &mut Set<'_>, posts: &mut Parts) {
     ] {
         let foot = corner(sx, sz, LANDINGS[landing] - 0.1);
         post(posts, foot, Quat::IDENTITY, 1.12, (0.047, 0.044));
+    }
+    for line in rail::inside(set, posts) {
+        run(&line);
     }
     // The top landing is open to the west, and closed to the south, where it ends.
     let (a, b) = (

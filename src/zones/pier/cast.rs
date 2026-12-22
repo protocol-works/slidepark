@@ -5,8 +5,8 @@ use relic::prelude::*;
 use super::behind::BULB;
 use super::flotsam::Flotsam;
 use super::paint::Red;
-use super::plan::{BOARDS, BOAT, LAMP, MOON, MOORINGS, REEL, STAIR, TOWER, ease};
-use super::props::{GLITTER, Props};
+use super::plan::{BOAT, LAMP, MOON, MOORINGS, REEL, STAIR, TOWER, ease};
+use super::props::Props;
 use super::rain::{bursts, drop};
 use super::rig::KEY;
 use super::side::{Hat, Reel};
@@ -80,32 +80,6 @@ fn spray(index: usize, hit: Vec3, t: f32, big: f32) -> Mat4 {
     Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, at)
 }
 
-/// Sliver `index` of the moon's path: far out a flicker of light, near the jetty as broad as a board.
-fn sliver(index: usize, pier: &Pier) -> Mat4 {
-    let n = index as f32;
-    let k = n / f32::from(GLITTER);
-    let last = BOARDS[BOARDS.len() - 1].y - 1.15;
-    // Closer together near the boards, and none of them of a size to step on.
-    let z = last - 4.0 * k.powf(1.25);
-    let t = pier.time;
-    let near = 1.0 - ease(0.0, 0.5, k);
-    // The path goes with the moon; without one these would be nothing but sticks.
-    let shines = f32::from(u8::from(!pier.swapped && !pier.through()));
-    let out = pier.boards[BOARDS.len() - 1]
-        * shines
-        * (1.0 - ease(0.75, 1.0, k) * 0.4)
-        * (1.0 - ease(0.7, 1.0, k));
-    let blink = 0.35 + 0.65 * ((t * (0.9 + 0.13 * n % 0.7) + n * 2.4).sin() * 0.5 + 0.5);
-    let wide = (0.50 * near + 0.42 * (1.0 - near)) * (0.65 + 0.35 * (n * 2.7).sin().abs());
-    let deep = 0.032;
-    let bend = 0.35 * k * (n * 1.9).sin() + 0.1 * (t * 0.5 + n).sin() * k;
-    let y = pier.tide.level + 0.035 + 0.02 * (t * 1.2 + z * 1.4).sin();
-    let gone = if out < 0.05 { 0.0 } else { 1.0 };
-    let size = v(wide * out, 0.3, deep * out * blink) * gone;
-    let turn = Quat::from_rotation_y(0.05 * (n * 3.3).sin());
-    Mat4::from_scale_rotation_translation(size, turn, v(BOARDS[0].x + bend, y, z))
-}
-
 impl Cast {
     /// Puts everything where `pier` has it. `moon` is where the moon in somebody's hands is.
     pub fn draw(&mut self, scene: &mut Scene, pier: &Pier) {
@@ -153,7 +127,7 @@ impl Cast {
                 put(
                     scene,
                     self.props.coin,
-                    film && !pier.swapped && !pier.compares(),
+                    film && !pier.swapped && !pier.busy() && !pier.hails(),
                     posture.palm + up,
                     Quat::IDENTITY,
                     Vec3::ONE,
@@ -256,12 +230,6 @@ impl Cast {
                 Quat::IDENTITY,
                 Vec3::ONE,
             );
-        }
-        if let Some(mut node) = scene.node_mut_by_id(props.glitter) {
-            node.set_visible(film && pier.boards[2] > 0.05);
-        }
-        if let Some(mesh) = scene.instanced_mesh_mut(props.glitter) {
-            mesh.update_matrices(|index, matrix| *matrix = sliver(index, pier));
         }
         let rain = pier.thunder.rain();
         let (hit, since) = pier.splash;
