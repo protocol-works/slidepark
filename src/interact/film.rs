@@ -241,6 +241,9 @@ pub struct FilmSet {
     pub decks: Vec<Deck>,
     /// Which of the room's waters are painted on the set: only where there is colour are they wet.
     pub painted: Vec<usize>,
+    /// Whether the room itself lays down what is let go of without its colour, so that nothing need be
+    /// said about how little that weighs.
+    pub settles: bool,
     /// The item the lens for the goggles comes in, if it is found here. The goggles take the lens, and
     /// the item stays in the hand.
     pub lens: Option<usize>,

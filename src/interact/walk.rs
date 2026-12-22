@@ -232,7 +232,8 @@ impl Play {
                     runtime.release(gameplay, item, grip.pose(), linear, angular);
                     hands = Hands::Empty;
                     // What is thrown shows by itself what comes of it.
-                    if !self.told_weight && !throw && !runtime.is_real(item) {
+                    let settles = gameplay.film.as_ref().is_some_and(|set| set.settles);
+                    if !(self.told_weight || throw || settles || runtime.is_real(item)) {
                         self.told_weight = true;
                         self.hud.push_toast(filming::WEIGHTLESS);
                     }

@@ -38,7 +38,7 @@ impl Room {
     }
 
     /// A sea of water, lit with the lifebuoy that made it, and the ball in the hand, in colour.
-    fn bright_ball(&mut self) {
+    pub(super) fn bright_ball(&mut self) {
         self.fetch(LIFEBUOY);
         self.pour(LIFEBUOY, false);
         self.fetch(LIFEBUOY);
@@ -49,7 +49,7 @@ impl Room {
     }
 
     /// Water from the held `item`, thrown or handed to the gentleman.
-    fn pour(&mut self, item: usize, handed: bool) {
+    pub(super) fn pour(&mut self, item: usize, handed: bool) {
         self.feet = Vec3::new(-1.3, 0.0, 3.2);
         self.run(0.3);
         if handed {
@@ -113,7 +113,8 @@ fn a_ball_thrown_at_the_moon_comes_back_grey() {
     assert!(gave.1 > 3.0 && gave.2 > 0.5, "{gave:?}");
     room.run(16.0);
     assert!(room.at_hand(BEACH_BALL), "it is at {}", room.at(BEACH_BALL));
-    assert!(room.told().contains("The ball is just as round"));
+    // One is told by then where it has got to.
+    assert!(room.told().contains("The ball is as grey as the moon. It "));
     room.take(BEACH_BALL);
     assert_eq!(room.now.swap(&room.game, 0, BEACH_BALL), Some(PAPER_MOON));
     // What the sea was given does not go again.

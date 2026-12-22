@@ -136,6 +136,10 @@ const ASKS: (f32, f32) = (0.34, 0.42);
 const NEAR: f32 = 2.4;
 const SEEN: f32 = 13.0;
 
+/// Where the lantern hangs on the boat, from the middle of its deck, and what is said about it.
+const LAMP: Vec3 = Vec3::new(0.35, 1.47, -1.12);
+const BECKONS: &str = "It is lit for whoever steps in. The boat sails by itself";
+
 impl Pier {
     /// Answers for whoever looks at something that is not what it looks like.
     fn remark(&self, need: Need, facts: &Facts<'_>, acts: &mut Acts) {
@@ -191,7 +195,7 @@ impl Pier {
         let paints = matches!(need, Need::Water(_));
         // He holds his hand out for a ball, but not for this one.
         let brings = facts.holds(LIFEBUOY) || facts.holds(BEACH_BALL);
-        let bounces = "He bounces one of his own. The man behind him throws what he is handed";
+        let bounces = "He bounces one of his own, and points at the one who throws";
         let moon = facts.holds(PAPER_MOON);
         let throws = "He throws whatever he is handed, out on the sea";
         // The seam asks to be pulled at, and thrown at too early.
@@ -202,6 +206,7 @@ impl Pier {
             "Sewn too well for hands. It is as big as the moon"
         };
         let ready = moon && self.reaches(facts);
+        let lamp = self.ferry.deck(self.tide.level) + LAMP;
         acts.remarks.extend([
             pot,
             says("man at the hook", shows, chest(0), ASKS.1, NEAR, paints),
@@ -214,6 +219,7 @@ impl Pier {
                 brings && !self.busy(),
             ),
             says("gentleman", throws, chest(GENTLEMAN), ASKS.1, NEAR, !moon),
+            says("lantern", BECKONS, lamp, 0.26, NEAR, self.ferry.afloat()),
             says("seam in the sky", sewn, SEAM, 1.0, SEEN, seen && !ready),
         ]);
     }

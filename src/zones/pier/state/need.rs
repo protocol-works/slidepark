@@ -8,7 +8,7 @@ use super::rest::WAITS;
 use super::{BEACH_BALL, LIFEBUOY, Lamp, PAPER_MOON, Pier, STEP_LIGHT, STEP_SKY, STEP_WATER, Sky};
 use crate::interact::film::{Facts, Year};
 use crate::zones::pier::ferry::{BRIDGE_UNTIL, Bank, bank};
-use crate::zones::pier::plan::{BALL, HOOK, LANTERN, MOON, REST, SEAM, landing};
+use crate::zones::pier::plan::{BALL, BOAT, EDGE, HOOK, LANTERN, MOON, REST, SEAM, landing};
 
 /// The things that bring colour, the one that hangs or lies there for the next step first.
 const SEA_FIRST: [usize; 2] = [LIFEBUOY, BEACH_BALL];
@@ -240,6 +240,27 @@ impl Pier {
         })
     }
 
+    /// Where the grey ball has got to, for whoever has let go of it.
+    fn lies(&self, facts: &Facts<'_>) -> &'static str {
+        let at = facts
+            .items
+            .get(BEACH_BALL)
+            .map_or(BALL, |state| state.pose.position);
+        let deck = self.ferry.deck(self.tide.level);
+        let off = (at - deck).abs();
+        if off.x < BOAT.x && off.z < BOAT.y && off.y < 1.0 {
+            "The ball is as grey as the moon. It lies in the boat."
+        } else if bank(at) == Bank::Tower && at.y > landing(0).y + 0.8 {
+            "The ball is as grey as the moon. It lies on the stairs of the lighthouse."
+        } else if bank(at) == Bank::Tower {
+            "The ball is as grey as the moon. It lies at the foot of the lighthouse."
+        } else if at.z < EDGE && !super::on_jetty(at) {
+            "The ball is as grey as the moon. It floats out there in the sea."
+        } else {
+            "The ball is as grey as the moon. It lies back at the jetty."
+        }
+    }
+
     fn line(&self, need: Need, facts: &Facts<'_>) -> Option<Line> {
         Some(match need {
             Need::Water(how) => water(how, facts),
@@ -253,6 +274,9 @@ impl Pier {
                 45.0,
                 "The ball goes in the sea first, and up to the moon once it is grey.",
             ),
+            Need::Moon(Double::Lies) => {
+                moon(Double::Lies, facts.stuck).hint(12.0, self.lies(facts))
+            }
             Need::Moon(double) => moon(double, facts.stuck),
             Need::Tide(false) | Need::Sky { held: false, .. } if self.waits > WAITS => Line::new(
                 "The sea makes way for you. The moon is higher up.",
@@ -266,6 +290,14 @@ impl Pier {
                     "Carry the moon up the lighthouse. The sea comes along."
                 } else {
                     "Take the moon, and carry it up the lighthouse. The sea comes along."
+                },
+            )
+            .hint(
+                15.0,
+                if held {
+                    "The sea rises as high as you carry the moon, and no higher."
+                } else {
+                    "The sea rises as high as the moon is carried, and no higher."
                 },
             ),
             Need::Sky { held, far, low } => sky(held, far, low),

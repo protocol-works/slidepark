@@ -259,6 +259,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whoever stops with a foot on the edge of a low step can walk on from there, at any frame rate.
 - On the Pier the sea washes the colour off whatever falls into it once the lighthouse is lit, and brings
   ball, lifebuoy and moon back within reach.
+  Whoever has let go of the grey ball is told where it lies.
 - Things of today that show through in 1936 stutter, and no longer seem to be gone.
 - At the Pier the seam in the sky is only offered once the boat reaches it, the moon stays where it is
   put down, sails along in the boat and comes back over a rail, and the lighthouse is climbed without

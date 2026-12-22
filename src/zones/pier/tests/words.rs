@@ -91,7 +91,7 @@ fn the_man_with_the_goggles_sends_one_on_to_the_one_behind_him() {
     room.run(3.0);
     let of = "man with the goggles";
     let says = room.remark(of).expect("he has something to say").says;
-    assert!(says.contains("behind him"), "{says}");
+    assert!(says.contains("points at the one who throws"), "{says}");
     let points = |room: &Room| {
         let pier = room.pier.borrow();
         let (him, other) = (&pier.guests[2], &pier.guests[state::GENTLEMAN]);
@@ -166,4 +166,38 @@ fn one_walks_out_of_the_dry_tank_from_everywhere() {
         })
         .collect();
     assert!(shut.is_empty(), "{} places: {shut:.1?}", shut.len());
+}
+
+#[test]
+fn whoever_has_lost_the_ball_is_told_where_it_is() {
+    let mut room = Room::new(60.0);
+    room.bright_ball();
+    // Down it goes, straight into the sea, and away from the player with it.
+    room.let_go(BEACH_BALL, Vec3::new(-3.0, 2.0, 3.0));
+    let mut heard = std::collections::BTreeSet::new();
+    for _ in 0..60 {
+        room.run(0.5);
+        let said = room.told();
+        if said.contains("It lies") || said.contains("It floats") {
+            heard.insert(said);
+        }
+        let deck = room.pier.borrow().ferry.deck(room.pier.borrow().tide.level);
+        let off = (room.at(BEACH_BALL) - deck).with_y(0.0).length();
+        assert!(
+            !said.contains("in the boat") || off < 1.6,
+            "{off} m from it"
+        );
+    }
+    assert!(!heard.is_empty(), "nobody says where it is");
+}
+
+#[test]
+fn the_lantern_on_the_boat_says_what_it_is() {
+    let mut room = Room::new(60.0);
+    room.fetch(LIFEBUOY);
+    room.pour(LIFEBUOY, false);
+    room.run(1.0);
+    let lamp = room.remark("lantern").expect("one can ask about it");
+    let deck = room.pier.borrow().ferry.deck(room.pier.borrow().tide.level);
+    assert!((lamp.at - deck).with_y(0.0).length() < 1.4 && lamp.at.y > deck.y + 1.0);
 }

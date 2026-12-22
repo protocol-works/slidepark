@@ -360,6 +360,7 @@ fn furnish(
         )
     };
     let set = FilmSet {
+        settles: true,
         things: vec![
             Thing::today(1.9),
             Thing::today(1.7),
