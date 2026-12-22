@@ -17,7 +17,6 @@ mod house;
 mod miniature;
 mod observatory;
 mod pier;
-mod stand_in;
 #[cfg(test)]
 mod surface_tests;
 pub(crate) mod whale;

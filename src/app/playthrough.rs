@@ -420,10 +420,7 @@ mod tests {
             !run.game.route().astray(),
             "and the park keeps to its map again"
         );
-        assert!(
-            run.game.route().summer(),
-            "the lens of 1936 is in the goggles"
-        );
+        assert!(run.game.seen_it_all(), "the last reel has been shown");
         (path, shots, run.warnings().to_vec())
     }
 

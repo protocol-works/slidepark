@@ -527,6 +527,7 @@ impl FilmState {
     /// Does to the items what the machine wanted.
     pub fn drive(
         &mut self,
+        set: &FilmSet,
         gameplay: &Gameplay,
         items: &mut [ItemState],
         props: &mut PhysicsWorld,
@@ -566,6 +567,16 @@ impl FilmState {
                     state.take_away(props);
                     state.pose = item.home;
                     state.put_down(item, props);
+                    // What belongs to today goes back there, whichever year is on show.
+                    if let (Year::Today, Some(tint)) =
+                        (set.thing(index).year, self.tints.get_mut(index))
+                    {
+                        *tint = Tint::at_home(set, index);
+                        if self.year != Year::Today {
+                            state.take_away(props);
+                            state.place = Place::Elsewhen;
+                        }
+                    }
                 }
                 Drive::Away => state.take_away(props),
             }
