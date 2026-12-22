@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
+  funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
+  that show another room with true depth (`src/portal.rs`).
 - The frame of a fourth lap, still bare: when the last reel has been shown the lights go up on the
   picture house as it is today, its door leads to the depot, and the late tram goes on up to Terminus, from
   where slides lead to three rooms and back and at last to a last door, where the game starts over with
@@ -355,6 +358,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The slides' tubes are lighter: straight stretches have fewer rings, vertices that are the same are
+  shared, the ribs have 64 sides, and closed tubes that are never seen from outside have no flanges,
+  bolts and strips there. Laps one to three take 37 MiB less for their meshes (596 to 559 MiB).
 - Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
   built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
   collision and the VR adaptation) and moved into the world when ready; evicted scenes and

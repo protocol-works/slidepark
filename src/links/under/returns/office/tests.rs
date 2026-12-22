@@ -91,39 +91,22 @@ fn the_slide_is_clear_of_the_office() {
     }
 }
 
-/// The steel rings outside the tube get no light: none may stand at the edge of the open door.
+/// The steel rings outside the tube get no light: none may stand at the edge of the open door. A
+/// ride without windows has none at all, while one with windows shows them outside.
 #[test]
 fn no_steel_shows_past_the_open_door() {
-    use super::super::stretch::whereabouts;
     let mut assets = crate::assets::Assets::new();
     let mut ctx = BuildCtx {
         assets: &mut assets,
         dir: "links",
     };
-    let link = super::super::hall_to_hall(&mut ctx).expect("a ride");
-    let [.., open] = super::super::DOORS;
-    let side = if link.rail.turn(open) > 0.0 {
-        -1.0
-    } else {
-        1.0
-    };
-    let mut rings = 0;
-    for node in crate::interact::kit::find(&link.scene, "tube-flanges") {
-        let mesh = link.scene.meshes().iter().find(|mesh| mesh.node == node);
-        let data = mesh.expect("a mesh").geometry.to_mesh_data();
-        for tri in data.indices.as_chunks::<3>().0 {
-            let middle: Vec3 = (tri.iter())
-                .map(|i| Vec3::from(data.vertices[usize::from(*i)].pos) / 3.0)
-                .sum();
-            let (s, phi) = whereabouts(&link.rail, middle);
-            rings += 1;
-            let up = (side * phi - door::FOOT) * BORE;
-            let beside = (s - open).abs();
-            assert!(
-                beside > 0.6 || !(0.0..1.9).contains(&up),
-                "steel {beside:.2} m beside the open door, {up:.2} m up"
-            );
-        }
-    }
-    assert!(rings > 1_000, "the rings have another name now");
+    let rings = |scene: &Scene| crate::interact::kit::find(scene, "tube-flanges").len();
+    let closed = super::super::hall_to_hall(&mut ctx).expect("a ride");
+    assert_eq!(
+        rings(&closed.scene),
+        0,
+        "steel outside a tube with a door in it"
+    );
+    let glazed = super::super::super::home::hall_to_greenhouse(&mut ctx).expect("a ride");
+    assert!(rings(&glazed.scene) > 0, "the rings have another name now");
 }
