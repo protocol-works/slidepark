@@ -21,7 +21,8 @@ Every file in this folder was made for this project; nothing is third-party.
   to the opening; the weave, the relief of the brush marks and the roughness come from a script.
 - `stills.jpg`: the desert of the second visit twice, with the door of `sundoor` standing in it and
   with the back of a scenery flat in its place, generated with an image model (the desert and the
-  frame) and laid out by a script (the door, the flat and its stencil).
+  frame) and laid out by a script (the door with its two half-moon handles, the flat and its
+  stencil).
 - `popcorn.jpg`: the gilt sign of the popcorn cart, generated for this project with an image model
   and cropped.
 - `programme.jpg`: the cover of a programme, laid out by a script: the door of `stills.jpg` as a

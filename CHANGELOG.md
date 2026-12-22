@@ -226,6 +226,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that today is not grey, and what to do about that is put plainly after 45 seconds, not 150.
 - The guests wear herringbone with folds in it, with shade under their hats, arms and lapels and
   between the rows.
+- The last evening at the picture house leads to the bow: a light falls on the boards in the middle of
+  the stage, the man in the coat bows first and the front row after him, and a plush cord closes the
+  steps that lead behind the slide. A bow counts in front of the audience only, and the picture waits
+  with its end until somebody looks at it. On the second visit the lady in the front row gets up, turns
+  round and holds her programme out in the light of the booth; on the third the crowd walks off up the
+  side aisle, clear of the door. Guests lift their hats to whoever turns to them. What to do is said in
+  steps: first what is wrong, and only after a while how to help it.
 - Nobody gets stuck in the picture house. The lady in the front row always has a fresh programme; what
   rolls under the seats or into a corner comes back, and in 1936 a guest picks it up and hands it on or
   throws it back; a ball thrown at anybody goes to those in front of the door, and a reel to the hoist,

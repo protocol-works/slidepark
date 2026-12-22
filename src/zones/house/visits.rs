@@ -10,6 +10,7 @@ use super::rig::DOOR;
 use super::roll::{Roll, Way};
 use super::state::{BALL, CRADLE_HOIST, CRADLE_WALL, DOORLET, PROGRAMMES, REEL, SPOT_DOOR};
 use crate::interact::film::{Acts, Drive, Facts, Year};
+use crate::interact::runtime::ItemState;
 use crate::interact::spec::Pose3;
 use crate::zones::cinema::reel;
 
@@ -283,8 +284,8 @@ impl Leaflet {
         }
     }
 
-    /// Moves on in 1936, with the guest's `palm` where it is.
-    pub fn step(&mut self, wanted: bool, palm: Vec3, facts: &Facts<'_>, acts: &mut Acts) {
+    /// Moves on in 1936, with the guest's `palm` where it is. The picture is towards the player.
+    pub fn step(&mut self, dt: f32, wanted: bool, palm: Vec3, facts: &Facts<'_>, acts: &mut Acts) {
         let mut bring = |index: usize| {
             // Whatever has become of it: it is taken away, and comes back grey.
             acts.drives.push((index, Drive::Away));
@@ -302,13 +303,41 @@ impl Leaflet {
             // Somebody has left their colour with it.
             Self::Shown(index) if facts.tints.get(index).is_some_and(|t| t.colour) => bring(index),
             Self::Shown(index) => {
-                let at = (facts.items.get(index)).map_or(palm, |item| item.pose.position);
-                let way = (palm + Vec3::Y * 0.07 - at) * 7.0;
-                acts.drives.push((index, Drive::Free(way)));
+                if let Some(item) = facts.items.get(index) {
+                    acts.drives.push((index, shown(item, palm, facts.eye, dt)));
+                }
                 Self::Shown(index)
             }
         };
     }
+}
+
+/// How something flat is held up by its lower edge in `palm`, so that `eye` sees what is on it. It is
+/// turned only when it is far from that, and otherwise stays a thing that can be taken.
+fn shown(item: &ItemState, palm: Vec3, eye: Vec3, dt: f32) -> Drive {
+    const TURNS: (f32, f32) = (0.5, 0.05);
+    const CLOSE: f32 = 2.5;
+    let at = item.pose.position;
+    let way = eye - at;
+    // In front of the glove, which would hide the picture.
+    let to = palm + Vec3::Y * 0.1 + way.with_y(0.0).normalize_or_zero() * 0.035;
+    // It is printed on both sides, so the nearer one will do.
+    let front = Quat::from_rotation_y(way.x.atan2(way.z));
+    let back = front * Quat::from_rotation_y(std::f32::consts::PI);
+    let turn = item.pose.rotation;
+    let best = if turn.angle_between(front) < turn.angle_between(back) {
+        front
+    } else {
+        back
+    };
+    let off = turn.angle_between(best);
+    // What is turned does not lie anywhere.
+    let turning = !item.lies() && off > TURNS.1;
+    if turning || (off > TURNS.0 && way.length() > CLOSE) {
+        let k = 1.0 - (-6.0 * dt).exp();
+        return Drive::To(Pose3::new(at.lerp(to, k), turn.slerp(best, k)));
+    }
+    Drive::Free((to - at) * 7.0)
 }
 
 /// Where the ball goes, from glove to glove: over the heads, and to the door.
@@ -329,7 +358,10 @@ const CATCH: f32 = 2.7;
 /// Seconds in which they do not catch what they have just thrown.
 const LETS_GO: f32 = 2.2;
 /// Seconds they take to make room.
-const MAKES_ROOM: f32 = 1.8;
+const MAKES_ROOM: f32 = 2.9;
+/// The part of that until the door is clear, and where they stand from then on.
+const CLEAR: f32 = 2.5;
+pub const ASIDE: (Vec3, Vec3) = (Vec3::new(-6.95, 0.0, -3.85), Vec3::new(-5.75, 3.4, -1.4));
 
 /// The audience in front of the door.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -388,6 +420,11 @@ impl Pass {
     /// Whether they stand in the way.
     pub fn crowded(self) -> bool {
         !matches!(self, Self::Nobody | Self::Parted(_))
+    }
+
+    /// Whether somebody is still on their way out of it.
+    pub fn leaves(self) -> bool {
+        matches!(self, Self::Parted(t) if t < CLEAR)
     }
 
     /// How far they have stepped aside, `0.0..=1.0`.

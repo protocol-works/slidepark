@@ -1,6 +1,6 @@
 //! Who comes to the picture house, on which evening, and where they sit or stand.
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
@@ -37,18 +37,24 @@ pub const TAKEN: [(u32, f32, u32); 13] = [
 /// Index of the first of those who come only to stand in the way, and of the one before all of
 /// them, who joins them.
 const STANDING: usize = 1 + TAKEN.len();
-/// Where the crowd stands in front of the door, where it steps aside to, and which part of the time
-/// for that goes by before each sets out: whoever stands in somebody's way goes first.
+/// Where the crowd stands in front of the door, where it makes way to, and the seconds each waits
+/// before setting out: two by two up the aisle along the wall, whoever is nearest to that first.
 const STANDS: [([(f32, f32); 2], f32); 8] = [
-    ([(-6.35, -4.55), (-6.5, -3.54)], 0.18),
-    ([(-6.45, -5.8), (-6.5, -4.12)], 0.62),
-    ([(-5.95, -5.2), (-5.93, -4.12)], 0.46),
-    ([(-5.4, -5.85), (-5.36, -4.12)], 0.62),
-    ([(-5.5, -4.6), (-5.93, -3.54)], 0.22),
-    ([(-4.95, -5.3), (-4.79, -4.12)], 0.40),
-    ([(-6.0, -4.1), (-6.2, -2.95)], 0.0),
-    ([(-4.92, -4.5), (-4.22, -4.12)], 0.0),
+    ([(-6.35, -4.55), (-6.62, -1.75)], 0.0),
+    ([(-6.45, -5.8), (-6.62, -2.95)], 0.50),
+    ([(-5.95, -5.2), (-6.62, -2.35)], 0.29),
+    ([(-5.4, -5.85), (-6.62, -3.55)], 0.65),
+    ([(-5.5, -4.6), (-6.02, -2.35)], 0.11),
+    ([(-4.95, -5.3), (-6.02, -3.55)], 1.06),
+    ([(-6.0, -4.1), (-6.02, -1.75)], 0.0),
+    ([(-4.92, -4.5), (-6.02, -2.95)], 0.90),
 ];
+/// Seconds until the last of them is there, how fast they walk, and where the aisle begins: round
+/// the end of the first row.
+const WALKS: (f32, f32, f32) = (2.35, 1.7, -3.9);
+/// Where the one without a seat stands on the first evening, clear of the bags for whoever comes out of
+/// the slide, and on the second.
+const EARLY: [(f32, f32); 2] = [(-6.3, -1.5), (-6.15, -3.55)];
 
 /// And where they stand on opening night: along the back wall, on either side of the hoist.
 const USHERS: [f32; 8] = [0.0, 2.4, -0.9, 3.3, -1.8, 4.2, -2.7, -3.6];
@@ -81,18 +87,27 @@ pub fn everybody() -> [Manner; GUESTS] {
 /// Where guest `index`, who has no seat, stands with `reels` back, `aside` so far out of the way.
 pub fn stands(index: usize, reels: u8, aside: f32) -> (Vec3, f32) {
     let place = |(x, z): (f32, f32)| Vec3::new(x, floor_y(z), z);
-    if index == 0 && reels < 2 {
-        return (place((-6.15, -3.55)), -FRAC_PI_2);
+    if let Some(at) = EARLY.get(usize::from(reels)).filter(|_| index == 0) {
+        return (place(*at), -FRAC_PI_2);
     }
     let slot = if index == 0 { 0 } else { index + 1 - STANDING };
     if reels > 2 {
         return (place((USHERS[slot.min(USHERS.len() - 1)], 10.3)), 0.0);
     }
     let ([before, after], waits) = STANDS[slot.min(STANDS.len() - 1)];
-    let own = (aside * 1.62 - waits).clamp(0.0, 1.0);
-    let at = place(before).lerp(place(after), own);
-    // They look the way they wait for something to come from.
-    (at, -FRAC_PI_2 - 0.5 * own * PI)
+    let (lasts, pace, gate) = WALKS;
+    let (from, to) = (Vec2::from(before), Vec2::from(after));
+    let corner = Vec2::new(to.x, gate.max(from.y));
+    let first = from.distance(corner);
+    let gone = ((aside * lasts - waits) * pace).max(0.0);
+    let at = if gone < first {
+        from.lerp(corner, gone / first)
+    } else {
+        corner.lerp(to, ((gone - first) / corner.distance(to)).min(1.0))
+    };
+    // They look the way they wait for something to come from, and then at the door.
+    let turned = (gone / first.max(0.1)).min(1.0);
+    (place((at.x, at.y)), -FRAC_PI_2 * (1.0 - turned))
 }
 
 /// Whether guest `index` is on their feet.
@@ -188,7 +203,8 @@ mod tests {
     fn the_way_to_the_door_is_clear_once_they_have_made_room() {
         for index in (0..GUESTS).filter(|index| on_their_feet(*index)) {
             let (at, _) = stands(index, 2, 1.0);
-            assert!(at.z > -4.2, "guest {index} still stands at {at}");
+            assert!(at.z > -3.7, "guest {index} still stands at {at}");
+            assert!(at.x < -5.9, "guest {index} is among the seats at {at}");
         }
     }
 }

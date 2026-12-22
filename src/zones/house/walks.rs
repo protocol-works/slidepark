@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::{corn, premiere, props, rig, state, visits};
+use super::{cord, corn, premiere, props, rig, state, visits};
 use crate::script::Step;
 use crate::zone::Visit;
 
@@ -74,6 +74,8 @@ pub(super) fn solve() -> Vec<Step> {
         Step::LookAt(corn::FOCUS),
         Step::Wait(1.6),
         Step::Shot("popcorn-down"),
+        Step::LookAt(cord::CORD),
+        Step::Shot("cord"),
         Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
         Step::WalkTo(Vec3::new(0.35, 0.0, -2.3)),
         Step::LookAt(Vec3::new(2.2, 0.4, -2.35)),
@@ -285,6 +287,9 @@ fn fetch_the_door() -> Vec<Step> {
     steps.extend(look_at_the_new(2.2));
     steps.extend([
         Step::Wait(1.0),
+        // Somebody in the front row has turned round.
+        Step::LookAt(Vec3::new(-3.0, 1.3, -3.4)),
+        Step::Shot("lady-turns"),
         Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
         Step::WalkTo(Vec3::new(-1.9, 0.0, -4.95)),
         Step::LookAtItem(state::PROGRAMME),
@@ -365,6 +370,9 @@ fn throw_to_them() -> Vec<Step> {
         Step::Shot("made-room"),
         Step::Wait(1.6),
         Step::Shot("door-real"),
+        Step::LookAt(Vec3::new(-6.3, 1.5, -3.6)),
+        Step::Wait(0.8),
+        Step::Shot("aside"),
     ]);
     steps.extend(leave());
     steps
@@ -411,7 +419,19 @@ fn opening_night() -> Vec<Step> {
         },
         Step::Wait(15.6),
         Step::Shot("in-colour"),
-        Step::Wait(4.0),
+        // The man in the coat shows what they wait for.
+        Step::WalkTo(Vec3::new(0.0, 1.5, 7.2)),
+        Step::LookAt(Vec3::new(0.0, 2.5, 10.3)),
+        Step::Wait(3.4),
+        Step::Film {
+            name: "coat-bows",
+            frames: 10,
+            every: 0.4,
+        },
+        Step::Wait(4.2),
+        Step::WalkTo(Vec3::new(0.0, 0.0, -1.0)),
+        Step::LookAt(Vec3::new(-0.6, 1.6, -7.3)),
+        Step::Shot("light-waits"),
         Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
         Step::WalkTo(DOWN[2]),
         Step::WalkTo(DOWN[1]),

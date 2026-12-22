@@ -5,7 +5,7 @@
 
 use relic::prelude::*;
 
-use super::{Night, SCREEN};
+use super::{Night, SCREEN, bow};
 use crate::zones::guests::{Act, Bearing, Manner};
 
 /// Seconds somebody stays in their seat when the colour has come, and up to one more.
@@ -68,11 +68,15 @@ pub fn attend(guest: &mut Manner, tonight: Night, matter: Vec3, eye: Vec3, climb
     let (gaze, act, bow) = match tonight {
         Night::Ahead | Night::Waits => (matter, Act::Rest, 0.0),
         Night::Runs(_) => cheers(SCREEN.0),
+        // Somebody has to begin.
+        Night::Stands(t) if up > CLAPS && bow::invites(feet, t, climbed, own(feet, 5.0)) => {
+            (eye, Act::Rest, 0.45)
+        }
         Night::Stands(_) => cheers(eye),
         Night::Bowed(t, _) if t < 0.35 + slow => cheers(eye),
         Night::Bowed(t, _) if t < 2.3 + slow => (eye, Act::Rest, 0.4),
         // All of them know what is behind the player.
-        Night::Bowed(..) if own(feet, 6.0) > 0.7 => (SCREEN.0, Act::Point(SCREEN.0), 0.0),
+        Night::Bowed(..) if own(feet, 6.0) > 0.45 => (SCREEN.0, Act::Point(SCREEN.0), 0.0),
         Night::Bowed(..) => cheers(SCREEN.0),
         Night::Closes(..) => (SCREEN.0, Act::Rest, 0.0),
     };

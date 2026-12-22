@@ -98,6 +98,8 @@ pub struct Manner {
     /// Whether somebody who has a seat is to get up, and how far they have, `0.0..=1.0`.
     rises: bool,
     risen: f32,
+    /// Whether they may turn right round once they are up.
+    turns: bool,
     /// How far they are to lean forward in a bow, and how far they do, in radians.
     bows: f32,
     bow: f32,
@@ -179,6 +181,7 @@ impl Manner {
             time: (feet.x * 3.7 + feet.z * 5.3).rem_euclid(20.0),
             rises: false,
             risen: 0.0,
+            turns: false,
             bows: 0.0,
             bow: 0.0,
             size: 1.0,
@@ -242,6 +245,11 @@ impl Manner {
         self.rises = up;
     }
 
+    /// Lets somebody who gets up from a seat turn right round, or only as far as from a chair.
+    pub fn turn_round(&mut self, on: bool) {
+        self.turns = on;
+    }
+
     /// Jumps up and down, or stops that.
     pub fn hop(&mut self, on: bool) {
         self.hops = on;
@@ -295,6 +303,7 @@ impl Manner {
         });
         let most = match self.bearing {
             Bearing::Standing => std::f32::consts::PI,
+            Bearing::Seated if self.turns => 0.3 + (std::f32::consts::PI - 0.3) * self.risen,
             Bearing::Seated => 0.3 + 0.5 * self.risen,
         };
         let body = (yaw - yaw.clamp(-NECK.0 * 0.5, NECK.0 * 0.5)).clamp(-most, most);

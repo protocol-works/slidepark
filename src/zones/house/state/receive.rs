@@ -75,6 +75,11 @@ impl House {
         let paper = PROGRAMMES.into_iter().any(|index| facts.holds(index));
         let (handed, holder) = (self.lost.handed(), self.lost.holder());
         let over = pass.overhead(time, ball.unwrap_or(DOOR));
+        let turned_to = self.meets.greets().filter(|_| self.manners <= 0.0);
+        if let Some(who) = turned_to.and_then(|who| who.checked_sub(GUESTS)) {
+            self.gala.greets = Some(who);
+            self.manners = POLITE;
+        }
         for (index, guest) in self.guests.iter_mut().enumerate() {
             if cast::since(index) > reels {
                 continue;
@@ -104,6 +109,10 @@ impl House {
             if index == TEACHER {
                 guest.rise(teaches);
             }
+            if index == READER {
+                guest.turn_round(true);
+                guest.rise(matches!(shown, Leaflet::Shown(_)));
+            }
             if teaches {
                 let (takes_off, points) = TEACHES;
                 if time.rem_euclid(takes_off + points) < takes_off {
@@ -130,7 +139,9 @@ impl House {
                 guest.tip();
                 self.manners = POLITE;
             } else if index == READER && matches!(shown, Leaflet::Shown(_)) {
-                guest.act(Act::Point(SCREEN));
+                // Up, round, and out with it: whoever has seen the door on the screen is to see this.
+                guest.watch(Some(facts.eye));
+                guest.act(Act::Offer(facts.eye));
             } else if paper && !swapped && (index == READER || index == 0) {
                 // From the paper to the picture: it is the same door.
                 guest.act(Act::Point(SCREEN));
@@ -138,6 +149,10 @@ impl House {
                 guest.act(Act::Point(HOOK));
             } else if asked != Act::Rest {
                 guest.act(asked);
+            } else if turned_to == Some(index) {
+                guest.watch(Some(facts.eye));
+                guest.tip();
+                self.manners = POLITE;
             } else if index == NEAREST && pass == Pass::Waiting && facts.holds(BALL) {
                 // Empty gloves, held out to whoever has something to throw.
                 guest.act(Act::Offer(facts.feet.unwrap_or(BAGS)));
