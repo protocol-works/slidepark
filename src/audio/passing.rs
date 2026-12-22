@@ -182,7 +182,7 @@ pub fn passing(link: &str) -> &'static [Row] {
                 .in_film()];
             ROWS
         }
-        // The film catches in its gate four times, and stands, and so does the trolley, at 25.7 m; it
+        // The film catches in its gate four times, and stands, and so does the trolley, at 25.6 m; it
         // burns, and there is a hole; and those behind it clap.
         "beam-miniature-house" => {
             const L: f32 = 57.0;
