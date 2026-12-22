@@ -5,7 +5,7 @@ use relic::prelude::*;
 
 use super::*;
 use crate::zones::pier::ferry::BRIDGE_UNTIL;
-use crate::zones::pier::plan::{BOAT, BRIDGE, BRIDGE_SIZE, STAIR};
+use crate::zones::pier::plan::{BOAT, BRIDGE, BRIDGE_SIZE, LANDINGS, STAIR};
 use crate::zones::pier::tower::{STEPS, tread};
 
 /// The slowest that still counts as thrown and not as put down, in metres a second, and how high over a
@@ -74,7 +74,11 @@ fn treads() -> impl Iterator<Item = Ledge> {
                 } else {
                     Vec2::new(wide, deep)
                 };
-                (mid, half)
+                // On the slope that is there to walk on.
+                (
+                    mid + Vec3::Y * (LANDINGS[1] / f32::from(STEPS) * 0.65),
+                    half,
+                )
             })
         })
         .chain([(landing(0), Vec2::splat(wide))])

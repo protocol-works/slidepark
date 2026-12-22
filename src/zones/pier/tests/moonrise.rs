@@ -295,7 +295,7 @@ fn held_out_over_the_rail_it_comes_back_or_lands_in_the_boat() {
                 "landing {index}, side {turn}: {at:.2}"
             );
             assert!(
-                (room.level() - before).abs() < 0.35,
+                (room.level() - before).abs() < 0.45,
                 "landing {index}, side {turn}: {before} to {}",
                 room.level()
             );

@@ -88,6 +88,9 @@ fn nor_with_the_moon_in_hand_and_the_sea_under_them() {
         for (turn, jumps) in [(-0.5, true), (0.0, false), (0.0, true), (0.5, true)] {
             let start = from + Vec3::Y * 0.02;
             let way = Quat::from_rotation_y(turn) * to;
+            // The sea makes way for them before they get there.
+            room.feet = start;
+            room.run(3.0);
             let mut player = Player::at(Pose::facing(start, start + way));
             let walk = |room: &mut Room, player: &mut Player, jumps: bool, ticks: u32| {
                 for _ in 0..ticks {
