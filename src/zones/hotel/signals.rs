@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::fall::smooth;
 use super::kit::{Place, Skin};
-use super::plan::{DOOR_1, DOOR_2, DOOR_3, FLOORS, FRONT, WALLS};
+use super::plan::{DOOR_1, DOOR_2, DOOR_3, FLOORS, FRONT, LEVERS, WALLS};
 use super::state::Hotel;
 use crate::interact::film::Year;
 use crate::interact::kit::Parts;
@@ -16,7 +16,7 @@ use crate::interact::spec::Pose3;
 
 /// How long an arm is, how wide, and how many fields it has in a row before its point.
 const LONG: f32 = 1.12;
-const HIGH: f32 = 0.26;
+const HIGH: f32 = 0.4;
 const FIELDS: u8 = 7;
 /// The plane they turn in, before everything on the front of the house.
 const PLANE: f32 = FRONT + 0.19;
@@ -26,12 +26,15 @@ const CREAM: [f32; 2] = [0.0245, 0.2935];
 
 /// Where the lamp of each door is: beside its number.
 pub const LAMPS: [Vec3; 3] = [
-    Vec3::new(WALLS[1] - 0.52, DOOR_1.1 + 0.5, FRONT + 0.12),
-    Vec3::new(DOOR_2.1 + 1.02, FLOORS[3], FRONT + 0.12),
-    Vec3::new(DOOR_3.1 + 0.36, FLOORS[1], FRONT + 0.12),
+    Vec3::new(WALLS[1] - 0.6, DOOR_1.1 + 0.5, FRONT + 0.12),
+    Vec3::new(DOOR_2.1 + 1.1, FLOORS[3], FRONT + 0.12),
+    Vec3::new(DOOR_3.1 + 0.42, FLOORS[1], FRONT + 0.12),
 ];
 /// How big its glass is.
-const GLASS: f32 = 0.125;
+const GLASS: f32 = 0.17;
+/// The little ones beside the levers: how big, and where from the lever.
+const PILOT: f32 = 0.034;
+const BESIDE: Vec3 = Vec3::new(0.2, -0.066, 0.06);
 
 /// One arm: its door, its pivot, and how it is turned when that is shut and open.
 #[derive(Clone, Copy, Debug)]
@@ -47,6 +50,7 @@ struct Arm {
 pub struct Signals {
     arms: Vec<Arm>,
     pub lamps: [NodeId; 3],
+    pilots: [NodeId; 3],
 }
 
 /// Where the arms are: by door, their pivots and how they are turned shut and open.
@@ -125,27 +129,26 @@ pub fn build(scene: &mut Scene, paint: StandardMaterial) -> Signals {
     let lit = StandardMaterial::new([1.0, 0.86, 0.6], 0.0, 0.6)
         .with_emissive(1.5)
         .with_rim(0.0);
-    let lamps = LAMPS.map(|at| {
+    let mut lamp = |at: Vec3, size: f32, turn: Quat| {
         let mut glass = Parts::new();
         glass.turned(
-            &[
-                (GLASS, 0.0),
-                (GLASS * 0.8, 0.03),
-                (GLASS * 0.45, 0.05),
-                (0.001, 0.056),
-            ],
+            &[(1.0, 0.0), (0.8, 0.3), (0.45, 0.48), (0.001, 0.54)].map(|(r, y)| (r * size, y * size)),
             26,
             Vec3::ZERO,
-            Quat::from_rotation_x(FRAC_PI_2),
+            turn,
         );
-        let pose = Pose3::new(at + Vec3::Z * 0.035, Quat::IDENTITY);
+        let pose = Pose3::new(at, Quat::IDENTITY);
         let node = glass.spawn(scene, lit, "door-lamp", pose);
         crate::interact::things::unshadowed(scene, node);
         node
-    });
+    };
+    let face = Quat::from_rotation_x(FRAC_PI_2);
+    let lamps = LAMPS.map(|at| lamp(at + Vec3::Z * 0.035, GLASS, face));
+    let pilots = LEVERS.map(|at| lamp(at + BESIDE + Vec3::Y * 0.012, PILOT, Quat::from_rotation_x(0.5)));
     Signals {
         arms: arms.to_vec(),
         lamps,
+        pilots,
     }
 }
 
@@ -153,6 +156,14 @@ pub fn build(scene: &mut Scene, paint: StandardMaterial) -> Signals {
 pub fn cases(place: &mut Place<'_>) {
     let face = Quat::from_rotation_x(FRAC_PI_2);
     place.of(Skin::Black, |p| {
+        for at in LEVERS {
+            p.turned(
+                &[(0.001, 0.01), (PILOT, 0.01), (PILOT + 0.012, 0.008), (PILOT + 0.012, -0.05)],
+                22,
+                at + BESIDE,
+                Quat::from_rotation_x(0.5),
+            );
+        }
         for at in LAMPS {
             p.turned(
                 &[
@@ -189,7 +200,9 @@ impl Signals {
         }
         let film = hotel.year == Year::Film;
         for (index, lamp) in self.lamps.into_iter().enumerate() {
-            scene.set_visible(lamp, film && hotel.doors[index] > 0.6);
+            let on = film && hotel.doors[index] > 0.6;
+            scene.set_visible(lamp, on);
+            scene.set_visible(self.pilots[index], on);
         }
     }
 }

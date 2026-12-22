@@ -19,8 +19,10 @@ pub const POURER: usize = 10;
 pub const PAGE: usize = 12;
 /// How high the stage is over its floor.
 pub const ON_STAGE: f32 = 0.195;
+/// Whoever waters the pot.
+pub const GARDENER: usize = 13;
 /// How many there are.
-pub const MANY: usize = 13;
+pub const MANY: usize = 14;
 
 /// Somebody, and what is up for them.
 #[derive(Clone, Copy, Debug)]
@@ -186,6 +188,7 @@ pub fn guests() -> [Guest; MANY] {
         tea(-0.86, -FRAC_PI_2),
         tea(0.86, FRAC_PI_2),
         stand(Cell::Desk, -0.72, 1.0, PI),
+        Guest::new(super::garden::STANDS, up, -FRAC_PI_2 - 0.3, Bearing::Standing),
     ]
 }
 
@@ -208,6 +211,7 @@ pub const DRESS: [Dress; MANY] = {
         dress(Hat::Cloche, 0x3a5a4c, 0x7a3346),
         dress(Hat::Trilby, 0x74492c, 0x3c2a1e),
         dress(Hat::Bowler, 0x7a2028, 0x7a2028),
+        dress(Hat::Trilby, 0x5d6b3a, 0xb89a5a),
     ]
 };
 

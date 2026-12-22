@@ -3,103 +3,16 @@
 use relic::prelude::*;
 
 use super::super::bed;
-use super::super::cast::{ASKS, BARMAN, CONDUCTOR, Guest, PAGE, POURER, TEA};
+use super::super::cast::{ASKS, BARMAN, CONDUCTOR, GARDENER, Guest, PAGE, POURER, TEA};
 use super::super::fall::{End, caught, smooth};
-use super::super::plan::{CROWN, HOLLOW, HOOK, LEVERS, SAFE};
-use super::{
-    BAR_NUTS, BUCKET, Hotel, PALM_NUTS, POINTS, Piano, SMALL, STAGE, STEP_CLIMB, STEP_PIANO,
-    STEP_REEL, Small, TELLS,
-};
-use crate::interact::film::{Acts, Facts, Year};
+use super::super::plan::{CROWN, HOLLOW};
+use super::{BALL, BUCKET, Hotel, PALM_NUTS, POINTS, Piano, SMALL, STEP_REEL, Small};
+use crate::interact::film::{Acts, Drive, Facts, Year};
 
 /// Seconds a hat is in the air when the whole house jumps.
 const FLIES: f32 = 0.8;
 
 impl Hotel {
-    /// What everybody looks at: what matters next.
-    pub(super) fn matter(&self, facts: &Facts<'_>) -> Vec3 {
-        if self.waltz().is_some_and(|t| t > 2.5) {
-            // Now, before it is over.
-            return LEVERS[STAGE];
-        }
-        if !matches!(self.piano, Piano::Hangs | Piano::Roped { .. }) {
-            return self.piano_at.position;
-        }
-        let position = |index: usize| facts.items.get(index).map(|item| item.pose.position);
-        let falling = self.small.iter().position(Option::is_some);
-        if let Some(at) = falling.and_then(position) {
-            return at;
-        }
-        if !self.planted {
-            let holds = |index: usize| facts.holds(index);
-            let nut = BAR_NUTS.into_iter().any(holds);
-            let bucket = facts.holds(BUCKET);
-            return match (bucket, nut) {
-                // The hook where today's bucket hangs is empty in 1936. They are puzzled by it.
-                (false, false) => HOOK,
-                (false, true) if self.warm == 0.0 && !facts.coloured(1) && !facts.coloured(2) => {
-                    HOOK
-                }
-                (true, false) => position(BAR_NUTS[0]).unwrap_or(HOLLOW),
-                _ => HOLLOW,
-            };
-        }
-        if facts.is_done(STEP_REEL) {
-            // Nothing is left to be done but to go.
-            return facts.eye;
-        }
-        if facts.is_done(STEP_PIANO) {
-            return SAFE;
-        }
-        if !facts.is_done(STEP_CLIMB) {
-            return HOLLOW + Vec3::Y;
-        }
-        let first = !self.dropped && self.piano == Piano::Hangs;
-        match self.way() {
-            _ if first => self.piano_at.position,
-            // The first door that sends things the wrong way.
-            End::Bed => LEVERS[0],
-            End::Cloud => LEVERS[1],
-            End::Band | End::Safe => self.piano_at.position,
-        }
-    }
-
-    /// What there is to do, where that depends on the doors; in the end one door at a time.
-    pub(super) fn says(&self, facts: &Facts<'_>) -> Option<&'static str> {
-        let upstairs = facts.is_done(STEP_CLIMB) && !facts.is_done(STEP_PIANO);
-        if !upstairs || !self.dropped {
-            return None;
-        }
-        let plainly = facts.stuck > TELLS;
-        if self.waltz().is_some() {
-            return Some(if plainly {
-                "While the band dances nobody stands on door 3. Lever 3, now."
-            } else {
-                "The band has its waltz."
-            });
-        }
-        if matches!(self.piano, Piano::Falls { end: End::Safe, .. }) {
-            return Some("There it goes.");
-        }
-        if matches!(self.piano, Piano::Returns { .. }) {
-            return Some("They pull it up again.");
-        }
-        let roped = matches!(self.piano, Piano::Roped { .. });
-        Some(match self.way() {
-            End::Bed if plainly => "Door 1 is shut, and it is a bed. Lever 1 opens it.",
-            End::Cloud if plainly => {
-                "Door 2 is open, so everything leaves by the roof. Lever 2 shuts it."
-            }
-            _ if plainly && roped => {
-                "Any lever shakes the rope loose. While the piano plays on the stage, pull lever 3."
-            }
-            _ if plainly => "The doors are right now. The piano wants a coconut's colour.",
-            _ if roped && self.waltzed => "The conductor is back in his place. He liked it.",
-            _ if roped => "It is back where it was, on a rope this time.",
-            _ => return None,
-        })
-    }
-
     /// Who is asked with a grey coconut in the hand where there are others: whoever is nearest, and
     /// they look up to where it came from.
     fn wonders(&self, facts: &Facts<'_>) -> Option<usize> {
@@ -108,7 +21,7 @@ impl Hotel {
             .any(|nut| facts.holds(nut) && !facts.coloured(nut));
         let far = |guest: &Guest| guest.head().distance(facts.eye);
         (self.guests.iter().enumerate())
-            .filter(|(index, _)| grey && ![PAGE, POURER].contains(index))
+            .filter(|(index, _)| grey && ![PAGE, POURER, GARDENER].contains(index))
             .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))
             .map(|(index, _)| index)
     }
@@ -127,6 +40,9 @@ impl Hotel {
             acts.cue("hotel-bed-lamp", bed::light(), 0.9);
         }
         self.flush.1 += dt;
+        if facts.year == Year::Today {
+            self.returns(facts, acts);
+        }
         for (nut, grey) in PALM_NUTS.into_iter().zip(&mut self.greys) {
             let coloured = facts.tints.get(nut).is_some_and(|tint| tint.colour);
             if !facts.holds(nut) {
@@ -138,6 +54,24 @@ impl Hotel {
                 let at = facts.items.get(nut).map(|item| item.pose.position);
                 self.flush = (at.unwrap_or(facts.eye), 0.0);
                 acts.cue("hotel-nut-flushes", self.flush.0, 0.8);
+            }
+        }
+    }
+
+    /// What belongs to today and was left behind grey in 1936 is of no use there, and nobody would
+    /// know where to look for it: today it is where it always was, with its colour.
+    fn returns(&self, facts: &Facts<'_>, acts: &mut Acts) {
+        let own = (0..SMALL).filter(|index| {
+            *index == BUCKET || *index == BALL || self.planted && PALM_NUTS.contains(index)
+        });
+        for index in own {
+            let left = (facts.tints.get(index))
+                .is_some_and(|tint| tint.year == Year::Film && !tint.colour);
+            if left && !facts.holds(index) && self.small[index].is_none() {
+                acts.drives.push((index, Drive::Home));
+                if index == BUCKET && !self.planted {
+                    acts.toast = Some("Today the bucket is on its hook, as red as ever");
+                }
             }
         }
     }
@@ -155,6 +89,9 @@ impl Hotel {
         let (page, sweet) = (self.scenes.rises, self.scenes.sweet);
         let waltz = self.waltz();
         let up = self.wonders(facts);
+        // Whoever waters the pot shows any coconut the way into it.
+        let nut = (super::BAR_NUTS.into_iter().chain(PALM_NUTS)).any(|nut| facts.holds(nut));
+        let asks = !self.planted && nut;
         for (index, guest) in self.guests.iter_mut().enumerate() {
             guest.watch(if up == Some(index) { CROWN } else { matter });
             // Behind the bar one goes down in time; the porter comes up when he has had enough.
@@ -191,6 +128,13 @@ impl Hotel {
                 // One lump or two?
                 guest.watch(facts.eye);
                 guest.offer(ASKS);
+            } else if index == GARDENER {
+                if asks {
+                    guest.point(HOLLOW + Vec3::Y * 0.1);
+                } else {
+                    guest.watch(HOLLOW + Vec3::Y * 0.1);
+                    guest.offer(super::super::garden::REACHES);
+                }
             } else if up == Some(index) {
                 guest.point(CROWN);
             } else if index == PAGE {

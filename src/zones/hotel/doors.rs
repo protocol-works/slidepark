@@ -359,7 +359,7 @@ impl Doors {
     /// Moves everything to where `hotel` has it.
     pub fn draw(&self, scene: &mut Scene, hotel: &Hotel) {
         for leaf in &self.leaves {
-            let turn = Quat::from_axis_angle(leaf.axis, leaf.open * ease(hotel.doors[leaf.door]));
+            let turn = Quat::from_axis_angle(leaf.axis, leaf.open * ease(hotel.leaf(leaf.door)));
             for node in &leaf.nodes {
                 if let Some(mut node) = scene.node_mut_by_id(*node) {
                     node.set_rotation(leaf.hinge.rotation * turn);
@@ -379,15 +379,20 @@ impl Doors {
         }
     }
 
-    /// The levers as things to use.
+    /// The third lever, which is pulled once.
+    pub const fn last(&self) -> NodeId {
+        self.levers[2]
+    }
+
+    /// The first two levers as things to use.
     pub fn toys(&self) -> Vec<Toy> {
-        ["lever 1", "lever 2", "lever 3"]
+        ["lever 1", "lever 2"]
             .into_iter()
             .enumerate()
             .map(|(index, name)| Toy {
                 name,
                 verb: "Pull",
-                focus: LEVERS[index] + Vec3::Y * 0.2,
+                focus: super::plan::knob(index),
                 radius: 0.2,
                 parts: vec![self.levers[index]],
                 states: 2,
