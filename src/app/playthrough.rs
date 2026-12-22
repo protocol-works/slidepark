@@ -288,6 +288,12 @@ impl Playthrough {
                 }
                 _ => tick.done = true,
             },
+            Some(Event::Ended) => {
+                self.note_stuck();
+                self.runner = None;
+                // The title again, once it has come up out of the dark.
+                self.closing = Some(4.5);
+            }
             Some(Event::ZoneCompleted(_)) => {
                 self.note_stuck();
                 tick.done = true;

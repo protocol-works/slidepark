@@ -22,6 +22,8 @@ mod stand_in;
 mod surface_tests;
 pub(crate) mod whale;
 
+pub use observatory::SKY_BALL;
+
 use relic::prelude::Vec3;
 
 use crate::zone::ZoneDef;

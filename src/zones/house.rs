@@ -4,17 +4,19 @@
 //!
 //! The shell is the cinema's own. What is new is in `rig.rs` (the rope with the sandbags, the
 //! shutter, the painted door), `props.rs` (the hoist, the programme, the door off the screen),
-//! `corn.rs` (the popcorn), `cast.rs` (the audience), and `state.rs` and `visits.rs` (what
-//! happens).
+//! `corn.rs` (the popcorn), `cast.rs` (the audience), and `state.rs`, `visits.rs` and
+//! `premiere.rs` (what happens). `walks.rs` has the scripted player's way through all of it.
 
 mod cast;
 mod corn;
 mod dress;
 mod forest;
+mod premiere;
 mod props;
 mod rig;
 mod state;
 mod visits;
+mod walks;
 
 use relic::prelude::*;
 
@@ -24,9 +26,8 @@ use crate::interact::kit;
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
 use crate::puzzle::{PuzzleDef, StepDef};
-use crate::script::Step;
 use crate::shared::Shared;
-use crate::zone::{BuildCtx, BuildResult, Collider, Shot, Visit, Zone};
+use crate::zone::{BuildCtx, BuildResult, Collider, Shot, Zone};
 use crate::zones::guests::Crowd;
 
 use super::cinema;
@@ -121,8 +122,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // A house with its lights on, for an audience.
     zone.then_gain = 1.45;
     zone.shots = shots();
-    zone.revisit = Some(revisit);
-    zone.script = script(
+    zone.revisit = Some(walks::revisit);
+    zone.script = walks::script(
         zone.exits
             .first()
             .map_or(rig::DOOR, |exit| exit.trigger_center),
@@ -149,6 +150,7 @@ struct Cast {
     corn: NodeId,
     props: props::Props,
     guests: Crowd,
+    show: premiere::Show,
 }
 
 impl Cast {
@@ -165,6 +167,10 @@ impl Cast {
                 .copied()
                 .filter(|_| house.is_here(who))
         });
+        self.guests
+            .shade(scene, house.gala.night == premiere::Night::Ahead);
+        let film = house.year == Year::Film;
+        self.show.draw(scene, &house.gala, film, house.time);
     }
 }
 
@@ -177,7 +183,9 @@ fn furnish(
     let rig = rig::build(scene, stuff, looks.rust, looks.sack);
     let meadow = forest::Meadow::build(scene, &looks.forest);
     let mut set = forest::trees(scene, &looks.forest);
-    set.extend(dress::build(scene, looks.boards, &cast::TAKEN));
+    let seats = dress::build(scene, looks.boards, &cast::TAKEN);
+    let show = premiere::Show::build(scene, stuff, &looks.forest, seats[2]);
+    set.extend(seats);
     set.extend(&meadow.nodes);
     let reel = dress::Reel::build(scene, looks.film.0, looks.film.1);
     set.push(reel.node);
@@ -185,7 +193,7 @@ fn furnish(
     let everybody: Vec<_> = (cast::everybody().into_iter().enumerate())
         .map(|(index, manner)| (cast::dress(index), manner))
         .collect();
-    let guests = Crowd::new(scene, stuff, &everybody);
+    let guests = Crowd::rising(scene, stuff, &everybody, false);
     let made = props::build(scene, stuff, &looks.props);
 
     let film = |node: NodeId| Effect::new(Trigger::Film, 0.0, EffectKind::Show(node));
@@ -193,7 +201,6 @@ fn furnish(
         .chain(cart)
         .chain(set)
         .chain([corn])
-        .chain(guests.nodes())
         .chain(made.film)
         .map(film)
         .collect();
@@ -291,7 +298,7 @@ fn furnish(
             name: "door in the film",
             alike: vec![state::PROGRAMME],
             gives: state::DOORLET,
-            centre: DOOR_IN_FILM,
+            centre: walks::DOOR_IN_FILM,
             radius: 0.9,
             reach: 16.0,
             step: None,
@@ -336,6 +343,8 @@ fn furnish(
                     .with_toast("There is more of the picture now"),
                 StepDef::new("There is an audience in front of the door.")
                     .plainly("They pass things along. Throw them something with colour in it."),
+                StepDef::new("The last reel. The whole house is waiting for it.")
+                    .plainly("Everybody looks at the hoist at the back. Put the reel on it."),
             ],
             locked: "The fire shutter is down",
             solved_objective: "The door is open.",
@@ -344,7 +353,7 @@ fn furnish(
         colliders: vec![
             Collider::cuboid(rig::DISH.with_y(0.37), Vec3::new(0.34, 0.74, 0.34)),
         ],
-        solve: solve(),
+        solve: walks::solve(),
         ..Gameplay::default()
     };
     (
@@ -356,218 +365,9 @@ fn furnish(
             corn,
             props: made.props,
             guests,
+            show,
         },
     )
-}
-
-/// Down from the stage.
-const DOWN: [Vec3; 3] = [
-    Vec3::new(-1.6, 1.1, -7.3),
-    Vec3::new(-4.1, 1.1, -6.75),
-    Vec3::new(-4.2, 0.0, -4.85),
-];
-/// Where the door is on the screen.
-const DOOR_IN_FILM: Vec3 = Vec3::new(-0.6, 3.35, -10.25);
-
-/// From the arrival to the open door and back to the stage.
-fn solve() -> Vec<Step> {
-    let down = DOWN;
-    let at_dish = Vec3::new(-2.4, 0.0, -4.75);
-    let at_door = Vec3::new(-5.55, 0.0, -5.2);
-    let hold_ball = Vec3::new(-0.6, 0.2, -4.9);
-    let mut steps = vec![Step::Goggles, Step::Wait(1.2), Step::Shot("film-arrival")];
-    steps.push(Step::Goggles);
-    steps.extend(down.map(Step::WalkTo));
-    steps.extend([
-        Step::WalkTo(Vec3::new(-1.7, 0.0, -4.75)),
-        Step::LookAt(hold_ball),
-        Step::Interact,
-        Step::Wait(0.5),
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::Shot("ball-in-film"),
-        // The popcorn first: it is nearer, and it is popcorn.
-        Step::WalkTo(Vec3::new(1.9, 0.0, -4.75)),
-        Step::LookAt(corn::FOCUS),
-        Step::Shot("popcorn"),
-        Step::Film {
-            name: "corn",
-            frames: 8,
-            every: 0.12,
-        },
-        // The ball in the hand is near enough: it all comes down.
-        Step::WalkTo(Vec3::new(3.7, 0.0, -4.75)),
-        Step::LookAt(corn::FOCUS),
-        Step::Wait(1.6),
-        Step::Shot("popcorn-down"),
-        Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
-        Step::WalkTo(Vec3::new(0.35, 0.0, -2.3)),
-        Step::LookAt(Vec3::new(2.2, 0.4, -2.35)),
-        Step::Wait(1.2),
-        Step::Shot("meadow"),
-        Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
-        Step::WalkTo(at_dish),
-        Step::LookAt(rig::DISH),
-        Step::Interact,
-        Step::Wait(1.6),
-        Step::WalkTo(Vec3::new(-0.9, 0.0, -4.6)),
-        Step::LookAt(rig::BAGS.lerp(rig::DOOR, 0.5)),
-        Step::Shot("dish"),
-        Step::WalkTo(at_dish),
-        Step::LookAt(rig::DISH),
-        Step::Interact,
-        Step::Wait(0.5),
-        Step::LookAt(rig::BAGS),
-        Step::Interact,
-        Step::Wait(1.6),
-        Step::Shot("bags-real"),
-        // Today gives the ball its colour back.
-        Step::Goggles,
-        Step::Wait(0.8),
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::WalkTo(at_door),
-        Step::LookAt(rig::DOOR),
-        Step::Wait(0.8),
-        Step::Shot("door-warm"),
-        Step::Interact,
-        Step::Wait(2.2),
-        Step::Shot("door-open"),
-        Step::Drop,
-        Step::WalkTo(down[2]),
-        Step::WalkTo(down[1]),
-        Step::WalkTo(down[0]),
-        Step::WalkTo(Vec3::new(2.1, 1.1, -8.45)),
-    ]);
-    steps
-}
-
-/// The later visits.
-fn revisit(visit: &Visit) -> Vec<Step> {
-    match visit.reels {
-        1 => fetch_the_door(),
-        2 => throw_to_them(),
-        _ => Vec::new(),
-    }
-}
-
-/// From the arrival with a reel to the hoist at the back, with a look around on the way.
-fn feed_the_hoist() -> Vec<Step> {
-    vec![
-        Step::Wait(2.6),
-        Step::LookAtItem(state::REEL),
-        Step::Shot("reel-out"),
-        Step::WalkToItem(state::REEL),
-        Step::LookAtItem(state::REEL),
-        Step::Interact,
-        Step::Wait(0.4),
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::WalkTo(DOWN[0]),
-        Step::WalkTo(DOWN[1]),
-        Step::WalkTo(DOWN[2]),
-        Step::WalkTo(Vec3::new(-0.2, 0.0, -4.5)),
-        Step::WalkTo(Vec3::new(0.0, 1.5, 9.4)),
-        Step::WalkTo(Vec3::new(1.1, 1.5, 9.6)),
-        Step::LookAt(visits::TRAY),
-        Step::Shot("hoist"),
-        Step::Interact,
-        Step::Wait(1.6),
-        Step::Shot("hoist-up"),
-        Step::Wait(1.8),
-        Step::WalkTo(Vec3::new(0.0, 1.5, 9.4)),
-        Step::LookAt(Vec3::new(0.0, 2.9, -10.0)),
-        Step::Wait(0.6),
-        Step::Shot("house"),
-        Step::WalkTo(Vec3::new(0.0, 0.0, -4.4)),
-    ]
-}
-
-/// The second visit: the door that is only in the film.
-fn fetch_the_door() -> Vec<Step> {
-    let mut steps = feed_the_hoist();
-    steps.extend([
-        Step::WalkTo(Vec3::new(-1.9, 0.0, -4.95)),
-        Step::LookAtItem(state::PROGRAMME),
-        Step::Shot("programme"),
-        Step::Interact,
-        Step::Wait(0.6),
-        Step::WalkTo(Vec3::new(-0.4, 0.0, -4.6)),
-        Step::LookAt(DOOR_IN_FILM),
-        Step::Wait(0.4),
-        Step::Shot("door-in-film"),
-        Step::Interact,
-        Step::Wait(0.9),
-        Step::Shot("door-in-hand"),
-        Step::WalkTo(Vec3::new(-4.9, 0.0, -5.2)),
-        Step::LookAt(props::HOOK),
-        Step::Wait(0.3),
-        Step::Shot("bare-wall"),
-        Step::Interact,
-        Step::Film {
-            name: "door-grows",
-            frames: 8,
-            every: 0.2,
-        },
-        Step::Wait(3.6),
-        Step::Shot("door-hung"),
-    ]);
-    steps.extend(leave());
-    steps
-}
-
-/// The third visit: an audience in front of the door.
-fn throw_to_them() -> Vec<Step> {
-    let mut steps = feed_the_hoist();
-    steps.extend([
-        Step::WalkTo(Vec3::new(-2.2, 0.0, -4.8)),
-        Step::LookAt(rig::DOOR + Vec3::Y * 0.6),
-        Step::Shot("audience"),
-        // The ball lies about in today.
-        Step::Goggles,
-        Step::Wait(0.8),
-        Step::WalkToItem(state::BALL),
-        Step::LookAtItem(state::BALL),
-        Step::Interact,
-        Step::Wait(0.4),
-        Step::Goggles,
-        Step::Wait(0.8),
-        Step::WalkTo(Vec3::new(-2.6, 0.0, -4.85)),
-        Step::LookAt(Vec3::new(-5.2, 2.5, -5.1)),
-        Step::Throw,
-        Step::Film {
-            name: "passed-along",
-            frames: 12,
-            every: 0.3,
-        },
-        Step::Wait(1.9),
-        Step::Shot("passed-along"),
-        Step::Wait(4.4),
-        Step::LookAt(rig::DOOR),
-        Step::Shot("made-room"),
-        Step::Wait(1.6),
-        Step::Shot("door-real"),
-    ]);
-    steps.extend(leave());
-    steps
-}
-
-/// Through the open door.
-fn leave() -> [Step; 2] {
-    [
-        Step::WalkTo(Vec3::new(-5.4, 0.0, -5.2)),
-        Step::WalkTo(Vec3::new(-8.4, 0.0, rig::DOOR.z)),
-    ]
-}
-
-fn script(exit: Vec3) -> Vec<Step> {
-    vec![
-        Step::WalkTo(Vec3::new(-1.6, 1.1, -7.3)),
-        Step::WalkTo(Vec3::new(-4.1, 1.1, -6.75)),
-        Step::WalkTo(Vec3::new(-4.2, 0.0, -4.85)),
-        Step::WalkTo(Vec3::new(-5.4, 0.0, -5.2)),
-        Step::WalkTo(exit),
-    ]
 }
 
 fn shots() -> Vec<Shot> {

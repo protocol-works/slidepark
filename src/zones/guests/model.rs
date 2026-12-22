@@ -65,19 +65,64 @@ pub(super) struct Arm {
 }
 
 impl Shapes {
+    /// Those for `bearing` of somebody in a full house: the same cut with far fewer stitches.
+    pub fn plain(bearing: Bearing) -> Self {
+        let (mut coat, mut gloves, mut shoes) = (Parts::new(), Parts::new(), Parts::new());
+        coat_of(&mut coat, bearing, &PLAIN);
+        let tube = |cloth: &mut Parts, a: Vec3, b: Vec3, (ra, rb): (f32, f32)| {
+            cloth.cone(a, b, ra, rb, 8);
+        };
+        for side in [-1.0_f32, 1.0] {
+            let [hip, knee, ankle] = leg(bearing, side);
+            tube(&mut coat, hip, knee, (0.092, 0.074));
+            tube(&mut coat, knee, ankle, (0.074, 0.062));
+            if bearing == Bearing::Seated {
+                coat.bead(0.074, knee, Quat::IDENTITY);
+            }
+            shoes.cuboid(
+                Vec3::new(0.085, 0.075, 0.25),
+                ankle.with_y(0.0375) - Vec3::Z * 0.06,
+                Quat::from_rotation_y(-side * 0.12),
+            );
+        }
+        let (shoulder, elbow, palm) = left_arm(bearing);
+        tube(&mut coat, shoulder, elbow, (0.074, 0.058));
+        coat.bead(0.072, shoulder, Quat::IDENTITY);
+        tube(&mut coat, elbow, wrist(elbow, palm), (0.06, 0.05));
+        mitten(&mut gloves, elbow, palm);
+        Self {
+            coat: Geometry::custom(coat.mesh()),
+            gloves: Geometry::custom(gloves.mesh()),
+            shoes: Geometry::custom(shoes.mesh()),
+        }
+    }
+
+    /// The right arm that goes with [`Self::plain`].
+    pub fn plain_arm() -> Arm {
+        let (mut upper, mut fore, mut hand) = (Parts::new(), Parts::new(), Parts::new());
+        let (a, b) = super::ARM;
+        let palm = Vec3::NEG_Y * b;
+        upper.bead(0.072, Vec3::ZERO, Quat::IDENTITY);
+        upper.cone(Vec3::ZERO, Vec3::NEG_Y * a, 0.074, 0.058, 8);
+        fore.bead(0.058, Vec3::ZERO, Quat::IDENTITY);
+        fore.cone(Vec3::ZERO, wrist(Vec3::ZERO, palm), 0.06, 0.05, 8);
+        mitten(&mut hand, Vec3::ZERO, palm);
+        Arm {
+            upper: Geometry::custom(upper.mesh()),
+            fore: Geometry::custom(fore.mesh()),
+            hand: Geometry::custom(hand.mesh()),
+        }
+    }
+
     /// Those for `bearing`.
     pub fn of(bearing: Bearing) -> Self {
         let mut coat = Parts::new();
-        coat_of(&mut coat, bearing);
+        coat_of(&mut coat, bearing, &FINE);
         let mut gloves = Parts::new();
         let mut shoes = Parts::new();
         legs(&mut coat, &mut shoes, bearing);
         // The left arm does nothing but rest.
-        let rest = bearing.rest() * Vec3::new(-1.0, 1.0, 1.0);
-        let shoulder = Vec3::new(-0.185, 1.375 - bearing.drop(), 0.0);
-        let mirrored = |p: Vec3| p * Vec3::new(-1.0, 1.0, 1.0);
-        let (elbow, palm) = super::bend(mirrored(shoulder), mirrored(rest));
-        let (elbow, palm) = (mirrored(elbow), mirrored(palm));
+        let (shoulder, elbow, palm) = left_arm(bearing);
         sleeve(&mut coat, shoulder, elbow, (0.072, 0.058));
         sleeve(&mut coat, elbow, wrist(elbow, palm), (0.058, 0.05));
         glove(&mut gloves, elbow, palm, -1.0);
@@ -108,10 +153,10 @@ impl Shapes {
         }
     }
 
-    /// A hat and its band.
-    pub fn hat(kind: Hat) -> (Geometry, Geometry) {
+    /// A hat and its band, as round as `sides` corners make it.
+    pub fn hat(kind: Hat, sides: u32) -> (Geometry, Geometry) {
         let (mut hat, mut band) = (Parts::new(), Parts::new());
-        hat_of(&mut hat, &mut band, kind);
+        hat_of(&mut hat, &mut band, kind, sides);
         (Geometry::custom(hat.mesh()), Geometry::custom(band.mesh()))
     }
 }
@@ -133,7 +178,7 @@ pub(super) fn ribbon() -> StandardMaterial {
 
 /// A hat with nobody under it, and its band, about the middle of the brim.
 pub fn hat(scene: &mut Scene, stuff: &Stuff, kind: Hat, felt: u32) -> [NodeId; 2] {
-    let (crown, band) = Shapes::hat(kind);
+    let (crown, band) = Shapes::hat(kind, ROUND);
     let felt = stuff.matt(felt).with_double_sided(true);
     [
         scene.add(Mesh::new(crown, felt).with_name("loose-hat")),
@@ -151,7 +196,7 @@ impl Figure {
         };
         let shapes = Shapes::of(manner.bearing);
         let arm = Shapes::arm();
-        let (hat, band) = Shapes::hat(dress.hat);
+        let (hat, band) = Shapes::hat(dress.hat, ROUND);
         let figure = Self {
             body: vec![
                 put(shapes.coat, cloth, "guest-coat"),
@@ -204,8 +249,67 @@ fn wrist(elbow: Vec3, palm: Vec3) -> Vec3 {
     elbow.lerp(palm, 0.76)
 }
 
+/// Corners round a hat that is looked at.
+pub(super) const ROUND: u32 = 30;
+
+/// How finely a coat is made.
+struct Grain {
+    /// Its outside, its lining and a lapel: faces across and along.
+    sheets: [(u32, u32); 3],
+    buttons: bool,
+}
+
+const FINE: Grain = Grain {
+    sheets: [(40, 20), (24, 12), (4, 14)],
+    buttons: true,
+};
+const PLAIN: Grain = Grain {
+    sheets: [(16, 9), (8, 4), (2, 5)],
+    buttons: false,
+};
+
+/// The hip, the knee and the ankle on `side`.
+fn leg(bearing: Bearing, side: f32) -> [Vec3; 3] {
+    let x = side * 0.095;
+    match bearing {
+        Bearing::Standing => [
+            Vec3::new(x, 0.86, 0.0),
+            Vec3::new(x, 0.47, -0.01),
+            Vec3::new(x, 0.085, 0.01),
+        ],
+        Bearing::Seated => [
+            Vec3::new(x, 0.52, 0.02),
+            Vec3::new(x * 1.35, 0.53, -0.43),
+            Vec3::new(x * 1.25, 0.085, -0.44),
+        ],
+    }
+}
+
+/// The shoulder, the elbow and the palm of the arm that rests.
+fn left_arm(bearing: Bearing) -> (Vec3, Vec3, Vec3) {
+    let mirrored = |p: Vec3| p * Vec3::new(-1.0, 1.0, 1.0);
+    let shoulder = Vec3::new(0.185, 1.375 - bearing.drop(), 0.0);
+    let (elbow, palm) = super::bend(shoulder, bearing.rest());
+    (mirrored(shoulder), mirrored(elbow), mirrored(palm))
+}
+
+/// A glove from further off.
+fn mitten(cotton: &mut Parts, elbow: Vec3, palm: Vec3) {
+    let way = (palm - elbow).normalize_or(Vec3::NEG_Y);
+    let turn = Quat::from_rotation_arc(Vec3::Y, way);
+    cotton.cone(wrist(elbow, palm) - way * 0.03, palm, 0.034, 0.036, 8);
+    cotton.add(
+        &sphere_mesh(1.0, 5, 8),
+        Mat4::from_scale_rotation_translation(
+            Vec3::new(0.044, 0.085, 0.028),
+            turn,
+            palm + way * 0.045,
+        ),
+    );
+}
+
 /// The coat: open down the front, held by a button, with a dark hollow where a neck would be.
-fn coat_of(coat: &mut Parts, bearing: Bearing) {
+fn coat_of(coat: &mut Parts, bearing: Bearing, grain: &Grain) {
     let drop = bearing.drop();
     let hem = match bearing {
         Bearing::Standing => 0.56,
@@ -252,11 +356,12 @@ fn coat_of(coat: &mut Parts, bearing: Bearing) {
         );
         (at, [a * 0.2, y])
     };
-    coat.sheet(40, 20, |u, v| shell(1.0 - u, v, 0.0));
-    coat.sheet(24, 12, |u, v| shell(u, v, 0.012));
+    let [outside, inside, lapel] = grain.sheets;
+    coat.sheet(outside.0, outside.1, |u, v| shell(1.0 - u, v, 0.0));
+    coat.sheet(inside.0, inside.1, |u, v| shell(u, v, 0.012));
     // The collar stands up behind and falls into lapels.
     for side in [-1.0_f32, 1.0] {
-        coat.sheet(4, 14, |u, v| {
+        coat.sheet(lapel.0, lapel.1, |u, v| {
             let (y, w, d, open) = ring(0.42 + 0.56 * v);
             let a = open + 0.5 * u * (0.35 + v);
             let (s, c) = a.sin_cos();
@@ -269,6 +374,9 @@ fn coat_of(coat: &mut Parts, bearing: Bearing) {
             );
             (at, [u * 0.1, v * 0.4])
         });
+    }
+    if !grain.buttons {
+        return;
     }
     for y in [1.04_f32, 0.93] {
         if y - drop > hem - drop + 0.05 {
@@ -285,19 +393,7 @@ fn coat_of(coat: &mut Parts, bearing: Bearing) {
 /// Trousers and shoes.
 fn legs(coat: &mut Parts, shoes: &mut Parts, bearing: Bearing) {
     for side in [-1.0_f32, 1.0] {
-        let x = side * 0.095;
-        let (hip, knee, ankle) = match bearing {
-            Bearing::Standing => (
-                Vec3::new(x, 0.86, 0.0),
-                Vec3::new(x, 0.47, -0.01),
-                Vec3::new(x, 0.085, 0.01),
-            ),
-            Bearing::Seated => (
-                Vec3::new(x, 0.52, 0.02),
-                Vec3::new(x * 1.35, 0.53, -0.43),
-                Vec3::new(x * 1.25, 0.085, -0.44),
-            ),
-        };
+        let [hip, knee, ankle] = leg(bearing, side);
         sleeve(coat, hip, knee, (0.092, 0.074));
         sleeve(coat, knee, ankle, (0.074, 0.062));
         if bearing == Bearing::Seated {
@@ -374,7 +470,7 @@ fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32) {
 }
 
 /// A hat whose brim lies in the plane of its origin, and its band.
-fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat) {
+fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat, sides: u32) {
     // Radius and height, from the inside of the crown out over the brim to the top.
     let (profile, round, tall): (&[(f32, f32)], f32, f32) = match kind {
         Hat::Bowler => (
@@ -444,7 +540,7 @@ fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat) {
             0.030,
         ),
     };
-    hat.turned(profile, 30, Vec3::ZERO, Quat::IDENTITY);
+    hat.turned(profile, sides, Vec3::ZERO, Quat::IDENTITY);
     // Its inside, seen from below.
     let inside: Vec<(f32, f32)> = (0..=8)
         .map(|k| {
@@ -452,7 +548,7 @@ fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat) {
             (0.0885 * a.cos().max(0.01), 0.004 + 0.1 * a.sin())
         })
         .collect();
-    band.turned(&inside, 16, Vec3::ZERO, Quat::IDENTITY);
+    band.turned(&inside, sides.min(16), Vec3::ZERO, Quat::IDENTITY);
     band.turned(
         &[
             (round, tall - 0.016),
@@ -460,11 +556,11 @@ fn hat_of(hat: &mut Parts, band: &mut Parts, kind: Hat) {
             (round + 0.002, tall + 0.014),
             (round - 0.002, tall + 0.016),
         ],
-        30,
+        sides,
         Vec3::ZERO,
         Quat::IDENTITY,
     );
-    if kind == Hat::Cloche {
+    if kind == Hat::Cloche && sides == ROUND {
         for petal in 0..5_u8 {
             let a = f32::from(petal) / 5.0 * TAU;
             band.egg(

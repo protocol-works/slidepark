@@ -55,7 +55,7 @@ pub(super) fn way_out(name: &str, zone: &Zone, exit: usize) -> Option<Gate> {
         "greenhouse" => Gate::Chute(
             Chute::new(vec![mouth, Vec3::new(mouth.x, mouth.y, -16.5)]).with_radius(0.72),
         ),
-        "cinema" => {
+        "cinema" | "house" => {
             let run = |s: f32| {
                 let d = (s - 2.3_f32).max(0.0);
                 mouth + Vec3::new(-s, -0.09 * d * d, -0.07 * d * d)
@@ -102,7 +102,7 @@ pub(super) fn way_in(name: &str, zone: &Zone) -> Gate {
             points.extend([v(0.0, 1.78, 4.5), v(0.0, 1.32, 3.3), v(0.0, 1.06, 2.3)]);
             Gate::Chute(Chute::new(smooth(&points, 4)).with_radius(0.72))
         }
-        "cinema" => {
+        "cinema" | "house" => {
             let (a, b, c) = (v(8.4, 5.55, -3.7), v(5.3, 4.5, -5.5), v(3.15, 2.1, -7.75));
             let path = (0..=24)
                 .map(|i| {

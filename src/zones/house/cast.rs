@@ -47,6 +47,9 @@ const STANDS: [[(f32, f32); 2]; 8] = [
     [(-4.92, -4.5), (-5.95, -2.85)],
 ];
 
+/// And where they stand on opening night: along the back wall, on either side of the hoist.
+const USHERS: [f32; 8] = [-1.0, 3.2, -1.9, 4.1, -2.8, 5.0, -3.7, -4.6];
+
 /// The reels that have to be back before guest `index` comes.
 pub fn since(index: usize) -> u8 {
     match index {
@@ -75,6 +78,9 @@ pub fn stands(index: usize, reels: u8, aside: f32) -> (Vec3, f32) {
         return (place((-6.15, -3.55)), -FRAC_PI_2);
     }
     let slot = if index == 0 { 0 } else { index + 1 - STANDING };
+    if reels > 2 {
+        return (place((USHERS[slot.min(USHERS.len() - 1)], 10.3)), 0.0);
+    }
     let [before, after] = STANDS[slot.min(STANDS.len() - 1)];
     // One after the other.
     let own = (aside * 1.6 - 0.08 * slot as f32).clamp(0.0, 1.0);
@@ -116,7 +122,7 @@ mod tests {
 
     #[test]
     fn everybody_has_a_place_of_their_own() {
-        for reels in 0..3 {
+        for reels in 0..4 {
             for aside in [0.0, 1.0] {
                 let there: Vec<Vec3> = (0..GUESTS)
                     .filter(|index| since(*index) <= reels)

@@ -80,6 +80,14 @@ pub enum Trigger {
 }
 
 impl Trigger {
+    /// Whether it holds when somebody first comes in, without the goggles.
+    pub const fn is_today(self) -> bool {
+        matches!(
+            self,
+            Self::Now | Self::Present | Self::Park | Self::Unfilmed
+        )
+    }
+
     /// Whether it is a state that holds or does not, rather than a moment. An effect on one runs
     /// forwards while it holds and back again when it stops.
     pub const fn is_state(self) -> bool {

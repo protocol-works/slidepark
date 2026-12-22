@@ -66,8 +66,8 @@ fn every_item_rests_where_it_is_authored() {
 #[test]
 fn a_game_is_dressed_before_it_is_first_drawn() {
     use crate::game::Game;
-    use crate::zones::{HALL, OBSERVATORY};
-    for zone in [OBSERVATORY, HALL] {
+    use crate::zones::{GREENHOUSE, HALL, OBSERVATORY};
+    for zone in [OBSERVATORY, GREENHOUSE, HALL] {
         let world = World::load(&LoadOptions {
             quality: BakeQuality::Off,
             cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -82,9 +82,13 @@ fn a_game_is_dressed_before_it_is_first_drawn() {
             let loaded = &game.world.zone(zone).expect("loaded").zone;
             (loaded.gameplay.effects.iter())
                 .filter_map(|effect| match (effect.kind, effect.trigger) {
-                    (spec::EffectKind::Show(node), spec::Trigger::Now | spec::Trigger::Then)
-                        if effect.also.is_none() =>
-                    {
+                    (
+                        spec::EffectKind::Show(node),
+                        spec::Trigger::Now
+                        | spec::Trigger::Then
+                        | spec::Trigger::Past
+                        | spec::Trigger::Present,
+                    ) if effect.also.is_none() => {
                         let node = loaded.scene.graph().node(node)?;
                         Some((effect.trigger, node.transform.visible))
                     }
@@ -96,7 +100,7 @@ fn a_game_is_dressed_before_it_is_first_drawn() {
         let first = shown(&game);
         assert!(!first.is_empty(), "zone {zone} never changes");
         for (trigger, visible) in &first {
-            assert_eq!(*visible, *trigger == spec::Trigger::Now, "zone {zone}");
+            assert_eq!(*visible, trigger.is_today(), "zone {zone}");
         }
         game.restart();
         game.prepare_frame();

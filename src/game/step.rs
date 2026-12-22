@@ -17,7 +17,7 @@ use crate::zones::GREENHOUSE;
 
 use super::ending::{self, Looker, Whereabouts};
 use super::eye::Eye;
-use super::{AISLE_SECONDS, DOOR_PACE, Event, FADE_IN_SECONDS, Game, Mode, Stage};
+use super::{AISLE_SECONDS, DOOR_PACE, ENCORE_SECONDS, Event, FADE_IN_SECONDS, Game, Mode, Stage};
 
 impl Game {
     /// Advances the game by `dt` seconds.
@@ -140,6 +140,9 @@ impl Game {
         if let (Some(title), Mode::Walk { zone }) = (&mut self.title, self.mode) {
             // The start moment: the player stands at the spawn while the camera is elsewhere.
             title.step(dt, input.start);
+            if self.encore {
+                self.fade = (self.fade + dt / ENCORE_SECONDS).min(1.0);
+            }
             let loaded = self.world.zone(zone)?;
             self.player.step(dt, &Input::default(), &loaded.physics);
             let hud = self.play.hud_mut();
@@ -193,6 +196,15 @@ impl Game {
                     .walk(dt, input, zone, &self.player, &mut self.world);
                 // A floor that moves takes along who stands on it.
                 self.player.feet += self.play.take_drift();
+                // The lights go down on the last picture, and up again on the first.
+                let curtain = self.play.film(zone).map_or(0.0, |film| film.acts.curtain);
+                if curtain >= 1.0 {
+                    self.encore();
+                    return Some(Event::Ended);
+                }
+                if curtain > 0.0 {
+                    self.fade = 1.0 - curtain;
+                }
                 match deed? {
                     Deed::Ride(exit) => {
                         self.mode = Mode::Enter {

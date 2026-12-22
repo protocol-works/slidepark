@@ -19,6 +19,8 @@ pub use model::{Dress, Figure, Hat, hat};
 
 /// Seconds it takes to lift a hat and put it back.
 const TIP: f32 = 2.4;
+/// Seconds it takes to get up out of a seat.
+const RISES: f32 = 0.9;
 /// How fast a hat turns after what it looks at, and an arm goes where it should, per second.
 const TURN: f32 = 3.2;
 const REACH: f32 = 4.0;
@@ -48,6 +50,8 @@ pub enum Act {
     Point(Vec3),
     /// Holding out a hand for something, or with something in it, towards there.
     Offer(Vec3),
+    /// Clapping: the right glove on the left.
+    Clap,
 }
 
 /// What a guest is doing.
@@ -70,11 +74,19 @@ pub struct Manner {
     lift: f32,
     /// Seconds, for the small movements of somebody who waits.
     time: f32,
+    /// Whether somebody who has a seat is to get up, and how far they have, `0.0..=1.0`.
+    rises: bool,
+    risen: f32,
+    /// How far they are to lean forward in a bow, and how far they do, in radians.
+    bows: f32,
+    bow: f32,
 }
 
 /// Where the parts of a guest are, in the room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Posture {
+    /// Which body they are to be seen with: somebody who gets up changes it half way.
+    pub bearing: Bearing,
     /// Coat, trousers, shoes and the left arm: their origin is on the floor.
     pub body: (Vec3, Quat),
     /// The hat: its origin is the middle of the brim.
@@ -125,6 +137,10 @@ impl Manner {
             lift: 0.0,
             // Nobody waits in step with their neighbour.
             time: (feet.x * 3.7 + feet.z * 5.3).rem_euclid(20.0),
+            rises: false,
+            risen: 0.0,
+            bows: 0.0,
+            bow: 0.0,
         }
     }
 
@@ -152,6 +168,27 @@ impl Manner {
         self.act
     }
 
+    /// Gets up, or sits down again.
+    pub fn rise(&mut self, up: bool) {
+        self.rises = up;
+    }
+
+    /// Bows by `angle` radians, or straightens up.
+    pub fn bow(&mut self, angle: f32) {
+        self.bows = angle;
+    }
+
+    /// How much lower everything over the hips is than for somebody on their feet.
+    fn drop(&self) -> f32 {
+        self.bearing.drop() * (1.0 - smooth(self.risen))
+    }
+
+    /// Where the right hand rests, in their own space.
+    fn rest(&self) -> Vec3 {
+        let up = Bearing::Standing.rest();
+        (self.bearing.rest()).lerp(up, smooth(self.risen))
+    }
+
     /// Moves them to `feet`, looking along `yaw`.
     pub fn stand_at(&mut self, feet: Vec3, yaw: f32) {
         (self.feet, self.yaw) = (feet, yaw);
@@ -159,7 +196,7 @@ impl Manner {
 
     /// Where the middle of the brim is when the hat is on.
     fn crown(&self) -> Vec3 {
-        Vec3::new(0.0, 1.66 - self.bearing.drop(), -0.03)
+        Vec3::new(0.0, 1.66 - self.drop(), -0.03)
     }
 
     /// Where a hat would be if there were a head under it, in the room.
@@ -170,6 +207,9 @@ impl Manner {
     /// Moves on by `dt` seconds.
     pub fn step(&mut self, dt: f32) {
         self.time += dt;
+        let to = f32::from(u8::from(self.rises));
+        self.risen += (to - self.risen).clamp(-dt / RISES, dt / RISES);
+        self.bow = after(self.bow, self.bows, TURN, dt);
         let head = self.head();
         let to = self.gaze.map(|at| at - head).filter(|to| to.length() > 0.3);
         let (yaw, pitch) = to.map_or((0.0, 0.0), |to| {
@@ -180,7 +220,7 @@ impl Manner {
         });
         let most = match self.bearing {
             Bearing::Standing => std::f32::consts::PI,
-            Bearing::Seated => 0.3,
+            Bearing::Seated => 0.3 + 0.5 * self.risen,
         };
         let body = (yaw - yaw.clamp(-NECK.0 * 0.5, NECK.0 * 0.5)).clamp(-most, most);
         self.shoulders = after(self.shoulders, body, TURN * 0.6, dt);
@@ -192,14 +232,14 @@ impl Manner {
         let toward = |at: Vec3| own * (at - self.feet);
         let shoulder = self.shoulder();
         let (hand, lift) = match self.act {
-            Act::Rest => (self.bearing.rest(), 0.0),
+            Act::Rest => (self.rest(), 0.0),
             Act::Tip(t) => {
                 let k = t / TIP;
                 // Up to the brim, up with it, a moment there, and back.
                 let up = smooth((k - 0.22) / 0.2) * (1.0 - smooth((k - 0.62) / 0.2));
                 let there = smooth(k / 0.2) * (1.0 - smooth((k - 0.84) / 0.16));
                 let brim = self.crown() + Vec3::new(0.15, 0.01 + 0.2 * up, -0.05);
-                (self.bearing.rest().lerp(brim, there), up)
+                (self.rest().lerp(brim, there), up)
             }
             Act::Point(at) => {
                 let way = (toward(at) - shoulder).normalize_or(Vec3::NEG_Z);
@@ -209,6 +249,13 @@ impl Manner {
                 let way = toward(at) - shoulder;
                 let way = Vec3::new(way.x, 0.0, way.z).normalize_or(Vec3::NEG_Z);
                 (shoulder + way * 0.46 - Vec3::Y * 0.22, 0.0)
+            }
+            Act::Clap => {
+                // Nobody claps quite in time.
+                let beat = 3.4 + 0.9 * (self.feet.x * 5.1 + self.feet.z * 2.3).sin();
+                let apart = (self.time * beat * std::f32::consts::PI).sin().abs();
+                let left = self.rest() * Vec3::new(-1.0, 1.0, 1.0);
+                (left + Vec3::new(0.022 + 0.165 * apart, 0.05, 0.0), 0.0)
             }
         };
         if let Act::Tip(t) = &mut self.act {
@@ -221,19 +268,28 @@ impl Manner {
             }
         } else {
             self.lift = after(self.lift, 0.0, REACH, dt);
-            let k = 1.0 - (-REACH * dt).exp();
+            let rate = if self.act == Act::Clap { 26.0 } else { REACH };
+            let k = 1.0 - (-rate * dt).exp();
             self.hand = self.hand.lerp(hand, k);
         }
     }
 
     fn shoulder(&self) -> Vec3 {
-        Vec3::new(0.185, 1.375 - self.bearing.drop(), 0.0)
+        Vec3::new(0.185, 1.375 - self.drop(), 0.0)
     }
 
     /// Where everything is now.
     pub fn posture(&self) -> Posture {
         let turned = Quat::from_rotation_y(self.yaw + self.shoulders);
+        // A coat with nobody in it bows from the floor up.
+        let turned = turned * Quat::from_rotation_x(-self.bow);
         let place = |own: Vec3| self.feet + turned * own;
+        // Whoever gets up is lifted out of the one body, and has grown into the other.
+        let (bearing, sunk) = match self.bearing {
+            Bearing::Seated if self.risen > 0.5 => (Bearing::Standing, -self.drop()),
+            Bearing::Seated => (Bearing::Seated, Bearing::Seated.drop() - self.drop()),
+            Bearing::Standing => (Bearing::Standing, 0.0),
+        };
         // Somebody breathes in there, if only just.
         let breath = (self.time * 1.5).sin() * 0.004;
         let nod = Quat::from_rotation_y(self.look.x) * Quat::from_rotation_x(self.look.y);
@@ -250,7 +306,8 @@ impl Manner {
             turned * Quat::from_mat3(&axes)
         };
         Posture {
-            body: (self.feet, turned),
+            bearing,
+            body: (place(Vec3::Y * sunk), turned),
             hat: (place(hat), turned * nod * doff),
             upper: (place(shoulder), limb(shoulder, elbow)),
             fore: (place(elbow), limb(elbow, palm)),
@@ -320,6 +377,38 @@ mod tests {
         wait(&mut guest, TIP);
         assert_eq!(guest.doing(), Act::Rest);
         assert!((guest.posture().hat.0.y - on).abs() < 0.02);
+    }
+
+    #[test]
+    fn whoever_gets_up_is_as_tall_as_anybody_and_nothing_jumps_on_the_way() {
+        let mut guest = Manner::new(Vec3::ZERO, 0.0, Bearing::Seated);
+        wait(&mut guest, 1.0);
+        guest.rise(true);
+        let mut last = guest.posture();
+        for _ in 0..90 {
+            guest.step(DT);
+            let now = guest.posture();
+            assert!(now.hat.0.distance(last.hat.0) < 0.03);
+            assert!(now.palm.distance(last.palm) < 0.06);
+            last = now;
+        }
+        assert_eq!(last.bearing, Bearing::Standing);
+        assert!(last.body.0.length() < 1e-4, "their shoes are on the floor");
+        assert!((guest.head().y - 1.66).abs() < 1e-4);
+    }
+
+    #[test]
+    fn gloves_that_clap_meet() {
+        let mut guest = Manner::new(Vec3::ZERO, 0.0, Bearing::Standing);
+        guest.act(Act::Clap);
+        wait(&mut guest, 1.0);
+        let left = guest.rest() * Vec3::new(-1.0, 1.0, 1.0);
+        let apart = (0..120).map(|_| {
+            guest.step(DT);
+            (guest.posture().palm - left).x
+        });
+        let (low, high) = apart.fold((f32::MAX, 0.0_f32), |(l, h), x| (l.min(x), h.max(x)));
+        assert!(low < 0.07 && high > 0.12, "{low}..{high}");
     }
 
     #[test]

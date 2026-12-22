@@ -7,6 +7,7 @@ use relic::prelude::*;
 
 use super::cast::{self, GUESTS, NEAREST, READER};
 use super::corn::{self, Corn};
+use super::premiere::{self, Gala, Night};
 use super::props::HOOK;
 use super::rig::{BAGS, DOOR};
 use super::visits::{Feed, Hang, Leaflet, Pass, TRAY};
@@ -26,6 +27,7 @@ pub const STEP_DOOR: usize = 1;
 /// The steps of the later visits. The reel of visit `n` is step `2 * n`.
 pub const STEP_HANG: usize = 3;
 pub const STEP_CROWD: usize = 5;
+pub const STEP_LAST: usize = 6;
 /// The dish, the tray of the hoist, and the bare wall.
 pub const CRADLE_HOIST: usize = 1;
 pub const CRADLE_WALL: usize = 2;
@@ -79,6 +81,8 @@ pub struct House {
     pub leaflet: Leaflet,
     /// The audience in front of the door.
     pub pass: Pass,
+    /// Opening night.
+    pub gala: Gala,
     /// Reels that are up in the booth, and whether the door is gone from the screen.
     pub loaded: u8,
     swapped: bool,
@@ -112,6 +116,7 @@ impl Default for House {
             hang: Hang::Bare,
             leaflet: Leaflet::None,
             pass: Pass::Nobody,
+            gala: Gala::default(),
             loaded: 0,
             swapped: false,
             found: false,
@@ -129,7 +134,8 @@ impl House {
     /// How much a flower at `at` has opened, `0.0..=1.0`.
     pub fn bloom(&self, at: Vec3) -> f32 {
         let (ball, shine) = self.shine;
-        shine * (1.6 - at.distance(ball) / 1.6).clamp(0.0, 1.0)
+        let near = shine * (1.6 - at.distance(ball) / 1.6).clamp(0.0, 1.0);
+        near.max(self.gala.night.bloom(at))
     }
 
     /// How far the handle of the door has shaken to one side, `-1.0..=1.0`.
@@ -161,13 +167,16 @@ impl House {
 
     /// The scene that stays on the screen, if one does.
     pub fn still(&self) -> Option<u8> {
+        if self.gala.night.runs() {
+            return Some(premiere::LAST_SCENE);
+        }
         let waits = self.reels == 1 && self.loaded == 1 && self.hang == Hang::Bare;
         waits.then_some(if self.swapped { SCENE_GONE } else { SCENE_DOOR })
     }
 
     /// Whether guest `index` has come by now.
     pub fn is_here(&self, index: usize) -> bool {
-        cast::since(index) <= self.reels
+        self.year == Year::Film && cast::since(index) <= self.reels
     }
 
     /// The step that puts the reel of this visit up in the booth.
@@ -197,6 +206,7 @@ impl House {
             2 => Pass::Waiting,
             _ => Pass::Nobody,
         };
+        self.gala.arrive(reels > 2, is_done(STEP_LAST));
         self.found = self.is_found(done);
         self.door = f32::from(u8::from(self.found));
         self.rattle = 0.0;
@@ -279,6 +289,11 @@ impl House {
                 let (at, yaw) = cast::stands(index, reels, pass.parted());
                 guest.stand_at(at, yaw);
             }
+            if reels > 2 && self.gala.night.runs() {
+                premiere::attend(guest, self.gala.night, matter, facts.eye);
+                guest.step(dt);
+                continue;
+            }
             guest.watch(Some(matter));
             // Whoever is under it has a hand up.
             let reached = over.filter(|over| {
@@ -300,7 +315,7 @@ impl House {
                 guest.act(Act::Offer(facts.feet.unwrap_or(BAGS)));
             } else if let Some(over) = reached {
                 guest.act(Act::Point(over));
-            } else if facts.stuck > PATIENCE && index == 0 && reels < 2 {
+            } else if facts.stuck > PATIENCE && index == 0 && reels != 2 {
                 guest.act(Act::Point(matter));
             } else {
                 guest.act(Act::Rest);
@@ -320,6 +335,7 @@ impl House {
     fn visit(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         if self.feed.step(dt, facts, acts) {
             self.loaded = self.reels;
+            self.gala.start();
             acts.step(self.reel_step());
         }
         self.swapped = facts.swapped.get(SWAP_DOOR) == Some(&true);
@@ -419,6 +435,10 @@ impl Machine for House {
             self.receive(dt, facts);
         }
         self.visit(dt, facts, acts);
+        if facts.year == Year::Film && self.gala.night != Night::Ahead {
+            let matter = self.matter(facts);
+            self.gala.step(dt, facts, acts, matter);
+        }
         self.found = self.is_found(facts.done | acts.steps);
         let open = self.found && self.shutter > 0.9 && self.hang.size() >= 1.0 - self.first();
         let was = self.door;

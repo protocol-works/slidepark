@@ -504,6 +504,47 @@ pub fn place(row: u32, side: f32, index: u32) -> Vec3 {
     Vec3::new(x, floor_y(z), z - 0.1)
 }
 
+/// Every seat of the stalls that still has its place, as `(row, side, index)`.
+pub fn all() -> impl Iterator<Item = (u32, f32, u32)> {
+    (0..13).flat_map(|row| {
+        [-1.0_f32, 1.0]
+            .into_iter()
+            .filter(move |side| !CLEARED.contains(&(row, *side)))
+            .flat_map(move |side| (0..PER_BLOCK).map(move |index| (row, side, index)))
+    })
+}
+
+/// Folds the cushions of [`whole`] down as far as `down` says for each seat, `0.0..=1.0`. The
+/// balcony keeps its own up.
+pub fn sit(scene: &mut Scene, cushions: NodeId, down: impl Fn((u32, f32, u32)) -> f32) {
+    let mut seats = rows()
+        .into_iter()
+        .enumerate()
+        .flat_map(|(r, (z, y, upstairs))| {
+            let r = r as u32;
+            [-1.0_f32, 1.0]
+                .into_iter()
+                .filter(move |side| upstairs || !CLEARED.contains(&(r, *side)))
+                .flat_map(move |side| (0..PER_BLOCK).map(move |i| (r, side, i, z, y, upstairs)))
+        });
+    let Some(mesh) = scene.instanced_mesh_mut(cushions) else {
+        return;
+    };
+    mesh.refit_matrices(|_, matrix| {
+        let Some((r, side, i, z, y, upstairs)) = seats.next() else {
+            return;
+        };
+        let id = r * 64 + i + if side > 0.0 { 32 } else { 0 };
+        let down = if upstairs { 0.0 } else { down((r, side, i)) };
+        let up = TIPPED + shash(id, 81) * 0.02;
+        let base = Vec3::new(side * (BLOCK_X + PITCH * (i as f32 + 0.5)), y, z);
+        *matrix = Mat4::from_rotation_translation(
+            Quat::from_rotation_x(up + (0.04 - up) * down),
+            base + SEAT_PIVOT,
+        );
+    });
+}
+
 /// The house on its first night: every row that still has its place, whole, with the cushions up but
 /// for those in `taken`, as `(row, side, index)`. Returns the nodes.
 pub fn whole(scene: &mut Scene, taken: &[(u32, f32, u32)]) -> Vec<NodeId> {
@@ -548,7 +589,9 @@ pub fn whole(scene: &mut Scene, taken: &[(u32, f32, u32)]) -> Vec<NodeId> {
     let mut add = |mesh: MeshData, look: StandardMaterial, at: &[Mat4], name: &str| {
         scene.add_instanced_mesh(
             InstancedMesh::from_matrices(Geometry::custom(mesh), look, at.iter().copied())
-                .with_name(name),
+                .with_name(name)
+                // Dark seats on a dark floor, and nearly always somebody in them.
+                .with_cast_shadow(false),
         )
     };
     vec![

@@ -359,6 +359,9 @@ pub struct Acts {
     pub drives: Vec<(usize, Drive)>,
     /// What there is to hear.
     pub cues: Vec<Cue>,
+    /// How far the lights have gone down on the whole game, `0.0..=1.0`. When they are out, it is
+    /// over.
+    pub curtain: f32,
     /// Something to say.
     pub toast: Option<&'static str>,
 }

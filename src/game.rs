@@ -39,10 +39,12 @@ use crate::route::{Later, Route};
 use crate::title::{Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
-use crate::zones::{GREENHOUSE, HOUSE};
+use crate::zones::{GREENHOUSE, HOUSE, OBSERVATORY, SKY_BALL};
 
 /// Seconds a fade from black takes when the game starts.
 const FADE_IN_SECONDS: f32 = 0.7;
+/// And when it starts over after the last picture.
+const ENCORE_SECONDS: f32 = 3.2;
 /// Seconds a passenger takes from the tram's door to the seat, or back.
 const AISLE_SECONDS: f32 = 3.4;
 /// Seconds a passenger takes from the tram's door into the room.
@@ -133,6 +135,8 @@ pub enum Event {
     /// The player entered the slide mouth but the link is not loaded (`--zone`): the walk
     /// through the zone is complete.
     ZoneCompleted(usize),
+    /// The last picture has closed, and the title is up again.
+    Ended,
 }
 
 /// Which scene is on screen.
@@ -186,6 +190,8 @@ pub struct Game {
     hiding: Vec<(Stage, NodeId)>,
     /// Scratch for `dress`: the water in each zone's hidden bends, and whether to show it.
     pools: Vec<(usize, NodeId, bool)>,
+    /// Whether the last reel has been shown: the ball is in the sky from then on.
+    encore: bool,
     /// By zone, the ride that last arrived there.
     came_by: Vec<Option<usize>>,
     /// Times the point of view has jumped ([`Self::cuts`]).
@@ -222,6 +228,7 @@ impl Game {
             player: Player::at(spawn),
             time: 0.0,
             fade: 0.0,
+            encore: false,
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
@@ -286,6 +293,7 @@ impl Game {
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
             fade: 0.0,
+            encore: false,
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
@@ -471,6 +479,31 @@ impl Game {
             }
         }
         self.settle();
+    }
+
+    /// The film is over, and the game is back where it began, but for the ball in the sky.
+    pub(super) fn encore(&mut self) {
+        self.encore = true;
+        self.restart();
+        // The picture opens again out of the dark it closed to.
+        self.fade = 0.0;
+        if let Some(scene) = (self.world.zones.get_mut(OBSERVATORY))
+            .and_then(Option::as_mut)
+            .map(|loaded| &mut loaded.zone.scene)
+        {
+            let ball: Vec<NodeId> = (scene.graph().iter())
+                .filter(|(_, node)| node.name == SKY_BALL)
+                .map(|(id, _)| id)
+                .collect();
+            for node in ball {
+                scene.set_visible(node, true);
+            }
+        }
+    }
+
+    /// Whether the last reel has been shown.
+    pub fn seen_it_all(&self) -> bool {
+        self.encore
     }
 
     /// The world it is played in.

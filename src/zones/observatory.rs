@@ -15,6 +15,7 @@ mod props;
 mod puzzle;
 mod shell;
 mod sky;
+
 mod slide;
 mod telescope;
 
@@ -30,6 +31,8 @@ use crate::script::Step;
 use crate::zone::{
     Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Collider, Pose, Shot, Zone, blank_scene,
 };
+
+pub use puzzle::SKY_BALL;
 
 use kit::Batch;
 

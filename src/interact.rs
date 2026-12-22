@@ -66,7 +66,7 @@ pub fn install(zone: &mut Zone) {
     zone.colliders.extend(gameplay.colliders.iter().cloned());
     for effect in &gameplay.effects {
         // As the player first finds it, without the goggles.
-        let now = matches!(effect.trigger, Trigger::Now | Trigger::Park) && effect.also.is_none();
+        let now = effect.trigger.is_today() && effect.also.is_none();
         effects::apply(&mut zone.scene, &effect.kind, f32::from(u8::from(now)), 0.0);
     }
     for part in gameplay.goggles.iter().flat_map(|found| &found.parts) {

@@ -47,6 +47,28 @@ impl Looks {
     }
 }
 
+impl Looks {
+    /// So many flowers of `kind`, one of the four in the picture, a metre high on their feet.
+    pub fn flowers(&self, scene: &mut Scene, kind: usize, count: usize) -> NodeId {
+        let mut flower = Parts::new();
+        let part = kind as f32 * 0.25;
+        for turn in [0.0, FRAC_PI_2] {
+            flower.card(
+                Vec3::Y * 0.5,
+                Quat::from_rotation_y(turn) * Vec3::X * 0.5,
+                Vec3::Y,
+                [part, 0.0, part + 0.25, 1.0],
+            );
+        }
+        scene.add_instanced_mesh(
+            InstancedMesh::new(Geometry::custom(flower.mesh()), self.poppies, count)
+                .with_name("poppies")
+                .with_cast_shadow(false)
+                .with_frustum_culled(false),
+        )
+    }
+}
+
 /// Bark that has only started to grow: flakes of it, the thinner the further down.
 fn bark_flakes(map: TextureId) -> StandardMaterial {
     StandardMaterial::from_hex(0xffffff)
@@ -234,29 +256,7 @@ impl Meadow {
             }
         }
         let nodes = (stalks.iter().enumerate())
-            .map(|(kind, stalks)| {
-                let mut flower = Parts::new();
-                let part = kind as f32 * 0.25;
-                for turn in [0.0, FRAC_PI_2] {
-                    flower.card(
-                        Vec3::Y * 0.5,
-                        Quat::from_rotation_y(turn) * Vec3::X * 0.5,
-                        Vec3::Y,
-                        [part, 0.0, part + 0.25, 1.0],
-                    );
-                }
-                let at = vec![Mat4::IDENTITY; stalks.len()];
-                scene.add_instanced_mesh(
-                    InstancedMesh::from_matrices(
-                        Geometry::custom(flower.mesh()),
-                        looks.poppies,
-                        at,
-                    )
-                    .with_name("poppies")
-                    .with_cast_shadow(false)
-                    .with_frustum_culled(false),
-                )
-            })
+            .map(|(kind, stalks)| looks.flowers(scene, kind, stalks.len()))
             .collect();
         let meadow = Self { nodes, stalks };
         meadow.draw(scene, 0.0, |_| 0.0);
