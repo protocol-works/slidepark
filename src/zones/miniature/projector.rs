@@ -138,6 +138,18 @@ fn beam() -> MeshData {
     light.mesh()
 }
 
+/// How much of the beam somebody with their feet at `feet` sees: none from within, where its sheets
+/// would lie across the whole room.
+fn beside(feet: Vec3) -> f32 {
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let (from, to) = (flat(stood(LENS)), flat(MOUTH));
+    let way = to - from;
+    let along = ((flat(feet) - from).dot(way) / way.length_squared()).clamp(0.0, 1.0);
+    let away = flat(feet).distance(from + way * along) - WIDE * along;
+    let k = ((away - 0.10) / 0.35).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
 /// The machine: a pillar, the head with its gate and lens, the lamp house with its chimney, and the
 /// arm with the empty peg. Painted parts, and bright ones.
 fn machine() -> [Small; 2] {
@@ -345,7 +357,8 @@ impl Picture {
                 0.0
             };
         if let Some(paint) = scene.material_mut(self.beam) {
-            paint.opacity = BEAM * flicker * (1.0 - stage.mouth);
+            let clear = stage.player.map_or(1.0, |(feet, _)| beside(feet));
+            paint.opacity = BEAM * flicker * (1.0 - stage.mouth) * clear;
             // The dust in it drifts round.
             paint.uv_offset = [stage.time * 0.013, 0.0];
         }
@@ -370,6 +383,18 @@ impl Picture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LIP_SIDE: Vec3 = Vec3::new(-1.5, 0.0, 2.6);
+
+    #[test]
+    fn from_within_the_beam_one_does_not_see_it() {
+        let middle = stood(LENS).lerp(MOUTH, 0.5).with_y(0.0);
+        assert_eq!(beside(middle), 0.0);
+        // Where the script stands to look at it, and where one arrives.
+        for feet in [Vec3::new(-0.6, 0.0, 2.3), LIP_SIDE] {
+            assert_eq!(beside(feet), 1.0, "from {feet}");
+        }
+    }
 
     #[test]
     fn the_peg_is_where_the_reel_goes() {

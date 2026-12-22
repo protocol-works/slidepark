@@ -99,6 +99,10 @@ pub fn solve() -> Vec<Step> {
         // right, and the one turns with the other.
         Step::WalkTo(Vec3::new(2.45, 0.0, -1.7)),
         Step::WalkTo(Vec3::new(2.45, 0.0, 1.5)),
+        // Within the light of the projector, which does not lie across what one sees.
+        Step::LookAt(Vec3::new(1.85, 0.45, -0.7)),
+        Step::Wait(0.5),
+        Step::Shot("in-the-light"),
         Step::WalkTo(FRONT + Vec3::new(-0.05, 0.0, 0.12)),
         Step::LookAt(reel_at() + Vec3::new(0.16, -0.04, 0.0)),
         Step::Wait(1.6),
@@ -311,8 +315,8 @@ pub fn shots() -> Vec<Shot> {
         .with_fov(70.0),
         Shot::new(
             "skies",
-            Vec3::new(3.0, 1.65, 1.5),
-            Vec3::new(1.85, 0.45, -0.7),
+            Vec3::new(2.95, 1.65, -1.9),
+            Vec3::new(1.75, 0.45, -0.1),
         )
         .with_fov(64.0),
         Shot::new(
