@@ -1,5 +1,6 @@
 //! The model maker, in 1936: a pair of white gloves as large as houses comes down ahead, sets a tree
 //! on the hill, and is drawn up again. They are cut-out pictures, like a good deal of any film.
+//! Today the tree comes down out of the sky all the same, with nobody holding it.
 
 use relic::prelude::*;
 
@@ -95,10 +96,10 @@ impl Hands {
 
     /// With the rider at `x` metres along the open part.
     pub(super) fn step(&self, scene: &mut Scene, x: f32) {
-        let on = scene.film.is_some() && x > DOWN.0;
+        let (film, on) = (scene.film.is_some(), x > DOWN.0);
         let (gloves, tree) = heights(x);
         for (node, up, on) in [
-            (self.gloves, gloves, on && x < GONE.1),
+            (self.gloves, gloves, film && on && x < GONE.1),
             (self.tree, tree, on),
         ] {
             scene.set_visible(node, on);

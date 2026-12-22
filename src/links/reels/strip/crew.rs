@@ -1,5 +1,6 @@
-//! Who makes the wave, which only 1936 has: two stagehands on a deck beside it, in bowlers and
-//! waistcoats' worth of nobody, at the cranks of a wooden roller that the silk is roped to.
+//! Who makes the wave: two stagehands on a deck beside it, in bowlers and waistcoats' worth of
+//! nobody, at the cranks of a wooden roller that the silk is roped to. Today they are gone, and it
+//! has not noticed: the cranks go round by themselves.
 
 use std::f32::consts::TAU;
 
@@ -30,7 +31,7 @@ struct Hand {
 /// The two of them and their machine.
 pub(super) struct Crew {
     hands: Vec<Hand>,
-    /// What turns, and everything that is there in 1936 only.
+    /// What turns, and those who turn it.
     roller: NodeId,
     nodes: Vec<NodeId>,
     lamp: usize,
@@ -43,13 +44,12 @@ impl Crew {
         let stuff = Stuff::new(ctx, scene);
         let place = line.place();
         let (deck, iron, roller, rope) = machine();
-        let mut nodes = Vec::new();
         for (parts, look, name) in [
             (deck, stuff.timber(0x8d6c48), "outside-deck"),
             (iron, stuff.metal(0x57524b, 0.45), "outside-winch"),
             (rope, stuff.matt(0xb39d74), "outside-ropes"),
         ] {
-            nodes.push(line.stand(scene, parts.mesh(), look, name));
+            line.stand(scene, parts.mesh(), look, name);
         }
         let roller = line.stand(
             scene,
@@ -57,8 +57,7 @@ impl Crew {
             stuff.timber(0xa58256),
             "outside-roller",
         );
-        nodes.push(roller);
-        let mut hands = Vec::new();
+        let (mut hands, mut nodes) = (Vec::new(), Vec::new());
         for (i, x) in PLACES.into_iter().enumerate() {
             let feet = place.transform_point3(Vec3::new(x, DECK, LEFT));
             let yaw = yaw_towards(feet, feet + line.right.with_y(0.0));
@@ -85,7 +84,7 @@ impl Crew {
         }
     }
 
-    /// They are there while the film is grey, and crank.
+    /// They are there while the film is grey, and crank; what they crank goes on without them.
     pub(super) fn step(&mut self, scene: &mut Scene, time: f32) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
@@ -94,16 +93,16 @@ impl Crew {
             scene.set_visible(*node, on);
         }
         if let Some(lamp) = scene.point_lights_mut().get_mut(self.lamp) {
-            lamp.intensity = if on { 10.0 } else { 0.0 };
-        }
-        if !on {
-            return;
+            lamp.intensity = if on { 10.0 } else { 6.0 };
         }
         let turn = time / TURN * TAU;
         let place = self.line.transform(shaft(0.0));
         if let Some(transform) = scene.transform_mut(self.roller) {
             transform.position = place.position;
             transform.rotation = place.rotation * Quat::from_rotation_x(turn);
+        }
+        if !on {
+            return;
         }
         for (i, hand) in self.hands.iter_mut().enumerate() {
             let handle = shaft(hand.x - 0.185) + crank(turn, i);

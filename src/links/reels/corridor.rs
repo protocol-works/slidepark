@@ -25,6 +25,7 @@ use crate::zone::{Animator, BuildCtx, BuildResult};
 
 mod fittings;
 mod guest;
+mod keys;
 mod waiter;
 
 use waiter::Waiter;
@@ -198,7 +199,8 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
         .zip([waiter::Task::Lifts, waiter::Task::Pours])
         .map(|((x, side), task)| Waiter::new(scene, &stuff, line, (x, side), task))
         .collect::<Vec<_>>();
-    let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5)).lit(scene, 0xffdcae, 1.5);
+    let keys = keys::Keys::new(scene, &stuff, line);
+    let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5))?.lit(scene, 0xffdcae, 1.5);
     let (line, mut follow) = (line.clone(), Follow::default());
     Ok(Box::new(move |scene: &mut Scene, time| {
         follow.step(scene, &line, time);
@@ -207,6 +209,7 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
         for waiter in &waiters {
             waiter.step(scene, &line, follow.x);
         }
+        keys.step(scene, &line, follow.x);
         scene.set_visible(shoes, scene.film.is_some());
         guest.step(scene, &line, follow.x, time);
         look::tell(scene, &nodes, [follow.x, 0.0, follow.pace, time]);

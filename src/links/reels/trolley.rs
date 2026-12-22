@@ -5,24 +5,25 @@
 use relic::prelude::*;
 
 use super::line::{Follow, GROUND, Line};
+use super::luggage;
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::interact::things::Stuff;
 use crate::links::meshkit::hash1;
-use crate::zone::BuildCtx;
+use crate::zone::{BuildCtx, BuildResult};
 
 /// The top of its boards, from the middle of the tube.
 pub(super) const DECK: f32 = -0.56;
 /// How far it reaches behind and in front of the rider, and half its width.
 const BACK: f32 = 0.75;
-const FRONT: f32 = 2.02;
+pub(super) const FRONT: f32 = 2.02;
 const HALF: f32 = 0.47;
 /// Over how many metres it takes up the rider's pace, and loses it again.
 const HITCH: f32 = 0.9;
 
 /// The trolley, and where along the straight it waits and where it stays behind.
 pub(super) struct Trolley {
-    node: NodeId,
+    node: Group,
     /// The one lamp that lights it, which goes along.
     lamp: usize,
     waits: f32,
@@ -46,7 +47,7 @@ impl Trolley {
         scene: &mut Scene,
         ctx: &mut BuildCtx<'_>,
         (waits, stays): (f32, f32),
-    ) -> Self {
+    ) -> BuildResult<Self> {
         let stuff = Stuff::new(ctx, scene);
         let node = scene.add_group("trolley", Transform::from_translation(Vec3::ZERO));
         let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
@@ -65,13 +66,14 @@ impl Trolley {
                     .with_cast_shadow(false),
             );
         }
+        luggage::load(scene, ctx, &stuff, node)?;
         let lamp = scene.add_point_light(PointLight::new(Vec3::ZERO, 0xfff0d8, 1.3, 3.2));
-        Self {
+        Ok(Self {
             node,
             lamp,
             waits,
             stays,
-        }
+        })
     }
 
     /// Lights it with a lamp of another colour and strength.

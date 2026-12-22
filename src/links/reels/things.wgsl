@@ -1,5 +1,6 @@
 // The small things in the tubes. What a face is made of is how often two goes into its second
-// texture coordinate: 0 a blade of grass, 1 sponge, 2 silver, 3 steel, 4 a shaving.
+// texture coordinate: 0 a blade of grass, 1 sponge, 2 silver, 3 steel, 4 a shaving or
+// straw, 5 felt, 6 ribbon or film.
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let kind = floor(in.uv.y * 0.5 + 0.001);
@@ -23,5 +24,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c = select(c, silver, kind == 2.0);
     c = select(c, steel, kind == 3.0);
     c = select(c, curl * light, kind == 4.0);
+    let nap = 0.8 + 0.35 * noise2(p.xz * 220.0 + p.y * 90.0);
+    let edge = pow(1.0 - max(dot(n, away), 0.0), 3.0);
+    c = select(c, vec3<f32>(0.115, 0.095, 0.082) * nap * light * 1.6 + vec3<f32>(0.20, 0.17, 0.13) * edge, kind == 5.0);
+    c = select(c, vec3<f32>(0.030, 0.022, 0.018) + vec3<f32>(0.30, 0.25, 0.18) * sky * (0.10 + 0.9 * edge), kind == 6.0);
     return vec4<f32>(c, 1.0);
 }

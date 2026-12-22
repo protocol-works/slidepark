@@ -7,10 +7,12 @@
 //! Miniature's draw apart like flats. The lens is a disc of light that grows from the start; behind
 //! it a brass barrel narrows to the teal slide of the house.
 //!
-//! The third time the film jams. The ride slows to a crawl before a frame as large as the house, the
-//! picture jumps and stands, blisters, and burns open, and the ride goes through the hole.
+//! The third time the film jams. The picture, a frame as large as the house, jumps and stands, and the
+//! ride comes to rest before it, as gently as it can. It blisters and burns open, and through the
+//! hole one sees those behind it, on their feet, hats raised, and the ride goes on between them.
 //!
-//! - `hall.rs`: the house as one sheet with the tubes, the lens, the audience.
+//! - `hall.rs`: the house as one sheet with the tubes, and the lens.
+//! - `audience.rs`: who came, or their hats.
 //! - `cuts.rs`: the pieces of scenery and how they move.
 //! - `jam.rs`: the frame that sticks, and what is left of it.
 
@@ -24,6 +26,7 @@ use super::{LAPPED, Reel, TEAL, TUBE, YELLOW, build, look};
 use crate::assets::TexKind;
 use crate::zone::{Animator, BuildCtx, BuildResult};
 
+mod audience;
 mod cuts;
 mod dust;
 mod hall;
@@ -57,23 +60,26 @@ pub(in crate::links) fn miniature_to_house(ctx: &mut BuildCtx<'_>) -> BuildResul
         ctx,
         &Reel {
             straight: &[(57.0, 3.0)],
-            // To a crawl before the frame, and on through the hole.
+            // To a rest of a breath or two before the frame, and on through the hole.
             pace: &[
                 (0.0, TUBE),
                 (9.0, 5.8),
-                (15.0, 5.4),
-                (23.5, 1.7),
-                (28.5, 1.35),
-                (30.5, 2.0),
-                (35.0, 5.2),
+                (15.0, 5.6),
+                (23.6, 2.3),
+                (25.5, 0.22),
+                (25.6, 0.22),
+                (26.4, 1.7),
+                (30.5, 3.7),
+                (35.0, 5.4),
                 (50.0, TUBE),
             ],
             marks: &[
                 (6.0, "screen"),
                 (14.0, "plays"),
                 (22.0, "jumps"),
-                (26.0, "blisters"),
-                (28.6, "hole"),
+                (25.0, "blisters"),
+                (25.6, "hole"),
+                (28.6, "through"),
                 (36.0, "scraps"),
                 (44.0, "lens"),
             ],
@@ -163,13 +169,14 @@ fn dress(
     let mut nodes = Vec::new();
     hall::build(scene, line, show, &shared, &mut nodes);
     let cuts = cuts::build(scene, line, show, &shared, (art, mask), &mut nodes);
-    if let Some(at) = show.jam() {
-        jam::build(scene, line, at, &shared, &mut nodes);
-    }
+    let jammed = show
+        .jam()
+        .map(|at| jam::build(scene, line, at, &shared, &mut nodes));
     nodes.push(dust::add(scene, line, &shared(""), show.glass()));
-    let mut house = hall::Audience::new(scene, ctx, line, show, &cuts);
-    let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5)).lit(scene, 0xfff0d6, 1.6);
+    let mut house = audience::Audience::new(scene, ctx, line, show, &cuts);
+    let trolley = Trolley::new(scene, ctx, (1.5, long - 1.5))?.lit(scene, 0xfff0d6, 1.6);
     let (line, mut follow) = (line.clone(), Follow::default());
+    let mut heat = jam::Heat::default();
     Ok(Box::new(move |scene: &mut Scene, time| {
         follow.step(scene, &line, time);
         trolley.step(scene, &line, &follow);
@@ -186,5 +193,13 @@ fn dress(
             &nodes,
             [follow.x, clock, line.height(follow.x), time],
         );
+        if let (Some(frame), Some(at)) = (jammed, show.jam()) {
+            let off = heat.step(at - follow.x, time);
+            look::tell(
+                scene,
+                &[frame],
+                [follow.x, off, line.height(follow.x), time],
+            );
+        }
     }))
 }

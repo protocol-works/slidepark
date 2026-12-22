@@ -13,8 +13,8 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// Radius of the paper sun.
 pub(super) const SUN_SIZE: f32 = 1.15;
-/// How high the table is.
-const TABLE: f32 = 1.55;
+/// How high the table is: the way out never comes down to the floor.
+const TABLE: f32 = 1.90;
 /// Radius of the painted sky.
 const SKY: f32 = 82.0;
 
@@ -126,27 +126,22 @@ pub(super) fn build(
     Ok(())
 }
 
-/// The floor of the loft, but for what lies behind the flat that hides the way out: the ride goes on
-/// down through it there.
+/// The floor of the loft. The way out goes on over it behind the flat.
 fn boards_of(middle: Vec3, (over, side): (Vec3, Vec3), beyond: &[Vec3]) -> MeshData {
     const TILE: f32 = 2.0;
+    // The boards run the way the ride does.
+    let ahead = (beyond[1] - beyond[0]).with_y(0.0).normalize_or(over);
+    let right = ahead.cross(Vec3::Y);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    let end = beyond.len() - 1;
-    let (flat, ahead) = (beyond[end], beyond[end] - beyond[end - 1]);
-    let ahead = ahead.with_y(0.0).normalize_or(over);
     for k in 0..60 * 30_u32 {
         let (i, j) = ((k % 60) as f32 - 30.0, (k / 60) as f32 - 3.0);
         let at = |di: f32, dj: f32| middle + side * (i + di) * TILE + over * (j + dj) * TILE;
-        let off = (at(0.5, 0.5) - flat).with_y(0.0);
-        let (behind, across) = (off.dot(ahead), off.dot(ahead.cross(Vec3::Y)).abs());
-        if behind > 0.0 && across < 8.0 + behind * 0.6 {
-            continue;
-        }
         let base = mesh.vertices.len() as u16;
         for (di, dj) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
-            let uv = [(i + di) * TILE, (j + dj) * TILE];
+            let p = at(di, dj);
+            let uv = [(p - middle).dot(ahead), (p - middle).dot(right)];
             mesh.vertices
-                .push(Vertex::new(at(di, dj).to_array(), [0.0, 1.0, 0.0], uv));
+                .push(Vertex::new(p.to_array(), [0.0, 1.0, 0.0], uv));
         }
         mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|n| base + n));
     }
@@ -497,13 +492,42 @@ const LOFT_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let p = in.world_pos;
-    let t = mix(vec3<f32>(0.12, 0.085, 0.055), textureSample(tex0, tex_sampler, in.uv / 2.9).rgb, 0.65);
-    let d = p.xz - model.custom[5].xz;
-    let pool = 0.9 / (1.0 + dot(d, d) * 0.05);
+    let q = in.uv;
+    // Boards a hand's breadth and a half wide and four metres long, their ends staggered, each with
+    // a grain and a colour of its own, and a dark gap round it.
+    let wide = 0.21;
+    let long = 5.4;
+    let board = floor(q.y / wide);
+    let on = q.x / long + fract(sin(board * 127.1) * 437.6);
+    let piece = floor(on);
+    let own = fract(sin(board * 12.99 + piece * 78.23) * 437.58);
+    let part = vec2<f32>(fract(on) * long, fract(q.y / wide) * wide);
+    let pix = vec2<f32>(fwidth(q.x), fwidth(q.y));
+    // The picture has a dozen boards side by side: a strip out of the middle of one is all grain.
+    let grain = textureSampleGrad(tex0, tex_sampler, vec2<f32>(q.x / 2.6 + own * 7.0, 0.043 + 0.026 * part.y / wide + floor(own * 11.0) / 11.0), vec2<f32>(pix.x / 2.6, 0.0), vec2<f32>(0.0, pix.y * 0.16)).rgb;
+    let worn = noise2(q * 0.45) * 0.6 + noise2(q * 1.7 + 5.0) * 0.4;
+    var t = mix(vec3<f32>(0.185, 0.130, 0.080), grain * vec3<f32>(0.78, 0.68, 0.54), 0.40) * (0.84 + 0.32 * own);
+    t *= 0.80 + 0.35 * worn;
+    let gap = min(min(part.y, wide - part.y) / max(pix.y, 0.003), min(part.x, long - part.x) / max(pix.x, 0.003));
+    let seen = smoothstep(wide * 0.75, wide * 0.2, pix.y);
+    t *= 1.0 - 0.72 * (1.0 - smoothstep(0.4, 1.3, gap)) * seen;
+    // Two nails at every end.
+    let nail = length(vec2<f32>(min(part.x, long - part.x) - 0.05, abs(part.y - wide * 0.5) - wide * 0.27));
+    t *= 1.0 - 0.6 * smoothstep(0.009, 0.005, nail) * smoothstep(0.012, 0.004, pix.y);
+    // Drops of the green and the ochre somebody painted the hill with.
+    let drop = noise2(q * 5.3 + 31.0) * 0.7 + noise2(q * 17.0) * 0.3;
+    t = mix(t, select(vec3<f32>(0.12, 0.15, 0.05), vec3<f32>(0.40, 0.26, 0.07), noise2(q * 0.9) > 0.5), smoothstep(0.80, 0.83, drop) * 0.8);
+    // The lamp stands on it, and it is waxed: a long gleam comes from there.
+    let to = model.custom[5].xyz - p;
+    let d2 = dot(to.xz, to.xz);
+    let pool = 0.9 / (1.0 + d2 * 0.05);
     let v = normalize(scene.camera_pos.xyz - p);
+    let wave = (own - 0.5) * 0.05;
+    let r = reflect(-v, normalize(vec3<f32>(wave * 0.4, 1.0, wave)));
+    let gleam = pow(max(dot(normalize(r * vec3<f32>(1.0, 0.45, 1.0)), normalize(to * vec3<f32>(1.0, 0.45, 1.0))), 0.0), 26.0);
     let glance = pow(1.0 - max(v.y, 0.0), 4.0);
-    var c = t * (vec3<f32>(0.19, 0.145, 0.105) + vec3<f32>(1.0, 0.68, 0.36) * pool * 1.3);
-    c += vec3<f32>(1.0, 0.62, 0.30) * glance * pool * 0.10;
+    var c = t * (vec3<f32>(0.27, 0.215, 0.160) + vec3<f32>(1.0, 0.68, 0.36) * pool * 1.5);
+    c += vec3<f32>(1.0, 0.62, 0.30) * (glance * pool * 0.10 + gleam * (0.05 + 0.40 * glance) * (0.55 + 0.6 * worn));
     return vec4<f32>(c, 1.0);
 }
 "#;

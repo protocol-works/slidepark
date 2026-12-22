@@ -31,6 +31,8 @@ fn air(eye: vec3<f32>, way: vec3<f32>, span: f32, tint: vec3<f32>) -> vec4<f32> 
     let burst = smoothstep(0.32, 0.78, ray);
     let halo = 0.42 * exp(-edge * 9.0) + (0.05 + 0.30 * burst) * exp(-edge * 2.1) * (0.55 + 0.9 * curl);
     let thick = 1.0 - exp(-span * 0.022);
-    let c = tint * (halo * part * part + 0.055 * thick) * shows();
+    // Close to the glass there is less and less of it in between, and none behind it.
+    let left = smoothstep(1.0, 15.0, to.x);
+    let c = tint * (halo * part * part * left + 0.055 * thick * mix(0.3, 1.0, left)) * shows();
     return vec4<f32>(c, exp(-span * 0.020 * shows()));
 }

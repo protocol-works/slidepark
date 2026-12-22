@@ -1,5 +1,5 @@
-// The frame that sticks. All of it hangs on how far off the rider still is, so it goes the same way
-// at any pace: it jumps from 14 m to 8 m, blisters from 7 m, opens from 4.5 m.
+// The frame that sticks. All of it hangs on how far off the rider is, or on how far off they would be
+// if they had not stopped: it jumps from 14 m to 8 m, blisters from 7 m, opens from 5.4 m.
 fn jump(ahead: f32, at: f32, by: f32) -> f32 {
     let k = clamp((at - ahead) / 0.55, 0.0, 1.0);
     return by * k * k * (3.0 - 2.0 * k);
@@ -8,7 +8,7 @@ fn jump(ahead: f32, at: f32, by: f32) -> f32 {
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let at = local(in.world_pos);
     let eye = local(scene.camera_pos.xyz);
-    let ahead = model.custom[6].x - model.custom[3].x;
+    let ahead = model.custom[3].y;
     let t = model.custom[3].w;
     // It hangs in the gate by its holes: up a hole, back, up again, a last twitch.
     var up = jump(ahead, 14.0, 1.15) + jump(ahead, 12.6, -0.75) + jump(ahead, 11.4, 1.30) + jump(ahead, 10.3, -0.50)
@@ -59,7 +59,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c += vec3<f32>(1.0, 0.46, 0.12) * halos * 0.5;
     c = mix(c, vec3<f32>(1.0, 0.90, 0.70) * 1.15, pins);
 
-    // The hole: slowly from 4.5 m, and wide when anybody gets there. Its edge glows and is curled.
+    // The hole: slowly at first, and wide when anybody gets there. Its edge glows and is curled.
     let o = clamp((5.4 - ahead) / 4.7, 0.0, 1.0);
     let hole = -0.9 + 4.3 * o * (0.35 + 0.65 * o);
     let left = length(q * vec2<f32>(0.80, 1.0)) + (fbm2(q * 1.1 + 4.0) - 0.5) * 1.25 + (noise2(q * 5.5) - 0.5) * 0.16 - hole;
