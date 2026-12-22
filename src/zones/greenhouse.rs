@@ -423,5 +423,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::WalkTo(exit.trigger_center),
     ]);
     zone.script = script;
+    // The ironwork is white in 1936, in the sun: a softer film keeps its paint.
+    zone.film_contrast = 1.18;
     Ok(zone)
 }

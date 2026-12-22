@@ -5,8 +5,9 @@
 //! it.
 
 mod fall;
+mod lido;
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
@@ -18,7 +19,7 @@ use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Nature, Pose3, T
 use crate::interact::things::Stuff;
 use crate::script::Step;
 use crate::shared::Shared;
-use crate::zones::guests::{Act, Bearing, Dress, Figure, Hat, Manner};
+use crate::zones::guests::{Act, Dress, Figure, Hat, Manner};
 
 /// Where it falls from, a little under the ridge, and where it comes to hang.
 const TOP: Vec3 = Vec3::new(0.7, 9.2, -2.3);
@@ -48,13 +49,15 @@ const SHOVES: f32 = 1.15;
 /// How fast it finds back to its place, per second, and how far off it may be pushed.
 const FINDS: f32 = 1.3;
 const ASTRAY: f32 = 0.8;
-/// Where the guest waits, up to the ankles in the flood.
-const GUEST: Vec3 = Vec3::new(-2.15, 0.0, -5.7);
+/// Where the guest sits, up to the ankles in the flood.
+const GUEST: Vec3 = Vec3::new(-1.75, 0.0, -5.6);
 /// Seconds in the grey picture until the guest greets, and until they point.
 const GREETS: f32 = 2.2;
 const POINTS: f32 = 26.0;
 /// Metres per second squared.
 const GRAVITY: f32 = 9.81;
+/// How much of the evening sun there is in the film.
+const FILMED: f32 = 0.62;
 /// How far the slide's colour reaches.
 const COLOUR: f32 = 2.5;
 
@@ -114,7 +117,7 @@ impl Lens {
             index,
             mouth,
             seen: 0.0,
-            guest: Manner::new(GUEST, PI * 0.8, Bearing::Standing),
+            guest: lido::guest(),
             time: 0.0,
             year: Year::default(),
         }
@@ -257,7 +260,13 @@ impl Machine for Lens {
         } else {
             acts.objective = None;
         }
-        if facts.year == Year::Film {
+        let film = facts.year == Year::Film;
+        acts.barrier(0, !film);
+        let there = facts
+            .feet
+            .is_some_and(|feet| (feet - GUEST).with_y(0.0).length() < 1.0);
+        acts.refuses = (!film && there).then_some("Somebody is sitting where you are");
+        if film {
             // The one thing that is not from here.
             acts.leaks.push(Leak::new(self.mouth, COLOUR));
             acts.leaks
@@ -302,8 +311,10 @@ pub struct Scenery {
     fall: fall::Fall,
     glass: NodeId,
     lens: Shared<Lens>,
-    /// The colour of the evening sun.
-    sun: [f32; 3],
+    /// The deck chair, and what goes with it.
+    lido: lido::Lido,
+    /// The colour of the evening sun, and how bright it is.
+    sun: ([f32; 3], f32),
     /// The bore of the slide, as it is and as the only thing in colour. It changes in place: what an
     /// effect shows and hides stays whole where the rides are joined to the room, and would stand
     /// in the tube.
@@ -316,6 +327,7 @@ impl Scenery {
         let lens = self.lens.borrow();
         self.guest.pose(scene, &lens.guest.posture());
         self.fall.draw(scene, &lens);
+        self.lido.draw(scene, lens.time);
         if let Some(glass) = scene.material_mut(self.glass) {
             let beat = (lens.time * 1.9).sin().max(0.0).powi(6);
             glass.emissive = 0.35 + 3.4 * beat;
@@ -332,10 +344,13 @@ impl Scenery {
         }
         // Before the lens is in the goggles the light is the sea's (`home/passing.rs`).
         if lens.way == Way::Fitted {
-            scene.directional_light.color = match lens.year {
-                // As bright as it is, and no colour: the beams in the haze keep what they are given.
-                Year::Film => [grey(self.sun); 3],
-                Year::Today => self.sun,
+            let (colour, bright) = self.sun;
+            let light = &mut scene.directional_light;
+            (light.color, light.intensity) = match lens.year {
+                // No colour: the beams in the haze keep what they are given. And the ironwork is white
+                // now, which is more than a film can take.
+                Year::Film => ([grey(colour); 3], bright * FILMED),
+                Year::Today => (colour, bright),
             };
         }
     }
@@ -362,7 +377,10 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
         &start.guest,
     );
     let shown = |node| Effect::new(Trigger::Film, 0.0, EffectKind::Show(node));
-    gameplay.effects.extend(guest.nodes().map(shown));
+    let lido = lido::build(scene, stuff);
+    gameplay
+        .effects
+        .extend(guest.nodes().chain(lido.nodes.iter().copied()).map(shown));
     let lens = Shared::new(start);
     let mut things = vec![Thing::today(1.5); index];
     things.push(Thing::today(1.2).waiting());
@@ -370,9 +388,13 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
         things,
         lens: Some(index),
         machine: Some(run_by(&lens)),
+        barriers: vec![lido::in_the_way()],
         ..FilmSet::default()
     });
-    let sun = scene.directional_light.color;
+    let sun = (
+        scene.directional_light.color,
+        scene.directional_light.intensity,
+    );
     // It is lit by the pink sky it runs out into. In a clean shell the daylight that soaks through
     // is teal as well, and there is less of it the deeper one looks.
     let bore = (scene.meshes().iter())
@@ -386,6 +408,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
     Scenery {
         guest,
         fall: fall::Fall::build(scene),
+        lido,
         glass,
         lens,
         sun,
@@ -513,7 +536,7 @@ pub fn found() -> Vec<Step> {
         Step::Shot("lens"),
         Step::Interact,
         Step::Wait(1.6),
-        Step::LookAt(GUEST + Vec3::Y * 1.5),
+        Step::LookAt(GUEST + Vec3::Y * 1.1),
         Step::Wait(1.0),
         Step::Shot("guest"),
         Step::LookAt(Vec3::new(0.0, 2.0, -13.0)),
