@@ -166,7 +166,8 @@ impl Pier {
         };
         let floor = (!afloat).then_some(feet.y);
         self.waits = match pull {
-            Pull::Moon(at) if !held => {
+            // While it flies it is on its way down.
+            Pull::Moon(at) if !held && (self.toss.is_none() || self.rests.is_some()) => {
                 let to = (at - UNDER).clamp(REST, HIGH);
                 (to - (feet.y + WASH).max(REST)).max(0.0)
             }

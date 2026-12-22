@@ -26,6 +26,8 @@ struct Room {
     done: u8,
     feet: Vec3,
     look: Vec3,
+    /// How fast the player walks, for what lies in the way.
+    pace: Vec3,
     dt: f32,
 }
 
@@ -49,6 +51,7 @@ impl Room {
             done: 0,
             feet: script::ARRIVAL,
             look: Vec3::NEG_Z,
+            pace: Vec3::ZERO,
             dt: 1.0 / rate,
         }
     }
@@ -63,7 +66,7 @@ impl Room {
     fn tick(&mut self) {
         let walker = Walker {
             feet: self.feet,
-            velocity: Vec3::ZERO,
+            velocity: self.pace,
         };
         let eye = self.feet + Vec3::Y * 1.62;
         let eyes = Some((walker, eye, self.look));

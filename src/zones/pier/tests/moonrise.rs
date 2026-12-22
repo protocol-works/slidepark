@@ -220,3 +220,41 @@ fn a_hint_comes_before_the_answer_and_every_question_has_its_time() {
         room.asked()
     );
 }
+
+#[test]
+fn nobody_pushes_the_moon_through_the_sky() {
+    let mut behind = Vec::new();
+    for x in [-5.0_f32, 0.9, 3.3, 5.0] {
+        for aside in [0.0, 0.05, 0.2] {
+            let mut room = Room::new(60.0);
+            room.fetch_the_moon();
+            room.feet = landing(0);
+            room.now.items[PAPER_MOON].pose.position = Vec3::new(x, 0.3, -11.4);
+            room.let_go(PAPER_MOON, Vec3::ZERO);
+            room.run(8.0);
+            // Somebody wades straight at it, and on.
+            let feet = Vec3::new(x + aside, FLOOR, -9.0);
+            let mut player =
+                crate::player::Player::at(crate::zone::Pose::facing(feet, feet + Vec3::NEG_Z));
+            let on = crate::input::Input {
+                forward: 1.0,
+                ..Default::default()
+            };
+            for _ in 0..60 * 3 {
+                let was = player.feet;
+                player.step(room.dt, &on, &room.walkers);
+                room.feet = player.feet;
+                room.pace = (player.feet - was) / room.dt;
+                room.tick();
+                player.feet = room.feet;
+            }
+            room.pace = Vec3::ZERO;
+            room.run(5.0);
+            let at = room.now.items[PAPER_MOON].pose.position;
+            if at.z < CLOTH {
+                behind.push(format!("{x} {aside}: {at:.2}"));
+            }
+        }
+    }
+    assert!(behind.is_empty(), "behind the sky: {behind:#?}");
+}
