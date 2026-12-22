@@ -70,6 +70,8 @@ pub struct Bore {
     pub colors: (u32, u32),
     /// The rider's scripted glances as `(metres along the course, yaw, pitch)`.
     pub gaze: &'static [(f32, f32, f32)],
+    /// What there is of the ride in the closed tube on either side of it.
+    pub(in crate::links) signs: Option<reels::Signs>,
 }
 
 /// One ride, as returned by its `build` function.

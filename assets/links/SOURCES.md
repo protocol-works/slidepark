@@ -82,6 +82,10 @@ Every file here was generated for this project; nothing was downloaded.
     `reel_{cobbles,sponge,flock,wallpaper,wainscot}_albedo.jpg`: generated for this project with an
     image model, then cropped; those that tile were evened out and made seamless by script. The
     height maps of the cobbles and the sponge are derived from their pictures.
+  - `reel_cut_{pier,hotel,miniature}.jpg` with `reel_cut_*_cut.png` (the scenery that stands in the
+    beams) and `reel_hands.jpg` with `reel_hands_cut.png` (the model maker's gloves and his tree):
+    pictures of single things before a plain magenta ground, generated for this project with an image
+    model; cut out and packed into atlases by script, the `_cut` files being their outlines.
   - `reel_diver.jpg` (the frames of the film strip: somebody dives from a tower) and
     `reel_numbers.png` (the digits on the doors): drawn by `tools/reels.py`, the first over a picture
     of an empty lido generated with an image model, the second with the project's own font.

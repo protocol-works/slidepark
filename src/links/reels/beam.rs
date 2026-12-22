@@ -18,6 +18,7 @@ use relic::prelude::*;
 
 use super::super::Link;
 use super::line::{Follow, Line};
+use super::trace::Trace;
 use super::trolley::Trolley;
 use super::{LAPPED, Reel, TEAL, TUBE, YELLOW, build, look};
 use crate::assets::TexKind;
@@ -32,6 +33,7 @@ pub(in crate::links) fn pier_to_house(ctx: &mut BuildCtx<'_>) -> BuildResult<Lin
     let reel = runs(
         |scene, ctx, line| dress(scene, ctx, line, Show::Pier),
         (1.0, 1.0),
+        Trace::Sea,
     );
     build(ctx, &reel)
 }
@@ -40,6 +42,7 @@ pub(in crate::links) fn hotel_to_house(ctx: &mut BuildCtx<'_>) -> BuildResult<Li
     let reel = runs(
         |scene, ctx, line| dress(scene, ctx, line, Show::Hotel),
         (-1.0, 1.0),
+        Trace::Shaft,
     );
     build(ctx, &reel)
 }
@@ -48,6 +51,7 @@ pub(in crate::links) fn miniature_to_house(ctx: &mut BuildCtx<'_>) -> BuildResul
     let reel = runs(
         |scene, ctx, line| dress(scene, ctx, line, Show::Miniature),
         (1.0, -1.0),
+        Trace::Soot,
     );
     build(
         ctx,
@@ -78,7 +82,7 @@ pub(in crate::links) fn miniature_to_house(ctx: &mut BuildCtx<'_>) -> BuildResul
     )
 }
 
-fn runs(dress: super::Dress, bends: (f32, f32)) -> Reel {
+fn runs(dress: super::Dress, bends: (f32, f32), after: Trace) -> Reel {
     Reel {
         straight: &[(63.0, 3.3)],
         bends,
@@ -92,12 +96,8 @@ fn runs(dress: super::Dress, bends: (f32, f32)) -> Reel {
         ],
         gaze: &[],
         exposure: 1.05,
-        pace: &[
-            (0.0, TUBE),
-            (10.0, 5.2),
-            (42.0, 5.0),
-            (54.0, TUBE),
-        ],
+        pace: &[(0.0, TUBE), (10.0, 5.2), (42.0, 5.0), (54.0, TUBE)],
+        traces: (Trace::Shaft, after),
         dress,
     }
 }

@@ -53,6 +53,7 @@ impl Trolley {
         for (parts, material, name) in [
             (boards(), stuff.timber(0x8a6844), "trolley-boards"),
             (frame(), stuff.metal(0x4d4842, 0.42), "trolley-iron"),
+            (handle(), stuff.metal(0xa8874e, 0.30), "trolley-handle"),
             (tyres(), stuff.matt(0x1c1a18), "trolley-tyres"),
         ] {
             let mesh = parts.mesh();
@@ -118,6 +119,36 @@ fn boards() -> Parts {
             0.007,
             Vec3::new((FRONT - BACK) * 0.5, DECK - 0.017 - sunk, z),
             Quat::from_rotation_x(0.012 * (hash1(i, 5) - 0.5)),
+        );
+    }
+    parts
+}
+
+/// The bar a porter pushes it by, across the front: something level to look over.
+fn handle() -> Parts {
+    let mut parts = Parts::new();
+    let (x, top, z) = (FRONT - 0.06, DECK + 0.36, HALF - 0.05);
+    parts.bent(
+        &[
+            Vec3::new(x, DECK, -z),
+            Vec3::new(x, top - 0.09, -z),
+            Vec3::new(x + 0.012, top - 0.025, -z + 0.025),
+            Vec3::new(x + 0.02, top, -z + 0.09),
+            Vec3::new(x + 0.02, top, z - 0.09),
+            Vec3::new(x + 0.012, top - 0.025, z - 0.025),
+            Vec3::new(x, top - 0.09, z),
+            Vec3::new(x, DECK, z),
+        ],
+        0.0125,
+        12,
+    );
+    for side in [-1.0_f32, 1.0] {
+        parts.cone(
+            Vec3::new(x, DECK, side * z),
+            Vec3::new(x, DECK + 0.03, side * z),
+            0.026,
+            0.018,
+            14,
         );
     }
     parts

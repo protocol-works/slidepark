@@ -24,12 +24,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let wall = 1.0 - smoothstep(0.55, 0.85, abs(n.y));
     let nw = normalize(n + vec3<f32>(1.0, 0.0, 0.0) * cos(wave) * 0.85 * fine * wall);
     let nap = 0.75 + 0.5 * noise2(vec2<f32>(s * 23.0, v * 3.0)) * fine;
-    let velvet = vec3<f32>(0.150, 0.017, 0.020) * nap;
+    let velvet = vec3<f32>(0.200, 0.036, 0.036) * nap;
     let up_there = smoothstep(-0.55, -0.8, n.y);
     let coffers = smoothstep(0.02, 0.10, abs(fract(v / 1.1) - 0.5) - 0.02);
     var c = mix(velvet, mix(vec3<f32>(0.075, 0.052, 0.034), vec3<f32>(0.030, 0.021, 0.015), coffers), up_there);
     c = mix(c, vec3<f32>(0.030, 0.012, 0.011) * (0.7 + 0.6 * noise2(vec2<f32>(s, v) * 14.0)), smoothstep(0.6, 0.85, n.y));
-    c *= lamp * (0.10 + 1.25 * max(dot(nw, l), 0.0)) + vec3<f32>(0.10, 0.07, 0.05);
+    c *= lamp * (0.12 + 1.35 * max(dot(nw, l), 0.0)) + vec3<f32>(0.22, 0.17, 0.13);
     // The ribs, stepped, and a string of small bulbs beside each.
     let step_ = smoothstep(0.26 + px, 0.26, abs(rib_at)) * smoothstep(0.75, 0.4, n.y);
     let relief = cos(rib_at * 42.0) * smoothstep(0.10, 0.03, px);

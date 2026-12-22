@@ -88,6 +88,8 @@ fn nothing_stands_in_the_way() {
                 "light-",
                 "film-burns",
                 "guest-",
+                // These have a test of their own.
+                "cut-",
             ]
             .iter()
             .any(|moves| node.starts_with(moves))

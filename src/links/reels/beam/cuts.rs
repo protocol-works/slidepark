@@ -59,7 +59,10 @@ enum Way {
         rate: f32,
     },
     /// Stands closed before the rider and is drawn aside, so far, as they come.
-    Parts { at: Vec3, aside: f32 },
+    Parts {
+        at: Vec3,
+        aside: f32,
+    },
     /// Goes across on `z`, while the rider goes from one place to the other. It rolls if it has a
     /// radius, and comes down by so much.
     Crosses {
@@ -262,7 +265,11 @@ fn pier(shop: &mut Shop<'_>) {
     for i in 0..8_u32 {
         let x = 11.6 + i as f32 * 4.4;
         for side in [-1.0_f32, 1.0] {
-            let at = Vec3::new(x + 0.1 * side, PIT - 0.8 + 0.06 * (i % 3) as f32, side * 4.1);
+            let at = Vec3::new(
+                x + 0.1 * side,
+                PIT - 0.8 + 0.06 * (i % 3) as f32,
+                side * 4.1,
+            );
             let way = Way::Sways {
                 at,
                 by: Vec2::new(0.42 * side, 0.10),
@@ -290,12 +297,7 @@ fn pier(shop: &mut Shop<'_>) {
             [PIER[2], PIER[1], PIER[0], PIER[3]]
         };
         let mut parts = Parts::new();
-        parts.card(
-            Vec3::Y * high * 0.5,
-            Vec3::X * long,
-            Vec3::Y * high,
-            part,
-        );
+        parts.card(Vec3::Y * high * 0.5, Vec3::X * long, Vec3::Y * high, part);
         let at = Vec3::new(13.5 + (i as f32 + 0.5) * long, PIT + 0.35, -4.75);
         shop.hang(parts.mesh(), Way::Stands(at), (1.0, 0.12), false);
     }
@@ -306,13 +308,38 @@ fn pier(shop: &mut Shop<'_>) {
         rolls,
     };
     let up = |x, y, z| Vec3::new(x, y, z);
-    shop.card(BOAT, 3.3, floats(up(20.8, -1.32, 2.75), Vec2::new(0.25, 0.09), 0.07), (0.9, 0.8));
-    shop.card(BOAT, -2.7, floats(up(38.4, -1.25, -2.4), Vec2::new(0.2, 0.09), 0.07), (0.9, 0.8));
+    shop.card(
+        BOAT,
+        3.3,
+        floats(up(20.8, -1.32, 2.75), Vec2::new(0.25, 0.09), 0.07),
+        (0.9, 0.8),
+    );
+    shop.card(
+        BOAT,
+        -2.7,
+        floats(up(38.4, -1.25, -2.4), Vec2::new(0.2, 0.09), 0.07),
+        (0.9, 0.8),
+    );
     shop.card(LIGHT, 2.5, Way::Stands(up(34.2, -1.55, 4.0)), (1.05, 0.8));
-    shop.card(MOON, 2.5, floats(up(29.0, 1.3, 1.9), Vec2::new(0.10, 0.03), 0.03), (1.25, 0.4));
+    shop.card(
+        MOON,
+        2.5,
+        floats(up(29.0, 1.3, 1.9), Vec2::new(0.10, 0.03), 0.03),
+        (1.25, 0.4),
+    );
     let mut wire = Parts::new();
-    wire.card(Vec3::Y * 1.2, Vec3::Z * 0.012, Vec3::Y * 2.4, [0.27, 0.55, 0.28, 0.56]);
-    shop.hang(wire.mesh(), Way::Stands(up(29.0, 3.75, 1.9)), (0.3, 0.0), false);
+    wire.card(
+        Vec3::Y * 1.2,
+        Vec3::Z * 0.012,
+        Vec3::Y * 2.4,
+        [0.27, 0.55, 0.28, 0.56],
+    );
+    shop.hang(
+        wire.mesh(),
+        Way::Stands(up(29.0, 3.75, 1.9)),
+        (0.3, 0.0),
+        false,
+    );
     for (i, at) in [
         up(15.5, 2.3, 2.7),
         up(18.4, 3.0, -2.4),
@@ -325,7 +352,12 @@ fn pier(shop: &mut Shop<'_>) {
     .enumerate()
     {
         let wide = if i % 3 == 0 { -3.7 } else { 3.4 };
-        shop.card(CLOUDS[i % 2], wide, floats(at, Vec2::new(0.35, 0.05), 0.0), (0.85, 1.0));
+        shop.card(
+            CLOUDS[i % 2],
+            wide,
+            floats(at, Vec2::new(0.35, 0.05), 0.0),
+            (0.85, 1.0),
+        );
     }
 }
 
@@ -355,16 +387,16 @@ fn hotel(shop: &mut Shop<'_>) {
         }
         shop.hang(palm, way, (1.15, 0.22), false);
     }
-    for (i, x) in [18.2_f32, 27.0, 35.6].into_iter().enumerate() {
+    for (i, x) in [14.9_f32, 19.0, 23.7, 32.2, 40.9].into_iter().enumerate() {
         let way = Way::Rounds {
             x,
-            far: 2.75,
-            from: 0.9 + i as f32 * 2.2,
+            far: 2.95,
+            from: 0.9 + i as f32 * 1.9,
             rate: if i % 2 == 0 { 0.34 } else { -0.38 },
         };
-        let mut piano = card(PIANO, 2.1, 0.0);
+        let mut piano = card(PIANO, 2.0, 0.0);
         for v in &mut piano.vertices {
-            v.pos[1] -= 1.1;
+            v.pos[1] -= 1.0;
         }
         shop.hang(piano, way, (1.4, 0.7), false);
     }
@@ -403,7 +435,11 @@ fn miniature(shop: &mut Shop<'_>) {
         let x = 11.4 + i as f32 * 3.7;
         for side in [-1.0_f32, 1.0] {
             let wide = 5.6 + 0.2 * i as f32;
-            let at = Vec3::new(x + 0.3 * side, PIT - 0.2 + 0.05 * i as f32, side * (wide * 0.5 - 0.7));
+            let at = Vec3::new(
+                x + 0.3 * side,
+                PIT - 0.2 + 0.05 * i as f32,
+                side * (wide * 0.5 - 0.7),
+            );
             let way = Way::Parts {
                 at,
                 aside: side * 1.75,
@@ -419,7 +455,12 @@ fn miniature(shop: &mut Shop<'_>) {
         falls,
     };
     // Both are gone before anybody gets there.
-    shop.card(TRAM, 4.6, across(Vec2::new(20.6, -1.25), (-7.5, 9.5), (4.5, 16.8), 0.0, 0.0), (1.05, 0.8));
+    shop.card(
+        TRAM,
+        4.6,
+        across(Vec2::new(20.6, -1.25), (-7.5, 9.5), (4.5, 16.8), 0.0, 0.0),
+        (1.05, 0.8),
+    );
     let mut ball = card(BALL, 2.5, 0.0);
     for v in &mut ball.vertices {
         v.pos[1] -= 1.25;
@@ -460,7 +501,10 @@ mod tests {
     /// Whatever swings, turns or rolls: when the rider gets to it, it is out of their way.
     #[test]
     fn every_piece_lets_the_rider_by() {
-        for (index, show) in BACK.into_iter().zip([Show::Pier, Show::Hotel, Show::Miniature]) {
+        for (index, show) in BACK
+            .into_iter()
+            .zip([Show::Pier, Show::Hotel, Show::Miniature])
+        {
             let mut assets = Assets::new();
             let mut ctx = BuildCtx {
                 assets: &mut assets,
@@ -473,21 +517,41 @@ mod tests {
             let mut nodes = Vec::new();
             let plain = |_: &str| ShaderMaterial::from_fragment("");
             let ids: Vec<TextureId> = (0..2)
-                .map(|_| crate::assets::register(&mut scene, &Texture2D::default()))
+                .map(|_| scene.add_texture(Texture2D::solid_rgba8([255; 4], true)))
                 .collect();
-            let cuts = build(&mut scene, &line, show, &plain, (ids[0], ids[1]), &mut nodes);
+            let cuts = build(
+                &mut scene,
+                &line,
+                show,
+                &plain,
+                (ids[0], ids[1]),
+                &mut nodes,
+            );
             assert!(cuts.len() > 10);
             for cut in &cuts {
-                let entry = scene.meshes().iter().find(|m| m.node == cut.node).expect("it is there");
+                let entry = scene
+                    .meshes()
+                    .iter()
+                    .find(|m| m.node == cut.node)
+                    .expect("it is there");
                 let mesh = entry.geometry.to_mesh_data();
                 let x = cut.way.along();
                 for k in 0..160 {
                     let time = k as f32 * 0.37;
                     let (at, roll) = cut.way.place(x - 0.1, time);
                     let world = Mat4::from_rotation_translation(Quat::from_rotation_x(roll), at);
-                    for (y, z) in [(-0.84, 0.0), (-0.6, 0.5), (-0.6, -0.5), (0.0, 0.4), (0.0, -0.4), (0.6, 0.0)] {
+                    for (y, z) in [
+                        (-0.84, 0.0),
+                        (-0.6, 0.5),
+                        (-0.6, -0.5),
+                        (0.0, 0.4),
+                        (0.0, -0.4),
+                        (0.6, 0.0),
+                    ] {
                         let ray = Ray::new(Vec3::new(x - 1.0, y, z), Vec3::X);
-                        let hit = mesh.raycast_world(&ray, world, true).is_some_and(|h| h.distance < 2.0);
+                        let hit = mesh
+                            .raycast_world(&ray, world, true)
+                            .is_some_and(|h| h.distance < 2.0);
                         // The pier stands along the way, not across it.
                         assert!(!hit, "{show:?}: a piece at {x} m is in the way at {time} s");
                     }

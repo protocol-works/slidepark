@@ -160,7 +160,8 @@ impl Audience {
             }
             for k in 0..SEATS * 2 {
                 let side = if k % 2 == 0 { -1.0 } else { 1.0 };
-                let z = side * (AISLE + (k / 2) as f32 * SEAT + if row % 2 == 0 { 0.0 } else { 0.3 });
+                let z =
+                    side * (AISLE + (k / 2) as f32 * SEAT + if row % 2 == 0 { 0.0 } else { 0.3 });
                 if z.abs() > HALF - 1.4 {
                     continue;
                 }
@@ -180,11 +181,12 @@ impl Audience {
                     5 | 6 => Hat::Cloche,
                     _ => Hat::Top,
                 };
-                let coat = [0x3a3a40, 0x4a3f38, 0x2f3a3c, 0x54504a][(hash1(seat, 23) * 3.99) as usize];
+                let coat =
+                    [0x62626c, 0x7c6858, 0x4e6468, 0x8a8274][(hash1(seat, 23) * 3.99) as usize];
                 let dress = Dress {
                     hat,
                     coat,
-                    felt: [0x2a2724, 0x4b443c, 0x6a5f52][(hash1(seat, 24) * 2.99) as usize],
+                    felt: [0x4a4540, 0x85786a, 0xa89a84][(hash1(seat, 24) * 2.99) as usize],
                 };
                 cast.push((dress, Manner::new(feet, yaw, Bearing::Seated)));
                 seats.push(x);
@@ -210,13 +212,11 @@ impl Audience {
         self.then = time;
         // Nobody sits in the light at the ends, where the change of scene is.
         let ends = ((x + 8.0).min(line.length() - x) / 4.0).clamp(0.0, 1.0);
-        scene.ambient_light.intensity = 0.16 * ends;
+        scene.ambient_light.intensity = 0.55 * ends;
         scene.directional_light.intensity = 3.4 * ends;
         scene.fog = (ends > 0.0).then(|| Fog::new(0x33291e, 4.0, 80.0));
         let then = scene.film.is_some();
-        let rider = line
-            .place()
-            .transform_point3(Vec3::new(x + 0.6, 0.0, 0.0));
+        let rider = line.place().transform_point3(Vec3::new(x + 0.6, 0.0, 0.0));
         for (i, (manner, at)) in self.cast.iter_mut().zip(&self.seats).enumerate() {
             let ahead = at - x;
             manner.watch((then && (-3.0..15.0).contains(&ahead)).then_some(rider));
@@ -239,7 +239,11 @@ fn rise(z: f32) -> f32 {
 /// A seat, its back to the lens.
 fn chair(parts: &mut Parts, at: Vec3) {
     let turn = Quat::IDENTITY;
-    parts.cuboid(Vec3::new(0.46, 0.10, 0.52), at + Vec3::new(0.02, 0.38, 0.0), turn);
+    parts.cuboid(
+        Vec3::new(0.46, 0.10, 0.52),
+        at + Vec3::new(0.02, 0.38, 0.0),
+        turn,
+    );
     parts.block(
         Vec3::new(0.08, 0.50, 0.54),
         0.03,

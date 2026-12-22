@@ -49,8 +49,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bub = smoothstep(0.52, 0.70, cell) * smoothstep(0.15, 0.6, boil) * (1.0 - smoothstep(0.85, 1.0, boil));
     c += vec3<f32>(0.95, 0.52, 0.18) * bub * 0.38;
     // Where it has gone thin the lamp glows through the brown, in rings, one in the other.
-    let rings = 0.5 + 0.5 * cos(cell * 34.0 + fbm2(q * 1.7) * 9.0);
-    c += vec3<f32>(1.0, 0.42, 0.10) * rings * smoothstep(0.45, 0.95, boil) * 0.16 * (0.4 + exp(-mid * mid));
+    let rings = 0.5 + 0.5 * cos(cell * 15.0 + fbm2(q * 1.7) * 7.0);
+    c += vec3<f32>(1.0, 0.42, 0.10) * rings * smoothstep(0.45, 0.95, boil) * 0.20 * (0.4 + exp(-mid * mid)) * smoothstep(0.35, 0.65, noise2(q * 1.3 + 40.0));
     c = mix(c, vec3<f32>(0.050, 0.019, 0.007), smoothstep(0.80, 1.0, boil) * (0.45 + 0.4 * noise2(q * 3.1)));
     // A few holes of a finger's width go first, all about.
     let pin = noise2(q * 1.7 + 21.0) * 0.7 + noise2(q * 6.0) * 0.3;
