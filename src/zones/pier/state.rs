@@ -142,6 +142,10 @@ pub struct Pier {
     /// Where the small moon is, and how much of it there is to be seen.
     pub moon: Vec3,
     pub moon_there: f32,
+    /// Who walks about with it or looks at it from somewhere, and the way from them past it.
+    pub led: (Vec2, Vec2),
+    /// How high the sea has been: what it wetted dries slowly.
+    pub wet: f32,
     /// Where the moon was a moment ago, and for how long nobody has held it.
     toss: Option<(Vec3, f32)>,
     /// Seconds something of today's has been lying on the painted sea.
@@ -166,6 +170,10 @@ fn risen(t: f32) -> f32 {
     DRY + (REST - DRY) * ease(RISES, FULL, t)
 }
 
+/// The two rounds of colour that hold all of the lighthouse: how high they are, and how wide.
+const STAYS: (f32, f32, f32) = (1.35, 5.1, 4.7);
+/// How fast what the sea has wetted dries, in metres of height a second.
+const DRIES: f32 = 0.045;
 /// Lower than this a thing lies on the painted sea, even on the crest of a wave of it.
 const CRESTS: f32 = 0.6;
 /// The bridge, less a step.
@@ -205,6 +213,8 @@ impl Default for Pier {
             swapped: false,
             moon: MOON,
             moon_there: 0.0,
+            led: (Vec2::ZERO, Vec2::NEG_Y),
+            wet: DRY,
             toss: None,
             lying: 0.0,
             mark: 0,
@@ -271,6 +281,27 @@ impl Pier {
         let (home, _) = GUESTS[index % GUESTS.len()];
         let at = self.lifted(home, 0.08);
         (at, ease(0.0, 0.3, at.y - home.y))
+    }
+
+    /// How far the swell lifts what floats at `(x, z)`: the three longest waves of the shader.
+    pub fn heave(&self, x: f32, z: f32) -> f32 {
+        let wild = 1.0 + 1.5 * self.wind.blows + (self.tide.speed.abs() * 1.4).min(0.9);
+        let waves = [
+            (0.12, 0.99, 1.4, 0.040),
+            (-0.45, 0.89, 2.2, 0.022),
+            (0.71, 0.70, 3.6, 0.0105),
+        ];
+        let sum: f32 = (waves.iter().enumerate())
+            .map(
+                |(index, (wx, wz, long, high)): (usize, &(f32, f32, f32, f32))| {
+                    let phase = (x * wx + z * wz) * long
+                        + self.time * (9.8 * long).sqrt() * 0.42
+                        + index as f32 * 1.7;
+                    phase.sin() * high
+                },
+            )
+            .sum();
+        sum * wild
     }
 
     /// Where the pot of paint is: it floats.
@@ -416,16 +447,17 @@ impl Pier {
                 .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));
         }
         match self.sea {
-            Sea::Real(front) if front < ALL => {
-                // The colour runs up the lighthouse and out with the first wave.
-                let up = ease(0.0, 6.0, front) * LAMP.y;
+            Sea::Real(front) => {
+                // The colour runs up the lighthouse, and stays; and out with the first wave.
+                let up = ease(0.0, 7.0, front) * STAYS.1;
+                for y in [up.min(STAYS.0), up.max(STAYS.0)] {
+                    acts.leaks.push(Leak::new(TOWER + Vec3::Y * y, STAYS.2));
+                }
                 let fade = 1.0 - ease(ALL * 0.6, ALL, front);
-                acts.leaks.push(Leak::new(TOWER + Vec3::Y * up, 3.2));
                 let way = Vec3::new(-0.55, 0.0, 0.83);
                 let at = (TOWER + way * front).with_y(self.tide.level);
                 acts.leaks.push(Leak::new(at, 3.4).with_strength(fade));
             }
-            Sea::Real(_) => acts.leaks.push(Leak::new(LAMP, 2.6)),
             _ => {}
         }
         if let Sky::Torn(t) = self.sky {

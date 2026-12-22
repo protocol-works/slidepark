@@ -26,7 +26,8 @@ const NONE: f32 = 1e5;
 // stand); 4 moon and its light; 5 lamp and its light; 6 where the beam ends, how hard it blows;
 // 7 rain, thunder, whether the sky is open, how fast the sea rises; 8 boat (x, z, there), key light;
 // 9 the light of the canvas, of the hall, of the tower; 10 where the film runs out from (x, z), and
-// the raft of a guest (x, z); 11 how far that is afloat, and seconds since a splash at (z, w).
+// the raft of a guest (x, z); 11 how far that is afloat, and seconds since a splash at (z, w); 12 who
+// has the moon (x, z), and the way from them past it.
 
 fn front_at(p: vec2<f32>) -> f32 { return distance(p, TOWER) - model.custom[0].z; }
 // How much of a sea there is at `p`: none of it before the first wave.
@@ -78,6 +79,46 @@ fn vs_main(@location(0) pos: vec3<f32>) -> VertOut {
     return out;
 }
 
+// The floor under `p`, if the water is over it: a step of the lighthouse, a landing, or the tank.
+fn floor_at(p: vec2<f32>, level: f32) -> f32 {
+    let d = p - TOWER;
+    let a = abs(d);
+    if (max(a.x, a.y) > 2.6 || max(a.x, a.y) < 1.5) { return FLOOR; }
+    // How far round one has come: three metres of steps and a landing, three times.
+    var s = 0.0;
+    if (d.y > 1.5 && d.x > -1.5) { s = d.x + 1.5; }
+    else if (d.x > 1.5) { s = 5.6 - d.y; }
+    else if (d.y < -1.5) { s = 9.7 - d.x; }
+    else { return select(FLOOR, 0.0, level > 0.0); }
+    let flight = min(floor(s / 4.1), 2.0);
+    let tread = min(floor((s - flight * 4.1) / 3.0 * 7.0) + 1.0, 8.0);
+    let top = 1.4 * flight + 1.4 * tread / 8.0;
+    return select(FLOOR, top, top < level);
+}
+
+// How near `p` is to something of the lighthouse that stands in the water at `level`: the tower, a
+// post of the stairs, or the step they go under at. `0.0` is far.
+fn stands_at(p: vec2<f32>, level: f32) -> f32 {
+    let d = p - TOWER;
+    let k = clamp(level / 5.6, 0.0, 1.0);
+    let girth = 1.45 - 0.43 * ((1.0 - (1.0 - k) * (1.0 - k)) * 0.9 + 0.1 * k);
+    var near = exp(-abs(length(d) - girth) * 6.0) * step(-0.1, level);
+    var turned = array<vec2<f32>, 3>(d, vec2<f32>(-d.y, d.x), -d);
+    for (var i = 0; i < 3; i++) {
+        let a = turned[i];
+        let base = 1.4 * f32(i);
+        let n = clamp(round((a.x + 1.5) / 3.0 * 7.0 - 0.5), 0.0, 6.0);
+        let foot = base + 1.4 * (n + 1.0) / 8.0;
+        let post = length(vec2<f32>(a.x - (n + 0.5) * 3.0 / 7.0 + 1.5, a.y - 2.55)) - 0.05;
+        near = max(near, exp(-max(post, 0.0) * 9.0) * step(foot - 0.14, level) * step(level, foot + 1.0));
+        // Where the flight goes under, right across it.
+        let under = floor((level - base) / 1.4 * 8.0) * 3.0 / 7.0 - 1.5;
+        let over = step(1.46, a.y) * step(a.y, 2.66) * step(base, level) * step(level, base + 1.45);
+        near = max(near, exp(-abs(a.x - under) * 6.5) * over);
+    }
+    return near;
+}
+
 // How far inside the edge of the water `p` is, in metres.
 fn inside(p: vec2<f32>) -> f32 {
     let rough = (noise2(p * 1.1 + 3.0) - 0.5) * 1.1 + (noise2(p * 3.3) - 0.5) * 0.42 + (noise2(p * 9.7) - 0.5) * 0.10;
@@ -116,6 +157,14 @@ fn path(p: vec3<f32>, n: vec3<f32>, look: vec3<f32>, at: vec3<f32>, wide: f32) -
     return exp((1.0 - 1.0 / (c * c)) / wide) / (0.35 + 3.0 * max(-look.y, 0.04));
 }
 
+// Dashes of light, `k` how close together: of one size to the eye, however far they are.
+fn dashes(k: f32, aside: f32, on: f32, t: f32) -> f32 {
+    let up = log(1.0 + max(on, 0.0)) * 26.0;
+    let dash = noise2(vec2<f32>(aside / (0.10 + 0.035 * max(on, 0.0)) + 40.0, up + t * 0.7)) * 0.72 + noise2(vec2<f32>(aside * 9.0 - 17.0, up * 2.1 - t * 1.6)) * 0.28;
+    let least = mix(0.92, 0.36, k);
+    return smoothstep(least, least + 0.13, dash) * smoothstep(0.02, 0.25, k) + 0.10 * k;
+}
+
 // The long path of a light at `at` over the water to whoever looks from `eye`: dashes of light on the
 // backs of the waves, close together down the middle and scattered at its sides, as far as the water
 // goes. `sway` is how far the waves push it aside here.
@@ -130,12 +179,20 @@ fn column(q: vec2<f32>, eye: vec3<f32>, at: vec3<f32>, level: f32, sway: f32, t:
     let mirror = long * high / (high + max(at.y - level, 0.1));
     let wide = 0.16 + 0.075 * max(on, 0.0);
     let there = smoothstep(mirror * 0.25, mirror * 0.95, on) * mix(1.0, 0.62, smoothstep(mirror, long + 2.0, on)) * smoothstep(1.2, 3.0, long);
-    let k = exp(-aside * aside / (wide * wide)) * there;
-    // Dashes of one size to the eye, however far they are.
-    let up = log(1.0 + max(on, 0.0)) * 26.0;
-    let dash = noise2(vec2<f32>(aside / (0.10 + 0.035 * max(on, 0.0)) + 40.0, up + t * 0.7)) * 0.72 + noise2(vec2<f32>(aside * 9.0 - 17.0, up * 2.1 - t * 1.6)) * 0.28;
-    let least = mix(0.92, 0.36, k);
-    return smoothstep(least, least + 0.13, dash) * smoothstep(0.02, 0.25, k) + 0.10 * k;
+    return dashes(exp(-aside * aside / (wide * wide)) * there, aside, on, t);
+}
+
+// The path of a moon in somebody's hands. It is too near for the lie of the water to say where: it
+// begins under the moon and leads on past it, the way they look.
+fn trail(q: vec2<f32>, from_: vec2<f32>, way: vec2<f32>, moon: vec2<f32>, sway: f32, t: f32) -> f32 {
+    let on = dot(q - from_, way);
+    let long = dot(moon - from_, way);
+    let aside = dot(q - from_, vec2<f32>(-way.y, way.x)) + sway;
+    let wide = 0.26 + 0.10 * max(on, 0.0);
+    // A moon that lies somewhere has it on this side only.
+    let last = long + mix(11.0, 1.6, smoothstep(1.5, 4.5, long));
+    let there = smoothstep(-0.2, 0.7, on) * smoothstep(last, last * 0.35, on);
+    return dashes(exp(-aside * aside / (wide * wide)) * there, aside, on, t);
 }
 
 // What a ray from the water sees.
@@ -147,8 +204,11 @@ fn mirrored(p: vec3<f32>, r: vec3<f32>, soft: f32) -> vec3<f32> {
     let side = (select(-9.3, 9.3, r.x > 0.0) - p.x) / select(min(r.x, -1e-4), max(r.x, 1e-4), r.x > 0.0);
     if (side < t) {
         t = side;
-        let fold = 0.5 + 0.5 * sin((p.z + r.z * side) * 6.1);
-        seen = vec3<f32>(0.005 + 0.013 * fold * fold) * hall;
+        // No two of them are as wide or as deep, and rough water runs them together.
+        let z = p.z + r.z * side;
+        let fold = 0.5 + 0.5 * sin(z * 4.3 + 2.6 * sin(z * 0.83) + 1.7 * sin(z * 1.9 + 1.0));
+        let deep = noise2(vec2<f32>(z * 0.7, 3.0)) * (1.0 - smoothstep(0.8, 3.0, soft));
+        seen = vec3<f32>(0.007 + 0.014 * fold * fold * deep) * hall;
     }
     let shore = (19.0 - p.z) / max(r.z, 1e-4);
     if (r.z > 0.0 && shore < t) {
@@ -292,23 +352,29 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
     let sway = slope.x * 1.6;
     let uneven = 0.40 + 0.60 * smoothstep(-0.22, 0.20, tilt.x);
-    let gleam = column(q, eye, moon.xyz, level, sway, t) * smoothstep(0.5, 0.9, moon.w);
+    let whole = smoothstep(0.5, 0.9, moon.w);
+    let who = model.custom[12];
+    let led = trail(q, who.xy, who.zw, moon.xz, sway, t) * (1.0 - whole) * step(0.05, moon.w);
+    let gleam = column(q, eye, moon.xyz, level, sway, t) * whole + led;
     // One in somebody's hands is too near for a path: it lies in a ring of splinters.
     let under = p - moon.xyz;
-    let ring_k = exp(-dot(under, under) * 0.11) * (1.0 - smoothstep(0.5, 0.9, moon.w)) * step(0.05, moon.w);
+    let ring_k = exp(-dot(under, under) * 0.22) * (1.0 - whole) * step(0.05, moon.w);
     let splinter = noise2(vec2<f32>(q.x * 5.6 + slope.x * 6.0, q.y * 13.0 + slope.y * 9.0 - t * 0.8)) * 0.62 + noise2(q * vec2<f32>(13.0, 29.0) + t) * 0.38;
     let least = mix(0.90, 0.42, ring_k);
     let near_moon = smoothstep(least, least + 0.24, splinter) * smoothstep(0.02, 0.2, ring_k);
-    light += vec3<f32>(0.80, 0.88, 0.95) * (gleam * 0.95 + near_moon * 0.62) * uneven * sea;
+    light += vec3<f32>(0.80, 0.88, 0.95) * (gleam * 0.95 + near_moon * 0.30) * uneven * sea;
     light += vec3<f32>(1.0, 0.74, 0.42) * column(q, eye, lamp.xyz, level, sway, t) * min(lamp.w, 1.0) * 0.45 * uneven * sea;
 
     // The water itself: next to nothing, but for what comes back out of a crest with a light behind it.
     let glow = exp(-distance(p, lamp.xyz) * 0.22) * lamp.w;
     let moonlit = exp(-distance(q, moon.xz) * 0.16) * moon.w;
     let thin = smoothstep(0.02, 0.09, big.x + c0 * 0.35);
-    var body = mix(vec3<f32>(0.0016, 0.0044, 0.0056), vec3<f32>(0.006, 0.105, 0.115), tint);
+    var body = mix(vec3<f32>(0.0095, 0.0250, 0.0310), vec3<f32>(0.006, 0.105, 0.115), tint);
     body *= 0.7 + 0.6 * glow + 1.6 * model.custom[7].y;
     body += vec3<f32>(0.004, 0.016, 0.019) * thin * (0.4 + moonlit + glow);
+    // Near the moon its light goes in and comes back, on the sides of the swell that face it.
+    let faces = clamp(0.5 - 1.6 * dot(slope, normalize(moon.xz - q + vec2<f32>(1e-4))), 0.0, 1.0);
+    body += vec3<f32>(0.010, 0.026, 0.031) * faces * min(moonlit * 2.2, 1.0) * sea;
 
     // Foam: on the first wave, and a line of it where something stands in the water.
     let bits = noise2(q * 5.0 + vec2<f32>(t * 0.3, -t * 0.22)) * 0.55 + noise2(q * 15.0 - t * 0.4) * 0.45;
@@ -327,14 +393,24 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let at_post = vec2<f32>(abs(q.x + 1.5) - 1.08, (fract((q.y - 11.4) / 1.55 + 0.5) - 0.5) * 1.55);
     let post = max(length(at_post) - 0.09, 0.0) + max(0.8 - q.y, 0.0) * 9.0;
     foam = max(foam, exp(-post * 16.0) * smoothstep(0.3, 0.6, bits + 0.12) * 0.6 * low);
+    // The lighthouse has its line at whatever level there is, and a broad one while that changes.
+    let stir = min(abs(model.custom[7].w) * 1.6, 1.0);
+    let stands = stands_at(q, level) * sea;
+    let lace = smoothstep(0.80 - 0.42 * stands - 0.10 * stir, 1.04 - 0.42 * stands, bits + 0.22);
+    foam = max(foam, lace * smoothstep(0.12, 0.42, stands) * (0.62 + 0.38 * stir));
     foam = max(foam, exp(-bd * 16.0) * smoothstep(0.4, 0.7, bits + 0.12) * boat.z * 0.45);
     foam = max(foam, rolls_out * exp(-since * 1.5) * smoothstep(0.25, 0.6, bits + 0.1));
-    let white = vec3<f32>(0.30, 0.33, 0.34) * (0.42 * model.custom[9].y + 0.6 * moonlit + 0.6 * glow);
+    // The hard lamp of the studio lies on the lighthouse and the end of the jetty.
+    let key = boat.w * smoothstep(8.5, 3.0, distance(q, vec2<f32>(1.2, -1.5)));
+    let white = vec3<f32>(0.34, 0.375, 0.385) * (0.50 * model.custom[9].y + 0.6 * moonlit + 0.6 * glow + 1.1 * key);
     let color = mix(body * (1.0 - fresnel) + light, white, foam);
 
     // Through a film of it one sees the floor, darker for being wet, and ahead of it runs a dark rim.
     let deep = max(p.y - FLOOR, 0.0);
-    let film = 0.60 + 0.40 * (1.0 - exp(-deep * 4.5));
+    // The steps can be made out under it for as long as there is little of it over them.
+    let under_ = floor_at(q, level);
+    let steps = 0.42 + 0.58 * (1.0 - exp(-max(p.y - under_, 0.0) * 2.4));
+    let film = select(0.60 + 0.40 * (1.0 - exp(-deep * 4.5)), steps, under_ > FLOOR);
     let shine = clamp(max(light.r, max(light.g, light.b)) * 1.5, 0.0, 1.0);
     let there = smoothstep(0.0, 0.07, reach);
     let rim = smoothstep(-0.34, -0.02, reach) * 0.55;

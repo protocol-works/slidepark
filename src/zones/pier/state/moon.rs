@@ -145,6 +145,13 @@ impl Pier {
             Sea::Real(_) => self.tide.step(dt, pull, floor),
         }
         let level = self.tide.level;
+        self.wet = (self.wet - DRIES * dt).max(level);
+        if let Some(feet) = facts.feet {
+            let past = Vec2::new(at.x - feet.x, at.z - feet.z);
+            if past.length() > 0.1 {
+                self.led = (Vec2::new(feet.x, feet.z), past.normalize());
+            }
+        }
         if held && self.swapped && level > HIGH - 0.35 {
             acts.step(STEP_TIDE);
         }

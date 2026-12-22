@@ -8,8 +8,10 @@
 mod behind;
 mod cast;
 mod ferry;
+mod flotsam;
 mod plan;
 mod props;
+mod rain;
 mod rig;
 mod script;
 mod shell;
@@ -42,8 +44,8 @@ use crate::zones::guests::{Dress, Figure, Hat};
 
 use cast::Cast;
 use plan::{
-    BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, DOOR, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN, MOON,
-    MOON_RADIUS, RENT, REST, ROWS, SEAM, SHEET, SUNK, WIND, landing,
+    BACK, BALL, BOARD, BOARDS, BOAT, BRIDGE, CLOTH, DOOR, EAVES, EDGE, FLOOR, HALL, HOOK, LANTERN,
+    MOON, MOON_RADIUS, RENT, REST, ROWS, SEAM, SHEET, SUNK, WIND, landing,
 };
 use shell::{LIP, MOUTH, Set, Skins};
 use state::Pier;
@@ -97,6 +99,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     let colliders = std::mem::take(&mut set.colliders);
     let waves = waves::Waves::build(&mut scene, &skins);
     let sea = water::build(&mut scene, ctx)?;
+    let flotsam = flotsam::build(&mut scene, &skins);
     let paper = sky::moon_skin(ctx, &mut scene, 0.42)?;
     lamps(&mut scene);
     // The light that is baked is today's, and what is not there today must not stand in it.
@@ -117,7 +120,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     zone.way_in = Some(Gate::Chute(Chute::new(vec![LIP + Vec3::Z * 2.0, LIP])));
     daylight(&mut zone);
     zone.bake = BakeSpec::default().with_texels_per_unit(9.0).with_volume(
-        Vec3::new(-HALL + 0.5, FLOOR + 0.3, CLOTH + 0.5),
+        Vec3::new(-HALL + 0.5, FLOOR + 0.3, BACK + 0.4),
         Vec3::new(HALL - 0.5, EAVES + 1.2, 18.4),
     );
     zone.bake.probe_spacing = 1.6;
@@ -153,6 +156,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
             sky: heavens.clone(),
             waves: waves.clone(),
             props: things.clone(),
+            flotsam: flotsam.clone(),
             sea,
             burning: [(glass, 9.0), (bulb, 14.0)],
             guests,
@@ -225,7 +229,7 @@ fn daylight(zone: &mut Zone) {
     }
     // The room behind the sky has a window of its own; its light falls through the holes in the rags.
     zone.baked.rects.push(
-        RectAreaLight::new(Vec3::new(BRIDGE.x, 7.3, -16.9), 0xffe6c4, 5.6, 2.4, 2.4)
+        RectAreaLight::new(Vec3::new(BRIDGE.x, 7.3, -16.9), 0xffe6c4, 15.0, 2.4, 2.4)
             .with_rotation(down),
     );
     let mut sun = SpotLight::new(
@@ -259,7 +263,7 @@ fn paper_moon(scene: &mut Scene, skin: StandardMaterial) -> Item {
     // On the first landing, if it is ever lost.
     let home = Pose3::new(landing(0) + Vec3::Y * 1.15, Quat::from_rotation_y(-0.8));
     let part = scene.add(
-        Mesh::new(Geometry::custom(sky::moon_mesh(0.2)), skin)
+        Mesh::new(Geometry::custom(sky::moon_mesh(0.2, 36)), skin)
             .with_name("moon-in-hand")
             .with_position(home.position)
             .with_rotation(home.rotation)
@@ -290,7 +294,14 @@ fn furnish(
         .map(|node| Effect::new(Trigger::Film, 0.0, EffectKind::Show(node)))
         .collect();
     // What the drawing shows and hides by itself is not among these.
-    let own = ["film-cloud", "film-gull", "film-coin"];
+    let own = [
+        "film-cloud",
+        "film-gull",
+        "film-coin",
+        "film-wet",
+        "film-lips",
+        "film-sitting",
+    ];
     for (sign, year) in [("film-", Trigger::Film), ("today-", Trigger::Unfilmed)] {
         let nodes = kit::find_all(scene, |name| name.starts_with(sign) && !own.contains(&name));
         effects.extend(

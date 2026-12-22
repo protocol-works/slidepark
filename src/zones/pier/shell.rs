@@ -124,9 +124,9 @@ pub fn build(set: &mut Set<'_>) {
             );
             if k > 0 {
                 studs.cuboid(
-                    v(0.2, EAVES - FLOOR, 0.22),
+                    v(EAVES - FLOOR, 0.2, 0.22),
                     v(wall - side * 0.1, (EAVES + FLOOR) * 0.5, z),
-                    Quat::IDENTITY,
+                    Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
                 );
             }
         }
@@ -187,9 +187,7 @@ pub fn gable(wall: &mut Parts, z: f32, thick: f32) {
 /// The ring of a slide's mouth and the plate it sits in; `out` is the way it faces along `z`.
 pub fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
     let skins = set.skins;
-    let paint = StandardMaterial::from_hex(0xc9b04a)
-        .with_roughness(0.45)
-        .with_rim(0.0);
+    let paint = skins.tower.with_color_hex(0xd8b64a).with_roughness(0.62);
     let into = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2 * out);
     let mut ring = Parts::new();
     ring.turned(
@@ -201,15 +199,15 @@ pub fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
             (1.0, -0.06),
             (1.0, 0.32),
         ],
-        32,
+        72,
         at,
         into.inverse(),
     );
-    set.trim(ring, paint, "collar");
+    set.put(ring, paint, "collar");
     let mut plate = Parts::new();
     plate.turned(
         &[(0.99, -0.012), (1.42, -0.012), (1.42, 0.03)],
-        32,
+        72,
         at,
         into.inverse(),
     );
@@ -218,7 +216,7 @@ pub fn collar(set: &mut Set<'_>, at: Vec3, out: f32) {
         let bolt = at + v(a.cos() * 1.22, a.sin() * 1.22, -out * 0.012);
         plate.egg(v(0.028, 0.028, 0.02), bolt, Quat::IDENTITY);
     }
-    set.trim(plate, skins.tower.with_color_hex(0x5a5f5c), "collar");
+    set.put(plate, skins.tower.with_color_hex(0x6d736f), "collar");
 }
 
 /// The floor one arrives on, the tank and its steps.

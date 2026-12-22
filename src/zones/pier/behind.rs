@@ -176,8 +176,8 @@ fn frame(set: &mut Set<'_>) {
     let back = z - 0.05;
     let mut bar = |a: Vec3, b: Vec3, wide: f32| {
         let way = (b - a).normalize_or(Vec3::Y);
-        let turn = Quat::from_rotation_z(-(way.x.atan2(way.y)));
-        wood.cuboid(v(wide, (b - a).length(), 0.045), (a + b) * 0.5, turn);
+        let turn = Quat::from_rotation_z(way.y.atan2(way.x));
+        wood.cuboid(v((b - a).length(), wide, 0.045), (a + b) * 0.5, turn);
     };
     for x in [x0 + 0.05, left - 0.06, right + 0.06, x1 - 0.05] {
         bar(v(x, low, back), v(x, roof, back), 0.09);
