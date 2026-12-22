@@ -9,6 +9,8 @@ use super::director::Director;
 use super::observe::{MAX_ITEMS, snapshot};
 use crate::app::playthrough::{Playthrough, Route};
 use crate::bake::BakeQuality;
+use crate::game::Stage;
+use crate::links::MATINEE;
 use crate::world::{LoadOptions, World};
 
 #[test]
@@ -52,7 +54,8 @@ fn the_full_route_cues_every_moment_once_and_nothing_every_frame() {
             *max = max.max(level.gain);
         }
         frames += 1;
-        if tick.done {
+        // The third lap has tests of its own.
+        if tick.done || run.game.stage() == Stage::Link(MATINEE) {
             break;
         }
     }

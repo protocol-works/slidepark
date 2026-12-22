@@ -22,6 +22,7 @@ mod stand_in;
 mod surface_tests;
 pub(crate) mod whale;
 
+pub use greenhouse::away as to_the_matinee;
 pub use observatory::SKY_BALL;
 
 use relic::prelude::Vec3;
