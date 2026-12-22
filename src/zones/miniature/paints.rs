@@ -67,6 +67,14 @@ pub struct Paints {
     pub wet: StandardMaterial,
     /// What the jug lets into the valley.
     pub water: StandardMaterial,
+    /// The lines of light on the cinema.
+    pub neon: StandardMaterial,
+    /// What falls from the can and from the jug, the pool of colour under it, and drops of both.
+    pub pour: StandardMaterial,
+    pub pour_water: StandardMaterial,
+    pub pool: StandardMaterial,
+    pub wet_paint: StandardMaterial,
+    pub drops: StandardMaterial,
 }
 
 impl Paints {
@@ -158,6 +166,19 @@ impl Paints {
             .with_emissive(0.6)
             .additive()
             .with_opacity(BEAM);
+        let wet_paint = plain(0xffffff, 0.16, 0.0).with_clearcoat(0.9, 0.07);
+        let falls = picture(scene, "miniature/pour.png")?;
+        let mut pour = (wet_paint.with_albedo_map(falls))
+            .with_emissive_map(falls)
+            .with_emissive(0.12)
+            .with_double_sided(true);
+        pour.alpha_cutoff = 0.5;
+        let jug = picture(scene, "miniature/pour_water.png")?;
+        let pour_water = plain(0xffffff, 0.05, 0.0)
+            .with_albedo_map(jug)
+            .with_double_sided(true)
+            .transparent(0.92);
+        let pool = wet_paint.with_albedo_map(picture(scene, "miniature/pool.jpg")?);
         Ok(Self {
             stuff,
             kinds,
@@ -206,7 +227,18 @@ impl Paints {
                 .transparent(0.05)
                 .with_double_sided(true),
             water: plain(0x2b5f63, 0.03, 0.0).transparent(0.80),
+            neon: plain(0xffe2bd, 0.3, 0.0).with_emissive(3.4),
+            pour,
+            pour_water,
+            pool,
+            wet_paint,
+            drops: plain(0xe4f2f4, 0.04, 0.0).transparent(0.75),
         })
+    }
+
+    /// The sheet of swatches for something `size` times as big.
+    pub fn painted(&self, _size: f32) -> StandardMaterial {
+        self.paint
     }
 
     /// The material of the model's parts of `kind`; `None` is what is painted.

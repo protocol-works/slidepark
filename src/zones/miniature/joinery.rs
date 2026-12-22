@@ -71,7 +71,7 @@ pub fn marks() -> MeshData {
             stain(0.0),
         ),
         (
-            Vec3::new(1.55, 2.15, LOFT_BACK - OFF),
+            Vec3::new(-1.75, 2.15, LOFT_BACK - OFF),
             Vec3::NEG_X,
             Vec2::new(1.5, 1.7),
             stain(1.0),

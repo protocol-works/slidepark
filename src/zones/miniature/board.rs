@@ -12,6 +12,7 @@ use super::loose;
 use super::movers;
 use super::paints::Paints;
 use super::park::{self, Track};
+use super::pour::{Pour, Shapes};
 use super::scale::{TABLE_TOP, TIMES, grown};
 use super::sides::BOATS;
 use super::small::{Swatch, woven};
@@ -39,6 +40,7 @@ pub struct Board {
     /// The drops from the can, and what comes up where they fall.
     drops: NodeId,
     opened: NodeId,
+    pour: Pour,
 }
 
 /// Hangs `geometry` in `group`.
@@ -76,6 +78,7 @@ pub fn boards(
         .collect();
     let glass = Geometry::custom(movers::headlamps());
     let arcs = Geometry::custom(super::crew::light());
+    let neon = Geometry::custom(super::booth::neon());
     let fallen = Geometry::custom(movers::fallen());
     let sponges = [0, 1].map(|kind| {
         let tree = Geometry::custom(movers::sponge(kind));
@@ -109,6 +112,7 @@ pub fn boards(
             .map(|(p, m)| (shared(p), m))
             .collect::<Vec<_>>()
     });
+    let shapes = Shapes::new();
     let dust = plain(0xb8ab94, 1.0, 0.0).transparent(0.0);
     [1.0, TIMES].map(|size| {
         let root = scene.add_group("board", grown(size));
@@ -150,6 +154,8 @@ pub fn boards(
         let arc = plain(0xf6f8ff, 0.3, 0.0).with_emissive(11.0);
         let lit = put(scene, root, &arcs, arc, "arc-lamps");
         unshadowed(scene, lit);
+        let neon = put(scene, root, &neon, paints.neon, "neon");
+        unshadowed(scene, neon);
         let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
         put(scene, tree, &fallen, paints.paint, "fallen");
         for ((tree, grove), tint) in sponges.iter().zip(paints.sponge) {
@@ -157,6 +163,7 @@ pub fn boards(
                 InstancedMesh::from_matrices(tree.clone(), tint, grove.clone()).with_name("sponge");
             scene.add_instanced_mesh_to(root, trees);
         }
+        let pour = Pour::new(scene, paints, &shapes, root, size);
         let water = put(scene, root, &flood, paints.water, "flood");
         let boats = std::array::from_fn(|k| {
             let paper = stuff.matt([0xfbf8f0, 0xf6e7b8, 0xfbf8f0, 0xf6d2c6, 0xfbf8f0][k % 5]);
@@ -205,6 +212,7 @@ pub fn boards(
             flakes,
             drops,
             opened,
+            pour,
         }
     })
 }
@@ -297,6 +305,7 @@ impl Board {
             }
         }
         self.snows(scene, stage);
+        self.pour.draw(scene, stage);
         let drips = &stage.sides.drips;
         // Nothing is drawn of what is not there.
         scene.set_visible(self.drops, drips.falling());

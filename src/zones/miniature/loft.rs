@@ -21,7 +21,7 @@ const LEVEL: Quat = Quat::IDENTITY;
 pub const WINDOW: (f32, f32) = (-3.05, 3.05);
 pub const SILL: f32 = 0.95;
 /// The lip the slide in ends in.
-pub const LIP: Vec3 = Vec3::new(-1.5, 1.1, LOFT_BACK);
+pub const LIP: Vec3 = Vec3::new(0.4, 1.1, LOFT_BACK);
 /// How far forward the closet of the slide out goes.
 const CLOSET: f32 = 0.95;
 /// Inner radius of the tubes.

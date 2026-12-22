@@ -6,6 +6,7 @@ use relic::prelude::*;
 
 use super::loose::{CAN, COUNT, GLOBE, SIZES, WHEEL};
 use super::park::{self, Track};
+use super::pour::Flow;
 use super::reel::Reel;
 use super::roll::{Block, Body};
 use super::scale::{ROCK, Rocked, outside};
@@ -129,6 +130,8 @@ pub struct Stage {
     /// Seconds the can has been pouring, and how far the colour has come, `0.0..=1.0`.
     pub pours: f32,
     pub bloom: f32,
+    /// What falls out of it.
+    pub paint: Flow,
     /// How much of the way out is real.
     pub mouth: f32,
     /// Where the marble is in its groove, `-1.0..=1.0`, and how fast it goes.
@@ -153,6 +156,8 @@ pub struct Stage {
     pub time: f32,
     /// Where the player stands, and which way they face.
     pub player: Option<(Vec3, f32)>,
+    /// The same as somebody else would see them.
+    pub me: Manner,
 }
 
 impl Default for Stage {
@@ -183,6 +188,7 @@ impl Default for Stage {
             tint: 0.0,
             pours: 0.0,
             bloom: 0.0,
+            paint: Flow::default(),
             mouth: 0.0,
             marble: (0.0, 0.0),
             astray: [0.0; COUNT],
@@ -202,6 +208,7 @@ impl Default for Stage {
             manners: 2.0,
             time: 0.0,
             player: None,
+            me: super::myself::manner(),
         }
     }
 }
@@ -425,7 +432,19 @@ impl Stage {
     /// side of the table, along the boards and into the mouth on the wall.
     fn colour(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let hung = facts.cradled.get(HOOK).copied().flatten();
-        if hung == Some(CAN) && facts.year == Year::Film && self.pours < POUR {
+        let runs = hung == Some(CAN) && facts.year == Year::Film && self.pours < POUR;
+        if self.paint.step(dt, runs) {
+            acts.cue("paint-lands", POURS_AT, 0.8);
+            acts.cue("paint-lands-giant", outside(POURS_AT), 1.0);
+            self.shake.y += 0.9;
+        }
+        if self.film && self.paint.runs() {
+            // It has more colour than anything here.
+            let falls = POURS_AT + Vec3::Y * 0.36;
+            acts.leaks.push(Leak::new(falls, 0.62));
+            acts.leaks.push(Leak::new(outside(falls), 15.0));
+        }
+        if runs {
             if self.pours == 0.0 {
                 acts.cue("colour-pours", POURS_AT + Vec3::Y * 0.5, 1.0);
                 acts.cue("colour-pours-giant", outside(POURS_AT), 1.0);
@@ -489,7 +508,7 @@ fn nudge(t: f32) -> f32 {
 }
 
 /// Where the can pours, and where the handwheel is.
-pub const POURS_AT: Vec3 = Vec3::new(-0.15, 0.85, -0.15);
+pub const POURS_AT: Vec3 = Vec3::new(0.02, 0.7735, 0.30);
 pub const WHEEL_AT: Vec3 = Vec3::new(0.98, 1.13, 1.02);
 
 impl Machine for Stage {
@@ -520,7 +539,11 @@ impl Machine for Stage {
         self.time += dt;
         self.film = facts.year == Year::Film;
         if let Some(feet) = facts.feet {
-            self.player = Some((feet, (-facts.look.x).atan2(-facts.look.z)));
+            let yaw = (-facts.look.x).atan2(-facts.look.z);
+            let was = self.player.map_or(feet, |(was, _)| was);
+            let speed = (feet - was).with_y(0.0).length() / dt.max(1e-4);
+            super::myself::follow(&mut self.me, dt, facts, feet, yaw, speed);
+            self.player = Some((feet, yaw));
         }
         if let Some(wheel) = facts.toys.get(TOY_WHEEL) {
             self.wound = wheel.turns();

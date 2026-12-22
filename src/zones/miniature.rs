@@ -17,9 +17,11 @@ mod joinery;
 mod loft;
 mod loose;
 mod movers;
+mod myself;
 mod old;
 mod paints;
 mod park;
+mod pour;
 mod projector;
 mod reel;
 mod roll;
@@ -40,7 +42,7 @@ use std::f32::consts::{FRAC_PI_4, PI};
 use relic::prelude::*;
 
 use crate::interact::film::{Cradle, FilmSet, Swap, Year, run_by};
-use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Pose3, Toy, Trigger};
+use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Toy, Trigger};
 use crate::interact::wheel::Wheel;
 use crate::look;
 use crate::puzzle::{PuzzleDef, StepDef};
@@ -50,7 +52,7 @@ use crate::zone::{
 };
 
 use cast::{Cast, Lofts};
-use loft::{BORE, LIP};
+use loft::BORE;
 use paints::Paints;
 use scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, outside};
 use state::{MOUTH, STEP_COLOUR, STEP_REEL, STEP_TREE, Stage, WHEEL_AT};
@@ -78,6 +80,10 @@ const LIGHTS: [Light; 3] = [
         today: 1100.0,
     },
 ];
+
+/// Where one gets to one's feet, and what one looks at: from this corner the cinema and the dome are
+/// to be seen on the table and, over them, by the window.
+const ARRIVES: (Vec3, Vec3) = (Vec3::new(2.1, 0.0, 1.6), Vec3::new(-1.0, 0.0, -1.35));
 
 /// The bulb on the empty stage.
 const GHOST_LIGHT: f32 = 70.0;
@@ -122,7 +128,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         interact_radius: 2.4,
         ..Exit::new(MOUTH, Vec3::X, 0.0)
     };
-    let arrival = Pose::facing(Vec3::new(LIP.x, 0.0, 2.35), Vec3::new(-0.2, 0.0, -1.0));
+    let arrival = Pose::facing(ARRIVES.0, ARRIVES.1);
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = colliders;
     zone.ways_out = vec![Gate::Chute(Chute::new(tubes::way_out()).with_radius(BORE))];
@@ -239,10 +245,7 @@ fn gameplay(
                 verb: "Pour over",
                 year: Year::Film,
                 accepts: vec![loose::CAN, loose::JUG],
-                rest: Pose3::new(
-                    fittings::HOOK_AT,
-                    Quat::from_rotation_y(0.9) * Quat::from_rotation_x(2.05),
-                ),
+                rest: pour::tipped(),
                 focus: Vec3::new(-0.05, 1.22, 0.05),
                 radius: 0.62,
             },

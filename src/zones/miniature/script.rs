@@ -21,6 +21,9 @@ const ROUND: [Vec3; 3] = [
     Vec3::new(-0.6, 0.0, -1.95),
 ];
 
+/// Where the window has nothing before it but the set.
+const AT_WINDOW: Vec3 = Vec3::new(0.05, 0.0, -1.95);
+
 /// From the arrival to the open mouth, and back to where one arrives.
 pub fn solve() -> Vec<Step> {
     let homes = homes();
@@ -37,11 +40,23 @@ pub fn solve() -> Vec<Step> {
         Step::Goggles,
         Step::Wait(0.6),
         // The ball comes along into the film, and brings its weight.
+        Step::WalkTo(Vec3::new(1.2, 0.0, 2.2)),
         Step::WalkTo(Vec3::new(-2.0, 0.0, 2.35)),
         Step::LookAt(ball),
         Step::Interact,
         Step::Wait(0.5),
         Step::Goggles,
+    ];
+    // At the window one sees who else has a ball.
+    steps.extend(ROUND.map(Step::WalkTo));
+    steps.extend([
+        Step::WalkTo(AT_WINDOW),
+        Step::LookAt(Vec3::new(0.1, 1.95, -8.0)),
+        Step::Wait(0.9),
+        Step::Shot("somebody"),
+        Step::WalkTo(ROUND[2]),
+        Step::WalkTo(ROUND[1]),
+        Step::WalkTo(ROUND[0]),
         Step::WalkTo(FRONT + Vec3::Z * 0.45),
         Step::WalkTo(FRONT),
         Step::LookAt(Vec3::new(-0.45, 1.15, -2.5)),
@@ -77,7 +92,7 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(set),
         Step::Wait(1.2),
         Step::Shot("tram-climbs"),
-    ];
+    ]);
     steps.extend(ROUND.map(Step::WalkTo));
     steps.extend([
         Step::LookAt(Vec3::new(3.5, 1.4, -5.0)),
@@ -157,13 +172,16 @@ pub fn solve() -> Vec<Step> {
             every: 0.6,
         },
         Step::Interact,
-        Step::Wait(2.0),
+        Step::Wait(1.3),
         Step::Shot("pour"),
+        Step::LookAt(Vec3::new(-7.0, 5.6, -13.0)),
+        Step::Wait(0.7),
+        Step::Shot("pour-outside"),
         Step::WalkTo(Vec3::new(-0.8, 0.0, -2.1)),
         Step::LookAt(Vec3::new(-8.0, 1.5, -24.0)),
         Step::Wait(1.4),
         Step::Shot("bloom"),
-        Step::LookAt(Vec3::new(-3.2, 2.5, -4.0)),
+        Step::LookAt(Vec3::new(-3.6, 2.7, -4.0)),
         Step::Wait(3.0),
         Step::Shot("curtain-clouds"),
         Step::WalkTo(ROUND[1]),
@@ -181,8 +199,9 @@ pub fn solve() -> Vec<Step> {
     ]);
     steps.extend(play());
     steps.extend([
-        Step::WalkTo(Vec3::new(-1.5, 0.0, 2.35)),
-        Step::LookAt(Vec3::new(-0.2, 1.4, -1.0)),
+        Step::WalkTo(Vec3::new(1.2, 0.0, 2.2)),
+        Step::WalkTo(Vec3::new(2.1, 0.0, 1.6)),
+        Step::LookAt(Vec3::new(-1.0, 1.4, -1.35)),
     ]);
     steps
 }

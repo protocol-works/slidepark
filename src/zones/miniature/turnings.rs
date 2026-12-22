@@ -199,16 +199,16 @@ pub fn trees() -> Vec<Mat4> {
     .collect()
 }
 
-/// The way of the curtain: over the rail, down, out by the lowest pane, and up into the sky; each
-/// with how wide it is there.
+/// The way of the curtain: over the rail, where it is drawn aside, down, out by the lowest pane, and
+/// up into the sky to the left of all there is to see; each with how wide it is there.
 const WAY: [(Vec3, f32); 7] = [
-    (Vec3::new(-2.42, 2.36, -2.50), 0.98),
-    (Vec3::new(-2.41, 1.98, -2.49), 0.96),
-    (Vec3::new(-2.40, 1.56, -2.53), 0.88),
-    (Vec3::new(-2.40, 1.41, -2.92), 0.86),
-    (Vec3::new(-2.75, 2.10, -4.60), 1.7),
-    (Vec3::new(-4.60, 5.60, -10.0), 4.6),
-    (Vec3::new(-8.20, 12.5, -20.0), 11.0),
+    (Vec3::new(-2.82, 2.36, -2.50), 0.50),
+    (Vec3::new(-2.82, 1.98, -2.49), 0.48),
+    (Vec3::new(-2.79, 1.56, -2.53), 0.46),
+    (Vec3::new(-2.74, 1.40, -2.92), 0.46),
+    (Vec3::new(-3.32, 2.60, -3.30), 0.75),
+    (Vec3::new(-3.90, 5.30, -6.10), 2.30),
+    (Vec3::new(-6.00, 11.0, -14.0), 6.50),
 ];
 /// Where along it the cloth is paint, and may come apart.
 const FAR: f32 = 0.60;
@@ -218,7 +218,7 @@ const OVER: f32 = 0.48;
 /// The clouds it comes apart into, on their way to the painted ones: where, how big, and which of
 /// the two pictures.
 const CLOUDS: [(Vec3, Vec2, u8); 6] = [
-    (Vec3::new(-9.6, 15.0, -24.0), Vec2::new(12.0, 8.0), 0),
+    (Vec3::new(-7.8, 14.0, -19.0), Vec2::new(11.0, 7.5), 0),
     (Vec3::new(-15.5, 17.5, -31.0), Vec2::new(17.0, 9.5), 1),
     (Vec3::new(-8.0, 22.0, -38.0), Vec2::new(24.0, 12.0), 1),
     (Vec3::new(-23.0, 27.0, -50.0), Vec2::new(32.0, 18.0), 0),
@@ -318,7 +318,7 @@ pub fn rail() -> Small {
         rail.rod(Vec3::new(x, y, z), Vec3::new(x, y, z - 0.2), 0.008, 6);
     }
     for k in 0..12 {
-        let x = -2.88 + k as f32 / 11.0 * 0.94;
+        let x = -3.05 + k as f32 / 11.0 * 0.46;
         rail.ring(Vec3::new(x, y - 0.006, z), Vec3::X, 0.02, 0.0025);
     }
     rail

@@ -5,6 +5,7 @@ use relic::prelude::*;
 use super::buildings::window;
 use super::ground::{CINEMA, on};
 use super::park::{Kind, Pile};
+use super::small::Small;
 
 const LEVEL: Quat = Quat::IDENTITY;
 
@@ -87,6 +88,45 @@ pub fn build(pile: &mut Pile) {
         (0.001, 0.010),
     ];
     iron.turned(&shade, 16, bulb, Quat::from_rotation_x(-0.5));
+}
+
+/// The lines of light round the top of the cinema: along both walls, up the steps of the front to
+/// its fin, and round the canopy.
+pub fn neon() -> MeshData {
+    let foot = on(CINEMA);
+    let mut glass = Small::new();
+    let mut line = |points: &[Vec3]| {
+        let at: Vec<Vec3> = points.iter().map(|p| foot + *p).collect();
+        for pair in at.windows(2) {
+            glass.rod(pair[0], pair[1], 0.0019, 6);
+        }
+    };
+    for side in [-1.0_f32, 1.0] {
+        let x = side * 0.219;
+        line(&[Vec3::new(x, 0.1545, -0.262), Vec3::new(x, 0.1545, 0.262)]);
+        let z = 0.274;
+        let steps = [
+            (0.205, 0.152),
+            (0.111, 0.152),
+            (0.111, 0.172),
+            (0.047, 0.172),
+            (0.047, 0.194),
+            (0.024, 0.194),
+            (0.024, 0.232),
+        ];
+        line(&steps.map(|(x, y)| Vec3::new(side * x, y, z)));
+        let (y, z) = (0.066, 0.313);
+        line(&[
+            Vec3::new(0.0, y, z),
+            Vec3::new(side * 0.124, y, z),
+            Vec3::new(side * 0.131, y, 0.270),
+        ]);
+    }
+    line(&[
+        Vec3::new(-0.205, 0.1745, -0.262),
+        Vec3::new(0.205, 0.1745, -0.262),
+    ]);
+    glass.mesh()
 }
 
 /// The bulb of the lamp over the tiny reel.
