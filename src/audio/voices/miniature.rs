@@ -60,6 +60,38 @@ pub const VOICES: &[Voice] = &[
             t(0.3, SeaRise, Used, 0.6).at_rate(1.3),
         ],
     ),
+    // What is poured arrives, thick or thin, and outside it does so from a great height.
+    voice(
+        "paint-lands",
+        1.5,
+        &[
+            t(0.0, SplashSmall, Used, 0.7).at_rate(0.7),
+            t(0.3, Drip, Used, 0.4).at_rate(0.7),
+            t(0.55, Drip, Used, 0.35).at_rate(0.6),
+        ],
+    ),
+    voice(
+        "paint-lands-giant",
+        10.0,
+        &[
+            t(0.0, BucketTip, Used, 1.0).at_rate(0.5),
+            t(0.15, ImpactSoft, Used, 0.8).at_rate(0.5),
+            t(0.8, SplashSmall, Used, 0.5).at_rate(0.5),
+        ],
+    ),
+    voice(
+        "water-lands",
+        1.5,
+        &[t(0.0, SplashSmall, Used, 0.6).at_rate(1.3)],
+    ),
+    voice(
+        "water-lands-giant",
+        10.0,
+        &[
+            t(0.0, BucketTip, Used, 0.9).at_rate(0.7),
+            t(0.4, SplashSmall, Used, 0.5).at_rate(0.6),
+        ],
+    ),
     voice(
         "bloom",
         8.0,
