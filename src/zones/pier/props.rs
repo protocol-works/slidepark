@@ -268,8 +268,6 @@ fn boat(set: &mut Set<'_>, stuff: &Stuff) -> [NodeId; 3] {
     nodes
 }
 
-/// Where the wreck of the boat lies.
-
 /// What is solid about it.
 pub fn wreck() -> Collider {
     Collider::cuboid_yaw(WRECKED - Vec3::Y * 0.2, v(1.5, 0.44, 2.5), 0.9)
