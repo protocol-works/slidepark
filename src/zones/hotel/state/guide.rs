@@ -125,7 +125,7 @@ impl Hotel {
                 return Some(if t < caught {
                     "There it goes."
                 } else {
-                    "Not hard enough. Once more."
+                    "Not hard enough. They haul it up once more."
                 });
             }
             Piano::Falls { end: End::Band, .. } => {

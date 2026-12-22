@@ -98,7 +98,8 @@ impl Hotel {
             self.pulled = Some(0.0);
             self.moved = Some((index, 0.0));
             acts.toast = Some(match (index, self.wish[index]) {
-                _ if index == 1 && !self.wish[0] => "Door 2 moves. Nothing has got that far yet",
+                (1, true) if !self.wish[0] => "Door 2 opens. Nothing has got that far yet",
+                (1, _) if !self.wish[0] => "Door 2 shuts. Nothing has got that far yet",
                 (0, true) => "Door 1 opens",
                 (0, _) => "Door 1 shuts",
                 (_, true) => "Door 2 opens",

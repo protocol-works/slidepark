@@ -194,7 +194,12 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
                     width / 2.0 + 30.0 - field::PROMPT_PAD.0 + 4.0,
                     height / 2.0 - 12.0 - field::PROMPT_PAD.1,
                 )
-                .child(field::prompt(prompt, live, model.overlays.device)),
+                .child(field::prompt(
+                    prompt,
+                    live,
+                    model.overlays.device,
+                    width / 2.0 - 2.0 * field::PROMPT_PAD.0 - 50.0,
+                )),
         );
     }
 

@@ -155,8 +155,10 @@ pub fn progress(live: &HudLive) -> El {
 pub const PROMPT_PAD: (f32, f32) = (11.0, 6.0);
 
 /// The prompt beside the reticle: the key cap (the controller's A, or the on-screen Use button
-/// for the `device` used last), verb and object, or why the action is not possible.
-pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
+/// for the `device` used last), verb and object, or why the action is not possible. A reason that is
+/// longer than the `room` to the edge of the screen goes below, on as many lines as it takes.
+pub fn prompt(prompt: PromptView, live: &HudLive, device: Device, room: f32) -> El {
+    let long = prompt.object.len() as f32 * 8.6 + 21.0 + prompt.reason.len() as f32 * 7.6 > room;
     let line = if prompt.available {
         row()
             .items_center()
@@ -180,6 +182,24 @@ pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
                     .font(body(16.0, 420.0))
                     .color(cream(0.92))
                     .halo(),
+            )
+    } else if long {
+        col()
+            .gap(4.0)
+            .w(room.min(330.0))
+            .child(
+                text(prompt.object)
+                    .font(body(16.0, 600.0))
+                    .color(cream(0.9))
+                    .halo(),
+            )
+            .child(
+                text(prompt.reason)
+                    .font(body(15.0, 420.0))
+                    .color(brass(1.0))
+                    .halo()
+                    .w_full()
+                    .wrap(),
             )
     } else {
         row()

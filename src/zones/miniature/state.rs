@@ -603,7 +603,7 @@ impl Machine for Stage {
         self.wind(dt, facts, acts);
         self.colour(dt, facts, acts);
         self.answer(dt, facts, acts);
-        self.remark(acts);
+        self.remark(facts.holds(CAN), acts);
         let globe = self.items[GLOBE];
         let mut sides = std::mem::take(&mut self.sides);
         sides.step(dt, facts, acts, self, globe);

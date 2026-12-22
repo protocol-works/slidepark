@@ -231,7 +231,8 @@ impl Play {
                     }
                     runtime.release(gameplay, item, grip.pose(), linear, angular);
                     hands = Hands::Empty;
-                    if !self.told_weight && !runtime.is_real(item) {
+                    // What is thrown shows by itself what comes of it.
+                    if !self.told_weight && !throw && !runtime.is_real(item) {
                         self.told_weight = true;
                         self.hud.push_toast(filming::WEIGHTLESS);
                     }

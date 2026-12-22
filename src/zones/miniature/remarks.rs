@@ -17,7 +17,7 @@ const NEAR: f32 = 2.8;
 
 impl Stage {
     /// Says it anew in every tick, as things stand.
-    pub(super) fn remark(&self, acts: &mut Acts) {
+    pub(super) fn remark(&self, pouring: bool, acts: &mut Acts) {
         let mut say = |of, says, at, radius, reach| {
             acts.remarks.push(Remark {
                 of,
@@ -63,13 +63,12 @@ impl Stage {
         if !self.film {
             return;
         }
-        say(
-            "hill",
-            "Here the park runs off the table and goes on as the floor",
-            Vec3::new(2.10, 0.34, -0.62),
-            0.48,
-            2.4,
-        );
+        let hill = if pouring {
+            "The park on the table is what is grey. Pour it there"
+        } else {
+            "Here the park runs off the table and goes on as the floor"
+        };
+        say("hill", hill, Vec3::new(2.10, 0.34, -0.62), 0.48, 2.4);
         if let Some((feet, _)) = self.player.filter(|(feet, _)| myself::stands_clear(*feet)) {
             // It stands as far away as a church tower would.
             say(

@@ -531,6 +531,7 @@ impl Machine for Hotel {
         let taken = facts.is_done(STEP_REEL);
         acts.flag(FLAG_REEL, !taken);
         acts.way = Some(taken);
+        acts.shut = (self.safe > 0.6 && !taken).then_some("The reel first");
         let near = matches!(self.piano, Piano::Hangs) && facts.is_done(STEP_CLIMB);
         let own = facts.tints.get(PIANO).is_some_and(|tint| tint.colour);
         // It blushes when something with a colour comes near, and keeps what was thrown at it.
