@@ -16,6 +16,8 @@ Every file in this folder was made for this project; nothing is third-party.
 - `signs_albedo.jpg`: number plates, door signs, the lever plates, the maker's card of the piano, its
   sheet music (random notes) and the dial of the safe, drawn by a script with the Inter typeface in
   `assets/hud/` (see `assets/hud/SOURCES.md`).
+- `husk_albedo.jpg`, `husk_height.jpg`, `leaf_albedo.jpg`: the coir of a coconut, strand by strand, and
+  the leaflet of a palm, drawn by a script from noise.
 - `stencil.png`: the numbers and words painted on the flats and the floor, drawn by the same script.
 
 The room also uses textures of the cinema and the greenhouse, listed in their own folders.

@@ -205,7 +205,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         let power = Cell::ALL.get(index).map_or(
             // Tea and bath, then the gallery.
             if index < Cell::ALL.len() + 2 {
-                8.0
+                4.6
             } else {
                 15.0
             },

@@ -13,7 +13,7 @@ use super::furniture::{POT, teapot};
 use still::{BOWL, CUP};
 pub use still::{bath_light, build, tea_light, tub};
 
-use super::kit::{Skin, Skins};
+use super::kit::{Skin, Skins, hash};
 pub use super::nut::NUT;
 use super::nut::coconut;
 use super::plan::{BATH, BELL, CORD, CROWN, Cell, GALLERY, HOLLOW, HOOK};
@@ -293,7 +293,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         );
     }
     // Without a colour, and too thin a tea for one.
-    let pale = plain(0xb9b1a6, 0.1, 0.0);
+    let pale = plain(0x7d7770, 0.08, 0.0);
     let drops = drops.spawn(scene, pale, "tea-drops", origin);
     let mut lump = Parts::new();
     lump.block(Vec3::splat(0.034), 0.004, Vec3::ZERO, FLAT);
@@ -328,12 +328,13 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         .cone(Vec3::ZERO, Vec3::Y * 0.42, 0.07, 0.022, 12)
         .egg(v(0.034, 0.05, 0.034), Vec3::Y * 0.47, FLAT)
         .egg(Vec3::splat(0.022), v(0.01, 0.6, 0.0), FLAT);
-    for k in 0..34_u8 {
-        let a = f32::from(k) * 2.4;
-        let out = 0.35 + 0.65 * ((f32::from(k) * 0.618).fract());
-        let high = 1.0 - 0.75 * out * out;
+    for k in 0..34_u32 {
+        let h = |s: u32| hash(k, 2700 + s);
+        let a = h(1) * TAU;
+        let out = 0.25 + 0.85 * h(2);
+        let high = (1.0 - 0.75 * out * out).max(0.0) + 0.35 * h(4);
         let at = v(a.cos() * out * 0.42, high * 0.62, a.sin() * out * 0.34);
-        let size = 0.010 + 0.014 * (f32::from(k) * 0.37).fract();
+        let size = 0.008 + 0.014 * h(3);
         splash.egg(v(size, size * 1.5, size), at, FLAT);
     }
     let clear = plain(0x9fb2b8, 0.06, 0.0);

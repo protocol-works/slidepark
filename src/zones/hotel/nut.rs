@@ -35,7 +35,7 @@ fn reach(way: Vec3) -> f32 {
     // Three soft edges from pole to pole, one flat side, and a blunt tip.
     let ridges = 0.042 * (3.0 * a + 0.9).cos() + 0.022 * (2.0 * a + 0.4).sin();
     let lumps = 0.010 * (7.0 * a + 5.0 * way.y).sin() + 0.008 * (11.0 * way.y - 2.0 * a).sin();
-    let tip = 0.13 * smooth((-way.y - 0.35) / 0.65);
+    let tip = 0.115 * smooth((-way.y - 0.35) / 0.65);
     let brow = -0.03 * smooth((way.y - 0.5) / 0.5);
     let dents = (0..3).fold(0.0_f32, |deep, k| {
         let off = way.dot(eye(k)).clamp(-1.0, 1.0).acos();
