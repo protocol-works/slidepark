@@ -1,6 +1,6 @@
 //! What the maker of the hillside left lying about in it. There is more of it from bend to bend, and
 //! it says how large everything is before the edge of the table does: a tree on a wire and a base, a
-//! tape measure pulled across the valley, a pencil as long as a house, a clamp.
+//! tape measure pulled across the valley, the stub of a pencil as long as a house, a clamp.
 //!
 //! All of it belongs to the model: beside the trees it is as large as such things are beside the
 //! trees on a table, and at the end it is as large as life.
@@ -16,7 +16,7 @@ use crate::links::meshkit::hash1;
 /// metres.
 const TREE: (f32, f32, f32) = (19.5, 4.4, 2.2);
 const TAPE: (f32, f32) = (31.5, 0.6);
-const PENCIL: (f32, f32, f32) = (38.0, 3.3, 1.4);
+const PENCIL: (f32, f32, f32) = (37.0, 2.9, 1.4);
 const CLAMP: (f32, f32, f32) = (46.8, 2.05, 0.7);
 /// The tape and the pencil are this much larger than that again, or they would go by unseen.
 const PLAIN: f32 = 2.4;
@@ -190,12 +190,12 @@ fn tape(models: &mut Models, open: &Open, land: &Land) {
     );
 }
 
-/// A pencil, red, with six sides, and what came off when it was last sharpened.
+/// A pencil, yellow, with six sides, and what came off when it was last sharpened.
 fn pencil(models: &mut Models, open: &Open, land: &Land) {
     let (x, out, _) = PENCIL;
     let k = large(open, x) * PLAIN;
     let (at, ahead, right) = beside(open, (x, out));
-    let (long, r) = (0.172 * k, 0.0052 * k);
+    let (long, r) = (0.100 * k, 0.0078 * k);
     let way = (ahead * 0.55 - right * out.signum() * 0.83).normalize_or(Vec3::X);
     let foot = |d: f32| {
         let p = at + way * d;
@@ -208,9 +208,9 @@ fn pencil(models: &mut Models, open: &Open, land: &Land) {
             .parts(kind, x)
             .cone(on(from), on(to), ra * r, rb * r, sides);
     };
-    piece(Kind::Red, (0.075, 0.875), (1.0, 1.0), 6);
+    piece(Kind::Yellow, (0.075, 0.875), (1.0, 1.0), 6);
     piece(Kind::Brass, (0.030, 0.078), (1.04, 1.04), 14);
-    piece(Kind::Paper, (0.0, 0.032), (0.98, 1.0), 14);
+    piece(Kind::Red, (0.0, 0.032), (0.98, 1.0), 14);
     piece(Kind::Wood, (0.875, 0.965), (0.97, 0.34), 12);
     piece(Kind::Black, (0.965, 1.0), (0.34, 0.04), 8);
     // Shavings, edged with its paint.
@@ -232,7 +232,7 @@ fn pencil(models: &mut Models, open: &Open, land: &Land) {
             .parts(Kind::Wood, x)
             .strap(&curl(wide), Vec3::Y, r * 1.5, 0.004);
         models
-            .parts(Kind::Red, x)
+            .parts(Kind::Yellow, x)
             .strap(&curl(wide * 1.03), Vec3::Y, r * 0.3, 0.004);
     }
 }

@@ -128,20 +128,24 @@ pub(super) fn build(
 
 /// The floor of the loft, but for where the ride goes down through it behind the flat.
 fn boards_of(middle: Vec3, (over, side): (Vec3, Vec3), beyond: &[Vec3]) -> MeshData {
-    const TILE: f32 = 2.0;
+    const TILE: f32 = 1.0;
+    // The boards run the way the ride does.
+    let ahead = (beyond[1] - beyond[0]).with_y(0.0).normalize_or(over);
+    let right = ahead.cross(Vec3::Y);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    for k in 0..60 * 30_u32 {
-        let (i, j) = ((k % 60) as f32 - 30.0, (k / 60) as f32 - 3.0);
+    for k in 0..120 * 60_u32 {
+        let (i, j) = ((k % 120) as f32 - 60.0, (k / 120) as f32 - 6.0);
         let at = |di: f32, dj: f32| middle + side * (i + di) * TILE + over * (j + dj) * TILE;
         let off = |p: &Vec3| at(0.5, 0.5) - *p;
-        if (beyond.iter()).any(|p| off(p).y.abs() < 2.2 && off(p).with_y(0.0).length() < 3.2) {
+        if (beyond.iter()).any(|p| off(p).y.abs() < 1.6 && off(p).with_y(0.0).length() < 1.9) {
             continue;
         }
         let base = mesh.vertices.len() as u16;
         for (di, dj) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
-            let uv = [(i + di) * TILE, (j + dj) * TILE];
+            let p = at(di, dj);
+            let uv = [(p - middle).dot(ahead), (p - middle).dot(right)];
             mesh.vertices
-                .push(Vertex::new(at(di, dj).to_array(), [0.0, 1.0, 0.0], uv));
+                .push(Vertex::new(p.to_array(), [0.0, 1.0, 0.0], uv));
         }
         mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|n| base + n));
     }
@@ -492,8 +496,7 @@ const LOFT_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let p = in.world_pos;
-    // They run on from the edge of the table, away from whoever comes.
-    let q = in.uv.yx;
+    let q = in.uv;
     // Boards a hand's breadth and a half wide and four metres long, their ends staggered, each with
     // a grain and a colour of its own, and a dark gap round it.
     let wide = 0.21;
@@ -527,7 +530,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let r = reflect(-v, normalize(vec3<f32>(wave * 0.4, 1.0, wave)));
     let gleam = pow(max(dot(normalize(r * vec3<f32>(1.0, 0.45, 1.0)), normalize(to * vec3<f32>(1.0, 0.45, 1.0))), 0.0), 26.0);
     let glance = pow(1.0 - max(v.y, 0.0), 4.0);
-    var c = t * (vec3<f32>(0.21, 0.160, 0.115) + vec3<f32>(1.0, 0.68, 0.36) * pool * 1.5);
+    var c = t * (vec3<f32>(0.27, 0.215, 0.160) + vec3<f32>(1.0, 0.68, 0.36) * pool * 1.5);
     c += vec3<f32>(1.0, 0.62, 0.30) * (glance * pool * 0.10 + gleam * (0.05 + 0.40 * glance) * (0.55 + 0.6 * worn));
     return vec4<f32>(c, 1.0);
 }
