@@ -43,7 +43,9 @@ use super::cinema;
 use state::House;
 
 /// What of the cinema is only there today.
-const TODAY: [&str; 9] = [
+const TODAY: [&str; 10] = [
+    // They stand in for the seats when the light is baked, and show where a back is missing.
+    "seat-occluders",
     "exit-door",
     "exit-door-brass",
     "breach-bricks",

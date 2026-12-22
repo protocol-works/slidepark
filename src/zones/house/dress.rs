@@ -199,8 +199,8 @@ const GLOWS: [(Vec3, f32, f32); 7] = [
     // In front of the hoist, for whoever holds the reel out there.
     (Vec3::new(-0.3, 2.35, 8.0), 0.9, 4.5),
     // The two lamps in the ceiling under the balcony, onto the backs of the seats.
-    (Vec3::new(-3.5, 3.55, 8.6), 3.4, 11.0),
-    (Vec3::new(3.5, 3.55, 8.6), 3.4, 11.0),
+    (Vec3::new(-3.5, 3.2, 8.6), 3.1, 11.0),
+    (Vec3::new(3.5, 3.2, 8.6), 3.1, 11.0),
 ];
 
 /// Hangs them up, all of them out. Returns the first.
