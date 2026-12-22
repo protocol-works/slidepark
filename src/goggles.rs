@@ -519,12 +519,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (stone > 0.0) {
         let q = p * vec2<f32>(0.86, 1.0);
         let turn = (atan2(q.y, q.x) / 6.2831853 + 0.5) * 18.0;
-        let of = fract(turn) - 0.5;
+        let side = fract(turn) - 0.5;
         // Straight from edge to edge, not round.
-        let out = length(q) * cos(of * 0.3491) / 0.9848;
+        let out = length(q) * cos(side * 0.3491) / 0.9848;
         let within = smoothstep(0.985, 1.02, out);
         let tone = speck(vec2<f32>(floor(turn), 7.0));
-        let edge = smoothstep(0.03, 0.0, abs(abs(of) - 0.5) * out) + smoothstep(0.016, 0.0, abs(out - 1.0));
+        let edge = smoothstep(0.03, 0.0, abs(abs(side) - 0.5) * out) + smoothstep(0.016, 0.0, abs(out - 1.0));
         cut = stone * clamp(within * mix(0.05, 0.15, tone) + edge * 0.13 * smoothstep(0.96, 1.0, out), 0.0, 0.3);
         light = mix(light, mix(vec3<f32>(0.10, 0.12, 0.18), vec3<f32>(0.80, 0.90, 1.0), max(tone, edge)), step(shut, 0.5) * step(0.001, cut));
     }
