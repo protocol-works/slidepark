@@ -32,8 +32,11 @@ pub(super) fn broken(set: &mut Set) {
         }
         // One still stands, one leans on the trunk, two are stumps and two lie about.
         let whole = baluster(0.0, 1.0);
-        let stump = baluster(0.0, 0.3);
-        let top = baluster(0.3, 1.0);
+        let mut stump = baluster(0.0, 0.3);
+        // Broken off, not cut off.
+        stump.extend([(0.045, 0.285), (0.024, 0.30), (0.001, 0.275)]);
+        let mut top = vec![(0.001, 0.36), (0.04, 0.33)];
+        top.extend(baluster(0.3, 1.0));
         for (profile, at, turn) in [
             (&whole, Vec3::new(5.76, 0.0, 0.0), Quat::IDENTITY),
             (
@@ -97,7 +100,7 @@ pub(super) fn broken(set: &mut Set) {
 }
 
 /// A baluster, as radius and height.
-const BALUSTER: [(f32, f32); 11] = [
+const BALUSTER: [(f32, f32); 12] = [
     (0.055, 0.1),
     (0.055, 0.15),
     (0.036, 0.18),
@@ -109,6 +112,7 @@ const BALUSTER: [(f32, f32); 11] = [
     (0.032, 0.76),
     (0.055, 0.82),
     (0.055, 0.88),
+    (0.001, 0.882),
 ];
 
 /// A length of balustrade along the edge of the gallery.

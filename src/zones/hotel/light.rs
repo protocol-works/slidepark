@@ -39,11 +39,11 @@ const SUN: Beam = Beam {
 /// One hard lamp over the glass of the roof, high up on the right: it lights the floors near the
 /// front and the faces of things, and leaves the backs of the rooms to themselves.
 const LAMP: Beam = Beam {
-    from: Vec3::new(4.2, 19.5, 5.0),
+    from: Vec3::new(6.0, 26.5, 8.5),
     to: Vec3::new(-1.6, 5.0, -5.4),
     colour: 0xffffff,
-    power: 3400.0,
-    half: 0.42,
+    power: 7000.0,
+    half: 0.30,
 };
 /// How bright the lamp of a room is: no two are alike, all are well under the lamp over the roof,
 /// and the one behind the piano, on the pale fan of the bandstand, is the brightest.
@@ -51,20 +51,20 @@ const fn lamp(cell: Cell) -> f32 {
     match cell {
         Cell::Bar => 3.4,
         Cell::Safe => 2.0,
-        Cell::Desk => 2.8,
-        Cell::Study => 1.9,
+        Cell::Desk => 8.0,
+        Cell::Study => 2.4,
         Cell::Band => 5.6,
-        Cell::Parlour => 2.7,
+        Cell::Parlour => 4.2,
         Cell::Bed => 2.4,
         Cell::Ball => 2.5,
-        Cell::Loft => 2.6,
+        Cell::Loft => 4.2,
     }
 }
 
 /// Lights `zone` and says how its light is baked.
 pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
     let spot = |beam: &Beam| {
-        SpotLight::look_at(beam.from, beam.to, beam.colour, beam.power, 45.0, beam.half)
+        SpotLight::look_at(beam.from, beam.to, beam.colour, beam.power, 60.0, beam.half)
     };
     let mut key = spot(&SUN);
     key.cast_shadow = true;
@@ -123,7 +123,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
-    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0045);
+    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0028);
 }
 
 /// What polished things reflect where there is nothing better: a dark hall, a bright roof light and
@@ -181,7 +181,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let lamps = [
         (KEY, beam.power),
         (RIM, hotel.beam),
-        (LOBBY, if film { 60.0 } else { 0.0 }),
+        (LOBBY, if film { 130.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {
         if let Some(light) = scene.spot_lights_mut().get_mut(index) {
@@ -205,7 +205,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         let power = Cell::ALL.get(index).map_or(
             // Tea and bath, then the gallery.
             if index < Cell::ALL.len() + 2 {
-                4.0
+                8.0
             } else {
                 15.0
             },

@@ -155,7 +155,7 @@ impl Skins {
             Skin::Lamp,
             (
                 plain(0x8d8069, 0.8, 0.0).with_double_sided(true),
-                shade.with_emissive(1.5),
+                shade.with_emissive(1.15),
             ),
         );
         let mut cut = |dir: &str, file: &str| -> BuildResult<StandardMaterial> {
@@ -220,6 +220,9 @@ impl Skins {
             if let Some((_, film)) = all.get_mut(&skin) {
                 film.color = film.color.map(|c| c * 0.68);
             }
+        }
+        if let Some((_, film)) = all.get_mut(&Skin::Linen) {
+            film.color = film.color.map(|c| c * 0.72);
         }
         Ok(Self(all))
     }

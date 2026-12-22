@@ -44,16 +44,20 @@ pub fn items(scene: &mut Scene, stuff: &Stuff, coats: [StandardMaterial; 2]) -> 
         let turn = Quat::from_rotation_y(0.4 - 1.3 * k as f32) * Quat::from_rotation_x(0.8);
         items.push(coconut(scene, coats, at, turn));
     }
-    // Under the bunch they fell from.
-    for (k, (x, z)) in [(-0.47_f32, 0.05_f32), (-0.28, 0.12), (-0.09, 0.08)]
-        .into_iter()
-        .enumerate()
-    {
-        let at = v(CROWN.x + x, GALLERY + 0.72 + NUT + 0.004, CROWN.z + z);
-        let turn = Quat::from_rotation_y(2.1 * k as f32 - 0.9) * Quat::from_rotation_x(1.1);
-        items.push(coconut(scene, coats, at, turn));
+    for k in 0..WINDFALLS.len() {
+        let turn = Quat::from_rotation_y(0.9 * k as f32 - 1.9) * Quat::from_rotation_x(0.75);
+        items.push(coconut(scene, coats, windfall(k), turn));
     }
     items
+}
+
+/// The coconuts under the bunch they fell from, from the crown of the palm.
+const WINDFALLS: [(f32, f32); 3] = [(-0.60, 0.06), (-0.42, 0.13), (-0.235, 0.10)];
+
+/// Where the one with the number `index` lies.
+pub fn windfall(index: usize) -> Vec3 {
+    let (x, z) = WINDFALLS[index.min(WINDFALLS.len() - 1)];
+    v(CROWN.x + x, GALLERY + 0.72 + NUT + 0.004, CROWN.z + z)
 }
 
 /// What moves at the side.
@@ -274,13 +278,13 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         let (a, b) = (-u * TAU, w * PI);
         let way = v(a.cos() * b.sin(), -b.cos(), a.sin() * b.sin());
         let neck = 0.75 * (((-way.y - 0.55) / 0.45).max(0.0)).powi(2);
-        let at = way * (0.066 * (blob(a, b) + neck)) + Vec3::Y * 0.105;
+        let at = way * (0.088 * (blob(a, b) + neck)) + Vec3::Y * 0.14;
         (at, [a, b])
     });
     for (at, size) in [
-        (v(0.085, 0.205, 0.02), 0.021),
-        (v(-0.05, 0.25, -0.03), 0.014),
-        (v(0.02, 0.275, 0.05), 0.009),
+        (v(0.115, 0.27, 0.02), 0.028),
+        (v(-0.065, 0.32, -0.03), 0.019),
+        (v(0.03, 0.36, 0.05), 0.012),
     ] {
         drops.egg(
             v(size, size * 1.25, size),
@@ -288,7 +292,9 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
             Quat::from_rotation_z(at.x * 9.0),
         );
     }
-    let drops = drops.spawn(scene, wet, "tea-drops", origin);
+    // Without a colour, and too thin a tea for one.
+    let pale = plain(0xb9b1a6, 0.1, 0.0);
+    let drops = drops.spawn(scene, pale, "tea-drops", origin);
     let mut lump = Parts::new();
     lump.block(Vec3::splat(0.034), 0.004, Vec3::ZERO, FLAT);
     let white = plain(0xf2ede0, 0.7, 0.0);
@@ -299,20 +305,24 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         Pose3::new(sugar(), on_east_wall()),
     );
     let mut splash = Parts::new();
-    // A ring of tongues with drops at their ends, and a column in the middle.
-    for k in 0..15_u8 {
-        let a = f32::from(k) / 15.0 * TAU;
-        let long = 0.75 + 0.5 * (f32::from(k) * 0.618).fract();
-        let way = v(a.cos(), 0.0, a.sin() * 0.7);
-        let line = [
-            way * 0.17,
-            way * 0.23 + Vec3::Y * (0.17 * long),
-            way * (0.31 + 0.03 * long) + Vec3::Y * (0.33 * long),
-        ];
-        splash
-            .cone(line[0], line[1], 0.034, 0.02, 7)
-            .cone(line[1], line[2], 0.02, 0.006, 7)
-            .egg(Vec3::splat(0.017 * long), line[2] + way * 0.02, FLAT);
+    // A crown of water with drops at its points, and a column in the middle.
+    let rim = |a: f32| 0.22 + 0.10 * (a * 5.5).sin().abs() + 0.05 * (a * 3.0 + 1.0).sin();
+    let crown = |u: f32, w: f32, inside: f32| {
+        let a = u * TAU;
+        let out = 0.15 + 0.20 * w * w - inside;
+        (v(a.cos() * out, rim(a) * w, a.sin() * out * 0.75), [a, w])
+    };
+    splash
+        .sheet(66, 7, |u, w| crown(1.0 - u, w, 0.0))
+        .sheet(66, 7, |u, w| crown(u, w, 0.007));
+    for k in 0..11_u8 {
+        let a = (f32::from(k) + 0.5) / 11.0 * TAU;
+        let at = v(a.cos() * 0.37, rim(a) + 0.03, a.sin() * 0.28);
+        splash.egg(
+            Vec3::splat(0.012 + 0.008 * (f32::from(k) * 0.618).fract()),
+            at,
+            FLAT,
+        );
     }
     splash
         .cone(Vec3::ZERO, Vec3::Y * 0.42, 0.07, 0.022, 12)
@@ -326,7 +336,7 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
         let size = 0.010 + 0.014 * (f32::from(k) * 0.37).fract();
         splash.egg(v(size, size * 1.5, size), at, FLAT);
     }
-    let clear = plain(0xdfeaf0, 0.08, 0.0);
+    let clear = plain(0x9fb2b8, 0.06, 0.0);
     let splash = splash.spawn(scene, clear, "bath-splash", Pose3::new(BATH, FLAT));
     film.extend([stream, drops, lump, splash]);
     for node in [stream, drops, lump, splash] {

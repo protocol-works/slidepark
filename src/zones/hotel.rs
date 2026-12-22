@@ -55,7 +55,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let coir = ctx.material(&mut scene, "husk", 0.17)?.with_roughness(0.95);
     let leaf = ctx.material(&mut scene, "leaf", 1.0)?.with_roughness(0.55);
     let coats = Coats {
-        nut: [coir, plain(0x1b110a, 0.7, 0.0)].map(|m| m.with_rim(0.0)),
+        nut: [coir, plain(0x120b07, 0.85, 0.0)].map(|m| m.with_rim(0.0)),
         leaf: leaf.with_rim(0.0).with_double_sided(true),
     };
 
@@ -206,7 +206,6 @@ fn furnish(
         bark: skins.of(Skin::Bark).0,
         coir: coats.nut[0],
         leaf: coats.leaf,
-        husk: skins.of(Skin::Husk).0.with_double_sided(true),
         wood: skins.of(Skin::Wood).0,
         boards: skins.of(Skin::Boards).0,
     };

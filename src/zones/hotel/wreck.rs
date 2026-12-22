@@ -6,9 +6,10 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+use super::fall::smooth;
 use super::furniture::ivy;
 use super::kit::{Skin, Skins, hash};
-use super::piano::{frame, outline, prism};
+use super::piano::{outline, prism};
 use super::plan::{SAFE, SAFE_TOP};
 use super::state::SINKS;
 use crate::interact::kit::{Parts, plain};
@@ -26,13 +27,13 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Vec<NodeId> {
     let top = SAFE_TOP - SINKS;
     // The keyboard over the edge, lower on the right.
     let bed = Mat4::from_rotation_translation(
-        Quat::from_rotation_z(-0.13) * Quat::from_rotation_y(-0.12) * Quat::from_rotation_x(0.42),
-        v(0.42, top + 0.07, 0.03),
+        Quat::from_rotation_z(-0.13) * Quat::from_rotation_y(-0.12) * Quat::from_rotation_x(0.85),
+        v(0.38, top + 0.09, 0.09),
     );
     // The red is still there where no sun gets to it.
-    let faded = plain(0x5a1712, 0.62, 0.0);
+    let faded = plain(0x3a0d09, 0.7, 0.0);
     vec![
-        iron(top).spawn(scene, stuff.metal(0x7a5636, 0.6), "wreck-iron", at),
+        iron(top).spawn(scene, stuff.metal(0x9a7440, 0.45), "wreck-iron", at),
         wood(top, bed).spawn(scene, faded, "wreck-wood", at),
         keys(bed).spawn(scene, plain(0xcfc4a4, 0.55, 0.0), "wreck-keys", at),
         green(top).spawn(scene, skins.of(Skin::Ivy).0, "wreck-ivy", at),
@@ -40,15 +41,50 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Vec<NodeId> {
 }
 
 fn iron(top: f32) -> Parts {
-    let mut bare = Parts::new();
-    frame(&mut bare, 8);
     let mut iron = Parts::new();
-    // On its front edge on the mattresses, beside the door, its back against the corner.
+    // The frame on its front edge on the mattresses, beside the door, its back against the corner:
+    // a harp now, for there is nothing left behind the strings.
+    let mut harp = Parts::new();
+    let front = 0.27;
+    let mut rim: Vec<Vec3> = (outline(front).iter()).map(|p| v(p.x, 0.0, p.y)).collect();
+    rim.push(rim[0]);
+    harp.bent(&rim, 0.024, 8);
+    harp.block(
+        v(1.44, 0.03, 0.13),
+        0.01,
+        v(0.0, 0.0, front - 0.06),
+        Quat::IDENTITY,
+    );
+    let tail = |x: f32| -0.66 + 0.80 * smooth((x + 0.1) / 0.8);
+    for k in 0..5_u8 {
+        let x = -0.56 + 0.26 * f32::from(k);
+        harp.rod(
+            v(x, 0.012, front - 0.06),
+            v(x - 0.06, 0.012, tail(x - 0.06) + 0.02),
+            0.017,
+            8,
+        );
+    }
+    for k in 0..30_u32 {
+        let x = -0.64 + 0.043 * k as f32;
+        if hash(k, 2280) > 0.7 {
+            continue;
+        }
+        harp.rod(
+            v(x, 0.022, front - 0.07),
+            v(x - 0.03, 0.022, tail(x - 0.03) + 0.03),
+            0.003,
+            4,
+        );
+    }
     iron.add(
-        &bare.mesh(),
-        Mat4::from_rotation_translation(
-            Quat::from_rotation_y(0.42) * Quat::from_rotation_x(1.24) * Quat::from_rotation_y(0.10),
-            v(-1.46, 0.52, 0.02),
+        &harp.mesh(),
+        Mat4::from_scale_rotation_translation(
+            Vec3::splat(1.25),
+            Quat::from_rotation_y(0.34)
+                * Quat::from_rotation_x(1.27)
+                * Quat::from_rotation_z(-0.07),
+            v(-1.30, 0.62, 0.30),
         ),
     );
     // Strings that let go: they run out over the edge, hang, and curl up at their ends. Those over
@@ -93,12 +129,12 @@ fn iron(top: f32) -> Parts {
 
 fn wood(top: f32, bed: Mat4) -> Parts {
     let mut wood = Parts::new();
-    // Half the lid, over the edge like a tongue.
+    // Half the lid, upright at the back.
     wood.add(
         &prism(&outline(0.1), 0.0, 0.026, 0.02),
         Mat4::from_rotation_translation(
-            Quat::from_rotation_y(0.22) * Quat::from_rotation_z(0.06) * Quat::from_rotation_x(0.5),
-            v(-0.52, top + 0.045, 0.02),
+            Quat::from_rotation_y(0.16) * Quat::from_rotation_z(0.05) * Quat::from_rotation_x(1.22),
+            v(-0.35, top + 0.13, -0.62),
         ),
     );
     // The bed of the keys and the lip in front of it.
@@ -125,6 +161,7 @@ fn wood(top: f32, bed: Mat4) -> Parts {
     wood.add(&board.mesh(), bed);
     // A leg on the floor and one that still holds up the back of the lid.
     let leg = [
+        (0.001, -0.605),
         (0.028, -0.60),
         (0.04, -0.57),
         (0.032, -0.52),
@@ -133,6 +170,8 @@ fn wood(top: f32, bed: Mat4) -> Parts {
         (0.062, -0.17),
         (0.075, -0.05),
         (0.06, 0.0),
+        (0.02, 0.025),
+        (0.001, 0.01),
     ];
     for (at, turn) in [
         (
@@ -212,8 +251,8 @@ fn keys(bed: Mat4) -> Parts {
 fn green(top: f32) -> Parts {
     let mut green = Parts::new();
     for (k, (at, wide, long)) in [
-        (v(-1.62, 1.42, 0.12), 0.7_f32, 1.0_f32),
-        (v(-0.62, top + 0.02, 0.36), 0.7, 0.45),
+        (v(-1.62, 1.38, 0.10), 0.45_f32, 0.8_f32),
+        (v(-0.75, top + 0.02, 0.06), 0.6, 0.4),
         (v(0.9, top - 0.03, 0.14), 0.5, 1.1),
         (v(-1.0, top + 0.05, 0.05), 0.4, 0.9),
     ]

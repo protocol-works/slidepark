@@ -82,7 +82,6 @@ pub struct Coat {
     pub bark: StandardMaterial,
     pub coir: StandardMaterial,
     pub leaf: StandardMaterial,
-    pub husk: StandardMaterial,
     pub wood: StandardMaterial,
     pub boards: StandardMaterial,
 }
@@ -119,13 +118,13 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
             10,
         );
     }
-    let (mut leaves, mut coir, mut husk) = (Parts::new(), Parts::new(), Parts::new());
+    let (mut leaves, mut coir) = (Parts::new(), Parts::new());
     // The trunk ends in a shaggy knob that the fronds come out of, with a bunch of nuts under them.
     let foot = CROWN + Vec3::new(0.07, 0.3, -0.12);
     let front = Vec3::new(-0.93, 0.0, 0.36);
     let along = Quat::from_rotation_z(0.10) * Quat::from_rotation_x(0.12);
     boots(&mut coir, foot, along, 0.36);
-    bunch(&mut husk, &mut coir, foot, front);
+    bunch(&mut leaves, &mut coir, foot, front);
     let room = |way: Vec3| {
         let far = |gap: f32, speed: f32| if speed > 0.01 { gap / speed } else { f32::MAX };
         far(WIDE - 0.12 - foot.x, way.x).min(far(SOUTH - 0.12 - foot.z, way.z))
@@ -221,7 +220,6 @@ pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
         wood.spawn(scene, coat.bark, "palm-trunk", origin),
         leaves.spawn(scene, coat.leaf, "palm-crown", origin),
         coir.spawn(scene, coat.coir, "palm-coir", origin),
-        husk.spawn(scene, coat.husk, "palm-husk", origin),
         rail.spawn(scene, coat.wood, "palm-banister", origin),
         grown.spawn(scene, coat.bark, "palm-shoots", origin),
         bridge.spawn(scene, coat.boards, "palm-bridge", origin),

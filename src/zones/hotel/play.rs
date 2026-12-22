@@ -3,6 +3,7 @@
 use relic::prelude::*;
 
 use super::fall::End;
+use super::fittings::windfall;
 use super::plan::{
     self, BACK, BELL, CEILING, CORD, DISH, EDGE, FLOORS, FRONT, GALLERY, HOLLOW, HOOK, LEVERS,
     PERCH, TRUNK, WIDE,
@@ -194,9 +195,11 @@ fn solve() -> Vec<Step> {
     steps.extend(up);
     steps.extend([
         Step::WalkTo(Vec3::new(5.2, GALLERY, 5.35)),
-        Step::LookAt(plan::CROWN + Vec3::new(-0.1, 0.1, 0.1)),
-        Step::Wait(0.3),
+        Step::LookAt(plan::CROWN + Vec3::new(-0.35, 0.42, 0.0)),
+        Step::Wait(0.4),
         Step::Shot("crown"),
+        Step::LookAt(windfall(1)),
+        Step::Wait(0.3),
         Step::Interact,
         Step::Wait(0.4),
         Step::WalkTo(at_rail(3.4)),
@@ -285,7 +288,7 @@ fn solve() -> Vec<Step> {
         Step::Interact,
         Step::Film {
             name: "fall",
-            frames: 30,
+            frames: 27,
             every: 0.36,
         },
     ]);
@@ -299,7 +302,7 @@ fn solve() -> Vec<Step> {
         Step::Wait(0.6),
         // One more coconut, for the others.
         Step::WalkTo(Vec3::new(5.0, GALLERY, 5.45)),
-        Step::LookAt(plan::CROWN + Vec3::new(-0.3, 0.1, 0.1)),
+        Step::LookAt(windfall(0)),
         Step::Wait(0.3),
         Step::Interact,
         Step::Wait(0.3),
@@ -344,7 +347,12 @@ fn solve() -> Vec<Step> {
         // Along the wall, where one sees who sits on it.
         Step::WalkTo(floor(5.3, 2.75)),
         Step::LookAt(sugar),
-        Step::Wait(0.3),
+        Step::Film {
+            name: "blob",
+            frames: 11,
+            every: 0.5,
+        },
+        Step::Wait(3.0),
         Step::Shot("sugar"),
         Step::Interact,
         Step::Wait(2.5),

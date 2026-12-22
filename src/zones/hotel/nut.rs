@@ -14,9 +14,9 @@ use crate::interact::spec::{Item, Nature, Pose3};
 pub const NUT: f32 = 0.084;
 /// The eyes: how far from the pole, where round it, and how big.
 const EYES: [(f32, f32, f32); 3] = [
-    (0.40, 0.3, 0.0128),
-    (0.36, 2.3, 0.0112),
-    (0.41, 4.3, 0.0112),
+    (0.50, 0.3, 0.0138),
+    (0.44, 2.3, 0.0122),
+    (0.50, 4.3, 0.0122),
 ];
 
 fn eye(index: usize) -> Vec3 {
@@ -39,7 +39,7 @@ fn reach(way: Vec3) -> f32 {
     let brow = -0.03 * smooth((way.y - 0.5) / 0.5);
     let dents = (0..3).fold(0.0_f32, |deep, k| {
         let off = way.dot(eye(k)).clamp(-1.0, 1.0).acos();
-        deep + 0.10 * smooth(1.0 - off / 0.27)
+        deep + 0.13 * smooth(1.35 * (1.0 - off / 0.33))
     });
     NUT * (0.97 + (ridges + lumps) * waist + tip + brow - dents)
 }
@@ -47,11 +47,16 @@ fn reach(way: Vec3) -> f32 {
 /// The shell, `sides` round.
 pub fn shell(parts: &mut Parts, at: Vec3, turn: Quat, sides: u32) {
     parts.sheet(sides, sides * 2 / 3, |u, w| {
-        let (a, b) = (-u * TAU, w * PI);
+        let (a, b) = (-u * TAU, 0.03 + w * (PI - 0.06));
         let way = Vec3::new(a.cos() * b.sin(), -b.cos(), a.sin() * b.sin());
         // The coir runs from pole to pole.
         (at + turn * (way * reach(way)), [a * NUT, -b * NUT * 1.2])
     });
+    // What grows out of either end.
+    for way in [Vec3::Y, Vec3::NEG_Y] {
+        let end = at + turn * (way * (reach(way) - 0.0004));
+        parts.bead(0.0044, end - turn * (way * 0.003), turn);
+    }
 }
 
 /// Loose ends of the coir: most lie close, and the tip has a beard.
@@ -67,7 +72,7 @@ fn hair(parts: &mut Parts) {
         let a = h(2) * TAU;
         let waist = (1.0_f32 - high * high).max(0.0).sqrt();
         let way = Vec3::new(a.cos() * waist, high, a.sin() * waist);
-        if (0..3).any(|k| way.dot(eye(k)) > 0.965) {
+        if (0..3).any(|k| way.dot(eye(k)) > 0.945) {
             continue;
         }
         let root = way * (reach(way) - 0.001);
@@ -103,10 +108,10 @@ pub fn coconut(
         // A shallow bowl with a rim of its own shadow.
         eyes.turned(
             &[
-                (0.0001, 0.0),
-                (size * 0.55, 0.0006),
-                (size * 0.85, 0.0022),
-                (size, 0.0034),
+                (size, 0.0062),
+                (size * 0.8, 0.0034),
+                (size * 0.5, 0.0012),
+                (0.0004, 0.0004),
             ],
             22,
             at,
@@ -125,7 +130,7 @@ pub fn coconut(
         home,
         mass: 1.4,
         // In the hand it looks back.
-        hold: Quat::from_rotation_y(0.35) * Quat::from_rotation_x(0.95),
+        hold: Quat::from_rotation_y(-0.55) * Quat::from_rotation_x(1.15),
         nature: Nature {
             ball: true,
             ..Nature::PLAIN.with_bounce(0.3).with_density(0.7).kicked()

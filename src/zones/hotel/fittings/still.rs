@@ -306,9 +306,10 @@ pub fn bath_light() -> Vec3 {
     BATH + v(0.35, -1.5, 0.75)
 }
 
-/// Where its light comes from.
+/// Where its light comes from: from the lamp, but so far round the table that whoever stands in the
+/// lobby sees the lit side of the china.
 pub fn tea_light() -> Vec3 {
-    TEA + on_east_wall() * (tea_lamp() + v(0.0, 1.5, 0.12))
+    TEA + on_east_wall() * v(-0.35, 1.7, 0.35)
 }
 
 /// On it: a cup, and another on the other side; the bowl of sugar; and how far off the cakes are.
@@ -436,7 +437,8 @@ fn cloud(set: &mut Set) {
             for side in [1.0_f32, -1.0] {
                 p.sheet(80, 2, |u, w| {
                     let x = (u - 0.5) * 4.9 * side;
-                    let high = if n == 0 { puff(x) } else { puff(x) * 1.6 };
+                    // Low in front, for whoever looks up at what is on it.
+                    let high = puff(x) * [0.4, 0.9, 1.8][n];
                     let low = -0.32 * (1.0 - (x / 2.45).powi(2)).max(0.0) - 0.06;
                     let y = low + (high + 0.02 - low) * w;
                     (v(x, y - 0.06, z + 0.012 * side), [x, y])

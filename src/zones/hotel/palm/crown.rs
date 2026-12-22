@@ -83,11 +83,17 @@ pub fn plume(parts: &mut Parts, at: Vec3, own: &Plume<'_>) {
                 + swerve * (t * t)
                 + Vec3::Y * long * (rise * t - (rise * 0.45 + droop) * t * t)
         };
-        let line: Vec<Vec3> = (0..=10_u8).map(|j| rib(f32::from(j) / 10.0)).collect();
-        for (j, pair) in line.windows(2).enumerate() {
-            let thick = |j: usize| 0.021 * scale * (1.0 - j as f32 / 10.6).powf(1.2);
-            parts.cone(pair[0], pair[1], thick(j), thick(j + 1), 6);
-        }
+        parts.sheet(7, 12, |u, t| {
+            let ahead = (rib(t + 0.02) - rib(t - 0.02)).normalize_or(flat);
+            let across = flat.cross(Vec3::Y).normalize_or(Vec3::X);
+            let up = across.cross(ahead);
+            let turn = -u * TAU;
+            let thick = 0.021 * scale * (1.02 - t).powf(1.2);
+            // Broader than high, as they are where they hold on.
+            let wide = thick * (1.0 + 0.9 * (1.0 - t * 5.0).max(0.0));
+            let ring = across * (turn.cos() * wide) + up * (turn.sin() * thick);
+            (rib(t) + ring, [0.1 + 0.25 * u, 0.16 + 0.55 * t])
+        });
         let side = flat.cross(Vec3::Y);
         let roll = (h(5) - 0.5) * 0.9;
         for j in 0..own.leaflets {
@@ -179,9 +185,9 @@ pub fn bunch(stalks: &mut Parts, nuts: &mut Parts, foot: Vec3, front: Vec3) {
     let side = front.cross(Vec3::Y);
     let places = [
         (-1.15_f32, 0.25_f32, -0.12_f32),
-        (-0.62, 0.30, -0.19),
+        (-0.62, 0.36, -0.08),
         (-0.05, 0.29, -0.13),
-        (0.5, 0.31, -0.2),
+        (0.5, 0.35, -0.12),
         (1.1, 0.27, -0.13),
         (-0.85, 0.24, 0.03),
         (0.3, 0.25, 0.02),
