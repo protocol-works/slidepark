@@ -247,15 +247,18 @@ fn gameplay(
                 verb: "Pour over",
                 year: Year::Film,
                 accepts: vec![loose::CAN, loose::JUG],
+                wrong: "",
                 rest: pour::tipped(),
-                focus: Vec3::new(-0.05, 1.22, 0.05),
-                radius: 0.62,
+                // Anywhere over the table will do.
+                focus: Vec3::new(-0.02, 1.02, -0.1),
+                radius: 0.95,
             },
             Cradle {
                 name: "projector",
                 verb: "Put the reel on",
                 year: Year::Film,
                 accepts: vec![loose::REEL],
+                wrong: "It wants a reel, and a real one",
                 rest: projector::on_spindle(),
                 focus: projector::SPINDLE - Vec3::Y * 0.12,
                 radius: 0.42,
@@ -321,22 +324,27 @@ fn gameplay(
 fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
-            StepDef::new("Something outside is the size of this table.")
-                .plainly("The park on the table is the park outside. Drop something into it.")
+            StepDef::new("The park on the table is the park outside, down to the tram.")
+                .plainly("Drop something on the table, and look out of the window. A ball will do.")
+                .within(60)
                 .with_toast("A giant one has landed outside"),
             StepDef::new("The tram outside rings its bell, and does not come.")
-                .plainly("A fallen tree is in its way. The brass handwheel tilts the table.")
+                .plainly("A fallen tree is in its way, on the table too. The brass handwheel tilts it.")
+                .within(60)
                 .with_toast("The tram is free"),
-            StepDef::new("The projector has no reel.")
-                .plainly("There is one on the tiny cinema. Hold the cartwheel from the tram to it.")
+            StepDef::new("The projector has no reel, and the conductor has only brought a wheel.")
+                .plainly("On the table there is a tiny reel, on the roof of the cinema. Hold the cartwheel up to it.")
+                .within(45)
                 .after(1 << STEP_TREE, "The tram is still stuck")
                 .with_toast("It is as big as it looks"),
             StepDef::new("The way out is only a picture, and it stands still.")
                 .plainly("Put the reel on the projector.")
+                .within(45)
                 .after(1 << STEP_REEL, "The projector has no reel")
                 .with_toast("The picture runs"),
-            StepDef::new("The picture runs, but it is grey.")
-                .plainly("The can from the tram has colour in it. Pour it over the model.")
+            StepDef::new("The picture runs, but it is as grey as the park. The conductor has brought a can.")
+                .plainly("There is colour in the can at the window. Pour it over the park on the table.")
+                .within(45)
                 .after(1 << STEP_TREE, "The tram is still stuck")
                 .with_toast("The colour runs over the hills"),
         ],

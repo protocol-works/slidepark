@@ -5,7 +5,7 @@
 use relic::prelude::*;
 
 use super::booth::reel_at;
-use super::loose::{REEL, WHEEL, WHEEL_R};
+use super::loose::{CAN, REEL, WHEEL, WHEEL_R};
 use super::projector::{SPINDLE, on_spindle, stood};
 use super::state::{
     MOUTH, PROJECTOR, SHOWS, STEP_COLOUR, STEP_REEL, STEP_THREAD, STEP_TREE, Stage, Tram,
@@ -164,7 +164,7 @@ impl Stage {
     }
 
     /// The tiny reel turns with the wheel that looks like it: in the hand always, and on the sill
-    /// when nobody has seen it for two minutes. The picture on the wall runs once it has its reel.
+    /// when nobody has seen it for a while. The picture on the wall runs once it has its reel.
     fn sympathy(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let film = facts.year == Year::Film;
         let shown = facts.stuck - SHOWS;
@@ -213,6 +213,14 @@ impl Stage {
         } else {
             "One picture on the wall is still grey. Put the reel on the projector."
         });
+        // What one has in hand says what it is good for.
+        if film && facts.holds(WHEEL) && self.reel == Reel::Tiny {
+            acts.objective = Some(
+                "Only a cartwheel. But the tiny reel on the roof of the tiny cinema looks just like it.",
+            );
+        } else if film && facts.holds(CAN) && self.pours == 0.0 {
+            acts.objective = Some("The can is full of colour. Pour it over the park on the table.");
+        }
     }
 }
 

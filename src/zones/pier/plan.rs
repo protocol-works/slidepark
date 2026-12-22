@@ -81,8 +81,8 @@ pub const BOARD: Vec2 = Vec2::new(0.55, 0.9);
 
 /// The hook of the lifebuoy, on a post at the root of the jetty.
 pub const HOOK: Vec3 = Vec3::new(-2.75, 1.22, 11.75);
-/// Where the beach ball lies.
-pub const BALL: Vec3 = Vec3::new(2.35, 0.2, 13.2);
+/// Where the beach ball lies: at the end of the jetty, where whoever takes the boat comes past it.
+pub const BALL: Vec3 = Vec3::new(-1.95, 0.2, 3.9);
 /// The pot of red paint, in the gap between the waves where one sees it from the floor of the hall.
 pub const POT: Vec3 = Vec3::new(1.55, FLOOR + 0.16, 9.5);
 /// How high the puddle round it stands.

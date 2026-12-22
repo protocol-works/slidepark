@@ -381,6 +381,7 @@ fn furnish(
                 verb: "Lay in",
                 year: Year::Film,
                 accepts: Vec::new(),
+                wrong: "",
                 rest: Pose3::new(rig::DISH, Quat::IDENTITY),
                 focus: rig::DISH - Vec3::Y * 0.08,
                 radius: 0.3,
@@ -390,6 +391,7 @@ fn furnish(
                 verb: "Put on",
                 year: Year::Film,
                 accepts: vec![state::REEL],
+                wrong: "",
                 rest: Pose3::new(visits::TRAY, Quat::IDENTITY),
                 focus: visits::TRAY,
                 radius: 0.4,
@@ -399,6 +401,7 @@ fn furnish(
                 verb: "Hang on",
                 year: Year::Film,
                 accepts: vec![state::DOORLET],
+                wrong: "",
                 rest: Pose3::new(
                     props::HOOK,
                     Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),

@@ -43,6 +43,7 @@ pub fn gameplay(kit: Kit, hotel: &Shared<Hotel>) -> Gameplay {
             verb: "Plant in",
             year: Year::Film,
             accepts: vec![1, 2, 3, 4, 5],
+            wrong: "",
             rest: Pose3::new(HOLLOW, Quat::IDENTITY),
             focus: HOLLOW,
             radius: 0.42,
@@ -106,13 +107,13 @@ fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
             StepDef::new("The stairs are only painted on. Something else has to go up.").plainly(
-                "In 1936, give a coconut the red bucket's colour and plant it in the pot.",
-            ),
+                "Today a red bucket hangs on a post. Give its colour to a coconut, and plant that.",
+            ).within(60),
             StepDef::new("Ninety years are a long time for a palm.")
                 .plainly("Go back to today and walk up the trunk to the gallery.")
                 .after(before(state::STEP_PLANT), "There is no way up yet"),
             StepDef::new("There is a piano in the air, and a safe a long way under it.")
-                .plainly("Take a coconut of today into 1936 and give the piano its colour.")
+                .plainly("Today the palm has coconuts, up by the gallery. Bring one, and give the piano its colour.")
                 .after(before(state::STEP_CLIMB), "Only from up there"),
             StepDef::new("The piano has to come down on the safe. The house has other ideas.")
                 .plainly("1 open, 2 shut: then the piano comes down on the stage, which is door 3.")

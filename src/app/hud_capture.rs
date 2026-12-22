@@ -29,7 +29,11 @@ use crate::zone::BuildResult;
 const TOUR_STEP: f64 = 1.0 / 30.0;
 
 /// A headless stepper writing `size` pixels at `dpr` pixels per point.
-fn stepper(shell: Shell, size: (u32, u32), dpr: f32) -> BuildResult<HeadlessStepper<Shell>> {
+pub(super) fn stepper(
+    shell: Shell,
+    size: (u32, u32),
+    dpr: f32,
+) -> BuildResult<HeadlessStepper<Shell>> {
     let config = HeadlessStepperConfig {
         size: Some((size.0 as f32 / dpr, size.1 as f32 / dpr)),
         scale: dpr,
@@ -39,7 +43,7 @@ fn stepper(shell: Shell, size: (u32, u32), dpr: f32) -> BuildResult<HeadlessStep
     Ok(window::app(shell).headless_stepper(config)?)
 }
 
-fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {
+pub(super) fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {
     let frame = stepper.read_rgba_buffer()?;
     write_png(path, frame.width, frame.height, &frame.bytes)
 }

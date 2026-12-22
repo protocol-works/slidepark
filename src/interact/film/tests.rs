@@ -80,6 +80,7 @@ fn stage() -> (Gameplay, PhysicsWorld, Shared<Told>) {
             verb: "Put in",
             year: Year::Film,
             accepts: vec![BALL, MOON],
+            wrong: "",
             rest: Pose3::new(Vec3::new(-4.0, 1.0, 0.0), Quat::IDENTITY),
             focus: Vec3::new(-4.0, 1.0, 0.0),
             radius: 0.4,
@@ -318,7 +319,10 @@ fn a_room_that_was_unloaded_is_as_it_was_left() {
 fn the_nearest_colour_is_drawn_first_and_never_more_than_fits() {
     let (gameplay, mut walkers, told) = stage();
     let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    // Nothing is left behind whose place would show.
+    rt.pick_up(BALL);
     rt.show_film(&gameplay, true);
+    rt.items[BALL].place = Place::Away;
     let leaks = (0..20)
         .map(|i| Leak::new(Vec3::X * (30.0 - i as f32), 1.0))
         .collect();
@@ -486,4 +490,31 @@ fn what_is_held_up_covers_its_double_and_then_they_change_places() {
     // Whoever turns away has thought better of it.
     let away = looking(eye + Vec3::new(3.0, 0.0, 1.0));
     assert_eq!(up(&rt, &away, 0.2), Cover::Lowered);
+}
+
+/// What lies in today shows through in 1936, until it is brought along; and that is only to be seen.
+#[test]
+fn the_place_of_a_thing_of_today_shows_in_1936() {
+    let (gameplay, mut walkers, _) = stage();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    let places = |rt: &ZoneRuntime| -> Vec<(usize, Vec3)> {
+        (rt.film.iter())
+            .flat_map(|film| film.traces.places())
+            .collect()
+    };
+    run(&mut rt, &gameplay, 1.0, DT);
+    let lies = at(&rt, BALL);
+    assert!(places(&rt).is_empty(), "today it lies there itself");
+    rt.show_film(&gameplay, true);
+    run(&mut rt, &gameplay, 2.0, DT);
+    assert_eq!(places(&rt), [(BALL, lies)]);
+    let film = rt.film.as_ref().expect("a film set");
+    let (patches, count) = film.patches(Vec3::new(0.0, 1.6, 4.0));
+    assert!(patches[..count].iter().any(|patch| patch.at == lies));
+    assert_eq!(film.colour_at(lies), 0.0, "and nothing gets real by it");
+    rt.show_film(&gameplay, false);
+    rt.pick_up(BALL).expect("it is there");
+    rt.show_film(&gameplay, true);
+    run(&mut rt, &gameplay, 1.0, DT);
+    assert!(places(&rt).is_empty(), "it has come along");
 }

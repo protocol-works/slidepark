@@ -43,7 +43,8 @@ impl Stage {
         } else if !facts.is_done(STEP_THREAD) {
             if facts.holds(REEL) { SPINDLE } else { at(REEL) }
         } else if !facts.is_done(STEP_COLOUR) {
-            if facts.holds(CAN) {
+            // From the can to where it belongs, and back.
+            if facts.holds(CAN) || (self.time * 0.2).fract() > 0.6 {
                 POURS_AT + Vec3::Y * 0.7
             } else {
                 at(CAN)
@@ -79,7 +80,7 @@ impl Stage {
             }
             guest.step(dt);
         }
-        // After two minutes the room shows how it goes, now and then, and stops again.
+        // After a while the room shows how it goes, now and then, and stops again.
         let shown = facts.stuck - SHOWS;
         if shown > 0.0 && shown.rem_euclid(9.0) < dt {
             if !facts.is_done(STEP_BALL) {

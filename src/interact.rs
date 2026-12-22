@@ -536,7 +536,7 @@ impl Play {
                             }
                         }
                         // E on nothing puts the thing down.
-                        Target::None => let_go = true,
+                        Target::None | Target::Trace(_) => let_go = true,
                     }
                 }
                 let_go |= throw;
@@ -641,7 +641,8 @@ impl Play {
                         | Target::Mark(_)
                         | Target::Spot(_)
                         | Target::Cradle(_)
-                        | Target::Swap(_) => {}
+                        | Target::Swap(_)
+                        | Target::Trace(_) => {}
                     }
                 }
             }

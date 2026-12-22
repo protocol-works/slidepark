@@ -41,6 +41,8 @@ pub enum Target {
     Cradle(usize),
     /// Something in the picture that looks like what is in the hand.
     Swap(usize),
+    /// The place in 1936 where an item lies today.
+    Trace(usize),
 }
 
 impl From<Handle> for Target {
@@ -51,6 +53,9 @@ impl From<Handle> for Target {
         }
     }
 }
+
+/// How large the place of a thing that lies there today is, and from how far off one may ask about it.
+const TRACE: (f32, f32) = (0.55, 3.4);
 
 /// Whether the held item `held` could pass for what swap `index` shows, grey or not.
 fn looks_like(set: &FilmSet, film: &FilmState, index: usize, held: usize) -> bool {
@@ -135,7 +140,8 @@ pub fn aim(
             }
             for (index, cradle) in set.cradles.iter().enumerate() {
                 let takes = cradle.accepts.is_empty() || cradle.accepts.contains(&held);
-                if takes && cradle.year == film.year() && film.cradled(index).is_none() {
+                let says = takes || !cradle.wrong.is_empty();
+                if says && cradle.year == film.year() && film.cradled(index).is_none() {
                     consider(Target::Cradle(index), cradle.focus, cradle.radius, REACH);
                 }
             }
@@ -161,6 +167,19 @@ pub fn aim(
             // From across a room a small thing is hard to keep in the reticle: it helps a little.
             let easier = mark.radius + 0.02 * (mark.centre - view.eye).length();
             consider(Target::Mark(index), mark.centre, easier, THROW_REACH);
+        }
+    }
+    if let Some(film) = runtime.film.as_ref()
+        && carried.is_none()
+        && best.1 == Target::None
+    {
+        for (index, at) in film.traces.places() {
+            let to = at - view.eye;
+            let along = to.dot(view.dir);
+            let off = (to - view.dir * along).length();
+            if along > 0.0 && along < TRACE.1 && off < TRACE.0.min(best.0) {
+                best = (off, Target::Trace(index));
+            }
         }
     }
     if best.1 == Target::None {
@@ -266,17 +285,30 @@ pub fn prompt(
             // What it lacks is for the player to find out.
             Some(match hands.item() {
                 Some(held) => offer(colouring(gives), spot.name, refused(target, held), 0.0),
-                None => offer("Touch", spot.name, Some("It is only a prop"), 0.0),
+                None => offer(
+                    "Touch",
+                    spot.name,
+                    Some("It is grey, and so is all you have"),
+                    0.0,
+                ),
             })
         }
         Target::Cradle(index) => {
             let cradle = gameplay.film.as_ref()?.cradles.get(index)?;
-            Some(offer(cradle.verb, cradle.name, None, 0.0))
+            let fits = |held| cradle.accepts.is_empty() || cradle.accepts.contains(&held);
+            let wrong = hands.item().is_some_and(|held| !fits(held));
+            let reason = wrong.then_some(cradle.wrong);
+            Some(offer(cradle.verb, cradle.name, reason, 0.0))
         }
         Target::Swap(index) => {
             let swap = gameplay.film.as_ref()?.swaps.get(index)?;
             let reason = hands.item().and_then(|held| refused(target, held));
             Some(offer("Hold up to", swap.name, reason, 0.0))
+        }
+        Target::Trace(index) => {
+            let item = gameplay.items.get(index)?;
+            let reason = Some("It lies here today. Take the goggles off");
+            Some(offer("Pick up", item.name, reason, 0.0))
         }
         Target::Goggles => Some(offer("Pick up", "goggles", None, 0.0)),
         Target::Exit(_) => {

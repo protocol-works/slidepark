@@ -4,6 +4,7 @@
 use relic::physics::{PhysicsWorld, RigidBody, RigidBodyId};
 use relic::prelude::*;
 
+use super::trace::Traces;
 use super::{Acts, Drive, Facts, FilmSet, Leak, MOST_LEAKS, Year};
 use crate::hud_state::Chapter;
 use crate::interact::bodies::{fixed_body, loose_body};
@@ -79,6 +80,8 @@ pub struct FilmState {
     today: Vec<Option<f32>>,
     /// Those that have, as patches that take colour away.
     spent: Vec<Leak>,
+    /// Where the things of today show through.
+    pub traces: Traces,
     /// What the machine last wanted.
     pub acts: Acts,
     /// Seconds since the player last got any further, and how far that was.
@@ -150,6 +153,7 @@ impl FilmState {
                 })
                 .collect(),
             spent: Vec::with_capacity(gameplay.items.len()),
+            traces: Traces::with_room(gameplay.items.len()),
             acts: Acts::default(),
             stuck: (0.0, 0),
             struck: None,
@@ -258,7 +262,7 @@ impl FilmState {
             }
         }
         let first = count;
-        for leak in self.leaks.iter().filter(|l| l.strength > 0.004) {
+        for leak in (self.leaks.iter().chain(self.traces.leaks())).filter(|l| l.strength > 0.004) {
             let place = best[first..count]
                 .iter()
                 .position(|other| weight(other) < weight(leak))
@@ -548,6 +552,7 @@ impl FilmState {
                 *warmth = now;
             }
         }
+        self.traces.step(dt, self.year, set, &self.tints, items);
         self.stuck = if self.stuck.1 == done && walker.is_some() {
             (self.stuck.0 + dt, done)
         } else {

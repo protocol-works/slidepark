@@ -474,3 +474,24 @@ fn the_jug_still_floods_the_valley_in_the_grey_loft() {
     rig.run(4.0);
     assert!(rig.cues.contains(&"water-lands"), "the valley is dry");
 }
+
+/// The wheel looks like a reel and is none, and the can looks like nothing much: in the hand, both say
+/// what they are good for.
+#[test]
+fn what_the_tram_brought_says_what_it_is_for() {
+    let mut rig = Rig::new();
+    rig.restart(1 << STEP_BALL | 1 << STEP_TREE);
+    rig.run(4.0);
+    let says = |rig: &Rig| rig.rt.film.as_ref().and_then(|film| film.acts.objective);
+    assert!(says(&rig).is_none());
+    assert!(rig.rt.pick_up(WHEEL).is_some());
+    rig.run(0.2);
+    assert!(says(&rig).is_some_and(|text| text.contains("Only a cartwheel")));
+    assert!(!rig.with(|rt, gameplay| rt.cradle(gameplay, PROJECTOR, WHEEL)));
+    let mut rig = Rig::new();
+    rig.restart(1 << STEP_BALL | 1 << STEP_TREE);
+    rig.run(4.0);
+    assert!(rig.rt.pick_up(CAN).is_some());
+    rig.run(0.2);
+    assert!(says(&rig).is_some_and(|text| text.contains("Pour it over")));
+}

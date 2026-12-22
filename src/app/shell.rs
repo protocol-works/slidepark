@@ -19,7 +19,7 @@ use crate::app::playthrough::{Playthrough, Tick};
 use crate::app::touch::TouchPad;
 use crate::app::window::WarmQueue;
 use crate::audio::{Audio, Bank};
-use crate::game::{Game, shot_camera};
+use crate::game::{Event, Game, shot_camera};
 use crate::hud::model::{
     Device, GPU_PASS_ROWS, HudLive, HudModel, MARKERS, ModelTracker, Overlays, QualityView,
     SettingsView, TargetLabel,
@@ -28,6 +28,7 @@ use crate::hud::settings::{
     AaMode, MAX_FOV_DEG, MAX_SENSITIVITY, MIN_FOV_DEG, MIN_SENSITIVITY, PauseTab, UserSettings,
 };
 use crate::hud_state::{HudState, Phase, STOP_COUNT};
+use crate::input::Input;
 use crate::links::LINKS;
 use crate::look;
 use crate::quality::{DeviceProfile, Quality, QualityMode, QualityPreset, TemporalAa};
@@ -105,12 +106,14 @@ pub enum Driver {
     Play(Game),
     /// A scripted playthrough, stepped by the headless capture.
     Script(Playthrough),
+    /// Somebody who says what to do: see [`super::by_word`].
+    Told(Game),
 }
 
 impl Driver {
     fn game(&self) -> &Game {
         match self {
-            Self::Play(game) => game,
+            Self::Play(game) | Self::Told(game) => game,
             Self::Script(run) => &run.game,
         }
     }
@@ -255,6 +258,11 @@ impl Shell {
         Self::new(Driver::Script(run), pixel_budget, None)
     }
 
+    /// A shell around a game that is told what to do, tick by tick.
+    pub fn told(game: Game, pixel_budget: (u32, u32)) -> Self {
+        Self::new(Driver::Told(game), pixel_budget, None)
+    }
+
     /// Shows the card about adding the park to the Home Screen on the title when `show`.
     pub fn with_home_hint(mut self, show: bool) -> Self {
         self.overlays.home_hint = show;
@@ -321,7 +329,7 @@ impl Shell {
     fn new(driver: Driver, budget: (u32, u32), auto_quit: Option<f32>) -> Self {
         let warm_queue = match &driver {
             Driver::Play(game) => Some(WarmQueue::for_world(&game.world, true)),
-            Driver::Script(_) => None,
+            Driver::Script(_) | Driver::Told(_) => None,
         };
         Self {
             sound: Sound::Off,
@@ -392,7 +400,7 @@ impl Shell {
 
     fn game_mut(&mut self) -> &mut Game {
         match &mut self.driver {
-            Driver::Play(game) => game,
+            Driver::Play(game) | Driver::Told(game) => game,
             Driver::Script(run) => &mut run.game,
         }
     }
@@ -583,11 +591,19 @@ impl Shell {
         run.advance()
     }
 
+    /// Advances a game that is told what to do by one tick.
+    pub fn tell(&mut self, input: &Input) -> Option<Event> {
+        match &mut self.driver {
+            Driver::Told(game) => game.step(TICK, input),
+            _ => None,
+        }
+    }
+
     /// Problems the scripted playthrough met.
     pub fn script_warnings(&self) -> &[String] {
         match &self.driver {
             Driver::Script(run) => run.warnings(),
-            Driver::Play(_) => &[],
+            Driver::Play(_) | Driver::Told(_) => &[],
         }
     }
 

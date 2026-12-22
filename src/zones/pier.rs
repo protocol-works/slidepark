@@ -381,6 +381,7 @@ fn furnish(
             verb: "Hang up",
             year: Year::Film,
             accepts: vec![state::LIFEBUOY],
+            wrong: "",
             rest: ring,
             focus: HOOK,
             radius: 0.3,
@@ -476,24 +477,27 @@ fn puzzle() -> PuzzleDef {
     PuzzleDef {
         steps: vec![
             StepDef::new("The way on is behind the sky. In between there is a sea of plywood.")
-                .plainly(
-                    "What is from today is real here. Something of today's belongs on the water.",
-                )
+                .plainly("Today a lifebuoy hangs at the jetty. Bring it, and throw it on the sea.")
+                .within(75)
                 .with_toast("That is water"),
-            StepDef::new("The lighthouse is only painted, and so is its lamp.")
-                .plainly("The lighthouse would take the colour of the beach ball.")
+            StepDef::new("The lighthouse is grey, lamp and all. It wants a colour from today.")
+                .plainly("Today a beach ball lies at the end of the jetty. Give its colour to the lighthouse.")
+                .within(45)
                 .after(step(state::STEP_WATER), "There is no sea to light yet")
                 .with_toast("The whole sea has seen it"),
             StepDef::new("The light has stopped on the moon.")
-                .plainly("Grey, and from here, the ball is the very image of the moon.")
+                .plainly("The grey ball looks just like the moon. Hold it up to it.")
+                .within(75)
                 .after(step(state::STEP_LIGHT), "It is too dark up there to tell")
                 .with_toast("You have the moon"),
             StepDef::new("The sea wants to be where the moon is.")
                 .plainly("Carry the moon up the lighthouse. The sea comes along.")
+                .within(75)
                 .after(step(state::STEP_MOON), "The sea has no reason to")
                 .with_toast("High water"),
             StepDef::new("The light lies on a seam in the sky.")
                 .plainly("Take the boat to the painted sky and throw the moon at the horizon.")
+                .within(75)
                 .after(step(state::STEP_TIDE), "The sea does not come up that far"),
         ],
         locked: "The sky is in the way",

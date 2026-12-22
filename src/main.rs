@@ -52,6 +52,8 @@ Modes
                       print how long the frames of each scene take
   --hud-tour DIR      write one image per HUD element and state to DIR (with --size and --dpr
                       a phone's screen: --size 2532x1170 --dpr 3)
+  --by-word DIR       play from lines on standard input, each answered with a picture in DIR:
+                      see src/app/by_word.rs for what can be said
 
 Web & VR build
   --export-web DIR    bake every scene at final quality (or take it from the cache) and write
@@ -109,6 +111,7 @@ enum RunMode {
     Shots(PathBuf),
     Seams(PathBuf),
     HudTour(PathBuf),
+    ByWord(PathBuf),
     ExportWeb(PathBuf),
     BakeVr(PathBuf),
     Icons(PathBuf),
@@ -164,6 +167,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
             "--playthrough" => args.mode = RunMode::Playthrough(PathBuf::from(value()?)),
             "--shots" => args.mode = RunMode::Shots(PathBuf::from(value()?)),
             "--seams" => args.mode = RunMode::Seams(PathBuf::from(value()?)),
+            "--by-word" => args.mode = RunMode::ByWord(PathBuf::from(value()?)),
             "--hud-tour" => args.mode = RunMode::HudTour(PathBuf::from(value()?)),
             "--pace" => args.mode = RunMode::Pace,
             "--hud" => args.hud = true,
@@ -340,7 +344,7 @@ fn main() -> BuildResult<()> {
         | RunMode::Icons(_)
         | RunMode::Site(_) => Ok(()),
         RunMode::Pace => app::pace::pace(world, route, args.size, capture, args.later),
-        RunMode::Window => {
+        RunMode::Window | RunMode::ByWord(_) => {
             let game = match route {
                 Route::Link(link) => game::Game::start_on_link(world, link),
                 Route::Zone(zone) => game::Game::start_in_zone(world, zone),
@@ -351,6 +355,9 @@ fn main() -> BuildResult<()> {
                 Some(later) => game.at_later(later),
                 None => game,
             };
+            if let RunMode::ByWord(out) = &args.mode {
+                return app::by_word::play(game, out, args.size, capture_quality);
+            }
             let game = if args.skip_title {
                 game
             } else {

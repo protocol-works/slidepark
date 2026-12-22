@@ -27,6 +27,7 @@ use crate::shared::Shared;
 use crate::zone::Collider;
 
 pub mod state;
+pub mod trace;
 
 #[cfg(test)]
 mod tests;
@@ -57,6 +58,8 @@ pub struct Thing {
     pub glow: f32,
     /// It is not there until the room or a [`Swap`] brings it.
     pub waits: bool,
+    /// Its place shows in 1936 while it lies in today: see [`trace`].
+    pub traces: bool,
 }
 
 impl Thing {
@@ -66,6 +69,7 @@ impl Thing {
             year: Year::Today,
             glow,
             waits: false,
+            traces: true,
         }
     }
 
@@ -75,12 +79,19 @@ impl Thing {
             year: Year::Film,
             glow,
             waits: false,
+            traces: true,
         }
     }
 
     /// Not there until it is brought.
     pub const fn waiting(mut self) -> Self {
         self.waits = true;
+        self
+    }
+
+    /// Of no use in 1936: nothing there shows where it lies.
+    pub const fn unmarked(mut self) -> Self {
+        self.traces = false;
         self
     }
 }
@@ -154,6 +165,8 @@ pub struct Cradle {
     pub year: Year,
     /// The items it takes, by index; none means any.
     pub accepts: Vec<usize>,
+    /// What is said to whoever tries it with anything else; it takes no notice of that if it is `""`.
+    pub wrong: &'static str,
     /// Where a thing lies in it.
     pub rest: Pose3,
     /// Centre of the sphere the reticle must be on.

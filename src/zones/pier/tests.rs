@@ -307,19 +307,19 @@ fn whoever_comes_back_can_go_on() {
 }
 
 #[test]
-fn a_guest_points_when_nothing_happens_for_a_minute() {
+fn a_guest_points_when_nothing_happens_for_a_while() {
     let mut room = Room::new(60.0);
     room.film(true);
     let palm = |room: &Room| room.pier.borrow().guests[0].posture().palm;
-    room.run(50.0);
-    let idle = palm(&room);
     room.run(20.0);
+    let idle = palm(&room);
+    room.run(25.0);
     let pointing = palm(&room);
     assert!(
         pointing.y > idle.y + 0.15 || pointing.distance(idle) > 0.3,
         "{idle} to {pointing}"
     );
-    room.run(60.0);
+    room.run(30.0);
     assert!(
         palm(&room).distance(pointing) > 0.1,
         "it does not act it out"

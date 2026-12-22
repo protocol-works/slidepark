@@ -3,6 +3,7 @@
 //! look at every change of scene.
 
 pub mod boot;
+pub mod by_word;
 pub mod capture;
 pub mod controls;
 pub mod export;

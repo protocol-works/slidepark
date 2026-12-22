@@ -415,7 +415,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay, mouth: Vec
         .effects
         .extend(guest.nodes().chain(lido.nodes.iter().copied()).map(shown));
     let lens = Shared::new(start);
-    let mut things = vec![Thing::today(1.5); index];
+    let mut things = vec![Thing::today(1.5).unmarked(); index];
     things.push(Thing::today(RING).waiting());
     gameplay.film = Some(FilmSet {
         things,

@@ -42,8 +42,8 @@ const TRAM_SPEED: f32 = 0.15;
 pub const POUR: f32 = 4.5;
 const SPREAD: f32 = 5.0;
 /// Seconds without progress until a guest points, and until one shows how it goes.
-pub const PATIENCE: f32 = 60.0;
-pub const SHOWS: f32 = 120.0;
+pub const PATIENCE: f32 = 20.0;
+pub const SHOWS: f32 = 45.0;
 /// Clouds of dust there can be at once.
 pub const PUFFS: usize = 6;
 /// Half the open bay of the tram, and where the wheel and the can ride in it, in its own frame in

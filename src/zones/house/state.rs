@@ -64,10 +64,8 @@ const DIMMED: (f32, f32) = (0.1, 1.6);
 /// How far the colour of a reel reaches, for these are the ones in colour: as it is, over the hats
 /// of a few, and in a full house.
 const REEL_GLOW: (f32, f32, f32) = (1.3, 1.9, 2.7);
-/// The same of the ball while it hangs over the pier on the screen, and of the patch on the floor
-/// where it lies today and the player has yet to find it, with how much that breathes.
+/// The same of the ball while it hangs over the pier on the screen.
 const BALL_GLOW: f32 = 0.72;
-const BALL_PATCH: (f32, f32) = (1.15, 0.13);
 /// Where it lies.
 pub const BALL_LIES: Vec3 = Vec3::new(-1.75, 1.3, -6.75);
 /// Seconds after which whoever is slow on the first visit is told more plainly.
@@ -86,7 +84,7 @@ const OPEN: [&str; 3] = [
     "They have made way for you. The door is open.",
 ];
 /// Seconds without progress until a guest points, and the time between two tips of a hat.
-const PATIENCE: f32 = 60.0;
+const PATIENCE: f32 = 25.0;
 const POLITE: f32 = 7.0;
 
 /// What the player knows of where colour comes from.
@@ -490,11 +488,6 @@ impl Machine for House {
             acts.leaks.push(SLIDE);
             if let (reel::BALL_SCENE, ..) = self.showing().scene(self.loaded) {
                 acts.leaks.push(Leak::new(reel::BALL_OVER_PIER, BALL_GLOW));
-            }
-            if self.is_teaching() {
-                // It comes and goes like something breathing.
-                let far = BALL_PATCH.0 + BALL_PATCH.1 * (self.time * 1.7).sin();
-                acts.leaks.push(Leak::new(BALL_LIES - Vec3::Y * 0.15, far));
             }
             let reel = (facts.items.get(REEL)).filter(|_| self.reels > 0);
             let here = facts.tints.get(REEL).is_some_and(|t| t.year == Year::Film);

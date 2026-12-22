@@ -187,7 +187,7 @@ impl PuzzleState {
 
 /// Seconds in a room without getting any further after which its objective is put more plainly,
 /// unless the step has its own.
-const PATIENCE: u16 = 150;
+const PATIENCE: u16 = 90;
 
 /// How long the player has been in a room without getting any further.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -272,7 +272,7 @@ mod tests {
             }
             state.objective(&def, stuck)
         };
-        assert_eq!(said(state, 100), "Find the handwheel");
+        assert_eq!(said(state, 60), "Find the handwheel");
         assert_eq!(said(state, 60), "The handwheel hangs by the door");
         state.complete(&valve(), 0);
         // A step with nothing plainer to say keeps its words.
@@ -287,9 +287,9 @@ mod tests {
         let mut state = PuzzleState::default();
         assert_eq!(state.patience(&def), 45.0);
         state.complete(&def, 0);
-        assert_eq!(state.patience(&def), 150.0);
+        assert_eq!(state.patience(&def), 90.0);
         state.complete(&def, 1);
-        assert_eq!(state.patience(&def), 150.0);
+        assert_eq!(state.patience(&def), 90.0);
     }
 
     #[test]

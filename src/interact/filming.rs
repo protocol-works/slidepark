@@ -110,6 +110,9 @@ pub(super) fn work(
         Target::Cradle(index) => {
             if runtime.cradle(gameplay, index, held) {
                 done.holds = Some(None);
+            } else {
+                let wrong = set.cradles.get(index).map(|cradle| cradle.wrong);
+                done.why = wrong.filter(|why| !why.is_empty());
             }
         }
         Target::Swap(index) => {

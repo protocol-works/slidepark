@@ -21,7 +21,7 @@ fn missed(time: f32) -> Vec3 {
 pub const GUESTS: [(Vec3, f32); 3] = [
     (Vec3::new(-4.0, 0.0, 13.0), -0.7),
     (Vec3::new(-2.28, 0.0, 1.55), 0.0),
-    (Vec3::new(3.0, 0.0, 12.75), 2.2),
+    (Vec3::new(-2.2, 0.0, 3.15), -2.85),
 ];
 
 impl Pier {
@@ -119,12 +119,15 @@ impl Pier {
                     Vec3::new(5.0, -4.0, 0.0)
                 };
                 Act::Point(MOON + off)
-            } else if facts.stuck > 120.0 && index == 0 {
+            } else if at == STEP_LIGHT && !facts.holds(BEACH_BALL) {
+                // Whoever crosses with empty hands is shown what they have left behind.
+                Act::Point(facts.items[BEACH_BALL].pose.position)
+            } else if facts.stuck > 60.0 && index == 0 {
                 match at {
                     STEP_WATER => Act::Offer(Vec3::new(0.0, REST, 6.0)),
                     _ => Act::Offer(next),
                 }
-            } else if facts.stuck > 60.0 {
+            } else if facts.stuck > 25.0 {
                 Act::Point(next)
             } else {
                 Act::Rest
