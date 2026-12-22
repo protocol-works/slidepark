@@ -49,6 +49,7 @@ impl Game {
         self.play.sense(dt, self.signals(), &self.world, watching);
         self.end(dt, now);
         self.tell(now);
+        self.narrate(dt);
         event
     }
 

@@ -15,6 +15,7 @@ mod film;
 mod frame;
 #[cfg(test)]
 mod ground_tests;
+mod narrate;
 mod peek;
 mod step;
 #[cfg(test)]
@@ -34,6 +35,7 @@ use crate::interact::{Play, kit};
 use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, TubeEnd};
 use crate::links::{LINKS, Rider};
+use crate::narrator::Narrator;
 use crate::player::{self, Player};
 use crate::route::{Later, Route};
 use crate::title::{Logo, Title};
@@ -199,6 +201,8 @@ pub struct Game {
     /// How far the end of the second lap has come, and the node the greenhouse reads it from.
     ending: Ending,
     cue: Option<NodeId>,
+    /// The inner voice.
+    narrator: Narrator,
     /// By zone, what the switch of the goggles is drawn on.
     tubes: Vec<Option<NodeId>>,
     /// What riders on their way into a room see of it.
@@ -234,6 +238,7 @@ impl Game {
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
+            narrator: Narrator::default(),
         };
         game.settle();
         Some(game)
@@ -299,6 +304,7 @@ impl Game {
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
+            narrator: Narrator::default(),
         };
         game.settle();
         Some(game)
@@ -470,6 +476,7 @@ impl Game {
         self.cut();
         self.came_by.fill(None);
         self.ending = Ending::default();
+        self.narrator = Narrator::default();
         self.play.reset(&mut self.world);
         if let Some((zone, loaded)) = self
             .world

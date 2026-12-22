@@ -364,15 +364,16 @@ mod tests {
         .expect("every zone and link builds")
     }
 
-    /// Runs the full route and returns the camera path, the shot names and the warnings,
-    /// checking on the way that it is one unbroken movement.
-    fn run() -> (Vec<Vec3>, Vec<String>, Vec<String>) {
+    /// Runs the full route and returns the camera path, the shot names, the warnings and what the
+    /// narrator said, checking on the way that it is one unbroken movement.
+    fn run() -> (Vec<Vec3>, Vec<String>, Vec<String>, Vec<&'static str>) {
         let mut run = Playthrough::new(world(), Route::Full).expect("starts");
         let (mut path, mut shots) = (Vec::new(), Vec::new());
         let view = |run: &Playthrough| run.game.view(16.0 / 9.0).expect("a view").camera;
         let mut before = (run.game.stage(), view(&run));
         let (mut changes, mut rides) = (0, 0);
         let mut walked = false;
+        let (mut said, mut saying) = (Vec::new(), None);
         loop {
             let tick = run.advance().expect("the route does not get stuck");
             let now = (run.game.stage(), view(&run));
@@ -399,6 +400,16 @@ mod tests {
                 changes += 1;
             }
             path.push(now.1.eye);
+            let line = run.game.hud().subtitle.map(|line| line.id);
+            if line != saying {
+                said.extend(line);
+                saying = line;
+            }
+            let hud = run.game.hud();
+            assert!(
+                line.is_none() || !(run.game.in_title() || hud.quiet || hud.bare),
+                "{line:?} is said over a picture that is not to be talked over {place}"
+            );
             if let (Stage::Zone(_), Stage::Link(_)) = (before.0, now.0) {
                 rides += 1;
             }
@@ -422,7 +433,7 @@ mod tests {
             "and the park keeps to its map again"
         );
         assert!(run.game.seen_it_all(), "the last reel has been shown");
-        (path, shots, run.warnings().to_vec())
+        (path, shots, run.warnings().to_vec(), said)
     }
 
     /// The picture house is where a game with reels starts, wherever it would have begun, and its
@@ -516,7 +527,8 @@ mod tests {
 
     #[test]
     fn the_full_route_completes_and_replays_exactly() {
-        let (path, shots, warnings) = run();
+        let (path, shots, warnings, said) = run();
+        println!("the narrator: {said:?}");
         assert!(warnings.is_empty(), "{warnings:?}");
         // Every zone and every link produced at least one screenshot, and it ended where it began.
         for name in (crate::zones::ZONES.iter().map(|z| z.name))
@@ -536,8 +548,12 @@ mod tests {
         assert_eq!(shots.last().map(String::as_str), Some("observatory-return"));
         assert!(path.iter().all(|p| p.is_finite()));
 
-        let (again, shots_again, _) = run();
+        let (again, shots_again, _, said_again) = run();
         assert_eq!(shots, shots_again);
+        assert_eq!(said, said_again);
+        assert_eq!(said.first(), Some(&"dome-early"));
+        let once: std::collections::HashSet<_> = said.iter().collect();
+        assert_eq!(once.len(), said.len(), "something is said twice: {said:?}");
         assert!(
             path == again,
             "the same script produced a different camera path"

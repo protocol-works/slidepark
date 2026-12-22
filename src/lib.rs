@@ -20,6 +20,7 @@ pub mod input;
 pub mod interact;
 pub mod links;
 pub mod look;
+pub mod narrator;
 pub mod player;
 pub mod puzzle;
 pub mod quality;
