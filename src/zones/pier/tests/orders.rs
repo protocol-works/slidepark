@@ -32,7 +32,7 @@ impl Room {
     }
 
     /// What the player is told now.
-    fn told(&mut self) -> &'static str {
+    pub(super) fn told(&mut self) -> &'static str {
         self.tick();
         self.truly();
         let film = self.now.film.as_ref().expect("it is a film set");
@@ -40,7 +40,7 @@ impl Room {
     }
 
     /// Panics if what the room says is not so.
-    fn truly(&self) {
+    pub(super) fn truly(&self) {
         let film = self.now.film.as_ref().expect("it is a film set");
         let Some(line) = film.acts.objective else {
             assert!(self.pier.borrow().through(), "nothing is said");
@@ -87,11 +87,11 @@ impl Room {
                 held.is_none_or(|i| i != BEACH_BALL) && grey(BEACH_BALL),
             ),
             (
-                "Leave the colour of the ball",
+                "Throw the ball in the sea",
                 held == Some(BEACH_BALL) && !grey(BEACH_BALL),
             ),
             (
-                "Bring the ball",
+                "Bring the ball. The sea washes",
                 held != Some(BEACH_BALL) && !grey(BEACH_BALL),
             ),
             (
@@ -115,7 +115,7 @@ impl Room {
     }
 
     /// Lets a while pass, and hears both what is said at first and what is said to who is stuck.
-    fn waits(&mut self) -> &'static str {
+    pub(super) fn waits(&mut self) -> &'static str {
         for _ in 0..155 {
             self.run(1.0);
             self.truly();
@@ -134,16 +134,16 @@ fn the_ball_on_the_sea_and_the_lifebuoy_on_the_lighthouse() {
     room.film(true);
     assert!(room.waits().contains("Give it to the lantern"));
     room.light_with(LIFEBUOY);
-    // Now the ring is grey, and the ball is not.
-    assert!(room.waits().contains("Bring the ball"));
+    // Now the ring is grey, and so is the ball, which the first wave has washed.
+    assert!(room.waits().contains("The ball is as grey as the moon"));
     room.let_go(LIFEBUOY, Vec3::ZERO);
+    // Whoever takes it home and back has it in colour again.
     room.take(BEACH_BALL);
-    assert!(room.waits().contains("Leave the colour of the ball"));
-    let need = |room: &Room| {
-        let film = room.now.film.as_ref().expect("a film set");
-        film.tints[BEACH_BALL].colour
-    };
-    assert!(need(&room));
+    room.film(false);
+    room.run(0.5);
+    room.film(true);
+    assert!(room.waits().contains("Throw the ball in the sea"));
+    assert!(room.coloured(BEACH_BALL));
     // The lighthouse takes a second colour.
     assert_eq!(
         room.now.pass_colour(BEACH_BALL, Taker::Spot(LIGHTHOUSE)),
@@ -349,7 +349,7 @@ fn the_boat_is_greeted_once() {
 }
 
 #[test]
-fn the_gentleman_throws_back_what_he_is_given_once_there_is_a_sea() {
+fn the_gentleman_throws_whatever_he_is_given_on_the_sea() {
     for (item, spent) in [(BEACH_BALL, false), (BEACH_BALL, true), (LIFEBUOY, false)] {
         let mut room = Room::new(60.0);
         room.wet_with(LIFEBUOY + BEACH_BALL - item);
@@ -369,14 +369,20 @@ fn the_gentleman_throws_back_what_he_is_given_once_there_is_a_sea() {
         room.film(false);
         room.run(6.0);
         room.film(true);
-        // It comes to the feet of whoever gave it to him.
-        let (feet, mut nearest) = (room.feet, f32::INFINITY);
-        for _ in 0..60 * 6 {
-            room.tick();
-            let at = room.now.items[item].pose.position;
-            nearest = nearest.min((at - feet).with_y(0.0).length());
+        room.until("the throw", 9.0, |pier| !pier.busy());
+        let at = room.now.items[item].pose.position;
+        assert!(at.x > 0.2, "on the sea, and not at {at}");
+        // And the sea brings it back to whoever gave it to him.
+        room.run(12.0);
+        // Beside the boat, if it does not get past that: one step to the end of the jetty.
+        if !room.at_hand(item) {
+            room.feet = Vec3::new(-0.6, 0.0, 1.2);
         }
-        assert!(nearest < 0.75, "{nearest} m short of them");
+        assert!(
+            room.at_hand(item),
+            "at {}",
+            room.now.items[item].pose.position
+        );
         let state = &room.now.items[item];
         assert!(matches!(state.place, Place::Loose(_)), "{state:?}");
         assert!(reachable(&room, state.pose.position), "{state:?}");
@@ -439,7 +445,7 @@ fn one_gets_out_of_the_water_at_the_lighthouse_the_boards_and_the_jetty() {
 }
 
 #[test]
-fn the_goggles_come_off_and_on_in_shallow_water() {
+fn the_goggles_come_off_in_shallow_water_and_go_on_out_of_it() {
     use crate::input::Input;
     use crate::player::Player;
     use crate::zone::Pose;
@@ -464,8 +470,21 @@ fn the_goggles_come_off_and_on_in_shallow_water() {
             "stands at {} and not at {floor}",
             player.feet.y
         );
+        // On the bottom of the tank they stay off: one would stand in open water.
+        let on = room.now.film.as_ref().expect("a film set");
+        assert_eq!(on.acts.refuses.is_some(), !film);
+    }
+    room.film(false);
+    for (feet, dry) in [
+        (Vec3::new(0.3, FLOOR, 8.7), false),
+        (Vec3::new(0.3, -0.6, 10.6), true),
+        (Vec3::new(0.3, 0.0, 12.8), true),
+        (Vec3::new(-1.5, 0.0, 6.0), true),
+    ] {
+        room.feet = feet;
+        room.run(0.3);
         let film = room.now.film.as_ref().expect("a film set");
-        assert_eq!(film.acts.refuses, None);
+        assert_eq!(film.acts.refuses.is_none(), dry, "{feet}");
     }
 }
 

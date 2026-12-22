@@ -161,11 +161,7 @@ fn the_sea_that_makes_way_for_somebody_says_so() {
         room.run(3.0);
     }
     assert!(room.level() > HIGH - 0.5, "{}", room.level());
-    assert!(
-        room.asked().contains("The boat reaches the sky"),
-        "{}",
-        room.asked()
-    );
+    assert!(room.asked().contains("High water"), "{}", room.asked());
 }
 
 #[test]

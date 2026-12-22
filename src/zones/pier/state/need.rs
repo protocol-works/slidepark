@@ -3,8 +3,9 @@
 
 use relic::prelude::*;
 
+use super::catch::SEA;
 use super::rest::WAITS;
-use super::{BEACH_BALL, LIFEBUOY, Lamp, PAPER_MOON, Pier, STEP_LIGHT, STEP_SKY, STEP_WATER};
+use super::{BEACH_BALL, LIFEBUOY, Lamp, PAPER_MOON, Pier, STEP_LIGHT, STEP_SKY, STEP_WATER, Sky};
 use crate::interact::film::{Facts, Year};
 use crate::zones::pier::ferry::{BRIDGE_UNTIL, Bank, bank};
 use crate::zones::pier::plan::{BALL, HOOK, LANTERN, MOON, REST, SEAM, landing};
@@ -20,6 +21,11 @@ const TRIED: (f32, f32) = (75.0, 150.0);
 /// Seconds one has for what is asked, however long one has been at it, before there is a hint, and before
 /// it is said outright.
 const THINKS: (f32, f32) = (10.0, 22.0);
+
+/// What is said while the beam goes round.
+pub const SEEKS: &str = "The lighthouse looks for something. Follow its beam, up into the sky.";
+/// What is said at high water, wherever one is with the moon.
+pub const HIGH_WATER: &str = "High water. The moon can go through the sky now.";
 
 /// What the player is told: at first, then as a hint after so many seconds, and in the end outright.
 struct Line {
@@ -49,6 +55,20 @@ impl Line {
         self
     }
 }
+
+/// What has been said last, and what there is to say about a moon that has been thrown.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Voice {
+    /// The objective.
+    said: Option<&'static str>,
+    /// Seconds since the moon left a hand.
+    aloft: f32,
+    /// Seconds since the sky held against it, until it is clear where it has come down.
+    pub(super) missed: Option<f32>,
+}
+
+/// Seconds a moon that has been let go of may still be flying. What was said stays until then.
+const FLIES: f32 = 0.9;
 
 /// How it stands with the colour the next step takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,7 +194,7 @@ impl Pier {
             Need::Water(_) | Need::Light(..) => (at(LIFEBUOY), true),
             Need::Moon(Double::Ready) => (MOON, false),
             Need::Moon(Double::Lies) => (at(BEACH_BALL), false),
-            Need::Moon(Double::Bright) => (LANTERN, false),
+            Need::Moon(Double::Bright) => (SEA.with_y(self.tide.level), false),
             Need::Moon(Double::Elsewhere) => (at(BEACH_BALL), elsewhere(BEACH_BALL)),
             Need::Tide(true)
             | Need::Sky {
@@ -191,6 +211,20 @@ impl Pier {
 
     /// What the player is told, who has got no further for a while. None of it may ever be untrue.
     pub(super) fn says(&mut self, dt: f32, need: Need, facts: &Facts<'_>) -> Option<&'static str> {
+        self.voice.aloft = if facts.holds(PAPER_MOON) {
+            0.0
+        } else {
+            (self.voice.aloft + dt).min(60.0)
+        };
+        let flies = self.swapped && self.rests.is_none() && self.voice.aloft < FLIES;
+        if matches!(self.sky, Sky::Struck(..)) || (flies && !facts.holds(PAPER_MOON)) {
+            return self.voice.said;
+        }
+        self.voice.said = self.asked(dt, need, facts);
+        self.voice.said
+    }
+
+    fn asked(&mut self, dt: f32, need: Need, facts: &Facts<'_>) -> Option<&'static str> {
         let stuck = facts.stuck;
         let line = self.line(need, facts)?;
         self.asks = if self.asks.0 == line.calmly {
@@ -213,9 +247,12 @@ impl Pier {
                 Line::only("The sea is filling up. Something comes across it.")
             }
             Need::Light(how, there) => light(how, there),
-            Need::Moon(_) if self.lamp != Lamp::Resting => {
-                Line::only("The lighthouse looks for something, out over the sea.")
-            }
+            Need::Moon(_) if self.lamp != Lamp::Resting => Line::only(SEEKS),
+            Need::Moon(Double::Bright) if self.glares() => Line::new(
+                "The moon is grey, and the ball is not. The sea would wash it off.",
+                45.0,
+                "Throw the ball in the sea. Fetch it, and hold it up to the moon.",
+            ),
             Need::Moon(double) => moon(double, facts.stuck),
             Need::Tide(false) | Need::Sky { held: false, .. } if self.waits > WAITS => Line::new(
                 "The sea makes way for you. The moon is higher up.",
@@ -324,10 +361,10 @@ fn moon(double: Double, stuck: f32) -> Line {
                 "The beach ball is as round as the moon. Bring it, and hold it up to that."
             }
             Double::Bright => {
-                "Leave the colour of the ball at the lighthouse. Then hold it up to the moon."
+                "Throw the ball in the sea to wash its colour off. Then hold it up to the moon."
             }
             Double::Elsewhere => {
-                "Bring the ball. Leave its colour at the lighthouse, then hold it up to the moon."
+                "Bring the ball. The sea washes its colour off, and then it passes for the moon."
             }
         },
     )
@@ -337,18 +374,18 @@ fn sky(held: bool, far: bool, low: bool) -> Line {
     match (held, far, low) {
         // Up there, with the sea under one: first where to go, and then what with.
         (true, true, false) => Line::new(
-            "High water. The boat reaches the sky now.",
+            HIGH_WATER,
             35.0,
-            "Take the moon along in the boat, and throw it at the seam in the sky.",
+            "Throw the moon at the seam in the sky. The boat takes you closer.",
         )
         .hint(
             15.0,
-            "The boat goes to the seam in the sky. The moon goes with you.",
+            "The light lies on a seam in the sky, and the boat goes there.",
         ),
         (false, true, false) => Line::new(
-            "The boat reaches the sky now. The moon has to come along.",
+            HIGH_WATER,
             35.0,
-            "Fetch the moon, and take it along in the boat to the seam in the sky.",
+            "Fetch the moon, and throw it at the seam in the sky. The boat takes you closer.",
         ),
         (true, _, true) => Line::new(
             "The sea is too low for the sky. It goes where the moon goes.",

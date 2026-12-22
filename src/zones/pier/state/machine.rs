@@ -4,6 +4,7 @@ use relic::prelude::*;
 
 use super::*;
 use crate::interact::film::Remark;
+use crate::zones::pier::paint::HATTED;
 use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE, DRIED, LANTERN, WRECKED};
 
 impl Machine for Pier {
@@ -45,6 +46,7 @@ impl Machine for Pier {
         self.play(dt, facts, acts);
         self.splash_paint(dt, facts, acts);
         self.hits(dt, facts, acts);
+        self.wash(dt, facts, acts);
         self.hail(dt, facts, acts);
         let need = self.need(facts);
         acts.objective = self.says(dt, need, facts);
@@ -130,6 +132,8 @@ fn floor(dt: f32, was: Vec3, to: Option<Vec3>, borne: impl Fn(Vec3) -> bool) -> 
 
 /// How far round the painted lantern one asks about it, and round the gentleman.
 const ASKS: (f32, f32) = (0.34, 0.42);
+/// From how far away one asks about the seam: from wherever one could throw something at it.
+const SEEN: f32 = 13.0;
 
 impl Pier {
     /// Answers for whoever looks at something that is not what it looks like.
@@ -179,11 +183,42 @@ impl Pier {
             acts.remarks
                 .push(remark("man at the hook", says, chest, ASKS.1));
         }
+        let brings = facts.holds(LIFEBUOY) || facts.holds(BEACH_BALL);
+        if brings && self.throws().is_none() {
+            // He holds his hand out for a ball, but not for this one.
+            let chest = self.raft(HATTED).0 + Vec3::Y * 1.3;
+            let says = "He bounces one of his own. The man behind him throws what he is handed";
+            let of = "man with the goggles";
+            acts.remarks.push(remark(of, says, chest, ASKS.1));
+        }
+        self.sewn(facts, acts);
         if !facts.holds(PAPER_MOON) {
             let chest = self.raft(GENTLEMAN).0 + Vec3::Y * 1.3;
-            let says = "He throws whatever he is handed";
+            let says = "He throws whatever he is handed, out on the sea";
             acts.remarks.push(remark("gentleman", says, chest, ASKS.1));
         }
+    }
+
+    /// Answers for the seam, which asks to be pulled at: to empty hands, and to a moon that comes too
+    /// early.
+    fn sewn(&self, facts: &Facts<'_>, acts: &mut Acts) {
+        if self.shows < 0.5 || self.sky != Sky::Whole {
+            return;
+        }
+        let says = if !facts.holds(PAPER_MOON) {
+            "Sewn too well for hands. It is as big as the moon"
+        } else if !self.reaches(facts) {
+            "The sea is still too low for it"
+        } else {
+            return;
+        };
+        acts.remarks.push(Remark {
+            of: "seam in the sky",
+            says,
+            at: SEAM,
+            radius: 1.0,
+            reach: SEEN,
+        });
     }
 
     /// Rolls what has come to lie where nobody gets to it back down to the sea.

@@ -22,7 +22,7 @@ const CLOTH: f32 = -14.0;
 const FLOOR: f32 = -1.3;
 const NONE: f32 = 1e5;
 
-// custom: 0 level, time, front, how far the film has run; 1..3 not used; 4 moon and its light; 5 lamp and its light; 6 where the beam ends, how hard it blows;
+// custom: 0 level, time, front, how far the film has run; 1..2 where the sea was given a colour (x, z), how far it goes and how strong it is; 4 moon and its light; 5 lamp and its light; 6 where the beam ends, how hard it blows;
 // 7 rain, thunder, whether the sky is open, how fast the sea rises; 8 boat (x, z, there), key light;
 // 9 the light of the canvas, of the hall, of the tower, how green the first water is; 10 where the film runs out from (x, z), and
 // the raft of a guest (x, z); 11 how far that is afloat, and seconds since a splash at (z, w); 12 who
@@ -325,11 +325,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Black water in the dark mirrors far more than one thinks.
     var light = mirrored(p, r, soft) * min(fresnel * 1.7 + 0.09, 1.0);
 
-    // Where something of today's lies it is as clear and as green as a sea in August.
+    // Where something of today's has left its colour it is as clear and as green as a sea in August.
     var tint = 0.0;
-    for (var i = 1; i < 4; i++) {
+    for (var i = 1; i < 3; i++) {
         let pool = model.custom[i];
-        tint = max(tint, step(0.1, pool.z) * smoothstep(pool.z * 1.5 + 0.01, pool.z * 0.4, distance(q, pool.xy)));
+        tint = max(tint, pool.w * smoothstep(pool.z * 1.15 + 0.01, pool.z * 0.3, distance(q, pool.xy)));
     }
     tint = max(tint, model.custom[9].w);
     tint = max(tint, 0.55 * boat.z * smoothstep(1.5, 0.1, bd));

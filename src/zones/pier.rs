@@ -390,7 +390,7 @@ fn furnish(
                 focus: HOOK,
                 radius: 0.3,
             },
-            // He holds it up to the moon, and throws it back. The moon itself is not for him.
+            // He holds it up to the moon, and throws it on the sea. The moon itself is not for him.
             Cradle {
                 name: "gentleman",
                 verb: "Hand to",
@@ -404,7 +404,7 @@ fn furnish(
         ],
         swaps: vec![Swap {
             name: "moon",
-            wants: "From here it is no bigger than a ball",
+            wants: "It looks no bigger than a ball",
             alike: vec![state::BEACH_BALL],
             gives: state::PAPER_MOON,
             centre: MOON,
@@ -513,13 +513,13 @@ fn puzzle() -> PuzzleDef {
             StepDef::new("The sea is filling up. Something comes across it.")
                 .after(step(state::STEP_WATER), "There is no sea to light yet")
                 .with_toast("The whole sea has seen it"),
-            StepDef::new("The lighthouse looks for something, out over the sea.")
+            StepDef::new(state::SEEKS)
                 .after(step(state::STEP_LIGHT), "It is too dark up there to tell")
                 .with_toast("You have the moon"),
             StepDef::new("The sea wants to be where the moon is.")
                 .after(step(state::STEP_MOON), "The sea has no reason to")
                 .with_toast("High water"),
-            StepDef::new("High water. The boat reaches the sky now.")
+            StepDef::new(state::HIGH_WATER)
                 .after(step(state::STEP_TIDE), "The sea does not come up that far"),
         ],
         locked: "The sky is in the way",

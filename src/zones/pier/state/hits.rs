@@ -3,7 +3,7 @@
 
 use relic::prelude::*;
 
-use super::{BEACH_BALL, LIFEBUOY, Pier, STEP_LIGHT, STEP_WATER};
+use super::{BEACH_BALL, LIFEBUOY, Pier, STEP_LIGHT, STEP_WATER, Sea};
 use crate::interact::film::{Acts, Drive, Facts, Leak, Year};
 use crate::interact::runtime::Place;
 use crate::zones::pier::plan::{FLOOR, STAIR, TOWER, WALL, ease};
@@ -23,6 +23,10 @@ const OFF: f32 = 0.3;
 const FLOWN: f32 = 0.06;
 /// How far it has to have come for the rock to count as well: what is put down there was not thrown at it.
 const CAME: f32 = 1.5;
+/// Seconds what fell on the painted sea bounces about there.
+const BOUNCES: f32 = 2.5;
+/// How low over the sea and how slow something is that lies in it.
+const LIES: (f32, f32) = (0.35, 1.5);
 /// How far the colour it leaves goes, as far as that of the painted lantern.
 const LEFT: f32 = 3.3;
 
@@ -54,12 +58,16 @@ impl Pier {
     /// Lets the lighthouse have the colour of what hits it.
     pub(super) fn hits(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.hit = self.hit.map(|(at, t)| (at, (t + dt).min(60.0)));
+        // What has just made the water still bounces about in it.
+        let fresh = matches!(self.sea, Sea::Flood(_, t) if t < BOUNCES);
         for (item, half) in [(LIFEBUOY, 0.33), (BEACH_BALL, 0.2)] {
             let state = &facts.items[item];
             let at = state.pose.position;
             let flies = matches!(state.place, Place::Loose(_)) && facts.year == Year::Film;
             let was = self.flown[item];
             let goes = (at - was.at) / dt;
+            // What has fallen in and lies there is not thrown any more, whatever the sea does with it.
+            let lies = at.y < self.tide.level + LIES.0 && goes.length() < LIES.1;
             self.flown[item] = Flown {
                 at,
                 goes,
@@ -68,10 +76,10 @@ impl Pier {
                 } else {
                     0.0
                 },
-                left: if flies { was.left } else { at },
+                left: if flies && !lies { was.left } else { at },
             };
             // Before there is a sea it falls down onto the painted one, and that takes the colour.
-            let wants = facts.is_done(STEP_WATER) && !self.through();
+            let wants = facts.is_done(STEP_WATER) && !fresh && !self.through();
             let knocked = was.since > FLOWN && goes.distance(was.goes) > KNOCK;
             let came = (at - was.left).with_y(0.0).length() > CAME;
             if !(flies && wants && facts.coloured(item) && hits(at, half, knocked, came)) {

@@ -16,6 +16,8 @@ mod pockets;
 mod sky;
 mod underfoot;
 mod upstairs;
+mod washing;
+mod words;
 
 /// The room as the game has it, without its light. The player stands where a test puts them.
 struct Room {

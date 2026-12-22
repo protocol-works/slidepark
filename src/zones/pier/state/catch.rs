@@ -1,5 +1,6 @@
 //! The gentleman at the end of the jetty. He takes what he is given, holds it up to the moon to see how
-//! they compare, draws back his arm and throws it: a colour onto the painted sea, and anything else back.
+//! they compare, draws back his arm, waits until somebody looks and throws it on the sea. Only what has
+//! no colour and would lie on paint there he throws back.
 //! And when the boat comes he is the first to see it.
 
 use relic::prelude::*;
@@ -16,6 +17,10 @@ pub const HIS_HAND: usize = 1;
 
 /// Seconds he looks at the ball next to the moon, and at anything that looks nothing like it.
 const COMPARES: (f32, f32) = (2.1, 1.0);
+/// Seconds he stands with his arm drawn back at most, for whoever gave it to him to look his way, and how
+/// straight they have to look.
+const HOLDS: f32 = 4.5;
+const SEES: f32 = 0.80;
 /// Seconds he draws back his arm, and seconds he stands there with it stretched out after the throw.
 const DRAWS: f32 = 0.6;
 const FOLLOWS: f32 = 1.3;
@@ -30,8 +35,8 @@ const AIR: f32 = 1.1;
 const FALLS: f32 = 9.81;
 /// Where he throws it if there is nobody there.
 const JETTY: Vec3 = Vec3::new(-1.4, 0.0, 4.0);
-/// Where he throws a colour: out over the end of the jetty, where whoever gave it to him sees it.
-const SEA: Vec3 = Vec3::new(1.9, FLOOR + 0.2, -0.2);
+/// Where he throws it: out over the end of the jetty, where whoever gave it to him sees it.
+pub const SEA: Vec3 = Vec3::new(1.9, FLOOR + 0.2, -0.2);
 
 /// What he is about.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -41,7 +46,7 @@ pub enum Caught {
     Nothing,
     /// He holds this item up to the moon, for so many seconds.
     Compares(usize, f32),
-    /// He draws back his arm with it.
+    /// He draws back his arm with it, and holds it there until he is looked at.
     Draws(usize, f32),
     /// He has thrown it there.
     Thrown(Vec3, f32),
@@ -91,7 +96,7 @@ impl Pier {
             Caught::Nothing => None,
             Caught::Compares(..) => Some((MOON, Act::Point(MOON))),
             Caught::Draws(item, _) => {
-                let to = self.target(item);
+                let to = self.target(item <= BEACH_BALL);
                 let stand = self.guests[GENTLEMAN].head().with_y(to.y);
                 // Up and back over the shoulder.
                 let back = (stand - to).with_y(0.0).normalize_or(Vec3::Z);
@@ -102,10 +107,10 @@ impl Pier {
         }
     }
 
-    /// Where he throws item `item`.
-    fn target(&self, item: usize) -> Vec3 {
-        if self.sea == Sea::Painted && item <= BEACH_BALL {
-            return SEA;
+    /// Where he throws something that has its colour if it is `bright`.
+    fn target(&self, bright: bool) -> Vec3 {
+        if self.sea != Sea::Painted || bright {
+            return SEA.with_y(SEA.y.max(self.tide.level + 0.1));
         }
         // It comes down in front of whoever gave it to him, where they see it.
         let palm = self.guests[GENTLEMAN].posture().palm;
@@ -116,6 +121,12 @@ impl Pier {
         };
         let back = (palm - feet).with_y(0.0);
         feet + back.clamp_length_max(SHORT) + Vec3::Y * 0.35
+    }
+
+    /// Whether the player looks his way, and would see him throw.
+    fn seen(&self, facts: &Facts<'_>) -> bool {
+        let to = self.guests[GENTLEMAN].head() - facts.eye;
+        facts.feet.is_some() && to.normalize_or_zero().dot(facts.look) > SEES
     }
 
     /// Takes what is put in his hand, and throws it.
@@ -146,6 +157,7 @@ impl Pier {
                 let next = if t < long {
                     Caught::Compares(item, t + on)
                 } else {
+                    acts.toast = Some("He draws back his arm");
                     Caught::Draws(item, 0.0)
                 };
                 (item, next)
@@ -155,7 +167,11 @@ impl Pier {
         self.caught = next;
         let palm = self.guests[GENTLEMAN].posture().palm;
         let from = facts.items[item].pose;
-        if !matches!(next, Caught::Draws(_, t) if t > DRAWS && film) {
+        let ready = match next {
+            Caught::Draws(_, t) => film && (t > DRAWS && self.seen(facts) || t > HOLDS),
+            _ => false,
+        };
+        if !ready {
             // From the hand it was in to his, not all at once.
             let to = palm + (MOON - palm).normalize_or(Vec3::Y) * 0.2;
             let at = from.position.lerp(to, 1.0 - (-9.0 * dt).exp());
@@ -163,15 +179,17 @@ impl Pier {
                 .push((item, Drive::To(Pose3::new(at, from.rotation))));
             return;
         }
-        let to = self.target(item);
-        let long = if to == SEA { FAR } else { THROWS };
-        let way = throw(from.position, to, facts.coloured(item), long);
+        let bright = facts.coloured(item);
+        let to = self.target(bright);
+        let out = bright || self.sea != Sea::Painted;
+        let long = if out { FAR } else { THROWS };
+        let way = throw(from.position, to, bright, long);
         acts.drives.push((item, Drive::Free(way)));
         acts.cue("pier-throws-back", from.position, 0.6);
-        acts.toast = Some(if to == SEA {
+        acts.toast = Some(if out {
             "He throws it on the sea"
         } else {
-            "He throws it back"
+            "It has no colour, and he throws it back"
         });
         self.caught = Caught::Thrown(to, 0.0);
     }

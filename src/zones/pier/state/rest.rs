@@ -28,6 +28,9 @@ pub const WAITS: f32 = 0.8;
 /// Seconds from one pull of the boat at its rope to the next, and how many of them ring its bell.
 const PULLS: f32 = 3.2;
 const RINGS: u32 = 3;
+/// Seconds one reads that the sky holds, and until a moon that was thrown at it has surely come down.
+const READS: f32 = 2.6;
+const LANDS: f32 = 20.0;
 /// How near to a wave of plywood something has to be to lend it its colour: some, and all of it.
 const LENDS: (f32, f32) = (4.0, 2.2);
 
@@ -177,8 +180,30 @@ impl Pier {
             .push((PAPER_MOON, Drive::Free(way.clamp_length_max(1.4))));
     }
 
+    /// Says where the moon has come down that the sky has held against.
+    pub(super) fn comes_down(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        let Some(since) = self.voice.missed else {
+            return;
+        };
+        let lies = match self.rests {
+            Some(Rest::Aboard(_)) => Some("The moon has come down in the boat"),
+            Some(Rest::Floor(_)) => Some("The moon has come down on the lighthouse"),
+            None if self.floats() => Some("The moon has come down on the sea. It drifts your way"),
+            None => None,
+        };
+        self.voice.missed = if facts.holds(PAPER_MOON) || facts.year != Year::Film || since > LANDS
+        {
+            None
+        } else if let (Some(lies), true) = (lies, since > READS) {
+            acts.toast = Some(lies);
+            None
+        } else {
+            Some(since + dt)
+        };
+    }
+
     /// Whether the moon lies in the boat.
-    pub(super) fn moon_aboard(&self) -> bool {
+    pub fn moon_aboard(&self) -> bool {
         matches!(self.rests, Some(Rest::Aboard(_)))
     }
 
