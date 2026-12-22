@@ -15,7 +15,7 @@ mod model;
 use relic::prelude::*;
 
 pub use crowd::Crowd;
-pub use model::{Dress, Figure, Hat, hat};
+pub use model::{Detail, Dress, Figure, Hat, Style, hat};
 
 /// Seconds it takes to lift a hat and put it back.
 const TIP: f32 = 2.4;
@@ -52,6 +52,9 @@ pub enum Act {
     Offer(Vec3),
     /// Clapping: the right glove on the left.
     Clap,
+    /// Holding something up to where their eyes would be, and pushing it up on the forehead there
+    /// is none of: how one says "goggles" without a mouth.
+    Peer,
 }
 
 /// What a guest is doing.
@@ -80,6 +83,8 @@ pub struct Manner {
     /// How far they are to lean forward in a bow, and how far they do, in radians.
     bows: f32,
     bow: f32,
+    /// How tall they are; a grown-up is `1.0`.
+    size: f32,
 }
 
 /// Where the parts of a guest are, in the room.
@@ -141,7 +146,28 @@ impl Manner {
             risen: 0.0,
             bows: 0.0,
             bow: 0.0,
+            size: 1.0,
         }
+    }
+
+    /// The same guest, `size` times as tall as a grown-up.
+    pub fn sized(mut self, size: f32) -> Self {
+        self.size = size.max(0.1);
+        self
+    }
+
+    /// How tall they are; a grown-up is `1.0`.
+    pub fn size(&self) -> f32 {
+        self.size
+    }
+
+    /// The floor under them. A child sits on the same seat as everybody, and its feet hang.
+    fn base(&self) -> Vec3 {
+        let sits = match self.bearing {
+            Bearing::Seated => 1.0 - smooth(self.risen),
+            Bearing::Standing => 0.0,
+        };
+        self.feet + Vec3::Y * (0.46 * (1.0 - self.size) * sits)
     }
 
     /// Looks at `at` from now on, or ahead.
@@ -201,7 +227,8 @@ impl Manner {
 
     /// Where a hat would be if there were a head under it, in the room.
     pub fn head(&self) -> Vec3 {
-        self.feet + Quat::from_rotation_y(self.yaw + self.shoulders) * self.crown()
+        let turned = Quat::from_rotation_y(self.yaw + self.shoulders);
+        self.base() + turned * self.crown() * self.size
     }
 
     /// Moves on by `dt` seconds.
@@ -229,7 +256,7 @@ impl Manner {
         self.look.y = after(self.look.y, pitch.clamp(-NECK.1, NECK.1), TURN, dt);
 
         let own = Quat::from_rotation_y(-(self.yaw + self.shoulders));
-        let toward = |at: Vec3| own * (at - self.feet);
+        let toward = |at: Vec3| own * (at - self.base()) / self.size;
         let shoulder = self.shoulder();
         let (hand, lift) = match self.act {
             Act::Rest => (self.rest(), 0.0),
@@ -257,6 +284,12 @@ impl Manner {
                 let left = self.rest() * Vec3::new(-1.0, 1.0, 1.0);
                 (left + Vec3::new(0.022 + 0.165 * apart, 0.05, 0.0), 0.0)
             }
+            Act::Peer => {
+                // Down over the eyes, a moment there, and up on the brow again.
+                let up = smooth(0.5 + 0.9 * (self.time * 2.1).sin());
+                let eyes = Vec3::new(0.07, -0.115 + 0.095 * up, -0.17);
+                (self.crown() + eyes, 0.0)
+            }
         };
         if let Act::Tip(t) = &mut self.act {
             // The hand and the hat go together, so they follow the clock, not each other.
@@ -283,7 +316,8 @@ impl Manner {
         let turned = Quat::from_rotation_y(self.yaw + self.shoulders);
         // A coat with nobody in it bows from the floor up.
         let turned = turned * Quat::from_rotation_x(-self.bow);
-        let place = |own: Vec3| self.feet + turned * own;
+        let base = self.base();
+        let place = |own: Vec3| base + turned * own * self.size;
         // Whoever gets up is lifted out of the one body, and has grown into the other.
         let (bearing, sunk) = match self.bearing {
             Bearing::Seated if self.risen > 0.5 => (Bearing::Standing, -self.drop()),
@@ -409,6 +443,36 @@ mod tests {
         });
         let (low, high) = apart.fold((f32::MAX, 0.0_f32), |(l, h), x| (l.min(x), h.max(x)));
         assert!(low < 0.07 && high > 0.12, "{low}..{high}");
+    }
+
+    #[test]
+    fn a_child_is_smaller_and_sits_as_high_as_anybody() {
+        let size = Style::Child.size();
+        let child = Manner::new(Vec3::ZERO, 0.0, Bearing::Seated).sized(size);
+        let tall = Manner::new(Vec3::ZERO, 0.0, Bearing::Seated);
+        assert!(child.head().y < tall.head().y - 0.1);
+        // Its shoes hang over the floor, the seat of its trousers is on the cushion.
+        let body = child.posture().body.0.y;
+        assert!(body > 0.1 && (body + 0.52 * size - 0.52).abs() < 0.03);
+        let up = Manner::new(Vec3::ZERO, 0.0, Bearing::Standing).sized(size);
+        assert!((up.head().y - 1.66 * size).abs() < 1e-4);
+        assert!(up.posture().body.0.length() < 1e-4);
+    }
+
+    #[test]
+    fn a_guest_that_peers_has_a_glove_where_goggles_go() {
+        let mut guest = Manner::new(Vec3::ZERO, 0.0, Bearing::Standing);
+        guest.act(Act::Peer);
+        wait(&mut guest, 2.0);
+        let palms = (0..180).map(|_| {
+            guest.step(DT);
+            guest.posture().palm - guest.head()
+        });
+        let (low, high) = palms.fold((f32::MAX, f32::MIN), |(l, h), p| {
+            assert!(p.z < -0.05 && p.length() < 0.3, "{p}");
+            (l.min(p.y), h.max(p.y))
+        });
+        assert!(low < -0.07 && high > -0.05, "{low}..{high}");
     }
 
     #[test]
