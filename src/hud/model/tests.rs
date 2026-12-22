@@ -163,3 +163,29 @@ fn the_first_look_at_1936_is_not_labelled_with_the_old_place() {
         assert_eq!(model.card, card);
     }
 }
+
+#[test]
+fn what_the_narrator_says_is_shown_unless_it_is_switched_off() {
+    let (mut tracker, mut model) = (ModelTracker::default(), HudModel::default());
+    let mut hud = playing(0);
+    hud.subtitle = crate::narrator::lines().next();
+    let mut show = |narration, hud: &HudState, now| {
+        let overlays = Overlays {
+            narration,
+            ..Overlays::default()
+        };
+        tracker.update(&mut model, hud, overlays, [None; MARKERS], None, now);
+        (model.subtitle.is_some(), model.raised)
+    };
+    assert_eq!(show(Narration::Voice, &hud, 0.0), (true, true));
+    assert_eq!(show(Narration::Subtitles, &hud, 0.1), (true, true));
+    assert_eq!(show(Narration::Off, &hud, 0.2), (false, false));
+    // Toasts make way for it, and do not come down again when it has gone before them.
+    hud.push_toast("Fuse fitted");
+    assert_eq!(show(Narration::Voice, &hud, 0.3), (true, true));
+    hud.subtitle = None;
+    assert_eq!(show(Narration::Voice, &hud, 0.4), (false, true));
+    hud.age_toasts(10.0);
+    show(Narration::Voice, &hud, 0.5);
+    assert_eq!(show(Narration::Voice, &hud, 0.6), (false, false));
+}

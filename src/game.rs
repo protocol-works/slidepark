@@ -19,6 +19,7 @@ mod ground_tests;
 mod late_tests;
 mod later;
 mod mode;
+mod narrate;
 mod peek;
 mod step;
 #[cfg(test)]
@@ -33,13 +34,13 @@ pub use view::{shot_camera, slot};
 
 use relic::prelude::*;
 
-use crate::gaze::Gaze;
 use crate::goggles::{self, Goggles};
 use crate::hud_state::{HudState, Phase, STOP_COUNT};
 use crate::interact::{Play, kit};
 use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, TubeEnd};
 use crate::links::{LINKS, Rider};
+use crate::narrator::Narrator;
 use crate::player::{self, Player};
 use crate::route::Route;
 use crate::title::{Logo, Title};
@@ -111,8 +112,6 @@ pub struct Game {
     pools: Vec<(usize, NodeId, bool)>,
     /// Whether the last door has been reached: the ball is in the sky from then on.
     encore: bool,
-    /// What the player rests their eyes on.
-    gaze: Gaze,
     /// By zone, the ride that last arrived there.
     came_by: Vec<Option<usize>>,
     /// Times the point of view has jumped ([`Self::cuts`]).
@@ -120,6 +119,8 @@ pub struct Game {
     /// How far the end of the second lap has come, and the node the greenhouse reads it from.
     ending: Ending,
     cue: Option<NodeId>,
+    /// The inner voice.
+    narrator: Narrator,
     /// By zone, what the switch of the goggles is drawn on.
     tubes: Vec<Option<NodeId>>,
     /// What riders on their way into a room see of it.
@@ -151,12 +152,12 @@ impl Game {
             fade: 0.0,
             fade_in: FADE_IN_SECONDS,
             encore: false,
-            gaze: Gaze::default(),
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
+            narrator: Narrator::default(),
         };
         game.settle();
         Some(game)
@@ -218,12 +219,12 @@ impl Game {
             fade: 0.0,
             fade_in: FADE_IN_SECONDS,
             encore: false,
-            gaze: Gaze::default(),
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
+            narrator: Narrator::default(),
         };
         game.settle();
         Some(game)
@@ -347,6 +348,7 @@ impl Game {
         self.cut();
         self.came_by.fill(None);
         self.ending = Ending::default();
+        self.narrator = Narrator::default();
         self.play.reset(&mut self.world);
         if let Some((zone, loaded)) = self
             .world

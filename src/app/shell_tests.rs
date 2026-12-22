@@ -6,7 +6,7 @@ use crate::app::shell::Shell;
 use crate::app::window;
 use crate::bake::BakeQuality;
 use crate::game::Game;
-use crate::hud_state::Phase;
+use crate::hud_state::{Narration, Phase};
 use crate::world::{LoadOptions, World};
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -284,4 +284,33 @@ fn the_home_screen_card_leaves_with_the_title_and_does_not_return() {
     assert_eq!(rt.state.hud().phase, Phase::Playing);
     assert!(rt.find("home-hint").is_none());
     assert!(!rt.state.overlays.home_hint, "offered once per visit");
+}
+
+#[test]
+fn n_steps_through_what_the_narrator_may_do() {
+    let mut rt = runtime();
+    // Not on the title.
+    rt.key(typed("n"));
+    assert_eq!(rt.state.settings.narration, Narration::Voice);
+    rt.key(KeyEvent::from(Key::Enter));
+    // Long enough for the first line of the game.
+    run(&mut rt, f64::from(crate::title::GLIDE_SECONDS) + 7.6);
+    let said = rt.state.hud().subtitle.expect("it has begun to speak");
+    assert_eq!(said.text, "You're early. Or it's very late.");
+    assert!(rt.find(said.id).is_some(), "and it is written down");
+
+    for next in [Narration::Subtitles, Narration::Off, Narration::Voice] {
+        rt.key(typed("n"));
+        run(&mut rt, 0.8);
+        assert_eq!(rt.state.settings.narration, next);
+        assert!(rt.state.hud().toasts.iter().any(|t| t.text == next.told()));
+        assert_eq!(rt.find(said.id).is_some(), next != Narration::Off);
+    }
+
+    // And the pause panel has the same three.
+    rt.key(KeyEvent::from(Key::Escape));
+    run(&mut rt, 0.5);
+    rt.click("set-silent");
+    run(&mut rt, 0.2);
+    assert_eq!(rt.state.settings.narration, Narration::Off);
 }
