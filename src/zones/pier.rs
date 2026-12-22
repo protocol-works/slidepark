@@ -242,7 +242,7 @@ fn daylight(zone: &mut Zone) {
 fn haze(post: PostProcessConfig) -> PostProcessConfig {
     post.with_light_shafts(
         LightShaftConfig::new()
-            .with_intensity(1.0)
+            .with_intensity(0.5)
             .with_density(0.0012)
             .with_max_distance(30.0)
             .with_steps(24)

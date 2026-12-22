@@ -1,16 +1,19 @@
 //! What happens on the Pier. The sea is painted on plywood until something of today's falls into it;
-//! then there is water, first a lane of it with a boat, and all of it once the lighthouse is lit. From
+//! then the tank fills and a boat comes, and once the lighthouse is lit the plywood turns to waves. From
 //! then on the sea is where the moon is, a hand's breadth under it, and the moon can be had for a
 //! beach ball.
 
+mod idle;
 mod machine;
 
 use relic::prelude::*;
 
+pub use idle::GUESTS;
+
 use super::ferry::{self, Ferry, Passenger};
 use super::plan::{
     BOARD, BOARDS, CLOTH, EDGE, FLOOR, HALL, HIGH, HOOK, LAMP, LANTERN, MOON, POT, REEL, REST,
-    ROWS, SEAM, SHEET, SUNK, TOWER, WIND, ease, landing,
+    ROWS, SEAM, SHEET, SUNK, TOWER, ease, landing,
 };
 use super::side::{Fish, Hat, Reel, Thunder, Wind};
 use super::tide::{Pull, Tide, WADES, height};
@@ -50,8 +53,11 @@ const WAKES: f32 = 1.6;
 const LOOKS: f32 = 6.5;
 /// Seconds the moon flies to the horizon.
 pub const FLIGHT: f32 = 1.7;
-/// Half the width of the lane of water.
-pub const LANE: f32 = 1.15;
+/// Seconds until the water comes up, and until the tank is full.
+const RISES: f32 = 3.4;
+const FULL: f32 = 8.2;
+/// How deep a film of water is.
+pub const DRY: f32 = FLOOR + 0.015;
 /// Where what is not there is kept.
 const NOWHERE: f32 = -60.0;
 /// Where the boat and the boards are while they are not there: well under the tank.
@@ -65,9 +71,10 @@ pub enum Sea {
     /// Plywood, but for a puddle.
     #[default]
     Painted,
-    /// There is a lane of water for the boat, open from its far end to so far from the jetty.
-    Lane(f32),
-    /// It is water as far as this from the lighthouse.
+    /// Water has been running from there for so many seconds: over the floor first, then up between
+    /// the plywood.
+    Flood(Vec3, f32),
+    /// The plywood has gone, as far as this from the lighthouse.
     Real(f32),
 }
 
@@ -142,6 +149,18 @@ pub struct Pier {
     perched: [(Vec3, f32); 6],
 }
 
+/// How far a film of water has run after `t` seconds.
+pub fn ran(t: f32) -> f32 {
+    0.5 * t + 0.62 * t * t
+}
+
+/// How high the water stands after `t` seconds.
+fn risen(t: f32) -> f32 {
+    DRY + (REST - DRY) * ease(RISES, FULL, t)
+}
+
+/// Lower than this a thing lies on the painted sea, even on the crest of a wave of it.
+const CRESTS: f32 = 0.6;
 /// The bridge, less a step.
 const BRIDGE_TOP: f32 = 4.0;
 
@@ -150,23 +169,16 @@ pub fn hung() -> Pose3 {
     Pose3::new(HOOK, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
 }
 
-/// How far over water a plywood fish feels it: it has no weight, and has to jump.
-const LEAP: f32 = 1.35;
-
-/// Where the guests stand, and which way they look when there is nothing to look at.
-pub const GUESTS: [(Vec3, f32); 3] = [
-    (Vec3::new(-4.0, 0.0, 13.0), -0.7),
-    (Vec3::new(-2.28, 0.0, 1.55), 0.0),
-    (Vec3::new(5.4, 0.0, 13.1), 0.5),
-];
-
 impl Default for Pier {
     fn default() -> Self {
         Self {
             year: Year::Today,
             time: 0.0,
             sea: Sea::Painted,
-            tide: Tide::default(),
+            tide: Tide {
+                level: DRY,
+                speed: 0.0,
+            },
             ferry: Ferry::default(),
             lamp: Lamp::Painted,
             aim: MOON,
@@ -198,12 +210,6 @@ pub fn from_tower(x: f32, z: f32) -> f32 {
     Vec2::new(x - TOWER.x, z - TOWER.z).length()
 }
 
-/// Whether `(x, z)` is in the lane of water that is open to `open` along the boat's way.
-fn in_lane(x: f32, z: f32, open: f32) -> bool {
-    let from = ferry::point(open);
-    (x - 0.9).abs() < LANE && z < from.y + 1.6 && z > CLOTH
-}
-
 impl Pier {
     /// Whether the sky is open.
     pub fn through(&self) -> bool {
@@ -218,10 +224,16 @@ impl Pier {
         }
     }
 
-    /// How far the plywood at `(x, z)` has gone under, `0.0..=1.0`.
-    pub fn sunk(&self, x: f32, z: f32) -> f32 {
+    /// How far the plywood at `(x, z)` is tipped by the first wave and how far it has gone under,
+    /// each `0.0..=1.0`.
+    pub fn sunk(&self, x: f32, z: f32) -> (f32, f32) {
+        let front = self.front();
+        if front <= 0.0 {
+            return (0.0, 0.0);
+        }
         let far = from_tower(x, z);
-        ease(far - 1.4, far + 1.2, self.front())
+        let tips = ease(far - 1.3, far + 0.1, front);
+        (tips, ease(far - 0.1, far + 1.5, front))
     }
 
     /// How brightly the lamp burns.
@@ -242,6 +254,18 @@ impl Pier {
         let over = self.tide.level - at.y - draught;
         let bob = 0.03 * (self.time * 1.3 + at.x).sin() * ease(0.0, 0.3, over);
         at + Vec3::Y * (over.max(0.0) + bob)
+    }
+
+    /// Where the raft of guest `index` is, and how far it is afloat.
+    pub fn raft(&self, index: usize) -> (Vec3, f32) {
+        let (home, _) = GUESTS[index % GUESTS.len()];
+        let at = self.lifted(home, 0.08);
+        (at, ease(0.0, 0.3, at.y - home.y))
+    }
+
+    /// Where the pot of paint is: it floats.
+    pub fn pot(&self) -> Vec3 {
+        self.lifted(POT.with_y(FLOOR), 0.12)
     }
 
     /// Which board somebody at `feet` stands on.
@@ -277,7 +301,7 @@ impl Pier {
             let at = state.pose.position;
             film && facts.coloured(*index)
                 && matches!(state.place, Place::Loose(_))
-                && at.y < REST + 0.35
+                && at.y < CRESTS
                 && at.x.abs() < HALL
                 && at.z < EDGE
                 && at.z > CLOTH
@@ -298,10 +322,12 @@ impl Pier {
         self.lying = if lies.is_some() { self.lying + dt } else { 0.0 };
         if let Some(index) = lies.filter(|_| self.lying > 0.35 && self.sea == Sea::Painted) {
             let at = facts.items[index].pose.position;
-            self.sea = Sea::Lane(self.ferry.along);
-            self.ferry.call();
+            self.sea = Sea::Flood(at, 0.0);
             acts.step(STEP_WATER);
             acts.cue("pier-wet", at, 1.0);
+        }
+        if self.sea != Sea::Painted && !self.ferry.afloat() && self.tide.level > REST - 0.3 {
+            self.ferry.call();
             acts.cue("pier-boat-bell", self.ferry.deck(REST), 0.8);
         }
         if facts.is_done(STEP_LIGHT) && self.lamp == Lamp::Painted {
@@ -321,8 +347,12 @@ impl Pier {
         };
         self.sea = match self.sea {
             Sea::Painted => Sea::Painted,
-            Sea::Lane(_) if matches!(self.lamp, Lamp::Looking(_) | Lamp::Resting) => Sea::Real(1.5),
-            Sea::Lane(open) => Sea::Lane((self.ferry.along - 1.5).clamp(0.0, open)),
+            Sea::Flood(_, t)
+                if t > FULL && matches!(self.lamp, Lamp::Looking(_) | Lamp::Resting) =>
+            {
+                Sea::Real(1.5)
+            }
+            Sea::Flood(from, t) => Sea::Flood(from, (t + dt).min(2.0 * FULL)),
             Sea::Real(front) => Sea::Real((front + FRONT * dt).min(ALL)),
         };
         let to = match self.lamp {
@@ -437,7 +467,11 @@ impl Pier {
             Pull::Moon(height(at, grey || held))
         };
         let floor = (!afloat).then_some(feet.y);
-        self.tide.step(dt, pull, floor);
+        match self.sea {
+            Sea::Painted => self.tide.fill(dt, DRY),
+            Sea::Flood(_, t) => self.tide.fill(dt, risen(t)),
+            Sea::Real(_) => self.tide.step(dt, pull, floor),
+        }
         let level = self.tide.level;
         if held && self.swapped && level > HIGH - 0.35 {
             acts.step(STEP_TIDE);
@@ -475,93 +509,11 @@ impl Pier {
         acts.refuses = (afloat || wades).then_some("There is nothing to stand on today");
     }
 
-    /// The things to play with.
-    fn play(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        let turns = facts.toys.get(DRUM).map_or(self.cranked, ToyState::turns);
-        let turned = (turns - self.cranked) * std::f32::consts::FRAC_PI_2;
-        self.cranked = turns;
-        let hat = self.wind.hat;
-        if self.wind.step(dt, turned) {
-            acts.cue("pier-wind", WIND, 1.0);
-        }
-        if hat == Hat::On && self.wind.hat != hat {
-            acts.cue("pier-hat-flies", self.guests[2].head(), 0.7);
-        }
-        let shaken = facts.used == Some(THUNDER);
-        self.thunder.step(dt, shaken);
-        if shaken {
-            acts.cue("pier-thunder", SHEET, 1.0);
-        }
-        let (sea, pools, level) = (self.sea, self.pools, self.tide.level);
-        let wet = |at: Vec3| match sea {
-            Sea::Real(front) if front > from_tower(at.x, at.z) => true,
-            Sea::Lane(open) if in_lane(at.x, at.z, open) => true,
-            _ => pools
-                .iter()
-                .any(|(mid, r)| Vec2::new(at.x - mid.x, at.z - mid.z).length() < *r + 1.2),
-        };
-        for (index, fish) in self.fish.iter_mut().enumerate() {
-            let item = FISH[index];
-            let Some(state) = facts.items.get(item) else {
-                continue;
-            };
-            let at = state.pose.position;
-            let loose = matches!(state.place, Place::Loose(_)) && facts.year == Year::Film;
-            let over = at.x.abs() < HALL && at.z < EDGE && at.z > CLOTH;
-            if *fish == Fish::Flat && loose && over && wet(at) && at.y < level + LEAP {
-                *fish = Fish::Diving(at, 0.0);
-                acts.cue("pier-fish", at, 0.8);
-            }
-            fish.step(dt, matches!(sea, Sea::Real(front) if front > 12.0));
-            if let Some((at, yaw)) = fish.pose(index, self.tide.level) {
-                let wag = 0.16 * (self.time * 7.0 + index as f32).sin();
-                let pose = Pose3::new(at, Quat::from_rotation_y(yaw + wag));
-                acts.drives.push((item, Drive::To(pose)));
-            }
-        }
-    }
-
-    /// What the guests do about it.
-    fn mind(&mut self, dt: f32, facts: &Facts<'_>) {
-        let at = Self::at(facts);
-        let next = [HOOK, LANTERN, MOON, landing(3) + Vec3::Y * 1.2, SEAM, SEAM][at];
-        let moon = if self.swapped { MOON } else { next };
-        // The tide lifts them, and they mind their hats.
-        let stands = GUESTS.map(|(home, _)| self.lifted(home, 0.3));
-        for (index, guest) in self.guests.iter_mut().enumerate() {
-            let (_, yaw) = GUESTS[index];
-            guest.stand_at(stands[index], yaw);
-            let coin = index == 1 && at <= STEP_MOON;
-            guest.watch(Some(if coin { MOON } else { moon }));
-            let act = if coin {
-                // Held up against the moon, moved away, and again.
-                let turn = (self.time * 0.16).fract();
-                let off = if turn < 0.62 {
-                    Vec3::ZERO
-                } else {
-                    Vec3::new(5.0, -4.0, 0.0)
-                };
-                Act::Point(MOON + off)
-            } else if facts.stuck > 120.0 && index == 0 {
-                match at {
-                    STEP_WATER => Act::Offer(Vec3::new(0.0, REST, 6.0)),
-                    _ => Act::Offer(next),
-                }
-            } else if facts.stuck > 60.0 {
-                Act::Point(next)
-            } else {
-                Act::Rest
-            };
-            guest.act(act);
-            guest.step(dt);
-        }
-    }
-
     /// Where the room has colour besides what was given some.
     fn glow(&self, acts: &mut Acts) {
         // The pot of paint never went grey, nor did what it stands in.
         acts.leaks
-            .push(Leak::new(POT, 1.05).with_strength(1.0 - self.sunk(POT.x, POT.z)));
+            .push(Leak::new(self.pot() + Vec3::Y * 0.16, 1.05));
         if self.ferry.afloat() {
             acts.leaks
                 .push(Leak::new(self.ferry.deck(self.tide.level), 2.1));

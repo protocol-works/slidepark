@@ -7,8 +7,9 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{BOARD, BOAT, CRATE, FLOOR, HOOK, POT};
+use super::plan::{BOARD, BOAT, CRATE, FLOOR, HOOK, POT, RAFT};
 use super::shell::Set;
+use super::state::GUESTS;
 use super::tower::plank;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
@@ -90,7 +91,6 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
         all.cast_shadow = false;
         set.scene.add_instanced_mesh(all)
     };
-    pot(set, stuff);
     post(set, stuff);
     let drum = wind(set);
     let sheet = thunder(set);
@@ -138,7 +138,8 @@ pub fn build(set: &mut Set<'_>, stuff: &Stuff) -> Props {
         unshadowed(set.scene, node);
         set.loose.push(node);
     }
-    let floats = floats(set, stuff);
+    let mut floats = floats(set, stuff);
+    floats.extend(pot(set, stuff));
     let rain = {
         let mut one = Parts::new();
         one.cuboid(v(0.004, 0.34, 0.004), Vec3::ZERO, Quat::IDENTITY);
@@ -281,11 +282,11 @@ pub fn wreck() -> Collider {
     Collider::cuboid_yaw(WRECKED - Vec3::Y * 0.2, v(1.5, 0.44, 2.5), 0.9)
 }
 
-/// Red paint, left between two waves, still dripping.
-fn pot(set: &mut Set<'_>, stuff: &Stuff) {
-    let base = POT.with_y(FLOOR);
+/// Red paint, left between the waves, still dripping. It floats.
+fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
+    let base = Vec3::ZERO;
+    let home = POT.with_y(FLOOR);
     let mut tin = Parts::new();
-    // It stands on a box, so that it shows over the crests.
     tin.turned(
         &[
             (0.001, 0.0),
@@ -313,10 +314,10 @@ fn pot(set: &mut Set<'_>, stuff: &Stuff) {
         0.004,
         6,
     );
-    set.trim(tin, stuff.metal(0xa9a59b, 0.45), "pot");
+    let tin = tin.spawn(set.scene, stuff.metal(0xa9a59b, 0.45), "pot", at(home));
     let mut paint = Parts::new();
     paint.turned(
-        &[(0.001, 0.178), (0.1, 0.178), (0.1, 0.17)],
+        &[(0.1, 0.17), (0.1, 0.178), (0.001, 0.178)],
         28,
         base,
         Quat::IDENTITY,
@@ -338,17 +339,19 @@ fn pot(set: &mut Set<'_>, stuff: &Stuff) {
         brush + v(0.08, 0.07, 0.0),
         Quat::from_rotation_z(-0.7),
     );
-    let red = plain(0xc01f16, 0.22, 0.0).with_clearcoat(0.7, 0.15);
-    let node = set.trim(paint, red, "pot-paint");
-    unshadowed(set.scene, node);
+    let red = plain(0xb01710, 0.34, 0.0).with_clearcoat(0.25, 0.3);
+    let paint = paint.spawn(set.scene, red, "pot-paint", at(home));
+    unshadowed(set.scene, paint);
     let mut handle = Parts::new();
     handle.cuboid(
         v(0.18, 0.025, 0.012),
         brush + v(0.17, 0.145, 0.0),
         Quat::from_rotation_z(0.68),
     );
-    set.trim(handle, stuff.timber(0xb08a55), "pot");
-    set.colliders.push(Collider::cylinder(base, 0.12, 0.2));
+    let handle = handle.spawn(set.scene, stuff.timber(0xb08a55), "pot", at(home));
+    set.colliders.push(Collider::cylinder(home, 0.12, 0.2));
+    set.loose.extend([tin, paint, handle]);
+    [tin, paint, handle].map(|node| (node, home, 0.12))
 }
 
 /// The post with the hook of the lifebuoy, and the outline it left on the board behind it.
@@ -470,6 +473,42 @@ fn floats(set: &mut Set<'_>, stuff: &Stuff) -> Vec<(NodeId, Vec3, f32)> {
     crate_.cuboid(v(w, 0.02, d), v(0.0, 0.012, 0.0), Quat::IDENTITY);
     let node = crate_.spawn(set.scene, set.skins.ply, "film-crate", at(CRATE));
     all.push((node, CRATE, 0.2));
+    // What the guests stand on: an apple box each, which floats.
+    for (home, _) in GUESTS {
+        let (half, high) = RAFT;
+        let mut raft = Parts::new();
+        for k in 0..4_u8 {
+            let deep = 2.0 * half / 4.0;
+            let z = (f32::from(k) - 1.5) * deep;
+            plank(
+                &mut raft,
+                v(2.0 * half, 0.022, deep - 0.01),
+                v(0.0, high - 0.011, z),
+                Quat::IDENTITY,
+                u32::from(k) + 21,
+            );
+        }
+        for (size, off) in [
+            (
+                v(2.0 * half - 0.02, high - 0.03, 0.02),
+                v(0.0, 0.0, half - 0.015),
+            ),
+            (
+                v(0.02, high - 0.03, 2.0 * half - 0.02),
+                v(half - 0.015, 0.0, 0.0),
+            ),
+        ] {
+            for side in [-1.0_f32, 1.0] {
+                raft.cuboid(
+                    size,
+                    off * side + v(0.0, (high - 0.03) * 0.5, 0.0),
+                    Quat::IDENTITY,
+                );
+            }
+        }
+        let node = raft.spawn(set.scene, set.skins.jetty, "film-raft", at(home));
+        all.push((node, home, 0.08));
+    }
     // Two deck chairs and a parasol, folded.
     for (x, z, yaw, stripe) in [
         (-7.6_f32, 17.2_f32, 0.5_f32, 0x8fa9b5_u32),

@@ -117,15 +117,16 @@ impl Waves {
         let gust = 1.0 + pier.wind.blows;
         let place = |index: usize| {
             let (home, row) = self.pieces[index];
-            let sunk = pier.sunk(home.x, home.z);
+            // The first wave gets under it, tips it back and goes over it.
+            let (tips, sunk) = pier.sunk(home.x, home.z);
             let phase = t * 0.75 * (0.8 + 0.2 * gust) + row * 2.2 + home.x * 0.05;
             let at =
                 home + v(
                     0.0,
                     0.05 * gust * (phase * 1.0 + home.x * 0.9).sin(),
                     0.15 * gust * phase.sin(),
-                ) - Vec3::Y * (1.75 * sunk);
-            let lean = Quat::from_rotation_x(0.06 * gust * phase.cos() - 0.5 * sunk);
+                ) + Vec3::Y * (0.34 * tips - 1.9 * sunk);
+            let lean = Quat::from_rotation_x(0.06 * gust * phase.cos() - 0.75 * tips - 0.6 * sunk);
             let shown = if sunk > 0.995 { 0.0 } else { 1.0 };
             Mat4::from_scale_rotation_translation(Vec3::splat(shown), lean, at)
         };

@@ -193,7 +193,7 @@ fn round(index: usize, t: f32, out: f32, level: f32) -> (Vec3, f32) {
     } else {
         0.0
     };
-    let level = PUDDLE + (level - PUDDLE) * ease(0.0, 0.3, out);
+    let level = level.max(PUDDLE);
     let y = (level - 0.1 + up).max(FLOOR + 0.2);
     (at.with_y(y), (-way.x).atan2(-way.z))
 }

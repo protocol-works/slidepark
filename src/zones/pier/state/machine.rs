@@ -16,7 +16,8 @@ impl Machine for Pier {
         if did(STEP_WATER) {
             self.ferry.call();
             self.ferry.along = 0.0;
-            self.sea = Sea::Lane(0.0);
+            self.sea = Sea::Flood(TOWER, 2.0 * FULL);
+            self.tide.level = REST;
         }
         if did(STEP_LIGHT) {
             self.sea = Sea::Real(ALL);
