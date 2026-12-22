@@ -154,8 +154,8 @@ fn furnish(
     {
         mesh.material = stuff.paint(0xb3221a).with_double_sided(true);
     }
-    let (grand, moving) = piano::build(scene, stuff);
-    items.push(grand);
+    let (piano, grand) = piano::build(scene, stuff);
+    items.push(piano);
     for n in 0..state::DUCKS.len() {
         items.push(things::duck(scene, stuff, 1.6, scenes::in_bath(n)));
     }
@@ -176,6 +176,7 @@ fn furnish(
 
     let shown = |node: NodeId, when: Trigger| Effect::new(when, 0.0, EffectKind::Show(node));
     let film = (gear.film.iter().copied())
+        .chain([grand.lid, grand.key])
         .chain(gear.shades())
         .chain(gear.hats())
         .chain(figures.nodes());
@@ -206,7 +207,7 @@ fn furnish(
     );
     let show = Show {
         years,
-        grand: moving,
+        grand,
         vault,
         palm,
         doors,

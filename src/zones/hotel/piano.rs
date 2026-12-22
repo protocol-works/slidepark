@@ -121,13 +121,14 @@ fn face(mesh: &mut MeshData, corners: [u16; 4]) {
 /// Its nodes that move by themselves.
 #[derive(Clone, Copy, Debug)]
 pub struct Grand {
-    lid: NodeId,
-    key: NodeId,
+    pub lid: NodeId,
+    pub key: NodeId,
 }
 
 /// Builds it. Returns the item and what moves on it.
 pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
-    let lacquer = plain(0x0b0a0b, 0.12, 0.0).with_clearcoat(1.0, 0.04);
+    // Red as a fire engine, which nobody would know who only saw the film.
+    let lacquer = plain(0x6e0f0a, 0.2, 0.0).with_clearcoat(1.0, 0.05);
     let brass = stuff.metal(0xd2a550, 0.22);
     let ivory = plain(0xeee9dc, 0.25, 0.0);
     let home = Pose3::new(PERCH, Quat::IDENTITY);
@@ -244,6 +245,21 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
             flat,
         );
     }
+    // The frame and its struts, for when the lid is up.
+    metal.add(
+        &prism(&shape, CASE.1 - 0.01, CASE.1 + 0.003, -0.07),
+        Mat4::IDENTITY,
+    );
+    for k in 0..5_u8 {
+        let x = -0.5 + 0.22 * f32::from(k);
+        let tail = -0.62 + 0.13 * f32::from(k);
+        metal.rod(
+            Vec3::new(x, CASE.1 + 0.004, 0.34),
+            Vec3::new(x - 0.05, CASE.1 + 0.004, tail),
+            0.009,
+            6,
+        );
+    }
     let metal = metal.spawn(scene, brass, "piano-brass", home);
 
     let (mut white, mut black) = (Parts::new(), Parts::new());
@@ -290,7 +306,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff) -> (Item, Grand) {
     let lid = lid.spawn(scene, lacquer, "piano-lid", home);
     let item = Item {
         name: "grand piano",
-        parts: vec![case, metal, white, black, lid, key],
+        parts: vec![case, metal, white, black],
         half: HALF,
         home,
         mass: 480.0,
@@ -308,9 +324,9 @@ impl Grand {
             Piano::Falls { t, .. } => {
                 // It flaps.
                 let k = (t / 0.8).min(1.0);
-                k * (0.13 + 0.12 * (t * 9.0).sin())
+                k * (0.42 + 0.34 * (t * 7.0).sin())
             }
-            Piano::Landed => 0.34,
+            Piano::Landed => 0.62,
             Piano::Rests { .. } => 0.04,
             _ => 0.0,
         };

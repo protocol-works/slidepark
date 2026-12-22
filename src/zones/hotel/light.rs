@@ -6,16 +6,19 @@ use relic::prelude::*;
 use super::fittings;
 use super::plan::{BACK, CEILING, Cell, SOUTH, WIDE};
 use super::shell::SKYLIGHT;
-use super::state::Hotel;
+use super::state::{Hotel, Piano};
 use crate::interact::film::Year;
 use crate::look;
 use crate::zone::{BakeSpec, Zone};
 
 /// The one lamp that casts shadows: the sun today, the key light in 1936.
 const KEY: usize = 0;
-/// The lamp behind, and one for the lobby.
+/// The one that somebody up there keeps on the piano, and one for the lobby.
 const RIM: usize = 1;
 const LOBBY: usize = 2;
+
+/// Where the one on the piano hangs.
+const FOLLOW: Vec3 = Vec3::new(-0.6, 12.9, 5.4);
 
 /// Where the key light is, what it shines at, how strong it is and how wide its beam.
 struct Beam {
@@ -30,15 +33,15 @@ const SUN: Beam = Beam {
     from: Vec3::new(5.0, 21.0, 6.2),
     to: Vec3::new(-2.6, 2.0, -4.6),
     colour: 0xffd9a0,
-    power: 3600.0,
+    power: 3800.0,
     half: 0.34,
 };
 const LAMP: Beam = Beam {
-    from: Vec3::new(6.7, 13.0, 0.4),
-    to: Vec3::new(-2.6, 4.4, -6.2),
+    from: Vec3::new(6.8, 13.4, -2.9),
+    to: Vec3::new(-3.4, 3.6, -6.4),
     colour: 0xffffff,
-    power: 900.0,
-    half: 0.72,
+    power: 760.0,
+    half: 0.6,
 };
 
 /// Lights `zone` and says how its light is baked.
@@ -54,7 +57,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         light.intensity = 0.0;
         light
     };
-    let rim = dark(Vec3::new(-6.6, 12.9, 5.6), super::plan::PERCH, 0.4);
+    let rim = dark(FOLLOW, super::plan::PERCH, 0.16);
     zone.scene.add_spot_light(rim);
     let lobby = dark(Vec3::new(6.0, 4.2, 6.2), Vec3::new(-3.6, 0.4, 0.8), 0.95);
     zone.scene.add_spot_light(lobby);
@@ -90,16 +93,23 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
-    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.007);
+    zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.6, 0.0035);
 }
 
 /// Sets the lamps to the year `hotel` is in.
 pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     let film = hotel.year == Year::Film;
     let beam = if film { &LAMP } else { &SUN };
+    // It is up once there is something to follow.
+    let follow = match (film, hotel.piano) {
+        (false, _) => 0.0,
+        (true, Piano::Hangs) => 170.0,
+        (true, Piano::Beat(t)) => 170.0 + 700.0 * t,
+        (true, _) => 760.0,
+    };
     let lamps = [
         (KEY, beam.power),
-        (RIM, if film { 420.0 } else { 0.0 }),
+        (RIM, follow),
         (LOBBY, if film { 34.0 } else { 0.0 }),
     ];
     for (index, power) in lamps {
@@ -112,6 +122,9 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
         key.direction = (beam.to - beam.from).normalize_or(Vec3::NEG_Y);
         key.color = LinearColour::of(beam.colour);
         (key.inner_angle, key.outer_angle) = (beam.half * 0.7, beam.half);
+    }
+    if let Some(rim) = scene.spot_lights_mut().get_mut(RIM) {
+        rim.direction = (hotel.piano_at.position - rim.position).normalize_or(Vec3::NEG_Y);
     }
     for (index, light) in scene.point_lights_mut().iter_mut().enumerate() {
         let swing = hotel.swings.get(index).map_or(0.0, |s| s.angle.length());
