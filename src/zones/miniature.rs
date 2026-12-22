@@ -3,6 +3,7 @@
 //! the table happens out there at the same instant: both are drawn from one state
 //! (`miniature/state.rs`) at two sizes (`miniature/scale.rs`).
 
+mod board;
 mod buildings;
 mod cast;
 mod fittings;
@@ -10,6 +11,7 @@ mod ground;
 mod loft;
 mod loose;
 mod movers;
+mod old;
 mod paints;
 mod park;
 mod roll;
@@ -19,6 +21,7 @@ mod sides;
 mod small;
 mod state;
 mod table;
+mod turnings;
 #[cfg(test)]
 mod tests;
 
@@ -52,18 +55,21 @@ struct Light {
 /// the set, and the big light behind the set.
 const LIGHTS: [Light; 3] = [
     Light {
-        film: 11.0,
-        today: 2.0,
+        film: 9.0,
+        today: 6.5,
     },
     Light {
-        film: 2200.0,
+        film: 2400.0,
         today: 0.0,
     },
     Light {
-        film: 1100.0,
-        today: 120.0,
+        film: 2000.0,
+        today: 260.0,
     },
 ];
+
+/// The bulb on the empty stage.
+const GHOST_LIGHT: f32 = 26.0;
 
 /// Builds it.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
@@ -91,15 +97,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     );
     scene.add_spot_light(
         SpotLight::look_at(
-            Vec3::new(-14.0, 30.0, -66.0),
-            Vec3::new(0.0, 0.0, -10.0),
+            Vec3::new(-18.0, 34.0, -66.0),
+            Vec3::new(-2.0, 0.0, -40.0),
             0xe8f0ff,
             LIGHTS[2].film,
-            160.0,
-            0.75,
-        )
-        .with_cast_shadow(true),
+            120.0,
+            0.46,
+        ),
     );
+    scene.add_point_light(PointLight::new(old::GHOST, 0xffcf94, 0.0, 45.0));
     let exit = Exit {
         trigger_center: Vec3::new(MOUTH.x - 0.42, 1.0, MOUTH.z),
         trigger_half: Vec3::new(0.42, 1.2, 0.75),
@@ -169,6 +175,7 @@ fn furnish(
         .chain(cast.today.iter().map(show(Trigger::Unfilmed)))
         .collect();
     let lean = Quat::from_rotation_x(fittings::LEAN);
+    effects.extend(cast::renew(scene, paints));
     effects.push(Effect::new(
         Trigger::Used(state::TOY_WHEEL),
         0.0,

@@ -6,20 +6,20 @@ use std::f32::consts::TAU;
 use relic::glam::Vec4;
 use relic::prelude::*;
 
+use super::board::{self, Board, put};
 use super::fittings::{self, CORD, LAMP};
 use super::ground;
 use super::loft::{self, BORE, LIP, Shell};
 use super::loose::{self, Pair};
 use super::movers;
 use super::paints::Paints;
-use super::park::{self, Track};
-use super::scale::{TABLE_TOP, TIMES, grown};
-use super::sides::{BOATS, SKYLIGHT};
-use super::small::Swatch;
-use super::state::{MOUTH, PUFFS, Stage, TREE, Tree};
-use crate::interact::kit::{Parts, plain};
-use crate::interact::spec::{Item, Pose3};
-use crate::zones::cinema::hash;
+use super::scale::{TABLE_MAX, TIMES, grown};
+use super::sides::SKYLIGHT;
+use super::small::{Small, Swatch, paint};
+use super::state::{MOUTH, Stage};
+use super::{old, turnings};
+use crate::interact::kit::{self, Parts, plain};
+use crate::interact::spec::{Effect, Item, Pose3, Trigger};
 use crate::zones::guests::{Dress, Figure, Hat};
 
 const HERE: Pose3 = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
@@ -45,24 +45,13 @@ const GUESTS: [Dress; 3] = [
     },
 ];
 
-/// What there is of the table at one size.
-#[derive(Clone, Copy, Debug)]
-struct Board {
-    size: f32,
-    root: NodeId,
-    tram: NodeId,
-    tree: NodeId,
-    water: NodeId,
-    boats: [NodeId; BOATS],
-    puffs: [NodeId; PUFFS],
-    flowers: [NodeId; 3],
-    reel: NodeId,
-    wheel: NodeId,
-}
-
 /// All the nodes that move.
 pub struct Cast {
     boards: [Board; 2],
+    /// The hills that are floorboards, and the curtain that is clouds.
+    swell: NodeId,
+    curtain: NodeId,
+    old: NodeId,
     pairs: Vec<Pair>,
     guests: Vec<Figure>,
     /// The player, tiny and giant.
@@ -82,140 +71,6 @@ pub struct Cast {
     pub roof: NodeId,
 }
 
-fn spawn(
-    scene: &mut Scene,
-    group: Group,
-    parts: Parts,
-    paint: StandardMaterial,
-    name: &str,
-) -> NodeId {
-    put(scene, group, &Geometry::custom(parts.mesh()), paint, name)
-}
-
-fn put(
-    scene: &mut Scene,
-    group: Group,
-    geometry: &Geometry,
-    paint: StandardMaterial,
-    name: &str,
-) -> NodeId {
-    let glass = paint.blend_mode != BlendMode::Opaque;
-    let mesh = Mesh::new(geometry.clone(), paint)
-        .with_name(name)
-        .with_cast_shadow(!glass);
-    scene.add_mesh_to(group, mesh)
-}
-
-/// The two boards, whose meshes are the same.
-fn boards(
-    scene: &mut Scene,
-    paints: &Paints,
-    track: &Track,
-    meadow: &[Vec<Vec4>; 3],
-) -> [Board; 2] {
-    let stuff = &paints.stuff;
-    let shared = |parts: Parts| Geometry::custom(parts.mesh());
-    let ground = Geometry::custom(ground::mesh());
-    let edge = Geometry::custom(ground::edge(TABLE_TOP - 0.05));
-    let park: Vec<_> = (park::build(track).into_iter())
-        .map(|(kind, mesh)| (paints.of(kind), Geometry::custom(mesh)))
-        .collect();
-    let car: Vec<_> = (movers::tram().into_iter())
-        .map(|(kind, mesh)| (paints.of(kind), Geometry::custom(mesh)))
-        .collect();
-    let fallen = Geometry::custom(movers::fallen());
-    let sponges = [0, 1].map(|kind| {
-        let tree = Geometry::custom(movers::sponge(kind));
-        (tree, movers::grove(track, kind))
-    });
-    let flowers = [Swatch::Red, Swatch::Gold, Swatch::Cream]
-        .map(|swatch| Geometry::custom(movers::flower(swatch)));
-    let boat = Geometry::custom(movers::boat().mesh());
-    let flood = {
-        let mut sheet = Parts::new();
-        let (a, b) = (super::scale::TABLE_MIN, super::scale::TABLE_MAX);
-        sheet.sheet(1, 1, |u, v| {
-            let at = Vec3::new(a.x + (b.x - a.x) * u, 0.0, b.y + (a.y - b.y) * v);
-            (at, [at.x, at.z])
-        });
-        shared(sheet)
-    };
-    let puff = {
-        let mut cloud = Parts::new();
-        for k in 0..7 {
-            let a = k as f32 / 7.0 * TAU;
-            let r = 0.45 + 0.3 * hash(k, 9);
-            let at = Vec3::new(a.cos(), 0.25 * hash(k, 4), a.sin()) * 0.75;
-            cloud.egg(Vec3::splat(r), at, Quat::IDENTITY);
-        }
-        shared(cloud)
-    };
-    let tiny = loose::tiny(stuff, super::buildings::REEL_R).map(|made| {
-        made.into_iter()
-            .map(|(p, m)| (shared(p), m))
-            .collect::<Vec<_>>()
-    });
-    let dust = plain(0xb8ab94, 1.0, 0.0).transparent(0.0);
-    [1.0, TIMES].map(|size| {
-        let root = scene.add_group("board", grown(size));
-        put(scene, root, &ground, paints.ground, "ground");
-        put(scene, root, &edge, paints.edge, "edge");
-        for (paint, mesh) in &park {
-            put(scene, root, mesh, *paint, "park");
-        }
-        let tram = scene.add_group_to(root, "tram", Transform::IDENTITY);
-        for (paint, mesh) in &car {
-            put(scene, tram, mesh, *paint, "tram");
-        }
-        let tree = scene.add_group_to(root, "tree", Transform::IDENTITY);
-        put(scene, tree, &fallen, paints.paint, "fallen");
-        for ((tree, grove), tint) in sponges.iter().zip([0xffffff, 0x9fb8a8]) {
-            let paint = paints.paint.with_color_hex(tint);
-            let trees = InstancedMesh::from_matrices(tree.clone(), paint, grove.clone())
-                .with_name("sponge");
-            scene.add_instanced_mesh_to(root, trees);
-        }
-        let water = put(scene, root, &flood, paints.water, "flood");
-        let boats = std::array::from_fn(|k| {
-            let paper = stuff.matt([0xf2efe6, 0xe8d9b0, 0xcfe0e4, 0xf0d0c6, 0xf2efe6][k % 5]);
-            put(scene, root, &boat, paper.with_double_sided(true), "boat")
-        });
-        let puffs = std::array::from_fn(|_| put(scene, root, &puff, dust, "puff"));
-        let flowers = std::array::from_fn(|k| {
-            let none = vec![Mat4::from_scale(Vec3::ZERO); meadow[k].len()];
-            let paint = paints.paint.with_double_sided(true);
-            scene.add_instanced_mesh_to(
-                root,
-                InstancedMesh::from_matrices(flowers[k].clone(), paint, none)
-                    .with_name("flowers")
-                    .with_cast_shadow(false)
-                    .with_frustum_culled(false),
-            )
-        });
-        let [reel, wheel] = [&tiny[0], &tiny[1]].map(|made| {
-            let lean = Quat::from_rotation_x(-0.7);
-            let at = Transform::from_translation(super::buildings::reel_at()).with_rotation(lean);
-            let group = scene.add_group_to(root, "tiny", at);
-            for (mesh, paint) in made {
-                put(scene, group, mesh, *paint, "tiny");
-            }
-            group
-        });
-        Board {
-            size,
-            root,
-            tram,
-            tree,
-            water,
-            boats,
-            puffs,
-            flowers,
-            reel,
-            wheel,
-        }
-    })
-}
-
 impl Cast {
     /// Makes everything that is not part of the baked loft. Returns the loose things too.
     pub fn new(
@@ -226,7 +81,7 @@ impl Cast {
     ) -> (Self, Vec<Item>) {
         let stuff = &paints.stuff;
         let meadow = [0, 1, 2].map(|k| movers::meadow(&stage.track, k));
-        let boards = boards(scene, paints, &stage.track, &meadow);
+        let boards = board::boards(scene, paints, &stage.track, &meadow);
         let mut film: Vec<NodeId> = boards.iter().map(|b| b.root).collect();
 
         // The model of the loft on the edge of the table, and the giant one round the set.
@@ -235,7 +90,9 @@ impl Cast {
             for (mesh, paint) in &shell.0 {
                 put(scene, root, mesh, *paint, "loft");
             }
-            film.push(root);
+            if size > 1.0 {
+                film.push(root);
+            }
             root
         });
         let bracket = {
@@ -311,7 +168,13 @@ impl Cast {
             .into_iter()
             .zip([stuff.matt(0xd9a883), stuff.paint(0xe8b81e)])
         {
-            spawn(scene, finger, parts, paint, "finger");
+            put(
+                scene,
+                finger,
+                &Geometry::custom(parts.mesh()),
+                paint,
+                "finger",
+            );
         }
 
         let marble = {
@@ -328,24 +191,32 @@ impl Cast {
         film.extend(guests.iter().flat_map(Figure::nodes));
         let (items, pairs) = loose::build(scene, stuff);
 
-        // Today the table is bare ground.
-        let ruin = scene.add_group("ruin", Transform::IDENTITY);
-        put(
-            scene,
-            ruin,
-            &Geometry::custom(ground::mesh()),
-            paints.worn,
-            "ground",
+        let swell = scene.add_group("swell", Transform::IDENTITY);
+        let grass = Geometry::custom(turnings::grass());
+        put(scene, swell, &grass, paints.ground, "swell-grass");
+        let planks = Geometry::custom(turnings::boards().mesh());
+        put(scene, swell, &planks, paints.boards, "swell-boards");
+        let tree = Geometry::custom(movers::sponge(0));
+        scene.add_instanced_mesh_to(
+            swell,
+            InstancedMesh::from_matrices(tree, paints.sponge[0], turnings::trees())
+                .with_name("sponge"),
         );
-        put(
-            scene,
-            ruin,
-            &Geometry::custom(ground::edge(TABLE_TOP - 0.05)),
-            paints.edge,
-            "edge",
-        );
+        let curtain = scene.add_group("curtain", Transform::IDENTITY);
+        let cloth = Geometry::custom(turnings::curtain());
+        put(scene, curtain, &cloth, paints.curtain, "curtain");
+        let rail = turnings::rail();
+        rail.spawn(scene, stuff.metal(0xb08a48, 0.3), "rail", HERE);
+        film.extend([swell, curtain, sky(scene, paints)]);
+
+        let old = old::table(scene, paints, &stage.track);
+        let mut today = old::stage(scene, paints);
+        today.push(old);
         let cast = Self {
             boards,
+            swell,
+            curtain,
+            old,
             pairs,
             guests,
             selves,
@@ -357,7 +228,7 @@ impl Cast {
             meadow,
             bloomed: -1.0,
             film,
-            today: vec![ruin],
+            today,
             wheel,
             cord,
             roof: tiny,
@@ -369,6 +240,22 @@ impl Cast {
     pub fn draw(&mut self, scene: &mut Scene, stage: &Stage) {
         for board in &self.boards {
             board.draw(scene, stage);
+        }
+        if let Some(node) = scene.transform_mut(self.old) {
+            *node = stage.rocked.transform(1.0);
+        }
+        if let Some(node) = scene.transform_mut(self.swell) {
+            // It hangs on the end of the table, and stands on the floor.
+            let end = Vec3::new(TABLE_MAX.x, ground::height(TABLE_MAX.x, -0.45), -0.45);
+            let now = stage.rocked.place(end);
+            node.scale.y = now.y / end.y;
+            node.position.x = now.x - end.x;
+        }
+        if let Some(node) = scene.transform_mut(self.curtain) {
+            let sway = 0.0035 * (stage.time * 0.31).sin();
+            let rail = Vec3::new(-2.42, 2.36, -2.5);
+            node.rotation = Quat::from_rotation_z(sway) * Quat::from_rotation_x(sway * 0.6);
+            node.position = rail - node.rotation * rail;
         }
         for (index, pair) in self.pairs.iter().enumerate() {
             pair.draw(scene, stage, index);
@@ -411,7 +298,12 @@ impl Cast {
         }
         if (stage.bloom - self.bloomed).abs() > 1e-4 {
             self.bloomed = stage.bloom;
-            self.grow(scene, stage.bloom);
+            for board in &self.boards {
+                board.grow(scene, &self.meadow, stage.bloom);
+            }
+        }
+        if let Some(ghost) = scene.point_lights_mut().first_mut() {
+            ghost.intensity = if stage.film { 0.0 } else { super::GHOST_LIGHT };
         }
         for (index, light) in scene.spot_lights_mut().iter_mut().enumerate() {
             if let Some(full) = super::LIGHTS.get(index) {
@@ -433,138 +325,78 @@ impl Cast {
         node.rotation = lean;
         node.position = SKYLIGHT + Vec3::Y * 0.16 + lean * Vec3::Y * (far * 2.2);
     }
-
-    /// The meadow as it comes up while the colour spreads.
-    fn grow(&self, scene: &mut Scene, bloom: f32) {
-        let from = super::state::POURS_AT;
-        for board in &self.boards {
-            for (node, meadow) in board.flowers.iter().zip(&self.meadow) {
-                let Some(mesh) = scene.instanced_mesh_mut(*node) else {
-                    continue;
-                };
-                mesh.refit_matrices(|index, matrix| {
-                    let Some(flower) = meadow.get(index) else {
-                        return;
-                    };
-                    let at = flower.truncate();
-                    let late = at.distance(from) / 2.2;
-                    let k = ((bloom * 1.25 - late) / 0.22).clamp(0.0, 1.0);
-                    // A flower opens a little too far at first.
-                    let up = k * (1.0 + 0.35 * (k * std::f32::consts::PI).sin());
-                    let turn = Quat::from_rotation_y(index as f32 * 2.4)
-                        * Quat::from_rotation_x(0.25 * (index as f32).sin());
-                    *matrix =
-                        Mat4::from_scale_rotation_translation(Vec3::splat(flower.w * up), turn, at);
-                });
-            }
-        }
-    }
 }
 
-impl Board {
-    fn draw(&self, scene: &mut Scene, stage: &Stage) {
-        let place = |scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat, size: Vec3| {
-            if let Some(node) = scene.transform_mut(node) {
-                (node.position, node.rotation, node.scale) = (at, turn, size);
-            }
-        };
-        let root = stage.rocked.transform(self.size);
-        place(scene, self.root, root.position, root.rotation, root.scale);
-        let (at, turn) = stage.car();
-        place(scene, self.tram, at, turn, Vec3::ONE);
-        let rolled = stage.rolled();
-        let shaken = match stage.tree {
-            Tree::Across(shaken) => shaken * (stage.time * 38.0).sin() * 0.05,
-            _ => 0.0,
-        };
-        let away = rolled * rolled * (3.0 - 2.0 * rolled);
-        let lies = TREE + Vec2::new(0.30, 0.10) * away;
-        let at = ground::on(lies) + Vec3::Y * (0.012 + 0.05 * (away * std::f32::consts::PI).sin());
-        let turn = Quat::from_rotation_y(away * 0.9 + shaken) * Quat::from_rotation_z(-away * 5.2);
-        place(scene, self.tree, at, turn, Vec3::ONE);
-
-        let flood = stage.sides.flood;
-        scene.set_visible(self.water, flood > 0.001);
-        let level = water(flood);
-        let flat = stage.rocked.turn().inverse();
-        let middle = Vec3::new(ground::VALLEY_X, level, 0.0);
-        place(
-            scene,
-            self.water,
-            middle - flat * middle.with_y(0.0),
-            flat,
-            Vec3::ONE,
-        );
-        for (k, boat) in self.boats.iter().enumerate() {
-            let here = flood > 0.25;
-            scene.set_visible(*boat, here);
-            if !here {
-                continue;
-            }
-            let along = (stage.sides.sail + k as f32 / BOATS as f32).rem_euclid(1.0);
-            let x = -1.25 + 2.35 * along;
-            let z = ground::VALLEY_Z + 0.075 * (along * 9.0 + k as f32 * 2.1).sin();
-            let bob = 0.0016 * (stage.time * 2.1 + k as f32).sin();
-            let ends = (along.min(1.0 - along) * 14.0).min(1.0);
-            place(
-                scene,
-                *boat,
-                Vec3::new(x, level + bob - 0.002, z),
-                Quat::from_rotation_y((along * 9.0 + k as f32 * 2.1).cos() * -0.3)
-                    * Quat::from_rotation_x((stage.time * 1.7 + k as f32).sin() * 0.06),
-                Vec3::splat(1.5 * ends),
-            );
-        }
-        for (node, puff) in self.puffs.iter().zip(&stage.puffs) {
-            let life = puff.age / 1.6;
-            let here = puff.size > 0.0 && life < 1.0;
-            scene.set_visible(*node, here);
-            if here {
-                let r = 0.05 + 0.16 * puff.size * (1.0 - (1.0 - life).powi(3));
-                place(
-                    scene,
-                    *node,
-                    puff.at + Vec3::Y * (0.05 * life),
-                    Quat::from_rotation_y(life),
-                    Vec3::new(r, r * 0.45, r),
-                );
-                if let Some(paint) = scene.material_mut(*node) {
-                    paint.opacity = 0.34 * puff.size.min(1.0) * (1.0 - life).powi(2);
-                }
-            }
-        }
-        scene.set_visible(self.reel, !stage.taken);
-        scene.set_visible(self.wheel, stage.taken);
-    }
-}
-
-/// How high the water stands on the table.
-pub fn water(flood: f32) -> f32 {
-    ground::height(ground::VALLEY_X, ground::VALLEY_Z) - 0.004 + 0.034 * flood
-}
-
-/// The mouth that is painted on the wall, in rings, the innermost first.
+/// The mouth that is painted on the wall, in rings, the innermost first: a tunnel in perspective,
+/// by somebody who had more yellow than time.
 fn mouth(scene: &mut Scene, paints: &Paints) -> Vec<NodeId> {
-    const RINGS: usize = 9;
-    let paint = paints.tube;
+    const RINGS: usize = 11;
+    let round = |k: usize| {
+        let far = k as f32 / RINGS as f32;
+        // The tunnel bends away: its rings crowd together towards one side.
+        let middle = Vec2::new(-0.20, 0.10) * (1.0 - far).powf(1.6) * BORE;
+        (middle, BORE * 1.035 * far.powf(1.25))
+    };
     (0..RINGS)
         .map(|k| {
-            let r = |k: usize| BORE * 1.03 * k as f32 / RINGS as f32;
+            let ((from, inner), (to, outer)) = (round(k), round(k + 1));
             let mut ring = Parts::new();
-            ring.sheet(40, 1, |u, v| {
-                let a = u * TAU;
-                let d = r(k) + (r(k + 1) - r(k)) * v;
-                let at = Vec3::new(-0.012, d * a.sin(), d * a.cos());
-                (at, [a * 0.8, 1.0 / (0.25 + d)])
+            ring.sheet(48, 1, |u, v| {
+                let way = Vec2::from_angle(u * TAU);
+                let p = (from + way * inner).lerp(to + way * outer, v);
+                (
+                    Vec3::new(-0.012, p.y, p.x),
+                    [u * 2.2, v * 0.10 + k as f32 * 0.31],
+                )
             });
-            ring.spawn(
-                scene,
-                paint.with_double_sided(true),
-                "painted-mouth",
-                Pose3::new(MOUTH, Quat::IDENTITY),
-            )
+            if k == RINGS - 1 {
+                drips(&mut ring);
+            }
+            let swatch = if k == 0 { Swatch::Dark } else { Swatch::Yellow };
+            // Darker the further in, with a joint of the tube at every third ring.
+            let light = (0.12 + 0.88 * (k as f32 / RINGS as f32).powf(0.8))
+                * if k % 3 == 1 { 0.55 } else { 1.0 };
+            let level = (light.min(1.0) * 255.0) as u32;
+            let tint = (level << 16) | (level << 8) | level;
+            let mesh = Mesh::new(
+                Geometry::custom(paint(ring.mesh(), swatch)),
+                paints.paint.with_color_hex(tint).with_double_sided(true),
+            );
+            scene.add(mesh.with_name("painted-mouth").with_position(MOUTH))
         })
         .collect()
+}
+
+/// Paint that ran down the wall under it.
+fn drips(ring: &mut Parts) {
+    for k in 0..9 {
+        let a = -2.55 + k as f32 * 0.24 + 0.05 * (k as f32 * 2.7).sin();
+        let long = 0.05 + 0.055 * (1.0 + (k as f32 * 4.1).sin());
+        let wide = 0.012 + 0.004 * (k as f32 * 1.9).cos();
+        let foot = Vec2::from_angle(a) * BORE * 1.02;
+        ring.sheet(1, 5, |u, v| {
+            let taper = if v > 0.8 { 1.25 } else { 0.7 + 0.3 * (1.0 - v) };
+            let z = foot.x + (u - 0.5) * wide * taper;
+            let y = foot.y + 0.01 - long * v;
+            // Never lower than the hole's own rim allows the wall to show.
+            (Vec3::new(-0.011, y, z), [u * 0.02, v * 0.1])
+        });
+    }
+}
+
+/// The painted sky that hangs beyond the far larger window at the back of the set.
+fn sky(scene: &mut Scene, paints: &Paints) -> NodeId {
+    let mut cloth = Small::new();
+    cloth.sheet(24, 1, |u, v| {
+        let a = (u - 0.5) * 2.1;
+        let at = Vec3::new(118.0 * a.sin(), -10.0 + 118.0 * v, 20.0 - 118.0 * a.cos());
+        (at, [u, 1.0 - v])
+    });
+    let mesh = Mesh::new(Geometry::custom(cloth.mesh()), paints.sky)
+        .with_name("sky")
+        .with_cast_shadow(false)
+        .with_receive_shadow(false);
+    scene.add(mesh)
 }
 
 /// The meshes of the loft that the tiny one and the giant one are made of.
@@ -573,8 +405,8 @@ pub struct Lofts(pub Vec<(Geometry, StandardMaterial)>);
 /// Puts the loft itself in the scene, and keeps what the other two are made of.
 pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
     let Shell {
-        floor,
-        lining,
+        boards,
+        slates,
         plaster,
         beams,
         frame,
@@ -582,25 +414,39 @@ pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
         ..
     } = shell;
     let mut kept = Vec::new();
-    for (parts, paint, name) in [
-        (floor, paints.floor, "floor"),
-        (lining, paints.lining, "lining"),
-        (plaster, paints.plaster, "plaster"),
-        (beams, paints.beams, "beams"),
-        (frame, paints.frame, "frame"),
+    for (parts, old, new, name) in [
+        (boards, paints.boards_old, paints.boards, "shell-boards"),
+        (plaster, paints.plaster_old, paints.plaster, "shell-plaster"),
+        (beams, paints.beams_old, paints.beams, "shell-beams"),
+        (frame, paints.frame_old, paints.frame, "shell-frame"),
     ] {
         let mesh = Geometry::custom(parts.mesh());
-        scene.add(Mesh::new(mesh.clone(), paint).with_name(name));
-        kept.push((mesh, paint));
+        scene.add(Mesh::new(mesh.clone(), old).with_name(name));
+        kept.push((mesh, new));
     }
-    back.spawn(scene, paints.plaster, "back", HERE);
-    loft::trestle().spawn(scene, paints.beams, "trestle", HERE);
-    loft::bench().spawn(scene, paints.lining, "bench", HERE);
+    kept.push((Geometry::custom(slates.mesh()), paints.slates));
+    back.spawn(scene, paints.plaster_old, "shell-plaster", HERE);
+    loft::trestle().spawn(scene, paints.beams_old, "shell-beams", HERE);
+    loft::bench().spawn(scene, paints.beams_old, "shell-beams", HERE);
     for (a, b) in [(LIP + Vec3::Z * 2.4, LIP), (MOUTH, MOUTH + Vec3::X * 2.4)] {
         let mesh = Geometry::custom(loft::tube(a, b, BORE));
         scene.add(Mesh::new(mesh, paints.tube).with_name("bore"));
     }
     Lofts(kept)
+}
+
+/// The effects that make the loft new in the film.
+pub fn renew(scene: &mut Scene, paints: &Paints) -> Vec<Effect> {
+    let years = (Trigger::Unfilmed, Trigger::Film);
+    [
+        ("shell-boards", paints.boards),
+        ("shell-plaster", paints.plaster),
+        ("shell-beams", paints.beams),
+        ("shell-frame", paints.frame),
+    ]
+    .into_iter()
+    .flat_map(|(name, new)| kit::swap(scene, name, years, move |_| new))
+    .collect()
 }
 
 /// The panes of the window, which nothing baked may see.

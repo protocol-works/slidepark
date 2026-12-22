@@ -20,7 +20,7 @@ pub const DEPOT_HALF: Vec2 = Vec2::new(0.165, 0.36);
 /// The bed of the valley along the front of the table: its middle, how low it is there, and where
 /// along it a ball comes to rest.
 pub const VALLEY_Z: f32 = 0.42;
-pub const VALLEY_X: f32 = -0.35;
+pub const VALLEY_X: f32 = 0.15;
 const BED: f32 = 0.765;
 
 /// Level ground: its middle, half its size, and its height.

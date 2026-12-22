@@ -189,7 +189,8 @@ pub fn sponge(kind: u32) -> MeshData {
     }
     let mut trunk = Small::new();
     trunk.cone(Vec3::NEG_Y * 0.1, Vec3::Y * 0.7, 0.05, 0.03, 6);
-    painted([(crown, Swatch::Leaf), (trunk, Swatch::Bark)])
+    crown.add(&trunk.mesh(), Mat4::IDENTITY);
+    crown.mesh()
 }
 
 /// A ragged ball of sponge.

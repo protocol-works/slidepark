@@ -79,9 +79,10 @@ pub fn homes() -> [Pose3; COUNT] {
     };
     let bench = BENCH.0.y + BENCH.1.y * 0.5;
     let lean = Vec2::new(-1.40, 0.40);
+    // Just inside the open panes, where the wheel hangs in the air.
     let window = Pose3::new(
-        Vec3::new(0.30, 1.36, -3.25),
-        Quat::from_rotation_y(FRAC_PI_2),
+        Vec3::new(0.10, 1.15, -2.30),
+        Quat::from_rotation_y(0.5),
     );
     [
         at(-2.45, BALL_R, 1.75, 0.4),
@@ -93,7 +94,7 @@ pub fn homes() -> [Pose3; COUNT] {
         ),
         window,
         window,
-        Pose3::new(Vec3::new(0.80, 1.165, -3.2), Quat::IDENTITY),
+        Pose3::new(Vec3::new(0.82, 1.055, -2.765), Quat::IDENTITY),
         at(3.72, bench + 0.125, 1.62, 0.6),
         at(3.70, bench + 0.085, 2.25, 0.0),
         at(-0.3, 0.05, 2.9, 0.9),

@@ -39,10 +39,10 @@ pub fn roof(x: f32) -> f32 {
 
 /// What the loft is built of.
 pub struct Shell {
-    /// Floor boards.
-    pub floor: Small,
-    /// Boarding of the slopes.
-    pub lining: Small,
+    /// The floor and the boarding of the slopes.
+    pub boards: Small,
+    /// The slates, which only the other two lofts have: ours is not seen from outside.
+    pub slates: Small,
     /// Plastered walls.
     pub plaster: Small,
     /// Posts, rafters, purlins, the frame of the window.
@@ -130,8 +130,8 @@ pub fn tube(a: Vec3, b: Vec3, r: f32) -> MeshData {
 /// Builds it.
 pub fn build() -> Shell {
     let mut shell = Shell {
-        floor: Small::new(),
-        lining: Small::new(),
+        boards: Small::new(),
+        slates: Small::new(),
         plaster: Small::new(),
         beams: Small::new(),
         frame: Small::new(),
@@ -158,22 +158,13 @@ pub fn build() -> Shell {
 }
 
 fn floor(shell: &mut Shell, deep: f32, mid: f32) {
-    // Boards along the room, each a little off its neighbour.
-    let wide = 0.23;
-    let count = (LOFT_X * 2.0 / wide).round() as i32;
-    for k in 0..count {
-        let x = -LOFT_X + (k as f32 + 0.5) * wide;
-        let sunk = 0.0018 * crate::zones::cinema::hash(k as u32, 5);
-        shell.floor.block(
-            Vec3::new(wide - 0.004, 0.03, deep),
-            0.003,
-            Vec3::new(x, -0.015 - sunk, mid),
-            LEVEL,
-        );
-    }
+    shell.boards.sheet(2, 2, |u, v| {
+        let (x, z) = (LOFT_X * (2.0 * u - 1.0), LOFT_BACK - deep * v);
+        (Vec3::new(x, 0.0, z), [x, z])
+    });
     shell.beams.cuboid(
-        Vec3::new(LOFT_X * 2.0, 0.02, deep),
-        Vec3::new(0.0, -0.05, mid),
+        Vec3::new(LOFT_X * 2.0 + 0.2, 0.12, deep + 0.2),
+        Vec3::new(0.0, -0.064, mid),
         LEVEL,
     );
 }
@@ -200,29 +191,45 @@ fn slopes(shell: &mut Shell, deep: f32, mid: f32) {
             let foot = Vec3::new(side * LOFT_X * (1.0 - k), KNEE + run.y * k, z);
             foot + turn * Vec3::Y * lift
         };
-        // The lining: boards from end to end, with the skylight left out of the right-hand slope.
-        let board = 0.19;
-        let rows = (long / board).ceil() as i32;
+        // The lining and the slates over it, with the skylight left out of the right-hand slope.
         let sky = (SKYLIGHT.x.abs() / LOFT_X, Vec2::new(0.62, 0.52));
         let sky_along = (1.0 - sky.0) * long;
-        for row in 0..rows {
-            let along = (row as f32 + 0.5) * board;
-            let open = side > 0.0 && (along - sky_along).abs() < sky.1.x;
-            let mut lay = |z0: f32, z1: f32| {
-                shell.lining.block(
-                    Vec3::new(board - 0.004, 0.022, z1 - z0),
-                    0.003,
-                    at(along.min(long - 0.06), 0.011, (z0 + z1) * 0.5),
-                    turn,
-                );
+        let mut lay = |from: Vec2, to: Vec2| {
+            let place = |u: f32, v: f32, lift: f32| {
+                let p = from + (to - from) * Vec2::new(u, v);
+                (at(p.x, lift, p.y), p)
             };
-            if open {
-                lay(LOFT_FRONT, SKYLIGHT.z - sky.1.y);
-                lay(SKYLIGHT.z + sky.1.y, LOFT_BACK);
-            } else {
-                lay(LOFT_FRONT, LOFT_BACK);
-            }
+            shell.boards.sheet(2, 1, |u, v| {
+                let u = if side > 0.0 { u } else { 1.0 - u };
+                let (at, p) = place(u, 1.0 - v, 0.0);
+                (at, [p.x, p.y])
+            });
+            shell.slates.sheet(1, 1, |u, v| {
+                let u = if side > 0.0 { 1.0 - u } else { u };
+                let (at, p) = place(u, 1.0 - v, 0.11);
+                (at, [p.y, -p.x])
+            });
+        };
+        let (z0, z1) = (LOFT_FRONT, LOFT_BACK);
+        if side > 0.0 {
+            let (a, b) = (sky_along - sky.1.x, sky_along + sky.1.x);
+            let (c, d) = (SKYLIGHT.z - sky.1.y, SKYLIGHT.z + sky.1.y);
+            lay(Vec2::new(0.0, z0), Vec2::new(a, z1));
+            lay(Vec2::new(b, z0), Vec2::new(long, z1));
+            lay(Vec2::new(a, z0), Vec2::new(b, c));
+            lay(Vec2::new(a, d), Vec2::new(b, z1));
+        } else {
+            lay(Vec2::new(0.0, z0), Vec2::new(long, z1));
         }
+        // Barge boards close the roof at its ends, and a fascia at the eaves.
+        for z in [LOFT_FRONT - WALL * 0.5, LOFT_BACK] {
+            let size = Vec3::new(long + 0.1, 0.17, 0.06);
+            shell
+                .frame
+                .block(size, 0.004, at(long * 0.5, 0.04, z), turn);
+        }
+        let size = Vec3::new(0.05, 0.16, deep + 0.1);
+        shell.frame.block(size, 0.004, at(-0.02, 0.05, mid), turn);
         shell.colliders.push(Collider::Box {
             center: at(long * 0.5, 0.25, mid),
             half_extents: Vec3::new(long * 0.5 + 0.2, 0.25, deep * 0.5 + 0.5),

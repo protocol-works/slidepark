@@ -354,6 +354,12 @@ fn fence(pile: &mut Pile) {
     }
 }
 
+/// The track and the fence alone.
+pub fn lay(pile: &mut Pile, track: &Track) {
+    track.build(pile);
+    fence(pile);
+}
+
 /// Everything that stands on the table for good.
 pub fn build(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
     let mut pile = Pile::new();
@@ -362,8 +368,7 @@ pub fn build(track: &Track) -> Vec<(Option<Kind>, MeshData)> {
     buildings::cinema(&mut pile);
     buildings::depot(&mut pile);
     tubes(&mut pile);
-    track.build(&mut pile);
-    fence(&mut pile);
+    lay(&mut pile, track);
     pile.finish()
 }
 

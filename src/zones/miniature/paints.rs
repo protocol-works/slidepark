@@ -4,6 +4,7 @@
 use relic::prelude::*;
 
 use super::park::Kind;
+use crate::assets::{TexKind, register};
 use crate::interact::kit::plain;
 use crate::interact::things::Stuff;
 use crate::zone::{BuildCtx, BuildResult};
@@ -15,17 +16,29 @@ pub struct Paints {
     kinds: [StandardMaterial; 6],
     /// The sheet of swatches.
     pub paint: StandardMaterial,
-    /// The ground of the model, new and as it is today.
+    /// The ground of the model, and the sides of the table.
     pub ground: StandardMaterial,
-    pub worn: StandardMaterial,
-    /// The sides of the table.
     pub edge: StandardMaterial,
-    /// The loft.
-    pub floor: StandardMaterial,
-    pub lining: StandardMaterial,
+    /// Sponge, in two greens.
+    pub sponge: [StandardMaterial; 2],
+    pub snow: StandardMaterial,
+    /// The loft as it was, and as it is.
+    pub boards: StandardMaterial,
+    pub boards_old: StandardMaterial,
     pub plaster: StandardMaterial,
+    pub plaster_old: StandardMaterial,
     pub beams: StandardMaterial,
+    pub beams_old: StandardMaterial,
     pub frame: StandardMaterial,
+    pub frame_old: StandardMaterial,
+    pub slates: StandardMaterial,
+    /// Cotton: the dust sheet, and the curtain that is the clouds.
+    pub sheet: StandardMaterial,
+    pub curtain: StandardMaterial,
+    /// The sky, with light behind it, and as the cloth it is.
+    pub sky: StandardMaterial,
+    pub sky_cloth: StandardMaterial,
+    pub brick_far: StandardMaterial,
     pub tube: StandardMaterial,
     /// The panes of the window.
     pub pane: StandardMaterial,
@@ -44,7 +57,18 @@ impl Paints {
         let stone = set(scene, "observatory", "ashlar", 0.16)?;
         let timber = set(scene, "whale", "plank", 0.07)?;
         let copper = set(scene, "observatory", "dome", 0.10)?;
-        let grass = set(scene, "greenhouse", "grass", 0.16)?;
+        let sponge = set(scene, "miniature", "sponge", 1.1)?;
+        let boards = set(scene, "miniature", "boards", 1.6)?.with_normal_scale(0.7);
+        let boards_old = set(scene, "miniature", "oldboards", 1.6)?;
+        let plaster = (set(scene, "whale", "skim", 2.4)?)
+            .with_color_hex(0xe9ece4)
+            .with_normal_scale(0.4);
+        let plaster_old = set(scene, "miniature", "plaster", 2.6)?;
+        let beams = set(scene, "whale", "sawn", 1.2)?.with_normal_scale(0.4);
+        let slates = set(scene, "miniature", "slates", 1.3)?;
+        let sheet = set(scene, "miniature", "sheet", 0.9)?.with_normal_scale(0.25);
+        let brick_far = set(scene, "depot", "brick", 2.4)?;
+        let tube = set(scene, "links", "tube_wall_yellow_clean", 2.0)?;
         let render = set(scene, "links", "stucco", 0.12)?;
         let paint = set(scene, "miniature", "paints", 1.0)?.with_normal_scale(0.35);
         let glass = plain(0xdfeee6, 0.08, 0.0)
@@ -58,25 +82,47 @@ impl Paints {
             timber,
             glass,
         ];
-        let mut ground = grass;
-        ground.uv_scale = [22.0, 13.0];
-        let floor = set(scene, "cinema", "boards", 1.6)?;
-        let lining = set(scene, "whale", "plank", 1.5)?.with_normal_scale(0.5);
-        let plaster = set(scene, "cinema", "plaster", 2.2)?.with_normal_scale(0.6);
-        let beams = set(scene, "whale", "sawn", 1.2)?.with_normal_scale(0.5);
-        let tube = set(scene, "links", "tube_wall_yellow_clean", 2.0)?;
+        let mut picture = |scene: &mut Scene, name: &str| {
+            let map = ctx.assets.texture(name, TexKind::Color)?;
+            BuildResult::Ok(register(scene, &map))
+        };
+        let ground =
+            plain(0xffffff, 0.92, 0.0).with_albedo_map(picture(scene, "miniature/ground.jpg")?);
+        let clouds = picture(scene, "miniature/sky.jpg")?;
+        let sky = plain(0x000000, 1.0, 0.0)
+            .with_emissive_map(clouds)
+            .with_emissive(0.85);
+        let sky_cloth = plain(0xb8b2a4, 0.95, 0.0)
+            .with_albedo_map(clouds)
+            .with_double_sided(true);
         Ok(Self {
             stuff,
             kinds,
             paint,
             ground,
-            worn: ground.with_color_hex(0x8d8672),
             edge: timber,
-            floor,
-            lining,
+            sponge: [
+                sponge.with_color_hex(0xf4ffe6),
+                sponge.with_color_hex(0xa8c4a8),
+            ],
+            snow: stuff
+                .matt(0xf4f7fa)
+                .with_opacity(0.0)
+                .with_blend_mode(BlendMode::Alpha),
+            boards,
+            boards_old,
             plaster,
+            plaster_old,
             beams,
+            beams_old: beams.with_color_hex(0x8a7f72),
             frame: stuff.paint(0xded8c8),
+            frame_old: stuff.paint(0x9c9686),
+            slates,
+            sheet,
+            curtain: sheet.with_color_hex(0xfffaf0).with_double_sided(true),
+            sky,
+            sky_cloth,
+            brick_far,
             tube,
             pane: plain(0xffffff, 0.05, 0.0)
                 .transparent(0.05)

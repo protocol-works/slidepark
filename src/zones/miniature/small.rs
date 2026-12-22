@@ -49,6 +49,36 @@ pub fn paint(mut mesh: MeshData, swatch: Swatch) -> MeshData {
     mesh
 }
 
+/// A cloth of `across` by `along` patches with a smooth surface: `point` gives the place and the
+/// texture coordinates of each knot. It faces the way `across` crossed with `along` points.
+pub fn woven(across: u16, along: u16, point: impl Fn(u16, u16) -> (Vec3, [f32; 2])) -> MeshData {
+    let knots: Vec<(Vec3, [f32; 2])> = (0..=along)
+        .flat_map(|j| (0..=across).map(move |i| (i, j)))
+        .map(|(i, j)| point(i, j))
+        .collect();
+    let row = usize::from(across) + 1;
+    let at = |i: u16, j: u16| knots[usize::from(j) * row + usize::from(i)].0;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    for j in 0..=along {
+        for i in 0..=across {
+            let du = at((i + 1).min(across), j) - at(i.saturating_sub(1), j);
+            let dv = at(i, (j + 1).min(along)) - at(i, j.saturating_sub(1));
+            let normal = du.cross(dv).normalize_or(Vec3::Y).to_array();
+            let (p, uv) = knots[usize::from(j) * row + usize::from(i)];
+            mesh.vertices.push(Vertex::new(p.to_array(), normal, uv));
+        }
+    }
+    let row = across + 1;
+    for j in 0..along {
+        for i in 0..across {
+            let a = j * row + i;
+            let (b, c, d) = (a + 1, a + row, a + row + 1);
+            mesh.indices.extend([a, b, d, a, d, c]);
+        }
+    }
+    mesh
+}
+
 /// [`Parts`] whose blocks, eggs, rings and bent rods are made of few triangles.
 #[derive(Default)]
 pub struct Small(Parts);

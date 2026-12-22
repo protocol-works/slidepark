@@ -89,7 +89,7 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(homes[CAN].position.lerp(homes[WHEEL].position, 0.5)),
         Step::Wait(0.6),
         Step::Shot("tram-there"),
-        Step::LookAt(Vec3::new(0.2, 1.36, -2.9)),
+        Step::LookAt(homes[WHEEL].position),
         Step::Interact,
         Step::Wait(0.6),
         Step::LookAt(reel_at()),

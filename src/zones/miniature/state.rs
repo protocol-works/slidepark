@@ -50,6 +50,9 @@ pub const FLOOR: f32 = 0.45;
 /// Middle of the way out.
 pub const MOUTH: Vec3 = Vec3::new(3.3, 1.0, -0.3);
 
+/// Seconds it takes to hand in at the window what the tram brought.
+const LANDS: f32 = 2.4;
+
 /// The fallen tree.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tree {
@@ -70,6 +73,10 @@ pub enum Tram {
     Climbs(f32, f32),
     /// At the window.
     There,
+    /// On its way back down with nothing left to bring, this far along, at this speed.
+    Leaves(f32, f32),
+    /// Down in the valley for good.
+    Home,
 }
 
 /// A cloud of dust in the model, and the same outside.
@@ -104,8 +111,10 @@ pub struct Stage {
     pub track: Track,
     pub tree: Tree,
     pub tram: Tram,
-    /// Whether the wheel and the can have been set down at the window.
-    unloaded: bool,
+    /// Seconds since the tram came to the window; at [`LANDS`] the wheel and the can are inside.
+    lands: f32,
+    /// Where every item belongs.
+    homes: [Pose3; COUNT],
     /// Whether the reel has been taken out of the cinema.
     pub taken: bool,
     /// Where the reel hangs in the air behind the player, once it was let go.
@@ -151,7 +160,8 @@ impl Default for Stage {
             track,
             tree: Tree::Across(0.0),
             tram: Tram::Stuck(0.0),
-            unloaded: false,
+            lands: 0.0,
+            homes,
             taken: false,
             follows: None,
             pours: 0.0,
@@ -185,8 +195,9 @@ impl Stage {
         let s = match self.tram {
             // It nudges the tree and falls back.
             Tram::Stuck(t) => park::STUCK + 0.012 * nudge(t),
-            Tram::Climbs(s, _) => s,
+            Tram::Climbs(s, _) | Tram::Leaves(s, _) => s,
             Tram::There => self.track.stop(),
+            Tram::Home => park::STUCK,
         };
         self.track.car(s, 0.21)
     }
@@ -274,9 +285,8 @@ impl Stage {
             acts.cue("model-bell", stage.rocked.place(at), gain * 0.5);
         };
         self.tram = match self.tram {
-            Tram::Stuck(t) if self.tree == Tree::Off => {
+            Tram::Stuck(_) if self.tree == Tree::Off => {
                 bell(self, acts, 1.0);
-                let _ = t;
                 Tram::Climbs(park::STUCK, 0.0)
             }
             Tram::Stuck(t) => {
@@ -298,25 +308,59 @@ impl Stage {
                     Tram::Climbs(s + speed * dt, speed)
                 }
             }
+            // Once the colour runs there is nothing left to bring, and it clears the view.
+            Tram::There if self.pours > 0.6 && self.empty() => {
+                bell(self, acts, 1.0);
+                Tram::Leaves(self.track.stop(), 0.0)
+            }
             Tram::There => Tram::There,
+            Tram::Leaves(s, speed) => {
+                let left = s - park::STUCK;
+                let wanted = (TRAM_SPEED * 1.2).min(0.02 + left * 0.8);
+                let speed = speed + (wanted - speed).clamp(-0.2 * dt, 0.07 * dt);
+                if left < 0.002 {
+                    bell(self, acts, 0.6);
+                    Tram::Home
+                } else {
+                    Tram::Leaves(s - speed * dt, speed)
+                }
+            }
+            Tram::Home => Tram::Home,
         };
     }
 
-    /// What the tram brings rides along until it is at the window, and is set down there.
-    fn deliver(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
-        if self.unloaded {
+    /// Whether nothing of what the tram brought is still in it.
+    fn empty(&self) -> bool {
+        let floor = self.landing();
+        !([WHEEL, CAN].into_iter()).any(|index| {
+            let (pose, there) = self.items[index];
+            there
+                && (pose.position - floor)
+                    .abs()
+                    .cmplt(Vec3::new(1.3, 1.4, 0.8))
+                    .all()
+        })
+    }
+
+    /// What the tram brings rides along until it is at the window, and is handed in there.
+    fn deliver(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        if !self.film || self.lands >= LANDS {
             return;
         }
-        if self.tram == Tram::There && self.film {
-            self.unloaded = true;
-            for (index, push) in [(WHEEL, Vec3::new(0.0, 0.05, 0.55)), (CAN, Vec3::ZERO)] {
-                acts.drives.push((index, Drive::Free(push)));
-            }
-        } else if self.film {
-            for (k, index) in [WHEEL, CAN].into_iter().enumerate() {
-                if !facts.holds(index) {
-                    acts.drives.push((index, Drive::To(self.ride(k))));
-                }
+        if self.tram == Tram::There {
+            self.lands += dt;
+        }
+        let k = ((self.lands - 0.5) / (LANDS - 0.6)).clamp(0.0, 1.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        for (seat, index) in [WHEEL, CAN].into_iter().enumerate() {
+            let (from, to) = (self.ride(seat), self.homes[index]);
+            let mut at = from.position.lerp(to.position, k);
+            // The can is lifted over the edge of the sill.
+            at.y += 0.10 * (k * std::f32::consts::PI).sin();
+            let pose = Pose3::new(at, from.rotation.slerp(to.rotation, k).normalize());
+            acts.drives.push((index, Drive::To(pose)));
+            if self.lands >= LANDS {
+                acts.drives.push((index, Drive::Free(Vec3::ZERO)));
             }
         }
     }
@@ -411,7 +455,7 @@ impl Stage {
             }
         } else if !facts.is_done(STEP_TREE) {
             WHEEL_AT
-        } else if self.tram != Tram::There {
+        } else if matches!(self.tram, Tram::Stuck(_) | Tram::Climbs(..)) {
             self.ride(0).position
         } else if !facts.is_done(STEP_REEL) {
             if facts.holds(WHEEL) {
@@ -526,7 +570,7 @@ impl Machine for Stage {
         self.settle(dt, lit);
         if self.film {
             self.haul(dt, acts);
-            self.deliver(facts, acts);
+            self.deliver(dt, facts, acts);
             self.receive(dt, facts, acts);
         }
         self.trail(dt, facts, acts);
