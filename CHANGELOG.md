@@ -116,7 +116,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and more seats are taken every time. The audience looks at what matters next, lifts its hats to
   colour, passes a beach ball along over its heads and, on opening night, comes into bloom row by row.
 - The Pier: a film studio with a sea of plywood on rollers, a painted lighthouse and a moon of
-  papier-mâché. The sea goes wherever the moon is carried.
+  papier-mâché. The sea goes wherever the moon is carried: it climbs the lighthouse behind the player,
+  foam, plywood, gulls and all, and the steps just taken go under. The lighthouse keeps the colour it
+  is given, plywood fish leap once they are in real water, and a sheet of tin makes the weather.
 - The Hotel: a ruined set round a stairwell in which every room has a down of its own, a palm that
   takes ninety years to grow, and a grand piano to be sent through all of it.
 - The Miniature: a loft with the whole park as a model on its table, and the same park outside the

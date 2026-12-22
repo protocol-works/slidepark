@@ -368,6 +368,12 @@ pub const VOICES: &[Voice] = {
                 t(0.25, Slosh, Used, 0.3).at_rate(1.7),
             ],
         ),
+        voice(
+            "pier-fish-leaps",
+            1.5,
+            &[t(0.0, SplashSmall, Used, 0.6).at_rate(1.5)],
+        )
+        .spaced(0.3),
         // The Hotel.
         voice(
             "hotel-desk-bell",
