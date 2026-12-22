@@ -27,7 +27,7 @@ pub enum Trigger {
     },
     /// While the goggles show the park as it was.
     Then,
-    /// While they do not.
+    /// While they do not: whatever else they show. [`Self::Present`] is today and nothing else.
     Now,
     /// While the park keeps to its map.
     Park,
@@ -63,12 +63,16 @@ pub enum Trigger {
     Mercy,
     /// While the goggles show either summer: for what was as new in 1936 as in 1988.
     Past,
-    /// While they show neither.
+    /// While they show nothing but the room as it is.
     Present,
     /// While the goggles show the summer of 1936.
     Film,
     /// While they do not: whatever else they show.
     Unfilmed,
+    /// While the goggles show the world next door.
+    Beside,
+    /// While they do not: whatever else they show.
+    Here,
     /// While the room's machine has this flag up ([`crate::interact::film::Acts::flags`]).
     Flag(u32),
     /// While this spot of the film set is in colour, its own or leaked.
@@ -84,7 +88,7 @@ impl Trigger {
     pub const fn is_today(self) -> bool {
         matches!(
             self,
-            Self::Now | Self::Present | Self::Park | Self::Unfilmed
+            Self::Now | Self::Present | Self::Park | Self::Unfilmed | Self::Here
         )
     }
 
@@ -110,6 +114,8 @@ impl Trigger {
                 | Self::Mercy
                 | Self::Film
                 | Self::Unfilmed
+                | Self::Beside
+                | Self::Here
                 | Self::Flag(_)
                 | Self::Warm(_)
                 | Self::Given(_)

@@ -4,6 +4,7 @@ use relic::physics::{PhysicsWorld, RigidBodyId};
 use relic::prelude::*;
 
 use crate::interact::bodies::loose_body;
+use crate::interact::fall::Fall;
 use crate::interact::float;
 use crate::interact::spec::{Item, Pose3};
 
@@ -92,6 +93,9 @@ pub struct ItemState {
     pub(super) still: f32,
     /// The water it is in.
     pub(super) water: Option<usize>,
+    /// How it falls, if its room has said so ([`crate::interact::film::Acts::falls`]) since it was last
+    /// put back where it starts. Otherwise it goes by its nature, and in 1936 by its colour.
+    pub fall: Option<Fall>,
 }
 
 impl ItemState {
@@ -125,7 +129,7 @@ impl ItemState {
     pub fn put_down(&mut self, item: &Item, props: &mut PhysicsWorld) {
         self.still = 0.0;
         self.water = None;
-        self.place = Place::Loose(props.add_body(loose_body(item, self.pose)));
+        self.place = Place::Loose(props.add_body(loose_body(item, self.fall, self.pose)));
     }
 
     /// `item` where it starts: asleep in `props`, or on what carries it.
@@ -133,7 +137,7 @@ impl ItemState {
         let place = if carried {
             Place::Riding
         } else {
-            let mut body = loose_body(item, item.home);
+            let mut body = loose_body(item, None, item.home);
             body.sleeping = true;
             Place::Loose(props.add_body(body))
         };
@@ -142,6 +146,7 @@ impl ItemState {
             place,
             still: float::SETTLED,
             water: None,
+            fall: None,
         }
     }
 

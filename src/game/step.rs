@@ -3,8 +3,8 @@
 
 use relic::prelude::*;
 
-use crate::goggles::{Goggles, Viewer};
-use crate::hud_state::Phase;
+use crate::goggles::{Goggles, View};
+use crate::hud_state::{Phase, Prompt};
 use crate::input::Input;
 use crate::interact::Deed;
 use crate::interact::effects::Signals;
@@ -43,8 +43,11 @@ impl Game {
             Stage::Link(_) => usize::MAX,
         };
         if !matches!(self.mode, Mode::Walk { .. }) {
-            if !self.route.summer() {
-                // The film runs on by itself.
+            if !self
+                .mode
+                .link()
+                .is_some_and(|link| self.route.runs_on(link))
+            {
                 self.goggles.lose_picture();
             }
             self.play.coast(dt, watching, &self.world);
@@ -58,7 +61,7 @@ impl Game {
     /// Moves the end of the second lap on. `stage` is where the player is.
     fn end(&mut self, dt: f32, stage: Stage) {
         let at = match (self.route.home(), stage) {
-            (false, _) if self.route.summer() => return,
+            (false, _) if self.route.summer() || self.route.is_late() => return,
             (false, _) => Whereabouts::Elsewhere,
             (true, Stage::Zone(GREENHOUSE)) if matches!(self.mode, Mode::Walk { .. }) => {
                 Whereabouts::Inside
@@ -70,7 +73,7 @@ impl Game {
             Looker {
                 at,
                 then: self.goggles.on(),
-                just_on: self.goggles == Goggles::On { since: 0.0 },
+                just_on: self.goggles == Goggles::put_on(View::Then),
                 calm: ending::calm(self.player.eye(), self.player.look_dir()),
             },
         );
@@ -92,11 +95,12 @@ impl Game {
             }
             Stage::Link(_) => false,
         };
-        let hud = self.play.hud_mut();
-        hud.viewer = match self.goggles.viewer() {
-            Viewer::Then if self.route.summer() => Viewer::Film,
-            viewer => viewer,
+        let turns_to = match stage {
+            Stage::Zone(zone) => self.goggles.next(self.route.views(zone)),
+            Stage::Link(_) => None,
         };
+        let hud = self.play.hud_mut();
+        (hud.viewer, hud.turns_to) = (self.goggles.viewer(), turns_to);
         (hud.chapter, hud.depth) = self.route.chapter();
         if let Stage::Zone(zone) = stage
             && hud.phase == Phase::Playing
@@ -114,13 +118,17 @@ impl Game {
 
     /// What the rooms have to know of the story and the goggles.
     fn signals(&self) -> Signals {
+        let shows = self.goggles.shows();
         Signals {
-            then: self.goggles.shows_then() && !self.route.summer(),
-            film: self.goggles.shows_then() && self.route.summer(),
+            then: shows == Some(View::Then),
+            film: shows == Some(View::Film),
+            beside: shows == Some(View::Beside),
             story: Story {
                 chapter: self.route.chapter().0,
                 reels: self.route.reels(),
+                lit: self.route.lit(),
             },
+            route: self.route,
             goggles: self.goggles.found(),
             astray: self.route.astray(),
             home: self.route.home(),
@@ -160,7 +168,10 @@ impl Game {
             }
             return None;
         }
-        self.fade = (self.fade + dt / FADE_IN_SECONDS).min(1.0);
+        self.fade = (self.fade + dt / self.fade_in).min(1.0);
+        if self.fade >= 1.0 {
+            self.fade_in = FADE_IN_SECONDS;
+        }
         if input.flashlight {
             self.flashlight_on = !self.flashlight_on;
         }
@@ -168,7 +179,7 @@ impl Game {
             if let Some(why) = self.play.no_switching(zone, self.player.feet) {
                 self.play.hud_mut().push_toast(why);
             } else {
-                self.goggles.toggle();
+                self.goggles.toggle(self.route.views(zone));
             }
         }
         if !matches!(self.mode, Mode::Walk { .. }) {
@@ -186,7 +197,14 @@ impl Game {
                 let loaded = self.world.zone(zone)?;
                 let body = self.play.body(input, zone, &self.world);
                 self.player.step(dt, &body, &loaded.physics);
-                if self.player.feet.y < -40.0 {
+                let out = match loaded.zone.gameplay.bounds {
+                    Some((low, high)) => {
+                        let feet = self.player.feet;
+                        feet.cmplt(low).any() || feet.cmpgt(high).any()
+                    }
+                    None => self.player.feet.y < -40.0,
+                };
+                if out {
                     // Fell out of the world: back to the spawn.
                     self.player = Player::at(loaded.zone.spawn);
                     self.cut();
@@ -210,12 +228,22 @@ impl Game {
                     }
                     None => self.player.stand(Footing::default()),
                 }
+                if curtain >= 1.0 && self.route.summer() {
+                    self.lights_up(zone);
+                    return None;
+                }
                 if curtain >= 1.0 {
                     self.encore();
                     return Some(Event::Ended);
                 }
                 if curtain > 0.0 {
                     self.fade = 1.0 - curtain;
+                }
+                let found = self.play.film(zone).is_some_and(|film| film.acts.diamond);
+                if found && self.route.fit_diamond() {
+                    // It comes on by itself the first time, like the goggles and the lens.
+                    self.goggles = Goggles::put_on(View::Beside);
+                    self.play.hud_mut().push_toast("It fits the goggles");
                 }
                 match deed? {
                     Deed::Ride(exit) => {
@@ -235,12 +263,12 @@ impl Game {
                     }
                     Deed::Goggles => {
                         // They come on by themselves the first time.
-                        self.goggles = Goggles::On { since: 0.0 };
+                        self.goggles = Goggles::put_on(View::Then);
                         self.play.hud_mut().push_toast("They still work");
                     }
                     Deed::Lens => {
                         self.route.fit_lens();
-                        self.goggles = Goggles::On { since: 0.0 };
+                        self.goggles = Goggles::put_on(View::Film);
                         self.play.hud_mut().push_toast("It fits the goggles");
                     }
                 }
@@ -307,6 +335,20 @@ impl Game {
                 let loaded = self.world.link(link)?;
                 let (rail, spec) = (&loaded.link.rail, &loaded.link.ride);
                 rider.step(dt, input, rail, spec);
+                if let Some(cord) = &loaded.link.cord
+                    && cord.ride(rider.progress(rail), input.interact)
+                {
+                    let hud = self.play.hud_mut();
+                    hud.reticle = true;
+                    hud.prompt = Some(Prompt {
+                        verb: cord.verb,
+                        object: cord.object,
+                        available: true,
+                        reason: "",
+                        hold: 0.0,
+                        wheel: None,
+                    });
+                }
                 let next = LINKS[link].to;
                 // A slide ends at the lip of its last tube; the rail runs on a little.
                 let arrived = match &loaded.ends.into {

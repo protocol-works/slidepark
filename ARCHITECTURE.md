@@ -101,6 +101,18 @@ of the two years, which thing is in which, where the colour is and what it reach
 except in up to eight round patches of colour, so it needs no post-processing and works in a headset
 (`game/film.rs`). How hard the film is a zone says with `film_contrast`.
 
+The last lap is `Route::Late`, which counts the constellations lit. When the last reel has been shown
+the picture closes, and `Game::lights_up` opens it again on the same house today, whose door leads to the
+depot and the late tram. The tram's last stop, Terminus, has four ways out that are one mouth, moved and
+turned, so every ride can be laid at all of them, and `Route::opens` says which of them is open. It is
+entered by the tram's door (`Zone::door_in`) and by slides (`Zone::way_in`). A zone closes the picture
+for good by raising `Acts::curtain`: on this lap that is the end of the game. What the goggles show in a
+room is `Route::views`, a list the switch goes through: 1936 and 1988 in the depot, and from Terminus on
+the world next door, in full colour, once the room has given the diamond (`Acts::diamond`). A thing in
+these rooms may weigh anything and fall to any wall (`Acts::fall`, `interact/fall.rs`), and so may the
+player stand (`Acts::footing`) or swim. The rooms and rides themselves are bare for now
+(`zones/platform.rs`, `links/lucid.rs`, `links/late.rs`).
+
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the
 way and when the last card comes are all read off it, so the game ends whatever is done with the

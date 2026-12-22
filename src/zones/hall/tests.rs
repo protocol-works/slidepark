@@ -560,6 +560,7 @@ fn the_walk_reaches_every_mouth_from_every_choice() {
     for (pick, take) in (0..4).flat_map(|pick| (0..MOUTHS).map(move |take| (pick, take))) {
         for start in [zone.spawn, zone.arrival] {
             let visit = Visit {
+                lit: None,
                 reels: 0,
                 clue: Some(clue(pick, take)),
                 take,

@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::app::playthrough::{Playthrough, Route};
 use crate::game::{Game, shot_camera};
 use crate::gaze::Gaze;
-use crate::goggles::Goggles;
+use crate::goggles::{Goggles, View};
 use crate::input::Input;
 use crate::links::Rider;
 use crate::quality::Rendering;
@@ -15,7 +15,7 @@ use crate::render::{FrameView, Headless};
 use crate::route::Later;
 use crate::world::World;
 use crate::zone::BuildResult;
-use crate::zones::HOUSE;
+use crate::zones::{HOUSE, MINIATURE};
 use crate::{interact, look};
 
 /// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment, drawn
@@ -103,7 +103,7 @@ pub fn shots(
             if let Some(animate) = &mut loaded.zone.animate {
                 animate(&mut loaded.zone.scene, 0.0);
             }
-            post = Goggles::settled().picture(post, 0.0, loaded.zone.then_gain);
+            post = Goggles::settled(View::Then).picture(post, 0.0, loaded.zone.then_gain);
             suffix = "-then";
         }
         for shot in &loaded.zone.shots {
@@ -160,7 +160,7 @@ fn film_stills(
     aspect: f32,
 ) -> BuildResult<World> {
     const DT: f32 = 1.0 / 60.0;
-    for zone in HOUSE..world.zones.len() {
+    for zone in HOUSE..=MINIATURE {
         if world.zone(zone).is_none() {
             continue;
         }

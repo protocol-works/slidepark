@@ -164,7 +164,7 @@ fn what_is_said_is_so_wherever_things_are() {
         for done in [0_u8, 0b1, 0b11] {
             let mut room = Room::new(30.0);
             room.done = done;
-            room.now.restore_film(&room.game, done, 0);
+            room.now.restore_film(&room.game, done, Story::default());
             room.waits();
             room.take(item);
             room.waits();
@@ -214,7 +214,7 @@ fn nothing_that_has_its_colour_is_said_to_be_grey() {
 fn whoever_comes_back_is_told_to_fetch_the_moon_again() {
     let mut room = Room::new(60.0);
     room.done = 0b111;
-    room.now.restore_film(&room.game, 0b111, 0);
+    room.now.restore_film(&room.game, 0b111, Story::default());
     room.film(true);
     assert!(room.waits().contains("Bring the ball"));
 }

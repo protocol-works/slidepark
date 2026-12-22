@@ -3,7 +3,7 @@
 use relic::prelude::*;
 
 use super::*;
-use crate::interact::film::Remark;
+use crate::interact::film::{Remark, Story};
 use crate::zones::pier::paint::HATTED;
 use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE, DRIED, LANTERN, WRECKED};
 
@@ -12,7 +12,7 @@ impl Machine for Pier {
         *self = Self::default();
     }
 
-    fn restore(&mut self, done: u8, _reels: u8) {
+    fn restore(&mut self, done: u8, _story: Story) {
         let did = |step: usize| done & (1 << step) != 0;
         self.reset();
         if did(STEP_WATER) {

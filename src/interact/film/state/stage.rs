@@ -6,7 +6,7 @@ use relic::prelude::*;
 
 use super::super::{Drive, FilmSet, Year};
 use super::{FilmState, Tint};
-use crate::interact::bodies::fixed_body;
+use crate::interact::bodies::{fixed_body, loose_body};
 use crate::interact::runtime::{ItemState, Place};
 use crate::interact::spec::Gameplay;
 use crate::zone::Collider;
@@ -28,6 +28,31 @@ impl FilmState {
         items: &mut [ItemState],
         props: &mut PhysicsWorld,
     ) {
+        for &(index, fall) in &self.acts.falls {
+            let (Some(state), Some(item)) = (items.get_mut(index), gameplay.items.get(index))
+            else {
+                continue;
+            };
+            if state.fall == fall {
+                continue;
+            }
+            state.fall = fall;
+            if let Place::Loose(id) = state.place
+                && let Some(body) = props.body_mut(id)
+            {
+                let as_new = loose_body(item, fall, state.pose);
+                (
+                    body.linear_damping,
+                    body.angular_damping,
+                    body.gravity_scale,
+                ) = (
+                    as_new.linear_damping,
+                    as_new.angular_damping,
+                    as_new.gravity_scale,
+                );
+                body.wake_up();
+            }
+        }
         for &(index, drive) in &self.acts.drives {
             let (Some(state), Some(item)) = (items.get_mut(index), gameplay.items.get(index))
             else {
@@ -40,7 +65,7 @@ impl FilmState {
             let brought = matches!(state.place, Place::Away);
             if let (true, Some(tint)) = (brought, self.tints.get_mut(index)) {
                 tint.year = self.year;
-                tint.colour = self.year == Year::Today;
+                tint.colour = self.year != Year::Film;
             }
             match drive {
                 Drive::To(pose) => {
@@ -63,12 +88,14 @@ impl FilmState {
                     state.take_away(props);
                     state.pose = item.home;
                     state.put_down(item, props);
-                    // What belongs to today goes back there, whichever year is on show.
-                    if let (Year::Today, Some(tint)) =
-                        (set.thing(index).year, self.tints.get_mut(index))
+                    // What belongs to today goes back there, whichever year is on show, and where the
+                    // years are kept apart so does everything.
+                    let year = set.thing(index).year;
+                    if let Some(tint) =
+                        (self.tints.get_mut(index)).filter(|_| year == Year::Today || set.apart)
                     {
                         *tint = Tint::at_home(set, index);
-                        if self.year != Year::Today {
+                        if self.year != year {
                             state.take_away(props);
                             state.place = Place::Elsewhen;
                         }

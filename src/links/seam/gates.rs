@@ -72,6 +72,14 @@ pub(super) fn way_out(name: &str, zone: &Zone, exit: usize) -> Option<Gate> {
     })
 }
 
+/// The door by which the tram arrives in `zone`, if it does.
+pub(super) fn door_in(name: &str, zone: &Zone) -> Option<Door> {
+    zone.door_in.or_else(|| match way_in(name, zone) {
+        Gate::Door(door) => Some(door),
+        Gate::Chute(_) => None,
+    })
+}
+
 /// How the ride that arrives in `zone` joins it; see [`way_out`].
 pub(super) fn way_in(name: &str, zone: &Zone) -> Gate {
     if let Some(gate) = &zone.way_in {

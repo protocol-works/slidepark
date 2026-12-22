@@ -376,6 +376,7 @@ fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
             })
             .collect(),
         bore: Some(bore(index)),
+        cord: None,
         carriage: None,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

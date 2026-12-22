@@ -7,7 +7,7 @@ use crate::game::{EBB, Ending, Game, Mode};
 use crate::goggles::Viewer;
 use crate::hud_state::{Chapter, Phase};
 use crate::interact::heard::Heard;
-use crate::links::{MATINEE, TRAM};
+use crate::links::{EVENING, LATE_TRAM, MATINEE, TRAM};
 
 use super::cue::Listener;
 
@@ -104,6 +104,8 @@ pub struct ItemPos {
 pub struct Snapshot {
     /// Seconds of game time.
     pub time: f32,
+    /// Times the cord was pulled on the ride in progress.
+    pub pulls: u32,
     /// The broad state.
     pub place: Where,
     /// Registry name of the current zone ("observatory"), or `""`.
@@ -178,7 +180,7 @@ fn ride(game: &Game, link: usize, speed: f32, s: f32) -> Where {
         link,
         // The game names its rides the same way (`ride_name` in game.rs).
         tram: loaded.name.starts_with("tram"),
-        under: link > TRAM && link != MATINEE,
+        under: link > TRAM && ![MATINEE, EVENING, LATE_TRAM].contains(&link),
         speed,
         max_speed: spec.max_speed.max(0.1),
         s,
@@ -236,6 +238,9 @@ pub fn snapshot(game: &Game) -> Snapshot {
         }
         Mode::Ride { link, rider, .. } => {
             snap.place = ride(game, link, rider.speed, rider.s);
+            snap.pulls = (game.world.link(link))
+                .and_then(|loaded| loaded.link.cord.as_ref())
+                .map_or(0, |cord| cord.aboard.borrow().pulls);
             None
         }
     };

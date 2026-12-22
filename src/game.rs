@@ -15,6 +15,10 @@ mod film;
 mod frame;
 #[cfg(test)]
 mod ground_tests;
+#[cfg(test)]
+mod late_tests;
+mod later;
+mod mode;
 mod peek;
 mod step;
 #[cfg(test)]
@@ -24,6 +28,7 @@ mod vr;
 
 pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
+pub use mode::{Event, Mode, Stage};
 pub use view::{shot_camera, slot};
 
 use relic::prelude::*;
@@ -36,11 +41,11 @@ use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, TubeEnd};
 use crate::links::{LINKS, Rider};
 use crate::player::{self, Player};
-use crate::route::{Later, Route};
+use crate::route::Route;
 use crate::title::{Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
-use crate::zones::{GREENHOUSE, HOUSE, OBSERVATORY, SKY_BALL};
+use crate::zones::GREENHOUSE;
 
 /// Seconds a fade from black takes when the game starts.
 const FADE_IN_SECONDS: f32 = 0.7;
@@ -59,95 +64,6 @@ const DOOR_PACE: f32 = 1.0;
 const STEP_OUT: f32 = 1.4;
 /// Metres into a tube at which the rider can no longer see the room behind.
 const ENCLOSED: f32 = 2.0;
-
-/// What the player is doing.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Mode {
-    /// Walking around a zone.
-    Walk {
-        /// Registry index of the zone.
-        zone: usize,
-    },
-    /// Getting into the zone's slide, or stepping up to the tram's door: the camera is on
-    /// rails, still in the zone.
-    Enter {
-        /// Registry index of the zone being left.
-        zone: usize,
-        /// Which of the zone's ways out.
-        exit: usize,
-        /// Registry index of the link it leads to.
-        link: usize,
-        /// Seconds since the entry began.
-        t: f32,
-        /// The player's point of view when the entry began.
-        from: Eye,
-        /// The player's velocity when the entry began.
-        velocity: Vec3,
-    },
-    /// Walking from the tram's door to the seat, in the link.
-    Settle {
-        /// Registry index of the link.
-        link: usize,
-        /// Seconds since the door began to open.
-        t: f32,
-    },
-    /// Riding a link. A slide's rail runs from the mouth in one room to the lip in the next,
-    /// so the ride begins and ends in the zones' own scenes.
-    Ride {
-        /// Registry index of the link.
-        link: usize,
-        /// Which of the ways out of the zone it leaves was taken.
-        exit: usize,
-        /// The ride's state.
-        rider: Rider,
-    },
-    /// Walking from the tram's seat back to its door, in the link.
-    Rise {
-        /// Registry index of the link.
-        link: usize,
-        /// The ride's state, at the end of the rail.
-        rider: Rider,
-        /// Seconds since the passenger got up.
-        t: f32,
-    },
-    /// Coming out of a slide and standing up, or stepping in through the tram's door: the
-    /// camera is on rails, already in the zone.
-    Alight {
-        /// Registry index of the zone arrived in.
-        zone: usize,
-        /// Registry index of the link that led here.
-        link: usize,
-        /// Seconds since the ride ended.
-        t: f32,
-        /// The point of view when the ride ended.
-        from: Eye,
-        /// The rider's velocity when the ride ended.
-        velocity: Vec3,
-    },
-}
-
-/// Something that happened during a step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
-    /// The player entered the slide of this zone and the ride on this link began.
-    RideStarted(usize),
-    /// A ride ended and the player now stands in this zone.
-    Arrived(usize),
-    /// The player entered the slide mouth but the link is not loaded (`--zone`): the walk
-    /// through the zone is complete.
-    ZoneCompleted(usize),
-    /// The last picture has closed, and the title is up again.
-    Ended,
-}
-
-/// Which scene is on screen.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Stage {
-    /// A zone, by registry index.
-    Zone(usize),
-    /// A link, by registry index.
-    Link(usize),
-}
 
 /// External pose and state for the zone's flashlight spot light (used by VR hand/toolbelt torch).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -176,6 +92,8 @@ pub struct Game {
     time: f32,
     /// Exposure multiplier for the fade from black when the game starts.
     fade: f32,
+    /// Seconds the fade from black takes that is under way.
+    fade_in: f32,
     flashlight_on: bool,
     flashlight_override: Option<FlashlightOverride>,
     frame: u32,
@@ -191,7 +109,7 @@ pub struct Game {
     hiding: Vec<(Stage, NodeId)>,
     /// Scratch for `dress`: the water in each zone's hidden bends, and whether to show it.
     pools: Vec<(usize, NodeId, bool)>,
-    /// Whether the last reel has been shown: the ball is in the sky from then on.
+    /// Whether the last door has been reached: the ball is in the sky from then on.
     encore: bool,
     /// What the player rests their eyes on.
     gaze: Gaze,
@@ -231,6 +149,7 @@ impl Game {
             player: Player::at(spawn),
             time: 0.0,
             fade: 0.0,
+            fade_in: FADE_IN_SECONDS,
             encore: false,
             gaze: Gaze::default(),
             flashlight_on: false,
@@ -297,6 +216,7 @@ impl Game {
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
             fade: 0.0,
+            fade_in: FADE_IN_SECONDS,
             encore: false,
             gaze: Gaze::default(),
             flashlight_on: false,
@@ -307,58 +227,6 @@ impl Game {
         };
         game.settle();
         Some(game)
-    }
-
-    /// Puts the player into `zone`, on foot where one arrives, if it is loaded and they are on foot.
-    fn stand_in(&mut self, zone: usize) {
-        if !matches!(self.mode, Mode::Walk { .. }) {
-            return;
-        }
-        let Some(loaded) = self.world.zone(zone) else {
-            return;
-        };
-        self.player = Player::at(loaded.zone.arrival);
-        self.mode = Mode::Walk { zone };
-        if self.title.take().is_some() {
-            // The title belongs to the room the game would have begun in.
-            let hud = self.play.hud_mut();
-            (hud.phase, hud.title_fade) = (Phase::Playing, 0.0);
-        }
-        self.cut();
-    }
-
-    /// Puts the game on its second lap with `found` of the hall's right mouths behind the player,
-    /// for looking at it without playing the first.
-    pub fn on_lap_two(mut self, found: u8) -> Self {
-        self.route = Route::lap_two(found);
-        if self.route.home() {
-            // Out of the last slide, where there is nothing left to do but look round.
-            self.goggles = Goggles::worn();
-            self.stand_in(Later::LapTwo(found).starts_in());
-        }
-        for stop in 0..STOP_COUNT {
-            self.play.finish(stop, &mut self.world);
-        }
-        self.settle();
-        self
-    }
-
-    /// Puts the game wherever in the story `later` is, and the player into the room it starts in if
-    /// that is loaded.
-    pub fn at_later(mut self, later: Later) -> Self {
-        let reels = match later {
-            Later::LapTwo(found) => return self.on_lap_two(found),
-            Later::Summer(reels) => reels,
-        };
-        self.route = Route::later(later);
-        self.goggles = Goggles::worn();
-        self.stand_in(later.starts_in());
-        // What was done on the visits before: two steps on each.
-        let done = (0..usize::from(reels) * 2).fold(0, |mask, step| mask | 1 << step);
-        self.settle();
-        self.play.finish_steps(HOUSE, done, reels, &mut self.world);
-        self.settle();
-        self
     }
 
     /// A game starting two paces in front of the mouth `link` leaves by and already getting
@@ -436,10 +304,14 @@ impl Game {
         self.goggles.found()
     }
 
-    /// Starts the game with the then-and-now goggles worn and settled on `1988` (for captures or
-    /// VR inspection).
+    /// Starts the game with the goggles worn and settled on the first thing they have to show where
+    /// the player is (for captures or VR inspection).
     pub fn with_goggles_settled(mut self) -> Self {
-        self.goggles = Goggles::settled();
+        let shows = match self.mode {
+            Mode::Walk { zone } => self.route.views(zone).first().copied(),
+            _ => None,
+        };
+        self.goggles = Goggles::settled(shows.unwrap_or_default());
         self.settle();
         self
     }
@@ -497,27 +369,7 @@ impl Game {
         self.settle();
     }
 
-    /// The film is over, and the game is back where it began, but for the ball in the sky.
-    pub(super) fn encore(&mut self) {
-        self.encore = true;
-        self.restart();
-        // The picture opens again out of the dark it closed to.
-        self.fade = 0.0;
-        if let Some(scene) = (self.world.zones.get_mut(OBSERVATORY))
-            .and_then(Option::as_mut)
-            .map(|loaded| &mut loaded.zone.scene)
-        {
-            let ball: Vec<NodeId> = (scene.graph().iter())
-                .filter(|(_, node)| node.name == SKY_BALL)
-                .map(|(id, _)| id)
-                .collect();
-            for node in ball {
-                scene.set_visible(node, true);
-            }
-        }
-    }
-
-    /// Whether the last reel has been shown.
+    /// Whether the last door has been reached.
     pub fn seen_it_all(&self) -> bool {
         self.encore
     }

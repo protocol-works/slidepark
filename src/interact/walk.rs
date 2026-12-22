@@ -38,6 +38,8 @@ impl Play {
         let waiting = gameplay.goggles.as_ref();
         let waiting = waiting.filter(|_| self.signals.waiting());
         let exits = &loaded.zone.exits;
+        let route = self.signals.route;
+        let leads = |exit: usize| route.opens(zone, exit);
         let walkers = &mut loaded.physics;
         let view = HoldView {
             eye: player.eye(),
@@ -76,6 +78,7 @@ impl Play {
                 &self.hands,
                 walkers,
                 exits,
+                leads,
                 waiting.is_some(),
                 solved,
                 |step| puzzle.is_done(step),
@@ -86,11 +89,12 @@ impl Play {
 
         let mut ride = exits
             .iter()
-            .position(|exit| solved && exit.triggered_by(player.feet))
+            .enumerate()
+            .position(|(index, exit)| solved && exit.triggered_by(player.feet) && leads(index))
             .or_else(|| {
                 self.vr_exit_requested
                     .take()
-                    .filter(|&index| solved && index < exits.len())
+                    .filter(|&index| solved && index < exits.len() && leads(index))
             });
         self.vr_exit_requested = None;
         let mut complete = None;
@@ -228,7 +232,7 @@ impl Play {
                     {
                         // Aimed at something: the arm finds the arc.
                         let from = grip.pose().position;
-                        linear = float::lob(from, mark.centre, def.nature.gravity);
+                        linear = float::lob(from, mark.centre, runtime.falls(item, def));
                     }
                     runtime.release(gameplay, item, grip.pose(), linear, angular);
                     hands = Hands::Empty;
@@ -381,7 +385,7 @@ impl Play {
         runtime.attend(dt, gameplay, walkers);
         self.drift += runtime.carry_walker(gameplay, walkers, player.feet);
         // The goggles take the lens, once; what it came in stays in the hand, and comes along.
-        let searching = self.signals.story.chapter != Chapter::Summer;
+        let searching = self.signals.story.chapter < Chapter::Summer;
         let lens = runtime.lens(gameplay).filter(|_| searching);
 
         // The HUD.
@@ -415,10 +419,7 @@ impl Play {
             gameplay,
             &self.hands,
             gives,
-            runtime
-                .film
-                .as_ref()
-                .is_some_and(|film| film.year() == film::Year::Film),
+            (runtime.film.as_ref()).map_or(film::Year::Today, |film| film.year()),
             open,
             locked,
             |step| puzzle.blocked(&gameplay.puzzle, step),

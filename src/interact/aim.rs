@@ -84,6 +84,7 @@ pub fn aim(
     hands: &Hands,
     walkers: &PhysicsWorld,
     exits: &[Exit],
+    leads: impl Fn(usize) -> bool,
     goggles: bool,
     open: bool,
     done: impl Fn(usize) -> bool,
@@ -229,7 +230,7 @@ pub fn aim(
         for (index, exit) in exits.iter().enumerate() {
             let to = exit.mouth - view.eye;
             let straight = to.normalize_or_zero().dot(view.dir);
-            if to.length() <= exit.interact_radius && straight > straightest {
+            if to.length() <= exit.interact_radius && straight > straightest && leads(index) {
                 (straightest, best.1) = (straight, Target::Exit(index));
             }
         }
@@ -249,8 +250,8 @@ const fn colouring(gives: bool) -> &'static str {
 /// Why colour does not go across today.
 pub const ONLY_THEN: &str = "Colour only comes off in 1936";
 
-/// The prompt for `target`. `gives` says whether the thing in hand has a colour, `filmed` whether
-/// this is 1936, `worked` says how far a fixture has been worked.
+/// The prompt for `target`. `gives` says whether the thing in hand has a colour, `now` which
+/// year is on show, `worked` says how far a fixture has been worked.
 #[allow(
     clippy::too_many_arguments,
     reason = "one caller; a struct would only rename them"
@@ -260,7 +261,7 @@ pub fn prompt(
     gameplay: &Gameplay,
     hands: &Hands,
     gives: bool,
-    filmed: bool,
+    now: Year,
     open: bool,
     locked: &'static str,
     blocked: impl Fn(usize) -> Option<&'static str>,
@@ -295,7 +296,7 @@ pub fn prompt(
         Target::Item(index) => {
             let item = gameplay.items.get(index)?;
             if hands.item().is_some() {
-                let reason = (!filmed).then_some(ONLY_THEN);
+                let reason = (now != Year::Film).then_some(ONLY_THEN);
                 return Some(offer(colouring(gives), item.name, reason, 0.0));
             }
             Some(offer("Pick up", item.name, withheld(index), 0.0))
@@ -346,7 +347,7 @@ pub fn prompt(
         Target::Cradle(index) => {
             let cradle = gameplay.film.as_ref()?.cradles.get(index)?;
             let takes = hands.item().is_some_and(|held| cradle.takes(held));
-            let reason = cradle.refusal(takes, filmed);
+            let reason = cradle.refusal(takes, now);
             Some(offer(cradle.verb, cradle.name, reason, 0.0))
         }
         Target::Swap(index) => {

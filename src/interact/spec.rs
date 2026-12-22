@@ -377,6 +377,10 @@ pub struct Gameplay {
     /// Places nothing can be fetched back from, as two opposite corners each: what comes to rest
     /// in one is back where it started.
     pub pits: Vec<(Vec3, Vec3)>,
+    /// Two opposite corners of the room, low and high, where it is not simply everything that is solid:
+    /// whoever gets out of there has fallen out of the world and is back at the spawn, and so are the
+    /// things that do not fall to the floor.
+    pub bounds: Option<(Vec3, Vec3)>,
     /// Items that start on something that moves.
     pub bearers: Vec<Carrier>,
     /// Where the player treads water until the gate opens.

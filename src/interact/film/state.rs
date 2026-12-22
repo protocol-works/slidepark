@@ -62,6 +62,8 @@ pub enum Unlike {
 pub struct FilmState {
     /// The year on show.
     year: Year,
+    /// See [`FilmSet::stays_grey`].
+    stays_grey: bool,
     /// By item.
     pub tints: Vec<Tint>,
     /// By spot: whether it was given colour, and how much there is, its own or leaked.
@@ -81,6 +83,8 @@ pub struct FilmState {
     /// By item: the radius of the sphere round it if it is one of today's, which stays grey next to
     /// other colour once it has given its own away.
     today: Vec<Option<f32>>,
+    /// By item: the radius of the sphere round it.
+    sizes: Vec<f32>,
     /// Those that have, as patches that take colour away.
     spent: Vec<Leak>,
     /// Where the things of today show through.
@@ -100,6 +104,8 @@ pub struct Story {
     pub chapter: Chapter,
     /// Reels brought back.
     pub reels: u8,
+    /// Constellations lit.
+    pub lit: u8,
 }
 
 impl FilmState {
@@ -123,8 +129,18 @@ impl FilmState {
             .iter()
             .map(|deck| DeckState::new(&deck.solids, walkers, props))
             .collect();
+        let sizes: Vec<f32> = (gameplay.items.iter())
+            .map(|item| {
+                if item.nature.ball {
+                    item.half.x * 1.12
+                } else {
+                    item.half.length()
+                }
+            })
+            .collect();
         let film = Self {
             year: Year::Today,
+            stays_grey: set.stays_grey,
             tints,
             given: vec![false; set.spots.len()],
             own: vec![0.0; set.spots.len()],
@@ -136,17 +152,10 @@ impl FilmState {
                 .collect(),
             decks,
             leaks: Vec::with_capacity(gameplay.items.len() + set.spots.len() + 16),
-            today: (gameplay.items.iter().enumerate())
-                .map(|(index, item)| {
-                    (set.thing(index).year == Year::Today).then(|| {
-                        if item.nature.ball {
-                            item.half.x * 1.12
-                        } else {
-                            item.half.length()
-                        }
-                    })
-                })
+            today: (sizes.iter().enumerate())
+                .map(|(index, size)| (set.thing(index).year != Year::Film).then_some(*size))
                 .collect(),
+            sizes,
             spent: Vec::with_capacity(gameplay.items.len()),
             traces: Traces::with_room(gameplay.items.len()),
             acts: Acts::default(),
@@ -179,7 +188,8 @@ impl FilmState {
         self.tints.get(index).is_none_or(|t| t.year == self.year)
     }
 
-    /// Shows `year`. What is held comes along, and today gives it its colour back.
+    /// Shows `year`. What is held comes along, and today gives it its colour back unless this is a room
+    /// that does not.
     pub fn show(
         &mut self,
         year: Year,
@@ -194,7 +204,7 @@ impl FilmState {
         for (tint, state) in self.tints.iter_mut().zip(items.iter()) {
             if state.is_held() {
                 tint.year = year;
-                if year == Year::Today {
+                if year == Year::Today && !self.stays_grey {
                     tint.colour = true;
                     tint.shown = 1.0;
                 }
@@ -219,24 +229,26 @@ impl FilmState {
         }
     }
 
-    /// How much colour there is at `point`, `0.0..=1.0`. Today everything has it.
+    /// How much colour there is at `point`, `0.0..=1.0`: all of it but in 1936.
     pub fn colour_at(&self, point: Vec3) -> f32 {
-        if self.year == Year::Today {
+        if self.year != Year::Film {
             return 1.0;
         }
         (self.leaks.iter()).fold(0.0, |most: f32, leak| most.max(leak.colour_at(point)))
     }
 
     /// Whether item `index` is one of today's that has given its colour away: in 1936 it is grey, and
-    /// weighs nothing, whatever it lies next to.
+    /// weighs nothing, whatever it lies next to. In a room that lets grey things be, so is everything
+    /// without a colour, once it is out of the film.
     fn is_spent(&self, index: usize) -> bool {
-        self.today.get(index).is_some_and(Option::is_some)
+        let mine = self.today.get(index).is_some_and(Option::is_some);
+        (mine || (self.stays_grey && self.year != Year::Film))
             && self.tints.get(index).is_some_and(|t| !t.colour)
     }
 
     /// Whether item `index`, at `point`, has its weight.
     pub fn real(&self, index: usize, point: Vec3) -> bool {
-        self.year == Year::Today
+        (self.year != Year::Film && !self.stays_grey)
             || self.tints.get(index).is_none_or(|t| t.colour)
             || (!self.is_spent(index) && self.colour_at(point) > 0.5)
     }
@@ -250,8 +262,13 @@ impl FilmState {
             leak.radius * leak.strength.max(0.05) / (leak.at.distance(eye) - leak.radius).max(0.5)
         };
         // What has to stay grey comes first, or the one patch that is left out gives it away.
+        // Where all the rest is in colour, there is one patch over everything and no other besides.
+        let most = match self.year {
+            Year::Film => MOST_SPENT,
+            _ => MOST_LEAKS - 1,
+        };
         for leak in self.spent.iter().filter(|l| l.strength < -0.004) {
-            if count < MOST_SPENT {
+            if count < most {
                 best[count] = *leak;
                 count += 1;
             }
@@ -434,7 +451,7 @@ impl FilmState {
         if real {
             if body.linear_damping == DRIFTS.0 {
                 // It has just got its weight back.
-                let was = loose_body(item, Pose3::new(body.position, body.rotation));
+                let was = loose_body(item, None, Pose3::new(body.position, body.rotation));
                 (body.linear_damping, body.angular_damping) =
                     (was.linear_damping, was.angular_damping);
                 body.wake_up();
@@ -450,7 +467,8 @@ impl FilmState {
         }
     }
 
-    /// Takes the painted water out of `tides` for a thing that is not `real`, and today for all.
+    /// Takes the painted water out of `tides` for a thing that is not `real`, and out of the film for
+    /// all.
     pub fn dry(&self, set: &FilmSet, real: bool, tides: &mut [f32; MOST_WATERS]) {
         if real && self.year == Year::Film {
             return;
@@ -509,8 +527,12 @@ impl FilmState {
                     .push(Leak::new(state.pose.position, glow).with_strength(tint.shown));
             }
             // The colour runs out of it as fast as it did into the other.
-            let radius = self.today.get(index).copied().flatten();
-            if let Some(radius) = radius.filter(|r| *r < BULKY && self.year == Year::Film && there)
+            let grey = match self.year {
+                Year::Film => self.today.get(index).copied().flatten(),
+                _ if self.stays_grey => self.sizes.get(index).copied(),
+                _ => None,
+            };
+            if let Some(radius) = grey.filter(|r| *r < BULKY && there)
                 && tint.shown < 1.0
             {
                 let grey = Leak::new(state.pose.position, radius).with_strength(tint.shown - 1.0);
@@ -574,6 +596,7 @@ impl FilmState {
             done,
             chapter: story.chapter,
             reels: story.reels,
+            lit: story.lit,
             struck: self.struck.take(),
             used: self.used.take(),
             stuck: self.stuck.0,
@@ -589,14 +612,14 @@ impl FilmState {
     }
 
     /// Brings the room to where a player who has done `done` would find it, after it was unloaded.
-    pub fn restore(&mut self, set: &FilmSet, done: u8, reels: u8) {
+    pub fn restore(&mut self, set: &FilmSet, done: u8, story: Story) {
         for (index, spot) in set.spots.iter().enumerate() {
             if let (Some(step), Some(given)) = (spot.step, self.given.get_mut(index)) {
                 *given |= step < 8 && done & (1 << step) != 0;
             }
         }
         if let Some(machine) = &set.machine {
-            machine.borrow_mut().restore(done, reels);
+            machine.borrow_mut().restore(done, story);
         }
     }
 }
@@ -605,7 +628,7 @@ impl Tint {
     /// How item `index` starts.
     fn at_home(set: &FilmSet, index: usize) -> Self {
         let year = set.thing(index).year;
-        let colour = year == Year::Today;
+        let colour = year != Year::Film;
         Self {
             year,
             colour,

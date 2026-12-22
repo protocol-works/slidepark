@@ -173,6 +173,15 @@ impl Director {
             (Viewer::Film, now) if now != Viewer::Film => {
                 self.mix.push(Cue::head(Sound::FilmOff).with_gain(0.7));
             }
+            // The diamond is a cut stone, and only clicks into place.
+            (was, Viewer::Beside) if was != Viewer::Beside => {
+                self.mix
+                    .push(Cue::head(Sound::GogglesOn).with_gain(0.35).with_rate(1.5));
+            }
+            (Viewer::Beside, now) if now != Viewer::Beside => {
+                self.mix
+                    .push(Cue::head(Sound::GogglesOff).with_gain(0.3).with_rate(1.5));
+            }
             (Viewer::None | Viewer::Now, Viewer::Then) => {
                 self.mix.push(Cue::head(Sound::GogglesOn).with_gain(0.7));
             }

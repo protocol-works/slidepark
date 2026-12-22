@@ -25,7 +25,8 @@ use super::rig::{BAGS, DISH, DOOR};
 use super::roll::Beam;
 use super::toy::Peep;
 use super::visits::{Feed, Hang, Leaflet, Pass, TRAY};
-use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Remark, Year};
+use crate::hud_state::Chapter;
+use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Remark, Story, Year};
 use crate::zones::guests::Manner;
 use grip::Grip;
 use polite::Meets;
@@ -447,7 +448,7 @@ impl Machine for House {
         *self = Self::default();
     }
 
-    fn restore(&mut self, done: u8, reels: u8) {
+    fn restore(&mut self, done: u8, story: Story) {
         let is_done = |step: usize| done & (1 << step) != 0;
         if is_done(STEP_SHUTTER) {
             (self.weight, self.shutter, self.speed) = (1.0, 1.0, 0.0);
@@ -456,11 +457,15 @@ impl Machine for House {
         if is_done(STEP_DOOR) {
             self.real = 1.0;
         }
-        self.arrive(reels, done);
+        self.arrive(story.reels, done);
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
+        if facts.chapter == Chapter::Late {
+            self.after_the_film(facts, acts);
+            return;
+        }
         let was = self.fed;
         self.fed += dt;
         self.lesson.step(dt, facts);

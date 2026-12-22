@@ -382,7 +382,12 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
     if (model.viewer == Viewer::Then || model.phase == Phase::Playing)
         && in_play
         && !model.bare
-        && let Some(corner) = viewer::corner(model.viewer, model.overlays.device, model.story.0)
+        && let Some(corner) = viewer::corner(
+            model.viewer,
+            model.turns_to,
+            model.overlays.device,
+            model.story.0,
+        )
     {
         // Left of the pause button on a touchscreen, and under the statistics.
         let beside = if touch { touch::PAUSE_SIZE + 18.0 } else { 0.0 };

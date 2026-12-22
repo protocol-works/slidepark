@@ -5,9 +5,10 @@ use relic::physics::{PhysicsWorld, RigidBodyId};
 use relic::prelude::*;
 
 use super::{ItemState, Place, Walker, ZoneRuntime};
+use crate::interact::fall::{self, Fall};
 use crate::interact::film::state::{Story, Taker};
 use crate::interact::film::{FilmSet, FilmState, Year};
-use crate::interact::spec::Gameplay;
+use crate::interact::spec::{Gameplay, Item};
 
 /// How far below a thing the floor is looked for.
 const DEPTH: f32 = 14.0;
@@ -22,6 +23,11 @@ impl ZoneRuntime {
         }
     }
 
+    /// How item `index`, which is `item`, falls when it is thrown at something.
+    pub fn falls(&self, index: usize, item: &Item) -> Fall {
+        (self.items.get(index).and_then(|state| state.fall)).unwrap_or_else(|| fall::of(item))
+    }
+
     /// The height of the floor under item `index`, whose body is `id`.
     pub(super) fn floor_under(&self, index: usize, id: RigidBodyId) -> Option<f32> {
         let from = self.items.get(index)?.pose.position;
@@ -30,12 +36,18 @@ impl ZoneRuntime {
         Some(hit.point.y)
     }
 
-    /// Shows the summer of 1936 if `film`, and the room as it is if not.
-    pub fn show_film(&mut self, gameplay: &Gameplay, film: bool) {
-        let year = if film { Year::Film } else { Year::Today };
-        if let Some(state) = &mut self.film {
+    /// Shows `year`, as far as the room has one.
+    pub fn show_year(&mut self, gameplay: &Gameplay, year: Year) {
+        if let (Some(state), Some(set)) = (&mut self.film, &gameplay.film) {
+            let year = set.year(year);
             state.show(year, gameplay, &mut self.items, &mut self.props);
         }
+    }
+
+    /// Shows the summer of 1936 if `film`, and the room as it is if not.
+    #[cfg(test)]
+    pub fn show_film(&mut self, gameplay: &Gameplay, film: bool) {
+        self.show_year(gameplay, if film { Year::Film } else { Year::Today });
     }
 
     /// Whether item `index` can be seen, as far as the year goes.
@@ -116,9 +128,9 @@ impl ZoneRuntime {
     }
 
     /// Brings the film set to where a player who has done `done` would find it.
-    pub fn restore_film(&mut self, gameplay: &Gameplay, done: u8, reels: u8) {
+    pub fn restore_film(&mut self, gameplay: &Gameplay, done: u8, story: Story) {
         if let Some((set, film)) = self.set(gameplay) {
-            film.restore(set, done, reels);
+            film.restore(set, done, story);
         }
     }
 

@@ -11,11 +11,11 @@ use std::sync::LazyLock;
 
 use relic::prelude::*;
 
-use super::hill::{self, GOLDEN, KeepClear};
+use super::hill::{self, GOLDEN, Hour, KeepClear};
 use super::meshkit::{Batch, add_batch, hash1};
 use super::rail::{Gaze, Rail, RideSpec};
 use super::{Link, RideMark, slides};
-use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
+use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 
 /// The door of the car that passengers board and leave by, in the car's own coordinates: in
 /// the rear bulkhead, hung on the platform side, walked through towards the front (`-Z`).
@@ -24,6 +24,9 @@ use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 pub(super) fn boarding_door() -> crate::zone::Door {
     crate::zone::Door::new(Vec3::new(-car::SEAT, 0.55, 3.9 + 0.075), Vec3::NEG_Z)
 }
+
+/// How far to the right of the middle of the track the passenger sits.
+pub(super) const SEAT: f32 = car::SEAT;
 
 /// Half the track gauge.
 const HALF_GAUGE: f32 = 0.72;
@@ -137,6 +140,51 @@ const fn gaze(at: f32, yaw: f32, pitch: f32) -> Gaze {
     Gaze { at, yaw, pitch }
 }
 
+/// Puts the car into `scene`, lit for `hour`, with its lamps. Returns the node that is moved along the
+/// passenger's rail, and what moves in the car.
+pub(super) fn add_moving_car(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    hour: &Hour,
+) -> BuildResult<(NodeId, Animator)> {
+    let car = car::add_car(scene, ctx, hour)?;
+    let lights: Vec<(usize, Vec3)> = car
+        .lights
+        .iter()
+        .map(|l| {
+            let light = PointLight::new(l.at, l.color, l.intensity, l.range);
+            (scene.add_point_light(light), l.at)
+        })
+        .collect();
+    let (body, straps) = (car.body, car.straps);
+    // The car's lights ride with it and the straps swing with the motion of the car.
+    let animate = move |scene: &mut Scene, time: f32| {
+        let world = scene.world_matrix(body);
+        for &(index, at) in &lights {
+            if let Some(light) = scene.point_lights_mut().get_mut(index) {
+                light.position = world.transform_point3(at);
+            }
+        }
+        for (i, strap) in straps.iter().enumerate() {
+            let phase = i as f32 * 1.7;
+            let angle =
+                0.05 * (time * 2.3 + phase).sin() + 0.025 * (time * 3.7 + phase * 2.0).sin();
+            if let Some(transform) = scene.transform_mut(*strap) {
+                transform.rotation = Quat::from_rotation_z(angle);
+            }
+        }
+    };
+    Ok((car.node, Box::new(animate)))
+}
+
+/// How a passenger on the right-hand bench rides, at `cruise` metres per second. They look out with a
+/// longer lens than a rider in a flume: what is far off has to read through a window.
+pub(super) fn seated(cruise: f32) -> RideSpec {
+    let mut ride = RideSpec::tram(cruise, car::EYE_HEIGHT);
+    ride.fov_y = 0.78;
+    ride
+}
+
 /// Builds the tram link.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let rail = rail().clone();
@@ -219,33 +267,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     )?;
     add_track(&mut scene, ctx)?;
     slides::add_slides_from_outside(&mut scene, ctx, None)?;
-    let car = car::add_car(&mut scene, ctx, &GOLDEN)?;
-    let lights: Vec<(usize, Vec3)> = car
-        .lights
-        .iter()
-        .map(|l| {
-            let light = PointLight::new(l.at, l.color, l.intensity, l.range);
-            (scene.add_point_light(light), l.at)
-        })
-        .collect();
-    let (body, straps) = (car.body, car.straps);
-    // The car's lights ride with it and the straps swing with the motion of the car.
-    let animate = move |scene: &mut Scene, time: f32| {
-        let world = scene.world_matrix(body);
-        for &(index, at) in &lights {
-            if let Some(light) = scene.point_lights_mut().get_mut(index) {
-                light.position = world.transform_point3(at);
-            }
-        }
-        for (i, strap) in straps.iter().enumerate() {
-            let phase = i as f32 * 1.7;
-            let angle =
-                0.05 * (time * 2.3 + phase).sin() + 0.025 * (time * 3.7 + phase * 2.0).sin();
-            if let Some(transform) = scene.transform_mut(*strap) {
-                transform.rotation = Quat::from_rotation_z(angle);
-            }
-        }
-    };
+    let (carriage, animate) = add_moving_car(&mut scene, ctx, &GOLDEN)?;
 
     // The same air as on the slides, exposed a little up for the shade inside the car.
     let mut post = hill::outdoor_look(1.06, 1.0);
@@ -253,7 +275,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     post.ssao.radius = 0.4;
 
     // The passenger sits on the right-hand bench: positive yaw looks left, across the car.
-    let mut ride = RideSpec::tram(7.5, car::EYE_HEIGHT).with_gaze(&[
+    let ride = seated(7.5).with_gaze(&[
         gaze(0.0, 0.12, 0.0),
         gaze(0.07, 0.4, 0.0),
         gaze(0.16, 0.6, 0.0),
@@ -263,9 +285,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         gaze(0.68, 2.2, 0.04),
         gaze(0.8, 1.35, 0.12),
     ]);
-    // A passenger looks out with a longer lens than a rider in a flume: the buildings across
-    // the park have to read through a window.
-    ride.fov_y = 0.78;
 
     Ok(Link {
         scene,
@@ -295,10 +314,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             },
         ],
         bore: None,
-        carriage: Some(car.node),
+        cord: None,
+        carriage: Some(carriage),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
-        animate: Some(Box::new(animate)),
+        animate: Some(animate),
         rail,
     })
 }

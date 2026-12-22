@@ -64,11 +64,20 @@ const CARDS: [(&str, &str, &str); ZONES.len()] = [
         "THE MINIATURE",
         "Please do not lean on the park",
     ),
+    ("LAST STOP", "TERMINUS", "All change, please"),
+    ("BY WATER", "THE DEEP SKY", "Look up before you dive"),
+    ("REEL NOUGHT", "THE CUTTING ROOM", "Nothing is thrown away"),
+    (
+        "ROOM FOR SIX",
+        "THE OTHER YOUS",
+        "Kindly keep to your own floor",
+    ),
+    ("NO STOP", "THE LAST DOOR", "It was never locked"),
 ];
 
 const CARD_KEYS: [&str; ZONES.len()] = [
     "card-0", "card-1", "card-2", "card-3", "card-4", "card-5", "card-6", "card-7", "card-8",
-    "card-9", "card-10", "card-11",
+    "card-9", "card-10", "card-11", "card-12", "card-13", "card-14", "card-15", "card-16",
 ];
 
 fn rise(distance: f32) -> Transition {

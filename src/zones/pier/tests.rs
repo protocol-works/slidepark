@@ -295,7 +295,7 @@ fn whoever_comes_back_can_go_on() {
     for done in [0b1_u8, 0b11, 0b111, 0b1111, 0b1_1111] {
         let mut room = Room::new(60.0);
         room.done = done;
-        room.now.restore_film(&room.game, done, 0);
+        room.now.restore_film(&room.game, done, Story::default());
         room.film(true);
         room.run(2.0);
         if done == 0b1_1111 {

@@ -39,6 +39,15 @@ leads to: the map's on the first lap, the rides under the hill on the second.
 | `corridor-house-hotel` | To the Hotel: the tube squares off into a hotel corridor that turns over round the rider, waiter and all. |
 | `model-house-miniature` | To the Miniature: the hillside of the first lap again, whose trees turn to sponge and whose bolts grow. |
 | `beam-pier-house`, `beam-hotel-house`, `beam-miniature-house` | Back: up the beam of the projector and out through its lens, with the reel just found playing in it. The third time the film jams, and burns. |
+| `slide-house-depot` | The last lap: the first lap's own slide from the cinema to the depot, from the house it was. |
+| `tram-depot-terminus` | The late tram, up into the sky. Bare for now. |
+| `slide-terminus-*`, `slide-*-terminus` | From Terminus to the Deep Sky, the Cutting Room, the Other Yous and the last door, and back. One tube at both ends (`lucid.rs`), plain in between for now. |
+
+## Something to use on the way
+
+A ride can have one thing to use, by the key that uses things in a room (`cord.rs`): put a `Cord` into
+`Link::cord` and keep a clone of its `aboard`, which says how far the ride is, how often it was pulled and
+where. `animate` reads that. `scripted` is where the scripted player pulls it.
 
 ## How a link is built
 
