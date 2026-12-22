@@ -6,6 +6,9 @@ use relic::prelude::*;
 use super::*;
 use crate::zones::guests::Act;
 
+/// Those who point at a reel that lies about: whoever sits in front of the stage, and the one who has
+/// no seat.
+const SHOWS: [usize; 4] = [0, 1, 2, READER];
 /// Whoever sits next to where the ball lies, and shows that to somebody who has just arrived: seconds of taking off
 /// what they have not got, and of pointing to the place.
 const TEACHER: usize = 1;
@@ -26,7 +29,7 @@ impl House {
             return (place(REEL).filter(|_| !facts.holds(REEL))).unwrap_or(TRAY);
         }
         if self.reels == 1 && self.loaded == 1 {
-            return if facts.holds(DOORLET) { HOOK } else { SCREEN };
+            return if self.swapped { HOOK } else { SCREEN };
         }
         if self.reels == 2 {
             let ball = ball.unwrap_or(DOOR);
@@ -47,6 +50,7 @@ impl House {
         let matter = self.matter(facts);
         let (reels, time, pass, shown) = (self.reels, self.time, self.pass, self.leaflet);
         let teaching = self.is_teaching();
+        let (swapped, bare) = (self.swapped, self.reels == 1 && self.hang == Hang::Bare);
         self.manners -= dt;
         let ball = facts.items.get(BALL).map(|ball| ball.pose.position);
         // Whoever is nearest to somebody with a grey ball, and in front of them if they can be.
@@ -65,6 +69,11 @@ impl House {
                 .map(|(index, _)| index)
         });
         let brings = facts.feet.filter(|_| facts.holds(REEL));
+        // Where the reel lies that the player came with, for as long as they have not got it.
+        let lies = self.feed == Feed::Loose && !facts.holds(REEL);
+        let lies = (facts.items.get(REEL).filter(|_| lies)).map(|reel| reel.pose.position);
+        let paper = PROGRAMMES.into_iter().any(|index| facts.holds(index));
+        let (handed, holder) = (self.lost.handed(), self.lost.holder());
         let over = pass.overhead(time, ball.unwrap_or(DOOR));
         for (index, guest) in self.guests.iter_mut().enumerate() {
             if cast::since(index) > reels {
@@ -87,7 +96,8 @@ impl House {
             });
             let near = ball.is_some_and(|at| at.distance(guest.head()) < 1.7);
             let greets = near && facts.coloured(BALL);
-            let reaches = (self.feed.handed()).and_then(|relay| relay.reaches(index, guest));
+            let reaches =
+                (self.feed.handed().or(handed)).and_then(|relay| relay.reaches(index, guest));
             let asked = premiere::asks(guest, brings, reaches);
             // Whoever has just come has empty hands, and nobody here can say it.
             let teaches = index == TEACHER && teaching;
@@ -110,14 +120,25 @@ impl House {
             } else if self.feed == Feed::Kept(index) {
                 guest.watch(Some(facts.eye));
                 guest.act(Act::Offer(facts.eye - Vec3::Y * 0.4));
+            } else if holder == Some(index) {
+                // This is not theirs, and they look up to see whose it is.
+                guest.watch(Some(facts.eye));
+                guest.act(Act::Raise(guest.head() + Vec3::Y * 0.27));
+            } else if let Some(at) = lies.filter(|_| SHOWS.contains(&index)) {
+                guest.act(Act::Point(at));
             } else if self.manners <= 0.0 && greets {
                 guest.tip();
                 self.manners = POLITE;
-            } else if index == READER && shown == Leaflet::Shown {
+            } else if index == READER && matches!(shown, Leaflet::Shown(_)) {
                 guest.act(Act::Point(SCREEN));
+            } else if paper && !swapped && (index == READER || index == 0) {
+                // From the paper to the picture: it is the same door.
+                guest.act(Act::Point(SCREEN));
+            } else if swapped && bare && index == 0 {
+                guest.act(Act::Point(HOOK));
             } else if asked != Act::Rest {
                 guest.act(asked);
-            } else if index == NEAREST && pass == Pass::Waiting && !facts.holds(REEL) {
+            } else if index == NEAREST && pass == Pass::Waiting && facts.holds(BALL) {
                 // Empty gloves, held out to whoever has something to throw.
                 guest.act(Act::Offer(facts.feet.unwrap_or(BAGS)));
             } else if let Some(over) = reached {

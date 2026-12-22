@@ -50,6 +50,26 @@ pub const VOICES: &[Voice] = &[
         ],
     ),
     // The picture house. The fire shutter, on its rope of sandbags.
+    // They get heavy all at once, and the rope takes it with a groan.
+    voice(
+        "bags-sink",
+        2.5,
+        &[
+            t(0.0, BarrierCreak, Used, 0.8).at_rate(0.7),
+            t(0.35, ImpactSoft, Used, 0.6).at_rate(0.7),
+            t(0.5, ChainSwing, Used, 0.35).at_rate(0.8),
+        ],
+    ),
+    // Up in three seconds (`CREEPS`), as loud as such a thing is.
+    voice(
+        "shutter-rises",
+        4.0,
+        &[
+            t(0.0, LeverClank, Used, 0.6).at_rate(0.8),
+            t(0.1, ShutterUp, Used, 1.0).at_rate(0.85),
+        ],
+    )
+    .spaced(1.5),
     voice(
         "shutter-top",
         3.0,

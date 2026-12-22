@@ -271,7 +271,7 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
             el().key("card-anchor")
                 .pin(Some(0.0), Some(height * from_top), Some(0.0), None)
                 .center()
-                .child(field::title_card(card)),
+                .child(field::title_card(card, model.story.1)),
         );
     }
 

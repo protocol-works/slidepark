@@ -52,11 +52,7 @@ const CARDS: [(&str, &str, &str); ZONES.len()] = [
     ),
     ("STOP TWO", "THE GREENHOUSE", "Mind your head"),
     ("STOP TWO", "THE GREENHOUSE", "No diving"),
-    (
-        "SEASON 1936",
-        "THE PICTURE HOUSE",
-        "The Last Summer, in ten reels. Three are missing.",
-    ),
+    ("SEASON 1936", "THE PICTURE HOUSE", MISSING[0]),
     ("REEL EIGHT", "THE PIER", "The sea was painted on a Tuesday"),
     (
         "REEL NINE",
@@ -279,6 +275,14 @@ const FAREWELL: (&str, &str, &str) = (
     "The park opens again tomorrow at ten",
 );
 
+/// The same at the picture house, by the reels that are back: the last of them has yet to be shown.
+const MISSING: [&str; 4] = [
+    "The Last Summer, in ten reels. Three are missing.",
+    "The Last Summer, in ten reels. Two are missing.",
+    "The Last Summer, in ten reels. One is missing.",
+    "The Last Summer, in ten reels. Tonight they are all here.",
+];
+
 /// The last card: a few lines in the corner of the picture, as at the end of a film.
 pub fn end_card() -> El {
     let (season, thanks, tomorrow) = FAREWELL;
@@ -318,12 +322,17 @@ pub fn end_card() -> El {
         ))
 }
 
-/// The title card shown on arrival in `zone`.
-pub fn title_card((zone, chapter): (usize, Chapter)) -> El {
+/// The title card shown on arrival in `zone`, with so many `reels` of the film back.
+pub fn title_card((zone, chapter): (usize, Chapter), reels: u8) -> El {
     let (number, name, line) = match (zone, chapter) {
         (OBSERVATORY, Chapter::Astray) => WELCOME_BACK,
         (GREENHOUSE, Chapter::Home) => HOME,
         _ => CARDS[zone.min(CARDS.len() - 1)],
+    };
+    let line = if zone == HOUSE {
+        MISSING[usize::from(reels).min(MISSING.len() - 1)]
+    } else {
+        line
     };
     // The rooms under the hill have the stop's name pasted over their own.
     let name = text(name).font(sign(40.0, 560.0));

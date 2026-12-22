@@ -135,21 +135,30 @@ fn has_reel(n: u8, back: u8) -> bool {
     n <= KEPT + back
 }
 
-/// In the summer of 1936 there is no line yet: the strip counts the reels of the film.
+/// In the summer of 1936 there is no line yet: the strip counts the reels of the film. The one that
+/// was brought back last stands out, and so do the gaps.
 fn reels(back: u8) -> El {
     let reel = |n: u8| {
         let has = has_reel(n, back);
+        let latest = back > 0 && n == KEPT + back;
         let disc = el()
             .size(ROUNDEL, ROUNDEL)
             .radius(ROUNDEL / 2.0)
             .center()
             .shadow(2.0, 8.0, ink(0.65));
-        let disc = if has {
+        let disc = if latest {
+            disc.fill(brass(1.0))
+                .border(2.0, cream(1.0))
+                .shadow(0.0, 14.0, brass(0.9))
+                .child(el().size(7.0, 7.0).radius(3.5).fill(ink(0.85)))
+        } else if has {
             disc.fill(cream(0.92))
                 .border(2.0, ink(0.85))
                 .child(el().size(7.0, 7.0).radius(3.5).fill(ink(0.85)))
         } else {
-            disc.fill(ink(0.35)).border(1.5, cream(0.6))
+            disc.fill(ink(0.55))
+                .border(1.5, cream(0.45))
+                .child(text("?").font(label(10.0)).color(cream(0.8)))
         };
         col()
             .key(REEL_KEYS[usize::from(n - 1)])
@@ -159,7 +168,11 @@ fn reels(back: u8) -> El {
             .child(
                 text(n.to_string())
                     .font(label(9.0))
-                    .color(cream(if has { 0.95 } else { 0.6 }))
+                    .color(if latest {
+                        brass(1.0)
+                    } else {
+                        cream(if has { 0.95 } else { 0.6 })
+                    })
                     .halo(),
             )
     };

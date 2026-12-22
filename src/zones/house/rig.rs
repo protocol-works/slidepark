@@ -17,6 +17,16 @@ use crate::zones::cinema::sheet;
 pub const DOOR: Vec3 = Vec3::new(-7.0, 1.1, -5.3);
 /// Half its width, and its height.
 pub const OPENING: (f32, f32) = (0.95, 2.15);
+/// How the leaf on `side` of the way out stands, and how far its hinge has come along: they open
+/// towards the room, since the end of the slide is right behind them, and the one next to the stage
+/// keeps clear of the foot of the pilaster, which reaches into the opening.
+pub fn swing(house: &House, side: f32) -> (Quat, Vec3) {
+    let k = house.door * house.door * (3.0 - 2.0 * house.door);
+    let (wide, along) = if side > 0.0 { (1.62, 0.0) } else { (1.12, 0.1) };
+    let turn = Quat::from_rotation_y(-side * (wide * k + 0.012 * house.shake().abs()));
+    (turn, Vec3::Z * (along * k))
+}
+
 /// The top of the light over the two leaves: with it a door has the proportions of one.
 pub const TOP: f32 = 2.55;
 /// Where the bags are, more or less.
@@ -353,7 +363,6 @@ impl Rig {
             put(*pulley.0, pulley.1, turn, Vec3::ONE);
         }
         let (half, _) = OPENING;
-        let k = house.door * house.door * (3.0 - 2.0 * house.door);
         let shake = house.shake();
         // Somebody has papered over it since.
         let there = if house.reels == 0 {
@@ -363,8 +372,8 @@ impl Rig {
         };
         put(self.light, Vec3::ZERO, Quat::IDENTITY, there);
         for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
-            let hinge = DOOR + Vec3::new(-0.06, -DOOR.y, side * half);
-            let swing = Quat::from_rotation_y(side * (1.72 * k + 0.012 * shake.abs()));
+            let (swing, along) = swing(house, side);
+            let hinge = DOOR + Vec3::new(-0.06, -DOOR.y, side * half) + along;
             put(self.leaves[index], hinge, swing, there);
             let knob = Vec3::new(0.014, 0.91, -side * (half - 0.066));
             let turn = swing * Quat::from_rotation_x(side * 0.42 * shake.max(0.0));

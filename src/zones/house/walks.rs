@@ -150,9 +150,11 @@ pub(super) fn revisit(visit: &Visit) -> Vec<Step> {
 /// From the arrival to a reel in the hand, in 1936.
 fn take_the_reel() -> Vec<Step> {
     vec![
-        Step::Wait(2.6),
-        Step::LookAtItem(state::REEL),
+        // It rolls across the picture and lies down.
+        Step::Wait(1.7),
         Step::Shot("reel-out"),
+        Step::Wait(5.0),
+        Step::Shot("reel-lies"),
         Step::WalkToItem(state::REEL),
         Step::LookAtItem(state::REEL),
         Step::Interact,
@@ -370,9 +372,9 @@ fn throw_to_them() -> Vec<Step> {
 
 /// The last visit: a full house.
 fn opening_night() -> Vec<Step> {
-    // The reel falls out into the year that is on show: today, where it is looked for.
+    // The reel comes into the year that is on show: today, where it is looked for.
     let mut steps = vec![
-        Step::Wait(3.4),
+        Step::Wait(6.8),
         Step::Goggles,
         Step::Wait(1.0),
         Step::WalkTo(Vec3::new(-0.6, 1.1, -7.0)),

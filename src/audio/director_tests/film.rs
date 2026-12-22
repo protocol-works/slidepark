@@ -37,7 +37,9 @@ fn loudness(director: &mut Director, sound: Sound) -> f32 {
 }
 
 /// What the picture house calls out.
-const HOUSE: [&str; 25] = [
+const HOUSE: [&str; 27] = [
+    "bags-sink",
+    "shutter-rises",
     "lamps-down",
     "new-scenes",
     "shutter-top",

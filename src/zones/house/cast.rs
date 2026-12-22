@@ -53,6 +53,9 @@ const STANDS: [([(f32, f32); 2], f32); 8] = [
 /// And where they stand on opening night: along the back wall, on either side of the hoist.
 const USHERS: [f32; 8] = [0.0, 2.4, -0.9, 3.3, -1.8, 4.2, -2.7, -3.6];
 
+/// From where to where they stand in a line.
+pub const LINES: [(f32, f32); 2] = [(-3.85, 0.25), (2.15, 4.45)];
+
 /// The reels that have to be back before guest `index` comes.
 pub fn since(index: usize) -> u8 {
     match index {

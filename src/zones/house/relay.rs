@@ -1,20 +1,21 @@
-//! What is thrown among the audience in 1936 goes from glove to glove over the hats, towards the
-//! back of the house, where the hoist is: people who pass their coats along like that know where a
-//! reel belongs.
+//! What is thrown among the audience in 1936 goes from glove to glove over the hats: a reel towards
+//! the back of the house, where the hoist is, and a ball to those who stand in front of the door.
+//! People who pass their coats along like that know where things belong.
 
 use relic::prelude::*;
 
 use super::cast::{self, GUESTS};
-use super::visits::TRAY;
+use super::visits::{OVER as CROWD_OVER, TRAY};
 use crate::zones::guests::Manner;
 
 /// How far over the place of a head something is passed: as high as two gloves get, and just over the
 /// hat.
 const OVER: f32 = 0.27;
-/// How far from their middle they still catch it, and how much higher and lower than they pass it.
-const CATCH: f32 = 0.62;
+/// How far from their middle they still catch it, and how much higher and lower than they pass it: down
+/// to their knees, since whoever throws from the stage throws low.
+const CATCH: f32 = 0.85;
 const HIGH: f32 = 0.58;
-const LOW: f32 = 0.55;
+const LOW: f32 = 1.0;
 /// How far back the next pair of gloves has to be at least.
 const BACK: f32 = 0.55;
 /// Seconds the first pair has it, how much less each one after that needs, and the least.
@@ -23,8 +24,31 @@ const TAKES: (f32, f32, f32) = (1.1, 0.9, 0.62);
 /// that it flies.
 const HOLDS: f32 = 0.34;
 const FAR: f32 = 0.13;
+/// How near a guest has to be to something on the floor to pick it up: where nobody else gets to it,
+/// and where it has landed at their feet.
+const STOOPS: f32 = 2.4;
+const AT_FEET: f32 = 1.35;
 /// Seconds arms stay up after it has left.
 const AFTER: f32 = 0.4;
+
+/// Where something goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goal {
+    /// To the hoist at the back.
+    Hoist,
+    /// To those who stand in front of the door.
+    Door,
+}
+
+impl Goal {
+    /// Where that is.
+    fn at(self) -> Vec3 {
+        match self {
+            Self::Hoist => TRAY,
+            Self::Door => CROWD_OVER[0],
+        }
+    }
+}
 
 /// Everybody who could lend a hand.
 #[derive(Clone, Copy, Debug)]
@@ -79,9 +103,44 @@ impl Hands<'_> {
             .map(|(who, _)| who)
     }
 
-    /// Who gets it next from somebody at `from`: a row further back, and a little nearer to the
-    /// hoist.
-    fn next(&self, from: Vec3) -> Option<usize> {
+    /// Whoever picks up what lies on the floor at `at`: with `lost`, where nobody else gets to it.
+    pub fn beside(&self, at: Vec3, lost: bool) -> Option<usize> {
+        let near = if lost { STOOPS } else { AT_FEET };
+        let far = |guest: &Manner| (passes(guest) - at).with_y(0.0).length();
+        (self.all())
+            .map(|(who, guest)| (who, far(guest)))
+            .filter(|(_, far)| *far < near)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(who, _)| who)
+    }
+
+    /// Who gets it next from somebody at `from`.
+    fn next(&self, from: Vec3, goal: Goal) -> Option<usize> {
+        match goal {
+            Goal::Hoist => self.further_back(from),
+            Goal::Door => self.nearer_to(from, goal.at()),
+        }
+    }
+
+    /// Somebody in a seat who is nearer to `to` than `from` is, and not far from the straight way.
+    fn nearer_to(&self, from: Vec3, to: Vec3) -> Option<usize> {
+        let left = (to - from).with_y(0.0);
+        let score = |guest: &Manner| {
+            let there = passes(guest);
+            let step = (there - from).with_y(0.0);
+            let on = step.dot(left.normalize_or_zero());
+            let off = (step.length_squared() - on * on).max(0.0).sqrt();
+            (on > BACK && on < left.length() - BACK).then_some(on + 1.5 * off)
+        };
+        (self.all())
+            .filter(|(who, _)| !cast::on_their_feet(*who))
+            .filter_map(|(who, guest)| Some((who, score(guest)?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(who, _)| who)
+    }
+
+    /// Somebody a row further back, and a little nearer to the hoist.
+    fn further_back(&self, from: Vec3) -> Option<usize> {
         let score = |guest: &Manner| {
             let there = passes(guest);
             let back = there.z - from.z;
@@ -107,9 +166,10 @@ fn passes(guest: &Manner) -> Vec3 {
 /// Something on its way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Relay {
+    goal: Goal,
     from: Vec3,
     to: Vec3,
-    /// Who has it at the end of this toss; nobody if that is the hoist.
+    /// Who has it at the end of this toss; nobody if that is where it goes.
     pub who: Option<usize>,
     /// Who has just had it, and how many had it before.
     last: Option<usize>,
@@ -125,16 +185,17 @@ pub enum Got {
     Along(Relay),
     /// Somebody else has it now.
     Caught(Relay),
-    /// It lies on the hoist.
+    /// It is where it goes: on the hoist, or over those by the door.
     Up,
     /// The last one keeps it for the player.
     Kept(usize),
 }
 
 impl Relay {
-    /// It is caught at `at` by `who`.
-    pub fn caught(at: Vec3, who: usize, hands: &Hands<'_>) -> Self {
+    /// It is caught at `at` by `who`, who knows its `goal`.
+    pub fn caught(at: Vec3, who: usize, hands: &Hands<'_>, goal: Goal) -> Self {
         Self {
+            goal,
             from: at,
             to: hands.over(who).unwrap_or(at),
             who: Some(who),
@@ -224,6 +285,7 @@ impl Relay {
         };
         let on = |to: Vec3, next: Option<usize>| {
             Got::Caught(Self {
+                goal: self.goal,
                 from: self.to,
                 to,
                 who: next,
@@ -232,10 +294,11 @@ impl Relay {
                 t: 0.0,
             })
         };
-        match hands.next(self.to) {
-            Some(next) => on(hands.over(next).unwrap_or(TRAY), Some(next)),
+        let there = self.goal.at();
+        match hands.next(self.to, self.goal) {
+            Some(next) => on(hands.over(next).unwrap_or(there), Some(next)),
             None if kept => Got::Kept(who),
-            None => on(TRAY, None),
+            None => on(there, None),
         }
     }
 }
@@ -249,7 +312,7 @@ mod tests {
     /// How it goes from `at`: how many have it, how long it takes, and who keeps it.
     fn pass(at: Vec3, hands: &Hands<'_>, kept: bool) -> (usize, f32, Option<usize>) {
         let who = hands.under(at).expect("somebody catches it");
-        let mut relay = Relay::caught(at, who, hands);
+        let mut relay = Relay::caught(at, who, hands, Goal::Hoist);
         let (mut count, mut last) = (1, at);
         for tick in 1..3000 {
             match relay.step(1.0 / 60.0, hands, kept) {
@@ -288,6 +351,33 @@ mod tests {
     }
 
     #[test]
+    fn a_ball_thrown_at_anybody_gets_to_those_by_the_door() {
+        let guests = cast::everybody();
+        let hands = Hands {
+            guests: &guests,
+            reels: 2,
+            house: &[],
+        };
+        for who in (0..GUESTS).filter(|who| guests[*who].size() > 0.9) {
+            let at = hands.over(who).unwrap_or_default();
+            let mut relay = Relay::caught(at, who, &hands, Goal::Door);
+            let mut last = at;
+            let there = (1..1500).find_map(|tick| {
+                match relay.step(1.0 / 60.0, &hands, false) {
+                    Got::Along(on) | Got::Caught(on) => relay = on,
+                    Got::Up => return Some(tick as f32 / 60.0),
+                    Got::Kept(who) => panic!("{who} keeps it"),
+                }
+                assert!(relay.at().distance(last) < 0.45, "{last} to {}", relay.at());
+                last = relay.at();
+                None
+            });
+            assert!(there.is_some_and(|t| t < 13.0), "{there:?} s from {who}");
+            assert!(last.distance(CROWD_OVER[0]) < 0.4, "{last}");
+        }
+    }
+
+    #[test]
     fn a_full_house_hands_it_back_row_by_row_to_somebody_by_the_hoist() {
         let mut guests = cast::everybody();
         for (index, guest) in guests.iter_mut().enumerate() {
@@ -321,7 +411,7 @@ mod tests {
                 reels: 2,
                 house: &[],
             };
-            Relay::caught(at, 1, &hands)
+            Relay::caught(at, 1, &hands, Goal::Hoist)
         };
         let (mut held, mut apart) = (0, Vec::new());
         for _ in 0..2000 {

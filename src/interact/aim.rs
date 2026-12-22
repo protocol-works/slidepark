@@ -43,6 +43,8 @@ pub enum Target {
     Swap(usize),
     /// The place in 1936 where an item lies today.
     Trace(usize),
+    /// Something that plays no part now, and says so.
+    Remark(usize),
 }
 
 impl From<Handle> for Target {
@@ -157,6 +159,9 @@ pub fn aim(
             for (index, spot) in set.spots.iter().enumerate() {
                 // What it did stays done, but it takes another colour from whoever has one too many.
                 let spare = carried.is_some_and(|held| film.has_colour(held));
+                if film.acts.absent & 1_u32.checked_shl(index as u32).unwrap_or(0) != 0 {
+                    continue;
+                }
                 // Empty hands have nothing to hear from what is no longer grey.
                 let plain = carried.is_some() || !film.given(index);
                 if spare || (plain && !spot.step.is_some_and(&done)) {
@@ -192,6 +197,18 @@ pub fn aim(
             let off = (to - view.dir * along).length();
             if along > 0.0 && along < TRACE.1 && off < TRACE.0.min(best.0) {
                 best = (off, Target::Trace(index));
+            }
+        }
+    }
+    if let Some(film) = runtime.film.as_ref()
+        && best.1 == Target::None
+    {
+        for (index, remark) in film.acts.remarks.iter().enumerate() {
+            let to = remark.at - view.eye;
+            let along = to.dot(view.dir);
+            let off = (to - view.dir * along).length() / remark.radius.max(1e-3);
+            if along > 0.0 && along < remark.reach + remark.radius && off < best.0.min(1.0) {
+                best = (off, Target::Remark(index));
             }
         }
     }
@@ -260,7 +277,8 @@ pub fn prompt(
         })
     };
     match target {
-        Target::None => None,
+        // What is said there is up to the room's machine.
+        Target::None | Target::Remark(_) => None,
         Target::Item(index) => {
             let item = gameplay.items.get(index)?;
             if hands.item().is_some() {
