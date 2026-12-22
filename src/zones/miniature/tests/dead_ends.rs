@@ -392,3 +392,18 @@ fn a_can_hung_up_today_runs_in_1936() {
     rig.run(16.0);
     assert!(rig.is(STEP_COLOUR));
 }
+
+/// The handwheel is what everybody tries first, and today it says where it does something.
+#[test]
+fn the_handwheel_of_today_says_where_it_does_something() {
+    let mut rig = Rig::new();
+    rig.run(0.5);
+    rig.turn(state::CYCLE * 0.25);
+    assert!(
+        rig.toasts
+            .iter()
+            .any(|said| said.contains("The table rocks")),
+        "{:?}",
+        rig.toasts
+    );
+}

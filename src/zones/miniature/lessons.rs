@@ -10,8 +10,7 @@ use super::loose::{BALL_R, BUCKET, CAN, COUNT, DUCK, REEL, WHEEL, homes};
 use super::reel::Reel;
 use super::scale::TABLE_TOP;
 use super::state::{
-    HOOK, RING, STEP_BALL, STEP_COLOUR, STEP_THREAD, STEP_TREE, Stage, TOY_WHEEL, Tram, Tree,
-    WHEEL_AT,
+    HOOK, RING, STEP_BALL, STEP_COLOUR, STEP_THREAD, STEP_TREE, Stage, Tram, Tree, WHEEL_AT,
 };
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::runtime::Place;
@@ -58,6 +57,8 @@ pub struct Lessons {
     /// The ball that is being thrown, for so many seconds, and how many there were.
     throw: Option<(usize, f32)>,
     throws: usize,
+    /// Where the handwheel stood when it last counted as turned.
+    wound: f32,
     /// Seconds the cartwheel has been lying about in the colour of today.
     bright: f32,
     /// Seconds something has been leaning on the little tree.
@@ -76,6 +77,7 @@ impl Default for Lessons {
             told: [false; COUNT],
             throw: None,
             throws: 0,
+            wound: 0.0,
             bright: 0.0,
             lean: 0.0,
             gaze: 0.0,
@@ -182,7 +184,14 @@ impl Stage {
         }
         let rolls =
             (self.bodies.iter().zip(&SIZES)).any(|(body, size)| body.is_some() && size.round);
-        if facts.used == Some(TOY_WHEEL) && self.lessons.quiet <= 0.0 {
+        // By where it stands: a wheel that is wound by hand is not used once, but all the time.
+        let turned = (self.wound - self.lessons.wound).abs() > 0.4;
+        self.lessons.wound = if turned {
+            self.wound
+        } else {
+            self.lessons.wound
+        };
+        if turned && self.lessons.quiet <= 0.0 {
             if !self.film && !facts.is_done(STEP_TREE) {
                 says = says.or(Some(EMPTY_TODAY));
             } else if self.film && !rolls && self.tram_waits() {
