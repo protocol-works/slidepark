@@ -128,9 +128,9 @@ impl ZoneRuntime {
     }
 
     /// Brings the film set to where a player who has done `done` would find it.
-    pub fn restore_film(&mut self, gameplay: &Gameplay, done: u8, reels: u8) {
+    pub fn restore_film(&mut self, gameplay: &Gameplay, done: u8, story: Story) {
         if let Some((set, film)) = self.set(gameplay) {
-            film.restore(set, done, reels);
+            film.restore(set, done, story);
         }
     }
 

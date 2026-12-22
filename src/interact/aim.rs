@@ -84,6 +84,7 @@ pub fn aim(
     hands: &Hands,
     walkers: &PhysicsWorld,
     exits: &[Exit],
+    leads: impl Fn(usize) -> bool,
     goggles: bool,
     open: bool,
     done: impl Fn(usize) -> bool,
@@ -229,7 +230,7 @@ pub fn aim(
         for (index, exit) in exits.iter().enumerate() {
             let to = exit.mouth - view.eye;
             let straight = to.normalize_or_zero().dot(view.dir);
-            if to.length() <= exit.interact_radius && straight > straightest {
+            if to.length() <= exit.interact_radius && straight > straightest && leads(index) {
                 (straightest, best.1) = (straight, Target::Exit(index));
             }
         }

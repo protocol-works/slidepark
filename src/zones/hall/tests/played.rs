@@ -25,6 +25,7 @@ fn play(pick: usize, right: usize, take: usize) -> (usize, bool) {
     .expect("the hall builds");
     let zone = &world.zone(HALL).expect("loaded").zone;
     let visit = Visit {
+        lit: None,
         reels: 0,
         clue: Some(clue(pick, right)),
         take,

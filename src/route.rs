@@ -8,8 +8,13 @@
 
 use crate::goggles::View;
 use crate::hud_state::{Chapter, STOP_COUNT};
-use crate::links::{AWAY, BACK, DOWN, LINKS, MATINEE, RIGHT, ROUND, TRAM};
-use crate::zones::{GREENHOUSE, HALL, HOUSE, OBSERVATORY};
+use crate::links::{
+    AWAY, BACK, DOWN, EVENING, LATE_TRAM, LINKS, MATINEE, ONWARD, RETURN, RIGHT, ROUND, TRAM,
+};
+use crate::zones::{
+    CUTTING, DEEP_SKY, DEPOT, GREENHOUSE, HALL, HOUSE, LAST_DOOR, MINIATURE, OBSERVATORY, TERMINUS,
+    YOUS,
+};
 
 /// Slide mouths in the Landing Hall.
 pub const MOUTHS: usize = 9;
@@ -37,7 +42,19 @@ pub enum Route {
         /// Reels brought back so far.
         reels: u8,
     },
+    /// The last lap: the film is over, and the picture house has let the player out to the depot, where
+    /// the late tram goes up to Terminus. Three rooms are reached from there, and then the last door.
+    Late {
+        /// Constellations lit so far, one in each of the three rooms.
+        lit: u8,
+        /// Whether the diamond is in the goggles, which is found on the first visit to Terminus.
+        diamond: bool,
+    },
 }
+
+/// The constellations, and so the rooms of the last lap between the first visit to Terminus and the last
+/// door.
+pub const CONSTELLATIONS: usize = RETURN.len();
 
 /// The film's lost reels, and so the rooms of the third lap besides the picture house.
 pub const REELS: usize = AWAY.len();
@@ -135,16 +152,20 @@ pub enum Later {
     LapTwo(u8),
     /// The third lap, with so many reels brought back.
     Summer(u8),
+    /// The last lap, with so many constellations lit.
+    Late(u8),
 }
 
 impl Later {
     /// The room it starts in: the last slide of the second lap ends in the greenhouse, and the reels
-    /// are brought to the picture house.
+    /// are brought to the picture house, where the last lap begins; whoever has lit something is back at
+    /// Terminus.
     pub fn starts_in(self) -> usize {
         match self {
             Self::LapTwo(found) if usize::from(found) >= RIGHT.len() => GREENHOUSE,
             Self::LapTwo(_) => OBSERVATORY,
-            Self::Summer(_) => HOUSE,
+            Self::Summer(_) | Self::Late(0) => HOUSE,
+            Self::Late(_) => TERMINUS,
         }
     }
 }
@@ -157,6 +178,15 @@ impl Route {
             Later::Summer(reels) => Self::Summer {
                 reels: reels.min(REELS as u8),
             },
+            Later::Late(lit) => Self::late(lit),
+        }
+    }
+
+    /// The last lap with `lit` constellations. The first of them is not lit without the diamond.
+    pub fn late(lit: u8) -> Self {
+        Self::Late {
+            lit: lit.min(CONSTELLATIONS as u8),
+            diamond: lit > 0,
         }
     }
 
@@ -166,9 +196,18 @@ impl Route {
             0..STOP_COUNT => Self::Park,
             STOP_COUNT..HOUSE => Self::lap_two(0),
             // The rooms of the film come in the order of their reels.
-            _ => Self::Summer {
+            HOUSE..=MINIATURE => Self::Summer {
                 reels: (zone.saturating_sub(HOUSE + 1) as u8).min(REELS as u8),
             },
+            // And the others in that of the sky.
+            DEEP_SKY => Self::Late {
+                lit: 0,
+                diamond: true,
+            },
+            CUTTING => Self::late(1),
+            YOUS => Self::late(2),
+            LAST_DOOR => Self::late(3),
+            _ => Self::late(0),
         }
     }
 
@@ -177,7 +216,9 @@ impl Route {
         let there = Self::starting(zone);
         match there {
             Self::Astray(_) if !matches!(self, Self::Astray(_)) => there,
-            Self::Summer { .. } => there,
+            // The last lap goes through three rooms at more than one point of the story.
+            _ if self.is_late() && [HOUSE, DEPOT, TERMINUS].contains(&zone) => self,
+            Self::Summer { .. } | Self::Late { .. } => there,
             _ => self,
         }
     }
@@ -195,8 +236,13 @@ impl Route {
         })
     }
 
+    /// Whether the way out `exit` of `zone` leads anywhere now.
+    pub fn opens(self, zone: usize, exit: usize) -> bool {
+        self.leads(zone, exit).is_some()
+    }
+
     /// The ride (an index into [`LINKS`]) that the way out `exit` of `zone` leads to, or `None`
-    /// when nothing leaves that zone.
+    /// when nothing leaves that zone there now.
     pub fn leads(self, zone: usize, exit: usize) -> Option<usize> {
         match self {
             Self::Astray(_) if zone == OBSERVATORY => Some(DOWN),
@@ -205,6 +251,13 @@ impl Route {
             Self::Summer { reels } if zone == HOUSE => {
                 AWAY.get(usize::from(reels).min(REELS - 1)).copied()
             }
+            Self::Late { .. } if zone == HOUSE => Some(EVENING),
+            Self::Late { .. } if zone == DEPOT => Some(LATE_TRAM),
+            // Of its ways out one is open at a time.
+            Self::Late { lit, .. } if zone == TERMINUS => ONWARD
+                .get(exit)
+                .copied()
+                .filter(|_| exit == usize::from(lit)),
             _ => on_the_map(zone),
         }
     }
@@ -234,6 +287,7 @@ impl Route {
             Self::Summer { reels } if BACK.contains(&link) => Self::Summer {
                 reels: (reels + 1).min(REELS as u8),
             },
+            Self::Late { lit, .. } if RETURN.contains(&link) => Self::late(lit + 1),
             same => same,
         };
     }
@@ -245,18 +299,52 @@ impl Route {
         }
     }
 
+    /// The film is over and the lights are up again: the last lap begins.
+    pub fn film_over(&mut self) {
+        *self = Self::late(0);
+    }
+
+    /// The diamond is in the goggles. Returns whether it was not before.
+    pub fn fit_diamond(&mut self) -> bool {
+        match self {
+            Self::Late { diamond, .. } if !*diamond => {
+                *diamond = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// What the goggles have to show in `zone` besides the park as it is, in the order a switch goes
     /// through it.
-    pub fn views(self, _zone: usize) -> &'static [View] {
+    pub fn views(self, zone: usize) -> &'static [View] {
         match self {
             Self::Summer { .. } => &[View::Film],
+            Self::Late { .. } if zone == DEPOT => &[View::Film, View::Then],
+            Self::Late { diamond: true, .. } if zone >= TERMINUS => &[View::Beside],
+            // The show is over, and what the goggles are to show next has yet to be found.
+            Self::Late { .. } => &[],
             _ => &[View::Then],
         }
     }
 
-    /// Whether the picture stays on for a ride on `link`: the film of the third lap runs on by itself.
-    pub fn runs_on(self, _link: usize) -> bool {
-        self.summer()
+    /// Whether the picture stays on for a ride on `link`: the film of the third lap runs on by itself, and
+    /// the last ride of all is one through the diamond.
+    pub fn runs_on(self, link: usize) -> bool {
+        self.summer() || self.is_late() && ONWARD.last() == Some(&link)
+    }
+
+    /// Whether this is the last lap.
+    pub fn is_late(self) -> bool {
+        matches!(self, Self::Late { .. })
+    }
+
+    /// Constellations lit so far.
+    pub fn lit(self) -> u8 {
+        match self {
+            Self::Late { lit, .. } => lit,
+            _ => 0,
+        }
     }
 
     /// Whether this is the third lap, when the goggles show the summer of 1936.
@@ -268,6 +356,7 @@ impl Route {
     pub fn reels(self) -> u8 {
         match self {
             Self::Summer { reels } => reels,
+            Self::Late { .. } => REELS as u8,
             _ => 0,
         }
     }
@@ -308,7 +397,8 @@ impl Route {
         self.home()
     }
 
-    /// How far the story has come, and how many of the hall's right mouths are found.
+    /// How far the story has come, and how many of the hall's right mouths are found, or constellations
+    /// lit.
     pub fn chapter(self) -> (Chapter, u8) {
         match self {
             Self::Park => (Chapter::Park, 0),
@@ -316,6 +406,7 @@ impl Route {
             Self::Home { looked } if looked < LAST_LOOK => (Chapter::Home, 0),
             Self::Home { .. } => (Chapter::Farewell, 0),
             Self::Summer { reels } => (Chapter::Summer, reels),
+            Self::Late { lit, .. } => (Chapter::Late, lit),
         }
     }
 
@@ -343,7 +434,7 @@ pub fn on_the_map(zone: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::zones::{GREENHOUSE, ZONES};
+    use crate::zones::ZONES;
 
     /// Takes `exit` of `zone` and returns the zone it leads to.
     fn take(route: &mut Route, zone: usize, exit: usize) -> usize {
@@ -479,8 +570,51 @@ mod tests {
     }
 
     #[test]
+    fn the_last_lap_goes_up_by_tram_and_out_and_back_three_times() {
+        let mut route = Route::Summer { reels: 3 };
+        route.film_over();
+        assert_eq!(route, Route::later(Later::Late(0)));
+        assert_eq!((route.reels(), route.lit()), (3, 0));
+        assert!(route.views(HOUSE).is_empty());
+        assert_eq!(take(&mut route, HOUSE, 0), DEPOT);
+        assert_eq!(route.views(DEPOT), [View::Film, View::Then]);
+        assert_eq!(take(&mut route, DEPOT, 0), TERMINUS);
+        // There is nothing to be seen of the world next door before the diamond is found, once.
+        assert!(route.views(TERMINUS).is_empty());
+        assert!(route.fit_diamond() && !route.fit_diamond());
+        for (lit, room) in [DEEP_SKY, CUTTING, YOUS].into_iter().enumerate() {
+            assert_eq!(route.chapter(), (Chapter::Late, lit as u8));
+            for exit in 0..ONWARD.len() {
+                assert_eq!(route.opens(TERMINUS, exit), exit == lit);
+            }
+            assert_eq!(route, Route::starting(room), "as if one started there");
+            assert_eq!(take(&mut route, TERMINUS, lit), room);
+            assert_eq!(route.views(room), [View::Beside]);
+            assert!(!route.runs_on(ONWARD[lit]));
+            assert_eq!(take(&mut route, room, 0), TERMINUS);
+        }
+        assert!(route.runs_on(ONWARD[3]));
+        assert_eq!(take(&mut route, TERMINUS, 3), LAST_DOOR);
+        assert_eq!(route, Route::starting(LAST_DOOR));
+        assert_eq!(route.leads(LAST_DOOR, 0), None);
+    }
+
+    #[test]
+    fn who_is_moved_about_on_the_last_lap_stays_on_it() {
+        let route = Route::late(2);
+        for zone in [HOUSE, DEPOT, TERMINUS] {
+            assert_eq!(route.moved_to(zone), route);
+        }
+        assert_eq!(route.moved_to(LAST_DOOR), Route::late(3));
+        assert_eq!(Route::Park.moved_to(TERMINUS), Route::late(0));
+        assert_eq!(Route::Park.moved_to(HOUSE), Route::Summer { reels: 0 });
+    }
+
+    #[test]
     fn every_zone_has_a_way_on_that_leaves_it() {
-        for zone in 0..ZONES.len() {
+        // The last door is the end.
+        assert_eq!(LAST_DOOR + 1, ZONES.len());
+        for zone in 0..LAST_DOOR {
             for route in [
                 Route::Park,
                 Route::Astray(Hunt::new(3)),

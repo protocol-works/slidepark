@@ -58,7 +58,7 @@ impl Game {
     /// Moves the end of the second lap on. `stage` is where the player is.
     fn end(&mut self, dt: f32, stage: Stage) {
         let at = match (self.route.home(), stage) {
-            (false, _) if self.route.summer() => return,
+            (false, _) if self.route.summer() || self.route.is_late() => return,
             (false, _) => Whereabouts::Elsewhere,
             (true, Stage::Zone(GREENHOUSE)) if matches!(self.mode, Mode::Walk { .. }) => {
                 Whereabouts::Inside
@@ -123,7 +123,9 @@ impl Game {
             story: Story {
                 chapter: self.route.chapter().0,
                 reels: self.route.reels(),
+                lit: self.route.lit(),
             },
+            route: self.route,
             goggles: self.goggles.found(),
             astray: self.route.astray(),
             home: self.route.home(),
@@ -163,7 +165,10 @@ impl Game {
             }
             return None;
         }
-        self.fade = (self.fade + dt / FADE_IN_SECONDS).min(1.0);
+        self.fade = (self.fade + dt / self.fade_in).min(1.0);
+        if self.fade >= 1.0 {
+            self.fade_in = FADE_IN_SECONDS;
+        }
         if input.flashlight {
             self.flashlight_on = !self.flashlight_on;
         }
@@ -220,12 +225,22 @@ impl Game {
                     }
                     None => self.player.stand(Footing::default()),
                 }
+                if curtain >= 1.0 && self.route.summer() {
+                    self.lights_up(zone);
+                    return None;
+                }
                 if curtain >= 1.0 {
                     self.encore();
                     return Some(Event::Ended);
                 }
                 if curtain > 0.0 {
                     self.fade = 1.0 - curtain;
+                }
+                let found = self.play.film(zone).is_some_and(|film| film.acts.diamond);
+                if found && self.route.fit_diamond() {
+                    // It comes on by itself the first time, like the goggles and the lens.
+                    self.goggles = Goggles::put_on(View::Beside);
+                    self.play.hud_mut().push_toast("It fits the goggles");
                 }
                 match deed? {
                     Deed::Ride(exit) => {

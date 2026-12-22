@@ -7,7 +7,7 @@ use crate::game::{EBB, Ending, Game, Mode};
 use crate::goggles::Viewer;
 use crate::hud_state::{Chapter, Phase};
 use crate::interact::heard::Heard;
-use crate::links::{MATINEE, TRAM};
+use crate::links::{EVENING, LATE_TRAM, MATINEE, TRAM};
 
 use super::cue::Listener;
 
@@ -178,7 +178,7 @@ fn ride(game: &Game, link: usize, speed: f32, s: f32) -> Where {
         link,
         // The game names its rides the same way (`ride_name` in game.rs).
         tram: loaded.name.starts_with("tram"),
-        under: link > TRAM && link != MATINEE,
+        under: link > TRAM && ![MATINEE, EVENING, LATE_TRAM].contains(&link),
         speed,
         max_speed: spec.max_speed.max(0.1),
         s,

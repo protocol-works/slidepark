@@ -130,9 +130,10 @@ impl Playthrough {
     fn steps(&mut self, zone: usize) -> Option<Vec<Step>> {
         let route = self.game.route();
         let loaded = self.game.world.zone(zone)?;
-        let home = self.homecomings == 2 && !route.summer();
+        let home = self.homecomings == 2 && !route.summer() && !route.is_late();
         let reels = route.reels();
-        let again = route.astray() || home || (route.summer() && reels > 0);
+        let lit = route.is_late().then(|| route.lit());
+        let again = route.astray() || home || (route.summer() && reels > 0) || lit.is_some();
         if let (true, Some(revisit)) = (again, loaded.zone.revisit) {
             let clue = route.clue().filter(|_| zone == HALL);
             let mut take = clue.map_or(0, |clue| clue.mouth);
@@ -141,7 +142,12 @@ impl Playthrough {
                 self.missed = true;
                 take = (take + 4) % MOUTHS;
             }
-            let mut steps = revisit(&Visit { clue, reels, take });
+            let mut steps = revisit(&Visit {
+                clue,
+                reels,
+                lit,
+                take,
+            });
             if home && self.route == Route::Full {
                 // And on into the third lap, by the slide the lens has opened.
                 let exit = loaded.zone.exits.first().map(|exit| exit.trigger_center);
@@ -410,8 +416,9 @@ mod tests {
             }
         }
         // Four rides round the park, one down to the hall, one wrong, three rooms there and
-        // back, and the way out. Then one to the pictures and three there and back.
-        assert_eq!(rides, 4 + 1 + 1 + 6 + 1 + 1 + 6);
+        // back, and the way out. Then one to the pictures and three there and back, and at last one
+        // to the depot, the tram, three there and back and one to the last door.
+        assert_eq!(rides, 4 + 1 + 1 + 6 + 1 + 1 + 6 + 2 + 6 + 1);
         assert_eq!(
             changes,
             2 * rides + 1,
@@ -421,7 +428,7 @@ mod tests {
             !run.game.route().astray(),
             "and the park keeps to its map again"
         );
-        assert!(run.game.seen_it_all(), "the last reel has been shown");
+        assert!(run.game.seen_it_all(), "the last door has been reached");
         (path, shots, run.warnings().to_vec())
     }
 
@@ -489,7 +496,7 @@ mod tests {
     /// Each visit to the picture house can be played through, and its door stays shut until then.
     #[test]
     fn every_visit_to_the_picture_house_can_be_played() {
-        for reels in 0..3 {
+        for later in (0..4).map(Later::Summer).chain([Later::Late(0)]) {
             let world = World::load(&LoadOptions {
                 quality: BakeQuality::Off,
                 cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -500,15 +507,15 @@ mod tests {
             .expect("the zone builds");
             let mut run = Playthrough::new(world, Route::Zone(HOUSE))
                 .expect("starts")
-                .at_later(Some(Later::Summer(reels)));
+                .at_later(Some(later));
             let mut told = false;
             while !run.advance().expect("it does not get stuck").done {
                 told |= !run.game.hud().objective.is_empty();
             }
-            assert!(told, "nobody says what to do with {reels} reels");
+            assert!(told, "nobody says what to do on {later:?}");
             assert!(
                 run.warnings().is_empty(),
-                "with {reels} reels: {:?}",
+                "on {later:?}: {:?}",
                 run.warnings()
             );
         }

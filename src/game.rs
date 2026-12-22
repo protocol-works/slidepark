@@ -32,12 +32,13 @@ use relic::prelude::*;
 
 use crate::goggles::{self, Goggles};
 use crate::hud_state::{HudState, Phase, STOP_COUNT};
+use crate::interact::film::Story;
 use crate::interact::{Play, kit};
 use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, TubeEnd};
 use crate::links::{LINKS, Rider};
 use crate::player::{self, Player};
-use crate::route::{Later, Route};
+use crate::route::{Later, REELS, Route};
 use crate::title::{Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
@@ -88,6 +89,8 @@ pub struct Game {
     time: f32,
     /// Exposure multiplier for the fade from black when the game starts.
     fade: f32,
+    /// Seconds the fade from black takes that is under way.
+    fade_in: f32,
     flashlight_on: bool,
     flashlight_override: Option<FlashlightOverride>,
     frame: u32,
@@ -103,7 +106,7 @@ pub struct Game {
     hiding: Vec<(Stage, NodeId)>,
     /// Scratch for `dress`: the water in each zone's hidden bends, and whether to show it.
     pools: Vec<(usize, NodeId, bool)>,
-    /// Whether the last reel has been shown: the ball is in the sky from then on.
+    /// Whether the last door has been reached: the ball is in the sky from then on.
     encore: bool,
     /// By zone, the ride that last arrived there.
     came_by: Vec<Option<usize>>,
@@ -141,6 +144,7 @@ impl Game {
             player: Player::at(spawn),
             time: 0.0,
             fade: 0.0,
+            fade_in: FADE_IN_SECONDS,
             encore: false,
             flashlight_on: false,
             flashlight_override: None,
@@ -206,6 +210,7 @@ impl Game {
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
             fade: 0.0,
+            fade_in: FADE_IN_SECONDS,
             encore: false,
             flashlight_on: false,
             flashlight_override: None,
@@ -254,17 +259,30 @@ impl Game {
     /// Puts the game wherever in the story `later` is, and the player into the room it starts in if
     /// that is loaded.
     pub fn at_later(mut self, later: Later) -> Self {
-        let reels = match later {
+        let evenings = match later {
             Later::LapTwo(found) => return self.on_lap_two(found),
-            Later::Summer(reels) => reels,
+            Later::Summer(reels) => usize::from(reels),
+            Later::Late(_) => {
+                // The late tram runs because the line has been live since the first lap.
+                for stop in 0..STOP_COUNT {
+                    self.play.finish(stop, &mut self.world);
+                }
+                REELS + 1
+            }
         };
         self.route = Route::later(later);
         self.goggles = Goggles::worn();
         self.stand_in(later.starts_in());
-        // What was done on the visits before: two steps on each.
-        let done = (0..usize::from(reels) * 2).fold(0, |mask, step| mask | 1 << step);
+        // What was done on the visits before: two steps on each, and one on the last.
+        let steps = (evenings * 2).min(REELS * 2 + 1);
+        let done = (0..steps).fold(0, |mask, step| mask | 1 << step);
         self.settle();
-        self.play.finish_steps(HOUSE, done, reels, &mut self.world);
+        let story = Story {
+            chapter: self.route.chapter().0,
+            reels: self.route.reels(),
+            lit: self.route.lit(),
+        };
+        (self.play).finish_steps(HOUSE, done, story, &mut self.world);
         self.settle();
         self
     }
@@ -409,7 +427,23 @@ impl Game {
         self.settle();
     }
 
-    /// The film is over, and the game is back where it began, but for the ball in the sky.
+    /// The film is over, and the lights in `zone` go up again on today: the way on is open.
+    fn lights_up(&mut self, zone: usize) {
+        self.route.film_over();
+        let feet = self.player.feet;
+        if self.play.no_switching(zone, feet).is_some()
+            && let Some(loaded) = self.world.zone(zone)
+        {
+            // Today something lies where they stand. Nobody sees them take a step in the dark.
+            self.player = Player::at(loaded.zone.arrival);
+        }
+        self.goggles = Goggles::worn();
+        (self.fade, self.fade_in) = (0.0, ENCORE_SECONDS);
+        self.settle();
+        self.cut();
+    }
+
+    /// The last door is reached, and the game is back where it began, but for the ball in the sky.
     pub(super) fn encore(&mut self) {
         self.encore = true;
         self.restart();
@@ -429,7 +463,7 @@ impl Game {
         }
     }
 
-    /// Whether the last reel has been shown.
+    /// Whether the last door has been reached.
     pub fn seen_it_all(&self) -> bool {
         self.encore
     }

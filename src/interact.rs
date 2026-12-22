@@ -33,6 +33,7 @@ use relic::prelude::*;
 
 use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT};
 use crate::input::Input;
+use crate::interact::film::Story;
 use crate::puzzle::{Pondering, Session};
 use crate::world::World;
 use crate::zone::Zone;
@@ -222,13 +223,13 @@ impl Play {
         runtime.restore_film(
             gameplay,
             self.session.puzzle(zone).mask(),
-            self.signals.story.reels,
+            self.signals.story,
         );
     }
 
     /// Does the steps `done` of the puzzle of `zone`, a room of the film, as if the player had been
-    /// there before and is back with `reels` reels.
-    pub fn finish_steps(&mut self, zone: usize, done: u8, reels: u8, world: &mut World) {
+    /// there before and is back as far on as `story`.
+    pub fn finish_steps(&mut self, zone: usize, done: u8, story: Story, world: &mut World) {
         let (Some(loaded), Some(Some(runtime))) = (
             world.zones.get_mut(zone).and_then(Option::as_mut),
             self.zones.get_mut(zone),
@@ -240,7 +241,7 @@ impl Play {
             self.session.complete(zone, &gameplay.puzzle, step);
             runtime.fire(gameplay, Trigger::Step(step));
         }
-        runtime.restore_film(gameplay, self.session.puzzle(zone).mask(), reels);
+        runtime.restore_film(gameplay, self.session.puzzle(zone).mask(), story);
     }
 
     /// What the HUD shows.

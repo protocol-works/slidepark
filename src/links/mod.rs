@@ -18,12 +18,15 @@
 //! - `reels.rs`: the rides of the third lap, which are pieces of film.
 //! - `whale.rs`: the whale that keeps pace with one of them, and is met again.
 //! - `tram.rs`: the tram ride from the depot back to the observatory.
+//! - `late.rs`: the last tram, up into the sky; `lucid.rs`: the slides from its terminus and back.
 
 #[cfg(test)]
 mod clearance_tests;
 pub mod door;
 mod hill;
 pub mod join;
+mod late;
+mod lucid;
 mod meshkit;
 mod rail;
 mod reels;
@@ -43,8 +46,8 @@ pub use rail::{Rail, RideSpec, Rider};
 
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 use crate::zones::{
-    CINEMA, CISTERN, DEEP_END, DEPOT, GREENHOUSE, HALL, HOTEL, HOUSE, MINIATURE, OBSERVATORY, PIER,
-    WHALE,
+    CINEMA, CISTERN, CUTTING, DEEP_END, DEEP_SKY, DEPOT, GREENHOUSE, HALL, HOTEL, HOUSE, LAST_DOOR,
+    MINIATURE, OBSERVATORY, PIER, TERMINUS, WHALE, YOUS,
 };
 
 /// Drops temporary CPU caches retained across link builds once world loading finishes.
@@ -115,7 +118,7 @@ pub struct LinkDef {
 
 /// The rides. The first to leave each zone is the one on the park's own map, so the first four
 /// are the park's loop; [`crate::route`] decides when a way out leads anywhere else.
-pub const LINKS: [LinkDef; 20] = [
+pub const LINKS: [LinkDef; 29] = [
     LinkDef {
         name: "slide-observatory-greenhouse",
         from: OBSERVATORY,
@@ -236,6 +239,60 @@ pub const LINKS: [LinkDef; 20] = [
         to: HOUSE,
         build: reels::miniature_to_house,
     },
+    LinkDef {
+        name: "slide-house-depot",
+        from: HOUSE,
+        to: DEPOT,
+        build: slides::cinema_to_depot,
+    },
+    LinkDef {
+        name: "tram-depot-terminus",
+        from: DEPOT,
+        to: TERMINUS,
+        build: late::build,
+    },
+    LinkDef {
+        name: "slide-terminus-deep-sky",
+        from: TERMINUS,
+        to: DEEP_SKY,
+        build: lucid::terminus_to_deep_sky,
+    },
+    LinkDef {
+        name: "slide-deep-sky-terminus",
+        from: DEEP_SKY,
+        to: TERMINUS,
+        build: lucid::deep_sky_to_terminus,
+    },
+    LinkDef {
+        name: "slide-terminus-cutting",
+        from: TERMINUS,
+        to: CUTTING,
+        build: lucid::terminus_to_cutting,
+    },
+    LinkDef {
+        name: "slide-cutting-terminus",
+        from: CUTTING,
+        to: TERMINUS,
+        build: lucid::cutting_to_terminus,
+    },
+    LinkDef {
+        name: "slide-terminus-yous",
+        from: TERMINUS,
+        to: YOUS,
+        build: lucid::terminus_to_yous,
+    },
+    LinkDef {
+        name: "slide-yous-terminus",
+        from: YOUS,
+        to: TERMINUS,
+        build: lucid::yous_to_terminus,
+    },
+    LinkDef {
+        name: "slide-terminus-last-door",
+        from: TERMINUS,
+        to: LAST_DOOR,
+        build: lucid::terminus_to_last_door,
+    },
 ];
 
 /// Registry index of the slide out of the greenhouse on the third lap.
@@ -245,6 +302,16 @@ pub const MATINEE: usize = 13;
 pub const AWAY: [usize; 3] = [14, 16, 18];
 /// See [`AWAY`].
 pub const BACK: [usize; 3] = [15, 17, 19];
+
+/// Registry index of the slide out of the picture house once the film is over.
+pub const EVENING: usize = 20;
+/// Registry index of the last tram, which goes on up into the sky.
+pub const LATE_TRAM: usize = 21;
+/// Registry indices of the rides out of Terminus, by constellations lit, and of those that lead back
+/// there from a room whose own is lit.
+pub const ONWARD: [usize; 4] = [22, 24, 26, 28];
+/// See [`ONWARD`].
+pub const RETURN: [usize; 3] = [23, 25, 27];
 
 /// Registry index of the tram.
 pub const TRAM: usize = 3;

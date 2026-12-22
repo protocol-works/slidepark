@@ -140,7 +140,8 @@ with a picture in DIR.
 
 `--lap-two` starts on the second lap, `--pick 1` to `--pick 5` at one of its picks, the last of which
 is its end in the greenhouse. `--reels 0..3` starts on the third lap, in the picture house, with so
-many reels brought back. The whole park is loaded and goes on from there.
+many reels brought back. `--late 0..3` starts on the last lap, with so many constellations lit: in the
+picture house once the film is over, or at Terminus. The whole park is loaded and goes on from there.
 
 `--pace` plays the same route, drawing it as the window does, and prints how long the frames of each
 scene take.

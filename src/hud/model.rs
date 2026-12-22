@@ -345,8 +345,10 @@ impl ModelTracker {
                 && *last != Some(chapter)
             {
                 *last = Some(chapter);
-                // The first look at 1936 speaks for itself, and only its own rooms have a card.
-                let silent = chapter == Chapter::Summer && index < HOUSE;
+                // The first look at 1936 speaks for itself, and only its own rooms have a card. Nor
+                // does the picture house need another once the film is over.
+                let silent = chapter == Chapter::Summer && index < HOUSE
+                    || chapter == Chapter::Late && index == HOUSE;
                 self.card_window =
                     (!silent).then_some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
             }

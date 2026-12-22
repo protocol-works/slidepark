@@ -431,6 +431,8 @@ pub struct Visit {
     pub clue: Option<Clue>,
     /// Reels of the film brought back so far.
     pub reels: u8,
+    /// Constellations lit so far, on the last lap.
+    pub lit: Option<u8>,
     /// The way out to take.
     pub take: usize,
 }
@@ -462,6 +464,9 @@ pub struct Zone {
     /// How the ride that arrives joins the zone: the tube it comes down, or a door.
     /// `None` derives it from [`Self::arrival`]: a short tube that ends just behind it.
     pub way_in: Option<Gate>,
+    /// A second way in, for a zone that is reached by the slides of [`Self::way_in`] and by the tram as
+    /// well: its door.
+    pub door_in: Option<Door>,
     /// Named review cameras for `--shots`.
     pub shots: Vec<Shot>,
     /// Post-processing for this zone. Start from [`crate::look::base`].
@@ -500,6 +505,7 @@ impl Zone {
             exits: vec![exit],
             ways_out: Vec::new(),
             way_in: None,
+            door_in: None,
             shots: Vec::new(),
             post: crate::look::base(),
             then_gain: 1.0,

@@ -20,7 +20,7 @@ use super::{Bore, Link, LinkDef, tram};
 use crate::world::LoadedZone;
 use crate::zone::{BuildCtx, BuildResult, Door, Gate, Zone};
 
-use gates::{way_in, way_out};
+use gates::{door_in, way_in, way_out};
 use lining::same_path;
 pub use lining::{Lining, Opening, contested};
 use tubes::{Lined, line_link, line_zone, lined};
@@ -544,7 +544,7 @@ fn join_tram(
         });
     }
     if let Some(LoadedZone { name, zone, .. }) = zones.get_mut(def.to).and_then(Option::as_mut)
-        && let Gate::Door(door) = way_in(name, zone)
+        && let Some(door) = door_in(name, zone)
     {
         // Passengers leave the car against the way its door was hung, so the zone's leaf is
         // hung against the way they walk in: both are then seen from the same face.

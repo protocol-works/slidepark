@@ -335,7 +335,7 @@ impl Play {
             rt.fire(gameplay, Trigger::Solved);
             rt.open_gate(&mut loaded.physics);
         }
-        rt.restore_film(gameplay, puzzle_state.mask(), self.signals.story.reels);
+        rt.restore_film(gameplay, puzzle_state.mask(), self.signals.story);
         if let Some(slot) = self.hud.puzzles.get_mut(zone) {
             let total = gameplay.puzzle.len();
             slot.done = (0..total).filter(|&s| puzzle_state.is_done(s)).count() as u8;

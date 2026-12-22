@@ -141,6 +141,9 @@ pub(super) fn solve() -> Vec<Step> {
 
 /// The later visits.
 pub(super) fn revisit(visit: &Visit) -> Vec<Step> {
+    if visit.lit.is_some() {
+        return out_today();
+    }
     match visit.reels {
         1 => fetch_the_door(),
         2 => throw_to_them(),
@@ -506,8 +509,22 @@ fn opening_night() -> Vec<Step> {
             frames: 8,
             every: 0.55,
         },
-        Step::Wait(5.0),
+        // The picture closes, and the lights come up on today.
+        Step::Wait(12.0),
+        Step::LookAt(rig::DOOR),
+        Step::Shot("lights-up"),
+        Step::WalkTo(Vec3::new(-2.4, 0.0, -4.8)),
     ]);
+    steps.extend(leave());
+    steps
+}
+
+/// The film is over, and there is nothing left to do but go.
+fn out_today() -> Vec<Step> {
+    let mut steps = vec![Step::Wait(1.0), Step::Shot("today-again")];
+    steps.extend(DOWN.map(Step::WalkTo));
+    steps.extend([Step::LookAt(rig::DOOR), Step::Shot("way-to-the-depot")]);
+    steps.extend(leave());
     steps
 }
 

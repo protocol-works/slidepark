@@ -44,7 +44,7 @@ impl<'a> Visit<'a> {
         let gameplay = &zone.gameplay;
         let mut walkers = collision_world(&zone.colliders);
         let mut rt = ZoneRuntime::new(gameplay, &mut walkers);
-        rt.restore_film(gameplay, done, 0);
+        rt.restore_film(gameplay, done, Story::default());
         let mut visit = Self {
             rt,
             gameplay,

@@ -101,7 +101,8 @@ impl Rig {
         let loaded = self.world.zones[MINIATURE].as_mut().expect("loaded");
         self.rt = ZoneRuntime::new(&loaded.zone.gameplay, &mut loaded.physics);
         self.done = done;
-        self.rt.restore_film(&loaded.zone.gameplay, done, 0);
+        self.rt
+            .restore_film(&loaded.zone.gameplay, done, Story::default());
         self.cues.clear();
         self.toasts.clear();
         self.year(true);

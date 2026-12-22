@@ -5,7 +5,7 @@ use relic::prelude::*;
 use super::film::Year;
 use super::film::state::Story;
 use super::spec::{Effect, EffectKind, Trigger};
-use crate::route::Clue;
+use crate::route::{Clue, Route};
 
 /// What the game tells a zone about the story and the goggles, for the triggers that are states
 /// ([`Trigger::is_state`]).
@@ -29,6 +29,8 @@ pub struct Signals {
     pub beside: bool,
     /// How far the story has come, for the rooms of the third lap.
     pub story: Story,
+    /// Where the ways out lead, or whether they do.
+    pub route: Route,
 }
 
 impl Signals {

@@ -18,6 +18,7 @@ mod glazing;
 mod ground;
 mod kit;
 mod landing;
+mod late;
 mod nature;
 mod props;
 mod puzzle;
@@ -654,5 +655,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::Shot("boarding"),
         Step::WalkTo(exit.trigger_center),
     ];
+    zone.revisit = Some(late::revisit);
     Ok(zone)
 }

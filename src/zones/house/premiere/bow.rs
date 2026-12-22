@@ -144,6 +144,7 @@ mod tests {
             cradled: &[],
             toys: &[],
             done: 0,
+            lit: 0,
             chapter: Chapter::default(),
             reels: 3,
             struck: None,

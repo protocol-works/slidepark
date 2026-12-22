@@ -12,7 +12,7 @@ use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
 use crate::world::{LoadOptions, Part, World, build_link_alone, build_zone_single};
 use crate::zone::BuildResult;
-use crate::zones::{HALL, ZONES};
+use crate::zones::ZONES;
 
 use super::{WarmStatus, ZoneStreamer};
 
@@ -155,9 +155,8 @@ impl StreamingBoot {
 }
 
 pub(super) fn outgoing_links(zone: usize, route: Route) -> Vec<usize> {
-    let exits = if zone == HALL { MOUTHS } else { 1 };
     let mut links = Vec::new();
-    for exit in 0..exits {
+    for exit in 0..MOUTHS {
         if let Some(l) = route.leads(zone, exit)
             && !links.contains(&l)
         {

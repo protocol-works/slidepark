@@ -26,6 +26,7 @@ use super::spec::Pose3;
 use crate::hud_state::Chapter;
 use crate::shared::Shared;
 use crate::zone::Collider;
+pub use state::Story;
 
 pub mod state;
 pub mod trace;
@@ -356,6 +357,8 @@ pub struct Facts<'a> {
     pub chapter: Chapter,
     /// Reels brought back so far.
     pub reels: u8,
+    /// Constellations lit so far, on the last lap.
+    pub lit: u8,
     /// The mark that was hit since the last tick.
     pub struck: Option<usize>,
     /// The toy that was used since the last tick.
@@ -482,6 +485,9 @@ pub struct Acts {
     pub curtain: f32,
     /// Something to say.
     pub toast: Option<&'static str>,
+    /// Whether the player has the diamond of the last lap now. It counts once, where they do not have it
+    /// yet: the goggles come on with it.
+    pub diamond: bool,
     /// How the room holds the player: which wall is the floor, how much they weigh, whether they swim.
     /// Which way is up changes only in the tick the goggles are switched, while nothing is seen.
     pub footing: crate::player::Footing,
@@ -495,6 +501,7 @@ impl Acts {
     fn turn_over(&mut self) {
         self.steps = 0;
         self.toast = None;
+        self.diamond = false;
         self.put = None;
         self.shut = None;
         self.bright = None;
@@ -547,8 +554,9 @@ fn set_bit(mask: &mut u32, index: u32, on: bool) {
 pub trait Machine {
     /// Back to the start of a new game.
     fn reset(&mut self);
-    /// The room was unloaded and is back: to where a player who has done `done` would find it.
-    fn restore(&mut self, done: u8, reels: u8);
+    /// The room was unloaded and is back: to where a player who has done `done` would find it, and has
+    /// come as far as `story` says: its reels, and the constellations that are lit.
+    fn restore(&mut self, done: u8, story: Story);
     /// Moves on by `dt` seconds.
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts);
 }

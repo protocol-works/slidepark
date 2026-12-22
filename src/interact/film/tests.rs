@@ -27,8 +27,9 @@ impl Machine for Told {
         self.seen.clear();
     }
 
-    fn restore(&mut self, done: u8, reels: u8) {
-        self.seen.push((true, done | reels << 4));
+    fn restore(&mut self, done: u8, story: Story) {
+        self.seen
+            .push((true, done | story.reels << 4 | story.lit << 6));
     }
 
     fn step(&mut self, _dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
@@ -339,9 +340,14 @@ fn painted_water_is_wet_only_where_there_is_colour() {
 fn a_room_that_was_unloaded_is_as_it_was_left() {
     let (gameplay, mut walkers, told) = stage();
     let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-    rt.restore_film(&gameplay, 0b1, 2);
+    let story = Story {
+        reels: 2,
+        lit: 1,
+        ..Story::default()
+    };
+    rt.restore_film(&gameplay, 0b1, story);
     assert!(rt.film.as_ref().is_some_and(|film| film.given(0)));
-    assert_eq!(told.borrow().seen, [(true, 0b10_0001)]);
+    assert_eq!(told.borrow().seen, [(true, 0b110_0001)]);
 }
 
 #[test]

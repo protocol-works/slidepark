@@ -14,7 +14,9 @@ use relic::prelude::*;
 
 use super::WATER_Y;
 use crate::hud_state::Chapter;
-use crate::interact::film::{Acts, Drive, Facts, FilmSet, Leak, Machine, Thing, Year, run_by};
+use crate::interact::film::{
+    Acts, Drive, Facts, FilmSet, Leak, Machine, Story, Thing, Year, run_by,
+};
 use crate::interact::kit::{self, Parts};
 use crate::interact::runtime::ItemState;
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
@@ -184,7 +186,7 @@ impl Machine for Lens {
         *self = Self::new(self.index, self.mouth, std::mem::take(&mut self.afloat));
     }
 
-    fn restore(&mut self, _done: u8, _reels: u8) {}
+    fn restore(&mut self, _done: u8, _story: Story) {}
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
@@ -199,8 +201,8 @@ impl Machine for Lens {
             facts.feet.is_some() && facts.look.dot((at - facts.eye).normalize_or(Vec3::Y)) > how
         };
         self.way = match (self.way, facts.chapter) {
-            (Way::Fitted, Chapter::Summer) => Way::Fitted,
-            (_, Chapter::Summer) => {
+            (Way::Fitted, Chapter::Summer | Chapter::Late) => Way::Fitted,
+            (_, Chapter::Summer | Chapter::Late) => {
                 // The lens is in the goggles, and the ring stays in the hand.
                 if !held {
                     acts.drives.push((self.index, Drive::Away));
@@ -624,7 +626,6 @@ mod tests {
     #[test]
     fn the_ring_comes_along_into_1936_with_its_colour() {
         use crate::bake::BakeQuality;
-        use crate::interact::film::state::Story;
         use crate::interact::runtime::{Walker, ZoneRuntime};
         use crate::world::{LoadOptions, World};
         use crate::zones::GREENHOUSE;
@@ -646,7 +647,10 @@ mod tests {
             velocity: Vec3::ZERO,
         };
         let run = |rt: &mut ZoneRuntime, chapter: Chapter, seconds: f32| {
-            let story = Story { chapter, reels: 0 };
+            let story = Story {
+                chapter,
+                ..Story::default()
+            };
             let eye = walker.feet + Vec3::Y * 1.65;
             for _ in 0..(seconds / dt) as u32 {
                 rt.roll(dt, gameplay, Some((walker, eye, Vec3::NEG_Z)), 0, story);

@@ -5,19 +5,21 @@
 //! The shape is stable: fields are added, never renamed.
 
 use crate::goggles::{View, Viewer};
-use crate::zones::{CINEMA, GREENHOUSE, HOUSE};
+use crate::zones::{CINEMA, DEPOT, GREENHOUSE, HOUSE, TERMINUS};
 
 /// Number of stops on the park's map: the four buildings with a puzzle, which come first in the
 /// zone registry. A zone past them is not on the map.
 pub const STOP_COUNT: usize = 4;
 
 /// The stop on the map that `zone` passes for: the rooms under the hill are where the greenhouse
-/// should have been, and the rooms of the film are the cinema's.
+/// should have been, the rooms of the film are the cinema's, and those of the last lap lie beyond the
+/// depot.
 pub fn map_stop(zone: usize) -> usize {
     match zone {
         0..STOP_COUNT => zone,
         STOP_COUNT..HOUSE => GREENHOUSE,
-        _ => CINEMA,
+        HOUSE..TERMINUS => CINEMA,
+        _ => DEPOT,
     }
 }
 /// Most toasts kept at once; older ones are dropped first.
@@ -52,6 +54,8 @@ pub enum Chapter {
     Farewell,
     /// The third lap: the goggles show the summer of 1936.
     Summer,
+    /// The last lap: the tram has gone up into the sky.
+    Late,
 }
 
 /// A wheel that is turned by going round with the hand on its rim.

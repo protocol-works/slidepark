@@ -14,7 +14,7 @@ use crate::render::{FrameView, Headless};
 use crate::route::Later;
 use crate::world::World;
 use crate::zone::BuildResult;
-use crate::zones::HOUSE;
+use crate::zones::{HOUSE, MINIATURE};
 use crate::{interact, look};
 
 /// Plays `route` and writes `NN-<scene>-<mark>.png` into `out` at every marked moment, drawn
@@ -159,7 +159,7 @@ fn film_stills(
     aspect: f32,
 ) -> BuildResult<World> {
     const DT: f32 = 1.0 / 60.0;
-    for zone in HOUSE..world.zones.len() {
+    for zone in HOUSE..=MINIATURE {
         if world.zone(zone).is_none() {
             continue;
         }

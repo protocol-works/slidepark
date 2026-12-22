@@ -104,6 +104,8 @@ pub struct Story {
     pub chapter: Chapter,
     /// Reels brought back.
     pub reels: u8,
+    /// Constellations lit.
+    pub lit: u8,
 }
 
 impl FilmState {
@@ -594,6 +596,7 @@ impl FilmState {
             done,
             chapter: story.chapter,
             reels: story.reels,
+            lit: story.lit,
             struck: self.struck.take(),
             used: self.used.take(),
             stuck: self.stuck.0,
@@ -609,14 +612,14 @@ impl FilmState {
     }
 
     /// Brings the room to where a player who has done `done` would find it, after it was unloaded.
-    pub fn restore(&mut self, set: &FilmSet, done: u8, reels: u8) {
+    pub fn restore(&mut self, set: &FilmSet, done: u8, story: Story) {
         for (index, spot) in set.spots.iter().enumerate() {
             if let (Some(step), Some(given)) = (spot.step, self.given.get_mut(index)) {
                 *given |= step < 8 && done & (1 << step) != 0;
             }
         }
         if let Some(machine) = &set.machine {
-            machine.borrow_mut().restore(done, reels);
+            machine.borrow_mut().restore(done, story);
         }
     }
 }

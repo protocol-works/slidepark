@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The frame of a fourth lap, still bare: when the last reel has been shown the lights go up on the
+  picture house as it is today, its door leads to the depot, and the late tram goes on up to Terminus, from
+  where slides lead to three rooms and back and at last to a last door, where the game starts over with
+  the ball in the sky. `--late 0..3` starts there. The goggles say themselves what they show, and in the
+  depot that is 1936, then 1988, then today.
+
 - Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
   (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
   desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo with

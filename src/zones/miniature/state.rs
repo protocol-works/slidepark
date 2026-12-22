@@ -14,7 +14,7 @@ use super::roll::{Block, Body};
 use super::scale::{Rocked, outside};
 use super::sides::Sides;
 use super::tin::Tin;
-use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
+use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Story, Year};
 use crate::interact::spec::Pose3;
 use crate::zones::guests::{Bearing, Manner};
 
@@ -556,7 +556,7 @@ impl Machine for Stage {
         *self = Self::default();
     }
 
-    fn restore(&mut self, done: u8, _reels: u8) {
+    fn restore(&mut self, done: u8, _story: Story) {
         let is_done = |step: usize| done & (1 << step) != 0;
         if is_done(STEP_TREE) {
             (self.tree, self.tram) = (Tree::Off, Tram::There);

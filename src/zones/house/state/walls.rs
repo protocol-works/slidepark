@@ -67,6 +67,24 @@ impl House {
         acts.barrier(LADY, !(film && self.gala.is_forward()));
     }
 
+    /// The film is over: it is today, whatever was done that evening, and the way out stands open.
+    pub(super) fn after_the_film(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        self.year = Year::Today;
+        self.reels = facts.reels;
+        self.gala = Gala::default();
+        (self.pass, self.paper, self.found) = (Pass::Nobody, None, true);
+        (self.weight, self.shutter, self.speed) = (1.0, 1.0, 0.0);
+        (self.hang, self.real, self.door, self.rattle) = (Hang::Up, 1.0, 1.0, 0.0);
+        self.fed = reel::PREMIERE;
+        self.lesson = Lesson::Learnt(0.0);
+        acts.curtain = 0.0;
+        acts.refuses = Some("The film is over");
+        acts.objective = Some("The film is over. The door is open.");
+        acts.shut = None;
+        self.wall_off(facts, acts);
+        self.let_out(acts);
+    }
+
     /// Opens the way out as far as the door is.
     pub(super) fn let_out(&self, acts: &mut Acts) {
         acts.way = Some(self.door > 0.7);
