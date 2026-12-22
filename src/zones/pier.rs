@@ -323,6 +323,7 @@ fn furnish(
         .collect();
     barriers.push(props::wreck());
     barriers.extend(fallen.iter().cloned());
+    barriers.push(props::fish_crate());
 
     // The floors that move are built under that of the tank, where they are in nobody's way, each with
     // the middle of its top at `SUNK`.

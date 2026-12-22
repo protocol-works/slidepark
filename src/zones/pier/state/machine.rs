@@ -54,7 +54,8 @@ impl Machine for Pier {
         acts.decks[3] = Vec3::Y * if through { NOWHERE } else { 0.0 };
         self.tidy(dt, facts, acts);
         // What has fallen down since is not there in 1936.
-        for index in WRECK..32 {
+        acts.barrier(FISH_CRATE, !film);
+        for index in WRECK..FISH_CRATE {
             acts.barrier(index, film);
         }
         acts.flag(OPEN, through);

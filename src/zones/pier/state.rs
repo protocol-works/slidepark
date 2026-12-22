@@ -37,6 +37,8 @@ pub const STEP_TIDE: usize = 3;
 pub const STEP_SKY: usize = 4;
 /// The barriers after the rows of waves: the wreck of the boat, and what else has fallen down since.
 pub const WRECK: u32 = ROWS.len() as u32;
+/// The last of the barriers: the crate of the fish, which is there in 1936 only.
+pub const FISH_CRATE: u32 = WRECK + 1 + super::waves::FALLEN as u32;
 /// The flag that the sky is open.
 pub const OPEN: u32 = 0;
 

@@ -9,7 +9,7 @@ use crate::player::Player;
 use crate::world::{LoadOptions, World};
 use crate::zone::Pose;
 use crate::zones::ZONES;
-use crate::zones::pier::plan::{CLOTH, EDGE, FLOOR, HALL};
+use crate::zones::pier::plan::{CLOTH, CRATE, EDGE, FLOOR, HALL};
 use crate::zones::pier::waves::CLIMBS;
 
 const TICK: f32 = 1.0 / 60.0;
@@ -67,6 +67,16 @@ fn nothing_unseen_bears_one_in_the_dry_tank() {
             }
         }
     }
+    // Nor on the floor in front of it, where the crate of fish is in 1936.
+    let mut player = Player::at(Pose::new(CRATE + Vec3::Y * 0.5, 0.0));
+    for _ in 0..90 {
+        player.step(TICK, &Input::default(), &loaded.physics);
+    }
+    assert!(
+        player.feet.y < 0.05,
+        "the crate is still there: {}",
+        player.feet
+    );
     assert!(stood > 300, "only {stood} places");
     assert!(wrong.is_empty(), "{} of {stood}: {wrong:#?}", wrong.len());
 }

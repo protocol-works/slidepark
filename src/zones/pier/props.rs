@@ -431,12 +431,21 @@ fn post(set: &mut Set<'_>, stuff: &Stuff) {
     ));
 }
 
+/// How wide, deep and high the crate of fish is.
+const CRATE_SIZE: (f32, f32, f32) = (0.78, 0.5, 0.34);
+
+/// What is solid about it, while it is there.
+pub fn fish_crate() -> Collider {
+    let (w, d, _) = CRATE_SIZE;
+    Collider::cuboid(CRATE + Vec3::Y * 0.1, v(w, 0.2, d))
+}
+
 /// Beach things that stand about on the floor and float when the sea comes up to them.
 fn floats(set: &mut Set<'_>, stuff: &Stuff) -> Vec<(NodeId, Vec3, f32)> {
     let mut all = Vec::new();
     // The crate of fish: low, open and full of straw.
     let mut crate_ = Parts::new();
-    let (w, d, h) = (0.78, 0.5, 0.34);
+    let (w, d, h) = CRATE_SIZE;
     for y in [0.06_f32, 0.17, 0.28] {
         for side in [-1.0_f32, 1.0] {
             crate_.cuboid(
@@ -461,8 +470,6 @@ fn floats(set: &mut Set<'_>, stuff: &Stuff) -> Vec<(NodeId, Vec3, f32)> {
     crate_.cuboid(v(w, 0.02, d), v(0.0, 0.012, 0.0), Quat::IDENTITY);
     let node = crate_.spawn(set.scene, set.skins.ply, "film-crate", at(CRATE));
     all.push((node, CRATE, 0.2));
-    set.colliders
-        .push(Collider::cuboid(CRATE + Vec3::Y * 0.1, v(w, 0.2, d)));
     // Two deck chairs and a parasol, folded.
     for (x, z, yaw, stripe) in [
         (-7.6_f32, 17.2_f32, 0.5_f32, 0x8fa9b5_u32),
@@ -494,8 +501,11 @@ fn floats(set: &mut Set<'_>, stuff: &Stuff) -> Vec<(NodeId, Vec3, f32)> {
             at(home),
         );
         all.push((node, home, 0.12));
-        set.colliders
-            .push(Collider::cuboid(home + Vec3::Y * 0.3, v(0.7, 0.6, 0.9)));
+        set.colliders.push(Collider::cuboid_yaw(
+            home + Vec3::Y * 0.27,
+            v(0.6, 0.54, 0.9),
+            yaw,
+        ));
     }
     // A barrel, for the rope of the boat.
     let mut barrel = Parts::new();

@@ -216,6 +216,25 @@ pub fn drapes(set: &mut Set<'_>) {
     }
 }
 
+/// How many of the waves are left today.
+pub const FALLEN: usize = 12;
+
+/// Where they are, how they are turned and how they lean, and how high their feet are.
+const LIES: [(f32, f32, f32, f32, f32); FALLEN] = [
+    (-6.9, 9.6, 0.5, -0.12, 0.0),
+    (-5.3, 9.9, 0.1, 0.25, 0.0),
+    (-6.6, 4.6, 2.5, -1.25, 0.35),
+    (-4.9, 1.2, -0.5, 0.1, 0.0),
+    (-6.9, -5.4, 0.9, 0.05, 0.0),
+    (-5.7, -6.0, 0.2, -1.38, 0.4),
+    (-3.3, -9.8, -0.2, 0.0, 0.0),
+    (-2.0, -9.6, 0.15, 0.18, 0.0),
+    (4.6, 9.3, -0.3, 0.0, 0.0),
+    (6.0, 9.0, 0.35, -0.2, 0.0),
+    (5.2, 3.4, 1.9, -1.3, 0.38),
+    (6.9, 1.7, -0.7, 0.08, 0.0),
+];
+
 /// Higher than anybody gets with a jump and a step.
 pub const CLIMBS: f32 = 1.3;
 
@@ -226,20 +245,7 @@ pub fn wrecks(set: &mut Set<'_>) -> Vec<Collider> {
     let (mesh, bones) = (face(), back());
     let mut painted = Parts::new();
     let mut bare = Parts::new();
-    for (x, z, yaw, lean, y) in [
-        (-6.9_f32, 9.6_f32, 0.5_f32, -0.12_f32, 0.0_f32),
-        (-5.3, 9.9, 0.1, 0.25, 0.0),
-        (-6.6, 4.6, 2.5, -1.25, 0.35),
-        (-4.9, 1.2, -0.5, 0.1, 0.0),
-        (-6.9, -5.4, 0.9, 0.05, 0.0),
-        (-5.7, -6.0, 0.2, -1.38, 0.4),
-        (-3.3, -9.8, -0.2, 0.0, 0.0),
-        (-2.0, -9.6, 0.15, 0.18, 0.0),
-        (4.6, 9.3, -0.3, 0.0, 0.0),
-        (6.0, 9.0, 0.35, -0.2, 0.0),
-        (5.2, 3.4, 1.9, -1.3, 0.38),
-        (6.9, 1.7, -0.7, 0.08, 0.0),
-    ] {
+    for (x, z, yaw, lean, y) in LIES {
         let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(lean);
         let at = Mat4::from_rotation_translation(turn, v(x, FLOOR + y, z));
         painted.add(&mesh, at);
