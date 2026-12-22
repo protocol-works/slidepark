@@ -91,7 +91,8 @@ fn the_moon_stays_where_it_is_put_down_and_the_sea_with_it() {
             }
             let before = room.level();
             // In front of the player, on the landing.
-            room.now.items[PAPER_MOON].pose.position = landing(index) + Vec3::Y * 1.0;
+            room.hand = Vec3::new(0.1, 1.0, -0.3);
+            room.run(1.0);
             room.let_go(PAPER_MOON, push);
             room.run(20.0);
             let at = room.now.items[PAPER_MOON].pose.position;
@@ -257,4 +258,69 @@ fn nobody_pushes_the_moon_through_the_sky() {
         }
     }
     assert!(behind.is_empty(), "behind the sky: {behind:#?}");
+}
+
+#[test]
+fn held_out_over_the_rail_it_comes_back_or_lands_in_the_boat() {
+    // As far as an arm reaches from every landing, to every side that has a rail.
+    for index in 1..4 {
+        for turn in 0..8_u8 {
+            let mut room = Room::new(60.0);
+            room.fetch_the_moon();
+            for below in 0..=index {
+                room.feet = landing(below);
+                room.run(4.0);
+            }
+            let arm = Quat::from_rotation_y(f32::from(turn) * std::f32::consts::FRAC_PI_4);
+            let arm = arm * Vec3::new(0.0, 1.02, -0.95);
+            // The rail is in its way as it is in the game.
+            let chest = Vec3::Y * 1.45;
+            let far = (arm - chest).length();
+            let way = (arm - chest) / far;
+            let hit = (room.walkers).sweep_sphere(landing(index) + chest, 0.22, way, far, None);
+            let arm = chest + way * hit.map_or(far, |hit| (hit.distance - 0.01).max(0.0));
+            let from = landing(index) + arm;
+            room.hand = arm;
+            room.run(3.0);
+            let before = room.level();
+            room.let_go(PAPER_MOON, Vec3::ZERO);
+            room.run(12.0);
+            let at = room.now.items[PAPER_MOON].pose.position;
+            let lies = (at - landing(index)).with_y(0.0).length() < 0.8;
+            let boat = (at - room.deck()).with_y(0.0).abs();
+            let aboard = boat.x < 0.75 && boat.z < 1.3 && (at.y - room.deck().y) < 0.4;
+            let tower = (from - TOWER).with_y(0.0).length() < 2.2;
+            assert!(
+                lies || aboard || tower,
+                "landing {index}, side {turn}: {at:.2}"
+            );
+            assert!(
+                (room.level() - before).abs() < 0.35,
+                "landing {index}, side {turn}: {before} to {}",
+                room.level()
+            );
+        }
+    }
+}
+
+#[test]
+fn the_moon_can_go_ahead_into_the_boat_and_sail_along() {
+    let mut room = Room::new(60.0);
+    room.fetch_the_moon();
+    room.at_the_top();
+    room.hand = room.deck() - landing(3) + Vec3::new(0.3, 1.1, 0.2);
+    room.run(1.0);
+    room.let_go(PAPER_MOON, Vec3::ZERO);
+    room.run(20.0);
+    assert!(room.level() > HIGH - 0.4, "it sinks: {}", room.level());
+    room.feet = room.deck() + Vec3::new(-0.3, 0.0, 0.0);
+    room.until("the bridge", 25.0, |pier| {
+        matches!(pier.ferry.duty, ferry::Duty::Moored(ferry::Bank::Bridge, _))
+    });
+    let at = room.now.items[PAPER_MOON].pose.position;
+    assert!(at.distance(room.deck()) < 1.2, "left behind at {at:.2}");
+    room.feet = BRIDGE;
+    room.run(10.0);
+    assert!(room.level() > HIGH - 0.4, "{}", room.level());
+    assert!(room.now.pick_up(PAPER_MOON).is_some());
 }

@@ -151,13 +151,16 @@ impl Pier {
         let feet = facts.feet.unwrap_or(Vec3::Y * 20.0);
         let afloat = who == Passenger::Aboard || (facts.year == Year::Film && self.on_board(feet));
         // Once the boat is off to the bridge the sea sees it there, however the moon is held.
-        let along =
-            who == Passenger::Aboard && self.ferry.carries(at - Vec3::Y * 0.6, self.tide.level);
+        let along = who == Passenger::Aboard
+            && (self.moon_aboard() || self.ferry.carries(at - Vec3::Y * 0.6, self.tide.level));
         let bound = self.ferry.for_bridge() && self.swapped && along;
         let pull = if self.through() || bound {
             Pull::Through
         } else if !matches!(self.sea, Sea::Real(_)) || matches!(moon.place, Place::Away) {
             Pull::None
+        } else if self.moon_aboard() {
+            // Neither goes after the other.
+            Pull::Moon(self.tide.level + UNDER)
         } else if held && afloat {
             Pull::Afloat(feet.y, at.y)
         } else {

@@ -186,7 +186,7 @@ pub struct Pier {
     /// How far the water lifts somebody who wants to get out of it.
     lift: f32,
     /// Where the moon has been put down, to stay there.
-    rests: Option<Vec3>,
+    rests: Option<rest::Rest>,
     /// How far under the moon the sea stays for the sake of whoever stands down there.
     waits: f32,
     /// How high the sea has stood since it last rose.

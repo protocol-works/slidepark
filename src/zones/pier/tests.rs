@@ -26,6 +26,8 @@ struct Room {
     done: u8,
     feet: Vec3,
     look: Vec3,
+    /// Where the hand is, from the feet.
+    hand: Vec3,
     /// How fast the player walks, for what lies in the way.
     pace: Vec3,
     dt: f32,
@@ -51,6 +53,7 @@ impl Room {
             done: 0,
             feet: script::ARRIVAL,
             look: Vec3::NEG_Z,
+            hand: Vec3::new(0.0, 1.24, -0.5),
             pace: Vec3::ZERO,
             dt: 1.0 / rate,
         }
@@ -81,7 +84,7 @@ impl Room {
             .now
             .carry_walker(&self.game, &mut self.walkers, self.feet);
         // What is in a hand is in front of the player.
-        let hand = self.feet + Vec3::new(0.0, 1.24, -0.5);
+        let hand = self.feet + self.hand;
         for state in &mut self.now.items {
             if state.is_held() {
                 state.pose.position = hand;

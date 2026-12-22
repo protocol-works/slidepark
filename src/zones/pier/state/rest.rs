@@ -5,7 +5,7 @@ use relic::prelude::*;
 
 use super::*;
 use crate::zones::pier::ferry::BRIDGE_UNTIL;
-use crate::zones::pier::plan::{BRIDGE, BRIDGE_SIZE, STAIR};
+use crate::zones::pier::plan::{BOAT, BRIDGE, BRIDGE_SIZE, STAIR};
 use crate::zones::pier::tower::{STEPS, tread};
 
 /// The slowest that still counts as thrown and not as put down, in metres a second, and how high over a
@@ -15,7 +15,12 @@ const OVER: f32 = 1.35;
 /// How high over the floor the middle of the moon lies.
 const HALF: f32 = 0.21;
 /// How far it has to be from where it was put for it not to lie there any more.
-const TAKEN: f32 = 0.8;
+const TAKEN: f32 = 2.0;
+/// How far out over a rail somebody holds it, and how high over the floor it gets over that.
+const ARM: f32 = 0.75;
+const RAIL: f32 = 1.24;
+/// Seconds after which what has been let go has shown whether it was thrown.
+const SURE: f32 = 0.05;
 /// How far the sea falls, and how fast, before that is worth a word; and how far under the moon it has to
 /// stay.
 const FALLS: (f32, f32) = (0.5, 0.25);
@@ -37,42 +42,83 @@ pub struct Told {
     waits: bool,
 }
 
-/// The floor under `at` on which something stays where it is put: where it comes to rest there. The
-/// landings and the treads of the lighthouse, and the bridge once it is no longer a throw at the sky.
-fn ledge(at: Vec3, bridge: bool) -> Option<Vec3> {
+/// Where the moon has been put down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Rest {
+    /// On a floor that stays where it is.
+    Floor(Vec3),
+    /// In the boat, so far from the middle of its deck: the sea that carries both leaves it at that.
+    Aboard(Vec3),
+}
+
+/// A piece of floor: its middle, and half of its size.
+type Ledge = (Vec3, Vec2);
+
+/// The landings of the lighthouse above its rock.
+fn balconies() -> impl Iterator<Item = Ledge> {
+    let wide = (STAIR.1 - STAIR.0) * 0.5;
+    (1..4).map(move |index| (landing(index), Vec2::splat(wide)))
+}
+
+/// The treads of its stairs, and the rock at their foot.
+fn treads() -> impl Iterator<Item = Ledge> {
     let wide = (STAIR.1 - STAIR.0) * 0.5;
     let deep = STAIR.0 / f32::from(STEPS - 1);
-    let landings = (0..4).map(|index| (landing(index), Vec2::splat(wide)));
-    let treads = (0..3).flat_map(|flight| {
-        (0..STEPS - 1).map(move |step| {
-            let (mid, way) = tread(flight, step);
-            let along = way.x.abs() > 0.5;
-            let half = if along {
-                Vec2::new(deep, wide)
-            } else {
-                Vec2::new(wide, deep)
-            };
-            (mid, half)
+    (0..3)
+        .flat_map(move |flight| {
+            (0..STEPS - 1).map(move |step| {
+                let (mid, way) = tread(flight, step);
+                let along = way.x.abs() > 0.5;
+                let half = if along {
+                    Vec2::new(deep, wide)
+                } else {
+                    Vec2::new(wide, deep)
+                };
+                (mid, half)
+            })
         })
-    });
+        .chain([(landing(0), Vec2::splat(wide))])
+}
+
+/// Where something let go at `at` comes to rest on `ledge`, and how far it is out over its edge.
+fn lands((mid, half): Ledge, at: Vec3) -> (Vec3, f32) {
+    let room = (half - Vec2::splat(HALF + 0.06)).max(Vec2::ZERO);
+    let off = at - mid;
+    let out = Vec2::new(off.x.abs() - half.x, off.z.abs() - half.y).max(Vec2::ZERO);
+    let spot = Vec3::new(
+        off.x.clamp(-room.x, room.x),
+        HALF,
+        off.z.clamp(-room.y, room.y),
+    );
+    let level = (0.0..OVER).contains(&off.y);
+    (mid + spot, if level { out.length() } else { f32::INFINITY })
+}
+
+/// The floor under `at` on which something stays where it is put. `out` is how far out over the rail of a
+/// landing it may have been held, and `bridge` whether it can lie on that.
+fn ledge(at: Vec3, out: f32, bridge: bool) -> Option<Vec3> {
     let under = (BRIDGE, Vec2::new(BRIDGE_SIZE.x, BRIDGE_SIZE.z) * 0.5);
-    landings
-        .chain(treads)
+    let on = (balconies().chain(treads()))
         .chain(bridge.then_some(under))
-        .filter(|(mid, half)| {
-            let off = at - *mid;
-            off.x.abs() <= half.x && off.z.abs() <= half.y && (0.0..OVER).contains(&off.y)
-        })
-        .max_by(|a, b| a.0.y.total_cmp(&b.0.y))
-        .map(|(mid, half)| {
-            let room = (half - Vec2::splat(HALF + 0.06)).max(Vec2::ZERO);
-            let off = at - mid;
-            mid + Vec3::new(
-                off.x.clamp(-room.x, room.x),
-                HALF,
-                off.z.clamp(-room.y, room.y),
-            )
-        })
+        .map(|ledge| lands(ledge, at))
+        .filter(|(_, off)| *off <= 0.0)
+        .max_by(|a, b| a.0.y.total_cmp(&b.0.y));
+    let near = || {
+        (balconies().map(|ledge| lands(ledge, at)))
+            .filter(|(_, off)| *off < out)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    };
+    on.or_else(near).map(|(spot, _)| spot)
+}
+
+impl Rest {
+    /// Where that is, with the deck of the boat at `deck`.
+    fn spot(self, deck: Vec3) -> Vec3 {
+        match self {
+            Self::Floor(at) => at,
+            Self::Aboard(off) => deck + off,
+        }
+    }
 }
 
 impl Pier {
@@ -82,22 +128,50 @@ impl Pier {
     }
 
     /// Keeps the moon where somebody has put it down: it weighs nothing, and would roll off with the sea
-    /// after it.
+    /// after it. Held out over a rail it comes back over that.
     pub(super) fn lay_down(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let moon = &facts.items[PAPER_MOON];
         let at = moon.pose.position;
         let loose = matches!(moon.place, Place::Loose(_)) && self.sky == Sky::Whole;
-        let speed = (at - self.moon) / dt;
+        // In the first moment nobody can tell a throw from letting go.
+        let since = self.toss.map(|(_, t)| t);
+        let slow = ((at - self.moon) / dt).length() < THROWN && since.is_none_or(|t| t > SURE);
+        let deck = self.ferry.deck(self.tide.level);
         self.rests = match self.rests {
             _ if !loose => None,
-            Some(spot) if at.distance(spot) < TAKEN + OVER * 0.5 => Some(spot),
-            _ if speed.length() < THROWN => ledge(at, self.toss.is_none()),
+            Some(rest) if at.distance(rest.spot(deck)) < TAKEN => Some(rest),
+            _ if slow => {
+                let let_go = since.is_some_and(|t| t < 5.0 * SURE);
+                let boat = lands((deck, BOAT + Vec2::splat(0.05)), at);
+                if self.ferry.afloat() && boat.1 <= 0.0 {
+                    Some(Rest::Aboard(boat.0 - deck))
+                } else {
+                    let out = if let_go { ARM } else { 0.0 };
+                    ledge(at, out, self.toss.is_none()).map(Rest::Floor)
+                }
+            }
             _ => None,
         };
-        if let Some(spot) = self.rests {
-            let way = ((spot - at) * 5.0).clamp_length_max(1.1);
-            acts.drives.push((PAPER_MOON, Drive::Free(way)));
-        }
+        let Some(rest) = self.rests else {
+            return;
+        };
+        let off = rest.spot(deck) - at;
+        let across = off.with_y(0.0);
+        let way = if across.length() > 0.3 && off.y > -RAIL {
+            // Up over the rail first.
+            Vec3::Y * 1.3
+        } else if across.length() > 0.3 {
+            across * 5.0
+        } else {
+            off * 5.0
+        };
+        acts.drives
+            .push((PAPER_MOON, Drive::Free(way.clamp_length_max(1.4))));
+    }
+
+    /// Whether the moon lies in the boat.
+    pub(super) fn moon_aboard(&self) -> bool {
+        matches!(self.rests, Some(Rest::Aboard(_)))
     }
 
     /// Lets the boat call from the top of the lighthouse once it can go to the sky: it pulls at its rope,
