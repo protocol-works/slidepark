@@ -23,7 +23,7 @@ pub const STANDS: Vec3 = Vec3::new(-4.12, 0.0, 0.12);
 /// Where they hold the can to.
 pub const REACHES: Vec3 = Vec3::new(HOLLOW.x - 0.35, 1.32, HOLLOW.z - 0.06);
 /// The label beside the pot: its middle, how large it is, and who it is for.
-pub const LABEL: Vec3 = Vec3::new(-2.42, 1.02, -0.42);
+pub const LABEL: Vec3 = Vec3::new(-2.2, 1.02, -0.2);
 const LABEL_SIZE: Vec2 = Vec2::new(0.99, 0.33);
 const READER: Vec3 = Vec3::new(0.0, 1.9, 4.6);
 
@@ -49,13 +49,17 @@ fn label() -> Quat {
 
 /// The picture on the label.
 pub fn picture(p: &mut Parts) {
-    let turn = label();
-    p.card(
-        LABEL + turn * Vec3::Z * 0.012,
-        turn * Vec3::X * LABEL_SIZE.x,
-        turn * Vec3::Y * LABEL_SIZE.y,
-        [0.004, 0.004, 0.746, 0.246],
-    );
+    // On both sides, for whoever comes from the bar.
+    for side in [1.0_f32, -1.0] {
+        let turn = label();
+        let out = turn * Vec3::Z * (0.012 * side);
+        p.card(
+            LABEL + out,
+            turn * Vec3::X * (LABEL_SIZE.x * side),
+            turn * Vec3::Y * LABEL_SIZE.y,
+            [0.004, 0.004, 0.746, 0.246],
+        );
+    }
 }
 
 /// What does not move: the board and the stake of the label, and the flower pot by the post.
@@ -66,7 +70,7 @@ pub fn build(set: &mut Set) {
         let size = v(LABEL_SIZE.x + 0.04, LABEL_SIZE.y + 0.04, 0.02);
         p.slab(size, 0.006, LABEL, turn);
         for side in [-0.36_f32, 0.36] {
-            let top = LABEL + turn * v(side, 0.1, -0.022);
+            let top = LABEL + turn * v(side, -0.14, 0.0);
             p.rod(top.with_y(0.0), top, 0.014, 8);
         }
     });

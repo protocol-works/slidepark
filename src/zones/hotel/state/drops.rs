@@ -6,7 +6,7 @@ use super::super::cast;
 use super::super::fall::{End, Hit, JOIN, caught, hermite, smooth};
 use super::super::fittings::NUT;
 use super::super::light::FOLLOW;
-use super::super::plan::{self, BATH, CROWN, DISH, EDGE, GALLERY, HOLLOW, LIES, down_at};
+use super::super::plan::{self, BATH, CROWN, DISH, EDGE, GALLERY, LIES, down_at};
 use super::{
     BALL, BAR_NUTS, BUCKET, DUCKS, Hotel, JOINING, KEEP, LIGHTS, NIMBLE, PALM_NUTS, Piano, SHOWS,
     SMALL, Small, TOSS, guide,
@@ -70,7 +70,7 @@ impl Hotel {
             }
             // Before there is a palm nobody needs to look at a piano.
             (Piano::Hangs, None) if !self.planted && !lost => {
-                (HOLLOW + Vec3::Y * 0.2, 3.4, 2.4)
+                (matter, 3.4, 2.4)
             }
             // On the front of the stage, with its number and nobody on it, and dimmer with the music.
             (Piano::Rests { end: End::Band, .. }, _) => {

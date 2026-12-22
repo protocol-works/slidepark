@@ -4,10 +4,11 @@
 use relic::prelude::*;
 
 use super::super::plan::{FLOWER, HOLLOW};
+use super::super::rooms::NUTS;
 use super::{
     BAR_NUTS, CRADLE_POT, Hotel, PALM_NUTS, SMALL, SPOT_FLOWER, SPROUT, STEP_CLIMB, STEP_PLANT,
 };
-use crate::interact::film::{Acts, Drive, Facts, Year};
+use crate::interact::film::{Acts, Drive, Facts, Leak, Year};
 use crate::interact::runtime::Place;
 
 /// How far from the pot a colour still reaches the earth in it.
@@ -20,13 +21,23 @@ impl Hotel {
         let given = facts.given.get(SPOT_FLOWER).copied().unwrap_or_default();
         let film = facts.year == Year::Film;
         if film {
-            let up = facts.warmth.get(SPOT_FLOWER).copied().unwrap_or_default();
+            // It feels a colour from further off than its own shows.
+            let near = (0..SMALL)
+                .filter(|index| facts.coloured(*index))
+                .filter_map(|index| facts.items.get(index))
+                .map(|item| item.pose.position.distance(FLOWER))
+                .fold(f32::MAX, f32::min);
+            let up = if given { 1.0 } else { 1.0 - ((near - 1.6) / 0.6).clamp(0.0, 1.0) };
             // It overshoots a little, as whoever wakes up with a start does.
             self.stem.y += ((up - self.stem.x) * 26.0 - self.stem.y * 5.0) * dt;
             let was = self.stem.x;
             self.stem.x += self.stem.y * dt;
             if was < 0.5 && self.stem.x >= 0.5 {
                 acts.cue("hotel-flower-wakes", FLOWER, 0.7);
+            }
+            if !given {
+                let shows = Leak::new(FLOWER, 0.42).with_strength(self.stem.x.clamp(0.0, 1.0));
+                acts.leaks.push(shows);
             }
         }
         if given && !film && !self.bloomed {
@@ -44,6 +55,9 @@ impl Hotel {
         let film = facts.year == Year::Film;
         let nut = facts.cradled.get(CRADLE_POT).copied().flatten();
         self.potted = nut.is_some();
+        if film {
+            self.hold_still(facts, acts);
+        }
         if !self.planted {
             let coloured = |index: usize| {
                 facts.coloured(index)
@@ -92,6 +106,22 @@ impl Hotel {
         }
     }
 
+    /// The grey coconuts hang where they are, however much colour is near them, until one has a colour
+    /// of its own or is taken: whoever brings the bucket wants to find them where they saw them.
+    fn hold_still(&self, facts: &Facts<'_>, acts: &mut Acts) {
+        for (index, home) in BAR_NUTS.into_iter().zip(NUTS) {
+            let Some(item) = facts.items.get(index) else {
+                continue;
+            };
+            let home = home + Vec3::Y * 0.02 * (self.time * 1.1 + home.x).sin();
+            let off = home - item.pose.position;
+            let loose = matches!(item.place, Place::Loose(_));
+            if loose && !facts.coloured(index) && off.length() < 0.5 {
+                acts.drives.push((index, Drive::Free(off * 5.0)));
+            }
+        }
+    }
+
     /// What there is to say before there is a palm, by what one has and has done.
     pub(super) fn grows(&self, facts: &Facts<'_>) -> &'static str {
         let film = facts.year == Year::Film;
@@ -107,7 +137,7 @@ impl Hotel {
             (_, Some(_)) => "It is as grey as everything here. Nothing grey grows.",
             _ if alive => "The coconut has a colour now. It wants earth.",
             (Some(it), _) if !colour(it) => "It has given its colour away. Today gives it back.",
-            (Some(_), _) if film => "Whatever comes near this colour wakes up.",
+            (Some(_), _) if film => "Whatever comes near this colour wakes up. Something here could grow.",
             (Some(_), _) => "Red. In 1936 nothing has a colour.",
             _ if film => "The stairs are only painted on. Somebody is watering an empty pot.",
             _ => "The stairs are only painted on. A palm has been forgotten here.",
