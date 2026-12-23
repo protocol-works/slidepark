@@ -36,7 +36,7 @@ pub const FROM: Vec3 = Vec3::new(-0.6, 1.62, -3.5);
 /// shed, and faster and faster once it is out.
 pub fn front(t: f32) -> f32 {
     let t = (t - 0.3).max(0.0);
-    2.1 * t + 1.05 * (t - 4.5).max(0.0).powi(2)
+    2.5 * t + 1.2 * (t - 3.8).max(0.0).powi(2)
 }
 
 /// How far the tear has run, in metres: along each track in the shed, and out over the hill. A track waits

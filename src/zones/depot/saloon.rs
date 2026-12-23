@@ -209,7 +209,7 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             let grip = v(side * 0.5 + swing, 2.31, z + rng.jitter(0.015));
             on!(leather).torus(top, Vec3::Z, 0.022, 0.006, (8, 4));
             on!(leather).beam(top - Vec3::Y * 0.02, grip + Vec3::Y * 0.05, 0.026, 0.005);
-            on!(leather).torus(grip, Vec3::X, 0.05, 0.009, (12, 5));
+            on!(leather).torus(grip, Vec3::X, 0.05, 0.009, (26, 6));
         }
     }
 

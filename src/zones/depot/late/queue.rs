@@ -34,6 +34,8 @@ const BY_THE_GATE: (Vec3, f32) = (Vec3::new(1.30, 0.0, DOOR_Z - 0.95), PI);
 const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(1.05, 0.0, -6.35), -1.10);
 /// How the conductor gets from one to the other: past the queue.
 const ROUND: [Vec3; 1] = [Vec3::new(0.45, 0.0, DOOR_Z + 0.2)];
+/// What there is to see through the wall with the doors once it is open.
+const SIGHT: Vec3 = Vec3::new(-3.4, 6.0, -30.0);
 /// The seat of the lifeguard: the floor under feet that hang.
 pub const CHAIR: Vec3 = Vec3::new(3.6, 0.0, 6.6);
 const HIGH: f32 = 1.59;
@@ -314,9 +316,17 @@ impl Queue {
                     let sees = LIFT * (0.45 + 0.5 * who as f32 / CAST as f32);
                     if lift > sees {
                         let row = if yaw > 0.0 { -0.40 } else { -0.74 };
-                        let by = Vec3::new(TRACKS[1] + row, at.y + lift, at.z);
+                        // They move up from the door, so that whoever comes in there sees out past them.
+                        let along = 0.72 * (at.z - TRAM_Z) - 1.0;
+                        let by = Vec3::new(TRACKS[1] + row, at.y + lift, TRAM_Z + along);
                         guest.look_out(by, FRAC_PI_2, dt);
-                        guest.act(if who % 4 == 1 { Act::Wave } else { Act::Hang });
+                        // Then somebody sees where it goes, and shows the others.
+                        let open = lift > LIFT * 0.985;
+                        guest.act(match who % 4 {
+                            1 if !open => Act::Wave,
+                            0 | 1 if open => Act::Point(SIGHT),
+                            _ => Act::Hang,
+                        });
                     } else {
                         guest.settle(at + Vec3::Y * lift, yaw, dt);
                     }

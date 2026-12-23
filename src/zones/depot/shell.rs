@@ -258,6 +258,8 @@ fn arch_ring(part: &mut Part, frame: &Frame, u: f32, v: f32, radius: f32, full: 
 pub(super) struct Openings {
     /// Side windows: `(z of the centre, wall side: -1 or 1)`.
     pub(super) windows: Vec<(f32, f32)>,
+    /// The meshes of the brick, without the whitewashed foot of it.
+    pub(super) brick: Vec<NodeId>,
 }
 
 /// Side-window geometry shared with the glazing code.
@@ -454,8 +456,8 @@ pub(super) fn walls(stage: &mut Stage, mats: &Mats) -> Openings {
         }
     }
 
-    stage.emit(brick, mats.brick, Emit::BAKED);
+    let brick = stage.emit(brick, mats.brick, Emit::BAKED);
     stage.emit(white, mats.brickw, Emit::BAKED);
     stage.emit(stone, mats.stone, Emit::BAKED);
-    Openings { windows }
+    Openings { windows, brick }
 }

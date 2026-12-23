@@ -40,6 +40,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   benches drift up round the car.
 - The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
   conductor punches it as a ticket.
+- The shed comes apart as the late tram leaves. The rails tear out and leave a bed of earth half a metre deep; the wall
+  with the doorways opens brick by brick and leaves its piers and its round window standing before a funnel of lit
+  glass; bay by bay the roof drifts off, boards and purlins and skylights, until the trusses stand alone under the
+  Milky Way, with great wheels of iron and leaded glass turning between them. Whoever is aboard sees that before the
+  car goes.
+- The cars, the ironwork and the wreck of the depot show wear at arm's length: brush strokes, chips and road dirt in
+  1988, and rust with a grain today.
 - The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
   dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
   the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its

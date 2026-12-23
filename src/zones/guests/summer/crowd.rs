@@ -31,6 +31,8 @@ type Place = (usize, Limb, [f32; 3]);
 #[derive(Debug)]
 struct Part {
     node: NodeId,
+    /// Whether it throws a shadow when the sun is up.
+    shades: bool,
     who: Vec<Place>,
 }
 
@@ -44,6 +46,37 @@ pub struct Holiday {
 
 const BOTH: [usize; 2] = [0, 1];
 
+/// The ball round a piece of clothing, in halves of the picture's height, below which it has half as many faces.
+const FAR: f32 = 0.15;
+
+/// `mesh` with half as many faces across each of its sheets, and as many along it as before. What is no sheet stays
+/// as it is.
+fn coarser(mesh: &MeshData) -> MeshData {
+    // A face of a sheet: its corner, the next one across, and how many there are in a row.
+    let face = |six: &[u16]| {
+        let &[a, b, d, e, f, c] = six else { return None };
+        (e == a && f == d && b == a + 1 && d == c + 1 && c > a + 1).then_some((a, c - a))
+    };
+    let mut indices = Vec::with_capacity(mesh.indices.len());
+    let mut rest = mesh.indices.as_slice();
+    while let Some(six) = rest.get(..6) {
+        let next = rest.get(6..12).and_then(face);
+        match (face(six), next) {
+            (Some((a, row)), Some((b, same))) if b == a + 1 && same == row => {
+                let (b, c, d) = (a + 2, a + row, a + row + 2);
+                indices.extend([a, b, d, a, d, c]);
+                rest = &rest[12..];
+            }
+            _ => {
+                indices.extend_from_slice(six);
+                rest = &rest[6..];
+            }
+        }
+    }
+    indices.extend_from_slice(rest);
+    MeshData::new(mesh.vertices.clone(), indices)
+}
+
 /// `hex` where hardly any light gets to it: down the collar, where there is nobody. Of a light cloth only a cool
 /// grey is left, or one would take it for skin.
 fn within(hex: u32) -> u32 {
@@ -52,7 +85,7 @@ fn within(hex: u32) -> u32 {
     let pale = (grey / 110.0).min(1.0);
     [(16, 0.92), (8, 0.98), (0, 1.08)].into_iter().fold(0, |all, (at, cool)| {
         let own = part(at) * (1.0 - pale) + grey * cool * pale;
-        all | (((own * 0.55).min(255.0) as u32) << at)
+        all | (((own * 0.30).min(255.0) as u32) << at)
     })
 }
 
@@ -274,7 +307,10 @@ impl Holiday {
         if who.is_empty() {
             return;
         }
+        // From some five metres on nobody sees how many faces go round a body. The rows stay: they are the folds.
+        let coarse = Geometry::custom(coarser(&shape.to_mesh_data()));
         let mut mesh = InstancedMesh::new(shape, look, who.len())
+            .with_screen_height_lod(FAR, coarse)
             .with_name("summer-guests")
             .with_cast_shadow(shade)
             .with_pickable(false)
@@ -285,7 +321,16 @@ impl Holiday {
         }
         let node = scene.add_instanced_mesh(mesh);
         scene.set_visible(node, false);
-        self.parts.push(Part { node, who });
+        self.parts.push(Part { node, shades: shade, who });
+    }
+
+    /// Lets them throw shadows, or not: where there is no sun that would be work for nothing.
+    pub fn shade(&self, scene: &mut Scene, on: bool) {
+        for part in self.parts.iter().filter(|part| part.shades) {
+            if let Some(mesh) = scene.instanced_mesh_mut(part.node) {
+                mesh.cast_shadow = on;
+            }
+        }
     }
 
     /// The nodes of all of them. No effect is to show them: [`Self::draw`] does.
@@ -352,5 +397,39 @@ impl Holiday {
                 mesh.set_color_at(slot, colour);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::interact::kit::Parts;
+
+    #[test]
+    fn from_afar_a_sheet_has_half_the_faces_and_the_same_edges() {
+        let mut parts = Parts::new();
+        let round = |u: f32, v: f32| {
+            let (s, c) = (u * std::f32::consts::TAU).sin_cos();
+            (Vec3::new(s, v, c), [u, v])
+        };
+        parts.sheet(24, 5, round).sheet(7, 2, |u, v| (Vec3::new(u, v, 9.0), [u, v]));
+        let fine = parts.mesh();
+        let far = coarser(&fine);
+        assert_eq!(fine.triangle_count(), 24 * 5 * 2 + 7 * 2 * 2);
+        assert_eq!(far.triangle_count(), 12 * 5 * 2 + 4 * 2 * 2);
+        let flat = |mesh: &MeshData| {
+            (mesh.indices.chunks(3))
+                .map(|three| [0, 1, 2].map(|i| Vec3::from(mesh.vertices[three[i] as usize].pos)))
+                .filter(|p| p[0].z == 9.0)
+                .map(|[a, b, c]| (b - a).cross(c - a).length() * 0.5)
+                .sum::<f32>()
+        };
+        assert!((flat(&far) - flat(&fine)).abs() < 1e-3, "no hole in it");
+    }
+
+    #[test]
+    fn whoever_is_far_off_costs_half() {
+        let shape = shapes::tee().to_mesh_data();
+        assert!(coarser(&shape).triangle_count() * 10 < shape.triangle_count() * 6);
     }
 }

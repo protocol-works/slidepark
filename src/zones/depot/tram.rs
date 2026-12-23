@@ -520,6 +520,9 @@ fn livery_uv(p: Vec3, n: Vec3) -> (bool, f32, f32) {
     }
 }
 
+/// How many metres of bodywork the whole of the wreck's livery atlas covers, along and up.
+pub(super) const SHEET: [f32; 2] = [11.2, 5.6];
+
 /// Projects the wreck's livery atlas onto its painted bodywork, so rust, dirt and lettering
 /// sit where the atlas was painted for them: the side along the top half of the sheet, the end
 /// in the bottom left corner.

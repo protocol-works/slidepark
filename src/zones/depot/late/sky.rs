@@ -175,36 +175,66 @@ pub fn windows(scene: &mut Scene, places: &[(f32, f32)]) -> NodeId {
     )
 }
 
-/// The night over the valley, as it stands in the windows. Uniform 0 = (how far it has come, seconds).
+/// The night all round, over the valley and over the shed once that has no roof. It comes up from behind the doors.
+/// Uniform 0 = (how far it has come, seconds).
 const OVER_WGSL: &str = r#"
+// Stars all over the sky, with no pole where they crowd: on the six faces of a box round the eye.
+fn all_stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
+    let a = abs(dir);
+    var p = dir.xy / a.z;
+    var face = 3.0 + sign(dir.z);
+    if (a.x > a.y && a.x > a.z) {
+        p = dir.zy / a.x;
+        face = 9.0 + sign(dir.x);
+    } else if (a.y > a.z) {
+        p = dir.xz / a.y;
+        face = 15.0 + sign(dir.y);
+    }
+    return star(p * many + face * 40.0, size);
+}
+
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let time = model.custom[0].y;
     let dir = normalize(in.world_pos - scene.camera_pos.xyz);
+    // It has a front, which is a sky wide and has no line.
+    let front = model.custom[0].x * 2.0 - 0.5 - 0.5 * dir.z;
+    let grain = fract(52.9829189 * fract(dot(floor(in.clip_pos.xy), vec2<f32>(0.06711056, 0.00583715))));
+    if (smoothstep(0.0, 1.0, front) <= grain) { discard; }
     let high = dir.y;
-    let q = vec2<f32>(atan2(dir.x, -dir.z), high * 1.15);
-    let dust = noise2(q * 4.0 + 3.0) * 0.6 + noise2(q * 11.0 + time * 0.004) * 0.4;
-    var dark = mix(vec3<f32>(0.016, 0.010, 0.044), vec3<f32>(0.004, 0.006, 0.026), smoothstep(-0.1, 0.6, high));
-    dark += vec3<f32>(0.050, 0.022, 0.085) * smoothstep(0.35, 0.85, dust);
-    let white = vec3<f32>(0.90, 0.88, 1.0);
-    dark += white * (star(q * 21.0, 0.085) * 2.2 + star(q * 47.0 + 31.0, 0.12) * 1.1 + star(q * 90.0 - 7.0, 0.17) * 0.4);
-    return vec4<f32>(dark, smoothstep(0.0, 1.0, model.custom[0].x));
+    // Clouds that have no direction in which they are drawn out.
+    let near = noise2(dir.xz * 3.1 + dir.y * 2.0 + 3.0) * 0.5 + noise2(dir.xy * 6.7 - dir.z * 3.0 + 8.0) * 0.3
+        + noise2(dir.zy * 14.0 + dir.x * 5.0 + time * 0.004) * 0.2;
+    let fine = noise2(dir.xz * 23.0 + dir.y * 17.0) * 0.6 + noise2(dir.yx * 47.0 - dir.z * 31.0) * 0.4;
+    var dark = mix(vec3<f32>(0.017, 0.010, 0.046), vec3<f32>(0.004, 0.006, 0.028), smoothstep(-0.1, 0.7, high));
+    dark += vec3<f32>(0.046, 0.020, 0.080) * smoothstep(0.40, 0.80, near);
+    // The Milky Way goes the length of the shed, up from behind the doors and over the roof.
+    let off = dot(dir, normalize(vec3<f32>(1.0, 0.24, 0.16))) + 0.05 * (near - 0.5);
+    let band = exp(-pow(off * 4.2, 2.0));
+    let core = exp(-pow(off * 10.0, 2.0));
+    let lanes = smoothstep(0.30, 0.62, near * 0.55 + fine * 0.45 + 0.10 * abs(off) * 10.0);
+    dark += (vec3<f32>(0.050, 0.040, 0.105) * band + vec3<f32>(0.150, 0.095, 0.110) * core) * (0.18 + 0.82 * lanes) * (0.55 + 0.9 * fine);
+    let white = vec3<f32>(0.92, 0.90, 1.0);
+    let gold = vec3<f32>(1.0, 0.74, 0.50);
+    dark += white * all_stars(dir, 11.0, 0.050) * 3.2;
+    dark += gold * all_stars(dir.zxy, 15.0, 0.055) * 2.0;
+    dark += white * (all_stars(dir, 31.0, 0.095) * 1.5 + all_stars(dir.yzx, 62.0, 0.15) * (0.4 + 1.2 * band));
+    return vec4<f32>(dark, 1.0);
 }
 "#;
 
-/// Hangs that night behind everything one sees through the doors.
+/// Hangs that night behind everything.
 pub fn over(scene: &mut Scene) -> NodeId {
     const ROUND: f32 = 225.0;
-    let mut wall = Parts::new();
-    wall.sheet(24, 1, |u, v| {
-        let (s, c) = (1.9 * (u - 0.5)).sin_cos();
-        (Vec3::new(s * ROUND, 235.0 * v - 6.0, -HALF_L - c * ROUND), [u, v])
+    let mut dome = Parts::new();
+    dome.sheet(32, 12, |u, v| {
+        let (s, c) = (TAU * u).sin_cos();
+        let (up, out) = (-0.10 + (PI * 0.5 + 0.10) * v).sin_cos();
+        (Vec3::new(s * out, up, c * out) * ROUND, [u, v])
     });
-    let shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{STARS_WGSL}{OVER_WGSL}"))
-        .transparent()
-        .with_double_sided(true);
+    let shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{STARS_WGSL}{OVER_WGSL}")).with_double_sided(true);
     scene.add(
-        Mesh::from_shader(Geometry::custom(wall.mesh()), shader)
+        Mesh::from_shader(Geometry::custom(dome.mesh()), shader)
             .with_name("late-over")
             .with_cast_shadow(false)
             .with_receive_shadow(false)
@@ -278,9 +308,7 @@ pub fn under(scene: &mut Scene, middle: Vec3, half: Vec2) -> NodeId {
 /// dust and do not go out.
 pub fn stars(scene: &mut Scene) -> NodeId {
     let look = plain(0xffffff, 1.0, 0.0).with_emissive(9.0);
-    let mut bead = Parts::new();
-    bead.bead(1.0, Vec3::ZERO, Quat::IDENTITY);
-    let mut mesh = InstancedMesh::new(Geometry::custom(bead.mesh()), look, STARS)
+    let mut mesh = InstancedMesh::new(Geometry::custom(super::dust::speck()), look, STARS)
         .with_name("late-stars")
         .with_cast_shadow(false)
         .with_receive_shadow(false)

@@ -115,15 +115,19 @@ impl Music {
     /// Somebody pressed play: the second time while it plays, there is something to see.
     fn press(&mut self) {
         if self.plays() {
-            self.spins = SPINS;
-            self.left = self.left.max(SPINS + 1.0);
+            self.spin();
         } else {
             self.left = PHRASES * PHRASE;
             self.played = 0.0;
         }
     }
 
-    /// Moves on. Returns whether the phrase begins again.
+    fn spin(&mut self) {
+        self.spins = SPINS;
+        self.left = self.left.max(SPINS + 1.0);
+    }
+
+    /// Moves on. Returns whether the phrase begins again. With the second one somebody cannot keep still.
     fn step(&mut self, dt: f32) -> bool {
         // Those who have a tune of their own keep the same time.
         let was = (self.played / PHRASE).floor();
@@ -132,7 +136,11 @@ impl Music {
         self.spins = (self.spins - dt).max(0.0);
         let on = self.plays();
         self.left = (self.left - dt).max(0.0);
-        on && (first || (self.played / PHRASE).floor() > was)
+        let now = (self.played / PHRASE).floor();
+        if on && was == 0.0 && now > was {
+            self.spin();
+        }
+        on && (first || now > was)
     }
 }
 
@@ -216,6 +224,7 @@ impl Night {
     pub(super) fn play(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         if facts.used == Some(BOOMBOX) {
             self.music.press();
+            self.further();
             acts.cue("depot-press", super::booth::BOX, 0.8);
         }
         if self.music.step(dt) {
@@ -244,6 +253,7 @@ impl Night {
             Booth::Dark => {
                 if facts.used == Some(BOOTH) {
                     self.booth = Booth::Poses(0.0);
+                    self.idle = 0.0;
                     acts.cue("depot-press", slot, 0.7);
                 }
             }
@@ -402,6 +412,7 @@ impl Night {
         let down = if back { CAST - 1 - who } else { who - FIRST };
         let left = if times >= RALLY { LONG } else { down as u8 };
         acts.cue("depot-ball", at, 0.8);
+        self.further();
         self.ball = Ball::Flies(Pass {
             item,
             from: at,

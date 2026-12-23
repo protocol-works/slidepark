@@ -1,6 +1,5 @@
-//! What grows round the way of the last tram: petals of iron and glass that open out of both doorways into
-//! the shed, row upon row, a rose in the round window over them, a tunnel of them outside the door, and the
-//! long funnel over the hill, with neon in its leading and a spiral at its end. All of it glows and turns,
+//! What grows round the way of the last tram: petals of lead and glass all along the walls of the shed, a rose in
+//! the round window over the doors, a tunnel of them some way out, and the long funnel over the hill, with neon in its leading and a spiral at its end. All of it glows and turns,
 //! and nothing of it is quick.
 
 use std::f32::consts::TAU;
@@ -12,6 +11,7 @@ use super::super::{HALF_L, TRACKS, TRAM_Z};
 use super::path::axis;
 use super::petals::{self, Petal};
 use super::state::ease;
+use crate::interact::kit::plain;
 use crate::neon::{Neon, Shape, Turns, hue};
 use crate::vision::{Bloom, Stuff, pane_colour, petals as in_glass};
 
@@ -40,6 +40,9 @@ pub struct Blooms {
     iron: NodeId,
     glass: NodeId,
     petals: Vec<Petal>,
+    /// The tubes round some of them, and which those are.
+    tubes: NodeId,
+    edged: Vec<Petal>,
     lamps: Vec<usize>,
 }
 
@@ -63,13 +66,9 @@ fn funnel() -> (Vec<(Mat4, f32)>, Shape) {
             Vec2::new(wide(k), long * (1.0 - k))
         })
         .collect();
-    const FOLDS: usize = 22;
-    let whole = Bloom::over(&line, FOLDS as u32, 1.7, 0.0, (0.58, 1.04));
+    const FOLDS: u32 = 22;
     // Two rows of every five, and between them the night.
-    let lace = (whole.places().enumerate())
-        .filter(|(i, _)| matches!(i / FOLDS % 5, 0 | 1))
-        .map(|(_, petal)| petal)
-        .collect();
+    let lace = (Bloom::over(&line, FOLDS, 1.7, 0.0, (0.58, 1.04)).laced(FOLDS, (2, 5)).places()).collect();
     let mut shape = Shape::default();
     const STRANDS: u32 = 7;
     const STEPS: u32 = 110;
@@ -116,20 +115,22 @@ impl Blooms {
             place,
             round(70.0),
         );
-        // The tunnel: from the wall out, round the way of the empty track.
+        // The tunnel: some way out, round the way of the empty track, wider and wider towards the funnel, and open
+        // enough to see that behind it.
+        const LONG: f32 = 17.0;
         let line: Vec<Vec2> = (0..=8)
             .map(|i| {
                 let k = i as f32 / 8.0;
-                Vec2::new(4.3 - 1.75 * (1.0 - k * k), -11.0 + 11.0 * (1.0 - k))
+                Vec2::new(4.9 + 3.3 * k, -LONG * k)
             })
             .collect();
-        let throat = Bloom::over(&line, 18, 1.75, 0.18, (0.84, 0.52));
+        let throat = Bloom::over(&line, 18, 1.75, 0.18, (0.84, 0.52)).laced(18, (1, 3));
         let (tunnel, _) = throat.raise(
             scene,
             &mut neon,
             stuff,
-            (0.035, 3, GLOWS),
-            along(0.35),
+            (0.04, 2, GLOWS),
+            along(6.0),
             round(-64.0),
         );
         // The funnel over the hill.
@@ -149,22 +150,35 @@ impl Blooms {
 
         let all = petals::all(windows, &super::bunting::flags());
         let folded: Vec<Mat4> = all.iter().map(|petal| petal.at(0.0)).collect();
-        // Lead that catches what light there is along its edges.
+        // Lead: grey, and never quite dark.
         let lead = stuff.with_frames(
-            stuff.iron.with_color_hex(0xb4aea6).with_metallic(0.9).with_roughness(0.34).with_clearcoat(0.6, 0.18),
+            stuff.iron.with_color_hex(0xc6c4c0).with_metallic(0.35).with_roughness(0.42).with_clearcoat(0.0, 0.2),
         );
         let (iron, mut glass) = in_glass(&lead, &folded);
         for (i, petal) in all.iter().enumerate() {
             let pane = pane_colour(petal.hue, 7000 + i as u32);
-            glass.set_color_at(i, pane.map(|c| c * petal.clear));
+            // Some have the lamp right behind them, and some have next to none.
+            let own = relic::core::math::hash(i as i32, 611);
+            glass.set_color_at(i, pane.map(|c| c * petal.clear * (0.35 + 1.15 * own * own)));
         }
         let ready = |mesh: InstancedMesh| {
             mesh.with_cast_shadow(false)
-                .with_frustum_culled(false)
                 .with_reflect_in_mirrors(true)
         };
         let iron = scene.add_instanced_mesh(ready(iron));
         let glass = scene.add_instanced_mesh(ready(glass));
+        // Now and then one has a tube round it.
+        let edged: Vec<Petal> = all.iter().enumerate().filter(|(i, _)| i % 6 == 2).map(|(_, petal)| *petal).collect();
+        let mut tubes = InstancedMesh::from_matrices(
+            Geometry::custom(petals::edge()),
+            plain(0xffffff, 1.0, 0.0),
+            edged.iter().map(|petal| petal.at(0.0)),
+        );
+        for (i, petal) in edged.iter().enumerate() {
+            let [r, g, b, _] = hue(petal.hue + 0.12);
+            tubes.set_color_at(i, [r, g, b]);
+        }
+        let tubes = scene.add_instanced_mesh(ready(tubes.with_name("late-edges")).with_reflect_in_mirrors(false));
         let lamps = (LAMPS.iter())
             .map(|(turn, ..)| {
                 let [r, g, b, _] = hue(*turn);
@@ -177,13 +191,15 @@ impl Blooms {
             neon,
             grown: [
                 (rose, 6.4, 3.0),
-                (tunnel, 2.4, 5.0),
-                (long, 4.6, 8.0),
+                (tunnel, 5.2, 7.0),
+                (long, 3.4, 8.0),
                 (spiral, 3.0, 7.0),
             ],
             iron,
             glass,
             petals: all,
+            tubes,
+            edged,
             lamps,
         };
         blooms.hide(scene);
@@ -192,7 +208,7 @@ impl Blooms {
 
     /// Everything that has to be out of sight when it is another year.
     pub fn hide(&self, scene: &mut Scene) {
-        for node in (self.grown.iter().map(|(node, ..)| *node)).chain([self.iron, self.glass]) {
+        for node in (self.grown.iter().map(|(node, ..)| *node)).chain([self.iron, self.glass, self.tubes]) {
             scene.set_visible(node, false);
         }
         for lamp in &self.lamps {
@@ -213,24 +229,27 @@ impl Blooms {
         }
         self.neon.run(scene, time, 0.8 * ease((t - 1.5) / 2.0));
         let open = t > 3.4;
-        for node in [self.iron, self.glass] {
+        for (node, petals) in [(self.iron, &self.petals), (self.glass, &self.petals), (self.tubes, &self.edged)] {
             scene.set_visible(node, open);
             if let Some(mesh) = scene.instanced_mesh_mut(node).filter(|_| open) {
                 mesh.refit_matrices(|index, matrix| {
-                    if let Some(petal) = self.petals.get(index) {
+                    if let Some(petal) = petals.get(index) {
                         *matrix = petal.at(t);
                     }
                 });
             }
         }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.glass) {
-            mesh.material.emissive = WITHIN * ease((t - 3.4) / 4.0);
+        for (node, bright) in [(self.glass, WITHIN), (self.tubes, 2.6)] {
+            if let Some(mesh) = scene.instanced_mesh_mut(node) {
+                mesh.material.emissive = bright * ease((t - 3.4) / 4.0);
+            }
         }
         for (i, (lamp, (_, bright, (middle, wide)))) in self.lamps.iter().zip(LAMPS).enumerate() {
             let own = i as f32 / LAMPS.len() as f32;
             let round = (own + time / 44.0) * TAU;
             let (sin, cos) = round.sin_cos();
-            let from = if i < 4 { 4.0 } else { 6.5 };
+            // Only once it is dark.
+            let from = if i < 4 { 6.5 } else { 8.5 };
             if let Some(light) = scene.point_lights_mut().get_mut(*lamp) {
                 let way = Vec3::new(cos, (round * 2.0).sin(), -sin * cos.abs().max(0.4));
                 light.position = middle + wide * way;
@@ -240,9 +259,9 @@ impl Blooms {
     }
 }
 
-/// How the light of the evening goes as the night comes in, `0.0..=1.0`.
+/// How the light of the evening goes as the night comes in, `0.0..=1.0`. It is gone before the roof goes.
 pub fn dusk(t: f32) -> f32 {
-    ease((t - 1.5) / 9.0)
+    ease((t - 0.8) / 6.4)
 }
 
 #[cfg(test)]
