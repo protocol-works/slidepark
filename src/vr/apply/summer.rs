@@ -143,12 +143,13 @@ mod tests {
                 .config()
                 .apply_to_scene(&mut scene, name);
             [plain, papered].map(|n| {
-                scene
-                    .material_mut(n)
-                    .is_some_and(|m| m.detail_map.is_some())
+                scene.material_mut(n).map_or(0, |m| {
+                    assert!(m.detail_map.is_none());
+                    u8::from(m.normal_map.is_some())
+                })
             })
         };
-        assert_eq!(left("pier"), [true, false]);
-        assert_eq!(left("depot"), [false, false]);
+        assert_eq!(left("pier"), [1, 0]);
+        assert_eq!(left("depot"), [0, 0]);
     }
 }

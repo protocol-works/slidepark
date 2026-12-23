@@ -2,6 +2,7 @@
 
 mod gather;
 mod geometry;
+mod grain;
 mod levels;
 mod lights;
 mod overdraw;
@@ -167,6 +168,7 @@ impl VrConfig {
             })
             .collect();
         let is_summer = super::lamps::are_chosen(scene_name);
+        let mut pictures = grain::Pictures::new();
         for (node, is_instanced, is_foliage_name, is_close) in nodes {
             let Some(m) = scene.material_mut(node) else {
                 continue;
@@ -192,6 +194,7 @@ impl VrConfig {
             }
             // In the third lap some timber has no other picture than that of its grain.
             let is_all_there_is = is_summer && m.albedo_map.is_none();
+            let grain_only = is_all_there_is && m.detail_map.is_some();
             if !self.detail_maps && !is_close && !is_all_there_is {
                 m.detail_map = None;
             }
@@ -236,6 +239,9 @@ impl VrConfig {
                         m.ior = 1.5;
                     }
                 }
+            }
+            if grain_only && !self.detail_maps && from == SceneMark::default() {
+                grain::as_a_picture(scene, node, &mut pictures);
             }
         }
         if !self.clearcoat_wetness {
