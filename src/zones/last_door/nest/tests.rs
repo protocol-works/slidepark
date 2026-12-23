@@ -1,5 +1,6 @@
 //! What has to hold for the frames however far one goes.
 
+use super::super::frames::{DEEP, HOLE, OUTER, PANES, RIBBONS, Ribbon};
 use super::super::{FAR, OPENING};
 use super::order::LEANS;
 use super::*;
@@ -73,9 +74,13 @@ fn the_ribbons_have_no_gaps() {
 #[test]
 fn it_grows_and_falls_away() {
     assert!((-2..=2).all(|id| has(id) == has::HOOPS | has::WEB));
-    assert_eq!((-60..60).fold(0, |all, id| all | has(id)), 0x1ff);
+    assert_eq!((-60..60).fold(0, |all, id| all | has(id)), 0x3ff);
     assert!((3..9).all(|id| has(id) & has::GOLD != 0));
-    assert!((9..40).all(|id| has(id) & (has::GOLD | has::RIBBONS) == has::RIBBONS));
+    let of = |id: i64| has(id) & (has::GOLD | has::RIBBONS | has::FINE | has::LIGHT);
+    assert!((9..14).all(|id| of(id) == has::RIBBONS));
+    assert!((14..19).all(|id| of(id) == has::LIGHT));
+    // Round the door they are back, or nothing of them would be left to fade.
+    assert!((19..40).all(|id| of(id) == has::RIBBONS | has::FINE));
     assert!((0..40).all(|id| has(id) == has(-id)));
 }
 
@@ -92,5 +97,16 @@ fn no_frame_jumps_while_one_walks() {
             assert!((b.1 / a.1 - 1.0).abs() < 0.01);
         }
         was = now;
+    }
+}
+
+/// Two things that lie side by side on the wheel do so in the morning too.
+#[test]
+fn no_colour_jumps_in_the_morning() {
+    for k in -300..300 {
+        let (a, b) = (k as f32 * 0.01, (k + 1) as f32 * 0.01);
+        assert!((dawns(20, a) - dawns(20, b)).abs() < 0.011);
+        assert!((0.35..0.83).contains(&dawns(20, a)));
+        assert_eq!(dawns(18, a), a);
     }
 }

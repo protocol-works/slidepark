@@ -5,8 +5,8 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::sea::{DAWN_WGSL, STAR, SUN};
-use super::state::{HINGE, LastDoor, RISES, smooth};
+use super::diamond::Diamond;
+use super::state::{HINGE, LastDoor, smooth};
 use super::{DOOR, FLOOR, OPENING, TABLE};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
@@ -19,9 +19,6 @@ const DEEP: f32 = 0.16;
 pub(super) const LEAF: f32 = 0.042;
 /// The top of the table, and its height.
 const TOP: Vec3 = Vec3::new(0.62, 0.028, 0.44);
-/// How far away the diamond is when it has become a star, and how large it was in the goggles.
-const AWAY: f32 = 240.0;
-const STONE: f32 = 0.017;
 
 /// What of it moves.
 #[derive(Clone, Copy, Debug)]
@@ -31,12 +28,13 @@ pub(super) struct Threshold {
     goggles: NodeId,
     /// The tube of the goggles.
     screen: Option<NodeId>,
-    stone: NodeId,
+    diamond: Diamond,
     light: usize,
     /// In the doorway, on the inner sides of the posts and of the leaf.
     warm: usize,
-    /// What the diamond throws on the table and the door as it goes up.
-    cool: usize,
+    /// At night: before the leaf, so that it is white among all the colours and one sees its panels; and over the table.
+    white: usize,
+    lamp: usize,
 }
 
 /// What the player can use: the parts of the table and of the leaf, and what is solid.
@@ -262,7 +260,7 @@ fn dust() -> Texture2D {
             // And the two eyecups behind it.
             let cup = Vec2::new(own.x.abs() - 0.034, own.y + 0.052).length() - 0.027;
             let off = from.min(cup.max(0.0));
-            let clean = smooth((off - 0.002) / 0.014);
+            let clean = smooth((off - 0.002) / 0.026);
             // It lies thickest right round where something has stood.
             let rim = 0.20 * (-((off - 0.022) / 0.012).powi(2)).exp();
             let edge = (Vec2::new(TOP.x, TOP.z) * 0.5 - at.abs()).min_element();
@@ -290,7 +288,8 @@ fn patch() -> MeshData {
         let first = mesh.vertices.len() as u16;
         let around = (0..SIDES).map(|k| middle + rim(f32::from(k) / f32::from(SIDES) * TAU));
         for at in std::iter::once(middle).chain(around) {
-            let uv = [at.x / 0.2 + 0.5, at.y / 0.2 + 0.5];
+            // The grain of the table goes on in it.
+            let uv = (Vec2::from_angle(-0.3).rotate(at) + Vec2::new(TOP.x, TOP.z) * 0.5).to_array();
             (mesh.vertices).push(Vertex::new([at.x, 0.0, at.y], [0.0, 1.0, 0.0], uv));
         }
         for k in 0..SIDES {
@@ -309,86 +308,6 @@ fn patch() -> MeshData {
         fan(Vec2::new(side * 0.034, -0.052), &|angle| {
             Vec2::from_angle(angle) * 0.047
         });
-    }
-    mesh
-}
-
-/// A cut stone mirrors the sky on its facets, and through them one sees those of its far side, each with a piece of the
-/// sky from somewhere else: most are dark, and the few that catch the sun split it. Uniforms: 0 = how much of a star it
-/// is, the time, and how much of the night there is; 1 = where the sun is.
-const STONE_WGSL: &str = r"
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let star = model.custom[0].x;
-    let time = model.custom[0].y;
-    let night = model.custom[0].z;
-    let sun = normalize(model.custom[1].xyz);
-    let way = normalize(in.world_pos - scene.camera_pos.xyz);
-    let n = normalize(in.world_normal);
-    let facing = clamp(-dot(way, n), 0.0, 1.0);
-    let out = reflect(way, n);
-    var c = sky_at_dawn(out, sun, time) * (0.07 + 0.60 * pow(1.0 - facing, 4.0)) * select(0.55, 1.0, out.y > 0.0);
-    // The far side: two sets of kites that point against each other.
-    let side = (atan2(in.uv.y, in.uv.x) / 6.2831853 + 0.5) * 16.0;
-    let ring = floor(length(in.uv) * 3.4 + abs(fract(side) - 0.5) * 1.6);
-    let cell = vec2<f32>(floor(side) + 40.0 * step(0.0, n.y), ring);
-    let leans = vec3<f32>(hash(cell + 1.3), hash(cell + 4.7), hash(cell + 8.9)) * 2.0 - 1.0;
-    let back = normalize(reflect(refract(way, n, 0.42), normalize(n + leans * 0.9)));
-    c += sky_at_dawn(vec3<f32>(back.x, abs(back.y), back.z), sun, time) * (0.08 + 1.5 * pow(hash(cell + 2.1), 2.5));
-    // At night it is dark in there but for the colours of what stands round it.
-    c *= mix(1.0, 0.13, night);
-    // Every colour leaves it another way: a facet that catches a light has one, and as it turns the next.
-    let turn = dot(back, normalize(leans + vec3<f32>(0.0, 0.3, 0.0))) * 1.7 + hash(cell + 3.3);
-    let one = 0.5 + 0.5 * cos(6.2831853 * (turn + vec3<f32>(0.0, 0.33, 0.67)));
-    let catches = pow(hash(cell + 6.6), 3.0) * smoothstep(-0.2, 0.9, dot(back, normalize(vec3<f32>(sun.x, 0.5, sun.z))));
-    c += one * one * catches * mix(2.2, 3.4, night);
-    let glare = max(dot(back, sun), 0.0);
-    c += (0.35 + 0.65 * one) * (pow(glare, 60.0) * 9.0 + pow(glare, 9.0) * 1.6) * (1.0 - 0.6 * night);
-    return vec4<f32>(mix(c, vec3<f32>(5.5, 6.4, 7.0), star), 1.0);
-}
-";
-
-/// The diamond, one metre from its girdle to its middle.
-fn stone() -> MeshData {
-    let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    let ring = |r: f32, y: f32, from: f32| {
-        (0..16).map(move |k| {
-            let angle = (k as f32 + from) / 16.0 * TAU;
-            Vec3::new(angle.cos() * r, y, angle.sin() * r)
-        })
-    };
-    let table: Vec<Vec3> = ring(0.55, 0.38, 0.0).collect();
-    let girdle: Vec<Vec3> = ring(1.0, 0.0, 0.5).collect();
-    // Between the girdle and the point below every other edge is a little out, which cuts it into kites.
-    let below: Vec<Vec3> = (ring(0.52, -0.5, 0.5).enumerate())
-        .map(|(k, at)| {
-            if k % 2 == 0 {
-                at
-            } else {
-                at * Vec3::new(0.86, 1.0, 0.86)
-            }
-        })
-        .collect();
-    let mut face = |a: Vec3, b: Vec3, c: Vec3| {
-        let mut normal = (b - a).cross(c - a).normalize_or(Vec3::Y);
-        let (mut b, mut c) = (b, c);
-        if normal.dot(a + b + c) < 0.0 {
-            (normal, b, c) = (-normal, c, b);
-        }
-        for p in [a, b, c] {
-            mesh.indices.push(mesh.vertices.len() as u16);
-            let uv = [p.x, p.z];
-            (mesh.vertices).push(Vertex::new(p.to_array(), normal.to_array(), uv));
-        }
-    };
-    for k in 0..16 {
-        let next = (k + 1) % 16;
-        face(Vec3::Y * 0.38, table[k], table[next]);
-        face(table[k], girdle[k], table[next]);
-        face(table[next], girdle[k], girdle[next]);
-        face(girdle[k], girdle[next], below[k]);
-        face(girdle[next], below[next], below[k]);
-        face(below[k], below[next], Vec3::NEG_Y * 1.05);
     }
     mesh
 }
@@ -445,7 +364,8 @@ impl Threshold {
         hang(scene, sill, wood, "door-sill", DOOR, whole);
         let turns = hang(scene, painted(leaf()), paint, "door-leaf", HINGE, whole);
         let fittings = hang(scene, brass(), brass_stuff, "door-brass", Vec3::ZERO, turns);
-        uses.leaf = vec![turns, fittings];
+        // Only its brass is outlined, or there would be a bright line all round the leaf.
+        uses.leaf = vec![fittings];
 
         // As far as the sea wets it, it is darker and shines.
         let [wet, dark] = {
@@ -506,13 +426,7 @@ impl Threshold {
             scene.graph_mut().set_parent(part, Some(goggles));
             screen = screen.or(scene.shader_mut(part).map(|_| part));
         }
-        let glass = ShaderMaterial::from_fragment(format!("{DAWN_WGSL}{STONE_WGSL}"));
-        let stone = scene.add(
-            Mesh::from_shader(Geometry::custom(stone()), glass)
-                .with_name("diamond")
-                .with_cast_shadow(false)
-                .with_scale(Vec3::splat(STONE)),
-        );
+        let diamond = Diamond::new(scene);
         // The evening of the other room falls out over the water.
         // It is as narrow as the doorway, for there is no wall beside that.
         let from = DOOR + Vec3::new(0.0, 1.6, -1.0);
@@ -521,8 +435,12 @@ impl Threshold {
             .with_cast_shadow(true);
         let light = scene.add_spot_light(light);
 
-        let [warm, cool] = [(0xff_a0_50, 1.7), (0xd8_ea_ff, 2.6)]
-            .map(|(hex, far)| scene.add_point_light(PointLight::new(Vec3::ZERO, hex, 0.0, far)));
+        let [warm, white, lamp] = [
+            (DOOR + Vec3::new(0.0, 1.15, -0.30), 0xff_a0_50, 1.7),
+            (DOOR + Vec3::new(-1.6, 2.4, 2.7), 0xd6_de_ff, 6.0),
+            (TABLE + Vec3::new(-0.16, 0.5, -0.12), 0xff_c8_90, 1.4),
+        ]
+        .map(|(at, hex, far)| scene.add_point_light(PointLight::new(at, hex, 0.0, far)));
 
         let post = Vec3::new(JAMB, OPENING.y, DEEP);
         for side in [-1.0, 1.0] {
@@ -535,10 +453,11 @@ impl Threshold {
                 leaf: turns,
                 goggles,
                 screen,
-                stone,
+                diamond,
                 light,
                 warm,
-                cool,
+                white,
+                lamp,
             },
             uses,
         ))
@@ -559,37 +478,21 @@ impl Threshold {
             let calm = 13.0 + 17.0 * night + 9.0 * door.stirs();
             light.intensity = door.lights() * (calm + 40.0 * door.flood());
         }
-        if let Some(warm) = scene.point_lights_mut().get_mut(self.warm) {
-            warm.position = DOOR + Vec3::new(0.0, 1.15, -0.30);
-            warm.intensity = 1.5 * door.lights() * door.glare();
+        let night = door.night();
+        for (light, bright) in [
+            (self.warm, 1.5 * door.lights() * door.glare()),
+            // The edge of the leaf comes very near it as that swings open.
+            (self.white, 2.1 * night * (1.0 - 0.7 * smooth((door.leaf() - 0.44) / 0.22))),
+            (self.lamp, 0.5 * night),
+        ] {
+            if let Some(light) = scene.point_lights_mut().get_mut(light) {
+                light.intensity = bright;
+            }
         }
         // Without its diamond there is nothing on.
         if let Some(tube) = self.screen.and_then(|screen| scene.shader_mut(screen)) {
             tube.uniforms[0][0] = laid.map_or(0.0, |t| ((t - 2.2) / 0.9).clamp(0.0, 1.0));
         }
-        let k = laid.map_or(0.0, |t| ((t - 1.2) / RISES).clamp(0.0, 1.0));
-        let from = TABLE + Vec3::new(0.0, viewer::REST + 0.03, 0.05);
-        let high = from + Vec3::Y * 1.05 * smooth(k * 2.6);
-        // First straight up before one's eyes, where it hangs for a second, and then away.
-        let gone = ((k - 0.48) / 0.52).clamp(0.0, 1.0).powi(3);
-        let at = high.lerp(DOOR + STAR.normalize() * AWAY, gone);
-        let grown = 1.0 + 2.4 * smooth(k * 2.6);
-        scene.set_visible(self.stone, laid.is_some() && k < 1.0);
-        if let Some(cool) = scene.point_lights_mut().get_mut(self.cool) {
-            cool.position = at + Vec3::Z * 0.12;
-            cool.intensity = 0.9 * smooth(k * 6.0) * (1.0 - smooth(gone * 40.0));
-        }
-        if let Some(stone) = scene.transform_mut(self.stone) {
-            stone.position = at;
-            // A little towards whoever looks at it.
-            stone.rotation = Quat::from_rotation_x(0.45) * Quat::from_rotation_y(time * 0.45);
-            stone.scale = Vec3::splat(STONE * grown * (1.0 + gone * 26.0));
-        }
-        if let Some(stuff) = scene.shader_mut(self.stone) {
-            // What it is of a stone and what of a star.
-            stuff.uniforms[0] = [smooth((k - 0.70) / 0.25), time, door.night(), 0.0];
-            stuff.uniforms[1] = SUN.extend(0.0).to_array();
-        }
-        smooth((k - 0.9) / 0.1)
+        self.diamond.draw(scene, laid, night, time)
     }
 }

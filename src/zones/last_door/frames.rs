@@ -349,6 +349,8 @@ pub(super) const RIBBONS: [Ribbons; 3] = [
 /// Panes in a ribbon from one frame to the next, and how far the point of each reaches into the next, as in a feather.
 pub(super) const PANES: usize = 4;
 const POINTS: f32 = 0.5;
+/// Beads on a ribbon from one frame to the next.
+const STRUNG: usize = 6;
 
 /// What a ribbon is made of.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -379,6 +381,20 @@ impl Ribbons {
                 * Mat4::from_scale(Vec3::splat(GROWS.powf(pane)))
                 * Mat4::from_rotation_z(angle)
                 * Mat4::from_translation(Vec3::Z)
+        })
+    }
+
+    /// Beads strung along the middle of every one of them, seen from a frame, every third one a large one, and how far
+    /// along the way from one frame to the next each is.
+    pub fn beads(&self) -> impl Iterator<Item = (Mat4, f32)> {
+        (0..self.count * STRUNG).map(|i| {
+            let (ribbon, far) = (i / STRUNG, (i % STRUNG) as f32 / STRUNG as f32);
+            let angle = ribbon as f32 / self.count as f32 * TAU + self.twist * far;
+            let at = Vec3::new(angle.cos() * self.out, angle.sin() * self.out, 1.0);
+            let large = if i % 3 == 0 { 0.0125 } else { 0.0068 };
+            let grown = GROWS.powf(far);
+            let place = Mat4::from_translation(at * grown - Vec3::Z);
+            (place * Mat4::from_scale(Vec3::splat(large * grown)), far)
         })
     }
 

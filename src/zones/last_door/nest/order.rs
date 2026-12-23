@@ -21,11 +21,14 @@ pub(super) const WRITHES: f32 = 90.0;
 /// out of the depth, like the light.
 pub(super) const LEANS: f32 = 0.15;
 pub(super) const LEANT: [f32; 2] = [4.0, 4.0];
-/// From which frame on they are of gold, and from which on there are only ribbons.
+/// From which frame on they are of gold, from which on there are only ribbons, from which on nothing of those but their
+/// light, and from which on they are back, more of them than ever and in the colours of a morning.
 pub(super) const GOLD: i64 = 3;
 pub(super) const RIBS: i64 = 9;
-/// And from which on there are more of those.
-pub(super) const MORE: i64 = 13;
+pub(super) const LIGHT: i64 = 14;
+pub(super) const DAWNS: i64 = 19;
+/// Where on the wheel those colours are, and how far to either side of it: from orange over rose to violet.
+const MORNING: [f32; 2] = [0.59, 0.23];
 
 /// What a frame can have.
 pub(super) mod has {
@@ -42,6 +45,8 @@ pub(super) mod has {
     pub const WHEELS: u16 = 1 << 7;
     /// More of them, and finer.
     pub const FINE: u16 = 1 << 8;
+    /// Only the tubes along their edges, and beads of glass strung between those.
+    pub const LIGHT: u16 = 1 << 9;
 }
 
 /// The number of the frame in place `slot` once `passed` have gone by.
@@ -51,7 +56,7 @@ pub(super) fn frame_in(slot: usize, passed: f32) -> i64 {
 }
 
 /// What frame `id` has. The first ones either way are bare hoops with a web in them, then they are of gold and glass, and
-/// in the end the gold falls away and all of it winds.
+/// then the gold falls away and all of it winds; and then even that is gone but for its light, before it all comes back.
 pub(super) fn has(id: i64) -> u16 {
     let id = id.abs();
     let web = if id % 3 == 2 { has::WEB } else { 0 };
@@ -63,8 +68,11 @@ pub(super) fn has(id: i64) -> u16 {
     if id < GOLD {
         return has::HOOPS | has::WEB;
     }
+    if (LIGHT..DAWNS).contains(&id) {
+        return has::LIGHT | web | wheels;
+    }
     if id >= RIBS {
-        let fine = if id >= MORE { has::FINE } else { 0 };
+        let fine = if id >= DAWNS { has::FINE } else { 0 };
         return has::RIBBONS | web | wheels | fine;
     }
     let kind = match (id, id % 3) {
@@ -114,4 +122,15 @@ pub(super) fn winds(id: i64, turns: f32, heat: f32) -> Vec3 {
 /// The colour of frame `id`: each a step further round the wheel.
 pub(super) fn tint(id: i64) -> f32 {
     id as f32 * 0.115
+}
+
+/// The colour that something on frame `id` really has that would be `around` on the wheel: in the end there are none left
+/// but those of the morning.
+pub(super) fn dawns(id: i64, around: f32) -> f32 {
+    if id.abs() < DAWNS {
+        return around;
+    }
+    // There and back again, so that nothing jumps where the wheel begins anew.
+    let there = (around.rem_euclid(1.0) * 2.0 - 1.0).abs() * 2.0 - 1.0;
+    MORNING[0] + MORNING[1] * there
 }

@@ -8,10 +8,10 @@
 use super::FAR;
 
 /// How much nearer the door comes with every metre at first, and at the most: at the end it is as far as one walks.
-const SLOW: f32 = 0.052;
+const SLOW: f32 = 0.038;
 const FAST: f32 = 2.5;
 /// Metres one walks before it gives, until it is at its fastest, and until it has come to rest.
-const HOLDS: f32 = 58.0;
+const HOLDS: f32 = 80.0;
 const GIVES: f32 = 5.0;
 const RESTS: f32 = 2.4;
 /// Metres to walk until one is there.
@@ -59,7 +59,7 @@ mod tests {
         let pace = |k: i32| (distance(k as f32 * step) - distance((k + 1) as f32 * step)) / step;
         let mut fastest: f32 = 0.0;
         for k in 0..(LONG / step) as i32 + 20 {
-            assert!(pace(k) > 0.045, "{k}");
+            assert!(pace(k) > 0.03, "{k}");
             assert!((pace(k + 1) - pace(k)).abs() < 0.06, "{k}");
             fastest = fastest.max(pace(k));
         }

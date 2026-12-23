@@ -30,8 +30,10 @@ impl Walker {
 
     /// In the tunnel, once it has begun.
     fn inside() -> Self {
-        let mut walker = Self::new(Year::Beside);
-        walker.walk(Vec3::ZERO, 3.0);
+        let mut walker = Self::new(Year::Today);
+        walker.walk(Vec3::ZERO, 0.1);
+        walker.year = Year::Beside;
+        walker.walk(Vec3::ZERO, 3.2);
         assert!(walker.acts.steps & (1 << LOOK) != 0);
         walker
     }
@@ -64,16 +66,16 @@ impl Walker {
 fn the_tunnel_goes_by_and_then_the_door_is_there() {
     let mut walker = Walker::inside();
     let pace = 2.8;
-    walker.walk(Vec3::NEG_Z * pace, 20.0);
+    walker.walk(Vec3::NEG_Z * pace, 27.5);
     assert!(walker.before() > FAR * 0.8, "{}", walker.before());
-    // By then there is nothing left of the gold where they are, and all is ribbons.
-    assert!(walker.door.passed > 13.0, "{}", walker.door.passed);
-    assert!(walker.door.heat() > 0.99 && walker.door.walked > 45.0);
+    // By then they have come through all there is, and the ribbons are back round the door.
+    assert!(walker.door.passed > 18.0, "{}", walker.door.passed);
+    assert!(walker.door.heat() > 0.99 && walker.door.walked > 65.0);
     assert!(walker.acts.steps & (1 << COME) == 0);
-    walker.walk(Vec3::NEG_Z * pace, 3.5);
+    walker.walk(Vec3::NEG_Z * pace, 3.9);
     assert!(walker.before() < 2.6, "{}", walker.before());
     assert!(walker.acts.steps & (1 << COME) != 0);
-    assert!(walker.door.passed > 16.0, "{}", walker.door.passed);
+    assert!(walker.door.passed > 20.0, "{}", walker.door.passed);
     // There it is as in any other room.
     let was = walker.feet;
     walker.walk(Vec3::new(-0.5, 0.0, -0.5), 1.0);
@@ -91,9 +93,9 @@ fn the_tunnel_goes_by_and_then_the_door_is_there() {
 #[test]
 fn nobody_gets_through_it_faster_by_running() {
     let mut walker = Walker::inside();
-    walker.walk(Vec3::NEG_Z * 5.2, 19.0);
+    walker.walk(Vec3::NEG_Z * 5.2, 27.0);
     assert!(walker.before() > FAR * 0.7, "{}", walker.before());
-    walker.walk(Vec3::NEG_Z * 5.2, 4.0);
+    walker.walk(Vec3::NEG_Z * 5.2, 4.4);
     assert!(walker.acts.steps & (1 << COME) != 0);
 }
 
@@ -103,7 +105,7 @@ fn nobody_misses_the_empty_sea() {
     let mut walker = Walker::new(Year::Beside);
     walker.walk(Vec3::NEG_Z * 2.8, 2.0);
     assert!(walker.door.open == 0.0 && walker.acts.steps == 0 && !walker.acts.together);
-    walker.walk(Vec3::ZERO, 1.5);
+    walker.walk(Vec3::ZERO, 7.5);
     assert!(
         (0.1..0.6).contains(&walker.door.open),
         "{}",
@@ -122,7 +124,7 @@ fn nobody_misses_the_empty_sea() {
 fn nobody_is_moved_who_does_not_move() {
     let mut walker = Walker::inside();
     for (pace, seconds) in [
-        (-2.8, 22.4),
+        (-2.8, 30.2),
         (-5.2, 0.4),
         (2.8, 3.0),
         (-2.8, 4.5),
@@ -145,7 +147,7 @@ fn nobody_is_moved_who_does_not_move() {
 #[test]
 fn it_all_goes_backwards_too() {
     let mut walker = Walker::inside();
-    walker.walk(Vec3::NEG_Z * 2.8, 24.0);
+    walker.walk(Vec3::NEG_Z * 2.8, 32.0);
     walker.feet = DOOR + Vec3::new(0.0, FLOOR, band::distance(band::LONG));
     walker.walk(Vec3::ZERO, 0.1);
     // As far as the door is still at hand, and then all of the tunnel.
@@ -160,9 +162,11 @@ fn it_all_goes_backwards_too() {
     assert_eq!(passed, walker.door.passed);
     walker.walk(Vec3::NEG_Z * 2.8, 13.0 / 2.8);
     assert!(walker.door.passed.abs() < 0.9, "{}", walker.door.passed);
-    // Nor does anybody get out of it at the side.
+    // Nor does anybody get out of it at the side: the sand goes by there too.
     walker.walk(Vec3::X * 2.8, 20.0);
     assert!((1.2..3.05).contains(&walker.feet.x), "{}", walker.feet);
+    let went = walker.feet.x - walker.door.drifted;
+    assert!((went - 2.8 * 20.0).abs() < 0.2, "{went}");
 }
 
 /// It comes with the first look, however short, and stays when the diamond is switched off and on again.

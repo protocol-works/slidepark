@@ -4,6 +4,7 @@
 //! and there is only a door on an empty sea at dawn; one can open it, and go through into the room where it all began.
 
 mod band;
+mod diamond;
 mod door;
 mod frames;
 mod nest;
@@ -122,11 +123,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 15.0);
     // Beaten by hand: it repeats nowhere.
     gilt.hex_tiling = true;
-    let sand = (ctx
+    let mut sand = (ctx
         .assets
         .material(&mut scene, "links", "beach_sand", 1.4)?)
     .with_normal_scale(0.4)
     .with_rim(0.0);
+    sand.hex_tiling = true;
     let sea = Sea::new(&mut scene, sand, FLOOR);
     let (threshold, uses) = Threshold::new(ctx, &mut scene)?;
     let path = path::Path::new(&mut scene);
@@ -179,7 +181,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         path.draw(scene, &now, time);
         nest.draw(scene, &now);
         let night = now.night();
-        sea.light(scene, night, star, time, now.walked);
+        let gone = Vec2::new(now.drifted, now.walked);
+        sea.light(scene, night, star, time, gone);
         rings.draw(scene, &now.wade, night, time);
     }));
     let shared = machine.clone();
@@ -211,12 +214,16 @@ fn script() -> Vec<Step> {
         Step::Shot("wound"),
         Step::Stride(4.5),
         Step::Shot("wild"),
-        Step::Stride(4.5),
-        Step::Shot("ribbons"),
+        Step::Stride(4.0),
+        Step::Shot("lines"),
+        Step::Stride(2.5),
+        Step::Shot("light"),
         Step::LookAt(DOOR + Vec3::new(14.0, 5.0, 10.0)),
         Step::Shot("aside"),
         Step::LookAt(look),
-        Step::Stride(1.9),
+        Step::Stride(4.0),
+        Step::Shot("morning"),
+        Step::Stride(3.8),
         Step::Shot("gives"),
         Step::Stride(0.9),
         Step::Shot("rushes"),

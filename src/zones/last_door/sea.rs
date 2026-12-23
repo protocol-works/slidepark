@@ -165,12 +165,12 @@ impl Sea {
         scene.hemisphere_light = Some(HemisphereLight::new(0xbf_cd_de, 0xa8_92_7e, 0.0));
         scene.fog = Some(Fog::new(0xff_ff_ff, 40.0, 320.0));
         let sea = Self { dome, sand };
-        sea.light(scene, 0.0, 0.0, 0.0, 0.0);
+        sea.light(scene, 0.0, 0.0, 0.0, Vec2::ZERO);
         sea
     }
 
-    /// Lights it: how much of it is `night`, and how bright the `star` is, `walked` metres along.
-    pub fn light(&self, scene: &mut Scene, night: f32, star: f32, time: f32, walked: f32) {
+    /// Lights it: how much of it is `night`, and how bright the `star` is, once the sand has gone by for `gone` metres.
+    pub fn light(&self, scene: &mut Scene, night: f32, star: f32, time: f32, gone: Vec2) {
         if let Some(sky) = scene.shader_mut(self.dome) {
             sky.uniforms[0] = [night, star, time, 0.0];
             sky.uniforms[1] = SUN.extend(0.0).to_array();
@@ -187,7 +187,8 @@ impl Sea {
             // At night there is no telling how deep it is.
             let pale = between(0.34, 0.027, night);
             sand.color = [pale, pale * 0.86, pale * 0.68];
-            sand.uv_offset[1] = -(walked * sand.uv_scale[1]).rem_euclid(1.0);
+            // It repeats nowhere, so there is no going back to where it began.
+            sand.uv_offset = [-gone.x * sand.uv_scale[0], -gone.y * sand.uv_scale[1]];
         }
         scene.directional_light.intensity = 2.1 * (1.0 - night).powf(1.4);
         if let Some(sky) = &mut scene.hemisphere_light {

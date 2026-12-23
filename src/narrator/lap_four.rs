@@ -106,7 +106,7 @@ pub const LINES: &[Line] = &[
     // The last line of all goes before anything else there is to say here.
     line("door-last", Room(LAST_DOOR), Lingers(0.6),
         "I'm early. Or it's very late."),
-    line("door-plain", Room(LAST_DOOR), Arrived(9.0),
+    line("door-plain", Room(LAST_DOOR), Arrived(6.5),
         "A door. Just the one, this time."),
     line("door-distance", Room(LAST_DOOR), Stuck(0, 24.0),
         "It keeps its distance. Goggles on, then, and keep walking."),
