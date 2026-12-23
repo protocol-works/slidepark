@@ -1,5 +1,7 @@
 //! What the station is built with: its materials, its solids, and what is only there from a visit on.
 
+use std::f32::consts::TAU;
+
 use relic::core::Vertex;
 use relic::prelude::*;
 
@@ -279,18 +281,77 @@ pub fn cut(parts: &mut Parts, size: Vec3, at: Vec3, turn: Quat, own: f32) {
     parts.add(&mesh, Mat4::from_rotation_translation(turn, at));
 }
 
-/// A thin bent bar, straight from point to point: a tenth of what [`Parts::bent`] costs.
+/// A thin bent bar, straight from point to point: a twentieth of what [`Parts::bent`] costs. Where it goes round
+/// a sharp corner it is made of two.
 pub fn bar(parts: &mut Parts, points: &[Vec3], radius: f32, sides: u32) {
-    for pair in points.windows(2) {
-        parts.rod(pair[0], pair[1], radius, sides);
+    let way = |k: usize| (points[k + 1] - points[k]).normalize_or(Vec3::Y);
+    let mut from = 0;
+    for k in 1..points.len() {
+        if k + 1 == points.len() || way(k - 1).dot(way(k)) < CORNER {
+            length(parts, &points[from..=k], radius, sides as u16);
+            from = k;
+        }
     }
+}
+
+/// A straight bar whose ends share the corners of its sides: half of what [`Parts::rod`] costs.
+pub trait Stick {
+    fn stick(&mut self, a: Vec3, b: Vec3, radius: f32, sides: u32);
+}
+
+impl Stick for Parts {
+    fn stick(&mut self, a: Vec3, b: Vec3, radius: f32, sides: u32) {
+        length(self, &[a, b], radius, sides as u16);
+    }
+}
+
+/// The cosine of the sharpest turn a bar takes in one piece.
+const CORNER: f32 = 0.80;
+
+/// A bar without a corner in it, closed at both ends.
+fn length(parts: &mut Parts, points: &[Vec3], radius: f32, sides: u16) {
+    let last = points.len() - 1;
+    let round = sides + 1;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let first = (points[1] - points[0]).normalize_or(Vec3::Y);
+    let mut out = first.any_orthonormal_vector();
+    let mut along = 0.0;
+    for (k, at) in points.iter().enumerate() {
+        let way = (points[(k + 1).min(last)] - points[k.saturating_sub(1)]).normalize_or(first);
+        // Carried on from the point before, so that the bar is not wrung.
+        out = (out - way * out.dot(way)).normalize_or(way.any_orthonormal_vector());
+        let across = way.cross(out);
+        if k > 0 {
+            along += at.distance(points[k - 1]);
+        }
+        for side in 0..=sides {
+            let turn = f32::from(side) / f32::from(sides) * TAU;
+            let normal = out * turn.cos() + across * turn.sin();
+            let place = *at + normal * radius;
+            let uv = [turn * radius, along];
+            (mesh.vertices).push(Vertex::new(place.to_array(), normal.to_array(), uv));
+        }
+        if k > 0 {
+            let above = k as u16 * round;
+            for side in 0..sides {
+                let (a, b) = (above - round + side, above + side);
+                mesh.indices.extend([a, a + 1, b, b, a + 1, b + 1]);
+            }
+        }
+    }
+    let end = last as u16 * round;
+    for side in 1..sides - 1 {
+        mesh.indices.extend([0, side + 1, side]);
+        mesh.indices.extend([end, end + side, end + side + 1]);
+    }
+    parts.add(&mesh, Mat4::IDENTITY);
 }
 
 /// A small ring of iron, for where there are hundreds of them.
 pub fn eyelet(parts: &mut Parts, at: Vec3, axis: Vec3, radius: f32, thick: f32) {
     let turn = Quat::from_rotation_arc(Vec3::Z, axis.normalize_or(Vec3::Z));
     // As round as its size asks for.
-    let round = (9.0 + radius * 42.0).min(40.0) as u32;
+    let round = (8.0 + radius * 34.0).min(32.0) as u32;
     let mesh = relic::core::torus_mesh(radius, thick, 5, round);
     parts.add(&mesh, Mat4::from_rotation_translation(turn, at));
 }

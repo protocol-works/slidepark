@@ -7,7 +7,7 @@ use relic::glam::Mat3;
 use relic::prelude::*;
 
 use super::plan::MIDDLE;
-use super::set::Set;
+use super::set::{Set, Stick};
 use super::state::{RING, Terminus};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive};
@@ -109,7 +109,7 @@ impl Bunting {
             .with_sheen(0.3, 0.6, 0xffffff)
             .with_rim(0.0);
         let mut rod = Parts::new();
-        rod.rod(Vec3::ZERO, Vec3::Y, 0.0055, 5);
+        rod.stick(Vec3::ZERO, Vec3::Y, 0.0055, 5);
         let hemp = StandardMaterial::from_hex(0x8c7a5c)
             .with_roughness(0.95)
             .with_rim(0.0);
@@ -163,10 +163,8 @@ impl Bunting {
                 let low = (down - along * down.dot(along)).normalize_or(Vec3::NEG_Y);
                 let low = Quat::from_axis_angle(along, blows) * low;
                 let turn = Mat3::from_cols(along, -low, along.cross(-low));
-                *matrix = Mat4::from_rotation_translation(
-                    Quat::from_mat3(&turn),
-                    from.lerp(to, 0.5),
-                );
+                *matrix =
+                    Mat4::from_rotation_translation(Quat::from_mat3(&turn), from.lerp(to, 0.5));
             });
         }
     }

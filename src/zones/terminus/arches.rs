@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::plan::{self, HIGH, OPENING, PIER, SPRING, THROUGH, arch};
-use super::set::{Set, voussoir};
+use super::set::{Set, Stick, voussoir};
 use crate::interact::kit::Parts;
 use crate::zone::yaw_forward;
 
@@ -33,8 +33,8 @@ pub fn build(set: &mut Set<'_>) {
         for side in [-1.0, 1.0] {
             let from = mouth + across * side * 0.98;
             let wall = arch(k) + across * side * OPENING + Vec3::Y * high;
-            iron.rod(from + ahead * 0.2, wall + ahead * 0.2, 0.035, 10);
-            iron.rod(
+            iron.stick(from + ahead * 0.2, wall + ahead * 0.2, 0.035, 10);
+            iron.stick(
                 from + ahead * 0.2 - Vec3::Y * 0.1,
                 wall + ahead * 0.2 - Vec3::Y * 0.9,
                 0.025,
@@ -58,7 +58,7 @@ pub fn build(set: &mut Set<'_>) {
     tube(set, &mut shell, &mut hoops, (lip, -ahead), 1.0);
     let across = ahead.cross(Vec3::Y);
     for side in [-0.75, 0.75] {
-        iron.rod(
+        iron.stick(
             lip - ahead * 0.35 + across * side - Vec3::Y * 0.62,
             (lip - ahead * 0.35 + across * side * 1.2).with_y(0.0),
             0.045,
@@ -249,7 +249,7 @@ fn tube(
         for k in 0..12 {
             let a = k as f32 / 12.0 * std::f32::consts::TAU;
             let at = pair[0] + turn * Vec3::new(a.cos() * 1.022, 0.0, a.sin() * 1.022);
-            iron.rod(at - way * 0.052, at + way * 0.052, 0.013, 6);
+            iron.stick(at - way * 0.052, at + way * 0.052, 0.013, 6);
         }
     }
     lining(set, &path, 0);

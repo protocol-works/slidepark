@@ -15,8 +15,8 @@ use super::props::Twins;
 use super::rig::{self, Rig};
 use super::shut::Shut;
 use super::signs::Signs;
-use super::stills::Stills;
 use super::state::{Leaf, Terminus, ease};
+use super::stills::Stills;
 use super::thrown::Thrown;
 use super::tunnel::Tunnel;
 use super::vault::{GROWS, Vault};
@@ -102,12 +102,7 @@ pub fn glows() -> Vec<(PointLight, u8)> {
         (-20.0, 13.0, 0xffb040),
         (-8.0, 4.0, 0xffb040),
     ]
-    .map(|(x, z, colour)| {
-        (
-            PointLight::new(Vec3::new(x, 5.5, z), colour, 20.0, 17.0),
-            1,
-        )
-    })
+    .map(|(x, z, colour)| (PointLight::new(Vec3::new(x, 5.5, z), colour, 20.0, 17.0), 1))
     .to_vec()
 }
 
@@ -253,7 +248,8 @@ impl Show {
         self.tunnel.show(scene, now.lit, now.here, time);
         self.signs.show(scene, now.lit, now.here, time);
         let heard = (now.lit > 2).then(|| now.clock.count());
-        self.board.show(scene, now.lit, heard, now.struck, now.stopped(), time);
+        self.board
+            .show(scene, now.lit, heard, now.struck, now.stopped(), time);
         // Who is on the tower comes up with it, and so does the plant.
         let below = Vec3::NEG_Y * below(2, visit, now.here);
         self.cast.show(scene, now, nobody, hangs, below, time);

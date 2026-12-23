@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::plan::{CLOCK, CLOCK_RADIUS, DAIS, DAIS_DEEP, DAIS_HALF};
 use super::rig::place;
-use super::set::{Set, hewn};
+use super::set::{Set, Stick, hewn};
 use super::shelter::column;
 use super::state::Terminus;
 use super::thirds::SOUNDS;
@@ -474,7 +474,7 @@ fn stand(iron: &mut Parts) {
         let outer = CLOCK + Vec3::new(2.95 * t.cos(), 4.9 + t.sin(), 0.1);
         let r = CLOCK_RADIUS + 0.18;
         let a = PI * 0.18 + t * 0.64;
-        iron.rod(
+        iron.stick(
             outer,
             at + Vec3::new(a.cos() * r, a.sin() * r, 0.05),
             0.022,

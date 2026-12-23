@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use relic::prelude::*;
 
 use super::plan::{MIDDLE, SHELTER, SHELTER_HALF};
-use super::set::{Set, hewn};
+use super::set::{Set, Stick, hewn};
 use crate::interact::kit::Parts;
 
 /// How high the eaves are, how high the ridge is, and how far the roof reaches over.
@@ -151,15 +151,15 @@ fn wall(iron: &mut Parts, glass: &mut Parts, a: Vec3, b: Vec3) {
         let middle = mid + along * side * quarter;
         // The bow.
         let r = quarter - 0.02;
-        let bow: Vec<Vec3> = (0..=8)
+        let bow: Vec<Vec3> = (0..=14)
             .map(|k| {
-                let t = k as f32 / 8.0 * std::f32::consts::PI;
+                let t = k as f32 / 14.0 * std::f32::consts::PI;
                 middle
                     + along * (t.cos() * r)
                     + Vec3::Y * (BOWS + 0.04 + t.sin() * r.min(EAVES - BOWS - 0.16))
             })
             .collect();
-        iron.bent(&bow, 0.016, 6);
+        super::set::bar(iron, &bow, 0.016, 6);
     }
     let (low, high) = (a + Vec3::Y * DADO, b + Vec3::Y * EAVES);
     let up = Vec3::Y * (EAVES - DADO);
@@ -200,12 +200,12 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
         let ribs = ((b - a).length() / 0.55).round() as u32;
         for k in 0..=ribs {
             let t = k as f32 / ribs as f32;
-            iron.rod(a.lerp(b, t), d.lerp(c, t), 0.018, 6);
+            iron.stick(a.lerp(b, t), d.lerp(c, t), 0.018, 6);
         }
         // Rafters from the wall plate outwards.
-        iron.rod(a, b, 0.035, 8);
+        iron.stick(a, b, 0.035, 8);
     }
-    iron.rod(tops[0], tops[1], 0.05, 10);
+    iron.stick(tops[0], tops[1], 0.05, 10);
     for top in tops {
         iron.turned(
             &[
@@ -244,14 +244,14 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
             Vec3::Z * out.z.signum() * f32::from(u8::from(out.z.abs() > 1.6)),
         ];
         for way in ways.into_iter().filter(|way| *way != Vec3::ZERO) {
-            let curl: Vec<Vec3> = (0..=7)
+            let curl: Vec<Vec3> = (0..=12)
                 .map(|k| {
-                    let t = k as f32 / 7.0 * FRAC_PI_2;
+                    let t = k as f32 / 12.0 * FRAC_PI_2;
                     post + way * (0.08 + 0.78 * (1.0 - t.cos()))
                         + Vec3::Y * (EAVES - 0.88 + 0.82 * t.sin())
                 })
                 .collect();
-            iron.bent(&curl, 0.02, 7);
+            super::set::bar(iron, &curl, 0.02, 7);
             iron.ring(
                 post + way * 0.27 + Vec3::Y * (EAVES - 0.24),
                 way.cross(Vec3::Y),
@@ -269,7 +269,7 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
 
 /// The clock on its bracket. It has twelve strokes on either face and no hands.
 fn clock(set: &mut Set<'_>, iron: &mut Parts) {
-    iron.rod(
+    iron.stick(
         CLOCK + Vec3::Y * CLOCK_RADIUS,
         CLOCK.with_y(EAVES + 0.05),
         0.022,
@@ -329,7 +329,7 @@ pub fn dial(face: &mut Parts, marks: &mut Parts, at: Vec3, out: Vec3, radius: f3
 /// The case of the flap board; what is on it is in `board.rs`.
 fn board(set: &mut Set<'_>, iron: &mut Parts) {
     for side in [-0.7, 0.7] {
-        iron.rod(
+        iron.stick(
             BOARD + Vec3::new(side, BOARD_HALF.y, 0.06),
             (BOARD + Vec3::new(side, 0.0, 0.06)).with_y(EAVES + 0.1),
             0.016,
@@ -371,7 +371,7 @@ fn furniture(set: &mut Set<'_>, iron: &mut Parts) {
     set.solid(seat + Vec3::Y * 0.24, Vec3::new(2.6, 0.48, 0.5), 0.0);
     let wood = set.skins.slats;
     set.put(slats, wood, "terminus-bench", 0);
-    iron.rod(LAMP + Vec3::Y * 0.1, LAMP.with_y(RIDGE - 0.1), 0.012, 6);
+    iron.stick(LAMP + Vec3::Y * 0.1, LAMP.with_y(RIDGE - 0.1), 0.012, 6);
     iron.turned(
         &[
             (0.02, 0.12),
@@ -544,7 +544,7 @@ fn lanterns(set: &mut Set<'_>) {
         let foot = lamp(k);
         let mut iron = Parts::new();
         column(&mut iron, foot, 2.9);
-        iron.rod(foot + Vec3::Y * 2.9, foot + Vec3::Y * 3.16, 0.03, 8);
+        iron.stick(foot + Vec3::Y * 2.9, foot + Vec3::Y * 3.16, 0.03, 8);
         iron.turned(
             &[(0.05, 0.0), (0.12, 0.04), (0.13, 0.07), (0.1, 0.08)],
             16,

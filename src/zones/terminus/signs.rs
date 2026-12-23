@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::hall::{OUT, SPRING};
 use super::plan::{MIDDLE, OVER, THROUGH};
-use super::set::{Set, eyelet, stud};
+use super::set::{Set, Stick, eyelet, stud};
 use super::state::ease;
 use super::vault::GROWS;
 use crate::interact::kit::Parts;
@@ -197,7 +197,7 @@ fn frame() -> Parts {
     for k in 0..32 {
         let a = k as f32 / 32.0 * TAU;
         let out = Vec3::new(a.cos(), a.sin(), 0.0);
-        iron.rod(out * RADIUS * 0.84, out * (RADIUS + 0.2), 0.014, 5);
+        iron.stick(out * RADIUS * 0.84, out * (RADIUS + 0.2), 0.014, 5);
         stud(&mut iron, out * (RADIUS + 0.2), 0.045);
         let next = (k as f32 + 0.5) / 32.0 * TAU;
         let mid = Vec3::new(next.cos(), next.sin(), 0.0) * RADIUS * 0.92;
@@ -205,7 +205,7 @@ fn frame() -> Parts {
     }
     // What it hangs by.
     for side in [-0.6, 0.6_f32] {
-        iron.rod(
+        iron.stick(
             Vec3::new(side * RADIUS, 0.8 * RADIUS, -0.03),
             Vec3::new(side * RADIUS * 0.9, 1.75 * RADIUS, -0.9),
             0.02,
@@ -274,7 +274,7 @@ fn sign(set: &mut Set<'_>, k: usize, figure: &Figure) -> Sign {
     for (j, line) in figure.lines.iter().enumerate() {
         let back: Vec<Vec3> = line.iter().map(|p| on(*p, 0.03)).collect();
         for pair in back.windows(2) {
-            brass.rod(pair[0], pair[1], 0.021, 6);
+            brass.stick(pair[0], pair[1], 0.021, 6);
         }
         let front: Vec<Vec3> = line.iter().map(|p| on(*p, 0.066)).collect();
         let hue = 0.02 + 0.33 * k as f32 + 0.02 * j as f32;
@@ -348,7 +348,7 @@ fn nets(set: &mut Set<'_>) -> ([(NodeId, NodeId); 2], Neon) {
             let a = k as f32 / THREADS as f32 * TAU;
             let end = |a: f32, y: f32| Vec3::new(a.cos(), 0.0, a.sin()) * OUT * share + Vec3::Y * y;
             let (from, to) = (end(a, -long), end(a + way * 1.9, long));
-            iron.rod(from, to, 0.03, 6);
+            iron.stick(from, to, 0.03, 6);
             let into = |p: Vec3| p - p.with_y(0.0).normalize_or(Vec3::X) * 0.055;
             let points: Vec<Vec3> = (0..=10)
                 .map(|j| into(from.lerp(to, j as f32 / 10.0)))

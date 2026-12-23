@@ -220,7 +220,10 @@ fn the_eyes_stay_where_they_are() {
         if now.up().dot(up) < 0.5 {
             turned = true;
             let moved = now.eye() - was;
-            assert!(moved.truncate().length() < 0.05 && moved.z < 0.05, "{moved}");
+            assert!(
+                moved.truncate().length() < 0.05 && moved.z < 0.05,
+                "{moved}"
+            );
             break;
         }
     }

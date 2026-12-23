@@ -7,7 +7,7 @@ use std::f32::consts::FRAC_PI_2;
 use relic::prelude::*;
 
 use super::double::Hangs;
-use super::people::{Part, Role, YOU, WALL, long_sleeves, roles};
+use super::people::{Part, Role, WALL, YOU, long_sleeves, roles};
 use super::plan::{self, MIDDLE, arch};
 use super::shelter::MACHINE;
 use super::state::{BALL, Leaf, Pole, Terminus};
@@ -77,7 +77,11 @@ impl Cast {
         let aloft: Vec<usize> = (roles.iter().enumerate())
             .filter(|(k, role)| {
                 let busy = role.at.distance(stills::JUGGLES) < 6.0 && role.from == 1;
-                if role.from > 2 { k % 8 == 0 } else { role.until > 0 && !busy }
+                if role.from > 2 {
+                    k % 8 == 0
+                } else {
+                    role.until > 0 && !busy
+                }
             })
             .map(|(k, _)| k)
             .collect();
@@ -315,7 +319,10 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             let clock = plan::CLOCK + Vec3::Y * super::clock::HEART;
             guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, clock));
             let points = long_sleeves(&role.wears) && now.here > 11.5 + whim;
-            (Some(clock), if points { Act::Point(clock) } else { Act::Hang })
+            (
+                Some(clock),
+                if points { Act::Point(clock) } else { Act::Hang },
+            )
         }
         Part::Rests => (
             Some(if looks(0.17) {
@@ -415,7 +422,10 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
                 (Some(up), Act::Point(up))
             } else if near || shown {
                 // An open hand, up and out, at the height of a shoulder. It moves, as one does that is waiting.
-                let across = (now.eye - palm).with_y(0.0).normalize_or(Vec3::Z).cross(Vec3::Y);
+                let across = (now.eye - palm)
+                    .with_y(0.0)
+                    .normalize_or(Vec3::Z)
+                    .cross(Vec3::Y);
                 let waves = across * 0.13 * (time * 2.5).sin();
                 (Some(now.eye), Act::Point(palm + Vec3::Y * 0.34 + waves))
             } else {

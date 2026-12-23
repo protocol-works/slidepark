@@ -252,11 +252,17 @@ fn wisps() -> MeshData {
     // The landing goes on to the north where nobody goes. The cloud has come up over it.
     const ALONG: u16 = 12;
     const ACROSS: u16 = 10;
-    for (n, (high, from)) in [(0.10, -7.4), (0.26, -8.3), (0.52, -9.4)].into_iter().enumerate() {
+    for (n, (high, from)) in [(0.10, -7.4), (0.26, -8.3), (0.52, -9.4)]
+        .into_iter()
+        .enumerate()
+    {
         let base = mesh.vertices.len() as u16;
         for i in 0..=ALONG {
             for j in 0..=ACROSS {
-                let (v, u) = (f32::from(i) / f32::from(ALONG), f32::from(j) / f32::from(ACROSS));
+                let (v, u) = (
+                    f32::from(i) / f32::from(ALONG),
+                    f32::from(j) / f32::from(ACROSS),
+                );
                 let at = Vec3::new(3.0 - 15.5 * u, high + 0.35 * v * v, from - 15.0 * v);
                 // As the rings are it is thin where it begins and gone at its sides.
                 let side = ((u - 0.5).abs() * 2.0).powi(2);
@@ -278,8 +284,8 @@ fn wisps() -> MeshData {
 }
 
 fn banks() -> MeshData {
-    const RINGS: u16 = 15;
-    const SIDES: u16 = 38;
+    const RINGS: u16 = 13;
+    const SIDES: u16 = 32;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for k in 0..HEAPS {
         let (at, radius) = heap(k);

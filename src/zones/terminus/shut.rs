@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::plan::{self, THROUGH};
 use super::rig::place;
-use super::set::Set;
+use super::set::{Set, Stick};
 use super::state::Terminus;
 use crate::assets::{TexKind, register};
 use crate::interact::kit::Parts;
@@ -92,9 +92,19 @@ impl Shut {
                 Vec3::new(x, -0.16, -0.028),
                 Quat::IDENTITY,
             );
-            iron.rod(Vec3::new(x - 0.06, 0.0, 0.0), Vec3::new(x + 0.06, 0.0, 0.0), 0.028, 10);
+            iron.stick(
+                Vec3::new(x - 0.06, 0.0, 0.0),
+                Vec3::new(x + 0.06, 0.0, 0.0),
+                0.028,
+                10,
+            );
         }
-        iron.ring(middle - Vec3::Y * 0.72 - Vec3::Z * 0.045, Vec3::Z, 0.07, 0.011);
+        iron.ring(
+            middle - Vec3::Y * 0.72 - Vec3::Z * 0.045,
+            Vec3::Z,
+            0.07,
+            0.011,
+        );
         let (wood, black) = (set.skins.slats, set.skins.black);
         Ok(Self {
             lid: [
@@ -106,8 +116,8 @@ impl Shut {
 
     pub fn show(&self, scene: &mut Scene, now: &Terminus) {
         let (at, ahead) = hinge();
-        let turn = Quat::from_rotation_arc(Vec3::NEG_Z, ahead)
-            * Quat::from_rotation_x(-lid(now.capped));
+        let turn =
+            Quat::from_rotation_arc(Vec3::NEG_Z, ahead) * Quat::from_rotation_x(-lid(now.capped));
         for node in self.lid {
             place(scene, node, at, turn, Vec3::ONE);
         }
@@ -155,9 +165,11 @@ fn film(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
                 (on(t, 0.105 * (2.0 * v - 1.0), 0.0), uv)
             });
         }
-        edges.sheet(14, 1, |u, v| (on(u, 0.145 * (2.0 * v - 1.0), 0.004), [u * 9.0, v]));
+        edges.sheet(14, 1, |u, v| {
+            (on(u, 0.145 * (2.0 * v - 1.0), 0.004), [u * 9.0, v])
+        });
         for t in [0.0, 1.0] {
-            nails.rod(on(t, 0.155, -0.01), on(t, -0.155, -0.01), 0.013, 8);
+            nails.stick(on(t, 0.155, -0.01), on(t, -0.155, -0.01), 0.013, 8);
         }
     }
     let mut celluloid = StandardMaterial::from_hex(0x1c120c)

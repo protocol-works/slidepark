@@ -14,7 +14,7 @@ use relic::prelude::*;
 
 use super::hall::{OUT, SPRING};
 use super::plan::{MIDDLE, OVER};
-use super::set::{Set, bar};
+use super::set::{Set, Stick, bar};
 use super::state::ease;
 use crate::interact::kit::Parts;
 
@@ -212,7 +212,7 @@ impl Meshes {
         let mut rod = Parts::new();
         // Two bars side by side.
         for side in [-0.075, 0.075] {
-            rod.rod(
+            rod.stick(
                 Vec3::X * side,
                 Vec3::X * side + Vec3::Y,
                 0.034,
@@ -279,12 +279,12 @@ fn tracery(n: usize, far: bool) -> Parts {
         let ((a, b), (c, d)) = (pair[0], pair[1]);
         let at = |t: f32| on(a + (c - a) * t, b + (d - b) * t);
         if far {
-            parts.rod(at(0.0), at(1.0), 0.020, 3);
+            parts.stick(at(0.0), at(1.0), 0.020, 3);
             continue;
         }
         bar(&mut parts, &[at(0.0), at(0.5), at(1.0)], 0.018, 5);
         // Stays that hold the glass.
-        parts.rod(at(0.5), on(0.5, 0.5).lerp(at(0.5), 0.86), 0.010, 4);
+        parts.stick(at(0.5), on(0.5, 0.5).lerp(at(0.5), 0.86), 0.010, 4);
     }
     parts
 }

@@ -6,7 +6,7 @@ use relic::prelude::*;
 
 use super::plan::HATCH;
 use super::rig::{between, place, strands};
-use super::set::{Set, still};
+use super::set::{Set, Stick, still};
 use super::state::{Leaf, Terminus};
 use super::third::{self, ARM, POST, block, fast, holder};
 use crate::interact::kit::Parts;
@@ -84,7 +84,7 @@ fn lid() -> [Parts; 2] {
             Vec3::new(x, -0.45, -0.060),
             Quat::IDENTITY,
         );
-        iron.rod(
+        iron.stick(
             Vec3::new(x - 0.11, 0.0, -0.03),
             Vec3::new(x + 0.11, 0.0, -0.03),
             0.030,
@@ -133,7 +133,7 @@ fn stands() -> Parts {
     }
     // The arm, and a strut that curls under it.
     let over = OUT * 0.075;
-    iron.rod(up(ARM) + over, block(0) + over - Vec3::X * 0.16, 0.028, 12);
+    iron.stick(up(ARM) + over, block(0) + over - Vec3::X * 0.16, 0.028, 12);
     let strut: Vec<Vec3> = (0..=10)
         .map(|k| {
             let t = k as f32 / 10.0 * std::f32::consts::FRAC_PI_2;
@@ -186,7 +186,7 @@ fn hoop() -> Parts {
             let across = if j % 2 == 0 { Vec3::Y } else { side };
             let off = across.cross((high - low).normalize()).normalize_or(Vec3::Y) * 0.0065;
             for way in [-1.0, 1.0] {
-                iron.rod(
+                iron.stick(
                     low.lerp(high, a) + off * way,
                     low.lerp(high, b) + off * way,
                     0.0032,
@@ -226,7 +226,12 @@ impl Crane {
                 .with_frustum_culled(false),
         );
         set.join(rope, 2);
-        let node = hoop().spawn(set.scene, set.skins.brass, "terminus-hatch-holder", still(Vec3::ZERO));
+        let node = hoop().spawn(
+            set.scene,
+            set.skins.brass,
+            "terminus-hatch-holder",
+            still(Vec3::ZERO),
+        );
         let holder = set.join(node, 2);
         // A saucer of the same clay as the pot: one sees what is missing.
         let mut saucer = Parts::new();
@@ -244,7 +249,12 @@ impl Crane {
             OUT * (HOOP - 0.205),
             Quat::from_rotation_arc(Vec3::Y, OUT),
         );
-        let saucer = saucer.spawn(set.scene, set.skins.clay, "terminus-hatch-saucer", still(Vec3::ZERO));
+        let saucer = saucer.spawn(
+            set.scene,
+            set.skins.clay,
+            "terminus-hatch-saucer",
+            still(Vec3::ZERO),
+        );
         set.scene.graph_mut().set_parent(saucer, Some(holder));
         Self { lid, rope, holder }
     }

@@ -7,8 +7,8 @@ use std::f32::consts::{PI, TAU};
 use relic::prelude::*;
 
 use super::state::Terminus;
-use crate::interact::film::{Acts, Drive};
 use crate::interact::fall::Fall;
+use crate::interact::film::{Acts, Drive};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 
@@ -245,7 +245,9 @@ impl Stills {
             let foot = (cone + Vec3::new(-0.09, 0.0, 0.03)).with_y(0.0);
             drops.refit_matrices(|k, matrix| {
                 let (at, size) = match (scoop, k) {
-                    (Scoop::Sits, 0) => (cone + Vec3::new(-0.006, 0.150, 0.004), Vec3::splat(0.034)),
+                    (Scoop::Sits, 0) => {
+                        (cone + Vec3::new(-0.006, 0.150, 0.004), Vec3::splat(0.034))
+                    }
                     (Scoop::Sits, _) => (cone, Vec3::splat(1e-4)),
                     // Flat on the setts, and what followed it round about.
                     _ if scoop.lies() => {
@@ -255,14 +257,19 @@ impl Stills {
                         let at = foot + Vec3::new(a.cos() * out, 0.012, a.sin() * out);
                         (at, Vec3::new(wide, wide * 0.32, wide))
                     }
-                    (_, 0) => (foot + Vec3::Y * (high + 0.034), Vec3::new(0.033, 0.039, 0.033)),
+                    (_, 0) => (
+                        foot + Vec3::Y * (high + 0.034),
+                        Vec3::new(0.033, 0.039, 0.033),
+                    ),
                     // Drawn out behind it, the last still at the cone.
                     _ => {
                         let t = k as f32 / (DROPS - 1) as f32;
                         let from = foot + Vec3::Y * (high + 0.10);
                         let to = cone + Vec3::new(-0.035, 0.085, 0.01);
                         let size = 0.011 - 0.0015 * k as f32;
-                        let at = from.lerp(to, t.powf(1.4)).with_y(from.y + (to.y - from.y) * t);
+                        let at = from
+                            .lerp(to, t.powf(1.4))
+                            .with_y(from.y + (to.y - from.y) * t);
                         (at, Vec3::new(size, size * 1.7, size))
                     }
                 };

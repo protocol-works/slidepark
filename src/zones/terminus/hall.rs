@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::plan::MIDDLE;
-use super::set::{Set, bar, eyelet, stud};
+use super::set::{Set, Stick, bar, eyelet, stud};
 use super::shelter::column;
 use crate::interact::kit::Parts;
 
@@ -120,10 +120,10 @@ fn arcade(set: &mut Set<'_>) {
                 .collect();
             bar(&mut iron, &bow, thick, 5);
         }
-        iron.rod(on(1.0, 0.0), on(1.0, PI), 0.055, 7);
+        iron.stick(on(1.0, 0.0), on(1.0, PI), 0.055, 7);
         for k in 1..8 {
             let turn = k as f32 / 8.0 * PI;
-            iron.rod(
+            iron.stick(
                 on(0.36, turn) + into * 0.03,
                 on(0.955, turn) + into * 0.03,
                 0.022,
@@ -185,7 +185,7 @@ fn frieze(set: &mut Set<'_>) {
     let step = PI * 2.0 / BOWS as f32;
     for k in 0..BOWS {
         let a = k as f32 * step;
-        iron.rod(at(a, 0.0), at(a, 1.0), 0.022, 5);
+        iron.stick(at(a, 0.0), at(a, 1.0), 0.022, 5);
         stud(&mut iron, at(a, -0.09), 0.05);
         let bow: Vec<Vec3> = (0..=8)
             .map(|j| {

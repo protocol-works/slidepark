@@ -68,10 +68,14 @@ impl Terminus {
             acts.fall(POT, Fall::new(Vec3::Z, 1.0));
             let hung = facts.cradled.get(HOLDER).copied().flatten() == Some(POT);
             let treads = self.wall
-                && facts.feet.is_some_and(|feet| {
-                    feet.distance(TOWER + Vec3::Y * HATCH) < ON_LID
-                });
-            self.strains = if hung && treads { self.strains + dt } else { 0.0 };
+                && facts
+                    .feet
+                    .is_some_and(|feet| feet.distance(TOWER + Vec3::Y * HATCH) < ON_LID);
+            self.strains = if hung && treads {
+                self.strains + dt
+            } else {
+                0.0
+            };
             if hung && treads {
                 // A pot does not lift anybody.
                 if self.strains <= dt {

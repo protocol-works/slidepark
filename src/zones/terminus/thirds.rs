@@ -5,8 +5,8 @@
 
 use relic::prelude::*;
 
-use super::plan;
 use super::people::OFFERS;
+use super::plan;
 use super::state::{BALL, CORD, FLAPS, SHOOK, Terminus, ease};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts};
@@ -111,7 +111,9 @@ impl Terminus {
 
     /// Where the ball is while the child has it: on two hands held out.
     fn on_hands() -> Vec3 {
-        let way = (super::shelter::BOARD - OFFERS).with_y(0.0).normalize_or(Vec3::X);
+        let way = (super::shelter::BOARD - OFFERS)
+            .with_y(0.0)
+            .normalize_or(Vec3::X);
         OFFERS + way * 0.36 + Vec3::Y * 1.05
     }
 

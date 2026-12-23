@@ -161,7 +161,9 @@ pub fn roles() -> Vec<Role> {
             v(-12.0, 1.0),
             v(-14.0, 19.0),
             (2, 2),
-            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE).gloves(WHITE),
+            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e))
+                .bands(WHITE)
+                .gloves(WHITE),
             0.98,
         ),
     ];
@@ -173,7 +175,9 @@ pub fn roles() -> Vec<Role> {
             Part::Throws(0),
             one,
             other,
-            shirt(0xe0683c, Some(WHITE), DENIM).bands(WHITE).gloves(WHITE),
+            shirt(0xe0683c, Some(WHITE), DENIM)
+                .bands(WHITE)
+                .gloves(WHITE),
             1.01,
         ),
         (
@@ -234,7 +238,11 @@ pub fn roles() -> Vec<Role> {
     let cream = blouson(0xf0ece2, 0xe0683c, Bottom::Trousers(0x86a3bf));
     let tan = shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72));
     for ((part, at, to), wears, size) in [
-        (queues(-14.75, 3.3), blouson(0xb79ad8, 0xf0d060, DENIM), 1.01),
+        (
+            queues(-14.75, 3.3),
+            blouson(0xb79ad8, 0xf0d060, DENIM),
+            1.01,
+        ),
         (
             queues(-15.3, 4.9),
             shirt(0x9ad0a0, Some(0x3c7a6a), Bottom::Trousers(0x6c7c8c))
@@ -253,13 +261,13 @@ pub fn roles() -> Vec<Role> {
         (queues(-17.7, 8.5), print, 0.98),
         (chats(0), blouson(0xeab0bc, 0x8fd0bd, DENIM), 1.0),
         (back(0), teal, 1.03),
-        (chats(1), shirt(0xf0c8a0, Some(WHITE), DENIM).gloves(WHITE), 0.96),
-        (back(1), blouson(0xe0683c, WHITE, DENIM), 1.02),
         (
-            (Part::Rests, bench(0.34).0, bench(0.34).1),
-            tan,
-            1.03,
+            chats(1),
+            shirt(0xf0c8a0, Some(WHITE), DENIM).gloves(WHITE),
+            0.96,
         ),
+        (back(1), blouson(0xe0683c, WHITE, DENIM), 1.02),
+        ((Part::Rests, bench(0.34).0, bench(0.34).1), tan, 1.03),
         (
             (Part::Rests, bench(-0.48).0, bench(-0.48).1),
             blouson(0x8f9ad0, 0xf2eee4, Bottom::Trousers(0x6c7c8c)),
@@ -280,4 +288,3 @@ pub fn roles() -> Vec<Role> {
     }
     all
 }
-

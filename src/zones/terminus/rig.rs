@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 use relic::prelude::*;
 
 use super::plan::{self, CHAIN, CLEAT, KNOT, POLE, SLAB, STEPS, THROUGH};
-use super::set::{Set, hewn, still};
+use super::set::{Set, Stick, hewn, still};
 use super::state::{Leaf, Terminus, ease, sway};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
@@ -162,8 +162,8 @@ impl Rig {
         // An arm at the corner of the roof, with a block the rope runs through.
         let mut arm = Parts::new();
         let root = CLEAT + Vec3::new(0.36, -0.14, -0.10);
-        arm.rod(root, CLEAT + Vec3::new(0.02, 0.045, 0.0), 0.017, 8);
-        arm.rod(
+        arm.stick(root, CLEAT + Vec3::new(0.02, 0.045, 0.0), 0.017, 8);
+        arm.stick(
             root - Vec3::Y * 0.12,
             CLEAT + Vec3::new(0.16, -0.02, -0.04),
             0.011,
@@ -214,7 +214,7 @@ impl Rig {
         for k in 0..7 {
             let a = k as f32 / 7.0 * TAU;
             let out = Vec3::new(a.cos(), 0.0, a.sin());
-            knot.rod(
+            knot.stick(
                 out * 0.012 - Vec3::Y * 0.06,
                 out * 0.03 - Vec3::Y * 0.17,
                 0.004,
@@ -271,7 +271,7 @@ impl Rig {
             set.put(slab(size.x), stone, "terminus-step", 0)
         });
         let mut pull = Parts::new();
-        pull.rod(Vec3::ZERO, Vec3::Y * -0.42, 0.009, 6);
+        pull.stick(Vec3::ZERO, Vec3::Y * -0.42, 0.009, 6);
         pull.ring(Vec3::Y * -0.485, Vec3::Z, 0.055, 0.011);
         pull.turned(
             &[(0.0, 0.0), (0.03, 0.0), (0.022, 0.03), (0.0, 0.035)],
@@ -513,17 +513,17 @@ fn basket() -> Parts {
         middle + across * (a.cos() * r) + Vec3::Y * (a.sin() * r) + out * (0.95 * t.sin())
     };
     for (ring, thick) in [(0.0, 0.026), (0.3, 0.014), (0.56, 0.014), (0.78, 0.014)] {
-        let hoop: Vec<Vec3> = (0..=20).map(|k| on(ring, k as f32 / 20.0 * TAU)).collect();
-        parts.bent(&hoop, thick, 6);
+        let hoop: Vec<Vec3> = (0..=36).map(|k| on(ring, k as f32 / 36.0 * TAU)).collect();
+        super::set::bar(&mut parts, &hoop, thick, 6);
     }
     for k in 0..12 {
         let a = k as f32 / 12.0 * TAU;
-        let stave: Vec<Vec3> = (0..=6).map(|j| on(j as f32 / 6.0 * 0.98, a)).collect();
-        parts.bent(&stave, 0.013, 5);
+        let stave: Vec<Vec3> = (0..=10).map(|j| on(j as f32 / 10.0 * 0.98, a)).collect();
+        super::set::bar(&mut parts, &stave, 0.013, 5);
     }
     parts.egg(Vec3::splat(0.06), on(1.0, 0.0), Quat::IDENTITY);
     // The hinge, and the eye the chain is made fast to.
-    parts.rod(across * -0.24, across * 0.24, 0.035, 10);
+    parts.stick(across * -0.24, across * 0.24, 0.035, 10);
     parts.ring(plan::rim() - plan::hinge(), across, 0.045, 0.012);
     parts
 }
@@ -543,7 +543,7 @@ fn links() -> Parts {
             })
             .collect();
         for pair in ends.windows(2) {
-            parts.rod(pair[0], pair[1], 0.0065, 4);
+            parts.stick(pair[0], pair[1], 0.0065, 4);
         }
     }
     let end = -(CHAIN - 0.05);

@@ -361,13 +361,13 @@ fn railing(set: &mut Set<'_>) {
         );
         for y in [0.5, 0.88] {
             if let Some(b) = b {
-                let hang: Vec<Vec3> = (0..=4)
+                let hang: Vec<Vec3> = (0..=8)
                     .map(|i| {
-                        let t = i as f32 / 4.0;
+                        let t = i as f32 / 8.0;
                         a.lerp(b, t) + Vec3::Y * (y - 0.32 * t * (1.0 - t))
                     })
                     .collect();
-                parts.bent(&hang, 0.011, 5);
+                super::set::bar(&mut parts, &hang, 0.011, 5);
             }
         }
     };

@@ -148,7 +148,13 @@ impl Thrown {
                     620.0,
                 ),
                 // And one for the setts overhead, for the last visit.
-                throw(scene, glass, Vec3::Y * (OVER[3] - HIGH), Vec3::Y * OVER[3], 1100.0),
+                throw(
+                    scene,
+                    glass,
+                    Vec3::Y * (OVER[3] - HIGH),
+                    Vec3::Y * OVER[3],
+                    1100.0,
+                ),
             ],
             swell: [
                 throw(scene, swell, over, Vec3::ZERO, 1100.0),

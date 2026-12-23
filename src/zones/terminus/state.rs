@@ -10,8 +10,8 @@ use super::double::Hangs;
 use super::jelly::JELLIES;
 use super::plan::{self, STEPS};
 use super::show;
-use super::stills::Scoop;
 use super::stair::{self, Slab, Stair};
+use super::stills::Scoop;
 use super::thirds::Thirds;
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
@@ -548,7 +548,8 @@ impl Machine for Terminus {
             (1, 3, plan::CLOCK + Vec3::Z * 1.2, Vec3::new(3.6, 0.0, 2.6)),
             (2, 1, plan::stair(4).0, Vec3::new(3.2, 0.0, 1.5)),
         ] {
-            let up = !alone && (self.lit > lit || self.lit == lit && self.here > show::up(usize::from(lit)));
+            let up = !alone
+                && (self.lit > lit || self.lit == lit && self.here > show::up(usize::from(lit)));
             let off = facts
                 .feet
                 .map_or(Vec3::splat(99.0), |feet| (feet - foot).abs());
