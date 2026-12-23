@@ -535,4 +535,27 @@ fn dusk() {
             take(&mut game, second);
         }
     }
+    // How long a frame takes back down the shed with everything open, drawn as a window draws it.
+    if std::env::var_os("PACE").is_none() {
+        return;
+    }
+    for (name, shot) in shots.iter().map(|shot| (shot.name, shot)) {
+        let mut millis = Vec::new();
+        for batch in 0..70 {
+            let watch = crate::clock::Stopwatch::start();
+            for _ in 0..4 {
+                game.step(1.0 / 60.0, &still);
+                game.prepare_frame();
+                let mut view = game.view(headless.aspect()).expect("a view");
+                view.camera = shot_camera(shot, headless.aspect());
+                headless.draw_live(&view);
+            }
+            headless.finish();
+            if batch >= 10 {
+                millis.push(watch.seconds() * 1000.0 / 4.0);
+            }
+        }
+        millis.sort_by(f64::total_cmp);
+        println!("{name}: tris, {:.1} ms a frame, one in 20 {:.1} ms", millis[30], millis[57]);
+    }
 }

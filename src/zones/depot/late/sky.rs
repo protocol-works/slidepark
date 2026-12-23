@@ -120,7 +120,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let trees = smoothstep(crowns + 0.012, crowns - 0.012, high + 0.02 * leaves);
     let holes = smoothstep(0.80, 0.95, leaves) * smoothstep(crowns - 0.12, crowns, high);
     let wood = mix(vec3<f32>(0.022, 0.020, 0.018), vec3<f32>(0.085, 0.046, 0.022), smoothstep(-0.1, crowns, high) * west);
-    let evening = mix(sky, wood, trees * (1.0 - 0.7 * holes));
+    // It is no brighter than the lamps in the shed, or it would be white.
+    let evening = mix(sky, wood, trees * (1.0 - 0.7 * holes)) * vec3<f32>(0.27, 0.23, 0.22);
     // The night has no hill in it: it goes on down.
     let q = vec2<f32>(round * 1.0, high * 1.15);
     let dust = noise2(q * 4.0 + 3.0) * 0.6 + noise2(q * 11.0 + time * 0.004) * 0.4;

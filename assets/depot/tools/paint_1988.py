@@ -289,7 +289,7 @@ def puddles():
     out = np.zeros((h, w, 4), np.float32)
     # Wet concrete is the same concrete, darker.
     grain = 1 + 0.10 * noise((h, w), 30, 59, 4)
-    out[..., :3] = np.array([64, 58, 49]) * grain[..., None]
+    out[..., :3] = np.array([84, 77, 66]) * grain[..., None]
     for i, ph in enumerate(phases):
         x0, x1 = round(w * i / 5), round(w * (i + 1) / 5)
         y, x = np.mgrid[0:h, 0 : x1 - x0].astype(np.float32)
@@ -303,7 +303,7 @@ def puddles():
         far = far + wave
         # 1 is the waterline. The floor is soaked beside it and dries over a hand's breadth or three; under
         # the shallow water it shows through, until the water is deep enough to be a mirror.
-        damp = 0.90 * (1 - smooth(far, 1.0, 1.62)) ** 1.5
+        damp = 0.62 * (1 - smooth(far, 1.0, 1.62)) ** 1.5
         over = smooth(far, 0.70, 1.02)
         out[:, x0:x1, 3] = 255 * damp * over
     save("puddles88_albedo.png", out)

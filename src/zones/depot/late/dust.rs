@@ -53,8 +53,11 @@ impl Dust {
             .with_pickable(false)
             .with_reflect_in_mirrors(false)
             .with_frustum_culled(false);
+        let node = scene.add_instanced_mesh(mesh);
+        // Until somebody sees 1988 all of it is still in one place.
+        scene.set_visible(node, false);
         Self {
-            node: scene.add_instanced_mesh(mesh),
+            node,
             homes: (0..MOTES).map(|index| home(index, &kit.windows)).collect(),
         }
     }

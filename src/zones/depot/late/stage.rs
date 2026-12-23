@@ -1,6 +1,6 @@
 //! The film stage of 1936, whose sky is painted, and the real one that the rails lead to.
 
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
@@ -39,24 +39,26 @@ pub fn solids() -> [(Vec3, Vec3); 5] {
     [round(CAMERA, 0.4), near, far, west, east]
 }
 
-/// A bag of sand, tied at the neck, that stands on `at`.
+/// A bag of sand that lies on `at`, tied at one end.
 fn bag(parts: &mut Parts, at: Vec3, turn: Quat) {
-    let profile = [
-        (0.0, 0.0),
-        (0.060, 0.004),
-        (0.092, 0.035),
-        (0.098, 0.12),
-        (0.090, 0.21),
-        (0.066, 0.27),
-        (0.026, 0.300),
-        (0.022, 0.312),
-        (0.044, 0.350),
-        (0.030, 0.352),
-        (0.0, 0.330),
-    ];
+    let neck = |x: f32| at + turn * Vec3::new(x, -0.018, 0.0);
+    parts.sheet(30, 18, |u, v| {
+        let (a, b) = (u * TAU, (v - 0.5) * PI);
+        // A pillow: square at the ends, flat below, and slack where the sand has run to.
+        let square = |k: f32| k.signum() * k.abs().powf(0.62);
+        let folds = 1.0 + 0.030 * (a * 9.0 + b * 2.0).sin() * (b * 1.2).sin().abs();
+        let p = Vec3::new(
+            0.20 * square(b.sin()),
+            0.078 * a.sin() * square(b.cos()) * folds,
+            0.125 * square(a.cos()) * square(b.cos()) * folds,
+        );
+        let sags = Vec3::Y * (-0.012 * (p.x * 9.0).cos());
+        (at + turn * (p + sags), [u * 0.5, v * 0.45])
+    });
     parts
-        .turned(&profile, 18, at, turn)
-        .ring(at + turn * Vec3::Y * 0.306, turn * Vec3::Y, 0.026, 0.006);
+        .cone(neck(0.185), neck(0.225), 0.040, 0.020, 14)
+        .cone(neck(0.225), neck(0.275), 0.018, 0.050, 14)
+        .ring(neck(0.225), turn * Vec3::X, 0.021, 0.007);
 }
 
 /// What stands in the shed for the film: the painted sky in both doorways, the string, a camera and
@@ -66,6 +68,7 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
     let mut painted = Parts::new();
     let mut timber = Parts::new();
     let mut rope = Parts::new();
+    let mut sand = Parts::new();
     for (k, x) in TRACKS.into_iter().enumerate() {
         let [x0, y0, x1, y1] = sheet::PAINTED;
         // Canvas that hangs from a batten and does not quite hang flat.
@@ -100,15 +103,18 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
                 .ring(from + Vec3::X * 0.028, Vec3::X, 0.056, 0.013);
         }
         // Bags of sand on the batten below, so that no draught gets under it.
-        for i in 0..5 {
+        for i in 0..7 {
             let wander = ((i * 7 + k * 3) % 5) as f32 - 2.0;
+            // Two of them lie on top of others.
+            let on = if i > 4 { 0.135 } else { 0.0 };
+            let along = [0.08, 0.30, 0.42, 0.68, 0.90, 0.36, 0.79][i];
             let at = Vec3::new(
-                x + FLAT.x * ((i as f32 + 0.5) / 5.0 - 0.5) + 0.06 * wander,
-                0.0,
-                FLATS + 0.17 + 0.012 * wander,
+                x + FLAT.x * (along - 0.5) + 0.03 * wander,
+                0.082 + on,
+                FLATS + 0.15 + 0.012 * wander,
             );
-            let lies = Quat::from_rotation_y(0.22 * wander) * Quat::from_rotation_z(FRAC_PI_2);
-            bag(&mut rope, at + Vec3::new(0.17, 0.088, 0.0), lies);
+            let way = if (i + k) % 2 == 0 { 0.0 } else { PI };
+            bag(&mut sand, at, Quat::from_rotation_y(way + 0.14 * wander));
         }
     }
 
@@ -238,6 +244,7 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
         painted.spawn(scene, kit.canvas, "film-sky", still),
         timber.spawn(scene, kit.wood, "film-timber", still),
         rope.spawn(scene, kit.stuff.matt(0x8a8478), "film-rope", still),
+        sand.spawn(scene, kit.stuff.matt(0x5f584c), "film-sand", still),
         black.spawn(scene, kit.stuff.paint(0x2c2c2e), "film-camera", still),
     ];
     // The string the board bobs on, from a batten far above.

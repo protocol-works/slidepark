@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::queue::CHAIR;
 use super::{Kit, sheet};
-use crate::interact::kit::Parts;
+use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3, Toy};
 
 /// The middle of the boombox, on its crate.
@@ -220,7 +220,7 @@ fn booth(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
     );
     // A stool to turn up and down.
     let mut iron = Parts::new();
-    let seat = Vec3::new(-w * 0.62, 0.0, -0.05);
+    let seat = Vec3::new(-w * 0.70, 0.0, 0.16);
     iron.rod(seat + Vec3::Y * 0.06, seat + Vec3::Y * 0.5, 0.022, 12)
         .turned(
             &[
@@ -250,9 +250,13 @@ fn booth(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
             Quat::IDENTITY,
         );
     }
-    for y in [0.075, 0.70, h - 0.33, h] {
-        // Where the way in is there is none but the one over the curtain and the one over the door sill.
-        let from = if (0.5..1.0).contains(&y) { w * 0.28 } else { -w };
+    // Along the floor, under the button, over the curtain and under the roof.
+    for (y, from, w) in [
+        (0.075, -w, w),
+        (0.70, w * 0.28, w),
+        (h - 0.33, -w, w * 0.28),
+        (h, -w, w),
+    ] {
         iron.block(
             Vec3::new(w - from, 0.018, 0.018),
             0.006,
@@ -389,10 +393,10 @@ fn booth(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
     let push = Pose3::new(BOOTH + turn * (local(BUTTON).with_z(d - 0.008)), turn);
     let nodes = vec![
         shell.spawn(scene, kit.stuff.paint(0xe4d8bc), "photo-booth", at),
-        iron.spawn(scene, kit.stuff.metal(0xd4d4d0, 0.16), "photo-stool", at),
+        iron.spawn(scene, plain(0xd9d9d4, 0.24, 0.55).with_clearcoat(0.6, 0.08), "photo-stool", at),
         print.spawn(scene, kit.sheet, "photo-curtain", at),
         panels.spawn(scene, kit.stuff.paint(0x2c7f88), "photo-panels", at),
-        signs.spawn(scene, lit(kit.sheet, 0.85), "photo-signs", at),
+        signs.spawn(scene, lit(kit.sheet, 0.32), "photo-signs", at),
     ];
     let button = button.spawn(scene, kit.stuff.plastic(0xd8402c), "photo-button", push);
     (nodes, button)

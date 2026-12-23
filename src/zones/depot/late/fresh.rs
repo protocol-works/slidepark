@@ -27,7 +27,7 @@ impl Coats {
     pub fn new(ctx: &mut BuildCtx<'_>, scene: &mut Scene, mats: &Mats) -> BuildResult<Self> {
         let brick = StandardMaterial {
             albedo_map: Some(ctx.texture(scene, "brick88_albedo.jpg", TexKind::Color)?),
-            ..ctx.material_with(scene, "brick", 4.0, BRICK)?.with_rim(0.0)
+            ..(ctx.material_with(scene, "brick", 4.0, BRICK)?.with_rim(0.0)).with_normal_scale(0.45)
         };
         let painted = StandardMaterial {
             albedo_map: Some(ctx.texture(scene, "brickw88_albedo.jpg", TexKind::Color)?),
@@ -67,7 +67,7 @@ impl Coats {
             (mats.gear, enamel(mats.gear, 0x24221f, 0.40)),
             (
                 scrubbed(mats.joinery, 1.4),
-                repainted(mats.joinery, 0x5b7362, 0.42),
+                repainted(mats.joinery, 0x5b7362, 0.42).with_normal_scale(0.35),
             ),
             (mats.tram_glass_dead, mats.tram_glass),
             (mats.pane_dirty, mats.pane_dirty.with_opacity(0.10)),

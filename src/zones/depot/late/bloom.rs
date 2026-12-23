@@ -91,7 +91,9 @@ fn doorways() -> Vec<Petal> {
                 let (at, out) = outline(far, s);
                 // The bricks between the doors stay in sight.
                 let between = at.x * centre < 0.0 && row > 3 && at.y < DOOR_SPRING + 0.9;
-                if between {
+                // On the far side of the car all one sees of them is the lowest, between its wheels.
+                let hidden = centre > 0.0 && at.x > 0.0 && row > 1 && at.y < 1.5;
+                if between || hidden {
                     continue;
                 }
                 let out = out.extend(0.0);

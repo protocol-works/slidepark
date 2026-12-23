@@ -1,18 +1,20 @@
-//! The office of the foreman, whose ledgers have titles, and whose clock goes in 1988. Both stand before what
+//! The office of the foreman, whose ledgers have titles, and whose clock goes in 1988. They stand before what
 //! the first lap has there.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use relic::prelude::*;
 
-use super::super::HALF_L;
+use super::super::{HALF_L, HALF_W};
 use super::Kit;
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 
-/// The wall behind the shelves, and the middle of the clock on it.
+/// The wall behind the shelves, and the middle of the clock over the notice board on the wall beside it.
 const WALL: f32 = HALF_L;
-const CLOCK: Vec3 = Vec3::new(5.6, 2.25, WALL - 0.05);
+const CLOCK: Vec3 = Vec3::new(HALF_W - 0.04, 2.40, 17.2);
+/// The notice board: its middle and half of it.
+const BOARD: (Vec3, Vec2) = (Vec3::new(HALF_W - 0.056, 1.65, 17.2), Vec2::new(0.74, 0.49));
 /// The shelves: from where to where, how high the first is, and how far they are apart.
 const SHELVES: (f32, f32, f32, f32) = (4.995, 6.495, 1.315, 0.38);
 /// Spines on the sheet.
@@ -52,6 +54,10 @@ pub fn ledgers(scene: &mut Scene, kit: &Kit) -> NodeId {
             n += 1;
         }
     }
+    // And cork, with papers on it that nobody has taken down.
+    let (at, half) = BOARD;
+    let cork = [0.3345, 0.501, 0.999, 0.999];
+    books.card(at, Vec3::Z * half.x * 2.0, Vec3::Y * half.y * 2.0, cork);
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     books.spawn(scene, kit.office, "late-ledgers", still)
 }
@@ -64,7 +70,8 @@ pub struct Clock {
 impl Clock {
     /// Hangs it over the one that stopped.
     pub fn new(scene: &mut Scene, kit: &Kit) -> Self {
-        let still = Pose3::new(CLOCK, Quat::IDENTITY);
+        // Built to look along `-Z`, and turned to look into the room.
+        let still = Pose3::new(CLOCK, Self::hangs());
         let out = Quat::from_rotation_x(-FRAC_PI_2);
         let mut case = Parts::new();
         case.turned(
@@ -106,6 +113,10 @@ impl Clock {
         }
     }
 
+    fn hangs() -> Quat {
+        Quat::from_rotation_y(FRAC_PI_2)
+    }
+
     /// How the hand is turned that goes round once in `round` seconds, `time` seconds into the evening.
     fn hand(time: f32, round: f32) -> Quat {
         Quat::from_rotation_z(((HOUR + time) / round).fract() * TAU)
@@ -113,14 +124,14 @@ impl Clock {
 
     /// Sets the hands.
     pub fn draw(&self, scene: &mut Scene, time: f32) {
-        // The long one moves on once a minute's tenth, the thin one once a second, with a little swing.
+        // The long one creeps; the thin one moves on once a second.
         let tick = time.floor() + super::state::ease((time.fract() * 5.0).min(1.0));
         for (node, turn) in [
             (self.nodes[2], Self::hand(time, 3_600.0)),
             (self.nodes[3], Quat::from_rotation_z((tick / 60.0).fract() * TAU)),
         ] {
             if let Some(place) = scene.transform_mut(node) {
-                place.rotation = turn;
+                place.rotation = Self::hangs() * turn;
             }
         }
     }
