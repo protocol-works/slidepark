@@ -267,7 +267,8 @@ fn gameplay(wheels: [NodeId; 3], items: Vec<Item>, machine: &Shared<Cutting>) ->
                 verb: "Open",
                 year: Year::Today,
                 accepts: vec![KEY],
-                wrong: "It is locked",
+                // The slide itself says that there is a chain, and an open lock says nothing.
+                wrong: "",
                 rest: tower::locked(0.0),
                 focus: tower::PADLOCK,
                 radius: 0.3,
