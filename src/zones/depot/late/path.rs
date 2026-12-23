@@ -70,18 +70,22 @@ pub fn at(track: usize, d: f32, front: f32) -> (Vec3, f32) {
     let z = TORN[track] - d;
     let w = WALL - z;
     let side = if track == 0 { -1.0 } else { 1.0 };
-    let wave = WAVE + 0.16 * w.max(0.0);
-    let up = ease((front - d) / wave);
-    let flat = Vec3::new(TRACKS[track], FLAT, z);
-    // First they rise, side by side, and then the winding runs out along them. They are always across
-    // from one another, however far they have gone round.
-    let winds = ease((front - d - 8.0) / WINDS);
-    let turn = (w - 5.0).max(0.0) / ROUND * TAU * winds;
-    let (sin, cos) = turn.sin_cos();
-    let out = Vec3::new(cos, sin, 0.0) * side * wide(w.max(0.0));
-    let round = axis(w.max(0.0)) + out;
+    let out = w.max(0.0);
     let joins = ease(w / JOINED);
-    let own = Vec3::new(TRACKS[track], FLAT + lane(track, d), z);
+    // One tore a little before the other. Outside both go by how far it is from the wall, or they would
+    // not be across from one another.
+    let d_joined = d + (out + WALL.abs() + TORN[0] - d) * joins;
+    let up = ease((front - d_joined) / (WAVE + 0.16 * out));
+    let flat = Vec3::new(TRACKS[track], FLAT, z);
+    // First they rise, side by side, and then the winding runs out along them. They go round one another
+    // on the way up as well, and never across: half a turn on, that would be through each other.
+    let winds = ease((front - d_joined - 8.0) / WINDS);
+    let turn = (w - 5.0).max(0.0) / ROUND * TAU * winds * ease(up);
+    let (sin, cos) = turn.sin_cos();
+    let middle = Vec3::new(0.0, FLAT, z).lerp(axis(out), up);
+    let far = TRACKS[1] + (wide(out) - TRACKS[1]) * up;
+    let round = middle + Vec3::new(cos, sin, 0.0) * side * far;
+    let own = flat.lerp(Vec3::new(TRACKS[track], FLAT + lane(track, d), z), up);
     let bent = own.lerp(round, joins).with_z(z);
     let sways = if track == 0 {
         0.40 * ease(d / 8.0) * (1.0 - ease(w / 14.0))
@@ -89,7 +93,7 @@ pub fn at(track: usize, d: f32, front: f32) -> (Vec3, f32) {
         0.10 * (d * 0.8).sin() * (1.0 - ease(w / 8.0))
     };
     let lean = sways + 0.45 * joins * winds * turn.cos() * side;
-    (flat.lerp(bent, up), lean * up)
+    (bent, lean * up)
 }
 
 /// The piece of track `track` from `d` to `d + long`: how it lies, stretched to reach.
@@ -135,9 +139,8 @@ mod tests {
                 assert!(p.y >= FLAT - 1e-3, "{i} at {tenth}: {p}");
                 assert!(b[i].y >= FLAT - 1e-3, "{i} at {tenth}: {}", b[i]);
                 let near = b.iter().map(|q| p.distance(*q)).fold(f32::MAX, f32::min);
-                // A long way out one passes the other nearly on edge for a moment.
-                let apart = if i < 80 { 2.2 } else { 1.0 };
-                assert!(near > apart, "piece {i} at {tenth}: {near}");
+                // A sleeper is two metres long.
+                assert!(near > 2.1, "piece {i} at {tenth}: {near}");
             }
         }
     }

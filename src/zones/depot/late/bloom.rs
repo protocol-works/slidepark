@@ -348,6 +348,7 @@ pub fn dusk(t: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::path;
     use super::*;
 
     #[test]
