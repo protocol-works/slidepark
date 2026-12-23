@@ -17,12 +17,12 @@ use slidepark::zone::BuildResult;
 
 use crate::draw::Painter;
 use crate::drs::DrsGovernor;
-use crate::hands::HapticQueue;
+use crate::hands::{HapticQueue, Told};
 use crate::hud::banner::{BANNER_HEIGHT_PX, BANNER_WIDTH_PX, VrBanner};
 use crate::hud::pins::{
     EXIT_PIN_HEIGHT_PX, EXIT_PIN_WIDTH_PX, HINT_PIN_HEIGHT_PX, HINT_PIN_WIDTH_PX, VrPins,
 };
-use crate::hud::tracker::{VrHudTracker, VrStatsSnapshot};
+use crate::hud::tracker::{TrackedHud, VrHudTracker, VrStatsSnapshot};
 use crate::hud::{HUD_HEIGHT_PX, HUD_WIDTH_PX, UiFont, VrHud};
 use crate::menu::{MENU_HEIGHT_PX, MENU_WIDTH_PX, MenuCommand, MenuValues, VrMenu};
 use crate::play::Player;
@@ -167,17 +167,25 @@ impl VrOverlays {
 
     /// Updates [`VrHudTracker`], [`VrPins`], [`VrHud`], [`VrBanner`], and [`VrMenu`] from `game`,
     /// uploads dirty RGBA8 buffers, and refreshes all OpenXR `XrQuadLayer` placements for `frame`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one caller, which has every part of the frame apart"
+    )]
     pub fn sync_layers(
         &mut self,
         dt: f32,
         frame: &XrFrame,
         stage_origin: XrPose,
         telemetry: VrStatsSnapshot,
+        told: Told,
         game: &Game,
         xr: &mut OpenXrBackend,
     ) {
         let suppressed = self.menu.is_open();
-        let tracked = self.tracker.step(dt, game.hud());
+        let tracked = TrackedHud {
+            told,
+            ..self.tracker.step(dt, game.hud())
+        };
         let ride_progress = game.ride_progress().unwrap_or(0.0);
 
         self.pins.step(

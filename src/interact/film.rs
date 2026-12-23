@@ -14,6 +14,7 @@
 //!
 //! The mouse and the hands in VR do the same things through the same functions.
 
+use std::any::Any;
 use std::fmt;
 use std::sync::{Arc, RwLock};
 
@@ -32,7 +33,7 @@ pub mod trace;
 #[cfg(test)]
 mod tests;
 
-pub use state::{FilmState, Tint};
+pub use state::{FilmState, Tint, go_on};
 
 /// Most floors in one room that move with somebody on them.
 pub const MOST_DECKS: usize = 4;
@@ -484,11 +485,16 @@ fn set_bit(mask: &mut u32, index: u32, on: bool) {
 
 /// What is special about one room: pure state, stepped by the game, read by the room's own
 /// animation. Everything it does to the shared rules goes through [`Acts`].
-pub trait Machine {
+pub trait Machine: Any {
     /// Back to the start of a new game.
     fn reset(&mut self);
     /// The room was unloaded and is back: to where a player who has done `done` would find it.
     fn restore(&mut self, done: u8, reels: u8);
+    /// The room was unloaded and is back, and `was` is its machine from before: goes on from there
+    /// (see [`go_on`]). Returns whether it does; if not, it is [`Self::restore`]d.
+    fn resume(&mut self, _was: &dyn Machine) -> bool {
+        false
+    }
     /// Moves on by `dt` seconds.
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts);
 }

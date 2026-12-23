@@ -246,54 +246,6 @@ impl Play {
         film.acts.refuses
     }
 
-    /// What of the film set of `zone` the hand at `at`, which holds `held`, would pass colour to
-    /// or take it from: the nearest within `reach` metres.
-    pub fn vr_taker(
-        &self,
-        zone: usize,
-        world: &World,
-        held: usize,
-        at: Vec3,
-        reach: f32,
-    ) -> Option<Taker> {
-        let gameplay = &world.zone(zone)?.zone.gameplay;
-        let set = gameplay.film.as_ref()?;
-        let runtime = self.zones.get(zone)?.as_ref()?;
-        let film = runtime.film.as_ref()?;
-        let puzzle = self.session.puzzle(zone);
-        let items = (runtime.items.iter().zip(&gameplay.items).enumerate())
-            .filter(|(index, (state, _))| *index != held && (state.lies() || state.is_held()))
-            .map(|(index, (state, item))| {
-                let gap = state.pose.position.distance(at) - item.half.abs().max_element();
-                (gap, Taker::Item(index))
-            });
-        let spots = (set.spots.iter().enumerate())
-            .filter(|(index, _)| refusal(runtime, gameplay, puzzle, *index, held).is_none())
-            .map(|(index, spot)| (spot.focus.distance(at) - spot.radius, Taker::Spot(index)));
-        items
-            .chain(spots)
-            .filter(|(gap, taker)| *gap < reach && film.passes(held, *taker))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, taker)| taker)
-    }
-
-    /// Passes colour across between the held item `held` and `other`. Returns whether anything
-    /// happened.
-    pub fn vr_pass_colour(
-        &mut self,
-        zone: usize,
-        world: &mut World,
-        held: usize,
-        other: Taker,
-    ) -> bool {
-        let target = match other {
-            Taker::Item(item) => Target::Item(item),
-            Taker::Spot(spot) => Target::Spot(spot),
-        };
-        self.vr_work(zone, world, target, held)
-            .is_some_and(|d| d.why.is_none())
-    }
-
     /// What the held item `held` would change places with, seen from `eye` past the hand at `at`:
     /// roughly the same way is near enough, for either eye.
     pub fn vr_lookalike(
@@ -326,52 +278,5 @@ impl Play {
             })
             .min_by(|(_, a), (_, b)| off(a.centre, a.radius).total_cmp(&off(b.centre, b.radius)))
             .map(|(index, _)| index)
-    }
-
-    /// Changes the held item `held` for what swap `index` shows. Returns the item in the hand now.
-    pub fn vr_swap(
-        &mut self,
-        zone: usize,
-        world: &mut World,
-        index: usize,
-        held: usize,
-    ) -> Option<usize> {
-        self.vr_work(zone, world, Target::Swap(index), held)?
-            .holds?
-    }
-
-    /// Puts the held item `held` in the cradle within `reach` of `at`, if there is one that takes
-    /// it. Returns whether it is in it now.
-    pub fn vr_cradle(
-        &mut self,
-        zone: usize,
-        world: &mut World,
-        held: usize,
-        at: Vec3,
-        reach: f32,
-    ) -> bool {
-        let near = world.zone(zone).and_then(|loaded| {
-            let set = loaded.zone.gameplay.film.as_ref()?;
-            (set.cradles.iter()).position(|c| c.focus.distance(at) < c.radius + reach)
-        });
-        near.and_then(|index| self.vr_work(zone, world, Target::Cradle(index), held))
-            .is_some_and(|done| done.holds == Some(None))
-    }
-
-    fn vr_work(
-        &mut self,
-        zone: usize,
-        world: &mut World,
-        target: Target,
-        held: usize,
-    ) -> Option<Done> {
-        let puzzle = self.session.puzzle(zone);
-        let gameplay = &world.zone(zone)?.zone.gameplay;
-        let runtime = self.zones.get_mut(zone)?.as_mut()?;
-        let done = work(runtime, gameplay, puzzle, target, held);
-        if let Some(step) = done.step {
-            self.vr_complete_step(zone, world, step);
-        }
-        Some(done)
     }
 }

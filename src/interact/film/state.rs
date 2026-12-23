@@ -5,15 +5,18 @@ use relic::physics::{PhysicsWorld, RigidBody};
 use relic::prelude::*;
 
 use super::trace::Traces;
-use super::{Acts, Facts, FilmSet, Leak, MOST_LEAKS, Year};
+use super::{Acts, Facts, FilmSet, Leak, MOST_LEAKS, Machine, Year};
 use crate::hud_state::Chapter;
 use crate::interact::bodies::loose_body;
 use crate::interact::float::MOST_WATERS;
 use crate::interact::runtime::{ItemState, Passage, Place, ToyState, Walker};
 use crate::interact::spec::{Gameplay, Item, Pose3, Trigger};
+use crate::shared::Shared;
 
+mod kept;
 mod stage;
 
+pub use kept::go_on;
 use stage::DeckState;
 
 /// Seconds colour takes to spread and to drain.
@@ -91,6 +94,8 @@ pub struct FilmState {
     stuck: (f32, u8),
     struck: Option<usize>,
     used: Option<usize>,
+    /// The room's machine, which stays when the room is unloaded.
+    machine: Option<Shared<dyn Machine + Send + Sync>>,
 }
 
 /// What the game knows of the story that a machine may want to.
@@ -153,6 +158,7 @@ impl FilmState {
             stuck: (0.0, 0),
             struck: None,
             used: None,
+            machine: set.machine.clone(),
         };
         for (index, state) in items.iter_mut().enumerate() {
             if set.thing(index).waits {

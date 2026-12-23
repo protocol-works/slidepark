@@ -3,15 +3,18 @@
 use relic::prelude::*;
 use relic_xr::{XrControllerState, XrHand};
 use slidepark::game::Game;
+use slidepark::interact::Target;
 use slidepark::interact::spec::Pose3;
 
 use super::attach::{
     LEVER_FINGERS, WHEEL_FINGERS, check_button_poke, step_attached_lever, step_attached_wheel,
 };
+use super::film::HeldUp;
 use super::flick::{step_distance_lock, step_in_flight};
 use super::grasp::{FingerPose, GraspPose, HandVisualBlend, ease_out_cubic};
+use super::lessons::Lesson;
 use super::motion::{HapticQueue, PoseRing};
-use super::target::{activate_target, find_hover, find_matching_socket, pose_of};
+use super::target::{activate_target, find_hover, pose_of};
 use super::{GrabButton, HandState};
 use crate::toolbelt::Toolbelt;
 use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
@@ -52,6 +55,12 @@ pub(super) struct HandSlot {
     last_live_glove: Option<Pose3>,
     release_blend: Option<ReleaseBlend>,
     pub(super) feedback: FeedbackCue,
+    /// What the thing in the hand would be used on.
+    pub(super) uses: Option<Target>,
+    /// How it goes with holding it up.
+    pub(super) held_up: HeldUp,
+    /// What the player has done for the first time.
+    pub(super) taught: Option<Lesson>,
 }
 
 impl HandSlot {
@@ -159,7 +168,7 @@ impl HandSlot {
         )
     }
 
-    fn button_held(&self, button: GrabButton) -> bool {
+    pub(super) fn button_held(&self, button: GrabButton) -> bool {
         match button {
             GrabButton::Grip => self.grip_down,
             GrabButton::Trigger => self.trigger_down,
@@ -201,6 +210,9 @@ impl HandSlot {
         ));
         let aim = ctrl.aim_pose.unwrap_or(grip_xr);
         let state = self.state;
+        if !matches!(state, HandState::HoldingItem { .. }) {
+            (self.uses, self.held_up) = (None, HeldUp::Lowered);
+        }
 
         match state {
             HandState::HoldingFlashlight {
@@ -251,64 +263,14 @@ impl HandSlot {
                     };
                 }
             }
-            HandState::HoldingItem {
-                item,
-                pickup_from,
-                grasp,
-                mut pull_t,
-                pull_duration,
-                mut caught,
-                button,
-            } => {
-                pull_t = (pull_t + dt / pull_duration.max(1e-3)).min(1.0);
-                let k = ease_out_cubic(pull_t);
-                if !caught && pull_t >= 1.0 {
-                    caught = true;
-                    haptics.push(hand, 0.45, 0.04, 80.0);
-                }
-                let target = grasp.item_world_pose(hand, grip, k);
-                let pose = Pose3::new(
-                    pickup_from.position.lerp(target.position, k),
-                    pickup_from.rotation.slerp(target.rotation, k).normalize(),
+            HandState::HoldingItem { button, .. } => {
+                let pressed = match button {
+                    GrabButton::Grip => trig_pressed,
+                    GrabButton::Trigger => grip_pressed,
+                };
+                return self.step_holding(
+                    hand, dt, zone, head_eye, grip, aim, pressed, game, haptics,
                 );
-                game.play_mut().vr_set_held_pose(zone, item, pose);
-
-                if !self.button_held(button) {
-                    let snapped_socket = find_matching_socket(zone, item, pose.position, game);
-                    let mut cue = None;
-                    if let Some(socket) = snapped_socket {
-                        let focus = game
-                            .world
-                            .zone(zone)
-                            .and_then(|z| z.zone.gameplay.sockets.get(socket))
-                            .map(|s| (s.focus, s.radius.clamp(0.10, 0.30)));
-                        let (play, world) = game.split_mut();
-                        if play.vr_place(zone, world, item, socket) {
-                            haptics.push(hand, 0.55, 0.06, 80.0);
-                            cue = focus.map(|(pos, r)| FeedbackCue::success(pos, r));
-                        }
-                    } else {
-                        let (linear, angular) = self.ring.velocity();
-                        let (play, world) = game.split_mut();
-                        play.vr_release(zone, world, item, pose, linear, angular);
-                        haptics.push(hand, 0.2, 0.025, 120.0);
-                    }
-                    if let Some(c) = cue {
-                        self.feedback = c;
-                    }
-                    self.start_release_blend(grasp, k);
-                    self.state = HandState::Empty;
-                } else {
-                    self.state = HandState::HoldingItem {
-                        item,
-                        pickup_from,
-                        grasp,
-                        pull_t,
-                        pull_duration,
-                        caught,
-                        button,
-                    };
-                }
             }
             HandState::DistanceLock {
                 target,

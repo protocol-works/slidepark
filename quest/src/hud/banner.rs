@@ -62,6 +62,8 @@ enum CenterMode {
 struct BannerKey {
     center: CenterMode,
     vcr_then: Option<Chapter>,
+    /// The goggles show 1936. Not on a ride: there the picture is for looking at.
+    film: bool,
     stats: Option<VrStatsSnapshot>,
 }
 
@@ -106,17 +108,22 @@ impl BannerKey {
         let in_play = matches!(hud.phase, Phase::Playing | Phase::Riding);
         let vcr_then =
             (in_play && !tracked.bare && hud.viewer == Viewer::Then).then_some(hud.chapter);
+        let film = hud.phase == Phase::Playing && !tracked.bare && hud.viewer == Viewer::Film;
         let stats_opt = stats.filter(|_| in_play);
 
         Self {
             center,
             vcr_then,
+            film,
             stats: stats_opt,
         }
     }
 
     const fn is_visible(&self) -> bool {
-        !matches!(self.center, CenterMode::None) || self.vcr_then.is_some() || self.stats.is_some()
+        !matches!(self.center, CenterMode::None)
+            || self.vcr_then.is_some()
+            || self.film
+            || self.stats.is_some()
     }
 }
 
@@ -221,7 +228,7 @@ impl VrBanner {
             CenterMode::FarewellCard { .. } => (-0.16, -0.08),
             // Gentle upper-horizon placement for 5.5 s arrival cards and Home goggles call.
             CenterMode::ArrivalCard { .. } | CenterMode::GogglesCall => (0.07, 0.04),
-            // Corner-only mode (1988 VCR stamp / Stats): tuck high into upper periphery (+11 deg)
+            // Corner-only mode (1988 VCR stamp / 1936 leader / Stats): tuck high into upper periphery (+11 deg)
             // so center vision has zero quad in front of it!
             CenterMode::None => (0.29, 0.14),
         };
@@ -471,6 +478,19 @@ impl VrBanner {
                 0.92,
                 true,
             );
+        }
+
+        if key.film {
+            // The head of a reel.
+            let right_x = w - 26.0;
+            for (words, y, size, tracking) in [
+                ("1936", 36.0, 25.0, 4.0),
+                ("THE LAST SUMMER", 56.0, 11.5, 2.6),
+            ] {
+                self.canvas.draw_text_right(
+                    &self.font, words, right_x, y, size, tracking, CREAM, 0.94, true,
+                );
+            }
         }
 
         if let Some(stats) = key.stats {

@@ -28,9 +28,9 @@ use super::slot::{FeedbackCue, HandSlot, is_at_temple};
 use super::*;
 use crate::toolbelt::Toolbelt;
 
-pub(super) fn load_zone_game(zone: usize) -> Game {
+pub(crate) fn load_zone_world(zone: usize) -> World {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
-    let world = World::load(&LoadOptions {
+    World::load(&LoadOptions {
         quality: BakeQuality::Off,
         cache_dir: std::env::temp_dir().join("slidepark-vr-hands-tests"),
         only_zone: Some(zone),
@@ -38,7 +38,11 @@ pub(super) fn load_zone_game(zone: usize) -> Game {
         files: Files::disk(&assets),
         ..LoadOptions::default()
     })
-    .expect("test zone loads");
+    .expect("test zone loads")
+}
+
+pub(super) fn load_zone_game(zone: usize) -> Game {
+    let world = load_zone_world(zone);
     let mut game = Game::start_in_zone(world, zone).expect("game starts in zone");
     game.play_mut().enable_vr_mode();
     game

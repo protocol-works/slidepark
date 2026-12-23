@@ -9,7 +9,7 @@ use slidepark::route::Later;
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
 
-use crate::hands::{HapticQueue, VrHands};
+use crate::hands::{HapticQueue, Told, VrHands};
 use crate::locomotion::{Locomotion, LocomotionConfig};
 use crate::rig::{Head, Rig};
 use crate::toolbelt::Toolbelt;
@@ -116,6 +116,41 @@ impl Player {
         match self {
             Self::Wearer(state) => &mut state.game,
             Self::Script { run, .. } => &mut run.game,
+        }
+    }
+
+    /// The game being played.
+    pub fn game(&self) -> &Game {
+        match self {
+            Self::Wearer(state) => &state.game,
+            Self::Script { run, .. } => &run.game,
+        }
+    }
+
+    /// The hands of whoever wears the headset.
+    pub fn hands(&self) -> Option<&VrHands> {
+        match self {
+            Self::Wearer(state) => Some(&state.hands),
+            Self::Script { .. } => None,
+        }
+    }
+
+    /// The hands let go of what they hold.
+    pub fn let_go(&mut self) {
+        if let Self::Wearer(state) = self {
+            let zone = match state.game.mode() {
+                Mode::Walk { zone } => Some(zone),
+                _ => state.last_walk_zone,
+            };
+            (state.hands).release_all(zone, &mut state.game, &mut state.toolbelt);
+        }
+    }
+
+    /// What the HUD says about the player's hands.
+    pub fn told(&self) -> Told {
+        match self {
+            Self::Wearer(state) => state.hands.told(),
+            Self::Script { .. } => Told::default(),
         }
     }
 

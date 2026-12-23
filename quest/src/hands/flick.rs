@@ -29,7 +29,7 @@ const CATCH_RADIUS: f32 = 0.26;
 const MAX_HOME_DRIFT: f32 = 0.44;
 
 /// Computes the world-space palm/finger-tunnel centre of `hand` from raw controller `grip`.
-pub(super) fn palm_world_pos(hand: XrHand, grip: Pose3) -> Vec3 {
+pub fn palm_world_pos(hand: XrHand, grip: Pose3) -> Vec3 {
     let side = match hand {
         XrHand::Left => -1.0_f32,
         XrHand::Right => 1.0_f32,

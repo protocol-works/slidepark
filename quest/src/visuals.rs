@@ -145,6 +145,10 @@ impl VrVisuals {
                 let hovers = hands.hover_hints(zone, head_world.position, game);
                 let sockets = hands.socket_hints(zone, game);
                 let valve = hands.valve_progress(zone, game);
+                let uses = [XrHand::Left, XrHand::Right].map(|hand| {
+                    let (at, _) = (game.play()).vr_focus(zone, &game.world, hands.uses(hand)?)?;
+                    Some(at)
+                });
                 let (Some(nodes), Some(loaded)) = (
                     self.zones.get(zone).and_then(Option::as_ref),
                     game.world.zones.get_mut(zone).and_then(Option::as_mut),
@@ -164,6 +168,7 @@ impl VrVisuals {
                     nodes.ray_left,
                     &actions_world.left,
                     hands.state(XrHand::Left),
+                    uses[0],
                     walking,
                 );
                 nodes.hand_right.update(
@@ -178,6 +183,7 @@ impl VrVisuals {
                     nodes.ray_right,
                     &actions_world.right,
                     hands.state(XrHand::Right),
+                    uses[1],
                     walking,
                 );
                 nodes.torch.update(scene, toolbelt, walking);
@@ -309,11 +315,18 @@ fn update_ray(
     ray_node: NodeId,
     ctrl: &relic_xr::XrControllerState,
     state: HandState,
+    uses: Option<Vec3>,
     walking: bool,
 ) {
     if walking {
-        match state {
-            HandState::HoverDistance { hit, .. } => {
+        // What is pointed at with something in the hand is shown like what could be picked up.
+        let hit = match state {
+            HandState::HoldingItem { .. } => uses,
+            HandState::HoverDistance { hit, .. } => Some(hit),
+            _ => None,
+        };
+        match (state, hit) {
+            (_, Some(hit)) => {
                 if let Some(aim) = ctrl.aim_pose.or(ctrl.grip_pose) {
                     let delta = hit - aim.position;
                     let len = delta.length();
@@ -328,9 +341,7 @@ fn update_ray(
                     }
                 }
             }
-            HandState::DistanceLock {
-                anchor, elapsed, ..
-            } => {
+            (HandState::DistanceLock { anchor, elapsed, .. }, _) => {
                 if let Some(grip) = ctrl.grip_pose.or(ctrl.aim_pose) {
                     let delta = anchor - grip.position;
                     let len = delta.length();

@@ -123,7 +123,7 @@ pub fn ride_offset(zone: usize, chapter: Chapter, progress: f32) -> [f32; 2] {
 }
 
 /// The reels of the film, and how many of them never got lost.
-const REELS: u8 = 10;
+pub const REELS: u8 = 10;
 const KEPT: u8 = 7;
 const REEL_KEYS: [&str; REELS as usize] = [
     "reel-1", "reel-2", "reel-3", "reel-4", "reel-5", "reel-6", "reel-7", "reel-8", "reel-9",
@@ -131,7 +131,7 @@ const REEL_KEYS: [&str; REELS as usize] = [
 ];
 
 /// Whether reel number `n`, from 1, is there once `back` of the lost ones have been brought back.
-fn has_reel(n: u8, back: u8) -> bool {
+pub fn has_reel(n: u8, back: u8) -> bool {
     n <= KEPT + back
 }
 

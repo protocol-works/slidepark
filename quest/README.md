@@ -16,17 +16,20 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 |---|---|
 | `src/run.rs` | Android `NativeActivity` lifecycle (`InitWindow` wait), OpenXR loop, streaming & audio loader |
 | `src/hud.rs`, `src/hud/{banner,pins,tracker,canvas}.rs`, `src/menu.rs`, `src/overlays.rs` | Embedded `Inter-SemiBold.ttf` SDF peripheral VR HUD (`-21°`), transient arrival/`1988`/`Farewell` banner, 3D diegetic world-space Exit & Hint pins, and Left-Menu VR Settings Overlay |
+| `src/hands.rs`, `src/hands/` | The gloves: reaching, holding, using what is held, wheels and levers, what the HUD teaches about them |
+| `src/acting.rs` | Somebody who plays a room by its script with two hands, for the tests and for `examples/hands.rs` |
 | `src/play.rs`, `src/rig.rs` | Headset and controller mapping to game input; tracked space origin |
 | `src/draw.rs` | Single-pass `VK_KHR_multiview` (`1×/2×/4×` MSAA + `FFR`) and 2-pass stereo drawing, SpaceWarp motion pass |
 | `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
 | `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
 | `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
-| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
+| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture (with `every`, a picture for each tick, to look for flashes) and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
+| `examples/hands.rs` | Pictures of a room of the third lap played with two hands, with the gloves and the HUD |
 
 Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
 `turn=smooth`), **Left Menu button** toggles the floating VR Settings Overlay (point with the right
 controller laser and pull Right Trigger to switch Preset, `1×/2×/4×` MSAA, Render Scale, Turn/Move
-Mode, Comfort Vignette, Audio Mute, 3D Puzzle Hints, Live Telemetry `Stats`, Zone Jump across all 8
+Mode, Comfort Vignette, Audio Mute, 3D Puzzle Hints, Live Telemetry `Stats`, Zone Jump across all 12
 rooms, or Reset Position), **Left X** toggles 3D diegetic Puzzle Hint markers on foot, either gloved
 hand grabs loose items directly within palm reach (`<= 0.34 m`), locks onto nearby graspable items
 (`<= 2.15 m`, bounded by Slidepark's `2.20 m` eye-reach and line-of-sight puzzle envelope) with
@@ -34,9 +37,22 @@ Grip/Trigger and flicks the wrist back/up to launch them along a gravity parabol
 into the waiting palm, physically locks onto rotary valve wheels/clamps/dials/taps and hinged
 levers/switches within reach to turn or pull them `1:1` (or pokes push-buttons with a fingertip),
 and unhooks the chest-holstered brass flashlight (pull trigger while holding the torch to switch its
-beam), A jumps, and once the Then-and-Now Goggles are found on the second lap, raising either empty
+beam), A jumps, and once the Then-and-Now Goggles are found on the second lap, raising either
 gloved hand to your temple/brow and clicking Grip/Trigger (or pressing Left Y) switches between
 today and August 1988.
+
+In the summer of 1936 a hand that holds something has a second use for its other button:
+
+- **Goggles**: raised to the brow it switches the year, and what the hand holds comes along.
+- **Colour, and putting things where they belong**: touch or point at something and press. Touching
+  alone never passes colour on. A thing let go of gently where it belongs is put there as well.
+- **Changing places**: hold a grey thing up at arm's length so that it covers its double in the
+  picture. A ring closes round it, and after half a second the two have changed places.
+- **Pouring**: tip the can over, or press.
+- **Throwing** at a mark is helped as with the mouse: thrown roughly at it, it hits.
+
+The HUD names the button on the prompt (`TRIGGER`, `GRIP`, `HOLD UP`, `THROW`) and tells each of the
+first three in words until it has been done once. Everything can be reached sitting down.
 
 The headset must have developer mode enabled for the signed-in account.
 

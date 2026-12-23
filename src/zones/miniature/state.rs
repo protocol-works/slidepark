@@ -14,7 +14,7 @@ use super::roll::{Block, Body};
 use super::scale::{Rocked, outside};
 use super::sides::Sides;
 use super::tin::Tin;
-use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year};
+use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Year, go_on};
 use crate::interact::spec::Pose3;
 use crate::zones::guests::{Bearing, Manner};
 
@@ -573,6 +573,10 @@ impl Machine for Stage {
         if is_done(STEP_COLOUR) && is_done(STEP_THREAD) {
             (self.mouth, self.tint, self.reel) = (1.0, 1.0, Reel::Gone);
         }
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

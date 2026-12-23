@@ -5,6 +5,7 @@
 //! ([`rig`], [`play`]) and draws its scenes once per eye ([`draw`]). Build and run it with
 //! `quest/run.sh`; `examples/stereo.rs` draws the same pictures without a headset.
 
+pub mod acting;
 pub mod draw;
 pub mod drs;
 pub mod hands;

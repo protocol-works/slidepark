@@ -25,7 +25,7 @@ use super::rig::{BAGS, DISH, DOOR};
 use super::roll::Beam;
 use super::toy::Peep;
 use super::visits::{Feed, Hang, Leaflet, Pass, TRAY};
-use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Remark, Year};
+use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Remark, Year, go_on};
 use crate::zones::guests::Manner;
 use grip::Grip;
 use polite::Meets;
@@ -457,6 +457,10 @@ impl Machine for House {
             self.real = 1.0;
         }
         self.arrive(reels, done);
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

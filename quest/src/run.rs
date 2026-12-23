@@ -310,6 +310,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         pulse.frequency_hz,
                     );
                 }
+                let told = player.told();
                 let game = player.game_mut();
                 game.prepare_frame();
                 // On a ride the eyes are not where the player got on.
@@ -339,7 +340,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 if let Some(audio) = audio {
                     audio.update(game);
                 }
-                overlays.sync_layers(dt, &frame, origin, telemetry, game, &mut xr);
+                overlays.sync_layers(dt, &frame, origin, telemetry, told, game, &mut xr);
                 let mv_formats = multiview_formats(&xr, settings.vr.msaa_samples);
                 if let Some(streamer) = streamer {
                     warm_streamed_resident(

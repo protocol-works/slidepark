@@ -10,6 +10,8 @@ use slidepark::hud::strip::{self, Signs};
 use slidepark::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
 use slidepark::zones::ZONES;
 
+use crate::hands::Told;
+
 /// Seconds a zone arrival or `Farewell` card stays up once shown.
 pub const CARD_SECONDS: f32 = 5.5;
 /// Seconds after arrival before the card appears.
@@ -57,7 +59,8 @@ impl VrStatsSnapshot {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ShownStrip {
     phase: Phase,
-    place: usize,
+    /// The room, and how far the story is in it.
+    place: (usize, u8),
     puzzles: [PuzzleProgress; STOP_COUNT],
     signs: Signs,
 }
@@ -82,6 +85,9 @@ pub struct TrackedHud {
     pub fresh_objective: bool,
     /// Active arrival or `Farewell` card `(zone_index, chapter, fade_step 1..=16)`.
     pub card: Option<(usize, Chapter, u8)>,
+    /// What there is to say about the player's hands. The tracker does not know: whoever has the hands
+    /// fills it in.
+    pub told: Told,
     /// Effective `bare` flag (`hud.bare || closing`), hiding normal HUD elements while letting
     /// `Chapter::Farewell`'s end card stand alone.
     pub bare: bool,
@@ -98,6 +104,7 @@ impl Default for TrackedHud {
             strip_fade_step: 0,
             fresh_objective: false,
             card: None,
+            told: Told::default(),
             bare: false,
         }
     }
@@ -160,7 +167,7 @@ impl VrHudTracker {
         }
 
         // Putting the goggles on clears any pending arrival card unless the card belongs to `Then`.
-        if hud.viewer != self.last_viewer && hud.viewer == Viewer::Then {
+        if hud.viewer != self.last_viewer && matches!(hud.viewer, Viewer::Then | Viewer::Film) {
             self.card_window = None;
         }
         self.last_viewer = hud.viewer;
@@ -208,6 +215,7 @@ impl VrHudTracker {
             strip_fade_step,
             fresh_objective: now < self.fresh_until,
             card,
+            told: Told::default(),
             bare: hud.bare || closing,
         }
     }
@@ -215,7 +223,7 @@ impl VrHudTracker {
     fn step_strip(&mut self, hud: &HudState, signs: Signs, now: f32) -> (bool, u8) {
         let shown = ShownStrip {
             phase: hud.phase,
-            place: hud.zone_index,
+            place: (hud.zone_index, hud.depth),
             puzzles: hud.puzzles,
             signs,
         };
@@ -231,6 +239,8 @@ impl VrHudTracker {
         }
         if hud.quiet
             || hud.chapter == Chapter::Farewell
+            // The slides of 1936 are for looking at.
+            || (hud.chapter == Chapter::Summer && hud.phase == Phase::Riding)
             || !matches!(hud.phase, Phase::Playing | Phase::Riding)
             || now >= self.strip_until
         {

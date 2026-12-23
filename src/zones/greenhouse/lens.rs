@@ -14,7 +14,9 @@ use relic::prelude::*;
 
 use super::WATER_Y;
 use crate::hud_state::Chapter;
-use crate::interact::film::{Acts, Drive, Facts, FilmSet, Leak, Machine, Thing, Year, run_by};
+use crate::interact::film::{
+    Acts, Drive, Facts, FilmSet, Leak, Machine, Thing, Year, go_on, run_by,
+};
 use crate::interact::kit::{self, Parts};
 use crate::interact::runtime::ItemState;
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Pose3, Trigger};
@@ -185,6 +187,10 @@ impl Machine for Lens {
     }
 
     fn restore(&mut self, _done: u8, _reels: u8) {}
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
+    }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;

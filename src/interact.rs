@@ -40,10 +40,10 @@ pub use aim::Target;
 use carry::Hands;
 use effects::Signals;
 use heard::Heard;
-use runtime::{ZoneRuntime, wheel_of};
+use runtime::{Kept, ZoneRuntime, wheel_of};
 pub use spec::Gameplay;
 use spec::{Pose3, Trigger};
-pub use vr::{VrLeverPreview, VrMechanism};
+pub use vr::{VrLeverPreview, VrMechanism, VrUsed};
 
 /// Builds a zone's interactive things. It runs after the zone's light is baked, so nothing
 /// it adds is in the lightmap or changes the bake cache; everything it adds is lit by the
@@ -118,6 +118,10 @@ pub struct Play {
     vr_goggles_pose: Option<Pose3>,
     vr_exit_requested: Option<usize>,
     vr_found_goggles: bool,
+    /// The item in a VR hand.
+    vr_held: Option<usize>,
+    /// The rooms that are unloaded just now, for when they are back.
+    kept: Vec<(usize, Kept)>,
     /// How far a moving floor has carried the player.
     drift: Vec3,
     /// Whether the player knows by now why grey things stay up.
@@ -148,6 +152,8 @@ impl Play {
             vr_goggles_pose: None,
             vr_exit_requested: None,
             vr_found_goggles: false,
+            vr_held: None,
+            kept: Vec::new(),
             drift: Vec3::ZERO,
             told_weight: false,
         };
@@ -175,6 +181,8 @@ impl Play {
         self.vr_goggles_pose = None;
         self.vr_exit_requested = None;
         self.vr_found_goggles = false;
+        self.vr_held = None;
+        self.kept.clear();
         self.zones = world
             .zones
             .iter_mut()
