@@ -72,7 +72,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bright = smoothstep(0.020, 0.008, edge) * pow(max(dot(normalize(flat + side), moon), 0.0), 6.0);
     c = mix(c, vec3<f32>(0.035, 0.035, 0.045) + 0.35 * bright, lead);
     if (wet > 0.5) { c = drowned(c, p); }
-    let alpha = mix(0.20 + 0.34 * slant + 0.30 * (1.0 - thin) + 0.25 * clamp(rung, 0.0, 1.0) + 0.3 * seed, 1.0, lead) * smoothstep(0.25, 0.9, far);
+    let alpha = mix(0.20 + 0.34 * slant + 0.30 * (1.0 - thin) + 0.25 * clamp(rung, 0.0, 1.0) + 0.3 * seed, 1.0, lead) * smoothstep(0.25, 0.9, far) * (1.0 - veil(far));
     return vec4<f32>(c, clamp(alpha, 0.0, 1.0));
 }
 "#;
@@ -86,7 +86,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let c = vec3<f32>(1.0, 0.60, 0.26) * (0.020 / (0.022 + off * off)) * (0.55 + 0.45 * noise2(in.world_pos.xy * 21.0 + in.world_pos.z * 17.0));
     let far = length(in.world_pos - scene.camera_pos.xyz);
     let keep = exp(-far * mix(0.012, 0.045, model.custom[1].y));
-    return vec4<f32>(c * keep * 0.55, 1.0);
+    return vec4<f32>(c * keep * 0.55 * (1.0 - veil(far)), 1.0);
 }
 "#;
 

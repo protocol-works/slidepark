@@ -50,7 +50,7 @@ impl Hoops {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let iron = (ctx.assets.material(scene, "links", "tram_paint", 0.8)?)
             .with_color_hex(0x3a4450)
-            .with_normal_scale(0.35)
+            .with_normal_scale(0.14)
             .with_rim(0.0);
         // The poles have stood in the sea, or will.
         let grey = (ctx.assets.material(scene, "links", "rust_steel", 1.3)?)
@@ -111,7 +111,7 @@ impl Hoops {
                 for face in [-1.0, 1.0] {
                     let foot = on(a, WIDE + 0.085) + way * (face * 0.07);
                     let out = Quat::from_rotation_arc(Vec3::Y, way * face);
-                    glass.sheet(7, 5, |u, v| {
+                    glass.sheet(10, 6, |u, v| {
                         let (b, c) = (-u * TAU, v * PI);
                         let r = 0.062 * c.sin().powf(0.85);
                         let q = out * Vec3::new(b.cos() * r, 0.080 * c.cos(), b.sin() * r);

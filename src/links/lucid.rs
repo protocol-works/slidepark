@@ -145,7 +145,10 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         } else {
             spec.with_pace(ride.pace)
         },
-        post: crate::vision::without_ghosts(crate::look::base()).with_exposure(1.05),
+        // Without contact shadows, as in the Deep Sky: they show through vapour what is hidden in it.
+        post: crate::vision::without_ghosts(crate::look::base())
+            .with_exposure(1.05)
+            .with_contact_shadows(ContactShadowConfig::disabled()),
         shots: Vec::new(),
         marks: (ride.marks.iter())
             .map(|&(at, name)| RideMark { at, name })

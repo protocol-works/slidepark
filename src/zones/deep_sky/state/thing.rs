@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::super::plan::{
-    self, BED, BELLY, CLOUD, DRAWS, EDGE, FUNNEL, FUNNEL_RADIUS, MIDDLE, STREAK, SURFACE,
+    self, BED, BELLY, CLOUD, DRAWS, EDGE, EYE, FUNNEL, FUNNEL_RADIUS, MIDDLE, STREAK, SURFACE,
 };
 use super::hull::Hull;
 use super::show::ease;
@@ -71,6 +71,9 @@ const SLIDE_SPEED: f32 = 1.1;
 
 /// The funnel under her belly: how wide it is, how far down it reaches, and how fast it draws in.
 const FUNNELS: (f32, f32, f32) = (4.5, 9.0, 1.6);
+
+/// How far from her eye a star that comes towards it feels it, and how fast it is drawn on then.
+const FEELS: (f32, f32) = (7.5, 4.2);
 
 /// What a thing has to know of the rest.
 #[derive(Clone, Copy, Debug)]
@@ -343,7 +346,19 @@ impl Thing {
                     && (-FUNNELS.1..-0.1).contains(&off.y)
                     && aside < FUNNELS.0
                 {
-                    funnelled = Some(-off.with_y(0.0).clamp_length_max(1.0) * FUNNELS.2);
+                    let to = -off.with_y(0.0).clamp_length_max(1.0) * FUNNELS.2;
+                    funnelled = Some(to.with_y(self.velocity.y));
+                }
+                // Her eye is far from where anybody can stand: what is thrown well finds its way.
+                if hole == EYE
+                    && !taken
+                    && !around.wet
+                    && index < STARS
+                    && off.dot(out) > 0.1
+                    && self.velocity.dot(off) < 0.0
+                    && off.length() < FEELS.0
+                {
+                    funnelled = Some(-off.normalize_or_zero() * FEELS.1);
                 }
                 if !*taken && !first && comes && off.length() < DRAWS {
                     acts.cue("sky-drawn", at, 0.9);
@@ -360,9 +375,8 @@ impl Thing {
             }
         }
         let off = (at - FUNNEL).with_y(0.0);
-        if let Some(to) = funnelled.filter(|_| !first) {
-            // What rises under her belly winds in towards the place that waits for it.
-            let wish = to.with_y(self.velocity.y);
+        if let Some(wish) = funnelled.filter(|_| !first) {
+            // It winds in towards the place that waits for it.
             self.velocity = wish + (self.velocity - wish) * (-3.0 * dt).exp();
             acts.drives.push((index, Drive::Free(self.velocity)));
         } else if !around.wet

@@ -112,9 +112,8 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(sinks + Vec3::Y * 3.7),
         Step::Shot("slow-star"),
         Step::SwimTo(sinks + Vec3::new(-0.2, 0.0, 1.5)),
-        // It goes on sinking: look ahead of it, and take it as it comes by.
-        Step::LookAt(sinks),
-        Step::Wait(0.8),
+        // It goes on sinking, and sways.
+        Step::LookAtItem(state::FALLING),
         Step::Interact,
         Step::Wait(0.5),
         // Up onto the diving board, and out to her eye.

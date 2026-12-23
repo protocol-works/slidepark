@@ -366,6 +366,13 @@ pub fn dress(
             if wet { deep.max(0.01) } else { deep.min(0.0) }
         };
         heavens.light(scene, wet);
+        // In the top of the cloud one sees a few metres, and more and more as one leaves it.
+        let thick = if wet {
+            smooth(6.5, 1.5, deep)
+        } else {
+            smooth(-7.5, -1.5, deep)
+        };
+        heavens.close(scene, wet, thick);
         // Below it, it closes behind the rider at once, or they would still be in it.
         let dents = if wet { 0.0 } else { smooth(-6.0, -1.0, deep) };
         heavens.dent(scene, at, 0.7 * dents);
@@ -384,7 +391,7 @@ pub fn dress(
             let much = if there { 2.6 } else { 0.0 };
             *light = PointLight::new(lamp, 0xffc48a, much, 6.5);
         }
-        heavens.lamp(scene, lamp, Vec3::new(1.0, 0.70, 0.46), (0.16, 0.06));
+        heavens.lamp(scene, lamp, Vec3::new(1.0, 0.70, 0.46), (0.07, 0.10));
         vapour.show(scene, &dives, (s, deep), lamp, time);
 
         // What rings; and after three in a row a length of the lattice lights up all the way round,

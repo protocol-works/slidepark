@@ -20,7 +20,7 @@ use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
 const LARGE: f32 = 1.72;
 /// The swing: where it hangs beside the heart, as whoever comes down her throat sees it, how high its
 /// seat is, and how long its ropes are.
-const SWING: Vec3 = Vec3::new(-1.5, -0.55, 6.8);
+const SWING: Vec3 = Vec3::new(-0.7, -0.45, -3.15);
 const ROPES: f32 = 6.2;
 /// How high somebody's seat is over their feet.
 const SEAT: f32 = 0.46;
@@ -164,13 +164,8 @@ impl Heart {
             }
         }
 
-        // The swing, about where its ropes are made fast; no further out than she is wide there.
-        let side = (0..40)
-            .map(|k| her.skin(her.share(middle.x + SWING.x), 0.8 + 0.03 * k as f32, 0.95))
-            .map(|at| at - middle)
-            .min_by(|a, b| (a.y - SWING.y).abs().total_cmp(&(b.y - SWING.y).abs()))
-            .map_or(SWING.z, |at| at.z.abs());
-        let swing_at = SWING.with_z(SWING.z.min(side));
+        // The swing, within the round that the ride makes, so that one goes about them both.
+        let swing_at = SWING;
         let to = -swing_at.with_y(0.0).normalize_or(Vec3::Z);
         // The way somebody on it looks, at the heart.
         let faces = (-to.x).atan2(-to.z);
@@ -203,7 +198,7 @@ impl Heart {
             faces,
             crate::zones::guests::Bearing::Seated,
         );
-        guest.act(Act::Raise(middle - to * 4.0 - Vec3::Y * 0.2));
+        guest.act(Act::Raise(middle - to * 2.0 - Vec3::Y * 0.1));
         Ok(Self {
             lantern,
             cage: Some(cage),

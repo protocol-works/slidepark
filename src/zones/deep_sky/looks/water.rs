@@ -4,7 +4,7 @@
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::sky::dome;
+use super::sky::{VEIL_WGSL, dome};
 use super::sparks::quads;
 use super::{hash, unseen};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
@@ -152,7 +152,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
 /// A shader of `parts` that knows the sea; a whole module if `whole`, else a fragment stage.
 pub fn sunken(whole: bool, parts: &[&str]) -> ShaderMaterial {
-    let text: String = [COMMON_WGSL, SEA_WGSL]
+    let text: String = [COMMON_WGSL, VEIL_WGSL, SEA_WGSL]
         .into_iter()
         .chain(parts.iter().copied())
         .collect();

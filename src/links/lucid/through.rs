@@ -46,7 +46,7 @@ const BEAT: f32 = 6.5;
 const CLOUD: f32 = -3.4;
 /// How far over the middle of the turns her heart hangs: high enough to be seen in full over the rim of
 /// the trough from the end of her throat.
-const HANGS: f32 = 1.0;
+const HANGS: f32 = 1.7;
 
 /// The middle of what the ride goes round.
 fn heart_of(rail: &Rail) -> Vec3 {

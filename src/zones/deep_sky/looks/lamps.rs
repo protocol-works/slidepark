@@ -14,13 +14,13 @@ use super::{ground, hash};
 const BULB: u32 = 0xffb060;
 const STAR: u32 = 0xffb468;
 
-/// How strong a star is in its place, let go, in a hand, and in the sea.
-const STARS: (f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0);
+/// How strong a star is in its place, let go, in a hand, in the sea, and there in its place.
+const STARS: (f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3);
 
 /// Her own light: its colour, and how strong it is with none of her stars, for each of them, and once
 /// she is awake.
 pub const HERS: Vec3 = Vec3::new(0.55, 0.42, 1.0);
-const GROWS: (f32, f32, f32) = (26.0, 190.0, 620.0);
+const GROWS: (f32, f32, f32) = (26.0, 430.0, 500.0);
 
 /// A lamp: which of the scene's lights it is, and how strong by night and in the sea.
 struct Lamp {
@@ -99,6 +99,7 @@ impl Lamps {
             let much = match thing.at {
                 At::Shines(_) => 0.0,
                 At::Falls(_) if !thing.seen(sky.wet) => 0.0,
+                At::Home if sky.wet => STARS.4,
                 _ if sky.wet => STARS.3,
                 At::Home => STARS.0,
                 At::Held => STARS.2,
@@ -118,7 +119,7 @@ impl Lamps {
                 (GROWS.0 + GROWS.1 * self.has + GROWS.2 * galaxy) * breath
             };
         }
-        let woken = 0.2 * self.has + 0.4 * galaxy;
-        (0.32 + 0.52 * self.has + 1.2 * galaxy, woken)
+        let woken = 0.26 * self.has + 0.22 * galaxy;
+        (0.32 + 0.85 * self.has + 0.6 * galaxy, woken)
     }
 }

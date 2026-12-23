@@ -92,7 +92,7 @@ pub fn add(
         (
             "lamp-iron",
             pile.iron,
-            enamel.with_color_hex(0x243a34).with_normal_scale(0.3),
+            enamel.with_color_hex(0x243a34).with_normal_scale(0.12),
         ),
         ("steel", pile.steel, steel.with_color_hex(0xd4dadc)),
         ("brass", pile.brass, brass),

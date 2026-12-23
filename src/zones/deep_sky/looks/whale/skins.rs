@@ -134,7 +134,7 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     // Whoever stands on her or before her sees that she has a skin: indigo, folded and pored, wet, with
     // dust of stars in it as fine as salt.
     let flesh = hide_of(in, view);
-    let near = smoothstep(19.0, 6.0, far) * fill * select(0.0, 1.0, in.uv.x < 1.5);
+    let near = smoothstep(30.0, 8.0, far) * fill * select(0.0, 1.0, in.uv.x < 1.5);
     if (near > 0.0) {
         // The pleats of her throat run along her, from behind her lips to her belly.
         let turn = in.uv.y / 0.75 * 6.2831853;
@@ -160,7 +160,7 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
 
     // She keeps her shape: light gathers along her outline, and she is darker below.
     let facing = max(dot(n, view), 0.0);
-    let rim = pow(1.0 - facing, 2.6);
+    let rim = pow(1.0 - facing, mix(2.6, 4.4, near));
     c *= 0.62 + 0.38 * n.y * select(1.0, -0.4, within) + 0.25;
     c += mix(vec3<f32>(0.30, 0.55, 1.25), vec3<f32>(1.10, 0.62, 0.85), k) * rim * (0.95 - 0.78 * near);
     if (in.uv.x > 1.5 && in.uv.x < 3.5) {

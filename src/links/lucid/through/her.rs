@@ -195,7 +195,9 @@ impl Her {
                 let thick = stout
                     * (1.0 - 0.66 * t.powf(1.7))
                     * (1.0 + 0.55 * (-t * 26.0).exp())
-                    * (1.0 + 0.30 * smooth(0.93, 0.985, t) - 0.95 * smooth(0.985, 1.0, t));
+                    * (1.0 + 0.30 * smooth(0.93, 0.985, t) - 0.95 * smooth(0.985, 1.0, t))
+                    // Beside the hole they begin in a point, not in a cut.
+                    * (1.0 - 0.96 * by * smooth(0.16, 0.0, t));
                 let (w, d) = (thick * 1.28, thick * 0.78);
                 for j in 0..=SIDES {
                     let turn = f32::from(j) / f32::from(SIDES);

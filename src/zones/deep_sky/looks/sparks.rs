@@ -5,6 +5,7 @@
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::sky::VEIL_WGSL;
 use super::unseen;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 
@@ -52,10 +53,12 @@ fn vs_main(v: VertIn) -> Lit {
     let h = hash22(v.pos.xy * 7.1 + v.pos.z * 3.3);
     let twinkle = 1.0 - look.y * (0.5 + 0.5 * sin(scene.time.x * (0.5 + 0.9 * h.x) + h.y * 6.28));
     let warm = unpacked(v.normal_oct).y;
+    // Right before the eye a large one would be a white wall.
+    let nigh = mix(0.22, 1.0, smoothstep(1.0, 9.0, far / max(own - 0.9, 0.01)));
     var out: Lit;
     out.clip_pos = scene.view_proj * vec4<f32>(middle + (right * sign(v.uv.x) + over * sign(v.uv.y)) * size, 1.0);
     out.at = sign(v.uv);
-    out.tint = vec4<f32>(mix(vec3<f32>(0.55, 0.74, 1.0), vec3<f32>(1.0, 0.70, 0.30), warm), look.x * twinkle * own / size);
+    out.tint = vec4<f32>(mix(vec3<f32>(0.55, 0.74, 1.0), vec3<f32>(1.0, 0.70, 0.30), warm), look.x * twinkle * own / size * (1.0 - veil(far)) * nigh);
     return out;
 }
 @fragment
@@ -71,7 +74,7 @@ fn fs_main(in: Lit) -> @location(0) vec4<f32> {
 
 /// How a mesh of them looks: see the uniform of the shader.
 pub fn lit(bright: f32, twinkle: f32, rays: f32) -> ShaderMaterial {
-    ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{SPARK_WGSL}"))
+    ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{VEIL_WGSL}{SPARK_WGSL}"))
         .additive()
         .with_depth_write(false)
         .with_double_sided(true)

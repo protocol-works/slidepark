@@ -338,7 +338,7 @@ impl Whale {
                 }));
             }
         }
-        let lines = scene.add_lines(glowing(ends, 0.022, "constellation"));
+        let lines = scene.add_lines(glowing(ends, 0.012, "constellation"));
         let look = sparks::lit(1.0, 0.45, 0.9);
         let dots = Geometry::custom(sparks::mesh(&points(&strokes)));
         let stars = scene.add(unseen(dots, look, "whale-stars"));

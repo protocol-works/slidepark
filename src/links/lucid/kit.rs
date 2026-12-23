@@ -30,8 +30,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     var c = tint * (0.22 + 0.80 * round) + mix(tint, vec3<f32>(1.0), 0.62) * core * 0.75 + tint * rim * 0.30;
     c *= model.custom[0].w * (1.0 + model.custom[1].x);
     c += mix(tint, vec3<f32>(1.0, 0.92, 0.80), 0.35) * rung * (0.6 + 1.6 * core);
-    if (model.custom[1].y > 0.5) { return vec4<f32>(drowned(c, in.world_pos), 1.0); }
-    return vec4<f32>(c * exp(-far * 0.012), 1.0);
+    if (model.custom[1].y > 0.5) { return vec4<f32>(veiled(drowned(c, in.world_pos), far), 1.0); }
+    return vec4<f32>(veiled(c * exp(-far * 0.012), far), 1.0);
 }
 "#;
 

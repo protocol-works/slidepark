@@ -13,6 +13,16 @@ use crate::zone::{BuildCtx, BuildResult};
 /// The way to the moon.
 pub const MOON: Vec3 = Vec3::new(0.640, 0.390, -0.662);
 
+/// How much of what is `far` metres away the vapour hides from whoever goes through the top of the cloud:
+/// the fog of the scene, as long as one sees no further in it than a few metres.
+pub const VEIL_WGSL: &str = r#"
+fn veil(far: f32) -> f32 {
+    let deep = scene.fog_params.y;
+    return smoothstep(30.0, 12.0, deep) * step(0.01, deep) * clamp((far - scene.fog_params.x) / max(deep, 0.01), 0.0, 1.0);
+}
+fn veiled(color: vec3<f32>, far: f32) -> vec3<f32> { return mix(color, scene.fog_color.rgb, veil(far)); }
+"#;
+
 /// Texture 0 = the moon, uniform 0 = the way to it, uniform 1.y = how deep one is
 /// in the great cloud, 1.z = how far the night has woken with the whale.
 const NIGHT_WGSL: &str = r#"
@@ -47,7 +57,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let milky = exp(-pow((across + (lane - 0.5) * 0.30) / 0.27, 2.0));
     let dark = smoothstep(0.42, 0.62, wool(dir * 2.9 + 8.0)) * exp(-pow(across / 0.13, 2.0));
     let glow = smoothstep(0.30, 0.78, lane) * milky * (1.0 - 0.75 * dark);
-    c += mix(vec3<f32>(0.040, 0.042, 0.090), vec3<f32>(0.115, 0.070, 0.105), smoothstep(0.45, 0.8, lane)) * glow * (1.0 + 1.5 * model.custom[1].z);
+    c += mix(vec3<f32>(0.040, 0.042, 0.090), vec3<f32>(0.115, 0.070, 0.105), smoothstep(0.45, 0.8, lane)) * glow * (1.0 + 2.2 * model.custom[1].z);
     // With her light the air over the cloud gets a colour.
     c += vec3<f32>(0.026, 0.019, 0.058) * exp(-up * 2.4) * model.custom[1].z;
     let many = stars(dir, 46.0, 0.060) * 3.4 + stars(dir.zxy, 96.0, 0.095) * 1.5 + stars(dir.yzx, 170.0, 0.17) * (0.35 + 1.6 * milky);
@@ -68,7 +78,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     }
     // Whoever is in the cloud sees nothing else.
     c = mix(c, vec3<f32>(0.046, 0.058, 0.118) * (0.75 + 0.5 * wool(dir * 1.3 + scene.time.x * 0.02)), model.custom[1].y);
-    return vec4<f32>(c, 1.0);
+    return vec4<f32>(veiled(c, 1000.0), 1.0);
 }
 "#;
 
@@ -152,7 +162,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Its outlines are vapour: what one sees along is lost in the air behind it.
     let grazes = pow(1.0 - clamp(view.y * 1.6 + 0.12 * wool, 0.0, 1.0), 3.0) * thin;
     c = mix(c, edge, clamp(grazes * smoothstep(6.0, 60.0, far) * 0.55 + smoothstep(90.0, 380.0, far), 0.0, 1.0));
-    return vec4<f32>(c, 1.0);
+    return vec4<f32>(veiled(c, far), 1.0);
 }
 "#;
 
@@ -302,6 +312,9 @@ const SEA: Light = Light {
     fog: (0x15495c, 1.0, 88.0),
 };
 
+/// The vapour in the top of the cloud: its colour by night, how far one sees in it, its colour in the sea.
+const VAPOUR: (u32, f32, u32) = (0x5f6678, 8.5, 0x2a6f78);
+
 /// The night, and which world's light there is.
 pub struct Heavens {
     dome: NodeId,
@@ -332,14 +345,14 @@ impl Heavens {
             scene,
             &ctx.assets.texture("pier/moon_albedo.jpg", TexKind::Color)?,
         );
-        let sky = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{NIGHT_WGSL}"))
+        let sky = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{VEIL_WGSL}{NIGHT_WGSL}"))
             .with_uniform(0, MOON.extend(0.0).to_array())
             .with_texture(0, moon)
             .with_double_sided(true)
             .with_depth_write(false);
         let dome = scene.add(unseen(dome(), sky, "night"));
         let shade = shade_wgsl(hung) + &groove_wgsl(ways);
-        let top = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{shade}{CLOUD_WGSL}"))
+        let top = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{VEIL_WGSL}{shade}{CLOUD_WGSL}"))
             .with_uniform(0, middle.extend(0.0).to_array())
             .with_uniform(1, MOON.extend(0.0).to_array())
             .with_double_sided(true);
@@ -375,6 +388,21 @@ impl Heavens {
         let (colour, near, far) = light.fog;
         let far = if wet { self.murk } else { far };
         scene.fog = Some(Fog::new(colour, near, far));
+    }
+
+    /// Closes the vapour round whoever goes through the top of the cloud, `thick` from nothing to all of
+    /// it: they see a few metres, in the one world as in the other.
+    pub fn close(&self, scene: &mut Scene, wet: bool, thick: f32) {
+        let light = if wet { SEA } else { AIR };
+        let (colour, near, far) = light.fog;
+        let far = if wet { self.murk } else { far };
+        let mix = |a: f32, b: f32| a + (b - a) * thick;
+        let mut fog = Fog::new(colour, mix(near, 0.8), 1.0 / mix(1.0 / far, 1.0 / VAPOUR.1));
+        let vapour = Fog::new(if wet { VAPOUR.2 } else { VAPOUR.0 }, 0.0, 1.0);
+        for (own, other) in fog.color.iter_mut().zip(vapour.color) {
+            *own = mix(*own, other);
+        }
+        scene.fog = Some(fog);
     }
 
     /// The same with water that is murkier: nothing is seen further off than `murk` metres.
@@ -419,7 +447,7 @@ impl Heavens {
             scene.hemisphere_light = Some(HemisphereLight::new(
                 above,
                 below,
-                much * (1.0 + 1.25 * woken),
+                much * (1.0 + 2.4 * woken),
             ));
         }
     }

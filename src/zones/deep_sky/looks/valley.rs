@@ -1,7 +1,7 @@
 //! What some of the stars overhead are: the lamps of the park. The whole valley hangs upside down over
 //! the night, with its paths, its slides and a tram that still climbs. As long as nothing lights it, it
-//! is a handful of warm stars in rather straight rows. With every star she gets the hill comes
-//! out of the dark a little, and when she wakes her light runs over all of it. Its four buildings are left out: there are none anywhere in this place.
+//! is a handful of warm stars in rather straight rows, brighter with every star she gets; and when she
+//! wakes her light runs over all of it. Its four buildings are left out: there are none anywhere in this place.
 //!
 //! The hill is the model on the table of the Miniature, a hundred and ten times as large.
 
@@ -47,7 +47,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let q = in.world_pos.xz;
         let scrub = noise2(q * 0.42) * 0.5 + noise2(q * 1.3 + 7.0) * 0.3 + noise2(q * 3.9 + 3.0) * 0.2;
         albedo *= 0.25 + 1.35 * scrub * scrub * 1.6;
-        bend = vec3<f32>(noise2(q * 1.3 + 0.4) - noise2(q * 1.3 - 0.4), 0.0, noise2(q * 1.3 + 9.4) - noise2(q * 1.3 + 8.6));
+        // Two swells across each other, or one sees the squares the noise is made of.
+        let r = vec2<f32>(q.x * 0.80 - q.y * 0.60, q.x * 0.60 + q.y * 0.80);
+        bend = vec3<f32>(noise2(r * 0.31 + 0.5) - noise2(r * 0.31 - 0.5), 0.0, noise2(q * 0.23 + 9.5) - noise2(q * 0.23 + 8.5));
     }
     n = normalize(n + bend * 0.9);
     let to = whale.xyz - in.world_pos;
@@ -236,14 +238,13 @@ impl Valley {
         for node in self.hill.iter().chain([&self.lamps, &self.tram]) {
             scene.set_visible(*node, !sky.wet);
         }
-        // A little more of it with every star she gets, and all of it once she wakes.
+        // Only its lamps until she wakes, and then all of it.
         let has = sky.alight().iter().filter(|lit| **lit).count() as f32 / 3.0;
-        let whole = if sky.show.galaxy() >= 1.0 {
-            1.0
-        } else {
-            0.42 * has
-        };
+        let whole = sky.show.galaxy();
         self.lit += (whole - self.lit) * (1.0 - (-dt * 0.45).exp());
+        if let Some(shader) = scene.shader_mut(self.lamps) {
+            shader.uniforms[0][0] = 0.7 + 0.6 * has + 0.5 * self.lit;
+        }
         let at = sky.berth().at;
         for node in &self.hill {
             if let Some(shader) = scene.shader_mut(*node) {

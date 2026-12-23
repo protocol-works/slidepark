@@ -9,6 +9,7 @@ use super::super::super::rail::Rail;
 use super::Dives;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::zones::deep_sky::looks::life::shoals::{BLUE, GOLD, SCALES_WGSL, SILVER, School};
+use crate::zones::deep_sky::looks::sky::VEIL_WGSL;
 use crate::zones::deep_sky::looks::unseen;
 use crate::zones::deep_sky::looks::water::SEA_WGSL;
 
@@ -96,11 +97,12 @@ fn vs_main(v: VertIn) -> VertOut {
 }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    if (model.custom[3].w > 0.5) { return vec4<f32>(drowned(scaly(in), in.world_pos) * model.custom[7].x, 1.0); }
+    let far = length(in.world_pos - scene.camera_pos.xyz);
+    if (model.custom[3].w > 0.5) { return vec4<f32>(veiled(drowned(scaly(in), in.world_pos) * model.custom[7].x, far), 1.0); }
     // In the air it is dark against the night, and takes light from the head on.
     let hot = alight(in.world_pos.y - model.custom[2].x);
     let c = scaly(in) * vec3<f32>(0.20, 0.22, 0.32) + vec3<f32>(1.0, 0.56, 0.20) * (0.25 + 2.4 * hot) * (1.2 - in.uv.x);
-    return vec4<f32>(c, 1.0);
+    return vec4<f32>(veiled(c, far), 1.0);
 }
 "#;
 
@@ -127,7 +129,7 @@ fn vs_main(v: VertIn) -> Streak {
     var out: Streak;
     out.clip_pos = scene.view_proj * vec4<f32>(p + side * v.uv.x * wide, 1.0);
     out.at = vec2<f32>(v.uv.x, back);
-    out.much = (0.5 + 0.7 * h.y) * alight(high) * smoothstep(1.4, 5.0, far) * (1.0 - model.custom[3].w) * model.custom[7].x;
+    out.much = (0.5 + 0.7 * h.y) * alight(high) * smoothstep(1.4, 5.0, far) * (1.0 - model.custom[3].w) * model.custom[7].x * (1.0 - veil(far));
     return out;
 }
 @fragment
@@ -183,7 +185,7 @@ impl Escort {
         let way = way_wgsl(rail, &dives);
         let (body, light) = school.shapes();
         let text = |last: &[&str]| {
-            [MODULE_WGSL, COMMON_WGSL, SEA_WGSL, &way, ALONG_WGSL]
+            [MODULE_WGSL, COMMON_WGSL, VEIL_WGSL, SEA_WGSL, &way, ALONG_WGSL]
                 .into_iter()
                 .chain(last.iter().copied())
                 .collect::<String>()
