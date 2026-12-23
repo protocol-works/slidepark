@@ -46,7 +46,9 @@ fn evening(dir: vec3<f32>) -> vec3<f32> {
     let disc = smoothstep(0.99993, 0.99998, toward);
     return color + model.custom[3].rgb * (disc * 120.0 + pow(toward, 3000.0) * 6.0 + pow(toward, 200.0) * 0.6);
 }
-fn stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
+// Most are faint, some are not, and one in fifty is a star with a name. `dense` is how many of the places
+// have one at all.
+fn stars(dir: vec3<f32>, many: f32, size: f32, dense: f32) -> vec3<f32> {
     // Over the sides of a cube, so that they are as large everywhere.
     let a = abs(dir);
     var q = dir.xy / a.z;
@@ -54,10 +56,19 @@ fn stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
     if (a.x > max(a.y, a.z)) { q = dir.zy / a.x; side = 2.0; } else if (a.y > a.z) { q = dir.xz / a.y; side = 3.0; }
     let p = q * many + side * 71.0;
     let i = floor(p);
+    if (hash21(i + 31.3) > dense) { return vec3<f32>(0.0); }
     let h = hash22(i + 0.5);
     let r = length(fract(p) - 0.2 - 0.6 * h);
-    let bright = hash21(i + 9.7);
-    return smoothstep(size * (0.45 + 0.55 * bright), 0.0, r) * pow(bright, 7.0);
+    let class_ = hash21(i + 9.7);
+    let middling = step(0.85, class_);
+    let named = step(0.98, class_);
+    let bright = 0.25 * (0.6 + 0.8 * fract(class_ * 37.0)) + middling * 0.35 + named * 0.55;
+    let wide = size * (0.72 + 0.28 * middling + 0.5 * named);
+    let point = smoothstep(wide, 0.0, r) + named * 0.10 * smoothstep(wide * 3.2, 0.0, r);
+    // From blue white to amber.
+    let warm = fract(class_ * 71.0 + h.x);
+    let hue = mix(vec3<f32>(0.72, 0.84, 1.10), vec3<f32>(1.12, 0.84, 0.60), smoothstep(0.35, 1.0, warm) * (0.45 + 0.55 * middling));
+    return hue * point * bright;
 }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -87,14 +98,16 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         dusk += vec3<f32>(0.50, 0.19, 0.17) * smoothstep(0.52, 0.82, veil) * exp(-up * 3.0) * smoothstep(0.02, 0.12, up) * (0.25 + west) * 0.55;
         var night = mix(vec3<f32>(0.0045, 0.0070, 0.024), vec3<f32>(0.020, 0.016, 0.050), exp(-up * 3.0));
         night += vec3<f32>(0.10, 0.035, 0.045) * pow(west, 3.0) * exp(-up * 9.0);
-        let glitter = stars(dir, 58.0, 0.085) * 2.6 + stars(dir.zxy, 118.0, 0.13) * 1.1;
         // The Milky Way, over the line and across it.
         let band = dot(dir, normalize(vec3<f32>(0.62, 0.42, -0.66)));
         let milky = exp(-band * band * 11.0) * smoothstep(0.0, 0.25, dir.y);
+        // They are lost in the haze over the cloud, and thickest along the band.
+        let clear = smoothstep(0.10, 0.34, dir.y);
+        let glitter = (stars(dir, 46.0, 0.070, 0.24 + 0.50 * milky) * 3.4 + stars(dir.zxy, 128.0, 0.15, 0.62 * milky) * 0.9) * clear;
         let dust = noise2(dir.xz * 5.0 + dir.y * 3.0) * 0.6 + noise2(dir.zx * 13.0 + dir.y * 9.0) * 0.4;
-        night += vec3<f32>(0.036, 0.030, 0.058) * milky * smoothstep(0.25, 0.75, dust);
-        night += vec3<f32>(0.9, 0.85, 1.0) * glitter * (1.0 + milky);
-        dusk += vec3<f32>(0.7, 0.7, 0.9) * glitter * smoothstep(0.25, 0.7, dir.y) * 0.5;
+        night += vec3<f32>(0.040, 0.032, 0.058) * milky * smoothstep(0.30, 0.78, dust);
+        night += glitter;
+        dusk += glitter * smoothstep(0.25, 0.7, dir.y) * 0.5;
         let sky = (dusk * left * left + night * (1.0 - left * left)) * mix(1.0, model.custom[5].y, when.z);
         color = mix(color, sky, when.y);
     }
@@ -166,7 +179,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Seen along, against the light, it glows.
     dusk += vec3<f32>(0.75, 0.28, 0.16) * pow(max(dot(-view, last), 0.0), 5.0) * 0.5;
     var dark = mix(vec3<f32>(0.006, 0.007, 0.018), vec3<f32>(0.026, 0.027, 0.060), deep * (0.5 + 0.7 * wool));
-    dark += vec3<f32>(0.10, 0.04, 0.05) * rim * rim * 0.25;
+    // Near by it has hollows and heads, and the lamps up here are somewhere behind it.
+    let close = 1.0 - smoothstep(24.0, 95.0, far);
+    dark *= mix(1.0, 0.45 + 1.5 * smoothstep(0.30, 0.78, wool) * deep, close);
+    dark += vec3<f32>(0.10, 0.04, 0.05) * rim * rim * (0.25 + 0.45 * close * wool);
     var color = mix(dusk, dark * model.custom[1].w, 1.0 - (1.0 - night) * (1.0 - night));
     // Lamplight falls out of the windows on what is near.
     let lamp = model.custom[2];
