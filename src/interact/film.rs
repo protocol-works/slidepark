@@ -337,6 +337,8 @@ pub struct Facts<'a> {
     pub eye: Vec3,
     /// See [`Self::feet`].
     pub look: Vec3,
+    /// How fast they move.
+    pub velocity: Vec3,
     /// Every item: where it is and what holds it.
     pub items: &'a [ItemState],
     /// Every item: its year and whether it has its colour.
@@ -494,6 +496,9 @@ pub struct Acts {
     /// Where the player is put, for this tick only and with the same reserve: feet, heading and pitch,
     /// the latter two in the frame [`Self::footing`] gives them.
     pub put: Option<(Vec3, f32, f32)>,
+    /// How fast the player moves from here on, whatever they did before, for this tick only: a cloud
+    /// that throws them, a current that has them.
+    pub speed: Option<Vec3>,
 }
 
 impl Acts {
@@ -503,6 +508,7 @@ impl Acts {
         self.toast = None;
         self.diamond = false;
         self.put = None;
+        self.speed = None;
         self.shut = None;
         self.bright = None;
         self.remarks.clear();

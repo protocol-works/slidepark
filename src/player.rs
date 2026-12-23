@@ -171,6 +171,12 @@ impl Player {
         self.grounded = false;
     }
 
+    /// Has the player move at `velocity` from here on, off the ground if they stood on it.
+    pub fn fling(&mut self, velocity: Vec3) {
+        self.velocity = velocity;
+        self.grounded = false;
+    }
+
     /// Up for the player, in the room.
     pub fn up(&self) -> Vec3 {
         self.footing.stance * Vec3::Y

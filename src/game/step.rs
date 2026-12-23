@@ -223,6 +223,9 @@ impl Game {
                         if let Some((feet, yaw, pitch)) = film.acts.put {
                             self.player.put(feet, yaw, pitch);
                         }
+                        if let Some(velocity) = film.acts.speed {
+                            self.player.fling(velocity);
+                        }
                     }
                     None => self.player.stand(Footing::default()),
                 }

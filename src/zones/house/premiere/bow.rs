@@ -136,6 +136,7 @@ mod tests {
             feet: Some(feet),
             eye: feet + Vec3::Y * 1.6,
             look: look.normalize(),
+            velocity: Vec3::ZERO,
             items: &[],
             tints: &[],
             warmth: &[],
