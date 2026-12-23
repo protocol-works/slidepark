@@ -18,11 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against each other up to the station overhead. The diamond means something on every visit: a sea, then a
   time that stands still with a ball, five oranges and half an ice cream in the air, then a tower that everything
   hangs towards, and on the last night the first one again, with nobody there.
-- The last door of the fourth lap: a door and a table on an empty sea at dawn. Through the diamond it stands amid frames
-  within frames that nobody ever gets to the end of: bare hoops of wire first, then gold and leaded glass, and in the end
-  only ribbons of lit glass that wind round the way in three layers. Without the goggles it is six steps away. Whoever
-  lays them down on the table can open it, and walks through it into the observatory of the first lap without a change of
-  scene. Whoever turns round there sees it on the wall, shut, with the morning under it.
+- The last door of the fourth lap: a door on an empty sea at dawn. The first look through the diamond puts a tunnel of
+  frames within frames round the way there: bare hoops of wire first, then gold and leaded glass, and in the end only
+  ribbons of lit glass that wind round it in three layers. The way is as a rubber band is: all of the tunnel goes by
+  while the door hardly comes any nearer, and then all at once it is there. Once the goggles are laid down on the table
+  the tunnel dissolves from the outside in, down to its lines of light, and a rose daybreak comes through it. Whoever
+  opens the door walks through it into the observatory of the first lap without a change of scene. Whoever turns round
+  there sees it on the wall, shut, with the morning under it.
 - The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
   funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
   that show another room with true depth (`src/portal.rs`).

@@ -1,7 +1,7 @@
 use relic::prelude::*;
 
-use super::state::{GROWS, HANDLE, HINGE, LAY, LastDoor, OPEN, SWINGS, Stage};
-use super::{BEHIND, DOOR, FAR, FLOOR, NEAR};
+use super::state::{COME, HANDLE, HINGE, LAY, LOOK, LastDoor, OPEN, SWINGS, Stage};
+use super::{DOOR, FAR, FLOOR, band};
 use crate::interact::film::{Acts, Facts, Machine, Year};
 
 const TICK: f32 = 1.0 / 60.0;
@@ -28,10 +28,18 @@ impl Walker {
         }
     }
 
+    /// In the tunnel, once it has begun.
+    fn inside() -> Self {
+        let mut walker = Self::new(Year::Beside);
+        walker.walk(Vec3::ZERO, 3.0);
+        assert!(walker.acts.steps & (1 << LOOK) != 0);
+        walker
+    }
+
     fn walk(&mut self, velocity: Vec3, seconds: f32) {
         for _ in 0..(seconds / TICK) as u32 {
             self.feet += velocity * TICK;
-            (self.acts.put, self.acts.carry, self.acts.onward) = (None, Vec3::ZERO, false);
+            (self.acts.carry, self.acts.onward) = (Vec3::ZERO, false);
             let facts = Facts {
                 year: self.year,
                 feet: Some(self.feet),
@@ -42,66 +50,178 @@ impl Walker {
             };
             self.door.step(TICK, &facts, &mut self.acts);
             self.feet += self.acts.carry;
-            if let Some((feet, yaw, _)) = self.acts.put {
-                self.feet = feet;
-                self.look = crate::zone::yaw_forward(yaw);
-            }
         }
     }
 
-    /// How far off the line of sight the door is, in radians.
-    fn off(&self) -> f32 {
-        let to = (DOOR - self.feet).with_y(0.0);
-        self.look.with_y(0.0).angle_between(to)
+    /// How far before the door they are.
+    fn before(&self) -> f32 {
+        self.feet.z - DOOR.z
     }
 }
 
+/// The door holds back like a rubber band while all of the tunnel goes by, and in the end it gives.
 #[test]
-fn with_the_diamond_nobody_gets_any_nearer() {
-    let mut walker = Walker::new(Year::Beside);
-    walker.walk(Vec3::NEG_Z * 3.0, 60.0);
-    assert!((walker.feet.z - DOOR.z - FAR).abs() < 0.1);
-    assert!(walker.door.weary() > 0.99);
-    // One hundred and eighty metres: the first frames come at the pace one walks at, and the last twice as fast.
-    let each = (FAR + BEHIND) * GROWS.ln();
-    let passed = walker.door.passed;
-    assert!((1.6..2.3).contains(&(passed * each / 180.0)), "{passed}");
-    assert!((walker.door.walked - 180.0).abs() < 0.2);
-    assert!(walker.door.heat() > 0.99 && walker.door.weary() > 0.99);
-    // Back again, and it is as it was.
-    walker.walk(Vec3::Z * 3.0, 60.0);
-    assert!(walker.door.passed.abs() < 0.6, "{}", walker.door.passed);
-    walker.walk(Vec3::X * 3.0, 20.0);
-    assert!((1.2..3.05).contains(&walker.feet.x), "{}", walker.feet);
-    // And whoever stands still stays where they are.
-    let stood = walker.feet.x;
-    walker.walk(Vec3::ZERO, 5.0);
-    assert!((walker.feet.x - stood).abs() < 1e-3);
+fn the_tunnel_goes_by_and_then_the_door_is_there() {
+    let mut walker = Walker::inside();
+    let pace = 2.8;
+    walker.walk(Vec3::NEG_Z * pace, 20.0);
+    assert!(walker.before() > FAR * 0.8, "{}", walker.before());
+    // By then there is nothing left of the gold where they are, and all is ribbons.
+    assert!(walker.door.passed > 13.0, "{}", walker.door.passed);
+    assert!(walker.door.heat() > 0.99 && walker.door.walked > 45.0);
+    assert!(walker.acts.steps & (1 << COME) == 0);
+    walker.walk(Vec3::NEG_Z * pace, 3.5);
+    assert!(walker.before() < 2.6, "{}", walker.before());
+    assert!(walker.acts.steps & (1 << COME) != 0);
+    assert!(walker.door.passed > 16.0, "{}", walker.door.passed);
+    // There it is as in any other room.
+    let was = walker.feet;
+    walker.walk(Vec3::new(-0.5, 0.0, -0.5), 1.0);
+    assert!((walker.feet - was - Vec3::new(-0.5, 0.0, -0.5)).length() < 0.03);
+    // And whoever steps back to look at it goes no farther than they walk.
+    walker.walk(Vec3::Z * 1.4, 2.0);
+    assert!(
+        (walker.feet.z - was.z - 2.3).abs() < 0.05,
+        "{}",
+        walker.feet
+    );
 }
 
+/// Whoever runs sees all of it too.
 #[test]
-fn without_them_it_is_six_steps_away_and_where_one_looked() {
+fn nobody_gets_through_it_faster_by_running() {
+    let mut walker = Walker::inside();
+    walker.walk(Vec3::NEG_Z * 5.2, 19.0);
+    assert!(walker.before() > FAR * 0.7, "{}", walker.before());
+    walker.walk(Vec3::NEG_Z * 5.2, 4.0);
+    assert!(walker.acts.steps & (1 << COME) != 0);
+}
+
+/// Whoever comes in with the diamond already showing sees the empty sea first, and then how the tunnel opens.
+#[test]
+fn nobody_misses_the_empty_sea() {
     let mut walker = Walker::new(Year::Beside);
-    walker.walk(Vec3::NEG_Z * 3.0, 5.0);
-    walker.look = Vec3::new(0.4, 0.0, -1.0).normalize();
-    let was = walker.off();
-    walker.year = Year::Today;
+    walker.walk(Vec3::NEG_Z * 2.8, 2.0);
+    assert!(walker.door.open == 0.0 && walker.acts.steps == 0 && !walker.acts.together);
+    walker.walk(Vec3::ZERO, 1.5);
+    assert!(
+        (0.1..0.6).contains(&walker.door.open),
+        "{}",
+        walker.door.open
+    );
+    // Whoever has seen it does not wait.
+    let mut walker = Walker::new(Year::Today);
+    walker.walk(Vec3::ZERO, 0.5);
+    walker.year = Year::Beside;
     walker.walk(Vec3::ZERO, 0.1);
-    let far = (walker.feet - DOOR).with_y(0.0).length();
-    assert!((far - NEAR).abs() < 0.2, "{far}");
-    assert!((walker.off() - was).abs() < 0.02);
+    assert!(walker.door.open > 0.0);
+}
+
+/// Nothing moves for who stands still, and nobody is thrown, whichever way they walk and however fast.
+#[test]
+fn nobody_is_moved_who_does_not_move() {
+    let mut walker = Walker::inside();
+    for (pace, seconds) in [
+        (-2.8, 22.4),
+        (-5.2, 0.4),
+        (2.8, 3.0),
+        (-2.8, 4.5),
+        (5.2, 14.0),
+    ] {
+        for _ in 0..(seconds / TICK) as u32 {
+            let was = walker.feet;
+            walker.walk(Vec3::Z * pace, TICK * 1.5);
+            let went = walker.feet.distance(was);
+            assert!(went < pace.abs() * TICK * 2.6, "{pace}: {went}");
+        }
+        let stood = (walker.feet, walker.door.passed, walker.door.walked);
+        walker.walk(Vec3::ZERO, 1.0);
+        assert!(walker.feet.distance(stood.0) < 1e-3, "{pace}");
+        assert_eq!((walker.door.passed, walker.door.walked), (stood.1, stood.2));
+    }
+}
+
+/// Whoever turns back finds the tunnel as it was.
+#[test]
+fn it_all_goes_backwards_too() {
+    let mut walker = Walker::inside();
+    walker.walk(Vec3::NEG_Z * 2.8, 24.0);
+    walker.feet = DOOR + Vec3::new(0.0, FLOOR, band::distance(band::LONG));
+    walker.walk(Vec3::ZERO, 0.1);
+    // As far as the door is still at hand, and then all of the tunnel.
+    walker.walk(Vec3::Z * 2.8, (3.5 + band::LONG) / 2.8);
+    let back = walker.before() - 3.5 - FAR;
+    assert!(back.abs() < 0.2, "{back}");
+    assert!(walker.door.passed.abs() < 0.7, "{}", walker.door.passed);
+    // Whoever keeps going has not much farther to come back.
+    walker.walk(Vec3::Z * 5.2, 30.0);
+    let passed = walker.door.passed;
+    walker.walk(Vec3::Z * 5.2, 5.0);
+    assert_eq!(passed, walker.door.passed);
+    walker.walk(Vec3::NEG_Z * 2.8, 13.0 / 2.8);
+    assert!(walker.door.passed.abs() < 0.9, "{}", walker.door.passed);
+    // Nor does anybody get out of it at the side.
+    walker.walk(Vec3::X * 2.8, 20.0);
+    assert!((1.2..3.05).contains(&walker.feet.x), "{}", walker.feet);
+}
+
+/// It comes with the first look, however short, and stays when the diamond is switched off and on again.
+#[test]
+fn the_tunnel_comes_once_and_stays() {
+    let mut walker = Walker::new(Year::Today);
+    walker.walk(Vec3::NEG_Z * 2.8, 20.0);
+    assert!(
+        (walker.before() - FAR).abs() < 0.1,
+        "nobody gets there without it"
+    );
+    assert!(walker.door.open == 0.0 && walker.door.passed == 0.0 && walker.door.walked > 50.0);
+    assert!(!walker.acts.together);
+    walker.year = Year::Beside;
+    walker.walk(Vec3::ZERO, 0.2);
+    walker.year = Year::Today;
+    walker.walk(Vec3::ZERO, 3.2);
+    assert!(walker.door.open == 1.0 && walker.door.there() == 1.0);
+    for _ in 0..3 {
+        walker.year = Year::Beside;
+        walker.walk(Vec3::NEG_Z * 2.8, 1.0);
+        walker.year = Year::Today;
+        walker.walk(Vec3::NEG_Z * 2.8, 1.0);
+        assert!(walker.door.open == 1.0 && walker.door.night() == 1.0);
+        assert!(walker.acts.together, "the table is of no use");
+    }
+    assert!(walker.door.passed > 1.0);
+}
+
+/// It neither shrinks nor goes out at once when the goggles are laid down, but fades.
+#[test]
+fn it_fades_when_the_goggles_lie_there() {
+    let mut walker = there();
+    walker.done = 1 << LAY;
+    let mut was = 1.0;
+    for _ in 0..70 {
+        walker.walk(Vec3::ZERO, 0.1);
+        let now = walker.door.there();
+        assert!(now <= was && was - now < 0.05 && walker.door.open == 1.0);
+        was = now;
+    }
+    assert!(was == 0.0 && walker.door.night() == 0.0);
     // And there is no end to the sea, nor anything else in it.
     walker.walk(Vec3::new(2.0, 0.0, 2.0), 60.0);
     assert!((walker.feet - DOOR).length() < 25.0);
-    assert!(walker.door.open < 0.01, "the frames are still there");
+}
+
+/// Somebody who has come all the way to the door.
+fn there() -> Walker {
+    let mut walker = Walker::inside();
+    walker.walk(Vec3::NEG_Z * 2.8, band::LONG / 2.8 + 0.1);
+    walker.year = Year::Today;
+    walker.walk(Vec3::ZERO, 0.1);
+    walker
 }
 
 #[test]
 fn the_goggles_are_laid_down_and_then_it_opens() {
-    let mut walker = Walker::new(Year::Beside);
-    walker.walk(Vec3::ZERO, 3.2);
-    walker.year = Year::Today;
-    walker.walk(Vec3::ZERO, 1.0);
+    let mut walker = there();
     assert!(!walker.acts.lays_goggles && walker.acts.open & 1 == 0);
     walker.done = 1 << LAY;
     walker.walk(Vec3::ZERO, 1.0);
@@ -125,38 +245,9 @@ fn the_goggles_are_laid_down_and_then_it_opens() {
     assert!(through, "nobody gets through it");
 }
 
-/// Whoever comes without the goggles on gets no nearer either, and it is the look through them that ends it.
-#[test]
-fn nobody_misses_the_frames() {
-    let mut walker = Walker::new(Year::Today);
-    walker.walk(Vec3::NEG_Z * 3.0, 30.0);
-    assert!((walker.feet.z - DOOR.z - FAR).abs() < 0.1);
-    assert!(walker.door.open < 0.01 && walker.door.passed == 0.0 && walker.door.walked > 80.0);
-    walker.year = Year::Beside;
-    walker.walk(Vec3::ZERO, 4.0);
-    assert!(walker.door.open > 0.99);
-    walker.year = Year::Today;
-    walker.walk(Vec3::ZERO, 0.1);
-    assert!(((walker.feet - DOOR).with_y(0.0).length() - NEAR).abs() < 0.2);
-}
-
-/// A look that is over before there was anything to be seen changes nothing.
-#[test]
-fn a_blink_is_not_enough() {
-    let mut walker = Walker::new(Year::Today);
-    walker.walk(Vec3::ZERO, 1.0);
-    walker.year = Year::Beside;
-    walker.walk(Vec3::ZERO, 0.6);
-    walker.year = Year::Today;
-    walker.walk(Vec3::NEG_Z * 3.0, 3.0);
-    assert!((walker.feet.z - DOOR.z - FAR).abs() < 0.1);
-}
-
 /// Right before the door once the goggles lie there and the star is up.
 fn at_the_handle(feet: Vec3) -> Walker {
-    let mut walker = Walker::new(Year::Beside);
-    walker.walk(Vec3::ZERO, 3.2);
-    walker.year = Year::Today;
+    let mut walker = there();
     walker.done = 1 << LAY;
     walker.walk(Vec3::ZERO, 7.0);
     walker.feet = feet;

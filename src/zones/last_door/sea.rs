@@ -17,6 +17,9 @@ pub(super) const STAR: Vec3 = Vec3::new(-0.13, 0.36, -0.92);
 /// What the air is like far away, by day and by night, in linear light.
 const HAZE: [Vec3; 2] = [Vec3::new(0.66, 0.55, 0.47), Vec3::new(0.115, 0.048, 0.120)];
 
+/// What there is more of between the two: it is a rose daybreak.
+const ROSE: Vec3 = Vec3::new(1.38, 0.98, 1.06);
+
 /// The sky at dawn, along `way`.
 pub(super) const DAWN_WGSL: &str = r"
 fn hash(p: vec2<f32>) -> f32 {
@@ -77,7 +80,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let off = length(fract(cell) - 0.5);
     dark += mix(vec3<f32>(0.75, 0.85, 1.0), vec3<f32>(1.0, 0.86, 0.7), hash(floor(cell) + 5.0))
         * step(0.975, pick) * smoothstep(0.10 + 0.16 * size, 0.0, off) * (0.10 + 1.3 * size) * smoothstep(0.06, 0.4, up);
-    var c = mix(dawn, dark, night);
+    // As the eye sees it, and not as a lamp would: or all of the night would be grey as soon as it begins to go.
+    var c = dawn * pow(dark / dawn, vec3<f32>(night));
+    c *= mix(vec3<f32>(1.0), vec3<f32>(1.38, 0.98, 1.06), 4.0 * night * (1.0 - night));
     // The evening star.
     let near = max(dot(way, at), 0.0);
     let far = acos(min(near, 1.0));
@@ -97,6 +102,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 pub(super) struct Sea {
     dome: NodeId,
     sand: NodeId,
+}
+
+/// What is `dawn` by day and `dark` at night, when it is so far `night`: as the eye sees it, like the sky.
+fn between(dawn: f32, dark: f32, night: f32) -> f32 {
+    dawn * (dark / dawn).powf(night)
 }
 
 /// The light on the water and on whatever stands in it.
@@ -169,18 +179,19 @@ impl Sea {
         }
         let [dawn, dark] = HAZE;
         if let Some(fog) = &mut scene.fog {
-            fog.color = dawn.lerp(dark, night).to_array();
-            (fog.near, fog.far) = (40.0 - 32.0 * night, 320.0 - 238.0 * night);
+            let rose = Vec3::ONE.lerp(ROSE, 4.0 * night * (1.0 - night)).to_array();
+            fog.color = std::array::from_fn(|c| between(dawn[c], dark[c], night) * rose[c]);
+            (fog.near, fog.far) = (between(40.0, 8.0, night), between(320.0, 82.0, night));
         }
         if let Some(sand) = scene.material_mut(self.sand) {
             // At night there is no telling how deep it is.
-            let pale = 0.34 * (1.0 - 0.92 * night);
+            let pale = between(0.34, 0.027, night);
             sand.color = [pale, pale * 0.86, pale * 0.68];
             sand.uv_offset[1] = -(walked * sand.uv_scale[1]).rem_euclid(1.0);
         }
-        scene.directional_light.intensity = 2.1 * (1.0 - night);
+        scene.directional_light.intensity = 2.1 * (1.0 - night).powf(1.4);
         if let Some(sky) = &mut scene.hemisphere_light {
-            sky.intensity = 0.62 - 0.50 * night;
+            sky.intensity = between(0.62, 0.12, night);
         }
         scene.environment_intensity = 0.42;
     }

@@ -5,7 +5,7 @@
 //! There are always as many of them. One that has grown past the player comes again as the smallest, too
 //! small to be seen, and in the next colour.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use relic::core::sphere_mesh;
 use relic::prelude::*;
@@ -14,13 +14,15 @@ use super::frames::{
     self, DEEP, FINE, HOLE, MEDAL, MEDALS, OUTER, PANES, RIBBONS, RIM, Ribbon, ring,
 };
 use super::state::{GROWS, LastDoor, smooth};
-use super::{BEHIND, DOOR, FAR};
+use super::{BEHIND, DOOR};
 use crate::interact::kit::plain;
 use crate::neon::hue;
 use crate::vision::{Bloom, Stuff, pane_colour, petals};
 
+mod lamps;
 mod order;
 
+use lamps::Lamps;
 use order::{FRAMES, ROUND, frame_in, has, leans, size, stands, tint, turned, winds, wound};
 
 /// Seconds a medallion takes to go round once.
@@ -32,7 +34,9 @@ const TUBES: [f32; 2] = [0.9, 3.0];
 const WEAVES: f32 = 60.0;
 /// Which frame is the first with any light of its own, and after how many more all of them have it: it comes towards
 /// the player out of the depth.
-const LIGHTS: [f32; 2] = [4.0, 4.0];
+const LIGHTS: [f32; 2] = [3.0, 4.0];
+/// How many seconds later than the first metal each layer of ribbons begins to fade.
+const LATER: [f32; RIBBONS.len()] = [1.5, 0.0, 0.75];
 /// Seconds a wheel takes to go round once.
 const WHEEL_TURNS: f32 = 48.0;
 /// Wheels that stand round one frame, how far out as a share of its size, how large, and how far they face the way
@@ -41,8 +45,6 @@ const WHEELS: usize = 3;
 const WHEEL: (f32, f32, f32) = (1.42, 0.52, 0.8);
 /// Things of which a frame has more than this are too small for it to matter whether they are in the shade.
 const SHADED: usize = 80;
-/// Lamps that go along with the frames.
-const LAMPS: usize = 5;
 /// The shares of the picture's height below which something large is made with fewer pieces, and the same for medallions
 /// and wheels, which have more to them.
 const SMALL: [f32; 2] = [0.8, 0.3];
@@ -65,6 +67,9 @@ struct Flock {
     /// Ribbons go on where those of the next frame end: how much farther round that is, and how many seconds they take to
     /// go round once.
     winds: Option<(f32, f32)>,
+    /// How many seconds after the first of them it begins to fade: what is farther out goes first, while what is before
+    /// it still hides it. So there is never much of it to be seen through at a time.
+    later: f32,
     shines: Shines,
 }
 
@@ -93,8 +98,14 @@ pub(super) struct Nest {
     flocks: Vec<Flock>,
     /// Which frame of all there ever were stands in each place.
     ids: [i64; FRAMES],
-    lamps: [usize; LAMPS],
+    lamps: Lamps,
+    /// How often it has still to be drawn as it fades, before anybody has seen any of it.
+    warms: u8,
 }
+
+/// Times it is drawn like that, a point behind the door: what fades is drawn in another way than what does not, and
+/// the first time is a slow one.
+const WARMS: u8 = 3;
 
 impl Nest {
     /// Hangs it, small and dark until [`Self::draw`]. The frames are gilded with `gilt`.
@@ -125,6 +136,7 @@ impl Nest {
                 spins,
                 needs,
                 winds: None,
+                later: 0.0,
                 shines,
             });
         };
@@ -395,6 +407,7 @@ impl Nest {
                 spins: Spins::Not,
                 needs,
                 winds: None,
+                later: 0.0,
                 shines,
             });
         };
@@ -406,7 +419,7 @@ impl Nest {
             has::RIBBONS,
             Shines::Not,
         );
-        winds.push((0.41, ROUND));
+        winds.push(((0.41, ROUND), 0.0));
         // Large panes only have the colour of their own light, or they look painted.
         let mut clear = stuff.glass;
         clear.color = [0.12; 3];
@@ -436,27 +449,28 @@ impl Nest {
                 let mesh = made(&|fine| ribbons.mesh(of, fine), stuff, &on, "nest-ribbons");
                 let needs = if n < 2 { has::RIBBONS } else { has::FINE };
                 add(scene, mesh, &on, hues, needs, shines);
-                winds.push((ribbons.twist, ribbons.round));
+                winds.push(((ribbons.twist, ribbons.round), LATER[n]));
             }
         }
-        for (flock, winds) in flocks[first..].iter_mut().zip(winds) {
-            flock.winds = Some(winds);
+        for (flock, (winds, later)) in flocks[first..].iter_mut().zip(winds) {
+            (flock.winds, flock.later) = (Some(winds), later);
         }
-        let lamps = std::array::from_fn(|_| {
-            scene.add_point_light(PointLight::new(Vec3::ZERO, 0xff_ff_ff, 0.0, 26.0))
-        });
         Self {
             flocks,
             ids: [i64::MIN; FRAMES],
-            lamps,
+            lamps: Lamps::new(scene),
+            warms: WARMS,
         }
     }
 
     /// Draws it as `door` has it.
     pub fn draw(&mut self, scene: &mut Scene, door: &LastDoor) {
-        let (open, passed) = (door.open, door.passed);
-        let there = open > 0.002;
-        let light = smooth(open * 1.6) * (1.0 - 0.72 * door.weary());
+        let warms = self.warms > 0;
+        self.warms = self.warms.saturating_sub(1);
+        let (open, passed) = (door.open.max(if warms { 0.003 } else { 0.0 }), door.passed);
+        let faint = if warms { 0.999 } else { door.there() };
+        let there = open > 0.002 && faint > 0.002;
+        let light = smooth(open * 1.6);
         let heat = door.heat();
         let of = |[calm, wild]: [f32; 2]| light * (calm + (wild - calm) * heat);
         let point = DOOR - Vec3::Z * BEHIND;
@@ -464,15 +478,20 @@ impl Nest {
         let mut fresh = [false; FRAMES];
         let mut frames = [Mat4::IDENTITY; FRAMES];
         let mut straight = [Mat4::IDENTITY; FRAMES];
-        for slot in 0..FRAMES {
-            let id = frame_in(slot, passed);
+        let mut order: [i64; FRAMES] = std::array::from_fn(|slot| frame_in(slot, passed));
+        if faint < 1.0 || door.metal(0.0) < 1.0 {
+            // What is near is drawn first and hides what is behind it, though one sees through both.
+            let from = |id: &i64| (stands(*id, passed) * grown - door.before() - BEHIND).abs();
+            order.sort_unstable_by(|a, b| from(a).total_cmp(&from(b)));
+        }
+        for (slot, id) in order.into_iter().enumerate() {
             // Nobody who looks at the door sees what is behind them.
             if there {
                 fresh[slot] = id != self.ids[slot];
                 self.ids[slot] = id;
             }
             let far = stands(id, passed) * grown;
-            let behind = door.ahead && far > (FAR + BEHIND) * GROWS;
+            let behind = door.ahead && far > (door.before() + BEHIND) * GROWS;
             let large = far * f32::from(u8::from(!behind));
             frames[slot] = Mat4::from_scale_rotation_translation(
                 Vec3::splat(large),
@@ -498,9 +517,23 @@ impl Nest {
             shade[slot] * smooth((id.abs() - LIGHTS[0]) / LIGHTS[1]) * (1.0 + 0.5 * heat * wave)
         });
         for flock in &mut self.flocks {
+            // Large panes are dark but for their light, and would be smoke before the morning: they go with the metal.
+            let large = flock.winds.is_some() && flock.shines == Shines::Glass;
+            let faint = if flock.shines == Shines::Not || large {
+                faint.min(door.metal(flock.later))
+            } else {
+                faint
+            };
+            let there = there && faint > 0.025;
             scene.set_visible(flock.node, there);
             let Some(mesh) = scene.instanced_mesh_mut(flock.node).filter(|_| there) else {
                 continue;
+            };
+            mesh.material.opacity = faint;
+            mesh.material.blend_mode = if faint < 1.0 {
+                BlendMode::Alpha
+            } else {
+                BlendMode::Opaque
             };
             let each = flock.on.len();
             let round = |seconds: f32| Mat4::from_rotation_z(-door.turns * TAU / seconds);
@@ -558,24 +591,7 @@ impl Nest {
                 }
             }
         }
-        // The lamps are in the frames between the player and the door, and come and go gently.
-        for (n, lamp) in self.lamps.into_iter().enumerate() {
-            let first = passed.floor() as i64;
-            let id = first + (n as i64 - first).rem_euclid(LAMPS as i64);
-            let along = ((id as f32 - passed + 1.0) / LAMPS as f32).clamp(0.0, 1.0);
-            let far = stands(id, passed) * grown;
-            let angle = 0.7 + n as f32 * 2.2 % 1.8;
-            let at = Vec3::new(angle.cos(), angle.sin(), 0.0) * far * HOLE * 0.85;
-            if let Some(light_at) = scene.point_lights_mut().get_mut(lamp) {
-                let [r, g, b, _] = hue(tint(id) + 0.1);
-                // Gold is to stay gold.
-                light_at.color = [r, g * 0.85, b * 0.6].map(|c| 0.35 * c + 0.65);
-                light_at.color[2] *= 0.62;
-                light_at.position = point + winds(id, door.turns, heat) * far + Vec3::Z * far + at;
-                light_at.intensity =
-                    of([0.75, 1.35]) * (along * PI).sin() * (2.4 + far * far * 0.07);
-            }
-        }
+        self.lamps.draw(scene, door, (grown, faint * light));
     }
 }
 
