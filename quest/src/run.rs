@@ -212,6 +212,9 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         if settings.still {
             trial::hold_still(&mut frame.views);
         }
+        if let Some(every) = settings.flip {
+            trial::press_goggles(&mut frame.actions, started.elapsed().as_secs_f32(), every);
+        }
         match &mut stage {
             Stage::Loading(load) => {
                 load.first_frame_drawn = true;
@@ -283,6 +286,8 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 let began = Instant::now();
                 let dt = report.frame(&frame);
                 let telemetry = report.snapshot();
+                // The pull that closes the menu is the menu's, too.
+                let menu_was_open = overlays.is_menu_open();
                 overlays.step_menu(
                     &frame,
                     telemetry,
@@ -304,8 +309,8 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         install_stream_events(player, &events);
                     }
                 }
-                let (origin, haptics) =
-                    player.step_with_menu(&frame, dt, overlays.is_menu_open())?;
+                let menu_open = menu_was_open || overlays.is_menu_open();
+                let (origin, haptics) = player.step_with_menu(&frame, dt, menu_open)?;
                 for pulse in haptics.iter() {
                     let _ = xr.trigger_haptic_hz(
                         pulse.hand,
@@ -325,24 +330,11 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         (view.camera.eye, way.normalize_or(Vec3::NEG_Z))
                     },
                 );
-                let scene = match game.stage() {
-                    slidepark::game::Stage::Zone(z) => (game.world.zones.get_mut(z))
-                        .and_then(Option::as_mut)
-                        .map(|loaded| {
-                            let light = loaded.film_light.as_ref();
-                            (loaded.name, &mut loaded.zone.scene, light)
-                        }),
-                    slidepark::game::Stage::Link(l) => (game.world.links.get_mut(l))
-                        .and_then(Option::as_mut)
-                        .map(|loaded| (loaded.name, &mut loaded.link.scene, None)),
-                };
-                if let Some((name, scene, light)) = scene {
-                    if settings.apply_vr_scene {
-                        (settings.vr).clamp_scene_lights(scene, name, eye, light, &mut dimmer);
-                    }
-                    if let Some(film) = settings.film {
-                        film.apply(scene, eye, look);
-                    }
+                if settings.apply_vr_scene
+                    && let Some(scene) = settings.vr.clamp_stage_lights(game, eye, &mut dimmer)
+                    && let Some(film) = settings.film
+                {
+                    film.apply(scene, eye, look);
                 }
                 if let Some(audio) = audio {
                     audio.update(game);

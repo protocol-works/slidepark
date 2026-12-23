@@ -7,6 +7,7 @@ use relic::prelude::*;
 
 use super::rig::{BAGS, DOOR};
 use super::state::{BALL, SPOT_BAGS, SPOT_DOOR};
+use crate::assets::detail::headroom;
 use crate::interact::film::{Acts, Facts, Leak, Year};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
@@ -98,8 +99,44 @@ fn way(from: Vec3, to: Vec3, k: f32) -> Vec3 {
 /// What of it is to be seen.
 pub struct Drops {
     node: NodeId,
-    /// The parts of the ball, each with its colour and with the grey of that.
-    ball: Vec<(NodeId, [f32; 3], [f32; 3])>,
+    ball: Vec<Panel>,
+}
+
+/// A part of the ball.
+struct Panel {
+    node: NodeId,
+    own: [f32; 3],
+    /// The grey of its colour.
+    pale: [f32; 3],
+    /// How strong its grain is.
+    grain: f32,
+}
+
+impl Panel {
+    fn of(scene: &mut Scene, node: NodeId) -> Option<Self> {
+        let look = scene.material_mut(node)?;
+        let own = look.color;
+        let grey = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
+        Some(Self {
+            node,
+            own,
+            // A little of the difference between its panels stays.
+            pale: [0.06 + grey * 0.8; 3],
+            grain: (look.detail_map.filter(|_| look.albedo_map.is_none()))
+                .map_or(0.0, |grain| grain.albedo_strength),
+        })
+    }
+
+    /// Paints it, so `grey`.
+    fn paint(&self, scene: &mut Scene, grey: f32) {
+        if let Some(look) = scene.material_mut(self.node) {
+            // A headset has its grain drawn as a picture.
+            let drawn = look.detail_map.is_none() && look.albedo_map.is_some();
+            let by = if drawn { headroom(self.grain) } else { 1.0 };
+            let (own, pale) = (&self.own, &self.pale);
+            look.color = std::array::from_fn(|k| (own[k] + (pale[k] - own[k]) * grey) * by);
+        }
+    }
 }
 
 impl Drops {
@@ -122,12 +159,7 @@ impl Drops {
         }
         let node = scene.add_instanced_mesh(mesh);
         let ball = (parts.iter())
-            .filter_map(|node| {
-                let own = scene.material_mut(*node)?.color;
-                let grey = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
-                // A little of the difference between its panels stays.
-                Some((*node, own, [0.06 + grey * 0.8; 3]))
-            })
+            .filter_map(|node| Panel::of(scene, *node))
             .collect();
         Self { node, ball }
     }
@@ -136,10 +168,8 @@ impl Drops {
     pub fn draw(&self, scene: &mut Scene, drain: &Drain) {
         let tries = drain.tries();
         let grey = drain.grey * (1.0 - 0.30 * tries);
-        for (node, own, pale) in &self.ball {
-            if let Some(look) = scene.material_mut(*node) {
-                look.color = std::array::from_fn(|k| own[k] + (pale[k] - own[k]) * grey);
-            }
+        for panel in &self.ball {
+            panel.paint(scene, grey);
         }
         scene.set_visible(self.node, drain.stream.is_some() || tries > 0.0);
         if let (None, Some(ball), Some(mesh)) = (
@@ -191,5 +221,37 @@ impl Drops {
                 way(from, to, k) + off,
             );
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::detail::Grain;
+    use crate::vr::VrPreset;
+    use crate::zone::blank_scene;
+
+    #[test]
+    fn a_ball_in_colour_is_as_bright_on_the_headset() {
+        let mut scene = blank_scene(0);
+        let grain = scene.add_texture(Grain::Stone.texture());
+        let look = StandardMaterial::from_hex(0xc4341f)
+            .with_detail_map(DetailMap::new(grain).with_albedo_strength(0.2));
+        let part = scene.add(Mesh::new(BoxGeometry::cube(0.3), look));
+        let drops = Drops::build(&mut scene, &[part]);
+        VrPreset::Quest3Crisp
+            .config()
+            .apply_to_scene(&mut scene, "house");
+        let mut colour = || scene.material_mut(part).expect("a material").color;
+        let before = colour();
+        assert!(before[0] > look.color[0] * 1.1, "its grain is a picture");
+        drops.draw(&mut scene, &Drain::default());
+        let after = scene.material_mut(part).expect("a material").color;
+        for k in 0..3 {
+            assert!(
+                (after[k] - before[k]).abs() < 0.01,
+                "{after:?} is not {before:?}"
+            );
+        }
     }
 }

@@ -475,6 +475,8 @@ impl Machine for House {
         self.year = facts.year;
         if facts.reels != self.reels {
             self.arrive(facts.reels, facts.done);
+            // Somebody may have gone while the lights went down.
+            acts.curtain = 0.0;
             // What was left lying about has been tidied up.
             for item in [REEL, PROGRAMMES[0], PROGRAMMES[1], DOORLET, FLOWER, BALL] {
                 acts.drives.push((item, Drive::Away));
@@ -558,5 +560,37 @@ mod tests {
         assert_eq!(house.followed(), None);
         house.arrive(2, 0);
         assert_eq!(house.followed(), None);
+    }
+
+    /// Somebody leaves while the lights go down on the last picture, and comes back another day.
+    #[test]
+    fn the_house_is_lit_again_after_the_end() {
+        let mut house = House::default();
+        house.arrive(3, 0);
+        let mut acts = Acts {
+            curtain: 0.7,
+            ..Acts::default()
+        };
+        let facts = Facts {
+            year: Year::Today,
+            feet: None,
+            eye: Vec3::ZERO,
+            look: Vec3::Z,
+            items: &[],
+            tints: &[],
+            warmth: &[],
+            given: &[],
+            swapped: &[],
+            cradled: &[],
+            toys: &[],
+            done: 0,
+            chapter: crate::hud_state::Chapter::default(),
+            reels: 0,
+            struck: None,
+            used: None,
+            stuck: 0.0,
+        };
+        house.step(0.01, &facts, &mut acts);
+        assert_eq!(acts.curtain, 0.0);
     }
 }

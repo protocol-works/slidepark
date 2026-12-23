@@ -152,24 +152,19 @@ fn main() -> BuildResult<()> {
                 .ok_or("the scene on screen is not loaded")?;
             let look = look.normalize_or(Vec3::NEG_Z);
             // What the headset does to a scene before each frame.
-            let scene = match run.game.stage() {
-                Stage::Zone(at) => (run.game.world.zones.get_mut(at))
-                    .and_then(Option::as_mut)
-                    .map(|loaded| {
-                        let light = loaded.film_light.as_ref();
-                        (loaded.name, &mut loaded.zone.scene, light)
-                    }),
-                Stage::Link(at) => (run.game.world.links.get_mut(at))
-                    .and_then(Option::as_mut)
-                    .map(|loaded| (loaded.name, &mut loaded.link.scene, None)),
+            let scene = match &vr {
+                Some(cfg) => cfg.clamp_stage_lights(&mut run.game, eye, &mut dimmer),
+                None => match run.game.stage() {
+                    Stage::Zone(at) => (run.game.world.zones.get_mut(at))
+                        .and_then(Option::as_mut)
+                        .map(|loaded| &mut loaded.zone.scene),
+                    Stage::Link(at) => (run.game.world.links.get_mut(at))
+                        .and_then(Option::as_mut)
+                        .map(|loaded| &mut loaded.link.scene),
+                },
             };
-            if let Some((name, scene, light)) = scene {
-                if let Some(cfg) = &vr {
-                    cfg.clamp_scene_lights(scene, name, eye, light, &mut dimmer);
-                }
-                if let Some(film) = film {
-                    film.apply(scene, eye, look);
-                }
+            if let (Some(scene), Some(film)) = (scene, film) {
+                film.apply(scene, eye, look);
             }
             let view = run
                 .game
@@ -231,6 +226,9 @@ fn main() -> BuildResult<()> {
                 if single { "one pass" } else { "two passes" }
             );
             if listing {
+                if shots == 1 {
+                    print!("{}", weigh::memory(view.scene));
+                }
                 print!("{}", weigh::list(view.scene, &eyes.left_camera()));
             }
         }

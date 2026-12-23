@@ -6,6 +6,7 @@ use std::f32::consts::PI;
 use relic::prelude::*;
 use relic_xr::XrHand;
 use slidepark::game::Game;
+use slidepark::interact::THROWN;
 use slidepark::interact::spec::Pose3;
 
 use super::grasp::{GraspPose, grasp_pose_for, grasp_pose_of};
@@ -21,6 +22,8 @@ use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 pub(super) const GRAVITY: Vec3 = Vec3::new(0.0, -9.81, 0.0);
 /// Minimum linear pull+upward flick speed (`m/s`) to launch a locked item.
 const FLICK_PULL_SPEED: f32 = 0.72;
+/// What nobody catches falls with this speed at most (m/s): so slow that it is no throw.
+const DROPPED: f32 = THROWN * 0.8;
 /// Minimum upward wrist-pitch angular speed (`rad/s`) to launch a locked item via wrist snap.
 const FLICK_WRIST_ANGULAR: f32 = 3.0;
 /// Catch sphere radius (`m`) around the catching palm once the item nears the end of its arc.
@@ -406,7 +409,7 @@ pub(super) fn step_in_flight(
         // Missed catch (player released grab or pulled their hand aside): drop safely to physics!
         match payload {
             FlightPayload::Item(item) => {
-                let v_end = ((vel0 + GRAVITY * duration) * 0.38).clamp_length_max(1.8);
+                let v_end = dropped((vel0 + GRAVITY * duration) * 0.38);
                 let (play, world) = game.split_mut();
                 play.vr_release(zone, world, item, pose, v_end, Vec3::ZERO);
             }
@@ -432,4 +435,23 @@ pub(super) fn step_in_flight(
         },
         None,
     )
+}
+
+/// The velocity of a thing that arrives with `velocity` where no hand is.
+fn dropped(velocity: Vec3) -> Vec3 {
+    velocity.clamp_length_max(DROPPED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_nobody_catches_is_never_a_throw() {
+        for k in 0..200 {
+            let k = k as f32;
+            let velocity = Vec3::new((k * 1.7).sin(), (k * 0.9).cos(), (k * 2.3).sin()) * 6.0;
+            assert!(dropped(velocity).length() < THROWN, "{velocity}");
+        }
+    }
 }

@@ -128,16 +128,7 @@ fn main() -> BuildResult<()> {
         let Some(name) = shot.filter(|name| only.as_ref().is_none_or(|o| o.contains(name))) else {
             return;
         };
-        if let Some(loaded) = game.world.zones.get_mut(zone).and_then(Option::as_mut) {
-            let eye = origin.position;
-            cfg.clamp_scene_lights(
-                &mut loaded.zone.scene,
-                loaded.name,
-                eye,
-                loaded.film_light.as_ref(),
-                &mut dimmer,
-            );
-        }
+        cfg.clamp_stage_lights(game, origin.position, &mut dimmer);
         let Some(view) = game.view(1.0) else { return };
         let mut views: XrStereoViews = frame.views;
         for eye in [&mut views.left, &mut views.right] {

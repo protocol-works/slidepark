@@ -2,7 +2,7 @@
 //! measuring only: a scene with parts switched off does not look right.
 
 use relic::prelude::*;
-use relic_xr::{XrPose, XrStereoViews};
+use relic_xr::{XrActions, XrButtons, XrPose, XrStereoViews};
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
 
@@ -146,6 +146,14 @@ pub fn hold_still(views: &mut XrStereoViews) {
     const HALF_EYE_DISTANCE: f32 = 0.032;
     views.left.pose = XrPose::from_position(Vec3::X * -HALF_EYE_DISTANCE);
     views.right.pose = XrPose::from_position(Vec3::X * HALF_EYE_DISTANCE);
+}
+
+/// Presses the button of the goggles once `every` so many seconds, `time` seconds after the start:
+/// for the worst frame of a change of the year.
+pub fn press_goggles(actions: &mut XrActions, time: f32, every: f32) {
+    if every > 0.0 && time > every && time % every < 0.1 {
+        actions.left.buttons |= XrButtons::SECONDARY;
+    }
 }
 
 /// Takes `parts` out of every loaded zone and link of `world`.

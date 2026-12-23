@@ -234,6 +234,7 @@ impl HandSlot {
             Some(VrUsed::Coloured) => {
                 haptics.push(hand, 0.5, 0.07, 150.0);
                 self.taught = Some(Lesson::Colour);
+                self.passed = true;
                 self.feedback = ring(false).unwrap_or_default();
                 Held::Stays
             }

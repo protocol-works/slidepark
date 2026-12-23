@@ -292,6 +292,7 @@ impl Player {
                 let rig = rig.get_or_insert_with(|| Rig::facing(game.player().yaw, head));
                 let (yaw, pitch) = (game.player().yaw, game.player().pitch);
                 let mut input = if menu_open {
+                    rig.rest(head, &frame.actions);
                     Input::default()
                 } else {
                     rig.input_with(dt, head, &frame.actions, yaw, pitch, locomotion.config, true)
@@ -337,7 +338,9 @@ impl Player {
 
                 if let Some(zone) = walk_zone {
                     *last_walk_zone = Some(zone);
-                    if !menu_open {
+                    if menu_open {
+                        hands.rest(&actions_world);
+                    } else {
                         let physics = game.world.zone(zone).map(|z| &z.physics);
                         if let Some(landing) =
                             locomotion.step(dt, true, false, &actions_world, physics)
@@ -374,6 +377,7 @@ impl Player {
                     if let Some(prev_zone) = last_walk_zone.take() {
                         hands.release_all(Some(prev_zone), game, toolbelt);
                     }
+                    hands.rest(&actions_world);
                     locomotion.step(dt, false, true, &actions_world, None);
                 }
 

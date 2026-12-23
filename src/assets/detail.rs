@@ -18,6 +18,12 @@ use relic::prelude::*;
 /// Side in texels of every grain texture.
 pub const GRAIN_SIDE: u32 = 256;
 
+/// How much a grain of `strength`, `0.0..=1.0`, brightens a surface at most. Where a grain is drawn
+/// as an ordinary picture instead, the colour under the picture is so much brighter.
+pub fn headroom(strength: f32) -> f32 {
+    1.0 + (255.0 / f32::from(DETAIL_NEUTRAL) - 1.0) * strength
+}
+
 /// The shared detail textures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Grain {

@@ -1,7 +1,7 @@
 //! What a scene puts into one picture, mesh by mesh: to see what the triangles and draws of a
 //! room are spent on. For measuring only.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use relic::core::Frustum;
@@ -100,4 +100,73 @@ fn triangles(geometry: &Geometry) -> usize {
         Geometry::Custom(mesh) => mesh.triangle_count(),
         other => other.to_mesh_data().triangle_count(),
     }
+}
+
+/// What `scene` takes in memory, the largest first: its pictures, for the GPU and beside them for
+/// the CPU, and its meshes.
+pub fn memory(scene: &Scene) -> String {
+    const MIB: f32 = 1024.0 * 1024.0;
+    let mut text = String::new();
+    let mut known = BTreeSet::new();
+    let mut pictures: Vec<(usize, usize, String)> = (scene.textures().iter().enumerate())
+        .filter(|(_, picture)| known.insert(picture.content_id()))
+        .map(|(at, picture)| {
+            let (width, height) = (picture.width(), picture.height());
+            let packed = (picture.compressed()).map(|c| c.format().level_byte_len(width, height));
+            let one = packed.unwrap_or((width * height * 4) as usize);
+            let whole = if picture.mip_level_count() > 1 { one * 4 / 3 } else { one };
+            let kind = if packed.is_some() { "packed" } else { "plain" };
+            let said = format!("{at:>4} {width:>5} x {height:<5} {kind}");
+            (whole, picture.rgba().len(), said)
+        })
+        .collect();
+    pictures.sort_by_key(|(gpu, cpu, _)| std::cmp::Reverse(gpu + cpu));
+    let mib = |bytes: usize| bytes as f32 / MIB;
+    let _ = writeln!(
+        text,
+        "  {} pictures: {:.1} MiB for the GPU, {:.1} MiB beside it",
+        pictures.len(),
+        mib(pictures.iter().map(|p| p.0).sum()),
+        mib(pictures.iter().map(|p| p.1).sum())
+    );
+    for (gpu, cpu, said) in pictures.iter().take(24) {
+        let _ = writeln!(text, "  {said} {:>7.2} {:>7.2}", mib(*gpu), mib(*cpu));
+    }
+    let mut shapes: BTreeMap<&str, (usize, usize, usize, usize)> = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    let single = scene.meshes().iter().map(|m| (m.node, &m.geometry));
+    let many = (scene.instanced_meshes().iter()).map(|m| (m.node, m.mesh.geometry()));
+    for (node, geometry) in single.chain(many) {
+        let Geometry::Custom(mesh) = geometry else {
+            continue;
+        };
+        let name = (scene.graph().node(node)).map_or("?", |n| n.name.as_str());
+        let row = shapes.entry(name).or_default();
+        row.0 += 1;
+        if seen.insert(std::sync::Arc::as_ptr(mesh)) {
+            row.1 += size_of_val(&mesh.vertices[..]) + size_of_val(&mesh.indices[..]);
+            row.2 += mesh.triangle_count();
+            row.3 += usize::from(mesh.has_cached_bvh()) * mesh.triangle_count();
+        }
+    }
+    let mut shapes: Vec<_> = shapes.into_iter().collect();
+    shapes.sort_by_key(|(_, row)| std::cmp::Reverse(row.1));
+    let sum = |of: fn(&(usize, usize, usize, usize)) -> usize| {
+        shapes.iter().map(|(_, row)| of(row)).sum::<usize>()
+    };
+    let _ = writeln!(
+        text,
+        "  shapes: {:.1} MiB, {} k triangles, {} k of them with a hierarchy",
+        mib(sum(|r| r.1)),
+        sum(|r| r.2) / 1000,
+        sum(|r| r.3) / 1000
+    );
+    for (name, row) in shapes.iter().take(16) {
+        let (bytes, k) = (mib(row.1), row.2 / 1000);
+        let _ = writeln!(text, "  {name:<30} {:>3} {bytes:>7.2} {k:>5} k", row.0);
+    }
+    let skins = scene.skinned_meshes();
+    let bones: usize = skins.iter().map(|s| s.base_mesh.triangle_count()).sum();
+    let _ = writeln!(text, "  {} skins with {} k", skins.len(), bones / 1000);
+    text
 }

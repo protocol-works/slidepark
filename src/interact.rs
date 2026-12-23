@@ -43,7 +43,7 @@ use heard::Heard;
 use runtime::{Kept, ZoneRuntime, wheel_of};
 pub use spec::Gameplay;
 use spec::{Pose3, Trigger};
-pub use vr::{VrLeverPreview, VrMechanism, VrUsed};
+pub use vr::{THROWN, VrLeverPreview, VrMechanism, VrUsed};
 
 /// Builds a zone's interactive things. It runs after the zone's light is baked, so nothing
 /// it adds is in the lightmap or changes the bake cache; everything it adds is lit by the

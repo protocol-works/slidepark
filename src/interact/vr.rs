@@ -11,7 +11,7 @@ mod mechanisms;
 
 use relic::prelude::*;
 
-pub use film::VrUsed;
+pub use film::{THROWN, VrUsed};
 pub use mechanisms::{VrLeverPreview, VrMechanism};
 
 use super::Play;

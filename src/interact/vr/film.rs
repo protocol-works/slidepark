@@ -20,7 +20,7 @@ use crate::world::World;
 /// How near a held thing has to come to another to touch it, from surface to surface, in metres.
 const TOUCHES: f32 = 0.06;
 /// A thing let go of more slowly than this is put down, not thrown, in metres per second.
-const THROWN: f32 = 1.8;
+pub const THROWN: f32 = 1.8;
 /// How far beside and how far above or below a mark a throw may go and still be meant for it,
 /// in radians.
 const MEANT: (f32, f32) = (0.42, 0.8);

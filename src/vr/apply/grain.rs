@@ -9,6 +9,8 @@ use relic::core::DETAIL_NEUTRAL;
 use relic::core::color::linear_channel_to_srgb;
 use relic::prelude::*;
 
+use crate::assets::detail::headroom;
+
 /// The colour and the normal map drawn from a grain, by the grain and its strength in percent.
 pub(super) type Pictures = HashMap<(TextureId, u8), [TextureId; 2]>;
 
@@ -56,7 +58,7 @@ pub(super) fn as_a_picture(scene: &mut Scene, node: NodeId, pictures: &mut Pictu
 
 /// How much a grain of `strength` percent brightens a surface at most.
 fn brightest(strength: u8) -> f32 {
-    1.0 + (255.0 / f32::from(DETAIL_NEUTRAL) - 1.0) * f32::from(strength) / 100.0
+    headroom(f32::from(strength) / 100.0)
 }
 
 /// `grain` as a colour map of `strength` percent, and as a normal map. `None` without its texels.

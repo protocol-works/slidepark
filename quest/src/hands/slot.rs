@@ -24,6 +24,11 @@ pub(super) use super::feedback::FeedbackCue;
 
 /// Seconds for the glove offset & finger pose to relax smoothly back to live tracking on release.
 const RELEASE_BLEND_SECONDS: f32 = 0.12;
+/// How long a whole fist takes to close: a pull of the other button this soon after a thing was
+/// taken is part of taking it.
+const FIST_SECONDS: f32 = 0.25;
+/// How long the other hand has to wait once something was passed between the two.
+pub(super) const PASSED_SECONDS: f32 = 0.3;
 /// Analog press / release thresholds (with hysteresis).
 const PRESS_ON: f32 = 0.62;
 const PRESS_OFF: f32 = 0.42;
@@ -63,6 +68,12 @@ pub(super) struct HandSlot {
     pub(super) held_up: HeldUp,
     /// What the player has done for the first time.
     pub(super) taught: Option<Lesson>,
+    /// How long the thing in the hand has been in it.
+    held_for: f32,
+    /// Colour has just gone across, which concerns the other hand if it holds what took it.
+    pub(super) passed: bool,
+    /// How long the other button does nothing yet.
+    pub(super) spent: f32,
 }
 
 impl HandSlot {
@@ -197,6 +208,7 @@ impl HandSlot {
         let (grip_pressed, _grip_released, trig_pressed, _trig_released) =
             self.sample_buttons(ctrl);
         self.step_timers(dt);
+        self.spent = (self.spent - dt).max(0.0);
         let Some(grip_xr) = ctrl.grip_pose else {
             return false;
         };
@@ -214,6 +226,7 @@ impl HandSlot {
         let state = self.state;
         if !matches!(state, HandState::HoldingItem { .. }) {
             (self.uses, self.held_up) = (None, HeldUp::Lowered);
+            self.held_for = 0.0;
         }
         if matches!(state, HandState::AttachedWheel { .. } | HandState::AttachedLever { .. }) {
             grip.position += self.over;
@@ -273,6 +286,9 @@ impl HandSlot {
                     GrabButton::Grip => trig_pressed,
                     GrabButton::Trigger => grip_pressed,
                 };
+                // Closing the whole fist to take something pulls the other button as well.
+                self.held_for += dt;
+                let pressed = pressed && self.held_for > FIST_SECONDS && self.spent <= 0.0;
                 return self.step_holding(
                     hand, dt, zone, head_eye, grip, aim, pressed, game, haptics,
                 );

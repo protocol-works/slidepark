@@ -31,7 +31,7 @@ pub use flick::palm_world_pos;
 pub use lessons::Cue;
 pub use motion::{HapticPulse, HapticQueue};
 pub use slot::HoverHint;
-use slot::HandSlot;
+use slot::{HandSlot, PASSED_SECONDS};
 use target::{SOCKET_SNAP_MARGIN, pose_of, target_hover_hint};
 
 /// What a VR hand can target.
@@ -370,11 +370,11 @@ impl VrHands {
         let left_pose = actions_world.left.grip_pose.map(pose_of);
         let right_pose = actions_world.right.grip_pose.map(pose_of);
 
-        if let Some(p) = left_pose {
-            self.left.ring.record(p, dt);
-        }
-        if let Some(p) = right_pose {
-            self.right.ring.record(p, dt);
+        for (slot, pose) in [(&mut self.left, left_pose), (&mut self.right, right_pose)] {
+            match pose {
+                Some(pose) => slot.ring.record(pose, dt),
+                None => slot.ring.clear(),
+            }
         }
 
         // Update chest holster yaw & pose first so torch grab checks see this frame's dock pose.
@@ -393,6 +393,10 @@ impl VrHands {
         ) {
             self.goggles_toggle_requested = true;
         }
+        // Both hold something and one has just given its colour to the other: that is done.
+        if std::mem::take(&mut self.left.passed) {
+            self.right.spent = PASSED_SECONDS;
+        }
         if self.right.step(
             XrHand::Right,
             dt,
@@ -404,6 +408,10 @@ impl VrHands {
             &mut haptics,
         ) {
             self.goggles_toggle_requested = true;
+        }
+
+        if std::mem::take(&mut self.right.passed) {
+            self.left.spent = PASSED_SECONDS;
         }
 
         // Sync outline highlights, hold-fixture progress, and VR hand HUD prompts/carried item.
@@ -418,6 +426,15 @@ impl VrHands {
                 .say(zone, holding, game.play().vr_looks_at(), game),
         };
         haptics
+    }
+
+    /// A frame in which the hands do nothing: the menu is open, or the player rides. What the
+    /// buttons do meanwhile is not meant for them, and how the hands move is no throw.
+    pub fn rest(&mut self, actions: &XrActions) {
+        for (slot, ctrl) in [(&mut self.left, &actions.left), (&mut self.right, &actions.right)] {
+            let _ = slot.sample_buttons(ctrl);
+            slot.ring.clear();
+        }
     }
 
     /// What the hands hold, the right one first.

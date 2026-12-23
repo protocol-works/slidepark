@@ -114,6 +114,8 @@ enum Carried {
 pub struct Rig {
     /// Heading of the tracked space.
     yaw: f32,
+    /// Heading of the head in it.
+    head: f32,
     carried: Carried,
     pressed: Pressed,
     /// The turning stick is still pushed over from the last turn.
@@ -125,6 +127,7 @@ impl Rig {
     pub fn facing(yaw: f32, head: Head) -> Self {
         Self {
             yaw: wrap_angle(yaw - head.yaw),
+            head: head.yaw,
             carried: Carried::Walking,
             pressed: Pressed::default(),
             turning: false,
@@ -134,6 +137,13 @@ impl Rig {
     /// A rig in which a head looking along `head` sees along the direction `forward`.
     pub fn along(forward: Vec3, head: Head) -> Self {
         Self::facing(heading(forward), head)
+    }
+
+    /// A frame in which the controls are not for the game. What is pressed in it is not pressed
+    /// again when it is over.
+    pub fn rest(&mut self, head: Head, actions: &XrActions) {
+        self.head = head.yaw;
+        self.pressed = Pressed::of(actions);
     }
 
     /// The controls of this frame, for a player who now faces `yaw` and `pitch`.
@@ -158,6 +168,7 @@ impl Rig {
         config: LocomotionConfig,
         vr_hands: bool,
     ) -> Input {
+        self.head = head.yaw;
         let turn = actions.right.thumbstick.x;
         if self.carried == Carried::Walking {
             match config.turn {
@@ -221,7 +232,9 @@ impl Rig {
                     speed,
                 } => (offset, course, speed),
                 Carried::Walking => {
-                    let course = ahead.unwrap_or(self.yaw);
+                    // Somebody who looks at their feet still faces somewhere.
+                    let faces = wrap_angle(self.yaw + self.head);
+                    let course = ahead.unwrap_or(faces);
                     (wrap_angle(self.yaw - course), course, 0.0)
                 }
             };
@@ -322,6 +335,26 @@ mod tests {
         assert!(most < SWIFTEST * 0.01 + 1e-3, "{most}");
         let after = rig.origin(Vec3::ZERO, Vec3::X, false, 0.01).orientation;
         assert!(bend.angle_between(after) < 1e-3);
+    }
+
+    /// Somebody has turned round in their room and steps in with their eyes on their feet.
+    #[test]
+    fn a_ride_begun_looking_down_faces_along_the_slide() {
+        let along = |yaw: f32| Quat::from_rotation_y(yaw) * Vec3::NEG_Z;
+        for pitch in [-0.2, -1.4] {
+            let head = turned(1.5, pitch);
+            let mut rig = Rig::facing(0.3, turned(0.0, 0.0));
+            let faces = 0.3 + 1.5;
+            rig.input(head, &XrActions::default(), faces, pitch);
+            let down = Quat::from_rotation_y(faces) * Quat::from_rotation_x(pitch) * Vec3::NEG_Z;
+            rig.origin(Vec3::ZERO, down, true, 0.01);
+            let mut space = Quat::IDENTITY;
+            for _ in 0..300 {
+                space = rig.origin(Vec3::ZERO, along(faces + 0.4), true, 0.01).orientation;
+            }
+            let gaze = heading(space * along(1.5));
+            assert!(wrap_angle(gaze - faces - 0.4).abs() < 0.02, "{pitch}: {gaze}");
+        }
     }
 
     /// The chutes end in a drop, where the camera looks down and comes up looking the other way.

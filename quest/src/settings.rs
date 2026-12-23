@@ -39,6 +39,8 @@ pub struct Settings {
     pub mute: bool,
     /// `still`: `1` ignores how the head moves, so that every run draws the same view.
     pub still: bool,
+    /// `flip`: changes the year every so many seconds, for measuring what that costs.
+    pub flip: Option<f32>,
     /// `without`: parts of the scene to leave out, for measuring (see [`crate::trial`]).
     pub without: Vec<Part>,
     /// `film`: what to do to the grey picture of 1936, for measuring (see [`trial::FilmTrial`]).
@@ -263,6 +265,7 @@ impl Settings {
             then,
             mute: opt_bool("mute")?.unwrap_or(false),
             still: opt_bool("still")?.unwrap_or(false),
+            flip: opt_number("flip")?,
             without,
             film,
             lamps,
