@@ -3,6 +3,7 @@
 
 use std::process::Command;
 
+use relic_xr::XrLayerSharpening;
 use slidepark::links::LINKS;
 use slidepark::route::{Later, REELS};
 use slidepark::vr::{
@@ -51,9 +52,13 @@ pub struct Settings {
     /// `clusters`: whether the lamps are sorted into parts of the picture, for measuring.
     pub clusters: bool,
     /// `occlusion`: what the GPU leaves out by itself, for measuring (see
-    /// [`crate::draw::Painter::with_occlusion`]). `1` also turns off the foveation, whose coarser
-    /// depth cannot be drawn first.
+    /// [`crate::draw::Painter::with_occlusion`]). By itself nothing: it saves next to no time here, and
+    /// an Adreno shows nothing of a mesh whose instances the GPU has counted in the same frame.
+    /// `1` also turns off the foveation, whose coarser depth cannot be drawn first.
     pub occlusion: Option<bool>,
+    /// `sharpen`: how the compositor sharpens the picture as it enlarges it: `0` not at all, `1` its
+    /// cheap filter, `2`, as it is by itself, its best.
+    pub sharpen: XrLayerSharpening,
     /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
     pub locomotion: LocomotionConfig,
     /// `streaming`: whether resident-window background zone streaming is active.
@@ -211,10 +216,17 @@ impl Settings {
             vr.depth_prepass = false;
         }
 
-        let occlusion = opt_bool("occlusion")?;
+        let occlusion = Some(opt_bool("occlusion")?.unwrap_or(false));
         if occlusion == Some(true) {
             vr.foveation = VrFoveation::Off;
         }
+
+        let sharpen = match property("sharpen")?.as_deref() {
+            Some("0") => XrLayerSharpening::Off,
+            Some("1") => XrLayerSharpening::Normal,
+            None | Some("2") => XrLayerSharpening::Quality,
+            Some(other) => return Err(format!("unknown sharpen '{other}'").into()),
+        };
 
         let film = property("film")?
             .map(|text| FilmTrial::parse(&text))
@@ -283,6 +295,7 @@ impl Settings {
             lamps,
             clusters: opt_bool("clusters")?.unwrap_or(true),
             occlusion,
+            sharpen,
             locomotion,
             streaming,
         })

@@ -94,8 +94,10 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `film=off|0..8` (for measuring, like `flip`, which changes the year every so many seconds: the grey picture of 1936 left out, or with so many patches of colour),
   `lamps=0..16`, `thin=0|1` and `clusters=0|1` (for measuring: at most so many lamps at once in the
   third lap, whether its meshes are thinned, and whether the engine sorts five lamps or more into
-  parts of the picture), and `occlusion=0|1` (what the GPU leaves out by itself: `0` nothing, `1` also
-  what lies behind something else, without foveation).
+  parts of the picture), and `occlusion=0|1` (what the GPU leaves out by itself: `0`, as it is by
+  itself, nothing; `1` what lies behind something else, without foveation).
+  `sharpen=0|1|2` is what the compositor sharpens the picture with as it enlarges it: nothing, its
+  cheap filter, or, as it is by itself, its best.
   `still=1` holds the head level where the player stands, whatever way the headset lies, and nothing
   else: the game, its lamps and SpaceWarp go on. Use it to compare runs of different days.
 

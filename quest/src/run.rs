@@ -88,7 +88,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             .with_refresh_rate(settings.vr.refresh_rate)
             .with_space_warp(settings.vr.space_warp)
             .with_foveation_level(to_xr_foveation(settings.vr.foveation))
-            .with_layer_sharpening(true)
+            .with_layer_sharpening_mode(settings.sharpen)
             .with_domain_performance_levels(
                 XrPerformanceLevel::Boost,
                 XrPerformanceLevel::SustainedLow,
