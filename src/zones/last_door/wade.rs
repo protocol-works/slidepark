@@ -72,12 +72,12 @@ impl Wade {
         self.next = (self.next + 1) % RINGS;
     }
 
-    /// Goes on for `dt` with the feet at `feet`, that are then taken along by `carry`. The way itself has gone by
+    /// Goes on for `dt` with the feet at `feet`, that are then taken along by `carry`. The ground itself has gone by
     /// for `slid` metres under them, and `bare` says that there are a door and a table within reach.
-    pub fn step(&mut self, dt: f32, feet: Vec3, carry: Vec3, slid: f32, bare: bool) {
+    pub fn step(&mut self, dt: f32, feet: Vec3, carry: Vec3, slid: Vec2, bare: bool) {
         for ring in &mut self.rings {
             ring.age += dt;
-            ring.at.y += slid;
+            ring.at += slid;
             if ring.age > LASTS {
                 ring.strong = 0.0;
             }
@@ -157,14 +157,14 @@ mod tests {
         let there = |wade: &Wade| wade.rings.iter().filter(|ring| ring.strong > 0.0).count();
         for tick in 0..120 {
             let feet = Vec3::X * (tick as f32 * 1.5 / 60.0);
-            wade.step(1.0 / 60.0, feet, Vec3::ZERO, 0.0, false);
+            wade.step(1.0 / 60.0, feet, Vec3::ZERO, Vec2::ZERO, false);
         }
         assert_eq!(there(&wade), 4);
         // To be put somewhere else is not a step.
-        wade.step(1.0 / 60.0, Vec3::Z * 20.0, Vec3::ZERO, 0.0, false);
+        wade.step(1.0 / 60.0, Vec3::Z * 20.0, Vec3::ZERO, Vec2::ZERO, false);
         assert_eq!(there(&wade), 4);
         for _ in 0..240 {
-            wade.step(1.0 / 60.0, Vec3::Z * 20.0, Vec3::ZERO, 0.0, false);
+            wade.step(1.0 / 60.0, Vec3::Z * 20.0, Vec3::ZERO, Vec2::ZERO, false);
         }
         assert_eq!(there(&wade), 0);
     }
