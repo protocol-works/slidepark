@@ -155,7 +155,7 @@ fn sort_of(index: usize) -> usize {
         [0.05, 0.22, 0.46, 0.76]
     } else {
         // Nothing large hangs where one walks past it: it would hide the way the rails go.
-        [0.0, 0.06, 0.22, 0.58]
+        [0.0, 0.0, 0.14, 0.50]
     };
     share.iter().filter(|upto| own > **upto).count()
 }

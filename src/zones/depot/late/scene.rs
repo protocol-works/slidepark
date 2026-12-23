@@ -6,7 +6,8 @@ use super::board::{Gate, bracket, papers};
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::queue::{CONDUCTOR, DOOR_Z, LISTENER, OUTFITS};
 use super::bloom::{Blooms, dusk};
-use super::fresh::Fresh;
+use super::dust::Dust;
+use super::fresh::{self, Fresh};
 use super::rails::{self, Rails};
 use super::state::{Head, LIFT, Late, Night, STEPS, ease, flags};
 use super::steps::Steps;
@@ -39,6 +40,7 @@ pub struct Show {
     windows: NodeId,
     under: NodeId,
     stars: NodeId,
+    dust: Dust,
     /// What of the shed of today is not there in 1988.
     today: Vec<NodeId>,
     valley: Vec<NodeId>,
@@ -82,6 +84,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
     show(flags::RISEN, &[under, stars]);
     let windows = sky::windows(scene, &kit.windows);
     show(flags::SUMMER, &[windows]);
+    show(flags::SUMMER, &fresh::whole(scene, kit, then.wreck));
     show(flags::SUMMER, &booth::high_chair(scene, kit));
     show(flags::SUMMER, &[sky::shade(scene)]);
     let lamp = booth::lamp(scene);
@@ -138,6 +141,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
         stars,
         today: (then.panes.into_iter()).chain(then.leaves).collect(),
         valley: then.valley,
+        dust: Dust::new(scene, kit),
         fresh,
         light: Shared::new(None),
         lifted: Shared::new(0.0),
@@ -151,7 +155,7 @@ const AGLOW: [(Vec3, (u32, f32, f32)); 4] = [
     (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 4.0, 7.0)),
     (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 3.2, 5.0)),
     // Out of its front window, on the shoulders and the cap of whoever stands before it.
-    (Vec3::new(1.95, 2.75, -7.15), (0xffb25c, 6.0, 2.6)),
+    (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 3.0, 1.55)),
 ];
 
 /// How bright the painted valley is in the evening.
@@ -248,6 +252,7 @@ impl Show {
             sky::set(scene, self.windows, dusk(t), night.time);
             sky::set(scene, self.under, night.lift() / LIFT, night.time);
             sky::drift(scene, self.stars, t);
+            self.dust.draw(scene, night.time, dusk(t));
             self.blooms.borrow_mut().draw(scene, t, night.time);
             if let Some(material) = scene.material_mut(self.lamp) {
                 material.emissive = 5.0 * night.booth.glow();
@@ -255,6 +260,7 @@ impl Show {
         } else if self.crowded.replace(false) {
             self.people.draw(scene, |_| None);
             self.blooms.borrow().hide(scene);
+            self.dust.hide(scene);
             scene.set_visible(self.night, false);
             for node in self.walkman.into_iter().chain([self.watch]) {
                 scene.set_visible(node, false);

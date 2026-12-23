@@ -11,6 +11,7 @@
 mod bloom;
 mod board;
 mod booth;
+mod dust;
 mod fresh;
 mod lost;
 mod path;
@@ -65,6 +66,9 @@ struct Kit {
     floor: StandardMaterial,
     broken: StandardMaterial,
     line: StandardMaterial,
+    /// The green car in its new coat, and what is in its windows.
+    green: StandardMaterial,
+    glass: StandardMaterial,
     /// What everything else is painted with.
     coats: fresh::Coats,
     earth: StandardMaterial,
@@ -80,6 +84,8 @@ struct Kit {
 pub(super) struct Today {
     /// The meshes of the tram that leaves.
     pub car: Vec<NodeId>,
+    /// Where the car stands that is a wreck today.
+    pub wreck: Mat4,
     /// What is in the arched windows, where they are, and the leaves of the doors.
     pub panes: Vec<NodeId>,
     pub windows: Vec<(f32, f32)>,
@@ -119,6 +125,8 @@ pub(super) fn join(
         broken: ctx.material(&mut zone.scene, "rubble88", 1.0)?.with_rim(0.0).with_roughness(0.95),
         earth: ctx.material(&mut zone.scene, "earth88", 1.5)?.with_rim(0.0).with_roughness(0.9),
         line: mats.paper.with_color_hex(0xcfc7b2),
+        green: fresh::green(ctx, &mut zone.scene)?,
+        glass: mats.tram_glass,
         coats: fresh::Coats::new(ctx, &mut zone.scene, mats)?,
         vision: crate::vision::Stuff::new(ctx, &mut zone.scene)?,
         windows: then.windows.clone(),

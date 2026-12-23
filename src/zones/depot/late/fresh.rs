@@ -4,9 +4,10 @@
 
 use relic::prelude::*;
 
-use super::super::{BOARDS, BRICK, FLOOR, Mats};
+use super::super::{BOARDS, BRICK, FLOOR, Mats, tram};
+use super::Kit;
 use crate::assets::TexKind;
-use crate::interact::kit::{repainted, scrubbed};
+use crate::interact::kit::{Parts, repainted, scrubbed};
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -32,10 +33,9 @@ impl Coats {
             albedo_map: Some(ctx.texture(scene, "brickw88_albedo.jpg", TexKind::Color)?),
             ..brick.with_roughness(0.55)
         };
-        let varnished = |m: StandardMaterial| m.with_rim(0.0).with_clearcoat(0.85, 0.09);
         let side = varnished(ctx.material(scene, "liveryrun88", 1.0)?);
         let end = varnished(ctx.material(scene, "liveryrunend88", 1.0)?);
-        let green = varnished(ctx.material(scene, "liverywreck88", 1.0)?);
+        let green = green(ctx, scene)?;
         let boards = ctx
             .material_with(scene, "boards88", 2.0, BOARDS)?
             .with_roughness(0.62)
@@ -74,6 +74,60 @@ impl Coats {
             (mats.puddles, damp),
         ]))
     }
+}
+
+/// Coach paint: rubbed down, lined and varnished.
+fn varnished(m: StandardMaterial) -> StandardMaterial {
+    m.with_rim(0.0).with_clearcoat(0.85, 0.09)
+}
+
+/// The green car as it left the paint shop.
+pub fn green(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardMaterial> {
+    Ok(varnished(ctx.material(scene, "liverywreck88", 1.0)?))
+}
+
+/// What the green car has lost since: two panels of the side to the aisle, and most of its windows.
+pub fn whole(scene: &mut Scene, kit: &Kit, car: Mat4) -> [NodeId; 2] {
+    let bay = tram::BULKHEAD * 2.0 / 6.0;
+    let z = |i: u32, v: f32| tram::BULKHEAD * -1.0 + bay * (i as f32 + v);
+    let mut panels = Parts::new();
+    for i in [2, 4] {
+        // The livery is laid on it as on the rest of the side.
+        let uv = |y: f32, z: f32| [(5.6 - z) / 11.2, (3.3 - y) / 2.8 * 0.5];
+        for (x, inside) in [(tram::HALF_WID + 0.0225, false), (tram::HALF_WID - 0.045, true)] {
+            panels.sheet(1, 1, |u, v| {
+                let y = tram::FLOOR - 0.12 + (tram::WAIST - tram::FLOOR + 0.12) * v;
+                let z = z(i, if inside { u } else { 1.0 - u });
+                (Vec3::new(x, y, z), uv(y, z))
+            });
+        }
+    }
+    let mut glass = Parts::new();
+    for side in [-1.0_f32, 1.0] {
+        for i in 0..6 {
+            // A hair before what is left of the old ones.
+            glass.sheet(1, 1, |u, v| {
+                let y = tram::WAIST + 0.04 + (tram::CANT - tram::WAIST - 0.06) * v;
+                let at = Vec3::new(side * (tram::HALF_WID + 0.006), y, z(i, 0.04 + 0.92 * u));
+                (at, [u, 1.0 - v])
+            });
+        }
+    }
+    let mut add = |part: Parts, look: StandardMaterial, name: &str| {
+        let mut mesh = part.mesh();
+        for vertex in &mut mesh.vertices {
+            vertex.pos = car.transform_point3(vertex.pos.into()).into();
+            vertex.normal = car.transform_vector3(vertex.normal.into()).into();
+        }
+        scene.add(
+            Mesh::new(Geometry::custom(mesh), look)
+                .with_name(name)
+                .with_cast_shadow(false)
+                .with_pickable(false)
+                .with_reflect_in_mirrors(false),
+        )
+    };
+    [add(panels, kit.green, "late-panels"), add(glass, kit.glass, "late-glass")]
 }
 
 /// The floor of the shed, swept.

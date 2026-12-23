@@ -468,6 +468,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     });
     let then = late::Today {
         car: running.parts,
+        wreck: wreck_at,
         panes,
         windows: openings.windows,
         leaves,
