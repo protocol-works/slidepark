@@ -175,7 +175,7 @@ pub fn windows(scene: &mut Scene, places: &[(f32, f32)]) -> NodeId {
     )
 }
 
-/// The night all round, over the valley and over the shed once that has no roof. It comes up from behind the doors.
+/// The night all round, over the shed once that has no roof and under it once there is no hill. It comes up from behind the doors.
 /// Uniform 0 = (how far it has come, seconds).
 const OVER_WGSL: &str = r#"
 // Stars all over the sky, with no pole where they crowd: on the six faces of a box round the eye.
@@ -213,7 +213,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let band = exp(-pow(off * 4.2, 2.0));
     let core = exp(-pow(off * 10.0, 2.0));
     let lanes = smoothstep(0.30, 0.62, near * 0.55 + fine * 0.45 + 0.10 * abs(off) * 10.0);
-    dark += (vec3<f32>(0.050, 0.040, 0.105) * band + vec3<f32>(0.150, 0.095, 0.110) * core) * (0.18 + 0.82 * lanes) * (0.55 + 0.9 * fine);
+    dark += (vec3<f32>(0.026, 0.020, 0.055) * band + vec3<f32>(0.066, 0.042, 0.050) * core) * (0.18 + 0.82 * lanes) * (0.55 + 0.9 * fine);
     let white = vec3<f32>(0.92, 0.90, 1.0);
     let gold = vec3<f32>(1.0, 0.74, 0.50);
     dark += white * all_stars(dir, 11.0, 0.036) * 9.0;
@@ -227,9 +227,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 pub fn over(scene: &mut Scene) -> NodeId {
     const ROUND: f32 = 225.0;
     let mut dome = Parts::new();
-    dome.sheet(32, 12, |u, v| {
+    // It goes on under the shed, where the hill was.
+    const LOW: f32 = -1.5;
+    dome.sheet(32, 20, |u, v| {
         let (s, c) = (TAU * u).sin_cos();
-        let (up, out) = (-0.10 + (PI * 0.5 + 0.10) * v).sin_cos();
+        let (up, out) = (LOW + (PI * 0.5 - LOW) * v).sin_cos();
         (Vec3::new(s * out, up, c * out) * ROUND, [u, v])
     });
     let shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{STARS_WGSL}{OVER_WGSL}")).with_double_sided(true);

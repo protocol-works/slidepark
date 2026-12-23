@@ -160,7 +160,7 @@ fn leaves(cell: &Cell) -> Loose {
     } else {
         // Clear of the funnel, which they go round: nothing hangs before that.
         let out = 6.0 + 66.0 * own(4).powf(1.2);
-        let far = 11.8 + 7.0 * own(5);
+        let far = 14.6 + 7.0 * own(5);
         let turn = away.y.atan2(away.x) + 1.2 * (own(6) - 0.5);
         let seconds = 150.0 + 90.0 * own(7);
         (Bound::Rounds { out, far, turn, seconds }, 1.1 + 1.5 * own(9))

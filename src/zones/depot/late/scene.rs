@@ -60,6 +60,9 @@ pub struct Show {
     /// What of the shed of today is not there in 1988, under one node.
     today: NodeId,
     valley: Vec<NodeId>,
+    /// The hill with all that is on it, which sinks away in the night, and how far it had sunk when it was last drawn.
+    land: Vec<NodeId>,
+    sunk: Shared<f32>,
     /// What has a light of its own by day, and what the yard is paved with.
     pale: Vec<NodeId>,
     yard: Vec<NodeId>,
@@ -129,7 +132,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     show(flags::SUMMER, &[windows]);
     show(flags::SUMMER, &fresh::whole(scene, kit, then.wreck));
     show(flags::SUMMER, &booth::high_chair(scene, kit));
-    show(flags::SUMMER, &[sky::shade(scene), sky::marks(scene)]);
+    let shade = sky::shade(scene);
+    show(flags::SUMMER, &[shade, sky::marks(scene)]);
     let lamp = booth::lamp(scene);
     let walkman = worn::walkman(scene, kit);
     let watch = worn::watch(scene, kit);
@@ -193,6 +197,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         over,
         today: groups.today,
         valley: then.valley,
+        land: then.land.into_iter().chain([shade]).collect(),
+        sunk: Shared::new(0.0),
         pale: then.pale,
         yard: then.yard,
         dust: Dust::new(scene, kit),
@@ -218,6 +224,8 @@ const AGLOW: [(Vec3, (u32, f32, f32)); 2] = [
     (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 0.4, 1.55)),
 ];
 
+/// When the hill begins to sink, in seconds after the car let go, how long it takes, and how deep it goes.
+const SINKS: (f32, f32, f32) = (4.8, 11.0, 95.0);
 /// How bright the painted valley is in the evening.
 const VALLEY: f32 = 1.05;
 
@@ -396,6 +404,16 @@ impl Show {
             if let Some(paint) = scene.material_mut(*node) {
                 paint.color = [1.0 - 0.996 * dark; 3];
                 paint.emissive = VALLEY * (1.0 - 0.996 * dark);
+            }
+        }
+        let sinks = summer.map_or(0.0, |(night, _)| ease((night.risen() - SINKS.0) / SINKS.1));
+        if self.sunk.replace(sinks) != sinks {
+            for node in &self.land {
+                if let Some(place) = scene.transform_mut(*node) {
+                    place.position.y = -SINKS.2 * sinks;
+                    // At the very end it is far below, black before black.
+                    place.scale = Vec3::splat(if sinks < 1.0 { 1.0 } else { 0.0 });
+                }
             }
         }
         scene.set_visible(self.today, summer.is_none());

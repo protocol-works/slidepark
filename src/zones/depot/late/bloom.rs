@@ -23,7 +23,7 @@ const WITHIN: f32 = 0.85;
 /// How bright the lamps are that wander, for all of them.
 const WANDERS: f32 = 0.6;
 /// The funnel: where it opens and where it ends, metres out along the axis, and how wide it is there.
-const FUNNEL: [(f32, f32); 2] = [(27.0, 9.6), (134.0, 5.4)];
+const FUNNEL: [(f32, f32); 2] = [(20.0, 12.4), (134.0, 5.4)];
 /// The lamps that wander through the shed: the colour of each, how bright it is, and its rounds. They come in by
 /// the doors, but for the last two, which come from the far end.
 const LAMPS: [(f32, f32, (Vec3, Vec3)); 6] = [

@@ -424,6 +424,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     nature::growth(&mut stage, &mats, &openings);
     ground::marks(&mut stage, &mats);
     let [valley, scrub, yard] = yard::build(&mut stage, &mats);
+    let land = [&valley, &scrub, &yard].map(|part| part.clone()).concat();
     pale.extend(scrub);
 
     let Stage {
@@ -492,6 +493,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         },
         leaves,
         valley,
+        land,
         pale,
         yard,
         solids,

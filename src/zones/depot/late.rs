@@ -106,6 +106,8 @@ pub(super) struct Today {
     pub built: Built,
     /// The valley that is painted beyond the yard.
     pub valley: Vec<NodeId>,
+    /// The whole hill: that, the scrub and the ground of the yard.
+    pub land: Vec<NodeId>,
     /// What has a little light of its own by day: the glass in the roof and the scrub. And the ground of the yard.
     pub pale: Vec<NodeId>,
     pub yard: Vec<NodeId>,
