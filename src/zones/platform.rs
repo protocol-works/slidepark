@@ -37,6 +37,17 @@ pub(super) struct Platform {
 impl Platform {
     /// A floor of `tint`ed concrete under a sky of colour `sky`, with a light on it.
     pub fn new(ctx: &mut BuildCtx<'_>, sky: u32, tint: u32) -> BuildResult<Self> {
+        let size = Vec3::new(HALF.x * 2.0, 0.5, HALF.y * 2.0);
+        Self::over(ctx, sky, tint, &[(Vec3::NEG_Y * 0.25, size)])
+    }
+
+    /// The same with a floor of blocks of its own, each given by its middle and its size.
+    pub fn over(
+        ctx: &mut BuildCtx<'_>,
+        sky: u32,
+        tint: u32,
+        floor: &[(Vec3, Vec3)],
+    ) -> BuildResult<Self> {
         let mut scene = blank_scene(sky);
         scene.ambient_light = AmbientLight::new(sky, 0.55);
         scene.directional_light = DirectionalLight::new(Vec3::new(0.35, 0.8, 0.5).normalize(), 2.6)
@@ -56,8 +67,9 @@ impl Platform {
             stone,
             exits: Vec::new(),
         };
-        let floor = Vec3::new(HALF.x * 2.0, 0.5, HALF.y * 2.0);
-        room.block(Vec3::NEG_Y * 0.25, floor, 0.0);
+        for (centre, size) in floor {
+            room.block(*centre, *size, 0.0);
+        }
         // Nobody falls off: there is nothing to be seen of what holds them.
         for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
             let out = side * (Vec3::new(HALF.x, 0.0, HALF.y) + Vec3::splat(0.1));

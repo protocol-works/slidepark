@@ -366,7 +366,7 @@ impl Play {
                 return false;
             };
             let gameplay = &loaded.zone.gameplay;
-            runtime.settle(toy);
+            runtime.settle(gameplay, toy, 0.0);
             let puzzle = self.session.puzzle(zone);
             runtime.cracked(gameplay, |step| puzzle.is_done(step))
         };

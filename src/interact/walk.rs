@@ -250,10 +250,10 @@ impl Play {
                     match (what, wheel_of(gameplay, what)) {
                         // Hardly touched: a press.
                         (Handle::Toy(toy), Some(wheel)) if *turned < 0.2 * wheel.travel.abs() => {
-                            runtime.settle(toy);
+                            runtime.settle(gameplay, toy, rim.speed());
                             runtime.play(gameplay, toy);
                         }
-                        (Handle::Toy(toy), _) => runtime.settle(toy),
+                        (Handle::Toy(toy), _) => runtime.settle(gameplay, toy, rim.speed()),
                         (Handle::Fixture(_), _) => {}
                     }
                     hands = Hands::Empty;
@@ -306,10 +306,15 @@ impl Play {
                             }
                         }
                         Target::Toy(toy) => {
-                            if gameplay.toys.get(toy).is_some_and(|t| t.wheel.is_some()) {
+                            let def = gameplay.toys.get(toy).filter(|t| t.wheel.is_some());
+                            if let Some(def) = def {
                                 hands = Hands::Using {
                                     what: Handle::Toy(toy),
-                                    rim: Rim::on_dial(),
+                                    rim: if def.runs_free() {
+                                        Rim::on_flywheel()
+                                    } else {
+                                        Rim::on_dial()
+                                    },
                                     turned: 0.0,
                                 };
                             } else {

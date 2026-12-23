@@ -4,11 +4,14 @@ use relic::prelude::*;
 
 use super::ZoneRuntime;
 use crate::interact::carry::Handle;
-use crate::interact::spec::{Gameplay, Trigger};
-use crate::interact::wheel::{Rim, Wheel};
+use crate::interact::spec::{Gameplay, Toy, Trigger};
+use crate::interact::wheel::{RUN_ON, Rim, Wheel};
 
 /// Seconds the key alone takes to turn a toy from one state to the next.
 const TOY_PACE: f32 = 0.45;
+/// Radians per second in which a hand at rest would turn a wheel that runs freely: a hand that goes
+/// round is up to [`super::super::wheel`]'s haste times as fast.
+const FREE_PACE: f32 = 3.0;
 /// Seconds in which something that was only being held down springs back.
 const SPRING_BACK: f32 = 0.25;
 
@@ -90,7 +93,13 @@ impl ZoneRuntime {
                 let Some(wheel) = wheel_of(gameplay, what) else {
                     return Worked::default();
                 };
-                let turned = rim.step(dt, drag, wheel.travel / TOY_PACE);
+                let free = gameplay.toys.get(index).is_some_and(Toy::runs_free);
+                let pace = if free {
+                    FREE_PACE.copysign(wheel.travel)
+                } else {
+                    wheel.travel / TOY_PACE
+                };
+                let turned = rim.step(dt, drag, pace);
                 self.turn(gameplay, index, turned / wheel.travel);
                 Worked {
                     turned,
@@ -117,6 +126,15 @@ impl ZoneRuntime {
         let (Some(toy), Some(def)) = (self.toys.get_mut(index), gameplay.toys.get(index)) else {
             return;
         };
+        if def.runs_free() {
+            toy.runs_on = (0.0, 0.0);
+            let was = toy.turns;
+            toy.turns += states;
+            if def.wheel.is_some_and(|w| w.notch(was) != w.notch(toy.turns)) {
+                self.heard.tooth(def.focus);
+            }
+            return;
+        }
         let was = toy.turns.round();
         toy.turns += states;
         let now = toy.turns.round();
@@ -129,10 +147,34 @@ impl ZoneRuntime {
         }
     }
 
-    /// The hand has left toy `index`: it settles in the state it is nearest to.
-    pub fn settle(&mut self, index: usize) {
-        if let Some(toy) = self.toys.get_mut(index) {
-            toy.turns = toy.turns.round();
+    /// The hand has left toy `index`, whose wheel was `speed` radians per second fast: it settles in
+    /// the state it is nearest to, or runs on for a moment if it runs freely.
+    pub fn settle(&mut self, gameplay: &Gameplay, index: usize, speed: f32) {
+        let (Some(toy), Some(def)) = (self.toys.get_mut(index), gameplay.toys.get(index)) else {
+            return;
+        };
+        match def.wheel {
+            Some(wheel) if def.runs_free() => toy.runs_on = (speed / wheel.travel, RUN_ON),
+            _ => toy.turns = toy.turns.round(),
+        }
+    }
+
+    /// Moves the wheels that run freely and that nobody holds on by `dt`.
+    pub(super) fn run_on(&mut self, dt: f32, gameplay: &Gameplay) {
+        for index in 0..self.toys.len() {
+            let Some(toy) = self.toys.get(index) else {
+                continue;
+            };
+            let (speed, left) = toy.runs_on;
+            if left <= 0.0 {
+                continue;
+            }
+            // Evenly slower, to a stop.
+            let left = (left - dt).max(0.0);
+            self.turn(gameplay, index, speed * left / RUN_ON * dt);
+            if let Some(toy) = self.toys.get_mut(index) {
+                toy.runs_on = (speed, left);
+            }
         }
     }
 

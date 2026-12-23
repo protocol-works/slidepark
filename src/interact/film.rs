@@ -37,7 +37,7 @@ mod tests;
 pub use state::{FilmState, Tint};
 
 /// Most floors in one room that move with somebody on them.
-pub const MOST_DECKS: usize = 4;
+pub const MOST_DECKS: usize = 16;
 /// Most patches of colour drawn at once, as many as the engine takes.
 pub const MOST_LEAKS: usize = 8;
 
@@ -433,7 +433,7 @@ pub struct Remark {
 }
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
-/// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
+/// [`Self::way`], [`Self::decks`], [`Self::gone`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
 /// [`Self::early`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
 /// before every tick.
 #[derive(Clone, Debug, Default)]
@@ -448,6 +448,9 @@ pub struct Acts {
     pub way: Option<bool>,
     /// How far each [`FilmSet::decks`] is from where it started.
     pub decks: [Vec3; MOST_DECKS],
+    /// Bit mask of the [`FilmSet::decks`] that are not there now: they bear nobody and are in nobody's
+    /// way. One that comes back waits until nobody is where it will be, and takes nobody along.
+    pub gone: u32,
     /// How far each water is above its authored height.
     pub tides: [f32; MOST_WATERS],
     /// Bit mask of the [`FilmSet::spots`] that have lost the colour they were given, for as long
@@ -520,6 +523,11 @@ impl Acts {
     /// Opens or shuts barrier `index`.
     pub fn barrier(&mut self, index: u32, open: bool) {
         set_bit(&mut self.open, index, open);
+    }
+
+    /// Takes deck `index` away or brings it back.
+    pub fn deck(&mut self, index: u32, gone: bool) {
+        set_bit(&mut self.gone, index, gone);
     }
 
     /// Completes puzzle step `index`.

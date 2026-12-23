@@ -9,6 +9,7 @@ use super::{FilmState, Tint};
 use crate::interact::bodies::{fixed_body, loose_body};
 use crate::interact::runtime::{ItemState, Place};
 use crate::interact::spec::Gameplay;
+use crate::player::{HEIGHT, RADIUS};
 use crate::zone::Collider;
 
 /// One moving floor.
@@ -17,7 +18,12 @@ pub(super) struct DeckState {
     /// The box to stand on, at the start.
     top: (Vec3, Vec3),
     at: Vec3,
+    /// It is not there now.
+    gone: bool,
 }
+
+/// How far down the bodies of a floor are kept that is not there.
+const AWAY: f32 = 1000.0;
 
 impl FilmState {
     /// Does to the items what the machine wanted.
@@ -127,15 +133,19 @@ impl FilmState {
             passage.keep(open, wall, gameplay, items, walkers, props, feet);
         }
         let mut carried = Vec3::ZERO;
-        for (deck, to) in self.decks.iter_mut().zip(self.acts.decks) {
+        for (index, (deck, to)) in self.decks.iter_mut().zip(self.acts.decks).enumerate() {
+            let wanted = self.acts.gone & 1_u32.checked_shl(index as u32).unwrap_or(0) == 0;
+            let there = wanted && !(deck.gone && deck.meets(to, feet));
             let by = to - deck.at;
-            if by.length_squared() < 1e-12 {
+            if there != deck.gone && (!there || by.length_squared() < 1e-12) {
                 continue;
             }
-            if deck.bears(feet) {
+            if there && !deck.gone && deck.bears(feet) {
                 carried += by;
             }
+            deck.gone = !there;
             deck.at = to;
+            let to = if there { to } else { to - Vec3::Y * AWAY };
             for &(walk, prop, home) in &deck.bodies {
                 for (world, id) in [(&mut *walkers, walk), (&mut *props, prop)] {
                     if let Some(body) = world.body_mut(id) {
@@ -189,7 +199,16 @@ impl DeckState {
             bodies,
             top,
             at: Vec3::ZERO,
+            gone: false,
         }
+    }
+
+    /// Whether somebody at `feet` would be in it at `to`: who only touches it is not.
+    fn meets(&self, to: Vec3, feet: Vec3) -> bool {
+        const TOUCH: f32 = 0.01;
+        let reach = Vec3::new(RADIUS, 0.0, RADIUS) - TOUCH;
+        let (low, high) = (self.top.0 + to - reach, self.top.1 + to + reach);
+        (feet + Vec3::Y * HEIGHT).cmpgt(low).all() && feet.cmplt(high).all()
     }
 
     /// Whether somebody at `feet` stands on it.
