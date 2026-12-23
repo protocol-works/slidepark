@@ -1,0 +1,114 @@
+use relic::prelude::*;
+
+use super::state::{GROWS, LAY, LastDoor, OPEN, SWINGS, Stage};
+use super::{BEHIND, DOOR, FAR, FLOOR, NEAR};
+use crate::interact::film::{Acts, Facts, Machine, Year};
+
+const TICK: f32 = 1.0 / 60.0;
+
+/// Somebody on the way, who walks at `pace` metres in a second along `way`.
+struct Walker {
+    feet: Vec3,
+    look: Vec3,
+    year: Year,
+    done: u8,
+    door: LastDoor,
+    acts: Acts,
+}
+
+impl Walker {
+    fn new(year: Year) -> Self {
+        Self {
+            feet: DOOR + Vec3::new(0.0, FLOOR, FAR),
+            look: Vec3::NEG_Z,
+            year,
+            done: 0,
+            door: LastDoor::default(),
+            acts: Acts::default(),
+        }
+    }
+
+    fn walk(&mut self, velocity: Vec3, seconds: f32) {
+        for _ in 0..(seconds / TICK) as u32 {
+            self.feet += velocity * TICK;
+            (self.acts.put, self.acts.carry, self.acts.onward) = (None, Vec3::ZERO, false);
+            let facts = Facts {
+                year: self.year,
+                feet: Some(self.feet),
+                eye: self.feet + Vec3::Y * 1.62,
+                look: self.look,
+                done: self.done,
+                ..Facts::default()
+            };
+            self.door.step(TICK, &facts, &mut self.acts);
+            self.feet += self.acts.carry;
+            if let Some((feet, yaw, _)) = self.acts.put {
+                self.feet = feet;
+                self.look = crate::zone::yaw_forward(yaw);
+            }
+        }
+    }
+
+    /// How far off the line of sight the door is, in radians.
+    fn off(&self) -> f32 {
+        let to = (DOOR - self.feet).with_y(0.0);
+        self.look.with_y(0.0).angle_between(to)
+    }
+}
+
+#[test]
+fn with_the_diamond_nobody_gets_any_nearer() {
+    let mut walker = Walker::new(Year::Beside);
+    walker.walk(Vec3::NEG_Z * 3.0, 60.0);
+    assert!((walker.feet.z - DOOR.z - FAR).abs() < 0.1);
+    // One hundred and eighty metres, and a frame for every seven of them.
+    let each = (FAR + BEHIND) * GROWS.ln();
+    let passed = walker.door.passed;
+    assert!((passed - 180.0 / each).abs() < 0.6, "{passed}");
+    // Back again, and it is as it was.
+    walker.walk(Vec3::Z * 3.0, 60.0);
+    assert!(walker.door.passed.abs() < 0.6, "{}", walker.door.passed);
+    walker.walk(Vec3::X * 3.0, 20.0);
+    assert!(walker.feet.x < 4.0);
+}
+
+#[test]
+fn without_them_it_is_six_steps_away_and_where_one_looked() {
+    let mut walker = Walker::new(Year::Beside);
+    walker.walk(Vec3::NEG_Z * 3.0, 5.0);
+    walker.look = Vec3::new(0.4, 0.0, -1.0).normalize();
+    let was = walker.off();
+    walker.year = Year::Today;
+    walker.walk(Vec3::ZERO, 0.1);
+    let far = (walker.feet - DOOR).with_y(0.0).length();
+    assert!((far - NEAR).abs() < 0.2, "{far}");
+    assert!((walker.off() - was).abs() < 0.02);
+    // And there is no end to the sea, nor anything else in it.
+    walker.walk(Vec3::new(2.0, 0.0, 2.0), 60.0);
+    assert!((walker.feet - DOOR).length() < 25.0);
+    assert!(walker.door.open < 0.01, "the frames are still there");
+}
+
+#[test]
+fn the_goggles_are_laid_down_and_then_it_opens() {
+    let mut walker = Walker::new(Year::Today);
+    walker.walk(Vec3::ZERO, 1.0);
+    assert!(!walker.acts.lays_goggles && walker.acts.open & 1 == 0);
+    walker.done = 1 << LAY;
+    walker.walk(Vec3::ZERO, 1.0);
+    assert!(walker.acts.lays_goggles && matches!(walker.door.stage, Stage::Laid(_)));
+    assert!(walker.acts.open & 1 == 0, "nobody has opened it");
+    // Right before it: the leaf takes them back, and does not go through them.
+    walker.feet = DOOR + Vec3::new(0.1, FLOOR, 0.4);
+    walker.done |= 1 << OPEN;
+    walker.walk(Vec3::ZERO, SWINGS);
+    assert!(walker.feet.z - DOOR.z > 1.1, "{}", walker.feet);
+    assert!(walker.door.leaf() > 1.8 && walker.acts.open & 1 == 1);
+    assert!(!walker.acts.onward);
+    let mut through = false;
+    for _ in 0..200 {
+        walker.walk(Vec3::NEG_Z * 1.5, TICK * 1.5);
+        through |= walker.acts.onward;
+    }
+    assert!(through, "nobody gets through it");
+}

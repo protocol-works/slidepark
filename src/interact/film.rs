@@ -327,7 +327,7 @@ pub fn run_by<M: Machine + Send + Sync + 'static>(
 }
 
 /// What a [`Machine`] is told once per tick.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Facts<'a> {
     /// The year on show.
     pub year: Year,
@@ -494,6 +494,13 @@ pub struct Acts {
     /// Where the player is put, for this tick only and with the same reserve: feet, heading and pitch,
     /// the latter two in the frame [`Self::footing`] gives them.
     pub put: Option<(Vec3, f32, f32)>,
+    /// How far the player is carried in this tick, as by a floor that moves.
+    pub carry: Vec3,
+    /// Whether the player has laid the goggles down for good.
+    pub lays_goggles: bool,
+    /// Whether the player has gone through the room's first doorway into another
+    /// ([`crate::zone::Zone::portals`]), where the game begins again.
+    pub onward: bool,
 }
 
 impl Acts {
@@ -503,6 +510,8 @@ impl Acts {
         self.toast = None;
         self.diamond = false;
         self.put = None;
+        self.carry = Vec3::ZERO;
+        self.onward = false;
         self.shut = None;
         self.bright = None;
         self.remarks.clear();
