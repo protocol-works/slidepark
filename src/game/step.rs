@@ -237,6 +237,15 @@ impl Game {
                 if curtain > 0.0 {
                     self.fade = 1.0 - curtain;
                 }
+                if let Some(film) = self.play.film(zone) {
+                    let (onward, laid) = (film.acts.onward, film.acts.lays_goggles);
+                    if laid {
+                        self.goggles = Goggles::Lost;
+                    }
+                    if onward && self.go_through(zone) {
+                        return Some(Event::Ended);
+                    }
+                }
                 let found = self.play.film(zone).is_some_and(|film| film.acts.diamond);
                 if found && self.route.fit_diamond() {
                     // It comes on by itself the first time, like the goggles and the lens.

@@ -142,14 +142,20 @@ fn a_wheel_that_runs_free_goes_on_for_a_moment_and_stays_where_it_is() {
     assert_eq!(wind(&mut rt, 0.0, 120), 0.0);
     let speed = wind(&mut rt, 0.004, 12);
     let held = rt.toys[0].turns();
-    assert!(held > 0.0 && speed < 0.0, "to the right is clockwise: {held}");
+    assert!(
+        held > 0.0 && speed < 0.0,
+        "to the right is clockwise: {held}"
+    );
     rt.settle(&gameplay, 0, speed);
     for _ in 0..120 {
         rt.step(DT, &gameplay, None);
     }
     let rests = rt.toys[0].turns();
     let on = -speed / std::f32::consts::TAU * 0.3;
-    assert!((rests - held - on).abs() < 0.02 * on.max(1.0), "{held} {rests}");
+    assert!(
+        (rests - held - on).abs() < 0.02 * on.max(1.0),
+        "{held} {rests}"
+    );
     rt.step(DT, &gameplay, None);
     assert_eq!(rt.toys[0].turns(), rests);
     // Nothing happens to it by a press, and a hand stops it at once.

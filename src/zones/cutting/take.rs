@@ -249,9 +249,8 @@ pub fn ball(t: f32) -> Pose3 {
     } else {
         rocks(LIES[2], t - lands, LONG)
     };
-    let spun = |from: f32, to: f32, turns: f32| {
-        turns * ((t - from) / (to - from)).clamp(0.0, 1.0) * TAU
-    };
+    let spun =
+        |from: f32, to: f32, turns: f32| turns * ((t - from) / (to - from)).clamp(0.0, 1.0) * TAU;
     let turn = Quat::from_axis_angle(
         Vec3::new(0.3, 0.2, -0.93).normalize(),
         spun(FIRST.0, FIRST.1, 1.0) + spun(SPRING - second.rise(), lands, 1.0),

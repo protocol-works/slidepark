@@ -389,6 +389,7 @@ impl Play {
         }
         runtime.attend(dt, gameplay, walkers);
         self.drift += runtime.carry_walker(gameplay, walkers, player.feet);
+        self.drift += (runtime.film.as_ref()).map_or(Vec3::ZERO, |film| film.acts.carry);
         // The goggles take the lens, once; what it came in stays in the hand, and comes along.
         let searching = self.signals.story.chapter < Chapter::Summer;
         let lens = runtime.lens(gameplay).filter(|_| searching);

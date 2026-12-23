@@ -130,7 +130,10 @@ impl ZoneRuntime {
             toy.runs_on = (0.0, 0.0);
             let was = toy.turns;
             toy.turns += states;
-            if def.wheel.is_some_and(|w| w.notch(was) != w.notch(toy.turns)) {
+            if def
+                .wheel
+                .is_some_and(|w| w.notch(was) != w.notch(toy.turns))
+            {
                 self.heard.tooth(def.focus);
             }
             return;

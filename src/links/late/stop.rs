@@ -39,7 +39,7 @@ const WAIT: [Outfit; 2] = [
         },
         Bottom::Trousers(0x86a3bf),
     ),
-    Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing),
+    Outfit::new(Top::Dress(0xd6e4ff), Bottom::Nothing),
 ];
 
 /// The stop.

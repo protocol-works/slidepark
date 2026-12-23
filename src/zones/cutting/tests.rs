@@ -134,7 +134,11 @@ fn the_wheel_reaches_every_moment_and_lingers_at_three() {
     }
     // Wound far past the end, it comes back at once.
     let (room, _) = wound(&[9.0, 8.5]);
-    assert!((room.t() - (LONG - 0.5 * ROUND)).abs() < 0.05, "{}", room.t());
+    assert!(
+        (room.t() - (LONG - 0.5 * ROUND)).abs() < 0.05,
+        "{}",
+        room.t()
+    );
 }
 
 /// What the player walks on at `t`, while time stands still.
@@ -199,7 +203,9 @@ fn ways_up(zone: &[Collider], t: f32) -> Vec<Vec<usize>> {
         .collect();
     let mut up = Vec::new();
     while let Some(way) = ways.pop() {
-        let Some((_, from, _)) = way.last().and_then(|last| tops.iter().find(|p| p.0 == *last))
+        let Some((_, from, _)) = way
+            .last()
+            .and_then(|last| tops.iter().find(|p| p.0 == *last))
         else {
             continue;
         };
@@ -241,7 +247,11 @@ fn there_is_a_way_up_at_two_moments_and_none_too_early_or_too_late() {
     let ways = ways_up(solid, SPRING);
     assert!(ways.iter().any(|way| way[..] == [5, 6, BALL]), "{ways:?}");
     for t in [0.0, 4.25, 5.0, 5.6, 7.5, 8.2, 10.0, 12.0, LONG] {
-        assert!(ways_up(solid, t).is_empty(), "at {t}: {:?}", ways_up(solid, t));
+        assert!(
+            ways_up(solid, t).is_empty(),
+            "at {t}: {:?}",
+            ways_up(solid, t)
+        );
     }
 }
 
@@ -312,7 +322,10 @@ fn the_script_stops_the_take_where_it_means_to() {
     play(&mut game, until("climb-6"));
     let top = take::clot(4, CROWN).expect("it is up");
     let off = game.player().feet - top;
-    assert!(off.y.abs() < 0.08 && off.with_y(0.0).length() < 0.4, "{off}");
+    assert!(
+        off.y.abs() < 0.08 && off.with_y(0.0).length() < 0.4,
+        "{off}"
+    );
 }
 
 #[test]
@@ -335,13 +348,22 @@ fn whoever_stands_on_a_drop_when_time_goes_on_is_let_down_into_the_water_and_wal
             game.step(DT, &Input::default());
             let now = game.player().feet;
             fastest = fastest.max(now.distance(last) / DT);
-            assert!((now - from.feet).with_y(0.0).length() < 0.35, "{shot}: {now}");
+            assert!(
+                (now - from.feet).with_y(0.0).length() < 0.35,
+                "{shot}: {now}"
+            );
             assert!(now.y < last.y + 1e-3, "{shot}: nobody is thrown up");
             last = now;
         }
         assert!(fastest < 4.2, "{shot}: {fastest} m/s");
-        assert!((last.y + DEEP).abs() < 0.03 && game.player().grounded, "{last}");
-        assert_eq!((from.yaw, from.pitch), (game.player().yaw, game.player().pitch));
+        assert!(
+            (last.y + DEEP).abs() < 0.03 && game.player().grounded,
+            "{last}"
+        );
+        assert_eq!(
+            (from.yaw, from.pitch),
+            (game.player().yaw, game.player().pitch)
+        );
         // Time stands still again, with them in the water: they wade to the steps and out.
         let press = Step::Goggles;
         let foot = Vec3::new(POOL.1.x - 0.55, 0.0, POOL.1.z - 1.6);
@@ -368,5 +390,9 @@ fn the_script_gets_up_and_out() {
     let feet = play(&mut game, super::script());
     let high = feet.iter().fold(0.0_f32, |most, at| most.max(at.y));
     assert!(high > LEDGE - 0.05, "{high}");
-    assert!(!matches!(game.mode(), Mode::Walk { .. }), "{:?}", feet.last());
+    assert!(
+        !matches!(game.mode(), Mode::Walk { .. }),
+        "{:?}",
+        feet.last()
+    );
 }

@@ -113,8 +113,8 @@ fn the_diamond_only_blinks() {
     }
     assert_eq!((settled.greyness(), settled.jump()), (0.0, 0.0));
     let sweep = |goggles: Goggles| goggles.sweep().expect("something is drawn");
-    let open = sweep(settled);
-    assert!(open.high > 1.0 && open.black == 0.0 && open.facets == 1.0);
+    // And once it is open there is nothing before the eye at all.
+    assert!(settled.sweep().is_none());
     for i in 0..60 {
         let since = i as f32 / 60.0;
         for goggles in [
@@ -134,7 +134,7 @@ fn the_diamond_only_blinks() {
         }
     }
     // Shut when it changes, both ways.
-    let shut = |s: Sweep| s.high < 0.01 && s.black == 1.0 && s.facets < 0.01;
+    let shut = |s: Sweep| s.high < 0.01 && s.black == 1.0;
     assert!(shut(sweep(Goggles::put_on(View::Beside))));
     let was = View::Beside;
     assert!(shut(sweep(Goggles::Off { was, since: FALLEN })));

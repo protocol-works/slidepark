@@ -5,9 +5,9 @@
 
 mod set;
 mod state;
+mod take;
 #[cfg(test)]
 mod tests;
-mod take;
 
 use std::f32::consts::TAU;
 

@@ -49,9 +49,19 @@ pub fn floor() -> [(Vec3, Vec3); 6] {
     let under = -DEEP - 0.3;
     [
         slab(Vec2::new(-HALF.x, high.y), HALF, under, 0.0),
-        slab(Vec2::new(-HALF.x, low.y), Vec2::new(low.x, high.y), under, 0.0),
+        slab(
+            Vec2::new(-HALF.x, low.y),
+            Vec2::new(low.x, high.y),
+            under,
+            0.0,
+        ),
         slab(-HALF, Vec2::new(HALF.x, low.y), under, 0.0),
-        slab(Vec2::new(high.x, low.y), Vec2::new(HALF.x, high.y), under, 0.0),
+        slab(
+            Vec2::new(high.x, low.y),
+            Vec2::new(HALF.x, high.y),
+            under,
+            0.0,
+        ),
         slab(low, high, under, -DEEP),
         slab(LEDGE_AT.0, LEDGE_AT.1, 0.0, LEDGE),
     ]
@@ -130,14 +140,24 @@ pub fn build(ctx: &mut BuildCtx<'_>, zone: &mut Zone) -> BuildResult<Set> {
         BOARD.with_y(0.0) + Vec3::new(-2.0, 0.0, -0.3),
         BOARD + Vec3::new(-1.0, -0.06, 0.3),
     );
-    board.spawn(scene, grey(0xb9b4a8), "cutting-board", Pose3::new(Vec3::ZERO, LEVEL));
+    board.spawn(
+        scene,
+        grey(0xb9b4a8),
+        "cutting-board",
+        Pose3::new(Vec3::ZERO, LEVEL),
+    );
 
     // The wheel on its post.
     let mut post = Parts::new();
     post.rod(HUB.with_y(0.0), HUB - Vec3::Z * 0.10, 0.045, 12);
     post.rod(HUB - Vec3::Z * 0.14, HUB, 0.05, 14);
     post.cuboid(Vec3::new(0.5, 0.05, 0.4), HUB.with_y(0.025), LEVEL);
-    post.spawn(scene, grey(0x4a453d), "cutting-post", Pose3::new(Vec3::ZERO, LEVEL));
+    post.spawn(
+        scene,
+        grey(0x4a453d),
+        "cutting-post",
+        Pose3::new(Vec3::ZERO, LEVEL),
+    );
     zone.colliders.push(Collider::cuboid(
         HUB.with_y(0.75),
         Vec3::new(RIM_WIDE * 2.0, 1.5, 0.16),
@@ -150,7 +170,12 @@ pub fn build(ctx: &mut BuildCtx<'_>, zone: &mut Zone) -> BuildResult<Set> {
         rim.rod(Vec3::ZERO, Vec3::new(s, c, 0.0) * RIM_WIDE, 0.013, 10);
     }
     // One handle, so that one sees it go round.
-    rim.rod(Vec3::Y * RIM_WIDE, Vec3::new(0.0, RIM_WIDE, 0.13), 0.024, 12);
+    rim.rod(
+        Vec3::Y * RIM_WIDE,
+        Vec3::new(0.0, RIM_WIDE, 0.13),
+        0.024,
+        12,
+    );
     let brass = plain(0xb98a3a, 0.32, 0.9).with_rim(0.0);
     let wheel = rim.spawn(scene, brass, "cutting-wheel", Pose3::new(HUB, LEVEL));
 

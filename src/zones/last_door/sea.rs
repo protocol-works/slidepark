@@ -1,0 +1,199 @@
+//! The sea round the last door, and the sky over it: pale dawn, or the night the diamond shows.
+
+use std::f32::consts::{PI, TAU};
+
+use relic::prelude::*;
+
+use super::DOOR;
+use super::state::smooth;
+
+/// How far away the sky is.
+const SKY: f32 = 330.0;
+/// Where the sun has just come up.
+const SUN: Vec3 = Vec3::new(0.42, 0.085, -0.9);
+/// Where the evening star stands, as seen from the door: over it, a little to the left.
+pub(super) const STAR: Vec3 = Vec3::new(-0.13, 0.36, -0.92);
+
+/// What the air is like far away, by day and by night, in linear light.
+const HAZE: [Vec3; 2] = [Vec3::new(0.66, 0.55, 0.47), Vec3::new(0.115, 0.048, 0.120)];
+
+const SKY_WGSL: &str = r"
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x);
+    let b = mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x);
+    return mix(a, b, u.y);
+}
+fn cloud(p: vec2<f32>) -> f32 {
+    return noise(p) * 0.5 + noise(p * 2.1 + 7.3) * 0.27 + noise(p * 4.3 + 1.7) * 0.15 + noise(p * 8.9) * 0.08;
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let night = model.custom[0].x;
+    let star = model.custom[0].y;
+    let time = model.custom[0].z;
+    let sun = normalize(model.custom[1].xyz);
+    let at = normalize(model.custom[2].xyz);
+    let way = normalize(in.world_pos - model.custom[3].xyz);
+    let up = max(way.y, 0.0);
+    let to_sun = max(dot(way, sun), 0.0);
+    // Dawn: bone near the water, washed blue overhead, and warm where the sun is.
+    var dawn = mix(vec3<f32>(0.66, 0.55, 0.47), vec3<f32>(0.30, 0.40, 0.50), smoothstep(0.0, 0.5, up));
+    dawn = mix(dawn, vec3<f32>(0.17, 0.26, 0.38), smoothstep(0.4, 1.0, up));
+    dawn += vec3<f32>(0.75, 0.38, 0.17) * pow(to_sun, 18.0) * 0.5;
+    dawn += vec3<f32>(1.0, 0.62, 0.34) * pow(to_sun, 260.0) * 1.1;
+    let streak = cloud(vec2<f32>(way.x, way.z) / (up + 0.09) * vec2<f32>(0.35, 1.3) + time * 0.004);
+    let veil = smoothstep(0.5, 0.78, streak) * smoothstep(0.015, 0.12, up) * (1.0 - smoothstep(0.3, 0.9, up));
+    dawn = mix(dawn, dawn * 0.9 + vec3<f32>(0.24, 0.13, 0.10) * (0.35 + pow(to_sun, 5.0)), veil * 0.6);
+    // The haze takes the edge off the sun.
+    dawn += vec3<f32>(1.0, 0.70, 0.42) * pow(to_sun, 1400.0) * 1.7;
+    let disc = smoothstep(0.99925, 0.99988, dot(way, sun));
+    dawn = mix(dawn, vec3<f32>(5.2, 3.9, 2.5), disc * disc);
+    // The night of the diamond.
+    var dark = mix(vec3<f32>(0.045, 0.020, 0.075), vec3<f32>(0.006, 0.006, 0.022), smoothstep(0.0, 0.55, up));
+    dark += vec3<f32>(0.070, 0.028, 0.045) * exp(-up * 7.0);
+    let neb = cloud(vec2<f32>(atan2(way.x, way.z) * 2.0, up * 5.0) + 3.1);
+    dark += vec3<f32>(0.05, 0.015, 0.09) * smoothstep(0.45, 0.8, neb);
+    // Many small stars and few large ones, and none in the haze.
+    let cell = vec2<f32>(atan2(way.x, way.z) * 105.0, asin(way.y) * 105.0);
+    let pick = hash(floor(cell));
+    let size = pow(hash(floor(cell) + 17.0), 6.0);
+    let off = length(fract(cell) - 0.5);
+    dark += mix(vec3<f32>(0.75, 0.85, 1.0), vec3<f32>(1.0, 0.86, 0.7), hash(floor(cell) + 5.0))
+        * step(0.975, pick) * smoothstep(0.10 + 0.16 * size, 0.0, off) * (0.10 + 1.3 * size) * smoothstep(0.06, 0.4, up);
+    var c = mix(dawn, dark, night);
+    // The evening star.
+    let near = max(dot(way, at), 0.0);
+    let far = acos(min(near, 1.0));
+    // Four long thin rays, as one sees them with tears in one's eyes.
+    let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), at));
+    let over = cross(at, side);
+    let on = vec2<f32>(dot(way, side), dot(way, over));
+    let rays = exp(-abs(on.x) * 1500.0) * exp(-abs(on.y) * 130.0) + exp(-abs(on.y) * 1500.0) * exp(-abs(on.x) * 190.0);
+    c += vec3<f32>(0.80, 0.91, 1.0) * star * step(0.0, near) * (smoothstep(0.0062, 0.0022, far) * 18.0
+        + 0.00006 / (far * far + 0.0001) * 0.9 + rays * 3.2);
+    return vec4<f32>(c, 1.0);
+}
+";
+
+/// What is under the player's feet and over their head.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Sea {
+    dome: NodeId,
+    sand: NodeId,
+}
+
+/// The light on the water and on whatever stands in it.
+fn surface() -> WaterSurface {
+    WaterSurface::lake()
+        .with_layer(
+            0,
+            WaveLayer::new(Vec2::new(0.8, 0.6), 3.4, 0.035).with_strength(0.24),
+        )
+        .with_layer(
+            1,
+            WaveLayer::new(Vec2::new(-0.5, 0.9), 1.3, 0.03).with_strength(0.15),
+        )
+        .with_distortion(0.12)
+        .with_colors_hex(0xe6_ee_ea, 0x7c_8a_8b)
+        .with_clarity(0.42)
+        .with_shore_softness(0.03)
+        .with_reflectivity(0.5)
+        .with_roughness(0.02)
+        .with_planar_reflection(true)
+        .with_resolution_scale(0.85)
+        .with_caustics(0.06)
+        .with_shoreline_foam(0.0)
+}
+
+impl Sea {
+    /// Lays the sea, up to `level`, on a floor of `sand` at `floor`, under its sky.
+    pub fn new(scene: &mut Scene, sand: StandardMaterial, floor: f32) -> Self {
+        let sky = ShaderMaterial::from_fragment(SKY_WGSL).with_double_sided(true);
+        let dome = scene.add(
+            Mesh::from_shader(SphereGeometry::new(SKY, 64), sky)
+                .with_name("dawn")
+                .with_cast_shadow(false),
+        );
+        let sand = scene.add(
+            Mesh::new(
+                Geometry::custom(crate::assets::uv::plane_m(700.0, 700.0)),
+                sand,
+            )
+            .with_name("sand")
+            .with_position(Vec3::Y * floor),
+        );
+        scene.add_water(
+            Water::new(700.0, 700.0)
+                .with_name("sea")
+                .with_transform(Transform::from_translation(DOOR))
+                .with_surface(surface()),
+        );
+        scene.directional_light = DirectionalLight::new(SUN.normalize(), 0.0)
+            .with_color_hex(0xff_d2_a4)
+            .with_cast_shadow(true)
+            .with_csm(2, 40.0)
+            .with_shadow_bias(0.002);
+        scene.hemisphere_light = Some(HemisphereLight::new(0xbf_cd_de, 0xa8_92_7e, 0.0));
+        scene.fog = Some(Fog::new(0xff_ff_ff, 40.0, 320.0));
+        let sea = Self { dome, sand };
+        sea.light(scene, 0.0, 0.0, 0.0, 0.0);
+        sea
+    }
+
+    /// Lights it: how much of it is `night`, and how bright the `star` is, `walked` metres along.
+    pub fn light(&self, scene: &mut Scene, night: f32, star: f32, time: f32, walked: f32) {
+        if let Some(sky) = scene.shader_mut(self.dome) {
+            sky.uniforms[0] = [night, star, time, 0.0];
+            sky.uniforms[1] = SUN.extend(0.0).to_array();
+            sky.uniforms[2] = STAR.extend(0.0).to_array();
+            sky.uniforms[3] = [0.0; 4];
+        }
+        let [dawn, dark] = HAZE;
+        if let Some(fog) = &mut scene.fog {
+            fog.color = dawn.lerp(dark, night).to_array();
+            (fog.near, fog.far) = (40.0 - 32.0 * night, 320.0 - 238.0 * night);
+        }
+        if let Some(sand) = scene.material_mut(self.sand) {
+            // At night there is no telling how deep it is.
+            let pale = 0.34 * (1.0 - 0.92 * night);
+            sand.color = [pale, pale * 0.86, pale * 0.68];
+            sand.uv_offset[1] = -(walked * sand.uv_scale[1]).rem_euclid(1.0);
+        }
+        scene.directional_light.intensity = 2.1 * (1.0 - night);
+        if let Some(sky) = &mut scene.hemisphere_light {
+            sky.intensity = 0.62 - 0.50 * night;
+        }
+        scene.environment_intensity = 0.42;
+    }
+}
+
+/// What shines on things from all round: the sky over the sea, and behind whoever looks at the door some tall soft
+/// lights with dark between them, without which gold has nothing to be golden with.
+pub(super) fn around() -> EnvironmentMap {
+    let (wide, high) = (256, 128);
+    let sun = SUN.with_y(0.12).normalize();
+    let sky = EnvironmentMap::sunset_sky(wide, high, sun);
+    let texels = (0..high).flat_map(|y| (0..wide).map(move |x| (x, y)));
+    let texels = texels.zip(sky.pixels()).map(|((x, y), texel)| {
+        let turn = ((x as f32 + 0.5) / wide as f32 - 0.5) * TAU;
+        let (out, up) = ((y as f32 + 0.5) / high as f32 * PI).sin_cos();
+        let way = Vec3::new(out * turn.cos(), up, out * turn.sin());
+        let round = way.x.atan2(way.z);
+        // Only on the side that is behind them.
+        let there =
+            smooth(way.z * 2.2) * smooth((way.y + 0.25) * 3.0) * smooth((0.92 - way.y) * 3.0);
+        let strip = (round * 7.0 + 0.6).cos().max(0.0).powi(5);
+        std::array::from_fn(|c| {
+            texel[c] * (1.0 - 0.55 * there) + [5.2, 3.9, 2.5][c] * strip * there
+        })
+    });
+    EnvironmentMap::from_rgb_f32(wide, high, texels.collect())
+}

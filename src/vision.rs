@@ -17,11 +17,11 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// How far the rows of petals are apart, in lengths of a petal, when their edges just meet.
 const ROWS: f32 = 0.71;
-/// Straight pieces in the edge of a petal, from tip to tip: for one that fills a tenth of the picture's
-/// height or more, for one that fills a thirtieth, and for all that are smaller.
-const EDGES: [u32; 3] = [16, 8, 4];
-/// The shares of the picture's height below which the second and the third do.
-const SMALL: [f32; 2] = [0.1, 0.035];
+/// Straight pieces in the edge of a petal, from tip to tip: for one that fills a eighth of the picture's
+/// height or more, for one that fills a thirtieth, for one that fills an eightieth, and for all that are smaller.
+const EDGES: [u32; 4] = [14, 8, 4, 2];
+/// The shares of the picture's height below which the others do, one after the other.
+const SMALL: [f32; 3] = [0.12, 0.05, 0.018];
 /// Width and depth of the iron round a petal, in widths of the petal.
 const IRON: (f32, f32) = (0.05, 0.1);
 /// How far the glass bulges out of its frame, in widths of the petal.
@@ -30,8 +30,10 @@ const BULGE: f32 = 0.17;
 /// What they are made of.
 #[derive(Clone, Copy, Debug)]
 pub struct Stuff {
-    iron: StandardMaterial,
-    glass: StandardMaterial,
+    /// The frames.
+    pub iron: StandardMaterial,
+    /// The petals. It is dark until its emissive is set.
+    pub glass: StandardMaterial,
 }
 
 impl Stuff {
@@ -41,9 +43,9 @@ impl Stuff {
             .with_color_hex(0x8d_86_80)
             .with_metallic(0.75)
             .with_rim(0.0);
-        let glass = StandardMaterial::new([1.0; 3], 0.0, 0.16)
+        let glass = StandardMaterial::new([1.0; 3], 0.0, 0.2)
             .with_clearcoat(1.0, 0.05)
-            .with_emissive_map(crate::assets::register(scene, &heart()))
+            .with_emissive_map(crate::assets::register(scene, &old_glass()))
             .with_rim(0.35)
             .with_double_sided(true);
         Ok(Self { iron, glass })
@@ -65,24 +67,49 @@ pub fn without_ghosts(mut post: PostProcessConfig) -> PostProcessConfig {
     post
 }
 
-/// The light in a petal: brightest low in the middle, with veins that run to the tip, and nearly out
-/// where the glass meets the iron.
-fn heart() -> Texture2D {
+/// Old glass with a lamp a hand's width behind it: streaks and bubbles, darker where it is thick, and nearly out
+/// along the lead.
+fn old_glass() -> Texture2D {
     let (wide, high) = (128_u32, 256_u32);
+    let wave = |x: f32, y: f32| {
+        (x * 7.1 + 1.9 * (y * 2.3).sin()).sin() * 0.5
+            + (x * 15.7 + 2.7 * (y * 3.1 + 1.0).sin()).sin() * 0.3
+            + (x * 31.0 - y * 4.0 + 1.6 * (y * 6.3).sin()).sin() * 0.2
+    };
     let mut texels = Vec::with_capacity((wide * high * 4) as usize);
     for y in 0..high {
         for x in 0..wide {
             let u = (x as f32 + 0.5) / wide as f32 * 2.0 - 1.0;
             let v = (y as f32 + 0.5) / high as f32 * 2.0 - 1.0;
-            let across = (u / half_width(v).max(0.02)).clamp(-1.0, 1.0);
-            let glow = (-(across * across * 3.4 + (v + 0.2).powi(2) * 2.6)).exp();
-            let vein = (across * 5.0 * PI + 1.2 * (v * 3.0).sin() * across).cos();
-            let light = glow * (0.8 + 0.2 * vein) + 0.045;
+            let half = half_width(v).max(0.02);
+            let across = (u / half).clamp(-1.0, 1.0);
+            let edge = ((1.0 - across.abs()) * half * 7.0).clamp(0.0, 1.0);
+            let lamp = 0.42 + 0.58 * (-(u * u * 1.5 + (v + 0.15).powi(2) * 1.1)).exp();
+            let streak = 0.78 + 0.30 * wave(u * 1.4, v * 1.6);
+            let speck = (x * 193 + y * 389 + (x * y) % 71) % 211;
+            let bubble = if speck == 0 { 1.35 } else { 1.0 };
+            let light = edge.powf(0.7) * lamp * streak * bubble + 0.012;
             let texel = (light.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8;
             texels.extend([texel, texel, texel, 255]);
         }
     }
     Texture2D::from_rgba8(wide, high, texels)
+}
+
+/// From `0.0` to `1.0`, and always the same for `n`.
+fn chance(n: u32) -> f32 {
+    let mut n = n.wrapping_mul(0x9e37_79b9);
+    n = (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d);
+    n = (n ^ (n >> 12)).wrapping_mul(0x297a_2d39);
+    (n ^ (n >> 15)) as f32 / u32::MAX as f32
+}
+
+/// The colour of pane number `n` of old glass that is to be `around` on the wheel: no two of them came out of the
+/// same pot, and some let much less light through than others.
+pub fn pane_colour(around: f32, n: u32) -> [f32; 3] {
+    let [r, g, b, _] = hue(around + chance(n ^ 0x55aa) * 0.09 - 0.045);
+    let clear = 0.32 + 0.68 * chance(n);
+    [r, g, b].map(|c| c * clear)
 }
 
 /// Half the width of a petal at `v` along it, `-1.0` at one tip and `1.0` at the other, in halves of
@@ -178,6 +205,24 @@ fn frame(pieces: u32) -> MeshData {
         }
     }
     mesh
+}
+
+/// The iron and the glass of petals at `places`, for a room that moves them itself.
+pub fn petals(stuff: &Stuff, places: &[Mat4]) -> (InstancedMesh, InstancedMesh) {
+    let iron = tiers(frame, stuff.iron, places.iter().copied())
+        .with_name("vision-iron")
+        .with_pickable(false);
+    let glass = tiers(pane, stuff.glass, places.iter().copied())
+        .with_name("vision-glass")
+        .with_pickable(false)
+        .with_cast_shadow(false);
+    (iron, glass)
+}
+
+/// The frame or the pane of one petal, with `pieces` in its edge from tip to tip: for something made of many
+/// that is drawn as one.
+pub fn petal(iron: bool, pieces: u32) -> MeshData {
+    if iron { frame(pieces) } else { pane(pieces) }
 }
 
 /// Instances of what `mesh` makes, coarser the smaller they are in the picture.
@@ -307,6 +352,11 @@ impl Bloom {
         Self::over(&line, folds, 1.8, lean, hues)
     }
 
+    /// Every petal: where it stands, as wide and as long as it is, and its colour round the wheel.
+    pub fn places(&self) -> impl Iterator<Item = (Mat4, f32)> + '_ {
+        self.petals.iter().map(|petal| (petal.at, petal.hue))
+    }
+
     /// Petals in it.
     pub fn petals(&self) -> usize {
         self.petals.len()
@@ -362,8 +412,7 @@ impl Bloom {
             .with_pickable(false)
             .with_cast_shadow(false);
         for (i, petal) in self.petals.iter().enumerate() {
-            let [r, g, b, _] = hue(petal.hue);
-            glass.set_color_at(i, [r, g, b]);
+            glass.set_color_at(i, pane_colour(petal.hue, i as u32));
         }
         let glass = scene.add_instanced_mesh(glass);
         neon.dress(scene, glass, glow);
