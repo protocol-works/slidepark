@@ -124,7 +124,7 @@ pub fn furnish(
     skins: &Skins,
     rig: &Rig,
     played: &Shared<Terminus>,
-) -> (Gameplay, [Vec<NodeId>; 2]) {
+) -> (Gameplay, (Vec<NodeId>, NodeId)) {
     let ring = things::lifebuoy(scene, stuff, buoy());
     let [first, second] = lent();
     let slabs = [slab(scene, skins, first), slab(scene, skins, second)];
@@ -144,7 +144,12 @@ pub fn furnish(
             })
             .collect()
     };
-    let doubles = [twins(&ring), twins(&pot)];
+    let [ring_here, pot_here] = [twins(&ring), twins(&pot)];
+    // Today it is there for as long as nobody has taken it, and not before there is a tower.
+    let stands = scene.add_group("terminus-pot-here", Transform::default());
+    for node in &pot_here {
+        scene.graph_mut().set_parent(*node, Some(stands));
+    }
     let (knot, cord) = rig.handles();
     let [one, two] = slabs;
     let items = vec![ring, one, two, pot, ball];
@@ -160,7 +165,7 @@ pub fn furnish(
         focus: plan::hook(),
         radius: 0.55,
     };
-    let effects = doubles[1]
+    let effects = pot_here
         .iter()
         .map(|node| Effect::new(Trigger::Here, 0.0, EffectKind::Show(*node)))
         .collect();
@@ -226,7 +231,7 @@ pub fn furnish(
         bounds: Some((low, high)),
         ..Gameplay::default()
     };
-    (gameplay, doubles)
+    (gameplay, (ring_here, stands))
 }
 
 fn bounds() -> (Vec3, Vec3) {

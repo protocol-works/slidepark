@@ -7,7 +7,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::plan::{CLOCK, CLOCK_RADIUS, DAIS, DAIS_DEEP, DAIS_HALF, MIDDLE};
-use super::set::{Set, eyelet, stud};
+use super::set::{Set, bar, eyelet, stud};
 use super::shelter::{column, dial};
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
@@ -126,7 +126,7 @@ fn arcade(set: &mut Set<'_>) {
             let bow: Vec<Vec3> = (0..=20)
                 .map(|k| on(r, k as f32 / 20.0 * PI) + into * out)
                 .collect();
-            iron.bent(&bow, thick, 6);
+            bar(&mut iron, &bow, thick, 7);
         }
         iron.rod(on(1.0, 0.0), on(1.0, PI), 0.055, 7);
         for k in 1..8 {
@@ -204,7 +204,7 @@ fn frieze(set: &mut Set<'_>) {
                 )
             })
             .collect();
-        iron.bent(&bow, 0.017, 5);
+        bar(&mut iron, &bow, 0.017, 5);
         let out = (at(a + step * 0.5, 0.0) - MIDDLE)
             .with_y(0.0)
             .normalize_or(Vec3::X);

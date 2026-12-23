@@ -9,8 +9,9 @@ use super::double::{Double, Hangs};
 use super::niches::Niches;
 use super::rig::{self, Rig};
 use super::signs::Signs;
-use super::state::{Terminus, ease};
+use super::state::{Leaf, Terminus, ease};
 use super::vault::Vault;
+use super::water::Water;
 use super::{plan, shelter};
 use crate::links::station;
 use crate::zone::Animator;
@@ -39,7 +40,7 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
         3,
     ));
     // What the rooms behind the arches throw on the setts.
-    for (k, (hex, bright)) in [(0x4cc8e8, 9.0), (0xff9a48, 6.0), (0xdfeaff, 7.0)]
+    for (k, (hex, bright)) in [(0x4cc8e8, 9.0), (0xff9a48, 6.0), (0xffe6cc, 8.0)]
         .into_iter()
         .enumerate()
     {
@@ -61,26 +62,29 @@ pub fn glows() -> Vec<(PointLight, u8)> {
         .to_vec()
 }
 
-/// The light of the lamps in the vault, which are too many to be lights: a few in their stead, by how
-/// high they are, how far out and how far up the hall has to be.
-pub const GLEAMS: [(f32, f32, u8); 9] = [
-    (14.6, 8.5, 1),
-    (14.6, 8.5, 1),
-    (14.6, 8.5, 1),
-    (14.6, 8.5, 1),
-    (18.0, 6.5, 2),
-    (18.0, 6.5, 2),
-    (18.0, 6.5, 2),
-    (21.0, 2.0, 3),
-    (27.0, 6.0, 3),
+/// The light that comes down through the panes, in their colours, and that of the lamps between them,
+/// which are too many to be lights: a few in their stead. How high they are, how far out and how far
+/// round, how far up the hall has to be, how bright they are and what colour.
+pub const GLEAMS: [(f32, f32, f32, u8, f32, u32); 12] = [
+    (11.4, 6.6, 0.2, 1, 15.0, 0x2fd6b0),
+    (11.4, 6.6, 1.8, 1, 15.0, 0x3f7cff),
+    (11.4, 6.6, 3.3, 1, 13.0, 0xffb040),
+    (11.4, 6.6, 4.9, 1, 15.0, 0x2fd6b0),
+    (13.2, 4.6, 1.0, 2, 20.0, 0xff3a30),
+    (13.2, 4.6, 3.1, 2, 17.0, 0xffa030),
+    (13.2, 4.6, 5.2, 2, 20.0, 0xff3a58),
+    (16.0, 3.4, 0.1, 2, 20.0, 0x3f7cff),
+    (16.0, 3.4, 2.2, 2, 20.0, 0x4a9cff),
+    (16.0, 3.4, 4.3, 2, 20.0, 0x7a50ff),
+    (21.0, 0.6, 1.2, 3, 30.0, 0xffc890),
+    (27.0, 2.0, 4.0, 3, 24.0, 0xffb468),
 ];
 
 /// The place of gleam `k`.
 pub fn gleam(k: usize) -> PointLight {
-    let (high, out, _) = GLEAMS[k % GLEAMS.len()];
-    let a = 0.6 + k as f32 * 2.4;
-    let at = plan::MIDDLE + Vec3::new(a.cos() * out, high, a.sin() * out);
-    PointLight::new(at, 0xffb468, 14.0, 20.0)
+    let (high, out, turn, _, bright, colour) = GLEAMS[k % GLEAMS.len()];
+    let at = plan::MIDDLE + Vec3::new(turn.cos() * out, high, turn.sin() * out);
+    PointLight::new(at, colour, bright, 24.0)
 }
 
 /// All there is to move.
@@ -97,6 +101,7 @@ pub struct Show {
     pub niches: Niches,
     pub signs: Signs,
     pub vault: Vault,
+    pub water: Water,
     pub other: Double,
     pub cast: Cast,
 }
@@ -107,7 +112,7 @@ impl Show {
         scene: &mut Scene,
         now: &Terminus,
         rig: &Rig,
-        ring: &[NodeId],
+        (ring, plant): (&[NodeId], Option<NodeId>),
         time: f32,
     ) {
         let visit = usize::from(now.lit).min(3);
@@ -148,12 +153,16 @@ impl Show {
         (self.tram)(scene, time);
         self.niches.show(scene, time);
         self.other.show(scene, now.lit, hangs);
+        self.water.show(scene, now, time);
         self.vault.show(scene, now.lit, now.here);
         self.signs.show(scene, now.lit, now.here, time);
         self.board.show(scene, now.lit, now.struck, time);
         self.cast.show(scene, now, hangs, time);
         rig.show(scene, now);
         let hung = rig::hung(now);
+        if let Some(plant) = plant {
+            scene.set_visible(plant, now.lit == 2 && now.hatch == Leaf::Shut);
+        }
         for node in ring {
             scene.set_visible(*node, hung.is_some());
             if let (Some(place), Some(at)) = (scene.transform_mut(*node), hung) {

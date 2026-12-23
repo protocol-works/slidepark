@@ -13,7 +13,7 @@ use relic::prelude::*;
 
 use super::hall::{OUT, SPRING};
 use super::plan::{MIDDLE, OVER};
-use super::set::Set;
+use super::set::{Set, bar};
 use super::state::ease;
 use crate::interact::kit::Parts;
 
@@ -229,7 +229,7 @@ fn tracery(n: usize) -> Parts {
     for pair in frame.windows(2) {
         let ((a, b), (c, d)) = (pair[0], pair[1]);
         let at = |t: f32| on(a + (c - a) * t, b + (d - b) * t);
-        parts.bent(&[at(0.0), at(0.5), at(1.0)], 0.017, 5);
+        bar(&mut parts, &[at(0.0), at(0.5), at(1.0)], 0.018, 5);
         // Stays that hold the glass.
         parts.rod(at(0.5), on(0.5, 0.5).lerp(at(0.5), 0.86), 0.010, 4);
     }

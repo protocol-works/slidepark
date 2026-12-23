@@ -172,31 +172,25 @@ fn triangles(geometry: &Geometry) -> usize {
     }
 }
 
-/// What the station is made of, by name: the dearest first.
+/// All of it at once, both ends of the hall and everybody in it: whoever adds to it sees here what is
+/// dearest.
 #[test]
-fn it_is_made_of_so_much() {
+fn it_is_not_made_of_too_much() {
     let night = Night::new(3);
     let scene = &night.0.world.zone(TERMINUS).expect("loaded").zone.scene;
-    let mut costs = std::collections::BTreeMap::<String, (usize, usize)>::new();
-    let mut count = |node: NodeId, tris: usize| {
+    let mut costs = std::collections::BTreeMap::<String, usize>::new();
+    let singles = (scene.meshes().iter()).map(|mesh| (mesh.node, triangles(&mesh.geometry)));
+    let many = scene.instanced_meshes().iter().map(|many| {
+        let count = many.mesh.matrices().len();
+        (many.node, triangles(many.mesh.geometry()) * count)
+    });
+    for (node, tris) in singles.chain(many) {
         let name = scene.graph().node(node).map_or("?", |node| &node.name);
-        let cost = costs.entry(name.to_owned()).or_default();
-        *cost = (cost.0 + 1, cost.1 + tris);
-    };
-    for mesh in scene.meshes() {
-        count(mesh.node, triangles(&mesh.geometry));
+        *costs.entry(name.to_owned()).or_default() += tris;
     }
-    for mesh in scene.instanced_meshes() {
-        count(
-            mesh.node,
-            triangles(mesh.mesh.geometry()) * mesh.mesh.matrices().len(),
-        );
-    }
+    let all: usize = costs.values().sum();
     let mut costs: Vec<_> = costs.into_iter().collect();
-    costs.sort_by_key(|(_, (_, tris))| std::cmp::Reverse(*tris));
-    for (name, (draws, tris)) in costs.iter().take(45) {
-        println!("{tris:>9} {draws:>4}  {name}");
-    }
-    let all: usize = costs.iter().map(|(_, (_, tris))| tris).sum();
-    println!("{all:>9} in all");
+    costs.sort_by_key(|(_, tris)| std::cmp::Reverse(*tris));
+    costs.truncate(12);
+    assert!(all < 1_750_000, "{all} triangles, most of them in {costs:?}");
 }

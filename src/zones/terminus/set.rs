@@ -65,7 +65,7 @@ impl Skins {
         let paint = from(ctx, scene, "links", "tram_paint", 1.4)?;
         Ok(Self {
             leaded,
-            setts: StandardMaterial::new([0.55, 0.52, 0.56], 0.0, 1.0)
+            setts: StandardMaterial::new([0.44, 0.42, 0.47], 0.0, 0.70)
                 .with_albedo_map(picture)
                 .with_normal_map(relief)
                 .with_roughness_map(wet)
@@ -209,6 +209,13 @@ pub fn hewn(parts: &mut Parts, near: [Vec3; 4], far: [Vec3; 4]) {
         face([near[k], near[next], far[next], far[k]]);
     }
     parts.add(&mesh, Mat4::IDENTITY);
+}
+
+/// A thin bent bar, straight from point to point: a tenth of what [`Parts::bent`] costs.
+pub fn bar(parts: &mut Parts, points: &[Vec3], radius: f32, sides: u32) {
+    for pair in points.windows(2) {
+        parts.rod(pair[0], pair[1], radius, sides);
+    }
 }
 
 /// A small ring of iron, for where there are hundreds of them.

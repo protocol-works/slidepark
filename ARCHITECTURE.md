@@ -111,8 +111,9 @@ for good by raising `Acts::curtain`: on this lap that is the end of the game. Wh
 room is `Route::views`, a list the switch goes through: 1936 and 1988 in the depot, and from Terminus on
 the world next door, in full colour, once the room has given the diamond (`Acts::diamond`). A thing in
 these rooms may weigh anything and fall to any wall (`Acts::fall`, `interact/fall.rs`), and so may the
-player stand (`Acts::footing`) or swim. The rooms and rides themselves are bare for now
-(`zones/platform.rs`, `links/lucid.rs`, `links/late.rs`).
+player stand (`Acts::footing`) or swim. Terminus is built twice
+(`zones/terminus/double.rs`): everything that stands still has a copy overhead that shares its meshes, so whatever
+is added to it is there as well. Rooms not built yet are a bare platform (`zones/platform.rs`).
 
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the

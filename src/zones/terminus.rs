@@ -7,7 +7,7 @@
 //! One gets here by the tram's door the first time, and by slide after that. `plan.rs` says where
 //! everything is and `state.rs` what happens; `ground.rs`, `arches.rs`, `niches.rs`, `shelter.rs`,
 //! `tower.rs`, `hall.rs` and `clouds.rs` build what stands still, `vault.rs`, `signs.rs`, `board.rs` and `rig.rs`
-//! what moves, `double.rs` the one overhead, `cast.rs` the guests, and `props.rs` what can be taken and
+//! what moves, `water.rs` what swims there with the diamond, `double.rs` the one overhead, `cast.rs` the guests, and `props.rs` what can be taken and
 //! used. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
 
 mod arches;
@@ -33,6 +33,7 @@ mod tests;
 mod tower;
 mod tram;
 mod vault;
+mod water;
 
 use relic::prelude::*;
 
@@ -45,7 +46,9 @@ use set::Set;
 use state::Terminus;
 
 /// What the Terminus overhead has no copy of: what moves, and what the two of them share.
-const MOVES: [&str; 14] = [
+const MOVES: [&str; 16] = [
+    "water-",
+    "tram-strap",
     "vault",
     "sign",
     "niche-",
@@ -84,6 +87,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let niches = niches::Niches::new(&mut set, ctx)?;
     let vault = vault::Vault::new(&mut set);
     let signs = signs::Signs::new(&mut set);
+    let water = water::Water::new(&mut set);
     let board = board::Board::new(&mut set, ctx)?;
     let rig = rig::Rig::new(&mut set);
     let Set {
@@ -103,7 +107,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .map(|(lamp, from)| light(&mut scene, *lamp, *from))
         .collect();
     let gleams = (0..show::GLEAMS.len())
-        .map(|k| light(&mut scene, show::gleam(k), show::GLEAMS[k].2))
+        .map(|k| light(&mut scene, show::gleam(k), show::GLEAMS[k].3))
         .collect();
     // There is nobody to light the setts up there but us.
     lights.extend(show::glows());
@@ -122,7 +126,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.exits = plan::exits().to_vec();
     zone.colliders = solids;
     zone.door_in = Some(station::door());
-    zone.post = crate::look::with_wet_reflections(station::look(), 1.0);
+    zone.post =
+        crate::vision::without_ghosts(crate::look::with_wet_reflections(station::look(), 1.0));
     zone.post.ssr.max_distance = 26.0;
     zone.post.ssr.max_steps = 64;
     zone.post.ssr.max_roughness = 0.5;
@@ -132,7 +137,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.revisit = Some(script::again);
 
     let played = Shared::new(Terminus::default());
-    let doubles: Shared<[Vec<NodeId>; 2]> = Shared::default();
+    let doubles: Shared<(Vec<NodeId>, Option<NodeId>)> = Shared::default();
     let rig = Shared::new(rig);
     let mut show = show::Show {
         sky,
@@ -147,22 +152,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         niches,
         signs,
         vault,
+        water,
         other,
         cast,
     };
     let (now, twins, moves) = (played.clone(), doubles.clone(), rig.clone());
     zone.animate = Some(Box::new(move |scene, time| {
-        show.show(
-            scene,
-            &now.borrow(),
-            &moves.borrow(),
-            &twins.borrow()[0],
-            time,
-        );
+        let (ring, plant) = &*twins.borrow();
+        show.show(scene, &now.borrow(), &moves.borrow(), (ring, *plant), time);
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
         let (gameplay, twins) = props::furnish(scene, &stuff, &skins, &rig.borrow(), &played);
-        doubles.replace(twins);
+        doubles.replace((twins.0, Some(twins.1)));
         gameplay
     }));
     Ok(zone)

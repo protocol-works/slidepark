@@ -394,7 +394,7 @@ fn place(scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat, scale: Vec3) {
 
 /// Rope: three strands laid round each other, `long` metres along `+Y`.
 fn strands(parts: &mut Parts, long: f32, turns: f32) {
-    let steps = (long * turns * 6.0).ceil() as u32;
+    let steps = (long * turns * 5.0).ceil() as u32;
     for k in 0..3 {
         let line: Vec<Vec3> = (0..=steps)
             .map(|j| {
@@ -403,7 +403,7 @@ fn strands(parts: &mut Parts, long: f32, turns: f32) {
                 Vec3::new(a.cos() * 0.0062, t * long, a.sin() * 0.0062)
             })
             .collect();
-        parts.bent(&line, 0.0070, 5);
+        super::set::bar(parts, &line, 0.0072, 5);
     }
 }
 

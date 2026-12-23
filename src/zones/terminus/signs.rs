@@ -386,6 +386,7 @@ fn nets(set: &mut Set<'_>) -> ([(NodeId, NodeId); 2], Neon) {
                 seconds: 96.0 * way,
             },
         );
+        neon.shine(set.scene, &light, 3, 22.0, 30.0);
         (lines, iron)
     });
     (nets, neon)

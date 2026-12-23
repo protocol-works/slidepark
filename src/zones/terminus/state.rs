@@ -265,6 +265,11 @@ impl Terminus {
         self.lit == 1 && self.beside
     }
 
+    /// Whether this is the first moment of the visit.
+    fn arrives(&self, dt: f32) -> bool {
+        self.here <= dt * 1.5
+    }
+
     /// How things fall for whoever picks one up now.
     fn falls(&self) -> Fall {
         if self.wall {
@@ -387,6 +392,9 @@ impl Terminus {
             self.hatch = Leaf::Opens(0.0);
             acts.cue("terminus-hatch", plan::TOWER + Vec3::Y * plan::HATCH, 0.7);
         }
+        if self.arrives(dt) {
+            acts.drives.push((POT, Drive::Home));
+        }
         self.hatch.step(dt, SWINGS);
         if self.hatch == Leaf::Open {
             acts.step(OPENED);
@@ -485,6 +493,9 @@ impl Machine for Terminus {
             let item = SLABS[n];
             had[item] && !self.held[item] && self.stopped() && self.still[n]
         });
+        if self.lit != 2 && facts.items.get(POT).is_some_and(|pot| !pot.gone()) {
+            acts.drives.push((POT, Drive::Away));
+        }
         match self.lit {
             0 => self.first(dt, facts, acts),
             1 => self.second(dt, facts, released, acts),

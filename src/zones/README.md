@@ -51,6 +51,15 @@ shows every step somewhere before it is needed, and its headless guests look at 
 | `hotel` | The Hotel: a set round one tall stairwell, a ruin today, in which every room of 1936 has a down of its own. | A coconut planted in 1936 is a palm to be climbed today. The doors of the rooms are set by levers, and then colour gives the piano its weight. |
 | `miniature` | The Miniature: a loft with the park as a model on its table, and outside the window the same park twenty times as big. | A ball dropped into the model lands outside as well; tilt the table, and it frees the tram. The tram brings a cartwheel, which is the image of the tiny cinema's reel, and a can of colour for the hills. |
 
+## The rooms next door
+
+The last lap. The goggles show the world next door, in full colour. What stands still there holds, and
+whatever is picked up goes on falling the way things fell where it was picked up.
+
+| `--zone` | The room | Its puzzle |
+| --- | --- | --- |
+| `terminus` | The tram's last stop, on a cloud: cobbles, a waiting room, three arches with a model of a room in each, and the same place once more upside down overhead. It is the hub of the lap and grows with every constellation lit (`--late 0..3`), from a lantern to a hall of leaded glass. | First pull down what the trolley pole has caught, and with it on swim up to the slide, whose basket a thing that floats there lifts. Then a stair leaps up and falls apart again: stop it while it is whole, and hang the two steps it lacks between the others. Then somebody up the tower waters a plant that stands on the wall. On the last night everybody queues at a clock that is shut, and trams go when their bell is rung. |
+
 ## Building a zone
 
 A zone file exports one function, listed in `src/zones/mod.rs`, that returns a `Zone`. The

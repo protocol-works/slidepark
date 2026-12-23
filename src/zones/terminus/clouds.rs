@@ -23,21 +23,21 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let late = model.custom[1].x * 0.012;
     let big = clamp(far / 40.0, 1.0, 4.0);
     let p = in.world_pos * 0.34 / big + vec3<f32>(late, 0.0, late * 0.6);
-    let wool = noise2(p.xy + p.z * vec2<f32>(0.7, 0.3)) * 0.50 + noise2(p.zy * 2.3 + p.x) * 0.31 + noise2(p.xz * 5.1 + p.y * 2.0) * 0.19;
-    let slope = vec3<f32>(noise2(p.zy * 2.3 + p.x + 0.35), noise2(p.xy + p.z * 0.7 + 0.35), noise2(p.xz * 2.1 + 0.35)) - 0.5;
-    let n = normalize(normalize(in.world_normal) + slope * 0.9);
+    let wool = noise2(p.xy + p.z * vec2<f32>(0.7, 0.3)) * 0.42 + noise2(p.zy * 2.3 + p.x) * 0.27 + noise2(p.xz * 5.1 + p.y * 2.0) * 0.18 + noise2(p.xy * 11.0 + p.z * 7.0) * 0.13;
+    let slope = vec3<f32>(noise2(p.zy * 2.3 + p.x + 0.35), noise2(p.xy + p.z * 0.7 + 0.35), noise2(p.xz * 2.1 + 0.35)) - 0.5 + (vec3<f32>(noise2(p.zy * 7.0 + p.x * 3.0), noise2(p.xy * 6.1 + p.z * 4.0), noise2(p.xz * 6.7 + p.y * 3.0)) - 0.5) * 0.7;
+    let n = normalize(normalize(in.world_normal) + slope * 1.5);
     let last = normalize(vec3<f32>(model.custom[0].x, 0.16, model.custom[0].z));
     let open = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
     // Between two swells it is dark.
     let deep = smoothstep(-0.15, 0.55, dot(normalize(in.world_normal), vec3<f32>(in.uv.x, sqrt(max(1.0 - dot(in.uv, in.uv), 0.0)), in.uv.y)));
     let edge = max(dot(normalize(in.world_normal), view), 0.0);
     // The night from above, blue, and nearly nothing from below.
-    var color = mix(vec3<f32>(0.010, 0.010, 0.026), vec3<f32>(0.060, 0.062, 0.135), open * open * (0.55 + 0.7 * wool));
+    var color = mix(vec3<f32>(0.010, 0.010, 0.026), vec3<f32>(0.046, 0.046, 0.112), open * open * (0.55 + 0.7 * wool));
     // What is left of the day: on the side that faces it, and through every edge against it.
     let faces = clamp(dot(n, last) * 0.7 + 0.25, 0.0, 1.0);
     let through = pow(max(dot(-view, last), 0.0), 3.0) * (1.0 - edge);
     let rose = vec3<f32>(0.62, 0.22, 0.21) * (1.25 - night);
-    color += rose * (faces * faces * (0.35 + 0.6 * wool) * 0.55 + through * 1.5);
+    color += rose * (faces * faces * (0.15 + 0.9 * wool) * 0.48 + through * 1.5);
     // The lamps of the station.
     let lamp = vec3<f32>(-13.0, 4.5, 8.0) - in.world_pos;
     let near = 1.0 / (1.0 + dot(lamp, lamp) * 0.0045);
@@ -48,7 +48,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         var tint = vec3<f32>(0.10, 0.52, 0.72);
         if (k == 1) { tint = vec3<f32>(0.85, 0.36, 0.12); }
         if (k == 2) { tint = vec3<f32>(0.42, 0.66, 0.66); }
-        color += tint * 0.20 * (0.4 + 0.8 * wool) * clamp(dot(n, normalize(off)) * 0.6 + 0.4, 0.0, 1.0) / (1.0 + dot(off, off) * 0.028);
+        color += tint * 0.13 * (0.4 + 0.8 * wool) * clamp(dot(n, normalize(off)) * 0.6 + 0.4, 0.0, 1.0) / (1.0 + dot(off, off) * 0.028);
     }
     color *= 0.45 + 0.55 * deep;
     // Far off it goes over into the evening.
@@ -57,7 +57,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Thick towards its middle, frayed at its edges, and lost in the top of the cloud below.
     let out = vec3<f32>(in.uv.x, sqrt(max(1.0 - dot(in.uv, in.uv), 0.0)), in.uv.y);
     let thick = max(dot(out, view), 0.0);
-    let alpha = smoothstep(0.02, 0.46, thick + (wool - 0.5) * 0.75) * smoothstep(1.2, 9.0, far) * smoothstep(-6.4, -2.6, in.world_pos.y);
+    let alpha = smoothstep(0.06, 0.72, thick + (wool - 0.5) * 1.1) * smoothstep(1.2, 9.0, far) * smoothstep(-6.4, -2.6, in.world_pos.y);
     return vec4<f32>(color, clamp(alpha, 0.0, 1.0));
 }
 "#;
@@ -162,6 +162,11 @@ fn banks() -> MeshData {
         let (at, radius) = heap(k);
         // Not over the rails, nor where the tram stands.
         if at.x + radius * 1.3 > -1.0 && at.length() < 60.0 {
+            continue;
+        }
+        // Nor in the rooms behind the arches.
+        let near = |k: usize| (at - arch(k) - THROUGH[k] * 2.4).with_y(0.0).length();
+        if (0..3).any(|k| near(k) < radius * 1.45 + 2.6) {
             continue;
         }
         let balls = balls(k);

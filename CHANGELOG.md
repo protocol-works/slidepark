@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
+  Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
+  into a hall of iron and leaded glass that the two of them build together. The tram has caught
+  something on its trolley pole, and with that in the goggles the air is water, a broken stair holds, and the
+  wall of the clock tower is a floor. The conductor is a head too short for the rope.
 - The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
   funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
   that show another room with true depth (`src/portal.rs`).

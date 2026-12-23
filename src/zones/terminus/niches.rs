@@ -12,7 +12,9 @@ use super::plan::{OPENING, PIER, SPRING, THROUGH, arch};
 use super::set::Set;
 use crate::assets::{TexKind, register};
 use crate::interact::kit::Parts;
+use crate::links::whale::shape::{self, Held, Weave};
 use crate::zone::{BuildCtx, BuildResult};
+use crate::zones::whale::body;
 
 /// How deep and how wide they are.
 const DEEP: f32 = 3.3;
@@ -20,7 +22,7 @@ const WIDE: f32 = OPENING + 0.45;
 /// Seconds the galaxy and the film take to go round once.
 const ROUND: [f32; 2] = [76.0, 64.0];
 /// Stars in the galaxy.
-const STARS: usize = 2600;
+const STARS: usize = 3200;
 /// Pictures on the film.
 const FRAMES: usize = 84;
 
@@ -66,7 +68,7 @@ fn apse(out: f32) -> Parts {
     };
     if out <= 0.0 {
         parts.sheet(20, 3, |u, v| {
-            let at = floor(1.0 - u, v);
+            let at = floor(u, v);
             (at, [at.x, at.z])
         });
     }
@@ -127,64 +129,31 @@ fn robe() -> Parts {
     parts
 }
 
-/// A whale two and a half metres long, its nose along `-Z`.
+/// The whale of the sea and of the sky, two and a half metres long and all of glass, her nose along `-Z`:
+/// her body, and her eyes.
 fn whale() -> (Parts, Parts) {
-    let (mut body, mut ribs) = (Parts::new(), Parts::new());
-    // How thick it is, from the nose to the root of the tail, and how high its middle is there.
-    let thick =
-        |v: f32| 0.46 * (v * PI * 0.93 + 0.06).sin().max(0.0).powf(0.62) * (1.0 - 0.72 * v * v);
-    let spine = |v: f32| Vec3::new(0.0, 0.16 * (v * 2.4).sin() + 0.24 * v * v, -1.2 + 2.3 * v);
-    body.sheet(26, 30, |u, v| {
-        let a = -u * TAU;
-        let r = thick(v) + 0.012;
-        // Flat below, with a chin.
-        let y = a.sin() * r * if a.sin() < 0.0 { 0.78 } else { 0.92 };
-        (
-            spine(v) + Vec3::new(a.cos() * r, y, 0.0),
-            [u * 2.0, v * 3.0],
-        )
-    });
-    for side in [-1.0, 1.0] {
-        let tail = spine(1.0);
-        body.sheet(6, 3, |u, v| {
-            let out = u * 0.62;
-            let sweep = 0.36 * u * u;
-            let deep = 0.30 * (1.0 - u * 0.86) * (v - 0.35);
-            let at = tail + Vec3::new(side * out, 0.10 * u * u, sweep + deep - 0.05);
-            (at, [u, v])
-        });
-        body.sheet(5, 3, |u, v| {
-            let root = spine(0.30) + Vec3::new(side * 0.34, -0.20, 0.0);
-            let at = Vec3::new(
-                side * 0.42 * u,
-                -0.30 * u,
-                0.42 * u + 0.24 * (1.0 - 0.8 * u) * (v - 0.4),
-            );
-            (root + at, [u, v])
-        });
-        for k in 0..4 {
-            // The mouth, and the grooves of the throat.
-            let low = -0.10 - 0.09 * k as f32;
-            let line: Vec<Vec3> = (0..=9)
-                .map(|j| {
-                    let v = 0.03 + (0.40 - 0.03 * k as f32) * j as f32 / 9.0;
-                    let r = thick(v) + 0.02;
-                    let y = (low * r / 0.4).max(-r * 0.74);
-                    let x = (1.0 - (y / (r * 0.80)).powi(2)).max(0.0).sqrt() * r;
-                    spine(v) + Vec3::new(side * x, y, 0.0)
-                })
-                .collect();
-            ribs.bent(&line, 0.008, 5);
-        }
-        let v = 0.30;
-        let r = thick(v);
-        ribs.bead(
-            0.034,
-            spine(v) + Vec3::new(side * r * 0.985, -0.02, 0.0),
-            Quat::IDENTITY,
-        );
+    let weave = Weave {
+        body: (72, 52),
+        over: 0.36,
+        fins: (34, 9),
+    };
+    let held = |up: f32| Held { up, back: 0.45 };
+    let small = Mat4::from_scale(Vec3::splat(2.7 / body::LENGTH));
+    let (mut all, mut eyes) = (Parts::new(), Parts::new());
+    for part in [
+        shape::hull(&weave, &[]),
+        shape::flipper(&weave, held(-0.35)),
+        shape::mirrored(&shape::flipper(&weave, held(0.10))),
+        shape::flukes(&weave),
+        shape::back_fin(&weave),
+    ] {
+        all.add(&part, small);
     }
-    (body, ribs)
+    for side in [-1.0, 1.0] {
+        let (at, _) = body::eye(side);
+        eyes.bead(0.022, small.transform_point3(at), Quat::IDENTITY);
+    }
+    (all, eyes)
 }
 
 impl Niches {
@@ -220,7 +189,7 @@ impl Niches {
         let sky = place(0, Vec3::new(0.0, 3.9, -1.75));
         let swims = place(0, Vec3::new(0.0, 3.3, -0.95));
         let reel = place(1, Vec3::new(0.0, 0.0, -1.55));
-        let (galaxy, whale) = deep_sky(set);
+        let (galaxy, whale) = deep_sky(set, ctx)?;
         let film = cutting_room(set, ctx)?;
         other_yous(set);
         Ok(Self {
@@ -258,7 +227,7 @@ impl Niches {
 }
 
 /// The whale and the galaxy behind it.
-fn deep_sky(set: &mut Set<'_>) -> (NodeId, NodeId) {
+fn deep_sky(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<(NodeId, NodeId)> {
     let mut star = Parts::new();
     star.cone(Vec3::NEG_Y, Vec3::ZERO, 0.0, 1.0, 4);
     star.cone(Vec3::ZERO, Vec3::Y, 1.0, 0.0, 4);
@@ -283,7 +252,7 @@ fn deep_sky(set: &mut Set<'_>) -> (NodeId, NodeId) {
         let strays = (hash(2.0) - 0.5) * (0.35 + 0.8 * hash(5.0) * hash(5.0)) * 1.7;
         let a = arm + 4.6 * r.sqrt() + strays;
         let y = (hash(3.0) - 0.5) * 0.34 * (1.0 - out).powi(2);
-        let size = 0.006 + 0.017 * hash(4.0).powi(5);
+        let size = 0.0045 + 0.012 * hash(4.0).powi(6);
         *matrix = Mat4::from_scale_rotation_translation(
             Vec3::splat(size),
             Quat::IDENTITY,
@@ -291,15 +260,18 @@ fn deep_sky(set: &mut Set<'_>) -> (NodeId, NodeId) {
         );
     });
     let galaxy = set.scene.add_instanced_mesh(stars);
-    let (body, ribs) = whale();
-    let mut glass = StandardMaterial::from_hex(0x4fb4d8)
-        .with_roughness(0.08)
-        .with_emissive(0.42)
+    let (skin, eyes) = whale();
+    let hide = ctx.assets.texture("links/first_whale_albedo.jpg", TexKind::Color)?;
+    let hide = register(set.scene, &hide);
+    let mut glass = StandardMaterial::new([0.26, 0.74, 1.0], 0.0, 0.12)
+        .with_albedo_map(hide)
+        .with_emissive_map(hide)
+        .with_emissive(1.5)
         .with_clearcoat(1.0, 0.05)
-        .with_rim(0.35)
-        .transparent(0.78);
+        .with_rim(0.6)
+        .transparent(0.86);
     glass.double_sided = true;
-    let whale = body.spawn(
+    let whale = skin.spawn(
         set.scene,
         glass,
         "niche-whale",
@@ -308,17 +280,17 @@ fn deep_sky(set: &mut Set<'_>) -> (NodeId, NodeId) {
     let lines = StandardMaterial::from_hex(0xd4f6ff)
         .with_emissive(2.2)
         .with_rim(0.0);
-    let ribs = ribs.spawn(
+    let eyes = eyes.spawn(
         set.scene,
         lines,
-        "niche-whale-lines",
+        "niche-whale-eyes",
         super::set::still(Vec3::ZERO),
     );
-    set.scene.graph_mut().set_parent(ribs, Some(whale));
-    for node in [whale, ribs] {
+    set.scene.graph_mut().set_parent(eyes, Some(whale));
+    for node in [whale, eyes] {
         set.shadowless(node);
     }
-    (galaxy, whale)
+    Ok((galaxy, whale))
 }
 
 /// The film: a screw of pictures, each lit from behind, leaving room for the slide.
@@ -394,7 +366,7 @@ fn cutting_room(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
     Ok(group)
 }
 
-/// A robe on each wall and one on the floor, each upright where it stands.
+/// A robe on every wall, on the floor and under the roof, each upright where it stands.
 fn other_yous(set: &mut Set<'_>) {
     let cloth = |hex: u32| {
         let mut cloth = StandardMaterial::from_hex(hex)
@@ -407,29 +379,73 @@ fn other_yous(set: &mut Set<'_>) {
     let robe = Geometry::custom(robe().mesh());
     let stands = [
         // Where its hem is, which way is up for it, which way it looks, and its colour.
-        (Vec3::new(0.35, 0.0, -1.5), Vec3::Y, Vec3::Z, 0xf4f0e6),
-        (Vec3::new(-2.1, 3.4, -1.1), Vec3::X, Vec3::Z, 0xf2a8b4),
+        (Vec3::new(0.75, 0.0, -1.7), Vec3::Y, Vec3::Z, 0xf4f0e6),
+        (Vec3::new(-2.28, 2.7, -1.0), Vec3::X, Vec3::Z, 0xd23c50),
+        (Vec3::new(2.28, 5.4, -1.0), Vec3::NEG_X, Vec3::Z, 0xf0b428),
         (
-            Vec3::new(2.1, 5.3, -1.1),
-            Vec3::NEG_X,
-            Vec3::NEG_Y,
-            0xf0d060,
-        ),
-        (
-            Vec3::new(0.1, 6.6, -DEEP + 0.15),
+            Vec3::new(-0.7, 6.9, -DEEP + 0.25),
             Vec3::Z,
             Vec3::Y,
-            0x8fc8e0,
+            0x2c62c8,
         ),
+        (Vec3::new(0.0, 9.45, -0.9), Vec3::NEG_Y, Vec3::Z, 0x2f9c80),
     ];
+    let (mut rugs, mut lamps, mut shades) = (Parts::new(), Parts::new(), Parts::new());
+    for (at, up, looks, _) in stands {
+        let side = looks.cross(up);
+        // Everybody has a rug and a lamp to read by.
+        let turn = Quat::from_rotation_arc(Vec3::Y, up);
+        let low = at + up * 0.03;
+        rugs.turned(
+            &[
+                (0.0, 0.0),
+                (0.62, 0.0),
+                (0.65, 0.02),
+                (0.62, 0.04),
+                (0.0, 0.04),
+            ],
+            28,
+            low,
+            turn,
+        );
+        let foot = low + side * 0.85 - looks * 0.1;
+        lamps.turned(
+            &[
+                (0.0, 0.0),
+                (0.17, 0.0),
+                (0.15, 0.035),
+                (0.02, 0.06),
+                (0.016, 1.75),
+                (0.0, 1.75),
+            ],
+            12,
+            foot,
+            turn,
+        );
+        shades.turned(&[(0.27, 1.62), (0.15, 2.0)], 18, foot, turn);
+        shades.turned(&[(0.146, 2.0), (0.266, 1.62)], 18, foot, turn);
+    }
+    let wool = StandardMaterial::from_hex(0x7c3a52)
+        .with_roughness(1.0)
+        .with_rim(0.0);
+    let paper = StandardMaterial::from_hex(0xffcf94)
+        .with_emissive(1.5)
+        .with_rim(0.0);
+    let brass = set.skins.brass;
+    for (parts, skin) in [(rugs, wool), (lamps, brass), (shades, paper)] {
+        let mut there = Parts::new();
+        there.add(&parts.mesh(), frame(2));
+        set.lit(there, skin, "niche-home", 0);
+    }
     let (_, turn, _) = frame(2).to_scale_rotation_translation();
     for (at, up, looks, hex) in stands {
         let side = looks.cross(up);
-        let stands = Quat::from_mat3(&relic::glam::Mat3::from_cols(-side, up, -looks));
+        let stands = Quat::from_mat3(&relic::glam::Mat3::from_cols(side, up, -looks));
         let mesh = Mesh::new(robe.clone(), cloth(hex))
             .with_name("niche-robe")
             .with_position(frame(2).transform_point3(at))
             .with_rotation(turn * stands)
+            .with_scale(Vec3::splat(1.5))
             .with_cast_shadow(false)
             .with_pickable(false);
         set.scene.add(mesh);
