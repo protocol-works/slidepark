@@ -110,8 +110,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         dir: "links",
     };
     let sky = station::Heavens::new(&mut scene, &mut rides)?;
-    // The ride's light reaches over a valley, ours over the setts: beyond them there is only cloud.
-    scene.directional_light = scene.directional_light.with_csm(2, 46.0);
+    // The ride's light reaches over a valley, ours over the setts: beyond them there is only cloud. One
+    // map does for them, and everybody is drawn into it once instead of twice.
+    scene.directional_light = scene.directional_light.with_csm(1, 38.0);
     let (quay, lantern) = station::Quay::new(&mut scene, &mut rides)?;
     let clouds = clouds::Clouds::new(&mut scene);
     let tram = station::tram(&mut scene, &mut rides)?;

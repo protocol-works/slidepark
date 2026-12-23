@@ -22,8 +22,8 @@ pub fn first() -> Vec<Step> {
     vec![
         // As somebody sees it who gets off the tram.
         Step::WalkTo(Vec3::new(-7.0, 0.0, 3.6)),
-        Step::WalkTo(Vec3::new(-2.3, 0.0, 4.2)),
-        Step::LookAt(Vec3::new(-24.0, 5.0, 3.4)),
+        Step::WalkTo(Vec3::new(-4.4, 0.0, 5.0)),
+        Step::LookAt(Vec3::new(-24.0, 5.0, 4.2)),
         Step::Wait(0.6),
         Step::Shot("off-the-tram"),
         // Round the shelter from wherever one came in.

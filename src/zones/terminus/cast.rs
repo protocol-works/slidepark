@@ -77,7 +77,7 @@ impl Cast {
         let aloft: Vec<usize> = (roles.iter().enumerate())
             .filter(|(k, role)| {
                 let busy = role.at.distance(stills::JUGGLES) < 6.0 && role.from == 1;
-                if role.from > 2 { k % 5 == 0 } else { role.until > 0 && !busy }
+                if role.from > 2 { k % 8 == 0 } else { role.until > 0 && !busy }
             })
             .map(|(k, _)| k)
             .collect();

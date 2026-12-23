@@ -115,10 +115,10 @@ fn arcade(set: &mut Set<'_>) {
             (0.955, 0.0, 0.05),
             (0.36, 0.03, 0.028),
         ] {
-            let bow: Vec<Vec3> = (0..=20)
-                .map(|k| on(r, k as f32 / 20.0 * PI) + into * out)
+            let bow: Vec<Vec3> = (0..=18)
+                .map(|k| on(r, k as f32 / 18.0 * PI) + into * out)
                 .collect();
-            bar(&mut iron, &bow, thick, 7);
+            bar(&mut iron, &bow, thick, 5);
         }
         iron.rod(on(1.0, 0.0), on(1.0, PI), 0.055, 7);
         for k in 1..8 {

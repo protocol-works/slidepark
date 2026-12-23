@@ -88,7 +88,7 @@ impl Skins {
             stone: from(ctx, scene, "observatory", "dressed", 1.6)?,
             ashlar: from(ctx, scene, "observatory", "ashlar", 2.6)?,
             kerb: from(ctx, scene, "links", "stone_wall", 3.0)?,
-            iron: paint.with_color_hex(0x35584a).with_roughness(0.5),
+            iron: (paint.with_color_hex(0x35584a).with_roughness(0.5)).with_normal_scale(0.45),
             black: paint.with_color_hex(0x2c3a36),
             brass: from(ctx, scene, "links", "tram_brass", 1.0)?.with_metallic(1.0),
             clay: from(ctx, scene, "greenhouse", "terracotta", 0.5)?,
@@ -124,6 +124,20 @@ pub struct Set<'a> {
     pub over: [NodeId; 4],
 }
 
+/// Iron too thin or too high for its shadow to be seen on the setts, which would cost as much as itself
+/// for every map it is drawn into.
+const THIN: [&str; 9] = [
+    "terminus-arcade",
+    "terminus-frieze",
+    "terminus-scrolls",
+    "terminus-strokes",
+    "terminus-mouldings",
+    "terminus-tower-mouldings",
+    "terminus-railing",
+    "terminus-brackets",
+    "terminus-lantern",
+];
+
 impl<'a> Set<'a> {
     pub fn new(scene: &'a mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let skins = Skins::new(ctx, scene)?;
@@ -154,6 +168,9 @@ impl<'a> Set<'a> {
         since: usize,
     ) -> NodeId {
         let node = parts.spawn(self.scene, skin, name, still(Vec3::ZERO));
+        if THIN.contains(&name) {
+            self.shadowless(node);
+        }
         self.join(node, since)
     }
 
