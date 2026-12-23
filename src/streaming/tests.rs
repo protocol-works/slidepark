@@ -68,6 +68,36 @@ fn streaming_evicts_past_zones_and_preserves_solved_puzzle_state_on_reload() {
     );
 }
 
+/// A room that is on the GPU has no pixels of its own left in main memory, and goes on.
+#[test]
+fn what_is_on_the_gpu_lets_go_of_its_pixels() {
+    let (world, mut streamer) = crisp_boot(HOUSE);
+    let mut game = Game::start_in_zone(world, HOUSE).expect("start in the picture house");
+    let size = |game: &Game| -> (usize, usize) {
+        let scene = &game.world.zone(HOUSE).expect("the house").zone.scene;
+        let full = scene.textures().iter().filter(|t| t.has_pixels());
+        (scene.textures().len(), full.count())
+    };
+    let (all, full) = size(&game);
+    assert_eq!(all, full);
+    // Nothing is on the GPU yet.
+    streamer.release_pixels(&mut game, Part::Zone(HOUSE), |_| false);
+    assert_eq!(size(&game), (all, all));
+    streamer.release_pixels(&mut game, Part::Zone(HOUSE), Texture2D::release_pixels);
+    let (still, left) = size(&game);
+    assert!(still == all && left < all / 2, "{left} of {all}");
+    // What later parts are built with is whole, and nothing is kept for the room itself.
+    let shared = streamer.join_assets.content();
+    let scene = &game.world.zone(HOUSE).expect("the house").zone.scene;
+    for texture in scene.textures() {
+        assert_eq!(shared.contains(&texture.content_id()), texture.has_pixels());
+    }
+    let dirs = streamer.keep_dirs(&game.world, &[Part::Zone(HOUSE)], &[]);
+    assert_eq!(dirs, ["links"]);
+    streamer.step(&mut game).expect("the next step");
+    game.step(0.01, &crate::input::Input::default());
+}
+
 /// On the headset the last reel is shown with nothing but the picture house in memory.
 #[test]
 fn after_the_last_reel_the_game_begins_again_in_the_observatory() {

@@ -18,7 +18,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
+use relic::prelude::*;
+
 use crate::assets::Assets;
+use crate::bake::FilmLight;
 use crate::game::{Game, Mode, Stage};
 use crate::links::LINKS;
 use crate::links::seam::{self, End, Gates, Lining};
@@ -361,6 +364,51 @@ impl ZoneStreamer {
         let _ = self.req_tx.send(Request::Free(garbage));
     }
 
+    /// Lets go of the pixels, in main memory, of all textures of `part` that `keep` keeps a copy of on
+    /// the GPU, releasing the handle it is given: they take three times the room of that copy. Call
+    /// it once the part is on the GPU. The textures that later parts are built with stay.
+    pub fn release_pixels(
+        &mut self,
+        game: &mut Game,
+        part: Part,
+        mut keep: impl FnMut(&mut Texture2D) -> bool,
+    ) {
+        let world = &mut game.world;
+        let mut scenes: Vec<&mut Scene> = Vec::new();
+        match part {
+            Part::Zone(z) => {
+                if let Some(zone) = world.zones.get_mut(z).and_then(Option::as_mut) {
+                    scenes.push(&mut zone.zone.scene);
+                    scenes.extend(zone.film_light.iter_mut().flat_map(FilmLight::samples_mut));
+                }
+            }
+            Part::Link(l) => {
+                let link = world.links.get_mut(l).and_then(Option::as_mut);
+                scenes.extend(link.map(|link| &mut link.link.scene));
+            }
+        }
+        let shared = self.join_assets.content();
+        // Freeing hundreds of megabytes takes longer than a frame has: the worker does it.
+        let mut garbage: Vec<Texture2D> = Vec::new();
+        for scene in scenes {
+            for at in 0..scene.textures().len() {
+                let texture = &scene.textures()[at];
+                if !texture.has_pixels() || shared.contains(&texture.content_id()) {
+                    continue;
+                }
+                let full = texture.clone();
+                let mut light = full.clone();
+                if keep(&mut light) && scene.replace_texture(TextureId::from_raw(at as u32), light)
+                {
+                    garbage.push(full);
+                }
+            }
+        }
+        if !garbage.is_empty() {
+            self.free(Box::new(garbage));
+        }
+    }
+
     fn evict_outside(&mut self, game: &mut Game, desired: &[Part], preheat: &[Part]) {
         let wanted = |part: Part| desired.contains(&part) || preheat.contains(&part);
         let mut changed = false;
@@ -416,25 +464,15 @@ impl ZoneStreamer {
         }
     }
 
-    /// The asset directories of everything resident, built, being built or wanted.
+    /// The asset directories of everything that is still to be built, and of the rides. A zone that is
+    /// built has its textures itself.
     fn keep_dirs(&self, world: &World, desired: &[Part], preheat: &[Part]) -> Vec<&'static str> {
-        let resident = (world.zones.iter().enumerate())
-            .filter(|(_, slot)| slot.is_some())
-            .map(|(z, _)| Part::Zone(z))
-            .chain(
-                (world.links.iter().enumerate())
-                    .filter(|(_, slot)| slot.is_some())
-                    .map(|(l, _)| Part::Link(l)),
-            );
         let pending = (self.ready_zones.keys().map(|&z| Part::Zone(z)))
             .chain(self.ready_links.keys().map(|&l| Part::Link(l)))
             .chain(self.in_flight.iter().copied());
-        let mut dirs: Vec<&'static str> = Vec::new();
-        for part in resident
-            .chain(pending)
-            .chain(desired.iter().copied())
-            .chain(preheat.iter().copied())
-        {
+        let mut dirs = vec!["links"];
+        let wanted = (desired.iter().chain(preheat)).copied();
+        for part in pending.chain(wanted.filter(|part| !is_resident(world, *part))) {
             let dir = match part {
                 Part::Zone(z) => ZONES[z].name,
                 Part::Link(_) => "links",

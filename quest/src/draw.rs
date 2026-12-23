@@ -184,6 +184,12 @@ impl Painter {
         renderer.warm_scene(device, queue, scene, budget).complete
     }
 
+    /// Keeps `texture` on the GPU until its last handle is dropped, and releases the pixels of this
+    /// one. `false`, and nothing is done, while it is not all there.
+    pub fn keep_texture(&mut self, texture: &mut Texture2D) -> bool {
+        (self.renderer.as_mut()).is_some_and(|renderer| renderer.keep_texture(texture))
+    }
+
     /// Returns `true` when `view` can be drawn in a single `VK_KHR_multiview` pass (Direct
     /// finish and every active pass in `view.scene` supports multiview).
     pub fn can_draw_multiview(
