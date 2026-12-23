@@ -39,28 +39,30 @@ struct Flight {
     yaw: f32,
 }
 
+/// They hang as a stair: each no higher over the last than one steps without a leap, even when that
+/// one has given under a foot. Only from the parasol to the platform does it take a leap.
 const FLIGHTS: [Flight; FLYERS] = [
     Flight {
         from: Vec3::new(0.6, LEDGE + LIES, -1.5),
-        top: Vec3::new(1.0, 2.58, -3.3),
+        top: Vec3::new(1.0, 2.59, -3.3),
         to: Vec3::new(1.2, LEDGE + LIES, -4.9),
         yaw: 2.33,
     },
     Flight {
         from: Vec3::new(1.9, LEDGE + 0.03, -1.6),
-        top: Vec3::new(1.95, 3.06, -4.2),
+        top: Vec3::new(1.95, 2.98, -4.2),
         to: Vec3::new(2.4, LEDGE + 0.03, -6.6),
         yaw: 2.43,
     },
     Flight {
         from: Vec3::new(2.85, LEDGE + LIES, -1.6),
-        top: Vec3::new(2.72, 3.55, -5.3),
+        top: Vec3::new(2.72, 3.37, -5.3),
         to: Vec3::new(0.7, LEDGE + LIES, -7.2),
         yaw: 2.65,
     },
     Flight {
         from: Vec3::new(3.0, LEDGE + 2.0, -3.2),
-        top: Vec3::new(3.2, 4.03, -6.55),
+        top: Vec3::new(3.3, 3.76, -6.5),
         to: Vec3::new(2.9, LEDGE + 1.0, -7.4),
         yaw: 0.0,
     },

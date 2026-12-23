@@ -103,7 +103,17 @@ pub fn script() -> Vec<Step> {
     let tops: Vec<Vec3> = (0..gust::FLYERS)
         .map(|index| gust::flyer(index, gust::GUST).position)
         .collect();
-    steps.extend(leaps(&tops, &GUST, Vec3::new(4.75, TOP, -6.75)));
+    // They hang as a stair, up to the last.
+    let last = Vec3::new(4.75, TOP, -6.75);
+    for (index, shot) in GUST.into_iter().enumerate() {
+        let next = tops.get(index + 1).copied().unwrap_or(last);
+        steps.extend([
+            Step::WalkTo(tops[index]),
+            Step::LookAt(next),
+            Step::Shot(shot),
+        ]);
+    }
+    steps.extend([Step::Jump, Step::WalkTo(last)]);
     steps.extend([
         Step::LookAt(Vec3::new(-1.5, 1.6, -2.0)),
         Step::Shot("top"),

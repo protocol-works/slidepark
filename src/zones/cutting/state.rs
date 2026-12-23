@@ -41,6 +41,8 @@ const DIAMOND: f32 = 0.8;
 const FLOATS: f32 = 0.14;
 /// How far what bears somebody gives under a foot, and how fast.
 const GIVES: f32 = 0.045;
+/// What hangs in the wind gives less, so that the next one is still a step.
+const GIVES_IN_WIND: f32 = 0.02;
 const SOFT: f32 = 13.0;
 /// How much water there has to be in the slide.
 const ENOUGH: f32 = 0.5;
@@ -358,7 +360,8 @@ impl Cutting {
             let spring = &mut self.springs[index];
             spring.laden = laden;
             // It gives without swinging back, so that nobody is shaken.
-            let to = if laden { GIVES } else { 0.0 };
+            let gives = if index < FLYERS { GIVES } else { GIVES_IN_WIND };
+            let to = if laden { gives } else { 0.0 };
             let pull = SOFT * SOFT * (to - spring.low) - 2.0 * SOFT * spring.speed;
             spring.speed += pull * dt;
             spring.low += spring.speed * dt;
