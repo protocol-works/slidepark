@@ -20,7 +20,7 @@ const STARS: (f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0);
 /// Her own light: its colour, and how strong it is with none of her stars, for each of them, and once
 /// she is awake.
 pub const HERS: Vec3 = Vec3::new(0.55, 0.42, 1.0);
-const GROWS: (f32, f32, f32) = (26.0, 85.0, 520.0);
+const GROWS: (f32, f32, f32) = (26.0, 190.0, 620.0);
 
 /// A lamp: which of the scene's lights it is, and how strong by night and in the sea.
 struct Lamp {
@@ -65,9 +65,8 @@ impl Lamps {
         for (at, size) in ground::far_lamps() {
             hang(scene, at, (46.0, 0.0), 13.0 * size.sqrt());
         }
-        let stars = [0; 3].map(|_| {
-            scene.add_point_light(PointLight::new(Vec3::ZERO, STAR, 0.0, 17.0))
-        });
+        let stars =
+            [0; 3].map(|_| scene.add_point_light(PointLight::new(Vec3::ZERO, STAR, 0.0, 17.0)));
         let mut hers = PointLight::new(plan::ROOST.at, 0xff_ff_ff, 0.0, 64.0);
         hers.color = HERS.to_array();
         let her = scene.add_point_light(hers);
@@ -80,8 +79,9 @@ impl Lamps {
         }
     }
 
-    /// Moves her light on. Returns how strong it is on the cloud below.
-    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) -> f32 {
+    /// Moves her light on. Returns how strong it is on the cloud below, and how far the night has woken,
+    /// `0.0..=1.0`.
+    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) -> (f32, f32) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
         let has = sky.lit() as f32;
@@ -118,6 +118,7 @@ impl Lamps {
                 (GROWS.0 + GROWS.1 * self.has + GROWS.2 * galaxy) * breath
             };
         }
-        0.32 + 0.34 * self.has + 1.5 * galaxy
+        let woken = 0.2 * self.has + 0.4 * galaxy;
+        (0.32 + 0.52 * self.has + 1.2 * galaxy, woken)
     }
 }

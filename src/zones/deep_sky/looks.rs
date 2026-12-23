@@ -107,14 +107,15 @@ impl Looks {
     /// Draws the room as it is `time` seconds after it was built.
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let berth = sky.berth();
-        let much = self.lamps.show(scene, time, sky);
+        let (much, woken) = self.lamps.show(scene, time, sky);
         let glow = (berth.at, lamps::HERS, much);
         self.heavens.show(scene, sky, glow);
+        self.heavens.wake(scene, sky.wet, woken);
         self.valley.show(scene, time, sky);
         self.life.show(scene, time, sky);
         self.whale.show(scene, time, sky);
         self.webs.show(scene, time, sky);
-        self.hoops.show(scene, time, sky);
+        self.hoops.show(scene, time, sky, woken);
         self.puffs.show(scene, sky.wet, time, sky.feet, &sky.sag);
         self.glows.show(scene, time, sky);
         self.company.show(scene, time, sky);

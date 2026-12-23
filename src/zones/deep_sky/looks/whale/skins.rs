@@ -136,14 +136,24 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     let flesh = hide_of(in, view);
     let near = smoothstep(19.0, 6.0, far) * fill * select(0.0, 1.0, in.uv.x < 1.5);
     if (near > 0.0) {
-        n = normalize(mix(n, flesh.n, near));
-        let grain = dot(flesh.albedo, vec3<f32>(0.9));
+        // The pleats of her throat run along her, from behind her lips to her belly.
+        let turn = in.uv.y / 0.75 * 6.2831853;
+        let low = min(turn, 6.2831853 - turn);
+        let along = p.z / LONG + 0.5;
+        let pleated = smoothstep(1.62, 1.95, low) * smoothstep(0.60, 0.44, along) * select(0.0, 1.0, in.uv.y < 0.7505);
+        let wave = low * 66.0 + 0.7 * noise2(vec2<f32>(low * 5.0, p.z * 0.9));
+        let groove = pow(0.5 + 0.5 * cos(wave), 5.0) * pleated;
+        let aside = normalize(cross(in.back, n));
+        n = normalize(mix(n, flesh.n, near) + aside * sin(wave) * 0.55 * pleated * near);
+        // By night the pale of her throat is hardly paler than the rest.
+        let hue = dot(flesh.albedo, vec3<f32>(0.33));
+        let grain = (0.06 + 0.34 * smoothstep(0.01, 0.75, hue)) * (1.0 - 0.80 * groove);
         let lit = 0.35 + 0.65 * max(n.y, 0.0) + 0.9 * max(dot(n, MOON), 0.0);
-        var skin = vec3<f32>(0.0060, 0.0085, 0.0300) + vec3<f32>(0.070, 0.095, 0.270) * grain * lit;
+        var skin = vec3<f32>(0.0050, 0.0070, 0.0240) + vec3<f32>(0.085, 0.115, 0.330) * grain * lit;
         let gleam = max(dot(reflect(-view, n), MOON), 0.0);
         skin += vec3<f32>(0.34, 0.42, 0.62) * (pow(gleam, 14.0) * 0.16 + pow(gleam, 90.0) * 0.55) * flesh.wet;
-        c = mix(c, skin + c * 0.34, near * 0.86);
-        let salt = star3(p * 23.0, 0.13, 0.80) * 1.5 + star3(p * 51.0 + 3.0, 0.17, 0.84) * 0.9 * smoothstep(9.0, 3.0, far);
+        c = mix(c, skin + c * mix(0.34, 0.16, model.custom[4].y), near * 0.92);
+        let salt = star3(p * 13.0 + 7.0, 0.10, 0.62) * 3.2 + star3(p * 23.0, 0.13, 0.70) * 2.2 + star3(p * 51.0 + 3.0, 0.17, 0.80) * 1.1 * smoothstep(12.0, 4.0, far);
         glitter = glitter * mix(1.0, 0.7, near) + salt * near * (0.7 + 0.3 * twinkle);
     }
     c += mix(vec3<f32>(0.75, 0.86, 1.0), vec3<f32>(1.0, 0.84, 0.62), k) * glitter;
@@ -152,7 +162,7 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     let facing = max(dot(n, view), 0.0);
     let rim = pow(1.0 - facing, 2.6);
     c *= 0.62 + 0.38 * n.y * select(1.0, -0.4, within) + 0.25;
-    c += mix(vec3<f32>(0.30, 0.55, 1.25), vec3<f32>(1.10, 0.62, 0.85), k) * rim * 0.95;
+    c += mix(vec3<f32>(0.30, 0.55, 1.25), vec3<f32>(1.10, 0.62, 0.85), k) * rim * (0.95 - 0.78 * near);
     if (in.uv.x > 1.5 && in.uv.x < 3.5) {
         // Her eye is the brightest of them.
         let q = vec2<f32>((in.uv.x - 2.25) * 6.2831853, (in.uv.y - 0.5) * 3.14159265);

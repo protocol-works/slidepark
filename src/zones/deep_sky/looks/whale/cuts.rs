@@ -83,10 +83,18 @@ pub fn cut_lips(whole: &MeshData) -> MeshData {
             let n = Vec3::from(p.normal).lerp(Vec3::from(q.normal), t);
             let mut uv = [mix(p.uv[0], q.uv[0]), mix(p.uv[1], q.uv[1])];
             // On either side of her the line is counted from her back.
-            let down = if uv[1] > body::BODY_V * 0.5 { -1.0 } else { 1.0 };
+            let down = if uv[1] > body::BODY_V * 0.5 {
+                -1.0
+            } else {
+                1.0
+            };
             let off = if up { -0.001 } else { APART };
             uv[1] += down * off / TAU * body::BODY_V;
-            (cut.vertices).push(Vertex::new(pos.to_array(), n.normalize_or(Vec3::Y).to_array(), uv));
+            (cut.vertices).push(Vertex::new(
+                pos.to_array(),
+                n.normalize_or(Vec3::Y).to_array(),
+                uv,
+            ));
             (cut.vertices.len() - 1) as u16
         };
         let up = far[i] <= 0.0;

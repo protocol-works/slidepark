@@ -89,7 +89,11 @@ pub fn add(
     let rubber = |hex: u32| plain(hex, 0.24, 0.0).with_translucency(0.35, hex);
     let [red, white, blue] = pile.rubber;
     let sets = [
-        ("lamp-iron", pile.iron, enamel.with_color_hex(0x2a4a40)),
+        (
+            "lamp-iron",
+            pile.iron,
+            enamel.with_color_hex(0x243a34).with_normal_scale(0.3),
+        ),
         ("steel", pile.steel, steel.with_color_hex(0xd4dadc)),
         ("brass", pile.brass, brass),
         ("cream", pile.cream, enamel.with_color_hex(0xf2e6cc)),

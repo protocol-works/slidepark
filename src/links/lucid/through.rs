@@ -44,6 +44,9 @@ const TURN: (f32, f32) = (44.0, 30.8);
 const BEAT: f32 = 6.5;
 /// How high the top of the cloud is that she lies in.
 const CLOUD: f32 = -3.4;
+/// How far over the middle of the turns her heart hangs: high enough to be seen in full over the rim of
+/// the trough from the end of her throat.
+const HANGS: f32 = 1.0;
 
 /// The middle of what the ride goes round.
 fn heart_of(rail: &Rail) -> Vec3 {
@@ -85,7 +88,17 @@ fn hang(gilt: &mut Batch, rail: &Rail, her: &Her) {
         let at = rail.position(s);
         let (_, right, up) = rail.frame(s);
         let on = rail.tangent(s);
-        hoop(&mut cradles, at, on, right, up, (WIDE, WIDE + 0.05), 0.05, 0.62 * PI, 30);
+        hoop(
+            &mut cradles,
+            at,
+            on,
+            right,
+            up,
+            (WIDE, WIDE + 0.05),
+            0.05,
+            0.62 * PI,
+            30,
+        );
         let spine = her.skin(her.share(at.x), 0.0, 0.75);
         for side in [-1.0_f32, 1.0] {
             let a = 0.62 * PI * side;
@@ -122,13 +135,14 @@ pub fn dress(
     }
     let [hole, long, wide] = her.way_out();
     let blows = her.blows();
+    let at_heart = middle + Vec3::Y * HANGS;
 
     let bays = format!("const FIRST: f32 = {:.5};\n", her::FIRST);
     let module = [MODULE_WGSL, COMMON_WGSL, WITHIN_WGSL, &bays, FLESH_WGSL];
     let look = ShaderMaterial::new(module.concat())
         .with_double_sided(true)
         .with_uniform(0, [0.0, her.share(middle.x), her::APART, 0.0])
-        .with_uniform(1, middle.extend(0.0).to_array())
+        .with_uniform(1, at_heart.extend(0.0).to_array())
         .with_uniform(2, her.middle())
         .with_uniform(3, [hole, long, wide, 1.0]);
     let sides = (her.sides(rail, OPEN.0 * length - 0.7).into_iter())
@@ -143,13 +157,13 @@ pub fn dress(
     her.spine(&mut gilt);
     hang(&mut gilt, rail, &her);
     let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{GILT_WGSL}"))
-        .with_uniform(0, middle.extend(0.0).to_array())
+        .with_uniform(0, at_heart.extend(0.0).to_array())
         .with_uniform(1, blows.extend(1.0).to_array());
     let mut bones = (gilt.finish().into_iter())
         .map(|mesh| scene.add(unseen(Geometry::custom(mesh), look.clone(), "her-ribs")))
         .collect::<Vec<_>>();
     let feet = add_glass(scene, feet, glass([1.0, 0.50, 0.20], 0.9), "rib-lights");
-    let mut heart = heart::Heart::new(scene, ctx, middle, &her)?;
+    let mut heart = heart::Heart::new(scene, ctx, at_heart, &her)?;
     bones.push(heart.cage(scene, look));
     let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{SHAFT_WGSL}"))
         .additive()
@@ -225,7 +239,7 @@ pub fn dress(
     let spout = scene.add(unseen(Geometry::custom(spray), look, "spout"));
 
     // Her heart is a light, too: the only one in there that moves, and that slowly.
-    let shines = move |much: f32| PointLight::new(middle, 0xff8a5a, much, 24.0);
+    let shines = move |much: f32| PointLight::new(at_heart, 0xff8a5a, much, 24.0);
     let lamp = scene.add_point_light(shines(20.0));
     // What there is of its light under the trough where that climbs away over the throat.
     let climbs = rail.position(0.435 * length) - Vec3::Y * 2.1;
@@ -252,7 +266,13 @@ pub fn dress(
         let answered = strikes.answered();
         let swell = answered.map_or(0.0, |age| smooth(0.2, 2.0, age) * smooth(13.0, 7.0, age));
         // From where the rider was then; and it leaves them a little brighter for good.
-        origin = answered.map(|age| if age > 0.0 { origin.unwrap_or(rib(0.0)) } else { rib(0.0) });
+        origin = answered.map(|age| {
+            if age > 0.0 {
+                origin.unwrap_or(rib(0.0))
+            } else {
+                rib(0.0)
+            }
+        });
         let mut answer = [Vec4::ZERO; 3];
         if let (Some(age), Some(from)) = (answered, origin) {
             answer[0] = Vec4::new(from, age * 3.2, 0.16, 1.15 * smooth(0.0, 0.5, age));

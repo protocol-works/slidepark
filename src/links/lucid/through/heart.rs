@@ -95,7 +95,11 @@ impl Heart {
                 .map(|j| {
                     let t = j as f32 / 14.0;
                     let sway = 0.022 * (t * 9.0 + k as f32 * 1.7).sin() * (1.0 - t);
-                    outside(turn + (to - turn) * t + sway, v + (below - v) * t, -0.2 * thick - 0.8 * thick * t * t)
+                    outside(
+                        turn + (to - turn) * t + sway,
+                        v + (below - v) * t,
+                        -0.2 * thick - 0.8 * thick * t * t,
+                    )
                 })
                 .collect();
             cords.bent(&way, thick, 9);

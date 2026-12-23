@@ -14,7 +14,7 @@ use crate::zone::{BuildCtx, BuildResult};
 pub const MOON: Vec3 = Vec3::new(0.640, 0.390, -0.662);
 
 /// Texture 0 = the moon, uniform 0 = the way to it, uniform 1.y = how deep one is
-/// in the great cloud.
+/// in the great cloud, 1.z = how far the night has woken with the whale.
 const NIGHT_WGSL: &str = r#"
 fn stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
     // Over the sides of a cube, so that they are as large everywhere.
@@ -47,7 +47,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let milky = exp(-pow((across + (lane - 0.5) * 0.30) / 0.27, 2.0));
     let dark = smoothstep(0.42, 0.62, wool(dir * 2.9 + 8.0)) * exp(-pow(across / 0.13, 2.0));
     let glow = smoothstep(0.30, 0.78, lane) * milky * (1.0 - 0.75 * dark);
-    c += mix(vec3<f32>(0.040, 0.042, 0.090), vec3<f32>(0.115, 0.070, 0.105), smoothstep(0.45, 0.8, lane)) * glow;
+    c += mix(vec3<f32>(0.040, 0.042, 0.090), vec3<f32>(0.115, 0.070, 0.105), smoothstep(0.45, 0.8, lane)) * glow * (1.0 + 1.5 * model.custom[1].z);
+    // With her light the air over the cloud gets a colour.
+    c += vec3<f32>(0.026, 0.019, 0.058) * exp(-up * 2.4) * model.custom[1].z;
     let many = stars(dir, 46.0, 0.060) * 3.4 + stars(dir.zxy, 96.0, 0.095) * 1.5 + stars(dir.yzx, 170.0, 0.17) * (0.35 + 1.6 * milky);
     let warm = noise2(dir.xy * 31.0 + dir.z * 17.0);
     c += mix(vec3<f32>(0.70, 0.82, 1.0), vec3<f32>(1.0, 0.84, 0.66), smoothstep(0.55, 0.85, warm)) * many * smoothstep(-0.02, 0.10, dir.y);
@@ -157,7 +159,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 /// How much of the moon gets past what hangs over the cloud: `hung` are its places, and how wide it is.
 fn shade_wgsl(hung: &[(Vec3, f32)]) -> String {
     let places: String = (hung.iter())
-        .map(|(at, wide)| format!("vec4<f32>({:.2}, {:.2}, {:.2}, {wide:.2}), ", at.x, at.y, at.z))
+        .map(|(at, wide)| {
+            format!(
+                "vec4<f32>({:.2}, {:.2}, {:.2}, {wide:.2}), ",
+                at.x, at.y, at.z
+            )
+        })
         .collect();
     let many = hung.len();
     let all = if many == 0 {
@@ -399,6 +406,22 @@ impl Heavens {
         scene.directional_light.intensity = AIR.strength * share;
         let (above, below, much) = AIR.round;
         scene.hemisphere_light = Some(HemisphereLight::new(above, below, much * share.max(0.5)));
+    }
+
+    /// The night with the light of the whale in it: `woken` is how far she has got, `0.0..=1.0`.
+    pub fn wake(&self, scene: &mut Scene, wet: bool, woken: f32) {
+        if let Some(shader) = scene.shader_mut(self.dome) {
+            shader.uniforms[1][2] = woken;
+        }
+        if !wet {
+            // What comes from all round gets lighter and more violet.
+            let (above, below, much) = AIR.round;
+            scene.hemisphere_light = Some(HemisphereLight::new(
+                above,
+                below,
+                much * (1.0 + 1.25 * woken),
+            ));
+        }
     }
 
     /// Presses the cloud in by `deep` metres round `at`.

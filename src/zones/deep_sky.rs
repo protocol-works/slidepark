@@ -57,7 +57,10 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     let lip = ARRIVAL + Vec3::new(0.0, 1.0, 1.2);
     zone.way_in = Some(Gate::Chute(Chute::new(vec![lip + Vec3::Z * 2.0, lip])));
     zone.bake = BakeSpec::disabled();
-    zone.post = crate::vision::without_ghosts(crate::look::base());
+    // Without contact shadows: the engine looks for them in the picture alone, and finds steps of them in
+    // the canvas of the parasol, which the moon shines through.
+    zone.post = crate::vision::without_ghosts(crate::look::base())
+        .with_contact_shadows(ContactShadowConfig::disabled());
     zone.shots = vec![Shot::new(
         "arrival",
         ARRIVAL + Vec3::Y * 1.62,

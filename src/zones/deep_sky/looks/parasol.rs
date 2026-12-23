@@ -49,7 +49,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (dot(n, view) < 0.0) { n = -n; }
     let panel = floor(in.uv.x * 16.0);
     let red = fract(panel * 0.5) * 2.0;
-    let weave = 0.90 + 0.10 * noise2(in.uv * vec2<f32>(620.0, 160.0));
+    // Threads of canvas, as far as one can make them out, and slubs in them.
+    let q = in.uv * vec2<f32>(1290.0, 230.0);
+    let seen = 1.0 - smoothstep(vec2<f32>(0.25), vec2<f32>(0.6), fwidth(q));
+    let threads = 0.5 + 0.25 * (cos(q.x * 6.2831853) * seen.x + cos(q.y * 6.2831853) * seen.y);
+    let slubs = noise2(in.uv * vec2<f32>(310.0, 9.0)) * 0.5 + noise2(in.uv * vec2<f32>(48.0, 120.0)) * 0.5;
+    let weave = 0.84 + 0.16 * threads + 0.10 * slubs;
     var c = mix(vec3<f32>(0.80, 0.74, 0.62), vec3<f32>(0.62, 0.075, 0.055), red) * weave;
     let seam = smoothstep(0.03, 0.0, abs(fract(in.uv.x * 8.0 + 0.5) - 0.5) * min(in.uv.y, 1.0));
     c *= 1.0 - 0.5 * seam;

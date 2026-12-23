@@ -297,7 +297,8 @@ impl School {
         Self {
             fish: Geometry::custom(fishes.mesh()),
             lights: Geometry::custom(lights),
-            scales: sunken(true, &[ROUND_WGSL, SCALES_WGSL, FISH_WGSL, SWIMS_WGSL]).with_double_sided(true),
+            scales: sunken(true, &[ROUND_WGSL, SCALES_WGSL, FISH_WGSL, SWIMS_WGSL])
+                .with_double_sided(true),
             streak,
         }
     }

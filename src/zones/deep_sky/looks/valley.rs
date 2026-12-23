@@ -52,7 +52,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     n = normalize(n + bend * 0.9);
     let to = whale.xyz - in.world_pos;
     let far = length(to);
-    let lights = whale.w * (0.25 + 0.75 * max(dot(n, to / far), 0.0)) / (1.0 + pow(far / 72.0, 4.0));
+    let lights = whale.w * (0.25 + 0.75 * max(dot(n, to / far), 0.0)) / (1.0 + pow(far / 125.0, 4.0));
     let moon = max(dot(n, normalize(model.custom[3].xyz)), 0.0) * 0.10 + 0.02;
     var c = albedo * (vec3<f32>(0.62, 0.66, 1.0) * lights * 0.62 + vec3<f32>(0.55, 0.65, 1.0) * moon * min(whale.w * 3.0, 1.0));
     c += vec3<f32>(1.0, 0.56, 0.22) * own.w;

@@ -258,8 +258,8 @@ impl Glows {
             if let Some(place) = scene.transform_mut(*node) {
                 let out = berth.turn * out;
                 place.position = berth.place(at) + out * 0.12;
-                place.rotation = Quat::from_rotation_arc(Vec3::Y, out)
-                    * Quat::from_rotation_y(0.05 * time);
+                place.rotation =
+                    Quat::from_rotation_arc(Vec3::Y, out) * Quat::from_rotation_y(0.05 * time);
             }
         }
         let passed = sky.things[FALLING].passed().filter(|_| !sky.wet);

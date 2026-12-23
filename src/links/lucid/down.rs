@@ -214,7 +214,11 @@ impl Vapour {
         let sea = Vec3::new(0.16, 1.05, 0.90);
         let tint = Vec3::ONE.lerp(sea, green);
         // From the sea it thins out within a few metres.
-        let gone = if deep > 0.0 { smooth(3.2, 7.5, deep) } else { 0.0 };
+        let gone = if deep > 0.0 {
+            smooth(3.2, 7.5, deep)
+        } else {
+            0.0
+        };
         for (nodes, cross) in self.puffs.iter().zip([dives.under, dives.up, dives.down]) {
             let near = (s - cross).abs();
             // From under the cloud only those one has just come through, or is coming to.
@@ -312,7 +316,10 @@ pub fn dress(
         .additive()
         .with_depth_write(false)
         .with_double_sided(true);
-    for (from, to) in [(dives.under + 1.0, dives.up - 1.0), (dives.down + 1.0, dives.mouth)] {
+    for (from, to) in [
+        (dives.under + 1.0, dives.up - 1.0),
+        (dives.down + 1.0, dives.mouth),
+    ] {
         let light = Geometry::custom(threads(rail, from, to));
         sea.push(scene.add(unseen(light, look.clone(), "sea-threads")));
     }
@@ -391,7 +398,8 @@ pub fn dress(
                 return rod_at(&rail, from, ahead, k as u32).extend(0.9 * shows);
             };
             let much = 2.6 * smooth(0.0, 0.6, age) * smooth(5.6, 3.8, age);
-            let ahead = (s + 1.0 + 4.6 * age + 5.0 * k as f32 / (IN_A_ROW - 1) as f32 * 2.0).min(to);
+            let ahead =
+                (s + 1.0 + 4.6 * age + 5.0 * k as f32 / (IN_A_ROW - 1) as f32 * 2.0).min(to);
             round(&rail, ahead, LIFT).0.extend(much)
         });
         let glows = strikes.glows(answer);

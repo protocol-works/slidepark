@@ -48,11 +48,17 @@ pub struct Hoops {
 
 impl Hoops {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
-        let iron = (ctx.assets.material(scene, "links", "rust_steel", 0.45)?)
-            .with_color_hex(0x5a6472)
-            .with_metallic(0.35)
+        let iron = (ctx.assets.material(scene, "links", "tram_paint", 0.8)?)
+            .with_color_hex(0x3a4450)
+            .with_normal_scale(0.35)
+            .with_rim(0.0);
+        // The poles have stood in the sea, or will.
+        let grey = (ctx.assets.material(scene, "links", "rust_steel", 1.3)?)
+            .with_color_hex(0xb4c0c2)
+            .with_metallic(0.0)
             .with_rim(0.0);
         let mut frames = Parts::new();
+        let mut poles = Parts::new();
         let mut all = Vec::new();
         for (at, way) in plan::hoops() {
             let side = way.cross(Vec3::Y);
@@ -69,7 +75,7 @@ impl Hoops {
             }
             // The pole, with a collar and two scrolls that hold the hoop.
             let foot = on(PI, WIDE + 0.17);
-            frames.rod(foot.with_y(BED - 0.5), foot, 0.062, 14);
+            poles.rod(foot.with_y(BED - 0.5), foot, 0.062, 14);
             frames.turned(
                 &[
                     (0.0, -0.42),
@@ -134,10 +140,12 @@ impl Hoops {
         }
         let frames = Mesh::new(Geometry::custom(frames.mesh()), iron).with_name("hoops");
         scene.add(frames);
+        scene.add(Mesh::new(Geometry::custom(poles.mesh()), grey).with_name("hoop-poles"));
         Ok(Self { all, then: 0.0 })
     }
 
-    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
+    /// `woken` is how far the night has woken with the whale.
+    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky, woken: f32) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
         for hoop in &mut self.all {
@@ -146,10 +154,11 @@ impl Hoops {
             hoop.swell += (to - hoop.swell) * (1.0 - (-dt / SWELLS).exp());
             if let Some(shader) = scene.shader_mut(hoop.bulbs) {
                 let turn = time / 5.0 % 1.0;
-                shader.uniforms[0] = [0.55 + 0.8 * hoop.swell, 0.0, turn, 0.5 + 0.7 * hoop.swell];
+                let own = 0.42 + 0.60 * woken;
+                shader.uniforms[0] = [own + 0.8 * hoop.swell, 0.0, turn, own + 0.7 * hoop.swell];
             }
             if let Some(shader) = scene.shader_mut(hoop.halo) {
-                shader.uniforms[0][0] = 0.22 + 0.45 * hoop.swell;
+                shader.uniforms[0][0] = 0.17 + 0.32 * woken + 0.45 * hoop.swell;
             }
         }
     }
