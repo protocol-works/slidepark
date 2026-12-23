@@ -172,3 +172,18 @@ they have no seam.
 | `loop_waltz.flac` | The waltz on a synthetic piano, from a worn gramophone record | loop, 29.76 | -24.0 LUFS | -11.6 dBFS |
 | `piano_waltz.flac` | Its first two bars by the piano itself, and a last chord | 5.62 | -21.0 LUFS | -8.4 dBFS |
 | `piano_note.flac` | One low key of the same piano | 3.4 | -21.0 LUFS | -10.0 dBFS |
+
+The song the queue for the late tram waits with is computed by `tools/summer.py` (NumPy, fixed seeds,
+22.05 kHz, packed with `flac`), which needs none of the other files:
+
+```bash
+python3 assets/audio/tools/summer.py assets/audio
+```
+
+It was written for this game, four chords and a tune that stand as tables in that script; it is no known
+song, and there is no sample in it.
+
+| File | What it is | Final (s) | RMS | Peak |
+| --- | --- | --- | --- | --- |
+| `summer_song.flac` | Sixteen beats of it out of a boombox, with a tail that runs into the next sixteen | 9.12 | -17.4 dBFS | -4.2 dBFS |
+| `summer_thin.flac` | The same as others hear it out of headphones | 9.12 | -28.4 dBFS | -10.5 dBFS |

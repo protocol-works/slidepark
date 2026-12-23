@@ -379,7 +379,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     glazing::doors(&mut stage, &mats);
     roof::deck(&mut stage, &mats);
     roof::trusses(&mut stage, &mats);
-    roof::overhead(&mut stage, &mats);
+    let bulbs = roof::overhead(&mut stage, &mats);
     props::arrival(&mut stage, &mats);
     landing::build(&mut stage, &mats);
     props::office(&mut stage, &mats);
@@ -391,7 +391,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Vec3::new(TRACKS[0], 0.0, WRECK_Z),
     );
     let tram_origin = Vec3::new(TRACKS[1], 0.012, TRAM_Z);
-    let lamps = tram::build(
+    let running = tram::build(
         &mut stage,
         &mats,
         &[
@@ -409,10 +409,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     );
     saloon::boardable_colliders(&mut stage, tram_origin);
     // The wreck is not for boarding: one solid body down to the rails.
-    stage.solid(
-        Vec3::new(TRACKS[0] - 1.25, 0.0, WRECK_Z - tram::HALF_LEN - 0.45),
-        Vec3::new(TRACKS[0] + 1.25, 3.4, WRECK_Z + tram::HALF_LEN + 0.45),
-    );
+    for (from, to) in late::wreck_solids() {
+        stage.solid(from, to);
+    }
     nature::growth(&mut stage, &mats, &openings);
     ground::marks(&mut stage, &mats);
     yard::build(&mut stage, &mats);
@@ -440,11 +439,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.colliders = colliders;
     let stuff = Stuff::new(ctx, &mut zone.scene);
     let print = ctx.material(&mut zone.scene, "switchboard", 1.0)?;
-    zone.puzzle = Some(puzzle::plan(puzzle::Power {
+    let plan = puzzle::plan(puzzle::Power {
         iron: mats.iron,
         porcelain: mats.porcelain,
         print: print.with_rim(0.0).with_roughness(0.5),
-        lamps,
+        lamps: running.lamps.clone(),
         stuff,
         overgrowth,
         as_new: puzzle::AsNew {
@@ -466,7 +465,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             // The puddles stay: that roof always leaked.
             gone: vec![mats.marks, mats.leaves, mats.stain, mats.weeds],
         },
-    }));
+    });
+    late::join(ctx, &mut zone, &mats, plan, running.parts, &bulbs)?;
     zone.then_gain = 2.2;
 
     // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.
@@ -655,6 +655,5 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Step::Shot("boarding"),
         Step::WalkTo(exit.trigger_center),
     ];
-    zone.revisit = Some(late::revisit);
     Ok(zone)
 }

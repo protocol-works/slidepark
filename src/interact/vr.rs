@@ -224,7 +224,7 @@ impl Play {
                 return false;
             };
             let gameplay = &loaded.zone.gameplay;
-            if toy >= gameplay.toys.len() {
+            if toy >= gameplay.toys.len() || !runtime.has_toy(toy) {
                 return false;
             }
             runtime.play(gameplay, toy);

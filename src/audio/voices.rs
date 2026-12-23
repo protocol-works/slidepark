@@ -5,6 +5,7 @@
 //! The times are those of the rooms' own animations. Where a sound that is already there does at
 //! another rate, it is used again: every new one has to be downloaded.
 
+mod depot;
 mod hotel;
 mod house;
 mod miniature;
@@ -61,15 +62,17 @@ pub const BOOTH: Vec3 = Vec3::new(1.2, 5.5, 10.7);
 pub const FIRST_ROW: Vec3 = Vec3::new(1.4, 1.2, -3.4);
 
 /// All of them, by room.
-const ROOMS: [&[Voice]; 4] = [
+const ROOMS: [&[Voice]; 5] = [
     house::VOICES,
     pier::VOICES,
     hotel::VOICES,
     miniature::VOICES,
+    depot::VOICES,
 ];
 
 /// How many there are.
-pub const COUNT: usize = ROOMS[0].len() + ROOMS[1].len() + ROOMS[2].len() + ROOMS[3].len();
+pub const COUNT: usize =
+    ROOMS[0].len() + ROOMS[1].len() + ROOMS[2].len() + ROOMS[3].len() + ROOMS[4].len();
 
 /// All of them, in the order of their indices.
 pub fn all() -> impl Iterator<Item = &'static Voice> {
