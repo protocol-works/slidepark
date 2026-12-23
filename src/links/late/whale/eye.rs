@@ -80,12 +80,16 @@ pub(super) fn lids() -> MeshData {
         let ball = (BALL * BALL - inner.length_squared()).max(0.0).sqrt() - DEEP;
         // A heavy lid above, with two folds in it, and a bag below.
         let heavy = 1.0 - 0.45 * below;
-        let ridge = |at: f32, wide: f32| (-((v - at) / wide).powi(2)).exp();
+        // They wander, and run out before and behind.
+        let wander = v + 0.035 * (3.0 * a + 1.0).sin() + 0.022 * (5.0 * a + 0.4).sin();
+        let ridge = |at: f32, wide: f32| (-((wander - at) / wide).powi(2)).exp();
+        let runs = 0.25 + 0.75 * n * n;
+        let other = 0.35 + 0.65 * (0.5 + 0.5 * (2.0 * a + 2.2).sin());
         let height = (ball - 0.006) * (1.0 - smooth(0.0, 0.85, v))
             + 0.022 * heavy * smooth(0.0, 0.10, v) * (1.0 - smooth(0.16, 0.95, v))
-            + 0.0100 * heavy * ridge(0.44, 0.070)
-            + 0.0070 * ridge(0.62, 0.060)
-            - 0.0050 * ridge(0.33, 0.035)
+            + 0.0085 * heavy * runs * ridge(0.44, 0.085)
+            + 0.0040 * other * ridge(0.62, 0.080)
+            - 0.0055 * runs * ridge(0.33, 0.030)
             - 0.0045 * smooth(0.86, 1.0, v);
         let (s, round) = (body::EYE.0 + at.x / LENGTH, body::EYE.1 + at.y / metres);
         (

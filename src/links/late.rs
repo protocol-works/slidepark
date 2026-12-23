@@ -62,13 +62,13 @@ use sky::Now;
 const LOOKS: [(f32, f32, f32); 16] = [
     (0.0, 0.30, 0.0),
     (5.0, 0.30, 0.0),
-    (12.0, -1.15, -0.10),
-    (22.6, -1.02, -0.20),
+    (12.0, -1.30, 0.03),
+    (22.6, -1.12, -0.12),
     (26.8, -0.26, -0.02),
     (29.6, -0.52, -0.08),
-    (31.4, -1.05, -0.24),
-    (33.3, -1.70, -0.32),
-    (35.8, -2.02, -0.28),
+    (31.4, -1.05, -0.20),
+    (33.3, -1.70, -0.27),
+    (35.8, -2.02, -0.16),
     (40.0, -0.30, 0.04),
     (44.6, 0.85, 0.06),
     (49.0, 1.24, 0.02),
@@ -96,6 +96,10 @@ const MARKS: [(f32, &str); 15] = [
     (94.0, "one-lantern"),
     (99.5, "quiet"),
 ];
+
+/// How deep the grain of the varnish is. Lit along by a low sun or by neon it would sparkle, so on the way
+/// it is worn smooth; at both ends the wood is that of the places there.
+const GRAIN: [(f32, f32); 4] = [(4.0, 1.0), (9.0, 0.25), (93.0, 0.25), (97.0, 1.0)];
 
 /// When the scripted passenger pulls the cord: for the stop, in the water, and down the train.
 const PULLS: [f32; 4] = [23.6, 64.5, 74.0, 85.0];
@@ -156,6 +160,8 @@ struct Show {
     stop: stop::Stop,
     whale: whale::Whale,
     train: train::Train,
+    /// The woodwork, and how deep its grain is where the ride begins.
+    wood: Vec<(NodeId, f32)>,
     lights: lights::Lights,
     water: water::Water,
     rope: rings::Rope,
@@ -198,6 +204,15 @@ impl Show {
         self.whale.show(scene, &now, lamps * 0.4);
         let wet = (water::Water::stands(ride) / 0.16).clamp(0.0, 1.0);
         self.train.draw(scene, &drawn, body, (lamps, sun, wet));
+        for (node, deep) in &self.wood {
+            let deep = deep * along(&GRAIN, ride);
+            if let Some(mesh) = scene.mesh_mut(*node) {
+                mesh.material.normal_scale = deep;
+            }
+            if let Some(row) = scene.instanced_mesh_mut(*node) {
+                row.material.normal_scale = deep;
+            }
+        }
         let (dusk, night) = sky::Sky::hours(ride);
         let mix = |hours: [Vec3; 3]| {
             let [day, late, dark] = hours;
@@ -298,6 +313,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         })
         .ok_or("the tram car has no body")?;
     let train = train::Train::new(&mut scene, body, lights);
+    let varnished = |name: &str| ["tram-varnish", "tram-benches", "late-arch"].contains(&name);
+    let wood: Vec<(NodeId, f32)> = (scene.meshes().iter())
+        .map(|mesh| (mesh.node, mesh.material.normal_scale))
+        .chain(
+            (scene.instanced_meshes().iter()).map(|row| (row.node, row.mesh.material.normal_scale)),
+        )
+        .filter(|(node, _)| (scene.graph().node(*node)).is_some_and(|node| varnished(&node.name)))
+        .collect();
     let leaves = ctx
         .assets
         .texture("links/first_kelp.webp", TexKind::Color)?;
@@ -349,6 +372,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         stop,
         whale,
         train,
+        wood,
         lights,
         water,
         rope,

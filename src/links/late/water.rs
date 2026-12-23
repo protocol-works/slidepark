@@ -64,7 +64,7 @@ fn room(p: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
     }
     let near = off * off + q.x * q.x;
     let board = vec3<f32>(0.62, 0.52, 0.36) * (lamp * (0.18 + 1.1 * exp(-near * 1.6)) + dark);
-    return (board + lamp * 7.0 * smoothstep(0.034, 0.012, near)) * fade;
+    return (board + lamp * 6.0 * smoothstep(0.075, 0.015, near)) * fade;
 }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -91,7 +91,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let n = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
     let mirrored = reflect(-v, n);
     let d = normalize(vec3<f32>(mirrored.x, max(mirrored.y, 0.02), mirrored.z));
-    let fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+    let fresnel = 0.09 + 0.91 * pow(1.0 - max(dot(n, v), 0.0), 3.4);
     let lamp = model.custom[1].rgb * model.custom[1].w;
     let off = lamp_off(-p.z);
     let light = lamp * (0.35 + 0.55 * exp(-off * off * 0.8)) + model.custom[6].rgb;
@@ -151,10 +151,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Thin at its edges, and the rib down its middle is dark.
     let blade = fract(in.uv.x) * 2.0 - 1.0;
     let thin = 0.45 + 0.55 * smoothstep(0.05, 0.45, abs(blade));
-    let through = picture.rgb * vec3<f32>(0.42, 0.78, 0.16) * thin * (lamp * (0.22 + 1.9 * against) * (1.0 - in.uv.y * 0.3) + model.custom[6].rgb * 0.9);
+    let through = picture.rgb * vec3<f32>(0.20, 0.42, 0.055) * thin * (lamp * (0.10 + 2.4 * against) * (1.0 - in.uv.y * 0.3) + model.custom[6].rgb * 0.45);
     let shine = pow(1.0 - abs(dot(n, view)), 3.0) * 0.10;
     let ring = rings(z);
-    return vec4<f32>(leaf * light * 1.5 + through + light * shine + ring * leaf * 1.2, 1.0);
+    return vec4<f32>(leaf * vec3<f32>(0.72, 0.85, 0.80) * light * (0.55 + 0.75 * thin) + through + light * shine + ring * leaf * 1.2, 1.0);
 }
 "#;
 

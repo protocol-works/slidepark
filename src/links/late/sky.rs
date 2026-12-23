@@ -55,7 +55,7 @@ fn evening(dir: vec3<f32>) -> vec3<f32> {
         let up = max(dir.y, 0.0);
         let west = dot(normalize(dir.xz + vec2<f32>(1e-4, 0.0)), normalize(sun.xz)) * 0.5 + 0.5;
         let grey = dot(color, vec3<f32>(0.3, 0.5, 0.2));
-        var blue = mix(vec3<f32>(0.040, 0.075, 0.235), vec3<f32>(0.165, 0.180, 0.330), exp(-up * 3.8));
+        var blue = mix(vec3<f32>(0.022, 0.048, 0.190), vec3<f32>(0.095, 0.125, 0.300), exp(-up * 3.8));
         blue += vec3<f32>(0.95, 0.34, 0.13) * pow(west, 3.0) * exp(-up * 8.0) * 0.75;
         blue += vec3<f32>(0.45, 0.16, 0.24) * pow(west, 1.5) * exp(-up * 3.6) * 0.30;
         blue *= mix(1.25, 0.62, smoothstep(0.12, 0.62, grey));
@@ -451,7 +451,6 @@ impl Sky {
     }
 
     /// The sun, the sky and the fog.
-
     fn light(
         &self,
         scene: &mut Scene,
@@ -478,8 +477,8 @@ impl Sky {
         let height = low * (1.0 - dusk) + 0.13 * dusk + 0.5 * night;
         light.direction = hour.sun_dir.with_y(height).normalize();
         if let Some(sky) = &mut scene.hemisphere_light {
-            let above = toward(tint(hour.hemisphere.0, 1.0), [0.17, 0.26, 0.62], gone);
-            let below = toward(tint(hour.hemisphere.1, 1.0), [0.085, 0.085, 0.13], gone);
+            let above = toward(tint(hour.hemisphere.0, 1.0), [0.095, 0.165, 0.47], gone);
+            let below = toward(tint(hour.hemisphere.1, 1.0), [0.040, 0.046, 0.085], gone);
             sky.sky_color = between([above, [0.40, 0.26, 0.52], [0.10, 0.12, 0.30]], dusk, night);
             sky.ground_color =
                 between([below, [0.42, 0.20, 0.24], [0.07, 0.06, 0.13]], dusk, night);
@@ -496,7 +495,7 @@ impl Sky {
             // From high up the valley lies in the evening, and the woods beyond it are its colour.
             let high = high(ride) * (1.0 - dusk);
             let day = Vec3::from(tint(hour.haze, 1.0)).lerp(Vec3::new(0.46, 0.28, 0.235), high);
-            let day = day.lerp(Vec3::new(0.105, 0.120, 0.220), gone);
+            let day = day.lerp(Vec3::new(0.050, 0.072, 0.190), gone);
             let clear = between(
                 [day.to_array(), [0.21, 0.12, 0.23], [0.016, 0.014, 0.040]],
                 dusk,
@@ -514,7 +513,9 @@ impl Sky {
             fog.far = far * (24.0 / far).powf(cloud.sqrt());
             // Down the train the same car goes over into the haze of its own lamps.
             let haze = (Drawn::at(ride, 0.0).count / 3.0).min(1.0);
+            // As that goes back it is the haze of the night, out of which Terminus comes.
             let lamplit = Vec3::new(0.088, 0.054, 0.031);
+            let lamplit = lamplit.lerp(Vec3::new(0.017, 0.014, 0.040), smooth(89.5, 92.0, ride));
             fog.color = Vec3::from(fog.color).lerp(lamplit, haze).to_array();
             fog.near += (11.0 - fog.near) * haze;
             fog.far *= (50.0 / fog.far).powf(haze);

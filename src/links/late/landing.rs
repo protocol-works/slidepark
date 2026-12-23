@@ -9,8 +9,10 @@ use crate::links::meshkit::{Batch, add_batch, smooth};
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::terminus::Distant;
 
-/// When it can be seen at all, and how bright the lantern is, second by second: a star first.
+/// When it can be seen at all, and the station behind it, and how bright the lantern is, second by second:
+/// a star first.
 const THERE: f32 = 84.0;
+const STATION: f32 = 91.6;
 const BURNS: [(f32, f32); 3] = [(88.0, 0.0), (92.0, 0.6), (96.5, 1.0)];
 /// And the lamps of the station behind it, which come out of the dark after it.
 const LAMPS: [(f32, f32); 2] = [(92.5, 0.0), (98.0, 1.0)];
@@ -270,6 +272,6 @@ impl Landing {
         }
         let (_, night) = super::sky::Sky::hours(ride);
         let dusk = (GOLDEN.sun_dir, night);
-        (self.station).show(scene, there, along(&LAMPS, ride), dusk, time);
+        (self.station).show(scene, ride > STATION, along(&LAMPS, ride), dusk, time);
     }
 }

@@ -18,6 +18,7 @@ use super::line::{along, heading};
 use super::rings::Rings;
 use super::sky::Now;
 use super::train::Drawn;
+use crate::assets::register;
 use crate::links::meshkit::{Batch, smooth};
 use crate::links::tram::car::{FLOOR, HALF_WIDTH, RISE, SILL, SPRING};
 use crate::neon::{Neon, Shape, Turns};
@@ -29,10 +30,11 @@ const FUNNEL: [(f32, f32); 4] = [(66.5, 0.0), (71.0, 1.0), (76.5, 1.0), (79.5, 0
 const WEB: [(f32, f32); 4] = [(68.0, 0.0), (72.0, 1.0), (76.5, 1.0), (79.5, 0.0)];
 const TUNNEL: [(f32, f32); 4] = [(69.0, 0.0), (73.0, 1.0), (77.5, 1.0), (81.0, 0.0)];
 
-/// How large the tunnel is, and how many petals go round it.
+/// How large the tunnel is, and how many petals go round it: each is as large as a door, and has
+/// a glazing of its own ([`leaf`]).
 const ROUND: f32 = 8.6;
 const LONG: f32 = 38.0;
-const FOLDS: u32 = 8;
+const FOLDS: u32 = 12;
 /// When the car is at the near end of it, and how fast it falls behind, metres a second.
 const ENTERS: f32 = 71.2;
 const FALLS_BEHIND: f32 = 4.0;
@@ -164,6 +166,51 @@ fn cobweb(radius: f32, spokes: u32, rounds: u32) -> (Shape, Batch, Vec<Mat4>) {
     (neon, rope, drops)
 }
 
+/// The glass of a petal that is as large as a door: panes between ribs of lead, as a leaf has them, each
+/// out of another pot, with streaks and bubbles in it.
+fn leaf() -> Texture2D {
+    const WIDE: u32 = 256;
+    const HIGH: u32 = 512;
+    let mut texels = Vec::with_capacity((WIDE * HIGH * 4) as usize);
+    for y in 0..HIGH {
+        for x in 0..WIDE {
+            let u = (x as f32 + 0.5) / WIDE as f32 * 2.0 - 1.0;
+            let v = (y as f32 + 0.5) / HIGH as f32;
+            let aside = u.abs();
+            // The ribs leave the middle one slanting, and bend on their way out.
+            let rib = v * 9.0 - aside * 2.1 + aside * aside * 0.8;
+            let (nth, within) = (rib.floor(), rib - rib.floor());
+            // Every other field is parted once more half way out.
+            let half = aside - 0.30 - 0.05 * (nth * 2.4).sin();
+            let parted = (nth.rem_euclid(2.0) < 1.0) as u32 as f32;
+            let lead = (within.min(1.0 - within) * 0.10)
+                .min(aside * 0.85)
+                .min(half.abs() + (1.0 - parted));
+            let open = smooth(0.006, 0.020, lead);
+            let pot = nth * 2.0
+                + f32::from(u8::from(u > 0.0))
+                + 31.0 * parted * smooth(-0.01, 0.01, half);
+            let roll = |salt: f32| ((pot * 12.989 + salt).sin() * 43_758.547).fract().abs();
+            let streak = (u * 9.0 + 2.2 * (v * 11.0 + pot).sin()).sin() * 0.5
+                + (u * 23.0 + v * 6.0 + 1.7 * (v * 19.0).sin()).sin() * 0.3
+                + (u * 51.0 - v * 13.0 + 1.3 * (v * 37.0 + pot).sin()).sin() * 0.2;
+            let lamp = 0.40 + 0.60 * (-(u * u * 1.6 + (v - 0.45).powi(2) * 3.4)).exp();
+            let speck = (x * 193 + y * 389 + (x * y) % 71) % 509;
+            let bubble = if speck == 0 { 1.4 } else { 1.0 };
+            let light = open * lamp * (0.52 + 0.48 * roll(1.0)) * (0.80 + 0.32 * streak) * bubble;
+            // Thin glass lets the lamp behind it through, thick glass has its colour.
+            let pale = 0.55 * roll(2.0);
+            for k in 0..3 {
+                let tint = 1.0 - (0.55 - pale * 0.4) * roll(3.0 + k as f32);
+                let value = (light * tint + 0.010).clamp(0.0, 1.0).powf(1.0 / 2.2);
+                texels.push((value * 255.0) as u8);
+            }
+            texels.push(255);
+        }
+    }
+    Texture2D::from_rgba8(WIDE, HIGH, texels)
+}
+
 impl Lights {
     /// Hangs all of it, dark, along the way on which the car goes to `way`. The car's body is
     /// `body`.
@@ -222,7 +269,7 @@ impl Lights {
             let glass = StandardMaterial::new([0.75, 0.62, 1.0], 0.0, 0.08)
                 .with_emissive(0.0)
                 .with_clearcoat(1.0, 0.04);
-            let mesh = InstancedMesh::from_matrices(SphereGeometry::new(1.0, 14), glass, drops)
+            let mesh = InstancedMesh::from_matrices(SphereGeometry::new(1.0, 8), glass, drops)
                 .with_name("late-web")
                 .with_cast_shadow(false)
                 .with_pickable(false);
@@ -234,6 +281,11 @@ impl Lights {
         let tunnel = {
             let mut neon = Neon::default();
             let bloom = Bloom::tunnel(ROUND, LONG, FOLDS, 0.36, (0.08, 0.92));
+            let glazed = register(scene, &leaf());
+            let stuff = Stuff {
+                glass: stuff.glass.with_emissive_map(glazed),
+                ..stuff
+            };
             let place = none.with_rotation(ahead);
             let (node, leading) = bloom.raise(
                 scene,
@@ -246,6 +298,18 @@ impl Lights {
             let lamps = shine(scene, &mut neon, &leading, (8, 62.0, 19.0));
             Hung { neon, node, lamps }
         };
+
+        // Lit from within: no lamp throws the shadow of their frames, which would be drawn anew in every
+        // picture as they turn.
+        let frames: Vec<NodeId> = (scene.instanced_meshes().iter())
+            .filter(|row| row.mesh.name == "vision-iron")
+            .map(|row| row.node)
+            .collect();
+        for frame in frames {
+            if let Some(row) = scene.instanced_mesh_mut(frame) {
+                row.cast_shadow = false;
+            }
+        }
 
         let mut cord = Neon::default();
         let hoops: Vec<[NodeId; 2]> = (0..3)
