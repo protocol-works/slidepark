@@ -69,10 +69,13 @@ pub fn solid(index: usize) -> Collider {
     }
     if index == FLYERS + gust::PARASOL {
         // As its canopy is: one walks up it from the rim, and nobody finds a hole next to its crown.
-        let (wide, low) = gust::CANOPY;
-        let mut profile = vec![(0.0, -low - 0.03), (wide, -low - 0.03)];
+        // It ends a little before the cloth does, or it would lift whoever stands on the bed.
+        const ENDS: f32 = 0.85;
+        let wide = gust::CANOPY.0;
+        let low = -gust::droops(ENDS) - 0.08;
+        let mut profile = vec![(0.0, low), (wide * ENDS, low)];
         profile.extend((0..=6).rev().map(|k| {
-            let v = k as f32 / 6.0;
+            let v = ENDS * k as f32 / 6.0;
             (wide * v, -gust::droops(v))
         }));
         let mut canopy = Parts::new();

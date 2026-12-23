@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::plan::{Bay, LEDGE, LEDGE_AT, TOP, TOP_AT};
 use super::set;
-use super::state::{BALL, Cutting, FLYERS, KEY, PERCHES, ROUND, bay_of, moment, perch};
+use super::state::{BALL, Cutting, FLYERS, KEY, PERCHES, ROUND, Reel, bay_of, moment, perch};
 use super::take::{self, CROWN, DEEP, DROPS, ENTRY, LONG, MOMENTS, POOL, SPRING};
 use super::{gust, tower};
 use crate::bake::BakeQuality;
@@ -198,6 +198,20 @@ fn leaps(world: &PhysicsWorld, from: Vec3, to: Vec3, wide: f32) -> bool {
     })
 }
 
+/// Whether somebody gets there who only walks.
+fn walks(world: &PhysicsWorld, from: Vec3, to: Vec3) -> bool {
+    let mut player = Player::at(Pose::facing(from + Vec3::Y * 0.01, to));
+    for _ in 0..200 {
+        let left = (to - player.feet).dot((to - from).with_y(0.0).normalize());
+        let input = Input {
+            forward: if left > 0.1 { 1.0 } else { 0.0 },
+            ..Input::default()
+        };
+        player.step(DT, &input, world);
+    }
+    player.grounded && (player.feet - to).length() < 0.3 && (player.feet.y - to.y).abs() < 0.05
+}
+
 /// The ways up at `t` from the water to the deck, or from the deck to the platform of the slide, each
 /// by the things it goes over.
 fn ways_up(zone: &[Collider], bay: Bay, t: f32) -> Vec<Vec<usize>> {
@@ -215,7 +229,8 @@ fn ways_up(zone: &[Collider], bay: Bay, t: f32) -> Vec<Vec<usize>> {
                 let clear = |p: &(usize, Vec3, f32)| {
                     (p.1 - from).with_y(0.0).length() > p.2 + 0.35 || p.1.y > floor + 2.0
                 };
-                tops.iter().all(clear) && leaps(&world, from, *top, *wide)
+                tops.iter().all(clear)
+                    && (leaps(&world, from, *top, *wide) || walks(&world, from, *top))
             })
         })
         .map(|(index, _, _)| vec![*index])
@@ -238,7 +253,8 @@ fn ways_up(zone: &[Collider], bay: Bay, t: f32) -> Vec<Vec<usize>> {
         }
         for (index, top, wide) in &tops {
             let near = top.y > from.y + 0.1 && (*top - *from).with_y(0.0).length() < 2.2;
-            if near && !way.contains(index) && leaps(&world, *from, *top, *wide) {
+            let gets = || leaps(&world, *from, *top, *wide) || walks(&world, *from, *top);
+            if near && !way.contains(index) && gets() {
                 let mut on = way.clone();
                 on.push(*index);
                 ways.push(on);
@@ -512,7 +528,7 @@ fn whoever_walks_through_the_gust_gets_up_without_a_leap_wherever_they_tread() {
             );
             let feet = game.player().feet;
             let droops = if index == gust::PARASOL {
-                gust::droops(off.abs() / gust::CANOPY.0)
+                gust::droops((feet - top(index)).with_y(0.0).length() / gust::CANOPY.0)
             } else {
                 0.0
             };
@@ -535,28 +551,23 @@ fn whoever_walks_through_the_gust_gets_up_without_a_leap_wherever_they_tread() {
     }
 }
 
-/// What of the scene has a corner near where something was seen that should not be there.
 #[test]
-#[ignore = "a measurement"]
-fn what_is_near_the_second_bed() {
-    let mut game = game();
-    play(&mut game, until("gust-5"));
-    let world = game.world();
-    let scene = &world.zone(CUTTING).expect("loaded").zone.scene;
-    let bed = gust::flyer(2, gust::GUST);
-    let back = Mat4::from_rotation_translation(bed.rotation, bed.position).inverse();
-    for entry in scene.meshes() {
-        let to = back * scene.world_matrix(entry.node);
-        let mesh = entry.geometry.to_mesh_data();
-        let near = (mesh.vertices.iter())
-            .map(|v| to.transform_point3(Vec3::from(v.pos)))
-            .filter(|p| p.x.abs() < 0.95 && p.z.abs() < 0.5 && p.y > 0.015 && p.y < 0.3)
-            .count();
-        if near > 0 {
-            println!(
-                "{}: {near}",
-                scene.graph().node(entry.node).expect("a node").name
-            );
+fn a_wheel_left_near_a_moment_settles_there_and_what_hangs_bears() {
+    for bay in [Bay::Pool, Bay::Deck, Bay::Tower] {
+        let moments = bay.moments();
+        for at in moments {
+            for off in [-0.95, -0.5, -0.2, 0.2, 0.5, 0.95] {
+                let mut reel = Reel::at(at + off);
+                reel.step(DT, 1e-3, 0.0, moments);
+                for _ in 0..(3.0 / DT) as usize {
+                    reel.step(DT, 0.0, 0.0, moments);
+                }
+                assert!(reel.stands(), "{at} {off}");
+                assert!((reel.t(moments) - at).abs() < 1e-3, "{at} {off}");
+            }
         }
+    }
+    for index in things(Bay::Deck) {
+        assert!(perch(index, gust::GUST).is_some(), "{index}");
     }
 }

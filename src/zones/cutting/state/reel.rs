@@ -8,10 +8,11 @@ const DWELLS: (f32, f32) = (0.8, 0.6);
 const STILL: f32 = 0.012;
 const SETS: f32 = 0.10;
 /// How near to such a moment it is left to settle there by itself, how long after the last touch, and
-/// how fast.
-const NEAR: f32 = 0.5;
+/// how fast. Nearer than that, what flies looks as if it hung, but leans too much to bear anybody:
+/// nobody is left standing before such a picture.
+const NEAR: f32 = 1.0;
 const AFTER: f32 = 0.12;
-const DRAWS: f32 = 4.5;
+const DRAWS: f32 = 3.6;
 
 /// The moment a wheel shows that has been turned by `turned` seconds of the take. It goes by more
 /// slowly at `moments`, those that are worth stopping at.

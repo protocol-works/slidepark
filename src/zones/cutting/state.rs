@@ -17,7 +17,7 @@ use crate::interact::runtime::ToyState;
 use crate::player::{Footing, RADIUS};
 use crate::zones::guests::Manner;
 use loans::{Loan, Loans};
-use reel::Reel;
+pub use reel::Reel;
 #[cfg(test)]
 pub use reel::moment;
 pub use reel::wound_to;
