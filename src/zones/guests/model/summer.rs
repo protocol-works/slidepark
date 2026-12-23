@@ -4,6 +4,7 @@
 //! that one shape does for every step.
 
 mod below;
+mod held;
 mod limbs;
 mod print;
 
@@ -19,6 +20,7 @@ use super::tailor::{self, Cloths, Grain};
 use super::{Detail, Style};
 use crate::interact::kit::Parts;
 pub(in crate::zones::guests) use below::{hips, shoe, sock, swim_ring, vinyl};
+pub(in crate::zones::guests) use held::{ball, cone, radio, towel};
 pub(in crate::zones::guests) use limbs::{
     LEG, long_sleeve, shin, short_leg, short_sleeve, thigh, wristband,
 };

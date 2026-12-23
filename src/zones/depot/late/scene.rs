@@ -11,6 +11,8 @@ use super::fresh::{self, Fresh};
 use super::rails::{self, Rails};
 use super::state::{Head, LIFT, Late, Night, STEPS, ease, flags};
 use super::steps::Steps;
+use super::office::{Clock, ledgers};
+use super::play::Paper;
 use super::{Kit, Today, booth, lost, sky, stage};
 use crate::interact::film::Year;
 use crate::interact::spec::{Effect, EffectKind, Trigger};
@@ -32,6 +34,9 @@ pub struct Show {
     watch: NodeId,
     lamp: NodeId,
     string: NodeId,
+    /// The strip of pictures in the hand, and before the eye.
+    strips: [NodeId; 2],
+    clock: Clock,
     /// What glows round the rails and far out in the sky.
     blooms: Shared<Blooms>,
     /// The hole in the evening, what stands in the windows, the shadow under the car, and the stars that
@@ -54,7 +59,7 @@ pub struct Show {
 }
 
 /// Builds all of it, and says which of it is there when.
-pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect>) -> Show {
+pub fn build(scene: &mut Scene, kit: &Kit, then: Today, strip: NodeId, effects: &mut Vec<Effect>) -> Show {
     // The chair, the canvas and what stands before it cast shadows; the rest is too small to be missed.
     let first = scene.meshes().len();
     let fresh = Fresh::new(scene, &kit.coats);
@@ -65,7 +70,11 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
     let [shelf, dust] = lost::shelf(scene, kit);
     show(flags::LATE, &[shelf]);
     show(flags::LATE, &lost::lamp(scene, kit));
-    show(flags::TODAY, &[dust, lost::lit(scene, kit)]);
+    show(flags::TODAY, &[dust, lost::lit(scene, kit), lost::wreck_lamp(scene, kit, then.wreck)]);
+    show(flags::LATE, &[ledgers(scene, kit)]);
+    let clock = Clock::new(scene, kit);
+    show(flags::SUMMER, &clock.nodes);
+    let eyed = booth::before_the_eye(scene, kit);
     let bracket = bracket(scene, kit);
     show(flags::LATE, &bracket);
     let gate = Gate::new(scene, kit);
@@ -91,7 +100,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
     let walkman = booth::walkman(scene, kit);
     let watch = booth::watch(scene, kit);
     show(flags::SUMMER, &[lamp]);
-    for node in walkman.into_iter().chain([watch]) {
+    for node in walkman.into_iter().chain([watch, eyed]) {
         scene.set_visible(node, false);
     }
     // Lights: the lamp on the shelf, those under the roof, and what of the neon falls in at the doors.
@@ -134,6 +143,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
         watch,
         lamp,
         string,
+        strips: [strip, eyed],
+        clock,
         blooms: Shared::new(Blooms::new(scene, &kit.vision)),
         night: sky::night(scene),
         windows,
@@ -242,6 +253,7 @@ impl Show {
         if let Some((night, _)) = summer {
             self.crowded.replace(true);
             self.people(scene, night);
+            self.clock.draw(scene, night.time);
             let t = night.risen();
             self.rails.draw(scene, t);
             self.steps.draw(scene, t - STEPS);
@@ -255,7 +267,7 @@ impl Show {
             self.dust.draw(scene, night.time, dusk(t));
             self.blooms.borrow_mut().draw(scene, t, night.time);
             if let Some(material) = scene.material_mut(self.lamp) {
-                material.emissive = 5.0 * night.booth.glow();
+                material.emissive = 0.9 + 4.6 * night.booth.glow();
             }
         } else if self.crowded.replace(false) {
             self.people.draw(scene, |_| None);
@@ -265,6 +277,9 @@ impl Show {
             for node in self.walkman.into_iter().chain([self.watch]) {
                 scene.set_visible(node, false);
             }
+        }
+        if let Some((night, _)) = night {
+            self.strip(scene, night);
         }
         let dark = summer.map_or(0.0, |(night, _)| dusk(night.risen()));
         (self.light.borrow_mut().get_or_insert_with(|| Light::of(scene))).fade(scene, dark);
@@ -308,6 +323,27 @@ impl Show {
                 && let Some(place) = scene.transform_mut(node)
             {
                 place.position.y += lift - was;
+            }
+        }
+    }
+
+    /// Draws the strip of pictures: in the hand, or before the eye.
+    fn strip(&self, scene: &mut Scene, night: &Night) {
+        let [held, eyed] = self.strips;
+        let [across, down] = night.strip.part();
+        let at = match night.strip.paper {
+            Paper::Eyed(_, pose) => Some(pose),
+            _ => None,
+        };
+        scene.set_visible(eyed, at.is_some());
+        if let Some(pose) = at {
+            put(scene, eyed, pose.position, pose.rotation);
+        }
+        // While it is before the eye there is nothing in the hand: that column of the sheet is empty.
+        let hand = if at.is_some() { 7.0 / 8.0 } else { across };
+        for (node, column) in [(held, hand), (eyed, across)] {
+            if let Some(material) = scene.material_mut(node) {
+                material.uv_offset = [column, down];
             }
         }
     }

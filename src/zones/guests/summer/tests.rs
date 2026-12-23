@@ -115,7 +115,7 @@ fn studio() {
     use crate::render::{FrameView, Headless, write_png};
     let rendering = Rendering::of(QualityPreset::High, TemporalAa::Native);
     let mut headless = Headless::new(1600, 900, rendering).expect("a GPU");
-    let who = [5_usize, 7, 3, 4, 9, 10];
+    let who = [13_usize, 3, 4, 11, 9, 10];
     let cast = who.map(|who| aboard::OUTFITS[who]);
     for (name, bearing, act) in [
         ("standing", Bearing::Standing, Act::Hang),
@@ -139,7 +139,8 @@ fn studio() {
         let mut guests: Vec<Casual> = (0..cast.len())
             .map(|k| {
                 let x = (k as f32 - 2.5) * 0.78;
-                let mut guest = Casual::new(Vec3::X * x, -0.45, bearing);
+                let guest = Casual::new(Vec3::X * x, -0.45, bearing);
+                let mut guest = aboard::like(guest, who[k]);
                 guest.act(match act {
                     Act::Point(at) => Act::Point(at + Vec3::X * x),
                     act => act,

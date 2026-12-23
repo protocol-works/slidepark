@@ -26,7 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evening with the night in it, and the two tracks outside leave the ground and wind round one another up
   to it, through a funnel of neon and with the paving of the yard along. While they wait there are a
   ball, a boombox and a photo booth. Their clothes are of knitted cotton, twill and nylon, with folds
-  where somebody would bend. Today three lamps under the roof burn again that had been dead for years.
+  where somebody would bend, and no two guests are built alike: some hold an ice cream, a towel, a radio, a ball
+  or a hand. Today three lamps under the roof burn again that had been dead for years.
+- August 1988 in the depot is a shed at work: clean brick and swept concrete, both cars in fresh gloss with gold
+  lining, whole windows with the evening in them, and a clock that goes. When the late tram leaves, one track tears
+  out of the floor with the concrete still on it, and night fills the windows.
+- The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
+  conductor punches it as a ticket.
 - The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
   dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
   the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its

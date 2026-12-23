@@ -13,7 +13,7 @@ use super::super::{DOOR_HALF, DOOR_SPRING, HALF_L, TRACKS, TRAM_Z};
 use super::path::{WALL, axis};
 use super::state::ease;
 use crate::neon::{Neon, Shape, Turns, hue};
-use crate::vision::{Bloom, Stuff, petals};
+use crate::vision::{Bloom, Stuff, pane_colour, petals};
 
 /// How bright the petals are at the doors, and the others.
 const GLOWS: f32 = 1.5;
@@ -234,8 +234,7 @@ impl Blooms {
         let on: Vec<Mat4> = lace.iter().map(|(at, _)| *at).collect();
         let (iron, mut glass) = petals(stuff, &on);
         for (i, (_, turn)) in lace.iter().enumerate() {
-            let [r, g, b, _] = hue(*turn);
-            glass.set_color_at(i, [r, g, b]);
+            glass.set_color_at(i, pane_colour(*turn, i as u32));
         }
         let iron = scene.add_instanced_mesh(iron.with_cast_shadow(false));
         neon.dress(scene, iron, 0.0);
@@ -250,8 +249,7 @@ impl Blooms {
         for (i, petal) in all.iter().enumerate() {
             // Violet in the doorway, and through rose to amber where they open into the shed.
             let turn = 0.82 - 0.076 * petal.row as f32 + 0.05 * (petal.own - 0.5);
-            let [r, g, b, _] = hue(turn);
-            glass.set_color_at(i, [r, g, b]);
+            glass.set_color_at(i, pane_colour(turn, 7000 + i as u32));
         }
         let ready = |mesh: InstancedMesh| {
             mesh.with_cast_shadow(false)

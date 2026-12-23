@@ -389,6 +389,31 @@ fn the_booth_takes_four_pictures_of_nobody() {
 }
 
 #[test]
+fn the_strip_shows_what_was_in_hand_and_becomes_a_ticket() {
+    use super::play::Paper;
+    let mut room = Room::new();
+    room.take(PHONES);
+    room.show(Year::Then);
+    room.now.play(&room.game, BOOTH);
+    room.run(12.0);
+    assert_eq!(room.night().strip.shows, 1, "the headphones are in it");
+    room.throw(PHONES, room.feet + Vec3::Y, Vec3::ZERO);
+    room.take(STRIP);
+    room.run(1.0);
+    let Paper::Eyed(_, pose) = room.night().strip.paper else {
+        panic!("nobody looks at it: {:?}", room.night().strip);
+    };
+    let eye = room.feet + Vec3::Y * 1.62;
+    assert!(pose.position.distance(eye) < 0.5, "{pose:?}");
+    room.run(3.0);
+    assert_eq!(room.night().strip.paper, Paper::Kept);
+    room.feet = room.night().queue.all[CONDUCTOR].manner.feet() + Vec3::new(-1.2, 0.0, 0.4);
+    room.run(3.0);
+    assert_eq!(room.night().strip.paper, Paper::Punched);
+    assert!(room.now.items[STRIP].is_held(), "it is only punched, not kept");
+}
+
+#[test]
 fn before_the_last_lap_nothing_of_it_is_there() {
     let mut room = Room::new();
     room.run(1.0);

@@ -14,6 +14,7 @@ mod booth;
 mod dust;
 mod fresh;
 mod lost;
+mod office;
 mod path;
 mod play;
 mod queue;
@@ -41,7 +42,7 @@ use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Visit, Zone};
 use queue::{CAST, CHAIR, CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, Queue};
 use state::{
-    BALL, BRACKET, CAN, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
+    BALL, BRACKET, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
 };
 
 /// How a thing falls that somebody holds out: not at all, it hangs over the hand that is not there.
@@ -72,6 +73,9 @@ struct Kit {
     /// What everything else is painted with.
     coats: fresh::Coats,
     earth: StandardMaterial,
+    /// What the photo booth takes, and what is in the office of the foreman.
+    photos: StandardMaterial,
+    office: StandardMaterial,
     /// Iron and glass that is lit from within.
     vision: crate::vision::Stuff,
     /// The arched windows.
@@ -124,6 +128,11 @@ pub(super) fn join(
         floor: fresh::floor(ctx, &mut zone.scene)?,
         broken: ctx.material(&mut zone.scene, "rubble88", 1.0)?.with_rim(0.0).with_roughness(0.95),
         earth: ctx.material(&mut zone.scene, "earth88", 1.5)?.with_rim(0.0).with_roughness(0.9),
+        photos: (ctx.material(&mut zone.scene, "photos88", 1.0)?)
+            .with_alpha_cutoff(0.5)
+            .with_rim(0.0)
+            .with_roughness(0.4),
+        office: ctx.material(&mut zone.scene, "office88", 1.0)?.with_rim(0.0).with_roughness(0.62),
         line: mats.paper.with_color_hex(0xcfc7b2),
         green: fresh::green(ctx, &mut zone.scene)?,
         glass: mats.tram_glass,
@@ -159,7 +168,6 @@ fn home_pose(item: usize) -> Pose3 {
         SHADES => shades,
         CAP => cap,
         SKY => Pose3::new(stage::BOARD, Quat::IDENTITY),
-        CAN => Pose3::new(stage::CAN, Quat::from_rotation_y(0.5)),
         BALL => Pose3::new(Vec3::new(-1.25, 0.2, -0.6), Quat::from_rotation_y(1.2)),
         _ => Pose3::new(booth::SLOT, booth::turned()),
     }
@@ -176,7 +184,7 @@ fn home(item: usize) -> Vec3 {
 /// The year item `item` belongs to.
 fn home_year(item: usize) -> Year {
     match item {
-        SKY | CAN => Year::Film,
+        SKY => Year::Film,
         STRIP | BALL => Year::Then,
         _ => Year::Today,
     }
@@ -196,12 +204,11 @@ fn add(
         "the first lap's things come first"
     );
     let at = home_pose;
-    let items: [Item; 7] = [
+    let items: [Item; 6] = [
         lost::headphones(scene, kit, at(PHONES)),
         lost::sunglasses(scene, kit, at(SHADES)),
         lost::cap(scene, kit, at(CAP)),
         board::sky(scene, kit, at(SKY)),
-        stage::can(scene, kit, at(CAN)),
         booth::strip(scene, kit, at(STRIP)),
         things::beach_ball(scene, &kit.stuff, [0xe8588c, 0x35a6b4], at(BALL)),
     ];
@@ -222,7 +229,8 @@ fn add(
         .filter_map(|pair| shows(&pair[1]))
         .collect();
     then.leaves.extend(twins);
-    let show = scene::build(scene, kit, then, &mut gameplay.effects);
+    let strip = gameplay.items[STRIP].parts[0];
+    let show = scene::build(scene, kit, then, strip, &mut gameplay.effects);
     let mut shown = Vec::new();
     gameplay.toys.extend(booth::toys(scene, kit, &mut shown));
     for node in &shown {
@@ -245,7 +253,7 @@ fn add(
 
     let mut years = vec![Thing::today(1.5).unmarked(); OLD];
     years.extend([Thing::today(1.2).waiting().unmarked(); 3]);
-    years.extend([Thing::prop(1.0).waiting().unmarked(); 2]);
+    years.push(Thing::prop(1.0).waiting().unmarked());
     years.extend([Thing::of(Year::Then).waiting().unmarked(); 2]);
     let wall = |(from, to): (Vec3, Vec3)| Collider::aabb(from, to);
     let gate_x = TRACKS[1] - tram::HALF_WID - 0.03;
@@ -435,6 +443,12 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::LookAtItem(STRIP),
         Step::Wait(0.3),
         Step::Shot("late-strip"),
+        Step::Interact,
+        Step::Wait(1.2),
+        Step::Shot("late-photo"),
+        Step::Wait(2.2),
+        Step::Drop,
+        Step::Wait(0.4),
         Step::WalkTo(Vec3::new(4.7, 0.0, 12.3)),
         Step::WalkTo(Vec3::new(4.7, 0.0, 14.3)),
         Step::LookAt(Vec3::new(6.95, 1.55, 16.6)),

@@ -8,11 +8,10 @@ use super::super::{HALF_L, TRACKS};
 use super::board::SIZE;
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
-use crate::interact::spec::{Item, Nature, Pose3};
+use crate::interact::spec::Pose3;
 
-/// Where the board hangs on its string, and the oil can that floats beside it.
+/// Where the board hangs on its string.
 pub const BOARD: Vec3 = Vec3::new(-2.55, 1.62, -16.6);
-pub const CAN: Vec3 = Vec3::new(-1.95, 1.98, -16.8);
 /// Where the painted sky hangs, clear of the leaves of the doors, and the size of each piece of it.
 const FLATS: f32 = -HALF_L + 2.0;
 const FLAT: Vec2 = Vec2::new(4.6, 6.7);
@@ -40,52 +39,24 @@ pub fn solids() -> [(Vec3, Vec3); 5] {
     [round(CAMERA, 0.4), near, far, west, east]
 }
 
-/// The can that somebody painted grey for the film. It weighs nothing.
-pub fn can(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
-    let mut can = Parts::new();
-    can.turned(
-        &[
-            (0.0, -0.1),
-            (0.082, -0.1),
-            (0.088, -0.094),
-            (0.086, 0.02),
-            (0.070, 0.055),
-            (0.030, 0.072),
-            (0.026, 0.092),
-            (0.0, 0.094),
-        ],
-        28,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    )
-    .bent(
-        &[
-            Vec3::new(0.055, 0.035, 0.0),
-            Vec3::new(0.11, 0.085, 0.0),
-            Vec3::new(0.165, 0.150, 0.0),
-        ],
-        0.0065,
-        8,
-    )
-    .bent(
-        &[
-            Vec3::new(-0.070, 0.045, 0.0),
-            Vec3::new(-0.125, 0.035, 0.0),
-            Vec3::new(-0.130, -0.035, 0.0),
-            Vec3::new(-0.084, -0.060, 0.0),
-        ],
-        0.0055,
-        8,
-    );
-    Item {
-        name: "oil can",
-        parts: vec![can.spawn(scene, kit.stuff.paint(0x8a8a88), "film-can", home)],
-        half: Vec3::new(0.12, 0.1, 0.09),
-        home,
-        mass: 0.4,
-        hold: Quat::IDENTITY,
-        nature: Nature::PLAIN,
-    }
+/// A bag of sand, tied at the neck, that stands on `at`.
+fn bag(parts: &mut Parts, at: Vec3, turn: Quat) {
+    let profile = [
+        (0.0, 0.0),
+        (0.060, 0.004),
+        (0.092, 0.035),
+        (0.098, 0.12),
+        (0.090, 0.21),
+        (0.066, 0.27),
+        (0.026, 0.300),
+        (0.022, 0.312),
+        (0.044, 0.350),
+        (0.030, 0.352),
+        (0.0, 0.330),
+    ];
+    parts
+        .turned(&profile, 18, at, turn)
+        .ring(at + turn * Vec3::Y * 0.306, turn * Vec3::Y, 0.026, 0.006);
 }
 
 /// What stands in the shed for the film: the painted sky in both doorways, the string, a camera and
@@ -109,17 +80,35 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
             (at, [x0 + (x1 - x0) * turned, y1 + (y0 - y1) * v])
         });
         let top = 0.06 + FLAT.y;
-        for y in [0.05, top] {
+        // A batten below, and one above that the canvas is laced to and that hangs from three ropes.
+        for (y, thick) in [(0.05, 0.032), (top + 0.07, 0.045)] {
             timber.rod(
-                Vec3::new(x - FLAT.x * 0.5 - 0.1, y, FLATS),
-                Vec3::new(x + FLAT.x * 0.5 + 0.1, y, FLATS),
-                0.032,
-                10,
+                Vec3::new(x - FLAT.x * 0.5 - 0.16, y, FLATS),
+                Vec3::new(x + FLAT.x * 0.5 + 0.16, y, FLATS),
+                thick,
+                12,
             );
         }
-        for side in [-1.0_f32, 1.0] {
-            let from = Vec3::new(x + side * FLAT.x * 0.42, top, FLATS);
-            rope.rod(from, from + Vec3::new(0.0, 1.9, 0.1), 0.008, 5);
+        for i in 0..15 {
+            let at = Vec3::new(x + FLAT.x * ((i as f32 + 0.5) / 15.0 - 0.5), top + 0.045, FLATS);
+            rope.ring(at, Vec3::new(1.0, 0.0, 0.25), 0.074, 0.006);
+        }
+        for side in [-1.0_f32, 0.0, 1.0] {
+            let from = Vec3::new(x + side * FLAT.x * 0.46, top + 0.07, FLATS);
+            rope.rod(from, from + Vec3::new(0.0, 1.9, 0.1), 0.013, 7)
+                .ring(from, Vec3::X, 0.056, 0.013)
+                .ring(from + Vec3::X * 0.028, Vec3::X, 0.056, 0.013);
+        }
+        // Bags of sand on the batten below, so that no draught gets under it.
+        for i in 0..5 {
+            let wander = ((i * 7 + k * 3) % 5) as f32 - 2.0;
+            let at = Vec3::new(
+                x + FLAT.x * ((i as f32 + 0.5) / 5.0 - 0.5) + 0.06 * wander,
+                0.0,
+                FLATS + 0.17 + 0.012 * wander,
+            );
+            let lies = Quat::from_rotation_y(0.22 * wander) * Quat::from_rotation_z(FRAC_PI_2);
+            bag(&mut rope, at + Vec3::new(0.17, 0.088, 0.0), lies);
         }
     }
 

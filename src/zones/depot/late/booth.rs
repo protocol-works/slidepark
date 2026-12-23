@@ -23,7 +23,7 @@ pub fn turned() -> Quat {
     Quat::from_rotation_y(-FRAC_PI_2)
 }
 /// Half the strip of pictures.
-const STRIP: Vec3 = Vec3::new(0.021, 0.083, 0.002);
+const STRIP: Vec3 = Vec3::new(0.040, 0.160, 0.002);
 
 /// The solid parts of the chair, the booth and the crate.
 pub fn solids() -> [(Vec3, Vec3); 3] {
@@ -43,8 +43,8 @@ pub fn solids() -> [(Vec3, Vec3); 3] {
     ]
 }
 
-/// Four pictures of the goggles, and of nobody.
-pub fn strip(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
+/// The card the pictures are on: the first column of the sheet, and a back that is white.
+fn card() -> Parts {
     let mut paper = Parts::new();
     for side in [1.0_f32, -1.0] {
         paper.card(
@@ -52,21 +52,32 @@ pub fn strip(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
             Vec3::X * side * STRIP.x * 2.0,
             Vec3::Y * STRIP.y * 2.0,
             if side > 0.0 {
-                sheet::STRIP
+                [0.0005, 0.0005, 0.1245, 0.4995]
             } else {
-                sheet::BARE
+                [0.002, 0.10, 0.004, 0.11]
             },
         );
     }
+    paper
+}
+
+/// Four pictures of the goggles, and of nobody.
+pub fn strip(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
     Item {
         name: "strip of photos",
-        parts: vec![paper.spawn(scene, kit.sheet, "photo-strip", home)],
+        parts: vec![card().spawn(scene, kit.photos, "photo-strip", home)],
         half: STRIP.max(Vec3::splat(0.012)),
         home,
         mass: 0.05,
         hold: Quat::IDENTITY,
         nature: Nature::PLAIN,
     }
+}
+
+/// The same strip once more, for when it is before the eye and not where a hand has it.
+pub fn before_the_eye(scene: &mut Scene, kit: &Kit) -> NodeId {
+    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    card().spawn(scene, kit.photos.with_roughness(0.7), "photo-eyed", still)
 }
 
 /// What can be pressed: the boombox and the booth.
@@ -122,6 +133,18 @@ fn boombox(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
         0.0025,
         6,
     );
+    // The rims of the loudspeakers stand proud of the face, and so do two knobs.
+    let on = |x: f32, y: f32| Vec3::new(x, y, d * 0.5 + 0.002);
+    for side in [-1.0_f32, 1.0] {
+        body.ring(on(side * 0.1355, -0.026), Vec3::Z, 0.064, 0.0045)
+            .ring(on(side * 0.1355, -0.026), Vec3::Z, 0.026, 0.0025)
+            .rod(
+                Vec3::new(side * w * 0.40, h * 0.5 - 0.002, 0.02),
+                Vec3::new(side * w * 0.40, h * 0.5 + 0.014, 0.02),
+                0.013,
+                20,
+            );
+    }
     let mut face = Parts::new();
     face.card(
         Vec3::Z * (d * 0.5 + 0.0012),
@@ -218,47 +241,117 @@ fn booth(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
             0.010,
             8,
         );
+    // Chrome along the edges, and a frame round the sign.
+    for (x, z) in [(-w, d), (w, d), (w * 0.28, d), (-w, -d), (w, -d)] {
+        iron.block(
+            Vec3::new(0.026, h - 0.02, 0.026),
+            0.009,
+            Vec3::new(x, h * 0.5, z - 0.004 * z.signum()),
+            Quat::IDENTITY,
+        );
+    }
+    for y in [0.075, 0.70, h - 0.33, h] {
+        // Where the way in is there is none but the one over the curtain and the one over the door sill.
+        let from = if (0.5..1.0).contains(&y) { w * 0.28 } else { -w };
+        iron.block(
+            Vec3::new(w - from, 0.018, 0.018),
+            0.006,
+            Vec3::new((w + from) * 0.5, y, d + 0.001),
+            Quat::IDENTITY,
+        );
+    }
+    iron.block(
+        Vec3::new(1.06, 0.36, 0.09),
+        0.02,
+        Vec3::new(0.0, h + 0.14, d - 0.07),
+        Quat::IDENTITY,
+    );
+    // The coins go in beside the button.
+    let coins = Vec3::new(0.655, 1.36, d);
+    iron.block(Vec3::new(0.10, 0.15, 0.008), 0.003, coins, Quat::IDENTITY)
+        .block(
+            Vec3::new(0.012, 0.050, 0.012),
+            0.003,
+            coins + Vec3::new(-0.010, 0.030, 0.004),
+            Quat::IDENTITY,
+        );
+    for k in 0..7 {
+        let at = Vec3::new(-w * 0.42 + w * 0.70 * (k as f32 + 0.5) / 7.0, h - 0.362, d - 0.05);
+        iron.ring(at, Vec3::X, 0.019, 0.0028);
+    }
     // The slot, with a tray under it that catches nothing.
     let local = |world: Vec3| turn.inverse() * (world - BOOTH);
     let slot = local(SLOT);
     iron.block(
-        Vec3::new(0.085, 0.03, 0.02),
+        Vec3::new(0.115, 0.03, 0.02),
         0.005,
-        Vec3::new(slot.x, slot.y + 0.090, d + 0.004),
+        Vec3::new(slot.x, slot.y + 0.075, d + 0.004),
         Quat::IDENTITY,
     )
     .block(
-        Vec3::new(0.085, 0.012, 0.05),
+        Vec3::new(0.115, 0.012, 0.05),
         0.004,
-        Vec3::new(slot.x, slot.y - 0.19, d + 0.02),
+        Vec3::new(slot.x, slot.y - 0.375, d + 0.02),
         Quat::IDENTITY,
     );
-    let mut print = Parts::new();
-    print
+    // What is lit from behind: the sign on the roof, and four who were here before.
+    let mut signs = Parts::new();
+    signs
         .card(
-            Vec3::new(-w * 0.0, h + 0.13, d - 0.02),
-            Vec3::X * 0.98,
-            Vec3::Y * 0.29,
+            Vec3::new(0.0, h + 0.14, d - 0.022),
+            Vec3::X * 1.0,
+            Vec3::Y * 0.30,
             sheet::PHOTOS,
         )
         .card(
-            Vec3::new(0.0, h + 0.13, d - 0.045),
-            Vec3::NEG_X * 0.98,
-            Vec3::Y * 0.29,
-            sheet::BARE,
-        )
-        .card(
-            Vec3::new(slot.x - 0.01, 1.67, d - 0.006),
+            Vec3::new(slot.x - 0.01, 1.67, d + 0.002),
             Vec3::X * 0.46,
             Vec3::Y * 0.138,
             sheet::FACES,
         );
+    let mut print = Parts::new();
+    print.card(
+        coins + Vec3::new(0.022, 0.030, 0.0052),
+        Vec3::X * 0.005,
+        Vec3::Y * 0.036,
+        sheet::DARK,
+    );
+    // Panels in the colour of the curtain, round the way in and under the button.
+    let mut panels = Parts::new();
+    panels
+        .block(
+            Vec3::new(w * 0.72 - 0.05, 0.59, 0.012),
+            0.005,
+            Vec3::new(w * 0.64, 0.387, d - 0.007),
+            Quat::IDENTITY,
+        )
+        .block(
+            Vec3::new(w * 1.3 - 0.05, 0.25, 0.012),
+            0.005,
+            Vec3::new(-w * 0.36, h - 0.17, d - 0.004),
+            Quat::IDENTITY,
+        )
+        .block(
+            Vec3::new(0.012, h - 0.24, d * 2.0 - 0.10),
+            0.005,
+            Vec3::new(w + 0.002, h * 0.5, 0.0),
+            Quat::IDENTITY,
+        )
+        .block(
+            Vec3::new(0.012, h - 0.24, d * 2.0 - 0.10),
+            0.005,
+            Vec3::new(-w - 0.002, h * 0.5, 0.0),
+            Quat::IDENTITY,
+        );
     // The curtain is pulled half way, in pleats, and ends at the knee.
     let [x0, y0, x1, y1] = sheet::CURTAIN;
     for side in [1.0_f32, -1.0] {
-        print.sheet(48, 3, |u, v| {
+        print.sheet(96, 5, |u, v| {
             let across = if side > 0.0 { u } else { 1.0 - u };
-            let pleat = 0.026 * (across * 9.0 * PI).sin() * (1.0 - 0.25 * v);
+            // Deep folds that wander a little on the way down and are gathered at the rings.
+                let wave = across * 14.0 * PI + 0.5 * (1.0 - v) * (across * 9.0).sin();
+                let deep = 0.040 * (1.0 - 0.45 * v) * (0.8 + 0.2 * (across * 23.0).sin());
+                let pleat = deep * (wave.sin() + 0.22 * (wave * 2.0 + 0.6).sin());
             let at = Vec3::new(
                 -w * 0.42 + across * w * 0.70,
                 0.66 + (h - 0.36 - 0.66) * v,
@@ -296,11 +389,19 @@ fn booth(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
     let push = Pose3::new(BOOTH + turn * (local(BUTTON).with_z(d - 0.008)), turn);
     let nodes = vec![
         shell.spawn(scene, kit.stuff.paint(0xe4d8bc), "photo-booth", at),
-        iron.spawn(scene, kit.stuff.metal(0xa9a59c, 0.34), "photo-stool", at),
-        print.spawn(scene, kit.sheet, "photo-signs", at),
+        iron.spawn(scene, kit.stuff.metal(0xd4d4d0, 0.16), "photo-stool", at),
+        print.spawn(scene, kit.sheet, "photo-curtain", at),
+        panels.spawn(scene, kit.stuff.paint(0x2c7f88), "photo-panels", at),
+        signs.spawn(scene, lit(kit.sheet, 0.85), "photo-signs", at),
     ];
     let button = button.spawn(scene, kit.stuff.plastic(0xd8402c), "photo-button", push);
     (nodes, button)
+}
+
+/// The same print with a lamp behind it.
+fn lit(mut print: StandardMaterial, bright: f32) -> StandardMaterial {
+    print.emissive_map = print.albedo_map;
+    print.with_emissive(bright)
 }
 
 /// The glass the light of the booth comes through: a node whose glow [`super::scene`] sets.

@@ -10,12 +10,12 @@ mod crowd;
 #[cfg(test)]
 mod tests;
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
 use super::model::summer::LEG;
-use super::{Act, Bearing, Manner, PERCH, Reach, after, smooth};
+use super::{Act, Bearing, Held, Manner, PERCH, Reach, after, smooth};
 pub use crowd::Holiday;
 
 /// What somebody has on above the waist. Colours are sRGB.
@@ -42,7 +42,7 @@ pub enum Bottom {
     Nothing,
 }
 
-/// All of what somebody came in. The trainers are white.
+/// All of what somebody came in. The trainers are white if nothing else is said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Outfit {
     /// Above the waist.
@@ -55,6 +55,39 @@ pub struct Outfit {
     pub bands: Option<u32>,
     /// A swimming ring round the waist.
     pub ring: Option<u32>,
+    /// What their shoes are of.
+    pub shoes: u32,
+    /// What they have with them, and its colour.
+    pub holds: Option<(Held, u32)>,
+}
+
+/// How somebody is built, and how they stand. Nobody is like their neighbour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Build {
+    /// How tall they are, how broad for that and how deep; everybody else is `1.0`.
+    pub size: f32,
+    pub wide: f32,
+    pub deep: f32,
+    /// How much of their weight is on one leg, `-1.0..=1.0`: the right one if it is more than nothing.
+    pub leans: f32,
+    /// How far they bend forward from the waist, in radians.
+    pub stoops: f32,
+}
+
+impl Build {
+    /// Somebody who is as people are.
+    pub const PLAIN: Self = Self::new(1.0, 1.0, 1.0, 0.0, 0.0);
+
+    /// Somebody who is not.
+    pub const fn new(size: f32, wide: f32, deep: f32, leans: f32, stoops: f32) -> Self {
+        Self {
+            size,
+            wide,
+            deep,
+            leans,
+            stoops,
+        }
+    }
 }
 
 impl Outfit {
@@ -66,6 +99,8 @@ impl Outfit {
             socks: false,
             bands: None,
             ring: None,
+            shoes: 0xf4f1ea,
+            holds: None,
         }
     }
 
@@ -78,6 +113,18 @@ impl Outfit {
     /// The same with a band of this colour round each wrist.
     pub const fn bands(mut self, hex: u32) -> Self {
         self.bands = Some(hex);
+        self
+    }
+
+    /// The same in shoes of this colour.
+    pub const fn shoes(mut self, hex: u32) -> Self {
+        self.shoes = hex;
+        self
+    }
+
+    /// The same with something of this colour in their hands.
+    pub const fn holds(mut self, what: Held, hex: u32) -> Self {
+        self.holds = Some((what, hex));
         self
     }
 
@@ -111,6 +158,7 @@ enum Errand {
 pub struct Casual {
     /// Everything over the hips.
     pub manner: Manner,
+    build: Build,
     errand: Errand,
     /// How far through a double step they are, in radians, and how much they walk, `0.0..=1.0`.
     stride: f32,
@@ -136,14 +184,26 @@ pub(super) struct Pose {
     pub thighs: [(Vec3, Quat); 2],
     pub shins: [(Vec3, Quat); 2],
     pub feet: [(Vec3, Quat); 2],
+    /// Where what they have with them is.
+    pub held: Option<(Held, Vec3, Quat)>,
     pub size: f32,
+    /// How broad they are for that, and how deep.
+    pub wide: f32,
+    pub deep: f32,
 }
+
+/// How far a hip goes to the side over the leg that stands, in metres, and how far the shoulders come back
+/// over it, in radians.
+const EASE: (f32, f32) = (0.036, 0.062);
+/// The middle of the waist, about which somebody bends.
+const WAIST: Vec3 = Vec3::new(0.0, 0.96, 0.0);
 
 impl Casual {
     /// Somebody at `feet` who looks along `yaw`; `0.0` is along `-Z`.
     pub fn new(feet: Vec3, yaw: f32, bearing: Bearing) -> Self {
         Self {
             manner: Manner::new(feet, yaw, bearing).headless(),
+            build: Build::PLAIN,
             errand: Errand::Stands,
             stride: 0.0,
             walks: 0.0,
@@ -168,6 +228,18 @@ impl Casual {
     /// The same guest, `size` times as tall as a grown-up.
     pub fn sized(mut self, size: f32) -> Self {
         self.manner = self.manner.sized(size);
+        self
+    }
+
+    /// The same guest, built like this.
+    pub fn built(mut self, build: Build) -> Self {
+        self.build = build;
+        self.sized(build.size)
+    }
+
+    /// The same guest with something in their hands.
+    pub fn holding(mut self, what: Option<Held>) -> Self {
+        self.manner.holds = what;
         self
     }
 
@@ -330,6 +402,11 @@ impl Casual {
         let turned = posture.body.1;
         let drop = manner.drop();
         let sits = drop / PERCH;
+        let Build { wide, deep, .. } = self.build;
+        // The weight is on one leg while they stand, and on both as soon as they go or sit down.
+        let stands = (1.0 - self.walks) * (1.0 - sits).max(0.0) * (1.0 - self.toppled());
+        let leans = self.build.leans * stands;
+        let aside = Vec3::X * EASE.0 * leans;
         let base = manner.base();
         // Up and down once with every step.
         let bob = 0.018 * self.walks * (self.stride * 2.0).cos();
@@ -344,7 +421,9 @@ impl Casual {
         let mut thighs = [(Vec3::ZERO, Quat::IDENTITY); 2];
         let (mut shins, mut feet) = (thighs, thighs);
         for (i, side) in [1.0_f32, -1.0].into_iter().enumerate() {
-            let hip = Vec3::new(side * 0.088, 0.865 - drop + bob, 0.02 * sits);
+            let hip = Vec3::new(side * 0.088 * wide, 0.865 - drop + bob, 0.02 * sits) + aside;
+            // The other leg has nothing to do: it stands out and ahead, with a bend in the knee.
+            let idle = (-leans * side).max(0.0);
             let phase = self.stride + if side > 0.0 { 0.0 } else { PI };
             let ahead = -STRIDE.0 * phase.cos() * self.walks;
             let up = STRIDE.1 * phase.sin().max(0.0) * self.walks;
@@ -352,12 +431,16 @@ impl Casual {
             let taps = if side > 0.0 { self.tap } else { 0.0 };
             let toe = 0.42 * taps * (self.beat * TAU).cos().max(0.0);
             let heel = 0.55 * self.walks * (phase + 0.9).sin().max(0.0);
-            let rest = Vec3::new(side * 0.105, 0.0, 0.01 - 0.45 * sits);
+            let rest = Vec3::new(
+                side * (0.105 * wide + 0.055 * idle),
+                0.0,
+                0.01 - 0.45 * sits - 0.115 * idle,
+            );
             // Whoever is upside down holds the legs apart, like a pair of compasses.
             let split = self.toppled() * side;
             let foot = rest + Vec3::new(0.30 * split, up + 0.22 * split.abs(), ahead);
             let pitch = Quat::from_rotation_x(toe - heel);
-            let out = Quat::from_rotation_y(-side * 0.13);
+            let out = Quat::from_rotation_y(-side * (0.13 + 0.24 * idle));
             // A foot goes round its heel or its toe, not round its ankle.
             let about = if toe > 0.0 {
                 Vec3::Z * 0.05
@@ -385,7 +468,10 @@ impl Casual {
             thighs,
             shins,
             feet,
+            held: None,
             size,
+            wide,
+            deep,
         };
         for (arm, side) in pose.arms.iter_mut().zip([1.0_f32, -1.0]) {
             // A shoulder comes in and up with a raised arm, so that the sleeve still grows out of the
@@ -393,14 +479,55 @@ impl Casual {
             let up = (arm.upper.1 * Vec3::NEG_Y).y;
             let raised = smooth((up + 0.35) / 1.1);
             let shrug = turned * Vec3::new(-0.030 * side * raised, 0.010 * raised + bob, 0.0);
-            for part in [&mut arm.upper.0, &mut arm.fore.0] {
-                *part += shrug * size;
+            // Broad shoulders are further apart.
+            let out = turned * Vec3::X * (0.185 * side * (wide - 1.0));
+            for part in [&mut arm.upper.0, &mut arm.fore.0, &mut arm.palm] {
+                *part += (shrug + out) * size;
             }
         }
+        // Everything over the waist comes back over the leg that stands, and bends.
+        let bend = Quat::from_rotation_z(EASE.1 * leans)
+            * Quat::from_rotation_x(-self.build.stoops * (1.0 - 0.6 * sits) * (1.0 - self.toppled()));
+        if bend != Quat::IDENTITY || leans != 0.0 {
+            let waist = place(WAIST - Vec3::Y * drop);
+            let bend = turned * bend * turned.inverse();
+            let aside = turned * aside * size;
+            let sway = |part: &mut (Vec3, Quat)| {
+                *part = (waist + bend * (part.0 - waist) + aside, bend * part.1);
+            };
+            sway(&mut pose.body);
+            for arm in &mut pose.arms {
+                sway(&mut arm.upper);
+                sway(&mut arm.fore);
+                arm.palm = waist + bend * (arm.palm - waist) + aside;
+            }
+        }
+        pose.held = manner.holds.and_then(|what| {
+            let (at, turn) = pose.body;
+            // On the lap of whoever sits.
+            let lap = |high: f32| Vec3::new(0.0, high, -0.27);
+            let on = |own: Vec3| at + turn * own * size;
+            let quarter = Quat::from_rotation_y(-FRAC_PI_2);
+            Some(match what {
+                Held::Radio if sits > 0.5 => {
+                    (what, on(lap(0.98)), turn * Quat::from_rotation_y(std::f32::consts::PI))
+                }
+                Held::Radio => (what, on(Vec3::new(0.215 * wide, 1.545, -0.01)), turn * quarter),
+                Held::Ball if sits > 0.5 => (what, on(lap(1.02)), turn),
+                Held::Ball => (what, on(Vec3::new(0.235 * wide + 0.125, 1.04, -0.03)), turn),
+                // It does not last until the tram goes.
+                Held::Cone if sits > 0.0 => return None,
+                Held::Cone => (what, pose.arms[0].palm, turned * Quat::from_rotation_x(-0.12)),
+                Held::Towel => (what, at, turn),
+            })
+        });
         if self.toppled > 0.0 {
             let (turn, shift) = self.over();
             let put = |part: &mut (Vec3, Quat)| *part = (turn * part.0 + shift, turn * part.1);
             put(&mut pose.body);
+            if let Some((_, at, turned)) = &mut pose.held {
+                (*at, *turned) = (turn * *at + shift, turn * *turned);
+            }
             for i in 0..2 {
                 put(&mut pose.arms[i].upper);
                 put(&mut pose.arms[i].fore);

@@ -80,6 +80,21 @@ pub enum Act {
     HangUp(Vec3),
     /// Both arms up and dancing.
     Dance,
+    /// Hand in hand: the left one, or else the right one, is there.
+    Take { left: bool, at: Vec3 },
+}
+
+/// What somebody of 1988 has with them. Their hands are where it is, unless they have to do something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Held {
+    /// A radio with a handle, on the right shoulder.
+    Radio,
+    /// A beach ball under the right arm.
+    Ball,
+    /// An ice cream in the right hand.
+    Cone,
+    /// A towel over the left shoulder.
+    Towel,
 }
 
 /// What a guest is doing.
@@ -129,6 +144,8 @@ pub struct Manner {
     sits: f32,
     /// How far the hands that hang swing with the steps they take, in metres.
     swing: f32,
+    /// What they have with them.
+    holds: Option<Held>,
 }
 
 /// Where the parts of a guest are, in the room.
@@ -212,6 +229,7 @@ impl Manner {
             neck: NECK.0 * 0.5,
             sits: bearing.drop(),
             swing: 0.0,
+            holds: None,
         }
     }
 

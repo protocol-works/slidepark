@@ -10,7 +10,7 @@ use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::play::{Ball, Booth, Music};
+use super::play::{Ball, Booth, Music, Strip};
 use super::queue::{CAST, CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, Queue};
 use crate::hud_state::Chapter;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
@@ -24,12 +24,11 @@ pub const PHONES: usize = OLD;
 pub const SHADES: usize = OLD + 1;
 pub const CAP: usize = OLD + 2;
 pub const SKY: usize = OLD + 3;
-pub const CAN: usize = OLD + 4;
-pub const STRIP: usize = OLD + 5;
+pub const STRIP: usize = OLD + 4;
 /// The ball of 1988.
-pub const BALL: usize = OLD + 6;
+pub const BALL: usize = OLD + 5;
 /// All of them.
-pub const NEW: [usize; 7] = [PHONES, SHADES, CAP, SKY, CAN, STRIP, BALL];
+pub const NEW: [usize; 6] = [PHONES, SHADES, CAP, SKY, STRIP, BALL];
 /// What the queue bats about.
 pub const BALLS: [usize; 2] = [BALL, OLD_BALL];
 
@@ -133,11 +132,12 @@ pub struct Night {
     pub ball: Ball,
     pub music: Music,
     pub booth: Booth,
+    pub strip: Strip,
     /// Where each of the [`BALLS`] was a tick ago, and seconds until anybody bats one again.
     pub(super) balls_were: [Vec3; 2],
     pub(super) rest: f32,
     /// By [`NEW`] and the ball: seconds it has been of no use where it is.
-    left: [f32; 8],
+    left: [f32; 7],
     /// Seconds since anything got any further, and since the start.
     idle: f32,
     pub time: f32,
@@ -155,9 +155,10 @@ impl Default for Night {
             ball: Ball::default(),
             music: Music::default(),
             booth: Booth::default(),
+            strip: Strip::default(),
             balls_were: [Vec3::ZERO; 2],
             rest: 0.0,
-            left: [0.0; 8],
+            left: [0.0; 7],
             idle: 0.0,
             time: 0.0,
             strung: None,
@@ -281,6 +282,7 @@ impl Night {
             self.advance(dt, facts, acts);
             self.wear(acts);
         }
+        self.look_at_strip(dt, facts, acts);
         self.bring_back(dt, facts, acts);
         self.tell(facts, acts);
     }

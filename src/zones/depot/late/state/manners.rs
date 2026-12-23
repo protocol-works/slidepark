@@ -3,8 +3,10 @@
 
 use relic::prelude::*;
 
+use super::super::lost;
 use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
-use super::{CAP, Call, HEADS, HELPS, Head, NOSE, Night, SHELF, SHOWS, TRIES};
+use super::super::play::Paper;
+use super::{CAP, Call, HEADS, HELPS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
 
@@ -80,6 +82,11 @@ impl Night {
         if self.music.plays() && who.is_multiple_of(3) {
             return (Act::Dance, None);
         }
+        // Whoever steps aside for somebody lets go.
+        let room = |feet: Vec3| feet.distance(queue::place(who).0) > 1.6;
+        if let Some(act) = queue::hand_in_hand(who).filter(|_| facts.feet.is_none_or(room)) {
+            return (act, None);
+        }
         // Now and then somebody turns to a neighbour, or looks at the time.
         let k = (self.time * 0.071 + who as f32 * 0.37).fract();
         if k < 0.10 {
@@ -104,6 +111,11 @@ impl Night {
     /// The conductor, who says without a word what is still wanted.
     fn staff(&self, facts: &Facts<'_>, missing: Option<usize>) -> (Act, Option<Vec3>) {
         let staff = &self.queue.all[CONDUCTOR];
+        // A strip out of the booth is as good a ticket as any.
+        if let (Paper::Under(_), Some(strip)) = (self.strip.paper, facts.items.get(STRIP)) {
+            let at = strip.pose.position;
+            return (Act::Offer(at), Some(at));
+        }
         match self.call {
             Call::Waits => match missing {
                 Some(index) if self.capped() => {
@@ -113,6 +125,11 @@ impl Night {
                 _ => {
                     // The time, and the place where a cap should be.
                     let k = (self.time / 9.0).fract();
+                    if self.idle > HELPS && k > 0.62 {
+                        // And, when nobody gets any further, where it is.
+                        let lamp = lost::homes()[2].position;
+                        return (Act::Point(lamp), Some(lamp));
+                    }
                     let act = if k < 0.52 { Act::Watch } else { Act::Pat };
                     let look = facts.feet.map(|feet| feet + Vec3::Y * 1.5);
                     let near = look.filter(|at| at.distance(staff.head()) < 5.0);

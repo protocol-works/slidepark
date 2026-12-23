@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paints late_albedo.jpg: every sign, tag and paper of the depot's last lap on one sheet.
+"""Paints late_albedo.jpg: every sign, tag and paper of the depot's last lap on one sheet, 2048 pixels wide.
 
 Usage: paint_late.py ASSETS_DIR
 The places on the sheet are in pixels of 1024, as in src/zones/depot/late/sheet.rs.
@@ -212,52 +212,59 @@ for i in range(3):
     box(d, 3, 3, 189, 77, 8, outline=(160, 130, 84), width=2)
     d.ellipse([10 * S, 32 * S, 26 * S, 48 * S], fill=(150, 120, 80))
     d.ellipse([14 * S, 36 * S, 22 * S, 44 * S], fill=(40, 34, 28))
-    text(d, (112, 28), "LOST", 15, (120, 84, 54), spread=5)
-    text(d, (112, 54), "31. 8. 88", 26, (44, 50, 92), spread=1)
+    if i < 2:
+        text(d, (112, 28), "LOST", 15, (120, 84, 54), spread=5)
+        text(d, (112, 54), "31. 8. 88", 26, (44, 50, 92), spread=1)
+    else:
+        # Whoever wrote this one knew where the thing was.
+        text(d, (112, 27), "CAP", 21, (44, 50, 92), spread=4)
+        text(d, (110, 55), "ON THE LAMP OF No. 9", 12.5, (44, 50, 92), spread=0)
     put(worn(img, 0.35, 5 + i, (150, 120, 80)), 320, 416 + i * 80)
-
-# --- What the booth takes: the goggles, and nobody. -----------------------------------------------
-img, d = new(96, 384, (238, 234, 226))
-for i in range(4):
-    y0 = 6 + i * 94
-    pw, ph = 84, 88
-    y, x = np.mgrid[0 : ph * S, 0 : pw * S].astype(np.float32) / S
-    # The pleats of the curtain behind.
-    a = 116 + 26 * np.sin(x * 0.55 + 0.4 * np.sin(y * 0.05)) - 16 * ((x - 42) / 42) ** 2
-    a = np.stack([a * 1.06, a, a * 0.9], -1)
-    pic = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
-    p = ImageDraw.Draw(pic)
-    cx, cy, tilt = [(42, 40, 0), (36, 43, 12), (49, 36, -17), (42, 24, 4)][i]
-    g = Image.new("RGBA", (70 * S, 44 * S), (0, 0, 0, 0))
-    q = ImageDraw.Draw(g)
-    q.line([(2 * S, 22 * S), (12 * S, 21 * S)], fill=(30, 26, 24, 255), width=4 * S)
-    q.line([(58 * S, 21 * S), (68 * S, 22 * S)], fill=(30, 26, 24, 255), width=4 * S)
-    q.rounded_rectangle([10 * S, 9 * S, 60 * S, 35 * S], 11 * S, fill=(44, 38, 34, 255))
-    for gx in (23, 47):
-        q.ellipse([(gx - 10) * S, 12 * S, (gx + 10) * S, 32 * S], fill=(196, 122, 46, 255))
-        q.ellipse([(gx - 6) * S, 15 * S, (gx + 1) * S, 21 * S], fill=(248, 214, 150, 255))
-    g = g.rotate(tilt, resample=Image.BICUBIC)
-    pic.paste(g, ((cx - 35) * S, (cy - 22) * S), g)
-    img.paste(pic, (6 * S, y0 * S))
-put(worn(img, 0.12, 9), 512, 160)
 
 # --- The painted sky that hangs in the doorways. --------------------------------------------------
 W, H = 416, 480
 y, x = np.mgrid[0 : H * S, 0 : W * S].astype(np.float32) / S
-base = 92 + 70 * (y / H)
-puff = np.zeros_like(base)
 rng = np.random.default_rng(36)
-for k in range(70):
-    cx, cy = rng.uniform(0, W), 60 + 400 * rng.random() ** 0.8
-    r = rng.uniform(16, 46) * (0.7 + 0.6 * cy / H)
-    dist = np.hypot((x - cx) / 1.7, y - cy) / r
-    lit = np.clip(1 - dist, 0, 1) ** 0.6 * (0.62 + 0.48 * np.clip((cy - y) / r, -1, 1))
-    puff = np.maximum(puff, lit)
-base = base * (1 - puff) + 236 * puff
-# Brush marks, in long strokes.
-brush = noise(W * S, H * S, 9, 37)
-fine = np.asarray(Image.fromarray((RNG.random((H * S, 40)) * 255).astype(np.uint8)).resize((W * S, H * S), Image.BICUBIC), np.float32) / 255 - 0.5
-base = base + 13 * brush + 9 * fine
+# Heaps of summer cloud: each lit from the upper left, flat and dark below, in front of those behind it.
+want = 70 + 78 * (y / H)
+for cx, cy, wide, high in [(330, 96, 88, 46), (92, 150, 110, 62), (300, 226, 140, 78), (110, 300, 150, 80), (340, 372, 150, 86), (130, 432, 190, 88)]:
+    heads = [(cx + wide * (rng.random() - 0.5) * 1.5, cy - high * rng.random() ** 1.6 * 0.8, high * rng.uniform(0.26, 0.55)) for _ in range(26)]
+    heads.sort(key=lambda head: head[1])
+    for hx, hy, r in heads:
+        d = np.hypot(x - hx, (y - hy) * 1.12)
+        inside = np.clip((r - d) / 2.4, 0, 1) * np.clip((cy + high * 0.42 - y) / 9, 0, 1)
+        lit = np.clip((-(x - hx) * 0.45 - (y - hy) * 0.9) / r, -1, 1)
+        tone = 176 + 62 * lit - 40 * np.clip((y - cy) / high, 0, 1)
+        want = want * (1 - inside) + tone * inside
+# And then somebody painted that, with a brush as broad as a hand.
+want_img = np.clip(want, 0, 255)
+paint = Image.fromarray(np.clip(want * 0.9 + 8, 0, 255).astype(np.uint8))
+b = ImageDraw.Draw(paint)
+gy, gx = np.gradient(np.asarray(Image.fromarray(want_img.astype(np.uint8)).filter(ImageFilter.GaussianBlur(7 * S)), np.float32))
+for size, count in [(7.0, 2600), (4.0, 7000), (2.2, 15000)]:
+    for _ in range(count):
+        px, py = rng.random() * W * S, rng.random() * H * S
+        ix, iy = int(px), int(py)
+        # Along the edge of a cloud, and level where there is none.
+        a = math.atan2(gx[iy, ix], -gy[iy, ix] + 1e-3) if abs(gx[iy, ix]) + abs(gy[iy, ix]) > 0.10 else rng.normal(0, 0.25)
+        a += rng.normal(0, 0.22)
+        long, tone = size * rng.uniform(1.6, 4.2) * S, want_img[iy, ix] + rng.normal(0, 9)
+        dx, dy = math.cos(a) * long / 2, math.sin(a) * long / 2
+        bend = rng.normal(0, 0.16) * long
+        b.line([(px - dx, py - dy), (px - dy / long * bend, py + dx / long * bend), (px + dx, py + dy)], fill=int(np.clip(tone, 0, 255)), width=max(1, int(size * 0.62 * S)), joint="curve")
+base = np.asarray(paint.filter(ImageFilter.GaussianBlur(0.35 * S)), np.float32)
+base = 0.86 * base + 0.14 * want
+# Canvas: a weave, the seams between the widths of it, and the creases it was folded in.
+base += 3.0 * np.sin(x * S * 1.5) + 3.0 * np.sin(y * S * 1.5)
+for seam in (104, 208, 312):
+    base -= 34 * np.exp(-(((x - seam) / 0.7) ** 2)) - 14 * np.exp(-(((x - seam - 2) / 1.0) ** 2))
+for fold in (118, 239, 360):
+    wander = fold + 1.6 * np.sin(x * 0.03 + fold)
+    base += 17 * np.exp(-(((y - wander + 1.6) / 2.2) ** 2)) - 24 * np.exp(-(((y - wander - 1.2) / 1.6) ** 2))
+for fold in (70, 262):
+    wander = fold + 1.4 * np.sin(y * 0.04)
+    base += 12 * np.exp(-(((x - wander + 1.4) / 2.0) ** 2)) - 17 * np.exp(-(((x - wander - 1.0) / 1.5) ** 2))
+base += 7 * noise(W * S, H * S, 6, 37)
 img = Image.fromarray(np.clip(np.stack([base * 1.0, base * 0.99, base * 0.96], -1), 0, 255).astype(np.uint8))
 put(img, 608, 160)
 
@@ -321,17 +328,18 @@ base = np.zeros((H * S, W * S, 3), np.float32) + np.array([150, 141, 124], np.fl
 base += (10 * noise(W * S, H * S, 12, 15))[..., None]
 mask = Image.new("L", (W * S, H * S), 0)
 m = ImageDraw.Draw(mask)
-# Under the headphones, the sunglasses and, long gone, a radio.
+# Under the headphones, the sunglasses and, long gone, a cap with a peak.
 for cx in (74, 146):
     m.ellipse([(cx - 27) * S, 34 * S, (cx + 27) * S, 88 * S], fill=235)
 m.arc([64 * S, 14 * S, 156 * S, 100 * S], 180, 360, fill=220, width=12 * S)
 for cx in (236, 284):
     m.ellipse([(cx - 21) * S, 46 * S, (cx + 21) * S, 78 * S], fill=235)
-m.rounded_rectangle([360 * S, 26 * S, 480 * S, 96 * S], 6 * S, fill=200)
+m.ellipse([366 * S, 14 * S, 474 * S, 92 * S], fill=225)
+m.chord([376 * S, 40 * S, 464 * S, 114 * S], 10, 170, fill=225)
 mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(2.2 * S)), np.float32)[..., None] / 255
-wood = np.array([96, 62, 40], np.float32) + (16 * np.sin(np.mgrid[0 : H * S, 0 : W * S][0] / S * 0.9))[..., None] * 0.35
+grain = noise(W * S, H * S, 26, 16)
+wood = np.array([104, 72, 50], np.float32) + (15 * grain)[..., None]
 put(Image.fromarray(np.clip(base * (1 - mask) + wood * mask, 0, 255).astype(np.uint8)), 0, 848)
 
-out = sheet.resize((1024, 1024), Image.LANCZOS)
-out.save(ROOT / "depot/late_albedo.jpg", quality=90, optimize=True)
-print("late_albedo.jpg", out.size)
+sheet.save(ROOT / "depot/late_albedo.jpg", quality=88, optimize=True)
+print("late_albedo.jpg", sheet.size)
