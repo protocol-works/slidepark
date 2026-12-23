@@ -103,6 +103,13 @@ makes it lighter, on the headset only; the flat game never runs any of this.
 - **Lamps** (`vr/lamps.rs`): each room has a plan for how many lamps burn at once: 16 in the hotel,
   8 in the other rooms, 4 on a slide. Those that matter most from where the player stands are lit,
   and the ones at the limit fade instead of switching.
+- **The light of 1936** (`src/bake/film.rs`): every lamp that shines on a pixel costs it as much as
+  the rest of the picture, so the hotel's lamps of that year which never move, shadows and all, are
+  baked into a second light on top of today's (`quest/light/<room>-1936.{png,bin}`). It takes the
+  place of the first when the year changes. A lamp that a puzzle moves or makes brighter adds what is
+  not baked, and at most two such lamps burn at once. The flat game knows nothing of it.
+  When the shape or the lamps of such a room change, bake it again (some minutes):
+  `cargo run --release --manifest-path quest/Cargo.toml --example film_light -- hotel`, from the root.
 - **Triangles** (`vr/thin.rs`, `vr/apply/shapes.rs`, `vr/apply/levels.rs`): a surface may be off by
   what one pixel covers from the nearest place the eyes get to, and its textures, baked light and
   shading stay where they were. What there are many of, seats and audiences, gets coarser shapes

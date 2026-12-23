@@ -4,6 +4,7 @@
 use relic::prelude::*;
 
 use super::super::lamps::{self, Dimmer};
+use crate::bake::FilmLight;
 use super::{VrConfig, WaterMode};
 
 /// Maximum simultaneous active runtime lights in VR (`3 < MIN_CLUSTERED_LIGHTS = 5`), keeping
@@ -19,19 +20,21 @@ impl VrConfig {
     }
 
     /// Like [`Self::clamp_frame_lights`] for the zone or link called `name` and a player with the
-    /// eyes at `eye`: in the scenes of the third lap `dimmer` chooses the lamps.
+    /// eyes at `eye`: in the scenes of the third lap `dimmer` chooses the lamps, of those that are
+    /// not in the `baked` light.
     pub fn clamp_scene_lights(
         &self,
         scene: &mut Scene,
         name: &'static str,
         eye: Vec3,
+        baked: Option<&FilmLight>,
         dimmer: &mut Dimmer,
     ) {
         let chosen = self.cull_specular_only_lamps && lamps::are_chosen(name);
         self.clamp_frame(scene, self.cull_specular_only_lamps && !chosen);
         if chosen {
             super::super::air::fill(scene, name);
-            dimmer.choose(scene, name, eye);
+            dimmer.choose(scene, name, eye, baked);
             super::gather::follow(scene);
         }
     }

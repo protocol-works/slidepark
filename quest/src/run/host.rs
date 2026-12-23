@@ -144,7 +144,7 @@ impl Report {
         let per_frame = |time: Duration| time.as_secs_f32() * 1000.0 / self.frames as f32;
         let stats = painter.stats();
         println!(
-            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, max game {:.1} ms draw {:.1} ms cpu {:.1} ms gap {:.1} ms, {:?}",
+            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, {} lamps, {} of {} shadows kept, max game {:.1} ms draw {:.1} ms cpu {:.1} ms gap {:.1} ms, {:?}",
             self.frames as f32 / self.seconds,
             self.late,
             self.frames,
@@ -152,6 +152,9 @@ impl Report {
             per_frame(self.draw),
             stats.draw_calls,
             stats.triangles / 1000,
+            stats.active_lights,
+            stats.cached_shadow_tiles,
+            stats.shadow_tiles,
             self.max_game.as_secs_f32() * 1000.0,
             self.max_draw.as_secs_f32() * 1000.0,
             self.max_cpu.as_secs_f32() * 1000.0,

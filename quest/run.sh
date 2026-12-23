@@ -72,7 +72,7 @@ echo "quest: built $apk ($(du -h "$apk" | cut -f1 | tr -d ' '))"
 adb="$sdk/platform-tools/adb"
 "$adb" install -r "$apk"
 "$adb" shell am force-stop "$app"
-for name in zone link lap_two pick reels then film lamps preset scale msaa finish prepass multiview space_warp ffr drs lod_bias refresh aniso mirrors water csm sunbeam dust translucency decals shadow_quality shadow_atlas foliage foliage_shadows turn move comfort streaming script mute still without; do
+for name in zone link lap_two pick reels then film lamps preset scale msaa finish prepass multiview space_warp ffr drs lod_bias refresh aniso mirrors water csm sunbeam dust translucency decals shadow_quality shadow_atlas foliage foliage_shadows turn move comfort streaming script mute still thin without; do
     value=""
     for pair in ${values[@]+"${values[@]}"}; do
         [ "${pair%%=*}" = "$name" ] && value="${pair#*=}"

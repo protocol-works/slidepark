@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   double changes places with it. The HUD counts the reels and says how each is done the first time,
   and a room that was unloaded comes back as the player left it. Wheels, levers and buttons can be
   worked from afar, so that everything is in reach for somebody who sits.
+- On the headset the lamps of the hotel's 1936 are baked into a second light that takes the place of
+  today's when the goggles go on, so that hardly a lamp has to be worked out for every pixel.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.

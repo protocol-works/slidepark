@@ -11,8 +11,8 @@
 //!   it is; `then` starts with the goggles on, as the rides of the third lap are ridden;
 //!   `list` tells for each picture what its triangles are spent on; `ride` loads a room together with
 //!   that ride and the room at its other end, whose tubes are joined; `whole` leaves the rooms of the
-//!   third lap all their triangles, to compare with; `every` writes a small picture of the left eye
-//!   for each sixtieth of a second instead, to look for flashes.
+//!   third lap all their triangles, and `alive` leaves them the lamps of 1936, to compare with; `every`
+//!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes.
 
 mod both_eyes;
 
@@ -22,7 +22,7 @@ use relic::prelude::Vec3;
 use relic_xr::{HeadlessXrBackend, XrBackend, XrConfig, XrReferenceSpace};
 use slidepark::app::playthrough::{Playthrough, Route, TICK};
 use slidepark::assets::shrink::MOBILE_TEXELS;
-use slidepark::bake::BakeQuality;
+use slidepark::bake::{BakeQuality, SecondLight};
 use slidepark::files::Bytes;
 use slidepark::game::Stage;
 use slidepark::quality::QualityPreset;
@@ -74,12 +74,17 @@ fn main() -> BuildResult<()> {
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(Bytes::from(bytes))
     })?;
+    let second_light = match rest.iter().any(|given| given == "alive") {
+        true => SecondLight::Off,
+        false => SecondLight::On,
+    };
     let mut opts = LoadOptions {
         quality: BakeQuality::Shipped,
         only_zone: zone,
         only_link: link,
         files,
         max_texels: Some(MOBILE_TEXELS),
+        second_light,
         ..LoadOptions::default()
     };
     if let Some(cfg) = &vr {
@@ -127,6 +132,8 @@ fn main() -> BuildResult<()> {
     let mut dimmer = Dimmer::default();
     let mut rig = None;
     let mut shots = 0;
+    // Of the shadows, how many were drawn, and how many of those were as in the frame before.
+    let mut shadows = [0_u32; 2];
     loop {
         let tick = run.advance()?;
         // Also without a picture: what moves in a scene goes by the frame before.
@@ -148,14 +155,17 @@ fn main() -> BuildResult<()> {
             let scene = match run.game.stage() {
                 Stage::Zone(at) => (run.game.world.zones.get_mut(at))
                     .and_then(Option::as_mut)
-                    .map(|loaded| (loaded.name, &mut loaded.zone.scene)),
+                    .map(|loaded| {
+                        let light = loaded.film_light.as_ref();
+                        (loaded.name, &mut loaded.zone.scene, light)
+                    }),
                 Stage::Link(at) => (run.game.world.links.get_mut(at))
                     .and_then(Option::as_mut)
-                    .map(|loaded| (loaded.name, &mut loaded.link.scene)),
+                    .map(|loaded| (loaded.name, &mut loaded.link.scene, None)),
             };
-            if let Some((name, scene)) = scene {
+            if let Some((name, scene, light)) = scene {
                 if let Some(cfg) = &vr {
-                    cfg.clamp_scene_lights(scene, name, eye, &mut dimmer);
+                    cfg.clamp_scene_lights(scene, name, eye, light, &mut dimmer);
                 }
                 if let Some(film) = film {
                     film.apply(scene, eye, look);
@@ -195,7 +205,12 @@ fn main() -> BuildResult<()> {
                 let path = Path::new(out).join(format!("{shots:05}-{name}.png"));
                 let (small, size) = quarter(&left, w as usize, h as usize);
                 write_png(&path, size[0], size[1], &small)?;
+                let stats = painter.stats();
+                shadows[0] += stats.shadow_tiles;
+                shadows[1] += stats.cached_shadow_tiles;
                 if tick.done {
+                    let [all, kept] = shadows;
+                    println!("{shots} pictures, {kept} of {all} shadows kept from the one before");
                     return Ok(());
                 }
                 continue;

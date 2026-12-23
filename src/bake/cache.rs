@@ -9,6 +9,7 @@ use relic::core::BakeSettings;
 use relic::prelude::*;
 
 use super::BakedLight;
+use crate::files::Files;
 use crate::zone::{BakedLights, BuildResult};
 
 /// Bump when the bake pipeline changes in a way that makes old cache files wrong.
@@ -113,6 +114,16 @@ pub(super) fn bake_key(
     hash.debug(&scene.spot_lights());
     hash.debug(&scene.rect_area_lights());
     hash.debug(baked);
+    hash.0
+}
+
+/// The key of a bake that adds the lamps of the one keyed `lamps` to the light `day`.
+pub(super) fn on_top(lamps: u64, day: &BakedLight) -> u64 {
+    let mut hash = Fnv(lamps);
+    // Another number when the lamps are traced in another way.
+    hash.u32(2);
+    hash.bytes(&encode(day));
+    hash.bytes(&day.rgba);
     hash.0
 }
 
@@ -247,6 +258,12 @@ pub(super) fn load(path: &Path) -> Option<BakedLight> {
     let bin = std::fs::read(path.with_extension("bin")).ok()?;
     let png = std::fs::read(path.with_extension("png")).ok();
     decode(&bin, png.as_deref())
+}
+
+/// The bake `bake/<name>.{bin,png}` of the asset files, or `None` when none was shipped.
+pub(super) fn shipped(files: &Files, name: &str) -> Option<BakedLight> {
+    let read = |ext: &str| files.read(&format!("bake/{name}.{ext}")).ok();
+    decode(&read("bin")?, read("png").as_deref())
 }
 
 /// A bake from its `.bin` bytes and, when it has an atlas, the atlas image (PNG or WebP).

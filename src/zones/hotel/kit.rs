@@ -342,6 +342,9 @@ impl Set {
     }
 }
 
+/// What is in the name of every mesh that is there only today.
+pub const TODAY: &str = "-Today-";
+
 /// What the mesh of a heap is called.
 pub fn name(kind: Kind, when: When, skin: Skin) -> String {
     let detail = match kind {

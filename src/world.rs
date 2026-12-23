@@ -6,7 +6,9 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
 use crate::assets::Assets;
-use crate::bake::{BakeQuality, BakedLight, LightStore, light_scene_with_predecoded};
+use crate::bake::{
+    BakeQuality, BakedLight, FilmLight, LightStore, SecondLight, light_scene_with_predecoded,
+};
 use crate::clock::Stopwatch;
 use crate::files::Files;
 use crate::links::seam::{self, Ends, Gates, Laid, Lining};
@@ -27,6 +29,8 @@ pub struct LoadedZone {
     pub physics: PhysicsWorld,
     /// Index of the player's flashlight among the scene's spot lights.
     pub flashlight: usize,
+    /// The light of 1936, when [`LoadOptions::second_light`] asks for one and the room has it.
+    pub film_light: Option<FilmLight>,
 }
 
 // The streaming worker builds zones and links off the game thread and hands them over whole.
@@ -61,6 +65,8 @@ pub struct LoadOptions {
     pub files: Files,
     /// Also write every final bake here, for the web build (`--export-web`).
     pub export: Option<PathBuf>,
+    /// Whether rooms get the lamps of their 1936 as a second bake, as on a headset.
+    pub second_light: SecondLight,
     /// Halve every texture over this many texels at load (a phone or tablet, see
     /// [`crate::assets::shrink`]); `None` loads them whole.
     pub max_texels: Option<u32>,
@@ -81,6 +87,7 @@ impl Default for LoadOptions {
             only_link: None,
             files: Files::default(),
             export: None,
+            second_light: SecondLight::Off,
             max_texels: None,
             data_max_texels: None,
             anisotropy: 8,
@@ -302,9 +309,10 @@ pub(crate) fn build_zone_single(
     let mut zone = (def.build)(&mut ctx).map_err(|e| format!("zone '{}': {e}", def.name))?;
     let store = LightStore {
         export: options.export.as_deref(),
+        second: &options.second_light,
         ..LightStore::new(&options.cache_dir, &options.files)
     };
-    let report = light_scene_with_predecoded(
+    let (report, film_light) = light_scene_with_predecoded(
         def.name,
         &mut zone.scene,
         &zone.baked,
@@ -338,6 +346,7 @@ pub(crate) fn build_zone_single(
         zone,
         physics,
         flashlight,
+        film_light,
     })
 }
 

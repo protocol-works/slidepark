@@ -19,7 +19,7 @@ use relic_xr::{
     HeadlessXrBackend, XrBackend, XrConfig, XrFov, XrFrame, XrPose, XrReferenceSpace, XrStereoViews,
 };
 use slidepark::assets::shrink::MOBILE_TEXELS;
-use slidepark::bake::BakeQuality;
+use slidepark::bake::{BakeQuality, SecondLight};
 use slidepark::files::Bytes;
 use slidepark::render::{FrameView, write_png};
 use slidepark::route::Later;
@@ -65,6 +65,7 @@ fn main() -> BuildResult<()> {
         only_zone: Some(zone),
         files: files.clone(),
         max_texels: Some(MOBILE_TEXELS),
+        second_light: SecondLight::On,
         ..LoadOptions::default()
     };
     cfg.apply_to_load_options(&mut opts);
@@ -129,7 +130,13 @@ fn main() -> BuildResult<()> {
         };
         if let Some(loaded) = game.world.zones.get_mut(zone).and_then(Option::as_mut) {
             let eye = origin.position;
-            cfg.clamp_scene_lights(&mut loaded.zone.scene, loaded.name, eye, &mut dimmer);
+            cfg.clamp_scene_lights(
+                &mut loaded.zone.scene,
+                loaded.name,
+                eye,
+                loaded.film_light.as_ref(),
+                &mut dimmer,
+            );
         }
         let Some(view) = game.view(1.0) else { return };
         let mut views: XrStereoViews = frame.views;

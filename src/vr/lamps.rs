@@ -1,8 +1,12 @@
 //! The lamps of the third lap on the headset. Its rooms have more of them than a headset shades
 //! at once, and one that is switched off when another gets brighter blinks. Here the lamps that
-//! matter least to the player fade out before they go, and one lamp a room throws shadows.
+//! matter least to the player fade out before they go, and one lamp a room throws shadows. In a room
+//! whose light of 1936 is baked, only what burns brighter than it was baked, or somewhere else, is
+//! left to choose from.
 
 use relic::prelude::*;
+
+use crate::bake::FilmLight;
 
 /// What a room or ride may spend on lamps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,15 +46,19 @@ pub(super) fn are_chosen(name: &str) -> bool {
     Plan::of(name).is_some()
 }
 
+/// How many lamps a room has room for whose others are baked: one that throws a shadow, or a follow
+/// spot, and one that a puzzle has switched on.
+const BESIDE_BAKED: usize = 2;
 /// Most lamps of one scene that are looked after.
 const MOST: usize = 32;
 /// By how much a lamp must matter more than the first one left out to burn as bright as it should.
 const FADE: f32 = 0.35;
 
-/// How bright a lamp is meant to be, and what was made of it.
+/// How bright a lamp is meant to be, how much of that is not baked, and what was made of it.
 #[derive(Clone, Copy, Debug, Default)]
 struct Lamp {
     full: f32,
+    live: f32,
     left: f32,
 }
 
@@ -69,7 +77,8 @@ impl Lamp {
 
     /// What is left of it with this `share` of its light.
     fn keep(&mut self, share: f32) -> f32 {
-        self.left = if share > 0.0 { self.full * share } else { OUT };
+        let left = self.live * share;
+        self.left = if left > 0.0 { left } else { OUT };
         self.left
     }
 }
@@ -92,8 +101,15 @@ impl Dimmer {
     }
 
     /// Chooses the lamps of `scene`, the zone or link called `name`, for a player with the eyes at
-    /// `eye`. Call it before each frame, once the game has set them.
-    pub fn choose(&mut self, scene: &mut Scene, name: &'static str, eye: Vec3) {
+    /// `eye`. Call it before each frame, once the game has set them. `baked` is the light of 1936 if
+    /// the scene has one: what it shows is taken from the lamps.
+    pub fn choose(
+        &mut self,
+        scene: &mut Scene,
+        name: &'static str,
+        eye: Vec3,
+        baked: Option<&FilmLight>,
+    ) {
         let Some(plan) = Plan::of(name) else {
             return;
         };
@@ -103,37 +119,42 @@ impl Dimmer {
         });
         let lamps = &mut self.scenes[at].1;
         let mut scores = [0.0_f32; MOST];
-        let mut free = self.limit.map_or(plan.lamps, |limit| limit.min(plan.lamps));
+        let baked = baked.filter(|light| light.is_shown());
+        let most = baked.map_or(plan.lamps, |_| BESIDE_BAKED);
+        let mut free = self.limit.map_or(most, |limit| limit.min(most));
         for (at, light) in scene.spot_lights_mut().iter_mut().enumerate() {
             light.cast_shadow &= plan.shadow == Some(at);
-            if light.cast_shadow && light.intensity > 0.0 {
+        }
+        let spots = scene.spot_lights().len();
+        for (at, (light, (lamp, score))) in (scene.spot_lights().iter())
+            .zip(lamps.iter_mut().zip(&mut scores))
+            .enumerate()
+        {
+            lamp.meet(light.intensity);
+            lamp.live = baked.map_or(lamp.full, |b| b.spot_left(at, light.position, lamp.full));
+            // The shadow stays, whatever it costs.
+            if !light.cast_shadow {
+                *score = matters(lamp.live, light.position, eye);
+            } else if lamp.live > 0.0 {
                 free = free.saturating_sub(1);
             }
         }
-        let spots = scene.spot_lights().len();
-        for (light, (lamp, score)) in
-            (scene.spot_lights().iter()).zip(lamps.iter_mut().zip(&mut scores))
-        {
-            // The shadow stays, whatever it costs, and is left alone.
-            if light.cast_shadow {
-                *lamp = Lamp::default();
-                continue;
-            }
-            lamp.meet(light.intensity);
-            *score = matters(lamp.full, light.position, eye);
-        }
-        for (light, (lamp, score)) in
-            (scene.point_lights().iter()).zip((lamps.iter_mut().zip(&mut scores)).skip(spots))
+        for (at, (light, (lamp, score))) in (scene.point_lights().iter())
+            .zip((lamps.iter_mut().zip(&mut scores)).skip(spots))
+            .enumerate()
         {
             lamp.meet(light.intensity);
-            *score = matters(lamp.full, light.position, eye);
+            lamp.live = baked.map_or(lamp.full, |b| b.point_left(at, light.position, lamp.full));
+            *score = matters(lamp.live, light.position, eye);
         }
         let first_out = nth(&scores, free);
         for (at, light) in scene.spot_lights_mut().iter_mut().enumerate().take(MOST) {
-            if light.cast_shadow {
-                continue;
-            }
-            light.intensity = lamps[at].keep(share(scores[at], first_out));
+            let share = if light.cast_shadow {
+                1.0
+            } else {
+                share(scores[at], first_out)
+            };
+            light.intensity = lamps[at].keep(share);
         }
         let points = scene.point_lights_mut().iter_mut();
         for (light, (lamp, score)) in points.zip(lamps.iter_mut().zip(scores).skip(spots)) {
@@ -188,7 +209,7 @@ mod tests {
     #[test]
     fn lamps_nearby_burn_and_no_more_than_planned() {
         let (mut scene, mut dimmer) = (row(12), Dimmer::default());
-        dimmer.choose(&mut scene, RIDE, Vec3::X * 13.0);
+        dimmer.choose(&mut scene, RIDE, Vec3::X * 13.0, None);
         let lit = lit(&scene);
         assert!(lit.iter().filter(|i| **i > 0.0).count() <= 4, "{lit:?}");
         assert_eq!(lit[3], 1.5);
@@ -200,7 +221,7 @@ mod tests {
         let (mut scene, mut dimmer) = (row(12), Dimmer::default());
         let mut before = None;
         for step in 0..2200 {
-            dimmer.choose(&mut scene, RIDE, Vec3::X * (step as f32 * 0.02));
+            dimmer.choose(&mut scene, RIDE, Vec3::X * (step as f32 * 0.02), None);
             let now = lit(&scene);
             if let Some(before) = before.replace(now.clone()) {
                 for (a, b) in before.iter().zip(&now) {
@@ -208,25 +229,25 @@ mod tests {
                 }
             }
         }
-        dimmer.choose(&mut scene, RIDE, Vec3::ZERO);
+        dimmer.choose(&mut scene, RIDE, Vec3::ZERO, None);
         assert_eq!(lit(&scene)[0], 1.5);
     }
 
     #[test]
     fn a_lamp_the_game_sets_is_taken_as_it_is() {
         let (mut scene, mut dimmer) = (row(12), Dimmer::default());
-        dimmer.choose(&mut scene, RIDE, Vec3::ZERO);
+        dimmer.choose(&mut scene, RIDE, Vec3::ZERO, None);
         assert_eq!(lit(&scene)[11], 0.0);
         scene.point_lights_mut()[11].intensity = 900.0;
-        dimmer.choose(&mut scene, RIDE, Vec3::ZERO);
+        dimmer.choose(&mut scene, RIDE, Vec3::ZERO, None);
         assert_eq!(lit(&scene)[11], 900.0);
         // Switched off while there is no room for it.
         scene.point_lights_mut()[0].intensity = 1.5;
-        dimmer.choose(&mut scene, RIDE, Vec3::X * 44.0);
+        dimmer.choose(&mut scene, RIDE, Vec3::X * 44.0, None);
         assert_eq!(lit(&scene)[0], 0.0);
         scene.point_lights_mut()[0].intensity = 0.0;
         for x in [44.0, 0.0] {
-            dimmer.choose(&mut scene, RIDE, Vec3::X * x);
+            dimmer.choose(&mut scene, RIDE, Vec3::X * x, None);
             assert_eq!(lit(&scene)[0], 0.0);
         }
     }
@@ -239,7 +260,7 @@ mod tests {
             scene.add_spot_light(light.with_cast_shadow(true));
         }
         let mut dimmer = Dimmer::default().with_limit(Some(2));
-        dimmer.choose(&mut scene, "pier", Vec3::ZERO);
+        dimmer.choose(&mut scene, "pier", Vec3::ZERO, None);
         let spots = scene.spot_lights();
         assert_eq!((spots[0].cast_shadow, spots[1].cast_shadow), (true, false));
         assert_eq!((spots[0].intensity, spots[1].intensity), (0.5, 400.0));
@@ -247,9 +268,33 @@ mod tests {
     }
 
     #[test]
+    fn what_is_baked_burns_only_on_the_walls() {
+        let mut scene = row(4);
+        let light = SpotLight::look_at(Vec3::Y * 9.0, Vec3::ZERO, 0xffffff, 40.0, 20.0, 0.6);
+        scene.add_spot_light(light.with_cast_shadow(true));
+        let baked = FilmLight::with_lamps_of(&scene);
+        let mut dimmer = Dimmer::default();
+        for _ in 0..3 {
+            dimmer.choose(&mut scene, "hotel", Vec3::ZERO, Some(&baked));
+            assert_eq!(lit(&scene), [0.0; 4]);
+            assert_eq!(scene.spot_lights()[0].intensity, 0.0);
+        }
+        // One that the game makes brighter, and one that it moves.
+        scene.point_lights_mut()[2].intensity = 11.0;
+        scene.point_lights_mut()[1].position.y = 2.0;
+        dimmer.choose(&mut scene, "hotel", Vec3::ZERO, Some(&baked));
+        assert!(lit(&scene)[2] > 9.0 && lit(&scene)[1] == 1.5);
+        // Back in today, whose light has none of them, they burn as they are set.
+        dimmer.choose(&mut scene, "hotel", Vec3::ZERO, None);
+        assert_eq!(lit(&scene), [1.5, 1.5, 11.0, 1.5]);
+        assert_eq!(scene.spot_lights()[0].intensity, 40.0);
+        assert!(scene.spot_lights()[0].cast_shadow);
+    }
+
+    #[test]
     fn older_rooms_are_left_alone() {
         let mut scene = row(12);
-        Dimmer::default().choose(&mut scene, "whale", Vec3::ZERO);
+        Dimmer::default().choose(&mut scene, "whale", Vec3::ZERO, None);
         assert!(lit(&scene).iter().all(|i| *i == 1.5));
         assert!(!are_chosen("whale") && are_chosen("hotel"));
     }

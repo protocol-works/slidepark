@@ -18,7 +18,7 @@ use relic_xr::{
     OpenXrBackend, XrBackend, XrConfig, XrPerformanceLevel, XrPose, XrReferenceSpace,
 };
 use slidepark::audio::{Audio, Bank};
-use slidepark::bake::BakeQuality;
+use slidepark::bake::{BakeQuality, SecondLight};
 use slidepark::streaming::{StreamingBoot, ZoneStreamer};
 use slidepark::vr::lamps::Dimmer;
 use slidepark::world::{Builder, LoadOptions};
@@ -119,6 +119,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             settings.zone
         },
         files: files.clone(),
+        second_light: SecondLight::On,
         ..LoadOptions::default()
     };
     settings.vr.apply_to_load_options(&mut options);
@@ -327,14 +328,17 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                 let scene = match game.stage() {
                     slidepark::game::Stage::Zone(z) => (game.world.zones.get_mut(z))
                         .and_then(Option::as_mut)
-                        .map(|loaded| (loaded.name, &mut loaded.zone.scene)),
+                        .map(|loaded| {
+                            let light = loaded.film_light.as_ref();
+                            (loaded.name, &mut loaded.zone.scene, light)
+                        }),
                     slidepark::game::Stage::Link(l) => (game.world.links.get_mut(l))
                         .and_then(Option::as_mut)
-                        .map(|loaded| (loaded.name, &mut loaded.link.scene)),
+                        .map(|loaded| (loaded.name, &mut loaded.link.scene, None)),
                 };
-                if let Some((name, scene)) = scene {
+                if let Some((name, scene, light)) = scene {
                     if settings.apply_vr_scene {
-                        (settings.vr).clamp_scene_lights(scene, name, eye, &mut dimmer);
+                        (settings.vr).clamp_scene_lights(scene, name, eye, light, &mut dimmer);
                     }
                     if let Some(film) = settings.film {
                         film.apply(scene, eye, look);

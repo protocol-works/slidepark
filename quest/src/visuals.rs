@@ -550,7 +550,8 @@ fn update_vignette(
         m.color = if goggles_bezel && vignette < 0.32 {
             [0.012, 0.026, 0.030]
         } else {
-            [0.02, 0.025, 0.035]
+            // Darker than the darkest ride, or it is a pale ring there.
+            [0.002, 0.0025, 0.0035]
         };
         m.opacity = (effective * 0.68).clamp(0.0, 0.75);
     }

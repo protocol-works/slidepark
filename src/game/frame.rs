@@ -3,6 +3,7 @@
 
 use relic::prelude::*;
 
+use crate::interact::film::Year;
 use crate::links::seam::{End, Opening, SLEEVE};
 use crate::links::{LINKS, Rider};
 use crate::look;
@@ -227,6 +228,10 @@ impl Game {
                     }
                     if let Some(animate) = &mut loaded.zone.animate {
                         animate(&mut loaded.zone.scene, time);
+                    }
+                    if let Some(light) = &mut loaded.film_light {
+                        let film = self.play.film(zone).map(|film| film.year());
+                        light.show(&mut loaded.zone.scene, film == Some(Year::Film));
                     }
                     let right = dir.cross(Vec3::Y).normalize_or(Vec3::X);
                     if let Some(light) = loaded

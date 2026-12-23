@@ -387,6 +387,9 @@ pub struct BakeSpec {
     /// Whether the scene's fog is tinted by the irradiance volume, so fog in a dark corner is
     /// dark (default `true`). The fog colour is then the colour it has in full light.
     pub fog_takes_probe_light: bool,
+    /// Sets the lamps of 1936 that never move as they are when the player comes in, and puts out
+    /// all others, for a second bake (see `src/bake/film.rs`); `None` for a room without that year.
+    pub film_lamps: Option<fn(&mut Scene)>,
 }
 
 impl Default for BakeSpec {
@@ -398,6 +401,7 @@ impl Default for BakeSpec {
             probe_spacing: 1.25,
             probe_lit: Vec::new(),
             fog_takes_probe_light: true,
+            film_lamps: None,
         }
     }
 }

@@ -123,6 +123,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
+    zone.bake.film_lamps = Some(at_rest);
     zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0028);
 }
 
@@ -262,6 +263,29 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
             if !film {
                 light.intensity = if glows > 0.01 { glows } else { 0.0 };
             }
+        }
+    }
+}
+
+/// Sets the lamps to 1936 with nobody about: all of them but the one that follows the pianist.
+fn at_rest(scene: &mut Scene) {
+    let mut hotel = Hotel::default();
+    hotel.year = Year::Film;
+    draw(scene, &hotel);
+    if let Some(rim) = scene.spot_lights_mut().get_mut(RIM) {
+        rim.intensity = 0.0;
+    }
+    // The ivy and the rubble of today are not there to stand in the light.
+    let ruins: Vec<NodeId> = (scene.meshes().iter())
+        .map(|m| m.node)
+        .filter(|node| {
+            let name = scene.graph().node(*node).map(|n| n.name.as_str());
+            name.is_some_and(|name| name.contains(super::kit::TODAY))
+        })
+        .collect();
+    for node in ruins {
+        if let Some(mesh) = scene.mesh_mut(node) {
+            mesh.cast_shadow = false;
         }
     }
 }
