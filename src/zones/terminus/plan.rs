@@ -3,7 +3,7 @@
 
 use relic::prelude::*;
 
-use crate::zone::{Exit, Pose};
+use crate::zone::{Chute, Exit, Gate, Pose};
 
 /// The middle of the round, and how far it reaches.
 pub const MIDDLE: Vec3 = Vec3::new(-14.0, 0.0, 8.0);
@@ -94,6 +94,19 @@ pub fn exits() -> [Exit; 4] {
         interact_radius: 0.0,
         ..exit
     })
+}
+
+/// The first length of each of them, straight in: the same tube four times over, as there is one ride for
+/// each. It is no whole number of steps long, or a rounding would make one of them a step longer.
+pub fn ways_out() -> Vec<Gate> {
+    exits()
+        .map(|exit| {
+            Gate::Chute(Chute::new(vec![
+                exit.mouth,
+                exit.mouth + exit.direction * 1.4,
+            ]))
+        })
+        .to_vec()
 }
 
 /// The middle of the top of step `k` of the stair, and its size.

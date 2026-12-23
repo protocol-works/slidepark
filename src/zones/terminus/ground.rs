@@ -314,8 +314,11 @@ fn railing(set: &mut Set<'_>) {
     set.lit(parts, black, "terminus-railing", 0);
 }
 
-/// The post the lifebuoy hangs on, by a peg through it, and a cleat its line would be wound round.
+/// The post the lifebuoy hangs on, by a peg through it and with a rest under it, and a cleat its line
+/// would be wound round.
 fn peg(set: &mut Set<'_>) {
+    /// How high the rest is, right under the ring.
+    const REST: f32 = 1.004;
     let mut parts = Parts::new();
     parts.turned(
         &[
@@ -337,7 +340,7 @@ fn peg(set: &mut Set<'_>) {
         BUOY,
         Quat::IDENTITY,
     );
-    for (y, up) in [(1.560, 0.05), (1.10, 0.0)] {
+    for (y, up) in [(1.560, 0.05), (REST, 0.02)] {
         let at = |x: f32, y: f32| BUOY + Vec3::new(x, y, 0.0);
         let tip = [at(0.0, y), at(0.16, y), at(0.185, y + 0.012 + up)];
         super::set::bar(&mut parts, &tip, 0.011, 8);
@@ -356,4 +359,10 @@ fn peg(set: &mut Set<'_>) {
     let black = set.skins.black;
     set.lit(parts, black, "terminus-peg", 0);
     set.solid(BUOY + Vec3::Y * 0.95, Vec3::new(0.07, 1.9, 0.07), 0.0);
+    // What the ring stands on, a little wider than the rest looks.
+    set.solid(
+        BUOY + Vec3::new(0.10, REST - 0.02, 0.0),
+        Vec3::new(0.20, 0.06, 0.34),
+        0.0,
+    );
 }

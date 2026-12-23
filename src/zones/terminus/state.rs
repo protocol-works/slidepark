@@ -12,7 +12,7 @@ use super::stair::{self, Slab, Stair};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
 use crate::interact::spec::Pose3;
-use crate::player::Footing;
+use crate::player::{EYE_HEIGHT, Footing};
 
 /// The loose things, by index.
 pub const RING: usize = 0;
@@ -370,15 +370,18 @@ impl Terminus {
             if self.beside && near && feet.y < 1.0 {
                 self.wall = true;
                 let x = off.x.clamp(-1.2, 1.2);
-                let on = plan::TOWER + Vec3::new(x, 0.75, 0.0);
-                acts.footing = Footing::air(1.0).on(Vec3::NEG_Z);
-                // Ahead is up, where the sky was.
-                acts.put = Some((on, yaw_up(), 0.0));
+                // The eyes stay where they are and see what they saw: only down is elsewhere now.
+                let on = plan::TOWER + Vec3::new(x, facts.eye.y, 0.0);
+                let up = Vec3::NEG_Z;
+                acts.footing = Footing::air(1.0).on(up);
+                let (yaw, pitch) = heading(facts.look, up, Vec3::Y);
+                acts.put = Some((on, yaw, pitch));
             } else if self.wall {
                 self.wall = false;
                 acts.footing = Footing::default();
-                let down = feet.with_z(plan::TOWER.z - 0.75);
-                acts.put = Some((down, std::f32::consts::PI, 0.0));
+                let down = facts.eye - Vec3::Y * EYE_HEIGHT;
+                let (yaw, pitch) = heading(facts.look, Vec3::Y, Vec3::Z);
+                acts.put = Some((down.with_y(down.y.max(0.0)), yaw, pitch));
             }
         }
         if !self.beside {
@@ -420,10 +423,18 @@ pub fn sway(time: f32) -> Vec3 {
     Vec3::new((time * 0.71).sin(), 0.0, (time * 0.53 + 1.0).sin())
 }
 
-/// The heading that looks up the front of the tower, in the frame of whoever stands on it.
-pub fn yaw_up() -> f32 {
-    let stance = crate::player::stance(Vec3::NEG_Z);
-    crate::zone::yaw_towards(Vec3::ZERO, stance.inverse() * Vec3::Y)
+/// The heading and the pitch of somebody for whom `up` is up and who looks along `look`; whoever looks
+/// straight up or down faces `ahead`.
+fn heading(look: Vec3, up: Vec3, ahead: Vec3) -> (f32, f32) {
+    let own = crate::player::stance(up).inverse();
+    let look = own * look;
+    let level = if look.with_y(0.0).length() > 0.08 {
+        look
+    } else {
+        own * ahead
+    };
+    let yaw = crate::zone::yaw_towards(Vec3::ZERO, level.with_y(0.0));
+    (yaw, look.y.clamp(-1.0, 1.0).asin())
 }
 
 impl Machine for Terminus {

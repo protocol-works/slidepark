@@ -53,7 +53,9 @@ pub fn build(set: &mut Set<'_>) {
     let come = plan::arrival();
     let ahead = yaw_forward(come.yaw);
     let lip = come.position - ahead * 1.2 + Vec3::Y;
-    tube(set, &mut shell, &mut iron, (lip, -ahead), 1.0);
+    // The hoops of this one are part of what whoever comes down it passes through.
+    let mut hoops = Parts::new();
+    tube(set, &mut shell, &mut hoops, (lip, -ahead), 1.0);
     let across = ahead.cross(Vec3::Y);
     for side in [-0.75, 0.75] {
         iron.rod(
@@ -67,6 +69,7 @@ pub fn build(set: &mut Set<'_>) {
     let (gelcoat, black) = (set.skins.shell, set.skins.black);
     set.put(shell, gelcoat, "terminus-slides", 0);
     set.put(iron, black, "terminus-brackets", 0);
+    set.put(hoops, black, "terminus-slide-hoops", 0);
 }
 
 /// One arch over `foot`, gone through along `ahead`.
