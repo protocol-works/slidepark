@@ -264,8 +264,58 @@ pub fn stars(scene: &mut Scene) -> NodeId {
     scene.add_instanced_mesh(mesh)
 }
 
-/// Draws them `t` seconds after the car let go.
-pub fn drift(scene: &mut Scene, stars: NodeId, t: f32) {
+/// What wheels, shoes and oil have left on the floor of the shed by the last evening of the summer.
+const MARKS_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let p = in.world_pos.xz;
+    let side = smoothstep(0.0, 0.05, in.uv.x) * smoothstep(0.0, 0.05, 1.0 - in.uv.x)
+        * smoothstep(0.0, 0.04, in.uv.y) * smoothstep(0.0, 0.04, 1.0 - in.uv.y);
+    let worn = noise2(p * 1.7 + 4.0) * 0.6 + noise2(p * 6.0) * 0.4;
+    let fine = noise2(p * 34.0) * 0.6 + noise2(p * 90.0) * 0.4;
+    var a = 0.0;
+    // Trolleys: pairs of wheels that wander along the shed.
+    for (var i = 0; i < 4; i++) {
+        let k = f32(i);
+        let way = 0.95 * sin(k * 2.4 + 0.4) + (0.32 + 0.1 * k) * sin(p.y * (0.13 + 0.05 * k) + k * 2.1);
+        let wheel = abs(abs(p.x - way) - 0.31);
+        a = max(a, smoothstep(0.034, 0.010, wheel) * smoothstep(0.34, 0.72, worn + 0.08 * sin(k * 5.0)) * 0.42);
+    }
+    // Oil: drops, with a stain round them.
+    let cell = floor(p * 0.8);
+    let own = hash22(cell + 0.5);
+    let far = length(fract(p * 0.8) - 0.25 - 0.5 * own) / (0.05 + 0.24 * pow(hash21(cell + 3.7), 3.0));
+    let ragged = far + 0.35 * (worn - 0.5) + 0.12 * (fine - 0.5);
+    let has = step(0.45, hash21(cell + 8.1));
+    a = max(a, has * (smoothstep(1.0, 0.80, ragged) * 0.62 + smoothstep(1.7, 0.7, ragged) * 0.20));
+    // Everybody walks down the middle.
+    a = max(a, 0.24 * smoothstep(0.45, 0.80, worn) * smoothstep(1.7, 0.4, abs(p.x)));
+    return vec4<f32>(0.016, 0.013, 0.011, a * side * (0.72 + 0.5 * fine));
+}
+"#;
+
+/// Lays that on the floor, but for what comes out of it later.
+pub fn marks(scene: &mut Scene) -> NodeId {
+    let mut sheet = Parts::new();
+    let [west, east] = path::TORN;
+    for ([x0, x1], [z0, z1]) in [
+        ([-1.65, 1.95], [-HALF_L + 0.2, HALF_L - 3.5]),
+        ([-6.3, -4.3], [west + 0.9, HALF_L - 0.5]),
+        ([4.4, 6.4], [east + 0.6, 12.5]),
+    ] {
+        sheet.sheet(1, 1, |u, v| {
+            (Vec3::new(x0 + (x1 - x0) * u, 0.0075, z1 + (z0 - z1) * v), [u, v])
+        });
+    }
+    shaded(scene, MARKS_WGSL, "late-marks", sheet)
+}
+
+/// How far from the eye they keep, and how high over the floor.
+const KEEPS_OFF: f32 = 1.5;
+const LOWEST: f32 = 2.45;
+
+/// Draws them `t` seconds after the car let go, for somebody whose eye is at `eye`.
+pub fn drift(scene: &mut Scene, stars: NodeId, t: f32, eye: Vec3) {
     let Some(mesh) = scene.instanced_mesh_mut(stars) else {
         return;
     };
@@ -286,9 +336,13 @@ pub fn drift(scene: &mut Scene, stars: NodeId, t: f32) {
             low + (high - low) * spread + 0.18 * (t * 0.27 + own(6) * TAU).sin(),
             z,
         );
+        // One walks about under them, and none is ever before the eye.
+        let at = at.with_y(at.y.max(LOWEST + 0.5 * own(8)));
+        let off = ease((at.distance(eye) - KEEPS_OFF) / 0.7);
         let there = ease((path::front(t) - 14.0 - gone * 0.45) / 6.0)
             * ease(gone / 1.5)
-            * ease((36.0 - gone) / 5.0);
+            * ease((36.0 - gone) / 5.0)
+            * off;
         let size = (0.0045 + 0.010 * own(7).powi(3)) * there;
         *matrix = Mat4::from_scale_rotation_translation(Vec3::splat(size), Quat::IDENTITY, at);
     });

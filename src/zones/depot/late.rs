@@ -11,11 +11,14 @@
 mod bloom;
 mod board;
 mod booth;
+mod bunting;
 mod dust;
 mod fresh;
 mod lost;
+mod loose;
 mod office;
 mod path;
+mod petals;
 mod play;
 mod queue;
 mod rails;
@@ -31,10 +34,10 @@ mod tests;
 
 use relic::prelude::*;
 
-use super::{Mats, TRACKS, WRECK_Z, tram};
+use super::{Mats, TRACKS, WRECK_Z, clutter, tram};
 use crate::interact::PuzzleBuilder;
 use crate::interact::fall::Fall;
-use crate::interact::film::{Cradle, FilmSet, Thing, Year, run_by};
+use crate::interact::film::{Cradle, Deck, FilmSet, Thing, Year, run_by};
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Mark, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
 use crate::script::Step;
@@ -54,6 +57,8 @@ const HANGS: Fall = Fall {
 /// The materials all of it is made in.
 struct Kit {
     stuff: Stuff,
+    /// The sides of the oil drums.
+    drum: StandardMaterial,
     /// Signs, tags and papers.
     sheet: StandardMaterial,
     /// The same with a back, for canvas.
@@ -96,7 +101,14 @@ pub(super) struct Today {
     pub leaves: Vec<NodeId>,
     /// The valley that is painted beyond the yard.
     pub valley: Vec<NodeId>,
-    /// The leaves and the roof of the car, for whoever walks into them.
+    /// What has a little light of its own by day: the glass in the roof and the scrub. And the ground of the yard.
+    pub pale: Vec<NodeId>,
+    pub yard: Vec<NodeId>,
+    /// The solid parts of that tram, its floor first, and the step one gets in by: they move with it.
+    pub car_solids: [Vec<Collider>; 2],
+    /// The oil drums and their meshes.
+    pub drums: (Vec<clutter::Drum>, Vec<NodeId>),
+    /// The leaves of the doors, for whoever walks into them.
     pub solids: Vec<Collider>,
 }
 
@@ -120,6 +132,7 @@ pub(super) fn join(
             .with_double_sided(true)
             .with_roughness(0.95)
             .with_color_hex(0xf2f2f2),
+        drum: mats.drum,
         brass: mats.brass,
         wood: mats.varnish.with_color_hex(0x9c9484),
         timber: mats.wood_dark,
@@ -135,7 +148,7 @@ pub(super) fn join(
         office: ctx.material(&mut zone.scene, "office88", 1.0)?.with_rim(0.0).with_roughness(0.62),
         line: mats.paper.with_color_hex(0xcfc7b2),
         green: fresh::green(ctx, &mut zone.scene)?,
-        glass: mats.tram_glass,
+        glass: fresh::polished(mats.tram_glass),
         coats: fresh::Coats::new(ctx, &mut zone.scene, mats)?,
         vision: crate::vision::Stuff::new(ctx, &mut zone.scene)?,
         windows: then.windows.clone(),
@@ -219,6 +232,7 @@ fn add(
         things::tiny(scene, *part);
     }
     let solids = std::mem::take(&mut then.solids);
+    let car = std::mem::take(&mut then.car_solids);
     // The first lap has some of it freshly painted in 1988: that is not there either.
     let shows = |effect: &Effect| match effect.kind {
         EffectKind::Show(node) => Some(node),
@@ -230,9 +244,12 @@ fn add(
         .collect();
     then.leaves.extend(twins);
     let strip = gameplay.items[STRIP].parts[0];
-    let show = scene::build(scene, kit, then, strip, &mut gameplay.effects);
     let mut shown = Vec::new();
-    gameplay.toys.extend(booth::toys(scene, kit, &mut shown));
+    let toys = booth::toys(scene, kit, &mut shown);
+    let radio = [toys[0].parts[0], toys[0].parts[1]];
+    gameplay.toys.extend(toys);
+    let air = loose::decks(&then.drums.0);
+    let show = scene::build(scene, kit, then, (strip, radio), &mut gameplay.effects);
     for node in &shown {
         things::tiny(scene, *node);
     }
@@ -275,6 +292,7 @@ fn add(
             .chain(solids)
             .chain(open_ground().into_iter().chain(steps::solids()).map(wall))
             .collect(),
+        decks: car.into_iter().chain(air).map(|solids| Deck { solids }).collect(),
         apart: true,
         stays_grey: true,
         machine: Some(run_by(late)),
@@ -525,14 +543,20 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         // From where it all comes together: the rails out of the floor, the car, and the way out.
         Step::WalkTo(Vec3::new(-0.6, 0.0, -3.5)),
         Step::LookAt(Vec3::new(-0.4, 2.9, -20.0)),
-        Step::Film {
-            name: "late-bends",
-            frames: 14,
-            every: 1.0,
-        },
-        Step::Wait(7.0),
-        Step::Shot("late-tears"),
-        Step::Wait(9.0),
+        // The conductor asks everybody in first; the car lets go at about 3.6 seconds.
+        Step::Wait(2.6),
+        Step::Shot("late-asks"),
+        Step::Wait(3.0),
+        Step::Shot("late-rise-2"),
+        Step::Wait(3.0),
+        Step::Shot("late-rise-5"),
+        Step::Wait(3.0),
+        Step::Shot("late-rise-8"),
+        Step::LookAt(Vec3::new(1.6, 2.6, 20.0)),
+        Step::Wait(2.6),
+        Step::Shot("late-rise-11"),
+        Step::LookAt(Vec3::new(-0.4, 2.9, -20.0)),
+        Step::Wait(5.0),
         Step::Shot("late-rises"),
         Step::WalkTo(Vec3::new(-1.0, 0.0, -10.4)),
         Step::LookAt(Vec3::new(TRACKS[0], 3.4, -20.6)),
@@ -542,6 +566,10 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::LookAt(Vec3::new(2.4, 2.8, -4.0)),
         Step::Wait(0.4),
         Step::Shot("late-hangs"),
+        Step::Wait(9.0),
+        Step::LookAt(Vec3::new(-1.6, 3.4, 8.0)),
+        Step::Wait(0.4),
+        Step::Shot("late-35"),
         Step::WalkTo(Vec3::new(-0.9, 0.0, DOOR_Z)),
         Step::LookAt(Vec3::new(TRACKS[1], 2.7, DOOR_Z)),
         Step::Shot("late-aboard"),

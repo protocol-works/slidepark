@@ -6,7 +6,9 @@ use super::board::{Gate, bracket, papers};
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::queue::{CONDUCTOR, DOOR_Z, LISTENER, OUTFITS};
 use super::bloom::{Blooms, dusk};
+use super::bunting::Bunting;
 use super::dust::Dust;
+use super::loose::Loose;
 use super::fresh::{self, Fresh};
 use super::rails::{self, Rails};
 use super::state::{Head, LIFT, Late, Night, STEPS, ease, flags};
@@ -26,6 +28,10 @@ pub struct Show {
     people: Holiday,
     gate: Gate,
     rails: Rails,
+    loose: Loose,
+    /// The flags that turn into petals, and those that hang there until then.
+    bunting: Bunting,
+    strings: Vec<NodeId>,
     steps: Steps,
     /// The car, whose meshes were all built in place, and its bracket.
     car: Vec<NodeId>,
@@ -49,17 +55,22 @@ pub struct Show {
     /// What of the shed of today is not there in 1988.
     today: Vec<NodeId>,
     valley: Vec<NodeId>,
+    /// What has a light of its own by day, and what the yard is paved with.
+    pale: Vec<NodeId>,
+    yard: Vec<NodeId>,
     /// What the rest of it is made of then.
     fresh: Fresh,
     /// The light of the shed as it was built, which fades as the night comes in.
     light: Shared<Option<Light>>,
+    /// The two lamps under the roof of the car.
+    saloon: [usize; 2],
     /// How high the car was when it was last drawn, and whether there was anybody.
     lifted: Shared<f32>,
     crowded: Shared<bool>,
 }
 
 /// Builds all of it, and says which of it is there when.
-pub fn build(scene: &mut Scene, kit: &Kit, then: Today, strip: NodeId, effects: &mut Vec<Effect>) -> Show {
+pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId, [NodeId; 2]), effects: &mut Vec<Effect>) -> Show {
     // The chair, the canvas and what stands before it cast shadows; the rest is too small to be missed.
     let first = scene.meshes().len();
     let fresh = Fresh::new(scene, &kit.coats);
@@ -85,6 +96,15 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, strip: NodeId, effects: 
     show(flags::HANGS, &[string]);
     let rails = Rails::new(scene, kit);
     show(flags::RISEN, &rails.nodes());
+    let loose = Loose::new(scene, kit, &then.drums.0, radio);
+    show(flags::SUMMER, &loose.nodes());
+    let bunting = Bunting::new(scene);
+    show(flags::RISEN, &[bunting.node()]);
+    // Those of the first lap hang there until then.
+    let strings = (scene.graph().iter())
+        .filter(|(_, node)| node.name == "bunting-flags")
+        .map(|(id, _)| id)
+        .collect();
     let steps = Steps::new(scene, kit);
     show(flags::RISEN, &steps.nodes());
     let half = Vec2::new(tram::HALF_WID + 0.55, tram::HALF_LEN + 0.7);
@@ -95,7 +115,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, strip: NodeId, effects: 
     show(flags::SUMMER, &[windows]);
     show(flags::SUMMER, &fresh::whole(scene, kit, then.wreck));
     show(flags::SUMMER, &booth::high_chair(scene, kit));
-    show(flags::SUMMER, &[sky::shade(scene)]);
+    show(flags::SUMMER, &[sky::shade(scene), sky::marks(scene)]);
     let lamp = booth::lamp(scene);
     let walkman = booth::walkman(scene, kit);
     let watch = booth::watch(scene, kit);
@@ -117,10 +137,11 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, strip: NodeId, effects: 
     for bulb in kit.bulbs {
         light(flags::TODAY, 0.0, bulb - Vec3::Y * 0.1, lost::BURNS);
     }
-    // The lamps of the car shine down through its windows and on the ground below it.
+    // The lamps of the car shine out of its windows, and down on the ground below it.
     for (at, glow) in AGLOW {
         light(flags::RISEN, 6.0, at, glow);
     }
+    let saloon = SALOON.map(|(at, (colour, _, far))| scene.add_point_light(PointLight::new(at, colour, 0.0, far)));
     let big = ["high-chair", "film-sky", "film-camera"];
     let small: Vec<NodeId> = (scene.meshes().iter().skip(first))
         .map(|mesh| mesh.node)
@@ -136,6 +157,9 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, strip: NodeId, effects: 
         people: Holiday::new(scene, &OUTFITS),
         gate,
         rails,
+        loose,
+        bunting,
+        strings,
         steps,
         car: then.car,
         bracket,
@@ -145,28 +169,35 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, strip: NodeId, effects: 
         string,
         strips: [strip, eyed],
         clock,
-        blooms: Shared::new(Blooms::new(scene, &kit.vision)),
+        blooms: Shared::new(Blooms::new(scene, &kit.vision, &kit.windows)),
         night: sky::night(scene),
         windows,
         under,
         stars,
-        today: (then.panes.into_iter()).chain(then.leaves).collect(),
+        today: (then.panes.into_iter()).chain(then.leaves).chain(then.drums.1).collect(),
         valley: then.valley,
+        pale: then.pale,
+        yard: then.yard,
         dust: Dust::new(scene, kit),
         fresh,
         light: Shared::new(None),
+        saloon,
         lifted: Shared::new(0.0),
         crowded: Shared::new(false),
     }
 }
 
-/// The lamps of the car when it hangs in the air: under its roof by the doors, and under its floor.
-const AGLOW: [(Vec3, (u32, f32, f32)); 4] = [
+/// The lamps under the roof of the car when it hangs in the air.
+const SALOON: [(Vec3, (u32, f32, f32)); 2] = [
     (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z + 3.6), (0xffb866, 5.0, 7.0)),
     (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 4.0, 7.0)),
-    (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 3.2, 5.0)),
+];
+
+/// What of their light falls out at the door and through the window at the front.
+const AGLOW: [(Vec3, (u32, f32, f32)); 2] = [
+    (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 1.2, 5.0)),
     // Out of its front window, on the shoulders and the cap of whoever stands before it.
-    (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 3.0, 1.55)),
+    (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 0.4, 1.55)),
 ];
 
 /// How bright the painted valley is in the evening.
@@ -180,13 +211,38 @@ struct Light {
     volume: f32,
     haze: [f32; 3],
     beyond: f32,
-    baked: Vec<(NodeId, f32)>,
-    /// How far it had faded when it was last set.
-    faded: f32,
+    /// How bright the light is that was baked for each mesh, how much of it stays, and whether it is of the car.
+    baked: Vec<(NodeId, f32, f32, bool)>,
+    /// What glows by itself.
+    pale: Vec<(NodeId, f32)>,
+    /// The lamps the first lap lights in the car, where they are, and their colour.
+    lamps: Vec<(usize, Vec3, [f32; 3])>,
+    /// How far it had faded when it was last set, and how far somebody was in the car.
+    faded: (f32, f32),
+}
+
+/// How far an eye at `eye` is in the car, `0.0..=1.0`, when that hangs `lift` high: in there one looks out of the
+/// light of seven lamps, and sees them as one does who has got used to them.
+fn within(eye: Vec3, lift: f32) -> f32 {
+    let half = Vec3::new(tram::HALF_WID, 1.3, tram::HALF_LEN);
+    let off = (eye - Vec3::new(TRACKS[1], lift + 2.1, TRAM_Z)).abs() - half;
+    1.0 - ease((off.max_element() + 0.25) / 0.7)
 }
 
 impl Light {
-    fn of(scene: &Scene) -> Self {
+    /// The lamps in the car hang in it, however high that is.
+    fn carry(&self, scene: &mut Scene, lift: f32, aboard: f32) {
+        for &(i, at, colour) in &self.lamps {
+            if let Some(lamp) = scene.point_lights_mut().get_mut(i) {
+                lamp.position = at + Vec3::Y * lift;
+                // How bright they are is the first lap's to say.
+                lamp.color = colour.map(|c| c * (1.0 - 0.87 * aboard));
+            }
+        }
+    }
+
+    fn of(scene: &Scene, pale: &[NodeId], yard: &[NodeId], car: &[NodeId]) -> Self {
+        let stays = |node: &NodeId| if yard.contains(node) { 0.05 } else { 0.42 };
         Self {
             sun: scene.directional_light.intensity,
             fill: scene.studio_fill_intensity,
@@ -195,18 +251,30 @@ impl Light {
             haze: scene.fog.map_or([0.0; 3], |fog| fog.color),
             beyond: (scene.environment.as_ref()).map_or(1.0, |sky| sky.background_intensity),
             baked: (scene.meshes().iter())
-                .filter_map(|mesh| Some((mesh.node, mesh.lightmap?.intensity)))
+                .filter_map(|mesh| Some((mesh.node, mesh.lightmap?.intensity, stays(&mesh.node), car.contains(&mesh.node))))
                 .collect(),
-            faded: 0.0,
+            pale: (scene.meshes().iter())
+                .filter(|mesh| pale.contains(&mesh.node))
+                .map(|mesh| (mesh.node, mesh.material.emissive))
+                .collect(),
+            lamps: (scene.point_lights().iter().enumerate())
+                .filter(|(_, lamp)| {
+                    let off = (lamp.position - Vec3::new(TRACKS[1], 2.45, TRAM_Z)).abs();
+                    off.x < 0.01 && off.y < 0.01 && off.z < tram::HALF_LEN
+                })
+                .map(|(i, lamp)| (i, lamp.position, lamp.color))
+                .collect(),
+            faded: (0.0, 0.0),
         }
     }
 
     /// Lets the night in: what is left is the last of the sun through the roof, and the lamps.
-    fn fade(&mut self, scene: &mut Scene, dark: f32) {
-        if self.faded == dark {
+    /// Whoever is `aboard` looks out of the bright car, `0.0..=1.0`.
+    fn fade(&mut self, scene: &mut Scene, dark: f32, aboard: f32) {
+        if self.faded == (dark, aboard) {
             return;
         }
-        self.faded = dark;
+        self.faded = (dark, aboard);
         let keeps = |share: f32| 1.0 - (1.0 - share) * dark;
         scene.directional_light.intensity = self.sun * keeps(0.07);
         scene.studio_fill_intensity = self.fill * keeps(0.45);
@@ -222,11 +290,17 @@ impl Light {
             }
         }
         if let Some(volume) = &mut scene.irradiance_volume {
-            volume.intensity = self.volume * keeps(0.50);
+            volume.intensity = self.volume * keeps(0.50) * (1.0 - 0.55 * aboard);
         }
-        for &(node, own) in &self.baked {
+        for &(node, own) in &self.pale {
+            if let Some(material) = scene.material_mut(node) {
+                material.emissive = own * keeps(0.02);
+            }
+        }
+        for &(node, own, stays, car) in &self.baked {
+            let used = if car { 1.0 - 0.84 * aboard } else { 1.0 };
             if let Some(map) = scene.mesh_mut(node).and_then(|mesh| mesh.lightmap.as_mut()) {
-                map.intensity = own * keeps(0.42);
+                map.intensity = own * keeps(stays) * used;
             }
         }
     }
@@ -255,7 +329,11 @@ impl Show {
             self.people(scene, night);
             self.clock.draw(scene, night.time);
             let t = night.risen();
-            self.rails.draw(scene, t);
+            self.rails.draw(scene, night.tear(), t);
+            self.loose.draw(scene, t);
+            if t > 0.0 {
+                self.bunting.draw(scene, t);
+            }
             self.steps.draw(scene, t - STEPS);
             // The sky opens, and what glows grows out of it towards the shed.
             let opens = ease((t - 1.0) / 9.0);
@@ -263,7 +341,7 @@ impl Show {
             sky::set(scene, self.night, opens, night.time);
             sky::set(scene, self.windows, dusk(t), night.time);
             sky::set(scene, self.under, night.lift() / LIFT, night.time);
-            sky::drift(scene, self.stars, t);
+            sky::drift(scene, self.stars, t, night.eye);
             self.dust.draw(scene, night.time, dusk(t));
             self.blooms.borrow_mut().draw(scene, t, night.time);
             if let Some(material) = scene.material_mut(self.lamp) {
@@ -282,7 +360,17 @@ impl Show {
             self.strip(scene, night);
         }
         let dark = summer.map_or(0.0, |(night, _)| dusk(night.risen()));
-        (self.light.borrow_mut().get_or_insert_with(|| Light::of(scene))).fade(scene, dark);
+        let aboard = summer.map_or(0.0, |(night, _)| within(night.eye, night.lift()));
+        let mut light = self.light.borrow_mut();
+        let light = light.get_or_insert_with(|| Light::of(scene, &self.pale, &self.yard, &self.car));
+        light.fade(scene, dark, aboard);
+        light.carry(scene, summer.map_or(0.0, |(night, _)| night.lift()), aboard);
+        let burn = summer.map_or(0.0, |(night, _)| ease(night.risen() / 6.0)) * (1.0 - 0.94 * aboard);
+        for (lamp, (_, (_, bright, _))) in self.saloon.into_iter().zip(SALOON) {
+            if let Some(light) = scene.point_lights_mut().get_mut(lamp) {
+                light.intensity = bright * burn;
+            }
+        }
         for node in &self.valley {
             if let Some(paint) = scene.material_mut(*node) {
                 paint.color = [1.0 - 0.97 * dark; 3];
@@ -291,8 +379,10 @@ impl Show {
         }
         // Some of it comes and goes by the first lap's own rules, so it is made as small as nothing.
         let size = if summer.is_some() { Vec3::ZERO } else { Vec3::ONE };
-        for node in &self.today {
-            if let Some(place) = scene.transform_mut(*node).filter(|place| place.scale != size) {
+        let hung = if summer.is_some_and(|(night, _)| night.risen() > 0.0) { Vec3::ZERO } else { Vec3::ONE };
+        let today = self.today.iter().map(|node| (*node, size));
+        for (node, size) in today.chain(self.strings.iter().map(|node| (*node, hung))) {
+            if let Some(place) = scene.transform_mut(node).filter(|place| place.scale != size) {
                 place.scale = size;
             }
         }
@@ -376,7 +466,7 @@ impl Show {
 }
 
 /// Puts `node` there, turned like that.
-fn put(scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat) {
+pub fn put(scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat) {
     if let Some(transform) = scene.transform_mut(node) {
         transform.position = at;
         transform.rotation = turn;

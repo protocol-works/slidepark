@@ -54,8 +54,8 @@ fn slope_len() -> f32 {
     ((RIDGE - EAVES).powi(2) + HALF_W * HALF_W).sqrt()
 }
 
-/// Builds the roof deck and the skylights.
-pub(super) fn deck(stage: &mut Stage, mats: &Mats) {
+/// Builds the roof deck and the skylights. Returns the glass in them.
+pub(super) fn deck(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
     let mut boards = Part::new();
     let mut sheet = Part::new();
     let mut frame = Part::new();
@@ -198,8 +198,9 @@ pub(super) fn deck(stage: &mut Stage, mats: &Mats) {
     stage.emit(boards, mats.boards, Emit::PROP);
     stage.emit(sheet, mats.corrugated, Emit::PROP);
     stage.emit(frame, mats.wood, Emit::GHOST);
-    stage.emit(glass, mats.glass, Emit::GHOST);
-    stage.emit(grime, mats.glassb, Emit::GHOST);
+    let mut panes = stage.emit(glass, mats.glass, Emit::GHOST);
+    panes.extend(stage.emit(grime, mats.glassb, Emit::GHOST));
+    panes
 }
 
 /// Builds the trusses, purlins, bracing and their rivets.

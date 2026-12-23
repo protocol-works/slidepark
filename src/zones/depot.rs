@@ -376,14 +376,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
     let panes = glazing::windows(&mut stage, &mats, &openings);
-    let (leaves, mut solids) = glazing::doors(&mut stage, &mats);
-    roof::deck(&mut stage, &mats);
+    let (leaves, solids) = glazing::doors(&mut stage, &mats);
+    let mut pale = roof::deck(&mut stage, &mats);
     roof::trusses(&mut stage, &mats);
     let bulbs = roof::overhead(&mut stage, &mats);
     props::arrival(&mut stage, &mats);
     landing::build(&mut stage, &mats);
     props::office(&mut stage, &mats);
-    clutter::build(&mut stage, &mats);
+    let drums = clutter::build(&mut stage, &mats);
 
     // The two cars. The wreck has settled on one side.
     let wreck_at = Mat4::from_rotation_translation(
@@ -407,14 +407,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             },
         ],
     );
-    solids.push(saloon::boardable_colliders(&mut stage, tram_origin));
+    let car_solids = saloon::boardable(tram_origin);
     // The wreck is not for boarding: one solid body down to the rails.
     for (from, to) in late::wreck_solids() {
         stage.solid(from, to);
     }
     nature::growth(&mut stage, &mats, &openings);
     ground::marks(&mut stage, &mats);
-    let valley = yard::build(&mut stage, &mats);
+    let [valley, scrub, yard] = yard::build(&mut stage, &mats);
+    pale.extend(scrub);
 
     let Stage {
         scene,
@@ -468,11 +469,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     });
     let then = late::Today {
         car: running.parts,
+        car_solids,
+        drums,
         wreck: wreck_at,
         panes,
         windows: openings.windows,
         leaves,
         valley,
+        pale,
+        yard,
         solids,
     };
     late::join(ctx, &mut zone, &mats, plan, then, &bulbs)?;

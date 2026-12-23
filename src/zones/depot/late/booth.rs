@@ -12,6 +12,8 @@ use crate::interact::spec::{Item, Nature, Pose3, Toy};
 
 /// The middle of the boombox, on its crate.
 pub const BOX: Vec3 = Vec3::new(2.06, 0.555, 3.2);
+/// Its face to the queue, which comes from the door.
+pub const BOX_YAW: f32 = -2.45;
 /// The slot of the photo booth, and its button.
 pub const SLOT: Vec3 = Vec3::new(5.745, 1.16, 11.46);
 pub const BUTTON: Vec3 = Vec3::new(5.79, 1.36, 11.46);
@@ -110,8 +112,7 @@ pub fn toys(scene: &mut Scene, kit: &Kit, shown: &mut Vec<NodeId>) -> [Toy; 2] {
 
 /// A radio with two loudspeakers, on an upturned crate.
 fn boombox(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
-    // Its face to the queue, which comes from the door.
-    let at = Pose3::new(BOX, Quat::from_rotation_y(-2.45));
+    let at = Pose3::new(BOX, Quat::from_rotation_y(BOX_YAW));
     let (w, h, d) = (0.46, 0.23, 0.13);
     let mut body = Parts::new();
     body.block(Vec3::new(w, h, d), 0.014, Vec3::ZERO, Quat::IDENTITY);

@@ -6,7 +6,7 @@ use relic::prelude::*;
 use super::super::lost;
 use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
 use super::super::play::Paper;
-use super::{CAP, Call, HEADS, HELPS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES};
+use super::{CAP, Call, HEADS, HELPS, HOLDS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
 
@@ -158,10 +158,28 @@ impl Night {
                 }
             }
             Call::Boards(_) => (Act::Hang, Some(NOSE)),
-            // All aboard.
-            Call::Rises(_) => {
+            // After you.
+            Call::Invites(t) => {
                 let door = Vec3::new(3.0, 1.3, DOOR_Z);
-                (Act::Point(door), Some(door))
+                if t < 0.3 {
+                    (Act::Tip(0.0), facts.feet.map(|feet| feet + Vec3::Y * 1.5))
+                } else {
+                    (Act::Offer(door), Some(door))
+                }
+            }
+            Call::Rises(t) => {
+                let door = Vec3::new(3.0, 1.3 + self.lift(), DOOR_Z);
+                if self.aboard(facts.feet) {
+                    // Whoever goes with it is seen off.
+                    let up = (HOLDS + 2.0..HOLDS + 2.3).contains(&t);
+                    let act = if up { Act::Tip(0.0) } else { Act::Hang };
+                    (act, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
+                } else if self.ready() {
+                    // All aboard.
+                    (Act::Point(door), Some(door))
+                } else {
+                    (Act::Hang, Some(NOSE + Vec3::Y * (self.lift() + 1.2)))
+                }
             }
         }
     }

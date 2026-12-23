@@ -39,6 +39,36 @@ pub fn front(t: f32) -> f32 {
     2.1 * t + 1.05 * (t - 4.5).max(0.0).powi(2)
 }
 
+/// How far the tear has run, in metres: along each track in the shed, and out over the hill. A track waits
+/// for whoever stands on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tear {
+    pub tracks: [f32; 2],
+    pub out: f32,
+}
+
+impl Tear {
+    /// As far as it ever gets.
+    pub const DONE: Self = Self::all(1.0e4);
+
+    /// The same everywhere.
+    pub const fn all(front: f32) -> Self {
+        Self {
+            tracks: [front; 2],
+            out: front,
+        }
+    }
+
+    /// Each track tore for so many seconds, and the car let go `t` seconds ago.
+    pub fn after(tracks: [f32; 2], t: f32) -> Self {
+        let far = |t: f32| front(t).min(LONG * 2.0);
+        Self {
+            tracks: tracks.map(far),
+            out: far(t),
+        }
+    }
+}
+
 /// The line both wind round, `w` metres out from the wall. It is the line of sight of somebody in the aisle
 /// through the doorway of the empty track.
 pub fn axis(w: f32) -> Vec3 {
@@ -64,14 +94,15 @@ fn lane(track: usize, d: f32) -> f32 {
     }
 }
 
-/// A place on track `track`, `d` metres from where it tore, when the tear has run `front` metres: where it
+/// A place on track `track`, `d` metres from where it tore, when the `tear` has run so far: where it
 /// is, and how far it leans over to the right, in radians.
-pub fn at(track: usize, d: f32, front: f32) -> (Vec3, f32) {
+pub fn at(track: usize, d: f32, tear: Tear) -> (Vec3, f32) {
     let z = TORN[track] - d;
     let w = WALL - z;
     let side = if track == 0 { -1.0 } else { 1.0 };
     let out = w.max(0.0);
     let joins = ease(w / JOINED);
+    let front = tear.tracks[track] + (tear.out - tear.tracks[track]) * joins;
     // One tore a little before the other. Outside both go by how far it is from the wall, or they would
     // not be across from one another.
     let d_joined = d + (out + WALL.abs() + TORN[0] - d) * joins;
@@ -97,8 +128,8 @@ pub fn at(track: usize, d: f32, front: f32) -> (Vec3, f32) {
 }
 
 /// The piece of track `track` from `d` to `d + long`: how it lies, stretched to reach.
-pub fn piece(track: usize, (d, long): (f32, f32), front: f32) -> Mat4 {
-    let ((a, from), (b, to)) = (at(track, d, front), at(track, d + long, front));
+pub fn piece(track: usize, (d, long): (f32, f32), tear: Tear) -> Mat4 {
+    let ((a, from), (b, to)) = (at(track, d, tear), at(track, d + long, tear));
     let turn = facing(b - a, (from + to) * 0.5);
     Mat4::from_scale_rotation_translation(
         Vec3::new(1.0, 1.0, a.distance(b) / long),
@@ -126,15 +157,17 @@ mod tests {
 
     const STEP: f32 = 0.75;
 
-    fn track(track: usize, front: f32) -> impl Iterator<Item = Vec3> {
-        (0..(LONG / STEP) as usize).map(move |s| at(track, s as f32 * STEP, front).0)
+    fn track(track: usize, tear: Tear) -> impl Iterator<Item = Vec3> {
+        (0..(LONG / STEP) as usize).map(move |s| at(track, s as f32 * STEP, tear).0)
     }
 
     #[test]
     fn neither_track_runs_into_the_other_or_the_ground() {
-        for tenth in 0..240 {
-            let front = front(tenth as f32 * 0.1);
-            let [a, b]: [Vec<Vec3>; 2] = [0, 1].map(|k| track(k, front).collect());
+        // Together, or one of them later because somebody stood on it.
+        for (tenth, late) in (0..240).flat_map(|t| [[0.0; 2], [6.0, 0.0], [0.0, 6.0], [0.0, 60.0]].map(|l| (t, l))) {
+            let t = tenth as f32 * 0.1;
+            let tear = Tear::after(late.map(|late| t - late), t);
+            let [a, b]: [Vec<Vec3>; 2] = [0, 1].map(|k| track(k, tear).collect());
             for (i, p) in a.iter().enumerate() {
                 assert!(p.y >= FLAT - 1e-3, "{i} at {tenth}: {p}");
                 assert!(b[i].y >= FLAT - 1e-3, "{i} at {tenth}: {}", b[i]);
@@ -147,7 +180,7 @@ mod tests {
 
     #[test]
     fn they_go_out_by_the_doors_and_under_the_car() {
-        let done = front(30.0);
+        let done = Tear::DONE;
         for (k, centre) in TRACKS.into_iter().enumerate() {
             let (at, lean) = at(k, TORN[k] - WALL - 0.3, done);
             // The ends of the sleepers, and room over them.

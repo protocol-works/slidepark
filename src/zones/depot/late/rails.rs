@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::super::{HALF_GAUGE, TRACKS, TRAM_Z};
 use super::Kit;
-use super::path::{self, FLAT, LONG, TORN, WALL};
+use super::path::{self, FLAT, LONG, TORN, Tear, WALL};
 use super::rubble::Rubble;
 use super::state::ease;
 use crate::assets::uv;
@@ -33,9 +33,9 @@ pub struct Rails {
     rubble: Rubble,
     /// The ground they came out of: in the yard, in the shed, and the shade under the car.
     yard: NodeId,
-    ground: NodeId,
+    ground: [NodeId; 2],
     /// How far the tear had run when they were last drawn.
-    torn: Shared<Option<f32>>,
+    torn: Shared<Option<Tear>>,
 }
 
 /// A piece of the ground as it broke out of it, a metre across: flat above, with `corners` corners and the
@@ -51,19 +51,21 @@ fn slab(corners: u32, deep: f32) -> Parts {
         Vec3::new(turn.sin() * r * slant, -y * deep, turn.cos() * r * slant)
     };
     let on = |at: Vec3| [at.x * 0.6, at.z * 0.6];
+    // From the next corner back to this one: so it faces outwards.
+    let between = |i: u32, u: f32, k: f32, y: f32| edge(i + 1, k, y).lerp(edge(i, k, y), u);
     for i in 0..corners {
         // The top, the bottom, and the face between two corners, which is flat.
         slab.sheet(1, 1, |u, v| {
-            let at = edge(i + (u > 0.5) as u32, v.max(0.004), 0.0);
+            let at = between(i, u, 0.004 + 0.996 * v, 0.0);
             (at, on(at))
         });
         slab.sheet(1, 1, |u, v| {
-            let at = edge(i + (u > 0.5) as u32, (1.0 - v).max(0.004), 1.0);
+            let at = between(i, u, 1.0 - 0.996 * v, 1.0);
             (at, on(at))
         });
         slab.sheet(1, 1, |u, v| {
-            let at = edge(i + (u > 0.5) as u32, 1.0, if v > 0.5 { 1.0 } else { 0.0 });
-            (at, [(i as f32 + u) * 0.4, v * deep])
+            let at = between(i, u, 1.0, 0.0).lerp(between(i, u, 1.0, 1.0), v);
+            (at, [(i as f32 + 1.0 - u) * 0.4, v * deep])
         });
     }
     slab
@@ -191,11 +193,12 @@ impl Rails {
         }
         let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
         let yard = scar.spawn(scene, kit.setts, "late-scar", still);
-        let mut earth = Parts::new();
-        for (x, near) in TRACKS.into_iter().zip(TORN) {
-            open(&mut earth, x, (near + 0.5, WALL + 0.02), (OPEN, 0.34), FLAT + 0.006);
-        }
-        let ground = earth.spawn(scene, kit.earth, "late-ground", still);
+        let ground = [0, 1].map(|track| {
+            let mut earth = Parts::new();
+            let near = TORN[track] + 0.5;
+            open(&mut earth, TRACKS[track], (near, WALL + 0.02), (OPEN, 0.34), FLAT + 0.006);
+            earth.spawn(scene, kit.earth, "late-ground", still)
+        });
         Self {
             rails,
             ties,
@@ -210,24 +213,33 @@ impl Rails {
     /// Its meshes, which are there while the rails have left the ground.
     pub fn nodes(&self) -> Vec<NodeId> {
         let mut all = self.rubble.nodes();
-        all.extend([self.rails, self.ties, self.paving, self.yard, self.ground]);
+        all.extend([self.rails, self.ties, self.paving, self.yard]);
+        all.extend(self.ground);
         all
     }
 
-    /// Draws them `t` seconds after the car let go of them.
-    pub fn draw(&self, scene: &mut Scene, t: f32) {
+    /// Draws them `t` seconds after the car let go of them, when the `tear` has run so far.
+    pub fn draw(&self, scene: &mut Scene, tear: Tear, t: f32) {
         if t > 0.0 {
             if let Some(mesh) = scene.instanced_mesh_mut(self.paving) {
                 mesh.refit_matrices(|index, matrix| *matrix = paving(index, t));
             }
-            self.rubble.draw(scene, t);
+            self.rubble.draw(scene, tear, t);
         }
         // They come to rest when it has run out at the far end.
-        let front = path::front(t).min(LONG * 2.0);
-        if self.torn.borrow().is_some_and(|was| was == front) {
+        if self.torn.borrow().is_some_and(|was| was == tear) {
             return;
         }
-        self.torn.replace(Some(front));
+        self.torn.replace(Some(tear));
+        for (track, node) in self.ground.into_iter().enumerate() {
+            // The ground opens as they leave it, from where they tore.
+            let near = TORN[track] + 0.5;
+            let open = ((tear.tracks[track] - 0.4) / (near - WALL)).clamp(1.0e-3, 1.0);
+            if let Some(place) = scene.transform_mut(node) {
+                place.scale.z = open;
+                place.position.z = near * (1.0 - open);
+            }
+        }
         for (node, tie) in [(self.rails, false), (self.ties, true)] {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
                 mesh.refit_matrices(|index, matrix| {
@@ -236,7 +248,7 @@ impl Rails {
                     let there = !tie || long > 0.5 || s % 2 == 0;
                     let size = if tie { Vec3::ONE } else { Vec3::new(1.0, 1.0, long) };
                     let scale = Mat4::from_scale(size * if there { 1.0 } else { 0.0 });
-                    *matrix = path::piece(track, (from, long), front) * scale;
+                    *matrix = path::piece(track, (from, long), tear) * scale;
                 });
             }
         }
@@ -249,6 +261,17 @@ pub const UNDER: Vec3 = Vec3::new(TRACKS[1], FLAT + 0.012, TRAM_Z);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_piece_of_the_yard_is_inside_out() {
+        let mesh = slab(9, 0.26).mesh();
+        let mut holds = 0.0;
+        for three in mesh.indices.chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(mesh.vertices[three[i] as usize].pos));
+            holds += a.dot(b.cross(c)) / 6.0;
+        }
+        assert!(holds > 0.05, "{holds}");
+    }
 
     #[test]
     fn the_yard_lies_still_and_then_never_comes_down_again() {

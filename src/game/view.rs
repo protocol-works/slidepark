@@ -311,7 +311,8 @@ impl Game {
             }
             // On the last lap the shed of 1988 is swept, and there is only so much dust in the sun.
             if zone == DEPOT && self.route.is_late() && self.goggles.viewer() == Viewer::Then {
-                post.light_shafts.intensity *= 0.38;
+                post.light_shafts.intensity *= 0.28;
+                post.light_shafts.steps = 40;
             }
         }
         Some(FrameView {

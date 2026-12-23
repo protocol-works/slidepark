@@ -45,25 +45,14 @@ fn tread(k: usize, t: f32) -> Vec3 {
     )
 }
 
-/// What stands in the way of feet when it is down: each tread, the car's own step, and the floor of the
-/// car where it is now.
-pub fn solids() -> [(Vec3, Vec3); TREADS + 2] {
+/// What stands in the way of feet when it is down: each tread. The rest is the car's own.
+pub fn solids() -> [(Vec3, Vec3); TREADS] {
     std::array::from_fn(|k| {
-        let (z0, z1) = (DOOR_Z - HALF, DOOR_Z + HALF);
-        if k < TREADS {
-            let top = tread(k, 60.0);
-            let from = Vec3::new(top.x - DEEP * 0.5, 0.0, z0);
-            (from, Vec3::new(top.x + DEEP * 0.5, top.y, z1))
-        } else if k == TREADS {
-            let top = Vec3::new(EDGE + 0.36, tram::STEP + LIFT, z1);
-            (Vec3::new(EDGE, 0.0, z0), top)
-        } else {
-            let floor = tram::FLOOR + 0.012 + LIFT;
-            (
-                Vec3::new(EDGE + 0.36, tram::FLOOR + 0.02, z0 - 0.05),
-                Vec3::new(TRACKS[1] + 0.9, floor, z1 + 0.05),
-            )
-        }
+        let top = tread(k, 60.0);
+        (
+            Vec3::new(top.x - DEEP * 0.5, 0.0, DOOR_Z - HALF),
+            Vec3::new(top.x + DEEP * 0.5, top.y, DOOR_Z + HALF),
+        )
     })
 }
 
@@ -156,10 +145,10 @@ mod tests {
     #[test]
     fn it_can_be_climbed_when_it_is_down() {
         let mut was = 0.0;
-        let all = solids();
-        for (_, top) in all[..TREADS].iter().rev().chain(&all[TREADS..]) {
-            assert!(top.y > was && top.y - was < 0.42, "from {was} to {}", top.y);
-            was = top.y;
+        let own = [tram::STEP, tram::FLOOR].map(|high| high + 0.012 + LIFT);
+        for top in solids().iter().rev().map(|(_, top)| top.y).chain(own) {
+            assert!(top > was && top - was < 0.42, "from {was} to {top}");
+            was = top;
         }
         let lowest = tread(TREADS - 1, DOWN + 0.1).y;
         assert!((lowest - LOWER).abs() < 0.02, "{lowest}");

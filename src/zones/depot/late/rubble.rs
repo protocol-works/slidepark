@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use super::super::TRACKS;
 use super::Kit;
-use super::path::{self, TORN, WALL};
+use super::path::{self, TORN, Tear, WALL};
 use super::queue::DOOR_Z;
 use super::rails::{OPEN, tumbles};
 use super::state::ease;
@@ -179,11 +179,10 @@ fn sort_of(index: usize) -> usize {
     share.iter().filter(|upto| own > **upto).count()
 }
 
-/// Where piece `index` is `t` seconds after the car let go. The first [`EDGES`] of them stay where they were,
+/// Where piece `index` is `t` seconds after the car let go, when the `tear` has run so far. The first [`EDGES`] of them stay where they were,
 /// tipped up along the open ground; the others hang over it.
-fn floor(index: usize, t: f32) -> Mat4 {
+fn floor(index: usize, tear: Tear, t: f32) -> Mat4 {
     let own = |salt: i32| hash(index as i32 + 900, salt);
-    let front = path::front(t);
     let size = 0.85 + 0.35 * own(2);
     let turn = Quat::from_rotation_y(own(4) * TAU);
     if index < EDGES {
@@ -193,7 +192,7 @@ fn floor(index: usize, t: f32) -> Mat4 {
         let d = (nth + own(1)) * (TORN[track] - WALL) / (EDGES / 4) as f32;
         // Not where the step of the car comes down.
         let step = track == 1 && !right && (TORN[1] - d - DOOR_Z).abs() < 1.1;
-        let up = ease((front - d) / 3.4);
+        let up = ease((tear.tracks[track] - d) / 3.4);
         let reach = SORTS[sort_of(index)].reach * size;
         // It leans on the edge, away from the rails. The small ones fell where they liked.
         let tip = up * (0.12 + 0.55 * own(3)) * side;
@@ -223,7 +222,7 @@ fn floor(index: usize, t: f32) -> Mat4 {
         let aside = (own(2) - 0.5) * 2.0;
         let at = Vec3::new(TRACKS[0] + aside * 1.1, 0.0, TORN[0] - d);
         // Beside the rails and over them, never in them, nor before them for whoever looks along them.
-        let (rail, _) = path::at(0, d, f32::MAX);
+        let (rail, _) = path::at(0, d, Tear::DONE);
         let round = 0.45 + (own(4) - 0.5) * 3.0;
         let far = 1.65 + 1.0 * own(5);
         let to = rail + Vec3::new(-round.sin().abs() * 1.35, round.cos(), 0.0) * far;
@@ -231,6 +230,7 @@ fn floor(index: usize, t: f32) -> Mat4 {
         let aisle = if to.y > 2.6 { 2.0 } else { -1.5 };
         (at, Vec3::new(to.x.clamp(-6.3, aisle), to.y.max(0.4), to.z))
     };
+    let front = tear.tracks[usize::from(nose)];
     let up = ease((front - (TORN[0] - home.z).max(0.0) - 1.0 - 3.0 * own(6)) / 9.0);
     let bob = 0.05 * (t * (0.35 + 0.3 * own(7)) + own(8) * TAU).sin();
     Mat4::from_scale_rotation_translation(
@@ -243,15 +243,14 @@ fn floor(index: usize, t: f32) -> Mat4 {
 
 /// Where stone `index` is `t` seconds after the car let go: spilt over the edge of the open ground, or in the
 /// air with the pieces.
-fn gravel(index: usize, t: f32) -> Mat4 {
+fn gravel(index: usize, tear: Tear, t: f32) -> Mat4 {
     let own = |salt: i32| hash(index as i32 + 5000, salt);
-    let front = path::front(t);
     let turn = Quat::from_euler(relic::glam::EulerRot::XYZ, own(1) * TAU, own(2) * TAU, own(3) * TAU);
     let track = index % 2;
     let d = own(4) * (TORN[track] - WALL + 0.4);
     if index < GRAVEL {
         let side = if own(5) > 0.5 { 1.0 } else { -1.0 };
-        let up = ease((front - d) / 2.4);
+        let up = ease((tear.tracks[track] - d) / 2.4);
         let size = 0.012 + 0.045 * own(6).powi(3);
         let step = track == 1 && side < 0.0 && (TORN[1] - d - DOOR_Z).abs() < 0.8;
         // Most of it close to the edge, on both sides of it.
@@ -267,8 +266,8 @@ fn gravel(index: usize, t: f32) -> Mat4 {
         );
     }
     // The dust of it rises round the empty track and goes on turning there, slowly.
-    let up = ease((front - d - 1.0 - 4.0 * own(6)) / 8.0);
-    let (rail, _) = path::at(0, d.min(TORN[0] - WALL), f32::MAX);
+    let up = ease((tear.tracks[0] - d - 1.0 - 4.0 * own(6)) / 8.0);
+    let (rail, _) = path::at(0, d.min(TORN[0] - WALL), Tear::DONE);
     let round = own(7) * TAU + t * (0.03 + 0.03 * own(8));
     let far = 0.9 + 1.9 * own(9).sqrt();
     let to = rail + Vec3::new(round.cos(), round.sin(), 0.0) * far;
@@ -340,12 +339,12 @@ impl Rubble {
             .collect()
     }
 
-    /// Draws it `t` seconds after the car let go.
-    pub fn draw(&self, scene: &mut Scene, t: f32) {
+    /// Draws it `t` seconds after the car let go, when the `tear` has run so far.
+    pub fn draw(&self, scene: &mut Scene, tear: Tear, t: f32) {
         let mut set = |node: NodeId, of: &[usize]| {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
                 mesh.refit_matrices(|i, matrix| {
-                    *matrix = of.get(i).map_or(Mat4::ZERO, |index| floor(*index, t));
+                    *matrix = of.get(i).map_or(Mat4::ZERO, |index| floor(*index, tear, t));
                 });
             }
         };
@@ -358,7 +357,7 @@ impl Rubble {
             set(*node, all);
         }
         if let Some(mesh) = scene.instanced_mesh_mut(self.gravel) {
-            mesh.refit_matrices(|index, matrix| *matrix = gravel(index, t));
+            mesh.refit_matrices(|index, matrix| *matrix = gravel(index, tear, t));
         }
     }
 }
@@ -372,7 +371,7 @@ mod tests {
     fn the_floor_stays_in_the_shed_and_out_of_the_way() {
         for index in EDGES..EDGES + HANGING {
             for t in [18.0, 60.0, 900.0] {
-                let at = floor(index, t).w_axis.truncate();
+                let at = floor(index, Tear::DONE, t).w_axis.truncate();
                 assert!(at.y > 0.2, "{index} at {t}: {at}");
                 assert!(at.x.abs() < HALF_W - 0.4 && at.z > -HALF_L - 0.6, "{index}: {at}");
                 // Nobody in the aisle runs their head into one.
@@ -384,12 +383,12 @@ mod tests {
     #[test]
     fn what_lies_beside_the_rails_leaves_the_aisle_free() {
         for index in 0..EDGES {
-            let place = floor(index, 60.0);
+            let place = floor(index, Tear::DONE, 60.0);
             let at = place.w_axis.truncate();
             assert!(at.x.abs() > 1.1, "{index}: {at}");
         }
         for index in 0..GRAVEL {
-            let at = gravel(index, 60.0).w_axis.truncate();
+            let at = gravel(index, Tear::DONE, 60.0).w_axis.truncate();
             assert!((0.0..0.12).contains(&at.y), "{index}: {at}");
         }
     }

@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - August 1988 in the depot is a shed at work: clean brick and swept concrete, both cars in fresh gloss with gold
   lining, whole windows with the evening in them, and a clock that goes. When the late tram leaves, one track tears
   out of the floor with the concrete still on it, and night fills the windows.
+- Whoever is in the late tram when it leaves the ground goes up with it. Outside the whole shed changes: petals of lit
+  glass grow round every window and along the walls, the bunting turns into petals, and drums, crates and
+  benches drift up round the car.
 - The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
   conductor punches it as a ticket.
 - The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose

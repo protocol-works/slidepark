@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::kit::{Local, Rng, Stage};
+use super::kit::{Local, Rng};
 use super::tram::{
     BULKHEAD, BULKHEAD_DOOR, CANT, CROWN, Car, CarParts, DOORWAY, EAVE, FLOOR, HALF_LEN, HALF_WID,
     STEP, WAIST, roof_section,
@@ -382,13 +382,11 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
     );
 }
 
-/// Colliders of a car the player can board: floor, steps, walls with doorways, benches.
-pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) -> crate::zone::Collider {
-    let mut solid = |a: Vec3, b: Vec3| {
-        stage
-            .colliders
-            .push(crate::zone::Collider::aabb(at + a, at + b))
-    };
+/// The solid parts of a car the player can board: its floor first, then its other steps, walls with doorways,
+/// benches and roof; and the step to the platform one gets in by.
+pub(super) fn boardable(at: Vec3) -> [Vec<crate::zone::Collider>; 2] {
+    let (mut car, mut step) = (Vec::new(), Vec::new());
+    let mut solid = |a: Vec3, b: Vec3| car.push(crate::zone::Collider::aabb(at + a, at + b));
     let v = Vec3::new;
     // Everything under the floor, and the roof.
     solid(v(-HALF_WID, 0.0, -HALF_LEN), v(HALF_WID, FLOOR, HALF_LEN));
@@ -418,10 +416,15 @@ pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) -> crate::zone::C
             );
             let (s0, s1) = (side * HALF_WID, side * (HALF_WID + 0.36));
             let (z0, z1) = (end * (DOORWAY.0 - 0.03), end * (DOORWAY.1 + 0.03));
-            solid(
+            let board = (
                 v(s0.min(s1), 0.0, z0.min(z1)),
                 v(s0.max(s1), STEP, z0.max(z1)),
             );
+            if side < 0.0 && end > 0.0 {
+                step.push(crate::zone::Collider::aabb(at + board.0, at + board.1));
+            } else {
+                solid(board.0, board.1);
+            }
             // Bulkhead either side of its door.
             let (p0, p1) = (side * BULKHEAD_DOOR, side * HALF_WID);
             let (z0, z1) = (end * (BULKHEAD - 0.04), end * (BULKHEAD + 0.04));
@@ -444,8 +447,9 @@ pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) -> crate::zone::C
             v(HALF_WID, EAVE, z0.max(z1)),
         );
     }
-    crate::zone::Collider::aabb(
-        at + v(-HALF_WID, EAVE, -HALF_LEN),
-        at + v(HALF_WID, CROWN + 0.3, HALF_LEN),
-    )
+    solid(
+        v(-HALF_WID, EAVE, -HALF_LEN),
+        v(HALF_WID, CROWN + 0.3, HALF_LEN),
+    );
+    [car, step]
 }

@@ -291,6 +291,11 @@ impl Manner {
         }
     }
 
+    /// How far they have lifted what is on their head, `0.0..=1.0`.
+    pub fn tipped(&self) -> f32 {
+        self.lift
+    }
+
     /// What they are doing.
     pub fn doing(&self) -> Act {
         self.act

@@ -13,7 +13,11 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// What everything is made of then: the material somebody finds in the summer of the first lap, or today
 /// if that is the same, and what it is instead.
-pub struct Coats(Vec<(StandardMaterial, StandardMaterial)>);
+pub struct Coats {
+    all: Vec<(StandardMaterial, StandardMaterial)>,
+    /// The lids of the drums.
+    pub lids: StandardMaterial,
+}
 
 /// The first of them are brick.
 const BRICKS: usize = 2;
@@ -54,7 +58,7 @@ impl Coats {
             .with_depth_write(false)
             .with_rim(0.0)
             .with_roughness(0.30);
-        Ok(Self(vec![
+        let all = vec![
             (scrubbed(mats.brick, 1.5), brick),
             (scrubbed(mats.brickw, 1.5), painted),
             (repainted(mats.floor, 0x9c968a, 0.75), floor(ctx, scene)?),
@@ -74,16 +78,26 @@ impl Coats {
                 scrubbed(mats.joinery, 1.4),
                 repainted(mats.joinery, 0x5b7362, 0.42).with_normal_scale(0.35),
             ),
-            (mats.tram_glass_dead, mats.tram_glass),
+            (mats.tram_glass_dead, polished(mats.tram_glass)),
+            (mats.tram_glass, polished(mats.tram_glass)),
             (mats.pane_dirty, mats.pane_dirty.with_opacity(0.10)),
             (mats.puddles, damp),
-        ]))
+        ];
+        Ok(Self {
+            all,
+            lids: enamel(mats.rust, 0x4a4f4c, 0.40),
+        })
     }
 }
 
 /// Coach paint: rubbed down, lined and varnished.
 fn varnished(m: StandardMaterial) -> StandardMaterial {
     m.with_rim(0.0).with_clearcoat(0.85, 0.09)
+}
+
+/// A window somebody has just been over with a leather.
+pub fn polished(m: StandardMaterial) -> StandardMaterial {
+    m.with_opacity(0.10).with_roughness(0.08)
 }
 
 /// The green car as it left the paint shop.
@@ -139,6 +153,8 @@ pub fn whole(scene: &mut Scene, kit: &Kit, car: Mat4) -> [NodeId; 2] {
 pub fn floor(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardMaterial> {
     Ok(ctx
         .material_with(scene, "floor88", 8.0, FLOOR)?
+        // It takes the light of a dozen lamps in the evening and must not go white.
+        .with_color_hex(0xe2e0dc)
         .with_wetness(0.10)
         .with_rim(0.0))
 }
@@ -158,14 +174,14 @@ impl Fresh {
         let like = |a: &StandardMaterial, b: &StandardMaterial| {
             a.albedo_map == b.albedo_map && a.normal_map == b.normal_map && a.color == b.color
         };
-        let bricks = &coats.0[..BRICKS];
+        let bricks = &coats.all[..BRICKS];
         let walls = (scene.meshes().iter())
             .filter(|mesh| bricks.iter().any(|(old, _)| like(old, &mesh.material)))
             .map(|mesh| (mesh.node, None))
             .collect();
         let coats = (scene.meshes().iter())
             .filter_map(|mesh| {
-                let (_, new) = coats.0.iter().find(|(old, _)| like(old, &mesh.material))?;
+                let (_, new) = coats.all.iter().find(|(old, _)| like(old, &mesh.material))?;
                 Some((mesh.node, mesh.material, *new))
             })
             .collect();
