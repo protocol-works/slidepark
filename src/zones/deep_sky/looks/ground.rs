@@ -340,8 +340,13 @@ fn hedges(scene: &mut Scene, colliders: &mut Vec<Collider>) -> [NodeId; 2] {
 fn hangs(k: usize) -> Transform {
     let (at, size, turn) = FAR[k];
     let roll = |j: u32| hash(k as u32, 890 + j);
-    let leans = Quat::from_rotation_x(0.20 * (roll(1) - 0.5)) * Quat::from_rotation_z(0.20 * (roll(2) - 0.5));
-    let drawn = Vec3::new(0.80 + 0.55 * roll(3), 0.75 + 0.9 * roll(4), 0.80 + 0.45 * roll(5));
+    let leans = Quat::from_rotation_x(0.20 * (roll(1) - 0.5))
+        * Quat::from_rotation_z(0.20 * (roll(2) - 0.5));
+    let drawn = Vec3::new(
+        0.80 + 0.55 * roll(3),
+        0.75 + 0.9 * roll(4),
+        0.80 + 0.45 * roll(5),
+    );
     Transform::from_translation(at)
         .with_rotation(leans * Quat::from_rotation_y(turn))
         .with_scale(drawn * size)
@@ -391,7 +396,11 @@ fn relics(scene: &mut Scene, coat: StandardMaterial) -> Vec<NodeId> {
                 // Broken, not sawn.
                 let torn = 0.04 * (a * 5.0 + k as f32).sin() + 0.03 * (a * 11.0).sin();
                 let end = if v > 0.99 { torn } else { 0.0 };
-                let at = if end == 0.0 { at } else { way(v + end * 0.3, false) };
+                let at = if end == 0.0 {
+                    at
+                } else {
+                    way(v + end * 0.3, false)
+                };
                 let p = at + (side * a.cos() + up * a.sin()) * 0.62;
                 (p, [u * 3.9, v * 23.0 * size])
             });
@@ -419,7 +428,11 @@ fn relics(scene: &mut Scene, coat: StandardMaterial) -> Vec<NodeId> {
     let lamp = plain(0xffd090, 0.6, 0.0).with_emissive(5.0);
     add(scene, bulbs, lamp);
     for (parts, hex) in tubes.into_iter().zip([0x2f8a88, 0xd06a52, 0xd8a83a]) {
-        add(scene, parts, coat.with_color_hex(hex).with_double_sided(true));
+        add(
+            scene,
+            parts,
+            coat.with_color_hex(hex).with_double_sided(true),
+        );
     }
     nodes
 }

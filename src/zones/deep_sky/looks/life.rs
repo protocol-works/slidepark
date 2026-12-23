@@ -58,7 +58,11 @@ impl Life {
             scene.set_visible(*node, wet);
         }
         for (k, node) in self.streaks.iter().enumerate() {
-            let much = if k < WIDE { self.swarms } else { 0.55 + 0.45 * self.swarms };
+            let much = if k < WIDE {
+                self.swarms
+            } else {
+                0.55 + 0.45 * self.swarms
+            };
             scene.set_visible(*node, !wet && much > 0.0);
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[7] = [much, 6.0, 19.0, 0.0];

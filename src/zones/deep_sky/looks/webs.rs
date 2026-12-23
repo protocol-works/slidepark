@@ -106,7 +106,13 @@ impl Webs {
             let (yaw, pitch) = one.turned;
             let place = Transform::from_translation(one.at)
                 .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch));
-            let node = far[one.wakes.saturating_sub(2).min(1)].hang(scene, &(one.shape)(), one.thick, place, turns(one.seconds));
+            let node = far[one.wakes.saturating_sub(2).min(1)].hang(
+                scene,
+                &(one.shape)(),
+                one.thick,
+                place,
+                turns(one.seconds),
+            );
             glow(scene, node);
         }
         // The way of what rises off the stand, and of what runs through the beach.

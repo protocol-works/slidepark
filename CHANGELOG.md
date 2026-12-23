@@ -35,8 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Deep Sky, the first room of the fourth lap: islands of the park in a moonlit night over cloud, under a whale of
   sixty-two metres drawn in stars. With the diamond on the same place is the sea and she is alive, glass with a galaxy
   in it. In the air one weighs a third, and clouds throw one up; in the water one swims. A thing keeps the weight of
-  the world it was last picked up in, and that is the way to put her three missing stars back. Its slides are the star
-  tube, which goes down through the cloud into the sea, and the way back through the whale.
+  the world it was last picked up in, and that is the way to put her three missing stars back. The room
+  wakes with every star. A leap through a lit hoop makes the next cloud throw one higher, and the clouds lead over
+  her tail and along her back to the beach above her. Its slides are the star tube, a slow lattice of glass and lamps
+  that runs on under water, and the way back through the whale: round a heart as large as a room, up her spout and
+  over the moonlit cloud. A press on either ride rings the glass rod, or the rib, that goes by.
 - Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
   tunnels and spirals that turn slowly.
 - A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its

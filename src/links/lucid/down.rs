@@ -19,6 +19,7 @@ use crate::interact::kit::Parts;
 use crate::shared::Shared;
 use crate::zone::{Animator, BuildCtx, BuildResult};
 use crate::zones::deep_sky::looks::life::shoals::{BLUE, GOLD, SILVER, School, Shoal};
+use crate::zones::deep_sky::looks::sparks::{self, Spark};
 use crate::zones::deep_sky::looks::water::sunken;
 use crate::zones::deep_sky::looks::{puffs, sky, unseen, water};
 use crate::zones::deep_sky::plan::Puff;
@@ -147,6 +148,7 @@ fn rod_at(rail: &Rail, from: f32, s: f32, pull: u32) -> Vec3 {
 /// The lattice: what is lit in it.
 struct Lattice {
     lamps: Vec<NodeId>,
+    halos: NodeId,
     warm: NodeId,
     /// The rods and the panes, by colour.
     glass: [Vec<NodeId>; 3],
@@ -165,6 +167,7 @@ fn lattice(
     let mut gilt = Batch::new();
     let mut lamps = Batch::new();
     let mut warm = Batch::new();
+    let mut halos = Vec::new();
     // Glass in three colours that wind round each other.
     let mut rods: [Batch; 3] = std::array::from_fn(|_| Batch::new());
     let mut panes: [MeshData; 3] = std::array::from_fn(|_| MeshData::new(Vec::new(), Vec::new()));
@@ -254,6 +257,11 @@ fn lattice(
                     at - out * 0.075,
                 ),
             );
+            halos.push(Spark {
+                at: at - out * 0.075,
+                size: 0.62,
+                warm: 0.96,
+            });
             let stands = Quat::from_rotation_arc(Vec3::Y, -out);
             gilt.append(&boss, Mat4::from_rotation_translation(stands, at));
             if i + 1 < hoops {
@@ -292,6 +300,9 @@ fn lattice(
         .with_depth_write(false);
     let warm = scene.add(unseen(Geometry::custom(shine), look, "star-warmth"));
     let lamps = add_glasses(scene, lamps, &glass([1.0, 0.70, 0.36], 0.95), "star-lamps");
+    let look = sparks::lit(0.5, 0.12, 0.10);
+    let halos = Geometry::custom(sparks::mesh(&halos));
+    let halos = scene.add(unseen(halos, look, "star-halos"));
     let hues = [[0.05, 0.55, 1.0], [0.50, 0.16, 1.0], [0.06, 0.95, 0.72]];
     let mut lit = (rods.into_iter().zip(hues))
         .map(|(rods, hue)| add_glasses(scene, rods, &glass(hue, 0.62), "star-glass"))
@@ -307,7 +318,12 @@ fn lattice(
             .with_double_sided(true);
         nodes.push(scene.add(unseen(Geometry::custom(mesh), look, "star-panes")));
     }
-    Ok(Lattice { lamps, warm, glass })
+    Ok(Lattice {
+        lamps,
+        halos,
+        warm,
+        glass,
+    })
 }
 
 /// The inside of the trough from `from` to `to`, a hair above it, for the light that runs over it.
@@ -358,6 +374,9 @@ pub fn dress(
         (-2.6, 2.6, 1.5, 2.7),
         (-0.4, -2.9, 1.3, 3.0),
         (1.6, 1.0, 1.7, 3.1),
+        (-5.0, -4.6, 0.9, 3.4),
+        (4.2, -4.4, 1.6, 4.6),
+        (6.4, 2.6, 1.6, 4.8),
     ]
     .into_iter()
     .enumerate()
@@ -367,7 +386,9 @@ pub fn dress(
             at: at.with_y(surface) + right * aside + up * high,
             radius,
         };
-        let look = puffs::vapour(&puff, 60 + k as u32);
+        let mut look = puffs::vapour(&puff, 60 + k as u32);
+        // As dim as the hills of the great cloud about it.
+        look.uniforms[2][3] = 0.55;
         let mut cloud = unseen(round_cloud.clone(), look, "wisp");
         cloud.transform = Transform::from_translation(puff.at).with_scale(Vec3::splat(radius));
         vapour.push(scene.add(cloud));
@@ -485,6 +506,9 @@ pub fn dress(
                 }
                 glow(scene, *node, &glows, 0.55);
             }
+        }
+        if let Some(shader) = scene.shader_mut(lit.halos) {
+            shader.uniforms[0][0] = 0.5 - 0.22 * sea;
         }
         for node in lit.lamps.iter().chain([&lit.warm]) {
             if let Some(shader) = scene.shader_mut(*node) {

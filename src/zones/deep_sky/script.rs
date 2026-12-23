@@ -2,7 +2,9 @@
 
 use relic::prelude::*;
 
-use super::plan::{self, ARRIVAL, BEACH, BELLY, EYE, FUNNEL, ISLANDS, LAMP, NET, PEDALO, STAND, VIEW};
+use super::plan::{
+    self, ARRIVAL, BEACH, BELLY, EYE, FUNNEL, ISLANDS, LAMP, NET, PEDALO, STAND, VIEW,
+};
 use super::state::{self, PARASOL};
 use crate::script::Step;
 use crate::zone::Exit;

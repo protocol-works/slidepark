@@ -18,22 +18,22 @@ use super::super::meshkit::{Batch, smooth};
 use super::super::rail::Rail;
 use super::kit::{RIDER, add_glass, along, glass};
 use super::strike::{Strikes, glow};
-use crate::assets::{TexKind, register};
 use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::shared::Shared;
 use crate::zone::{Animator, BuildCtx, BuildResult};
-use crate::zones::deep_sky::looks::sparks::quads;
+use crate::zones::deep_sky::looks::sparks::{self, quads};
 use crate::zones::deep_sky::looks::whale::Abroad;
 use crate::zones::deep_sky::looks::whale::skins::WITHIN_WGSL;
-use crate::zones::deep_sky::looks::{hash, sky, unseen};
+use crate::zones::deep_sky::looks::{hash, puffs, sky, unseen, webs};
+use crate::zones::deep_sky::plan::Puff;
 
 mod heart;
 mod her;
 mod shaders;
 
 use her::Her;
-use shaders::{FLESH_WGSL, GILT_WGSL, SHAFT_WGSL, SPOUT_WGSL};
+use shaders::{FLESH_WGSL, GILT_WGSL, LIP_WGSL, SHAFT_WGSL, SPOUT_WGSL};
 
 /// Where the trough has no roof, as fractions of the ride, and where a rib is in reach.
 pub const OPEN: (f32, f32) = (0.082, 0.923);
@@ -120,18 +120,10 @@ pub fn dress(
 
     // Outside: her, as she is in the Deep Sky once she has all her stars, in the top of the cloud.
     let mut abroad = Abroad::new(scene, ctx, her.place())?;
-    let rough = register(
-        scene,
-        &(ctx.assets).texture("links/first_skin_height.jpg", TexKind::Data)?,
-    );
-    let lip = StandardMaterial::new([0.050, 0.060, 0.095], 0.0, 0.55)
-        .with_roughness_map(rough)
-        .with_rim(0.25);
-    scene.add(
-        Mesh::new(Geometry::custom(her.rim()), lip.with_double_sided(true))
-            .with_name("blowhole")
-            .with_cast_shadow(false),
-    );
+    let lip = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{WITHIN_WGSL}{LIP_WGSL}"))
+        .with_uniform(0, middle.extend(0.0).to_array())
+        .with_double_sided(true);
+    scene.add(unseen(Geometry::custom(her.rim()), lip, "blowhole"));
     let mut heavens = sky::Heavens::new(scene, ctx, blows.with_y(CLOUD))?;
     // The tube comes out of one bank of it, at her mouth, and goes into another.
     let last = rail.position(length);
@@ -140,9 +132,43 @@ pub fn dress(
         scene,
         [
             (Vec3::X * -14.0, Vec3::X * 7.0, 3.6, 4.5),
-            (last - on * 12.0, last + on * 14.0, 5.6, 5.0),
+            (last - on * 13.0, last + on * 14.0, 7.6, 5.4),
         ],
     );
+    // Vapour lies on that bank, or its edge would be a hard one.
+    let across = on.cross(Vec3::Y).normalize_or(Vec3::Z);
+    let round_cloud = puffs::round();
+    let mut vapour = Vec::new();
+    for (k, (off, aside, high, radius)) in [
+        (-17.0, 7.5, 0.6, 5.8),
+        (-15.0, -8.0, 0.8, 6.0),
+        (-8.0, 9.0, 2.0, 6.6),
+        (-6.0, -9.5, 2.0, 6.6),
+        (0.0, 3.5, 4.0, 6.8),
+        (3.0, -5.0, 4.0, 6.8),
+        (7.0, 11.0, 2.2, 7.0),
+        (13.0, -3.0, 3.4, 7.2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let puff = Puff {
+            at: (last + on * off + across * aside).with_y(CLOUD + 3.4 + high),
+            radius,
+        };
+        let mut look = puffs::vapour(&puff, 80 + k as u32);
+        look.uniforms[2][3] = 0.60;
+        let mut cloud = unseen(round_cloud.clone(), look, "wisp");
+        cloud.transform = Transform::from_translation(puff.at).with_scale(Vec3::splat(radius));
+        vapour.push(scene.add(cloud));
+    }
+    // Over the brow of the hill of cloud a wheel of stars comes up, as wide as the night.
+    let wheel = unseen(
+        Geometry::custom(sparks::mesh(&webs::arms())),
+        sparks::lit(1.7, 0.30, 0.45).with_uniform(0, [1.7, 0.30, 0.45, 2.4]),
+        "star-wheel",
+    );
+    let wheel = scene.add(wheel);
     let spray = quads(3000, |k, corner| {
         let k = k as u32;
         let at = [hash(k, 901), hash(k, 902), hash(k, 903)];
@@ -161,6 +187,7 @@ pub fn dress(
     let shines = move |much: f32| PointLight::new(middle, 0xff8a5a, much, 24.0);
     let lamp = scene.add_point_light(shines(20.0));
     let rider = scene.add_group(RIDER, Transform::from_translation(rail.position(0.0)));
+    let rises = blows + Vec3::new(-165.0, 16.0, -30.0);
     let mut strikes = Strikes::new(aboard.clone());
     let rail = rail.clone();
     let (mut s, mut then) = (0.0, 0.0);
@@ -207,6 +234,9 @@ pub fn dress(
             glow(scene, *node, &glows, 1.0);
         }
         scene.set_visible(feet, !outside);
+        for node in &vapour {
+            scene.set_visible(*node, outside);
+        }
         if let Some(shader) = scene.shader_mut(feet) {
             shader.uniforms[1][0] = -0.25 + 0.5 * much;
         }
@@ -224,6 +254,14 @@ pub fn dress(
             shader.uniforms[0] = [time, 9.5 + 6.5 * high, 7.0 + 2.5 * high, 0.12];
         }
         abroad.show(scene, time, dt, outside);
+        scene.set_visible(wheel, outside);
+        if let Some(place) = scene.transform_mut(wheel) {
+            place.position = rises;
+            place.rotation = Quat::from_rotation_y(-0.35)
+                * Quat::from_rotation_z(-1.05)
+                * Quat::from_rotation_y(time * TAU / 120.0);
+            place.scale = Vec3::splat(1.25);
+        }
 
         // In her there is only her own light; the moon is outside.
         let out = if s > her.out {

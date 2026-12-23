@@ -23,7 +23,7 @@ pub const FIRST: f32 = 0.235;
 pub const APART: f32 = 0.0285;
 pub const PAIRS: u32 = 17;
 /// Half the length of the blowhole and half its width, in metres.
-const HOLE: (f32, f32) = (2.9, 1.75);
+const HOLE: (f32, f32) = (2.35, 1.7);
 
 /// Where she lies.
 #[derive(Clone, Copy, Debug)]
@@ -103,31 +103,39 @@ impl Her {
     /// Her sides: skin that bellies out between the ribs, in folds, and closes round the tube at her
     /// throat. `uv` = how far along her, and turns round from her back.
     pub fn sides(&self, rail: &Rail, from: f32) -> Vec<MeshData> {
-        const ROUND: u16 = 132;
-        const ALONG: u16 = 190;
+        const ROUND: u16 = 176;
+        const ALONG: u16 = 340;
+        const PIECES: u16 = 4;
         let start = self.share(from);
+        let [_, long, wide] = self.way_out();
         let at = |s: f32, a: f32| {
             let s = s.clamp(start, 0.945);
             let bay = ((s - FIRST) / APART * PI).sin().powi(2) * smooth(0.19, 0.25, s);
             let (sin, cos) = a.sin_cos();
             // Folds along her below, as in the throat of a whale, and slack ones everywhere.
             let low = smooth(-0.1, -0.7, cos);
-            let pleat = (a * 15.0 + 1.5 * noise(s * 30.0, a * 2.0, 5)).sin().powi(2);
+            let pleat = (a * 9.0 + 0.9 * noise(s * 22.0, a * 1.4, 5)).sin().powi(2);
             let slack = noise(s * 62.0 + 3.0 * sin, 4.0 * cos + 3.0 * sin + 9.0, 7)
-                + 0.5 * noise(s * 140.0 + 5.0 * cos, 8.0 * sin - 6.0 * cos + 30.0, 8);
+                + 0.4 * noise(s * 95.0 + 5.0 * cos, 8.0 * sin - 6.0 * cos + 30.0, 8);
             let deep = 0.10 - 0.34 * bay + 0.24 * low * pleat + 0.26 * (slack - 0.75);
-            let own = self.skin(s, a, deep);
-            // Her throat takes hold of the tube.
-            let close = smooth(start + 0.055, start, s);
+            // Taut round the hole, where its rim holds it.
+            let turn = a.rem_euclid(TAU).min((-a).rem_euclid(TAU)) / TAU;
+            let near = Vec2::new((s - self.hole) / long, turn / wide).length();
+            let own = self.skin(s, a, deep * smooth(1.4, 4.8, near));
+            // Her throat takes hold of the tube, and lets the hole be.
+            let close = smooth(start + 0.055, start, s) * smooth(1.05, 2.0, near);
             let tube = rail.position(from.max(0.5)) + Vec3::X * (own.x - from);
             let ring = tube.with_x(own.x) + Vec3::new(0.0, cos, -sin) * (1.03 + 0.04 * pleat);
-            own.lerp(ring, close)
+            let shut = own.lerp(ring, if s <= start { 1.0 } else { close });
+            // And far down her it closes.
+            let middle = (self.skin(s, 0.0, 0.0) + self.skin(s, PI, 0.0)) * 0.5;
+            shut.lerp(middle, smooth(0.86, 0.945, s))
         };
-        // In two lengths, each a mesh.
-        (0..2)
+        // In lengths, each a mesh.
+        (0..PIECES)
             .map(|half| {
                 let mut mesh = MeshData::new(Vec::new(), Vec::new());
-                let steps = ALONG / 2;
+                let steps = ALONG / PIECES;
                 for i in 0..=steps {
                     // Closer rows where she is near.
                     let k = f32::from(i + half * steps) / f32::from(ALONG);
@@ -164,11 +172,18 @@ impl Her {
         let s = FIRST + APART * (k as f32 + 0.12 * roll(0));
         let reach = 2.58 - 0.55 * share * share + 0.10 * roll(1);
         let stout = 0.215 * (1.0 - 0.35 * share) * (1.0 + 0.22 * roll(2));
+        // By her blowhole they grow out of her beside it.
+        let [_, long, wide] = self.way_out();
+        let by = smooth(2.3, 1.2, (s - self.hole).abs() / long);
+        let from = 0.035 + by * wide * TAU * 1.45;
+        // And where her spine goes up into her back they go with it.
+        let sunk = Self::sunk((2 * k + 1) as f32);
         for side in [-1.0_f32, 1.0] {
             let at = |t: f32| {
-                let a = 0.035 + (reach - 0.035) * t;
+                let a = from + (reach - from) * t;
                 // It lifts off her side as it comes down.
-                let deep = 0.52 - 0.16 * smooth(0.0, 0.12, t) + 0.12 * t * t;
+                let deep = 0.52 - 0.16 * smooth(0.0, 0.12, t) + 0.12 * t * t
+                    - (1.05 * by + sunk) * smooth(0.22, 0.0, t);
                 self.skin(s + 0.009 * (t * 2.0).sin(), a * side, deep)
             };
             let mut mesh = MeshData::new(Vec::new(), Vec::new());
@@ -207,10 +222,16 @@ impl Her {
         }
     }
 
+    /// How far bone `k` of her spine has gone up into her back: at either end it does.
+    fn sunk(k: f32) -> f32 {
+        let last = (PAIRS * 2) as f32;
+        1.1 * (smooth(4.0, 0.0, k) + smooth(last - 5.0, last, k))
+    }
+
     /// Her spine: a bone to every half rib with a wing to either side, and what holds one to the next.
     pub fn spine(&self, gilt: &mut Batch) {
         let far = |k: f32| FIRST + APART * (0.5 * k - 0.5);
-        let at = |k: f32| self.skin(far(k), 0.0, 0.62);
+        let at = |k: f32| self.skin(far(k), 0.0, 0.62 - Self::sunk(k));
         let count = PAIRS * 2;
         // A number none of the ribs has.
         let none = |mut mesh: MeshData| {
@@ -269,15 +290,15 @@ impl Her {
             let turn = u * TAU;
             let (sin, cos) = turn.sin_cos();
             let on = |by: f32| self.skin(hole + cos * long * by, sin * wide * TAU * by, 0.0);
-            let (edge, beyond) = (on(1.06), on(1.22));
+            let (edge, beyond) = (on(0.99), on(1.18));
             let out = (beyond - edge).normalize_or(Vec3::X);
             let up = (Vec3::Y - out * out.y).normalize_or(Vec3::Y);
             let round = v * TAU;
             let fold = 1.0
-                + 0.13 * (turn * 17.0 + 1.6 * (turn * 3.0).sin()).sin()
-                + 0.10 * (turn * 7.0 + 2.0).sin();
-            let (across, tall) = (0.46 * fold, 0.36 * fold);
-            let at = edge + out * (round.cos() * across + 0.14) + up * (round.sin() * tall - 0.04);
+                + 0.07 * (turn * 17.0 + 1.6 * (turn * 3.0).sin()).sin()
+                + 0.05 * (turn * 7.0 + 2.0).sin();
+            let (across, tall) = (0.27 * fold, 0.29 * fold);
+            let at = edge + out * (round.cos() * across + 0.04) + up * (round.sin() * tall - 0.04);
             (at, [u * 11.0, v * 2.4])
         });
         parts.mesh()

@@ -171,18 +171,8 @@ pub fn add(
     ));
     helmet(&mut gilt, &mut glass);
     lying_lamp(&mut iron);
-    put(
-        scene,
-        red.mesh(),
-        coat(0xb8432f),
-        "pedal-boat",
-    );
-    put(
-        scene,
-        white.mesh(),
-        coat(0xd8d2b8),
-        "pedal-boat",
-    );
+    put(scene, red.mesh(), coat(0xb8432f), "pedal-boat");
+    put(scene, white.mesh(), coat(0xd8d2b8), "pedal-boat");
     put(scene, iron.mesh(), steel, "sunken-iron");
     put(scene, gilt.mesh(), brass, "diving-helmet");
     let pane = plain(0x0c2a30, 0.12, 0.0).with_clearcoat(1.0, 0.05);

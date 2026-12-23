@@ -42,10 +42,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let thin = smoothstep(0.22, 0.80, bay + (grain - 0.5) * 0.7);
 
     // The night behind it, at its own distance, so that it moves against the ribs.
-    var night = cosmos(own * 0.8 + look * 0.5, look, t) * 0.42;
-    night += vec3<f32>(0.78, 0.88, 1.0) * star3((own + look * 1.0) * 5.2, 0.075, 0.62) * 2.2;
-    night += vec3<f32>(1.0, 0.82, 0.58) * star3((own + look * 1.9) * 3.1 + 9.0, 0.060, 0.60) * 4.0;
-    night += vec3<f32>(0.80, 0.86, 1.0) * star3((own + look * 3.2) * 1.9 + 4.0, 0.050, 0.55) * 6.0;
+    var night = cosmos(own * 0.8 + look * 0.5, look, t) * 0.26;
+    night += vec3<f32>(0.78, 0.88, 1.0) * star3((own + look * 1.0) * 5.2, 0.095, 0.40) * 3.0;
+    night += vec3<f32>(1.0, 0.82, 0.58) * star3((own + look * 1.9) * 3.1 + 9.0, 0.080, 0.40) * 5.5;
+    night += vec3<f32>(0.80, 0.86, 1.0) * star3((own + look * 3.2) * 1.9 + 4.0, 0.065, 0.35) * 8.0;
 
     // Vessels in the flesh, finer and finer, that the beat goes along.
     let warp = ring * 1.7 + vec2<f32>(own.z * 0.9, 0.0) + (noise3(own * 1.6 + 7.0) - 0.5) * 1.2;
@@ -62,7 +62,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let lit = max(dot(nn, way), 0.0);
     let glow = (0.40 + 0.95 * beat) * 20.0 / (12.0 + d2);
     let flesh = mix(vec3<f32>(0.120, 0.026, 0.050), vec3<f32>(0.200, 0.060, 0.070), grain) * (0.65 + 0.7 * fine);
-    var c = flesh * vec3<f32>(1.0, 0.50, 0.32) * (lit + 0.06) * glow * 1.9;
+    var c = flesh * vec3<f32>(1.0, 0.50, 0.32) * (lit + 0.06) * glow * 1.5;
     c += flesh * vec3<f32>(0.20, 0.24, 0.70) * 0.11;
     c += vec3<f32>(1.0, 0.22, 0.13) * vein * (0.02 + 0.15 * comes * comes) * (0.35 + 0.65 * thin);
     // It is wet.
@@ -72,11 +72,42 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c += vec3<f32>(0.22, 0.30, 0.62) * pow(1.0 - abs(dot(nn, v)), 4.0) * 0.08;
     // The light from outside, round the hole.
     let near = length(off);
-    c += (flesh * 2.0 + 0.03) * vec3<f32>(0.62, 0.76, 1.10) * exp(-(near - 1.0) * 1.1) * hole.w * 0.55;
+    c += (flesh * 1.6 + 0.02) * vec3<f32>(0.62, 0.76, 1.10) * exp(-(near - 1.0) * 1.5) * hole.w * 0.45;
     let through = thin * (0.50 + 0.22 * grain) * smoothstep(0.02, 0.30, abs(dot(n, v)) + 0.05);
     c = mix(c, night + c * 0.25, clamp(through * 1.35, 0.0, 0.92));
     // Far down her it is dark.
-    c *= 1.0 - 0.75 * smoothstep(0.52, 0.80, in.uv.x);
+    c *= 1.0 - 0.92 * smoothstep(0.50, 0.78, in.uv.x);
+    return vec4<f32>(c, 1.0);
+}
+"#;
+
+/// The lip of her blowhole: wet flesh in folds, that the night outside shines on. `uv.x` = eleven times
+/// turns round it, `uv.y` = round the lip itself. Uniform 0 = her heart.
+pub const LIP_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let v = normalize(in.world_pos - scene.camera_pos.xyz);
+    var n = normalize(in.world_normal);
+    if (dot(n, v) > 0.0) { n = -n; }
+    let round = in.uv.x * 0.5711987;
+    let p = in.world_pos;
+    let fold = 0.5 + 0.5 * sin(round * 17.0 + 1.6 * sin(round * 3.0));
+    let pores = noise3(p * 26.0);
+    let grain = noise3(p * 5.0) * 0.6 + noise3(p * 12.0) * 0.4;
+    let wrinkle = 1.0 - abs(noise2(vec2<f32>(in.uv.x * 7.0, in.uv.y * 1.1) + grain * 0.8) * 2.0 - 1.0);
+    let bumps = vec3<f32>(noise3(p * 14.0), noise3(p * 14.0 + 5.0), noise3(p * 14.0 + 9.0)) - 0.5;
+    let nn = normalize(n + bumps * 0.55);
+    // Pale where it is stretched, dark in its folds.
+    var skin = mix(vec3<f32>(0.075, 0.034, 0.085), vec3<f32>(0.235, 0.135, 0.215), grain);
+    skin *= (0.30 + 0.70 * smoothstep(0.05, 0.65, fold)) * (1.0 - 0.55 * smoothstep(0.80, 0.98, wrinkle));
+    skin *= 0.80 + 0.40 * pores;
+    let moon = normalize(vec3<f32>(0.45, 0.80, 0.30));
+    var c = skin * vec3<f32>(0.62, 0.74, 1.10) * (0.20 + 0.45 * max(nn.y, 0.0) + 1.10 * max(dot(nn, moon), 0.0));
+    let to = model.custom[0].xyz - p;
+    c += skin * vec3<f32>(1.0, 0.42, 0.26) * max(dot(nn, normalize(to)), 0.0) * 12.0 / (12.0 + dot(to, to));
+    let r = reflect(v, nn);
+    c += vec3<f32>(0.70, 0.80, 1.0) * (pow(max(dot(r, moon), 0.0), 36.0) * 0.42 + pow(max(r.y, 0.0), 9.0) * 0.045);
+    c += vec3<f32>(0.24, 0.30, 0.55) * pow(1.0 - abs(dot(nn, v)), 4.0) * 0.14;
     return vec4<f32>(c, 1.0);
 }
 "#;
@@ -92,14 +123,16 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let far = length(to_eye);
     let view = to_eye / max(far, 0.01);
     let p = in.world_pos;
-    let pits = noise2(vec2<f32>(p.x * 7.0 + p.z * 3.0, p.y * 6.0)) * 0.6 + noise2(vec2<f32>(p.x * 23.0 - p.y * 9.0, p.z * 21.0 + p.y * 17.0)) * 0.4;
+    // Worn along it, as a banister is: long fine streaks, and pits no larger than a finger.
+    let round = abs(in.uv.x * 2.0 - 1.0);
+    let pits = noise2(vec2<f32>(round * 11.0 + floor(in.uv.y * 0.5) * 7.0, in.uv.y * 16.0)) * 0.55 + noise2(vec2<f32>(p.x * 41.0 - p.y * 19.0, p.z * 43.0 + p.y * 37.0)) * 0.45;
     var n = normalize(in.world_normal);
-    n = normalize(n + (vec3<f32>(noise2(p.yz * 13.0), noise2(p.zx * 13.0), noise2(p.xy * 13.0)) - 0.5) * 0.34);
+    n = normalize(n + (vec3<f32>(noise2(p.yz * 19.0), noise2(p.zx * 19.0), noise2(p.xy * 19.0)) - 0.5) * 0.16);
     let r = reflect(-view, n);
     let gold = vec3<f32>(1.0, 0.62, 0.24);
     // Gilt is left where hands and water wore it bright; the rest has gone black.
     let kept = smoothstep(0.12, 0.70, pits + 0.25 * noise2(vec2<f32>(p.x * 61.0 + p.z * 40.0, p.y * 57.0)) - 0.12);
-    let base = mix(vec3<f32>(0.060, 0.042, 0.034), gold, 0.30 + 0.70 * kept);
+    let base = mix(vec3<f32>(0.060, 0.042, 0.034), gold, 0.48 + 0.52 * kept);
     let heart = model.custom[0].xyz - p;
     let d2 = dot(heart, heart);
     let way = heart / sqrt(d2);
@@ -146,11 +179,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let core = pow(round, 2.2);
     let beat = how.x + 0.6 * how.y;
     var c = mix(vec3<f32>(0.120, 0.004, 0.006), vec3<f32>(0.90, 0.115, 0.022), core * (0.15 + 0.95 * flow));
-    c += vec3<f32>(1.0, 0.46, 0.13) * pow(round, 9.0) * (0.15 + 0.85 * beat) * (0.2 + 1.2 * flow * flow);
+    // Its flame stands low in it; towards the top and the sides the glass is nearly black.
+    let low = exp(-pow((in.uv.y - 0.58 - 0.05 * flow) / 0.21, 2.0));
+    c *= 0.10 + 0.62 * low;
+    c += vec3<f32>(1.0, 0.42, 0.10) * pow(round, 5.0) * low * low * (0.10 + 0.62 * beat) * (0.25 + 1.1 * flow * flow);
     c *= (0.42 + 0.75 * beat) * mix(0.16, 1.0, smoothstep(0.02, 0.60, flute));
-    c += vec3<f32>(0.9, 0.10, 0.05) * vein * 0.20;
+    c += vec3<f32>(0.9, 0.10, 0.05) * vein * 0.12;
     // The glass itself: thick at its rim, with a cold line of light down every flute.
-    c += vec3<f32>(1.0, 0.16, 0.07) * pow(1.0 - round, 3.0) * 0.30;
+    c += vec3<f32>(1.0, 0.16, 0.07) * pow(1.0 - round, 3.0) * 0.16;
     let r = reflect(-view, n);
     c += vec3<f32>(0.55, 0.70, 1.0) * pow(max(dot(r, normalize(vec3<f32>(-0.75, 0.62, 0.1))), 0.0), 60.0) * 0.8;
     return vec4<f32>(c, 1.0);
@@ -186,7 +222,7 @@ fn vs_main(v: VertIn) -> Drop {
     let a = v.pos.x * 6.2831853;
     // Up fast, slower and slower, then over and down again outside.
     let up = 1.0 - pow(1.0 - min(life * 1.5, 1.0), 2.0) - pow(max(life - 0.45, 0.0), 2.0) * 2.4;
-    let wide = 1.15 + how.z * pow(life, 1.5) * (0.35 + 0.65 * v.pos.y);
+    let wide = 1.10 * sqrt(fract(v.pos.y * 3.7 + v.pos.x * 1.3)) + how.z * pow(life, 1.5) * (0.35 + 0.65 * v.pos.y);
     let side = model.custom[3].xyz;
     let over = normalize(cross(side, model.custom[2].xyz));
     let p = model.custom[1].xyz + model.custom[2].xyz * (up * how.y * (0.55 + 0.45 * v.pos.y)) + (side * cos(a) + over * sin(a)) * wide;

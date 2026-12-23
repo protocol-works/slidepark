@@ -88,7 +88,10 @@ pub fn hoops() -> [(Vec3, Vec3); 5] {
     ]
     .map(|(from, (to, wide))| {
         let way = (to - from).with_y(0.0).normalize_or(Vec3::Z);
-        (from.lerp(to - way * (wide + 0.4), 0.55) + Vec3::Y * 2.5, way)
+        (
+            from.lerp(to - way * (wide + 0.4), 0.55) + Vec3::Y * 2.5,
+            way,
+        )
     })
 }
 

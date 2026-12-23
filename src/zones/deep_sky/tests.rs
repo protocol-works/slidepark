@@ -159,7 +159,10 @@ fn the_beach_can_always_be_reached() {
         faller.tick(TICK);
         let off = (faller.walks.feet - beach.at).with_y(0.0).length();
         let over = faller.walks.feet.y - beach.at.y;
-        assert!(off > beach.radius || over > -1.0 || over < -5.0, "into its rock");
+        assert!(
+            off > beach.radius || over > -1.0 || over < -5.0,
+            "into its rock"
+        );
         assert!(faller.walks.feet.y > -4.0, "off it on leg {leg}");
         if off < beach.radius * 0.8 && over.abs() < 0.3 {
             println!("there after {:.1} s", tick as f32 * TICK);
