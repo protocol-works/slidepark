@@ -14,6 +14,7 @@ use slidepark::vr::VrShadowQuality;
 pub struct Painter {
     finish: Finish,
     prepass: bool,
+    clusters: bool,
     shadow_quality: ShadowQuality,
     shadow_atlas_size: u32,
     water_scene_capture: bool,
@@ -45,6 +46,7 @@ impl Painter {
         Self {
             finish,
             prepass: true,
+            clusters: true,
             shadow_quality: ShadowQuality::High,
             shadow_atlas_size: 4096,
             water_scene_capture: true,
@@ -63,6 +65,14 @@ impl Painter {
     #[must_use]
     pub fn with_prepass(mut self, prepass: bool) -> Self {
         self.prepass = prepass;
+        self
+    }
+
+    /// Whether the lamps are sorted into parts of the picture, so that each part is lit by its own
+    /// only (they are unless told otherwise). The picture is the same either way.
+    #[must_use]
+    pub fn with_clusters(mut self, clusters: bool) -> Self {
+        self.clusters = clusters;
         self
     }
 
@@ -261,8 +271,9 @@ impl Painter {
     }
 
     fn ensure_renderer(&mut self, device: &wgpu::Device, formats: TargetFormats) -> &mut Renderer {
-        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
+        let (prepass, clusters, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
             self.prepass,
+            self.clusters,
             self.shadow_quality,
             self.shadow_atlas_size,
             self.water_scene_capture,
@@ -273,6 +284,7 @@ impl Painter {
         self.renderer.get_or_insert_with(|| {
             let mut renderer = Renderer::new(device, formats);
             renderer.set_depth_prepass(prepass);
+            renderer.set_light_culling(clusters);
             renderer.set_shadow_quality(shadow_quality);
             renderer.set_shadow_atlas_size(shadow_atlas_size);
             renderer.set_water_scene_capture(water_scene_capture);

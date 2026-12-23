@@ -47,6 +47,8 @@ pub struct Settings {
     pub film: Option<FilmTrial>,
     /// `lamps`: most lamps that burn at once in a room of the third lap, for measuring.
     pub lamps: Option<usize>,
+    /// `clusters`: whether the lamps are sorted into parts of the picture, for measuring.
+    pub clusters: bool,
     /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
     pub locomotion: LocomotionConfig,
     /// `streaming`: whether resident-window background zone streaming is active.
@@ -269,6 +271,7 @@ impl Settings {
             without,
             film,
             lamps,
+            clusters: opt_bool("clusters")?.unwrap_or(true),
             locomotion,
             streaming,
         })

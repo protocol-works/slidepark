@@ -92,8 +92,9 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
   `script=0|1`, `mute=0|1`, `still=0|1`, `flip=<seconds>`, `without=<comma-separated parts>`,
   `film=off|0..8` (for measuring, like `flip`, which changes the year every so many seconds: the grey picture of 1936 left out, or with so many patches of colour),
-  `lamps=0..16` and `thin=0|1` (for measuring: at most so many lamps at once in the third lap, and
-  whether its meshes are thinned).
+  `lamps=0..16`, `thin=0|1` and `clusters=0|1` (for measuring: at most so many lamps at once in the
+  third lap, whether its meshes are thinned, and whether the engine sorts five lamps or more into
+  parts of the picture).
 
 ## The third lap on the headset
 

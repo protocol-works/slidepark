@@ -157,6 +157,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
     let mut dimmer = Dimmer::default().with_limit(settings.lamps);
     let mut painter = Painter::new(settings.vr.finish)
         .with_prepass(settings.vr.depth_prepass)
+        .with_clusters(settings.clusters)
         .with_shadow_quality(settings.vr.shadow_quality)
         .with_shadow_atlas_size(settings.vr.shadow_atlas_size)
         .with_water_scene_capture(settings.vr.water == slidepark::vr::WaterMode::Planar)
