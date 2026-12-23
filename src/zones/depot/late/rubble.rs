@@ -86,16 +86,21 @@ fn piece(which: usize) -> [Parts; 2] {
     let on = |p: Vec3| [from.x + p.x, from.y + p.z];
     let mut top = Parts::new();
     let mut rest = Parts::new();
-    let turn = |i: u32, u: f32| i + u32::from(u > 0.5);
+    // Between two corners, from the next one back to this one: so it faces outwards.
+    let edge = |i: u32, ring: u32, u: f32| at(i + 1, ring).lerp(at(i, ring), u);
+    let under = |p: Vec3| [p.x / PICTURE + own(0, 8), 0.72 + p.z / PICTURE];
     for i in 0..corners {
         top.sheet(1, 1, |u, v| {
-            let p = at(turn(i, u), 0) * v.max(0.004);
+            let p = edge(i, 0, u) * (0.004 + 0.996 * v);
             (p, on(p))
         });
         for ring in 0..5 {
             rest.sheet(1, 1, |u, v| {
-                let p = at(turn(i, u), ring + u32::from(v > 0.5));
-                let along = (i as f32 + u) / corners as f32 * reach * TAU / PICTURE;
+                let p = edge(i, ring, u).lerp(edge(i, ring + 1, u), v);
+                if ring == 4 {
+                    return (p, under(p));
+                }
+                let along = (i as f32 + 1.0 - u) / corners as f32 * reach * TAU / PICTURE;
                 let deep = if ring < 3 {
                     0.04 - p.y / PICTURE
                 } else {
@@ -105,9 +110,9 @@ fn piece(which: usize) -> [Parts; 2] {
             });
         }
         rest.sheet(1, 1, |u, v| {
-            let p = at(turn(i, u), 5);
-            let p = (p * (1.0 - v).max(0.01)).with_y(p.y);
-            (p, [p.x / PICTURE + own(0, 8), 0.72 + p.z / PICTURE])
+            let p = edge(i, 5, u);
+            let p = (p * (1.0 - 0.99 * v)).with_y(p.y);
+            (p, under(p))
         });
     }
     [top, rest]
@@ -120,7 +125,7 @@ fn painted(line: bool) -> Parts {
     let half = if line { 0.045 } else { 0.03 };
     let long = SORTS[0].reach * 0.62;
     strip.sheet(1, 1, |u, v| {
-        let p = Vec3::new((2.0 * u - 1.0) * half + 0.05, 0.004, (2.0 * v - 1.0) * long);
+        let p = Vec3::new((1.0 - 2.0 * u) * half + 0.05, 0.004, (2.0 * v - 1.0) * long);
         (p, [p.x * 2.0, p.z * 2.0])
     });
     strip
@@ -139,7 +144,8 @@ fn stone() -> Parts {
     for i in 0..6 {
         for ring in 0..3 {
             stone.sheet(1, 1, |u, v| {
-                let p = at(i + u32::from(u > 0.5), ring + u32::from(v > 0.5));
+                let edge = |ring: u32| at(i + 1, ring).lerp(at(i, ring), u);
+                let p = edge(ring).lerp(edge(ring + 1), v);
                 // A stone is a stone of the picture and not the picture of many.
                 (p, [0.3 + p.x * 0.05, 0.2 + (p.z + p.y) * 0.05])
             });
@@ -189,7 +195,7 @@ fn floor(index: usize, t: f32) -> Mat4 {
     }
     let nth = index - EDGES;
     // Most of them over the empty track, and a few round the nose of the car.
-    let nose = nth % 5 == 0;
+    let nose = nth.is_multiple_of(5);
     let (home, over) = if nose {
         let side = if own(3) > 0.5 { 1.0 } else { -1.0 };
         let at = Vec3::new(
@@ -370,6 +376,37 @@ mod tests {
         for index in 0..GRAVEL {
             let at = gravel(index, 60.0).w_axis.truncate();
             assert!((0.0..0.12).contains(&at.y), "{index}: {at}");
+        }
+    }
+
+    /// How much a closed mesh holds: less than nothing if it is inside out. Its normals face as it does.
+    fn holds(parts: Vec<Parts>) -> f32 {
+        let mut all = 0.0;
+        for mesh in parts.into_iter().map(Parts::mesh) {
+            for three in mesh.indices.chunks(3) {
+                let [a, b, c] = [0, 1, 2].map(|i| mesh.vertices[three[i] as usize]);
+                let [p, q, r] = [a, b, c].map(|v| Vec3::from_array(v.pos));
+                let face = (q - p).cross(r - p);
+                all += p.dot(q.cross(r)) / 6.0;
+                if face.length() > 1e-4 {
+                    let given = [a, b, c].map(|v| Vec3::from_array(v.normal)).iter().sum::<Vec3>();
+                    assert!(face.dot(given) > 0.0, "{face} is lit as {given}");
+                }
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn no_piece_is_inside_out() {
+        for (which, sort) in SORTS.iter().enumerate() {
+            let much = holds(piece(which).into());
+            assert!(much > sort.reach * sort.reach * sort.thick, "{which}: {much}");
+        }
+        assert!(holds(vec![stone()]) > 0.05);
+        for line in [true, false] {
+            let mesh = painted(line).mesh();
+            assert!(mesh.vertices.iter().all(|v| v.normal[1] > 0.9), "it is painted on top");
         }
     }
 

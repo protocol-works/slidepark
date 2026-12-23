@@ -88,12 +88,11 @@ impl Holiday {
         };
         // Darker than the outside of it, whatever that is.
         let lined = |o: &Outfit| {
-            Some(match o.top {
+            Some(within(match o.top {
                 Top::Blouson { cloth, .. } | Top::Shirt { cloth, .. } => cloth,
                 Top::Print(tint) | Top::Dress(tint) => tint,
                 Top::Uniform(_) => return None,
-            })
-            .map(within)
+            }))
         };
         wear(scene, shapes::lining(), jersey, those(&body, &lined), false);
         let blouson = |o: &Outfit| match o.top {

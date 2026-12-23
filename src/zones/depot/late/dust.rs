@@ -28,7 +28,7 @@ fn home(index: usize, windows: &[(f32, f32)]) -> Vec3 {
     let across = (own(1) - 0.5) * 2.0;
     let pick = (own(2) * count as f32) as usize;
     // Half of it before the windows, and half in at the doors.
-    let from = match windows.iter().filter(lit).nth(pick).filter(|_| index % 2 == 0) {
+    let from = match windows.iter().filter(lit).nth(pick).filter(|_| index.is_multiple_of(2)) {
         Some((z, side)) => Vec3::new(side * HALF_W, 2.4 + 3.6 * own(3), z + across),
         _ => {
             let track = TRACKS[(index / 2) % 2];

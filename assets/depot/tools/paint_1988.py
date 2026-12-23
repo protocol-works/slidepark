@@ -304,7 +304,8 @@ def puddles():
         # 1 is the waterline. The floor is soaked beside it and dries over a hand's breadth or three; under
         # the shallow water it shows through, until the water is deep enough to be a mirror.
         damp = 0.62 * (1 - smooth(far, 1.0, 1.62)) ** 1.5
-        over = smooth(far, 0.70, 1.02)
+        # Nowhere is that quite so: it is a finger deep, and one sees the floor through what it mirrors.
+        over = 0.72 + 0.28 * smooth(far, 0.45, 1.02)
         out[:, x0:x1, 3] = 255 * damp * over
     save("puddles88_albedo.png", out)
 

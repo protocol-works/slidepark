@@ -94,7 +94,7 @@ pub fn green(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardM
 /// What the green car has lost since: two panels of the side to the aisle, and most of its windows.
 pub fn whole(scene: &mut Scene, kit: &Kit, car: Mat4) -> [NodeId; 2] {
     let bay = tram::BULKHEAD * 2.0 / 6.0;
-    let z = |i: u32, v: f32| tram::BULKHEAD * -1.0 + bay * (i as f32 + v);
+    let z = |i: u32, v: f32| -tram::BULKHEAD + bay * (i as f32 + v);
     let mut panels = Parts::new();
     for i in [2, 4] {
         // The livery is laid on it as on the rest of the side.
