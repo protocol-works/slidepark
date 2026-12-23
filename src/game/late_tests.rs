@@ -44,7 +44,13 @@ fn put(game: &mut Game, feet: Vec3) {
 
 /// Follows the script of the first visit until the goggles show anything.
 fn walk_until_it_shows(game: &mut Game) {
-    let script = game.world.zone(TERMINUS).expect("loaded").zone.script.clone();
+    let script = game
+        .world
+        .zone(TERMINUS)
+        .expect("loaded")
+        .zone
+        .script
+        .clone();
     let mut walk = ScriptRunner::new(script);
     for _ in 0..60 * 60 {
         if game.goggles.shows().is_some() {

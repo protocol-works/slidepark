@@ -261,7 +261,9 @@ fn deep_sky(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<(NodeId, N
     });
     let galaxy = set.scene.add_instanced_mesh(stars);
     let (skin, eyes) = whale();
-    let hide = ctx.assets.texture("links/first_whale_albedo.jpg", TexKind::Color)?;
+    let hide = ctx
+        .assets
+        .texture("links/first_whale_albedo.jpg", TexKind::Color)?;
     let hide = register(set.scene, &hide);
     let mut glass = StandardMaterial::new([0.26, 0.74, 1.0], 0.0, 0.12)
         .with_albedo_map(hide)

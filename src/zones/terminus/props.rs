@@ -135,6 +135,9 @@ pub fn furnish(
         [0xd8402f, 0x2f7fb8],
         Pose3::new(Vec3::new(-11.4, 0.2, 13.2), Quat::from_rotation_z(0.4)),
     );
+    // Today the plant is there for as long as nobody has taken it, and not before there is a tower.
+    // The group comes before what it holds.
+    let stands = scene.add_group("terminus-pot-here", Transform::default());
     // The ring that lifts the basket, and the plant as today sees it on its wall.
     let mut twins = |item: &Item| -> Vec<NodeId> {
         (item.parts.iter())
@@ -145,8 +148,6 @@ pub fn furnish(
             .collect()
     };
     let [ring_here, pot_here] = [twins(&ring), twins(&pot)];
-    // Today it is there for as long as nobody has taken it, and not before there is a tower.
-    let stands = scene.add_group("terminus-pot-here", Transform::default());
     for node in &pot_here {
         scene.graph_mut().set_parent(*node, Some(stands));
     }

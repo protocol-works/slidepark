@@ -192,5 +192,8 @@ fn it_is_not_made_of_too_much() {
     let mut costs: Vec<_> = costs.into_iter().collect();
     costs.sort_by_key(|(_, tris)| std::cmp::Reverse(*tris));
     costs.truncate(12);
-    assert!(all < 1_750_000, "{all} triangles, most of them in {costs:?}");
+    assert!(
+        all < 1_750_000,
+        "{all} triangles, most of them in {costs:?}"
+    );
 }
