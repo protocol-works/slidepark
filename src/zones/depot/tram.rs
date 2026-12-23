@@ -93,7 +93,7 @@ pub(super) fn roof_section(z: f32, squeeze: f32, drop: f32) -> Vec<Vec3> {
             let a = PI * i as f32 / N as f32;
             Vec3::new(
                 -(HALF_WID + 0.05) * a.cos() * squeeze,
-                EAVE - drop + (CROWN - EAVE) * a.sin().powf(0.8) * squeeze,
+                EAVE - drop + (CROWN - EAVE) * a.sin().max(0.0).powf(0.8) * squeeze,
                 z,
             )
         })

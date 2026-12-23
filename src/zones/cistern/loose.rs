@@ -140,7 +140,7 @@ pub(super) fn floats(scene: &mut Scene, paint: &Paint, home: Pose3) -> Item {
         turned(&mut mesh, (on(t), lean), (16, 8), CORK, |b| {
             // A lens with its edge worn round, and the hole the cord goes through.
             let a = b * PI;
-            let wide = a.sin().powf(0.55);
+            let wide = a.sin().max(0.0).powf(0.55);
             (
                 0.009 + (r - 0.009) * wide,
                 -a.cos() * half * (1.0 + 0.1 * wide),
