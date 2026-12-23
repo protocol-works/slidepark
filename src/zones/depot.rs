@@ -68,6 +68,8 @@ const FLOOR: Surface = Surface::grain(Grain::Stone, 0.71, 0.4, 0.6);
 const SETTS: Surface = Surface::NONE.with_relief(0.025);
 /// Boards: fibre along the planks.
 const BOARDS: Surface = Surface::grain(Grain::Wood, 0.83, 0.3, 0.5);
+/// The painted sides of the car that stays: what rust does to paint, which its sheet is too coarse for.
+const SKIN: Surface = Surface::grain(Grain::Stone, 0.37, 0.42, 0.75);
 
 /// Direction towards the sun: low, down the length of the shed, a little from the east.
 fn sun_dir() -> Vec3 {
@@ -223,7 +225,12 @@ impl Mats {
             brass_dull: plain(0x5e5136, 0.7).with_metallic(0.6),
             bulb: StandardMaterial::emissive_hex(0xffc37a, 9.0),
             blind: ctx.material(scene, "blind", 1.0)?.with_emissive(3.2),
-            livery_wreck: ctx.material(scene, "liverywreck", 1.0)?.with_rim(0.0),
+            // The sheet is a third of a centimetre to the pixel, and one stands before it at arm's length.
+            livery_wreck: SKIN.fit_to(
+                ctx.material_with(scene, "liverywreck", 1.0, SKIN)?.with_rim(0.0),
+                tram::SHEET,
+                [0.0, 0.0],
+            ),
             livery_run: ctx
                 .material(scene, "liveryrun", 1.0)?
                 .with_rim(0.0)
@@ -347,6 +354,7 @@ impl Mats {
 /// Builds the depot.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x1a1512);
+    let groups = late::Groups::new(&mut scene);
     let sun = sun_dir();
     // The evening sky seen through every opening; paired with restrained studio fill (0.38)
     // so shadows stay warm without crushing the probe-lit wrecked tram or enamel signs.
@@ -373,17 +381,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         probe_lit: Vec::new(),
         overgrowth: Vec::new(),
     };
-    floor::build(&mut stage, &mats);
+    let [floor, rails] = floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
-    glazing::windows(&mut stage, &mats, &openings);
-    glazing::doors(&mut stage, &mats);
-    roof::deck(&mut stage, &mats);
-    roof::trusses(&mut stage, &mats);
+    let panes = glazing::windows(&mut stage, &mats, &openings);
+    let (leaves, solids) = glazing::doors(&mut stage, &mats);
+    let mut roof = roof::deck(&mut stage, &mats);
+    roof.steel = roof::trusses(&mut stage, &mats);
+    let mut pale = roof.panes.clone();
     let bulbs = roof::overhead(&mut stage, &mats);
     props::arrival(&mut stage, &mats);
     landing::build(&mut stage, &mats);
     props::office(&mut stage, &mats);
-    clutter::build(&mut stage, &mats);
+    let drums = clutter::build(&mut stage, &mats);
 
     // The two cars. The wreck has settled on one side.
     let wreck_at = Mat4::from_rotation_translation(
@@ -407,14 +416,16 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             },
         ],
     );
-    saloon::boardable_colliders(&mut stage, tram_origin);
+    let car_solids = saloon::boardable(tram_origin);
     // The wreck is not for boarding: one solid body down to the rails.
     for (from, to) in late::wreck_solids() {
         stage.solid(from, to);
     }
     nature::growth(&mut stage, &mats, &openings);
     ground::marks(&mut stage, &mats);
-    yard::build(&mut stage, &mats);
+    let [valley, scrub, yard] = yard::build(&mut stage, &mats);
+    let land = [&valley, &scrub, &yard].map(|part| part.clone()).concat();
+    pale.extend(scrub);
 
     let Stage {
         scene,
@@ -466,7 +477,28 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             gone: vec![mats.marks, mats.leaves, mats.stain, mats.weeds],
         },
     });
-    late::join(ctx, &mut zone, &mats, plan, running.parts, &bulbs)?;
+    let then = late::Today {
+        car: running.parts,
+        car_solids,
+        drums,
+        wreck: wreck_at,
+        panes,
+        windows: openings.windows,
+        built: late::Built {
+            groups,
+            brick: openings.brick,
+            roof,
+            floor,
+            rails,
+        },
+        leaves,
+        valley,
+        land,
+        pale,
+        yard,
+        solids,
+    };
+    late::join(ctx, &mut zone, &mats, plan, then, &bulbs)?;
     zone.then_gain = 2.2;
 
     // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.

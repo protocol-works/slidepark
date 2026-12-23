@@ -4,8 +4,9 @@ use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
-use super::clutter::Bits;
+use super::clutter::{Bits, Drum};
 use super::kit::{Local, Rng, Stage, place};
+use crate::zone::Collider;
 
 /// A workbench against the wall at `at` (its back edge), `len` long, with a shelf and a vice.
 pub(super) fn bench(b: &mut Bits, stage: &mut Stage, at: Vec3, yaw: f32, len: f32, rng: &mut Rng) {
@@ -265,7 +266,7 @@ pub(super) fn bench(b: &mut Bits, stage: &mut Stage, at: Vec3, yaw: f32, len: f3
 }
 
 /// An oil drum standing at `at`, or lying on its side when `lying` gives a heading.
-pub(super) fn drum(b: &mut Bits, stage: &mut Stage, at: Vec3, lying: Option<f32>, rng: &mut Rng) {
+pub(super) fn drum(b: &mut Bits, at: Vec3, lying: Option<f32>, rng: &mut Rng) -> Drum {
     const R: f32 = 0.29;
     const H: f32 = 0.88;
     let (a, top) = match lying {
@@ -282,11 +283,11 @@ pub(super) fn drum(b: &mut Bits, stage: &mut Stage, at: Vec3, lying: Option<f32>
     let part = if rng.chance(0.65) {
         &mut b.drum
     } else {
-        &mut b.rust
+        &mut b.lids
     };
     part.tube(a, top, R, R, 20, false);
     // Recessed heads with a rolled chime, and two pressed ribs.
-    b.rust.tube(
+    b.lids.tube(
         a + axis * 0.02,
         a + axis * 0.021,
         R - 0.01,
@@ -294,7 +295,7 @@ pub(super) fn drum(b: &mut Bits, stage: &mut Stage, at: Vec3, lying: Option<f32>
         20,
         true,
     );
-    b.rust.tube(
+    b.lids.tube(
         top - axis * 0.021,
         top - axis * 0.02,
         R - 0.01,
@@ -303,10 +304,10 @@ pub(super) fn drum(b: &mut Bits, stage: &mut Stage, at: Vec3, lying: Option<f32>
         true,
     );
     for t in [0.0, 0.33, 0.67, 1.0] {
-        b.rust.torus(a + axis * (H * t), axis, R, 0.012, (20, 5));
+        b.lids.torus(a + axis * (H * t), axis, R, 0.012, (20, 5));
     }
     if lying.is_none() {
-        b.iron.tube(
+        b.caps.tube(
             top - axis * 0.02 + Vec3::X * 0.17,
             top + axis * 0.01 + Vec3::X * 0.17,
             0.035,
@@ -314,16 +315,21 @@ pub(super) fn drum(b: &mut Bits, stage: &mut Stage, at: Vec3, lying: Option<f32>
             8,
             true,
         );
-        stage
-            .colliders
-            .push(crate::zone::Collider::cylinder(at, R, H));
+    }
+    let solid = if lying.is_none() {
+        Collider::cylinder(at, R, H)
     } else {
         // Along the drum, and narrower than it at the top, where it is round.
-        stage.colliders.push(crate::zone::Collider::Box {
+        Collider::Box {
             center: (a + top) * 0.5,
             half_extents: Vec3::new(H * 0.5, R, R * 0.7),
             rotation: Quat::from_rotation_arc(Vec3::X, axis),
-        });
+        }
+    };
+    Drum {
+        middle: (a + top) * 0.5,
+        turn: Quat::from_rotation_arc(Vec3::Y, axis),
+        solid,
     }
 }
 

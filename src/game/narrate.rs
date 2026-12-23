@@ -28,7 +28,11 @@ impl Game {
                     steps = self.play.steps(zone);
                     open = self.play.progress(zone, &loaded.zone.gameplay).1;
                 }
-                curtain = (self.play.film(zone)).map_or(0.0, |film| film.acts.curtain);
+                let acts = self.play.film(zone).map(|film| &film.acts);
+                if let Some(told) = acts.and_then(|acts| acts.told) {
+                    steps = u8::MAX.checked_shr(8 - u32::from(told.min(8))).unwrap_or(0);
+                }
+                curtain = acts.map_or(0.0, |acts| acts.curtain);
                 Some(Place::room(zone))
             }
             Mode::Ride { link, .. } => Some(Place::Ride {

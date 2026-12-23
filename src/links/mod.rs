@@ -39,6 +39,7 @@ pub mod tube;
 mod under;
 pub(crate) mod whale;
 
+pub(crate) use late::station;
 pub use under::{SIGN_DARK, called, heard, offices};
 
 use relic::prelude::*;

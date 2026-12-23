@@ -46,12 +46,18 @@ pub struct Leaf {
 }
 
 impl Leaf {
-    /// Moves the leaf: `open` is `0.0` shut, `1.0` fully open.
+    /// How much higher its room has hung it than it was: a car may come off the ground.
+    pub fn raised(&self, scene: &Scene) -> f32 {
+        (scene.graph().node(self.node)).map_or(0.0, |node| node.transform.position.y - self.sill.y)
+    }
+
+    /// Moves the leaf: `open` is `0.0` shut, `1.0` fully open. How high it hangs is its room's business.
     pub fn set(&self, scene: &mut Scene, open: f32) {
         let k = open.clamp(0.0, 1.0);
         let eased = k * k * (3.0 - 2.0 * k);
         if let Some(transform) = scene.transform_mut(self.node) {
-            transform.position = self.sill + self.slide * eased;
+            let high = transform.position.y;
+            transform.position = (self.sill + self.slide * eased).with_y(high);
         }
     }
 

@@ -1,13 +1,16 @@
-//! The last door: a plain white one that stands in shallow water. Whoever looks at it through the diamond
-//! never gets there, for it stands amid frames within frames that have no end. Without the goggles it is six
-//! steps away on an empty sea at dawn; and once they lie on the table beside it, one can open it, and go through
-//! into the room where it all began.
+//! The last door: a plain white one that stands in shallow water. The first look at it through the diamond puts a
+//! tunnel round the way there, of frames within frames. Whoever walks on sees all of it go by, while the door hardly
+//! comes any nearer, and then all at once it is there. Once the goggles lie on the table beside it the tunnel fades,
+//! and there is only a door on an empty sea at dawn; one can open it, and go through into the room where it all began.
 
+mod band;
+mod diamond;
 mod door;
 mod frames;
 mod nest;
 mod path;
 mod sea;
+mod shut;
 mod state;
 mod wade;
 
@@ -28,6 +31,7 @@ use crate::zones::OBSERVATORY;
 use door::Threshold;
 use nest::Nest;
 use sea::Sea;
+pub use shut::Shut;
 use state::{HANDLE, LAY, LastDoor, OPEN, SWINGS};
 
 /// Where the door stands, with its sill at the height of the water.
@@ -36,13 +40,16 @@ const DOOR: Vec3 = Vec3::ZERO;
 const OPENING: Vec2 = Vec2::new(0.88, 2.04);
 /// The ground under the water.
 const FLOOR: f32 = -0.12;
-/// How far away it is for whoever looks through the diamond, and how far without the goggles.
-const FAR: f32 = 22.0;
-const NEAR: f32 = 4.7;
+/// How far away it is at first.
+const FAR: f32 = 16.0;
 /// How far behind it the frames run together.
 const BEHIND: f32 = 9.0;
 /// Where the goggles come to lie: the middle of the table's top.
 const TABLE: Vec3 = Vec3::new(1.18, 0.7, 0.42);
+
+/// Times the other room is drawn as soon as one comes in, behind the light in the doorway, where nobody sees it: the first
+/// time is a slow one, and is not to be when the door swings open.
+const WARMS: u8 = 3;
 
 /// Everything there is to use.
 fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
@@ -74,8 +81,12 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
         puzzle: PuzzleDef {
             steps: vec![
                 StepDef::new("A door.")
+                    .plainly("Look at it through the goggles.")
+                    .within(45),
+                StepDef::new("A door.").plainly("Keep walking.").within(45),
+                StepDef::new("A door.")
                     .plainly("There is a clean patch on the table.")
-                    .within(75),
+                    .within(40),
                 StepDef::new("It is ajar.").after(1 << LAY, "Not with those on you"),
             ],
             ..PuzzleDef::default()
@@ -84,13 +95,7 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
             machine: Some(run_by(machine)),
             apart: true,
             stays_grey: true,
-            barriers: vec![
-                Collider::cuboid(DOOR + Vec3::Y * OPENING.y * 0.5, shut),
-                Collider::cuboid(
-                    TABLE.with_y((TABLE.y + FLOOR) * 0.5),
-                    Vec3::new(0.62, TABLE.y - FLOOR, 0.44),
-                ),
-            ],
+            barriers: vec![Collider::cuboid(DOOR + Vec3::Y * OPENING.y * 0.5, shut)],
             ..FilmSet::default()
         }),
         bounds: Some((Vec3::new(-60.0, -4.0, -60.0), Vec3::new(60.0, 20.0, 60.0))),
@@ -113,18 +118,21 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     // Leaf gold, with the wear of the old brass but not its stains.
     let mut gilt = (old.material(&mut scene, "brass", 0.4)?)
-        .with_normal_scale(0.35)
+        .with_normal_scale(0.18)
         .with_rim(0.0);
     gilt.albedo_map = None;
-    gilt.roughness_map = None;
-    (gilt.metallic, gilt.roughness) = (1.0, 0.27);
+    // Its wear is about half as rough as the number says.
+    (gilt.metallic, gilt.roughness) = (1.0, 0.52);
     gilt.color = [0.94, 0.56, 0.19];
-    gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 9.0);
-    let sand = (ctx
+    gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 15.0);
+    // Beaten by hand: it repeats nowhere.
+    gilt.hex_tiling = true;
+    let mut sand = (ctx
         .assets
-        .material(&mut scene, "links", "beach_sand", 3.4)?)
-    .with_normal_scale(0.16)
+        .material(&mut scene, "links", "beach_sand", 1.4)?)
+    .with_normal_scale(0.4)
     .with_rim(0.0);
+    sand.hex_tiling = true;
     let sea = Sea::new(&mut scene, sand, FLOOR);
     let (threshold, uses) = Threshold::new(ctx, &mut scene)?;
     let path = path::Path::new(&mut scene);
@@ -138,6 +146,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.bake = BakeSpec::disabled();
     zone.post = without_ghosts(zone.post);
     zone.colliders = uses.solid.clone();
+    zone.colliders.push(Collider::cuboid(
+        TABLE.with_y((TABLE.y + FLOOR) * 0.5),
+        Vec3::new(0.62, TABLE.y - FLOOR, 0.44),
+    ));
     let ground = Vec3::new(120.0, 1.0, 120.0);
     let under = DOOR + Vec3::Y * (FLOOR - 0.5);
     zone.colliders.push(Collider::cuboid(under, ground));
@@ -161,16 +173,22 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // Into the observatory, from where the first lap begins.
     let there = super::observatory::first_look();
     let portal = Portal::hang(&mut zone.scene, door, OBSERVATORY, there);
+    let room = portal.clone();
     zone.portals.push(portal);
 
     let read = machine.clone();
+    let mut warms = WARMS;
     zone.animate = Some(Box::new(move |scene: &mut Scene, time| {
         let now = *read.borrow();
         let star = threshold.draw(scene, &now, time);
+        // There is nothing but light to be seen in the doorway before that.
+        room.set_shown(scene, now.shows() || warms > 0);
+        warms = warms.saturating_sub(1);
         path.draw(scene, &now, time);
         nest.draw(scene, &now);
-        let night = state::smooth(now.open * 1.4);
-        sea.light(scene, night, star, time, now.walked);
+        let night = now.night();
+        let gone = Vec2::new(now.drifted, now.walked);
+        sea.light(scene, night, star, time, gone);
         rings.draw(scene, &now.wade, night, time);
     }));
     let shared = machine.clone();
@@ -181,42 +199,80 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     Ok(zone)
 }
 
-/// Towards it for a while; without the goggles; and through.
+/// Through all of the tunnel; without the goggles; and through the door.
 fn script() -> Vec<Step> {
     let look = DOOR + Vec3::Y * 1.5;
     vec![
+        Step::Wait(2.0),
+        Step::Shot("plain"),
         Step::Goggles,
         Step::Wait(3.6),
         Step::Shot("frames"),
-        Step::Stride(14.0),
+        Step::Stride(7.0),
         Step::Shot("no-nearer"),
-        Step::Stride(19.0),
+        // Without the diamond it is all still there.
+        Step::Goggles,
+        Step::Wait(1.2),
+        Step::Shot("stays"),
+        Step::Goggles,
+        Step::Wait(1.2),
+        Step::Stride(4.0),
+        Step::Shot("wound"),
+        Step::Stride(4.5),
         Step::Shot("wild"),
+        Step::Stride(4.0),
+        Step::Shot("lines"),
+        Step::Stride(3.5),
+        Step::Shot("light"),
         Step::LookAt(DOOR + Vec3::new(14.0, 5.0, 10.0)),
         Step::Shot("aside"),
         Step::LookAt(look),
-        Step::Goggles,
-        Step::Wait(1.2),
+        Step::Stride(6.1),
+        Step::Shot("morning"),
+        Step::Stride(3.8),
+        Step::Shot("gives"),
+        Step::Stride(0.9),
+        Step::Shot("rushes"),
+        Step::Stride(0.7),
         Step::LookAt(look),
-        Step::Shot("sinking"),
-        Step::Wait(7.0),
-        Step::Shot("dawn"),
+        Step::Shot("there"),
         Step::WalkTo(TABLE + Vec3::new(0.1, 0.0, 1.0)),
         Step::LookAt(TABLE),
         Step::Shot("table"),
         Step::Interact,
-        Step::LookAt(TABLE + Vec3::Y * 0.7),
-        Step::Wait(2.6),
+        Step::LookAt(look),
+        Step::Shot("laid"),
+        Step::Wait(0.7),
+        Step::Shot("fades"),
+        Step::LookAt(DOOR + Vec3::new(2.6, 2.6, 16.0)),
+        Step::Shot("behind-one"),
+        Step::LookAt(look),
+        Step::Shot("fading"),
+        Step::Wait(0.8),
+        Step::Shot("faint"),
+        Step::LookAt(TABLE + Vec3::Y * 0.8),
         Step::Shot("diamond"),
-        Step::Wait(7.0),
+        Step::LookAt(DOOR + Vec3::new(0.6, 1.4, 0.0)),
+        Step::Shot("leaves"),
+        Step::Wait(6.0),
+        Step::WalkTo(DOOR + Vec3::new(2.4, 0.0, 0.4)),
+        Step::WalkTo(DOOR + Vec3::new(2.2, 0.0, -2.4)),
+        Step::WalkTo(DOOR + Vec3::new(0.7, 0.0, -3.2)),
+        Step::LookAt(look),
+        Step::Shot("behind"),
+        Step::WalkTo(DOOR + Vec3::new(2.2, 0.0, -2.4)),
+        Step::WalkTo(DOOR + Vec3::new(2.4, 0.0, 0.4)),
+        Step::WalkTo(DOOR + Vec3::new(1.9, 0.0, 2.6)),
         Step::WalkTo(DOOR + Vec3::new(0.42, 0.0, 4.5)),
         Step::LookAt(look),
         Step::Shot("star"),
         Step::WalkTo(DOOR + Vec3::new(0.0, 0.0, 1.5)),
         Step::LookAt(DOOR + Vec3::new(0.16, 1.05, 0.1)),
         Step::Interact,
-        Step::Wait(HANDLE + SWINGS + 0.4),
+        Step::Wait(HANDLE + SWINGS * 0.35),
         Step::LookAt(look),
+        Step::Shot("opens"),
+        Step::Wait(SWINGS * 0.65 + 0.4),
         Step::Shot("open"),
         Step::WalkTo(DOOR + Vec3::NEG_Z * 0.6),
         Step::Wait(1.0),

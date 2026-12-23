@@ -521,6 +521,8 @@ impl Game {
         }
         if let Some(door) = self.door_out(link) {
             let (at, forward) = door.zone_leaf.stand(player::EYE_HEIGHT, 1.0);
+            let zone = self.world.zone(zone)?;
+            let at = at + Vec3::Y * door.zone_leaf.raised(&zone.zone.scene);
             let eye = Eye::looking(at, forward, Vec3::Y, player::FOV_Y);
             let seconds = ((at - from.at).length() / 1.1).clamp(0.6, 1.6);
             return Some((eye, forward * DOOR_PACE, seconds));

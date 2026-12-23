@@ -1,6 +1,10 @@
 //! The last evening, played with the room's real walls and weights: in the right order, in every
 //! wrong one, and by somebody who throws everything away.
 
+mod aboard;
+mod dusk;
+mod manners;
+
 use relic::physics::PhysicsWorld;
 
 use super::state::{BOOMBOX, BOOTH, Call, HANDS, Head, LIFT};
@@ -83,6 +87,7 @@ impl Room {
         self.now
             .step(self.dt, &self.game, self.here.then_some(walker));
         self.now.attend(self.dt, &self.game, &mut self.walkers);
+        self.feet += (self.now).carry_walker(&self.game, &mut self.walkers, self.feet);
         let hand = self.feet + Vec3::new(0.0, 1.24, -0.5);
         for state in &mut self.now.items {
             if state.is_held() {
@@ -277,9 +282,9 @@ fn the_board_hangs_on_its_string_until_somebody_takes_it() {
         let film = room.now.film.as_ref().expect("a film set");
         film.holds(crate::interact::spec::Trigger::Flag(state::flags::HANGS))
     };
-    assert!(!hangs(&room));
     room.show(Year::Film);
-    room.run(3.0);
+    // It does not drift away from it either.
+    room.run(6.0);
     let board = &room.now.items[SKY];
     assert!(hangs(&room), "{:?} at {:?}", board.place, board.pose);
     room.take(SKY);
@@ -320,7 +325,11 @@ fn a_ball_does_not_stay_in_the_pit() {
     room.throw(BALL, Vec3::new(3.2, -0.9, 0.0), Vec3::ZERO);
     room.run(2.0);
     assert!(room.now.items[BALL].pose.position.y < -0.4);
-    room.run(8.0);
+    // Not while anybody looks down there.
+    room.run(21.0);
+    assert!(room.now.items[BALL].pose.position.y < -0.4);
+    room.feet = Vec3::new(-0.3, 0.0, -6.0);
+    room.run(1.0);
     let off = room.now.items[BALL].pose.position.distance(home(BALL));
     assert!(off < 0.3, "{off} m from where it belongs");
 }
@@ -385,6 +394,47 @@ fn the_booth_takes_four_pictures_of_nobody() {
     // It can be kept, and taken along.
     room.show(Year::Today);
     assert!(room.now.items[STRIP].is_held());
+}
+
+#[test]
+fn after_a_while_the_conductor_points_at_where_the_cap_hangs() {
+    use crate::zones::guests::Act;
+    let mut room = Room::new();
+    room.show(Year::Then);
+    let lamp = lost::homes()[2].position;
+    let mut points = |seconds: f32| {
+        (0..(seconds * 4.0) as u32).any(|_| {
+            room.run(0.25);
+            room.night().queue.all[CONDUCTOR].manner.doing() == Act::Point(lamp)
+        })
+    };
+    assert!(!points(40.0), "nobody is helped who has only just come");
+    assert!(points(30.0));
+}
+
+#[test]
+fn the_strip_shows_what_was_in_hand_and_becomes_a_ticket() {
+    use super::play::Paper;
+    let mut room = Room::new();
+    room.take(PHONES);
+    room.show(Year::Then);
+    room.now.play(&room.game, BOOTH);
+    room.run(12.0);
+    assert_eq!(room.night().strip.shows, 1, "the headphones are in it");
+    room.throw(PHONES, room.feet + Vec3::Y, Vec3::ZERO);
+    room.take(STRIP);
+    room.run(1.0);
+    let Paper::Eyed(_, pose) = room.night().strip.paper else {
+        panic!("nobody looks at it: {:?}", room.night().strip);
+    };
+    let eye = room.feet + Vec3::Y * 1.62;
+    assert!(pose.position.distance(eye) < 0.5, "{pose:?}");
+    room.run(3.0);
+    assert_eq!(room.night().strip.paper, Paper::Kept);
+    room.feet = room.night().queue.all[CONDUCTOR].manner.feet() + Vec3::new(-1.2, 0.0, 0.4);
+    room.run(3.0);
+    assert_eq!(room.night().strip.paper, Paper::Punched);
+    assert!(room.now.items[STRIP].is_held(), "it is only punched, not kept");
 }
 
 #[test]

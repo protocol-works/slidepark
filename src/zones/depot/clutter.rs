@@ -18,6 +18,9 @@ pub(super) struct Bits {
     pub(super) iron: Part,
     pub(super) rust: Part,
     pub(super) drum: Part,
+    /// What of a drum is not its side: these are taken away with it.
+    pub(super) lids: Part,
+    pub(super) caps: Part,
     pub(super) tin: Part,
     pub(super) red: Part,
     pub(super) paper: Part,
@@ -42,13 +45,38 @@ fn chain(links: &mut Vec<Mat4>, top: Vec3, bottom: Vec3) {
     }
 }
 
-/// Builds all the clutter.
-pub(super) fn build(stage: &mut Stage, mats: &Mats) {
+/// Where the oil drums are, `(x, z)`: the first [`GROUPED`] in groups, and then strays, the first of which lies.
+pub(super) const DRUMS: [(f32, f32); 10] = [
+    (-6.3, -5.4),
+    (-6.25, -4.7),
+    (-5.7, -5.0),
+    (-6.3, -3.9),
+    (6.3, 7.6),
+    (6.25, 8.3),
+    (5.7, 7.9),
+    (-5.3, -3.5),
+    (5.6, 9.6),
+    (1.3, 12.4),
+];
+const GROUPED: usize = 7;
+
+/// One of them: its middle, how it is turned from upright, and what one walks into.
+pub(super) struct Drum {
+    pub(super) middle: Vec3,
+    pub(super) turn: Quat,
+    pub(super) solid: crate::zone::Collider,
+}
+
+/// Builds all the clutter. Returns the drums with their meshes: they have not got a floor to stand on in every
+/// year, and whoever takes them has to make them solid.
+pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) {
     let mut b = Bits {
         wood: Part::new(),
         iron: Part::new(),
         rust: Part::new(),
         drum: Part::new(),
+        lids: Part::new(),
+        caps: Part::new(),
         tin: Part::new(),
         red: Part::new(),
         paper: Part::new(),
@@ -66,21 +94,17 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     bench(&mut b, stage, v(east, 0.0, 5.2), -FRAC_PI_2, 2.2, &mut rng);
 
     // Drums: a group by the west wall, a group by the east wall, strays.
-    for (x, z) in [
-        (-6.3, -5.4),
-        (-6.25, -4.7),
-        (-5.7, -5.0),
-        (-6.3, -3.9),
-        (6.3, 7.6),
-        (6.25, 8.3),
-        (5.7, 7.9),
-    ] {
-        let wobble = v(rng.jitter(0.05), 0.0, rng.jitter(0.05));
-        drum(&mut b, stage, v(x, 0.0, z) + wobble, None, &mut rng);
+    let mut drums = Vec::with_capacity(DRUMS.len());
+    for (k, (x, z)) in DRUMS.into_iter().enumerate() {
+        let at = if k < GROUPED {
+            v(x, 0.0, z) + v(rng.jitter(0.05), 0.0, rng.jitter(0.05))
+        } else {
+            v(x, 0.0, z)
+        };
+        // One of them has fallen over.
+        let lying = (k == GROUPED).then_some(0.5);
+        drums.push(drum(&mut b, at, lying, &mut rng));
     }
-    drum(&mut b, stage, v(-5.3, 0.0, -3.5), Some(0.5), &mut rng);
-    drum(&mut b, stage, v(5.6, 0.0, 9.6), None, &mut rng);
-    drum(&mut b, stage, v(1.3, 0.0, 12.4), None, &mut rng);
 
     // Lockers on the east wall.
     lockers(
@@ -391,7 +415,9 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     stage.emit(b.wood, mats.wood, Emit::GHOST.no_mirror());
     stage.emit(b.iron, mats.iron, Emit::GHOST.no_mirror());
     stage.emit(b.rust, mats.rust, Emit::GHOST.no_mirror());
-    stage.emit(b.drum, mats.drum, Emit::PROP);
+    let mut nodes = stage.emit(b.drum, mats.drum, Emit::PROP);
+    nodes.extend(stage.emit(b.lids, mats.rust, Emit::GHOST.no_mirror()));
+    nodes.extend(stage.emit(b.caps, mats.iron, Emit::GHOST.no_mirror()));
     stage.emit(b.tin, mats.tin, Emit::GHOST.no_mirror());
     stage.emit(b.red, mats.red, Emit::GHOST.no_mirror());
     stage.emit(b.paper, mats.paper, Emit::GHOST.no_mirror());
@@ -425,4 +451,5 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         [0.0, 0.0, 1.0, 1.0],
     );
     stage.emit(sign, mats.sign, Emit::GHOST);
+    (drums, nodes)
 }

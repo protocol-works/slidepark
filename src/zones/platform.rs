@@ -11,8 +11,8 @@ use crate::interact::spec::Gameplay;
 use crate::script::Step;
 use crate::shared::Shared;
 use crate::zone::{
-    BakeSpec, BuildCtx, BuildResult, Collider, Door, Exit, Pose, Shot, Zone, blank_scene,
-    yaw_forward, yaw_towards,
+    BakeSpec, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene, yaw_forward,
+    yaw_towards,
 };
 
 /// Height of the middle of a mouth above the floor, and half the width of the hole it stands in.
@@ -139,18 +139,6 @@ impl Platform {
         let at = arrival.position - ahead * 1.2;
         let hole = (HOLE, 1.0 - HOLE, 1.0 + HOLE);
         self.frame(at - ahead * FRAME.1 * 0.5, ahead, hole);
-    }
-
-    /// The frame of `door`.
-    pub fn door(&mut self, door: &Door) {
-        let hole = (door.size.x * 0.5, 0.0, door.size.y);
-        // Behind the leaf that is hung there.
-        self.frame(door.sill - door.through * 0.3, door.through, hole);
-    }
-
-    /// Something to be found there: a small post at `at`.
-    pub fn post(&mut self, at: Vec3) {
-        self.block(at + Vec3::Y * 0.5, Vec3::new(0.3, 1.0, 0.3), 0.0);
     }
 
     /// The room, called `name`, where one arrives at `arrival`, with `machine` for what goes on in it.

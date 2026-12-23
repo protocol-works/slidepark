@@ -134,6 +134,13 @@ pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
             Vec3::new(cx, 0.0, 0.0008),
             Quat::from_rotation_y(-side * 0.1),
         );
+        // One glint, always in the same corner.
+        frame.rod(
+            Vec3::new(cx - 0.014, 0.003, -0.0022),
+            Vec3::new(cx - 0.005, 0.012, -0.0022),
+            0.0011,
+            6,
+        );
         let hinge = Vec3::new(side * 0.068, 0.009, 0.006);
         frame.bent(
             &[
@@ -159,7 +166,7 @@ pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
         frame.spawn(scene, kit.stuff.plastic(0xf2efe6), "shades-frame", home),
         lens.spawn(
             scene,
-            kit.stuff.plastic(0x15181c).with_roughness(0.12),
+            kit.stuff.plastic(0x15181c).with_roughness(0.06),
             "shades-lens",
             home,
         ),
@@ -431,4 +438,46 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     }
     let dust = dust.spawn(scene, kit.sheet, "lost-tags", still);
     [wood, dust]
+}
+
+/// The lamp the cap hangs on, close to: a drum with a rolled rim, and a bowl that has gone blind. It covers the
+/// one the wreck, which stands at `car`, was built with.
+pub fn wreck_lamp(scene: &mut Scene, kit: &Kit, car: Mat4) -> NodeId {
+    let mut lamp = Parts::new();
+    let nose = Vec3::new(0.0, 1.18, tram::HALF_LEN + 0.03);
+    let out = Quat::from_rotation_x(FRAC_PI_2);
+    lamp.turned(
+        &[
+            (0.156, 0.0),
+            (0.176, 0.096),
+            (0.179, 0.104),
+            (0.174, 0.112),
+            (0.174, 0.150),
+            (0.192, 0.158),
+            (0.199, 0.172),
+            (0.197, 0.190),
+            (0.186, 0.206),
+            (0.170, 0.212),
+            (0.154, 0.206),
+            (0.148, 0.190),
+            (0.132, 0.164),
+            (0.108, 0.140),
+            (0.078, 0.122),
+            (0.046, 0.112),
+            (0.030, 0.110),
+            (0.028, 0.130),
+            (0.020, 0.134),
+            (0.0, 0.134),
+        ],
+        56,
+        nose,
+        out,
+    );
+    for k in 0..8 {
+        let a = (k as f32 + 0.5) * PI * 0.25;
+        let at = nose + Vec3::new(a.cos() * 0.186, a.sin() * 0.186, 0.200);
+        lamp.bead(0.0075, at, Quat::IDENTITY);
+    }
+    let (_, turn, at) = car.to_scale_rotation_translation();
+    lamp.spawn(scene, kit.stuff.metal(0x6e5644, 0.62), "wreck-lamp", Pose3::new(at, turn))
 }

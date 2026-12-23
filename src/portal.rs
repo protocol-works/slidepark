@@ -88,6 +88,11 @@ impl Portal {
         }
     }
 
+    /// Shows its picture or not. While it does not, there is nothing in the doorway and nothing is filmed.
+    pub fn set_shown(&self, scene: &mut Scene, shown: bool) {
+        scene.set_visible(self.pane, shown);
+    }
+
     /// From this room into the other: where somebody who walks through goes on.
     pub fn carries(&self) -> Mat4 {
         self.carries

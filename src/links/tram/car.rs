@@ -270,8 +270,14 @@ fn shell(b: &mut Batches) {
     }
 }
 
-/// Builds the car in `scene`, lit for `hour`.
-pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<Car> {
+/// Builds the car in `scene`, lit for `hour`. Without its trolley pole `tied` down it has none: whoever
+/// wants it up adds one.
+pub(super) fn add_car(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    hour: &Hour,
+    tied: bool,
+) -> BuildResult<Car> {
     let carriage = scene.add_group("tram-car", Transform::default());
     let node = scene.add_group_to(carriage, "tram-body", Transform::from_xyz(-SEAT, 0.0, 0.0));
     let mut b = Batches::default();
@@ -279,7 +285,7 @@ pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     fittings::benches(&mut b);
     fittings::brass(&mut b);
     fittings::controls(&mut b);
-    outside::add(&mut b);
+    outside::add(&mut b, tied);
 
     let tinted = |mut m: StandardMaterial, hex: u32, gain: f32| {
         m.color = tint(hex, gain);

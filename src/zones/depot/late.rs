@@ -8,33 +8,47 @@
 //! [`state`] says what happens, [`queue`] who is there, [`scene`] draws it, and the rest is what it
 //! is drawn with.
 
+mod bloom;
+mod apart;
 mod board;
 mod booth;
+mod bunting;
+mod dust;
+mod fresh;
 mod lost;
+mod loose;
+mod office;
+mod path;
+mod petals;
 mod play;
 mod queue;
 mod rails;
+mod rubble;
 mod scene;
 mod sheet;
+mod sky;
 mod stage;
 mod state;
+mod steps;
+mod worn;
 #[cfg(test)]
 mod tests;
 
 use relic::prelude::*;
 
-use super::{Mats, TRACKS, TRAM_Z, WRECK_Z, tram};
+use super::{Mats, TRACKS, WRECK_Z, clutter, tram};
 use crate::interact::PuzzleBuilder;
 use crate::interact::fall::Fall;
-use crate::interact::film::{Cradle, FilmSet, Thing, Year, run_by};
-use crate::interact::spec::{Gameplay, Item, Mark, Pose3};
+use crate::interact::film::{Cradle, Deck, FilmSet, Thing, Year, run_by};
+use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Mark, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
 use crate::script::Step;
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Visit, Zone};
+pub(super) use apart::{Built, Groups};
 use queue::{CAST, CHAIR, CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, Queue};
 use state::{
-    BALL, BRACKET, CAN, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
+    BALL, BRACKET, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
 };
 
 /// How a thing falls that somebody holds out: not at all, it hangs over the hand that is not there.
@@ -46,6 +60,8 @@ const HANGS: Fall = Fall {
 /// The materials all of it is made in.
 struct Kit {
     stuff: Stuff,
+    /// The sides of the oil drums.
+    drum: StandardMaterial,
     /// Signs, tags and papers.
     sheet: StandardMaterial,
     /// The same with a back, for canvas.
@@ -55,18 +71,61 @@ struct Kit {
     timber: StandardMaterial,
     rail: StandardMaterial,
     setts: StandardMaterial,
+    /// The floor of the shed, where it broke, what is under it, and a line that was painted on it.
+    floor: StandardMaterial,
+    broken: StandardMaterial,
+    line: StandardMaterial,
+    /// The green car in its new coat, and what is in its windows.
+    green: StandardMaterial,
+    glass: StandardMaterial,
+    /// What everything else is painted with.
+    coats: fresh::Coats,
+    earth: StandardMaterial,
+    /// What the photo booth takes, and what is in the office of the foreman.
+    photos: StandardMaterial,
+    office: StandardMaterial,
+    /// Iron and glass that is lit from within.
+    vision: crate::vision::Stuff,
+    /// The arched windows.
+    windows: Vec<(f32, f32)>,
     /// The bulbs under the roof that burn again.
     bulbs: [Vec3; lost::BURN.len()],
 }
 
-/// Lets `zone`, whose puzzle is `plan`, have a last evening. `car` are the meshes of the tram that
-/// leaves, and `bulbs` hang under the roof.
+/// What of the shed of today the last evening moves or does without.
+pub(super) struct Today {
+    /// The meshes of the tram that leaves.
+    pub car: Vec<NodeId>,
+    /// Where the car stands that is a wreck today.
+    pub wreck: Mat4,
+    /// What is in the arched windows, where they are, and the leaves of the doors.
+    pub panes: Vec<NodeId>,
+    pub windows: Vec<(f32, f32)>,
+    pub leaves: Vec<NodeId>,
+    /// What comes apart.
+    pub built: Built,
+    /// The valley that is painted beyond the yard.
+    pub valley: Vec<NodeId>,
+    /// The whole hill: that, the scrub and the ground of the yard.
+    pub land: Vec<NodeId>,
+    /// What has a little light of its own by day: the glass in the roof and the scrub. And the ground of the yard.
+    pub pale: Vec<NodeId>,
+    pub yard: Vec<NodeId>,
+    /// The solid parts of that tram, its floor first, and the step one gets in by: they move with it.
+    pub car_solids: [Vec<Collider>; 2],
+    /// The oil drums and their meshes.
+    pub drums: (Vec<clutter::Drum>, Vec<NodeId>),
+    /// The leaves of the doors, for whoever walks into them.
+    pub solids: Vec<Collider>,
+}
+
+/// Lets `zone`, whose puzzle is `plan`, have a last evening. `bulbs` hang under the roof.
 pub(super) fn join(
     ctx: &mut BuildCtx<'_>,
     zone: &mut Zone,
     mats: &Mats,
     plan: PuzzleBuilder,
-    car: Vec<NodeId>,
+    then: Today,
     bulbs: &[Vec3],
 ) -> BuildResult<()> {
     let sheet = ctx
@@ -80,11 +139,26 @@ pub(super) fn join(
             .with_double_sided(true)
             .with_roughness(0.95)
             .with_color_hex(0xf2f2f2),
+        drum: mats.drum,
         brass: mats.brass,
         wood: mats.varnish.with_color_hex(0x9c9484),
         timber: mats.wood_dark,
         rail: mats.rail,
         setts: mats.setts,
+        floor: fresh::floor(ctx, &mut zone.scene)?,
+        broken: ctx.material(&mut zone.scene, "rubble88", 1.0)?.with_rim(0.0).with_roughness(0.95),
+        earth: ctx.material(&mut zone.scene, "earth88", 1.5)?.with_rim(0.0).with_roughness(0.9),
+        photos: (ctx.material(&mut zone.scene, "photos88", 1.0)?)
+            .with_alpha_cutoff(0.5)
+            .with_rim(0.0)
+            .with_roughness(0.4),
+        office: ctx.material(&mut zone.scene, "office88", 1.0)?.with_rim(0.0).with_roughness(0.62),
+        line: mats.paper.with_color_hex(0xcfc7b2),
+        green: fresh::green(ctx, &mut zone.scene)?,
+        glass: fresh::polished(mats.tram_glass),
+        coats: fresh::Coats::new(ctx, &mut zone.scene, mats)?,
+        vision: crate::vision::Stuff::new(ctx, &mut zone.scene)?,
+        windows: then.windows.clone(),
         bulbs: lost::burning(bulbs),
     };
     let late = Shared::new(Late::default());
@@ -99,7 +173,7 @@ pub(super) fn join(
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
         let mut gameplay = plan(scene);
-        show.replace(Some(add(scene, &kit, car, &mut gameplay, &late)));
+        show.replace(Some(add(scene, &kit, then, &mut gameplay, &late)));
         gameplay
     }));
     zone.revisit = Some(revisit);
@@ -114,7 +188,6 @@ fn home_pose(item: usize) -> Pose3 {
         SHADES => shades,
         CAP => cap,
         SKY => Pose3::new(stage::BOARD, Quat::IDENTITY),
-        CAN => Pose3::new(stage::CAN, Quat::from_rotation_y(0.5)),
         BALL => Pose3::new(Vec3::new(-1.25, 0.2, -0.6), Quat::from_rotation_y(1.2)),
         _ => Pose3::new(booth::SLOT, booth::turned()),
     }
@@ -131,7 +204,7 @@ fn home(item: usize) -> Vec3 {
 /// The year item `item` belongs to.
 fn home_year(item: usize) -> Year {
     match item {
-        SKY | CAN => Year::Film,
+        SKY => Year::Film,
         STRIP | BALL => Year::Then,
         _ => Year::Today,
     }
@@ -141,7 +214,7 @@ fn home_year(item: usize) -> Year {
 fn add(
     scene: &mut Scene,
     kit: &Kit,
-    car: Vec<NodeId>,
+    mut then: Today,
     gameplay: &mut Gameplay,
     late: &Shared<Late>,
 ) -> scene::Show {
@@ -151,12 +224,11 @@ fn add(
         "the first lap's things come first"
     );
     let at = home_pose;
-    let items: [Item; 7] = [
+    let items: [Item; 6] = [
         lost::headphones(scene, kit, at(PHONES)),
         lost::sunglasses(scene, kit, at(SHADES)),
         lost::cap(scene, kit, at(CAP)),
         board::sky(scene, kit, at(SKY)),
-        stage::can(scene, kit, at(CAN)),
         booth::strip(scene, kit, at(STRIP)),
         things::beach_ball(scene, &kit.stuff, [0xe8588c, 0x35a6b4], at(BALL)),
     ];
@@ -165,15 +237,32 @@ fn add(
     // eight draws.
     for part in gameplay.items.iter().skip(OLD).flat_map(|item| &item.parts) {
         things::tiny(scene, *part);
+        // The game shows it in its lap. Whoever draws the zone without a game sees the first.
+        scene.set_visible(*part, false);
     }
-    let show = scene::build(scene, kit, car, &mut gameplay.effects);
+    let solids = std::mem::take(&mut then.solids);
+    let car = std::mem::take(&mut then.car_solids);
+    // The first lap has some of it freshly painted in 1988: that is not there either.
+    let shows = |effect: &Effect| match effect.kind {
+        EffectKind::Show(node) => Some(node),
+        _ => None,
+    };
+    let twins: Vec<NodeId> = (gameplay.effects.windows(2))
+        .filter(|pair| shows(&pair[0]).is_some_and(|node| then.leaves.contains(&node)))
+        .filter_map(|pair| shows(&pair[1]))
+        .collect();
+    then.leaves.extend(twins);
+    let strip = gameplay.items[STRIP].parts[0];
     let mut shown = Vec::new();
-    gameplay.toys.extend(booth::toys(scene, kit, &mut shown));
+    let toys = booth::toys(scene, kit, &mut shown);
+    let radio = [toys[0].parts[0], toys[0].parts[1]];
+    gameplay.toys.extend(toys);
+    let air = loose::decks(&then.drums.0);
+    let show = scene::build(scene, kit, then, (strip, radio), &mut gameplay.effects);
     for node in &shown {
         things::tiny(scene, *node);
     }
     gameplay.effects.extend(shown.into_iter().map(|node| {
-        use crate::interact::spec::{Effect, EffectKind, Trigger};
         let summer = Trigger::Flag(state::flags::SUMMER);
         Effect::new(summer, 0.0, EffectKind::Show(node))
     }));
@@ -190,7 +279,7 @@ fn add(
 
     let mut years = vec![Thing::today(1.5).unmarked(); OLD];
     years.extend([Thing::today(1.2).waiting().unmarked(); 3]);
-    years.extend([Thing::prop(1.0).waiting().unmarked(); 2]);
+    years.push(Thing::prop(1.0).waiting().unmarked());
     years.extend([Thing::of(Year::Then).waiting().unmarked(); 2]);
     let wall = |(from, to): (Vec3, Vec3)| Collider::aabb(from, to);
     let gate_x = TRACKS[1] - tram::HALF_WID - 0.03;
@@ -209,7 +298,10 @@ fn add(
         barriers: ([gate, chair, booth, crate_, shelf].into_iter())
             .chain(stage::solids())
             .map(wall)
+            .chain(solids)
+            .chain(open_ground().into_iter().chain(steps::solids()).map(wall))
             .collect(),
+        decks: car.into_iter().chain(air).map(|solids| Deck { solids }).collect(),
         apart: true,
         stays_grey: true,
         machine: Some(run_by(late)),
@@ -248,6 +340,15 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
     });
     debug_assert_eq!(all.len(), CAST);
     all
+}
+
+/// The ground the rails came out of, where nobody goes while they hang over it: the empty track, and before
+/// the nose of the car.
+fn open_ground() -> [(Vec3, Vec3); 2] {
+    [
+        (Vec3::new(-4.65, 0.0, -20.5), Vec3::new(-1.78, 2.4, path::TORN[0] + 0.6)),
+        (Vec3::new(2.05, 0.0, -6.95), Vec3::new(4.5, 1.4, path::TORN[1] + 0.35)),
+    ]
 }
 
 /// The body of the wreck, and what sticks out in front of it no higher than its headlamp, where
@@ -295,10 +396,11 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         // Today: the shelf, and what lies on it.
         Step::WalkTo(Vec3::new(0.9, 0.0, 10.4)),
         Step::WalkTo(office),
-        Step::WalkTo(shelf),
-        Step::LookAt(lost::TOP + Vec3::Y * 0.04),
+        Step::WalkTo(Vec3::new(5.5, 0.0, 12.0)),
+        Step::LookAt(lost::TOP + Vec3::new(-0.06, 0.02, 0.0)),
         Step::Wait(0.3),
         Step::Shot("late-shelf"),
+        Step::WalkTo(shelf),
         Step::LookAtItem(PHONES),
         Step::Interact,
         Step::Wait(0.3),
@@ -313,7 +415,8 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Goggles,
         Step::Wait(0.6),
         Step::Shot("late-queue"),
-        Step::LookAt(people.all[LIFEGUARD].head()),
+        Step::WalkTo(Vec3::new(0.9, 0.0, 4.1)),
+        Step::LookAt(people.all[LIFEGUARD].head() - Vec3::Y * 0.35),
         Step::Shot("late-lifeguard"),
         Step::WalkTo(beside(LISTENER)),
         Step::LookAt(chest(LISTENER)),
@@ -369,6 +472,12 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::LookAtItem(STRIP),
         Step::Wait(0.3),
         Step::Shot("late-strip"),
+        Step::Interact,
+        Step::Wait(1.2),
+        Step::Shot("late-photo"),
+        Step::Wait(2.2),
+        Step::Drop,
+        Step::Wait(0.4),
         Step::WalkTo(Vec3::new(4.7, 0.0, 12.3)),
         Step::WalkTo(Vec3::new(4.7, 0.0, 14.3)),
         Step::LookAt(Vec3::new(6.95, 1.55, 16.6)),
@@ -415,9 +524,9 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Interact,
         Step::Wait(1.2),
         Step::Shot("late-capped"),
-        Step::WalkTo(Vec3::new(-0.9, 0.0, -5.0)),
+        Step::WalkTo(Vec3::new(-1.3, 0.0, -4.4)),
         Step::LookAt(gate),
-        Step::Wait(3.0),
+        Step::Wait(3.05),
         Step::Shot("late-boarding"),
         // 1936: the only thing in the shed that says where to.
         Step::Goggles,
@@ -442,24 +551,41 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::WalkTo(Vec3::new(1.9, 0.0, -5.3)),
         Step::LookAt(state::NOSE),
         Step::Interact,
-        Step::WalkTo(Vec3::new(-0.6, 0.0, -4.6)),
-        Step::WalkTo(Vec3::new(-3.0, 0.0, -14.4)),
-        Step::WalkTo(Vec3::new(-2.7, 0.0, -17.8)),
-        Step::LookAt(Vec3::new(-3.9, 5.4, -30.0)),
+        // From where it all comes together: the rails out of the floor, the car, and the way out.
+        Step::WalkTo(Vec3::new(-0.6, 0.0, -3.5)),
+        Step::LookAt(Vec3::new(-0.4, 2.9, -20.0)),
+        // The conductor asks everybody in first; the car lets go at about 3.6 seconds.
+        Step::Wait(2.6),
+        Step::Shot("late-asks"),
+        Step::Wait(3.0),
+        Step::Shot("late-rise-2"),
+        Step::Wait(3.0),
+        Step::Shot("late-rise-5"),
+        Step::Wait(3.0),
+        Step::Shot("late-rise-8"),
+        Step::Wait(3.0),
+        Step::Shot("late-rise-11"),
+        // Back into the shed, whose roof has begun to go.
+        Step::LookAt(Vec3::new(0.6, 6.0, 20.0)),
+        Step::Wait(2.6),
+        Step::Shot("late-rise-14"),
+        Step::LookAt(Vec3::new(-0.4, 4.4, -20.0)),
         Step::Wait(5.4),
-        Step::Film {
-            name: "late-bends",
-            frames: 12,
-            every: 0.8,
-        },
-        Step::Wait(11.0),
-        Step::Shot("late-rails"),
-        Step::WalkTo(Vec3::new(-0.6, 0.0, -4.6)),
-        Step::LookAt(state::NOSE),
+        Step::Shot("late-rise-20"),
+        Step::WalkTo(Vec3::new(-1.0, 0.0, -10.4)),
+        Step::LookAt(Vec3::new(TRACKS[0], 3.4, -20.6)),
         Step::Wait(0.4),
-        Step::Shot("late-rises"),
-        Step::WalkTo(Vec3::new(0.9, 0.0, DOOR_Z)),
-        Step::LookAt(Vec3::new(TRACKS[1], 1.5, TRAM_Z)),
+        Step::Shot("late-rails"),
+        Step::WalkTo(Vec3::new(-1.0, 0.0, -15.5)),
+        Step::LookAt(Vec3::new(2.4, 2.8, -4.0)),
+        Step::Wait(0.4),
+        Step::Shot("late-hangs"),
+        Step::Wait(9.0),
+        Step::LookAt(Vec3::new(-1.6, 3.4, 8.0)),
+        Step::Wait(0.4),
+        Step::Shot("late-35"),
+        Step::WalkTo(Vec3::new(-0.9, 0.0, DOOR_Z)),
+        Step::LookAt(Vec3::new(TRACKS[1], 2.7, DOOR_Z)),
         Step::Shot("late-aboard"),
         Step::WalkTo(Vec3::new(TRACKS[1] - 0.3, 0.0, DOOR_Z)),
     ]);

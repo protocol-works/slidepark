@@ -3,8 +3,8 @@
 
 use relic::prelude::*;
 
-use super::queue::{CAST, FIRST};
-use super::state::{BALLS, BOOMBOX, BOOTH, Head, Night, STRIP};
+use super::queue::{CAST, CONDUCTOR, FIRST};
+use super::state::{BALL, BALLS, BOOMBOX, BOOTH, CAP, Call, Head, Night, OLD_BALL, PHONES, SHADES, SKY, STRIP, ease};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
 use crate::zones::guests::Act;
@@ -115,15 +115,19 @@ impl Music {
     /// Somebody pressed play: the second time while it plays, there is something to see.
     fn press(&mut self) {
         if self.plays() {
-            self.spins = SPINS;
-            self.left = self.left.max(SPINS + 1.0);
+            self.spin();
         } else {
             self.left = PHRASES * PHRASE;
             self.played = 0.0;
         }
     }
 
-    /// Moves on. Returns whether the phrase begins again.
+    fn spin(&mut self) {
+        self.spins = SPINS;
+        self.left = self.left.max(SPINS + 1.0);
+    }
+
+    /// Moves on. Returns whether the phrase begins again. With the second one somebody cannot keep still.
     fn step(&mut self, dt: f32) -> bool {
         // Those who have a tune of their own keep the same time.
         let was = (self.played / PHRASE).floor();
@@ -132,7 +136,11 @@ impl Music {
         self.spins = (self.spins - dt).max(0.0);
         let on = self.plays();
         self.left = (self.left - dt).max(0.0);
-        on && (first || (self.played / PHRASE).floor() > was)
+        let now = (self.played / PHRASE).floor();
+        if on && was == 0.0 && now > was {
+            self.spin();
+        }
+        on && (first || now > was)
     }
 }
 
@@ -148,9 +156,55 @@ pub enum Booth {
     Drops(f32),
 }
 
+/// The strip of pictures that came out last.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Strip {
+    /// What the goggles had in hand in them, as a column of the sheet they are painted on.
+    pub shows: usize,
+    pub paper: Paper,
+}
+
+/// What has become of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Paper {
+    /// Nobody has had it yet.
+    #[default]
+    New,
+    /// For so many seconds it has been before the eyes of whoever took it, and it is there.
+    Eyed(f32, Pose3),
+    /// They have seen it.
+    Kept,
+    /// The conductor has had his punch at it for so many seconds.
+    Under(f32),
+    /// It has a hole in it, and is a ticket.
+    Punched,
+}
+
+/// Seconds the strip stays before the eye, and how far off.
+const EYED: (f32, f32) = (3.0, 0.40);
+/// Seconds the conductor takes over a ticket, and how near he has to be.
+const PUNCH: (f32, f32) = (1.8, 2.0);
+
+impl Strip {
+    /// Whether there is a hole in it.
+    fn punched(&self) -> bool {
+        match self.paper {
+            Paper::Under(t) => t > PUNCH.0 * 0.6,
+            paper => paper == Paper::Punched,
+        }
+    }
+
+    /// Where on the sheet its pictures are.
+    pub fn part(&self) -> [f32; 2] {
+        [self.shows as f32 / 8.0, if self.punched() { 0.5 } else { 0.0 }]
+    }
+}
+
 /// Seconds for four pictures, and until the strip has come out.
 const POSES: f32 = 6.0;
 const DROPS: f32 = 2.2;
+/// What there are pictures of somebody with, column by column of the sheet; the two balls share the last.
+const POSED: [usize; 6] = [PHONES, SHADES, CAP, SKY, BALL, OLD_BALL];
 
 impl Booth {
     /// How bright the lamp behind the glass is, `0.0..=1.0`: it swells and sinks once, slowly.
@@ -170,6 +224,7 @@ impl Night {
     pub(super) fn play(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         if facts.used == Some(BOOMBOX) {
             self.music.press();
+            self.further();
             acts.cue("depot-press", super::booth::BOX, 0.8);
         }
         if self.music.step(dt) {
@@ -198,6 +253,7 @@ impl Night {
             Booth::Dark => {
                 if facts.used == Some(BOOTH) {
                     self.booth = Booth::Poses(0.0);
+                    self.idle = 0.0;
                     acts.cue("depot-press", slot, 0.7);
                 }
             }
@@ -210,6 +266,14 @@ impl Night {
                     acts.cue("depot-shutter", slot, 0.6);
                 }
                 if *t >= POSES {
+                    // Whoever has the last one in hand has it as it was.
+                    if !facts.holds(STRIP) {
+                        let shows = |item: &usize| facts.holds(*item);
+                        self.strip = Strip {
+                            shows: POSED.iter().position(shows).map_or(0, |k| k.min(4) + 1),
+                            paper: Paper::New,
+                        };
+                    }
                     self.booth = Booth::Drops(0.0);
                 }
             }
@@ -218,7 +282,7 @@ impl Night {
                 let held = facts.holds(STRIP);
                 let k = super::state::ease(*t / DROPS);
                 if !held {
-                    let out = Pose3::new(slot - Vec3::Y * (0.17 * k), super::booth::turned());
+                    let out = Pose3::new(slot - Vec3::Y * (0.26 * k - 0.06), super::booth::turned());
                     acts.drives.push((STRIP, Drive::To(out)));
                 }
                 if *t >= DROPS {
@@ -230,6 +294,43 @@ impl Night {
                 }
             }
         }
+    }
+
+    /// The strip in the hand of whoever took it: first they look at it, and then it may be punched.
+    pub(super) fn look_at_strip(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        let held = (facts.items.get(STRIP)).filter(|_| facts.holds(STRIP));
+        let staff = &self.queue.all[CONDUCTOR];
+        let near = |feet: Vec3| feet.distance(staff.manner.feet()) < PUNCH.1;
+        let reach = facts.year == Year::Then
+            && self.call == Call::Waits
+            && facts.feet.is_some_and(near);
+        self.strip.paper = match (self.strip.paper, held) {
+            (Paper::New, Some(state)) => Paper::Eyed(0.0, state.pose),
+            (Paper::Eyed(t, _), Some(state)) if t < EYED.0 => {
+                let k = ease(t / 0.45) * ease((EYED.0 - t) / 0.45);
+                let look = facts.look.normalize_or(Vec3::NEG_Z);
+                let turn = Quat::from_rotation_y((-look.x).atan2(-look.z))
+                    * Quat::from_rotation_x(look.y.clamp(-1.0, 1.0).asin());
+                let at = facts.eye + look * EYED.1;
+                let pose = Pose3::new(
+                    state.pose.position.lerp(at, k),
+                    state.pose.rotation.slerp(turn, k),
+                );
+                Paper::Eyed(t + dt, pose)
+            }
+            (Paper::Eyed(..), _) => Paper::Kept,
+            (Paper::Kept, Some(_)) if reach => Paper::Under(0.0),
+            (Paper::Under(t), Some(state)) if t < PUNCH.0 => {
+                let at = PUNCH.0 * 0.6;
+                if t <= at && t + dt > at {
+                    acts.cue("depot-press", state.pose.position, 0.9);
+                }
+                Paper::Under(t + dt)
+            }
+            (Paper::Under(t), _) if t >= PUNCH.0 => Paper::Punched,
+            (Paper::Under(_), None) => Paper::Kept,
+            (paper, _) => paper,
+        };
     }
 
     /// The queue bats a ball from hand to hand, and in the end back to whoever threw it.
@@ -311,6 +412,7 @@ impl Night {
         let down = if back { CAST - 1 - who } else { who - FIRST };
         let left = if times >= RALLY { LONG } else { down as u8 };
         acts.cue("depot-ball", at, 0.8);
+        self.further();
         self.ball = Ball::Flies(Pass {
             item,
             from: at,
@@ -324,7 +426,7 @@ impl Night {
 }
 
 /// The speed that takes a ball from `from` to `to` in a high arc.
-fn lob(from: Vec3, to: Vec3) -> Vec3 {
+pub(super) fn lob(from: Vec3, to: Vec3) -> Vec3 {
     let t = 0.55 + 0.11 * from.distance(to);
     (to - from) / t + Vec3::Y * (0.5 * 9.81 * t)
 }

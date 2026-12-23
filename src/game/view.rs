@@ -3,14 +3,13 @@
 use relic::prelude::*;
 
 use crate::goggles::Viewer;
-use crate::links::door::Leaf;
-use crate::links::join::Placement;
+use crate::links::seam::DoorEnd;
 use crate::links::{LINKS, Rider};
 use crate::look;
 use crate::player;
 use crate::render::FrameView;
 use crate::title;
-use crate::zones::GREENHOUSE;
+use crate::zones::{DEPOT, GREENHOUSE};
 
 use super::eye::{Eye, ease, hermite, paced, soft_floor, through};
 use super::{AISLE_SECONDS, DOOR_PACE, Game, Mode, Stage};
@@ -309,6 +308,15 @@ impl Game {
             if zone == GREENHOUSE {
                 post.light_shafts.intensity *= self.ending.haze();
             }
+            // On the last lap the shed of 1988 is swept, and there is only so much dust in the sun.
+            if zone == DEPOT && self.route.is_late() && self.goggles.viewer() == Viewer::Then {
+                post.light_shafts.intensity *= 0.18;
+                post.light_shafts.steps = 40;
+            }
+            // Where the sun has gone down there is nothing for its light to be seen in.
+            if self.scene(stage).is_some_and(|scene| scene.directional_light.intensity <= 0.0) {
+                post.light_shafts.intensity = 0.0;
+            }
         }
         Some(FrameView {
             scene: self.scene(stage)?,
@@ -324,55 +332,71 @@ impl Game {
     /// two scenes of the ride in progress.
     fn carried(&self, eye: Eye, from: Stage, to: Stage) -> Option<Eye> {
         // Link space into the zone's, for the door or tube of `link` that the player is at.
-        let place = match self.mode {
+        let door = match self.mode {
             Mode::Ride { link, exit, rider } => {
-                if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
-                    self.place_out(link, exit)?
-                } else if let Some(place) = self.place_in(link) {
-                    place
+                let tube = if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
+                    Some(self.place_out(link, exit)?)
                 } else {
-                    let door = self.door_in(link)?;
-                    self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                    self.place_in(link)
+                };
+                if let Some(place) = tube {
+                    return match (from, to) {
+                        (Stage::Zone(_), Stage::Link(_)) => Some(eye.placed(&place.inverse())),
+                        (Stage::Link(_), Stage::Zone(_)) => Some(eye.placed(&place)),
+                        _ => None,
+                    };
                 }
+                self.doorway(link, &rider, &self.door_in(link)?)?
             }
             Mode::Enter { link, .. } | Mode::Settle { link, .. } => {
-                let door = self.door_out(link)?;
                 let rider = Rider::new(&self.world.link(link)?.link.ride);
-                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                self.doorway(link, &rider, &self.door_out(link)?)?
             }
             Mode::Rise { link, rider, .. } => {
-                let door = self.door_in(link)?;
-                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                self.doorway(link, &rider, &self.door_in(link)?)?
             }
             Mode::Alight { link, .. } => {
-                let door = self.door_in(link)?;
                 let loaded = self.world.link(link)?;
                 let mut rider = Rider::new(&loaded.link.ride);
                 rider.s = loaded.link.rail.length();
-                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                self.doorway(link, &rider, &self.door_in(link)?)?
             }
             Mode::Walk { .. } => return None,
         };
-        match (from, to) {
-            (Stage::Zone(_), Stage::Link(_)) => Some(eye.placed(&place.inverse())),
-            (Stage::Link(_), Stage::Zone(_)) => Some(eye.placed(&place)),
-            _ => None,
-        }
-    }
-
-    /// The rigid move from the coordinates of `link`, with its car where `rider` puts it, into
-    /// those of the zone, that carries the car's door leaf onto the zone's: both leaves then
-    /// stand in the same place before the eye.
-    fn door_place(&self, link: usize, rider: &Rider, car: &Leaf, zone: &Leaf) -> Option<Placement> {
-        let (at, turn) = self.car(link, rider)?;
-        let car_turn = turn * car.rotation;
-        let car_sill = at + turn * car.sill;
-        let rotation = (zone.rotation * car_turn.inverse()).normalize();
-        Some(Placement {
-            rotation,
-            shift: zone.sill - rotation * car_sill,
+        let (from, to, turn) = match (from, to) {
+            (Stage::Zone(_), Stage::Link(_)) => (door.room, door.car, door.turn.inverse()),
+            (Stage::Link(_), Stage::Zone(_)) => (door.car, door.room, door.turn),
+            _ => return None,
+        };
+        Some(Eye {
+            at: to + turn * (eye.at - from),
+            turn: (turn * eye.turn).normalize(),
+            fov: eye.fov,
         })
     }
+
+    /// The door that the car of `link`, where `rider` puts it, and a zone have in common.
+    fn doorway(&self, link: usize, rider: &Rider, door: &DoorEnd) -> Option<Doorway> {
+        let (at, turn) = self.car(link, rider)?;
+        let (car, zone) = (&door.car_leaf, &door.zone_leaf);
+        Some(Doorway {
+            car: at + turn * car.sill,
+            room: zone.sill,
+            turn: (zone.rotation * (turn * car.rotation).inverse()).normalize(),
+        })
+    }
+}
+
+/// The rigid move from the coordinates of a link into those of a zone that carries the car's door leaf onto
+/// the zone's: both leaves then stand in the same place before the eye. It is told by the two sills and not as
+/// a turn and a shift: most of a kilometre from the origin the shift would lose a third of a millimetre, and
+/// the leaf is half a metre before the eye.
+struct Doorway {
+    /// The sill in the link and in the zone.
+    car: Vec3,
+    room: Vec3,
+    /// From the one to the other.
+    turn: Quat,
 }
 
 /// The renderer's slot for `stage`: every scene keeps its own, so nothing is loaded when the

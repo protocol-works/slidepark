@@ -17,11 +17,11 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// How far the rows of petals are apart, in lengths of a petal, when their edges just meet.
 const ROWS: f32 = 0.71;
-/// Straight pieces in the edge of a petal, from tip to tip: for one that fills a eighth of the picture's
-/// height or more, for one that fills a thirtieth, for one that fills an eightieth, and for all that are smaller.
-const EDGES: [u32; 4] = [14, 8, 4, 2];
+/// Straight pieces in the edge of a petal, from tip to tip: for one that fills a fifth of the picture's
+/// height or more, for one that fills a fifteenth, for one that fills a fiftieth, and for all that are smaller.
+const EDGES: [u32; 4] = [14, 8, 4, 3];
 /// The shares of the picture's height below which the others do, one after the other.
-const SMALL: [f32; 3] = [0.12, 0.05, 0.018];
+const SMALL: [f32; 3] = [0.19, 0.065, 0.02];
 /// Width and depth of the iron round a petal, in widths of the petal.
 const IRON: (f32, f32) = (0.05, 0.1);
 /// How far the glass bulges out of its frame, in widths of the petal.
@@ -97,7 +97,7 @@ fn old_glass() -> Texture2D {
 }
 
 /// From `0.0` to `1.0`, and always the same for `n`.
-fn chance(n: u32) -> f32 {
+pub fn chance(n: u32) -> f32 {
     let mut n = n.wrapping_mul(0x9e37_79b9);
     n = (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d);
     n = (n ^ (n >> 12)).wrapping_mul(0x297a_2d39);
@@ -232,9 +232,13 @@ fn tiers(
     places: impl Iterator<Item = Mat4>,
 ) -> InstancedMesh {
     let [fine, rest @ ..] = EDGES;
-    let all = InstancedMesh::from_matrices(Geometry::custom(mesh(fine)), stuff, places);
+    let fine = Geometry::custom(mesh(fine));
+    // The engine goes by the ball round a petal, which is wider than the petal is long: frame and pane have one
+    // of their own each, and change at the same moment.
+    let ball = (fine.local_aabb()).map_or(1.0, |a| (a.max - a.min).length());
+    let all = InstancedMesh::from_matrices(fine, stuff, places);
     (SMALL.into_iter().zip(rest)).fold(all, |all, (share, pieces)| {
-        all.with_screen_height_lod(share, Geometry::custom(mesh(pieces)))
+        all.with_screen_height_lod(share * ball, Geometry::custom(mesh(pieces)))
     })
 }
 
@@ -316,6 +320,17 @@ impl Bloom {
             bloom.hoops.push((end.x, end.y));
         }
         bloom
+    }
+
+    /// The same with gaps: of every `of` rings only the first `keep`, and between them whatever is behind it.
+    #[must_use]
+    pub fn laced(mut self, folds: u32, (keep, of): (u32, u32)) -> Self {
+        let mut nth = 0;
+        self.petals.retain(|_| {
+            nth += 1;
+            (nth - 1) / folds.max(1) % of.max(1) < keep
+        });
+        self
     }
 
     /// A rose window in the plane of X and Y, that faces Z.
@@ -402,9 +417,11 @@ impl Bloom {
         let node = neon.hang(scene, &leading, thick, place, turns);
         let places = || self.petals.iter().map(|petal| petal.at);
         let iron = scene.add_instanced_mesh(
+            // Lit from within: no sun throws its shadow, which would be drawn anew in every frame as it turns.
             tiers(frame, stuff.iron, places())
                 .with_name("vision-iron")
-                .with_pickable(false),
+                .with_pickable(false)
+                .with_cast_shadow(false),
         );
         neon.dress(scene, iron, 0.0);
         let mut glass = tiers(pane, stuff.glass, places())
@@ -421,6 +438,7 @@ impl Bloom {
             let hoop = scene.add(
                 Mesh::new(hoop, stuff.iron)
                     .with_name("vision-hoop")
+                    .with_cast_shadow(false)
                     .with_position(Vec3::Z * along),
             );
             neon.dress(scene, hoop, 0.0);

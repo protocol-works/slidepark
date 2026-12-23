@@ -272,6 +272,15 @@ pub(super) fn coat(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &
     }
 }
 
+/// A place on the shirt in the open front of a [`Style::Short`]: `a` of the way from its middle to an edge of it,
+/// `-1.0..=1.0`, `v` of the way up, `out` metres before it.
+pub(super) fn front(a: f32, v: f32, out: f32) -> Vec3 {
+    let bearing = Bearing::Standing;
+    let (y, w, d, open) = ring(&cut(Style::Short, bearing), 0.40 + 0.56 * v);
+    let tuck = 0.012 + 0.02 * a.abs().powi(3);
+    round(a * (open + 0.16), y - bearing.drop(), w - tuck + out, d - tuck + out)
+}
+
 /// The shirt front with its collar and tie. They keep the shape of somebody.
 fn shirt(cloths: &mut Cloths, style: Style, cut: &[Ring; 9], drop: f32, grain: &Grain) {
     let fine = grain.finger.is_some();
