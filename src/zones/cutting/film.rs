@@ -278,7 +278,7 @@ impl Film {
         }
         for (k, light) in self.glows.into_iter().enumerate() {
             if let Some(light) = scene.point_lights_mut().get_mut(light) {
-                light.intensity = 26.0 * lit(k as f32 * 1.2, awake);
+                light.intensity = 60.0 * lit(k as f32 * 1.2, awake);
             }
         }
     }

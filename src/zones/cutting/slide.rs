@@ -4,6 +4,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+use super::lawn;
 use super::mats::{Works, place, slab};
 use super::plan::{Bay, TOP, TOP_AT, WAY_OUT};
 use super::state::Cutting;
@@ -206,12 +207,19 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         (Vec3::new(x, -drop * (TOP - 0.02), out), [u, v])
     });
     let fall = works.mover(fall, look, "cutting-fall", SPILL);
+    // It lies in the bottom of the bore, and goes round the bend with it.
     let mut run = Parts::new();
-    run.sheet(16, 24, |u, v| {
-        let a = PI * (1.0 + 0.24 + 0.52 * u);
-        let r = BORE - 0.05 + 0.012 * (v * 30.0 + u * 9.0).sin();
-        let at = Vec3::new(a.cos() * r, a.sin() * r, 0.55 - 2.6 * v);
-        (at, [u, v])
+    run.sheet(24, 150, |u, v| {
+        let across = 2.0 * u - 1.0;
+        let wide = 0.30 + 0.05 * (v * 23.0).sin() + 0.02 * (v * 61.0).sin();
+        let (at, side, up) = bore(0.36 * v);
+        let deep = 1.0 - across * across;
+        let waves = 0.010 * (v * 190.0 + 5.0 * across * across).sin()
+            + 0.007 * (v * 83.0 + across * 9.0).sin()
+            + 0.012 * (across * 11.0 + (v * 17.0).sin() * 2.0).sin();
+        let low = -((BORE - 0.012).powi(2) - (wide * across).powi(2)).sqrt();
+        let y = low + deep * (0.05 + waves);
+        (at - MOUTH + side * (wide * across) + up * y, [u, v])
     });
     let run = works.mover(run, look, "cutting-run", MOUTH);
     let mut splash = Parts::new();
@@ -238,6 +246,33 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         run,
         splash,
     }
+}
+
+/// How long the slide is, about, to where it goes into the hill.
+const LONG: f32 = 38.0;
+
+/// Where the middle of the slide goes: away from the mouth, round to the right, down and back.
+pub fn course(share: f32) -> Vec3 {
+    const M: Vec3 = MOUTH;
+    const POINTS: [Vec3; 9] = [
+        M,
+        Vec3::new(M.x + 0.1, M.y - 0.1, M.z - 3.0),
+        Vec3::new(M.x + 1.9, M.y - 0.5, M.z - 6.4),
+        Vec3::new(M.x + 5.6, M.y - 1.1, M.z - 8.4),
+        Vec3::new(M.x + 9.4, M.y - 2.0, M.z - 10.2),
+        Vec3::new(M.x + 10.0, M.y - 3.0, M.z - 14.4),
+        Vec3::new(M.x + 6.2, M.y - 4.0, M.z - 17.2),
+        Vec3::new(M.x + 1.4, M.y - 5.2, M.z - 18.0),
+        Vec3::new(M.x - 2.6, M.y - 7.0, M.z - 19.6),
+    ];
+    lawn::along(&POINTS, share)
+}
+
+/// The same with what is to its side and what is up there.
+fn bore(share: f32) -> (Vec3, Vec3, Vec3) {
+    let ahead = (course(share + 0.004) - course(share - 0.004)).normalize_or(Vec3::NEG_Z);
+    let side = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
+    (course(share), side, side.cross(ahead))
 }
 
 /// A slanting beam from `a` to `b`.
@@ -268,23 +303,42 @@ fn mouth(works: &mut Works<'_>) {
         along.inverse(),
     );
     works.fix(collar, m.coral, "cutting-mouth");
-    // Inside and out.
-    for (radius, side) in [(BORE, -1.0_f32), (BORE + 0.09, 1.0)] {
-        let mut bore = Parts::new();
-        bore.sheet(48, 6, |u, v| {
-            let (s, c) = (u * TAU * -side).sin_cos();
-            let at = MOUTH + Vec3::new(s * radius, c * radius, -5.0 * v);
-            (at, [u * TAU * radius, 5.0 * v])
-        });
-        works.fix(bore, m.coral, "cutting-bore");
+    // Inside, as far as one can look into it, and outside all the way. The sun comes through the wall.
+    let mut inner = Parts::new();
+    inner.sheet(48, 48, |u, v| {
+        let (at, side, up) = bore(0.42 * v);
+        let (s, c) = (u * TAU).sin_cos();
+        let spot = at + (side * s + up * c) * BORE;
+        (spot, [u * TAU * BORE, 0.42 * v * LONG])
+    });
+    let mut shines = m.coral.with_double_sided(true);
+    if let Some(map) = shines.albedo_map {
+        shines = shines.with_emissive_map(map).with_emissive(0.20);
     }
-    // The saddle it lies in.
+    works.fix(inner, shines, "cutting-bore");
+    let mut outer = Parts::new();
+    outer.sheet(40, 110, |u, v| {
+        let (at, side, up) = bore(v);
+        let (s, c) = (u * TAU).sin_cos();
+        let joint = (v * LONG / 2.4).fract();
+        let r = BORE + 0.09 + if joint < 0.05 { 0.06 } else { 0.0 };
+        let spot = at + (side * -s + up * c) * r;
+        (spot, [u * TAU * r, v * LONG])
+    });
+    works.trinket(outer, m.coral.with_double_sided(true), "cutting-tube");
+    // The saddles it lies in.
     let mut saddle = Parts::new();
-    for z in [0.0, -1.6, -3.2] {
-        for x in [-0.8, 0.8] {
-            let at = Vec3::new(MOUTH.x + x, 0.0, MOUTH.z - 0.3 + z);
-            saddle.rod(at, at.with_y(MOUTH.y - 0.55), 0.05, 12);
+    for k in 0..9 {
+        let (at, side, _) = bore(0.012 + 0.092 * k as f32);
+        if at.y < 1.2 {
+            continue;
         }
+        for x in [-0.8, 0.8] {
+            let foot = at + side * x;
+            saddle.rod(foot.with_y(-0.3), foot.with_y(at.y - 0.55), 0.05, 12);
+        }
+        let low = at - Vec3::Y * (BORE + 0.14);
+        saddle.rod(low - side * 0.82, low + side * 0.82, 0.045, 10);
     }
     works.trinket(saddle, m.white, "cutting-saddle");
     // The walls of the tube, for whoever goes in.

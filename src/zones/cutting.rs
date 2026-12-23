@@ -14,6 +14,7 @@ mod desk;
 mod drum;
 mod film;
 mod gust;
+mod lawn;
 mod mats;
 mod park;
 mod plan;
@@ -48,7 +49,7 @@ use plan::{ARRIVAL, Bay, GATE, HIGH, HUBS, LEDGE, MIDDLE, RIM, SEAMS, TOP, WAY_O
 use state::{Cutting, KEY, PERCHES};
 
 /// Where the sun of the last afternoon stands: low, behind the pool and to the left.
-const SUN: Vec3 = Vec3::new(-17.0, 21.0, -31.0);
+const SUN: Vec3 = Vec3::new(-18.0, 26.0, -29.0);
 
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
@@ -67,10 +68,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let pool = set::build(&mut works);
     let cast = cast::build(&mut works, &stuff);
     let heads = cast.heads();
-    let deck = deck::build(&mut works, heads);
+    let deck = deck::build(&mut works, ctx, heads)?;
     let slide = slide::build(&mut works);
     let cone = cone::build(&mut works);
     park::build(&mut works, ctx)?;
+    lawn::build(&mut works, ctx)?;
     let Works { solids, loose, .. } = works;
 
     let home = tower::key(f32::INFINITY).unwrap_or(mats::STILL);
@@ -96,7 +98,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_volume(Vec3::new(-12.5, 0.3, -7.9), Vec3::new(14.5, 14.0, 26.0));
     zone.bake.probe_spacing = 1.9;
     zone.bake.probe_lit = loose;
-    let mut post = look::with_shafts(look::base().with_exposure(1.0), 0.30, 0.008);
+    let mut post = look::with_shafts(look::base().with_exposure(1.0), 0.20, 0.007);
     post.light_shafts.max_distance = 55.0;
     // There is dust in the drum, and none in the air of that afternoon.
     post.light_shafts.bounds = Some((
@@ -161,15 +163,31 @@ fn light(scene: &mut Scene) -> BakedLights {
         13.0,
         3.0,
     ));
+    // What of the afternoon comes back from the drum, on all that faces it.
+    baked.rects.push(RectAreaLight::look_at(
+        Vec3::new(1.0, 5.5, 5.0),
+        Vec3::new(1.0, 1.8, -3.0),
+        0xffd2a0,
+        2.6,
+        13.0,
+        4.0,
+    ));
+    // The slide is lit from inside, as wet plastic in the sun is.
+    for (z, bright) in [(-9.2, 2.6), (-11.4, 3.4)] {
+        let at = WAY_OUT.with_z(z) + Vec3::Y * 1.3;
+        baked
+            .points
+            .push(PointLight::new(at, 0xffb890, bright, 5.0));
+    }
     // What the lamp up in the reel leaves in the drum, and the glow of its film.
     baked
         .points
-        .push(PointLight::new(MIDDLE.with_y(9.0), 0xffb066, 22.0, 26.0));
+        .push(PointLight::new(MIDDLE.with_y(9.0), 0xffb066, 95.0, 30.0));
     for k in 0..6 {
         let at = MIDDLE + drum::out(1.0 + TAU * 0.72 * k as f32 / 5.0) * (WIDE - 3.5);
         baked
             .points
-            .push(PointLight::new(at.with_y(5.6), 0xff9a48, 7.0, 11.0));
+            .push(PointLight::new(at.with_y(5.6), 0xff9a48, 24.0, 13.0));
     }
     baked
 }

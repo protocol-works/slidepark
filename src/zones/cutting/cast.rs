@@ -218,7 +218,7 @@ fn act(index: usize, guest: &mut Casual, t: f32, just: impl Fn(f32) -> bool) {
                 // It was a good one.
                 (t, _) if t < cone::LET_GO => Act::Offer(cone::HELD - Vec3::Y * 0.07),
                 (t, Some(key)) if t > 14.2 && t < 17.3 => Act::Offer(key.with_y(key.y.min(2.0))),
-                (t, _) if t >= 17.3 && t < 18.2 => Act::Offer(HOOK),
+                (t, _) if (17.3..18.2).contains(&t) => Act::Offer(HOOK),
                 (t, _) if t > 12.5 && t <= 14.2 => Act::Shade,
                 _ => Act::Hang,
             });

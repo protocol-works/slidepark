@@ -5,6 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+use super::lawn;
 use super::mats::{Works, glows, slab};
 use super::plan::{DEEP, GATE, SEAMS, TOP_AT};
 use crate::assets::TexKind;
@@ -32,22 +33,17 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     );
     works.fix(paving, m.paving, "cutting-plaza");
     works.solid(Vec3::new(SEAMS[0], -1.7, DEEP), Vec3::new(right, 0.0, 0.0));
-    let mut lawn = Parts::new();
-    lawn.sheet(12, 12, |u, v| {
-        let at = Vec3::new(1.0 + (u - 0.5) * 100.0, 0.0, DEEP - 0.2 - 48.0 * v);
-        let rises = 1.5 * (v * v) + 0.5 * v * (at.x * 0.13).sin();
-        (at.with_y(rises - 0.04), [at.x, at.z])
-    });
+    let mut verge = Parts::new();
     for side in [-1.0_f32, 1.0] {
         // Beside the picture as well, up to the wall of the drum.
-        lawn.sheet(6, 4, |u, v| {
+        verge.sheet(6, 4, |u, v| {
             let edge = if side < 0.0 { GATE.0 - 1.4 } else { right };
             let u = if side < 0.0 { 1.0 - u } else { u };
             let at = Vec3::new(edge + side * 30.0 * u, -0.04, (DEEP - 0.2) * v);
             (at, [at.x, at.z])
         });
     }
-    works.fix(lawn, m.grass, "cutting-lawn");
+    works.fix(verge, m.grass, "cutting-verge");
 
     // The hedge round the picture. Nobody gets through it.
     let mut hedge = Parts::new();
@@ -117,12 +113,12 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
 
     // Trees, each a pair of cards, all of them behind the hedge.
     let mut trees = Parts::new();
-    for k in 0..26 {
-        let round = PI * (1.06 + 0.88 * (k as f32 + 0.5 + 0.6 * shash(k, 11)) / 26.0);
+    for k in 0..34 {
+        let round = PI * (1.06 + 0.88 * (k as f32 + 0.5 + 0.6 * shash(k, 11)) / 34.0);
         let far = 17.0 + 21.0 * hash(k, 12);
         let at = Vec3::new(1.0 + far * round.cos(), 0.0, -4.0 + far * round.sin());
-        // None in front of the slide's way out.
-        if (at.x - 6.0).abs() < 3.0 && at.z > -26.0 {
+        // None over the slide, none on a path.
+        if lawn::taken(at, 1.6) {
             continue;
         }
         let high = 6.5 + 4.5 * hash(k, 13);
@@ -193,11 +189,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     works.trinket(masts, m.white, "cutting-masts");
 
     // The sky: painted, warm, and once round whoever stands in the picture.
-    let map = BuildCtx {
-        assets: ctx.assets,
-        dir: "links",
-    }
-    .texture(works.scene, "reel_backdrop.jpg", TexKind::Color)?;
+    let map = ctx.texture(works.scene, "sky.jpg", TexKind::Color)?;
     let mut sky = Parts::new();
     sky.sheet(72, 20, |u, v| {
         let a = PI * (0.86 + 1.28 * u);
@@ -211,9 +203,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         let across = 1.0 - (2.0 * u - 1.0).abs();
         (at, [0.02 + 0.96 * across, 1.0 - 0.99 * v])
     });
-    let painted = glows(works.scene, map, 0.95)
-        .with_color_hex(0xffe2bc)
-        .with_roughness(1.0);
+    let painted = glows(works.scene, map, 0.85).with_roughness(1.0);
     let sky = works.trinket(sky, painted, "cutting-sky");
     works.unshaded(sky);
 

@@ -9,7 +9,9 @@ use super::gust::{self, BED, CLOTH, FLYERS as THINGS, HATS, PAGES, PARASOL, TOWE
 use super::mats::{Works, place, slab};
 use super::plan::{Bay, LEDGE, LEDGE_AT};
 use super::state::{Cutting, FLYERS};
+use crate::assets::TexKind;
 use crate::interact::kit::{Parts, plain};
+use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::cinema::shash;
 
 const LEVEL: Quat = Quat::IDENTITY;
@@ -29,7 +31,11 @@ pub struct Deck {
 }
 
 /// Builds it.
-pub fn build(works: &mut Works<'_>, heads: [Vec3; HATS]) -> Deck {
+pub fn build(
+    works: &mut Works<'_>,
+    ctx: &mut BuildCtx<'_>,
+    heads: [Vec3; HATS],
+) -> BuildResult<Deck> {
     let m = works.m;
     let (low, high) = LEDGE_AT;
     // Boards on beams, over walls of stucco with the kiosk let into the front of them.
@@ -196,17 +202,18 @@ pub fn build(works: &mut Works<'_>, heads: [Vec3; HATS]) -> Deck {
         let wide = BED.y * 2.0 / TUBES as f32;
         for k in 0..TUBES {
             let z = -BED.y + wide * (k as f32 + 0.5);
-            bed.egg(
-                Vec3::new(BED.x, 0.062, wide * 0.56),
-                Vec3::new(0.0, -0.058, z),
-                LEVEL,
-            );
-            bed.block(
-                Vec3::new(BED.x * 1.86, 0.10, wide * 0.98),
-                0.045,
-                Vec3::new(0.0, -0.055, z),
-                LEVEL,
-            );
+            // A tube, pinched at both ends where it is welded shut.
+            bed.sheet(40, 14, |u, v| {
+                let x = (u - 0.5) * 2.0 * BED.x;
+                let full = (1.0 - (2.0 * u - 1.0).abs().powi(8)).max(0.0).sqrt();
+                let (s, c) = (TAU * v).sin_cos();
+                let at = Vec3::new(
+                    x,
+                    -0.062 + 0.062 * full * c,
+                    z + wide * (0.42 + 0.12 * full) * s,
+                );
+                (at, [x, z + 0.12 * v])
+            });
         }
         bed.block(
             Vec3::new(0.34, 0.16, BED.y * 1.9),
@@ -217,6 +224,7 @@ pub fn build(works: &mut Works<'_>, heads: [Vec3; HATS]) -> Deck {
         let look = m
             .canvas
             .with_color_hex(colour)
+            .with_double_sided(true)
             .with_roughness(0.4)
             .with_clearcoat(0.4, 0.3);
         vec![works.mover(bed, look, "cutting-airbed", Vec3::Y * LEDGE)]
@@ -277,13 +285,17 @@ pub fn build(works: &mut Works<'_>, heads: [Vec3; HATS]) -> Deck {
             let (x, z) = (u - 0.5, (0.5 - v) * side);
             let y =
                 0.16 * (x * 2.6).powi(2) + 0.05 * (x * 7.0 + z * 4.0).sin() - 0.002 * (1.0 - side);
-            (Vec3::new(x * 0.36, y * 0.36, z * 0.52), [u, v])
+            (
+                Vec3::new(x * 0.36, y * 0.36, z * 0.52),
+                [if side > 0.0 { u } else { 1.0 - u }, v],
+            )
         });
     }
-    let paper = works
-        .m
-        .white
-        .with_color_hex(0xf3ecd9)
+    let print = ctx.texture(works.scene, "page.jpg", TexKind::Color)?;
+    let paper = StandardMaterial::from_hex(0xfffaf0)
+        .with_roughness(0.9)
+        .with_rim(0.0)
+        .with_albedo_map(print)
         .with_translucency(0.4, 0xfff0d0);
     let pages = works.scene.add_instanced_mesh(
         InstancedMesh::new(Geometry::custom(page.mesh()), paper, PAGES)
@@ -313,12 +325,12 @@ pub fn build(works: &mut Works<'_>, heads: [Vec3; HATS]) -> Deck {
             works.mover(hat, m.boards.with_color_hex(0xf4d08a), "cutting-hat", *at)
         })
         .collect();
-    Deck {
+    Ok(Deck {
         flyers,
         pages,
         hats,
         awning,
-    }
+    })
 }
 
 /// The parasol with its crown at the origin: eight panels, by turns yellow and white, eight ribs and
