@@ -20,10 +20,10 @@ pub struct Kept {
 }
 
 impl ZoneRuntime {
-    /// Puts the state aside, if the room is one whose state its puzzle does not tell. What carries
-    /// things about has a life of its own and starts again with its room.
+    /// Puts the state aside, if the room is one of the film's, whose puzzle does not tell it. What
+    /// carries things about there is part of the room's machine.
     pub fn keep(mut self) -> Option<Kept> {
-        if self.film.is_none() || !self.called.is_empty() {
+        if self.film.is_none() {
             return None;
         }
         let asleep = (self.items.iter())

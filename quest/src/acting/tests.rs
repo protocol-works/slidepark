@@ -29,9 +29,12 @@ fn with_keys(zone: usize, later: Option<Later>) -> Outcome {
     let mut run = Playthrough::new(load_zone_world(zone), Route::Zone(zone))
         .expect("starts")
         .at_later(later);
+    let reels = run.game.route().reels();
     let mut last = Outcome::default();
     loop {
-        if matches!(run.game.mode(), Mode::Walk { .. }) {
+        // After the last reel the game is over and stands at its beginning.
+        let over = run.game.route().reels() < reels;
+        if matches!(run.game.mode(), Mode::Walk { .. }) && !over {
             last = Outcome::of(&run.game, zone);
         }
         if run.advance().expect("the script does not get stuck").done {
@@ -53,9 +56,10 @@ fn plays_as_with_keys(zone: usize, later: Option<Later>) {
             reach.what, reach.height, reach.away, reach.across, reach.how
         );
     }
+    let keys = with_keys(zone, later);
     assert!(player.troubles.is_empty(), "{:#?}", player.troubles);
     assert!(player.over.is_some(), "the way out was not taken");
-    assert_eq!(player.last, with_keys(zone, later));
+    assert_eq!(player.last, keys);
 }
 
 #[test]

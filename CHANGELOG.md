@@ -46,7 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   played with the hands: raised to the brow a hand switches the goggles and takes along what it
   holds, its other button gives colour or puts a thing where it belongs, and a thing held up over its
   double changes places with it. The HUD counts the reels and says how each is done the first time,
-  and a room that was unloaded comes back as the player left it.
+  and a room that was unloaded comes back as the player left it. Wheels, levers and buttons can be
+  worked from afar, so that everything is in reach for somebody who sits.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.
@@ -527,6 +528,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On the headset a ride no longer turns the room round where it drops straight down, and turns it
+  smoothly elsewhere.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the

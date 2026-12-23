@@ -14,6 +14,7 @@ use slidepark::hud::model::MARKERS;
 use slidepark::links::LINKS;
 use slidepark::streaming::{StreamEvent, ZoneStreamer};
 use slidepark::zone::BuildResult;
+use slidepark::zones::OBSERVATORY;
 
 use crate::draw::Painter;
 use crate::drs::DrsGovernor;
@@ -354,14 +355,9 @@ impl VrOverlays {
                 self.stats_enabled = on;
             }
             MenuCommand::JumpZone(zone) => {
-                if let Some(streamer) = streamer {
-                    let events = streamer.ensure_zone_ready(zone, player.game_mut())?.to_vec();
-                    install_stream_events(player, &events);
-                }
+                make_ready(player, streamer.as_mut(), zone)?;
                 if player.jump_to_zone(zone) {
-                    self.last_active_zone = zone;
-                    self.hud.snap_to_head();
-                    self.banner.snap_to_head();
+                    self.arrive(zone);
                 }
             }
             MenuCommand::ResetPosition => {
@@ -374,6 +370,40 @@ impl VrOverlays {
         }
         Ok(())
     }
+
+    /// The film is over, and the picture opens again on the observatory.
+    pub fn open_again(
+        &mut self,
+        player: &mut Player,
+        streamer: Option<&mut ZoneStreamer>,
+    ) -> BuildResult<()> {
+        player.game_mut().rewind();
+        make_ready(player, streamer, OBSERVATORY)?;
+        if player.open_again() {
+            self.arrive(OBSERVATORY);
+        }
+        Ok(())
+    }
+
+    /// The player is in `zone` all of a sudden, and the panels are in front of them there.
+    fn arrive(&mut self, zone: usize) {
+        self.last_active_zone = zone;
+        self.hud.snap_to_head();
+        self.banner.snap_to_head();
+    }
+}
+
+/// Loads `zone` and what leads out of it, where rooms are streamed.
+fn make_ready(
+    player: &mut Player,
+    streamer: Option<&mut ZoneStreamer>,
+    zone: usize,
+) -> BuildResult<()> {
+    if let Some(streamer) = streamer {
+        let events = streamer.ensure_zone_ready(zone, player.game_mut())?.to_vec();
+        install_stream_events(player, &events);
+    }
+    Ok(())
 }
 
 /// Installs VR hand, toolbelt, and comfort-vignette overlay nodes onto newly streamed-in scenes

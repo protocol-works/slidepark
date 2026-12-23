@@ -92,6 +92,9 @@ pub struct ItemState {
     pub(super) still: f32,
     /// The water it is in.
     pub(super) water: Option<usize>,
+    /// Whether it is a tracked hand in VR that holds it when it is held: such a hand hangs down
+    /// when nothing is wanted of it.
+    pub tracked: bool,
 }
 
 impl ItemState {
@@ -142,6 +145,7 @@ impl ItemState {
             place,
             still: float::SETTLED,
             water: None,
+            tracked: false,
         }
     }
 

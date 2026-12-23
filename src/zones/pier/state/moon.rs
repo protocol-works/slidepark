@@ -163,6 +163,10 @@ impl Pier {
         let along = who == Passenger::Aboard
             && (self.moon_aboard() || self.ferry.carries(at - Vec3::Y * 0.6, self.tide.level));
         let bound = self.ferry.for_bridge() && self.swapped && along;
+        let height_of = |at: Vec3| match held && moon.tracked {
+            true => crate::zones::pier::tide::in_hand(at.y, feet.y),
+            false => at.y,
+        };
         let pull = if self.through() || bound {
             Pull::Through
         } else if !matches!(self.sea, Sea::Real(_)) || matches!(moon.place, Place::Away) {
@@ -171,10 +175,13 @@ impl Pier {
             // Neither goes after the other.
             Pull::Moon(self.tide.level + UNDER)
         } else if held && afloat {
-            Pull::Afloat(feet.y, at.y)
+            Pull::Afloat(feet.y, height_of(at))
         } else {
             // What has been put down is as good as in a hand.
-            Pull::Moon(height(at, (grey || held) && self.rests.is_none()))
+            Pull::Moon(height(
+                at.with_y(height_of(at)),
+                (grey || held) && self.rests.is_none(),
+            ))
         };
         let floor = (!afloat).then_some(feet.y);
         self.waits = match pull {

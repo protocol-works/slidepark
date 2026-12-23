@@ -20,7 +20,7 @@ use std::path::Path;
 
 use relic::prelude::Vec3;
 use relic_xr::{HeadlessXrBackend, XrBackend, XrConfig, XrReferenceSpace};
-use slidepark::app::playthrough::{Playthrough, Route};
+use slidepark::app::playthrough::{Playthrough, Route, TICK};
 use slidepark::assets::shrink::MOBILE_TEXELS;
 use slidepark::bake::BakeQuality;
 use slidepark::files::Bytes;
@@ -168,7 +168,7 @@ fn main() -> BuildResult<()> {
             let forward = view.camera.target - view.camera.eye;
             let origin = rig
                 .get_or_insert_with(|| Rig::along(forward, Head::default()))
-                .origin(view.camera.eye, forward, true);
+                .origin(view.camera.eye, forward, true, if every { TICK } else { 10.0 });
             let eyes = frame.views.transformed_by(origin);
             shots += 1;
             let drawn = match &one_pass {

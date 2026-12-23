@@ -7,12 +7,12 @@ use crate::assets::Assets;
 use crate::game::{Mode, Stage};
 use crate::links::LINKS;
 use crate::links::seam::{self, Gates, Lining};
-use crate::route::{Later, MOUTHS, Route};
+use crate::route::{Later, MOUTHS, REELS, Route};
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
 use crate::world::{LoadOptions, Part, World, build_link_alone, build_zone_single};
 use crate::zone::BuildResult;
-use crate::zones::{HALL, OBSERVATORY, ZONES};
+use crate::zones::{HALL, HOUSE, OBSERVATORY, ZONES};
 
 use super::{WarmStatus, ZoneStreamer};
 
@@ -218,6 +218,10 @@ pub(super) fn lookahead_preheat(stage: Stage, route: Route, desired: &[Part]) ->
                 links.push(link_part);
             }
         }
+    }
+    // After the last reel the game begins again where it began.
+    if stage == Stage::Zone(HOUSE) && usize::from(route.reels()) >= REELS {
+        zones.push(Part::Zone(OBSERVATORY));
     }
     zones.into_iter().chain(links).collect()
 }

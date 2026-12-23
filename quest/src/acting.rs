@@ -232,8 +232,9 @@ impl<'a> HandPlayer<'a> {
             self.right.controller(XrHand::Right).with_buttons(buttons.1),
         );
         let stepped = self.player.step(&frame, TICK);
+        let ended = self.player.take_ended();
         match self.game().mode() {
-            _ if self.game().in_title() => self.over = Some(Event::Ended),
+            _ if ended || self.game().in_title() => self.over = Some(Event::Ended),
             Mode::Walk { zone } if zone == self.zone => {
                 self.last = Outcome::of(self.game(), self.zone);
             }
@@ -403,7 +404,10 @@ impl<'a> HandPlayer<'a> {
 
     /// Waits for the way out to take the player, if they stand in it.
     pub fn leave(&mut self) {
-        for _ in 0..360 {
+        for _ in 0..1800 {
+            if self.over.is_some() {
+                return;
+            }
             self.idle();
         }
     }

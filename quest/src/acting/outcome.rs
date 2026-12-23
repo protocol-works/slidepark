@@ -12,8 +12,9 @@ pub struct Outcome {
     pub given: Vec<bool>,
     pub swapped: Vec<bool>,
     pub cradled: Vec<Option<usize>>,
-    /// By item: the year it is in, and whether it has colour of its own.
-    pub items: Vec<(Year, bool)>,
+    /// Every item by name, the year it is in, and whether it has colour of its own. Which of two
+    /// that are the same does not matter.
+    pub items: Vec<(&'static str, bool, bool)>,
 }
 
 impl Outcome {
@@ -25,6 +26,10 @@ impl Outcome {
         let Some(set) = gameplay.film.as_ref() else {
             return Self::default();
         };
+        let mut items: Vec<_> = (gameplay.items.iter().zip(&film.tints))
+            .map(|(item, tint)| (item.name, tint.year == Year::Film, tint.colour))
+            .collect();
+        items.sort_unstable();
         Self {
             done: (0..gameplay.puzzle.len())
                 .map(|step| game.play().vr_is_step_done(zone, step))
@@ -32,9 +37,7 @@ impl Outcome {
             given: (0..set.spots.len()).map(|i| film.given(i)).collect(),
             swapped: (0..set.swaps.len()).map(|i| film.swapped(i)).collect(),
             cradled: (0..set.cradles.len()).map(|i| film.cradled(i)).collect(),
-            items: (film.tints.iter())
-                .map(|tint| (tint.year, tint.colour))
-                .collect(),
+            items,
         }
     }
 }

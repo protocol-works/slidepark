@@ -11,6 +11,9 @@ pub const UNDER: f32 = 1.55;
 /// from that it takes a wish.
 const CARRIED: f32 = 1.24;
 const WISH: f32 = 0.2;
+/// How far under and over that a tracked hand may hang or swing before it means anything by it: from
+/// beside a chair to the chin of somebody who stands.
+const HANGS: (f32, f32) = (0.85, 0.35);
 /// How far the sea comes up over the floor somebody stands on.
 pub const WASH: f32 = 0.25;
 /// How fast it gets out of the way of whoever comes down into it.
@@ -97,6 +100,12 @@ pub fn height(at: Vec3, weightless: bool) -> f32 {
     if weightless { at.y } else { at.y + 0.95 }
 }
 
+/// How high the moon counts that a tracked hand holds at `at`, over feet at `feet`.
+pub fn in_hand(at: f32, feet: f32) -> f32 {
+    let up = at - feet - CARRIED;
+    at - up.clamp(-HANGS.0, HANGS.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +114,18 @@ mod tests {
         for _ in 0..(seconds * rate) as u32 {
             tide.step(1.0 / rate, pull, floor);
         }
+    }
+
+    #[test]
+    fn a_hand_that_hangs_down_does_not_pull_the_sea_down() {
+        for at in [0.45, 0.65, 0.80, 1.24, 1.55] {
+            assert!(
+                (in_hand(2.0 + at, 2.0) - (2.0 + CARRIED)).abs() < 1e-4,
+                "{at}"
+            );
+        }
+        assert!(in_hand(4.0, 2.0) > 2.0 + CARRIED + 0.3);
+        assert!(in_hand(2.1, 2.0) < 2.0 + CARRIED - 0.2);
     }
 
     #[test]

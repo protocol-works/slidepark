@@ -102,7 +102,7 @@ fn measure(files: &Files, zone: usize, without: &[Part], eye: [u32; 2]) -> Build
         game.prepare_frame();
         let view = game.view(1.0).ok_or("the scene on screen is not loaded")?;
         let forward = view.camera.target - view.camera.eye;
-        let origin = Rig::along(forward, Head::default()).origin(view.camera.eye, forward, false);
+        let origin = Rig::along(forward, Head::default()).origin(view.camera.eye, forward, false, 0.0);
         let eyes = frame.views.transformed_by(origin);
         let began = Instant::now();
         xr.render_frame_with(&frame, &mut |device, queue, encoder, targets| {

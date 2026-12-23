@@ -126,6 +126,7 @@ impl Play {
             && matches!(state.place, Place::Held)
         {
             state.pose = pose;
+            state.tracked = true;
         }
     }
 

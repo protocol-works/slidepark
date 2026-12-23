@@ -40,7 +40,7 @@ fn colour_that_was_given_stays() {
     let mut player = house_until("bags-real");
     let before = Outcome::of(player.game(), HOUSE);
     assert!(before.given[0], "the bags have the colour");
-    assert!(!before.items[BALL].1, "and the ball has none");
+    assert!(!before.items.contains(&("beach ball", true, true)), "and the ball has none");
     player.unload(load_zone_world(HOUSE));
     assert_eq!(Outcome::of(player.game(), HOUSE), before);
     player.wait(1.0);
@@ -111,8 +111,8 @@ fn the_palm_is_as_high_as_it_was_and_can_be_climbed() {
 }
 
 #[test]
-fn the_pier_goes_on_after_the_sea_has_turned() {
-    goes_on_after(PIER, "sea-real");
+fn the_pier_goes_on_after_the_flood() {
+    goes_on_after(PIER, "fish-swims");
 }
 
 #[test]

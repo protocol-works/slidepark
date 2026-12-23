@@ -20,6 +20,15 @@ const SNAP_TURN: f32 = std::f32::consts::FRAC_PI_6;
 const SNAP_AT: f32 = 0.7;
 /// Walk stick travel that counts as rest.
 const DEAD_ZONE: f32 = 0.15;
+/// The fastest a ride turns the tracked space, in radians per second, and how suddenly it may
+/// begin to or stop, per second.
+const SWIFTEST: f32 = 2.5;
+const SUDDENLY: f32 = 12.0;
+/// How closely the space follows the course of the ride, per second.
+const FOLLOWS: f32 = 12.0;
+/// A course with less than this of its length along the ground has no heading to follow: a ride
+/// that drops straight down would turn the player round about for nothing.
+const STEEP: f32 = 0.35;
 /// A trigger or grip pulled this far is pressed.
 const PRESSED: f32 = 0.6;
 
@@ -89,8 +98,15 @@ impl Pressed {
 enum Carried {
     /// By the player's own feet.
     Walking,
-    /// By the game's camera: `offset` is the space's heading relative to the camera's.
-    Riding { offset: f32 },
+    /// By the game's camera, whose course is followed smoothly.
+    Riding {
+        /// The space's heading relative to the course.
+        offset: f32,
+        /// The heading that has been followed so far.
+        course: f32,
+        /// How fast it turns, in radians per second.
+        speed: f32,
+    },
 }
 
 /// The tracked space in the park.
@@ -191,15 +207,43 @@ impl Rig {
     ///
     /// On foot the space keeps its own heading. While the game moves the camera (`riding`) the
     /// space turns with it, about the vertical only: the horizon stays level whatever the
-    /// ride does, and the player can look around.
-    pub fn origin(&mut self, eye: Vec3, forward: Vec3, riding: bool) -> XrPose {
+    /// ride does, and the player can look around. It turns by no more than is comfortable in the
+    /// `dt` seconds since the last time.
+    pub fn origin(&mut self, eye: Vec3, forward: Vec3, riding: bool, dt: f32) -> XrPose {
         if riding {
-            let course = heading(forward);
-            let offset = match self.carried {
-                Carried::Riding { offset } => offset,
-                Carried::Walking => wrap_angle(self.yaw - course),
+            let along = forward.normalize_or_zero();
+            let level = Vec2::new(along.x, along.z).length() > STEEP;
+            let ahead = level.then(|| heading(along));
+            let (offset, course, speed) = match self.carried {
+                Carried::Riding {
+                    offset,
+                    course,
+                    speed,
+                } => (offset, course, speed),
+                Carried::Walking => {
+                    let course = ahead.unwrap_or(self.yaw);
+                    (wrap_angle(self.yaw - course), course, 0.0)
+                }
             };
-            self.carried = Carried::Riding { offset };
+            let left = ahead.map_or(0.0, |ahead| wrap_angle(ahead - course));
+            let fast = (left.abs() * FOLLOWS)
+                .min((left.abs() * SUDDENLY * 2.0).sqrt())
+                .min(SWIFTEST);
+            let change = (fast.copysign(left) - speed).clamp(-SUDDENLY * dt, SUDDENLY * dt);
+            let speed = speed + change;
+            let step = speed * dt;
+            // Not past where it is going.
+            let step = if ahead.is_some() && step * left > 0.0 && step.abs() > left.abs() {
+                left
+            } else {
+                step
+            };
+            let course = wrap_angle(course + step);
+            self.carried = Carried::Riding {
+                offset,
+                course,
+                speed,
+            };
             self.yaw = wrap_angle(course + offset);
         } else {
             self.carried = Carried::Walking;
@@ -241,7 +285,7 @@ mod tests {
         assert!((input.look_yaw - 0.5).abs() < 1e-5);
         assert!((input.look_pitch - 0.2).abs() < 1e-5);
         // What the player sees is the same direction in the park.
-        let origin = rig.origin(Vec3::ZERO, Vec3::NEG_Z, false);
+        let origin = rig.origin(Vec3::ZERO, Vec3::NEG_Z, false, 0.01);
         let gaze = origin.orientation * (Quat::from_rotation_y(0.8) * Vec3::NEG_Z);
         assert!((heading(gaze) - 1.5).abs() < 1e-5);
     }
@@ -262,22 +306,40 @@ mod tests {
     #[test]
     fn a_ride_turns_the_space_without_a_jump_at_either_end() {
         let mut rig = Rig::facing(0.4, turned(0.9, 0.0));
-        let before = rig.origin(Vec3::ZERO, Vec3::NEG_Z, false).orientation;
+        let before = rig.origin(Vec3::ZERO, Vec3::NEG_Z, false, 0.01).orientation;
         // The ride begins with the camera where the player looked.
         let along = |yaw: f32| Quat::from_rotation_y(yaw) * Vec3::NEG_Z;
-        let start = rig.origin(Vec3::ZERO, along(0.4), true).orientation;
+        let start = rig.origin(Vec3::ZERO, along(0.4), true, 0.01).orientation;
         assert!(before.angle_between(start) < 1e-3);
-        let bend = rig.origin(Vec3::ZERO, along(1.4), true).orientation;
-        assert!((start.angle_between(bend) - 1.0).abs() < 1e-3);
-        let after = rig.origin(Vec3::ZERO, Vec3::X, false).orientation;
+        let mut bend = start;
+        let mut most = 0.0_f32;
+        for _ in 0..200 {
+            let next = rig.origin(Vec3::ZERO, along(1.4), true, 0.01).orientation;
+            most = most.max(bend.angle_between(next));
+            bend = next;
+        }
+        assert!((start.angle_between(bend) - 1.0).abs() < 0.01);
+        assert!(most < SWIFTEST * 0.01 + 1e-3, "{most}");
+        let after = rig.origin(Vec3::ZERO, Vec3::X, false, 0.01).orientation;
         assert!(bend.angle_between(after) < 1e-3);
+    }
+
+    /// The chutes end in a drop, where the camera looks down and comes up looking the other way.
+    #[test]
+    fn a_drop_does_not_turn_the_player_round() {
+        let mut rig = Rig::facing(0.0, Head::default());
+        let first = rig.origin(Vec3::ZERO, Vec3::NEG_Z, true, 0.01).orientation;
+        for way in [Vec3::new(0.0, -1.0, -0.2), Vec3::NEG_Y, Vec3::new(0.0, -1.0, 0.2)] {
+            let now = rig.origin(Vec3::ZERO, way, true, 0.01).orientation;
+            assert!(first.angle_between(now) < 1e-3);
+        }
     }
 
     #[test]
     fn a_rig_set_along_a_camera_looks_where_the_camera_does_from_its_first_ride_frame() {
         let forward = Quat::from_rotation_y(2.1) * Vec3::NEG_Z;
         let mut rig = Rig::along(forward, Head::default());
-        let origin = rig.origin(Vec3::ZERO, forward, true);
+        let origin = rig.origin(Vec3::ZERO, forward, true, 0.01);
         assert!((origin.orientation * Vec3::NEG_Z).distance(forward) < 1e-4);
     }
 

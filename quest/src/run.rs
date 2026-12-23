@@ -293,6 +293,9 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     &mut xr,
                     streamer,
                 )?;
+                if player.take_ended() {
+                    overlays.open_again(player, streamer.as_mut())?;
+                }
                 if let Some(streamer) = streamer {
                     let events = streamer.step(player.game_mut())?;
                     if !events.is_empty() {

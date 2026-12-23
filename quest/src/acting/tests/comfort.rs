@@ -62,7 +62,7 @@ fn ride(link: usize) -> Felt {
         let way = camera.target - camera.eye;
         let origin = rig
             .get_or_insert_with(|| Rig::along(way, Head::default()))
-            .origin(camera.eye, way, true);
+            .origin(camera.eye, way, true, TICK);
         let up = origin.orientation * Vec3::Y;
         felt.tilt = felt.tilt.max(up.angle_between(Vec3::Y));
         let side = way.cross(camera.up).normalize_or(Vec3::X);
@@ -85,18 +85,13 @@ fn ride(link: usize) -> Felt {
 }
 
 #[test]
-fn no_ride_of_the_third_lap_tilts_or_spins_the_player() {
-    // What the slides of the first lap do, which are known to be ridden well.
-    let known = ride(0);
-    println!("first slide: {known:?}");
+fn no_ride_tilts_or_spins_the_player() {
     let mut bad = Vec::new();
-    for link in [MATINEE].into_iter().chain(AWAY).chain(BACK) {
+    // The first slide of all as well.
+    for link in [0, MATINEE].into_iter().chain(AWAY).chain(BACK) {
         let felt = ride(link);
         println!("ride {link}: {felt:?}");
-        if felt.tilt > 1e-3
-            || felt.turns > known.turns.max(1.6) * 1.1
-            || felt.jumps > 0.4
-        {
+        if felt.tilt > 1e-3 || felt.turns > 2.51 || felt.starts > 12.1 || felt.jumps > 0.4 {
             bad.push((link, felt));
         }
     }

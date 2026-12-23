@@ -3,11 +3,12 @@
 use relic_xr::{XrFrame, XrHand, XrPose};
 use slidepark::app::playthrough::{Playthrough, Route, TICK};
 use slidepark::files::Files;
-use slidepark::game::{Game, Mode};
+use slidepark::game::{Event, Game, Mode};
 use slidepark::input::Input;
 use slidepark::route::Later;
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
+use slidepark::zones::OBSERVATORY;
 
 use crate::hands::{HapticQueue, Told, VrHands};
 use crate::locomotion::{Locomotion, LocomotionConfig};
@@ -33,6 +34,8 @@ pub struct WearerState {
     visuals: VrVisuals,
     /// Most recent zone walked in, for releasing held items on ride entry.
     last_walk_zone: Option<usize>,
+    /// The last reel has been shown, and nobody has asked yet.
+    ended: bool,
 }
 
 /// Who plays.
@@ -84,6 +87,7 @@ impl Player {
             toolbelt,
             visuals,
             last_walk_zone: None,
+            ended: false,
         })))
     }
 
@@ -167,6 +171,19 @@ impl Player {
         if let Self::Wearer(state) = self {
             state.locomotion.config = config;
         }
+    }
+
+    /// Whether the last reel has been shown since this was asked last.
+    pub fn take_ended(&mut self) -> bool {
+        match self {
+            Self::Wearer(state) => std::mem::take(&mut state.ended),
+            Self::Script { .. } => false,
+        }
+    }
+
+    /// The film is over: the game begins again in the observatory, which is loaded.
+    pub fn open_again(&mut self) -> bool {
+        self.jump_to_zone(OBSERVATORY) && self.game_mut().open_again()
     }
 
     /// Releases any held items, jumps to `zone`'s spawn point, and re-centers the tracked rig.
@@ -270,6 +287,7 @@ impl Player {
                     toolbelt,
                     visuals,
                     last_walk_zone,
+                    ended,
                 } = state.as_mut();
                 let rig = rig.get_or_insert_with(|| Rig::facing(game.player().yaw, head));
                 let (yaw, pitch) = (game.player().yaw, game.player().pitch);
@@ -288,7 +306,7 @@ impl Player {
                 }
                 let steps = (dt / LONGEST_STEP).ceil().max(1.0);
                 for _ in 0..steps as u32 {
-                    game.step(dt / steps, &input);
+                    *ended |= game.step(dt / steps, &input) == Some(Event::Ended);
                     // Turns and presses happen once.
                     input = Input {
                         forward: input.forward,
@@ -303,7 +321,7 @@ impl Player {
                     _ => None,
                 };
                 let walking = walk_zone.is_some();
-                let mut stage_origin = origin(game, rig, !walking)?;
+                let mut stage_origin = origin(game, rig, !walking, dt)?;
                 let mut actions_world = frame.actions.transformed_by(stage_origin);
                 let mut haptics = HapticQueue::default();
                 if button_goggles && walking && game.goggles_found() {
@@ -325,7 +343,7 @@ impl Player {
                             locomotion.step(dt, true, false, &actions_world, physics)
                         {
                             game.teleport_player(landing);
-                            stage_origin = origin(game, rig, false)?;
+                            stage_origin = origin(game, rig, false, 0.0)?;
                             actions_world = frame.actions.transformed_by(stage_origin);
                             head_world = XrPose::new(
                                 stage_origin.position
@@ -384,16 +402,16 @@ impl Player {
                         *owed = None;
                     }
                 }
-                Ok((origin(&run.game, rig, true)?, HapticQueue::default()))
+                Ok((origin(&run.game, rig, true, dt)?, HapticQueue::default()))
             }
         }
     }
 }
 
-fn origin(game: &Game, rig: &mut Rig, riding: bool) -> BuildResult<XrPose> {
+fn origin(game: &Game, rig: &mut Rig, riding: bool, dt: f32) -> BuildResult<XrPose> {
     let camera = game
         .view(1.0)
         .ok_or("the scene on screen is not loaded")?
         .camera;
-    Ok(rig.origin(camera.eye, camera.target - camera.eye, riding))
+    Ok(rig.origin(camera.eye, camera.target - camera.eye, riding, dt))
 }

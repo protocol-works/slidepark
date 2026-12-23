@@ -493,11 +493,16 @@ impl Game {
     }
 
     /// The film is over, and the game is back where it began, but for the ball in the sky.
-    pub(super) fn encore(&mut self) {
+    pub(crate) fn encore(&mut self) {
         self.encore = true;
         self.restart();
         // The picture opens again out of the dark it closed to.
         self.fade = 0.0;
+        self.hang_the_ball();
+    }
+
+    /// Shows the ball in the observatory's sky, where it is once the film is over.
+    fn hang_the_ball(&mut self) {
         if let Some(scene) = (self.world.zones.get_mut(OBSERVATORY))
             .and_then(Option::as_mut)
             .map(|loaded| &mut loaded.zone.scene)

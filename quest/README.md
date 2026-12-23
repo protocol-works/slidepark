@@ -50,9 +50,14 @@ In the summer of 1936 a hand that holds something has a second use for its other
   picture. A ring closes round it, and after half a second the two have changed places.
 - **Pouring**: tip the can over, or press.
 - **Throwing** at a mark is helped as with the mouse: thrown roughly at it, it hits.
+- **Wheels, levers and buttons** can be pointed at and worked from where one is: hold the button and
+  turn or pull as if the thing were in the hand.
 
 The HUD names the button on the prompt (`TRIGGER`, `GRIP`, `HOLD UP`, `THROW`) and tells each of the
 first three in words until it has been done once. Everything can be reached sitting down.
+
+On a ride the room follows the course of the ride, never its tilt, and turns by no more than 2.5
+radians a second, gently at both ends; where the ride drops straight down it does not turn at all.
 
 The headset must have developer mode enabled for the signed-in account.
 

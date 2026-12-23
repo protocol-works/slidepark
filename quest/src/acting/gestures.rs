@@ -4,7 +4,7 @@
 use relic::prelude::*;
 use relic_xr::XrHand;
 use slidepark::app::playthrough::TICK;
-use slidepark::interact::Target;
+use slidepark::interact::{Target, VrMechanism};
 use slidepark::interact::spec::Pose3;
 
 use super::{ARM, HandPlayer, Way};
@@ -44,6 +44,14 @@ impl HandPlayer<'_> {
                 (from, looking(player.item(item) - from))
             };
             self.bring(hand, 10, aims);
+            // Something is in the way: over it.
+            if matches!(self.state(hand), HandState::Empty) {
+                self.bring(hand, 10, |player| {
+                    let (at, _) = aims(player);
+                    let at = at + Vec3::Y * 0.3;
+                    (at, looking(player.item(item) - at))
+                });
+            }
             let seen = self.state(hand);
             let why = (self.play_of()).vr_item_withheld(
                 self.zone,
@@ -52,13 +60,20 @@ impl HandPlayer<'_> {
                 self.game().player().eye(),
             );
             self.slot(hand).grip = 1.0;
-            self.bring(hand, 4, aims);
+            for _ in 0..4 {
+                self.tick();
+            }
+            if why.is_some() {
+                // It says why not, and that is that.
+                self.slot(hand).grip = 0.0;
+                return self.put_back(hand);
+            }
             if !matches!(
                 self.state(hand),
                 HandState::DistanceLock { .. } | HandState::HoldingItem { .. }
             ) {
                 self.trouble(format!(
-                    "{} is not to be had from afar ({why:?}), {seen:?} became {:?}",
+                    "{} is not to be had from afar, {seen:?} became {:?}",
                     self.name_of(Target::Item(item)),
                     self.state(hand)
                 ));
@@ -76,7 +91,9 @@ impl HandPlayer<'_> {
                 self.tick();
             }
         }
-        if self.held() != Some((hand, item)) {
+        // One of several that are the same is as good as another.
+        let name = |item| self.name_of(Target::Item(item));
+        if self.held().is_none_or(|(by, held)| by != hand || name(held) != name(item)) {
             let state = self.state(hand);
             self.trouble(format!("{} did not come: {state:?}", self.name_of(Target::Item(item))));
             self.slot(hand).grip = 0.0;
@@ -104,7 +121,17 @@ impl HandPlayer<'_> {
             let from = player.pointing(to.normalize_or(Vec3::NEG_Z));
             (from, looking(focus(player).unwrap_or(at) - from))
         });
-        let seen = self.player.hands().and_then(|hands| hands.uses(hand));
+        let seen = |player: &Self| player.player.hands().and_then(|hands| hands.uses(hand));
+        if seen(self) != Some(target) {
+            // Over what is in the way.
+            self.bring(hand, 10, |player| {
+                let to = focus(player).unwrap_or(at);
+                let way = (to - player.eye()).normalize_or(Vec3::NEG_Z);
+                let from = player.pointing(way) + Vec3::Y * 0.3;
+                (from, looking(to - from))
+            });
+        }
+        let seen = seen(self);
         if seen != Some(target) {
             self.trouble(format!("{} is not what {seen:?} is", self.name_of(target)));
         }
@@ -215,12 +242,32 @@ impl HandPlayer<'_> {
         }
     }
 
+    /// Waits for as long as something still stands in the way of `fixture`: the hands take longer
+    /// than a key, and what has its own clock has gone on meanwhile.
+    fn patience(&mut self, fixture: usize) {
+        for _ in 0..60 {
+            let blocked = (self.game().world.zone(self.zone))
+                .and_then(|loaded| loaded.zone.gameplay.fixtures.get(fixture))
+                .and_then(|def| {
+                    let world = &self.game().world;
+                    self.play_of().vr_step_blocked(self.zone, world, def.step)
+                });
+            if blocked.is_none() {
+                return;
+            }
+            self.wait(1.0);
+        }
+    }
+
     /// Works a toy or a fixture with a free hand. A wheel goes round `turns` times.
     pub fn work(&mut self, target: Target, turns: f32) {
         let hand = match self.held() {
             Some((XrHand::Right, _)) => XrHand::Left,
             _ => XrHand::Right,
         };
+        if let Target::Fixture(fixture) = target {
+            self.patience(fixture);
+        }
         let play = self.play_of();
         let (mechanism, focus) = match target {
             Target::Toy(i) => (
@@ -288,8 +335,12 @@ impl HandPlayer<'_> {
                     self.tick();
                 }
             }
-            // Pressed, or not to be.
-            _ => {}
+            // A button is pressed, and that is that.
+            state => {
+                if let Some(VrMechanism::Wheel { .. } | VrMechanism::Lever { .. }) = mechanism {
+                    self.trouble(format!("{} is not in the hand: {state:?}", self.name_of(target)));
+                }
+            }
         }
         self.slot(hand).grip = 0.0;
         self.tick();
