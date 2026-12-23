@@ -3,7 +3,7 @@
 
 use relic::prelude::*;
 
-use super::door::{LEAF, brass, frame, leaf, paint, painted, polish};
+use super::door::{LEAF, frame, hinges, knobs, leaf, paint, painted, polish};
 use super::state::HINGE;
 use super::{DOOR, OPENING};
 use crate::interact::spec::Pose3;
@@ -63,7 +63,8 @@ impl Shut {
         for (mesh, stuff, off) in [
             (painted(frame()), self.paint, Vec3::ZERO),
             (painted(leaf()), self.paint, hinge),
-            (brass(), self.brass, hinge),
+            (knobs(), self.brass, hinge),
+            (hinges(), self.brass, hinge),
         ] {
             let part = Mesh::new(Geometry::custom(mesh), stuff)
                 .with_name("way-back-part")

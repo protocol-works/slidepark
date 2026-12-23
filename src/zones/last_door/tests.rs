@@ -1,7 +1,7 @@
 use relic::prelude::*;
 
-use super::state::{COME, HANDLE, HINGE, LAY, LOOK, LastDoor, OPEN, SWINGS, Stage};
-use super::{DOOR, FAR, FLOOR, band};
+use super::state::{COME, GROWS, HANDLE, HINGE, LAY, LOOK, LastDoor, OPEN, STANDS, SWINGS, Stage};
+use super::{BEHIND, DOOR, FAR, FLOOR, band};
 use crate::interact::film::{Acts, Facts, Machine, Year};
 
 const TICK: f32 = 1.0 / 60.0;
@@ -89,6 +89,34 @@ fn the_tunnel_goes_by_and_then_the_door_is_there() {
     );
 }
 
+/// Which frame the walker is just going through: the frames come towards them, and they go towards the door.
+fn goes_through(walker: &Walker) -> f32 {
+    let far = (FAR + BEHIND) / (walker.before() + BEHIND);
+    walker.door.passed + far.ln() / GROWS.ln()
+}
+
+/// The frames go by faster than ever while the door comes, and with it they come to rest.
+#[test]
+fn it_all_rushes_past_in_the_end() {
+    let mut walker = Walker::inside();
+    let mut paces = Vec::new();
+    while walker.acts.steps & (1 << COME) == 0 {
+        let was = goes_through(&walker);
+        walker.walk(Vec3::NEG_Z * 2.8, 0.101);
+        paces.push((walker.before(), (goes_through(&walker) - was) / 0.1));
+        assert!(paces.len() < 400);
+    }
+    let most = |near: std::ops::Range<f32>| {
+        (paces.iter().filter(|(at, _)| near.contains(at)))
+            .fold(0.0, |most, (_, pace)| pace.max(most))
+    };
+    let (walk, rush) = (most(13.5..FAR), most(3.0..12.9));
+    assert!(rush > walk * 1.6, "{rush} after {walk}");
+    // Never so many that it flickers.
+    assert!(rush < 2.8, "{rush}");
+    assert!(paces[paces.len() - 1].1 < walk, "{:?}", paces.last());
+}
+
 /// Whoever runs sees all of it too.
 #[test]
 fn nobody_gets_through_it_faster_by_running() {
@@ -151,8 +179,8 @@ fn it_all_goes_backwards_too() {
     walker.feet = DOOR + Vec3::new(0.0, FLOOR, band::distance(band::LONG));
     walker.walk(Vec3::ZERO, 0.1);
     // As far as the door is still at hand, and then all of the tunnel.
-    walker.walk(Vec3::Z * 2.8, (3.5 + band::LONG) / 2.8);
-    let back = walker.before() - 3.5 - FAR;
+    walker.walk(Vec3::Z * 2.8, (8.0 + band::LONG) / 2.8);
+    let back = walker.before() - 8.0 - FAR;
     assert!(back.abs() < 0.2, "{back}");
     assert!(walker.door.passed.abs() < 0.7, "{}", walker.door.passed);
     // Whoever keeps going has not much farther to come back.
@@ -237,7 +265,7 @@ fn the_goggles_are_laid_down_and_then_it_opens() {
     // Not before there is a star over it.
     walker.walk(Vec3::ZERO, HANDLE + 1.0);
     assert!(matches!(walker.door.stage, Stage::Tried(..)) && walker.acts.open & 1 == 0);
-    walker.walk(Vec3::ZERO, 4.0 + SWINGS);
+    walker.walk(Vec3::ZERO, STANDS - HANDLE - 1.0 + SWINGS);
     assert!(walker.feet.z - DOOR.z > 1.1, "{}", walker.feet);
     assert!(walker.door.leaf() > 2.3 && walker.acts.open & 1 == 1);
     assert!(!walker.acts.onward);
@@ -286,7 +314,7 @@ fn nobody_walks_through_the_leaf() {
                 if early {
                     walker.door.stage = Stage::Laid(1.0);
                 }
-                for tick in 0..((0.5 + 6.6 + SWINGS) / TICK) as u32 {
+                for tick in 0..((0.5 + STANDS + SWINGS) / TICK) as u32 {
                     if tick == 30 {
                         walker.done |= 1 << OPEN;
                     }

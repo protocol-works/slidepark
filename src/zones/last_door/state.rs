@@ -16,6 +16,8 @@ pub(super) const GROWS: f32 = 1.42;
 /// goes along under whoever goes farther out, and at the second all of it does.
 const ASIDE: [f32; 2] = [1.2, 3.0];
 const PAST: [f32; 2] = [0.8, 2.4];
+/// The same to the side once they are at the door, so that there is room to go round the table.
+const ROOM: [f32; 2] = [3.0, 6.0];
 /// How far from the door one gets once there is nothing round it any more.
 pub(super) const OUT: f32 = 24.0;
 /// How much faster the frames come, and how much faster all that turns goes round, when it is at its wildest.
@@ -23,11 +25,15 @@ const HURRY: f32 = 1.7;
 const WHIRLS: f32 = 1.3;
 /// From how many frames on all of it turns faster still, over how many, and how much.
 const FEVER: [f32; 3] = [11.0, 4.0, 0.9];
+/// From how near the door on all of it comes to rest, over how many metres, and how much is left of its hurry there.
+const RESTS: [f32; 3] = [2.4, 9.0, 0.25];
+/// From how many frames on it dawns in the diamond's night too, over how many, and how much of the night is left.
+const PALES: [f32; 3] = [18.0, 5.0, 0.8];
 /// How wild it is at least as far as their pace goes, or nobody would see at first that walking is of use here.
 const WARM: f32 = 0.35;
 /// How far out from where one gets to it is ordinary ground, once one has been there, and how far anybody can walk back
 /// from where the tunnel begins before it stands still for them.
-const SLACK: f32 = 3.5;
+const SLACK: f32 = 8.0;
 const BACK: f32 = 12.0;
 /// Seconds whoever comes in with the diamond already showing sees the empty sea before the tunnel opens.
 const SEES: f32 = 8.5;
@@ -37,18 +43,18 @@ const OPENS: f32 = 3.0;
 /// piece takes for it; the same for their light, which is the last there is to be seen of them; and for the night round them.
 const METAL_FADES: [f32; 2] = [0.4, 1.4];
 const LIGHT_FADES: [f32; 2] = [0.8, 4.0];
-const NIGHT_FADES: [f32; 2] = [1.0, 5.0];
+const NIGHT_FADES: [f32; 2] = [1.7, 4.5];
 /// From how far away on the leaf swings back a little, and over how many metres.
 const CALMS: [f32; 2] = [3.5, 8.0];
 /// Seconds the diamond takes to become a star, and the door to open.
-pub(super) const RISES: f32 = 6.2;
+pub(super) const RISES: f32 = 7.4;
 pub(super) const SWINGS: f32 = 3.4;
 /// Seconds after which the door may open, so that the star is there before anybody is through, and that its handle takes
 /// at least.
-const STANDS: f32 = 6.6;
+pub(super) const STANDS: f32 = 7.0;
 pub(super) const HANDLE: f32 = 1.3;
 /// How much farther the leaf comes when somebody tries it.
-const GIVES: f32 = 0.20;
+const GIVES: f32 = 0.35;
 /// The door stands ajar, in radians: on the plain sea; for whoever comes to it out of the tunnel, who would see no light
 /// past the leaf if it stood any closer; for whoever is still on the way; and in the end wide open.
 const AJAR: f32 = 0.42;
@@ -72,8 +78,10 @@ const DEEPER: f32 = 18.0;
 /// through.
 const CLEARS: [f32; 2] = [0.10, 0.35];
 const FREE: f32 = 0.51;
-/// Seconds in which the leaf gives under a hand, and how much of all it gives before it swings.
-const HAND: (f32, f32) = (0.4, 0.5);
+/// Seconds in which the leaf gives under a hand, and how much of all it gives before it swings; the rest comes faster and
+/// faster, and the swing goes on from there.
+const HAND: (f32, f32) = (0.4, 0.3);
+const GOES_ON: f32 = 0.4;
 /// Where it hangs.
 pub(super) const HINGE: Vec3 = Vec3::new(DOOR.x - OPENING.x * 0.5 + 0.003, DOOR.y, DOOR.z + 0.06);
 /// Where the eye is as good as in the picture.
@@ -178,7 +186,8 @@ impl LastDoor {
     pub fn stirs(&self) -> f32 {
         match self.stage {
             Stage::Tried(t, _) => {
-                HAND.1 * smooth(t / HAND.0) + (1.0 - HAND.1) * smooth(t / self.waits())
+                let k = (t / self.waits()).clamp(0.0, 1.0);
+                HAND.1 * smooth(t / HAND.0) + (1.0 - HAND.1) * k * k
             }
             Stage::Opening(..) => 1.0,
             _ => 0.0,
@@ -234,7 +243,8 @@ impl LastDoor {
 
     /// How much of the diamond's night there is, `0.0..=1.0`.
     pub fn night(&self) -> f32 {
-        smooth(self.open * 1.4) * self.left(NIGHT_FADES)
+        let pales = smooth((self.passed.abs() - PALES[0]) / PALES[1]);
+        smooth(self.open * 1.4) * self.left(NIGHT_FADES) * (1.0 - (1.0 - PALES[2]) * pales)
     }
 
     /// How far before the door the player is, in metres.
@@ -248,7 +258,8 @@ impl LastDoor {
         match self.stage {
             Stage::Opening(t, _) => {
                 let from = ajar + GIVES;
-                from + (WIDE - from) * smooth(t / SWINGS)
+                let k = (t / SWINGS).clamp(0.0, 1.0);
+                from + (WIDE - from) * (smooth(k) + GOES_ON * k * (1.0 - k) * (1.0 - k))
             }
             Stage::Tried(..) => ajar + GIVES * self.stirs(),
             _ => {
@@ -258,12 +269,12 @@ impl LastDoor {
         }
     }
 
-    /// Takes back whoever goes too far to the side: the sand goes by under them.
-    fn beside(&mut self, feet: Vec3) -> f32 {
+    /// Takes back whoever goes farther to the side than `aside`: the sand goes by under them.
+    fn beside(&mut self, feet: Vec3, aside: [f32; 2]) -> f32 {
         let was = self.was.map_or(feet.x, |was| was.x);
         // Nobody is moved who does not move.
         let out = feet.x - was;
-        let far = smooth((feet.x.abs() - ASIDE[0]) / (ASIDE[1] - ASIDE[0]));
+        let far = smooth((feet.x.abs() - aside[0]) / (aside[1] - aside[0]));
         let back = if out * feet.x > 0.0 { -out * far } else { 0.0 };
         self.drifted += back;
         back
@@ -273,7 +284,7 @@ impl LastDoor {
     fn endless(&mut self, feet: Vec3) -> Vec3 {
         let gone = FAR - (feet.z - DOOR.z);
         self.walked += gone;
-        Vec3::new(self.beside(feet), 0.0, gone)
+        Vec3::new(self.beside(feet, ASIDE), 0.0, gone)
     }
 
     /// The tunnel after `walked` metres: whoever walks is taken to where the door is as near as it is by then, and the
@@ -285,7 +296,8 @@ impl LastDoor {
         // Nobody gets through it any faster by running.
         let most = WALK_SPEED * dt * 1.02;
         let along = (was - now).clamp(-most, most);
-        let mut carry = Vec3::X * self.beside(feet);
+        let aside = if walked >= band::LONG { ROOM } else { ASIDE };
+        let mut carry = Vec3::X * self.beside(feet, aside);
         // Once there one goes where one likes, but not off behind the door.
         let next = if walked >= band::LONG {
             band::LONG + (there - now).clamp(-most, 0.0)
@@ -303,15 +315,13 @@ impl LastDoor {
         carry.z = band::distance(next) + slack - now;
         // What one has walked and not come nearer by has gone by under one's feet.
         let came = was - (now + carry.z);
-        let past = |went: f32, pace: f32| {
-            let far = went * pace - came;
-            if far * went > 0.0 { far } else { 0.0 }
-        };
-        self.walked += past(along, 1.0);
-        // As large as the frame is that one is just going through. They come the faster the more of them have gone.
+        let past = along - came;
+        self.walked += if past * along > 0.0 { past } else { 0.0 };
+        // The frames come on top of that, or nobody would feel how fast it is when the door comes at last. As large as
+        // the frame is that one is just going through. They come the faster the more of them have gone.
         let large = was - slack + BEHIND;
         let pace = (1.0 + HURRY * self.heat().max(WARM)) * band::flows(next);
-        self.passed += past(next - walked, pace) / (large * GROWS.ln());
+        self.passed += (next - walked) * pace / (large * GROWS.ln());
         (next, carry)
     }
 
@@ -448,7 +458,14 @@ impl Machine for LastDoor {
             self.was = Some(feet + acts.carry);
         }
         let fever = FEVER[2] * smooth((self.passed.abs() - FEVER[0]) / FEVER[1]);
-        self.turns += dt * (1.0 + WHIRLS * self.heat() + fever);
+        // It comes to rest with whoever has got there.
+        let far = if self.stage == Stage::Worn {
+            smooth((self.before() - RESTS[0]) / RESTS[1])
+        } else {
+            0.0
+        };
+        let hurry = (WHIRLS * self.heat() + fever) * (RESTS[2] + (1.0 - RESTS[2]) * far);
+        self.turns += dt * (1.0 + hurry);
         let tunnel = matches!(self.place, Place::Tunnel(_) | Place::Reached(_));
         if tunnel {
             self.open = (self.open + dt / OPENS).min(1.0);

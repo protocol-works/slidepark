@@ -122,13 +122,12 @@ pub(super) fn leaf() -> MeshData {
     parts.mesh()
 }
 
-/// Knobs, a rose under each, the keyhole and three hinges.
-pub(super) fn brass() -> MeshData {
+/// The knobs, with a rose under each.
+pub(super) fn knobs() -> MeshData {
     let mut parts = Parts::new();
-    let at = Vec3::new(OPENING.x - 0.063, 0.98, 0.0);
     for face in [-1.0_f32, 1.0] {
         let out = Quat::from_rotation_x(face * PI * 0.5);
-        let from = at + Vec3::Z * face * LEAF * 0.5;
+        let from = KNOB + Vec3::Z * face * LEAF * 0.5;
         let foot = [
             (0.0, 0.0),
             (0.026, 0.0),
@@ -142,6 +141,18 @@ pub(super) fn brass() -> MeshData {
         });
         let line: Vec<(f32, f32)> = foot.into_iter().chain(bulb).collect();
         parts.turned(&line, 28, from, out);
+    }
+    parts.mesh()
+}
+
+/// Where the knobs are, in the middle of the leaf.
+const KNOB: Vec3 = Vec3::new(OPENING.x - 0.063, 0.98, 0.0);
+
+/// The rest of its brass: the keyhole and three hinges.
+pub(super) fn hinges() -> MeshData {
+    let mut parts = Parts::new();
+    for face in [-1.0_f32, 1.0] {
+        let from = KNOB + Vec3::Z * face * LEAF * 0.5;
         parts.block(
             Vec3::new(0.02, 0.05, 0.004),
             0.0015,
@@ -262,7 +273,7 @@ fn dust() -> Texture2D {
             let off = from.min(cup.max(0.0));
             let clean = smooth((off - 0.002) / 0.026);
             // It lies thickest right round where something has stood.
-            let rim = 0.20 * (-((off - 0.022) / 0.012).powi(2)).exp();
+            let rim = 0.08 * (-((off - 0.022) / 0.012).powi(2)).exp();
             let edge = (Vec2::new(TOP.x, TOP.z) * 0.5 - at.abs()).min_element();
             // Finer and coarser patches, as it falls.
             let speck = |size: u32, seed: u32| {
@@ -271,8 +282,14 @@ fn dust() -> Texture2D {
                 let mixed = (cell ^ seed).wrapping_mul(0xc2b2_ae3d);
                 ((mixed ^ (mixed >> 15)) % 1024) as f32 / 1024.0
             };
-            let cover = 0.13 + 0.09 * speck(1, 3) + 0.05 * speck(2, 5) + 0.03 * speck(5, 7) + rim;
-            let alpha = cover * clean * (0.35 + 0.65 * smooth(edge / 0.13)) * smooth(edge / 0.03);
+            // And where it has been blown about.
+            let drift = 0.06
+                * ((at.x * 31.0 + 1.9 * (at.y * 23.0).sin()).sin()
+                    + (at.y * 43.0 - 1.4 * (at.x * 37.0 + 0.7).sin()).sin())
+                * 0.5;
+            let fine = 0.09 * speck(1, 3) + 0.05 * speck(2, 5) + 0.03 * speck(5, 7);
+            let cover = 0.13 + drift + fine + rim;
+            let alpha = cover * clean * (0.20 + 0.80 * smooth(edge / 0.13)) * smooth(edge / 0.03);
             texels.extend([196, 186, 170, (alpha.clamp(0.0, 1.0) * 255.0) as u8]);
         }
     }
@@ -363,9 +380,23 @@ impl Threshold {
         };
         hang(scene, sill, wood, "door-sill", DOOR, whole);
         let turns = hang(scene, painted(leaf()), paint, "door-leaf", HINGE, whole);
-        let fittings = hang(scene, brass(), brass_stuff, "door-brass", Vec3::ZERO, turns);
-        // Only its brass is outlined, or there would be a bright line all round the leaf.
-        uses.leaf = vec![fittings];
+        hang(
+            scene,
+            hinges(),
+            brass_stuff,
+            "door-hinges",
+            Vec3::ZERO,
+            turns,
+        );
+        // Only its knobs are outlined, or there would be a bright line all round the leaf.
+        uses.leaf = vec![hang(
+            scene,
+            knobs(),
+            brass_stuff,
+            "door-knobs",
+            Vec3::ZERO,
+            turns,
+        )];
 
         // As far as the sea wets it, it is darker and shines.
         let [wet, dark] = {
@@ -482,7 +513,10 @@ impl Threshold {
         for (light, bright) in [
             (self.warm, 1.5 * door.lights() * door.glare()),
             // The edge of the leaf comes very near it as that swings open.
-            (self.white, 2.1 * night * (1.0 - 0.7 * smooth((door.leaf() - 0.44) / 0.22))),
+            (
+                self.white,
+                2.1 * night * (1.0 - 0.7 * smooth((door.leaf() - 0.44) / 0.22)),
+            ),
             (self.lamp, 0.5 * night),
         ] {
             if let Some(light) = scene.point_lights_mut().get_mut(light) {

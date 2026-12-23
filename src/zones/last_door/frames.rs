@@ -34,6 +34,36 @@ pub(super) fn ring(count: usize, out: f32, from: f32) -> impl Iterator<Item = (f
     })
 }
 
+/// The skin of a round bar that bends: `line` lists where it goes through, which way, and how thick it is there. It is
+/// open at both ends, for whatever goes on from there.
+fn skin(parts: &mut Parts, line: impl Iterator<Item = (Vec3, Vec3, f32)>, sides: u16) {
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let (mut far, mut was) = (0.0, None);
+    for (k, (at, way, thick)) in line.enumerate() {
+        let way = way.normalize_or(Vec3::Z);
+        far += was.replace(at).map_or(0.0, |was| at.distance(was));
+        // As it lies to the way through, so that it fits the next one.
+        let out = at.with_z(0.0);
+        let out = (out - way * out.dot(way)).normalize_or(way.any_orthonormal_vector());
+        let across = way.cross(out);
+        for side in 0..=sides {
+            let turn = f32::from(side) / f32::from(sides) * TAU;
+            let normal = out * turn.cos() + across * turn.sin();
+            let place = at + normal * thick;
+            let uv = [turn * thick, far];
+            (mesh.vertices).push(Vertex::new(place.to_array(), normal.to_array(), uv));
+        }
+        if k > 0 {
+            let above = k as u16 * (sides + 1);
+            for side in 0..sides {
+                let (a, b) = (above - sides - 1 + side, above + side);
+                mesh.indices.extend([a, a + 1, b, b, a + 1, b + 1]);
+            }
+        }
+    }
+    parts.add(&mesh, Mat4::IDENTITY);
+}
+
 /// A hoop round Z: `out` from the middle, `thick` through.
 fn hoop(parts: &mut Parts, out: f32, thick: f32, z: f32, fine: u32) {
     let mesh = torus_mesh(out, thick, 2 + fine, 32 * fine);
@@ -350,7 +380,7 @@ pub(super) const RIBBONS: [Ribbons; 3] = [
 pub(super) const PANES: usize = 4;
 const POINTS: f32 = 0.5;
 /// Beads on a ribbon from one frame to the next.
-const STRUNG: usize = 6;
+pub(super) const STRUNG: usize = 6;
 
 /// What a ribbon is made of.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -366,10 +396,29 @@ impl Ribbons {
     /// Where the first pane is, `along` it (`0.0..=1.0`) and `across` it (`-1.0..=1.0`). All of it grows as it goes, as
     /// the frames do.
     fn at(&self, along: f32, across: f32) -> Vec3 {
-        let far = (along + POINTS * (1.0 - across.abs())) / PANES as f32;
+        let far = Self::far(along, across);
         let angle = self.twist * far + self.half * across;
         let out = self.out * (1.0 - 0.05 * (1.0 - across * across).max(0.0));
         Vec3::new(angle.cos() * out, angle.sin() * out, 1.0) * GROWS.powf(far) - Vec3::Z
+    }
+
+    /// How far that is on the way from one frame to the next.
+    fn far(along: f32, across: f32) -> f32 {
+        (along + POINTS * (1.0 - across.abs())) / PANES as f32
+    }
+
+    /// A round bar along it, `across` from its middle and `thick` where it begins, of `long` pieces: it ends as the one on
+    /// the next pane begins.
+    fn bar(&self, parts: &mut Parts, across: f32, thick: f32, (long, sides): (u32, u16)) {
+        // Beyond the edge it goes on as the edge does.
+        let along = |j: f32| j / long as f32 + POINTS * (across.abs() - 1.0).max(0.0);
+        let line = (0..=long).map(|j| {
+            let j = j as f32;
+            let way = self.at(along(j + 0.05), across) - self.at(along(j - 0.05), across);
+            let grown = GROWS.powf(Self::far(along(j), across));
+            (self.at(along(j), across), way, thick * grown)
+        });
+        skin(parts, line, sides);
     }
 
     /// Where every pane between a frame and the next is, seen from the first one: ribbon by ribbon.
@@ -403,20 +452,18 @@ impl Ribbons {
         // Right before one's eyes the lead has to bend with the glass.
         let (wide, long) = (2 * fine, if fine < FINE[0] { fine + 1 } else { fine * 2 });
         let across = |i: u32| i as f32 / wide as f32 * 2.0 - 1.0;
-        let along = |j: u32| j as f32 / long as f32;
+        let sides = 3 + fine as u16;
         let mut parts = Parts::new();
         match of {
             Ribbon::Glass => return self.pane(wide, long),
             Ribbon::Lead => {
                 let thick = 0.011 * self.out;
-                for i in 0..wide {
-                    parts.rod(
-                        self.at(0.0, across(i)),
-                        self.at(0.0, across(i + 1)),
-                        thick * 0.75,
-                        3 + fine,
-                    );
-                }
+                let line = (0..=wide).map(|i| {
+                    let way = self.at(0.0, across((i + 1).min(wide)))
+                        - self.at(0.0, across(i.saturating_sub(1)));
+                    (self.at(0.0, across(i)), way, thick * 0.75)
+                });
+                skin(&mut parts, line, sides);
                 for (side, thick) in [
                     (-1.0, thick),
                     (-0.5, thick * 0.35),
@@ -424,19 +471,12 @@ impl Ribbons {
                     (0.5, thick * 0.35),
                     (1.0, thick),
                 ] {
-                    for j in 0..long {
-                        let ends = [self.at(along(j), side), self.at(along(j + 1), side)];
-                        parts.rod(ends[0], ends[1], thick, 3 + fine);
-                    }
+                    self.bar(&mut parts, side, thick, (long, sides));
                 }
             }
             Ribbon::Tube => {
                 for side in [-1.13_f32, 1.13] {
-                    // Beyond the edge it goes on as the edge does.
-                    let at = |j: u32| self.at(along(j) + POINTS * (side.abs() - 1.0), side);
-                    for j in 0..long {
-                        parts.rod(at(j), at(j + 1), 0.0062 * self.out, 3 + fine);
-                    }
+                    self.bar(&mut parts, side, 0.0062 * self.out, (long, sides));
                 }
             }
         }

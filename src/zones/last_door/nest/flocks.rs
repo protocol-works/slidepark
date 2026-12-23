@@ -6,12 +6,15 @@ use relic::core::sphere_mesh;
 use relic::prelude::*;
 
 use super::super::frames::{
-    self, DEEP, FINE, HOLE, MEDAL, MEDALS, OUTER, PANES, RIBBONS, RIM, Ribbon, ring,
+    self, DEEP, FINE, HOLE, MEDAL, MEDALS, OUTER, PANES, RIBBONS, RIM, Ribbon, STRUNG, ring,
 };
+use super::glass;
 use super::order::{FRAMES, ROUND, has};
 use crate::interact::kit::plain;
 use crate::vision::{Bloom, Stuff, petals};
 
+/// Pieces one after the other on the way from one frame to the next, at the most.
+pub(super) const STEPS: usize = if PANES > STRUNG { PANES } else { STRUNG };
 /// Seconds a medallion takes to go round once.
 const TURN: f32 = 26.0;
 /// Seconds a web takes to go round.
@@ -40,6 +43,8 @@ pub(super) struct Flock {
     pub hues: Vec<f32>,
     /// And the colours they have in each place.
     pub tones: Vec<[f32; 3]>,
+    /// Pieces one after the other on the way from one frame to the next, if that goes on from each to the next one.
+    pub steps: usize,
     pub spins: Spins,
     /// What a frame has to have for it to be there.
     pub needs: u16,
@@ -98,6 +103,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
             on: on.to_vec(),
             tones: vec![[1.0; 3]; hues.len() * FRAMES],
             hues,
+            steps: 1,
             spins,
             needs,
             winds: None,
@@ -369,6 +375,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
             on: on.to_vec(),
             tones: vec![[1.0; 3]; hues.len() * FRAMES],
             hues,
+            steps: 1,
             spins: Spins::Not,
             needs,
             winds: None,
@@ -385,10 +392,13 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
         has::RIBBONS,
         Shines::Not,
     );
-    winds.push(((0.41, ROUND), 0.0, false));
-    // Large panes only have the colour of their own light, or they look painted.
-    let mut clear = stuff.glass;
-    clear.color = [0.12; 3];
+    winds.push(((0.41, ROUND), 0.0, false, 1));
+    // Large panes only have the colour of their own light, or they look painted, and are of a calmer glass, or they look
+    // like wood.
+    let mut clear = stuff
+        .glass
+        .with_emissive_map(crate::assets::register(scene, &glass::rolled()));
+    (clear.color, clear.roughness) = ([0.12; 3], 0.28);
     // What is nearest is drawn last, as one sees through all of it while it fades.
     for n in [1, 2, 0] {
         let ribbons = RIBBONS[n];
@@ -425,6 +435,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
                 (ribbons.twist, ribbons.round),
                 LATER[n],
                 of == Ribbon::Glass,
+                PANES,
             ));
         }
         if n < 2 {
@@ -434,11 +445,12 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
                 .collect();
             let beads = shaped(&drop, SMALL_DROP, stuff.glass, &on, "nest-beads");
             add(scene, beads, &on, hues, has::LIGHT, Shines::Glass);
-            winds.push(((ribbons.twist, ribbons.round), 0.0, false));
+            winds.push(((ribbons.twist, ribbons.round), 0.0, false, STRUNG));
         }
     }
-    for (flock, (winds, later, large)) in flocks[first..].iter_mut().zip(winds) {
+    for (flock, (winds, later, large, steps)) in flocks[first..].iter_mut().zip(winds) {
         (flock.winds, flock.later, flock.large) = (Some(winds), later, large);
+        flock.steps = steps;
     }
     flocks
 }

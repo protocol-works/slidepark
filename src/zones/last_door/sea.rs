@@ -213,7 +213,7 @@ pub(super) fn around() -> EnvironmentMap {
         // Only on the side that is behind them.
         let there =
             smooth(way.z * 2.2) * smooth((way.y + 0.25) * 3.0) * smooth((0.92 - way.y) * 3.0);
-        let strip = (round * 7.0 + 0.6).cos().max(0.0).powi(14);
+        let strip = (round * 7.0 + 0.6).cos().max(0.0).powi(8);
         std::array::from_fn(|c| {
             texel[c] * (1.0 - 0.55 * there) + [9.5, 7.0, 4.4][c] * strip * there
         })

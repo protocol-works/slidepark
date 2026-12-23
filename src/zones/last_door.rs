@@ -47,6 +47,10 @@ const BEHIND: f32 = 9.0;
 /// Where the goggles come to lie: the middle of the table's top.
 const TABLE: Vec3 = Vec3::new(1.18, 0.7, 0.42);
 
+/// Times the other room is drawn as soon as one comes in, behind the light in the doorway, where nobody sees it: the first
+/// time is a slow one, and is not to be when the door swings open.
+const WARMS: u8 = 3;
+
 /// Everything there is to use.
 fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
     let shut = Vec3::new(OPENING.x, OPENING.y, 0.1);
@@ -114,7 +118,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     // Leaf gold, with the wear of the old brass but not its stains.
     let mut gilt = (old.material(&mut scene, "brass", 0.4)?)
-        .with_normal_scale(0.35)
+        .with_normal_scale(0.18)
         .with_rim(0.0);
     gilt.albedo_map = None;
     // Its wear is about half as rough as the number says.
@@ -173,11 +177,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.portals.push(portal);
 
     let read = machine.clone();
+    let mut warms = WARMS;
     zone.animate = Some(Box::new(move |scene: &mut Scene, time| {
         let now = *read.borrow();
         let star = threshold.draw(scene, &now, time);
         // There is nothing but light to be seen in the doorway before that.
-        room.set_shown(scene, now.shows());
+        room.set_shown(scene, now.shows() || warms > 0);
+        warms = warms.saturating_sub(1);
         path.draw(scene, &now, time);
         nest.draw(scene, &now);
         let night = now.night();
@@ -244,8 +250,10 @@ fn script() -> Vec<Step> {
         Step::Shot("fading"),
         Step::Wait(0.8),
         Step::Shot("faint"),
-        Step::LookAt(TABLE + Vec3::Y * 0.9),
+        Step::LookAt(TABLE + Vec3::Y * 0.8),
         Step::Shot("diamond"),
+        Step::LookAt(DOOR + Vec3::new(0.6, 1.4, 0.0)),
+        Step::Shot("leaves"),
         Step::Wait(6.0),
         Step::WalkTo(DOOR + Vec3::new(2.4, 0.0, 0.4)),
         Step::WalkTo(DOOR + Vec3::new(2.2, 0.0, -2.4)),

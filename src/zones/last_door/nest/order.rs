@@ -6,6 +6,8 @@ use relic::prelude::*;
 
 use super::super::state::{GROWS, smooth};
 use super::super::{BEHIND, FAR};
+use crate::neon::hue;
+use crate::vision::{chance, pane_colour};
 
 /// Frames there are at a time, and how many of them the player has behind them.
 pub(super) const FRAMES: usize = 17;
@@ -26,9 +28,19 @@ pub(super) const LEANT: [f32; 2] = [4.0, 4.0];
 pub(super) const GOLD: i64 = 3;
 pub(super) const RIBS: i64 = 9;
 pub(super) const LIGHT: i64 = 14;
-pub(super) const DAWNS: i64 = 19;
-/// Where on the wheel those colours are, and how far to either side of it: from orange over rose to violet.
-const MORNING: [f32; 2] = [0.59, 0.23];
+pub(super) const DAWNS: i64 = 21;
+/// Those colours, in linear light: gold, coral, rose and lilac, as deep as they are in a sky, or they are only beige. And over
+/// how many frames the rose goes out of them, and how much of it, so that it is the lighter the nearer the door is.
+const MORNING: [Vec3; 4] = [
+    Vec3::new(1.0, 0.46, 0.05),
+    Vec3::new(1.0, 0.17, 0.07),
+    Vec3::new(1.0, 0.10, 0.34),
+    Vec3::new(0.52, 0.20, 1.0),
+];
+const PALES: [f32; 2] = [6.0, 0.4];
+/// How bright the first of them are, how much brighter each is than the last one, and how bright they get: never as
+/// bright as the door.
+const BRIGHTENS: [f32; 3] = [0.74, 0.07, 1.05];
 
 /// What a frame can have.
 pub(super) mod has {
@@ -124,13 +136,29 @@ pub(super) fn tint(id: i64) -> f32 {
     id as f32 * 0.115
 }
 
-/// The colour that something on frame `id` really has that would be `around` on the wheel: in the end there are none left
-/// but those of the morning.
-pub(super) fn dawns(id: i64, around: f32) -> f32 {
+/// The colour of something on frame `id` that is `around` on the wheel: in the end there are none left but those of the
+/// morning. Panes of glass have a number, for no two of them are the same.
+pub(super) fn colour(id: i64, around: f32, pane: Option<u32>) -> [f32; 3] {
     if id.abs() < DAWNS {
-        return around;
+        let [r, g, b, _] = hue(around);
+        return pane.map_or([r, g, b], |n| pane_colour(around, n));
     }
+    let off = pane.map_or(0.0, |n| chance(n ^ 0x55aa) * 0.12 - 0.06);
     // There and back again, so that nothing jumps where the wheel begins anew.
-    let there = (around.rem_euclid(1.0) * 2.0 - 1.0).abs() * 2.0 - 1.0;
-    MORNING[0] + MORNING[1] * there
+    let there = 1.0 - ((around + off).rem_euclid(1.0) * 2.0 - 1.0).abs();
+    let late = smooth((id.abs() - DAWNS) as f32 / PALES[0]);
+    let at = there * (1.0 - PALES[1] * late) * (MORNING.len() - 1) as f32;
+    let first = (at as usize).min(MORNING.len() - 2);
+    let tone = MORNING[first].lerp(MORNING[first + 1], at - first as f32);
+    (tone * pane.map_or(1.0, |n| 0.55 + 0.45 * chance(n))).to_array()
+}
+
+/// How bright the light of frame `id` is beside that of the others.
+pub(super) fn bright(id: i64) -> f32 {
+    let id = id.abs();
+    if id >= DAWNS {
+        return (BRIGHTENS[0] + BRIGHTENS[1] * (id - DAWNS) as f32).min(BRIGHTENS[2]);
+    }
+    // There is nothing else.
+    if id >= LIGHT { 1.45 } else { 1.0 }
 }

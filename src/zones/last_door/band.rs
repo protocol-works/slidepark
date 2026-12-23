@@ -14,6 +14,9 @@ const FAST: f32 = 2.5;
 const HOLDS: f32 = 80.0;
 const GIVES: f32 = 5.0;
 const RESTS: f32 = 2.4;
+/// From how many metres on the tunnel's own pace dies away: only in the last steps, so that all of it comes past while
+/// the door does.
+const RUSHES: f32 = 84.0;
 /// Metres to walk until one is there.
 pub(super) const LONG: f32 = HOLDS + GIVES + RESTS;
 
@@ -29,9 +32,9 @@ pub(super) fn distance(walked: f32) -> f32 {
         + (FAST - 1.0) * RESTS * eased((walked - HOLDS - GIVES) / RESTS)
 }
 
-/// How much of the tunnel's own pace is left after `walked` metres: when the door comes, the tunnel stands still.
+/// How much of the tunnel's own pace is left after `walked` metres: it stands still when one is there.
 pub(super) fn flows(walked: f32) -> f32 {
-    1.0 - super::state::smooth((walked - HOLDS) / GIVES)
+    1.0 - super::state::smooth((walked - RUSHES) / (LONG - RUSHES))
 }
 
 #[cfg(test)]
