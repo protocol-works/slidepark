@@ -243,6 +243,10 @@ only the differences count; twice the same picture came out within 0.3 ms):
 | shadows received by glass, lead and small iron; opaque panes | under 0.3 ms: left alone |
 | shadows thrown by small iron; one cascade for two | under 0.3 ms, but the fullest picture has 1.41 million triangles instead of 1.77: done |
 
+On a calm machine, every visit measured in the same run (`--pace`, batches of four frames): the first
+6.0 to 6.5 ms, the second 9.9, the third 9.1 and the last 10.9 to 11.5 ms, 1 batch in 20 of it over 13.9 ms
+and none late; it was 16.2 ms before.
+
 ## Look
 
 Every zone and link starts from `look::base()` and adjusts it, so the route reads as one film:

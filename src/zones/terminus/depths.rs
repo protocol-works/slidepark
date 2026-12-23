@@ -106,7 +106,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let to_eye = scene.camera_pos.xyz - in.world_pos;
     let far = length(to_eye);
     let faces = max(dot(normalize(in.world_normal), to_eye / max(far, 0.01)), 0.0);
-    let glow = pow(faces, 7.0) * 0.75 + pow(faces, 4.0) * 0.05;
+    // How far from the flame one looks past it: it is brightest there, and gone well before the edge.
+    let past = sqrt(max(1.0 - faces * faces, 0.0));
+    let glow = (0.55 * exp(-past * 9.0) + 0.20 * exp(-past * 3.2)) * (1.0 - smoothstep(0.45, 1.0, past));
     return vec4<f32>(vec3<f32>(1.0, 0.62, 0.30) * glow * model.custom[0].x * exp(-far * 0.035), 1.0);
 }
 "#;
@@ -173,7 +175,7 @@ impl Depths {
             .with_double_sided(true);
         let shafts = put(beams, light, "water-shafts");
         let mut blooms = Parts::new();
-        for (at, size) in [(shelter::LAMP - Vec3::Y * 0.09, 0.80), (lantern, 0.95)] {
+        for (at, size) in [(shelter::LAMP - Vec3::Y * 0.09, 1.0), (lantern, 1.25)] {
             blooms.sheet(24, 14, |u, v| {
                 let (a, b) = (-u * TAU, (v * 2.0 - 1.0) * FRAC_PI_2);
                 let way = Vec3::new(a.cos() * b.cos(), b.sin(), a.sin() * b.cos());
