@@ -62,6 +62,15 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// From where the station stands to where it was built. Uniform 5 = where that is, 6 = the turn back.
+const HOME_WGSL: &str = r#"
+fn homeward(way: vec3<f32>) -> vec3<f32> {
+    let q = model.custom[6];
+    return way + 2.0 * cross(q.xyz, cross(q.xyz, way) + q.w * way);
+}
+fn home(at: vec3<f32>) -> vec3<f32> { return homeward(at - model.custom[5].xyz); }
+"#;
+
 /// Flat wisps that lap over the rim. The uniforms are those of the banks.
 const WISP_WGSL: &str = r#"
 @fragment
@@ -146,6 +155,27 @@ impl Clouds {
                 .with_frustum_culled(false),
         );
         Self { banks, wisps }
+    }
+
+    /// Puts them somewhere else than round the origin: the tram's line ends where it likes. Their light
+    /// is worked out as if they were at home.
+    pub fn stand(&self, scene: &mut Scene, place: Transform) {
+        let home = place.rotation.inverse();
+        for node in [self.banks, self.wisps] {
+            if let Some(transform) = scene.transform_mut(node) {
+                *transform = place;
+            }
+            if let Some(shader) = scene.shader_mut(node) {
+                let wgsl = shader
+                    .wgsl
+                    .replace("in.world_pos", "home(in.world_pos)")
+                    .replace("scene.camera_pos.xyz", "home(scene.camera_pos.xyz)")
+                    .replace("in.world_normal", "homeward(in.world_normal)");
+                shader.wgsl = format!("{HOME_WGSL}{wgsl}").into();
+                shader.uniforms[5] = place.position.extend(0.0).to_array();
+                shader.uniforms[6] = home.to_array();
+            }
+        }
     }
 
     /// Shows them, or not.

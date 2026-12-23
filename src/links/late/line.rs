@@ -45,7 +45,7 @@ const HEIGHTS: [(f32, f32); 13] = [
 const TOP: f32 = 107.0;
 
 /// Its whole length, metres.
-const LONG: f32 = 838.0;
+const LONG: f32 = 936.0;
 
 /// The height `s` metres on, with grades that change over some forty metres.
 fn eased(s: f32) -> f32 {
@@ -246,9 +246,9 @@ mod tests {
     }
 
     #[test]
-    fn it_lasts_about_ninety_seconds_and_the_clock_runs_both_ways() {
+    fn it_lasts_about_a_hundred_seconds_and_the_clock_runs_both_ways() {
         let clock = clock();
-        assert!((86.0..97.0).contains(&clock.lasts()), "{}", clock.lasts());
+        assert!((95.0..105.0).contains(&clock.lasts()), "{}", clock.lasts());
         for t in [0.0, 3.1, 20.0, 47.3, 80.0] {
             let back = clock.seconds(clock.progress(t));
             assert!((back - t).abs() < 0.02, "{t} came back as {back}");

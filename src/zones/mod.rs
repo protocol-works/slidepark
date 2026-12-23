@@ -23,7 +23,7 @@ mod pier;
 mod platform;
 #[cfg(test)]
 mod surface_tests;
-mod terminus;
+pub(crate) mod terminus;
 pub(crate) mod whale;
 mod yous;
 

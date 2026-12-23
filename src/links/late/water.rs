@@ -12,15 +12,9 @@ use crate::links::tram::car::{BAY, BULKHEAD, FLOOR, HALF_WIDTH, RISE, SPRING};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 
 /// How high the water stands over the floor, metres: under the seats, and gone before the platform.
-const WATER: [(f32, f32); 5] = [
-    (49.0, -0.03),
-    (57.0, 0.16),
-    (66.0, 0.15),
-    (76.0, 0.045),
-    (85.0, -0.03),
-];
+const WATER: [(f32, f32); 4] = [(58.5, -0.03), (65.0, 0.17), (76.0, 0.17), (81.0, -0.03)];
 /// How long the kelp is that has grown out of the straps.
-const KELP: [(f32, f32); 4] = [(50.0, 0.0), (59.0, 1.0), (76.0, 1.0), (85.0, 0.0)];
+const KELP: [(f32, f32); 4] = [(59.0, 0.0), (66.0, 1.0), (75.0, 1.0), (80.5, 0.0)];
 
 /// The lamps of the car and the rings of the bell cord, for both shaders. Uniforms: 0 = (seconds,
 /// height of the water over the floor, metres ahead of this car's middle that this length is), 1 =
@@ -151,7 +145,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let up = abs(n.y) * 0.3 + 0.7;
     var light = lamp * (0.42 + 0.75 * exp(-off * off * 0.9)) * up + model.custom[6].rgb * 1.3;
     // The lamps come through it.
-    let through = leaf * vec3<f32>(0.75, 1.05, 0.40) * lamp * 0.45 * (1.0 - in.uv.y * 0.4);
+    let ax = normalize(model.world[0].xyz);
+    let to_lamp = normalize(ax * -dot(rel, ax) + vec3<f32>(0.0, CROWN - 0.2 - rel.y, 0.0) + normalize(model.world[2].xyz) * off);
+    let against = pow(max(dot(-view, to_lamp), 0.0), 2.5);
+    // Thin at its edges, and the rib down its middle is dark.
+    let blade = fract(in.uv.x) * 2.0 - 1.0;
+    let thin = 0.45 + 0.55 * smoothstep(0.05, 0.45, abs(blade));
+    let through = picture.rgb * vec3<f32>(0.42, 0.78, 0.16) * thin * (lamp * (0.22 + 1.9 * against) * (1.0 - in.uv.y * 0.3) + model.custom[6].rgb * 0.9);
     let shine = pow(1.0 - abs(dot(n, view)), 3.0) * 0.10;
     let ring = rings(z);
     return vec4<f32>(leaf * light * 1.5 + through + light * shine + ring * leaf * 1.2, 1.0);

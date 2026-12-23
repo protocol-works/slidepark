@@ -8,7 +8,10 @@
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::evening;
 use super::line::{self, along};
+use super::train::Drawn;
+use super::whale::covers;
 use crate::links::hill::{GOLDEN, Hour};
 use crate::links::meshkit::{hash1, noise, smooth, tint};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
@@ -18,18 +21,19 @@ const CLOUD: [(f32, f32); 4] = [(36.5, 0.0), (40.0, 1.0), (42.0, 1.0), (46.0, 0.
 /// How much of the evening has gone over into dusk. It does so where nobody can see it.
 const DUSK: [(f32, f32); 2] = [(39.4, 0.0), (41.6, 1.0)];
 /// And into night.
-const NIGHT: [(f32, f32); 2] = [(53.0, 0.0), (68.0, 1.0)];
+const NIGHT: [(f32, f32); 2] = [(54.0, 0.0), (69.0, 1.0)];
 /// The hill is gone from here, and the top of the cloud is there from here.
-const GONE: f32 = 41.0;
+pub(super) const GONE: f32 = 41.0;
 /// How bright the last of the night is.
-const LATE: [(f32, f32); 2] = [(79.0, 1.0), (85.0, 0.70)];
+const LATE: [(f32, f32); 2] = [(86.0, 1.0), (94.0, 0.70)];
 
 /// The colour of the cloud from within, linear.
 const MILK: [f32; 3] = [0.92, 0.66, 0.50];
 
 /// What is over the dome of the hill (`hill/sky.rs`). Uniforms 0 to 3 are that one's; 4 = (cloud,
 /// dusk, night, seconds), 5 = (metres ridden, how bright the night is, how far below the valley is, by
-/// what angle the scene is turned against the hill).
+/// what angle the scene is turned against the hill), 6 = how far the evening has gone into the blue
+/// hour.
 pub(super) const DOME_WGSL: &str = r#"
 fn evening(dir: vec3<f32>) -> vec3<f32> {
     let sun = model.custom[0].xyz;
@@ -43,8 +47,22 @@ fn evening(dir: vec3<f32>) -> vec3<f32> {
     let sink = smoothstep(horizon, horizon - 0.3, elevation);
     color = mix(color, model.custom[2].rgb, sink * 0.8);
     let toward = max(dot(dir, sun), 0.0);
-    let disc = smoothstep(0.99993, 0.99998, toward);
-    return color + model.custom[3].rgb * (disc * 120.0 + pow(toward, 3000.0) * 6.0 + pow(toward, 200.0) * 0.6);
+        let disc = smoothstep(0.99993, 0.99998, toward);
+    let gone = model.custom[6].x;
+    color += model.custom[3].rgb * (disc * 120.0 + pow(toward, 3000.0) * 6.0 + pow(toward, 200.0) * 0.6) * (1.0 - smoothstep(0.15, 0.45, gone));
+    if (gone > 0.0) {
+        // The painted clouds stay, first red from below and then dark before what light there is.
+        let up = max(dir.y, 0.0);
+        let west = dot(normalize(dir.xz + vec2<f32>(1e-4, 0.0)), normalize(sun.xz)) * 0.5 + 0.5;
+        let grey = dot(color, vec3<f32>(0.3, 0.5, 0.2));
+        var blue = mix(vec3<f32>(0.040, 0.075, 0.235), vec3<f32>(0.165, 0.180, 0.330), exp(-up * 3.8));
+        blue += vec3<f32>(0.95, 0.34, 0.13) * pow(west, 3.0) * exp(-up * 8.0) * 0.75;
+        blue += vec3<f32>(0.45, 0.16, 0.24) * pow(west, 1.5) * exp(-up * 3.6) * 0.30;
+        blue *= mix(1.25, 0.62, smoothstep(0.12, 0.62, grey));
+        let red = color * vec3<f32>(1.02, 0.66, 0.56) + vec3<f32>(0.05, 0.0, 0.02);
+        color = mix(mix(color, red, smoothstep(0.0, 0.45, gone)), blue, smoothstep(0.30, 1.0, gone));
+    }
+    return color;
 }
 // Most are faint, some are not, and one in fifty is a star with a name. `dense` is how many of the places
 // have one at all.
@@ -116,7 +134,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let flat = vec2<f32>(atan2(dir.z, dir.x) * 1.6, dir.y * 3.0 + 4.0);
         let drift = model.custom[5].x * 0.055;
         let thick = noise2(flat * 1.4 + vec2<f32>(drift, 0.0)) * 0.6 + noise2(flat * 3.6 + vec2<f32>(drift * 1.9, 5.0)) * 0.4;
-        let day = mix(vec3<f32>(0.92, 0.66, 0.50), vec3<f32>(0.46, 0.27, 0.36), when.y);
+                let early = mix(vec3<f32>(0.92, 0.66, 0.50), vec3<f32>(0.215, 0.225, 0.345), model.custom[6].x);
+        let day = mix(early, vec3<f32>(0.46, 0.27, 0.36), when.y);
         let milk = day * (0.62 + 0.5 * thick + 0.25 * dir.y);
         color = mix(color, milk, smoothstep(0.0, 0.8, when.x * (0.75 + 0.5 * thick)));
     }
@@ -125,7 +144,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 "#;
 
 /// The heaps of cloud over the summit, before the car is in them. Uniform 0 = (how much there is of
-/// them, seconds).
+/// them, seconds, how far the evening has gone).
 const HEAP_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -137,7 +156,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let p = in.world_pos * 0.11;
     let fluff = noise2(p.xy + p.z * vec2<f32>(0.7, 0.3)) * 0.55 + noise2(p.zy * 2.3 + p.x) * 0.3 + noise2(p.xz * 5.1 + p.y * 2.0) * 0.15;
     let lit = clamp(dot(n, sun) * 0.6 + 0.42 + (fluff - 0.5) * 0.5, 0.0, 1.0);
-    let color = mix(vec3<f32>(0.34, 0.33, 0.46), vec3<f32>(1.15, 0.78, 0.52), lit);
+        let gone = model.custom[0].z;
+    let color = mix(mix(vec3<f32>(0.34, 0.33, 0.46), vec3<f32>(0.105, 0.115, 0.215), gone), mix(vec3<f32>(1.15, 0.78, 0.52), vec3<f32>(0.46, 0.27, 0.33), gone), lit);
     let edge = max(dot(n, view), 0.0);
     let alpha = smoothstep(0.22, 1.0, edge + (fluff - 0.5) * 1.3) * smoothstep(3.0, 26.0, far) * model.custom[0].x;
     return vec4<f32>(color, clamp(alpha, 0.0, 1.0) * 0.9);
@@ -146,7 +166,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
 /// The top of the cloud. It lies round the car wherever that is, and its swells stay where they are.
 /// Uniform 0 = (the middle of it, how much of the night has come), 1 = (towards the last light, how
-/// bright the night is), 2 = (the light of the car and of the lantern: where, how strong).
+/// bright the night is), 2 = (the light of the car and of the lantern: where, how strong), 3 to 6 = two
+/// more lamps, where and how strong and then their colour, 7 = how much moonlight there is on its crests.
 pub(super) const TOP_WGSL: &str = r#"
 fn swell(p: vec2<f32>) -> f32 {
     return 5.4 * noise2(p / 41.0) + 3.0 * noise2(p / 17.0 + 7.0) + 1.3 * noise2(p / 6.5 + 3.0);
@@ -183,11 +204,21 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let close = 1.0 - smoothstep(24.0, 95.0, far);
     dark *= mix(1.0, 0.45 + 1.5 * smoothstep(0.30, 0.78, wool) * deep, close);
     dark += vec3<f32>(0.10, 0.04, 0.05) * rim * rim * (0.25 + 0.45 * close * wool);
+    // The moon is low behind the crests: they shine along their edges, and their wool a little.
+    let moon = normalize(vec3<f32>(last.x, 0.42, last.z));
+    let along = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
+    let silver = clamp(dot(n, moon) * 1.2 - 0.1, 0.0, 1.0) * deep * (0.25 + 0.9 * wool);
+    dark += vec3<f32>(0.30, 0.38, 0.62) * model.custom[7].x * (silver * silver * 0.10 + along * silver * 0.42);
     var color = mix(dusk, dark * model.custom[1].w, 1.0 - (1.0 - night) * (1.0 - night));
     // Lamplight falls out of the windows on what is near.
     let lamp = model.custom[2];
     let off = lamp.xyz - in.world_pos;
     color += vec3<f32>(1.0, 0.56, 0.24) * lamp.w * (0.5 + 0.6 * wool) * clamp(dot(n, normalize(off)) * 0.6 + 0.4, 0.0, 1.0) / (1.0 + dot(off, off) * 0.09);
+        for (var k = 3; k < 7; k += 2) {
+        let glow = model.custom[k];
+        let to = glow.xyz - in.world_pos;
+        color += model.custom[k + 1].rgb * glow.w * (0.35 + 0.9 * wool) * clamp(dot(n, normalize(to + vec3<f32>(0.0, 0.01, 0.0))) * 0.6 + 0.4, 0.0, 1.0) / (30.0 + dot(to, to)) * 0.10;
+    }
     // Far out it goes over into the sky.
     let west = dot(normalize(-view.xz + vec2<f32>(1e-4, 0.0)), normalize(last.xz)) * 0.5 + 0.5;
     let left = (1.0 - night) * (1.0 - night);
@@ -362,6 +393,11 @@ impl Sky {
         }
     }
 
+    /// How far into the cloud it is.
+    pub(super) fn cloud(ride: f32) -> f32 {
+        along(&CLOUD, ride)
+    }
+
     /// How much of the evening has gone, and of the dusk.
     pub(super) fn hours(ride: f32) -> (f32, f32) {
         (along(&DUSK, ride), along(&NIGHT, ride))
@@ -380,6 +416,7 @@ impl Sky {
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[4] = [cloud, dusk, night, time];
                 shader.uniforms[5] = [now.s, late, high(ride), 0.0];
+                shader.uniforms[6] = [evening::gone(ride), 0.0, 0.0, 0.0];
             }
         }
         let below = ride < GONE;
@@ -388,7 +425,7 @@ impl Sky {
         }
         scene.set_visible(self.heaps, (17.0..GONE).contains(&ride));
         if let Some(shader) = scene.shader_mut(self.heaps) {
-            shader.uniforms[0] = [smooth(17.0, 24.0, ride), time, 0.0, 0.0];
+            shader.uniforms[0] = [smooth(17.0, 24.0, ride), time, evening::gone(ride), 0.0];
         }
         scene.set_visible(self.top, !below);
         let sun = GOLDEN.sun_dir;
@@ -397,12 +434,24 @@ impl Sky {
             shader.uniforms[1] = sun.with_y(0.10).normalize().extend(late).to_array();
             let lamps = 0.05 + 0.10 * night;
             shader.uniforms[2] = (now.at + Vec3::Y * 1.5).extend(lamps).to_array();
+            shader.uniforms[7][0] = night;
         }
         self.light(scene, &GOLDEN, ride, (dusk, night, cloud, late));
         self.rise(scene, now, below);
     }
 
+    /// Lets what stands beside the line colour the cloud under it.
+    pub(super) fn lit_by(&self, scene: &mut Scene, lamps: [(Vec3, f32, Vec3); 2]) {
+        if let Some(shader) = scene.shader_mut(self.top) {
+            for (k, (at, bright, colour)) in lamps.into_iter().enumerate() {
+                shader.uniforms[3 + 2 * k] = at.extend(bright).to_array();
+                shader.uniforms[4 + 2 * k] = colour.extend(0.0).to_array();
+            }
+        }
+    }
+
     /// The sun, the sky and the fog.
+
     fn light(
         &self,
         scene: &mut Scene,
@@ -410,37 +459,51 @@ impl Sky {
         ride: f32,
         (dusk, night, cloud, late): (f32, f32, f32, f32),
     ) {
-        let sun = tint(hour.sun_color, 1.0);
+        let gone = evening::gone(ride);
+        let toward = |from: [f32; 3], to: [f32; 3], k: f32| {
+            Vec3::from(from).lerp(Vec3::from(to), k).to_array()
+        };
+        let red = smooth(0.0, 0.6, gone);
+        let sun = toward(tint(hour.sun_color, 1.0), [1.0, 0.30, 0.11], red);
+        // What the whale leaves of it while she is before the windows.
+        let past = 1.0 - 0.80 * covers(ride);
         let light = &mut scene.directional_light;
         light.color = between([sun, [1.0, 0.42, 0.30], [0.42, 0.50, 1.0]], dusk, night);
         // Milk has no shadows.
-        let full = hour.sun_intensity * (1.0 - dusk) + 1.5 * dusk * (1.0 - night) + 0.16 * night;
-        light.intensity = full * (1.0 - 0.94 * cloud * (1.0 - 0.6 * dusk));
-        let height = hour.sun_dir.y * (1.0 - dusk) + 0.13 * dusk + 0.5 * night;
+        let set = 1.0 - 0.97 * smooth(0.30, 0.88, gone);
+        let full =
+            hour.sun_intensity * set * (1.0 - dusk) + 1.5 * dusk * (1.0 - night) + 0.16 * night;
+        light.intensity = full * (1.0 - 0.94 * cloud * (1.0 - 0.6 * dusk)) * past;
+        let low = hour.sun_dir.y * (1.0 - 0.72 * smooth(0.0, 0.85, gone));
+        let height = low * (1.0 - dusk) + 0.13 * dusk + 0.5 * night;
         light.direction = hour.sun_dir.with_y(height).normalize();
         if let Some(sky) = &mut scene.hemisphere_light {
-            let above = tint(hour.hemisphere.0, 1.0);
-            let below = tint(hour.hemisphere.1, 1.0);
+            let above = toward(tint(hour.hemisphere.0, 1.0), [0.17, 0.26, 0.62], gone);
+            let below = toward(tint(hour.hemisphere.1, 1.0), [0.085, 0.085, 0.13], gone);
             sky.sky_color = between([above, [0.40, 0.26, 0.52], [0.10, 0.12, 0.30]], dusk, night);
             sky.ground_color =
                 between([below, [0.42, 0.20, 0.24], [0.07, 0.06, 0.13]], dusk, night);
             sky.intensity =
-                hour.hemisphere.2 * (1.0 + 1.1 * cloud) * (1.0 - night * (1.0 - 0.8 * late));
+                hour.hemisphere.2 * (1.0 + 1.1 * cloud) * (1.0 - night * (1.0 - 0.8 * late)) * past;
         }
         scene.environment_intensity = hour.environment
+            * (1.0 - 0.60 * gone * (1.0 - dusk))
             * (1.0 - 0.62 * dusk)
             * (1.0 - 0.72 * night)
-            * (1.0 - 0.3 * night * (1.0 - late));
+            * (1.0 - 0.3 * night * (1.0 - late))
+            * past;
         if let Some(fog) = &mut scene.fog {
             // From high up the valley lies in the evening, and the woods beyond it are its colour.
             let high = high(ride) * (1.0 - dusk);
             let day = Vec3::from(tint(hour.haze, 1.0)).lerp(Vec3::new(0.46, 0.28, 0.235), high);
+            let day = day.lerp(Vec3::new(0.105, 0.120, 0.220), gone);
             let clear = between(
                 [day.to_array(), [0.21, 0.12, 0.23], [0.016, 0.014, 0.040]],
                 dusk,
                 night,
             );
-            let milk = Vec3::from(MILK).lerp(Vec3::new(0.46, 0.27, 0.36), dusk);
+            let milk = Vec3::from(MILK).lerp(Vec3::new(0.215, 0.225, 0.345), gone);
+            let milk = milk.lerp(Vec3::new(0.46, 0.27, 0.36), dusk);
             fog.color = Vec3::from(clear).lerp(milk, cloud).to_array();
             // The far end of the car stays clear in it.
             let (near, far) = (
@@ -449,12 +512,18 @@ impl Sky {
             );
             fog.near = near + (9.0 - near) * cloud.sqrt();
             fog.far = far * (24.0 / far).powf(cloud.sqrt());
+            // Down the train the same car goes over into the haze of its own lamps.
+            let haze = (Drawn::at(ride, 0.0).count / 3.0).min(1.0);
+            let lamplit = Vec3::new(0.088, 0.054, 0.031);
+            fog.color = Vec3::from(fog.color).lerp(lamplit, haze).to_array();
+            fog.near += (11.0 - fog.near) * haze;
+            fog.far *= (50.0 / fog.far).powf(haze);
         }
     }
 
     /// Lets the paper lanterns rise out of the cloud, on both sides of the line.
     fn rise(&self, scene: &mut Scene, now: &Now, below: bool) {
-        let there = !below && now.ride < 84.0;
+        let there = !below && now.ride < 93.0;
         scene.set_visible(self.lanterns, there);
         if !there {
             return;
@@ -491,7 +560,8 @@ fn paper() -> Vec<Vec3> {
             let roll = |salt: u32| hash1(k, 800 + salt);
             let s = 430.0 + 420.0 * (k as f32 + roll(1)) / 54.0;
             let side = if k % 3 == 0 { 1.0 } else { -1.0 };
-            let aside = side * (7.0 + 46.0 * roll(2) * roll(2));
+            // Far enough off that none looks like a flame on somebody's shoulders.
+            let aside = side * (17.0 + 44.0 * roll(2) * roll(2));
             let (_, right, _) = rail.level_frame(s);
             rail.position(s) + right * aside + Vec3::Y * (-5.0 + 7.0 * roll(3))
         })

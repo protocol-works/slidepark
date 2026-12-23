@@ -31,23 +31,27 @@ const STAFF: Vec3 = Vec3::new(-0.30, FLOOR, -4.62);
 /// your seat.
 const AHEAD: usize = 9;
 
+/// Where one stands in the aisle, and where the eye of the passenger is.
+const AISLE: Vec3 = Vec3::new(0.06, FLOOR, 1.1);
+const EYE: Vec3 = Vec3::new(0.74, 1.76, 0.0);
+
 /// Seconds between a length doing something and the next doing the same.
-const LATER: f32 = 0.55;
+const LATER: f32 = 1.7;
 
 /// Where the ball is touched, and when: by a hand, or by the water if it is low. In the car's
 /// coordinates.
 const BALL: [(f32, Vec3); 11] = [
-    (50.5, Vec3::new(0.06, 0.0, -5.0)),
-    (53.6, Vec3::new(-0.10, 0.0, -3.4)),
-    (55.2, Vec3::new(-0.34, 1.50, -2.55)),
-    (57.4, Vec3::new(0.36, 1.52, -2.05)),
-    (59.7, Vec3::new(-0.36, 1.50, -1.55)),
-    (62.2, Vec3::new(0.22, 0.0, -0.95)),
-    (64.4, Vec3::new(-0.40, 1.42, 0.35)),
-    (66.8, Vec3::new(-0.34, 1.50, 1.85)),
-    (69.0, Vec3::new(0.36, 1.50, 1.75)),
-    (71.4, Vec3::new(0.0, 0.0, 2.9)),
-    (74.5, Vec3::new(0.05, 0.0, 4.7)),
+    (65.5, Vec3::new(0.06, 0.0, -5.0)),
+    (68.4, Vec3::new(-0.10, 0.0, -3.4)),
+    (69.9, Vec3::new(-0.34, 1.50, -2.55)),
+    (72.0, Vec3::new(0.36, 1.52, -2.05)),
+    (74.2, Vec3::new(-0.36, 1.50, -1.55)),
+    (76.6, Vec3::new(0.22, 0.0, -0.95)),
+    (78.8, Vec3::new(-0.40, 1.42, 0.35)),
+    (81.1, Vec3::new(-0.34, 1.50, 1.85)),
+    (83.2, Vec3::new(0.36, 1.50, 1.75)),
+    (85.6, Vec3::new(0.0, 0.0, 2.9)),
+    (88.8, Vec3::new(0.05, 0.0, 4.7)),
 ];
 /// Half the thickness of the ball, and how much of it is under water.
 const ROUND: f32 = 0.2;
@@ -78,8 +82,23 @@ pub(super) fn ball(ride: f32) -> (Option<Vec3>, (Vec2, f32)) {
     (flies, wet)
 }
 
-/// How many of them are there from one length to the next.
-const SEEN: [usize; 4] = [AHEAD, 5, 4, 3];
+/// Whoever stands in the aisle two lengths on with their back to you, and when they turn round.
+const STANDS: (usize, usize) = (1, 3);
+const TURNS: [(f32, f32); 2] = [(86.4, 0.0), (89.4, 1.0)];
+/// In which length somebody has your own seat.
+const YOU: usize = 3;
+
+/// Whether the `seat`th of them is there in a length ahead. No length is quite the one before it: there
+/// is an empty seat, then another, and yours is empty until somebody sits in it.
+fn there(length: usize, seat: usize) -> bool {
+    match length {
+        0 => seat < 6 && seat != 2,
+        1 => seat < 5 && seat != 0,
+        2 => seat < 5 && seat != 1 && seat != 4,
+        YOU => seat == AHEAD - 1 || seat == 1,
+        _ => seat == length % 3 || seat == 3,
+    }
+}
 
 /// Everybody aboard, and everybody in the lengths ahead: they are one crowd.
 pub(super) struct Passengers {
@@ -123,7 +142,9 @@ impl Passengers {
                 STAFFED,
             ),
         });
-        let others = [std::array::from_fn(|k| sits(rider(k))); LENGTHS];
+        let mut others = [std::array::from_fn(|k| sits(rider(k))); LENGTHS];
+        let (length, seat) = STANDS;
+        others[length][seat] = like(Casual::new(AISLE, 0.0, Bearing::Standing), rider(seat));
         let cast: Vec<Outfit> = (RIDERS.into_iter().chain([STAFFED]))
             .chain((0..LENGTHS).flat_map(|_| (0..AHEAD).map(rider)))
             .map(|who| OUTFITS[who])
@@ -174,7 +195,7 @@ impl Passengers {
             self.step(dt, ride, drawn, rings, sight, ball);
         }
         // At night there is nothing left that throws a shadow of them.
-        let shade = ride < 63.5;
+        let shade = ride < 48.5;
         if shade != self.shade {
             self.shade = shade;
             for node in self.crowd.nodes() {
@@ -189,8 +210,7 @@ impl Passengers {
                 return here.get(who).copied();
             };
             let (length, seat) = (who / AHEAD, who % AHEAD);
-            // Far off one sees the first few and no more.
-            if seat >= SEEN[length.min(SEEN.len() - 1)] {
+            if !there(length, seat) {
                 return None;
             }
             let berth = drawn.berths.get(length)?;
@@ -264,15 +284,22 @@ impl Passengers {
             }
             for (k, guest) in row.iter_mut().enumerate() {
                 let manner = &mut guest.manner;
-                let (feet, yaw) = seated(rider(k));
+                let stands = (length, k) == STANDS;
+                let (feet, yaw) = if stands {
+                    (AISLE, std::f32::consts::PI * 0.96 * along(&TURNS, ride))
+                } else {
+                    seated(rider(k))
+                };
                 let heading = heading(berth.turn);
                 let at = berth.at + berth.turn * Vec3::new(feet.x, feet.y, feet.z * berth.out);
                 manner.stand_at(at, yaw + heading);
                 // Everybody looks where the cars go, and the one in your seat first of all.
                 let turn = (ride * 0.13 - length as f32 * LATER * 0.13 + k as f32 * 1.7).sin();
-                manner.watch(
-                    (turn > -0.4 || k + 1 == AHEAD).then_some(at + Vec3::new(0.0, 1.0, -30.0)),
-                );
+                manner.watch(if stands {
+                    (ride > TURNS[0].0 + 1.0).then_some(EYE)
+                } else {
+                    (turn > -0.4 || k + 1 == AHEAD).then_some(at + Vec3::new(0.0, 1.0, -30.0))
+                });
                 manner.act(if lifts(at.z) {
                     Act::Point(at + Vec3::new(-feet.x * 0.5, 2.6, -0.35))
                 } else {
@@ -293,7 +320,7 @@ mod tests {
     fn the_ball_drifts_up_the_aisle() {
         let mut last: Option<Vec3> = None;
         for tick in 0..2000 {
-            let ride = 50.0 + tick as f32 / 60.0;
+            let ride = 65.0 + tick as f32 / 60.0;
             let (at, (_, since)) = ball(ride);
             assert!(since >= 0.0);
             if let (Some(at), Some(last)) = (at, last) {

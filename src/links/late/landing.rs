@@ -4,12 +4,16 @@ use relic::prelude::*;
 
 use super::line::{self, along};
 use crate::assets::{TexKind, register};
+use crate::links::hill::GOLDEN;
 use crate::links::meshkit::{Batch, add_batch, smooth};
 use crate::zone::{BuildCtx, BuildResult};
+use crate::zones::terminus::Distant;
 
 /// When it can be seen at all, and how bright the lantern is, second by second: a star first.
-const THERE: f32 = 70.0;
-const BURNS: [(f32, f32); 3] = [(74.0, 0.0), (80.0, 0.6), (87.0, 1.0)];
+const THERE: f32 = 84.0;
+const BURNS: [(f32, f32); 3] = [(88.0, 0.0), (92.0, 0.6), (96.5, 1.0)];
+/// And the lamps of the station behind it, which come out of the dark after it.
+const LAMPS: [(f32, f32); 2] = [(92.5, 0.0), (98.0, 1.0)];
 
 /// How long and how wide the platform is, how high over the rails, and how far from their middle.
 const LONG: f32 = 30.0;
@@ -19,14 +23,22 @@ const OFF: f32 = 1.42;
 /// Where the lantern stands, before the middle of the car where it stops, and from the edge.
 const LANTERN: (f32, f32) = (2.7, 1.5);
 
-/// The glow round the flame. Uniform 0 = how bright.
+/// How far the halo in the haze reaches round the glow, in radii of it.
+const HALO: f32 = 2.8;
+
+/// The glow round the flame. Uniform 0 = (how bright, how far the halo round it reaches: none at 0).
 const GLOW_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let r = length(in.uv * 2.0 - 1.0);
+    let wide = max(model.custom[0].y, 1.0);
+    let r = length(in.uv * 2.0 - 1.0) * wide;
     let far = length(scene.camera_pos.xyz - in.world_pos);
     let soft = exp(-r * r * 9.0) * 0.55 + exp(-r * 5.5) * 0.35 * smoothstep(1.0, 0.6, r);
-    return vec4<f32>(vec3<f32>(1.0, 0.56, 0.22) * soft * model.custom[0].x * (0.5 + 0.5 * smoothstep(2.0, 12.0, far)), 1.0);
+    // Fine drops of cloud hang round it: a wide glow, and a ring in that, red outside.
+    let ring = (vec3<f32>(r) - vec3<f32>(1.92, 1.84, 1.76)) / 0.15;
+    let mist = (vec3<f32>(1.0, 0.62, 0.32) * exp(-r * 1.5) * 0.085 + vec3<f32>(1.0, 0.70, 0.46) * exp(-ring * ring) * 0.016)
+        * smoothstep(wide, wide * 0.72, r) * step(1.5, wide);
+    return vec4<f32>((vec3<f32>(1.0, 0.56, 0.22) * soft + mist) * model.custom[0].x * (0.5 + 0.5 * smoothstep(2.0, 12.0, far)), 1.0);
 }
 "#;
 
@@ -43,6 +55,8 @@ pub(super) struct Stage {
 pub(super) struct Landing {
     stage: Stage,
     light: usize,
+    /// All that is behind the platform.
+    station: Distant,
 }
 
 impl Stage {
@@ -228,11 +242,17 @@ impl Landing {
         let place = Transform::from_translation(end).with_rotation(turn);
         let stage = Stage::new(scene, ctx, place)?;
         let light = scene.add_point_light(lamp(stage.flame));
-        Ok(Self { stage, light })
+        let setts = Transform::from_translation(end + Vec3::Y * HIGH).with_rotation(turn);
+        let station = Distant::new(scene, ctx.assets, setts)?;
+        Ok(Self {
+            stage,
+            light,
+            station,
+        })
     }
 
     /// Lights it. `eye` is about where the passenger's is.
-    pub(super) fn show(&self, scene: &mut Scene, ride: f32, eye: Vec3) {
+    pub(super) fn show(&self, scene: &mut Scene, (ride, time): (f32, f32), eye: Vec3) {
         let there = ride > THERE;
         let burns = along(&BURNS, ride);
         scene.set_visible(self.stage.all, there);
@@ -242,5 +262,14 @@ impl Landing {
             light.intensity = if there { full * burns } else { 0.0 };
         }
         self.stage.face(scene, burns, eye);
+        if let Some(transform) = scene.transform_mut(self.stage.glow) {
+            transform.scale *= HALO;
+        }
+        if let Some(shader) = scene.shader_mut(self.stage.glow) {
+            shader.uniforms[0][1] = HALO;
+        }
+        let (_, night) = super::sky::Sky::hours(ride);
+        let dusk = (GOLDEN.sun_dir, night);
+        (self.station).show(scene, there, along(&LAMPS, ride), dusk, time);
     }
 }

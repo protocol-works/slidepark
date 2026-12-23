@@ -31,11 +31,54 @@ pub(super) fn along_path(path: &[[f32; 2]], step: f32) -> Vec<(Vec2, Vec2)> {
     out
 }
 
+/// Where the lamp posts stand, and the number each is made from.
+fn lamp_posts(clear: &KeepClear<'_>) -> Vec<(Vec3, u32)> {
+    let mut posts = Vec::new();
+    // The park's paths: a lamp post every so often on alternate sides.
+    for path in PATHS {
+        for (j, (at, dir)) in along_path(path, 2.3).into_iter().enumerate() {
+            let side = Vec2::new(-dir.y, dir.x);
+            if j % 6 == 2 {
+                let p = at + side * if (j / 6) % 2 == 0 { 2.2 } else { -2.2 };
+                if terrain::terrace_weight(p.x, p.y) < 0.9
+                    && clear.tube_distance(p.x, p.y, 6.0) > 2.0
+                {
+                    let foot = Vec3::new(p.x, ground(p.x, p.y), p.y);
+                    posts.push((foot, posts.len() as u32));
+                }
+            }
+        }
+    }
+    // Lamps by the line too: at the depot yard, on the embankment and at the top.
+    let line = track();
+    for (i, index) in [20_usize, 44, 96, 128, 300, 352].into_iter().enumerate() {
+        let Some(pair) = line.get(index..index + 2) else {
+            continue;
+        };
+        let along = (pair[1] - pair[0]).normalize_or(Vec3::X);
+        let at = pair[0] + along.cross(Vec3::Y).normalize_or(Vec3::X) * -4.6;
+        posts.push((Vec3::new(at.x, ground(at.x, at.z), at.z), 100 + i as u32));
+    }
+    posts
+}
+
+/// How a lamp post made from `seed` leans.
+fn lean(seed: u32) -> Quat {
+    Quat::from_rotation_z((hash1(seed, 1) - 0.5) * 0.12)
+        * Quat::from_rotation_x((hash1(seed, 2) - 0.5) * 0.12)
+}
+
+/// The middle of the lantern on every lamp post.
+pub(in super::super) fn lanterns(clear: &KeepClear<'_>) -> Vec<Vec3> {
+    (lamp_posts(clear).into_iter())
+        .map(|(foot, seed)| foot + lean(seed) * Vec3::Y * 3.38)
+        .collect()
+}
+
 /// A cast-iron lamp post standing at `foot`, leaning a little: fluted base, slender column,
 /// ladder bar and a four-sided lantern whose glass went long ago.
 fn lamp_post(iron: &mut Batch, foot: Vec3, seed: u32) {
-    let lean = Quat::from_rotation_z((hash1(seed, 1) - 0.5) * 0.12)
-        * Quat::from_rotation_x((hash1(seed, 2) - 0.5) * 0.12);
+    let lean = lean(seed);
     let p = |x: f32, y: f32, z: f32| foot + lean * Vec3::new(x, y, z);
     iron.cone(p(0.0, -0.45, 0.0), p(0.0, 0.5, 0.0), 0.15, 0.11, 10);
     iron.cone(p(0.0, 0.5, 0.0), p(0.0, 0.95, 0.0), 0.11, 0.055, 10);
@@ -138,34 +181,8 @@ pub(super) fn add_props(
         previous = Some(top);
     }
 
-    // The park's paths: a lamp post every so often on alternate sides.
-    let mut lamp = 0_u32;
-    for path in PATHS {
-        for (j, (at, dir)) in along_path(path, 2.3).into_iter().enumerate() {
-            let side = Vec2::new(-dir.y, dir.x);
-            if j % 6 == 2 {
-                let p = at + side * if (j / 6) % 2 == 0 { 2.2 } else { -2.2 };
-                if terrain::terrace_weight(p.x, p.y) < 0.9
-                    && clear.tube_distance(p.x, p.y, 6.0) > 2.0
-                {
-                    lamp_post(&mut iron, Vec3::new(p.x, ground(p.x, p.y), p.y), lamp);
-                    lamp += 1;
-                }
-            }
-        }
-    }
-    // Lamps by the line too: at the depot yard, on the embankment and at the top.
-    for (i, index) in [20_usize, 44, 96, 128, 300, 352].into_iter().enumerate() {
-        let Some(pair) = line.get(index..index + 2) else {
-            continue;
-        };
-        let along = (pair[1] - pair[0]).normalize_or(Vec3::X);
-        let at = pair[0] + along.cross(Vec3::Y).normalize_or(Vec3::X) * -4.6;
-        lamp_post(
-            &mut iron,
-            Vec3::new(at.x, ground(at.x, at.z), at.z),
-            100 + i as u32,
-        );
+    for (foot, seed) in lamp_posts(clear) {
+        lamp_post(&mut iron, foot, seed);
     }
 
     // Notice boards where the line leaves the yard, on the embankment facing the park, and
