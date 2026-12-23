@@ -2,7 +2,6 @@
 //! real game one tick at a time and says when a screenshot is due.
 
 use crate::game::{Event, Game, Mode};
-use crate::goggles::Viewer;
 use crate::input::Input;
 use crate::route::{Later, MOUTHS};
 use crate::script::{ScriptRunner, Step};
@@ -171,7 +170,7 @@ impl Playthrough {
             // First the puzzle that opens the exit, then the zone's own walk.
             Mode::Walk { zone } => self.steps(zone).map(|mut steps| {
                 let route = self.game.route();
-                if route.summer() && !matches!(self.game.hud().viewer, Viewer::None | Viewer::Now) {
+                if (route.summer() || route.is_late()) && self.game.goggles_on() {
                     // The rooms of the film are written for somebody who comes in today.
                     steps.splice(0..0, [Step::Goggles, Step::Wait(1.0)]);
                 }
@@ -403,10 +402,14 @@ mod tests {
                 let walking = matches!(run.game.mode(), Mode::Walk { .. }) && walked;
                 let moved = (now.1.eye - before.1.eye).length();
                 assert!(walking || moved < 0.4, "the eye jumped {moved} m {place}");
-                let turned = (now.1.target - now.1.eye)
-                    .normalize()
-                    .dot((before.1.target - before.1.eye).normalize());
-                assert!(turned > 0.9, "the view swung round in one tick {place}");
+                let [was, is] =
+                    [&before.1, &now.1].map(|view| (view.target - view.eye).normalize());
+                assert!(
+                    is.dot(was) > 0.9,
+                    "the view swung round in one tick {place}, from {was:.2} at {:.2} to {is:.2} at {:.2}",
+                    before.1.eye,
+                    now.1.eye
+                );
             } else {
                 changes += 1;
             }
