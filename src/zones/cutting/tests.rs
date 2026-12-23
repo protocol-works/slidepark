@@ -1,14 +1,16 @@
-//! That the take is a function of its time, that the splash can be climbed when it stands, and that
-//! whoever is up there when time goes on comes down well.
+//! That the takes are functions of their time, that they can be climbed when they stand and not before,
+//! that whoever is up there when time goes on comes down well, and that what is taken keeps its moment.
 
 use std::f32::consts::PI;
 
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use super::set::{self, LEDGE, LEDGE_AT};
-use super::state::{BALL, Cutting, PERCHES, ROUND, moment, perch};
+use super::plan::{Bay, LEDGE, LEDGE_AT, TOP, TOP_AT};
+use super::set;
+use super::state::{BALL, Cutting, FLYERS, KEY, PERCHES, ROUND, bay_of, moment, perch};
 use super::take::{self, CROWN, DEEP, DROPS, ENTRY, LONG, MOMENTS, POOL, SPRING};
+use super::{gust, tower};
 use crate::bake::BakeQuality;
 use crate::game::{Game, Mode};
 use crate::hud_state::Chapter;
@@ -32,12 +34,14 @@ fn places(t: f32) -> Vec<Option<Vec3>> {
     ];
     all.extend((0..PERCHES).map(|index| perch(index, t).map(|(at, _)| at)));
     all.extend((0..DROPS).map(|index| take::drop(index, t).map(|drop| drop.at)));
+    all.extend((0..gust::FLYERS).map(|index| Some(gust::flyer(index, t).position)));
+    all.extend((0..gust::HATS).map(|index| Some(gust::hat(index, Vec3::Y * 4.0, t).position)));
     all
 }
 
 /// A tick in which the hand has turned the wheel `turns` times altogether.
 fn tick(room: &mut Cutting, acts: &mut Acts, turns: f32, feet: Option<Vec3>, year: Year) {
-    let toys = [ToyState::turned(turns)];
+    let toys = [ToyState::turned(turns); 3];
     let facts = Facts {
         year,
         feet,
@@ -84,8 +88,11 @@ fn the_same_moment_looks_the_same_whichever_way_it_was_reached() {
     let to = 0.55;
     let (straight, now) = wound(&[to]);
     let (round, then) = wound(&[0.9, -0.6, 0.3, 3.0, to]);
-    assert!((straight.t() - round.t()).abs() < 1e-3);
-    for (a, b) in places(straight.t()).iter().zip(places(round.t())) {
+    assert!((straight.t(Bay::Pool) - round.t(Bay::Pool)).abs() < 1e-3);
+    for (a, b) in places(straight.t(Bay::Pool))
+        .iter()
+        .zip(places(round.t(Bay::Pool)))
+    {
         match (a, b) {
             (Some(a), Some(b)) => assert!(a.distance(b) < 0.01, "{a} {b}"),
             (None, None) => {}
@@ -111,7 +118,11 @@ fn nothing_jumps_however_slowly_time_goes_by() {
                     assert!(far < 5.5 * step, "{index} at {}: {far}", k as f32 * step);
                 }
                 // It comes and goes at the surface of the water.
-                (Some(at), None) | (None, Some(at)) => assert!(at.y < 0.2, "{index}: {at}"),
+                (Some(at), None) | (None, Some(at)) => {
+                    // Things in the wind bear nobody while they lean.
+                    let leans = (3 + FLYERS..3 + PERCHES).contains(&index);
+                    assert!(at.y < 0.2 || leans, "{index}: {at}");
+                }
                 (None, None) => {}
             }
         }
@@ -121,35 +132,41 @@ fn nothing_jumps_however_slowly_time_goes_by() {
 
 #[test]
 fn the_wheel_reaches_every_moment_and_lingers_at_three() {
-    let mut last = moment(0.0);
-    assert!(last.abs() < 1e-3 && (moment(LONG) - LONG).abs() < 1e-3);
+    let mut last = moment(0.0, &MOMENTS);
+    assert!(last.abs() < 1e-3 && (moment(LONG, &MOMENTS) - LONG).abs() < 1e-3);
     for k in 1..2000 {
-        let now = moment(k as f32 * LONG / 2000.0);
+        let now = moment(k as f32 * LONG / 2000.0, &MOMENTS);
         assert!(now > last, "forwards is forwards");
         last = now;
     }
     for at in MOMENTS {
-        assert!((moment(at) - at).abs() < 0.02, "{at}");
-        assert!(moment(at + 0.1) - moment(at - 0.1) < 0.08);
+        assert!((moment(at, &MOMENTS) - at).abs() < 0.02, "{at}");
+        assert!(moment(at + 0.1, &MOMENTS) - moment(at - 0.1, &MOMENTS) < 0.08);
     }
     // Wound far past the end, it comes back at once.
     let (room, _) = wound(&[9.0, 8.5]);
     assert!(
-        (room.t() - (LONG - 0.5 * ROUND)).abs() < 0.05,
+        (room.t(Bay::Pool) - (LONG - 0.5 * ROUND)).abs() < 0.05,
         "{}",
-        room.t()
+        room.t(Bay::Pool)
     );
 }
 
+/// What bears somebody in `bay`.
+fn things(bay: Bay) -> impl Iterator<Item = usize> {
+    (0..PERCHES).filter(move |index| bay_of(*index) == bay)
+}
+
 /// What the player walks on at `t`, while time stands still.
-fn stage(zone: &[Collider], t: f32) -> PhysicsWorld {
+fn stage(zone: &[Collider], bay: Bay, t: f32) -> PhysicsWorld {
     let mut all = zone.to_vec();
     all.push(set::surface());
-    all.extend((0..PERCHES).filter_map(|index| {
+    all.extend(things(bay).filter_map(|index| {
         let (top, _) = perch(index, t)?;
         let mut solid = set::solid(index);
-        if let Collider::Mesh { position, .. } = &mut solid {
-            *position += top;
+        match &mut solid {
+            Collider::Mesh { position, .. } => *position += top,
+            Collider::Box { center, .. } => *center += top,
         }
         Some(solid)
     }));
@@ -176,15 +193,17 @@ fn leaps(world: &PhysicsWorld, from: Vec3, to: Vec3, wide: f32) -> bool {
         }
         let off = player.feet - to;
         // On the ledge it does not matter where.
-        let there = off.with_y(0.0).length() < wide + 0.25 || to.y == LEDGE;
+        let there = off.with_y(0.0).length() < wide + 0.25 || to.y == LEDGE || to.y == TOP;
         player.grounded && off.y.abs() < 0.05 && there
     })
 }
 
-/// The ways up to the ledge at `t`, each by the things it goes over.
-fn ways_up(zone: &[Collider], t: f32) -> Vec<Vec<usize>> {
-    let world = stage(zone, t);
-    let tops: Vec<(usize, Vec3, f32)> = (0..PERCHES)
+/// The ways up at `t` from the water to the deck, or from the deck to the platform of the slide, each
+/// by the things it goes over.
+fn ways_up(zone: &[Collider], bay: Bay, t: f32) -> Vec<Vec<usize>> {
+    let world = stage(zone, bay, t);
+    let floor = if bay == Bay::Pool { 0.0 } else { LEDGE };
+    let tops: Vec<(usize, Vec3, f32)> = things(bay)
         .filter_map(|index| perch(index, t).map(|(top, wide)| (index, top, wide)))
         .collect();
     let mut ways: Vec<Vec<usize>> = (tops.iter())
@@ -192,9 +211,9 @@ fn ways_up(zone: &[Collider], t: f32) -> Vec<Vec<usize>> {
             // From the water next to it, wherever there is nothing in the way.
             (0..8).any(|k| {
                 let out = Quat::from_rotation_y(k as f32 * 0.25 * PI) * Vec3::X;
-                let from = (*top + out * 1.1).with_y(0.0);
+                let from = (*top + out * 1.15).with_y(floor);
                 let clear = |p: &(usize, Vec3, f32)| {
-                    (p.1 - from).with_y(0.0).length() > p.2 + 0.35 || p.1.y > 2.0
+                    (p.1 - from).with_y(0.0).length() > p.2 + 0.35 || p.1.y > floor + 2.0
                 };
                 tops.iter().all(clear) && leaps(&world, from, *top, *wide)
             })
@@ -209,7 +228,11 @@ fn ways_up(zone: &[Collider], t: f32) -> Vec<Vec<usize>> {
         else {
             continue;
         };
-        let edge = Vec3::new(LEDGE_AT.0.x + 0.45, LEDGE, from.z);
+        let edge = if bay == Bay::Pool {
+            Vec3::new(LEDGE_AT.0.x + 0.45, LEDGE, from.z)
+        } else {
+            Vec3::new(TOP_AT.0.x + 0.45, TOP, from.z.min(TOP_AT.1.y - 1.3))
+        };
         if edge.distance(*from) < 2.2 && leaps(&world, *from, edge, 0.4) {
             up.push(way.clone());
         }
@@ -241,17 +264,32 @@ fn there_is_a_way_up_at_two_moments_and_none_too_early_or_too_late() {
     let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
     let whole = [0, 1, 2, 3, 4];
     for t in [CROWN - 0.3, CROWN, CROWN + 0.25] {
-        let ways = ways_up(solid, t);
+        let ways = ways_up(solid, Bay::Pool, t);
         assert!(ways.iter().any(|way| way[..] == whole), "{t}: {ways:?}");
     }
-    let ways = ways_up(solid, SPRING);
+    let ways = ways_up(solid, Bay::Pool, SPRING);
     assert!(ways.iter().any(|way| way[..] == [5, 6, BALL]), "{ways:?}");
     for t in [0.0, 4.25, 5.0, 5.6, 7.5, 8.2, 10.0, 12.0, LONG] {
         assert!(
-            ways_up(solid, t).is_empty(),
+            ways_up(solid, Bay::Pool, t).is_empty(),
             "at {t}: {:?}",
-            ways_up(solid, t)
+            ways_up(solid, Bay::Pool, t)
         );
+    }
+}
+
+#[test]
+fn the_gust_is_a_way_up_while_it_holds_its_breath_and_at_no_other_time() {
+    let world = zone();
+    let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
+    let whole: Vec<usize> = things(Bay::Deck).collect();
+    for t in [gust::GUST - 0.12, gust::GUST, gust::GUST + 0.12] {
+        let ways = ways_up(solid, Bay::Deck, t);
+        assert!(ways.contains(&whole), "{t}: {ways:?}");
+    }
+    for t in [0.0, gust::MOMENTS[0], 5.0, 7.0, 8.0, 11.5, 14.0, LONG] {
+        let ways = ways_up(solid, Bay::Deck, t);
+        assert!(ways.is_empty(), "at {t}: {ways:?}");
     }
 }
 
@@ -262,8 +300,8 @@ fn when_is_there_a_way_up() {
     let world = zone();
     let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
     for t in [CROWN, SPRING] {
-        let stage = stage(solid, t);
-        for (a, b) in (0..PERCHES).flat_map(|a| (0..PERCHES).map(move |b| (a, b))) {
+        let stage = stage(solid, Bay::Pool, t);
+        for (a, b) in (0..FLYERS).flat_map(|a| (0..FLYERS).map(move |b| (a, b))) {
             if let (Some((from, _)), Some((to, wide))) = (perch(a, t), perch(b, t))
                 && a != b
             {
@@ -272,9 +310,26 @@ fn when_is_there_a_way_up() {
             }
         }
     }
+    let up = stage(solid, Bay::Deck, gust::GUST);
+    let on = |index: usize| perch(index, gust::GUST).expect("it hangs").0;
+    for k in 0..16 {
+        let out = Quat::from_rotation_y(k as f32 * 0.125 * PI) * Vec3::X;
+        let from = (on(FLYERS) + out * 1.15).with_y(LEDGE);
+        println!("from {from}: {}", leaps(&up, from, on(FLYERS), 0.45));
+    }
+    for index in FLYERS..PERCHES - 1 {
+        println!("{index} on: {}", leaps(&up, on(index), on(index + 1), 0.45));
+    }
+    let last = on(PERCHES - 1);
+    for z in [-5.4, -5.9, -6.4, -6.9] {
+        println!(
+            "up at {z}: {}",
+            leaps(&up, last, Vec3::new(4.65, TOP, z), 0.4)
+        );
+    }
     for k in 100..220 {
         let t = k as f32 * 0.05;
-        let ways = ways_up(solid, t);
+        let ways = ways_up(solid, Bay::Pool, t);
         if !ways.is_empty() {
             println!("{t:.2} {ways:?}");
         }
@@ -309,7 +364,7 @@ fn play(game: &mut Game, steps: Vec<Step>) -> Vec<Vec3> {
 
 /// The script up to and with the picture `last`.
 fn until(last: &'static str) -> Vec<Step> {
-    let mut steps = super::script();
+    let mut steps = super::play::script();
     let end = steps.iter().position(|step| *step == Step::Shot(last));
     steps.truncate(end.expect("such a picture") + 1);
     steps
@@ -385,11 +440,53 @@ fn whoever_stands_on_a_drop_when_time_goes_on_is_let_down_into_the_water_and_wal
 }
 
 #[test]
+fn whoever_climbs_through_the_gust_when_it_goes_on_comes_down_on_the_deck() {
+    let mut game = game();
+    play(&mut game, until("gust-6"));
+    let high = game.player().feet.y;
+    assert!(high > LEDGE + 1.2, "{high}");
+    let mut steps = vec![
+        Step::Goggles,
+        Step::Wait(3.0),
+        Step::Goggles,
+        Step::Wait(1.0),
+    ];
+    let mut last = high;
+    for at in play(&mut game, std::mem::take(&mut steps)) {
+        assert!(at.y < last + 0.05, "nobody is thrown up: {at}");
+        last = last.min(at.y);
+    }
+    let feet = game.player().feet;
+    assert!((feet.y - LEDGE).abs() < 0.03, "{feet}");
+}
+
+#[test]
+fn the_water_and_the_open_chain_are_never_there_at_once_but_for_the_key() {
+    for k in 0..2000 {
+        let t = k as f32 * LONG / 2000.0;
+        assert!(tower::water(t) < 0.05 || tower::chain(t) < 0.05, "at {t}");
+    }
+    // Wound to where the key hangs in the air, taken there, and wound back: it is still there.
+    let mut game = game();
+    play(&mut game, until("water-again"));
+    let at = game.item_at(KEY).expect("a key");
+    assert!(
+        at.distance(game.player().feet + Vec3::Y * 1.4) < 1.0,
+        "{at}"
+    );
+    let feet = play(
+        &mut game,
+        super::play::script().split_off(until("water-again").len()),
+    );
+    assert!(!feet.is_empty() && !matches!(game.mode(), Mode::Walk { .. }));
+}
+
+#[test]
 fn the_script_gets_up_and_out() {
     let mut game = game();
-    let feet = play(&mut game, super::script());
+    let feet = play(&mut game, super::play::script());
     let high = feet.iter().fold(0.0_f32, |most, at| most.max(at.y));
-    assert!(high > LEDGE - 0.05, "{high}");
+    assert!(high > TOP - 0.05, "{high}");
     assert!(
         !matches!(game.mode(), Mode::Walk { .. }),
         "{:?}",

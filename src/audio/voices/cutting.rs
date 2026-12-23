@@ -27,6 +27,41 @@ pub const VOICES: &[Voice] = &[
         ],
     )
     .spaced(0.5),
+    // The chain before the slide falls to its foot, or back up.
+    voice(
+        "cutting-chain",
+        5.0,
+        &[
+            t(0.0, SocketClunk, Used, 0.5).at_rate(1.3),
+            t(0.03, ChainSwing, Used, 0.8),
+        ],
+    )
+    .spaced(0.4),
+    // Film running through a gate, for as long as a wheel turns.
+    Voice {
+        name: "cutting-film",
+        list: &[],
+        size: 3.0,
+        gap: 0.0,
+        keeps: Some(LoopGate),
+    },
+    // The slide, while it runs.
+    Voice {
+        name: "cutting-water",
+        list: &[],
+        size: 5.0,
+        gap: 0.0,
+        keeps: Some(LoopWater),
+    },
+    // Somebody goes into the pool, or comes out of it feet first.
+    voice(
+        "cutting-dive",
+        6.0,
+        &[t(0.0, SplashSmall, Used, 1.0).at_rate(0.72)],
+    )
+    .spaced(0.25),
+    // The gust takes everything along.
+    voice("cutting-gust", 6.0, &[t(0.0, PaperWhirl, Used, 0.8)]).spaced(1.0),
     // The lumps of water one climbs on, from the lowest up.
     voice(
         "cutting-note-1",

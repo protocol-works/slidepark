@@ -1,64 +1,62 @@
-//! What the hand on the wheel does to the take, and what the take does to whoever climbs about in it:
-//! time that stands still bears them, and lets them down gently when it goes on.
+//! What the hands on the three wheels do to the three takes, and what the takes do to whoever climbs
+//! about in them: time that stands still bears them, and lets them down gently when it goes on.
+
+mod loans;
+mod reel;
+mod sounds;
 
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::take::{self, CLOTS, LONG, MOMENTS, POOL, RIM, WIDE};
-use crate::interact::film::{Acts, Facts, Machine, Story, Year};
+use super::plan::{Bay, HUBS, LEDGE, LEDGE_AT, TOP_AT, WAY_OUT, ease};
+use super::take::{self, CLOTS, POOL, RIM, WIDE};
+use super::{gust, tower};
+use crate::interact::film::{Acts, Facts, Machine, Remark, Story, Year};
 use crate::interact::runtime::ToyState;
 use crate::player::{Footing, RADIUS};
+use crate::zones::guests::Manner;
+use loans::{Loan, Loans};
+use reel::Reel;
+#[cfg(test)]
+pub use reel::moment;
+pub use reel::wound_to;
 
-/// The wheel, among the toys.
-pub const WHEEL: usize = 0;
-/// The surface of the water, among the barriers.
+/// The items: the key of the chain, and a beach ball.
+pub const KEY: usize = 0;
+pub const TOY: usize = 1;
+/// The barriers: the surface of the water, and the chain across the way out.
 pub const SURFACE: u32 = 0;
-/// The ball, among the decks, after the lumps of water.
+pub const CHAIN: u32 = 1;
+/// What bears somebody, among the decks: the lumps of water, the ball, and what the gust took along.
 pub const BALL: usize = CLOTS;
-/// Things in the air that bear somebody.
-pub const PERCHES: usize = CLOTS + 1;
+pub const FLYERS: usize = CLOTS + 1;
+pub const PERCHES: usize = FLYERS + gust::FLYERS;
 
-/// Seconds of the take for a whole turn of the wheel.
+/// Seconds of the take for a whole turn of a wheel.
 pub const ROUND: f32 = 4.0;
-/// Where it stands when somebody comes in: a diver hangs in the air.
-const START: f32 = MOMENTS[0];
-/// How much slower time goes by at a moment that is worth stopping at, and for how long.
-const DWELLS: (f32, f32) = (0.8, 0.6);
-/// Seconds of the take that go by in one with the diamond on, backwards.
+/// Seconds of a take that go by in one with the diamond on, backwards.
 const DIAMOND: f32 = 0.8;
-/// Slower than this, in seconds of the take per second, it stands still, once it has done so for a moment.
-const STILL: f32 = 0.012;
-const SETS: f32 = 0.10;
 /// How much somebody weighs who was let down, against how much they weigh otherwise.
 const FLOATS: f32 = 0.14;
-/// How far a lump gives under a foot, and how fast.
+/// How far what bears somebody gives under a foot, and how fast.
 const GIVES: f32 = 0.045;
 const SOFT: f32 = 13.0;
+/// How much water there has to be in the slide.
+const ENOUGH: f32 = 0.5;
 
-/// The moment the wheel shows when it has been turned by `turned` seconds of the take. It goes by more
-/// slowly at the moments that are worth stopping at.
-pub fn moment(turned: f32) -> f32 {
-    let (slow, wide) = DWELLS;
-    let dwell = |at: f32| {
-        let u = (turned - at) / wide;
-        slow * wide * u * (-u * u).exp()
-    };
-    turned - MOMENTS.into_iter().map(dwell).sum::<f32>()
-}
-
-/// Whoever is in the bay.
+/// Whoever is in the picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Hold {
     /// They stand, walk and jump as anywhere.
     #[default]
     Firm,
-    /// Time went on under them, and they sink as the water does; how low they were last, and for how
-    /// many seconds they have not got any lower.
+    /// Time went on under them, and they sink as what bore them does; how low they were last, and for
+    /// how many seconds they have not got any lower.
     LetDown(f32, f32),
 }
 
-/// A lump of water with somebody on it, or not.
+/// Something with somebody on it, or not.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Spring {
     /// How far it has given, and how fast it does.
@@ -68,43 +66,79 @@ struct Spring {
     laden: bool,
 }
 
+/// Whoever cuts the film, at the first wheel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Editor {
+    /// Goes to and fro over the dive, looking for the place to cut; for how many seconds now.
+    Looks(f32),
+    /// Has left the wheel to the player, so many seconds ago.
+    Leaves(f32),
+}
+
 /// The state of the room.
 #[derive(Clone, Debug)]
 pub struct Cutting {
-    /// How far the wheel has been turned, in seconds of the take.
-    turned: f32,
-    /// How far the hand has turned it altogether, when last seen.
-    hand: Option<f32>,
-    /// Seconds for which time has stood still.
-    rests: f32,
-    /// Which of [`MOMENTS`] have gone by.
-    past: usize,
+    /// The time of each part of the picture.
+    reels: [Reel; 3],
     hold: Hold,
     springs: [Spring; PERCHES],
-    /// Where somebody last landed on a lump, and how long ago.
+    /// Where somebody last landed on something, and how long ago.
     rung: (Vec3, f32),
     /// The feet of whoever is in the room.
     feet: Option<Vec3>,
+    editor: Editor,
+    /// How they stand there.
+    cutter: Manner,
+    /// Which of the wheels have been turned.
+    used: [bool; 3],
+    /// How far the room has woken up.
+    awake: f32,
+    /// How far the film on the walls has run, in seconds of the takes.
+    run: f32,
+    loans: Loans,
+    /// Whether the chain was opened with the key.
+    unlocked: bool,
+    /// How far it has come down for that.
+    dropped: f32,
 }
 
 impl Default for Cutting {
     fn default() -> Self {
         Self {
-            turned: START,
-            hand: None,
-            rests: 1.0,
-            past: 0,
+            reels: Bay::ALL.map(|bay| Reel::at(bay.start())),
             hold: Hold::Firm,
             springs: [Spring::default(); PERCHES],
             rung: (Vec3::ZERO, f32::INFINITY),
             feet: None,
+            editor: Editor::Looks(0.0),
+            cutter: super::cast::cutter(),
+            used: [false; 3],
+            awake: 0.0,
+            run: 0.0,
+            loans: Loans::default(),
+            unlocked: false,
+            dropped: 0.0,
         }
     }
 }
 
+/// The part of the picture that thing `index` of those that bear somebody is in.
+pub const fn bay_of(index: usize) -> Bay {
+    if index < FLYERS { Bay::Pool } else { Bay::Deck }
+}
+
 /// Where thing `index` of those that bear somebody has its upper side at `t`, and how far that
-/// reaches, if it is over the water.
+/// reaches, if anybody can stand on it then.
 pub fn perch(index: usize, t: f32) -> Option<(Vec3, f32)> {
+    if index >= FLYERS {
+        let own = index - FLYERS;
+        let wide = if own == gust::PARASOL {
+            gust::SHADE
+        } else {
+            0.45
+        };
+        return (gust::leans(own, t) < 0.2).then(|| (gust::flyer(own, t).position, wide));
+    }
     if index == BALL {
         let top = take::ball(t).position + Vec3::Y * take::BALL;
         return Some((top, 0.30));
@@ -116,29 +150,49 @@ pub fn perch(index: usize, t: f32) -> Option<(Vec3, f32)> {
 }
 
 impl Cutting {
-    /// The moment on show.
-    pub fn t(&self) -> f32 {
-        moment(self.turned)
+    /// The moment on show in `bay`.
+    pub fn t(&self, bay: Bay) -> f32 {
+        self.reels[bay as usize].t(bay.moments())
     }
 
-    /// How far round the wheel is, clockwise, in radians.
-    pub fn wheel(&self) -> f32 {
-        self.turned / ROUND * TAU
+    /// How far round the wheel of `bay` is, clockwise, in radians.
+    pub fn wheel(&self, bay: Bay) -> f32 {
+        self.reels[bay as usize].turned() / ROUND * TAU
     }
 
-    /// Whether time stands still.
-    pub fn stands(&self) -> bool {
-        self.rests >= SETS
+    /// Whether time stands still in `bay`.
+    pub fn stands(&self, bay: Bay) -> bool {
+        self.reels[bay as usize].stands()
     }
 
-    /// How far time has set, `0.0..=1.0`: for the looks of it only.
-    pub fn set(&self) -> f32 {
-        ((self.rests - SETS) * 4.0).clamp(0.0, 1.0)
+    /// How far time has set in `bay`, `0.0..=1.0`: for the looks of it only.
+    pub fn set(&self, bay: Bay) -> f32 {
+        self.reels[bay as usize].set()
     }
 
-    /// How far lump `index` has given.
+    /// How far thing `index` has given.
     pub fn low(&self, index: usize) -> f32 {
         self.springs.get(index).map_or(0.0, |spring| spring.low)
+    }
+
+    /// Whoever cuts the film.
+    pub fn cutter(&self) -> &Manner {
+        &self.cutter
+    }
+
+    /// How far the room has woken up, `0.0..=1.0`.
+    pub fn awake(&self) -> f32 {
+        self.awake
+    }
+
+    /// How far the film on the walls has run, in seconds of the takes.
+    pub fn run(&self) -> f32 {
+        self.run
+    }
+
+    /// How far the chain across the way out has come down.
+    pub fn chain(&self) -> f32 {
+        tower::chain(self.t(Bay::Tower)).max(self.dropped)
     }
 
     /// Where a drop is drawn that is at `at`: it makes room for whoever walks through it, and
@@ -186,44 +240,75 @@ impl Cutting {
         (-3.0 * since).exp() * (since * 21.0).cos()
     }
 
-    /// Moves time on by what the hand did, or by itself with the diamond on. Returns how fast it went.
-    fn turn(&mut self, dt: f32, facts: &Facts<'_>) -> f32 {
-        let hand = facts.toys.get(WHEEL).map_or(0.0, ToyState::turns);
-        let by = self.hand.map_or(0.0, |was| hand - was) * ROUND;
-        self.hand = Some(hand);
+    /// Moves the time of all three on. Returns how fast each went.
+    fn turn(&mut self, dt: f32, facts: &Facts<'_>) -> [f32; 3] {
         let own = if facts.year == Year::Beside {
             -DIAMOND * dt
         } else {
             0.0
         };
-        let was = self.t();
-        // The take has two ends, and the hand feels the way back at once.
-        self.turned = (self.turned + by + own).clamp(0.0, LONG);
-        (self.t() - was) / dt
+        let mut hands = [0.0; 3];
+        for (index, hand) in hands.iter_mut().enumerate() {
+            let turns = facts.toys.get(index).map_or(0.0, ToyState::turns);
+            *hand = self.reels[index].moved(turns) * ROUND;
+            if hand.abs() > 1e-5 {
+                self.used[index] = true;
+            }
+        }
+        // Whoever cuts the film goes to and fro until somebody comes.
+        self.editor = match self.editor {
+            Editor::Looks(since) => {
+                let near = facts
+                    .feet
+                    .is_some_and(|feet| feet.distance(HUBS[0].with_y(0.0)) < 6.5);
+                if near || self.used[0] || own != 0.0 {
+                    Editor::Leaves(0.0)
+                } else {
+                    let sway = |s: f32| 0.85 * (s * 0.9).sin() * (s * 0.4).min(1.0);
+                    hands[0] += sway(since + dt) - sway(since);
+                    Editor::Looks(since + dt)
+                }
+            }
+            Editor::Leaves(since) => {
+                // They leave it where they found it.
+                if since < 2.0 && !self.used[0] {
+                    let off = Bay::Pool.start() - self.reels[0].turned();
+                    hands[0] += off * (1.0 - (-6.0 * dt).exp());
+                }
+                Editor::Leaves(since + dt)
+            }
+        };
+        std::array::from_fn(|index| {
+            let bay = Bay::ALL[index];
+            self.reels[index].step(dt, hands[index], own, bay.moments())
+        })
     }
 
-    /// Whether `feet` are over the water, wherever that is.
-    fn over_water(feet: Vec3) -> bool {
-        let reach = Vec3::new(RADIUS, 0.0, RADIUS) * 0.5;
+    /// Whether `feet` are where only what hangs there would bear them.
+    fn over_nothing(feet: Vec3) -> Option<Bay> {
+        let reach = RADIUS * 0.5;
         let (low, high) = (POOL.0 + reach, POOL.1 - reach);
-        feet.x > low.x && feet.x < high.x && feet.z > low.z && feet.z < high.z
+        let pool = feet.x > low.x && feet.x < high.x && feet.z > low.z && feet.z < high.z;
+        if pool && feet.y > 0.05 - take::DEEP {
+            return Some(Bay::Pool);
+        }
+        let (low, high) = LEDGE_AT;
+        let deck = feet.x > low.x && feet.x < TOP_AT.0.x && feet.z > low.y && feet.z < high.y;
+        (deck && feet.y > LEDGE + 0.05).then_some(Bay::Deck)
     }
 
     /// Lets down gently whoever stands on what gives way.
-    fn let_down(&mut self, dt: f32, moves: bool) {
+    fn let_down(&mut self, dt: f32) {
         self.hold = match (self.hold, self.feet) {
             (_, None) => Hold::Firm,
-            (Hold::Firm, Some(feet)) => {
-                if moves && Self::over_water(feet) && feet.y > 0.05 - take::DEEP {
-                    Hold::LetDown(feet.y, 0.0)
-                } else {
-                    Hold::Firm
-                }
-            }
+            (Hold::Firm, Some(feet)) => match Self::over_nothing(feet) {
+                Some(bay) if !self.stands(bay) => Hold::LetDown(feet.y, 0.0),
+                _ => Hold::Firm,
+            },
             (Hold::LetDown(low, rests), Some(feet)) => {
                 let sinks = feet.y < low - 0.02 * dt;
                 let rests = if sinks { 0.0 } else { rests + dt };
-                if !Self::over_water(feet) || rests > 0.12 {
+                if Self::over_nothing(feet).is_none() || rests > 0.12 {
                     Hold::Firm
                 } else {
                     Hold::LetDown(feet.y, rests)
@@ -232,11 +317,14 @@ impl Cutting {
         };
     }
 
-    /// The lump somebody at `feet` stands on.
+    /// What somebody at `feet` stands on of all that hangs there.
     fn stood_on(&self, feet: Vec3) -> Option<usize> {
-        let t = self.t();
         let over = |index: usize| {
-            let (top, wide) = perch(index, t)?;
+            let bay = bay_of(index);
+            if !self.stands(bay) {
+                return None;
+            }
+            let (top, wide) = perch(index, self.t(bay))?;
             let apart = (feet - top).with_y(0.0).length();
             let high = (feet.y - (top.y - self.low(index))).abs();
             (apart < wide + 0.26 && high < 0.07).then_some((index, apart))
@@ -245,6 +333,88 @@ impl Cutting {
             .filter_map(over)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(index, _)| index)
+    }
+
+    /// Lets what bears somebody give under them, and ring when they land on it.
+    fn give(&mut self, dt: f32, acts: &mut Acts) {
+        self.rung.1 += dt;
+        let on = self.feet.and_then(|feet| self.stood_on(feet));
+        for index in 0..PERCHES {
+            let laden = on == Some(index);
+            if laden && !self.springs[index].laden {
+                let t = self.t(bay_of(index));
+                let at = perch(index, t).map_or(Vec3::ZERO, |(top, _)| top);
+                self.rung = (at, 0.0);
+                // Higher from one to the next.
+                let note = match index {
+                    0 | FLYERS => "cutting-note-1",
+                    1 | 5 => "cutting-note-2",
+                    2 | 6 | 9 => "cutting-note-3",
+                    3 | BALL | 10 => "cutting-note-4",
+                    _ => "cutting-note-5",
+                };
+                acts.cue(note, at, 0.9);
+            }
+            let spring = &mut self.springs[index];
+            spring.laden = laden;
+            // It gives without swinging back, so that nobody is shaken.
+            let to = if laden { GIVES } else { 0.0 };
+            let pull = SOFT * SOFT * (to - spring.low) - 2.0 * SOFT * spring.speed;
+            spring.speed += pull * dt;
+            spring.low += spring.speed * dt;
+        }
+    }
+
+    /// The way out: its chain, its water, and what is said of them.
+    fn way(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        if !self.unlocked && facts.cradled.first() == Some(&Some(KEY)) {
+            self.unlocked = true;
+            acts.cue("cutting-chain", tower::PADLOCK, 0.9);
+        }
+        if self.unlocked {
+            self.dropped = (self.dropped + dt / 0.7).min(1.0);
+        }
+        let open = self.chain() > 0.6;
+        let wet = tower::water(self.t(Bay::Tower)) > ENOUGH;
+        acts.barrier(CHAIN, open);
+        acts.way = Some(open && wet);
+        acts.shut = Some(match (open, wet) {
+            (false, true) => "There is a chain across it",
+            (false, false) => "Dry, and there is a chain across it",
+            _ => "Dry. It ran earlier",
+        });
+        let kept = self.loans.key.is_kept();
+        acts.objective = Some(match (open, wet, kept) {
+            (true, true, _) => "The slide is open.",
+            (true, false, _) => "The slide ran earlier.",
+            (false, _, true) => "A key, and a chain up by the slide.",
+            _ if self.used == [false; 3] => "The way out is up in the picture.",
+            _ => "Somebody had a key to that chain.",
+        });
+        if !open {
+            acts.remarks.push(Remark {
+                of: "chain",
+                says: "Locked. Somebody took it off before they went home",
+                at: tower::PADLOCK,
+                radius: 0.55,
+                reach: 9.0,
+            });
+        } else if !wet {
+            acts.remarks.push(Remark {
+                of: "slide",
+                says: "Dry. It ran earlier",
+                at: WAY_OUT + Vec3::new(0.0, 0.9, -0.2),
+                radius: 0.8,
+                reach: 9.0,
+            });
+        }
+        acts.remarks.push(Remark {
+            of: "steps",
+            says: "The rest of them is off the picture",
+            at: super::slide::STAIRS,
+            radius: 0.7,
+            reach: 9.0,
+        });
     }
 }
 
@@ -259,65 +429,82 @@ impl Machine for Cutting {
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.feet = facts.feet;
-        let speed = self.turn(dt, facts);
-        let moves = speed.abs() > STILL;
-        let stood = self.stands();
-        self.rests = if moves { 0.0 } else { self.rests + dt };
-        let stands = self.stands();
-        let t = self.t();
-        self.let_down(dt, !stands);
+        let there = facts.feet.is_some();
+        let stood = Bay::ALL.map(|bay| self.stands(bay));
+        let was = Bay::ALL.map(|bay| self.t(bay));
+        let speeds = self.turn(dt, facts);
+        self.run += speeds.iter().sum::<f32>() * dt;
+        for (index, bay) in Bay::ALL.into_iter().enumerate() {
+            // What one hears of a wheel: a click at every moment that is worth it.
+            if self.reels[index].passes(bay.moments()) && there {
+                acts.cue("cutting-moment", HUBS[index], 0.8);
+            }
+            if self.stands(bay) && !stood[index] && there {
+                acts.cue("cutting-stands", HUBS[index] - Vec3::Z * 3.0, 0.6);
+            }
+        }
+        if there {
+            sounds::hear(self, was, speeds, acts);
+        }
+        // The room wakes up with every wheel, and altogether once somebody is up there.
+        let up = self.feet.is_some_and(|feet| feet.y > LEDGE - 0.1);
+        let wants = self.used.iter().filter(|used| **used).count() as f32 * 0.26;
+        let wants = if up { 1.0 } else { wants }.max(self.awake);
+        self.awake += (wants - self.awake).clamp(0.0, 0.22 * dt);
+
+        let away = match self.editor {
+            Editor::Looks(_) => None,
+            Editor::Leaves(since) => Some(since),
+        };
+        let open = acts.way == Some(true);
+        let turned = self.wheel(Bay::Pool);
+        super::cast::direct(&mut self.cutter, away, turned, open, dt);
+
+        self.let_down(dt);
         acts.footing = match self.hold {
             Hold::Firm => Footing::default(),
             Hold::LetDown(..) => Footing::air(FLOATS),
         };
-
-        // What one hears of the wheel: a click at every moment that is worth it.
-        let past = MOMENTS.iter().filter(|at| **at <= t).count();
-        let hub = super::HUB;
-        if past != self.past && facts.feet.is_some() {
-            acts.cue("cutting-moment", hub, 0.8);
-        }
-        self.past = past;
-        if stands && !stood && facts.feet.is_some() {
-            acts.cue("cutting-stands", take::ENTRY + Vec3::Y, 0.6);
-        }
-
-        // Who lands on a lump makes it ring, higher from one to the next.
-        self.rung.1 += dt;
-        let on = facts
-            .feet
-            .filter(|_| stands)
-            .and_then(|feet| self.stood_on(feet));
-        for (index, spring) in self.springs.iter_mut().enumerate() {
-            let laden = on == Some(index);
-            if laden && !spring.laden {
-                let at = perch(index, t).map_or(Vec3::ZERO, |(top, _)| top);
-                self.rung = (at, 0.0);
-                let note = match index {
-                    0 => "cutting-note-1",
-                    1 | 5 => "cutting-note-2",
-                    2 | 6 => "cutting-note-3",
-                    3 | BALL => "cutting-note-4",
-                    _ => "cutting-note-5",
-                };
-                acts.cue(note, at, 0.9);
-            }
-            spring.laden = laden;
-            // It gives without swinging back, so that nobody is shaken.
-            let to = if laden { GIVES } else { 0.0 };
-            let pull = SOFT * SOFT * (to - spring.low) - 2.0 * SOFT * spring.speed;
-            spring.speed += pull * dt;
-            spring.low += spring.speed * dt;
-        }
+        self.give(dt, acts);
+        self.lend(facts, acts);
+        self.way(dt, facts, acts);
 
         // What bears them, and where.
-        acts.barrier(SURFACE, !stands);
+        acts.barrier(SURFACE, !self.stands(Bay::Pool));
         for index in 0..PERCHES {
-            let there = perch(index, t).filter(|_| stands);
+            let bay = bay_of(index);
+            let there = perch(index, self.t(bay)).filter(|_| self.stands(bay));
             acts.deck(index as u32, there.is_none());
             if let (Some((top, _)), Some(deck)) = (there, acts.decks.get_mut(index)) {
                 *deck = top - Vec3::Y * self.low(index);
             }
         }
+    }
+}
+
+impl Cutting {
+    /// What of the takes one can have, as long as nobody has taken it.
+    fn lend(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        let stands = Bay::ALL.map(|bay| self.stands(bay));
+        let key = Loan {
+            item: KEY,
+            pose: tower::key(self.t(Bay::Tower)),
+            stands: stands[Bay::Tower as usize],
+            leaves: None,
+        };
+        let t = self.t(Bay::Deck);
+        let toy = Loan {
+            item: TOY,
+            pose: gust::ball(t),
+            stands: stands[Bay::Deck as usize],
+            leaves: Some(gust::BALL_SPEED),
+        };
+        self.loans.key.step(&key, stands, facts, acts);
+        self.loans.toy.step(&toy, stands, facts, acts);
+    }
+
+    /// How hard it blows on the deck.
+    pub fn wind(&self) -> f32 {
+        ease(gust::wind(self.t(Bay::Deck)), 0.0, 1.0)
     }
 }

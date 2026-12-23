@@ -1,103 +1,260 @@
-//! The Cutting Room, where the film is cut: a corner of the pool on its last afternoon, whose time goes
-//! forwards and backwards with a wheel. What stands still in it bears whoever climbs it.
+//! The Cutting Room, where the film is cut: the inside of a reel, and in its gate, as large as life, a
+//! corner of the pool on its last afternoon. Each of its three parts has a time of its own, which goes
+//! forwards and backwards with a wheel. What stands still in it bears whoever climbs it, and what is
+//! taken out of it keeps its moment.
 //!
-//! So far only its core, in grey boxes: one bay, one wheel, and the splash.
+//! [`plan`] says where everything is. [`take`], [`gust`] and [`tower`] are the three takes, functions of
+//! their moment and of nothing else; [`state`] is what the hands on the wheels make of them. The rest
+//! is what there is to be seen.
 
+mod cast;
+mod cone;
+mod deck;
+mod desk;
+mod drum;
+mod film;
+mod gust;
+mod mats;
+mod park;
+mod plan;
+mod play;
 mod set;
+mod slide;
 mod state;
 mod take;
 #[cfg(test)]
 mod tests;
+mod tower;
 
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use crate::interact::film::{Deck, FilmSet, run_by};
-use crate::interact::spec::{Gameplay, Toy};
-use crate::interact::wheel::{RUN_ON, Rim, Wheel};
-use crate::script::Step;
+use crate::interact::film::{Cradle, Deck as Floor, FilmSet, Thing, Year, run_by};
+use crate::interact::spec::{Gameplay, Item, Pose3, Toy};
+use crate::interact::things;
+use crate::interact::wheel::Wheel;
+use crate::look;
+use crate::neon::{Neon, Turns};
 use crate::shared::Shared;
 use crate::vision::without_ghosts;
-use crate::zone::{BuildCtx, BuildResult, Pose, Shot, Zone, yaw_towards};
-use crate::zones::platform::{HALF, Platform};
+use crate::zone::{
+    BakeSpec, BakedLights, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene,
+    yaw_towards,
+};
 
-use set::{LEDGE, RIM_WIDE};
-use state::{Cutting, PERCHES, ROUND};
+use mats::{Mats, Works};
+use plan::{ARRIVAL, Bay, GATE, HIGH, HUBS, LEDGE, MIDDLE, RIM, SEAMS, TOP, WAY_OUT, WIDE, stand};
+use state::{Cutting, KEY, PERCHES};
 
-/// The middle of the wheel.
-const HUB: Vec3 = Vec3::new(-3.0, 0.86, 0.40);
-/// Where one stands to turn it.
-const STAND: Vec3 = Vec3::new(-3.0, 0.0, 1.35);
-/// Where one leaves by, up on the ledge.
-const WAY_OUT: Vec3 = Vec3::new(2.0, LEDGE, -HALF.y);
+/// Where the sun of the last afternoon stands: low, behind the pool and to the left.
+const SUN: Vec3 = Vec3::new(-17.0, 21.0, -31.0);
 
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
-    let mut room = Platform::over(ctx, 0x6d4a35, 0xb9a58c, &set::floor())?;
-    room.way_out(WAY_OUT, Vec3::NEG_Z);
-    let at = Vec3::new(-1.0, 0.0, HALF.y - 1.6);
-    let arrival = Pose::new(at, yaw_towards(at, take::ENTRY));
-    room.way_in(arrival);
-    let machine = Shared::new(Cutting::default());
-    let mut zone = room.finish("Cutting Room", arrival, &machine);
-    let set = set::build(ctx, &mut zone)?;
-    light(&mut zone.scene);
-    zone.post = without_ghosts(zone.post);
+    let mut scene = blank_scene(0x0a_07_05);
+    let m = Mats::load(ctx, &mut scene)?;
+    let stuff = things::Stuff::new(ctx, &mut scene);
+    let mut works = Works {
+        scene: &mut scene,
+        solids: Vec::new(),
+        loose: Vec::new(),
+        m,
+    };
+    let lines = drum::build(&mut works);
+    let film = film::build(&mut works, ctx)?;
+    let desk = desk::build(&mut works);
+    let pool = set::build(&mut works);
+    let cast = cast::build(&mut works, &stuff);
+    let heads = cast.heads();
+    let deck = deck::build(&mut works, heads);
+    let slide = slide::build(&mut works);
+    let cone = cone::build(&mut works);
+    park::build(&mut works, ctx)?;
+    let Works { solids, loose, .. } = works;
 
-    let wheel = set.wheel;
+    let home = tower::key(f32::INFINITY).unwrap_or(mats::STILL);
+    let key = slide::key(&mut scene, m.brass, home);
+    let from = gust::ball(0.0).unwrap_or(mats::STILL);
+    let toy = things::beach_ball(&mut scene, &stuff, [0xf0a828, 0x2f8f9a], from);
+    let mut neon = Neon::default();
+    let turns = Turns {
+        round: Vec3::Y,
+        seconds: 1.0e9,
+    };
+    neon.hang(&mut scene, &lines, 0.045, Transform::default(), turns);
+    let baked = light(&mut scene);
+
+    let machine = Shared::new(Cutting::default());
+    let arrival = Pose::new(ARRIVAL, yaw_towards(ARRIVAL, Vec3::new(1.0, 0.0, 0.0)));
+    let exit = Exit::new(WAY_OUT + Vec3::Y * 1.12, Vec3::NEG_Z, TOP);
+    let mut zone = Zone::new(scene, arrival, exit);
+    zone.colliders = solids;
+    zone.baked = baked;
+    zone.bake = BakeSpec::default()
+        .with_texels_per_unit(9.0)
+        .with_volume(Vec3::new(-12.5, 0.3, -7.9), Vec3::new(14.5, 14.0, 26.0));
+    zone.bake.probe_spacing = 1.9;
+    zone.bake.probe_lit = loose;
+    let mut post = look::with_shafts(look::base().with_exposure(1.0), 0.30, 0.008);
+    post.light_shafts.max_distance = 55.0;
+    // There is dust in the drum, and none in the air of that afternoon.
+    post.light_shafts.bounds = Some((
+        [MIDDLE.x - WIDE, 0.0, 0.15],
+        [MIDDLE.x + WIDE, HIGH, MIDDLE.z + WIDE],
+    ));
+    zone.post = without_ghosts(post);
+
     let by = machine.clone();
-    zone.puzzle = Some(Box::new(move |_: &mut Scene| gameplay(wheel, &by)));
-    zone.animate = Some(Box::new(move |scene, _| set.draw(scene, &machine.borrow())));
+    let wheels = desk.wheels;
+    zone.puzzle = Some(Box::new(move |_: &mut Scene| {
+        gameplay(wheels, vec![key.clone(), toy.clone()], &by)
+    }));
+    zone.animate = Some(Box::new(move |scene, time| {
+        let room = machine.borrow();
+        pool.draw(scene, &room);
+        deck.draw(scene, &room, &heads);
+        slide.draw(scene, &room);
+        cone.draw(scene, &room);
+        desk.draw(scene, &room);
+        film.draw(scene, &room, time);
+        cast.draw(scene, &room);
+        neon.run(scene, time, 0.15 + 0.85 * room.awake());
+    }));
+    zone.shots = shots(arrival);
+    zone.script = play::script();
+    Ok(zone)
+}
+
+/// The sun in the picture, which also falls through the gate into the drum, and the light that is only
+/// baked.
+fn light(scene: &mut Scene) -> BakedLights {
+    scene.set_environment(Some(
+        EnvironmentConfig::new(EnvironmentMap::sunset_sky(
+            512,
+            256,
+            SUN.normalize_or(Vec3::Y),
+        ))
+        .with_intensity(0.10)
+        .with_background_intensity(0.0),
+    ));
+    scene.ambient_light = AmbientLight::new(0xffdcb4, 0.0);
+    scene.directional_light = DirectionalLight::new(SUN, 4.6)
+        .with_color_hex(0xffc888)
+        .with_csm(2, 44.0)
+        .with_shadow_bias(0.0018);
+    let mut baked = BakedLights::default();
+    // The sky over the picture, from in front of it and from above.
+    baked.rects.push(RectAreaLight::look_at(
+        Vec3::new(1.0, 15.0, -5.5),
+        Vec3::new(1.0, 0.0, -4.0),
+        0xffe6c4,
+        5.0,
+        17.0,
+        10.0,
+    ));
+    baked.rects.push(RectAreaLight::look_at(
+        Vec3::new(1.0, 5.4, -1.2),
+        Vec3::new(1.0, 1.0, -8.0),
+        0xffd9ae,
+        1.3,
+        13.0,
+        3.0,
+    ));
+    // What the lamp up in the reel leaves in the drum, and the glow of its film.
+    baked
+        .points
+        .push(PointLight::new(MIDDLE.with_y(9.0), 0xffb066, 22.0, 26.0));
+    for k in 0..6 {
+        let at = MIDDLE + drum::out(1.0 + TAU * 0.72 * k as f32 / 5.0) * (WIDE - 3.5);
+        baked
+            .points
+            .push(PointLight::new(at.with_y(5.6), 0xff9a48, 7.0, 11.0));
+    }
+    baked
+}
+
+/// The named views.
+fn shots(arrival: Pose) -> Vec<Shot> {
     let eye = Vec3::Y * 1.62;
-    zone.shots.extend([
-        Shot::new("wheel", STAND + eye, HUB + Vec3::new(0.0, 0.75, 0.0)),
+    let middle = Vec3::new((GATE.0 + GATE.1) * 0.5, 2.6, -2.0);
+    vec![
+        Shot::new("arrival", arrival.position + eye, middle),
+        Shot::new(
+            "wheel",
+            stand(Bay::Pool) + eye,
+            HUBS[0] + Vec3::new(0.0, 0.75, 0.0),
+        ),
+        Shot::new(
+            "drum",
+            Vec3::new(6.5, 1.5, 24.0),
+            Vec3::new(-1.0, 15.0, 7.0),
+        )
+        .with_fov(85.0),
+        Shot::new(
+            "gate",
+            Vec3::new(3.6, 1.7, 9.0),
+            Vec3::new(SEAMS[0], 2.4, -3.0),
+        ),
         Shot::new(
             "ledge",
             Vec3::new(0.2, LEDGE, -1.6) + eye,
             take::ENTRY + Vec3::Y * 0.8,
         ),
-    ]);
-    zone.script = script();
-    Ok(zone)
-}
-
-/// Low light from behind the water, so that it has edges.
-fn light(scene: &mut Scene) {
-    let sun = Vec3::new(-0.55, 0.62, -0.70).normalize();
-    scene.set_environment(Some(
-        EnvironmentConfig::new(EnvironmentMap::sunset_sky(512, 256, sun))
-            .with_intensity(0.45)
-            .with_background_intensity(0.55),
-    ));
-    scene.ambient_light = AmbientLight::new(0xffe2c0, 0.16);
-    scene.directional_light = DirectionalLight::new(sun, 3.2)
-        .with_color_hex(0xffd9a6)
-        .with_cast_shadow(true)
-        .with_csm(2, 26.0);
+        Shot::new(
+            "tower",
+            Vec3::new(4.9, TOP, -5.4) + eye,
+            Vec3::new(-2.0, 2.0, 0.0),
+        ),
+    ]
 }
 
 /// What there is to do.
-fn gameplay(wheel: NodeId, machine: &Shared<Cutting>) -> Gameplay {
-    Gameplay {
-        display_name: "Cutting Room",
-        toys: vec![Toy {
+fn gameplay(wheels: [NodeId; 3], items: Vec<Item>, machine: &Shared<Cutting>) -> Gameplay {
+    let toys = wheels
+        .into_iter()
+        .zip(HUBS)
+        .map(|(wheel, hub)| Toy {
             name: "wheel",
             verb: "Turn",
             // One takes hold of it while looking over it at what it does.
-            focus: HUB + Vec3::Y * 0.45,
-            radius: RIM_WIDE + 0.25,
+            focus: hub + Vec3::Y * 0.45,
+            radius: RIM + 0.25,
             parts: vec![wheel],
             states: 1,
             start: 0,
             // Clockwise is forwards.
             wheel: Some(Wheel::pawled(-TAU, 12)),
-        }],
+        })
+        .collect();
+    let chain = Collider::aabb(
+        WAY_OUT + Vec3::new(-0.95, 0.0, 0.26),
+        WAY_OUT + Vec3::new(0.95, 1.6, 0.36),
+    );
+    let mut things = vec![Thing::today(0.0).unmarked(); items.len()];
+    if let Some(key) = things.get_mut(KEY) {
+        key.waits = true;
+    }
+    Gameplay {
+        display_name: "Cutting Room",
+        items,
+        toys,
         film: Some(FilmSet {
+            things,
             machine: Some(run_by(machine)),
-            barriers: vec![set::surface()],
+            cradles: vec![Cradle {
+                name: "padlock",
+                verb: "Open",
+                year: Year::Today,
+                accepts: vec![KEY],
+                wrong: "It is locked",
+                rest: Pose3::new(tower::PADLOCK + Vec3::new(0.0, -0.02, 0.07), Quat::IDENTITY),
+                focus: tower::PADLOCK,
+                radius: 0.3,
+            }],
+            barriers: vec![set::surface(), chain],
             decks: (0..PERCHES)
-                .map(|index| Deck {
+                .map(|index| Floor {
                     solids: vec![set::solid(index)],
                 })
                 .collect(),
@@ -105,113 +262,15 @@ fn gameplay(wheel: NodeId, machine: &Shared<Cutting>) -> Gameplay {
             stays_grey: true,
             ..FilmSet::default()
         }),
+        // What sinks in the pool is back where it was.
+        pits: vec![(
+            take::POOL.0 - Vec3::Y * (take::DEEP + 0.2),
+            take::POOL.1 - Vec3::Y * 0.7,
+        )],
         bounds: Some((
-            Vec3::new(-HALF.x - 1.0, -4.0, -HALF.y - 1.0),
-            Vec3::new(HALF.x + 1.0, 20.0, HALF.y + 1.0),
+            Vec3::new(MIDDLE.x - WIDE - 2.0, -4.0, plan::DEEP - 6.0),
+            Vec3::new(MIDDLE.x + WIDE + 2.0, HIGH, MIDDLE.z + WIDE + 5.0),
         )),
         ..Gameplay::default()
     }
-}
-
-/// Turns the wheel, looks at what comes of it, and climbs it.
-fn script() -> Vec<Step> {
-    let mut steps = vec![
-        Step::Wait(0.8),
-        Step::Shot("arrival"),
-        Step::WalkTo(STAND),
-        Step::LookAt(HUB + Vec3::Y * 0.75),
-        Step::Shot("wheel"),
-    ];
-    let mut turned = take::MOMENTS[0];
-    for (to, shot) in [
-        (5.3, "splash-1"),
-        (5.8, "splash-2"),
-        (7.4, "splash-3"),
-        (take::SPRING, "splash-4"),
-        (10.0, "splash-5"),
-        (take::CROWN, "crown"),
-    ] {
-        steps.extend([
-            wind(to - turned),
-            Step::Wait(RUN_ON + 0.3),
-            Step::Shot(shot),
-        ]);
-        turned = to;
-    }
-    steps.extend([
-        // Round the wheel and over the water, which bears.
-        Step::WalkTo(Vec3::new(-4.3, 0.0, 0.4)),
-        Step::LookAt(take::ENTRY + Vec3::Y * 0.9),
-        Step::Shot("climb-1"),
-    ]);
-    steps.extend(climb());
-    let top = Vec3::new(0.2, LEDGE, -2.2);
-    steps.extend([
-        Step::Jump,
-        Step::WalkTo(top),
-        Step::LookAt(take::ENTRY + Vec3::Y * 0.8),
-        Step::Shot("ledge"),
-        Step::WalkTo(WAY_OUT + Vec3::Z * 2.4),
-        Step::LookAt(WAY_OUT + Vec3::Y * 1.1),
-        Step::Shot("way-out"),
-        Step::WalkTo(WAY_OUT + Vec3::Z * 0.5),
-    ]);
-    steps
-}
-
-/// Turns the wheel by `take` seconds of the take, some of which it runs on by itself.
-fn wind(take: f32) -> Step {
-    const SECONDS: f32 = 1.6;
-    const DT: f32 = 1.0 / 120.0;
-    /// The circle in which the hand of a script goes round.
-    const CIRCLE: f32 = 0.12;
-    /// How fast a hand at rest would turn the wheel: it only counts for how fast one can go.
-    const PACE: f32 = 3.0;
-    let wanted = take.abs() / ROUND * TAU;
-    // How far a hand has to go for that comes out of trying.
-    let goes = |hand: f32| {
-        let mut rim = Rim::on_flywheel();
-        let fast = hand / SECONDS;
-        let turned: f32 = (1..(SECONDS / DT) as u32)
-            .map(|k| {
-                let way = Vec2::from_angle(-fast * DT * k as f32);
-                -rim.step(DT, way * (fast * CIRCLE * DT), -PACE)
-            })
-            .sum();
-        turned - rim.speed() * 0.5 * RUN_ON
-    };
-    let (mut low, mut high) = (0.0, wanted);
-    for _ in 0..20 {
-        let middle = 0.5 * (low + high);
-        if goes(middle) < wanted {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    Step::Wind {
-        turns: -low.copysign(take) / TAU,
-        seconds: SECONDS,
-    }
-}
-
-/// From lump to lump of the crown.
-fn climb() -> Vec<Step> {
-    const SHOTS: [&str; take::RIM] = ["climb-2", "climb-3", "climb-4", "climb-5", "climb-6"];
-    let tops: Vec<Vec3> = (0..take::RIM)
-        .filter_map(|index| take::clot(index, take::CROWN))
-        .collect();
-    let mut steps = Vec::new();
-    for (index, (top, shot)) in tops.iter().zip(SHOTS).enumerate() {
-        if index > 0 {
-            steps.push(Step::Jump);
-        }
-        let next = tops.get(index + 1).copied();
-        steps.extend([
-            Step::WalkTo(*top),
-            Step::LookAt(next.unwrap_or(WAY_OUT + Vec3::Y * 0.6)),
-            Step::Shot(shot),
-        ]);
-    }
-    steps
 }

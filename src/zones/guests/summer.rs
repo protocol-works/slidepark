@@ -123,6 +123,9 @@ pub struct Casual {
     topples: bool,
     toppled: f32,
     spun: f32,
+    /// Where the middle of them is and how they are turned, if something else says so: somebody in the
+    /// air.
+    flies: Option<(Vec3, Quat)>,
 }
 
 /// Where every part of somebody is for one picture.
@@ -153,6 +156,7 @@ impl Casual {
             topples: false,
             toppled: 0.0,
             spun: 0.0,
+            flies: None,
         }
     }
 
@@ -214,6 +218,12 @@ impl Casual {
     /// Turns over onto the head they do not have and spins there, or gets up again.
     pub fn topple(&mut self, on: bool) {
         self.topples = on;
+    }
+
+    /// Has the middle of them `at` and all of them turned by `turn`, as a leap has it, or lets them stand
+    /// where they are again.
+    pub fn carried(&mut self, by: Option<(Vec3, Quat)>) {
+        self.flies = by;
     }
 
     /// How far over they are, `0.0..=1.0`.
@@ -294,6 +304,10 @@ impl Casual {
 
     /// The turn and the shift that put somebody on their head, about the middle of them.
     fn over(&self) -> (Quat, Vec3) {
+        if let Some((at, turn)) = self.flies {
+            let middle = self.manner.feet() + Vec3::Y * (0.87 * self.manner.size());
+            return (turn, at - turn * middle);
+        }
         if self.toppled <= 0.0 {
             return (Quat::IDENTITY, Vec3::ZERO);
         }
@@ -388,7 +402,7 @@ impl Casual {
                 *part += shrug * size;
             }
         }
-        if self.toppled > 0.0 {
+        if self.toppled > 0.0 || self.flies.is_some() {
             let (turn, shift) = self.over();
             let put = |part: &mut (Vec3, Quat)| *part = (turn * part.0 + shift, turn * part.1);
             put(&mut pose.body);

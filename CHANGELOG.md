@@ -9,10 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The core of the Cutting Room, still in grey boxes: a large wheel turns the time of a pool corner forwards
-  and backwards, and as far as the hand goes. A diver goes in, the water stands up in a crown, and when time
-  stands still it bears whoever climbs it, up to a ledge at two moments of the splash. Wheels that run
-  freely and floors that come and go are there for any room.
+- The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
+  a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
+  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash is a stair, and so is what
+  a gust takes along. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
+  as one winds. Wheels that run freely and floors that come and go are there for any room.
 - The last door of the fourth lap: through the diamond it stands amid frames within frames that nobody ever gets to
   the end of, and without the goggles it is six steps away on an empty sea at dawn. Whoever lays the goggles down on the
   table beside it can open it, and walks through it into the observatory of the first lap without a change of scene.

@@ -1,0 +1,181 @@
+//! The take of the sun deck: a gust goes over it and takes along what lies about, up to the height of
+//! the slide's platform, and lets it fall again.
+//!
+//! Like the splash, all of it is a function of the moment `t` and of nothing else.
+
+use std::f32::consts::{PI, TAU};
+
+use relic::prelude::*;
+
+use super::plan::{LEDGE, ease};
+use crate::interact::spec::Pose3;
+use crate::zones::cinema::{hash, shash};
+
+/// The moments worth stopping at: everybody lies in the sun, and everything hangs in the air.
+pub const MOMENTS: [f32; 2] = [1.6, GUST];
+/// When everything the gust took is at its highest.
+pub const GUST: f32 = 9.5;
+/// How hard things fall in this wind, in metres per second squared.
+const PULL: f32 = 1.2;
+
+/// What of it one can climb: two airbeds, a towel between them, and a parasol.
+pub const FLYERS: usize = 4;
+/// The one that is a parasol, and the one that is a towel.
+pub const PARASOL: usize = 3;
+pub const TOWEL: usize = 1;
+/// Half the length and half the width of an airbed and of the towel, and the part of the parasol that
+/// is flat enough to stand on.
+pub const BED: Vec2 = Vec2::new(0.95, 0.42);
+pub const CLOTH: Vec2 = Vec2::new(0.85, 0.46);
+pub const SHADE: f32 = 0.55;
+/// How far over the deck something lies whose upper side is `0.0` high.
+const LIES: f32 = 0.13;
+
+/// Where one of them starts, hangs and ends: the middle of its upper side, and which way it is turned.
+struct Flight {
+    from: Vec3,
+    top: Vec3,
+    to: Vec3,
+    yaw: f32,
+}
+
+const FLIGHTS: [Flight; FLYERS] = [
+    Flight {
+        from: Vec3::new(0.6, LEDGE + LIES, -1.5),
+        top: Vec3::new(1.0, 2.66, -3.3),
+        to: Vec3::new(1.2, LEDGE + LIES, -4.9),
+        yaw: 2.33,
+    },
+    Flight {
+        from: Vec3::new(1.9, LEDGE + 0.03, -1.6),
+        top: Vec3::new(1.95, 3.13, -4.2),
+        to: Vec3::new(2.4, LEDGE + 0.03, -6.6),
+        yaw: 2.43,
+    },
+    Flight {
+        from: Vec3::new(2.85, LEDGE + LIES, -1.6),
+        top: Vec3::new(2.72, 3.60, -5.3),
+        to: Vec3::new(0.7, LEDGE + LIES, -7.2),
+        yaw: 2.65,
+    },
+    Flight {
+        from: Vec3::new(3.0, LEDGE + 2.0, -3.2),
+        top: Vec3::new(3.2, 4.05, -6.55),
+        to: Vec3::new(2.9, LEDGE + 1.0, -7.4),
+        yaw: 0.0,
+    },
+];
+
+/// The way something thrown up goes that is `high` over where it lies, `s` seconds from its highest
+/// point: how much lower it is, and how far it has got to where it lies, `0.0..=1.0`.
+fn fall(high: f32, s: f32) -> (f32, f32) {
+    let long = (2.0 * high.max(0.05) / PULL).sqrt();
+    let k = (s.abs() / long).min(1.0);
+    (high * k * k, k)
+}
+
+/// The middle of the upper side of thing `index` at `t`, and how it is turned.
+pub fn flyer(index: usize, t: f32) -> Pose3 {
+    let Flight { from, top, to, yaw } = &FLIGHTS[index.min(FLYERS - 1)];
+    let s = t - GUST;
+    let end = if s < 0.0 { from } else { to };
+    let (lower, k) = if index == PARASOL {
+        // It is pulled out of its foot, and is no lower there than it hangs.
+        let k = (s.abs() / 1.7).min(1.0);
+        ((top.y - end.y) * k * k, k)
+    } else {
+        fall(top.y - end.y, s)
+    };
+    let at = top.lerp(*end, k).with_y(top.y - lower);
+    let own = index as f32;
+    // It tumbles on the way, and comes to hang level.
+    let tumbles = (PI * k).sin().powi(2);
+    let tilt = match (index, s < 0.0) {
+        (PARASOL, false) => 1.9 * ease(k, 0.25, 1.0),
+        (PARASOL, true) => 0.5 * tumbles,
+        (_, true) => 0.62 * tumbles,
+        (_, false) => PI * ease(k, 0.3, 1.0),
+    };
+    let roll = 0.3 * tumbles * (own * 2.4 + 0.6).sin();
+    let turns = Quat::from_rotation_y(*yaw + 0.8 * tumbles * (own * 1.9 + 1.0).cos());
+    Pose3::new(
+        at,
+        turns * Quat::from_rotation_x(tilt) * Quat::from_rotation_z(roll),
+    )
+}
+
+/// How far thing `index` leans at `t`, in radians.
+pub fn leans(index: usize, t: f32) -> f32 {
+    (flyer(index, t).rotation * Vec3::Y).angle_between(Vec3::Y)
+}
+
+/// Which way thing `index` is turned while it hangs.
+pub fn heading(index: usize) -> f32 {
+    FLIGHTS[index.min(FLYERS - 1)].yaw
+}
+
+/// Pages of newspapers, napkins and paper bags in the air.
+pub const PAGES: usize = 44;
+
+/// Page `index` at `t`, while it flies, and how large it is.
+pub fn page(index: usize, t: f32) -> Option<(Pose3, f32)> {
+    let id = index as u32;
+    let top = Vec3::new(
+        -0.1 + 4.6 * hash(id, 61),
+        LEDGE + 1.2 + 3.4 * hash(id, 62),
+        -1.0 - 6.4 * hash(id, 63),
+    );
+    let s = t - GUST - 0.7 * shash(id, 64);
+    let (lower, k) = fall(top.y - LEDGE - 0.02, s);
+    let blows = Vec3::new(0.35, 0.0, -0.75) * s * (0.5 + 0.5 * hash(id, 65));
+    // Before it goes and once it is down it lies somewhere out of sight, small.
+    let size = 1.0 - ease(k, 0.93, 1.0);
+    let turn = Quat::from_axis_angle(
+        Vec3::new(shash(id, 66), 0.4, shash(id, 67)).normalize(),
+        s * (1.0 + 1.3 * hash(id, 68)) + TAU * hash(id, 69),
+    );
+    let at = (top + blows).with_y(top.y - lower);
+    (size > 0.0).then_some((Pose3::new(at, turn), size))
+}
+
+/// Straw hats, which nobody had a head for.
+pub const HATS: usize = 3;
+
+/// Hat `index` at `t`: the middle of its brim. `from` is where it sat.
+pub fn hat(index: usize, from: Vec3, t: f32) -> Pose3 {
+    const TOPS: [Vec3; HATS] = [
+        Vec3::new(0.2, 4.7, -5.2),
+        Vec3::new(2.3, 5.6, -3.4),
+        Vec3::new(3.4, 5.1, -2.2),
+    ];
+    let top = TOPS[index.min(HATS - 1)];
+    let s = t - GUST - 0.15 * index as f32;
+    let to = Vec3::new(top.x + 0.5, LEDGE + 0.02, top.z - 0.9);
+    let end = if s < 0.0 { from } else { to };
+    let (lower, k) = fall(top.y - end.y, s);
+    let spins = (PI * k).sin();
+    let turn = Quat::from_rotation_y(5.0 * (1.0 - k) * (1.0 + 0.3 * index as f32))
+        * Quat::from_rotation_x(0.7 * spins + 0.35 * (1.0 - k));
+    Pose3::new(top.lerp(end, k).with_y(top.y - lower), turn)
+}
+
+/// How hard it blows at `t`, `0.0..=1.0`.
+pub fn wind(t: f32) -> f32 {
+    ease(t, 6.6, 8.2) * (1.0 - ease(t, 10.6, 13.0))
+}
+
+/// A beach ball that somebody rolls out from under the deck, and when it comes to the edge of the
+/// picture: from there on it is in the room.
+pub const ROLLS: (f32, f32) = (2.6, 4.2);
+pub const BALL: f32 = 0.24;
+const BALL_FROM: Vec3 = Vec3::new(2.9, BALL, -2.3);
+pub const BALL_SPEED: Vec3 = Vec3::new(-0.28, 0.0, 1.5);
+
+/// Where that ball is at `t`, until it is out.
+pub fn ball(t: f32) -> Option<Pose3> {
+    let since = (t - ROLLS.0).max(0.0);
+    (t < ROLLS.1).then(|| {
+        let turn = Quat::from_rotation_x(since * BALL_SPEED.z / BALL);
+        Pose3::new(BALL_FROM + BALL_SPEED * since, turn)
+    })
+}

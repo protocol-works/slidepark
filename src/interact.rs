@@ -392,10 +392,7 @@ impl Play {
     /// shows no prompt. `place` names where the player is.
     pub fn away(&mut self, dt: f32, phase: Phase, place: &'static str) {
         self.hud.age_toasts(dt);
-        self.hands = match self.hands {
-            Hands::Using { .. } | Hands::Spent => Hands::Empty,
-            other => other.lowered(),
-        };
+        self.hands = self.hands.off();
         self.target = Target::None;
         self.hud.phase = phase;
         if !place.is_empty() {

@@ -88,6 +88,8 @@ pub enum Hands {
         rim: Rim,
         /// How far it has been turned since the hand took hold, radians, either way.
         turned: f32,
+        /// What the other hand keeps meanwhile, and how.
+        keeps: Option<(usize, Grip)>,
     },
     /// The work is done and the key still down: what moved the hand does not turn the head yet.
     Spent,
@@ -117,6 +119,7 @@ impl Hands {
     pub fn item(&self) -> Option<usize> {
         match self {
             Self::Carrying { item, .. } | Self::Covering { item, .. } => Some(*item),
+            Self::Using { keeps, .. } => keeps.map(|(item, _)| item),
             _ => None,
         }
     }
@@ -126,6 +129,18 @@ impl Hands {
         match self {
             Self::Covering { item, grip, .. } => Self::Carrying { item, grip },
             other => other,
+        }
+    }
+
+    /// The same hands, off whatever they were on, with what they had before.
+    pub fn off(self) -> Self {
+        match self {
+            Self::Using {
+                keeps: Some((item, grip)),
+                ..
+            } => Self::Carrying { item, grip },
+            Self::Using { .. } | Self::Spent => Self::Empty,
+            other => other.lowered(),
         }
     }
 

@@ -51,6 +51,14 @@ shows every step somewhere before it is needed, and its headless guests look at 
 | `hotel` | The Hotel: a set round one tall stairwell, a ruin today, in which every room of 1936 has a down of its own. | A coconut planted in 1936 is a palm to be climbed today. The doors of the rooms are set by levers, and then colour gives the piano its weight. |
 | `miniature` | The Miniature: a loft with the park as a model on its table, and outside the window the same park twenty times as big. | A ball dropped into the model lands outside as well; tilt the table, and it frees the tram. The tram brings a cartwheel, which is the image of the tiny cinema's reel, and a can of colour for the hills. |
 
+## The rooms of the late tram
+
+The fourth lap, each at the end of a slide from the stop on a cloud.
+
+| `--zone` | The room | Its puzzle |
+| --- | --- | --- |
+| `cutting` | The Cutting Room: the inside of a film reel, and in its gate a corner of the pool in three parts, each with a time of its own. | A wheel for each part turns its time, and what stands still bears the player. The key of the chain before the slide is there only at a moment when the slide is dry: take it out of the air, wind the water back, climb the splash and what the gust took along, and unlock it. |
+
 ## Building a zone
 
 A zone file exports one function, listed in `src/zones/mod.rs`, that returns a `Zone`. The

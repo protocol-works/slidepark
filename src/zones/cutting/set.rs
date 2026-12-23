@@ -1,23 +1,18 @@
-//! What there is to be seen of the take: the grey corner of the pool, the water in the air, the ball,
-//! the diver, and the wheel.
+//! What there is to be seen of the first take: the corner of the pool, the water in the air, and the
+//! ball.
 
 use std::f32::consts::TAU;
 
-use relic::glam::Vec3Swizzles;
 use relic::prelude::*;
 
-use super::HUB;
-use super::state::{BALL, Cutting};
+use super::gust;
+use super::mats::{Works, place, slab};
+use super::plan::{Bay, DEEP as BACK, GATE};
+use super::state::{BALL, Cutting, FLYERS};
 use super::take::{self, BOARD, CLOTS, DEEP, DROPS, ENTRY, POOL, RIM, RINGS, WIDE};
 use crate::interact::kit::{Parts, plain};
-use crate::interact::spec::Pose3;
-use crate::zone::{BuildCtx, BuildResult, Collider, Zone};
+use crate::zone::Collider;
 
-/// Radius of the wheel's rim.
-pub const RIM_WIDE: f32 = 0.5;
-/// How high the ledge is, and from corner to corner over the floor.
-pub const LEDGE: f32 = 2.2;
-pub const LEDGE_AT: (Vec2, Vec2) = (Vec2::new(-0.5, -8.0), Vec2::new(4.5, -0.5));
 /// How thick what one stands on is, for the feet.
 const THICK: f32 = 0.10;
 
@@ -27,45 +22,14 @@ const DEPTH: f32 = 0.7;
 /// The nodes that move.
 #[derive(Clone, Debug)]
 pub struct Set {
-    pub wheel: NodeId,
     clots: [NodeId; CLOTS],
     drops: NodeId,
     rings: [NodeId; RINGS],
-    ball: NodeId,
-    diver: NodeId,
+    ball: [NodeId; 2],
     surface: NodeId,
 }
 
 const LEVEL: Quat = Quat::IDENTITY;
-
-/// The blocks of the floor, with the hole for the pool, and the ledge: middle and size of each.
-pub fn floor() -> [(Vec3, Vec3); 6] {
-    use crate::zones::platform::HALF;
-    let slab = |low: Vec2, high: Vec2, from: f32, to: f32| {
-        let (a, b) = (low.extend(from).xzy(), high.extend(to).xzy());
-        (a.midpoint(b), b - a)
-    };
-    let (low, high) = (POOL.0.xz(), POOL.1.xz());
-    let under = -DEEP - 0.3;
-    [
-        slab(Vec2::new(-HALF.x, high.y), HALF, under, 0.0),
-        slab(
-            Vec2::new(-HALF.x, low.y),
-            Vec2::new(low.x, high.y),
-            under,
-            0.0,
-        ),
-        slab(-HALF, Vec2::new(HALF.x, low.y), under, 0.0),
-        slab(
-            Vec2::new(high.x, low.y),
-            Vec2::new(HALF.x, high.y),
-            under,
-            0.0,
-        ),
-        slab(low, high, under, -DEEP),
-        slab(LEDGE_AT.0, LEDGE_AT.1, 0.0, LEDGE),
-    ]
-}
 
 /// The steps out of the pool, in the corner next to the ledge: low and high corner of each.
 pub fn steps() -> [(Vec3, Vec3); 3] {
@@ -85,25 +49,33 @@ pub fn surface() -> Collider {
     Collider::aabb(POOL.0 - Vec3::Y * 0.2, POOL.1)
 }
 
-/// What is solid of lump `index`, or of the ball, with the middle of its upper side at the origin.
+/// What is solid of thing `index` of those that bear somebody, with the middle of its upper side at the
+/// origin.
 pub fn solid(index: usize) -> Collider {
+    if index >= FLYERS && index != FLYERS + gust::PARASOL {
+        let half = if index == FLYERS + gust::TOWEL {
+            gust::CLOTH
+        } else {
+            gust::BED
+        };
+        return Collider::cuboid_yaw(
+            Vec3::NEG_Y * THICK * 0.5,
+            Vec3::new(half.x * 2.0, THICK, half.y * 2.0),
+            gust::heading(index - FLYERS),
+        );
+    }
     let wide = match index {
         BALL => 0.30,
         index if index < RIM => WIDE.0,
-        _ => WIDE.1,
+        index if index < CLOTS => WIDE.1,
+        _ => gust::SHADE,
     };
     Collider::cylinder(Vec3::NEG_Y * THICK, wide, THICK)
 }
 
-/// Builds it into `zone`.
-pub fn build(ctx: &mut BuildCtx<'_>, zone: &mut Zone) -> BuildResult<Set> {
-    let scene = &mut zone.scene;
-    let tile = BuildCtx {
-        assets: ctx.assets,
-        dir: "hall",
-    }
-    .material(scene, "pooltile", 1.2)?
-    .with_rim(0.0);
+/// Builds the pool.
+pub fn build(works: &mut Works<'_>) -> Set {
+    let m = works.m;
     let mut lining = Parts::new();
     let (low, high) = POOL;
     let middle = low.midpoint(high);
@@ -119,65 +91,105 @@ pub fn build(ctx: &mut BuildCtx<'_>, zone: &mut Zone) -> BuildResult<Set> {
         lining.cuboid(side.abs() * 0.02 + along + Vec3::Y * DEEP, at, LEVEL);
     }
     for (a, b) in steps() {
-        lining.cuboid(b - a, a.midpoint(b), LEVEL);
-        zone.colliders.push(Collider::aabb(a, b));
+        slab(&mut lining, a, b);
+        works.solid(a, b);
     }
-    // The edge of the pool, and the board on its block.
-    lining.spawn(scene, tile, "cutting-pool", Pose3::new(Vec3::ZERO, LEVEL));
-    let grey = |hex: u32| plain(hex, 0.7, 0.0).with_rim(0.0);
-    let mut board = Parts::new();
-    let mut box_in = |parts: &mut Parts, a: Vec3, b: Vec3| {
-        parts.cuboid((b - a).abs(), a.midpoint(b), LEVEL);
-        zone.colliders.push(Collider::aabb(a, b));
-    };
-    box_in(
-        &mut board,
-        BOARD + Vec3::new(-2.1, -0.06, -0.24),
-        BOARD + Vec3::new(0.25, 0.0, 0.24),
+    works.fix(lining, m.lining, "cutting-pool");
+    works.solid(
+        Vec3::new(low.x, -DEEP - 0.4, low.z),
+        Vec3::new(high.x, -DEEP, high.z),
     );
-    box_in(
-        &mut board,
-        BOARD.with_y(0.0) + Vec3::new(-2.0, 0.0, -0.3),
-        BOARD + Vec3::new(-1.0, -0.06, 0.3),
-    );
-    board.spawn(
-        scene,
-        grey(0xb9b4a8),
-        "cutting-board",
-        Pose3::new(Vec3::ZERO, LEVEL),
-    );
-
-    // The wheel on its post.
-    let mut post = Parts::new();
-    post.rod(HUB.with_y(0.0), HUB - Vec3::Z * 0.10, 0.045, 12);
-    post.rod(HUB - Vec3::Z * 0.14, HUB, 0.05, 14);
-    post.cuboid(Vec3::new(0.5, 0.05, 0.4), HUB.with_y(0.025), LEVEL);
-    post.spawn(
-        scene,
-        grey(0x4a453d),
-        "cutting-post",
-        Pose3::new(Vec3::ZERO, LEVEL),
-    );
-    zone.colliders.push(Collider::cuboid(
-        HUB.with_y(0.75),
-        Vec3::new(RIM_WIDE * 2.0, 1.5, 0.16),
-    ));
-    let mut rim = Parts::new();
-    rim.ring(Vec3::ZERO, Vec3::Z, RIM_WIDE, 0.022);
-    rim.rod(Vec3::NEG_Z * 0.04, Vec3::Z * 0.05, 0.06, 16);
-    for k in 0..5 {
-        let (s, c) = (TAU * k as f32 / 5.0).sin_cos();
-        rim.rod(Vec3::ZERO, Vec3::new(s, c, 0.0) * RIM_WIDE, 0.013, 10);
+    // The paving round it, and its rounded edge.
+    let mut paving = Parts::new();
+    let left = GATE.0 - 1.8;
+    for (a, b) in [
+        (Vec3::new(left, -1.7, BACK), Vec3::new(high.x, 0.0, low.z)),
+        (Vec3::new(left, -1.7, low.z), Vec3::new(low.x, 0.0, high.z)),
+        (Vec3::new(left, -1.7, high.z), Vec3::new(high.x, 0.0, 0.0)),
+    ] {
+        slab(&mut paving, a, b);
+        works.solid(a, b);
     }
-    // One handle, so that one sees it go round.
-    rim.rod(
-        Vec3::Y * RIM_WIDE,
-        Vec3::new(0.0, RIM_WIDE, 0.13),
-        0.024,
-        12,
+    works.fix(paving, m.paving, "cutting-paving");
+    let mut edge = Parts::new();
+    for (a, b) in [
+        (low, low.with_x(high.x)),
+        (low, low.with_z(high.z)),
+        (high, high.with_x(low.x)),
+    ] {
+        let out = (a.midpoint(b) - middle).normalize_or(Vec3::X);
+        let along = (b - a).abs() + out.abs() * 0.30 + Vec3::Y * 0.05;
+        edge.block(
+            along,
+            0.02,
+            a.midpoint(b) + out * 0.13 + Vec3::Y * 0.004,
+            LEVEL,
+        );
+    }
+    works.fix(edge, m.trim, "cutting-edge");
+    // The rails by the steps.
+    let mut rails = Parts::new();
+    for x in [POOL.1.x - 0.14, POOL.1.x - 1.06] {
+        let foot = Vec3::new(x, 0.0, -0.28);
+        rails.bent(
+            &[
+                foot,
+                foot + Vec3::new(0.0, 0.72, 0.0),
+                foot + Vec3::new(0.0, 0.86, -0.18),
+                foot + Vec3::new(0.0, 0.70, -0.75),
+                foot + Vec3::new(0.0, -0.75, -1.25),
+            ],
+            0.021,
+            10,
+        );
+        rails.turned(
+            &[(0.0, 0.0), (0.05, 0.0), (0.05, 0.012), (0.0, 0.02)],
+            16,
+            foot,
+            LEVEL,
+        );
+    }
+    let steel = plain(0xd9dcdc, 0.22, 0.95);
+    works.trinket(rails, steel, "cutting-rails");
+    // The board, on its frame.
+    let mut plank = Parts::new();
+    plank.block(
+        Vec3::new(2.5, 0.055, 0.46),
+        0.018,
+        BOARD + Vec3::new(-0.98, -0.028, 0.0),
+        LEVEL,
     );
-    let brass = plain(0xb98a3a, 0.32, 0.9).with_rim(0.0);
-    let wheel = rim.spawn(scene, brass, "cutting-wheel", Pose3::new(HUB, LEVEL));
+    works.trinket(plank, m.white.with_color_hex(0x9fd0cc), "cutting-board");
+    works.solid(
+        BOARD + Vec3::new(-2.23, -0.06, -0.23),
+        BOARD + Vec3::new(0.27, 0.0, 0.23),
+    );
+    let mut frame = Parts::new();
+    for z in [-0.27, 0.27] {
+        let at = |x: f32, y: f32| Vec3::new(BOARD.x + x, y, BOARD.z + z);
+        let top = BOARD.y - 0.07;
+        frame
+            .rod(at(-0.72, 0.0), at(-0.72, top), 0.03, 12)
+            .rod(at(-2.0, 0.0), at(-2.0, top + 0.85), 0.03, 12)
+            .rod(at(-2.0, top + 0.85), at(-0.95, top + 0.85), 0.022, 10)
+            .rod(at(-0.95, top + 0.85), at(-0.95, top), 0.022, 10)
+            .rod(at(-2.0, 0.25), at(-0.72, top), 0.018, 10)
+            .rod(at(-2.1, top), at(-0.6, top), 0.028, 12);
+    }
+    for x in [-2.0, -0.72] {
+        let y = BOARD.y - 0.07;
+        frame.rod(
+            Vec3::new(BOARD.x + x, y, BOARD.z - 0.27),
+            Vec3::new(BOARD.x + x, y, BOARD.z + 0.27),
+            0.028,
+            12,
+        );
+    }
+    works.trinket(frame, steel, "cutting-board-frame");
+    works.solid(
+        BOARD.with_y(0.0) + Vec3::new(-2.05, 0.0, -0.3),
+        BOARD + Vec3::new(-0.68, -0.06, 0.3),
+    );
 
     // The water. What stands in the air is clear, and what is behind it shows in it upside down.
     let water = |thick: f32| {
@@ -189,16 +201,11 @@ pub fn build(ctx: &mut BuildCtx<'_>, zone: &mut Zone) -> BuildResult<Set> {
     };
     let clots = std::array::from_fn(|index| {
         let wide = if index < RIM { WIDE.0 } else { WIDE.1 };
-        lump(index, wide).spawn(
-            scene,
-            water(DEPTH),
-            "cutting-clot",
-            Pose3::new(ENTRY, LEVEL),
-        )
+        works.mover(lump(index, wide), water(DEPTH), "cutting-clot", ENTRY)
     });
     let mut drop = Parts::new();
     drop.egg(Vec3::ONE, Vec3::ZERO, LEVEL);
-    let drops = scene.add_instanced_mesh(
+    let drops = works.scene.add_instanced_mesh(
         InstancedMesh::new(Geometry::custom(drop.mesh()), water(0.25), DROPS)
             .with_name("cutting-drops")
             .with_pickable(false)
@@ -217,8 +224,8 @@ pub fn build(ctx: &mut BuildCtx<'_>, zone: &mut Zone) -> BuildResult<Set> {
             .transparent(0.16)
             .with_double_sided(true)
             .with_rim(0.0);
-        let node = ring.spawn(scene, look, "cutting-ring", Pose3::new(ENTRY, LEVEL));
-        still(scene, node);
+        let node = works.mover(ring, look, "cutting-ring", ENTRY);
+        works.unshaded(node);
         node
     });
     let mut plane = Parts::new();
@@ -231,45 +238,38 @@ pub fn build(ctx: &mut BuildCtx<'_>, zone: &mut Zone) -> BuildResult<Set> {
         .with_roughness(0.04)
         .transparent(0.42)
         .with_rim(0.0);
-    let surface = plane.spawn(scene, look, "cutting-water", Pose3::new(Vec3::ZERO, LEVEL));
-    still(scene, surface);
-
-    let mut ball = Parts::new();
-    ball.egg(Vec3::splat(take::BALL), Vec3::ZERO, LEVEL);
-    ball.ring(Vec3::ZERO, Vec3::Y, take::BALL, 0.012);
-    ball.ring(Vec3::ZERO, Vec3::X, take::BALL, 0.012);
-    let ball = ball.spawn(
-        scene,
-        plain(0xc8452e, 0.4, 0.0).with_rim(0.0),
-        "cutting-ball",
-        Pose3::new(ENTRY, LEVEL),
-    );
-    let mut diver = Parts::new();
-    diver.egg(Vec3::new(0.20, 0.62, 0.15), Vec3::Y * -0.24, LEVEL);
-    diver.egg(Vec3::new(0.11, 0.14, 0.12), Vec3::Y * 0.56, LEVEL);
-    for side in [-1.0, 1.0] {
-        diver.rod(
-            Vec3::new(side * 0.17, 0.26, 0.0),
-            Vec3::new(side * 0.06, 0.98, 0.0),
-            0.042,
-            10,
-        );
-    }
-    let diver = diver.spawn(
-        scene,
-        grey(0xd8cfc0),
-        "cutting-diver",
-        Pose3::new(ENTRY, LEVEL),
-    );
-    Ok(Set {
-        wheel,
+    let surface = works.trinket(plane, look, "cutting-water");
+    works.unshaded(surface);
+    let ball = ball(works);
+    Set {
         clots,
         drops,
         rings,
         ball,
-        diver,
         surface,
-    })
+    }
+}
+
+/// The large ball: six gores, by turns white and red.
+fn ball(works: &mut Works<'_>) -> [NodeId; 2] {
+    let mut gores = [Parts::new(), Parts::new()];
+    for k in 0..8 {
+        let from = TAU * k as f32 / 8.0;
+        gores[k % 2].sheet(8, 22, |u, v| {
+            let (s, c) = (from + TAU / 8.0 * u).sin_cos();
+            let (out, up) = (std::f32::consts::PI * v).sin_cos();
+            // The seams lie a little deeper.
+            let deep = 0.988 + 0.012 * (u * std::f32::consts::PI).sin().powf(0.4);
+            let at = Vec3::new(s * out, -up, c * out) * take::BALL * deep;
+            (at, [u * 0.33, v * 1.3])
+        });
+    }
+    let [white, red] = gores;
+    let shine = |hex: u32| plain(hex, 0.28, 0.0).with_clearcoat(0.6, 0.15);
+    [
+        works.mover(white, shine(0xf1ead9), "cutting-ball", ENTRY),
+        works.mover(red, shine(0xd0402a), "cutting-ball-red", ENTRY),
+    ]
 }
 
 /// A lump of water as it hangs in the air: nearly flat on top, round at its edge and full underneath,
@@ -291,28 +291,15 @@ fn lump(index: usize, wide: f32) -> Parts {
     lump
 }
 
-/// Lets `node` cast no shadow.
-fn still(scene: &mut Scene, node: NodeId) {
-    if let Some(mut node) = scene.node_mut_by_id(node) {
-        node.set_cast_shadow(false);
-    }
-}
-
 impl Set {
     /// Draws the moment that `room` has come to.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
-        let t = room.t();
-        let place = |scene: &mut Scene, node: NodeId, pose: Pose3| {
-            if let Some(place) = scene.transform_mut(node) {
-                (place.position, place.rotation) = (pose.position, pose.rotation);
-            }
-        };
-        let turned = Quat::from_rotation_z(-room.wheel());
-        place(scene, self.wheel, Pose3::new(HUB, turned));
+        let t = room.t(Bay::Pool);
         let mut ball = take::ball(t);
         ball.position.y -= room.low(BALL);
-        place(scene, self.ball, ball);
-        place(scene, self.diver, take::diver(t));
+        for node in self.ball {
+            place(scene, node, ball);
+        }
         for (index, node) in self.clots.iter().enumerate() {
             let at = take::clot(index, t);
             scene.set_visible(*node, at.is_some());
@@ -354,8 +341,8 @@ impl Set {
         }
         // What stands still shines like glass, and what moves is duller.
         if let Some(look) = scene.material_mut(self.surface) {
-            look.opacity = 0.42 + 0.10 * room.set();
-            look.roughness = 0.12 - 0.08 * room.set();
+            look.opacity = 0.42 + 0.10 * room.set(Bay::Pool);
+            look.roughness = 0.12 - 0.08 * room.set(Bay::Pool);
         }
     }
 }
