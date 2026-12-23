@@ -118,7 +118,16 @@ impl Terminus {
             *since += dt;
             if self.beside && *since > jelly::AGAIN && jelly::meets(k, facts.eye, self.time) {
                 *since = 0.0;
-                acts.cue(jelly::SAYS[k], jelly::at(k, self.time).0, 0.7);
+                // Each has a note of its own.
+                let note = [
+                    "terminus-jelly-low",
+                    "terminus-jelly-mid",
+                    "terminus-jelly-high",
+                    "terminus-jelly-low",
+                    "terminus-jelly-high",
+                    "terminus-jelly-mid",
+                ][k];
+                acts.cue(note, jelly::at(k, self.time).0, 0.7);
             }
         }
         if self.basket == Leaf::Shut && facts.cradled.get(HOOK).is_some_and(Option::is_some) {

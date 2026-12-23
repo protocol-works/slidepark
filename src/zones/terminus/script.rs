@@ -52,7 +52,7 @@ pub fn first() -> Vec<Step> {
         Step::Shot("water"),
         Step::LookAt(Vec3::new(-20.0, 23.0, 1.0)),
         Step::Shot("surface"),
-        Step::SwimTo(plan::BUOY + Vec3::new(2.3, 0.5, 1.4)),
+        Step::SwimTo(plan::BUOY + Vec3::new(2.3, 1.5, 1.4)),
         Step::LookAt(plan::BUOY + Vec3::new(0.0, 1.75, 0.35)),
         Step::Wait(0.5),
         Step::Shot("lifebuoy"),

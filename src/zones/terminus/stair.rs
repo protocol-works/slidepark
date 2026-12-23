@@ -17,19 +17,8 @@ pub const APEX: f32 = 2.7;
 const PULL: f32 = 2.1;
 /// Seconds before and after that moment in which time that is stopped still comes to rest there.
 const NEAR: f32 = 1.1;
-/// Seconds from the beat of one step to that of the next, and what each is called.
+/// Seconds from the beat of one step to that of the next.
 const BEAT: f32 = 0.24;
-pub const BEATS: [&str; STEPS] = [
-    "terminus-beat-1",
-    "terminus-beat-2",
-    "terminus-beat-3",
-    "terminus-beat-4",
-    "terminus-beat-5",
-    "terminus-beat-6",
-    "terminus-beat-7",
-    "terminus-beat-8",
-    "terminus-beat-9",
-];
 /// How near somebody has to be for the steps to leap at all.
 const CALLS: f32 = 7.5;
 /// How near its place a lent step has to be let go of to be drawn there, and how long that takes.

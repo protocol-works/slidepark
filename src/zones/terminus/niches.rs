@@ -309,7 +309,7 @@ fn deep_sky(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<(NodeId, N
     let mut star = Parts::new();
     star.turned(
         &[(0.0, -1.0), (1.0, 0.0), (0.0, 1.0)],
-        4,
+        6,
         Vec3::ZERO,
         Quat::IDENTITY,
     );

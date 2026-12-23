@@ -41,18 +41,6 @@ pub const SHOOK: usize = 6;
 pub const HOOK: usize = 0;
 pub const HOLDER: usize = 1;
 
-/// What each row of lamps of the hall sounds like as it comes on.
-const ROWS: [&str; 8] = [
-    "terminus-row-0",
-    "terminus-row-1",
-    "terminus-row-2",
-    "terminus-row-3",
-    "terminus-row-4",
-    "terminus-row-5",
-    "terminus-row-6",
-    "terminus-row-7",
-];
-
 /// What can be used.
 pub const CORD: usize = 0;
 
@@ -351,7 +339,18 @@ impl Terminus {
             acts.cue("terminus-step", plan::stair(3).0.with_y(0.1), 0.9);
         }
         if let Some(beat) = was.beat(self.stair) {
-            acts.cue(stair::BEATS[beat], plan::stair(beat).0, 0.7);
+            let note = [
+                "terminus-beat-1",
+                "terminus-beat-2",
+                "terminus-beat-3",
+                "terminus-beat-4",
+                "terminus-beat-5",
+                "terminus-beat-6",
+                "terminus-beat-7",
+                "terminus-beat-8",
+                "terminus-beat-9",
+            ][beat];
+            acts.cue(note, plan::stair(beat).0, 0.7);
         }
         if stopped && self.since == 0.0 {
             // One hears by how much it was missed.
@@ -447,7 +446,17 @@ impl Machine for Terminus {
         // Row by row the lamps of the hall come on.
         if let Some(row) = super::vault::opens(self.lit, self.here, dt) {
             let at = plan::MIDDLE + Vec3::Y * super::vault::row_height(row);
-            acts.cue(ROWS[row % ROWS.len()], at, 0.7);
+            let tick = [
+                "terminus-row-0",
+                "terminus-row-1",
+                "terminus-row-2",
+                "terminus-row-3",
+                "terminus-row-4",
+                "terminus-row-5",
+                "terminus-row-6",
+                "terminus-row-7",
+            ][row % 8];
+            acts.cue(tick, at, 0.7);
         }
         let had = self.held;
         for (step, lit) in [(CLAPPED, 2), (SHOOK, 3)] {

@@ -28,16 +28,6 @@ const HANG: [(Vec3, f32, f32); JELLIES] = [
 const NEAR: f32 = 1.5;
 pub const AGAIN: f32 = 8.0;
 
-/// What each of them says.
-pub const SAYS: [&str; JELLIES] = [
-    "terminus-jelly-low",
-    "terminus-jelly-mid",
-    "terminus-jelly-high",
-    "terminus-jelly-low",
-    "terminus-jelly-high",
-    "terminus-jelly-mid",
-];
-
 /// Where one is in its own time.
 fn phase(k: usize, time: f32) -> f32 {
     let (_, size, _) = HANG[k % JELLIES];

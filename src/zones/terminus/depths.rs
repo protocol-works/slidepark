@@ -20,14 +20,15 @@ const MOON: Vec3 = Vec3::new(-0.40, 0.88, -0.26);
 /// The colour of the water far off, linear light, and from where to where things are lost in it.
 const HAZE: [f32; 3] = [0.0042, 0.034, 0.046];
 const LOST: (f32, f32) = (1.5, 40.0);
-/// The shafts: where they come down on the setts, from the middle, and how wide they are there.
+/// The shafts: where they come down on the setts, from the middle, and how wide they are there. They lean
+/// towards the arches, and none of them gets as far as those.
 const SHAFTS: [(f32, f32, f32); 6] = [
-    (-6.2, -3.4, 1.7),
+    (-2.6, -1.8, 1.7),
     (-1.0, 4.6, 1.2),
     (3.6, -5.4, 2.1),
-    (-8.6, 4.4, 1.0),
+    (-3.9, 6.3, 1.0),
     (6.4, 2.6, 1.4),
-    (0.6, -0.8, 0.9),
+    (2.4, 1.2, 0.9),
 ];
 /// How much of their light the lamps keep.
 const DIMMED: f32 = 0.42;
@@ -63,7 +64,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let window = smoothstep(0.60, 0.76, up);
         let bent = normalize(dir + (n - vec3<f32>(0.0, 1.0, 0.0)) * 0.62);
         let off = max(dot(bent, moon), 0.0);
-        let disc = smoothstep(0.9935, 0.9962, off);
+        let disc = pow(smoothstep(0.9800, 0.9975, off), 2.2);
         let glow = pow(off, 34.0) * 0.55 + pow(off, 7.0) * 0.13;
         let night = vec3<f32>(0.012, 0.085, 0.115) * (0.55 + 0.9 * up) + vec3<f32>(0.50, 0.86, 0.92) * glow;
         let mirror = haze * (1.25 + 1.7 * clamp(slope.x + slope.y, -0.5, 1.0));

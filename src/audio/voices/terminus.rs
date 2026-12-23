@@ -253,10 +253,10 @@ pub const VOICES: &[Voice] = &[
         "terminus-comes-up",
         30.0,
         &[
-            t(0.0, IronGroan, Used, 0.5).at_rate(0.45),
+            t(0.0, IronGroan, Used, 0.5).at_rate(0.5),
             t(0.2, Castors, Used, 0.5).at_rate(0.5),
             t(3.4, GrateDrag, Used, 0.4).at_rate(0.5),
-            t(6.2, ImpactWood, Used, 0.9).at_rate(0.4),
+            t(6.2, ImpactWood, Used, 0.9).at_rate(0.5),
         ],
     )
     .spaced(5.0),

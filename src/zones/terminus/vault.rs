@@ -115,7 +115,8 @@ fn pane(n: usize, u: f32, v: f32) -> Vec3 {
     at.with_y(at.y.max(0.03))
 }
 
-/// A lamp in its iron flower. The `far` one is thirty metres overhead: nobody sees its back.
+/// A lamp in its iron flower, whose petals are sheets: the nearest hangs seven metres up. The `far` one is
+/// thirty metres overhead.
 fn lamp(far: bool) -> (Parts, Parts) {
     let (mut iron, mut bulb) = (Parts::new(), Parts::new());
     // It looks along `+Z`, into the hall.
@@ -133,16 +134,12 @@ fn lamp(far: bool) -> (Parts, Parts) {
             [leaf[0], leaf[1], leaf[2], root],
             [root, leaf[1], leaf[2], leaf[3]],
         ] {
-            if far {
-                for turned in [false, true] {
-                    iron.sheet(1, 1, |u, v| {
-                        let u = if turned { 1.0 - u } else { u };
-                        let at = (face[0].lerp(face[1], u)).lerp(face[3].lerp(face[2], u), v);
-                        (at, [u, v])
-                    });
-                }
-            } else {
-                super::set::hewn(&mut iron, face, face.map(|p| p - Vec3::Z * 0.014));
+            for turned in [false, true] {
+                iron.sheet(1, 1, |u, v| {
+                    let u = if turned { 1.0 - u } else { u };
+                    let at = (face[0].lerp(face[1], u)).lerp(face[3].lerp(face[2], u), v);
+                    (at, [u, v])
+                });
             }
         }
     }

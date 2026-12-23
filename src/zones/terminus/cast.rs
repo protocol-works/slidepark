@@ -360,8 +360,8 @@ impl Cast {
 }
 
 impl Cast {
-    /// They pour, look, and step back to see whether it has grown. Once the plant hangs in the holder it
-    /// is watered there, from the other side of the hole.
+    /// They pour, look, and step back to see whether it has grown. When somebody takes the plant they show
+    /// them where it goes.
     fn gardens(&mut self, dt: f32, now: &Terminus) {
         let on = |at: Vec3| {
             let off = at - plan::TOWER;
@@ -374,17 +374,8 @@ impl Cast {
             on(super::props::pot().position)
         };
         let beat = (now.time * 0.11).fract();
-        let taken = now.taken(super::state::POT);
-        let far = if hangs {
-            Vec2::new(0.36, -0.95)
-        } else if taken {
-            // Off the lid, and a finger for where it goes.
-            Vec2::new(-1.55, -0.72)
-        } else {
-            // Beside the lid: they know what it is.
-            Vec2::new(-0.98, if beat < 0.7 { 0.05 } else { -0.45 })
-        };
-        let stands = Vec3::new(pot.x + far.x, 0.0, pot.z + far.y);
+        let taken = now.taken(super::state::POT) || hangs;
+        let stands = by_the_lid(taken, beat);
         // Somebody who comes up is looked at for a moment.
         let near = now.wall && on(now.eye).distance(stands) < 2.6;
         self.gardener
@@ -402,6 +393,31 @@ impl Cast {
             Act::Rest
         });
         self.gardener.step(dt, 0.0);
+    }
+}
+
+/// Where the gardener stands on the wall, never on the lid: they know what it is.
+fn by_the_lid(taken: bool, beat: f32) -> Vec3 {
+    let (x, up) = match taken {
+        // Out of the way, with a finger for where it goes.
+        true => (-1.36, -0.92),
+        false if beat < 0.7 => (-1.12, -0.86),
+        false => (-1.36, -0.48),
+    };
+    Vec3::new(x, 0.0, plan::HATCH + up)
+}
+
+/// The gardener is not in the way of whoever goes down it either, wherever they go from where.
+#[test]
+fn the_gardener_keeps_off_the_lid() {
+    let places = [(true, 0.0), (false, 0.0), (false, 0.9)].map(|(t, b)| by_the_lid(t, b));
+    for from in places {
+        for to in places {
+            for k in 0..=10 {
+                let at = from.lerp(to, k as f32 / 10.0) - Vec3::Z * plan::HATCH;
+                assert!(at.length() > plan::SHAFT + 0.40, "{at}");
+            }
+        }
     }
 }
 
