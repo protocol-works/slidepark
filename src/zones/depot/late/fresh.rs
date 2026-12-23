@@ -15,6 +15,9 @@ use crate::zone::{BuildCtx, BuildResult};
 /// if that is the same, and what it is instead.
 pub struct Coats(Vec<(StandardMaterial, StandardMaterial)>);
 
+/// The first of them are brick.
+const BRICKS: usize = 2;
+
 /// `own` in a new coat of enamel, without what is under the old one.
 fn enamel(own: StandardMaterial, hex: u32, roughness: f32) -> StandardMaterial {
     let mut new = repainted(own, hex, roughness);
@@ -29,6 +32,8 @@ impl Coats {
             albedo_map: Some(ctx.texture(scene, "brick88_albedo.jpg", TexKind::Color)?),
             ..(ctx.material_with(scene, "brick", 4.0, BRICK)?.with_rim(0.0)).with_normal_scale(0.45)
         };
+        // Pointed anew, flush: there is no relief for the last sun to catch.
+        let brick = StandardMaterial { parallax: None, ..brick };
         let painted = StandardMaterial {
             albedo_map: Some(ctx.texture(scene, "brickw88_albedo.jpg", TexKind::Color)?),
             ..brick.with_roughness(0.55)
@@ -141,6 +146,9 @@ pub fn floor(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardM
 /// Every mesh that is of something else then: which, what it is made of, and what it was.
 pub struct Fresh {
     coats: Vec<(NodeId, StandardMaterial, StandardMaterial)>,
+    /// The brick walls and the light that was baked for them, with the shade of the ivy in it that is not there yet:
+    /// in 1988 they take theirs from the probes.
+    walls: Shared<Vec<(NodeId, Option<Lightmap>)>>,
     on: Shared<bool>,
 }
 
@@ -150,6 +158,11 @@ impl Fresh {
         let like = |a: &StandardMaterial, b: &StandardMaterial| {
             a.albedo_map == b.albedo_map && a.normal_map == b.normal_map && a.color == b.color
         };
+        let bricks = &coats.0[..BRICKS];
+        let walls = (scene.meshes().iter())
+            .filter(|mesh| bricks.iter().any(|(old, _)| like(old, &mesh.material)))
+            .map(|mesh| (mesh.node, None))
+            .collect();
         let coats = (scene.meshes().iter())
             .filter_map(|mesh| {
                 let (_, new) = coats.0.iter().find(|(old, _)| like(old, &mesh.material))?;
@@ -158,6 +171,7 @@ impl Fresh {
             .collect();
         Self {
             coats,
+            walls: Shared::new(walls),
             on: Shared::new(false),
         }
     }
@@ -166,6 +180,11 @@ impl Fresh {
     pub fn wear(&self, scene: &mut Scene, on: bool) {
         if self.on.replace(on) == on {
             return;
+        }
+        for (node, baked) in self.walls.borrow_mut().iter_mut() {
+            if let Some(mesh) = scene.mesh_mut(*node) {
+                std::mem::swap(&mut mesh.lightmap, baked);
+            }
         }
         for (node, old, new) in &self.coats {
             if let Some(material) = scene.material_mut(*node) {

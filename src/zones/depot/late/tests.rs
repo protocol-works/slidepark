@@ -389,6 +389,22 @@ fn the_booth_takes_four_pictures_of_nobody() {
 }
 
 #[test]
+fn after_a_while_the_conductor_points_at_where_the_cap_hangs() {
+    use crate::zones::guests::Act;
+    let mut room = Room::new();
+    room.show(Year::Then);
+    let lamp = lost::homes()[2].position;
+    let mut points = |seconds: f32| {
+        (0..(seconds * 4.0) as u32).any(|_| {
+            room.run(0.25);
+            room.night().queue.all[CONDUCTOR].manner.doing() == Act::Point(lamp)
+        })
+    };
+    assert!(!points(40.0), "nobody is helped who has only just come");
+    assert!(points(30.0));
+}
+
+#[test]
 fn the_strip_shows_what_was_in_hand_and_becomes_a_ticket() {
     use super::play::Paper;
     let mut room = Room::new();
