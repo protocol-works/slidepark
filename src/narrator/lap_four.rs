@@ -5,7 +5,7 @@
 //! said yet.
 
 use super::At::{Ride, Room, Visit};
-use super::When::{Arrived, Holds, Idle, Lingers, Opened, Rode, Shows};
+use super::When::{Arrived, Did, Holds, Idle, Lingers, Opened, Rode, Shows, Stuck};
 use super::{Line, line};
 use crate::goggles::Viewer;
 
@@ -32,9 +32,9 @@ pub const LINES: &[Line] = &[
         "Nobody has written down how late."),
     line("late-all", Room(DEPOT), Shows(Viewer::Then),
         "They all came back for the last day. Nobody remembers leaving."),
-    line("late-lost", Room(DEPOT), Idle(75.0),
+    line("late-lost", Room(DEPOT), Stuck(0, 75.0),
         "Most of that queue has lost something from above the collar."),
-    line("late-bracket", Room(DEPOT), Idle(150.0),
+    line("late-bracket", Room(DEPOT), Stuck(3, 60.0),
         "That bracket wasn't put on the nose for nothing."),
     line("late-glasses", Room(DEPOT), Holds("sunglasses"),
         "He has been squinting since August."),
@@ -104,12 +104,12 @@ pub const LINES: &[Line] = &[
         "Had this been the first slide, we'd still be on it."),
 
     // The last line of all goes before anything else there is to say here.
-    line("door-last", Room(LAST_DOOR), Lingers(1.5),
+    line("door-last", Room(LAST_DOOR), Lingers(0.6),
         "I'm early. Or it's very late."),
     line("door-plain", Room(LAST_DOOR), Arrived(9.0),
         "A door. Just the one, this time."),
-    line("door-distance", Room(LAST_DOOR), Idle(45.0),
+    line("door-distance", Room(LAST_DOOR), Stuck(0, 40.0),
         "It keeps its distance, the way we're looking at it."),
-    line("door-table", Room(LAST_DOOR), Idle(100.0),
+    line("door-table", Room(LAST_DOOR), Did(1),
         "They were left on a table for us, too, once."),
 ];

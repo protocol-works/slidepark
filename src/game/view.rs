@@ -10,7 +10,7 @@ use crate::look;
 use crate::player;
 use crate::render::FrameView;
 use crate::title;
-use crate::zones::GREENHOUSE;
+use crate::zones::{DEPOT, GREENHOUSE};
 
 use super::eye::{Eye, ease, hermite, paced, soft_floor, through};
 use super::{AISLE_SECONDS, DOOR_PACE, Game, Mode, Stage};
@@ -308,6 +308,11 @@ impl Game {
             }
             if zone == GREENHOUSE {
                 post.light_shafts.intensity *= self.ending.haze();
+            }
+            // On the last lap the shed of 1988 is swept, and there is only so much dust in the sun.
+            if zone == DEPOT && self.route.is_late() && self.goggles.viewer() == Viewer::Then {
+                post.light_shafts.intensity *= 0.28;
+                post.light_shafts.steps = 40;
             }
         }
         Some(FrameView {

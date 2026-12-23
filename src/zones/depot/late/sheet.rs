@@ -21,12 +21,16 @@ pub const TAGS: [[f32; 4]; 3] = [
     part(320.0, 496.0, 192.0, 80.0),
     part(320.0, 576.0, 192.0, 80.0),
 ];
-pub const STRIP: [f32; 4] = part(512.0, 160.0, 96.0, 384.0);
+/// Nothing but black enamel.
+pub const DARK: [f32; 4] = part(40.0, 60.0, 16.0, 16.0);
 pub const PAINTED: [f32; 4] = part(608.0, 160.0, 416.0, 480.0);
 pub const PHOTOS: [f32; 4] = part(0.0, 640.0, 320.0, 96.0);
 pub const FACES: [f32; 4] = part(0.0, 736.0, 320.0, 96.0);
-pub const CURTAIN: [f32; 4] = part(320.0, 656.0, 192.0, 192.0);
+/// The towel on the high chair, and the curtain of the booth.
+pub const STRIPES: [f32; 4] = part(320.0, 656.0, 192.0, 192.0);
+pub const CURTAIN: [f32; 4] = part(896.0, 640.0, 128.0, 192.0);
+/// Enamelled sheet with its screws, in cream and in blue-green.
+pub const CREAM: [f32; 4] = part(512.0, 848.0, 192.0, 176.0);
+pub const TEAL: [f32; 4] = part(704.0, 848.0, 192.0, 176.0);
 pub const BOOMBOX: [f32; 4] = part(512.0, 640.0, 384.0, 192.0);
 pub const DUST: [f32; 4] = part(0.0, 848.0, 512.0, 128.0);
-/// A bare patch in the colour of old card, for backs and edges.
-pub const BARE: [f32; 4] = part(560.0, 900.0, 64.0, 64.0);

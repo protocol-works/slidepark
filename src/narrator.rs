@@ -372,6 +372,18 @@ impl Default for Narrator {
 }
 
 impl Narrator {
+    /// The same one when the game begins again: everything is news to it, but it finishes its sentence, and says nothing
+    /// for a while.
+    pub fn anew(&self) -> Self {
+        Self {
+            state: match self.state {
+                State::Silent { .. } => State::Silent { left: GAP },
+                speaking => speaking,
+            },
+            ..Self::default()
+        }
+    }
+
     /// The line that is being said.
     pub fn saying(&self) -> Option<&'static Line> {
         match self.state {

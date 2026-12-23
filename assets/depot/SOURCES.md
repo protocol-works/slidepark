@@ -8,7 +8,14 @@ Every file in this folder was made for this project; nothing is third-party.
 - `switchboard_albedo.jpg`: the voltmeter's dial, the enamel plate, the labels and the wrapper of
   the traction fuse, drawn for this project with a script (Pillow) and set in Inter SemiBold
   (`assets/shared/fonts/`, SIL Open Font License).
-- `late_albedo.jpg`: the signs, tags, papers, poster, painted sky and strip of photos of the last lap,
+- `late_albedo.jpg`: the signs, tags, papers, poster, painted sky, curtain and enamel of the last lap,
   drawn for this project with a script (`tools/paint_late.py`, NumPy and Pillow, fixed seeds) and set in
-  Inter SemiBold (as above). Run it with `python3 assets/depot/tools/paint_late.py assets`.
+  Inter SemiBold (as above). Run it with `python3 assets/depot/tools/paint_late.py assets`. The four
+  portraits on it (`tools/guests88.png`) are pictures of this game's own guests.
+- `photos88_albedo.png` and `office88_albedo.jpg`: the strips of the photo booth, the spines of the
+  ledgers, the face of the clock and a cork board, drawn for this project with a script
+  (`tools/paint_photos.py`, NumPy and Pillow, fixed seeds) and set in Inter SemiBold (as above).
+- The other `*88*` files: the brick, concrete, boards, liveries, puddles, rubble and earth of August
+  1988, made for this project from this folder's own textures and seeded noise with
+  `tools/paint_1988.py` (NumPy and Pillow).
 - All other textures in this folder: generated or procedural assets made for this project.

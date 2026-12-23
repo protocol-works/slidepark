@@ -3,8 +3,10 @@
 
 use relic::prelude::*;
 
+use super::super::lost;
 use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
-use super::{CAP, Call, HEADS, HELPS, Head, NOSE, Night, SHELF, SHOWS, TRIES};
+use super::super::play::Paper;
+use super::{CAP, Call, HEADS, HELPS, HOLDS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
 
@@ -43,9 +45,20 @@ impl Night {
                 match who {
                     CONDUCTOR => self.staff(facts, missing),
                     LIFEGUARD => {
-                        let shades = !matches!(self.heads[1], Head::Worn(_));
-                        let act = if shades { Act::Shade } else { Act::Hang };
-                        (act, shades.then_some(sunny))
+                        let head = guest.head();
+                        match self.heads[1] {
+                            _ if self.bats > 0.0 => {
+                                (Act::Raise(head + Vec3::new(-0.35, 0.18, 0.0)), None)
+                            }
+                            // Thanks, and then he sees what is going on down there.
+                            Head::Worn(t) if (0.7..2.7).contains(&t) => {
+                                (Act::Wave, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
+                            }
+                            Head::Worn(_) => {
+                                (Act::Hang, Some(self.queue.all[CONDUCTOR].head()))
+                            }
+                            _ => (Act::Shade, Some(sunny)),
+                        }
                     }
                     _ if boards => continue,
                     _ => self.waiting(who, facts),
@@ -59,8 +72,8 @@ impl Night {
                 guest.tap(taps);
             }
         }
-        // The one with the Walkman taps to a tune of their own once there is one.
-        if matches!(self.heads[0], Head::Worn(_)) && self.queue.waits(LISTENER) {
+        // The one with the Walkman keeps time to a tune that nobody hears.
+        if self.queue.waits(LISTENER) {
             self.queue.all[LISTENER].tap(true);
         }
         let spins = self.music.spins() && self.queue.waits(queue::DANCER);
@@ -79,6 +92,10 @@ impl Night {
         }
         if self.music.plays() && who.is_multiple_of(3) {
             return (Act::Dance, None);
+        }
+        // Whoever steps aside for somebody lets go.
+        if let Some(act) = self.queue.hands(who) {
+            return (act, None);
         }
         // Now and then somebody turns to a neighbour, or looks at the time.
         let k = (self.time * 0.071 + who as f32 * 0.37).fract();
@@ -104,6 +121,16 @@ impl Night {
     /// The conductor, who says without a word what is still wanted.
     fn staff(&self, facts: &Facts<'_>, missing: Option<usize>) -> (Act, Option<Vec3>) {
         let staff = &self.queue.all[CONDUCTOR];
+        // A strip out of the booth is as good a ticket as any.
+        if let (Paper::Under(_), Some(strip)) = (self.strip.paper, facts.items.get(STRIP)) {
+            let at = strip.pose.position;
+            return (Act::Offer(at), Some(at));
+        }
+        // The board hangs: that is worth a greeting.
+        if self.named && self.hung < 0.4 && matches!(self.call, Call::Waits | Call::Boards(_)) {
+            let act = if self.capped() { Act::Tip(0.0) } else { Act::Point(NOSE) };
+            return (act, Some(NOSE));
+        }
         match self.call {
             Call::Waits => match missing {
                 Some(index) if self.capped() => {
@@ -113,6 +140,11 @@ impl Night {
                 _ => {
                     // The time, and the place where a cap should be.
                     let k = (self.time / 9.0).fract();
+                    if self.idle > HELPS && k > 0.62 {
+                        // And, when nobody gets any further, where it is.
+                        let lamp = lost::homes()[2].position;
+                        return (Act::Point(lamp), Some(lamp));
+                    }
                     let act = if k < 0.52 { Act::Watch } else { Act::Pat };
                     let look = facts.feet.map(|feet| feet + Vec3::Y * 1.5);
                     let near = look.filter(|at| at.distance(staff.head()) < 5.0);
@@ -141,10 +173,28 @@ impl Night {
                 }
             }
             Call::Boards(_) => (Act::Hang, Some(NOSE)),
-            // All aboard.
-            Call::Rises(_) => {
+            // After you.
+            Call::Invites(t) => {
                 let door = Vec3::new(3.0, 1.3, DOOR_Z);
-                (Act::Point(door), Some(door))
+                if t < 0.3 {
+                    (Act::Tip(0.0), facts.feet.map(|feet| feet + Vec3::Y * 1.5))
+                } else {
+                    (Act::Offer(door), Some(door))
+                }
+            }
+            Call::Rises(t) => {
+                let door = Vec3::new(3.0, 1.3 + self.lift(), DOOR_Z);
+                if self.aboard(facts.feet) {
+                    // Whoever goes with it is seen off.
+                    let up = (HOLDS + 2.0..HOLDS + 2.3).contains(&t);
+                    let act = if up { Act::Tip(0.0) } else { Act::Hang };
+                    (act, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
+                } else if self.ready() {
+                    // All aboard.
+                    (Act::Point(door), Some(door))
+                } else {
+                    (Act::Hang, Some(NOSE + Vec3::Y * (self.lift() + 1.2)))
+                }
             }
         }
     }

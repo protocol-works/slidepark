@@ -1,8 +1,9 @@
-//! Those who take the late tram: what they came in, how tall they are and where they sit. The depot,
+//! Those who take the late tram: what they came in, how they are built and where they sit. The depot,
 //! where they queue, and the ride, where they sit, both have them from here, so that nobody has
 //! changed when the scene does.
 
-use super::{Bottom, Outfit, Top};
+use super::super::Held;
+use super::{Bottom, Build, Casual, Outfit, Top};
 
 /// Everybody there is: the conductor, the lifeguard, and those who queue, from the gate back.
 pub const CAST: usize = 14;
@@ -14,7 +15,7 @@ const WHITE: u32 = 0xf2eee4;
 
 /// What each of them came in.
 pub const OUTFITS: [Outfit; CAST] = [
-    Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
+    Outfit::new(Top::Uniform(0x222d4a), Bottom::Trousers(0x222d4a)),
     Outfit::new(
         Top::Shirt {
             cloth: 0xf0ead8,
@@ -29,15 +30,20 @@ pub const OUTFITS: [Outfit; CAST] = [
             trim: 0x8fd0bd,
         },
         DENIM,
-    ),
+    )
+    .shoes(0xc8443a),
     Outfit::new(
         Top::Shirt {
             cloth: 0xe6dcc4,
             trim: Some(0xa8583c),
         },
         Bottom::Trousers(0xb09a72),
-    ),
-    Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
+    )
+    .shoes(0x7a4a2c)
+    .holds(Held::Cone, 0xf4ecd0),
+    Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e))
+        .shoes(0x5a4636)
+        .holds(Held::Towel, 0xe4573f),
     Outfit::new(
         Top::Blouson {
             cloth: 0x2aa4ac,
@@ -60,11 +66,16 @@ pub const OUTFITS: [Outfit; CAST] = [
             trim: 0xf0d060,
         },
         DENIM,
-    ),
+    )
+    .shoes(0x2f4a86),
     Outfit::new(Top::Print(0xffd9b8), Bottom::Shorts(0xe8e23c))
         .socks()
+        // The ones that are seen from below while she stands on her hands.
+        .shoes(0xd8382e)
         .bands(0xee5a8c),
-    Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing),
+    Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing)
+        .shoes(0xd8a03c)
+        .holds(Held::Towel, 0x3f9fb4),
     Outfit::new(
         Top::Shirt {
             cloth: 0x6cbcd6,
@@ -72,15 +83,18 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         Bottom::Shorts(0x2f6fb4),
     )
-    .socks(),
+    .socks()
+    .shoes(0xd8483c)
+    .holds(Held::Cone, 0xf08aa4),
     Outfit::new(
         Top::Blouson {
             cloth: 0xf0ece2,
             trim: 0xe0683c,
         },
         PALE,
-    ),
-    Outfit::new(Top::Dress(0xffe08c), Bottom::Nothing),
+    )
+    .holds(Held::Radio, 0x2c2e33),
+    Outfit::new(Top::Dress(0xffe08c), Bottom::Nothing).shoes(0xe86a94),
     Outfit::new(
         Top::Shirt {
             cloth: 0x9ad0a0,
@@ -88,13 +102,36 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         Bottom::Trousers(0x6c7c8c),
     )
-    .bands(WHITE),
+    .bands(WHITE)
+    .shoes(0x4a3a30)
+    .holds(Held::Ball, 0xe8588c),
 ];
 
-/// How tall each of them is.
-pub const SIZES: [f32; CAST] = [
-    1.02, 1.0, 1.0, 1.03, 0.98, 1.0, 0.97, 1.01, 0.99, 0.95, 0.72, 0.98, 0.70, 1.04,
+/// How each of them is built and stands.
+const BUILDS: [Build; CAST] = [
+    Build::new(1.02, 1.0, 1.0, 0.0, 0.0),
+    Build::new(1.0, 1.0, 1.0, 0.0, 0.0),
+    // A lad who has shot up, a broad man, and an old one.
+    Build::new(1.05, 0.91, 0.92, 0.9, 0.0),
+    Build::new(0.98, 1.20, 1.30, -0.4, 0.0),
+    Build::new(0.93, 1.05, 1.16, 0.2, 0.17),
+    Build::new(1.0, 1.0, 1.0, -0.9, 0.0),
+    Build::new(0.96, 0.92, 0.94, 0.7, 0.0),
+    Build::new(0.95, 1.07, 1.10, -1.0, 0.0),
+    Build::new(1.01, 0.95, 0.95, 0.8, 0.0),
+    Build::new(0.95, 0.96, 0.98, -0.8, 0.0),
+    Build::new(0.72, 1.06, 1.05, 0.6, 0.0),
+    Build::new(1.04, 1.12, 1.06, 1.0, 0.0),
+    Build::new(0.70, 1.02, 1.0, -0.5, 0.0),
+    Build::new(1.03, 1.14, 1.20, -0.7, 0.0),
 ];
+
+/// `guest` as `who` is: as tall, as broad, and with what they have with them.
+pub fn like(guest: Casual, who: usize) -> Casual {
+    guest
+        .built(BUILDS[who])
+        .holding(OUTFITS[who].holds.map(|(what, _)| what))
+}
 
 /// How far from the middle of a car they have their backs.
 pub const SIDE: f32 = 0.80;

@@ -15,9 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   something on its trolley pole, and with that in the goggles the place lies at the bottom of a sea at night, a
   broken stair holds, and the wall of the clock tower is a floor. The conductor is a head too short for the rope.
   On the last night the great clock opens by thirds to whatever it hears.
-- The last door of the fourth lap: through the diamond it stands amid frames within frames that nobody ever gets to
-  the end of, and without the goggles it is six steps away on an empty sea at dawn. Whoever lays the goggles down on the
-  table beside it can open it, and walks through it into the observatory of the first lap without a change of scene.
+- The last door of the fourth lap: a door and a table on an empty sea at dawn. Through the diamond it stands amid frames
+  within frames that nobody ever gets to the end of: bare hoops of wire first, then gold and leaded glass, and in the end
+  only ribbons of lit glass that wind round the way in three layers. Without the goggles it is six steps away. Whoever
+  lays them down on the table can open it, and walks through it into the observatory of the first lap without a change of
+  scene. Whoever turns round there sees it on the wall, shut, with the morning under it.
 - The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
   funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
   that show another room with true depth (`src/portal.rs`).
@@ -32,7 +34,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evening with the night in it, and the two tracks outside leave the ground and wind round one another up
   to it, through a funnel of neon and with the paving of the yard along. While they wait there are a
   ball, a boombox and a photo booth. Their clothes are of knitted cotton, twill and nylon, with folds
-  where somebody would bend. Today three lamps under the roof burn again that had been dead for years.
+  where somebody would bend, and no two guests are built alike: some hold an ice cream, a towel, a radio, a ball
+  or a hand. Today three lamps under the roof burn again that had been dead for years.
+- August 1988 in the depot is a shed at work: clean brick and swept concrete, both cars in fresh gloss with gold
+  lining, whole windows with the evening in them, and a clock that goes. When the late tram leaves, one track tears
+  out of the floor with the concrete still on it, and night fills the windows.
+- Whoever is in the late tram when it leaves the ground goes up with it. Outside the whole shed changes: petals of lit
+  glass grow round every window and along the walls, the bunting turns into petals, and drums, crates and
+  benches drift up round the car.
+- The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
+  conductor punches it as a ticket.
 - The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
   dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
   the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its

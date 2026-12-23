@@ -16,16 +16,17 @@ pub(in crate::zones::guests) fn hips() -> Geometry {
         (0.7715, 0.090, 0.034),
         (0.784, 0.140, 0.062),
         (0.806, 0.168, 0.084),
-        (0.840, 0.183, 0.104),
-        (0.885, 0.188, 0.117),
-        (0.930, 0.184, 0.120),
-        (0.980, 0.174, 0.116),
-        (1.030, 0.166, 0.112),
+        (0.840, 0.183, 0.112),
+        (0.885, 0.188, 0.126),
+        (0.930, 0.184, 0.128),
+        (0.980, 0.174, 0.124),
+        (1.030, 0.166, 0.120),
     ];
     from(cloth::HIPS, |cloth| {
         let lay = Lay {
             of: None,
             faces: (30, 14),
+            sags: 0.0,
             ..Lay::WHOLE
         };
         lay.round(cloth, &CUT, level, |a, y| [a / TAU * 0.66, 1.03 - y]);
@@ -112,7 +113,7 @@ pub(in crate::zones::guests) fn shoe() -> Geometry {
 /// A white sock that stands in the shoe, with nothing coming out of it.
 pub(in crate::zones::guests) fn sock() -> Geometry {
     let mut parts = Parts::new();
-    let (low, high) = (Vec3::new(0.0, 0.075, 0.012), Vec3::new(0.0, 0.245, 0.016));
+    let (low, high) = (Vec3::new(0.0, 0.075, 0.012), Vec3::new(0.0, 0.305, 0.018));
     cloth::SOCK.cut(&mut parts, |sock| {
         sock.sheet(16, 7, |u, v| {
             let (s, c) = (TAU * (1.0 - u)).sin_cos();

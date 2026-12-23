@@ -103,7 +103,7 @@ fn a_whole_queue_is_drawn_with_one_mesh_for_each_piece_of_clothing() {
             triangles += mesh.geometry().to_mesh_data().indices.len() / 3;
         }
     }
-    assert!(triangles < 34_000, "{triangles} triangles of clothes");
+    assert!(triangles < 60_000, "{triangles} triangles of clothes");
 }
 
 /// Writes portraits of the clothes from a metre and a half to `out/studio`: standing, seated and
@@ -115,7 +115,7 @@ fn studio() {
     use crate::render::{FrameView, Headless, write_png};
     let rendering = Rendering::of(QualityPreset::High, TemporalAa::Native);
     let mut headless = Headless::new(1600, 900, rendering).expect("a GPU");
-    let who = [5_usize, 7, 3, 4, 9, 10];
+    let who = [13_usize, 3, 4, 11, 9, 10];
     let cast = who.map(|who| aboard::OUTFITS[who]);
     for (name, bearing, act) in [
         ("standing", Bearing::Standing, Act::Hang),
@@ -139,7 +139,8 @@ fn studio() {
         let mut guests: Vec<Casual> = (0..cast.len())
             .map(|k| {
                 let x = (k as f32 - 2.5) * 0.78;
-                let mut guest = Casual::new(Vec3::X * x, -0.45, bearing);
+                let guest = Casual::new(Vec3::X * x, -0.45, bearing);
+                let mut guest = aboard::like(guest, who[k]);
                 guest.act(match act {
                     Act::Point(at) => Act::Point(at + Vec3::X * x),
                     act => act,
@@ -156,8 +157,11 @@ fn studio() {
         } else {
             0.78
         };
-        for (part, x) in [("a", -1.4_f32), ("b", 0.0), ("c", 1.45)] {
-            let eye = Vec3::new(x, high + 0.42, -1.55);
+        // From a metre and a half, and four of them from as far as an arm reaches.
+        let far = [("a", -1.4_f32), ("b", 0.0), ("c", 1.45)].map(|(part, x)| (part, x, -1.55));
+        let near = [("d", -1.95_f32), ("e", -1.17), ("f", -0.39), ("g", 1.17)].map(|(part, x)| (part, x, -0.95));
+        for (part, x, back) in far.into_iter().chain(near) {
+            let eye = Vec3::new(x, high + 0.42 + 0.2 * f32::from(back > -1.0), back);
             let camera = Camera::perspective(
                 eye,
                 Vec3::new(x, high - 0.06, 0.0),

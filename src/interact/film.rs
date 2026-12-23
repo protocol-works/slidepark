@@ -491,6 +491,9 @@ pub struct Acts {
     /// How far the lights have gone down on the whole game, `0.0..=1.0`. When they are out, it is
     /// over.
     pub curtain: f32,
+    /// How many things have been put right here so far, one after the other, for the narrator to count, where the
+    /// puzzle's own steps do not do.
+    pub told: Option<u8>,
     /// Something to say.
     pub toast: Option<&'static str>,
     /// Whether the player has the diamond of the last lap now. It counts once, where they do not have it
