@@ -151,7 +151,7 @@ pub fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>, at: Transform) -> BuildRes
         .with_metallic(1.0)
         .with_rim(0.0);
     let [pole, ribs] = frame().map(|mesh| {
-        let mut mesh = Mesh::new(Geometry::custom(mesh), brass.clone()).with_name("parasol-frame");
+        let mut mesh = Mesh::new(Geometry::custom(mesh), brass).with_name("parasol-frame");
         mesh.transform = at;
         scene.add(mesh)
     });
