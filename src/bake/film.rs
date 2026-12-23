@@ -444,7 +444,7 @@ mod tests {
         let under = |height: f32| {
             let mut scene = crate::zone::blank_scene(0);
             let look = StandardMaterial::from_hex(0x808080);
-            let floor = scene.add(Mesh::new(PlaneGeometry::new(2.0, 2.0), look.clone()));
+            let floor = scene.add(Mesh::new(PlaneGeometry::new(2.0, 2.0), look));
             let board = Mesh::new(BoxGeometry::new(3.0, 0.1, 3.0), look);
             scene.add(board.with_position(Vec3::Y * height));
             let mut lamp = SpotLight::new(Vec3::Y * 28.0, Vec3::NEG_Y, 0xffffff, 900.0, 60.0, 0.3);

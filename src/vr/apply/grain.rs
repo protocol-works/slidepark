@@ -3,6 +3,7 @@
 //! in the hotel. With nothing under the grain, the same picture is an ordinary one.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use relic::core::DETAIL_NEUTRAL;
 use relic::core::color::linear_channel_to_srgb;
@@ -29,20 +30,21 @@ pub(super) fn as_a_picture(scene: &mut Scene, node: NodeId, pictures: &mut Pictu
         return;
     };
     let strength = (grain.albedo_strength.clamp(0.0, 1.0) * 100.0).round() as u8;
-    let key = (grain.texture, strength);
-    if !pictures.contains_key(&key) {
-        let Some(drawn) = scene.texture(grain.texture).and_then(|t| draw(t, strength)) else {
-            return;
-        };
-        let drawn = drawn.map(|texture| scene.add_texture(texture));
-        pictures.insert(key, drawn);
-    }
-    let (Some([albedo, normal]), Some(m)) = (pictures.get(&key), scene.material_mut(node)) else {
+    let [albedo, normal] = match pictures.entry((grain.texture, strength)) {
+        Entry::Occupied(known) => *known.get(),
+        Entry::Vacant(place) => {
+            let Some(drawn) = scene.texture(grain.texture).and_then(|t| draw(t, strength)) else {
+                return;
+            };
+            *place.insert(drawn.map(|texture| scene.add_texture(texture)))
+        }
+    };
+    let Some(m) = scene.material_mut(node) else {
         return;
     };
     m.detail_map = None;
-    m.albedo_map = Some(*albedo);
-    m.normal_map = Some(*normal);
+    m.albedo_map = Some(albedo);
+    m.normal_map = Some(normal);
     m.normal_scale = grain.normal_strength;
     // The picture is as dark as the brightest fibre needs it to be.
     m.color = m.color.map(|c| c * brightest(strength));
