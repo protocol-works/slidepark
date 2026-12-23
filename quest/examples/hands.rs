@@ -1,9 +1,11 @@
 //! Plays a room of the third lap with two hands, without a headset, and takes pictures of what the
 //! player sees: the room, the gloves, and the HUD laid over it as the headset does.
 //!
-//! usage: cargo run --release --example hands -- ASSETS_DIR OUT_DIR PLACE [reels=N] [sits] [only=NAME,...]
+//! usage: cargo run --release --example hands -- ASSETS_DIR OUT_DIR PLACE [reels=N] [lap2=N] [sits]
+//!          [only=NAME,...]
 //!   ASSETS_DIR is the folder `quest/run.sh` packs (`out/quest/assets`); PLACE is a zone by name;
-//!   `reels` starts the third lap with so many reels brought back; `sits` is somebody who sits;
+//!   `reels` starts the third lap with so many reels brought back, `lap2`
+//!   the second with so many right mouths taken; `sits` is somebody who sits;
 //!   `only` takes the pictures with these names, else all of them are taken.
 
 mod both_eyes;
@@ -41,7 +43,8 @@ fn main() -> BuildResult<()> {
     };
     let zone = zone_index(place).ok_or_else(|| format!("unknown zone '{place}'"))?;
     let told = |key: &str| rest.iter().find_map(|given| given.strip_prefix(key));
-    let later = (told("reels=").map(str::parse).transpose()?).map(Later::Summer);
+    let count = |key: &str| told(key).map(str::parse).transpose();
+    let later = (count("reels=")?.map(Later::Summer)).or(count("lap2=")?.map(Later::LapTwo));
     let low = if rest.iter().any(|given| given == "sits") { 0.5 } else { 0.0 };
     let only: Option<Vec<&str>> = told("only=").map(|names| names.split(',').collect());
 
