@@ -253,8 +253,8 @@ fn wisps() -> MeshData {
 }
 
 fn banks() -> MeshData {
-    const RINGS: u16 = 17;
-    const SIDES: u16 = 44;
+    const RINGS: u16 = 15;
+    const SIDES: u16 = 38;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for k in 0..HEAPS {
         let (at, radius) = heap(k);

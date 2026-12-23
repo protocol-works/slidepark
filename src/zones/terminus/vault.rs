@@ -121,15 +121,17 @@ fn lamp(far: bool) -> (Parts, Parts) {
     let (mut iron, mut bulb) = (Parts::new(), Parts::new());
     // It looks along `+Z`, into the hall.
     let on = |a: f32, r: f32, z: f32| Vec3::new(a.cos() * r, a.sin() * r, z);
-    for k in 0..8 {
-        let a = k as f32 / 8.0 * TAU;
+    // The petals of the far one are half as many and twice as broad.
+    let (petals, broad) = if far { (4, 2.0) } else { (8, 1.0) };
+    for k in 0..petals {
+        let a = k as f32 / petals as f32 * TAU;
         let leaf = [
-            on(a - 0.3, 0.05, 0.03),
-            on(a - 0.2, 0.17, 0.05),
+            on(a - 0.3 * broad, 0.05, 0.03),
+            on(a - 0.2 * broad, 0.17, 0.05),
             on(a, 0.235, 0.09),
-            on(a + 0.2, 0.17, 0.05),
+            on(a + 0.2 * broad, 0.17, 0.05),
         ];
-        let root = on(a + 0.3, 0.05, 0.03);
+        let root = on(a + 0.3 * broad, 0.05, 0.03);
         for face in [
             [leaf[0], leaf[1], leaf[2], root],
             [root, leaf[1], leaf[2], leaf[3]],

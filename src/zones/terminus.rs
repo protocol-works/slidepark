@@ -87,8 +87,11 @@ const MOVES: &[&str] = &[
     "terminus-strokes",
     "terminus-bench",
     "terminus-mullions",
+    "terminus-tower-mouldings",
     "terminus-tickets",
     "terminus-peg",
+    "terminus-brackets",
+    "buoy-rope",
 ];
 
 /// Builds the zone.
