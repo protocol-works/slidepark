@@ -493,3 +493,41 @@ fn the_script_gets_up_and_out() {
         feet.last()
     );
 }
+
+/// How high whoever leaps from thing `index` in the gust gets who starts `off` its middle and goes
+/// `far` past the middle of the next one.
+fn leap_in_the_gust(game: &mut Game, index: usize, off: Vec3, far: f32) -> (f32, f32) {
+    let top = |index: usize| gust::flyer(index, gust::GUST).position;
+    let mut steps = vec![Step::WalkTo(Vec3::new(0.2, LEDGE, -2.4))];
+    for below in 0..=index {
+        if below > 0 {
+            steps.push(Step::Jump);
+        }
+        steps.push(Step::WalkTo(top(below)));
+    }
+    steps.extend([Step::WalkTo(top(index) + off), Step::Wait(0.3)]);
+    play(game, steps);
+    let from = game.player().feet.y;
+    let on = top(index + 1);
+    let past = (on - top(index)).with_y(0.0).normalize() * far;
+    play(
+        game,
+        vec![Step::Jump, Step::WalkTo(on + past), Step::Wait(0.6)],
+    );
+    (from, game.player().feet.y)
+}
+
+#[test]
+#[ignore = "prints how forgiving the leaps in the gust are"]
+fn print_the_leaps_in_the_gust() {
+    let mut game = game();
+    play(&mut game, until("gust-3"));
+    for index in 0..2 {
+        for (x, z) in [(0.0, 0.0), (0.4, 0.0), (-0.4, 0.0), (0.0, 0.3), (0.0, -0.3)] {
+            for far in [-0.3, 0.0, 0.3] {
+                let (from, to) = leap_in_the_gust(&mut game, index, Vec3::new(x, 0.0, z), far);
+                println!("{index} ({x}, {z}) {far}: {from:.2} -> {to:.2}");
+            }
+        }
+    }
+}

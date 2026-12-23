@@ -207,15 +207,15 @@ pub fn build(works: &mut Works<'_>) -> Set {
     });
     let bright = StandardMaterial::from_hex(0xf4ffff)
         .with_roughness(0.15)
-        .with_emissive(0.55)
-        .with_opacity(0.55);
+        .with_emissive(0.45)
+        .with_opacity(0.4);
     let lips = std::array::from_fn(|index| {
         let wide = if index < RIM { WIDE.0 } else { WIDE.1 };
         let mut lip = Parts::new();
         lip.sheet(64, 6, |u, v| {
             let (a, round) = (u * TAU, v * TAU);
             // Thick here and thin there, as light catches it.
-            let thick = 0.007 + 0.005 * (2.0 * a + index as f32).sin();
+            let thick = 0.011 + 0.006 * (2.0 * a + index as f32).sin();
             let r = wide * waver(index, a) + thick * round.cos();
             let y = -0.010 + thick * round.sin();
             (Vec3::new(a.cos() * r, y, a.sin() * r), [u, v])

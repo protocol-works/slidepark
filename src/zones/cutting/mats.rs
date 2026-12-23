@@ -82,7 +82,7 @@ impl Mats {
         let trim = from("deep-end", "trim", 1.2)?;
         let stucco = from("whale", "skim", 2.4)?
             .with_color_hex(0xf0a486)
-            .with_normal_scale(0.3);
+            .with_normal_scale(0.14);
         let boards = from("whale", "plank", 0.9)?
             .with_color_hex(0xffd2a0)
             .with_normal_scale(0.6);
