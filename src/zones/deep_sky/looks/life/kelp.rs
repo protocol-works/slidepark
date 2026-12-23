@@ -58,14 +58,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 "#;
 
 /// A dozen stalks of kelp together, thirty metres tall, standing at the origin.
-fn stand() -> MeshData {
+fn stand(blades: f32) -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for stalk in 0..12_u32 {
         let roll = |k: u32| hash(stalk, 300 + k);
         let a = stalk as f32 * 2.399;
         let far = 4.6 * ((stalk as f32 + 0.5) / 12.0).sqrt();
         let foot = Vec3::new(a.cos() * far, 0.0, a.sin() * far);
-        grow(&mut mesh, stalk, foot, 17.0 + 13.0 * roll(1), 1.0);
+        grow(&mut mesh, stalk, foot, 17.0 + 13.0 * roll(1), 1.0, blades);
     }
     mesh
 }
@@ -82,15 +82,23 @@ fn hedges() -> MeshData {
             let a = (from + (to - from) * (k as f32 + roll(1)) / many as f32).to_radians();
             let r = island.radius - 0.85 + (roll(2) - 0.5) * 0.7;
             let foot = Vec3::new(a.cos() * r, -0.05, a.sin() * r);
-            grow(&mut mesh, stalk, foot, 1.3 + 2.6 * roll(3) * roll(4), 0.42);
+            grow(
+                &mut mesh,
+                stalk,
+                foot,
+                1.3 + 2.6 * roll(3) * roll(4),
+                0.42,
+                1.0,
+            );
             stalk += 1;
         }
     }
     mesh
 }
 
-/// One stalk with its blades, `tall` metres, everything on it `large` times as large as in the wood.
-fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32) {
+/// One stalk with its blades, `tall` metres, everything on it `large` times as large as in the wood
+/// and `many` times as many blades.
+fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32, many: f32) {
     let roll = |k: u32| hash(stalk, 300 + k);
     let a = stalk as f32 * 2.399;
     let lean = Vec3::new(roll(2) - 0.5, 0.0, roll(3) - 0.5) * 2.4 * large;
@@ -119,7 +127,7 @@ fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32) {
         }
     }
     // Blades all the way up, thickest near the top.
-    let blades = (tall / (0.36 * large)) as u32;
+    let blades = (tall / (0.36 * large) * many) as u32;
     for blade in 0..blades {
         let seed = stalk * 131 + blade;
         let roll = |k: u32| hash(seed, 340 + k);
@@ -190,9 +198,11 @@ pub fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Vec<NodeId>
     let kelp = sunken(true, &[KELP_WGSL])
         .with_texture(0, register(scene, &picture))
         .with_double_sided(true);
-    let wood = Geometry::custom(stand());
+    // Far off in the haze half the blades do, a little wider.
+    let wood = [1.0, 0.45].map(|blades| Geometry::custom(stand(blades)));
     let plant = |(x, z, turn, tall): (f32, f32, f32, f32)| {
-        let mut mesh = unseen(wood.clone(), kelp.clone(), "kelp");
+        let far = Vec2::new(x, z).length() > 31.0;
+        let mut mesh = unseen(wood[usize::from(far)].clone(), kelp.clone(), "kelp");
         mesh.transform = Transform::from_translation(Vec3::new(x, BED - 0.3, z))
             .with_rotation(Quat::from_rotation_y(turn))
             .with_scale(Vec3::new(1.0, tall, 1.0));

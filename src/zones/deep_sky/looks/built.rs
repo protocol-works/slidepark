@@ -30,6 +30,7 @@ struct Pile {
     grip: Parts,
     bulbs: Parts,
     rope: Parts,
+    sand: Parts,
 }
 
 const UP: Quat = Quat::IDENTITY;
@@ -52,6 +53,7 @@ pub fn add(
         grip: Parts::new(),
         bulbs: Parts::new(),
         rope: Parts::new(),
+        sand: Parts::new(),
     };
     lamp_post(&mut pile, colliders);
     bench(&mut pile, colliders);
@@ -69,6 +71,7 @@ pub fn add(
     let brass = of(scene, "links", "tram_brass", 1.0)?.with_metallic(1.0);
     let steel = of(scene, "links", "rust_steel", 1.6)?;
     let planks = of(scene, "pier", "jetty", 1.8)?;
+    let sand = of(scene, "links", "beach_sand", 1.1)?.with_color_hex(0xf2e2c4);
     let stripes = register(
         scene,
         &ctx.assets
@@ -95,6 +98,7 @@ pub fn add(
             plain(0xffcf88, 0.5, 0.0).with_emissive(4.5),
         ),
         ("rope", pile.rope, plain(0xb49a70, 0.95, 0.0)),
+        ("castles", pile.sand, sand),
     ];
     for (name, parts, look) in sets {
         scene.add(Mesh::new(Geometry::custom(parts.mesh()), look).with_name(name));

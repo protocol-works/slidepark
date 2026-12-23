@@ -71,13 +71,13 @@ impl Hoops {
             let on = |a: f32, r: f32| at + (side * a.sin() + Vec3::Y * a.cos()) * r;
             // Two rings with struts between them, a channel for the bulbs.
             for (r, tube) in [(WIDE, 0.026), (WIDE + 0.17, 0.034)] {
-                let round: Vec<Vec3> = (0..=80).map(|k| on(k as f32 / 80.0 * TAU, r)).collect();
-                frames.bent(&round, tube, 8);
+                let round: Vec<Vec3> = (0..=64).map(|k| on(k as f32 / 64.0 * TAU, r)).collect();
+                frames.bent(&round, tube, 6);
             }
             for k in 0..BULBS * 2 {
                 let a = k as f32 / (BULBS * 2) as f32 * TAU;
                 let back = way * if k % 2 == 0 { 0.05 } else { -0.05 };
-                frames.rod(on(a, WIDE) + back, on(a, WIDE + 0.17) - back, 0.010, 6);
+                frames.rod(on(a, WIDE) + back, on(a, WIDE + 0.17) - back, 0.010, 4);
             }
             // The pole, with a collar and two scrolls that hold the hoop.
             let foot = on(PI, WIDE + 0.17);
@@ -106,7 +106,7 @@ impl Hoops {
                         middle + side * (-turn * a.cos() * r) + Vec3::Y * (a.sin() * r)
                     })
                     .collect();
-                frames.bent(&scroll, 0.017, 7);
+                frames.bent(&scroll, 0.017, 5);
             }
             let mut glass = Parts::new();
             let mut halos = Vec::new();

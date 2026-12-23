@@ -8,6 +8,7 @@ use relic::prelude::*;
 use super::super::super::plan::{BEACH, FUNNEL, ISLANDS, JETTY, LAWN, MOUTH, NET, STAND, VIEW};
 use super::super::hash;
 use super::{Pile, UP};
+use crate::interact::kit::Parts;
 use crate::zone::Collider;
 
 /// The lookout: a brass telescope on a post that looks up at the stars overhead, a second lamp post, still
@@ -277,20 +278,67 @@ pub fn beach(pile: &mut Pile) {
     for (k, a) in [0.4, 1.3, 2.35, 3.9, 5.1_f32].into_iter().enumerate() {
         let c = FUNNEL + Vec3::new(a.cos(), 0.0, a.sin()) * (1.75 + 0.2 * (k % 2) as f32);
         let size = 0.8 + 0.35 * hash(k as u32, 905);
-        let c = c - Vec3::Y * 0.10;
-        pile.rope.turned(
-            &[
-                (0.0, 0.0),
-                (0.19 * size, 0.0),
-                (0.135 * size, 0.30 * size),
-                (0.15 * size, 0.33 * size),
-                (0.0, 0.33 * size),
-            ],
-            18,
-            c,
-            UP,
-        );
+        castle(&mut pile.sand, c - Vec3::Y * 0.10, size, k as u32);
+        // On the largest a flag: a matchstick and a sweet's paper.
+        if k == 1 || k == 3 {
+            let foot = c + Vec3::Y * 0.22 * size;
+            let head = foot + Vec3::new(0.02, 0.30, 0.01);
+            (pile.wood).rod(foot, head, 0.004, 6);
+            pile.canvas.sheet(6, 3, |u, v| {
+                let wave = 0.012 * (u * 7.0).sin() * u;
+                (
+                    head + Vec3::new(u * 0.13, -0.085 * v * (1.0 - 0.5 * u), wave),
+                    [v * 0.2, u * 0.2],
+                )
+            });
+        }
     }
+}
+
+/// A castle out of a child's bucket: the walls lean in, four merlons stand on it, one of them has
+/// broken off a little, and the sand that fell lies round its foot.
+fn castle(into: &mut Parts, at: Vec3, size: f32, seed: u32) {
+    let whole = |a: f32| {
+        // One where a merlon stands, nought in the gaps between them.
+        let wave = (a * 4.0).cos();
+        let stands = ((wave + 0.25) / 0.35).clamp(0.0, 1.0);
+        let worn = 1.0 - 0.7 * hash(seed * 8 + (a / TAU * 4.0 + 0.5) as u32 % 4, 906);
+        stands * (0.45 + 0.55 * worn)
+    };
+    // How far out and how high, from the loose sand over the wall to the middle of the top.
+    let line = [
+        (0.300, 0.085, 0.0),
+        (0.235, 0.112, 0.0),
+        (0.196, 0.150, 0.0),
+        (0.184, 0.240, 0.0),
+        (0.170, 0.330, 0.0),
+        (0.176, 0.335, 0.0),
+        (0.172, 0.352, 0.0),
+        (0.160, 0.356, 0.075),
+        (0.112, 0.356, 0.075),
+        (0.104, 0.352, 0.0),
+        (0.050, 0.349, 0.0),
+        (0.000, 0.350, 0.0),
+    ];
+    let last = line.len() - 1;
+    into.sheet(48, last as u32 * 2, |u, v| {
+        let a = (1.0 - u) * TAU;
+        let along = v * last as f32;
+        let k = (along as usize).min(last - 1);
+        let t = along - k as f32;
+        let (r, y, up) = (
+            line[k].0 + (line[k + 1].0 - line[k].0) * t,
+            line[k].1 + (line[k + 1].1 - line[k].1) * t,
+            line[k].2 + (line[k + 1].2 - line[k].2) * t,
+        );
+        // It is only sand: nowhere quite round, and crumbling.
+        let crumbles = 0.006 * (a * 5.0 + y * 31.0 + seed as f32).sin()
+            + 0.004 * (a * 13.0 - y * 57.0).sin()
+            + 0.03 * (a * 3.0 + seed as f32).sin() * f32::from(u8::from(k == 0));
+        let r = (r + crumbles * (r / 0.1).min(1.0)) * size;
+        let p = at + Vec3::new(a.cos() * r, (y + up * whole(a)) * size, a.sin() * r);
+        (p, [u * 1.1, v * 0.7])
+    });
 }
 
 /// Planks on piles that reach down into nothing, with a rope along one side and lamps at the end.

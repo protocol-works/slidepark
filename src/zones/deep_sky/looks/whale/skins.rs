@@ -75,6 +75,8 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
         // A wet ball, with the light from above standing in it.
         let gleam = smoothstep(0.955, 0.985, dot(r, normalize(view * 0.9 + vec3<f32>(0.0, 1.0, 0.0))));
         color = color * 1.7 + vec3<f32>(0.6, 1.0, 0.95) * gleam * (1.0 - hide.lid);
+        // The galaxy behind it shines through the amber.
+        color += hide.albedo * vec3<f32>(1.0, 0.86, 0.62) * 0.75 * (1.0 - hide.lid);
     }
     // Her body is glass: seen straight on one looks into her, at her outline only at her skin.
     let body = select(0.0, 1.0, in.uv.x < 1.5) * (1.0 - lids);
@@ -86,7 +88,7 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     let cloud = clamp(dot(inside, vec3<f32>(0.7)), 0.0, 1.0);
     let alpha = mix(1.0, 0.42 + 0.40 * cloud, clear);
     // She has a light of her own: the water takes less of her than of what only throws it back.
-    let nearer = scene.camera_pos.xyz - to_eye * mix(1.0, 0.40, clear);
+    let nearer = scene.camera_pos.xyz - to_eye * mix(1.0, 0.40, max(clear, hide.eye));
     return vec4<f32>(drowned(color, nearer), alpha);
 }
 "#;

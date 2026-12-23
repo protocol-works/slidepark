@@ -194,8 +194,8 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.33, "her-ribs"),
             (0.40, "her-heart"),
             (0.55, "behind-her-heart"),
-            (0.645, "blowhole"),
-            (0.70, "she-blows"),
+            (0.635, "blowhole"),
+            (0.672, "she-blows"),
         ],
         open: Some(through::OPEN),
         pace: &[

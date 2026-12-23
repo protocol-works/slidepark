@@ -2,9 +2,7 @@
 
 use relic::prelude::*;
 
-use super::plan::{
-    self, ARRIVAL, BACK, BEACH, BELLY, EYE, FUNNEL, ISLANDS, LAMP, NET, PEDALO, STAND,
-};
+use super::plan::{self, ARRIVAL, BEACH, BELLY, EYE, FUNNEL, ISLANDS, LAMP, NET, PEDALO, STAND};
 use super::state::{self, FALLING};
 use crate::script::Step;
 use crate::zone::Exit;
@@ -100,8 +98,8 @@ pub fn solve() -> Vec<Step> {
         Step::LookAt(FUNNEL + Vec3::Y * 0.2),
         Step::Throw,
         Step::Wait(1.0),
-        Step::LookAt(hole(BACK) + Vec3::Y * 3.0),
         Step::Wait(3.5),
+        Step::LookAt(hole(EYE) + Vec3::Y * 2.0),
         Step::Shot("second"),
     ];
     // The one that falls, from the rock of whoever has the net.

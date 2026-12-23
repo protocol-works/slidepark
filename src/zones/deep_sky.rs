@@ -23,7 +23,7 @@ use state::Sky;
 
 mod land;
 pub(crate) mod looks;
-mod plan;
+pub(crate) mod plan;
 mod script;
 mod state;
 #[cfg(test)]

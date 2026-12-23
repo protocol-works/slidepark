@@ -165,7 +165,7 @@ pub fn add(scene: &mut Scene) -> (Vec<NodeId>, Vec<NodeId>) {
             .with_uniform(1, [own[0], own[1], own[2], 0.0])
             .with_uniform(2, [within[0], within[1], within[2], 0.0])
     };
-    let alone = Geometry::custom(jelly(0, 22, 64));
+    let alone = Geometry::custom(jelly(0, 18, 52));
     let mut single = Vec::new();
     for (k, puff) in PUFFS.iter().enumerate() {
         let mut mesh = unseen(
@@ -178,7 +178,7 @@ pub fn add(scene: &mut Scene) -> (Vec<NodeId>, Vec<NodeId>) {
         single.push(scene.add(mesh));
     }
     let mut swarm = Parts::new();
-    for id in 1..=120 {
+    for id in 1..=90 {
         swarm.add(&jelly(id, 6, 14), Mat4::IDENTITY);
     }
     let swarm = Geometry::custom(swarm.mesh());

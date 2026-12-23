@@ -18,7 +18,8 @@ use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::zone::{Animator, BuildCtx, BuildResult};
 use crate::zones::deep_sky::looks::sparks::quads;
 use crate::zones::deep_sky::looks::whale::skins::WITHIN_WGSL;
-use crate::zones::deep_sky::looks::{hash, sky, unseen};
+use crate::zones::deep_sky::looks::{hash, puffs, sky, unseen};
+use crate::zones::deep_sky::plan::Puff;
 
 /// Where the trough has no roof, as fractions of the ride, and how far along that she goes.
 pub const OPEN: (f32, f32) = (0.20, 0.82);
@@ -335,7 +336,25 @@ pub fn dress(
         let cloud = rail.position(length).y - 4.5;
         sky::Heavens::new(scene, ctx, hole.with_y(cloud))?
     };
-    let spray = quads(1500, |k, corner| {
+    // The tube goes on into a bank of cloud: small ones stand between its far end and the rider.
+    let round_cloud = puffs::round();
+    let from = rail.position(length * 0.70);
+    for (k, (s, beyond, radius)) in [(0.985, 0.0, 2.5), (1.0, 3.6, 2.9), (0.94, 0.0, 1.7)]
+        .into_iter()
+        .enumerate()
+    {
+        let end = rail.position(length * s) + rail.tangent(length * s) * beyond;
+        let near = (from - end).with_y(0.0).normalize_or(Vec3::X);
+        let puff = Puff {
+            at: end + near * (radius * 1.6 + 1.2) + Vec3::Y * (0.75 * radius - 0.9 * k as f32),
+            radius,
+        };
+        let look = puffs::vapour(&puff, 40 + k as u32);
+        let mut cloud = unseen(round_cloud.clone(), look, "bank");
+        cloud.transform = Transform::from_translation(puff.at).with_scale(Vec3::splat(radius));
+        scene.add(cloud);
+    }
+    let spray = quads(2600, |k, corner| {
         let k = k as u32;
         let at = [hash(k, 901), hash(k, 902), hash(k, 903)];
         Vertex::new(at, [0.0, 1.0, 0.0], corner)
@@ -347,7 +366,7 @@ pub fn dress(
         .with_double_sided(true)
         .with_uniform(
             1,
-            (hole + rail.tangent(ends) * 2.6 - Vec3::Y * 1.6)
+            (hole + rail.tangent(ends) * 4.2 - Vec3::Y * 1.6)
                 .extend(0.0)
                 .to_array(),
         )
@@ -386,7 +405,7 @@ pub fn dress(
             *light = shines(9.0 + 14.0 * beat);
         }
         if let Some(shader) = scene.shader_mut(spout) {
-            shader.uniforms[0] = [time, 7.5, 3.4, 0.10];
+            shader.uniforms[0] = [time, 9.5, 8.5, 0.12];
         }
         // In her there is only her own light; the moon is outside.
         let at = (scene.transform_mut(rider)).map_or(Vec3::ZERO, |t| t.position);

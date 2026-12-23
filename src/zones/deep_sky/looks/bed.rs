@@ -231,7 +231,7 @@ fn rocks() -> MeshData {
             let at = at.with_y(sand(at.x, at.z) + r * 0.22);
             let turn = Quat::from_rotation_y(roll(2) * TAU) * Quat::from_rotation_x(roll(3) - 0.5);
             // A ball with its sides knocked off.
-            parts.sheet(26, 16, |u, v| {
+            parts.sheet(16, 10, |u, v| {
                 let (a, b) = (u * TAU, (v - 0.5) * std::f32::consts::PI);
                 let d = Vec3::new(a.cos() * b.cos(), -b.sin(), a.sin() * b.cos());
                 let mut far = 1.0_f32;
