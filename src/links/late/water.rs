@@ -8,6 +8,7 @@ use relic::prelude::*;
 use super::line::along;
 use super::rings::Rings;
 use super::train::{Drawn, LENGTH, LENGTHS, WINDOWS, lamplight};
+use crate::assets::register;
 use crate::links::tram::car::{BAY, BULKHEAD, FLOOR, HALF_WIDTH, RISE, SPRING};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 
@@ -134,9 +135,12 @@ fn vs_main(v: VertIn) -> VertOut {
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let picture = textureSample(tex0, tex_sampler, vec2<f32>(in.uv.x / 3.0, in.uv.y));
     if (picture.a < 0.45) { discard; }
-    // Fresher than what lies on the beach.
-    let leaf = picture.rgb * vec3<f32>(0.24, 0.52, 0.28);
     let rel = in.world_pos - model.world[3].xyz;
+    let aside = dot(rel, normalize(model.world[0].xyz));
+    // Fresher than what lies on the beach: brown where it holds on, greener down to its thin end, and no
+    // two blades of one green.
+    let own = fract(sin(floor(in.uv.x) * 7.1 + round((3.575 + dot(rel, normalize(model.world[2].xyz))) / 0.65) * 3.7 + sign(aside)) * 91.7);
+    let leaf = picture.rgb * mix(vec3<f32>(0.16, 0.21, 0.13), vec3<f32>(0.21, 0.42, 0.20), smoothstep(0.0, 0.7, in.uv.y)) * (0.60 + 0.55 * own);
     let z = -dot(rel, normalize(model.world[2].xyz));
     let off = lamp_off(z);
     let lamp = model.custom[1].rgb * model.custom[1].w;
@@ -154,7 +158,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let through = picture.rgb * vec3<f32>(0.20, 0.42, 0.055) * thin * (lamp * (0.10 + 2.4 * against) * (1.0 - in.uv.y * 0.3) + model.custom[6].rgb * 0.45);
     let shine = pow(1.0 - abs(dot(n, view)), 3.0) * 0.10;
     let ring = rings(z);
-    return vec4<f32>(leaf * vec3<f32>(0.72, 0.85, 0.80) * light * (0.55 + 0.75 * thin) + through + light * shine + ring * leaf * 1.2, 1.0);
+    // What glows outside the windows goes through it as well, on its own side of the car.
+    let neon = mix(model.custom[8].rgb, model.custom[9].rgb, smoothstep(-0.7, 0.7, aside));
+    let dyed = neon * (0.10 + 0.30 * thin) * (picture.rgb * vec3<f32>(0.8, 1.1, 0.9) + 0.05);
+    return vec4<f32>(leaf * light * (0.45 + 0.75 * thin) + through + dyed + light * shine + ring * leaf * 1.2, 1.0);
 }
 "#;
 
@@ -223,10 +230,36 @@ fn kelp() -> MeshData {
     mesh
 }
 
+/// How far the wet climbs up trousers and wood over the water, metres, and how long it lasts there.
+const CLIMBS: f32 = 0.09;
+const WET: [(f32, f32); 4] = [(59.5, 0.0), (63.0, 0.62), (81.0, 0.62), (90.0, 0.0)];
+
+/// What the wet looks like from the side: full at the foot, and up to an uneven edge.
+fn tidemark() -> Texture2D {
+    const WIDE: u32 = 256;
+    const HIGH: u32 = 64;
+    let mut texels = Vec::with_capacity((WIDE * HIGH * 4) as usize);
+    for y in 0..HIGH {
+        for x in 0..WIDE {
+            let u = x as f32 / WIDE as f32 * std::f32::consts::TAU;
+            let high = 1.0 - (y as f32 + 0.5) / HIGH as f32;
+            let edge = 0.80
+                + 0.07 * (u * 11.0 + (u * 5.0).sin()).sin()
+                + 0.05 * (u * 29.0 + 1.3 * (u * 13.0).sin()).sin()
+                + 0.03 * (u * 67.0).sin();
+            let wet = 1.0 - crate::links::meshkit::smooth(edge - 0.14, edge, high);
+            texels.extend([255, 255, 255, (wet * 255.0) as u8]);
+        }
+    }
+    Texture2D::from_rgba8(WIDE, HIGH, texels)
+}
+
 /// The water and the kelp.
 pub(super) struct Water {
     sheets: [NodeId; LENGTHS + 1],
     kelp: NodeId,
+    /// What the water has wetted: hems, shoes and the feet of the benches.
+    wet: NodeId,
 }
 
 /// What light there is, for shaders that light themselves.
@@ -284,7 +317,19 @@ impl Water {
                 .with_double_sided(true),
             "late-kelp",
         );
-        Self { sheets, kelp }
+        let wet = register(scene, &tidemark());
+        let wet = scene.add_decal(
+            Decal::new(wet)
+                .with_name("late-wet")
+                .with_color([0.004, 0.006, 0.008])
+                .with_opacity(0.0)
+                // Seen from the side, so that it has one height all round a leg.
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                .with_normal_fade(0.0)
+                .with_visible(false),
+        );
+        scene.graph_mut().set_parent(wet, Some(body));
+        Self { sheets, kelp, wet }
     }
 
     /// How high the water stands over the floor after `ride` seconds.
@@ -352,6 +397,18 @@ impl Water {
             }
         }
         scene.set_visible(self.kelp, grown > 0.0);
+
+        // Cloth stays wet as high as the water has been.
+        let (deep, wet) = (Self::stands(ride.min(76.0)).max(0.0), along(&WET, ride));
+        let high = (deep + CLIMBS) / 0.8;
+        if let Some(decal) = scene.decal_mut(self.wet) {
+            decal.opacity = wet;
+        }
+        if let Some(transform) = scene.transform_mut(self.wet) {
+            transform.position = Vec3::Y * (FLOOR + 0.004 + high * 0.5);
+            transform.scale = Vec3::new(BULKHEAD * 2.0, high, HALF_WIDTH * 2.6);
+            transform.visible = wet > 0.0;
+        }
     }
 }
 

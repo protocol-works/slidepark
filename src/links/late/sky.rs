@@ -524,7 +524,9 @@ impl Sky {
 
     /// Lets the paper lanterns rise out of the cloud, on both sides of the line.
     fn rise(&self, scene: &mut Scene, now: &Now, below: bool) {
-        let there = !below && now.ride < 93.0;
+        // Not before the whale has gone by: one of them stood over somebody's shoulders like a flame.
+        let lit = smooth(54.0, 58.5, now.ride);
+        let there = !below && lit > 0.0 && now.ride < 93.0;
         scene.set_visible(self.lanterns, there);
         if !there {
             return;
@@ -542,7 +544,8 @@ impl Sky {
                     0.0,
                     (now.time * 0.27 + whim).cos(),
                 );
-                let size = (1.0 - gone * 1.8).max(0.0) * (0.85 + 0.3 * (whim * 1.7).sin().abs());
+                let size =
+                    lit * (1.0 - gone * 1.8).max(0.0) * (0.85 + 0.3 * (whim * 1.7).sin().abs());
                 *matrix = Mat4::from_scale_rotation_translation(
                     Vec3::splat(size.max(1e-3)),
                     Quat::from_rotation_y(whim + now.time * 0.1),

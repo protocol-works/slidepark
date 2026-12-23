@@ -24,6 +24,7 @@
 //! The bell cord (`late/rings.rs`) can be pulled all the way.
 
 mod evening;
+mod green;
 mod landing;
 
 mod lights;
@@ -294,6 +295,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let clock = Clock::of(&rail, &spec());
     let (mut scene, posts) = tram::landscape_along(ctx, rail.points(), &sights(&clock))?;
     rails::clear(&mut scene);
+    green::closer(&mut scene);
     let evening = evening::Evening::new(&mut scene, ctx, &posts)?;
     let sky = sky::Sky::new(&mut scene);
     let mist = mist::Mist::new(&mut scene);
