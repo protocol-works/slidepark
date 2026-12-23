@@ -41,9 +41,12 @@ const HIGH: f32 = 1.59;
 const APART: f32 = 0.78;
 /// How fast they walk to the door, and seconds from one of them to the next.
 const PACE: f32 = 1.35;
-const NEXT: f32 = 1.05;
+const NEXT: f32 = 0.70;
 /// Nobody waits longer than this for the last of them, in seconds.
 const PATIENCE: f32 = 40.0;
+/// How close to somebody who walks the player has to be to be in the way, how far ahead they look for that, and
+/// how far to the side they pass.
+const IN_THE_WAY: (f32, f32, f32) = (0.50, 1.0, 0.62);
 
 /// Where somebody is between the queue and their seat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,9 +86,12 @@ pub fn place(who: usize) -> (Vec3, f32) {
     (at, 0.14 * (k * 1.7 + 0.6).sin())
 }
 
-/// Where the hands of the last two meet, while both stand in their place: what `who` of them does.
-pub fn hand_in_hand(who: usize) -> Option<Act> {
-    let at = place(FATHER).0 + Vec3::new(-0.275, 0.80, -0.05);
+/// Where the hands of the last two meet, who are at `child` and at `father`: what `who` of them does.
+fn hand_in_hand(who: usize, child: Vec3, father: Vec3) -> Option<Act> {
+    if child.distance(father) > 0.68 {
+        return None;
+    }
+    let at = father.lerp(child, 0.62) + Vec3::Y * 0.80;
     match who {
         CHILD => Some(Act::Take { left: false, at }),
         FATHER => Some(Act::Take { left: true, at }),
@@ -108,6 +114,8 @@ fn path(who: usize, leg: usize) -> Option<Vec3> {
     let (at, _) = seat(who);
     let aisle = Vec3::new(TRACKS[1], FLOOR, DOOR_Z);
     Some(match leg {
+        // Beside him as far as the step.
+        0 if who == CHILD => Vec3::new(1.08, 0.0, DOOR_Z + 0.06),
         0 => Vec3::new(1.42, 0.0, DOOR_Z),
         1 => Vec3::new(1.93, tram::STEP + 0.012, DOOR_Z),
         2 => Vec3::new(2.75, FLOOR, DOOR_Z),
@@ -146,6 +154,21 @@ impl Queue {
     /// Lets everybody in, one after the other.
     pub fn board(&mut self) {
         self.boards.get_or_insert(0.0);
+        for guest in &mut self.all[FIRST..] {
+            guest.watch(None);
+            guest.act(Act::Hang);
+            guest.tap(false);
+            guest.topple(false);
+        }
+    }
+
+    /// What the last two do, who hold hands as long as they stand and walk side by side.
+    pub fn hands(&self, who: usize) -> Option<Act> {
+        let together = |who: usize| matches!(self.ways[who], Way::Waits | Way::Walks(0));
+        let feet = |who: usize| self.all[who].manner.feet();
+        (together(CHILD) && together(FATHER))
+            .then(|| hand_in_hand(who, feet(CHILD), feet(FATHER)))
+            .flatten()
     }
 
     /// Puts everybody in their seat at once.
@@ -181,30 +204,61 @@ impl Queue {
     /// Sends the conductor on towards the nose of the car.
     pub fn walk_to_the_nose(&mut self) {
         let (at, yaw) = AT_THE_NOSE;
+        let arrived = self.legs == 0 || self.conducted();
         let staff = &mut self.all[CONDUCTOR];
-        if staff.there() && self.legs <= ROUND.len() {
+        if arrived && staff.there() && self.legs <= ROUND.len() {
             let to = ROUND.get(self.legs).copied().unwrap_or(at);
             staff.go(to, PACE, yaw);
             self.legs += 1;
         }
     }
 
+    /// Where the conductor walks to now.
+    fn conducts(&self) -> Vec3 {
+        let next = self.legs.checked_sub(1).and_then(|leg| ROUND.get(leg));
+        next.copied().unwrap_or(AT_THE_NOSE.0)
+    }
+
+    /// Whether he has got there.
+    fn conducted(&self) -> bool {
+        self.all[CONDUCTOR].manner.feet().distance(self.conducts()) < 0.12
+    }
+
+    /// Lets the conductor walk round whoever is at `feet`, and wait if they stand where he wants to.
+    fn conduct(&mut self, feet: Option<Vec3>) {
+        if self.legs == 0 || self.conducted() {
+            return;
+        }
+        let to = self.conducts();
+        let staff = &mut self.all[CONDUCTOR];
+        let at = staff.manner.feet();
+        let by = if taken(at, to, feet) { at } else { round_them(at, to, feet).unwrap_or(to) };
+        staff.go(by, PACE, AT_THE_NOSE.1);
+    }
+
     /// Whether the conductor is at the nose of the car.
     pub fn at_the_nose(&self) -> bool {
-        self.legs > ROUND.len() && self.all[CONDUCTOR].there()
+        self.legs > ROUND.len() && self.conducted() && self.all[CONDUCTOR].there()
     }
 
     /// Moves everybody on by `dt` seconds. `feet` are the player's, whom nobody stands in the way of,
     /// and `lift` is how far the car is off the ground.
     pub fn step(&mut self, dt: f32, beat: f32, feet: Option<Vec3>, lift: f32) {
-        if let Some(t) = &mut self.boards {
-            *t += dt;
-        }
+        self.conduct(feet);
+        let mut held_up = false;
         for who in FIRST..CAST {
+            let hand = (who >= CHILD).then(|| self.hands(who)).flatten();
+            // He sees to it that the small one is in first.
+            let after = who == FATHER && !matches!(self.ways[CHILD], Way::Walks(2..) | Way::Sits);
+            // Nor does anybody walk into the one before them who has to wait.
+            let before = (who > FIRST && who != FATHER && self.ways[who - 1] == Way::Walks(0))
+                .then(|| self.all[who - 1].manner.feet());
+            let full = self.ways.iter().any(|way| *way == Way::Walks(1));
             let guest = &mut self.all[who];
             match self.ways[who] {
                 Way::Waits => {
-                    let turn = NEXT * (who - FIRST) as f32 + 0.6;
+                    // The last two set out together.
+                    let turn = NEXT * (who.min(CHILD) - FIRST) as f32 + 0.6;
                     if self.boards.is_some_and(|t| t > turn) {
                         guest.watch(None);
                         guest.act(Act::Hang);
@@ -214,14 +268,36 @@ impl Queue {
                         if let Some(to) = path(who, 0) {
                             guest.go(to, PACE, 0.0);
                         }
-                    } else {
+                    } else if !matches!(guest.manner.doing(), Act::Pat | Act::Offer(_)) {
+                        // Whoever holds something out to somebody stays where they are.
                         aside(guest, place(who).0, feet, dt);
                     }
                 }
                 Way::Walks(leg) => {
-                    let near =
-                        path(who, leg).is_none_or(|to| guest.manner.feet().distance(to) < 0.16);
-                    if near {
+                    if self.boards.is_some() && leg == 0 {
+                        guest.act(hand.unwrap_or(Act::Hang));
+                    }
+                    let at = guest.manner.feet();
+                    let near = path(who, leg).is_none_or(|to| at.distance(to) < 0.16);
+                    // Up the step goes one at a time, and not while somebody stands there.
+                    let next = path(who, if near { leg + 1 } else { leg });
+                    let climbs = matches!(if near { leg + 1 } else { leg }, 1 | 2);
+                    let close = before.is_some_and(|other| leg == 0 && other.distance(at) < 0.55);
+                    let blocked = close
+                        || (full && near && leg == 0)
+                        || next.is_some_and(|to| {
+                            taken(at, to, feet) || (climbs && round_them(at, to, feet).is_some())
+                        });
+                    held_up |= blocked;
+                    if blocked || (near && leg == 0 && after) {
+                        if !guest.there() {
+                            guest.go(at, PACE, guest.facing());
+                        }
+                    } else if let (false, Some(to)) = (near, next) {
+                        let by = round_them(at, to, feet);
+                        held_up |= by.is_some();
+                        guest.go(by.unwrap_or(to), PACE, 0.0);
+                    } else {
                         self.ways[who] = Way::Walks(leg + 1);
                         if let Some(to) = path(who, leg + 1) {
                             guest.go(to, PACE, 0.0);
@@ -247,10 +323,51 @@ impl Queue {
                 }
             }
         }
+        // The clock that sends the car off waits for whoever has to wait.
+        if let Some(t) = self.boards.as_mut().filter(|_| !held_up) {
+            *t += dt;
+        }
         for guest in &mut self.all {
             guest.step(dt, beat);
         }
     }
+}
+
+/// Whether the player, at `feet`, stands just where somebody at `at` wants to go, who has come close enough to
+/// see that.
+fn taken(at: Vec3, to: Vec3, feet: Option<Vec3>) -> bool {
+    feet.is_some_and(|feet| {
+        let off = |from: Vec3| (from - feet).with_y(0.0).length();
+        (feet.y - to.y).abs() < 1.0 && off(to) < 0.62 && off(at) < 0.85
+    })
+}
+
+/// Where somebody at `at` who wants to get to `to` goes first, if the player, at `feet`, is in the way: half a
+/// metre past them, on the side where there is more room.
+fn round_them(at: Vec3, to: Vec3, feet: Option<Vec3>) -> Option<Vec3> {
+    let (near, ahead, by) = IN_THE_WAY;
+    let feet = feet?;
+    let way = (to - at).with_y(0.0);
+    let on = way.normalize_or(Vec3::NEG_Z);
+    let off = (feet - at).with_y(0.0);
+    let along = off.dot(on);
+    if (feet.y - at.y).abs() > 1.0 || along < -0.1 || along > (way.length() + 0.25).min(ahead) {
+        return None;
+    }
+    let beside = off - on * along;
+    if beside.length() > near {
+        return None;
+    }
+    let left = Vec3::new(on.z, 0.0, -on.x);
+    let mut side = if beside.dot(left) > 0.0 { -left } else { left };
+    // Not into the side of the car, nor through its seats.
+    let wide = |at: Vec3| {
+        if at.y < 0.3 { at.x < 1.75 } else { (at.x - TRACKS[1]).abs() < 0.85 }
+    };
+    if !wide(feet + side * by) {
+        side = -side;
+    }
+    Some((feet + side * by + on * 0.25).with_y(at.y + (to.y - at.y) * 0.5 * f32::from(to.y > at.y + 0.1)))
 }
 
 /// Lets `guest`, whose place is `home`, make room for whoever is at `feet`.

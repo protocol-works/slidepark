@@ -90,7 +90,9 @@ const HELPS: f32 = 50.0;
 const SHOWS: f32 = 120.0;
 /// Seconds until something that was left where it is no use is back where it came from: in a year
 /// that is not on show, and anywhere.
-const FORGOTTEN: (f32, f32) = (7.0, 45.0);
+const FORGOTTEN: (f32, f32) = (20.0, 45.0);
+/// How near to the queue something lies that somebody there keeps an eye on.
+const TENDED: f32 = 2.5;
 /// Seconds until the things of the evening are laid out.
 const OPENS: f32 = 0.1;
 /// Seconds somebody has the wrong thing on, and thinks about it.
@@ -143,8 +145,11 @@ pub struct Night {
     pub tears: [f32; 2],
     /// Where the player's eye is.
     pub eye: Vec3,
-    /// Whether the board hangs on the nose.
+    /// Whether the board hangs on the nose, and for how long it has.
     pub named: bool,
+    hung: f32,
+    /// Seconds the lifeguard still has his arms up, who has batted something back.
+    bats: f32,
     pub ball: Ball,
     pub music: Music,
     pub booth: Booth,
@@ -170,6 +175,8 @@ impl Default for Night {
             tears: [0.0; 2],
             eye: Vec3::ZERO,
             named: false,
+            hung: 0.0,
+            bats: 0.0,
             ball: Ball::default(),
             music: Music::default(),
             booth: Booth::default(),
@@ -231,6 +238,7 @@ impl Machine for Late {
             acts.flags = 0;
             acts.decks = Default::default();
             acts.refuses = None;
+            acts.told = None;
             acts.way = None;
             acts.objective = None;
             acts.together = true;
@@ -304,6 +312,8 @@ impl Night {
             self.queue.step(dt, self.music.beat(), facts.feet, lift);
             self.advance(dt, facts, acts);
             self.wear(acts);
+        } else {
+            self.board_on(dt);
         }
         self.look_at_strip(dt, facts, acts);
         self.bring_back(dt, facts, acts);

@@ -217,8 +217,8 @@ for i in range(3):
         text(d, (112, 54), "31. 8. 88", 26, (44, 50, 92), spread=1)
     else:
         # Whoever wrote this one knew where the thing was.
-        text(d, (112, 27), "CAP", 21, (44, 50, 92), spread=4)
-        text(d, (110, 55), "ON THE LAMP OF No. 9", 12.5, (44, 50, 92), spread=0)
+        text(d, (106, 22), "CAP: ON THE", 19, (44, 50, 92), spread=1)
+        text(d, (107, 53), "LAMP OF No. 9", 25, (44, 50, 92), wide=0.80)
     put(worn(img, 0.35, 5 + i, (150, 120, 80)), 320, 416 + i * 80)
 
 # --- The painted sky that hangs in the doorways. --------------------------------------------------
@@ -286,13 +286,49 @@ for i, top in enumerate(tops):
     d.ellipse([(x0 + 27) * S, 43 * S, (x0 + 47) * S, 53 * S], fill=tuple(int(c * 0.5) for c in top))
 put(worn(img, 0.12, 12), 0, 736)
 
-# --- The curtain of the booth. --------------------------------------------------------------------
+# --- The towel on the high chair, in stripes. -----------------------------------------------------
 W, H = 192, 192
 y, x = np.mgrid[0 : H * S, 0 : W * S].astype(np.float32) / S
 stripe = (np.floor(x / 24) % 2)[..., None]
 a = np.array([52, 120, 134], np.float32) * (1 - stripe) + np.array([238, 226, 198], np.float32) * stripe
 weave = 4 * (np.sin(x * S * 1.6) + np.sin(y * S * 1.6))[..., None]
 put(worn(Image.fromarray(np.clip(a + weave, 0, 255).astype(np.uint8)), 0.15, 13), 320, 656)
+
+# --- The curtain of the booth: one plain cloth, washed often, with a hem below. ---------------------
+W, H = 128, 192
+y, x = np.mgrid[0 : H * S, 0 : W * S].astype(np.float32) / S
+a = np.zeros((H * S, W * S, 3), np.float32) + np.array([124, 58, 52], np.float32)
+a += (13 * noise(W * S, H * S, 5, 21) + 7 * noise(W * S, H * S, 40, 22))[..., None]
+a += 3.5 * (np.sin(x * S * 1.5) + np.sin(y * S * 1.5))[..., None]
+a *= (1 - 0.30 * np.exp(-(((y - 180) / 0.8) ** 2)) - 0.16 * np.clip((y - 150) / 42, 0, 1))[..., None]
+put(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), 896, 640)
+
+
+# --- Enamelled sheet for the booth, in cream and in blue-green: chipped at its edges and round its screws. ---
+def enamel(at, colour, seed):
+    W, H = 192, 176
+    y, x = np.mgrid[0 : H * S, 0 : W * S].astype(np.float32) / S
+    a = np.zeros((H * S, W * S, 3), np.float32) + np.array(colour, np.float32)
+    a *= (1 + 0.05 * noise(W * S, H * S, 4, seed) - 0.05 * np.clip((y - 120) / 56, 0, 1))[..., None]
+    # Dirt that ran down from the upper edge.
+    runs = np.clip(noise(W * S, H * S, 30, seed + 1).mean(0) * 5, 0, 1)[None, :] * np.exp(-y / 60)
+    a = a * (1 - 0.22 * runs[..., None]) + np.array([92, 74, 56], np.float32) * 0.22 * runs[..., None]
+    edge = np.minimum(np.minimum(x, W - x), np.minimum(y, H - y))
+    near = edge
+    for sx in (9, 96, 183):
+        for sy in (9, 88, 167):
+            if (sx, sy) != (96, 88):
+                near = np.minimum(near, np.hypot(x - sx, y - sy) - 2.0)
+    ragged = near - 2.6 * np.clip(noise(W * S, H * S, 24, seed + 2) * 1.6 - 0.35, 0, 1) * 2.2
+    halo = np.clip(1.6 - ragged, 0, 1)[..., None]
+    chip = np.clip((0.35 - ragged) * 3, 0, 1)[..., None]
+    a = a * (1 - 0.45 * halo) + np.array([146, 92, 54], np.float32) * 0.45 * halo
+    a = a * (1 - chip) + np.array([52, 40, 34], np.float32) * chip
+    put(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), *at)
+
+
+enamel((512, 848), (222, 210, 182), 41)
+enamel((704, 848), (46, 112, 118), 51)
 
 # --- The boombox from the front. ------------------------------------------------------------------
 img, d = new(384, 192, (150, 152, 156))
@@ -324,8 +360,9 @@ put(worn(img, 0.12, 14), 512, 640)
 
 # --- The shelf today: dust, and three clean places where something lies or lay. --------------------
 W, H = 512, 128
-base = np.zeros((H * S, W * S, 3), np.float32) + np.array([150, 141, 124], np.float32)
-base += (10 * noise(W * S, H * S, 12, 15))[..., None]
+base = np.zeros((H * S, W * S, 3), np.float32) + np.array([99, 95, 89], np.float32)
+base += (13 * noise(W * S, H * S, 9, 15) + 9 * noise(W * S, H * S, 60, 17))[..., None]
+base += RNG.normal(0, 5.5, (H * S, W * S, 1))
 mask = Image.new("L", (W * S, H * S), 0)
 m = ImageDraw.Draw(mask)
 # Under the headphones, the sunglasses and, long gone, a cap with a peak.
@@ -336,10 +373,15 @@ for cx in (236, 284):
     m.ellipse([(cx - 21) * S, 46 * S, (cx + 21) * S, 78 * S], fill=235)
 m.ellipse([366 * S, 14 * S, 474 * S, 92 * S], fill=225)
 m.chord([376 * S, 40 * S, 464 * S, 114 * S], 10, 170, fill=225)
-mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(2.2 * S)), np.float32)[..., None] / 255
+soft = np.asarray(mask.filter(ImageFilter.GaussianBlur(0.55 * S)), np.float32)[..., None] / 255
+wide = np.asarray(mask.filter(ImageFilter.GaussianBlur(3.0 * S)), np.float32)[..., None] / 255
+# A little of it has come down there since, and it lies highest along the edge of what kept it off.
 grain = noise(W * S, H * S, 26, 16)
-wood = np.array([104, 72, 50], np.float32) + (15 * grain)[..., None]
-put(Image.fromarray(np.clip(base * (1 - mask) + wood * mask, 0, 255).astype(np.uint8)), 0, 848)
+y, x = np.mgrid[0 : H * S, 0 : W * S].astype(np.float32) / S
+lines = 9 * np.sin(y * 1.9 + 2.5 * np.sin(x * 0.012) + 5 * noise(W * S, H * S, 3, 18))
+wood = np.array([62, 45, 33], np.float32) + (9 * grain + lines)[..., None] + RNG.normal(0, 2.5, (H * S, W * S, 1))
+base *= 1 + 0.45 * wide * (1 - soft)
+put(Image.fromarray(np.clip(base * (1 - soft) + wood * soft, 0, 255).astype(np.uint8)), 0, 848)
 
 sheet.save(ROOT / "depot/late_albedo.jpg", quality=88, optimize=True)
 print("late_albedo.jpg", sheet.size)

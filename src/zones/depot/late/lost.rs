@@ -134,6 +134,13 @@ pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
             Vec3::new(cx, 0.0, 0.0008),
             Quat::from_rotation_y(-side * 0.1),
         );
+        // One glint, always in the same corner.
+        frame.rod(
+            Vec3::new(cx - 0.014, 0.003, -0.0022),
+            Vec3::new(cx - 0.005, 0.012, -0.0022),
+            0.0011,
+            6,
+        );
         let hinge = Vec3::new(side * 0.068, 0.009, 0.006);
         frame.bent(
             &[
@@ -159,7 +166,7 @@ pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
         frame.spawn(scene, kit.stuff.plastic(0xf2efe6), "shades-frame", home),
         lens.spawn(
             scene,
-            kit.stuff.plastic(0x15181c).with_roughness(0.12),
+            kit.stuff.plastic(0x15181c).with_roughness(0.06),
             "shades-lens",
             home,
         ),

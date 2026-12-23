@@ -15,7 +15,7 @@ const WHITE: u32 = 0xf2eee4;
 
 /// What each of them came in.
 pub const OUTFITS: [Outfit; CAST] = [
-    Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
+    Outfit::new(Top::Uniform(0x222d4a), Bottom::Trousers(0x222d4a)),
     Outfit::new(
         Top::Shirt {
             cloth: 0xf0ead8,

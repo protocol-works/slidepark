@@ -102,10 +102,31 @@ impl Night {
         }
     }
 
+    /// In another year they go on getting in: whoever fetches the board finds most of them in their seats.
+    pub(super) fn board_on(&mut self, dt: f32) {
+        if let Call::Boards(t) = &mut self.call {
+            *t += dt;
+            if *t > 1.5 {
+                self.queue.walk_to_the_nose();
+            }
+            self.queue.step(dt, 0.0, None, 0.0);
+        }
+    }
+
+    /// How many things have been put right here, one after the other, for whoever counts them.
+    fn told(&self) -> u8 {
+        let worn = self.heads.iter().filter(|head| matches!(head, Head::Worn(_))).count() as u8;
+        match worn {
+            3 if self.named => 4,
+            worn => worn,
+        }
+    }
+
     /// What the rest of the game is told.
     pub(super) fn tell(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
         let summer = facts.year == Year::Then;
         acts.together = false;
+        acts.told = Some(self.told());
         acts.flag(flags::LATE, true);
         acts.flag(flags::SUMMER, summer);
         acts.flag(flags::TODAY, facts.year == Year::Today);
@@ -176,6 +197,7 @@ impl Night {
         acts.shut = Some(match self.call {
             _ if !summer => "The late tram ran in August 1988",
             Call::Waits => "Somebody is not complete yet",
+            Call::Boards(_) if self.named => "Not everybody is in yet",
             Call::Boards(_) => "It does not know where to go",
             Call::Invites(_) => "It is about to leave the ground",
             Call::Rises(_) => "It is leaving the ground",

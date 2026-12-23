@@ -3,6 +3,7 @@
 
 mod aboard;
 mod dusk;
+mod manners;
 
 use relic::physics::PhysicsWorld;
 
@@ -324,7 +325,11 @@ fn a_ball_does_not_stay_in_the_pit() {
     room.throw(BALL, Vec3::new(3.2, -0.9, 0.0), Vec3::ZERO);
     room.run(2.0);
     assert!(room.now.items[BALL].pose.position.y < -0.4);
-    room.run(8.0);
+    // Not while anybody looks down there.
+    room.run(21.0);
+    assert!(room.now.items[BALL].pose.position.y < -0.4);
+    room.feet = Vec3::new(-0.3, 0.0, -6.0);
+    room.run(1.0);
     let off = room.now.items[BALL].pose.position.distance(home(BALL));
     assert!(off < 0.3, "{off} m from where it belongs");
 }

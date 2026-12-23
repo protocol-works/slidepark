@@ -415,7 +415,7 @@ impl Night {
 }
 
 /// The speed that takes a ball from `from` to `to` in a high arc.
-fn lob(from: Vec3, to: Vec3) -> Vec3 {
+pub(super) fn lob(from: Vec3, to: Vec3) -> Vec3 {
     let t = 0.55 + 0.11 * from.distance(to);
     (to - from) / t + Vec3::Y * (0.5 * 9.81 * t)
 }

@@ -5,7 +5,7 @@
 //! said yet.
 
 use super::At::{Ride, Room, Visit};
-use super::When::{Arrived, Holds, Idle, Lingers, Opened, Rode, Shows};
+use super::When::{Arrived, Holds, Idle, Lingers, Opened, Rode, Shows, Stuck};
 use super::{Line, line};
 use crate::goggles::Viewer;
 
@@ -32,9 +32,9 @@ pub const LINES: &[Line] = &[
         "Nobody has written down how late."),
     line("late-all", Room(DEPOT), Shows(Viewer::Then),
         "They all came back for the last day. Nobody remembers leaving."),
-    line("late-lost", Room(DEPOT), Idle(75.0),
+    line("late-lost", Room(DEPOT), Stuck(0, 75.0),
         "Most of that queue has lost something from above the collar."),
-    line("late-bracket", Room(DEPOT), Idle(150.0),
+    line("late-bracket", Room(DEPOT), Stuck(3, 60.0),
         "That bracket wasn't put on the nose for nothing."),
     line("late-glasses", Room(DEPOT), Holds("sunglasses"),
         "He has been squinting since August."),

@@ -16,6 +16,7 @@ impl Night {
             if cradle == BRACKET {
                 if !self.named {
                     self.named = true;
+                    self.hung = 0.0;
                     self.further();
                     acts.cue("depot-hangs", NOSE, 0.8);
                 }
@@ -33,6 +34,7 @@ impl Night {
                 Head::Tried { who, t: 0.0 }
             };
         }
+        self.hung += dt;
         // As long as the car stands on its rails the board can be taken off again.
         if self.named && matches!(self.call, Call::Waits | Call::Boards(_)) {
             self.named = facts.cradled.get(BRACKET).copied().flatten().is_some();
@@ -48,6 +50,7 @@ impl Night {
             self.further();
             acts.cue("depot-takes", seat, 0.8);
         }
+        self.bat_back(dt, seat, facts, acts);
         for (index, head) in self.heads.iter_mut().enumerate() {
             match head {
                 Head::Missing => {}
@@ -75,6 +78,31 @@ impl Night {
                     }
                 }
             }
+        }
+    }
+
+    /// Whatever else flies at the high chair comes back down to whoever threw it.
+    fn bat_back(&mut self, dt: f32, seat: Vec3, facts: &Facts<'_>, acts: &mut Acts) {
+        self.bats = (self.bats - dt).max(0.0);
+        if self.bats > 0.0 {
+            return;
+        }
+        let Some(feet) = facts.feet else { return };
+        for (item, (state, tint)) in facts.items.iter().zip(facts.tints).enumerate() {
+            let at = state.pose.position;
+            let theirs = item == SHADES || self.ball.flies() == Some(item);
+            let here = state.lies() && tint.year == Year::Then && at.distance(seat) < 0.85;
+            if theirs || !here {
+                continue;
+            }
+            let to = feet + (seat - feet).with_y(0.0).normalize_or(Vec3::X) * 0.7;
+            let speed = super::super::play::lob(at, to);
+            acts.drives.push((item, Drive::Free(speed)));
+            acts.cue("depot-ball", at, 0.7);
+            self.bats = 0.9;
+            // Nobody in the queue takes that for a throw.
+            self.rest = self.rest.max(1.2);
+            return;
         }
     }
 
@@ -112,7 +140,7 @@ impl Night {
             };
             let worn = HEADS.iter().zip(self.heads);
             let used = worn.into_iter().any(|((thing, _), head)| {
-                *thing == item && matches!(head, Head::Worn(_) | Head::Tried { .. })
+                *thing == item && !matches!(head, Head::Missing)
             });
             let hung = item == SKY && self.named;
             let home = super::super::home_year(item);
@@ -127,22 +155,31 @@ impl Night {
                 self.left[slot] = 0.0;
                 continue;
             }
-            let astray = tint.year != home;
             let hidden = tint.year != facts.year;
+            // Nothing goes while anybody looks at it.
+            let to = state.pose.position - facts.eye;
+            let seen = !hidden && to.normalize_or(Vec3::Y).dot(facts.look) > 0.3;
+            // Beside the queue it is in good hands.
+            let feet = |who: usize| self.queue.all[who].manner.feet();
+            let tended = tint.year == Year::Then
+                && self.call == Call::Waits
+                && (0..CAST).any(|who| feet(who).distance(state.pose.position) < TENDED);
+            let astray = tint.year != home && !tended;
             let from = facts.feet.unwrap_or(facts.eye);
             let far = state.pose.position.distance(from) > 4.0;
             let place = super::super::home(item).distance(state.pose.position) > 0.9;
             // What lies about in its own year is only of no use where nobody would find it.
             // A ball may lie anywhere but in one of the pits, where no arm is long enough.
-            let sunk = ball && state.pose.position.y < -0.4;
-            let lost = astray || sunk || (place && !ball && (far || state.pose.position.y > 2.6));
+            let sunk = state.pose.position.y < -0.4;
+            let away = place && !ball && !tended && (far || state.pose.position.y > 2.6);
+            let lost = astray || sunk || away;
             self.left[slot] = if lost { self.left[slot] + dt } else { 0.0 };
             let most = if (hidden && astray) || sunk {
                 FORGOTTEN.0
             } else {
                 FORGOTTEN.1
             };
-            if self.left[slot] > most && (hidden || far || sunk) {
+            if self.left[slot] > most && !seen && (hidden || far || sunk) {
                 self.left[slot] = 0.0;
                 acts.drives.push((item, Drive::Home));
             }

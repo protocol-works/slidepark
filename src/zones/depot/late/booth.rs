@@ -550,12 +550,12 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
         Vec3::new(-0.125, 1.60, -0.140),
         Vec3::new(-0.110, 1.655, -0.120),
     ]);
-    loose.bent(&points, 0.0024, 6);
+    loose.bent(&points, 0.0034, 8);
     loose.rod(
         Vec3::new(-0.110, 1.655, -0.120),
         Vec3::new(-0.102, 1.685, -0.112),
-        0.0044,
-        8,
+        0.0062,
+        10,
     );
     let mut plugged = Parts::new();
     let mut points = up.to_vec();

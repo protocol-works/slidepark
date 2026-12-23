@@ -45,9 +45,20 @@ impl Night {
                 match who {
                     CONDUCTOR => self.staff(facts, missing),
                     LIFEGUARD => {
-                        let shades = !matches!(self.heads[1], Head::Worn(_));
-                        let act = if shades { Act::Shade } else { Act::Hang };
-                        (act, shades.then_some(sunny))
+                        let head = guest.head();
+                        match self.heads[1] {
+                            _ if self.bats > 0.0 => {
+                                (Act::Raise(head + Vec3::new(-0.35, 0.18, 0.0)), None)
+                            }
+                            // Thanks, and then he sees what is going on down there.
+                            Head::Worn(t) if (0.7..2.7).contains(&t) => {
+                                (Act::Wave, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
+                            }
+                            Head::Worn(_) => {
+                                (Act::Hang, Some(self.queue.all[CONDUCTOR].head()))
+                            }
+                            _ => (Act::Shade, Some(sunny)),
+                        }
                     }
                     _ if boards => continue,
                     _ => self.waiting(who, facts),
@@ -61,8 +72,8 @@ impl Night {
                 guest.tap(taps);
             }
         }
-        // The one with the Walkman taps to a tune of their own once there is one.
-        if matches!(self.heads[0], Head::Worn(_)) && self.queue.waits(LISTENER) {
+        // The one with the Walkman keeps time to a tune that nobody hears.
+        if self.queue.waits(LISTENER) {
             self.queue.all[LISTENER].tap(true);
         }
         let spins = self.music.spins() && self.queue.waits(queue::DANCER);
@@ -83,8 +94,7 @@ impl Night {
             return (Act::Dance, None);
         }
         // Whoever steps aside for somebody lets go.
-        let room = |feet: Vec3| feet.distance(queue::place(who).0) > 1.6;
-        if let Some(act) = queue::hand_in_hand(who).filter(|_| facts.feet.is_none_or(room)) {
+        if let Some(act) = self.queue.hands(who) {
             return (act, None);
         }
         // Now and then somebody turns to a neighbour, or looks at the time.
@@ -115,6 +125,11 @@ impl Night {
         if let (Paper::Under(_), Some(strip)) = (self.strip.paper, facts.items.get(STRIP)) {
             let at = strip.pose.position;
             return (Act::Offer(at), Some(at));
+        }
+        // The board hangs: that is worth a greeting.
+        if self.named && self.hung < 0.4 && matches!(self.call, Call::Waits | Call::Boards(_)) {
+            let act = if self.capped() { Act::Tip(0.0) } else { Act::Point(NOSE) };
+            return (act, Some(NOSE));
         }
         match self.call {
             Call::Waits => match missing {

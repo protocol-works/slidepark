@@ -195,7 +195,7 @@ const SALOON: [(Vec3, (u32, f32, f32)); 2] = [
 
 /// What of their light falls out at the door and through the window at the front.
 const AGLOW: [(Vec3, (u32, f32, f32)); 2] = [
-    (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 1.2, 5.0)),
+    (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 0.9, 5.0)),
     // Out of its front window, on the shoulders and the cap of whoever stands before it.
     (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 0.4, 1.55)),
 ];
@@ -449,7 +449,10 @@ impl Show {
         for (node, there) in [(body, true), (loose, !plays), (plugged, plays)] {
             scene.set_visible(node, there);
             let nods = if node == loose {
+                // In time to what comes out of it.
+                let beat = (night.music.beat() * std::f32::consts::TAU).cos();
                 Quat::from_rotation_y(0.05 * (night.time * 0.8).sin())
+                    * Quat::from_rotation_x(0.007 * beat)
             } else {
                 Quat::IDENTITY
             };

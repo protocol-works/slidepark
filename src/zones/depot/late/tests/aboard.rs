@@ -50,11 +50,11 @@ impl Room {
 #[test]
 fn whoever_walks_in_goes_up_with_the_car() {
     let mut room = Room::new();
-    room.feet = Vec3::new(1.2, 0.0, DOOR_Z);
+    room.feet = Vec3::new(0.3, 0.0, DOOR_Z);
     room.all_is_done();
     room.until_invited();
     let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
-    room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, DOOR_Z), 2.4);
+    room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, DOOR_Z), 3.2);
     room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, TRAM_Z + 3.0), 1.0);
     let floor = queue::FLOOR;
     assert!((player.feet.y - floor).abs() < 0.03, "{} is not in the car", player.feet);
@@ -103,7 +103,7 @@ fn whoever_stays_outside_waits_for_the_step() {
 #[test]
 fn nobody_has_the_step_drawn_away_from_under_them() {
     let mut room = Room::new();
-    room.feet = Vec3::new(1.2, 0.0, DOOR_Z);
+    room.feet = Vec3::new(0.3, 0.0, DOOR_Z);
     room.all_is_done();
     room.until_invited();
     room.feet = Vec3::new(1.95, 0.412, DOOR_Z);
