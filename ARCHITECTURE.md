@@ -241,7 +241,8 @@ only the differences count; twice the same picture came out within 0.3 ms):
 | the whole copy overhead | 0.4 to 0.9 ms: kept as it is, since a stand-in could save no more than that |
 | contact shadows | 0.5 ms |
 | shadows received by glass, lead and small iron; opaque panes | under 0.3 ms: left alone |
-| shadows thrown by small iron; one cascade for two | under 0.3 ms, but the fullest picture has 1.41 million triangles instead of 1.77: done |
+| shadows thrown by small iron; one cascade for two | under 0.3 ms, but the fullest picture had 1.41 million triangles instead of 1.77: done |
+| end caps inside bent bars, which are one piece each now | 5 of 30 MiB of meshes, and 0.14 million triangles in the fullest picture: 1.27 |
 
 On a calm machine, every visit measured in the same run (`--pace`, batches of four frames): the first
 6.0 to 6.5 ms, the second 9.9, the third 9.1 and the last 10.9 to 11.5 ms, 1 batch in 20 of it over 13.9 ms
