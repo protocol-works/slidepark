@@ -12,7 +12,7 @@ use crate::input::Input;
 use crate::player::{Player, RADIUS};
 use crate::world::{LoadOptions, World};
 use crate::zone::{Collider, Exit, Pose};
-use crate::zones::{DEEP_END, ZONES};
+use crate::zones::{DEEP_END, DEEP_SKY, ZONES};
 
 const TICK: f32 = 1.0 / 60.0;
 /// How far apart the places are that are tried.
@@ -145,6 +145,8 @@ fn walked(zone: usize, finished: bool) -> (usize, Vec<String>) {
             let next = match pace(player, yaw, solid, &loaded.zone.exits) {
                 Walked::To(next) => next,
                 Walked::Away => continue,
+                // There the cloud below throws back whoever falls: that has a test of its own.
+                Walked::Falls if zone == DEEP_SKY => continue,
                 Walked::Falls => {
                     wrong.push(format!(
                         "{:.2} towards {yaw:.1} falls for good",

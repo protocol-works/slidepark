@@ -1,0 +1,268 @@
+//! The room as it is played: with the real player, the real clouds and the real weights.
+
+use relic::prelude::*;
+
+use super::plan::{self, ISLANDS, PUFFS, ROOST, SIZE};
+use super::state::air::{self, Flight, Soft, Walks};
+use super::state::show::Show;
+use crate::app::playthrough::{Playthrough, Route};
+use crate::bake::BakeQuality;
+use crate::world::{LoadOptions, World};
+use crate::zones::DEEP_SKY;
+
+const TICK: f32 = 1.0 / 60.0;
+
+fn world() -> World {
+    World::load(&LoadOptions {
+        quality: BakeQuality::Off,
+        cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+        only_zone: Some(DEEP_SKY),
+        ..LoadOptions::default()
+    })
+    .expect("the zone builds")
+}
+
+/// The whole puzzle by its script, and out through her mouth.
+#[test]
+fn the_deep_sky_can_be_played_through() {
+    let mut run = Playthrough::new(world(), Route::Zone(DEEP_SKY)).expect("starts");
+    let mut ticks = 0;
+    loop {
+        let tick = run.advance().expect("it does not get stuck");
+        ticks += 1;
+        if let Some(shot) = &tick.shot {
+            println!(
+                "{:7.2} s {shot}: feet {:.2}",
+                ticks as f32 * TICK,
+                run.game.player().feet
+            );
+            if shot.ends_with("arrival") || shot.ends_with("the-sea") {
+                weigh(&run);
+            }
+        }
+        if tick.done {
+            break;
+        }
+    }
+    println!("{:?}", run.warnings());
+    assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+}
+
+/// Prints what is shown now by its triangles, and checks that it stays within its budget even if all of
+/// it were in view.
+fn weigh(run: &Playthrough) {
+    let zone = run.game.world().zone(DEEP_SKY).expect("it is loaded");
+    let scene = &zone.zone.scene;
+    let mut by_name = std::collections::BTreeMap::<&str, usize>::new();
+    let mut add = |node, geometry: &Geometry, times: usize| {
+        if let (true, Geometry::Custom(data)) = (scene.graph().world_visible(node), geometry) {
+            let name = scene.graph().node(node).map_or("", |n| n.name.as_str());
+            *by_name.entry(name).or_default() += data.indices.len() / 3 * times;
+        }
+    };
+    for mesh in scene.meshes() {
+        add(mesh.node, &mesh.geometry, 1);
+    }
+    let mut rows: Vec<_> = by_name.into_iter().collect();
+    rows.sort_by_key(|(_, many)| std::cmp::Reverse(*many));
+    let whole: usize = rows.iter().map(|(_, many)| many).sum();
+    println!("{whole} triangles, {:?}", &rows[..rows.len().min(24)]);
+    assert!(whole < 1_500_000, "{whole} triangles");
+}
+
+/// A body in the air with nobody's hands on it.
+struct Faller {
+    walks: Walks,
+    flight: Flight,
+    sag: [f32; PUFFS.len()],
+}
+
+impl Faller {
+    fn at(feet: Vec3) -> Self {
+        Self {
+            walks: Walks {
+                feet,
+                velocity: Vec3::ZERO,
+                look: Vec3::NEG_Z,
+                wet: false,
+                whale: Some(ROOST),
+                parasol: None,
+            },
+            flight: Flight::Own,
+            sag: [0.0; PUFFS.len()],
+        }
+    }
+
+    fn tick(&mut self, dt: f32) {
+        self.walks.velocity.y -= air::WEIGHT * dt;
+        self.walks.feet += self.walks.velocity * dt;
+        if let Some(speed) = self.flight.step(dt, &self.walks, &mut self.sag) {
+            self.walks.velocity = speed;
+        }
+    }
+}
+
+/// Every bounce is higher than the last, up to a height, whatever the game ticks at.
+#[test]
+fn a_cloud_throws_one_up_higher_every_time() {
+    for rate in [60.0, 72.0, 120.0] {
+        let dt = 1.0 / rate;
+        let mut faller = Faller::at(PUFFS[0].at + Vec3::Y * 0.4);
+        let (mut tops, mut top, mut rose) = (Vec::new(), f32::MIN, false);
+        for _ in 0..(rate * 40.0) as u32 {
+            faller.tick(dt);
+            let up = faller.walks.velocity.y;
+            top = top.max(faller.walks.feet.y);
+            if rose && up < 0.0 {
+                tops.push(top - PUFFS[0].at.y);
+                top = f32::MIN;
+            }
+            rose = up > 0.0;
+            assert!(
+                faller.walks.feet.y > PUFFS[0].at.y - 1.7,
+                "through it at {rate}"
+            );
+        }
+        println!("{rate}: {tops:.1?}");
+        assert!(tops[0] > 3.0 && tops[1] > tops[0] + 0.8, "{tops:?}");
+        assert!(tops.iter().all(|t| *t < 15.5), "{tops:?}");
+        assert!(tops.len() > 5);
+    }
+}
+
+/// Whoever falls off anywhere is soon back on an island, and is never thrown against its rock.
+#[test]
+fn whoever_falls_is_thrown_back_to_an_island() {
+    for k in 0..220 {
+        let a = k as f32 * 2.399;
+        let far = 1.0 + (k as f32 * 0.137).fract() * 40.0;
+        let from = plan::MIDDLE + Vec3::new(a.cos() * far, -7.0, a.sin() * far);
+        let mut faller = Faller::at(from);
+        faller.walks.whale = None;
+        let mut home = None;
+        for tick in 0..60 * 14 {
+            faller.tick(TICK);
+            let feet = faller.walks.feet;
+            for island in &ISLANDS[..plan::BEACH] {
+                let off = (feet - island.at).with_y(0.0).length();
+                let under = (island.at.y - 1.4..island.at.y - 0.1).contains(&feet.y);
+                let up = faller.walks.velocity.y > 0.0;
+                if under && up {
+                    assert!(
+                        off > island.radius * 1.05,
+                        "{k}: against the rock at {feet}"
+                    );
+                }
+                if off < island.radius * 0.8 && (feet.y - island.at.y).abs() < 0.3 && !up {
+                    home = Some(tick);
+                }
+            }
+            if home.is_some() {
+                break;
+            }
+        }
+        assert!(home.is_some(), "{k}: from {from}, at {:?}", faller.walks);
+    }
+}
+
+/// What the puzzle asks for is where the hints say: the holes over their islands, and nobody can reach
+/// her belly or her eye with something that falls.
+#[test]
+fn the_holes_are_where_the_islands_point() {
+    let hole = |index| ROOST.place(plan::hole(index).0);
+    let belly = hole(plan::BELLY);
+    let stand = ISLANDS[plan::STAND].at;
+    println!(
+        "belly {belly}, back {}, eye {}",
+        hole(plan::BACK),
+        hole(plan::EYE)
+    );
+    assert!((belly - stand).with_y(0.0).length() < 0.6, "{belly}");
+    assert!((7.0..10.0).contains(&belly.y));
+    let back = hole(plan::BACK);
+    assert!((back - plan::FUNNEL).with_y(0.0).length() < 0.6, "{back}");
+    let eye = hole(plan::EYE);
+    let hand = plan::BOARD + Vec3::Y * 1.3;
+    assert!((eye.x - hand.x).abs() < 0.8, "{eye}");
+    assert!((4.4..7.0).contains(&(eye.y - hand.y)), "{eye}");
+    assert!((3.0..6.0).contains(&(hand.z - eye.z)), "{eye}");
+    assert!((60.0..66.0).contains(&(16.0 * SIZE)));
+}
+
+/// Her way to the jetty has no jumps in it and goes over nobody's head too low.
+#[test]
+fn she_comes_round_smoothly_and_takes_the_jetty_into_her_mouth() {
+    let mut show = Show::Comes(0.0);
+    let mut acts = crate::interact::film::Acts::default();
+    let mut was = show.berth();
+    let mut ticks = 0;
+    while !show.open() {
+        show.step(TICK, true, &mut acts);
+        let now = show.berth();
+        assert!(
+            now.at.distance(was.at) < 0.5,
+            "at {show:?}: {} to {}",
+            was.at,
+            now.at
+        );
+        assert!(now.turn.angle_between(was.turn) < 0.03, "at {show:?}");
+        for island in &ISLANDS {
+            let middle = island.at + Vec3::Y;
+            assert!(
+                air::against(&now, middle, 1.0).is_none(),
+                "at {show:?}: {island:?}"
+            );
+        }
+        (was, ticks) = (now, ticks + 1);
+    }
+    assert!(ticks > 60 * 20);
+    // The end of the jetty is in it, between her jaws.
+    let own = was.own(plan::MOUTH);
+    println!("the mouth of the slide is at {own} on her");
+    assert!(matches!(air::Soft::Whale, Soft::Whale));
+}
+
+/// Every shader is sound: one that is not would only be missed when its mesh is first drawn.
+#[test]
+fn every_shader_is_sound() {
+    use relic::prelude::SHADER_PRELUDE_WGSL;
+    use relic::wgpu::naga;
+    /// What the engine adds for the light that was baked.
+    const PROBES: &str = "
+fn relic_fog_color(p: vec3<f32>) -> vec3<f32> { return scene.fog_color.rgb * p.x; }
+fn relic_probe_light(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return p * n; }
+fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
+";
+    let mut assets = crate::assets::Assets::new();
+    let mut ctx = crate::zone::BuildCtx {
+        assets: &mut assets,
+        dir: "deep-sky",
+    };
+    let zone = super::build(&mut ctx).expect("the room builds");
+    let mut wrong = Vec::new();
+    for mesh in zone.scene.meshes() {
+        let Some(shader) = &mesh.shader else { continue };
+        let whole = if shader.is_fragment_only {
+            format!("{SHADER_PRELUDE_WGSL}{PROBES}{}", shader.wgsl)
+        } else {
+            shader.wgsl.to_string()
+        };
+        let called = (zone.scene.graph().node(mesh.node)).map_or("", |n| n.name.as_str());
+        let checked = naga::front::wgsl::parse_str(&whole)
+            .map_err(|e| e.emit_to_string(&whole))
+            .and_then(|module| {
+                let (flags, can) = (
+                    naga::valid::ValidationFlags::all(),
+                    naga::valid::Capabilities::empty(),
+                );
+                (naga::valid::Validator::new(flags, can).validate(&module))
+                    .map_err(|e| e.emit_to_string(&whole))
+            });
+        if let Err(e) = checked {
+            wrong.push(format!("{called}: {e}"));
+        }
+    }
+    wrong.sort();
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

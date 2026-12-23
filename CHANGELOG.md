@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its
   front opens onto the same car. The bell cord sends a hoop of light down the train, and the guests lift a hand to
   it.
+- The Deep Sky, the first room of the fourth lap: islands of the park in a moonlit night over cloud, under a whale of
+  sixty-two metres drawn in stars. With the diamond on the same place is the sea and she is alive, glass with a galaxy
+  in it. In the air one weighs a third, and clouds throw one up; in the water one swims. A thing keeps the weight of
+  the world it was last picked up in, and that is the way to put her three missing stars back. Its slides are the star
+  tube, which goes down through the cloud into the sea, and the way back through the whale.
 - Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
   tunnels and spirals that turn slowly.
 - A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its

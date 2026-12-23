@@ -9,7 +9,7 @@ mod cinema;
 mod cistern;
 mod cutting;
 mod deep_end;
-mod deep_sky;
+pub(crate) mod deep_sky;
 mod depot;
 mod greenhouse;
 pub(crate) mod guests;

@@ -1,0 +1,241 @@
+//! The shaders of the whale: glass with a galaxy in it by day, and nothing but the galaxy by night.
+
+/// Uniform 0 = (how far her eye has come round, how far her stroke has come, how far the galaxy has
+/// run through her, how far her mouth is open).
+pub const PLACE_WGSL: &str = r#"
+fn seconds() -> f32 { return model.custom[0].y; }
+fn placed(q: vec3<f32>) -> vec3<f32> { return (model.world * vec4<f32>(q, 1.0)).xyz; }
+fn turned(d: vec3<f32>) -> vec3<f32> { return normalize((model.world * vec4<f32>(d, 0.0)).xyz); }
+fn homeward(d: vec3<f32>) -> vec3<f32> { return normalize((transpose(model.world) * vec4<f32>(d, 0.0)).xyz); }
+fn looks() -> f32 { return model.custom[0].x; }
+"#;
+
+/// What is in her: her body is glass. Uniform 4 = seconds of the room.
+pub const WITHIN_WGSL: &str = r#"
+fn hash31(p: vec3<f32>) -> f32 {
+    var q = fract(p * 0.1031);
+    q += dot(q, q.zyx + 31.32);
+    return fract((q.x + q.y) * q.z);
+}
+fn noise3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = mix(mix(hash31(i), hash31(i + vec3<f32>(1.0, 0.0, 0.0)), u.x), mix(hash31(i + vec3<f32>(0.0, 1.0, 0.0)), hash31(i + vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y);
+    let b = mix(mix(hash31(i + vec3<f32>(0.0, 0.0, 1.0)), hash31(i + vec3<f32>(1.0, 0.0, 1.0)), u.x), mix(hash31(i + vec3<f32>(0.0, 1.0, 1.0)), hash31(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y);
+    return mix(a, b, u.z);
+}
+// Clouds of light at three depths in her behind `p`, looking along `v`: blue at her head, violet in
+// the middle, gold behind.
+fn cosmos(p: vec3<f32>, v: vec3<f32>, t: f32) -> vec3<f32> {
+    var c = vec3<f32>(0.0060, 0.0080, 0.0300);
+    let drift = vec3<f32>(0.0, 0.0, t * 0.018);
+    let k = clamp(p.z / 16.0 + 0.5, 0.0, 1.0);
+    for (var layer = 0; layer < 3; layer++) {
+        let deep = 0.15 + 0.75 * f32(layer);
+        let q = p + v * deep + drift * (1.0 + f32(layer));
+        let warp = noise3(q * 0.55 + f32(layer) * 9.0) - 0.5;
+        let a = noise3(q * vec3<f32>(0.9, 0.9, 0.55) + warp * 2.6 + f32(layer) * 5.0);
+        let b = noise3(q * 2.3 - warp * 2.0 + 11.0);
+        let f = noise3(q * 5.6 + warp * 4.0);
+        let cloud = smoothstep(0.42, 0.86, a * 0.62 + b * 0.27 + f * 0.13);
+        let place = clamp(k + (b - 0.5) * 0.75 + (a - 0.5) * 0.4, 0.0, 1.0);
+        var tint = mix(vec3<f32>(0.10, 0.36, 0.95), vec3<f32>(0.62, 0.16, 0.88), smoothstep(0.22, 0.55, place));
+        tint = mix(tint, vec3<f32>(1.0, 0.44, 0.14), smoothstep(0.55, 0.92, place));
+        let lane = smoothstep(0.50, 0.66, noise3(q * 1.7 + 31.0));
+        c += tint * cloud * cloud * (1.0 - 0.7 * lane) * (1.05 - 0.26 * f32(layer));
+    }
+    return c;
+}
+"#;
+
+pub const ALIVE_WGSL: &str = r#"
+@fragment
+fn fs_main(in: Swum) -> @location(0) vec4<f32> {
+    let to_eye = scene.camera_pos.xyz - in.world_pos;
+    let far = length(to_eye);
+    let view = to_eye / max(far, 0.01);
+    let hide = hide_of(in, view);
+    // As large as this, the folds of the lids are too coarse to shade: round the eye the light falls
+    // as on the head they lie on.
+    let lids = (1.0 - hide.eye) * smoothstep(EYE_WIDE, EYE_WIDE * 0.72, length(in.own - EYE_AT));
+    let n = normalize(mix(hide.n, turned(EYE_OUT), lids * 0.75));
+    let skin = min(hide.albedo, vec3<f32>(mix(1.0, 0.10, lids)));
+    // Her own body keeps the light from above off her belly.
+    let hollow = 0.42 + 0.58 * smoothstep(-1.0, 0.25, n.y);
+    let r = reflect(-view, n);
+    let edge = pow(1.0 - max(dot(n, view), 0.0), 4.0) * (1.0 - lids);
+    var color = skin * daylight(in.world_pos, n) * hollow * 1.25;
+    // What the water below her throws back shows the pale of her throat.
+    color += skin * vec3<f32>(0.045, 0.170, 0.185) * smoothstep(0.35, -0.6, n.y);
+    color += skin * vec3<f32>(0.30, 0.62, 0.50) * hide.thin * max(-dot(n, SUN), 0.0) * 0.8;
+    color += water_colour(r) * (0.035 + 0.32 * edge) * hide.wet;
+    color += vec3<f32>(0.5, 0.85, 0.75) * pow(max(dot(r, SUN), 0.0), 60.0) * hide.wet * 0.8;
+    if (hide.eye > 0.5) {
+        // A wet ball, with the light from above standing in it.
+        let gleam = smoothstep(0.955, 0.985, dot(r, normalize(view * 0.9 + vec3<f32>(0.0, 1.0, 0.0))));
+        color = color * 1.7 + vec3<f32>(0.6, 1.0, 0.95) * gleam * (1.0 - hide.lid);
+    }
+    // Her body is glass: seen straight on one looks into her, at her outline only at her skin.
+    let body = select(0.0, 1.0, in.uv.x < 1.5) * (1.0 - lids);
+    let square = max(dot(n, view), 0.0);
+    let clear = body * mix(0.10, 0.80, smoothstep(0.10, 0.85, square)) * (1.0 - 0.35 * dot(skin, vec3<f32>(0.33)));
+    let v = homeward(-view);
+    var inside = cosmos(in.own, v, model.custom[4].x) * 1.9 + water_colour(-view) * 0.12;
+    color = mix(color, inside + color * 0.30, clear);
+    let cloud = clamp(dot(inside, vec3<f32>(0.7)), 0.0, 1.0);
+    let alpha = mix(1.0, 0.42 + 0.40 * cloud, clear);
+    // She has a light of her own: the water takes less of her than of what only throws it back.
+    let nearer = scene.camera_pos.xyz - to_eye * mix(1.0, 0.40, clear);
+    return vec4<f32>(drowned(color, nearer), alpha);
+}
+"#;
+
+/// Her by night. Uniforms 1 to 3 = where a star is missing on her, and how much of its light there is.
+pub const GALAXY_WGSL: &str = r#"
+// A star in each cell of space that has one, `size` of a cell wide.
+fn star3(p: vec3<f32>, size: f32, few: f32) -> f32 {
+    let i = floor(p);
+    let h = vec3<f32>(hash31(i + 3.1), hash31(i + 17.7), hash31(i + 41.3));
+    let r = length(fract(p) - 0.25 - 0.5 * h);
+    let b = hash31(i + 71.9);
+    return smoothstep(size, 0.0, r) * smoothstep(few, 1.0, b);
+}
+fn lip(s: f32) -> f32 {
+    let t = clamp(s / CORNER, 0.0, 1.0);
+    return 1.62 - 0.30 * sin(t * 3.14159265 * 0.80) + 0.50 * smoothstep(0.62, 1.0, t);
+}
+@fragment
+fn fs_main(in: Swum) -> @location(0) vec4<f32> {
+    // A drawing has no barnacles.
+    if (in.uv.y > 0.885 && in.uv.x > 0.815 && in.uv.x < 1.0) { discard; }
+    let s = in.uv.x * STUMP;
+    let open = model.custom[0].w;
+    let hide = in.uv.x < 1.5 && in.uv.y < 0.748;
+    if (hide && open > 0.004 && s < CORNER + 0.004) {
+        let a = in.uv.y / 0.75 * 6.2831853;
+        let d = min(a, 6.2831853 - a) - lip(s);
+        if (d > -0.0009 && d < 0.0171) { discard; }
+    }
+    let to_eye = scene.camera_pos.xyz - in.world_pos;
+    let far = length(to_eye);
+    let view = to_eye / max(far, 0.01);
+    var n = normalize(in.world_normal);
+    let within = dot(n, view) < 0.0;
+    if (within) { n = -n; }
+    let t = model.custom[4].x;
+    let v = homeward(-view);
+    let p = in.own;
+    let g = model.custom[0].z;
+    // It runs through her from her eye to her flukes.
+    let front = mix(-8.6, 11.5, g);
+    let rough = (noise3(p * 1.3 + 2.0) - 0.5) * 2.4;
+    let fill = smoothstep(front + 1.1, front - 1.1, p.z + rough * step(0.001, g) * step(g, 0.999)) * step(0.001, g);
+    let brink = exp(-pow((p.z + rough - front) / 0.55, 2.0)) * step(0.001, g) * step(g, 0.999);
+
+    var c = cosmos(p, v, t);
+    let k = clamp(p.z / 16.0 + 0.5, 0.0, 1.0);
+    let away = clamp(far / 26.0, 0.35, 3.0);
+    let twinkle = 0.75 + 0.25 * sin(t * 1.1 + p.x * 5.0 + p.z * 3.0);
+    var glitter = star3((p + v * 0.10) * 7.0, 0.10 * away, 0.74) * 2.6;
+    glitter += star3((p + v * 0.55) * 4.3 + 5.0, 0.085 * away, 0.70) * 5.0 * twinkle;
+    glitter += star3((p + v * 1.30) * 2.4 + 9.0, 0.070 * away, 0.66) * 9.0;
+    c += mix(vec3<f32>(0.75, 0.86, 1.0), vec3<f32>(1.0, 0.84, 0.62), k) * glitter;
+
+    // She keeps her shape: light gathers along her outline, and she is darker below.
+    let facing = max(dot(n, view), 0.0);
+    let rim = pow(1.0 - facing, 2.6);
+    c *= 0.62 + 0.38 * n.y * select(1.0, -0.4, within) + 0.25;
+    c += mix(vec3<f32>(0.30, 0.55, 1.25), vec3<f32>(1.10, 0.62, 0.85), k) * rim * 0.95;
+    if (in.uv.x > 1.5 && in.uv.x < 3.5) {
+        // Her eye is the brightest of them.
+        let q = vec2<f32>((in.uv.x - 2.25) * 6.2831853, (in.uv.y - 0.5) * 3.14159265);
+        let r = length(q);
+        c = vec3<f32>(1.0, 0.72, 0.36) * (0.5 + 2.2 * smoothstep(0.80, 0.42, r)) * smoothstep(0.22, 0.34, length(q * vec2<f32>(0.74, 1.12)));
+    } else if (in.uv.x > 3.5 && in.uv.x < 5.5) {
+        // What hangs in her mouth is spun light.
+        let plate = fract(p.z * 23.0);
+        c = mix(vec3<f32>(0.30, 0.45, 1.0), vec3<f32>(1.0, 0.75, 0.55), in.uv.y) * (0.10 + 0.75 * smoothstep(0.55, 0.95, plate)) * (0.4 + 0.6 * in.uv.y);
+    }
+    if (within) {
+        // Down her throat it gets lighter.
+        c = c * 0.8 + vec3<f32>(0.55, 0.40, 0.95) * 0.20 * smoothstep(-6.5, -3.0, p.z);
+    }
+
+    // As a drawing she is hardly more than an outline of haze.
+    let haze = noise3(p * 0.8 + t * 0.03);
+    var pale = vec3<f32>(0.20, 0.34, 0.85) * (rim * 0.55 + 0.022 + 0.05 * haze * haze) * select(1.0, 0.5, within);
+    pale += vec3<f32>(0.75, 0.86, 1.0) * star3((p + v * 0.4) * 3.6, 0.075 * away, 0.86) * 2.0;
+    var ghost = clamp(rim * 0.42 + 0.030 + star3((p + v * 0.4) * 3.6, 0.075 * away, 0.86), 0.0, 1.0);
+    for (var h = 1; h < 4; h++) {
+        // Where a star is missing there is not even that.
+        let hole = model.custom[h];
+        let gap = length(p - hole.xyz);
+        let empty = smoothstep(0.40, 0.52, gap);
+        ghost *= mix(empty, 1.0, hole.w);
+        pale += vec3<f32>(1.0, 0.62, 0.26) * hole.w * exp(-gap * 1.5) * 0.85;
+        ghost = min(ghost + hole.w * exp(-gap * 1.5) * 0.6, 1.0);
+    }
+    pale = pale / max(ghost, 0.08);
+    c = mix(pale, c, fill) + vec3<f32>(0.75, 0.80, 1.0) * brink * 1.3;
+    let alpha = clamp(mix(ghost, mix(0.72, 0.95, rim), fill) + brink * 0.6, 0.0, 1.0);
+    return vec4<f32>(c, alpha);
+}
+"#;
+
+/// The stars that fill her, points in the space within her that swim as she does. `pos` is a place in
+/// her, `normal.y` how warm, `uv` the corner times its size. Uniform 5.x = how bright.
+pub const STARS_WGSL: &str = r#"
+struct Lit {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) at: vec2<f32>,
+    @location(1) tint: vec4<f32>,
+};
+@vertex
+fn vs_main(v: VertIn) -> Lit {
+    let phase = seconds() * model.custom[10].x;
+    let middle = placed(bowed(vec4<f32>(v.pos, 1.0), v.pos.z, phase));
+    let away = middle - scene.camera_pos.xyz;
+    let far = length(away);
+    let right = normalize(cross(away, vec3<f32>(0.0, 1.0, 0.0)));
+    let over = normalize(cross(right, away));
+    let own = abs(v.uv.x);
+    let size = max(own, far * 0.0030);
+    let g = model.custom[0].z;
+    let front = mix(-8.6, 11.5, g);
+    let there = smoothstep(front + 0.8, front - 0.4, v.pos.z);
+    let h = hash22(v.pos.xy * 7.1 + v.pos.z * 3.3);
+    let twinkle = 0.78 + 0.22 * sin(model.custom[4].x * (0.5 + 0.9 * h.x) + h.y * 6.28);
+    let warm = unpacked(v.normal_oct).y;
+    var out: Lit;
+    out.clip_pos = scene.view_proj * vec4<f32>(middle + (right * sign(v.uv.x) + over * sign(v.uv.y)) * size, 1.0);
+    out.at = sign(v.uv);
+    let much = mix(there, 1.0, model.custom[5].y) * model.custom[5].x;
+    // They come up out of the brink of the light that runs through her.
+    let burst = 1.0 + 1.6 * exp(-pow((v.pos.z - front) / 0.7, 2.0)) * step(0.001, g) * step(g, 0.999);
+    out.tint = vec4<f32>(mix(vec3<f32>(0.52, 0.72, 1.0), vec3<f32>(1.0, 0.66, 0.28), warm), much * burst * twinkle * own / size);
+    return out;
+}
+@fragment
+fn fs_main(in: Lit) -> @location(0) vec4<f32> {
+    let r = length(in.at);
+    let heart = exp(-r * r * 90.0) * 5.0;
+    let halo = exp(-r * 5.5) * 0.40 * max(1.0 - r, 0.0);
+    return vec4<f32>((in.tint.rgb * halo + mix(in.tint.rgb, vec3<f32>(1.0), 0.55) * heart) * in.tint.a, 1.0);
+}
+"#;
+
+/// Lets the jaw down in her own vertex stage: put before she swims.
+pub const JAW_WGSL: &str = r#"var own = p;
+    let droop = model.custom[0].w * JAW;
+    if (droop > 0.001 && v.uv.x < 1.5) {
+        let along = p.z / LONG + 0.5;
+        let t = clamp(along / CORNER, 0.0, 1.0);
+        let lips = 1.62 - 0.30 * sin(t * 3.14159265 * 0.80) + 0.50 * smoothstep(0.62, 1.0, t);
+        let a = v.uv.y / 0.75 * 6.2831853;
+        let low = select(0.0, 1.0, v.uv.y < 0.7505 && min(a, 6.2831853 - a) > lips + 0.004);
+        // Her throat gives behind the corner of her mouth.
+        let angle = -droop * low * smoothstep(CORNER + 0.115, CORNER - 0.040, along);
+        p = HINGE + pitched(p - HINGE, angle);
+        n = pitched(n, angle);
+    }"#;

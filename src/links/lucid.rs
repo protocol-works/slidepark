@@ -5,15 +5,23 @@
 //! ride it is, and Terminus needs one lining at each of its mouths. What a ride has of its own lies
 //! between them.
 //!
-//! Plain closed tubes for now.
+//! - `lucid/down.rs`: the star tube, down through the cloud into the sea; `lucid/through.rs`: the way
+//!   back, through the whale; `lucid/kit.rs`: iron, gilt and lit glass for both.
+//!
+//! The others are plain closed tubes for now.
+
+mod down;
+mod kit;
+mod through;
 
 use relic::prelude::*;
 
-use super::rail::{Rail, RideSpec};
+use super::rail::{Pace, Rail, RideSpec};
 use super::slides::course::Course;
 use super::tube::{Form, Section, TubeStyle, Wear, add_tube};
 use super::{Bore, Link, RideMark};
-use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
+use crate::interact::kit::find;
+use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 
 /// The gelcoat at both ends of every one of them, sRGB.
 const ENDS: u32 = 0x8f86b8;
@@ -42,6 +50,11 @@ fn style() -> TubeStyle {
     }
 }
 
+/// Builds what a ride has outside its tube, once that is there, and returns how it moves. A node called
+/// [`kit::RIDER`], if there is one, goes with the rider. Nothing may come nearer to the ride than the
+/// radius of the tube and a hand's width, nor stand round its closed ends.
+type Dress = fn(&mut Scene, &mut BuildCtx<'_>, &Rail) -> BuildResult<Option<Animator>>;
+
 /// One ride.
 struct Ride {
     /// Its course between the two straights.
@@ -50,6 +63,24 @@ struct Ride {
     color: u32,
     /// Pictures for the playthrough, as fractions of its length.
     marks: &'static [(f32, &'static str)],
+    /// The stretch without a roof, as fractions of its length.
+    open: Option<(f32, f32)>,
+    /// How fast it goes where, if not by its fall alone.
+    pace: &'static [Pace],
+    /// What there is to see from the open stretch.
+    dress: Option<Dress>,
+}
+
+/// A plain closed tube of `color` along `middle`.
+const fn plain(middle: fn(Course) -> Course, color: u32) -> Ride {
+    Ride {
+        middle,
+        color,
+        marks: &[(0.5, "half-way")],
+        open: None,
+        pace: &[],
+        dress: None,
+    }
 }
 
 fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
@@ -66,12 +97,25 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         } else {
             ENDS
         },
-        form: Form::Closed,
+        form: match ride.open {
+            Some((from, to)) if (from..to).contains(&(mid / length)) => Form::Open,
+            _ => Form::Closed,
+        },
     })?;
+    let animate = match ride.dress {
+        Some(dress) => dress(&mut scene, ctx, &rail)?,
+        None => None,
+    };
+    let carriage = find(&scene, kit::RIDER).first().copied();
+    let spec = RideSpec::slide(style.radius);
     Ok(Link {
         scene,
         rail,
-        ride: RideSpec::slide(style.radius),
+        ride: if ride.pace.is_empty() {
+            spec
+        } else {
+            spec.with_pace(ride.pace)
+        },
         post: crate::look::base().with_exposure(1.05),
         shots: Vec::new(),
         marks: (ride.marks.iter())
@@ -84,79 +128,149 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             signs: None,
         }),
         cord: None,
-        carriage: None,
+        carriage,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
-        animate: None,
+        animate,
     })
 }
 
 /// To the Deep Sky.
 pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
-        middle: |course| course.arc(9.0, 120.0, 4.0).arc(11.0, -90.0, 3.6),
+        middle: |course| {
+            course
+                .arc(11.0, 120.0, 4.4)
+                .straight(18.0, 7.4)
+                .arc(12.0, -90.0, 2.6)
+        },
         color: 0x3f5f9c,
-        marks: &[(0.5, "half-way")],
+        marks: &[
+            (0.27, "star-tube"),
+            (0.38, "star-lamps"),
+            (0.475, "into-the-cloud"),
+            (0.55, "under-the-cloud"),
+            (0.68, "the-shoal"),
+        ],
+        open: Some(down::OPEN),
+        pace: &[
+            Pace {
+                at: 0.0,
+                speed: 4.0,
+            },
+            Pace {
+                at: 0.20,
+                speed: 6.4,
+            },
+            Pace {
+                at: 0.42,
+                speed: 6.2,
+            },
+            Pace {
+                at: 0.52,
+                speed: 9.0,
+            },
+            Pace {
+                at: 0.62,
+                speed: 6.0,
+            },
+            Pace {
+                at: 1.0,
+                speed: 6.4,
+            },
+        ],
+        dress: Some(down::dress),
     };
     build(ctx, &ride)
 }
 
-/// And back.
+/// And back, through the whale.
 pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
-        middle: |course| course.arc(10.0, -130.0, 4.6),
+        middle: |course| course.straight(26.0, 2.2).arc(17.0, -130.0, 4.4),
         color: 0x3f7f9c,
-        marks: &[(0.5, "half-way")],
+        marks: &[
+            (0.235, "her-throat"),
+            (0.33, "her-ribs"),
+            (0.40, "her-heart"),
+            (0.55, "behind-her-heart"),
+            (0.645, "blowhole"),
+            (0.70, "she-blows"),
+        ],
+        open: Some(through::OPEN),
+        pace: &[
+            Pace {
+                at: 0.0,
+                speed: 4.0,
+            },
+            Pace {
+                at: 0.20,
+                speed: 4.8,
+            },
+            Pace {
+                at: 0.50,
+                speed: 4.8,
+            },
+            Pace {
+                at: 0.66,
+                speed: 10.0,
+            },
+            Pace {
+                at: 0.80,
+                speed: 8.0,
+            },
+            Pace {
+                at: 1.0,
+                speed: 6.4,
+            },
+        ],
+        dress: Some(through::dress),
     };
     build(ctx, &ride)
 }
 
 /// To the Cutting Room.
 pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(9.0, -110.0, 4.0).arc(9.0, -80.0, 3.0),
-        color: 0xb8704a,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(
+            |course| course.arc(9.0, -110.0, 4.0).arc(9.0, -80.0, 3.0),
+            0xb8704a,
+        ),
+    )
 }
 
 /// And back.
 pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(10.0, 130.0, 4.6),
-        color: 0xc8904a,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(ctx, &plain(|course| course.arc(10.0, 130.0, 4.6), 0xc8904a))
 }
 
 /// To the Other Yous.
 pub(super) fn terminus_to_yous(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(9.0, 100.0, 3.6).arc(9.0, 100.0, 3.6),
-        color: 0x4f9c74,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(
+            |course| course.arc(9.0, 100.0, 3.6).arc(9.0, 100.0, 3.6),
+            0x4f9c74,
+        ),
+    )
 }
 
 /// And back.
 pub(super) fn yous_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(12.0, -120.0, 5.0),
-        color: 0x74ac64,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(|course| course.arc(12.0, -120.0, 5.0), 0x74ac64),
+    )
 }
 
 /// To the last door.
 pub(super) fn terminus_to_last_door(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(9.0, 150.0, 5.4).arc(9.0, -150.0, 5.4),
-        color: 0xc86a94,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(
+            |course| course.arc(9.0, 150.0, 5.4).arc(9.0, -150.0, 5.4),
+            0xc86a94,
+        ),
+    )
 }

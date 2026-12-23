@@ -1,0 +1,209 @@
+//! What some of the stars overhead are: the lamps of the park. The whole valley hangs upside down over
+//! the night, with its paths, its slides and a tram that still climbs. As long as nothing lights it, it
+//! is a handful of warm stars in rather straight rows. When the whale wakes, her light runs over the
+//! hill. Its four buildings are left out: there are none anywhere in this place.
+//!
+//! The hill is the model on the table of the Miniature, a hundred and ten times as large.
+
+use std::f32::consts::PI;
+
+use relic::prelude::*;
+
+use super::super::state::Sky;
+use super::sky::MOON;
+use super::sparks::{self, Spark};
+use super::unseen;
+use crate::assets::{TexKind, register};
+use crate::interact::kit::Parts;
+use crate::sea::COMMON_WGSL;
+use crate::zone::{BuildCtx, BuildResult};
+use crate::zones::miniature::ground::{self, CINEMA, DEPOT, DOME, GLASS, on};
+use crate::zones::miniature::park::{self, Track};
+
+/// How many times as large as on the table, how high its valley hangs, and what is straight overhead.
+pub const TIMES: f32 = 110.0;
+const HIGH: f32 = 118.0;
+const LEVEL: f32 = 0.80;
+const OVER: Vec2 = Vec2::new(-0.30, -0.35);
+
+/// Seconds the tram takes to the dome, and how long it stands there.
+const CLIMBS: f32 = 95.0;
+const STANDS: f32 = 14.0;
+
+/// Uniform 0 = (its colour, how much it shines by itself), 1 = (where the whale is, how much light she
+/// gives), 2 = (the middle of the valley, how far it reaches), 3 = (the way to the moon, `1.0` where
+/// the colour comes from the picture).
+const HILL_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let own = model.custom[0];
+    let whale = model.custom[1];
+    let n = normalize(in.world_normal);
+    var albedo = own.rgb;
+    if (model.custom[3].w > 0.5) { albedo *= textureSample(tex0, tex_sampler, in.uv).rgb; }
+    let to = whale.xyz - in.world_pos;
+    let far = length(to);
+    let lights = whale.w * (0.25 + 0.75 * max(dot(n, to / far), 0.0)) / (1.0 + pow(far / 95.0, 3.0));
+    let moon = max(dot(n, normalize(model.custom[3].xyz)), 0.0) * 0.10 + 0.02;
+    var c = albedo * (vec3<f32>(0.62, 0.66, 1.0) * lights * 1.75 + vec3<f32>(0.55, 0.65, 1.0) * moon * min(whale.w * 3.0, 1.0));
+    c += vec3<f32>(1.0, 0.56, 0.22) * own.w;
+    // It has no edge: the hill runs out into the night.
+    let out = length((in.world_pos.xz - model.custom[2].xy) / vec2<f32>(1.0, 0.72)) / model.custom[2].w;
+    let ragged = out + 0.10 * (noise2(in.world_pos.xz * 0.06) - 0.5);
+    let there = smoothstep(1.0, 0.62, ragged);
+    let alpha = there * clamp(max(lights * 5.0, own.w * 0.9), 0.0, 1.0);
+    if (alpha < 0.004) { discard; }
+    return vec4<f32>(c, alpha);
+}
+"#;
+
+/// The hill, its lamps and its tram.
+pub struct Valley {
+    hill: Vec<NodeId>,
+    lamps: NodeId,
+    tram: NodeId,
+    track: Track,
+    lit: f32,
+    then: f32,
+}
+
+/// From the table into the room: upside down.
+fn over(p: Vec3) -> Vec3 {
+    root().transform_point3(p)
+}
+
+fn root() -> Mat4 {
+    let turn = Quat::from_rotation_z(PI);
+    let at = turn * (Vec3::new(OVER.x, LEVEL, OVER.y) * -TIMES) + Vec3::Y * HIGH;
+    Mat4::from_scale_rotation_translation(Vec3::splat(TIMES), turn, at)
+}
+
+impl Valley {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let picture = ctx.assets.texture("miniature/ground.jpg", TexKind::Color)?;
+        let grass = register(scene, &picture);
+        let track = Track::new();
+        let (scale, rotation, position) = root().to_scale_rotation_translation();
+        let place = Transform::from_translation(position)
+            .with_rotation(rotation)
+            .with_scale(scale);
+        let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{HILL_WGSL}"))
+            .transparent()
+            .with_double_sided(true)
+            .with_uniform(2, [0.0, 0.0, 0.0, 175.0]);
+        let mut hill = Vec::new();
+        let mut add =
+            |scene: &mut Scene, mesh: MeshData, colour: [f32; 4], map: Option<TextureId>| {
+                let from = f32::from(u8::from(map.is_some()));
+                let mut look = (look.clone())
+                    .with_uniform(0, colour)
+                    .with_uniform(3, MOON.extend(from).to_array());
+                if let Some(map) = map {
+                    look = look.with_texture(0, map);
+                }
+                let mut mesh = unseen(Geometry::custom(mesh), look, "valley");
+                mesh.transform = place;
+                hill.push(scene.add(mesh));
+            };
+        add(scene, ground::mesh(), [0.85, 0.95, 0.85, 0.0], Some(grass));
+        // The line of the tram, and the three slides from one lamp-lit yard to the next.
+        let mut line = Parts::new();
+        let ways: Vec<(Vec3, Vec3)> = (0..=70)
+            .map(|k| track.at(track.length() * k as f32 / 70.0))
+            .collect();
+        for side in [-0.011, 0.011] {
+            let rail: Vec<Vec3> = (ways.iter())
+                .map(|(at, way)| *at + way.cross(Vec3::Y).normalize_or(Vec3::X) * side)
+                .collect();
+            for pair in rail.windows(2) {
+                line.rod(pair[0], pair[1], 0.0022, 5);
+            }
+        }
+        for (at, _) in ways.iter().step_by(4) {
+            line.rod(at.with_y(ground::height(at.x, at.z) - 0.01), *at, 0.004, 5);
+        }
+        add(scene, line.mesh(), [0.30, 0.22, 0.17, 0.0], None);
+        for ((_, way), colour) in park::slides().into_iter().zip([
+            [0.10, 0.42, 0.40, 0.02],
+            [0.62, 0.20, 0.13, 0.02],
+            [0.70, 0.46, 0.10, 0.02],
+        ]) {
+            let mut tube = Parts::new();
+            tube.bent(&way, 0.027, 14);
+            add(scene, tube.mesh(), colour, None);
+        }
+
+        let mut lamps = Vec::new();
+        let mut lamp = |p: Vec3, size: f32, warm: f32| {
+            lamps.push(Spark {
+                at: over(p + Vec3::Y * 0.03),
+                size,
+                warm,
+            });
+        };
+        // Along the line of the tram, and along the paths from house to house.
+        for k in 0..18 {
+            let (at, way) = track.at(track.length() * (k as f32 + 0.5) / 18.0);
+            let side = way.cross(Vec3::Y).normalize_or(Vec3::X);
+            lamp(at + side * 0.05, 1.5, 0.75);
+        }
+        for (from, to) in [
+            (DOME, GLASS),
+            (GLASS, CINEMA),
+            (CINEMA, DEPOT),
+            (DOME, CINEMA),
+        ] {
+            for k in 1..8 {
+                let k = k as f32 / 8.0;
+                let bow = (to - from).perp() * 0.10 * (k * PI).sin();
+                lamp(on(from.lerp(to, k) + bow), 1.7, 0.9);
+            }
+        }
+        for house in [DOME, GLASS, CINEMA, DEPOT] {
+            lamp(on(house + Vec2::new(0.0, 0.34)), 2.6, 0.8);
+        }
+        let lit = |at: &[Spark]| Geometry::custom(sparks::mesh(at));
+        let look = sparks::lit(1.0, 0.22, 0.35);
+        let lamps = scene.add(unseen(lit(&lamps), look.clone(), "valley-lamps"));
+        // Its windows, one behind the other.
+        let car: Vec<Spark> = (-2..=2)
+            .map(|k| Spark {
+                at: Vec3::Z * (k as f32 * 1.9),
+                size: 1.5,
+                warm: 1.0,
+            })
+            .collect();
+        let tram = scene.add(unseen(lit(&car), look, "valley-tram"));
+        Ok(Self {
+            hill,
+            lamps,
+            tram,
+            track,
+            lit: 0.0,
+            then: 0.0,
+        })
+    }
+
+    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
+        let dt = (time - self.then).clamp(0.0, 0.1);
+        self.then = time;
+        for node in self.hill.iter().chain([&self.lamps, &self.tram]) {
+            scene.set_visible(*node, !sky.wet);
+        }
+        let whole = f32::from(u8::from(sky.show.galaxy() >= 1.0));
+        self.lit += (whole - self.lit) * (1.0 - (-dt * 0.45).exp());
+        let at = sky.berth().at;
+        for node in &self.hill {
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[1] = at.extend(self.lit).to_array();
+            }
+        }
+        let k = (time / (CLIMBS + STANDS)).fract() * (CLIMBS + STANDS) / CLIMBS;
+        let along = self.track.length() * k.min(1.0);
+        let (car, turn) = self.track.car(along, 0.09);
+        if let Some(place) = scene.transform_mut(self.tram) {
+            place.position = over(car + Vec3::Y * 0.02);
+            place.rotation = Quat::from_rotation_z(PI) * turn;
+        }
+    }
+}

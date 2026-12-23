@@ -51,6 +51,19 @@ shows every step somewhere before it is needed, and its headless guests look at 
 | `hotel` | The Hotel: a set round one tall stairwell, a ruin today, in which every room of 1936 has a down of its own. | A coconut planted in 1936 is a palm to be climbed today. The doors of the rooms are set by levers, and then colour gives the piano its weight. |
 | `miniature` | The Miniature: a loft with the park as a model on its table, and outside the window the same park twenty times as big. | A ball dropped into the model lands outside as well; tilt the table, and it frees the tram. The tram brings a cartwheel, which is the image of the tiny cinema's reel, and a can of colour for the hills. |
 
+## The dream rooms
+
+The fourth lap. The stone the player wears turns each room into another one with the same things in it.
+There are no buildings but what a dream would leave standing.
+
+| Name | What it is | How one gets out |
+|---|---|---|
+| `deep-sky` | Pieces of the park's lawns hang in a moonlit night over a sea of cloud, and a whale of sixty-two metres hangs over them, drawn in stars. With the stone it is the sea: the clouds are jellyfish, the shooting stars are fish, and she is alive, glass with gilded ribs and a galaxy in her. In the night one leaps and is thrown back by the clouds; in the sea one swims. Whoever falls off is caught by the great cloud and thrown back onto an island. | Three of her stars are missing, each from a socket that is open on one side only: under her belly, on her back, and at her eye. A thing keeps the weight of the world it was last picked up in, so a star taken in the sea falls up at night, and one taken at night falls down. One lies in the sunken pedal boat, one burns on a lamp post in place of its lantern, and one falls past every six seconds, slow enough to take only in the sea. When she has all three she fills with stars from her eye to her flukes, comes to the jetty and opens her mouth. |
+
+Its state is in `deep_sky/state/`: `air.rs` how the player flies, bounces and is caught, `thing.rs`
+the stars and other things to throw, `show.rs` what she does at the end. What it looks like is in
+`deep_sky/looks/`.
+
 ## Building a zone
 
 A zone file exports one function, listed in `src/zones/mod.rs`, that returns a `Zone`. The

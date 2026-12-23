@@ -1,0 +1,386 @@
+//! The whale, sixty-two metres of her. By night she is a drawing: stars, and lines from one to the next,
+//! with three places in it where a star is missing. In the sea she is alive, and one eye goes with
+//! whoever swims past. Once her stars are all there, a galaxy fills the drawing from her eye to her
+//! flukes, and she has a mouth to go in by.
+
+pub mod bones;
+mod drawing;
+pub mod skins;
+
+use std::f32::consts::{PI, TAU};
+
+use relic::core::{LineSegments, LineVertexData};
+use relic::prelude::*;
+
+use self::drawing::{drawing, fill, stars as points};
+use self::skins::{ALIVE_WGSL, GALAXY_WGSL, JAW_WGSL, PLACE_WGSL, STARS_WGSL, WITHIN_WGSL};
+use super::super::plan::{self, HOLES, JAW, SIZE};
+use super::super::state::Sky;
+use super::sparks;
+use super::water::sunken;
+use super::{hash, unseen};
+use crate::assets::{TexKind, register};
+use crate::interact::kit::Parts;
+use crate::links::whale::shape::{Held, Weave};
+use crate::links::whale::skin::{self, Look, SKIN_WGSL, SPINE_WGSL, STROKE, SWIM_WGSL, dressed};
+use crate::links::whale::{self, Make};
+use crate::sea::{COMMON_WGSL, MODULE_WGSL};
+use crate::zone::{BuildCtx, BuildResult};
+use crate::zones::whale::body;
+
+/// What she is made of, the same as beside the first slide of the second lap, whose mesh this is.
+const MAKE: Make<'static> = Make {
+    weave: Weave {
+        body: (112, 82),
+        over: 0.36,
+        fins: (54, 13),
+    },
+    held: [
+        Held {
+            up: -0.62,
+            back: 0.62,
+        },
+        Held {
+            up: 0.16,
+            back: 0.2,
+        },
+    ],
+    straps: &[],
+    from_below: false,
+    one_side: true,
+};
+
+/// The three places a star goes into: brass sockets with leaves that stand open on the one side it can
+/// come from, and a closed cup behind.
+fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
+    let brass = (ctx.assets.material(scene, "links", "tram_brass", 1.0)?)
+        .with_color_hex(0xf2c069)
+        .with_metallic(0.45)
+        .with_rim(0.25);
+    let mut parts = Parts::new();
+    for index in 0..HOLES {
+        let (at, out) = plan::hole(index);
+        let turn = Quat::from_rotation_arc(Vec3::Y, out);
+        let at = at * SIZE;
+        let p = |x: f32, y: f32, z: f32| at + turn * Vec3::new(x, y, z);
+        parts.turned(
+            &[
+                (0.0, -0.62),
+                (0.30, -0.56),
+                (0.52, -0.34),
+                (0.60, -0.04),
+                (0.66, 0.0),
+                (0.66, 0.05),
+                (0.57, 0.06),
+                (0.50, -0.30),
+                (0.28, -0.48),
+                (0.0, -0.52),
+            ],
+            36,
+            at,
+            turn,
+        );
+        parts.ring(p(0.0, 0.03, 0.0), out, 0.66, 0.045);
+        for k in 0..12 {
+            let a = k as f32 / 12.0 * TAU;
+            let (sin, cos) = a.sin_cos();
+            // A leaf, hollowed, that leans out as those of a lily do.
+            parts.sheet(6, 8, |u, v| {
+                let x = u * 2.0 - 1.0;
+                let wide = 0.165 * (v * PI * 0.94 + 0.19).sin().max(0.02);
+                let r = 0.62 + 0.62 * v * v + 0.05 * x * x;
+                let y = 0.03 + 0.62 * v - 0.18 * v * v * v;
+                let q = p(cos * r - sin * wide * x, y, sin * r + cos * wide * x);
+                (q, [u * 0.3, v * 0.8])
+            });
+            parts.bead(0.032, p(cos * 0.66, 0.06, sin * 0.66), Quat::IDENTITY);
+        }
+    }
+    let mesh = Mesh::new(
+        Geometry::custom(parts.mesh()),
+        brass.with_double_sided(true),
+    );
+    Ok(scene.add(mesh.with_name("sockets")))
+}
+
+/// Her, in every state she is in.
+pub struct Whale {
+    alive: NodeId,
+    galaxy: NodeId,
+    within: NodeId,
+    bones: NodeId,
+    sockets: NodeId,
+    lines: NodeId,
+    stars: NodeId,
+    /// The rims of the three places, dark and waiting.
+    rims: [NodeId; HOLES],
+    /// How far her stroke has come, and how much it swings.
+    phase: f32,
+    swing: f32,
+    looks: f32,
+    lit: [f32; HOLES],
+    /// How much of the drawing is left.
+    drawn: f32,
+    then: f32,
+}
+
+impl Whale {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let mut map = |file: &str, kind| -> BuildResult<TextureId> {
+            Ok(register(scene, &ctx.assets.texture(file, kind)?))
+        };
+        let hide = (
+            map("links/first_whale_albedo.jpg", TexKind::Color)?,
+            map("links/first_skin_height.jpg", TexKind::Data)?,
+        );
+        let stroke = skin::stroke();
+        let (at, out) = body::eye(1.0);
+        let hinge = plan::hinge();
+        let place = format!(
+            "const EYE_AT = vec3<f32>({:.4}, {:.4}, {:.4});
+const EYE_OUT = vec3<f32>({:.4}, {:.4}, {:.4});
+const EYE_WIDE: f32 = {:.4};
+const CORNER: f32 = {:.4};
+const JAW: f32 = {JAW:.4};
+const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
+{PLACE_WGSL}",
+            at.x,
+            at.y,
+            at.z,
+            out.x,
+            out.y,
+            out.z,
+            0.25 * body::GROWN,
+            body::CORNER,
+            hinge.y,
+            hinge.z,
+        );
+        let look = Look {
+            stroke: (1.0, 0.5),
+            bend: 0.0,
+            relief: 1.0,
+            wet: 0.75,
+            straps: &[],
+        };
+        let mesh = Geometry::custom(whale::whole(&MAKE));
+        let parts = [
+            &stroke,
+            &place,
+            SPINE_WGSL,
+            SWIM_WGSL,
+            SKIN_WGSL,
+            WITHIN_WGSL,
+            ALIVE_WGSL,
+        ];
+        let skin = dressed(sunken(true, &parts), hide, look)
+            .transparent()
+            .with_depth_write(false);
+        let alive = scene.add(unseen(mesh.clone(), skin, "sky-whale"));
+        let opens = SWIM_WGSL.replacen("var own = p;", JAW_WGSL, 1);
+        let module = [
+            MODULE_WGSL,
+            COMMON_WGSL,
+            &stroke,
+            &place,
+            SPINE_WGSL,
+            &opens,
+            WITHIN_WGSL,
+            GALAXY_WGSL,
+        ];
+        let mut light = dressed(ShaderMaterial::new(module.concat()), hide, look)
+            .transparent()
+            .with_depth_write(false)
+            .with_double_sided(true);
+        for k in 0..HOLES {
+            light.uniforms[1 + k] = plan::hole(k).0.extend(0.0).to_array();
+        }
+        let galaxy = scene.add(unseen(mesh, light, "galaxy-whale"));
+
+        let module = [
+            MODULE_WGSL,
+            COMMON_WGSL,
+            &stroke,
+            &place,
+            SPINE_WGSL,
+            STARS_WGSL,
+        ];
+        let stars = dressed(ShaderMaterial::new(module.concat()), hide, look)
+            .additive()
+            .with_depth_write(false)
+            .with_double_sided(true);
+        let dots = Geometry::custom(sparks::mesh(&fill()));
+        let within = scene.add(unseen(dots, stars, "stars-within"));
+        let module = [
+            MODULE_WGSL,
+            COMMON_WGSL,
+            &stroke,
+            &place,
+            SPINE_WGSL,
+            bones::BONES_WGSL,
+        ];
+        let gilt = dressed(ShaderMaterial::new(module.concat()), hide, look);
+        let frame = Geometry::custom(bones::bones());
+        let bones = scene.add(unseen(frame, gilt, "her-bones"));
+        let sockets = sockets(scene, ctx)?;
+
+        let strokes = drawing();
+        let mut ends = Vec::new();
+        for stroke in &strokes {
+            for pair in stroke.windows(2) {
+                let k = ends.len() as u32;
+                let warm = hash(k, 520);
+                let color = [0.42 + 0.5 * warm, 0.62, 1.0 - 0.45 * warm, 1.0];
+                ends.extend(pair.iter().map(|p| LineVertexData {
+                    pos: *p * SIZE,
+                    color,
+                }));
+            }
+        }
+        let lines = scene.add_lines(glowing(ends, 0.022, "constellation"));
+        let look = sparks::lit(1.0, 0.45, 0.9);
+        let dots = Geometry::custom(sparks::mesh(&points(&strokes)));
+        let stars = scene.add(unseen(dots, look, "whale-stars"));
+        let rims = std::array::from_fn(|k| {
+            let (at, out) = plan::hole(k);
+            let turn = Quat::from_rotation_arc(Vec3::Z, out);
+            let mut ends = Vec::new();
+            const ROUND: u32 = 48;
+            for step in (0..ROUND).filter(|step| step % 4 != 3) {
+                ends.extend([step, step + 1].map(|step| {
+                    let a = step as f32 / ROUND as f32 * TAU;
+                    LineVertexData {
+                        pos: (at + out * 0.03) * SIZE
+                            + turn * (Vec2::from_angle(a) * 1.35).extend(0.0),
+                        color: [1.0, 0.62, 0.25, 1.0],
+                    }
+                }));
+            }
+            scene.add_lines(glowing(ends, 0.05, "hole"))
+        });
+        Ok(Self {
+            alive,
+            galaxy,
+            within,
+            bones,
+            sockets,
+            lines,
+            stars,
+            rims,
+            phase: 0.0,
+            swing: 0.0,
+            looks: 0.0,
+            lit: [0.0; HOLES],
+            drawn: 1.0,
+            then: 0.0,
+        })
+    }
+
+    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
+        let dt = (time - self.then).clamp(0.0, 0.1);
+        self.then = time;
+        let berth = sky.berth();
+        let galaxy = sky.show.galaxy();
+        let alive = sky.wet && galaxy == 0.0;
+        let ease = |now: &mut f32, to: f32, rate: f32| {
+            *now += (to - *now) * (1.0 - (-dt * rate).exp());
+        };
+        // As a drawing she hangs still; alive she breathes; under way her tail does the work.
+        let (pace, swing) = match (alive, sky.show.under_way()) {
+            (true, _) => (0.42, 0.55),
+            (false, true) => (0.95, 0.85),
+            (false, false) => (0.30, 0.16 * galaxy),
+        };
+        self.phase = (self.phase + dt * pace) % (TAU * 100.0);
+        if alive && self.swing < 0.3 {
+            self.swing = swing;
+        }
+        ease(
+            &mut self.swing,
+            if alive { swing } else { swing * galaxy },
+            0.8,
+        );
+        if !alive && galaxy == 0.0 {
+            self.swing = 0.0;
+        }
+        ease(&mut self.looks, 1.0, 0.7);
+        if !alive && galaxy == 0.0 {
+            self.looks = 0.0;
+        }
+        let filled = sky.alight();
+        for (lit, there) in self.lit.iter_mut().zip(filled) {
+            ease(lit, f32::from(u8::from(there)), 1.4);
+        }
+        ease(&mut self.drawn, 1.0 - galaxy, 1.0);
+
+        for node in [self.alive, self.galaxy, self.within, self.bones] {
+            if let Some(place) = scene.transform_mut(node) {
+                (place.position, place.rotation) = (berth.at, berth.turn);
+                place.scale = Vec3::splat(SIZE);
+            }
+            if let Some(shader) = scene.shader_mut(node) {
+                shader.uniforms[0] = [self.looks, self.phase, galaxy, sky.show.gape()];
+                shader.uniforms[STROKE][1] = self.swing;
+                shader.uniforms[STROKE][2] = sky.show.bend() * SIZE;
+            }
+        }
+        scene.set_visible(self.alive, alive);
+        scene.set_visible(self.galaxy, !alive);
+        if let Some(shader) = scene.shader_mut(self.galaxy) {
+            for (k, lit) in self.lit.iter().enumerate() {
+                shader.uniforms[1 + k][3] = *lit;
+            }
+            shader.uniforms[4][0] = time;
+        }
+        // In the sea they are what one sees in the glass of her, dim behind the skin.
+        scene.set_visible(self.within, alive || galaxy > 0.0);
+        if let Some(shader) = scene.shader_mut(self.within) {
+            shader.uniforms[4][0] = time;
+            shader.uniforms[5] = if alive {
+                [0.16, 1.0, 0.0, 0.0]
+            } else {
+                [1.15, 0.0, 0.0, 0.0]
+            };
+        }
+        scene.set_visible(self.bones, alive || galaxy > 0.0);
+        if let Some(shader) = scene.shader_mut(self.bones) {
+            shader.uniforms[5] = [f32::from(u8::from(alive)), 0.0, 0.0, 0.0];
+        }
+        if let Some(shader) = scene.shader_mut(self.alive) {
+            shader.uniforms[4][0] = time;
+        }
+        if let Some(place) = scene.transform_mut(self.sockets) {
+            (place.position, place.rotation) = (berth.at, berth.turn);
+        }
+        let drawn = !alive && self.drawn > 0.01;
+        for node in [self.lines, self.stars].into_iter().chain(self.rims) {
+            scene.set_visible(node, drawn);
+            if let Some(place) = scene.transform_mut(node) {
+                (place.position, place.rotation) = (berth.at, berth.turn);
+            }
+        }
+        if let Some(lines) = scene.lines_mut(self.lines) {
+            lines.emissive = 0.40 * self.drawn;
+        }
+        if let Some(shader) = scene.shader_mut(self.stars) {
+            shader.uniforms[0][0] = self.drawn;
+        }
+        for (k, node) in self.rims.iter().enumerate() {
+            if let Some(rim) = scene.lines_mut(*node) {
+                // It breathes, slowly, until it has its star.
+                let waits = 0.75 + 0.35 * (time * 0.9 + k as f32 * 2.1).sin();
+                rim.emissive = (waits * (1.0 - self.lit[k]) + 1.5 * self.lit[k]) * self.drawn;
+            }
+        }
+    }
+}
+
+/// Lines of light, `wide` metres thick.
+pub fn glowing(ends: Vec<LineVertexData>, wide: f32, name: &str) -> LineSegments {
+    let mut lines = LineSegments::from_colored_vertices(ends)
+        .with_name(name)
+        .with_width_world(wide)
+        .with_emissive(1.0);
+    lines.blend_mode = BlendMode::Additive;
+    lines.depth_write = false;
+    lines
+}
