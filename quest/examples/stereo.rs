@@ -12,13 +12,14 @@
 //!   `list` tells for each picture what its triangles are spent on; `ride` loads a room together with
 //!   that ride and the room at its other end, whose tubes are joined; `whole` leaves the rooms of the
 //!   third lap all their triangles, and `alive` leaves them the lamps of 1936, to compare with; `every`
-//!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes.
+//!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes;
+//!   `release` lets go of the pixels of all textures after the first picture, as the headset does.
 
 mod both_eyes;
 
 use std::path::Path;
 
-use relic::prelude::Vec3;
+use relic::prelude::{Scene, TextureId, Vec3};
 use relic_xr::{HeadlessXrBackend, XrBackend, XrConfig, XrReferenceSpace};
 use slidepark::app::playthrough::{Playthrough, Route, TICK};
 use slidepark::assets::shrink::MOBILE_TEXELS;
@@ -231,11 +232,32 @@ fn main() -> BuildResult<()> {
                 }
                 print!("{}", weigh::list(view.scene, &eyes.left_camera()));
             }
+            if said("release")
+                && let Stage::Zone(at) = run.game.stage()
+                && let Some(loaded) = run.game.world.zones.get_mut(at).and_then(Option::as_mut)
+            {
+                let released = release(&mut painter, &mut loaded.zone.scene);
+                let missing = painter.stats().missing_textures;
+                println!("  {released} textures released, {missing} missing");
+            }
         }
         if tick.done {
             return Ok(());
         }
     }
+}
+
+/// Lets go of the pixels of all textures of `scene` that are on the GPU, as the headset does.
+fn release(painter: &mut Painter, scene: &mut Scene) -> usize {
+    let mut released = 0;
+    for at in 0..scene.textures().len() {
+        let mut texture = scene.textures()[at].clone();
+        if texture.has_pixels() && painter.keep_texture(&mut texture) {
+            scene.replace_texture(TextureId::from_raw(at as u32), texture);
+            released += 1;
+        }
+    }
+    released
 }
 
 /// Two images of `row` bytes a row as one, the first on the left.
