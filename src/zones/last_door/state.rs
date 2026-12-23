@@ -16,8 +16,12 @@ pub(super) const GROWS: f32 = 1.42;
 /// goes along under whoever goes farther out, and at the second all of it does.
 const ASIDE: [f32; 2] = [1.2, 3.0];
 const PAST: [f32; 2] = [0.8, 2.4];
-/// The same to the side once they are at the door, so that there is room to go round the table.
-const ROOM: [f32; 2] = [3.0, 6.0];
+/// Once they are at the door there is room to go round the table, but not into the glass: it runs to its point like the
+/// inside of a horn, and one's eyes stay within this share of how far they are from there. They are so high over the
+/// middle of it, and it gets harder over so many metres.
+const ROOM: f32 = 0.38;
+const EYES: f32 = 1.5;
+const NARROWS: f32 = 1.2;
 /// How far from the door one gets once there is nothing round it any more.
 pub(super) const OUT: f32 = 24.0;
 /// How much faster the frames come, and how much faster all that turns goes round, when it is at its wildest.
@@ -26,15 +30,15 @@ const WHIRLS: f32 = 1.3;
 /// From how many frames on all of it turns faster still, over how many, and how much.
 const FEVER: [f32; 3] = [11.0, 4.0, 0.9];
 /// From how near the door on all of it comes to rest, over how many metres, and how much is left of its hurry there.
-const RESTS: [f32; 3] = [2.4, 9.0, 0.25];
+const RESTS: [f32; 3] = [3.3, 9.0, 0.25];
 /// From how many frames on it dawns in the diamond's night too, over how many, and how much of the night is left.
-const PALES: [f32; 3] = [18.0, 5.0, 0.8];
+const PALES: [f32; 3] = [21.0, 5.0, 0.62];
 /// How wild it is at least as far as their pace goes, or nobody would see at first that walking is of use here.
 const WARM: f32 = 0.35;
 /// How far out from where one gets to it is ordinary ground, once one has been there, and how far anybody can walk back
 /// from where the tunnel begins before it stands still for them.
 const SLACK: f32 = 8.0;
-const BACK: f32 = 12.0;
+const BACK: f32 = 5.0;
 /// Seconds whoever comes in with the diamond already showing sees the empty sea before the tunnel opens.
 const SEES: f32 = 8.5;
 /// Seconds the frames take to open.
@@ -78,9 +82,9 @@ const DEEPER: f32 = 18.0;
 /// through.
 const CLEARS: [f32; 2] = [0.10, 0.35];
 const FREE: f32 = 0.51;
-/// Seconds in which the leaf gives under a hand, and how much of all it gives before it swings; the rest comes faster and
-/// faster, and the swing goes on from there.
-const HAND: (f32, f32) = (0.4, 0.3);
+/// Seconds in which the leaf gives under a hand, how much of all it gives before it swings, and how much of the rest comes
+/// evenly: what is left comes faster and faster, and the swing goes on from there.
+const HAND: (f32, f32, f32) = (0.4, 0.42, 0.4);
 const GOES_ON: f32 = 0.4;
 /// Where it hangs.
 pub(super) const HINGE: Vec3 = Vec3::new(DOOR.x - OPENING.x * 0.5 + 0.003, DOOR.y, DOOR.z + 0.06);
@@ -187,7 +191,7 @@ impl LastDoor {
         match self.stage {
             Stage::Tried(t, _) => {
                 let k = (t / self.waits()).clamp(0.0, 1.0);
-                HAND.1 * smooth(t / HAND.0) + (1.0 - HAND.1) * k * k
+                HAND.1 * smooth(t / HAND.0) + (1.0 - HAND.1) * k * (HAND.2 + (1.0 - HAND.2) * k)
             }
             Stage::Opening(..) => 1.0,
             _ => 0.0,
@@ -241,10 +245,15 @@ impl LastDoor {
         self.left([METAL_FADES[0] + later, METAL_FADES[1]])
     }
 
-    /// How much of the diamond's night there is, `0.0..=1.0`.
+    /// How much of the diamond's night there is, `0.0..=1.0`: towards the door it dawns in it.
     pub fn night(&self) -> f32 {
         let pales = smooth((self.passed.abs() - PALES[0]) / PALES[1]);
-        smooth(self.open * 1.4) * self.left(NIGHT_FADES) * (1.0 - (1.0 - PALES[2]) * pales)
+        self.lamps() * (1.0 - (1.0 - PALES[2]) * pales)
+    }
+
+    /// How bright the lamps are that nobody sees, for the door and the table: they do not go out as it dawns.
+    pub fn lamps(&self) -> f32 {
+        smooth(self.open * 1.4) * self.left(NIGHT_FADES)
     }
 
     /// How far before the door the player is, in metres.
@@ -280,6 +289,18 @@ impl LastDoor {
         back
     }
 
+    /// How far to the side whoever is at `feet` gets once they are at the door, before they would be in the glass.
+    fn within(&mut self, feet: Vec3) -> f32 {
+        let most = ROOM * (feet.z - DOOR.z + BEHIND);
+        let most = (most * most - EYES * EYES).max(1.0).sqrt();
+        let back = self.beside(feet, [most - NARROWS, most]);
+        // It is narrower farther on, and whoever goes there goes along it.
+        let went = (self.was).map_or(0.0, |was| (feet - was).with_y(0.0).length());
+        let x = feet.x + back;
+        let over = (x.abs() - most).clamp(0.0, went * 2.0);
+        back - over * x.signum()
+    }
+
     /// The empty sea before the first look: whoever walks is taken back, and the sand goes by instead.
     fn endless(&mut self, feet: Vec3) -> Vec3 {
         let gone = FAR - (feet.z - DOOR.z);
@@ -296,8 +317,12 @@ impl LastDoor {
         // Nobody gets through it any faster by running.
         let most = WALK_SPEED * dt * 1.02;
         let along = (was - now).clamp(-most, most);
-        let aside = if walked >= band::LONG { ROOM } else { ASIDE };
-        let mut carry = Vec3::X * self.beside(feet, aside);
+        let mut carry = Vec3::X
+            * if walked >= band::LONG {
+                self.within(feet)
+            } else {
+                self.beside(feet, ASIDE)
+            };
         // Once there one goes where one likes, but not off behind the door.
         let next = if walked >= band::LONG {
             band::LONG + (there - now).clamp(-most, 0.0)
@@ -441,7 +466,13 @@ impl Machine for LastDoor {
                 Place::Dawn => {
                     acts.step(LOOK);
                     acts.step(COME);
-                    self.empty(feet) + self.aside(feet, dt)
+                    // As long as there is anything of the tunnel to be seen nobody walks into it.
+                    let inside = if self.there() > 0.05 {
+                        Vec3::X * self.within(feet)
+                    } else {
+                        Vec3::ZERO
+                    };
+                    inside + self.empty(feet) + self.aside(feet, dt)
                 }
             };
             let near = feet.z - DOOR.z < REACH;

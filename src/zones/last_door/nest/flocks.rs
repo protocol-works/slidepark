@@ -21,6 +21,8 @@ const TURN: f32 = 26.0;
 const WEAVES: f32 = 60.0;
 /// How many seconds later than the first metal each layer of ribbons begins to fade.
 const LATER: [f32; RIBBONS.len()] = [1.5, 0.0, 0.75];
+/// How bright the light of each is where there is nothing else.
+const HOT: [f32; RIBBONS.len()] = [1.25, 0.42, 0.7];
 /// Seconds a wheel takes to go round once.
 const WHEEL_TURNS: f32 = 48.0;
 /// Wheels that stand round one frame, how far out as a share of its size, how large, and how far they face the way
@@ -56,6 +58,8 @@ pub(super) struct Flock {
     pub later: f32,
     /// Whether its light goes with the metal: large panes are dark but for that, and would be smoke before the morning.
     pub large: bool,
+    /// How bright it is where there is nothing but light, beside the rest of that.
+    pub hot: f32,
     pub shines: Shines,
 }
 
@@ -81,9 +85,12 @@ pub(super) enum Shines {
 /// Hangs all of them, dark. The frames are gilded with `gilt`.
 pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> Vec<Flock> {
     let lead = plain(0x2a_28_2c, 0.45, 0.8);
+    // Small panes and drops are deep in colour until there is light in them, or they look like sweets.
+    let mut jewel = stuff.glass;
+    (jewel.color, jewel.roughness) = ([0.32; 3], 0.34);
     let leaded = Stuff {
         iron: lead,
-        glass: stuff.glass,
+        glass: jewel,
     };
     let scales = Stuff {
         iron: lead,
@@ -109,6 +116,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
             winds: None,
             later: 0.0,
             large: false,
+            hot: 1.0,
             shines,
         });
     };
@@ -217,7 +225,9 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
         has::IRON,
         Shines::Not,
     );
-    let light = plain(0xff_ff_ff, 0.6, 0.0);
+    // Nor has a tube any colour but that of its light, or it would be tape by day.
+    let mut light = plain(0xff_ff_ff, 0.6, 0.0);
+    light.color = [0.2; 3];
     let lit = made(&frames::tubes, light, &one, "nest-tubes");
     add(
         scene,
@@ -257,7 +267,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
         .map(|(at, round)| (at, 0.2 + 0.16 * (round * TAU * 2.0).sin()))
         .unzip();
     let drop = |fine| sphere_mesh(1.0, 4 + fine * 2, 7 + fine * 3);
-    let drops = shaped(&drop, SMALL_DROP, stuff.glass, &on, "nest-dew");
+    let drops = shaped(&drop, SMALL_DROP, jewel, &on, "nest-dew");
     add(scene, drops, &on, hues, together, has::WEB, Shines::Glass);
 
     // Medallions: large ones in the iron, small ones on the gold.
@@ -290,7 +300,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
             needs,
             Shines::Not,
         );
-        let glass = made(&|fine| shape(false, fine), stuff.glass, on, "nest-glass");
+        let glass = made(&|fine| shape(false, fine), jewel, on, "nest-glass");
         let hues = (0..on.len()).map(|k| from + k as f32 * step).collect();
         add(
             scene,
@@ -351,7 +361,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
             has::WHEELS,
             Shines::Not,
         );
-        let glass = made(&mesh(false), stuff.glass, &on, "nest-wheel-glass");
+        let glass = made(&mesh(false), jewel, &on, "nest-wheel-glass");
         let hues = (0..WHEELS)
             .map(|k| 0.2 * row as f32 + k as f32 / 3.0)
             .collect();
@@ -381,6 +391,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
             winds: None,
             later: 0.0,
             large: false,
+            hot: 1.0,
             shines,
         });
     };
@@ -392,7 +403,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
         has::RIBBONS,
         Shines::Not,
     );
-    winds.push(((0.41, ROUND), 0.0, false, 1));
+    winds.push(((0.41, ROUND), 0.0, false, 1, 1.0));
     // Large panes only have the colour of their own light, or they look painted, and are of a calmer glass, or they look
     // like wood.
     let mut clear = stuff
@@ -436,6 +447,7 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
                 LATER[n],
                 of == Ribbon::Glass,
                 PANES,
+                HOT[n],
             ));
         }
         if n < 2 {
@@ -443,14 +455,14 @@ pub(super) fn all(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> V
             let hues = (along.iter().enumerate())
                 .map(|(i, far)| 0.5 * n as f32 + 0.3 + i as f32 / on.len() as f32 - 0.115 * far)
                 .collect();
-            let beads = shaped(&drop, SMALL_DROP, stuff.glass, &on, "nest-beads");
+            let beads = shaped(&drop, SMALL_DROP, jewel, &on, "nest-beads");
             add(scene, beads, &on, hues, has::LIGHT, Shines::Glass);
-            winds.push(((ribbons.twist, ribbons.round), 0.0, false, STRUNG));
+            winds.push(((ribbons.twist, ribbons.round), 0.0, false, STRUNG, 1.6));
         }
     }
-    for (flock, (winds, later, large, steps)) in flocks[first..].iter_mut().zip(winds) {
+    for (flock, (winds, later, large, steps, hot)) in flocks[first..].iter_mut().zip(winds) {
         (flock.winds, flock.later, flock.large) = (Some(winds), later, large);
-        flock.steps = steps;
+        (flock.steps, flock.hot) = (steps, hot);
     }
     flocks
 }

@@ -461,7 +461,7 @@ impl Threshold {
         // The evening of the other room falls out over the water.
         // It is as narrow as the doorway, for there is no wall beside that.
         let from = DOOR + Vec3::new(0.0, 1.6, -1.0);
-        let to = DOOR + Vec3::new(0.25, 0.0, 1.6);
+        let to = DOOR + Vec3::new(0.0, 0.0, 1.6);
         let light = SpotLight::new(from, (to - from).normalize(), 0xff_b4_68, 0.0, 16.0, 0.4)
             .with_cast_shadow(true);
         let light = scene.add_spot_light(light);
@@ -469,7 +469,7 @@ impl Threshold {
         let [warm, white, lamp] = [
             (DOOR + Vec3::new(0.0, 1.15, -0.30), 0xff_a0_50, 1.7),
             (DOOR + Vec3::new(-1.6, 2.4, 2.7), 0xd6_de_ff, 6.0),
-            (TABLE + Vec3::new(-0.16, 0.5, -0.12), 0xff_c8_90, 1.4),
+            (TABLE + Vec3::new(-0.16, 0.6, 0.10), 0xff_e0_c4, 1.6),
         ]
         .map(|(at, hex, far)| scene.add_point_light(PointLight::new(at, hex, 0.0, far)));
 
@@ -509,15 +509,15 @@ impl Threshold {
             let calm = 13.0 + 17.0 * night + 9.0 * door.stirs();
             light.intensity = door.lights() * (calm + 40.0 * door.flood());
         }
-        let night = door.night();
+        let (night, lamps) = (door.night(), door.lamps());
         for (light, bright) in [
             (self.warm, 1.5 * door.lights() * door.glare()),
             // The edge of the leaf comes very near it as that swings open.
             (
                 self.white,
-                2.1 * night * (1.0 - 0.7 * smooth((door.leaf() - 0.44) / 0.22)),
+                2.1 * lamps * (1.0 - 0.7 * smooth((door.leaf() - 0.44) / 0.22)),
             ),
-            (self.lamp, 0.5 * night),
+            (self.lamp, 1.2 * lamps),
         ] {
             if let Some(light) = scene.point_lights_mut().get_mut(light) {
                 light.intensity = bright;

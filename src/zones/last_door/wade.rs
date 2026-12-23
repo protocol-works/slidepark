@@ -1,5 +1,5 @@
-//! Somebody wades through the sea: every step leaves a ring on the water, and so do the things that stand in it,
-//! now and then. As the way goes on for ever under those who walk it, the rings stay behind with it.
+//! Somebody wades through the sea: every step leaves a ring on the water, and so do the things that stand in it when
+//! one of those gets to them. As the way goes on for ever under those who walk it, the rings stay behind with it.
 
 use relic::prelude::*;
 
@@ -9,6 +9,15 @@ use super::{DOOR, OPENING, TABLE};
 const RINGS: usize = 9;
 const LASTS: f32 = 3.4;
 const STEP: f32 = 0.72;
+/// How fast they spread, in metres in a second, as in the shader.
+const SPREADS: f32 = 0.62;
+/// The two posts of the door and the legs of the table.
+const STANDS: [Vec2; 4] = [
+    Vec2::new(DOOR.x - OPENING.x * 0.5, DOOR.z + 0.08),
+    Vec2::new(TABLE.x + 0.26, TABLE.z + 0.17),
+    Vec2::new(DOOR.x + OPENING.x * 0.5, DOOR.z + 0.08),
+    Vec2::new(TABLE.x - 0.26, TABLE.z + 0.17),
+];
 /// Half the size of the sheet they are drawn on.
 const SHEET: f32 = 9.0;
 
@@ -20,7 +29,7 @@ fn ring(p: vec2<f32>, one: vec4<f32>) -> f32 {
     let front = 0.10 + one.z * 0.62;
     let off = far - front;
     // A crest, a trough and a smaller crest, that grow wider and weaker.
-    let wide = 0.035 + one.z * 0.030;
+    let wide = 0.045 + one.z * 0.045;
     let wave = cos(off / wide * 2.2) * exp(-off * off / (wide * wide * 5.0));
     let fades = exp(-one.z * 1.1) * smoothstep(0.0, 0.12, one.z) * (1.0 - smoothstep(2.6, 3.4, one.z));
     return wave * fades * one.w;
@@ -56,10 +65,9 @@ pub(super) struct Wade {
     /// Where they were, and how far they have gone since the last step.
     was: Option<Vec3>,
     gone: f32,
-    /// Which foot is next, and seconds to the next ring round something that stands there.
+    /// Which foot is next, and seconds until something that stands there can send one back.
     left: bool,
     idle: f32,
-    turn: usize,
 }
 
 impl Wade {
@@ -75,7 +83,15 @@ impl Wade {
     /// Goes on for `dt` with the feet at `feet`, that are then taken along by `carry`. The ground itself has gone by
     /// for `slid` metres under them, and `bare` says that there are a door and a table within reach.
     pub fn step(&mut self, dt: f32, feet: Vec3, carry: Vec3, slid: Vec2, bare: bool) {
+        let mut meets = None;
         for ring in &mut self.rings {
+            let front = |age: f32| 0.10 + age * SPREADS;
+            let (was, now) = (front(ring.age), front(ring.age + dt));
+            if ring.strong >= 1.0 && ring.age < 1.8 {
+                let far = |at: &Vec2| at.distance(ring.at);
+                let met = STANDS.iter().find(|at| (was..now).contains(&far(at)));
+                meets = meets.or(met.copied());
+            }
             ring.age += dt;
             ring.at += slid;
             if ring.age > LASTS {
@@ -98,17 +114,9 @@ impl Wade {
         }
         self.was = Some(feet + carry);
         self.idle -= dt;
-        if bare && self.idle < 0.0 {
-            // The two posts of the door and the legs of the table, one after the other.
-            const STANDS: [Vec2; 4] = [
-                Vec2::new(DOOR.x - OPENING.x * 0.5, DOOR.z + 0.08),
-                Vec2::new(TABLE.x + 0.26, TABLE.z + 0.17),
-                Vec2::new(DOOR.x + OPENING.x * 0.5, DOOR.z + 0.08),
-                Vec2::new(TABLE.x - 0.26, TABLE.z + 0.17),
-            ];
-            self.add(STANDS[self.turn % STANDS.len()], 0.45);
-            self.turn += 1;
-            self.idle = 1.7;
+        if let Some(at) = meets.filter(|_| bare && self.idle < 0.0) {
+            self.add(at, 0.4);
+            self.idle = 0.5;
         }
     }
 }
@@ -167,5 +175,30 @@ mod tests {
             wade.step(1.0 / 60.0, Vec3::Z * 20.0, Vec3::ZERO, Vec2::ZERO, false);
         }
         assert_eq!(there(&wade), 0);
+    }
+
+    /// Still water stays still.
+    #[test]
+    fn what_stands_there_only_answers_a_step() {
+        let mut wade = Wade::default();
+        let from = Vec3::new(TABLE.x, 0.0, TABLE.z + 1.6);
+        for _ in 0..600 {
+            wade.step(1.0 / 60.0, from, Vec3::ZERO, Vec2::ZERO, true);
+        }
+        assert!(wade.rings.iter().all(|ring| ring.strong == 0.0));
+        for tick in 0..60 {
+            let feet = from + Vec3::NEG_Z * (tick as f32 * 0.8 / 60.0);
+            wade.step(1.0 / 60.0, feet, Vec3::ZERO, Vec2::ZERO, true);
+        }
+        for _ in 0..90 {
+            wade.step(
+                1.0 / 60.0,
+                from + Vec3::NEG_Z * 0.8,
+                Vec3::ZERO,
+                Vec2::ZERO,
+                true,
+            );
+        }
+        assert!(wade.rings.iter().any(|ring| ring.strong == 0.4));
     }
 }

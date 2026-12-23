@@ -349,6 +349,8 @@ pub(super) struct Ribbons {
     pub twist: f32,
     /// Seconds they take to go round once.
     pub round: f32,
+    /// How thick the tubes along their edges are, as a share of how far out they are.
+    tube: f32,
 }
 
 /// The layers: an inner one, an outer one that goes the other way, and between them a fine one that comes last.
@@ -359,6 +361,7 @@ pub(super) const RIBBONS: [Ribbons; 3] = [
         half: 0.135,
         twist: 0.62,
         round: 80.0,
+        tube: 0.0085,
     },
     Ribbons {
         count: 14,
@@ -366,6 +369,7 @@ pub(super) const RIBBONS: [Ribbons; 3] = [
         half: 0.088,
         twist: -0.44,
         round: -110.0,
+        tube: 0.0042,
     },
     Ribbons {
         count: 20,
@@ -373,6 +377,7 @@ pub(super) const RIBBONS: [Ribbons; 3] = [
         half: 0.048,
         twist: -1.0,
         round: -60.0,
+        tube: 0.0052,
     },
 ];
 
@@ -476,7 +481,7 @@ impl Ribbons {
             }
             Ribbon::Tube => {
                 for side in [-1.13_f32, 1.13] {
-                    self.bar(&mut parts, side, 0.0062 * self.out, (long, sides));
+                    self.bar(&mut parts, side, self.tube * self.out, (long, sides));
                 }
             }
         }

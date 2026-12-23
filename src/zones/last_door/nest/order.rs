@@ -28,7 +28,7 @@ pub(super) const LEANT: [f32; 2] = [4.0, 4.0];
 pub(super) const GOLD: i64 = 3;
 pub(super) const RIBS: i64 = 9;
 pub(super) const LIGHT: i64 = 14;
-pub(super) const DAWNS: i64 = 21;
+pub(super) const DAWNS: i64 = 24;
 /// Those colours, in linear light: gold, coral, rose and lilac, as deep as they are in a sky, or they are only beige. And over
 /// how many frames the rose goes out of them, and how much of it, so that it is the lighter the nearer the door is.
 const MORNING: [Vec3; 4] = [
@@ -81,11 +81,14 @@ pub(super) fn has(id: i64) -> u16 {
         return has::HOOPS | has::WEB;
     }
     if (LIGHT..DAWNS).contains(&id) {
-        return has::LIGHT | web | wheels;
+        return has::LIGHT;
+    }
+    // Round the door there is no web either: right before one's eyes its wires are as thick as a finger.
+    if id >= DAWNS {
+        return has::RIBBONS | wheels | has::FINE;
     }
     if id >= RIBS {
-        let fine = if id >= DAWNS { has::FINE } else { 0 };
-        return has::RIBBONS | web | wheels | fine;
+        return has::RIBBONS | web | wheels;
     }
     let kind = match (id, id % 3) {
         (GOLD, _) | (_, 2) => has::IRON | has::WEB,

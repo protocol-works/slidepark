@@ -44,12 +44,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let back = normalize(reflect(refract(way, n, 0.42), normalize(n + leans * 0.9)));
     c += sky_at_dawn(vec3<f32>(back.x, abs(back.y), back.z), sun, time) * (0.08 + 1.5 * pow(hash(cell + 2.1), 2.5));
     // At night it is dark in there but for the colours of what stands round it.
-    c *= mix(1.0, 0.13, night);
+    c *= mix(1.0, 0.32, night);
     // Every colour leaves it another way: a facet that catches a light has one, and as it turns the next.
     let turn = dot(back, normalize(leans + vec3<f32>(0.0, 0.3, 0.0))) * 1.7 + hash(cell + 3.3);
     let one = 0.5 + 0.5 * cos(6.2831853 * (turn + vec3<f32>(0.0, 0.33, 0.67)));
-    let catches = pow(hash(cell + 6.6), 1.6) * smoothstep(-0.2, 0.9, dot(back, normalize(vec3<f32>(sun.x, 0.5, sun.z))));
-    c += one * one * catches * mix(2.2, 3.4, night);
+    let catches = pow(hash(cell + 6.6), 3.2) * smoothstep(-0.2, 0.9, dot(back, normalize(vec3<f32>(sun.x, 0.5, sun.z))));
+    // The few that catch most are white with only an edge of it.
+    c += mix(one * one, vec3<f32>(0.85, 0.92, 1.0), 0.75 * smoothstep(0.35, 0.8, catches)) * catches * mix(5.0, 6.5, night);
     let glare = max(dot(back, sun), 0.0);
     c += (0.35 + 0.65 * one) * (pow(glare, 60.0) * 9.0 + pow(glare, 9.0) * 1.6) * (1.0 - 0.6 * night);
     return vec4<f32>(mix(c, vec3<f32>(5.5, 6.4, 7.0), star), 1.0);
@@ -57,7 +58,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 ";
 
 /// The light round it, as it hangs in the air: the nearer one looks past it the more there is. Uniforms: 0 = where it is
-/// and how far its light goes; 1 = how bright, and how wide its middle is.
+/// and how far its light goes; 1 = how bright, how wide its middle is, and how much of a star.
 const HALO_WGSL: &str = r"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -67,7 +68,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let to = at.xyz - eye;
     let off = length(to - look * dot(to, look)) / at.w;
     let edge = 1.0 - smoothstep(0.55, 0.98, off);
-    let glow = (0.030 / (off * off + model.custom[1].y) + 0.35 * exp(-off * off * 7.0)) * edge;
+    let glow = (0.030 / (off * off + model.custom[1].y) + 0.35 * exp(-off * off * 7.0) * (1.0 - model.custom[1].z)) * edge;
     // A little of every colour, farther out.
     let split = 0.5 + 0.5 * cos(6.2831853 * (off * 1.5 + vec3<f32>(0.0, 0.33, 0.67)));
     let c = mix(vec3<f32>(0.80, 0.91, 1.0), split, 0.35 * smoothstep(0.15, 0.6, off));
@@ -184,7 +185,10 @@ impl Diamond {
             stuff.uniforms[0] = [star, time, night, 0.0];
             stuff.uniforms[1] = SUN.extend(0.0).to_array();
         }
-        let wide = (HALO[0] * large).max(HALO[1] * at.distance(DOOR + Vec3::new(0.0, 1.6, 1.6)));
+        // It draws together as the stone leaves, or there would be two suns.
+        let near = HALO[0] * STONE * (1.0 + (GROWN - 1.0) * risen);
+        let point = HALO[1] * at.distance(DOOR + Vec3::new(0.0, 1.6, 1.6));
+        let wide = near + (point - near).max(0.0) * star;
         if let Some(halo) = scene.transform_mut(self.halo) {
             halo.position = at;
             halo.scale = Vec3::splat(wide);
@@ -195,6 +199,7 @@ impl Diamond {
             stuff.uniforms[1][0] = bright * (1.0 - up);
             // The more of a star it is, the smaller and hotter its middle.
             stuff.uniforms[1][1] = 0.022 - 0.017 * star;
+            stuff.uniforms[1][2] = star;
         }
         up
     }
