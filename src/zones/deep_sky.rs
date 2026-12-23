@@ -98,7 +98,7 @@ fn star(scene: &mut Scene, index: usize) -> Item {
 }
 
 fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: NodeId) -> Gameplay {
-    let lies = |item: usize| Pose3::new(state::home(item), Quat::IDENTITY);
+    let lies = |item: usize| Pose3::new(state::home(item), state::lies(item));
     let mut items: Vec<Item> = (0..state::STARS).map(|i| star(scene, i)).collect();
     items.push(things::beach_ball(
         scene,

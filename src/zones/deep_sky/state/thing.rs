@@ -6,7 +6,7 @@ use relic::prelude::*;
 use super::super::plan::{self, BED, Berth, CLOUD, DRAWS, FUNNEL, FUNNEL_RADIUS, STREAK, SURFACE};
 use super::air::against;
 use super::show::ease;
-use super::{FALLING, STARS, home};
+use super::{FALLING, STARS, home, lies};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts};
 use crate::interact::spec::Pose3;
@@ -88,7 +88,7 @@ impl Thing {
                 At::Home
             },
             wet: false,
-            pose: Pose3::new(home(index), Quat::IDENTITY),
+            pose: Pose3::new(home(index), lies(index)),
             velocity: Vec3::ZERO,
             knocks: None,
             losses: 0,
@@ -271,7 +271,9 @@ impl Thing {
                 let k = ease(t);
                 let high = 5.0 + from.distance(to) * 0.12;
                 let rises = Vec3::Y * high * 4.0 * k * (1.0 - k);
-                self.pose = Pose3::new(from.lerp(to, k) + rises, Quat::from_rotation_y(t * 5.0));
+                // It turns once on its way, and comes down as it lay.
+                let turns = Quat::from_rotation_y((1.0 - k) * 5.0) * lies(index);
+                self.pose = Pose3::new(from.lerp(to, k) + rises, turns);
                 self.velocity = Vec3::ZERO;
                 if t < 1.0 {
                     self.at = At::Returns { from, t };
@@ -284,7 +286,7 @@ impl Thing {
                     acts.drives.push((index, Drive::Away));
                 } else {
                     self.at = At::Home;
-                    self.pose = Pose3::new(to, Quat::IDENTITY);
+                    self.pose = Pose3::new(to, lies(index));
                     acts.cue("sky-back", to, 0.6);
                     acts.falls.push((index, None));
                     acts.drives.push((index, Drive::To(self.pose)));

@@ -36,9 +36,18 @@ pub fn home(item: usize) -> Vec3 {
         1 => plan::LAMP + Vec3::Y * plan::LAMP_STAR,
         // Where the falling star comes from: nobody ever sees it there.
         FALLING => plan::streak(0.0),
-        BALL => island(plan::LAWN, 3.6, 0.17, -3.2),
+        BALL => island(plan::LAWN, 4.072, 0.180, -3.435),
         BUOY => island(plan::VIEW, 1.9, 0.12, 1.7),
-        _ => island(BEACH, -2.6, 1.0, -1.6),
+        _ => island(BEACH, -2.5155, 0.1429, -2.0925),
+    }
+}
+
+/// How each of them lies there: the parasol on its side, with its top up the beach.
+pub fn lies(item: usize) -> Quat {
+    if item == PARASOL {
+        Quat::from_xyzw(0.213_95, -0.218_06, -0.676_48, 0.670_11).normalize()
+    } else {
+        Quat::IDENTITY
     }
 }
 
