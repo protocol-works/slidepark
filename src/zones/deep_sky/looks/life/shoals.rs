@@ -206,7 +206,7 @@ pub const SHOALS: [Shoal; 7] = [
     },
 ];
 /// How many there are in each.
-const MANY: usize = 140;
+const MANY: usize = 115;
 
 /// A fish that swims along `-Z`, one metre long, as number `id`.
 fn fish(id: f32) -> MeshData {

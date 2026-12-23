@@ -109,7 +109,7 @@ fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32, many
             + Vec3::Y * y
     };
     let base = mesh.vertices.len() as u16;
-    const RINGS: u16 = 16;
+    const RINGS: u16 = 11;
     for ring in 0..=RINGS {
         let k = f32::from(ring) / f32::from(RINGS);
         for side in 0..=3_u16 {
