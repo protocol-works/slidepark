@@ -113,7 +113,7 @@ pub(in crate::zones::guests) fn shoe() -> Geometry {
 /// A white sock that stands in the shoe, with nothing coming out of it.
 pub(in crate::zones::guests) fn sock() -> Geometry {
     let mut parts = Parts::new();
-    let (low, high) = (Vec3::new(0.0, 0.075, 0.012), Vec3::new(0.0, 0.245, 0.016));
+    let (low, high) = (Vec3::new(0.0, 0.075, 0.012), Vec3::new(0.0, 0.305, 0.018));
     cloth::SOCK.cut(&mut parts, |sock| {
         sock.sheet(16, 7, |u, v| {
             let (s, c) = (TAU * (1.0 - u)).sin_cos();

@@ -253,7 +253,7 @@ impl Queue {
             // Nor does anybody walk into the one before them who has to wait.
             let before = (who > FIRST && who != FATHER && self.ways[who - 1] == Way::Walks(0))
                 .then(|| self.all[who - 1].manner.feet());
-            let full = self.ways.iter().any(|way| *way == Way::Walks(1));
+            let full = self.ways.contains(&Way::Walks(1));
             let guest = &mut self.all[who];
             match self.ways[who] {
                 Way::Waits => {

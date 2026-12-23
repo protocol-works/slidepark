@@ -12,10 +12,10 @@ use super::loose::Loose;
 use super::fresh::{self, Fresh};
 use super::rails::{self, Rails};
 use super::state::{Head, LIFT, Late, Night, STEPS, ease, flags};
-use super::steps::Steps;
+use super::steps::{self, Steps};
 use super::office::{Clock, ledgers};
 use super::play::Paper;
-use super::{Kit, Today, booth, lost, sky, stage};
+use super::{Kit, Today, booth, lost, sky, stage, worn};
 use crate::interact::film::Year;
 use crate::interact::spec::{Effect, EffectKind, Trigger};
 use crate::interact::things;
@@ -105,6 +105,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         .filter(|(_, node)| node.name == "bunting-flags")
         .map(|(id, _)| id)
         .collect();
+    let below = steps::below(scene, kit);
+    show(flags::SUMMER, &below);
     let steps = Steps::new(scene, kit);
     show(flags::RISEN, &steps.nodes());
     let half = Vec2::new(tram::HALF_WID + 0.55, tram::HALF_LEN + 0.7);
@@ -117,8 +119,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     show(flags::SUMMER, &booth::high_chair(scene, kit));
     show(flags::SUMMER, &[sky::shade(scene), sky::marks(scene)]);
     let lamp = booth::lamp(scene);
-    let walkman = booth::walkman(scene, kit);
-    let watch = booth::watch(scene, kit);
+    let walkman = worn::walkman(scene, kit);
+    let watch = worn::watch(scene, kit);
     show(flags::SUMMER, &[lamp]);
     for node in walkman.into_iter().chain([watch, eyed]) {
         scene.set_visible(node, false);
@@ -161,7 +163,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         bunting,
         strings,
         steps,
-        car: then.car,
+        car: then.car.into_iter().chain(below).collect(),
         bracket,
         walkman,
         watch,
@@ -373,8 +375,8 @@ impl Show {
         }
         for node in &self.valley {
             if let Some(paint) = scene.material_mut(*node) {
-                paint.color = [1.0 - 0.97 * dark; 3];
-                paint.emissive = VALLEY * (1.0 - 0.97 * dark);
+                paint.color = [1.0 - 0.996 * dark; 3];
+                paint.emissive = VALLEY * (1.0 - 0.996 * dark);
             }
         }
         // Some of it comes and goes by the first lap's own rules, so it is made as small as nothing.

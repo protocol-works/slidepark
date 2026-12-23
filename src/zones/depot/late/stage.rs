@@ -43,7 +43,7 @@ pub fn solids() -> [(Vec3, Vec3); 5] {
 fn bag(parts: &mut Parts, at: Vec3, turn: Quat) {
     let neck = |x: f32| at + turn * Vec3::new(x, -0.018, 0.0);
     parts.sheet(30, 18, |u, v| {
-        let (a, b) = (u * TAU, (v - 0.5) * PI);
+        let (a, b) = ((1.0 - u) * TAU, (v - 0.5) * PI);
         // A pillow: square at the ends, flat below, and slack where the sand has run to.
         let square = |k: f32| k.signum() * k.abs().powf(0.62);
         let folds = 1.0 + 0.030 * (a * 9.0 + b * 2.0).sin() * (b * 1.2).sin().abs();

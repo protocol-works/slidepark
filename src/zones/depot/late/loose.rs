@@ -32,7 +32,7 @@ const BENCHES: [(Vec3, f32); 2] = [
 /// The crates, by the middle of their underside: a stack by the car, and one by the far end.
 const CRATES: [(Vec3, f32); 8] = [
     (Vec3::new(6.25, 0.0, -10.6), 0.08),
-    (Vec3::new(6.28, 0.0, -11.3), -0.10),
+    (Vec3::new(6.27, 0.0, -11.3), -0.10),
     (Vec3::new(6.24, 0.40, -10.9), 0.35),
     (Vec3::new(6.30, 0.0, -9.85), 0.20),
     (Vec3::new(-6.25, 0.0, 14.0), -0.06),

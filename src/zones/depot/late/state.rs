@@ -17,6 +17,7 @@ use crate::hud_state::Chapter;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
 use crate::interact::spec::Pose3;
 
+#[cfg(test)]
 pub use call::on_track;
 
 /// The room's items that only the last lap knows, after those of the first ([`OLD`] of them).

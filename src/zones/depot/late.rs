@@ -29,6 +29,7 @@ mod sky;
 mod stage;
 mod state;
 mod steps;
+mod worn;
 #[cfg(test)]
 mod tests;
 
@@ -387,10 +388,11 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         // Today: the shelf, and what lies on it.
         Step::WalkTo(Vec3::new(0.9, 0.0, 10.4)),
         Step::WalkTo(office),
-        Step::WalkTo(shelf),
-        Step::LookAt(lost::TOP + Vec3::Y * 0.04),
+        Step::WalkTo(Vec3::new(5.5, 0.0, 12.0)),
+        Step::LookAt(lost::TOP + Vec3::new(-0.06, 0.02, 0.0)),
         Step::Wait(0.3),
         Step::Shot("late-shelf"),
+        Step::WalkTo(shelf),
         Step::LookAtItem(PHONES),
         Step::Interact,
         Step::Wait(0.3),
@@ -405,7 +407,8 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Goggles,
         Step::Wait(0.6),
         Step::Shot("late-queue"),
-        Step::LookAt(people.all[LIFEGUARD].head()),
+        Step::WalkTo(Vec3::new(0.9, 0.0, 4.1)),
+        Step::LookAt(people.all[LIFEGUARD].head() - Vec3::Y * 0.35),
         Step::Shot("late-lifeguard"),
         Step::WalkTo(beside(LISTENER)),
         Step::LookAt(chest(LISTENER)),
@@ -515,7 +518,7 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Shot("late-capped"),
         Step::WalkTo(Vec3::new(-0.9, 0.0, -5.0)),
         Step::LookAt(gate),
-        Step::Wait(3.0),
+        Step::Wait(3.55),
         Step::Shot("late-boarding"),
         // 1936: the only thing in the shed that says where to.
         Step::Goggles,

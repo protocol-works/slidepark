@@ -1,13 +1,15 @@
 //! The step of the late tram. The car hangs higher than anybody can climb, so its step lets itself down:
 //! four treads that hang from one another by chains, one after the other.
 
+use relic::core::math::hash;
 use relic::prelude::*;
 
-use super::super::{TRACKS, tram};
+use super::super::{TRACKS, TRAM_Z, tram};
 use super::Kit;
 use super::queue::DOOR_Z;
 use super::state::{LIFT, ease};
 use crate::interact::kit::{Parts, plain};
+use crate::interact::spec::Pose3;
 
 /// How many treads there are, how deep each is, and how much lower than the last.
 pub const TREADS: usize = 4;
@@ -136,6 +138,48 @@ impl Steps {
             });
         }
     }
+}
+
+/// What one sees of the car from below once it hangs there: the planks of its deck, and the two rods that hold it
+/// straight, each over two posts.
+pub fn below(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
+    let (mut planks, mut iron) = (Parts::new(), Parts::new());
+    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let at = |x: f32, y: f32, z: f32| Vec3::new(TRACKS[1] + x, y, TRAM_Z + z);
+    let under = tram::FLOOR - 0.05;
+    const PLANKS: usize = 58;
+    let wide = tram::HALF_LEN * 2.0 - 0.3;
+    for k in 0..PLANKS {
+        let own = hash(k as i32, 640);
+        let z = (k as f32 + 0.5) / PLANKS as f32 * wide - wide * 0.5;
+        planks.block(
+            Vec3::new(tram::HALF_WID * 2.0 - 0.10, 0.024, wide / PLANKS as f32 - 0.006),
+            0.003,
+            at(0.0, under - 0.013 - 0.003 * own, z),
+            Quat::IDENTITY,
+        );
+    }
+    for x in [-0.99_f32, 0.99] {
+        // A sill along the planks, and the rod under it.
+        planks.block(Vec3::new(0.09, 0.10, wide), 0.006, at(x, under - 0.075, 0.0), Quat::IDENTITY);
+        iron.bent(
+            &[
+                at(x, under - 0.12, -4.3),
+                at(x, under - 0.33, -1.15),
+                at(x, under - 0.33, 1.15),
+                at(x, under - 0.12, 4.3),
+            ],
+            0.014,
+            8,
+        );
+        for z in [-1.15_f32, 1.15] {
+            iron.rod(at(x, under - 0.11, z), at(x, under - 0.335, z), 0.020, 8);
+        }
+    }
+    [
+        planks.spawn(scene, kit.timber, "late-planks", still),
+        iron.spawn(scene, kit.stuff.metal(0x3b3835, 0.5), "late-truss", still),
+    ]
 }
 
 #[cfg(test)]

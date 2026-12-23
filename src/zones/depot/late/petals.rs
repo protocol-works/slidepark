@@ -28,9 +28,10 @@ const DOORS: [(f32, f32, f32, f32); 6] = [
     (0.90, WALL + 1.68, 1.12, 0.60),
     (1.42, WALL + 1.86, 1.40, 0.66),
 ];
-/// Those round an arched window: how far out of its edge, how far off the wall, how far it leans, how wide its
+/// A row round an arched window: how far out of its edge, how far off the wall, how far it leans, how wide its
 /// petals are, seconds after the first, and their colours at the doors and at the far end.
-const WINDOWS: [(f32, f32, f32, f32, f32, (f32, f32)); 3] = [
+type Row = (f32, f32, f32, f32, f32, (f32, f32));
+const WINDOWS: [Row; 3] = [
     (0.00, 0.10, 0.36, 0.36, 0.0, (0.82, 1.15)),
     (0.24, 0.14, 0.98, 0.44, 1.6, (0.60, 0.98)),
     (0.62, 0.13, 1.30, 0.52, 9.0, (0.40, 0.82)),

@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use super::super::shell::OCULUS;
 use super::super::{HALF_L, TRACKS, TRAM_Z};
-use super::path::{WALL, axis};
+use super::path::axis;
 use super::petals::{self, Petal};
 use super::state::ease;
 use crate::neon::{Neon, Shape, Turns, hue};
@@ -248,6 +248,7 @@ pub fn dusk(t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::super::path;
+    use super::super::path::WALL;
     use super::*;
 
     #[test]

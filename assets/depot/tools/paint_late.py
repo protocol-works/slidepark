@@ -276,14 +276,13 @@ text(d, (160, 41), "PHOTOS", 46, (252, 238, 208), wide=1.12, spread=6)
 text(d, (160, 76), "4 POSES  WHILE YOU WAIT", 13, (255, 214, 130), spread=2)
 put(worn(img, 0.14, 11), 0, 640)
 
-# --- Four pictures the booth shows outside: people, as far as there are any. -----------------------
+# --- Four pictures the booth shows outside: people, as far as there are any. `guests88.png` are four portraits
+# of the guests of this game, taken with its own `studio` test and laid on coloured paper. --------------
 img, d = new(320, 96, (38, 34, 34))
-tops = [(236, 176, 188), (46, 164, 172), (240, 220, 134), (182, 154, 216)]
-for i, top in enumerate(tops):
-    x0 = 6 + i * 78
-    box(d, x0, 6, x0 + 74, 90, fill=[(214, 156, 92), (110, 168, 190), (206, 120, 120), (150, 176, 120)][i])
-    d.polygon([((x0 + p) * S, q * S) for p, q in [(6, 90), (12, 58), (28, 48), (46, 48), (62, 58), (68, 90)]], fill=top)
-    d.ellipse([(x0 + 27) * S, 43 * S, (x0 + 47) * S, 53 * S], fill=tuple(int(c * 0.5) for c in top))
+faces = Image.open(Path(__file__).parent / "guests88.png").convert("RGB")
+for i in range(4):
+    one = faces.crop((i * 74 * 2, 0, (i + 1) * 74 * 2, 84 * 2)).resize((74 * S, 84 * S), Image.LANCZOS)
+    img.paste(one, ((6 + i * 78) * S, 6 * S))
 put(worn(img, 0.12, 12), 0, 736)
 
 # --- The towel on the high chair, in stripes. -----------------------------------------------------
