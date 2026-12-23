@@ -237,6 +237,8 @@ fn add(
     // eight draws.
     for part in gameplay.items.iter().skip(OLD).flat_map(|item| &item.parts) {
         things::tiny(scene, *part);
+        // The game shows it in its lap. Whoever draws the zone without a game sees the first.
+        scene.set_visible(*part, false);
     }
     let solids = std::mem::take(&mut then.solids);
     let car = std::mem::take(&mut then.car_solids);
