@@ -64,6 +64,8 @@ pub struct Sky {
     pub sag: [f32; PUFFS.len()],
     /// How far the parasol is open, and its beat in the water.
     pub opens: f32,
+    /// How far it leans back over the shoulder of whoever holds it.
+    pub leans: f32,
     beat: f32,
     /// Where the player is, for whoever looks at them.
     pub eye: Vec3,
@@ -71,7 +73,17 @@ pub struct Sky {
     pub look: Vec3,
     /// How fast they go.
     pub pace: Vec3,
+    /// How much more than usual the next bounce throws them.
+    lift: f32,
+    /// By hole: seconds since a star came to it from the wrong side.
+    pub refused: [f32; STARS],
 }
+
+/// Longer ago than anybody remembers.
+const LONG_AGO: f32 = 1000.0;
+/// How long a hole takes over saying no, and how often a star has to be lost before somebody says why.
+pub const REFUSES: f32 = 1.6;
+const LOSSES: u8 = 2;
 
 impl Default for Sky {
     fn default() -> Self {
@@ -83,11 +95,14 @@ impl Default for Sky {
             flight: Flight::Own,
             sag: [0.0; PUFFS.len()],
             opens: 0.0,
+            leans: 0.0,
             beat: 0.0,
             eye: plan::ARRIVAL + Vec3::Y * 1.62,
             feet: plan::ARRIVAL,
             look: Vec3::NEG_Z,
             pace: Vec3::ZERO,
+            lift: 1.0,
+            refused: [LONG_AGO; STARS],
         }
     }
 }
@@ -117,6 +132,21 @@ impl Sky {
             filled[hole] = true;
         }
         filled
+    }
+}
+
+impl Sky {
+    /// Whether the player has just come through a hoop, from `before` to where they are.
+    fn leaps(&mut self, before: Vec3, acts: &mut Acts) {
+        let up = Vec3::Y * 0.9;
+        for (at, way) in plan::hoops() {
+            let (from, to) = (before + up - at, self.feet + up - at);
+            let through = from.dot(way) * to.dot(way) <= 0.0 && from.distance(to) < 2.0;
+            if !self.wet && through && to != from && to.length() < plan::HOOP && self.lift == 1.0 {
+                self.lift = air::LIFTS;
+                acts.cue("sky-hoop", at, 0.8);
+            }
+        }
     }
 }
 
@@ -150,6 +180,9 @@ impl Machine for Sky {
         // The things.
         let berth = self.berth();
         let mut filled = self.filled();
+        for since in &mut self.refused {
+            *since += dt;
+        }
         for index in 0..ITEMS {
             let around = thing::Around {
                 wet,
@@ -158,6 +191,12 @@ impl Machine for Sky {
                 filled,
             };
             self.things[index].step(dt, index, facts, acts, &around);
+            if let Some(hole) = self.things[index].knocks.take()
+                && self.refused[hole] > REFUSES * 2.0
+            {
+                self.refused[hole] = 0.0;
+                acts.cue("sky-not-so", self.things[index].pose.position, 0.8);
+            }
             if let Some(hole) = self.things[index].hole() {
                 filled[hole] = true;
                 if self.things[index].shines() {
@@ -165,6 +204,8 @@ impl Machine for Sky {
                 }
             }
         }
+
+        acts.puzzled = self.things[..STARS].iter().any(|t| t.losses >= LOSSES);
 
         // The whale.
         self.show.step(dt, self.lit() == STARS, acts);
@@ -177,6 +218,8 @@ impl Machine for Sky {
         let open = held && (wet && self.beat < 0.55 || !wet && facts.velocity.y < -0.6);
         let towards = f32::from(u8::from(open));
         self.opens += (towards - self.opens).clamp(-dt * 3.4, dt * 3.4);
+        let leans = f32::from(u8::from(held));
+        self.leans += (leans - self.leans) * (1.0 - (-dt * 7.0).exp());
         self.beat = if held && wet {
             (self.beat + dt / 1.9).fract()
         } else {
@@ -189,19 +232,27 @@ impl Machine for Sky {
             self.flight = Flight::Own;
             return;
         };
-        (self.eye, self.feet, self.look) = (facts.eye, feet, facts.look);
+        let before = std::mem::replace(&mut self.feet, feet);
+        (self.eye, self.look) = (facts.eye, facts.look);
         self.pace = facts.velocity;
+        self.leaps(before, acts);
         let walks = Walks {
             feet,
             velocity: facts.velocity,
             look: facts.look,
             wet,
             whale: matches!(self.show, Show::Hangs).then_some(berth),
+            lift: self.lift,
             parasol: held.then_some(self.beat),
         };
         let was = self.flight;
         acts.speed = self.flight.step(dt, &walks, &mut self.sag);
         self.flight.sound(was, &walks, acts);
+        // It is good for one bounce, and for none after both feet were on the ground.
+        let stands = facts.velocity.y == 0.0 && self.flight == Flight::Own;
+        if wet || stands || matches!((was, self.flight), (Flight::Own, Flight::Sunk { .. })) {
+            self.lift = 1.0;
+        }
         if wet {
             acts.cue("sky-under", self.eye, 0.22);
         }

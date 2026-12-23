@@ -42,11 +42,27 @@ fn daylight(at: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 
 /// The skin of the sea from below, and the water under it. Uniform 0 = how high it is.
 const OVER_WGSL: &str = r#"
+// Waves of a lattice of slopes: no cell of it shows, as the squares of plain noise do.
+fn leans(i: vec2<f32>) -> vec2<f32> {
+    let a = hash21(i) * 6.2831853;
+    return vec2<f32>(cos(a), sin(a));
+}
+fn ripple(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let a = mix(dot(leans(i), f), dot(leans(i + vec2<f32>(1.0, 0.0)), f - vec2<f32>(1.0, 0.0)), u.x);
+    let b = mix(dot(leans(i + vec2<f32>(0.0, 1.0)), f - vec2<f32>(0.0, 1.0)), dot(leans(i + 1.0), f - 1.0), u.x);
+    return mix(a, b, u.y);
+}
+fn turned37(p: vec2<f32>) -> vec2<f32> { return vec2<f32>(p.x * 0.7986 - p.y * 0.6018, p.x * 0.6018 + p.y * 0.7986); }
 fn swell(p: vec2<f32>, t: f32, far: f32) -> f32 {
+    let q = turned37(p);
+    let r = turned37(q);
     return 0.75 * sin(p.x * 0.21 + p.y * 0.12 + t * 0.52) + 0.50 * sin(p.x * -0.17 + p.y * 0.33 - t * 0.66)
-        + 1.15 * (noise2(p * 0.30 + t * vec2<f32>(0.11, 0.06)) - 0.5)
-        + 0.8 * (noise2(p * 0.85 - t * vec2<f32>(0.18, 0.14)) - 0.5) * (1.0 - smoothstep(50.0, 130.0, far))
-        + 0.3 * (noise2(p * 2.3 + t * vec2<f32>(0.30, -0.24)) - 0.5) * (1.0 - smoothstep(30.0, 80.0, far));
+        + 1.25 * ripple(p * 0.30 + t * vec2<f32>(0.11, 0.06))
+        + 0.85 * ripple(q * 0.71 - t * vec2<f32>(0.18, 0.14)) * (1.0 - smoothstep(50.0, 130.0, far))
+        + 0.30 * ripple(r * 1.9 + t * vec2<f32>(0.30, -0.24)) * (1.0 - smoothstep(15.0, 45.0, far));
 }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -63,14 +79,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (d.y > 0.02) {
         let far = max(model.custom[0].x - scene.camera_pos.y, 0.3) / d.y;
         let p = scene.camera_pos.xz + d.xz * far;
-        let e = 0.30;
+        let e = max(0.12, far * 0.006);
         let s0 = swell(p, t, far);
         let slope = vec2<f32>(swell(p + vec2<f32>(e, 0.0), t, far) - s0, swell(p + vec2<f32>(0.0, e), t, far) - s0) / e;
         let n = normalize(vec3<f32>(-slope.x * 0.42, 1.0, -slope.y * 0.42));
         let cosi = clamp(dot(d, n), 0.0, 1.0);
         let sin2 = 1.33 * 1.33 * (1.0 - cosi * cosi);
         // Inside the round window the sky, outside it the deep, mirrored; the swell tears its edge.
-        let through = 1.0 - smoothstep(0.56, 1.10, sin2);
+        let through = 1.0 - smoothstep(0.48, 1.22, sin2);
         let r = normalize(1.33 * d + (sqrt(max(1.0 - sin2, 0.0)) - 1.33 * cosi) * n);
         let sun = max(dot(r, SUN), 0.0);
         let sky = vec3<f32>(0.80, 1.40, 1.48) * (0.42 + 0.75 * pow(max(r.y, 0.0), 1.6) + 0.30 * net(p * 0.10 + 3.0, t * 0.4)) + vec3<f32>(1.0, 0.93, 0.76) * (pow(sun, 700.0) * 60.0 + pow(sun, 50.0) * 3.2 + pow(sun, 7.0) * 0.7);

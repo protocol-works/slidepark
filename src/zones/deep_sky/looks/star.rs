@@ -6,6 +6,7 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::super::plan::{self, STREAK};
+use super::super::state::thing::At;
 use super::super::state::{FALLING, ITEMS, STARS, Sky};
 use super::sparks::{self, Drift, Spark, Trail};
 use super::unseen;
@@ -101,7 +102,7 @@ fn vs_main(v: VertIn) -> Lit {
     let side = normalize(cross(away, along));
     let look = model.custom[0];
     let age = max(look.x - v.uv.x, 0.0);
-    let wide = max(look.z * (0.35 + 0.65 * smoothstep(0.0, 1.6, age)), length(away) * 0.0022);
+    let wide = max(look.z * (0.35 + 0.65 * smoothstep(0.0, 1.6, age)), length(away) * 0.0016);
     var out: Lit;
     out.clip_pos = scene.view_proj * vec4<f32>(v.pos + side * v.uv.y * wide, 1.0);
     out.at = v.uv;
@@ -115,7 +116,7 @@ fn fs_main(in: Lit) -> @location(0) vec4<f32> {
     if (age < 0.0) { discard; }
     let left = pow(max(1.0 - age / look.y, 0.0), 1.7);
     let r = abs(in.at.y);
-    let core = exp(-r * r * 60.0) * exp(-age * 2.6) * 2.2;
+    let core = exp(-r * r * 90.0) * exp(-age * 2.6) * 1.5 * smoothstep(0.0, 0.10, age);
     let halo = exp(-r * 5.0) * (1.0 - r);
     // It comes to pieces as smoke does.
     let bits = 0.72 + 0.28 * sin(in.seed * 2.3 + sin(in.seed * 0.9) * 2.0) * smoothstep(0.4, 2.5, age);
@@ -146,6 +147,9 @@ fn wake(scene: &mut Scene) -> NodeId {
     scene.add(unseen(Geometry::custom(mesh), look, "star-wake"))
 }
 
+/// The colour of its light.
+const WARM: u32 = 0xffb468;
+
 /// The glow round each star, and what rises from every thing or falls from it.
 pub struct Glows {
     halos: [NodeId; STARS],
@@ -154,6 +158,8 @@ pub struct Glows {
     /// What rises off the balloon stand to the hole in her belly, and the sand that runs through the
     /// beach onto the one in her back: which way a star has to come there.
     hints: [Trail; 2],
+    /// The light of the star of the lamp post on what is round it.
+    shines: usize,
 }
 
 impl Glows {
@@ -169,11 +175,13 @@ impl Glows {
         });
         let trails = std::array::from_fn(|k| Trail::new(scene, if k < STARS { 46 } else { 22 }));
         let wake = wake(scene);
+        let shines = scene.add_point_light(PointLight::new(Vec3::ZERO, WARM, 0.0, 14.0));
         Self {
             halos,
             trails,
             wake,
             hints: [70, 90].map(|bits| Trail::new(scene, bits)),
+            shines,
         }
     }
 
@@ -211,10 +219,20 @@ impl Glows {
             });
             trail.show(scene, time, from, how);
         }
+        let star = &sky.things[1];
+        if let Some(light) = scene.point_lights_mut().get_mut(self.shines) {
+            let much = match star.at {
+                At::Shines(_) => 0.0,
+                _ if sky.wet => 6.0,
+                At::Home => 26.0,
+                _ => 12.0,
+            };
+            *light = PointLight::new(star.pose.position, WARM, much, 15.0);
+        }
         let passed = sky.things[FALLING].passed().filter(|_| !sky.wet);
         scene.set_visible(self.wake, passed.is_some());
         if let (Some(t), Some(shader)) = (passed, scene.shader_mut(self.wake)) {
-            shader.uniforms[0] = [t, 3.4, 0.55, 1.3];
+            shader.uniforms[0] = [t, 3.4, 0.42, 1.0];
         }
         for (index, trail) in self.trails.iter().enumerate() {
             let thing = &sky.things[index];

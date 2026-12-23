@@ -103,7 +103,7 @@ impl Looks {
         let glow = (berth.at, Vec3::new(0.55, 0.42, 1.0), 0.2 + 1.3 * galaxy);
         self.heavens.show(scene, sky, glow);
         self.valley.show(scene, time, sky);
-        self.life.show(scene, sky.wet, sky.eye, &sky.sag);
+        self.life.show(scene, time, sky);
         self.whale.show(scene, time, sky);
         self.webs.show(scene, time, sky);
         self.hoops.show(scene, time, sky);

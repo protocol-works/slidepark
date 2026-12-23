@@ -199,7 +199,7 @@ pub fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Vec<NodeId>
         .with_texture(0, register(scene, &picture))
         .with_double_sided(true);
     // Far off in the haze half the blades do, a little wider.
-    let wood = [1.0, 0.45].map(|blades| Geometry::custom(stand(blades)));
+    let wood = [0.82, 0.38].map(|blades| Geometry::custom(stand(blades)));
     let plant = |(x, z, turn, tall): (f32, f32, f32, f32)| {
         let far = Vec2::new(x, z).length() > 31.0;
         let mut mesh = unseen(wood[usize::from(far)].clone(), kelp.clone(), "kelp");

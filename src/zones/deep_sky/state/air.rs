@@ -16,6 +16,8 @@ pub const WEIGHT: f32 = 18.0 * PULL;
 const LEAST: f32 = 6.6;
 const MOST: f32 = 13.0;
 const MORE: (f32, f32) = (1.12, 1.4);
+/// By how much more a cloud throws whoever came through a hoop, and it is a good throw at least.
+pub const LIFTS: f32 = 1.25;
 /// How far over the island whoever is thrown back to it flies.
 const OVER: f32 = 4.6;
 /// How far from its middle they come up past it, in its own radii and metres.
@@ -56,6 +58,8 @@ pub struct Walks {
     pub wet: bool,
     /// Where she is, while she hangs still.
     pub whale: Option<Berth>,
+    /// How much more than usual the next bounce throws them, once: `1.0`, or [`LIFTS`].
+    pub lift: f32,
     /// The beat of the parasol, if they have it.
     pub parasol: Option<f32>,
 }
@@ -131,6 +135,11 @@ impl Flight {
                 {
                     let fell = -velocity.y;
                     let out = (fell * MORE.0 + MORE.1).clamp(LEAST, MOST);
+                    let out = if walks.lift > 1.0 {
+                        (out * walks.lift).max(MOST)
+                    } else {
+                        out
+                    };
                     let give = (fell * 0.11).clamp(0.22, 1.1);
                     *self = Self::Sunk { on, out, give };
                     return Some(velocity);
@@ -138,7 +147,11 @@ impl Flight {
                 glides(dt, walks)
             }
             Self::Sunk { on, out, give } => {
-                let deep = depth(on, walks).unwrap_or(0.0).max(0.0);
+                // Over its edge while it gave: it throws one all the same.
+                let Some(deep) = depth(on, walks).map(|deep| deep.max(0.0)) else {
+                    *self = Self::Own;
+                    return Some(velocity.with_y(out));
+                };
                 if let Soft::Puff(index) = on
                     && let Some(sag) = sag.get_mut(index)
                 {

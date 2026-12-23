@@ -1,7 +1,7 @@
 //! What stands on the islands past the lawn and the tower: the telescope, the balloon stand, the
 //! deckchair on the beach, the jetty, and whoever's things lie on the rock.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
@@ -349,10 +349,11 @@ pub fn jetty(pile: &mut Pile, colliders: &mut Vec<Collider>) {
     for k in 0..count {
         let x = from - 0.095 - k as f32 * 0.19;
         let wide = 2.0 * JETTY + 0.10 * (hash(k, 910) - 0.5);
-        let turn = Quat::from_rotation_y((hash(k, 911) - 0.5) * 0.018);
+        // The grain runs along the board.
+        let turn = Quat::from_rotation_y(FRAC_PI_2 + (hash(k, 911) - 0.5) * 0.018);
         let y = -0.022 + 0.008 * (hash(k, 912) - 0.5);
         pile.wood.block(
-            Vec3::new(0.172, 0.045, wide),
+            Vec3::new(wide, 0.045, 0.172),
             0.008,
             Vec3::new(x, y, z),
             turn,

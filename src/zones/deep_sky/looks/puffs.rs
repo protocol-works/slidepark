@@ -48,7 +48,8 @@ fn thick(p: vec3<f32>, fine: bool) -> f32 {
     let q = p + model.custom[0].xyz;
     var n = noise3(q * 3.1 + vec3<f32>(0.0, -t * 0.05, t * 0.02)) * 0.62;
     if (fine) { n += noise3(q * 7.7 + vec3<f32>(t * 0.05, -t * 0.09, 0.0)) * 0.27 + noise3(q * 17.0) * 0.11; } else { n += 0.19; }
-    return clamp((b + (n - 0.50) * 0.72) * 4.2, 0.0, 1.0);
+    // Thin at its edge, and torn there; its foot is lost in the air.
+    return clamp((b + (n - 0.52) * 0.86) * 2.7, 0.0, 1.0) * smoothstep(-1.32, -0.92, p.y);
 }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -74,26 +75,26 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (end <= near) { discard; }
     let moon = normalize(model.custom[2].xyz);
     let lamp = (model.custom[3].xyz - model.custom[0].xyz) / wide;
-    const STEPS = 22;
+    const STEPS = 26;
     let step = (end - near) / f32(STEPS);
     let spot = fract(52.9829189 * fract(dot(in.clip_pos.xy, vec2<f32>(0.06711056, 0.00583715))));
     var left = 1.0;
     var light = vec3<f32>(0.0);
     let toward = max(dot(d, moon), 0.0);
     for (var i = 0; i < STEPS; i++) {
-        let s = near + (f32(i) + spot) * step;
+        let s = near + (f32(i) + 0.25 + 0.5 * spot) * step;
         let p = start + d * s;
         // Nothing right before the eye.
         let there = thick(p, true) * smoothstep(0.10, 0.42, s * wide / 2.0);
         if (there > 0.004) {
             // How much is between here and the moon, and over it.
-            let shade = exp(-(thick(p + moon * 0.13, false) * 1.6 + thick(p + moon * 0.36, false) * 1.9));
+            let shade = exp(-(thick(p + moon * 0.13, false) * 1.9 + thick(p + moon * 0.36, false) * 2.6));
             let high = clamp(p.y + 1.05, 0.0, 1.0);
-            var here = mix(vec3<f32>(0.060, 0.074, 0.150), vec3<f32>(0.210, 0.245, 0.400), high * high);
-            here += vec3<f32>(1.05, 1.12, 1.32) * shade * (0.62 + 1.5 * pow(toward, 6.0)) * model.custom[2].w;
+            var here = mix(vec3<f32>(0.018, 0.024, 0.062), vec3<f32>(0.090, 0.112, 0.215), high * high);
+            here += vec3<f32>(0.50, 0.58, 0.78) * shade * (0.50 + 1.5 * pow(toward, 6.0)) * model.custom[2].w;
             let off = lamp - p;
             here += vec3<f32>(1.0, 0.56, 0.24) * model.custom[3].w / (1.0 + dot(off, off) * wide * wide * 0.10);
-            let taken = 1.0 - exp(-there * step * wide * 3.6);
+            let taken = 1.0 - exp(-there * step * wide * 4.4);
             light += left * taken * here;
             left *= 1.0 - taken;
             if (left < 0.02) { break; }

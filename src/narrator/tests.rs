@@ -40,6 +40,7 @@ fn coming_in(lap: usize, line: &Line) -> Moment {
         open: false,
         viewer: Viewer::Now,
         carrying: None,
+        puzzled: false,
         hush: Hush::Free,
     }
 }
@@ -319,4 +320,21 @@ fn the_lines_as_a_page() {
         }
     }
     std::fs::write(&file, page).expect("the page can be written");
+}
+
+#[test]
+fn whoever_tried_in_vain_is_told_at_once() {
+    let line = (LAPS.iter().flat_map(|lap| lap.iter())).find(|line| line.id == "sky-rises");
+    let line = line.expect("it is there");
+    let mut now = coming_in(3, line);
+    let mut narrator = Narrator::default();
+    let mut said = false;
+    for tick in 0..(60.0 / DT) as usize {
+        now.puzzled = tick as f32 * DT > 30.0;
+        narrator.step(DT, &now);
+        let says = narrator.saying() == Some(line);
+        assert!(!says || now.puzzled);
+        said |= says;
+    }
+    assert!(said);
 }

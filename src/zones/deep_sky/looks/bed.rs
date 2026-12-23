@@ -3,12 +3,15 @@
 
 use std::f32::consts::TAU;
 
+mod boat;
+
 use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::super::plan::{BED, ISLANDS, PEDALO};
 use super::water::{SUN, sunken};
 use super::{hash, unseen};
+use crate::assets::{TexKind, register};
 use crate::interact::kit::{Parts, plain};
 use crate::zone::{BuildCtx, BuildResult, Collider};
 
@@ -105,11 +108,21 @@ pub fn add(
     ctx: &mut BuildCtx<'_>,
     colliders: &mut Vec<Collider>,
 ) -> BuildResult<Vec<NodeId>> {
+    let worn = register(
+        scene,
+        &(ctx.assets).texture("links/tube_wall_worn_roughness.jpg", TexKind::Data)?,
+    );
     let mut of = |scene: &mut Scene, dir: &str, name: &str, tile: f32| {
         (ctx.assets.material(scene, dir, name, tile)).map(|look| look.with_rim(0.0))
     };
     let stone = of(scene, "pier", "rock", 2.6)?.with_color_hex(0xa8a4a0);
-    let paint = of(scene, "links", "tram_paint", 1.4)?;
+    // Gelcoat: smooth, chalked by the sun once and green by now where water stands.
+    let coat = |hex: u32| {
+        plain(hex, 0.62, 0.0)
+            .with_roughness_map(worn)
+            .with_double_sided(true)
+            .with_rim(0.0)
+    };
     let brass = of(scene, "links", "tram_brass", 1.0)?.with_metallic(1.0);
     let steel = of(scene, "links", "rust_steel", 1.6)?;
 
@@ -151,7 +164,7 @@ pub fn add(
         Parts::new(),
         Parts::new(),
     );
-    pedal_boat(&mut red, &mut white, &mut iron);
+    boat::pedal_boat(&mut red, &mut white, &mut iron);
     colliders.push(Collider::cuboid(
         PEDALO + Vec3::Y * 0.35,
         Vec3::new(1.55, 0.7, 2.5),
@@ -161,13 +174,13 @@ pub fn add(
     put(
         scene,
         red.mesh(),
-        paint.with_color_hex(0xd04a34),
+        coat(0xb8432f),
         "pedal-boat",
     );
     put(
         scene,
         white.mesh(),
-        paint.with_color_hex(0xeee4cc),
+        coat(0xd8d2b8),
         "pedal-boat",
     );
     put(scene, iron.mesh(), steel, "sunken-iron");
@@ -319,9 +332,9 @@ fn corals() -> [MeshData; 4] {
 fn antler(into: &mut Parts, from: Vec3, way: Vec3, long: f32, wide: f32, more: u32, seed: u32) {
     let to = from + way * long;
     // A little into the next one, and round at its tips.
-    into.cone(from - way * wide * 0.4, to, wide, wide * 0.74, 6);
+    into.cone(from - way * wide * 0.4, to, wide, wide * 0.74, 5);
     if more == 0 {
-        into.cone(to, to + way * wide * 0.6, wide * 0.74, wide * 0.2, 6);
+        into.cone(to, to + way * wide * 0.6, wide * 0.74, wide * 0.2, 5);
         return;
     }
     let side = way.any_orthonormal_vector();
@@ -352,79 +365,13 @@ fn fan(into: &mut Parts, foot: Vec3, size: f32, turn: f32) {
             let long = size * 0.30 * 0.86_f32.powi(level);
             let to = from + across * way.x * long + Vec3::Y * way.y * long;
             let wide = size * 0.022 * 0.72_f32.powi(level);
-            into.cone(from, to, wide, wide * 0.8, 5);
+            into.cone(from, to, wide, wide * 0.8, 4);
             for lean in [-0.36, 0.36_f32] {
                 next.push((to, Vec2::from_angle(lean).rotate(way)));
             }
         }
         tips = next;
     }
-}
-
-/// The pedal boat: two floats, a tub with two seats, the wheel and the tiller. The star lies between
-/// the seats.
-fn pedal_boat(red: &mut Parts, white: &mut Parts, iron: &mut Parts) {
-    let turn = Quat::from_rotation_z(0.07) * Quat::from_rotation_x(-0.05);
-    let p = |x: f32, y: f32, z: f32| PEDALO + turn * Vec3::new(x, y, z);
-    for side in [-1.0, 1.0_f32] {
-        // A float: round, and drawn up to a point in front.
-        let hull = |u: f32, v: f32| {
-            let z = -1.5 + 3.0 * v;
-            let body = (1.0 - ((v - 0.55) / 0.55).abs().powf(2.6)).max(0.0).sqrt();
-            let lift = 0.30 * (1.0 - v / 0.32).max(0.0).powi(2);
-            let (s, c) = (u * TAU).sin_cos();
-            let q = p(
-                side * 0.56 + c * 0.24 * body,
-                0.20 + lift + s * 0.21 * body,
-                z,
-            );
-            (q, [u * 1.4, v * 3.0])
-        };
-        white.sheet(24, 30, hull);
-        red.sheet(24, 30, |u, v| {
-            let (q, uv) = hull(u, v * 0.96 + 0.02);
-            let stripe = (q - p(side * 0.56, 0.20, -1.5 + 3.0 * v)) * 1.012;
-            let up = p(side * 0.56, 0.20, -1.5 + 3.0 * v) + stripe;
-            // Only the upper half is red.
-            (
-                if (u * TAU).sin() > 0.12 {
-                    up
-                } else {
-                    p(side * 0.56, 0.30, -1.5 + 3.0 * v)
-                },
-                uv,
-            )
-        });
-    }
-    white.block(Vec3::new(1.35, 0.07, 1.75), 0.03, p(0.0, 0.42, 0.10), turn);
-    for x in [-0.36, 0.36] {
-        red.block(Vec3::new(0.50, 0.09, 0.46), 0.04, p(x, 0.56, 0.52), turn);
-        let back = turn * Quat::from_rotation_x(0.28);
-        red.block(Vec3::new(0.50, 0.56, 0.08), 0.035, p(x, 0.84, 0.80), back);
-        for s in [-1.0, 1.0] {
-            let hub = p(x, 0.62, -0.42);
-            let foot = hub + turn * Vec3::new(s * 0.13, s * 0.13, 0.05);
-            iron.rod(hub + turn * Vec3::new(s * 0.04, 0.0, 0.0), foot, 0.014, 7);
-            white.block(Vec3::new(0.10, 0.03, 0.08), 0.01, foot, turn);
-        }
-    }
-    iron.rod(p(-0.62, 0.62, -0.42), p(0.62, 0.62, -0.42), 0.017, 9);
-    for x in [-0.62, 0.62] {
-        iron.rod(p(x, 0.42, -0.42), p(x, 0.62, -0.42), 0.02, 8);
-    }
-    iron.bent(
-        &[p(0.0, 0.45, -0.1), p(0.0, 0.86, 0.02), p(0.0, 0.92, 0.22)],
-        0.014,
-        8,
-    );
-    red.bead(0.035, p(0.0, 0.92, 0.23), UP);
-    // The number it was called back by.
-    white.turned(
-        &[(0.0, 0.0), (0.20, 0.0), (0.20, 0.02), (0.0, 0.02)],
-        24,
-        p(0.0, 0.62, -0.72),
-        turn * Quat::from_rotation_x(-1.2),
-    );
 }
 
 /// A brass diving helmet, half in the sand.

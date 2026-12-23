@@ -20,7 +20,14 @@ pub type Hole = (Vec2, f32);
 /// Rings and spokes of a top and of the rock under it.
 const ROUND: usize = 72;
 const OUT: usize = 9;
-const DOWN: usize = 16;
+const DOWN: usize = 20;
+/// The row of the rock from which its picture lies flat under it, and the rows of a hole.
+const FLAT: usize = 11;
+const LIP: usize = 7;
+const WALL: usize = 6;
+/// How far round a hole the sand rolls over, and how far down it holds.
+const ROLLS: f32 = 0.22;
+const HOLDS: f32 = 1.0;
 
 /// A deterministic hash of a lattice point, `0.0..1.0`.
 fn hash(x: i32, y: i32, seed: u32) -> f32 {
@@ -105,10 +112,27 @@ fn sheet(
     mesh
 }
 
+/// From vertex `first` of a sheet on, puts its picture on it from below: there the sheet is nearly
+/// level, and would be drawn out to threads. The row that begins it is there twice.
+fn lie_flat(mesh: &mut MeshData, first: usize) {
+    let base = mesh.vertices.len();
+    let below: Vec<Vertex> = (mesh.vertices.iter().skip(first))
+        .map(|v| Vertex::new(v.pos, v.normal, [v.pos[0], v.pos[2]]))
+        .collect();
+    mesh.vertices.extend(below);
+    let (tris, _) = mesh.indices.as_chunks_mut::<3>();
+    for tri in tris {
+        if tri.iter().all(|i| usize::from(*i) >= first) {
+            *tri = tri.map(|i| (usize::from(i) - first + base) as u16);
+        }
+    }
+}
+
 /// Builds `island`. `seed` makes it one of its own.
 pub fn ground(island: &Island, seed: u32, hole: Option<Hole>) -> Ground {
     let columns = ROUND + 1;
-    let angle = |column: usize| (column % ROUND) as f32 / ROUND as f32 * std::f32::consts::TAU;
+    let turn = |column: usize| column as f32 / ROUND as f32;
+    let angle = |column: usize| turn(column % ROUND) * std::f32::consts::TAU;
     let (middle, inner) = hole.unwrap_or((Vec2::ZERO, 0.0));
     let round = |column: usize| Vec2::from_angle(angle(column));
     let rim = |column: usize| round(column) * edge(island, seed, angle(column));
@@ -118,15 +142,18 @@ pub fn ground(island: &Island, seed: u32, hole: Option<Hole>) -> Ground {
             + 0.012 * noise(p.x * 1.7, p.y * 1.7 + 4.0, 0, seed)
     };
     // Clockwise seen from above, so that it faces up.
-    let top = sheet(OUT + 1, columns, |row, column| {
-        let k = row as f32 / OUT as f32;
+    // Over a hole it begins inside it: up its wall, over the lip and out.
+    let lip = if hole.is_some() { LIP } else { 0 };
+    let top = sheet(lip + OUT + 1, columns, |row, column| {
+        let k = row.saturating_sub(lip) as f32 / OUT as f32;
         // Rings crowd towards the edge, and round a hole.
         let k = if hole.is_some() {
             k * k * (3.0 - 2.0 * k)
         } else {
             1.0 - (1.0 - k).powf(1.35)
         };
-        let p = core(column).lerp(rim(column), k);
+        let mouth = core(column) + round(column) * if hole.is_some() { ROLLS } else { 0.0 };
+        let p = mouth.lerp(rim(column), k);
         let away = ((p - middle).length() - inner).max(0.0);
         // Sand runs down into it.
         let dip = if hole.is_some() {
@@ -136,10 +163,19 @@ pub fn ground(island: &Island, seed: u32, hole: Option<Hole>) -> Ground {
         };
         let falls = -0.16 * ((k - 0.93) / 0.07).clamp(0.0, 1.0).powi(2);
         let y = bumps(p) * (1.0 - k.powi(6)) + dip + falls;
+        if row < lip {
+            // From below: straight up, and over in a quarter of a round.
+            let t = (lip - row) as f32 / lip as f32;
+            let over = (t / 0.55).min(1.0) * std::f32::consts::FRAC_PI_2;
+            let sags = 0.03 * noise(turn(column) * 11.0, t * 4.0, 11, seed + 21) * t;
+            let p = core(column) + round(column) * (ROLLS * (1.0 - over.sin()) + sags);
+            let y = y - ROLLS * (1.0 - over.cos()) - (HOLDS - ROLLS) * ((t - 0.55) / 0.45).max(0.0);
+            return (Vec3::new(p.x, y, p.y), [p.x + y * 0.7, p.y - y * 0.7]);
+        }
         (Vec3::new(p.x, y, p.y), [p.x, p.y])
     });
     // The rock hangs down from the edge in ribs, and comes to a few points.
-    let rock = sheet(DOWN + 1, columns, |row, column| {
+    let hangs = |row: usize, column: usize| {
         let u = row as f32 / DOWN as f32;
         let a = angle(column) / std::f32::consts::TAU;
         let ribs = noise(a * 9.0, u * 1.3, 9, seed + 7) * 0.5
@@ -148,26 +184,47 @@ pub fn ground(island: &Island, seed: u32, hole: Option<Hole>) -> Ground {
         let wide = 1.0 - u.powf(1.7);
         let out = wide
             * (1.0 + 0.05 * (u * 9.0).min(1.0) + ribs * 0.34 * (u * 2.6).min(1.0) * wide.max(0.12));
-        let p = core(column).lerp(rim(column), out.max(0.0));
+        // It broke along its layers.
+        let layer = u * 5.0 + 0.7 * noise(a * 6.0, 0.8, 6, seed + 11);
+        let steps = (layer.rem_euclid(1.0) - 0.5) * 0.13 * (u * 5.0).min(1.0) * wide;
+        let p = core(column).lerp(rim(column), (out - steps).max(0.0));
         let ledges = noise(a * 5.0, u * 6.0, 5, seed + 3) * 0.05;
         let down = u.powf(0.82) + ledges * (u * (1.0 - u) * 4.0);
         // Under one side it hangs lower.
         let lean = 0.78 + 0.22 * noise(a * 3.0, 0.4, 3, seed + 5) * (1.0 - u);
         let y = -0.16 - island.deep * down * lean;
-        let length = island.radius * std::f32::consts::TAU * a;
-        (Vec3::new(p.x, y, p.y), [length, -y * 1.2])
+        Vec3::new(p.x, y, p.y)
+    };
+    let mut rock = sheet(DOWN + 1, columns, |row, column| {
+        // In metres round the edge, and in metres down the rock from there.
+        let walked: f32 = (0..row)
+            .map(|row| hangs(row, column).distance(hangs(row + 1, column)))
+            .sum();
+        let round = island.radius * std::f32::consts::TAU * turn(column);
+        (hangs(row, column), [round, walked])
     });
-    let mut rock = rock;
+    lie_flat(&mut rock, FLAT * columns);
     if hole.is_some() {
-        // Down through it.
-        let from = |row: usize| {
-            let (upper, lower) = (-0.62, -island.deep * 0.9);
-            upper + (lower - upper) * row as f32 / 3.0
+        // Down through it, to where the rock outside comes in under it.
+        let from = |row: usize, column: usize| {
+            let (upper, lower) = (-0.62 - HOLDS * 0.8, hangs(DOWN, column).y);
+            upper + (lower - upper) * row as f32 / (WALL - 1) as f32
         };
-        let wall = sheet(4, columns, |row, column| {
-            let p = core(column);
-            let a = angle(column);
-            (Vec3::new(p.x, from(row), p.y), [a * inner, -from(row)])
+        // Its picture is that of the rock, but one stands close to it.
+        const FINER: f32 = 2.6;
+        let wall = sheet(WALL, columns, |row, column| {
+            let a = turn(column);
+            let rough = noise(a * 9.0, row as f32 * 0.9, 9, seed + 31)
+                + 0.5 * noise(a * 19.0, row as f32 * 1.7, 19, seed + 32);
+            let off = if row + 1 == WALL {
+                0.0
+            } else {
+                0.07 + 0.06 * rough
+            };
+            let p = core(column) + round(column) * off;
+            let round = a * std::f32::consts::TAU * inner;
+            let uv = [round * FINER, -from(row, column) * FINER];
+            (Vec3::new(p.x, from(row, column), p.y), uv)
         });
         let base = rock.vertices.len() as u16;
         rock.vertices.extend(wall.vertices.iter().map(|v| {
@@ -210,7 +267,9 @@ mod tests {
                 (Vec2::new(at.x, at.z), FUNNEL_RADIUS)
             });
             let ground = ground(island, index as u32, hole);
-            for v in &ground.top.vertices {
+            // But not the wall of a hole, which is seen from within it.
+            let wall = if hole.is_some() { LIP * (ROUND + 1) } else { 0 };
+            for v in ground.top.vertices.iter().skip(wall) {
                 assert!(v.normal[1] > 0.3, "{index}: {v:?}");
             }
             let out = (ground.rock.vertices.iter().take((ROUND + 1) * 4))

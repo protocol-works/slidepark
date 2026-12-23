@@ -6,15 +6,14 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::plan::{self, BED, ISLANDS, PUFFS};
+use super::super::plan::{self, BED, HOOP as WIDE};
 use super::super::state::Sky;
 use super::sparks::{self, Spark};
 use super::unseen;
 use crate::interact::kit::Parts;
 use crate::zone::{BuildCtx, BuildResult};
 
-/// How wide a hoop is, from its middle, and how many bulbs it has.
-const WIDE: f32 = 1.95;
+/// How many bulbs a hoop has.
 const BULBS: u32 = 26;
 /// Seconds in which the bulbs swell and calm down.
 const SWELLS: f32 = 0.7;
@@ -53,20 +52,9 @@ impl Hoops {
             .with_color_hex(0xd8dce4)
             .with_metallic(0.45)
             .with_rim(0.0);
-        // To the edge of what is leapt to.
-        let island = |k: usize| (ISLANDS[k].at, ISLANDS[k].radius);
-        let leaps = [
-            (PUFFS[1].at, (PUFFS[2].at, 0.0)),
-            (PUFFS[3].at, island(plan::TOWER)),
-            (PUFFS[2].at, island(plan::STAND)),
-            (PUFFS[0].at, (PUFFS[6].at, 0.0)),
-            (PUFFS[7].at, (PUFFS[8].at, 0.0)),
-        ];
         let mut frames = Parts::new();
         let mut all = Vec::new();
-        for (from, (to, wide)) in leaps {
-            let way = (to - from).with_y(0.0).normalize_or(Vec3::Z);
-            let at = from.lerp(to - way * (wide + 0.4), 0.55) + Vec3::Y * 2.3;
+        for (at, way) in plan::hoops() {
             let side = way.cross(Vec3::Y);
             let on = |a: f32, r: f32| at + (side * a.sin() + Vec3::Y * a.cos()) * r;
             // Two rings with struts between them, a channel for the bulbs.
@@ -117,7 +105,7 @@ impl Hoops {
                 for face in [-1.0, 1.0] {
                     let foot = on(a, WIDE + 0.085) + way * (face * 0.07);
                     let out = Quat::from_rotation_arc(Vec3::Y, way * face);
-                    glass.sheet(8, 7, |u, v| {
+                    glass.sheet(7, 5, |u, v| {
                         let (b, c) = (-u * TAU, v * PI);
                         let r = 0.062 * c.sin().powf(0.85);
                         let q = out * Vec3::new(b.cos() * r, 0.080 * c.cos(), b.sin() * r);

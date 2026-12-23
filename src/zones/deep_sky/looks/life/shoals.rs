@@ -98,19 +98,19 @@ fn vs_main(v: VertIn) -> Streak {
     let id = v.pos.x;
     let h = hash22(vec2<f32>(id, 5.0));
     let way = way_of(id);
-    let long = model.custom[2].w * (0.5 + h.x);
+    let long = model.custom[2].w * (0.5 + h.x) * 1.7;
     let back = 0.5 + 0.5 * v.uv.y;
     // A little ahead of the head too, for the glow round it.
     let p = way.at - way.on * long * (back * 1.08 - 0.08);
     let look = p - scene.camera_pos.xyz;
     let far = length(look);
     let side = normalize(cross(way.on, look));
-    let wide = max(0.085 * (0.6 + 0.8 * h.y), far * 0.0021);
+    let wide = max(0.050 * (0.6 + 0.8 * h.y), far * 0.0017);
     var out: Streak;
     out.clip_pos = scene.view_proj * vec4<f32>(p + side * v.uv.x * wide, 1.0);
     out.at = vec2<f32>(v.uv.x, back);
     // None of them right before the eye.
-    out.much = (0.35 + 0.65 * h.y) * clamp(0.085 / wide, 0.35, 1.0) * smoothstep(1.5, 7.0, far);
+    out.much = (0.35 + 0.65 * h.y) * clamp(0.060 / wide, 0.35, 1.0) * smoothstep(model.custom[7].y, model.custom[7].z, far) * model.custom[7].x;
     return out;
 }
 @fragment
@@ -118,7 +118,7 @@ fn fs_main(in: Streak) -> @location(0) vec4<f32> {
     let across = exp(-in.at.x * in.at.x * 9.0);
     let along = in.at.y * 1.08 - 0.08;
     let tail = pow(clamp(1.0 - along, 0.0, 1.0), 2.4) * smoothstep(-0.03, 0.02, along);
-    let head = exp(-along * along * 1600.0) * exp(-in.at.x * in.at.x * 5.0) * 2.6;
+    let head = exp(-along * along * 1600.0) * exp(-in.at.x * in.at.x * 7.0) * 1.7;
     let c = mix(vec3<f32>(1.0, 0.52, 0.16), vec3<f32>(1.0, 0.86, 0.58), tail);
     return vec4<f32>(c * (across * tail * 0.80 + head) * in.much * 0.72, 1.0);
 }
@@ -206,7 +206,7 @@ pub const SHOALS: [Shoal; 7] = [
     },
 ];
 /// How many there are in each.
-const MANY: usize = 185;
+const MANY: usize = 140;
 
 /// A fish that swims along `-Z`, one metre long, as number `id`.
 fn fish(id: f32) -> MeshData {
@@ -308,5 +308,6 @@ impl School {
 fn on_round(mut look: ShaderMaterial, shoal: &Shoal) -> ShaderMaterial {
     look.uniforms[..3].copy_from_slice(&shoal.round);
     look.uniforms[4..7].copy_from_slice(&shoal.colours);
+    look.uniforms[7] = [1.0, 1.5, 7.0, 0.0];
     look
 }

@@ -183,6 +183,8 @@ pub struct Moment {
     pub viewer: Viewer,
     /// What the player is carrying, as the HUD calls it.
     pub carrying: Option<&'static str>,
+    /// Whether they have tried the same thing in vain a few times.
+    pub puzzled: bool,
     /// Whether now is a time to talk.
     pub hush: Hush,
 }
@@ -247,7 +249,11 @@ struct Watch {
     /// What is carried, and since when.
     carrying: Option<&'static str>,
     holds: f32,
+    puzzled: bool,
 }
+
+/// As good as so many seconds without getting anything done: having tried the same thing in vain.
+const PUZZLED: f32 = 80.0;
 
 /// Something that has not happened.
 const NEVER: f32 = f32::INFINITY;
@@ -270,6 +276,7 @@ impl Watch {
             told: NEVER,
             carrying: now.carrying,
             holds: NEVER,
+            puzzled: now.puzzled,
         }
     }
 
@@ -315,6 +322,10 @@ impl Watch {
         if now.carrying != self.carrying {
             (self.carrying, self.holds) = (now.carrying, 0.0);
         }
+        if now.puzzled && !self.puzzled {
+            self.idle = self.idle.max(PUZZLED);
+        }
+        self.puzzled = now.puzzled;
     }
 
     /// Whether `line` can be said now.

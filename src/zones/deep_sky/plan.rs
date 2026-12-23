@@ -57,7 +57,8 @@ const fn puff(x: f32, y: f32, z: f32, radius: f32) -> Puff {
 }
 
 /// By the lamp post; two on the way to the stand; to the tower and under the end of its board; to the
-/// rock; to the telescope; and two from there to her flukes, where nothing is to be done but leap.
+/// rock; to the telescope; and two from there onto her tail, and in ever
+/// higher leaps along her back to the beach.
 pub const PUFFS: [Puff; 9] = [
     puff(-7.6, -0.5, 11.6, 2.2),
     puff(-0.8, -0.7, 5.6, 2.6),
@@ -67,8 +68,29 @@ pub const PUFFS: [Puff; 9] = [
     puff(10.3, -0.5, 19.4, 2.2),
     puff(-5.4, -0.2, 5.4, 2.1),
     puff(-17.6, 1.4, -6.6, 2.4),
-    puff(-27.4, 3.2, -10.4, 2.8),
+    puff(-27.4, 5.6, -10.4, 2.8),
 ];
+
+/// How wide the hoops to leap through are, from their middle.
+pub const HOOP: f32 = 1.95;
+
+/// Where they stand, between one thing to leap from and the next, and the way through them: where
+/// somebody flies who ran across the first without stopping.
+pub fn hoops() -> [(Vec3, Vec3); 5] {
+    // To the edge of what is leapt to.
+    let island = |k: usize| (ISLANDS[k].at, ISLANDS[k].radius);
+    [
+        (PUFFS[1].at, (PUFFS[2].at, 0.0)),
+        (PUFFS[3].at, island(TOWER)),
+        (PUFFS[2].at, island(STAND)),
+        (PUFFS[0].at, (PUFFS[6].at, 0.0)),
+        (PUFFS[7].at, (PUFFS[8].at, 0.0)),
+    ]
+    .map(|(from, (to, wide))| {
+        let way = (to - from).with_y(0.0).normalize_or(Vec3::Z);
+        (from.lerp(to - way * (wide + 0.4), 0.55) + Vec3::Y * 2.5, way)
+    })
+}
 
 /// The top of the cloud under everything, the bed of the sea, and its surface.
 pub const CLOUD: f32 = -9.0;

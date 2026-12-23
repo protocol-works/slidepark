@@ -9,6 +9,7 @@ use relic::prelude::*;
 
 use self::shoals::{SHOALS, School};
 use super::super::plan::PUFFS;
+use super::super::state::Sky;
 use crate::zone::{BuildCtx, BuildResult};
 
 /// Everything that moves by itself in either world.
@@ -17,7 +18,14 @@ pub struct Life {
     streaks: Vec<NodeId>,
     still: Vec<NodeId>,
     jellies: Vec<NodeId>,
+    /// How many of the near swarms are there by night, `0.0..=1.0`, and when that was.
+    swarms: f32,
+    then: f32,
 }
+
+/// The two swarms that go round far out: they are there from the first night on. The near ones come
+/// with her second star.
+const WIDE: usize = SHOALS.len() - 2;
 
 impl Life {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
@@ -34,16 +42,27 @@ impl Life {
             streaks,
             still,
             jellies,
+            swarms: 0.0,
+            then: 0.0,
         })
     }
 
     /// `sag` is how far each cloud, or jellyfish, is pressed in, in metres.
-    pub fn show(&self, scene: &mut Scene, wet: bool, who: Vec3, sag: &[f32]) {
+    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
+        let dt = (time - self.then).clamp(0.0, 0.1);
+        self.then = time;
+        let (wet, who, sag) = (sky.wet, sky.eye, &sky.sag);
+        let to = f32::from(u8::from(sky.lit() >= 2));
+        self.swarms += (to - self.swarms).clamp(-dt / 4.0, dt / 4.0);
         for node in self.fish.iter().chain(&self.still).chain(&self.jellies) {
             scene.set_visible(*node, wet);
         }
-        for node in &self.streaks {
-            scene.set_visible(*node, !wet);
+        for (k, node) in self.streaks.iter().enumerate() {
+            let much = if k < WIDE { self.swarms } else { 0.55 + 0.45 * self.swarms };
+            scene.set_visible(*node, !wet && much > 0.0);
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[7] = [much, 6.0, 19.0, 0.0];
+            }
         }
         for node in if wet { &self.fish } else { &self.streaks } {
             if let Some(shader) = scene.shader_mut(*node) {

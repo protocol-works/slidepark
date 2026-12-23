@@ -141,7 +141,7 @@ pub struct Company {
     stone: NodeId,
     trail: Trail,
     net: NodeId,
-    parasol: [NodeId; 2],
+    parasol: parasol::Parasol,
     did: [Did; KEEPS],
     at: usize,
     tenth: f32,

@@ -7,15 +7,16 @@ pub mod bones;
 mod drawing;
 pub mod skins;
 
+use std::collections::HashSet;
 use std::f32::consts::{PI, TAU};
 
-use relic::core::{LineSegments, LineVertexData};
+use relic::core::{LineSegments, LineVertexData, Vertex};
 use relic::prelude::*;
 
 use self::drawing::{drawing, fill, stars as points};
 use self::skins::{ALIVE_WGSL, GALAXY_WGSL, JAW_WGSL, PLACE_WGSL, STARS_WGSL, WITHIN_WGSL};
 use super::super::plan::{self, HOLES, JAW, SIZE};
-use super::super::state::Sky;
+use super::super::state::{REFUSES, Sky};
 use super::sparks;
 use super::water::sunken;
 use super::{hash, unseen};
@@ -47,19 +48,19 @@ const MAKE: Make<'static> = Make {
     ],
     straps: &[],
     from_below: false,
-    one_side: true,
+    one_side: false,
 };
 
 /// The three places a star goes into: brass sockets with leaves that stand open on the one side it can
 /// come from, and a closed cup behind.
-fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<[NodeId; HOLES]> {
+fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<[[NodeId; 2]; HOLES]> {
     let brass = (ctx.assets.material(scene, "links", "tram_brass", 1.0)?)
         .with_color_hex(0xf2c069)
         .with_metallic(0.45)
         .with_rim(0.25);
     let brass = brass.with_double_sided(true);
     Ok(std::array::from_fn(|index| {
-        let mut parts = Parts::new();
+        let (mut parts, mut leaves) = (Parts::new(), Parts::new());
         let (_, out) = plan::hole(index);
         let turn = Quat::from_rotation_arc(Vec3::Y, out);
         // Her brow stands out over her eye.
@@ -90,18 +91,21 @@ fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<[NodeId; HO
             let a = k as f32 / 12.0 * TAU;
             let (sin, cos) = a.sin_cos();
             // A leaf, hollowed, that leans out as those of a lily do.
-            parts.sheet(6, 8, |u, v| {
+            leaves.sheet(6, 8, |u, v| {
                 let x = u * 2.0 - 1.0;
                 let wide = 0.165 * (v * PI * 0.94 + 0.19).sin().max(0.02);
                 let r = 0.62 + 0.62 * v * v + 0.05 * x * x;
                 let y = 0.03 + 0.62 * v - 0.18 * v * v * v;
-                let q = p(cos * r - sin * wide * x, y, sin * r + cos * wide * x);
+                let q = Vec3::new(cos * r - sin * wide * x, y, sin * r + cos * wide * x);
                 (q, [u * 0.3, v * 0.8])
             });
             parts.bead(0.032, p(cos * 0.66, 0.06, sin * 0.66), Quat::IDENTITY);
         }
-        let mesh = Mesh::new(Geometry::custom(parts.mesh()), brass);
-        scene.add(mesh.with_name("sockets"))
+        // The leaves stand about their own axis, so that they can shut.
+        [parts, leaves].map(|parts| {
+            let mesh = Mesh::new(Geometry::custom(parts.mesh()), brass);
+            scene.add(mesh.with_name("sockets"))
+        })
     }))
 }
 
@@ -134,6 +138,30 @@ fn wide_eyed(mut mesh: MeshData) -> MeshData {
         }
     }
     mesh
+}
+
+/// The same without the knobs on her head: they are drawn on glass, and would hang in it as bubbles.
+fn smooth_headed(mesh: &MeshData) -> MeshData {
+    let key = |v: &Vertex| v.pos.map(f32::to_bits);
+    let knobs: HashSet<[u32; 3]> = (body::knobs().iter())
+        .flat_map(|(_, knob)| knob.vertices.iter().map(key))
+        .collect();
+    let mut smooth = MeshData::new(mesh.vertices.clone(), Vec::new());
+    for tri in mesh.indices.as_chunks::<3>().0 {
+        let of = |k: &u16| mesh.vertices.get(usize::from(*k));
+        if !(tri.iter().filter_map(of)).all(|v| knobs.contains(&key(v))) {
+            smooth.indices.extend(tri);
+        }
+    }
+    smooth
+}
+
+/// Looks out of her left side: the one ball there is, put into the other place.
+fn left_eyed(mut look: ShaderMaterial) -> ShaderMaterial {
+    let (at, out) = body::eye(-1.0);
+    look.uniforms[11] = at.extend(0.0).to_array();
+    look.uniforms[12] = out.extend(0.0).to_array();
+    look
 }
 
 /// The skin of `whole` without its eyes, and the eyes: glass is drawn over what lies behind it, and a
@@ -216,7 +244,7 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
     }
 
     /// Her by night, in the drawing's place: her skin of `mesh`, the stars in her and her bones.
-    fn night(&self, scene: &mut Scene, mesh: Geometry) -> [NodeId; 3] {
+    fn night(&self, scene: &mut Scene, whole: &MeshData) -> [NodeId; 5] {
         let module = |parts: &[&str]| {
             let all = [
                 MODULE_WGSL,
@@ -236,7 +264,14 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
         for k in 0..HOLES {
             light.uniforms[1 + k] = plan::hole(k).0.extend(0.0).to_array();
         }
-        let galaxy = scene.add(unseen(mesh, light, "galaxy-whale"));
+        let [skin, ball] = eyes_apart(&smooth_headed(whole)).map(Geometry::custom);
+        let mut solid = light.clone().with_depth_write(true);
+        solid.blend_mode = BlendMode::Opaque;
+        let left = left_eyed(solid.clone()).with_double_sided(false);
+        let left = scene.add(unseen(ball.clone(), left, "galaxy-eye"));
+        let right = solid.clone().with_double_sided(false);
+        let right = scene.add(unseen(ball, right, "galaxy-eye"));
+        let galaxy = scene.add(unseen(skin, light, "galaxy-whale"));
         let stars = module(&[STARS_WGSL])
             .additive()
             .with_depth_write(false)
@@ -245,13 +280,13 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
         let within = scene.add(unseen(dots, stars, "stars-within"));
         let frame = Geometry::custom(bones::bones());
         let bones = scene.add(unseen(frame, module(&[bones::BONES_WGSL]), "her-bones"));
-        [galaxy, within, bones]
+        [galaxy, within, bones, right, left]
     }
 }
 
 /// Her as she is once all her stars are there, somewhere else than in her room.
 pub struct Abroad {
-    nodes: [NodeId; 3],
+    nodes: [NodeId; 5],
     phase: f32,
 }
 
@@ -259,8 +294,7 @@ impl Abroad {
     /// `place` is where she is, and how large.
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, place: Transform) -> BuildResult<Self> {
         let cut = Cut::new(scene, ctx)?;
-        let whole = Geometry::custom(wide_eyed(whale::whole(&MAKE)));
-        let nodes = cut.night(scene, whole);
+        let nodes = cut.night(scene, &wide_eyed(whale::whole(&MAKE)));
         for node in nodes {
             if let Some(own) = scene.transform_mut(node) {
                 *own = place;
@@ -271,6 +305,10 @@ impl Abroad {
                 }
                 shader.uniforms[5] = [1.15, 0.0, 0.0, 0.0];
             }
+        }
+        // From outside only what faces one is to be seen of her.
+        if let Some(shader) = scene.shader_mut(nodes[0]) {
+            shader.double_sided = false;
         }
         // Of her bones the third uniform row is not a hole, but how much of her is sea.
         if let Some(shader) = scene.shader_mut(nodes[2]) {
@@ -286,7 +324,7 @@ impl Abroad {
             if let Some(shader) = scene.shader_mut(node) {
                 shader.uniforms[0] = [1.0, self.phase, 1.0, 0.0];
                 shader.uniforms[STROKE][1] = 0.22;
-                shader.uniforms[4][0] = time;
+                shader.uniforms[4] = [time, 0.86, 0.0, 0.0];
             }
         }
     }
@@ -295,11 +333,14 @@ impl Abroad {
 /// Her, in every state she is in.
 pub struct Whale {
     alive: NodeId,
-    eyes: NodeId,
+    eyes: [NodeId; 2],
+    /// The same by night.
+    embers: [NodeId; 2],
     galaxy: NodeId,
     within: NodeId,
     bones: NodeId,
-    sockets: [NodeId; HOLES],
+    /// The cup and its leaves.
+    sockets: [[NodeId; 2]; HOLES],
     lines: NodeId,
     stars: NodeId,
     /// The rims of the three places, dark and waiting.
@@ -329,10 +370,11 @@ impl Whale {
             ALIVE_WGSL,
         ];
         let skin = dressed(sunken(true, &parts), cut.hide, LOOK);
-        let eyes = scene.add(unseen(balls, skin.clone(), "her-eyes"));
+        let eyes = [skin.clone(), left_eyed(skin.clone())]
+            .map(|look| scene.add(unseen(balls.clone(), look, "her-eyes")));
         let skin = skin.transparent().with_depth_write(false);
         let alive = scene.add(unseen(glass, skin, "sky-whale"));
-        let [galaxy, within, bones] = cut.night(scene, Geometry::custom(whole));
+        let [galaxy, within, bones, right, left] = cut.night(scene, &whole);
         let sockets = sockets(scene, ctx)?;
 
         let strokes = drawing();
@@ -372,6 +414,7 @@ impl Whale {
         Ok(Self {
             alive,
             eyes,
+            embers: [right, left],
             galaxy,
             within,
             bones,
@@ -425,7 +468,8 @@ impl Whale {
         }
         ease(&mut self.drawn, 1.0 - galaxy, 1.0);
 
-        for node in [self.alive, self.eyes, self.galaxy, self.within, self.bones] {
+        let all = [self.alive, self.galaxy, self.within, self.bones];
+        for node in all.into_iter().chain(self.eyes).chain(self.embers) {
             if let Some(place) = scene.transform_mut(node) {
                 (place.position, place.rotation) = (berth.at, berth.turn);
                 place.scale = Vec3::splat(SIZE);
@@ -437,13 +481,24 @@ impl Whale {
             }
         }
         scene.set_visible(self.alive, alive);
-        scene.set_visible(self.eyes, alive);
+        for node in self.eyes {
+            scene.set_visible(node, alive);
+        }
+        for node in self.embers {
+            scene.set_visible(node, !alive && galaxy > 0.0);
+            if let Some(shader) = scene.shader_mut(node) {
+                shader.uniforms[4][0] = time;
+            }
+        }
         scene.set_visible(self.galaxy, !alive);
         if let Some(shader) = scene.shader_mut(self.galaxy) {
             for (k, lit) in self.lit.iter().enumerate() {
                 shader.uniforms[1 + k][3] = *lit;
             }
-            shader.uniforms[4][0] = time;
+            // Before the jetty one stands close to her, and must not see one skin through another.
+            let solid = (sky.show.gape() * 2.0).min(1.0);
+            shader.uniforms[4] = [time, solid, 0.0, 0.0];
+            shader.depth_write = solid >= 1.0;
         }
         // In the sea they are what one sees in the glass of her, dim behind the skin.
         scene.set_visible(self.within, alive || galaxy > 0.0);
@@ -463,12 +518,23 @@ impl Whale {
             shader.uniforms[4][0] = time;
         }
         let still = self.swing * f32::from(u8::from(alive || galaxy > 0.0));
-        for (k, node) in self.sockets.into_iter().enumerate() {
+        for (k, [cup, leaves]) in self.sockets.into_iter().enumerate() {
             let bend = sky.show.bend() * SIZE;
             let (at, turn) = bowed(plan::hole(k).0, self.phase, still, bend);
-            if let Some(place) = scene.transform_mut(node) {
-                place.position = berth.at + berth.turn * at * SIZE;
-                place.rotation = berth.turn * turn;
+            let (at, turn) = (berth.at + berth.turn * at * SIZE, berth.turn * turn);
+            if let Some(place) = scene.transform_mut(cup) {
+                (place.position, place.rotation) = (at, turn);
+            }
+            // A star from the wrong side: they shut and open, once.
+            let shut = (sky.refused[k] / REFUSES * PI).clamp(0.0, PI).sin().powi(2);
+            let out = plan::hole(k).1;
+            let lifts = if k == plan::EYE { 0.16 } else { 0.0 };
+            if let Some(place) = scene.transform_mut(leaves) {
+                place.position = at + turn * out * lifts;
+                place.rotation = turn
+                    * Quat::from_rotation_arc(Vec3::Y, out)
+                    * Quat::from_rotation_y(0.9 * shut);
+                place.scale = Vec3::new(1.0 - 0.62 * shut, 1.0 + 0.35 * shut, 1.0 - 0.62 * shut);
             }
         }
         let drawn = !alive && self.drawn > 0.01;
@@ -478,11 +544,13 @@ impl Whale {
                 (place.position, place.rotation) = (berth.at, berth.turn);
             }
         }
+        // With every star the drawing gets clearer.
+        let all: f32 = self.lit.iter().sum();
         if let Some(lines) = scene.lines_mut(self.lines) {
-            lines.emissive = 0.40 * self.drawn;
+            lines.emissive = (0.10 + 0.10 * all) * self.drawn;
         }
         if let Some(shader) = scene.shader_mut(self.stars) {
-            shader.uniforms[0][0] = self.drawn;
+            shader.uniforms[0][0] = self.drawn * (0.40 + 0.25 * all);
         }
         for (k, node) in self.rims.iter().enumerate() {
             if let Some(rim) = scene.lines_mut(*node) {

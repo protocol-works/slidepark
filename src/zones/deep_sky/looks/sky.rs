@@ -96,7 +96,9 @@ fn heaped(p: vec2<f32>, k: i32) -> f32 {
     let way = line.zw - line.xy;
     let on = line.xy + way * clamp(dot(p - line.xy, way) / dot(way, way), 0.0, 1.0);
     let off = p - on;
-    return heap.x * exp(-dot(off, off) / (heap.y * heap.y));
+    // In heads, not as a wall.
+    let heads = 0.55 + 0.35 * noise2(p / 3.4 + 2.0) + 0.45 * noise2(slanted(p) / 7.0 + 8.0);
+    return heap.x * heads * exp(-dot(off, off) / (heap.y * heap.y));
 }
 fn top(p: vec2<f32>, fine: f32) -> f32 {
     let dent = model.custom[2];
@@ -127,7 +129,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let wrap = clamp(dot(n, moon) * 0.66 + 0.34, 0.0, 1.0);
     let toward = max(dot(-view, moon), 0.0);
     let wool = noise2(slanted(p) / 2.3 + scene.time.x * 0.05) * 0.6 + noise2(p / 0.9 - scene.time.x * 0.07) * 0.4;
-    var c = mix(vec3<f32>(0.0060, 0.0090, 0.0270), vec3<f32>(0.0360, 0.0480, 0.0980), deep * deep) * (0.60 + 0.40 * n.y);
+    var c = mix(vec3<f32>(0.0060, 0.0090, 0.0270), vec3<f32>(0.0480, 0.0620, 0.1220), deep * deep) * (0.60 + 0.40 * n.y);
     c += vec3<f32>(0.330, 0.390, 0.540) * wrap * wrap * deep * (0.20 + 0.80 * deep) * (0.72 + 0.50 * wool * fine);
     let thin = pow(1.0 - max(dot(n, view), 0.0), 2.4);
     c += vec3<f32>(0.330, 0.360, 0.470) * thin * (0.06 + 0.94 * pow(toward, 4.0)) * deep;
@@ -190,7 +192,7 @@ struct Light {
 const AIR: Light = Light {
     way: MOON,
     colour: 0xc3d2ff,
-    strength: 3.4,
+    strength: 2.8,
     round: (0x7088d8, 0x8088b8, 0.80),
     fog: (0x263150, 30.0, 420.0),
 };

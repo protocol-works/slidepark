@@ -85,6 +85,29 @@ pub const VOICES: &[Voice] = &[
             t(0.1, TitleWhoosh, Used, 0.4).at_rate(0.7),
         ],
     ),
+    // Not from there: the leaves shut, two notes go down.
+    voice(
+        "sky-not-so",
+        8.0,
+        &[
+            t(0.0, SocketClunk, Used, 0.3).at_rate(0.9),
+            t(0.05, PianoNote, Used, 0.35).at_rate(0.9),
+            t(0.45, PianoNote, Used, 0.30).at_rate(0.75),
+        ],
+    )
+    .spaced(1.0),
+    // Through a hoop: up the ladder.
+    voice(
+        "sky-hoop",
+        6.0,
+        &[
+            t(0.0, GlassClink, Used, 0.35).at_rate(1.0),
+            t(0.05, TitleWhoosh, Used, 0.3).at_rate(1.4),
+            t(0.09, GlassClink, Used, 0.30).at_rate(1.25),
+            t(0.18, GlassClink, Used, 0.25).at_rate(1.5),
+        ],
+    )
+    .spaced(0.5),
     // It rings through all of her, and she answers in her sleep.
     voice(
         "sky-lit",

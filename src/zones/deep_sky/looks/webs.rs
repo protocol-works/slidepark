@@ -8,12 +8,18 @@ use relic::prelude::*;
 
 use super::super::plan;
 use super::super::state::Sky;
+use super::super::state::show::ease;
 use super::sparks::{self, Spark};
 use super::{hash, unseen};
 use crate::neon::{Neon, Shape, Turns};
 
+/// Seconds it takes something to wake.
+const WAKES: f32 = 4.0;
+
 /// One that hangs far out.
 struct Hung {
+    /// How many stars she has to have before it lights up.
+    wakes: usize,
     shape: fn() -> Shape,
     thick: f32,
     at: Vec3,
@@ -25,6 +31,7 @@ struct Hung {
 const FAR: [Hung; 4] = [
     // A pinwheel behind her, as wide as the park.
     Hung {
+        wakes: 3,
         shape: || winds(58.0, 5, 2.4, 26.0, 0.02),
         thick: 0.50,
         at: Vec3::new(-34.0, 44.0, -150.0),
@@ -32,6 +39,7 @@ const FAR: [Hung; 4] = [
         seconds: 96.0,
     },
     Hung {
+        wakes: 2,
         shape: || Shape::web(21.0, 17, 11, 0.78),
         thick: 0.17,
         at: Vec3::new(58.0, 17.0, -44.0),
@@ -39,6 +47,7 @@ const FAR: [Hung; 4] = [
         seconds: -74.0,
     },
     Hung {
+        wakes: 2,
         shape: || Shape::lattice([4, 4, 4], 7.0, 0.62),
         thick: 0.22,
         at: Vec3::new(76.0, 30.0, 40.0),
@@ -46,10 +55,11 @@ const FAR: [Hung; 4] = [
         seconds: -84.0,
     },
     Hung {
-        shape: || Shape::web(16.0, 15, 9, 0.12),
-        thick: 0.14,
-        at: Vec3::new(-46.0, 14.0, 34.0),
-        turned: (0.95, 0.06),
+        wakes: 2,
+        shape: || Shape::web(24.0, 15, 9, 0.12),
+        thick: 0.20,
+        at: Vec3::new(-82.0, 30.0, 30.0),
+        turned: (1.15, 0.06),
         seconds: 66.0,
     },
 ];
@@ -75,8 +85,11 @@ fn winds(radius: f32, arms: u32, turns: f32, depth: f32, hue: f32) -> Shape {
 
 /// Everything that turns here.
 pub struct Webs {
-    far: Neon,
+    /// Those that wake with her second star, and with her last.
+    far: [Neon; 2],
     funnels: Neon,
+    /// How far each of her stars has woken what goes with it, `0.0..=1.0`.
+    awake: [f32; 3],
     wheel: NodeId,
     turn: f32,
     then: f32,
@@ -84,7 +97,7 @@ pub struct Webs {
 
 impl Webs {
     pub fn new(scene: &mut Scene) -> Self {
-        let mut far = Neon::default();
+        let mut far = [Neon::default(), Neon::default()];
         let turns = |seconds: f32| Turns {
             round: Vec3::Z,
             seconds,
@@ -93,7 +106,7 @@ impl Webs {
             let (yaw, pitch) = one.turned;
             let place = Transform::from_translation(one.at)
                 .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch));
-            let node = far.hang(scene, &(one.shape)(), one.thick, place, turns(one.seconds));
+            let node = far[one.wakes.saturating_sub(2).min(1)].hang(scene, &(one.shape)(), one.thick, place, turns(one.seconds));
             glow(scene, node);
         }
         // The way of what rises off the stand, and of what runs through the beach.
@@ -117,6 +130,7 @@ impl Webs {
         Self {
             far,
             funnels,
+            awake: [0.0; 3],
             wheel,
             turn: 0.0,
             then: 0.0,
@@ -127,10 +141,24 @@ impl Webs {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
         let galaxy = sky.show.galaxy();
+        // Every star she gets wakes a part of the night, slowly.
+        let lit = sky.lit();
+        for (k, awake) in self.awake.iter_mut().enumerate() {
+            let to = f32::from(u8::from(lit > k));
+            *awake += (to - *awake).clamp(-dt / WAKES, dt / WAKES);
+        }
+        let [first, second, last] = self.awake.map(ease);
         let calm = if sky.wet { 0.42 } else { 0.62 };
-        self.far.run(scene, time, calm + 0.38 * galaxy);
-        // Once she is full there is nothing for them to lead to.
-        self.funnels.run(scene, time, 0.75 * (1.0 - galaxy));
+        for (webs, share) in self.far.iter_mut().zip([
+            second * (calm + 0.38 * galaxy),
+            last * galaxy * (calm + 0.38 * galaxy),
+        ]) {
+            webs.run(scene, time, share);
+        }
+        // They show the way in from the start, faintly; full light comes with the first star. Once she
+        // has all of them there is nothing for them to lead to.
+        let hint = 0.26 + 0.54 * first;
+        self.funnels.run(scene, time, hint * (1.0 - galaxy));
         self.turn = (self.turn + dt * TAU / 150.0) % TAU;
         scene.set_visible(self.wheel, galaxy > 0.0);
         let berth = sky.berth();
@@ -159,7 +187,7 @@ fn glow(scene: &mut Scene, node: NodeId) {
 
 /// The stars of the wheel: two long arms and two short ones, warm within and blue at their ends, with
 /// room in the middle for her.
-fn arms() -> Vec<Spark> {
+pub fn arms() -> Vec<Spark> {
     (0..5200_u32)
         .map(|k| {
             let roll = |j: u32| hash(k, 700 + j);

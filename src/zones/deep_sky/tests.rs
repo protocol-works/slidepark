@@ -86,6 +86,7 @@ impl Faller {
                 look: Vec3::NEG_Z,
                 wet: false,
                 whale: Some(ROOST),
+                lift: 1.0,
                 parasol: None,
             },
             flight: Flight::Own,
@@ -128,6 +129,44 @@ fn a_cloud_throws_one_up_higher_every_time() {
         assert!(tops.iter().all(|t| *t < 15.5), "{tops:?}");
         assert!(tops.len() > 5);
     }
+}
+
+/// The beach can be reached by night without ever touching a hoop, and by day it lies under water.
+#[test]
+fn the_beach_can_always_be_reached() {
+    /// Metres per second, and per second squared, by which somebody gets along in the air.
+    const PACE: f32 = 5.2;
+    const STEERS: f32 = 7.0;
+    let beach = ISLANDS[plan::BEACH];
+    assert!(beach.at.y + 4.0 < plan::SURFACE);
+    let mut faller = Faller::at(PUFFS[7].at + Vec3::Y * 2.0);
+    // The clouds, her tail, her back, and each only once one is high enough for the next.
+    let way = [
+        (PUFFS[7].at, 9.5),
+        (PUFFS[8].at, 18.4),
+        (Vec3::new(-20.0, 0.0, -14.0), 29.5),
+        (beach.at + Vec3::new(-2.6, 0.0, 1.0), 100.0),
+    ];
+    let mut leg = 0;
+    for tick in 0..60 * 90 {
+        let feet = faller.walks.feet;
+        if feet.y > way[leg].1 && faller.walks.velocity.y > 0.0 {
+            leg += 1;
+        }
+        let wish = ((way[leg].0 - feet).with_y(0.0) * 2.0).clamp_length_max(PACE);
+        let flat = faller.walks.velocity.with_y(0.0);
+        faller.walks.velocity += (wish - flat).clamp_length_max(STEERS * TICK);
+        faller.tick(TICK);
+        let off = (faller.walks.feet - beach.at).with_y(0.0).length();
+        let over = faller.walks.feet.y - beach.at.y;
+        assert!(off > beach.radius || over > -1.0 || over < -5.0, "into its rock");
+        assert!(faller.walks.feet.y > -4.0, "off it on leg {leg}");
+        if off < beach.radius * 0.8 && over.abs() < 0.3 {
+            println!("there after {:.1} s", tick as f32 * TICK);
+            return;
+        }
+    }
+    panic!("on leg {leg}, at {}", faller.walks.feet);
 }
 
 /// Whoever falls off anywhere is soon back on an island, and is never thrown against its rock.

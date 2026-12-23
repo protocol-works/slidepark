@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::super::state::Sky;
 use super::unseen;
 use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
@@ -23,7 +24,7 @@ fn shaped(p: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     let open = how.x;
     var q = p;
     let k = min(uv.y, 1.0);
-    let folds = 1.0 - (1.0 - open) * k * 0.62;
+    let folds = 1.0 - (1.0 - open) * k * mix(0.86, 0.62, how.y);
     q.x *= folds;
     q.z *= folds;
     q.y -= (1.0 - open) * k * k * 0.42;
@@ -103,8 +104,11 @@ fn canopy() -> MeshData {
     mesh
 }
 
-/// Its pole and ribs, the hand at the origin.
-fn frame() -> MeshData {
+/// The nodes of one: its pole, its ribs and its canvas.
+pub type Parasol = [NodeId; 3];
+
+/// Its pole and its ribs, the hand at the origin.
+fn frame() -> [MeshData; 2] {
     let mut parts = Parts::new();
     parts.rod(Vec3::Y * -0.16, Vec3::Y * (TALL + 0.02), 0.011, 10);
     parts.cone(
@@ -124,6 +128,8 @@ fn frame() -> MeshData {
     ];
     let crook: Vec<Vec3> = crook.iter().map(|(x, y)| Vec3::new(*x, *y, 0.0)).collect();
     parts.bent(&crook, 0.014, 10);
+    parts.ring(Vec3::Y * (TALL - 0.42), Vec3::Y, 0.018, 0.008);
+    let mut ribs = Parts::new();
     for k in 0..8 {
         let a = k as f32 / 8.0 * TAU;
         let out = Vec3::new(a.cos(), 0.0, a.sin());
@@ -133,48 +139,81 @@ fn frame() -> MeshData {
                 out * (WIDE * v.sin()) + Vec3::Y * (TALL - 0.012 - 0.40 * (1.0 - v.cos()))
             })
             .collect();
-        parts.bent(&rib, 0.0035, 5);
-        parts.rod(Vec3::Y * (TALL - 0.42), rib[3], 0.003, 5);
+        ribs.bent(&rib, 0.0035, 5);
+        ribs.rod(Vec3::Y * (TALL - 0.42), rib[3], 0.003, 5);
     }
-    parts.ring(Vec3::Y * (TALL - 0.42), Vec3::Y, 0.018, 0.008);
-    parts.mesh()
+    [parts.mesh(), ribs.mesh()]
 }
 
-/// Adds one: its frame and its canvas.
-pub fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>, at: Transform) -> BuildResult<[NodeId; 2]> {
+/// Adds one.
+pub fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>, at: Transform) -> BuildResult<Parasol> {
     let brass = (ctx.assets.material(scene, "links", "tram_brass", 1.0)?)
         .with_metallic(1.0)
         .with_rim(0.0);
-    let mut frame = Mesh::new(Geometry::custom(frame()), brass).with_name("parasol-frame");
-    frame.transform = at;
+    let [pole, ribs] = frame().map(|mesh| {
+        let mut mesh = Mesh::new(Geometry::custom(mesh), brass.clone()).with_name("parasol-frame");
+        mesh.transform = at;
+        scene.add(mesh)
+    });
     let look = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{CANVAS_WGSL}"))
         .with_double_sided(true)
         .with_uniform(0, [1.0, 0.0, 0.0, 0.0]);
     let mut canvas = unseen(Geometry::custom(canopy()), look, "parasol");
     canvas.transform = at;
-    Ok([scene.add(frame), scene.add(canvas)])
+    Ok([pole, ribs, scene.add(canvas)])
 }
 
 /// Holds it at `hand`, open by `open`.
-pub fn show(
-    scene: &mut Scene,
-    [frame, canvas]: [NodeId; 2],
-    hand: Vec3,
-    turn: Quat,
-    open: f32,
-    wet: bool,
-) {
-    for node in [frame, canvas] {
+pub fn show(scene: &mut Scene, parasol: Parasol, hand: Vec3, turn: Quat, open: f32, wet: bool) {
+    let [_, ribs, canvas] = parasol;
+    for node in parasol {
         if let Some(place) = scene.transform_mut(node) {
             (place.position, place.rotation) = (hand, turn);
         }
     }
-    look(scene, canvas, open, wet);
-}
-
-/// How the canvas of one is, wherever that is.
-pub fn look(scene: &mut Scene, canvas: NodeId, open: f32, wet: bool) {
+    // Its ribs fold up with the canvas.
+    if let Some(place) = scene.transform_mut(ribs) {
+        let shut = 1.0 - open;
+        let thin = 1.0 - shut * if wet { 0.62 } else { 0.86 };
+        let long = 1.0 + 1.05 * shut;
+        place.scale = Vec3::new(thin, long, thin);
+        place.position += turn * Vec3::Y * (TALL * (1.0 - long));
+    }
     if let Some(shader) = scene.shader_mut(canvas) {
         shader.uniforms[0] = [open, f32::from(u8::from(wet)), 0.0, 0.0];
     }
+}
+
+/// The player's own, on the node of the thing it is: what they hold is brought before them, at arm's
+/// length and upright, once the picture is made.
+pub struct Own {
+    pub thing: NodeId,
+    nodes: Parasol,
+}
+
+impl Own {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, at: Vec3) -> BuildResult<Self> {
+        let thing = scene.add_group("parasol", Transform::from_translation(at));
+        let nodes = add(scene, ctx, Transform::default())?;
+        for node in nodes {
+            scene.graph_mut().set_parent(node, Some(thing));
+        }
+        Ok(Self { thing, nodes })
+    }
+
+    /// Open, one looks out from under it, also straight down; shut, it is carried like a cane.
+    pub fn look(&self, scene: &mut Scene, sky: &Sky) {
+        let up = if sky.wet { 1.0 } else { smooth(sky.opens) };
+        let down = (-sky.look.y).clamp(0.0, 0.8);
+        let over = Vec3::new(0.0, down * 1.25, (1.0 - down * down).sqrt() - 1.0);
+        let cane = Vec3::new(0.06, 0.02, 0.52);
+        let points = Quat::from_rotation_y(0.16) * Quat::from_rotation_x(-1.72);
+        let hand = cane.lerp(over, up) * sky.leans;
+        let turn = Quat::IDENTITY.slerp(points, sky.leans * (1.0 - up));
+        show(scene, self.nodes, hand, turn, sky.opens, sky.wet);
+    }
+}
+
+fn smooth(k: f32) -> f32 {
+    k * k * (3.0 - 2.0 * k)
 }

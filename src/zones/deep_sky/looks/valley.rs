@@ -12,7 +12,7 @@ use relic::prelude::*;
 use super::super::state::Sky;
 use super::sky::MOON;
 use super::sparks::{self, Spark};
-use super::unseen;
+use super::{hash, unseen};
 use crate::assets::{TexKind, register};
 use crate::interact::kit::Parts;
 use crate::sea::COMMON_WGSL;
@@ -38,20 +38,31 @@ const HILL_WGSL: &str = r#"
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let own = model.custom[0];
     let whale = model.custom[1];
-    let n = normalize(in.world_normal);
+    var n = normalize(in.world_normal);
     var albedo = own.rgb;
-    if (model.custom[3].w > 0.5) { albedo *= textureSample(tex0, tex_sampler, in.uv).rgb; }
+    var bend = vec3<f32>(0.0);
+    if (model.custom[3].w > 0.5) {
+        albedo *= textureSample(tex0, tex_sampler, in.uv).rgb;
+        // The picture was made for a table: tussocks, scrub and the worn patches between them.
+        let q = in.world_pos.xz;
+        let scrub = noise2(q * 0.42) * 0.5 + noise2(q * 1.3 + 7.0) * 0.3 + noise2(q * 3.9 + 3.0) * 0.2;
+        albedo *= 0.25 + 1.35 * scrub * scrub * 1.6;
+        bend = vec3<f32>(noise2(q * 1.3 + 0.4) - noise2(q * 1.3 - 0.4), 0.0, noise2(q * 1.3 + 9.4) - noise2(q * 1.3 + 8.6));
+    }
+    n = normalize(n + bend * 0.9);
     let to = whale.xyz - in.world_pos;
     let far = length(to);
-    let lights = whale.w * (0.25 + 0.75 * max(dot(n, to / far), 0.0)) / (1.0 + pow(far / 95.0, 3.0));
+    let lights = whale.w * (0.25 + 0.75 * max(dot(n, to / far), 0.0)) / (1.0 + pow(far / 72.0, 4.0));
     let moon = max(dot(n, normalize(model.custom[3].xyz)), 0.0) * 0.10 + 0.02;
-    var c = albedo * (vec3<f32>(0.62, 0.66, 1.0) * lights * 1.75 + vec3<f32>(0.55, 0.65, 1.0) * moon * min(whale.w * 3.0, 1.0));
+    var c = albedo * (vec3<f32>(0.62, 0.66, 1.0) * lights * 0.62 + vec3<f32>(0.55, 0.65, 1.0) * moon * min(whale.w * 3.0, 1.0));
     c += vec3<f32>(1.0, 0.56, 0.22) * own.w;
     // It has no edge: the hill runs out into the night.
     let out = length((in.world_pos.xz - model.custom[2].xy) / vec2<f32>(1.0, 0.72)) / model.custom[2].w;
     let ragged = out + 0.10 * (noise2(in.world_pos.xz * 0.06) - 0.5);
     let there = smoothstep(1.0, 0.62, ragged);
-    let alpha = there * clamp(max(lights * 5.0, own.w * 0.9), 0.0, 1.0);
+    // What she does not light is not there, rather than black before the stars.
+    let alpha = there * max(smoothstep(0.03, 0.26, lights), min(own.w * 0.9, 1.0));
+    c += vec3<f32>(0.010, 0.013, 0.030);
     if (alpha < 0.004) { discard; }
     return vec4<f32>(c, alpha);
 }
@@ -65,6 +76,40 @@ pub struct Valley {
     track: Track,
     lit: f32,
     then: f32,
+}
+
+/// Trees, in clumps: round heads of leaves, none on the paths.
+fn trees() -> MeshData {
+    const PATHS: [(Vec2, Vec2); 4] = [
+        (DOME, GLASS),
+        (GLASS, CINEMA),
+        (CINEMA, DEPOT),
+        (DOME, CINEMA),
+    ];
+    let mut crowns = Parts::new();
+    for k in 0..150_u32 {
+        let roll = |j: u32| hash(k, 950 + j);
+        let clump = Vec2::new(hash(k / 7, 961) - 0.5, hash(k / 7, 962) - 0.5);
+        let at = clump * Vec2::new(3.3, 2.3) + Vec2::new(roll(3) - 0.5, roll(4) - 0.5) * 0.24;
+        let clear = PATHS.iter().all(|(a, b)| {
+            let way = *b - *a;
+            let t = ((at - *a).dot(way) / way.length_squared()).clamp(0.0, 1.0);
+            at.distance(*a + way * t) > 0.07
+        });
+        if !clear {
+            continue;
+        }
+        let r = 0.012 + 0.017 * roll(5);
+        for (off, size) in [
+            (Vec3::Y, 1.0),
+            (Vec3::new(0.7, 0.7, 0.3), 0.7),
+            (Vec3::new(-0.5, 0.6, -0.6), 0.75),
+        ] {
+            let turn = Quat::from_rotation_y(roll(6) * 6.0);
+            crowns.bead(r * size, on(at) + turn * off * r, turn);
+        }
+    }
+    crowns.mesh()
 }
 
 /// From the table into the room: upside down.
@@ -106,6 +151,7 @@ impl Valley {
                 hill.push(scene.add(mesh));
             };
         add(scene, ground::mesh(), [0.85, 0.95, 0.85, 0.0], Some(grass));
+        add(scene, trees(), [0.17, 0.26, 0.15, 0.0], None);
         // The line of the tram, and the three slides from one lamp-lit yard to the next.
         let mut line = Parts::new();
         let ways: Vec<(Vec3, Vec3)> = (0..=70)

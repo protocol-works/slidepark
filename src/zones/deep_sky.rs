@@ -18,6 +18,7 @@ use crate::zone::{
     BakeSpec, BuildCtx, BuildResult, Chute, Exit, Gate, Pose, Shot, Zone, blank_scene,
 };
 use looks::Looks;
+use looks::parasol::Own as Parasol;
 use plan::{ARRIVAL, BED, MOUTH};
 use state::Sky;
 
@@ -46,8 +47,8 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     let mut colliders = Vec::new();
     let mut looks = Looks::new(&mut scene, ctx, &mut colliders)?;
 
-    let lies = Transform::from_translation(state::home(state::PARASOL));
-    let parasol = looks::parasol::add(&mut scene, ctx, lies)?;
+    let parasol = Parasol::new(&mut scene, ctx, state::home(state::PARASOL))?;
+    let thing = parasol.thing;
 
     let exit = Exit::new(MOUTH, Vec3::NEG_X, 0.0);
     let mut zone = Zone::new(scene, Pose::new(ARRIVAL, 0.0), exit);
@@ -68,11 +69,11 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     zone.animate = Some(Box::new(move |scene, time| {
         let sky = played.borrow();
         looks.show(scene, time, &sky);
-        looks::parasol::look(scene, parasol[1], sky.opens, sky.wet);
+        parasol.look(scene, &sky);
     }));
     let happens = sky.clone();
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
-        furnish(scene, &stuff, &sky, parasol)
+        furnish(scene, &stuff, &sky, thing)
     }));
     zone.script = script::walk(&exit);
     Ok((zone, happens))
@@ -96,7 +97,7 @@ fn star(scene: &mut Scene, index: usize) -> Item {
     }
 }
 
-fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: [NodeId; 2]) -> Gameplay {
+fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: NodeId) -> Gameplay {
     let lies = |item: usize| Pose3::new(state::home(item), Quat::IDENTITY);
     let mut items: Vec<Item> = (0..state::STARS).map(|i| star(scene, i)).collect();
     items.push(things::beach_ball(
@@ -108,7 +109,7 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: [NodeId
     items.push(things::lifebuoy(scene, stuff, lies(state::BUOY)));
     items.push(Item {
         name: "parasol",
-        parts: parasol.to_vec(),
+        parts: vec![parasol],
         half: Vec3::new(0.16, 0.22, 0.16),
         home: lies(state::PARASOL),
         mass: 0.4,

@@ -57,6 +57,10 @@ pub struct Thing {
     /// Where it is and how fast it goes.
     pub pose: Pose3,
     pub velocity: Vec3,
+    /// The hole it has just come to from the wrong side.
+    pub knocks: Option<usize>,
+    /// How often it was let go and lost.
+    pub losses: u8,
 }
 
 /// How far round the hole in the beach the sand slides, and how fast it takes a thing along.
@@ -86,6 +90,8 @@ impl Thing {
             wet: false,
             pose: Pose3::new(home(index), Quat::IDENTITY),
             velocity: Vec3::ZERO,
+            knocks: None,
+            losses: 0,
         }
     }
 
@@ -318,6 +324,9 @@ impl Thing {
                     };
                     return;
                 }
+                if !*taken && !first && !comes && off.length() < DRAWS * 1.4 {
+                    self.knocks = Some(hole);
+                }
             }
         }
         let off = (at - FUNNEL).with_y(0.0);
@@ -354,6 +363,7 @@ impl Thing {
         }
         if self.is_lost(around.wet) {
             acts.cue("sky-lost", at, 0.6);
+            self.losses = self.losses.saturating_add(1);
             self.at = At::Returns { from: at, t: 0.0 };
         }
     }

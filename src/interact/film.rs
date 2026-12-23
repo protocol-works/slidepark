@@ -507,6 +507,9 @@ pub struct Acts {
     pub speed: Option<Vec3>,
     /// How far the player is carried in this tick, as by a floor that moves.
     pub carry: Vec3,
+    /// Whether the player has tried the same thing in vain so often that the narrator should say what
+    /// they say to whoever is stuck.
+    pub puzzled: bool,
     /// Whether the player has laid the goggles down for good.
     pub lays_goggles: bool,
     /// Whether the player has gone through the room's first doorway into another

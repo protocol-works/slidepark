@@ -70,7 +70,7 @@ pub fn add(
     let enamel = of(scene, "links", "tram_paint", 1.4)?;
     let brass = of(scene, "links", "tram_brass", 1.0)?.with_metallic(1.0);
     let steel = of(scene, "links", "rust_steel", 1.6)?;
-    let planks = of(scene, "pier", "jetty", 1.8)?;
+    let planks = of(scene, "whale", "plank", 1.0)?.with_color_hex(0xb9b2a6);
     let sand = of(scene, "links", "beach_sand", 1.1)?.with_color_hex(0xf2e2c4);
     let stripes = register(
         scene,

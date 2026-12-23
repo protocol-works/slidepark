@@ -109,7 +109,8 @@ fn lip(s: f32) -> f32 {
 }
 @fragment
 fn fs_main(in: Swum) -> @location(0) vec4<f32> {
-    // A drawing has no barnacles.
+    // A drawing has no barnacles, and what hangs in her mouth is not seen while it is shut.
+    if (in.uv.x > 3.5 && in.uv.x < 5.5 && model.custom[0].w < 0.02) { discard; }
     if (in.uv.y > 0.885 && in.uv.x > 0.815 && in.uv.x < 1.0) { discard; }
     let s = in.uv.x * STUMP;
     let open = model.custom[0].w;
@@ -190,7 +191,8 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     // The brink is sparks, not fog: from close by it would be a wall of white.
     let sparks = 0.16 + 0.84 * smoothstep(0.45, 0.80, noise3(p * 6.0 + t * 0.2)) * smoothstep(0.35, 0.7, noise3(p * 17.0));
     c = mix(pale, c, fill) + vec3<f32>(0.42, 0.58, 1.0) * brink * sparks * 1.2;
-    let alpha = clamp(mix(ghost, mix(0.72, 0.95, rim), fill) + brink * sparks * 0.5, 0.0, 1.0);
+    // Uniform 4.y: how solid she is, for whoever stands before her.
+    let alpha = clamp(mix(ghost, mix(mix(0.72, 1.0, model.custom[4].y), 1.0, rim), fill) + brink * sparks * 0.5, 0.0, 1.0);
     return vec4<f32>(c, alpha);
 }
 "#;

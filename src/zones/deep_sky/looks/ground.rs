@@ -62,9 +62,10 @@ pub fn add(
     let mut of = |scene: &mut Scene, dir: &str, name: &str, tile: f32| {
         (ctx.assets.material(scene, dir, name, tile)).map(|look| look.with_rim(0.0))
     };
-    let turf = of(scene, "greenhouse", "grass", 2.2)?.with_color_hex(0xc4d2b0);
+    let turf = of(scene, "greenhouse", "grass", 2.2)?.with_color_hex(0xa3b4a0);
     let sand = of(scene, "links", "beach_sand", 2.6)?.with_color_hex(0xf2e2c4);
     let tiles = of(scene, "deep-end", "deck", 2.0)?;
+    let coat = of(scene, "links", "tram_paint", 1.4)?;
     let stone = of(scene, "links", "rock_moss", 3.1)?.with_color_hex(0xfff2e6);
     for (index, island) in ISLANDS.iter().enumerate() {
         let ground = land::ground(island, index as u32, hole(index));
@@ -103,11 +104,7 @@ pub fn add(
     for (model, pair) in models.iter().enumerate() {
         let places: Vec<Transform> = (FAR.iter().enumerate())
             .filter(|(k, _)| k % models.len() == model)
-            .map(|(_, (at, size, turn))| {
-                Transform::from_translation(*at)
-                    .with_rotation(Quat::from_rotation_y(*turn))
-                    .with_scale(Vec3::splat(*size))
-            })
+            .map(|(k, _)| hangs(k))
             .collect();
         for (geometry, look) in pair.iter().zip([turf, stone]) {
             let many = InstancedMesh::from_transforms(geometry.clone(), look, places.clone())
@@ -118,7 +115,7 @@ pub fn add(
             dry.push(scene.add_instanced_mesh(many));
         }
     }
-    dry.extend(relics(scene));
+    dry.extend(relics(scene, coat));
     Ok(dry)
 }
 
@@ -139,7 +136,9 @@ fn roots(scene: &mut Scene) {
                 iron.ring(end, out, 0.056, 0.012);
                 continue;
             }
-            let long = 0.7 + 1.9 * roll(4);
+            // A few are as thick as an arm, and are seen from the next island.
+            let stout = roll(5) * roll(5);
+            let long = 0.8 + 1.5 * roll(4) + 1.7 * stout;
             let side = out.cross(Vec3::Y);
             let points: Vec<Vec3> = (0..=5)
                 .map(|j| {
@@ -150,8 +149,8 @@ fn roots(scene: &mut Scene) {
                 })
                 .collect();
             for (j, pair) in points.windows(2).enumerate() {
-                let wide = |j: usize| 0.024 * (1.0 - j as f32 / 5.6) * (0.6 + 0.8 * roll(5));
-                wood.cone(pair[0], pair[1], wide(j), wide(j + 1), 5);
+                let wide = |j: usize| (0.020 + 0.060 * stout) * (1.0 - j as f32 / 5.6);
+                wood.cone(pair[0], pair[1], wide(j), wide(j + 1), 7);
             }
         }
     }
@@ -168,7 +167,7 @@ fn tufts(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         scene,
         &ctx.assets.texture("greenhouse/tuft.png", TexKind::Color)?,
     );
-    let look = StandardMaterial::new([0.62, 0.74, 0.52], 0.0, 0.9)
+    let look = StandardMaterial::new([0.50, 0.62, 0.50], 0.0, 0.9)
         .with_albedo_map(picture)
         .with_alpha_cutoff(0.42)
         .with_double_sided(true)
@@ -251,24 +250,37 @@ fn hedges(scene: &mut Scene, colliders: &mut Vec<Collider>) -> [NodeId; 2] {
             // Round it from one foot over the top to the other.
             let a = v * PI;
             let square = |x: f32| x.signum() * x.abs().powf(0.35);
-            let ends = 1.0 - (2.0 * k - 1.0).abs().powi(16) * 0.5;
+            // It is round at its ends.
+            let ends = (1.0 - (2.0 * k - 1.0).abs().powi(22)).max(0.0).sqrt();
             (
                 at(
                     k,
                     -square(a.cos()) * (wide + off) * ends,
-                    square(a.sin()) * (tall + off) - 0.03,
+                    square(a.sin()) * (tall + off) * (0.93 + 0.07 * ends) - 0.03,
                 ),
                 [k, v],
             )
         };
-        core.sheet(30, 16, |k, v| {
+        core.sheet(60, 16, |k, v| {
             let (p, uv) = round(k, v, -0.045);
             (p, uv)
         });
         let long = (to - from).to_radians() * island.radius;
-        for i in 0..(long * 330.0) as u32 {
+        for i in 0..(long * 520.0) as u32 {
             let roll = |j: u32| hash(n as u32 * 9000 + i, 860 + j);
-            let (k, v) = (roll(1), roll(2));
+            // As many on its sides, down to the turf, as on top; and enough round its ends.
+            let k = if i % 7 == 0 {
+                let end = 0.03 * roll(1) * roll(1);
+                if i % 2 == 0 { end } else { 1.0 - end }
+            } else {
+                roll(1)
+            };
+            let v = if roll(6) < 0.6 {
+                let up = roll(2).powf(1.0 / 0.35).asin() / PI;
+                if roll(7) < 0.5 { up } else { 1.0 - up }
+            } else {
+                roll(2)
+            };
             let (p, _) = round(k, v, 0.03 * roll(3) - 0.05);
             let out = (p - at(k, 0.0, tall * 0.45)).normalize_or(Vec3::Y);
             let lean = Quat::from_rotation_arc(Vec3::Y, out);
@@ -314,9 +326,9 @@ fn hedges(scene: &mut Scene, colliders: &mut Vec<Collider>) -> [NodeId; 2] {
             .indices
             .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
     }
-    let green = plain(0x5f8544, 0.55, 0.0)
+    let green = plain(0x4a6b46, 0.6, 0.0)
         .with_double_sided(true)
-        .with_translucency(0.4, 0xc8e890);
+        .with_translucency(0.3, 0xa8d0a0);
     let many = InstancedMesh::from_transforms(Geometry::custom(sprig), green, leaves)
         .with_name("hedge-leaves")
         .with_cast_shadow(false)
@@ -324,14 +336,27 @@ fn hedges(scene: &mut Scene, colliders: &mut Vec<Collider>) -> [NodeId; 2] {
     [core, scene.add_instanced_mesh(many)]
 }
 
+/// Where far one number `k` hangs, how it leans and how it is drawn out: no two are the same.
+fn hangs(k: usize) -> Transform {
+    let (at, size, turn) = FAR[k];
+    let roll = |j: u32| hash(k as u32, 890 + j);
+    let leans = Quat::from_rotation_x(0.20 * (roll(1) - 0.5)) * Quat::from_rotation_z(0.20 * (roll(2) - 0.5));
+    let drawn = Vec3::new(0.80 + 0.55 * roll(3), 0.75 + 0.9 * roll(4), 0.80 + 0.45 * roll(5));
+    Transform::from_translation(at)
+        .with_rotation(leans * Quat::from_rotation_y(turn))
+        .with_scale(drawn * size)
+}
+
 /// What still stands on the far ones: lamp posts, alight, and lengths of slide that begin and end in
 /// the air.
-fn relics(scene: &mut Scene) -> Vec<NodeId> {
+fn relics(scene: &mut Scene, coat: StandardMaterial) -> Vec<NodeId> {
     let (mut iron, mut bulbs) = (Parts::new(), Parts::new());
     let mut tubes = [Parts::new(), Parts::new(), Parts::new()];
-    for (k, (at, size, turn)) in FAR.iter().enumerate() {
-        let spin = Quat::from_rotation_y(*turn);
-        let on = |x: f32, y: f32, z: f32| *at + spin * Vec3::new(x, y, z);
+    for (k, (at, size, _)) in FAR.iter().enumerate() {
+        let stands = hangs(k);
+        let on = |x: f32, y: f32, z: f32| {
+            *at + stands.rotation * (Vec3::new(x, 0.0, z) * stands.scale / *size + Vec3::Y * y)
+        };
         let near = (*at - MIDDLE).length() < 95.0;
         if k % 4 != 2 {
             let foot = on(1.4 * size, 0.0, 1.8 * size);
@@ -346,22 +371,39 @@ fn relics(scene: &mut Scene) -> Vec<NodeId> {
             bulbs.bead(0.20, foot + Vec3::Y * 4.7, Quat::IDENTITY);
         }
         if k % 2 == 0 {
-            // It winds up out of the turf and over the edge, and is broken off there.
-            let points: Vec<Vec3> = (0..=6)
-                .map(|j| {
-                    let t = j as f32 / 6.0;
-                    let a = t * 4.4;
-                    let r = (1.4 + 5.2 * t) * size;
-                    on(
-                        a.cos() * r,
-                        (0.2 + 6.8 * (1.0 - t)) * size.sqrt(),
-                        a.sin() * r,
-                    )
-                })
-                .collect();
-            tubes[k / 2 % 3].bent(&points, 0.62, if near { 18 } else { 9 });
-            for p in points.iter().take(5) {
-                iron.rod(p.with_y(at.y - 0.3), *p, 0.05, 5);
+            // It winds up out of the turf and over the edge, and is broken off there: open at both ends.
+            let way = |t: f32, foot: bool| {
+                let a = t * 4.4;
+                let r = (1.4 + 5.2 * t) * size;
+                let high = (0.2 + 6.8 * (1.0 - t)) * size.sqrt();
+                on(a.cos() * r, if foot { -0.3 } else { high }, a.sin() * r)
+            };
+            let frame = |t: f32| {
+                let on = (way(t + 0.01, false) - way(t - 0.01, false)).normalize_or(Vec3::X);
+                let side = on.cross(Vec3::Y).normalize_or(Vec3::Z);
+                (way(t, false), on, side, side.cross(on))
+            };
+            let tube = &mut tubes[k / 2 % 3];
+            let (around, along) = if near { (22, 40) } else { (10, 18) };
+            tube.sheet(around, along, |u, v| {
+                let (at, _, side, up) = frame(v);
+                let a = u * TAU;
+                // Broken, not sawn.
+                let torn = 0.04 * (a * 5.0 + k as f32).sin() + 0.03 * (a * 11.0).sin();
+                let end = if v > 0.99 { torn } else { 0.0 };
+                let at = if end == 0.0 { at } else { way(v + end * 0.3, false) };
+                let p = at + (side * a.cos() + up * a.sin()) * 0.62;
+                (p, [u * 3.9, v * 23.0 * size])
+            });
+            if near {
+                for j in 0..9 {
+                    let (at, on, ..) = frame(0.02 + j as f32 * 0.12);
+                    tube.ring(at, on, 0.635, 0.035);
+                }
+            }
+            for j in 0..5 {
+                let t = j as f32 / 6.0 + 0.02;
+                iron.rod(way(t, true), way(t, false) - Vec3::Y * 0.6, 0.05, 5);
             }
         }
     }
@@ -377,7 +419,7 @@ fn relics(scene: &mut Scene) -> Vec<NodeId> {
     let lamp = plain(0xffd090, 0.6, 0.0).with_emissive(5.0);
     add(scene, bulbs, lamp);
     for (parts, hex) in tubes.into_iter().zip([0x2f8a88, 0xd06a52, 0xd8a83a]) {
-        add(scene, parts, plain(hex, 0.34, 0.0).with_clearcoat(0.6, 0.2));
+        add(scene, parts, coat.with_color_hex(hex).with_double_sided(true));
     }
     nodes
 }
