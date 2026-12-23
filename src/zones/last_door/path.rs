@@ -46,19 +46,41 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 ";
 
+/// Uniforms: 0 = how much of it there is, and of the night; 1 = half the opening's width, and its height.
 const GLARE_WGSL: &str = r"
+const DEPTH: f32 = 2.0;
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bright = model.custom[0].x;
-    // Brightest where the sun of the other room is low.
-    let up = in.world_pos.y;
     let night = model.custom[0].y;
-    let heart = exp(-pow((up - 1.0) / 0.68, 2.0));
+    // Whoever is near sees that it is no sheet of light but a passage full of it, two metres deep: what they see there is
+    // where their look comes to its end, or to one of its sides.
+    let eye = scene.camera_pos.xyz;
+    let p = in.world_pos;
+    let ahead = max(eye.z - p.z, 0.05);
+    let along = (p - eye) / ahead;
+    let half = model.custom[1].xy;
+    let slope = max(abs(along), vec3<f32>(1e-4));
+    let to_side = (half.x - p.x * sign(along.x)) / slope.x;
+    let to_end = select(p.y, half.y - p.y, along.y > 0.0) / slope.y;
+    let deep = clamp(min(min(to_side, to_end), DEPTH), 0.0, DEPTH);
+    let near = 1.0 - smoothstep(2.4, 5.5, ahead);
+    let at = mix(p, p + along * deep, near);
+    let t = mix(1.0, deep / DEPTH, near);
+    // Brightest where the sun of the other room is low.
+    let heart = exp(-pow((at.y - 1.0) / 0.68, 2.0));
     let day = mix(vec3<f32>(0.80, 0.33, 0.09), vec3<f32>(1.40, 0.83, 0.34), heart);
-    let dark = mix(vec3<f32>(1.7, 0.45, 0.07), vec3<f32>(4.2, 1.55, 0.30), heart);
+    let dark = mix(mix(vec3<f32>(1.7, 0.45, 0.07), vec3<f32>(4.2, 1.55, 0.30), heart),
+        mix(vec3<f32>(1.5, 0.52, 0.12), vec3<f32>(3.0, 1.35, 0.36), heart), near);
     // It is deepest next to the posts.
-    let side = clamp(abs(in.world_pos.x) / 0.44, 0.0, 1.0);
-    let calm = mix(day, dark, night) * (1.0 - 0.6 * side * side * side);
+    let side = clamp(abs(at.x) / half.x, 0.0, 1.0);
+    // The light itself hangs in the air in there, so that it is before one's eyes from wherever one looks in.
+    let look = normalize(p - eye);
+    let to = vec3<f32>(0.0, 1.2, p.z - 1.3) - eye;
+    let off = length(to - look * dot(to, look));
+    let glow = exp(-off * off / 0.30) + 0.5 * exp(-off * off / 1.4);
+    let calm = mix(day * (1.0 + 0.35 * near), dark, night) * (1.0 - mix(0.6, 0.22, near) * side * side * side)
+        * (0.72 + 0.28 * t) + vec3<f32>(1.9, 1.35, 0.70) * glow * near;
     // As it goes it is a flood of light, white at last, and not a veil.
     let c = mix(calm, vec3<f32>(3.0, 2.3, 1.45), 1.0 - bright);
     let there = pow(bright, 1.7);
@@ -109,7 +131,7 @@ impl Path {
         // What the leaf leaves free of the opening, seen along the light.
         let edge = (-half + OPENING.x * door.leaf().cos()).clamp(-half, half);
         if let Some(line) = scene.shader_mut(self.line) {
-            let bright = 0.55 + 0.75 * smooth(glare) + 0.35 * door.stirs() + 0.8 * door.flood();
+            let bright = 0.55 + 0.75 * smooth(glare) + 0.6 * door.stirs() + 0.8 * door.flood();
             let night = door.night();
             line.uniforms[0] = [
                 edge,
@@ -124,6 +146,7 @@ impl Path {
             // Until the other room is there, nothing behind the door is to be seen through it.
             sheet.depth_write = !door.shows();
             sheet.uniforms[0] = [glare, door.night(), 0.0, 0.0];
+            sheet.uniforms[1] = [half, OPENING.y, 0.0, 0.0];
         }
     }
 }

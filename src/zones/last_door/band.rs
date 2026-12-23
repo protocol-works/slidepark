@@ -8,12 +8,12 @@
 use super::FAR;
 
 /// How much nearer the door comes with every metre at first, and at the most: at the end it is as far as one walks.
-const SLOW: f32 = 0.085;
+const SLOW: f32 = 0.052;
 const FAST: f32 = 2.5;
 /// Metres one walks before it gives, until it is at its fastest, and until it has come to rest.
 const HOLDS: f32 = 58.0;
 const GIVES: f32 = 5.0;
-const RESTS: f32 = 1.2;
+const RESTS: f32 = 2.4;
 /// Metres to walk until one is there.
 pub(super) const LONG: f32 = HOLDS + GIVES + RESTS;
 
@@ -41,11 +41,11 @@ mod tests {
     #[test]
     fn it_holds_and_then_it_gives() {
         assert!((distance(0.0) - FAR).abs() < 1e-4 && (distance(-30.0) - FAR).abs() < 1e-4);
-        // After nine tenths of the way more than two thirds of it are still ahead.
+        // After seven eighths of the way four fifths of it are still ahead.
         assert!(
-            distance(LONG * 0.9) > FAR * 0.66,
+            distance(LONG * 0.88) > FAR * 0.8,
             "{}",
-            distance(LONG * 0.9)
+            distance(LONG * 0.88)
         );
         // One comes to stand before the door and the table, and not in them.
         let there = distance(LONG);
@@ -59,8 +59,8 @@ mod tests {
         let pace = |k: i32| (distance(k as f32 * step) - distance((k + 1) as f32 * step)) / step;
         let mut fastest: f32 = 0.0;
         for k in 0..(LONG / step) as i32 + 20 {
-            assert!(pace(k) > 0.05, "{k}");
-            assert!((pace(k + 1) - pace(k)).abs() < 0.11, "{k}");
+            assert!(pace(k) > 0.045, "{k}");
+            assert!((pace(k + 1) - pace(k)).abs() < 0.06, "{k}");
             fastest = fastest.max(pace(k));
         }
         assert!((2.3..2.55).contains(&fastest), "{fastest}");

@@ -49,6 +49,16 @@ impl Shut {
     pub fn hang(&self, scene: &mut Scene, at: Pose3) -> Vec<NodeId> {
         let place = |off: Vec3| at.position + at.rotation * off;
         let mut parts = Vec::new();
+        // The wall it stands against is dark right round it.
+        let large = Vec3::new(1.022, 1.008, 1.0);
+        let joint = StandardMaterial::new([0.018, 0.013, 0.010], 0.0, 0.95).with_rim(0.0);
+        let joint = Mesh::new(Geometry::custom(painted(frame())), joint)
+            .with_name("way-back-part")
+            .with_position(place(Vec3::Z * -0.022))
+            .with_rotation(at.rotation)
+            .with_scale(large)
+            .with_cast_shadow(false);
+        parts.push(scene.add(joint));
         let hinge = HINGE - DOOR;
         for (mesh, stuff, off) in [
             (painted(frame()), self.paint, Vec3::ZERO),

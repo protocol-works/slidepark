@@ -76,8 +76,9 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
         puzzle: PuzzleDef {
             steps: vec![
                 StepDef::new("A door.")
-                    .plainly("Look at it through the goggles, and keep walking.")
-                    .within(75),
+                    .plainly("Look at it through the goggles.")
+                    .within(45),
+                StepDef::new("A door.").plainly("Keep walking.").within(45),
                 StepDef::new("A door.")
                     .plainly("There is a clean patch on the table.")
                     .within(40),
@@ -116,9 +117,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_rim(0.0);
     gilt.albedo_map = None;
     // Its wear is about half as rough as the number says.
-    (gilt.metallic, gilt.roughness) = (1.0, 0.58);
+    (gilt.metallic, gilt.roughness) = (1.0, 0.52);
     gilt.color = [0.94, 0.56, 0.19];
-    gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 24.0);
+    gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 15.0);
+    // Beaten by hand: it repeats nowhere.
+    gilt.hex_tiling = true;
     let sand = (ctx
         .assets
         .material(&mut scene, "links", "beach_sand", 1.4)?)
@@ -204,18 +207,20 @@ fn script() -> Vec<Step> {
         Step::Shot("stays"),
         Step::Goggles,
         Step::Wait(1.2),
-        Step::Stride(5.0),
+        Step::Stride(4.0),
         Step::Shot("wound"),
-        Step::Stride(4.0),
+        Step::Stride(4.5),
         Step::Shot("wild"),
-        Step::Stride(4.0),
+        Step::Stride(4.5),
         Step::Shot("ribbons"),
         Step::LookAt(DOOR + Vec3::new(14.0, 5.0, 10.0)),
         Step::Shot("aside"),
         Step::LookAt(look),
-        Step::Stride(1.7),
+        Step::Stride(1.9),
         Step::Shot("gives"),
-        Step::Stride(1.25),
+        Step::Stride(0.9),
+        Step::Shot("rushes"),
+        Step::Stride(0.7),
         Step::LookAt(look),
         Step::Shot("there"),
         Step::WalkTo(TABLE + Vec3::new(0.1, 0.0, 1.0)),
@@ -224,11 +229,13 @@ fn script() -> Vec<Step> {
         Step::Interact,
         Step::LookAt(look),
         Step::Shot("laid"),
-        Step::Wait(0.9),
+        Step::Wait(0.7),
         Step::Shot("fades"),
-        Step::Wait(1.0),
+        Step::LookAt(DOOR + Vec3::new(2.6, 2.6, 16.0)),
+        Step::Shot("behind-one"),
+        Step::LookAt(look),
         Step::Shot("fading"),
-        Step::Wait(1.2),
+        Step::Wait(0.8),
         Step::Shot("faint"),
         Step::LookAt(TABLE + Vec3::Y * 0.9),
         Step::Shot("diamond"),

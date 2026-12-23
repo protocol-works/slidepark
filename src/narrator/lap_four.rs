@@ -108,8 +108,8 @@ pub const LINES: &[Line] = &[
         "I'm early. Or it's very late."),
     line("door-plain", Room(LAST_DOOR), Arrived(9.0),
         "A door. Just the one, this time."),
-    line("door-distance", Room(LAST_DOOR), Stuck(0, 40.0),
+    line("door-distance", Room(LAST_DOOR), Stuck(0, 24.0),
         "It keeps its distance. Goggles on, then, and keep walking."),
-    line("door-table", Room(LAST_DOOR), Did(1),
+    line("door-table", Room(LAST_DOOR), Did(2),
         "They were left on a table for us, too, once."),
 ];

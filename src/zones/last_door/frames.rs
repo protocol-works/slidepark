@@ -384,7 +384,8 @@ impl Ribbons {
 
     /// The first pane.
     pub fn mesh(&self, of: Ribbon, fine: u32) -> MeshData {
-        let (wide, long) = (2 * fine, fine + 1);
+        // Right before one's eyes the lead has to bend with the glass.
+        let (wide, long) = (2 * fine, if fine < FINE[0] { fine + 1 } else { fine * 2 });
         let across = |i: u32| i as f32 / wide as f32 * 2.0 - 1.0;
         let along = |j: u32| j as f32 / long as f32;
         let mut parts = Parts::new();

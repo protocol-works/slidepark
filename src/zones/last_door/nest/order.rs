@@ -23,9 +23,9 @@ pub(super) const LEANS: f32 = 0.15;
 pub(super) const LEANT: [f32; 2] = [4.0, 4.0];
 /// From which frame on they are of gold, and from which on there are only ribbons.
 pub(super) const GOLD: i64 = 3;
-pub(super) const RIBS: i64 = 11;
+pub(super) const RIBS: i64 = 9;
 /// And from which on there are more of those.
-pub(super) const MORE: i64 = 16;
+pub(super) const MORE: i64 = 13;
 
 /// What a frame can have.
 pub(super) mod has {

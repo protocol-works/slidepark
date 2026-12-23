@@ -33,7 +33,7 @@ fn the_nest_looks_the_same_however_far_one_goes() {
 #[test]
 fn no_frame_hides_the_door() {
     for turn in 0..90 {
-        for id in 0..12 {
+        for id in 0..10 {
             // What leans has a narrower hole, by what its depth takes from it.
             let (turns, lean) = (turn as f32, LEANS);
             let hole = HOLE * lean.cos() - DEEP * lean.sin();
@@ -57,7 +57,7 @@ fn the_ribbons_have_no_gaps() {
             (whole * pieces[piece]).transform_point3(mesh.vertices[vertex].pos.into())
         };
         let last = mesh.vertices.len() - 5;
-        for id in [-12, 11, 12, 15, 20] {
+        for id in [-10, 9, 10, 13, 20] {
             for i in 0..5 {
                 let gap = corner(id, PANES - 1, last + i).distance(corner(id - 1, 0, i));
                 assert!(gap < 1e-3 * stands(id, 0.0), "{id}: {gap}");
@@ -74,8 +74,8 @@ fn the_ribbons_have_no_gaps() {
 fn it_grows_and_falls_away() {
     assert!((-2..=2).all(|id| has(id) == has::HOOPS | has::WEB));
     assert_eq!((-60..60).fold(0, |all, id| all | has(id)), 0x1ff);
-    assert!((3..11).all(|id| has(id) & has::GOLD != 0));
-    assert!((11..40).all(|id| has(id) & (has::GOLD | has::RIBBONS) == has::RIBBONS));
+    assert!((3..9).all(|id| has(id) & has::GOLD != 0));
+    assert!((9..40).all(|id| has(id) & (has::GOLD | has::RIBBONS) == has::RIBBONS));
     assert!((0..40).all(|id| has(id) == has(-id)));
 }
 
