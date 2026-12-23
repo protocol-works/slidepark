@@ -97,7 +97,7 @@ fn old_glass() -> Texture2D {
 }
 
 /// From `0.0` to `1.0`, and always the same for `n`.
-fn chance(n: u32) -> f32 {
+pub fn chance(n: u32) -> f32 {
     let mut n = n.wrapping_mul(0x9e37_79b9);
     n = (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d);
     n = (n ^ (n >> 12)).wrapping_mul(0x297a_2d39);

@@ -203,6 +203,7 @@ impl Holiday {
             _ => None,
         };
         let staff = |o: &Outfit| uniform(o).map(|_| 0xffffff);
+        let hands = |o: &Outfit| staff(o).or(o.gloves);
         let [jacket, linen] = shapes::uniform();
         wear(scene, jacket, wardrobe.wool, those(&body, &uniform), true);
         let white = wardrobe.cotton;
@@ -211,14 +212,14 @@ impl Holiday {
             scene,
             shapes::glove(1.0),
             white,
-            those(&fore[..1], &staff),
+            those(&fore[..1], &hands),
             false,
         );
         wear(
             scene,
             shapes::glove(-1.0),
             white,
-            those(&fore[1..], &staff),
+            those(&fore[1..], &hands),
             false,
         );
 
@@ -336,6 +337,15 @@ impl Holiday {
     /// The nodes of all of them. No effect is to show them: [`Self::draw`] does.
     pub fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.parts.iter().map(|part| part.node)
+    }
+
+    /// Takes everybody's shadow away: nobody would miss those of people who are far off.
+    pub fn throws_no_shadow(&self, scene: &mut Scene) {
+        for part in &self.parts {
+            if let Some(mesh) = scene.instanced_mesh_mut(part.node) {
+                mesh.cast_shadow = false;
+            }
+        }
     }
 
     /// Puts everybody where `guest` has them, and whoever it has not out of sight.

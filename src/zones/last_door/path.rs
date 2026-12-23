@@ -33,26 +33,32 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Small waves lead it a little astray.
     let wave = (noise(vec2<f32>(in.world_pos.x * 3.0, z * 5.0 - time * 0.35)) - 0.5) * (0.010 + 0.022 * z);
     let x = in.world_pos.x - 0.006 * z + wave;
-    let soft = 0.008 + 0.016 * z;
+    let soft = 0.008 + 0.03 * z;
     let beam = smoothstep(gap.x - soft, gap.x + soft, x) * (1.0 - smoothstep(gap.y - soft, gap.y + soft, x));
     let halo = exp(-abs(x - (gap.x + gap.y) * 0.5) / (0.10 + 0.05 * z + (gap.y - gap.x) * 0.5));
     let crest = noise(vec2<f32>(in.world_pos.x * 9.0 + time * 0.12, z * 23.0 - time * 0.6)) * 0.6
         + noise(vec2<f32>(in.world_pos.x * 21.0 - time * 0.2, z * 51.0 - time * 0.9)) * 0.4;
-    let glint = 0.45 + 1.1 * smoothstep(0.40, 0.80, crest);
+    let glint = 0.25 + 1.3 * smoothstep(0.40, 0.80, crest);
     // At night it reaches the player's feet.
     let fall = exp(-z / mix(8.5, 15.0, model.custom[1].x)) * smoothstep(0.08, 0.2, z) * (1.0 - smoothstep(20.0, 26.0, z));
-    let light = (beam * glint + halo * 0.10) * fall * gap.z;
+    let light = (beam * glint + halo * 0.10) * fall * gap.z * mix(0.7, 1.0, model.custom[1].x);
     return vec4<f32>(vec3<f32>(1.0, 0.44, 0.11) * light, 1.0);
 }
 ";
 
 /// Uniforms: 0 = how much of it there is, and of the night; 1 = half the opening's width, and its height.
 const GLARE_WGSL: &str = r"
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
 const DEPTH: f32 = 2.0;
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bright = model.custom[0].x;
     let night = model.custom[0].y;
+    let time = model.custom[0].z;
     // Whoever is near sees that it is no sheet of light but a passage full of it, two metres deep: what they see there is
     // where their look comes to its end, or to one of its sides.
     let eye = scene.camera_pos.xyz;
@@ -78,11 +84,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let look = normalize(p - eye);
     let to = vec3<f32>(0.0, 1.2, p.z - 1.3) - eye;
     let off = length(to - look * dot(to, look));
-    let glow = exp(-off * off / 0.30) + 0.5 * exp(-off * off / 1.4);
-    let calm = mix(day * (1.0 + 0.35 * near), dark, night) * (1.0 - mix(0.6, 0.22, near) * side * side * side)
+    let glow = exp(-off * off / 0.26) + 0.15 * exp(-off * off / 1.4);
+    let calm = mix(day * (1.0 + 0.35 * near), dark, night) * (1.0 - mix(0.6, 0.5, near) * side * side * side)
         * (0.72 + 0.28 * t) + vec3<f32>(1.9, 1.35, 0.70) * glow * near;
+    // Dust that hangs in it, at three depths, and hardly moves.
+    var motes = 0.0;
+    for (var i = 0; i < 3; i++) {
+        let far = 0.35 + 0.55 * f32(i);
+        let on = (p + along * far).xy * (13.0 - 2.0 * f32(i)) + vec2<f32>(0.11, -0.17) * time * (1.0 + 0.4 * f32(i)) + 7.0 * f32(i);
+        let cell = floor(on);
+        let spot = vec2<f32>(hash(cell + 1.7), hash(cell + 5.1)) * 0.7 + 0.15;
+        let off = length(fract(on) - spot);
+        motes += step(0.85, hash(cell)) * smoothstep(0.11, 0.0, off) * smoothstep(far - 0.1, far + 0.1, deep);
+    }
+    let dusty = calm + vec3<f32>(1.5, 1.15, 0.75) * motes * near * mix(0.3, 1.0, night);
     // As it goes it is a flood of light, white at last, and not a veil.
-    let c = mix(calm, vec3<f32>(3.0, 2.3, 1.45), 1.0 - bright);
+    let c = mix(dusty, vec3<f32>(3.0, 2.3, 1.45), 1.0 - bright);
     let there = pow(bright, 1.7);
     return vec4<f32>(c, there);
 }
@@ -131,7 +148,7 @@ impl Path {
         // What the leaf leaves free of the opening, seen along the light.
         let edge = (-half + OPENING.x * door.leaf().cos()).clamp(-half, half);
         if let Some(line) = scene.shader_mut(self.line) {
-            let bright = 0.55 + 0.75 * smooth(glare) + 0.6 * door.stirs() + 0.8 * door.flood();
+            let bright = 0.55 + 0.75 * smooth(glare) + 1.0 * door.stirs() + 0.8 * door.flood();
             let night = door.night();
             line.uniforms[0] = [
                 edge,
@@ -145,7 +162,7 @@ impl Path {
         if let Some(sheet) = scene.shader_mut(self.glare) {
             // Until the other room is there, nothing behind the door is to be seen through it.
             sheet.depth_write = !door.shows();
-            sheet.uniforms[0] = [glare, door.night(), 0.0, 0.0];
+            sheet.uniforms[0] = [glare, door.night(), time, 0.0];
             sheet.uniforms[1] = [half, OPENING.y, 0.0, 0.0];
         }
     }

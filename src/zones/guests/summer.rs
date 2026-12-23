@@ -51,8 +51,10 @@ pub struct Outfit {
     pub bottom: Bottom,
     /// White socks that stand up out of the shoes.
     pub socks: bool,
-    /// A band round each wrist: it is where the hands would be.
+    /// A band round each wrist.
     pub bands: Option<u32>,
+    /// Cotton gloves of this colour, so that whoever has short sleeves has hands to show things with.
+    pub gloves: Option<u32>,
     /// A swimming ring round the waist.
     pub ring: Option<u32>,
     /// What their shoes are of.
@@ -98,6 +100,7 @@ impl Outfit {
             bottom,
             socks: false,
             bands: None,
+            gloves: None,
             ring: None,
             shoes: 0xf4f1ea,
             holds: None,
@@ -113,6 +116,12 @@ impl Outfit {
     /// The same with a band of this colour round each wrist.
     pub const fn bands(mut self, hex: u32) -> Self {
         self.bands = Some(hex);
+        self
+    }
+
+    /// The same with gloves of this colour.
+    pub const fn gloves(mut self, hex: u32) -> Self {
+        self.gloves = Some(hex);
         self
     }
 
@@ -135,6 +144,8 @@ impl Outfit {
     }
 }
 
+/// How much further out the arms hang of somebody with a swimming ring, in metres.
+const RING: f32 = 0.17;
 /// How far a foot goes to either side of the hip in one step, in metres, and how high.
 const STRIDE: (f32, f32) = (0.23, 0.075);
 /// Seconds it takes to turn over onto the place where a head would be.
@@ -240,6 +251,12 @@ impl Casual {
     /// The same guest with something in their hands.
     pub fn holding(mut self, what: Option<Held>) -> Self {
         self.manner.holds = what;
+        self
+    }
+
+    /// The same guest with arms that hang clear of a swimming ring, if they have one.
+    pub fn ringed(mut self, ring: bool) -> Self {
+        self.manner.clear = if ring { RING } else { 0.0 };
         self
     }
 

@@ -657,6 +657,10 @@ miniature	miniature/pour_water.png
 miniature	miniature/pool.jpg
 miniature	bake/miniature.bin
 miniature	bake/miniature.png
+terminus	terminus/setts_height.jpg
+terminus	terminus/setts_roughness.jpg
+terminus	terminus/glass.jpg
+terminus	terminus/flaps.png
 slide-observatory-greenhouse	links/ground_meadow_albedo.jpg
 slide-observatory-greenhouse	links/ground_meadow_height.jpg
 slide-observatory-greenhouse	links/stone_wall_albedo.jpg

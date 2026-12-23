@@ -4,6 +4,7 @@
 //! and there is only a door on an empty sea at dawn; one can open it, and go through into the room where it all began.
 
 mod band;
+mod diamond;
 mod door;
 mod frames;
 mod nest;
@@ -45,6 +46,10 @@ const FAR: f32 = 16.0;
 const BEHIND: f32 = 9.0;
 /// Where the goggles come to lie: the middle of the table's top.
 const TABLE: Vec3 = Vec3::new(1.18, 0.7, 0.42);
+
+/// Times the other room is drawn as soon as one comes in, behind the light in the doorway, where nobody sees it: the first
+/// time is a slow one, and is not to be when the door swings open.
+const WARMS: u8 = 3;
 
 /// Everything there is to use.
 fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
@@ -113,7 +118,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     // Leaf gold, with the wear of the old brass but not its stains.
     let mut gilt = (old.material(&mut scene, "brass", 0.4)?)
-        .with_normal_scale(0.35)
+        .with_normal_scale(0.18)
         .with_rim(0.0);
     gilt.albedo_map = None;
     // Its wear is about half as rough as the number says.
@@ -122,11 +127,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 15.0);
     // Beaten by hand: it repeats nowhere.
     gilt.hex_tiling = true;
-    let sand = (ctx
+    let mut sand = (ctx
         .assets
         .material(&mut scene, "links", "beach_sand", 1.4)?)
     .with_normal_scale(0.4)
     .with_rim(0.0);
+    sand.hex_tiling = true;
     let sea = Sea::new(&mut scene, sand, FLOOR);
     let (threshold, uses) = Threshold::new(ctx, &mut scene)?;
     let path = path::Path::new(&mut scene);
@@ -171,15 +177,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.portals.push(portal);
 
     let read = machine.clone();
+    let mut warms = WARMS;
     zone.animate = Some(Box::new(move |scene: &mut Scene, time| {
         let now = *read.borrow();
         let star = threshold.draw(scene, &now, time);
         // There is nothing but light to be seen in the doorway before that.
-        room.set_shown(scene, now.shows());
+        room.set_shown(scene, now.shows() || warms > 0);
+        warms = warms.saturating_sub(1);
         path.draw(scene, &now, time);
         nest.draw(scene, &now);
         let night = now.night();
-        sea.light(scene, night, star, time, now.walked);
+        let gone = Vec2::new(now.drifted, now.walked);
+        sea.light(scene, night, star, time, gone);
         rings.draw(scene, &now.wade, night, time);
     }));
     let shared = machine.clone();
@@ -211,12 +220,16 @@ fn script() -> Vec<Step> {
         Step::Shot("wound"),
         Step::Stride(4.5),
         Step::Shot("wild"),
-        Step::Stride(4.5),
-        Step::Shot("ribbons"),
+        Step::Stride(4.0),
+        Step::Shot("lines"),
+        Step::Stride(2.5),
+        Step::Shot("light"),
         Step::LookAt(DOOR + Vec3::new(14.0, 5.0, 10.0)),
         Step::Shot("aside"),
         Step::LookAt(look),
-        Step::Stride(1.9),
+        Step::Stride(4.0),
+        Step::Shot("morning"),
+        Step::Stride(3.8),
         Step::Shot("gives"),
         Step::Stride(0.9),
         Step::Shot("rushes"),
@@ -237,8 +250,10 @@ fn script() -> Vec<Step> {
         Step::Shot("fading"),
         Step::Wait(0.8),
         Step::Shot("faint"),
-        Step::LookAt(TABLE + Vec3::Y * 0.9),
+        Step::LookAt(TABLE + Vec3::Y * 0.8),
         Step::Shot("diamond"),
+        Step::LookAt(DOOR + Vec3::new(0.6, 1.4, 0.0)),
+        Step::Shot("leaves"),
         Step::Wait(6.0),
         Step::WalkTo(DOOR + Vec3::new(2.4, 0.0, 0.4)),
         Step::WalkTo(DOOR + Vec3::new(2.2, 0.0, -2.4)),

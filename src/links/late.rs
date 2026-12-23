@@ -27,6 +27,7 @@ mod passengers;
 mod rails;
 mod rings;
 mod sky;
+pub(crate) mod station;
 mod stop;
 #[cfg(test)]
 mod tests;
@@ -244,7 +245,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let whale = whale::Whale::new(&mut scene, ctx)?;
 
     let first = scene.point_lights().len();
-    let (carriage, mut sway) = tram::add_moving_car(&mut scene, ctx, &GOLDEN)?;
+    let (carriage, mut sway) = tram::add_moving_car(&mut scene, ctx, &GOLDEN, true)?;
     let lights = first..scene.point_lights().len();
     let body = (scene.meshes().iter())
         .rev()

@@ -9,13 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
+  Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
+  into a hall of iron and leaded glass that the two of them build together. The tram has caught
+  something on its trolley pole, and with that in the goggles the place lies at the bottom of a sea at night, a
+  broken stair holds, and the wall of the clock tower is a floor. The conductor is a head too short for the rope.
+  On the last night the great clock opens by thirds to whatever it hears, under a tunnel of glass rings that turn
+  against each other up to the station overhead. The diamond means something on every visit: a sea, then a
+  time that stands still with a ball, five oranges and half an ice cream in the air, then a tower that everything
+  hangs towards, and on the last night the first one again, with nobody there.
 - The last door of the fourth lap: a door on an empty sea at dawn. The first look through the diamond puts a tunnel of
-  frames within frames round the way there: bare hoops of wire first, then gold and leaded glass, and in the end only
-  ribbons of lit glass that wind round it in three layers. The way is as a rubber band is: all of the tunnel goes by
-  while the door hardly comes any nearer, and then all at once it is there. Once the goggles are laid down on the table
-  the tunnel dissolves from the outside in, down to its lines of light, and a rose daybreak comes through it. Whoever
-  opens the door walks through it into the observatory of the first lap without a change of scene. Whoever turns round
-  there sees it on the wall, shut, with the morning under it.
+  frames within frames round the way there: bare hoops of wire first, then gold and leaded glass, then ribbons of lit glass
+  that wind round it in three layers, then nothing but lines of light and beads of glass, and at last the ribbons again in
+  the colours of a sunrise. The way is as a rubber band is: all of the tunnel goes by while the door hardly comes any
+  nearer, and then the last of it rushes past and the door is there, ajar, with a warm light in the gap. Once the goggles are laid down on the table
+  the tunnel dissolves from the outside in, down to its lines of light, and a rose daybreak comes through it; the diamond
+  rises out of them and becomes the morning star. Whoever opens the door walks through it into the observatory of the first
+  lap without a change of scene. Whoever turns round there sees it on the wall, shut, with the morning under it.
 - The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
   funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
   that show another room with true depth (`src/portal.rs`).
@@ -388,6 +398,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Things that fade and still write depth are drawn in order and shaded only where they are seen (Relic branch
+  `feat/draw-order`): the dearest moment of the last door's fade went from 25 ms to 18 ms on a busy machine.
+- The last door's fade is no longer drawn a second time for the mirror once there is little left of it, its tubes and
+  leads are one skin without caps inside, and the room behind it is drawn once out of sight when one comes in: the
+  dearest frames went from 69 ms to 30 ms on a busy machine.
 - The slides' tubes are lighter: straight stretches have fewer rings, vertices that are the same are
   shared, the ribs have 64 sides, and closed tubes that are never seen from outside have no flanges,
   bolts and strips there. Laps one to three take 37 MiB less for their meshes (596 to 559 MiB).

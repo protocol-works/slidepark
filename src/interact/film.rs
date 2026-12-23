@@ -37,7 +37,7 @@ mod tests;
 pub use state::{FilmState, Tint};
 
 /// Most floors in one room that move with somebody on them.
-pub const MOST_DECKS: usize = 4;
+pub const MOST_DECKS: usize = 8;
 /// Most patches of colour drawn at once, as many as the engine takes.
 pub const MOST_LEAKS: usize = 8;
 
@@ -435,7 +435,7 @@ pub struct Remark {
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
 /// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
-/// [`Self::early`], [`Self::absent_toys`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
+/// [`Self::early`], [`Self::absent_toys`], [`Self::absent_fixtures`], [`Self::follows`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
 /// before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
@@ -461,6 +461,10 @@ pub struct Acts {
     pub early: u32,
     /// Bit mask of the toys ([`super::spec::Gameplay::toys`]) that are not there now.
     pub absent_toys: u32,
+    /// Bit mask of the fixtures ([`super::spec::Gameplay::fixtures`]) that are not there now.
+    pub absent_fixtures: u32,
+    /// Bit mask of the items that are there in whatever year is on show, as if they were held.
+    pub follows: u32,
     /// Whether 1988 and the world next door show today's things for now, though the room keeps them
     /// apart ([`FilmSet::apart`]): it does so only on a later lap.
     pub together: bool,
@@ -498,11 +502,15 @@ pub struct Acts {
     /// yet: the goggles come on with it.
     pub diamond: bool,
     /// How the room holds the player: which wall is the floor, how much they weigh, whether they swim.
-    /// Which way is up changes only in the tick the goggles are switched, while nothing is seen.
+    /// Which way is up changes only in the tick the goggles are switched or [`Self::blinks`], while nothing is
+    /// seen.
     pub footing: crate::player::Footing,
     /// Where the player is put, for this tick only and with the same reserve: feet, heading and pitch,
     /// the latter two in the frame [`Self::footing`] gives them.
     pub put: Option<(Vec3, f32, f32)>,
+    /// Whether the diamond's lids shut and open once more on the same picture: whatever is done to the player
+    /// in that tick happens behind them, as when the goggles are switched.
+    pub blinks: bool,
     /// How far the player is carried in this tick, as by a floor that moves.
     pub carry: Vec3,
     /// Whether the player has laid the goggles down for good.
@@ -519,6 +527,7 @@ impl Acts {
         self.toast = None;
         self.diamond = false;
         self.put = None;
+        self.blinks = false;
         self.carry = Vec3::ZERO;
         self.onward = false;
         self.shut = None;

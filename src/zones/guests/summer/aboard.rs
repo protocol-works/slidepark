@@ -12,6 +12,8 @@ pub const CAST: usize = 14;
 const DENIM: Bottom = Bottom::Trousers(0x55749a);
 const PALE: Bottom = Bottom::Trousers(0x86a3bf);
 const WHITE: u32 = 0xf2eee4;
+/// The gloves of the player's double, which go with the ring.
+pub const YELLOW: u32 = 0xf7d447;
 
 /// What each of them came in.
 pub const OUTFITS: [Outfit; CAST] = [
@@ -23,7 +25,8 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         Bottom::Trousers(0xc8402f),
     )
-    .bands(0xc8402f),
+    .bands(0xc8402f)
+    .gloves(WHITE),
     Outfit::new(
         Top::Blouson {
             cloth: 0xeab0bc,
@@ -59,6 +62,7 @@ pub const OUTFITS: [Outfit; CAST] = [
         PALE,
     )
     .bands(0xf0a83c)
+    .gloves(YELLOW)
     .ring(0xf2c62e),
     Outfit::new(
         Top::Blouson {
@@ -72,7 +76,8 @@ pub const OUTFITS: [Outfit; CAST] = [
         .socks()
         // The ones that are seen from below while she stands on her hands.
         .shoes(0xd8382e)
-        .bands(0xee5a8c),
+        .bands(0xee5a8c)
+        .gloves(WHITE),
     Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing)
         .shoes(0xd8a03c)
         .holds(Held::Towel, 0x3f9fb4),
@@ -103,6 +108,7 @@ pub const OUTFITS: [Outfit; CAST] = [
         Bottom::Trousers(0x6c7c8c),
     )
     .bands(WHITE)
+    .gloves(WHITE)
     .shoes(0x4a3a30)
     .holds(Held::Ball, 0xe8588c),
 ];
@@ -131,6 +137,7 @@ pub fn like(guest: Casual, who: usize) -> Casual {
     guest
         .built(BUILDS[who])
         .holding(OUTFITS[who].holds.map(|(what, _)| what))
+        .ringed(OUTFITS[who].ring.is_some())
 }
 
 /// How far from the middle of a car they have their backs.
