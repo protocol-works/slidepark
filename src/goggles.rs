@@ -357,7 +357,6 @@ impl Goggles {
                     flash: ease(LINE, OPEN * 0.7, since) * (1.0 - ease(OPEN * 0.7, 0.40, since)),
                     roll: 1.3 - 2.9 * ((since - 0.17) / 0.30),
                     pale: 1.0 - ease(0.26, WARM_UP, since),
-                    facets: 0.0,
                     since,
                 })
             }
@@ -372,7 +371,6 @@ impl Goggles {
                     flash: 0.5 * falls * (1.0 - ease(FALLEN, DOT, since)),
                     roll: 9.0,
                     pale: 0.6 * falls * (1.0 - gone),
-                    facets: 0.0,
                     since,
                 })
             }
@@ -381,7 +379,7 @@ impl Goggles {
     }
 
     /// The same for the diamond: an eye that opens on the place next door, or shuts and opens on this
-    /// one. Nothing glows, and while it shows next door its facets stand round the edge.
+    /// one. Nothing glows, and nothing lies over the picture while it shows next door: the place itself tells.
     fn blink(self) -> Option<Sweep> {
         let shut = Sweep {
             wide: 1.1,
@@ -389,10 +387,9 @@ impl Goggles {
             ..Sweep::default()
         };
         match self {
-            Self::On { since, .. } => Some(Sweep {
+            Self::On { since, .. } if since < LIDS => Some(Sweep {
                 high: LINE_HIGH + 1.2 * ease(LINE, LIDS, since),
                 black: 1.0 - ease(LIDS * 0.9, LIDS, since),
-                facets: ease(LINE, LIDS, since),
                 since,
                 ..shut
             }),
@@ -405,7 +402,6 @@ impl Goggles {
                             since,
                         )),
                 black: 1.0,
-                facets: 1.0 - ease(0.0, FALLEN, since),
                 since,
                 ..shut
             }),
@@ -434,7 +430,6 @@ impl Goggles {
             shader.uniforms[0] = [s.high, s.wide, s.black, s.glow];
             shader.uniforms[1] = [s.flash, s.roll, s.pale, s.since];
             shader.uniforms[2][0] = 1.0 / exposure.max(0.05);
-            shader.uniforms[2][1] = s.facets;
         }
     }
 }
@@ -457,8 +452,6 @@ struct Sweep {
     roll: f32,
     /// How much of the colour is still missing.
     pale: f32,
-    /// How much there is to be seen of the diamond's facets round the edge.
-    facets: f32,
     since: f32,
 }
 
@@ -467,7 +460,7 @@ fn ease(a: f32, b: f32, x: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
 }
 
-/// Uniforms: 0 and 1 = a [`Sweep`], 2 = what makes one unit of light full white, and the facets.
+/// Uniforms: 0 and 1 = a [`Sweep`], 2 = what makes one unit of light full white.
 const SCREEN_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut {
@@ -512,28 +505,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bar = abs(p.y - b.y);
     let gap = smoothstep(0.17, 0.13, bar);
     light = mix(light, vec3<f32>(0.016, 0.020, 0.020), gap) + vec3<f32>(0.5, 0.6, 0.6) * smoothstep(0.012, 0.0, abs(bar - 0.165)) * (1.0 - shut);
-    // A cut stone before the eye: a ring of straight facets at the very edge, each a little darker or
-    // clearer than the next, and a hair of light where two of them meet.
-    let stone = model.custom[2].y;
-    var cut = 0.0;
-    if (stone > 0.0) {
-        let q = p * vec2<f32>(0.86, 1.0);
-        let turn = (atan2(q.y, q.x) / 6.2831853 + 0.5) * 18.0;
-        let side = fract(turn) - 0.5;
-        // Straight from edge to edge, not round.
-        let out = length(q) * cos(side * 0.3491) / 0.9848;
-        let within = smoothstep(0.985, 1.02, out);
-        let tone = speck(vec2<f32>(floor(turn), 7.0));
-        let edge = smoothstep(0.03, 0.0, abs(abs(side) - 0.5) * out) + smoothstep(0.016, 0.0, abs(out - 1.0));
-        cut = stone * clamp(within * mix(0.06, 0.22, tone) + edge * 0.045 * smoothstep(0.96, 1.0, out), 0.0, 0.3);
-        light = mix(light, mix(vec3<f32>(0.012, 0.012, 0.03), vec3<f32>(0.55, 0.64, 0.78), edge), step(shut, 0.5) * step(0.001, cut));
-    }
-    let cover = max(max(max(shut, veil), cut), gap * step(b.y, 2.0) * (1.0 - smoothstep(0.0, 0.01, away)));
-    let lit = select(max(light.r, light.g), 0.0, stone > 0.0);
-    let alpha = clamp(max(cover, lit), 0.0, 1.0);
-    // The facets are a tint and not a light of their own.
-    let share = select(max(alpha, 0.004), 1.0, stone > 0.0);
-    return vec4<f32>(light * unit / share, alpha);
+    let cover = max(max(shut, veil), gap * step(b.y, 2.0) * (1.0 - smoothstep(0.0, 0.01, away)));
+    let alpha = clamp(max(cover, max(light.r, light.g)), 0.0, 1.0);
+    return vec4<f32>(light * unit / max(alpha, 0.004), alpha);
 }
 "#;
 

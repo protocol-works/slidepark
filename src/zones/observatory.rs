@@ -61,6 +61,8 @@ const SUN_ELEVATION: f32 = 0.5;
 
 /// Where the player's eye is when the game starts.
 const SPAWN_EYE: Vec3 = Vec3::new(2.6, 1.62, -3.6);
+/// And what it looks at, on the floor.
+const SPAWN_LOOK: Vec3 = Vec3::new(1.04, 0.0, 0.08);
 /// The dusk sky colour behind everything.
 const NIGHT: u32 = 0x04060b;
 
@@ -216,6 +218,11 @@ fn reflections() -> EnvironmentMap {
     EnvironmentMap::from_rgb_f32(W, H, pixels)
 }
 
+/// Where the player stands when the game starts, and which way they look: the first picture there is.
+pub(super) fn first_look() -> Pose {
+    Pose::facing(SPAWN_EYE.with_y(0.0), SPAWN_LOOK)
+}
+
 /// Builds the observatory.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(NIGHT);
@@ -317,8 +324,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // The first frame of the game: the desk and its lamps on the left, the telescope in the
     // sunbeam, the slit and the low sun on the right.
     let spawn_at = SPAWN_EYE.with_y(0.0);
-    let spawn_look = Vec3::new(1.04, 0.0, 0.08);
-    let spawn = Pose::facing(spawn_at, spawn_look);
+    let spawn_look = SPAWN_LOOK;
+    let spawn = first_look();
     let mut zone = Zone::new(scene, spawn, exit);
     zone.colliders = colliders;
     zone.baked = baked;

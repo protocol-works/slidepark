@@ -10,19 +10,22 @@ use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 use crate::zone::yaw_towards;
 
 /// Each frame is this many times as large as the next one nearer the door.
-pub(super) const GROWS: f32 = 1.25;
-/// How far one gets to either side of the way to the door while there is no getting nearer to it.
-const ASIDE: f32 = 3.2;
+pub(super) const GROWS: f32 = 1.42;
+/// How far one gets to either side of the way to the door before one is led back, while there is no getting
+/// nearer to it; and how fast that is, as a share of what is beyond it in a second.
+const ASIDE: f32 = 2.0;
+const LED: f32 = 2.1;
 /// How far from the door one gets once it is really there.
-const OUT: f32 = 24.0;
+pub(super) const OUT: f32 = 24.0;
 /// Seconds the frames take to open, and to sink to the horizon.
 const OPENS: f32 = 3.0;
 const SINKS: f32 = 8.0;
 /// Seconds the diamond takes to become a star, and the door to open.
 pub(super) const RISES: f32 = 11.0;
 pub(super) const SWINGS: f32 = 3.2;
-/// The door stands ajar, and then wide open, in radians.
-const AJAR: f32 = 0.4;
+/// The door stands ajar, wider for whoever cannot get there, and in the end wide open, in radians.
+const AJAR: f32 = 0.42;
+const TEMPTS: f32 = 1.2;
 const WIDE: f32 = 1.92;
 /// How far from the frame one has to stand for the door to pass.
 const CLEAR: f32 = 1.2;
@@ -66,22 +69,41 @@ impl LastDoor {
         }
     }
 
+    /// How bright the light in the doorway is, `0.0..=1.0`: one sees nothing but light until it opens.
+    pub fn glare(&self) -> f32 {
+        match self.stage {
+            Stage::Opening(t, _) => 1.0 - smooth((t / SWINGS - 0.15) / 0.85),
+            _ => 1.0,
+        }
+    }
+
+    /// How far the frames have gone out by themselves: whoever has walked for a while sees that there is nothing
+    /// ahead but the door.
+    pub fn weary(&self) -> f32 {
+        smooth((self.passed.abs() - 3.0) / 3.0)
+    }
+
     /// How far the leaf stands open, in radians.
     pub fn leaf(&self) -> f32 {
         match self.stage {
             Stage::Opening(t, _) => AJAR + (WIDE - AJAR) * smooth(t / SWINGS),
+            _ if self.beside == Some(true) => TEMPTS,
             _ => AJAR,
         }
     }
 
     /// The way towards the door for ever: whoever walks is taken back, and the frames come instead.
-    fn endless(&mut self, feet: Vec3) -> Vec3 {
+    fn endless(&mut self, feet: Vec3, dt: f32) -> Vec3 {
         let gone = FAR - (feet.z - DOOR.z);
         let from = FAR + BEHIND;
         // As large as everything is by now, from where they started.
         let nearer = (from / (from - gone.clamp(-1.0, 1.0))).ln() / GROWS.ln();
         self.passed += nearer;
-        Vec3::new(feet.x.clamp(-ASIDE, ASIDE) - feet.x, 0.0, gone)
+        Vec3::new(
+            (feet.x.clamp(-ASIDE, ASIDE) - feet.x) * (LED * dt).min(1.0),
+            0.0,
+            gone,
+        )
     }
 
     /// The empty sea: nobody gets any further from the door than so far.
@@ -143,11 +165,11 @@ impl Machine for LastDoor {
                 let to = if beside {
                     DOOR + Vec3::new(0.0, FLOOR, FAR)
                 } else {
-                    DOOR + Vec3::new(-0.7, FLOOR, NEAR)
+                    DOOR + Vec3::new(0.42, FLOOR, NEAR)
                 };
                 acts.put = Some(same_view(feet, facts.look, to));
             } else if beside {
-                acts.carry = self.endless(feet);
+                acts.carry = self.endless(feet, dt);
             } else {
                 acts.carry = Self::empty(feet) + self.aside(feet, dt);
             }
