@@ -163,7 +163,9 @@ pub fn dress(
         .with_uniform(0, middle.extend(0.0).to_array())
         .with_double_sided(true);
     scene.add(unseen(Geometry::custom(her.rim()), lip, "blowhole"));
-    let mut heavens = sky::Heavens::new(scene, ctx, blows.with_y(CLOUD))?;
+    // Its folds are finest where the rider comes closest to it.
+    let bank = blows.lerp(rail.position(length), 0.8);
+    let mut heavens = sky::Heavens::new(scene, ctx, bank.with_y(CLOUD))?;
     // The tube comes out of one bank of it, at her mouth, and goes into another.
     let last = rail.position(length);
     let on = rail.tangent(length);

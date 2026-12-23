@@ -82,7 +82,7 @@ impl Looks {
             .map(|island| (island.at, island.radius))
             .chain(ground::far_shadows())
             .collect();
-        let heavens = sky::Heavens::under(scene, ctx, MIDDLE.with_y(CLOUD), &hung)?;
+        let heavens = sky::Heavens::under(scene, ctx, MIDDLE.with_y(CLOUD), &hung, &[])?;
         let valley = valley::Valley::new(scene, ctx)?;
         let dry = ground::add(scene, ctx, colliders)?;
         let lamp = built::add(scene, ctx, colliders)?;

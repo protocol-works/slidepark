@@ -4,6 +4,7 @@
 
 use relic::prelude::*;
 
+use super::super::super::meshkit::smooth;
 use super::super::super::rail::Rail;
 use super::Dives;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
@@ -126,15 +127,15 @@ fn vs_main(v: VertIn) -> Streak {
     var out: Streak;
     out.clip_pos = scene.view_proj * vec4<f32>(p + side * v.uv.x * wide, 1.0);
     out.at = vec2<f32>(v.uv.x, back);
-    out.much = (0.5 + 0.7 * h.y) * alight(high) * smoothstep(0.6, 1.8, far) * (1.0 - model.custom[3].w) * model.custom[7].x;
+    out.much = (0.5 + 0.7 * h.y) * alight(high) * smoothstep(1.4, 5.0, far) * (1.0 - model.custom[3].w) * model.custom[7].x;
     return out;
 }
 @fragment
 fn fs_main(in: Streak) -> @location(0) vec4<f32> {
     let across = exp(-in.at.x * in.at.x * 9.0);
     let along = in.at.y;
-    let tail = pow(clamp(1.0 - along, 0.0, 1.0), 2.8) * smoothstep(0.0, 0.05, along);
-    let head = exp(-pow((along - 0.06) * 26.0, 2.0)) * exp(-in.at.x * in.at.x * 7.0) * 3.6;
+    let tail = pow(clamp(1.0 - along, 0.0, 1.0), 2.8) * smoothstep(0.02, 0.09, along);
+    let head = exp(-pow((along - 0.09) * 28.0, 2.0)) * exp(-in.at.x * in.at.x * 7.0) * 3.6;
     let c = mix(vec3<f32>(1.0, 0.46, 0.14), vec3<f32>(1.0, 0.86, 0.60), tail);
     return vec4<f32>((c * across * tail * 0.75 + vec3<f32>(1.0, 0.90, 0.72) * head) * in.much, 1.0);
 }
@@ -167,6 +168,16 @@ pub struct Escort {
     dives: Dives,
 }
 
+/// The ribbons they swim in, which wind round the way and round each other: their colours, how far out,
+/// how thick, how large one is, how they wind, how far they reach.
+type Ribbon = ([[f32; 4]; 3], f32, f32, f32, f32, f32);
+const RIBBONS: [Ribbon; 4] = [
+    (SILVER, 2.75, 0.9, 0.44, 0.16, 9.0),
+    (GOLD, 3.1, 1.2, 0.34, -0.13, 7.0),
+    (BLUE, 3.6, 1.6, 0.50, 0.12, 11.0),
+    (SILVER, 2.5, 0.8, 0.27, 0.16, 8.0),
+];
+
 impl Escort {
     pub fn new(scene: &mut Scene, rail: &Rail, school: &School, dives: Dives) -> Self {
         let way = way_wgsl(rail, &dives);
@@ -183,13 +194,7 @@ impl Escort {
             .with_depth_write(false)
             .with_double_sided(true);
         let (mut fish, mut stars) = (Vec::new(), Vec::new());
-        // Three ribbons that wind round the way, and round each other.
-        let ribbons = [
-            (SILVER, 2.75, 0.9, 0.44, 0.10, 9.0),
-            (GOLD, 3.1, 1.2, 0.34, -0.08, 7.0),
-            (BLUE, 3.6, 1.6, 0.50, 0.06, 11.0),
-        ];
-        for (k, (colours, out, thick, size, winds, reach)) in ribbons.into_iter().enumerate() {
+        for (k, (colours, out, thick, size, winds, reach)) in RIBBONS.into_iter().enumerate() {
             let own = |mut look: ShaderMaterial| {
                 look.uniforms[0] = [0.0, reach, 1.0 + 2.0 * k as f32, winds];
                 look.uniforms[1] = [out, thick, size, 2.6];
@@ -241,12 +246,18 @@ impl Escort {
         let sea = f32::from(u8::from(wet));
         let middle = s + self.lead(s);
         let there = s > self.dives.under - 8.0;
-        for (node, shown) in (self.fish.iter().map(|node| (node, there)))
-            .chain(self.stars.iter().map(|node| (node, there && !wet)))
-        {
+        // In the deep they draw together to bands that lie round the trough.
+        let close = smooth(self.dives.down + 4.0, self.dives.down + 16.0, s);
+        let fish = self.fish.iter().map(|node| (node, there));
+        let stars = self.stars.iter().map(|node| (node, there && !wet));
+        for ((node, shown), ribbon) in fish.zip(RIBBONS).chain(stars.zip(RIBBONS)) {
+            let (_, out, thick, .., reach) = ribbon;
             scene.set_visible(*node, shown);
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[0][0] = middle;
+                shader.uniforms[0][1] = reach * (1.0 - 0.15 * close);
+                shader.uniforms[1][0] = out * (1.0 - 0.12 * close);
+                shader.uniforms[1][1] = thick * (1.0 - 0.62 * close);
                 shader.uniforms[3] = (at + Vec3::Y * 0.3).extend(sea).to_array();
                 shader.uniforms[7][0] = bright;
             }

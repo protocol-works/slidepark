@@ -42,6 +42,10 @@ fn the_deep_sky_can_be_played_through() {
                 weigh(&run);
             }
         }
+        // The way on her back, second by second.
+        if ticks % 60 == 0 && (11_000..17_500).contains(&ticks) {
+            println!("{:7.2} s {:.2}", ticks as f32 * TICK, run.game.player().feet);
+        }
         if tick.done {
             break;
         }

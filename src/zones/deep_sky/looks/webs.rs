@@ -242,7 +242,8 @@ impl Webs {
         for (webs, share) in self.far.iter_mut().zip([
             second * (calm + 0.2 * galaxy * (1.0 - self.aside)),
             last * galaxy * full,
-            last * galaxy * 0.85,
+            // It goes out as her mouth opens: from there on that is what there is to see.
+            last * galaxy * 0.85 * (1.0 - sky.show.gape()),
         ]) {
             webs.run(scene, time, share);
         }

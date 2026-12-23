@@ -284,21 +284,21 @@ pub fn dress(
     let dives = Dives::new(rail);
 
     // The night over the cloud, and the sea under it. The cloud lies a little lower than the sea
-    // begins, and gives way to the trough where that runs along over it.
+    // begins.
     let crest = rail.position(0.5 * (dives.up + dives.down));
-    let mut heavens = sky::Heavens::new(scene, ctx, crest.with_y(dives.surface + 0.7))?
-        .murky(scene, MURK);
-    let (ends, trod) = (
-        [rail.position(dives.up + 1.0), rail.position(dives.down - 1.0)],
-        (-1.0, 2.6),
-    );
-    heavens.heap(
-        scene,
-        [
-            (ends[0], crest, trod.0, trod.1),
-            (crest, ends[1], trod.0, trod.1),
-        ],
-    );
+    // The cloud keeps clear of the trough as far as one sees by the light of the air.
+    let clear = |from: f32, to: f32| -> Vec<Vec3> {
+        let many = ((to - from) / 2.2).ceil() as usize;
+        (0..=many)
+            .map(|k| rail.position(from + (to - from) * k as f32 / many as f32))
+            .collect()
+    };
+    let ways = [
+        clear(dives.under - 15.0, dives.under + 7.0),
+        clear(dives.up - 7.0, dives.down + 7.0),
+    ];
+    let middle = crest.with_y(dives.surface + 0.7);
+    let mut heavens = sky::Heavens::under(scene, ctx, middle, &[], &ways)?.murky(scene, MURK);
     // The last long bend is a round: its middle, to the left of the ride.
     let bend = 0.5 * (dives.down + 12.0 + dives.mouth - 7.0);
     let (on, right, _) = round(rail, bend, 0.0);
@@ -377,7 +377,7 @@ pub fn dress(
             let much = if there { 2.6 } else { 0.0 };
             *light = PointLight::new(lamp, 0xffc48a, much, 6.5);
         }
-        heavens.lamp(scene, lamp, Vec3::new(1.0, 0.56, 0.26), 0.13);
+        heavens.lamp(scene, lamp, Vec3::new(1.0, 0.70, 0.46), (0.16, 0.06));
         vapour.show(scene, &dives, (s, deep), lamp, time);
 
         // What rings; and after three in a row a length of the lattice lights up all the way round,

@@ -79,7 +79,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c += vec3<f32>(1.0, 0.22, 0.13) * vein * (0.02 + 0.15 * comes * comes) * (1.0 + model.custom[1].w) * (0.35 + 0.65 * thin);
     // It is wet.
     let r = reflect(v, nn);
-    let sheen = pow(max(dot(r, way), 0.0), 26.0) * 1.1 + pow(max(dot(r, way), 0.0), 160.0) * 3.2;
+    // As broad glints on the folds: a sharp one would run along every crease as a bright thread.
+    let r1 = reflect(v, normalize(n + broad * 0.42 + small_folds * 0.16 * hand));
+    let drops = 0.35 + 0.65 * smoothstep(0.35, 0.75, h0);
+    let sheen = pow(max(dot(r1, way), 0.0), 12.0) * 0.26 + pow(max(dot(r, way), 0.0), 44.0) * 0.40 * drops * hand;
     // The light from outside, round the hole.
     let near = length(off);
     c += (flesh * 1.6 + 0.02) * vec3<f32>(0.62, 0.76, 1.10) * exp(-(near - 1.0) * 1.5) * hole.w * 0.45;

@@ -73,7 +73,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 /// The top of the cloud: folds that meet in creases and round out between them. Uniform 0 = (its
 /// middle, how high it is), 1 = the way to the moon, 2 = (where somebody is in it, how deep, how
 /// much of the view it fills), 3 = (a
-/// light over it: where, how strong), 4 = its colour, 5 and 6 = lines it is heaped up over, 7 and 8 =
+/// light over it: where, how strong), 4 = (its colour, how fast it falls off), 5 and 6 = lines it is heaped up over, 7 and 8 =
 /// how high and how wide.
 const CLOUD_WGSL: &str = r#"
 // Rounded where they meet: a crease as sharp as a knife is snow, or plaster.
@@ -107,7 +107,7 @@ fn heaped(p: vec2<f32>, k: i32) -> f32 {
 fn top(p: vec2<f32>, fine: f32) -> f32 {
     let dent = model.custom[2];
     let off = p - dent.xy;
-    return model.custom[0].y - 2.6 + billows(p, fine) - dent.z * exp(-dot(off, off) / 5.0) + heaped(p, 5) + heaped(p, 6);
+    return grooved(p, model.custom[0].y - 2.6 + billows(p, fine) - dent.z * exp(-dot(off, off) / 5.0) + heaped(p, 5) + heaped(p, 6));
 }
 @vertex
 fn vs_main(v: VertIn) -> VertOut {
@@ -130,7 +130,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // it is thin towards the moon it glows.
     // Where somebody presses it in it is a hollow, and no darker for that.
     let trod = p - model.custom[2].xy;
-    let pressed = model.custom[2].z * exp(-dot(trod, trod) / 5.0) - min(heaped(p, 5), 0.0) - min(heaped(p, 6), 0.0);
+    let cut = max(model.custom[0].y - 0.4 - h, 0.0) * clamp(grooves(p).x * 4.0, 0.0, 1.0);
+    let pressed = cut + model.custom[2].z * exp(-dot(trod, trod) / 5.0) - min(heaped(p, 5), 0.0) - min(heaped(p, 6), 0.0);
     let deep = clamp((h + pressed - model.custom[0].y + 2.3) / 4.4, 0.0, 1.0);
     let wrap = clamp(dot(n, moon) * 0.66 + 0.34, 0.0, 1.0);
     let toward = max(dot(-view, moon), 0.0);
@@ -142,7 +143,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c += vec3<f32>(0.330, 0.360, 0.470) * thin * (0.06 + 0.94 * pow(toward, 4.0)) * deep * hung;
     let lamp = model.custom[3];
     let off = lamp.xyz - in.world_pos;
-    c += model.custom[4].rgb * lamp.w * (0.35 + 0.65 * max(dot(n, normalize(off)), 0.0)) / (1.0 + dot(off, off) * 0.004);
+    c += model.custom[4].rgb * lamp.w * (0.35 + 0.65 * max(dot(n, normalize(off)), 0.0)) / (1.0 + dot(off, off) * model.custom[4].w);
     let west = dot(normalize(away.xz + 1e-4), normalize(vec2<f32>(-0.66, 0.75))) * 0.5 + 0.5;
     let edge = vec3<f32>(0.0340, 0.0470, 0.1050) + vec3<f32>(0.070, 0.026, 0.040) * (0.25 + 0.9 * west * west) + vec3<f32>(0.10, 0.12, 0.17) * pow(toward, 6.0);
     c = mix(c, vec3<f32>(0.046, 0.058, 0.118), model.custom[2].w * smoothstep(0.3, 5.0, far));
@@ -182,6 +183,56 @@ fn shade_wgsl(hung: &[(Vec3, f32)]) -> String {
 {all}    return light;
 }}
 "
+    )
+}
+
+/// What keeps the cloud clear of a trough that goes down through it and comes up again: it lies under
+/// each of `ways` as far as those go. `grooves` = how much of the groove there is, how low its floor is.
+fn groove_wgsl(ways: &[Vec<Vec3>]) -> String {
+    let links: Vec<(Vec3, Vec3)> = (ways.iter())
+        .flat_map(|way| way.windows(2).map(|two| (two[0], two[1])))
+        .collect();
+    if links.is_empty() {
+        return "fn grooves(p: vec2<f32>) -> vec2<f32> { return vec2<f32>(0.0); }
+fn grooved(p: vec2<f32>, h: f32) -> f32 { return h; }
+"
+        .to_owned();
+    }
+    let middle = links.iter().map(|(a, _)| *a).sum::<Vec3>() / links.len() as f32;
+    let wide = (links.iter())
+        .map(|(a, b)| (*a - middle).length().max((*b - middle).length()))
+        .fold(0.0, f32::max);
+    let many = links.len();
+    let list = |pick: fn(&(Vec3, Vec3)) -> Vec3| -> String {
+        (links.iter().map(pick))
+            .map(|at| format!("vec4<f32>({:.2}, {:.2}, {:.2}, 0.0), ", at.x, at.y, at.z))
+            .collect()
+    };
+    let (from, to) = (list(|link| link.0), list(|link| link.1));
+    format!(
+        "var<private> FROM: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({from});
+var<private> TO: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({to});
+fn grooves(p: vec2<f32>) -> vec2<f32> {{
+    if (distance(p, vec2<f32>({:.2}, {:.2})) > {:.2}) {{ return vec2<f32>(0.0); }}
+    var near = 99.0;
+    var low = 0.0;
+    for (var k = 0; k < {many}; k++) {{
+        let a = FROM[k].xyz;
+        let way = TO[k].xyz - a;
+        let u = clamp(dot(p - a.xz, way.xz) / dot(way.xz, way.xz), 0.0, 1.0);
+        let d = distance(p, a.xz + way.xz * u);
+        if (d < near) {{ near = d; low = a.y + way.y * u; }}
+    }}
+    return vec2<f32>(smoothstep(5.2, 1.5, near + 0.9 * (noise2(p / 1.3) - 0.5)), low);
+}}
+fn grooved(p: vec2<f32>, h: f32) -> f32 {{
+    let groove = grooves(p);
+    return mix(h, min(h, groove.y - 1.5), groove.x);
+}}
+",
+        middle.x,
+        middle.z,
+        wide + 6.0
     )
 }
 
@@ -258,15 +309,17 @@ pub struct Heavens {
 impl Heavens {
     /// `middle` is the middle of the great cloud, as high as its top.
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, middle: Vec3) -> BuildResult<Self> {
-        Self::under(scene, ctx, middle, &[])
+        Self::under(scene, ctx, middle, &[], &[])
     }
 
-    /// The same with things over the cloud whose shadows lie on it: where, and how wide.
+    /// The same with things over the cloud whose shadows lie on it: where, and how wide; and with ways
+    /// that lead through it.
     pub fn under(
         scene: &mut Scene,
         ctx: &mut BuildCtx<'_>,
         middle: Vec3,
         hung: &[(Vec3, f32)],
+        ways: &[Vec<Vec3>],
     ) -> BuildResult<Self> {
         let moon = register(
             scene,
@@ -278,7 +331,7 @@ impl Heavens {
             .with_double_sided(true)
             .with_depth_write(false);
         let dome = scene.add(unseen(dome(), sky, "night"));
-        let shade = shade_wgsl(hung);
+        let shade = shade_wgsl(hung) + &groove_wgsl(ways);
         let top = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{shade}{CLOUD_WGSL}"))
             .with_uniform(0, middle.extend(0.0).to_array())
             .with_uniform(1, MOON.extend(0.0).to_array())
@@ -340,11 +393,12 @@ impl Heavens {
         }
     }
 
-    /// Leaves only `share` of the light of the night, for whoever is somewhere it does not get to.
+    /// Leaves only `share` of the light of the night, for whoever is somewhere it does not get to; of
+    /// what comes from all round never less than half, or one would see nothing at all.
     pub fn dim(&self, scene: &mut Scene, share: f32) {
         scene.directional_light.intensity = AIR.strength * share;
         let (above, below, much) = AIR.round;
-        scene.hemisphere_light = Some(HemisphereLight::new(above, below, much * share));
+        scene.hemisphere_light = Some(HemisphereLight::new(above, below, much * share.max(0.5)));
     }
 
     /// Presses the cloud in by `deep` metres round `at`.
@@ -354,11 +408,11 @@ impl Heavens {
         }
     }
 
-    /// A light over the cloud: where, its colour and how strong.
-    pub fn lamp(&self, scene: &mut Scene, at: Vec3, colour: Vec3, much: f32) {
+    /// A light over the cloud: where, its colour, how strong and how fast it falls off.
+    pub fn lamp(&self, scene: &mut Scene, at: Vec3, colour: Vec3, (much, falls): (f32, f32)) {
         if let Some(shader) = scene.shader_mut(self.cloud) {
             shader.uniforms[3] = at.extend(much).to_array();
-            shader.uniforms[4] = colour.extend(0.0).to_array();
+            shader.uniforms[4] = colour.extend(falls).to_array();
         }
     }
 
@@ -366,7 +420,7 @@ impl Heavens {
     pub fn show(&mut self, scene: &mut Scene, sky: &Sky, (at, colour, much): (Vec3, Vec3, f32)) {
         self.light(scene, sky.wet);
         self.dent(scene, sky.feet, (CLOUD + 0.5 - sky.feet.y).clamp(0.0, 3.0));
-        self.lamp(scene, at, colour, much);
+        self.lamp(scene, at, colour, (much, 0.004));
         // Whoever falls through it is in vapour until it throws them back.
         let within = ((CLOUD - 1.4 - sky.feet.y) / 1.6).clamp(0.0, 1.0);
         if let Some(shader) = scene.shader_mut(self.dome) {
