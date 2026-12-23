@@ -43,6 +43,14 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             (at, [at.x, at.z])
         });
     }
+    for side in [-1.0_f32, 1.0] {
+        // And round the ends of the wall, as one looks past them from the platform of the slide.
+        verge.sheet(8, 8, |u, v| {
+            let u = if side < 0.0 { 1.0 - u } else { u };
+            let at = Vec3::new(1.0 + side * (34.0 + 36.0 * u), -0.04, 44.0 * (1.0 - v));
+            (at, [at.x, at.z])
+        });
+    }
     works.fix(verge, m.grass, "cutting-verge");
 
     // The hedge round the picture. Nobody gets through it.

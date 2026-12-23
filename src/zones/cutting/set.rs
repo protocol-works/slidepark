@@ -2,6 +2,7 @@
 //! ball.
 
 use std::f32::consts::TAU;
+use std::sync::Arc;
 
 use relic::prelude::*;
 
@@ -66,11 +67,27 @@ pub fn solid(index: usize) -> Collider {
             gust::heading(index - FLYERS),
         );
     }
+    if index == FLYERS + gust::PARASOL {
+        // As its canopy is: one walks up it from the rim, and nobody finds a hole next to its crown.
+        let (wide, low) = gust::CANOPY;
+        let mut profile = vec![(0.0, -low - 0.03), (wide, -low - 0.03)];
+        profile.extend((0..=6).rev().map(|k| {
+            let v = k as f32 / 6.0;
+            (wide * v, -gust::droops(v))
+        }));
+        let mut canopy = Parts::new();
+        canopy.turned(&profile, 24, Vec3::ZERO, LEVEL);
+        return Collider::Mesh {
+            mesh: Arc::new(canopy.mesh()),
+            position: Vec3::ZERO,
+            rotation: LEVEL,
+            scale: Vec3::ONE,
+        };
+    }
     let wide = match index {
         BALL => 0.30,
         index if index < RIM => WIDE.0,
-        index if index < CLOTS => WIDE.1,
-        _ => gust::SHADE,
+        _ => WIDE.1,
     };
     Collider::cylinder(Vec3::NEG_Y * THICK, wide, THICK)
 }

@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::gust::{self, BED, CLOTH, FLYERS as THINGS, HATS, PAGES, PARASOL, TOWEL};
+use super::gust::{self, BED, CANOPY, CLOTH, FLYERS as THINGS, HATS, PAGES, PARASOL, TOWEL};
 use super::mats::{Works, place, slab};
 use super::plan::{Bay, LEDGE, LEDGE_AT};
 use super::state::{Cutting, FLYERS};
@@ -18,8 +18,6 @@ const LEVEL: Quat = Quat::IDENTITY;
 
 /// Where the parasol's foot stands.
 const FOOT: Vec3 = Vec3::new(3.0, LEDGE, -3.2);
-/// Radius of the parasol, and how high its crown is over its edge.
-const SHADE: (f32, f32) = (1.12, 0.36);
 
 /// The nodes that move.
 #[derive(Clone, Debug)]
@@ -336,7 +334,7 @@ pub fn build(
 /// The parasol with its crown at the origin: eight panels, by turns yellow and white, eight ribs and
 /// half a pole.
 fn parasol(works: &mut Works<'_>) -> Vec<NodeId> {
-    let (wide, high) = SHADE;
+    let wide = CANOPY.0;
     let mut panels = [Parts::new(), Parts::new()];
     for k in 0..8 {
         let from = TAU * k as f32 / 8.0;
@@ -347,7 +345,7 @@ fn parasol(works: &mut Works<'_>) -> Vec<NodeId> {
                 // Between the ribs the cloth hangs in and is shorter.
                 let slack = (across * PI).sin();
                 let r = wide * (0.015 + 0.985 * v) * (1.0 - 0.045 * slack * v);
-                let y = -high * v.powf(1.9) + 0.02 * slack * v - 0.004 * (1.0 - side);
+                let y = -gust::droops(v) + 0.02 * slack * v - 0.004 * (1.0 - side);
                 (Vec3::new(s * r, y, c * r), [u, v])
             });
         }
@@ -358,7 +356,7 @@ fn parasol(works: &mut Works<'_>) -> Vec<NodeId> {
     for k in 0..8 {
         let (s, c) = (TAU * k as f32 / 8.0).sin_cos();
         let out = Vec3::new(s, 0.0, c);
-        let on = |v: f32| out * (wide * v) - Vec3::Y * (high * v.powf(1.9) + 0.012);
+        let on = |v: f32| out * (wide * v) - Vec3::Y * (gust::droops(v) + 0.012);
         frame.bent(&[on(0.02), on(0.35), on(0.7), on(1.0)], 0.006, 6);
         frame.rod(Vec3::Y * -0.62, on(0.52), 0.005, 6);
     }

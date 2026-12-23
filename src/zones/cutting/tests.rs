@@ -497,7 +497,10 @@ fn the_script_gets_up_and_out() {
 #[test]
 fn whoever_walks_through_the_gust_gets_up_without_a_leap_wherever_they_tread() {
     let top = |index: usize| gust::flyer(index, gust::GUST).position;
-    for off in [-0.45, -0.25, 0.0, 0.25, 0.45] {
+    // On the same side all the way, and from one side to the other.
+    let sides = [-0.7, -0.35, 0.0, 0.35, 0.7].map(|off| [(off, 1.0), (off, -1.0)]);
+    for (off, turns) in sides.into_iter().flatten() {
+        let mut off: f32 = off;
         let mut game = game();
         play(&mut game, until("gust-3"));
         for index in 0..gust::FLYERS {
@@ -508,10 +511,16 @@ fn whoever_walks_through_the_gust_gets_up_without_a_leap_wherever_they_tread() {
                 vec![Step::WalkTo(top(index) + along), Step::Wait(0.4)],
             );
             let feet = game.player().feet;
+            let droops = if index == gust::PARASOL {
+                gust::droops(off.abs() / gust::CANOPY.0)
+            } else {
+                0.0
+            };
             assert!(
-                (feet.y - top(index).y).abs() < 0.05,
+                (feet.y - top(index).y + droops).abs() < 0.05,
                 "{off}, {index}: {feet}"
             );
+            off *= turns;
         }
         play(
             &mut game,
@@ -523,5 +532,31 @@ fn whoever_walks_through_the_gust_gets_up_without_a_leap_wherever_they_tread() {
         );
         let feet = game.player().feet;
         assert!((feet.y - TOP).abs() < 0.03, "{off}: {feet}");
+    }
+}
+
+/// What of the scene has a corner near where something was seen that should not be there.
+#[test]
+#[ignore = "a measurement"]
+fn what_is_near_the_second_bed() {
+    let mut game = game();
+    play(&mut game, until("gust-5"));
+    let world = game.world();
+    let scene = &world.zone(CUTTING).expect("loaded").zone.scene;
+    let bed = gust::flyer(2, gust::GUST);
+    let back = Mat4::from_rotation_translation(bed.rotation, bed.position).inverse();
+    for entry in scene.meshes() {
+        let to = back * scene.world_matrix(entry.node);
+        let mesh = entry.geometry.to_mesh_data();
+        let near = (mesh.vertices.iter())
+            .map(|v| to.transform_point3(Vec3::from(v.pos)))
+            .filter(|p| p.x.abs() < 0.95 && p.z.abs() < 0.5 && p.y > 0.015 && p.y < 0.3)
+            .count();
+        if near > 0 {
+            println!(
+                "{}: {near}",
+                scene.graph().node(entry.node).expect("a node").name
+            );
+        }
     }
 }

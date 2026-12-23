@@ -28,6 +28,14 @@ pub const TOWEL: usize = 1;
 pub const BED: Vec2 = Vec2::new(1.02, 0.54);
 pub const CLOTH: Vec2 = Vec2::new(0.95, 0.58);
 pub const SHADE: f32 = 0.70;
+/// How far out the canopy of the parasol goes, and how much lower its rim is than its crown.
+pub const CANOPY: (f32, f32) = (1.12, 0.36);
+
+/// How much lower the canopy is a share `v` of the way from its crown to its rim.
+pub fn droops(v: f32) -> f32 {
+    CANOPY.1 * v.powf(1.9)
+}
+
 /// How far over the deck something lies whose upper side is `0.0` high.
 const LIES: f32 = 0.13;
 
@@ -62,7 +70,7 @@ const FLIGHTS: [Flight; FLYERS] = [
     },
     Flight {
         from: Vec3::new(3.0, LEDGE + 2.0, -3.2),
-        top: Vec3::new(3.3, 3.76, -6.5),
+        top: Vec3::new(3.3, 3.90, -6.5),
         to: Vec3::new(2.9, LEDGE + 1.0, -7.4),
         yaw: 0.0,
     },
