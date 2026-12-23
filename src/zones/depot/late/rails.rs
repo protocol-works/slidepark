@@ -9,7 +9,7 @@ use relic::prelude::*;
 use super::super::{HALF_GAUGE, TRACKS, TRAM_Z};
 use super::Kit;
 use super::path::{self, FLAT, LONG, TORN, WALL};
-use super::queue::DOOR_Z;
+use super::rubble::Rubble;
 use super::state::ease;
 use crate::assets::uv;
 use crate::interact::kit::Parts;
@@ -18,13 +18,10 @@ use crate::shared::Shared;
 
 /// How many pieces each track has. There is a sleeper to every one, and to every second in the shed.
 const PIECES: usize = 210;
-/// How many pieces of the yard come along, of the floor that breaks up beside the rails, and of the floor
-/// that hangs in the shed.
+/// How many pieces of the yard come along.
 const PAVING: usize = 700;
-const EDGES: usize = 132;
-const HANGING: usize = 120;
 /// How wide the ground is open to either side of a track.
-const OPEN: f32 = 1.34;
+pub const OPEN: f32 = 1.34;
 
 /// The rails, which can bend.
 pub struct Rails {
@@ -33,7 +30,7 @@ pub struct Rails {
     /// The setts that hang in the air round them outside.
     paving: NodeId,
     /// The floor, in pieces.
-    floor: NodeId,
+    rubble: Rubble,
     /// The ground they came out of: in the yard, in the shed, and the shade under the car.
     yard: NodeId,
     ground: NodeId,
@@ -107,74 +104,12 @@ fn paving(index: usize, t: f32) -> Mat4 {
 }
 
 /// How something that hangs in the air is turned, when it is `up`.
-fn tumbles(index: usize, t: f32, up: f32) -> Quat {
+pub fn tumbles(index: usize, t: f32, up: f32) -> Quat {
     let own = |salt: i32| hash(index as i32, salt);
     let round = Vec3::new(own(12) - 0.5, 0.35, own(13) - 0.5).normalize_or(Vec3::Y);
     Quat::from_axis_angle(
         round,
         up * (own(14) * 2.4 + t * 0.07 * (own(15) - 0.3)),
-    )
-}
-
-/// Where piece `index` of the floor is `t` seconds after the car let go. The first [`EDGES`] of them stay
-/// where they were, tipped up along the open ground; the others hang over it.
-fn floor(index: usize, t: f32) -> Mat4 {
-    let own = |salt: i32| hash(index as i32 + 900, salt);
-    let front = path::front(t);
-    if index < EDGES {
-        let (track, right) = (index % 2, (index / 2) % 2 == 1);
-        let side = if right { 1.0 } else { -1.0 };
-        let nth = (index / 4) as f32;
-        let d = (nth + own(1)) * (TORN[track] - WALL) / (EDGES / 4) as f32;
-        // Not where the step of the car comes down.
-        let step = track == 1 && !right && (TORN[1] - d - DOOR_Z).abs() < 1.1;
-        let up = ease((front - d) / 3.4);
-        let size = if step { 0.0 } else { 0.62 + 0.62 * own(2).powi(2) };
-        // It leans on the edge, away from the rails.
-        let tip = up * (0.10 + 0.62 * own(3)) * side;
-        let turn = Quat::from_rotation_z(-tip) * Quat::from_rotation_y(own(4) * TAU);
-        let out = OPEN - 0.02 + 0.14 * own(5) - 0.12 * up;
-        let high = -0.012 + up * (0.035 + 0.40 * size * tip.abs().sin());
-        let at = Vec3::new(TRACKS[track] + side * out, high, TORN[track] - d);
-        return Mat4::from_scale_rotation_translation(
-            Vec3::new(size, 0.12, size * (0.8 + 0.4 * own(6))),
-            turn,
-            at,
-        );
-    }
-    let nth = index - EDGES;
-    // Most of them over the empty track, and a few round the nose of the car.
-    let nose = nth % 5 == 0;
-    let (home, over) = if nose {
-        let side = if own(3) > 0.5 { 1.0 } else { -1.0 };
-        let at = Vec3::new(
-            TRACKS[1] + side * (0.45 + 0.75 * own(1)),
-            0.0,
-            -6.2 + 1.3 * own(2),
-        );
-        let high = 0.45 + 1.2 * own(4) * own(4);
-        (at, at.with_y(high) + Vec3::X * side * 0.35)
-    } else {
-        let d = 1.0 + (own(1) * 0.92) * (TORN[0] - WALL);
-        let aside = (own(2) - 0.5) * 2.0;
-        let at = Vec3::new(TRACKS[0] + aside * 1.1, 0.0, TORN[0] - d);
-        // Beside the rails and over them, never in them.
-        let (rail, _) = path::at(0, d, f32::MAX);
-        let round = 0.75 + (own(4) - 0.5) * 3.6;
-        let far = 1.45 + 1.0 * own(5);
-        let to = rail + Vec3::new(round.sin() * 1.15, round.cos(), 0.0) * far;
-        // Not over the aisle, unless it is over everybody's head.
-        let aisle = if to.y > 2.6 { 2.0 } else { -1.5 };
-        (at, Vec3::new(to.x.min(aisle), to.y.max(0.4), to.z))
-    };
-    let up = ease((front - (TORN[0] - home.z).max(0.0) - 1.0 - 3.0 * own(6)) / 9.0);
-    let bob = 0.05 * (t * (0.35 + 0.3 * own(7)) + own(8) * TAU).sin();
-    let size = 0.12 + 0.62 * own(9).powi(2);
-    Mat4::from_scale_rotation_translation(
-        // Until it comes loose it is part of the floor.
-        Vec3::new(size, 0.05 + 0.10 * size, size) * if up > 0.0 { 1.0 } else { 0.0 },
-        tumbles(index, t, up),
-        home.with_y(-0.01).lerp(over, up) + Vec3::Y * bob * up,
     )
 }
 
@@ -192,7 +127,7 @@ fn open(sheet: &mut Parts, x: f32, (near, far): (f32, f32), (half, ragged): (f32
             high,
             near + (far - near) * v,
         );
-        (at, [at.x * 0.8, at.z * 0.8])
+        (at, [at.x, at.z])
     });
 }
 
@@ -245,7 +180,6 @@ impl Rails {
         let mut pale = kit.setts;
         pale.color = pale.color.map(|k| k * 1.7);
         let paving = many(slab(9, 0.26), pale, PAVING, "late-paving");
-        let floor = many(slab(6, 1.0), kit.floor, EDGES + HANGING, "late-floor");
         // Setts closed over the place where they lay outside, with the yard's own texture.
         let mut scar = Parts::new();
         for x in TRACKS {
@@ -266,7 +200,7 @@ impl Rails {
             rails,
             ties,
             paving,
-            floor,
+            rubble: Rubble::new(scene, kit),
             yard,
             ground,
             torn: Shared::new(None),
@@ -274,15 +208,10 @@ impl Rails {
     }
 
     /// Its meshes, which are there while the rails have left the ground.
-    pub fn nodes(&self) -> [NodeId; 6] {
-        [
-            self.rails,
-            self.ties,
-            self.paving,
-            self.floor,
-            self.yard,
-            self.ground,
-        ]
+    pub fn nodes(&self) -> Vec<NodeId> {
+        let mut all = self.rubble.nodes();
+        all.extend([self.rails, self.ties, self.paving, self.yard, self.ground]);
+        all
     }
 
     /// Draws them `t` seconds after the car let go of them.
@@ -291,9 +220,7 @@ impl Rails {
             if let Some(mesh) = scene.instanced_mesh_mut(self.paving) {
                 mesh.refit_matrices(|index, matrix| *matrix = paving(index, t));
             }
-            if let Some(mesh) = scene.instanced_mesh_mut(self.floor) {
-                mesh.refit_matrices(|index, matrix| *matrix = floor(index, t));
-            }
+            self.rubble.draw(scene, t);
         }
         // They come to rest when it has run out at the far end.
         let front = path::front(t).min(LONG * 2.0);
@@ -321,7 +248,6 @@ pub const UNDER: Vec3 = Vec3::new(TRACKS[1], FLAT + 0.012, TRAM_Z);
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::{HALF_L, HALF_W};
     use super::*;
 
     #[test]
@@ -332,19 +258,6 @@ mod tests {
             for t in [30.0, 60.0, 200.0, 900.0] {
                 assert!(at(t).y > 0.5, "{index} at {t}: {}", at(t));
                 assert!(at(t).z < WALL - 1.0, "{index} at {t}");
-            }
-        }
-    }
-
-    #[test]
-    fn the_floor_stays_in_the_shed_and_out_of_the_way() {
-        for index in EDGES..EDGES + HANGING {
-            for t in [18.0, 60.0, 900.0] {
-                let at = floor(index, t).w_axis.truncate();
-                assert!(at.y > 0.2, "{index} at {t}: {at}");
-                assert!(at.x.abs() < HALF_W - 0.4 && at.z > -HALF_L - 0.6, "{index}: {at}");
-                // Nobody in the aisle runs their head into one.
-                assert!(at.x.abs() > 1.3 || at.y > 2.4, "{index} at {t}: {at}");
             }
         }
     }

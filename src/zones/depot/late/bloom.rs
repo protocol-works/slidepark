@@ -84,13 +84,14 @@ fn doorways() -> Vec<Petal> {
         for (row, (far, z, lean, wide)) in ROWS.into_iter().enumerate() {
             let round = DOOR_SPRING * 2.0 + PI * (DOOR_HALF + far);
             let count = (round / (wide * 0.94)).round() as usize;
-            for k in 0..count {
+            // One more at either end grows up through the floor, which cuts it off.
+            for k in 0..count + 2 {
                 let half = if row % 2 == 0 { 0.5 } else { 0.0 };
-                let s = (k as f32 + half) / count as f32;
+                let s = (k as f32 - 1.0 + half) / count as f32;
                 let (at, out) = outline(far, s);
-                // None of them grows out of the floor, and the bricks between the doors stay in sight.
+                // The bricks between the doors stay in sight.
                 let between = at.x * centre < 0.0 && row > 3 && at.y < DOOR_SPRING + 0.9;
-                if at.y < wide * 0.4 || between {
+                if between {
                     continue;
                 }
                 let out = out.extend(0.0);

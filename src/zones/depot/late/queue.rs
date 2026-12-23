@@ -27,7 +27,7 @@ pub const DOOR_Z: f32 = TRAM_Z + (tram::DOORWAY.0 + tram::DOORWAY.1) * 0.5;
 pub const FLOOR: f32 = tram::FLOOR + 0.012;
 /// The place of the conductor by the gate, and at the nose of the car.
 const BY_THE_GATE: (Vec3, f32) = (Vec3::new(1.30, 0.0, DOOR_Z - 0.95), PI);
-const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(0.55, 0.0, -6.35), -1.40);
+const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(1.05, 0.0, -6.35), -1.10);
 /// How the conductor gets from one to the other: past the queue.
 const ROUND: [Vec3; 1] = [Vec3::new(0.45, 0.0, DOOR_Z + 0.2)];
 /// The seat of the lifeguard: the floor under feet that hang.

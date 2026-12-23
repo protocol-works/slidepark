@@ -6,6 +6,7 @@ use super::board::{Gate, bracket, papers};
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::queue::{CONDUCTOR, DOOR_Z, LISTENER, OUTFITS};
 use super::bloom::{Blooms, dusk};
+use super::fresh::Fresh;
 use super::rails::{self, Rails};
 use super::state::{Head, LIFT, Late, Night, STEPS, ease, flags};
 use super::steps::Steps;
@@ -41,6 +42,8 @@ pub struct Show {
     /// What of the shed of today is not there in 1988.
     today: Vec<NodeId>,
     valley: Vec<NodeId>,
+    /// What the rest of it is made of then.
+    fresh: Fresh,
     /// The light of the shed as it was built, which fades as the night comes in.
     light: Shared<Option<Light>>,
     /// How high the car was when it was last drawn, and whether there was anybody.
@@ -52,6 +55,7 @@ pub struct Show {
 pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect>) -> Show {
     // The chair, the canvas and what stands before it cast shadows; the rest is too small to be missed.
     let first = scene.meshes().len();
+    let fresh = Fresh::new(scene, &kit.coats);
     let mut show = |flag: u32, nodes: &[NodeId]| {
         let shown = |node: &NodeId| Effect::new(Trigger::Flag(flag), 0.0, EffectKind::Show(*node));
         effects.extend(nodes.iter().map(shown));
@@ -132,8 +136,9 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
         windows,
         under,
         stars,
-        today: (then.panes.into_iter()).chain(then.leaves).chain(then.shores).collect(),
+        today: (then.panes.into_iter()).chain(then.leaves).collect(),
         valley: then.valley,
+        fresh,
         light: Shared::new(None),
         lifted: Shared::new(0.0),
         crowded: Shared::new(false),
@@ -141,10 +146,12 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
 }
 
 /// The lamps of the car when it hangs in the air: under its roof by the doors, and under its floor.
-const AGLOW: [(Vec3, (u32, f32, f32)); 3] = [
+const AGLOW: [(Vec3, (u32, f32, f32)); 4] = [
     (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z + 3.6), (0xffb866, 5.0, 7.0)),
     (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 4.0, 7.0)),
     (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 3.2, 5.0)),
+    // Out of its front window, on the shoulders and the cap of whoever stands before it.
+    (Vec3::new(1.95, 2.75, -7.15), (0xffb25c, 6.0, 2.6)),
 ];
 
 /// How bright the painted valley is in the evening.
@@ -227,6 +234,7 @@ impl Show {
     pub fn draw(&self, scene: &mut Scene, late: &Late) {
         let night = late.night();
         let summer = night.filter(|(_, year)| *year == Year::Then);
+        self.fresh.wear(scene, summer.is_some());
         if let Some((night, _)) = summer {
             self.crowded.replace(true);
             self.people(scene, night);

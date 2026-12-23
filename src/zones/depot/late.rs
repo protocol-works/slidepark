@@ -11,11 +11,13 @@
 mod bloom;
 mod board;
 mod booth;
+mod fresh;
 mod lost;
 mod path;
 mod play;
 mod queue;
 mod rails;
+mod rubble;
 mod scene;
 mod sheet;
 mod sky;
@@ -59,8 +61,12 @@ struct Kit {
     timber: StandardMaterial,
     rail: StandardMaterial,
     setts: StandardMaterial,
-    /// The floor of the shed as it was laid, and what is under it.
+    /// The floor of the shed, where it broke, what is under it, and a line that was painted on it.
     floor: StandardMaterial,
+    broken: StandardMaterial,
+    line: StandardMaterial,
+    /// What everything else is painted with.
+    coats: fresh::Coats,
     earth: StandardMaterial,
     /// Iron and glass that is lit from within.
     vision: crate::vision::Stuff,
@@ -78,8 +84,6 @@ pub(super) struct Today {
     pub panes: Vec<NodeId>,
     pub windows: Vec<(f32, f32)>,
     pub leaves: Vec<NodeId>,
-    /// The stains round the puddles.
-    pub shores: Vec<NodeId>,
     /// The valley that is painted beyond the yard.
     pub valley: Vec<NodeId>,
     /// The leaves and the roof of the car, for whoever walks into them.
@@ -111,8 +115,11 @@ pub(super) fn join(
         timber: mats.wood_dark,
         rail: mats.rail,
         setts: mats.setts,
-        floor: mats.floor.with_color_hex(0x8f897c).with_roughness(0.95),
-        earth: mats.iron.with_metallic(0.0).with_roughness(1.0).with_color_hex(0xb08a68),
+        floor: fresh::floor(ctx, &mut zone.scene)?,
+        broken: ctx.material(&mut zone.scene, "rubble88", 1.0)?.with_rim(0.0).with_roughness(0.95),
+        earth: ctx.material(&mut zone.scene, "earth88", 1.5)?.with_rim(0.0).with_roughness(0.9),
+        line: mats.paper.with_color_hex(0xcfc7b2),
+        coats: fresh::Coats::new(ctx, &mut zone.scene, mats)?,
         vision: crate::vision::Stuff::new(ctx, &mut zone.scene)?,
         windows: then.windows.clone(),
         bulbs: lost::burning(bulbs),

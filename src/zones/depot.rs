@@ -373,7 +373,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         probe_lit: Vec::new(),
         overgrowth: Vec::new(),
     };
-    let shores = floor::build(&mut stage, &mats);
+    floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
     let panes = glazing::windows(&mut stage, &mats, &openings);
     let (leaves, mut solids) = glazing::doors(&mut stage, &mats);
@@ -471,7 +471,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         panes,
         windows: openings.windows,
         leaves,
-        shores,
         valley,
         solids,
     };
