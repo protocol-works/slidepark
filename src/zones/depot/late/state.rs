@@ -68,11 +68,12 @@ pub const SHELF: Vec3 = Vec3::new(6.1, 1.2, 13.05);
 /// The bracket on the nose of the car, and how the board hangs in it.
 pub const NOSE: Vec3 = Vec3::new(3.2, 1.50, -6.80);
 /// How high the car comes off the ground, in metres, and seconds that takes.
-pub const LIFT: f32 = 0.10;
-const RISES: f32 = 4.5;
-/// Seconds until the rails are where they lead to, and until one may get in.
-pub const BENDS: f32 = 9.0;
-const READY: f32 = 5.0;
+pub const LIFT: f32 = 1.10;
+const RISES: f32 = 6.5;
+/// Seconds after which its step begins to come down.
+pub const STEPS: f32 = 9.4;
+/// Seconds until one may get in.
+const READY: f32 = STEPS + super::steps::DOWN;
 /// Seconds the gate takes to fold.
 const FOLDS: f32 = 2.2;
 /// Seconds without any progress until the nearest guest points, and until the conductor shows
@@ -214,7 +215,13 @@ impl Machine for Late {
             acts.together = true;
             acts.absent_toys = u32::MAX;
             acts.early = 1 << HIGH_CHAIR;
-            for wall in 0..10 {
+            for wall in 0..LEAVES {
+                acts.barrier(wall, true);
+            }
+            for wall in STAIRS..STAIRS + super::steps::TREADS as u32 + 2 {
+                acts.barrier(wall, true);
+            }
+            for wall in OPEN_GROUND {
                 acts.barrier(wall, true);
             }
             return;
@@ -252,6 +259,13 @@ pub const SUMMER_WALLS: [u32; 3] = [1, 2, 3];
 pub const SHELF_WALL: u32 = 4;
 /// What stands there for the film.
 pub const FILM_WALLS: [u32; 5] = [5, 6, 7, 8, 9];
+/// The four leaves of the doors, which are folded away outside in 1988, and the roof of the car, which is
+/// not where it was when it hangs in the air.
+pub const LEAVES: u32 = 10;
+pub const ROOF: u32 = 14;
+/// The ground the rails came out of, and the step of the car with what it leads to.
+pub const OPEN_GROUND: [u32; 2] = [15, 16];
+pub const STAIRS: u32 = 17;
 
 impl Night {
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
@@ -285,15 +299,7 @@ impl Night {
     pub fn lift(&self) -> f32 {
         match self.call {
             // It lets go of the rails late, and does not stop with a jolt.
-            Call::Rises(t) => LIFT * ease((t - 0.8) / RISES),
-            _ => 0.0,
-        }
-    }
-
-    /// How far the rails have bent up into the sky, `0.0..=1.0`.
-    pub fn bend(&self) -> f32 {
-        match self.call {
-            Call::Rises(t) => ease((t - 0.4) / BENDS),
+            Call::Rises(t) => LIFT * ease((t - 1.4) / RISES),
             _ => 0.0,
         }
     }
@@ -318,6 +324,15 @@ impl Night {
     /// Whether one may get in.
     pub fn ready(&self) -> bool {
         matches!(self.call, Call::Rises(t) if t > READY)
+    }
+
+    /// Everybody is in, and it goes: for pictures of it.
+    #[cfg(test)]
+    pub fn go_now(&mut self) {
+        self.heads = [Head::Worn(9.0); 3];
+        self.queue.seat_all();
+        self.named = true;
+        self.call = Call::Rises(0.0);
     }
 
     /// Something got further.
@@ -423,8 +438,8 @@ impl Night {
             Call::Rises(t) => {
                 let was = *t;
                 *t += dt;
-                if was < 2.6 && *t >= 2.6 {
-                    acts.cue("depot-rails", Vec3::new(3.2, 0.4, -12.0), 0.8);
+                if was < 1.2 && *t >= 1.2 {
+                    acts.cue("depot-rails", Vec3::new(-3.2, 0.4, -12.0), 0.8);
                 }
                 if was < READY && *t >= READY {
                     acts.cue("depot-bell", NOSE, 0.9);
@@ -529,6 +544,17 @@ impl Night {
             acts.barrier(wall, !film);
         }
         acts.flag(flags::SHED, !film);
+        for leaf in LEAVES..ROOF {
+            acts.barrier(leaf, summer);
+        }
+        let risen = summer && matches!(self.call, Call::Rises(_));
+        acts.barrier(ROOF, risen);
+        for ground in OPEN_GROUND {
+            acts.barrier(ground, !risen);
+        }
+        for tread in STAIRS..STAIRS + super::steps::TREADS as u32 + 2 {
+            acts.barrier(tread, !(risen && self.ready()));
+        }
         // It weighs nothing, and settles a little below where it was hung.
         let near = |at: &Vec3| {
             let off = *at - super::home(SKY);

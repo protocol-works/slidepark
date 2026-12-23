@@ -375,8 +375,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
-    glazing::windows(&mut stage, &mats, &openings);
-    glazing::doors(&mut stage, &mats);
+    let panes = glazing::windows(&mut stage, &mats, &openings);
+    let (leaves, mut solids) = glazing::doors(&mut stage, &mats);
     roof::deck(&mut stage, &mats);
     roof::trusses(&mut stage, &mats);
     let bulbs = roof::overhead(&mut stage, &mats);
@@ -407,7 +407,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             },
         ],
     );
-    saloon::boardable_colliders(&mut stage, tram_origin);
+    solids.push(saloon::boardable_colliders(&mut stage, tram_origin));
     // The wreck is not for boarding: one solid body down to the rails.
     for (from, to) in late::wreck_solids() {
         stage.solid(from, to);
@@ -466,7 +466,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             gone: vec![mats.marks, mats.leaves, mats.stain, mats.weeds],
         },
     });
-    late::join(ctx, &mut zone, &mats, plan, running.parts, &bulbs)?;
+    let then = late::Today {
+        car: running.parts,
+        panes,
+        windows: openings.windows,
+        leaves,
+        solids,
+    };
+    late::join(ctx, &mut zone, &mats, plan, then, &bulbs)?;
     zone.then_gain = 2.2;
 
     // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.

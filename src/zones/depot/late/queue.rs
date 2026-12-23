@@ -130,6 +130,17 @@ impl Queue {
         self.boards.get_or_insert(0.0);
     }
 
+    /// Puts everybody in their seat at once.
+    #[cfg(test)]
+    pub fn seat_all(&mut self) {
+        self.boards = Some(PATIENCE);
+        for who in FIRST..CAST {
+            let (at, yaw) = seat(who);
+            self.all[who] = Casual::new(at, yaw, Bearing::Seated).sized(SIZES[who]);
+            self.ways[who] = Way::Sits;
+        }
+    }
+
     /// Whether they have been let in.
     pub fn called(&self) -> bool {
         self.boards.is_some()

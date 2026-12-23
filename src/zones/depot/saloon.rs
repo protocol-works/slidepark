@@ -383,7 +383,7 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
 }
 
 /// Colliders of a car the player can board: floor, steps, walls with doorways, benches.
-pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) {
+pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) -> crate::zone::Collider {
     let mut solid = |a: Vec3, b: Vec3| {
         stage
             .colliders
@@ -392,10 +392,6 @@ pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) {
     let v = Vec3::new;
     // Everything under the floor, and the roof.
     solid(v(-HALF_WID, 0.0, -HALF_LEN), v(HALF_WID, FLOOR, HALF_LEN));
-    solid(
-        v(-HALF_WID, EAVE, -HALF_LEN),
-        v(HALF_WID, CROWN + 0.3, HALF_LEN),
-    );
     for side in [-1.0_f32, 1.0] {
         let (x0, x1) = (side * (HALF_WID - 0.06), side * HALF_WID);
         solid(
@@ -448,4 +444,8 @@ pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) {
             v(HALF_WID, EAVE, z0.max(z1)),
         );
     }
+    crate::zone::Collider::aabb(
+        at + v(-HALF_WID, EAVE, -HALF_LEN),
+        at + v(HALF_WID, CROWN + 0.3, HALF_LEN),
+    )
 }

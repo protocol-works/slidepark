@@ -8,22 +8,26 @@
 //! [`state`] says what happens, [`queue`] who is there, [`scene`] draws it, and the rest is what it
 //! is drawn with.
 
+mod bloom;
 mod board;
 mod booth;
 mod lost;
+mod path;
 mod play;
 mod queue;
 mod rails;
 mod scene;
 mod sheet;
+mod sky;
 mod stage;
 mod state;
+mod steps;
 #[cfg(test)]
 mod tests;
 
 use relic::prelude::*;
 
-use super::{Mats, TRACKS, TRAM_Z, WRECK_Z, tram};
+use super::{Mats, TRACKS, WRECK_Z, tram};
 use crate::interact::PuzzleBuilder;
 use crate::interact::fall::Fall;
 use crate::interact::film::{Cradle, FilmSet, Thing, Year, run_by};
@@ -55,18 +59,36 @@ struct Kit {
     timber: StandardMaterial,
     rail: StandardMaterial,
     setts: StandardMaterial,
+    /// The floor of the shed as it was laid, and what is under it.
+    floor: StandardMaterial,
+    earth: StandardMaterial,
+    /// Iron and glass that is lit from within.
+    vision: crate::vision::Stuff,
+    /// The arched windows.
+    windows: Vec<(f32, f32)>,
     /// The bulbs under the roof that burn again.
     bulbs: [Vec3; lost::BURN.len()],
 }
 
-/// Lets `zone`, whose puzzle is `plan`, have a last evening. `car` are the meshes of the tram that
-/// leaves, and `bulbs` hang under the roof.
+/// What of the shed of today the last evening moves or does without.
+pub(super) struct Today {
+    /// The meshes of the tram that leaves.
+    pub car: Vec<NodeId>,
+    /// What is in the arched windows, where they are, and the leaves of the doors.
+    pub panes: Vec<NodeId>,
+    pub windows: Vec<(f32, f32)>,
+    pub leaves: Vec<NodeId>,
+    /// The leaves and the roof of the car, for whoever walks into them.
+    pub solids: Vec<Collider>,
+}
+
+/// Lets `zone`, whose puzzle is `plan`, have a last evening. `bulbs` hang under the roof.
 pub(super) fn join(
     ctx: &mut BuildCtx<'_>,
     zone: &mut Zone,
     mats: &Mats,
     plan: PuzzleBuilder,
-    car: Vec<NodeId>,
+    then: Today,
     bulbs: &[Vec3],
 ) -> BuildResult<()> {
     let sheet = ctx
@@ -85,6 +107,10 @@ pub(super) fn join(
         timber: mats.wood_dark,
         rail: mats.rail,
         setts: mats.setts,
+        floor: mats.floor.with_color_hex(0xd8d2c6),
+        earth: mats.iron.with_metallic(0.0).with_roughness(1.0).with_color_hex(0xb08a68),
+        vision: crate::vision::Stuff::new(ctx, &mut zone.scene)?,
+        windows: then.windows.clone(),
         bulbs: lost::burning(bulbs),
     };
     let late = Shared::new(Late::default());
@@ -99,7 +125,7 @@ pub(super) fn join(
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
         let mut gameplay = plan(scene);
-        show.replace(Some(add(scene, &kit, car, &mut gameplay, &late)));
+        show.replace(Some(add(scene, &kit, then, &mut gameplay, &late)));
         gameplay
     }));
     zone.revisit = Some(revisit);
@@ -141,7 +167,7 @@ fn home_year(item: usize) -> Year {
 fn add(
     scene: &mut Scene,
     kit: &Kit,
-    car: Vec<NodeId>,
+    mut then: Today,
     gameplay: &mut Gameplay,
     late: &Shared<Late>,
 ) -> scene::Show {
@@ -166,7 +192,8 @@ fn add(
     for part in gameplay.items.iter().skip(OLD).flat_map(|item| &item.parts) {
         things::tiny(scene, *part);
     }
-    let show = scene::build(scene, kit, car, &mut gameplay.effects);
+    let solids = std::mem::take(&mut then.solids);
+    let show = scene::build(scene, kit, then, &mut gameplay.effects);
     let mut shown = Vec::new();
     gameplay.toys.extend(booth::toys(scene, kit, &mut shown));
     for node in &shown {
@@ -209,6 +236,8 @@ fn add(
         barriers: ([gate, chair, booth, crate_, shelf].into_iter())
             .chain(stage::solids())
             .map(wall)
+            .chain(solids)
+            .chain(open_ground().into_iter().chain(steps::solids()).map(wall))
             .collect(),
         apart: true,
         stays_grey: true,
@@ -248,6 +277,15 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
     });
     debug_assert_eq!(all.len(), CAST);
     all
+}
+
+/// The ground the rails came out of, where nobody goes while they hang over it: the empty track, and before
+/// the nose of the car.
+fn open_ground() -> [(Vec3, Vec3); 2] {
+    [
+        (Vec3::new(-6.9, 0.0, -20.5), Vec3::new(-1.72, 2.4, path::TORN[0] + 0.6)),
+        (Vec3::new(1.95, 0.0, -6.95), Vec3::new(4.5, 1.4, path::TORN[1] + 0.35)),
+    ]
 }
 
 /// The body of the wreck, and what sticks out in front of it no higher than its headlamp, where
@@ -442,24 +480,28 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::WalkTo(Vec3::new(1.9, 0.0, -5.3)),
         Step::LookAt(state::NOSE),
         Step::Interact,
-        Step::WalkTo(Vec3::new(-0.6, 0.0, -4.6)),
-        Step::WalkTo(Vec3::new(-3.0, 0.0, -14.4)),
-        Step::WalkTo(Vec3::new(-2.7, 0.0, -17.8)),
-        Step::LookAt(Vec3::new(-3.9, 5.4, -30.0)),
-        Step::Wait(5.4),
+        // From where it all comes together: the rails out of the floor, the car, and the way out.
+        Step::WalkTo(Vec3::new(-0.6, 0.0, -3.5)),
+        Step::LookAt(Vec3::new(-0.4, 2.9, -20.0)),
         Step::Film {
             name: "late-bends",
-            frames: 12,
-            every: 0.8,
+            frames: 14,
+            every: 1.0,
         },
-        Step::Wait(11.0),
-        Step::Shot("late-rails"),
-        Step::WalkTo(Vec3::new(-0.6, 0.0, -4.6)),
-        Step::LookAt(state::NOSE),
-        Step::Wait(0.4),
+        Step::Wait(7.0),
+        Step::Shot("late-tears"),
+        Step::Wait(9.0),
         Step::Shot("late-rises"),
-        Step::WalkTo(Vec3::new(0.9, 0.0, DOOR_Z)),
-        Step::LookAt(Vec3::new(TRACKS[1], 1.5, TRAM_Z)),
+        Step::WalkTo(Vec3::new(-1.0, 0.0, -10.4)),
+        Step::LookAt(Vec3::new(TRACKS[0], 3.4, -20.6)),
+        Step::Wait(0.4),
+        Step::Shot("late-rails"),
+        Step::WalkTo(Vec3::new(-1.0, 0.0, -15.5)),
+        Step::LookAt(Vec3::new(2.4, 2.8, -4.0)),
+        Step::Wait(0.4),
+        Step::Shot("late-hangs"),
+        Step::WalkTo(Vec3::new(-0.9, 0.0, DOOR_Z)),
+        Step::LookAt(Vec3::new(TRACKS[1], 2.7, DOOR_Z)),
         Step::Shot("late-aboard"),
         Step::WalkTo(Vec3::new(TRACKS[1] - 0.3, 0.0, DOOR_Z)),
     ]);

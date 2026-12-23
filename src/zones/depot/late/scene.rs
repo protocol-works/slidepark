@@ -3,14 +3,16 @@
 use relic::prelude::*;
 
 use super::board::{Gate, bracket, papers};
-use super::queue::{CONDUCTOR, LISTENER, OUTFITS};
+use super::super::{TRACKS, TRAM_Z, tram};
+use super::queue::{CONDUCTOR, DOOR_Z, LISTENER, OUTFITS};
+use super::bloom::{Blooms, dusk};
 use super::rails::{self, Rails};
-use super::state::{Head, Late, Night, ease, flags};
-use super::{Kit, booth, lost, stage};
+use super::state::{Head, LIFT, Late, Night, STEPS, ease, flags};
+use super::steps::Steps;
+use super::{Kit, Today, booth, lost, sky, stage};
 use crate::interact::film::Year;
 use crate::interact::spec::{Effect, EffectKind, Trigger};
 use crate::interact::things;
-use crate::neon::Neon;
 use crate::shared::Shared;
 use crate::zones::guests::Act;
 use crate::zones::guests::summer::Holiday;
@@ -20,6 +22,7 @@ pub struct Show {
     people: Holiday,
     gate: Gate,
     rails: Rails,
+    steps: Steps,
     /// The car, whose meshes were all built in place, and its bracket.
     car: Vec<NodeId>,
     bracket: Vec<NodeId>,
@@ -27,17 +30,25 @@ pub struct Show {
     watch: NodeId,
     lamp: NodeId,
     string: NodeId,
-    /// What glows round the rails and far out in the sky, and its nodes.
-    neon: (Shared<Neon>, [NodeId; 2]),
-    /// The hole in the evening.
+    /// What glows round the rails and far out in the sky.
+    blooms: Shared<Blooms>,
+    /// The hole in the evening, what stands in the windows, the shadow under the car, and the stars that
+    /// have come in.
     night: NodeId,
+    windows: NodeId,
+    under: NodeId,
+    stars: NodeId,
+    /// What of the shed of today is not there in 1988.
+    today: Vec<NodeId>,
+    /// The light of the shed as it was built, which fades as the night comes in.
+    light: Shared<Option<Light>>,
     /// How high the car was when it was last drawn, and whether there was anybody.
     lifted: Shared<f32>,
     crowded: Shared<bool>,
 }
 
 /// Builds all of it, and says which of it is there when.
-pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<Effect>) -> Show {
+pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect>) -> Show {
     // The chair, the canvas and what stands before it cast shadows; the rest is too small to be missed.
     let first = scene.meshes().len();
     let mut show = |flag: u32, nodes: &[NodeId]| {
@@ -58,8 +69,16 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     show(flags::HANGS, &[string]);
     let rails = Rails::new(scene, kit);
     show(flags::RISEN, &rails.nodes());
+    let steps = Steps::new(scene, kit);
+    show(flags::RISEN, &steps.nodes());
+    let half = Vec2::new(tram::HALF_WID + 0.55, tram::HALF_LEN + 0.7);
+    let under = sky::under(scene, rails::UNDER, half);
+    let stars = sky::stars(scene);
+    show(flags::RISEN, &[under, stars]);
+    let windows = sky::windows(scene, &kit.windows);
+    show(flags::SUMMER, &[windows]);
     show(flags::SUMMER, &booth::high_chair(scene, kit));
-    show(flags::SUMMER, &[rails::shade(scene)]);
+    show(flags::SUMMER, &[sky::shade(scene)]);
     let lamp = booth::lamp(scene);
     let walkman = booth::walkman(scene, kit);
     let watch = booth::watch(scene, kit);
@@ -81,8 +100,10 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     for bulb in kit.bulbs {
         light(flags::TODAY, 0.0, bulb - Vec3::Y * 0.1, lost::BURNS);
     }
-    let (at, glow) = rails::FALLS_IN;
-    light(flags::RISEN, 7.0, at, glow);
+    // The lamps of the car shine down through its windows and on the ground below it.
+    for (at, glow) in AGLOW {
+        light(flags::RISEN, 6.0, at, glow);
+    }
     let big = ["high-chair", "film-sky", "film-camera"];
     let small: Vec<NodeId> = (scene.meshes().iter().skip(first))
         .map(|mesh| mesh.node)
@@ -94,25 +115,95 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     for node in small {
         things::tiny(scene, node);
     }
-    let (neon, tubes) = rails::neon(scene);
     Show {
         people: Holiday::new(scene, &OUTFITS),
         gate,
         rails,
-        car,
+        steps,
+        car: then.car,
         bracket,
         walkman,
         watch,
         lamp,
         string,
-        neon: (Shared::new(neon), tubes),
-        night: rails::night(scene),
+        blooms: Shared::new(Blooms::new(scene, &kit.vision)),
+        night: sky::night(scene),
+        windows,
+        under,
+        stars,
+        today: then.panes.into_iter().chain(then.leaves).collect(),
+        light: Shared::new(None),
         lifted: Shared::new(0.0),
         crowded: Shared::new(false),
     }
 }
 
+/// The lamps of the car when it hangs in the air: under its roof by the doors, and under its floor.
+const AGLOW: [(Vec3, (u32, f32, f32)); 3] = [
+    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z + 3.6), (0xffb866, 5.0, 7.0)),
+    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 4.0, 7.0)),
+    (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 3.2, 5.0)),
+];
+
+/// The light of the shed: what there is of it, and what lets it in.
+struct Light {
+    sun: f32,
+    fill: f32,
+    sky: f32,
+    volume: f32,
+    baked: Vec<(NodeId, f32)>,
+    /// How far it had faded when it was last set.
+    faded: f32,
+}
+
+impl Light {
+    fn of(scene: &Scene) -> Self {
+        Self {
+            sun: scene.directional_light.intensity,
+            fill: scene.studio_fill_intensity,
+            sky: scene.environment_intensity,
+            volume: (scene.irradiance_volume.as_ref()).map_or(1.0, |volume| volume.intensity),
+            baked: (scene.meshes().iter())
+                .filter_map(|mesh| Some((mesh.node, mesh.lightmap?.intensity)))
+                .collect(),
+            faded: 0.0,
+        }
+    }
+
+    /// Lets the night in: what is left is the last of the sun through the roof, and the lamps.
+    fn fade(&mut self, scene: &mut Scene, dark: f32) {
+        if self.faded == dark {
+            return;
+        }
+        self.faded = dark;
+        let keeps = |share: f32| 1.0 - (1.0 - share) * dark;
+        scene.directional_light.intensity = self.sun * keeps(0.30);
+        scene.studio_fill_intensity = self.fill * keeps(0.45);
+        scene.environment_intensity = self.sky * keeps(0.55);
+        if let Some(volume) = &mut scene.irradiance_volume {
+            volume.intensity = self.volume * keeps(0.50);
+        }
+        for &(node, own) in &self.baked {
+            if let Some(map) = scene.mesh_mut(node).and_then(|mesh| mesh.lightmap.as_mut()) {
+                map.intensity = own * keeps(0.42);
+            }
+        }
+    }
+}
+
 impl Show {
+    /// The leaf of the door on the platform that leads to the ride, once there is one.
+    fn door(&self, scene: &Scene) -> Option<NodeId> {
+        let near = |at: Vec3| (at - Vec3::new(TRACKS[1], at.y, TRAM_Z)).abs().max_element() < 6.0;
+        scene
+            .graph()
+            .iter()
+            .find(|(_, node)| {
+                node.parent.is_none() && node.name == "door-leaf" && near(node.transform.position)
+            })
+            .map(|(id, _)| id)
+    }
+
     /// Draws the evening as it is now.
     pub fn draw(&self, scene: &mut Scene, late: &Late) {
         let night = late.night();
@@ -120,27 +211,32 @@ impl Show {
         if let Some((night, _)) = summer {
             self.crowded.replace(true);
             self.people(scene, night);
-            self.rails.draw(scene, night.bend(), night.risen());
-            let (neon, tubes) = &self.neon;
-            // The sky opens, and the neon grows out of it towards the shed.
-            let since = |from: f32, takes: f32| ease((night.risen() - from) / takes);
-            let opens = since(0.0, 7.0);
+            let t = night.risen();
+            self.rails.draw(scene, t);
+            self.steps.draw(scene, t - STEPS);
+            // The sky opens, and what glows grows out of it towards the shed.
+            let opens = ease((t - 1.0) / 9.0);
             scene.set_visible(self.night, opens > 0.0);
-            rails::open(scene, self.night, opens, night.time);
-            rails::grow(scene, *tubes, [since(2.6, 6.4), since(1.2, 6.0)]);
-            neon.borrow_mut()
-                .run(scene, night.time, 0.75 * since(0.2, 1.0));
+            sky::set(scene, self.night, opens, night.time);
+            sky::set(scene, self.windows, dusk(t), night.time);
+            sky::set(scene, self.under, night.lift() / LIFT, night.time);
+            sky::drift(scene, self.stars, t);
+            self.blooms.borrow_mut().draw(scene, t, night.time);
             if let Some(material) = scene.material_mut(self.lamp) {
                 material.emissive = 5.0 * night.booth.glow();
             }
         } else if self.crowded.replace(false) {
             self.people.draw(scene, |_| None);
-            for node in self.neon.1.into_iter().chain([self.night]) {
-                scene.set_visible(node, false);
-            }
+            self.blooms.borrow().hide(scene);
+            scene.set_visible(self.night, false);
             for node in self.walkman.into_iter().chain([self.watch]) {
                 scene.set_visible(node, false);
             }
+        }
+        let dark = summer.map_or(0.0, |(night, _)| dusk(night.risen()));
+        (self.light.borrow_mut().get_or_insert_with(|| Light::of(scene))).fade(scene, dark);
+        for node in &self.today {
+            scene.set_visible(*node, summer.is_none());
         }
         if let Some((night, Year::Film)) = night {
             let sway = 0.012 * (night.time * 0.9).sin();
@@ -155,13 +251,20 @@ impl Show {
         if night.is_some() {
             self.gate.draw(scene, open, lift);
         }
-        if self.lifted.replace(lift) != lift {
+        let was = self.lifted.replace(lift);
+        if was != lift {
             for node in &self.car {
                 put(scene, *node, Vec3::Y * lift, Quat::IDENTITY);
             }
             let nose = super::state::NOSE - Vec3::Z * 0.018 + Vec3::Y * lift;
             for node in &self.bracket {
                 put(scene, *node, nose, Quat::IDENTITY);
+            }
+            // The door one leaves by goes with it.
+            for node in self.door(scene) {
+                if let Some(place) = scene.transform_mut(node) {
+                    place.position.y += lift - was;
+                }
             }
         }
     }
