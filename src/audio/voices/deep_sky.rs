@@ -6,7 +6,7 @@ use super::super::zones::{Anchor, Timed, t};
 use super::{Voice, voice};
 use Anchor::{Head, Used};
 
-/// A cloud: vapour that gives, and its note, `up` times as high as the lowest key of the old piano.
+/// A cloud: vapour that gives, and its note, `up` times as high as the low key of the old piano.
 const fn cloud(up: f32) -> [Timed; 3] {
     [
         t(0.0, ImpactSoft, Used, 0.55).at_rate(0.55),
@@ -18,16 +18,16 @@ const fn cloud(up: f32) -> [Timed; 3] {
 /// What the room calls out.
 pub const VOICES: &[Voice] = &[
     // Five notes that go together in any order.
-    voice("sky-puff-1", 4.0, &cloud(2.0)),
-    voice("sky-puff-2", 4.0, &cloud(2.25)),
-    voice("sky-puff-3", 4.0, &cloud(2.5)),
-    voice("sky-puff-4", 4.0, &cloud(3.0)),
-    voice("sky-puff-5", 4.0, &cloud(3.375)),
+    voice("sky-puff-1", 4.0, &cloud(1.0)),
+    voice("sky-puff-2", 4.0, &cloud(1.125)),
+    voice("sky-puff-3", 4.0, &cloud(1.25)),
+    voice("sky-puff-4", 4.0, &cloud(1.5)),
+    voice("sky-puff-5", 4.0, &cloud(1.6875)),
     voice(
         "sky-flank",
         6.0,
         &[
-            t(0.0, ImpactSoft, Used, 0.6).at_rate(0.4),
+            t(0.0, ImpactSoft, Used, 0.6).at_rate(0.5),
             t(0.15, WhaleLook, Used, 0.6).at_rate(1.25),
         ],
     ),
@@ -35,7 +35,7 @@ pub const VOICES: &[Voice] = &[
         "sky-roll",
         6.0,
         &[
-            t(0.0, ImpactSoft, Used, 0.7).at_rate(0.4),
+            t(0.0, ImpactSoft, Used, 0.7).at_rate(0.5),
             t(0.1, WashPast, Used, 0.35).at_rate(0.6),
         ],
     ),
@@ -52,7 +52,7 @@ pub const VOICES: &[Voice] = &[
         1.0,
         &[
             t(0.0, GlassClink, Used, 0.45).at_rate(1.3),
-            t(0.08, PianoNote, Used, 0.25).at_rate(4.0),
+            t(0.08, PianoNote, Used, 0.25).at_rate(2.0),
         ],
     ),
     voice(
@@ -61,7 +61,7 @@ pub const VOICES: &[Voice] = &[
         &[
             t(0.0, GlassClink, Used, 0.4).at_rate(0.8),
             t(0.05, WaterCough, Used, 0.2).at_rate(1.7),
-            t(0.08, PianoNote, Used, 0.25).at_rate(3.0),
+            t(0.08, PianoNote, Used, 0.25).at_rate(1.5),
         ],
     ),
     voice(
@@ -69,7 +69,7 @@ pub const VOICES: &[Voice] = &[
         8.0,
         &[
             t(0.0, WashPast, Used, 0.5).at_rate(1.2),
-            t(0.2, PianoNote, Used, 0.35).at_rate(4.5),
+            t(0.2, PianoNote, Used, 0.35).at_rate(2.0),
         ],
     ),
     voice(
@@ -91,9 +91,9 @@ pub const VOICES: &[Voice] = &[
         20.0,
         &[
             t(0.0, SocketClunk, Used, 0.7).at_rate(0.7),
-            t(0.05, PianoNote, Used, 0.8).at_rate(2.0),
-            t(0.30, PianoNote, Used, 0.6).at_rate(3.0),
-            t(0.55, PianoNote, Used, 0.6).at_rate(4.0),
+            t(0.05, PianoNote, Used, 0.8),
+            t(0.30, PianoNote, Used, 0.6).at_rate(1.5),
+            t(0.55, PianoNote, Used, 0.6).at_rate(2.0),
             t(1.2, WhaleLook, Used, 1.0),
         ],
     ),
@@ -113,7 +113,7 @@ pub const VOICES: &[Voice] = &[
         3.0,
         &[
             t(0.0, GlassClink, Used, 0.5).at_rate(1.1),
-            t(0.05, PianoNote, Used, 0.25).at_rate(4.0),
+            t(0.05, PianoNote, Used, 0.25).at_rate(2.0),
         ],
     ),
     voice(
@@ -121,11 +121,11 @@ pub const VOICES: &[Voice] = &[
         40.0,
         &[
             t(0.0, WhaleLook, Used, 1.0).at_rate(0.8),
-            t(1.0, PianoNote, Head, 0.4),
-            t(1.6, PianoNote, Head, 0.35).at_rate(1.5),
-            t(2.2, PianoNote, Head, 0.35).at_rate(2.0),
-            t(2.8, PianoNote, Head, 0.35).at_rate(2.5),
-            t(3.4, PianoNote, Head, 0.35).at_rate(3.0),
+            t(1.0, PianoNote, Head, 0.4).at_rate(0.5),
+            t(1.6, PianoNote, Head, 0.35).at_rate(0.75),
+            t(2.2, PianoNote, Head, 0.35),
+            t(2.8, PianoNote, Head, 0.35).at_rate(1.25),
+            t(3.4, PianoNote, Head, 0.35).at_rate(1.5),
         ],
     ),
     voice(
@@ -139,7 +139,7 @@ pub const VOICES: &[Voice] = &[
         14.0,
         &[
             t(0.0, WhaleLook, Used, 1.0),
-            t(0.6, ImpactWood, Used, 0.5).at_rate(0.45),
+            t(0.6, ImpactWood, Used, 0.5).at_rate(0.5),
             t(0.9, WashPast, Used, 0.4).at_rate(0.7),
         ],
     ),

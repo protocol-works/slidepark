@@ -142,11 +142,8 @@ impl Thing {
             if self.at != At::Held {
                 self.at = At::Held;
                 self.wet = around.wet;
-                acts.cue(
-                    if self.wet { "sky-take-wet" } else { "sky-take" },
-                    item.pose.position,
-                    0.7,
-                );
+                let name = if self.wet { "sky-take-wet" } else { "sky-take" };
+                acts.cue(name, item.pose.position, 0.7);
             }
             acts.fall(index, self.weight(around.wet));
             (self.pose, self.velocity) = (item.pose, Vec3::ZERO);

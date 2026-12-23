@@ -13,8 +13,8 @@ use crate::shared::Shared;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Limb {
     Body,
-    /// The skirt of somebody who is like this.
-    Skirt(Bearing),
+    /// The dress of somebody who is like this.
+    Dress(Bearing),
     Upper(usize),
     Fore(usize),
     Thigh(usize),
@@ -50,8 +50,14 @@ impl Holiday {
             poses: Shared::new(vec![None; cast.len()]),
         };
         let wardrobe = Wardrobe::open(scene);
-        let (jersey, nylon, denim) = (wardrobe.jersey, wardrobe.nylon, wardrobe.wool);
-        let print = shapes::printed_cloth(scene);
+        let shapes::Summer {
+            jersey,
+            nylon,
+            denim,
+            leather,
+            thread,
+        } = shapes::Summer::open(scene);
+        let print = shapes::printed_cloth(scene, thread);
         let body = [Limb::Body];
         let upper = BOTH.map(Limb::Upper);
         let fore = BOTH.map(Limb::Fore);
@@ -133,12 +139,11 @@ impl Holiday {
             those(&body, &printed),
             true,
         );
-        wear(scene, shapes::bodice(), print, those(&body, &dress), true);
         for bearing in [Bearing::Standing, Bearing::Seated] {
-            let limb = [Limb::Skirt(bearing)];
+            let limb = [Limb::Dress(bearing)];
             wear(
                 scene,
-                shapes::skirt(bearing),
+                shapes::dress(bearing),
                 print,
                 those(&limb, &dress),
                 true,
@@ -172,12 +177,13 @@ impl Holiday {
         let long = |o: &Outfit| yoke(o).or(uniform(o));
         let lower = |o: &Outfit| blouson(o).or(uniform(o));
         let [sleeve, cuffed] = shapes::long_sleeve();
-        wear(scene, sleeve, nylon, those(&upper, &long), true);
-        wear(scene, cuffed, nylon, those(&fore, &lower), true);
+        // An arm hangs in the shadow of its own body: only bodies and legs cast one.
+        wear(scene, sleeve, nylon, those(&upper, &long), false);
+        wear(scene, cuffed, nylon, those(&fore, &lower), false);
         let [plain, flowers] = shapes::short_sleeve();
-        wear(scene, plain, jersey, those(&upper, &shirt), true);
+        wear(scene, plain, jersey, those(&upper, &shirt), false);
         let short = |o: &Outfit| printed(o).or(dress(o));
-        wear(scene, flowers, print, those(&upper, &short), true);
+        wear(scene, flowers, print, those(&upper, &short), false);
         wear(
             scene,
             shapes::wristband(),
@@ -209,17 +215,12 @@ impl Holiday {
             shapes::short_leg(),
             denim,
             those(&thigh, &shorts),
-            true,
-        );
-        let everybody = |_: &Outfit| Some(0xf4f1ea);
-        wear(
-            scene,
-            shapes::shoe(),
-            jersey,
-            those(&foot, &everybody),
             false,
         );
-        let socks = |o: &Outfit| o.socks.then_some(0xf6f4ee);
+        // White trainers, but black shoes to a uniform.
+        let shod = |o: &Outfit| Some(uniform(o).map_or(0xf4f1ea, |_| 0x1d1b1c));
+        wear(scene, shapes::shoe(), leather, those(&foot, &shod), false);
+        let socks = |o: &Outfit| o.socks.then_some(uniform(o).map_or(0xf6f4ee, |_| 0x20222c));
         wear(scene, shapes::sock(), jersey, those(&foot, &socks), false);
         let ring = |o: &Outfit| o.ring;
         wear(
@@ -227,7 +228,7 @@ impl Holiday {
             shapes::swim_ring(),
             summer::vinyl(),
             those(&body, &ring),
-            true,
+            false,
         );
         all
     }
@@ -274,10 +275,10 @@ impl Holiday {
                     let pose = poses.get(*who)?.as_ref()?;
                     let (at, turn) = match *limb {
                         Limb::Body => pose.body,
-                        Limb::Skirt(bearing) if (bearing == Bearing::Seated) != pose.seated => {
+                        Limb::Dress(bearing) if (bearing == Bearing::Seated) != pose.seated => {
                             return None;
                         }
-                        Limb::Skirt(_) => pose.seat,
+                        Limb::Dress(_) => pose.body,
                         Limb::Upper(i) => pose.arms.get(i)?.upper,
                         Limb::Fore(i) => pose.arms.get(i)?.fore,
                         Limb::Thigh(i) => *pose.thighs.get(i)?,

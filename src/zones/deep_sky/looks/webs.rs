@@ -25,7 +25,7 @@ struct Hung {
 const FAR: [Hung; 4] = [
     // A pinwheel behind her, as wide as the park.
     Hung {
-        shape: || Shape::spiral(58.0, 5, 2.4, 26.0, 0.02),
+        shape: || winds(58.0, 5, 2.4, 26.0, 0.02),
         thick: 0.50,
         at: Vec3::new(-34.0, 44.0, -150.0),
         turned: (0.22, 0.30),
@@ -53,6 +53,25 @@ const FAR: [Hung; 4] = [
         seconds: 66.0,
     },
 ];
+
+/// [`Shape::spiral`] with four times as many pieces: one stands close to these, or they fill the sky.
+fn winds(radius: f32, arms: u32, turns: f32, depth: f32, hue: f32) -> Shape {
+    let steps = (turns * 110.0) as u32;
+    let mut shape = Shape::default();
+    for arm in 0..arms {
+        let points: Vec<Vec3> = (0..=steps)
+            .map(|i| {
+                let k = i as f32 / steps as f32;
+                let turn = (arm as f32 / arms as f32 + turns * k) * TAU;
+                let out = radius * (0.04 + 0.96 * k * k.sqrt());
+                (Vec2::from_angle(turn) * out).extend(depth * k)
+            })
+            .collect();
+        let tint = hue + 0.12 * arm as f32;
+        shape.tube(&points, tint, tint + 0.45);
+    }
+    shape
+}
 
 /// Everything that turns here.
 pub struct Webs {
@@ -85,7 +104,7 @@ impl Webs {
             let at = plan::ROOST.place(own) + out * 0.7;
             let place = Transform::from_translation(at)
                 .with_rotation(Quat::from_rotation_arc(Vec3::Z, out));
-            let shape = Shape::spiral(wide, 3, 2.6, long, hue);
+            let shape = winds(wide, 3, 2.6, long, hue);
             let node = funnels.hang(scene, &shape, 0.026, place, turns(30.0));
             glow(scene, node);
         }

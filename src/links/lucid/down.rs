@@ -6,15 +6,17 @@
 
 use std::f32::consts::TAU;
 
+use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::super::meshkit::{Batch, add_batch, hoop};
 use super::super::rail::Rail;
 use super::kit::{Metals, RIDER, add_glass, glass, round};
 use crate::interact::kit::Parts;
+use crate::sea::COMMON_WGSL;
 use crate::zone::{Animator, BuildCtx, BuildResult};
 use crate::zones::deep_sky::looks::life::shoals::{BLUE, GOLD, SILVER, School, Shoal};
-use crate::zones::deep_sky::looks::{sky, water};
+use crate::zones::deep_sky::looks::{sky, unseen, water};
 
 /// Where the trough has no roof, as fractions of the ride.
 pub const OPEN: (f32, f32) = (0.215, 0.80);
@@ -28,6 +30,35 @@ const APART: f32 = 2.15;
 const LAMPS: u32 = 9;
 /// How much each hoop is turned on from the last, in lamps.
 const LEAN: f32 = 0.5;
+
+/// A pane of coloured glass between three lamps, in a frame of lead. `uv` = how near it is to the first
+/// lamp and to the second. Uniform 0 = its colour and how bright it is, 1.x = how much brighter now.
+const PANE_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let to_eye = scene.camera_pos.xyz - in.world_pos;
+    let far = length(to_eye);
+    let view = to_eye / max(far, 0.01);
+    let b = vec3<f32>(in.uv, 1.0 - in.uv.x - in.uv.y);
+    let edge = min(b.x, min(b.y, b.z));
+    let n = normalize(in.world_normal);
+    let slant = 1.0 - abs(dot(n, view));
+    // Blown, not rolled: streaks and seeds in it.
+    let p = in.world_pos;
+    let streak = noise2(vec2<f32>(b.x * 5.0 + p.x * 0.4, b.y * 19.0 + p.z * 0.4));
+    let seed = smoothstep(0.80, 0.95, noise2(vec2<f32>(b.x, b.y) * 46.0 + p.xz));
+    let tint = model.custom[0].rgb;
+    let lamps = pow(max(b.x, max(b.y, b.z)), 5.0);
+    let light = 0.34 + 0.46 * streak + 0.30 * slant + 0.35 * seed;
+    var c = tint * light * model.custom[0].w * (1.0 + model.custom[1].x);
+    // The lamps at its corners shine into it.
+    c += mix(tint, vec3<f32>(1.0, 0.78, 0.48), 0.6) * lamps * 1.1;
+    let lead = smoothstep(0.024, 0.016, edge);
+    c = mix(c, vec3<f32>(0.035, 0.035, 0.045), lead);
+    let alpha = mix(0.46 + 0.34 * slant + 0.2 * lamps, 1.0, lead) * smoothstep(0.25, 0.9, far);
+    return vec4<f32>(c, clamp(alpha, 0.0, 1.0));
+}
+"#;
 
 /// Lamp `k` of hoop `i`.
 fn lamp(rail: &Rail, from: f32, i: u32, k: u32) -> Vec3 {
@@ -52,6 +83,25 @@ pub fn dress(
     let mut lamps = Parts::new();
     // Glass in three colours that wind round each other.
     let mut glasses: [Parts; 3] = std::array::from_fn(|_| Parts::new());
+    let mut panes: [MeshData; 3] = std::array::from_fn(|_| MeshData::new(Vec::new(), Vec::new()));
+    let mut pane = |hue: u32, corners: [Vec3; 3]| {
+        let Some(mesh) = panes.get_mut(hue as usize % 3) else {
+            return;
+        };
+        let middle = (corners[0] + corners[1] + corners[2]) / 3.0;
+        let n = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
+        let n = n.normalize_or(Vec3::Y).to_array();
+        let first = mesh.vertices.len() as u16;
+        for (at, uv) in corners
+            .into_iter()
+            .zip([[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]])
+        {
+            // Clear of the lamps and their bosses.
+            let at = middle + (at - middle) * 0.90;
+            (mesh.vertices).push(Vertex::new(at.to_array(), n, uv));
+        }
+        mesh.indices.extend([first, first + 1, first + 2]);
+    };
     for i in 0..hoops {
         let s = from + APART * i as f32;
         let (middle, right, up) = round(rail, s, LIFT);
@@ -68,9 +118,11 @@ pub fn dress(
             TAU / 2.0,
             54,
         );
+        // The trough leans into its bends, and what it hangs from holds it by its rims.
         let trough = rail.position(s);
+        let (_, across, over) = rail.frame(s);
         for side in [-1.0, 1.0] {
-            let rim = trough + right * (side * 0.93) - up * 0.10;
+            let rim = trough + across * (side * 1.04) + over * 0.02;
             iron.rod(
                 rim,
                 middle + (right * side * 0.86 - up * 0.51) * HOOP,
@@ -96,6 +148,17 @@ pub fn dress(
                 stands,
             );
             if i + 1 < hoops {
+                let (ahead, behind) = (
+                    lamp(rail, from, i + 1, k),
+                    lamp(rail, from, i + 1, (k + LAMPS - 1) % LAMPS),
+                );
+                // Two ribbons of glass wind round the way, and between them one looks out.
+                if (k + 2 * i) % LAMPS < 3 {
+                    pane(k + i, [at, lamp(rail, from, i, (k + 1) % LAMPS), ahead]);
+                }
+                if (k + 2 * i + 4) % LAMPS < 2 {
+                    pane(k + i + 1, [at, behind, ahead]);
+                }
                 // One to the next hoop's lamp on either side of it: triangles all the way round.
                 for (on, hue) in [(0, (k + i) % 3), (LAMPS - 1, (k + 2 * i) % 3)] {
                     let next = lamp(rail, from, i + 1, (k + on) % LAMPS);
@@ -120,6 +183,17 @@ pub fn dress(
     let hues = [[0.05, 0.55, 1.0], [0.50, 0.16, 1.0], [0.06, 0.95, 0.72]];
     let rods = (glasses.into_iter().zip(hues))
         .map(|(parts, hue)| add_glass(scene, parts, glass(hue, 0.85), "star-glass"))
+        .collect::<Vec<_>>();
+
+    let panes = (panes.into_iter().zip(hues))
+        .map(|(mesh, [r, g, b])| {
+            let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{PANE_WGSL}"))
+                .with_uniform(0, [r, g, b, 1.0])
+                .transparent()
+                .with_depth_write(false)
+                .with_double_sided(true);
+            scene.add(unseen(Geometry::custom(mesh), look, "star-panes"))
+        })
         .collect::<Vec<_>>();
 
     // The night over the cloud, and the sea under it.
@@ -183,7 +257,7 @@ pub fn dress(
             scene.set_visible(*node, !wet);
         }
         // A swell of light goes through the glass, one colour after the other, no faster than a breath.
-        for (k, node) in rods.iter().enumerate() {
+        for (k, node) in rods.iter().chain(&panes).enumerate() {
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[1][0] = 0.32 * (time * 0.9 + k as f32 * TAU / 3.0).sin();
             }

@@ -512,8 +512,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bar = abs(p.y - b.y);
     let gap = smoothstep(0.17, 0.13, bar);
     light = mix(light, vec3<f32>(0.016, 0.020, 0.020), gap) + vec3<f32>(0.5, 0.6, 0.6) * smoothstep(0.012, 0.0, abs(bar - 0.165)) * (1.0 - shut);
-    // A cut stone before the eye: a ring of straight facets at the very edge, each a little lighter or
-    // darker than the next, and a hair of light where two of them meet.
+    // A cut stone before the eye: a ring of straight facets at the very edge, each a little darker or
+    // clearer than the next, and a hair of light where two of them meet.
     let stone = model.custom[2].y;
     var cut = 0.0;
     if (stone > 0.0) {
@@ -525,8 +525,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let within = smoothstep(0.985, 1.02, out);
         let tone = speck(vec2<f32>(floor(turn), 7.0));
         let edge = smoothstep(0.03, 0.0, abs(abs(side) - 0.5) * out) + smoothstep(0.016, 0.0, abs(out - 1.0));
-        cut = stone * clamp(within * mix(0.05, 0.15, tone) + edge * 0.13 * smoothstep(0.96, 1.0, out), 0.0, 0.3);
-        light = mix(light, mix(vec3<f32>(0.10, 0.12, 0.18), vec3<f32>(0.80, 0.90, 1.0), max(tone, edge)), step(shut, 0.5) * step(0.001, cut));
+        cut = stone * clamp(within * mix(0.06, 0.22, tone) + edge * 0.045 * smoothstep(0.96, 1.0, out), 0.0, 0.3);
+        light = mix(light, mix(vec3<f32>(0.012, 0.012, 0.03), vec3<f32>(0.55, 0.64, 0.78), edge), step(shut, 0.5) * step(0.001, cut));
     }
     let cover = max(max(max(shut, veil), cut), gap * step(b.y, 2.0) * (1.0 - smoothstep(0.0, 0.01, away)));
     let lit = select(max(light.r, light.g), 0.0, stone > 0.0);

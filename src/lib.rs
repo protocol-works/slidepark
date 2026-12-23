@@ -22,6 +22,7 @@ pub mod look;
 pub mod narrator;
 pub mod neon;
 pub mod player;
+pub mod portal;
 pub mod puzzle;
 pub mod quality;
 pub mod render;
@@ -32,6 +33,7 @@ pub mod shared;
 #[cfg(all(feature = "streaming", not(target_arch = "wasm32")))]
 pub mod streaming;
 pub mod title;
+pub mod vision;
 pub mod vr;
 #[cfg(target_arch = "wasm32")]
 pub mod web;

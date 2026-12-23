@@ -116,7 +116,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         } else {
             spec.with_pace(ride.pace)
         },
-        post: crate::look::base().with_exposure(1.05),
+        post: crate::vision::without_ghosts(crate::look::base()).with_exposure(1.05),
         shots: Vec::new(),
         marks: (ride.marks.iter())
             .map(|&(at, name)| RideMark { at, name })
@@ -149,7 +149,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.27, "star-tube"),
             (0.38, "star-lamps"),
             (0.475, "into-the-cloud"),
-            (0.55, "under-the-cloud"),
+            (0.585, "under-the-cloud"),
             (0.68, "the-shoal"),
         ],
         open: Some(down::OPEN),

@@ -63,23 +63,25 @@ fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
         let turn = Quat::from_rotation_arc(Vec3::Y, out);
         let at = at * SIZE;
         let p = |x: f32, y: f32, z: f32| at + turn * Vec3::new(x, y, z);
-        parts.turned(
-            &[
-                (0.0, -0.62),
-                (0.30, -0.56),
-                (0.52, -0.34),
-                (0.60, -0.04),
-                (0.66, 0.0),
-                (0.66, 0.05),
-                (0.57, 0.06),
-                (0.50, -0.30),
-                (0.28, -0.48),
-                (0.0, -0.52),
-            ],
-            36,
-            at,
-            turn,
-        );
+        // A cup; but the one at her eye is only its rim, and in the sea she looks out through it.
+        let cup = [
+            (0.0, -0.62),
+            (0.30, -0.56),
+            (0.52, -0.34),
+            (0.60, -0.04),
+            (0.66, 0.0),
+            (0.66, 0.05),
+            (0.57, 0.06),
+            (0.50, -0.30),
+            (0.28, -0.48),
+            (0.0, -0.52),
+        ];
+        let cup = if index == plan::EYE {
+            &cup[3..7]
+        } else {
+            &cup[..]
+        };
+        parts.turned(cup, 36, at, turn);
         parts.ring(p(0.0, 0.03, 0.0), out, 0.66, 0.045);
         for k in 0..12 {
             let a = k as f32 / 12.0 * TAU;

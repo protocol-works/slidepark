@@ -229,6 +229,9 @@ impl Game {
                     if let Some(animate) = &mut loaded.zone.animate {
                         animate(&mut loaded.zone.scene, time);
                     }
+                    for portal in &loaded.zone.portals {
+                        portal.look(&mut loaded.zone.scene, eye, dir);
+                    }
                     let right = dir.cross(up).normalize_or(Vec3::X);
                     if let Some(light) = loaded
                         .zone

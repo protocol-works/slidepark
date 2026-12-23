@@ -29,6 +29,8 @@ pub enum Step {
     WalkTo(Vec3),
     /// Like [`Step::WalkTo`], sprinting.
     SprintTo(Vec3),
+    /// Walk straight ahead for this many seconds: for where there is no getting anywhere.
+    Stride(f32),
     /// Swim until the eyes are at this point, up and down as well, looking the way they go. It takes
     /// water ([`crate::player::Footing::water`]).
     SwimTo(Vec3),
@@ -180,6 +182,12 @@ impl ScriptRunner {
                 self.advance();
             }
             Step::Wait(seconds) => {
+                if self.timer >= seconds {
+                    self.advance();
+                }
+            }
+            Step::Stride(seconds) => {
+                out.input.forward = 1.0;
                 if self.timer >= seconds {
                     self.advance();
                 }

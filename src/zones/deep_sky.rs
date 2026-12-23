@@ -56,7 +56,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     let lip = ARRIVAL + Vec3::new(0.0, 1.0, 1.2);
     zone.way_in = Some(Gate::Chute(Chute::new(vec![lip + Vec3::Z * 2.0, lip])));
     zone.bake = BakeSpec::disabled();
-    zone.post = crate::look::base();
+    zone.post = crate::vision::without_ghosts(crate::look::base());
     zone.shots = vec![Shot::new(
         "arrival",
         ARRIVAL + Vec3::Y * 1.62,

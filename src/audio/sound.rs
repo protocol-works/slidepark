@@ -214,6 +214,10 @@ pub enum Sound {
     PianoCrash,
     /// It arrives in a bed.
     BedSprings,
+    /// Four bars of the song of that summer out of a boombox, and the same out of headphones.
+    SummerSong,
+    /// See [`Self::SummerSong`].
+    SummerThin,
     // Title.
     /// The sting under the logo.
     TitleSting,
@@ -223,7 +227,7 @@ pub enum Sound {
 
 impl Sound {
     /// Every sound, in a fixed order ([`Self::index`] is the position in it).
-    pub const ALL: [Sound; 104] = [
+    pub const ALL: [Sound; 106] = [
         Sound::AmbObservatory,
         Sound::AmbGreenhouse,
         Sound::AmbCinema,
@@ -326,6 +330,8 @@ impl Sound {
         Sound::PianoKnock,
         Sound::PianoCrash,
         Sound::BedSprings,
+        Sound::SummerSong,
+        Sound::SummerThin,
         Sound::TitleSting,
         Sound::TitleWhoosh,
     ];
@@ -441,6 +447,8 @@ impl Sound {
             Sound::PianoKnock => ("piano_knock", 2),
             Sound::PianoCrash => ("piano_crash", 0),
             Sound::BedSprings => ("bed_springs", 0),
+            Sound::SummerSong => ("summer_song", 0),
+            Sound::SummerThin => ("summer_thin", 0),
             Sound::TitleSting => ("title_sting", 0),
             Sound::TitleWhoosh => ("title_whoosh", 0),
         }

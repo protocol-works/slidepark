@@ -8,6 +8,7 @@ use crate::hud_state::{Phase, STOP_COUNT};
 use crate::interact::film::Story;
 use crate::player::Player;
 use crate::route::{Later, REELS, Route};
+use crate::zone::{Pose, yaw_towards};
 use crate::zones::{HOUSE, OBSERVATORY, SKY_BALL};
 
 impl Game {
@@ -110,5 +111,32 @@ impl Game {
                 scene.set_visible(node, true);
             }
         }
+    }
+
+    /// Through the first doorway of `zone` that shows another room and into that room, without a change of
+    /// scene: the game begins again there. Returns whether there is one, and the first lap's room behind it.
+    pub(super) fn go_through(&mut self, zone: usize) -> bool {
+        let carries = (self.world.zone(zone))
+            .and_then(|loaded| loaded.zone.portals.first())
+            .filter(|portal| portal.zone == OBSERVATORY)
+            .map(crate::portal::Portal::carries);
+        let Some(carries) = carries.filter(|_| self.world.zone(OBSERVATORY).is_some()) else {
+            return false;
+        };
+        let feet = carries.transform_point3(self.player.feet);
+        let look = carries.transform_vector3(self.player.look_dir());
+        let velocity = carries.transform_vector3(self.player.velocity);
+        self.encore();
+        // They are on their feet already, and it is not dark: there is no title to wait for.
+        self.title = None;
+        let hud = self.play.hud_mut();
+        (hud.phase, hud.title_fade) = (Phase::Playing, 0.0);
+        self.fade = 1.0;
+        let way = look.with_y(0.0).normalize_or(Vec3::NEG_Z);
+        self.player = Player::at(Pose::new(feet, yaw_towards(Vec3::ZERO, way)));
+        self.player.pitch = look.y.clamp(-1.0, 1.0).asin();
+        self.player.velocity = velocity;
+        self.mode = Mode::Walk { zone: OBSERVATORY };
+        true
     }
 }

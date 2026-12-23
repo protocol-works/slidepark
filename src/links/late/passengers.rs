@@ -14,82 +14,22 @@ use crate::interact::spec::Pose3;
 use crate::interact::things::{Stuff, beach_ball};
 use crate::links::meshkit::smooth;
 use crate::links::tram::car::FLOOR;
-use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
+use crate::zones::guests::summer::aboard::{OUTFITS, SEATS, SIDE, SIZES};
+use crate::zones::guests::summer::{Casual, Holiday, Outfit};
 use crate::zones::guests::{Act, Bearing};
 
-/// The clothes of everybody aboard, by their place in [`SEATS`]; the last two are the conductor and
-/// whoever sits in the passenger's own seat further on. They are those who queue at the depot, on the
-/// side of the aisle they went to.
-///
-/// This is the one place to change them: whoever has other clothes for them changes this.
-const fn worn() -> [(Outfit, f32); SEATS.len() + 2] {
-    const DENIM: Bottom = Bottom::Trousers(0x55749a);
-    const WHITE: u32 = 0xf2eee4;
-    const fn blouson(cloth: u32, trim: u32, bottom: Bottom) -> Outfit {
-        Outfit::new(Top::Blouson { cloth, trim }, bottom)
-    }
-    const fn shirt(cloth: u32, trim: Option<u32>, bottom: Bottom) -> Outfit {
-        Outfit::new(Top::Shirt { cloth, trim }, bottom)
-    }
-    [
-        (
-            shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)),
-            1.03,
-        ),
-        (blouson(0x2aa4ac, 0xd24a92, Bottom::Trousers(0x2aa4ac)), 1.0),
-        (blouson(0xeab0bc, 0x8fd0bd, DENIM), 1.0),
-        (
-            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
-            0.98,
-        ),
-        (blouson(0xb79ad8, 0xf0d060, DENIM), 1.01),
-        (
-            blouson(0xf0ece2, 0xe0683c, Bottom::Trousers(0x86a3bf)),
-            0.98,
-        ),
-        (
-            shirt(0x9ad0a0, Some(0x3c7a6a), Bottom::Trousers(0x6c7c8c)).bands(WHITE),
-            1.04,
-        ),
-        (
-            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4)).socks(),
-            0.72,
-        ),
-        (
-            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
-            1.02,
-        ),
-        (
-            shirt(0xf0dc86, None, Bottom::Trousers(0x86a3bf))
-                .bands(0xf0a83c)
-                .ring(0xf2c62e),
-            0.97,
-        ),
-    ]
-}
-
-/// Where they sit: to which side, and how far behind the passenger. Nobody sits between the
-/// passenger and the window across the aisle.
-const SEATS: [(f32, f32); 8] = [
-    (-1.0, -3.25),
-    (-1.0, -2.45),
-    (1.0, -2.95),
-    (1.0, -2.05),
-    (-1.0, -1.62),
-    (-1.0, 1.75),
-    (-1.0, 2.75),
-    (1.0, 1.55),
-];
-/// How far from the middle of the car they have their backs.
-const SIDE: f32 = 0.80;
-/// How much higher than the floor their feet are, so that they sit on the bench and not in it.
-const OVER: f32 = 0.05;
+/// Who sits in the car, by their place in the queue at the depot (`aboard.rs`): those one sees in
+/// every length first.
+const RIDERS: [usize; 11] = [3, 5, 2, 4, 7, 11, 13, 10, 9, 12, 8];
+/// Whoever has the passenger's own seat further on, and the conductor.
+const YOURS: usize = 6;
+const STAFFED: usize = 0;
 /// Where the conductor stands: at the front.
 const STAFF: Vec3 = Vec3::new(-0.30, FLOOR, -4.62);
 
-/// How many of them there are in a length ahead: all but those one cannot see for the arches, and
-/// the one in your seat.
-const AHEAD: usize = SEATS.len() + 1;
+/// How many of them there are in a length ahead: those one can see for the arches, and the one in
+/// your seat.
+const AHEAD: usize = 9;
 
 /// Seconds between a length doing something and the next doing the same.
 const LATER: f32 = 0.55;
@@ -155,36 +95,37 @@ pub(super) struct Passengers {
 }
 
 /// Those in the seats and the conductor.
-const HERE: usize = SEATS.len() + 1;
+const HERE: usize = RIDERS.len() + 1;
 
-/// Somebody in seat `k`, in the coordinates of the length they are in.
-fn seated(k: usize) -> (Vec3, f32) {
-    let (side, z) = SEATS.get(k).copied().unwrap_or((1.0, 0.0));
+/// Who is the `k`th in a length ahead.
+fn rider(k: usize) -> usize {
+    if k + 1 < AHEAD { RIDERS[k] } else { YOURS }
+}
+
+/// The seat of `who`, in the coordinates of the length they are in.
+fn seated(who: usize) -> (Vec3, f32) {
+    let (side, z) = SEATS[who];
     let yaw = side * std::f32::consts::FRAC_PI_2;
-    (Vec3::new(side * SIDE, FLOOR + OVER, z), yaw)
+    (Vec3::new(side * SIDE, FLOOR, z), yaw)
 }
 
 impl Passengers {
     /// Lets them aboard the car whose body is `body`.
     pub(super) fn new(scene: &mut Scene, stuff: &Stuff, body: NodeId) -> Self {
-        const WORN: [(Outfit, f32); SEATS.len() + 2] = worn();
-        let sits = |k: usize| {
-            let (feet, yaw) = seated(k);
-            // The one in the passenger's own seat comes after the conductor.
-            let (_, size) = WORN[if k < SEATS.len() { k } else { k + 1 }];
-            Casual::new(feet, yaw, Bearing::Seated).sized(size)
+        let sits = |who: usize| {
+            let (feet, yaw) = seated(who);
+            Casual::new(feet, yaw, Bearing::Seated).sized(SIZES[who])
         };
-        let here = std::array::from_fn(|k| {
-            if k < SEATS.len() {
-                sits(k)
-            } else {
-                Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing).sized(WORN[k].1)
+        let here = std::array::from_fn(|k| match RIDERS.get(k) {
+            Some(who) => sits(*who),
+            None => {
+                Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing).sized(SIZES[STAFFED])
             }
         });
-        let others = [std::array::from_fn(sits); LENGTHS];
-        let cast: Vec<Outfit> = (0..HERE)
-            .chain((0..LENGTHS).flat_map(|_| (0..SEATS.len()).chain([HERE])))
-            .map(|k| WORN[k].0)
+        let others = [std::array::from_fn(|k| sits(rider(k))); LENGTHS];
+        let cast: Vec<Outfit> = (RIDERS.into_iter().chain([STAFFED]))
+            .chain((0..LENGTHS).flat_map(|_| (0..AHEAD).map(rider)))
+            .map(|who| OUTFITS[who])
             .collect();
         let crowd = Holiday::new(scene, &cast);
         let ball = beach_ball(
@@ -284,7 +225,7 @@ impl Passengers {
         for (k, guest) in self.here.iter_mut().enumerate() {
             let manner = &mut guest.manner;
             let feet = manner.feet();
-            let conducts = k == SEATS.len();
+            let conducts = k == RIDERS.len();
             if conducts {
                 // The conductor turns to the stop, waves it on, and turns back.
                 let (at, turn) = drawn.front;
@@ -322,14 +263,14 @@ impl Passengers {
             }
             for (k, guest) in row.iter_mut().enumerate() {
                 let manner = &mut guest.manner;
-                let (feet, yaw) = seated(k);
+                let (feet, yaw) = seated(rider(k));
                 let heading = heading(berth.turn);
                 let at = berth.at + berth.turn * Vec3::new(feet.x, feet.y, feet.z * berth.out);
                 manner.stand_at(at, yaw + heading);
                 // Everybody looks where the cars go, and the one in your seat first of all.
                 let turn = (ride * 0.13 - length as f32 * LATER * 0.13 + k as f32 * 1.7).sin();
                 manner.watch(
-                    (turn > -0.4 || k == SEATS.len()).then_some(at + Vec3::new(0.0, 1.0, -30.0)),
+                    (turn > -0.4 || k + 1 == AHEAD).then_some(at + Vec3::new(0.0, 1.0, -30.0)),
                 );
                 manner.act(if lifts(at.z) {
                     Act::Point(at + Vec3::new(-feet.x * 0.5, 2.6, -0.35))

@@ -50,7 +50,8 @@ pub struct AsNew {
 
 impl AsNew {
     fn effects(&self, scene: &mut Scene) -> Vec<Effect> {
-        const CHANGE: (Trigger, Trigger) = (Trigger::Now, Trigger::Then);
+        // As new in 1936 as in 1988.
+        const CHANGE: (Trigger, Trigger) = (Trigger::Present, Trigger::Past);
         let mut effects = Vec::new();
         for &(material, hex, roughness) in &self.painted {
             let nodes = kit::made_of(scene, material);
@@ -66,7 +67,7 @@ impl AsNew {
         }
         for &material in &self.gone {
             let nodes = kit::made_of(scene, material);
-            let today = |node| Effect::new(Trigger::Now, 0.0, EffectKind::Show(node));
+            let today = |node| Effect::new(Trigger::Present, 0.0, EffectKind::Show(node));
             effects.extend(nodes.into_iter().map(today));
         }
         effects
@@ -85,7 +86,7 @@ pub fn plan(power: Power) -> PuzzleBuilder {
         let mut gameplay = build(scene, power);
         gameplay.effects.extend(renewed);
         loose_things(scene, &stuff, &mut gameplay);
-        let grown = |node| Effect::new(Trigger::Now, 0.0, EffectKind::Show(node));
+        let grown = |node| Effect::new(Trigger::Present, 0.0, EffectKind::Show(node));
         gameplay.effects.extend(overgrowth.into_iter().map(grown));
         gameplay
     })

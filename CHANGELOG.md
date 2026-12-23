@@ -9,11 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The last door of the fourth lap: through the diamond it stands amid frames within frames that nobody ever gets to
+  the end of, and without the goggles it is six steps away on an empty sea at dawn. Whoever lays the goggles down on the
+  table beside it can open it, and walks through it into the observatory of the first lap without a change of scene.
+- The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
+  funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
+  that show another room with true depth (`src/portal.rs`).
 - The frame of a fourth lap, still bare: when the last reel has been shown the lights go up on the
   picture house as it is today, its door leads to the depot, and the late tram goes on up to Terminus, from
   where slides lead to three rooms and back and at last to a last door, where the game starts over with
   the ball in the sky. `--late 0..3` starts there. The goggles say themselves what they show, and in the
   depot that is 1936, then 1988, then today.
+- The last evening of August 1988 in the depot: fourteen guests with nobody in their clothes wait for the
+  late tram, and three of them miss something that belongs on a head. It is lost property today. A board
+  from the film of 1936 gives the tram somewhere to go: it lifts off its rails, a hole opens in the
+  evening with the night in it, and the two tracks outside leave the ground and wind round one another up
+  to it, through a funnel of neon and with the paving of the yard along. While they wait there are a
+  ball, a boombox and a photo booth. Their clothes are of knitted cotton, twill and nylon, with folds
+  where somebody would bend. Today three lamps under the roof burn again that had been dead for years.
 - The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
   dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
   the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its
@@ -360,6 +373,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The slides' tubes are lighter: straight stretches have fewer rings, vertices that are the same are
+  shared, the ribs have 64 sides, and closed tubes that are never seen from outside have no flanges,
+  bolts and strips there. Laps one to three take 37 MiB less for their meshes (596 to 559 MiB).
 - Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
   built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
   collision and the VR adaptation) and moved into the world when ready; evicted scenes and
