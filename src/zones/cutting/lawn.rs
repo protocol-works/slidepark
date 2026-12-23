@@ -84,8 +84,8 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let meadow = there.texture(works.scene, "veg_meadow_atlas.png", TexKind::Color)?;
 
     let mut lawn = Parts::new();
-    lawn.sheet(24, 16, |u, v| {
-        let (x, z) = (1.0 + (u - 0.5) * 100.0, DEEP - 0.2 - BACK * v);
+    lawn.sheet(30, 16, |u, v| {
+        let (x, z) = (1.0 + (u - 0.5) * 124.0, DEEP - 0.2 - BACK * v);
         (Vec3::new(x, rise(x, z), z), [x, z])
     });
     works.fix(lawn, m.grass, "cutting-lawn");

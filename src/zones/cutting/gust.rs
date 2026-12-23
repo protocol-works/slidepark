@@ -25,9 +25,9 @@ pub const PARASOL: usize = 3;
 pub const TOWEL: usize = 1;
 /// Half the length and half the width of an airbed and of the towel, and the part of the parasol that
 /// is flat enough to stand on.
-pub const BED: Vec2 = Vec2::new(0.95, 0.42);
-pub const CLOTH: Vec2 = Vec2::new(0.85, 0.46);
-pub const SHADE: f32 = 0.55;
+pub const BED: Vec2 = Vec2::new(1.02, 0.54);
+pub const CLOTH: Vec2 = Vec2::new(0.95, 0.58);
+pub const SHADE: f32 = 0.70;
 /// How far over the deck something lies whose upper side is `0.0` high.
 const LIES: f32 = 0.13;
 
@@ -42,25 +42,25 @@ struct Flight {
 const FLIGHTS: [Flight; FLYERS] = [
     Flight {
         from: Vec3::new(0.6, LEDGE + LIES, -1.5),
-        top: Vec3::new(1.0, 2.66, -3.3),
+        top: Vec3::new(1.0, 2.58, -3.3),
         to: Vec3::new(1.2, LEDGE + LIES, -4.9),
         yaw: 2.33,
     },
     Flight {
         from: Vec3::new(1.9, LEDGE + 0.03, -1.6),
-        top: Vec3::new(1.95, 3.13, -4.2),
+        top: Vec3::new(1.95, 3.06, -4.2),
         to: Vec3::new(2.4, LEDGE + 0.03, -6.6),
         yaw: 2.43,
     },
     Flight {
         from: Vec3::new(2.85, LEDGE + LIES, -1.6),
-        top: Vec3::new(2.72, 3.60, -5.3),
+        top: Vec3::new(2.72, 3.55, -5.3),
         to: Vec3::new(0.7, LEDGE + LIES, -7.2),
         yaw: 2.65,
     },
     Flight {
         from: Vec3::new(3.0, LEDGE + 2.0, -3.2),
-        top: Vec3::new(3.2, 4.05, -6.55),
+        top: Vec3::new(3.2, 4.03, -6.55),
         to: Vec3::new(2.9, LEDGE + 1.0, -7.4),
         yaw: 0.0,
     },

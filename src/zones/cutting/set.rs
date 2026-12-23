@@ -23,6 +23,8 @@ const DEPTH: f32 = 0.7;
 #[derive(Clone, Debug)]
 pub struct Set {
     clots: [NodeId; CLOTS],
+    /// The bright edge of each, by which one sees from above where it ends.
+    lips: [NodeId; CLOTS],
     drops: NodeId,
     rings: [NodeId; RINGS],
     ball: [NodeId; 2],
@@ -203,6 +205,25 @@ pub fn build(works: &mut Works<'_>) -> Set {
         let wide = if index < RIM { WIDE.0 } else { WIDE.1 };
         works.mover(lump(index, wide), water(DEPTH), "cutting-clot", ENTRY)
     });
+    let bright = StandardMaterial::from_hex(0xf4ffff)
+        .with_roughness(0.15)
+        .with_emissive(0.55)
+        .with_opacity(0.55);
+    let lips = std::array::from_fn(|index| {
+        let wide = if index < RIM { WIDE.0 } else { WIDE.1 };
+        let mut lip = Parts::new();
+        lip.sheet(64, 6, |u, v| {
+            let (a, round) = (u * TAU, v * TAU);
+            // Thick here and thin there, as light catches it.
+            let thick = 0.007 + 0.005 * (2.0 * a + index as f32).sin();
+            let r = wide * waver(index, a) + thick * round.cos();
+            let y = -0.010 + thick * round.sin();
+            (Vec3::new(a.cos() * r, y, a.sin() * r), [u, v])
+        });
+        let node = works.mover(lip, bright, "cutting-lips", ENTRY);
+        works.unshaded(node);
+        node
+    });
     let mut drop = Parts::new();
     drop.egg(Vec3::ONE, Vec3::ZERO, LEVEL);
     let drops = works.scene.add_instanced_mesh(
@@ -243,6 +264,7 @@ pub fn build(works: &mut Works<'_>) -> Set {
     let ball = ball(works);
     Set {
         clots,
+        lips,
         drops,
         rings,
         ball,
@@ -272,6 +294,12 @@ fn ball(works: &mut Works<'_>) -> [NodeId; 2] {
     ]
 }
 
+/// How far out the edge of lump `index` goes in the direction `a`, as a share of its radius.
+fn waver(index: usize, a: f32) -> f32 {
+    let own = index as f32 * 1.7;
+    1.0 + 0.045 * (3.0 * a + own).sin() + 0.03 * (5.0 * a - own).sin()
+}
+
 /// A lump of water as it hangs in the air: nearly flat on top, round at its edge and full underneath,
 /// and no two alike.
 fn lump(index: usize, wide: f32) -> Parts {
@@ -281,8 +309,7 @@ fn lump(index: usize, wide: f32) -> Parts {
         let (s, c) = (u * TAU).sin_cos();
         let (out, up) = (v * std::f32::consts::PI).sin_cos();
         let a = u * TAU;
-        let edge = 1.0 + 0.045 * (3.0 * a + own).sin() + 0.03 * (5.0 * a - own).sin();
-        let r = wide * out.max(0.0).powf(0.72) * edge;
+        let r = wide * out.max(0.0).powf(0.72) * waver(index, a);
         // Heavier on one side than on the other.
         let hangs = 0.21 + 0.05 * (a + own).sin() * out;
         let y = if up > 0.0 { 0.03 * up } else { hangs * up };
@@ -303,6 +330,7 @@ impl Set {
         for (index, node) in self.clots.iter().enumerate() {
             let at = take::clot(index, t);
             scene.set_visible(*node, at.is_some());
+            scene.set_visible(self.lips[index], at.is_some());
             let (Some(at), Some(place)) = (at, scene.transform_mut(*node)) else {
                 continue;
             };
@@ -311,6 +339,10 @@ impl Set {
             let whole = ((at.y + 0.05) * 4.0).clamp(0.05, 1.0);
             let quiver = 0.07 * room.quiver(at);
             place.scale = Vec3::new(whole + quiver, whole * (1.0 - 2.0 * quiver), whole + quiver);
+            let same = *place;
+            if let Some(place) = scene.transform_mut(self.lips[index]) {
+                *place = same;
+            }
             // What it would bend into sight from beside the picture is not known, so it bends little
             // when it is right under the eyes.
             if let Some(look) = scene.material_mut(*node) {

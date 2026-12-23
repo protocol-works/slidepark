@@ -215,7 +215,8 @@ fn dust(works: &mut Works<'_>) {
     const COUNT: u32 = 1500;
     let places: Vec<Vec3> = (0..COUNT)
         .map(|k| {
-            let y = 0.4 + 19.0 * hash(k, 91).powf(1.4);
+            // None at the height of anybody's eyes, where a grain would be as large as a coin.
+            let y = 2.4 + 17.0 * hash(k, 91).powf(1.4);
             let r = 11.0 * hash(k, 92).sqrt();
             let (s, c) = (TAU * hash(k, 93)).sin_cos();
             MIDDLE + Vec3::new(c * r, y, s * r)
