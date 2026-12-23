@@ -240,7 +240,8 @@ only the differences count; twice the same picture came out within 0.3 ms):
 | the twelve lights that stand for the panes | 0.7 to 0.9 ms: eight of them now, by colour and side |
 | the whole copy overhead | 0.4 to 0.9 ms: kept as it is, since a stand-in could save no more than that |
 | contact shadows | 0.5 ms |
-| shadows received by glass, lead and small iron; thrown by small iron; one cascade for two; opaque panes | under 0.3 ms each, and together: left alone |
+| shadows received by glass, lead and small iron; opaque panes | under 0.3 ms: left alone |
+| shadows thrown by small iron; one cascade for two | under 0.3 ms, but the fullest picture has 1.41 million triangles instead of 1.77: done |
 
 ## Look
 
