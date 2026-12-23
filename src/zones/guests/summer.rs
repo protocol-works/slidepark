@@ -201,6 +201,15 @@ impl Casual {
         }
     }
 
+    /// Gets up, and goes to stand at `at` by a window, looking along `yaw`.
+    pub fn look_out(&mut self, at: Vec3, yaw: f32, dt: f32) {
+        let feet = self.manner.feet();
+        let next = feet.lerp(at, 1.0 - (-1.8 * dt).exp()).with_y(at.y);
+        let turned = turn_to(self.manner.yaw, yaw, 1.6 * dt);
+        self.manner.stand_at(next, turned);
+        self.manner.rise(true);
+    }
+
     /// Whether they are where they were sent.
     pub fn there(&self) -> bool {
         self.errand == Errand::Stands

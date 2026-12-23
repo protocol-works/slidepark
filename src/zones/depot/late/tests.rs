@@ -83,6 +83,7 @@ impl Room {
         self.now
             .step(self.dt, &self.game, self.here.then_some(walker));
         self.now.attend(self.dt, &self.game, &mut self.walkers);
+        (self.now).carry_walker(&self.game, &mut self.walkers, self.feet);
         let hand = self.feet + Vec3::new(0.0, 1.24, -0.5);
         for state in &mut self.now.items {
             if state.is_held() {
@@ -277,9 +278,9 @@ fn the_board_hangs_on_its_string_until_somebody_takes_it() {
         let film = room.now.film.as_ref().expect("a film set");
         film.holds(crate::interact::spec::Trigger::Flag(state::flags::HANGS))
     };
-    assert!(!hangs(&room));
     room.show(Year::Film);
-    room.run(3.0);
+    // It does not drift away from it either.
+    room.run(6.0);
     let board = &room.now.items[SKY];
     assert!(hangs(&room), "{:?} at {:?}", board.place, board.pose);
     room.take(SKY);

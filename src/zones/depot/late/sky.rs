@@ -14,7 +14,7 @@ use crate::interact::kit::{Parts, plain};
 use crate::sea::COMMON_WGSL;
 
 /// How wide the hole in the evening is, in metres to either side, and how far out.
-const HOLE: f32 = 46.0;
+const HOLE: f32 = 84.0;
 const FAR: f32 = 146.0;
 /// How many stars have come in.
 const STARS: usize = 420;

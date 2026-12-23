@@ -40,6 +40,7 @@ pub struct Show {
     stars: NodeId,
     /// What of the shed of today is not there in 1988.
     today: Vec<NodeId>,
+    valley: Vec<NodeId>,
     /// The light of the shed as it was built, which fades as the night comes in.
     light: Shared<Option<Light>>,
     /// How high the car was when it was last drawn, and whether there was anybody.
@@ -131,7 +132,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, effects: &mut Vec<Effect
         windows,
         under,
         stars,
-        today: then.panes.into_iter().chain(then.leaves).collect(),
+        today: (then.panes.into_iter()).chain(then.leaves).chain(then.shores).collect(),
+        valley: then.valley,
         light: Shared::new(None),
         lifted: Shared::new(0.0),
         crowded: Shared::new(false),
@@ -145,12 +147,17 @@ const AGLOW: [(Vec3, (u32, f32, f32)); 3] = [
     (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 3.2, 5.0)),
 ];
 
+/// How bright the painted valley is in the evening.
+const VALLEY: f32 = 1.05;
+
 /// The light of the shed: what there is of it, and what lets it in.
 struct Light {
     sun: f32,
     fill: f32,
     sky: f32,
     volume: f32,
+    haze: [f32; 3],
+    beyond: f32,
     baked: Vec<(NodeId, f32)>,
     /// How far it had faded when it was last set.
     faded: f32,
@@ -163,6 +170,8 @@ impl Light {
             fill: scene.studio_fill_intensity,
             sky: scene.environment_intensity,
             volume: (scene.irradiance_volume.as_ref()).map_or(1.0, |volume| volume.intensity),
+            haze: scene.fog.map_or([0.0; 3], |fog| fog.color),
+            beyond: (scene.environment.as_ref()).map_or(1.0, |sky| sky.background_intensity),
             baked: (scene.meshes().iter())
                 .filter_map(|mesh| Some((mesh.node, mesh.lightmap?.intensity)))
                 .collect(),
@@ -177,9 +186,19 @@ impl Light {
         }
         self.faded = dark;
         let keeps = |share: f32| 1.0 - (1.0 - share) * dark;
-        scene.directional_light.intensity = self.sun * keeps(0.30);
+        scene.directional_light.intensity = self.sun * keeps(0.07);
         scene.studio_fill_intensity = self.fill * keeps(0.45);
         scene.environment_intensity = self.sky * keeps(0.55);
+        if let Some(sky) = &mut scene.environment {
+            sky.background_intensity = self.beyond * keeps(0.015);
+        }
+        if let Some(fog) = &mut scene.fog {
+            // The haze over the hill turns to night too.
+            let night = [0.020, 0.012, 0.048];
+            for ((now, own), night) in fog.color.iter_mut().zip(self.haze).zip(night) {
+                *now = own + (night - own) * dark;
+            }
+        }
         if let Some(volume) = &mut scene.irradiance_volume {
             volume.intensity = self.volume * keeps(0.50);
         }
@@ -235,8 +254,18 @@ impl Show {
         }
         let dark = summer.map_or(0.0, |(night, _)| dusk(night.risen()));
         (self.light.borrow_mut().get_or_insert_with(|| Light::of(scene))).fade(scene, dark);
+        for node in &self.valley {
+            if let Some(paint) = scene.material_mut(*node) {
+                paint.color = [1.0 - 0.97 * dark; 3];
+                paint.emissive = VALLEY * (1.0 - 0.97 * dark);
+            }
+        }
+        // Some of it comes and goes by the first lap's own rules, so it is made as small as nothing.
+        let size = if summer.is_some() { Vec3::ZERO } else { Vec3::ONE };
         for node in &self.today {
-            scene.set_visible(*node, summer.is_none());
+            if let Some(place) = scene.transform_mut(*node).filter(|place| place.scale != size) {
+                place.scale = size;
+            }
         }
         if let Some((night, Year::Film)) = night {
             let sway = 0.012 * (night.time * 0.9).sin();
@@ -261,10 +290,10 @@ impl Show {
                 put(scene, *node, nose, Quat::IDENTITY);
             }
             // The door one leaves by goes with it.
-            for node in self.door(scene) {
-                if let Some(place) = scene.transform_mut(node) {
-                    place.position.y += lift - was;
-                }
+            if let Some(node) = self.door(scene)
+                && let Some(place) = scene.transform_mut(node)
+            {
+                place.position.y += lift - was;
             }
         }
     }

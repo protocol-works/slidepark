@@ -11,7 +11,7 @@ use super::{DOOR_HALF, HALF_L, Mats, TRACKS, WALL_T};
 
 /// Builds the yard outside the doors: setts, the tracks running on, tram poles, a thicket,
 /// and the valley as a painted backdrop. Also closes the doorways to the player.
-pub(super) fn build(stage: &mut Stage, mats: &Mats) {
+pub(super) fn build(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
     let mut ground = Part::new();
     let mut weeds = Part::new();
     let mut rust = Part::new();
@@ -171,5 +171,5 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     stage.emit(weeds, mats.weeds, Emit::GHOST.no_mirror());
     stage.emit(rust, mats.rust, Emit::GHOST);
     stage.emit(wire, mats.wire, Emit::GHOST.no_mirror());
-    stage.emit(backdrop, mats.valley, Emit::GHOST);
+    stage.emit(backdrop, mats.valley, Emit::GHOST)
 }

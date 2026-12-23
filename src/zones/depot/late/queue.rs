@@ -5,6 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
+use super::state::LIFT;
 use crate::zones::guests::summer::Casual;
 use crate::zones::guests::summer::aboard::{self, SIZES};
 pub use crate::zones::guests::summer::aboard::{CAST, OUTFITS};
@@ -26,13 +27,9 @@ pub const DOOR_Z: f32 = TRAM_Z + (tram::DOORWAY.0 + tram::DOORWAY.1) * 0.5;
 pub const FLOOR: f32 = tram::FLOOR + 0.012;
 /// The place of the conductor by the gate, and at the nose of the car.
 const BY_THE_GATE: (Vec3, f32) = (Vec3::new(1.30, 0.0, DOOR_Z - 0.95), PI);
-const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(4.05, 0.0, -6.15), -0.55);
-/// How the conductor gets from one to the other: past the queue, and round the nose.
-const ROUND: [Vec3; 3] = [
-    Vec3::new(0.55, 0.0, DOOR_Z + 0.4),
-    Vec3::new(1.05, 0.0, -5.75),
-    Vec3::new(3.6, 0.0, -5.35),
-];
+const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(0.55, 0.0, -6.35), -1.40);
+/// How the conductor gets from one to the other: past the queue.
+const ROUND: [Vec3; 1] = [Vec3::new(0.45, 0.0, DOOR_Z + 0.2)];
 /// The seat of the lifeguard: the floor under feet that hang.
 pub const CHAIR: Vec3 = Vec3::new(3.6, 0.0, 6.6);
 const HIGH: f32 = 1.59;
@@ -136,9 +133,12 @@ impl Queue {
         self.boards = Some(PATIENCE);
         for who in FIRST..CAST {
             let (at, yaw) = seat(who);
-            self.all[who] = Casual::new(at, yaw, Bearing::Seated).sized(SIZES[who]);
+            self.all[who] = Casual::on_foot(at, yaw).sized(SIZES[who]);
             self.ways[who] = Way::Sits;
         }
+        let (at, yaw) = AT_THE_NOSE;
+        self.all[CONDUCTOR] = Casual::on_foot(at, yaw).sized(SIZES[CONDUCTOR]);
+        self.legs = ROUND.len() + 1;
     }
 
     /// Whether they have been let in.
@@ -213,7 +213,16 @@ impl Queue {
                 }
                 Way::Sits => {
                     let (at, yaw) = seat(who);
-                    guest.settle(at + Vec3::Y * lift, yaw, dt);
+                    // When the ground is far enough below, they get up one by one to see it.
+                    let sees = LIFT * (0.45 + 0.5 * who as f32 / CAST as f32);
+                    if lift > sees {
+                        let row = if yaw > 0.0 { -0.40 } else { -0.74 };
+                        let by = Vec3::new(TRACKS[1] + row, at.y + lift, at.z);
+                        guest.look_out(by, FRAC_PI_2, dt);
+                        guest.act(if who % 4 == 1 { Act::Wave } else { Act::Hang });
+                    } else {
+                        guest.settle(at + Vec3::Y * lift, yaw, dt);
+                    }
                 }
             }
         }

@@ -10,7 +10,7 @@ use relic::prelude::*;
 
 use super::super::shell::OCULUS;
 use super::super::{DOOR_HALF, DOOR_SPRING, HALF_L, TRACKS, TRAM_Z};
-use super::path::{self, WALL, axis};
+use super::path::{WALL, axis};
 use super::state::ease;
 use crate::neon::{Neon, Shape, Turns, hue};
 use crate::vision::{Bloom, Stuff, petals};
@@ -88,8 +88,9 @@ fn doorways() -> Vec<Petal> {
                 let half = if row % 2 == 0 { 0.5 } else { 0.0 };
                 let s = (k as f32 + half) / count as f32;
                 let (at, out) = outline(far, s);
-                // None of them grows out of the floor.
-                if at.y < wide * 0.4 {
+                // None of them grows out of the floor, and the bricks between the doors stay in sight.
+                let between = at.x * centre < 0.0 && row > 3 && at.y < DOOR_SPRING + 0.9;
+                if at.y < wide * 0.4 || between {
                     continue;
                 }
                 let out = out.extend(0.0);
@@ -206,7 +207,7 @@ impl Blooms {
             scene,
             &mut neon,
             stuff,
-            (0.016, 2, GLOWS * 1.5),
+            (0.012, 2, GLOWS * 0.5),
             place,
             round(70.0),
         );
@@ -326,13 +327,14 @@ impl Blooms {
             let round = (own + time / 44.0) * TAU;
             let (sin, cos) = round.sin_cos();
             let (middle, wide) = if i % 2 == 0 {
-                (Vec3::new(TRACKS[0], 3.6, -15.6), Vec3::new(2.4, 1.7, 3.6))
+                // Above the pieces of the floor that hang there, which it would burn out.
+                (Vec3::new(TRACKS[0], 5.3, -15.4), Vec3::new(2.4, 0.9, 3.6))
             } else {
                 (Vec3::new(TRACKS[1] - 0.4, 3.4, TRAM_Z), Vec3::new(2.3, 2.0, 5.2))
             };
             if let Some(light) = scene.point_lights_mut().get_mut(*lamp) {
-                light.position =
-                    middle + wide * Vec3::new((round * 1.0).cos(), (round * 2.0).sin(), -sin * cos.abs().max(0.4));
+                let way = Vec3::new(cos, (round * 2.0).sin(), -sin * cos.abs().max(0.4));
+                light.position = middle + wide * way;
                 light.intensity = bright;
             }
         }

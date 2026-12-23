@@ -31,7 +31,7 @@ use super::{Mats, TRACKS, WRECK_Z, tram};
 use crate::interact::PuzzleBuilder;
 use crate::interact::fall::Fall;
 use crate::interact::film::{Cradle, FilmSet, Thing, Year, run_by};
-use crate::interact::spec::{Gameplay, Item, Mark, Pose3};
+use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Mark, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
 use crate::script::Step;
 use crate::shared::Shared;
@@ -78,6 +78,10 @@ pub(super) struct Today {
     pub panes: Vec<NodeId>,
     pub windows: Vec<(f32, f32)>,
     pub leaves: Vec<NodeId>,
+    /// The stains round the puddles.
+    pub shores: Vec<NodeId>,
+    /// The valley that is painted beyond the yard.
+    pub valley: Vec<NodeId>,
     /// The leaves and the roof of the car, for whoever walks into them.
     pub solids: Vec<Collider>,
 }
@@ -107,7 +111,7 @@ pub(super) fn join(
         timber: mats.wood_dark,
         rail: mats.rail,
         setts: mats.setts,
-        floor: mats.floor.with_color_hex(0xd8d2c6),
+        floor: mats.floor.with_color_hex(0x8f897c).with_roughness(0.95),
         earth: mats.iron.with_metallic(0.0).with_roughness(1.0).with_color_hex(0xb08a68),
         vision: crate::vision::Stuff::new(ctx, &mut zone.scene)?,
         windows: then.windows.clone(),
@@ -193,6 +197,16 @@ fn add(
         things::tiny(scene, *part);
     }
     let solids = std::mem::take(&mut then.solids);
+    // The first lap has some of it freshly painted in 1988: that is not there either.
+    let shows = |effect: &Effect| match effect.kind {
+        EffectKind::Show(node) => Some(node),
+        _ => None,
+    };
+    let twins: Vec<NodeId> = (gameplay.effects.windows(2))
+        .filter(|pair| shows(&pair[0]).is_some_and(|node| then.leaves.contains(&node)))
+        .filter_map(|pair| shows(&pair[1]))
+        .collect();
+    then.leaves.extend(twins);
     let show = scene::build(scene, kit, then, &mut gameplay.effects);
     let mut shown = Vec::new();
     gameplay.toys.extend(booth::toys(scene, kit, &mut shown));
@@ -200,7 +214,6 @@ fn add(
         things::tiny(scene, *node);
     }
     gameplay.effects.extend(shown.into_iter().map(|node| {
-        use crate::interact::spec::{Effect, EffectKind, Trigger};
         let summer = Trigger::Flag(state::flags::SUMMER);
         Effect::new(summer, 0.0, EffectKind::Show(node))
     }));
@@ -284,7 +297,7 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
 fn open_ground() -> [(Vec3, Vec3); 2] {
     [
         (Vec3::new(-6.9, 0.0, -20.5), Vec3::new(-1.72, 2.4, path::TORN[0] + 0.6)),
-        (Vec3::new(1.95, 0.0, -6.95), Vec3::new(4.5, 1.4, path::TORN[1] + 0.35)),
+        (Vec3::new(2.05, 0.0, -6.95), Vec3::new(4.5, 1.4, path::TORN[1] + 0.35)),
     ]
 }
 

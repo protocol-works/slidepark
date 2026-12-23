@@ -9,15 +9,15 @@ use relic::prelude::*;
 use super::super::{HALF_GAUGE, TRACKS, TRAM_Z};
 use super::Kit;
 use super::path::{self, FLAT, LONG, TORN, WALL};
+use super::queue::DOOR_Z;
 use super::state::ease;
 use crate::assets::uv;
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::shared::Shared;
 
-/// How many pieces each track has, and how long each is. There is a sleeper to every one.
+/// How many pieces each track has. There is a sleeper to every one, and to every second in the shed.
 const PIECES: usize = 210;
-const PIECE: f32 = LONG / PIECES as f32;
 /// How many pieces of the yard come along, of the floor that breaks up beside the rails, and of the floor
 /// that hangs in the shed.
 const PAVING: usize = 700;
@@ -41,32 +41,48 @@ pub struct Rails {
     torn: Shared<Option<f32>>,
 }
 
-/// A piece of the ground as it broke out of it: flat above, ragged below, a metre across.
+/// A piece of the ground as it broke out of it, a metre across: flat above, with `corners` corners and the
+/// broken faces between them, `deep` metres thick.
 fn slab(corners: u32, deep: f32) -> Parts {
     let mut slab = Parts::new();
-    let edge = |i: u32, k: f32, salt: i32| {
-        let i = i % corners;
-        let turn = i as f32 / corners as f32 * TAU;
-        let r = 0.5 * k * (0.78 + 0.30 * hash(i as i32, salt));
-        Vec3::new(turn.sin() * r, 0.0, turn.cos() * r)
+    let edge = |i: u32, k: f32, y: f32| {
+        let i = (i % corners) as i32;
+        let turn = (i as f32 + 0.5 * hash(i, 8)) / corners as f32 * TAU;
+        let r = 0.5 * k * (0.72 + 0.36 * hash(i, 5));
+        // No two corners are broken off at the same slant.
+        let slant = 1.0 - y * (0.05 + 0.30 * hash(i, 6));
+        Vec3::new(turn.sin() * r * slant, -y * deep, turn.cos() * r * slant)
     };
-    let rows = [
-        (0.02, 0.0, 5),
-        (1.0, 0.0, 5),
-        (0.96, -0.4, 5),
-        (0.62, -0.75, 6),
-        (0.02, -1.0, 6),
-    ];
-    for pair in rows.windows(2) {
-        slab.sheet(corners, 1, |u, v| {
-            let i = (u * corners as f32).round() as u32;
-            let (k, y, salt) = pair[usize::from(v > 0.5)];
-            let at = edge(i, k, salt) + Vec3::Y * y * deep;
-            // What is on it runs over the edge.
-            (at, [at.x + at.y * 0.7, at.z + at.y * 0.7])
+    let on = |at: Vec3| [at.x * 0.6, at.z * 0.6];
+    for i in 0..corners {
+        // The top, the bottom, and the face between two corners, which is flat.
+        slab.sheet(1, 1, |u, v| {
+            let at = edge(i + (u > 0.5) as u32, v.max(0.004), 0.0);
+            (at, on(at))
+        });
+        slab.sheet(1, 1, |u, v| {
+            let at = edge(i + (u > 0.5) as u32, (1.0 - v).max(0.004), 1.0);
+            (at, on(at))
+        });
+        slab.sheet(1, 1, |u, v| {
+            let at = edge(i + (u > 0.5) as u32, 1.0, if v > 0.5 { 1.0 } else { 0.0 });
+            (at, [(i as f32 + u) * 0.4, v * deep])
         });
     }
     slab
+}
+
+/// Which stretch of a track piece `s` is: from where, and how long. They are shorter in the shed, where one
+/// stands beside them.
+fn span(s: usize) -> (f32, f32) {
+    const FINE: usize = 48;
+    const SHORT: f32 = 0.375;
+    let rest = (LONG - FINE as f32 * SHORT) / (PIECES - FINE) as f32;
+    if s < FINE {
+        (s as f32 * SHORT, SHORT)
+    } else {
+        (FINE as f32 * SHORT + (s - FINE) as f32 * rest, rest)
+    }
 }
 
 /// Where piece `index` of the setts of the yard is `t` seconds after the car let go.
@@ -110,16 +126,18 @@ fn floor(index: usize, t: f32) -> Mat4 {
         let side = if right { 1.0 } else { -1.0 };
         let nth = (index / 4) as f32;
         let d = (nth + own(1)) * (TORN[track] - WALL) / (EDGES / 4) as f32;
+        // Not where the step of the car comes down.
+        let step = track == 1 && !right && (TORN[1] - d - DOOR_Z).abs() < 1.1;
         let up = ease((front - d) / 3.4);
-        let size = 0.55 + 0.35 * own(2);
+        let size = if step { 0.0 } else { 0.62 + 0.62 * own(2).powi(2) };
         // It leans on the edge, away from the rails.
-        let tip = up * (0.25 + 0.75 * own(3)) * side;
+        let tip = up * (0.10 + 0.62 * own(3)) * side;
         let turn = Quat::from_rotation_z(-tip) * Quat::from_rotation_y(own(4) * TAU);
         let out = OPEN - 0.02 + 0.14 * own(5) - 0.12 * up;
-        let high = -0.012 + up * (0.05 + 0.30 * size * tip.abs().sin());
+        let high = -0.012 + up * (0.035 + 0.40 * size * tip.abs().sin());
         let at = Vec3::new(TRACKS[track] + side * out, high, TORN[track] - d);
         return Mat4::from_scale_rotation_translation(
-            Vec3::new(size, 0.16, size * (0.8 + 0.4 * own(6))),
+            Vec3::new(size, 0.12, size * (0.8 + 0.4 * own(6))),
             turn,
             at,
         );
@@ -132,9 +150,9 @@ fn floor(index: usize, t: f32) -> Mat4 {
         let at = Vec3::new(
             TRACKS[1] + side * (0.45 + 0.75 * own(1)),
             0.0,
-            -6.4 + 1.5 * own(2),
+            -6.2 + 1.3 * own(2),
         );
-        let high = 0.45 + 1.5 * own(4) * own(4);
+        let high = 0.45 + 1.2 * own(4) * own(4);
         (at, at.with_y(high) + Vec3::X * side * 0.35)
     } else {
         let d = 1.0 + (own(1) * 0.92) * (TORN[0] - WALL);
@@ -145,14 +163,16 @@ fn floor(index: usize, t: f32) -> Mat4 {
         let round = 0.75 + (own(4) - 0.5) * 3.6;
         let far = 1.45 + 1.0 * own(5);
         let to = rail + Vec3::new(round.sin() * 1.15, round.cos(), 0.0) * far;
-        (at, to.with_y(to.y.max(0.4)))
+        // Not over the aisle, unless it is over everybody's head.
+        let aisle = if to.y > 2.6 { 2.0 } else { -1.5 };
+        (at, Vec3::new(to.x.min(aisle), to.y.max(0.4), to.z))
     };
     let up = ease((front - (TORN[0] - home.z).max(0.0) - 1.0 - 3.0 * own(6)) / 9.0);
     let bob = 0.05 * (t * (0.35 + 0.3 * own(7)) + own(8) * TAU).sin();
-    let size = 0.10 + 0.52 * own(9).powi(2);
+    let size = 0.12 + 0.62 * own(9).powi(2);
     Mat4::from_scale_rotation_translation(
         // Until it comes loose it is part of the floor.
-        Vec3::new(size, 0.17, size) * if up > 0.0 { 1.0 } else { 0.0 },
+        Vec3::new(size, 0.05 + 0.10 * size, size) * if up > 0.0 { 1.0 } else { 0.0 },
         tumbles(index, t, up),
         home.with_y(-0.01).lerp(over, up) + Vec3::Y * bob * up,
     )
@@ -180,7 +200,7 @@ impl Rails {
     pub fn new(scene: &mut Scene, kit: &Kit) -> Self {
         let mut rail = Parts::new();
         // A grooved rail as streets have them: head, web and foot.
-        let long = PIECE * 1.03;
+        let long = 1.02;
         for side in [-1.0_f32, 1.0] {
             let x = side * HALF_GAUGE;
             for (size, y) in [
@@ -224,8 +244,8 @@ impl Rails {
         // They hang in the shade of the hill, where nothing but the sky lights them.
         let mut pale = kit.setts;
         pale.color = pale.color.map(|k| k * 1.7);
-        let paving = many(slab(9, 0.33), pale, PAVING, "late-paving");
-        let floor = many(slab(8, 1.0), kit.floor, EDGES + HANGING, "late-floor");
+        let paving = many(slab(9, 0.26), pale, PAVING, "late-paving");
+        let floor = many(slab(6, 1.0), kit.floor, EDGES + HANGING, "late-floor");
         // Setts closed over the place where they lay outside, with the yard's own texture.
         let mut scar = Parts::new();
         for x in TRACKS {
@@ -281,11 +301,15 @@ impl Rails {
             return;
         }
         self.torn.replace(Some(front));
-        for node in [self.rails, self.ties] {
+        for (node, tie) in [(self.rails, false), (self.ties, true)] {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
                 mesh.refit_matrices(|index, matrix| {
                     let (track, s) = (index / PIECES, index % PIECES);
-                    *matrix = path::piece(track, (s as f32 * PIECE, PIECE), front);
+                    let (from, long) = span(s);
+                    let there = !tie || long > 0.5 || s % 2 == 0;
+                    let size = if tie { Vec3::ONE } else { Vec3::new(1.0, 1.0, long) };
+                    let scale = Mat4::from_scale(size * if there { 1.0 } else { 0.0 });
+                    *matrix = path::piece(track, (from, long), front) * scale;
                 });
             }
         }
@@ -320,7 +344,7 @@ mod tests {
                 assert!(at.y > 0.2, "{index} at {t}: {at}");
                 assert!(at.x.abs() < HALF_W - 0.4 && at.z > -HALF_L - 0.6, "{index}: {at}");
                 // Nobody in the aisle runs their head into one.
-                assert!(at.x.abs() > 0.95 || at.y > 2.3, "{index} at {t}: {at}");
+                assert!(at.x.abs() > 1.3 || at.y > 2.4, "{index} at {t}: {at}");
             }
         }
     }

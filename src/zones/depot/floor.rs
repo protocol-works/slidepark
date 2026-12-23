@@ -154,7 +154,8 @@ pub(super) fn puddle_outline(puddle: &Puddle, grow: f32) -> Vec<(f32, Vec2)> {
 }
 
 /// Builds the floor, the pits and the rails, with their colliders.
-pub(super) fn build(stage: &mut Stage, mats: &Mats) {
+/// Builds the floor and returns the stains round its puddles.
+pub(super) fn build(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
     let mut slab = Part::new();
     let mut pit_wall = Part::new();
     let mut steel = Part::new();
@@ -263,7 +264,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             ],
         );
     }
-    stage.emit(shore, mats.puddles, Emit::GHOST.no_mirror());
+    let shore = stage.emit(shore, mats.puddles, Emit::GHOST.no_mirror());
 
     // Pits: four walls, a floor and steps at the far end.
     for pit in &PITS {
@@ -356,4 +357,5 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             .with_clip_bias(0.02)
             .with_ripples(0.0045, 6.5, 0.7),
     );
+    shore
 }
