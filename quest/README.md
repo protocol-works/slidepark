@@ -108,8 +108,12 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   baked into a second light on top of today's (`quest/light/<room>-1936.{png,bin}`). It takes the
   place of the first when the year changes. A lamp that a puzzle moves or makes brighter adds what is
   not baked, and at most two such lamps burn at once. The flat game knows nothing of it.
-  When the shape or the lamps of such a room change, bake it again (some minutes):
+  The bake lets light through where the lamp's shadow map does: far from the lamp its bias is metres
+  deep, and the rooms were lit that way. What a baked lamp does not give is the shine on brass.
+  When the shape or the lamps of such a room change, bake it again (about a minute):
   `cargo run --release --manifest-path quest/Cargo.toml --example film_light -- hotel`, from the root.
+- **Grain** (`src/vr/apply/grain.rs`): detail maps need a shader of their own, a quarter of the frame
+  in the hotel, and are left out. Timber that has no other picture gets its grain as an ordinary one.
 - **Triangles** (`vr/thin.rs`, `vr/apply/shapes.rs`, `vr/apply/levels.rs`): a surface may be off by
   what one pixel covers from the nearest place the eyes get to, and its textures, baked light and
   shading stay where they were. What there are many of, seats and audiences, gets coarser shapes
