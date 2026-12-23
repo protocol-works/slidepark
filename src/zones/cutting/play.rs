@@ -31,7 +31,7 @@ pub fn script() -> Vec<Step> {
     let mut turned = take::MOMENTS[0];
     for (to, shot) in [
         (5.3, "splash-1"),
-        (7.4, "splash-2"),
+        (7.75, "splash-2"),
         (take::SPRING, "splash-3"),
         (take::CROWN, "crown"),
     ] {
