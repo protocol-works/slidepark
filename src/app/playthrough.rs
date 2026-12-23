@@ -1,13 +1,15 @@
 //! The scripted playthrough as a GPU-free state machine: it feeds each zone's script to the
 //! real game one tick at a time and says when a screenshot is due.
 
+use std::f32::consts::PI;
+
 use crate::game::{Event, Game, Mode};
 use crate::input::Input;
 use crate::route::{Later, MOUTHS};
 use crate::script::{ScriptRunner, Step};
 use crate::world::World;
 use crate::zone::{BuildResult, Visit};
-use crate::zones::{GREENHOUSE, HALL};
+use crate::zones::{GREENHOUSE, HALL, LAST_DOOR, ZONES};
 
 /// The fixed tick of the playthrough, seconds.
 pub const TICK: f32 = 1.0 / 60.0;
@@ -15,6 +17,9 @@ pub const TICK: f32 = 1.0 / 60.0;
 const IDLE_LIMIT: f32 = 6.0;
 /// Seconds the playthrough looks at the title before it presses Enter.
 const TITLE_SECONDS: f32 = 2.0;
+/// Seconds for which somebody goes on into the room at the very end, and in which they then turn round once.
+const GOES_IN: f32 = 0.9;
+const LOOKS_ROUND: f32 = 2.0;
 /// Longest playthrough, in seconds of game time.
 const TIME_LIMIT: f32 = 3600.0;
 /// Where the full route ends: the second time the player reaches it, after everything.
@@ -52,6 +57,8 @@ pub struct Playthrough {
     idle: f32,
     /// Countdown to the closing screenshot once the route is complete.
     closing: Option<f32>,
+    /// Whether they are back in the first room through the last door.
+    came_through: bool,
     /// Seconds spent on the title, and whether Enter has been pressed.
     title: f32,
     title_started: bool,
@@ -95,6 +102,7 @@ impl Playthrough {
             marks_taken: 0,
             idle: 0.0,
             closing: None,
+            came_through: false,
             title: 0.0,
             title_started: false,
             warnings: Vec::new(),
@@ -198,10 +206,24 @@ impl Playthrough {
     pub fn advance(&mut self) -> BuildResult<Tick> {
         let mut tick = Tick::default();
         if let Some(left) = &mut self.closing {
-            self.game.step(TICK, &Input::default());
+            let before = *left;
             *left -= TICK;
-            if *left <= 0.0 {
+            let now = *left;
+            // Out of the last door they look round once more.
+            let turns = self.came_through && now < 0.0;
+            let mut input = Input::default();
+            if turns && now > -GOES_IN {
+                input.forward = 1.0;
+            } else if turns {
+                input.look_yaw = PI / LOOKS_ROUND * TICK;
+                input.look_pitch = -0.12 / LOOKS_ROUND * TICK;
+            }
+            self.game.step(TICK, &input);
+            if before > 0.0 && now <= 0.0 {
                 tick.shot = Some(format!("{}-return", self.scene_name()));
+                tick.done = !self.came_through;
+            } else if now <= -GOES_IN - LOOKS_ROUND {
+                tick.shot = Some(format!("{}-way-back", self.scene_name()));
                 tick.done = true;
             }
             return Ok(tick);
@@ -324,6 +346,7 @@ impl Playthrough {
                 self.runner = None;
                 // The title again, once it has come up out of the dark.
                 self.closing = Some(4.5);
+                self.came_through = scene_before == ZONES[LAST_DOOR].name;
             }
             Some(Event::ZoneCompleted(_)) => {
                 self.note_stuck();
@@ -560,7 +583,10 @@ mod tests {
             assert!(shots.contains(&solved), "{solved} missing: {shots:?}");
         }
         assert_eq!(shots.first().map(String::as_str), Some("observatory-title"));
-        assert_eq!(shots.last().map(String::as_str), Some("observatory-return"));
+        assert_eq!(
+            shots.last().map(String::as_str),
+            Some("observatory-way-back")
+        );
         assert!(path.iter().all(|p| p.is_finite()));
 
         let (again, shots_again, _, said_again) = run();

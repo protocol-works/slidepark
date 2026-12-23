@@ -9,7 +9,7 @@ use crate::interact::film::Story;
 use crate::player::Player;
 use crate::route::{Later, REELS, Route};
 use crate::zone::{Pose, yaw_towards};
-use crate::zones::{HOUSE, OBSERVATORY, SKY_BALL};
+use crate::zones::{HOUSE, OBSERVATORY, SKY_BALL, WAY_BACK};
 
 impl Game {
     /// Puts the player into `zone`, on foot where one arrives, if it is loaded and they are on foot.
@@ -99,17 +99,21 @@ impl Game {
         self.restart();
         // The picture opens again out of the dark it closed to.
         self.fade = 0.0;
-        if let Some(scene) = (self.world.zones.get_mut(OBSERVATORY))
-            .and_then(Option::as_mut)
-            .map(|loaded| &mut loaded.zone.scene)
-        {
-            let ball: Vec<NodeId> = (scene.graph().iter())
-                .filter(|(_, node)| node.name == SKY_BALL)
-                .map(|(id, _)| id)
-                .collect();
-            for node in ball {
-                scene.set_visible(node, true);
-            }
+        self.uncover(SKY_BALL);
+    }
+
+    /// Shows whatever is called `name` in the first room: it is only there for who has been to the end.
+    fn uncover(&mut self, name: &str) {
+        let Some(loaded) = (self.world.zones.get_mut(OBSERVATORY)).and_then(Option::as_mut) else {
+            return;
+        };
+        let scene = &mut loaded.zone.scene;
+        let nodes: Vec<NodeId> = (scene.graph().iter())
+            .filter(|(_, node)| node.name == name)
+            .map(|(id, _)| id)
+            .collect();
+        for node in nodes {
+            scene.set_visible(node, true);
         }
     }
 
@@ -126,7 +130,11 @@ impl Game {
         let feet = carries.transform_point3(self.player.feet);
         let look = carries.transform_vector3(self.player.look_dir());
         let velocity = carries.transform_vector3(self.player.velocity);
+        let narrator = self.narrator.anew();
         self.encore();
+        // Whoever turns round sees that it has shut behind them.
+        self.uncover(WAY_BACK);
+        self.narrator = narrator;
         // They are on their feet already, and it is not dark: there is no title to wait for.
         self.title = None;
         let hud = self.play.hud_mut();

@@ -39,7 +39,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let crest = noise(vec2<f32>(in.world_pos.x * 9.0 + time * 0.12, z * 23.0 - time * 0.6)) * 0.6
         + noise(vec2<f32>(in.world_pos.x * 21.0 - time * 0.2, z * 51.0 - time * 0.9)) * 0.4;
     let glint = 0.45 + 1.1 * smoothstep(0.40, 0.80, crest);
-    let fall = exp(-z / 8.5) * smoothstep(0.08, 0.2, z) * (1.0 - smoothstep(20.0, 26.0, z));
+    // At night it reaches the player's feet.
+    let fall = exp(-z / mix(8.5, 15.0, model.custom[1].x)) * smoothstep(0.08, 0.2, z) * (1.0 - smoothstep(20.0, 26.0, z));
     let light = (beam * glint + halo * 0.10) * fall * gap.z;
     return vec4<f32>(vec3<f32>(1.0, 0.44, 0.11) * light, 1.0);
 }
@@ -51,9 +52,17 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bright = model.custom[0].x;
     // Brightest where the sun of the other room is low.
     let up = in.world_pos.y;
-    let heart = exp(-pow((up - 1.0) / 0.95, 2.0));
-    let c = mix(vec3<f32>(1.7, 0.62, 0.17), vec3<f32>(4.6, 2.7, 1.15), heart);
-    return vec4<f32>(c, bright);
+    let night = model.custom[0].y;
+    let heart = exp(-pow((up - 1.0) / 0.68, 2.0));
+    let day = mix(vec3<f32>(0.80, 0.33, 0.09), vec3<f32>(1.40, 0.83, 0.34), heart);
+    let dark = mix(vec3<f32>(1.7, 0.45, 0.07), vec3<f32>(4.2, 1.55, 0.30), heart);
+    // It is deepest next to the posts.
+    let side = clamp(abs(in.world_pos.x) / 0.44, 0.0, 1.0);
+    let calm = mix(day, dark, night) * (1.0 - 0.6 * side * side * side);
+    // As it goes it is a flood of light, white at last, and not a veil.
+    let c = mix(calm, vec3<f32>(3.0, 2.3, 1.45), 1.0 - bright);
+    let there = pow(bright, 1.7);
+    return vec4<f32>(c, there);
 }
 ";
 
@@ -100,12 +109,19 @@ impl Path {
         // What the leaf leaves free of the opening, seen along the light.
         let edge = (-half + OPENING.x * door.leaf().cos()).clamp(-half, half);
         if let Some(line) = scene.shader_mut(self.line) {
-            let bright = 0.55 + 0.75 * smooth(glare);
-            line.uniforms[0] = [edge, half, bright, time];
+            let bright = 0.55 + 0.75 * smooth(glare) + 0.35 * door.stirs() + 0.8 * door.flood();
+            let night = smooth(door.open * 1.4);
+            line.uniforms[0] = [
+                edge,
+                half,
+                bright * (1.0 + 0.4 * night) * door.lights(),
+                time,
+            ];
+            line.uniforms[1][0] = night;
         }
         scene.set_visible(self.glare, glare > 0.004);
         if let Some(sheet) = scene.shader_mut(self.glare) {
-            sheet.uniforms[0] = [glare, 0.0, 0.0, 0.0];
+            sheet.uniforms[0] = [glare, smooth(door.open * 1.4), 0.0, 0.0];
         }
     }
 }
