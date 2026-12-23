@@ -9,6 +9,7 @@ mod nest;
 mod path;
 mod sea;
 mod state;
+mod wade;
 
 use relic::prelude::*;
 
@@ -27,7 +28,7 @@ use crate::zones::OBSERVATORY;
 use door::Threshold;
 use nest::Nest;
 use sea::Sea;
-use state::{LAY, LastDoor, OPEN, SWINGS};
+use state::{HANDLE, LAY, LastDoor, OPEN, SWINGS};
 
 /// Where the door stands, with its sill at the height of the water.
 const DOOR: Vec3 = Vec3::ZERO;
@@ -74,7 +75,7 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
             steps: vec![
                 StepDef::new("A door.")
                     .plainly("There is a clean patch on the table.")
-                    .within(60),
+                    .within(75),
                 StepDef::new("It is ajar.").after(1 << LAY, "Not with those on you"),
             ],
             ..PuzzleDef::default()
@@ -101,13 +102,9 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x0a_06_12);
     scene.set_environment(Some(
-        EnvironmentConfig::new(EnvironmentMap::sunset_sky(
-            256,
-            128,
-            Vec3::new(0.42, 0.12, -0.9).normalize(),
-        ))
-        .with_intensity(0.5)
-        .with_background_intensity(0.0),
+        EnvironmentConfig::new(sea::around())
+            .with_intensity(0.5)
+            .with_background_intensity(0.0),
     ));
     let stuff = Stuff::new(ctx, &mut scene)?;
     let mut old = BuildCtx {
@@ -120,17 +117,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_rim(0.0);
     gilt.albedo_map = None;
     gilt.roughness_map = None;
-    (gilt.metallic, gilt.roughness) = (1.0, 0.3);
-    gilt.color = [0.80, 0.41, 0.10];
+    (gilt.metallic, gilt.roughness) = (1.0, 0.27);
+    gilt.color = [0.94, 0.56, 0.19];
     gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 9.0);
     let sand = (ctx
         .assets
-        .material(&mut scene, "links", "beach_sand", 2.6)?)
-    .with_normal_scale(0.35)
+        .material(&mut scene, "links", "beach_sand", 3.4)?)
+    .with_normal_scale(0.16)
     .with_rim(0.0);
     let sea = Sea::new(&mut scene, sand, FLOOR);
     let (threshold, uses) = Threshold::new(ctx, &mut scene)?;
     let path = path::Path::new(&mut scene);
+    let rings = wade::Sheet::new(&mut scene);
     let mut nest = Nest::new(&mut scene, &stuff, gilt);
 
     let machine = Shared::new(LastDoor::default());
@@ -170,8 +168,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         let now = *read.borrow();
         let star = threshold.draw(scene, &now, time);
         path.draw(scene, &now, time);
-        nest.draw(scene, &now, time);
-        sea.light(scene, state::smooth(now.open * 1.4), star, time, Vec3::ZERO);
+        nest.draw(scene, &now);
+        let night = state::smooth(now.open * 1.4);
+        sea.light(scene, night, star, time, now.walked);
+        rings.draw(scene, &now.wade, night, time);
     }));
     let shared = machine.clone();
     zone.puzzle = Some(Box::new(move |_: &mut Scene| gameplay(&shared, &uses)));
@@ -188,8 +188,10 @@ fn script() -> Vec<Step> {
         Step::Goggles,
         Step::Wait(3.6),
         Step::Shot("frames"),
-        Step::Stride(7.0),
+        Step::Stride(14.0),
         Step::Shot("no-nearer"),
+        Step::Stride(19.0),
+        Step::Shot("wild"),
         Step::LookAt(DOOR + Vec3::new(14.0, 5.0, 10.0)),
         Step::Shot("aside"),
         Step::LookAt(look),
@@ -203,16 +205,17 @@ fn script() -> Vec<Step> {
         Step::LookAt(TABLE),
         Step::Shot("table"),
         Step::Interact,
-        Step::Wait(3.8),
+        Step::LookAt(TABLE + Vec3::Y * 0.7),
+        Step::Wait(2.6),
         Step::Shot("diamond"),
-        Step::Wait(8.6),
+        Step::Wait(7.0),
         Step::WalkTo(DOOR + Vec3::new(0.42, 0.0, 4.5)),
         Step::LookAt(look),
         Step::Shot("star"),
         Step::WalkTo(DOOR + Vec3::new(0.0, 0.0, 1.5)),
         Step::LookAt(DOOR + Vec3::new(0.16, 1.05, 0.1)),
         Step::Interact,
-        Step::Wait(SWINGS + 0.4),
+        Step::Wait(HANDLE + SWINGS + 0.4),
         Step::LookAt(look),
         Step::Shot("open"),
         Step::WalkTo(DOOR + Vec3::NEG_Z * 0.6),

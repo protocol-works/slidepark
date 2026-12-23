@@ -52,7 +52,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Brightest where the sun of the other room is low.
     let up = in.world_pos.y;
     let heart = exp(-pow((up - 1.0) / 0.95, 2.0));
-    let c = mix(vec3<f32>(1.7, 0.62, 0.17), vec3<f32>(4.6, 2.7, 1.15), heart);
+    let c = mix(vec3<f32>(1.2, 0.40, 0.09), vec3<f32>(2.7, 1.38, 0.46), heart);
     return vec4<f32>(c, bright);
 }
 ";

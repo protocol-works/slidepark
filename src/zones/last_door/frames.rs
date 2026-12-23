@@ -90,9 +90,10 @@ pub(super) fn moulding(fine: u32) -> MeshData {
         (0.010, 0.010),
         (0.014, 0.002),
         (0.0165, -0.008),
-        (0.024, -0.018),
-        (0.035, -0.021),
-        (0.046, -0.016),
+    ]
+    .map(|(out, z)| (HOLE + out, z));
+    turned(&mut parts, &front, sides);
+    let roll = [
         (0.052, -0.005),
         (0.053, 0.006),
         (0.057, 0.017),
@@ -105,7 +106,7 @@ pub(super) fn moulding(fine: u32) -> MeshData {
         (0.012, -DEEP - 0.004),
     ]
     .map(|(out, z)| (HOLE + out, z));
-    turned(&mut parts, &front, sides);
+    turned(&mut parts, &roll, sides);
     // Eggs in the hollow, with a dart between each two.
     eggs(
         &mut parts,
@@ -154,7 +155,61 @@ pub(super) fn moulding(fine: u32) -> MeshData {
     ]
     .map(|(out, z)| (OUTER + out, z));
     turned(&mut parts, &thin, sides);
+    if fine > 1 {
+        // Leaves that lie side by side all round it.
+        let half = Vec3::new(0.0085, 0.0165, 0.0055);
+        eggs(&mut parts, 100, (OUTER + 0.033, -0.0125), half, fine - 1);
+    }
     parts.mesh()
+}
+
+/// The hollow of the moulding round the hole, in which the eggs lie.
+pub(super) fn hollow(fine: u32) -> MeshData {
+    let mut parts = Parts::new();
+    let line = [
+        (0.0162, -0.007),
+        (0.024, -0.018),
+        (0.035, -0.021),
+        (0.046, -0.016),
+        (0.0522, -0.004),
+    ]
+    .map(|(out, z)| (HOLE + out, z));
+    turned(&mut parts, &line, 36 * fine);
+    parts.mesh()
+}
+
+/// Threads of a web over a frame, how far out their ends are, and how near they come to the middle.
+const THREADS: usize = 26;
+const ENDS: f32 = OUTER + 0.055;
+const NEAREST: f32 = HOLE - 0.026;
+/// How far before the frame it hangs.
+const HANGS: f32 = 0.055;
+
+/// The web: threads from rim to rim of a frame, each so close past the hole that together they draw a circle.
+pub(super) fn web(fine: u32) -> MeshData {
+    let mut parts = Parts::new();
+    let half = (NEAREST / ENDS).acos();
+    for (angle, _) in ring(THREADS, ENDS, 0.0) {
+        let on = |angle: f32, z: f32| Vec3::new(angle.cos(), angle.sin(), 0.0) * ENDS + Vec3::Z * z;
+        let (from, to) = (
+            on(angle - half, HANGS - 0.01),
+            on(angle + half, HANGS + 0.01),
+        );
+        parts.rod(from, to, 0.0007, 2 + fine);
+    }
+    parts.mesh()
+}
+
+/// The drops on it: one wherever two threads cross, the larger the farther out, and how far round each is.
+pub(super) fn dew() -> impl Iterator<Item = (Mat4, f32)> {
+    [2_usize, 4, 6, 8].into_iter().flat_map(|apart| {
+        let bend = apart as f32 * PI / THREADS as f32;
+        ring(THREADS, NEAREST / bend.cos(), apart as f32 * 0.5).map(move |(angle, at)| {
+            let large = 0.0026 + 0.0007 * apart as f32;
+            let place = Mat4::from_translation(at + Vec3::Z * HANGS);
+            (place * Mat4::from_scale(Vec3::splat(large)), angle / TAU)
+        })
+    })
 }
 
 /// What lies behind the glass or the gold of a frame.

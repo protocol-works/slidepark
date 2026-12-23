@@ -259,16 +259,49 @@ fn dust() -> Texture2D {
             // The shell of the goggles, turned as they are to lie.
             let own = Vec2::from_angle(-0.3).rotate(at);
             let from = (own.abs() - Vec2::new(0.1, 0.038)).max(Vec2::ZERO).length();
-            let clean = smooth((from - 0.004) / 0.006);
+            // And the two eyecups behind it.
+            let cup = Vec2::new(own.x.abs() - 0.034, own.y + 0.052).length() - 0.027;
+            let clean = smooth((from.min(cup.max(0.0)) - 0.004) / 0.006);
             let edge = (Vec2::new(TOP.x, TOP.z) * 0.5 - at.abs()).min_element();
             let speck = ((x * 7 + y * 131) % 97) as f32 / 97.0;
-            let cover = 0.58 + 0.12 * speck + 0.1 * (at.x * 31.0).sin() * (at.y * 23.0).cos();
+            let cover = 0.36 + 0.12 * speck + 0.1 * (at.x * 31.0).sin() * (at.y * 23.0).cos();
             let alpha = cover * clean * smooth(edge / 0.03);
             texels.extend([196, 186, 170, (alpha.clamp(0.0, 1.0) * 255.0) as u8]);
         }
     }
     Texture2D::from_rgba8(wide, high, texels)
 }
+
+/// What one sees in a cut stone are the facets of its far side, each with light from somewhere else: most are dark, some
+/// are bright, and as it turns others are. Uniform: 0 = how much of a star it is, and the time.
+const STONE_WGSL: &str = r"
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let star = model.custom[0].x;
+    let time = model.custom[0].y;
+    let n = normalize(in.world_normal);
+    let out = length(in.uv);
+    let side = (atan2(in.uv.y, in.uv.x) / 6.2831853 + 0.5) * 16.0;
+    let kite = abs(fract(side) - 0.5);
+    // Two sets of kites that point against each other.
+    let ring = floor(out * 3.4 + kite * 1.6);
+    let cell = vec2<f32>(floor(side) + 40.0 * step(0.0, n.y), ring);
+    let own = hash(cell + 3.7);
+    let turn = 0.5 + 0.5 * sin(time * (0.7 + 0.9 * hash(cell + 9.1)) + own * 6.2831853);
+    let fire = pow(turn, 5.0) * 4.2 + 0.30 * own;
+    let red = clamp(abs(fract(own * 3.0 + time * 0.03 + vec3<f32>(0.0, 0.67, 0.33)) * 6.0 - 3.0) - 1.0, vec3<f32>(0.0), vec3<f32>(1.0));
+    var c = mix(vec3<f32>(0.80, 0.92, 1.0), red, 0.42 * hash(cell + 5.3)) * fire;
+    c += vec3<f32>(0.020, 0.035, 0.060);
+    // The faces towards the sky mirror a little of it.
+    c = mix(c, vec3<f32>(0.62, 0.66, 0.72), 0.30 * smoothstep(0.1, 0.9, n.y));
+    return vec4<f32>(mix(c, vec3<f32>(5.5, 6.4, 7.0), star), 1.0);
+}
+";
 
 /// The diamond, one metre from its girdle to its middle.
 fn stone() -> MeshData {
@@ -309,15 +342,21 @@ impl Threshold {
         let paint = ctx
             .material(scene, "paint", 1.1)?
             .with_normal_scale(0.16)
-            .with_rim(0.0);
+            .with_rim(0.0)
+            .with_color_hex(0xe6_e2_d8);
+        // It has been painted over so often that only the cracks are left of what was there before.
+        let paint = StandardMaterial {
+            albedo_map: None,
+            ..paint
+        };
         let mut old = BuildCtx {
             assets: ctx.assets,
             dir: "observatory",
         };
-        let brass_stuff = old.material(scene, "brass", 0.4)?.with_rim(0.0);
+        let brass_stuff = StandardMaterial::new([0.72, 0.50, 0.22], 1.0, 0.28).with_rim(0.0);
         let wood = (old.material(scene, "wood", 1.3)?)
             .with_color_hex(0xb9_a4_8c)
-            .with_normal_scale(0.3)
+            .with_normal_scale(0.14)
             .with_rim(0.0);
         let mut uses = Uses::default();
         let whole = scene.add_group("last-door", Transform::IDENTITY);
@@ -344,24 +383,34 @@ impl Threshold {
         uses.leaf = vec![turns, fittings];
 
         // As far as the sea wets it, it is darker and shines.
-        let wet = {
+        let [wet, dark] = {
             let mut parts = Parts::new();
             for side in [-1.0_f32, 1.0] {
                 let at = Vec3::new(side * (OPENING.x + JAMB) * 0.5, -0.03, 0.0);
                 let size = Vec3::new(JAMB + 0.024, 0.13, DEEP + 0.072);
                 parts.block(size, 0.004, at, Quat::IDENTITY);
             }
-            parts.mesh()
+            let mut legs = Parts::new();
+            for (x, z) in [(1.0_f32, 1.0_f32), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+                let out = Vec3::new(x * (TOP.x * 0.5 - 0.05), 0.0, z * (TOP.z * 0.5 - 0.05));
+                let at = (TABLE + out).with_y(DOOR.y);
+                legs.rod(at - Vec3::Y * 0.12, at + Vec3::Y * 0.025, 0.0232, 16);
+            }
+            [parts, legs].map(Parts::mesh)
         };
         let soaked = StandardMaterial::new([0.30, 0.31, 0.27], 0.0, 0.14).with_rim(0.0);
         hang(scene, wet, soaked, "door-wet", DOOR, whole);
+        let black = StandardMaterial::new([0.045, 0.026, 0.017], 0.0, 0.12).with_rim(0.0);
+        hang(scene, dark, black, "table-wet", Vec3::ZERO, whole);
 
         let desk = hang(scene, table(), wood, "table", TABLE, whole);
         // Where there is no dust the wood still has its polish.
         let patch = scene.add(
             Mesh::new(
                 PlaneGeometry::new(0.2, 0.076),
-                wood.with_roughness(0.16).with_clearcoat(1.0, 0.06),
+                wood.with_color_hex(0xff_e2_c0)
+                    .with_roughness(0.16)
+                    .with_clearcoat(1.0, 0.06),
             )
             .with_name("table-patch")
             .with_position(TABLE + Vec3::Y * 0.0004)
@@ -392,20 +441,18 @@ impl Threshold {
             scene.graph_mut().set_parent(part, Some(goggles));
             screen = screen.or(scene.shader_mut(part).map(|_| part));
         }
-        let glass = StandardMaterial::new([0.92, 0.97, 1.0], 0.0, 0.03)
-            .with_clearcoat(1.0, 0.02)
-            .with_emissive(1.4);
+        let glass = ShaderMaterial::from_fragment(STONE_WGSL);
         let stone = scene.add(
-            Mesh::new(Geometry::custom(stone()), glass)
+            Mesh::from_shader(Geometry::custom(stone()), glass)
                 .with_name("diamond")
                 .with_cast_shadow(false)
                 .with_scale(Vec3::splat(STONE)),
         );
         // The evening of the other room falls out over the water.
         // It is as narrow as the doorway, for there is no wall beside that.
-        let from = DOOR + Vec3::new(0.1, 1.5, -0.7);
+        let from = DOOR + Vec3::new(0.0, 1.6, -1.0);
         let to = DOOR + Vec3::new(0.25, 0.0, 1.6);
-        let light = SpotLight::new(from, (to - from).normalize(), 0xff_b4_68, 0.0, 16.0, 0.5)
+        let light = SpotLight::new(from, (to - from).normalize(), 0xff_b4_68, 0.0, 16.0, 0.4)
             .with_cast_shadow(true);
         let light = scene.add_spot_light(light);
 
@@ -437,7 +484,7 @@ impl Threshold {
         let laid = door.laid();
         scene.set_visible(self.goggles, laid.is_some());
         if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
-            light.intensity = 45.0 + 90.0 * smooth((door.leaf() - 0.4) / 1.4);
+            light.intensity = 46.0 - 20.0 * smooth((door.leaf() - 0.6) / 1.2);
         }
         // Without its diamond there is nothing on.
         if let Some(tube) = self.screen.and_then(|screen| scene.shader_mut(screen)) {
@@ -449,15 +496,16 @@ impl Threshold {
         // First straight up before one's eyes, and then away.
         let gone = ((k - 0.36) / 0.64).clamp(0.0, 1.0).powi(3);
         let at = high.lerp(DOOR + STAR.normalize() * AWAY, gone);
-        let grown = 1.0 + 1.6 * smooth(k * 2.2);
+        let grown = 1.0 + 3.4 * smooth(k * 2.2);
         scene.set_visible(self.stone, laid.is_some() && k < 0.985);
         if let Some(stone) = scene.transform_mut(self.stone) {
             stone.position = at;
             stone.rotation = Quat::from_rotation_y(time * 0.8);
             stone.scale = Vec3::splat(STONE * grown * (1.0 + gone * 26.0));
         }
-        if let Some(stuff) = scene.material_mut(self.stone) {
-            stuff.emissive = 1.4 + 5.0 * smooth(k * 1.6);
+        if let Some(stuff) = scene.shader_mut(self.stone) {
+            // What it is of a stone and what of a star.
+            stuff.uniforms[0] = [smooth((k - 0.30) / 0.5), time, 0.0, 0.0];
         }
         smooth((k - 0.9) / 0.1)
     }

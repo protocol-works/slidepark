@@ -1,8 +1,11 @@
 //! The sea round the last door, and the sky over it: pale dawn, or the night the diamond shows.
 
+use std::f32::consts::{PI, TAU};
+
 use relic::prelude::*;
 
 use super::DOOR;
+use super::state::smooth;
 
 /// How far away the sky is.
 const SKY: f32 = 330.0;
@@ -69,7 +72,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The evening star.
     let near = max(dot(way, at), 0.0);
     let far = acos(min(near, 1.0));
-    c += vec3<f32>(1.0, 0.97, 0.88) * star * (smoothstep(0.0042, 0.0016, far) * 9.0 + 0.00006 / (far * far + 0.0001) * 0.55);
+    // Four long thin rays, as one sees them with tears in one's eyes.
+    let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), at));
+    let over = cross(at, side);
+    let on = vec2<f32>(dot(way, side), dot(way, over));
+    let rays = exp(-abs(on.x) * 1500.0) * exp(-abs(on.y) * 130.0) + exp(-abs(on.y) * 1500.0) * exp(-abs(on.x) * 190.0);
+    c += vec3<f32>(0.80, 0.91, 1.0) * star * step(0.0, near) * (smoothstep(0.0062, 0.0022, far) * 18.0
+        + 0.00006 / (far * far + 0.0001) * 0.9 + rays * 3.2);
     return vec4<f32>(c, 1.0);
 }
 ";
@@ -86,23 +95,22 @@ fn surface() -> WaterSurface {
     WaterSurface::lake()
         .with_layer(
             0,
-            WaveLayer::new(Vec2::new(0.8, 0.6), 3.4, 0.035).with_strength(0.42),
+            WaveLayer::new(Vec2::new(0.8, 0.6), 3.4, 0.035).with_strength(0.24),
         )
         .with_layer(
             1,
-            WaveLayer::new(Vec2::new(-0.5, 0.9), 1.3, 0.03).with_strength(0.26),
+            WaveLayer::new(Vec2::new(-0.5, 0.9), 1.3, 0.03).with_strength(0.15),
         )
         .with_distortion(0.12)
-        .with_colors_hex(0xe6_ee_ea, 0x5a_70_74)
-        .with_clarity(3.2)
+        .with_colors_hex(0xe6_ee_ea, 0x7c_8a_8b)
+        .with_clarity(0.42)
         .with_shore_softness(0.03)
-        .with_reflectivity(0.24)
+        .with_reflectivity(0.5)
         .with_roughness(0.02)
         .with_planar_reflection(true)
         .with_resolution_scale(0.85)
-        .with_caustics(0.16)
+        .with_caustics(0.06)
         .with_shoreline_foam(0.0)
-        .with_ripples_sim(true)
 }
 
 impl Sea {
@@ -136,17 +144,17 @@ impl Sea {
         scene.hemisphere_light = Some(HemisphereLight::new(0xbf_cd_de, 0xa8_92_7e, 0.0));
         scene.fog = Some(Fog::new(0xff_ff_ff, 40.0, 320.0));
         let sea = Self { dome, sand };
-        sea.light(scene, 0.0, 0.0, 0.0, Vec3::ZERO);
+        sea.light(scene, 0.0, 0.0, 0.0, 0.0);
         sea
     }
 
-    /// Lights it: how much of it is `night`, and how bright the `star` is, for an `eye`.
-    pub fn light(&self, scene: &mut Scene, night: f32, star: f32, time: f32, eye: Vec3) {
+    /// Lights it: how much of it is `night`, and how bright the `star` is, `walked` metres along.
+    pub fn light(&self, scene: &mut Scene, night: f32, star: f32, time: f32, walked: f32) {
         if let Some(sky) = scene.shader_mut(self.dome) {
             sky.uniforms[0] = [night, star, time, 0.0];
             sky.uniforms[1] = SUN.extend(0.0).to_array();
             sky.uniforms[2] = STAR.extend(0.0).to_array();
-            sky.uniforms[3] = Vec3::new(eye.x, 0.0, eye.z).extend(0.0).to_array();
+            sky.uniforms[3] = [0.0; 4];
         }
         let [dawn, dark] = HAZE;
         if let Some(fog) = &mut scene.fog {
@@ -155,13 +163,37 @@ impl Sea {
         }
         if let Some(sand) = scene.material_mut(self.sand) {
             // At night there is no telling how deep it is.
-            let pale = 0.60 * (1.0 - 0.95 * night);
-            sand.color = [pale, pale * 0.95, pale * 0.87];
+            let pale = 0.34 * (1.0 - 0.92 * night);
+            sand.color = [pale, pale * 0.86, pale * 0.68];
+            sand.uv_offset[1] = -(walked * sand.uv_scale[1]).rem_euclid(1.0);
         }
         scene.directional_light.intensity = 2.1 * (1.0 - night);
         if let Some(sky) = &mut scene.hemisphere_light {
             sky.intensity = 0.62 - 0.50 * night;
         }
-        scene.environment_intensity = 0.42 - 0.2 * night;
+        scene.environment_intensity = 0.42;
     }
+}
+
+/// What shines on things from all round: the sky over the sea, and behind whoever looks at the door some tall soft
+/// lights with dark between them, without which gold has nothing to be golden with.
+pub(super) fn around() -> EnvironmentMap {
+    let (wide, high) = (256, 128);
+    let sun = SUN.with_y(0.12).normalize();
+    let sky = EnvironmentMap::sunset_sky(wide, high, sun);
+    let texels = (0..high).flat_map(|y| (0..wide).map(move |x| (x, y)));
+    let texels = texels.zip(sky.pixels()).map(|((x, y), texel)| {
+        let turn = ((x as f32 + 0.5) / wide as f32 - 0.5) * TAU;
+        let (out, up) = ((y as f32 + 0.5) / high as f32 * PI).sin_cos();
+        let way = Vec3::new(out * turn.cos(), up, out * turn.sin());
+        let round = way.x.atan2(way.z);
+        // Only on the side that is behind them.
+        let there =
+            smooth(way.z * 2.2) * smooth((way.y + 0.25) * 3.0) * smooth((0.92 - way.y) * 3.0);
+        let strip = (round * 7.0 + 0.6).cos().max(0.0).powi(5);
+        std::array::from_fn(|c| {
+            texel[c] * (1.0 - 0.55 * there) + [5.2, 3.9, 2.5][c] * strip * there
+        })
+    });
+    EnvironmentMap::from_rgb_f32(wide, high, texels.collect())
 }

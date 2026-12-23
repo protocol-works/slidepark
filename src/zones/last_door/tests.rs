@@ -1,6 +1,6 @@
 use relic::prelude::*;
 
-use super::state::{GROWS, LAY, LastDoor, OPEN, SWINGS, Stage};
+use super::state::{GROWS, HANDLE, LAY, LastDoor, OPEN, SWINGS, Stage};
 use super::{BEHIND, DOOR, FAR, FLOOR, NEAR};
 use crate::interact::film::{Acts, Facts, Machine, Year};
 
@@ -61,10 +61,12 @@ fn with_the_diamond_nobody_gets_any_nearer() {
     let mut walker = Walker::new(Year::Beside);
     walker.walk(Vec3::NEG_Z * 3.0, 60.0);
     assert!((walker.feet.z - DOOR.z - FAR).abs() < 0.1);
-    // One hundred and eighty metres, and a frame for every seven of them.
+    // One hundred and eighty metres: the first frames come at the pace one walks at, and the last twice as fast.
     let each = (FAR + BEHIND) * GROWS.ln();
     let passed = walker.door.passed;
-    assert!((passed - 180.0 / each).abs() < 0.6, "{passed}");
+    assert!((1.6..2.3).contains(&(passed * each / 180.0)), "{passed}");
+    assert!((walker.door.walked - 180.0).abs() < 0.2);
+    assert!(walker.door.heat() > 0.99 && walker.door.weary() > 0.99);
     // Back again, and it is as it was.
     walker.walk(Vec3::Z * 3.0, 60.0);
     assert!(walker.door.passed.abs() < 0.6, "{}", walker.door.passed);
@@ -91,7 +93,9 @@ fn without_them_it_is_six_steps_away_and_where_one_looked() {
 
 #[test]
 fn the_goggles_are_laid_down_and_then_it_opens() {
-    let mut walker = Walker::new(Year::Today);
+    let mut walker = Walker::new(Year::Beside);
+    walker.walk(Vec3::ZERO, 1.0);
+    walker.year = Year::Today;
     walker.walk(Vec3::ZERO, 1.0);
     assert!(!walker.acts.lays_goggles && walker.acts.open & 1 == 0);
     walker.done = 1 << LAY;
@@ -101,7 +105,10 @@ fn the_goggles_are_laid_down_and_then_it_opens() {
     // Right before it: the leaf takes them back, and does not go through them.
     walker.feet = DOOR + Vec3::new(0.1, FLOOR, 0.4);
     walker.done |= 1 << OPEN;
-    walker.walk(Vec3::ZERO, SWINGS);
+    // Not before there is a star over it.
+    walker.walk(Vec3::ZERO, HANDLE + 1.0);
+    assert!(matches!(walker.door.stage, Stage::Tried(..)) && walker.acts.open & 1 == 0);
+    walker.walk(Vec3::ZERO, 4.0 + SWINGS);
     assert!(walker.feet.z - DOOR.z > 1.1, "{}", walker.feet);
     assert!(walker.door.leaf() > 1.8 && walker.acts.open & 1 == 1);
     assert!(!walker.acts.onward);
@@ -111,4 +118,19 @@ fn the_goggles_are_laid_down_and_then_it_opens() {
         through |= walker.acts.onward;
     }
     assert!(through, "nobody gets through it");
+}
+
+/// Whoever comes without the goggles on gets no nearer either, and it is the look through them that ends it.
+#[test]
+fn nobody_misses_the_frames() {
+    let mut walker = Walker::new(Year::Today);
+    walker.walk(Vec3::NEG_Z * 3.0, 30.0);
+    assert!((walker.feet.z - DOOR.z - FAR).abs() < 0.1);
+    assert!(walker.door.open < 0.01 && walker.door.passed == 0.0 && walker.door.walked > 80.0);
+    walker.year = Year::Beside;
+    walker.walk(Vec3::ZERO, 4.0);
+    assert!(walker.door.open > 0.99);
+    walker.year = Year::Today;
+    walker.walk(Vec3::ZERO, 0.1);
+    assert!(((walker.feet - DOOR).with_y(0.0).length() - NEAR).abs() < 0.2);
 }
