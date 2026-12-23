@@ -4,7 +4,9 @@
 //! into the room where it all began.
 
 mod door;
+mod frames;
 mod nest;
+mod path;
 mod sea;
 mod state;
 
@@ -12,7 +14,6 @@ use relic::prelude::*;
 
 use crate::interact::film::{FilmSet, run_by};
 use crate::interact::spec::{Fixture, Gameplay};
-use crate::interact::things::Stuff as Grain;
 use crate::portal::Portal;
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
@@ -113,20 +114,24 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         assets: ctx.assets,
         dir: "observatory",
     };
-    // A frame is as large as a house, and its gold is to be as fine as on a small one.
+    // Leaf gold, with the wear of the old brass but not its stains.
     let mut gilt = (old.material(&mut scene, "brass", 0.4)?)
-        .with_normal_scale(0.5)
+        .with_normal_scale(0.35)
         .with_rim(0.0);
+    gilt.albedo_map = None;
+    gilt.roughness_map = None;
+    (gilt.metallic, gilt.roughness) = (1.0, 0.3);
+    gilt.color = [0.80, 0.41, 0.10];
     gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 9.0);
-    let grain = Grain::new(ctx, &mut scene);
     let sand = (ctx
         .assets
         .material(&mut scene, "links", "beach_sand", 2.6)?)
-    .with_color_hex(0xb8_ac_9c)
+    .with_normal_scale(0.35)
     .with_rim(0.0);
     let sea = Sea::new(&mut scene, sand, FLOOR);
     let (threshold, uses) = Threshold::new(ctx, &mut scene)?;
-    let mut nest = Nest::new(&mut scene, &stuff, gilt, &grain);
+    let path = path::Path::new(&mut scene);
+    let mut nest = Nest::new(&mut scene, &stuff, gilt);
 
     let machine = Shared::new(LastDoor::default());
     let arrival = Pose::new(DOOR + Vec3::new(0.0, FLOOR, FAR), 0.0);
@@ -138,6 +143,17 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let ground = Vec3::new(120.0, 1.0, 120.0);
     let under = DOOR + Vec3::Y * (FLOOR - 0.5);
     zone.colliders.push(Collider::cuboid(under, ground));
+    // The sea ends nowhere, but nobody gets that far.
+    const WALLS: usize = 20;
+    for k in 0..WALLS {
+        let turn = Quat::from_rotation_y(k as f32 * std::f32::consts::TAU / WALLS as f32);
+        let wall = Vec3::new(9.0, 6.0, 1.0);
+        zone.colliders.push(Collider::Box {
+            center: DOOR + turn * Vec3::Z * (state::OUT + 1.6),
+            half_extents: wall * 0.5,
+            rotation: turn,
+        });
+    }
     let sill = Vec3::new(OPENING.x, -FLOOR, 0.3);
     zone.colliders
         .push(Collider::cuboid(DOOR + Vec3::Y * FLOOR * 0.5, sill));
@@ -145,7 +161,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut door = Door::new(DOOR, Vec3::NEG_Z);
     door.size = OPENING;
     // Into the observatory, from where the first lap begins.
-    let there = Pose::facing(Vec3::new(3.0, 0.0, 0.0), Vec3::ZERO);
+    let there = super::observatory::first_look();
     let portal = Portal::hang(&mut zone.scene, door, OBSERVATORY, there);
     zone.portals.push(portal);
 
@@ -153,6 +169,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.animate = Some(Box::new(move |scene: &mut Scene, time| {
         let now = *read.borrow();
         let star = threshold.draw(scene, &now, time);
+        path.draw(scene, &now, time);
         nest.draw(scene, &now, time);
         sea.light(scene, state::smooth(now.open * 1.4), star, time, Vec3::ZERO);
     }));
@@ -189,7 +206,7 @@ fn script() -> Vec<Step> {
         Step::Wait(3.8),
         Step::Shot("diamond"),
         Step::Wait(8.6),
-        Step::WalkTo(DOOR + Vec3::new(-0.7, 0.0, 4.4)),
+        Step::WalkTo(DOOR + Vec3::new(0.42, 0.0, 4.5)),
         Step::LookAt(look),
         Step::Shot("star"),
         Step::WalkTo(DOOR + Vec3::new(0.0, 0.0, 1.5)),

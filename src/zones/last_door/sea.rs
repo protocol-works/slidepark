@@ -12,7 +12,7 @@ const SUN: Vec3 = Vec3::new(0.42, 0.085, -0.9);
 pub(super) const STAR: Vec3 = Vec3::new(-0.13, 0.36, -0.92);
 
 /// What the air is like far away, by day and by night, in linear light.
-const HAZE: [Vec3; 2] = [Vec3::new(0.66, 0.55, 0.47), Vec3::new(0.045, 0.02, 0.075)];
+const HAZE: [Vec3; 2] = [Vec3::new(0.66, 0.55, 0.47), Vec3::new(0.115, 0.048, 0.120)];
 
 const SKY_WGSL: &str = r"
 fn hash(p: vec2<f32>) -> f32 {
@@ -49,17 +49,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let streak = cloud(vec2<f32>(way.x, way.z) / (up + 0.09) * vec2<f32>(0.35, 1.3) + time * 0.004);
     let veil = smoothstep(0.5, 0.78, streak) * smoothstep(0.015, 0.12, up) * (1.0 - smoothstep(0.3, 0.9, up));
     dawn = mix(dawn, dawn * 0.9 + vec3<f32>(0.24, 0.13, 0.10) * (0.35 + pow(to_sun, 5.0)), veil * 0.6);
-    let disc = smoothstep(0.99955, 0.99975, dot(way, sun));
-    dawn = mix(dawn, vec3<f32>(5.5, 4.2, 2.8), disc);
+    // The haze takes the edge off the sun.
+    dawn += vec3<f32>(1.0, 0.70, 0.42) * pow(to_sun, 1400.0) * 1.7;
+    let disc = smoothstep(0.99925, 0.99988, dot(way, sun));
+    dawn = mix(dawn, vec3<f32>(5.2, 3.9, 2.5), disc * disc);
     // The night of the diamond.
     var dark = mix(vec3<f32>(0.045, 0.020, 0.075), vec3<f32>(0.006, 0.006, 0.022), smoothstep(0.0, 0.55, up));
-    dark += vec3<f32>(0.10, 0.03, 0.09) * exp(-up * 14.0);
+    dark += vec3<f32>(0.070, 0.028, 0.045) * exp(-up * 7.0);
     let neb = cloud(vec2<f32>(atan2(way.x, way.z) * 2.0, up * 5.0) + 3.1);
     dark += vec3<f32>(0.05, 0.015, 0.09) * smoothstep(0.45, 0.8, neb);
-    let cell = vec2<f32>(atan2(way.x, way.z) * 60.0, asin(way.y) * 60.0);
+    // Many small stars and few large ones, and none in the haze.
+    let cell = vec2<f32>(atan2(way.x, way.z) * 105.0, asin(way.y) * 105.0);
     let pick = hash(floor(cell));
+    let size = pow(hash(floor(cell) + 17.0), 6.0);
     let off = length(fract(cell) - 0.5);
-    dark += vec3<f32>(0.8, 0.85, 1.0) * step(0.955, pick) * smoothstep(0.16, 0.0, off) * (pick - 0.95) * 30.0;
+    dark += mix(vec3<f32>(0.75, 0.85, 1.0), vec3<f32>(1.0, 0.86, 0.7), hash(floor(cell) + 5.0))
+        * step(0.975, pick) * smoothstep(0.10 + 0.16 * size, 0.0, off) * (0.10 + 1.3 * size) * smoothstep(0.06, 0.4, up);
     var c = mix(dawn, dark, night);
     // The evening star.
     let near = max(dot(way, at), 0.0);
@@ -88,14 +93,14 @@ fn surface() -> WaterSurface {
             WaveLayer::new(Vec2::new(-0.5, 0.9), 1.3, 0.03).with_strength(0.26),
         )
         .with_distortion(0.12)
-        .with_colors_hex(0x8a_a0_9c, 0x3c_52_58)
-        .with_clarity(1.6)
+        .with_colors_hex(0xe6_ee_ea, 0x5a_70_74)
+        .with_clarity(3.2)
         .with_shore_softness(0.03)
-        .with_reflectivity(0.62)
+        .with_reflectivity(0.24)
         .with_roughness(0.02)
         .with_planar_reflection(true)
         .with_resolution_scale(0.85)
-        .with_caustics(0.0)
+        .with_caustics(0.16)
         .with_shoreline_foam(0.0)
         .with_ripples_sim(true)
 }
@@ -146,17 +151,17 @@ impl Sea {
         let [dawn, dark] = HAZE;
         if let Some(fog) = &mut scene.fog {
             fog.color = dawn.lerp(dark, night).to_array();
-            (fog.near, fog.far) = (40.0 - 14.0 * night, 320.0 - 205.0 * night);
+            (fog.near, fog.far) = (40.0 - 32.0 * night, 320.0 - 238.0 * night);
         }
         if let Some(sand) = scene.material_mut(self.sand) {
             // At night there is no telling how deep it is.
-            let pale = 0.46 * (1.0 - 0.93 * night);
-            sand.color = [pale, pale * 0.91, pale * 0.8];
+            let pale = 0.60 * (1.0 - 0.95 * night);
+            sand.color = [pale, pale * 0.95, pale * 0.87];
         }
         scene.directional_light.intensity = 2.1 * (1.0 - night);
         if let Some(sky) = &mut scene.hemisphere_light {
-            sky.intensity = 0.95 - 0.83 * night;
+            sky.intensity = 0.62 - 0.50 * night;
         }
-        scene.environment_intensity = 0.55 - 0.4 * night;
+        scene.environment_intensity = 0.42 - 0.2 * night;
     }
 }
