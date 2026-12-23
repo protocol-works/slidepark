@@ -245,6 +245,7 @@ impl FilmLight {
     }
 
     /// The same scenes, that of the light that is shown too, for whoever lets go of their pixels.
+    #[cfg(feature = "streaming")]
     pub(crate) fn samples_mut(&mut self) -> impl Iterator<Item = &mut Scene> {
         self.looks.iter_mut().map(|look| &mut look.sample)
     }
@@ -341,6 +342,14 @@ mod tests {
             light.show(&mut scene, true);
             assert_eq!(light.shown, look, "{left} {right}");
         }
+        // One that a puzzle has moved leaves no light where it was.
+        let mut scene = lamps(2.0, 1.0);
+        scene.point_lights_mut()[0].position.y += 0.5;
+        light.show(&mut scene, true);
+        assert_eq!(light.shown, 2);
+        assert_eq!(light.point_left(0, LAMP + Vec3::Y * 0.5, 2.0), 2.0);
+        light.show(&mut lamps(2.0, 1.0), true);
+        assert_eq!(light.shown, 1);
         light.show(&mut lamps(2.0, 1.0), false);
         assert_eq!(light.shown, 0);
     }
