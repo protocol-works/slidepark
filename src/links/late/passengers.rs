@@ -118,8 +118,9 @@ impl Passengers {
         };
         let here = std::array::from_fn(|k| match RIDERS.get(k) {
             Some(who) => sits(*who),
-            None => Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing)
-                .sized(SIZES[STAFFED]),
+            None => {
+                Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing).sized(SIZES[STAFFED])
+            }
         });
         let others = [std::array::from_fn(|k| sits(rider(k))); LENGTHS];
         let cast: Vec<Outfit> = (RIDERS.into_iter().chain([STAFFED]))

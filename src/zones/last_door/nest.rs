@@ -7,38 +7,34 @@
 
 use std::f32::consts::{PI, TAU};
 
-use relic::core::torus_mesh;
 use relic::prelude::*;
 
+use super::frames::{
+    self, DEEP, FINE, GOLD, HOLE, IRON, KINDS, MEDAL, MEDALS, OUTER, RIM, ROSE, ring,
+};
 use super::state::{GROWS, LastDoor, smooth};
 use super::{BEHIND, DOOR, FAR};
-use crate::interact::kit::{Parts, plain};
-use crate::interact::spec::{Item, Pose3};
-use crate::interact::things::{self, Stuff as Grain};
+use crate::interact::kit::plain;
 use crate::neon::hue;
-use crate::vision::{Bloom, Stuff, petal, petals};
+use crate::vision::{Bloom, Stuff, pane_colour, petals};
 
 /// Frames there are at a time, and how many of them the player has behind them.
-const FRAMES: usize = 34;
-const PAST: i64 = 5;
-/// Half the opening of a frame that stands one metre before the point they all run to.
-const HOLE: f32 = 0.36;
-/// Medallions on a frame, how far out they sit and how large they are.
-const MEDALS: usize = 7;
-const MEDAL: (f32, f32) = (0.58, 0.058);
-/// Wheels behind a frame, how far out and how large.
-const WHEELS: usize = 5;
-const WHEEL: (f32, f32) = (0.80, 0.175);
+const FRAMES: usize = 17;
+const PAST: i64 = 3;
 /// Seconds a frame takes to go round once, and a medallion.
 const ROUND: f32 = 110.0;
 const TURN: f32 = 26.0;
 /// How bright the glass is, and the tubes.
-const GLASS: f32 = 1.1;
-const TUBES: f32 = 3.0;
+const GLASS: f32 = 1.5;
+const TUBES: f32 = 2.6;
 /// Lamps that go along with the frames.
-const LAMPS: usize = 6;
+const LAMPS: usize = 5;
+/// The shares of the picture's height below which something large is made with fewer pieces, and the same for medallions
+/// and wheels, which have more to them.
+const SMALL: [f32; 2] = [0.8, 0.3];
+const SMALL_ROSE: [f32; 2] = [0.3, 0.09];
 
-/// One kind of thing that every frame has: where on it, and how fast it turns by itself.
+/// One kind of thing that frames have: where on them, and how fast it turns by itself.
 #[derive(Clone, Debug)]
 struct Flock {
     node: NodeId,
@@ -46,6 +42,8 @@ struct Flock {
     /// Colours round the wheel, if they go with the frame's.
     hues: Vec<f32>,
     spins: f32,
+    /// The kind of frame that has it, if not all do.
+    kind: Option<i64>,
 }
 
 /// The nest.
@@ -81,207 +79,37 @@ fn turned(id: i64, time: f32) -> f32 {
 
 /// The colour of frame `id`: each a step further round the wheel.
 fn tint(id: i64) -> f32 {
-    id as f32 * 0.085
-}
-
-/// `count` places in a ring, `out` from the middle, the first `from` of a step round.
-fn ring(count: usize, out: f32, from: f32) -> impl Iterator<Item = (f32, Vec3)> {
-    (0..count).map(move |i| {
-        let angle = (i as f32 + from) / count as f32 * TAU;
-        (angle, Vec3::new(angle.cos(), angle.sin(), 0.0) * out)
-    })
-}
-
-/// How finely the parts of a frame are made: for one that fills the picture, for one that fills a third of it, and
-/// for all that are smaller.
-const FINE: [u32; 3] = [4, 2, 1];
-/// The shares of the picture's height below which the second and the third do.
-const SMALL: [f32; 2] = [0.8, 0.3];
-/// The same for medallions and wheels, which have more to them.
-const SMALL_ROSE: [f32; 2] = [0.3, 0.09];
-
-/// A hoop round Z: `out` from the middle, `thick` through.
-fn hoop(parts: &mut Parts, out: f32, thick: f32, z: f32, fine: u32) {
-    let mesh = torus_mesh(out, thick, 2 + fine, 32 * fine);
-    parts.add(&mesh, Mat4::from_translation(Vec3::Z * z));
-}
-
-/// The gilded moulding round the hole: rolls and hollows, and a string of beads; and the thin one outside.
-fn moulding(fine: u32) -> MeshData {
-    let mut parts = Parts::new();
-    // Turned about Y, it has to face Z.
-    let lies = Quat::from_rotation_x(PI * 0.5);
-    let inner: &[(f32, f32)] = &[
-        (0.0, -0.014),
-        (0.0, 0.008),
-        (0.004, 0.017),
-        (0.011, 0.019),
-        (0.016, 0.013),
-        (0.017, 0.004),
-        (0.030, 0.003),
-        (0.031, 0.013),
-        (0.036, 0.017),
-        (0.041, 0.013),
-        (0.042, 0.0),
-        (0.042, -0.014),
-    ];
-    let outer: &[(f32, f32)] = &[
-        (0.146, -0.02),
-        (0.146, 0.004),
-        (0.151, 0.012),
-        (0.158, 0.012),
-        (0.163, 0.004),
-        (0.163, -0.02),
-    ];
-    for profile in [inner, outer] {
-        let line: Vec<(f32, f32)> = profile.iter().map(|(out, up)| (HOLE + out, *up)).collect();
-        parts.turned(&line, 40 * fine, Vec3::ZERO, lies);
-    }
-    if fine > 1 {
-        let bead = torus_mesh(0.0028, 0.0026, 3 + fine, 4 + 2 * fine);
-        for (_, at) in ring(84, HOLE + 0.0235, 0.0) {
-            parts.add(&bead, Mat4::from_translation(at + Vec3::Z * 0.006));
-        }
-    }
-    parts.mesh()
-}
-
-/// The dark plate that the petals lie on, and what stands between the medallions: iron leaves in two rows.
-fn plate(fine: u32) -> MeshData {
-    let mut parts = Parts::new();
-    let lies = Quat::from_rotation_x(PI * 0.5);
-    let flat = [(HOLE + 0.04, -0.016), (HOLE + 0.146, -0.030)];
-    // Both ways, as it is seen from behind when one looks back.
-    parts.turned(&flat, 32 * fine, Vec3::ZERO, lies);
-    parts.turned(&[flat[1], flat[0]], 32 * fine, Vec3::ZERO, lies);
-    parts.mesh()
-}
-
-/// Wrought iron outside the petals: a hoop round every medallion, and scrolls between them.
-fn scrolls(fine: u32) -> MeshData {
-    let mut parts = Parts::new();
-    let half = PI / MEDALS as f32;
-    hoop(&mut parts, 0.645, 0.0045, 0.0, fine);
-    for (angle, at) in ring(MEDALS, MEDAL.0, 0.0) {
-        parts.add(
-            &torus_mesh(MEDAL.1 + 0.005, 0.0065, 2 + fine, 14 * fine),
-            Mat4::from_translation(at),
-        );
-        let on = |angle: f32, out: f32| Vec3::new(angle.cos(), angle.sin(), 0.0) * out;
-        // Two pairs of scrolls that lean on each other half way to the next medallion, large and small.
-        for (large, off, out) in [(1.0_f32, 0.062_f32, 0.572_f32), (0.62, 0.17, 0.617)] {
-            for side in [-1.0_f32, 1.0] {
-                let middle = angle + half + side * off;
-                let eye = on(middle, out);
-                let pieces = 10 * fine;
-                let line: Vec<Vec3> = (0..=pieces)
-                    .map(|k| {
-                        let k = k as f32 / pieces as f32;
-                        let wound = middle + side * (k * 3.3 * PI + 0.4);
-                        let far = (0.004 + 0.036 * k.powf(1.5)) * large;
-                        eye + Vec3::new(wound.cos(), wound.sin(), 0.0) * far
-                    })
-                    .collect();
-                for (k, pair) in line.windows(2).enumerate() {
-                    let thick = 0.0024 + 0.0022 * k as f32 / pieces as f32;
-                    parts.rod(pair[0], pair[1], thick * large.sqrt(), 3 + fine);
-                }
-            }
-        }
-        parts.rod(
-            on(angle + half, 0.51),
-            on(angle + half, 0.665),
-            0.0045,
-            3 + fine,
-        );
-        parts.add(
-            &torus_mesh(0.006, 0.006, 2 + fine, 4 + 2 * fine),
-            Mat4::from_translation(on(angle + half, 0.668)),
-        );
-    }
-    parts.mesh()
-}
-
-/// The tubes: one in the hollow of the moulding, and one that runs in waves along the petals' tips.
-fn tubes(fine: u32) -> MeshData {
-    let mut parts = Parts::new();
-    hoop(&mut parts, HOLE - 0.004, 0.0021, 0.004, fine);
-    let count = 72 * fine;
-    let line = |k: u32| {
-        let angle = k as f32 / count as f32 * TAU;
-        let out = 0.655 + 0.014 * (angle * 21.0).cos();
-        Vec3::new(angle.cos() * out, angle.sin() * out, 0.012)
-    };
-    for k in 0..count {
-        parts.rod(line(k), line(k + 1), 0.0019, 2 + fine);
-    }
-    parts.mesh()
-}
-
-/// A medallion one metre in radius: a small rose with a boss in its middle, as iron or as glass.
-fn medallion(iron: bool, fine: u32) -> MeshData {
-    let inner = if fine > 1 { 0.2 } else { 0.42 };
-    let rose = Bloom::over(
-        &[Vec2::new(inner, 0.0), Vec2::new(1.0, 0.0)],
-        12,
-        1.9,
-        0.0,
-        (0.0, 0.0),
-    );
-    let mut parts = Parts::new();
-    let mesh = petal(iron, 2 * fine.max(2));
-    for (at, _) in rose.places() {
-        parts.add(&mesh, at);
-    }
-    if iron {
-        parts.add(&torus_mesh(inner, 0.04, 2 + fine, 8 * fine), Mat4::IDENTITY);
-        let boss = [(0.17, 0.0), (0.15, 0.06), (0.09, 0.1), (0.0, 0.115)];
-        parts.turned(&boss, 6 * fine, Vec3::ZERO, Quat::from_rotation_x(PI * 0.5));
-    }
-    parts.mesh()
-}
-
-/// A wheel one metre in radius with teeth, spokes, and a rose between them.
-fn wheel(iron: bool, fine: u32) -> MeshData {
-    let mut parts = Parts::new();
-    let rows = [
-        (Vec2::new(0.17, 0.0), Vec2::new(0.5, 0.0), 12, 2.0),
-        (Vec2::new(0.6, 0.0), Vec2::new(0.88, 0.0), 26, 1.7),
-    ];
-    let mesh = petal(iron, 2 * fine.max(1));
-    for (from, to, folds, slim) in rows {
-        for (at, _) in Bloom::over(&[from, to], folds, slim, 0.0, (0.0, 0.0)).places() {
-            parts.add(&mesh, at);
-        }
-    }
-    if iron {
-        for (out, thick) in [(0.15, 0.04), (0.55, 0.035), (0.92, 0.045)] {
-            hoop(&mut parts, out, thick, 0.0, fine);
-        }
-        let teeth = 28;
-        for (angle, at) in ring(teeth, 0.985, 0.0) {
-            let size = Vec3::new(0.085, 0.085, 0.05);
-            parts.cuboid(size, at, Quat::from_rotation_z(angle));
-        }
-    }
-    parts.mesh()
+    id as f32 * 0.115
 }
 
 impl Nest {
-    /// Hangs it, small and dark until [`Self::draw`]. The frames are gilded with `gilt`; `grain` is for the
-    /// things from the park that have got caught in them.
-    pub fn new(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial, grain: &Grain) -> Self {
+    /// Hangs it, small and dark until [`Self::draw`]. The frames are gilded with `gilt`.
+    pub fn new(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> Self {
+        let lead = plain(0x2a_28_2c, 0.45, 0.8);
+        let leaded = Stuff {
+            iron: lead,
+            glass: stuff.glass,
+        };
+        let scales = Stuff {
+            iron: lead,
+            glass: gilt,
+        };
         let mut flocks = Vec::new();
-        let mut add = |scene: &mut Scene, mesh: InstancedMesh, on: Vec<Mat4>, hues, spins| {
+        let mut add = |scene: &mut Scene,
+                       mesh: InstancedMesh,
+                       on: &[Mat4],
+                       hues: Vec<f32>,
+                       spins: f32,
+                       kind: Option<i64>| {
             let node = scene.add_instanced_mesh(mesh);
             flocks.push(Flock {
                 node,
-                on,
+                on: on.to_vec(),
                 hues,
                 spins,
+                kind,
             });
         };
-        let every = |on: &[Mat4]| -> Vec<Mat4> { on.repeat(FRAMES) };
         let made =
             |mesh: &dyn Fn(u32) -> MeshData, stuff: StandardMaterial, on: &[Mat4], name: &str| {
                 let small = if on.len() > 1 { SMALL_ROSE } else { SMALL };
@@ -295,103 +123,84 @@ impl Nest {
                     .with_pickable(false)
                     .with_cast_shadow(false)
             };
-        // Two rows of petals on the plate, that lean back a little from the hole; and long ones that stand
-        // out all round behind the medallions.
-        let leans = [
-            Vec2::new(HOLE + 0.044, 0.004),
-            Vec2::new(HOLE + 0.147, -0.008),
-        ];
-        let rays = [Vec2::new(0.655, -0.03), Vec2::new(0.80, -0.055)];
-        for (line, folds, slim, hues) in [
-            (leans, 64, 1.62, (0.0, 0.16)),
-            (rays, 42, 1.55, (0.52, 0.52)),
+        let v = Vec2::new;
+        // The reveal: two rows of panes that face the way through. On one kind of frame a rose of three rows, on
+        // another scales of gold that lie over each other.
+        for (line, folds, slim, hues, stuff, kind) in [
+            (
+                [v(HOLE, -0.012), v(HOLE, -DEEP + 0.010)],
+                48,
+                1.42,
+                Some((0.0, 0.08)),
+                &leaded,
+                None,
+            ),
+            (
+                [v(RIM + 0.002, -0.020), v(OUTER, -0.034)],
+                46,
+                1.12,
+                Some((0.34, 0.50)),
+                &leaded,
+                Some(ROSE),
+            ),
+            (
+                [v(RIM + 0.002, -0.018), v(OUTER, -0.030)],
+                38,
+                0.92,
+                None,
+                &scales,
+                Some(GOLD),
+            ),
         ] {
-            let bloom = Bloom::over(&line, folds, slim, 0.0, hues);
+            let bloom = Bloom::over(&line, folds, slim, 0.0, hues.unwrap_or_default());
             let on: Vec<Mat4> = bloom.places().map(|(at, _)| at).collect();
-            let hues: Vec<f32> = bloom.places().map(|(_, hue)| hue).collect();
-            let (iron, glass) = petals(stuff, &every(&on));
-            add(
-                scene,
-                iron.with_cast_shadow(false),
-                on.clone(),
-                Vec::new(),
-                0.0,
-            );
-            add(scene, glass, on, hues, 0.0);
+            let colours: Vec<f32> = bloom.places().map(|(_, hue)| hue).collect();
+            let (frame, pane) = petals(stuff, &on.repeat(FRAMES));
+            let frame = frame.with_cast_shadow(false);
+            add(scene, frame, &on, Vec::new(), 0.0, kind);
+            let colours = if hues.is_some() { colours } else { Vec::new() };
+            add(scene, pane, &on, colours, 0.0, kind);
         }
         let one = [Mat4::IDENTITY];
-        let gold = made(&moulding, gilt, &one, "nest-moulding");
-        add(scene, gold, one.to_vec(), Vec::new(), 0.0);
-        let iron = made(&scrolls, stuff.iron, &one, "nest-scrolls");
-        add(scene, iron, one.to_vec(), Vec::new(), 0.0);
+        let gold = made(&frames::moulding, gilt, &one, "nest-moulding");
+        add(scene, gold, &one, Vec::new(), 0.0, None);
         let dark = plain(0x14_10_1e, 0.34, 0.6);
-        let back = made(&plate, dark, &one, "nest-plate");
-        add(scene, back, one.to_vec(), Vec::new(), 0.0);
+        for (stuff, kind) in [(dark, ROSE), (gilt, GOLD)] {
+            let back = made(&frames::plate, stuff, &one, "nest-plate");
+            add(scene, back, &one, Vec::new(), 0.0, Some(kind));
+        }
+        let iron = made(&frames::scrolls, stuff.iron, &one, "nest-scrolls");
+        add(scene, iron, &one, Vec::new(), 0.0, Some(IRON));
         let light = plain(0xff_ff_ff, 0.6, 0.0);
-        let lit = made(&tubes, light, &one, "nest-tubes");
-        add(scene, lit, one.to_vec(), vec![0.5], 0.0);
-        let medals: Vec<Mat4> = ring(MEDALS, MEDAL.0, 0.0)
-            .map(|(_, at)| Mat4::from_translation(at) * Mat4::from_scale(Vec3::splat(MEDAL.1)))
-            .collect();
-        let iron = made(&|fine| medallion(true, fine), gilt, &medals, "nest-medals");
-        add(scene, iron, medals.clone(), Vec::new(), TURN);
-        let glass = made(
-            &|fine| medallion(false, fine),
-            stuff.glass,
-            &medals,
-            "nest-medal-glass",
-        );
-        let hues = (0..MEDALS).map(|k| 0.45 + k as f32 * 0.02).collect();
-        add(scene, glass, medals, hues, TURN);
+        let lit = made(&frames::tubes, light, &one, "nest-tubes");
+        add(scene, lit, &one, vec![0.5], 0.0, None);
 
-        // Wheels as large as a house, that turn the slowest, half behind the frame.
-        let wheels: Vec<Mat4> = ring(WHEELS, WHEEL.0, 0.25)
-            .map(|(_, at)| {
-                Mat4::from_translation(at - Vec3::Z * 0.075)
-                    * Mat4::from_scale(Vec3::splat(WHEEL.1))
-            })
-            .collect();
-        let iron = made(&|fine| wheel(true, fine), gilt, &wheels, "nest-wheels");
-        add(scene, iron, wheels.clone(), Vec::new(), TURN * 1.7);
-        let glass = made(
-            &|fine| wheel(false, fine),
-            stuff.glass,
-            &wheels,
-            "nest-wheel-glass",
-        );
-        let hues = (0..WHEELS).map(|k| 0.72 + k as f32 * 0.06).collect();
-        add(scene, glass, wheels, hues, TURN * 1.7);
-
-        // What has got caught between the scrolls: the same in every frame, and that is the joke.
-        let caught = |k: f32, out: f32, large: f32, stands: Quat| {
-            let angle = (k + 0.5) / MEDALS as f32 * TAU;
-            let at = Vec3::new(angle.cos(), angle.sin(), 0.0) * out + Vec3::Z * 0.03;
-            let upright = Quat::from_rotation_z(angle - PI * 0.5);
-            Mat4::from_scale_rotation_translation(Vec3::splat(large), upright * stands, at)
+        // Medallions: large ones in the iron, small ones on the gold.
+        let places = |count: usize, (out, large): (f32, f32), from: f32, z: f32| -> Vec<Mat4> {
+            ring(count, out, from)
+                .map(|(_, at)| {
+                    Mat4::from_translation(at + Vec3::Z * z) * Mat4::from_scale(Vec3::splat(large))
+                })
+                .collect()
         };
-        let flat = Quat::from_rotation_x(PI * 0.5);
-        let home = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-        let ball = things::beach_ball(scene, grain, [0xc4_34_1f, 0x2f_6c_88], home);
-        let duck = things::duck(scene, grain, 1.5, home);
-        let buoy = things::lifebuoy(scene, grain, home);
-        let ring = things::swim_ring(scene, grain, 0xe8_b0_2c, home);
-        for (item, at) in [
-            (ball, caught(1.0, 0.66, 0.36, Quat::from_rotation_x(0.6))),
-            (duck, caught(3.0, 0.66, 0.5, Quat::from_rotation_y(0.7))),
-            (buoy, caught(4.0, 0.67, 0.2, flat)),
-            (ring, caught(6.0, 0.67, 0.16, flat)),
+        let medals = places(MEDALS, MEDAL, 0.0, 0.0);
+        let studs = places(12, ((RIM + OUTER) * 0.5, 0.040), 0.5, 0.004);
+        for (shape, on, from, step, spins, kind) in [
+            (
+                frames::medallion as fn(bool, u32) -> MeshData,
+                &medals,
+                0.45,
+                0.02,
+                TURN,
+                IRON,
+            ),
+            (frames::medallion, &studs, 0.30, 0.0, TURN, GOLD),
         ] {
-            for (mesh, material, own) in taken(scene, &item) {
-                let on = [at * own];
-                // Of a small one there is nothing to be seen but a speck.
-                let speck = Geometry::custom(torus_mesh(0.1, 0.09, 3, 5));
-                let many = InstancedMesh::from_matrices(mesh, material, on.repeat(FRAMES))
-                    .with_screen_height_lod(0.03, speck)
-                    .with_name("nest-caught")
-                    .with_pickable(false)
-                    .with_cast_shadow(false);
-                add(scene, many, on.to_vec(), Vec::new(), 0.0);
-            }
+            let metal = made(&|fine| shape(true, fine), gilt, on, "nest-metal");
+            add(scene, metal, on, Vec::new(), spins, Some(kind));
+            let glass = made(&|fine| shape(false, fine), stuff.glass, on, "nest-glass");
+            let hues = (0..on.len()).map(|k| from + k as f32 * step).collect();
+            add(scene, glass, on, hues, spins, Some(kind));
         }
         let lamps = std::array::from_fn(|_| {
             scene.add_point_light(PointLight::new(Vec3::ZERO, 0xff_ff_ff, 0.0, 26.0))
@@ -407,7 +216,7 @@ impl Nest {
     pub fn draw(&mut self, scene: &mut Scene, door: &LastDoor, time: f32) {
         let (open, passed) = (door.open, door.passed);
         let there = open > 0.002;
-        let light = smooth(open * 1.6);
+        let light = smooth(open * 1.6) * (1.0 - 0.72 * door.weary());
         let point = DOOR - Vec3::Z * BEHIND;
         let grown = size(open);
         let mut fresh = [false; FRAMES];
@@ -438,7 +247,12 @@ impl Nest {
                 .then(|| Mat4::from_rotation_z(-time * TAU / flock.spins.max(1.0)));
             mesh.refit_matrices(|i, matrix| {
                 let on = flock.on[i % each];
-                *matrix = frames[i / each] * own.map_or(on, |own| on * own);
+                let has = (flock.kind).is_none_or(|kind| ids[i / each].rem_euclid(KINDS) == kind);
+                *matrix = if has {
+                    frames[i / each] * own.map_or(on, |own| on * own)
+                } else {
+                    Mat4::from_scale(Vec3::ZERO)
+                };
             });
             if flock.hues.is_empty() {
                 continue;
@@ -447,8 +261,15 @@ impl Nest {
             mesh.material.emissive = light * if tubes { TUBES } else { GLASS };
             for slot in (0..FRAMES).filter(|slot| fresh[*slot]) {
                 for (k, own) in flock.hues.iter().enumerate() {
-                    let [r, g, b, _] = hue(tint(ids[slot]) + own);
-                    mesh.set_color_at(slot * each + k, [r, g, b]);
+                    let id = ids[slot];
+                    let around = tint(id) + own;
+                    let colour = if tubes {
+                        let [r, g, b, _] = hue(around);
+                        [r, g, b]
+                    } else {
+                        pane_colour(around, (id as u32).wrapping_mul(977).wrapping_add(k as u32))
+                    };
+                    mesh.set_color_at(slot * each + k, colour);
                 }
             }
         }
@@ -463,34 +284,18 @@ impl Nest {
             if let Some(light_at) = scene.point_lights_mut().get_mut(lamp) {
                 let [r, g, b, _] = hue(tint(id) + 0.1);
                 // Gold is to stay gold.
-                light_at.color = [r, g, b].map(|c| 0.35 * c + 0.65);
-                light_at.color[2] *= 0.8;
+                light_at.color = [r, g, b].map(|c| 0.6 * c + 0.4);
+                light_at.color[2] *= 0.7;
                 light_at.position = point + Vec3::Z * far + at;
-                light_at.intensity = light * (along * PI).sin() * (4.0 + far * far * 0.12);
+                light_at.intensity = light * (along * PI).sin() * (2.4 + far * far * 0.07);
             }
         }
     }
 }
 
-/// What the parts of `item` are made of and how they lie, taken out of the scene again.
-fn taken(scene: &mut Scene, item: &Item) -> Vec<(Geometry, StandardMaterial, Mat4)> {
-    let from = Mat4::from_rotation_translation(item.home.rotation, item.home.position).inverse();
-    let mut found = Vec::new();
-    for &node in &item.parts {
-        let own = from * scene.world_matrix(node);
-        let Some(stuff) = scene.material_mut(node).copied() else {
-            continue;
-        };
-        if let Some(entry) = scene.meshes().iter().find(|mesh| mesh.node == node) {
-            found.push((entry.geometry.clone(), stuff, own));
-        }
-        scene.set_visible(node, false);
-    }
-    found
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::OPENING;
     use super::*;
 
     /// Whatever the player walks, there is a frame wherever there was one, and none is missing.
@@ -512,8 +317,9 @@ mod tests {
                 assert!((a / b - 1.0).abs() < 1e-3, "{passed}: {a} and {b}");
             }
         }
-        // The smallest is born where nobody sees it, and the largest goes well behind the player.
-        assert!(first[0] * HOLE < 0.03, "{}", first[0]);
+        // The smallest is born behind the door, where nobody sees it, and the largest goes well behind the player.
+        let hides = OPENING.x * 0.5 * (FAR + BEHIND) / FAR;
+        assert!(first[0] * OUTER < hides, "{}", first[0]);
         assert!(first[FRAMES - 1] > 2.0 * (FAR + BEHIND));
     }
 

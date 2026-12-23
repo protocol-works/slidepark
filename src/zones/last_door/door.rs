@@ -29,6 +29,8 @@ pub(super) struct Threshold {
     whole: NodeId,
     leaf: NodeId,
     goggles: NodeId,
+    /// The tube of the goggles.
+    screen: Option<NodeId>,
     stone: NodeId,
     light: usize,
 }
@@ -67,6 +69,15 @@ fn panels() -> [(Vec2, Vec2); 4] {
             Vec2::new(half, rest * 0.5),
         ),
     ]
+}
+
+/// Lays the paint over all of `mesh` at once, so that no two of its boards are alike.
+fn painted(mut mesh: MeshData) -> MeshData {
+    for vertex in &mut mesh.vertices {
+        let [x, y, z] = vertex.pos;
+        vertex.uv = [x + z, y];
+    }
+    mesh
 }
 
 /// The leaf, hinged at the origin and closed towards +X.
@@ -171,17 +182,17 @@ fn frame() -> MeshData {
             let foot = Vec3::new(side * (half + JAMB * 0.6), 0.05, z + face * 0.004);
             parts.block(Vec3::new(0.09, 0.34, 0.03), 0.004, foot, still);
         }
-        // What the leaf shuts against.
-        let stop = Vec3::new(side * (half - 0.006), high * 0.5, -0.012);
-        parts.block(Vec3::new(0.012, high, 0.03), 0.002, stop, still);
+        // What the leaf shuts against; on the side of the hinges there is no light through the crack.
+        let deep = if side < 0.0 { 0.062 } else { 0.03 };
+        let stop = Vec3::new(side * (half - 0.006), high * 0.5, deep * 0.5 - 0.027);
+        parts.block(Vec3::new(0.012, high, deep), 0.002, stop, still);
     }
     let across = OPENING.x + JAMB * 2.0;
     let head = Vec3::Y * (high + JAMB * 0.5);
     parts.block(Vec3::new(across, JAMB, DEEP), 0.004, head, still);
     for (wide, tall, deep, y) in [
-        (across + 0.02, 0.075, DEEP + 0.05, JAMB * 0.62),
-        (across + 0.07, 0.024, DEEP + 0.1, JAMB * 1.1 + 0.02),
-        (across + 0.1, 0.016, DEEP + 0.13, JAMB * 1.1 + 0.04),
+        (across + 0.012, 0.085, DEEP + 0.032, JAMB * 0.55),
+        (across + 0.034, 0.016, DEEP + 0.056, JAMB * 1.02),
     ] {
         let at = Vec3::Y * (high + y);
         parts.block(Vec3::new(wide, tall, deep), 0.005, at, still);
@@ -246,7 +257,7 @@ fn dust() -> Texture2D {
                 (y as f32 / high as f32 - 0.5) * TOP.z,
             );
             // The shell of the goggles, turned as they are to lie.
-            let own = Vec2::from_angle(0.3).rotate(at);
+            let own = Vec2::from_angle(-0.3).rotate(at);
             let from = (own.abs() - Vec2::new(0.1, 0.038)).max(Vec2::ZERO).length();
             let clean = smooth((from - 0.004) / 0.006);
             let edge = (Vec2::new(TOP.x, TOP.z) * 0.5 - at.abs()).min_element();
@@ -297,7 +308,7 @@ impl Threshold {
     pub fn new(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<(Self, Uses)> {
         let paint = ctx
             .material(scene, "paint", 1.1)?
-            .with_normal_scale(0.4)
+            .with_normal_scale(0.16)
             .with_rim(0.0);
         let mut old = BuildCtx {
             assets: ctx.assets,
@@ -306,6 +317,7 @@ impl Threshold {
         let brass_stuff = old.material(scene, "brass", 0.4)?.with_rim(0.0);
         let wood = (old.material(scene, "wood", 1.3)?)
             .with_color_hex(0xb9_a4_8c)
+            .with_normal_scale(0.3)
             .with_rim(0.0);
         let mut uses = Uses::default();
         let whole = scene.add_group("last-door", Transform::IDENTITY);
@@ -318,7 +330,7 @@ impl Threshold {
             scene.graph_mut().set_parent(node, Some(on));
             node
         };
-        hang(scene, frame(), paint, "door-frame", DOOR, whole);
+        hang(scene, painted(frame()), paint, "door-frame", DOOR, whole);
         let sill = {
             let mut parts = Parts::new();
             let size = Vec3::new(OPENING.x + 0.12, 0.16, DEEP + 0.12);
@@ -327,11 +339,36 @@ impl Threshold {
         };
         hang(scene, sill, wood, "door-sill", DOOR, whole);
         let hinge = DOOR + Vec3::new(-OPENING.x * 0.5 + 0.003, 0.0, DEEP * 0.5 - 0.02);
-        let turns = hang(scene, leaf(), paint, "door-leaf", hinge, whole);
+        let turns = hang(scene, painted(leaf()), paint, "door-leaf", hinge, whole);
         let fittings = hang(scene, brass(), brass_stuff, "door-brass", Vec3::ZERO, turns);
         uses.leaf = vec![turns, fittings];
 
+        // As far as the sea wets it, it is darker and shines.
+        let wet = {
+            let mut parts = Parts::new();
+            for side in [-1.0_f32, 1.0] {
+                let at = Vec3::new(side * (OPENING.x + JAMB) * 0.5, -0.03, 0.0);
+                let size = Vec3::new(JAMB + 0.024, 0.13, DEEP + 0.072);
+                parts.block(size, 0.004, at, Quat::IDENTITY);
+            }
+            parts.mesh()
+        };
+        let soaked = StandardMaterial::new([0.30, 0.31, 0.27], 0.0, 0.14).with_rim(0.0);
+        hang(scene, wet, soaked, "door-wet", DOOR, whole);
+
         let desk = hang(scene, table(), wood, "table", TABLE, whole);
+        // Where there is no dust the wood still has its polish.
+        let patch = scene.add(
+            Mesh::new(
+                PlaneGeometry::new(0.2, 0.076),
+                wood.with_roughness(0.16).with_clearcoat(1.0, 0.06),
+            )
+            .with_name("table-patch")
+            .with_position(TABLE + Vec3::Y * 0.0004)
+            .with_rotation(Quat::from_rotation_y(0.3))
+            .with_cast_shadow(false),
+        );
+        scene.graph_mut().set_parent(patch, Some(whole));
         let film = StandardMaterial::new([1.0; 3], 0.0, 0.95)
             .with_albedo_map(crate::assets::register(scene, &dust()))
             .with_blend_mode(BlendMode::Alpha)
@@ -344,13 +381,16 @@ impl Threshold {
                 .with_cast_shadow(false),
         );
         scene.graph_mut().set_parent(film, Some(whole));
-        uses.table = vec![desk];
+        let _ = desk;
+        uses.table = vec![patch];
 
         // The goggles, on their clean place, turned to whoever comes.
         let lie = Pose3::new(TABLE + Vec3::Y * viewer::REST, Quat::from_rotation_y(0.3));
         let goggles = scene.add_group("laid-goggles", Transform::IDENTITY);
+        let mut screen = None;
         for part in viewer::spawn(scene, lie).parts {
             scene.graph_mut().set_parent(part, Some(goggles));
+            screen = screen.or(scene.shader_mut(part).map(|_| part));
         }
         let glass = StandardMaterial::new([0.92, 0.97, 1.0], 0.0, 0.03)
             .with_clearcoat(1.0, 0.02)
@@ -362,9 +402,10 @@ impl Threshold {
                 .with_scale(Vec3::splat(STONE)),
         );
         // The evening of the other room falls out over the water.
-        let from = DOOR + Vec3::new(0.35, 2.0, -2.6);
-        let to = DOOR + Vec3::new(-0.35, -0.2, 2.6);
-        let light = SpotLight::new(from, (to - from).normalize(), 0xff_b4_68, 0.0, 16.0, 0.42)
+        // It is as narrow as the doorway, for there is no wall beside that.
+        let from = DOOR + Vec3::new(0.1, 1.5, -0.7);
+        let to = DOOR + Vec3::new(0.25, 0.0, 1.6);
+        let light = SpotLight::new(from, (to - from).normalize(), 0xff_b4_68, 0.0, 16.0, 0.5)
             .with_cast_shadow(true);
         let light = scene.add_spot_light(light);
 
@@ -378,6 +419,7 @@ impl Threshold {
                 whole,
                 leaf: turns,
                 goggles,
+                screen,
                 stone,
                 light,
             },
@@ -395,7 +437,11 @@ impl Threshold {
         let laid = door.laid();
         scene.set_visible(self.goggles, laid.is_some());
         if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
-            light.intensity = 24.0 + 130.0 * smooth(door.leaf() / 1.5);
+            light.intensity = 45.0 + 90.0 * smooth((door.leaf() - 0.4) / 1.4);
+        }
+        // Without its diamond there is nothing on.
+        if let Some(tube) = self.screen.and_then(|screen| scene.shader_mut(screen)) {
+            tube.uniforms[0][0] = laid.map_or(0.0, |t| ((t - 2.2) / 0.9).clamp(0.0, 1.0));
         }
         let k = laid.map_or(0.0, |t| ((t - 1.2) / RISES).clamp(0.0, 1.0));
         let from = TABLE + Vec3::new(0.0, viewer::REST + 0.03, 0.05);
