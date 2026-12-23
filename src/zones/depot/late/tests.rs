@@ -572,6 +572,7 @@ fn dusk() {
             }
         }
         millis.sort_by(f64::total_cmp);
-        println!("{name}: tris, {:.1} ms a frame, one in 20 {:.1} ms", millis[30], millis[57]);
+        let [quick, half, slow] = [millis[6], millis[30], millis[57]];
+        println!("{name}: {half:.1} ms a frame, one in ten under {quick:.1}, one in 20 over {slow:.1}");
     }
 }
