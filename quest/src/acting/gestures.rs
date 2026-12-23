@@ -173,9 +173,12 @@ impl HandPlayer<'_> {
             if now != item {
                 break;
             }
-            // By eye: the thing goes where it covers the other.
+            // By eye: the thing goes where it covers the other, and the arm is stretched, however
+            // far the thing stands out from the hand.
             let eye = self.eye();
-            let wants = eye + (at - eye).normalize_or(Vec3::NEG_Z) * 0.5;
+            let way = (at - eye).normalize_or(Vec3::NEG_Z);
+            let out = (self.item(item) - self.hand(hand).0).dot(way).max(0.0);
+            let wants = eye + way * (0.45 + out);
             let off = wants - self.item(item);
             let k = if n < 10 { 0.35 } else { 0.8 };
             self.shift(hand, off * k);

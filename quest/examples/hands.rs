@@ -2,10 +2,12 @@
 //! player sees: the room, the gloves, and the HUD laid over it as the headset does.
 //!
 //! usage: cargo run --release --example hands -- ASSETS_DIR OUT_DIR PLACE [reels=N] [lap2=N] [sits]
-//!          [only=NAME,...]
+//!          [every=SECONDS] [panels] [only=NAME,...]
 //!   ASSETS_DIR is the folder `quest/run.sh` packs (`out/quest/assets`); PLACE is a zone by name;
 //!   `reels` starts the third lap with so many reels brought back, `lap2`
 //!   the second with so many right mouths taken; `sits` is somebody who sits;
+//!   `every` takes a picture after so many seconds each time as well;
+//!   `panels` writes the HUD by itself as well, at the size it has in the headset;
 //!   `only` takes the pictures with these names, else all of them are taken.
 
 mod both_eyes;
@@ -13,18 +15,20 @@ mod both_eyes;
 use std::path::Path;
 
 use relic::prelude::*;
-use relic_xr::{XrFov, XrFrame, XrPose, XrStereoViews};
+use relic_xr::{
+    HeadlessXrBackend, XrBackend, XrConfig, XrFov, XrFrame, XrPose, XrReferenceSpace, XrStereoViews,
+};
 use slidepark::assets::shrink::MOBILE_TEXELS;
 use slidepark::bake::BakeQuality;
 use slidepark::files::Bytes;
-use slidepark::render::write_png;
+use slidepark::render::{FrameView, write_png};
 use slidepark::route::Later;
 use slidepark::vr::VrPreset;
 use slidepark::vr::lamps::Dimmer;
 use slidepark::world::{LoadOptions, World, zone_index};
 use slidepark::zone::BuildResult;
 use slidepark_quest::acting::HandPlayer;
-use slidepark_quest::draw::Painter;
+use slidepark_quest::draw::{Canvas, Painter};
 use slidepark_quest::hud::banner::{BANNER_HEIGHT_PX, BANNER_WIDTH_PX, VrBanner};
 use slidepark_quest::hud::tracker::{TrackedHud, VrHudTracker};
 use slidepark_quest::hud::{HUD_HEIGHT_PX, HUD_WIDTH_PX, UiFont, VrHud};
@@ -46,6 +50,8 @@ fn main() -> BuildResult<()> {
     let count = |key: &str| told(key).map(str::parse).transpose();
     let later = (count("reels=")?.map(Later::Summer)).or(count("lap2=")?.map(Later::LapTwo));
     let low = if rest.iter().any(|given| given == "sits") { 0.5 } else { 0.0 };
+    let every: Option<u32> = told("every=").map(str::parse).transpose()?;
+    let panels = rest.iter().any(|given| given == "panels");
     let only: Option<Vec<&str>> = told("only=").map(|names| names.split(',').collect());
 
     let files = pack::load(|name| {
@@ -67,10 +73,21 @@ fn main() -> BuildResult<()> {
 
     let pass = OnePass::new(SIZE, cfg.msaa_samples)?
         .ok_or("this computer cannot draw both eyes in one pass")?;
-    let mut painter = Painter::new(cfg.finish)
-        .with_prepass(cfg.depth_prepass)
-        .with_shadow_quality(cfg.shadow_quality)
-        .with_shadow_atlas_size(cfg.shadow_atlas_size);
+    let mut apart = HeadlessXrBackend::new(
+        XrConfig::new()
+            .with_reference_space(XrReferenceSpace::Local)
+            .with_clip_planes(0.05, 900.0)
+            .with_samples(cfg.msaa_samples)
+            .with_eye_resolution(SIZE[0], SIZE[1]),
+    )?;
+    let painter = || {
+        Painter::new(cfg.finish)
+            .with_prepass(cfg.depth_prepass)
+            .with_shadow_quality(cfg.shadow_quality)
+            .with_shadow_atlas_size(cfg.shadow_atlas_size)
+    };
+    // Each belongs to the device it has drawn on first.
+    let (mut painter, mut painter_apart) = (painter(), painter());
     let font = UiFont::try_embedded()?;
     let mut hud = VrHud::new(font.clone());
     let mut banner = VrBanner::new(font);
@@ -81,7 +98,7 @@ fn main() -> BuildResult<()> {
         Layer::new(HUD_WIDTH_PX, HUD_HEIGHT_PX),
         Layer::new(BANNER_WIDTH_PX, BANNER_HEIGHT_PX),
     ];
-    let mut shots = 0;
+    let (mut shots, mut ticks) = (0, 0_u32);
     let mut trouble = None;
 
     let watch = |player: &mut Player,
@@ -105,6 +122,8 @@ fn main() -> BuildResult<()> {
         }
         layers[1].place(banner.pose(), banner.size_meters(), banner.is_visible());
 
+        ticks += 1;
+        let shot = shot.or_else(|| every.filter(|n| ticks % (n * 60) == 0).map(|_| "moment"));
         let Some(name) = shot.filter(|name| only.as_ref().is_none_or(|o| o.contains(name))) else {
             return;
         };
@@ -120,7 +139,14 @@ fn main() -> BuildResult<()> {
         let eyes = views.transformed_by(origin);
         let drawn = match pass.draw(&mut painter, &view, &eyes) {
             Ok(Some((left, _))) => left,
-            Ok(None) => return,
+            // Something in this room has to be drawn for each eye by itself.
+            Ok(None) => match eye_by_eye(&mut apart, &mut painter_apart, &view, &eyes) {
+                Ok(left) => left,
+                Err(e) => {
+                    trouble = Some(e);
+                    return;
+                }
+            },
             Err(e) => {
                 trouble = Some(e);
                 return;
@@ -131,6 +157,13 @@ fn main() -> BuildResult<()> {
             layer.over(&mut picture, &views);
         }
         shots += 1;
+        if panels {
+            for (layer, what) in layers.iter().zip(["hud", "banner"]) {
+                if let Err(e) = layer.write(out, &format!("{shots:02}-{place}-{name}-{what}.png")) {
+                    trouble = Some(e);
+                }
+            }
+        }
         let path = Path::new(out).join(format!("{shots:02}-{place}-{name}.png"));
         match write_png(&path, SIZE[0], SIZE[1], &picture) {
             Ok(()) => println!("{}", path.display()),
@@ -144,6 +177,28 @@ fn main() -> BuildResult<()> {
     }
     drop(player);
     trouble.map_or(Ok(()), Err)
+}
+
+/// What the left one of `eyes` sees, each of them drawn by itself.
+fn eye_by_eye(
+    xr: &mut HeadlessXrBackend,
+    painter: &mut Painter,
+    view: &FrameView<'_>,
+    eyes: &XrStereoViews,
+) -> BuildResult<Vec<u8>> {
+    let Some(frame) = xr.begin_frame()? else {
+        return Err("the simulated headset gave no frame".into());
+    };
+    xr.render_frame_with(&frame, &mut |device, queue, encoder, targets| {
+        let canvas = Canvas {
+            device,
+            queue,
+            encoder,
+            eyes: targets,
+        };
+        painter.draw(canvas, view, eyes);
+    })?;
+    Ok(xr.read_stereo_rgba()?.0)
 }
 
 /// A picture that hangs in the tracked space, as the headset's compositor lays it over the scene.
@@ -170,6 +225,23 @@ impl Layer {
 
     fn place(&mut self, pose: XrPose, size: [f32; 2], shown: bool) {
         (self.pose, self.size, self.shown) = (pose, size, shown);
+    }
+
+    /// Writes what is on it, over a dark ground, when it is to be seen at all.
+    fn write(&self, folder: &str, name: &str) -> BuildResult<()> {
+        if !self.shown || self.pixels.len() < self.width * self.height * 4 {
+            return Ok(());
+        }
+        let mut picture = self.pixels.clone();
+        for pixel in picture.as_chunks_mut::<4>().0 {
+            let a = u16::from(pixel[3]);
+            for part in &mut pixel[..3] {
+                *part = ((u16::from(*part) * a + 40 * (255 - a)) / 255) as u8;
+            }
+            pixel[3] = 255;
+        }
+        write_png(&Path::new(folder).join(name), self.width as u32, self.height as u32, &picture)?;
+        Ok(())
     }
 
     /// Lays it over `picture`, which is what the left one of `views` sees.

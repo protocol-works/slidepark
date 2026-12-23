@@ -139,9 +139,12 @@ impl VrVisuals {
         walking: bool,
     ) {
         let stage = game.stage();
-        let goggles_bezel = walking && game.goggles_on();
+        // The goggles frame the summer of 1988. The film of 1936 has a look of its own, all grey.
+        let film = matches!(stage, Stage::Zone(zone) if game.play().film(zone).is_some());
+        let goggles_bezel = walking && game.goggles_on() && !film;
         match stage {
             Stage::Zone(zone) => {
+                let covered = torch_is_covered(hands, toolbelt, zone, game);
                 let hovers = hands.hover_hints(zone, head_world.position, game);
                 let sockets = hands.socket_hints(zone, game);
                 let valve = hands.valve_progress(zone, game);
@@ -186,7 +189,7 @@ impl VrVisuals {
                     uses[1],
                     walking,
                 );
-                nodes.torch.update(scene, toolbelt, walking);
+                nodes.torch.update(scene, toolbelt, walking && !covered);
                 update_teleport(scene, &nodes.arc_beads, nodes.arc_ring, teleport, walking);
                 update_hovers(
                     scene,
@@ -500,6 +503,21 @@ fn update_valve(
             t.rotation = Quat::from_rotation_arc(Vec3::Z, to_head);
         }
     }
+}
+
+/// Whether something large that is held in front of the chest is where the torch hangs, which would
+/// stick out of it.
+fn torch_is_covered(hands: &VrHands, toolbelt: &Toolbelt, zone: usize, game: &Game) -> bool {
+    [XrHand::Left, XrHand::Right].into_iter().any(|hand| {
+        let HandState::HoldingItem { item, .. } = hands.state(hand) else {
+            return false;
+        };
+        let size = (game.world.zone(zone))
+            .and_then(|loaded| loaded.zone.gameplay.items.get(item))
+            .map_or(0.0, |def| def.half.max_element());
+        (game.play().item_at(zone, item))
+            .is_some_and(|at| at.distance(toolbelt.pose().position) < size + 0.06)
+    })
 }
 
 fn update_vignette(

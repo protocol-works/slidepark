@@ -48,8 +48,9 @@ pub fn follow(me: &mut Manner, dt: f32, facts: &Facts<'_>, feet: Vec3, yaw: f32,
 /// The nodes of one of them.
 #[derive(Clone, Copy, Debug)]
 pub struct Myself {
-    /// The one outside.
-    giant: Option<NodeId>,
+    /// What the one outside hangs in, within the group that shows the year: it is hidden there where
+    /// it would hang through the loft.
+    clear: Option<NodeId>,
     body: NodeId,
     hood: NodeId,
     /// The right arm and the left one, each from the shoulder and from the elbow down.
@@ -64,9 +65,11 @@ pub fn both(scene: &mut Scene, paints: &Paints) -> [(NodeId, Myself); 2] {
     [1.0 / TIMES, TIMES].map(|size| {
         let root = scene.add_group("self-size", grown(size));
         let coat = paints.painted(size).with_double_sided(true);
-        let mut hang = |mesh: &Geometry| put(scene, root, mesh, coat, "self");
+        let clear = (size > 1.0).then(|| scene.add_group_to(root, CLEAR, Transform::IDENTITY));
+        let group = clear.unwrap_or(root);
+        let mut hang = |mesh: &Geometry| put(scene, group, mesh, coat, "self");
         let me = Myself {
-            giant: (size > 1.0).then_some(root),
+            clear,
             body: hang(&body),
             hood: hang(&hood),
             arms: [0, 1].map(|side| [hang(&upper), hang(&fore[side])]),
@@ -81,9 +84,9 @@ impl Myself {
         if stage.player.is_none() {
             return;
         }
-        if let Some(root) = self.giant {
-            let clear = stage.film && stage.player.is_some_and(|(feet, _)| stands_clear(feet));
-            scene.set_visible(root, clear);
+        if let Some(group) = self.clear {
+            let clear = stage.player.is_some_and(|(feet, _)| stands_clear(feet));
+            scene.set_visible(group, clear);
         }
         let posture = stage.me.posture();
         let left = stage.me.left();
@@ -102,6 +105,9 @@ impl Myself {
         }
     }
 }
+
+/// The name of the group the giant one hangs in.
+pub(super) const CLEAR: &str = "self-clear";
 
 /// How far round itself the giant one reaches with its arms, in metres of the set.
 const REACH: f32 = 13.0;

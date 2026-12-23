@@ -23,9 +23,7 @@ impl ZoneRuntime {
     /// Puts the state aside, if the room is one of the film's, whose puzzle does not tell it. What
     /// carries things about there is part of the room's machine.
     pub fn keep(mut self) -> Option<Kept> {
-        if self.film.is_none() {
-            return None;
-        }
+        self.film.as_ref()?;
         let asleep = (self.items.iter())
             .map(|state| match state.place {
                 Place::Loose(id) => self.props.body(id).is_none_or(|body| body.sleeping),

@@ -530,6 +530,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - On the headset a ride no longer turns the room round where it drops straight down, and turns it
   smoothly elsewhere.
+- In the miniature the coat of the giant outside no longer hangs into the loft when the player stands
+  at the table: on the headset it covered half the view.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the
