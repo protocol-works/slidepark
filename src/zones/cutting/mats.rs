@@ -1,5 +1,6 @@
 //! What everything is made of, and the means to put it there.
 
+use relic::core::DetailMap;
 use relic::prelude::*;
 
 use crate::assets::detail::{Grain, Surface};
@@ -30,6 +31,8 @@ pub struct Mats {
     pub trim: StandardMaterial,
     pub stucco: StandardMaterial,
     pub boards: StandardMaterial,
+    /// Boards bleached by the sun, one of them in each eighth of the picture: see [`plank`].
+    pub planks: StandardMaterial,
     pub canvas: StandardMaterial,
     pub coral: StandardMaterial,
     pub teal: StandardMaterial,
@@ -38,6 +41,56 @@ pub struct Mats {
     pub leaves: StandardMaterial,
     pub trees: StandardMaterial,
     pub bush: StandardMaterial,
+}
+
+/// How much ground `ground.jpg` shows, across and back from the front edge of the picture, in metres.
+pub const GROUND: Vec2 = Vec2::new(128.0, 64.0);
+
+/// Where that shows the ground at `x`, `z`.
+pub fn ground(x: f32, z: f32) -> [f32; 2] {
+    [(x + 63.0) / GROUND.x, z.abs() / GROUND.y]
+}
+
+/// A board along X with the middle of its upper side at `at`, so long, thick and wide, with the grain of
+/// its own that `id` says.
+pub fn plank(parts: &mut Parts, at: Vec3, size: Vec3, id: u32) {
+    let row = (id * 5 % 8) as f32;
+    let starts = crate::zones::cinema::hash(id, 91);
+    let (thick, half) = (size.y, size.z * 0.5);
+    // Down one side, over the top with its edges taken off, and down the other.
+    let round = [
+        (-half, -thick),
+        (-half, -0.007),
+        (-half + 0.002, -0.002),
+        (-half + 0.007, 0.0),
+        (-half + 0.011, 0.0),
+        (half - 0.011, 0.0),
+        (half - 0.007, 0.0),
+        (half - 0.002, -0.002),
+        (half, -0.007),
+        (half, -thick),
+    ];
+    let last = round.len() - 1;
+    parts.sheet(last as u32, 1, |u, v| {
+        let (z, y) = round[((u * last as f32).round() as usize).min(last)];
+        (
+            at + Vec3::new((v - 0.5) * size.x, y, z),
+            [
+                starts + v * size.x / 2.1,
+                (row + 0.04 + 0.92 * (z / size.z + 0.5)) / 8.0,
+            ],
+        )
+    });
+    // Its two ends.
+    for side in [-1.0_f32, 1.0] {
+        parts.sheet(1, 1, |u, v| {
+            let z = (0.5 - u) * side * size.z;
+            (
+                at + Vec3::new(side * size.x * 0.5, -thick * (1.0 - v), z),
+                [starts + 0.02 * v, (row + 0.5 + 0.3 * u) / 8.0],
+            )
+        });
+    }
 }
 
 /// What shines by itself and shows `map`, as bright as `glow`, and takes no other light.
@@ -89,7 +142,30 @@ impl Mats {
         let canvas = from("links", "beach_canvas", 0.42)?.with_double_sided(true);
         let coral = from("links", "tube_wall_coral_clean", 2.0)?;
         let teal = from("links", "tube_wall_teal_clean", 2.0)?;
-        let grass = from("greenhouse", "grass", 2.2)?;
+        // All of the ground from above, and the blades of its grass over that.
+        let ground = ctx.texture(scene, "ground.jpg", crate::assets::TexKind::Color)?;
+        let turf = ctx.texture(scene, "turf.jpg", crate::assets::TexKind::Data)?;
+        let mut blades = DetailMap::new(turf);
+        blades.uv_scale = [GROUND.x / 1.9, GROUND.y / 1.9];
+        blades.albedo_strength = 0.85;
+        blades.normal_strength = 0.7;
+        let grass = StandardMaterial::from_hex(0xffffff)
+            .with_roughness(0.92)
+            .with_albedo_map(ground)
+            .with_detail_map(blades)
+            .with_rim(0.0);
+        let planks = ctx.texture(scene, "planks.jpg", crate::assets::TexKind::Color)?;
+        let planks = StandardMaterial::from_hex(0xffffff)
+            .with_roughness(0.75)
+            .with_albedo_map(planks)
+            .with_rim(0.0);
+        let hedge = ctx.texture(scene, "hedge.jpg", crate::assets::TexKind::Color)?;
+        let leaves = StandardMaterial::from_hex(0xffffff)
+            .with_roughness(0.8)
+            .with_albedo_map(hedge)
+            .with_emissive_map(hedge)
+            .with_emissive(0.06)
+            .with_rim(0.0);
         let mut cut = |dir: &'static str, file: &str| {
             let mut there = BuildCtx {
                 assets: ctx.assets,
@@ -108,12 +184,8 @@ impl Mats {
                     .with_rim(0.0),
             )
         };
-        let trees = cut("links", "veg_far_atlas.png")?;
+        let trees = cut("cutting", "trees.png")?;
         let bush = cut("greenhouse", "bush.png")?;
-        let mut leaves = cut("links", "veg_canopy.jpg")?
-            .with_color_hex(0xa8d070)
-            .with_uv_scale(0.45, 0.45);
-        leaves.alpha_cutoff = 0.0;
         let grain = ctx.assets.grain(scene, Grain::Stone);
         let white = Surface::grain(Grain::Stone, 0.4, 0.22, 0.2).fit(
             StandardMaterial::from_hex(0xefe8da)
@@ -135,6 +207,7 @@ impl Mats {
             trim,
             stucco,
             boards,
+            planks,
             canvas,
             coral,
             teal,
@@ -148,7 +221,10 @@ impl Mats {
 }
 
 /// What is too small, too flat or too far from the sun for a shadow that anybody would miss.
-const SHADELESS: [&str; 41] = [
+const SHADELESS: [&str; 44] = [
+    "wet",
+    "kerb",
+    "far-trees",
     "bulb",
     "strokes",
     "marks",

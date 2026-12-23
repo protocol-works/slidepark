@@ -65,6 +65,16 @@ impl Bay {
         }
     }
 
+    /// How near to each of them a wheel settles there by itself: where something bears somebody then, and
+    /// nowhere else. What flies in the gust leans too much a moment off to bear anybody.
+    pub const fn pulls(self) -> &'static [f32] {
+        match self {
+            Self::Pool => &[0.0, 0.45, 0.45],
+            Self::Deck => &[0.0, 1.0],
+            Self::Tower => &[0.0, 0.0],
+        }
+    }
+
     /// Where its take stands when somebody comes in.
     pub const fn start(self) -> f32 {
         self.moments()[0]

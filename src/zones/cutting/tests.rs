@@ -6,10 +6,10 @@ use std::f32::consts::PI;
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use super::plan::{Bay, LEDGE, LEDGE_AT, TOP, TOP_AT};
+use super::plan::{Bay, LEDGE, LEDGE_AT, TOP, TOP_AT, WAY_OUT};
 use super::set;
 use super::state::{BALL, Cutting, FLYERS, KEY, PERCHES, ROUND, Reel, bay_of, moment, perch};
-use super::take::{self, CROWN, DEEP, DROPS, ENTRY, LONG, MOMENTS, POOL, SPRING};
+use super::take::{self, CROWN, DROPS, ENTRY, LONG, MOMENTS, POOL, SPRING};
 use super::{gust, tower};
 use crate::bake::BakeQuality;
 use crate::game::{Game, Mode};
@@ -399,81 +399,142 @@ fn the_script_stops_the_take_where_it_means_to() {
     );
 }
 
+/// A tick with the goggles pressed.
+fn press(game: &mut Game) {
+    let input = Input {
+        goggles: true,
+        ..Input::default()
+    };
+    game.step(DT, &input);
+}
+
 #[test]
-fn whoever_stands_on_a_drop_when_time_goes_on_is_let_down_into_the_water_and_walks_out() {
-    for (shot, high) in [("climb-2", 0.36), ("climb-4", 1.28), ("climb-6", 2.02)] {
+fn a_take_does_not_run_back_under_whoever_stands_on_it() {
+    for shot in ["climb-2", "climb-4", "climb-6", "gust-4", "gust-6"] {
         let mut game = game();
         play(&mut game, until(shot));
         let from = *game.player();
-        assert!((from.feet.y - high).abs() < 0.12, "{shot}: {}", from.feet);
-        game.step(
-            DT,
-            &Input {
-                goggles: true,
-                ..Input::default()
-            },
-        );
-        let mut last = game.player().feet;
-        let mut fastest = 0.0_f32;
-        for _ in 0..500 {
+        press(&mut game);
+        for _ in 0..600 {
             game.step(DT, &Input::default());
-            let now = game.player().feet;
-            fastest = fastest.max(now.distance(last) / DT);
-            assert!(
-                (now - from.feet).with_y(0.0).length() < 0.35,
-                "{shot}: {now}"
-            );
-            assert!(now.y < last.y + 1e-3, "{shot}: nobody is thrown up");
-            last = now;
+            let now = game.player();
+            assert!(now.feet.distance(from.feet) < 0.03, "{shot}: {}", now.feet);
         }
-        assert!(fastest < 4.2, "{shot}: {fastest} m/s");
-        assert!(
-            (last.y + DEEP).abs() < 0.03 && game.player().grounded,
-            "{last}"
-        );
         assert_eq!(
             (from.yaw, from.pitch),
             (game.player().yaw, game.player().pitch)
         );
-        // Time stands still again, with them in the water: they wade to the steps and out.
-        let press = Step::Goggles;
-        let foot = Vec3::new(POOL.1.x - 0.55, 0.0, POOL.1.z - 1.6);
-        play(
-            &mut game,
-            vec![
-                press,
-                Step::Wait(1.0),
-                Step::WalkTo(foot),
-                Step::WalkTo(foot.with_z(0.6)),
-            ],
-        );
-        let out = game.player().feet;
-        assert!(out.y.abs() < 0.02, "{shot}: {out}");
-        // And the water bears again.
-        play(&mut game, vec![Step::WalkTo(ENTRY), Step::Wait(0.3)]);
-        assert!(game.player().feet.y.abs() < 0.02);
+        press(&mut game);
     }
 }
 
 #[test]
-fn whoever_climbs_through_the_gust_when_it_goes_on_comes_down_on_the_deck() {
-    let mut game = game();
-    play(&mut game, until("gust-6"));
-    let high = game.player().feet.y;
-    assert!(high > LEDGE + 1.0, "{high}");
-    let mut steps = vec![
-        Step::Goggles,
-        Step::Wait(3.0),
-        Step::Goggles,
-        Step::Wait(1.0),
-    ];
-    let mut last = high;
-    for at in play(&mut game, std::mem::take(&mut steps)) {
-        assert!(at.y < last + 0.05, "nobody is thrown up: {at}");
-        last = last.min(at.y);
+fn whoever_stands_where_water_falls_back_up_is_lifted_and_stands_there() {
+    for index in take::RIM..take::CLOTS {
+        let top = take::clot(index, SPRING).expect("it is up");
+        let from = take::lump(index, take::lands(index)).with_y(0.0);
+        for off in [Vec3::ZERO, Vec3::X * 0.3, Vec3::Z * -0.3] {
+            let mut game = game();
+            let mut steps = until("calm");
+            steps.extend([
+                Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
+                Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
+                Step::WalkTo(from + off),
+                Step::Wait(0.3),
+            ]);
+            play(&mut game, steps);
+            let was = *game.player();
+            assert!(was.feet.y.abs() < 0.03, "the water bears: {}", was.feet);
+            press(&mut game);
+            let mut last = was.feet;
+            for _ in 0..900 {
+                game.step(DT, &Input::default());
+                let now = game.player().feet;
+                assert!(now.y > last.y - 0.012, "it only goes up: {last} {now}");
+                assert!(
+                    now.distance(last) / DT < 4.0,
+                    "{} m/s",
+                    now.distance(last) / DT
+                );
+                last = now;
+            }
+            assert!((last.y - top.y).abs() < 0.08, "{index}: {last} {top}");
+            let now = game.player();
+            assert!(now.grounded && (was.yaw, was.pitch) == (now.yaw, now.pitch));
+            // And there it stands, with the goggles off as well.
+            press(&mut game);
+            play(&mut game, vec![Step::Wait(1.0)]);
+            assert!((game.player().feet.y - top.y).abs() < 0.08);
+        }
     }
-    let feet = game.player().feet;
-    assert!((feet.y - LEDGE).abs() < 0.03, "{feet}");
+}
+
+#[test]
+fn whoever_steps_off_the_water_that_rises_is_let_down_and_walks_out() {
+    let index = take::CLOTS - 1;
+    let from = take::lump(index, take::lands(index)).with_y(0.0);
+    let mut game = game();
+    let mut steps = until("calm");
+    steps.extend([
+        Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
+        Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
+        Step::WalkTo(from),
+        Step::Goggles,
+    ]);
+    play(&mut game, steps);
+    // Until it has them up in the air, and off it to the side.
+    let mut ticks = 0;
+    while game.player().feet.y < 0.5 {
+        game.step(DT, &Input::default());
+        ticks += 1;
+        assert!(ticks < 1200, "it does not lift them");
+    }
+    let aside = game.player().feet.with_y(0.0) + Vec3::Z * 1.6;
+    let mut fastest = 0.0_f32;
+    let mut last = game.player().feet;
+    for at in play(&mut game, vec![Step::WalkTo(aside), Step::Wait(2.0)]) {
+        fastest = fastest.max(at.distance(last) / DT);
+        last = at;
+    }
+    assert!(fastest < 6.0, "{fastest} m/s");
+    // Time stands still again: wherever they are, they get to the steps and out.
+    let foot = Vec3::new(POOL.1.x - 0.55, 0.0, POOL.1.z - 1.6);
+    play(
+        &mut game,
+        vec![
+            Step::Goggles,
+            Step::Wait(1.0),
+            Step::WalkTo(foot),
+            Step::WalkTo(foot.with_z(0.6)),
+        ],
+    );
+    let out = game.player().feet;
+    assert!(out.y.abs() < 0.02, "{out}");
+    // And the water bears again.
+    play(&mut game, vec![Step::WalkTo(ENTRY), Step::Wait(0.3)]);
+    assert!(game.player().feet.y.abs() < 0.02);
+}
+
+#[test]
+fn nobody_gets_into_the_dry_slide_or_behind_it() {
+    let world = zone();
+    let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
+    // The chain is down and the slide dry, as after the key has been thrown.
+    let stage = collision_world(solid);
+    for x in [-0.7, -0.3, 0.0, 0.3, 0.7] {
+        let from = WAY_OUT + Vec3::new(x, 0.0, 1.0);
+        let mut player = Player::at(Pose::facing(from, from - Vec3::Z));
+        for k in 0..600 {
+            let input = Input {
+                forward: 1.0,
+                jump: k % 90 == 60,
+                ..Input::default()
+            };
+            player.step(DT, &input, &stage);
+            assert!(player.feet.y > TOP - 0.05, "{x}: {}", player.feet);
+        }
+        assert!(player.feet.z > WAY_OUT.z - 0.6, "{x}: {}", player.feet);
+    }
 }
 
 #[test]
@@ -552,20 +613,28 @@ fn whoever_walks_through_the_gust_gets_up_without_a_leap_wherever_they_tread() {
 }
 
 #[test]
-fn a_wheel_left_near_a_moment_settles_there_and_what_hangs_bears() {
-    for bay in [Bay::Pool, Bay::Deck, Bay::Tower] {
-        let moments = bay.moments();
-        for at in moments {
-            for off in [-0.95, -0.5, -0.2, 0.2, 0.5, 0.95] {
-                let mut reel = Reel::at(at + off);
-                reel.step(DT, 1e-3, 0.0, moments);
-                for _ in 0..(3.0 / DT) as usize {
-                    reel.step(DT, 0.0, 0.0, moments);
-                }
-                assert!(reel.stands(), "{at} {off}");
-                assert!((reel.t(moments) - at).abs() < 1e-3, "{at} {off}");
-            }
+fn a_wheel_left_near_a_stair_settles_there_and_anywhere_else_it_stays() {
+    let left_at = |bay: Bay, at: f32| {
+        let mut reel = Reel::at(at);
+        reel.step(DT, 1e-3, 0.0, bay);
+        for _ in 0..(3.0 / DT) as usize {
+            reel.step(DT, 0.0, 0.0, bay);
         }
+        assert!(reel.stands(), "{at}");
+        reel.turned()
+    };
+    for (bay, at, near) in [
+        (Bay::Pool, CROWN, 0.4),
+        (Bay::Pool, SPRING, 0.4),
+        (Bay::Deck, gust::GUST, 0.95),
+    ] {
+        for off in [-near, -0.2, 0.2, near] {
+            assert!((left_at(bay, at + off) - at).abs() < 1e-3, "{at} {off}");
+        }
+    }
+    // The diver stays where one wants them, and so does the key.
+    for (bay, at) in [(Bay::Pool, 5.1), (Bay::Pool, 4.0), (Bay::Tower, 15.2)] {
+        assert!((left_at(bay, at) - at).abs() < 0.01, "{at}");
     }
     for index in things(Bay::Deck) {
         assert!(perch(index, gust::GUST).is_some(), "{index}");

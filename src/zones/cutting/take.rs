@@ -26,6 +26,8 @@ pub const SPRING: f32 = 9.0;
 /// The pool from corner to corner at its surface, and how deep it is.
 pub const POOL: (Vec3, Vec3) = (Vec3::new(-5.5, 0.0, -5.5), Vec3::new(-0.5, 0.0, -0.5));
 pub const DEEP: f32 = 1.2;
+/// The arm of it that goes on under the hedge, out of the picture.
+pub const ARM: (Vec3, Vec3) = (Vec3::new(-5.5, 0.0, -11.5), Vec3::new(-2.75, 0.0, -5.5));
 /// Where the diver goes in.
 pub const ENTRY: Vec3 = Vec3::new(-3.0, 0.0, -3.0);
 /// The top of the board, and where its tip is.
@@ -109,6 +111,111 @@ pub fn clot(index: usize, t: f32) -> Option<Vec3> {
     (at.y > -0.05).then_some(at)
 }
 
+/// Where lump `index` is at `t`, over the water or under it.
+pub fn lump(index: usize, t: f32) -> Vec3 {
+    thrown(index).at(t).0
+}
+
+/// When lump `index` is back at the height of the water.
+pub fn lands(index: usize) -> f32 {
+    let throw = thrown(index);
+    throw.when + throw.rise()
+}
+
+/// The strands that hold the lumps, and those round the back of the crown that are too thin for
+/// anybody to stand on.
+pub const STEMS: usize = CLOTS + FINGERS;
+const FINGERS: usize = 6;
+
+/// Where strand `index` leaves the water at `t`, where it ends, and how thick it is against others.
+/// It is one piece all the way: what left later is lower, and all of it is at its highest at once.
+pub fn stem(index: usize, t: f32) -> Option<(Vec3, Vec3, f32)> {
+    let (throw, thick) = if index < CLOTS {
+        (thrown(index), if index < RIM { 1.0 } else { 1.25 })
+    } else {
+        let finger = (index - CLOTS) as f32;
+        let own = index as u32;
+        // Highest away from the side the diver came from.
+        let round = way(185.0 + 32.0 * finger + 7.0 * shash(own, 21));
+        let high = 1.0 + 0.27 * finger + 0.25 * shash(own, 22);
+        let throw = Throw {
+            top: ENTRY + round * (OUT.1 - 0.15) + Vec3::Y * high,
+            when: CROWN,
+            from: ENTRY + round * (OUT.0 - 0.1),
+        };
+        (throw, 0.55 + 0.2 * hash(own, 23))
+    };
+    let (head, _) = throw.at(t);
+    let grows = ((head.y - 0.02) * 4.0).clamp(0.0, 1.0);
+    let along = (throw.top - throw.from).with_y(0.0);
+    let foot = throw.from + along * (0.18 * (t - throw.when) / throw.rise());
+    (grows > 0.0).then_some((foot, head, thick * grows))
+}
+
+/// How high the water stands up all round at the crown, at `round` degrees: less than what flies.
+fn stands(round: f32) -> f32 {
+    const HIGH: [(f32, f32); 12] = [
+        (15.0, 2.02),
+        (50.0, 1.70),
+        (85.0, 1.28),
+        (120.0, 0.82),
+        (155.0, 0.40),
+        (185.0, 0.95),
+        (217.0, 1.27),
+        (249.0, 1.54),
+        (281.0, 1.81),
+        (313.0, 2.08),
+        (345.0, 2.30),
+        (375.0, 2.02),
+    ];
+    let round = (round - 15.0).rem_euclid(360.0) + 15.0;
+    let high = HIGH.windows(2).find(|pair| round <= pair[1].0);
+    high.map_or(2.02, |pair| {
+        let k = (round - pair[0].0) / (pair[1].0 - pair[0].0);
+        let k = k * k * (3.0 - 2.0 * k);
+        pair[0].1 + (pair[1].1 - pair[0].1) * k
+    })
+}
+
+/// The tongues that the wall of the crown ends in.
+pub const TONGUES: usize = 23;
+
+/// How high the wall of the crown is at its highest, `round` radians round it: a sheet with tongues.
+pub fn wall(round: f32) -> f32 {
+    let base = stands(round.to_degrees());
+    let turn = round * TONGUES as f32 / TAU + 0.16 * (round * 5.0).sin();
+    let own = turn.round();
+    let off = ((turn - own) * 2.0).abs();
+    let id = own.rem_euclid(TONGUES as f32) as u32;
+    // Between two of them it hangs through as a cloth does between two pegs.
+    let peg = (1.0 - off).powf(2.6);
+    base * (0.27 + 0.05 * (round * 3.0 + 1.0).sin() + (0.17 + 0.19 * hash(id, 31)) * peg)
+}
+
+/// How far out the wall is `k` of the way up it.
+pub fn leans(k: f32) -> f32 {
+    1.19 + 0.44 * k.max(0.0).powf(1.4)
+}
+
+/// How wide and how high the wall is at `t`, as a share of what it is at the crown.
+pub fn crown(t: f32) -> Option<(f32, f32)> {
+    const FROM: f32 = 5.03;
+    let s = (t - CROWN) / if t < CROWN { CROWN - FROM } else { 1.35 };
+    let high = 1.0 - s * s;
+    let wide = 1.0 - 0.55 * (-s).max(0.0).powf(1.5) + 0.14 * s.max(0.0);
+    (high > 0.01).then_some((wide, high))
+}
+
+/// How high what springs back in the middle is at `t`, as a share of what it is at its highest.
+pub fn jet(t: f32) -> Option<f32> {
+    let rise = (2.0 * JET_HIGH / PULL).sqrt();
+    let high = 1.0 - ((t - SPRING) / rise).powi(2);
+    (high > 0.01).then_some(high)
+}
+/// How high that is, and where it leaves the water.
+pub const JET_HIGH: f32 = 2.75;
+pub const JET: Vec3 = Vec3::new(-3.36, 0.0, -3.28);
+
 /// A drop: where it is, how large, which way it is drawn out and how far.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drop {
@@ -122,91 +229,69 @@ pub struct Drop {
     pub long: f32,
 }
 
-/// Drops, all kinds together.
-pub const DROPS: usize = RIM * STALK + FINGERS * (STALK + 1) + SPRAY + JET;
-/// Drops under each lump and in each of the fingers round the back of the crown.
-const STALK: usize = 8;
-/// Those fingers: too thin for anybody to stand on.
-const FINGERS: usize = 6;
-/// Drops that fly by themselves.
-const SPRAY: usize = 34;
-/// Drops of what springs back.
-const JET: usize = 24;
+/// Drops, all kinds together: those that have just left a tongue of the wall, those that end the
+/// strands nobody can stand on, and those that fly by themselves, of the crown and of what springs back.
+pub const DROPS: usize = TONGUES + FINGERS + SPRAY + MIST;
+const SPRAY: usize = 430;
+const MIST: usize = 70;
 
 /// Drop `index` at `t`, if it is over the water.
 pub fn drop(index: usize, t: f32) -> Option<Drop> {
     let id = index as u32;
-    // A stalk follows the way its head went: what left later is lower, and all of it is at its highest
-    // at once.
-    let stalk = |head: Throw, nth: usize, thick: (f32, f32)| {
-        let k = (nth as f32 + 0.5) / STALK as f32;
-        let own = |k: f32| {
-            let flat = head.from.lerp(head.top, k.powf(0.8)).with_y(0.0);
-            flat + Vec3::Y * (head.top.y * (0.03 + 0.92 * k * k))
-        };
+    let round = |a: f32| Vec3::new(a.cos(), 0.0, a.sin());
+    let (throw, size) = if index < TONGUES {
+        // Where the tongue is highest, once more as far up as it is thick.
+        let turn = index as f32 / TONGUES as f32 * TAU;
+        let a = turn - 0.16 * (turn * 5.0).sin() * TAU / TONGUES as f32;
+        let high = wall(a) + 0.05 + 0.09 * hash(id, 32);
         let throw = Throw {
-            top: own(k),
-            when: head.when,
-            from: head.from,
-        };
-        let size = thick.0 + (thick.1 - thick.0) * (1.0 - k).powi(2);
-        let along = (own((k + 0.06).min(1.0)) - own((k - 0.06).max(0.0))).normalize_or(Vec3::Y);
-        let apart = own(k).distance(own((k + 1.0 / STALK as f32).min(1.0)));
-        let long = (0.95 * apart / size).clamp(1.0, 4.5);
-        (throw, size, Some((along, long)))
-    };
-    let (throw, size, drawn) = if index < RIM * STALK {
-        let mut head = thrown(index / STALK);
-        head.top.y -= 0.16;
-        stalk(head, index % STALK, (0.055, 0.13))
-    } else if index < RIM * STALK + FINGERS * (STALK + 1) {
-        let own = index - RIM * STALK;
-        let (finger, nth) = (own / (STALK + 1), own % (STALK + 1));
-        // Highest away from the side the diver came from.
-        let round = 185.0 + 32.0 * finger as f32 + 7.0 * shash(finger as u32, 21);
-        let high = 1.0 + 0.27 * finger as f32 + 0.25 * shash(finger as u32, 22);
-        let head = Throw {
-            top: ENTRY + way(round) * (OUT.1 - 0.15) + Vec3::Y * high,
+            top: ENTRY + round(a) * (leans(1.0) + 0.05) + Vec3::Y * high,
             when: CROWN,
-            from: ENTRY + way(round) * (OUT.0 - 0.1),
+            from: ENTRY + round(a) * 1.15,
         };
-        if nth == STALK {
-            (head, 0.13, None)
-        } else {
-            stalk(head, nth, (0.035, 0.10))
-        }
-    } else if index < DROPS - JET {
-        let round = way(360.0 * hash(id, 1));
-        let high = 0.5 + 2.7 * hash(id, 2);
+        (throw, 0.022 + 0.020 * hash(id, 33))
+    } else if index < TONGUES + FINGERS {
+        let own = CLOTS + index - TONGUES;
+        let (foot, head, thick) = stem(own, CROWN)?;
         let throw = Throw {
-            top: ENTRY + round * (0.9 + 1.5 * hash(id, 3)) + Vec3::Y * high,
+            top: head + Vec3::Y * 0.02,
+            when: CROWN,
+            from: foot,
+        };
+        (throw, 0.13 * thick)
+    } else if index < TONGUES + FINGERS + SPRAY {
+        // Most of it is as fine as rain, and most of that is just over the edge of the wall.
+        let a = TAU * hash(id, 1);
+        let up = hash(id, 2);
+        let base = stands(a.to_degrees());
+        let high = base * (0.42 + 1.15 * up * up) + 0.12 * hash(id, 6);
+        let throw = Throw {
+            top: ENTRY + round(a) * (1.45 + 0.75 * shash(id, 3) * hash(id, 7)) + Vec3::Y * high,
             // None of it leaves before the diver is in.
             when: (CROWN + 0.45 * shash(id, 4)).max(5.02 + (2.0 * high / PULL).sqrt()),
-            from: ENTRY + round * (0.5 + 0.6 * hash(id, 3)),
+            from: ENTRY + round(a) * (0.7 + 0.5 * hash(id, 3)),
         };
-        (throw, 0.018 + 0.05 * hash(id, 5).powi(2), None)
+        (throw, 0.0032 + 0.022 * hash(id, 5).powi(5))
     } else {
-        // It leans the way the diver went.
-        let k = (index + JET - DROPS) as f32 / JET as f32;
-        let lean = Vec3::new(0.75 * k, 0.0, 0.12 * shash(id, 7));
+        // Round the head of what springs back.
+        let k = hash(id, 8);
+        let a = TAU * hash(id, 1);
+        let wide = 0.05 + 0.42 * hash(id, 3) * (0.4 + k);
         let throw = Throw {
-            top: ENTRY + Vec3::new(-0.5, 0.0, -0.35) + lean * k + Vec3::Y * (0.1 + 2.7 * k),
-            when: SPRING,
-            from: ENTRY + Vec3::new(-0.35, 0.0, -0.25),
+            top: JET + Vec3::X * (0.26 * k) + round(a) * wide + Vec3::Y * (0.7 + 2.4 * k),
+            when: SPRING + 0.22 * shash(id, 4),
+            from: JET + round(a) * 0.12,
         };
-        (throw, 0.13 * (1.0 - k) + 0.035, None)
+        (throw, 0.0035 + 0.024 * hash(id, 5).powi(4))
     };
     let (at, speed) = throw.at(t);
-    let (along, long) = drawn.unwrap_or_else(|| {
-        let fast = speed.length();
-        (speed.normalize_or(Vec3::Y), 1.0 + 0.12 * fast.min(4.0))
-    });
+    let fast = speed.length();
     // It comes out of the water and goes back into it.
     (at.y > -size).then_some(Drop {
         at,
         size,
-        along,
-        long,
+        along: speed.normalize_or(Vec3::Y),
+        long: 1.0 + 0.14 * fast.min(4.0),
     })
 }
 

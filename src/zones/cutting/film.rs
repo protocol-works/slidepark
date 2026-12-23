@@ -255,16 +255,20 @@ impl Film {
         }
         // At first it hangs down as a bundle; then it comes undone.
         let open = awake * awake * (3.0 - 2.0 * awake);
-        let turned = TAU * (0.5 * time / ROUND - 0.012 * room.run()) + 1.2 * (1.0 - open);
+        // Once the way out is open it runs out to its full length, and turns faster.
+        let ends = super::plan::ease(room.let_go(), 0.0, 8.0);
+        let turned = TAU * (0.5 * time / ROUND - 0.012 * room.run())
+            + 1.2 * (1.0 - open)
+            + 0.22 * room.let_go() * ends;
         for (index, node) in self.loose.iter().enumerate() {
             if let Some(place) = scene.transform_mut(*node) {
                 let wide = 0.07 + 0.93 * open;
-                place.scale = Vec3::new(wide, 1.0, wide);
+                place.scale = Vec3::new(wide, 0.66 + 0.34 * ends, wide);
                 place.rotation = Quat::from_rotation_y(turned * (1.0 + 0.6 * (1.0 - open)));
             }
             if let Some(look) = scene.material_mut(*node) {
                 look.uv_offset = [-offset * 1.0, 0.0];
-                look.emissive = 0.12 + 1.0 * lit(0.6 + 0.4 * index as f32, awake);
+                look.emissive = 0.12 + (1.0 + 0.5 * ends) * lit(0.6 + 0.4 * index as f32, awake);
             }
         }
         if let Some(place) = scene.transform_mut(self.reel) {

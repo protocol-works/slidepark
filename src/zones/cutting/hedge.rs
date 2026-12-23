@@ -1,0 +1,192 @@
+//! The hedge round the picture, clipped this morning. Nobody gets through it, but the pool does.
+
+use relic::prelude::*;
+
+use super::mats::Works;
+use super::plan::DEEP;
+use super::take::{self, ARM};
+use crate::interact::kit::Parts;
+use crate::zone::Collider;
+use crate::zones::cinema::{hash, shash};
+
+/// Half of how wide it is, and how far its shoulders are clipped.
+const HALF: f32 = 0.45;
+const SHOULDER: f32 = 0.10;
+/// How much of a hedge a repeat of its leaves shows, in metres.
+const LEAVES: f32 = 1.35;
+
+/// What it looks like from its end, from the foot in front over the top to the foot behind: how far to
+/// the front, how high, and how far round that is, for one so `high` with its foot at `foot`.
+fn round(foot: f32, high: f32) -> [(f32, f32, f32); 15] {
+    let mut points = [
+        (0.70, 0.0),
+        (0.90, 0.10),
+        (1.00, 0.30),
+        (1.00, 0.50),
+        (0.985, 0.72),
+        (0.97, 0.90),
+        (0.965, 1.0),
+        (0.0, 1.0),
+        (-0.965, 1.0),
+        (-0.97, 0.90),
+        (-0.985, 0.72),
+        (-1.00, 0.50),
+        (-1.00, 0.30),
+        (-0.90, 0.10),
+        (-0.70, 0.0),
+    ]
+    .map(|(out, up): (f32, f32)| (out * HALF, foot + (high - foot) * up, 0.0));
+    for k in [6, 8] {
+        points[k].0 -= SHOULDER * points[k].0.signum();
+    }
+    for k in [5, 9] {
+        points[k].1 = high - SHOULDER;
+    }
+    for k in 1..points.len() {
+        let by = Vec2::new(points[k].0 - points[k - 1].0, points[k].1 - points[k - 1].1);
+        points[k].2 = points[k - 1].2 + by.length();
+    }
+    points
+}
+
+/// Builds it from `left` to `right`, and forward to the wall at both ends.
+pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
+    let mut own = Hedge::default();
+    let back = DEEP - 0.35;
+    let line = |a: f32, b: f32| (Vec3::new(a, 0.0, back), Vec3::new(b, 0.0, back));
+    let (from, to) = (ARM.0.x - 0.12, ARM.1.x + 0.12);
+    // Over the water it is clipped short from below.
+    for ((a, b), foot, high) in [
+        (line(left - 0.75, from), 0.0, 1.9),
+        (line(from, to), 0.34, 1.9),
+        (line(to, 5.0), 0.0, 1.9),
+        (line(7.0, right + 0.95), 0.0, 1.9),
+        (
+            (
+                Vec3::new(left - 0.3, 0.0, 0.0),
+                Vec3::new(left - 0.3, 0.0, back),
+            ),
+            0.0,
+            2.05,
+        ),
+        (
+            (
+                Vec3::new(right + 0.5, 0.0, back),
+                Vec3::new(right + 0.5, 0.0, 0.0),
+            ),
+            0.0,
+            2.05,
+        ),
+    ] {
+        own.run(a, b, foot, high);
+        works.solids.push(Collider::aabb(
+            a.min(b) - Vec3::new(0.40, if foot > 0.0 { take::DEEP } else { 0.0 }, 0.40),
+            a.max(b) + Vec3::new(0.40, 9.0, 0.40),
+        ));
+    }
+    // The gap that the slide goes through.
+    works.solid(
+        Vec3::new(5.0, 0.0, DEEP - 0.7),
+        Vec3::new(7.0, 4.0, DEEP - 0.3),
+    );
+    let m = works.m;
+    works.fix(own.body, m.leaves, "cutting-hedge");
+    works.fix(
+        own.shade,
+        m.leaves.with_color_hex(0x6e7466),
+        "cutting-hedge-foot",
+    );
+    let sprigs = works.trinket(own.sprigs, m.bush, "cutting-bushes");
+    works.unshaded(sprigs);
+    works.fix(own.earth, m.grass.with_color_hex(0x8a7458), "cutting-kerb");
+}
+
+/// All there is of it.
+#[derive(Default)]
+struct Hedge {
+    body: Parts,
+    /// Its lowest part, which never gets much light.
+    shade: Parts,
+    sprigs: Parts,
+    earth: Parts,
+}
+
+impl Hedge {
+    /// A straight piece of it with its front to the right of the way from `a` to `b`.
+    fn run(&mut self, a: Vec3, b: Vec3, foot: f32, high: f32) {
+        let along = (b - a).normalize_or(Vec3::X);
+        let out = along.cross(Vec3::Y);
+        let long = a.distance(b);
+        let shape = round(foot, high);
+        let point = |s: f32, k: usize| {
+            let (off, up, round) = shape[k.min(shape.len() - 1)];
+            // Uneven as leaves are, and not at the ends, where the next piece begins.
+            let at = a.x + a.z + along.x * s + along.z * s;
+            let ends = (s.min(long - s) / 0.4).clamp(0.0, 1.0);
+            let bulge = 0.030 * (at * 2.3 + round).sin() + 0.022 * (at * 5.1 + round * 3.0).sin();
+            let off = off + bulge * ends * off.signum() * (off.abs() / HALF);
+            let up = up + bulge * 0.7 * ends * (up / high);
+            (
+                a + along * s + out * off + Vec3::Y * up,
+                [at / LEAVES, round / LEAVES],
+            )
+        };
+        let cells = (long * 3.0).ceil().max(2.0) as u32;
+        // The lowest pieces of the front and the back in the shade, all the rest in the light.
+        for (first, last, dark) in [(0, 2, true), (2, 12, false), (12, 14, true)] {
+            let parts = if dark {
+                &mut self.shade
+            } else {
+                &mut self.body
+            };
+            let rows = last - first;
+            parts.sheet(cells, rows as u32, |u, v| {
+                point(long * u, first + (v * rows as f32).round() as usize)
+            });
+        }
+        if foot > 0.0 {
+            // Its lower side, over the water.
+            self.shade.sheet(cells, 1, |u, v| {
+                point(long * (1.0 - u), if v < 0.5 { 0 } else { 14 })
+            });
+        } else {
+            // Earth along the foot of it.
+            self.earth.sheet(cells, 4, |u, v| {
+                let s = long * u;
+                let off = 0.62 - 0.35 * v + 0.03 * (s * 4.0).sin() * (1.0 - v);
+                let at = a + along * s + out * off;
+                (
+                    at.with_y(0.006 + 0.05 * (v * 1.4).min(1.0)),
+                    super::mats::ground(at.x, at.z),
+                )
+            });
+        }
+        // Sprigs that have grown since, along the shoulders and here and there out of its front.
+        let count = (long / 0.10) as u32;
+        for k in 0..count {
+            let id = k + ((a.x * 7.0 + a.z * 13.0).abs() * 11.0) as u32;
+            let s = (k as f32 + hash(id, 3)) / count as f32 * long;
+            let (at, size) = if k % 2 == 0 {
+                let side = if k % 4 == 0 { 1.0 } else { -1.0 };
+                let at = out * (side * (HALF - 0.07)) + Vec3::Y * (high - 0.01);
+                (at, 0.16 + 0.12 * hash(id, 4))
+            } else {
+                let up = foot + 0.12 + (high - foot - 0.3) * hash(id, 5);
+                (
+                    out * (HALF - 0.01) + Vec3::Y * up,
+                    0.17 + 0.13 * hash(id, 4),
+                )
+            };
+            let turn = Quat::from_axis_angle(out, shash(id, 6) * 1.3)
+                * Quat::from_axis_angle(Vec3::Y, shash(id, 8) * 0.8);
+            // A few leaves out of the middle of the bush.
+            let from = [0.25 + 0.35 * hash(id, 9), 0.12 + 0.35 * hash(id, 10)];
+            self.sprigs.card(
+                a + along * s + at,
+                turn * -along * size,
+                turn * Vec3::Y * size,
+                [from[0], from[1], from[0] + 0.15, from[1] + 0.15],
+            );
+        }
+    }
+}

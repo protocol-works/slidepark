@@ -33,12 +33,36 @@ pub fn script() -> Vec<Step> {
         (5.3, "splash-1"),
         (7.75, "splash-2"),
         (take::SPRING, "splash-3"),
-        (take::CROWN, "crown"),
+        (11.4, "calm"),
     ] {
         steps.extend(wind(Bay::Pool, turned, to));
         steps.push(Step::Shot(shot));
         turned = to;
     }
+    // Onto the water where it will come up again when time runs back, and up with it. Long enough for
+    // the other two takes to come to their beginning.
+    let last = take::CLOTS - 1;
+    let rises = take::lump(last, take::lands(last)).with_y(0.0);
+    let beside = [Vec3::new(-1.2, 0.0, 2.4), Vec3::new(-2.1, 0.0, 0.0)];
+    steps.extend(beside.map(Step::WalkTo));
+    steps.extend([
+        Step::WalkTo(rises),
+        Step::LookAt(take::ENTRY + Vec3::new(-0.6, 1.0, -0.6)),
+        Step::Shot("ride-1"),
+        Step::Goggles,
+        Step::Wait(1.75),
+        Step::Shot("ride-2"),
+        Step::Wait(1.5),
+        Step::Shot("ride-3"),
+        Step::Wait(4.5),
+        Step::Goggles,
+        Step::Wait(0.6),
+        Step::WalkTo(beside[1]),
+        Step::WalkTo(beside[0]),
+        Step::WalkTo(stand(Bay::Pool)),
+    ]);
+    steps.extend(wind(Bay::Pool, take::SPRING, take::CROWN));
+    steps.push(Step::Shot("crown"));
     // The key out of the air, and the water back.
     let key = Vec3::new(5.2, 1.9, -2.4);
     let [runs, thrown] = tower::MOMENTS;
@@ -46,8 +70,10 @@ pub fn script() -> Vec<Step> {
         Step::WalkTo(Vec3::new(4.0, 0.0, 5.4)),
         Step::WalkTo(stand(Bay::Tower)),
         Step::LookAt(HUBS[2] + Vec3::new(0.0, 1.7, -4.0)),
-        Step::Shot("slide"),
+        Step::Shot("slide-dry"),
     ]);
+    steps.extend(wind(Bay::Tower, 0.0, runs));
+    steps.push(Step::Shot("slide"));
     steps.extend(wind(Bay::Tower, runs, 11.0));
     steps.push(Step::Shot("chain"));
     steps.extend(wind(Bay::Tower, 11.0, thrown));
@@ -72,7 +98,7 @@ pub fn script() -> Vec<Step> {
         Step::LookAt(HUBS[1] + Vec3::new(0.0, 1.8, -3.0)),
         Step::Shot("deck"),
     ]);
-    steps.extend(wind(Bay::Deck, gust::MOMENTS[0], 8.0));
+    steps.extend(wind(Bay::Deck, 0.0, 8.0));
     steps.push(Step::Shot("gust-1"));
     steps.extend(wind(Bay::Deck, 8.0, gust::GUST));
     steps.extend([
@@ -117,15 +143,20 @@ pub fn script() -> Vec<Step> {
     steps.extend([
         Step::LookAt(Vec3::new(-1.5, 1.6, -2.0)),
         Step::Shot("top"),
-        Step::LookAt(Vec3::new(0.0, 14.0, 13.0)),
+        Step::LookAt(Vec3::new(1.0, 6.4, 0.0)),
         Step::Shot("back"),
         Step::WalkTo(WAY_OUT + Vec3::new(-0.1, 0.0, 1.55)),
         Step::LookAt(tower::PADLOCK),
         Step::Shot("padlock"),
         Step::Interact,
-        Step::Wait(1.2),
+        Step::Wait(0.8),
+        Step::LookAt(Vec3::new(0.6, 4.6, -1.0)),
+        Step::Shot("ends-1"),
+        Step::Wait(3.0),
+        Step::Shot("ends-2"),
         Step::LookAt(WAY_OUT + Vec3::Y * 1.0),
-        Step::Shot("way-out"),
+        Step::Wait(3.0),
+        Step::Shot("ends-3"),
         Step::WalkTo(WAY_OUT + Vec3::Z * 0.45),
     ]);
     steps

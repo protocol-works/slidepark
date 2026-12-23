@@ -54,9 +54,12 @@ pub fn water(t: f32) -> f32 {
     ease(t, RUNS.0, RUNS.0 + 1.2) * (1.0 - ease(t, RUNS.1, RUNS.1 + 1.0))
 }
 
-/// How far the wheel of the valve is turned at `t`, in radians.
+/// The radius of its wheel.
+pub const GRIP: f32 = 0.17;
+
+/// How far that is turned at `t`, in radians: it is a second handle on the take.
 pub fn valve(t: f32) -> f32 {
-    TAU * 1.5 * (ease(t, 0.3, RUNS.0 + 0.6) - ease(t, RUNS.1 - 0.8, RUNS.1 + 0.6))
+    super::state::wound_to(t, &MOMENTS) / super::state::ROUND * TAU
 }
 
 /// How far the chain has come down, `0.0..=1.0`.
@@ -68,6 +71,11 @@ pub fn chain(t: f32) -> f32 {
 fn caught() -> f32 {
     let rise = (2.0 * UP / PULL).sqrt();
     THROWN + rise + (2.0 * (HAND.y + UP - CATCHES.y) / PULL).sqrt()
+}
+
+/// From when to when the key is in the air.
+pub fn falls() -> (f32, f32) {
+    (THROWN, caught())
 }
 
 /// The key at `t`, whenever it is not in somebody's pocket.

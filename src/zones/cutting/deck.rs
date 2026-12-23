@@ -5,8 +5,9 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+use super::echo::let_go;
 use super::gust::{self, BED, CANOPY, CLOTH, FLYERS as THINGS, HATS, PAGES, PARASOL, TOWEL};
-use super::mats::{Works, place, slab};
+use super::mats::{Works, place, plank, slab};
 use super::plan::{Bay, LEDGE, LEDGE_AT};
 use super::state::{Cutting, FLYERS};
 use crate::assets::TexKind;
@@ -26,6 +27,8 @@ pub struct Deck {
     pages: NodeId,
     hats: Vec<NodeId>,
     awning: NodeId,
+    /// What the pages are made of.
+    pub paper: StandardMaterial,
 }
 
 /// Builds it.
@@ -39,19 +42,19 @@ pub fn build(
     // Boards on beams, over walls of stucco with the kiosk let into the front of them.
     let mut boards = Parts::new();
     let across = high.x - low.x;
-    const PLANKS: u32 = 31;
+    const PLANKS: u32 = 58;
     let deep = (high.y - low.y) / PLANKS as f32;
     for k in 0..PLANKS {
         let z = low.y + deep * (k as f32 + 0.5);
         let sinks = 0.003 * shash(k, 81);
-        boards.block(
-            Vec3::new(across + 0.10, 0.045, deep - 0.012),
-            0.006,
-            Vec3::new((low.x + high.x) * 0.5, LEDGE - 0.0225 + sinks, z),
-            LEVEL,
+        plank(
+            &mut boards,
+            Vec3::new((low.x + high.x) * 0.5, LEDGE + sinks, z),
+            Vec3::new(across + 0.10, 0.045, deep - 0.008),
+            k,
         );
     }
-    works.fix(boards, m.boards, "cutting-deck");
+    works.fix(boards, m.planks, "cutting-deck");
     works.solid(
         Vec3::new(low.x, LEDGE - 0.3, low.y),
         Vec3::new(high.x, LEDGE, high.y),
@@ -277,18 +280,7 @@ pub fn build(
         FOOT + Vec3::new(0.2, 0.3, 0.2),
     );
 
-    let mut page = Parts::new();
-    for side in [1.0_f32, -1.0] {
-        page.sheet(8, 6, |u, v| {
-            let (x, z) = (u - 0.5, (0.5 - v) * side);
-            let y =
-                0.16 * (x * 2.6).powi(2) + 0.05 * (x * 7.0 + z * 4.0).sin() - 0.002 * (1.0 - side);
-            (
-                Vec3::new(x * 0.36, y * 0.36, z * 0.52),
-                [if side > 0.0 { u } else { 1.0 - u }, v],
-            )
-        });
-    }
+    let page = sheet_of_paper(8, 6);
     let print = ctx.texture(works.scene, "page.jpg", TexKind::Color)?;
     let paper = StandardMaterial::from_hex(0xfffaf0)
         .with_roughness(0.9)
@@ -304,23 +296,12 @@ pub fn build(
     let hats = heads
         .iter()
         .map(|at| {
-            let mut hat = Parts::new();
-            hat.turned(
-                &[
-                    (0.0, -0.004),
-                    (0.205, -0.012),
-                    (0.215, -0.006),
-                    (0.205, 0.0),
-                    (0.098, 0.006),
-                    (0.094, 0.085),
-                    (0.080, 0.104),
-                    (0.0, 0.108),
-                ],
-                36,
-                Vec3::ZERO,
-                LEVEL,
-            );
-            works.mover(hat, m.boards.with_color_hex(0xf4d08a), "cutting-hat", *at)
+            works.mover(
+                hat(36),
+                m.boards.with_color_hex(0xf4d08a),
+                "cutting-hat",
+                *at,
+            )
         })
         .collect();
     Ok(Deck {
@@ -328,7 +309,46 @@ pub fn build(
         pages,
         hats,
         awning,
+        paper,
     })
+}
+
+/// A page of a newspaper, which is never quite flat, in so many patches each way.
+pub fn sheet_of_paper(across: u32, along: u32) -> Parts {
+    let mut page = Parts::new();
+    for side in [1.0_f32, -1.0] {
+        page.sheet(across, along, |u, v| {
+            let (x, z) = (u - 0.5, (0.5 - v) * side);
+            let y =
+                0.16 * (x * 2.6).powi(2) + 0.05 * (x * 7.0 + z * 4.0).sin() - 0.002 * (1.0 - side);
+            (
+                Vec3::new(x * 0.36, y * 0.36, z * 0.52),
+                [if side > 0.0 { u } else { 1.0 - u }, v],
+            )
+        });
+    }
+    page
+}
+
+/// A straw hat, with the middle of its brim at the origin.
+pub fn hat(sides: u32) -> Parts {
+    let mut hat = Parts::new();
+    hat.turned(
+        &[
+            (0.0, -0.004),
+            (0.205, -0.012),
+            (0.215, -0.006),
+            (0.205, 0.0),
+            (0.098, 0.006),
+            (0.094, 0.085),
+            (0.080, 0.104),
+            (0.0, 0.108),
+        ],
+        sides,
+        Vec3::ZERO,
+        LEVEL,
+    );
+    hat
 }
 
 /// The parasol with its crown at the origin: eight panels, by turns yellow and white, eight ribs and
@@ -394,7 +414,12 @@ impl Deck {
             }
         }
         for (index, (node, from)) in self.hats.iter().zip(heads).enumerate() {
-            place(scene, *node, gust::hat(index, *from, t));
+            let from = (gust::hat(index, *from, t), 1.0);
+            let (pose, size) = let_go(index as u32 + 60, from, room.let_go());
+            place(scene, *node, pose);
+            if let Some(place) = scene.transform_mut(*node) {
+                place.scale = Vec3::splat(size.max(1e-3));
+            }
         }
         // It flaps, and at any moment it is as it was.
         let blows = room.wind();
@@ -404,7 +429,8 @@ impl Deck {
         }
         if let Some(mesh) = scene.instanced_mesh_mut(self.pages) {
             mesh.refit_matrices(|slot, matrix| {
-                *matrix = match gust::page(slot, t) {
+                let page = gust::page(slot, t).map(|from| let_go(slot as u32, from, room.let_go()));
+                *matrix = match page {
                     Some((pose, size)) => Mat4::from_scale_rotation_translation(
                         Vec3::splat(size.max(1e-3)),
                         pose.rotation,

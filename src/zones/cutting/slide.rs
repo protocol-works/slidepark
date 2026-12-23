@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 use relic::prelude::*;
 
 use super::lawn;
-use super::mats::{Works, place, slab};
+use super::mats::{Works, place, plank, slab};
 use super::plan::{Bay, TOP, TOP_AT, WAY_OUT};
 use super::state::Cutting;
 use super::tower::{self, HOOK, PADLOCK, VALVE};
@@ -16,7 +16,7 @@ use crate::zones::cinema::shash;
 const LEVEL: Quat = Quat::IDENTITY;
 /// The middle of the mouth, and its radius.
 const MOUTH: Vec3 = Vec3::new(WAY_OUT.x, TOP + 1.12, WAY_OUT.z);
-const BORE: f32 = 0.86;
+pub const BORE: f32 = 0.86;
 /// Where the steps up to the platform are cut off, by the edge of the picture.
 pub const STAIRS: Vec3 = Vec3::new(8.25, 3.3, -6.2);
 const CUT: f32 = 8.35;
@@ -28,7 +28,7 @@ const FALL: f32 = 0.95;
 #[derive(Clone, Debug)]
 pub struct Slide {
     chain: [NodeId; 2],
-    valve: NodeId,
+    pub valve: NodeId,
     /// The water: what falls, what runs into the slide, and the pool of it on the ground.
     fall: NodeId,
     run: NodeId,
@@ -41,21 +41,21 @@ pub fn build(works: &mut Works<'_>) -> Slide {
     let (low, high) = TOP_AT;
     // The platform, on posts with braces.
     let mut deck = Parts::new();
-    const PLANKS: u32 = 16;
+    const PLANKS: u32 = 27;
     let deep = (high.y - low.y) / PLANKS as f32;
     for k in 0..PLANKS {
-        deck.block(
-            Vec3::new(high.x - low.x, 0.05, deep - 0.012),
-            0.006,
+        plank(
+            &mut deck,
             Vec3::new(
                 (low.x + high.x) * 0.5,
-                TOP - 0.025 + 0.002 * shash(k, 82),
+                TOP + 0.002 * shash(k, 82),
                 low.y + deep * (k as f32 + 0.5),
             ),
-            LEVEL,
+            Vec3::new(high.x - low.x, 0.05, deep - 0.008),
+            k + 60,
         );
     }
-    works.fix(deck, m.boards, "cutting-platform");
+    works.fix(deck, m.planks, "cutting-platform");
     works.solid(
         Vec3::new(low.x, TOP - 0.22, low.y - 0.6),
         Vec3::new(high.x, TOP, high.y),
@@ -250,7 +250,7 @@ pub fn build(works: &mut Works<'_>) -> Slide {
 }
 
 /// How long the slide is, about, to where it goes into the hill.
-const LONG: f32 = 38.0;
+pub const LONG: f32 = 38.0;
 
 /// Where the middle of the slide goes: away from the mouth, round to the right, down and back.
 pub fn course(share: f32) -> Vec3 {
@@ -270,7 +270,7 @@ pub fn course(share: f32) -> Vec3 {
 }
 
 /// The same with what is to its side and what is up there.
-fn bore(share: f32) -> (Vec3, Vec3, Vec3) {
+pub fn bore(share: f32) -> (Vec3, Vec3, Vec3) {
     let ahead = (course(share + 0.004) - course(share - 0.004)).normalize_or(Vec3::NEG_Z);
     let side = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
     (course(share), side, side.cross(ahead))
@@ -344,19 +344,11 @@ fn mouth(works: &mut Works<'_>) {
         saddle.rod(low - side * 0.82, low + side * 0.82, 0.045, 10);
     }
     works.trinket(saddle, m.white, "cutting-saddle");
-    // The walls of the tube, for whoever goes in.
+    // Nobody walks in, and nothing is thrown in: the ride begins in front of the mouth.
     works.solid(
-        Vec3::new(low_x(), TOP, MOUTH.z - 0.5),
-        Vec3::new(MOUTH.x - BORE - 0.05, TOP + 2.6, MOUTH.z - 0.05),
-    );
-    works.solid(
-        Vec3::new(MOUTH.x + BORE + 0.05, TOP, MOUTH.z - 0.5),
+        Vec3::new(TOP_AT.0.x, TOP, MOUTH.z - 0.5),
         Vec3::new(TOP_AT.1.x, TOP + 2.6, MOUTH.z - 0.05),
     );
-}
-
-fn low_x() -> f32 {
-    TOP_AT.0.x
 }
 
 /// The pipe that feeds it, and the wheel of its valve.
@@ -387,11 +379,19 @@ fn pipe(works: &mut Works<'_>) -> NodeId {
     pipe.rod(up, VALVE + Vec3::Z * 0.02, 0.02, 10);
     works.trinket(pipe, works.m.white.with_color_hex(0x6fb0b4), "cutting-pipe");
     let mut wheel = Parts::new();
-    wheel.ring(Vec3::ZERO, Vec3::Z, 0.13, 0.013);
+    wheel.ring(Vec3::ZERO, Vec3::Z, tower::GRIP, 0.016);
     for k in 0..5 {
         let (s, c) = (TAU * k as f32 / 5.0).sin_cos();
-        wheel.rod(Vec3::ZERO, Vec3::new(s, c, 0.0) * 0.13, 0.008, 8);
+        wheel.rod(Vec3::ZERO, Vec3::new(s, c, 0.0) * tower::GRIP, 0.009, 8);
     }
+    wheel.bead(0.028, Vec3::ZERO, LEVEL);
+    // One of its spokes has a knob, by which one sees how far round it is.
+    wheel.rod(
+        Vec3::Y * tower::GRIP,
+        Vec3::new(0.0, tower::GRIP, 0.075),
+        0.013,
+        10,
+    );
     let red = works.m.white.with_color_hex(0xc8321e);
     works.mover(wheel, red, "cutting-valve", VALVE)
 }
@@ -519,6 +519,24 @@ fn chair(works: &mut Works<'_>) {
 
 /// The key of the chain: large, of brass, on a red cork float, as keys are at a pool.
 pub fn key(scene: &mut Scene, brass: StandardMaterial, home: Pose3) -> Item {
+    let (key, float) = key_parts();
+    let parts = vec![
+        key.spawn(scene, brass, "cutting-key", home),
+        float.spawn(scene, plain(0xd23a22, 0.6, 0.0), "cutting-key-float", home),
+    ];
+    Item {
+        name: "key",
+        parts,
+        half: Vec3::new(0.07, 0.085, 0.03),
+        home,
+        mass: 0.12,
+        hold: Quat::IDENTITY,
+        nature: Nature::PLAIN,
+    }
+}
+
+/// Its brass and its float.
+pub fn key_parts() -> (Parts, Parts) {
     let mut key = Parts::new();
     key.ring(Vec3::Y * 0.045, Vec3::Z, 0.032, 0.007)
         .rod(Vec3::Y * 0.014, Vec3::Y * -0.075, 0.0075, 12)
@@ -550,19 +568,7 @@ pub fn key(scene: &mut Scene, brass: StandardMaterial, home: Pose3) -> Item {
             0.0025,
             6,
         );
-    let parts = vec![
-        key.spawn(scene, brass, "cutting-key", home),
-        float.spawn(scene, plain(0xd23a22, 0.6, 0.0), "cutting-key-float", home),
-    ];
-    Item {
-        name: "key",
-        parts,
-        half: Vec3::new(0.07, 0.085, 0.03),
-        home,
-        mass: 0.12,
-        hold: Quat::IDENTITY,
-        nature: Nature::PLAIN,
-    }
+    (key, float)
 }
 
 impl Slide {
@@ -576,7 +582,8 @@ impl Slide {
                 place.rotation = tower::half(side, open);
             }
         }
-        let turned = Quat::from_rotation_z(-tower::valve(t));
+        // It goes round with the take, whichever of its two handles is turned.
+        let turned = Quat::from_rotation_z(-room.wheel(Bay::Tower));
         place(scene, self.valve, Pose3::new(VALVE, turned));
         let water = tower::water(t);
         for node in [self.fall, self.run, self.splash] {

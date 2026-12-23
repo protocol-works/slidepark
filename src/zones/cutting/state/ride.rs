@@ -1,0 +1,109 @@
+//! Whoever stands on what hangs in a take: it keeps still for them, it lets them down gently if it does
+//! not, and water that falls back up takes them along.
+
+use relic::prelude::*;
+
+use super::super::plan::{Bay, LEDGE, LEDGE_AT, TOP_AT};
+use super::super::take::{self, ARM, CLOTS, POOL, RIM, SPRING, WIDE};
+use super::{Cutting, DIAMOND, Hold, bay_of, perch};
+use crate::player::RADIUS;
+
+impl Cutting {
+    /// Whether `feet` are where only what hangs there would bear them.
+    pub(super) fn over_nothing(feet: Vec3) -> Option<Bay> {
+        let reach = RADIUS * 0.5;
+        let pool = [POOL, ARM].iter().any(|(low, high)| {
+            feet.x > low.x + reach
+                && feet.x < high.x - reach
+                && feet.z > low.z + reach
+                && feet.z < high.z - reach
+        });
+        if pool && feet.y > 0.05 - take::DEEP {
+            return Some(Bay::Pool);
+        }
+        let (low, high) = LEDGE_AT;
+        let deck = feet.x > low.x && feet.x < TOP_AT.0.x && feet.z > low.y && feet.z < high.y;
+        (deck && feet.y > LEDGE + 0.05).then_some(Bay::Deck)
+    }
+
+    /// How far the take of `bay` runs back in `dt` with the diamond on. It does not while somebody
+    /// stands on something of it, or is on their way from one thing to the next, unless they stand on
+    /// water that falls back up under them; and that goes on until it is as high as it gets.
+    pub(super) fn unwinds(&self, bay: Bay, dt: f32) -> f32 {
+        let by = DIAMOND * dt;
+        match (self.hold, self.feet.and_then(Self::over_nothing)) {
+            (Hold::Rides(_), _) if bay == Bay::Pool => {
+                -by.min(self.reels[bay as usize].turned() - SPRING).max(0.0)
+            }
+            (Hold::Firm, Some(over)) if over == bay => 0.0,
+            _ => -by,
+        }
+    }
+
+    /// The lump that comes up out of the water under `feet` when time runs back from now.
+    fn lifts(&self, feet: Vec3) -> Option<usize> {
+        let t = self.t(Bay::Pool);
+        if !(SPRING + 0.02..SPRING + 6.0).contains(&t) {
+            return None;
+        }
+        let near = |index: usize| {
+            let at = take::lump(index, t.min(take::lands(index)));
+            let apart = (feet - at).with_y(0.0).length();
+            let on = apart < WIDE.1 + 0.12 && (feet.y - at.y.max(0.0)).abs() < 0.12;
+            on.then_some((index, apart))
+        };
+        (RIM..CLOTS)
+            .filter_map(near)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index)
+    }
+
+    /// Where the upper side of thing `index` is and how far it reaches, if it bears somebody now.
+    pub(super) fn bears(&self, index: usize) -> Option<(Vec3, f32)> {
+        let bay = bay_of(index);
+        let t = self.t(bay);
+        if self.hold == Hold::Rides(index) {
+            // Already while it is under the water.
+            return Some((take::lump(index, t), WIDE.1));
+        }
+        perch(index, t).filter(|_| self.stands(bay))
+    }
+
+    /// Lets down gently whoever stands on what gives way, and takes up whoever stands on what rises.
+    pub(super) fn let_down(&mut self, dt: f32, beside: bool) {
+        let Some(feet) = self.feet else {
+            self.hold = Hold::Firm;
+            return;
+        };
+        let over = Self::over_nothing(feet);
+        self.hold = match self.hold {
+            Hold::Firm => match over {
+                Some(Bay::Pool) if beside && self.lifts(feet).is_some() => {
+                    self.lifts(feet).map_or(Hold::Firm, Hold::Rides)
+                }
+                Some(bay) if !self.stands(bay) => Hold::LetDown(feet.y, 0.0),
+                _ => Hold::Firm,
+            },
+            Hold::Rides(index) => {
+                let at = take::lump(index, self.t(Bay::Pool));
+                let on = (feet - at).with_y(0.0).length() < WIDE.1 + RADIUS + 0.05
+                    && feet.y > at.y.max(0.0) - 0.25;
+                match (on, self.stands(Bay::Pool)) {
+                    (true, stands) if beside || !stands => Hold::Rides(index),
+                    (_, true) => Hold::Firm,
+                    (_, false) if over.is_some() => Hold::LetDown(feet.y, 0.0),
+                    _ => Hold::Firm,
+                }
+            }
+            Hold::LetDown(low, rests) => {
+                let sinks = feet.y < low - 0.02 * dt;
+                let rests = if sinks { 0.0 } else { rests + dt };
+                if over.is_none() || rests > 0.12 {
+                    Hold::Firm
+                } else {
+                    Hold::LetDown(feet.y, rests)
+                }
+            }
+        };
+    }
+}

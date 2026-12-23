@@ -57,7 +57,7 @@ pub fn build(works: &mut Works<'_>) -> Shape {
         Vec3::new(MIDDLE.x + WIDE + 0.5, 0.0, MIDDLE.z + WIDE + 0.5),
     );
     let mut inlay = Parts::new();
-    for (r, wide) in [(4.0, 0.05), (10.6, 0.07), (13.6, 0.12)] {
+    for (r, wide) in [(4.0, 0.22), (10.6, 0.24), (13.6, 0.30)] {
         inlay.sheet(120, 1, |u, v| {
             let at = MIDDLE + out(-u * TAU) * (r + wide * (0.5 - v));
             let at = at.with_z(at.z.max(0.0));
@@ -68,7 +68,7 @@ pub fn build(works: &mut Works<'_>) -> Shape {
     for k in 0..60 {
         let a = TAU * k as f32 / 60.0;
         let long = if k % 5 == 0 { 0.95 } else { 0.42 };
-        let at = MIDDLE + out(a) * (13.5 - long * 0.5) + Vec3::Y * 0.001;
+        let at = MIDDLE + out(a) * (13.43 - long * 0.5) + Vec3::Y * 0.001;
         inlay.cuboid(Vec3::new(0.05, 0.007, long), at, Quat::from_rotation_y(-a));
     }
     // The edge of the picture, and its seams.
@@ -234,6 +234,12 @@ fn gate(works: &mut Works<'_>) {
                 LEVEL,
             );
         }
+        // What the sun falls on along the way in is black iron, or it would outshine the picture.
+        black.cuboid(
+            Vec3::new(0.012, GATE.2, 0.975),
+            Vec3::new(x, GATE.2 * 0.5, 0.18),
+            LEVEL,
+        );
         let (a, b) = (x, x + side * 0.8);
         works.solid(
             Vec3::new(a.min(b), 0.0, -0.3),

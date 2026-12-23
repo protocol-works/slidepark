@@ -5,9 +5,9 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::lawn;
-use super::mats::{Works, glows, slab};
+use super::mats::{Works, glows, ground, slab};
 use super::plan::{DEEP, GATE, SEAMS, TOP_AT};
+use super::{hedge, lawn, outside};
 use crate::assets::TexKind;
 use crate::interact::kit::Parts;
 use crate::interact::things::{self, buntings};
@@ -16,9 +16,6 @@ use crate::zones::cinema::{hash, shash};
 
 /// How far away the sky is.
 const FAR: f32 = 58.0;
-
-/// How high the wall of the drum goes.
-const TALL: f32 = 58.0;
 
 /// Builds it.
 pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
@@ -40,7 +37,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             let edge = if side < 0.0 { GATE.0 - 1.4 } else { right };
             let u = if side < 0.0 { 1.0 - u } else { u };
             let at = Vec3::new(edge + side * 62.0 * u, -0.04, (DEEP - 0.2) * v);
-            (at, [at.x, at.z])
+            (at, ground(at.x, at.z))
         });
     }
     for side in [-1.0_f32, 1.0] {
@@ -48,113 +45,14 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         verge.sheet(8, 8, |u, v| {
             let u = if side < 0.0 { 1.0 - u } else { u };
             let at = Vec3::new(1.0 + side * (34.0 + 36.0 * u), -0.04, 44.0 * (1.0 - v));
-            (at, [at.x, at.z])
+            (at, ground(at.x, at.z))
         });
     }
     works.fix(verge, m.grass, "cutting-verge");
 
-    // The hedge round the picture. Nobody gets through it.
-    let mut hedge = Parts::new();
-    let mut bushes = Parts::new();
     let left = GATE.0 - 1.4;
-    let mut run = |a: Vec3, b: Vec3, high: f32| {
-        let along = (b - a).normalize_or(Vec3::X);
-        let out = along.cross(Vec3::Y);
-        let long = a.distance(b);
-        hedge.sheet((long * 2.0) as u32, 8, |u, v| {
-            // Up the front, over the top and down the back.
-            let round = PI * v;
-            let bulge = 0.10 * (u * long * 2.3).sin() + 0.06 * (u * long * 5.1 + v * 9.0).sin();
-            let wide = 0.45 + bulge;
-            let at = a + along * (u * long) + out * (-round.cos() * wide);
-            let y = (high + bulge) * round.sin().max(0.0).powf(0.35);
-            (at.with_y(y), [u * long, v * (2.0 * high + 0.9)])
-        });
-        let count = (long / 0.16) as u32;
-        for k in 0..count {
-            let id = k + (a.x * 7.0 + a.z * 13.0).abs() as u32;
-            let at = a + along * ((k as f32 + hash(id, 3)) / count as f32 * long);
-            let size = 0.55 + 0.35 * hash(id, 4);
-            let y = 0.2 + (high - 0.15) * hash(id, 5).sqrt();
-            let turn = Quat::from_rotation_y(shash(id, 6) * 0.5);
-            let face = turn * -along;
-            bushes.card(
-                at.with_y(y) - out * (0.42 + 0.1 * hash(id, 7)),
-                face * -size,
-                Vec3::Y * size,
-                [0.0, 0.0, 1.0, 1.0],
-            );
-        }
-        works.solids.push(crate::zone::Collider::aabb(
-            a.min(b) - Vec3::new(0.35, 0.0, 0.35),
-            a.max(b) + Vec3::new(0.35, 9.0, 0.35),
-        ));
-    };
-    let back = DEEP - 0.35;
-    run(
-        Vec3::new(left - 0.4, 0.0, back),
-        Vec3::new(5.0, 0.0, back),
-        1.9,
-    );
-    run(
-        Vec3::new(7.0, 0.0, back),
-        Vec3::new(right + 0.9, 0.0, back),
-        1.9,
-    );
-    run(
-        Vec3::new(left - 0.3, 0.0, 0.0),
-        Vec3::new(left - 0.3, 0.0, back),
-        2.1,
-    );
-    run(
-        Vec3::new(right + 0.5, 0.0, back),
-        Vec3::new(right + 0.5, 0.0, 0.0),
-        2.1,
-    );
-    works.solid(
-        Vec3::new(5.0, 0.0, DEEP - 0.7),
-        Vec3::new(7.0, 4.0, DEEP - 0.3),
-    );
-    works.fix(hedge, m.leaves.with_double_sided(true), "cutting-hedge");
-    let bushes = works.trinket(bushes, m.bush, "cutting-bushes");
-    works.unshaded(bushes);
-
-    // Trees, each a pair of cards, all of them behind the hedge.
-    let mut trees = Parts::new();
-    for k in 0..34 {
-        let round = PI * (1.06 + 0.88 * (k as f32 + 0.5 + 0.6 * shash(k, 11)) / 34.0);
-        let far = 17.0 + 21.0 * hash(k, 12);
-        let at = Vec3::new(1.0 + far * round.cos(), 0.0, -4.0 + far * round.sin());
-        // None over the slide, none on a path.
-        if lawn::taken(at, 1.6) {
-            continue;
-        }
-        let high = 6.5 + 4.5 * hash(k, 13);
-        // The four trees on the sheet, from where to where.
-        const KINDS: [(f32, f32); 4] = [
-            (0.002, 0.368),
-            (0.376, 0.584),
-            (0.592, 0.772),
-            (0.784, 0.99),
-        ];
-        let (from, to) = KINDS[(hash(k, 14) * 3.99) as usize];
-        let part = [from, 0.0, to, 1.0];
-        // Both cards face the pool, one a little to either side, and neither is ever seen on its edge.
-        let across = (at - Vec3::new(1.0, 0.0, -2.0))
-            .cross(Vec3::Y)
-            .normalize_or(Vec3::X);
-        for turn in [-0.42_f32, 0.42] {
-            let face = Quat::from_rotation_y(turn + shash(k, 15) * 0.12) * across;
-            trees.card(
-                at + Vec3::Y * (high * 0.5 - 0.3 + 0.03 * far),
-                face * high * 2.0 * (to - from),
-                Vec3::Y * high,
-                part,
-            );
-        }
-    }
-    let trees = works.trinket(trees, m.trees, "cutting-trees");
-    works.unshaded(trees);
+    hedge::build(works, left, right);
+    trees(works);
 
     // A second slide, that winds down among them.
     let mut flume = Parts::new();
@@ -225,25 +123,68 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let sky = works.trinket(sky, painted, "cutting-sky");
     works.unshaded(sky);
 
-    // The outside of the drum, round the gate, and as high as the sun must not look over it.
-    let mut wall = Parts::new();
-    let over = GATE.2 + 0.75;
-    let (left, right) = (GATE.0 - 0.7, GATE.1 + 0.7);
-    for (a, b) in [
-        (Vec3::new(-34.0, -0.5, -0.25), Vec3::new(left, TALL, 0.25)),
-        (Vec3::new(right, -0.5, -0.25), Vec3::new(36.0, TALL, 0.25)),
-        // The wall bulges out over the picture, as the inside of it is round.
-        (
-            Vec3::new(left - 0.01, over, -2.45),
-            Vec3::new(right + 0.01, TALL, -1.95),
-        ),
-        (
-            Vec3::new(left - 0.01, over, -2.0),
-            Vec3::new(right + 0.01, over + 0.08, 0.25),
-        ),
-    ] {
-        slab(&mut wall, a, b);
+    outside::build(works, ctx)
+}
+
+/// The five trees on the sheet: from where to where, and how high they are.
+const KINDS: [(f32, f32, f32); 5] = [
+    (0.0, 0.147, 15.0),
+    (0.155, 0.298, 14.0),
+    (0.31, 0.456, 16.0),
+    (0.456, 0.704, 9.0),
+    (0.704, 1.0, 9.5),
+];
+
+/// Trees, each a pair of cards, all of them behind the hedge: limes about the lawn, and at its far end
+/// poplars in a row, which stand there in the light of the air.
+fn trees(works: &mut Works<'_>) {
+    let m = works.m;
+    let (mut limes, mut poplars) = (Parts::new(), Parts::new());
+    let tree = |parts: &mut Parts, at: Vec3, kind: usize, grown: f32, id: u32| {
+        let (from, to, high) = KINDS[kind.min(KINDS.len() - 1)];
+        let high = high * grown;
+        // Both cards face the pool, one a little to either side, and neither is ever seen on its edge.
+        let across = (at - Vec3::new(1.0, 0.0, -2.0))
+            .cross(Vec3::Y)
+            .normalize_or(Vec3::X);
+        for turn in [-0.42_f32, 0.42] {
+            let face = Quat::from_rotation_y(turn + shash(id, 15) * 0.12) * across;
+            parts.card(
+                at + Vec3::Y * (high * 0.5 - 0.15),
+                face * high * 2.0 * (to - from),
+                Vec3::Y * high,
+                [from, 0.0, to, 1.0],
+            );
+        }
+    };
+    for k in 0..26 {
+        let round = PI * (1.04 + 0.92 * (k as f32 + 0.5 + 0.6 * shash(k, 11)) / 26.0);
+        let far = 17.0 + 17.0 * hash(k, 12);
+        let at = Vec3::new(1.0 + far * round.cos(), 0.0, -4.0 + far * round.sin());
+        // None over the slide, none on a path.
+        if lawn::taken(at, 1.6) {
+            continue;
+        }
+        let at = at.with_y(lawn::rise(at.x, at.z));
+        let kind = 3 + (hash(k, 14) > 0.5) as usize;
+        tree(&mut limes, at, kind, 0.72 + 0.4 * hash(k, 13), k);
     }
-    works.fix(wall, m.stucco, "cutting-outside");
-    Ok(())
+    for k in 0..34_u32 {
+        let round = PI * (1.03 + 0.94 * k as f32 / 33.0);
+        let far = 44.0 + 1.4 * shash(k, 16);
+        let at = Vec3::new(1.0 + far * round.cos(), 0.0, -4.0 + far * round.sin());
+        let at = at.with_y(lawn::rise(at.x, at.z));
+        tree(
+            &mut poplars,
+            at,
+            k as usize * 2 % 3,
+            0.78 + 0.22 * hash(k, 17),
+            k + 60,
+        );
+    }
+    let limes = works.trinket(limes, m.trees, "cutting-trees");
+    works.unshaded(limes);
+    let mut airy = m.trees.with_color_hex(0xc4d0c0).with_emissive(0.42);
+    airy.emissive = 0.42;
+    works.trinket(poplars, airy, "cutting-far-trees");
 }

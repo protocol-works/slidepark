@@ -1,5 +1,5 @@
-//! What there is to be seen of the first take: the corner of the pool, the water in the air, and the
-//! ball.
+//! What there is to be seen of the first take: the corner of the pool with its water, the board, and the
+//! ball. What the diver makes of the water is in [`super::splash`].
 
 use std::f32::consts::TAU;
 use std::sync::Arc;
@@ -9,27 +9,24 @@ use relic::prelude::*;
 use super::gust;
 use super::mats::{Works, place, slab};
 use super::plan::{Bay, DEEP as BACK, GATE};
+use super::splash::Splash;
 use super::state::{BALL, Cutting, FLYERS};
-use super::take::{self, BOARD, CLOTS, DEEP, DROPS, ENTRY, POOL, RIM, RINGS, WIDE};
+use super::take::{self, ARM, BOARD, DEEP, ENTRY, POOL, RIM, WIDE};
 use crate::interact::kit::{Parts, plain};
 use crate::zone::Collider;
 
 /// How thick what one stands on is, for the feet.
 const THICK: f32 = 0.10;
 
-/// How much water one looks through in a lump, from afar.
-const DEPTH: f32 = 0.7;
+/// How much lower the water stands than the paving round it.
+pub const LOWER: f32 = 0.03;
 
 /// The nodes that move.
 #[derive(Clone, Debug)]
 pub struct Set {
-    clots: [NodeId; CLOTS],
-    /// The bright edge of each, by which one sees from above where it ends.
-    lips: [NodeId; CLOTS],
-    drops: NodeId,
-    rings: [NodeId; RINGS],
+    splash: Splash,
     ball: [NodeId; 2],
-    surface: NodeId,
+    water: NodeId,
 }
 
 const LEVEL: Quat = Quat::IDENTITY;
@@ -49,7 +46,16 @@ pub fn steps() -> [(Vec3, Vec3); 3] {
 /// What is solid when the water stands still: its surface, and what hangs over it. Each is built where
 /// it would be at the height of the floor in the middle of the room, and put in its place by the machine.
 pub fn surface() -> Collider {
-    Collider::aabb(POOL.0 - Vec3::Y * 0.2, POOL.1)
+    let mut both = Parts::new();
+    for (low, high) in [POOL, ARM] {
+        slab(&mut both, low - Vec3::Y * 0.2, high);
+    }
+    Collider::Mesh {
+        mesh: Arc::new(both.mesh()),
+        position: Vec3::ZERO,
+        rotation: LEVEL,
+        scale: Vec3::ONE,
+    }
 }
 
 /// What is solid of thing `index` of those that bear somebody, with the middle of its upper side at the
@@ -101,31 +107,59 @@ pub fn build(works: &mut Works<'_>) -> Set {
     let mut lining = Parts::new();
     let (low, high) = POOL;
     let middle = low.midpoint(high);
-    let size = high - low;
-    lining.cuboid(
-        Vec3::new(size.x, 0.02, size.z),
-        middle - Vec3::Y * (DEEP - 0.01),
-        LEVEL,
-    );
-    for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
-        let at = middle + side * (size.x * 0.5 - 0.01) - Vec3::Y * (DEEP * 0.5);
-        let along = Vec3::new(side.z, 0.0, side.x).abs() * size.x;
-        lining.cuboid(side.abs() * 0.02 + along + Vec3::Y * DEEP, at, LEVEL);
+    // It goes on under the hedge and out of the picture.
+    for (low, high) in [POOL, ARM] {
+        slab(
+            &mut lining,
+            Vec3::new(low.x, -DEEP, low.z),
+            Vec3::new(high.x, 0.02 - DEEP, high.z),
+        );
+        works.solid(
+            Vec3::new(low.x, -DEEP - 0.4, low.z),
+            Vec3::new(high.x, -DEEP, high.z),
+        );
+    }
+    let mut wet = Parts::new();
+    let (end, beside) = (ARM.0.z, ARM.1.x);
+    for (a, b) in [
+        (high.with_z(end).with_x(low.x), high.with_x(low.x)),
+        (high.with_x(low.x), high),
+        (high, low.with_x(high.x)),
+        (low.with_x(high.x), low.with_x(beside)),
+        (low.with_x(beside), low.with_x(beside).with_z(end)),
+        (low.with_x(beside).with_z(end), low.with_z(end)),
+    ] {
+        let along = (b - a).normalize_or(Vec3::X);
+        // They go round it with the water on their left.
+        let off = Vec3::Y.cross(along) * 0.01;
+        let size = |thick: f32, tall: f32| {
+            along.abs() * a.distance(b) + off.abs() * thick * 100.0 + Vec3::Y * tall
+        };
+        lining.cuboid(
+            size(0.02, DEEP),
+            a.midpoint(b) + off - Vec3::Y * (DEEP * 0.5),
+            LEVEL,
+        );
+        // Where the water has been up to a moment ago the tiles are dark.
+        wet.cuboid(
+            size(0.006, 0.026),
+            a.midpoint(b) + off * 2.1 - Vec3::Y * 0.017,
+            LEVEL,
+        );
     }
     for (a, b) in steps() {
         slab(&mut lining, a, b);
         works.solid(a, b);
     }
     works.fix(lining, m.lining, "cutting-pool");
-    works.solid(
-        Vec3::new(low.x, -DEEP - 0.4, low.z),
-        Vec3::new(high.x, -DEEP, high.z),
-    );
+    let dark = m.lining.with_color_hex(0x7a8c86).with_roughness(0.08);
+    works.trinket(wet, dark, "cutting-wet");
     // The paving round it, and its rounded edge.
     let mut paving = Parts::new();
     let left = GATE.0 - 1.8;
     for (a, b) in [
-        (Vec3::new(left, -1.7, BACK), Vec3::new(high.x, 0.0, low.z)),
+        (Vec3::new(left, -1.7, BACK), Vec3::new(low.x, 0.0, low.z)),
+        (Vec3::new(beside, -1.7, BACK), Vec3::new(high.x, 0.0, low.z)),
         (Vec3::new(left, -1.7, low.z), Vec3::new(low.x, 0.0, high.z)),
         (Vec3::new(left, -1.7, high.z), Vec3::new(high.x, 0.0, 0.0)),
     ] {
@@ -135,11 +169,14 @@ pub fn build(works: &mut Works<'_>) -> Set {
     works.fix(paving, m.paving, "cutting-paving");
     let mut edge = Parts::new();
     for (a, b) in [
-        (low, low.with_x(high.x)),
-        (low, low.with_z(high.z)),
-        (high, high.with_x(low.x)),
+        (low.with_x(high.x), low.with_x(beside)),
+        (low.with_x(beside), low.with_x(beside).with_z(end)),
+        (low.with_z(end), low.with_z(high.z)),
+        // Its far end, on the other side of the hedge.
+        (low.with_x(beside).with_z(end), low.with_z(end)),
+        (high.with_x(low.x), high),
     ] {
-        let out = (a.midpoint(b) - middle).normalize_or(Vec3::X);
+        let out = (b - a).cross(Vec3::Y).normalize_or(Vec3::X);
         let along = (b - a).abs() + out.abs() * 0.30 + Vec3::Y * 0.05;
         edge.block(
             along,
@@ -171,7 +208,7 @@ pub fn build(works: &mut Works<'_>) -> Set {
             LEVEL,
         );
     }
-    let steel = plain(0xd9dcdc, 0.22, 0.95);
+    let steel = plain(0xe6e8e6, 0.24, 0.3);
     works.trinket(rails, steel, "cutting-rails");
     // The board, on its frame.
     let mut plank = Parts::new();
@@ -213,82 +250,46 @@ pub fn build(works: &mut Works<'_>) -> Set {
         BOARD + Vec3::new(-0.68, -0.06, 0.3),
     );
 
-    // The water. What stands in the air is clear, and what is behind it shows in it upside down.
-    let water = |thick: f32| {
-        StandardMaterial::refractive_glass(0xeaf7f6, 1.33, 0.04)
-            .with_thickness(thick)
-            .with_clearcoat(1.0, 0.04)
-            .with_emissive(0.05)
-            .with_rim(0.7)
-    };
-    let clots = std::array::from_fn(|index| {
-        let wide = if index < RIM { WIDE.0 } else { WIDE.1 };
-        works.mover(lump(index, wide), water(DEPTH), "cutting-clot", ENTRY)
-    });
-    let bright = StandardMaterial::from_hex(0xf4ffff)
-        .with_roughness(0.15)
-        .with_emissive(0.45)
-        .with_opacity(0.4);
-    let lips = std::array::from_fn(|index| {
-        let wide = if index < RIM { WIDE.0 } else { WIDE.1 };
-        let mut lip = Parts::new();
-        lip.sheet(64, 6, |u, v| {
-            let (a, round) = (u * TAU, v * TAU);
-            // Thick here and thin there, as light catches it.
-            let thick = 0.011 + 0.006 * (2.0 * a + index as f32).sin();
-            let r = wide * waver(index, a) + thick * round.cos();
-            let y = -0.010 + thick * round.sin();
-            (Vec3::new(a.cos() * r, y, a.sin() * r), [u, v])
-        });
-        let node = works.mover(lip, bright, "cutting-lips", ENTRY);
-        works.unshaded(node);
-        node
-    });
-    let mut drop = Parts::new();
-    drop.egg(Vec3::ONE, Vec3::ZERO, LEVEL);
-    let drops = works.scene.add_instanced_mesh(
-        InstancedMesh::new(Geometry::custom(drop.mesh()), water(0.25), DROPS)
-            .with_name("cutting-drops")
-            .with_pickable(false)
-            .with_frustum_culled(false),
+    // Its water has the time of the take: the ripples stand when that does, and so does the net of
+    // light on the tiles.
+    let size = Vec3::new(high.x - low.x, 0.0, high.z - end);
+    let water = works.scene.add_water(
+        Water::new(size.x - 0.02, size.z - 0.02)
+            .with_name("cutting-water")
+            .with_position(Vec3::new(middle.x, -LOWER, high.z - 0.5 * size.z))
+            .with_surface(
+                WaterSurface::lake()
+                    .with_layer(
+                        0,
+                        WaveLayer::new(Vec2::new(1.0, 0.4), 2.3, 0.10).with_strength(0.30),
+                    )
+                    .with_layer(
+                        1,
+                        WaveLayer::new(Vec2::new(-0.5, 1.0), 0.9, 0.07).with_strength(0.20),
+                    )
+                    .with_clock(0.0)
+                    .with_behind_glass(true)
+                    .with_distortion(0.6)
+                    .with_colors_hex(0x86dcd2, 0x0f6a72)
+                    .with_clarity(3.2)
+                    .with_shore_softness(0.0)
+                    .with_reflectivity(0.03)
+                    .with_roughness(0.06)
+                    .with_planar_reflection(true)
+                    .with_resolution_scale(0.5)
+                    .with_max_draw_distance(26.0)
+                    .with_cache_motion_threshold(0.01, 0.005)
+                    .with_redraw_interval(2)
+                    .with_caustics(0.45)
+                    .with_shoreline_foam(0.0),
+            ),
     );
-    let rings = std::array::from_fn(|_| {
-        let mut ring = Parts::new();
-        ring.sheet(72, 5, |u, v| {
-            let (s, c) = (u * TAU).sin_cos();
-            let r = 0.90 + 0.14 * v;
-            let high = (v * std::f32::consts::PI).sin();
-            (Vec3::new(c * r, high, s * r), [u, v])
-        });
-        let look = StandardMaterial::from_hex(0xd6ece8)
-            .with_roughness(0.05)
-            .transparent(0.16)
-            .with_double_sided(true)
-            .with_rim(0.0);
-        let node = works.mover(ring, look, "cutting-ring", ENTRY);
-        works.unshaded(node);
-        node
-    });
-    let mut plane = Parts::new();
-    plane.cuboid(
-        Vec3::new(size.x - 0.02, 0.004, size.z - 0.02),
-        middle - Vec3::Y * 0.006,
-        LEVEL,
-    );
-    let look = StandardMaterial::from_hex(0x2f8f92)
-        .with_roughness(0.04)
-        .transparent(0.42)
-        .with_rim(0.0);
-    let surface = works.trinket(plane, look, "cutting-water");
-    works.unshaded(surface);
+    let splash = super::splash::build(works);
     let ball = ball(works);
     Set {
-        clots,
-        lips,
-        drops,
-        rings,
+        splash,
         ball,
-        surface,
+        water,
     }
 }
 
@@ -314,30 +315,6 @@ fn ball(works: &mut Works<'_>) -> [NodeId; 2] {
     ]
 }
 
-/// How far out the edge of lump `index` goes in the direction `a`, as a share of its radius.
-fn waver(index: usize, a: f32) -> f32 {
-    let own = index as f32 * 1.7;
-    1.0 + 0.045 * (3.0 * a + own).sin() + 0.03 * (5.0 * a - own).sin()
-}
-
-/// A lump of water as it hangs in the air: nearly flat on top, round at its edge and full underneath,
-/// and no two alike.
-fn lump(index: usize, wide: f32) -> Parts {
-    let own = index as f32 * 1.7;
-    let mut lump = Parts::new();
-    lump.sheet(56, 20, |u, v| {
-        let (s, c) = (u * TAU).sin_cos();
-        let (out, up) = (v * std::f32::consts::PI).sin_cos();
-        let a = u * TAU;
-        let r = wide * out.max(0.0).powf(0.72) * waver(index, a);
-        // Heavier on one side than on the other.
-        let hangs = 0.21 + 0.05 * (a + own).sin() * out;
-        let y = if up > 0.0 { 0.03 * up } else { hangs * up };
-        (Vec3::new(c * r, y - 0.012, s * r), [u, v])
-    });
-    lump
-}
-
 impl Set {
     /// Draws the moment that `room` has come to.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
@@ -347,54 +324,9 @@ impl Set {
         for node in self.ball {
             place(scene, node, ball);
         }
-        for (index, node) in self.clots.iter().enumerate() {
-            let at = take::clot(index, t);
-            scene.set_visible(*node, at.is_some());
-            scene.set_visible(self.lips[index], at.is_some());
-            let (Some(at), Some(place)) = (at, scene.transform_mut(*node)) else {
-                continue;
-            };
-            place.position = at - Vec3::Y * room.low(index);
-            // It spreads as it is trodden on, and comes out of the water small.
-            let whole = ((at.y + 0.05) * 4.0).clamp(0.05, 1.0);
-            let quiver = 0.07 * room.quiver(at);
-            place.scale = Vec3::new(whole + quiver, whole * (1.0 - 2.0 * quiver), whole + quiver);
-            let same = *place;
-            if let Some(place) = scene.transform_mut(self.lips[index]) {
-                *place = same;
-            }
-            // What it would bend into sight from beside the picture is not known, so it bends little
-            // when it is right under the eyes.
-            if let Some(look) = scene.material_mut(*node) {
-                look.thickness = DEPTH * ((room.near(at) - 1.4) / 1.6).clamp(0.1, 1.0);
-            }
-        }
-        for (index, node) in self.rings.iter().enumerate() {
-            let ring = take::ring(index, t);
-            scene.set_visible(*node, ring.is_some());
-            if let (Some((at, radius, high)), Some(place)) = (ring, scene.transform_mut(*node)) {
-                place.position = at;
-                place.scale = Vec3::new(radius, high, radius);
-            }
-        }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.drops) {
-            mesh.refit_matrices(|slot, matrix| {
-                let hidden = Mat4::from_scale_rotation_translation(
-                    Vec3::splat(1e-4),
-                    LEVEL,
-                    ENTRY - Vec3::Y * 0.5,
-                );
-                *matrix = take::drop(slot, t).map_or(hidden, |drop| {
-                    let size = Vec3::new(drop.size, drop.size * drop.long, drop.size);
-                    let turn = Quat::from_rotation_arc(Vec3::Y, drop.along);
-                    Mat4::from_scale_rotation_translation(size, turn, room.nudged(drop.at))
-                });
-            });
-        }
-        // What stands still shines like glass, and what moves is duller.
-        if let Some(look) = scene.material_mut(self.surface) {
-            look.opacity = 0.42 + 0.10 * room.set(Bay::Pool);
-            look.roughness = 0.12 - 0.08 * room.set(Bay::Pool);
+        self.splash.draw(scene, room);
+        if let Some(water) = scene.water_mut(self.water) {
+            water.surface.clock = Some(t);
         }
     }
 }

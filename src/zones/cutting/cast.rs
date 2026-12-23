@@ -195,7 +195,7 @@ fn act(index: usize, guest: &mut Casual, t: f32, just: impl Fn(f32) -> bool) {
             guest.act(match t {
                 t if t < 1.8 || (7.6..9.3).contains(&t) => {
                     let (s, c) = tower::valve(t).sin_cos();
-                    Act::Offer(VALVE + Vec3::new(s, c, 0.0) * 0.13)
+                    Act::Offer(VALVE + Vec3::new(s, c, 0.0) * tower::GRIP)
                 }
                 t if (10.1..11.4).contains(&t) => Act::Offer(PADLOCK),
                 t if (13.0..14.4).contains(&t) => Act::Offer(Vec3::new(5.2, TOP + 1.4, -4.6)),

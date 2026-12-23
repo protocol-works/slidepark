@@ -1,5 +1,6 @@
 //! The time of one part of the picture, which goes forwards and backwards with its wheel.
 
+use super::super::plan::Bay;
 use super::super::take::LONG;
 
 /// How much slower time goes by at a moment that is worth stopping at, and for how long.
@@ -7,10 +8,9 @@ const DWELLS: (f32, f32) = (0.8, 0.6);
 /// Slower than this, in seconds of the take per second, it stands still, once it has done so for a moment.
 const STILL: f32 = 0.012;
 const SETS: f32 = 0.10;
-/// How near to such a moment it is left to settle there by itself, how long after the last touch, and
-/// how fast. Nearer than that, what flies looks as if it hung, but leans too much to bear anybody:
-/// nobody is left standing before such a picture.
-const NEAR: f32 = 1.0;
+/// Where a wheel is left near a moment at which something bears whoever climbs it, it settles there by
+/// itself, so long after the last touch and so fast: nobody is left standing before a stair that only
+/// looks like one. Anywhere else it stays where it is left. How near that is says [`Bay::pulls`].
 const AFTER: f32 = 0.12;
 const DRAWS: f32 = 3.6;
 
@@ -93,7 +93,8 @@ impl Reel {
     }
 
     /// Moves time on by `hand`, or by `own` if it goes by itself. Returns how fast it went.
-    pub fn step(&mut self, dt: f32, hand: f32, own: f32, moments: &[f32]) -> f32 {
+    pub fn step(&mut self, dt: f32, hand: f32, own: f32, bay: Bay) -> f32 {
+        let moments = bay.moments();
         let was = self.t(moments);
         // The take has two ends, and the hand feels the way back at once.
         self.turned = (self.turned + hand + own).clamp(0.0, LONG);
@@ -103,8 +104,8 @@ impl Reel {
             self.idle + dt
         };
         if self.idle > AFTER {
-            let near = |at: &&f32| (**at - self.turned).abs() < NEAR;
-            if let Some(at) = moments.iter().find(near) {
+            let near = |(at, pull): &(&f32, &f32)| (**at - self.turned).abs() < **pull;
+            if let Some((at, _)) = moments.iter().zip(bay.pulls()).find(near) {
                 self.turned += (at - self.turned) * (1.0 - (-DRAWS * dt).exp());
                 if (at - self.turned).abs() < 0.004 {
                     self.turned = *at;

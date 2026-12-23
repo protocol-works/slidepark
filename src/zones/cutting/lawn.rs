@@ -5,9 +5,10 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::mats::Works;
+use super::mats::{Works, ground};
 use super::plan::DEEP;
 use super::slide;
+use super::take::ARM;
 use crate::assets::TexKind;
 use crate::interact::kit::Parts;
 use crate::zone::{BuildCtx, BuildResult};
@@ -17,7 +18,7 @@ use crate::zones::cinema::{hash, shash};
 const BACK: f32 = 48.0;
 
 /// How high the lawn is over there.
-fn rise(x: f32, z: f32) -> f32 {
+pub fn rise(x: f32, z: f32) -> f32 {
     let v = ((DEEP - 0.2 - z) / BACK).clamp(0.0, 1.0);
     1.5 * (v * v) + 0.5 * v * (x * 0.13).sin() - 0.04
 }
@@ -63,6 +64,10 @@ fn way(index: usize) -> [Vec3; 6] {
 /// Whether something at `at` would stand in the way of the slide or on a path.
 pub fn taken(at: Vec3, room: f32) -> bool {
     let flat = |p: Vec3| p.with_y(0.0).distance(at.with_y(0.0));
+    let pool = at.clamp(ARM.0, ARM.1);
+    if flat(pool) < room + 0.35 {
+        return true;
+    }
     (0..40).any(|k| {
         let share = k as f32 / 39.0;
         flat(slide::course(share)) < room + 0.9
@@ -83,11 +88,22 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         .with_rim(0.0);
     let meadow = there.texture(works.scene, "veg_meadow_atlas.png", TexKind::Color)?;
 
+    // Round the end of the pool, which comes through under the hedge.
     let mut lawn = Parts::new();
-    lawn.sheet(30, 16, |u, v| {
-        let (x, z) = (1.0 + (u - 0.5) * 124.0, DEEP - 0.2 - BACK * v);
-        (Vec3::new(x, rise(x, z), z), [x, z])
-    });
+    let front = DEEP - 0.2;
+    let (from, to) = (ARM.0.x - 0.28, ARM.1.x + 0.28);
+    for (left, right, near, cells) in [
+        (-61.0, from, front, 16),
+        (from, to, ARM.0.z - 0.28, 2),
+        (to, 63.0, front, 18),
+    ] {
+        lawn.sheet(cells, 20, |u, v| {
+            // Closer together where one is close to it.
+            let v = v * v;
+            let (x, z) = (left + (right - left) * u, near + (front - BACK - near) * v);
+            (Vec3::new(x, rise(x, z), z), ground(x, z))
+        });
+    }
     works.fix(lawn, m.grass, "cutting-lawn");
 
     let mut paths = Parts::new();

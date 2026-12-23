@@ -47,7 +47,7 @@ def main() -> None:
     ], "No refunds before", CREAM, RED), (0, 0))
     sheet.paste(board("TODAY", [
         ("A dive", "pool, left wheel"), ("A gust", "sun deck, middle"), ("The water", "slide, right wheel"),
-        ("A key is thrown", "a little later"),
+        ("A key is thrown", "a little later"), ("Going up", "stand on the water, look back"),
     ], "and as often as you like", BLUE, CREAM), (512, 0))
     # Chips at the edges, where the iron shows.
     pick = random.Random(4)

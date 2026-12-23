@@ -12,21 +12,27 @@ mod cone;
 mod deck;
 mod desk;
 mod drum;
+mod echo;
 mod film;
 mod gust;
+mod hedge;
 mod kiosk;
 mod lawn;
+mod liquid;
 mod mats;
+mod outside;
 mod park;
 mod plan;
 mod play;
 mod set;
 mod slide;
+mod splash;
 mod state;
 mod take;
 #[cfg(test)]
 mod tests;
 mod tower;
+mod tunnel;
 
 use std::f32::consts::TAU;
 
@@ -71,6 +77,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let heads = cast.heads();
     let deck = deck::build(&mut works, ctx, heads)?;
     let slide = slide::build(&mut works);
+    let echo = echo::build(&mut works, deck.paper);
+    let tunnel = tunnel::build(&mut works, ctx)?;
     let cone = cone::build(&mut works);
     park::build(&mut works, ctx)?;
     lawn::build(&mut works, ctx)?;
@@ -110,15 +118,17 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.post = without_ghosts(post);
 
     let by = machine.clone();
-    let wheels = desk.wheels;
+    let (wheels, valve) = (desk.wheels, slide.valve);
     zone.puzzle = Some(Box::new(move |_: &mut Scene| {
-        gameplay(wheels, vec![key.clone(), toy.clone()], &by)
+        gameplay(wheels, valve, vec![key.clone(), toy.clone()], &by)
     }));
     zone.animate = Some(Box::new(move |scene, time| {
         let room = machine.borrow();
         pool.draw(scene, &room);
         deck.draw(scene, &room, &heads);
         slide.draw(scene, &room);
+        echo.draw(scene, &room);
+        tunnel::draw(tunnel, scene, &room);
         cone.draw(scene, &room);
         desk.draw(scene, &room);
         film.draw(scene, &room, time);
@@ -230,8 +240,13 @@ fn shots(arrival: Pose) -> Vec<Shot> {
 }
 
 /// What there is to do.
-fn gameplay(wheels: [NodeId; 3], items: Vec<Item>, machine: &Shared<Cutting>) -> Gameplay {
-    let toys = wheels
+fn gameplay(
+    wheels: [NodeId; 3],
+    valve: NodeId,
+    items: Vec<Item>,
+    machine: &Shared<Cutting>,
+) -> Gameplay {
+    let mut toys: Vec<Toy> = wheels
         .into_iter()
         .zip(HUBS)
         .map(|(wheel, hub)| Toy {
@@ -247,6 +262,17 @@ fn gameplay(wheels: [NodeId; 3], items: Vec<Item>, machine: &Shared<Cutting>) ->
             wheel: Some(Wheel::pawled(-TAU, 12)),
         })
         .collect();
+    // A second handle on the third take, for whoever is up there and finds the slide dry.
+    toys.push(Toy {
+        name: "valve",
+        verb: "Turn",
+        focus: tower::VALVE,
+        radius: tower::GRIP + 0.10,
+        parts: vec![valve],
+        states: 1,
+        start: 0,
+        wheel: Some(Wheel::pawled(-TAU, 8)),
+    });
     let chain = Collider::aabb(
         WAY_OUT + Vec3::new(-0.95, 0.0, 0.26),
         WAY_OUT + Vec3::new(0.95, 1.6, 0.36),
