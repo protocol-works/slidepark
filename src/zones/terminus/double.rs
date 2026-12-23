@@ -52,7 +52,7 @@ impl Hangs {
     }
 
     /// Where somebody up there sees `at`, in their own Terminus.
-    pub fn from_over(self, at: Vec3) -> Vec3 {
+    pub fn back(self, at: Vec3) -> Vec3 {
         let off = self.rotation().inverse() * (at - MIDDLE - Vec3::Y * self.high);
         MIDDLE + Vec3::new(off.x, -off.y, -off.z)
     }
@@ -146,7 +146,7 @@ mod tests {
             for lit in 0..4 {
                 let hangs = Hangs::on(lit, since);
                 let at = Vec3::new(-3.0, 1.7, 4.0);
-                assert!(hangs.from_over(hangs.over(at)).distance(at) < 1e-3);
+                assert!(hangs.back(hangs.over(at)).distance(at) < 1e-3);
                 assert!(hangs.over(MIDDLE).distance(MIDDLE + Vec3::Y * hangs.high) < 1e-3);
             }
         }

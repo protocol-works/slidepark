@@ -10,9 +10,9 @@ use crate::zone::yaw_forward;
 
 pub fn build(set: &mut Set<'_>) {
     let (mut stone, mut mould) = (Parts::new(), Parts::new());
-    for k in 0..3 {
-        raise(&mut stone, &mut mould, arch(k), THROUGH[k]);
-        solids(set, arch(k), THROUGH[k]);
+    for (k, through) in THROUGH.into_iter().enumerate() {
+        raise(&mut stone, &mut mould, arch(k), through);
+        solids(set, arch(k), through);
     }
     let (ashlar, dressed) = (set.skins.ashlar, set.skins.stone);
     set.put(stone, ashlar, "terminus-arches", 0);

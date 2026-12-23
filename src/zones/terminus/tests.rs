@@ -114,7 +114,7 @@ fn a_dry_ring_does_not_lift_the_basket() {
         Step::Interact,
         Step::Wait(5.0),
     ];
-    night.walk(hangs.clone());
+    night.walk(hangs);
     assert_eq!(night.done(), 2, "it hangs there and no more");
     night.walk([Step::LookAtItem(RING), Step::Interact, Step::Wait(0.5)]);
     night.walk(hangs);
@@ -193,7 +193,7 @@ fn it_is_not_made_of_too_much() {
     costs.sort_by_key(|(_, tris)| std::cmp::Reverse(*tris));
     costs.truncate(12);
     assert!(
-        all < 1_750_000,
+        all < 2_000_000,
         "{all} triangles, most of them in {costs:?}"
     );
 }

@@ -42,7 +42,7 @@ enum Part {
     Conducts,
     /// Under the first arch, showing where the slide is.
     Points,
-    /// On the bench in the waiting room, the feet up on a step.
+    /// On the bench in the waiting room, the feet against a step that belongs elsewhere.
     Sits,
     /// At the ticket machine.
     Pays,
@@ -100,8 +100,8 @@ fn roles() -> Vec<Role> {
         ),
         role(
             Part::Sits,
-            bench - Vec3::X * 0.35,
-            bench - Vec3::Z * 9.0,
+            bench + Vec3::X * 0.27,
+            bench + Vec3::new(0.27, 0.0, -9.0),
             (0, 2),
             shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)),
             1.03,
@@ -283,10 +283,12 @@ impl Cast {
         self.crowd.draw(scene, |k| there(k).then(|| self.here[k]));
         let waters = now.lit == 2;
         self.wall.draw(scene, |_| waters.then_some(self.gardener));
-        // Too small to be seen on the first visit.
+        // Too small to be seen on the first visit, and in a crowd nobody counts them.
         self.over.draw(scene, |k| match k.checked_sub(1) {
             None => (now.lit > 0).then_some(self.double),
-            Some(k) => (now.lit > 0 && there(k)).then(|| self.others[k]),
+            Some(k) => {
+                (now.lit > 0 && there(k) && (now.lit < 3 || k % 2 == 0)).then(|| self.others[k])
+            }
         });
     }
 
@@ -334,7 +336,7 @@ impl Cast {
         };
         self.double.go(feet, 3.4, yaw);
         self.double
-            .watch((self.still > 1.2).then(|| hangs.from_over(now.eye)));
+            .watch((self.still > 1.2).then(|| hangs.back(now.eye)));
         self.double.act(if self.still > 4.0 && self.still < 8.0 {
             Act::Wave
         } else {
@@ -409,7 +411,9 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             let beat = (time * 0.12).fract();
             match now.pole {
                 Pole::Up if beat < 0.5 => {
-                    (Some(plan::KNOT), Act::HangUp(plan::KNOT + Vec3::Y * 0.3))
+                    // As high as an arm goes, and once more, and it is not enough.
+                    let up = 0.5 + 0.3 * (time * 2.4).sin();
+                    (Some(plan::KNOT), Act::Point(plan::KNOT + Vec3::Y * up))
                 }
                 Pole::Up if beat < 0.62 => (Some(plan::KNOT), Act::Rest),
                 // Nothing to be done. But there is somebody with a head.

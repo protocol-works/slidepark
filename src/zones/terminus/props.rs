@@ -25,14 +25,14 @@ pub fn buoy() -> Pose3 {
     )
 }
 
-/// Where the two loose slabs lie: one is the step one gets off the tram by, the other is under
+/// Where the two loose slabs lie: one is the step one gets off the tram by, the other is at
 /// somebody's feet.
 pub fn lent() -> [Pose3; 2] {
     let half = SLAB.y * 0.5;
     [
         Pose3::new(Vec3::new(-1.86, half + 0.002, 4.62), Quat::IDENTITY),
         Pose3::new(
-            plan::SHELTER + Vec3::new(-0.35, half + 0.002, 0.55),
+            plan::SHELTER + Vec3::new(0.27, half + 0.002, 0.34),
             Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
         ),
     ]

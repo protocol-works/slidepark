@@ -234,7 +234,7 @@ fn last() -> Vec<Step> {
         steps.extend([Step::Interact, Step::Wait(1.8)]);
     }
     steps.extend([
-        Step::WalkTo(Vec3::new(-9.0, 0.0, 4.0)),
+        Step::WalkTo(Vec3::new(-11.2, 0.0, 4.0)),
         Step::LookAt(clock),
         Step::Shot("iris"),
         Step::Goggles,

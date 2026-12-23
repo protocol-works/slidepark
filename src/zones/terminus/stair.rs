@@ -61,7 +61,7 @@ fn flies(k: usize, off: f32, over: bool) -> Pose3 {
     let home = top - Vec3::Y * size.y * 0.5;
     let rest = size.y * 0.5 + 0.004;
     let long = (2.0 * (home.y - rest) / PULL).sqrt();
-    let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+    let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
     let speed = Vec3::new(0.10, 0.0, side * (1.45 - 0.05 * k as f32));
     let off = off.clamp(-long, long);
     let way = if over { off } else { -off };
