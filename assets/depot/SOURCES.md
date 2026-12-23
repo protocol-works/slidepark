@@ -15,7 +15,7 @@ Every file in this folder was made for this project; nothing is third-party.
 - `photos88_albedo.png` and `office88_albedo.jpg`: the strips of the photo booth, the spines of the
   ledgers, the face of the clock and a cork board, drawn for this project with a script
   (`tools/paint_photos.py`, NumPy and Pillow, fixed seeds) and set in Inter SemiBold (as above).
-- The other `*88*` files: the brick, concrete, boards, liveries, puddles, rubble and earth of August
+- The other `*88*` files: the brick, concrete, boards, liveries, enamel, puddles, rubble and earth of August
   1988, made for this project from this folder's own textures and seeded noise with
   `tools/paint_1988.py` (NumPy and Pillow).
 - All other textures in this folder: generated or procedural assets made for this project.

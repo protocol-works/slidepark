@@ -79,7 +79,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let size = pow(hash(floor(cell) + 17.0), 6.0);
     let off = length(fract(cell) - 0.5);
     dark += mix(vec3<f32>(0.75, 0.85, 1.0), vec3<f32>(1.0, 0.86, 0.7), hash(floor(cell) + 5.0))
-        * step(0.975, pick) * smoothstep(0.10 + 0.16 * size, 0.0, off) * (0.10 + 1.3 * size) * smoothstep(0.06, 0.4, up);
+        * step(0.975, pick) * smoothstep(0.10 + 0.16 * size, 0.0, off) * (0.10 + 1.3 * size) * smoothstep(0.06, 0.4, up)
+        // They are the first to go.
+        * smoothstep(0.5, 0.92, night);
     // As the eye sees it, and not as a lamp would: or all of the night would be grey as soon as it begins to go.
     var c = dawn * pow(dark / dawn, vec3<f32>(night));
     c *= mix(vec3<f32>(1.0), vec3<f32>(1.38, 0.98, 1.06), 4.0 * night * (1.0 - night));

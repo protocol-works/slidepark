@@ -69,12 +69,15 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let slope = max(abs(along), vec3<f32>(1e-4));
     let to_side = (half.x - p.x * sign(along.x)) / slope.x;
     let to_end = select(p.y, half.y - p.y, along.y > 0.0) / slope.y;
-    let deep = clamp(min(min(to_side, to_end), DEPTH), 0.0, DEPTH);
+    // Its corners are lost in the light.
+    let round = exp(-to_side * 3.0) + exp(-to_end * 3.0) + exp(-DEPTH * 3.0);
+    let deep = clamp(-log(round) / 3.0, 0.0, DEPTH);
     let near = 1.0 - smoothstep(2.4, 5.5, ahead);
     let at = mix(p, p + along * deep, near);
-    let t = mix(1.0, deep / DEPTH, near);
+    // The more lit air one looks through the brighter it is.
+    let t = mix(1.0, (1.0 - exp(-deep / 0.7)) / (1.0 - exp(-DEPTH / 0.7)), near);
     // Brightest where the sun of the other room is low.
-    let heart = exp(-pow((at.y - 1.0) / 0.68, 2.0));
+    let heart = exp(-pow((mix(at.y, 1.0, 0.65 * near) - 1.0) / 0.68, 2.0));
     let day = mix(vec3<f32>(0.80, 0.33, 0.09), vec3<f32>(1.40, 0.83, 0.34), heart);
     let dark = mix(mix(vec3<f32>(1.7, 0.45, 0.07), vec3<f32>(4.2, 1.55, 0.30), heart),
         mix(vec3<f32>(1.5, 0.52, 0.12), vec3<f32>(3.0, 1.35, 0.36), heart), near);
@@ -84,9 +87,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let look = normalize(p - eye);
     let to = vec3<f32>(0.0, 1.2, p.z - 1.3) - eye;
     let off = length(to - look * dot(to, look));
-    let glow = exp(-off * off / 0.26) + 0.15 * exp(-off * off / 1.4);
-    let calm = mix(day * (1.0 + 0.35 * near), dark, night) * (1.0 - mix(0.6, 0.5, near) * side * side * side)
-        * (0.72 + 0.28 * t) + vec3<f32>(1.9, 1.35, 0.70) * glow * near;
+    let glow = exp(-off * off / 0.42) + 0.15 * exp(-off * off / 1.4);
+    let calm = mix(day * (1.0 + 0.9 * near), dark, night) * (1.0 - mix(0.6, 0.2, near) * side * side * side)
+        * (0.42 + 0.58 * t) + vec3<f32>(2.5, 1.8, 0.98) * glow * near;
     // Dust that hangs in it, at three depths, and hardly moves.
     var motes = 0.0;
     for (var i = 0; i < 3; i++) {
@@ -95,9 +98,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let cell = floor(on);
         let spot = vec2<f32>(hash(cell + 1.7), hash(cell + 5.1)) * 0.7 + 0.15;
         let off = length(fract(on) - spot);
-        motes += step(0.85, hash(cell)) * smoothstep(0.11, 0.0, off) * smoothstep(far - 0.1, far + 0.1, deep);
+        motes += step(0.93, hash(cell)) * pow(smoothstep(0.24, 0.0, off), 2.0) * smoothstep(far - 0.1, far + 0.1, deep);
     }
-    let dusty = calm + vec3<f32>(1.5, 1.15, 0.75) * motes * near * mix(0.3, 1.0, night);
+    let dusty = calm + vec3<f32>(1.5, 1.15, 0.75) * motes * near * mix(0.25, 0.7, night);
     // As it goes it is a flood of light, white at last, and not a veil.
     let c = mix(dusty, vec3<f32>(3.0, 2.3, 1.45), 1.0 - bright);
     let there = pow(bright, 1.7);

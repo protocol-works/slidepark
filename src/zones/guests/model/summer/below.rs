@@ -80,6 +80,13 @@ pub(in crate::zones::guests) fn shoe() -> Geometry {
             let at = Vec3::new(wide * k * squared(s), y, -0.062 - 0.140 * k * squared(c));
             (at, [u * 0.45, 0.37 + v * 0.08])
         });
+        // The tread: bars across the ball of the foot and the heel, and nothing under the arch.
+        for z in [-0.176_f32, -0.154, -0.132, -0.110, -0.088, 0.010, 0.032, 0.054] {
+            let along = (z + 0.062) / 0.140;
+            let half = 0.047 * (1.0 - along * along).max(0.0).powf(0.36);
+            let size = Vec3::new(half * 2.0, 0.005, 0.012);
+            white.cuboid(size, Vec3::new(0.0, 0.0005, z), Quat::IDENTITY);
+        }
         // Five laces and the tongue.
         for k in 0..5_u8 {
             let k = f32::from(k);
@@ -105,6 +112,13 @@ pub(in crate::zones::guests) fn shoe() -> Geometry {
                 Vec3::new(0.029 * s * k, y, 0.018 - 0.038 * c * k),
                 [u * 0.3, 0.3],
             )
+        });
+        // What is between the bars of the tread.
+        dark.sheet(20, 1, |u, v| {
+            let (s, c) = (TAU * u).sin_cos();
+            let (wide, k) = (0.049 + 0.006 * c, 0.95 * (0.02 + 0.98 * v));
+            let at = Vec3::new(wide * k * squared(s), 0.002, -0.062 - 0.140 * k * squared(c));
+            (at, [u * 0.3, 0.3])
         });
     });
     done(parts)

@@ -1,7 +1,6 @@
-//! What grows round the way of the last tram: petals of iron and glass that open out of both doorways into
-//! the shed, row upon row, a rose in the round window over them, a tunnel of them outside the door, and the
-//! long funnel over the hill, with neon in its leading and a spiral at its end. All of it glows and turns,
-//! and nothing of it is quick.
+//! What grows round the way of the last tram: petals of lead and glass all along the walls of the shed, a rose in
+//! the round window over the doors, and the long funnel over the hill, with neon wound round it and a spiral at its
+//! end. All of it glows and turns, and nothing of it is quick.
 
 use std::f32::consts::TAU;
 
@@ -12,14 +11,19 @@ use super::super::{HALF_L, TRACKS, TRAM_Z};
 use super::path::axis;
 use super::petals::{self, Petal};
 use super::state::ease;
+use crate::interact::kit::{Parts, plain};
+use crate::interact::spec::Pose3;
+use crate::interact::things;
 use crate::neon::{Neon, Shape, Turns, hue};
 use crate::vision::{Bloom, Stuff, pane_colour, petals as in_glass};
 
 /// How bright what grows outside is, and how bright the petals in the shed.
 const GLOWS: f32 = 1.5;
 const WITHIN: f32 = 0.85;
+/// How bright the lamps are that wander, for all of them.
+const WANDERS: f32 = 0.6;
 /// The funnel: where it opens and where it ends, metres out along the axis, and how wide it is there.
-const FUNNEL: [(f32, f32); 2] = [(27.0, 9.6), (134.0, 5.4)];
+const FUNNEL: [(f32, f32); 2] = [(20.0, 12.4), (134.0, 5.4)];
 /// The lamps that wander through the shed: the colour of each, how bright it is, and its rounds. They come in by
 /// the doors, but for the last two, which come from the far end.
 const LAMPS: [(f32, f32, (Vec3, Vec3)); 6] = [
@@ -35,11 +39,14 @@ const LAMPS: [(f32, f32, (Vec3, Vec3)); 6] = [
 /// All of it.
 pub struct Blooms {
     neon: Neon,
-    /// The rose, the tunnel, the funnel and the spiral, and when each of them comes.
-    grown: [(NodeId, f32, f32); 4],
+    /// The rose, the funnel and the spiral, and when each of them comes.
+    grown: [(NodeId, f32, f32); 3],
     iron: NodeId,
     glass: NodeId,
     petals: Vec<Petal>,
+    /// The tubes round some of them, and which those are.
+    tubes: NodeId,
+    edged: Vec<Petal>,
     lamps: Vec<usize>,
 }
 
@@ -52,7 +59,11 @@ fn along(w: f32) -> Transform {
     }
 }
 
-/// The long funnel, seen from its far end, which is where the axis Z begins: a lace of petals, and neon.
+/// The colours of the glass of the funnel, ring after ring from the mouth on: amber, rose, green.
+const BANDS: [f32; 9] = [0.60, 0.42, 0.41, 0.24, 0.42, 0.58, 0.62, 0.42, 0.30];
+
+/// The long funnel, seen from its far end, which is where the axis Z begins: petals from the mouth on, laced where it
+/// is far away, and neon wound round them.
 fn funnel() -> (Vec<(Mat4, f32)>, Shape) {
     let [(near, mouth), (far, end)] = FUNNEL;
     let long = axis(near).distance(axis(far));
@@ -63,15 +74,18 @@ fn funnel() -> (Vec<(Mat4, f32)>, Shape) {
             Vec2::new(wide(k), long * (1.0 - k))
         })
         .collect();
-    const FOLDS: usize = 22;
-    let whole = Bloom::over(&line, FOLDS as u32, 1.7, 0.0, (0.58, 1.04));
-    // Two rows of every five, and between them the night.
+    const FOLDS: usize = 26;
+    let whole = Bloom::over(&line, FOLDS as u32, 1.5, 0.0, (0.0, 0.0));
     let lace = (whole.places().enumerate())
-        .filter(|(i, _)| matches!(i / FOLDS % 5, 0 | 1))
-        .map(|(_, petal)| petal)
+        .filter(|(nth, _)| {
+            let ring = nth / FOLDS;
+            // Whole at first, and then two rows of every four, and between them the night.
+            ring < 18 || ring % 4 < 2
+        })
+        .map(|(nth, (at, _))| (at, BANDS[(nth / FOLDS) % BANDS.len()]))
         .collect();
     let mut shape = Shape::default();
-    const STRANDS: u32 = 7;
+    const STRANDS: u32 = 4;
     const STEPS: u32 = 110;
     for strand in 0..STRANDS {
         let points: Vec<Vec3> = (0..=STEPS)
@@ -81,21 +95,42 @@ fn funnel() -> (Vec<(Mat4, f32)>, Shape) {
                 (Vec2::from_angle(turn) * (wide(k) - 0.25)).extend(long * (1.0 - k))
             })
             .collect();
-        let hue = 0.50 + 0.14 * (strand % 2) as f32;
-        shape.tube(&points, hue, hue + 0.42);
+        let hue = 0.42 + 0.18 * (strand % 2) as f32;
+        shape.tube(&points, hue, hue + 0.30);
     }
-    const RINGS: u32 = 13;
+    const RINGS: u32 = 9;
     for ring in 0..=RINGS {
         let k = ring as f32 / RINGS as f32;
-        let points: Vec<Vec3> = (0..=40_u32)
+        let points: Vec<Vec3> = (0..=56_u32)
             .map(|i| {
-                let turn = Vec2::from_angle(i as f32 / 40.0 * TAU);
+                let turn = Vec2::from_angle(i as f32 / 56.0 * TAU);
                 (turn * (wide(k) - 0.1)).extend(long * (1.0 - k))
             })
             .collect();
-        shape.tube(&points, 0.62 + 0.34 * k, 0.72 + 0.34 * k);
+        shape.tube(&points, 0.44 + 0.3 * k, 0.48 + 0.3 * k);
     }
     (lace, shape)
+}
+
+/// The iron the mouth of the funnel is held in: a wheel of lattice, in the coordinates of [`funnel`].
+fn mouth() -> Parts {
+    let [(near, wide), (far, _)] = FUNNEL;
+    let long = axis(near).distance(axis(far));
+    const BAYS: u32 = 44;
+    let on = |i: u32, r: f32, z: f32| (Vec2::from_angle(i as f32 / BAYS as f32 * TAU) * (wide + r)).extend(long + z);
+    let mut iron = Parts::new();
+    for i in 0..BAYS {
+        let j = i + 1;
+        for (r, z) in [(0.05, 0.35), (0.95, 0.35), (0.05, -0.75), (0.95, -0.75)] {
+            iron.rod(on(i, r, z), on(j, r, z), 0.075, 6);
+        }
+        let (a, b) = if i % 2 == 0 { (0.05, 0.95) } else { (0.95, 0.05) };
+        iron.rod(on(i, a, 0.35), on(j, b, 0.35), 0.045, 5)
+            .rod(on(i, a, -0.75), on(j, b, -0.75), 0.045, 5)
+            .rod(on(i, 0.05, -0.75), on(i, 0.05, 0.35), 0.05, 5)
+            .rod(on(i, 0.95, -0.75), on(j, 0.95, 0.35), 0.045, 5);
+    }
+    iron
 }
 
 impl Blooms {
@@ -116,27 +151,15 @@ impl Blooms {
             place,
             round(70.0),
         );
-        // The tunnel: from the wall out, round the way of the empty track.
-        let line: Vec<Vec2> = (0..=8)
-            .map(|i| {
-                let k = i as f32 / 8.0;
-                Vec2::new(4.3 - 1.75 * (1.0 - k * k), -11.0 + 11.0 * (1.0 - k))
-            })
-            .collect();
-        let throat = Bloom::over(&line, 18, 1.75, 0.18, (0.84, 0.52));
-        let (tunnel, _) = throat.raise(
-            scene,
-            &mut neon,
-            stuff,
-            (0.035, 3, GLOWS),
-            along(0.35),
-            round(-64.0),
+        // Lead: grey, and never quite dark.
+        let lead = stuff.with_frames(
+            stuff.iron.with_color_hex(0xc6c4c0).with_metallic(0.35).with_roughness(0.42).with_clearcoat(0.0, 0.2),
         );
         // The funnel over the hill.
         let (lace, shape) = funnel();
-        let long = neon.hang(scene, &shape, 0.17, along(FUNNEL[1].0), round(90.0));
+        let long = neon.hang(scene, &shape, 0.12, along(FUNNEL[1].0), round(90.0));
         let on: Vec<Mat4> = lace.iter().map(|(at, _)| *at).collect();
-        let (iron, mut glass) = in_glass(stuff, &on);
+        let (iron, mut glass) = in_glass(&lead, &on);
         for (i, (_, turn)) in lace.iter().enumerate() {
             glass.set_color_at(i, pane_colour(*turn, i as u32));
         }
@@ -144,27 +167,39 @@ impl Blooms {
         neon.dress(scene, iron, 0.0);
         let glass = scene.add_instanced_mesh(glass);
         neon.dress(scene, glass, GLOWS * 1.6);
+        let held = mouth().spawn(scene, lead.iron, "late-mouth", Pose3::new(Vec3::ZERO, Quat::IDENTITY));
+        things::tiny(scene, held);
+        neon.dress(scene, held, 0.0);
         let spiral = Shape::spiral(15.0, 5, 1.9, 16.0, 0.44);
         let spiral = neon.hang(scene, &spiral, 0.34, along(140.0), round(-52.0));
 
         let all = petals::all(windows, &super::bunting::flags());
         let folded: Vec<Mat4> = all.iter().map(|petal| petal.at(0.0)).collect();
-        // Lead that catches what light there is along its edges.
-        let lead = stuff.with_frames(
-            stuff.iron.with_color_hex(0xb4aea6).with_metallic(0.9).with_roughness(0.34).with_clearcoat(0.6, 0.18),
-        );
         let (iron, mut glass) = in_glass(&lead, &folded);
         for (i, petal) in all.iter().enumerate() {
             let pane = pane_colour(petal.hue, 7000 + i as u32);
-            glass.set_color_at(i, pane.map(|c| c * petal.clear));
+            // Some have the lamp right behind them, and some have next to none.
+            let own = relic::core::math::hash(i as i32, 611);
+            glass.set_color_at(i, pane.map(|c| c * petal.clear * (0.35 + 1.15 * own * own)));
         }
         let ready = |mesh: InstancedMesh| {
             mesh.with_cast_shadow(false)
-                .with_frustum_culled(false)
                 .with_reflect_in_mirrors(true)
         };
         let iron = scene.add_instanced_mesh(ready(iron));
         let glass = scene.add_instanced_mesh(ready(glass));
+        // Now and then one has a tube round it.
+        let edged: Vec<Petal> = all.iter().enumerate().filter(|(i, _)| i % 6 == 2).map(|(_, petal)| *petal).collect();
+        let mut tubes = InstancedMesh::from_matrices(
+            Geometry::custom(petals::edge()),
+            plain(0xffffff, 1.0, 0.0),
+            edged.iter().map(|petal| petal.at(0.0)),
+        );
+        for (i, petal) in edged.iter().enumerate() {
+            let [r, g, b, _] = hue(petal.hue + 0.12);
+            tubes.set_color_at(i, [r, g, b]);
+        }
+        let tubes = scene.add_instanced_mesh(ready(tubes.with_name("late-edges")).with_reflect_in_mirrors(false));
         let lamps = (LAMPS.iter())
             .map(|(turn, ..)| {
                 let [r, g, b, _] = hue(*turn);
@@ -177,13 +212,14 @@ impl Blooms {
             neon,
             grown: [
                 (rose, 6.4, 3.0),
-                (tunnel, 2.4, 5.0),
-                (long, 4.6, 8.0),
+                (long, 3.4, 8.0),
                 (spiral, 3.0, 7.0),
             ],
             iron,
             glass,
             petals: all,
+            tubes,
+            edged,
             lamps,
         };
         blooms.hide(scene);
@@ -192,7 +228,7 @@ impl Blooms {
 
     /// Everything that has to be out of sight when it is another year.
     pub fn hide(&self, scene: &mut Scene) {
-        for node in (self.grown.iter().map(|(node, ..)| *node)).chain([self.iron, self.glass]) {
+        for node in (self.grown.iter().map(|(node, ..)| *node)).chain([self.iron, self.glass, self.tubes]) {
             scene.set_visible(node, false);
         }
         for lamp in &self.lamps {
@@ -213,36 +249,39 @@ impl Blooms {
         }
         self.neon.run(scene, time, 0.8 * ease((t - 1.5) / 2.0));
         let open = t > 3.4;
-        for node in [self.iron, self.glass] {
+        for (node, petals) in [(self.iron, &self.petals), (self.glass, &self.petals), (self.tubes, &self.edged)] {
             scene.set_visible(node, open);
             if let Some(mesh) = scene.instanced_mesh_mut(node).filter(|_| open) {
                 mesh.refit_matrices(|index, matrix| {
-                    if let Some(petal) = self.petals.get(index) {
+                    if let Some(petal) = petals.get(index) {
                         *matrix = petal.at(t);
                     }
                 });
             }
         }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.glass) {
-            mesh.material.emissive = WITHIN * ease((t - 3.4) / 4.0);
+        for (node, bright) in [(self.glass, WITHIN), (self.tubes, 2.6)] {
+            if let Some(mesh) = scene.instanced_mesh_mut(node) {
+                mesh.material.emissive = bright * ease((t - 3.4) / 4.0);
+            }
         }
         for (i, (lamp, (_, bright, (middle, wide)))) in self.lamps.iter().zip(LAMPS).enumerate() {
             let own = i as f32 / LAMPS.len() as f32;
             let round = (own + time / 44.0) * TAU;
             let (sin, cos) = round.sin_cos();
-            let from = if i < 4 { 4.0 } else { 6.5 };
+            // Only once it is dark.
+            let from = if i < 4 { 6.5 } else { 8.5 };
             if let Some(light) = scene.point_lights_mut().get_mut(*lamp) {
                 let way = Vec3::new(cos, (round * 2.0).sin(), -sin * cos.abs().max(0.4));
                 light.position = middle + wide * way;
-                light.intensity = bright * ease((t - from) / 5.0);
+                light.intensity = WANDERS * bright * ease((t - from) / 5.0);
             }
         }
     }
 }
 
-/// How the light of the evening goes as the night comes in, `0.0..=1.0`.
+/// How the light of the evening goes as the night comes in, `0.0..=1.0`. It is gone before the roof goes.
 pub fn dusk(t: f32) -> f32 {
-    ease((t - 1.5) / 9.0)
+    ease((t - 0.8) / 6.4)
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 
 use relic::prelude::*;
 
+use super::apart::{Apart, cut::under_one};
 use super::board::{Gate, bracket, papers};
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::queue::{CONDUCTOR, DOOR_Z, LISTENER, OUTFITS};
@@ -31,7 +32,7 @@ pub struct Show {
     loose: Loose,
     /// The flags that turn into petals, and those that hang there until then.
     bunting: Bunting,
-    strings: Vec<NodeId>,
+    strings: NodeId,
     steps: Steps,
     /// The car, whose meshes were all built in place, and its bracket.
     car: Vec<NodeId>,
@@ -45,6 +46,8 @@ pub struct Show {
     clock: Clock,
     /// What glows round the rails and far out in the sky.
     blooms: Shared<Blooms>,
+    /// The wall with the doorways and the roof, which go, and what hangs there instead.
+    apart: Shared<Apart>,
     /// The hole in the evening, what stands in the windows, the shadow under the car, and the stars that
     /// have come in.
     night: NodeId,
@@ -54,9 +57,12 @@ pub struct Show {
     under: NodeId,
     stars: NodeId,
     dust: Dust,
-    /// What of the shed of today is not there in 1988.
-    today: Vec<NodeId>,
+    /// What of the shed of today is not there in 1988, under one node.
+    today: NodeId,
     valley: Vec<NodeId>,
+    /// The hill with all that is on it, which sinks away in the night, and how far it had sunk when it was last drawn.
+    land: Vec<NodeId>,
+    sunk: Shared<f32>,
     /// What has a light of its own by day, and what the yard is paved with.
     pale: Vec<NodeId>,
     yard: Vec<NodeId>,
@@ -69,6 +75,8 @@ pub struct Show {
     /// How high the car was when it was last drawn, and whether there was anybody.
     lifted: Shared<f32>,
     crowded: Shared<bool>,
+    /// Whether there is a sun that would throw their shadows.
+    shaded: Shared<bool>,
 }
 
 /// Builds all of it, and says which of it is there when.
@@ -107,11 +115,15 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         .filter(|(_, node)| node.name == "bunting-flags")
         .map(|(id, _)| id)
         .collect();
+    let groups = then.built.groups;
+    under_one(scene, groups.strings, strings);
+    let today = (then.panes.into_iter()).chain(then.leaves).chain(then.drums.1).collect();
+    under_one(scene, groups.today, today);
     let below = steps::below(scene, kit);
     show(flags::SUMMER, &below);
     let steps = Steps::new(scene, kit);
     show(flags::RISEN, &steps.nodes());
-    let half = Vec2::new(tram::HALF_WID + 0.55, tram::HALF_LEN + 0.7);
+    let half = Vec2::new(rails::OPEN - 0.12, tram::HALF_LEN + 0.7);
     let under = sky::under(scene, rails::UNDER, half);
     let stars = sky::stars(scene);
     let over = sky::over(scene);
@@ -120,7 +132,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     show(flags::SUMMER, &[windows]);
     show(flags::SUMMER, &fresh::whole(scene, kit, then.wreck));
     show(flags::SUMMER, &booth::high_chair(scene, kit));
-    show(flags::SUMMER, &[sky::shade(scene), sky::marks(scene)]);
+    let shade = sky::shade(scene);
+    show(flags::SUMMER, &[shade, sky::marks(scene)]);
     let lamp = booth::lamp(scene);
     let walkman = worn::walkman(scene, kit);
     let watch = worn::watch(scene, kit);
@@ -158,13 +171,15 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     for node in small {
         things::tiny(scene, node);
     }
+    let apart = Apart::new(scene, then.built, &kit.coats.shed, &kit.vision);
     Show {
+        apart: Shared::new(apart),
         people: Holiday::new(scene, &OUTFITS),
         gate,
         rails,
         loose,
         bunting,
-        strings,
+        strings: groups.strings,
         steps,
         car: then.car.into_iter().chain(below).collect(),
         bracket,
@@ -180,8 +195,10 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         under,
         stars,
         over,
-        today: (then.panes.into_iter()).chain(then.leaves).chain(then.drums.1).collect(),
+        today: groups.today,
         valley: then.valley,
+        land: then.land.into_iter().chain([shade]).collect(),
+        sunk: Shared::new(0.0),
         pale: then.pale,
         yard: then.yard,
         dust: Dust::new(scene, kit),
@@ -190,13 +207,14 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         saloon,
         lifted: Shared::new(0.0),
         crowded: Shared::new(false),
+        shaded: Shared::new(true),
     }
 }
 
 /// The lamps under the roof of the car when it hangs in the air.
 const SALOON: [(Vec3, (u32, f32, f32)); 2] = [
-    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z + 3.6), (0xffb866, 5.0, 7.0)),
-    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 4.0, 7.0)),
+    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z + 3.6), (0xffb866, 1.6, 7.0)),
+    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 1.3, 7.0)),
 ];
 
 /// What of their light falls out at the door and through the window at the front.
@@ -206,6 +224,8 @@ const AGLOW: [(Vec3, (u32, f32, f32)); 2] = [
     (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 0.4, 1.55)),
 ];
 
+/// When the hill begins to sink, in seconds after the car let go, how long it takes, and how deep it goes.
+const SINKS: (f32, f32, f32) = (4.8, 11.0, 95.0);
 /// How bright the painted valley is in the evening.
 const VALLEY: f32 = 1.05;
 
@@ -248,7 +268,7 @@ impl Light {
     }
 
     fn of(scene: &Scene, pale: &[NodeId], yard: &[NodeId], car: &[NodeId]) -> Self {
-        let stays = |node: &NodeId| if yard.contains(node) { 0.05 } else { 0.42 };
+        let stays = |node: &NodeId| if yard.contains(node) { 0.03 } else { 0.20 };
         Self {
             sun: scene.directional_light.intensity,
             fill: scene.studio_fill_intensity,
@@ -274,7 +294,7 @@ impl Light {
         }
     }
 
-    /// Lets the night in: what is left is the last of the sun through the roof, and the lamps.
+    /// Lets the night in: what is left is a little of what the walls remember, and the lamps.
     /// Whoever is `aboard` looks out of the bright car, `0.0..=1.0`.
     fn fade(&mut self, scene: &mut Scene, dark: f32, aboard: f32) {
         if self.faded == (dark, aboard) {
@@ -282,9 +302,9 @@ impl Light {
         }
         self.faded = (dark, aboard);
         let keeps = |share: f32| 1.0 - (1.0 - share) * dark;
-        scene.directional_light.intensity = self.sun * keeps(0.07);
-        scene.studio_fill_intensity = self.fill * keeps(0.45);
-        scene.environment_intensity = self.sky * keeps(0.55);
+        scene.directional_light.intensity = self.sun * (1.0 - ease(dark / 0.62));
+        scene.studio_fill_intensity = self.fill * keeps(0.20);
+        scene.environment_intensity = self.sky * keeps(0.22);
         if let Some(sky) = &mut scene.environment {
             sky.background_intensity = self.beyond * keeps(0.015);
         }
@@ -296,7 +316,7 @@ impl Light {
             }
         }
         if let Some(volume) = &mut scene.irradiance_volume {
-            volume.intensity = self.volume * keeps(0.50) * (1.0 - 0.55 * aboard);
+            volume.intensity = self.volume * keeps(0.20) * (1.0 - 0.55 * aboard);
         }
         for &(node, own) in &self.pale {
             if let Some(material) = scene.material_mut(node) {
@@ -330,6 +350,8 @@ impl Show {
         let night = late.night();
         let summer = night.filter(|(_, year)| *year == Year::Then);
         self.fresh.wear(scene, summer.is_some());
+        let rose = summer.map(|(night, _)| (night.risen(), night.tear()));
+        self.apart.borrow_mut().draw(scene, rose, night.map_or(0.0, |(night, _)| night.time));
         if let Some((night, _)) = summer {
             self.crowded.replace(true);
             self.people(scene, night);
@@ -384,14 +406,21 @@ impl Show {
                 paint.emissive = VALLEY * (1.0 - 0.996 * dark);
             }
         }
-        // Some of it comes and goes by the first lap's own rules, so it is made as small as nothing.
-        let size = if summer.is_some() { Vec3::ZERO } else { Vec3::ONE };
-        let hung = if summer.is_some_and(|(night, _)| night.risen() > 0.0) { Vec3::ZERO } else { Vec3::ONE };
-        let today = self.today.iter().map(|node| (*node, size));
-        for (node, size) in today.chain(self.strings.iter().map(|node| (*node, hung))) {
-            if let Some(place) = scene.transform_mut(node).filter(|place| place.scale != size) {
-                place.scale = size;
+        let sinks = summer.map_or(0.0, |(night, _)| ease((night.risen() - SINKS.0) / SINKS.1));
+        if self.sunk.replace(sinks) != sinks {
+            for node in &self.land {
+                if let Some(place) = scene.transform_mut(*node) {
+                    place.position.y = -SINKS.2 * sinks;
+                    // At the very end it is far below, black before black.
+                    place.scale = Vec3::splat(if sinks < 1.0 { 1.0 } else { 0.0 });
+                }
             }
+        }
+        scene.set_visible(self.today, summer.is_none());
+        scene.set_visible(self.strings, summer.is_none_or(|(night, _)| night.risen() <= 0.0));
+        // No sun, no shadows.
+        if self.shaded.replace(dark < 1.0) != (dark < 1.0) {
+            self.people.shade(scene, dark < 1.0);
         }
         if let Some((night, Year::Film)) = night {
             let sway = 0.012 * (night.time * 0.9).sin();

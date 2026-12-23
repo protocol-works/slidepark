@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::super::{DOOR_HALF, HALF_L, HALF_W, TRACKS, sun_dir};
 use super::Kit;
-use crate::interact::kit::{Parts, plain};
+use crate::interact::kit::plain;
 
 /// How many motes there are.
 const MOTES: usize = 900;
@@ -17,6 +17,16 @@ pub struct Dust {
     node: NodeId,
     /// Where each of them hangs.
     homes: Vec<Vec3>,
+}
+
+/// Something no larger than a point or two of the picture: eight faces, a metre from the middle to each corner.
+pub fn speck() -> MeshData {
+    let corners = [Vec3::X, Vec3::Y, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Y, Vec3::NEG_Z];
+    let vertices = (corners.iter())
+        .map(|at| Vertex::new(at.to_array(), at.to_array(), [0.0; 2]))
+        .collect();
+    let faces = [[0, 1, 2], [0, 5, 1], [0, 2, 4], [0, 4, 5], [3, 2, 1], [3, 1, 5], [3, 4, 2], [3, 5, 4]];
+    MeshData::new(vertices, faces.into_iter().flatten().collect())
 }
 
 /// A place in one of the beams, whose openings are `windows` and the doors.
@@ -44,9 +54,7 @@ fn home(index: usize, windows: &[(f32, f32)]) -> Vec3 {
 impl Dust {
     pub fn new(scene: &mut Scene, kit: &Kit) -> Self {
         let look = plain(0xffd9a0, 1.0, 0.0).with_emissive(1.5);
-        let mut mote = Parts::new();
-        mote.bead(1.0, Vec3::ZERO, Quat::IDENTITY);
-        let mesh = InstancedMesh::new(Geometry::custom(mote.mesh()), look, MOTES)
+        let mesh = InstancedMesh::new(Geometry::custom(speck()), look, MOTES)
             .with_name("late-dust")
             .with_cast_shadow(false)
             .with_receive_shadow(false)
@@ -88,6 +96,15 @@ impl Dust {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_speck_is_not_inside_out() {
+        let mesh = speck();
+        for three in mesh.indices.chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(mesh.vertices[three[i] as usize].pos));
+            assert!((b - a).cross(c - a).dot(a + b + c) > 0.0, "{three:?}");
+        }
+    }
 
     #[test]
     fn it_hangs_in_the_shed() {
