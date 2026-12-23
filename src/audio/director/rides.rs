@@ -6,7 +6,7 @@ use super::super::passing::{passing, trolley};
 use super::super::reels::{Reel, reel};
 use super::{Director, snap_count};
 use crate::goggles::Viewer;
-use crate::links::{LINKS, SIGN_DARK};
+use crate::links::{LINKS, SIGN_DARK, STRIKE_PAUSE, STRIKES_IN_A_ROW};
 
 /// The name of the link `ride` is on, and how far along it is, as a fraction.
 fn on_the_way(ride: &Ride) -> (&'static str, f32) {
@@ -20,7 +20,68 @@ pub(super) fn film(ride: &Ride) -> Option<Reel> {
     reel(link, at)
 }
 
+/// Five notes that go together in any order, as rates of the old piano's low key.
+const NOTES: [f32; 5] = [1.0, 1.125, 1.25, 1.5, 1.6875];
+
 impl Director {
+    /// The one thing there is to use on a ride: the bell of the tram, or what rings beside a slide of
+    /// the last lap, each with a note of its own by where it is.
+    pub(super) fn pulled(&mut self, prev: &Snapshot, snap: &Snapshot) {
+        let ride = match snap.place {
+            Where::Ride(ride) => ride,
+            _ => return,
+        };
+        let glass = match on_the_way(&ride).0 {
+            "slide-terminus-deep-sky" => true,
+            "slide-deep-sky-terminus" => false,
+            _ => {
+                self.mix.push(Cue::head(Sound::TramBell).with_gain(0.7));
+                return;
+            }
+        };
+        let note = |k: usize| NOTES[k % NOTES.len()];
+        let own = (ride.s / 2.15) as usize * 3 + snap.pulls as usize;
+        let (low, ring) = if glass { (1.0, 1.15) } else { (0.5, 0.55) };
+        self.mix.push(
+            Cue::head(Sound::PianoNote)
+                .with_gain(0.42)
+                .with_rate(low * note(own)),
+        );
+        self.mix.push(
+            Cue::head(Sound::GlassClink)
+                .with_gain(if glass { 0.34 } else { 0.20 })
+                .with_rate(ring * note(own)),
+        );
+        let (row, last) = if snap.pulls > prev.pulls.max(1) {
+            self.struck
+        } else {
+            (0, f32::NEG_INFINITY)
+        };
+        let row = if snap.time - last < STRIKE_PAUSE {
+            row + 1
+        } else {
+            1
+        };
+        self.struck = (row, snap.time);
+        if row != STRIKES_IN_A_ROW {
+            return;
+        }
+        // It is answered: the glass runs up ahead, or she does, low and long.
+        for k in 0..NOTES.len() {
+            let after = 0.55 + 0.26 * k as f32;
+            let up = Cue::head(Sound::PianoNote)
+                .with_gain(0.30)
+                .with_rate(low * note(k));
+            self.schedule(snap.time + after, up);
+        }
+        if !glass {
+            self.schedule(
+                snap.time + 1.0,
+                Cue::head(Sound::WhaleLook).with_gain(0.8).with_rate(0.75),
+            );
+        }
+    }
+
     /// The rides of the third lap: less of the slide and more of what is put there instead, once
     /// everything else has its level.
     pub(super) fn reel(&mut self, snap: &Snapshot) {

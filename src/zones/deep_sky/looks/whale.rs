@@ -162,30 +162,23 @@ fn eyes_apart(whole: &MeshData) -> [MeshData; 2] {
     })
 }
 
-/// Her, in every state she is in.
-pub struct Whale {
-    alive: NodeId,
-    eyes: NodeId,
-    galaxy: NodeId,
-    within: NodeId,
-    bones: NodeId,
-    sockets: [NodeId; HOLES],
-    lines: NodeId,
-    stars: NodeId,
-    /// The rims of the three places, dark and waiting.
-    rims: [NodeId; HOLES],
-    /// How far her stroke has come, and how much it swings.
-    phase: f32,
-    swing: f32,
-    looks: f32,
-    lit: [f32; HOLES],
-    /// How much of the drawing is left.
-    drawn: f32,
-    then: f32,
+const LOOK: Look<'static> = Look {
+    stroke: (1.0, 0.5),
+    bend: 0.0,
+    relief: 1.0,
+    wet: 0.75,
+    straps: &[],
+};
+
+/// What all her shaders know of her.
+struct Cut {
+    hide: (TextureId, TextureId),
+    stroke: String,
+    place: String,
 }
 
-impl Whale {
-    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+impl Cut {
+    fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let mut map = |file: &str, kind| -> BuildResult<TextureId> {
             Ok(register(scene, &ctx.assets.texture(file, kind)?))
         };
@@ -215,41 +208,28 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
             hinge.y,
             hinge.z,
         );
-        let look = Look {
-            stroke: (1.0, 0.5),
-            bend: 0.0,
-            relief: 1.0,
-            wet: 0.75,
-            straps: &[],
+        Ok(Self {
+            hide,
+            stroke,
+            place,
+        })
+    }
+
+    /// Her by night, in the drawing's place: her skin of `mesh`, the stars in her and her bones.
+    fn night(&self, scene: &mut Scene, mesh: Geometry) -> [NodeId; 3] {
+        let module = |parts: &[&str]| {
+            let all = [
+                MODULE_WGSL,
+                COMMON_WGSL,
+                &self.stroke,
+                &self.place,
+                SPINE_WGSL,
+            ];
+            let text = all.iter().chain(parts).copied().collect::<String>();
+            dressed(ShaderMaterial::new(text), self.hide, LOOK)
         };
-        let whole = wide_eyed(whale::whole(&MAKE));
-        let [glass, balls] = eyes_apart(&whole).map(Geometry::custom);
-        let mesh = Geometry::custom(whole);
-        let parts = [
-            &stroke,
-            &place,
-            SPINE_WGSL,
-            SWIM_WGSL,
-            SKIN_WGSL,
-            WITHIN_WGSL,
-            ALIVE_WGSL,
-        ];
-        let skin = dressed(sunken(true, &parts), hide, look);
-        let eyes = scene.add(unseen(balls, skin.clone(), "her-eyes"));
-        let skin = skin.transparent().with_depth_write(false);
-        let alive = scene.add(unseen(glass, skin, "sky-whale"));
         let opens = SWIM_WGSL.replacen("var own = p;", JAW_WGSL, 1);
-        let module = [
-            MODULE_WGSL,
-            COMMON_WGSL,
-            &stroke,
-            &place,
-            SPINE_WGSL,
-            &opens,
-            WITHIN_WGSL,
-            GALAXY_WGSL,
-        ];
-        let mut light = dressed(ShaderMaterial::new(module.concat()), hide, look)
+        let mut light = module(&[&opens, WITHIN_WGSL, GALAXY_WGSL])
             .transparent()
             .with_depth_write(false)
             .with_double_sided(true);
@@ -257,32 +237,102 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
             light.uniforms[1 + k] = plan::hole(k).0.extend(0.0).to_array();
         }
         let galaxy = scene.add(unseen(mesh, light, "galaxy-whale"));
-
-        let module = [
-            MODULE_WGSL,
-            COMMON_WGSL,
-            &stroke,
-            &place,
-            SPINE_WGSL,
-            STARS_WGSL,
-        ];
-        let stars = dressed(ShaderMaterial::new(module.concat()), hide, look)
+        let stars = module(&[STARS_WGSL])
             .additive()
             .with_depth_write(false)
             .with_double_sided(true);
         let dots = Geometry::custom(sparks::mesh(&fill()));
         let within = scene.add(unseen(dots, stars, "stars-within"));
-        let module = [
-            MODULE_WGSL,
-            COMMON_WGSL,
-            &stroke,
-            &place,
-            SPINE_WGSL,
-            bones::BONES_WGSL,
-        ];
-        let gilt = dressed(ShaderMaterial::new(module.concat()), hide, look);
         let frame = Geometry::custom(bones::bones());
-        let bones = scene.add(unseen(frame, gilt, "her-bones"));
+        let bones = scene.add(unseen(frame, module(&[bones::BONES_WGSL]), "her-bones"));
+        [galaxy, within, bones]
+    }
+}
+
+/// Her as she is once all her stars are there, somewhere else than in her room.
+pub struct Abroad {
+    nodes: [NodeId; 3],
+    phase: f32,
+}
+
+impl Abroad {
+    /// `place` is where she is, and how large.
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, place: Transform) -> BuildResult<Self> {
+        let cut = Cut::new(scene, ctx)?;
+        let whole = Geometry::custom(wide_eyed(whale::whole(&MAKE)));
+        let nodes = cut.night(scene, whole);
+        for node in nodes {
+            if let Some(own) = scene.transform_mut(node) {
+                *own = place;
+            }
+            if let Some(shader) = scene.shader_mut(node) {
+                for hole in &mut shader.uniforms[1..=HOLES] {
+                    hole[3] = 1.0;
+                }
+                shader.uniforms[5] = [1.15, 0.0, 0.0, 0.0];
+            }
+        }
+        // Of her bones the third uniform row is not a hole, but how much of her is sea.
+        if let Some(shader) = scene.shader_mut(nodes[2]) {
+            shader.uniforms[5] = [0.0; 4];
+        }
+        Ok(Self { nodes, phase: 0.0 })
+    }
+
+    pub fn show(&mut self, scene: &mut Scene, time: f32, dt: f32, there: bool) {
+        self.phase = (self.phase + dt * 0.42) % (TAU * 100.0);
+        for node in self.nodes {
+            scene.set_visible(node, there);
+            if let Some(shader) = scene.shader_mut(node) {
+                shader.uniforms[0] = [1.0, self.phase, 1.0, 0.0];
+                shader.uniforms[STROKE][1] = 0.22;
+                shader.uniforms[4][0] = time;
+            }
+        }
+    }
+}
+
+/// Her, in every state she is in.
+pub struct Whale {
+    alive: NodeId,
+    eyes: NodeId,
+    galaxy: NodeId,
+    within: NodeId,
+    bones: NodeId,
+    sockets: [NodeId; HOLES],
+    lines: NodeId,
+    stars: NodeId,
+    /// The rims of the three places, dark and waiting.
+    rims: [NodeId; HOLES],
+    /// How far her stroke has come, and how much it swings.
+    phase: f32,
+    swing: f32,
+    looks: f32,
+    lit: [f32; HOLES],
+    /// How much of the drawing is left.
+    drawn: f32,
+    then: f32,
+}
+
+impl Whale {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let cut = Cut::new(scene, ctx)?;
+        let whole = wide_eyed(whale::whole(&MAKE));
+        let [glass, balls] = eyes_apart(&whole).map(Geometry::custom);
+        let parts = [
+            &cut.stroke,
+            &cut.place,
+            SPINE_WGSL,
+            SWIM_WGSL,
+            SKIN_WGSL,
+            WITHIN_WGSL,
+            ALIVE_WGSL,
+        ];
+        let skin = dressed(sunken(true, &parts), cut.hide, LOOK);
+        let eyes = scene.add(unseen(balls, skin.clone(), "her-eyes"));
+        let skin = skin.transparent().with_depth_write(false);
+        let alive = scene.add(unseen(glass, skin, "sky-whale"));
+        let [galaxy, within, bones] = cut.night(scene, Geometry::custom(whole));
         let sockets = sockets(scene, ctx)?;
 
         let strokes = drawing();

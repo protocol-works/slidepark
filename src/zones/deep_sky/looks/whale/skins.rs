@@ -153,7 +153,15 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
         // Her eye is the brightest of them.
         let q = vec2<f32>((in.uv.x - 2.25) * 6.2831853, (in.uv.y - 0.5) * 3.14159265);
         let r = length(q);
-        c = vec3<f32>(1.0, 0.72, 0.36) * (0.5 + 2.2 * smoothstep(0.80, 0.42, r)) * smoothstep(0.22, 0.34, length(q * vec2<f32>(0.74, 1.12)));
+        // A dark pupil, broad and low as theirs are, in an iris of amber threads with a black rim.
+        let spoke = atan2(q.y, q.x);
+        let threads = 0.45 + 0.75 * noise2(vec2<f32>(spoke * 9.0, r * 3.0)) + 0.35 * noise2(vec2<f32>(spoke * 27.0, r * 5.0 + 4.0));
+        let pupil = smoothstep(0.20, 0.30, length(q * vec2<f32>(0.62, 1.25)));
+        let iris = smoothstep(0.66, 0.54, r);
+        c = mix(vec3<f32>(0.010, 0.012, 0.030), mix(vec3<f32>(1.0, 0.70, 0.30), vec3<f32>(0.75, 0.24, 0.05), smoothstep(0.24, 0.62, r)) * threads * 1.15, iris) * (0.02 + 0.98 * pupil);
+        let spark = q - vec2<f32>(0.16, 0.20);
+        c += vec3<f32>(0.9, 0.95, 1.0) * smoothstep(0.085, 0.045, length(spark)) * 1.6;
+        c += vec3<f32>(0.25, 0.40, 0.95) * rim * 0.6;
     } else if (in.uv.x > 3.5 && in.uv.x < 5.5) {
         // What hangs in her mouth is spun light.
         let plate = fract(p.z * 23.0);

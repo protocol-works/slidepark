@@ -274,6 +274,16 @@ impl Walls {
                 .with_uv_scale(lay[0], lay[1])
                 .with_uv_offset(lay[2], lay[3])
         };
+        let outer = if style.seen && !open && !holes {
+            StandardMaterial::new(tint(panel.color, 0.9), 0.0, 0.5)
+                .with_roughness_map(map.1)
+                .with_normal_map(self.bump)
+                .with_normal_scale(0.14)
+                .with_uv_scale(lay[0], lay[1])
+                .with_uv_offset(lay[2], lay[3])
+        } else {
+            outer
+        };
         // Only an open flume shows the rider this side of its wall, so the rest can be coarser.
         let outside = Ring {
             segments: if open {

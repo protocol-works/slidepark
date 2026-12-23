@@ -6,32 +6,38 @@
 //! between them.
 //!
 //! - `lucid/down.rs`: the star tube, down through the cloud into the sea; `lucid/through.rs`: the way
-//!   back, through the whale; `lucid/kit.rs`: iron, gilt and lit glass for both.
+//!   back, through the whale; `lucid/kit.rs`: iron, gilt and lit glass for both; `lucid/strike.rs`: what
+//!   rings under the rider's hand.
 //!
 //! The others are plain closed tubes for now.
 
 mod down;
 mod kit;
+pub mod strike;
 mod through;
 
 use relic::prelude::*;
 
+use super::cord::{Aboard, Cord};
 use super::rail::{Pace, Rail, RideSpec};
 use super::slides::course::Course;
 use super::tube::{Form, Section, TubeStyle, Wear, add_tube};
 use super::{Bore, Link, RideMark};
 use crate::interact::kit::find;
+use crate::shared::Shared;
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 
 /// The gelcoat at both ends of every one of them, sRGB.
 const ENDS: u32 = 0x8f86b8;
-/// How much of a ride at either end has that colour, as a fraction of its length.
+/// How much of a plain ride at either end has that colour, as a fraction of its length. One with an open
+/// stretch has its own colour where the roof stops, and nowhere else.
 const END: f32 = 0.25;
 /// The straight every course starts with, and the one it ends with: length and fall in metres.
 const PLATFORM: (f32, f32) = (16.0, 1.6);
 const RUN_IN: (f32, f32) = (10.0, 1.0);
 /// The flumes are banked for a rider at this speed (metres per second), up to this angle.
 const BANK: (f32, f32) = (7.5, 0.7);
+const SLOW_BANK: (f32, f32) = (5.0, 0.45);
 
 /// What their tubes look like.
 fn style() -> TubeStyle {
@@ -52,8 +58,19 @@ fn style() -> TubeStyle {
 
 /// Builds what a ride has outside its tube, once that is there, and returns how it moves. A node called
 /// [`kit::RIDER`], if there is one, goes with the rider. Nothing may come nearer to the ride than the
-/// radius of the tube and a hand's width, nor stand round its closed ends.
-type Dress = fn(&mut Scene, &mut BuildCtx<'_>, &Rail) -> BuildResult<Option<Animator>>;
+/// radius of the tube and a hand's width, nor stand round its closed ends. How the ride is going is in
+/// the last of what it is given.
+type Dress =
+    fn(&mut Scene, &mut BuildCtx<'_>, &Rail, &Shared<Aboard>) -> BuildResult<Option<Animator>>;
+
+/// What the rider can put a hand out to on the way.
+struct Hand {
+    verb: &'static str,
+    object: &'static str,
+    /// From where to where, and where the scripted player does it, as fractions of the ride's length.
+    within: (f32, f32),
+    scripted: &'static [f32],
+}
 
 /// One ride.
 struct Ride {
@@ -67,8 +84,10 @@ struct Ride {
     open: Option<(f32, f32)>,
     /// How fast it goes where, if not by its fall alone.
     pace: &'static [Pace],
-    /// What there is to see from the open stretch.
+    bank: (f32, f32),
+    /// What there is to see from the open stretch, and to touch.
     dress: Option<Dress>,
+    hand: Option<Hand>,
 }
 
 /// A plain closed tube of `color` along `middle`.
@@ -79,20 +98,27 @@ const fn plain(middle: fn(Course) -> Course, color: u32) -> Ride {
         marks: &[(0.5, "half-way")],
         open: None,
         pace: &[],
+        bank: BANK,
         dress: None,
+        hand: None,
     }
 }
 
 fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     let course = Course::start(Vec3::ZERO, 0.0).straight(PLATFORM.0, PLATFORM.1);
     let points = (ride.middle)(course).straight(RUN_IN.0, RUN_IN.1).finish();
-    let rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3).banked(BANK.0, BANK.1);
+    let rail =
+        Rail::from_curve(&CatmullRomCurve::new(points), 0.3).banked(ride.bank.0, ride.bank.1);
     let length = rail.length();
-    let style = style();
+    let style = TubeStyle {
+        seen: ride.open.is_some(),
+        ..style()
+    };
+    let own = ride.open.unwrap_or((END, 1.0 - END));
     let mut scene = blank_scene(0x000000);
     scene.ambient_light = AmbientLight::new(0xf0e8ff, 0.05);
     add_tube(&mut scene, ctx, &rail, &style, &|_, mid| Section {
-        color: if (END..1.0 - END).contains(&(mid / length)) {
+        color: if (own.0..own.1).contains(&(mid / length)) {
             ride.color
         } else {
             ENDS
@@ -102,12 +128,15 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             _ => Form::Closed,
         },
     })?;
+    let aboard = Shared::<Aboard>::default();
     let animate = match ride.dress {
-        Some(dress) => dress(&mut scene, ctx, &rail)?,
+        Some(dress) => dress(&mut scene, ctx, &rail, &aboard)?,
         None => None,
     };
     let carriage = find(&scene, kit::RIDER).first().copied();
-    let spec = RideSpec::slide(style.radius);
+    let mut spec = RideSpec::slide(style.radius);
+    // In the open there is a horizon, and it stays level.
+    spec.level = ride.open.is_some();
     Ok(Link {
         scene,
         rail,
@@ -127,7 +156,13 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             gaze: &[],
             signs: None,
         }),
-        cord: None,
+        cord: ride.hand.as_ref().map(|hand| Cord {
+            verb: hand.verb,
+            object: hand.object,
+            within: hand.within,
+            scripted: hand.scripted.to_vec(),
+            aboard,
+        }),
         carriage,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
@@ -140,46 +175,65 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
     let ride = Ride {
         middle: |course| {
             course
-                .arc(11.0, 120.0, 4.4)
-                .straight(18.0, 7.4)
-                .arc(12.0, -90.0, 2.6)
+                .arc(13.0, 150.0, 4.2)
+                .arc(13.0, -70.0, 2.0)
+                .straight(16.0, 7.0)
+                .arc(13.0, -170.0, 3.2)
+                .arc(14.0, 60.0, 1.4)
         },
         color: 0x3f5f9c,
         marks: &[
-            (0.27, "star-tube"),
-            (0.38, "star-lamps"),
-            (0.475, "into-the-cloud"),
-            (0.56, "under-the-cloud"),
-            (0.68, "the-shoal"),
+            (0.150, "star-tube"),
+            (0.245, "it-rings"),
+            (0.345, "star-lamps"),
+            (0.485, "into-the-cloud"),
+            (0.565, "under-the-cloud"),
+            (0.66, "the-shoal"),
+            (0.80, "far-down"),
         ],
         open: Some(down::OPEN),
         pace: &[
             Pace {
                 at: 0.0,
-                speed: 4.0,
+                speed: 4e+00,
             },
             Pace {
-                at: 0.20,
-                speed: 6.4,
+                at: 0.13,
+                speed: 5e+00,
             },
             Pace {
-                at: 0.42,
-                speed: 6.2,
+                at: 0.44,
+                speed: 4e+00,
             },
             Pace {
-                at: 0.52,
-                speed: 9.0,
+                at: 0.51,
+                speed: 7e+00,
             },
             Pace {
-                at: 0.62,
-                speed: 6.0,
+                at: 0.57,
+                speed: 5e+00,
+            },
+            Pace {
+                at: 0.64,
+                speed: 4e+00,
+            },
+            Pace {
+                at: 0.86,
+                speed: 4e+00,
             },
             Pace {
                 at: 1.0,
-                speed: 6.4,
+                speed: 6e+00,
             },
         ],
+        bank: BANK,
         dress: Some(down::dress),
+        hand: Some(Hand {
+            verb: "Ring",
+            object: "glass rod",
+            within: down::REACH,
+            scripted: &[0.205, 0.235, 0.262, 0.60, 0.70],
+        }),
     };
     build(ctx, &ride)
 }
@@ -187,44 +241,88 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
 /// And back, through the whale.
 pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
-        middle: |course| course.straight(26.0, 2.2).arc(17.0, -130.0, 4.4),
+        middle: |course| {
+            course
+                // Down her throat, and aside to where the round about her heart begins.
+                .straight(14.5, 1.0)
+                .arc(8.4, -35.0, 0.2)
+                .arc(8.4, 35.0, 0.2)
+                // Once and a half round it.
+                .arc(4.9, 540.0, 3.9)
+                // Up and out by the blowhole.
+                .straight(6.5, -0.3)
+                .arc(8.4, 45.0, -3.0)
+                .arc(8.4, -45.0, -4.4)
+                .straight(13.0, -2.6)
+                // Over her brow, back towards her, along her side and away.
+                .arc(13.0, 205.0, 3.0)
+                .straight(13.0, 1.4)
+                .arc(12.0, -115.0, 1.6)
+                .straight(7.0, 0.6)
+        },
         color: 0x3f7f9c,
         marks: &[
-            (0.235, "her-throat"),
-            (0.33, "her-ribs"),
-            (0.40, "her-heart"),
-            (0.55, "behind-her-heart"),
-            (0.635, "blowhole"),
-            (0.672, "she-blows"),
+            (0.095, "her-throat"),
+            (0.150, "her-heart"),
+            (0.225, "round-her-heart"),
+            (0.300, "it-answers"),
+            (0.445, "up-to-the-light"),
+            (0.480, "blowhole"),
+            (0.525, "over-the-cloud"),
+            (0.735, "she-blows"),
+            (0.795, "her-side"),
         ],
         open: Some(through::OPEN),
         pace: &[
             Pace {
                 at: 0.0,
-                speed: 4.0,
+                speed: 4e+00,
             },
             Pace {
-                at: 0.20,
-                speed: 4.8,
+                at: 0.08,
+                speed: 3e+00,
             },
             Pace {
-                at: 0.50,
-                speed: 4.8,
+                at: 0.13,
+                speed: 3e+00,
             },
             Pace {
-                at: 0.66,
-                speed: 10.0,
+                at: 0.41,
+                speed: 3e+00,
             },
             Pace {
-                at: 0.80,
-                speed: 8.0,
+                at: 0.47,
+                speed: 5e+00,
+            },
+            Pace {
+                at: 0.55,
+                speed: 6e+00,
+            },
+            Pace {
+                at: 0.7,
+                speed: 5e+00,
+            },
+            Pace {
+                at: 0.84,
+                speed: 6e+00,
+            },
+            Pace {
+                at: 0.95,
+                speed: 6e+00,
             },
             Pace {
                 at: 1.0,
-                speed: 6.4,
+                speed: 6e+00,
             },
         ],
+        bank: SLOW_BANK,
         dress: Some(through::dress),
+        hand: Some(Hand {
+            verb: "Strike",
+            object: "rib",
+            within: through::REACH,
+            scripted: &[0.215, 0.240, 0.262],
+        }),
     };
     build(ctx, &ride)
 }

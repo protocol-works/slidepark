@@ -36,10 +36,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let dir = normalize(in.world_pos - scene.camera_pos.xyz);
     let moon = normalize(model.custom[0].xyz);
     let up = max(dir.y + 0.02, 0.0);
-    var c = mix(vec3<f32>(0.0150, 0.0260, 0.0780), vec3<f32>(0.0900, 0.1150, 0.2300), exp(-up * 2.6));
+    var c = mix(vec3<f32>(0.0040, 0.0080, 0.0300), vec3<f32>(0.0340, 0.0470, 0.1050), exp(-up * 3.4));
     // What is left of the evening, all round the edge of the cloud.
     let west = dot(normalize(dir.xz + 1e-4), normalize(vec2<f32>(-0.66, 0.75))) * 0.5 + 0.5;
-    c += vec3<f32>(0.110, 0.045, 0.070) * exp(-up * 7.5) * (0.25 + 0.9 * west * west);
+    c += vec3<f32>(0.070, 0.026, 0.040) * exp(-up * 7.5) * (0.25 + 0.9 * west * west);
     // The Milky Way stands up out of the cloud behind her and goes over her back.
     let across = dot(dir, normalize(vec3<f32>(0.80, -0.36, -0.10)));
     let lane = wool(dir * 1.7 + 3.0);
@@ -61,7 +61,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let shade = smoothstep(-0.55, 0.35, on.x * 0.75 + on.y * 0.35 + sqrt(max(1.0 - r2, 0.0)) * 0.9);
         let disc = smoothstep(1.0, 0.95, r2);
         c = mix(c, (0.35 + face * face * 1.5) * vec3<f32>(1.55, 1.48, 1.30) * (0.04 + 0.96 * shade), disc);
-        c += vec3<f32>(0.30, 0.33, 0.50) * (pow(toward, 900.0) * 0.55 + pow(toward, 90.0) * 0.30 + pow(toward, 9.0) * 0.22) * (1.0 - disc);
+        c += vec3<f32>(0.30, 0.33, 0.50) * (pow(toward, 900.0) * 0.55 + pow(toward, 90.0) * 0.30 + pow(toward, 9.0) * 0.12) * (1.0 - disc);
     }
     return vec4<f32>(c, 1.0);
 }
@@ -69,22 +69,39 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
 /// The top of the cloud: folds that meet in creases and round out between them. Uniform 0 = (its
 /// middle, how high it is), 1 = the way to the moon, 2 = (where somebody is in it, how deep), 3 = (a
-/// light over it: where, how strong), 4 = its colour.
+/// light over it: where, how strong), 4 = its colour, 5 and 6 = lines it is heaped up over, 7 and 8 =
+/// how high and how wide.
 const CLOUD_WGSL: &str = r#"
-fn fold(p: vec2<f32>) -> f32 { return abs(noise2(p) * 2.0 - 1.0); }
+// Rounded where they meet: a crease as sharp as a knife is snow, or plaster.
+fn fold(p: vec2<f32>) -> f32 {
+    let x = noise2(p) * 2.0 - 1.0;
+    return sqrt(x * x + 0.030) - 0.12;
+}
+fn slanted(p: vec2<f32>) -> vec2<f32> { return vec2<f32>(p.x * 0.80 - p.y * 0.60, p.x * 0.60 + p.y * 0.80); }
 // Billows of three sizes, larger further out, where they stand up along the edge of the world.
 fn billows(p: vec2<f32>, fine: f32) -> f32 {
     let t = scene.time.x * 0.012;
     let out = smoothstep(50.0, 260.0, length(p - model.custom[0].xz));
-    let warp = p + 3.0 * vec2<f32>(noise2(p / 11.0 + t), noise2(p / 11.0 + 9.0 - t));
-    var h = (1.0 + 2.2 * out) * 2.1 * fold(warp / 19.0 + t) + 1.25 * fold(warp / 7.3 - t * 1.7) + 20.0 * out * fold(p / 83.0 + 4.0);
-    h += (0.50 * fold(warp / 2.7 + t * 3.0) + 0.21 * fold(warp / 1.13 + 5.0) * fine) * fine;
+    let warp = p + 3.4 * vec2<f32>(noise2(p / 11.0 + t), noise2(p / 11.0 + 9.0 - t));
+    let q = slanted(warp);
+    var h = (1.0 + 1.6 * out) * 2.3 * fold(warp / 21.0 + t) + 1.30 * fold(q / 8.1 - t * 1.7) + 9.0 * out * fold(p / 83.0 + 4.0);
+    h += (0.46 * fold(slanted(q) / 3.1 + t * 3.0) + 0.17 * noise2(q / 1.05 + 5.0 - t * 6.0) * fine + 0.07 * noise2(slanted(warp) / 0.42 + t * 9.0) * fine * fine) * fine;
     return h;
+}
+// Heaped up over what lies along a line.
+fn heaped(p: vec2<f32>, k: i32) -> f32 {
+    let heap = model.custom[k + 2];
+    if (heap.x <= 0.0) { return 0.0; }
+    let line = model.custom[k];
+    let way = line.zw - line.xy;
+    let on = line.xy + way * clamp(dot(p - line.xy, way) / dot(way, way), 0.0, 1.0);
+    let off = p - on;
+    return heap.x * exp(-dot(off, off) / (heap.y * heap.y));
 }
 fn top(p: vec2<f32>, fine: f32) -> f32 {
     let dent = model.custom[2];
     let off = p - dent.xy;
-    return model.custom[0].y - 2.6 + billows(p, fine) - dent.z * exp(-dot(off, off) / 5.0);
+    return model.custom[0].y - 2.6 + billows(p, fine) - dent.z * exp(-dot(off, off) / 5.0) + heaped(p, 5) + heaped(p, 6);
 }
 @vertex
 fn vs_main(v: VertIn) -> VertOut {
@@ -99,24 +116,29 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let far = length(away);
     let view = -away / max(far, 0.01);
     let fine = clamp(1.25 - far / 70.0, 0.0, 1.0);
-    let e = 0.16 + far * 0.010;
+    let e = 0.20 + far * 0.012;
     let h = top(p, fine);
     var n = normalize(vec3<f32>(h - top(p + vec2<f32>(e, 0.0), fine), e, h - top(p + vec2<f32>(0.0, e), fine)));
-    n = normalize(mix(vec3<f32>(0.0, 1.0, 0.0), n, 0.78));
+    n = normalize(mix(vec3<f32>(0.0, 1.0, 0.0), n, 0.72));
     let moon = normalize(model.custom[1].xyz);
-    // Light goes a way into it: the shaded side of a fold is never black, and its thin rim glows.
-    let deep = clamp((h - model.custom[0].y + 2.6) / 4.2, 0.0, 1.0);
-    let wrap = clamp(dot(n, moon) * 0.62 + 0.38, 0.0, 1.0);
+    // Light goes a way into it: its hollows are deep blue, its crests are full of the moon, and where
+    // it is thin towards the moon it glows.
+    let deep = clamp((h - model.custom[0].y + 2.3) / 4.4, 0.0, 1.0);
+    let wrap = clamp(dot(n, moon) * 0.66 + 0.34, 0.0, 1.0);
     let toward = max(dot(-view, moon), 0.0);
-    var c = mix(vec3<f32>(0.0300, 0.0400, 0.0980), vec3<f32>(0.0950, 0.1150, 0.2100), deep) * (0.55 + 0.45 * n.y);
-    c += vec3<f32>(0.560, 0.620, 0.780) * wrap * wrap * (0.30 + 0.70 * deep);
-    c += vec3<f32>(0.420, 0.450, 0.560) * pow(1.0 - max(dot(n, view), 0.0), 3.0) * (0.12 + 0.88 * pow(toward, 3.0)) * deep;
+    let wool = noise2(slanted(p) / 2.3 + scene.time.x * 0.05) * 0.6 + noise2(p / 0.9 - scene.time.x * 0.07) * 0.4;
+    var c = mix(vec3<f32>(0.0060, 0.0090, 0.0270), vec3<f32>(0.0360, 0.0480, 0.0980), deep * deep) * (0.60 + 0.40 * n.y);
+    c += vec3<f32>(0.330, 0.390, 0.540) * wrap * wrap * deep * (0.20 + 0.80 * deep) * (0.72 + 0.50 * wool * fine);
+    let thin = pow(1.0 - max(dot(n, view), 0.0), 2.4);
+    c += vec3<f32>(0.330, 0.360, 0.470) * thin * (0.06 + 0.94 * pow(toward, 4.0)) * deep;
     let lamp = model.custom[3];
     let off = lamp.xyz - in.world_pos;
     c += model.custom[4].rgb * lamp.w * (0.35 + 0.65 * max(dot(n, normalize(off)), 0.0)) / (1.0 + dot(off, off) * 0.004);
     let west = dot(normalize(away.xz + 1e-4), normalize(vec2<f32>(-0.66, 0.75))) * 0.5 + 0.5;
-    let edge = vec3<f32>(0.0900, 0.1150, 0.2300) + vec3<f32>(0.110, 0.045, 0.070) * (0.25 + 0.9 * west * west);
-    c = mix(c, edge, smoothstep(60.0, 460.0, far) * 0.93);
+    let edge = vec3<f32>(0.0340, 0.0470, 0.1050) + vec3<f32>(0.070, 0.026, 0.040) * (0.25 + 0.9 * west * west) + vec3<f32>(0.10, 0.12, 0.17) * pow(toward, 6.0);
+    // Its outlines are vapour: what one sees along is lost in the air behind it.
+    let grazes = pow(1.0 - clamp(view.y * 1.6 + 0.12 * wool, 0.0, 1.0), 3.0) * thin;
+    c = mix(c, edge, clamp(grazes * smoothstep(6.0, 60.0, far) * 0.55 + smoothstep(40.0, 330.0, far), 0.0, 1.0));
     return vec4<f32>(c, 1.0);
 }
 "#;
@@ -168,9 +190,9 @@ struct Light {
 const AIR: Light = Light {
     way: MOON,
     colour: 0xc3d2ff,
-    strength: 4.2,
-    round: (0x7f92d8, 0x9aa0cc, 1.35),
-    fog: (0x3a4a78, 30.0, 420.0),
+    strength: 3.4,
+    round: (0x7088d8, 0x8088b8, 0.80),
+    fog: (0x263150, 30.0, 420.0),
 };
 const SEA: Light = Light {
     way: super::water::SUN,
@@ -185,6 +207,10 @@ pub struct Heavens {
     dome: NodeId,
     cloud: NodeId,
     wet: Option<bool>,
+    /// Whether the great cloud is there at all: not for whoever is inside something in it.
+    floor: bool,
+    /// How far one sees in the sea.
+    murk: f32,
 }
 
 impl Heavens {
@@ -209,6 +235,8 @@ impl Heavens {
             dome,
             cloud,
             wet: None,
+            floor: true,
+            murk: SEA.fog.2,
         };
         all.light(scene, false);
         Ok(all)
@@ -216,6 +244,9 @@ impl Heavens {
 
     /// The light of one world or the other, and only what belongs to it.
     pub fn light(&mut self, scene: &mut Scene, wet: bool) {
+        // Every time: a ride shows what is in its scene again before each picture.
+        scene.set_visible(self.dome, !wet);
+        scene.set_visible(self.cloud, !wet && self.floor);
         if self.wet == Some(wet) {
             return;
         }
@@ -229,9 +260,30 @@ impl Heavens {
         let (above, below, much) = light.round;
         scene.hemisphere_light = Some(HemisphereLight::new(above, below, much));
         let (colour, near, far) = light.fog;
+        let far = if wet { self.murk } else { far };
         scene.fog = Some(Fog::new(colour, near, far));
-        scene.set_visible(self.dome, !wet);
-        scene.set_visible(self.cloud, !wet);
+    }
+
+    /// The same with water that is murkier: nothing is seen further off than `murk` metres.
+    pub fn murky(mut self, scene: &mut Scene, murk: f32) -> Self {
+        (self.murk, self.wet) = (murk, None);
+        self.light(scene, false);
+        self
+    }
+
+    /// Whether the great cloud is to be seen.
+    pub fn floor(&mut self, there: bool) {
+        self.floor = there;
+    }
+
+    /// Heaps the cloud up over what runs from `a` to `b`, `high` metres high and `wide` to either side.
+    pub fn heap(&self, scene: &mut Scene, heaps: [(Vec3, Vec3, f32, f32); 2]) {
+        if let Some(shader) = scene.shader_mut(self.cloud) {
+            for (k, (a, b, high, wide)) in heaps.into_iter().enumerate() {
+                shader.uniforms[5 + k] = [a.x, a.z, b.x, b.z];
+                shader.uniforms[7 + k] = [high, wide, 0.0, 0.0];
+            }
+        }
     }
 
     /// Leaves only `share` of the light of the night, for whoever is somewhere it does not get to.

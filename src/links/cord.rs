@@ -27,12 +27,20 @@ pub struct Cord {
     /// From where to where it can be used, as fractions of the ride.
     pub within: (f32, f32),
     /// Where the scripted player uses it, in order, as fractions of the ride.
-    pub scripted: &'static [f32],
+    pub scripted: Vec<f32>,
     /// How the ride is going.
     pub aboard: Shared<Aboard>,
 }
 
 impl Cord {
+    /// The same on a rail on which what was at `at` is now at `to(at)`.
+    pub(super) fn moved(&mut self, to: impl Fn(f32) -> f32) {
+        self.within = (to(self.within.0), to(self.within.1));
+        for at in &mut self.scripted {
+            *at = to(*at);
+        }
+    }
+
     /// The ride has come as far as `progress`, and the player has pressed the key or not. Returns
     /// whether the cord is in reach there.
     pub fn ride(&self, progress: f32, used: bool) -> bool {
@@ -68,7 +76,7 @@ mod tests {
             verb: "Pull",
             object: "bell cord",
             within: (0.2, 0.8),
-            scripted: &[0.5],
+            scripted: vec![0.5],
             aboard: Shared::default(),
         };
         assert!(!cord.ride(0.1, true), "out of reach");

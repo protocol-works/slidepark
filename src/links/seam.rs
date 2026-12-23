@@ -359,6 +359,9 @@ pub fn lay(
         })
         .collect();
     link.ride = link.ride.with_gaze(&gaze).moved(|s| at(s * length));
+    if let Some(cord) = &mut link.cord {
+        cord.moved(|s| at(s * length));
+    }
     for mark in &mut link.marks {
         mark.at = at(mark.at * length);
     }

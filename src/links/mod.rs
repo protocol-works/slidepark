@@ -39,6 +39,7 @@ pub mod tube;
 mod under;
 pub(crate) mod whale;
 
+pub use lucid::strike::{IN_A_ROW as STRIKES_IN_A_ROW, PAUSE as STRIKE_PAUSE};
 pub use under::{SIGN_DARK, called, heard, offices};
 
 use relic::prelude::*;

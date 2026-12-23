@@ -1,0 +1,213 @@
+//! The shaders of her inside: her flesh between the ribs with the galaxy behind it, the gilt of her
+//! bones, her heart, the light that falls in by her blowhole, and what she blows.
+
+/// Her sides from within. `uv` = (how far along her, `0.0..=1.0`, and turns round from her back). Uniform
+/// 0 = (how strongly the heart beats now, how far along her that is, between two ribs, seconds), 1 = her
+/// heart, 2 = her middle and how large she is, 3 = the blowhole: (how far along her, half its length and
+/// half its width in turns and lengths of her, how much light comes in).
+pub const FLESH_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
+fn star3(p: vec3<f32>, size: f32, few: f32) -> f32 {
+    let i = floor(p);
+    let h = vec3<f32>(hash31(i + 3.1), hash31(i + 17.7), hash31(i + 41.3));
+    let r = length(fract(p) - 0.25 - 0.5 * h);
+    return smoothstep(size, size * 0.15, r) * smoothstep(few, 1.0, hash31(i + 71.9));
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    // Where she blows there is a way out.
+    let hole = model.custom[3];
+    let turn = min(in.uv.y, 1.0 - in.uv.y);
+    let off = vec2<f32>((in.uv.x - hole.x) / hole.y, turn / hole.z);
+    if (dot(off, off) < 1.0) { discard; }
+    let away = in.world_pos - scene.camera_pos.xyz;
+    let far = length(away);
+    let v = away / max(far, 0.01);
+    var n = normalize(in.world_normal);
+    if (dot(n, v) > 0.0) { n = -n; }
+    let t = model.custom[0].w;
+    let beat = model.custom[0].x;
+    let size = model.custom[2].w;
+    // She swims towards -X here.
+    let w = in.world_pos - model.custom[2].xyz;
+    let own = vec3<f32>(-w.z, w.y, w.x) / size;
+    let look = vec3<f32>(-v.z, v.y, v.x);
+    let a = in.uv.y * 6.2831853;
+    let ring = vec2<f32>(cos(a), sin(a));
+    // From one rib to the next: thick where it is fast to them, thin enough to see through between.
+    let bay = abs(fract((in.uv.x - FIRST) / model.custom[0].z + 0.5) - 0.5) * 2.0;
+    let grain = noise3(own * 2.1);
+    let fine = noise3(own * vec3<f32>(9.0, 9.0, 5.0));
+    let thin = smoothstep(0.22, 0.80, bay + (grain - 0.5) * 0.7);
+
+    // The night behind it, at its own distance, so that it moves against the ribs.
+    var night = cosmos(own * 0.8 + look * 0.5, look, t) * 0.42;
+    night += vec3<f32>(0.78, 0.88, 1.0) * star3((own + look * 1.0) * 5.2, 0.075, 0.62) * 2.2;
+    night += vec3<f32>(1.0, 0.82, 0.58) * star3((own + look * 1.9) * 3.1 + 9.0, 0.060, 0.60) * 4.0;
+    night += vec3<f32>(0.80, 0.86, 1.0) * star3((own + look * 3.2) * 1.9 + 4.0, 0.050, 0.55) * 6.0;
+
+    // Vessels in the flesh, finer and finer, that the beat goes along.
+    let warp = ring * 1.7 + vec2<f32>(own.z * 0.9, 0.0) + (noise3(own * 1.6 + 7.0) - 0.5) * 1.2;
+    let wide = 1.0 - abs(noise2(warp * 1.5 + 3.0) * 2.0 - 1.0);
+    let small = 1.0 - abs(noise2(warp * 4.6 + 11.0) * 2.0 - 1.0);
+    let vein = smoothstep(0.90, 0.99, wide) + 0.55 * smoothstep(0.90, 0.99, small);
+    let comes = 0.5 + 0.5 * sin(t * 0.9666 - abs(in.uv.x - model.custom[0].y) * 26.0);
+
+    let to = model.custom[1].xyz - in.world_pos;
+    let d2 = dot(to, to);
+    let way = to / sqrt(d2);
+    // Folds stand across the light and keep it from one another.
+    let nn = normalize(n + (vec3<f32>(noise3(own * 7.0), noise3(own * 7.0 + 5.0), noise3(own * 7.0 + 9.0)) - 0.5) * 0.5);
+    let lit = max(dot(nn, way), 0.0);
+    let glow = (0.40 + 0.95 * beat) * 20.0 / (12.0 + d2);
+    let flesh = mix(vec3<f32>(0.120, 0.026, 0.050), vec3<f32>(0.200, 0.060, 0.070), grain) * (0.65 + 0.7 * fine);
+    var c = flesh * vec3<f32>(1.0, 0.50, 0.32) * (lit + 0.06) * glow * 1.9;
+    c += flesh * vec3<f32>(0.20, 0.24, 0.70) * 0.11;
+    c += vec3<f32>(1.0, 0.22, 0.13) * vein * (0.02 + 0.15 * comes * comes) * (0.35 + 0.65 * thin);
+    // It is wet.
+    let r = reflect(v, nn);
+    let sheen = pow(max(dot(r, way), 0.0), 26.0) * 1.1 + pow(max(dot(r, way), 0.0), 160.0) * 3.2;
+    c += vec3<f32>(1.0, 0.62, 0.38) * sheen * glow * 0.42;
+    c += vec3<f32>(0.22, 0.30, 0.62) * pow(1.0 - abs(dot(nn, v)), 4.0) * 0.08;
+    // The light from outside, round the hole.
+    let near = length(off);
+    c += (flesh * 2.0 + 0.03) * vec3<f32>(0.62, 0.76, 1.10) * exp(-(near - 1.0) * 1.1) * hole.w * 0.55;
+    let through = thin * (0.50 + 0.22 * grain) * smoothstep(0.02, 0.30, abs(dot(n, v)) + 0.05);
+    c = mix(c, night + c * 0.25, clamp(through * 1.35, 0.0, 0.92));
+    // Far down her it is dark.
+    c *= 1.0 - 0.75 * smoothstep(0.52, 0.80, in.uv.x);
+    return vec4<f32>(c, 1.0);
+}
+"#;
+
+/// Her ribs and her spine: gilt, bright where it is worn and black in its hollows. `uv.y` = twice the
+/// number of the rib and how far down it, `uv.x` = turns round it. Uniform 0 = (where her heart is, how
+/// strongly it beats), 1 = (the blowhole, how much of the night comes in there), 8 to 13 = (the number of
+/// a rib that was struck, .., how brightly it glows).
+pub const GILT_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let to_eye = scene.camera_pos.xyz - in.world_pos;
+    let far = length(to_eye);
+    let view = to_eye / max(far, 0.01);
+    let p = in.world_pos;
+    let pits = noise2(vec2<f32>(p.x * 7.0 + p.z * 3.0, p.y * 6.0)) * 0.6 + noise2(vec2<f32>(p.x * 23.0 - p.y * 9.0, p.z * 21.0 + p.y * 17.0)) * 0.4;
+    var n = normalize(in.world_normal);
+    n = normalize(n + (vec3<f32>(noise2(p.yz * 13.0), noise2(p.zx * 13.0), noise2(p.xy * 13.0)) - 0.5) * 0.34);
+    let r = reflect(-view, n);
+    let gold = vec3<f32>(1.0, 0.62, 0.24);
+    // Gilt is left where hands and water wore it bright; the rest has gone black.
+    let kept = smoothstep(0.12, 0.70, pits + 0.25 * noise2(vec2<f32>(p.x * 61.0 + p.z * 40.0, p.y * 57.0)) - 0.12);
+    let base = mix(vec3<f32>(0.060, 0.042, 0.034), gold, 0.30 + 0.70 * kept);
+    let heart = model.custom[0].xyz - p;
+    let d2 = dot(heart, heart);
+    let way = heart / sqrt(d2);
+    let much = (0.32 + 0.75 * model.custom[0].w) * 15.0 / (8.0 + d2);
+    // What stands round it in the metal: violet above, embers below.
+    var c = base * mix(vec3<f32>(0.34, 0.12, 0.10), vec3<f32>(0.30, 0.22, 0.62), smoothstep(-0.6, 0.7, r.y)) * 0.10;
+    c += base * vec3<f32>(1.0, 0.60, 0.38) * max(dot(n, way), 0.0) * much;
+    c += base * vec3<f32>(1.0, 0.70, 0.45) * (pow(max(dot(r, way), 0.0), 14.0) * 1.2 + pow(max(dot(r, way), 0.0), 70.0) * 3.0 * kept) * much;
+    let out = model.custom[1].xyz - p;
+    let o2 = dot(out, out);
+    let night = 12.0 / (8.0 + o2) * model.custom[1].w;
+    c += (base + 0.05) * vec3<f32>(0.62, 0.76, 1.10) * (max(dot(n, out / sqrt(o2)), 0.0) + 0.7 * pow(max(dot(r, out / sqrt(o2)), 0.0), 12.0)) * night;
+    c += base * pow(1.0 - max(dot(n, view), 0.0), 4.0) * 0.16;
+    // What was struck glows from within, all the way round.
+    let own = floor(in.uv.y * 0.5);
+    let down = in.uv.y - own * 2.0;
+    for (var k = 8; k < 14; k++) {
+        let struck = model.custom[k];
+        if (struck.w > 0.002 && abs(struck.x - own) < 0.5) {
+            c += mix(vec3<f32>(1.0, 0.30, 0.05), vec3<f32>(1.0, 0.66, 0.26), pow(max(dot(n, view), 0.0), 2.0)) * struck.w * (0.55 + 0.45 * down) * 0.80;
+        }
+    }
+    return vec4<f32>(c, 1.0);
+}
+"#;
+
+/// Her heart: ribbed glass with a flame in it. `uv` = turns round it and from its top to its foot.
+/// Uniform 0 = (how strongly it beats, how much it has swollen, seconds).
+pub const HEART_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let to_eye = scene.camera_pos.xyz - in.world_pos;
+    let far = length(to_eye);
+    let view = to_eye / max(far, 0.01);
+    let n = normalize(in.world_normal);
+    let round = abs(dot(n, view));
+    let how = model.custom[0];
+    let flute = abs(fract(in.uv.x * 18.0) - 0.5) * 2.0;
+    let a = in.uv.x * 6.2831853;
+    // Blood in it, slow and never the same.
+    let q = vec2<f32>(cos(a), sin(a)) * 1.6 + vec2<f32>(in.uv.y * 3.0 - how.z * 0.10, how.z * 0.05);
+    let flow = noise2(q) * 0.6 + noise2(q * 2.7 + 4.0) * 0.4;
+    let vein = smoothstep(0.86, 0.98, 1.0 - abs(noise2(q * 1.9 + 8.0) * 2.0 - 1.0));
+    let core = pow(round, 2.2);
+    let beat = how.x + 0.6 * how.y;
+    var c = mix(vec3<f32>(0.120, 0.004, 0.006), vec3<f32>(0.90, 0.115, 0.022), core * (0.15 + 0.95 * flow));
+    c += vec3<f32>(1.0, 0.46, 0.13) * pow(round, 9.0) * (0.15 + 0.85 * beat) * (0.2 + 1.2 * flow * flow);
+    c *= (0.42 + 0.75 * beat) * mix(0.16, 1.0, smoothstep(0.02, 0.60, flute));
+    c += vec3<f32>(0.9, 0.10, 0.05) * vein * 0.20;
+    // The glass itself: thick at its rim, with a cold line of light down every flute.
+    c += vec3<f32>(1.0, 0.16, 0.07) * pow(1.0 - round, 3.0) * 0.30;
+    let r = reflect(-view, n);
+    c += vec3<f32>(0.55, 0.70, 1.0) * pow(max(dot(r, normalize(vec3<f32>(-0.75, 0.62, 0.1))), 0.0), 60.0) * 0.8;
+    return vec4<f32>(c, 1.0);
+}
+"#;
+
+/// The light of the moon that falls in by the hole. `uv.x` = across it, `uv.y` = down it. Uniform 0.x =
+/// how much, .y = seconds.
+pub const SHAFT_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let far = length(in.world_pos - scene.camera_pos.xyz);
+    let t = model.custom[0].y;
+    let edge = pow(max(1.0 - abs(in.uv.x), 0.0), 1.6);
+    let dust = 0.55 + 0.9 * pow(noise2(vec2<f32>(in.uv.x * 3.0 + in.uv.y * 0.8, in.uv.y * 4.0 + t * 0.10)), 2.0);
+    let much = edge * smoothstep(0.0, 0.06, in.uv.y) * pow(1.0 - in.uv.y, 1.5) * dust * smoothstep(2.0, 7.0, far) * smoothstep(0.05, 0.55, abs(dot(normalize(in.world_normal), normalize(in.world_pos - scene.camera_pos.xyz))));
+    return vec4<f32>(vec3<f32>(0.40, 0.55, 0.95) * much * model.custom[0].x, 1.0);
+}
+"#;
+
+/// The stars she blows. `pos` = three numbers of its own. Uniform 0 = (seconds, how high it goes, how
+/// wide it is at the top, how large one is), 1 = where it comes from, 2 = the way up, 3 = to the side.
+pub const SPOUT_WGSL: &str = r#"
+struct Drop {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) at: vec2<f32>,
+    @location(1) look: vec2<f32>,
+};
+@vertex
+fn vs_main(v: VertIn) -> Drop {
+    let how = model.custom[0];
+    let life = fract(how.x / 5.2 * (0.8 + 0.4 * v.pos.y) + v.pos.z);
+    let a = v.pos.x * 6.2831853;
+    // Up fast, slower and slower, then over and down again outside.
+    let up = 1.0 - pow(1.0 - min(life * 1.5, 1.0), 2.0) - pow(max(life - 0.45, 0.0), 2.0) * 2.4;
+    let wide = 1.15 + how.z * pow(life, 1.5) * (0.35 + 0.65 * v.pos.y);
+    let side = model.custom[3].xyz;
+    let over = normalize(cross(side, model.custom[2].xyz));
+    let p = model.custom[1].xyz + model.custom[2].xyz * (up * how.y * (0.55 + 0.45 * v.pos.y)) + (side * cos(a) + over * sin(a)) * wide;
+    let way = normalize(p - scene.camera_pos.xyz);
+    let right = normalize(cross(way, vec3<f32>(0.0, 1.0, 0.0)));
+    let top = cross(right, way);
+    let far = length(p - scene.camera_pos.xyz);
+    let own = how.w * (0.3 + 1.4 * pow(fract(v.pos.y * 17.0 + v.pos.x * 5.0), 3.0));
+    let size = max(own, far * 0.0030);
+    let there = smoothstep(0.0, 0.05, life) * smoothstep(1.0, 0.62, life) * smoothstep(0.35, 1.3, far);
+    var out: Drop;
+    out.clip_pos = scene.view_proj * vec4<f32>(p + (right * v.uv.x + top * v.uv.y) * size, 1.0);
+    out.at = v.uv;
+    out.look = vec2<f32>(there * min(own / size, 1.0), fract(v.pos.z * 7.7));
+    return out;
+}
+@fragment
+fn fs_main(in: Drop) -> @location(0) vec4<f32> {
+    let r = length(in.at);
+    let edge = max(1.0 - r, 0.0);
+    let light = exp(-r * r * 60.0) * 3.2 + exp(-r * 5.0) * 0.5 * edge;
+    return vec4<f32>(mix(vec3<f32>(0.45, 0.70, 1.0), vec3<f32>(1.0, 0.72, 0.36), in.look.y) * light * in.look.x, 1.0);
+}
+"#;

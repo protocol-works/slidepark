@@ -274,10 +274,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     post.ssao.radius = 0.4;
 
     let aboard = Shared::<Aboard>::default();
-    let scripted: &'static [f32] = {
-        static PULLED: std::sync::OnceLock<[f32; PULLS.len()]> = std::sync::OnceLock::new();
-        PULLED.get_or_init(|| PULLS.map(|at| clock.progress(at)))
-    };
+    let scripted = PULLS.map(|at| clock.progress(at)).to_vec();
     let cord = Cord {
         verb: "Pull",
         object: "bell cord",
