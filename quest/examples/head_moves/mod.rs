@@ -41,7 +41,7 @@ impl Moves {
     }
 
     /// Moves the head about from `eyes` and says how the frames of both painters differ; the worst
-    /// pair goes beside `out`, if anything can be seen in it.
+    /// pair, of the eye that differs more, goes beside `out`, if anything can be seen in it.
     pub fn compare(
         &mut self,
         pass: &OnePass,
@@ -63,12 +63,18 @@ impl Moves {
                 return Ok("needs two passes".into());
             };
             frames += 1;
-            let pixels = apart(&culled.0, &whole.0) + apart(&culled.1, &whole.1);
+            let (left, right) = (apart(&culled.0, &whole.0), apart(&culled.1, &whole.1));
+            let pixels = left + right;
             unlike += u32::from(pixels > 0);
             if pixels > worst.0 {
-                worst = (pixels, name.clone());
+                worst = (pixels, format!("{name}, {left} left and {right} right"));
                 let [w, h] = pass.extent;
-                for (kind, eye) in [("culled", &culled.0), ("whole", &whole.0)] {
+                let pair = if left >= right {
+                    [("culled", &culled.0), ("whole", &whole.0)]
+                } else {
+                    [("culled", &culled.1), ("whole", &whole.1)]
+                };
+                for (kind, eye) in pair {
                     let file = out.with_extension(format!("{kind}.png"));
                     write_png(&file, w, h, eye)?;
                 }

@@ -96,6 +96,8 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   third lap, whether its meshes are thinned, and whether the engine sorts five lamps or more into
   parts of the picture), and `occlusion=0|1` (what the GPU leaves out by itself: `0` nothing, `1` also
   what lies behind something else, without foveation).
+  `still=1` holds the head level where the player stands, whatever way the headset lies, and nothing
+  else: the game, its lamps and SpaceWarp go on. Use it to compare runs of different days.
 
 ## The third lap on the headset
 

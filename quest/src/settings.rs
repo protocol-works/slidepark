@@ -37,7 +37,8 @@ pub struct Settings {
     pub then: bool,
     /// `mute`: `1` starts silent.
     pub mute: bool,
-    /// `still`: `1` ignores how the head moves, so that every run draws the same view.
+    /// `still`: `1` ignores how the headset lies and moves, so that every run draws the same view.
+    /// Only the head stands still: the game, its lamps and `SpaceWarp` go on.
     pub still: bool,
     /// `flip`: changes the year every so many seconds, for measuring what that costs.
     pub flip: Option<f32>,
