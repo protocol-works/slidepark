@@ -435,7 +435,7 @@ pub struct Remark {
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
 /// [`Self::way`], [`Self::decks`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
-/// [`Self::early`], [`Self::absent_toys`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
+/// [`Self::early`], [`Self::absent_toys`], [`Self::follows`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
 /// before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
@@ -461,6 +461,8 @@ pub struct Acts {
     pub early: u32,
     /// Bit mask of the toys ([`super::spec::Gameplay::toys`]) that are not there now.
     pub absent_toys: u32,
+    /// Bit mask of the items that are there in whatever year is on show, as if they were held.
+    pub follows: u32,
     /// Whether 1988 and the world next door show today's things for now, though the room keeps them
     /// apart ([`FilmSet::apart`]): it does so only on a later lap.
     pub together: bool,

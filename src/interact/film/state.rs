@@ -201,8 +201,8 @@ impl FilmState {
             return;
         }
         self.year = year;
-        for (tint, state) in self.tints.iter_mut().zip(items.iter()) {
-            if state.is_held() {
+        for (index, (tint, state)) in self.tints.iter_mut().zip(items.iter()).enumerate() {
+            if state.is_held() || follows(self.acts.follows, index) {
                 tint.year = year;
                 if year == Year::Today && !self.stays_grey {
                     tint.colour = true;
@@ -608,6 +608,9 @@ impl FilmState {
     pub fn went_home(&mut self, set: &FilmSet, index: usize) {
         if let Some(tint) = self.tints.get_mut(index) {
             *tint = Tint::at_home(set, index);
+            if follows(self.acts.follows, index) {
+                tint.year = self.year;
+            }
         }
     }
 
@@ -622,6 +625,13 @@ impl FilmState {
             machine.borrow_mut().restore(done, story);
         }
     }
+}
+
+/// Whether item `index` is one of those `mask` says ([`Acts::follows`]).
+fn follows(mask: u32, index: usize) -> bool {
+    1_u32
+        .checked_shl(index as u32)
+        .is_some_and(|bit| mask & bit != 0)
 }
 
 impl Tint {

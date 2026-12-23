@@ -111,7 +111,8 @@ for good by raising `Acts::curtain`: on this lap that is the end of the game. Wh
 room is `Route::views`, a list the switch goes through: 1936 and 1988 in the depot, and from Terminus on
 the world next door, in full colour, once the room has given the diamond (`Acts::diamond`). A thing in
 these rooms may weigh anything and fall to any wall (`Acts::fall`, `interact/fall.rs`), and so may the
-player stand (`Acts::footing`) or swim. Terminus is built twice
+player stand (`Acts::footing`) or swim. What is there in whatever year is on show, held or not, is named in
+`Acts::follows`. Terminus is built twice
 (`zones/terminus/double.rs`): everything that stands still has a copy overhead that shares its meshes, so whatever
 is added to it is there as well. Rooms not built yet are a bare platform (`zones/platform.rs`).
 
