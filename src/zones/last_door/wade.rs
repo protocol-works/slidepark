@@ -35,7 +35,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let light = mix(vec3<f32>(0.95, 0.86, 0.74), vec3<f32>(0.34, 0.20, 0.30), night);
     let dark = mix(vec3<f32>(0.20, 0.25, 0.31), vec3<f32>(0.012, 0.008, 0.02), night);
     let c = select(dark, light, h > 0.0);
-    return vec4<f32>(c, clamp(abs(h) * 0.55, 0.0, 0.6));
+    return vec4<f32>(c, clamp(abs(h) * 0.40, 0.0, 0.45));
 }
 ";
 

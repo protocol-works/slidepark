@@ -5,8 +5,8 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::sea::STAR;
-use super::state::{LastDoor, RISES, smooth};
+use super::sea::{DAWN_WGSL, STAR, SUN};
+use super::state::{HINGE, LastDoor, RISES, smooth};
 use super::{DOOR, FLOOR, OPENING, TABLE};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
@@ -16,7 +16,7 @@ use crate::zone::{BuildCtx, BuildResult, Collider};
 /// How wide the frame is, how far it stands out of the wall there is not, and how thick the leaf is.
 const JAMB: f32 = 0.095;
 const DEEP: f32 = 0.16;
-const LEAF: f32 = 0.042;
+pub(super) const LEAF: f32 = 0.042;
 /// The top of the table, and its height.
 const TOP: Vec3 = Vec3::new(0.62, 0.028, 0.44);
 /// How far away the diamond is when it has become a star, and how large it was in the goggles.
@@ -72,7 +72,7 @@ fn panels() -> [(Vec2, Vec2); 4] {
 }
 
 /// Lays the paint over all of `mesh` at once, so that no two of its boards are alike.
-fn painted(mut mesh: MeshData) -> MeshData {
+pub(super) fn painted(mut mesh: MeshData) -> MeshData {
     for vertex in &mut mesh.vertices {
         let [x, y, z] = vertex.pos;
         vertex.uv = [x + z, y];
@@ -81,7 +81,7 @@ fn painted(mut mesh: MeshData) -> MeshData {
 }
 
 /// The leaf, hinged at the origin and closed towards +X.
-fn leaf() -> MeshData {
+pub(super) fn leaf() -> MeshData {
     let mut parts = Parts::new();
     let still = Quat::IDENTITY;
     let (wide, high) = (OPENING.x - 0.006, OPENING.y - 0.006);
@@ -121,29 +121,25 @@ fn leaf() -> MeshData {
 }
 
 /// Knobs, a rose under each, the keyhole and three hinges.
-fn brass() -> MeshData {
+pub(super) fn brass() -> MeshData {
     let mut parts = Parts::new();
     let at = Vec3::new(OPENING.x - 0.063, 0.98, 0.0);
     for face in [-1.0_f32, 1.0] {
         let out = Quat::from_rotation_x(face * PI * 0.5);
         let from = at + Vec3::Z * face * LEAF * 0.5;
-        parts.turned(
-            &[
-                (0.0, 0.0),
-                (0.026, 0.0),
-                (0.024, 0.005),
-                (0.011, 0.008),
-                (0.009, 0.026),
-                (0.02, 0.034),
-                (0.0275, 0.046),
-                (0.026, 0.058),
-                (0.014, 0.066),
-                (0.0, 0.068),
-            ],
-            28,
-            from,
-            out,
-        );
+        let foot = [
+            (0.0, 0.0),
+            (0.026, 0.0),
+            (0.024, 0.005),
+            (0.011, 0.008),
+            (0.009, 0.026),
+        ];
+        let bulb = (3..=16).map(|k| {
+            let round = k as f32 / 16.0 * PI;
+            (0.0275 * round.sin(), 0.048 - 0.021 * round.cos())
+        });
+        let line: Vec<(f32, f32)> = foot.into_iter().chain(bulb).collect();
+        parts.turned(&line, 28, from, out);
         parts.block(
             Vec3::new(0.02, 0.05, 0.004),
             0.0015,
@@ -166,7 +162,7 @@ fn brass() -> MeshData {
 }
 
 /// The frame: two posts, a head with a small cornice, and a worn sill in the water.
-fn frame() -> MeshData {
+pub(super) fn frame() -> MeshData {
     let mut parts = Parts::new();
     let still = Quat::IDENTITY;
     let (half, high) = (OPENING.x * 0.5, OPENING.y);
@@ -248,7 +244,7 @@ fn table() -> MeshData {
 
 /// The dust on the table, with a clean place in it the shape of the goggles.
 fn dust() -> Texture2D {
-    let (wide, high) = (256_u32, 180_u32);
+    let (wide, high) = (512_u32, 364_u32);
     let mut texels = Vec::with_capacity((wide * high * 4) as usize);
     for y in 0..high {
         for x in 0..wide {
@@ -263,42 +259,76 @@ fn dust() -> Texture2D {
             let cup = Vec2::new(own.x.abs() - 0.034, own.y + 0.052).length() - 0.027;
             let clean = smooth((from.min(cup.max(0.0)) - 0.004) / 0.006);
             let edge = (Vec2::new(TOP.x, TOP.z) * 0.5 - at.abs()).min_element();
-            let speck = ((x * 7 + y * 131) % 97) as f32 / 97.0;
-            let cover = 0.36 + 0.12 * speck + 0.1 * (at.x * 31.0).sin() * (at.y * 23.0).cos();
-            let alpha = cover * clean * smooth(edge / 0.03);
+            // Finer and coarser patches, as it falls.
+            let speck = |size: u32, seed: u32| {
+                let cell =
+                    (x / size).wrapping_mul(0x9e37_79b1) ^ (y / size).wrapping_mul(0x85eb_ca77);
+                let mixed = (cell ^ seed).wrapping_mul(0xc2b2_ae3d);
+                ((mixed ^ (mixed >> 15)) % 1024) as f32 / 1024.0
+            };
+            let cover = 0.21 + 0.10 * speck(1, 3) + 0.05 * speck(2, 5) + 0.03 * speck(5, 7);
+            let alpha = cover * clean * (0.35 + 0.65 * smooth(edge / 0.13)) * smooth(edge / 0.03);
             texels.extend([196, 186, 170, (alpha.clamp(0.0, 1.0) * 255.0) as u8]);
         }
     }
     Texture2D::from_rgba8(wide, high, texels)
 }
 
-/// What one sees in a cut stone are the facets of its far side, each with light from somewhere else: most are dark, some
-/// are bright, and as it turns others are. Uniform: 0 = how much of a star it is, and the time.
-const STONE_WGSL: &str = r"
-fn hash(p: vec2<f32>) -> f32 {
-    let q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
-    let r = q + dot(q, q.yzx + 33.33);
-    return fract((r.x + r.y) * r.z);
+/// The place the goggles have kept clean: their shell and the two eyecups behind it, seen from above.
+fn patch() -> MeshData {
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let mut fan = |middle: Vec2, rim: &dyn Fn(f32) -> Vec2| {
+        const SIDES: u16 = 40;
+        let first = mesh.vertices.len() as u16;
+        let around = (0..SIDES).map(|k| middle + rim(f32::from(k) / f32::from(SIDES) * TAU));
+        for at in std::iter::once(middle).chain(around) {
+            let uv = [at.x / 0.2 + 0.5, at.y / 0.2 + 0.5];
+            (mesh.vertices).push(Vertex::new([at.x, 0.0, at.y], [0.0, 1.0, 0.0], uv));
+        }
+        for k in 0..SIDES {
+            let (a, b) = (first + 1 + k, first + 1 + (k + 1) % SIDES);
+            mesh.indices.extend([first, b, a]);
+        }
+    };
+    let corner = |angle: f32| {
+        let way = Vec2::from_angle(angle);
+        // Nearly a box, with round corners.
+        let far = ((way.x / 0.104).abs().powi(8) + (way.y / 0.042).abs().powi(8)).powf(-0.125);
+        way * far
+    };
+    fan(Vec2::ZERO, &corner);
+    for side in [-1.0, 1.0] {
+        fan(Vec2::new(side * 0.034, -0.052), &|angle| {
+            Vec2::from_angle(angle) * 0.030
+        });
+    }
+    mesh
 }
+
+/// A cut stone mirrors the sky on its facets, and through them one sees those of its far side, each with a piece of the
+/// sky from somewhere else: most are dark, and the few that catch the sun split it. Uniforms: 0 = how much of a star it
+/// is, and the time; 1 = where the sun is.
+const STONE_WGSL: &str = r"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let star = model.custom[0].x;
     let time = model.custom[0].y;
+    let sun = normalize(model.custom[1].xyz);
+    let way = normalize(in.world_pos - scene.camera_pos.xyz);
     let n = normalize(in.world_normal);
-    let out = length(in.uv);
+    let facing = clamp(-dot(way, n), 0.0, 1.0);
+    let out = reflect(way, n);
+    var c = sky_at_dawn(out, sun, time) * (0.07 + 0.60 * pow(1.0 - facing, 4.0)) * select(0.55, 1.0, out.y > 0.0);
+    // The far side: two sets of kites that point against each other.
     let side = (atan2(in.uv.y, in.uv.x) / 6.2831853 + 0.5) * 16.0;
-    let kite = abs(fract(side) - 0.5);
-    // Two sets of kites that point against each other.
-    let ring = floor(out * 3.4 + kite * 1.6);
+    let ring = floor(length(in.uv) * 3.4 + abs(fract(side) - 0.5) * 1.6);
     let cell = vec2<f32>(floor(side) + 40.0 * step(0.0, n.y), ring);
-    let own = hash(cell + 3.7);
-    let turn = 0.5 + 0.5 * sin(time * (0.7 + 0.9 * hash(cell + 9.1)) + own * 6.2831853);
-    let fire = pow(turn, 5.0) * 4.2 + 0.30 * own;
-    let red = clamp(abs(fract(own * 3.0 + time * 0.03 + vec3<f32>(0.0, 0.67, 0.33)) * 6.0 - 3.0) - 1.0, vec3<f32>(0.0), vec3<f32>(1.0));
-    var c = mix(vec3<f32>(0.80, 0.92, 1.0), red, 0.42 * hash(cell + 5.3)) * fire;
-    c += vec3<f32>(0.020, 0.035, 0.060);
-    // The faces towards the sky mirror a little of it.
-    c = mix(c, vec3<f32>(0.62, 0.66, 0.72), 0.30 * smoothstep(0.1, 0.9, n.y));
+    let leans = vec3<f32>(hash(cell + 1.3), hash(cell + 4.7), hash(cell + 8.9)) * 2.0 - 1.0;
+    let back = normalize(reflect(refract(way, n, 0.42), normalize(n + leans * 0.9)));
+    c += sky_at_dawn(vec3<f32>(back.x, abs(back.y), back.z), sun, time) * (0.08 + 1.5 * pow(hash(cell + 2.1), 2.5));
+    // Every colour of the sun leaves it another way.
+    let near = vec3<f32>(dot(back, sun), dot(normalize(back + leans * 0.05), sun), dot(normalize(back + leans * 0.10), sun));
+    c += pow(max(near, vec3<f32>(0.0)), vec3<f32>(9.0)) * vec3<f32>(6.5, 5.2, 6.2);
     return vec4<f32>(mix(c, vec3<f32>(5.5, 6.4, 7.0), star), 1.0);
 }
 ";
@@ -307,13 +337,23 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 fn stone() -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     let ring = |r: f32, y: f32, from: f32| {
-        (0..8).map(move |k| {
-            let angle = (k as f32 + from) / 8.0 * TAU;
+        (0..16).map(move |k| {
+            let angle = (k as f32 + from) / 16.0 * TAU;
             Vec3::new(angle.cos() * r, y, angle.sin() * r)
         })
     };
     let table: Vec<Vec3> = ring(0.55, 0.38, 0.0).collect();
     let girdle: Vec<Vec3> = ring(1.0, 0.0, 0.5).collect();
+    // Between the girdle and the point below every other edge is a little out, which cuts it into kites.
+    let below: Vec<Vec3> = (ring(0.52, -0.5, 0.5).enumerate())
+        .map(|(k, at)| {
+            if k % 2 == 0 {
+                at
+            } else {
+                at * Vec3::new(0.86, 1.0, 0.86)
+            }
+        })
+        .collect();
     let mut face = |a: Vec3, b: Vec3, c: Vec3| {
         let mut normal = (b - a).cross(c - a).normalize_or(Vec3::Y);
         let (mut b, mut c) = (b, c);
@@ -326,37 +366,48 @@ fn stone() -> MeshData {
             (mesh.vertices).push(Vertex::new(p.to_array(), normal.to_array(), uv));
         }
     };
-    for k in 0..8 {
-        let next = (k + 1) % 8;
+    for k in 0..16 {
+        let next = (k + 1) % 16;
         face(Vec3::Y * 0.38, table[k], table[next]);
         face(table[k], girdle[k], table[next]);
         face(table[next], girdle[k], girdle[next]);
-        face(girdle[k], girdle[next], Vec3::NEG_Y * 1.05);
+        face(girdle[k], girdle[next], below[k]);
+        face(girdle[next], below[next], below[k]);
+        face(below[k], below[next], Vec3::NEG_Y * 1.05);
     }
     mesh
+}
+
+/// Its white paint.
+pub(super) fn paint(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardMaterial> {
+    let paint = (ctx.material(scene, "paint", 0.55)?)
+        .with_normal_scale(0.07)
+        .with_rim(0.0)
+        .with_color_hex(0xe6_e2_d8);
+    // It has been painted over so often that only the cracks are left of what was there before.
+    Ok(StandardMaterial {
+        albedo_map: None,
+        ..paint
+    })
+}
+
+/// What its knobs and hinges are of.
+pub(super) fn polish() -> StandardMaterial {
+    StandardMaterial::new([0.72, 0.50, 0.22], 1.0, 0.4).with_rim(0.0)
 }
 
 impl Threshold {
     /// Builds all of it.
     pub fn new(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<(Self, Uses)> {
-        let paint = ctx
-            .material(scene, "paint", 1.1)?
-            .with_normal_scale(0.16)
-            .with_rim(0.0)
-            .with_color_hex(0xe6_e2_d8);
-        // It has been painted over so often that only the cracks are left of what was there before.
-        let paint = StandardMaterial {
-            albedo_map: None,
-            ..paint
-        };
+        let paint = paint(ctx, scene)?;
         let mut old = BuildCtx {
             assets: ctx.assets,
             dir: "observatory",
         };
-        let brass_stuff = StandardMaterial::new([0.72, 0.50, 0.22], 1.0, 0.28).with_rim(0.0);
+        let brass_stuff = polish();
         let wood = (old.material(scene, "wood", 1.3)?)
             .with_color_hex(0xb9_a4_8c)
-            .with_normal_scale(0.14)
+            .with_normal_scale(0.05)
             .with_rim(0.0);
         let mut uses = Uses::default();
         let whole = scene.add_group("last-door", Transform::IDENTITY);
@@ -377,8 +428,7 @@ impl Threshold {
             parts.mesh()
         };
         hang(scene, sill, wood, "door-sill", DOOR, whole);
-        let hinge = DOOR + Vec3::new(-OPENING.x * 0.5 + 0.003, 0.0, DEEP * 0.5 - 0.02);
-        let turns = hang(scene, painted(leaf()), paint, "door-leaf", hinge, whole);
+        let turns = hang(scene, painted(leaf()), paint, "door-leaf", HINGE, whole);
         let fittings = hang(scene, brass(), brass_stuff, "door-brass", Vec3::ZERO, turns);
         uses.leaf = vec![turns, fittings];
 
@@ -407,8 +457,8 @@ impl Threshold {
         // Where there is no dust the wood still has its polish.
         let patch = scene.add(
             Mesh::new(
-                PlaneGeometry::new(0.2, 0.076),
-                wood.with_color_hex(0xff_e2_c0)
+                Geometry::custom(patch()),
+                wood.with_color_hex(0xdc_be_98)
                     .with_roughness(0.16)
                     .with_clearcoat(1.0, 0.06),
             )
@@ -441,7 +491,7 @@ impl Threshold {
             scene.graph_mut().set_parent(part, Some(goggles));
             screen = screen.or(scene.shader_mut(part).map(|_| part));
         }
-        let glass = ShaderMaterial::from_fragment(STONE_WGSL);
+        let glass = ShaderMaterial::from_fragment(format!("{DAWN_WGSL}{STONE_WGSL}"));
         let stone = scene.add(
             Mesh::from_shader(Geometry::custom(stone()), glass)
                 .with_name("diamond")
@@ -484,7 +534,10 @@ impl Threshold {
         let laid = door.laid();
         scene.set_visible(self.goggles, laid.is_some());
         if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
-            light.intensity = 46.0 - 20.0 * smooth((door.leaf() - 0.6) / 1.2);
+            // By day the sky outshines it, until the door opens.
+            let night = smooth(door.open * 1.4);
+            let calm = 13.0 + 17.0 * night + 9.0 * door.stirs();
+            light.intensity = door.lights() * (calm + 40.0 * door.flood());
         }
         // Without its diamond there is nothing on.
         if let Some(tube) = self.screen.and_then(|screen| scene.shader_mut(screen)) {
@@ -493,19 +546,21 @@ impl Threshold {
         let k = laid.map_or(0.0, |t| ((t - 1.2) / RISES).clamp(0.0, 1.0));
         let from = TABLE + Vec3::new(0.0, viewer::REST + 0.03, 0.05);
         let high = from + Vec3::Y * 1.05 * smooth(k * 2.6);
-        // First straight up before one's eyes, and then away.
-        let gone = ((k - 0.36) / 0.64).clamp(0.0, 1.0).powi(3);
+        // First straight up before one's eyes, where it hangs for a second, and then away.
+        let gone = ((k - 0.48) / 0.52).clamp(0.0, 1.0).powi(3);
         let at = high.lerp(DOOR + STAR.normalize() * AWAY, gone);
-        let grown = 1.0 + 3.4 * smooth(k * 2.2);
+        let grown = 1.0 + 2.4 * smooth(k * 2.6);
         scene.set_visible(self.stone, laid.is_some() && k < 0.985);
         if let Some(stone) = scene.transform_mut(self.stone) {
             stone.position = at;
-            stone.rotation = Quat::from_rotation_y(time * 0.8);
+            // A little towards whoever looks at it.
+            stone.rotation = Quat::from_rotation_x(0.45) * Quat::from_rotation_y(time * 0.45);
             stone.scale = Vec3::splat(STONE * grown * (1.0 + gone * 26.0));
         }
         if let Some(stuff) = scene.shader_mut(self.stone) {
             // What it is of a stone and what of a star.
-            stuff.uniforms[0] = [smooth((k - 0.30) / 0.5), time, 0.0, 0.0];
+            stuff.uniforms[0] = [smooth((k - 0.46) / 0.3), time, 0.0, 0.0];
+            stuff.uniforms[1] = SUN.extend(0.0).to_array();
         }
         smooth((k - 0.9) / 0.1)
     }

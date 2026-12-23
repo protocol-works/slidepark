@@ -31,8 +31,9 @@ use crate::script::Step;
 use crate::zone::{
     Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Collider, Pose, Shot, Zone, blank_scene,
 };
+use crate::zones::last_door::Shut;
 
-pub use puzzle::SKY_BALL;
+pub use puzzle::{SKY_BALL, WAY_BACK};
 
 use kit::Batch;
 
@@ -246,6 +247,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mats = materials(ctx, &mut scene)?;
     let stuff = Stuff::new(ctx, &mut scene);
     let grime = ctx.material(&mut scene, "plastic", 1.6)?;
+    let way_back = Shut::new(ctx, &mut scene)?;
     let mut set = Set {
         ctx,
         scene,
@@ -339,6 +341,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             desk: desk.clear,
             signs,
             grime,
+            way_back,
         },
     ));
     zone.revisit = Some(puzzle::second_lap);

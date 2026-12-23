@@ -10,14 +10,15 @@ use super::state::smooth;
 /// How far away the sky is.
 const SKY: f32 = 330.0;
 /// Where the sun has just come up.
-const SUN: Vec3 = Vec3::new(0.42, 0.085, -0.9);
+pub(super) const SUN: Vec3 = Vec3::new(0.42, 0.085, -0.9);
 /// Where the evening star stands, as seen from the door: over it, a little to the left.
 pub(super) const STAR: Vec3 = Vec3::new(-0.13, 0.36, -0.92);
 
 /// What the air is like far away, by day and by night, in linear light.
 const HAZE: [Vec3; 2] = [Vec3::new(0.66, 0.55, 0.47), Vec3::new(0.115, 0.048, 0.120)];
 
-const SKY_WGSL: &str = r"
+/// The sky at dawn, along `way`.
+pub(super) const DAWN_WGSL: &str = r"
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
     let r = q + dot(q, q.yzx + 33.33);
@@ -34,14 +35,7 @@ fn noise(p: vec2<f32>) -> f32 {
 fn cloud(p: vec2<f32>) -> f32 {
     return noise(p) * 0.5 + noise(p * 2.1 + 7.3) * 0.27 + noise(p * 4.3 + 1.7) * 0.15 + noise(p * 8.9) * 0.08;
 }
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let night = model.custom[0].x;
-    let star = model.custom[0].y;
-    let time = model.custom[0].z;
-    let sun = normalize(model.custom[1].xyz);
-    let at = normalize(model.custom[2].xyz);
-    let way = normalize(in.world_pos - model.custom[3].xyz);
+fn sky_at_dawn(way: vec3<f32>, sun: vec3<f32>, time: f32) -> vec3<f32> {
     let up = max(way.y, 0.0);
     let to_sun = max(dot(way, sun), 0.0);
     // Dawn: bone near the water, washed blue overhead, and warm where the sun is.
@@ -54,8 +48,23 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     dawn = mix(dawn, dawn * 0.9 + vec3<f32>(0.24, 0.13, 0.10) * (0.35 + pow(to_sun, 5.0)), veil * 0.6);
     // The haze takes the edge off the sun.
     dawn += vec3<f32>(1.0, 0.70, 0.42) * pow(to_sun, 1400.0) * 1.7;
-    let disc = smoothstep(0.99925, 0.99988, dot(way, sun));
+    let disc = smoothstep(0.99955, 0.99993, dot(way, sun));
     dawn = mix(dawn, vec3<f32>(5.2, 3.9, 2.5), disc * disc);
+    return dawn;
+}
+";
+
+const SKY_WGSL: &str = r"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let night = model.custom[0].x;
+    let star = model.custom[0].y;
+    let time = model.custom[0].z;
+    let sun = normalize(model.custom[1].xyz);
+    let at = normalize(model.custom[2].xyz);
+    let way = normalize(in.world_pos - model.custom[3].xyz);
+    let up = max(way.y, 0.0);
+    let dawn = sky_at_dawn(way, sun, time);
     // The night of the diamond.
     var dark = mix(vec3<f32>(0.045, 0.020, 0.075), vec3<f32>(0.006, 0.006, 0.022), smoothstep(0.0, 0.55, up));
     dark += vec3<f32>(0.070, 0.028, 0.045) * exp(-up * 7.0);
@@ -101,11 +110,12 @@ fn surface() -> WaterSurface {
             1,
             WaveLayer::new(Vec2::new(-0.5, 0.9), 1.3, 0.03).with_strength(0.15),
         )
-        .with_distortion(0.12)
-        .with_colors_hex(0xe6_ee_ea, 0x7c_8a_8b)
-        .with_clarity(0.42)
+        // Any more, and what has straight edges is mirrored with teeth.
+        .with_distortion(0.05)
+        .with_colors_hex(0xe2_e4_dc, 0x7c_8a_8b)
+        .with_clarity(0.8)
         .with_shore_softness(0.03)
-        .with_reflectivity(0.5)
+        .with_reflectivity(0.2)
         .with_roughness(0.02)
         .with_planar_reflection(true)
         .with_resolution_scale(0.85)
@@ -116,7 +126,8 @@ fn surface() -> WaterSurface {
 impl Sea {
     /// Lays the sea, up to `level`, on a floor of `sand` at `floor`, under its sky.
     pub fn new(scene: &mut Scene, sand: StandardMaterial, floor: f32) -> Self {
-        let sky = ShaderMaterial::from_fragment(SKY_WGSL).with_double_sided(true);
+        let sky =
+            ShaderMaterial::from_fragment(format!("{DAWN_WGSL}{SKY_WGSL}")).with_double_sided(true);
         let dome = scene.add(
             Mesh::from_shader(SphereGeometry::new(SKY, 64), sky)
                 .with_name("dawn")
@@ -190,9 +201,9 @@ pub(super) fn around() -> EnvironmentMap {
         // Only on the side that is behind them.
         let there =
             smooth(way.z * 2.2) * smooth((way.y + 0.25) * 3.0) * smooth((0.92 - way.y) * 3.0);
-        let strip = (round * 7.0 + 0.6).cos().max(0.0).powi(5);
+        let strip = (round * 7.0 + 0.6).cos().max(0.0).powi(14);
         std::array::from_fn(|c| {
-            texel[c] * (1.0 - 0.55 * there) + [5.2, 3.9, 2.5][c] * strip * there
+            texel[c] * (1.0 - 0.55 * there) + [9.5, 7.0, 4.4][c] * strip * there
         })
     });
     EnvironmentMap::from_rgb_f32(wide, high, texels.collect())

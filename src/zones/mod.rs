@@ -28,7 +28,7 @@ pub(crate) mod whale;
 mod yous;
 
 pub use greenhouse::away as to_the_matinee;
-pub use observatory::SKY_BALL;
+pub use observatory::{SKY_BALL, WAY_BACK};
 
 use relic::prelude::Vec3;
 

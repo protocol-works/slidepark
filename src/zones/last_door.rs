@@ -8,6 +8,7 @@ mod frames;
 mod nest;
 mod path;
 mod sea;
+mod shut;
 mod state;
 mod wade;
 
@@ -28,6 +29,7 @@ use crate::zones::OBSERVATORY;
 use door::Threshold;
 use nest::Nest;
 use sea::Sea;
+pub use shut::Shut;
 use state::{HANDLE, LAY, LastDoor, OPEN, SWINGS};
 
 /// Where the door stands, with its sill at the height of the water.
@@ -37,7 +39,7 @@ const OPENING: Vec2 = Vec2::new(0.88, 2.04);
 /// The ground under the water.
 const FLOOR: f32 = -0.12;
 /// How far away it is for whoever looks through the diamond, and how far without the goggles.
-const FAR: f32 = 22.0;
+const FAR: f32 = 16.0;
 const NEAR: f32 = 4.7;
 /// How far behind it the frames run together.
 const BEHIND: f32 = 9.0;
@@ -74,8 +76,11 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
         puzzle: PuzzleDef {
             steps: vec![
                 StepDef::new("A door.")
-                    .plainly("There is a clean patch on the table.")
+                    .plainly("How far away it is depends on the goggles.")
                     .within(75),
+                StepDef::new("A door.")
+                    .plainly("There is a clean patch on the table.")
+                    .within(40),
                 StepDef::new("It is ajar.").after(1 << LAY, "Not with those on you"),
             ],
             ..PuzzleDef::default()
@@ -116,14 +121,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_normal_scale(0.35)
         .with_rim(0.0);
     gilt.albedo_map = None;
-    gilt.roughness_map = None;
-    (gilt.metallic, gilt.roughness) = (1.0, 0.27);
+    // Its wear is about half as rough as the number says.
+    (gilt.metallic, gilt.roughness) = (1.0, 0.58);
     gilt.color = [0.94, 0.56, 0.19];
-    gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 9.0);
+    gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 24.0);
     let sand = (ctx
         .assets
-        .material(&mut scene, "links", "beach_sand", 3.4)?)
-    .with_normal_scale(0.16)
+        .material(&mut scene, "links", "beach_sand", 1.4)?)
+    .with_normal_scale(0.4)
     .with_rim(0.0);
     let sea = Sea::new(&mut scene, sand, FLOOR);
     let (threshold, uses) = Threshold::new(ctx, &mut scene)?;
@@ -161,12 +166,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // Into the observatory, from where the first lap begins.
     let there = super::observatory::first_look();
     let portal = Portal::hang(&mut zone.scene, door, OBSERVATORY, there);
+    let room = portal.clone();
     zone.portals.push(portal);
 
     let read = machine.clone();
     zone.animate = Some(Box::new(move |scene: &mut Scene, time| {
         let now = *read.borrow();
         let star = threshold.draw(scene, &now, time);
+        // There is nothing but light to be seen in the doorway before that.
+        room.set_shown(scene, now.shows());
         path.draw(scene, &now, time);
         nest.draw(scene, &now);
         let night = state::smooth(now.open * 1.4);
@@ -185,13 +193,19 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 fn script() -> Vec<Step> {
     let look = DOOR + Vec3::Y * 1.5;
     vec![
+        Step::Wait(2.0),
+        Step::Shot("plain"),
         Step::Goggles,
         Step::Wait(3.6),
         Step::Shot("frames"),
-        Step::Stride(14.0),
+        Step::Stride(8.0),
         Step::Shot("no-nearer"),
-        Step::Stride(19.0),
+        Step::Stride(8.0),
+        Step::Shot("wound"),
+        Step::Stride(7.0),
         Step::Shot("wild"),
+        Step::Stride(6.0),
+        Step::Shot("ribbons"),
         Step::LookAt(DOOR + Vec3::new(14.0, 5.0, 10.0)),
         Step::Shot("aside"),
         Step::LookAt(look),
@@ -201,6 +215,13 @@ fn script() -> Vec<Step> {
         Step::Shot("sinking"),
         Step::Wait(7.0),
         Step::Shot("dawn"),
+        Step::WalkTo(DOOR + Vec3::new(-1.9, 0.0, 0.6)),
+        Step::WalkTo(DOOR + Vec3::new(-1.7, 0.0, -2.4)),
+        Step::WalkTo(DOOR + Vec3::new(-0.7, 0.0, -3.2)),
+        Step::LookAt(look),
+        Step::Shot("behind"),
+        Step::WalkTo(DOOR + Vec3::new(-1.7, 0.0, -2.4)),
+        Step::WalkTo(DOOR + Vec3::new(-1.9, 0.0, 1.6)),
         Step::WalkTo(TABLE + Vec3::new(0.1, 0.0, 1.0)),
         Step::LookAt(TABLE),
         Step::Shot("table"),
@@ -215,8 +236,10 @@ fn script() -> Vec<Step> {
         Step::WalkTo(DOOR + Vec3::new(0.0, 0.0, 1.5)),
         Step::LookAt(DOOR + Vec3::new(0.16, 1.05, 0.1)),
         Step::Interact,
-        Step::Wait(HANDLE + SWINGS + 0.4),
+        Step::Wait(HANDLE + SWINGS * 0.35),
         Step::LookAt(look),
+        Step::Shot("opens"),
+        Step::Wait(SWINGS * 0.65 + 0.4),
         Step::Shot("open"),
         Step::WalkTo(DOOR + Vec3::NEG_Z * 0.6),
         Step::Wait(1.0),
