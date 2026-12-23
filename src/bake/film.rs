@@ -2,14 +2,16 @@
 //! move on top of it. Lamps in the scene cost a headset more than everything else it draws; in the
 //! lightmap and the probes they cost nothing. The flat game does without and keeps them all alive.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use relic::core::{BakeSettings, bake_irradiance_volume, bake_lightmaps};
 use relic::prelude::*;
 
+use super::mirror::Mirror;
+use super::shown::{FilmLight, Look};
 use super::{BakeQuality, BakedLight, LightStore, cache};
 use crate::clock::Stopwatch;
-use crate::zone::{BakedLights, BuildResult};
+use crate::zone::{BakeSpec, BakedLights, BuildResult};
 
 /// Whether the rooms get the light of 1936 as a second bake.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,103 +31,131 @@ const BRIGHTEST: f32 = 4.0;
 /// How much brighter the lamps are baked than they burn: what shines is without its highlights in
 /// a baked light, and the picture as a whole would be darker.
 const FOR_THE_SHINE: f32 = 1.08;
-/// How much brighter than it was baked a lamp must burn before the rest is added to the scene.
-const MARGIN: f32 = 1.05;
 /// Where the shadow map of a spot light begins, in front of the lamp.
 const SHADOW_FROM: f32 = 0.15;
 /// How much of the light's shadow bias counts, on a wall about halfway turned to it.
 const SLANT: f32 = 1.5;
-/// How far from where it was baked a lamp is another one.
-const SAME: f32 = 0.02;
-
-/// A lamp that is in the second light.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Lamp {
-    at: Vec3,
-    intensity: f32,
-}
-
-/// The second light of a scene that is ready to be shown.
-#[derive(Clone, Debug)]
-pub struct FilmLight {
-    atlases: [(TextureId, f32); 2],
-    /// The probes that are not in the scene.
-    probes: IrradianceVolume,
-    spots: Vec<Option<Lamp>>,
-    points: Vec<Option<Lamp>>,
-    shown: bool,
-}
-
-impl FilmLight {
-    /// Shows the light of 1936 in `scene`, or today's. Call it before each frame: it does something
-    /// only when the year changes.
-    pub fn show(&mut self, scene: &mut Scene, film: bool) {
-        if film == self.shown {
-            return;
-        }
-        self.shown = film;
-        let [from, to] = if film { [0, 1] } else { [1, 0] }.map(|at| self.atlases[at]);
-        for at in 0..scene.meshes().len() {
-            let mesh = &scene.meshes()[at];
-            if mesh.lightmap.is_none_or(|map| map.texture != from.0) {
-                continue;
-            }
-            let node = mesh.node;
-            if let Some(map) = scene.mesh_mut(node).and_then(|m| m.lightmap.as_mut()) {
-                (map.texture, map.intensity) = to;
-            }
-        }
-        if let Some(probes) = &mut scene.irradiance_volume {
-            std::mem::swap(probes, &mut self.probes);
-        }
-    }
-
-    /// Whether the light of 1936 is in the scene.
-    pub const fn is_shown(&self) -> bool {
-        self.shown
-    }
-
-    /// What the spot light number `at`, which is at `place` and burns with `now`, has still to add
-    /// to the light on the walls.
-    pub fn spot_left(&self, at: usize, place: Vec3, now: f32) -> f32 {
-        self.left(&self.spots, at, place, now)
-    }
-
-    /// Like [`Self::spot_left`] for the point light number `at`.
-    pub fn point_left(&self, at: usize, place: Vec3, now: f32) -> f32 {
-        self.left(&self.points, at, place, now)
-    }
-
-    fn left(&self, lamps: &[Option<Lamp>], at: usize, place: Vec3, now: f32) -> f32 {
-        match lamps.get(at).copied().flatten() {
-            Some(lamp) if self.shown && lamp.at.distance_squared(place) < SAME * SAME => {
-                (now - lamp.intensity * MARGIN).max(0.0)
-            }
-            _ => now,
-        }
-    }
-}
 
 /// Bakes or loads the second light of the scene called `name`, which has its first one already:
-/// `day`, laid out by `settings`. `lamps` sets the lamps of 1936 that never move, and puts out all
-/// others. `None` when it is not wanted or was not shipped.
+/// `day`, laid out by `settings`. Each of the `film_lamps` of `spec` sets lamps of 1936 that never move, puts out all
+/// others and says how much of today's light is left then. `None` when it is not wanted or was not
+/// shipped.
 pub(super) fn second(
     name: &str,
     scene: &mut Scene,
     day: &BakedLight,
-    lamps: fn(&mut Scene),
+    spec: &BakeSpec,
     settings: &BakeSettings,
     quality: BakeQuality,
     store: &LightStore<'_>,
 ) -> BuildResult<Option<FilmLight>> {
-    if store.second == &SecondLight::Off {
+    let worn = (scene.meshes().iter()).find_map(|m| Some((m.node, m.lightmap?)));
+    let Some((worn_by, map)) = worn.filter(|_| store.second != &SecondLight::Off) else {
         return Ok(None);
+    };
+    let mut looks = Vec::new();
+    for (at, lamps) in spec.film_lamps.iter().enumerate() {
+        let name = match at {
+            0 => format!("{name}-1936"),
+            _ => format!("{name}-1936-{}", at + 1),
+        };
+        let mut lit = scene.clone();
+        let daylight = only(&mut lit, *lamps);
+        let baked = bake_or_load(
+            &name,
+            scene,
+            &lit,
+            (day, daylight),
+            settings,
+            quality,
+            store,
+        )?;
+        let Some((light, mirror)) = baked else {
+            break;
+        };
+        let laid_out = |light: &BakedLight| (light.width, light.height, light.probes.len());
+        if laid_out(&light) != laid_out(day) {
+            eprintln!("warning: the light '{name}' is not one of this room");
+            break;
+        }
+        let Some(texture) = super::atlas(scene, &light) else {
+            break;
+        };
+        let baked = (texture, light.intensity);
+        let probes = super::volume(&light);
+        let probes = match spec.film_beyond {
+            Some(place) => {
+                let today = (&super::volume(day), daylight);
+                with_beyond(&probes, today, &lit, place, &Mirror::new(mirror.clone()))
+            }
+            None => probes,
+        };
+        looks.push(Look::of_lamps(
+            (scene, &lit),
+            baked,
+            probes,
+            mirror,
+            daylight,
+        ));
     }
-    let name = format!("{name}-1936");
-    let mut lit = scene.clone();
-    only(&mut lit, lamps);
-    let light = if quality == BakeQuality::Shipped {
-        let Some(light) = cache::shipped(store.files, &name) else {
+    let today = Look::today(scene, map);
+    Ok((!looks.is_empty()).then(|| FilmLight::new(scene, worn_by, today, looks)))
+}
+
+/// `volume` with one more layer of probes in front, which have a share of the light of `today` there
+/// and what the lamps in `lit` give at `place`, with nothing in between, but not what comes from
+/// `mirror`. What is outside a volume has the light of its edge.
+fn with_beyond(
+    volume: &IrradianceVolume,
+    (today, share): (&IrradianceVolume, f32),
+    lit: &Scene,
+    place: Vec3,
+    mirror: &Mirror,
+) -> IrradianceVolume {
+    let mut lamps = crate::zone::blank_scene(0);
+    for lamp in lit.spot_lights() {
+        lamps.add_spot_light(lamp.with_cast_shadow(false));
+    }
+    for lamp in lit.point_lights() {
+        lamps.add_point_light(lamp.with_cast_shadow(false));
+    }
+    only(&mut lamps, |_| 1.0);
+    let settings = BakeSettings::default().with_bounces(0);
+    let there = bake_irradiance_volume(&lamps, place, place, [1; 3], &settings);
+    let there = there.probe([0; 3]).copied().unwrap_or_default();
+    let (mut min, [nx, ny, nz]) = (volume.min(), volume.counts());
+    min.z -= (volume.max().z - min.z) / (nz.max(2) - 1) as f32;
+    let mut more = IrradianceVolume::new(min, volume.max(), [nx, ny, nz + 1]);
+    for z in 0..=nz {
+        for (x, y) in (0..ny).flat_map(|y| (0..nx).map(move |x| (x, y))) {
+            let from = if z == 0 { today } else { volume };
+            let mut probe = (from.probe([x, y, z.saturating_sub(1)]).copied()).unwrap_or_default();
+            if z == 0 {
+                let lamps = there.faces.iter().flatten();
+                for (value, more) in probe.faces.iter_mut().flatten().zip(lamps) {
+                    *value = *value * share + more * FOR_THE_SHINE;
+                }
+                mirror.take_from_probe(&mut probe.faces);
+            }
+            more.set_probe([x, y, z], probe);
+        }
+    }
+    more
+}
+
+/// The light called `name` of the lamps in `lit`, and what the room `built` reflects in it.
+fn bake_or_load(
+    name: &str,
+    built: &Scene,
+    lit: &Scene,
+    (day, daylight): (&BakedLight, f32),
+    settings: &BakeSettings,
+    quality: BakeQuality,
+    store: &LightStore<'_>,
+) -> BuildResult<Option<(BakedLight, EnvironmentMap)>> {
+    let (light, mirror) = if quality == BakeQuality::Shipped {
+        let mirror = || EnvironmentMap::parse_hdr(&store.files.read(&mirror_file(name)).ok()?).ok();
+        let Some(light) = cache::shipped(store.files, name).zip(mirror()) else {
             eprintln!("warning: no shipped light for '{name}': its lamps stay in the scene");
             return Ok(None);
         };
@@ -134,7 +164,7 @@ pub(super) fn second(
         let bounds = [day.volume_min, day.volume_max].map(Vec3::from);
         let none = BakedLights::default();
         let key = cache::bake_key(
-            &lit,
+            lit,
             &none,
             settings,
             bounds[0],
@@ -142,28 +172,43 @@ pub(super) fn second(
             day.volume_counts,
         );
         let label = quality.label();
-        let file = format!("{name}-{label}-{:016x}", cache::on_top(key, day));
+        let file = format!("{name}-{label}-{:016x}", cache::on_top(key, day, daylight));
         let path = store.cache_dir.join(file);
-        match cache::load(&path) {
-            Some(light) => light,
+        let light = match cache::load(&path) {
+            Some(known) => known,
             None => {
                 let began = Stopwatch::start();
-                let light = on_top(day, &lit, settings);
+                let light = on_top((day, daylight), lit, settings);
                 eprintln!("  {name}: lamps traced ({:.1}s)", began.seconds());
-                cache::store(store.cache_dir, &name, label, &path, &light)?;
+                cache::store(store.cache_dir, name, label, &path, &light)?;
                 light
             }
-        }
+        };
+        with_mirror(light, built, lit, settings)
     };
     if let SecondLight::Export(folder) = store.second {
-        cache::write(&folder.join(&name), &light)?;
+        let path = folder.join(name);
+        cache::write(&path, &light)?;
+        write_mirror(&path, &mirror)?;
     }
-    Ok(prepare(scene, &lit, day, &light))
+    Ok(Some((light, mirror)))
 }
 
-/// Leaves nothing in `scene` that gives light but the lamps.
-fn only(scene: &mut Scene, lamps: fn(&mut Scene)) {
-    lamps(scene);
+/// Where the reflections of the light called `name` are in the asset files.
+fn mirror_file(name: &str) -> String {
+    format!("bake/{name}.hdr")
+}
+
+/// Writes the reflections `map` to `<path>.hdr`.
+fn write_mirror(path: &Path, map: &EnvironmentMap) -> BuildResult<()> {
+    let path = path.with_extension("hdr");
+    std::fs::write(&path, map.to_hdr_bytes())
+        .map_err(|e| format!("cannot write {}: {e}", path.display()).into())
+}
+
+/// Leaves nothing in `scene` that gives light but the lamps. Returns the share of today's light.
+fn only(scene: &mut Scene, lamps: fn(&mut Scene) -> f32) -> f32 {
+    let daylight = lamps(scene).clamp(0.01, 1.0);
     scene.set_environment(None);
     scene.ambient_light.intensity = 0.0;
     scene.hemisphere_light = None;
@@ -174,6 +219,7 @@ fn only(scene: &mut Scene, lamps: fn(&mut Scene)) {
             material.emissive = 0.0;
         }
     }
+    daylight
 }
 
 /// The scenes whose lights together are those of the lamps in `lit`: one for each spot light that
@@ -207,7 +253,7 @@ fn parts(lit: &Scene) -> Vec<Scene> {
     parts
 }
 
-fn casters(scene: &Scene) -> Vec<NodeId> {
+pub(super) fn casters(scene: &Scene) -> Vec<NodeId> {
     (scene.meshes().iter())
         .filter(|m| m.cast_shadow && scene.graph().world_visible(m.node))
         .map(|m| m.node)
@@ -259,19 +305,18 @@ fn as_in_the_shadow_map(scene: &mut Scene, lamp: &SpotLight) {
     }
 }
 
-/// The light `day` with that of the lamps in `lit` added to it, as the game would draw it: without
+/// The given share of the light `day` with that of the lamps in `lit` added to it, as the game would draw it: without
 /// what they throw back from the walls.
-fn on_top(day: &BakedLight, lit: &Scene, settings: &BakeSettings) -> BakedLight {
+fn on_top((day, daylight): (&BakedLight, f32), lit: &Scene, settings: &BakeSettings) -> BakedLight {
     let mut light = day.clone();
     let settings = settings.clone().with_bounces(0);
-    let mut texels: Vec<[f32; 3]> = (day.rgba.as_chunks::<4>().0.iter())
-        .map(|old| {
-            std::array::from_fn(|c| {
-                let old = f32::from(old[c]) / 255.0;
-                relic::core::color::srgb_channel_to_linear(old) * day.intensity
-            })
-        })
-        .collect();
+    let mut texels = decode(day);
+    for value in texels.iter_mut().flatten() {
+        *value *= daylight;
+    }
+    for value in light.probes.iter_mut().flatten().flatten() {
+        *value *= daylight;
+    }
     let bounds = [day.volume_min, day.volume_max].map(Vec3::from);
     for lit in parts(lit) {
         let maps = bake_lightmaps(&lit, &settings);
@@ -294,58 +339,66 @@ fn on_top(day: &BakedLight, lit: &Scene, settings: &BakeSettings) -> BakedLight 
     light
 }
 
-/// Puts the second atlas into `scene` and keeps what else there is to show it.
-fn prepare(
-    scene: &mut Scene,
+/// The `light` of the lamps in `lit`, laid out by `settings`, without what comes from the picture that
+/// the room `built` reflects in it; and that picture.
+fn with_mirror(
+    mut light: BakedLight,
+    built: &Scene,
     lit: &Scene,
-    day: &BakedLight,
-    light: &BakedLight,
-) -> Option<FilmLight> {
-    let today = (scene.meshes().iter()).find_map(|m| m.lightmap)?.texture;
-    if (light.width, light.height) != (day.width, day.height)
-        || light.probes.len() != day.probes.len()
-    {
-        return None;
-    }
-    let texture = super::atlas(scene, light)?;
-    let lamp = |at: Vec3, intensity: f32| (intensity > 0.0).then_some(Lamp { at, intensity });
-    Some(FilmLight {
-        atlases: [(today, day.intensity), (texture, light.intensity)],
-        probes: super::volume(light),
-        spots: (lit.spot_lights().iter())
-            .map(|l| lamp(l.position, l.intensity))
-            .collect(),
-        points: (lit.point_lights().iter())
-            .map(|l| lamp(l.position, l.intensity))
-            .collect(),
-        shown: false,
-    })
+    settings: &BakeSettings,
+) -> (BakedLight, EnvironmentMap) {
+    let settings = settings.clone().with_bounces(0);
+    let mirror = Mirror::of(built, lit, &light);
+    let mut texels = decode(&light);
+    mirror.take_from(lit, &settings, &mut texels, &mut light.probes);
+    (light.rgba, light.intensity) = super::encode(&texels, BRIGHTEST);
+    (light, mirror.map)
 }
 
-#[cfg(test)]
-impl FilmLight {
-    /// A light that is shown and has the lamps of `scene` in it, for the tests of what is left.
-    pub(crate) fn with_lamps_of(scene: &Scene) -> Self {
-        let lamp = |at: Vec3, intensity: f32| (intensity > 0.0).then_some(Lamp { at, intensity });
-        Self {
-            atlases: [(TextureId::from_raw(0), 1.0); 2],
-            probes: IrradianceVolume::new(Vec3::ZERO, Vec3::ONE, [2; 3]),
-            spots: (scene.spot_lights().iter())
-                .map(|l| lamp(l.position, l.intensity))
-                .collect(),
-            points: (scene.point_lights().iter())
-                .map(|l| lamp(l.position, l.intensity))
-                .collect(),
-            shown: true,
-        }
-    }
+/// The texels of `light`.
+fn decode(light: &BakedLight) -> Vec<[f32; 3]> {
+    let linear = |code: u8| relic::core::color::srgb_channel_to_linear(f32::from(code) / 255.0);
+    (light.rgba.as_chunks::<4>().0.iter())
+        .map(|t| [t[0], t[1], t[2]].map(|code| linear(code) * light.intensity))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::files::Files;
-    use crate::zone::BakeSpec;
+
+    #[test]
+    fn what_is_beyond_the_volume_has_the_light_of_its_own_lamps() {
+        let mut lit = crate::zone::blank_scene(0);
+        let above = Vec3::new(0.0, 6.0, -40.0);
+        lit.add_point_light(PointLight::new(above, 0xffffff, 60.0, 30.0));
+        let mut volume = IrradianceVolume::new(Vec3::ZERO, Vec3::splat(3.0), [4; 3]);
+        for z in 0..4 {
+            volume.set_probe([1, 1, z], AmbientCube::uniform([0.1 * (z + 1) as f32; 3]));
+        }
+        let grey = |light: f32| Mirror::new(EnvironmentMap::from_rgb_f32(1, 1, vec![[light; 3]]));
+        let beyond = |mirror| with_beyond(&volume, (&volume, 0.5), &lit, Vec3::Z * -40.0, &mirror);
+        let more = beyond(grey(0.0));
+        // Nothing changes inside.
+        for at in [
+            Vec3::ONE,
+            Vec3::new(1.0, 1.0, 2.5),
+            Vec3::new(1.0, 1.0, 0.0),
+        ] {
+            let [old, new] = [&volume, &more].map(|v| v.sample(at, Vec3::Y)[0]);
+            assert!((old - new).abs() < 1e-5, "{old} is {new} at {at}");
+        }
+        let out = |normal: Vec3| more.sample(Vec3::new(1.0, 1.0, -40.0), normal)[0];
+        assert!(out(Vec3::Y) > 0.5 && (out(Vec3::NEG_Y) - 0.05).abs() < 1e-5);
+        // What is reflected there is not in it twice.
+        let less = beyond(grey(0.2)).sample(Vec3::new(1.0, 1.0, -40.0), Vec3::Y)[0];
+        let even = grey(0.2).on(Vec3::Y).x;
+        assert!(
+            even > 0.0 && (out(Vec3::Y) - less - even).abs() < 1e-3,
+            "{less}"
+        );
+    }
 
     const LAMP: Vec3 = Vec3::new(1.0, 2.0, 1.0);
 
@@ -361,11 +414,12 @@ mod tests {
             scene.add_point_light(lamp);
         }
         let mut spec = BakeSpec::default().with_texels_per_unit(6.0);
-        spec.film_lamps = Some(|scene| {
+        spec.film_lamps = &[|scene| {
             if let Some(lamp) = scene.point_lights_mut().first_mut() {
-                lamp.intensity = 2.0;
+                lamp.intensity = 3.0;
             }
-        });
+            0.5
+        }];
         (scene, spec)
     }
 
@@ -416,7 +470,34 @@ mod tests {
             "{floor}, {:?}",
             light_in(&today)
         );
-        assert!(probe > light_in(&today).1);
+        // Half of today's, and the lamp but for its share in what shines.
+        assert!(probe > light_in(&today).1 * 0.5);
+        // The room turns today's light down to what is baked of it, and further down.
+        let turn = |scene: &mut Scene, to: f32| {
+            let full = today.meshes()[0].lightmap.expect("lightmap").intensity;
+            for at in 0..scene.meshes().len() {
+                let node = scene.meshes()[at].node;
+                if let Some(map) = scene.mesh_mut(node).and_then(|m| m.lightmap.as_mut()) {
+                    map.intensity = full * to;
+                }
+            }
+            if let Some(probes) = &mut scene.irradiance_volume {
+                probes.intensity = to;
+            }
+        };
+        for (to, left) in [(0.5, 1.0), (0.25, 0.5)] {
+            turn(&mut scene, to);
+            for _ in 0..2 {
+                light.show(&mut scene, true);
+                assert!(
+                    (light_in(&scene).0 - floor * left).abs() < floor * 1e-4,
+                    "{to}"
+                );
+                let air = scene.irradiance_volume.as_ref().expect("probes").intensity;
+                assert!((air - left).abs() < 1e-4, "{air}");
+            }
+        }
+        turn(&mut scene, 1.0);
         light.show(&mut scene, false);
         assert_eq!(light_in(&scene), light_in(&today));
 
@@ -468,20 +549,5 @@ mod tests {
         assert_eq!(far[0], 0.0);
         // Nothing is left for the lamps without a shadow.
         assert_eq!([near[1], far[1]], [0.0; 2]);
-    }
-
-    #[test]
-    fn a_baked_lamp_adds_only_what_was_not_baked() {
-        let (mut scene, _) = room();
-        scene.point_lights_mut()[0].intensity = 2.0;
-        let mut light = FilmLight::with_lamps_of(&scene);
-        assert_eq!(light.point_left(0, LAMP, 2.0), 0.0);
-        assert_eq!(light.point_left(0, LAMP, 1.5), 0.0);
-        assert!((light.point_left(0, LAMP, 5.0) - 2.9).abs() < 1e-5);
-        assert_eq!(light.point_left(0, LAMP + Vec3::X, 2.0), 2.0);
-        assert_eq!(light.point_left(1, -LAMP, 3.0), 3.0);
-        assert_eq!(light.spot_left(0, LAMP, 3.0), 3.0);
-        light.shown = false;
-        assert_eq!(light.point_left(0, LAMP, 2.0), 2.0);
     }
 }

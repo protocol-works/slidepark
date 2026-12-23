@@ -86,6 +86,28 @@ const LIGHTS: [Light; 3] = [
     },
 ];
 
+/// What the giant lamp shines on.
+fn on_the_set() -> Vec3 {
+    outside(Vec3::new(-0.2, 0.8, -0.2))
+}
+
+/// The lamps of 1936 for a headset (see [`BakeSpec::film_lamps`]): those of the set outside, and those
+/// that are left when somebody has pulled the cord. The one over the table shines on things that move,
+/// and stays alive.
+const BAKED: &[fn(&mut Scene) -> f32] = &[|scene| only(scene, [1, 2]), |scene| only(scene, [2, 2])];
+
+/// Leaves only the spot lights number `which` in `scene`, as they are in the film.
+fn only(scene: &mut Scene, which: [usize; 2]) -> f32 {
+    for (at, lamp) in scene.spot_lights_mut().iter_mut().enumerate() {
+        let film = LIGHTS.get(at).filter(|_| which.contains(&at));
+        lamp.intensity = film.map_or(0.0, |light| light.film);
+    }
+    for lamp in scene.point_lights_mut() {
+        lamp.intensity = 0.0;
+    }
+    1.0
+}
+
 /// Where one gets to one's feet, and what one looks at: from this corner the cinema and the dome are
 /// to be seen on the table and, over them, by the window.
 const ARRIVES: (Vec3, Vec3) = (Vec3::new(2.1, 0.0, 1.6), Vec3::new(-1.0, 0.0, -1.35));
@@ -110,7 +132,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     scene.add_spot_light(
         SpotLight::look_at(
             Vec3::new(6.0, 30.0, 4.0),
-            outside(Vec3::new(-0.2, 0.8, -0.2)),
+            on_the_set(),
             0xfff4e4,
             LIGHTS[1].film,
             140.0,
@@ -162,6 +184,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Vec3::new(-LOFT_X + 0.5, 0.3, LOFT_FRONT + 0.3),
         Vec3::new(LOFT_X - 0.5, 3.6, LOFT_BACK - 0.3),
     );
+    zone.bake.film_lamps = BAKED;
+    zone.bake.film_beyond = Some(on_the_set());
     zone.post = look::with_shafts(look::base().with_exposure(1.1), 0.10, 0.002);
     // A loft full of daylight: hard film.
     zone.film_contrast = 1.5;

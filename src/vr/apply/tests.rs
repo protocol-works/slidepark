@@ -621,3 +621,29 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .collect();
     assert_eq!(intensities, vec![0.0, 0.0, 0.0, 2.1, 0.0]);
 }
+
+/// The light of 1936 and the lamps it is made of are never both in the picture.
+#[test]
+fn baked_lamps_burn_or_are_baked_with_every_preset() {
+    use crate::bake::FilmLight;
+    use crate::vr::lamps::Dimmer;
+
+    let mut culls_none = VrPreset::Quest3Crisp.config();
+    culls_none.cull_specular_only_lamps = false;
+    for (config, baked) in [
+        (VrPreset::Quest3Crisp.config(), true),
+        (VrPreset::Quest3Fidelity.config(), false),
+        (culls_none, false),
+    ] {
+        let mut scene = blank_scene(0);
+        scene.add_point_light(PointLight::new(Vec3::ZERO, 0xffffff, 1.5, 3.4));
+        let mut light = FilmLight::with_lamps_of(&scene);
+        let mut dimmer = Dimmer::default();
+        for film in [true, true, false] {
+            let with = Some((&mut light, film));
+            config.clamp_scene_lights(&mut scene, "hotel", Vec3::ZERO, with, &mut dimmer);
+            let burns = scene.point_lights()[0].intensity > 0.0;
+            assert_eq!((light.is_shown(), burns), (baked && film, !(baked && film)));
+        }
+    }
+}

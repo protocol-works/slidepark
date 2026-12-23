@@ -6,6 +6,8 @@ use relic::prelude::*;
 use super::super::lamps::{self, Dimmer};
 use super::{VrConfig, WaterMode};
 use crate::bake::FilmLight;
+use crate::game::{Game, Stage};
+use crate::interact::film::Year;
 
 /// Maximum simultaneous active runtime lights in VR (`3 < MIN_CLUSTERED_LIGHTS = 5`), keeping
 /// lit meshes on direct ALU shading without excess unculled per-pixel point lights.
@@ -19,15 +21,41 @@ impl VrConfig {
         self.clamp_frame(scene, self.cull_specular_only_lamps);
     }
 
+    /// [`Self::clamp_scene_lights`] for what `game` has on screen. Returns its scene.
+    pub fn clamp_stage_lights<'a>(
+        &self,
+        game: &'a mut Game,
+        eye: Vec3,
+        dimmer: &mut Dimmer,
+    ) -> Option<&'a mut Scene> {
+        match game.stage() {
+            Stage::Zone(zone) => {
+                let film = (game.play().film(zone)).is_some_and(|film| film.year() == Year::Film);
+                let loaded = game.world.zones.get_mut(zone)?.as_mut()?;
+                let baked = loaded.film_light.as_mut().map(|light| (light, film));
+                let scene = &mut loaded.zone.scene;
+                self.clamp_scene_lights(scene, loaded.name, eye, baked, dimmer);
+                Some(scene)
+            }
+            Stage::Link(link) => {
+                let loaded = game.world.links.get_mut(link)?.as_mut()?;
+                let scene = &mut loaded.link.scene;
+                self.clamp_scene_lights(scene, loaded.name, eye, None, dimmer);
+                Some(scene)
+            }
+        }
+    }
+
     /// Like [`Self::clamp_frame_lights`] for the zone or link called `name` and a player with the
-    /// eyes at `eye`: in the scenes of the third lap `dimmer` chooses the lamps, of those that are
-    /// not in the `baked` light.
+    /// eyes at `eye`: in the scenes of the third lap `dimmer` chooses the lamps. `baked` is the light
+    /// of 1936 if there is one, and whether it is that year. It is shown only if its lamps are taken
+    /// out of the scene, that is, if lamps are chosen at all.
     pub fn clamp_scene_lights(
         &self,
         scene: &mut Scene,
         name: &'static str,
         eye: Vec3,
-        baked: Option<&FilmLight>,
+        baked: Option<(&mut FilmLight, bool)>,
         dimmer: &mut Dimmer,
     ) {
         let chosen = self.cull_specular_only_lamps && lamps::are_chosen(name);
@@ -36,6 +64,8 @@ impl VrConfig {
             super::super::air::fill(scene, name);
             dimmer.choose(scene, name, eye, baked);
             super::gather::follow(scene);
+        } else if let Some((light, _)) = baked {
+            light.show(scene, false);
         }
     }
 

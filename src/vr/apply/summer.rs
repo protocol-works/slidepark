@@ -53,6 +53,13 @@ const FURNISHED: [&str; 14] = [
     "door-stage-carpet",
 ];
 
+/// What is never still in a room. A shadow map is drawn once and kept, until one thing in it moves:
+/// these would have all of it drawn again in every frame.
+const RESTLESS: [(&str, &[&str]); 1] = [(
+    "miniature",
+    &["conductor", "curtain", "guest-coat", "headlamps", "tram"],
+)];
+
 /// Leaves out what `scene`, the zone or link called `name`, can do without.
 pub(super) fn prune(scene: &mut Scene, name: &str) {
     if !lamps::are_chosen(name) {
@@ -62,9 +69,13 @@ pub(super) fn prune(scene: &mut Scene, name: &str) {
         (scene.graph().node(node)).is_some_and(|n| is(n.name.as_str()))
     };
     let flat = |name: &str| name.starts_with(FLAT) && name != RAILING;
+    let restless = (RESTLESS.iter().find(|(room, _)| *room == name)).map_or(&[][..], |r| r.1);
     let slight = |scene: &Scene, node: NodeId| {
         called(scene, node, &|name| {
-            ON_A_COAT.contains(&name) || FURNISHED.contains(&name) || name == RAILING
+            ON_A_COAT.contains(&name)
+                || FURNISHED.contains(&name)
+                || restless.contains(&name)
+                || name == RAILING
         }) || (scene.node_world_aabb(node)).is_some_and(|b| b.size().max_element() < SMALL)
             && !called(scene, node, &|name| LOOSE.contains(&name))
     };

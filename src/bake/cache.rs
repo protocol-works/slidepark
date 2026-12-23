@@ -117,11 +117,12 @@ pub(super) fn bake_key(
     hash.0
 }
 
-/// The key of a bake that adds the lamps of the one keyed `lamps` to the light `day`.
-pub(super) fn on_top(lamps: u64, day: &BakedLight) -> u64 {
+/// The key of a bake that adds the lamps of the one keyed `lamps` to a share of the light `day`.
+pub(super) fn on_top(lamps: u64, day: &BakedLight, share: f32) -> u64 {
     let mut hash = Fnv(lamps);
     // Another number when the lamps are traced in another way.
-    hash.u32(4);
+    hash.u32(7);
+    hash.floats(&[share]);
     hash.bytes(&encode(day));
     hash.bytes(&day.rgba);
     hash.0

@@ -73,6 +73,25 @@ pub fn hang(scene: &mut Scene) -> (usize, usize) {
     (first, scene.add_spot_light(far))
 }
 
+/// The light of 1936 that is baked, with the lamps up: those on the walls, and the screen as bright as
+/// it gets. When the lamps go down, so does all that is baked.
+pub const BAKED: &[fn(&mut Scene) -> f32] = &[|scene| {
+    for lamp in scene.spot_lights_mut() {
+        lamp.intensity = 0.0;
+    }
+    for lamp in scene.point_lights_mut() {
+        let known = GLOWS.iter().find(|(_, at, ..)| *at == lamp.position);
+        lamp.intensity = known.map_or(0.0, |(.., bright, _)| *bright);
+        if let Some((Kind::Screen, ..)) = known {
+            lamp.color = SILVER;
+            lamp.intensity *= SHINES;
+        }
+    }
+    1.0
+}];
+/// How bright the screen is baked: a little less than it gets, so that nothing is left to add.
+const SHINES: f32 = 0.96;
+
 /// The lamps that change with the evening.
 #[derive(Debug)]
 pub struct Lights {

@@ -33,6 +33,8 @@
 
 mod cache;
 mod film;
+mod mirror;
+mod shown;
 
 use std::path::Path;
 
@@ -46,7 +48,8 @@ use crate::clock::Stopwatch;
 use crate::files::Files;
 use crate::zone::{BakeSpec, BakedLights, BuildResult};
 
-pub use film::{FilmLight, SecondLight};
+pub use film::SecondLight;
+pub use shown::FilmLight;
 
 /// How much time the bake may spend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -276,8 +279,8 @@ pub(crate) fn light_scene_with_predecoded(
         fog.probe_light = spec.fog_takes_probe_light;
     }
     let second = match spec.film_lamps {
-        Some(lamps) => film::second(name, scene, &light, lamps, &settings, quality, store)?,
-        None => None,
+        [] => None,
+        _ => film::second(name, scene, &light, spec, &settings, quality, store)?,
     };
     let report = BakeReport {
         cached,

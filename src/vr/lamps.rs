@@ -102,13 +102,14 @@ impl Dimmer {
 
     /// Chooses the lamps of `scene`, the zone or link called `name`, for a player with the eyes at
     /// `eye`. Call it before each frame, once the game has set them. `baked` is the light of 1936 if
-    /// the scene has one: what it shows is taken from the lamps.
+    /// the scene has one, and whether it is that year: here it is put into the scene, and what it
+    /// shows is taken from the lamps, never one without the other.
     pub fn choose(
         &mut self,
         scene: &mut Scene,
         name: &'static str,
         eye: Vec3,
-        baked: Option<&FilmLight>,
+        baked: Option<(&mut FilmLight, bool)>,
     ) {
         let Some(plan) = Plan::of(name) else {
             return;
@@ -119,7 +120,11 @@ impl Dimmer {
         });
         let lamps = &mut self.scenes[at].1;
         let mut scores = [0.0_f32; MOST];
-        let baked = baked.filter(|light| light.is_shown());
+        let baked = baked.and_then(|(light, film)| {
+            light.show(scene, film);
+            let light: &FilmLight = light;
+            light.is_shown().then_some(light)
+        });
         let most = baked.map_or(plan.lamps, |_| BESIDE_BAKED);
         let mut free = self.limit.map_or(most, |limit| limit.min(most));
         for (at, light) in scene.spot_lights_mut().iter_mut().enumerate() {
@@ -272,17 +277,17 @@ mod tests {
         let mut scene = row(4);
         let light = SpotLight::look_at(Vec3::Y * 9.0, Vec3::ZERO, 0xffffff, 40.0, 20.0, 0.6);
         scene.add_spot_light(light.with_cast_shadow(true));
-        let baked = FilmLight::with_lamps_of(&scene);
+        let mut baked = FilmLight::with_lamps_of(&scene);
         let mut dimmer = Dimmer::default();
         for _ in 0..3 {
-            dimmer.choose(&mut scene, "hotel", Vec3::ZERO, Some(&baked));
+            dimmer.choose(&mut scene, "hotel", Vec3::ZERO, Some((&mut baked, true)));
             assert_eq!(lit(&scene), [0.0; 4]);
             assert_eq!(scene.spot_lights()[0].intensity, 0.0);
         }
         // One that the game makes brighter, and one that it moves.
         scene.point_lights_mut()[2].intensity = 11.0;
         scene.point_lights_mut()[1].position.y = 2.0;
-        dimmer.choose(&mut scene, "hotel", Vec3::ZERO, Some(&baked));
+        dimmer.choose(&mut scene, "hotel", Vec3::ZERO, Some((&mut baked, true)));
         assert!(lit(&scene)[2] > 9.0 && lit(&scene)[1] == 1.5);
         // Back in today, whose light has none of them, they burn as they are set.
         dimmer.choose(&mut scene, "hotel", Vec3::ZERO, None);

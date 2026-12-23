@@ -388,8 +388,13 @@ pub struct BakeSpec {
     /// dark (default `true`). The fog colour is then the colour it has in full light.
     pub fog_takes_probe_light: bool,
     /// Sets the lamps of 1936 that never move as they are when the player comes in, and puts out
-    /// all others, for a second bake (see `src/bake/film.rs`); `None` for a room without that year.
-    pub film_lamps: Option<fn(&mut Scene)>,
+    /// all others, for a second bake (see `src/bake/film.rs`). Returns how much of today's baked light
+    /// the room leaves on then. A room where a puzzle puts lamps out has one more for the rest of
+    /// them, a room without that year has none.
+    pub film_lamps: &'static [fn(&mut Scene) -> f32],
+    /// Where things stand in front of the volume, beyond its smallest `Z`, that those lamps shine on.
+    /// Out there everything has the light of one place, this one.
+    pub film_beyond: Option<Vec3>,
 }
 
 impl Default for BakeSpec {
@@ -401,7 +406,8 @@ impl Default for BakeSpec {
             probe_spacing: 1.25,
             probe_lit: Vec::new(),
             fog_takes_probe_light: true,
-            film_lamps: None,
+            film_lamps: &[],
+            film_beyond: None,
         }
     }
 }

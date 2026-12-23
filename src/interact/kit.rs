@@ -392,6 +392,15 @@ pub fn find(scene: &Scene, name: &str) -> Vec<NodeId> {
     find_all(scene, |called| called == name)
 }
 
+/// Lets the light through what is called by a name that `wanted` accepts.
+pub fn lets_light_through(scene: &mut Scene, wanted: impl Fn(&str) -> bool) {
+    for node in find_all(scene, wanted) {
+        if let Some(mesh) = scene.mesh_mut(node) {
+            mesh.cast_shadow = false;
+        }
+    }
+}
+
 /// Every node whose name `wanted` accepts.
 pub fn find_all(scene: &Scene, wanted: impl Fn(&str) -> bool) -> Vec<NodeId> {
     scene

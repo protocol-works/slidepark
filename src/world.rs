@@ -42,6 +42,15 @@ const _: fn() = || {
     is_send::<LoadedLink>();
 };
 
+impl LoadedZone {
+    /// The scenes to keep on the GPU while this zone may be entered: its own, and what stands for the
+    /// light of the year that is not shown.
+    pub fn scenes(&self) -> impl Iterator<Item = &Scene> {
+        let hidden = self.film_light.iter().flat_map(FilmLight::hidden);
+        std::iter::once(&self.zone.scene).chain(hidden)
+    }
+}
+
 /// A link that is ready to ride.
 pub struct LoadedLink {
     /// Its registry name.

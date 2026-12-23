@@ -56,12 +56,12 @@ def ensure_bakes() -> None:
 
 def stage_second_light(assets: Path) -> None:
     manifest = assets / "manifest.txt"
-    lines = [line for line in manifest.read_text().splitlines() if "-1936." not in line]
-    for source in sorted(SECOND_LIGHT.glob("*-1936.*")):
+    lines = [line for line in manifest.read_text().splitlines() if "-1936" not in line]
+    for source in sorted(SECOND_LIGHT.glob("*-1936*")):
         path = f"bake/{source.name}"
         (assets / "bake").mkdir(exist_ok=True)
         shutil.copy2(source, assets / path)
-        room = source.name.split("-1936.")[0]
+        room = source.name.split("-1936")[0]
         lines.append(f"{room}\t{path}\t{path}\t{source.stat().st_size}")
     manifest.write_text("\n".join(lines) + "\n")
 
