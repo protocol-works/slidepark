@@ -271,6 +271,8 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
         n = normalize(n + down * sin(side * GROOVES) * wave * there * 0.55 * select(-1.0, 1.0, in.uv.y < 0.375));
     }
 
+    // Her lips and her throat are paler, but not white: she is old, and it is getting dark.
+    if (!ball) { albedo /= 1.0 + 3.4 * dot(albedo, vec3<f32>(0.3, 0.5, 0.2)); }
     let last = normalize(model.custom[0].xyz);
     let left = 1.0 - model.custom[0].w;
     // The cloud below throws the dusk back up at her, and there is little of it between her and the car.
@@ -342,16 +344,16 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
         color = mix(seen + wetness, hood, lid);
     } else {
         color = albedo * light * shade * 1.45;
-        let edge = pow(1.0 - ndv, 4.0);
+        let edge = pow(1.0 - ndv, 4.0) * (1.0 - 0.8 * by_eye);
         // Wet: the sky, the windows and the last of the sun stand in it, broken by every crease.
         color += mix(below, above, r.y * 0.5 + 0.5) * (0.025 + 0.50 * edge) * wet * (0.25 + left) * open;
         color += vec3<f32>(1.0, 0.58, 0.28) * lamp.w * windows(in.world_pos, r, 0.55) * (0.085 + 0.6 * edge) * wet * shade;
         color += sun * pow(max(dot(r, last), 0.0), 22.0) * wet * 0.55 * left;
         // Round her outline the last sun comes past her.
-        let grazes = pow(1.0 - max(dot(smooth_n, view), 0.0), 3.0) * smoothstep(-0.1, 0.8, dot(-view, last));
+        let grazes = pow(1.0 - max(dot(smooth_n, view), 0.0), mix(6.0, 3.0, smoothstep(12.0, 30.0, far))) * smoothstep(-0.1, 0.8, dot(-view, last)) * (1.0 - by_eye);
         color += sun * grazes * 1.5 * left * model.custom[3].w;
         // Lilac, as she has it in the deep.
-        color += vec3<f32>(0.16, 0.12, 0.26) * pow(1.0 - max(dot(smooth_n, view), 0.0), 3.0) * 0.5 * (0.35 + 0.65 * left);
+        color += vec3<f32>(0.16, 0.12, 0.26) * pow(1.0 - max(dot(smooth_n, view), 0.0), 4.0) * 0.4 * (0.35 + 0.65 * left) * (1.0 - by_eye) * shade;
         if (hide.thin > 0.0) { color += sun * 0.10 * hide.thin * left; }
     }
     // As the night comes, one sees into her.

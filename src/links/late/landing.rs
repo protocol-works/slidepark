@@ -38,7 +38,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let soft = exp(-r * r * 9.0) * 0.55 + exp(-r * 5.5) * 0.35 * smoothstep(1.0, 0.6, r);
     // Fine drops of cloud hang round it: a wide glow, and a ring in that, red outside.
     let ring = (vec3<f32>(r) - vec3<f32>(1.92, 1.84, 1.76)) / 0.15;
-    let mist = (vec3<f32>(1.0, 0.62, 0.32) * exp(-r * 1.5) * 0.085 + vec3<f32>(1.0, 0.70, 0.46) * exp(-ring * ring) * 0.016)
+    let mist = (vec3<f32>(1.0, 0.62, 0.32) * exp(-r * 1.5) * 0.085 + vec3<f32>(1.0, 0.70, 0.46) * exp(-ring * ring) * 0.007)
         * smoothstep(wide, wide * 0.72, r) * step(1.5, wide);
     return vec4<f32>((vec3<f32>(1.0, 0.56, 0.22) * soft + mist) * model.custom[0].x * (0.5 + 0.5 * smoothstep(2.0, 12.0, far)), 1.0);
 }

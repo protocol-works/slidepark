@@ -135,6 +135,23 @@ impl Evening {
         for (k, at) in posts.iter().enumerate() {
             lamp(*at, 15.0 * hash1(k as u32, 610), 1.4);
         }
+        // From post to post hang strings of small ones, as on every last evening of a summer.
+        for (k, pair) in posts.windows(2).enumerate() {
+            let far = pair[0].distance(pair[1]);
+            if !(6.0..46.0).contains(&far) {
+                continue;
+            }
+            let bulbs = (far / 2.4) as u32;
+            for n in 1..bulbs {
+                let along = n as f32 / bulbs as f32;
+                let sag = Vec3::Y * (0.035 * far * 4.0 * along * (1.0 - along));
+                lamp(
+                    pair[0].lerp(pair[1], along) - sag,
+                    3.0 + 9.0 * hash1(k as u32, 613),
+                    0.5,
+                );
+            }
+        }
         // Strings of lamps along the nave of the glasshouse and down its aisles.
         for (row, (y, z)) in [(9.4, 0.0), (5.0, 4.4), (5.0, -4.4)]
             .into_iter()
@@ -340,8 +357,8 @@ mod tests {
     /// The lamps by the line go by no more than once in two seconds, and clear of the car.
     #[test]
     fn the_lamps_go_by_slowly() {
-        assert!(APART / CRUISE > 2.0);
-        assert!(ASIDE - 0.24 - HALF_WIDTH > 0.6);
+        const { assert!(APART / CRUISE > 2.0) };
+        const { assert!(ASIDE - 0.24 - HALF_WIDTH > 0.6) };
         assert!(gone(0.0) < 0.2 && gone(36.0) > 0.99);
         for tick in 0..400 {
             let t = tick as f32 * 0.1;

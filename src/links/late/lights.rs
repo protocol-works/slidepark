@@ -34,10 +34,10 @@ const TUNNEL: [(f32, f32); 4] = [(69.0, 0.0), (73.0, 1.0), (77.5, 1.0), (81.0, 0
 /// a glazing of its own ([`leaf`]).
 const ROUND: f32 = 8.6;
 const LONG: f32 = 38.0;
-const FOLDS: u32 = 12;
+const FOLDS: u32 = 10;
 /// When the car is at the near end of it, and how fast it falls behind, metres a second.
 const ENTERS: f32 = 71.2;
-const FALLS_BEHIND: f32 = 4.0;
+const FALLS_BEHIND: f32 = 3.3;
 
 /// Something large beside the line.
 struct Vision {
@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn the_tunnel_is_wide_enough() {
         let inner = ROUND * (PI / FOLDS as f32).cos();
-        assert!(inner - 1.7 > 4.0);
-        assert!(tunnel(ENTERS) - LONG * 0.5 < 0.1 && tunnel(ENTERS - 5.0) > LONG);
+        assert!(inner - 1.7 > 4.0, "{inner}");
+        assert!(tunnel(ENTERS) - LONG * 0.5 < 0.1 && tunnel(ENTERS - 6.0) > LONG);
     }
 }

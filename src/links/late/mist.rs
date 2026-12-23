@@ -162,7 +162,7 @@ mod tests {
     fn the_other_tram_passes_quietly() {
         let speed = (AHEAD[1].1 - AHEAD[0].1) / (AHEAD[1].0 - AHEAD[0].0);
         assert!(speed.abs() < 4.0);
-        assert!(ASIDE - 1.2 - HALF_WIDTH > 1.5);
+        const { assert!(ASIDE - 1.2 - HALF_WIDTH > 1.5) };
         assert!(SEEN[1].0 - SEEN[0].0 >= 2.0);
     }
 }
