@@ -26,8 +26,15 @@ pub enum SecondLight {
 /// The brightest texel kept. Lamps hang close to a wall now and then; what is brighter than this is
 /// white in the picture, and a larger scale would leave the dark corners too few steps.
 const BRIGHTEST: f32 = 4.0;
+/// How much brighter the lamps are baked than they burn: what shines is without its highlights in
+/// a baked light, and the picture as a whole would be darker.
+const FOR_THE_SHINE: f32 = 1.08;
 /// How much brighter than it was baked a lamp must burn before the rest is added to the scene.
 const MARGIN: f32 = 1.05;
+/// Where the shadow map of a spot light begins, in front of the lamp.
+const SHADOW_FROM: f32 = 0.15;
+/// How much of the light's shadow bias counts, on a wall about halfway turned to it.
+const SLANT: f32 = 1.5;
 /// How far from where it was baked a lamp is another one.
 const SAME: f32 = 0.02;
 
@@ -169,25 +176,87 @@ fn only(scene: &mut Scene, lamps: fn(&mut Scene)) {
     }
 }
 
-/// `lit` with only those lamps that throw a shadow, or only those that throw none, which here as in
-/// the game shine through everything.
-fn part(lit: &Scene, shadows: bool) -> Scene {
-    let mut scene = lit.clone();
-    for lamp in scene.spot_lights_mut() {
-        lamp.intensity *= f32::from(u8::from(lamp.cast_shadow == shadows));
-    }
-    for lamp in scene.point_lights_mut() {
-        lamp.intensity *= f32::from(u8::from(lamp.cast_shadow == shadows));
-    }
-    if !shadows {
-        let nodes: Vec<NodeId> = scene.meshes().iter().map(|m| m.node).collect();
-        for node in nodes {
-            if let Some(mesh) = scene.mesh_mut(node) {
-                mesh.cast_shadow = false;
+/// The scenes whose lights together are those of the lamps in `lit`: one for each spot light that
+/// throws a shadow, and one for the rest, which shines through everything here as in the game.
+fn parts(lit: &Scene) -> Vec<Scene> {
+    let throws = |lamp: &SpotLight| lamp.cast_shadow && lamp.intensity > 0.0;
+    let mut parts = Vec::new();
+    for (at, lamp) in lit.spot_lights().iter().enumerate() {
+        if throws(lamp) {
+            let mut scene = lit.clone();
+            for (other, lamp) in scene.spot_lights_mut().iter_mut().enumerate() {
+                lamp.intensity *= f32::from(u8::from(other == at));
             }
+            for lamp in scene.point_lights_mut() {
+                lamp.intensity = 0.0;
+            }
+            as_in_the_shadow_map(&mut scene, lamp);
+            parts.push(scene);
         }
     }
-    scene
+    let mut rest = lit.clone();
+    for lamp in rest.spot_lights_mut() {
+        lamp.intensity *= f32::from(u8::from(!throws(lamp)));
+    }
+    for node in casters(&rest) {
+        if let Some(mesh) = rest.mesh_mut(node) {
+            mesh.cast_shadow = false;
+        }
+    }
+    parts.push(rest);
+    parts
+}
+
+fn casters(scene: &Scene) -> Vec<NodeId> {
+    (scene.meshes().iter())
+        .filter(|m| m.cast_shadow && scene.graph().world_visible(m.node))
+        .map(|m| m.node)
+        .collect()
+}
+
+/// Lets through what the shadow map of `lamp` lets through. Its bias is a step in the depth of the
+/// map, which far from the lamp is metres: a floor throws no shadow on the wall below it there, and
+/// the rooms were lit that way. So everything that throws a shadow is moved away from the lamp by
+/// that step, along the light, where a ray meets it only if the map would show it.
+fn as_in_the_shadow_map(scene: &mut Scene, lamp: &SpotLight) {
+    let axis = lamp.direction.normalize_or(Vec3::NEG_Y);
+    let far = lamp.range.max(1.0);
+    let step = lamp.shadow_bias * SLANT * (far - SHADOW_FROM) / (far * SHADOW_FROM);
+    for node in casters(scene) {
+        let world = scene.world_matrix(node);
+        let Some(mesh) = scene.mesh_mut(node) else {
+            continue;
+        };
+        mesh.cast_shadow = false;
+        if mesh.material.is_transparent() || mesh.material.is_transmissive() {
+            continue;
+        }
+        let both_sides = mesh.is_double_sided();
+        let mirrored = world.determinant() < 0.0;
+        let mut moved = mesh.geometry.to_mesh_data();
+        // From the lamp to each corner.
+        let rays: Vec<Vec3> = (moved.vertices.iter())
+            .map(|v| world.transform_point3(Vec3::from(v.pos)) - lamp.position)
+            .collect();
+        let left = |ray: Vec3| 1.0 - ray.dot(axis) * step;
+        for (vertex, ray) in moved.vertices.iter_mut().zip(&rays) {
+            vertex.pos = (lamp.position + *ray / left(*ray).max(1e-3)).to_array();
+        }
+        let indices = (moved.indices.as_chunks::<3>().0.iter())
+            .filter(|corners| {
+                let [a, b, c] = corners.map(|at| rays[usize::from(at)]);
+                // The map is drawn without the faces turned away from the lamp.
+                let turned = (b - a).cross(c - a).dot(a) < 0.0;
+                let within = |ray: &Vec3| ray.dot(axis) > SHADOW_FROM && left(*ray) > 1e-3;
+                (both_sides || turned != mirrored) && [a, b, c].iter().all(within)
+            })
+            .flatten()
+            .copied()
+            .collect();
+        let look = StandardMaterial::from_hex(0x000000).with_double_sided(true);
+        let moved = MeshData::new(moved.vertices, indices);
+        scene.add(Mesh::new(Geometry::custom(moved), look));
+    }
 }
 
 /// The light `day` with that of the lamps in `lit` added to it, as the game would draw it: without
@@ -204,20 +273,20 @@ fn on_top(day: &BakedLight, lit: &Scene, settings: &BakeSettings) -> BakedLight 
         })
         .collect();
     let bounds = [day.volume_min, day.volume_max].map(Vec3::from);
-    for lit in [true, false].map(|shadows| part(lit, shadows)) {
+    for lit in parts(lit) {
         let maps = bake_lightmaps(&lit, &settings);
         if [maps.width(), maps.height()] != [day.width, day.height] {
             eprintln!("bake: the lamps of 1936 are laid out differently and are left out");
             continue;
         }
         for (value, more) in (texels.iter_mut().flatten()).zip(maps.texels().iter().flatten()) {
-            *value += more;
+            *value += more * FOR_THE_SHINE;
         }
         let counts = day.volume_counts;
         let volume = bake_irradiance_volume(&lit, bounds[0], bounds[1], counts, &settings);
         for (probe, lamps) in light.probes.iter_mut().zip(super::probe_faces(&volume)) {
             for (value, more) in (probe.iter_mut().flatten()).zip(lamps.iter().flatten()) {
-                *value += more;
+                *value += more * FOR_THE_SHINE;
             }
         }
     }
@@ -367,6 +436,38 @@ mod tests {
         light.expect("shipped").show(&mut scene, true);
         assert_eq!(light_in(&scene), light_in(&baked));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A board one or twelve metres above the floor, 28 m below a lamp with the usual bias.
+    #[test]
+    fn a_shadow_falls_only_as_far_as_the_shadow_map_shows_it() {
+        let under = |height: f32| {
+            let mut scene = crate::zone::blank_scene(0);
+            let look = StandardMaterial::from_hex(0x808080);
+            let floor = scene.add(Mesh::new(PlaneGeometry::new(2.0, 2.0), look.clone()));
+            let board = Mesh::new(BoxGeometry::new(3.0, 0.1, 3.0), look);
+            scene.add(board.with_position(Vec3::Y * height));
+            let mut lamp = SpotLight::new(Vec3::Y * 28.0, Vec3::NEG_Y, 0xffffff, 900.0, 60.0, 0.3);
+            lamp.cast_shadow = true;
+            scene.add_spot_light(lamp);
+            let parts = parts(&scene);
+            assert_eq!(parts.len(), 2);
+            let settings = BakeSettings::default()
+                .with_samples(4)
+                .with_bounces(0)
+                .with_receivers([floor]);
+            (parts.iter())
+                .map(|part| {
+                    let texels = bake_lightmaps(part, &settings);
+                    texels.texels().iter().map(|t| t[1]).fold(0.0, f32::max)
+                })
+                .collect::<Vec<_>>()
+        };
+        let (near, far) = (under(1.0), under(12.0));
+        assert!(near[0] > 0.1, "{near:?}");
+        assert_eq!(far[0], 0.0);
+        // Nothing is left for the lamps without a shadow.
+        assert_eq!([near[1], far[1]], [0.0; 2]);
     }
 
     #[test]

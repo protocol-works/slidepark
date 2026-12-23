@@ -4,8 +4,8 @@
 use relic::prelude::*;
 
 use super::super::lamps::{self, Dimmer};
-use crate::bake::FilmLight;
 use super::{VrConfig, WaterMode};
+use crate::bake::FilmLight;
 
 /// Maximum simultaneous active runtime lights in VR (`3 < MIN_CLUSTERED_LIGHTS = 5`), keeping
 /// lit meshes on direct ALU shading without excess unculled per-pixel point lights.

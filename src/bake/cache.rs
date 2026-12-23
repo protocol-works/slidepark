@@ -121,7 +121,7 @@ pub(super) fn bake_key(
 pub(super) fn on_top(lamps: u64, day: &BakedLight) -> u64 {
     let mut hash = Fnv(lamps);
     // Another number when the lamps are traced in another way.
-    hash.u32(2);
+    hash.u32(4);
     hash.bytes(&encode(day));
     hash.bytes(&day.rgba);
     hash.0
