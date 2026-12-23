@@ -111,15 +111,24 @@ pub(in crate::zones::guests) fn towel() -> [Geometry; 2] {
             }
             near.2 * (1.0 - (x / (near.1 + 0.03)).powi(2)).max(0.0).sqrt() + 0.020
         };
-        let folds = 0.007 * (u * 9.0 + 1.3).sin() + 0.004 * (u * 21.0 + k * 3.0).sin();
+        let folds = 0.011 * (u * 9.0 + 1.3).sin() + 0.006 * (u * 21.0 + k * 3.0).sin();
+        // Its outer edge curls down over the end of the shoulder, the inner one up against the neck.
+        let curl = ((u - 0.55) / 0.45).clamp(0.0, 1.0).powi(2);
+        let (x, top) = (x + 0.022 * curl, top - 0.050 * curl + 0.010 * (1.0 - u).powi(4));
         let (y, z) = if k.abs() < 0.22 {
             // Over the top of the shoulder.
             let turn = k / 0.22 * TAU * 0.25;
-            (edge + (top - edge) * turn.cos(), deep(edge) * turn.sin())
+            // Squarer than round: a shirt with nobody in it is.
+            let square = |x: f32| x.signum() * x.abs().powf(0.62);
+            (edge + (top + 0.008 - edge) * square(turn.cos()), deep(edge) * square(turn.sin()))
         } else {
             let down = (k.abs() - 0.22) / 0.78;
             let y = edge - long * down;
-            (y, (deep(y.max(1.12)) + folds * down.min(0.5) * 2.0) * k.signum())
+            // Neither end is cut straight, and both turn up a little.
+            let y = y - down * (0.012 * (u * 5.0 + k.signum()).sin() + 0.016 * (u - 0.5) * k.signum());
+            let turned = 0.012 * ((down - 0.90) / 0.10).clamp(0.0, 1.0).powi(2);
+            let off = folds * down.min(0.5) * 2.0 + turned - 0.022 * curl * (1.0 - down);
+            (y, (deep(y.max(1.12)) + off) * k.signum())
         };
         let off = Vec3::new(0.0, (1.0 - (k.abs() / 0.22).min(1.0)) * out, out * k.clamp(-0.22, 0.22) / 0.22);
         Vec3::new(x, y, z) + off

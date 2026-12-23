@@ -34,11 +34,11 @@ const SHIRT: [Ring; 9] = [
     (0.885, 0.206, 0.142),
     (0.98, 0.199, 0.136),
     (1.10, 0.196, 0.132),
-    (1.24, 0.212, 0.136),
-    (1.34, 0.222, 0.128),
-    (1.394, 0.208, 0.114),
-    (1.430, 0.160, 0.100),
-    (1.453, 0.110, 0.088),
+    (1.24, 0.214, 0.136),
+    (1.325, 0.236, 0.128),
+    (1.382, 0.226, 0.114),
+    (1.423, 0.172, 0.100),
+    (1.450, 0.114, 0.088),
     (1.466, 0.080, 0.080),
 ];
 /// A blouson: held in by a band at the hips, and full above it.
@@ -48,9 +48,9 @@ const BLOUSON: [Ring; 10] = [
     (0.985, 0.232, 0.164),
     (1.10, 0.236, 0.162),
     (1.25, 0.238, 0.154),
-    (1.35, 0.238, 0.140),
-    (1.408, 0.217, 0.124),
-    (1.443, 0.165, 0.108),
+    (1.335, 0.252, 0.140),
+    (1.394, 0.238, 0.124),
+    (1.437, 0.176, 0.108),
     (1.465, 0.113, 0.095),
     (1.480, 0.088, 0.088),
 ];
@@ -65,7 +65,8 @@ const BODICE: [Ring; 7] = [
     (1.442, 0.092, 0.084),
 ];
 /// What is seen down the neck of anything: inside of all of them.
-const NECK: [Ring; 4] = [
+const NECK: [Ring; 5] = [
+    (1.190, 0.170, 0.102),
     (1.300, 0.176, 0.104),
     (1.375, 0.166, 0.092),
     (1.412, 0.126, 0.084),
@@ -101,6 +102,25 @@ fn ring(cut: &[Ring], v: f32) -> Ring {
     )
 }
 
+/// A place `a` of the way round on a ring: nobody fills it, so it hangs flat in front and behind, as from a
+/// coat hanger, and only at the neck is it round.
+fn hung(a: f32, y: f32, w: f32, d: f32) -> Vec3 {
+    let (s, c) = a.sin_cos();
+    let square = |x: f32, k: f32| x.signum() * x.abs().powf(k);
+    let flat = ((w - d) / 0.055).clamp(0.0, 1.0);
+    let front = d * (1.0 - 0.10 * flat) * square(c, 0.82 - 0.26 * flat);
+    Vec3::new(w * square(s, 0.82), y, -front)
+}
+
+/// How far an edge hangs down at `a`, `above` metres over it: a hand's breadth higher up it is as it was cut.
+/// No hem is level, and behind it is the longest.
+fn sags(a: f32, above: f32) -> f32 {
+    let k = 1.0 - (above / 0.14).clamp(0.0, 1.0);
+    let behind = 0.5 - 0.5 * a.cos();
+    let edge = 0.015 * behind + 0.0050 * (a * 2.0 + 0.7).sin() + 0.0028 * (a * 5.0 + 2.0).sin();
+    edge * k * k * (3.0 - 2.0 * k)
+}
+
 /// How cloth is laid round a body.
 #[derive(Clone, Copy)]
 struct Lay {
@@ -114,12 +134,14 @@ struct Lay {
     /// How deep the ribs or pleats are at the hem, and how many of them there are.
     ribs: (f32, f32),
     faces: (u32, u32),
+    /// How much its lower edge sags.
+    sags: f32,
     /// Whether it is seen from within.
     inside: bool,
 }
 
 /// Faces round a body. What is sewn onto something has as many, or one would show through the other.
-const ROUND: u32 = 44;
+const ROUND: u32 = 56;
 
 impl Lay {
     const WHOLE: Self = Self {
@@ -128,7 +150,8 @@ impl Lay {
         out: 0.0,
         of: Some(JERSEY),
         ribs: (0.0, 0.0),
-        faces: (ROUND, 24),
+        faces: (ROUND, 34),
+        sags: 1.0,
         inside: false,
     };
 
@@ -148,7 +171,8 @@ impl Lay {
             let fold = self.of.map_or(0.0, |of| of.lies(a * 0.2, y - HEM));
             let ribs = self.ribs.0 * (a * self.ribs.1).sin() * (1.0 - v).powi(2);
             let out = self.out + fold + ribs;
-            (tailor::round(a, y, w + out, d + out), uv(a, y))
+            let low = y - self.sags * sags(a, y - cut[0].0);
+            (hung(a, low, w + out, d + out), uv(a, y))
         });
     }
 }
@@ -186,7 +210,8 @@ pub(in crate::zones::guests) fn lining() -> Geometry {
             from: 0.0,
             out: -0.004,
             of: None,
-            faces: (28, 7),
+            faces: (32, 11),
+            sags: 0.0,
             inside: true,
             ..Lay::WHOLE
         };
@@ -195,34 +220,59 @@ pub(in crate::zones::guests) fn lining() -> Geometry {
         cloth.sheet(12, 1, |u, v| {
             let (y, w, d) = ring(&NECK, 0.02);
             let k = 0.02 + 0.97 * v;
-            let at = tailor::round(TAU * (1.0 - u), y, w * k, d * k);
-            (at, [u * 0.2, 0.3])
+            let at = hung(TAU * (1.0 - u), y, w * k, d * k);
+            (at, [u * 0.2, 0.36])
         });
     })
 }
 
 /// A shirt.
 pub(in crate::zones::guests) fn tee() -> Geometry {
-    from(JERSEY, |cloth| {
+    let mut parts = Parts::new();
+    JERSEY.cut(&mut parts, |cloth| {
         Lay::WHOLE.round(cloth, &SHIRT, level, bodily);
         hem(cloth, &SHIRT, JERSEY);
-    })
+        rib(cloth, false);
+    });
+    cloth::WITHIN.cut(&mut parts, |cloth| rib(cloth, true));
+    done(parts)
 }
 
-/// What a shirt has in a second colour: a collar with two points and three stripes.
+/// The rib round the neck of a shirt, two fingers wide and long since worn out: it leans, and lies lower in
+/// front.
+fn rib(cloth: &mut Parts, inside: bool) {
+    let (top, r, _) = SHIRT[SHIRT.len() - 1];
+    cloth.sheet(48, 5, |u, v| {
+        let a = TAU * if inside { u } else { 1.0 - u };
+        let front = (0.5 + 0.5 * a.cos()).powi(2);
+        let slack = (0.0022 * (a * 3.0 + 0.6).sin() + 0.0014 * (a * 7.0).sin()) * v;
+        // A roll, not a sheet of tin.
+        let out = 0.0035 * (v * PI).sin() + 0.007 * front * v + slack;
+        let back = if inside { 0.0045 - 0.004 * v } else { 0.0 };
+        let high = -0.004 + (0.021 - 0.011 * front) * v + slack;
+        let at = tailor::round(a, top + high, r + 0.0015 + out - back, r + 0.0015 + out - back);
+        let uv = if inside {
+            [0.02 + a * 0.045, 0.020 * (1.0 - v)]
+        } else {
+            [a * 0.16, 0.42 + v * 0.05]
+        };
+        (at, uv)
+    });
+}
+
+/// What a shirt has in a second colour: three stripes.
 pub(in crate::zones::guests) fn tee_trim() -> Geometry {
     from(JERSEY, |cloth| {
         for (from, to) in [(0.262, 0.31), (0.346, 0.394), (0.429, 0.477)] {
             let stripe = Lay {
                 from,
                 to,
-                out: 0.0024,
-                faces: (ROUND, 3),
+                out: 0.0034,
+                faces: (ROUND, 4),
                 ..Lay::WHOLE
             };
             stripe.round(cloth, &SHIRT, level, bodily);
         }
-        collar(cloth, 0.16);
     })
 }
 
@@ -248,7 +298,7 @@ fn collar(cloth: &mut Parts, deep: f32) {
                 let off = 0.0055 + 0.004 * (k * PI).sin() + 0.002 * k;
                 (on.0 + rise * turn + 0.004, on.1 + off, on.2 + off)
             };
-            let at = tailor::round(a, y - back, w - back, d - back);
+            let at = hung(a, y - back, w - back, d - back);
             (at, [a * 0.16, 0.42 + v * 0.07])
         });
     }
@@ -260,7 +310,7 @@ fn hem(cloth: &mut Parts, cut: &[Ring], of: Piece) {
         let (y, w, d) = ring(cut, 0.0);
         let a = TAU * (1.0 - u);
         let inn = of.lies(a * 0.2, y - HEM) - 0.03 * (1.0 - v);
-        (tailor::round(a, y, w + inn, d + inn), [a * 0.2, 0.02])
+        (hung(a, y - sags(a, 0.0), w + inn, d + inn), [a * 0.2, 0.02])
     });
 }
 
@@ -270,7 +320,7 @@ pub(in crate::zones::guests) fn blouson() -> Geometry {
         let lay = Lay {
             from: 0.115,
             of: Some(NYLON),
-            faces: (ROUND, 27),
+            faces: (ROUND, 38),
             ..Lay::WHOLE
         };
         lay.round(cloth, &BLOUSON, level, bodily);
@@ -280,12 +330,33 @@ pub(in crate::zones::guests) fn blouson() -> Geometry {
 /// What a blouson has in a second colour: the yoke, whose edge falls to a point in front and
 /// behind, a chevron under it, the collar that stands up, and the band.
 pub(in crate::zones::guests) fn blouson_trim() -> Geometry {
-    from(NYLON, |cloth| {
+    // It stands, but not like a pipe: on one side it has given way.
+    let stands = |cloth: &mut Parts, inside: bool| {
+        cloth.sheet(36, 6, |u, v| {
+            let a = 0.22 + (TAU - 0.44) * if inside { u } else { 1.0 - u };
+            let thick = if inside { 0.007 } else { 0.0 };
+            let slack = (0.0042 * (a * 3.0 + v * 2.0).sin() + 0.0022 * (a * 8.0 + v * 4.0).sin()) * v;
+            let gives = 0.010 * (-((a - 4.4) / 0.7).powi(2)).exp() * v * v;
+            let r = 0.089 + 0.004 * (v * PI).sin() - thick + slack + gives;
+            let low = 0.014 * (1.0 - (a.min(TAU - a) - 0.22) / 0.5).clamp(0.0, 1.0);
+            let high = (0.058 - low - 1.3 * gives) * v + 0.5 * slack;
+            let uv = if inside {
+                [0.02 + a * 0.045, 0.058 * (1.0 - v)]
+            } else {
+                [0.10 + a * 0.09, 0.50 + 0.06 * v]
+            };
+            (tailor::round(a, 1.475 + high, r, r), uv)
+        });
+    };
+    let mut parts = Parts::new();
+    cloth::WITHIN.cut(&mut parts, |cloth| stands(cloth, true));
+    NYLON.cut(&mut parts, |cloth| {
+        stands(cloth, false);
         let point = |a: f32| 0.116 * (1.0 - (a.sin().abs()).powf(0.8));
         let yoke = Lay {
-            out: 0.0034,
+            out: 0.0046,
             of: Some(NYLON),
-            faces: (ROUND, 18),
+            faces: (ROUND, 26),
             ..Lay::WHOLE
         };
         let edge = |a: f32, v: f32| {
@@ -294,7 +365,7 @@ pub(in crate::zones::guests) fn blouson_trim() -> Geometry {
         };
         yoke.round(cloth, &BLOUSON, edge, bodily);
         let chevron = Lay {
-            faces: (ROUND, 3),
+            faces: (ROUND, 4),
             ..yoke
         };
         let under = |a: f32, v: f32| 0.422 - point(a) + 0.049 * v - v;
@@ -309,21 +380,8 @@ pub(in crate::zones::guests) fn blouson_trim() -> Geometry {
         };
         band.round(cloth, &BLOUSON, level, bodily);
         hem(cloth, &BLOUSON, NYLON);
-        for inside in [false, true] {
-            cloth.sheet(28, 4, |u, v| {
-                let a = 0.22 + (TAU - 0.44) * if inside { u } else { 1.0 - u };
-                let thick = if inside { 0.007 } else { 0.0 };
-                // It stands, but not like a pipe.
-                let slack = 0.0022 * (a * 5.0 + v * 3.0).sin() * v;
-                let r = 0.089 + 0.004 * (v * PI).sin() - thick + slack;
-                let low = 0.014 * (1.0 - (a.min(TAU - a) - 0.22) / 0.5).clamp(0.0, 1.0);
-                (
-                    tailor::round(a, 1.475 + (0.058 - low) * v, r, r),
-                    [0.10 + a * 0.09, 0.50 + 0.06 * v],
-                )
-            });
-        }
-    })
+    });
+    done(parts)
 }
 
 /// A shirt that hangs open at the neck, for the print.
@@ -344,7 +402,8 @@ pub(in crate::zones::guests) fn printed_shirt() -> Geometry {
 pub(in crate::zones::guests) fn dress(bearing: Bearing) -> Geometry {
     let mut cloth = Parts::new();
     let bodice = Lay {
-        faces: (ROUND, 18),
+        faces: (ROUND, 22),
+        sags: 0.0,
         ..Lay::WHOLE
     };
     bodice.round(&mut cloth, &BODICE, level, printed);
@@ -405,6 +464,27 @@ pub(in crate::zones::guests) fn uniform() -> [Geometry; 2] {
     super::cloth::KNOB.cut(&mut jacket, |jacket| {
         jacket.add(&cloths.black.mesh(), Mat4::IDENTITY);
     });
+    // Under it a shirt that has been worn all day: it gives a little beside the tie, and is buttoned.
+    super::cloth::SHIRT.cut(&mut cloths.cotton, |cotton| {
+        let slack = |a: f32, v: f32| {
+            let folds = (v * 17.0 + a * 4.0).sin() + 0.6 * (v * 31.0 - a * 7.0).sin();
+            0.0016 + 0.0032 * (0.8 + 0.5 * folds) * a.abs().powf(0.7) * (1.0 - a.abs().powi(4))
+        };
+        cotton.sheet(14, 30, |u, v| {
+            let (a, v) = (1.0 - 2.0 * u, 0.02 + 0.94 * v);
+            (tailor::front(a, v, slack(a, v)), [u * 0.25, v * 0.4])
+        });
+        // The strip the buttons are on, with an edge.
+        cotton.sheet(6, 24, |u, v| {
+            let (x, v) = (1.0 - 2.0 * u, 0.02 + 0.92 * v);
+            let at = tailor::front(0.0, v, 0.0034 - 0.0032 * x.abs().powi(8));
+            (at + Vec3::X * 0.019 * x, [0.10 + u * 0.03, v * 0.4])
+        });
+    });
+    for (v, x) in [(0.10_f32, 0.0_f32), (0.36, 0.0), (0.62, 0.0), (0.80, 0.0), (0.93, 0.048), (0.93, -0.048)] {
+        let at = tailor::front(0.0, v, 0.004) + Vec3::new(x, 0.0, 0.3 * x.abs());
+        cloths.cotton.rod(at, at - Vec3::Z * 0.0022, 0.0052, 10);
+    }
     [done(jacket), done(cloths.cotton)]
 }
 

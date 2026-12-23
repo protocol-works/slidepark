@@ -55,6 +55,7 @@ fn tube(
     cut: &[Ring],
     rows: u32,
     crook: (f32, f32),
+    hangs: Hangs,
     lies: impl Fn(f32, f32) -> f32,
     uv: impl Fn(f32, f32) -> [f32; 2],
 ) {
@@ -70,8 +71,75 @@ fn tube(
         let slack = 0.022 * (turn * 2.0 + down * 13.0).sin() + 0.014 * (turn - down * 21.0).sin();
         let free = (1.0 - near) * ((r - 0.03) / 0.02).clamp(0.0, 1.0);
         let r = r * (1.0 + slack * free - gives) + lies(u, down) * free;
-        (Vec3::new(s * r, -down, c * r), uv(u, down))
+        let (thin, deep, out, up) = hangs(0.5 - 0.5 * c, down);
+        let r = r + out;
+        (Vec3::new(s * r * thin, up - down, c * r * deep), uv(u, down))
     });
+}
+
+/// How a limb hangs with nobody in it, at a part of the way round to its front and so far down: how much of its
+/// width and its depth is left, how far the cloth stands out, and how far up it is pushed.
+///
+/// It is as narrow on either side of an elbow, which bends about the axis it is narrowed along.
+type Hangs = fn(f32, f32) -> (f32, f32, f32, f32);
+
+fn soft(from: f32, to: f32, x: f32) -> f32 {
+    let k = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// As round as somebody's leg.
+fn round(_: f32, _: f32) -> (f32, f32, f32, f32) {
+    (1.0, 1.0, 0.0, 0.0)
+}
+
+/// The head of a sleeve: nobody's shoulder is in there, so it lies nearly flat where it is sewn on, and does not
+/// stand up over the seam. How wide it is, and how far down it has sunk.
+fn head(down: f32) -> (f32, f32) {
+    (0.74 - 0.12 * soft(0.02, 0.15, down), 0.42 * down.min(0.0) - 0.006)
+}
+
+/// The folds that run from the pit of an arm up to the seam on the shoulder.
+fn drags(front: f32, down: f32) -> f32 {
+    let there = soft(-0.01, 0.05, down) * soft(0.22, 0.10, down);
+    0.0045 * there * ((front * 3.1 - down * 24.0).sin() + 0.6 * (front * 7.3 + down * 15.0).sin())
+}
+
+/// The half of a sleeve below the shoulder: an oval as deep as an arm and not two thirds as wide.
+fn upper(front: f32, down: f32) -> (f32, f32, f32, f32) {
+    let (wide, sunk) = head(down);
+    let between = soft(0.0, 0.13, down) * soft(0.29, 0.18, down);
+    (wide - 0.02 * between, 1.0 + 0.12 * between, drags(front, down), sunk)
+}
+
+/// The half below the elbow, down to a cuff that keeps more of its shape.
+fn lower(_: f32, down: f32) -> (f32, f32, f32, f32) {
+    let between = soft(0.03, 0.10, down) * soft(0.23, 0.17, down);
+    (0.60 + 0.20 * soft(0.20, 0.25, down), 1.0 + 0.12 * between, 0.0, 0.0)
+}
+
+/// A short sleeve, whose hem hangs lower at the back.
+fn short(front: f32, down: f32) -> (f32, f32, f32, f32) {
+    let (wide, sunk) = head(down);
+    let edge = soft(0.10, 0.18, down);
+    let deep = 1.0 + 0.06 * soft(0.0, 0.12, down);
+    (wide, deep, drags(front, down), sunk + (0.012 * front - 0.006) * edge)
+}
+
+/// The leg of a pair of trousers that is too long: in front it stands on the shoe and breaks there, behind it
+/// hangs down to the heel.
+fn breaks(front: f32, down: f32) -> (f32, f32, f32, f32) {
+    let at = |high: f32, wide: f32| (-((down - high) / wide).powi(2)).exp();
+    let f = front * front;
+    let out = f * (0.0150 * at(0.336, 0.017) - 0.0120 * at(0.300, 0.016) + 0.0070 * at(0.262, 0.020))
+        - (1.0 - front).powi(2) * 0.0060 * at(0.315, 0.030);
+    let up = (0.024 * f - 0.006) * soft(0.25, 0.40, down);
+    (1.0 - 0.10 * soft(0.05, 0.25, down), 1.0, out, up)
+}
+
+/// A leg of shorts.
+fn wide(front: f32, down: f32) -> (f32, f32, f32, f32) {
+    (1.0, 1.0, 0.0, (0.014 * front - 0.007) * soft(0.15, 0.30, down))
 }
 
 /// The same cut from a piece that is `round` metres about and begins `over` metres over the joint.
@@ -80,12 +148,12 @@ fn cut(
     piece: Piece,
     rings: &[Ring],
     rows: u32,
-    crook: (f32, f32),
+    (crook, hangs): ((f32, f32), Hangs),
     (round, over): (f32, f32),
 ) {
     piece.cut(parts, |cloth| {
         let lies = |u: f32, down: f32| piece.lies(u * round, down + over);
-        tube(cloth, rings, rows, crook, lies, |u, down| {
+        tube(cloth, rings, rows, crook, hangs, lies, |u, down| {
             [u * round, down + over]
         });
     });
@@ -98,7 +166,7 @@ fn flat(_: f32, _: f32) -> f32 {
 
 /// The inside of a cuff that ends `end` down, `r` wide there, to where nobody can see: from its edge
 /// up, and closed at the top.
-fn inside(parts: &mut Parts, end: f32, r: f32, deep: f32) {
+fn inside(parts: &mut Parts, (end, r): (f32, f32), deep: f32, hangs: Hangs) {
     let rings = [
         (end, r),
         (end - deep * 0.25, r * 0.95),
@@ -106,7 +174,7 @@ fn inside(parts: &mut Parts, end: f32, r: f32, deep: f32) {
         (end - deep * 0.98, 0.003),
     ];
     cloth::WITHIN.cut(parts, |dark| {
-        tube(dark, &rings, 6, NONE, flat, |u, down| [u * 0.3, end - down]);
+        tube(dark, &rings, 6, NONE, hangs, flat, |u, down| [u * 0.3, end - down]);
     });
 }
 
@@ -118,7 +186,7 @@ const KNEES: (f32, f32) = (0.0, 0.0);
 /// The upper half of a long sleeve, and the lower one with a cuff that is gathered.
 pub(in crate::zones::guests) fn long_sleeve() -> [Geometry; 2] {
     let (a, _) = super::super::super::ARM;
-    let upper = [
+    let high = [
         (-0.050, 0.003),
         (-0.042, 0.034),
         (-0.018, 0.062),
@@ -134,10 +202,10 @@ pub(in crate::zones::guests) fn long_sleeve() -> [Geometry; 2] {
     // Round in the open end of the other, and full over the cuff that holds it.
     let fore = [
         (-0.0575, 0.003),
-        (-0.0498, 0.0288),
-        (-0.0288, 0.0498),
-        (0.000, 0.0575),
-        (0.060, 0.0605),
+        (-0.0498, 0.0270),
+        (-0.0288, 0.0450),
+        (0.000, 0.0520),
+        (0.060, 0.0590),
         (0.130, 0.0600),
         (0.180, 0.0595),
         (0.212, 0.0560),
@@ -147,9 +215,9 @@ pub(in crate::zones::guests) fn long_sleeve() -> [Geometry; 2] {
     ];
     let (mut arm, mut cuffed) = (Parts::new(), Parts::new());
     let about = (cloth::ARM, OVER);
-    cut(&mut arm, cloth::UPPER, &upper, 18, (a, 0.05), about);
-    cut(&mut cuffed, cloth::FOREARM, &fore, 18, ELBOW, about);
-    inside(&mut cuffed, 0.262, 0.0410, 0.10);
+    cut(&mut arm, cloth::UPPER, &high, 24, ((a, 0.05), upper), about);
+    cut(&mut cuffed, cloth::FOREARM, &fore, 24, (ELBOW, lower), about);
+    inside(&mut cuffed, (0.262, 0.0410), 0.10, lower);
     [super::done(arm), super::done(cuffed)]
 }
 
@@ -167,15 +235,15 @@ pub(in crate::zones::guests) fn short_sleeve() -> [Geometry; 2] {
     ];
     let mut plain = Parts::new();
     let about = (cloth::ARM, OVER);
-    cut(&mut plain, cloth::UPPER, &rings, 13, NONE, about);
-    inside(&mut plain, 0.1865, 0.0765, 0.12);
+    cut(&mut plain, cloth::UPPER, &rings, 17, (NONE, short), about);
+    inside(&mut plain, (0.1865, 0.0765), 0.12, short);
     let mut flowers = Parts::new();
     let tiled = |u: f32, down: f32| {
         // Twice round, or it would not meet itself at the seam.
         [u * 2.0, down * 2.0 / cloth::ARM]
     };
     let lies = |u: f32, down: f32| cloth::UPPER.lies(u * cloth::ARM, down + OVER);
-    tube(&mut flowers, &rings, 13, NONE, lies, tiled);
+    tube(&mut flowers, &rings, 17, NONE, short, lies, tiled);
     // The print goes on on the inside.
     let back = [
         (0.1865, 0.0765),
@@ -183,7 +251,7 @@ pub(in crate::zones::guests) fn short_sleeve() -> [Geometry; 2] {
         (0.070, 0.064),
         (0.072, 0.003),
     ];
-    tube(&mut flowers, &back, 6, NONE, flat, |u, down| {
+    tube(&mut flowers, &back, 6, NONE, short, flat, |u, down| {
         tiled(u, 0.373 - down)
     });
     [super::done(plain), super::done(flowers)]
@@ -207,7 +275,7 @@ pub(in crate::zones::guests) fn thigh() -> Geometry {
     ];
     let mut leg = Parts::new();
     let knee = (LEG.0, 0.0);
-    cut(&mut leg, cloth::DENIM, &rings, 20, knee, (0.60, HIP));
+    cut(&mut leg, cloth::DENIM, &rings, 24, (knee, round), (0.60, HIP));
     super::done(leg)
 }
 
@@ -218,22 +286,22 @@ pub(in crate::zones::guests) fn shin() -> Geometry {
         (-0.0650, 0.0375),
         (-0.0375, 0.0650),
         (0.000, 0.0750),
-        (0.070, 0.0760),
-        (0.140, 0.0760),
-        (0.215, 0.0735),
-        (0.262, 0.0722),
-        (0.288, 0.0790),
-        (0.304, 0.0716),
-        (0.326, 0.0808),
-        (0.342, 0.0726),
-        (0.3625, 0.0732),
+        (0.070, 0.0750),
+        (0.140, 0.0735),
+        (0.215, 0.0715),
+        (0.262, 0.0712),
+        (0.288, 0.0718),
+        (0.304, 0.0724),
+        (0.326, 0.0734),
+        (0.342, 0.0736),
+        (0.3625, 0.0736),
         (0.3645, 0.0762),
         (0.402, 0.0765),
         (0.404, 0.0725),
     ];
     let mut leg = Parts::new();
-    cut(&mut leg, cloth::SHANK, &rings, 34, KNEES, (0.50, KNEE));
-    inside(&mut leg, 0.404, 0.0725, 0.11);
+    cut(&mut leg, cloth::SHANK, &rings, 38, (KNEES, breaks), (0.50, KNEE));
+    inside(&mut leg, (0.404, 0.0725), 0.11, breaks);
     super::done(leg)
 }
 
@@ -251,8 +319,8 @@ pub(in crate::zones::guests) fn short_leg() -> Geometry {
         (0.310, 0.1150),
     ];
     let mut leg = Parts::new();
-    cut(&mut leg, cloth::DENIM, &rings, 22, NONE, (0.60, HIP));
-    inside(&mut leg, 0.310, 0.1150, 0.20);
+    cut(&mut leg, cloth::DENIM, &rings, 22, (NONE, wide), (0.60, HIP));
+    inside(&mut leg, (0.310, 0.1150), 0.20, wide);
     super::done(leg)
 }
 

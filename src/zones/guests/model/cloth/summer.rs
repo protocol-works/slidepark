@@ -12,6 +12,8 @@ use relic::prelude::*;
 use super::{Piece, hung, line, noise, piece, smooth, weave};
 use crate::interact::kit::plain;
 
+/// How much deeper the broad folds are cut than they are drawn: nobody fills these clothes.
+const DEEP: f32 = 1.5;
 /// The sheet in metres, and its texels to a metre.
 const SHEET: (f32, f32) = (2.62, 1.96);
 const FINE: f32 = 568.0;
@@ -68,7 +70,7 @@ impl Piece {
     /// that summer: its broad folds, for the shape of it.
     pub fn lies(&self, x: f32, y: f32) -> f32 {
         match self.cut {
-            super::Cut::Summer(cut) => cut.broad(x, y) * cut.taut(x, y),
+            super::Cut::Summer(cut) => DEEP * cut.broad(x, y) * cut.taut(x, y),
             _ => 0.0,
         }
     }
@@ -232,7 +234,7 @@ impl Cut {
             Self::Shank => (0.0046, 0.50),
             Self::Upper | Self::Forearm => (0.0056, ARM),
         };
-        self.broad(x, y) * 1.7 * self.taut(x, y)
+        self.broad(x, y) * 1.9 * self.taut(x, y)
             + rough * closed(x, wide) * self.taut(x, y) * rumpled(x, y, 70)
             + match self {
                 Self::Within => 0.0,
@@ -288,7 +290,8 @@ impl Cut {
                 * (0.97 + 0.03 * noise(x * 6.0, y * 6.0, 61))
         };
         match self {
-            Self::Within => 0.035 + 0.42 * (-y / 0.022).exp(),
+            // Half as light as outside at its edge, and three centimetres in a tenth.
+            Self::Within => 0.055 + 0.44 * (-y / 0.013).exp(),
             Self::Jersey => {
                 // Under the arms, two seams, and a hem with two rows of stitches.
                 let seams = line(a, PI * 0.5, 0.02) + line(a, PI * 1.5, 0.02);
@@ -535,7 +538,7 @@ mod tests {
             for k in 0..2500_u32 {
                 let (x, y) = ((k % 50) as f32 / 49.0, (k / 50) as f32 / 49.0);
                 let lies = piece.lies(x * piece.size.0, y * piece.size.1);
-                assert!((0.0..0.022).contains(&lies), "{piece:?} at {x} {y}: {lies}");
+                assert!((0.0..0.034).contains(&lies), "{piece:?} at {x} {y}: {lies}");
             }
         }
     }

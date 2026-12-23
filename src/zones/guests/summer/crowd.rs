@@ -44,11 +44,16 @@ pub struct Holiday {
 
 const BOTH: [usize; 2] = [0, 1];
 
-/// `hex` where hardly any light gets to it: down the collar, where there is nobody.
+/// `hex` where hardly any light gets to it: down the collar, where there is nobody. Of a light cloth only a cool
+/// grey is left, or one would take it for skin.
 fn within(hex: u32) -> u32 {
-    [16, 8, 0]
-        .into_iter()
-        .fold(0, |all, at| all | ((((hex >> at) & 0xff) * 2 / 5) << at))
+    let part = |at: u32| ((hex >> at) & 0xff) as f32;
+    let grey = 0.30 * part(16) + 0.59 * part(8) + 0.11 * part(0);
+    let pale = (grey / 110.0).min(1.0);
+    [(16, 0.92), (8, 0.98), (0, 1.08)].into_iter().fold(0, |all, (at, cool)| {
+        let own = part(at) * (1.0 - pale) + grey * cool * pale;
+        all | (((own * 0.55).min(255.0) as u32) << at)
+    })
 }
 
 impl Holiday {
@@ -94,7 +99,9 @@ impl Holiday {
                 Top::Uniform(_) => return None,
             }))
         };
-        wear(scene, shapes::lining(), jersey, those(&body, &lined), false);
+        // It has no nap that would catch the light.
+        let dark = jersey.with_sheen(0.0, 1.0, 0x000000);
+        wear(scene, shapes::lining(), dark, those(&body, &lined), false);
         let blouson = |o: &Outfit| match o.top {
             Top::Blouson { cloth, .. } => Some(cloth),
             _ => None,
