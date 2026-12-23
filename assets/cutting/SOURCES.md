@@ -9,5 +9,6 @@ Every file in this folder was made for this project; nothing is third-party.
   project's own copies of open fonts (`assets/hud`, `assets/shared/fonts`).
 - `sky.jpg`: the sky of the last afternoon: the painted clouds of `assets/links/reel_backdrop.jpg`, with
   blue in the gaps between them, made by `tools/sky.py`.
+- `boards.jpg`: the two enamel boards of the kiosk, painted by `tools/boards.py`.
 
 The other materials come from the folders of the first three laps and are listed there.

@@ -98,7 +98,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             let ahead = along(&line, v + 0.01) - along(&line, v - 0.01);
             let side = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
             let wide = 1.25 + 0.14 * (v * 71.0).sin() + 0.08 * (v * 173.0).sin();
-            let p = at + side * (wide * (0.5 - u));
+            let p = at + side * (wide * (u - 0.5));
             // It is trodden into the ground at both edges.
             let up = 0.05 - 0.05 * (2.0 * u - 1.0).powi(4);
             (p.with_y(rise(p.x, p.z) + up), [p.x, p.z])
@@ -125,7 +125,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         let (part, high) = match (hash(k, 33) * 5.0) as u32 {
             0 | 1 => ([0.0, 0.26, 0.248, 0.498], 0.34),
             2 | 3 => ([0.752, 0.13, 1.0, 0.498], 0.55),
-            _ => ([0.53, 0.505, 0.73, 1.0], 0.8),
+            _ => ([0.252, 0.02, 0.498, 0.498], 0.75),
         };
         let high = high * (0.8 + 0.5 * hash(k, 34));
         let wide = high * 2.0 * (part[2] - part[0]) / (part[3] - part[1]);

@@ -12,7 +12,7 @@ use relic::prelude::*;
 use super::plan::{Bay, HUBS, LEDGE, LEDGE_AT, TOP_AT, WAY_OUT, ease};
 use super::take::{self, CLOTS, POOL, RIM, WIDE};
 use super::{gust, tower};
-use crate::interact::film::{Acts, Facts, Machine, Remark, Story, Year};
+use crate::interact::film::{Acts, Drive, Facts, Machine, Remark, Story, Year};
 use crate::interact::runtime::ToyState;
 use crate::player::{Footing, RADIUS};
 use crate::zones::guests::Manner;
@@ -373,6 +373,9 @@ impl Cutting {
         }
         if self.unlocked {
             self.dropped = (self.dropped + dt / 0.7).min(1.0);
+            // The key stays in the lock, and goes down with it.
+            let key = tower::locked(self.chain());
+            acts.drives.push((KEY, Drive::To(key)));
         }
         let open = self.chain() > 0.6;
         let wet = tower::water(self.t(Bay::Tower)) > ENOUGH;
@@ -499,7 +502,9 @@ impl Cutting {
             stands: stands[Bay::Deck as usize],
             leaves: Some(gust::BALL_SPEED),
         };
-        self.loans.key.step(&key, stands, facts, acts);
+        if !self.unlocked {
+            self.loans.key.step(&key, stands, facts, acts);
+        }
         self.loans.toy.step(&toy, stands, facts, acts);
     }
 

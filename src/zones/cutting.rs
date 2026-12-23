@@ -14,6 +14,7 @@ mod desk;
 mod drum;
 mod film;
 mod gust;
+mod kiosk;
 mod lawn;
 mod mats;
 mod park;
@@ -32,7 +33,7 @@ use std::f32::consts::TAU;
 use relic::prelude::*;
 
 use crate::interact::film::{Cradle, Deck as Floor, FilmSet, Thing, Year, run_by};
-use crate::interact::spec::{Gameplay, Item, Pose3, Toy};
+use crate::interact::spec::{Gameplay, Item, Toy};
 use crate::interact::things;
 use crate::interact::wheel::Wheel;
 use crate::look;
@@ -73,6 +74,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let cone = cone::build(&mut works);
     park::build(&mut works, ctx)?;
     lawn::build(&mut works, ctx)?;
+    kiosk::build(&mut works, ctx)?;
     let Works { solids, loose, .. } = works;
 
     let home = tower::key(f32::INFINITY).unwrap_or(mats::STILL);
@@ -98,7 +100,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_volume(Vec3::new(-12.5, 0.3, -7.9), Vec3::new(14.5, 14.0, 26.0));
     zone.bake.probe_spacing = 1.9;
     zone.bake.probe_lit = loose;
-    let mut post = look::with_shafts(look::base().with_exposure(1.0), 0.20, 0.007);
+    let mut post = look::with_shafts(look::base().with_exposure(1.0), 0.13, 0.006);
     post.light_shafts.max_distance = 55.0;
     // There is dust in the drum, and none in the air of that afternoon.
     post.light_shafts.bounds = Some((
@@ -182,12 +184,12 @@ fn light(scene: &mut Scene) -> BakedLights {
     // What the lamp up in the reel leaves in the drum, and the glow of its film.
     baked
         .points
-        .push(PointLight::new(MIDDLE.with_y(9.0), 0xffb066, 95.0, 30.0));
+        .push(PointLight::new(MIDDLE.with_y(9.0), 0xffcc98, 170.0, 32.0));
     for k in 0..6 {
         let at = MIDDLE + drum::out(1.0 + TAU * 0.72 * k as f32 / 5.0) * (WIDE - 3.5);
         baked
             .points
-            .push(PointLight::new(at.with_y(5.6), 0xff9a48, 24.0, 13.0));
+            .push(PointLight::new(at.with_y(5.6), 0xffc084, 42.0, 14.0));
     }
     baked
 }
@@ -266,7 +268,7 @@ fn gameplay(wheels: [NodeId; 3], items: Vec<Item>, machine: &Shared<Cutting>) ->
                 year: Year::Today,
                 accepts: vec![KEY],
                 wrong: "It is locked",
-                rest: Pose3::new(tower::PADLOCK + Vec3::new(0.0, -0.02, 0.07), Quat::IDENTITY),
+                rest: tower::locked(0.0),
                 focus: tower::PADLOCK,
                 radius: 0.3,
             }],

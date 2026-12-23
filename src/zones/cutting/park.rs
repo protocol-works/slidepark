@@ -36,10 +36,10 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let mut verge = Parts::new();
     for side in [-1.0_f32, 1.0] {
         // Beside the picture as well, up to the wall of the drum.
-        verge.sheet(6, 4, |u, v| {
+        verge.sheet(12, 4, |u, v| {
             let edge = if side < 0.0 { GATE.0 - 1.4 } else { right };
             let u = if side < 0.0 { 1.0 - u } else { u };
-            let at = Vec3::new(edge + side * 30.0 * u, -0.04, (DEEP - 0.2) * v);
+            let at = Vec3::new(edge + side * 62.0 * u, -0.04, (DEEP - 0.2) * v);
             (at, [at.x, at.z])
         });
     }
@@ -131,8 +131,12 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         ];
         let (from, to) = KINDS[(hash(k, 14) * 3.99) as usize];
         let part = [from, 0.0, to, 1.0];
-        for turn in [0.0_f32, 1.35] {
-            let face = Quat::from_rotation_y(turn + shash(k, 15) * 0.3) * Vec3::X;
+        // Both cards face the pool, one a little to either side, and neither is ever seen on its edge.
+        let across = (at - Vec3::new(1.0, 0.0, -2.0))
+            .cross(Vec3::Y)
+            .normalize_or(Vec3::X);
+        for turn in [-0.42_f32, 0.42] {
+            let face = Quat::from_rotation_y(turn + shash(k, 15) * 0.12) * across;
             trees.card(
                 at + Vec3::Y * (high * 0.5 - 0.3 + 0.03 * far),
                 face * high * 2.0 * (to - from),
@@ -193,7 +197,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let mut sky = Parts::new();
     sky.sheet(72, 20, |u, v| {
         let a = PI * (0.86 + 1.28 * u);
-        let (up, flat) = (-0.06 + 1.62 * v).sin_cos();
+        let (up, flat) = (-0.16 + 1.72 * v).sin_cos();
         let at = Vec3::new(
             1.0 + FAR * flat * a.cos(),
             1.0 + FAR * up,
@@ -201,9 +205,15 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         );
         // Two pictures side by side, the second one mirrored.
         let across = 1.0 - (2.0 * u - 1.0).abs();
-        (at, [0.02 + 0.96 * across, 1.0 - 0.99 * v])
+        (
+            at,
+            [
+                0.02 + 0.96 * across,
+                (1.0 - 0.99 * ((v - 0.055) / 0.945)).min(0.998),
+            ],
+        )
     });
-    let painted = glows(works.scene, map, 0.85).with_roughness(1.0);
+    let painted = glows(works.scene, map, 0.78).with_roughness(1.0);
     let sky = works.trinket(sky, painted, "cutting-sky");
     works.unshaded(sky);
 

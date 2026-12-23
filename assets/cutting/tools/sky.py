@@ -10,8 +10,8 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent.parent
-BLUE = np.array([70, 142, 190], dtype=np.float32) / 255
-PALE = np.array([158, 200, 208], dtype=np.float32) / 255
+BLUE = np.array([24, 104, 196], dtype=np.float32) / 255
+PALE = np.array([112, 184, 220], dtype=np.float32) / 255
 
 
 def main() -> None:
@@ -23,8 +23,8 @@ def main() -> None:
     soft = np.asarray(
         Image.fromarray((light[..., 0] * 255).astype(np.uint8)).resize((256, 128)).resize(source.size),
         dtype=np.float32)[..., None] / 255
-    open_ = np.clip((0.80 - (0.6 * light + 0.4 * soft)) / 0.14, 0, 1)
-    open_ *= np.clip((high - 0.16) / 0.30, 0, 1)
+    open_ = np.clip((0.84 - (0.6 * light + 0.4 * soft)) / 0.14, 0, 1)
+    open_ *= np.clip((high - 0.12) / 0.22, 0, 1)
     blue = PALE + (BLUE - PALE) * np.clip((high - 0.2) / 0.7, 0, 1)
     blue = blue * (0.75 + 0.45 * light)
     made = sky * (1 - 0.92 * open_) + blue * 0.92 * open_

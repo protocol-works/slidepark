@@ -28,6 +28,24 @@ const HANGS: f32 = 17.4;
 
 /// The padlock, in the middle of the chain across the mouth.
 pub const PADLOCK: Vec3 = Vec3::new(WAY_OUT.x, TOP + 0.92, WAY_OUT.z + 0.32);
+/// What each half of the chain hangs from, to the left and the right of [`PADLOCK`].
+pub const EYE: Vec3 = Vec3::new(1.0, 0.26, 0.0);
+/// How far down half the chain swings when it is let go of, in radians.
+const SWINGS: f32 = 1.32;
+
+/// How the half on `side` hangs when the chain has come down by `open`.
+pub fn half(side: f32, open: f32) -> Quat {
+    Quat::from_rotation_z(side * open * SWINGS)
+}
+
+/// Where the key is once it is in the lock, which goes down with the left half.
+pub fn locked(open: f32) -> Pose3 {
+    let eye = PADLOCK + EYE * Vec3::new(-1.0, 1.0, 1.0);
+    let turn = half(-1.0, open);
+    let rest = PADLOCK + Vec3::new(0.0, -0.02, 0.07);
+    Pose3::new(eye + turn * (rest - eye), turn)
+}
+
 /// The valve of the water, on its pipe.
 pub const VALVE: Vec3 = Vec3::new(7.35, TOP + 1.05, -7.7);
 

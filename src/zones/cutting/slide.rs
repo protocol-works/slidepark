@@ -211,7 +211,8 @@ pub fn build(works: &mut Works<'_>) -> Slide {
     let mut run = Parts::new();
     run.sheet(24, 150, |u, v| {
         let across = 2.0 * u - 1.0;
-        let wide = 0.30 + 0.05 * (v * 23.0).sin() + 0.02 * (v * 61.0).sin();
+        let runs = 1.0 - (1.0 - v / 0.03).max(0.0).powi(2);
+        let wide = runs * (0.30 + 0.05 * (v * 23.0).sin() + 0.02 * (v * 61.0).sin());
         let (at, side, up) = bore(0.36 * v);
         let deep = 1.0 - across * across;
         let waves = 0.010 * (v * 190.0 + 5.0 * across * across).sin()
@@ -308,7 +309,9 @@ fn mouth(works: &mut Works<'_>) {
     inner.sheet(48, 48, |u, v| {
         let (at, side, up) = bore(0.42 * v);
         let (s, c) = (u * TAU).sin_cos();
-        let spot = at + (side * s + up * c) * BORE;
+        // It comes out from behind the collar.
+        let r = BORE + 0.05 * (1.0 - v / 0.05).max(0.0);
+        let spot = at + (side * s + up * c) * r;
         (spot, [u * TAU * BORE, 0.42 * v * LONG])
     });
     let mut shines = m.coral.with_double_sided(true);
@@ -400,7 +403,7 @@ fn chain(works: &mut Works<'_>) -> [NodeId; 2] {
     [-1.0_f32, 1.0].map(|side| {
         let mut half = Parts::new();
         const LINKS: usize = 17;
-        let far = BORE + 0.14;
+        let far = tower::EYE.x;
         let at = |k: f32| {
             let u = k / LINKS as f32;
             Vec3::new(-side * far * u, -0.26 * (1.0 - (1.0 - u).powi(2)), 0.0)
@@ -419,7 +422,7 @@ fn chain(works: &mut Works<'_>) -> [NodeId; 2] {
                 .collect();
             half.bent(&link, 0.0065, 6);
         }
-        let end = Vec3::new(WAY_OUT.x + side * far, PADLOCK.y + 0.26, PADLOCK.z);
+        let end = Vec3::new(WAY_OUT.x + side * far, PADLOCK.y + tower::EYE.y, PADLOCK.z);
         if side < 0.0 {
             let lock = at(LINKS as f32) - Vec3::Y * 0.055;
             half.block(Vec3::new(0.085, 0.075, 0.032), 0.008, lock, LEVEL);
@@ -570,7 +573,7 @@ impl Slide {
         for (node, side) in self.chain.into_iter().zip([-1.0_f32, 1.0]) {
             if let Some(place) = scene.transform_mut(node) {
                 // Each half swings down on its own end.
-                place.rotation = Quat::from_rotation_z(side * open * 1.32);
+                place.rotation = tower::half(side, open);
             }
         }
         let turned = Quat::from_rotation_z(-tower::valve(t));
