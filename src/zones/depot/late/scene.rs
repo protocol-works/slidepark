@@ -59,6 +59,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, car: Vec<NodeId>, effects: &mut Vec<E
     let rails = Rails::new(scene, kit);
     show(flags::RISEN, &rails.nodes());
     show(flags::SUMMER, &booth::high_chair(scene, kit));
+    show(flags::SUMMER, &[rails::shade(scene)]);
     let lamp = booth::lamp(scene);
     let walkman = booth::walkman(scene, kit);
     let watch = booth::watch(scene, kit);

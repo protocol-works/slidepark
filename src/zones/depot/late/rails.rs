@@ -53,6 +53,12 @@ pub struct Rails {
     bent: Shared<Option<f32>>,
 }
 
+/// The part of the bend in which they rise, and the point of it at which they begin to wind.
+const RISEN: f32 = 0.6;
+const WINDS_AT: f32 = 0.2;
+/// How long the wave is that winds them, in metres.
+const WAVE: f32 = 20.0;
+
 /// One piece of track `track`, `s` pieces out, bent by `k`: its middle and how it is turned.
 /// `from` is where the last one ended, and the end of this one is returned as well.
 fn piece(track: usize, s: usize, k: f32, from: Vec3) -> (Vec3, Quat, Vec3) {
@@ -60,10 +66,14 @@ fn piece(track: usize, s: usize, k: f32, from: Vec3) -> (Vec3, Quat, Vec3) {
     // Two screws, half a turn apart, so that each goes through the gaps of the other.
     let side = if track == 0 { 1.0 } else { -1.0 };
     let (sin, cos) = ((out - 9.0) / ROUND * TAU).sin_cos();
-    let winds = side * LEANS * ease((out - 9.0) / 22.0);
-    let pitch = k * (CLIMB * ease(out / 30.0) + 0.9 * winds * sin);
-    let yaw = k * (LEFT * ease((out - 6.0) / 40.0) + winds * cos);
-    let roll = k * 1.2 * winds * cos;
+    // They rise first, and then the winding runs out along them: if they wound everywhere at once,
+    // they would have to go through each other on the way.
+    let up = ease(k / RISEN);
+    let front = (k - WINDS_AT) / (1.0 - WINDS_AT) * (PIECES as f32 * PIECE + WAVE);
+    let winds = side * LEANS * ease((out - 9.0) / 22.0) * ease((front - out) / WAVE);
+    let pitch = up * CLIMB * ease(out / 30.0) + 0.9 * winds * sin;
+    let yaw = up * LEFT * ease((out - 6.0) / 40.0) + winds * cos;
+    let roll = 1.2 * winds * cos;
     let turn =
         Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(roll);
     let along = turn * Vec3::NEG_Z * PIECE;
@@ -193,6 +203,35 @@ pub fn night(scene: &mut Scene) -> NodeId {
     );
     scene.set_visible(node, false);
     node
+}
+
+/// The shade over the yard ends at a line 25 metres out. In 1988 no weeds hide that, so from there on
+/// this one goes on under the trees and thins out over the setts.
+const SHADE_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let p = in.world_pos.xz;
+    let crowns = noise2(p * vec2<f32>(0.22, 0.10)) * 0.65 + noise2(p * vec2<f32>(0.75, 0.30) + 7.0) * 0.35;
+    let thin = smoothstep(0.38, 1.0, in.uv.y * 1.35 - 0.55 * crowns * in.uv.y);
+    return vec4<f32>(0.004, 0.003, 0.004, 0.95 * smoothstep(0.0, 0.14, in.uv.y) * (1.0 - thin) * (1.0 - 0.35 * crowns * in.uv.y));
+}
+"#;
+
+/// Lays that shade.
+pub fn shade(scene: &mut Scene) -> NodeId {
+    let shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{SHADE_WGSL}")).transparent();
+    let near = -HALF_L - WALL_T - 17.0;
+    let mut sheet = Parts::new();
+    sheet.sheet(1, 1, |u, v| {
+        (Vec3::new(120.0 * u - 60.0, 0.03, near - 44.0 * v), [u, v])
+    });
+    scene.add(
+        Mesh::from_shader(Geometry::custom(sheet.mesh()), shader)
+            .with_name("late-shade")
+            .with_cast_shadow(false)
+            .with_receive_shadow(false)
+            .with_pickable(false),
+    )
 }
 
 /// How large the spiral and the funnel are, `0.0..=1.0`.
@@ -407,8 +446,8 @@ mod tests {
 
     #[test]
     fn neither_track_runs_into_the_other_or_the_ground() {
-        for step in 0..=20 {
-            let [a, b] = tracks(step as f32 / 20.0);
+        for step in 0..=60 {
+            let [a, b] = tracks(step as f32 / 60.0);
             for (i, p) in a.iter().enumerate() {
                 assert!(p.y > 0.0 && b[i].y > 0.0, "piece {i} at step {step}");
                 // A track is as wide as a sleeper is long, and one may cross high over the other.
