@@ -1,14 +1,14 @@
 //! Draws a scene of the game once per eye using one shared [`Renderer`].
 
 use relic::prelude::*;
-use relic::render::{
-    ShadowQuality, SpaceWarpMotionTarget, StereoMultiviewAttachments, TargetFormats, WarmBudget,
-};
+use relic::render::{ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget};
 use relic_xr::{Renderer, StereoComposer, StereoTarget, XrStereoViews, wgpu};
 use slidepark::quality::QualityPreset;
 use slidepark::render::FrameView;
 pub use slidepark::vr::VrFinish as Finish;
 use slidepark::vr::VrShadowQuality;
+
+use crate::layers::EyeLayers;
 
 /// Stereo scene painter backed by a single shared [`Renderer`] across all zones and links.
 pub struct Painter {
@@ -21,7 +21,7 @@ pub struct Painter {
     texture_lod_bias: f32,
     renderer: Option<Renderer>,
     composers: Option<StereoComposer>,
-    multiview: Option<StereoMultiviewAttachments>,
+    multiview: Option<EyeLayers>,
     hidden_left: Option<(Vec<[f32; 2]>, Vec<u32>)>,
     hidden_right: Option<(Vec<[f32; 2]>, Vec<u32>)>,
     last_slot: Option<usize>,
@@ -235,13 +235,12 @@ impl Painter {
     ) {
         let slot_changed = self.last_slot.replace(view.slot) != Some(view.slot);
         let _ = self.ensure_renderer(device, formats);
-        let attachments = self.multiview.get_or_insert_with(|| {
-            StereoMultiviewAttachments::new(device, extent[0], extent[1], formats)
-        });
-        attachments.ensure_size(device, extent[0], extent[1], formats);
+        let layers =
+            (self.multiview).get_or_insert_with(|| EyeLayers::new(device, extent, formats));
+        layers.ensure(device, extent, formats);
         let target = match viewport {
-            Some([vw, vh]) => attachments.target(color_array).with_viewport(vw, vh),
-            None => attachments.target(color_array),
+            Some([vw, vh]) => layers.target(color_array).with_viewport(vw, vh),
+            None => layers.target(color_array),
         };
         let Some(renderer) = &mut self.renderer else {
             return;

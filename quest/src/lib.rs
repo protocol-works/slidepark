@@ -10,6 +10,7 @@ pub mod draw;
 pub mod drs;
 pub mod hands;
 pub mod hud;
+pub mod layers;
 pub mod loading;
 pub mod locomotion;
 pub mod menu;
