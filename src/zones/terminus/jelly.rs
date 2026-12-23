@@ -140,7 +140,7 @@ const WHOLE: f32 = 0.998;
 fn body() -> Parts {
     let mut parts = Parts::new();
     // The bell within, first: it is behind the other from everywhere.
-    parts.sheet(36, 9, |u, v| {
+    parts.sheet(64, 9, |u, v| {
         let (a, up) = (u * TAU, v * FRAC_PI_2);
         let r = up.cos().max(0.0).powf(0.7) * 0.66;
         let y = 0.08 + up.sin() * 0.46;
@@ -153,7 +153,7 @@ fn body() -> Parts {
             Vec3::new(-turn.sin(), 0.0, turn.cos()),
         );
         let long = 1.55 + 0.5 * hash(k, 51);
-        parts.sheet(6, 34, |u, v| {
+        parts.sheet(6, 96, |u, v| {
             let wide = 0.17 * (1.0 - 0.75 * v) * (v * 9.0).min(1.0);
             let x = (u - 0.5) * 2.0;
             // Its edges are far longer than its middle.
@@ -175,7 +175,7 @@ fn body() -> Parts {
             (at, [k as f32 + 0.5, 3.0 + v * WHOLE])
         });
     }
-    parts.sheet(64, 16, |u, v| {
+    parts.sheet(128, 16, |u, v| {
         let a = u * TAU;
         let low = 1.0 - v;
         // Lappets at the rim, turned in a little.

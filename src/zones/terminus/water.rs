@@ -60,9 +60,11 @@ fn way() -> Vec<Vec3> {
         round(6.6, 4.8, 4.6),
         round(7.8, 3.8, 6.2),
         mouth - through * 3.0 + Vec3::Y * 0.3,
-        mouth - through * 0.4,
-        mouth + through * 2.4 - Vec3::Y * 0.5,
-        mouth + through * 5.0 - Vec3::Y * 2.0,
+        // They nose at it, and go on over it into the room behind: the bore is left to whoever swims.
+        mouth - through * 0.75,
+        mouth - through * 0.15 + Vec3::Y * 1.15,
+        mouth + through * 1.0 + Vec3::Y * 1.65,
+        mouth + through * 2.5 + Vec3::Y * 1.2,
     ];
     let curve = CatmullRomCurve::new(points);
     (0..=WAY)
@@ -353,17 +355,22 @@ impl Water {
 mod tests {
     use super::*;
 
-    /// The shoal keeps off the setts, and is in the slide when it is gone.
+    /// The shoal keeps off the setts, comes to the mouth and goes by it, and not into it.
     #[test]
     fn the_shoal_shows_the_way() {
         let way = way();
         let mouth = arch(0) + Vec3::Y * HIGH;
-        assert!(way.iter().any(|at| at.distance(mouth) < 0.6));
+        assert!(way.iter().any(|at| at.distance(mouth) < 0.9));
         for at in &way {
             let out = (*at - MIDDLE).with_y(0.0).length();
             assert!(out > ROUND || at.y > 1.2, "{at} is under the setts");
         }
         let last = way.last().expect("a way");
-        assert!((*last - mouth).dot(THROUGH[0]) > 3.0);
+        assert!((*last - mouth).dot(THROUGH[0]) > 2.0);
+        for at in &way {
+            let off = *at - mouth;
+            let on = off.dot(THROUGH[0]);
+            assert!(on < 0.0 || (off - THROUGH[0] * on).length() > 1.0, "{at}");
+        }
     }
 }

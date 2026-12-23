@@ -165,4 +165,4 @@ pub const SHELTER_HALF: Vec2 = Vec2::new(2.1, 1.7);
 
 /// How high over this Terminus the other one hangs, upside down, on each visit. On the last one the
 /// columns of both carry the same hall.
-pub const OVER: [f32; 4] = [430.0, 150.0, 74.0, 42.0];
+pub const OVER: [f32; 4] = [430.0, 110.0, 74.0, 42.0];

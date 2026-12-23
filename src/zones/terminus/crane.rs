@@ -175,11 +175,11 @@ fn stands() -> Parts {
 fn hoop() -> Parts {
     let mut iron = Parts::new();
     let ring = OUT * HOOP;
-    iron.ring(ring, Vec3::Z, 0.124, 0.010);
+    iron.ring(ring, Vec3::Z, 0.150, 0.010);
     for k in 0..3 {
         let a = k as f32 / 3.0 * std::f32::consts::TAU + 0.4;
         let side = Vec3::new(a.cos(), a.sin(), 0.0);
-        let (low, high) = (ring + side * 0.124, OUT * (HOOP + HUNG - 0.06));
+        let (low, high) = (ring + side * 0.150, OUT * (HOOP + HUNG - 0.06));
         // A chain drawn tight: links one way and the other in turn.
         for j in 0..14 {
             let (a, b) = (j as f32 / 14.0 - 0.012, (j + 1) as f32 / 14.0 + 0.012);
@@ -195,7 +195,7 @@ fn hoop() -> Parts {
             }
         }
         // And what keeps the pot from slipping through.
-        let under: Vec<Vec3> = [(0.124, 0.0), (0.112, -0.10), (0.092, -0.205), (0.0, -0.215)]
+        let under: Vec<Vec3> = [(0.150, 0.0), (0.122, -0.10), (0.092, -0.205), (0.0, -0.215)]
             .map(|(r, h)| ring + side * r + OUT * h)
             .to_vec();
         iron.bent(&under, 0.006, 6);
@@ -226,12 +226,27 @@ impl Crane {
                 .with_frustum_culled(false),
         );
         set.join(rope, 2);
-        let node = hoop().spawn(set.scene, black, "terminus-hatch-holder", still(Vec3::ZERO));
-        Self {
-            lid,
-            rope,
-            holder: set.join(node, 2),
-        }
+        let node = hoop().spawn(set.scene, set.skins.brass, "terminus-hatch-holder", still(Vec3::ZERO));
+        let holder = set.join(node, 2);
+        // A saucer of the same clay as the pot: one sees what is missing.
+        let mut saucer = Parts::new();
+        saucer.turned(
+            &[
+                (0.0, 0.0),
+                (0.096, 0.0),
+                (0.128, 0.030),
+                (0.134, 0.034),
+                (0.128, 0.038),
+                (0.094, 0.012),
+                (0.0, 0.012),
+            ],
+            28,
+            OUT * (HOOP - 0.205),
+            Quat::from_rotation_arc(Vec3::Y, OUT),
+        );
+        let saucer = saucer.spawn(set.scene, set.skins.clay, "terminus-hatch-saucer", still(Vec3::ZERO));
+        set.scene.graph_mut().set_parent(saucer, Some(holder));
+        Self { lid, rope, holder }
     }
 
     /// Moves it to where it is.
@@ -271,7 +286,10 @@ pub fn hangs(now: &Terminus) -> Pose3 {
         Leaf::Opens(t) => t,
         Leaf::Open => 99.0,
     };
-    let sway = 0.020 * (now.time * 1.3).sin() + third::swings(since);
+    // Empty it swings to and fro and asks for something.
+    let empty = now.hatch == Leaf::Shut && now.strains <= 0.0;
+    let wide = if empty { 0.085 } else { 0.020 };
+    let sway = wide * (now.time * 1.3).sin() + third::swings(since);
     let top = block(1);
     let hung = holder(now.lid()) - top;
     let turn = Quat::from_rotation_y(sway);

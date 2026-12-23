@@ -12,9 +12,11 @@ use crate::player::{EYE_HEIGHT, Footing};
 
 /// How long one has to push against the foot of the tower to be on its wall.
 const PUSHES: f32 = 0.4;
-/// How near the front that is, and how fast whoever pushes comes to face it, in radians a second.
+/// How near the front that is, and how far to the side of its middle one can be to stand on it.
 const TOUCHES: f32 = 0.62;
-const FACES: f32 = 0.55;
+const ASIDE: f32 = 1.85;
+/// How near the middle of the lid somebody stands on it.
+const ON_LID: f32 = plan::SHAFT + 0.12;
 
 /// The crane: the foot of its post on the wall, how far it stands out and where its two blocks are.
 pub const POST: Vec2 = Vec2::new(1.94, 10.50);
@@ -50,6 +52,10 @@ pub fn holder(open: f32) -> Vec3 {
 impl Terminus {
     /// The turn of the lid.
     pub fn lid(&self) -> f32 {
+        if self.strains > 0.0 {
+            // It lifts by a finger's breadth, again and again.
+            return 0.022 * ease(self.strains / 0.4) * (0.6 + 0.4 * (self.strains * 5.0).sin());
+        }
         self.hatch.open(SWINGS) * OPENS
     }
 
@@ -60,7 +66,19 @@ impl Terminus {
         if self.hatch == Leaf::Shut {
             // It has always stood up there, and what is down for it is the wall.
             acts.fall(POT, Fall::new(Vec3::Z, 1.0));
-            if facts.cradled.get(HOLDER).copied().flatten() == Some(POT) {
+            let hung = facts.cradled.get(HOLDER).copied().flatten() == Some(POT);
+            let treads = self.wall
+                && facts.feet.is_some_and(|feet| {
+                    feet.distance(TOWER + Vec3::Y * HATCH) < ON_LID
+                });
+            self.strains = if hung && treads { self.strains + dt } else { 0.0 };
+            if hung && treads {
+                // A pot does not lift anybody.
+                if self.strains <= dt {
+                    acts.cue("terminus-strain", hinge(), 0.7);
+                }
+                acts.objective = Some("It pulls, but somebody stands on the lid");
+            } else if hung {
                 self.hatch = Leaf::Opens(0.0);
                 acts.drives.push((POT, Drive::Away));
                 acts.cue("terminus-hatch", TOWER + Vec3::Y * HATCH, 0.8);
@@ -92,42 +110,34 @@ impl Terminus {
             return;
         }
         let off = feet - TOWER;
-        let aside = off.x.abs() < plan::TOWER_HALF + 0.3;
-        if !self.stands[0] || !self.beside || feet.y > 1.0 || !aside {
+        let before = off.z < 0.2 && off.z > -4.2 && off.x.abs() < ASIDE;
+        if !self.stands[0] || !self.beside || feet.y > 1.0 || !before {
             self.pushed = 0.0;
             return;
         }
-        if self.since == 0.0 && off.z < 0.2 && off.z > -4.2 {
+        if self.since == 0.0 {
             self.steps_on(facts, acts);
             return;
         }
         let pushes = off.z > -TOUCHES && facts.look.z > 0.35;
         self.pushed = if pushes { self.pushed + dt } else { 0.0 };
-        if !pushes {
-            return;
-        }
-        // One comes to face the wall squarely: then both floors show the same picture.
-        let aside = facts.look.x.atan2(facts.look.z);
-        let turned = aside.abs().min(FACES * dt).copysign(aside);
-        if turned.abs() > 1e-5 {
-            let look = Quat::from_rotation_y(-turned) * facts.look;
-            let (yaw, pitch) = heading(look, Vec3::Y, Vec3::Z);
-            acts.put = Some((feet, yaw, pitch));
-        }
-        if self.pushed > PUSHES && aside.abs() < 0.012 {
+        if self.pushed > PUSHES {
+            // The diamond blinks, as it does when it is put on.
+            acts.blinks = true;
             self.steps_on(facts, acts);
         }
     }
 
+    /// The eyes stay where they are and look where they looked: only down is elsewhere now. Whoever is nearer to
+    /// the wall than they are tall is on it at once, and anybody else falls the rest of the way.
     fn steps_on(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
         self.wall = true;
         self.pushed = 0.0;
-        // The eyes stay where they are and see what they saw: only down is elsewhere now.
-        let x = (facts.eye.x - TOWER.x).clamp(-1.2, 1.2);
         let up = Vec3::NEG_Z;
         acts.footing = Footing::air(1.0).on(up);
         let (yaw, pitch) = heading(facts.look, up, Vec3::Y);
-        acts.put = Some((TOWER + Vec3::new(x, facts.eye.y, 0.0), yaw, pitch));
+        let feet = facts.eye - up * EYE_HEIGHT;
+        acts.put = Some((feet.with_z(feet.z.min(TOWER.z)), yaw, pitch));
     }
 }
 

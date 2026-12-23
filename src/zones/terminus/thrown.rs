@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::plan::MIDDLE;
+use super::plan::{MIDDLE, OVER};
 use super::state::ease;
 use crate::assets::register;
 use crate::zones::cinema::hash;
@@ -27,7 +27,7 @@ struct Throw {
 
 /// The lamps, all without shadows.
 pub struct Thrown {
-    glass: [Throw; 2],
+    glass: [Throw; 3],
     swell: [Throw; 3],
 }
 
@@ -147,6 +147,8 @@ impl Thrown {
                     Vec3::new(-6.0, 3.0, 8.0),
                     620.0,
                 ),
+                // And one for the setts overhead, for the last visit.
+                throw(scene, glass, Vec3::Y * (OVER[3] - HIGH), Vec3::Y * OVER[3], 1100.0),
             ],
             swell: [
                 throw(scene, swell, over, Vec3::ZERO, 1100.0),
@@ -168,19 +170,19 @@ impl Thrown {
         }
     }
 
-    /// `glass` is how much light comes through the hall and `swell` how much through the water.
-    pub fn show(&self, scene: &mut Scene, glass: f32, swell: f32, time: f32) {
+    /// `glass` is how much light comes through the hall for each of its lamps, and `swell` how much through the water.
+    pub fn show(&self, scene: &mut Scene, glass: [f32; 3], swell: f32, time: f32) {
         for (k, throw) in self.glass.iter().enumerate() {
             let turn = time * TAU / 340.0 + k as f32;
             // A lamp that leans a little turns its picture as it goes round.
-            let (from, to) = if k == 0 {
+            let (from, to) = if k != 1 {
                 let lean = Vec3::new(turn.cos(), 0.0, turn.sin()) * HIGH * 0.155;
                 (throw.from + lean, throw.to)
             } else {
                 let wanders = Vec3::new(0.0, turn.sin(), (turn * 1.7).cos()) * 1.6;
                 (throw.from + wanders * 0.4, throw.to + wanders)
             };
-            throw.put(scene, from, to, glass);
+            throw.put(scene, from, to, glass[k]);
         }
         for (k, throw) in self.swell.iter().enumerate() {
             // The net crawls and breathes: a lamp that comes nearer draws it together.

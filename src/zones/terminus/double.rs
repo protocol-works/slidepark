@@ -103,6 +103,16 @@ impl Double {
             })
             .collect();
         for (node, k, material) in there {
+            let name = scene.graph().node(node).map(|n| n.name.as_str());
+            // The far end of the landing lies in no lamp's light; from here it would be a black plank.
+            let material = match (name, material.albedo_map) {
+                // The star in the middle of the setts is what one looks at through the whole hall.
+                (Some("terminus-star"), _) => material.with_color_hex(0xffc98a).with_emissive(1.3),
+                (Some("late-setts" | "late-kerb"), Some(map)) => {
+                    material.with_emissive_map(map).with_emissive(0.10)
+                }
+                _ => material,
+            };
             let Some(copy) = crate::interact::kit::twin(scene, node, material) else {
                 continue;
             };
@@ -120,6 +130,15 @@ impl Double {
             })
             .collect();
         Self { group, lamps }
+    }
+
+    pub fn hide(&self, scene: &mut Scene) {
+        scene.set_visible(self.group, false);
+        for (light, ..) in &self.lamps {
+            if let Some(light) = scene.point_lights_mut().get_mut(*light) {
+                light.intensity = 0.0;
+            }
+        }
     }
 
     /// Lets it hang where it does.

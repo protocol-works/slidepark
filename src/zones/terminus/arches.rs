@@ -255,10 +255,26 @@ fn tube(
     lining(set, &path, 0);
 }
 
-/// The inside of a slide: lit at the lip, and dark where nobody can see any more.
+/// The inside of a slide: lit at the lip, darker from length to length, and shut where nobody can see any
+/// more, as what is behind it is no part of it.
 pub fn lining(set: &mut Set<'_>, path: &[Vec3], since: usize) {
-    let mut inside = Parts::new();
-    pipe(&mut inside, &path[..path.len().min(21)], 0.90, true);
-    let deep = set.skins.shell.with_color_hex(0x6a60b8).with_roughness(0.5);
-    set.lit(inside, deep, "terminus-lining", since);
+    let coat = set.skins.shell.with_roughness(0.5);
+    // The first ends where the ride through it begins to be its own.
+    for (from, to, hex) in [(0, 6, 0x6a60b8), (6, 9, 0x352f60), (9, 12, 0x14122a)] {
+        let mut inside = Parts::new();
+        pipe(&mut inside, &path[from..=to], 0.90, true);
+        set.lit(inside, coat.with_color_hex(hex), "terminus-lining", since);
+    }
+    let mut end = Parts::new();
+    let way = (path[12] - path[10]).normalize_or(Vec3::X);
+    end.turned(
+        &[(0.0, 0.0), (0.93, 0.0), (0.93, 0.02), (0.0, 0.02)],
+        32,
+        path[11],
+        Quat::from_rotation_arc(Vec3::Y, way),
+    );
+    let dark = StandardMaterial::from_hex(0x000000)
+        .with_roughness(1.0)
+        .with_rim(0.0);
+    set.lit(end, dark, "terminus-lining", since);
 }

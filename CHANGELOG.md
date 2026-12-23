@@ -14,7 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   into a hall of iron and leaded glass that the two of them build together. The tram has caught
   something on its trolley pole, and with that in the goggles the place lies at the bottom of a sea at night, a
   broken stair holds, and the wall of the clock tower is a floor. The conductor is a head too short for the rope.
-  On the last night the great clock opens by thirds to whatever it hears.
+  On the last night the great clock opens by thirds to whatever it hears, under a tunnel of glass rings that turn
+  against each other up to the station overhead. The diamond means something on every visit: a sea, then a
+  time that stands still with a ball, five oranges and half an ice cream in the air, then a tower that everything
+  hangs towards, and on the last night the first one again, with nobody there.
 - The last door of the fourth lap: a door and a table on an empty sea at dawn. Through the diamond it stands amid frames
   within frames that nobody ever gets to the end of: bare hoops of wire first, then gold and leaded glass, and in the end
   only ribbons of lit glass that wind round the way in three layers. Without the goggles it is six steps away. Whoever

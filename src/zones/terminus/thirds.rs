@@ -6,8 +6,11 @@
 use relic::prelude::*;
 
 use super::plan;
-use super::state::{CORD, FLAPS, SHOOK, Terminus, ease};
-use crate::interact::film::{Acts, Facts};
+use super::people::OFFERS;
+use super::state::{BALL, CORD, FLAPS, SHOOK, Terminus, ease};
+use crate::interact::fall::Fall;
+use crate::interact::film::{Acts, Drive, Facts};
+use crate::interact::spec::Pose3;
 
 /// What it goes by: the bell, the board and the hand.
 pub const SOUNDS: usize = 3;
@@ -87,7 +90,7 @@ impl Thirds {
         let at = [
             plan::CORD + Vec3::Y * 0.6,
             super::shelter::BOARD,
-            super::cast::PALMS[1],
+            super::people::PALMS[1],
         ];
         (self.heard.iter().zip(at)).find_map(|(heard, at)| heard.is_none().then_some(at))
     }
@@ -106,8 +109,42 @@ impl Terminus {
         self.clock.next().filter(|_| late)
     }
 
+    /// Where the ball is while the child has it: on two hands held out.
+    fn on_hands() -> Vec3 {
+        let way = (super::shelter::BOARD - OFFERS).with_y(0.0).normalize_or(Vec3::X);
+        OFFERS + way * 0.36 + Vec3::Y * 1.05
+    }
+
+    /// The child has the ball for as long as nobody has taken it. On the first night it lies there.
+    pub fn offers(&self, facts: &Facts<'_>, acts: &mut Acts) {
+        if self.taken(BALL) || !(self.arrives(0.02) || self.since == 0.0) {
+            return;
+        }
+        let there = (facts.items.get(BALL)).map_or(Quat::IDENTITY, |ball| ball.pose.rotation);
+        let (at, fall) = if self.alone() {
+            (OFFERS.with_y(0.2), Fall::down(1.0))
+        } else {
+            (Self::on_hands(), Fall::nowhere())
+        };
+        acts.fall(BALL, fall);
+        acts.drives.push((BALL, Drive::To(Pose3::new(at, there))));
+        acts.drives.push((BALL, Drive::Free(Vec3::ZERO)));
+    }
+
     pub fn last(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let heart = plan::CLOCK + Vec3::Y * super::clock::HEART;
+        match &mut self.capped {
+            Some(since) => *since += dt,
+            // Not while somebody stands under it.
+            None => {
+                let (lip, _) = super::shut::hinge();
+                let off = |feet: Vec3| (feet - lip).with_y(0.0).length();
+                if self.here > 2.0 && facts.feet.is_some_and(|feet| off(feet) > 2.7) {
+                    self.capped = Some(0.0);
+                    acts.cue("terminus-hatch", lip, 0.7);
+                }
+            }
+        }
         let mut strikes = false;
         for heard in self.clock.heard.iter_mut().flatten() {
             let was = heard.0;
@@ -120,7 +157,7 @@ impl Terminus {
         }
         for (k, heard) in [
             facts.used == Some(CORD),
-            facts.struck == Some(FLAPS),
+            facts.struck.is_some_and(|mark| FLAPS.contains(&mark)),
             facts.is_done(SHOOK),
         ]
         .into_iter()
@@ -128,7 +165,7 @@ impl Terminus {
         {
             if heard && self.clock.hears(k) && k == 2 {
                 self.clapped = 0.0;
-                acts.cue("terminus-clap", super::cast::PALMS[1], 1.0);
+                acts.cue("terminus-clap", super::people::PALMS[1], 1.0);
             }
         }
     }

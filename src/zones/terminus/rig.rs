@@ -358,7 +358,7 @@ impl Rig {
             scene,
             self.cord,
             plan::CORD + Vec3::Y * (0.45 - pulled),
-            Quat::from_rotation_z(swing),
+            now.hung_over() * Quat::from_rotation_z(swing),
             Vec3::ONE,
         );
     }
@@ -367,10 +367,10 @@ impl Rig {
     fn hang(&self, scene: &mut Scene, now: &Terminus, tip: Vec3) {
         let from = tip - (tip - POLE).normalize_or(Vec3::Y) * 0.35;
         let slack = (5.6 - from.distance(CLEAT)).max(0.05);
-        let blows = sway(now.time) * 0.04;
+        let (blows, down) = (sway(now.time) * 0.04, now.hangs());
         let at = |k: usize| {
             let t = k as f32 / LENGTHS as f32;
-            from.lerp(CLEAT, t) + (blows - Vec3::Y * slack * 0.52) * 4.0 * t * (1.0 - t)
+            from.lerp(CLEAT, t) + (blows + down * slack * 0.52) * 4.0 * t * (1.0 - t)
         };
         if let Some(rope) = scene.instanced_mesh_mut(self.rope) {
             rope.refit_matrices(|k, matrix| *matrix = between(at(k), at(k + 1)));
@@ -380,7 +380,9 @@ impl Rig {
             scene,
             self.knot,
             CLEAT,
-            Quat::from_rotation_x(-knocks) * Quat::from_rotation_z(0.05 * (now.time * 1.1).sin()),
+            now.hung_over()
+                * Quat::from_rotation_x(-knocks)
+                * Quat::from_rotation_z(0.05 * (now.time * 1.1).sin()),
             Vec3::ONE,
         );
     }

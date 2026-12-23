@@ -154,11 +154,110 @@ fn the_wall_lets_go_gently() {
     assert!(night.feet().y > 2.5, "one can go up again");
 }
 
+/// Whichever way one gets on to the wall and off it, one sees the same as before: only down is elsewhere.
+#[test]
+fn the_eyes_stay_where_they_are() {
+    let mut night = Night::new(2);
+    night.walk([Step::Wait(9.0)]);
+    let foot = |x: f32, z: f32| plan::TOWER + Vec3::new(x, 0.0, -z);
+    let ticks = |night: &mut Night, steps: Vec<Step>| {
+        let mut walk = ScriptRunner::new(steps);
+        let mut turned = 0;
+        while !walk.finished() {
+            let view = night.0.player().view();
+            let was = (night.0.player().eye(), night.0.player().look_dir());
+            let up = night.0.player().up();
+            let input = walk.tick(DT, &view).input;
+            night.0.step(DT, &input);
+            let now = night.0.player();
+            if now.up().dot(up) < 0.5 {
+                turned += 1;
+                let (moved, looks) = (now.eye() - was.0, now.look_dir().dot(was.1));
+                // Only somebody nearer to the wall than they are tall has to be taken off it, straight out.
+                let short = (plan::TOWER.z - was.0.z - crate::player::EYE_HEIGHT).min(0.0);
+                let out = if up.y > 0.5 { short } else { 0.0 };
+                assert!(
+                    (moved - Vec3::Z * out).length() < 0.05,
+                    "the eyes went by {moved}"
+                );
+                assert!(looks > 0.9995, "the view turned: {looks}");
+            }
+        }
+        turned
+    };
+    // With the diamond: close by, off to a side, and from so far that one falls a little.
+    for (x, z) in [(0.0, 1.1), (1.6, 1.4), (-0.9, 2.9)] {
+        night.walk([
+            Step::WalkTo(foot(x, z)),
+            Step::LookAt(foot(0.6, 0.0) + Vec3::Y * 4.0),
+            Step::Wait(0.5),
+        ]);
+        let on = vec![Step::Goggles, Step::Wait(1.5)];
+        assert_eq!(ticks(&mut night, on), 1, "on the wall from {x}, {z}");
+        let off = vec![Step::Goggles, Step::Wait(1.5)];
+        assert_eq!(ticks(&mut night, off), 1, "off it from {x}, {z}");
+    }
+    // And by pushing against it with the diamond on from before.
+    night.walk([
+        Step::WalkTo(foot(-3.4, 6.0)),
+        Step::Goggles,
+        Step::Wait(1.0),
+    ]);
+    let pushes = vec![
+        Step::WalkTo(foot(0.7, 1.2)),
+        Step::LookAt(foot(0.2, 0.0) + Vec3::Y * 2.0),
+        Step::WalkTo(foot(0.7, 0.0)),
+    ];
+    let mut walk = ScriptRunner::new(pushes);
+    let mut turned = false;
+    for _ in 0..60 * 20 {
+        let view = night.0.player().view();
+        let was = night.0.player().eye();
+        let up = night.0.player().up();
+        let input = walk.tick(DT, &view).input;
+        night.0.step(DT, &input);
+        let now = night.0.player();
+        if now.up().dot(up) < 0.5 {
+            turned = true;
+            let moved = now.eye() - was;
+            assert!(moved.truncate().length() < 0.05 && moved.z < 0.05, "{moved}");
+            break;
+        }
+    }
+    assert!(turned, "one gets on to it by walking at it");
+}
+
+/// The pot does not lift anybody who stands on the lid.
+#[test]
+fn nobody_is_lifted_by_a_flower_pot() {
+    let mut night = Night::new(2);
+    let mut steps = script::again(&visit(2));
+    let opens = (steps.iter())
+        .position(|step| matches!(step, Step::Shot("holder")))
+        .expect("the script takes the pot there");
+    steps.truncate(opens);
+    let lid = plan::TOWER + Vec3::Y * (plan::HATCH - 0.7);
+    steps.extend([
+        Step::WalkTo(lid + Vec3::X * 0.3),
+        Step::LookAt(super::third::holder(0.0)),
+        Step::Interact,
+        Step::Wait(3.0),
+    ]);
+    night.walk(steps);
+    let before = night.done();
+    night.walk([Step::WalkTo(plan::TOWER + Vec3::Y * 7.8), Step::Wait(3.0)]);
+    assert_eq!(night.done(), before + 1, "{}", night.0.hud().objective);
+}
+
 /// Nothing one can carry off is lost for good.
 #[test]
 fn what_is_thrown_over_the_edge_comes_back() {
-    let mut night = Night::new(1);
-    for item in [SLABS[1], BALL] {
+    for (lit, item) in [(1, SLABS[1]), (0, BALL), (1, BALL)] {
+        let mut night = Night::new(lit);
+        if lit == 1 && item == BALL {
+            // Out of the air it is plucked while time stands still.
+            night.walk([Step::Wait(0.5), Step::Goggles, Step::Wait(1.5)]);
+        }
         let home = night.0.item_at(item).expect("it is there");
         night.walk([
             Step::WalkToItem(item),
@@ -183,11 +282,12 @@ fn triangles(geometry: &Geometry) -> usize {
     }
 }
 
-/// All of it at once, both ends of the hall and everybody in it, which is more than one ever sees: whoever
-/// adds to it learns here what is dearest.
+/// The last visit, both ends of the hall and everybody in it, which is more than one ever sees at once:
+/// whoever adds to it learns here what is dearest.
 #[test]
 fn it_is_not_made_of_too_much() {
-    let night = Night::new(3);
+    let mut night = Night::new(3);
+    night.walk([Step::Wait(20.0)]);
     let scene = &night.0.world.zone(TERMINUS).expect("loaded").zone.scene;
     let mut costs = std::collections::BTreeMap::<String, usize>::new();
     let singles = (scene.meshes().iter()).map(|mesh| (mesh.node, triangles(&mesh.geometry)));
@@ -196,15 +296,19 @@ fn it_is_not_made_of_too_much() {
         (many.node, triangles(many.mesh.geometry()) * count)
     });
     for (node, tris) in singles.chain(many) {
+        if !scene.world_visible(node) {
+            continue;
+        }
         let name = scene.graph().node(node).map_or("?", |node| &node.name);
         *costs.entry(name.to_owned()).or_default() += tris;
     }
     let all: usize = costs.values().sum();
     let mut costs: Vec<_> = costs.into_iter().collect();
     costs.sort_by_key(|(_, tris)| std::cmp::Reverse(*tris));
-    costs.truncate(12);
+    costs.truncate(16);
+    println!("{all} triangles: {costs:?}");
     assert!(
-        all < 1_800_000,
+        all < 1_600_000,
         "{all} triangles, most of them in {costs:?}"
     );
 }

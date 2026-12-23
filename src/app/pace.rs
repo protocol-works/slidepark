@@ -34,6 +34,8 @@ struct Scene {
 /// The timed run.
 #[derive(Clone, Debug, Default)]
 struct Pace {
+    count2: usize,
+    ab: Vec<(String, Vec<f32>, Vec<f32>)>,
     scenes: Vec<Scene>,
     /// The scene of the last batch and how many batches it has been on.
     current: Option<(usize, usize)>,
@@ -63,13 +65,69 @@ pub fn pace(
             headless.draw_live(&view);
         }
         headless.finish();
+        pace.count2 += 1;
+        if std::env::var("TRIAL_AB").is_ok() && pace.count2 % 5 == 0 {
+            pace.trials(&mut headless, &mut run)?;
+        }
         pace.count(name, then, (began.seconds() * 1000.0) as f32 / BATCH as f32);
     }
     println!("{}", pace.report());
+    println!("{}", pace.ab());
     Ok(())
 }
 
 impl Pace {
+    fn trials(&mut self, headless: &mut Headless, run: &mut Playthrough) -> BuildResult<()> {
+        let names = std::env::var("TRIAL_AB").unwrap_or_default();
+        let zone = crate::zones::TERMINUS;
+        let time = |headless: &mut Headless, run: &Playthrough| -> BuildResult<f32> {
+            for frames in [2, 5] {
+                let began = Stopwatch::start();
+                for _ in 0..frames {
+                    let view = run.game.view(headless.aspect()).ok_or("nothing to draw")?;
+                    headless.draw_live(&view);
+                }
+                headless.finish();
+                if frames == 5 {
+                    return Ok((began.seconds() * 1000.0) as f32 / 5.0);
+                }
+            }
+            Ok(0.0)
+        };
+        for (k, name) in names.split(' ').enumerate() {
+            if self.ab.len() <= k {
+                self.ab.push((name.to_owned(), Vec::new(), Vec::new()));
+            }
+            let Some(loaded) = run.game.world.zones[zone].as_mut() else { return Ok(()) };
+            let kept = crate::zones::terminus_kept(&loaded.zone);
+            let a = time(headless, run)?;
+            let Some(loaded) = run.game.world.zones[zone].as_mut() else { return Ok(()) };
+            crate::zones::terminus_trial(&mut loaded.zone, name);
+            let b = time(headless, run)?;
+            let Some(loaded) = run.game.world.zones[zone].as_mut() else { return Ok(()) };
+            crate::zones::terminus_back(&mut loaded.zone, kept);
+            self.ab[k].1.push(a);
+            self.ab[k].2.push(b);
+        }
+        Ok(())
+    }
+
+    fn ab(&self) -> String {
+        let mid = |v: &[f32]| {
+            let mut v = v.to_vec();
+            v.sort_by(f32::total_cmp);
+            (v[v.len() / 2], v[v.len() / 4])
+        };
+        self.ab
+            .iter()
+            .map(|(name, a, b)| {
+                let off: Vec<f32> = a.iter().zip(b).map(|(a, b)| a - b).collect();
+                format!("AB {name:<44} n {:>3}  with {:>5.2}  without {:>5.2}  saves {:>5.2}  quartile {:>5.2} -> {:>5.2}\n",
+                    a.len(), mid(a).0, mid(b).0, mid(&off).0, mid(a).1, mid(b).1)
+            })
+            .collect()
+    }
+
     fn count(&mut self, name: &'static str, then: bool, millis: f32) {
         let known = (self.scenes.iter()).position(|s| s.name == name && s.then == then);
         let index = known.unwrap_or_else(|| {

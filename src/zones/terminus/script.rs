@@ -23,7 +23,7 @@ pub fn first() -> Vec<Step> {
         // As somebody sees it who gets off the tram.
         Step::WalkTo(Vec3::new(-7.0, 0.0, 3.6)),
         Step::WalkTo(Vec3::new(-2.3, 0.0, 4.2)),
-        Step::LookAt(Vec3::new(-24.0, 5.0, 6.4)),
+        Step::LookAt(Vec3::new(-24.0, 5.0, 3.4)),
         Step::Wait(0.6),
         Step::Shot("off-the-tram"),
         // Round the shelter from wherever one came in.
@@ -94,70 +94,102 @@ pub fn again(visit: &Visit) -> Vec<Step> {
     }
 }
 
-/// The second: time is stopped while the steps are up, and the two lent ones are hung between them.
+/// The second: time is stopped while the steps are up, and the two lent ones are hung between them. One is
+/// fetched while it stands still, and the other before.
 fn second() -> Vec<Step> {
     let on = |x: f32| Vec3::new(x, 0.0, plan::stair(0).0.z);
+    let gap = LENT.map(|k| plan::stair(k).0);
+    let below = LENT.map(|k| plan::stair(k - 1).0);
+    let [doorstep, footstool] = SLABS;
+    // Out of its reach until it lies still, and then in time with it.
+    let stops = |shot: Option<Step>| {
+        let mut steps = vec![
+            Step::WalkTo(Vec3::new(-9.0, 0.0, 6.8)),
+            Step::WalkTo(on(-12.0)),
+            Step::LookAt(gap[0]),
+            Step::Wait(stair::PERIOD + 0.6),
+            Step::WalkTo(on(-16.5)),
+            Step::LookAt(gap[0]),
+        ];
+        steps.extend(shot);
+        steps.extend([Step::Wait(1.35), Step::Goggles, Step::Wait(1.2)]);
+        steps
+    };
+    let hangs = |n: usize| {
+        [
+            Step::WalkTo(on(-16.5)),
+            Step::WalkTo(below[n]),
+            Step::LookAt(gap[n]),
+            Step::Drop,
+            Step::Wait(1.0),
+        ]
+    };
     let mut steps = vec![
-        Step::Wait(3.6),
+        Step::Wait(8.4),
         Step::Shot("arrival"),
         Step::LookAt(plan::MIDDLE + Vec3::Y * 9.0),
-        Step::Wait(3.4),
-        Step::Shot("grows"),
-        Step::Wait(3.0),
+        Step::Wait(4.2),
         Step::Shot("hall"),
         Step::LookAt(plan::MIDDLE + Vec3::new(1.0, 60.0, 2.0)),
         Step::Shot("overhead"),
         Step::LookAt(plan::stair(3).0),
         Step::Shot("pieces"),
+        Step::WalkTo(Vec3::new(-9.4, 0.0, 8.2)),
+        Step::LookAt(Vec3::new(-19.0, 1.9, 8.0)),
+        Step::Shot("company"),
     ];
-    for (n, slab) in SLABS.into_iter().enumerate() {
-        let (gap, below) = (plan::stair(LENT[n]).0, plan::stair(LENT[n] - 1).0);
-        let (way, near) = if n == 0 {
-            (Vec3::new(-5.0, 0.0, 4.6), Vec3::new(-3.2, 0.0, 4.6))
-        } else {
-            (Vec3::new(-9.0, 0.0, 6.0), Vec3::new(-6.4, 0.0, 6.6))
-        };
-        steps.extend([
-            Step::WalkTo(way),
-            Step::WalkTo(near),
-            Step::WalkToItem(slab),
-            Step::LookAtItem(slab),
-            Step::Shot(if n == 0 { "doorstep" } else { "footstool" }),
-            Step::Interact,
-            Step::Wait(0.5),
-            Step::WalkTo(Vec3::new(-9.0, 0.0, 6.0)),
-            // Out of its reach until it lies still, and then in time with it.
-            Step::WalkTo(on(-12.0)),
-            Step::LookAt(gap),
-            Step::Wait(stair::PERIOD + 0.6),
-            Step::WalkTo(on(-16.5)),
-            Step::LookAt(gap),
-            Step::Shot(if n == 0 { "leaps" } else { "leaps-again" }),
-            Step::Wait(1.35),
-            Step::Goggles,
-            Step::Wait(1.2),
-            Step::Shot(if n == 0 { "stopped" } else { "stopped-again" }),
-            // It has to be let go of and taken again: now nothing is down for it.
-            Step::Drop,
-            Step::Wait(1.0),
-            Step::LookAtItem(slab),
-            Step::Interact,
-            Step::Wait(0.5),
-            Step::WalkTo(below),
-            Step::LookAt(gap),
-            Step::Drop,
-            Step::Wait(1.0),
-        ]);
-        if n == 0 {
-            steps.extend([
-                Step::WalkTo(on(-16.5)),
-                Step::LookAt(gap),
-                Step::Shot("hangs"),
-                Step::Goggles,
-                Step::Wait(1.2),
-            ]);
-        }
-    }
+    steps.extend(stops(Some(Step::Shot("leaps"))));
+    steps.extend([
+        // Among what hangs in the air.
+        Step::WalkTo(Vec3::new(-10.2, 0.0, 7.9)),
+        Step::LookAt(Vec3::new(-19.0, 1.9, 7.7)),
+        Step::Shot("stopped"),
+        Step::WalkTo(Vec3::new(-13.9, 0.0, 7.3)),
+        Step::LookAt(Vec3::new(-16.6, 1.7, 5.4)),
+        Step::Shot("oranges"),
+        Step::LookAt(super::stills::LICKS + Vec3::Y * 0.9),
+        Step::Shot("scoop"),
+        Step::WalkTo(Vec3::new(-9.0, 0.0, 6.8)),
+        Step::WalkTo(Vec3::new(-5.0, 0.0, 4.6)),
+        Step::WalkTo(Vec3::new(-3.2, 0.0, 4.6)),
+        Step::WalkToItem(doorstep),
+        Step::LookAtItem(doorstep),
+        Step::Shot("doorstep"),
+        Step::Interact,
+        Step::Wait(0.5),
+        Step::WalkTo(Vec3::new(-5.0, 0.0, 4.6)),
+        Step::WalkTo(Vec3::new(-9.0, 0.0, 6.8)),
+    ]);
+    steps.extend(hangs(0));
+    steps.extend([
+        Step::WalkTo(on(-16.5)),
+        Step::WalkTo(gap[0].with_y(0.0) + Vec3::new(1.7, 0.0, 2.3)),
+        Step::LookAt(gap[0]),
+        Step::Shot("hangs"),
+        Step::WalkTo(on(-16.5)),
+        Step::Goggles,
+        Step::Wait(1.2),
+        Step::WalkTo(Vec3::new(-9.0, 0.0, 6.0)),
+        Step::WalkTo(Vec3::new(-6.4, 0.0, 6.6)),
+        Step::WalkToItem(footstool),
+        Step::LookAtItem(footstool),
+        Step::Interact,
+        Step::Wait(1.2),
+        Step::WalkTo(Vec3::new(-6.6, 0.0, 6.2)),
+        Step::LookAt(plan::SHELTER + Vec3::new(0.27, 0.9, 1.0)),
+        Step::Wait(1.0),
+        Step::Shot("footstool"),
+    ]);
+    steps.extend(stops(None));
+    steps.extend([
+        // It has to be let go of and taken again: now nothing is down for it.
+        Step::Drop,
+        Step::Wait(1.0),
+        Step::LookAtItem(footstool),
+        Step::Interact,
+        Step::Wait(0.5),
+    ]);
+    steps.extend(hangs(1));
     let mouth = plan::exits()[1];
     steps.extend([
         // Down again, to see it from the setts.
@@ -181,15 +213,15 @@ fn third() -> Vec<Step> {
     let tower = plan::TOWER;
     let on = |x: f32, y: f32| tower + Vec3::new(x, y, 0.0);
     let pot = super::props::pot().position;
-    let palm = super::cast::PALMS[0];
+    let palm = super::people::PALMS[0];
     let holder = super::third::holder(0.0);
     vec![
-        Step::Wait(3.8),
-        Step::Shot("arrival"),
+        Step::Wait(2.4),
+        Step::LookAt(tower + Vec3::Y * 5.0),
+        Step::Wait(1.0),
+        Step::Shot("tower-rises"),
         Step::LookAt(plan::MIDDLE + Vec3::Y * 12.0),
-        Step::Wait(3.0),
-        Step::Shot("grows"),
-        Step::Wait(4.0),
+        Step::Wait(7.0),
         Step::Shot("hall"),
         Step::LookAt(tower + Vec3::Y * 8.0),
         Step::Shot("tower"),
@@ -200,6 +232,14 @@ fn third() -> Vec<Step> {
         Step::Interact,
         Step::Wait(0.8),
         Step::Shot("clapped"),
+        // Down is over there now.
+        Step::WalkTo(Vec3::new(-9.8, 0.0, 9.4)),
+        Step::LookAt(tower + Vec3::new(1.0, 3.4, 0.0)),
+        Step::Goggles,
+        Step::Wait(5.0),
+        Step::Shot("that-way-down"),
+        Step::Goggles,
+        Step::Wait(1.0),
         Step::WalkTo(tower - Vec3::Z * 3.0),
         Step::LookAt(tower + Vec3::Y * 9.0),
         Step::Shot("foot-of-the-tower"),
@@ -239,7 +279,7 @@ fn third() -> Vec<Step> {
 /// The last: the bell, the board and the hand, and what the clock says to each.
 fn last() -> Vec<Step> {
     let clock = plan::CLOCK + Vec3::Y * super::clock::HEART;
-    let palm = super::cast::PALMS[1];
+    let palm = super::people::PALMS[1];
     let board = super::shelter::BOARD;
     vec![
         Step::Wait(3.8),
@@ -247,13 +287,25 @@ fn last() -> Vec<Step> {
         Step::LookAt(plan::MIDDLE + Vec3::Y * 13.0),
         Step::Wait(1.6),
         Step::Shot("grows"),
-        Step::Wait(6.0),
+        Step::Wait(8.0),
+        Step::LookAt(clock),
+        Step::Wait(1.4),
+        Step::Shot("clock-rises"),
+        Step::LookAt(plan::MIDDLE + Vec3::Y * 13.0),
+        Step::Wait(2.4),
         Step::Shot("hall"),
         Step::WalkTo(Vec3::new(-3.2, 0.0, 3.4)),
         Step::LookAt(arch(1) + Vec3::Y * 8.0),
         Step::Shot("from-the-tram"),
         Step::LookAt(clock + Vec3::Y * 0.4),
         Step::Shot("clock-from-the-tram"),
+        // The first night, as somebody saw it who got off the tram.
+        Step::LookAt(Vec3::new(-24.0, 5.0, 3.4)),
+        Step::Goggles,
+        Step::Wait(3.0),
+        Step::Shot("first-night"),
+        Step::Goggles,
+        Step::Wait(1.2),
         Step::WalkTo(Vec3::new(-2.0, 0.0, 4.6)),
         Step::LookAt(plan::CORD),
         Step::Shot("cord"),

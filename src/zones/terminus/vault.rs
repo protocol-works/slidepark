@@ -6,6 +6,7 @@
 //! The player sees it grow, so nothing of it is where it belongs from the start: it is instanced, and
 //! [`Vault::show`] puts every piece where it has got to.
 
+use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
 
 use relic::glam::Mat3;
@@ -26,10 +27,13 @@ const LEAN: f32 = 97.5 / 180.0 * PI;
 const ROWS: usize = 7;
 
 /// How far up the rods reach on each visit: `0.5` is the waist.
-const REACH: [f32; 4] = [0.0, 0.20, 0.36, 0.5];
+const REACH: [f32; 4] = [0.0, 0.26, 0.40, 0.5];
 /// Seconds in which they get there, and what a pane or a lamp takes to open behind them.
 pub const GROWS: f32 = 10.0;
 const OPENS: f32 = 0.055;
+/// Seconds from one wave of light in the panes to the next, and how much light there is behind them.
+const WAVE: f32 = 11.0;
+pub const PANES: f32 = 0.62;
 
 /// How high it is, from one ring of columns to the other.
 fn high() -> f32 {
@@ -104,6 +108,8 @@ pub struct Vault {
     ends: [End; 2],
     /// What burns in the lamps of either end.
     bulbs: [NodeId; 2],
+    /// Where it had got to when its pieces were last put there.
+    was: Cell<f32>,
 }
 
 /// A pane between four crossings, from the lowest of them up either side. `n` is its lowest row.
@@ -293,12 +299,19 @@ impl Vault {
         Self {
             ends: [low, top],
             bulbs: [a, b],
+            was: Cell::new(-1.0),
         }
     }
 
     /// Where the hall has got to `since` seconds after visit `lit` began.
-    pub fn show(&self, scene: &mut Scene, lit: u8, since: f32) {
+    pub fn show(&self, scene: &mut Scene, lit: u8, since: f32, time: f32) {
         let reach = reach(lit, since);
+        for (top, end) in self.ends.iter().enumerate() {
+            end.breathe(scene, top == 1, time);
+        }
+        if super::trial("still") && self.was.replace(reach) == reach {
+            return;
+        }
         for (end, bulbs) in self.ends.iter().zip(self.bulbs) {
             end.show(scene, bulbs, reach);
         }
@@ -306,6 +319,18 @@ impl Vault {
 }
 
 impl End {
+    /// Row after row the light behind the panes is a little more and a little less, slowly, all the way up.
+    fn breathe(&self, scene: &mut Scene, top: bool, time: f32) {
+        for (n, node) in self.glass.iter().enumerate() {
+            let up = 0.5 * n as f32 / ROWS as f32;
+            let up = if top { 1.0 - up } else { up };
+            let wave = ((time / WAVE - up) * TAU).sin();
+            if let Some(panes) = scene.instanced_mesh_mut(*node) {
+                panes.material.emissive = PANES * (1.0 + 0.24 * wave);
+            }
+        }
+    }
+
     fn show(&self, scene: &mut Scene, bulbs: NodeId, reach: f32) {
         let there = reach > 0.0;
         let foot = MIDDLE + Vec3::Y * SPRING;
@@ -367,6 +392,14 @@ impl End {
             let middle = heart(n);
             for node in [self.glass[n], self.lead[n]] {
                 scene.set_visible(node, grown > 0.0);
+                let glass = node == self.glass[n];
+                // Every other pane is the other way round, so that nobody sees one picture 24 times.
+                let across = middle.with_y(0.0).normalize_or(Vec3::X).cross(Vec3::Y);
+                let other = Mat3::from_cols(
+                    Vec3::X - across * (2.0 * across.x),
+                    Vec3::Y,
+                    Vec3::Z - across * (2.0 * across.z),
+                );
                 if let Some(panes) = scene.instanced_mesh_mut(node) {
                     panes.refit_matrices(|index, matrix| {
                         let turn = Quat::from_rotation_y(-(index as f32) / RODS as f32 * TAU);
@@ -375,6 +408,9 @@ impl End {
                             turn,
                             foot + turn * middle,
                         );
+                        if glass && index % 2 == 1 {
+                            *matrix *= Mat4::from_mat3(other);
+                        }
                     });
                 }
             }

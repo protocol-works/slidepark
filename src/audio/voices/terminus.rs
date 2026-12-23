@@ -270,6 +270,24 @@ pub const VOICES: &[Voice] = &[
             t(1.3, ImpactMetal, Used, 0.8).at_rate(0.55),
         ],
     ),
+    // Half an ice cream on a cobble.
+    voice(
+        "terminus-scoop",
+        1.5,
+        &[
+            t(0.0, ImpactSoft, Used, 0.6).at_rate(1.5),
+            t(0.03, SplashSmall, Used, 0.12).at_rate(1.9),
+        ],
+    ),
+    // It pulls at the lid, and somebody stands on that.
+    voice(
+        "terminus-strain",
+        3.0,
+        &[
+            t(0.0, HoistChain, Used, 0.5).at_rate(1.2),
+            t(0.15, BarrierCreak, Used, 0.6).at_rate(0.7),
+        ],
+    ),
     // Leaf over leaf.
     voice(
         "terminus-iris",

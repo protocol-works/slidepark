@@ -356,7 +356,7 @@ fn board(set: &mut Set<'_>, iron: &mut Parts) {
     }
     case.cuboid(
         Vec3::new(half.x * 2.0, half.y * 2.0, 0.08),
-        BOARD + Vec3::Z * 0.11,
+        BOARD + Vec3::Z * 0.032,
         Quat::IDENTITY,
     );
     let black = set.skins.black;

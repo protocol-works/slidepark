@@ -114,7 +114,8 @@ these rooms may weigh anything and fall to any wall (`Acts::fall`, `interact/fal
 player stand (`Acts::footing`) or swim. What is there in whatever year is on show, held or not, is named in
 `Acts::follows`. Terminus is built twice
 (`zones/terminus/double.rs`): everything that stands still has a copy overhead that shares its meshes, so whatever
-is added to it is there as well. Rooms not built yet are a bare platform (`zones/platform.rs`).
+is added to it is there as well. `Terminus::seen` is the state its pictures are drawn from: on the last visit it is
+that of the first one while the diamond is on, and on the second its one clock stands still. Rooms not built yet are a bare platform (`zones/platform.rs`).
 
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the

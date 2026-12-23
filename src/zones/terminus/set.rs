@@ -58,12 +58,18 @@ impl Skins {
         let wet = register(scene, &wet);
         let panes = ctx.assets.texture("terminus/glass.jpg", TexKind::Color)?;
         let panes = register(scene, &panes);
+        // The lead is dark in the picture, and stands out of the glass.
+        let lead = ctx.assets.normal_from_height("terminus/glass.jpg", -1.6)?;
+        let lead = register(scene, &lead);
         let mut leaded = StandardMaterial::new([0.8, 0.8, 0.8], 0.0, 0.22)
             .with_albedo_map(panes)
+            .with_normal_map(lead)
             .with_emissive_map(panes)
-            .with_emissive(0.62)
-            .with_rim(0.0)
-            .transparent(0.90);
+            .with_emissive(super::vault::PANES)
+            .with_rim(0.0);
+        if !super::trial("opaque") {
+            leaded = leaded.transparent(0.90);
+        }
         leaded.double_sided = true;
         let coat = ctx
             .assets

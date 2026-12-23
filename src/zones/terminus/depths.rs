@@ -69,10 +69,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let night = vec3<f32>(0.012, 0.085, 0.115) * (0.55 + 0.9 * up) + vec3<f32>(0.50, 0.86, 0.92) * glow;
         let mirror = haze * (1.25 + 1.7 * clamp(slope.x + slope.y, -0.5, 1.0));
         // Bright threads where a swell gathers the light.
-        let crest = pow(clamp(1.0 - abs(noise2(at * 0.62 + slope * 1.4 + t * 0.07) * 2.0 - 1.0), 0.0, 1.0), 9.0);
+        let crest = pow(clamp(1.0 - abs(noise2(at * 0.62 + slope * 1.4 + t * 0.07) * 2.0 - 1.0), 0.0, 1.0), 4.0) * smoothstep(0.62, 1.12, h);
         var top = mix(mirror, night, window);
         top += vec3<f32>(0.22, 0.60, 0.64) * crest * (0.06 + 0.42 * glow + 0.10 * window);
-        top += vec3<f32>(1.0, 1.02, 0.94) * disc * 1.25;
+        top += vec3<f32>(1.0, 1.02, 0.94) * disc * 0.80;
         color = mix(below, top, exp(-max(far - 14.0, 0.0) / 24.0));
     }
     return vec4<f32>(color, 1.0);
@@ -106,7 +106,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let to_eye = scene.camera_pos.xyz - in.world_pos;
     let far = length(to_eye);
     let faces = max(dot(normalize(in.world_normal), to_eye / max(far, 0.01)), 0.0);
-    let glow = pow(faces, 7.0) * 0.75 + pow(faces, 2.4) * 0.16;
+    let glow = pow(faces, 7.0) * 0.75 + pow(faces, 4.0) * 0.05;
     return vec4<f32>(vec3<f32>(1.0, 0.62, 0.30) * glow * model.custom[0].x * exp(-far * 0.035), 1.0);
 }
 "#;

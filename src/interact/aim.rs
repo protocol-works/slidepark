@@ -132,7 +132,7 @@ pub fn aim(
         }
     }
     for (index, fixture) in gameplay.fixtures.iter().enumerate() {
-        if !done(fixture.step) {
+        if runtime.has_fixture(index) && !done(fixture.step) {
             consider(Target::Fixture(index), fixture.focus, fixture.radius, REACH);
         }
     }

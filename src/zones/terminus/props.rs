@@ -158,7 +158,7 @@ pub fn furnish(
         scene,
         stuff,
         [0xd8402f, 0x2f7fb8],
-        Pose3::new(Vec3::new(-11.4, 0.2, 13.2), Quat::from_rotation_z(0.4)),
+        Pose3::new(Vec3::new(-12.9, 0.2, 13.4), Quat::from_rotation_z(0.4)),
     );
     // Today the plant is there for as long as nobody has taken it, and not before there is a tower.
     // The group comes before what it holds.
@@ -228,7 +228,7 @@ pub fn furnish(
             Fixture {
                 name: "hand",
                 verb: "Clap",
-                focus: super::cast::PALMS[0],
+                focus: super::people::PALMS[0],
                 radius: 0.30,
                 step: CLAPPED,
                 hold: 0.0,
@@ -238,7 +238,7 @@ pub fn furnish(
             Fixture {
                 name: "hand",
                 verb: "Clap",
-                focus: super::cast::PALMS[1],
+                focus: super::people::PALMS[1],
                 radius: 0.30,
                 step: state::SHOOK,
                 hold: 0.0,
@@ -256,13 +256,16 @@ pub fn furnish(
             start: 0,
             wheel: None,
         }],
-        marks: vec![Mark {
-            name: "flap board",
-            centre: super::shelter::BOARD,
-            radius: 0.62,
-            step: None,
-            parts: Vec::new(),
-        }],
+        // The whole of it counts, from one end to the other.
+        marks: [0.0, -0.58, 0.58]
+            .map(|x| Mark {
+                name: "flap board",
+                centre: super::shelter::BOARD + Vec3::X * x,
+                radius: 0.44,
+                step: None,
+                parts: Vec::new(),
+            })
+            .to_vec(),
         effects,
         film: Some(FilmSet {
             things,

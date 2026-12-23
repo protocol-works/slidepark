@@ -6,7 +6,7 @@
 use relic::prelude::*;
 
 use super::plan::{self, SLAB, STEPS};
-use super::state::{LENT, SLABS, ease};
+use super::state::{LENT, MENDED, SLABS, Terminus, ease};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
 
@@ -214,15 +214,21 @@ pub fn hold(
 }
 
 /// Where a lent step comes to rest that is let go of at `at`: in a gap of the stair if it is near one,
-/// and level in any case.
+/// and level in any case. It hangs no higher than the stair goes, so nobody can build themselves a way to where
+/// they never get it back from.
 fn rests(at: Vec3) -> Pose3 {
     let place = LENT
         .map(|k| plan::stair(k).0 - Vec3::Y * SLAB.y * 0.5)
         .into_iter()
         .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
         .filter(|place| place.distance(at) < DRAWN);
-    let at = place.unwrap_or(at.with_y(at.y.max(SLAB.y * 0.5 + 0.01)));
+    let at = place.unwrap_or(at.with_y(at.y.clamp(SLAB.y * 0.5 + 0.01, highest())));
     Pose3::new(at, Quat::IDENTITY)
+}
+
+/// How high the middle of a lent step gets to hang at most: level with the landing.
+fn highest() -> f32 {
+    plan::stair(STEPS - 1).0.y - SLAB.y * 0.5
 }
 
 /// The floors of the steps that leap: solid while they hang still or lie, and in between only for
@@ -247,6 +253,48 @@ pub fn floors(stair: Stair, stopped: bool, feet: Option<Vec3>, time: f32, acts: 
     }
 }
 
+impl Terminus {
+    /// The second: the stair to the next arch does not stay whole for longer than a blink.
+    pub fn second(&mut self, dt: f32, facts: &Facts<'_>, released: [bool; 2], acts: &mut Acts) {
+        let stopped = self.stopped();
+        let near = facts.feet.is_some_and(calls);
+        let was = self.stair;
+        if self.stair.step(dt, stopped, near) {
+            acts.cue("terminus-step", plan::stair(3).0.with_y(0.1), 0.9);
+        }
+        if let Some(beat) = was.beat(self.stair) {
+            let note = [
+                "terminus-beat-1",
+                "terminus-beat-2",
+                "terminus-beat-3",
+                "terminus-beat-4",
+                "terminus-beat-5",
+                "terminus-beat-6",
+                "terminus-beat-7",
+                "terminus-beat-8",
+                "terminus-beat-9",
+            ][beat];
+            acts.cue(note, plan::stair(beat).0, 0.7);
+        }
+        if stopped && self.since == 0.0 {
+            // One hears by how much it was missed.
+            if let Some(early) = self.stair.missed() {
+                let name = if early {
+                    "terminus-early"
+                } else {
+                    "terminus-late"
+                };
+                acts.cue(name, self.stair.step_at(4, self.time).position, 0.8);
+            }
+        }
+        hold(&mut self.slabs, released, dt, facts, acts);
+        let up = plan::stair(STEPS - 1).0;
+        if (facts.feet).is_some_and(|feet| feet.y > up.y - 0.1 && feet.distance(up) < 1.6) {
+            acts.step(MENDED);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +311,14 @@ mod tests {
                 let far = at(j as f32 * 0.01, true).distance(at(j as f32 * 0.01 + 0.01, true));
                 assert!(far < 0.05, "step {k}: {far}");
             }
+        }
+    }
+
+    #[test]
+    fn no_step_hangs_higher_than_the_stair() {
+        for y in [0.0, 1.5, 3.0, 9.0, 24.0] {
+            let rests = rests(Vec3::new(-9.0, y, 3.0)).position.y;
+            assert!((0.0..=highest() + 1e-4).contains(&rests), "{y}: {rests}");
         }
     }
 

@@ -7,216 +7,18 @@ use std::f32::consts::FRAC_PI_2;
 use relic::prelude::*;
 
 use super::double::Hangs;
-use super::plan::{self, MIDDLE, SHELTER, SHELTER_HALF, THROUGH, arch};
+use super::people::{Part, Role, YOU, WALL, long_sleeves, roles};
+use super::plan::{self, MIDDLE, arch};
 use super::shelter::MACHINE;
-use super::state::{Leaf, Pole, Terminus};
-use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
+use super::state::{BALL, Leaf, Pole, Terminus};
+use super::stills;
+use crate::zones::guests::summer::{Casual, Holiday, Outfit};
 use crate::zones::guests::{Act, Bearing};
-
-/// Where the one in pink holds up a hand, on the third visit and on the last.
-pub const PALMS: [Vec3; 2] = [
-    Vec3::new(-15.36, 1.56, 11.62),
-    Vec3::new(-20.03, 1.56, 13.96),
-];
-
-const WHITE: u32 = 0xf2eee4;
-const DENIM: Bottom = Bottom::Trousers(0x55749a);
-
-const fn blouson(cloth: u32, trim: u32, bottom: Bottom) -> Outfit {
-    Outfit::new(Top::Blouson { cloth, trim }, bottom)
-}
-
-const fn shirt(cloth: u32, trim: Option<u32>, bottom: Bottom) -> Outfit {
-    Outfit::new(Top::Shirt { cloth, trim }, bottom)
-}
 
 /// The name of the group of those who stand on the front of the tower, and where that is.
 pub const ON_THE_WALL: &str = "terminus-on-the-wall";
 pub fn on_the_wall() -> Transform {
     Transform::from_translation(plan::TOWER).with_rotation(Quat::from_rotation_x(-FRAC_PI_2))
-}
-
-/// What the player wears, as the lap before showed them, and in the pink of the wash.
-const YOU: Outfit = shirt(0xf0dc86, None, Bottom::Trousers(0x86a3bf))
-    .bands(0xf0a83c)
-    .ring(0xf2c62e);
-const PINK: Outfit = shirt(0xf2a8b4, None, Bottom::Trousers(0xd89aa8))
-    .bands(0xf0a83c)
-    .ring(0xf2c62e);
-
-/// What somebody is there for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Part {
-    /// The conductor, who would like to pull the rope and is a head too short.
-    Conducts,
-    /// Under the first arch, showing where the slide is.
-    Points,
-    /// On the bench in the waiting room, the feet against a step that belongs elsewhere.
-    Sits,
-    /// At the ticket machine.
-    Pays,
-    /// Beside the tram, waiting to be let on.
-    Boards,
-    /// Between the things on the setts, looking up.
-    Wonders,
-    /// The one from the last visit but one, who does what was done then.
-    Again,
-    /// At the clock, in a queue.
-    Queues,
-}
-
-/// Everybody on the setts: where, which way they look, the visit they are there from and the one they
-/// have gone by, their clothes and their size.
-struct Role {
-    part: Part,
-    at: Vec3,
-    to: Vec3,
-    from: u8,
-    until: u8,
-    wears: Outfit,
-    size: f32,
-}
-
-fn roles() -> Vec<Role> {
-    let role = |part, at, to, (from, until), wears, size| Role {
-        part,
-        at,
-        to,
-        from,
-        until,
-        wears,
-        size,
-    };
-    let v = |x, z| Vec3::new(x, 0.0, z);
-    let bench = SHELTER + Vec3::new(0.0, 0.0, SHELTER_HALF.y - 0.42);
-    let clock = plan::CLOCK + Vec3::Y * 3.0;
-    let mut all = vec![
-        role(
-            Part::Conducts,
-            v(-1.72, 5.95),
-            plan::KNOT,
-            (0, 0),
-            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
-            1.02,
-        ),
-        role(
-            Part::Points,
-            arch(0) - THROUGH[0] * 2.7 + THROUGH[0].cross(Vec3::Y) * 1.7,
-            arch(0),
-            (0, 0),
-            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4)).socks(),
-            0.98,
-        ),
-        role(
-            Part::Sits,
-            bench + Vec3::X * 0.27,
-            bench + Vec3::new(0.27, 0.0, -9.0),
-            (0, 2),
-            shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)),
-            1.03,
-        ),
-        role(
-            Part::Pays,
-            MACHINE - Vec3::Z * 0.62,
-            MACHINE,
-            (1, 1),
-            blouson(0xeab0bc, 0x8fd0bd, DENIM),
-            1.0,
-        ),
-        role(
-            Part::Boards,
-            v(-2.4, 6.6),
-            v(0.0, 4.6),
-            (1, 2),
-            blouson(0x2aa4ac, 0xd24a92, Bottom::Trousers(0x2aa4ac)),
-            1.0,
-        ),
-        role(
-            Part::Again,
-            v(-15.6, 12.2),
-            v(-15.2, 0.0),
-            (2, 2),
-            PINK,
-            0.97,
-        ),
-        role(
-            Part::Wonders,
-            v(-12.0, 1.0),
-            v(-14.0, 19.0),
-            (2, 2),
-            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
-            0.98,
-        ),
-    ];
-    all.push(role(
-        Part::Again,
-        v(-20.6, 14.2),
-        MIDDLE,
-        (3, 3),
-        PINK,
-        0.97,
-    ));
-    // On the last night everybody is there.
-    let queue = [
-        (-14.75, 3.3, blouson(0xb79ad8, 0xf0d060, DENIM), 1.01),
-        (
-            -15.0,
-            4.5,
-            blouson(0xf0ece2, 0xe0683c, Bottom::Trousers(0x86a3bf)),
-            0.98,
-        ),
-        (
-            -15.45,
-            5.8,
-            shirt(0x9ad0a0, Some(0x3c7a6a), Bottom::Trousers(0x6c7c8c)).bands(WHITE),
-            1.04,
-        ),
-        (
-            -16.1,
-            6.9,
-            shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)),
-            1.03,
-        ),
-        (
-            -17.0,
-            7.9,
-            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4)).socks(),
-            0.72,
-        ),
-        (
-            -17.6,
-            8.6,
-            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
-            0.98,
-        ),
-        (-18.3, 10.2, blouson(0xeab0bc, 0x8fd0bd, DENIM), 1.0),
-        (
-            -17.6,
-            11.8,
-            blouson(0x2aa4ac, 0xd24a92, Bottom::Trousers(0x2aa4ac)),
-            1.0,
-        ),
-    ];
-    for (x, z, wears, size) in queue {
-        all.push(role(Part::Queues, v(x, z), clock, (3, 3), wears, size));
-    }
-    for (x, z, wears) in [
-        (-10.2, 11.6, shirt(0xf0c8a0, Some(WHITE), DENIM)),
-        (-9.6, 12.6, blouson(0xe0683c, WHITE, DENIM)),
-        (
-            -21.4,
-            11.8,
-            shirt(0xd8b0c8, Some(WHITE), Bottom::Shorts(0xc4b48e)).socks(),
-        ),
-        (
-            -8.6,
-            2.6,
-            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
-        ),
-    ] {
-        all.push(role(Part::Wonders, v(x, z), MIDDLE, (3, 3), wears, 1.0));
-    }
-    all
 }
 
 /// Everybody.
@@ -232,6 +34,10 @@ pub struct Cast {
     over: Holiday,
     double: Casual,
     others: Vec<Casual>,
+    /// Whom of the others one would miss up there: the number of their role.
+    aloft: Vec<usize>,
+    /// Whether everybody has been caught in the best moment of what they do.
+    caught: bool,
     still: f32,
     was: Vec3,
     then: f32,
@@ -245,12 +51,15 @@ impl Cast {
             .iter()
             .map(|role| {
                 let yaw = crate::zone::yaw_towards(role.at, role.to);
-                let bearing = if role.part == Part::Sits {
+                let bearing = if matches!(role.part, Part::Sits | Part::Rests) {
                     Bearing::Seated
                 } else {
                     Bearing::Standing
                 };
-                Casual::new(role.at, yaw, bearing).sized(role.size)
+                Casual::new(role.at, yaw, bearing)
+                    .sized(role.size)
+                    .ringed(role.wears.ring.is_some())
+                    .holding(role.wears.holds.map(|(what, _)| what))
             })
             .collect();
         let wears: Vec<Outfit> = roles.iter().map(|role| role.wears).collect();
@@ -258,29 +67,37 @@ impl Cast {
 
         // The group comes before those it holds.
         let lies = scene.add_group(ON_THE_WALL, on_the_wall());
-        let wall = Holiday::new(
-            scene,
-            &[blouson(0x8fd0bd, 0xe0683c, Bottom::Trousers(0x6c7c8c))],
-        );
+        let wall = Holiday::new(scene, &[WALL]);
         for node in wall.nodes().collect::<Vec<_>>() {
             scene.graph_mut().set_parent(node, Some(lies));
         }
 
         let double = std::iter::once(YOU);
-        let over = Holiday::new(scene, &double.chain(wears).collect::<Vec<_>>());
+        // In a crowd nobody counts them, and what is thrown about down here nobody throws up there.
+        let aloft: Vec<usize> = (roles.iter().enumerate())
+            .filter(|(k, role)| {
+                let busy = role.at.distance(stills::JUGGLES) < 6.0 && role.from == 1;
+                if role.from > 2 { k % 5 == 0 } else { role.until > 0 && !busy }
+            })
+            .map(|(k, _)| k)
+            .collect();
+        let there = aloft.iter().map(|k| wears[*k]);
+        let over = Holiday::new(scene, &double.chain(there).collect::<Vec<_>>());
         for node in over.nodes().collect::<Vec<_>>() {
             scene.graph_mut().set_parent(node, Some(overhead));
         }
         Self {
             crowd,
             others: here.clone(),
+            aloft,
+            caught: false,
             here,
             roles,
             lies,
             wall,
             gardener: Casual::on_foot(Vec3::new(-0.75, 0.0, plan::HATCH - 1.35), 0.0),
             over,
-            double: Casual::on_foot(plan::arrival().position, 0.0),
+            double: Casual::on_foot(plan::arrival().position, 0.0).ringed(true),
             still: 0.0,
             was: Vec3::ZERO,
             then: 0.0,
@@ -293,6 +110,7 @@ impl Cast {
         &mut self,
         scene: &mut Scene,
         now: &Terminus,
+        nobody: bool,
         hangs: Hangs,
         below: Vec3,
         time: f32,
@@ -307,9 +125,13 @@ impl Cast {
             left -= dt;
             self.step(dt, now, hangs);
         }
+        if now.stopped() && !self.caught {
+            self.catch(now, hangs);
+        }
+        self.caught = now.stopped();
         let there = |k: usize| {
             let role = &self.roles[k];
-            (role.from..=role.until).contains(&now.lit)
+            !nobody && (role.from..=role.until).contains(&now.lit)
         };
         self.crowd.draw(scene, |k| there(k).then(|| self.here[k]));
         let waters = now.lit == 2;
@@ -317,8 +139,9 @@ impl Cast {
         // Too small to be seen on the first visit, and in a crowd nobody counts them.
         self.over.draw(scene, |k| match k.checked_sub(1) {
             None => (now.lit > 0).then_some(self.double),
-            Some(k) => {
-                (now.lit > 0 && there(k) && (now.lit < 3 || k % 5 == 0)).then(|| self.others[k])
+            Some(slot) => {
+                let k = self.aloft[slot];
+                (now.lit > 0 && there(k)).then(|| self.others[k])
             }
         });
     }
@@ -360,6 +183,38 @@ impl Cast {
 }
 
 impl Cast {
+    /// Lets those who have something in the air come to the best moment of it, before anybody sees them.
+    fn catch(&mut self, now: &Terminus, hangs: Hangs) {
+        const RUN_UP: usize = 90;
+        let mut then = now.clone();
+        then.beside = false;
+        for (role, guest) in self.roles.iter().zip(&mut self.here) {
+            let Some(best) = best(role.part) else {
+                continue;
+            };
+            for k in (0..=RUN_UP).rev() {
+                then.time = best - k as f32 / 60.0;
+                act(guest, role, &then, then.time, hangs);
+                guest.step(1.0 / 60.0, 0.0);
+            }
+        }
+    }
+
+    /// Where the one with the oranges stands, and which way.
+    pub fn juggler(&self) -> (Vec3, f32) {
+        (stills::JUGGLES, self.doing(Part::Juggles).facing())
+    }
+
+    /// Where the ice cream is.
+    pub fn cone(&self) -> Vec3 {
+        self.doing(Part::Licks).palm()
+    }
+
+    fn doing(&self, part: Part) -> &Casual {
+        let k = self.roles.iter().position(|role| role.part == part);
+        &self.here[k.unwrap_or(0)]
+    }
+
     /// They pour, look, and step back to see whether it has grown. When somebody takes the plant they show
     /// them where it goes.
     fn gardens(&mut self, dt: f32, now: &Terminus) {
@@ -421,6 +276,16 @@ fn the_gardener_keeps_off_the_lid() {
     }
 }
 
+/// When what somebody has in the air is at its best, if they have.
+fn best(part: Part) -> Option<f32> {
+    match part {
+        Part::Throws(_) => Some(stills::thrown()),
+        Part::Jumps => Some(stills::jumped()),
+        Part::Juggles | Part::Licks => Some(3.0),
+        _ => None,
+    }
+}
+
 /// What `role` does now.
 fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs) {
     // Everybody looks at whoever is where they are, in the other one.
@@ -429,12 +294,61 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
     let whim = (role.at.x * 7.3 + role.at.z * 3.1).sin().abs();
     let (sees, does) = match role.part {
         // Something is growing up there.
-        Part::Wonders | Part::Queues | Part::Boards | Part::Pays | Part::Sits
+        Part::Wonders
+        | Part::Queues
+        | Part::Boards
+        | Part::Pays
+        | Part::Sits
+        | Part::Rests
+        | Part::Chats(_)
             if now.lit > 0 && (0.8 + whim * 1.2..10.5 + whim * 2.0).contains(&now.here) =>
         {
             let up = MIDDLE + Vec3::Y * (9.0 + now.here);
-            let shades = role.part != Part::Sits && whim > 0.55;
+            let shades = !matches!(role.part, Part::Sits | Part::Rests) && whim > 0.55;
             (Some(up), if shades { Act::Shade } else { Act::Hang })
+        }
+        // And then something comes up over there, and everybody shows it to everybody.
+        Part::Wonders | Part::Queues | Part::Chats(_)
+            if now.lit > 2 && (10.5..19.5).contains(&now.here) =>
+        {
+            let clock = plan::CLOCK + Vec3::Y * super::clock::HEART;
+            guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, clock));
+            let points = long_sleeves(&role.wears) && now.here > 11.5 + whim;
+            (Some(clock), if points { Act::Point(clock) } else { Act::Hang })
+        }
+        Part::Rests => (
+            Some(if looks(0.17) {
+                plan::CLOCK + Vec3::Y * 2.0
+            } else {
+                now.eye
+            }),
+            if (time * 0.08).fract() < 0.3 {
+                Act::Watch
+            } else {
+                Act::Rest
+            },
+        ),
+        // The one talks with both hands, and then the other.
+        Part::Chats(with) => {
+            guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, with));
+            let mine = ((now.time * 0.16).fract() < 0.5) == (role.at.x < with.x);
+            let to = with + Vec3::Y * 1.2;
+            let does = match (now.time * 0.37 + whim).fract() {
+                _ if !mine => Act::Hang,
+                beat if beat < 0.4 => Act::Want(to),
+                beat if beat < 0.7 => Act::Offer(to),
+                _ => Act::Rest,
+            };
+            (Some(to), does)
+        }
+        // The ball lies on both hands, and somebody might like to throw it at that board.
+        Part::Offers => {
+            let ball = now.ball.unwrap_or(now.eye);
+            if now.taken(BALL) {
+                (Some(super::shelter::BOARD), Act::Clap)
+            } else {
+                (Some(now.eye), Act::Want(ball))
+            }
         }
         Part::Points => {
             let mouth = arch(0) + Vec3::Y * plan::HIGH;
@@ -490,7 +404,7 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             Act::Hang,
         ),
         Part::Again => {
-            let palm = PALMS[usize::from(now.lit > 2)];
+            let palm = super::people::PALMS[usize::from(now.lit > 2)];
             let near = now.eye.distance(palm) < 4.6;
             let shown = now.shows().is_some_and(|at| at == palm);
             if now.clapped < 2.4 {
@@ -499,8 +413,10 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
                 let up = now.shows().unwrap_or(plan::TOWER + Vec3::Y * plan::HATCH);
                 (Some(up), Act::Point(up))
             } else if near || shown {
-                // An open hand, up and out, at the height of a shoulder.
-                (Some(now.eye), Act::Point(palm + Vec3::Y * 0.34))
+                // An open hand, up and out, at the height of a shoulder. It moves, as one does that is waiting.
+                let across = (now.eye - palm).with_y(0.0).normalize_or(Vec3::Z).cross(Vec3::Y);
+                let waves = across * 0.13 * (time * 2.5).sin();
+                (Some(now.eye), Act::Point(palm + Vec3::Y * 0.34 + waves))
             } else {
                 // Still at it: that is how one did the stair.
                 (Some(plan::stair(5).0), Act::Rest)
@@ -521,6 +437,39 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
                 _ => (Some(now.eye), Act::Rest),
             }
         }
+        // Somebody has walked off with their ball.
+        Part::Throws(_) if now.taken(BALL) => {
+            let ball = now.ball.unwrap_or(now.eye);
+            let asks = (time * 0.21).fract() < 0.45;
+            (Some(ball), if asks { Act::Want(ball) } else { Act::Hang })
+        }
+        Part::Throws(own) => {
+            let (ball, to, flies) = now.throws();
+            let mine = match flies {
+                Some(k) if to == own => k > 0.35,
+                Some(k) => k < 0.22,
+                None => to == own,
+            };
+            (Some(ball), if mine { Act::Raise(ball) } else { Act::Hang })
+        }
+        Part::Juggles => {
+            let turn = Quat::from_rotation_y(guest.facing());
+            let beat = 0.03 * (now.time * 10.5).sin();
+            let hands = turn * Vec3::new(0.0, 1.03 + beat, -0.42);
+            (None, Act::Raise(role.at + hands))
+        }
+        Part::Jumps => {
+            guest.slide(role.at + Vec3::Y * now.jumps());
+            (Some(now.throws().0), Act::Dance)
+        }
+        Part::Licks => (
+            Some(if now.scoop == stills::Scoop::Sits {
+                now.throws().0
+            } else {
+                role.at + Vec3::new(0.3, 0.0, 0.2)
+            }),
+            Act::Hang,
+        ),
         Part::Wonders | Part::Queues if now.shows().is_some() => {
             let at = now.shows().unwrap_or(role.at);
             // They turn one after the other, and not all of them have a finger for it.
@@ -528,7 +477,7 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             if turned {
                 guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, at));
             }
-            let points = whim > 0.45 && (time * 0.11).fract() < 0.6;
+            let points = long_sleeves(&role.wears) && (time * 0.11).fract() < 0.6;
             let does = if turned && points {
                 Act::Point(at)
             } else {

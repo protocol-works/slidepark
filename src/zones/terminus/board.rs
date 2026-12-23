@@ -48,6 +48,9 @@ const NEVER: usize = 11;
 const FLIPS: f32 = 0.13;
 const RAVES: f32 = 7.0;
 
+/// How far over the flaps of each line are while time stands still, in radians: it was caught at it.
+const CAUGHT: [f32; LINES] = [0.0, 0.62, 1.02, 0.30];
+
 /// A line of it.
 #[derive(Clone, Copy, Debug, Default)]
 struct Line {
@@ -105,7 +108,8 @@ impl Board {
             for (k, node) in row.iter().enumerate() {
                 if let Some(place) = set.scene.transform_mut(*node) {
                     let y = BOARD_HALF.y - (k as f32 + 0.5) * high;
-                    place.position = BOARD + Vec3::new(0.0, y, 0.055);
+                    // As far forward as the frame, or its rim would hide a letter from the side.
+                    place.position = BOARD + Vec3::new(0.0, y, -0.024);
                     place.visible = false;
                 }
             }
@@ -129,6 +133,7 @@ impl Board {
         lit: u8,
         heard: Option<usize>,
         struck: f32,
+        stopped: bool,
         time: f32,
     ) {
         let dt = (time - self.then).clamp(0.0, 0.1);
@@ -173,7 +178,11 @@ impl Board {
             let node = self.rows[line.shows][k];
             scene.set_visible(node, true);
             if let Some(place) = scene.transform_mut(node) {
-                place.rotation = Quat::from_rotation_x((1.0 - turned) * 1.35);
+                place.rotation = Quat::from_rotation_x(if stopped {
+                    CAUGHT[k]
+                } else {
+                    (1.0 - turned) * 1.35
+                });
             }
         }
     }

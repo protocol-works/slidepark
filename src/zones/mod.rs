@@ -166,3 +166,5 @@ pub const ZONES: [ZoneDef; 17] = [
         build: last_door::build,
     },
 ];
+
+pub use terminus::{back as terminus_back, kept as terminus_kept, trials as terminus_trial};

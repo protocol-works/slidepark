@@ -146,6 +146,8 @@ pub struct Manner {
     swing: f32,
     /// What they have with them.
     holds: Option<Held>,
+    /// How much further from the hips the hands hang, for whoever has something round them, in metres.
+    clear: f32,
 }
 
 /// Where the parts of a guest are, in the room.
@@ -230,6 +232,7 @@ impl Manner {
             sits: bearing.drop(),
             swing: 0.0,
             holds: None,
+            clear: 0.0,
         }
     }
 

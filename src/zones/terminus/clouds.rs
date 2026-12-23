@@ -249,6 +249,31 @@ fn wisps() -> MeshData {
             }
         }
     }
+    // The landing goes on to the north where nobody goes. The cloud has come up over it.
+    const ALONG: u16 = 12;
+    const ACROSS: u16 = 10;
+    for (n, (high, from)) in [(0.10, -7.4), (0.26, -8.3), (0.52, -9.4)].into_iter().enumerate() {
+        let base = mesh.vertices.len() as u16;
+        for i in 0..=ALONG {
+            for j in 0..=ACROSS {
+                let (v, u) = (f32::from(i) / f32::from(ALONG), f32::from(j) / f32::from(ACROSS));
+                let at = Vec3::new(3.0 - 15.5 * u, high + 0.35 * v * v, from - 15.0 * v);
+                // As the rings are it is thin where it begins and gone at its sides.
+                let side = ((u - 0.5).abs() * 2.0).powi(2);
+                let k = (v * 0.62).max(side).min(1.0);
+                let uv = [k, 4.0 + n as f32];
+                mesh.vertices
+                    .push(Vertex::new(at.to_array(), [0.0, 1.0, 0.0], uv));
+            }
+        }
+        for i in 0..ALONG {
+            for j in 0..ACROSS {
+                let a = base + i * (ACROSS + 1) + j;
+                let (b, c, d) = (a + 1, a + ACROSS + 1, a + ACROSS + 2);
+                mesh.indices.extend([a, b, c, b, d, c]);
+            }
+        }
+    }
     mesh
 }
 

@@ -61,7 +61,12 @@ impl Manner {
         let shoulder = self.shoulder();
         let own = Quat::from_rotation_y(-(self.yaw + self.shoulders));
         let toward = |at: Vec3| own * (at - self.base()) / self.size;
-        let rest = self.rest();
+        // Nobody folds their hands inside a swimming ring.
+        let rest = if self.clear > 0.0 && self.drop() < 0.1 {
+            self.hanging()[0]
+        } else {
+            self.rest()
+        };
         let resting = mirrored(rest);
         let one = |hand: Vec3, roll: f32| Aim {
             hands: [hand, resting],
@@ -137,7 +142,7 @@ impl Manner {
             Act::Shade => {
                 let eyes = self.crown() + Vec3::new(0.06, 0.02, -0.17);
                 Aim {
-                    hands: [eyes, mirrored(Vec3::new(0.262, shoulder.y - 0.585, -0.05))],
+                    hands: [eyes, mirrored(Vec3::new(0.262 + self.clear, shoulder.y - 0.585, -0.05))],
                     roll: FRAC_PI_2,
                     lift: 0.0,
                     rate: REACH,
@@ -153,7 +158,7 @@ impl Manner {
                 };
                 let over = self.crown() + Vec3::new(0.02, 0.10 + 0.07 * pats, -0.02);
                 Aim {
-                    hands: [over, mirrored(Vec3::new(0.262, shoulder.y - 0.585, -0.05))],
+                    hands: [over, mirrored(Vec3::new(0.262 + self.clear, shoulder.y - 0.585, -0.05))],
                     roll: 0.0,
                     lift: 0.0,
                     rate: 9.0,
@@ -282,7 +287,7 @@ impl Manner {
         let sway = 0.012 * (self.time * 0.9).sin();
         let high = self.shoulder().y;
         let low = high - (ARM.0 + ARM.1) * 0.975;
-        let hand = |swing: f32| Vec3::new(0.262, low + 0.3 * swing.abs(), -0.05 + sway - swing);
+        let hand = |swing: f32| Vec3::new(0.262 + self.clear, low + 0.3 * swing.abs(), -0.05 + sway - swing);
         let right = match self.holds {
             Some(Held::Radio) => Vec3::new(0.27, high + 0.20, -0.17),
             Some(Held::Ball) => Vec3::new(0.40, high - 0.50, -0.10),
