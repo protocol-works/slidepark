@@ -6,6 +6,7 @@ use relic::prelude::*;
 
 use super::super::{BOARDS, BRICK, FLOOR, Mats, tram};
 use super::Kit;
+use super::apart::Looks;
 use crate::assets::TexKind;
 use crate::interact::kit::{Parts, repainted, scrubbed};
 use crate::shared::Shared;
@@ -17,17 +18,23 @@ pub struct Coats {
     all: Vec<(StandardMaterial, StandardMaterial)>,
     /// The lids of the drums.
     pub lids: StandardMaterial,
+    /// What the shed itself is made of.
+    pub shed: Looks,
 }
 
 /// The first of them are brick.
 const BRICKS: usize = 2;
 
-/// `own` in a new coat of enamel, without what is under the old one.
-fn enamel(own: StandardMaterial, hex: u32, roughness: f32) -> StandardMaterial {
-    let mut new = repainted(own, hex, roughness);
-    new.normal_map = None;
-    new.roughness_map = None;
-    new
+/// `own` under a `coat` of enamel in the colour `hex`: brushed on thick, chipped, and not washed often.
+fn enamel(own: StandardMaterial, coat: &StandardMaterial, hex: u32) -> StandardMaterial {
+    let own = own.with_metallic(0.0).with_clearcoat(0.22, 0.32).with_color_hex(hex);
+    StandardMaterial {
+        albedo_map: coat.albedo_map,
+        normal_map: coat.normal_map,
+        roughness_map: coat.roughness_map,
+        roughness: coat.roughness,
+        ..own
+    }
 }
 
 impl Coats {
@@ -58,6 +65,15 @@ impl Coats {
             .with_depth_write(false)
             .with_rim(0.0)
             .with_roughness(0.30);
+        let coat = ctx.material(scene, "enamel88", 1.0)?;
+        let shed = Looks {
+            floor: floor(ctx, scene)?,
+            brick,
+            boards,
+            sheets: repainted(mats.corrugated, 0xb4bab2, 0.6),
+            timber: mats.wood,
+            steel: enamel(mats.rust, &coat, 0x55695e),
+        };
         let all = vec![
             (scrubbed(mats.brick, 1.5), brick),
             (scrubbed(mats.brickw, 1.5), painted),
@@ -69,11 +85,11 @@ impl Coats {
             (mats.livery_run_end, end),
             (
                 repainted(mats.rust, 0x55685c, 0.5),
-                enamel(mats.rust, 0x4d6156, 0.42),
+                enamel(mats.rust, &coat, 0x55695e),
             ),
-            (mats.rust_plain, enamel(mats.rust_plain, 0x35403a, 0.45)),
-            (mats.iron, enamel(mats.iron, 0x2f3b38, 0.42)),
-            (mats.gear, enamel(mats.gear, 0x24221f, 0.40)),
+            (mats.rust_plain, enamel(mats.rust_plain, &coat, 0x3b4741)),
+            (mats.iron, enamel(mats.iron, &coat, 0x35423f)),
+            (mats.gear, enamel(mats.gear, &coat, 0x292724)),
             (
                 scrubbed(mats.joinery, 1.4),
                 repainted(mats.joinery, 0x5b7362, 0.42).with_normal_scale(0.35),
@@ -85,9 +101,15 @@ impl Coats {
         ];
         Ok(Self {
             all,
-            lids: enamel(mats.rust, 0x4a4f4c, 0.40),
+            lids: enamel(mats.rust, &coat, 0x525854),
+            shed,
         })
     }
+}
+
+/// Whether two are the same but for how rough or wet they are.
+fn like(a: &StandardMaterial, b: &StandardMaterial) -> bool {
+    a.albedo_map == b.albedo_map && a.normal_map == b.normal_map && a.color == b.color
 }
 
 /// Coach paint: rubbed down, lined and varnished.
@@ -171,9 +193,6 @@ pub struct Fresh {
 impl Fresh {
     /// Finds them among what stands in the `scene`.
     pub fn new(scene: &Scene, coats: &Coats) -> Self {
-        let like = |a: &StandardMaterial, b: &StandardMaterial| {
-            a.albedo_map == b.albedo_map && a.normal_map == b.normal_map && a.color == b.color
-        };
         let bricks = &coats.all[..BRICKS];
         let walls = (scene.meshes().iter())
             .filter(|mesh| bricks.iter().any(|(old, _)| like(old, &mesh.material)))

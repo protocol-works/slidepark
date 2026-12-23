@@ -167,8 +167,17 @@ fn stone() -> Parts {
     stone
 }
 
+/// Whether piece `index` is one of the large ones that stand up along the aisle, where the floor broke: nobody
+/// takes that for a ramp.
+fn kerb(index: usize) -> bool {
+    index < EDGES && index % 4 == 2 && !(index / 4).is_multiple_of(3)
+}
+
 /// Which sort piece `index` is.
 fn sort_of(index: usize) -> usize {
+    if kerb(index) {
+        return 0;
+    }
     let own = hash(index as i32 + 900, 21);
     let share = if index < EDGES {
         [0.05, 0.22, 0.46, 0.76]
@@ -193,9 +202,10 @@ fn floor(index: usize, tear: Tear, t: f32) -> Mat4 {
         // Not where the step of the car comes down.
         let step = track == 1 && !right && (TORN[1] - d - DOOR_Z).abs() < 1.1;
         let up = ease((tear.tracks[track] - d) / 3.4);
+        let size = if kerb(index) { size * (0.85 + 0.25 * own(9)) } else { size };
         let reach = SORTS[sort_of(index)].reach * size;
         // It leans on the edge, away from the rails. The small ones fell where they liked.
-        let tip = up * (0.12 + 0.55 * own(3)) * side;
+        let tip = up * side * if kerb(index) { 0.60 + 0.35 * own(3) } else { 0.12 + 0.55 * own(3) };
         let out = OPEN - 0.10 + 0.9 * reach * own(5) + (0.42 - reach).max(0.0) * own(6);
         let high = -0.012 + up * (0.03 + 0.8 * reach * tip.abs().sin());
         let at = Vec3::new(TRACKS[track] + side * out, high, TORN[track] - d);
@@ -428,7 +438,7 @@ mod tests {
 
     #[test]
     fn there_are_many_small_ones_and_few_large() {
-        let count = |which| (0..EDGES + HANGING).filter(|i| sort_of(*i) == which).count();
+        let count = |which| (0..EDGES + HANGING).filter(|i| !kerb(*i) && sort_of(*i) == which).count();
         assert!((4..24).contains(&count(0)), "{}", count(0));
         assert!(count(3) + count(4) > 4 * count(0));
     }

@@ -101,8 +101,53 @@ def nine(size):
     return np.asarray(img.resize((size, size), Image.LANCZOS), np.float32) / 255
 
 
-def panels(w, seams, seed, paint, gold):
-    """`w` px of bodywork: its picture, its relief and its roughness."""
+def worn(a, rough, relief, seams, seed, paint, how):
+    """What years in the rain and a hundred hands a day leave on it: streaks under every edge, chips along the
+    seams down to the primer, dirt in the corners, and paint that has gone chalky where the sun is."""
+    h, w = rough.shape
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    lower = smooth(y, WAIST - 1.0, WAIST + 1.0)
+    # The brush: long strokes along the car, which the light catches.
+    strokes = noise((h, w), 26, seed + 60, 4, stretch=(0.10, 6.0))
+    a = a * (1 + 0.030 * how * strokes)[..., None]
+    chalk = smooth(noise((h, w), 420, seed + 61, 4), -0.2, 1.8)
+    a = mix(a, a * 0.80 + 42, 0.34 * how * chalk * (0.4 + 0.6 * lower))
+    # Rain has run down from the roof, from the bead under the windows, and from the rubbing strip.
+    runs = smooth(noise((h, w), 34, seed + 62, 4, stretch=(9.0, 0.35)), 0.2, 2.0)
+    fall = lambda at, long: np.where(y >= at, np.exp(-(y - at) / long), 0.0)
+    wet = np.clip(0.9 * fall(0, 210) * (1 - lower) + fall(WAIST + 3, 90) + 0.8 * fall(782, 70), 0, 1)
+    a = mix(a, (58, 48, 36), 0.52 * how * runs * wet)
+    # Dirt that nobody gets out of the corners.
+    corner = np.zeros((h, w), np.float32)
+    for seam in seams:
+        corner = np.maximum(corner, np.exp(-np.abs(x - seam) / 9.0) * lower)
+    for at in (WAIST - 4, WAIST + 6, 770, 787):
+        corner = np.maximum(corner, 0.8 * np.exp(-np.abs(y - at) / 6.0))
+    patches = np.clip(0.55 + 0.5 * noise((h, w), 70, seed + 63, 4), 0, 1)
+    a = mix(a, (40, 33, 26), 0.55 * how * corner * patches)
+    # Road dirt: thrown up from below, thick at the foot and thin at the waist.
+    thrown = smooth(y, 760, 1030) ** 1.5 * np.clip(0.8 + 0.25 * noise((h, w), 90, seed + 64, 5), 0, 1.4)
+    spray = np.clip(0.65 + 0.42 * noise((h, w), 7, seed + 67, 3), 0, 1.5)
+    a = mix(a, (96, 82, 64), np.clip(0.42 * how * thrown * spray, 0, 0.7))
+    # Chips: where a panel ends, on the strip people brush past, and wherever a trolley has hit it.
+    where = np.maximum(np.exp(-np.abs(y - 778) / 12.0), np.exp(-np.abs(y - 1012) / 9.0))
+    where = np.maximum(where, np.exp(-np.abs(y - WAIST) / 7.0) * 0.9)
+    for seam in seams:
+        where = np.maximum(where, 0.8 * np.exp(-np.abs(x - seam) / 7.0) * lower)
+    grain = noise((h, w), 12, seed + 65, 4)
+    chips = smooth(grain + 1.7 * where, 3.0, 3.25) * smooth(noise((h, w), 160, seed + 66, 3), -0.3, 0.8)
+    chips = np.maximum(chips, smooth(grain, 3.5, 3.7) * lower * 0.9) * min(1.0, 1.3 * how)
+    rim = np.clip(nd.gaussian_filter(chips, 1.4) - chips, 0, 1)
+    a = mix(a, (104, 74, 56), chips)
+    a = mix(a, np.float32(paint) * 1.5 + 24, 0.8 * rim)
+    a = mix(a, (92, 44, 22), 0.5 * how * nd.gaussian_filter(np.roll(chips, 9, 0), (12, 1.2)))
+    relief = relief - 26 * chips + 1.6 * how * strokes
+    rough = rough + how * (50 * corner * patches + 70 * thrown + 46 * runs * wet + 26 * chalk) + 90 * chips
+    return a, relief, rough
+
+
+def panels(w, seams, seed, paint, gold, how=0.0):
+    """`w` px of bodywork: its picture, its relief and its roughness. `how` worn it is, from 0 to 1."""
     h = 1024
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
     lower = smooth(y, WAIST - 1.0, WAIST + 1.0)
@@ -159,13 +204,15 @@ def panels(w, seams, seed, paint, gold):
     edge = nd.gaussian_filter(dome, 1.6) - 0.8 * dome
     a = a * (1 - 0.35 * np.clip(edge, 0, 1))[..., None]
     rough = 58 + 6 * noise((h, w), 120, seed + 4) + 60 * dust * 10 * 0.35
+    if how:
+        return worn(a, rough, relief, seams, seed, paint, how)
     return a, relief, rough
 
 
 def livery():
     seams = [2048 + 452 * k for k in range(-4, 5) if 0 < 2048 + 452 * k < 4096]
     gold = lettering()
-    a, relief, rough = panels(4096, seams, 14, CRIMSON, gold)
+    a, relief, rough = panels(4096, seams, 14, CRIMSON, gold, 0.45)
     fold = lambda m: np.concatenate([m[:, :2048], m[:, 2048:]], axis=0)
     save("liveryrun88_albedo.jpg", fold(a), 93)
     save("liveryrun88_height.jpg", fold(relief), 94)
@@ -173,7 +220,7 @@ def livery():
     number = gold[655:762, 1075:1225]
     end = np.zeros((1024, 1024), np.float32)
     end[672:672 + 107, 437:437 + 150] = number
-    a, relief, rough = panels(1024, [], 15, CRIMSON, end)
+    a, relief, rough = panels(1024, [], 15, CRIMSON, end, 0.45)
     save("liveryrunend88_albedo.jpg", a, 93)
     save("liveryrunend88_height.jpg", relief, 94)
     save("liveryrunend88_roughness.jpg", rough[::2, ::2])
@@ -188,13 +235,36 @@ def livery():
     front[668:780, 456:568] = figure
     sheets = []
     for strip, w, cut in [(side, 4096, seams), (front, 1024, [])]:
-        sheets.append(panels(w, cut, 9, GREEN, strip))
+        sheets.append(panels(w, cut, 9, GREEN, strip, 1.0))
     half = lambda m: (m[::2, ::2] + m[1::2, ::2] + m[::2, 1::2] + m[1::2, 1::2]) / 4
     for i, (name, blank) in enumerate([("albedo", 110), ("height", 150), ("roughness", 60)]):
         long, short = half(sheets[0][i]), half(sheets[1][i])
         whole = np.full((1024, 2048) + long.shape[2:], blank, np.float32)
         whole[:512], whole[512:, :512] = long, short
         save(f"liverywreck88_{name}.jpg", whole, 93)
+
+
+def enamel():
+    """Paint on iron, a metre of it and without a seam: grey, to be tinted. Brushed on thick, chipped and grimy."""
+    n = 1024
+    shape = (n, n)
+    strokes = noise(shape, 22, 201, 4, stretch=(6.0, 0.12))
+    cloud = noise(shape, 260, 202, 4)
+    a = np.full((n, n, 3), 232.0, np.float32) * (1 + 0.022 * strokes + 0.030 * cloud)[..., None]
+    grime = smooth(noise(shape, 150, 203, 6), 0.1, 2.0)
+    a = mix(a, (120, 104, 84), 0.42 * grime)
+    runs = smooth(noise(shape, 26, 204, 4, stretch=(10.0, 0.4)), 0.9, 2.4)
+    a = mix(a, (110, 88, 66), 0.32 * runs)
+    chips = smooth(noise(shape, 15, 205, 5) + 0.7 * noise(shape, 190, 206, 3), 3.05, 3.2)
+    rim = np.clip(nd.gaussian_filter(chips, 1.6, mode="wrap") - chips, 0, 1)
+    a = mix(a, (252, 250, 244), 0.8 * rim)
+    a = mix(a, (92, 62, 46), chips)
+    scratch = smooth(noise(shape, 9, 207, 3, stretch=(0.12, 9.0)), 3.2, 3.8)
+    a = mix(a, (150, 138, 124), 0.5 * scratch)
+    save("enamel88_albedo.jpg", a, 92)
+    save("enamel88_height.jpg", 150 + 5 * strokes - 34 * chips - 8 * scratch, 92)
+    rough = 118 + 5 * strokes + 60 * grime + 70 * chips + 30 * runs
+    save("enamel88_roughness.jpg", rough[::2, ::2], 92)
 
 
 # --- The house. -------------------------------------------------------------------------------------------
@@ -374,7 +444,7 @@ def rubble():
     save("earth88_height.jpg", deep, 92)
 
 
-for part in [livery, bricks, concrete, boards, puddles, rubble]:
+for part in [livery, enamel, bricks, concrete, boards, puddles, rubble]:
     if len(sys.argv) < 3 or part.__name__ in sys.argv[2:]:
         part()
         print(part.__name__, flush=True)

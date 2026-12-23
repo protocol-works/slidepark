@@ -10,6 +10,7 @@ use super::super::clutter::{DRUMS, Drum};
 use super::Kit;
 use super::state::ease;
 use crate::interact::kit::Parts;
+use crate::shared::Shared;
 use crate::zone::Collider;
 
 /// Seconds after the car let go when the first of it comes loose: from then on none of it is in the way.
@@ -101,6 +102,8 @@ pub struct Loose {
     crates: (NodeId, Vec<Thing>),
     benches: ([NodeId; 2], Vec<Thing>),
     radio: ([NodeId; 2], Thing),
+    /// When they were last drawn: while nothing moves the shadows of the shed need not be drawn anew.
+    drawn: Shared<Option<f32>>,
 }
 
 /// What of it is only there in 1988, where one could walk into it.
@@ -150,8 +153,7 @@ impl Loose {
                 .with_name(name)
                 .with_cast_shadow(true)
                 .with_pickable(false)
-                .with_reflect_in_mirrors(false)
-                .with_frustum_culled(false);
+                .with_reflect_in_mirrors(false);
             scene.add_instanced_mesh(mesh)
         };
         let up = Vec3::Y * (HIGH * 0.5);
@@ -199,8 +201,7 @@ impl Loose {
                 .with_name(name)
                 .with_cast_shadow(true)
                 .with_pickable(false)
-                .with_reflect_in_mirrors(false)
-                .with_frustum_culled(false);
+                .with_reflect_in_mirrors(false);
             scene.add_instanced_mesh(mesh)
         };
         let stacked: Vec<Thing> = (CRATES.into_iter().zip(CRATES_OVER))
@@ -236,6 +237,7 @@ impl Loose {
             crates: (crates, stacked),
             benches: (benches, seats),
             radio: (radio, radio_),
+            drawn: Shared::new(None),
         }
     }
 
@@ -249,6 +251,9 @@ impl Loose {
 
     /// Draws it `t` seconds after the car let go.
     pub fn draw(&self, scene: &mut Scene, t: f32) {
+        if self.drawn.replace(Some(t)) == Some(t) {
+            return;
+        }
         let mut set = |node: NodeId, things: &[Thing]| {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
                 mesh.refit_matrices(|i, matrix| {

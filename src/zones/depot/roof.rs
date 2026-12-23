@@ -8,9 +8,9 @@ use super::kit::{Emit, Part, Rng, Stage};
 use super::{EAVES, HALF_L, HALF_W, Mats, RIDGE, TRACKS};
 
 /// Where a skylight sits along the slope (`0` eaves, `1` ridge).
-const SKY_T: (f32, f32) = (0.36, 0.72);
+pub(super) const SKY_T: (f32, f32) = (0.36, 0.72);
 /// Half the length of a skylight along the shed.
-const SKY_HALF: f32 = 1.45;
+pub(super) const SKY_HALF: f32 = 1.45;
 /// Height of the trolley wire.
 pub(super) const WIRE_Y: f32 = 5.45;
 
@@ -54,8 +54,24 @@ fn slope_len() -> f32 {
     ((RIDGE - EAVES).powi(2) + HALF_W * HALF_W).sqrt()
 }
 
-/// Builds the roof deck and the skylights. Returns the glass in them.
-pub(super) fn deck(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
+/// The meshes of the roof.
+#[derive(Default)]
+pub(super) struct Roof {
+    /// The glass in the skylights, the timbers round it, and the boards with the sheets on them.
+    pub(super) panes: Vec<NodeId>,
+    pub(super) frames: Vec<NodeId>,
+    pub(super) deck: Vec<NodeId>,
+    /// The trusses with the purlins and ties between them, without their rivets.
+    pub(super) steel: Vec<NodeId>,
+}
+
+/// The skylights: on which side each is, where along the shed, and whether it is sheeted over.
+pub(super) fn skylights() -> impl Iterator<Item = (f32, f32, bool)> {
+    (SKYLIGHTS.iter()).map(|(side, z, state)| (*side, *z, *state == Sky::Sheeted))
+}
+
+/// Builds the roof deck and the skylights.
+pub(super) fn deck(stage: &mut Stage, mats: &Mats) -> Roof {
     let mut boards = Part::new();
     let mut sheet = Part::new();
     let mut frame = Part::new();
@@ -195,16 +211,25 @@ pub(super) fn deck(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
             }
         }
     }
-    stage.emit(boards, mats.boards, Emit::PROP);
-    stage.emit(sheet, mats.corrugated, Emit::PROP);
-    stage.emit(frame, mats.wood, Emit::GHOST);
+    let mut deck = stage.emit(boards, mats.boards, Emit::PROP);
+    deck.extend(stage.emit(sheet, mats.corrugated, Emit::PROP));
+    let frames = stage.emit(frame, mats.wood, Emit::GHOST);
     let mut panes = stage.emit(glass, mats.glass, Emit::GHOST);
     panes.extend(stage.emit(grime, mats.glassb, Emit::GHOST));
-    panes
+    Roof {
+        panes,
+        frames,
+        deck,
+        steel: Vec::new(),
+    }
 }
 
-/// Builds the trusses, purlins, bracing and their rivets.
-pub(super) fn trusses(stage: &mut Stage, mats: &Mats) {
+/// Where along the slope the purlins lie, and the ties between the trusses across the shed.
+pub(super) const PURLINS: [f32; 6] = [0.03, 0.2, SKY_T.0 - 0.012, SKY_T.1 + 0.012, 0.88, 0.985];
+pub(super) const TIES: [f32; 3] = [-4.6, 0.0, 4.6];
+
+/// Builds the trusses, purlins, bracing and their rivets. Returns the meshes of all but those.
+pub(super) fn trusses(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
     let mut steel = Part::new();
     let mut rivets: Vec<Mat4> = Vec::new();
     let rise = RIDGE - EAVES;
@@ -272,7 +297,7 @@ pub(super) fn trusses(stage: &mut Stage, mats: &Mats) {
     }
     // Purlins along the shed on the top chords, and a wind brace in the end bays.
     for side in [-1.0_f32, 1.0] {
-        for t in [0.03, 0.2, SKY_T.0 - 0.012, SKY_T.1 + 0.012, 0.88, 0.985] {
+        for t in PURLINS {
             let a = slope(side, t, -HALF_L, -0.1);
             let b = slope(side, t, HALF_L, -0.1);
             steel.beam(a, b, 0.07, 0.2);
@@ -296,7 +321,7 @@ pub(super) fn trusses(stage: &mut Stage, mats: &Mats) {
         }
     }
     // Longitudinal ties between the bottom chords.
-    for x in [-4.6_f32, 0.0, 4.6] {
+    for x in TIES {
         steel.beam(
             Vec3::new(x, bottom + 0.1, -HALF_L + 0.1),
             Vec3::new(x, bottom + 0.1, HALF_L - 0.1),
@@ -304,7 +329,7 @@ pub(super) fn trusses(stage: &mut Stage, mats: &Mats) {
             0.06,
         );
     }
-    stage.emit(steel, mats.rust, Emit::PROP);
+    let steel = stage.emit(steel, mats.rust, Emit::PROP);
 
     // Rivet heads: too many to give each its own draw, too small to need to be round.
     let mut heads = Part::new();
@@ -313,6 +338,7 @@ pub(super) fn trusses(stage: &mut Stage, mats: &Mats) {
         heads.bxr(at, Vec3::splat(0.028), rot * Quat::from_rotation_y(0.785));
     }
     stage.emit(heads, mats.rust_plain, Emit::GHOST);
+    steel
 }
 
 /// A sagging wire between two points, as a few straight pieces.

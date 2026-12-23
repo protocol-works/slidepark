@@ -75,8 +75,14 @@ pub const LIFT: f32 = 1.10;
 /// Seconds it holds on to the rails when it is to rise, and those the rise takes.
 const HOLDS: f32 = 1.4;
 const RISES: f32 = 6.5;
-/// Seconds after which whoever is aboard is as high as they get.
-const HIGH: f32 = HOLDS + RISES;
+/// Seconds after which whoever is aboard may set out: not before the wall is open and the roof over the car has
+/// gone, or they would miss it.
+const SEEN: f32 = super::apart::ROOF_GOES + 6.4;
+/// Seconds the conductor waits at the most for somebody who is on the way to the door, and how close they are then.
+const PATIENT: f32 = 8.0;
+const COMES: f32 = 7.0;
+/// Seconds after which what nobody holds in the shed begins to float.
+const FLOATS: f32 = 3.0;
 /// Seconds the conductor shows the player in before it goes.
 const AFTER_YOU: f32 = 3.4;
 /// Seconds after which its step begins to come down.
@@ -160,8 +166,11 @@ pub struct Night {
     pub(super) rest: f32,
     /// By [`NEW`] and the ball: seconds it has been of no use where it is.
     left: [f32; 7],
-    /// Seconds since anything got any further, and since the start.
-    idle: f32,
+    /// Seconds since anything got any further, for whoever has seen the summer, and since the start.
+    pub(super) idle: f32,
+    seen: bool,
+    /// How close to the door the player has come while they were shown in, and seconds since they last came closer.
+    comes: (f32, f32),
     pub time: f32,
     /// Where the board is on its string, until somebody takes it down.
     pub strung: Option<Vec3>,
@@ -186,6 +195,8 @@ impl Default for Night {
             rest: 0.0,
             left: [0.0; 7],
             idle: 0.0,
+            seen: false,
+            comes: (f32::MAX, 0.0),
             time: 0.0,
             strung: None,
         }
@@ -239,6 +250,9 @@ impl Machine for Late {
             acts.flags = 0;
             acts.decks = Default::default();
             acts.refuses = None;
+            for ball in BALLS {
+                acts.falls.push((ball, None));
+            }
             acts.told = None;
             acts.way = None;
             acts.objective = None;
@@ -304,7 +318,11 @@ impl Night {
         let summer = facts.year == Year::Then;
         self.eye = facts.eye;
         self.time += dt;
-        self.idle += dt;
+        // Nobody needs help with what they have not seen.
+        self.seen |= summer;
+        if self.seen {
+            self.idle += dt;
+        }
         if summer {
             self.receive(dt, facts, acts);
             self.play(dt, facts, acts);
@@ -377,7 +395,7 @@ impl Night {
     }
 
     /// Something got further.
-    fn further(&mut self) {
+    pub(super) fn further(&mut self) {
         self.idle = 0.0;
     }
 

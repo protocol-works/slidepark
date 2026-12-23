@@ -153,8 +153,9 @@ pub(super) fn puddle_outline(puddle: &Puddle, grow: f32) -> Vec<(f32, Vec2)> {
         .collect()
 }
 
-/// Builds the floor, the pits and the rails, with their colliders.
-pub(super) fn build(stage: &mut Stage, mats: &Mats) {
+/// Builds the floor, the pits and the rails, with their colliders. Returns the meshes of the concrete, and those of
+/// the rails with their grooves.
+pub(super) fn build(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 2] {
     let mut slab = Part::new();
     let mut pit_wall = Part::new();
     let mut steel = Part::new();
@@ -335,10 +336,10 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         }
     }
 
-    stage.emit(slab, mats.floor, Emit::BAKED);
+    let floor = stage.emit(slab, mats.floor, Emit::BAKED);
     stage.emit(pit_wall, mats.brickw, Emit::BAKED);
-    stage.emit(steel, mats.rail, Emit::GHOST.no_mirror());
-    stage.emit(dark, mats.black, Emit::GHOST.no_mirror());
+    let mut rails = stage.emit(steel, mats.rail, Emit::GHOST.no_mirror());
+    rails.extend(stage.emit(dark, mats.black, Emit::GHOST.no_mirror()));
 
     // The mirror under the puddle holes.
     let centre = Vec3::new(
@@ -356,4 +357,5 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             .with_clip_bias(0.02)
             .with_ripples(0.0045, 6.5, 0.7),
     );
+    [floor, rails]
 }

@@ -247,9 +247,9 @@ fn rib(cloth: &mut Parts, inside: bool) {
         let front = (0.5 + 0.5 * a.cos()).powi(2);
         let slack = (0.0022 * (a * 3.0 + 0.6).sin() + 0.0014 * (a * 7.0).sin()) * v;
         // A roll, not a sheet of tin.
-        let out = 0.0035 * (v * PI).sin() + 0.007 * front * v + slack;
-        let back = if inside { 0.0045 - 0.004 * v } else { 0.0 };
-        let high = -0.004 + (0.021 - 0.011 * front) * v + slack;
+        let out = 0.0025 * (v * PI).sin() + 0.007 * front * v + slack;
+        let back = if inside { 0.0028 - 0.0022 * v } else { 0.0 };
+        let high = -0.004 + (0.016 - 0.008 * front) * v + slack;
         let at = tailor::round(a, top + high, r + 0.0015 + out - back, r + 0.0015 + out - back);
         let uv = if inside {
             [0.02 + a * 0.045, 0.020 * (1.0 - v)]

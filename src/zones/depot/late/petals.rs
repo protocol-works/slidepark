@@ -1,4 +1,4 @@
-//! The petals of iron and glass that grow all over the shed: out of both doorways, round every arched window,
+//! The petals of lead and glass that grow all over the shed: round every arched window,
 //! up the piers between them, under the eaves, round the mouth of the slide at the far end, and out of the
 //! flags on their strings. All of it is one list, for one mesh.
 //!
@@ -11,31 +11,22 @@ use relic::core::math::hash;
 use relic::prelude::*;
 
 use super::super::shell::{WINDOW_HALF, WINDOW_SILL, WINDOW_SPRING};
-use super::super::{DOOR_HALF, DOOR_SPRING, HALF_L, HALF_W, TRACKS, props};
+use super::super::{HALF_L, HALF_W, props};
 use super::bunting::Flag;
-use super::path::WALL;
 use super::state::ease;
+use crate::interact::kit::Parts;
 
 /// How much longer than wide they are.
 pub const SLIM: f32 = 1.75;
-/// The rows of petals round a doorway: how far out of its edge and how far along the shed each has its
-/// middle, how far it leans out of the way through the door, in radians, and how wide its petals are.
-const DOORS: [(f32, f32, f32, f32); 6] = [
-    (-0.02, WALL + 0.10, 0.00, 0.34),
-    (0.02, WALL + 0.52, 0.10, 0.38),
-    (0.16, WALL + 0.98, 0.42, 0.44),
-    (0.46, WALL + 1.38, 0.80, 0.52),
-    (0.90, WALL + 1.68, 1.12, 0.60),
-    (1.42, WALL + 1.86, 1.40, 0.66),
-];
 /// A row round an arched window: how far out of its edge, how far off the wall, how far it leans, how wide its
 /// petals are, seconds after the first, and their colours at the doors and at the far end.
 type Row = (f32, f32, f32, f32, f32, (f32, f32));
-const WINDOWS: [Row; 3] = [
-    (0.00, 0.10, 0.36, 0.36, 0.0, (0.82, 1.15)),
-    (0.24, 0.14, 0.98, 0.44, 1.6, (0.60, 0.98)),
-    (0.62, 0.13, 1.30, 0.52, 9.0, (0.40, 0.82)),
+const WINDOWS: [Row; 2] = [
+    (0.06, 0.12, 0.62, 0.38, 0.0, (0.82, 1.15)),
+    (0.42, 0.16, 1.16, 0.52, 3.2, (0.52, 0.94)),
 ];
+/// How far off the wall the farthest of them hang, over the nearest: they are no paper on it.
+const DEEP: f32 = 0.95;
 /// Those round the mouth of the slide: how far out, how wide, and their colour.
 const SLIDE: [(f32, f32, f32); 4] = [
     (1.02, 0.36, 1.12),
@@ -153,40 +144,6 @@ fn outline((half, jamb): (f32, f32), far: f32, s: f32) -> (Vec2, Vec2) {
     }
 }
 
-/// Every petal round the doorways.
-pub fn doorways() -> Vec<Petal> {
-    let mut all = Vec::new();
-    for (door, centre) in TRACKS.into_iter().enumerate() {
-        for (row, (far, z, lean, wide)) in DOORS.into_iter().enumerate() {
-            let round = DOOR_SPRING * 2.0 + PI * (DOOR_HALF + far);
-            let count = (round / (wide * 0.94)).round() as usize;
-            // One more at either end grows up through the floor, which cuts it off.
-            for k in 0..count + 2 {
-                let half = if row % 2 == 0 { 0.5 } else { 0.0 };
-                let s = (k as f32 - 1.0 + half) / count as f32;
-                let (at, out) = outline((DOOR_HALF, DOOR_SPRING), far, s);
-                // The bricks between the doors stay in sight.
-                let between = at.x * centre < 0.0 && row > 3 && at.y < DOOR_SPRING + 0.9;
-                // On the far side of the car all one sees of them is the lowest, between its wheels.
-                let hidden = centre > 0.0 && at.x > 0.0 && row > 1 && at.y < 1.5;
-                if between || hidden {
-                    continue;
-                }
-                let own = hash((k + door * 200) as i32, row as i32 + 60);
-                let middle = Vec3::new(centre + at.x, at.y, z);
-                // Violet in the doorway, and through rose to gold where they open into the shed. The further
-                // out, the less light there is behind them.
-                all.push(
-                    Petal::round(middle, (Vec3::Z, out.extend(0.0)), lean, wide)
-                        .opens(3.4 + 0.95 * row as f32 + 0.8 * own)
-                        .coloured(0.82 - 0.084 * row as f32, 1.0 - 0.10 * row as f32, own),
-                );
-            }
-        }
-    }
-    all
-}
-
 /// Those round the arched windows at `places` (where along the shed, and in which wall).
 fn windows(places: &[(f32, f32)], all: &mut Vec<Petal>) {
     for (nth, &(z, side)) in places.iter().enumerate() {
@@ -209,6 +166,8 @@ fn windows(places: &[(f32, f32)], all: &mut Vec<Petal>) {
                     let s = ((k - count) as f32 + shift) / under as f32;
                     (Vec2::new((half + far) * (2.0 * s - 1.0), 0.0), Vec2::NEG_Y, 0.0)
                 };
+                // Most of them stay by the wall, and some have come a long way off it.
+                let off = off + DEEP * hash((k + nth * 97) as i32, row as i32 + 170).powi(2);
                 let middle = Vec3::new(side * (HALF_W - off), foot + at.y, z + at.x);
                 all.push(
                     Petal::round(middle, (into, Vec3::new(0.0, out.y, out.x)), lean, wide)
@@ -223,7 +182,7 @@ fn windows(places: &[(f32, f32)], all: &mut Vec<Petal>) {
 
 /// Those that climb the piers between the windows, in pairs, like the leaves of a fern.
 fn piers(all: &mut Vec<Petal>) {
-    const PAIRS: usize = 12;
+    const PAIRS: usize = 8;
     for (nth, side) in (0..7).flat_map(|k| [(k, -1.0_f32), (k, 1.0)]) {
         let z = -15.0 + 5.0 * nth as f32;
         // The corner of the office is there.
@@ -235,10 +194,10 @@ fn piers(all: &mut Vec<Petal>) {
             let own = hash((k + nth * 53) as i32, 300 + side as i32);
             let high = level / (PAIRS - 1) as f32;
             let out = Vec3::new(0.0, 0.80, way * 0.60);
-            let middle = Vec3::new(side * (HALF_W - 0.36), 2.05 + 0.40 * level, z + way * 0.19);
+            let middle = Vec3::new(side * (HALF_W - 0.36 - 0.5 * own * own), 2.05 + 0.60 * level, z + way * 0.19);
             let hue = 0.24 - 0.14 * along(z) + 0.10 * high * (1.0 - along(z));
             all.push(
-                Petal::round(middle, (Vec3::X * -side, out), 1.12, 0.44 - 0.15 * high)
+                Petal::round(middle, (Vec3::X * -side, out), 1.12, 0.50 - 0.15 * high)
                     .opens(reaches(z) + 6.0 + 0.75 * level + 0.5 * own)
                     .coloured(hue, 0.62, 0.8 * own),
             );
@@ -246,16 +205,16 @@ fn piers(all: &mut Vec<Petal>) {
     }
 }
 
-/// Two rows under the eaves, one over the other, like a fringe.
+/// A row under the eaves, like a fringe.
 fn eaves(all: &mut Vec<Petal>) {
-    for (row, (high, lean, wide)) in [(7.10_f32, 0.55_f32, 0.42_f32), (7.52, 0.95, 0.54)].into_iter().enumerate() {
+    for (row, (high, lean, wide)) in [(7.30_f32, 0.80_f32, 0.58_f32)].into_iter().enumerate() {
         let count = ((HALF_L * 2.0 - 0.8) / (wide * 0.95)) as usize;
         for k in 0..count * 2 {
             let (nth, side) = (k / 2, if k % 2 == 0 { -1.0_f32 } else { 1.0 });
             let own = hash(k as i32, row as i32 + 410);
             let shift = if row == 0 { 0.5 } else { 0.0 };
             let z = -HALF_L + 0.4 + (nth as f32 + shift) * wide * 0.95;
-            let middle = Vec3::new(side * (HALF_W - 0.34), high, z);
+            let middle = Vec3::new(side * (HALF_W - 0.34 - 0.6 * own * own), high, z);
             all.push(
                 Petal::round(middle, (Vec3::X * -side, Vec3::NEG_Y), lean, wide)
                     .opens(reaches(z) + 9.0 + 4.0 * row as f32 + 0.9 * own)
@@ -300,13 +259,33 @@ fn flags(flags: &[Flag], all: &mut Vec<Petal>) {
 
 /// All of them.
 pub fn all(places: &[(f32, f32)], strings: &[Flag]) -> Vec<Petal> {
-    let mut all = doorways();
+    let mut all = Vec::new();
     windows(places, &mut all);
     piers(&mut all);
     eaves(&mut all);
     slide(&mut all);
     flags(strings, &mut all);
     all
+}
+
+/// A thin tube round the edge of a petal one metre wide and one long.
+pub fn edge() -> MeshData {
+    const ROUND: u32 = 22;
+    const SIDES: u32 = 3;
+    let middle = |i: u32| {
+        // Up one side and down the other.
+        let k = i as f32 / ROUND as f32 * 4.0;
+        let (side, v) = if k < 2.0 { (0.53, k - 1.0) } else { (-0.53, 3.0 - k) };
+        Vec3::new(side * (1.0 - v * v), v * 0.51, 0.03)
+    };
+    let mut tube = Parts::new();
+    tube.sheet(SIDES, ROUND, |u, v| {
+        let i = v * ROUND as f32;
+        let at = middle(i as u32).lerp(middle(i as u32 + 1), i.fract());
+        let (sin, cos) = (u * std::f32::consts::TAU).sin_cos();
+        (at + at.with_z(0.0).normalize_or(Vec3::X) * 0.02 * cos + Vec3::Z * 0.02 * sin, [u, v])
+    });
+    tube.mesh()
 }
 
 #[cfg(test)]
@@ -319,30 +298,14 @@ mod tests {
     }
 
     #[test]
-    fn the_petals_leave_the_way_through_the_door_free() {
-        for petal in doorways() {
-            for t in [8.0, 14.0, 20.0, 77.0] {
-                let at = petal.at(t);
-                assert!(at.is_finite());
-                for tip in [-0.5_f32, 0.0, 0.5] {
-                    let p = at.transform_point3(Vec3::Y * tip);
-                    let door = if p.x < 0.0 { TRACKS[0] } else { TRACKS[1] };
-                    let in_way = (p.x - door).abs() < DOOR_HALF - 0.35 && p.y < DOOR_SPRING;
-                    assert!(!in_way, "{p} at {t}");
-                }
-            }
-        }
-    }
-
-    #[test]
     fn they_grow_on_the_walls_and_nobody_walks_into_one() {
         let all = all(&everywhere(), &super::super::bunting::flags());
-        assert!((1500..4000).contains(&all.len()), "{}", all.len());
-        for petal in all.iter().skip(doorways().len()) {
+        assert!((1200..2100).contains(&all.len()), "{}", all.len());
+        for petal in &all {
             let at = petal.at(60.0);
             for tip in [-0.5_f32, 0.0, 0.5] {
                 let p = at.transform_point3(Vec3::Y * tip);
-                let by_the_wall = p.x.abs() > HALF_W - 1.1 || p.z > HALF_L - 1.0;
+                let by_the_wall = p.x.abs() > HALF_W - 1.6 || p.z > HALF_L - 1.0;
                 assert!(by_the_wall || p.y > 3.4, "{p}");
             }
         }
@@ -358,7 +321,7 @@ mod tests {
         for near in [true, false] {
             let (early, half, late) = (open(5.0, near), open(12.6, near), open(35.0, near));
             assert!(early < 60, "{early}");
-            assert!(half > 300 && late > half * 3 / 2, "{near}: {half} and then {late}");
+            assert!(half > 150 && late > half * 5 / 4, "{near}: {half} and then {late}");
         }
         assert!(all.iter().all(|petal| petal.from + OPENS < 38.0));
     }
