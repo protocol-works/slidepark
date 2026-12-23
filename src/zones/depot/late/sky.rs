@@ -175,6 +175,43 @@ pub fn windows(scene: &mut Scene, places: &[(f32, f32)]) -> NodeId {
     )
 }
 
+/// The night over the valley, as it stands in the windows. Uniform 0 = (how far it has come, seconds).
+const OVER_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let time = model.custom[0].y;
+    let dir = normalize(in.world_pos - scene.camera_pos.xyz);
+    let high = dir.y;
+    let q = vec2<f32>(atan2(dir.x, -dir.z), high * 1.15);
+    let dust = noise2(q * 4.0 + 3.0) * 0.6 + noise2(q * 11.0 + time * 0.004) * 0.4;
+    var dark = mix(vec3<f32>(0.016, 0.010, 0.044), vec3<f32>(0.004, 0.006, 0.026), smoothstep(-0.1, 0.6, high));
+    dark += vec3<f32>(0.050, 0.022, 0.085) * smoothstep(0.35, 0.85, dust);
+    let white = vec3<f32>(0.90, 0.88, 1.0);
+    dark += white * (star(q * 21.0, 0.085) * 2.2 + star(q * 47.0 + 31.0, 0.12) * 1.1 + star(q * 90.0 - 7.0, 0.17) * 0.4);
+    return vec4<f32>(dark, smoothstep(0.0, 1.0, model.custom[0].x));
+}
+"#;
+
+/// Hangs that night behind everything one sees through the doors.
+pub fn over(scene: &mut Scene) -> NodeId {
+    const ROUND: f32 = 225.0;
+    let mut wall = Parts::new();
+    wall.sheet(24, 1, |u, v| {
+        let (s, c) = (1.9 * (u - 0.5)).sin_cos();
+        (Vec3::new(s * ROUND, 235.0 * v - 6.0, -HALF_L - c * ROUND), [u, v])
+    });
+    let shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{STARS_WGSL}{OVER_WGSL}"))
+        .transparent()
+        .with_double_sided(true);
+    scene.add(
+        Mesh::from_shader(Geometry::custom(wall.mesh()), shader)
+            .with_name("late-over")
+            .with_cast_shadow(false)
+            .with_receive_shadow(false)
+            .with_pickable(false),
+    )
+}
+
 /// Sets the first two numbers of the shader of `node`: how far it has got, and the time.
 pub fn set(scene: &mut Scene, node: NodeId, k: f32, time: f32) {
     if let Some(shader) = scene.shader_mut(node) {

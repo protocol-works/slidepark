@@ -516,9 +516,9 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Interact,
         Step::Wait(1.2),
         Step::Shot("late-capped"),
-        Step::WalkTo(Vec3::new(-0.9, 0.0, -5.0)),
+        Step::WalkTo(Vec3::new(-1.3, 0.0, -4.4)),
         Step::LookAt(gate),
-        Step::Wait(3.55),
+        Step::Wait(3.05),
         Step::Shot("late-boarding"),
         // 1936: the only thing in the shed that says where to.
         Step::Goggles,

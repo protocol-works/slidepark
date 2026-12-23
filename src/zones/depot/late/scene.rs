@@ -48,6 +48,8 @@ pub struct Show {
     /// The hole in the evening, what stands in the windows, the shadow under the car, and the stars that
     /// have come in.
     night: NodeId,
+    /// The night over the valley.
+    over: NodeId,
     windows: NodeId,
     under: NodeId,
     stars: NodeId,
@@ -112,7 +114,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     let half = Vec2::new(tram::HALF_WID + 0.55, tram::HALF_LEN + 0.7);
     let under = sky::under(scene, rails::UNDER, half);
     let stars = sky::stars(scene);
-    show(flags::RISEN, &[under, stars]);
+    let over = sky::over(scene);
+    show(flags::RISEN, &[under, stars, over]);
     let windows = sky::windows(scene, &kit.windows);
     show(flags::SUMMER, &[windows]);
     show(flags::SUMMER, &fresh::whole(scene, kit, then.wreck));
@@ -176,6 +179,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         windows,
         under,
         stars,
+        over,
         today: (then.panes.into_iter()).chain(then.leaves).chain(then.drums.1).collect(),
         valley: then.valley,
         pale: then.pale,
@@ -342,6 +346,7 @@ impl Show {
             scene.set_visible(self.night, opens > 0.0);
             sky::set(scene, self.night, opens, night.time);
             sky::set(scene, self.windows, dusk(t), night.time);
+            sky::set(scene, self.over, dusk(t), night.time);
             sky::set(scene, self.under, night.lift() / LIFT, night.time);
             sky::drift(scene, self.stars, t, night.eye);
             self.dust.draw(scene, night.time, dusk(t));
