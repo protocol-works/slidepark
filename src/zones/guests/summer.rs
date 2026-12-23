@@ -5,6 +5,7 @@
 //! music, sits, and can be turned upside down. Everything is pure state that a room or a ride
 //! steps with its own `dt`.
 
+pub mod aboard;
 mod crowd;
 #[cfg(test)]
 mod tests;
@@ -14,7 +15,7 @@ use std::f32::consts::{PI, TAU};
 use relic::prelude::*;
 
 use super::model::summer::LEG;
-use super::{Act, Bearing, Manner, Reach, after, smooth};
+use super::{Act, Bearing, Manner, PERCH, Reach, after, smooth};
 pub use crowd::Holiday;
 
 /// What somebody has on above the waist. Colours are sRGB.
@@ -129,8 +130,6 @@ pub struct Casual {
 pub(super) struct Pose {
     /// What goes round the body: its origin is on the floor under somebody standing.
     pub body: (Vec3, Quat),
-    /// The skirt of somebody who sits is not lowered with the rest.
-    pub seat: (Vec3, Quat),
     pub seated: bool,
     /// The right limb first.
     pub arms: [Reach; 2],
@@ -321,7 +320,7 @@ impl Casual {
         let size = manner.size();
         let turned = posture.body.1;
         let drop = manner.drop();
-        let sits = drop / Bearing::Seated.drop();
+        let sits = drop / PERCH;
         let base = manner.base();
         // Up and down once with every step.
         let bob = 0.018 * self.walks * (self.stride * 2.0).cos();
@@ -336,7 +335,7 @@ impl Casual {
         let mut thighs = [(Vec3::ZERO, Quat::IDENTITY); 2];
         let (mut shins, mut feet) = (thighs, thighs);
         for (i, side) in [1.0_f32, -1.0].into_iter().enumerate() {
-            let hip = Vec3::new(side * 0.088, 0.865 - drop * 0.77 + bob, 0.02 * sits);
+            let hip = Vec3::new(side * 0.088, 0.865 - drop + bob, 0.02 * sits);
             let phase = self.stride + if side > 0.0 { 0.0 } else { PI };
             let ahead = -STRIDE.0 * phase.cos() * self.walks;
             let up = STRIDE.1 * phase.sin().max(0.0) * self.walks;
@@ -365,7 +364,6 @@ impl Casual {
         }
         let mut pose = Pose {
             body: (lifted - Vec3::Y * drop * size, turned),
-            seat: (lifted, turned),
             seated: sits > 0.5,
             arms: [
                 Reach {
@@ -380,15 +378,20 @@ impl Casual {
             feet,
             size,
         };
-        for arm in &mut pose.arms {
-            arm.upper.0.y += bob * size;
-            arm.fore.0.y += bob * size;
+        for (arm, side) in pose.arms.iter_mut().zip([1.0_f32, -1.0]) {
+            // A shoulder comes in and up with a raised arm, so that the sleeve still grows out of the
+            // armhole and not out of the side.
+            let up = (arm.upper.1 * Vec3::NEG_Y).y;
+            let raised = smooth((up + 0.35) / 1.1);
+            let shrug = turned * Vec3::new(-0.030 * side * raised, 0.010 * raised + bob, 0.0);
+            for part in [&mut arm.upper.0, &mut arm.fore.0] {
+                *part += shrug * size;
+            }
         }
         if self.toppled > 0.0 {
             let (turn, shift) = self.over();
             let put = |part: &mut (Vec3, Quat)| *part = (turn * part.0 + shift, turn * part.1);
             put(&mut pose.body);
-            put(&mut pose.seat);
             for i in 0..2 {
                 put(&mut pose.arms[i].upper);
                 put(&mut pose.arms[i].fore);

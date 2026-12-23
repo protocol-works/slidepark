@@ -211,7 +211,7 @@ impl Play {
         let gameplay = &loaded.zone.gameplay;
         let scene = &loaded.zone.scene;
         let def = gameplay.toys.get(toy)?;
-        let rt = self.zones.get(zone)?.as_ref()?;
+        let rt = (self.zones.get(zone)?.as_ref()).filter(|rt| rt.has_toy(toy))?;
         let toy_state = rt.toys.get(toy)?;
 
         // 1a. Direct-mesh rotary gauge valve / cross-head tap (`EffectKind::Dial` on `def.parts`).

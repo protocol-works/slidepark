@@ -137,7 +137,9 @@ pub fn aim(
         }
     }
     for (index, toy) in gameplay.toys.iter().enumerate() {
-        consider(Target::Toy(index), toy.focus, toy.radius, REACH);
+        if runtime.has_toy(index) {
+            consider(Target::Toy(index), toy.focus, toy.radius, REACH);
+        }
     }
     if let Some(found) = gameplay.goggles.as_ref().filter(|_| goggles) {
         consider(Target::Goggles, found.focus, found.radius, REACH);

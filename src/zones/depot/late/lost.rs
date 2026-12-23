@@ -1,0 +1,434 @@
+//! Lost property: three things that belong on a head, and the shelf that keeps them today.
+
+use std::f32::consts::{FRAC_PI_2, PI};
+
+use relic::prelude::*;
+
+use super::super::{TRACKS, WRECK_Z, tram};
+use super::state::{CAP, SHADES};
+use super::{Kit, sheet};
+use crate::interact::kit::Parts;
+use crate::interact::spec::{Item, Nature, Pose3};
+
+/// The top of the shelf: its middle, and half of it.
+pub const TOP: Vec3 = Vec3::new(6.1, 1.0, 13.03);
+const HALF: Vec2 = Vec2::new(0.65, 0.17);
+
+/// Where each of the three lies today. The clean places in the dust are painted for them.
+pub fn homes() -> [Pose3; 3] {
+    let flat = Quat::from_rotation_y(PI) * Quat::from_rotation_x(-FRAC_PI_2);
+    [
+        Pose3::new(TOP + Vec3::new(0.37, 0.042, 0.0), flat),
+        Pose3::new(
+            TOP + Vec3::new(-0.01, 0.026, -0.03),
+            Quat::from_rotation_y(PI),
+        ),
+        // Somebody hung it over the headlamp of the wreck, the badge to whoever comes in.
+        Pose3::new(
+            Vec3::new(TRACKS[0] - 0.045, 1.345, WRECK_Z + tram::HALF_LEN + 0.115),
+            Quat::from_rotation_z(0.10) * Quat::from_rotation_y(PI + 0.35),
+        ),
+    ]
+}
+
+/// From the middle of a head that is not there to the middle of thing `item`, for somebody who looks
+/// along `-Z`.
+pub fn sits(item: usize) -> Vec3 {
+    match item {
+        SHADES => Vec3::new(0.0, 0.025, -0.092),
+        CAP => Vec3::new(0.0, 0.055, 0.0),
+        _ => Vec3::new(0.0, 0.005, 0.0),
+    }
+}
+
+/// The headphones of a pocket cassette player: a steel band and two pads of orange foam.
+pub fn headphones(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
+    let arc = |r: f32| -> Vec<Vec3> {
+        (0..=12)
+            .map(|i| {
+                let a = PI * i as f32 / 12.0;
+                Vec3::new(-r * a.cos(), r * a.sin() * 1.12, 0.0)
+            })
+            .collect()
+    };
+    let mut steel = Parts::new();
+    steel.strap(&arc(0.083), Vec3::Z, 0.012, 0.0016);
+    let mut black = Parts::new();
+    let mut foam = Parts::new();
+    for side in [1.0_f32, -1.0] {
+        let ear = Vec3::new(side * 0.081, -0.022, 0.0);
+        let out = Quat::from_rotation_z(-side * FRAC_PI_2);
+        steel.rod(ear + Vec3::new(side * 0.004, 0.03, 0.0), ear, 0.0028, 6);
+        black
+            .block(
+                Vec3::new(0.012, 0.03, 0.018),
+                0.003,
+                ear + Vec3::new(side * 0.006, 0.018, 0.0),
+                Quat::IDENTITY,
+            )
+            .turned(
+                &[
+                    (0.0, 0.017),
+                    (0.018, 0.016),
+                    (0.024, 0.011),
+                    (0.025, 0.004),
+                    (0.022, 0.0),
+                    (0.0, 0.0),
+                ],
+                20,
+                ear,
+                out,
+            );
+        foam.egg(
+            Vec3::new(0.013, 0.028, 0.028),
+            ear - Vec3::X * side * 0.006,
+            Quat::IDENTITY,
+        );
+        // The lead leaves each pad and the two of them meet under the chin.
+        black.bent(
+            &[
+                ear - Vec3::Y * 0.022,
+                ear + Vec3::new(-side * 0.012, -0.055, -0.012),
+                Vec3::new(0.0, -0.105, -0.022),
+            ],
+            0.0014,
+            5,
+        );
+    }
+    let parts = vec![
+        steel.spawn(scene, kit.stuff.metal(0xc9c6c0, 0.3), "phones-band", home),
+        black.spawn(scene, kit.stuff.plastic(0x24242a), "phones-cups", home),
+        foam.spawn(scene, kit.stuff.matt(0xe8722c), "phones-foam", home),
+    ];
+    Item {
+        name: "headphones",
+        parts,
+        half: Vec3::new(0.1, 0.1, 0.035),
+        home,
+        mass: 0.12,
+        hold: Quat::from_rotation_y(0.4),
+        nature: Nature::PLAIN,
+    }
+}
+
+/// White plastic sunglasses with dark lenses.
+pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
+    let mut frame = Parts::new();
+    let mut lens = Parts::new();
+    let rim = |cx: f32| -> Vec<Vec3> {
+        // Wide above and drawn in below, as they were worn that year.
+        (0..=16)
+            .map(|i| {
+                let a = std::f32::consts::TAU * i as f32 / 16.0;
+                let (s, c) = a.sin_cos();
+                let wide = 0.029 + 0.004 * s;
+                Vec3::new(cx + c * wide, s * 0.021, c * cx.signum() * 0.004)
+            })
+            .collect()
+    };
+    for side in [1.0_f32, -1.0] {
+        let cx = side * 0.035;
+        frame.bent(&rim(cx), 0.0046, 7);
+        lens.egg(
+            Vec3::new(0.0285, 0.0205, 0.0026),
+            Vec3::new(cx, 0.0, 0.0008),
+            Quat::from_rotation_y(-side * 0.1),
+        );
+        let hinge = Vec3::new(side * 0.068, 0.009, 0.006);
+        frame.bent(
+            &[
+                hinge,
+                hinge + Vec3::new(side * 0.004, 0.0, 0.05),
+                hinge + Vec3::new(side * 0.002, -0.002, 0.095),
+                hinge + Vec3::new(-side * 0.003, -0.022, 0.13),
+            ],
+            0.004,
+            6,
+        );
+    }
+    frame.bent(
+        &[
+            Vec3::new(-0.008, 0.006, 0.0),
+            Vec3::new(0.0, 0.0095, -0.002),
+            Vec3::new(0.008, 0.006, 0.0),
+        ],
+        0.003,
+        6,
+    );
+    let parts = vec![
+        frame.spawn(scene, kit.stuff.plastic(0xf2efe6), "shades-frame", home),
+        lens.spawn(
+            scene,
+            kit.stuff.plastic(0x15181c).with_roughness(0.12),
+            "shades-lens",
+            home,
+        ),
+    ];
+    Item {
+        name: "sunglasses",
+        parts,
+        half: Vec3::new(0.075, 0.025, 0.07),
+        home,
+        mass: 0.05,
+        hold: Quat::from_rotation_y(PI + 0.3) * Quat::from_rotation_x(0.2),
+        nature: Nature::PLAIN,
+    }
+}
+
+/// The cap of a tram conductor: blue serge, a red band, a black peak and a brass badge.
+pub fn cap(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
+    let mut cloth = Parts::new();
+    cloth.turned(
+        &[
+            (0.094, 0.0),
+            (0.095, 0.042),
+            (0.112, 0.062),
+            (0.129, 0.078),
+            (0.131, 0.084),
+            (0.120, 0.089),
+            (0.060, 0.094),
+            (0.0, 0.092),
+        ],
+        36,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
+    let mut band = Parts::new();
+    band.turned(
+        &[
+            (0.0955, 0.004),
+            (0.0972, 0.008),
+            (0.0975, 0.034),
+            (0.096, 0.039),
+        ],
+        36,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
+    let mut peak = Parts::new();
+    // Both faces of the peak: a crescent that dips to the front.
+    for (face, lift) in [(1.0_f32, 0.0015_f32), (-1.0, -0.0015)] {
+        peak.sheet(20, 4, |u, v| {
+            let u = if face > 0.0 { u } else { 1.0 - u };
+            let a = (u - 0.5) * 2.2;
+            let out = 0.094 + 0.056 * v * (1.0 - (a / 1.1).powi(2)).max(0.0).sqrt();
+            let dip = 0.004 - 0.030 * v * (a * 1.2).cos().max(0.0);
+            let at = Vec3::new(-a.sin() * out, dip + lift, -a.cos() * out);
+            (at, [u * 0.2, v * 0.06])
+        });
+    }
+    let mut brass = Parts::new();
+    let front = Vec3::new(0.0, 0.026, -0.0985);
+    brass
+        .turned(
+            &[
+                (0.0, 0.004),
+                (0.010, 0.0035),
+                (0.0145, 0.0015),
+                (0.015, 0.0),
+            ],
+            20,
+            front,
+            Quat::from_rotation_x(-FRAC_PI_2),
+        )
+        .bent(
+            &[
+                Vec3::new(-0.092, 0.006, -0.030),
+                Vec3::new(-0.055, 0.008, -0.082),
+                Vec3::new(0.0, 0.008, -0.1005),
+                Vec3::new(0.055, 0.008, -0.082),
+                Vec3::new(0.092, 0.006, -0.030),
+            ],
+            0.0024,
+            6,
+        );
+    let parts = vec![
+        cloth.spawn(scene, kit.stuff.matt(0x2b3654), "cap-cloth", home),
+        band.spawn(scene, kit.stuff.matt(0x8c2a2c), "cap-band", home),
+        peak.spawn(
+            scene,
+            kit.stuff.plastic(0x121214).with_roughness(0.2),
+            "cap-peak",
+            home,
+        ),
+        brass.spawn(scene, kit.brass, "cap-brass", home),
+    ];
+    Item {
+        name: "cap",
+        parts,
+        half: Vec3::new(0.12, 0.05, 0.12),
+        home,
+        mass: 0.2,
+        hold: Quat::from_rotation_x(0.25),
+        nature: Nature::PLAIN,
+    }
+}
+
+/// Where the bulb of the lamp over the shelf is, and what it gives: its colour, how much and how far.
+pub const BULB: Vec3 = Vec3::new(TOP.x - 0.30, TOP.y + 0.335, TOP.z - 0.02);
+pub const GLOW: (u32, f32, f32) = (0xffc684, 0.55, 2.6);
+
+/// A small lamp on a bent neck, screwed to the end of the shelf: somebody still leaves it on.
+pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
+    let foot = Vec3::new(TOP.x - HALF.x + 0.05, TOP.y, TOP.z + HALF.y - 0.045);
+    let hood = BULB + Vec3::Y * 0.03;
+    let mut iron = Parts::new();
+    iron.turned(
+        &[(0.030, 0.0), (0.030, 0.006), (0.012, 0.014), (0.0, 0.016)],
+        18,
+        foot,
+        Quat::IDENTITY,
+    )
+    .bent(
+        &[
+            foot + Vec3::Y * 0.01,
+            foot + Vec3::new(0.0, 0.20, 0.004),
+            foot + Vec3::new(0.02, 0.345, -0.01),
+            foot + Vec3::new(0.10, 0.435, -0.05),
+            hood + Vec3::new(-0.045, 0.095, 0.02),
+            hood + Vec3::Y * 0.05,
+        ],
+        0.0055,
+        8,
+    )
+    // The shade: enamel, open below, and seen from within as well.
+    .turned(
+        &[
+            (0.078, -0.022),
+            (0.066, 0.004),
+            (0.034, 0.034),
+            (0.017, 0.048),
+            (0.013, 0.066),
+            (0.0, 0.068),
+        ],
+        24,
+        hood,
+        Quat::IDENTITY,
+    )
+    .turned(
+        &[
+            (0.0, 0.044),
+            (0.031, 0.031),
+            (0.063, 0.002),
+            (0.078, -0.022),
+        ],
+        24,
+        hood,
+        Quat::IDENTITY,
+    );
+    let mut bulb = Parts::new();
+    bulb.egg(Vec3::new(0.017, 0.022, 0.017), BULB, Quat::IDENTITY);
+    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let warm = kit.stuff.matt(0xffe2b4).with_emissive(3.0);
+    [
+        iron.spawn(scene, kit.stuff.plastic(0x23302a), "lost-lamp", still),
+        bulb.spawn(scene, warm, "lost-bulb", still),
+    ]
+}
+
+/// Near which places a lamp under the roof burns today that has been dead for thirty years: over the
+/// way in, and further down the shed.
+pub const BURN: [Vec3; 3] = [
+    Vec3::new(0.0, 6.0, 5.0),
+    Vec3::new(5.6, 6.0, 5.0),
+    Vec3::new(0.0, 6.0, -5.0),
+];
+/// Their light: its colour, how bright it is and how far it goes.
+pub const BURNS: (u32, f32, f32) = (0xffb870, 13.0, 13.0);
+
+/// Those of `bulbs` that are next to [`BURN`].
+pub fn burning(bulbs: &[Vec3]) -> [Vec3; BURN.len()] {
+    BURN.map(|near| {
+        (bulbs.iter().copied())
+            .min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)))
+            .unwrap_or(near)
+    })
+}
+
+/// The glass of those, lit.
+pub fn lit(scene: &mut Scene, kit: &Kit) -> NodeId {
+    let mut glass = Parts::new();
+    for bulb in kit.bulbs {
+        glass.egg(Vec3::splat(0.052), bulb, Quat::IDENTITY);
+    }
+    glass.spawn(
+        scene,
+        kit.stuff.matt(0xffd9a0).with_emissive(6.0),
+        "late-bulbs",
+        Pose3::new(Vec3::ZERO, Quat::IDENTITY),
+    )
+}
+
+/// The shelf by the office, and the dust and the tags there are on it today.
+pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
+    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let mut wood = Parts::new();
+    let board = |wood: &mut Parts, y: f32| {
+        wood.block(
+            Vec3::new(HALF.x * 2.0, 0.026, HALF.y * 2.0),
+            0.004,
+            Vec3::new(TOP.x, y - 0.013, TOP.z),
+            Quat::IDENTITY,
+        );
+    };
+    for y in [TOP.y, 0.58, 0.16] {
+        board(&mut wood, y);
+    }
+    for x in [-1.0_f32, 0.0, 1.0] {
+        wood.block(
+            Vec3::new(0.024, TOP.y - 0.026, HALF.y * 2.0 - 0.02),
+            0.004,
+            Vec3::new(
+                TOP.x + x * (HALF.x - 0.012),
+                (TOP.y - 0.026) * 0.5,
+                TOP.z + 0.005,
+            ),
+            Quat::IDENTITY,
+        );
+    }
+    // A back of boards, and a rail that nothing falls over.
+    for k in 0..5 {
+        wood.block(
+            Vec3::new(HALF.x * 2.0 - 0.03, 0.176, 0.012),
+            0.003,
+            Vec3::new(TOP.x, 0.1 + 0.18 * k as f32, TOP.z + HALF.y - 0.01),
+            Quat::IDENTITY,
+        );
+    }
+    wood.rod(
+        Vec3::new(TOP.x - HALF.x + 0.02, TOP.y + 0.05, TOP.z + HALF.y - 0.012),
+        Vec3::new(TOP.x + HALF.x - 0.02, TOP.y + 0.05, TOP.z + HALF.y - 0.012),
+        0.006,
+        8,
+    );
+    for x in [-1.0_f32, 1.0] {
+        let foot = Vec3::new(TOP.x + x * (HALF.x - 0.02), TOP.y, TOP.z + HALF.y - 0.012);
+        wood.rod(foot, foot + Vec3::Y * 0.05, 0.005, 8);
+    }
+    let wood = wood.spawn(scene, kit.wood, "lost-shelf", still);
+
+    // Forty years of dust, and where something kept it off.
+    let mut dust = Parts::new();
+    dust.card(
+        TOP + Vec3::Y * 0.0015,
+        Vec3::NEG_X * (HALF.x * 2.0 - 0.01),
+        Vec3::Z * (HALF.y * 2.0 - 0.03),
+        sheet::DUST,
+    );
+    // The tags hang over the front edge: two of them are tied to things that are still there.
+    for (k, x) in [0.37_f32, -0.01, -0.43].into_iter().enumerate() {
+        let knot = Vec3::new(TOP.x + x, TOP.y + 0.003, TOP.z - HALF.y - 0.003);
+        let lean = Quat::from_rotation_z([0.10, -0.07, 0.16][k]) * Quat::from_rotation_y(PI);
+        let (right, up) = (lean * Vec3::X * 0.12, lean * Vec3::Y * 0.05);
+        dust.card(
+            knot - Vec3::new(0.0, 0.052, 0.002),
+            right,
+            up,
+            sheet::TAGS[k],
+        );
+        dust.rod(knot, knot - right * 0.38 - Vec3::Y * 0.047, 0.0012, 4)
+            .rod(knot, knot + Vec3::Z * [0.12, 0.13, 0.02][k], 0.0012, 4);
+    }
+    let dust = dust.spawn(scene, kit.sheet, "lost-tags", still);
+    [wood, dust]
+}

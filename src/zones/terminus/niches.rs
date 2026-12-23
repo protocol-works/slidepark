@@ -265,14 +265,13 @@ fn deep_sky(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<(NodeId, N
         .assets
         .texture("links/first_whale_albedo.jpg", TexKind::Color)?;
     let hide = register(set.scene, &hide);
-    let mut glass = StandardMaterial::new([0.26, 0.74, 1.0], 0.0, 0.12)
+    // Solid: through a clear one one would see how it is put together.
+    let glass = StandardMaterial::new([0.26, 0.74, 1.0], 0.0, 0.12)
         .with_albedo_map(hide)
         .with_emissive_map(hide)
         .with_emissive(1.5)
         .with_clearcoat(1.0, 0.05)
-        .with_rim(0.6)
-        .transparent(0.86);
-    glass.double_sided = true;
+        .with_rim(0.6);
     let whale = skin.spawn(
         set.scene,
         glass,

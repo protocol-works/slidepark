@@ -39,7 +39,7 @@ impl ZoneRuntime {
     /// Shows `year`, as far as the room has one.
     pub fn show_year(&mut self, gameplay: &Gameplay, year: Year) {
         if let (Some(state), Some(set)) = (&mut self.film, &gameplay.film) {
-            let year = set.year(year);
+            let year = set.year(year, state.acts.together);
             state.show(year, gameplay, &mut self.items, &mut self.props);
         }
     }
@@ -54,6 +54,12 @@ impl ZoneRuntime {
     pub fn there(&self, index: usize) -> bool {
         self.film.as_ref().is_none_or(|film| film.present(index))
             && self.items.get(index).is_some_and(|state| !state.gone())
+    }
+
+    /// Whether toy `index` is there to be used.
+    pub fn has_toy(&self, index: usize) -> bool {
+        let bit = 1_u32.checked_shl(index as u32).unwrap_or(0);
+        (self.film.as_ref()).is_none_or(|film| film.acts.absent_toys & bit == 0)
     }
 
     /// The film set and what it has come to.

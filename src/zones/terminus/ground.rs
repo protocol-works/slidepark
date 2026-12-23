@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::plan::{BRINK, KERB, LID, MIDDLE, ROUND, STRIP};
+use super::plan::{BRINK, BUOY, KERB, LID, MIDDLE, ROUND, STRIP};
 use super::set::Set;
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
@@ -27,6 +27,7 @@ pub fn build(set: &mut Set<'_>) {
     floors(set);
     fences(set);
     railing(set);
+    peg(set);
 }
 
 /// Setts in rings round the middle, each course laid to its own round.
@@ -311,4 +312,48 @@ fn railing(set: &mut Set<'_>) {
     }
     let black = set.skins.black;
     set.lit(parts, black, "terminus-railing", 0);
+}
+
+/// The post the lifebuoy hangs on, by a peg through it, and a cleat its line would be wound round.
+fn peg(set: &mut Set<'_>) {
+    let mut parts = Parts::new();
+    parts.turned(
+        &[
+            (0.0, 0.0),
+            (0.15, 0.0),
+            (0.15, 0.025),
+            (0.07, 0.05),
+            (0.045, 0.16),
+            (0.030, 0.20),
+            (0.026, 1.70),
+            (0.044, 1.72),
+            (0.044, 1.75),
+            (0.030, 1.77),
+            (0.046, 1.82),
+            (0.030, 1.87),
+            (0.0, 1.89),
+        ],
+        14,
+        BUOY,
+        Quat::IDENTITY,
+    );
+    for (y, up) in [(1.560, 0.05), (1.10, 0.0)] {
+        let at = |x: f32, y: f32| BUOY + Vec3::new(x, y, 0.0);
+        let tip = [at(0.0, y), at(0.16, y), at(0.185, y + 0.012 + up)];
+        super::set::bar(&mut parts, &tip, 0.011, 8);
+        parts.ring(at(0.0, y), Vec3::Y, 0.030, 0.010);
+    }
+    super::set::bar(
+        &mut parts,
+        &[
+            BUOY + Vec3::new(0.05, 0.92, -0.10),
+            BUOY + Vec3::new(0.035, 0.90, 0.0),
+            BUOY + Vec3::new(0.05, 0.92, 0.10),
+        ],
+        0.009,
+        8,
+    );
+    let black = set.skins.black;
+    set.lit(parts, black, "terminus-peg", 0);
+    set.solid(BUOY + Vec3::Y * 0.95, Vec3::new(0.07, 1.9, 0.07), 0.0);
 }

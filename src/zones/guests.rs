@@ -29,6 +29,9 @@ const NECK: (f32, f32) = (1.25, 0.6);
 /// The two halves of an arm, to the wrist and to the middle of the palm.
 const ARM: (f32, f32) = (0.29, 0.31);
 
+/// How much lower the hips of a guest without a head are on a bench than on their feet.
+const PERCH: f32 = 0.29;
+
 /// How somebody is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bearing {
@@ -122,6 +125,8 @@ pub struct Manner {
     size: f32,
     /// How far they look to the side before the shoulders come along, in radians.
     neck: f32,
+    /// How much lower everything over the hips is when they sit, in metres.
+    sits: f32,
     /// How far the hands that hang swing with the steps they take, in metres.
     swing: f32,
 }
@@ -205,14 +210,18 @@ impl Manner {
             bow: 0.0,
             size: 1.0,
             neck: NECK.0 * 0.5,
+            sits: bearing.drop(),
             swing: 0.0,
         }
     }
 
     /// The same guest without a head: they turn the whole of themselves to what they look at, and
-    /// let their arms hang.
+    /// let their arms hang. Somebody can see how they sit, so they sit up on the seat.
     pub fn headless(mut self) -> Self {
         self.neck = 0.12;
+        if self.bearing == Bearing::Seated {
+            self.sits = PERCH;
+        }
         self.act = Act::Hang;
         self
     }
@@ -291,13 +300,15 @@ impl Manner {
 
     /// How much lower everything over the hips is than for somebody on their feet.
     fn drop(&self) -> f32 {
-        self.bearing.drop() * (1.0 - smooth(self.risen))
+        self.sits * (1.0 - smooth(self.risen))
     }
 
     /// Where the right hand rests, in their own space.
     fn rest(&self) -> Vec3 {
         let up = Bearing::Standing.rest();
-        (self.bearing.rest()).lerp(up, smooth(self.risen))
+        // The lap is higher for whoever sits higher.
+        let lap = Vec3::Y * ((self.bearing.drop() - self.sits) * 0.6);
+        (self.bearing.rest() + lap).lerp(up, smooth(self.risen))
     }
 
     /// Moves them to `feet`, looking along `yaw`.

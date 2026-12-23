@@ -17,11 +17,11 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// How far the rows of petals are apart, in lengths of a petal, when their edges just meet.
 const ROWS: f32 = 0.71;
-/// Straight pieces in the edge of a petal, from tip to tip: for one that fills a tenth of the picture's
-/// height or more, for one that fills a thirtieth, and for all that are smaller.
-const EDGES: [u32; 3] = [16, 8, 4];
-/// The shares of the picture's height below which the second and the third do.
-const SMALL: [f32; 2] = [0.1, 0.035];
+/// Straight pieces in the edge of a petal, from tip to tip: for one that fills a eighth of the picture's
+/// height or more, for one that fills a thirtieth, for one that fills an eightieth, and for all that are smaller.
+const EDGES: [u32; 4] = [14, 8, 4, 2];
+/// The shares of the picture's height below which the others do, one after the other.
+const SMALL: [f32; 3] = [0.12, 0.05, 0.018];
 /// Width and depth of the iron round a petal, in widths of the petal.
 const IRON: (f32, f32) = (0.05, 0.1);
 /// How far the glass bulges out of its frame, in widths of the petal.
@@ -30,8 +30,10 @@ const BULGE: f32 = 0.17;
 /// What they are made of.
 #[derive(Clone, Copy, Debug)]
 pub struct Stuff {
-    iron: StandardMaterial,
-    glass: StandardMaterial,
+    /// The frames.
+    pub iron: StandardMaterial,
+    /// The petals. It is dark until its emissive is set.
+    pub glass: StandardMaterial,
 }
 
 impl Stuff {
@@ -180,6 +182,24 @@ fn frame(pieces: u32) -> MeshData {
     mesh
 }
 
+/// The iron and the glass of petals at `places`, for a room that moves them itself.
+pub fn petals(stuff: &Stuff, places: &[Mat4]) -> (InstancedMesh, InstancedMesh) {
+    let iron = tiers(frame, stuff.iron, places.iter().copied())
+        .with_name("vision-iron")
+        .with_pickable(false);
+    let glass = tiers(pane, stuff.glass, places.iter().copied())
+        .with_name("vision-glass")
+        .with_pickable(false)
+        .with_cast_shadow(false);
+    (iron, glass)
+}
+
+/// The frame or the pane of one petal, with `pieces` in its edge from tip to tip: for something made of many
+/// that is drawn as one.
+pub fn petal(iron: bool, pieces: u32) -> MeshData {
+    if iron { frame(pieces) } else { pane(pieces) }
+}
+
 /// Instances of what `mesh` makes, coarser the smaller they are in the picture.
 fn tiers(
     mesh: fn(u32) -> MeshData,
@@ -305,6 +325,11 @@ impl Bloom {
             })
             .collect();
         Self::over(&line, folds, 1.8, lean, hues)
+    }
+
+    /// Every petal: where it stands, as wide and as long as it is, and its colour round the wheel.
+    pub fn places(&self) -> impl Iterator<Item = (Mat4, f32)> + '_ {
+        self.petals.iter().map(|petal| (petal.at, petal.hue))
     }
 
     /// Petals in it.
