@@ -90,8 +90,8 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `water=planar|env`, `csm=1..4`, `shadow_quality=low|medium|high`, `shadow_atlas=512|1024|2048|4096`,
   `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
   `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
-  `script=0|1`, `mute=0|1`, `still=0|1`, `without=<comma-separated parts>`,
-  `film=off|0..8` (for measuring: the grey picture of 1936 left out, or with so many patches of colour),
+  `script=0|1`, `mute=0|1`, `still=0|1`, `flip=<seconds>`, `without=<comma-separated parts>`,
+  `film=off|0..8` (for measuring, like `flip`, which changes the year every so many seconds: the grey picture of 1936 left out, or with so many patches of colour),
   `lamps=0..16` and `thin=0|1` (for measuring: at most so many lamps at once in the third lap, and
   whether its meshes are thinned).
 
@@ -104,14 +104,22 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   8 in the other rooms, 4 on a slide. Those that matter most from where the player stands are lit,
   and the ones at the limit fade instead of switching.
 - **The light of 1936** (`src/bake/film.rs`): every lamp that shines on a pixel costs it as much as
-  the rest of the picture, so the hotel's lamps of that year which never move, shadows and all, are
-  baked into a second light on top of today's (`quest/light/<room>-1936.{png,bin}`). It takes the
-  place of the first when the year changes. A lamp that a puzzle moves or makes brighter adds what is
-  not baked, and at most two such lamps burn at once. The flat game knows nothing of it.
+  the rest of the picture, so the lamps of that year which never move, shadows and all, are baked
+  into a second light on top of today's (`quest/light/<room>-1936.{png,bin,hdr}`). It takes the
+  place of the first when the year changes, and stays on the GPU, so that the change costs no
+  upload. A lamp that a puzzle moves or makes brighter adds what is not baked, and at most two such
+  lamps burn at once: the lighthouse, the follow spot, the projector, the lamp over the model.
+  Where a puzzle puts a lamp out, there is another such light without it (`-1936-2`, `-1936-3`;
+  `src/bake/shown.rs` chooses). The flat game knows nothing of it.
   The bake lets light through where the lamp's shadow map does: far from the lamp its bias is metres
-  deep, and the rooms were lit that way. What a baked lamp does not give is the shine on brass.
+  deep, and the rooms were lit that way. The shine on brass and lacquer comes from a picture of the
+  room with its lamps that everything reflects (`src/bake/mirror.rs`, the `.hdr`); the even light that
+  comes with it is taken out of the bake again. It is one picture for the whole room, so the broad
+  sheen of a lamp close by is missing. The giant set outside the miniature's window has the light of
+  one more layer of probes.
   When the shape or the lamps of such a room change, bake it again (about a minute):
-  `cargo run --release --manifest-path quest/Cargo.toml --example film_light -- hotel`, from the root.
+  `cargo run --release --manifest-path quest/Cargo.toml --example film_light -- hotel`, from the root
+  (several rooms can be named).
 - **Grain** (`src/vr/apply/grain.rs`): detail maps need a shader of their own, a quarter of the frame
   in the hotel, and are left out. Timber that has no other picture gets its grain as an ordinary one.
 - **Triangles** (`vr/thin.rs`, `vr/apply/shapes.rs`, `vr/apply/levels.rs`): a surface may be off by
@@ -121,7 +129,8 @@ makes it lighter, on the headset only; the flat game never runs any of this.
 - **Draws** (`vr/apply/gather.rs`): guests and chandeliers of the hotel are one skinned mesh each.
 - **Shadows and small things** (`vr/apply/summer.rs`): meshes called `flat-...` are left out, but
   for the ropes along the lighthouse's stairs, and what is small or stands in a corner of its own
-  throws no shadow. At most one lamp of a room does.
+  throws no shadow. At most one lamp of a room does. Its shadow map is drawn again only when
+  something in it moves, so what never rests (the tram and the conductor of the miniature) is not in it.
 - **Air** (`vr/air.rs`): the hotel and the picture house have a little fog instead of the shafts of
   light, or whatever no lamp reaches would be black.
 
@@ -147,6 +156,8 @@ by `quest/transcode_astc.py` after `scripts/web-assets.py` (skip with `ASTC=0`):
 - Pre-baked VR LUTs: `vr/caustic_lut.ktx2` (**ASTC 4×4 UNORM**, `512²` crossing Voronoi + 5-wave
   Jacobian caustic lattice) and `vr/deep_end_grime.ktx2` (**ASTC 6×6 UNORM**, `1024²` 3-octave
   `deep-end` grime/lime/mould/drip atlas), falling back cleanly to procedural VR WGSL when absent.
+- A packed texture is unpacked in main memory too when it is loaded. Once a scene is on the GPU it
+  lets go of all pixels that no later scene is built with (`ZoneStreamer::release_pixels`).
 - Shipped lightmaps (`bake/*`) and CPU-derived maps (`*_height*`, `*_normalgl*`) stay untouched.
 
 GPU texture VRAM drops from ~1.72 GB desktop (~347.5 MB at `512²` RGBA8) to **107.4 MB** (`1024²`/`512²`
