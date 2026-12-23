@@ -21,7 +21,7 @@ pub fn triangles(scene: &Scene, node: NodeId) -> Vec<Triangle> {
         return Vec::new();
     };
     let mesh = mesh.geometry.to_mesh_data();
-    (mesh.indices.chunks_exact(3))
+    (mesh.indices.as_chunks::<3>().0.iter())
         .filter_map(|three| {
             let corner = |i: usize| {
                 let which = three[i] as usize;

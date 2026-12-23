@@ -260,9 +260,7 @@ fn sorted(all: Vec<Triangle>) -> (Vec<Triangle>, Vec<Triangle>) {
                 let over = RIDGE - UNDER - 0.22;
                 stays.extend(cut::cut(&one, &[(across, x0), (-across, -x1), (Vec3::Y + across * FALLS, over)]));
             }
-        } else if on_it && !flat && low.y > 7.0 {
-            stays.push(one);
-        } else if on_it && flat && low.y > 7.0 {
+        } else if on_it && low.y > 7.0 {
             stays.push(one);
         } else if on_it {
             // The sides of the doorways: those of the pier between them stay, and the feet of the others.

@@ -81,7 +81,7 @@ impl Trench {
                     })
                     .collect()
             };
-            for track in 0..TRACKS.len() {
+            for (track, lids) in lids.iter_mut().enumerate() {
                 let [left, out] = cut_out(all, track);
                 all = left;
                 if !paved {
@@ -94,7 +94,7 @@ impl Trench {
                     let some: Vec<Triangle> = (out.iter())
                         .flat_map(|one| cut::between_floor_cuts(one, [x0, x1, to - long, to]))
                         .collect();
-                    lids[track].extend(add(&some, "late-floor-lid"));
+                    lids.extend(add(&some, "late-floor-lid"));
                 }
             }
             round.extend(add(&all, "late-floor-round"));
