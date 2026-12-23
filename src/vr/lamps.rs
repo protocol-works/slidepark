@@ -46,6 +46,15 @@ pub(super) fn are_chosen(name: &str) -> bool {
     Plan::of(name).is_some()
 }
 
+/// The spot light of a room that shows nothing where the light of 1936 is baked, and costs as much as
+/// any: what the projector of the picture house shines on is its screen, and the picture there has a
+/// light of its own.
+const SHOWS_NOTHING: [(&str, usize); 1] = [("house", 0)];
+/// A lamp that reaches no further than this lights something on a table.
+const ON_A_TABLE: f32 = 1.0;
+/// From how near such a lamp burns as it should, and from how far nobody misses it.
+const BENT_OVER: (f32, f32) = (0.5, 0.8);
+
 /// How many lamps a room has room for whose others are baked: one that throws a shadow, or a follow
 /// spot, and one that a puzzle has switched on.
 const BESIDE_BAKED: usize = 2;
@@ -89,6 +98,8 @@ impl Lamp {
 pub struct Dimmer {
     /// Fewer lamps than planned, for measuring.
     limit: Option<usize>,
+    /// Seconds since the last time it chose.
+    pub(super) dt: f32,
     scenes: Vec<(&'static str, [Lamp; MOST])>,
 }
 
@@ -97,6 +108,12 @@ impl Dimmer {
     #[must_use]
     pub const fn with_limit(mut self, limit: Option<usize>) -> Self {
         self.limit = limit;
+        self
+    }
+
+    /// Notes that `dt` seconds have passed since it last chose. Call it before each frame.
+    pub const fn after(&mut self, dt: f32) -> &mut Self {
+        self.dt = dt;
         self
     }
 
@@ -121,7 +138,7 @@ impl Dimmer {
         let lamps = &mut self.scenes[at].1;
         let mut scores = [0.0_f32; MOST];
         let baked = baked.and_then(|(light, film)| {
-            light.show(scene, film);
+            light.show(scene, film, (eye, self.dt));
             let light: &FilmLight = light;
             light.is_shown().then_some(light)
         });
@@ -131,12 +148,18 @@ impl Dimmer {
             light.cast_shadow &= plan.shadow == Some(at);
         }
         let spots = scene.spot_lights().len();
+        let idle =
+            (baked.and(SHOWS_NOTHING.iter().find(|(room, _)| *room == name))).map(|(_, at)| *at);
         for (at, (light, (lamp, score))) in (scene.spot_lights().iter())
             .zip(lamps.iter_mut().zip(&mut scores))
             .enumerate()
         {
             lamp.meet(light.intensity);
-            lamp.live = baked.map_or(lamp.full, |b| b.spot_left(at, light.position, lamp.full));
+            lamp.live = match baked {
+                Some(_) if idle == Some(at) => 0.0,
+                Some(baked) => baked.spot_left(at, light.position, lamp.full),
+                None => lamp.full,
+            };
             // The shadow stays, whatever it costs.
             if !light.cast_shadow {
                 *score = matters(lamp.live, light.position, eye);
@@ -149,7 +172,9 @@ impl Dimmer {
             .enumerate()
         {
             lamp.meet(light.intensity);
-            lamp.live = baked.map_or(lamp.full, |b| b.point_left(at, light.position, lamp.full));
+            lamp.live = baked.map_or(lamp.full, |b| {
+                b.point_left(at, light.position, lamp.full) * worth(light, eye)
+            });
             *score = matters(lamp.live, light.position, eye);
         }
         let first_out = nth(&scores, free);
@@ -171,6 +196,16 @@ impl Dimmer {
 /// How much a lamp matters to somebody at `eye`.
 fn matters(intensity: f32, at: Vec3, eye: Vec3) -> f32 {
     intensity.max(0.0) / (1.0 + at.distance_squared(eye))
+}
+
+/// How much of its light somebody at `eye` would miss.
+fn worth(light: &PointLight, eye: Vec3) -> f32 {
+    if light.range > ON_A_TABLE {
+        return 1.0;
+    }
+    let (near, far) = BENT_OVER;
+    let there = ((far - light.position.distance(eye)) / (far - near)).clamp(0.0, 1.0);
+    there * there * (3.0 - 2.0 * there)
 }
 
 /// How much of its light a lamp keeps that matters as much as `score`, when the most important one

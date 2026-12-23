@@ -273,6 +273,7 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
 const BAKED: &[fn(&mut Scene) -> f32] = &[
     |scene| at_rest(scene, None, true),
     |scene| at_rest(scene, None, false),
+    |scene| at_rest(scene, Some(60.0), true),
     |scene| at_rest(scene, Some(60.0), false),
 ];
 

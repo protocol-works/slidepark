@@ -184,7 +184,7 @@ fn bake_or_load(
                 light
             }
         };
-        with_mirror(light, built, lit, settings)
+        with_mirror(light, built, (lit, daylight), settings)
     };
     if let SecondLight::Export(folder) = store.second {
         let path = folder.join(name);
@@ -339,16 +339,16 @@ fn on_top((day, daylight): (&BakedLight, f32), lit: &Scene, settings: &BakeSetti
     light
 }
 
-/// The `light` of the lamps in `lit`, laid out by `settings`, without what comes from the picture that
+/// The `light` of the lamps in `lit` and so much `daylight`, laid out by `settings`, without what comes from the picture that
 /// the room `built` reflects in it; and that picture.
 fn with_mirror(
     mut light: BakedLight,
     built: &Scene,
-    lit: &Scene,
+    (lit, daylight): (&Scene, f32),
     settings: &BakeSettings,
 ) -> (BakedLight, EnvironmentMap) {
     let settings = settings.clone().with_bounces(0);
-    let mirror = Mirror::of(built, lit, &light);
+    let mirror = Mirror::of(built, lit, &light, daylight);
     let mut texels = decode(&light);
     mirror.take_from(lit, &settings, &mut texels, &mut light.probes);
     (light.rgba, light.intensity) = super::encode(&texels, BRIGHTEST);
@@ -463,7 +463,7 @@ mod tests {
         // The lamps in the scene are as they were, and so is today.
         assert!(scene.point_lights().iter().all(|l| l.intensity == 0.0));
         assert_eq!(light_in(&scene), light_in(&today));
-        light.show(&mut scene, true);
+        light.show(&mut scene, true, (Vec3::ZERO, 0.1));
         let (floor, probe) = light_in(&scene);
         assert!(
             floor > light_in(&today).0 * 1.2,
@@ -488,7 +488,7 @@ mod tests {
         for (to, left) in [(0.5, 1.0), (0.25, 0.5)] {
             turn(&mut scene, to);
             for _ in 0..2 {
-                light.show(&mut scene, true);
+                light.show(&mut scene, true, (Vec3::ZERO, 0.1));
                 assert!(
                     (light_in(&scene).0 - floor * left).abs() < floor * 1e-4,
                     "{to}"
@@ -498,7 +498,7 @@ mod tests {
             }
         }
         turn(&mut scene, 1.0);
-        light.show(&mut scene, false);
+        light.show(&mut scene, false, (Vec3::ZERO, 0.1));
         assert_eq!(light_in(&scene), light_in(&today));
 
         // What is exported is what a shipped game shows, without tracing anything.
@@ -507,14 +507,18 @@ mod tests {
             ..store
         };
         let (mut baked, light) = lit(BakeQuality::Final, &store);
-        light.expect("baked").show(&mut baked, true);
+        light
+            .expect("baked")
+            .show(&mut baked, true, (Vec3::ZERO, 0.1));
         let shipped = Files::disk(&dir);
         let store = LightStore {
             second: &SecondLight::On,
             ..LightStore::new(&dir, &shipped)
         };
         let (mut scene, light) = lit(BakeQuality::Shipped, &store);
-        light.expect("shipped").show(&mut scene, true);
+        light
+            .expect("shipped")
+            .show(&mut scene, true, (Vec3::ZERO, 0.1));
         assert_eq!(light_in(&scene), light_in(&baked));
         let _ = std::fs::remove_dir_all(dir);
     }

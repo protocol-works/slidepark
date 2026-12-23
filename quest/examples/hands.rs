@@ -128,7 +128,7 @@ fn main() -> BuildResult<()> {
         let Some(name) = shot.filter(|name| only.as_ref().is_none_or(|o| o.contains(name))) else {
             return;
         };
-        cfg.clamp_stage_lights(game, origin.position, &mut dimmer);
+        cfg.clamp_stage_lights(game, origin.position, dimmer.after(60.0));
         let Some(view) = game.view(1.0) else { return };
         let mut views: XrStereoViews = frame.views;
         for eye in [&mut views.left, &mut views.right] {

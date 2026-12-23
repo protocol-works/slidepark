@@ -3,7 +3,7 @@
 //! pass, as on the headset, if this computer can: then the draws and triangles are the headset's.
 //!
 //! usage: cargo run --release --example stereo -- ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then] [list] [whole]
-//!   [every] [ride=LINK]
+//!   [every] [ride=LINK] [lamps=N] [reels=N]
 //!   ASSETS_DIR is the folder `quest/run.sh` packs (`out/quest/assets`); PLACE is a zone or a link
 //!   by name (`pier`, `film-house-pier`); FINISH is `direct`,
 //!   `low`, `balanced` or `high`; PRESET is `raw`, `performance`, `balanced`, `fidelity` or
@@ -15,6 +15,8 @@
 //!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes;
 //!   `occlusion` lets the GPU leave out what lies behind something, `moves` compares each picture with
 //!   one where it leaves out nothing, during sudden movements of the head (see `head_moves`);
+//!   `lamps` leaves on at most so many lamps beside the baked light, like the app's setting;
+//!   `reels` comes back to a room of the third lap with so many reels already found;
 //!   `release` lets go of the pixels of all textures after the first picture, as the headset does.
 
 mod both_eyes;
@@ -31,6 +33,7 @@ use slidepark::files::Bytes;
 use slidepark::game::Stage;
 use slidepark::quality::QualityPreset;
 use slidepark::render::write_png;
+use slidepark::route::Later;
 use slidepark::vr::lamps::Dimmer;
 use slidepark::vr::{VrFinish, VrPreset};
 use slidepark::world::{LoadOptions, World, link_index, zone_index};
@@ -131,14 +134,20 @@ fn main() -> BuildResult<()> {
     let said = |word: &str| rest.iter().skip(3).any(|given| given == word);
     let occlusion = said("occlusion").then_some(true);
     painter = painter.with_occlusion(occlusion);
-    let mut run = Playthrough::new(world, route)?;
+    let reels = (rest.iter().find_map(|given| given.strip_prefix("reels=")))
+        .map(str::parse)
+        .transpose()?;
+    let mut run = Playthrough::new(world, route)?.at_later(reels.map(Later::Summer));
     let mut moves = said("moves").then(|| head_moves::Moves::new(finish, vr.as_ref(), occlusion));
     let listing = said("list");
     let every = said("every");
     if said("then") {
         run.game = run.game.with_goggles_settled();
     }
-    let mut dimmer = Dimmer::default();
+    let lamps = (rest.iter().find_map(|given| given.strip_prefix("lamps=")))
+        .map(str::parse)
+        .transpose()?;
+    let mut dimmer = Dimmer::default().with_limit(lamps);
     let mut rig = None;
     let mut shots = 0;
     // Of the shadows, how many were drawn, and how many of those were as in the frame before.
@@ -162,7 +171,11 @@ fn main() -> BuildResult<()> {
             let look = look.normalize_or(Vec3::NEG_Z);
             // What the headset does to a scene before each frame.
             let scene = match &vr {
-                Some(cfg) => cfg.clamp_stage_lights(&mut run.game, eye, &mut dimmer),
+                Some(cfg) => {
+                    // Between two pictures there is time enough for all light to settle.
+                    let dt = if every { TICK } else { 60.0 };
+                    cfg.clamp_stage_lights(&mut run.game, eye, dimmer.after(dt))
+                }
                 None => match run.game.stage() {
                     Stage::Zone(at) => (run.game.world.zones.get_mut(at))
                         .and_then(Option::as_mut)

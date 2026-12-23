@@ -41,8 +41,10 @@ impl Mirror {
         Self { map, even }
     }
 
-    /// The room `scene`, which wears the lightmap `light`, with the lamps of `lit`.
-    pub(super) fn of(scene: &Scene, lit: &Scene, light: &BakedLight) -> Self {
+    /// The room `scene`, which wears the lightmap `light`, with the lamps of `lit`. The less of its
+    /// `daylight` it has, the fainter its lamps are here: its dark walls have no more even light to
+    /// give for them.
+    pub(super) fn of(scene: &Scene, lit: &Scene, light: &BakedLight, daylight: f32) -> Self {
         let from = (Vec3::from(light.volume_min) + Vec3::from(light.volume_max)) * 0.5;
         let lamps = discs(lit, from);
         let caster = lit.raycaster();
@@ -57,7 +59,7 @@ impl Mirror {
                 let shine: Vec3 = (lamps.iter())
                     .map(|(at, bright)| {
                         let off = dir.angle_between(*at) / DISC;
-                        *bright * (-off * off).exp()
+                        *bright * daylight * (-off * off).exp()
                     })
                     .sum();
                 pixels.push((seen * ROOM + shine).to_array());

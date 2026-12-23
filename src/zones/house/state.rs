@@ -16,6 +16,7 @@ use relic::prelude::*;
 use super::cast::{self, GUESTS, NEAREST, READER};
 use super::corn::{self, Corn};
 use super::drain::Drain;
+use super::lights;
 use super::lost::{Lost, looks_at};
 use super::premiere::{self, Gala, Night};
 use super::props::HOOK;
@@ -228,9 +229,9 @@ impl House {
         if self.year == Year::Today || self.reels == 0 {
             0.0
         } else if self.wants_reel() && (self.time * 0.8).fract() > 0.6 {
-            3.0
+            lights::HOIST.1
         } else {
-            9.0
+            lights::HOIST.0
         }
     }
 

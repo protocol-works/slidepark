@@ -7,6 +7,16 @@ use relic::prelude::*;
 const MARGIN: f32 = 1.05;
 /// How much of what was baked of it a lamp must burn with for the light it is in to be shown.
 const BURNS: f32 = 0.5;
+/// How much of the light a room takes from its walls alone they keep, for its lamps are in it.
+const KEPT: f32 = 0.65;
+/// What is left of a lamp and too little to be seen.
+const NOTHING: f32 = 0.15;
+/// How much more of the daylight than there is in a light the room may have when it is shown.
+const DIM: f32 = 1.3;
+/// How fast the light of a room whose lamps have gone down or up gets as bright as it should, by the
+/// second, and how far off it may be then.
+const EASES: f32 = 1.5;
+const OFF: (f32, f32) = (0.4, 2.5);
 /// How far from where it was baked a lamp is another one.
 const SAME: f32 = 0.02;
 /// The scene's share of the brightness of its reflections; the map's own makes up for it. The
@@ -96,6 +106,14 @@ fn sample(scene: &Scene, texture: TextureId, mirror: Option<EnvironmentConfig>) 
     sample
 }
 
+/// How bright it is at `eye` with `probes`, before their intensity.
+fn at_eye(probes: Option<&IrradianceVolume>, eye: Vec3) -> f32 {
+    probes.map_or(0.0, |probes| {
+        let light: f32 = probes.sample_ambient(eye).iter().sum();
+        light / probes.effective_intensity().max(1e-6)
+    })
+}
+
 impl Look {
     /// The light that is in `scene` as it was built, on the walls as `map`.
     pub(super) fn today(scene: &Scene, map: Lightmap) -> Self {
@@ -167,6 +185,10 @@ pub struct FilmLight {
     /// How bright the room has its walls and its probes.
     walls: Level,
     air: Level,
+    /// How bright the probes were made, and how many times too bright everything still is because the
+    /// lamps have just gone down or up.
+    given: f32,
+    eases: f32,
 }
 
 impl FilmLight {
@@ -179,13 +201,19 @@ impl FilmLight {
             looks: std::iter::once(today).chain(others).collect(),
             shown: 0,
             worn_by: Some(worn_by),
+            given: 1.0,
+            eases: 1.0,
         }
     }
 
     /// Shows the light of 1936 in `scene`, or today's. Call it before each frame, after the room has
     /// been drawn: it does something only when the year, a lamp or the room's own light changes. What
     /// is shown has to be taken from the lamps as well, which is why only [`crate::vr`] calls this.
-    pub(crate) fn show(&mut self, scene: &mut Scene, film: bool) {
+    ///
+    /// A lamp that goes out is out at once. But where the whole room gets darker or brighter, the
+    /// next light begins as bright as the last one was at the player's `eye`, and is as it should be a
+    /// moment later: `dt` seconds have passed since the last call.
+    pub(crate) fn show(&mut self, scene: &mut Scene, film: bool, (eye, dt): (Vec3, f32)) {
         let worn = (scene.meshes().iter())
             .find(|mesh| Some(mesh.node) == self.worn_by)
             .and_then(|mesh| mesh.lightmap);
@@ -195,9 +223,19 @@ impl FilmLight {
         }
         let look = if film { self.fitting(scene) } else { 0 };
         let turned = look != self.shown;
-        if !turned && !(film && fresh) {
+        let easing = film && self.eases != 1.0;
+        if !turned && !(film && fresh) && !easing {
             return;
         }
+        self.eases += (1.0 - self.eases) * (1.0 - (-dt * EASES).exp());
+        if (self.eases - 1.0).abs() < 0.01 {
+            self.eases = 1.0;
+        }
+        let dims = turned
+            && film
+            && self.shown > 0
+            && self.looks[self.shown].daylight != self.looks[look].daylight;
+        let before = at_eye(scene.irradiance_volume.as_ref(), eye) * self.given;
         if turned {
             let next = self.looks[look].probes.take();
             let map = self.looks[look].mirror.0.take();
@@ -208,8 +246,21 @@ impl FilmLight {
             self.shown = look;
         }
         let share = |level: Level| (level.share / self.looks[look].daylight).min(1.0);
-        let (walls, air) = (share(self.walls), share(self.air));
+        let air = share(self.air);
+        let walls = share(self.walls);
+        let walls = if film {
+            walls + (air.max(walls) - walls) * KEPT
+        } else {
+            walls
+        };
         let to = &self.looks[look];
+        if dims {
+            let after = at_eye(scene.irradiance_volume.as_ref(), eye) * self.air.full * air;
+            self.eases = (before / after.max(1e-6)).clamp(OFF.0, OFF.1);
+        } else if turned {
+            self.eases = 1.0;
+        }
+        let (walls, air) = (walls * self.eases, air * self.eases);
         let (texture, bright) = (to.texture, self.walls.write(to.intensity, walls, film));
         for at in 0..scene.meshes().len() {
             let mesh = &scene.meshes()[at];
@@ -223,16 +274,18 @@ impl FilmLight {
             }
         }
         if let Some(probes) = &mut scene.irradiance_volume {
-            probes.intensity = self.air.write(self.air.full, air, film);
+            self.given = self.air.write(self.air.full, air, film);
+            probes.intensity = self.given;
         }
         scene.environment_intensity = to.mirror.1 * if film { walls } else { 1.0 };
     }
 
-    /// The light of 1936 whose lamps all burn in `scene`, the one with the most lamps first. If
-    /// there is none, it stays as it is.
+    /// The light of 1936 whose lamps all burn in `scene`, the one with the most lamps first, and not
+    /// one that is much darker than the room still is. If there is none, it stays as it is.
     fn fitting(&self, scene: &Scene) -> usize {
+        let dim = |look: &Look| self.walls.share <= look.daylight * DIM;
         (1..self.looks.len())
-            .find(|at| self.looks[*at].burns_in(scene))
+            .find(|at| dim(&self.looks[*at]) && self.looks[*at].burns_in(scene))
             .unwrap_or_else(|| self.shown.max(1))
     }
 
@@ -269,8 +322,10 @@ impl FilmLight {
     fn left(&self, lamps: &[Option<Lamp>], at: usize, place: Vec3, now: f32) -> f32 {
         match lamps.get(at).copied().flatten() {
             Some(lamp) if lamp.at.distance_squared(place) < SAME * SAME => {
-                let share = (self.walls.share / self.looks[self.shown].daylight).min(1.0);
-                (now - lamp.intensity * share * MARGIN).max(0.0)
+                // What a shadow takes from the walls alone is not missing in the air.
+                let level = self.walls.share.max(self.air.share);
+                let share = (level / self.looks[self.shown].daylight).min(1.0);
+                (now - lamp.intensity * share * MARGIN - NOTHING).max(0.0)
             }
             _ => now,
         }
@@ -290,6 +345,8 @@ impl FilmLight {
             worn_by: None,
             walls: Level::new(1.0),
             air: Level::new(1.0),
+            given: 1.0,
+            eases: 1.0,
         }
     }
 }
@@ -314,13 +371,15 @@ mod tests {
         let mut light = FilmLight::with_lamps_of(&lamps(2.0, 0.0));
         assert_eq!(light.point_left(0, LAMP, 2.0), 0.0);
         assert_eq!(light.point_left(0, LAMP, 1.5), 0.0);
-        assert!((light.point_left(0, LAMP, 5.0) - 2.9).abs() < 1e-5);
+        assert!((light.point_left(0, LAMP, 5.0) - 2.75).abs() < 1e-5);
         assert_eq!(light.point_left(0, LAMP + Vec3::X, 2.0), 2.0);
         assert_eq!(light.point_left(1, -LAMP, 3.0), 3.0);
         assert_eq!(light.spot_left(0, LAMP, 3.0), 3.0);
         // In a room that has turned its light down there is less of it on the walls.
         light.walls.read(0.5);
-        assert!((light.point_left(0, LAMP, 2.0) - 0.95).abs() < 1e-5);
+        assert_eq!(light.point_left(0, LAMP, 2.0), 0.0);
+        light.air.read(0.5);
+        assert!((light.point_left(0, LAMP, 2.0) - 0.8).abs() < 1e-5);
         light.shown = 0;
         assert_eq!(light.point_left(0, LAMP, 2.0), 2.0);
     }
@@ -339,19 +398,57 @@ mod tests {
             (0.0, 0.0, 2),
         ] {
             let mut scene = lamps(left, right);
-            light.show(&mut scene, true);
+            light.show(&mut scene, true, (Vec3::ZERO, 0.1));
             assert_eq!(light.shown, look, "{left} {right}");
         }
         // One that a puzzle has moved leaves no light where it was.
         let mut scene = lamps(2.0, 1.0);
         scene.point_lights_mut()[0].position.y += 0.5;
-        light.show(&mut scene, true);
+        light.show(&mut scene, true, (Vec3::ZERO, 0.1));
         assert_eq!(light.shown, 2);
         assert_eq!(light.point_left(0, LAMP + Vec3::Y * 0.5, 2.0), 2.0);
-        light.show(&mut lamps(2.0, 1.0), true);
+        light.show(&mut lamps(2.0, 1.0), true, (Vec3::ZERO, 0.1));
         assert_eq!(light.shown, 1);
-        light.show(&mut lamps(2.0, 1.0), false);
+        light.show(&mut lamps(2.0, 1.0), false, (Vec3::ZERO, 0.1));
         assert_eq!(light.shown, 0);
+    }
+
+    /// The whole room gets darker with its lamps, and not in one step where the player stands.
+    #[test]
+    fn a_room_whose_lamps_go_down_starts_as_bright_as_it_was() {
+        const EYE: Vec3 = Vec3::new(4.0, 0.0, 0.0);
+        // Bright at the player's end of the room only.
+        let probes = |bright: f32| {
+            IrradianceVolume::from_fn(Vec3::ZERO, EYE, [2, 1, 1], |at| {
+                AmbientCube::uniform([if at == EYE { bright } else { 0.01 }; 3])
+            })
+        };
+        let mut light = FilmLight::with_lamps_of(&lamps(2.0, 2.0));
+        let mut dark = FilmLight::with_lamps_of(&lamps(0.2, 0.2)).looks.remove(1);
+        (dark.texture, dark.daylight) = (TextureId::from_raw(7), 0.25);
+        dark.probes = Some(probes(0.4));
+        light.looks.push(dark);
+        light.walls.read(0.3);
+        let mut room = lamps(2.0, 2.0);
+        room.irradiance_volume = Some(probes(0.8));
+        let mut step = |bright: f32, light: &mut FilmLight| {
+            for lamp in room.point_lights_mut() {
+                lamp.intensity = bright;
+            }
+            light.show(&mut room, true, (EYE, 0.025));
+            let probes = room.irradiance_volume.as_ref().expect("probes");
+            probes.sample_ambient(EYE)[0]
+        };
+        let mut last = step(2.0, &mut light);
+        assert_eq!((light.shown, light.eases), (1, 1.0));
+        for frame in 0..200 {
+            let now = step(0.2, &mut light);
+            assert_eq!(light.shown, 2);
+            assert!((now - last).abs() < 0.03, "{frame}: {last} {now}");
+            last = now;
+        }
+        assert_eq!(light.eases, 1.0);
+        assert!((last - 0.4).abs() < 1e-3, "{last}");
     }
 
     /// A room that has less of its light in 1936, and writes how much whenever the year changes.
@@ -368,7 +465,7 @@ mod tests {
             let air = scene.irradiance_volume.as_mut().expect("probes");
             air.intensity = if film { full * LEFT } else { full };
             for _ in 0..2 {
-                light.show(&mut scene, film);
+                light.show(&mut scene, film, (Vec3::ZERO, 0.1));
                 let air = scene.irradiance_volume.as_ref().expect("probes").intensity;
                 assert!((air - full).abs() < 1e-4, "{film}: {air}");
             }

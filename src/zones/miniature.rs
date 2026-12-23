@@ -59,7 +59,7 @@ use crate::zone::{
 use cast::{Cast, Lofts};
 use loft::BORE;
 use paints::Paints;
-use scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, outside};
+use scale::{LOFT_BACK, LOFT_FRONT, LOFT_X, TABLE_MAX, TABLE_MIN, TABLE_TOP, outside};
 use state::{MOUTH, STEP_COLOUR, STEP_REEL, STEP_TREE, Stage, WHEEL_AT};
 use window::HATCH;
 
@@ -91,21 +91,41 @@ fn on_the_set() -> Vec3 {
     outside(Vec3::new(-0.2, 0.8, -0.2))
 }
 
-/// The lamps of 1936 for a headset (see [`BakeSpec::film_lamps`]): those of the set outside, and those
-/// that are left when somebody has pulled the cord. The one over the table shines on things that move,
-/// and stays alive.
-const BAKED: &[fn(&mut Scene) -> f32] = &[|scene| only(scene, [1, 2]), |scene| only(scene, [2, 2])];
+/// The lamps of 1936 for a headset (see [`BakeSpec::film_lamps`]): all of them while the picture runs
+/// on the wall, all without what it throws back, and the one that is left when somebody has pulled the
+/// cord. The picture does not burn evenly: it is baked as bright as it gets, and never burns with less
+/// than half of that.
+const BAKED: &[fn(&mut Scene) -> f32] = &[
+    |scene| only(scene, &[0, 1, 2], 2.27),
+    |scene| only(scene, &[0, 1, 2], 0.0),
+    |scene| only(scene, &[2], 0.0),
+];
 
-/// Leaves only the spot lights number `which` in `scene`, as they are in the film.
-fn only(scene: &mut Scene, which: [usize; 2]) -> f32 {
+/// Leaves only the spot lights number `which` in `scene`, as they are in the film, and so much of what
+/// the running picture throws back.
+fn only(scene: &mut Scene, which: &[usize], picture: f32) -> f32 {
     for (at, lamp) in scene.spot_lights_mut().iter_mut().enumerate() {
         let film = LIGHTS.get(at).filter(|_| which.contains(&at));
         lamp.intensity = film.map_or(0.0, |light| light.film);
     }
     for lamp in scene.point_lights_mut() {
-        lamp.intensity = 0.0;
+        let glows = lamp.position == projector::GLOWS;
+        lamp.intensity = if glows { picture } else { 0.0 };
     }
+    scene.add(slab());
     1.0
+}
+
+/// What stands for the table where its shadow is baked: the table itself is made after the light.
+fn slab() -> Mesh {
+    const THICK: f32 = 0.1;
+    let (size, middle) = (TABLE_MAX - TABLE_MIN, (TABLE_MAX + TABLE_MIN) * 0.5);
+    let look = StandardMaterial::from_hex(0x808080);
+    Mesh::new(BoxGeometry::new(size.x, THICK, size.y), look).with_position(Vec3::new(
+        middle.x,
+        TABLE_TOP - THICK * 0.5,
+        middle.y,
+    ))
 }
 
 /// Where one gets to one's feet, and what one looks at: from this corner the cinema and the dome are

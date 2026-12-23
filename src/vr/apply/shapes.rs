@@ -100,7 +100,7 @@ fn roughness(name: &str) -> f32 {
     match name {
         "sponge" => 4.0,
         "outside-sponge" | "outside-trees" => 2.5,
-        "hotel-guest" => 0.4,
+        "hotel-guest" => 0.8,
         _ => 1.0,
     }
 }

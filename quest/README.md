@@ -112,9 +112,11 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   into a second light on top of today's (`quest/light/<room>-1936.{png,bin,hdr}`). It takes the
   place of the first when the year changes, and stays on the GPU, so that the change costs no
   upload. A lamp that a puzzle moves or makes brighter adds what is not baked, and at most two such
-  lamps burn at once: the lighthouse, the follow spot, the projector, the lamp over the model.
-  Where a puzzle puts a lamp out, there is another such light without it (`-1936-2`, `-1936-3`;
-  `src/bake/shown.rs` chooses). The flat game knows nothing of it.
+  lamps burn at once, such as the lighthouse and the follow spots. Most views have none, and the
+  miniature has no shadow map either: its table throws a baked shadow, and what lies loose throws
+  none. Where a puzzle or the evening changes the lamps, there is another such light (`-1936-2` and
+  so on; `src/bake/shown.rs` chooses): one for each way the lamp over the hoist blinks, and one for
+  the house with its lamps down. The flat game knows nothing of it.
   The bake lets light through where the lamp's shadow map does: far from the lamp its bias is metres
   deep, and the rooms were lit that way. The shine on brass and lacquer comes from a picture of the
   room with its lamps that everything reflects (`src/bake/mirror.rs`, the `.hdr`); the even light that

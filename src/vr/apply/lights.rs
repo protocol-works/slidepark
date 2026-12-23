@@ -65,7 +65,7 @@ impl VrConfig {
             dimmer.choose(scene, name, eye, baked);
             super::gather::follow(scene);
         } else if let Some((light, _)) = baked {
-            light.show(scene, false);
+            light.show(scene, false, (eye, dimmer.dt));
         }
     }
 

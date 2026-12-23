@@ -333,7 +333,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     },
                 );
                 if settings.apply_vr_scene
-                    && let Some(scene) = settings.vr.clamp_stage_lights(game, eye, &mut dimmer)
+                    && let Some(scene) = settings.vr.clamp_stage_lights(game, eye, dimmer.after(dt))
                     && let Some(film) = settings.film
                 {
                     film.apply(scene, eye, look);

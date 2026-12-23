@@ -74,10 +74,20 @@ pub fn hang(scene: &mut Scene) -> (usize, usize) {
 }
 
 /// The light of 1936 that is baked, with the lamps up: those on the walls, and the screen as bright as
-/// it gets. When the lamps go down, so does all that is baked.
-pub const BAKED: &[fn(&mut Scene) -> f32] = &[|scene| {
+/// it gets. The lamp over the hoist comes with the first reel and blinks while the hoist waits for one,
+/// so there is a light for each way it burns. When the lamps are down there is one more.
+pub const BAKED: &[fn(&mut Scene) -> f32] = &[
+    |scene| lit(scene, HOIST.0),
+    |scene| lit(scene, HOIST.1),
+    |scene| lit(scene, 0.0),
+    dark,
+];
+
+/// Sets the lamps to what is baked, with so much of the one over the `hoist`.
+fn lit(scene: &mut Scene, hoist: f32) -> f32 {
     for lamp in scene.spot_lights_mut() {
-        lamp.intensity = 0.0;
+        let over_it = lamp.position == super::props::LAMP;
+        lamp.intensity = if over_it { hoist } else { 0.0 };
     }
     for lamp in scene.point_lights_mut() {
         let known = GLOWS.iter().find(|(_, at, ..)| *at == lamp.position);
@@ -88,7 +98,56 @@ pub const BAKED: &[fn(&mut Scene) -> f32] = &[|scene| {
         }
     }
     1.0
-}];
+}
+
+/// Sets the lamps to what is left when those of the house are down. The screen is baked in the hue of
+/// the sunset it ends with, and as bright as between silver and that: on grey film nobody sees a hue.
+fn dark(scene: &mut Scene) -> f32 {
+    const HUE: f32 = 1.13;
+    /// A little more than is left of the lamps in the end: for a new scene they stay up a little.
+    const LAMPS: f32 = 0.125;
+    for lamp in scene.spot_lights_mut() {
+        lamp.intensity = 0.0;
+    }
+    if let Some(lamp) = scene.spot_lights_mut().get_mut(self::LAMPS.1) {
+        spill(lamp, SHINES);
+    }
+    for lamp in scene.spot_lights_mut() {
+        if lamp.position == FAR.0 {
+            lamp.color = SUNSET;
+            lamp.intensity = FAR.2 * SHINES * HUE;
+        } else if lamp.position == super::props::LAMP {
+            lamp.intensity = HOIST.0;
+        }
+    }
+    for lamp in scene.point_lights_mut() {
+        let known = GLOWS.iter().find(|(_, at, ..)| *at == lamp.position);
+        lamp.intensity = match known {
+            Some((Kind::Screen, _, bright, _)) => {
+                lamp.color = SUNSET;
+                bright * SHINES * 1.5 * HUE
+            }
+            Some((Kind::House, _, bright, _)) => bright * LAMPS,
+            None => 0.0,
+        };
+    }
+    DOWN.0
+}
+
+/// Makes `lamp` what spills out of the booth, with `bright` of it.
+fn spill(lamp: &mut SpotLight, bright: f32) {
+    let (from, to, full, (inner, outer)) = SPILL;
+    lamp.position = from;
+    lamp.direction = (to - from).normalize_or(Vec3::NEG_Z);
+    (lamp.inner_angle, lamp.outer_angle) = (inner, outer);
+    lamp.color = WHITE;
+    // Without one it leaves no trace in the air.
+    lamp.cast_shadow = false;
+    lamp.intensity = full * bright;
+}
+
+/// What the lamp over the hoist burns with, and what is left of that while it blinks.
+pub const HOIST: (f32, f32) = (9.0, 3.0);
 /// How bright the screen is baked: a little less than it gets, so that nothing is left to add.
 const SHINES: f32 = 0.96;
 
@@ -159,14 +218,7 @@ impl Lights {
         // The roof is whole, so there is no sun, and its lamp is free for what the booth spills.
         if let (Some(lamp), Some(sun)) = (lamps.get_mut(LAMPS.1), &self.sun) {
             if film {
-                let (from, to, bright, (inner, outer)) = SPILL;
-                lamp.position = from;
-                lamp.direction = (to - from).normalize_or(Vec3::NEG_Z);
-                (lamp.inner_angle, lamp.outer_angle) = (inner, outer);
-                lamp.color = WHITE;
-                // Without one it leaves no trace in the air.
-                lamp.cast_shadow = false;
-                lamp.intensity = bright * dark * (0.9 + 0.1 * flicker);
+                spill(lamp, dark * (0.9 + 0.1 * flicker));
             } else {
                 *lamp = SpotLight {
                     intensity: lamp.intensity,
