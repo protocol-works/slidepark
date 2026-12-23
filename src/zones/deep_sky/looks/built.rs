@@ -10,7 +10,7 @@ use relic::prelude::*;
 
 use self::shore::{balloon_stand, beach, jetty, lookout, view};
 use super::super::plan::{
-    BOARD, BOARD_FROM, BOARD_HALF, ISLANDS, LAMP, LAMP_STAR, LAWN, STAND, TOWER,
+    BENCH_LAMP, BOARD, BOARD_FROM, BOARD_HALF, ISLANDS, LAMP, LAMP_STAR, LAWN, TOWER,
 };
 use crate::assets::{TexKind, register};
 use crate::interact::kit::{Parts, plain};
@@ -31,6 +31,8 @@ struct Pile {
     bulbs: Parts,
     rope: Parts,
     sand: Parts,
+    /// Balloons, in three colours.
+    rubber: [Parts; 3],
 }
 
 const UP: Quat = Quat::IDENTITY;
@@ -54,6 +56,7 @@ pub fn add(
         bulbs: Parts::new(),
         rope: Parts::new(),
         sand: Parts::new(),
+        rubber: std::array::from_fn(|_| Parts::new()),
     };
     lamp_post(&mut pile, colliders);
     bench(&mut pile, colliders);
@@ -82,6 +85,9 @@ pub fn add(
         .with_double_sided(true)
         .with_rim(0.0)
         .with_translucency(0.4, 0xffe8c8);
+    // Tight and smooth, with a light in it from the other side.
+    let rubber = |hex: u32| plain(hex, 0.24, 0.0).with_translucency(0.35, hex);
+    let [red, white, blue] = pile.rubber;
     let sets = [
         ("lamp-iron", pile.iron, enamel.with_color_hex(0x2a4a40)),
         ("steel", pile.steel, steel.with_color_hex(0xd4dadc)),
@@ -99,20 +105,13 @@ pub fn add(
         ),
         ("rope", pile.rope, plain(0xb49a70, 0.95, 0.0)),
         ("castles", pile.sand, sand),
+        ("balloons-red", red, rubber(0xb01c1c)),
+        ("balloons-white", white, rubber(0xe8dcc0)),
+        ("balloons-blue", blue, rubber(0x1c6c90)),
     ];
     for (name, parts, look) in sets {
         scene.add(Mesh::new(Geometry::custom(parts.mesh()), look).with_name(name));
     }
-    let mut light = |at: Vec3, hex: u32, strength: f32, far: f32| {
-        scene.add_point_light(PointLight::new(at, hex, strength, far));
-    };
-    light(lamp, 0xffb060, 9.0, 11.0);
-    light(
-        ISLANDS[STAND].at + Vec3::new(1.7, 2.1, -1.0),
-        0xffb870,
-        6.0,
-        9.0,
-    );
     Ok((lamp, 0.8))
 }
 
@@ -224,6 +223,58 @@ fn bench(pile: &mut Pile, colliders: &mut Vec<Collider>) {
         half_extents: Vec3::new(0.85, 0.23, 0.25),
         rotation: turn,
     });
+    lantern(pile, BENCH_LAMP);
+}
+
+/// A storm lantern, its flame at `at`: somebody has left it burning on the seat.
+fn lantern(pile: &mut Pile, at: Vec3) {
+    pile.brass.turned(
+        &[
+            (0.0, -0.105),
+            (0.075, -0.105),
+            (0.078, -0.055),
+            (0.045, -0.040),
+            (0.040, -0.030),
+            (0.0, -0.030),
+        ],
+        20,
+        at,
+        UP,
+    );
+    pile.brass.turned(
+        &[
+            (0.036, 0.075),
+            (0.060, 0.080),
+            (0.050, 0.115),
+            (0.030, 0.135),
+            (0.034, 0.150),
+            (0.0, 0.158),
+        ],
+        20,
+        at,
+        UP,
+    );
+    pile.bulbs.egg(Vec3::new(0.020, 0.040, 0.020), at, UP);
+    for k in 0..4 {
+        let a = (k as f32 + 0.5) / 4.0 * TAU;
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        pile.brass.bent(
+            &[
+                at + out * 0.055 - Vec3::Y * 0.05,
+                at + out * 0.068,
+                at + out * 0.050 + Vec3::Y * 0.085,
+            ],
+            0.0035,
+            6,
+        );
+    }
+    let handle: Vec<Vec3> = (0..=12)
+        .map(|k| {
+            let a = k as f32 / 12.0 * std::f32::consts::PI;
+            at + Vec3::new(a.cos() * 0.066, 0.09 + a.sin() * 0.125, 0.0)
+        })
+        .collect();
+    pile.iron.bent(&handle, 0.003, 6);
 }
 
 /// The tower: a concrete-white frame, a ladder up its back, a platform with rails, and the board, that

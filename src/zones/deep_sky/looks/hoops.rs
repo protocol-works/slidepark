@@ -48,9 +48,9 @@ pub struct Hoops {
 
 impl Hoops {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
-        let iron = (ctx.assets.material(scene, "links", "rust_steel", 1.0)?)
-            .with_color_hex(0xd8dce4)
-            .with_metallic(0.45)
+        let iron = (ctx.assets.material(scene, "links", "rust_steel", 0.45)?)
+            .with_color_hex(0x5a6472)
+            .with_metallic(0.35)
             .with_rim(0.0);
         let mut frames = Parts::new();
         let mut all = Vec::new();

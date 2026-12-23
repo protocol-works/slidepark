@@ -103,23 +103,11 @@ fn star3(p: vec3<f32>, size: f32, few: f32) -> f32 {
     let b = hash31(i + 71.9);
     return smoothstep(size, 0.0, r) * smoothstep(few, 1.0, b);
 }
-fn lip(s: f32) -> f32 {
-    let t = clamp(s / CORNER, 0.0, 1.0);
-    return 1.62 - 0.30 * sin(t * 3.14159265 * 0.80) + 0.50 * smoothstep(0.62, 1.0, t);
-}
 @fragment
 fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     // A drawing has no barnacles, and what hangs in her mouth is not seen while it is shut.
     if (in.uv.x > 3.5 && in.uv.x < 5.5 && model.custom[0].w < 0.02) { discard; }
     if (in.uv.y > 0.885 && in.uv.x > 0.815 && in.uv.x < 1.0) { discard; }
-    let s = in.uv.x * STUMP;
-    let open = model.custom[0].w;
-    let hide = in.uv.x < 1.5 && in.uv.y < 0.748;
-    if (hide && open > 0.004 && s < CORNER + 0.004) {
-        let a = in.uv.y / 0.75 * 6.2831853;
-        let d = min(a, 6.2831853 - a) - lip(s);
-        if (d > -0.0009 && d < 0.0171) { discard; }
-    }
     let to_eye = scene.camera_pos.xyz - in.world_pos;
     let far = length(to_eye);
     let view = to_eye / max(far, 0.01);
@@ -143,6 +131,21 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     var glitter = star3((p + v * 0.10) * 7.0, 0.10 * away, 0.74) * 2.6;
     glitter += star3((p + v * 0.55) * 4.3 + 5.0, 0.085 * away, 0.70) * 5.0 * twinkle;
     glitter += star3((p + v * 1.30) * 2.4 + 9.0, 0.070 * away, 0.66) * 9.0;
+    // Whoever stands on her or before her sees that she has a skin: indigo, folded and pored, wet, with
+    // dust of stars in it as fine as salt.
+    let flesh = hide_of(in, view);
+    let near = smoothstep(19.0, 6.0, far) * fill * select(0.0, 1.0, in.uv.x < 1.5);
+    if (near > 0.0) {
+        n = normalize(mix(n, flesh.n, near));
+        let grain = dot(flesh.albedo, vec3<f32>(0.9));
+        let lit = 0.35 + 0.65 * max(n.y, 0.0) + 0.9 * max(dot(n, MOON), 0.0);
+        var skin = vec3<f32>(0.0060, 0.0085, 0.0300) + vec3<f32>(0.070, 0.095, 0.270) * grain * lit;
+        let gleam = max(dot(reflect(-view, n), MOON), 0.0);
+        skin += vec3<f32>(0.34, 0.42, 0.62) * (pow(gleam, 14.0) * 0.16 + pow(gleam, 90.0) * 0.55) * flesh.wet;
+        c = mix(c, skin + c * 0.34, near * 0.86);
+        let salt = star3(p * 23.0, 0.13, 0.80) * 1.5 + star3(p * 51.0 + 3.0, 0.17, 0.84) * 0.9 * smoothstep(9.0, 3.0, far);
+        glitter = glitter * mix(1.0, 0.7, near) + salt * near * (0.7 + 0.3 * twinkle);
+    }
     c += mix(vec3<f32>(0.75, 0.86, 1.0), vec3<f32>(1.0, 0.84, 0.62), k) * glitter;
 
     // She keeps her shape: light gathers along her outline, and she is darker below.
@@ -159,18 +162,21 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
         let threads = 0.45 + 0.75 * noise2(vec2<f32>(spoke * 9.0, r * 3.0)) + 0.35 * noise2(vec2<f32>(spoke * 27.0, r * 5.0 + 4.0));
         let pupil = smoothstep(0.20, 0.30, length(q * vec2<f32>(0.62, 1.25)));
         let iris = smoothstep(0.66, 0.54, r);
-        c = mix(vec3<f32>(0.010, 0.012, 0.030), mix(vec3<f32>(1.0, 0.70, 0.30), vec3<f32>(0.75, 0.24, 0.05), smoothstep(0.24, 0.62, r)) * threads * 1.15, iris) * (0.02 + 0.98 * pupil);
+        c = mix(vec3<f32>(0.010, 0.012, 0.030), mix(vec3<f32>(0.62, 0.34, 0.060), vec3<f32>(0.30, 0.105, 0.012), smoothstep(0.24, 0.62, r)) * threads * 1.10, iris) * (0.02 + 0.98 * pupil);
         let spark = q - vec2<f32>(0.16, 0.20);
         c += vec3<f32>(0.9, 0.95, 1.0) * smoothstep(0.085, 0.045, length(spark)) * 1.6;
-        c += vec3<f32>(0.25, 0.40, 0.95) * rim * 0.6;
+        // The moon stands in it as in a wet stone, and the lids are of her skin.
+        c += vec3<f32>(0.55, 0.64, 0.85) * pow(max(dot(reflect(-view, n), MOON), 0.0), 60.0) * 1.2;
+        c += vec3<f32>(0.25, 0.40, 0.95) * rim * 0.35;
+        c = mix(c, vec3<f32>(0.016, 0.021, 0.062) * (0.6 + 0.8 * max(n.y, 0.0)), flesh.lid);
     } else if (in.uv.x > 3.5 && in.uv.x < 5.5) {
         // What hangs in her mouth is spun light.
         let plate = fract(p.z * 23.0);
         c = mix(vec3<f32>(0.30, 0.45, 1.0), vec3<f32>(1.0, 0.75, 0.55), in.uv.y) * (0.10 + 0.75 * smoothstep(0.55, 0.95, plate)) * (0.4 + 0.6 * in.uv.y);
     }
     if (within) {
-        // Down her throat it gets lighter.
-        c = c * 0.8 + vec3<f32>(0.55, 0.40, 0.95) * 0.20 * smoothstep(-6.5, -3.0, p.z);
+        // Down her throat it gets lighter; her lips are dark.
+        c = c * 0.75 + vec3<f32>(0.55, 0.40, 0.95) * 0.085 * smoothstep(-5.8, -2.6, p.z);
     }
 
     // As a drawing she is hardly more than an outline of haze.
@@ -192,7 +198,7 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     let sparks = 0.16 + 0.84 * smoothstep(0.45, 0.80, noise3(p * 6.0 + t * 0.2)) * smoothstep(0.35, 0.7, noise3(p * 17.0));
     c = mix(pale, c, fill) + vec3<f32>(0.42, 0.58, 1.0) * brink * sparks * 1.2;
     // Uniform 4.y: how solid she is, for whoever stands before her.
-    let alpha = clamp(mix(ghost, mix(mix(0.72, 1.0, model.custom[4].y), 1.0, rim), fill) + brink * sparks * 0.5, 0.0, 1.0);
+    let alpha = clamp(mix(ghost, mix(mix(0.72 + 0.16 * near, 1.0, model.custom[4].y), 1.0, rim), fill) + brink * sparks * 0.5, 0.0, 1.0);
     return vec4<f32>(c, alpha);
 }
 "#;
@@ -247,7 +253,11 @@ pub const JAW_WGSL: &str = r#"var own = p;
         let t = clamp(along / CORNER, 0.0, 1.0);
         let lips = 1.62 - 0.30 * sin(t * 3.14159265 * 0.80) + 0.50 * smoothstep(0.62, 1.0, t);
         let a = v.uv.y / 0.75 * 6.2831853;
-        let low = select(0.0, 1.0, v.uv.y < 0.7505 && min(a, 6.2831853 - a) > lips + 0.004);
+        // Behind the corner of her mouth her cheek is drawn out between the two.
+        let under = min(a, 6.2831853 - a) - lips;
+        let cheek = max(along - CORNER, 0.0) * 9.0;
+        let drawn = select(step(0.004, under), smoothstep(0.0, cheek, under), cheek > 0.0);
+        let low = select(0.0, drawn, v.uv.y < 0.7505);
         // Her throat gives behind the corner of her mouth.
         let angle = -droop * low * smoothstep(CORNER + 0.115, CORNER - 0.040, along);
         p = HINGE + pitched(p - HINGE, angle);

@@ -7,17 +7,17 @@
 //! `through/her.rs`: her shape round the ride; `through/heart.rs`: the lantern, and who warms their hands
 //! at it; `through/shaders.rs`.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use relic::core::Vertex;
 use relic::glam::Vec4;
 use relic::prelude::*;
 
 use super::super::cord::Aboard;
-use super::super::meshkit::{Batch, smooth};
+use super::super::meshkit::{Batch, hoop, smooth};
 use super::super::rail::Rail;
 use super::kit::{RIDER, add_glass, along, glass};
-use super::strike::{Strikes, glow};
+use super::strike::{IN_A_ROW, Strikes, glow};
 use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::shared::Shared;
@@ -70,6 +70,44 @@ fn shaft(her: &Her) -> MeshData {
     parts.mesh()
 }
 
+/// What the trough hangs from where it climbs through her: a gilt cradle every few metres, on two rods
+/// from her spine, and a keel under it from one to the next.
+fn hang(gilt: &mut Batch, rail: &Rail, her: &Her) {
+    const APART: f32 = 2.8;
+    const WIDE: f32 = 0.99;
+    let from = rail.length() * 0.405;
+    let last = her.out - 2.2;
+    let many = ((last - from) / APART).max(0.0) as u32;
+    let mut cradles = Batch::new();
+    let foot = |s: f32| rail.position(s) - rail.frame(s).2 * (WIDE + 0.03);
+    for k in 0..=many {
+        let s = from + APART * k as f32;
+        let at = rail.position(s);
+        let (_, right, up) = rail.frame(s);
+        let on = rail.tangent(s);
+        hoop(&mut cradles, at, on, right, up, (WIDE, WIDE + 0.05), 0.05, 0.62 * PI, 30);
+        let spine = her.skin(her.share(at.x), 0.0, 0.75);
+        for side in [-1.0_f32, 1.0] {
+            let a = 0.62 * PI * side;
+            let rim = at + (right * a.sin() - up * a.cos()) * (WIDE + 0.02);
+            cradles.rod(rim, spine, 0.03, 10);
+        }
+        for piece in 0..4 {
+            let a = s + APART * piece as f32 / 4.0;
+            if k < many {
+                cradles.rod(foot(a), foot(a + APART / 4.0), 0.035, 8);
+            }
+        }
+    }
+    for mut mesh in cradles.finish() {
+        for vertex in &mut mesh.vertices {
+            // None of her ribs.
+            vertex.uv[1] = 60.0;
+        }
+        gilt.append(&mesh, Mat4::IDENTITY);
+    }
+}
+
 pub fn dress(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -103,6 +141,7 @@ pub fn dress(
         her.rib(&mut gilt, &mut feet, k);
     }
     her.spine(&mut gilt);
+    hang(&mut gilt, rail, &her);
     let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{GILT_WGSL}"))
         .with_uniform(0, middle.extend(0.0).to_array())
         .with_uniform(1, blows.extend(1.0).to_array());
@@ -186,11 +225,16 @@ pub fn dress(
     // Her heart is a light, too: the only one in there that moves, and that slowly.
     let shines = move |much: f32| PointLight::new(middle, 0xff8a5a, much, 24.0);
     let lamp = scene.add_point_light(shines(20.0));
+    // What there is of its light under the trough where that climbs away over the throat.
+    let climbs = rail.position(0.435 * length) - Vec3::Y * 2.1;
+    let ember = move |much: f32| PointLight::new(climbs, 0xff9a62, much, 9.0);
+    let under = scene.add_point_light(ember(2.0));
     let rider = scene.add_group(RIDER, Transform::from_translation(rail.position(0.0)));
     let rises = blows + Vec3::new(-165.0, 16.0, -30.0);
     let mut strikes = Strikes::new(aboard.clone());
     let rail = rail.clone();
     let (mut s, mut then) = (0.0, 0.0);
+    let mut origin: Option<f32> = None;
     Ok(Some(Box::new(move |scene: &mut Scene, time: f32| {
         let dt = (time - then).clamp(0.0, 0.1);
         then = time;
@@ -205,13 +249,20 @@ pub fn dress(
         strikes.step(time, |_| Vec3::X * rib(2.2).round());
         let answered = strikes.answered();
         let swell = answered.map_or(0.0, |age| smooth(0.2, 2.0, age) * smooth(13.0, 7.0, age));
-        let from = rib(0.0);
-        let glows = strikes.glows(std::array::from_fn(|k| {
-            let much = answered.map_or(0.0, |age| smooth(0.0, 0.6, age) * smooth(5.0, 3.4, age));
-            let run = answered.unwrap_or(0.0) * 2.6;
-            let to = [from + run, from - run, from + run - 3.0][k];
-            Vec4::new(to, 0.0, 0.0, 0.8 * much)
-        }));
+        // From where the rider was then; and it leaves them a little brighter for good.
+        origin = answered.map(|age| if age > 0.0 { origin.unwrap_or(rib(0.0)) } else { rib(0.0) });
+        let mut answer = [Vec4::ZERO; 3];
+        if let (Some(age), Some(from)) = (answered, origin) {
+            answer[0] = Vec4::new(from, age * 3.2, 0.16, 1.15 * smooth(0.0, 0.5, age));
+        }
+        let mut glows = strikes.glows(answer);
+        // Before the first of them is struck three beckon, one after the other.
+        for (k, glow) in glows.iter_mut().enumerate().take(IN_A_ROW as usize) {
+            let shows = strikes.beckon(time, k as u32);
+            if shows > 0.0 && s > REACH.0 * length - 8.0 {
+                *glow = [rib(2.2 + 2.2 * k as f32).round(), 0.0, 0.0, 0.7 * shows];
+            }
+        }
 
         // Two soft swells, the second lower, and a rest.
         let k = (time / BEAT).fract() * TAU;
@@ -224,6 +275,7 @@ pub fn dress(
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[0][0] = much;
                 shader.uniforms[0][3] = time;
+                shader.uniforms[1][3] = swell;
             }
         }
         for node in &bones {
@@ -231,7 +283,7 @@ pub fn dress(
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[0][3] = much;
             }
-            glow(scene, *node, &glows, 1.0);
+            glow(scene, *node, &glows, (1.0, 1.0));
         }
         scene.set_visible(feet, !outside);
         for node in &vapour {
@@ -248,6 +300,10 @@ pub fn dress(
         if let Some(light) = scene.point_lights_mut().get_mut(lamp) {
             let there = f32::from(u8::from(!outside));
             *light = shines((7.0 + 15.0 * much) * there);
+        }
+        if let Some(light) = scene.point_lights_mut().get_mut(under) {
+            let there = f32::from(u8::from(!outside));
+            *light = ember((1.6 + 2.2 * much) * there);
         }
         let high = answered.map_or(0.0, |age| smooth(0.0, 3.0, age));
         if let Some(shader) = scene.shader_mut(spout) {

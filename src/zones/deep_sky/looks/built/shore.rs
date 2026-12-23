@@ -225,12 +225,7 @@ pub fn balloon_stand(pile: &mut Pile, colliders: &mut Vec<Collider>) {
             );
         let bend = tie.lerp(head, 0.5) + Vec3::new(a.cos(), 0.0, a.sin()) * r * -0.12;
         pile.rope.bent(&[tie, bend, head], 0.0022, 4);
-        let parts = match k % 4 {
-            0 => &mut pile.red,
-            1 => &mut pile.cream,
-            2 => &mut pile.teal,
-            _ => &mut pile.grip,
-        };
+        let parts = &mut pile.rubber[k as usize % 3];
         parts.turned(
             &[
                 (0.0, -0.016),

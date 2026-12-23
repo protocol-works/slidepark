@@ -1,5 +1,6 @@
-//! Her heart: a lantern of ribbed glass as large as a room, in an iron cage, that hangs from her spine by
-//! its great vessels. Somebody sits on a swing beside it and warms their hands.
+//! Her heart: as large as a room, two chambers of dark glass with a flame in each, set in gilt like a stone,
+//! that hangs from her spine by its great vessels. Somebody sits on a swing beside it and warms their
+//! hands.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -15,25 +16,58 @@ use crate::zones::deep_sky::looks::unseen;
 use crate::zones::guests::Act;
 use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
 
-/// How many times as large as it was drawn it is: its cage is five and a half metres high.
+/// How many times as large as it was drawn it is: four and a half metres high.
 const LARGE: f32 = 1.72;
-/// The swing: how far behind the heart it hangs, how high its seat is, and how long its ropes are.
-const SWING: Vec3 = Vec3::new(7.0, -0.55, 0.0);
+/// The swing: where it hangs beside the heart, as whoever comes down her throat sees it, how high its
+/// seat is, and how long its ropes are.
+const SWING: Vec3 = Vec3::new(-1.5, -0.55, 6.8);
 const ROPES: f32 = 6.2;
 /// How high somebody's seat is over their feet.
 const SEAT: f32 = 0.46;
 
 const WARMS: [Outfit; 1] = [Outfit::new(Top::Print(0xffe2b8), Bottom::Shorts(0x3a4a78)).socks()];
 
-/// Two chambers that lean on each other, fluted like a pumpkin.
-fn lobe(turn: f32, v: f32, reach: f32) -> Vec3 {
+/// What it is swollen of: two chambers, the one larger than the other, their two porches, and its tip.
+const CHAMBERS: [(Vec3, f32); 5] = [
+    (Vec3::new(-0.20, -0.12, 0.28), 0.98),
+    (Vec3::new(0.18, 0.08, -0.46), 0.78),
+    (Vec3::new(-0.10, 0.70, 0.40), 0.50),
+    (Vec3::new(0.16, 0.68, -0.36), 0.44),
+    (Vec3::new(-0.14, -0.80, 0.12), 0.50),
+];
+
+/// Its outside in the direction `turn` round and `v` down from its top, `off` further out: all of
+/// [`CHAMBERS`] in one skin, with a groove where they meet.
+fn outside(turn: f32, v: f32, off: f32) -> Vec3 {
+    const SOFT: f32 = 15.0;
     let a = turn * TAU;
-    let flute = 1.0 + 0.055 * (a * 9.0).cos().abs();
-    let y = (v * PI).cos();
-    let r =
-        (v * PI).sin().max(0.0).powf(0.82) * reach * flute * (1.0 - 0.26 * (0.5 - 0.5 * y).powi(2));
-    Vec3::new(a.sin() * r, y * reach * 1.22, a.cos() * r)
+    let (down, level) = ((v * PI).cos(), (v * PI).sin());
+    let way = Vec3::new(a.sin() * level, down, a.cos() * level);
+    let sum: f32 = (CHAMBERS.iter())
+        .filter_map(|(at, wide)| {
+            let on = way.dot(*at);
+            let root = on * on - at.length_squared() + wide * wide;
+            (root > 0.0).then(|| (SOFT * (on + root.sqrt())).exp())
+        })
+        .sum();
+    let out = sum.max(1.0).ln() / SOFT;
+    // Bands of muscle wind down to the tip.
+    let band = 0.010 * (a * 7.0 + v * 9.0).sin() * level;
+    way * (out + band + off)
 }
+
+/// The vessels that lie over it: each from where to where, and how thick.
+const CORDS: [[f32; 5]; 9] = [
+    [0.02, 0.16, 0.10, 0.86, 0.060],
+    [0.30, 0.20, 0.17, 0.74, 0.050],
+    [0.54, 0.14, 0.60, 0.80, 0.055],
+    [0.78, 0.22, 0.90, 0.70, 0.045],
+    [0.06, 0.38, 0.22, 0.62, 0.028],
+    [0.07, 0.52, 0.93, 0.74, 0.026],
+    [0.24, 0.40, 0.38, 0.58, 0.026],
+    [0.56, 0.36, 0.46, 0.62, 0.028],
+    [0.58, 0.50, 0.72, 0.68, 0.024],
+];
 
 pub struct Heart {
     lantern: NodeId,
@@ -41,6 +75,7 @@ pub struct Heart {
     middle: Vec3,
     swing: NodeId,
     hangs: Vec3,
+    faces: f32,
     who: Holiday,
     guest: Casual,
 }
@@ -53,12 +88,23 @@ impl Heart {
         her: &Her,
     ) -> BuildResult<Self> {
         let mut lantern = Parts::new();
-        for (off, reach) in [
-            (Vec3::new(-0.24, 0.05, 0.3), 0.98),
-            (Vec3::new(0.22, 0.12, -0.42), 0.80),
-        ] {
-            lantern.sheet(108, 40, |u, v| (off + lobe(u, v, reach), [u, v]));
+        lantern.sheet(108, 56, |u, v| (outside(u, v, 0.0), [u, v]));
+        let mut cords = Parts::new();
+        for (k, [turn, v, to, below, thick]) in CORDS.into_iter().enumerate() {
+            let way: Vec<Vec3> = (0..=14)
+                .map(|j| {
+                    let t = j as f32 / 14.0;
+                    let sway = 0.022 * (t * 9.0 + k as f32 * 1.7).sin() * (1.0 - t);
+                    outside(turn + (to - turn) * t + sway, v + (below - v) * t, -0.2 * thick - 0.8 * thick * t * t)
+                })
+                .collect();
+            cords.bent(&way, thick, 9);
         }
+        let mut cords = cords.mesh();
+        for vertex in &mut cords.vertices {
+            vertex.uv[0] = 4.0 + vertex.uv[0].fract();
+        }
+        lantern.add(&cords, Mat4::IDENTITY);
         let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{HEART_WGSL}"))
             .with_double_sided(true);
         let mut mesh = unseen(Geometry::custom(lantern.mesh()), look, "her-heart");
@@ -67,21 +113,26 @@ impl Heart {
 
         let own = |p: Vec3| middle + p * LARGE;
         let mut cage = Parts::new();
-        for k in 0..12 {
-            let turn = (k as f32 + 0.5) / 12.0;
-            let bar: Vec<Vec3> = (0..=12)
-                .map(|j| own(lobe(turn, 0.03 + 0.94 * j as f32 / 12.0, 1.36)))
+        // Set as a stone is: five claws of gilt that keep to its shape, and two rings that hold them.
+        for (k, turn) in [0.06, 0.27, 0.44, 0.66, 0.85].into_iter().enumerate() {
+            let last = 0.80 + 0.05 * (k % 3) as f32;
+            let bar: Vec<Vec3> = (0..=16)
+                .map(|j| {
+                    let t = j as f32 / 16.0;
+                    let v = 0.035 + (last - 0.035) * t;
+                    own(outside(turn + 0.07 * t, v, 0.15 - 0.13 * t.powi(6)))
+                })
                 .collect();
-            cage.bent(&bar, 0.036, 8);
+            cage.bent(&bar, 0.034, 8);
+            if let Some(end) = bar.last() {
+                cage.bead(0.07, *end, Quat::IDENTITY);
+            }
         }
-        for (y, r) in [
-            (1.62, 0.20),
-            (0.72, 1.24),
-            (0.0, 1.39),
-            (-0.82, 1.07),
-            (-1.52, 0.18),
-        ] {
-            cage.ring(own(Vec3::Y * y), Vec3::Y, r * LARGE, 0.045);
+        for (v, thick) in [(0.30, 0.040), (0.66, 0.034)] {
+            let ring: Vec<Vec3> = (0..=48)
+                .map(|j| own(outside(j as f32 / 48.0, v, 0.15)))
+                .collect();
+            cage.bent(&ring, thick, 8);
         }
         // The great vessels, up to her spine, where they grow fast to it.
         for (k, (along, aside)) in [
@@ -109,8 +160,17 @@ impl Heart {
             }
         }
 
-        // The swing, about where its ropes are made fast.
-        let hangs = middle + SWING + Vec3::Y * ROPES;
+        // The swing, about where its ropes are made fast; no further out than she is wide there.
+        let side = (0..40)
+            .map(|k| her.skin(her.share(middle.x + SWING.x), 0.8 + 0.03 * k as f32, 0.95))
+            .map(|at| at - middle)
+            .min_by(|a, b| (a.y - SWING.y).abs().total_cmp(&(b.y - SWING.y).abs()))
+            .map_or(SWING.z, |at| at.z.abs());
+        let swing_at = SWING.with_z(SWING.z.min(side));
+        let to = -swing_at.with_y(0.0).normalize_or(Vec3::Z);
+        // The way somebody on it looks, at the heart.
+        let faces = (-to.x).atan2(-to.z);
+        let hangs = middle + swing_at + Vec3::Y * ROPES;
         let mut ropes = Parts::new();
         for side in [-0.27_f32, 0.27] {
             ropes.rod(
@@ -132,21 +192,21 @@ impl Heart {
             scene,
             wood,
             "heart-swing",
-            Pose3::new(hangs, Quat::IDENTITY),
+            Pose3::new(hangs, Quat::from_rotation_y(faces - FRAC_PI_2)),
         );
-        // It looks along `-X`, at the heart.
         let mut guest = Casual::new(
-            middle + SWING - Vec3::Y * SEAT,
-            FRAC_PI_2,
+            middle + swing_at - Vec3::Y * SEAT,
+            faces,
             crate::zones::guests::Bearing::Seated,
         );
-        guest.act(Act::Raise(middle + Vec3::new(4.0, -0.2, 0.0)));
+        guest.act(Act::Raise(middle - to * 4.0 - Vec3::Y * 0.2));
         Ok(Self {
             lantern,
             cage: Some(cage),
             middle,
             swing,
             hangs,
+            faces,
             who: Holiday::new(scene, &WARMS),
             guest,
         })
@@ -178,7 +238,8 @@ impl Heart {
             place.scale = Vec3::splat(LARGE * (0.96 + 0.045 * beat + 0.06 * swell));
         }
         scene.set_visible(self.swing, there);
-        let turn = Quat::from_rotation_z(0.055 * (time * 1.2).sin());
+        let turn = Quat::from_rotation_y(self.faces - FRAC_PI_2)
+            * Quat::from_rotation_z(0.055 * (time * 1.2).sin());
         if let Some(place) = scene.transform_mut(self.swing) {
             place.rotation = turn;
         }

@@ -107,6 +107,8 @@ pub const MIDDLE: Vec3 = Vec3::new(1.0, 0.0, 2.0);
 /// The foot of the lamp post on the lawn, and how high the star sits on it.
 pub const LAMP: Vec3 = Vec3::new(-5.4, 0.0, 13.6);
 pub const LAMP_STAR: f32 = 6.75;
+/// The flame of the storm lantern on the bench of the lawn.
+pub const BENCH_LAMP: Vec3 = Vec3::new(3.78, 0.565, 18.98);
 /// The sunken pedal boat, on the bed.
 pub const PEDALO: Vec3 = Vec3::new(-6.0, BED, 4.5);
 
@@ -124,6 +126,8 @@ pub const FUNNEL_RADIUS: f32 = 0.8;
 
 /// The end of the jetty: the middle of the mouth of the slide.
 pub const MOUTH: Vec3 = Vec3::new(-14.0, 1.12, 17.0);
+/// Where her breath sets down whoever came with her: on the lawn, before the jetty.
+pub const SET_DOWN: Vec3 = Vec3::new(-2.6, 0.0, 19.4);
 /// Half the width of the jetty.
 pub const JETTY: f32 = 1.3;
 

@@ -4,12 +4,13 @@
 //! - `water.rs`: the sea; `life.rs`: what lives in it; `bed.rs`: what lies at the bottom.
 //! - `whale.rs`: her, drawn, alive and as a galaxy; `webs.rs`: the neon and the wheel round her.
 //! - `hoops.rs`: what one leaps through; `puffs.rs`: the clouds to bounce on; `sparks.rs`: points of light; `star.rs`: the stars to throw.
+//! - `lamps.rs`: what lights the night besides the moon.
 //! - `company.rs`: who is here; `parasol.rs`: what one can hang on.
 //! - `ground.rs`: the islands, near and far; `built.rs`: what the park left on them.
 
 use relic::prelude::*;
 
-use super::plan::{BED, CLOUD, MIDDLE, SURFACE};
+use super::plan::{BED, CLOUD, ISLANDS, MIDDLE, SURFACE};
 use super::state::Sky;
 use crate::zone::{BuildCtx, BuildResult, Collider};
 
@@ -18,6 +19,7 @@ pub mod built;
 pub mod company;
 pub mod ground;
 pub mod hoops;
+pub mod lamps;
 pub mod life;
 pub mod parasol;
 pub mod puffs;
@@ -61,6 +63,7 @@ pub struct Looks {
     whale: whale::Whale,
     webs: webs::Webs,
     hoops: hoops::Hoops,
+    lamps: lamps::Lamps,
     puffs: puffs::Puffs,
     glows: star::Glows,
     company: company::Company,
@@ -75,7 +78,11 @@ impl Looks {
         ctx: &mut BuildCtx<'_>,
         colliders: &mut Vec<Collider>,
     ) -> BuildResult<Self> {
-        let heavens = sky::Heavens::new(scene, ctx, MIDDLE.with_y(CLOUD))?;
+        let hung: Vec<(Vec3, f32)> = (ISLANDS.iter())
+            .map(|island| (island.at, island.radius))
+            .chain(ground::far_shadows())
+            .collect();
+        let heavens = sky::Heavens::under(scene, ctx, MIDDLE.with_y(CLOUD), &hung)?;
         let valley = valley::Valley::new(scene, ctx)?;
         let dry = ground::add(scene, ctx, colliders)?;
         let lamp = built::add(scene, ctx, colliders)?;
@@ -88,6 +95,7 @@ impl Looks {
             whale: whale::Whale::new(scene, ctx)?,
             webs: webs::Webs::new(scene),
             hoops: hoops::Hoops::new(scene, ctx)?,
+            lamps: lamps::Lamps::new(scene, lamp.0),
             puffs: puffs::Puffs::new(scene, lamp),
             glows: star::Glows::new(scene),
             company: company::Company::new(scene, ctx)?,
@@ -99,8 +107,8 @@ impl Looks {
     /// Draws the room as it is `time` seconds after it was built.
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let berth = sky.berth();
-        let galaxy = sky.show.galaxy();
-        let glow = (berth.at, Vec3::new(0.55, 0.42, 1.0), 0.2 + 1.3 * galaxy);
+        let much = self.lamps.show(scene, time, sky);
+        let glow = (berth.at, lamps::HERS, much);
         self.heavens.show(scene, sky, glow);
         self.valley.show(scene, time, sky);
         self.life.show(scene, time, sky);

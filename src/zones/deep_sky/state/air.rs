@@ -4,9 +4,9 @@
 
 use relic::prelude::*;
 
-use super::super::plan::{self, Berth, CLOUD, EDGE, ISLANDS, MIDDLE, PUFFS, SURFACE};
+use super::super::plan::{self, CLOUD, EDGE, ISLANDS, MIDDLE, PUFFS, SURFACE};
+use super::hull::Hull;
 use crate::interact::film::Acts;
-use crate::zones::whale::body;
 
 /// What the player weighs in the air, in multiples of what they are used to.
 pub const PULL: f32 = 1.0 / 3.0;
@@ -24,8 +24,9 @@ const OVER: f32 = 4.6;
 const CLEAR: (f32, f32) = (1.12, 1.4);
 /// How fast the great cloud rolls one along at least and at most.
 const ROLLS: (f32, f32) = (4.5, 8.5);
-/// How fast the parasol lets one down, and carries one along.
+/// How fast the parasol lets one down, and carries one along; and how much faster down who looks there.
 const DRIFTS: (f32, f32) = (1.0, 5.4);
+const DIVES: f32 = 2.4;
 
 /// Something soft that throws up whoever comes down on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,8 +57,9 @@ pub struct Walks {
     pub velocity: Vec3,
     pub look: Vec3,
     pub wet: bool,
-    /// Where she is, while she hangs still.
-    pub whale: Option<Berth>,
+    /// Her, where nobody gets into her, and whether she throws up again who comes down on her.
+    pub whale: Option<Hull>,
+    pub bounces: bool,
     /// How much more than usual the next bounce throws them, once: `1.0`, or [`LIFTS`].
     pub lift: f32,
     /// The beat of the parasol, if they have it.
@@ -69,34 +71,6 @@ pub fn puff_top(index: usize, at: Vec3) -> Option<f32> {
     let puff = PUFFS.get(index)?;
     let k = (at - puff.at).with_y(0.0).length() / puff.radius;
     (k < 1.0).then_some(puff.at.y - 0.55 * k * k)
-}
-
-/// Her back, belly and half width at `s` of her length, on her own scale.
-fn girth(s: f32) -> Option<(f32, f32, f32)> {
-    use std::f32::consts::{FRAC_PI_2, PI};
-    (0.0..body::STUMP).contains(&s).then(|| {
-        (
-            body::skin(s, 0.0).y,
-            body::skin(s, PI).y,
-            body::skin(s, FRAC_PI_2).x,
-        )
-    })
-}
-
-/// How far `at` is within `spare` metres of her skin and the way out, where she is at `berth`.
-pub fn against(berth: &Berth, at: Vec3, spare: f32) -> Option<(f32, Vec3)> {
-    let own = berth.own(at);
-    let (top, bottom, wide) = girth(own.z / body::LENGTH + 0.5)?;
-    let spare = spare / plan::SIZE;
-    let tall = if own.y > 0.0 { top } else { -bottom }.max(0.05) + spare;
-    let wide = wide.max(0.05) + spare;
-    let k = Vec2::new(own.x / wide, own.y / tall);
-    let out = Vec2::new(k.x / wide, k.y / tall).normalize_or(Vec2::Y);
-    let inside = 1.0 - k.length();
-    (inside > 0.0).then(|| {
-        let deep = inside * wide.min(tall) * plan::SIZE;
-        (deep, berth.turn * Vec3::new(out.x, out.y, 0.0))
-    })
 }
 
 /// The island a player at `feet` is thrown back to: the nearest that can be reached on foot.
@@ -258,7 +232,8 @@ impl Flight {
 fn depth(on: Soft, walks: &Walks) -> Option<f32> {
     match on {
         Soft::Puff(index) => Some(puff_top(index, walks.feet)? - walks.feet.y),
-        Soft::Whale => against(walks.whale.as_ref()?, walks.feet, 0.0).map(|(deep, _)| deep),
+        Soft::Whale if !walks.bounces => None,
+        Soft::Whale => (walks.whale.as_ref()?.against(walks.feet, 0.0)).map(|(deep, _)| deep),
     }
 }
 
@@ -268,8 +243,8 @@ fn soft_under(walks: &Walks) -> Option<Soft> {
         puff_top(*index, walks.feet).is_some_and(|top| (0.0..1.6).contains(&(top - walks.feet.y)))
     });
     puff.map(Soft::Puff).or_else(|| {
-        let (_, out) = against(walks.whale.as_ref()?, walks.feet, 0.0)?;
-        (out.y > 0.45).then_some(Soft::Whale)
+        let (_, out) = walks.whale.as_ref()?.against(walks.feet, 0.0)?;
+        (walks.bounces && out.y > 0.45).then_some(Soft::Whale)
     })
 }
 
@@ -277,8 +252,9 @@ fn soft_under(walks: &Walks) -> Option<Soft> {
 /// carries one.
 fn glides(dt: f32, walks: &Walks) -> Option<Vec3> {
     let mut speed = walks.velocity;
+    let sinks = DRIFTS.0 + DIVES * ((-walks.look.y - 0.25) / 0.6).clamp(0.0, 1.0);
     if walks.parasol.is_some() && speed.y < -DRIFTS.0 {
-        speed.y = towards(speed.y, -DRIFTS.0, 5.0, dt) + WEIGHT * dt;
+        speed.y = towards(speed.y, -sinks, 5.0, dt) + WEIGHT * dt;
         let flat = speed.with_y(0.0);
         if flat.length() > 0.9 {
             let faster = (flat.length() + 14.0 * dt).min(DRIFTS.1);
@@ -311,12 +287,12 @@ fn swims(dt: f32, walks: &Walks) -> Option<Vec3> {
 
 /// Nobody gets into her.
 fn turned_away(speed: Vec3, walks: &Walks) -> Vec3 {
-    let Some(berth) = &walks.whale else {
+    let Some(hull) = &walks.whale else {
         return speed;
     };
     let mut speed = speed;
     for up in [0.3, 1.5] {
-        if let Some((deep, out)) = against(berth, walks.feet + Vec3::Y * up, 0.35) {
+        if let Some((deep, out)) = hull.against(walks.feet + Vec3::Y * up, 0.35) {
             if !walks.wet && out.y > 0.45 {
                 continue;
             }

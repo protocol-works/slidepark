@@ -3,7 +3,9 @@
 use relic::prelude::*;
 
 use super::plan::{self, ISLANDS, PUFFS, ROOST, SIZE};
-use super::state::air::{self, Flight, Soft, Walks};
+use super::state::air::{self, Flight, Walks};
+use super::state::hull::{Hull, Stroke};
+use super::state::ride::Ride;
 use super::state::show::Show;
 use crate::app::playthrough::{Playthrough, Route};
 use crate::bake::BakeQuality;
@@ -85,7 +87,8 @@ impl Faller {
                 velocity: Vec3::ZERO,
                 look: Vec3::NEG_Z,
                 wet: false,
-                whale: Some(ROOST),
+                whale: Some(Hull::still(ROOST)),
+                bounces: true,
                 lift: 1.0,
                 parasol: None,
             },
@@ -251,9 +254,21 @@ fn she_comes_round_smoothly_and_takes_the_jetty_into_her_mouth() {
         for island in &ISLANDS {
             let middle = island.at + Vec3::Y;
             assert!(
-                air::against(&now, middle, 1.0).is_none(),
+                Hull::still(now).against(middle, 1.0).is_none(),
                 "at {show:?}: {island:?}"
             );
+        }
+        // From her head to her flukes she clears what hangs further out as well.
+        for (at, wide) in super::looks::ground::far_shadows() {
+            for k in 0..=8 {
+                let on = now.place(Vec3::Z * (k as f32 * 2.0 - 8.0));
+                let off = on - at;
+                let beside = off.with_y(0.0).length() > wide + 6.0;
+                assert!(
+                    beside || off.y > 7.0 || off.y < -14.0,
+                    "at {show:?}: {k} against the one at {at}"
+                );
+            }
         }
         (was, ticks) = (now, ticks + 1);
     }
@@ -261,7 +276,61 @@ fn she_comes_round_smoothly_and_takes_the_jetty_into_her_mouth() {
     // The end of the jetty is in it, between her jaws.
     let own = was.own(plan::MOUTH);
     println!("the mouth of the slide is at {own} on her");
-    assert!(matches!(air::Soft::Whale, Soft::Whale));
+}
+
+/// Whoever stands on her back when she wakes is still there when she lies at the jetty, wherever on it
+/// they stood, and is then set down on the lawn.
+#[test]
+fn her_back_carries_whoever_stands_on_it() {
+    use crate::interact::film::Acts;
+    for (s, x) in [(0.24, 0.0), (0.36, 0.5), (0.55, 0.0), (0.72, -0.2)] {
+        let (mut show, mut ride) = (Show::Wakes(0.0), Ride::default());
+        let hull = |show: Show, time: f32| Hull {
+            berth: show.berth(),
+            stroke: Stroke {
+                phase: time * 0.95,
+                swing: 0.85,
+            },
+            bend: show.bend() * SIZE,
+            from: 0.0,
+        };
+        let mut faller = Faller::at(ROOST.place(Vec3::new(x, 1.9, (s - 0.5) * 16.0)));
+        let (mut time, mut was, mut stood, mut set_down) = (0.0, hull(show, 0.0), 0, None);
+        for tick in 0..60 * 60 {
+            let mut acts = Acts::default();
+            show.step(TICK, true, &mut acts);
+            time += TICK;
+            let now = hull(show, time);
+            let before = faller.walks.feet;
+            if !ride.has() || matches!(ride, Ride::Blown { .. }) {
+                faller.walks.velocity.y -= air::WEIGHT * TICK;
+                faller.walks.feet += faller.walks.velocity * TICK;
+            }
+            ride.step(TICK, Some((was, now)), show.open(), &faller.walks, &mut acts);
+            if let Some(speed) = acts.speed {
+                faller.walks.velocity = speed;
+            }
+            faller.walks.feet += acts.carry;
+            if let Some(high) = acts.stands {
+                faller.walks.feet.y = high;
+                faller.walks.velocity = Vec3::ZERO;
+                stood += 1;
+            }
+            let moved = faller.walks.feet.distance(before);
+            assert!(moved < 0.6, "{s} {x}: {moved} at {show:?}");
+            was = now;
+            if show.under_way() {
+                assert!(ride.on(), "{s} {x}: off her at {show:?}");
+            }
+            if show.open() && faller.walks.feet.y < 0.0 {
+                set_down = Some((tick, faller.walks.feet));
+                break;
+            }
+        }
+        println!("{s} {x}: stood {stood} ticks, set down {set_down:?}");
+        let (_, at) = set_down.expect("she sets them down");
+        assert!((at - plan::SET_DOWN).with_y(0.0).length() < 1.5, "{at}");
+    }
 }
 
 /// Every shader is sound: one that is not would only be missed when its mesh is first drawn.

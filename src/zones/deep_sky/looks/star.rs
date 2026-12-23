@@ -5,7 +5,7 @@
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::super::plan::{self, STREAK};
+use super::super::plan::{self, HOLES, STREAK};
 use super::super::state::thing::At;
 use super::super::state::{FALLING, ITEMS, STARS, Sky};
 use super::sparks::{self, Drift, Spark, Trail};
@@ -20,7 +20,8 @@ const BODY: f32 = 0.088;
 const PAPER_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let view = normalize(scene.camera_pos.xyz - in.world_pos);
+    let away = scene.camera_pos.xyz - in.world_pos;
+    let view = normalize(away);
     let n = normalize(in.world_normal);
     // The light is in the middle of it: the paper is brightest at the foot of each point.
     let k = in.uv.y;
@@ -33,7 +34,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let row = fract(k * 9.0) - 0.5;
     let pin = smoothstep(0.30, 0.14, length(vec2<f32>((in.uv.x - 0.5) * (1.0 - k) * 4.0, row)));
     c += vec3<f32>(1.0, 0.86, 0.60) * pin * 1.6 * step(k, 0.88);
-    return vec4<f32>(c * model.custom[0].x, 1.0);
+    // In a hand it is right before the eyes, and they get used to it.
+    let near = mix(0.46, 1.0, smoothstep(0.8, 2.4, length(away)));
+    return vec4<f32>(c * model.custom[0].x * near, 1.0);
 }
 "#;
 
@@ -147,8 +150,26 @@ fn wake(scene: &mut Scene) -> NodeId {
     scene.add(unseen(Geometry::custom(mesh), look, "star-wake"))
 }
 
-/// The colour of its light.
-const WARM: u32 = 0xffb468;
+/// The outline of a star of eight points, in dots, about `Y`.
+fn outline() -> Vec<Spark> {
+    const DOTS: u32 = 4;
+    let corner = |k: u32| {
+        let a = k as f32 / 16.0 * std::f32::consts::TAU;
+        let far = if k.is_multiple_of(2) { 1.05 } else { 0.62 };
+        Vec3::new(a.cos() * far, 0.0, a.sin() * far)
+    };
+    (0..16 * DOTS)
+        .map(|k| {
+            let (side, on) = (k / DOTS, (k % DOTS) as f32 / DOTS as f32);
+            let tip = k.is_multiple_of(2 * DOTS);
+            Spark {
+                at: corner(side).lerp(corner(side + 1), on),
+                size: if tip { 0.26 } else { 0.10 },
+                warm: if tip { 0.9 } else { 0.35 },
+            }
+        })
+        .collect()
+}
 
 /// The glow round each star, and what rises from every thing or falls from it.
 pub struct Glows {
@@ -158,8 +179,11 @@ pub struct Glows {
     /// What rises off the balloon stand to the hole in her belly, and the sand that runs through the
     /// beach onto the one in her back: which way a star has to come there.
     hints: [Trail; 2],
-    /// The light of the star of the lamp post on what is round it.
-    shines: usize,
+    /// Round each hole that is empty, the shape of what is missing there, in dots of light.
+    places: [NodeId; HOLES],
+    /// How much of its glow each star has: less in a hand, right before the eyes.
+    nears: [f32; STARS],
+    then: f32,
 }
 
 impl Glows {
@@ -173,19 +197,27 @@ impl Glows {
             let look = sparks::lit(0.55, 0.10, 0.5);
             scene.add(unseen(halo.clone(), look, "star-glow"))
         });
-        let trails = std::array::from_fn(|k| Trail::new(scene, if k < STARS { 46 } else { 22 }));
+        let dots = Geometry::custom(sparks::mesh(&outline()));
+        let places = std::array::from_fn(|_| {
+            let look = sparks::lit(0.8, 0.35, 0.2);
+            scene.add(unseen(dots.clone(), look, "star-place"))
+        });
+        let trails = std::array::from_fn(|k| Trail::new(scene, [110, 46, 46, 22, 22, 22][k]));
         let wake = wake(scene);
-        let shines = scene.add_point_light(PointLight::new(Vec3::ZERO, WARM, 0.0, 14.0));
         Self {
             halos,
             trails,
             wake,
+            places,
             hints: [70, 90].map(|bits| Trail::new(scene, bits)),
-            shines,
+            nears: [1.0; STARS],
+            then: 0.0,
         }
     }
 
-    pub fn show(&self, scene: &mut Scene, time: f32, sky: &Sky) {
+    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
+        let dt = (time - self.then).clamp(0.0, 0.1);
+        self.then = time;
         let empty = sky.alight().map(|lit| !lit);
         let stand = plan::ISLANDS[plan::STAND].at + Vec3::Y * 0.9;
         let falls = plan::FUNNEL - Vec3::Y * 0.6;
@@ -219,15 +251,16 @@ impl Glows {
             });
             trail.show(scene, time, from, how);
         }
-        let star = &sky.things[1];
-        if let Some(light) = scene.point_lights_mut().get_mut(self.shines) {
-            let much = match star.at {
-                At::Shines(_) => 0.0,
-                _ if sky.wet => 6.0,
-                At::Home => 26.0,
-                _ => 12.0,
-            };
-            *light = PointLight::new(star.pose.position, WARM, much, 15.0);
+        for (k, node) in self.places.iter().enumerate() {
+            scene.set_visible(*node, empty[k] && waits);
+            let (at, out) = plan::hole(k);
+            let berth = sky.berth();
+            if let Some(place) = scene.transform_mut(*node) {
+                let out = berth.turn * out;
+                place.position = berth.place(at) + out * 0.12;
+                place.rotation = Quat::from_rotation_arc(Vec3::Y, out)
+                    * Quat::from_rotation_y(0.05 * time);
+            }
         }
         let passed = sky.things[FALLING].passed().filter(|_| !sky.wet);
         scene.set_visible(self.wake, passed.is_some());
@@ -243,15 +276,41 @@ impl Glows {
                 if let Some(place) = scene.transform_mut(*halo) {
                     place.position = thing.pose.position;
                 }
+                let to = if thing.at == At::Held { 0.36 } else { 1.0 };
+                self.nears[index] += (to - self.nears[index]) * (1.0 - (-dt / 0.35).exp());
+                if let Some(shader) = scene.shader_mut(*halo) {
+                    let near = self.nears[index];
+                    // From further off than ten metres it is no smaller: one always finds them.
+                    let far = (thing.pose.position.distance(sky.feet) / 10.0).max(1.0);
+                    shader.uniforms[0] = [0.55 * near, 0.10, 0.5, (0.4 + 0.6 * near) * far];
+                }
             }
             let tail = (thing.velocity * 0.32).clamp_length_max(4.5);
+            // The boat leaks: its bubbles go all the way up to the lawn.
+            let boat = index == 0 && thing.at == At::Home;
             let how = Drift {
-                bubbles: thing.wet,
+                bubbles: thing.wet || boat,
                 much: if is_star { 1.0 } else { 0.55 },
-                lasts: if thing.wet { 1.5 } else { 1.9 },
-                far: if thing.wet { 1.5 } else { 0.95 },
-                wide: (if is_star { 0.12 } else { 0.24 }, 0.30),
-                size: if thing.wet { 0.026 } else { 0.034 },
+                lasts: match (boat, thing.wet) {
+                    (true, _) => 15.0,
+                    (_, true) => 1.5,
+                    _ => 1.9,
+                },
+                far: match (boat, thing.wet) {
+                    (true, _) => 25.0,
+                    (_, true) => 1.5,
+                    _ => 0.95,
+                },
+                wide: match (boat, is_star) {
+                    (true, _) => (0.10, 0.75),
+                    (_, true) => (0.12, 0.30),
+                    _ => (0.24, 0.30),
+                },
+                size: match (boat, thing.wet) {
+                    (true, _) => 0.075,
+                    (_, true) => 0.026,
+                    _ => 0.034,
+                },
                 tail,
             };
             trail.show(scene, time, thing.pose.position, there.then_some(how));

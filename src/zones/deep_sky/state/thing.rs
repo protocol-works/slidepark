@@ -3,8 +3,10 @@
 
 use relic::prelude::*;
 
-use super::super::plan::{self, BED, Berth, CLOUD, DRAWS, FUNNEL, FUNNEL_RADIUS, STREAK, SURFACE};
-use super::air::against;
+use super::super::plan::{
+    self, BED, BELLY, CLOUD, DRAWS, EDGE, FUNNEL, FUNNEL_RADIUS, MIDDLE, STREAK, SURFACE,
+};
+use super::hull::Hull;
 use super::show::ease;
 use super::{FALLING, STARS, home, lies};
 use crate::interact::fall::Fall;
@@ -67,14 +69,18 @@ pub struct Thing {
 const SLIDES: f32 = 2.4;
 const SLIDE_SPEED: f32 = 1.1;
 
+/// The funnel under her belly: how wide it is, how far down it reaches, and how fast it draws in.
+const FUNNELS: (f32, f32, f32) = (4.5, 9.0, 1.6);
+
 /// What a thing has to know of the rest.
 #[derive(Clone, Copy, Debug)]
 pub struct Around {
     /// This is the sea, and whether it has just become so or ceased to be.
     pub wet: bool,
     pub crossed: bool,
-    /// Where she is, while she hangs still.
-    pub berth: Option<Berth>,
+    /// Her, and whether she hangs still: only then she takes a star, and nothing goes through her.
+    pub hull: Hull,
+    pub hangs: bool,
     /// Which holes are taken.
     pub filled: [bool; STARS],
 }
@@ -153,6 +159,14 @@ impl Thing {
             }
             acts.fall(index, self.weight(around.wet));
             (self.pose, self.velocity) = (item.pose, Vec3::ZERO);
+            // In the sea they are shut, and say so to whoever holds a star out to them.
+            if around.wet && around.hangs && index < STARS {
+                let at = item.pose.position;
+                self.knocks = (0..STARS).find(|hole| {
+                    let near = around.hull.place(plan::hole(*hole).0).distance(at) < DRAWS;
+                    near && !around.filled[*hole]
+                });
+            }
             return;
         }
         let was = self.at;
@@ -202,7 +216,11 @@ impl Thing {
                     let caught = around.crossed && (0.35..STREAK - 0.1).contains(&t);
                     if caught {
                         self.at = At::Sinks;
-                        self.pose = Pose3::new(plan::streak(t), Quat::IDENTITY);
+                        // Where one can swim to, wherever the sea came upon it.
+                        let off = plan::streak(t) - MIDDLE;
+                        let near = off.with_y(0.0).clamp_length_max(EDGE - 4.0);
+                        let at = MIDDLE + near + Vec3::Y * off.y;
+                        self.pose = Pose3::new(at, Quat::IDENTITY);
                         self.velocity = plan::streak_way() * 5.0;
                         acts.cue("sky-caught", self.pose.position, 0.8);
                         bring(acts, self.pose, Some(self.velocity));
@@ -238,9 +256,8 @@ impl Thing {
             }
             At::Drawn { hole, from, t } => {
                 let t = t + dt / GOES_IN;
-                let berth = around.berth.unwrap_or(plan::ROOST);
                 let (own, out) = plan::hole(hole);
-                let (to, out) = (berth.place(own), berth.turn * out);
+                let (to, out) = (around.hull.place(own), around.hull.berth.turn * out);
                 // It goes round once on its way in.
                 let side = out.any_orthonormal_vector();
                 let round = Quat::from_axis_angle(out, t * 7.0) * side;
@@ -257,10 +274,7 @@ impl Thing {
             }
             At::Shines(hole) => {
                 // She takes it along: it is drawn with her, wherever she goes.
-                self.pose.position = around
-                    .berth
-                    .unwrap_or(plan::ROOST)
-                    .place(plan::hole(hole).0);
+                self.pose.position = around.hull.place(plan::hole(hole).0);
                 if !item.gone() {
                     acts.drives.push((index, Drive::Away));
                 }
@@ -308,15 +322,29 @@ impl Thing {
     /// One tick on its own in the air or the water: into a hole, off her skin, or away for good.
     fn flies(&mut self, dt: f32, index: usize, acts: &mut Acts, around: &Around, first: bool) {
         let at = self.pose.position;
-        if let (Some(berth), false) = (&around.berth, around.wet)
-            && index < STARS
-        {
+        let mut funnelled = None;
+        if around.hangs {
             for (hole, taken) in around.filled.iter().enumerate() {
                 let (own, out) = plan::hole(hole);
-                let (to, out) = (berth.place(own), berth.turn * out);
+                let (to, out) = (around.hull.place(own), around.hull.berth.turn * out);
                 let off = at - to;
-                // From the one side only, and not from the hand that passes by.
-                let comes = off.dot(out) > 0.1 && self.velocity.dot(out) < 0.2;
+                // Only a star, from the one side only, not from the hand that passes by; and in the sea
+                // they are all shut.
+                let comes = index < STARS
+                    && !around.wet
+                    && off.dot(out) > 0.1
+                    && self.velocity.dot(out) < 0.2;
+                let aside = off.with_y(0.0).length();
+                if hole == BELLY
+                    && !taken
+                    && index < STARS
+                    && self.wet
+                    && !around.wet
+                    && (-FUNNELS.1..-0.1).contains(&off.y)
+                    && aside < FUNNELS.0
+                {
+                    funnelled = Some(-off.with_y(0.0).clamp_length_max(1.0) * FUNNELS.2);
+                }
                 if !*taken && !first && comes && off.length() < DRAWS {
                     acts.cue("sky-drawn", at, 0.9);
                     self.at = At::Drawn {
@@ -332,7 +360,12 @@ impl Thing {
             }
         }
         let off = (at - FUNNEL).with_y(0.0);
-        if !around.wet
+        if let Some(to) = funnelled.filter(|_| !first) {
+            // What rises under her belly winds in towards the place that waits for it.
+            let wish = to.with_y(self.velocity.y);
+            self.velocity = wish + (self.velocity - wish) * (-3.0 * dt).exp();
+            acts.drives.push((index, Drive::Free(self.velocity)));
+        } else if !around.wet
             && !first
             && off.length() < SLIDES
             && (at.y - FUNNEL.y) < 0.7
@@ -348,8 +381,8 @@ impl Thing {
             let wish = Vec3::new(to.x, self.velocity.y, to.z);
             self.velocity = wish + (self.velocity - wish) * (-7.0 * dt).exp();
             acts.drives.push((index, Drive::Free(self.velocity)));
-        } else if let Some(berth) = &around.berth
-            && let Some((deep, out)) = against(berth, at, 0.18)
+        } else if around.hangs
+            && let Some((deep, out)) = around.hull.against(at, 0.18)
         {
             let into = self.velocity.dot(out);
             if into < 0.0 || deep > 0.3 {

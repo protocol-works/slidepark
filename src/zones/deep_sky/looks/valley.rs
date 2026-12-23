@@ -1,7 +1,7 @@
 //! What some of the stars overhead are: the lamps of the park. The whole valley hangs upside down over
 //! the night, with its paths, its slides and a tram that still climbs. As long as nothing lights it, it
-//! is a handful of warm stars in rather straight rows. When the whale wakes, her light runs over the
-//! hill. Its four buildings are left out: there are none anywhere in this place.
+//! is a handful of warm stars in rather straight rows. With every star she gets the hill comes
+//! out of the dark a little, and when she wakes her light runs over all of it. Its four buildings are left out: there are none anywhere in this place.
 //!
 //! The hill is the model on the table of the Miniature, a hundred and ten times as large.
 
@@ -236,7 +236,13 @@ impl Valley {
         for node in self.hill.iter().chain([&self.lamps, &self.tram]) {
             scene.set_visible(*node, !sky.wet);
         }
-        let whole = f32::from(u8::from(sky.show.galaxy() >= 1.0));
+        // A little more of it with every star she gets, and all of it once she wakes.
+        let has = sky.alight().iter().filter(|lit| **lit).count() as f32 / 3.0;
+        let whole = if sky.show.galaxy() >= 1.0 {
+            1.0
+        } else {
+            0.42 * has
+        };
         self.lit += (whole - self.lit) * (1.0 - (-dt * 0.45).exp());
         let at = sky.berth().at;
         for node in &self.hill {

@@ -14,7 +14,8 @@ const HEADS: usize = 9;
 
 /// Looks through the vapour in steps. Uniform 0 = (the middle of its top, how wide it is), 1 = (how far
 /// it is pressed in, of its width, and by whom: across and along; seconds), 2 = (the way to the moon,
-/// how much light there is), 3 = (a lamp: where, how strong), 4 = its colour; from 5 on the heads:
+/// how much light there is), 3 = (a lamp: where, how strong), 4 = (its colour, how far it
+/// has gone); from 5 on the heads:
 /// (where, of its width, how large).
 const PUFF_WGSL: &str = r#"
 fn hash31(p: vec3<f32>) -> f32 {
@@ -102,7 +103,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     }
     let alpha = 1.0 - left;
     if (alpha < 0.004) { discard; }
-    return vec4<f32>(light / alpha * model.custom[4].rgb, alpha);
+    return vec4<f32>(light / alpha * model.custom[4].rgb, alpha * (1.0 - model.custom[4].w));
 }
 "#;
 

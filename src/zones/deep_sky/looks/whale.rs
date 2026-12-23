@@ -4,18 +4,20 @@
 //! flukes, and she has a mouth to go in by.
 
 pub mod bones;
+mod cuts;
 mod drawing;
 pub mod skins;
 
-use std::collections::HashSet;
 use std::f32::consts::{PI, TAU};
 
-use relic::core::{LineSegments, LineVertexData, Vertex};
+use relic::core::{LineSegments, LineVertexData};
 use relic::prelude::*;
 
+use self::cuts::{cut_lips, eyes_apart, smooth_headed, wide_eyed};
 use self::drawing::{drawing, fill, stars as points};
 use self::skins::{ALIVE_WGSL, GALAXY_WGSL, JAW_WGSL, PLACE_WGSL, STARS_WGSL, WITHIN_WGSL};
 use super::super::plan::{self, HOLES, JAW, SIZE};
+use super::super::state::hull::Stroke;
 use super::super::state::{REFUSES, Sky};
 use super::sparks;
 use super::water::sunken;
@@ -121,73 +123,12 @@ fn bowed(at: Vec3, phase: f32, swing: f32, bend: f32) -> (Vec3, Quat) {
     (spine + turn * at.with_z(0.0), turn)
 }
 
-/// Her with eyes as large as the brass round one of them: a real whale's would be lost on her.
-fn wide_eyed(mut mesh: MeshData) -> MeshData {
-    const LARGER: f32 = 1.9;
-    for vertex in &mut mesh.vertices {
-        if (1.5..3.5).contains(&vertex.uv[0]) {
-            let at = Vec3::from(vertex.pos);
-            // Her right one is a ball about its own middle, which her shader puts in its place.
-            let left = body::eye(-1.0).0;
-            let middle = if at.distance(left) < 0.5 {
-                left
-            } else {
-                Vec3::ZERO
-            };
-            vertex.pos = (middle + (at - middle) * LARGER).to_array();
-        }
-    }
-    mesh
-}
-
-/// The same without the knobs on her head: they are drawn on glass, and would hang in it as bubbles.
-fn smooth_headed(mesh: &MeshData) -> MeshData {
-    let key = |v: &Vertex| v.pos.map(f32::to_bits);
-    let knobs: HashSet<[u32; 3]> = (body::knobs().iter())
-        .flat_map(|(_, knob)| knob.vertices.iter().map(key))
-        .collect();
-    let mut smooth = MeshData::new(mesh.vertices.clone(), Vec::new());
-    for tri in mesh.indices.as_chunks::<3>().0 {
-        let of = |k: &u16| mesh.vertices.get(usize::from(*k));
-        if !(tri.iter().filter_map(of)).all(|v| knobs.contains(&key(v))) {
-            smooth.indices.extend(tri);
-        }
-    }
-    smooth
-}
-
 /// Looks out of her left side: the one ball there is, put into the other place.
 fn left_eyed(mut look: ShaderMaterial) -> ShaderMaterial {
     let (at, out) = body::eye(-1.0);
     look.uniforms[11] = at.extend(0.0).to_array();
     look.uniforms[12] = out.extend(0.0).to_array();
     look
-}
-
-/// The skin of `whole` without its eyes, and the eyes: glass is drawn over what lies behind it, and a
-/// ball must hide its own back.
-fn eyes_apart(whole: &MeshData) -> [MeshData; 2] {
-    [false, true].map(|eyes| {
-        let is = |k: &u16| {
-            let u = whole.vertices.get(usize::from(*k)).map_or(0.0, |v| v.uv[0]);
-            (1.5..3.5).contains(&u)
-        };
-        let mut part = MeshData::new(Vec::new(), Vec::new());
-        let mut now = vec![None; whole.vertices.len()];
-        for tri in whole.indices.as_chunks::<3>().0 {
-            if tri.iter().all(is) != eyes {
-                continue;
-            }
-            for k in tri.iter().map(|k| usize::from(*k)) {
-                let index = *now[k].get_or_insert_with(|| {
-                    part.vertices.push(whole.vertices[k]);
-                    part.vertices.len() as u16 - 1
-                });
-                part.indices.push(index);
-            }
-        }
-        part
-    })
 }
 
 const LOOK: Look<'static> = Look {
@@ -217,6 +158,7 @@ impl Cut {
         let stroke = skin::stroke();
         let (at, out) = body::eye(1.0);
         let hinge = plan::hinge();
+        let moon = super::sky::MOON.normalize();
         let place = format!(
             "const EYE_AT = vec3<f32>({:.4}, {:.4}, {:.4});
 const EYE_OUT = vec3<f32>({:.4}, {:.4}, {:.4});
@@ -224,6 +166,7 @@ const EYE_WIDE: f32 = {:.4};
 const CORNER: f32 = {:.4};
 const JAW: f32 = {JAW:.4};
 const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
+const MOON = vec3<f32>({:.4}, {:.4}, {:.4});
 {PLACE_WGSL}",
             at.x,
             at.y,
@@ -235,6 +178,9 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
             body::CORNER,
             hinge.y,
             hinge.z,
+            moon.x,
+            moon.y,
+            moon.z,
         );
         Ok(Self {
             hide,
@@ -257,14 +203,15 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
             dressed(ShaderMaterial::new(text), self.hide, LOOK)
         };
         let opens = SWIM_WGSL.replacen("var own = p;", JAW_WGSL, 1);
-        let mut light = module(&[&opens, WITHIN_WGSL, GALAXY_WGSL])
+        let mut light = module(&[&opens, SKIN_WGSL, WITHIN_WGSL, GALAXY_WGSL])
             .transparent()
             .with_depth_write(false)
             .with_double_sided(true);
         for k in 0..HOLES {
             light.uniforms[1 + k] = plan::hole(k).0.extend(0.0).to_array();
         }
-        let [skin, ball] = eyes_apart(&smooth_headed(whole)).map(Geometry::custom);
+        let [skin, ball] = eyes_apart(&smooth_headed(whole));
+        let [skin, ball] = [cut_lips(&skin), ball].map(Geometry::custom);
         let mut solid = light.clone().with_depth_write(true);
         solid.blend_mode = BlendMode::Opaque;
         let left = left_eyed(solid.clone()).with_double_sided(false);
@@ -345,11 +292,12 @@ pub struct Whale {
     stars: NodeId,
     /// The rims of the three places, dark and waiting.
     rims: [NodeId; HOLES],
-    /// How far her stroke has come, and how much it swings.
-    phase: f32,
-    swing: f32,
+    /// How far her eye has come round.
     looks: f32,
     lit: [f32; HOLES],
+    /// How far the leaves of each place are shut, and which world it was a moment ago.
+    shuts: [f32; HOLES],
+    wet: bool,
     /// How much of the drawing is left.
     drawn: f32,
     then: f32,
@@ -422,10 +370,10 @@ impl Whale {
             lines,
             stars,
             rims,
-            phase: 0.0,
-            swing: 0.0,
             looks: 0.0,
             lit: [0.0; HOLES],
+            shuts: [0.0; HOLES],
+            wet: false,
             drawn: 1.0,
             then: 0.0,
         })
@@ -434,30 +382,14 @@ impl Whale {
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
+        let crossed = std::mem::replace(&mut self.wet, sky.wet) != sky.wet;
         let berth = sky.berth();
         let galaxy = sky.show.galaxy();
-        let alive = sky.wet && galaxy == 0.0;
+        let alive = sky.alive();
         let ease = |now: &mut f32, to: f32, rate: f32| {
             *now += (to - *now) * (1.0 - (-dt * rate).exp());
         };
-        // As a drawing she hangs still; alive she breathes; under way her tail does the work.
-        let (pace, swing) = match (alive, sky.show.under_way()) {
-            (true, _) => (0.42, 0.55),
-            (false, true) => (0.95, 0.85),
-            (false, false) => (0.30, 0.16 * galaxy),
-        };
-        self.phase = (self.phase + dt * pace) % (TAU * 100.0);
-        if alive && self.swing < 0.3 {
-            self.swing = swing;
-        }
-        ease(
-            &mut self.swing,
-            if alive { swing } else { swing * galaxy },
-            0.8,
-        );
-        if !alive && galaxy == 0.0 {
-            self.swing = 0.0;
-        }
+        let Stroke { phase, swing } = sky.stroke;
         ease(&mut self.looks, 1.0, 0.7);
         if !alive && galaxy == 0.0 {
             self.looks = 0.0;
@@ -475,8 +407,8 @@ impl Whale {
                 place.scale = Vec3::splat(SIZE);
             }
             if let Some(shader) = scene.shader_mut(node) {
-                shader.uniforms[0] = [self.looks, self.phase, galaxy, sky.show.gape()];
-                shader.uniforms[STROKE][1] = self.swing;
+                shader.uniforms[0] = [self.looks, phase, galaxy, sky.show.gape()];
+                shader.uniforms[STROKE][1] = swing;
                 shader.uniforms[STROKE][2] = sky.show.bend() * SIZE;
             }
         }
@@ -517,16 +449,25 @@ impl Whale {
         if let Some(shader) = scene.shader_mut(self.alive) {
             shader.uniforms[4][0] = time;
         }
-        let still = self.swing * f32::from(u8::from(alive || galaxy > 0.0));
         for (k, [cup, leaves]) in self.sockets.into_iter().enumerate() {
             let bend = sky.show.bend() * SIZE;
-            let (at, turn) = bowed(plan::hole(k).0, self.phase, still, bend);
+            let (at, turn) = bowed(plan::hole(k).0, phase, swing, bend);
             let (at, turn) = (berth.at + berth.turn * at * SIZE, berth.turn * turn);
             if let Some(place) = scene.transform_mut(cup) {
                 (place.position, place.rotation) = (at, turn);
             }
-            // A star from the wrong side: they shut and open, once.
-            let shut = (sky.refused[k] / REFUSES * PI).clamp(0.0, PI).sin().powi(2);
+            // In the sea they are shut, for nothing of it goes in from there. A star from the wrong side
+            // or in the wrong world: they shut and open once, or tremble.
+            let no = (sky.refused[k] / REFUSES * PI).clamp(0.0, PI).sin().powi(2);
+            let shuts = &mut self.shuts[k];
+            let to = f32::from(u8::from(sky.wet && self.lit[k] < 0.5));
+            *shuts += (to - *shuts).clamp(-dt / 0.6, dt / 0.6);
+            if galaxy == 0.0 && crossed && sky.wet {
+                *shuts = to;
+            }
+            let shut = shuts.max(no) - 0.16 * no * *shuts;
+            // Once it has its star they lie back, as those of a lily that is over.
+            let back = self.lit[k] * if k == plan::EYE { 1.0 } else { 0.45 };
             let out = plan::hole(k).1;
             let lifts = if k == plan::EYE { 0.16 } else { 0.0 };
             if let Some(place) = scene.transform_mut(leaves) {
@@ -534,7 +475,8 @@ impl Whale {
                 place.rotation = turn
                     * Quat::from_rotation_arc(Vec3::Y, out)
                     * Quat::from_rotation_y(0.9 * shut);
-                place.scale = Vec3::new(1.0 - 0.62 * shut, 1.0 + 0.35 * shut, 1.0 - 0.62 * shut);
+                let (wide, tall) = (0.24 * back - 0.62 * shut, 0.35 * shut - 0.80 * back);
+                place.scale = Vec3::new(1.0 + wide, 1.0 + tall, 1.0 + wide);
             }
         }
         let drawn = !alive && self.drawn > 0.01;

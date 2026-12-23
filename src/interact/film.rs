@@ -513,6 +513,9 @@ pub struct Acts {
     /// How fast the player moves from here on, whatever they did before, for this tick only: a cloud
     /// that throws them, a current that has them.
     pub speed: Option<Vec3>,
+    /// How high something holds the player's feet that moves and has no solid of its own, for this tick
+    /// only and after [`Self::carry`]: they stand there as on any floor.
+    pub stands: Option<f32>,
     /// Whether the diamond's lids shut and open once more on the same picture: whatever is done to the player
     /// in that tick happens behind them, as when the goggles are switched.
     pub blinks: bool,
@@ -536,6 +539,7 @@ impl Acts {
         self.diamond = false;
         self.put = None;
         self.speed = None;
+        self.stands = None;
         self.blinks = false;
         self.carry = Vec3::ZERO;
         self.onward = false;

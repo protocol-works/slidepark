@@ -16,6 +16,15 @@ fn hole(index: usize) -> Vec3 {
     plan::ROOST.place(plan::hole(index).0)
 }
 
+/// What one sees on arriving, as it is by now.
+const fn from_the_arrival(name: &'static str) -> Step {
+    Step::ShotFrom {
+        name,
+        eye: Vec3::new(ARRIVAL.x, EYES.y, ARRIVAL.z),
+        target: Vec3::new(2.0, 13.0, -14.0),
+    }
+}
+
 /// The three stars, from the arrival and back there.
 pub fn solve() -> Vec<Step> {
     let stand = ISLANDS[STAND].at + Vec3::Z * 1.3;
@@ -69,8 +78,9 @@ pub fn solve() -> Vec<Step> {
         Step::Drop,
         Step::Wait(1.6),
         Step::Shot("rises"),
-        Step::Wait(2.0),
-        // Off over the clouds to the lamp post, and up to its star with one good bounce.
+        Step::Wait(3.0),
+        from_the_arrival("one-star"),
+        // Off over the clouds to the lawn.
         Step::SprintTo(Vec3::new(0.5, 0.0, -10.2)),
         Step::Jump,
         Step::SprintTo(plan::PUFFS[2].at),
@@ -80,10 +90,56 @@ pub fn solve() -> Vec<Step> {
         Step::Wait(1.5),
         Step::SprintTo(Vec3::new(-1.0, 0.0, 13.0)),
         // Somebody there shows what falls and what rises.
-        Step::WalkTo(Vec3::new(4.7, 0.0, 18.1)),
+        Step::WalkTo(Vec3::new(3.7, 0.0, 17.2)),
         Step::LookAt(Vec3::new(2.6, 1.5, 15.3)),
         Step::Wait(1.0),
         Step::Shot("pebble"),
+        // The one that falls, from the rock of whoever has the net.
+        Step::SprintTo(Vec3::new(6.0, 0.0, 17.3)),
+        Step::Jump,
+        Step::SprintTo(plan::PUFFS[5].at),
+        Step::SprintTo(rock + Vec3::new(-0.6, 0.0, 0.2)),
+        Step::Wait(1.2),
+        Step::WalkTo(rock + Vec3::new(-0.6, 0.0, 0.8)),
+        Step::Goggles,
+        Step::Wait(1.0),
+        Step::SwimTo(rock + EYES + Vec3::new(-0.6, 1.2, 0.8)),
+        Step::LookAt(plan::streak(plan::NEAREST - 0.4)),
+        Step::Goggles,
+        Step::Wait(state::SOON + plan::NEAREST - 0.12),
+        Step::Shot("falling-star"),
+        Step::Goggles,
+        Step::LookAt(sinks + Vec3::Y * 3.7),
+        Step::Shot("slow-star"),
+        Step::SwimTo(sinks + Vec3::new(-0.2, 0.0, 1.5)),
+        // It goes on sinking: look ahead of it, and take it as it comes by.
+        Step::LookAt(sinks),
+        Step::Wait(0.8),
+        Step::Interact,
+        Step::Wait(0.5),
+        // Up onto the diving board, and out to her eye.
+        Step::SwimTo(board + EYES + Vec3::new(4.0, 2.0, 6.0)),
+        Step::SwimTo(board + EYES + Vec3::new(0.0, 0.5, 2.6)),
+        Step::LookAt(hole(EYE)),
+        Step::Shot("her-eye"),
+        Step::Goggles,
+        Step::Wait(1.4),
+        Step::WalkTo(board + Vec3::Z * 0.5),
+        Step::LookAt(hole(EYE)),
+        Step::Throw,
+        Step::Wait(4.5),
+        Step::LookAt(Vec3::new(-4.0, 13.0, -14.0)),
+        Step::Shot("second"),
+        from_the_arrival("two-stars"),
+        // Down the ladder and back over the cloud to the lamp post, and up to its star with one good
+        // bounce.
+        Step::WalkTo(board + Vec3::new(0.0, 0.0, 10.4)),
+        Step::Wait(0.8),
+        Step::SprintTo(Vec3::new(9.6, 0.0, 8.0)),
+        Step::SprintTo(plan::PUFFS[3].at),
+        Step::Wait(0.6),
+        Step::SprintTo(Vec3::new(1.5, 0.0, 15.5)),
+        Step::Wait(0.8),
         Step::WalkTo(LAMP + Vec3::new(1.4, 0.0, 0.4)),
         Step::Wait(1.0),
         Step::LookAt(lamp),
@@ -127,75 +183,68 @@ pub fn solve() -> Vec<Step> {
         Step::Shot("beach"),
         Step::LookAt(FUNNEL + Vec3::Y * 0.2),
         Step::Throw,
-        Step::Wait(1.0),
-        Step::Wait(3.5),
-        Step::LookAt(hole(EYE) + Vec3::Y * 2.0),
-        Step::Shot("second"),
-    ];
-    // The one that falls, from the rock of whoever has the net.
-    steps.extend([
-        // Down to it by the parasol, which lies on the beach.
+        // With the parasol after it, down onto her back before she sets out.
         Step::WalkTo(beach + Vec3::new(-2.2, 0.0, -0.6)),
         Step::LookAtItem(PARASOL),
         Step::Interact,
-        Step::Wait(0.5),
-        Step::SprintTo(beach + Vec3::new(8.0, 0.0, 10.4)),
-        Step::Wait(0.6),
-        Step::LookAt(Vec3::new(110.0, 12.0, 150.0)),
+        Step::Wait(0.3),
+        Step::SprintTo(beach + Vec3::new(5.8, 0.0, -0.6)),
+        Step::LookAt(Vec3::new(7.0, 18.0, -14.0)),
         Step::Shot("parasol"),
-        Step::SprintTo(rock + Vec3::new(-0.6, 0.0, -1.0)),
-        Step::Drop,
-        Step::WalkTo(rock + Vec3::new(-0.6, 0.0, 0.8)),
-        Step::Wait(3.0),
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::SwimTo(rock + EYES + Vec3::new(-0.6, 1.2, 0.8)),
-        Step::LookAt(plan::streak(plan::NEAREST - 0.4)),
-        Step::Goggles,
-        Step::Wait(state::SOON + plan::NEAREST - 0.12),
-        Step::Shot("falling-star"),
-        Step::Goggles,
-        Step::LookAt(sinks + Vec3::Y * 3.7),
-        Step::Shot("slow-star"),
-        Step::SwimTo(sinks + Vec3::new(-0.2, 0.0, 1.5)),
-        // It goes on sinking: look ahead of it, and take it as it comes by.
-        Step::LookAt(sinks),
-        Step::Wait(0.8),
-        Step::Interact,
-        Step::Wait(0.5),
-        // Up onto the diving board, and out to her eye.
-        Step::SwimTo(board + EYES + Vec3::new(4.0, 2.0, 6.0)),
-        Step::SwimTo(board + EYES + Vec3::new(0.0, 0.5, 2.6)),
-        Step::LookAt(hole(EYE)),
-        Step::Shot("her-eye"),
-        Step::Goggles,
         Step::Wait(1.4),
-        Step::WalkTo(board + Vec3::Z * 0.5),
-        Step::LookAt(hole(EYE)),
-        Step::Throw,
-        Step::Wait(0.6),
-        // Back to the ladder, to look along her while the light runs from her eye to her flukes.
-        Step::WalkTo(board + Vec3::Z * 2.7),
-        Step::LookAt(Vec3::new(-10.0, 14.5, -14.0)),
-        Step::Wait(0.9),
-        Step::Shot("she-wakes"),
-        Step::Wait(1.5),
-        Step::Goggles,
+        Step::Drop,
         Step::Wait(1.0),
-        Step::SwimTo(Vec3::new(8.0, 9.0, 8.0)),
-        Step::SwimTo(ARRIVAL + EYES + Vec3::new(0.0, 0.8, -3.0)),
-        Step::Goggles,
-        Step::Wait(1.2),
-        Step::LookAt(Vec3::new(6.0, 17.0, 52.0)),
-        Step::Shot("she-comes"),
+        Step::ShotFrom {
+            name: "she-wakes",
+            eye: board + EYES + Vec3::Z * 2.7,
+            target: Vec3::new(-10.0, 14.5, -14.0),
+        },
+    ];
+    steps.extend(ride());
+    steps
+}
+
+/// Round the hill on her back, and down onto the lawn.
+fn ride() -> Vec<Step> {
+    vec![
+        // Off, over the edge of the park.
+        Step::LookAt(Vec3::new(60.0, 22.0, -8.0)),
         Step::Wait(3.0),
-        Step::LookAt(Vec3::new(-44.0, 13.0, 46.0)),
-        Step::Shot("over-the-lawn"),
+        Step::Shot("on-her-back"),
+        Step::Wait(4.0),
+        Step::LookAt(Vec3::new(0.0, 4.0, 4.0)),
+        Step::Wait(1.5),
+        Step::Shot("over-the-park"),
+        Step::Wait(3.5),
+        Step::LookAt(Vec3::new(-3.0, 0.0, 16.0)),
+        Step::ShotFrom {
+            name: "she-comes",
+            eye: ARRIVAL + EYES + Vec3::new(-1.0, 0.0, -5.5),
+            target: Vec3::new(10.0, 11.0, 44.0),
+        },
+        Step::Shot("past-the-lawn"),
+        Step::LookAt(Vec3::new(-28.0, 20.0, 44.0)),
+        Step::Shot("into-the-wheel"),
+        Step::Wait(3.0),
+        Step::ShotFrom {
+            name: "over-the-lawn",
+            eye: ARRIVAL + EYES + Vec3::new(1.5, 0.0, -2.0),
+            target: Vec3::new(-28.0, 12.0, 44.0),
+        },
+        // The park over the park, in her light.
+        Step::ShotFrom {
+            name: "the-valley",
+            eye: ARRIVAL + EYES,
+            target: Vec3::new(-6.0, 60.0, -10.0),
+        },
+        Step::LookAt(Vec3::new(-14.0, 6.0, 17.0)),
+        Step::Wait(12.0),
+        Step::Shot("she-lies-to"),
+        Step::Wait(9.0),
         Step::WalkTo(ARRIVAL),
         Step::LookAt(ARRIVAL + EYES - Vec3::Z * 4.0),
         Step::Shot("puzzle-solved"),
-    ]);
-    steps
+    ]
 }
 
 /// Along the jetty and in, once she is there.

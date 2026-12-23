@@ -65,8 +65,11 @@ fn vs_main(v: VertIn) -> VertOut {
     let up = cross(back, right);
     return shown(way.at + right * p.x + up * p.y + back * p.z, right * n.x + up * n.y + back * n.z, vec2<f32>(v.uv.x, v.uv.y));
 }
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+"#;
+
+/// What a fish looks like in the sea; its colours are in uniforms 4 to 6.
+pub const SCALES_WGSL: &str = r#"
+fn scaly(in: VertOut) -> vec3<f32> {
     let to_eye = normalize(scene.camera_pos.xyz - in.world_pos);
     var n = normalize(in.world_normal);
     if (dot(n, to_eye) < 0.0) { n = -n; }
@@ -81,8 +84,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let eye = smoothstep(0.028, 0.018, length(vec2<f32>(in.uv.x - 0.105, (v - 0.40) * 0.30)));
     albedo = mix(albedo, vec3<f32>(0.004), eye);
     let silver = smoothstep(0.25, 0.5, v) * model.custom[4].w * (1.0 - eye);
-    let color = albedo * daylight(in.world_pos, n) * 0.9 + mirror * silver;
-    return vec4<f32>(drowned(color, in.world_pos), 1.0);
+    return albedo * daylight(in.world_pos, n) * 0.9 + mirror * silver;
+}
+"#;
+const SWIMS_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(drowned(scaly(in), in.world_pos), 1.0);
 }
 "#;
 
@@ -98,7 +106,7 @@ fn vs_main(v: VertIn) -> Streak {
     let id = v.pos.x;
     let h = hash22(vec2<f32>(id, 5.0));
     let way = way_of(id);
-    let long = model.custom[2].w * (0.5 + h.x) * 1.7;
+    let long = model.custom[2].w * (0.5 + h.x) * 1.15;
     let back = 0.5 + 0.5 * v.uv.y;
     // A little ahead of the head too, for the glow round it.
     let p = way.at - way.on * long * (back * 1.08 - 0.08);
@@ -110,15 +118,17 @@ fn vs_main(v: VertIn) -> Streak {
     out.clip_pos = scene.view_proj * vec4<f32>(p + side * v.uv.x * wide, 1.0);
     out.at = vec2<f32>(v.uv.x, back);
     // None of them right before the eye.
-    out.much = (0.35 + 0.65 * h.y) * clamp(0.060 / wide, 0.35, 1.0) * smoothstep(model.custom[7].y, model.custom[7].z, far) * model.custom[7].x;
+    // Few of them, and no two alike: a sky full of the same stroke is straw.
+    let kept = smoothstep(0.42, 0.50, fract(h.x * 7.3 + h.y * 3.1));
+    out.much = kept * (0.25 + 1.05 * h.y * h.y) * clamp(0.060 / wide, 0.35, 1.0) * smoothstep(model.custom[7].y, model.custom[7].z, far) * model.custom[7].x;
     return out;
 }
 @fragment
 fn fs_main(in: Streak) -> @location(0) vec4<f32> {
     let across = exp(-in.at.x * in.at.x * 9.0);
     let along = in.at.y * 1.08 - 0.08;
-    let tail = pow(clamp(1.0 - along, 0.0, 1.0), 2.4) * smoothstep(-0.03, 0.02, along);
-    let head = exp(-along * along * 1600.0) * exp(-in.at.x * in.at.x * 7.0) * 1.7;
+    let tail = pow(clamp(1.0 - along, 0.0, 1.0), 3.6) * smoothstep(-0.03, 0.02, along);
+    let head = exp(-along * along * 1600.0) * exp(-in.at.x * in.at.x * 7.0) * 3.4;
     let c = mix(vec3<f32>(1.0, 0.52, 0.16), vec3<f32>(1.0, 0.86, 0.58), tail);
     return vec4<f32>(c * (across * tail * 0.80 + head) * in.much * 0.72, 1.0);
 }
@@ -287,9 +297,14 @@ impl School {
         Self {
             fish: Geometry::custom(fishes.mesh()),
             lights: Geometry::custom(lights),
-            scales: sunken(true, &[ROUND_WGSL, FISH_WGSL]).with_double_sided(true),
+            scales: sunken(true, &[ROUND_WGSL, SCALES_WGSL, FISH_WGSL, SWIMS_WGSL]).with_double_sided(true),
             streak,
         }
+    }
+
+    /// The meshes: of the fish, and of a streak of light for each. The number of the fish is in `pos.x`.
+    pub fn shapes(&self) -> (Geometry, Geometry) {
+        (self.fish.clone(), self.lights.clone())
     }
 
     /// Adds `shoal` as fish.

@@ -9,7 +9,7 @@ use crate::zones::whale::body;
 
 /// Seconds until her light has run from her eye to her flukes, and that she is under way.
 pub const WAKES: f32 = 6.0;
-pub const COMES: f32 = 24.0;
+pub const COMES: f32 = 32.0;
 /// The last seconds of the way, in which her mouth opens.
 const OPENS: f32 = 4.0;
 
@@ -29,13 +29,16 @@ pub enum Show {
 /// The way of her middle round the islands to the jetty, between [`ROOST`] and [`plan::moored`].
 const WAY: [Vec3; 7] = [
     Vec3::new(22.0, 19.0, -17.0),
-    Vec3::new(48.0, 22.0, 2.0),
-    Vec3::new(44.0, 19.0, 36.0),
-    Vec3::new(12.0, 17.0, 54.0),
-    Vec3::new(-32.0, 13.0, 52.0),
-    Vec3::new(-68.0, 6.0, 38.0),
-    Vec3::new(-68.0, 0.5, 19.0),
+    Vec3::new(48.0, 24.0, 2.0),
+    Vec3::new(45.0, 20.0, 30.0),
+    GATE,
+    Vec3::new(-28.0, 13.5, 44.0),
+    Vec3::new(-66.0, 8.0, 38.0),
+    Vec3::new(-70.0, 0.5, 18.0),
 ];
+
+/// Where she passes the lawn.
+const GATE: Vec3 = Vec3::new(14.0, 14.0, 43.0);
 
 impl Show {
     pub fn step(&mut self, dt: f32, whole: bool, acts: &mut Acts) {
@@ -51,7 +54,7 @@ impl Show {
             }
             Self::Wakes(t) => Self::Wakes(t + dt),
             Self::Comes(t) => {
-                for at in [9.0, 18.5] {
+                for at in [12.0, 24.5] {
                     if t < at && t + dt >= at {
                         acts.cue("sky-song", throat, 0.9);
                     }
@@ -103,7 +106,8 @@ impl Show {
         let (a, b) = (along(t - 0.4), along(t + 0.4));
         let far = (b.0 - a.0).length().max(0.5);
         let turn = a.1.cross(b.1).y / far;
-        turn.clamp(-0.022, 0.022)
+        // Straight where she sets out, and where she lies.
+        turn.clamp(-0.022, 0.022) * ease(t / 2.5) * ease((COMES - t) / 2.5)
     }
 
     /// Where she is.

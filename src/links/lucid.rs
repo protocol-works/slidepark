@@ -176,54 +176,84 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
         middle: |course| {
             course
                 .arc(13.0, 150.0, 4.2)
-                .arc(13.0, -70.0, 2.0)
-                .straight(16.0, 7.0)
+                .arc(13.0, -70.0, 1.4)
+                // Under the cloud, up again and along over it, and down for good.
+                .straight(9.0, 3.6)
+                .arc(13.0, 45.0, 0.2)
+                .straight(9.0, -3.8)
+                .arc(13.0, -45.0, -0.3)
+                .straight(14.0, 6.0)
                 .arc(13.0, -170.0, 3.2)
                 .arc(14.0, 60.0, 1.4)
         },
         color: 0x3f5f9c,
         marks: &[
-            (0.150, "star-tube"),
-            (0.245, "it-rings"),
-            (0.345, "star-lamps"),
-            (0.485, "into-the-cloud"),
-            (0.565, "under-the-cloud"),
-            (0.66, "the-shoal"),
-            (0.80, "far-down"),
+            (0.120, "star-tube"),
+            (0.196, "it-rings"),
+            (0.275, "star-lamps"),
+            (0.342, "into-the-cloud"),
+            (0.370, "in-the-cloud"),
+            (0.384, "it-is-the-sea"),
+            (0.435, "under-the-cloud"),
+            (0.492, "up-again"),
+            (0.524, "they-leap"),
+            (0.556, "over-the-cloud"),
+            (0.588, "in-again"),
+            (0.625, "down-for-good"),
+            (0.705, "the-shoal"),
+            (0.790, "round-the-trough"),
+            (0.872, "into-the-mouth"),
+            (0.908, "the-sea-in-it"),
         ],
         open: Some(down::OPEN),
         pace: &[
             Pace {
                 at: 0.0,
-                speed: 4e+00,
+                speed: 4.0,
             },
             Pace {
-                at: 0.13,
-                speed: 5e+00,
+                at: 0.1,
+                speed: 5.0,
             },
             Pace {
-                at: 0.44,
-                speed: 4e+00,
+                at: 0.33,
+                speed: 4.0,
             },
             Pace {
-                at: 0.51,
-                speed: 7e+00,
+                at: 0.362,
+                speed: 3.0,
             },
             Pace {
-                at: 0.57,
-                speed: 5e+00,
+                at: 0.392,
+                speed: 3.0,
             },
             Pace {
-                at: 0.64,
-                speed: 4e+00,
+                at: 0.43,
+                speed: 4.8,
             },
             Pace {
-                at: 0.86,
-                speed: 4e+00,
+                at: 0.49,
+                speed: 3.0,
+            },
+            Pace {
+                at: 0.54,
+                speed: 3.5,
+            },
+            Pace {
+                at: 0.595,
+                speed: 3.0,
+            },
+            Pace {
+                at: 0.625,
+                speed: 4.4,
+            },
+            Pace {
+                at: 0.89,
+                speed: 4.0,
             },
             Pace {
                 at: 1.0,
-                speed: 6e+00,
+                speed: 6.0,
             },
         ],
         bank: BANK,
@@ -232,7 +262,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             verb: "Ring",
             object: "glass rod",
             within: down::REACH,
-            scripted: &[0.205, 0.235, 0.262, 0.60, 0.70],
+            scripted: &[0.163, 0.188, 0.212, 0.690, 0.775],
         }),
     };
     build(ctx, &ride)
@@ -255,22 +285,22 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
                 .arc(8.4, -45.0, -4.4)
                 .straight(13.0, -2.6)
                 // Over her brow, back towards her, along her side and away.
-                .arc(13.0, 205.0, 3.0)
-                .straight(13.0, 1.4)
-                .arc(12.0, -115.0, 1.6)
+                .arc(13.0, 214.0, 3.1)
+                .straight(12.0, 1.4)
+                .arc(12.0, -124.0, 1.6)
                 .straight(7.0, 0.6)
         },
         color: 0x3f7f9c,
         marks: &[
             (0.095, "her-throat"),
-            (0.150, "her-heart"),
+            (0.135, "her-heart"),
             (0.225, "round-her-heart"),
             (0.300, "it-answers"),
             (0.445, "up-to-the-light"),
             (0.480, "blowhole"),
-            (0.525, "over-the-cloud"),
-            (0.735, "she-blows"),
-            (0.795, "her-side"),
+            (0.547, "over-the-cloud"),
+            (0.765, "she-blows"),
+            (0.815, "her-side"),
         ],
         open: Some(through::OPEN),
         pace: &[

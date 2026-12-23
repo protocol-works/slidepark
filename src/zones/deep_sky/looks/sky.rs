@@ -13,7 +13,8 @@ use crate::zone::{BuildCtx, BuildResult};
 /// The way to the moon.
 pub const MOON: Vec3 = Vec3::new(0.640, 0.390, -0.662);
 
-/// Texture 0 = the moon, uniform 0 = the way to it, uniform 1.x = how much of the stars is left.
+/// Texture 0 = the moon, uniform 0 = the way to it, uniform 1.y = how deep one is
+/// in the great cloud.
 const NIGHT_WGSL: &str = r#"
 fn stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
     // Over the sides of a cube, so that they are as large everywhere.
@@ -63,12 +64,15 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         c = mix(c, (0.35 + face * face * 1.5) * vec3<f32>(1.55, 1.48, 1.30) * (0.04 + 0.96 * shade), disc);
         c += vec3<f32>(0.30, 0.33, 0.50) * (pow(toward, 900.0) * 0.55 + pow(toward, 90.0) * 0.30 + pow(toward, 9.0) * 0.12) * (1.0 - disc);
     }
+    // Whoever is in the cloud sees nothing else.
+    c = mix(c, vec3<f32>(0.046, 0.058, 0.118) * (0.75 + 0.5 * wool(dir * 1.3 + scene.time.x * 0.02)), model.custom[1].y);
     return vec4<f32>(c, 1.0);
 }
 "#;
 
 /// The top of the cloud: folds that meet in creases and round out between them. Uniform 0 = (its
-/// middle, how high it is), 1 = the way to the moon, 2 = (where somebody is in it, how deep), 3 = (a
+/// middle, how high it is), 1 = the way to the moon, 2 = (where somebody is in it, how deep, how
+/// much of the view it fills), 3 = (a
 /// light over it: where, how strong), 4 = its colour, 5 and 6 = lines it is heaped up over, 7 and 8 =
 /// how high and how wide.
 const CLOUD_WGSL: &str = r#"
@@ -91,7 +95,7 @@ fn billows(p: vec2<f32>, fine: f32) -> f32 {
 // Heaped up over what lies along a line.
 fn heaped(p: vec2<f32>, k: i32) -> f32 {
     let heap = model.custom[k + 2];
-    if (heap.x <= 0.0) { return 0.0; }
+    if (heap.x == 0.0) { return 0.0; }
     let line = model.custom[k];
     let way = line.zw - line.xy;
     let on = line.xy + way * clamp(dot(p - line.xy, way) / dot(way, way), 0.0, 1.0);
@@ -118,32 +122,68 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let far = length(away);
     let view = -away / max(far, 0.01);
     let fine = clamp(1.25 - far / 70.0, 0.0, 1.0);
-    let e = 0.20 + far * 0.012;
+    let e = 0.14 + far * 0.007;
     let h = top(p, fine);
     var n = normalize(vec3<f32>(h - top(p + vec2<f32>(e, 0.0), fine), e, h - top(p + vec2<f32>(0.0, e), fine)));
-    n = normalize(mix(vec3<f32>(0.0, 1.0, 0.0), n, 0.72));
     let moon = normalize(model.custom[1].xyz);
     // Light goes a way into it: its hollows are deep blue, its crests are full of the moon, and where
     // it is thin towards the moon it glows.
-    let deep = clamp((h - model.custom[0].y + 2.3) / 4.4, 0.0, 1.0);
+    // Where somebody presses it in it is a hollow, and no darker for that.
+    let trod = p - model.custom[2].xy;
+    let pressed = model.custom[2].z * exp(-dot(trod, trod) / 5.0) - min(heaped(p, 5), 0.0) - min(heaped(p, 6), 0.0);
+    let deep = clamp((h + pressed - model.custom[0].y + 2.3) / 4.4, 0.0, 1.0);
     let wrap = clamp(dot(n, moon) * 0.66 + 0.34, 0.0, 1.0);
     let toward = max(dot(-view, moon), 0.0);
     let wool = noise2(slanted(p) / 2.3 + scene.time.x * 0.05) * 0.6 + noise2(p / 0.9 - scene.time.x * 0.07) * 0.4;
-    var c = mix(vec3<f32>(0.0060, 0.0090, 0.0270), vec3<f32>(0.0480, 0.0620, 0.1220), deep * deep) * (0.60 + 0.40 * n.y);
-    c += vec3<f32>(0.330, 0.390, 0.540) * wrap * wrap * deep * (0.20 + 0.80 * deep) * (0.72 + 0.50 * wool * fine);
+    let hung = shaded(in.world_pos, moon);
+    var c = mix(vec3<f32>(0.0050, 0.0075, 0.0230), vec3<f32>(0.0300, 0.0400, 0.0840), deep * deep) * (0.60 + 0.40 * n.y) * (0.55 + 0.45 * hung);
+    c += vec3<f32>(0.330, 0.390, 0.540) * wrap * wrap * (0.10 + 0.90 * deep) * (0.72 + 0.50 * wool * fine) * hung * 0.86;
     let thin = pow(1.0 - max(dot(n, view), 0.0), 2.4);
-    c += vec3<f32>(0.330, 0.360, 0.470) * thin * (0.06 + 0.94 * pow(toward, 4.0)) * deep;
+    c += vec3<f32>(0.330, 0.360, 0.470) * thin * (0.06 + 0.94 * pow(toward, 4.0)) * deep * hung;
     let lamp = model.custom[3];
     let off = lamp.xyz - in.world_pos;
     c += model.custom[4].rgb * lamp.w * (0.35 + 0.65 * max(dot(n, normalize(off)), 0.0)) / (1.0 + dot(off, off) * 0.004);
     let west = dot(normalize(away.xz + 1e-4), normalize(vec2<f32>(-0.66, 0.75))) * 0.5 + 0.5;
     let edge = vec3<f32>(0.0340, 0.0470, 0.1050) + vec3<f32>(0.070, 0.026, 0.040) * (0.25 + 0.9 * west * west) + vec3<f32>(0.10, 0.12, 0.17) * pow(toward, 6.0);
+    c = mix(c, vec3<f32>(0.046, 0.058, 0.118), model.custom[2].w * smoothstep(0.3, 5.0, far));
     // Its outlines are vapour: what one sees along is lost in the air behind it.
     let grazes = pow(1.0 - clamp(view.y * 1.6 + 0.12 * wool, 0.0, 1.0), 3.0) * thin;
-    c = mix(c, edge, clamp(grazes * smoothstep(6.0, 60.0, far) * 0.55 + smoothstep(40.0, 330.0, far), 0.0, 1.0));
+    c = mix(c, edge, clamp(grazes * smoothstep(6.0, 60.0, far) * 0.55 + smoothstep(90.0, 380.0, far), 0.0, 1.0));
     return vec4<f32>(c, 1.0);
 }
 "#;
+
+/// How much of the moon gets past what hangs over the cloud: `hung` are its places, and how wide it is.
+fn shade_wgsl(hung: &[(Vec3, f32)]) -> String {
+    let places: String = (hung.iter())
+        .map(|(at, wide)| format!("vec4<f32>({:.2}, {:.2}, {:.2}, {wide:.2}), ", at.x, at.y, at.z))
+        .collect();
+    let many = hung.len();
+    let all = if many == 0 {
+        String::new()
+    } else {
+        format!(
+            "    var hung = array<vec4<f32>, {many}>({places});
+    for (var k = 0; k < {many}; k++) {{
+        let one = hung[k];
+        let up = one.y - p.y;
+        let off = p.xz + moon.xz / moon.y * up - one.xz;
+        // The higher it hangs, the softer its shadow.
+        let r = length(off) / one.w;
+        let soft = clamp(0.22 + up * 0.014, 0.0, 0.8);
+        light *= 1.0 - (0.86 - 0.4 * soft) * smoothstep(1.0 + soft, 1.0 - soft, r);
+    }}
+"
+        )
+    };
+    format!(
+        "fn shaded(p: vec3<f32>, moon: vec3<f32>) -> f32 {{
+    var light = 1.0;
+{all}    return light;
+}}
+"
+    )
+}
 
 /// How far the top of the cloud reaches.
 const REACH: f32 = 560.0;
@@ -192,8 +232,8 @@ struct Light {
 const AIR: Light = Light {
     way: MOON,
     colour: 0xc3d2ff,
-    strength: 2.8,
-    round: (0x7088d8, 0x8088b8, 0.80),
+    strength: 2.0,
+    round: (0x7088d8, 0x2a3050, 0.35),
     fog: (0x263150, 30.0, 420.0),
 };
 const SEA: Light = Light {
@@ -218,6 +258,16 @@ pub struct Heavens {
 impl Heavens {
     /// `middle` is the middle of the great cloud, as high as its top.
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, middle: Vec3) -> BuildResult<Self> {
+        Self::under(scene, ctx, middle, &[])
+    }
+
+    /// The same with things over the cloud whose shadows lie on it: where, and how wide.
+    pub fn under(
+        scene: &mut Scene,
+        ctx: &mut BuildCtx<'_>,
+        middle: Vec3,
+        hung: &[(Vec3, f32)],
+    ) -> BuildResult<Self> {
         let moon = register(
             scene,
             &ctx.assets.texture("pier/moon_albedo.jpg", TexKind::Color)?,
@@ -228,7 +278,8 @@ impl Heavens {
             .with_double_sided(true)
             .with_depth_write(false);
         let dome = scene.add(unseen(dome(), sky, "night"));
-        let top = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{CLOUD_WGSL}"))
+        let shade = shade_wgsl(hung);
+        let top = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{shade}{CLOUD_WGSL}"))
             .with_uniform(0, middle.extend(0.0).to_array())
             .with_uniform(1, MOON.extend(0.0).to_array())
             .with_double_sided(true);
@@ -278,7 +329,8 @@ impl Heavens {
         self.floor = there;
     }
 
-    /// Heaps the cloud up over what runs from `a` to `b`, `high` metres high and `wide` to either side.
+    /// Heaps the cloud up over what runs from `a` to `b`, `high` metres high and `wide` to either side;
+    /// or keeps it down there, if that is less than nothing.
     pub fn heap(&self, scene: &mut Scene, heaps: [(Vec3, Vec3, f32, f32); 2]) {
         if let Some(shader) = scene.shader_mut(self.cloud) {
             for (k, (a, b, high, wide)) in heaps.into_iter().enumerate() {
@@ -298,7 +350,15 @@ impl Heavens {
     /// Presses the cloud in by `deep` metres round `at`.
     pub fn dent(&self, scene: &mut Scene, at: Vec3, deep: f32) {
         if let Some(shader) = scene.shader_mut(self.cloud) {
-            shader.uniforms[2] = [at.x, at.z, deep, 0.0];
+            shader.uniforms[2] = [at.x, at.z, deep, shader.uniforms[2][3]];
+        }
+    }
+
+    /// A light over the cloud: where, its colour and how strong.
+    pub fn lamp(&self, scene: &mut Scene, at: Vec3, colour: Vec3, much: f32) {
+        if let Some(shader) = scene.shader_mut(self.cloud) {
+            shader.uniforms[3] = at.extend(much).to_array();
+            shader.uniforms[4] = colour.extend(0.0).to_array();
         }
     }
 
@@ -306,9 +366,14 @@ impl Heavens {
     pub fn show(&mut self, scene: &mut Scene, sky: &Sky, (at, colour, much): (Vec3, Vec3, f32)) {
         self.light(scene, sky.wet);
         self.dent(scene, sky.feet, (CLOUD + 0.5 - sky.feet.y).clamp(0.0, 3.0));
+        self.lamp(scene, at, colour, much);
+        // Whoever falls through it is in vapour until it throws them back.
+        let within = ((CLOUD - 1.4 - sky.feet.y) / 1.6).clamp(0.0, 1.0);
+        if let Some(shader) = scene.shader_mut(self.dome) {
+            shader.uniforms[1][1] = within;
+        }
         if let Some(shader) = scene.shader_mut(self.cloud) {
-            shader.uniforms[3] = at.extend(much).to_array();
-            shader.uniforms[4] = colour.extend(0.0).to_array();
+            shader.uniforms[2][3] = within;
         }
     }
 }

@@ -18,7 +18,7 @@ use crate::zone::{BuildCtx, BuildResult, Collider};
 /// The ones further out: where, how large next to the island they are a copy of, and how turned.
 const FAR: [(Vec3, f32, f32); 26] = [
     (Vec3::new(56.0, -3.0, 10.0), 1.0, 0.4),
-    (Vec3::new(-54.0, -1.0, -10.0), 1.2, 1.4),
+    (Vec3::new(-62.0, 3.0, -34.0), 1.2, 1.4),
     (Vec3::new(26.0, 13.0, -44.0), 1.1, 2.0),
     (Vec3::new(-28.0, -2.0, -46.0), 1.4, 3.1),
     (Vec3::new(66.0, 26.0, -36.0), 0.9, 0.2),
@@ -344,12 +344,39 @@ fn hangs(k: usize) -> Transform {
         * Quat::from_rotation_z(0.20 * (roll(2) - 0.5));
     let drawn = Vec3::new(
         0.80 + 0.55 * roll(3),
-        0.75 + 0.9 * roll(4),
+        1.2 + 1.2 * roll(4),
         0.80 + 0.45 * roll(5),
     );
     Transform::from_translation(at)
         .with_rotation(leans * Quat::from_rotation_y(turn))
         .with_scale(drawn * size)
+}
+
+/// A place on far one number `k`: across and along from its middle in its own metres, and how high.
+fn upon(k: usize, x: f32, y: f32, z: f32) -> Vec3 {
+    let (at, size, _) = FAR[k];
+    let stands = hangs(k);
+    at + stands.rotation * (Vec3::new(x, 0.0, z) * stands.scale / size + Vec3::Y * y)
+}
+
+/// The foot of the lamp post on it, if it has one.
+fn post(k: usize) -> Option<Vec3> {
+    let size = FAR[k].1;
+    (k % 4 != 2).then(|| upon(k, 1.4 * size, 0.0, 1.8 * size))
+}
+
+/// Where the lamps of the nearer ones are, and how large what they stand on is.
+pub fn far_lamps() -> impl Iterator<Item = (Vec3, f32)> {
+    (FAR.iter().enumerate())
+        .filter(|(_, (at, ..))| (*at - MIDDLE).length() < 95.0)
+        .filter_map(|(k, (_, size, _))| Some((post(k)? + Vec3::Y * 4.7, *size)))
+}
+
+/// Where the nearer ones are and how wide, for their shadows on the cloud.
+pub fn far_shadows() -> impl Iterator<Item = (Vec3, f32)> {
+    (FAR.iter())
+        .filter(|(at, ..)| (*at - MIDDLE).length() < 95.0)
+        .map(|(at, size, _)| (*at, 6.4 * size))
 }
 
 /// What still stands on the far ones: lamp posts, alight, and lengths of slide that begin and end in
@@ -358,13 +385,9 @@ fn relics(scene: &mut Scene, coat: StandardMaterial) -> Vec<NodeId> {
     let (mut iron, mut bulbs) = (Parts::new(), Parts::new());
     let mut tubes = [Parts::new(), Parts::new(), Parts::new()];
     for (k, (at, size, _)) in FAR.iter().enumerate() {
-        let stands = hangs(k);
-        let on = |x: f32, y: f32, z: f32| {
-            *at + stands.rotation * (Vec3::new(x, 0.0, z) * stands.scale / *size + Vec3::Y * y)
-        };
+        let on = |x: f32, y: f32, z: f32| upon(k, x, y, z);
         let near = (*at - MIDDLE).length() < 95.0;
-        if k % 4 != 2 {
-            let foot = on(1.4 * size, 0.0, 1.8 * size);
+        if let Some(foot) = post(k) {
             iron.cone(
                 foot,
                 foot + Vec3::Y * 4.4,

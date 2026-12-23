@@ -6,14 +6,18 @@
 
 use relic::prelude::*;
 
-use super::plan::{self, BEACH, Berth, PUFFS};
+use super::plan::{self, BEACH, Berth, PUFFS, SIZE};
 use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 
 pub mod air;
+pub mod hull;
+pub mod ride;
 pub mod show;
 pub mod thing;
 
 use air::{Flight, Walks};
+use hull::{Hull, Stroke};
+use ride::Ride;
 use show::Show;
 pub use thing::SOON;
 use thing::Thing;
@@ -68,6 +72,8 @@ pub struct Sky {
     pub wet: bool,
     pub things: [Thing; ITEMS],
     pub show: Show,
+    pub stroke: Stroke,
+    pub ride: Ride,
     pub flight: Flight,
     /// How far each cloud is pressed in under the player, in metres.
     pub sag: [f32; PUFFS.len()],
@@ -101,6 +107,8 @@ impl Default for Sky {
             wet: false,
             things: std::array::from_fn(Thing::new),
             show: Show::Hangs,
+            stroke: Stroke::default(),
+            ride: Ride::default(),
             flight: Flight::Own,
             sag: [0.0; PUFFS.len()],
             opens: 0.0,
@@ -120,6 +128,42 @@ impl Sky {
     /// Where she is now.
     pub fn berth(&self) -> Berth {
         self.show.berth()
+    }
+
+    /// Whether she is alive in the sea rather than drawn, or a galaxy.
+    pub fn alive(&self) -> bool {
+        self.wet && self.show.galaxy() == 0.0
+    }
+
+    /// Her body as it is now.
+    pub fn hull(&self) -> Hull {
+        Hull {
+            berth: self.berth(),
+            stroke: self.stroke,
+            bend: self.show.bend() * SIZE,
+            from: if self.show.gape() > 0.0 { 0.27 } else { 0.0 },
+        }
+    }
+
+    /// Her tail: as a drawing she hangs still; alive she breathes; under way it does the work.
+    fn beats(&mut self, dt: f32) {
+        let galaxy = self.show.galaxy();
+        let alive = self.alive();
+        let (pace, swing) = match (alive, self.show.under_way()) {
+            (true, _) => (0.42, 0.55),
+            (false, true) => (0.95, 0.85),
+            (false, false) => (0.30, 0.16),
+        };
+        let stroke = &mut self.stroke;
+        stroke.phase = (stroke.phase + dt * pace) % (std::f32::consts::TAU * 100.0);
+        if alive && stroke.swing < 0.3 {
+            stroke.swing = swing;
+        }
+        let to = if alive { swing } else { swing * galaxy };
+        stroke.swing += (to - stroke.swing) * (1.0 - (-dt * 0.8).exp());
+        if !alive && galaxy == 0.0 {
+            stroke.swing = 0.0;
+        }
     }
 
     /// How many of her holes have a star.
@@ -187,7 +231,8 @@ impl Machine for Sky {
         };
 
         // The things.
-        let berth = self.berth();
+        let was = self.hull();
+        let hangs = matches!(self.show, Show::Hangs);
         let mut filled = self.filled();
         for since in &mut self.refused {
             *since += dt;
@@ -196,7 +241,8 @@ impl Machine for Sky {
             let around = thing::Around {
                 wet,
                 crossed,
-                berth: matches!(self.show, Show::Hangs).then_some(berth),
+                hull: was,
+                hangs,
                 filled,
             };
             self.things[index].step(dt, index, facts, acts, &around);
@@ -218,6 +264,8 @@ impl Machine for Sky {
 
         // The whale.
         self.show.step(dt, self.lit() == STARS, acts);
+        self.beats(dt);
+        let now = self.hull();
         acts.way = Some(self.show.open());
         acts.objective = Some(LINES[self.lit()]);
         acts.shut = Some("There is nothing at the end of the jetty yet");
@@ -250,13 +298,21 @@ impl Machine for Sky {
             velocity: facts.velocity,
             look: facts.look,
             wet,
-            whale: matches!(self.show, Show::Hangs).then_some(berth),
+            whale: (hangs || !wet).then_some(now),
+            bounces: hangs,
             lift: self.lift,
             parasol: held.then_some(self.beat),
         };
+        // On her back, once she is awake.
+        let floor = (!wet && !hangs).then_some((was, now));
+        self.ride.step(dt, floor, self.show.open(), &walks, acts);
         let was = self.flight;
-        acts.speed = self.flight.step(dt, &walks, &mut self.sag);
-        self.flight.sound(was, &walks, acts);
+        if self.ride.has() {
+            self.flight = Flight::Own;
+        } else {
+            acts.speed = self.flight.step(dt, &walks, &mut self.sag);
+            self.flight.sound(was, &walks, acts);
+        }
         // It is good for one bounce, and for none after both feet were on the ground.
         let stands = facts.velocity.y == 0.0 && self.flight == Flight::Own;
         if wet || stands || matches!((was, self.flight), (Flight::Own, Flight::Sunk { .. })) {

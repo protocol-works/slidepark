@@ -40,7 +40,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     let mut scene = blank_scene(0x0a1030);
     scene.set_environment(Some(
         EnvironmentConfig::new(EnvironmentMap::sunset_sky(256, 128, looks::sky::MOON))
-            .with_intensity(0.16)
+            .with_intensity(0.10)
             .with_skybox(false),
     ));
     let stuff = Stuff::new(ctx, &mut scene);

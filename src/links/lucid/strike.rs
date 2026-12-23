@@ -17,8 +17,8 @@ const RINGS: usize = 3;
 pub const IN_A_ROW: u32 = 3;
 pub const PAUSE: f32 = 3.2;
 
-/// How much light there is at `at` from what was struck. Uniforms 8 to 13 = (where, how brightly), 14.x =
-/// how closely it stays there.
+/// How much light there is at `at` from what was struck. Uniforms 8 to 13 = (where, how brightly), 14 = how
+/// closely it stays there: what was struck, and the answer.
 pub const STRUCK_WGSL: &str = r#"
 fn struck(at: vec3<f32>) -> f32 {
     var much = 0.0;
@@ -26,7 +26,7 @@ fn struck(at: vec3<f32>) -> f32 {
         let place = model.custom[k];
         if (place.w > 0.002) {
             let off = at - place.xyz;
-            much += place.w * exp(-dot(off, off) * model.custom[14].x);
+            much += place.w * exp(-dot(off, off) * select(model.custom[14].x, model.custom[14].y, k >= 11));
         }
     }
     return much;
@@ -101,6 +101,22 @@ impl Strikes {
         self.answered
     }
 
+    /// Whether nothing was struck yet on this ride.
+    pub fn untouched(&self) -> bool {
+        self.heard == 0
+    }
+
+    /// How brightly the `k`th of [`IN_A_ROW`] shows itself to a rider who has struck nothing yet: one
+    /// after the other they light up softly, and after the last there is a pause.
+    pub fn beckon(&self, time: f32, k: u32) -> f32 {
+        const BEAT: f32 = 0.75;
+        if !self.untouched() {
+            return 0.0;
+        }
+        let age = (time - k as f32 * BEAT).rem_euclid(BEAT * (IN_A_ROW + 2) as f32);
+        smooth(0.0, 0.4, age) * smooth(1.7, 0.5, age)
+    }
+
     /// Everything that glows: what was struck, and `answer` as far as it has come.
     pub fn glows(&self, answer: [Vec4; PLACES - RINGS]) -> [[f32; 4]; PLACES] {
         std::array::from_fn(|k| match self.rings.get(k) {
@@ -115,11 +131,11 @@ impl Strikes {
     }
 }
 
-/// Hands `glows` to the shader of `node`, each of them `close` about its place.
-pub fn glow(scene: &mut Scene, node: NodeId, glows: &[[f32; 4]; PLACES], close: f32) {
+/// Hands `glows` to the shader of `node`, what was struck and the answer each `close` about its place.
+pub fn glow(scene: &mut Scene, node: NodeId, glows: &[[f32; 4]; PLACES], close: (f32, f32)) {
     if let Some(shader) = scene.shader_mut(node) {
         shader.uniforms[FIRST..FIRST + PLACES].copy_from_slice(glows);
-        shader.uniforms[FIRST + PLACES][0] = close;
+        shader.uniforms[FIRST + PLACES][..2].copy_from_slice(&[close.0, close.1]);
     }
 }
 
