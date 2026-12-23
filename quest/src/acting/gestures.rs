@@ -220,15 +220,30 @@ impl HandPlayer<'_> {
         let Some(focus) = focus else {
             return self.trouble(format!("{target:?} is nowhere"));
         };
-        let at = mechanism.map_or(focus, |m| m.nearest_contact_point(self.eye()));
-        let near = at.distance(self.eye()) < ARM + 0.3;
-        self.note(self.name_of(target), at, if near { Way::Hand } else { Way::TooFar });
+        let contact = |from: Vec3| mechanism.map_or(focus, |m| m.nearest_contact_point(from));
+        let at = contact(self.eye());
+        let near = at.distance(self.eye()) < ARM;
+        self.note(self.name_of(target), at, if near { Way::Hand } else { Way::Over });
         let turn = looking(at - self.eye());
-        // From the side of the player, so that nothing is pressed before the button is.
-        self.bring(hand, 12, |player| {
-            let out = (at - player.eye()).normalize_or(Vec3::NEG_Z);
-            (Self::palm_at(hand, at - out * 0.12, turn), turn)
-        });
+        // From the hand to where it works. The hand comes from the side of the player, so that
+        // nothing is pressed before the button is.
+        let mut over = Vec3::ZERO;
+        if near {
+            self.bring(hand, 12, |player| {
+                let out = (at - player.eye()).normalize_or(Vec3::NEG_Z);
+                (Self::palm_at(hand, at - out * 0.12, turn), turn)
+            });
+        } else {
+            self.bring(hand, 12, |player| {
+                let out = (focus - player.eye()).normalize_or(Vec3::NEG_Z);
+                let from = player.eye() + out * 0.35 - Vec3::Y * 0.14;
+                (from, looking(focus - from))
+            });
+            let (from, turn) = self.hand(hand);
+            let palm = palm_world_pos(hand, Pose3::new(from, turn));
+            over = contact(palm) - palm;
+        }
+        let (_, turn) = self.hand(hand);
         self.slot(hand).grip = 1.0;
         self.tick();
         match self.state(hand) {
@@ -240,7 +255,7 @@ impl HandPlayer<'_> {
                         break;
                     }
                     let way = Quat::from_axis_angle(axis, round * n as f32) * grab_radial;
-                    self.put(hand, Self::palm_at(hand, hub + way * 0.16, turn), turn);
+                    self.put(hand, Self::palm_at(hand, hub + way * 0.16 - over, turn), turn);
                     self.tick();
                 }
             }
@@ -249,7 +264,7 @@ impl HandPlayer<'_> {
                 for n in 1..=24 {
                     let k = current_k + (end - current_k) * n as f32 / 24.0;
                     let way = Quat::from_axis_angle(axis, angle * k) * grip_offset;
-                    self.put(hand, Self::palm_at(hand, pivot + way, turn), turn);
+                    self.put(hand, Self::palm_at(hand, pivot + way - over, turn), turn);
                     self.tick();
                 }
             }

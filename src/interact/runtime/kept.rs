@@ -8,7 +8,7 @@
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use super::{ItemState, Place, ZoneRuntime};
+use super::{Place, ZoneRuntime};
 use crate::interact::film::state::Story;
 use crate::interact::spec::Gameplay;
 
@@ -53,7 +53,7 @@ impl ZoneRuntime {
             .zip(asleep)
         {
             now.take_away(props);
-            *now = ItemState { ..*was };
+            *now = *was;
             // Nothing is taken along out of a room.
             if matches!(was.place, Place::Loose(_) | Place::Held) {
                 now.put_down(item, props);

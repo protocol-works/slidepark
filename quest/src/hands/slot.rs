@@ -14,7 +14,7 @@ use super::flick::{step_distance_lock, step_in_flight};
 use super::grasp::{FingerPose, GraspPose, HandVisualBlend, ease_out_cubic};
 use super::lessons::Lesson;
 use super::motion::{HapticQueue, PoseRing};
-use super::target::{activate_target, find_hover, pose_of};
+use super::target::{activate_target, find_hover, pose_of, reach_over};
 use super::{GrabButton, HandState};
 use crate::toolbelt::Toolbelt;
 use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
@@ -54,6 +54,8 @@ pub(super) struct HandSlot {
     pub(super) ring: PoseRing,
     last_live_glove: Option<Pose3>,
     release_blend: Option<ReleaseBlend>,
+    /// From the hand to where it works something from afar.
+    over: Vec3,
     pub(super) feedback: FeedbackCue,
     /// What the thing in the hand would be used on.
     pub(super) uses: Option<Target>,
@@ -198,7 +200,7 @@ impl HandSlot {
         let Some(grip_xr) = ctrl.grip_pose else {
             return false;
         };
-        let grip = pose_of(grip_xr);
+        let mut grip = pose_of(grip_xr);
         let side = match hand {
             XrHand::Left => -1.0_f32,
             XrHand::Right => 1.0_f32,
@@ -212,6 +214,9 @@ impl HandSlot {
         let state = self.state;
         if !matches!(state, HandState::HoldingItem { .. }) {
             (self.uses, self.held_up) = (None, HeldUp::Lowered);
+        }
+        if matches!(state, HandState::AttachedWheel { .. } | HandState::AttachedLever { .. }) {
+            grip.position += self.over;
         }
 
         match state {
@@ -457,7 +462,13 @@ impl HandSlot {
                 if let (Some(button), Some(target), false) =
                     (action_btn, next_target, already_poked)
                 {
-                    let is_distance = matches!(next_hover, HandState::HoverDistance { .. });
+                    let mut is_distance = matches!(next_hover, HandState::HoverDistance { .. });
+                    self.over = Vec3::ZERO;
+                    if is_distance && let Some(over) = reach_over(hand, zone, target, grip, game) {
+                        self.over = over;
+                        grip.position += over;
+                        is_distance = false;
+                    }
                     let (new_state, cue) = activate_target(
                         hand,
                         target,

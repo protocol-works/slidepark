@@ -62,6 +62,6 @@ pub enum Way {
     Ray,
     /// It holds something up to it.
     HeldUp,
-    /// Not at all, for somebody who sits: it has to be touched and is too far away.
-    TooFar,
+    /// It points at it and works it from there.
+    Over,
 }
