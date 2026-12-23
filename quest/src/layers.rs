@@ -15,15 +15,23 @@ use relic_xr::wgpu;
 pub struct EyeLayers {
     extent: [u32; 2],
     formats: TargetFormats,
+    read_depth: bool,
     colour: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
 }
 
 impl EyeLayers {
     /// Layers of `extent` pixels an eye, with as many samples as `device` can do of those asked for.
-    pub fn new(device: &wgpu::Device, extent: [u32; 2], formats: TargetFormats) -> Self {
+    /// With `read_depth` the depth can be read afterwards, which costs what is told above.
+    pub fn new(
+        device: &wgpu::Device,
+        extent: [u32; 2],
+        formats: TargetFormats,
+        read_depth: bool,
+    ) -> Self {
         let (extent, formats) = possible(device, extent, formats);
-        let layers = |label, format| {
+        let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let layers = |label, format, usage| {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
@@ -35,7 +43,7 @@ impl EyeLayers {
                 sample_count: formats.samples,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage,
                 view_formats: &[],
             });
             texture.create_view(&wgpu::TextureViewDescriptor {
@@ -47,15 +55,24 @@ impl EyeLayers {
         Self {
             extent,
             formats,
-            colour: (formats.samples > 1).then(|| layers("quest-eyes-colour", formats.color)),
-            depth: layers("quest-eyes-depth", formats.depth),
+            read_depth,
+            colour: (formats.samples > 1)
+                .then(|| layers("quest-eyes-colour", formats.color, drawn)),
+            depth: match read_depth {
+                true => layers(
+                    "quest-eyes-depth",
+                    formats.depth,
+                    drawn | wgpu::TextureUsages::TEXTURE_BINDING,
+                ),
+                false => layers("quest-eyes-depth", formats.depth, drawn),
+            },
         }
     }
 
     /// Makes them again if they are of another size or kind.
     pub fn ensure(&mut self, device: &wgpu::Device, extent: [u32; 2], formats: TargetFormats) {
         if (self.extent, self.formats) != possible(device, extent, formats) {
-            *self = Self::new(device, extent, formats);
+            *self = Self::new(device, extent, formats, self.read_depth);
         }
     }
 
@@ -99,7 +116,7 @@ mod tests {
             samples,
             ..TargetFormats::default()
         };
-        let mut layers = EyeLayers::new(&gpu.device, [64, 32], formats(4));
+        let mut layers = EyeLayers::new(&gpu.device, [64, 32], formats(4), false);
         for (extent, samples) in [([64, 32], 4), ([48, 32], 4), ([48, 32], 1)] {
             layers.ensure(&gpu.device, extent, formats(samples));
             let depth = layers.depth.texture();

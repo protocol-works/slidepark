@@ -94,7 +94,8 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `film=off|0..8` (for measuring, like `flip`, which changes the year every so many seconds: the grey picture of 1936 left out, or with so many patches of colour),
   `lamps=0..16`, `thin=0|1` and `clusters=0|1` (for measuring: at most so many lamps at once in the
   third lap, whether its meshes are thinned, and whether the engine sorts five lamps or more into
-  parts of the picture).
+  parts of the picture), and `occlusion=0|1` (what the GPU leaves out by itself: `0` nothing, `1` also
+  what lies behind something else, without foveation).
 
 ## The third lap on the headset
 

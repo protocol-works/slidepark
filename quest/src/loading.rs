@@ -212,7 +212,7 @@ impl LoadingScreen {
         views: &XrStereoViews,
     ) {
         let layers =
-            (self.multiview).get_or_insert_with(|| EyeLayers::new(device, extent, formats));
+            (self.multiview).get_or_insert_with(|| EyeLayers::new(device, extent, formats, false));
         layers.ensure(device, extent, formats);
         let target = layers.target(color_array);
         let renderer = self

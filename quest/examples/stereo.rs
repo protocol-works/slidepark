@@ -13,9 +13,12 @@
 //!   that ride and the room at its other end, whose tubes are joined; `whole` leaves the rooms of the
 //!   third lap all their triangles, and `alive` leaves them the lamps of 1936, to compare with; `every`
 //!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes;
+//!   `occlusion` lets the GPU leave out what lies behind something, `moves` compares each picture with
+//!   one where it leaves out nothing, during sudden movements of the head (see `head_moves`);
 //!   `release` lets go of the pixels of all textures after the first picture, as the headset does.
 
 mod both_eyes;
+mod head_moves;
 
 use std::path::Path;
 
@@ -53,7 +56,9 @@ fn main() -> BuildResult<()> {
         .ok_or_else(|| format!("unknown zone or link '{place}'"))?;
     let preset = match rest.get(1).map(String::as_str) {
         None | Some("raw") => None,
-        Some(name) => Some(VrPreset::parse(name).ok_or_else(|| format!("unknown preset '{name}'"))?),
+        Some(name) => {
+            Some(VrPreset::parse(name).ok_or_else(|| format!("unknown preset '{name}'"))?)
+        }
     };
     let mut vr = preset.map(VrPreset::config);
     if let Some(cfg) = vr
@@ -123,8 +128,11 @@ fn main() -> BuildResult<()> {
             .with_shadow_atlas_size(cfg.shadow_atlas_size)
             .with_water_scene_capture(cfg.water == slidepark::vr::WaterMode::Planar);
     }
-    let mut run = Playthrough::new(world, route)?;
     let said = |word: &str| rest.iter().skip(3).any(|given| given == word);
+    let occlusion = said("occlusion").then_some(true);
+    painter = painter.with_occlusion(occlusion);
+    let mut run = Playthrough::new(world, route)?;
+    let mut moves = said("moves").then(|| head_moves::Moves::new(finish, vr.as_ref(), occlusion));
     let listing = said("list");
     let every = said("every");
     if said("then") {
@@ -174,9 +182,23 @@ fn main() -> BuildResult<()> {
             let forward = view.camera.target - view.camera.eye;
             let origin = rig
                 .get_or_insert_with(|| Rig::along(forward, Head::default()))
-                .origin(view.camera.eye, forward, true, if every { TICK } else { 10.0 });
+                .origin(
+                    view.camera.eye,
+                    forward,
+                    true,
+                    if every { TICK } else { 10.0 },
+                );
             let eyes = frame.views.transformed_by(origin);
             shots += 1;
+            if let (Some(moves), Some(pass)) = (&mut moves, &one_pass) {
+                let path = Path::new(out).join(format!("{shots:02}-{name}"));
+                let found = moves.compare(pass, &view, &eyes, &path)?;
+                println!("{shots:02}-{name}: {found}");
+                if tick.done {
+                    return Ok(());
+                }
+                continue;
+            }
             let drawn = match &one_pass {
                 Some(pass) => pass.draw(&mut painter, &view, &eyes)?,
                 None => None,

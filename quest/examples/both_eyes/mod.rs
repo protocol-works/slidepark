@@ -10,9 +10,11 @@ use slidepark_quest::draw::Painter;
 
 /// A picture of two layers, one for each eye, drawn in one pass.
 pub struct OnePass {
-    gpu: GpuContext,
+    /// What it is drawn with.
+    pub gpu: GpuContext,
     color: wgpu::Texture,
-    extent: [u32; 2],
+    /// Pixels of one eye, across and down.
+    pub extent: [u32; 2],
     formats: TargetFormats,
 }
 

@@ -49,6 +49,10 @@ pub struct Settings {
     pub lamps: Option<usize>,
     /// `clusters`: whether the lamps are sorted into parts of the picture, for measuring.
     pub clusters: bool,
+    /// `occlusion`: what the GPU leaves out by itself, for measuring (see
+    /// [`crate::draw::Painter::with_occlusion`]). `1` also turns off the foveation, whose coarser
+    /// depth cannot be drawn first.
+    pub occlusion: Option<bool>,
     /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
     pub locomotion: LocomotionConfig,
     /// `streaming`: whether resident-window background zone streaming is active.
@@ -206,6 +210,11 @@ impl Settings {
             vr.depth_prepass = false;
         }
 
+        let occlusion = opt_bool("occlusion")?;
+        if occlusion == Some(true) {
+            vr.foveation = VrFoveation::Off;
+        }
+
         let film = property("film")?
             .map(|text| FilmTrial::parse(&text))
             .transpose()?;
@@ -272,6 +281,7 @@ impl Settings {
             film,
             lamps,
             clusters: opt_bool("clusters")?.unwrap_or(true),
+            occlusion,
             locomotion,
             streaming,
         })

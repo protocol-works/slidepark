@@ -1,7 +1,9 @@
 //! Draws a scene of the game once per eye using one shared [`Renderer`].
 
 use relic::prelude::*;
-use relic::render::{ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget};
+use relic::render::{
+    GpuOcclusionStats, ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget,
+};
 use relic_xr::{Renderer, StereoComposer, StereoTarget, XrStereoViews, wgpu};
 use slidepark::quality::QualityPreset;
 use slidepark::render::FrameView;
@@ -15,6 +17,7 @@ pub struct Painter {
     finish: Finish,
     prepass: bool,
     clusters: bool,
+    occlusion: Option<bool>,
     shadow_quality: ShadowQuality,
     shadow_atlas_size: u32,
     water_scene_capture: bool,
@@ -47,6 +50,7 @@ impl Painter {
             finish,
             prepass: true,
             clusters: true,
+            occlusion: None,
             shadow_quality: ShadowQuality::High,
             shadow_atlas_size: 4096,
             water_scene_capture: true,
@@ -73,6 +77,16 @@ impl Painter {
     #[must_use]
     pub fn with_clusters(mut self, clusters: bool) -> Self {
         self.clusters = clusters;
+        self
+    }
+
+    /// Whether the GPU leaves out what cannot be seen. `None`: as the engine does by itself, which
+    /// without depth drawn first is only what lies beside the picture, and only of meshes with many
+    /// instances. `true`: also what lies behind something else, for which depth is drawn first and
+    /// read again (not possible in foveated pictures). `false`: the CPU does it all, as before.
+    #[must_use]
+    pub fn with_occlusion(mut self, occlusion: Option<bool>) -> Self {
+        self.occlusion = occlusion;
         self
     }
 
@@ -235,8 +249,9 @@ impl Painter {
     ) {
         let slot_changed = self.last_slot.replace(view.slot) != Some(view.slot);
         let _ = self.ensure_renderer(device, formats);
-        let layers =
-            (self.multiview).get_or_insert_with(|| EyeLayers::new(device, extent, formats));
+        let read_depth = self.occlusion == Some(true);
+        let layers = (self.multiview)
+            .get_or_insert_with(|| EyeLayers::new(device, extent, formats, read_depth));
         layers.ensure(device, extent, formats);
         let target = match viewport {
             Some([vw, vh]) => layers.target(color_array).with_viewport(vw, vh),
@@ -270,8 +285,9 @@ impl Painter {
     }
 
     fn ensure_renderer(&mut self, device: &wgpu::Device, formats: TargetFormats) -> &mut Renderer {
+        let occlusion = self.occlusion;
         let (prepass, clusters, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
-            self.prepass,
+            self.prepass || occlusion == Some(true),
             self.clusters,
             self.shadow_quality,
             self.shadow_atlas_size,
@@ -284,6 +300,10 @@ impl Painter {
             let mut renderer = Renderer::new(device, formats);
             renderer.set_depth_prepass(prepass);
             renderer.set_light_culling(clusters);
+            if let Some(on) = occlusion {
+                let config = renderer.gpu_occlusion_config();
+                renderer.set_gpu_occlusion_config(config.with_enabled(on));
+            }
             renderer.set_shadow_quality(shadow_quality);
             renderer.set_shadow_atlas_size(shadow_atlas_size);
             renderer.set_water_scene_capture(water_scene_capture);
@@ -353,6 +373,30 @@ impl Painter {
         let stats = renderer.stats();
         self.composers = composers;
         self.stats = stats;
+    }
+
+    /// What the GPU leaves out by itself, for the log. How many draws it left out only the GPU knows
+    /// (see [`Self::read_occlusion`]).
+    pub fn occlusion(&self) -> &'static str {
+        let Some(renderer) = &self.renderer else {
+            return "nothing drawn";
+        };
+        match renderer.hiz_pyramid() {
+            _ if !renderer.gpu_culling() => "off",
+            Some(depths) if depths.source_dimensions().is_some() => "what is behind something",
+            Some(_) => "instances beside the picture",
+            None => "nothing to leave out",
+        }
+    }
+
+    /// What the GPU left out of the last frame. Waits for the GPU, so not for the headset.
+    pub fn read_occlusion(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<GpuOcclusionStats> {
+        let renderer = self.renderer.as_ref()?;
+        renderer.read_gpu_occlusion_stats(device, queue).ok()
     }
 
     /// What the last frame drew, both eyes together.
