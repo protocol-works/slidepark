@@ -157,6 +157,15 @@ impl Goggles {
         true
     }
 
+    /// Takes them off for good: the picture goes first, as when they are switched off, and then they are gone.
+    pub fn lay_down(&mut self) {
+        match *self {
+            Self::On { .. } => self.lose_picture(),
+            Self::Off { since, .. } if since < PAST => {}
+            Self::Off { .. } | Self::Lost => *self = Self::Lost,
+        }
+    }
+
     /// Loses the picture, as when a ride takes the player out of range.
     pub fn lose_picture(&mut self) {
         if let Self::On { shows, .. } = *self {

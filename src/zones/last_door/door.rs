@@ -535,7 +535,7 @@ impl Threshold {
         scene.set_visible(self.goggles, laid.is_some());
         if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
             // By day the sky outshines it, until the door opens.
-            let night = smooth(door.open * 1.4);
+            let night = door.night();
             let calm = 13.0 + 17.0 * night + 9.0 * door.stirs();
             light.intensity = door.lights() * (calm + 40.0 * door.flood());
         }

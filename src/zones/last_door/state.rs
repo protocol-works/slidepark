@@ -1,27 +1,34 @@
-//! What goes on at the last door: somebody walks towards it for ever, until they take the goggles off;
-//! lays them down; opens it; and is where it all began.
+//! What goes on at the last door: somebody puts on the goggles, and there is a tunnel; walks through all of it, for the
+//! door comes nearer only in the end; lays the goggles down, and it is gone; opens the door; and is where it all began.
 
 use std::f32::consts::PI;
 
 use relic::prelude::*;
 
 use super::wade::Wade;
-use super::{BEHIND, DOOR, FAR, FLOOR, NEAR, OPENING};
+use super::{BEHIND, DOOR, FAR, OPENING, band};
 use crate::interact::film::{Acts, Facts, Machine, Story, Year};
-use crate::zone::yaw_towards;
 
 /// Each frame is this many times as large as the next one nearer the door.
 pub(super) const GROWS: f32 = 1.42;
-/// How far one gets to either side of the way to the door while there is no getting nearer to it: from the first on the
-/// ground goes along under whoever goes farther out, and at the second all of it does.
+/// How far one gets to either side of the way through the tunnel, and how far past the door: from the first on the ground
+/// goes along under whoever goes farther out, and at the second all of it does.
 const ASIDE: [f32; 2] = [1.2, 3.0];
-/// How far from the door one gets once it is really there.
+const PAST: [f32; 2] = [0.8, 2.4];
+/// How far from the door one gets once there is nothing round it any more.
 pub(super) const OUT: f32 = 24.0;
-/// How much faster the frames come, and all that turns goes round, when it is at its wildest.
-const HURRY: f32 = 1.3;
-/// Seconds the frames take to open, and to sink to the horizon.
+/// How much faster the frames come, and how much faster all that turns goes round, when it is at its wildest.
+const HURRY: f32 = 1.7;
+const WHIRLS: f32 = 1.3;
+/// Seconds the frames take to open.
 const OPENS: f32 = 3.0;
-const SINKS: f32 = 8.0;
+/// Seconds after the goggles have been laid down in which the metal of the frames begins to fade, and that it takes for
+/// it; the same for their light, which is the last there is to be seen of them; and for the night round them.
+const METAL_FADES: [f32; 2] = [0.4, 2.8];
+const LIGHT_FADES: [f32; 2] = [0.8, 4.4];
+const NIGHT_FADES: [f32; 2] = [1.6, 4.6];
+/// From how far away on the leaf swings back to where it stands ajar, and over how many metres.
+const CALMS: [f32; 2] = [3.5, 8.0];
 /// Seconds the diamond takes to become a star, and the door to open.
 pub(super) const RISES: f32 = 8.0;
 pub(super) const SWINGS: f32 = 3.4;
@@ -44,12 +51,10 @@ const LEAF_COMES: f32 = 1.3;
 /// How long before it swings they begin to step back, and how close to it one is on one side of it or the other.
 const SOON: f32 = 1.1;
 const BESIDE: f32 = 0.1;
+/// From how near on the water stirs round the door and the table too.
+const REACH: f32 = 8.0;
 /// How far out into the empty sea it gets harder to go on.
 const DEEPER: f32 = 18.0;
-/// How many frames go by before they go out by themselves, and over how many.
-const TIRES: [f32; 2] = [22.0, 6.0];
-/// Seconds of looking at them that are enough.
-const LOOKS: f32 = 1.6;
 /// How soon the light in the doorway goes, from when to when of the way the leaf swings, and from when on one can go
 /// through.
 const CLEARS: [f32; 2] = [0.10, 0.35];
@@ -81,19 +86,19 @@ pub(super) enum Stage {
     Opening(f32, f32),
 }
 
-/// Which sea the player stands in.
+/// What there is round the player.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Place {
-    /// None yet.
+    /// They are not there yet.
     #[default]
     Nowhere,
-    /// The empty one, before they have ever looked through the diamond here: the door gets no nearer, and nothing says
-    /// why.
+    /// The empty sea, before they have ever looked through the diamond here: the door gets no nearer.
     Plain,
-    /// The one of the diamond.
-    Vision,
-    /// The true one, where the door is six steps away.
-    Near,
+    /// The tunnel, and how many metres they have walked in it towards the door. It is there from the first look on,
+    /// whether they still look through the diamond or not.
+    Tunnel(f32),
+    /// The empty sea again, once the goggles lie on the table.
+    Dawn,
 }
 
 /// The last door.
@@ -113,12 +118,6 @@ pub(super) struct LastDoor {
     pub open: f32,
     /// Whether the player looks so straight towards the door that nothing beside them can be seen.
     pub ahead: bool,
-    /// For how many seconds they have been looking at the frames, at however many times, and whether that was enough to see
-    /// them: only then is it over when the goggles come off.
-    looked: f32,
-    seen: bool,
-    /// How many frames have gone by, either way, since they last had a rest from them.
-    tired: f32,
     /// Where the player was a tick ago, once they have been carried.
     was: Option<Vec3>,
     /// How far from its hinges the opening leaf has moved them.
@@ -195,10 +194,30 @@ impl LastDoor {
         smooth((self.passed.abs() - 0.4) / 6.6)
     }
 
-    /// How far the frames have gone out by themselves: whoever has seen it all sees that there is nothing ahead but the
-    /// door.
-    pub fn weary(&self) -> f32 {
-        smooth((self.tired - TIRES[0]) / TIRES[1])
+    /// What is left of something that fades like `over` once the goggles lie on the table, `0.0..=1.0`.
+    fn left(&self, over: [f32; 2]) -> f32 {
+        self.laid()
+            .map_or(1.0, |t| 1.0 - smooth((t - over[0]) / over[1]))
+    }
+
+    /// How much there is of the light in the frames, `0.0..=1.0`.
+    pub fn there(&self) -> f32 {
+        self.left(LIGHT_FADES)
+    }
+
+    /// And of all there is on them without a light of its own: against the morning it would only be grey.
+    pub fn metal(&self) -> f32 {
+        self.left(METAL_FADES)
+    }
+
+    /// How much of the diamond's night there is, `0.0..=1.0`.
+    pub fn night(&self) -> f32 {
+        smooth(self.open * 1.4) * self.left(NIGHT_FADES)
+    }
+
+    /// How far before the door the player is, in metres.
+    pub fn before(&self) -> f32 {
+        self.was.map_or(FAR, |was| was.z - DOOR.z)
     }
 
     /// How far the leaf stands open, in radians.
@@ -209,29 +228,63 @@ impl LastDoor {
                 from + (WIDE - from) * smooth(t / SWINGS)
             }
             Stage::Tried(..) => AJAR + GIVES * self.stirs(),
-            _ if self.place == Place::Vision => TEMPTS,
-            _ => AJAR,
+            _ => {
+                let far = smooth((self.before() - CALMS[0]) / CALMS[1]);
+                AJAR + (TEMPTS - AJAR) * smooth(self.open) * far
+            }
         }
     }
 
-    /// The way towards the door for ever: whoever walks is taken back, and the sand goes by instead, and `frames` if
-    /// there are any. Those come the faster the more of them have gone.
-    fn endless(&mut self, feet: Vec3, frames: bool) -> Vec3 {
+    /// Takes back whoever goes too far to the side.
+    fn beside(&self, feet: Vec3) -> f32 {
+        let was = self.was.map_or(feet.x, |was| was.x);
+        // Nobody is moved who does not move.
+        let out = feet.x - was;
+        let far = smooth((feet.x.abs() - ASIDE[0]) / (ASIDE[1] - ASIDE[0]));
+        if out * feet.x > 0.0 { -out * far } else { 0.0 }
+    }
+
+    /// The empty sea before the first look: whoever walks is taken back, and the sand goes by instead.
+    fn endless(&mut self, feet: Vec3) -> Vec3 {
         let gone = FAR - (feet.z - DOOR.z);
         self.walked += gone;
-        let from = FAR + BEHIND;
-        // As large as everything is by now, from where they started.
-        let nearer = (from / (from - gone.clamp(-1.0, 1.0))).ln() / GROWS.ln();
-        if frames {
-            let nearer = nearer * (1.0 + HURRY * self.heat());
-            self.passed += nearer;
-            self.tired = (self.tired + nearer.abs()).min(TIRES[0] + TIRES[1]);
+        Vec3::new(self.beside(feet), 0.0, gone)
+    }
+
+    /// The tunnel after `walked` metres: whoever walks is taken to where the door is as near as it is by then, and the
+    /// frames and the sand go by for the rest. Returns how far they have walked now and how far they are taken.
+    fn tunnel(&mut self, feet: Vec3, walked: f32) -> (f32, Vec3) {
+        let there = band::distance(band::LONG);
+        let (was, now) = (self.before(), feet.z - DOOR.z);
+        let along = was - now;
+        let mut carry = Vec3::X * self.beside(feet);
+        // Once there one goes where one likes, but not off behind the door.
+        let next = if walked >= band::LONG {
+            band::LONG + (there - now).min(0.0)
+        } else {
+            walked + along
+        };
+        if next >= band::LONG {
+            if walked < band::LONG {
+                carry.z = there - (next - band::LONG) - now;
+            } else if along > 0.0 {
+                carry.z = along * smooth((-now - PAST[0]) / (PAST[1] - PAST[0]));
+            }
+            return (band::LONG, carry);
         }
-        // Nobody is moved who does not move.
-        let out = self.was.map_or(0.0, |was| feet.x - was.x);
-        let far = smooth((feet.x.abs() - ASIDE[0]) / (ASIDE[1] - ASIDE[0]));
-        let back = if out * feet.x > 0.0 { out * far } else { 0.0 };
-        Vec3::new(-back, 0.0, gone)
+        carry.z = band::distance(next) - now;
+        // What one has walked and not come nearer by has gone by under one's feet.
+        let (went, came) = (next - walked, was - (now + carry.z));
+        let past = |pace: f32| {
+            let far = went * pace - came;
+            if far * went > 0.0 { far } else { 0.0 }
+        };
+        self.walked += past(1.0);
+        // As large as the frame is that one is just going through. They come the faster the more of them have gone.
+        let large = was + BEHIND;
+        let pace = (1.0 + HURRY * self.heat()) * band::flows(next);
+        self.passed += past(pace) / (large * GROWS.ln());
+        (next, carry)
     }
 
     /// The empty sea: it gets the harder to go on the further one is from the door, as in deeper water.
@@ -291,15 +344,6 @@ impl LastDoor {
     }
 }
 
-/// From where `from` and looking along `look` to the same view of the door from `to`: feet, heading and
-/// pitch.
-fn same_view(from: Vec3, look: Vec3, to: Vec3) -> (Vec3, f32, f32) {
-    let yaw = |way: Vec3| yaw_towards(Vec3::ZERO, way.with_y(0.0));
-    let off = yaw(look) - yaw(DOOR - from);
-    let off = (off + PI).rem_euclid(2.0 * PI) - PI;
-    (to, yaw(DOOR - to) + off, look.y.clamp(-1.0, 1.0).asin())
-}
-
 /// From nothing to all, gently at both ends.
 pub(super) fn smooth(k: f32) -> f32 {
     let k = k.clamp(0.0, 1.0);
@@ -326,41 +370,37 @@ impl Machine for LastDoor {
             Stage::Opening(t, laid) => Stage::Opening(t + dt, laid + dt),
         };
         acts.lays_goggles = self.stage != Stage::Worn;
-        let beside = facts.year == Year::Beside && self.stage == Stage::Worn;
         self.ahead = facts.feet.is_some() && facts.look.z < -0.85;
         if let Some(feet) = facts.feet {
-            let was = self.place;
-            self.place = match was {
-                _ if beside => Place::Vision,
-                _ if self.seen || self.stage != Stage::Worn => Place::Near,
+            let arrives = self.place == Place::Nowhere;
+            self.place = match self.place {
+                _ if self.stage != Stage::Worn => Place::Dawn,
+                Place::Tunnel(walked) => Place::Tunnel(walked),
+                _ if facts.year == Year::Beside => Place::Tunnel(0.0),
                 _ => Place::Plain,
             };
+            if arrives {
+                self.open = f32::from(u8::from(self.place != Place::Plain));
+            }
             let sand = self.walked;
-            match (was, self.place) {
-                // It turns out how far it is when they come off, and nobody sees the step.
-                (Place::Vision, Place::Near) => {
-                    // On the same line to the door, so that nobody is turned.
-                    let off = feet - DOOR;
-                    let to = DOOR + Vec3::new(off.x * NEAR / off.z.max(NEAR), FLOOR, NEAR);
-                    acts.put = Some(same_view(feet, facts.look, to));
+            acts.carry = match self.place {
+                Place::Nowhere | Place::Plain => self.endless(feet),
+                Place::Tunnel(walked) => {
+                    let (walked, carry) = self.tunnel(feet, walked);
+                    self.place = Place::Tunnel(walked);
+                    if walked >= band::LONG {
+                        acts.step(COME);
+                        carry + self.aside(feet + carry, dt)
+                    } else {
+                        carry
+                    }
                 }
-                (Place::Near, Place::Vision) => {
-                    let off = feet - DOOR;
-                    let aside = (off.x * FAR / off.z.max(0.5)).clamp(-ASIDE[0], ASIDE[0]);
-                    let to = DOOR + Vec3::new(aside, FLOOR, FAR);
-                    acts.put = Some(same_view(feet, facts.look, to));
-                    self.tired = 0.0;
-                }
-                (_, Place::Near) => {
+                Place::Dawn => {
                     acts.step(COME);
-                    acts.carry = self.empty(feet) + self.aside(feet, dt);
+                    self.empty(feet) + self.aside(feet, dt)
                 }
-                (_, place) => acts.carry = self.endless(feet, place == Place::Vision),
-            }
-            if was == Place::Nowhere {
-                self.open = f32::from(u8::from(beside));
-            }
-            let near = self.place == Place::Near;
+            };
+            let near = feet.z - DOOR.z < REACH;
             let slid = self.walked - sand;
             self.wade.step(dt, feet, acts.carry, slid, near);
             // Over the sill from before it, and the eye is as good as in the picture. Whoever comes from behind walks
@@ -371,25 +411,17 @@ impl Machine for LastDoor {
                 && eye.x.abs() < OPENING.x * 0.5
                 && (0.0..SILL).contains(&eye.z)
                 && (self.was).is_some_and(|was| (was + height - DOOR).z > eye.z);
-            self.was = match acts.put {
-                Some((to, ..)) => Some(to),
-                None => Some(feet + acts.carry),
-            };
+            self.was = Some(feet + acts.carry);
         }
-        self.turns += dt * (1.0 + HURRY * self.heat());
-        let way = if beside { dt / OPENS } else { -dt / SINKS };
-        self.open = (self.open + way).clamp(0.0, 1.0);
-        if beside && self.open > 0.5 {
-            self.looked += dt;
+        self.turns += dt * (1.0 + WHIRLS * self.heat());
+        let awake = !matches!(self.place, Place::Nowhere | Place::Plain);
+        if awake {
+            self.open = (self.open + dt / OPENS).min(1.0);
         }
-        self.seen |= self.looked > LOOKS;
-        if !beside {
-            self.tired = (self.tired - 4.0 * dt).max(0.0);
-        }
+        // From the first look on there is no other room here to switch to.
+        acts.together = awake;
         acts.barrier(0, self.is_free());
         acts.way = Some(self.glare() < 0.5);
-        // The table and the door are not there while one is on the way.
-        acts.barrier(1, self.place != Place::Near);
         acts.refuses = None;
     }
 }

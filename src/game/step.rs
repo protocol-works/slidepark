@@ -240,7 +240,7 @@ impl Game {
                 if let Some(film) = self.play.film(zone) {
                     let (onward, laid) = (film.acts.onward, film.acts.lays_goggles);
                     if laid {
-                        self.goggles = Goggles::Lost;
+                        self.goggles.lay_down();
                     }
                     if onward && self.go_through(zone) {
                         return Some(Event::Ended);

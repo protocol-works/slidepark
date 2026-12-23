@@ -14,7 +14,7 @@ use super::frames::{
     self, DEEP, FINE, HOLE, MEDAL, MEDALS, OUTER, PANES, RIBBONS, RIM, Ribbon, ring,
 };
 use super::state::{GROWS, LastDoor, smooth};
-use super::{BEHIND, DOOR, FAR};
+use super::{BEHIND, DOOR};
 use crate::interact::kit::plain;
 use crate::neon::hue;
 use crate::vision::{Bloom, Stuff, pane_colour, petals};
@@ -455,8 +455,9 @@ impl Nest {
     /// Draws it as `door` has it.
     pub fn draw(&mut self, scene: &mut Scene, door: &LastDoor) {
         let (open, passed) = (door.open, door.passed);
-        let there = open > 0.002;
-        let light = smooth(open * 1.6) * (1.0 - 0.72 * door.weary());
+        let (faint, metal) = (door.there(), door.metal());
+        let there = open > 0.002 && faint > 0.002;
+        let light = smooth(open * 1.6);
         let heat = door.heat();
         let of = |[calm, wild]: [f32; 2]| light * (calm + (wild - calm) * heat);
         let point = DOOR - Vec3::Z * BEHIND;
@@ -472,7 +473,7 @@ impl Nest {
                 self.ids[slot] = id;
             }
             let far = stands(id, passed) * grown;
-            let behind = door.ahead && far > (FAR + BEHIND) * GROWS;
+            let behind = door.ahead && far > (door.before() + BEHIND) * GROWS;
             let large = far * f32::from(u8::from(!behind));
             frames[slot] = Mat4::from_scale_rotation_translation(
                 Vec3::splat(large),
@@ -498,9 +499,22 @@ impl Nest {
             shade[slot] * smooth((id.abs() - LIGHTS[0]) / LIGHTS[1]) * (1.0 + 0.5 * heat * wave)
         });
         for flock in &mut self.flocks {
+            let there = there && (flock.shines != Shines::Not || metal > 0.002);
             scene.set_visible(flock.node, there);
             let Some(mesh) = scene.instanced_mesh_mut(flock.node).filter(|_| there) else {
                 continue;
+            };
+            // It fades as a whole, so that nobody sees one thing through another.
+            let faint = if flock.shines == Shines::Not {
+                metal
+            } else {
+                faint
+            };
+            mesh.material.opacity = faint;
+            mesh.material.blend_mode = if faint < 1.0 {
+                BlendMode::Alpha
+            } else {
+                BlendMode::Opaque
             };
             let each = flock.on.len();
             let round = |seconds: f32| Mat4::from_rotation_z(-door.turns * TAU / seconds);
@@ -573,7 +587,7 @@ impl Nest {
                 light_at.color[2] *= 0.62;
                 light_at.position = point + winds(id, door.turns, heat) * far + Vec3::Z * far + at;
                 light_at.intensity =
-                    of([0.75, 1.35]) * (along * PI).sin() * (2.4 + far * far * 0.07);
+                    faint * of([0.75, 1.35]) * (along * PI).sin() * (2.4 + far * far * 0.07);
             }
         }
     }

@@ -110,7 +110,7 @@ impl Path {
         let edge = (-half + OPENING.x * door.leaf().cos()).clamp(-half, half);
         if let Some(line) = scene.shader_mut(self.line) {
             let bright = 0.55 + 0.75 * smooth(glare) + 0.35 * door.stirs() + 0.8 * door.flood();
-            let night = smooth(door.open * 1.4);
+            let night = door.night();
             line.uniforms[0] = [
                 edge,
                 half,
@@ -121,7 +121,9 @@ impl Path {
         }
         scene.set_visible(self.glare, glare > 0.004);
         if let Some(sheet) = scene.shader_mut(self.glare) {
-            sheet.uniforms[0] = [glare, smooth(door.open * 1.4), 0.0, 0.0];
+            // Until the other room is there, nothing behind the door is to be seen through it.
+            sheet.depth_write = !door.shows();
+            sheet.uniforms[0] = [glare, door.night(), 0.0, 0.0];
         }
     }
 }

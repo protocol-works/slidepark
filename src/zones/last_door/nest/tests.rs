@@ -1,6 +1,6 @@
 //! What has to hold for the frames however far one goes.
 
-use super::super::OPENING;
+use super::super::{FAR, OPENING};
 use super::order::LEANS;
 use super::*;
 
