@@ -128,7 +128,7 @@ pub fn build(
     let mut slat = Parts::new();
     slat.sheet(1, 7, |u, v| {
         let z = (half + 0.015) * (1.0 - 2.0 * u);
-        let bulge = 0.017 * (std::f32::consts::PI * v).sin().powf(0.7);
+        let bulge = 0.017 * (std::f32::consts::PI * v).sin().max(0.0).powf(0.7);
         let at = Vec3::new(bulge - 0.004, pitch * (v - 0.5) * 0.98, z);
         (at, [u * half * 2.0, v * pitch * 1.2])
     })

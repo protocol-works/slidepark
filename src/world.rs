@@ -16,6 +16,8 @@ use crate::zone::{BuildCtx, BuildResult, Zone};
 use crate::zones::ZONES;
 
 mod meshes;
+#[cfg(test)]
+mod shape_tests;
 
 /// A zone that is ready to play.
 pub struct LoadedZone {

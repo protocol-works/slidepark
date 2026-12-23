@@ -148,7 +148,7 @@ fn bulkhead(iron: &mut Parts, glass: &mut Parts, at: Vec3, out: Vec3) {
             .map(|i| {
                 let t = i as f32 / 6.0 * PI;
                 let side = Vec3::new(a.cos() * 0.78, a.sin(), 0.0) * (-0.138 * t.cos());
-                side + Vec3::Z * (0.075 + 0.108 * t.sin().powf(0.8))
+                side + Vec3::Z * (0.075 + 0.108 * t.sin().max(0.0).powf(0.8))
             })
             .collect();
         cage.bent(&line, 0.0052, 6);

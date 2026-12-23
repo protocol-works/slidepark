@@ -172,7 +172,7 @@ fn hull(parts: &mut Parts) {
         let a = u * std::f32::consts::PI;
         let x = -a.cos();
         let x = x.signum() * x.abs().powf(0.55) * half;
-        let deep = a.sin().powf(0.6);
+        let deep = a.sin().max(0.0).powf(0.6);
         let y = 0.10 + 0.17 * end - deep * (0.42 - 0.28 * end);
         v(x, y, z * (hz + out))
     };
