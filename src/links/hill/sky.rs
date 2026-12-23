@@ -192,8 +192,12 @@ fn fog_noise() -> Texture2D {
         .with_filter(TextureFilter::Linear)
 }
 
-/// Lights `scene` for `hour` and adds the sky dome and the valley fog.
-pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<()> {
+/// Lights `scene` for `hour`, without anything to be seen of the sky. Returns its picture.
+pub(in super::super) fn add_light(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    hour: &Hour,
+) -> BuildResult<Texture2D> {
     let panorama = ctx.assets.texture("links/hill_sky.jpg", TexKind::Color)?;
     let read = ctx.assets.pixels("links/hill_sky.jpg", TexKind::Color)?;
     scene.set_environment(Some(
@@ -213,7 +217,12 @@ pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
         hour.hemisphere.2,
     ));
     scene.fog = Some(Fog::new(hour.haze, hour.fog.0, hour.fog.1));
+    Ok(panorama)
+}
 
+/// Lights `scene` for `hour` and adds the sky dome and the valley fog.
+pub(super) fn add_sky(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<()> {
+    let panorama = add_light(scene, ctx, hour)?;
     let sky = register(scene, &panorama);
     let haze = tint(hour.haze, 1.0);
     let warm = tint(hour.sun_color, 1.0);

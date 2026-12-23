@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
+  Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
+  into a hall of iron and leaded glass that the two of them build together. The tram has caught
+  something on its trolley pole, and with that in the goggles the place lies at the bottom of a sea at night, a
+  broken stair holds, and the wall of the clock tower is a floor. The conductor is a head too short for the rope.
+  On the last night the great clock opens by thirds to whatever it hears, under a tunnel of glass rings that turn
+  against each other up to the station overhead. The diamond means something on every visit: a sea, then a
+  time that stands still with a ball, five oranges and half an ice cream in the air, then a tower that everything
+  hangs towards, and on the last night the first one again, with nobody there.
 - The last door of the fourth lap: a door on an empty sea at dawn. The first look through the diamond puts a tunnel of
   frames within frames round the way there: bare hoops of wire first, then gold and leaded glass, then ribbons of lit glass
   that wind round it in three layers, then nothing but lines of light and beads of glass, and at last the ribbons again in
