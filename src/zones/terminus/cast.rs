@@ -83,6 +83,7 @@ impl Cast {
             .collect();
         let there = aloft.iter().map(|k| wears[*k]);
         let over = Holiday::new(scene, &double.chain(there).collect::<Vec<_>>());
+        over.throws_no_shadow(scene);
         for node in over.nodes().collect::<Vec<_>>() {
             scene.graph_mut().set_parent(node, Some(overhead));
         }

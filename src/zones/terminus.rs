@@ -102,101 +102,6 @@ const MOVES: &[&str] = &[
     "buoy-rope",
 ];
 
-/// TRIAL
-fn trial(what: &str) -> bool {
-    static X: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    X.get_or_init(|| std::env::var("TRIAL").unwrap_or_default())
-        .split(',')
-        .any(|x| x == what)
-}
-
-pub struct Kept(Vec<Mesh>, Vec<(NodeId, bool, bool, StandardMaterial)>, DirectionalLight, Vec<f32>, relic::prelude::PostProcessConfig);
-
-pub fn kept(zone: &Zone) -> Kept {
-    let scene = &zone.scene;
-    Kept(
-        Vec::new(),
-        scene.meshes().iter().map(|m| (m.node, m.cast_shadow, m.receive_shadow, m.material))
-            .chain(scene.instanced_meshes().iter().map(|m| (m.node, m.mesh.cast_shadow, m.mesh.receive_shadow, m.mesh.material))).collect(),
-        scene.directional_light,
-        scene.point_lights().iter().map(|l| l.intensity).collect(),
-        zone.post.clone(),
-    )
-}
-
-pub fn back(zone: &mut Zone, kept: Kept) {
-    let scene = &mut zone.scene;
-    for (node, casts, takes, skin) in kept.1 {
-        if let Some(m) = scene.mesh_mut(node) {
-            (m.cast_shadow, m.receive_shadow, m.material) = (casts, takes, skin);
-        } else if let Some(m) = scene.instanced_mesh_mut(node) {
-            (m.cast_shadow, m.receive_shadow, m.material) = (casts, takes, skin);
-        }
-    }
-    scene.directional_light = kept.2;
-    for (light, was) in scene.point_lights_mut().iter_mut().zip(kept.3) {
-        light.intensity = was;
-    }
-    zone.post = kept.4;
-    show_over(scene, true);
-}
-
-fn show_over(scene: &mut Scene, on: bool) {
-    let nodes: Vec<NodeId> = scene.meshes().iter().map(|m| m.node).collect();
-    let mut found = None;
-    for node in nodes {
-        let mut at = Some(node);
-        while let Some(n) = at {
-            if name_of(scene, n) == "other-terminus" { found = Some(n); }
-            at = scene.graph().node(n).and_then(|n| n.parent);
-        }
-        if found.is_some() { break; }
-    }
-    if let Some(n) = found { scene.set_visible(n, on); }
-}
-
-fn name_of(scene: &Scene, node: NodeId) -> String {
-    scene.graph().node(node).map(|n| n.name.to_string()).unwrap_or_default()
-}
-
-pub fn trials(zone: &mut Zone, which: &str) {
-    let trial = |what: &str| which.split(',').any(|x| x == what);
-    let scene = &mut zone.scene;
-    let gleams = scene.point_lights().iter().position(|l| l.range == 24.0);
-    let single: Vec<_> = scene.meshes().iter().map(|m| m.node).collect();
-    let many: Vec<_> = scene.instanced_meshes().iter().map(|m| m.node).collect();
-    let bare = ["terminus-frieze", "terminus-arcade", "terminus-mouldings", "terminus-railing", "terminus-brackets", "terminus-lantern", "terminus-scrolls", "terminus-mullions", "terminus-tower-mouldings", "terminus-wall-iron", "terminus-slide-hoops", "terminus-chain", "terminus-hatch"];
-    let glass = ["vault", "tunnel", "bunting", "still", "terminus-sign", "terminus-fanlights", "terminus-panes", "sign", "niche-", "terminus-frieze", "terminus-railing", "terminus-arcade", "terminus-columns"];
-    for node in single.into_iter().chain(many) {
-        let n = name_of(scene, node);
-        let is = |names: &[&str]| names.iter().any(|p| n.starts_with(p));
-        let (bare, glass) = (is(&bare), is(&glass));
-        let edit = |cast: &mut bool, takes: &mut bool, skin: &mut StandardMaterial| {
-            if trial("caps") && bare { *cast = false; }
-            if trial("nocast") { *cast = false; }
-            if trial("recv") && glass { *takes = false; }
-            if trial("norecv") { *takes = false; }
-            if trial("opaque") && (n == "vault-glass" || n == "tunnel-glass" || n == "terminus-fanlights") { skin.opacity = 1.0; skin.blend_mode = BlendMode::Opaque; skin.depth_write = true; }
-        };
-        if let Some(m) = scene.mesh_mut(node) {
-            edit(&mut m.cast_shadow, &mut m.receive_shadow, &mut m.material);
-        } else if let Some(m) = scene.instanced_mesh_mut(node) {
-            edit(&mut m.cast_shadow, &mut m.receive_shadow, &mut m.material);
-        }
-    }
-    if trial("csm1") { scene.directional_light = scene.directional_light.with_csm(1, 46.0); }
-    if trial("nocsm") { scene.directional_light.cast_shadow = false; }
-    if trial("noover") { show_over(scene, false); }
-    let _ = gleams;
-    for light in scene.point_lights_mut() {
-        if trial("nogleams") && light.range == 24.0 { light.intensity = 0.0; }
-        if trial("nolights") { light.intensity = 0.0; }
-    }
-    if trial("shafts") { zone.post.light_shafts.intensity = 0.0; zone.post.light_shafts.enabled = false; }
-    if trial("nossr") { zone.post.ssr.enabled = false; }
-    if trial("nossao") { zone.post.ssao.enabled = false; }
-}
-
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x04040c);
@@ -275,6 +180,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.door_in = Some(station::door());
     zone.post =
         crate::vision::without_ghosts(crate::look::with_wet_reflections(station::look(), 1.0));
+    // Nothing here is thick enough for a beam, and they are the dearest part of the picture.
+    zone.post.light_shafts.enabled = false;
     zone.post.ssr.max_distance = 26.0;
     zone.post.ssr.max_steps = 64;
     zone.post.ssr.max_roughness = 0.5;

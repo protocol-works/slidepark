@@ -309,7 +309,7 @@ impl Vault {
         for (top, end) in self.ends.iter().enumerate() {
             end.breathe(scene, top == 1, time);
         }
-        if super::trial("still") && self.was.replace(reach) == reach {
+        if self.was.replace(reach) == reach {
             return;
         }
         for (end, bulbs) in self.ends.iter().zip(self.bulbs) {

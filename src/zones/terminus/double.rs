@@ -132,15 +132,6 @@ impl Double {
         Self { group, lamps }
     }
 
-    pub fn hide(&self, scene: &mut Scene) {
-        scene.set_visible(self.group, false);
-        for (light, ..) in &self.lamps {
-            if let Some(light) = scene.point_lights_mut().get_mut(*light) {
-                light.intensity = 0.0;
-            }
-        }
-    }
-
     /// Lets it hang where it does.
     pub fn show(&self, scene: &mut Scene, lit: u8, hangs: Hangs) {
         if let Some(place) = scene.transform_mut(self.group) {

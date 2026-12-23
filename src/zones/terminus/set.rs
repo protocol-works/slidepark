@@ -66,10 +66,8 @@ impl Skins {
             .with_normal_map(lead)
             .with_emissive_map(panes)
             .with_emissive(super::vault::PANES)
-            .with_rim(0.0);
-        if !super::trial("opaque") {
-            leaded = leaded.transparent(0.90);
-        }
+            .with_rim(0.0)
+            .transparent(0.90);
         leaded.double_sided = true;
         let coat = ctx
             .assets

@@ -114,19 +114,15 @@ pub fn glows() -> Vec<(PointLight, u8)> {
 /// The light that comes down through the panes, in their colours, and that of the lamps between them,
 /// which are too many to be lights: a few in their stead. How high they are, how far out and how far
 /// round, how far up the hall has to be, how bright they are and what colour.
-pub const GLEAMS: [(f32, f32, f32, u8, f32, u32); 12] = [
+pub const GLEAMS: [(f32, f32, f32, u8, f32, u32); 8] = [
     (11.4, 6.6, 0.2, 1, 15.0, 0x2fd6b0),
     (11.4, 6.6, 1.8, 1, 15.0, 0x3f7cff),
     (11.4, 6.6, 3.3, 1, 13.0, 0xffb040),
     (11.4, 6.6, 4.9, 1, 15.0, 0x2fd6b0),
-    (13.2, 4.6, 1.0, 2, 20.0, 0xff3a30),
-    (13.2, 4.6, 3.1, 2, 17.0, 0xffa030),
-    (13.2, 4.6, 5.2, 2, 20.0, 0xff3a58),
-    (16.0, 3.4, 0.1, 2, 20.0, 0x3f7cff),
-    (16.0, 3.4, 2.2, 2, 20.0, 0x4a9cff),
-    (16.0, 3.4, 4.3, 2, 20.0, 0x7a50ff),
-    (21.0, 0.6, 1.2, 3, 30.0, 0xffc890),
-    (27.0, 2.0, 4.0, 3, 24.0, 0xffb468),
+    (13.2, 4.6, 0.4, 2, 34.0, 0xff3a42),
+    (13.2, 4.6, 3.1, 2, 23.0, 0xffa030),
+    (16.0, 1.2, 5.2, 2, 58.0, 0x5080ff),
+    (21.0, 0.6, 1.2, 3, 44.0, 0xffc284),
 ];
 
 /// The place of gleam `k`.
@@ -222,7 +218,7 @@ impl Show {
                 std::cmp::Ordering::Greater => 1.0,
             };
             if let Some(light) = scene.point_lights_mut().get_mut(*light) {
-                light.intensity = if super::trial("nogleams") { 0.0 } else { bright * k };
+                light.intensity = bright * k;
             }
         }
         self.sky
@@ -238,9 +234,6 @@ impl Show {
         self.bunting.show(scene, now);
         self.niches.show(scene, now.runs(), time);
         self.other.show(scene, now.lit, hangs);
-        if super::trial("noover") {
-            self.other.hide(scene);
-        }
         self.sky.cloud(scene, sea <= 0.0);
         self.clouds.there(scene, sea <= 0.0);
         self.water.show(scene, now, time);

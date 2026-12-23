@@ -112,10 +112,11 @@ room is `Route::views`, a list the switch goes through: 1936 and 1988 in the dep
 the world next door, in full colour, once the room has given the diamond (`Acts::diamond`). A thing in
 these rooms may weigh anything and fall to any wall (`Acts::fall`, `interact/fall.rs`), and so may the
 player stand (`Acts::footing`) or swim. What is there in whatever year is on show, held or not, is named in
-`Acts::follows`. Terminus is built twice
-(`zones/terminus/double.rs`): everything that stands still has a copy overhead that shares its meshes, so whatever
-is added to it is there as well. `Terminus::seen` is the state its pictures are drawn from: on the last visit it is
-that of the first one while the diamond is on, and on the second its one clock stands still. Rooms not built yet are a bare platform (`zones/platform.rs`).
+`Acts::follows`. Terminus is built twice (`zones/terminus/double.rs`): everything that stands still has a
+copy overhead that shares its meshes, so whatever is added to it is there as well. `Terminus::seen` is the
+state its pictures are drawn from: on the last visit it is that of the first one while the diamond is on,
+and on the second its one clock stands still. Rooms not built yet are a bare platform
+(`zones/platform.rs`).
 
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the
@@ -223,6 +224,23 @@ change of scene) are not counted, and it never steps up, so it cannot swing back
 Headless captures and tests use High, fixed, unless `--quality` asks for another preset. A
 phone or tablet in the browser never starts above Balanced (Low with four cores or fewer, or
 four gigabytes or less), whatever its GPU.
+
+### What Terminus costs
+
+The fullest room is Terminus on the last visit: a hall of glass, thirteen guests, and all of it once more
+overhead. What each part of the picture costs there was measured in pairs, the same picture with it and
+without it in turn, 60 of each (Apple M-series, 1600x900, High, on a machine busy with other work, so that
+only the differences count; twice the same picture came out within 0.3 ms):
+
+| Without | Saves |
+| --- | --- |
+| light shafts | 3.1 ms: off here since, there is nothing thick enough for a beam |
+| screen-space reflections | 2.2 ms: kept, the wet setts are made of them; fewer steps save nothing |
+| all ambient occlusion | 1.0 to 1.5 ms: kept; its bounce alone is 0.4 ms |
+| the twelve lights that stand for the panes | 0.7 to 0.9 ms: eight of them now, by colour and side |
+| the whole copy overhead | 0.4 to 0.9 ms: kept as it is, since a stand-in could save no more than that |
+| contact shadows | 0.5 ms |
+| shadows received by glass, lead and small iron; thrown by small iron; one cascade for two; opaque panes | under 0.3 ms each, and together: left alone |
 
 ## Look
 

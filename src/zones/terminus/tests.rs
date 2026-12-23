@@ -296,7 +296,7 @@ fn it_is_not_made_of_too_much() {
         (many.node, triangles(many.mesh.geometry()) * count)
     });
     for (node, tris) in singles.chain(many) {
-        if !scene.world_visible(node) {
+        if !scene.graph().world_visible(node) {
             continue;
         }
         let name = scene.graph().node(node).map_or("?", |node| &node.name);
