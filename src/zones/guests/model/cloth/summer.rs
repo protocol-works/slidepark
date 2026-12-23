@@ -14,7 +14,7 @@ use crate::interact::kit::plain;
 
 /// The sheet in metres, and its texels to a metre.
 const SHEET: (f32, f32) = (2.62, 1.96);
-const FINE: f32 = 640.0;
+const FINE: f32 = 568.0;
 
 /// What a piece is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
