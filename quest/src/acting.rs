@@ -293,7 +293,8 @@ impl<'a> HandPlayer<'a> {
         self.game().item_at(item).unwrap_or(Vec3::ZERO)
     }
 
-    fn trouble(&mut self, what: String) {
+    fn trouble(&mut self, mut what: String) {
+        what.truncate(400);
         let at = self.game().player().feet;
         self.troubles.push(format!("{what} (feet {at:.2})"));
     }
@@ -335,6 +336,8 @@ impl<'a> HandPlayer<'a> {
             (Target::Swap(swap), Some(_)) => self.cover(swap),
             (Target::Toy(_) | Target::Fixture(_), _) => self.work(target, 0.25),
             (Target::Mark(_), Some(_)) => self.throw(),
+            // Looking is enough to be told.
+            (Target::Remark(_), _) => self.wait(0.1),
             _ => self.trouble(format!("step {step}: nothing to do about {target:?}")),
         }
     }

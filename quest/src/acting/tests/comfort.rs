@@ -43,6 +43,7 @@ fn ride(link: usize) -> Felt {
     let mut rig: Option<Rig> = None;
     let mut felt = Felt::default();
     let mut before: Option<(Vec3, f32, f32)> = None;
+    let mut come_so_far = 0.0;
     loop {
         let done = run.advance().expect("the ride goes on").done;
         if !matches!(run.game.mode(), Mode::Ride { .. }) {
@@ -51,6 +52,12 @@ fn ride(link: usize) -> Felt {
             }
             continue;
         }
+        // Without the room it leads to it begins again from the top.
+        let come = run.game.ride_progress().unwrap_or_default();
+        if come < come_so_far {
+            return felt;
+        }
+        come_so_far = come;
         let camera = run.game.view(1.0).expect("a view").camera;
         let way = camera.target - camera.eye;
         let origin = rig

@@ -5,7 +5,6 @@ use relic::prelude::*;
 use relic_xr::XrHand;
 use slidepark::app::playthrough::TICK;
 use slidepark::interact::Target;
-use slidepark::interact::film::Year;
 use slidepark::interact::spec::Pose3;
 
 use super::{ARM, HandPlayer, Way};
@@ -15,6 +14,13 @@ impl HandPlayer<'_> {
     /// The pose of a hand's grip with its palm at `palm`.
     fn palm_at(hand: XrHand, palm: Vec3, turn: Quat) -> Vec3 {
         palm - palm_world_pos(hand, Pose3::new(Vec3::ZERO, turn))
+    }
+
+    /// Where a hand is that points along `way`: well in front of the lamp on the chest.
+    fn pointing(&self, way: Vec3) -> Vec3 {
+        let flat = way.with_y(0.0).normalize_or(Vec3::NEG_Z);
+        let side = flat.cross(Vec3::Y) * 0.16;
+        self.eye() + way * 0.3 + flat * 0.25 + side - Vec3::Y * 0.12
     }
 
     /// Takes hold of `item`: with the hand if it gets there, else from afar with a flick.
@@ -34,15 +40,25 @@ impl HandPlayer<'_> {
         } else {
             let aims = |player: &Self| {
                 let out = (player.item(item) - player.eye()).normalize_or(Vec3::NEG_Z);
-                let from = player.eye() + out * 0.35 - Vec3::Y * 0.22;
+                let from = player.pointing(out);
                 (from, looking(player.item(item) - from))
             };
             self.bring(hand, 10, aims);
+            let seen = self.state(hand);
+            let why = (self.play_of()).vr_item_withheld(
+                self.zone,
+                &self.game().world,
+                item,
+                self.game().player().eye(),
+            );
             self.slot(hand).grip = 1.0;
             self.bring(hand, 4, aims);
-            if !matches!(self.state(hand), HandState::DistanceLock { .. }) {
+            if !matches!(
+                self.state(hand),
+                HandState::DistanceLock { .. } | HandState::HoldingItem { .. }
+            ) {
                 self.trouble(format!(
-                    "{} is not to be had from afar: {:?}",
+                    "{} is not to be had from afar ({why:?}), {seen:?} became {:?}",
                     self.name_of(Target::Item(item)),
                     self.state(hand)
                 ));
@@ -71,7 +87,7 @@ impl HandPlayer<'_> {
 
     /// Uses what is held on `target`: points at it, and pulls the trigger.
     pub fn use_on(&mut self, target: Target) {
-        let Some((hand, item)) = self.held() else {
+        let Some((hand, _)) = self.held() else {
             return self.trouble(format!("nothing to use on {target:?}"));
         };
         let focus = |player: &Self| {
@@ -85,7 +101,7 @@ impl HandPlayer<'_> {
         self.note(self.name_of(target), at, if near { Way::Hand } else { Way::Ray });
         self.bring(hand, 14, |player| {
             let to = focus(player).unwrap_or(at) - player.eye();
-            let from = player.eye() + to.normalize_or(Vec3::NEG_Z) * 0.35 - Vec3::Y * 0.14;
+            let from = player.pointing(to.normalize_or(Vec3::NEG_Z));
             (from, looking(focus(player).unwrap_or(at) - from))
         });
         let seen = self.player.hands().and_then(|hands| hands.uses(hand));
@@ -93,8 +109,16 @@ impl HandPlayer<'_> {
             self.trouble(format!("{} is not what {seen:?} is", self.name_of(target)));
         }
         self.press(hand);
-        let _ = item;
+        self.open(hand);
         self.put_back(hand);
+    }
+
+    /// Opens `hand` if there is nothing in it any more.
+    fn open(&mut self, hand: XrHand) {
+        if self.held().is_none() {
+            self.slot(hand).grip = 0.0;
+            self.tick();
+        }
     }
 
     /// Presses the trigger of `hand` once, where it is.
@@ -177,7 +201,7 @@ impl HandPlayer<'_> {
     /// Raises a hand to the brow and presses: the one that holds something, if there is one.
     pub fn goggles(&mut self) {
         let hand = self.held().map_or(XrHand::Right, |(hand, _)| hand);
-        let before = self.year();
+        let before = self.game().hud().viewer;
         self.bring(hand, 10, |player| {
             let turn = Quat::from_rotation_y(player.game().player().yaw);
             let side = if hand == XrHand::Left { -0.15 } else { 0.15 };
@@ -186,13 +210,9 @@ impl HandPlayer<'_> {
         self.press(hand);
         self.put_back(hand);
         self.wait(0.3);
-        if self.year() == before {
+        if self.game().hud().viewer == before {
             self.trouble(format!("the goggles do not switch from {before:?}"));
         }
-    }
-
-    fn year(&self) -> Option<Year> {
-        self.play_of().film(self.zone).map(|film| film.year())
     }
 
     /// Works a toy or a fixture with a free hand. A wheel goes round `turns` times.
@@ -236,7 +256,7 @@ impl HandPlayer<'_> {
         } else {
             self.bring(hand, 12, |player| {
                 let out = (focus - player.eye()).normalize_or(Vec3::NEG_Z);
-                let from = player.eye() + out * 0.35 - Vec3::Y * 0.14;
+                let from = player.pointing(out);
                 (from, looking(focus - from))
             });
             let (from, turn) = self.hand(hand);

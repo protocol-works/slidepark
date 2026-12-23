@@ -95,5 +95,5 @@ fn the_miniature_is_played_with_two_hands() {
 
 #[test]
 fn the_lens_goes_into_the_goggles_with_two_hands() {
-    plays_as_with_keys(GREENHOUSE, Some(Later::LapTwo(3)));
+    plays_as_with_keys(GREENHOUSE, Some(Later::LapTwo(4)));
 }
