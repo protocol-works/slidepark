@@ -14,10 +14,15 @@ const DEEP: f32 = 4.4;
 /// The ledge one steps over, and how far it stands out.
 const LEDGE: (f32, f32) = (3.9, 0.26);
 /// The window one walks over: its sill, its head, and half its width.
-const WINDOW: (f32, f32, f32) = (4.9, 6.9, 0.62);
+pub const WINDOW: (f32, f32, f32) = (4.9, 6.9, 0.62);
 /// The bench and the lamp on the wall: how high up the tower, and how far aside.
 const BENCH: (f32, f32) = (6.2, 1.38);
 const LAMP: (f32, f32) = (7.6, -1.35);
+
+/// The bulb of the lamp on the wall.
+pub fn lamp() -> Vec3 {
+    TOWER + Vec3::new(LAMP.1, LAMP.0, -2.10)
+}
 
 pub fn build(set: &mut Set<'_>) {
     let (mut stone, mut mould) = (Parts::new(), Parts::new());
@@ -46,7 +51,8 @@ pub fn build(set: &mut Set<'_>) {
         // The corners, of longer and shorter stones.
         for k in 0..((CORNICE / 0.5) as u32) {
             let long = if k % 2 == 0 { 0.44 } else { 0.30 };
-            mould.block(
+            super::set::block(
+                &mut mould,
                 Vec3::new(long, 0.47, 0.14),
                 0.012,
                 front(side * (w - long * 0.5 + 0.05), 0.55 + 0.5 * k as f32, 0.01),
@@ -56,7 +62,8 @@ pub fn build(set: &mut Set<'_>) {
     }
     // The foot, the ledge, the cornice and what is over it.
     let mut band = |y: f32, high: f32, out: f32| {
-        mould.block(
+        super::set::block(
+            &mut mould,
             Vec3::new(w * 2.0 + out * 2.0, high, DEEP + out * 2.0),
             0.02,
             TOWER + Vec3::new(0.0, y + high * 0.5, DEEP * 0.5),
@@ -73,7 +80,13 @@ pub fn build(set: &mut Set<'_>) {
     band(TOWER_HIGH + 0.2, 0.16, 0.34);
     // The frames of the window and of the hatch.
     let mut frame = |x: f32, y: f32, size: Vec2| {
-        mould.block(size.extend(0.16), 0.012, front(x, y, 0.02), Quat::IDENTITY);
+        super::set::block(
+            &mut mould,
+            size.extend(0.16),
+            0.012,
+            front(x, y, 0.02),
+            Quat::IDENTITY,
+        );
     };
     for side in [-1.0, 1.0] {
         frame(
@@ -87,20 +100,16 @@ pub fn build(set: &mut Set<'_>) {
             Vec2::new(wide * 2.0, 0.16),
         );
     }
-    mould.ring(front(0.0, HATCH, 0.0), Vec3::Z, 1.04, 0.07);
-    for k in 0..4 {
-        // Between the square shaft and its round rim.
-        let turn = Quat::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_2);
-        for j in 0..6 {
-            let a = (j as f32 + 0.5) / 6.0 * std::f32::consts::FRAC_PI_2;
-            let at = turn * Vec3::new(a.cos(), a.sin(), 0.0);
-            stone.cuboid(
-                Vec3::new(0.4, 0.27, 0.12),
-                front(at.x * 1.06, at.y * 1.06 + HATCH, -0.075),
-                turn * Quat::from_rotation_z(a),
-            );
-        }
-    }
+    mould.ring(front(0.0, HATCH, 0.0), Vec3::Z, 1.0, 0.09);
+    // Between the square shaft and its round rim: a plate with a hole in it.
+    mould.sheet(48, 3, |u, v| {
+        let a = u * std::f32::consts::TAU;
+        let way = Vec2::from_angle(a);
+        let square = (SHAFT + 0.05) / way.x.abs().max(way.y.abs());
+        let r = 0.985 + (square.max(0.99) - 0.985) * v;
+        let at = way * r;
+        (front(at.x, at.y + HATCH, 0.012), [at.x, at.y])
+    });
     roof(&mut stone, &mut mould);
     let (ashlar, dressed) = (set.skins.ashlar, set.skins.stone);
     set.put(stone, ashlar, "terminus-tower", 2);
@@ -154,17 +163,6 @@ fn lived_in(set: &mut Set<'_>) {
         .with_emissive(2.6)
         .with_rim(0.0);
     set.lit(lights, burns, "terminus-wall-lamp", 2);
-    let mut pane = Parts::new();
-    pane.cuboid(
-        Vec3::new(wide * 2.0, head - sill, 0.02),
-        front(0.0, (sill + head) * 0.5, 0.03),
-        Quat::IDENTITY,
-    );
-    let warm = StandardMaterial::from_hex(0xffc27e)
-        .with_roughness(0.3)
-        .with_emissive(0.55)
-        .with_rim(0.0);
-    set.lit(pane, warm, "terminus-window", 2);
     for x in [-wide / 3.0, wide / 3.0] {
         iron.cuboid(
             Vec3::new(0.035, head - sill, 0.05),
@@ -228,5 +226,10 @@ pub fn solids() -> [Collider; super::state::TOWER_PARTS as usize] {
         // The bench and the lamp on the wall.
         Collider::cuboid(front(BENCH.1, BENCH.0, -0.24), Vec3::new(0.52, 1.5, 0.48)),
         Collider::cuboid(front(LAMP.1, LAMP.0, -1.0), Vec3::new(0.16, 0.16, 2.0)),
+        // The post of the crane.
+        Collider::cuboid(
+            front(super::third::POST.x, super::third::POST.y, -1.2),
+            Vec3::new(0.12, 0.12, 2.4),
+        ),
     ]
 }

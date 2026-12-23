@@ -22,6 +22,9 @@ pub struct Skins {
     pub black: StandardMaterial,
     pub brass: StandardMaterial,
     pub slats: StandardMaterial,
+    /// What a flower pot is made of, and what is in it.
+    pub clay: StandardMaterial,
+    pub soil: StandardMaterial,
     /// Gelcoat of the slides.
     pub shell: StandardMaterial,
     /// Leaded glass, which glows as much as the lamps behind it: four pictures in a square.
@@ -62,6 +65,14 @@ impl Skins {
             .with_rim(0.0)
             .transparent(0.90);
         leaded.double_sided = true;
+        let coat = ctx
+            .assets
+            .texture("links/tube_wall_coral_clean_albedo.jpg", TexKind::Color)?;
+        let coat = register(scene, &coat);
+        let worn = ctx
+            .assets
+            .texture("links/tube_wall_clean_roughness.jpg", TexKind::Data)?;
+        let worn = register(scene, &worn);
         let paint = from(ctx, scene, "links", "tram_paint", 1.4)?;
         Ok(Self {
             leaded,
@@ -76,10 +87,14 @@ impl Skins {
             iron: paint.with_color_hex(0x35584a).with_roughness(0.5),
             black: paint.with_color_hex(0x2c3a36),
             brass: from(ctx, scene, "links", "tram_brass", 1.0)?.with_metallic(1.0),
+            clay: from(ctx, scene, "greenhouse", "terracotta", 0.5)?,
+            soil: from(ctx, scene, "greenhouse", "soil", 0.6)?,
             slats: from(ctx, scene, "links", "tram_bench", 1.1)?,
-            shell: StandardMaterial::from_hex(0x8f86b8)
-                .with_roughness(0.32)
-                .with_clearcoat(0.5, 0.2)
+            shell: StandardMaterial::from_hex(0xaaa0f0)
+                .with_albedo_map(coat)
+                .with_roughness_map(worn)
+                .with_roughness(0.8)
+                .with_clearcoat(0.35, 0.25)
                 .with_rim(0.0),
             glass: StandardMaterial::from_hex(0xcfd8cc)
                 .with_roughness(0.55)
@@ -178,6 +193,20 @@ pub const fn still(at: Vec3) -> Pose3 {
 /// A block between eight corners: four round one face and the four opposite, in the same order.
 /// The texture lies on every side of it in metres.
 pub fn hewn(parts: &mut Parts, near: [Vec3; 4], far: [Vec3; 4]) {
+    hewn_at(parts, near, far, 0.0);
+}
+
+/// A box with worn edges: what [`Parts::block`] makes, with a fifth of its corners. Enough for all that
+/// nobody takes into their hands.
+pub fn block(parts: &mut Parts, size: Vec3, radius: f32, at: Vec3, turn: Quat) {
+    parts.add(
+        &crate::assets::uv::rounded_box_m(size, radius, 1),
+        Mat4::from_rotation_translation(turn, at),
+    );
+}
+
+/// [`hewn`], with the texture moved on by `own` metres one way and twice that the other.
+pub fn hewn_at(parts: &mut Parts, near: [Vec3; 4], far: [Vec3; 4], own: f32) {
     let middle = (near.iter().chain(&far).copied().sum::<Vec3>()) / 8.0;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     let mut face = |p: [Vec3; 4]| {
@@ -191,7 +220,10 @@ pub fn hewn(parts: &mut Parts, near: [Vec3; 4], far: [Vec3; 4]) {
         let v = normal.cross(u);
         let base = mesh.vertices.len() as u16;
         for corner in p {
-            let uv = [(corner - middle).dot(u), (corner - middle).dot(v)];
+            let uv = [
+                (corner - middle).dot(u) + own,
+                (corner - middle).dot(v) + own * 2.0,
+            ];
             mesh.vertices
                 .push(Vertex::new(corner.to_array(), normal.to_array(), uv));
         }
@@ -211,6 +243,21 @@ pub fn hewn(parts: &mut Parts, near: [Vec3; 4], far: [Vec3; 4]) {
     parts.add(&mesh, Mat4::IDENTITY);
 }
 
+/// A dressed block of `size`, whose picture lies elsewhere on it than on its neighbours, by its `own` number.
+pub fn cut(parts: &mut Parts, size: Vec3, at: Vec3, turn: Quat, own: f32) {
+    let mut stone = Parts::new();
+    block(&mut stone, size, 0.018, Vec3::ZERO, Quat::IDENTITY);
+    let mut mesh = stone.mesh();
+    let whim = |salt: f32| ((own + salt).sin() * 43_758.547).fract().abs() * 2.6;
+    let (u, v) = (whim(1.7), whim(5.3));
+    // Turned over, every other one.
+    let flip = if whim(9.1) > 1.3 { -1.0 } else { 1.0 };
+    for vertex in &mut mesh.vertices {
+        vertex.uv = [vertex.uv[0] * flip + u, vertex.uv[1] + v];
+    }
+    parts.add(&mesh, Mat4::from_rotation_translation(turn, at));
+}
+
 /// A thin bent bar, straight from point to point: a tenth of what [`Parts::bent`] costs.
 pub fn bar(parts: &mut Parts, points: &[Vec3], radius: f32, sides: u32) {
     for pair in points.windows(2) {
@@ -221,7 +268,9 @@ pub fn bar(parts: &mut Parts, points: &[Vec3], radius: f32, sides: u32) {
 /// A small ring of iron, for where there are hundreds of them.
 pub fn eyelet(parts: &mut Parts, at: Vec3, axis: Vec3, radius: f32, thick: f32) {
     let turn = Quat::from_rotation_arc(Vec3::Z, axis.normalize_or(Vec3::Z));
-    let mesh = relic::core::torus_mesh(radius, thick, 5, 14);
+    // As round as its size asks for.
+    let round = (9.0 + radius * 42.0).min(40.0) as u32;
+    let mesh = relic::core::torus_mesh(radius, thick, 5, round);
     parts.add(&mesh, Mat4::from_rotation_translation(turn, at));
 }
 

@@ -1,22 +1,19 @@
 //! Everything at Terminus that moves: the trolley pole with what it has caught, the basket over the first
-//! mouth, the pieces of the stair, the hatch, the iris and the bell cord. It is built here and moved to
+//! mouth, the line of the ring, the pieces of the stair and the bell cord. It is built here and moved to
 //! where [`Terminus`] says it is.
 
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::hall::{HEART, HOLE};
-use super::plan::{self, CHAIN, CLEAT, CLOCK, HATCH, KNOT, POLE, SLAB, STEPS, THROUGH, TOWER};
+use super::plan::{self, CHAIN, CLEAT, KNOT, POLE, SLAB, STEPS, THROUGH};
 use super::set::{Set, hewn, still};
-use super::state::{Leaf, SWINGS, Terminus, sway};
+use super::state::{Leaf, Terminus, ease, sway};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 
 /// Pieces of rope between the tip of the pole and the cleat.
 const LENGTHS: usize = 14;
-/// Leaves of the iris.
-const LEAVES: usize = 14;
 
 /// The glint on what the pole has caught. Uniform 0 = how bright.
 const GLINT_WGSL: &str = r#"
@@ -32,18 +29,86 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The cut stone: what comes to the eye out of it has gone round inside, off one facet after the other, and
+/// each colour has gone its own way. The planes are those of [`brilliant`].
+const GEM_WGSL: &str = r#"
+fn sky(d: vec3<f32>) -> vec3<f32> {
+    var c = mix(vec3<f32>(0.10, 0.07, 0.13), vec3<f32>(0.02, 0.03, 0.09), smoothstep(-0.1, 0.7, d.y));
+    // The tram's bulbs, the lantern, the last of the day, and a star or two.
+    c += vec3<f32>(3.0, 1.9, 0.9) * pow(max(dot(d, vec3<f32>(0.80, -0.36, 0.48)), 0.0), 60.0);
+    c += vec3<f32>(3.4, 2.0, 0.9) * pow(max(dot(d, vec3<f32>(0.30, 0.10, 0.949)), 0.0), 120.0);
+    c += vec3<f32>(2.4, 1.3, 1.7) * pow(max(dot(d, vec3<f32>(-0.92, 0.12, -0.373)), 0.0), 26.0);
+    c += vec3<f32>(1.0, 2.2, 2.6) * pow(max(dot(d, vec3<f32>(-0.28, 0.90, -0.334)), 0.0), 70.0);
+    c += vec3<f32>(2.2, 2.4, 3.2) * pow(max(dot(d, vec3<f32>(0.52, 0.75, 0.409)), 0.0), 90.0);
+    c += vec3<f32>(1.6, 1.0, 2.4) * pow(max(dot(d, vec3<f32>(0.10, -0.70, -0.707)), 0.0), 40.0);
+    return c;
+}
+fn plane(k: i32) -> vec4<f32> {
+    if (k == 0) { return vec4<f32>(0.0, 1.0, 0.0, 0.0178); }
+    let ring = (k - 1) / 8;
+    let a = (f32((k - 1) % 8) + 0.5) * 0.7853982;
+    let way = vec3<f32>(cos(a), 0.0, sin(a));
+    if (ring == 0) { return vec4<f32>(way * 0.6958 + vec3<f32>(0.0, 0.7183, 0.0), 0.0289); }
+    if (ring == 1) { return vec4<f32>(way, 0.0416); }
+    return vec4<f32>(way * 0.7173 - vec3<f32>(0.0, 0.6967, 0.0), 0.0319);
+}
+fn inside(from_: vec3<f32>, into: vec3<f32>, ior: f32, back: mat3x3<f32>) -> vec3<f32> {
+    var p = from_;
+    var d = into;
+    var left = 1.0;
+    var sum = vec3<f32>(0.0);
+    for (var bounce = 0; bounce < 6; bounce++) {
+        var near = 1.0;
+        var n = vec3<f32>(0.0, 1.0, 0.0);
+        for (var k = 0; k < 25; k++) {
+            let face = plane(k);
+            let to = dot(face.xyz, d);
+            if (to > 1e-4) {
+                let t = max((face.w - dot(face.xyz, p)) / to, 0.0);
+                if (t < near) { near = t; n = face.xyz; }
+            }
+        }
+        p += d * near;
+        let out = refract(d, -n, ior);
+        if (dot(out, out) > 0.5) {
+            let kept = 0.17 + 0.83 * pow(1.0 - clamp(dot(out, n), 0.0, 1.0), 5.0);
+            sum += sky(back * out) * left * (1.0 - kept);
+            left *= kept;
+        }
+        d = reflect(d, n);
+    }
+    return sum + sky(back * d) * left;
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let back = mat3x3<f32>(normalize(model.world[0].xyz), normalize(model.world[1].xyz), normalize(model.world[2].xyz));
+    let there = transpose(back);
+    let p = there * (in.world_pos - model.world[3].xyz);
+    let look = normalize(in.world_pos - scene.camera_pos.xyz);
+    let n = normalize(in.world_normal);
+    let view = there * look;
+    let face = there * n;
+    let red = inside(p, refract(view, face, 1.0 / 2.38), 2.38, back).r;
+    let green = inside(p, refract(view, face, 1.0 / 2.42), 2.42, back).g;
+    let blue = inside(p, refract(view, face, 1.0 / 2.47), 2.47, back).b;
+    let kept = 0.17 + 0.83 * pow(1.0 - clamp(-dot(look, n), 0.0, 1.0), 5.0);
+    let color = vec3<f32>(red, green, blue) * (1.0 - kept) + sky(reflect(look, n)) * kept;
+    return vec4<f32>(color * 1.5, 1.0);
+}
+"#;
+
 /// Its nodes.
 pub struct Rig {
     pole: NodeId,
     rope: NodeId,
     knot: NodeId,
+    /// What the ring tugs at in the water.
+    line: NodeId,
     gem: NodeId,
     glint: NodeId,
     basket: NodeId,
     chain: NodeId,
     stair: [NodeId; STEPS],
-    hatch: NodeId,
-    iris: NodeId,
     cord: NodeId,
 }
 
@@ -68,7 +133,7 @@ pub fn slab(long: f32) -> Parts {
 
 impl Rig {
     pub fn new(set: &mut Set<'_>) -> Self {
-        let (black, green, brass) = (set.skins.black, set.skins.iron, set.skins.brass);
+        let (black, brass) = (set.skins.black, set.skins.brass);
         let hemp = StandardMaterial::from_hex(0x9c8560)
             .with_roughness(0.95)
             .with_rim(0.0);
@@ -130,6 +195,9 @@ impl Rig {
                 .with_pickable(false)
                 .with_frustum_culled(false),
         );
+        let mut thread = Parts::new();
+        strands(&mut thread, 1.0, 5.0);
+        let line = set.lit(thread, hemp, "terminus-line-of-the-ring", 0);
         let mut knot = Parts::new();
         {
             let mut down = Parts::new();
@@ -161,14 +229,16 @@ impl Rig {
         };
 
         let gem = {
-            let ice = StandardMaterial::from_hex(0xd8f0ff)
-                .with_roughness(0.04)
-                .with_metallic(0.0)
-                .with_clearcoat(1.0, 0.03)
-                .with_emissive(0.35)
-                .with_rim(0.0);
-            let node = set.put(brilliant(), ice, "terminus-diamond", 0);
-            set.shadowless(node)
+            set.scene.add(
+                Mesh::from_shader(
+                    Geometry::custom(brilliant().mesh()),
+                    ShaderMaterial::from_fragment(GEM_WGSL),
+                )
+                .with_name("terminus-diamond")
+                .with_cast_shadow(false)
+                .with_receive_shadow(false)
+                .with_pickable(false),
+            )
         };
         let mut card = Parts::new();
         card.card(
@@ -200,19 +270,6 @@ impl Rig {
             let stone = set.skins.stone;
             set.put(slab(size.x), stone, "terminus-step", 0)
         });
-        let hatch = set.put(lid(), green, "terminus-hatch", 2);
-        let blade = StandardMaterial::from_hex(0xb08a4c)
-            .with_metallic(1.0)
-            .with_roughness(0.36)
-            .with_rim(0.0);
-        let iris = set.scene.add_instanced_mesh(
-            InstancedMesh::new(Geometry::custom(leaf().mesh()), blade, LEAVES)
-                .with_name("terminus-iris")
-                .with_cast_shadow(false)
-                .with_pickable(false)
-                .with_frustum_culled(false),
-        );
-        set.join(iris, 3);
         let mut pull = Parts::new();
         pull.rod(Vec3::ZERO, Vec3::Y * -0.42, 0.009, 6);
         pull.ring(Vec3::Y * -0.485, Vec3::Z, 0.055, 0.011);
@@ -227,13 +284,12 @@ impl Rig {
             pole,
             rope,
             knot,
+            line,
             gem,
             glint,
             basket,
             chain,
             stair,
-            hatch,
-            iris,
             cord,
         }
     }
@@ -256,6 +312,21 @@ impl Rig {
         );
         self.hang(scene, now, tip);
         self.glitter(scene, now);
+        scene.set_visible(self.line, now.buoy.is_some());
+        if let Some(ring) = now.buoy {
+            // From the cleat on the post, tight as a string.
+            let (from, to) = (
+                plan::BUOY + Vec3::new(0.05, 0.92, 0.0),
+                ring - Vec3::Y * 0.34,
+            );
+            place(
+                scene,
+                self.line,
+                from,
+                Quat::from_rotation_arc(Vec3::Y, (to - from).normalize_or(Vec3::Y)),
+                Vec3::new(1.0, from.distance(to), 1.0),
+            );
+        }
 
         place(
             scene,
@@ -279,16 +350,6 @@ impl Rig {
                 place(scene, *node, pose.position, pose.rotation, Vec3::ONE);
             }
         }
-        let open = now.hatch.open(SWINGS) * 1.95;
-        let hinge = TOWER + Vec3::new(0.0, HATCH + 1.0, -0.07);
-        place(
-            scene,
-            self.hatch,
-            hinge,
-            Quat::from_rotation_x(open),
-            Vec3::ONE,
-        );
-        self.open(scene, now.iris);
         // The cord gives, and swings when it is let go.
         let t = now.bell;
         let pulled = (-t * 5.0).exp() * (t * 16.0).cos().abs() * 0.07;
@@ -347,29 +408,12 @@ impl Rig {
         place(
             scene,
             self.glint,
-            at + off.normalize_or(Vec3::Z) * 0.06,
+            at - off.normalize_or(Vec3::Z) * 0.07,
             Quat::from_rotation_arc(Vec3::Z, off.normalize_or(Vec3::Z)),
             Vec3::splat(size),
         );
         if let Some(shader) = scene.shader_mut(self.glint) {
-            shader.uniforms[0][0] = breath * (far / 3.0).clamp(0.25, 1.0) * 2.2;
-        }
-    }
-
-    fn open(&self, scene: &mut Scene, open: f32) {
-        let at = CLOCK + Vec3::Y * HEART;
-        if let Some(leaves) = scene.instanced_mesh_mut(self.iris) {
-            leaves.refit_matrices(|k, matrix| {
-                let turn = k as f32 / LEAVES as f32 * TAU + open * 0.9;
-                let out = Quat::from_rotation_z(turn);
-                // Each lies on the next, and draws back behind the face.
-                let deep = -0.02 - 0.006 * k as f32;
-                let back = out * Vec3::X * (open * (HOLE + 0.06)) + Vec3::Z * deep;
-                *matrix = Mat4::from_rotation_translation(
-                    out * Quat::from_rotation_z(-0.55 * open),
-                    at + back,
-                );
-            });
+            shader.uniforms[0][0] = breath * (0.06 + 0.94 * ease((far - 1.2) / 4.0)) * 2.2;
         }
     }
 }
@@ -386,14 +430,14 @@ pub fn hung(now: &Terminus) -> Option<Pose3> {
     Some(Pose3::new(edge + way * (CHAIN + 0.30), lean * face))
 }
 
-fn place(scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat, scale: Vec3) {
+pub fn place(scene: &mut Scene, node: NodeId, at: Vec3, turn: Quat, scale: Vec3) {
     if let Some(place) = scene.transform_mut(node) {
         (place.position, place.rotation, place.scale) = (at, turn, scale);
     }
 }
 
 /// Rope: three strands laid round each other, `long` metres along `+Y`.
-fn strands(parts: &mut Parts, long: f32, turns: f32) {
+pub fn strands(parts: &mut Parts, long: f32, turns: f32) {
     let steps = (long * turns * 5.0).ceil() as u32;
     for k in 0..3 {
         let line: Vec<Vec3> = (0..=steps)
@@ -408,7 +452,7 @@ fn strands(parts: &mut Parts, long: f32, turns: f32) {
 }
 
 /// A rod one metre long along `+Y`, between `a` and `b`.
-fn between(a: Vec3, b: Vec3) -> Mat4 {
+pub fn between(a: Vec3, b: Vec3) -> Mat4 {
     let way = b - a;
     let long = way.length().max(1e-4);
     Mat4::from_scale_rotation_translation(
@@ -428,8 +472,7 @@ fn brilliant() -> Parts {
     };
     let mut face = |p: [Vec3; 4]| {
         // Every facet is a thin plate of its own, so that its edges stay sharp.
-        let middle = p.iter().copied().sum::<Vec3>() * 0.25;
-        hewn(&mut parts, p, p.map(|c| c * 0.96 + middle * 0.0));
+        hewn(&mut parts, p, p.map(|c| c * 0.96));
     };
     let (wide, table) = (0.045, 0.026);
     for k in 0..ROUND {
@@ -513,69 +556,5 @@ fn links() -> Parts {
     .map(|(x, y)| Vec3::new(x, end + y, 0.0))
     .to_vec();
     parts.bent(&curl, 0.012, 8);
-    parts
-}
-
-/// The hatch in the front of the tower. Its origin is its hinge, at the top.
-fn lid() -> Parts {
-    let mut parts = Parts::new();
-    let middle = Vec3::NEG_Y * 1.0;
-    parts.turned(
-        &[
-            (0.0, -0.03),
-            (1.0, -0.03),
-            (1.0, 0.02),
-            (0.94, 0.035),
-            (0.9, 0.02),
-            (0.0, 0.03),
-        ],
-        40,
-        middle,
-        Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_Z),
-    );
-    for k in 0..12 {
-        let a = k as f32 / 12.0 * TAU;
-        parts.bead(
-            0.022,
-            middle + Vec3::new(a.cos() * 0.97, a.sin() * 0.97, -0.03),
-            Quat::IDENTITY,
-        );
-    }
-    for x in [-0.45, 0.45] {
-        parts.cuboid(
-            Vec3::new(0.09, 1.7, 0.02),
-            middle + Vec3::new(x, 0.08, -0.03),
-            Quat::IDENTITY,
-        );
-        parts.rod(
-            Vec3::new(x - 0.1, 0.0, -0.02),
-            Vec3::new(x + 0.1, 0.0, -0.02),
-            0.03,
-            10,
-        );
-    }
-    parts
-}
-
-/// One leaf of the iris: from the middle of the clock out along `+X`, over the next.
-fn leaf() -> Parts {
-    let mut parts = Parts::new();
-    let wide = TAU / LEAVES as f32 * 1.35;
-    let on = |r: f32, a: f32, z: f32| Vec3::new(r * a.cos(), r * a.sin(), z);
-    const PIECES: u32 = 6;
-    let edge = |k: u32| (k as f32 / PIECES as f32) * (HOLE + 0.1);
-    for k in 0..PIECES {
-        let (a, b) = (edge(k).max(0.004), edge(k + 1));
-        let (low, high) = (-0.02, wide);
-        // Swept like the blade of a fan.
-        let bend = |r: f32| -0.22 * (r / HOLE);
-        let ring = [
-            on(a, low + bend(a), 0.0),
-            on(b, low + bend(b), 0.0),
-            on(b, high + bend(b), 0.0),
-            on(a, high + bend(a), 0.0),
-        ];
-        hewn(&mut parts, ring, ring.map(|p| p + Vec3::Z * 0.004));
-    }
     parts
 }

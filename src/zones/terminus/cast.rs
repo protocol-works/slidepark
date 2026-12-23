@@ -13,8 +13,11 @@ use super::state::{Leaf, Pole, Terminus};
 use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
 use crate::zones::guests::{Act, Bearing};
 
-/// Where the one in pink holds up a hand.
-pub const PALM: Vec3 = Vec3::new(-15.36, 1.50, 11.62);
+/// Where the one in pink holds up a hand, on the third visit and on the last.
+pub const PALMS: [Vec3; 2] = [
+    Vec3::new(-15.36, 1.56, 11.62),
+    Vec3::new(-20.03, 1.56, 13.96),
+];
 
 const WHITE: u32 = 0xf2eee4;
 const DENIM: Bottom = Bottom::Trousers(0x55749a);
@@ -25,6 +28,12 @@ const fn blouson(cloth: u32, trim: u32, bottom: Bottom) -> Outfit {
 
 const fn shirt(cloth: u32, trim: Option<u32>, bottom: Bottom) -> Outfit {
     Outfit::new(Top::Shirt { cloth, trim }, bottom)
+}
+
+/// The name of the group of those who stand on the front of the tower, and where that is.
+pub const ON_THE_WALL: &str = "terminus-on-the-wall";
+pub fn on_the_wall() -> Transform {
+    Transform::from_translation(plan::TOWER).with_rotation(Quat::from_rotation_x(-FRAC_PI_2))
 }
 
 /// What the player wears, as the lap before showed them, and in the pink of the wash.
@@ -132,13 +141,21 @@ fn roles() -> Vec<Role> {
         ),
         role(
             Part::Wonders,
-            v(-16.8, 2.4),
+            v(-12.0, 1.0),
             v(-14.0, 19.0),
             (2, 2),
             Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e)).bands(WHITE),
             0.98,
         ),
     ];
+    all.push(role(
+        Part::Again,
+        v(-20.6, 14.2),
+        MIDDLE,
+        (3, 3),
+        PINK,
+        0.97,
+    ));
     // On the last night everybody is there.
     let queue = [
         (-14.75, 3.3, blouson(0xb79ad8, 0xf0d060, DENIM), 1.01),
@@ -186,7 +203,11 @@ fn roles() -> Vec<Role> {
     for (x, z, wears) in [
         (-10.2, 11.6, shirt(0xf0c8a0, Some(WHITE), DENIM)),
         (-9.6, 12.6, blouson(0xe0683c, WHITE, DENIM)),
-        (-20.6, 14.2, PINK),
+        (
+            -21.4,
+            11.8,
+            shirt(0xd8b0c8, Some(WHITE), Bottom::Shorts(0xc4b48e)).socks(),
+        ),
         (
             -8.6,
             2.6,
@@ -204,6 +225,7 @@ pub struct Cast {
     roles: Vec<Role>,
     here: Vec<Casual>,
     /// Those on the wall of the tower: up is out of it for them.
+    lies: NodeId,
     wall: Holiday,
     gardener: Casual,
     /// Those overhead.
@@ -234,14 +256,11 @@ impl Cast {
         let wears: Vec<Outfit> = roles.iter().map(|role| role.wears).collect();
         let crowd = Holiday::new(scene, &wears);
 
+        // The group comes before those it holds.
+        let lies = scene.add_group(ON_THE_WALL, on_the_wall());
         let wall = Holiday::new(
             scene,
             &[blouson(0x8fd0bd, 0xe0683c, Bottom::Trousers(0x6c7c8c))],
-        );
-        let lies = scene.add_group(
-            "terminus-on-the-wall",
-            Transform::from_translation(plan::TOWER)
-                .with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
         );
         for node in wall.nodes().collect::<Vec<_>>() {
             scene.graph_mut().set_parent(node, Some(lies));
@@ -257,8 +276,9 @@ impl Cast {
             others: here.clone(),
             here,
             roles,
+            lies,
             wall,
-            gardener: Casual::on_foot(Vec3::new(-0.75, 0.0, plan::HATCH - 1.0), 0.0),
+            gardener: Casual::on_foot(Vec3::new(-0.75, 0.0, plan::HATCH - 1.35), 0.0),
             over,
             double: Casual::on_foot(plan::arrival().position, 0.0),
             still: 0.0,
@@ -267,8 +287,19 @@ impl Cast {
         }
     }
 
-    /// Moves everybody on to `time`. `hangs` is how the other Terminus does.
-    pub fn show(&mut self, scene: &mut Scene, now: &Terminus, hangs: Hangs, time: f32) {
+    /// Moves everybody on to `time`. `hangs` is how the other Terminus does, and `below` how far the tower
+    /// is from its place.
+    pub fn show(
+        &mut self,
+        scene: &mut Scene,
+        now: &Terminus,
+        hangs: Hangs,
+        below: Vec3,
+        time: f32,
+    ) {
+        if let Some(place) = scene.transform_mut(self.lies) {
+            place.position = on_the_wall().position + below;
+        }
         let mut left = (time - self.then).clamp(0.0, 0.25);
         self.then = time;
         while left > 1e-5 {
@@ -287,7 +318,7 @@ impl Cast {
         self.over.draw(scene, |k| match k.checked_sub(1) {
             None => (now.lit > 0).then_some(self.double),
             Some(k) => {
-                (now.lit > 0 && there(k) && (now.lit < 3 || k % 2 == 0)).then(|| self.others[k])
+                (now.lit > 0 && there(k) && (now.lit < 3 || k % 5 == 0)).then(|| self.others[k])
             }
         });
     }
@@ -303,25 +334,7 @@ impl Cast {
                 guest.step(dt, 0.0);
             }
         }
-        // They pour, look, and step back to see whether it has grown.
-        let pot = Vec3::new(0.12, 0.2, plan::HATCH + 0.1);
-        let beat = (time * 0.11).fract();
-        self.gardener.go(
-            Vec3::new(
-                -0.72,
-                0.0,
-                plan::HATCH - if beat < 0.7 { 0.55 } else { 1.25 },
-            ),
-            0.8,
-            crate::zone::yaw_towards(Vec3::new(-0.72, 0.0, plan::HATCH - 0.8), pot),
-        );
-        self.gardener.watch(Some(pot));
-        self.gardener.act(if beat < 0.62 {
-            Act::Offer(pot + Vec3::Y * 0.5)
-        } else {
-            Act::Rest
-        });
-        self.gardener.step(dt, 0.0);
+        self.gardens(dt, now);
 
         // Up there somebody goes where the player goes, and looks up when they stand still.
         let feet = now.feet.unwrap_or(plan::arrival().position).with_y(0.0);
@@ -346,12 +359,67 @@ impl Cast {
     }
 }
 
+impl Cast {
+    /// They pour, look, and step back to see whether it has grown. Once the plant hangs in the holder it
+    /// is watered there, from the other side of the hole.
+    fn gardens(&mut self, dt: f32, now: &Terminus) {
+        let on = |at: Vec3| {
+            let off = at - plan::TOWER;
+            Vec3::new(off.x, -off.z, off.y)
+        };
+        let hangs = now.hatch != Leaf::Shut;
+        let pot = if hangs {
+            on(super::third::holder(now.lid()))
+        } else {
+            on(super::props::pot().position)
+        };
+        let beat = (now.time * 0.11).fract();
+        let taken = now.taken(super::state::POT);
+        let far = if hangs {
+            Vec2::new(0.36, -0.95)
+        } else if taken {
+            // Off the lid, and a finger for where it goes.
+            Vec2::new(-1.55, -0.72)
+        } else {
+            // Beside the lid: they know what it is.
+            Vec2::new(-0.98, if beat < 0.7 { 0.05 } else { -0.45 })
+        };
+        let stands = Vec3::new(pot.x + far.x, 0.0, pot.z + far.y);
+        // Somebody who comes up is looked at for a moment.
+        let near = now.wall && on(now.eye).distance(stands) < 2.6;
+        self.gardener
+            .go(stands, 0.8, crate::zone::yaw_towards(stands, pot));
+        self.gardener.watch(Some(if near && beat > 0.62 {
+            on(now.eye)
+        } else {
+            pot
+        }));
+        self.gardener.act(if taken && !hangs {
+            Act::Point(on(super::third::holder(0.0)))
+        } else if beat < 0.62 {
+            Act::Offer(pot + Vec3::Y * 0.5)
+        } else {
+            Act::Rest
+        });
+        self.gardener.step(dt, 0.0);
+    }
+}
+
 /// What `role` does now.
 fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs) {
     // Everybody looks at whoever is where they are, in the other one.
     let aloft = |at: Vec3| hangs.over(at);
     let looks = |k: f32| (time * k).sin() > 0.25;
+    let whim = (role.at.x * 7.3 + role.at.z * 3.1).sin().abs();
     let (sees, does) = match role.part {
+        // Something is growing up there.
+        Part::Wonders | Part::Queues | Part::Boards | Part::Pays | Part::Sits
+            if now.lit > 0 && (0.8 + whim * 1.2..10.5 + whim * 2.0).contains(&now.here) =>
+        {
+            let up = MIDDLE + Vec3::Y * (9.0 + now.here);
+            let shades = role.part != Part::Sits && whim > 0.55;
+            (Some(up), if shades { Act::Shade } else { Act::Hang })
+        }
         Part::Points => {
             let mouth = arch(0) + Vec3::Y * plan::HIGH;
             let shows = now.basket == Leaf::Shut && (time * 0.13).fract() < 0.55;
@@ -363,6 +431,18 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             (
                 Some(sees),
                 if shows { Act::Point(mouth) } else { Act::Rest },
+            )
+        }
+        // Somebody has taken the step the feet were on.
+        Part::Sits if !now.stool => {
+            let was = super::props::lent()[1].position;
+            (
+                Some(if looks(0.5) { was } else { now.eye }),
+                if (time * 0.16).fract() < 0.4 {
+                    Act::Want(was + Vec3::Y * 0.6)
+                } else {
+                    Act::Rest
+                },
             )
         }
         Part::Sits => (
@@ -394,14 +474,17 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             Act::Hang,
         ),
         Part::Again => {
-            let near = now.eye.distance(PALM) < 4.2;
+            let palm = PALMS[usize::from(now.lit > 2)];
+            let near = now.eye.distance(palm) < 4.6;
+            let shown = now.shows().is_some_and(|at| at == palm);
             if now.clapped < 2.4 {
                 (Some(now.eye), Act::Dance)
             } else if now.clapped < 90.0 {
-                let up = plan::TOWER + Vec3::Y * plan::HATCH;
+                let up = now.shows().unwrap_or(plan::TOWER + Vec3::Y * plan::HATCH);
                 (Some(up), Act::Point(up))
-            } else if near {
-                (Some(now.eye), Act::Offer(PALM + Vec3::Y * 0.25))
+            } else if near || shown {
+                // An open hand, up and out, at the height of a shoulder.
+                (Some(now.eye), Act::Point(palm + Vec3::Y * 0.34))
             } else {
                 // Still at it: that is how one did the stair.
                 (Some(plan::stair(5).0), Act::Rest)
@@ -422,6 +505,21 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
                 _ => (Some(now.eye), Act::Rest),
             }
         }
+        Part::Wonders | Part::Queues if now.shows().is_some() => {
+            let at = now.shows().unwrap_or(role.at);
+            // They turn one after the other, and not all of them have a finger for it.
+            let turned = now.clock.count() == 0 || now.clock.since() > 2.2 + whim * 1.6;
+            if turned {
+                guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, at));
+            }
+            let points = whim > 0.45 && (time * 0.11).fract() < 0.6;
+            let does = if turned && points {
+                Act::Point(at)
+            } else {
+                Act::Rest
+            };
+            (Some(if turned { at } else { now.eye }), does)
+        }
         Part::Wonders => (
             Some(aloft(role.at)),
             if looks(0.23) { Act::Shade } else { Act::Rest },
@@ -432,12 +530,12 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             } else {
                 aloft(role.at)
             }),
-            if now.iris > 0.9 {
-                Act::Dance
-            } else if (time * 0.09).fract() < 0.2 {
-                Act::Watch
-            } else {
-                Act::Rest
+            match (time * 0.09).fract() {
+                _ if now.clock.done() => Act::Dance,
+                beat if beat < 0.2 => Act::Watch,
+                beat if beat < 0.5 && whim > 0.6 => Act::Shade,
+                _ if whim < 0.5 => Act::Hang,
+                _ => Act::Rest,
             },
         ),
     };

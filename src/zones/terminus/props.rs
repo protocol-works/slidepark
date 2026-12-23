@@ -6,7 +6,7 @@ use super::plan::{self, BUOY, CORD, KNOT, SLAB};
 use super::rig::{self, Rig};
 use super::set::Skins;
 use super::state::{self, CLAPPED, ROPE, SIDES, STAIR, Terminus};
-use super::{hall, stair, tower};
+use super::{clock, stair, third, tower};
 use crate::interact::film::{Cradle, Deck, FilmSet, Thing, Year, run_by};
 use crate::interact::kit::Parts;
 use crate::interact::spec::{
@@ -41,7 +41,7 @@ pub fn lent() -> [Pose3; 2] {
 /// The plant on the hatch: up is out of the wall there.
 pub fn pot() -> Pose3 {
     Pose3::new(
-        plan::TOWER + Vec3::new(0.12, plan::HATCH + 0.1, -0.24),
+        plan::TOWER + Vec3::new(0.25, plan::HATCH - 0.35, -0.26),
         Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
     )
 }
@@ -62,30 +62,44 @@ fn slab(scene: &mut Scene, skins: &Skins, home: Pose3) -> Item {
         half: SLAB * 0.5,
         home,
         mass: 24.0,
-        hold: Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        // Under one's arm, the narrow end first and that well down: so it does not stand in the way.
+        hold: Quat::from_rotation_x(-0.34),
         nature: Nature::PLAIN,
     }
 }
 
 /// A plant in a clay pot, half a metre high. Its middle is that of the pot.
-fn plant(scene: &mut Scene, stuff: &Stuff, home: Pose3) -> Item {
-    let (mut clay, mut leaves) = (Parts::new(), Parts::new());
+fn plant(scene: &mut Scene, stuff: &Stuff, skins: &Skins, home: Pose3) -> Item {
+    let (mut clay, mut soil, mut leaves) = (Parts::new(), Parts::new(), Parts::new());
     clay.turned(
         &[
             (0.0, -0.13),
-            (0.085, -0.13),
-            (0.115, 0.07),
-            (0.135, 0.07),
-            (0.135, 0.12),
-            (0.115, 0.12),
-            (0.105, 0.09),
-            (0.0, 0.09),
+            (0.080, -0.13),
+            (0.086, -0.124),
+            (0.113, 0.062),
+            (0.130, 0.066),
+            (0.136, 0.074),
+            (0.138, 0.112),
+            (0.132, 0.120),
+            (0.120, 0.120),
+            (0.115, 0.112),
+            (0.110, 0.06),
         ],
-        24,
+        32,
         Vec3::ZERO,
         Quat::IDENTITY,
     );
-    for k in 0..11 {
+    // Heaped a little towards the middle, and never quite level.
+    soil.sheet(24, 4, |u, v| {
+        let a = u * std::f32::consts::TAU;
+        let r = 0.114 * v;
+        let lump = 0.004 * (a * 3.0 + v * 9.0).sin() * v + 0.012 * (1.0 - v);
+        (
+            Vec3::new(a.cos() * r, 0.088 + lump, a.sin() * r),
+            [a.cos() * r, a.sin() * r],
+        )
+    });
+    for k in 0..17 {
         let turn = Quat::from_rotation_y(k as f32 * 2.4);
         let tall = 0.26 + 0.12 * ((k * 5 % 7) as f32 / 6.0);
         let out = 0.10 + 0.13 * ((k * 3 % 5) as f32 / 4.0);
@@ -102,19 +116,29 @@ fn plant(scene: &mut Scene, stuff: &Stuff, home: Pose3) -> Item {
             (turn * (along + across + fold), [u, v])
         });
     }
-    let clay = clay.spawn(scene, stuff.matt(0xa85a3a), "terminus-pot", home);
+    let clay = clay.spawn(scene, skins.clay, "terminus-pot", home);
+    let soil = soil.spawn(scene, skins.soil, "terminus-soil", home);
     let mut green = stuff.matt(0x4c7a3e);
     green.double_sided = true;
     let leaves = leaves.spawn(scene, green, "terminus-plant", home);
     Item {
         name: "plant",
-        parts: vec![clay, leaves],
+        parts: vec![clay, leaves, soil],
         half: Vec3::new(0.13, 0.14, 0.13),
         home,
         mass: 2.4,
         hold: Quat::IDENTITY,
         nature: Nature::PLAIN,
     }
+}
+
+/// Copies of what hangs somewhere, for whatever year is on show: the ring on the hook, the plant in the
+/// holder, and the group of the plant as today sees it on the lid.
+#[derive(Default)]
+pub struct Twins {
+    pub ring: Vec<NodeId>,
+    pub pot: Vec<NodeId>,
+    pub stands: Option<NodeId>,
 }
 
 /// Everything. `rig` moves by itself.
@@ -124,11 +148,12 @@ pub fn furnish(
     skins: &Skins,
     rig: &Rig,
     played: &Shared<Terminus>,
-) -> (Gameplay, (Vec<NodeId>, NodeId)) {
+) -> (Gameplay, Twins) {
     let ring = things::lifebuoy(scene, stuff, buoy());
     let [first, second] = lent();
     let slabs = [slab(scene, skins, first), slab(scene, skins, second)];
-    let pot = plant(scene, stuff, pot());
+    let stood = pot();
+    let pot = plant(scene, stuff, skins, stood);
     let ball = things::beach_ball(
         scene,
         stuff,
@@ -147,7 +172,7 @@ pub fn furnish(
             })
             .collect()
     };
-    let [ring_here, pot_here] = [twins(&ring), twins(&pot)];
+    let [ring_here, pot_here, pot_hung] = [&ring, &pot, &pot].map(&mut twins);
     for node in &pot_here {
         scene.graph_mut().set_parent(*node, Some(stands));
     }
@@ -165,6 +190,18 @@ pub fn furnish(
         rest: hook,
         focus: plan::hook(),
         radius: 0.55,
+    };
+    // Out of the wall is up for it: it hangs beside the lid on the crane.
+    let at = third::holder(0.0);
+    let holder = Cradle {
+        name: "holder",
+        verb: "Hang in",
+        year: Year::Beside,
+        accepts: vec![state::POT],
+        wrong: "",
+        rest: Pose3::new(at, stood.rotation),
+        focus: at,
+        radius: 0.42,
     };
     let effects = pot_here
         .iter()
@@ -191,9 +228,19 @@ pub fn furnish(
             Fixture {
                 name: "hand",
                 verb: "Clap",
-                focus: super::cast::PALM,
+                focus: super::cast::PALMS[0],
                 radius: 0.30,
                 step: CLAPPED,
+                hold: 0.0,
+                wheel: None,
+                parts: Vec::new(),
+            },
+            Fixture {
+                name: "hand",
+                verb: "Clap",
+                focus: super::cast::PALMS[1],
+                radius: 0.30,
+                step: state::SHOOK,
                 hold: 0.0,
                 wheel: None,
                 parts: Vec::new(),
@@ -219,7 +266,7 @@ pub fn furnish(
         effects,
         film: Some(FilmSet {
             things,
-            cradles: vec![cradle],
+            cradles: vec![cradle, holder],
             barriers: barriers(),
             decks: decks(),
             machine: Some(run_by(played)),
@@ -232,7 +279,12 @@ pub fn furnish(
         bounds: Some((low, high)),
         ..Gameplay::default()
     };
-    (gameplay, (ring_here, stands))
+    let twins = Twins {
+        ring: ring_here,
+        pot: pot_hung,
+        stands: Some(stands),
+    };
+    (gameplay, twins)
 }
 
 fn bounds() -> (Vec3, Vec3) {
@@ -248,11 +300,14 @@ fn puzzle() -> PuzzleDef {
         StepDef::new("For a moment that was a stair").plainly(
             "Put the diamond on while the steps are up, and hang the missing ones between them",
         ),
-        StepDef::new("Somebody up there waters the plants")
-            .plainly("Whoever waters the plants put the diamond on at the foot of the tower"),
+        StepDef::new("Somebody up there waters the plants").plainly(
+            "With the diamond on, the front of the tower is a floor. The plant hangs well by it",
+        ),
         StepDef::new("Everybody is here. The clock is shut")
-            .plainly("A tram goes when its bell is rung. So might a clock"),
+            .plainly("The clock goes by its ears: a bell, a board, a hand"),
         StepDef::new("Somebody holds up a hand").plainly("It is a hand to be clapped"),
+        StepDef::new("Everybody is here. The clock is shut")
+            .plainly("The clock goes by its ears: a bell, a board, a hand"),
     ];
     PuzzleDef {
         steps,
@@ -307,15 +362,21 @@ fn barriers() -> Vec<Collider> {
     ));
     debug_assert_eq!(walls.len(), SIDES as usize + 3);
     walls.push(Collider::cuboid(
-        plan::CLOCK + Vec3::new(0.0, hall::HEART, -0.02),
+        plan::CLOCK + Vec3::new(0.0, clock::HEART, -0.02),
         Vec3::new(2.2, 2.2, 0.2),
     ));
-    walls.extend(hall::solids());
+    walls.extend(clock::solids());
     walls.extend(tower::solids());
     debug_assert_eq!(walls.len(), STAIR as usize);
     for k in 0..plan::STEPS {
         let (top, size) = plan::stair(k);
         walls.push(Collider::cuboid(top - Vec3::Y * size.y * 0.5, size));
     }
+    // As far as the line lets the ring go up.
+    debug_assert_eq!(walls.len(), state::LINE as usize);
+    walls.push(Collider::cuboid(
+        BUOY + Vec3::new(0.10, 2.32, 0.0),
+        Vec3::new(1.2, 0.3, 1.2),
+    ));
     walls
 }

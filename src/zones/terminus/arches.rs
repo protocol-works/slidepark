@@ -85,11 +85,14 @@ fn raise(stone: &mut Parts, mould: &mut Parts, foot: Vec3, ahead: Vec3) {
         while y < SPRING - 0.36 {
             let high = (SPRING - 0.34 - y).min(0.62);
             let out = 0.008 * ((course as f32 + side * 3.0) * 2.1).sin();
-            stone.block(
+            // Every one of them is cut from another place in the rock.
+            let own = foot.z * 0.37 + course as f32 * 0.618 + side * 0.31;
+            super::set::cut(
+                stone,
                 Vec3::new(PIER + out, high - 0.012, PIER + out),
-                0.018,
                 pier + Vec3::Y * (y + high * 0.5),
                 turn,
+                own,
             );
             y += high;
             course += 1;
@@ -102,7 +105,7 @@ fn raise(stone: &mut Parts, mould: &mut Parts, foot: Vec3, ahead: Vec3) {
             (Vec3::new(1.32, 0.12, 1.32), SPRING - 0.18),
             (Vec3::new(1.44, 0.12, 1.44), SPRING - 0.06),
         ] {
-            mould.block(size, 0.02, pier + Vec3::Y * at, turn);
+            super::set::block(mould, size, 0.02, pier + Vec3::Y * at, turn);
         }
     }
     const STONES: u32 = 13;
@@ -193,6 +196,11 @@ pub fn pipe(parts: &mut Parts, path: &[Vec3], r: f32, within: bool) {
         let right = way.cross(Vec3::Y).normalize_or(Vec3::Z);
         (right, right.cross(way))
     };
+    // Its picture shows two lengths of it, once round, from the line along the bottom.
+    let mut run = vec![0.0; path.len()];
+    for k in 1..path.len() {
+        run[k] = run[k - 1] + path[k].distance(path[k - 1]);
+    }
     parts.sheet(32, along, |u, v| {
         let k = v * last as f32;
         let i = (k as usize).min(last - 1);
@@ -204,7 +212,8 @@ pub fn pipe(parts: &mut Parts, path: &[Vec3], r: f32, within: bool) {
         );
         let a = if within { u } else { 1.0 - u } * std::f32::consts::TAU;
         let at = path[i].lerp(path[i + 1], t) + (right * a.cos() + up * a.sin()) * r;
-        (at, [u * 3.0, k * 0.5])
+        let on = run[i] + (run[i + 1] - run[i]) * t;
+        (at, [on / 3.8, if within { u + 0.25 } else { u - 0.25 }])
     });
 }
 
@@ -221,7 +230,27 @@ fn tube(
     shell.ring(mouth, ahead, 0.95, 0.075);
     for pair in path.windows(2).step_by(4).skip(1) {
         let way = (pair[1] - pair[0]).normalize_or(ahead);
-        iron.ring(pair[0], way, 1.0, 0.03);
+        // Two flanges, bolted together.
+        let turn = Quat::from_rotation_arc(Vec3::Y, way);
+        iron.turned(
+            &[
+                (0.97, -0.034),
+                (1.055, -0.034),
+                (1.06, -0.004),
+                (1.05, 0.0),
+                (1.06, 0.004),
+                (1.055, 0.034),
+                (0.97, 0.034),
+            ],
+            36,
+            pair[0],
+            turn,
+        );
+        for k in 0..12 {
+            let a = k as f32 / 12.0 * std::f32::consts::TAU;
+            let at = pair[0] + turn * Vec3::new(a.cos() * 1.022, 0.0, a.sin() * 1.022);
+            iron.rod(at - way * 0.052, at + way * 0.052, 0.013, 6);
+        }
     }
     lining(set, &path, 0);
 }
@@ -230,10 +259,6 @@ fn tube(
 pub fn lining(set: &mut Set<'_>, path: &[Vec3], since: usize) {
     let mut inside = Parts::new();
     pipe(&mut inside, &path[..path.len().min(21)], 0.90, true);
-    let deep = set
-        .skins
-        .shell
-        .with_color_hex(0x4a4478)
-        .with_roughness(0.22);
+    let deep = set.skins.shell.with_color_hex(0x6a60b8).with_roughness(0.5);
     set.lit(inside, deep, "terminus-lining", since);
 }

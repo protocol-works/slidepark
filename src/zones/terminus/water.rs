@@ -1,25 +1,27 @@
 //! What there is in the air of Terminus with the diamond, on the first visit: it is water, and somebody
 //! lives in it. A shoal comes up over the rim, goes once round the station and through the bars into the
-//! first slide, bubbles rise from between the setts, and jellyfish as large as parasols hang over it all.
+//! first slide, and parts round whoever swims in its way. Bubbles rise from between the setts.
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+use super::depths::{self, Depths};
+use super::jelly::Jellies;
 use super::plan::{HIGH, MIDDLE, ROUND, THROUGH, arch};
 use super::set::Set;
 use super::state::{Terminus, ease};
+use crate::assets::register;
 use crate::interact::kit::Parts;
-use crate::neon::{Neon, Shape, Turns};
 use crate::zones::cinema::hash;
 
 /// Fish in the shoal, and seconds each takes from the rim to the slide.
-const FISH: usize = 170;
+const FISH: usize = 230;
 const SWIMS: f32 = 26.0;
 /// Pieces the way of the shoal is measured in.
 const WAY: usize = 160;
 /// How much of the way there are fish on.
-const SHOAL: f32 = 0.62;
+const SHOAL: f32 = 0.90;
 /// Bubbles, where they come from, and how high they get.
 const BUBBLES: usize = 150;
 const VENTS: usize = 9;
@@ -27,30 +29,14 @@ const RISE: f32 = 13.0;
 /// Seconds in which it all comes and goes with the diamond.
 const COMES: f32 = 1.2;
 
-/// The jellyfish: where they hang from the middle of the round, how large they are and their colour
-/// round the wheel.
-const JELLIES: [(Vec3, f32, f32); 6] = [
-    (Vec3::new(4.6, 7.4, -5.2), 1.15, 0.66),
-    (Vec3::new(-2.6, 9.6, 2.4), 1.7, 0.92),
-    (Vec3::new(7.4, 11.2, 5.6), 1.35, 0.02),
-    (Vec3::new(-9.0, 13.6, -9.4), 2.2, 0.70),
-    (Vec3::new(1.4, 5.6, 7.6), 0.7, 0.96),
-    (Vec3::new(17.5, 9.0, -13.0), 2.6, 0.05),
-];
-
-/// One jellyfish.
-struct Jelly {
-    group: NodeId,
-    at: Vec3,
-}
-
 /// Everything that swims.
 pub struct Water {
     group: NodeId,
-    fish: NodeId,
+    /// The fish, and the tails of all of them.
+    fish: [NodeId; 2],
     bubbles: NodeId,
-    jellies: Vec<Jelly>,
-    neon: Neon,
+    jellies: Jellies,
+    depths: Depths,
     way: Vec<Vec3>,
     /// How much of it is there, and the clock when it was last seen to.
     there: f32,
@@ -84,113 +70,146 @@ fn way() -> Vec<Vec3> {
         .collect()
 }
 
-/// A fish as long as a hand, looking along `-Z`: the middle of it is one metre long.
+/// Where the picture of a fish goes over from its body to its fins.
+const FINS: f32 = 0.90;
+/// Where the tail is joined on, from the middle of the fish.
+const ROOT: f32 = 0.27;
+
+/// A fish as long as a hand, looking along `-Z`, without its tail: the middle of it is one metre long.
 fn fish() -> Parts {
     let mut parts = Parts::new();
-    parts.sheet(8, 7, |u, v| {
+    parts.sheet(12, 11, |u, v| {
         let a = -u * TAU;
-        let r = (v * PI).sin().max(0.0).powf(0.7) * (1.0 - 0.35 * v);
-        let at = Vec3::new(a.cos() * r * 0.085, a.sin() * r * 0.19, -0.5 + v * 0.86);
-        (at, [u, v])
+        // Blunt at the nose, deepest behind the gills, and thin where the tail begins.
+        let r = (v * PI * 0.94 + 0.04).sin().max(0.0).powf(0.72) * (1.0 - 0.55 * v * v);
+        // A keel under the belly.
+        let keel = if a.sin() < 0.0 { 1.0 } else { 0.88 };
+        let at = Vec3::new(
+            a.cos() * r * 0.085,
+            a.sin() * r * 0.185 * keel,
+            -0.5 + v * 0.80,
+        );
+        (at, [u, v * (FINS - 0.02)])
     });
-    for side in [false, true] {
-        // The tail, and the fin on its back.
-        parts.sheet(2, 1, |u, v| {
-            let u = if side { 1.0 - u } else { u };
-            let y = (u - 0.5) * (0.06 + 0.36 * v);
+    let picture = |t: f32, along: f32| [t, FINS + 0.02 + along * (0.97 - FINS)];
+    for flip in [false, true] {
+        let way = |u: f32| if flip { 1.0 - u } else { u };
+        // On its back, under it, and one at either side.
+        parts.sheet(5, 3, |u, v| {
+            let u = way(u);
+            let high = 0.13 * (1.0 - u).powf(0.6) * (u * 7.0).min(1.0);
+            let y = 0.155 - 0.05 * u + v * high;
             (
-                Vec3::new(0.0, y, 0.30 + v * (0.14 + 0.16 * (u - 0.5).abs() * 2.0)),
-                [u, v],
+                Vec3::new(0.0, y, -0.18 + u * 0.36 + v * 0.10),
+                picture(u, v),
             )
         });
-        parts.sheet(2, 1, |u, v| {
-            let u = if side { 1.0 - u } else { u };
-            let at = Vec3::new(
-                0.0,
-                0.15 + v * 0.11 * (1.0 - u),
-                -0.12 + u * 0.32 + v * 0.10,
-            );
-            (at, [u, v])
+        parts.sheet(3, 2, |u, v| {
+            let u = way(u);
+            let y = -0.13 + 0.04 * u - v * 0.09 * (1.0 - u);
+            (Vec3::new(0.0, y, 0.02 + u * 0.16 + v * 0.08), picture(u, v))
+        });
+        for side in [-1.0, 1.0] {
+            parts.sheet(3, 3, |u, v| {
+                let u = way(u);
+                let at = Vec3::new(
+                    side * (0.070 + 0.075 * v),
+                    -0.045 - 0.05 * v + 0.045 * (u - 0.5) * (1.0 - 0.6 * v),
+                    -0.17 + 0.16 * v + 0.05 * u,
+                );
+                (at, picture(u, v))
+            });
+        }
+    }
+    parts
+}
+
+/// Its tail, from where it is joined on: it bends a little more to the end.
+fn tail() -> Parts {
+    let mut parts = Parts::new();
+    for flip in [false, true] {
+        parts.sheet(8, 5, |u, v| {
+            let x = (if flip { 1.0 - u } else { u } - 0.5) * 2.0;
+            let high = 0.034 + 0.19 * v.powf(1.3);
+            let back = v * (0.13 + 0.15 * x * x);
+            (
+                Vec3::new(0.0, x * high, back),
+                [u, FINS + 0.02 + v * (0.97 - FINS)],
+            )
         });
     }
     parts
 }
 
-/// The bell of a jellyfish, one metre in radius, its rim at the origin.
-fn bell() -> Parts {
-    let mut parts = Parts::new();
-    parts.sheet(40, 10, |u, v| {
-        let a = u * TAU;
-        // Scalloped at the rim.
-        let lobes = 1.0 + 0.05 * (1.0 - v) * (a * 10.0).cos();
-        let up = v * FRAC_PI_2;
-        let r = up.cos().max(0.0).powf(0.8) * lobes * (1.0 - 0.10 * (1.0 - v).powi(3));
-        let y = up.sin() * 0.74 - 0.10 * (1.0 - v).powi(3);
-        (Vec3::new(a.cos() * r, y, a.sin() * r), [u * 10.0, v])
-    });
-    parts
-}
-
-/// What glows in one: ribs in its bell, its rim, a flower at its heart, and threads that hang from it.
-fn threads(hue: f32) -> Shape {
-    let mut shape = Shape::default();
-    let on = |a: f32, up: f32, k: f32| {
-        let r = (up * FRAC_PI_2).cos().max(0.0).powf(0.8) * k;
-        Vec3::new(a.cos() * r, (up * FRAC_PI_2).sin() * 0.74 * k, a.sin() * r)
-    };
-    for k in 0..20 {
-        let a = k as f32 / 20.0 * TAU;
-        let rib: Vec<Vec3> = (0..=7)
-            .map(|j| on(a, j as f32 / 7.0 * 0.86, 0.985))
-            .collect();
-        if k % 2 == 0 {
-            shape.tube(&rib, hue, hue + 0.12);
+/// What a fish looks like: round it once from its left flank under its belly, and from nose to tail.
+fn scales() -> Texture2D {
+    const WIDE: u32 = 256;
+    const LONG: u32 = 512;
+    let mut texels = Vec::with_capacity((WIDE * LONG * 4) as usize);
+    let step = |from: f32, to: f32, x: f32| ease((x - from) / (to - from));
+    for y in 0..LONG {
+        for x in 0..WIDE {
+            let (u, v) = (x as f32 / WIDE as f32, y as f32 / LONG as f32);
+            // How high on the fish it is, from its keel to its back.
+            let high = -(u * TAU).sin();
+            let colour = if v > FINS {
+                let rays = 0.75 + 0.25 * (u * TAU * 11.0).sin();
+                Vec3::new(0.22, 0.36, 0.42) * rays
+            } else {
+                let v = v / FINS;
+                let (back, flank, belly) = (
+                    Vec3::new(0.035, 0.085, 0.115),
+                    Vec3::new(0.34, 0.50, 0.57),
+                    Vec3::new(0.70, 0.80, 0.80),
+                );
+                let wavy = high + 0.05 * (v * 40.0).sin();
+                let mut c = belly
+                    .lerp(flank, step(-0.75, -0.25, wavy))
+                    .lerp(back, step(0.25, 0.62, wavy));
+                // Scales, a band along the middle of either flank, and bars over the back.
+                let row = (u * 44.0).floor();
+                let scale = ((v * 60.0 + 0.5 * (row % 2.0)).fract() - 0.5).abs();
+                c *= 0.84 + 0.32 * scale;
+                c = c.lerp(
+                    Vec3::new(0.60, 0.50, 0.24),
+                    0.34 * (-((high - 0.12) * 9.0).powi(2)).exp(),
+                );
+                c *= 1.0 - 0.62 * step(-0.05, 0.4, high) * step(0.55, 0.9, (v * 34.0).sin());
+                // The gills, and the eye.
+                let gill = (v - 0.225 - 0.035 * (1.0 - high * high)).abs();
+                c *= 1.0
+                    - 0.7
+                        * (1.0 - step(0.004, 0.013, gill))
+                        * step(-0.8, -0.5, high)
+                        * (1.0 - step(0.4, 0.6, high));
+                for side in [0.555_f32, 0.945] {
+                    let off = Vec2::new((u - side) * 1.25, (v - 0.105) * 1.0).length();
+                    c = c.lerp(Vec3::new(0.78, 0.66, 0.34), 1.0 - step(0.034, 0.041, off));
+                    c = c.lerp(Vec3::splat(0.004), 1.0 - step(0.019, 0.025, off));
+                }
+                c
+            };
+            let byte = |c: f32| (c.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8;
+            texels.extend([byte(colour.x), byte(colour.y), byte(colour.z), 255]);
         }
-        let long = 1.5 + 1.3 * hash(k, 41);
-        let hangs: Vec<Vec3> = (0..=16)
-            .map(|j| {
-                let t = j as f32 / 16.0;
-                let sway = 0.20 * t * (t * 6.0 + k as f32 * 0.5).sin();
-                Vec3::new(
-                    a.cos() * (0.93 - 0.35 * t) + sway,
-                    -0.08 - long * t,
-                    a.sin() * (0.93 - 0.35 * t) + sway * 0.7,
-                )
-            })
-            .collect();
-        shape.tube(&hangs, hue + 0.02, hue + 0.16);
     }
-    let rim: Vec<Vec3> = (0..=60)
-        .map(|k| {
-            let a = k as f32 / 60.0 * TAU;
-            let r = 0.90 * (1.0 + 0.05 * (a * 10.0).cos());
-            Vec3::new(a.cos() * r, -0.10, a.sin() * r)
-        })
-        .collect();
-    shape.tube(&rim, hue + 0.05, hue + 0.05);
-    for k in 0..4 {
-        let turn = k as f32 / 4.0 * TAU;
-        let middle = Vec3::new(turn.cos(), 0.0, turn.sin()) * 0.24 + Vec3::Y * 0.44;
-        let loops: Vec<Vec3> = (0..=14)
-            .map(|j| {
-                let a = j as f32 / 14.0 * TAU;
-                middle + Vec3::new(a.cos() * 0.17, 0.0, a.sin() * 0.17)
-            })
-            .collect();
-        shape.tube(&loops, hue + 0.2, hue + 0.2);
-    }
-    shape
+    Texture2D::from_rgba8(WIDE, LONG, texels)
 }
 
 impl Water {
-    pub fn new(set: &mut Set<'_>) -> Self {
+    /// `lantern` is where the flame of the landing's lantern is.
+    pub fn new(set: &mut Set<'_>, lantern: Vec3) -> Self {
+        let depths = Depths::new(set, lantern);
         let scene = &mut *set.scene;
         let group = scene.add_group("terminus-water", Transform::default());
-        let silver = StandardMaterial::new([0.95, 0.62, 0.30], 0.75, 0.22)
-            .with_emissive(0.16)
-            .with_rim(0.5);
+        let coat = register(scene, &scales());
+        let silver = StandardMaterial::new([1.0, 1.0, 1.0], 0.35, 0.30)
+            .with_albedo_map(coat)
+            .with_clearcoat(0.5, 0.18)
+            .with_emissive(0.03)
+            .with_rim(0.0);
         let air = StandardMaterial::new([0.55, 0.85, 1.0], 0.0, 0.04)
-            .with_emissive(0.10)
+            .with_emissive(0.06)
             .with_clearcoat(1.0, 0.03)
             .with_rim(1.0)
             .transparent(0.24);
@@ -205,74 +224,60 @@ impl Water {
             scene.graph_mut().set_parent(node, Some(group));
             node
         };
-        let shoal = many(fish(), silver, FISH, "water-fish");
+        let shoal = [(fish(), "water-fish"), (tail(), "water-tails")]
+            .map(|(parts, name)| many(parts, silver, FISH, name));
         let mut ball = Parts::new();
         ball.bead(1.0, Vec3::ZERO, Quat::IDENTITY);
         let bubbles = many(ball, air, BUBBLES, "water-bubbles");
-        let mut neon = Neon::default();
-        let bell = Geometry::custom(bell().mesh());
-        let jellies = (JELLIES.into_iter().enumerate())
-            .map(|(k, (off, size, hue))| {
-                let at = MIDDLE + off;
-                let place = Transform::from_translation(at).with_scale(Vec3::splat(size));
-                let jelly = scene.add_group("water-jelly", place);
-                scene.graph_mut().set_parent(jelly, Some(group));
-                let [r, g, b, _] = crate::neon::hue(hue);
-                let pale = |c: f32| 0.35 + 0.65 * c;
-                let mut glass = StandardMaterial::new([pale(r), pale(g), pale(b)], 0.0, 0.10)
-                    .with_emissive(0.34)
-                    .with_clearcoat(1.0, 0.05)
-                    .with_rim(1.2)
-                    .transparent(0.46);
-                glass.double_sided = true;
-                let skin = scene.add(
-                    Mesh::new(bell.clone(), glass)
-                        .with_name("water-bell")
-                        .with_cast_shadow(false)
-                        .with_pickable(false),
-                );
-                scene.graph_mut().set_parent(skin, Some(jelly));
-                let shape = threads(hue);
-                let turns = Turns {
-                    round: Vec3::Y,
-                    seconds: if k % 2 == 0 { 84.0 } else { -70.0 },
-                };
-                let lines = neon.hang(scene, &shape, 0.011, Transform::default(), turns);
-                scene.graph_mut().set_parent(lines, Some(jelly));
-                neon.shine(scene, &shape, 1, 9.0 * size, 11.0);
-                Jelly { group: jelly, at }
-            })
-            .collect();
+        // No two are quite the same colour.
+        for node in shoal {
+            if let Some(shoal) = scene.instanced_mesh_mut(node) {
+                for k in 0..FISH {
+                    let roll = |salt: u32| hash(k as u32, 720 + salt);
+                    let warm = roll(0);
+                    let bright = 0.72 + 0.42 * roll(1);
+                    let tint = [0.86 + 0.18 * warm, 1.0, 1.12 - 0.20 * warm];
+                    shoal.set_color_at(k, tint.map(|c| c * bright));
+                }
+            }
+        }
+        let jellies = Jellies::new(scene, group);
         scene.set_visible(group, false);
         Self {
             group,
             fish: shoal,
             bubbles,
             jellies,
-            neon,
+            depths,
             way: way(),
             there: 0.0,
             then: 0.0,
         }
     }
 
-    pub fn show(&mut self, scene: &mut Scene, now: &Terminus, time: f32) {
+    /// Lets it come or go. Returns how much of the water there is.
+    pub fn flows(&mut self, now: &Terminus, time: f32) -> f32 {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
-        let wants = now.lit == 0 && now.beside;
-        let there = if wants { 1.0 } else { 0.0 };
         // It is gone as soon as the goggles are off: what they show is not here.
-        self.there = if wants {
+        self.there = if now.lit == 0 && now.beside {
             (self.there + dt / COMES).min(1.0)
         } else {
             0.0
         };
+        ease(self.there)
+    }
+
+    /// Moves what is in it. The light of the place has to be there already: it changes that.
+    pub fn show(&self, scene: &mut Scene, now: &Terminus, time: f32) {
+        let there = ease(self.there);
+        let wants = there > 0.0;
         scene.set_visible(self.group, wants);
-        self.neon.run(scene, time, there);
+        self.depths.show(scene, there, time);
+        self.jellies.show(scene, there, &now.touched, now.time);
         if !wants {
             return;
         }
-        let there = ease(self.there);
         let way = &self.way;
         let on = |s: f32| {
             let at = s.clamp(0.0, 1.0) * WAY as f32;
@@ -282,7 +287,10 @@ impl Water {
                 .unwrap_or(MIDDLE)
                 .lerp(way.get(k + 1).copied().unwrap_or(MIDDLE), at - k as f32)
         };
-        if let Some(shoal) = scene.instanced_mesh_mut(self.fish) {
+        for (tails, node) in [false, true].into_iter().zip(self.fish) {
+            let Some(shoal) = scene.instanced_mesh_mut(node) else {
+                continue;
+            };
             shoal.refit_matrices(|index, matrix| {
                 let roll = |salt: u32| hash(index as u32, 700 + salt);
                 let s = (time / SWIMS + roll(0) * SHOAL).fract();
@@ -291,21 +299,32 @@ impl Water {
                 let swirl = roll(1) * TAU + time * (0.25 + 0.3 * roll(2));
                 let out = Vec3::new(swirl.cos(), swirl.sin() * 0.7, (swirl * 0.8).sin());
                 let at = on(s) + out * (0.35 + 1.25 * roll(3)) * loose;
-                let ahead = (on(s + 0.012) - on(s - 0.004)).normalize_or(Vec3::Z);
+                let away = depths::parts(at, now.eye, there);
+                // Whoever is given way to is looked past.
+                let ahead = (on(s + 0.012) - on(s - 0.004)).normalize_or(Vec3::Z) + away * 0.35;
+                let ahead = ahead.normalize_or(Vec3::Z);
                 let right = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
                 let turn = Quat::from_mat3(&relic::glam::Mat3::from_cols(
                     right,
                     right.cross(ahead),
                     -ahead,
                 ));
-                let wags = Quat::from_rotation_y(0.22 * (time * 7.0 + roll(4) * TAU).sin());
+                // The tail comes after the body, and further.
+                let beat = time * (6.0 + 2.0 * roll(6)) + roll(4) * TAU;
+                let wags = Quat::from_rotation_y(0.13 * beat.sin());
                 let size =
                     (0.17 + 0.17 * roll(5)) * there * ease(s * 20.0) * ease((1.0 - s) * 14.0);
-                *matrix = Mat4::from_scale_rotation_translation(
+                let body = Mat4::from_scale_rotation_translation(
                     Vec3::splat(size.max(1e-4)),
                     turn * wags,
-                    at,
+                    at + away,
                 );
+                *matrix = if tails {
+                    let sweeps = Quat::from_rotation_y(0.52 * (beat - 1.1).sin());
+                    body * Mat4::from_rotation_translation(sweeps, Vec3::Z * ROOT)
+                } else {
+                    body
+                };
             });
         }
         if let Some(bubbles) = scene.instanced_mesh_mut(self.bubbles) {
@@ -327,24 +346,6 @@ impl Water {
                 );
             });
         }
-        for (k, (jelly, (_, size, _))) in self.jellies.iter().zip(JELLIES).enumerate() {
-            let Some(place) = scene.transform_mut(jelly.group) else {
-                continue;
-            };
-            let own = time * TAU / (5.6 + size * 1.3) + k as f32 * 1.7;
-            let beats = own.sin();
-            place.position = jelly.at
-                + Vec3::new(
-                    (own * 0.23).sin() * 0.9,
-                    0.35 * (own - 1.1).sin(),
-                    (own * 0.19).cos() * 0.9,
-                );
-            place.scale = Vec3::new(1.0 - 0.08 * beats, 1.0 + 0.12 * beats, 1.0 - 0.08 * beats)
-                * size
-                * (0.4 + 0.6 * there);
-            place.rotation = Quat::from_rotation_z(0.12 * (own * 0.31).sin());
-        }
-        self.neon.follow(scene);
     }
 }
 

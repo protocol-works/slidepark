@@ -4,7 +4,7 @@ use relic::prelude::*;
 
 use super::plan::{self, HIGH, THROUGH, arch};
 use super::stair;
-use super::state::{LENT, POT, RING, SLABS};
+use super::state::{BALL, LENT, POT, RING, SLABS};
 use crate::script::Step;
 use crate::zone::{Shot, Visit};
 
@@ -16,7 +16,14 @@ fn eye(at: Vec3) -> Vec3 {
 /// The first visit: the rope, the diamond, the ring and the swim.
 pub fn first() -> Vec<Step> {
     let mouth = arch(0) + Vec3::Y * HIGH;
-    let mut steps = vec![
+    let hook = plan::hook();
+    // Beside the chain, from where one sees both ends of it.
+    let aside = hook - THROUGH[0] * 3.4 + THROUGH[0].cross(Vec3::Y) * 1.2 + Vec3::Y * 0.9;
+    vec![
+        // As somebody sees it who gets off the tram.
+        Step::WalkTo(Vec3::new(-7.0, 0.0, 3.6)),
+        Step::WalkTo(Vec3::new(-2.3, 0.0, 4.2)),
+        Step::LookAt(Vec3::new(-24.0, 5.0, 6.4)),
         Step::Wait(0.6),
         Step::Shot("off-the-tram"),
         // Round the shelter from wherever one came in.
@@ -41,50 +48,41 @@ pub fn first() -> Vec<Step> {
         Step::Shot("beside"),
         Step::WalkTo(Vec3::new(-7.6, 0.0, 5.2)),
         Step::LookAt(arch(0) + Vec3::new(1.6, 6.6, 3.0)),
-        Step::Wait(9.0),
+        Step::Wait(7.0),
         Step::Shot("water"),
-        Step::LookAt(plan::MIDDLE + Vec3::new(0.0, 7.0, 0.0)),
-        Step::Shot("shoal"),
-        // The ring is a thing of here: it has to be fetched from there.
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::WalkToItem(RING),
-        Step::LookAtItem(RING),
-        Step::Shot("lifebuoy"),
-        Step::Interact,
+        Step::LookAt(Vec3::new(-20.0, 23.0, 1.0)),
+        Step::Shot("surface"),
+        Step::SwimTo(plan::BUOY + Vec3::new(2.3, 0.5, 1.4)),
+        Step::LookAt(plan::BUOY + Vec3::new(0.0, 1.75, 0.35)),
         Step::Wait(0.5),
-        Step::WalkTo(MIDWAY),
-        Step::Goggles,
-        Step::Wait(1.0),
-        // It has to be let go of and taken again, to know what it is in.
-        Step::Drop,
-        Step::Wait(0.7),
+        Step::Shot("lifebuoy"),
+        // The fish go by close to the middle.
+        Step::SwimTo(plan::MIDDLE + Vec3::new(-3.4, 1.6, 1.6)),
+        Step::LookAt(plan::MIDDLE + Vec3::new(-6.2, 4.0, -3.4)),
+        Step::Wait(2.0),
+        Step::Shot("shoal"),
+        Step::SwimTo(Vec3::new(-10.6, 1.8, 3.4)),
+        Step::WalkToItem(RING),
         Step::LookAtItem(RING),
         Step::Interact,
         Step::Wait(0.6),
-    ];
-    let hook = plan::hook();
-    let before = hook - THROUGH[0] * 1.5;
-    steps.extend([
-        Step::SwimTo(before),
+        Step::SwimTo(hook - THROUGH[0] * 1.5),
         Step::LookAt(hook),
         Step::Wait(0.5),
         Step::Shot("hook"),
         Step::Interact,
-        Step::Wait(1.4),
+        Step::SwimTo(aside),
+        Step::LookAt(hook + Vec3::Y * 2.2),
         Step::Shot("lifts"),
-        Step::SwimTo(mouth - THROUGH[0] * 4.2 - Vec3::Y * 1.6),
-        Step::LookAt(mouth),
         Step::Wait(1.6),
+        Step::SwimTo(mouth - THROUGH[0] * 6.4 - Vec3::Y * 1.2),
+        Step::LookAt(mouth),
+        Step::Wait(1.0),
         Step::Shot("way-out"),
         Step::SwimTo(mouth - THROUGH[0] * 1.2),
         Step::SwimTo(mouth),
-    ]);
-    steps
+    ]
 }
-
-/// On the way to the first arch.
-const MIDWAY: Vec3 = Vec3::new(-15.5, 0.0, 4.6);
 
 /// The later ones.
 pub fn again(visit: &Visit) -> Vec<Step> {
@@ -100,11 +98,15 @@ pub fn again(visit: &Visit) -> Vec<Step> {
 fn second() -> Vec<Step> {
     let on = |x: f32| Vec3::new(x, 0.0, plan::stair(0).0.z);
     let mut steps = vec![
-        Step::Wait(0.5),
+        Step::Wait(3.6),
         Step::Shot("arrival"),
         Step::LookAt(plan::MIDDLE + Vec3::Y * 9.0),
-        Step::Wait(9.0),
+        Step::Wait(3.4),
+        Step::Shot("grows"),
+        Step::Wait(3.0),
         Step::Shot("hall"),
+        Step::LookAt(plan::MIDDLE + Vec3::new(1.0, 60.0, 2.0)),
+        Step::Shot("overhead"),
         Step::LookAt(plan::stair(3).0),
         Step::Shot("pieces"),
     ];
@@ -143,20 +145,32 @@ fn second() -> Vec<Step> {
             Step::Wait(0.5),
             Step::WalkTo(below),
             Step::LookAt(gap),
-            Step::Shot(if n == 0 { "gap" } else { "last-gap" }),
             Step::Drop,
             Step::Wait(1.0),
-            Step::Shot(if n == 0 { "hangs" } else { "whole" }),
         ]);
         if n == 0 {
-            steps.extend([Step::WalkTo(on(-16.5)), Step::Goggles, Step::Wait(1.2)]);
+            steps.extend([
+                Step::WalkTo(on(-16.5)),
+                Step::LookAt(gap),
+                Step::Shot("hangs"),
+                Step::Goggles,
+                Step::Wait(1.2),
+            ]);
         }
     }
     let mouth = plan::exits()[1];
     steps.extend([
+        // Down again, to see it from the setts.
+        Step::WalkTo(on(-16.0)),
+        Step::WalkTo(Vec3::new(-15.0, 0.0, 11.2)),
+        Step::LookAt(plan::stair(5).0 + Vec3::Y * 0.6),
+        Step::Shot("whole"),
+        Step::WalkTo(on(-16.2)),
+        Step::WalkTo(plan::stair(3).0),
+        Step::LookAt(mouth.mouth),
+        Step::Shot("way-out"),
         Step::WalkTo(plan::stair(5).0),
         Step::WalkTo(plan::stair(8).0 + Vec3::X * 0.4),
-        Step::Shot("way-out"),
         Step::WalkTo(mouth.trigger_center),
     ]);
     steps
@@ -167,16 +181,20 @@ fn third() -> Vec<Step> {
     let tower = plan::TOWER;
     let on = |x: f32, y: f32| tower + Vec3::new(x, y, 0.0);
     let pot = super::props::pot().position;
+    let palm = super::cast::PALMS[0];
+    let holder = super::third::holder(0.0);
     vec![
-        Step::Wait(0.5),
+        Step::Wait(3.8),
         Step::Shot("arrival"),
         Step::LookAt(plan::MIDDLE + Vec3::Y * 12.0),
-        Step::Wait(9.0),
+        Step::Wait(3.0),
+        Step::Shot("grows"),
+        Step::Wait(4.0),
         Step::Shot("hall"),
         Step::LookAt(tower + Vec3::Y * 8.0),
         Step::Shot("tower"),
-        Step::WalkTo(super::cast::PALM.with_y(0.0) + Vec3::new(0.0, 0.0, -1.3)),
-        Step::LookAt(super::cast::PALM),
+        Step::WalkTo(palm.with_y(0.0) + Vec3::new(0.0, 0.0, -1.3)),
+        Step::LookAt(palm),
         Step::Wait(1.0),
         Step::Shot("palm"),
         Step::Interact,
@@ -192,63 +210,96 @@ fn third() -> Vec<Step> {
         Step::LookAt(tower + Vec3::new(0.0, 20.0, -1.6)),
         Step::Shot("on-the-wall"),
         Step::WalkTo(on(0.0, 3.0)),
-        Step::WalkTo(on(-0.4, 5.6)),
+        Step::WalkTo(on(-0.2, 4.4)),
+        Step::LookAt(on(0.15, 6.3)),
         Step::Shot("window"),
-        Step::WalkTo(on(0.0, 7.9)),
+        Step::WalkTo(on(-0.5, 7.7)),
         Step::LookAt(pot),
         Step::Shot("plant"),
+        Step::WalkTo(on(-0.35, 8.3)),
         Step::LookAtItem(POT),
         Step::Interact,
-        Step::Wait(1.8),
+        Step::Wait(0.6),
+        Step::LookAt(holder),
+        Step::Shot("holder"),
+        Step::WalkTo(on(1.15, 8.6)),
+        Step::LookAt(holder),
+        Step::Interact,
+        Step::Wait(1.2),
+        Step::LookAt(on(0.0, plan::HATCH + 0.2)),
+        Step::Shot("opens"),
+        Step::Wait(1.6),
+        Step::WalkTo(on(-0.2, 7.9)),
+        Step::LookAt(on(0.0, plan::HATCH)),
         Step::Shot("hatch"),
-        Step::Drop,
-        Step::Wait(0.3),
         Step::WalkTo(on(0.0, plan::HATCH)),
     ]
 }
 
-/// The last: the bell of the tram, three times.
+/// The last: the bell, the board and the hand, and what the clock says to each.
 fn last() -> Vec<Step> {
-    let clock = plan::CLOCK + Vec3::Y * super::hall::HEART;
-    let mut steps = vec![
-        Step::Wait(0.8),
+    let clock = plan::CLOCK + Vec3::Y * super::clock::HEART;
+    let palm = super::cast::PALMS[1];
+    let board = super::shelter::BOARD;
+    vec![
+        Step::Wait(3.8),
         Step::Shot("arrival"),
         Step::LookAt(plan::MIDDLE + Vec3::Y * 13.0),
-        Step::Wait(3.0),
+        Step::Wait(1.6),
         Step::Shot("grows"),
-        Step::Wait(9.0),
+        Step::Wait(6.0),
         Step::Shot("hall"),
         Step::WalkTo(Vec3::new(-3.2, 0.0, 3.4)),
         Step::LookAt(arch(1) + Vec3::Y * 8.0),
         Step::Shot("from-the-tram"),
-        Step::WalkTo(Vec3::new(-14.0, 0.0, 9.0)),
-        Step::LookAt(plan::MIDDLE + Vec3::new(-0.3, 30.0, -2.6)),
-        Step::Shot("overhead"),
-        Step::LookAt(clock + Vec3::Y * 1.5),
-        Step::Wait(0.4),
-        Step::Shot("clock"),
-        Step::WalkTo(Vec3::new(-6.0, 0.0, 4.6)),
+        Step::LookAt(clock + Vec3::Y * 0.4),
+        Step::Shot("clock-from-the-tram"),
         Step::WalkTo(Vec3::new(-2.0, 0.0, 4.6)),
         Step::LookAt(plan::CORD),
         Step::Shot("cord"),
-    ];
-    for _ in 0..3 {
-        steps.extend([Step::Interact, Step::Wait(1.8)]);
-    }
-    steps.extend([
-        Step::WalkTo(Vec3::new(-11.2, 0.0, 4.0)),
-        Step::LookAt(clock),
-        Step::Shot("iris"),
-        Step::Goggles,
+        Step::Interact,
         Step::Wait(1.4),
-        Step::WalkTo(Vec3::new(-14.0, 0.0, 3.0)),
+        Step::WalkTo(Vec3::new(-10.2, 0.0, 4.6)),
         Step::LookAt(clock),
+        Step::Wait(2.0),
+        Step::Shot("first-third"),
+        // The ball, and something to throw it at.
+        Step::WalkTo(Vec3::new(-10.6, 0.0, 7.0)),
+        Step::WalkToItem(BALL),
+        Step::LookAtItem(BALL),
+        Step::Interact,
+        Step::Wait(0.6),
+        Step::WalkTo(Vec3::new(-9.4, 0.0, 9.0)),
+        Step::WalkTo(Vec3::new(-7.4, 0.0, 3.8)),
+        Step::LookAt(board + Vec3::Y * 0.30),
+        Step::Shot("board"),
+        Step::Throw,
         Step::Wait(1.0),
+        Step::Shot("raves"),
+        Step::WalkTo(Vec3::new(-11.0, 0.0, 2.6)),
+        Step::LookAt(clock),
+        Step::Wait(3.0),
+        Step::Shot("clock"),
+        Step::WalkTo(Vec3::new(-14.0, 0.0, 9.0)),
+        Step::LookAt(plan::MIDDLE + Vec3::new(-0.3, 30.0, -2.6)),
+        Step::Shot("overhead"),
+        Step::WalkTo(palm.with_y(0.0) + Vec3::new(0.5, 0.0, -1.3)),
+        Step::LookAt(palm),
+        Step::Wait(0.6),
+        Step::Shot("palm"),
+        Step::Interact,
+        Step::Wait(0.4),
+        Step::WalkTo(Vec3::new(-17.6, 0.0, 9.6)),
+        Step::LookAt(clock),
+        Step::Shot("last-third"),
+        Step::Wait(1.0),
+        Step::WalkTo(Vec3::new(-13.0, 0.0, 3.0)),
+        Step::LookAt(clock),
+        Step::Wait(0.6),
         Step::Shot("way-out"),
         Step::WalkTo(plan::CLOCK + Vec3::Z * 1.6),
         Step::WalkTo(plan::exits()[3].trigger_center),
-    ]);
-    steps
+    ]
 }
 
 /// The named pictures, all of the first visit.

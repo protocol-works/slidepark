@@ -57,10 +57,51 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Thick towards its middle, frayed at its edges, and lost in the top of the cloud below.
     let out = vec3<f32>(in.uv.x, sqrt(max(1.0 - dot(in.uv, in.uv), 0.0)), in.uv.y);
     let thick = max(dot(out, view), 0.0);
-    let alpha = smoothstep(0.06, 0.72, thick + (wool - 0.5) * 1.1) * smoothstep(1.2, 9.0, far) * smoothstep(-6.4, -2.6, in.world_pos.y);
+    let alpha = smoothstep(0.08, 1.0, thick + (wool - 0.5) * 1.3) * smoothstep(1.2, 9.0, far) * smoothstep(-6.4, -2.6, in.world_pos.y);
     return vec4<f32>(color, clamp(alpha, 0.0, 1.0));
 }
 "#;
+
+/// Flat wisps that lap over the rim. The uniforms are those of the banks.
+const WISP_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let to_eye = scene.camera_pos.xyz - in.world_pos;
+    let far = length(to_eye);
+    let night = model.custom[0].w;
+    let t = model.custom[1].x * 0.05;
+    let layer = in.uv.y;
+    let p = in.world_pos.xz * 0.30 + layer * vec2<f32>(5.3, 9.1);
+    let bend = vec2<f32>(noise2(p * 0.8 + t * 0.4), noise2(p * 0.8 + 7.0 - t * 0.3)) * 1.5;
+    let wool = noise2(p + bend + vec2<f32>(t, -t * 0.6)) * 0.55 + noise2(p * 2.4 + bend * 1.6 - t) * 0.29 + noise2(p * 6.1 + bend * 2.0) * 0.16;
+    // Thin on the setts, thick outside, and gone far out.
+    let k = in.uv.x;
+    let thick = smoothstep(0.0, 0.16, k) * (1.0 - smoothstep(0.55, 1.0, k));
+    let alpha = smoothstep(0.62 - 0.24 * smoothstep(0.02, 0.24, k), 0.92, wool) * thick * smoothstep(0.6, 3.5, far);
+    var color = vec3<f32>(0.030, 0.030, 0.072) * (0.5 + wool);
+    let last = normalize(vec3<f32>(model.custom[0].x, 0.16, model.custom[0].z));
+    let west = max(dot(-to_eye / max(far, 0.01), last), 0.0);
+    color += vec3<f32>(0.40, 0.15, 0.15) * (1.2 - night) * (0.10 + west * west) * wool;
+    let lamp = vec3<f32>(-13.0, 4.5, 8.0) - in.world_pos;
+    color += vec3<f32>(1.0, 0.56, 0.26) * (0.06 + 0.30 * model.custom[1].y) * wool / (1.0 + dot(lamp, lamp) * 0.006);
+    for (var k = 0; k < 3; k++) {
+        let off = model.custom[2 + k].xyz - in.world_pos;
+        var tint = vec3<f32>(0.10, 0.52, 0.72);
+        if (k == 1) { tint = vec3<f32>(0.85, 0.36, 0.12); }
+        if (k == 2) { tint = vec3<f32>(0.42, 0.66, 0.66); }
+        color += tint * 0.20 * wool / (1.0 + dot(off, off) * 0.03);
+    }
+    return vec4<f32>(color, clamp(alpha, 0.0, 1.0) * 0.72);
+}
+"#;
+
+/// How high over the setts each layer of wisps is, and how far in from the rim and out it reaches.
+const WISPS: [(f32, f32, f32); 4] = [
+    (-1.10, 0.0, 19.0),
+    (-0.52, 0.0, 14.0),
+    (0.07, 1.9, 7.5),
+    (0.19, 1.1, 6.0),
+];
 
 /// How many heaps there are.
 const HEAPS: u32 = 78;
@@ -68,6 +109,7 @@ const HEAPS: u32 = 78;
 /// The banks.
 pub struct Clouds {
     banks: NodeId,
+    wisps: NodeId,
 }
 
 impl Clouds {
@@ -87,15 +129,40 @@ impl Clouds {
                 .with_pickable(false)
                 .with_frustum_culled(false),
         );
-        Self { banks }
+        let mut shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{WISP_WGSL}"))
+            .transparent()
+            .with_double_sided(true)
+            .with_depth_write(false);
+        for (k, way) in THROUGH.into_iter().enumerate() {
+            let at = arch(k) + way * 7.0 + Vec3::Y * 1.5;
+            shader = shader.with_uniform(2 + k, [at.x, at.y, at.z, 0.0]);
+        }
+        let wisps = scene.add(
+            Mesh::from_shader(Geometry::custom(wisps()), shader)
+                .with_name("cloud-wisps")
+                .with_cast_shadow(false)
+                .with_receive_shadow(false)
+                .with_pickable(false)
+                .with_frustum_culled(false),
+        );
+        Self { banks, wisps }
+    }
+
+    /// Shows them, or not.
+    pub fn there(&self, scene: &mut Scene, there: bool) {
+        for node in [self.banks, self.wisps] {
+            scene.set_visible(node, there);
+        }
     }
 
     /// Lights them. `west` is where the last light is, `night` how much of the night has come and
     /// `lamps` how bright the station is.
     pub fn show(&self, scene: &mut Scene, west: Vec3, night: f32, lamps: f32, time: f32) {
-        if let Some(shader) = scene.shader_mut(self.banks) {
-            shader.uniforms[0] = [west.x, west.y, west.z, night];
-            shader.uniforms[1] = [time, lamps, 0.0, 0.0];
+        for node in [self.banks, self.wisps] {
+            if let Some(shader) = scene.shader_mut(node) {
+                shader.uniforms[0] = [west.x, west.y, west.z, night];
+                shader.uniforms[1] = [time, lamps, 0.0, 0.0];
+            }
         }
     }
 }
@@ -152,6 +219,37 @@ fn surface(balls: &[(Vec3, f32)], way: Vec3) -> f32 {
             (left > 0.0).then(|| on + left.sqrt())
         })
         .fold(0.52, f32::max)
+}
+
+/// The layers, each a ring round the setts that leaves out where the tram stands.
+fn wisps() -> MeshData {
+    const SIDES: u16 = 72;
+    const RINGS: u16 = 5;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    for (layer, (high, within, out)) in WISPS.into_iter().enumerate() {
+        let base = mesh.vertices.len() as u16;
+        for ring in 0..=RINGS {
+            let k = f32::from(ring) / f32::from(RINGS);
+            for side in 0..=SIDES {
+                // From one end of the kerb round to the other.
+                let turn = 0.92 + (TAU - 1.84) * f32::from(side) / f32::from(SIDES);
+                let r = ROUND - within + (within + out) * k;
+                let at = MIDDLE + Vec3::new(turn.cos() * r, high, turn.sin() * r);
+                let uv = [k, layer as f32];
+                mesh.vertices
+                    .push(Vertex::new(at.to_array(), [0.0, 1.0, 0.0], uv));
+            }
+        }
+        let across = SIDES + 1;
+        for ring in 0..RINGS {
+            for side in 0..SIDES {
+                let a = base + ring * across + side;
+                let (b, c, d) = (a + 1, a + across, a + across + 1);
+                mesh.indices.extend([a, b, c, b, d, c]);
+            }
+        }
+    }
+    mesh
 }
 
 fn banks() -> MeshData {

@@ -6,21 +6,29 @@
 //!
 //! One gets here by the tram's door the first time, and by slide after that. `plan.rs` says where
 //! everything is and `state.rs` what happens; `ground.rs`, `arches.rs`, `niches.rs`, `shelter.rs`,
-//! `tower.rs`, `hall.rs` and `clouds.rs` build what stands still, `vault.rs`, `signs.rs`, `board.rs` and `rig.rs`
-//! what moves, `water.rs` what swims there with the diamond, `double.rs` the one overhead, `cast.rs` the guests, and `props.rs` what can be taken and
-//! used. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
+//! `tower.rs`, `room.rs`, `hall.rs` and `clouds.rs` build what stands still, `vault.rs`, `signs.rs`,
+//! `board.rs`, `crane.rs`, `clock.rs` and `rig.rs` what moves, `depths.rs`, `water.rs` and `jelly.rs` the
+//! sea it is with the diamond on, `thrown.rs` the pictures that light throws, `double.rs` the one overhead,
+//! `cast.rs` the guests, and `props.rs` what can be taken and used. `third.rs` and `thirds.rs` are the rules
+//! of the last two visits. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
 
 mod arches;
 mod board;
 mod cast;
+mod clock;
 mod clouds;
+mod crane;
+mod depths;
 mod double;
+mod first;
 mod ground;
 mod hall;
+mod jelly;
 mod niches;
 mod plan;
 mod props;
 mod rig;
+mod room;
 mod script;
 mod set;
 mod shelter;
@@ -30,6 +38,9 @@ mod stair;
 mod state;
 #[cfg(test)]
 mod tests;
+mod third;
+mod thirds;
+mod thrown;
 mod tower;
 mod tram;
 mod vault;
@@ -46,11 +57,13 @@ use set::Set;
 use state::Terminus;
 
 /// What the Terminus overhead has no copy of: what moves, and what the two of them share.
-const MOVES: [&str; 16] = [
+const MOVES: &[&str] = &[
     "water-",
     "tram-strap",
     "vault",
     "sign",
+    "terminus-sign",
+    "terminus-pole-block",
     "niche-",
     "terminus-line",
     "terminus-pole",
@@ -63,6 +76,19 @@ const MOVES: [&str; 16] = [
     "terminus-cord",
     "terminus-glint",
     "terminus-rope",
+    "terminus-room",
+    "terminus-great-hand",
+    "terminus-great-iris",
+    "terminus-great-lamp",
+    "terminus-great-glass",
+    // Too small to be made out from down here.
+    "terminus-railing",
+    "terminus-scrolls",
+    "terminus-strokes",
+    "terminus-bench",
+    "terminus-mullions",
+    "terminus-tickets",
+    "terminus-peg",
 ];
 
 /// Builds the zone.
@@ -85,13 +111,17 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     arches::build(&mut set);
     shelter::build(&mut set);
     tower::build(&mut set);
+    room::build(&mut set, ctx)?;
     hall::build(&mut set);
     let niches = niches::Niches::new(&mut set, ctx)?;
     let vault = vault::Vault::new(&mut set);
     let signs = signs::Signs::new(&mut set);
-    let water = water::Water::new(&mut set);
+    let water = water::Water::new(&mut set, quay.flame());
     let board = board::Board::new(&mut set, ctx)?;
     let rig = rig::Rig::new(&mut set);
+    let crane = crane::Crane::new(&mut set);
+    let clock = clock::Clock::new(&mut set);
+    let thrown = thrown::Thrown::new(set.scene);
     let Set {
         skins,
         solids,
@@ -113,6 +143,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .collect();
     // There is nobody to light the setts up there but us.
     lights.extend(show::glows());
+    let flame = scene
+        .point_lights()
+        .get(lantern)
+        .map_or(0.0, |l| l.intensity);
     lights.extend(scene.point_lights().get(lantern).map(|flame| (*flame, 0)));
     let other = double::Double::new(
         &mut scene,
@@ -140,7 +174,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.revisit = Some(script::again);
 
     let played = Shared::new(Terminus::default());
-    let doubles: Shared<(Vec<NodeId>, Option<NodeId>)> = Shared::default();
+    let doubles: Shared<props::Twins> = Shared::default();
     let rig = Shared::new(rig);
     let mut show = show::Show {
         sky,
@@ -150,7 +184,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         since,
         over,
         lamps,
+        lantern: (lantern, flame),
         gleams,
+        thrown,
         board,
         niches,
         signs,
@@ -158,15 +194,16 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         water,
         other,
         cast,
+        crane,
+        clock,
     };
     let (now, twins, moves) = (played.clone(), doubles.clone(), rig.clone());
     zone.animate = Some(Box::new(move |scene, time| {
-        let (ring, plant) = &*twins.borrow();
-        show.show(scene, &now.borrow(), &moves.borrow(), (ring, *plant), time);
+        show.show(scene, &now.borrow(), &moves.borrow(), &twins.borrow(), time);
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
         let (gameplay, twins) = props::furnish(scene, &stuff, &skins, &rig.borrow(), &played);
-        doubles.replace((twins.0, Some(twins.1)));
+        doubles.replace(twins);
         gameplay
     }));
     Ok(zone)

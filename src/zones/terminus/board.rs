@@ -18,7 +18,7 @@ const LONG: usize = 22;
 const LINES: usize = 4;
 
 /// Everything it can say.
-const SAYS: [&str; 19] = [
+const SAYS: [&str; 20] = [
     "1 DEEP SKY         DUE",
     "2 CUTTING ROOM WAS DUE",
     "3 OTHER YOUS     AGAIN",
@@ -38,6 +38,7 @@ const SAYS: [&str; 19] = [
     "0 YOUR SEAT      TAKEN",
     "5 NORTH OF THE MOON  2",
     "6 ALMOST THERE  ALMOST",
+    "9 STAIRS    FOR A BEAT",
 ];
 /// What it says on each visit, and where what never was begins.
 const DUE: [[usize; LINES]; 4] = [[0, 1, 2, 3], [4, 1, 6, 7], [4, 5, 8, 9], [10; LINES]];
@@ -121,8 +122,15 @@ impl Board {
         })
     }
 
-    /// On visit `lit`, `struck` seconds after something hit it.
-    pub fn show(&mut self, scene: &mut Scene, lit: u8, struck: f32, time: f32) {
+    /// On visit `lit`, `struck` seconds after something hit it. `heard` is how much of the way home is open.
+    pub fn show(
+        &mut self,
+        scene: &mut Scene,
+        lit: u8,
+        heard: Option<usize>,
+        struck: f32,
+        time: f32,
+    ) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
         for (k, line) in self.lines.iter_mut().enumerate() {
@@ -131,7 +139,11 @@ impl Board {
                 let hit = ((time - struck) * 7.0).max(0.0) as usize;
                 NEVER + (hit + k * 3) % (SAYS.len() - NEVER)
             } else {
-                DUE[usize::from(lit).min(3)][k]
+                match heard {
+                    // Home comes line by line.
+                    Some(heard) if k > heard => 7,
+                    _ => DUE[usize::from(lit).min(3)][k],
+                }
             };
             if wants != line.wants {
                 line.wants = wants;

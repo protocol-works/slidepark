@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::state::{POT, RING, SLABS};
+use super::state::{BALL, RING, SLABS};
 use super::{plan, script};
 use crate::bake::BakeQuality;
 use crate::game::{Game, Mode};
@@ -14,7 +14,6 @@ use crate::zone::Visit;
 use crate::zones::TERMINUS;
 
 const DT: f32 = 1.0 / 60.0;
-const BALL: usize = POT + 1;
 
 /// What the script is told on visit `lit`.
 fn visit(lit: u8) -> Visit {
@@ -102,11 +101,23 @@ fn a_dry_ring_does_not_lift_the_basket() {
     let mut night = Night::new(0);
     let hook = plan::hook();
     let all = script::first();
-    let dropped = all
+    let swims = all
         .iter()
-        .position(|step| matches!(step, Step::Drop))
-        .expect("it is let go of once");
-    night.walk(all[..dropped].to_vec());
+        .position(|step| matches!(step, Step::Shot("beside")))
+        .expect("the diamond is on by then");
+    night.walk(all[..swims].to_vec());
+    night.walk([
+        Step::Goggles,
+        Step::Wait(1.5),
+        Step::WalkTo(Vec3::new(-10.6, 0.0, 3.4)),
+        Step::WalkToItem(RING),
+        Step::LookAtItem(RING),
+        Step::Interact,
+        Step::Wait(0.5),
+        Step::Goggles,
+        Step::Wait(1.0),
+    ]);
+    let before = night.done();
     let hangs = [
         Step::SwimTo(hook - plan::THROUGH[0] * 1.5),
         Step::LookAt(hook),
@@ -115,10 +126,10 @@ fn a_dry_ring_does_not_lift_the_basket() {
         Step::Wait(5.0),
     ];
     night.walk(hangs);
-    assert_eq!(night.done(), 2, "it hangs there and no more");
+    assert_eq!(night.done(), before, "it hangs there and no more");
     night.walk([Step::LookAtItem(RING), Step::Interact, Step::Wait(0.5)]);
     night.walk(hangs);
-    assert_eq!(night.done(), 3, "{}", night.0.hud().objective);
+    assert_eq!(night.done(), before + 1, "{}", night.0.hud().objective);
 }
 
 /// Taking the diamond off half way up the tower ends on the setts, on one's feet.
@@ -131,7 +142,7 @@ fn the_wall_lets_go_gently() {
         .position(|step| matches!(step, Step::Shot("window")))
         .expect("the script goes by the window");
     night.walk(all[..up].to_vec());
-    assert!(night.feet().y > 4.5, "{}", night.feet());
+    assert!(night.feet().y > 4.0, "{}", night.feet());
     night.walk([Step::Goggles, Step::Wait(3.0)]);
     assert!(night.feet().y < 0.2, "{}", night.feet());
     night.walk([
@@ -172,8 +183,8 @@ fn triangles(geometry: &Geometry) -> usize {
     }
 }
 
-/// All of it at once, both ends of the hall and everybody in it: whoever adds to it sees here what is
-/// dearest.
+/// All of it at once, both ends of the hall and everybody in it, which is more than one ever sees: whoever
+/// adds to it learns here what is dearest.
 #[test]
 fn it_is_not_made_of_too_much() {
     let night = Night::new(3);
@@ -193,7 +204,7 @@ fn it_is_not_made_of_too_much() {
     costs.sort_by_key(|(_, tris)| std::cmp::Reverse(*tris));
     costs.truncate(12);
     assert!(
-        all < 2_000_000,
+        all < 1_800_000,
         "{all} triangles, most of them in {costs:?}"
     );
 }

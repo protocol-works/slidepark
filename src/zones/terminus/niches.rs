@@ -27,10 +27,15 @@ const STARS: usize = 3200;
 const FRAMES: usize = 84;
 
 /// What moves in them.
+/// Lamps behind the film that burn together, as many as the stair has steps.
+const RUNS: usize = super::plan::STEPS;
+
 pub struct Niches {
     galaxy: NodeId,
     whale: NodeId,
     film: NodeId,
+    /// The lamps behind the holes of the film, from below up.
+    holes: [NodeId; RUNS],
     /// Where the galaxy, the whale and the film are, and how they are turned there.
     at: [(Vec3, Quat); 3],
 }
@@ -102,20 +107,64 @@ fn robe() -> Parts {
     parts.sheet(40, 14, |u, v| round(1.0)(1.0 - u, v));
     parts.sheet(40, 14, round(0.94));
     for side in [-1.0, 1.0] {
+        // Sleeves with nothing in them: one looks a hand's breadth into the cuff.
         let arm = [
-            (0.17, 1.33, 0.0),
-            (0.27, 1.12, -0.02),
-            (0.33, 0.92, -0.06),
-            (0.32, 0.76, -0.15),
+            (0.13, 1.35, 0.0, 0.060),
+            (0.20, 1.31, 0.0, 0.085),
+            (0.27, 1.14, -0.02, 0.080),
+            (0.33, 0.93, -0.06, 0.088),
+            (0.33, 0.77, -0.15, 0.108),
         ]
-        .map(|(x, y, z)| Vec3::new(x * side, y, z));
-        for (pair, r) in arm
-            .windows(2)
-            .zip([(0.075, 0.08), (0.08, 0.09), (0.09, 0.105)])
-        {
-            parts.cone(pair[0], pair[1], r.0, r.1, 14);
-        }
-        parts.egg(Vec3::new(0.085, 0.07, 0.085), arm[0], Quat::IDENTITY);
+        .map(|(x, y, z, r): (f32, f32, f32, f32)| (Vec3::new(x * side, y, z), r));
+        let along = |v: f32| {
+            let v = (v * 4.0).clamp(0.0, 3.999);
+            let ((a, r), (b, q)) = (arm[v as usize], arm[v as usize + 1]);
+            (a.lerp(b, v.fract()), r + (q - r) * v.fract())
+        };
+        parts.sheet(18, 14, |u, v| {
+            let (at, r) = along(v);
+            let way = (along((v + 0.05).min(1.0)).0 - along((v - 0.05).max(0.0)).0)
+                .normalize_or(Vec3::NEG_Y);
+            let across = way.cross(Vec3::Z).normalize_or(Vec3::X);
+            let a = u * TAU * side;
+            // It creases at the elbow.
+            let r =
+                r * (1.0 + 0.07 * (v * 34.0 + 1.4 * a.sin()).sin() * (1.0 - (v - 0.6).abs() * 1.4));
+            let at = at + (across * a.cos() + way.cross(across) * a.sin()) * r;
+            (at, [u * 0.55, v * 0.75])
+        });
+        // The cuff is turned back.
+        let (end, r) = along(1.0);
+        let way = (end - along(0.9).0).normalize_or(Vec3::NEG_Y);
+        parts.turned(
+            &[
+                (r - 0.004, 0.004),
+                (r + 0.012, 0.0),
+                (r + 0.016, -0.07),
+                (r + 0.004, -0.078),
+            ],
+            18,
+            end,
+            Quat::from_rotation_arc(Vec3::Y, way),
+        );
+        // The collar, a roll of cloth from the neck down to the belt.
+        let collar: Vec<Vec3> = [
+            (0.015, 1.455, 0.085),
+            (0.085, 1.44, 0.045),
+            (0.108, 1.38, -0.045),
+            (0.085, 1.24, -0.125),
+            (0.030, 1.06, -0.140),
+        ]
+        .map(|(x, y, z)| Vec3::new(x * side, y, z))
+        .to_vec();
+        parts.bent(&collar, 0.030, 10);
+        // And a pocket.
+        parts.block(
+            Vec3::new(0.15, 0.17, 0.016),
+            0.007,
+            Vec3::new(side * 0.135, 0.66, -0.158),
+            Quat::from_rotation_y(side * -0.42) * Quat::from_rotation_x(0.10),
+        );
     }
     // The belt, and its ends.
     parts.ring(Vec3::Y * 0.99, Vec3::Y, 0.165, 0.028);
@@ -166,12 +215,25 @@ impl Niches {
             .material(set.scene, "pooltile", 3.4)?
             .with_rim(0.0)
             .with_color_hex(0xffffff);
-        let night = StandardMaterial::from_hex(0x0a1030)
-            .with_roughness(0.9)
-            .with_emissive(0.10)
-            .with_rim(0.0);
-        let velvet = StandardMaterial::from_hex(0x1a0c08)
-            .with_roughness(1.0)
+        // Small tiles of the blue of the night, and the curtain of a picture house.
+        let night = greenhouse
+            .material(set.scene, "pooltile", 1.7)?
+            .with_rim(0.0)
+            .with_color_hex(0x1c2a58)
+            .with_roughness(0.30);
+        let folds = ctx
+            .assets
+            .texture("cinema/curtain_albedo.jpg", TexKind::Color)?;
+        let folds = register(set.scene, &folds);
+        let sinks = ctx
+            .assets
+            .normal_from_height("cinema/curtain_height.jpg", 3.0)?;
+        let sinks = register(set.scene, &sinks);
+        let velvet = StandardMaterial::from_hex(0x6a4436)
+            .with_albedo_map(folds)
+            .with_normal_map(sinks)
+            .with_roughness(0.95)
+            .with_sheen(0.35, 0.5, 0xffb890)
             .with_rim(0.0);
         for (k, skin) in [night, velvet, tiles].into_iter().enumerate() {
             let mut wall = Parts::new();
@@ -180,7 +242,8 @@ impl Niches {
             let mut back = Parts::new();
             back.add(&apse(0.12).mesh(), frame(k));
             let stone = set.skins.ashlar;
-            set.lit(back, stone, "terminus-apse", 0);
+            // It keeps the last light out of the room.
+            set.put(back, stone, "terminus-apse", 0);
         }
         let place = |k: usize, at: Vec3| {
             let (_, turn, _) = frame(k).to_scale_rotation_translation();
@@ -190,17 +253,32 @@ impl Niches {
         let swims = place(0, Vec3::new(0.0, 3.3, -0.95));
         let reel = place(1, Vec3::new(0.0, 0.0, -1.55));
         let (galaxy, whale) = deep_sky(set, ctx)?;
-        let film = cutting_room(set, ctx)?;
-        other_yous(set);
+        let (film, holes) = cutting_room(set, ctx)?;
+        other_yous(set, ctx)?;
         Ok(Self {
             galaxy,
             whale,
             film,
+            holes,
             at: [sky, swims, reel],
         })
     }
 
-    pub fn show(&self, scene: &mut Scene, time: f32) {
+    /// `runs` is how far the lamps of the film have run up with the stair, and how much all of them are lit
+    /// after that.
+    pub fn show(&self, scene: &mut Scene, runs: Option<(f32, f32)>, time: f32) {
+        for (k, node) in self.holes.into_iter().enumerate() {
+            let glow = runs.map_or(1.2, |(up, all)| {
+                let from = up * RUNS as f32 - k as f32;
+                // The front of it burns brightest.
+                let lit =
+                    super::state::ease(from) * (1.7 + 1.3 * (-(from - 1.0).max(0.0) * 0.7).exp());
+                0.5 + lit + 0.6 * all
+            });
+            if let Some(mesh) = scene.mesh_mut(node) {
+                mesh.material.emissive = glow;
+            }
+        }
         let turn = |round: f32| time / round * TAU;
         let whale = Quat::from_rotation_y(FRAC_PI_2 + 0.30 + 0.22 * (time * 0.13).sin())
             * Quat::from_rotation_x(0.10 * (time * 0.21).sin());
@@ -229,8 +307,12 @@ impl Niches {
 /// The whale and the galaxy behind it.
 fn deep_sky(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<(NodeId, NodeId)> {
     let mut star = Parts::new();
-    star.cone(Vec3::NEG_Y, Vec3::ZERO, 0.0, 1.0, 4);
-    star.cone(Vec3::ZERO, Vec3::Y, 1.0, 0.0, 4);
+    star.turned(
+        &[(0.0, -1.0), (1.0, 0.0), (0.0, 1.0)],
+        4,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
     let white = StandardMaterial::from_hex(0xbfdcff)
         .with_emissive(2.6)
         .with_rim(0.0);
@@ -295,7 +377,10 @@ fn deep_sky(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<(NodeId, N
 }
 
 /// The film: a screw of pictures, each lit from behind, leaving room for the slide.
-fn cutting_room(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
+fn cutting_room(
+    set: &mut Set<'_>,
+    ctx: &mut BuildCtx<'_>,
+) -> BuildResult<(NodeId, [NodeId; RUNS])> {
     let picture = ctx.assets.texture("house/reel.jpg", TexKind::Color)?;
     let picture = register(set.scene, &picture);
     let mut lit = StandardMaterial::new([0.7, 0.6, 0.5], 0.0, 0.3)
@@ -336,12 +421,13 @@ fn cutting_room(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
             });
         }
     }
-    let mut holes = Parts::new();
+    let mut holes: [Parts; RUNS] = std::array::from_fn(|_| Parts::new());
     for k in 0..FRAMES * 4 {
+        let band = (k * RUNS / (FRAMES * 4)).min(RUNS - 1);
         for y in [-0.225, 0.225] {
             let at = on(k as f32 / 4.0 + 0.125, y, 0.004);
             let out = at.with_y(0.0).normalize_or(Vec3::X);
-            holes.cuboid(
+            holes[band].cuboid(
                 Vec3::new(0.045, 0.034, 0.012),
                 at,
                 Quat::from_rotation_arc(Vec3::Z, out),
@@ -358,19 +444,33 @@ fn cutting_room(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
     for (parts, skin, name) in [
         (pictures, lit, "niche-pictures"),
         (strip, celluloid, "niche-strip"),
-        (holes, light, "niche-holes"),
     ] {
         let node = parts.spawn(set.scene, skin, name, super::set::still(Vec3::ZERO));
         set.shadowless(node);
         set.scene.graph_mut().set_parent(node, Some(group));
     }
-    Ok(group)
+    let holes = holes.map(|parts| {
+        let node = parts.spawn(
+            set.scene,
+            light,
+            "niche-holes",
+            super::set::still(Vec3::ZERO),
+        );
+        set.shadowless(node);
+        set.scene.graph_mut().set_parent(node, Some(group));
+        node
+    });
+    Ok((group, holes))
 }
 
 /// A robe on every wall, on the floor and under the roof, each upright where it stands.
-fn other_yous(set: &mut Set<'_>) {
+fn other_yous(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
+    let weave = (ctx.assets).normal_from_height("house/sack_height.jpg", 2.2)?;
+    let weave = register(set.scene, &weave);
     let cloth = |hex: u32| {
         let mut cloth = StandardMaterial::from_hex(hex)
+            .with_normal_map(weave)
+            .with_uv_scale(3.4, 3.4)
             .with_roughness(1.0)
             .with_sheen(0.5, 0.6, 0xffffff)
             .with_rim(0.0);
@@ -451,4 +551,5 @@ fn other_yous(set: &mut Set<'_>) {
             .with_pickable(false);
         set.scene.add(mesh);
     }
+    Ok(())
 }

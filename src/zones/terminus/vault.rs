@@ -63,6 +63,32 @@ fn crossing(n: f32, at: f32) -> Vec3 {
     Vec3::new(turn.cos() * out, k * high(), turn.sin() * out)
 }
 
+/// How far up the rods are `since` seconds after visit `lit` began.
+fn reach(lit: u8, since: f32) -> f32 {
+    let visit = usize::from(lit).min(3);
+    if visit == 0 {
+        return 0.0;
+    }
+    // The columns have to be there first.
+    let late = if visit == 1 { 4.5 } else { 0.8 };
+    let from = REACH[visit - 1];
+    from + (REACH[visit] - from) * ease((since - late) / (GROWS + 0.8 - late))
+}
+
+/// The row of lamps, counted from the columns, that comes on in the `dt` before `since`.
+pub fn opens(lit: u8, since: f32, dt: f32) -> Option<usize> {
+    let (was, is) = (reach(lit, since - dt), reach(lit, since));
+    (1..=ROWS).find(|n| {
+        let at = row(*n as f32).0;
+        was < at && is >= at
+    })
+}
+
+/// How high over the setts row `n` of the lamps is.
+pub fn row_height(n: usize) -> f32 {
+    SPRING + row(n as f32).0 * high()
+}
+
 /// One of the two ends the hall grows from.
 struct End {
     rods: NodeId,
@@ -89,8 +115,8 @@ fn pane(n: usize, u: f32, v: f32) -> Vec3 {
     at.with_y(at.y.max(0.03))
 }
 
-/// A lamp in its iron flower.
-fn lamp() -> (Parts, Parts) {
+/// A lamp in its iron flower. The `far` one is thirty metres overhead: nobody sees its back.
+fn lamp(far: bool) -> (Parts, Parts) {
     let (mut iron, mut bulb) = (Parts::new(), Parts::new());
     // It looks along `+Z`, into the hall.
     let on = |a: f32, r: f32, z: f32| Vec3::new(a.cos() * r, a.sin() * r, z);
@@ -107,7 +133,17 @@ fn lamp() -> (Parts, Parts) {
             [leaf[0], leaf[1], leaf[2], root],
             [root, leaf[1], leaf[2], leaf[3]],
         ] {
-            super::set::hewn(&mut iron, face, face.map(|p| p - Vec3::Z * 0.014));
+            if far {
+                for turned in [false, true] {
+                    iron.sheet(1, 1, |u, v| {
+                        let u = if turned { 1.0 - u } else { u };
+                        let at = (face[0].lerp(face[1], u)).lerp(face[3].lerp(face[2], u), v);
+                        (at, [u, v])
+                    });
+                }
+            } else {
+                super::set::hewn(&mut iron, face, face.map(|p| p - Vec3::Z * 0.014));
+            }
         }
     }
     iron.cone(Vec3::Z * -0.03, Vec3::Z * 0.045, 0.10, 0.07, 10);
@@ -119,7 +155,7 @@ fn lamp() -> (Parts, Parts) {
             (0.045, 0.135),
             (0.0, 0.15),
         ],
-        8,
+        if far { 5 } else { 8 },
         Vec3::ZERO,
         Quat::from_rotation_x(PI * 0.5),
     );
@@ -133,8 +169,7 @@ fn end(set: &mut Set<'_>, meshes: &Meshes, upper: Option<NodeId>) -> (End, NodeI
                 InstancedMesh::new(mesh.clone(), skin, count)
                     .with_name(name)
                     .with_cast_shadow(false)
-                    .with_pickable(false)
-                    .with_frustum_culled(false),
+                    .with_pickable(false),
             );
             if let Some(group) = upper {
                 set.scene.graph_mut().set_parent(node, Some(group));
@@ -155,7 +190,7 @@ fn end(set: &mut Set<'_>, meshes: &Meshes, upper: Option<NodeId>) -> (End, NodeI
     (end, bulbs)
 }
 
-/// What it is made of, once for both ends.
+/// What it is made of: once for the end over the setts, and once more, coarser, for the far one.
 struct Meshes {
     rod: Geometry,
     flower: Geometry,
@@ -168,27 +203,36 @@ struct Meshes {
 }
 
 impl Meshes {
-    fn new(set: &Set<'_>) -> Self {
+    fn new(set: &Set<'_>, far: bool) -> Self {
         let mut rod = Parts::new();
         // Two bars side by side.
         for side in [-0.075, 0.075] {
-            rod.rod(Vec3::X * side, Vec3::X * side + Vec3::Y, 0.034, 6);
+            rod.rod(
+                Vec3::X * side,
+                Vec3::X * side + Vec3::Y,
+                0.034,
+                if far { 4 } else { 6 },
+            );
         }
         rod.cuboid(Vec3::new(0.11, 1.0, 0.02), Vec3::Y * 0.5, Quat::IDENTITY);
-        let (flower, bulb) = lamp();
+        let (flower, bulb) = lamp(far);
         let mut hoop = Parts::new();
         let lies = Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
-        hoop.add(&relic::core::torus_mesh(1.0, 0.009, 8, 96), lies);
+        hoop.add(
+            &relic::core::torus_mesh(1.0, 0.009, if far { 5 } else { 8 }, 96),
+            lies,
+        );
         let glass = std::array::from_fn(|n| {
             let mut parts = Parts::new();
             // Four pictures, one after the other, row by row.
             let (i, j) = ((n % 2) as f32, (n / 2 % 2) as f32);
-            parts.sheet(6, 6, |u, v| {
+            let fine = if far { 3 } else { 6 };
+            parts.sheet(fine, fine, |u, v| {
                 (pane_at(n, u, v), [(u + i) * 0.5, (v + j) * 0.5])
             });
             Geometry::custom(parts.mesh())
         });
-        let lead = std::array::from_fn(|n| Geometry::custom(tracery(n).mesh()));
+        let lead = std::array::from_fn(|n| Geometry::custom(tracery(n, far).mesh()));
         Self {
             rod: Geometry::custom(rod.mesh()),
             flower: Geometry::custom(flower.mesh()),
@@ -214,7 +258,7 @@ fn pane_at(n: usize, u: f32, v: f32) -> Vec3 {
 }
 
 /// The iron a pane is set in: it stands out from the lead of the picture.
-fn tracery(n: usize) -> Parts {
+fn tracery(n: usize, far: bool) -> Parts {
     let mut parts = Parts::new();
     let inward = -heart(n).with_y(0.0).normalize_or(Vec3::X) * 0.02;
     let on = |u: f32, v: f32| pane_at(n, u, v) + inward;
@@ -229,6 +273,10 @@ fn tracery(n: usize) -> Parts {
     for pair in frame.windows(2) {
         let ((a, b), (c, d)) = (pair[0], pair[1]);
         let at = |t: f32| on(a + (c - a) * t, b + (d - b) * t);
+        if far {
+            parts.rod(at(0.0), at(1.0), 0.020, 3);
+            continue;
+        }
         bar(&mut parts, &[at(0.0), at(0.5), at(1.0)], 0.018, 5);
         // Stays that hold the glass.
         parts.rod(at(0.5), on(0.5, 0.5).lerp(at(0.5), 0.86), 0.010, 4);
@@ -239,8 +287,10 @@ fn tracery(n: usize) -> Parts {
 impl Vault {
     /// Builds it over the columns and, in `overhead`, over those of the other Terminus.
     pub fn new(set: &mut Set<'_>) -> Self {
-        let meshes = Meshes::new(set);
-        let [(low, a), (top, b)] = [None, Some(set.overhead)].map(|upper| end(set, &meshes, upper));
+        let [(low, a), (top, b)] = [None, Some(set.overhead)].map(|upper| {
+            let meshes = Meshes::new(set, upper.is_some());
+            end(set, &meshes, upper)
+        });
         Self {
             ends: [low, top],
             bulbs: [a, b],
@@ -249,15 +299,7 @@ impl Vault {
 
     /// Where the hall has got to `since` seconds after visit `lit` began.
     pub fn show(&self, scene: &mut Scene, lit: u8, since: f32) {
-        let visit = usize::from(lit).min(3);
-        let from = REACH[visit.saturating_sub(1)];
-        let reach = if visit == 0 {
-            0.0
-        } else {
-            // The columns have to be there first.
-            let late = if visit == 1 { 4.5 } else { 0.8 };
-            from + (REACH[visit] - from) * ease((since - late) / (GROWS + 0.8 - late))
-        };
+        let reach = reach(lit, since);
         for (end, bulbs) in self.ends.iter().zip(self.bulbs) {
             end.show(scene, bulbs, reach);
         }

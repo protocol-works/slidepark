@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
   Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
   into a hall of iron and leaded glass that the two of them build together. The tram has caught
-  something on its trolley pole, and with that in the goggles the air is water, a broken stair holds, and the
-  wall of the clock tower is a floor. The conductor is a head too short for the rope.
+  something on its trolley pole, and with that in the goggles the place lies at the bottom of a sea at night, a
+  broken stair holds, and the wall of the clock tower is a floor. The conductor is a head too short for the rope.
+  On the last night the great clock opens by thirds to whatever it hears.
 - The last door of the fourth lap: through the diamond it stands amid frames within frames that nobody ever gets to
   the end of, and without the goggles it is six steps away on an empty sea at dawn. Whoever lays the goggles down on the
   table beside it can open it, and walks through it into the observatory of the first lap without a change of scene.

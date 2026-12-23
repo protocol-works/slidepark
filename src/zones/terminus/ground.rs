@@ -71,7 +71,10 @@ fn rim(set: &mut Set<'_>) {
         let angle = |k: f32| k / STONES as f32 * TAU;
         let (a, b) = (angle(k as f32 + 0.012), angle(k as f32 + 0.988));
         let at = |a: f32, r: f32| MIDDLE + Vec3::new(a.cos(), 0.0, a.sin()) * r;
-        if at((a + b) * 0.5, ROUND).x > KERB - 0.5 {
+        // Not where the landing lies over the round.
+        let (from, to) = (at(a, ROUND - 0.2), at(b, ROUND - 0.2));
+        let over = |p: Vec3| p.x > KERB - 0.5 || p.x > STRIP.0 - 0.05 && p.z < STRIP.2 + 0.05;
+        if over(from) || over(to) {
             continue;
         }
         let ring = [
@@ -87,6 +90,7 @@ fn rim(set: &mut Set<'_>) {
             ring.map(|p| p.with_y(-0.34)),
         );
     }
+    border(&mut parts);
     let kerb = set.skins.kerb;
     set.put(parts, kerb, "terminus-rim", 0);
     let mut wall = Parts::new();
@@ -97,6 +101,46 @@ fn rim(set: &mut Set<'_>) {
         (at, [u * TAU * ROUND, v * 5.0])
     });
     set.lit(wall, kerb, "terminus-wall", 0);
+}
+
+/// A course of dressed stones where the setts of the round meet those of the landing, which are laid the
+/// other way.
+fn border(parts: &mut Parts) {
+    const WIDE: f32 = 0.30;
+    const LONG: f32 = 0.92;
+    let (west, _, south) = STRIP;
+    let reach = |off: f32| (ROUND * ROUND - off * off).max(0.0).sqrt() - 0.10;
+    let along = [
+        (
+            Vec3::new(west, 0.0, MIDDLE.z - reach(west - MIDDLE.x)),
+            Vec3::new(west, 0.0, south + WIDE * 0.5),
+        ),
+        (
+            Vec3::new(west + WIDE * 0.5, 0.0, south),
+            Vec3::new(MIDDLE.x + reach(south - MIDDLE.z), 0.0, south),
+        ),
+    ];
+    for (from, to) in along {
+        let way = (to - from).normalize_or(Vec3::Z);
+        let side = way.cross(Vec3::Y) * WIDE * 0.5;
+        let count = (from.distance(to) / LONG).round().max(1.0);
+        let step = (to - from) / count;
+        for k in 0..count as u32 {
+            let at = |t: f32| from + step * (k as f32 + t);
+            let top = Vec3::Y * (0.008 + 0.003 * (k as f32 * 1.9).sin());
+            let ring = [
+                at(0.008) - side,
+                at(0.992) - side,
+                at(0.992) + side,
+                at(0.008) + side,
+            ];
+            super::set::hewn(
+                parts,
+                ring.map(|p| p + top),
+                ring.map(|p| p - Vec3::Y * 0.2),
+            );
+        }
+    }
 }
 
 /// The cast plate in the middle, with the hours on it and nothing to tell them by.
@@ -127,9 +171,28 @@ fn plate(set: &mut Set<'_>) {
             turn,
         );
     }
-    let black = set.skins.black;
-    set.lit(parts, black, "terminus-plate", 0);
-    // A star of brass is let into it and into the setts round it.
+    let cast = (set.skins.black)
+        .with_color_hex(0x5c625e)
+        .with_roughness(0.66);
+    set.lit(parts, cast, "terminus-plate", 0);
+    // Round it the setts leave room for a floor of dressed stone, and a star of brass is let into that.
+    let mut floor = Parts::new();
+    floor.sheet(72, 4, |u, v| {
+        let a = u * TAU;
+        let (r, y) = match (v * 4.0).round() as u32 {
+            0 => (0.60, 0.004),
+            1 => (1.50, 0.004),
+            2 => (2.46, 0.004),
+            3 => (2.50, -0.006),
+            _ => (2.50, -0.06),
+        };
+        let way = Vec3::new(a.cos(), 0.0, a.sin()) * r;
+        (at + way + Vec3::Y * y, [way.x / 1.6, way.z / 1.6])
+    });
+    let slate = (set.skins.stone)
+        .with_color_hex(0x8f8d97)
+        .with_roughness(0.8);
+    set.lit(floor, slate, "terminus-star-floor", 0);
     let mut star = Parts::new();
     for k in 0..16 {
         let a = k as f32 / 16.0 * TAU;
@@ -140,7 +203,7 @@ fn plate(set: &mut Set<'_>) {
         };
         let way = Vec3::new(a.cos(), 0.0, a.sin());
         let side = Vec3::new(-way.z, 0.0, way.x) * wide;
-        let y = Vec3::Y * (0.016 + 0.0008 * (k % 4) as f32);
+        let y = Vec3::Y * (0.0052 + 0.0007 * (k % 4) as f32);
         let root = at + way * 0.34 + y;
         let ring = [
             at + way * 0.16 + y,
@@ -154,14 +217,18 @@ fn plate(set: &mut Set<'_>) {
         star.add(
             &relic::core::torus_mesh(r, thick, 6, 72),
             Mat4::from_scale_rotation_translation(
-                Vec3::new(1.0, 0.35, 1.0),
+                Vec3::new(1.0, 0.25, 1.0),
                 Quat::IDENTITY,
-                at + Vec3::Y * 0.012,
+                at + Vec3::Y * 0.007,
             ) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2),
         );
     }
-    let brass = set.skins.brass;
-    set.lit(star, brass, "terminus-star", 0);
+    // Trodden for as long as the setts have been, it is dull.
+    let worn = (set.skins.brass)
+        .with_color_hex(0xb09a72)
+        .with_metallic(0.55)
+        .with_roughness(0.62);
+    set.lit(star, worn, "terminus-star", 0);
 }
 
 /// The floors one walks on.

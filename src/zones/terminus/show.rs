@@ -4,12 +4,17 @@ use relic::prelude::*;
 
 use super::board::Board;
 use super::cast::Cast;
+use super::clock::Clock;
 use super::clouds::Clouds;
+use super::crane::{self, Crane};
+use super::depths::Depths;
 use super::double::{Double, Hangs};
 use super::niches::Niches;
+use super::props::Twins;
 use super::rig::{self, Rig};
 use super::signs::Signs;
 use super::state::{Leaf, Terminus, ease};
+use super::thrown::Thrown;
 use super::vault::Vault;
 use super::water::Water;
 use super::{plan, shelter};
@@ -18,9 +23,11 @@ use crate::zone::Animator;
 
 /// How late it is on each visit: `1.0` is the night the tram came through, less is nearer to morning.
 const NIGHTS: [f32; 4] = [1.0, 0.92, 0.80, 0.64];
+/// How much of the light from the sky is left on each.
+const DARKER: [f32; 4] = [1.0, 0.72, 0.60, 0.52];
 /// How deep below its place what a visit brings starts from, and in how many seconds it comes up.
 const DEEP: [f32; 4] = [0.0, 14.0, 21.0, 7.5];
-const RISES: f32 = 6.5;
+pub const RISES: f32 = 6.5;
 
 /// A lamp: which light it is, how bright, and the visit it is there from.
 pub type Lamp = (usize, f32, u8);
@@ -33,8 +40,24 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
     )];
     for (k, (_, from)) in shelter::LAMPS.into_iter().enumerate() {
         let at = shelter::lamp(k) + Vec3::Y * (shelter::GLOBE + 0.05);
-        lamps.push((PointLight::new(at, 0xffc083, 8.0, 14.0), from as u8));
+        lamps.push((PointLight::new(at, 0xffb672, 14.0, 14.0), from as u8));
     }
+    lamps.push((super::room::light(), 2));
+    // Somebody left a light on in the slide behind the lid, too.
+    lamps.push((
+        PointLight::new(
+            plan::TOWER + Vec3::new(0.0, plan::HATCH + 0.45, 2.5),
+            0xffb468,
+            6.0,
+            5.0,
+        ),
+        2,
+    ));
+    // The one that stands out from the wall of the tower.
+    lamps.push((
+        PointLight::new(super::tower::lamp(), 0xffbe80, 9.0, 11.0),
+        2,
+    ));
     lamps.push((
         PointLight::new(plan::CLOCK + Vec3::new(0.0, 3.0, 2.6), 0xffe2b4, 8.0, 14.0),
         3,
@@ -87,6 +110,15 @@ pub fn gleam(k: usize) -> PointLight {
     PointLight::new(at, colour, bright, 24.0)
 }
 
+/// How far below its place what is there from visit `k` on still is, `here` seconds into `visit`.
+fn below(k: usize, visit: usize, here: f32) -> f32 {
+    if k == visit {
+        DEEP[k] * (1.0 - ease((here - 0.3) / RISES))
+    } else {
+        0.0
+    }
+}
+
 /// All there is to move.
 pub struct Show {
     pub sky: station::Heavens,
@@ -96,7 +128,10 @@ pub struct Show {
     pub since: [NodeId; 4],
     pub over: [NodeId; 4],
     pub lamps: Vec<Lamp>,
+    /// The light of the landing's lantern, and how bright it is.
+    pub lantern: (usize, f32),
     pub gleams: Vec<Lamp>,
+    pub thrown: Thrown,
     pub board: Board,
     pub niches: Niches,
     pub signs: Signs,
@@ -104,36 +139,36 @@ pub struct Show {
     pub water: Water,
     pub other: Double,
     pub cast: Cast,
+    pub crane: Crane,
+    pub clock: Clock,
 }
 
 impl Show {
-    pub fn show(
-        &mut self,
-        scene: &mut Scene,
-        now: &Terminus,
-        rig: &Rig,
-        (ring, plant): (&[NodeId], Option<NodeId>),
-        time: f32,
-    ) {
+    pub fn show(&mut self, scene: &mut Scene, now: &Terminus, rig: &Rig, twins: &Twins, time: f32) {
         let visit = usize::from(now.lit).min(3);
         let hangs = Hangs::on(now.lit, now.here);
+        // The water, on the first visit with the diamond.
+        let sea = self.water.flows(now, time);
+        let burns = Depths::dims(sea);
         for (k, group) in self.since.iter().chain(&self.over).enumerate() {
             let k = k % 4;
             scene.set_visible(*group, k <= visit);
             if let Some(place) = scene.transform_mut(*group) {
-                let up = ease((now.here - 0.3) / RISES);
-                let deep = if k == visit {
-                    DEEP[k] * (1.0 - up)
-                } else {
-                    0.0
-                };
-                place.position = Vec3::NEG_Y * deep;
+                place.position = Vec3::NEG_Y * below(k, visit, now.here);
             }
         }
         for (light, bright, from) in &self.lamps {
             if let Some(light) = scene.point_lights_mut().get_mut(*light) {
-                light.intensity = if now.lit >= *from { *bright } else { 0.0 };
+                light.intensity = if now.lit >= *from {
+                    *bright * burns
+                } else {
+                    0.0
+                };
             }
+        }
+        let (lantern, bright) = self.lantern;
+        if let Some(light) = scene.point_lights_mut().get_mut(lantern) {
+            light.intensity = bright * burns;
         }
         for (light, bright, from) in &self.gleams {
             let k = match now.lit.cmp(from) {
@@ -147,26 +182,49 @@ impl Show {
         }
         self.sky
             .show(scene, NIGHTS[visit], 0.15 + 0.10 * visit as f32, time);
+        // The more there is to light it, the less of the night's blue is left on the setts.
+        if let Some(sky) = &mut scene.hemisphere_light {
+            sky.intensity *= DARKER[visit];
+        }
         let lamps = 0.35 + 0.35 * visit as f32;
         (self.clouds).show(scene, self.sky.west(), NIGHTS[visit], lamps, time);
-        self.quay.show(scene, now.eye);
+        self.quay.show(scene, burns, now.eye);
         (self.tram)(scene, time);
-        self.niches.show(scene, time);
+        self.niches.show(scene, now.runs(), time);
         self.other.show(scene, now.lit, hangs);
+        self.sky.cloud(scene, sea <= 0.0);
+        self.clouds.there(scene, sea <= 0.0);
         self.water.show(scene, now, time);
+        let glass = match now.lit {
+            0 => 0.0,
+            1 => 0.75 * ease((now.here - 6.0) / 6.0),
+            _ => 1.0,
+        };
+        self.thrown.show(scene, glass, sea, time);
         self.vault.show(scene, now.lit, now.here);
         self.signs.show(scene, now.lit, now.here, time);
-        self.board.show(scene, now.lit, now.struck, time);
-        self.cast.show(scene, now, hangs, time);
+        let heard = (now.lit > 2).then(|| now.clock.count());
+        self.board.show(scene, now.lit, heard, now.struck, time);
+        // Who is on the tower comes up with it, and so does the plant.
+        let below = Vec3::NEG_Y * below(2, visit, now.here);
+        self.cast.show(scene, now, hangs, below, time);
         rig.show(scene, now);
-        let hung = rig::hung(now);
-        if let Some(plant) = plant {
+        self.crane.show(scene, now);
+        self.clock.show(scene, now);
+        if let Some(plant) = twins.stands {
             scene.set_visible(plant, now.lit == 2 && now.hatch == Leaf::Shut);
+            if let Some(place) = scene.transform_mut(plant) {
+                place.position = below;
+            }
         }
-        for node in ring {
-            scene.set_visible(*node, hung.is_some());
-            if let (Some(place), Some(at)) = (scene.transform_mut(*node), hung) {
-                (place.position, place.rotation) = (at.position, at.rotation);
+        // What was hung up somewhere is part of what it hangs on, in whatever year is on show.
+        let pot = (now.lit == 2 && now.hatch != Leaf::Shut).then(|| crane::pot(now));
+        for (nodes, hung) in [(&twins.ring, rig::hung(now)), (&twins.pot, pot)] {
+            for node in nodes {
+                scene.set_visible(*node, hung.is_some());
+                if let (Some(place), Some(at)) = (scene.transform_mut(*node), hung) {
+                    (place.position, place.rotation) = (at.position, at.rotation);
+                }
             }
         }
     }

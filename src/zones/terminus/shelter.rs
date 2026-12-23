@@ -46,7 +46,8 @@ fn posts() -> [Vec3; 8] {
 }
 
 pub fn build(set: &mut Set<'_>) {
-    let mut iron = Parts::new();
+    // What holds it up, and what one only makes out from near by.
+    let (mut iron, mut small) = (Parts::new(), Parts::new());
     for post in posts() {
         column(&mut iron, post, EAVES);
         set.solid(post + Vec3::Y * 1.5, Vec3::new(0.2, 3.0, 0.2), 0.0);
@@ -61,18 +62,19 @@ pub fn build(set: &mut Set<'_>) {
         (p[4], p[5]),
         (p[5], p[6]),
     ] {
-        wall(&mut iron, &mut glass, a, b);
+        wall(&mut small, &mut glass, a, b);
         let (mid, off) = ((a + b) * 0.5, b - a);
         let size = Vec3::new(off.x.abs().max(0.14), 3.0, off.z.abs().max(0.14));
         set.solid(mid + Vec3::Y * 1.5, size, 0.0);
     }
     roof(set, &mut iron, &mut glass);
-    clock(set, &mut iron);
-    board(set, &mut iron);
-    furniture(set, &mut iron);
+    clock(set, &mut small);
+    board(set, &mut small);
+    furniture(set, &mut small);
     machine(set);
     let (green, pane) = (set.skins.iron, set.skins.glass);
     set.put(iron, green, "terminus-shelter", 0);
+    set.put(small, green, "terminus-mullions", 0);
     set.lit(glass, pane, "terminus-panes", 0);
     lanterns(set);
 }
@@ -232,7 +234,7 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
         let teeth = ((b - a).length() / 0.16) as u32;
         for t in 0..teeth {
             let p = a.lerp(b, (t as f32 + 0.5) / teeth as f32);
-            iron.bead(0.032, p - Vec3::Y * 0.17, Quat::IDENTITY);
+            iron.cone(p - Vec3::Y * 0.21, p - Vec3::Y * 0.14, 0.008, 0.034, 6);
         }
     }
     for post in posts() {
@@ -337,13 +339,15 @@ fn board(set: &mut Set<'_>, iron: &mut Parts) {
     let mut case = Parts::new();
     let half = BOARD_HALF;
     for side in [-1.0, 1.0] {
-        case.block(
+        super::set::block(
+            &mut case,
             Vec3::new(0.07, half.y * 2.0 + 0.14, 0.2),
             0.012,
             BOARD + Vec3::new(side * (half.x + 0.035), 0.0, 0.06),
             Quat::IDENTITY,
         );
-        case.block(
+        super::set::block(
+            &mut case,
             Vec3::new(half.x * 2.0, 0.07, 0.2),
             0.012,
             BOARD + Vec3::new(0.0, side * (half.y + 0.035), 0.06),
@@ -396,11 +400,18 @@ pub fn bench(slats: &mut Parts, iron: &mut Parts, at: Vec3, out: Vec3, long: f32
     for k in 0..5 {
         let z = -0.2 + 0.095 * k as f32;
         let y = 0.445 + 0.012 * ((k as f32 - 2.0) * 0.5).powi(2);
-        slats.block(Vec3::new(long, 0.026, 0.078), 0.006, place(0.0, y, z), turn);
+        super::set::block(
+            slats,
+            Vec3::new(long, 0.026, 0.078),
+            0.006,
+            place(0.0, y, z),
+            turn,
+        );
     }
     for k in 0..4 {
         let y = 0.56 + 0.105 * k as f32;
-        slats.block(
+        super::set::block(
+            slats,
             Vec3::new(long, 0.078, 0.024),
             0.006,
             place(0.0, y, 0.225 + 0.035 * k as f32),
@@ -450,19 +461,22 @@ pub fn bench(slats: &mut Parts, iron: &mut Parts, at: Vec3, out: Vec3, long: f32
 /// The ticket machine: a cast case with a slot, a drawer and a dial window.
 fn machine(set: &mut Set<'_>) {
     let mut case = Parts::new();
-    case.block(
+    super::set::block(
+        &mut case,
         Vec3::new(0.5, 0.12, 0.42),
         0.02,
         MACHINE + Vec3::Y * 0.06,
         Quat::IDENTITY,
     );
-    case.block(
+    super::set::block(
+        &mut case,
         Vec3::new(0.42, 1.2, 0.34),
         0.03,
         MACHINE + Vec3::Y * 0.72,
         Quat::IDENTITY,
     );
-    case.block(
+    super::set::block(
+        &mut case,
         Vec3::new(0.48, 0.06, 0.4),
         0.02,
         MACHINE + Vec3::Y * 1.34,
@@ -477,13 +491,15 @@ fn machine(set: &mut Set<'_>) {
     set.solid(MACHINE + Vec3::Y * 0.7, Vec3::new(0.5, 1.4, 0.42), 0.0);
     let mut brass = Parts::new();
     let front = MACHINE - Vec3::Z * 0.172;
-    brass.block(
+    super::set::block(
+        &mut brass,
         Vec3::new(0.2, 0.05, 0.03),
         0.008,
         front + Vec3::Y * 0.96,
         Quat::IDENTITY,
     );
-    brass.block(
+    super::set::block(
+        &mut brass,
         Vec3::new(0.26, 0.13, 0.06),
         0.012,
         front + Vec3::Y * 0.52,

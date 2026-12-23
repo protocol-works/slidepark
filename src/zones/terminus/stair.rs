@@ -16,7 +16,20 @@ pub const APEX: f32 = 2.7;
 /// How heavily they fall, in metres a second, every second: in a dream things take their time.
 const PULL: f32 = 2.1;
 /// Seconds before and after that moment in which time that is stopped still comes to rest there.
-const NEAR: f32 = 0.85;
+const NEAR: f32 = 1.1;
+/// Seconds from the beat of one step to that of the next, and what each is called.
+const BEAT: f32 = 0.24;
+pub const BEATS: [&str; STEPS] = [
+    "terminus-beat-1",
+    "terminus-beat-2",
+    "terminus-beat-3",
+    "terminus-beat-4",
+    "terminus-beat-5",
+    "terminus-beat-6",
+    "terminus-beat-7",
+    "terminus-beat-8",
+    "terminus-beat-9",
+];
 /// How near somebody has to be for the steps to leap at all.
 const CALLS: f32 = 7.5;
 /// How near its place a lent step has to be let go of to be drawn there, and how long that takes.
@@ -92,6 +105,51 @@ impl Stair {
             }
         }
         pose
+    }
+
+    /// Whether it was stopped too early for it to come to rest in its moment, or too late, if either.
+    pub fn missed(self) -> Option<bool> {
+        let Self::Leaps(since, _) = self else {
+            return None;
+        };
+        let left = APEX - since;
+        (since > 0.0 && left.abs() >= NEAR).then_some(left > 0.0)
+    }
+
+    /// Itself as it is to be seen `stopped` seconds after time was: whoever missed its moment sees the
+    /// steps strain towards it once, and give up.
+    pub fn strains(self, stopped: f32) -> Self {
+        let (Self::Leaps(since, over), Some(early)) = (self, self.missed()) else {
+            return self;
+        };
+        let way = if early { 1.0 } else { -1.0 };
+        let lean = 0.30 * ease(stopped / 0.35) * (1.0 - ease((stopped - 0.45) / 0.9));
+        // What lies on the setts cannot get any lower.
+        Self::Leaps((since + way * lean).clamp(0.01, PERIOD - 0.01), over)
+    }
+
+    /// The step whose beat it is between this and `next`: one after the other they announce themselves on
+    /// the way up, and the landing is the last.
+    pub fn beat(self, next: Self) -> Option<usize> {
+        let (Self::Leaps(was, _), Self::Leaps(now, _)) = (self, next) else {
+            return None;
+        };
+        (0..STEPS).find(|k| {
+            let at = APEX - (STEPS - 1 - k) as f32 * BEAT;
+            was < at && now >= at
+        })
+    }
+
+    /// How far the run up to the moment has got, `1.0` being the moment itself, and how much of that is
+    /// left when it is over.
+    pub fn runs(self) -> Option<(f32, f32)> {
+        let Self::Leaps(since, _) = self else {
+            return None;
+        };
+        let long = STEPS as f32 * BEAT;
+        let up = 1.0 + (since - APEX) / long;
+        let after = ease(1.0 - (since - APEX) / 1.3);
+        (up > 0.0 && after > 0.0).then_some((up.min(1.0), if up < 1.0 { 0.0 } else { after }))
     }
 
     /// Moves on. Returns whether the steps have just struck the setts.
@@ -221,7 +279,7 @@ mod tests {
 
     #[test]
     fn time_that_is_stopped_near_the_moment_comes_to_rest_in_it() {
-        for since in [APEX - 0.8, APEX, APEX + 0.8] {
+        for since in [APEX - 1.05, APEX, APEX + 1.05] {
             let mut stair = Stair::Leaps(since, true);
             for _ in 0..90 {
                 stair.step(1.0 / 60.0, true, true);

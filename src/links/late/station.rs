@@ -59,6 +59,11 @@ impl Heavens {
         })
     }
 
+    /// Shows the cloud under it, or not.
+    pub(crate) fn cloud(&self, scene: &mut Scene, there: bool) {
+        scene.set_visible(self.top, there);
+    }
+
     /// Which way the last light is.
     pub(crate) fn west(&self) -> Vec3 {
         self.west
@@ -108,9 +113,14 @@ impl Quay {
         Ok((Self(stage), light))
     }
 
-    /// Turns the glow round the flame to `eye`.
-    pub(crate) fn show(&self, scene: &mut Scene, eye: Vec3) {
-        self.0.face(scene, 1.0, eye);
+    /// Where its flame is.
+    pub(crate) fn flame(&self) -> Vec3 {
+        self.0.flame
+    }
+
+    /// Turns the glow round the flame to `eye`, as bright as it `burns`.
+    pub(crate) fn show(&self, scene: &mut Scene, burns: f32, eye: Vec3) {
+        self.0.face(scene, burns, eye);
     }
 }
 
