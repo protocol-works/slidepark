@@ -51,6 +51,16 @@ const SORTS: [Sort; 5] = [
 /// How wide the picture of the broken edge is, in metres. Its upper half is concrete, and its lower earth.
 const PICTURE: f32 = 1.5;
 
+/// Corner `i` of the outline of a piece of sort `which`: a long one with a few corners bitten out of it.
+fn rim(which: usize, i: u32) -> Vec3 {
+    let Sort { reach, corners, .. } = SORTS[which];
+    let i = (i % corners) as i32;
+    let own = |salt: i32| hash(i + 40 * which as i32, 700 + salt);
+    let turn = (i as f32 + 0.6 * (own(1) - 0.5)) / corners as f32 * TAU;
+    let r = reach * (0.70 + 0.42 * own(2)) * (1.0 + 0.16 * (2.0 * turn).cos());
+    Vec3::new(turn.sin() * r, 0.0, turn.cos() * r)
+}
+
 /// A piece of sort `which`: its top, and all the rest of it.
 fn piece(which: usize) -> [Parts; 2] {
     let Sort {
@@ -60,13 +70,6 @@ fn piece(which: usize) -> [Parts; 2] {
         corners,
     } = SORTS[which];
     let own = |i: i32, salt: i32| hash(i + 40 * which as i32, 700 + salt);
-    // The outline is a long one with a few corners bitten out of it.
-    let rim = |i: u32| {
-        let i = (i % corners) as i32;
-        let turn = (i as f32 + 0.6 * (own(i, 1) - 0.5)) / corners as f32 * TAU;
-        let r = reach * (0.70 + 0.42 * own(i, 2)) * (1.0 + 0.16 * (2.0 * turn).cos());
-        Vec3::new(turn.sin() * r, 0.0, turn.cos() * r)
-    };
     // Down its side: how much of the way out it is there, and how deep.
     let at = |i: u32, ring: u32| {
         let k = (i % corners) as i32;
@@ -79,7 +82,7 @@ fn piece(which: usize) -> [Parts; 2] {
             4 => (0.72 + 0.30 * rough, -thick - earth * (0.55 + 0.5 * rough)),
             _ => (0.34 + 0.24 * rough, -thick - earth * (1.0 + 0.5 * rough)),
         };
-        rim(i) * out + Vec3::Y * down
+        rim(which, i) * out + Vec3::Y * down
     };
     // Each sort is out of another part of the floor.
     let from = Vec2::new(own(0, 5), own(0, 6)) * 7.0;
@@ -119,13 +122,23 @@ fn piece(which: usize) -> [Parts; 2] {
 }
 
 /// What of the floor was not only floor: a white line that was painted on it, and a groove with a rail in it
-/// that nobody has used for longer.
+/// that nobody has used for longer. They go from edge to edge: they broke where the floor did.
 fn painted(line: bool) -> Parts {
     let mut strip = Parts::new();
     let half = if line { 0.045 } else { 0.03 };
-    let long = SORTS[0].reach * 0.62;
-    strip.sheet(1, 1, |u, v| {
-        let p = Vec3::new((1.0 - 2.0 * u) * half + 0.05, 0.004, (2.0 * v - 1.0) * long);
+    // Where the outline crosses `x`, behind and before.
+    let ends = |x: f32| {
+        let corners = SORTS[0].corners;
+        (0..corners)
+            .map(|i| (rim(0, i), rim(0, i + 1)))
+            .filter(|(a, b)| (a.x - x) * (b.x - x) <= 0.0 && a.x != b.x)
+            .map(|(a, b)| a.lerp(b, (x - a.x) / (b.x - a.x)).z)
+            .fold((0.0f32, 0.0f32), |(low, high), z| (low.min(z), high.max(z)))
+    };
+    strip.sheet(4, 1, |u, v| {
+        let x = (1.0 - 2.0 * u) * half + 0.05;
+        let (behind, before) = ends(x);
+        let p = Vec3::new(x, 0.004, behind + (before - behind) * v);
         (p, [p.x * 2.0, p.z * 2.0])
     });
     strip
@@ -289,6 +302,8 @@ impl Rubble {
                 .with_frustum_culled(false);
             scene.add_instanced_mesh(mesh)
         };
+        // They lie in the light that comes in flat, which makes more of the relief than it is.
+        let worn = kit.floor.with_normal_scale(0.35);
         let sorts: Vec<_> = (0..SORTS.len())
             .map(|which| {
                 let all: Vec<usize> = (0..EDGES + HANGING)
@@ -296,7 +311,7 @@ impl Rubble {
                     .collect();
                 let [top, rest] = piece(which);
                 let nodes = [
-                    many(top, kit.floor, all.len(), "late-floor"),
+                    many(top, worn, all.len(), "late-floor"),
                     many(rest, kit.broken, all.len(), "late-broken"),
                 ];
                 (nodes, all)
@@ -407,6 +422,8 @@ mod tests {
         for line in [true, false] {
             let mesh = painted(line).mesh();
             assert!(mesh.vertices.iter().all(|v| v.normal[1] > 0.9), "it is painted on top");
+            let far = |sign: f32| mesh.vertices.iter().map(|v| v.pos[2] * sign).fold(0.0, f32::max);
+            assert!(far(1.0) > 0.25 && far(-1.0) > 0.25, "from edge to edge");
         }
     }
 
