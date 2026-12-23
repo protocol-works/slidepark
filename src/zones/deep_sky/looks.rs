@@ -100,7 +100,7 @@ impl Looks {
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let berth = sky.berth();
         let galaxy = sky.show.galaxy();
-        let glow = (berth.at, Vec3::new(0.55, 0.42, 1.0), 0.2 + 2.4 * galaxy);
+        let glow = (berth.at, Vec3::new(0.55, 0.42, 1.0), 0.2 + 1.3 * galaxy);
         self.heavens.show(scene, sky, glow);
         self.valley.show(scene, time, sky);
         self.life.show(scene, sky.wet, sky.eye, &sky.sag);

@@ -61,7 +61,9 @@ fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
     for index in 0..HOLES {
         let (at, out) = plan::hole(index);
         let turn = Quat::from_rotation_arc(Vec3::Y, out);
-        let at = at * SIZE;
+        // Her brow stands out over her eye.
+        let lifts = if index == plan::EYE { 0.16 } else { 0.0 };
+        let at = at * SIZE + out * lifts;
         let p = |x: f32, y: f32, z: f32| at + turn * Vec3::new(x, y, z);
         // A cup; but the one at her eye is only its rim, and in the sea she looks out through it.
         let cup = [
@@ -103,6 +105,25 @@ fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
         brass.with_double_sided(true),
     );
     Ok(scene.add(mesh.with_name("sockets")))
+}
+
+/// Her with eyes as large as the brass round one of them: a real whale's would be lost on her.
+fn wide_eyed(mut mesh: MeshData) -> MeshData {
+    const LARGER: f32 = 1.9;
+    for vertex in &mut mesh.vertices {
+        if (1.5..3.5).contains(&vertex.uv[0]) {
+            let at = Vec3::from(vertex.pos);
+            // Her right one is a ball about its own middle, which her shader puts in its place.
+            let left = body::eye(-1.0).0;
+            let middle = if at.distance(left) < 0.5 {
+                left
+            } else {
+                Vec3::ZERO
+            };
+            vertex.pos = (middle + (at - middle) * LARGER).to_array();
+        }
+    }
+    mesh
 }
 
 /// Her, in every state she is in.
@@ -152,7 +173,7 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
             out.x,
             out.y,
             out.z,
-            0.25 * body::GROWN,
+            0.16 * body::GROWN,
             body::CORNER,
             hinge.y,
             hinge.z,
@@ -164,7 +185,7 @@ const HINGE = vec3<f32>(0.0, {:.4}, {:.4});
             wet: 0.75,
             straps: &[],
         };
-        let mesh = Geometry::custom(whale::whole(&MAKE));
+        let mesh = Geometry::custom(wide_eyed(whale::whole(&MAKE)));
         let parts = [
             &stroke,
             &place,

@@ -101,7 +101,7 @@ fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32) {
             + Vec3::Y * y
     };
     let base = mesh.vertices.len() as u16;
-    const RINGS: u16 = 22;
+    const RINGS: u16 = 16;
     for ring in 0..=RINGS {
         let k = f32::from(ring) / f32::from(RINGS);
         for side in 0..=3_u16 {
@@ -132,7 +132,7 @@ fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32) {
         let mut p = at(y.min(tall));
         let cell = (roll(5) * 2.999).floor();
         let first = mesh.vertices.len() as u16;
-        const ALONG: u16 = 4;
+        const ALONG: u16 = 3;
         for j in 0..=ALONG {
             let v = f32::from(j) / f32::from(ALONG);
             let side = Quat::from_axis_angle(along, (roll(6) - 0.5) * 2.0 * (0.4 + v))

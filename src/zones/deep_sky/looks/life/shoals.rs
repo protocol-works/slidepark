@@ -210,17 +210,15 @@ const MANY: usize = 230;
 
 /// A fish that swims along `-Z`, one metre long, as number `id`.
 fn fish(id: f32) -> MeshData {
-    const ROUND: u16 = 8;
+    const ROUND: u16 = 6;
     // Where along it, half its height and half its width.
-    const BODY: [(f32, f32, f32); 9] = [
+    const BODY: [(f32, f32, f32); 7] = [
         (0.00, 0.006, 0.006),
         (0.05, 0.050, 0.030),
         (0.14, 0.092, 0.048),
         (0.28, 0.124, 0.056),
-        (0.44, 0.116, 0.050),
-        (0.60, 0.082, 0.036),
-        (0.74, 0.044, 0.020),
-        (0.84, 0.024, 0.011),
+        (0.50, 0.107, 0.046),
+        (0.76, 0.040, 0.018),
         (0.88, 0.026, 0.005),
     ];
     let mut mesh = MeshData::new(Vec::new(), Vec::new());

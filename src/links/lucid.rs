@@ -149,7 +149,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.27, "star-tube"),
             (0.38, "star-lamps"),
             (0.475, "into-the-cloud"),
-            (0.585, "under-the-cloud"),
+            (0.56, "under-the-cloud"),
             (0.68, "the-shoal"),
         ],
         open: Some(down::OPEN),

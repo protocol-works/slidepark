@@ -126,6 +126,8 @@ pub fn solve() -> Vec<Step> {
         // Up onto the diving board, and out to her eye.
         Step::SwimTo(board + EYES + Vec3::new(4.0, 2.0, 6.0)),
         Step::SwimTo(board + EYES + Vec3::new(0.0, 0.5, 2.6)),
+        Step::LookAt(hole(EYE)),
+        Step::Shot("her-eye"),
         Step::Goggles,
         Step::Wait(1.4),
         Step::WalkTo(board + Vec3::Z * 0.5),

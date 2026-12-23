@@ -179,7 +179,7 @@ pub fn add(scene: &mut Scene) -> (Vec<NodeId>, Vec<NodeId>) {
     }
     let mut swarm = Parts::new();
     for id in 1..=120 {
-        swarm.add(&jelly(id, 8, 18), Mat4::IDENTITY);
+        swarm.add(&jelly(id, 6, 14), Mat4::IDENTITY);
     }
     let swarm = Geometry::custom(swarm.mesh());
     let places = [

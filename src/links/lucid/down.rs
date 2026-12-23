@@ -248,7 +248,12 @@ pub fn dress(
         // The eye is a little over the ride; the cloud closes over it.
         let wet = at.y + 0.3 < surface;
         heavens.light(scene, wet);
-        let near = (1.0 - (at.y - surface).max(0.0) / 5.0).clamp(0.0, 1.0);
+        // Below it, it closes behind the rider at once, or they would still be in it.
+        let near = if wet {
+            0.0
+        } else {
+            (1.0 - (at.y - surface).max(0.0) / 5.0).clamp(0.0, 1.0)
+        };
         heavens.dent(scene, at, 2.6 * near);
         for node in sea.iter().chain(&fish) {
             scene.set_visible(*node, wet);

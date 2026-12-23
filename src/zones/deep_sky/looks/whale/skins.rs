@@ -173,12 +173,14 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
         let gap = length(p - hole.xyz);
         let empty = smoothstep(0.40, 0.52, gap);
         ghost *= mix(empty, 1.0, hole.w);
-        pale += vec3<f32>(1.0, 0.62, 0.26) * hole.w * exp(-gap * 1.5) * 0.85;
-        ghost = min(ghost + hole.w * exp(-gap * 1.5) * 0.6, 1.0);
+        pale += vec3<f32>(1.0, 0.62, 0.26) * hole.w * exp(-gap * 3.4) * 0.70;
+        ghost = min(ghost + hole.w * exp(-gap * 3.4) * 0.45, 1.0);
     }
     pale = pale / max(ghost, 0.08);
-    c = mix(pale, c, fill) + vec3<f32>(0.75, 0.80, 1.0) * brink * 1.3;
-    let alpha = clamp(mix(ghost, mix(0.72, 0.95, rim), fill) + brink * 0.6, 0.0, 1.0);
+    // The brink is sparks, not fog: from close by it would be a wall of white.
+    let sparks = 0.16 + 0.84 * smoothstep(0.45, 0.80, noise3(p * 6.0 + t * 0.2)) * smoothstep(0.35, 0.7, noise3(p * 17.0));
+    c = mix(pale, c, fill) + vec3<f32>(0.42, 0.58, 1.0) * brink * sparks * 1.2;
+    let alpha = clamp(mix(ghost, mix(0.72, 0.95, rim), fill) + brink * sparks * 0.5, 0.0, 1.0);
     return vec4<f32>(c, alpha);
 }
 "#;

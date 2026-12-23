@@ -64,7 +64,7 @@ pub struct Walks {
 pub fn puff_top(index: usize, at: Vec3) -> Option<f32> {
     let puff = PUFFS.get(index)?;
     let k = (at - puff.at).with_y(0.0).length() / puff.radius;
-    (k < 1.0).then(|| puff.at.y - 0.55 * k * k)
+    (k < 1.0).then_some(puff.at.y - 0.55 * k * k)
 }
 
 /// Her back, belly and half width at `s` of her length, on her own scale.

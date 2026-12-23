@@ -129,7 +129,10 @@ pub fn add(
         )),
     ];
     let mut put = |scene: &mut Scene, mesh: MeshData, look: StandardMaterial, name: &str| {
-        nodes.push(scene.add(Mesh::new(Geometry::custom(mesh), look).with_name(name)));
+        // What coral and brass on the sand would cast is lost in the threads of light.
+        let casts = name.starts_with("sea-rocks") || name.starts_with("pedal");
+        let mesh = Mesh::new(Geometry::custom(mesh), look).with_name(name);
+        nodes.push(scene.add(mesh.with_cast_shadow(casts)));
     };
     put(scene, rocks(), stone, "sea-rocks");
     let coral = |hex: u32| {
@@ -315,9 +318,10 @@ fn corals() -> [MeshData; 4] {
 /// One branch of a coral, and the two or three that grow out of it.
 fn antler(into: &mut Parts, from: Vec3, way: Vec3, long: f32, wide: f32, more: u32, seed: u32) {
     let to = from + way * long;
-    into.cone(from, to, wide, wide * 0.74, 7);
-    into.bead(wide * 0.76, to, UP);
+    // A little into the next one, and round at its tips.
+    into.cone(from - way * wide * 0.4, to, wide, wide * 0.74, 6);
     if more == 0 {
+        into.cone(to, to + way * wide * 0.6, wide * 0.74, wide * 0.2, 6);
         return;
     }
     let side = way.any_orthonormal_vector();
