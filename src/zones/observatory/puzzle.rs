@@ -7,7 +7,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use relic::prelude::*;
 
 use super::shell::{Rect, STAIR};
-use super::{MOUTH_HEIGHT, Mats, SLIDE_ANGLE, dir, wall_point};
+use super::{MOUTH_HEIGHT, Mats, ROOM_RADIUS, SLIDE_ANGLE, SPAWN_EYE, dir, wall_point};
 use crate::interact::PuzzleBuilder;
 use crate::interact::kit::{self, Parts};
 use crate::interact::spec::{
@@ -19,6 +19,7 @@ use crate::interact::wheel::Wheel;
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
 use crate::zone::{Collider, Pose, Visit};
+use crate::zones::last_door::Shut;
 
 /// Times the handwheel goes round until the valve is open, clockwise as one stands before it.
 const VALVE_TURNS: f32 = 2.25;
@@ -66,6 +67,8 @@ pub struct Extras {
     pub signs: TextureId,
     /// Worn fibreglass without a colour of its own.
     pub grime: StandardMaterial,
+    /// The door that somebody comes through at the end of the last lap.
+    pub way_back: Shut,
 }
 
 /// The name of the ball that hangs in the sky once somebody has seen the end of the film.
@@ -92,6 +95,22 @@ fn in_the_sky(scene: &mut Scene, stuff: &Stuff) {
     }
 }
 
+/// The name of all parts of the door that is on the wall for whoever has come through it.
+pub const WAY_BACK: &str = "way-back";
+
+/// Hangs that on the wall behind where one begins, and hides it.
+fn on_the_wall(scene: &mut Scene, door: &Shut) {
+    let out = SPAWN_EYE.with_y(0.0).normalize_or(Vec3::X);
+    let turn = Quat::from_rotation_arc(Vec3::Z, -out);
+    let at = Pose3::new(out * (ROOM_RADIUS - 0.06), turn);
+    for part in door.hang(scene, at) {
+        if let Some(mut node) = scene.node_mut_by_id(part) {
+            node.set_name(WAY_BACK);
+        }
+        scene.set_visible(part, false);
+    }
+}
+
 /// What lies about to be played with, what the goggles show, and the goggles themselves.
 fn loose_things(scene: &mut Scene, extras: &Extras, gameplay: &mut Gameplay) {
     let stuff = &extras.stuff;
@@ -107,6 +126,7 @@ fn loose_things(scene: &mut Scene, extras: &Extras, gameplay: &mut Gameplay) {
     );
     ball.nature.gravity = Nature::HOVERS.gravity;
     in_the_sky(scene, stuff);
+    on_the_wall(scene, &extras.way_back);
     gameplay.items.extend([
         ball,
         things::bucket(scene, stuff, at(-3.65, 0.13, -0.3, 0.9)),

@@ -3,10 +3,11 @@
 
 use relic::prelude::*;
 
-use super::super::Bearing;
+use super::super::{Bearing, Held};
 use super::super::model::summer as shapes;
 use super::super::model::{Wardrobe, summer};
 use super::{Bottom, Casual, Outfit, Pose, Top};
+use crate::interact::kit::plain as made_of;
 use crate::shared::Shared;
 
 /// Which part of a pose a shape follows; `0` is the right limb and `1` the left.
@@ -20,6 +21,7 @@ enum Limb {
     Thigh(usize),
     Shin(usize),
     Foot(usize),
+    Held(Held),
 }
 
 /// One place in a mesh: whose, for what of them, and in which colour of their own, linear.
@@ -41,6 +43,18 @@ pub struct Holiday {
 }
 
 const BOTH: [usize; 2] = [0, 1];
+
+/// `hex` where hardly any light gets to it: down the collar, where there is nobody. Of a light cloth only a cool
+/// grey is left, or one would take it for skin.
+fn within(hex: u32) -> u32 {
+    let part = |at: u32| ((hex >> at) & 0xff) as f32;
+    let grey = 0.30 * part(16) + 0.59 * part(8) + 0.11 * part(0);
+    let pale = (grey / 110.0).min(1.0);
+    [(16, 0.92), (8, 0.98), (0, 1.08)].into_iter().fold(0, |all, (at, cool)| {
+        let own = part(at) * (1.0 - pale) + grey * cool * pale;
+        all | (((own * 0.55).min(255.0) as u32) << at)
+    })
+}
 
 impl Holiday {
     /// Makes everybody in `cast`. Nobody is to be seen before the first [`Self::draw`].
@@ -79,13 +93,15 @@ impl Holiday {
         };
         // Darker than the outside of it, whatever that is.
         let lined = |o: &Outfit| {
-            Some(match o.top {
+            Some(within(match o.top {
                 Top::Blouson { cloth, .. } | Top::Shirt { cloth, .. } => cloth,
                 Top::Print(tint) | Top::Dress(tint) => tint,
                 Top::Uniform(_) => return None,
-            })
+            }))
         };
-        wear(scene, shapes::lining(), jersey, those(&body, &lined), false);
+        // It has no nap that would catch the light.
+        let dark = jersey.with_sheen(0.0, 1.0, 0x000000);
+        wear(scene, shapes::lining(), dark, those(&body, &lined), false);
         let blouson = |o: &Outfit| match o.top {
             Top::Blouson { cloth, .. } => Some(cloth),
             _ => None,
@@ -154,6 +170,7 @@ impl Holiday {
             _ => None,
         };
         let staff = |o: &Outfit| uniform(o).map(|_| 0xffffff);
+        let hands = |o: &Outfit| staff(o).or(o.gloves);
         let [jacket, linen] = shapes::uniform();
         wear(scene, jacket, wardrobe.wool, those(&body, &uniform), true);
         let white = wardrobe.cotton;
@@ -162,14 +179,14 @@ impl Holiday {
             scene,
             shapes::glove(1.0),
             white,
-            those(&fore[..1], &staff),
+            those(&fore[..1], &hands),
             false,
         );
         wear(
             scene,
             shapes::glove(-1.0),
             white,
-            those(&fore[1..], &staff),
+            those(&fore[1..], &hands),
             false,
         );
 
@@ -218,7 +235,7 @@ impl Holiday {
             false,
         );
         // White trainers, but black shoes to a uniform.
-        let shod = |o: &Outfit| Some(uniform(o).map_or(0xf4f1ea, |_| 0x1d1b1c));
+        let shod = |o: &Outfit| Some(uniform(o).map_or(o.shoes, |_| 0x1d1b1c));
         wear(scene, shapes::shoe(), leather, those(&foot, &shod), false);
         let socks = |o: &Outfit| o.socks.then_some(uniform(o).map_or(0xf6f4ee, |_| 0x20222c));
         wear(scene, shapes::sock(), jersey, those(&foot, &socks), false);
@@ -230,6 +247,20 @@ impl Holiday {
             those(&body, &ring),
             false,
         );
+        let things = [
+            (Held::Radio, shapes::radio(), made_of(0xffffff, 0.42, 0.0), made_of(0xffffff, 0.28, 0.85), 0xc4c6ca),
+            (Held::Ball, shapes::ball(), summer::vinyl(), summer::vinyl(), 0xf2eee4),
+            (Held::Cone, shapes::cone(), made_of(0xffffff, 0.35, 0.0), made_of(0xffffff, 0.8, 0.0), 0xc98a4a),
+            (Held::Towel, shapes::towel(), jersey, jersey, 0xf2ead8),
+        ];
+        for (what, [own, same], look, rest, hex) in things {
+            let has = |o: &Outfit| o.holds.filter(|(held, _)| *held == what);
+            let held = [Limb::Held(what)];
+            let theirs = |o: &Outfit| Some(has(o)?.1);
+            let every = |o: &Outfit| has(o).map(|_| hex);
+            wear(scene, own, look, those(&held, &theirs), true);
+            wear(scene, same, rest, those(&held, &every), false);
+        }
         all
     }
 
@@ -263,6 +294,15 @@ impl Holiday {
         self.parts.iter().map(|part| part.node)
     }
 
+    /// Takes everybody's shadow away: nobody would miss those of people who are far off.
+    pub fn throws_no_shadow(&self, scene: &mut Scene) {
+        for part in &self.parts {
+            if let Some(mesh) = scene.instanced_mesh_mut(part.node) {
+                mesh.cast_shadow = false;
+            }
+        }
+    }
+
     /// Puts everybody where `guest` has them, and whoever it has not out of sight.
     pub fn draw(&self, scene: &mut Scene, guest: impl Fn(usize) -> Option<Casual>) {
         let mut poses = self.poses.borrow_mut();
@@ -284,8 +324,21 @@ impl Holiday {
                         Limb::Thigh(i) => *pose.thighs.get(i)?,
                         Limb::Shin(i) => *pose.shins.get(i)?,
                         Limb::Foot(i) => *pose.feet.get(i)?,
+                        Limb::Held(what) => {
+                            let (held, at, turn) = pose.held?;
+                            (held == what).then_some((at, turn))?
+                        }
                     };
-                    let size = Vec3::splat(pose.size);
+                    let (wide, deep) = (pose.wide, pose.deep);
+                    let size = pose.size
+                        * match *limb {
+                            Limb::Body | Limb::Dress(_) | Limb::Held(Held::Towel) => {
+                                Vec3::new(wide, 1.0, deep)
+                            }
+                            Limb::Foot(_) | Limb::Held(_) => Vec3::ONE,
+                            // They hang along `-Y`.
+                            _ => Vec3::new(0.5, 0.0, 0.5) * (wide + deep) + Vec3::Y,
+                        };
                     let place = Mat4::from_scale_rotation_translation(size, turn, at);
                     Some((place, *colour))
                 })

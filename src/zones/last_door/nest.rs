@@ -5,46 +5,33 @@
 //! There are always as many of them. One that has grown past the player comes again as the smallest, too
 //! small to be seen, and in the next colour.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::frames::{
-    self, DEEP, FINE, GOLD, HOLE, IRON, KINDS, MEDAL, MEDALS, OUTER, RIM, ROSE, ring,
-};
 use super::state::{GROWS, LastDoor, smooth};
-use super::{BEHIND, DOOR, FAR};
-use crate::interact::kit::plain;
+use super::{BEHIND, DOOR};
 use crate::neon::hue;
-use crate::vision::{Bloom, Stuff, pane_colour, petals};
+use crate::vision::{Stuff, pane_colour};
 
-/// Frames there are at a time, and how many of them the player has behind them.
-const FRAMES: usize = 17;
-const PAST: i64 = 3;
-/// Seconds a frame takes to go round once, and a medallion.
-const ROUND: f32 = 110.0;
-const TURN: f32 = 26.0;
-/// How bright the glass is, and the tubes.
-const GLASS: f32 = 1.5;
-const TUBES: f32 = 2.6;
-/// Lamps that go along with the frames.
-const LAMPS: usize = 5;
-/// The shares of the picture's height below which something large is made with fewer pieces, and the same for medallions
-/// and wheels, which have more to them.
-const SMALL: [f32; 2] = [0.8, 0.3];
-const SMALL_ROSE: [f32; 2] = [0.3, 0.09];
+mod flocks;
+mod lamps;
+mod order;
 
-/// One kind of thing that frames have: where on them, and how fast it turns by itself.
-#[derive(Clone, Debug)]
-struct Flock {
-    node: NodeId,
-    on: Vec<Mat4>,
-    /// Colours round the wheel, if they go with the frame's.
-    hues: Vec<f32>,
-    spins: f32,
-    /// The kind of frame that has it, if not all do.
-    kind: Option<i64>,
-}
+use flocks::{Flock, Shines, Spins};
+use lamps::Lamps;
+use order::{FRAMES, dawns, frame_in, has, leans, size, stands, tint, turned, winds, wound};
+
+/// How bright the glass is, and the tubes, at first and in the end.
+const GLASS: [f32; 2] = [0.7, 1.9];
+const TUBES: [f32; 2] = [0.9, 3.0];
+/// Which frame is the first with any light of its own, and after how many more all of them have it: it comes towards
+/// the player out of the depth.
+const LIGHTS: [f32; 2] = [3.0, 4.0];
+/// How much brighter they are where there is nothing but light.
+const ALONE: f32 = 1.45;
+/// Things of which a frame has more than this are too small for it to matter whether they are in the shade.
+const SHADED: usize = 80;
 
 /// The nest.
 #[derive(Clone, Debug)]
@@ -52,290 +39,166 @@ pub(super) struct Nest {
     flocks: Vec<Flock>,
     /// Which frame of all there ever were stands in each place.
     ids: [i64; FRAMES],
-    lamps: [usize; LAMPS],
+    lamps: Lamps,
+    /// How often it has still to be drawn as it fades, before anybody has seen any of it.
+    warms: u8,
 }
 
-/// The number of the frame in place `slot` once `passed` have gone by.
-fn frame_in(slot: usize, passed: f32) -> i64 {
-    let first = passed.floor() as i64 - PAST;
-    first + (slot as i64 - first).rem_euclid(FRAMES as i64)
-}
-
-/// How far before the point they run to frame `id` stands, if they are all the way open.
-fn stands(id: i64, passed: f32) -> f32 {
-    (FAR + BEHIND) * GROWS.powf(passed - id as f32)
-}
-
-/// How large the nest is when it is `open` so far.
-fn size(open: f32) -> f32 {
-    (-(1.0 - smooth(open)) * 7.5).exp()
-}
-
-/// Which way round frame `id` has turned.
-fn turned(id: i64, time: f32) -> f32 {
-    let way = if id.rem_euclid(2) == 0 { 1.0 } else { -1.0 };
-    way * time * TAU / ROUND + id as f32 * 0.41
-}
-
-/// The colour of frame `id`: each a step further round the wheel.
-fn tint(id: i64) -> f32 {
-    id as f32 * 0.115
-}
+/// Times it is drawn like that, a point behind the door: what fades is drawn in another way than what does not, and
+/// the first time is a slow one.
+const WARMS: u8 = 3;
 
 impl Nest {
     /// Hangs it, small and dark until [`Self::draw`]. The frames are gilded with `gilt`.
     pub fn new(scene: &mut Scene, stuff: &Stuff, gilt: StandardMaterial) -> Self {
-        let lead = plain(0x2a_28_2c, 0.45, 0.8);
-        let leaded = Stuff {
-            iron: lead,
-            glass: stuff.glass,
-        };
-        let scales = Stuff {
-            iron: lead,
-            glass: gilt,
-        };
-        let mut flocks = Vec::new();
-        let mut add = |scene: &mut Scene,
-                       mesh: InstancedMesh,
-                       on: &[Mat4],
-                       hues: Vec<f32>,
-                       spins: f32,
-                       kind: Option<i64>| {
-            let node = scene.add_instanced_mesh(mesh);
-            flocks.push(Flock {
-                node,
-                on: on.to_vec(),
-                hues,
-                spins,
-                kind,
-            });
-        };
-        let made =
-            |mesh: &dyn Fn(u32) -> MeshData, stuff: StandardMaterial, on: &[Mat4], name: &str| {
-                let small = if on.len() > 1 { SMALL_ROSE } else { SMALL };
-                let [fine, rest @ ..] = FINE.map(|fine| Geometry::custom(mesh(fine)));
-                let all = InstancedMesh::from_matrices(fine, stuff, on.repeat(FRAMES));
-                (small.into_iter().zip(rest))
-                    .fold(all, |all, (share, coarser)| {
-                        all.with_screen_height_lod(share, coarser)
-                    })
-                    .with_name(name)
-                    .with_pickable(false)
-                    .with_cast_shadow(false)
-            };
-        let v = Vec2::new;
-        // The reveal: two rows of panes that face the way through. On one kind of frame a rose of three rows, on
-        // another scales of gold that lie over each other.
-        for (line, folds, slim, hues, stuff, kind) in [
-            (
-                [v(HOLE, -0.012), v(HOLE, -DEEP + 0.010)],
-                48,
-                1.42,
-                Some((0.0, 0.08)),
-                &leaded,
-                None,
-            ),
-            (
-                [v(RIM + 0.002, -0.020), v(OUTER, -0.034)],
-                46,
-                1.12,
-                Some((0.34, 0.50)),
-                &leaded,
-                Some(ROSE),
-            ),
-            (
-                [v(RIM + 0.002, -0.018), v(OUTER, -0.030)],
-                38,
-                0.92,
-                None,
-                &scales,
-                Some(GOLD),
-            ),
-        ] {
-            let bloom = Bloom::over(&line, folds, slim, 0.0, hues.unwrap_or_default());
-            let on: Vec<Mat4> = bloom.places().map(|(at, _)| at).collect();
-            let colours: Vec<f32> = bloom.places().map(|(_, hue)| hue).collect();
-            let (frame, pane) = petals(stuff, &on.repeat(FRAMES));
-            let frame = frame.with_cast_shadow(false);
-            add(scene, frame, &on, Vec::new(), 0.0, kind);
-            let colours = if hues.is_some() { colours } else { Vec::new() };
-            add(scene, pane, &on, colours, 0.0, kind);
-        }
-        let one = [Mat4::IDENTITY];
-        let gold = made(&frames::moulding, gilt, &one, "nest-moulding");
-        add(scene, gold, &one, Vec::new(), 0.0, None);
-        let dark = plain(0x14_10_1e, 0.34, 0.6);
-        for (stuff, kind) in [(dark, ROSE), (gilt, GOLD)] {
-            let back = made(&frames::plate, stuff, &one, "nest-plate");
-            add(scene, back, &one, Vec::new(), 0.0, Some(kind));
-        }
-        let iron = made(&frames::scrolls, stuff.iron, &one, "nest-scrolls");
-        add(scene, iron, &one, Vec::new(), 0.0, Some(IRON));
-        let light = plain(0xff_ff_ff, 0.6, 0.0);
-        let lit = made(&frames::tubes, light, &one, "nest-tubes");
-        add(scene, lit, &one, vec![0.5], 0.0, None);
-
-        // Medallions: large ones in the iron, small ones on the gold.
-        let places = |count: usize, (out, large): (f32, f32), from: f32, z: f32| -> Vec<Mat4> {
-            ring(count, out, from)
-                .map(|(_, at)| {
-                    Mat4::from_translation(at + Vec3::Z * z) * Mat4::from_scale(Vec3::splat(large))
-                })
-                .collect()
-        };
-        let medals = places(MEDALS, MEDAL, 0.0, 0.0);
-        let studs = places(12, ((RIM + OUTER) * 0.5, 0.040), 0.5, 0.004);
-        for (shape, on, from, step, spins, kind) in [
-            (
-                frames::medallion as fn(bool, u32) -> MeshData,
-                &medals,
-                0.45,
-                0.02,
-                TURN,
-                IRON,
-            ),
-            (frames::medallion, &studs, 0.30, 0.0, TURN, GOLD),
-        ] {
-            let metal = made(&|fine| shape(true, fine), gilt, on, "nest-metal");
-            add(scene, metal, on, Vec::new(), spins, Some(kind));
-            let glass = made(&|fine| shape(false, fine), stuff.glass, on, "nest-glass");
-            let hues = (0..on.len()).map(|k| from + k as f32 * step).collect();
-            add(scene, glass, on, hues, spins, Some(kind));
-        }
-        let lamps = std::array::from_fn(|_| {
-            scene.add_point_light(PointLight::new(Vec3::ZERO, 0xff_ff_ff, 0.0, 26.0))
-        });
         Self {
-            flocks,
+            flocks: flocks::all(scene, stuff, gilt),
             ids: [i64::MIN; FRAMES],
-            lamps,
+            lamps: Lamps::new(scene),
+            warms: WARMS,
         }
     }
 
-    /// Draws it as `door` has it at `time`.
-    pub fn draw(&mut self, scene: &mut Scene, door: &LastDoor, time: f32) {
-        let (open, passed) = (door.open, door.passed);
-        let there = open > 0.002;
-        let light = smooth(open * 1.6) * (1.0 - 0.72 * door.weary());
+    /// Draws it as `door` has it.
+    pub fn draw(&mut self, scene: &mut Scene, door: &LastDoor) {
+        let warms = self.warms > 0;
+        self.warms = self.warms.saturating_sub(1);
+        let (open, passed) = (door.open.max(if warms { 0.003 } else { 0.0 }), door.passed);
+        let faint = if warms { 0.999 } else { door.there() };
+        let there = open > 0.002 && faint > 0.002;
+        let light = smooth(open * 1.6);
+        let heat = door.heat();
+        let of = |[calm, wild]: [f32; 2]| light * (calm + (wild - calm) * heat);
         let point = DOOR - Vec3::Z * BEHIND;
         let grown = size(open);
         let mut fresh = [false; FRAMES];
         let mut frames = [Mat4::IDENTITY; FRAMES];
-        for slot in 0..FRAMES {
-            let id = frame_in(slot, passed);
+        let mut straight = [Mat4::IDENTITY; FRAMES];
+        let order: [i64; FRAMES] = std::array::from_fn(|slot| frame_in(slot, passed));
+        for (slot, id) in order.into_iter().enumerate() {
             // Nobody who looks at the door sees what is behind them.
-            let behind = door.ahead && stands(id, passed) > (FAR + BEHIND) * GROWS;
             if there {
                 fresh[slot] = id != self.ids[slot];
                 self.ids[slot] = id;
             }
-            let large = stands(id, passed) * grown * f32::from(u8::from(!behind));
+            let far = stands(id, passed) * grown;
+            let behind = door.ahead && far > (door.before() + BEHIND) * GROWS;
+            let large = far * f32::from(u8::from(!behind));
             frames[slot] = Mat4::from_scale_rotation_translation(
                 Vec3::splat(large),
-                Quat::from_rotation_z(turned(id, time)),
+                leans(id, door.turns) * Quat::from_rotation_z(turned(id, door.turns)),
+                point + winds(id, door.turns, heat) * large + Vec3::Z * large,
+            );
+            // Ribbons neither lean nor stray, or they would not meet.
+            straight[slot] = Mat4::from_scale_rotation_translation(
+                Vec3::splat(large),
+                Quat::IDENTITY,
                 point + Vec3::Z * large,
             );
         }
         let ids = &self.ids;
-        for flock in &self.flocks {
+        // What is behind the door is dark, so that nothing is as bright as the door.
+        let shade: [f32; FRAMES] = std::array::from_fn(|slot| {
+            0.25 + 0.75 * smooth((stands(ids[slot], passed) * grown - BEHIND * 0.9) / 7.0)
+        });
+        // Colour comes out of the depth, and goes through it in long waves.
+        let glows: [f32; FRAMES] = std::array::from_fn(|slot| {
+            let id = ids[slot] as f32;
+            let wave = (TAU * (id * 0.2 + door.turns / 11.0)).sin();
+            let lit = if has(ids[slot]) & has::LIGHT != 0 {
+                ALONE
+            } else {
+                1.0
+            };
+            // As it goes out it is never darker than the morning behind it.
+            let shade = 1.0 + (shade[slot] - 1.0) * smooth(faint * 1.6);
+            lit * shade * smooth((id.abs() - LIGHTS[0]) / LIGHTS[1]) * (1.0 + 0.5 * heat * wave)
+        });
+        for flock in &mut self.flocks {
+            let faint = if flock.shines == Shines::Not || flock.large {
+                faint.min(door.metal(flock.later))
+            } else {
+                faint
+            };
+            let there = there && faint > 0.02;
             scene.set_visible(flock.node, there);
             let Some(mesh) = scene.instanced_mesh_mut(flock.node).filter(|_| there) else {
                 continue;
             };
+            mesh.material.opacity = faint;
+            mesh.material.blend_mode = if faint < 1.0 {
+                BlendMode::Alpha
+            } else {
+                BlendMode::Opaque
+            };
+            // What is most solid is drawn first and what is nearly gone last, or that would cut its shape out of the rest;
+            // and in the end there is no shade any more where there is hardly anything.
+            mesh.render_order = -1 - (faint * 1000.0) as i32;
+            let gone = if flock.shines == Shines::Not || flock.large {
+                0.1
+            } else {
+                0.3
+            };
+            mesh.material.depth_write = faint > gone;
             let each = flock.on.len();
-            let own = (flock.spins > 0.0)
-                .then(|| Mat4::from_rotation_z(-time * TAU / flock.spins.max(1.0)));
+            let round = |seconds: f32| Mat4::from_rotation_z(-door.turns * TAU / seconds);
+            let (before, after) = match flock.spins {
+                Spins::Not => (Mat4::IDENTITY, Mat4::IDENTITY),
+                Spins::Each(seconds) => (Mat4::IDENTITY, round(seconds)),
+                Spins::Together(seconds) => (round(seconds), Mat4::IDENTITY),
+            };
+            let wound: [Mat4; FRAMES] = match flock.winds {
+                Some(winds) => std::array::from_fn(|slot| {
+                    straight[slot] * Mat4::from_rotation_z(wound(ids[slot], winds, door.turns))
+                }),
+                None => frames,
+            };
             mesh.refit_matrices(|i, matrix| {
-                let on = flock.on[i % each];
-                let has = (flock.kind).is_none_or(|kind| ids[i / each].rem_euclid(KINDS) == kind);
-                *matrix = if has {
-                    frames[i / each] * own.map_or(on, |own| on * own)
+                let (on, slot) = (flock.on[i % each], i / each);
+                *matrix = if has(ids[slot]) & flock.needs != 0 {
+                    wound[slot] * before * on * after
                 } else {
                     Mat4::from_scale(Vec3::ZERO)
                 };
             });
-            if flock.hues.is_empty() {
-                continue;
-            }
-            let tubes = flock.hues.len() == 1;
-            mesh.material.emissive = light * if tubes { TUBES } else { GLASS };
-            for slot in (0..FRAMES).filter(|slot| fresh[*slot]) {
-                for (k, own) in flock.hues.iter().enumerate() {
-                    let id = ids[slot];
-                    let around = tint(id) + own;
-                    let colour = if tubes {
-                        let [r, g, b, _] = hue(around);
-                        [r, g, b]
-                    } else {
-                        pane_colour(around, (id as u32).wrapping_mul(977).wrapping_add(k as u32))
-                    };
-                    mesh.set_color_at(slot * each + k, colour);
+            mesh.material.emissive = match flock.shines {
+                Shines::Not => {
+                    // Of the small things on them nobody sees that.
+                    for (slot, shade) in shade.iter().enumerate().filter(|_| each <= SHADED) {
+                        for k in 0..each {
+                            mesh.set_color_at(slot * each + k, [*shade; 3]);
+                        }
+                    }
+                    continue;
+                }
+                Shines::Glass => of(GLASS),
+                Shines::Tubes => of(TUBES),
+            };
+            let pieces = flock.hues.len();
+            for slot in 0..FRAMES {
+                let id = ids[slot];
+                for k in (0..pieces).filter(|_| has(id) & flock.needs != 0) {
+                    let tone = &mut flock.tones[slot * pieces + k];
+                    if fresh[slot] {
+                        let around = dawns(id, tint(id) + flock.hues[k]);
+                        *tone = if flock.shines == Shines::Glass {
+                            let one = (id as u32).wrapping_mul(977).wrapping_add(k as u32);
+                            pane_colour(around, one)
+                        } else {
+                            let [r, g, b, _] = hue(around);
+                            [r, g, b]
+                        };
+                    }
+                    // Ribbons have no colour but their light.
+                    let more = if flock.winds.is_some() { 1.4 } else { 1.0 };
+                    let glows = (0.06 + 0.94 * glows[slot]) * more;
+                    mesh.set_color_at(slot * each + k, tone.map(|c| c * glows));
                 }
             }
         }
-        // The lamps are in the frames between the player and the door, and come and go gently.
-        for (n, lamp) in self.lamps.into_iter().enumerate() {
-            let first = passed.floor() as i64;
-            let id = first + (n as i64 - first).rem_euclid(LAMPS as i64);
-            let along = ((id as f32 - passed + 1.0) / LAMPS as f32).clamp(0.0, 1.0);
-            let far = stands(id, passed) * grown;
-            let angle = 0.7 + n as f32 * 2.2 % 1.8;
-            let at = Vec3::new(angle.cos(), angle.sin(), 0.0) * far * HOLE * 0.85;
-            if let Some(light_at) = scene.point_lights_mut().get_mut(lamp) {
-                let [r, g, b, _] = hue(tint(id) + 0.1);
-                // Gold is to stay gold.
-                light_at.color = [r, g, b].map(|c| 0.6 * c + 0.4);
-                light_at.color[2] *= 0.7;
-                light_at.position = point + Vec3::Z * far + at;
-                light_at.intensity = light * (along * PI).sin() * (2.4 + far * far * 0.07);
-            }
-        }
+        self.lamps.draw(scene, door, (grown, faint * light));
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::OPENING;
-    use super::*;
-
-    /// Whatever the player walks, there is a frame wherever there was one, and none is missing.
-    #[test]
-    fn the_nest_looks_the_same_however_far_one_goes() {
-        let spots = |passed: f32| {
-            let mut all: Vec<f32> = (0..FRAMES)
-                .map(|slot| stands(frame_in(slot, passed), passed))
-                .collect();
-            all.sort_by(f32::total_cmp);
-            all
-        };
-        let first = spots(0.0);
-        for pair in first.windows(2) {
-            assert!((pair[1] / pair[0] - GROWS).abs() < 1e-3);
-        }
-        for passed in [-17.0, 1.0, 64.0, 500.0] {
-            for (a, b) in first.iter().zip(spots(passed)) {
-                assert!((a / b - 1.0).abs() < 1e-3, "{passed}: {a} and {b}");
-            }
-        }
-        // The smallest is born behind the door, where nobody sees it, and the largest goes well behind the player.
-        let hides = OPENING.x * 0.5 * (FAR + BEHIND) / FAR;
-        assert!(first[0] * OUTER < hides, "{}", first[0]);
-        assert!(first[FRAMES - 1] > 2.0 * (FAR + BEHIND));
-    }
-
-    #[test]
-    fn no_frame_jumps_while_one_walks() {
-        let mut was: Vec<(i64, f32)> = Vec::new();
-        for step in 0..400 {
-            let passed = step as f32 * 0.02;
-            let now: Vec<(i64, f32)> = (0..FRAMES)
-                .map(|slot| frame_in(slot, passed))
-                .map(|id| (id, stands(id, passed)))
-                .collect();
-            for (a, b) in was.iter().zip(&now).filter(|(a, b)| a.0 == b.0) {
-                assert!((b.1 / a.1 - 1.0).abs() < 0.01);
-            }
-            was = now;
-        }
-    }
-}
+mod tests;

@@ -26,8 +26,9 @@ const PANES: [&[u32]; 9] = [
 /// How common each kind is.
 const PANE_WEIGHTS: [f32; 9] = [0.4, 0.14, 0.08, 0.12, 0.07, 0.06, 0.04, 0.05, 0.04];
 
-/// Builds the iron frames and the panes of every side window and of the round window.
-pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
+/// Builds the iron frames and the panes of every side window and of the round window. Returns the panes, with
+/// what is nailed over some of them.
+pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) -> Vec<NodeId> {
     let mut frame = Part::new();
     let mut glass = Part::new();
     let mut grime = Part::new();
@@ -256,16 +257,19 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     }
 
     stage.emit(frame, mats.iron, Emit::PROP);
-    stage.emit(glass, mats.pane, Emit::GHOST);
-    stage.emit(grime, mats.pane_dim, Emit::GHOST);
-    stage.emit(shade, mats.black, Emit::PROP);
-    stage.emit(boards, mats.wood_dark, Emit::GHOST);
-    stage.emit(tin, mats.tin, Emit::GHOST);
+    let mut panes = stage.emit(glass, mats.pane, Emit::GHOST);
+    panes.extend(stage.emit(grime, mats.pane_dim, Emit::GHOST));
+    panes.extend(stage.emit(shade, mats.black, Emit::PROP));
+    panes.extend(stage.emit(boards, mats.wood_dark, Emit::GHOST));
+    panes.extend(stage.emit(tin, mats.tin, Emit::GHOST));
+    panes
 }
 
 /// Builds the four door leaves, each a row of planks with an arched top, ledged and braced on
-/// the inside. `swing` is the angle each leaf stands open, inward from closed.
-pub(super) fn doors(stage: &mut Stage, mats: &Mats) {
+/// the inside. `swing` is the angle each leaf stands open, inward from closed. Returns their meshes, and what
+/// stops whoever walks into them.
+pub(super) fn doors(stage: &mut Stage, mats: &Mats) -> (Vec<NodeId>, Vec<Collider>) {
+    let mut solids = Vec::new();
     let mut timber = Part::new();
     let mut iron = Part::new();
     // (track, hinge side, swing in radians)
@@ -332,12 +336,13 @@ pub(super) fn doors(stage: &mut Stage, mats: &Mats) {
             6,
         );
         let centre = m.transform_point3(Vec3::new(DOOR_HALF * 0.5, 2.9, 0.0));
-        stage.colliders.push(Collider::Box {
+        solids.push(Collider::Box {
             center: centre,
             half_extents: Vec3::new(DOOR_HALF * 0.5, 2.9, 0.07),
             rotation: rot,
         });
     }
-    stage.emit(timber, mats.door, Emit::PROP);
-    stage.emit(iron, mats.iron, Emit::GHOST);
+    let mut leaves = stage.emit(timber, mats.door, Emit::PROP);
+    leaves.extend(stage.emit(iron, mats.iron, Emit::GHOST));
+    (leaves, solids)
 }

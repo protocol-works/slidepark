@@ -52,6 +52,7 @@ const MAX_WAITING: usize = 3;
 /// relief, or because the first scene only made something else of them. The decoded textures that
 /// a scene shows outlive it, its files do not, apart from these.
 const KEPT: &[&str] = &[
+    "cinema/curtain_height.jpg",
     "cinema/film_atlas.jpg",
     "cistern/brick_height.jpg",
     "cistern/floor_height.jpg",
@@ -63,6 +64,7 @@ const KEPT: &[&str] = &[
     "greenhouse/sky.jpg",
     "hall/ceiling_albedo.jpg",
     "hall/ceiling_height.jpg",
+    "house/sack_height.jpg",
     "observatory/ashlar_normal.jpg",
     "whale/ply_height.jpg",
     "whale/sawn_height.jpg",

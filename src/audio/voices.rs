@@ -11,6 +11,7 @@ mod hotel;
 mod house;
 mod miniature;
 mod pier;
+mod terminus;
 
 use relic::prelude::Vec3;
 
@@ -63,22 +64,25 @@ pub const BOOTH: Vec3 = Vec3::new(1.2, 5.5, 10.7);
 pub const FIRST_ROW: Vec3 = Vec3::new(1.4, 1.2, -3.4);
 
 /// All of them, by room.
-const ROOMS: [&[Voice]; 6] = [
+const ROOMS: [&[Voice]; 7] = [
     house::VOICES,
     pier::VOICES,
     hotel::VOICES,
     miniature::VOICES,
     deep_sky::VOICES,
+    terminus::VOICES,
     depot::VOICES,
 ];
 
 /// How many there are.
-pub const COUNT: usize = ROOMS[0].len()
-    + ROOMS[1].len()
-    + ROOMS[2].len()
-    + ROOMS[3].len()
-    + ROOMS[4].len()
-    + ROOMS[5].len();
+pub const COUNT: usize = {
+    let (mut count, mut k) = (0, 0);
+    while k < ROOMS.len() {
+        count += ROOMS[k].len();
+        k += 1;
+    }
+    count
+};
 
 /// All of them, in the order of their indices.
 pub fn all() -> impl Iterator<Item = &'static Voice> {

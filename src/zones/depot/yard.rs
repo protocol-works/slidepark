@@ -11,7 +11,8 @@ use super::{DOOR_HALF, HALF_L, Mats, TRACKS, WALL_T};
 
 /// Builds the yard outside the doors: setts, the tracks running on, tram poles, a thicket,
 /// and the valley as a painted backdrop. Also closes the doorways to the player.
-pub(super) fn build(stage: &mut Stage, mats: &Mats) {
+/// Returns the meshes of that backdrop, those of the scrub, and the ground.
+pub(super) fn build(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 3] {
     let mut ground = Part::new();
     let mut weeds = Part::new();
     let mut rust = Part::new();
@@ -88,7 +89,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         let x = side * rng.range(9.0, 34.0);
         bush(Vec3::new(x, 0.0, z), rng.range(7.0, 13.0), &mut rng);
     }
-    stage.emit(scrub, mats.shrub, Emit::GHOST);
+    let scrub = stage.emit(scrub, mats.shrub, Emit::GHOST);
     // Tram poles with bracket arms.
     for (x, z, lean) in [
         (-5.6_f32, -27.0_f32, 0.03_f32),
@@ -167,9 +168,9 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             Vec3::new(track + DOOR_HALF + 0.2, 7.0, z0 + 0.12),
         );
     }
-    stage.emit(ground, mats.setts, Emit::GHOST.no_mirror());
+    let ground = stage.emit(ground, mats.setts, Emit::GHOST.no_mirror());
     stage.emit(weeds, mats.weeds, Emit::GHOST.no_mirror());
     stage.emit(rust, mats.rust, Emit::GHOST);
     stage.emit(wire, mats.wire, Emit::GHOST.no_mirror());
-    stage.emit(backdrop, mats.valley, Emit::GHOST);
+    [stage.emit(backdrop, mats.valley, Emit::GHOST), scrub, ground]
 }

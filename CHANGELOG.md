@@ -9,9 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The last door of the fourth lap: through the diamond it stands amid frames within frames that nobody ever gets to
-  the end of, and without the goggles it is six steps away on an empty sea at dawn. Whoever lays the goggles down on the
-  table beside it can open it, and walks through it into the observatory of the first lap without a change of scene.
+- Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
+  Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
+  into a hall of iron and leaded glass that the two of them build together. The tram has caught
+  something on its trolley pole, and with that in the goggles the place lies at the bottom of a sea at night, a
+  broken stair holds, and the wall of the clock tower is a floor. The conductor is a head too short for the rope.
+  On the last night the great clock opens by thirds to whatever it hears, under a tunnel of glass rings that turn
+  against each other up to the station overhead. The diamond means something on every visit: a sea, then a
+  time that stands still with a ball, five oranges and half an ice cream in the air, then a tower that everything
+  hangs towards, and on the last night the first one again, with nobody there.
+- The last door of the fourth lap: a door on an empty sea at dawn. The first look through the diamond puts a tunnel of
+  frames within frames round the way there: bare hoops of wire first, then gold and leaded glass, then ribbons of lit glass
+  that wind round it in three layers, then nothing but lines of light and beads of glass, and at last the ribbons again in
+  the colours of the morning. The way is as a rubber band is: all of the tunnel goes by while the door hardly comes any
+  nearer, and then all at once it is there, ajar, with a warm light in the gap. Once the goggles are laid down on the table
+  the tunnel dissolves from the outside in, down to its lines of light, and a rose daybreak comes through it; the diamond
+  rises out of them and becomes the morning star. Whoever opens the door walks through it into the observatory of the first
+  lap without a change of scene. Whoever turns round there sees it on the wall, shut, with the morning under it.
 - The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
   funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
   that show another room with true depth (`src/portal.rs`).
@@ -26,7 +40,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evening with the night in it, and the two tracks outside leave the ground and wind round one another up
   to it, through a funnel of neon and with the paving of the yard along. While they wait there are a
   ball, a boombox and a photo booth. Their clothes are of knitted cotton, twill and nylon, with folds
-  where somebody would bend. Today three lamps under the roof burn again that had been dead for years.
+  where somebody would bend, and no two guests are built alike: some hold an ice cream, a towel, a radio, a ball
+  or a hand. Today three lamps under the roof burn again that had been dead for years.
+- August 1988 in the depot is a shed at work: clean brick and swept concrete, both cars in fresh gloss with gold
+  lining, whole windows with the evening in them, and a clock that goes. When the late tram leaves, one track tears
+  out of the floor with the concrete still on it, and night fills the windows.
+- Whoever is in the late tram when it leaves the ground goes up with it. Outside the whole shed changes: petals of lit
+  glass grow round every window and along the walls, the bunting turns into petals, and drums, crates and
+  benches drift up round the car.
+- The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
+  conductor punches it as a ticket.
 - The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
   dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
   the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its
@@ -376,6 +399,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Things that fade and still write depth are drawn in order and shaded only where they are seen (Relic branch
+  `feat/draw-order`): the dearest moment of the last door's fade went from 25 ms to 18 ms on a busy machine.
 - The slides' tubes are lighter: straight stretches have fewer rings, vertices that are the same are
   shared, the ribs have 64 sides, and closed tubes that are never seen from outside have no flanges,
   bolts and strips there. Laps one to three take 37 MiB less for their meshes (596 to 559 MiB).

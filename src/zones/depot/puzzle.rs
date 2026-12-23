@@ -92,6 +92,14 @@ pub fn plan(power: Power) -> PuzzleBuilder {
     })
 }
 
+/// The strings of flags of the summer: from where to where, and how far each sags.
+pub(super) fn strings() -> [(Vec3, Vec3, f32); 4] {
+    [-14.0_f32, -5.0, 4.0, 13.0].map(|z| {
+        let end = |side: f32| Vec3::new(side * (HALF_W - 0.25), 5.4, z - side * 1.2);
+        (end(-1.0), end(1.0), 0.8)
+    })
+}
+
 /// What passengers left behind, bottles on the workbench, a bell, and flags for the day the
 /// last tram was not yet the last.
 fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
@@ -114,13 +122,9 @@ fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
     let (bell, swings) = things::bell(scene, stuff, wall, Vec3::NEG_X, gameplay.marks.len());
     gameplay.marks.push(bell);
     gameplay.effects.extend(swings);
-    let strings = [-14.0_f32, -5.0, 4.0, 13.0].map(|z| {
-        let end = |side: f32| Vec3::new(side * (HALF_W - 0.25), 5.4, z - side * 1.2);
-        (end(-1.0), end(1.0), 0.8)
-    });
     let shown = |node| Effect::new(Trigger::Then, 0.0, EffectKind::Show(node));
     gameplay.effects.extend(
-        things::buntings(scene, stuff, &strings)
+        things::buntings(scene, stuff, &strings())
             .into_iter()
             .map(shown),
     );

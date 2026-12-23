@@ -28,9 +28,12 @@ impl Game {
                     steps = self.play.steps(zone);
                     open = self.play.progress(zone, &loaded.zone.gameplay).1;
                 }
-                if let Some(film) = self.play.film(zone) {
-                    (curtain, puzzled) = (film.acts.curtain, film.acts.puzzled);
+                let acts = self.play.film(zone).map(|film| &film.acts);
+                if let Some(told) = acts.and_then(|acts| acts.told) {
+                    steps = u8::MAX.checked_shr(8 - u32::from(told.min(8))).unwrap_or(0);
                 }
+                curtain = acts.map_or(0.0, |acts| acts.curtain);
+                puzzled = acts.is_some_and(|acts| acts.puzzled);
                 Some(Place::room(zone))
             }
             Mode::Ride { link, .. } => Some(Place::Ride {

@@ -62,6 +62,12 @@ impl ZoneRuntime {
         (self.film.as_ref()).is_none_or(|film| film.acts.absent_toys & bit == 0)
     }
 
+    /// Whether fixture `index` is there to be used.
+    pub fn has_fixture(&self, index: usize) -> bool {
+        let bit = 1_u32.checked_shl(index as u32).unwrap_or(0);
+        (self.film.as_ref()).is_none_or(|film| film.acts.absent_fixtures & bit == 0)
+    }
+
     /// The film set and what it has come to.
     fn set<'a>(&'a mut self, gameplay: &'a Gameplay) -> Option<(&'a FilmSet, &'a mut FilmState)> {
         Some((gameplay.film.as_ref()?, self.film.as_mut()?))

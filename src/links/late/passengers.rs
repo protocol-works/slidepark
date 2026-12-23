@@ -14,7 +14,7 @@ use crate::interact::spec::Pose3;
 use crate::interact::things::{Stuff, beach_ball};
 use crate::links::meshkit::smooth;
 use crate::links::tram::car::FLOOR;
-use crate::zones::guests::summer::aboard::{OUTFITS, SEATS, SIDE, SIZES};
+use crate::zones::guests::summer::aboard::{OUTFITS, SEATS, SIDE, like};
 use crate::zones::guests::summer::{Casual, Holiday, Outfit};
 use crate::zones::guests::{Act, Bearing};
 
@@ -114,13 +114,14 @@ impl Passengers {
     pub(super) fn new(scene: &mut Scene, stuff: &Stuff, body: NodeId) -> Self {
         let sits = |who: usize| {
             let (feet, yaw) = seated(who);
-            Casual::new(feet, yaw, Bearing::Seated).sized(SIZES[who])
+            like(Casual::new(feet, yaw, Bearing::Seated), who)
         };
         let here = std::array::from_fn(|k| match RIDERS.get(k) {
             Some(who) => sits(*who),
-            None => {
-                Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing).sized(SIZES[STAFFED])
-            }
+            None => like(
+                Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing),
+                STAFFED,
+            ),
         });
         let others = [std::array::from_fn(|k| sits(rider(k))); LENGTHS];
         let cast: Vec<Outfit> = (RIDERS.into_iter().chain([STAFFED]))

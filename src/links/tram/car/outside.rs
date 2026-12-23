@@ -8,8 +8,8 @@ use relic::prelude::*;
 use super::parts::arch_skin;
 use super::{BULKHEAD, Batches, END, FLOOR, HALF_WIDTH, SPRING};
 
-/// Adds everything a passenger never sees.
-pub(super) fn add(b: &mut Batches) {
+/// Adds everything a passenger never sees; the trolley pole only if it is `tied` down.
+pub(super) fn add(b: &mut Batches, tied: bool) {
     // Tarred canvas over the roof boards, a hand's width proud of the sides.
     arch_skin(
         &mut b.roof,
@@ -33,12 +33,14 @@ pub(super) fn add(b: &mut Batches) {
         Vec3::new(0.2, 0.06, 0.3),
         Quat::IDENTITY,
     );
-    b.iron.rod(
-        Vec3::new(0.0, SPRING + 0.68, 0.4),
-        Vec3::new(0.0, SPRING + 1.15, 4.9),
-        0.022,
-        8,
-    );
+    if tied {
+        b.iron.rod(
+            Vec3::new(0.0, SPRING + 0.68, 0.4),
+            Vec3::new(0.0, SPRING + 1.15, 4.9),
+            0.022,
+            8,
+        );
+    }
 
     // Underframe, fenders, bogies and wheels.
     b.iron.cuboid(
