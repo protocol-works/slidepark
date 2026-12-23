@@ -50,18 +50,18 @@ fn leaves(z: f32, t: f32, own: f32) -> f32 {
 fn rises(at: Vec3, turned: Quat, (side, t): (f32, f32), nth: usize) -> Loose {
     let own = |salt: i32| hash(nth as i32 + 20_000, salt);
     let (up, out) = lie(side);
-    // The most of them hang close over the trusses, and some are far up.
-    let high = 1.4 + 13.0 * own(1).powf(2.2);
-    let aside = up * -(0.5 + 3.5 * own(2)) + Vec3::Z * 3.0 * (own(3) - 0.62);
+    // A few hang close over the trusses. The most go far up, and leave those bare before the stars.
+    let high = if own(1) < 0.10 { 1.2 + 4.0 * own(9) } else { 13.0 + 30.0 * own(9) };
+    let aside = up * -(0.5 + 6.0 * own(2)) + Vec3::Z * 5.0 * (own(3) - 0.62);
     let round = (Vec3::Z * (own(4) - 0.5) + Vec3::X * (own(5) - 0.5) + Vec3::Y * 0.2).normalize_or(Vec3::Z);
     Loose {
         at,
         turned,
         size: Vec3::ONE,
         after: Vec3::ONE,
-        bound: Bound::Hangs(at + out * high + aside * (0.35 + 0.08 * high)),
+        bound: Bound::Hangs(at + out * high + aside * (0.35 + 0.05 * high)),
         from: leaves(at.z, t, own(6)),
-        pace: 1.0,
+        pace: 1.15,
         round,
         spins: 0.05 + 0.13 * own(7),
         own: own(8),

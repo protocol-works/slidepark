@@ -91,7 +91,7 @@ pub fn between_floor_cuts(triangle: &Triangle, [x0, x1, z0, z1]: [f32; 4]) -> Ve
 }
 
 /// What of `triangle` lies beyond every one of `cuts`, each a way and how far along it the cut is.
-fn cut(triangle: &Triangle, cuts: &[(Vec3, f32)]) -> Vec<Triangle> {
+pub fn cut(triangle: &Triangle, cuts: &[(Vec3, f32)]) -> Vec<Triangle> {
     let mut shape = triangle.to_vec();
     for (way, from) in cuts {
         let far = |corner: &Corner| corner.at.dot(*way) - from;

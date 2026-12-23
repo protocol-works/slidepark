@@ -69,6 +69,9 @@ pub struct Wheels {
 impl Wheels {
     pub fn new(scene: &mut Scene, stuff: &Stuff) -> Self {
         let mut neon = Neon::default();
+        // Iron that never goes quite black before the sky.
+        let light = stuff.iron.with_color_hex(0xb4b0aa).with_metallic(0.4).with_roughness(0.45);
+        let stuff = &stuff.with_frames(light);
         let wheels = WHEELS.map(|(z, (y, radius), folds, hues, seconds, _)| {
             let place = Transform::from_translation(Vec3::new(0.0, y, z));
             let turns = Turns { round: Vec3::Z, seconds };

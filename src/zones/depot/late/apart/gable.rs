@@ -1,5 +1,5 @@
 //! The wall with the two doorways. In 1988 it is built of single bricks where it is going to open: over both
-//! doors and beside them, up to the eaves. On the last evening they let go one after the other, those round the
+//! doors and beside them, up to the roof. On the last evening they let go one after the other, those round the
 //! doorways first, and drift out over the hill. What stays is a frame: the pier between the doors with the round
 //! window over it, what the roof rests on, and ragged edges.
 //!
@@ -11,7 +11,8 @@ use std::f32::consts::{PI, TAU};
 use relic::core::math::hash;
 use relic::prelude::*;
 
-use super::super::super::{DOOR_HALF, DOOR_SPRING, HALF_L, TRACKS, WALL_T};
+use super::super::super::shell::OCULUS;
+use super::super::super::{DOOR_HALF, DOOR_SPRING, EAVES, HALF_L, HALF_W, RIDGE, TRACKS, WALL_T};
 use super::cut::{self, Triangle};
 use super::flock::{Bound, Flock, Loose};
 
@@ -23,15 +24,23 @@ const LONG: f32 = 2.0 / 9.0;
 const JOINTS: [f32; 2] = [0.1836, 0.0078];
 /// The picture is four metres wide.
 const PICTURE: f32 = 4.0;
-/// The rows that can go: from over the whitewashed foot of the wall up to the eaves.
-const ROWS: (i32, i32) = (20, 96);
+/// The rows that can go: from over the whitewashed foot of the wall up to under the roof.
+const ROWS: (i32, i32) = (20, 124);
 /// What of the wall is laid brick by brick, on either side of its middle.
 const LAID: (f32, f32) = (0.95, 6.45);
 /// The ring of bricks on edge round each doorway: where it begins and ends, and how many there are.
 const RING: (f32, f32, usize) = (DOOR_HALF, DOOR_HALF + 0.34, 54);
 /// When the first of them leaves, in seconds after the car let go, and how fast the hole grows, in metres a second.
 pub const OPENS: f32 = 4.6;
-const GROWS: f32 = 0.62;
+const GROWS: f32 = 0.80;
+/// How far the roof falls to a metre across, and how far under it the bricks end that are laid by hand.
+const FALLS: f32 = (RIDGE - EAVES) / HALF_W;
+const UNDER: f32 = 0.35;
+
+/// How high the highest brick is that is laid by hand, `x` metres from the middle.
+fn line(x: f32) -> f32 {
+    RIDGE - UNDER - FALLS * x.abs()
+}
 
 /// Whether row `row` is one of short ones.
 fn short(row: i32) -> bool {
@@ -59,7 +68,13 @@ impl Cell {
     /// Whether it would lie in the doorway, or under the ring round it.
     fn open(&self) -> bool {
         let off = Vec2::new(self.x - self.door(), self.y() - DOOR_SPRING);
-        if off.y < 0.0 { off.x.abs() < DOOR_HALF } else { off.length() < DOOR_HALF + 0.17 }
+        let door = if off.y < 0.0 { off.x.abs() < DOOR_HALF } else { off.length() < DOOR_HALF + 0.17 };
+        door || self.eye() < 0.0
+    }
+
+    /// How far it is from the edge of the round window.
+    fn eye(&self) -> f32 {
+        Vec2::new(self.x, self.y() - OCULUS.0).length() - OCULUS.1
     }
 
     /// How far it is from the edge of the doorway.
@@ -79,11 +94,12 @@ impl Cell {
             let own = hash(self.row, salt + 10 + side) - 0.5;
             wide * (0.65 * slow + 0.5 * own)
         };
-        let across = (x - 3.6) / 2.7;
-        let top = 7.78 - 0.85 * across.abs().powi(3) + 0.34 * (hash((self.x * 4.5).floor() as i32, 31) - 0.5);
-        let outer = 5.95 + ragged(40, 0.75) - 0.55 * ((2.6 - y) / 1.0).clamp(0.0, 1.0);
-        let pier = if y < DOOR_SPRING { 1.45 } else { 1.18 + ragged(60, 0.34) };
-        self.row >= ROWS.0 && y < top && x > pier && x < outer && !self.open()
+        let top = line(x) - 0.42 - 0.42 * hash((self.x * 4.5).floor() as i32, 31);
+        let outer = 6.05 + ragged(40, 0.70) - 0.55 * (2.6 - y).clamp(0.0, 1.0) - 0.35 * (y - 6.6).clamp(0.0, 2.0);
+        let pier = if y < DOOR_SPRING { 1.45 } else { 1.16 + ragged(60, 0.32) };
+        // The round window keeps a collar of brick that hangs from the pier and the gable.
+        let collar = 0.50 + ragged(80, 0.30);
+        self.row >= ROWS.0 && y < top && x > pier && x < outer && self.eye() > collar && !self.open()
     }
 
     /// The bricks beside it, over it and under it.
@@ -111,6 +127,7 @@ fn cells() -> impl Iterator<Item = Cell> {
         (-many..=many)
             .map(move |k| Cell { row, x: first + k as f32 * long, long })
             .filter(|cell| cell.x.abs() + cell.long * 0.5 > LAID.0 && cell.x.abs() - cell.long * 0.5 < LAID.1)
+            .filter(|cell| cell.y() + HIGH * 0.5 < line(cell.x))
     })
 }
 
@@ -128,12 +145,12 @@ fn leaves(cell: &Cell) -> Loose {
     let from = OPENS + 0.55 + (cell.off().max(0.0) + 0.25 * own(1)) / GROWS + 0.5 * own(2);
     let away = Vec3::new(cell.x - cell.door(), cell.y() - DOOR_SPRING, 0.0).normalize_or(Vec3::Y);
     let fate = own(3);
-    let (bound, pace) = if fate < 0.26 {
+    let (bound, pace) = if fate < 0.055 {
         // The wall as it was, drawn apart.
         let out = -(0.25 + 2.6 * own(4) * own(4));
         let spread = away * (0.15 - 0.9 * own(5) * own(5)) + Vec3::new(own(6) - 0.5, own(7) - 0.4, 0.0) * 0.5;
         (Bound::Hangs(at + spread + Vec3::Z * out), 0.5)
-    } else if fate < 0.34 {
+    } else if fate < 0.14 {
         let side = cell.x.signum();
         let x = side * if own(4) < 0.35 { 0.4 + 0.8 * own(5) } else { 5.2 + 1.5 * own(5) };
         // One on the other, higher towards the middle of the heap.
@@ -141,11 +158,12 @@ fn leaves(cell: &Cell) -> Loose {
         let lies = Quat::from_rotation_y(own(7) * TAU) * Quat::from_rotation_z(0.5 * (own(8) - 0.5));
         (Bound::Lies(Vec3::new(x, high, -HALF_L - 0.15 - 1.0 * own(9)), lies), 1.3)
     } else {
-        let out = 5.0 + 62.0 * own(4).powf(1.4);
-        let far = 5.3 + 2.4 * own(5) + 1.6 * (out / 30.0).min(1.0);
+        // Clear of the funnel, which they go round: nothing hangs before that.
+        let out = 6.0 + 66.0 * own(4).powf(1.2);
+        let far = 11.8 + 7.0 * own(5);
         let turn = away.y.atan2(away.x) + 1.2 * (own(6) - 0.5);
         let seconds = 150.0 + 90.0 * own(7);
-        (Bound::Rounds { out, far, turn, seconds }, 1.5)
+        (Bound::Rounds { out, far, turn, seconds }, 1.1 + 1.5 * own(9))
     };
     let round = Vec3::new(own(10) - 0.5, own(11) - 0.5, own(12) - 0.5).normalize_or(Vec3::X);
     Loose {
@@ -226,16 +244,21 @@ fn sorted(all: Vec<Triangle>) -> (Vec<Triangle>, Vec<Triangle>) {
             goes.push(one);
         } else if face {
             let (x0, x1) = LAID;
-            let (y0, y1) = (ROWS.0 as f32 * HIGH, ROWS.1 as f32 * HIGH);
+            let y0 = ROWS.0 as f32 * HIGH;
             for cuts in [
-                [-x0, x0, 0.0, y1],
-                [-9.0, 9.0, y1, 20.0],
-                [-9.0, -x1, 0.0, y1],
-                [x1, 9.0, 0.0, y1],
+                [-x0, x0, 0.0, 20.0],
+                [-9.0, -x1, 0.0, 20.0],
+                [x1, 9.0, 0.0, 20.0],
                 [-x1, -x0, 0.0, y0],
                 [x0, x1, 0.0, y0],
             ] {
                 stays.extend(cut::between_cuts(&one, cuts));
+            }
+            // Under the roof, down to behind the uppermost of the bricks that are laid by hand.
+            for side in [-1.0_f32, 1.0] {
+                let across = Vec3::X * side;
+                let over = RIDGE - UNDER - 0.22;
+                stays.extend(cut::cut(&one, &[(across, x0), (-across, -x1), (Vec3::Y + across * FALLS, over)]));
             }
         } else if on_it && !flat && low.y > 7.0 {
             stays.push(one);
@@ -366,7 +389,7 @@ mod tests {
     fn the_wall_is_whole_until_it_opens() {
         let all: Vec<Cell> = cells().collect();
         let gone: Vec<&Cell> = all.iter().filter(|cell| cell.goes()).collect();
-        assert!((1500..4200).contains(&gone.len()), "{} bricks", gone.len());
+        assert!((2200..5600).contains(&gone.len()), "{} bricks", gone.len());
         for cell in gone {
             let one = leaves(cell);
             assert!(one.from >= OPENS);
@@ -376,13 +399,13 @@ mod tests {
     }
 
     #[test]
-    fn the_hole_reaches_the_eaves_and_the_piers_stay() {
+    fn the_hole_reaches_the_roof_and_the_piers_stay() {
         let gone: Vec<Cell> = cells().filter(Cell::goes).collect();
         let high = gone.iter().map(Cell::y).fold(0.0, f32::max);
-        assert!((7.4..8.0).contains(&high), "{high}");
+        assert!((9.0..10.2).contains(&high), "{high}");
         for cell in &gone {
             assert!((1.0..6.45).contains(&cell.x.abs()), "{cell:?}");
-            assert!(cell.y() > 1.6);
+            assert!(cell.y() > 1.6 && cell.eye() > 0.2);
         }
         // It is open all the way within some seven seconds.
         let last = gone.iter().map(|cell| leaves(cell).from).fold(0.0, f32::max);

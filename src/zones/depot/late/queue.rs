@@ -317,11 +317,11 @@ impl Queue {
                     if lift > sees {
                         let row = if yaw > 0.0 { -0.40 } else { -0.74 };
                         // They move up from the door, so that whoever comes in there sees out past them.
-                        let along = 0.72 * (at.z - TRAM_Z) - 1.0;
+                        let along = 0.84 * (at.z - TRAM_Z) - 0.75;
                         let by = Vec3::new(TRACKS[1] + row, at.y + lift, TRAM_Z + along);
                         guest.look_out(by, FRAC_PI_2, dt);
                         // Then somebody sees where it goes, and shows the others.
-                        let open = lift > LIFT * 0.985;
+                        let open = lift > LIFT * 0.94;
                         guest.act(match who % 4 {
                             1 if !open => Act::Wave,
                             0 | 1 if open => Act::Point(SIGHT),

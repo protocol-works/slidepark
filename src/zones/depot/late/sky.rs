@@ -131,7 +131,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     dark += vec3<f32>(0.006, 0.030, 0.050) * smoothstep(0.45, 0.85, noise2(q * 2.4 - 5.0));
     let white = vec3<f32>(0.90, 0.88, 1.0);
     dark += white * (star(q * 21.0, 0.085) * 2.6 + star(q * 47.0 + 31.0, 0.12) * 1.2 + star(q * 90.0 - 7.0, 0.17) * (0.3 + 0.9 * band));
-    var c = mix(evening, dark, night);
+    var c = mix(evening, dark * 0.50, night);
     // Putty and a little dust in the corners of every light.
     let in_light = abs(fract(vec2<f32>(in.uv.x / 0.4, (in.uv.y - 2.0) / 0.52)) - 0.5) * 2.0;
     let corner = pow(in_light.x, 6.0) + pow(in_light.y, 6.0);
@@ -216,10 +216,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     dark += (vec3<f32>(0.050, 0.040, 0.105) * band + vec3<f32>(0.150, 0.095, 0.110) * core) * (0.18 + 0.82 * lanes) * (0.55 + 0.9 * fine);
     let white = vec3<f32>(0.92, 0.90, 1.0);
     let gold = vec3<f32>(1.0, 0.74, 0.50);
-    dark += white * all_stars(dir, 11.0, 0.050) * 3.2;
-    dark += gold * all_stars(dir.zxy, 15.0, 0.055) * 2.0;
-    dark += white * (all_stars(dir, 31.0, 0.095) * 1.5 + all_stars(dir.yzx, 62.0, 0.15) * (0.4 + 1.2 * band));
-    return vec4<f32>(dark, 1.0);
+    dark += white * all_stars(dir, 11.0, 0.036) * 9.0;
+    dark += gold * all_stars(dir.zxy, 15.0, 0.040) * 6.0;
+    dark += white * (all_stars(dir, 31.0, 0.075) * 3.6 + all_stars(dir.yzx, 62.0, 0.12) * (0.8 + 2.4 * band));
+    return vec4<f32>(dark * 0.34, 1.0);
 }
 "#;
 
@@ -268,7 +268,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let p = abs(in.uv * 2.0 - 1.0);
     let soft = 0.10 + 0.55 * model.custom[0].x;
     let shade = smoothstep(1.0, 1.0 - soft, p.x) * smoothstep(1.0, 1.0 - soft * 0.4, p.y);
-    return vec4<f32>(0.004, 0.003, 0.006, 0.86 * shade * smoothstep(0.0, 0.25, model.custom[0].x));
+    return vec4<f32>(0.004, 0.003, 0.002, 0.45 * shade * smoothstep(0.0, 0.25, model.custom[0].x));
 }
 "#;
 

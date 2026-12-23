@@ -294,7 +294,7 @@ impl Light {
         }
         self.faded = (dark, aboard);
         let keeps = |share: f32| 1.0 - (1.0 - share) * dark;
-        scene.directional_light.intensity = self.sun * keeps(0.0);
+        scene.directional_light.intensity = self.sun * (1.0 - ease(dark / 0.62));
         scene.studio_fill_intensity = self.fill * keeps(0.20);
         scene.environment_intensity = self.sky * keeps(0.22);
         if let Some(sky) = &mut scene.environment {
