@@ -3,14 +3,15 @@
 
 use relic::prelude::*;
 
-use super::state::{
-    FALLS, GIVES, HOOK, LIFTED, LIFTS, Leaf, Pole, RING, ROPE, Terminus, ease, sway,
-};
+use super::state::{FALLS, GIVES, LIFTED, LIFTS, Leaf, Pole, RING, ROPE, Terminus, ease, sway};
 use super::{jelly, plan};
 use crate::interact::film::{Acts, Drive, Facts};
 
 /// The first part of it is a tug at the chain that comes to nothing.
 const TUGS: f32 = 0.16;
+
+/// Seconds from one time the swell lifts the basket to the next, how long it takes, and how far it gets.
+const STIRS: (f32, f32, f32) = (4.7, 1.7, 0.034);
 
 /// Seconds from one knock of the knot against the tram to the next.
 const KNOCKS: f32 = 7.39;
@@ -47,19 +48,36 @@ impl Terminus {
         }
     }
 
-    /// How far the ring has lifted the basket: it tugs, gives, and then it goes up.
+    /// How far the ring has lifted the basket: it tugs, gives, and then it goes up. In the sea the basket itself
+    /// lifts by a hand's breadth now and then, and falls back: one sees that it could.
     fn risen(&self) -> f32 {
         let t = match self.basket {
             Leaf::Opens(t) => t / LIFTS,
-            Leaf::Shut => return 0.0,
+            Leaf::Shut => return self.stirs(),
             Leaf::Open => return 1.0,
         };
         let tug = 0.05 * (t / TUGS * std::f32::consts::PI).sin();
         if t < TUGS {
-            tug
+            // From wherever it was when the ring caught it.
+            tug.max(self.stirs() * (1.0 - t / TUGS))
         } else {
             ease((t - TUGS) / (1.0 - TUGS))
         }
+    }
+
+    /// Whether the ring in somebody's hands wants to go up.
+    pub fn pulls(&self) -> bool {
+        self.carried.is_some() && self.beside && !self.dry
+    }
+
+    /// How far the swell lifts the shut basket now.
+    fn stirs(&self) -> f32 {
+        let t = (self.time / STIRS.0).fract() * STIRS.0 / STIRS.1;
+        if self.lit > 0 || !self.beside || t > 1.0 {
+            return 0.0;
+        }
+        // Slowly up, and down by its own weight.
+        STIRS.2 * ease(t / 0.7) * (1.0 - ease((t - 0.7) / 0.3)) * ease(self.since)
     }
 
     /// The turn of the basket about its hinge.
@@ -130,14 +148,10 @@ impl Terminus {
                 acts.cue(note, jelly::at(k, self.time).0, 0.7);
             }
         }
-        if self.basket == Leaf::Shut && facts.cradled.get(HOOK).is_some_and(Option::is_some) {
-            if self.dry {
-                acts.objective = Some("The ring still hangs as if it were dry");
-            } else {
-                self.basket = Leaf::Opens(0.0);
-                acts.drives.push((RING, Drive::Away));
-                acts.cue("terminus-basket", plan::hook(), 0.8);
-            }
+        if self.basket == Leaf::Shut && !self.dry && self.catches(facts) {
+            self.basket = Leaf::Opens(0.0);
+            acts.drives.push((RING, Drive::Away));
+            acts.cue("terminus-basket", plan::hook(), 0.8);
         }
         self.basket.step(dt, LIFTS);
         if self.basket == Leaf::Open {

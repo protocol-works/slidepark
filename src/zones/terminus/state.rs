@@ -13,7 +13,6 @@ use super::show;
 use super::stair::{self, Slab, Stair};
 use super::stills::Scoop;
 use super::thirds::Thirds;
-use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
 use crate::interact::spec::Pose3;
 use crate::player::Footing;
@@ -61,6 +60,10 @@ pub const STAIR: u32 = TOWER + TOWER_PARTS;
 /// What the line of the ring keeps it under while it wants to go up.
 pub const LINE: u32 = STAIR + STEPS as u32;
 
+/// The floor that moves which is none: what keeps everybody off the lid of the second mouth. It is one of those
+/// because there is no wall left to be had ([`LINE`] is the last there can be).
+pub const SHUTS: usize = 8;
+
 /// The trolley pole and what it has caught.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Pole {
@@ -95,6 +98,11 @@ impl Leaf {
         }
     }
 
+    /// Whether it is not shut any more.
+    pub fn is_open(self) -> bool {
+        self != Self::Shut
+    }
+
     /// Moves on. Returns whether it has just come to rest.
     pub fn step(&mut self, dt: f32, seconds: f32) -> bool {
         let Self::Opens(t) = self else {
@@ -117,8 +125,6 @@ pub const LIFTS: f32 = 3.9;
 pub const SWINGS: f32 = 1.4;
 /// How heavy one is while time stands still.
 const THICK: f32 = 1.7;
-/// How slowly things rise and sink in the water.
-const AFLOAT: f32 = 0.32;
 
 /// Terminus.
 #[derive(Clone, Debug)]
@@ -142,9 +148,20 @@ pub struct Terminus {
     pub dry: bool,
     /// Where the ring tugs at its line, while nobody has taken it off its post and it is in the water.
     pub buoy: Option<Vec3>,
+    /// Where the ring is while somebody has it in their hands on the first visit.
+    pub carried: Option<Vec3>,
+    /// The ring is on the hook.
+    pub hooked: bool,
+    /// Somebody has seen from close by what is over the first slide.
+    pub saw: bool,
     pub stair: Stair,
     /// The two steps that are lent to somebody.
     pub slabs: [Slab; 2],
+    /// Whether the stair has been whole before somebody's eyes, and how often it was missed.
+    pub leapt: bool,
+    pub misses: u8,
+    /// The stair can be walked up from one end to the other, or was.
+    pub mended: bool,
     /// Whether the player has clapped the hand of the one who was here before them.
     pub clapped: f32,
     /// The wall of the tower is the floor.
@@ -154,6 +171,8 @@ pub struct Terminus {
     pub pushed: f32,
     /// Seconds the pot has pulled at a lid that somebody stands on.
     pub strains: f32,
+    /// The plant is where it always was, on the lid.
+    pub potted: bool,
     /// Whether the tower, the clock and the mended stair are there, and nobody was in their way.
     pub stands: [bool; 3],
     /// What the great clock has heard.
@@ -170,11 +189,13 @@ pub struct Terminus {
     pub ball: Option<Vec3>,
     /// What becomes of somebody's ice cream.
     pub scoop: Scoop,
-    held: [bool; THINGS],
+    pub(super) held: [bool; THINGS],
     /// Whether anybody has had each of them on this visit.
-    touched_once: [bool; THINGS],
+    pub(super) touched_once: [bool; THINGS],
     /// Whether each lent step was last picked up while time stood still.
-    still: [bool; 2],
+    pub(super) still: [bool; 2],
+    /// Nothing has been done about this visit yet.
+    pub(super) fresh: bool,
 }
 
 impl Default for Terminus {
@@ -192,16 +213,24 @@ impl Default for Terminus {
             touched: [99.0; JELLIES],
             dry: false,
             buoy: None,
+            carried: None,
+            hooked: false,
+            saw: false,
             stair: Stair::Lies,
             slabs: [Slab::Loose; 2],
+            leapt: false,
+            misses: 0,
+            mended: false,
             clapped: 999.0,
             wall: false,
             hatch: Leaf::Shut,
             pushed: 0.0,
             strains: 0.0,
+            potted: true,
             stands: [false; 3],
             clock: Thirds::default(),
-            capped: None,
+            // Nobody has come by slide yet.
+            capped: Some(60.0),
             bell: 99.0,
             struck: 99.0,
             stool: true,
@@ -210,6 +239,7 @@ impl Default for Terminus {
             held: [false; THINGS],
             touched_once: [false; THINGS],
             still: [false; 2],
+            fresh: true,
         }
     }
 }
@@ -233,8 +263,9 @@ impl Terminus {
             ..Self::default()
         };
         if lit > 0 {
-            // Somebody has let the basket down again.
+            // Somebody has let the basket down again, and opened the lid of the slide one comes by.
             self.pole = Pole::Bare;
+            self.capped = None;
         }
         self.stair = match lit {
             0 => Stair::Lies,
@@ -256,7 +287,7 @@ impl Terminus {
     /// and settle back.
     pub fn leans(&self) -> Stair {
         if self.stopped() {
-            self.stair.strains(self.since)
+            self.stair.strains(self.since, self.window())
         } else {
             self.stair
         }
@@ -264,7 +295,7 @@ impl Terminus {
 
     /// How the lamps of the film run up with the stair, if they do ([`Stair::runs`]).
     pub fn runs(&self) -> Option<(f32, f32)> {
-        let still = self.stopped() && self.stair.missed().is_none();
+        let still = self.stopped() && self.missed().is_none();
         (self.lit == 1)
             .then(|| {
                 if still {
@@ -274,6 +305,17 @@ impl Terminus {
                 }
             })
             .flatten()
+    }
+
+    /// Seconds before and after its moment in which the stair still comes to rest: whoever has missed it
+    /// twice gets more of them.
+    pub fn window(&self) -> f32 {
+        stair::NEAR[usize::from(self.misses > 1)]
+    }
+
+    /// Whether the stair was stopped too early to be whole, or too late, if either.
+    pub fn missed(&self) -> Option<bool> {
+        self.stair.missed(self.window())
     }
 
     /// Whether time stands still.
@@ -313,74 +355,20 @@ impl Terminus {
     pub fn arrives(&self, dt: f32) -> bool {
         self.here <= dt * 1.5
     }
-
-    /// How things fall for whoever picks one up now.
-    fn falls(&self) -> Fall {
-        if self.wall || self.lit == 2 && self.beside {
-            // Down is towards the tower.
-            Fall::new(Vec3::Z, 1.0)
-        } else if self.beside && self.lit == 0 {
-            Fall::up(AFLOAT)
-        } else if self.stopped() {
-            Fall::nowhere()
-        } else {
-            Fall::down(1.0)
-        }
-    }
-
-    fn hands(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
-        for index in 0..THINGS {
-            let held = facts.holds(index);
-            if held && !self.held[index] {
-                self.touched_once[index] = true;
-                acts.fall(index, self.falls());
-                if index == RING {
-                    self.dry = !(self.beside && self.lit == 0);
-                }
-                if let Some(n) = SLABS.iter().position(|slab| *slab == index) {
-                    self.still[n] = self.stopped();
-                }
-            }
-            self.held[index] = held;
-        }
-        self.untouched(facts, acts);
-    }
-
-    /// The ring and the ball are part of the place until somebody takes them: in the water they want to go
-    /// up, and the ring tugs at its line. Out of it they fall back.
-    fn untouched(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
-        let wet = self.beside && self.lit == 0;
-        // So do the lent steps, for as long as they do not hang anywhere.
-        let loose = |n: usize| self.lit == 1 && self.slabs[n] == Slab::Loose;
-        acts.follows = 1 << BALL
-            | u32::from(self.lit == 0 || !self.touched_once[RING]) << RING
-            | u32::from(loose(0)) << SLABS[0]
-            | u32::from(loose(1)) << SLABS[1];
-        for index in [RING, BALL] {
-            // Two throw it to each other, a child holds it out, and the ring stands out from its post by itself.
-            let moves = [(BALL, 1), (BALL, 3), (RING, 2)].contains(&(index, self.lit));
-            if moves || self.touched_once[index] || self.since != 0.0 {
-                continue;
-            }
-            acts.fall(index, self.falls());
-            if index == RING && !wet {
-                acts.drives.push((RING, Drive::Home));
-            }
-        }
-        let tethered = wet && !self.touched_once[RING];
-        self.buoy = (facts.items.get(RING))
-            .filter(|_| tethered)
-            .map(|ring| ring.pose.position);
-        acts.barrier(LINE, !tethered);
-        let home = super::props::lent()[1].position;
-        self.stool = (facts.items.get(SLABS[1]))
-            .is_some_and(|slab| !slab.gone() && slab.pose.position.distance(home) < 0.3);
-    }
 }
 
 /// A breath of wind.
 pub fn sway(time: f32) -> Vec3 {
     Vec3::new((time * 0.71).sin(), 0.0, (time * 0.53 + 1.0).sin())
+}
+
+/// Whether an empty hand that somebody at `eye` puts out along `look` gets to the flaps of the board.
+fn reaches(eye: Vec3, look: Vec3) -> bool {
+    let to = super::shelter::BOARD - eye;
+    let along = to.dot(look);
+    let off = to - look * along;
+    let half = super::shelter::BOARD_HALF;
+    (0.0..3.2).contains(&along) && off.x.abs() < half.x + 0.1 && off.y.abs() < half.y + 0.15
 }
 
 impl Machine for Terminus {
@@ -393,7 +381,8 @@ impl Machine for Terminus {
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
-        let struck = facts.struck.is_some_and(|mark| FLAPS.contains(&mark));
+        let struck = facts.struck.is_some_and(|mark| FLAPS.contains(&mark))
+            || facts.waves && !self.alone() && reaches(facts.eye, facts.look);
         if struck {
             self.struck = 0.0;
             acts.cue("terminus-flaps", super::shelter::BOARD, 0.9);
@@ -429,26 +418,24 @@ impl Machine for Terminus {
         self.ball = facts.items.get(BALL).map(|ball| ball.pose.position);
         self.feet = facts.feet;
         let alone = self.alone();
-        acts.way = Some(!alone);
+        self.hooked = (facts.cradled.get(HOOK)).is_some_and(Option::is_some) && self.lit == 0;
+        self.saw |= self.lit == 0
+            && self.feet.is_some()
+            && (self.eye.y > 4.0 || self.eye.distance(plan::hinge() - Vec3::Y) < 4.0);
+        self.mended |= self.lit == 1 && facts.is_done(MENDED);
+        acts.way = Some(
+            !alone
+                && match self.lit {
+                    0 | 2 => true,
+                    1 => self.mended,
+                    _ => self.clock.done(),
+                },
+        );
+        // The lid of the second mouth is on it, or stands beside it on its own night.
+        acts.decks[SHUTS] = super::shut::aside(self.lit);
         // Of the last night there is nothing to be used on the first.
         let absent = if alone { u32::MAX } else { 0 };
         (acts.early, acts.absent_toys, acts.absent_fixtures) = (absent, absent, absent);
-        acts.objective = Some(match (self.lit, self.pole, self.basket) {
-            (0, Pole::Up, _) => "The tram has caught something",
-            (0, Pole::Falls(_) | Pole::Gives(_), _) => "It has come down to have a look at you",
-            (0, _, Leaf::Shut) => "That is rather high up for a slide",
-            (0, ..) => "It is open",
-            (1, ..) => "For a moment that was a stair",
-            (2, ..) if self.hatch == Leaf::Shut => "Somebody up there waters the plants",
-            (3, ..) if self.alone() => "Nobody is here yet",
-            (3, ..) => match self.clock.count() {
-                0 => "Everybody is here. The clock is shut",
-                1 => "A third of the clock is open",
-                2 => "Two thirds of the clock are open",
-                _ => "The slide",
-            },
-            _ => "The slide",
-        });
         acts.footing = match (self.lit, self.beside, self.wall) {
             (0, true, _) => Footing::water(),
             // Air that stands still is thick: nobody jumps over the gap a missing step leaves.
@@ -487,17 +474,12 @@ impl Machine for Terminus {
             ][row % 8];
             acts.cue(tick, at, 0.7);
         }
-        let had = self.held;
         for (step, lit) in [(CLAPPED, 2), (SHOOK, 3)] {
             if self.lit != lit {
                 acts.step(step);
             }
         }
-        self.hands(facts, acts);
-        let released = [0, 1].map(|n| {
-            let item = SLABS[n];
-            had[item] && !self.held[item] && self.stopped() && self.still[n]
-        });
+        let released = self.hands(facts, acts);
         if self.lit != 2 && facts.items.get(POT).is_some_and(|pot| !pot.gone()) {
             acts.drives.push((POT, Drive::Away));
         }
@@ -521,7 +503,7 @@ impl Machine for Terminus {
             _ => {
                 self.offers(facts, acts);
                 if !alone {
-                    self.last(dt, facts, acts);
+                    self.last(dt, facts, struck, acts);
                 }
                 if self.clock.done() {
                     acts.step(RUNG);
@@ -574,5 +556,8 @@ impl Machine for Terminus {
             acts.barrier(STAIR + k as u32, !there);
         }
         super::heard::heard(self, was, dt, acts);
+        self.tells(acts);
+        self.answers(acts);
+        self.fresh = false;
     }
 }

@@ -1,12 +1,12 @@
-//! What shuts the ways nobody is to take any more: a length of film drawn across the second mouth once it
-//! has been gone through, and the lid of the slide everybody comes out of, which lies back on its tube
-//! until the great clock is there and then falls shut.
+//! What shuts the ways nobody is to take: the lid of a film can on the second mouth on every night but its own,
+//! with lengths of film drawn across it, and the lid of the slide everybody comes out of, which is shut before
+//! anybody has, then lies back on its tube until the great clock is there and falls shut again.
 
 use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::plan::{self, THROUGH};
+use super::plan::{self, OPENING, PIER, THROUGH, arch};
 use super::rig::place;
 use super::set::{Set, Stick};
 use super::state::Terminus;
@@ -20,9 +20,38 @@ const WIDE: f32 = 0.99;
 /// Seconds it takes to fall, and to come to rest after that.
 pub const FALLS: f32 = 0.95;
 
+/// How large the lid of the film can is, and how far before the mouth its back is and the film on it: in front of the
+/// lip. What is behind that is taken away when the rides are joined on, and one would see it all go.
+const TIN: f32 = 1.06;
+const BEFORE: (f32, f32) = (0.02, 0.150);
+/// How far it leans over when it stands beside its mouth.
+const LEANS: f32 = 0.30;
+
 /// What of it moves.
 pub struct Shut {
     lid: [NodeId; 2],
+    tin: NodeId,
+    strips: [NodeId; 3],
+}
+
+/// Where the lid of the film can is on visit `lit`, and which way it looks: on the mouth, or on its own night on the
+/// ground, against the pier.
+fn tin(lit: u8) -> (Vec3, Vec3) {
+    let out = -THROUGH[1];
+    if lit != 1 {
+        return (plan::exits()[1].mouth + out * BEFORE.0, out);
+    }
+    let pier = arch(1) + THROUGH[1].cross(Vec3::Y) * (OPENING + PIER * 0.5);
+    let off = PIER * 0.5 + 0.10 + TIN * LEANS.sin();
+    (
+        pier + out * off + Vec3::Y * TIN * LEANS.cos(),
+        out * LEANS.cos() + Vec3::Y * LEANS.sin(),
+    )
+}
+
+/// How far from the mouth it is on visit `lit`: what keeps everybody off it goes with it.
+pub fn aside(lit: u8) -> Vec3 {
+    tin(lit).0 - tin(0).0
 }
 
 /// The hinge of the lid, over the lip of the slide, and which way that looks.
@@ -48,7 +77,8 @@ pub fn lid(since: Option<f32>) -> f32 {
 
 impl Shut {
     pub fn new(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
-        film(set, ctx)?;
+        let strips = film(set, ctx)?;
+        let tin = can(set);
         let (mut boards, mut iron) = (Parts::new(), Parts::new());
         // Boards side by side, each as long as the round is there. It hangs from the origin along `-Y` and
         // looks along `-Z`.
@@ -111,6 +141,8 @@ impl Shut {
                 set.put(boards, wood, "terminus-cap", 0),
                 set.put(iron, black, "terminus-cap-iron", 0),
             ],
+            tin,
+            strips,
         })
     }
 
@@ -121,22 +153,67 @@ impl Shut {
         for node in self.lid {
             place(scene, node, at, turn, Vec3::ONE);
         }
+        let (at, out) = tin(now.lit);
+        let turn = Quat::from_rotation_arc(Vec3::Y, out);
+        place(scene, self.tin, at, turn, Vec3::ONE);
+        for node in self.strips {
+            scene.set_visible(node, now.lit != 1);
+        }
     }
 }
 
-/// Three lengths of film across the second mouth, drawn tight, one over the other.
-fn film(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
+/// The lid of a film can as large as the mouth, pressed out of tin: it lies on the origin and looks along `+Y`.
+fn can(set: &mut Set<'_>) -> NodeId {
+    let mut parts = Parts::new();
+    parts.turned(
+        &[
+            (TIN - 0.025, 0.0),
+            (TIN, 0.0),
+            (TIN, 0.055),
+            (TIN - 0.012, 0.072),
+            (TIN - 0.05, 0.080),
+            (TIN - 0.09, 0.076),
+            (TIN - 0.13, 0.066),
+            (0.62, 0.066),
+            (0.60, 0.080),
+            (0.55, 0.080),
+            (0.53, 0.066),
+            (0.24, 0.066),
+            (0.22, 0.088),
+            (0.0, 0.088),
+        ],
+        48,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
+    // The back of it, for whoever sees it from beside.
+    parts.turned(
+        &[(0.0, 0.060), (TIN - 0.03, 0.060)],
+        48,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
+    let tin = (set.skins.black)
+        .with_color_hex(0x39424a)
+        .with_roughness(0.46)
+        .with_metallic(0.35);
+    set.put(parts, tin, "terminus-cap-tin", 0)
+}
+
+/// Three lengths of film across the second mouth, drawn tight, one over the other: the pictures, the edges of it
+/// and the nails.
+fn film(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<[NodeId; 3]> {
     let picture = ctx.assets.texture("house/reel.jpg", TexKind::Color)?;
     let picture = register(set.scene, &picture);
     let mut lit = StandardMaterial::new([0.7, 0.6, 0.5], 0.0, 0.3)
         .with_albedo_map(picture)
         .with_emissive_map(picture)
-        .with_emissive(0.55)
+        .with_emissive(0.30)
         .with_rim(0.0);
     lit.double_sided = true;
     let (mut frames, mut edges, mut nails) = (Parts::new(), Parts::new(), Parts::new());
     let ahead = THROUGH[1];
-    let mouth = plan::exits()[1].mouth + ahead * 0.05;
+    let mouth = plan::exits()[1].mouth - ahead * BEFORE.1;
     let across = ahead.cross(Vec3::Y);
     let strips = [(0.42, 0.10), (-0.30, -0.42), (-0.08, 0.60)];
     for (n, (high, lean)) in strips.into_iter().enumerate() {
@@ -178,10 +255,11 @@ fn film(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         .with_rim(0.0);
     celluloid.double_sided = true;
     let brass = set.skins.brass;
-    set.lit(frames, lit, "terminus-cap-film", 2);
-    set.lit(edges, celluloid, "terminus-cap-strip", 2);
-    set.lit(nails, brass, "terminus-cap-nails", 2);
-    Ok(())
+    Ok([
+        set.lit(frames, lit, "terminus-cap-film", 0),
+        set.lit(edges, celluloid, "terminus-cap-strip", 0),
+        set.lit(nails, brass, "terminus-cap-nails", 0),
+    ])
 }
 
 #[cfg(test)]
@@ -203,5 +281,22 @@ mod tests {
         let turn = Quat::from_rotation_arc(Vec3::NEG_Z, ahead) * Quat::from_rotation_x(-BACK);
         let end = at + turn * (Vec3::NEG_Y * WIDE * 2.0);
         assert!((end - at).dot(ahead) < 0.0 && end.y > at.y, "{end}");
+    }
+
+    /// On the first night both mouths one could walk into are shut, and the second is open on its own night only.
+    #[test]
+    fn every_mouth_is_shut_until_its_night() {
+        let first = Terminus::default();
+        assert!(lid(first.capped) < 1e-3, "nobody has come by slide yet");
+        let mouth = plan::exits()[1].mouth;
+        for lit in [0, 2, 3] {
+            let (at, out) = tin(lit);
+            let off = at - mouth;
+            // All of it is on this side of the mouth, and the rays the rides are joined by go the other way.
+            assert!(off.dot(THROUGH[1]) < 0.0, "visit {lit}: {off}");
+            assert!(off.length() < 0.1 && out.dot(THROUGH[1]) < -0.99);
+        }
+        let (at, _) = tin(1);
+        assert!(at.y < 1.1 && at.distance(mouth) > 2.6, "{at}");
     }
 }

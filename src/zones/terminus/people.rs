@@ -52,7 +52,7 @@ const PINK: Outfit = shirt(0xf2a8b4, None, Bottom::Trousers(0xd89aa8))
 pub enum Part {
     /// The conductor, who would like to pull the rope and is a head too short.
     Conducts,
-    /// Under the first arch, showing where the slide is.
+    /// Under the first arch, showing where the slide is, and in the sea what might open it.
     Points,
     /// On the bench in the waiting room, the feet against a step that belongs elsewhere.
     Sits,
@@ -121,7 +121,9 @@ pub fn roles() -> Vec<Role> {
             arch(0) - THROUGH[0] * 2.7 + THROUGH[0].cross(Vec3::Y) * 1.7,
             arch(0),
             (0, 0),
-            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4)).socks(),
+            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4))
+                .socks()
+                .gloves(WHITE),
             0.98,
         ),
         role(

@@ -1,5 +1,7 @@
 //! Terminus played in the game itself, by the script and off it.
 
+mod naive;
+
 use relic::prelude::*;
 
 use super::state::{BALL, RING, SLABS};

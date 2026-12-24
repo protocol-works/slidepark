@@ -81,13 +81,12 @@ impl Terminus {
                 if self.strains <= dt {
                     acts.cue("terminus-strain", hinge(), 0.7);
                 }
-                acts.objective = Some("It pulls, but somebody stands on the lid");
             } else if hung {
                 self.hatch = Leaf::Opens(0.0);
                 acts.drives.push((POT, Drive::Away));
                 acts.cue("terminus-hatch", TOWER + Vec3::Y * HATCH, 0.8);
-            } else if facts.holds(POT) {
-                acts.objective = Some("Nothing stands on the lid any more. It is heavy, though");
+            } else {
+                self.keeps_the_plant(facts, acts);
             }
         }
         if self.arrives(dt) {

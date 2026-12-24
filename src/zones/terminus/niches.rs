@@ -265,16 +265,19 @@ impl Niches {
     }
 
     /// `runs` is how far the lamps of the film have run up with the stair, and how much all of them are lit
-    /// after that.
-    pub fn show(&self, scene: &mut Scene, runs: Option<(f32, f32)>, time: f32) {
+    /// after that, or how bright they are while they do not.
+    pub fn show(&self, scene: &mut Scene, runs: Result<(f32, f32), f32>, time: f32) {
         for (k, node) in self.holes.into_iter().enumerate() {
-            let glow = runs.map_or(1.2, |(up, all)| {
-                let from = up * RUNS as f32 - k as f32;
-                // The front of it burns brightest.
-                let lit =
-                    super::state::ease(from) * (1.7 + 1.3 * (-(from - 1.0).max(0.0) * 0.7).exp());
-                0.5 + lit + 0.6 * all
-            });
+            let glow = runs.map_or_else(
+                |rests| rests,
+                |(up, all)| {
+                    let from = up * RUNS as f32 - k as f32;
+                    // The front of it burns brightest.
+                    let lit = super::state::ease(from)
+                        * (1.7 + 1.3 * (-(from - 1.0).max(0.0) * 0.7).exp());
+                    0.5 + lit + 0.6 * all
+                },
+            );
             if let Some(mesh) = scene.mesh_mut(node) {
                 mesh.material.emissive = glow;
             }

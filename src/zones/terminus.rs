@@ -11,7 +11,8 @@
 //! sea it is with the diamond on, `thrown.rs` the pictures that light throws, `double.rs` the one overhead,
 //! `people.rs` and `cast.rs` the guests, `stills.rs` what they have in the air when time stands still, `leans.rs` what hangs
 //! towards the tower, and `props.rs` what can be taken and used. `third.rs` and `thirds.rs` are the rules
-//! of the last two visits. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
+//! of the last two visits, `hands.rs` says what becomes of what somebody takes, and `tells.rs` has every word that is said
+//! about any of it. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
 
 mod arches;
 mod board;
@@ -25,6 +26,7 @@ mod double;
 mod first;
 mod ground;
 mod hall;
+mod hands;
 mod heard;
 mod jelly;
 mod leans;
@@ -43,6 +45,7 @@ mod signs;
 mod stair;
 mod state;
 mod stills;
+mod tells;
 #[cfg(test)]
 mod tests;
 mod third;
@@ -152,10 +155,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         (scene.add_point_light(light), light.intensity, from)
     };
     let mut lights = show::lamps();
-    let lamps = lights
+    let lamps: Vec<show::Lamp> = lights
         .iter()
         .map(|(lamp, from)| light(&mut scene, *lamp, *from))
         .collect();
+    // The last three are the rooms behind the arches.
+    let film = lamps.len().checked_sub(2).map_or(0, |k| lamps[k].0);
+    let bore = scene.add_point_light(show::bore());
     let gleams = (0..show::GLEAMS.len())
         .map(|k| light(&mut scene, show::gleam(k), show::GLEAMS[k].3))
         .collect();
@@ -206,6 +212,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         over,
         lamps,
         lantern: (lantern, flame),
+        film,
+        bore,
         gleams,
         thrown,
         board,

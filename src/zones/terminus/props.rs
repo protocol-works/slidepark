@@ -278,7 +278,12 @@ pub fn furnish(
             ..FilmSet::default()
         }),
         puzzle: puzzle(),
-        pits: vec![(low, Vec3::new(high.x, -0.9, high.z))],
+        pits: vec![
+            (low, Vec3::new(high.x, -0.9, high.z)),
+            // Nobody gets anything down from a roof.
+            super::tram::roof(),
+            super::shelter::over(),
+        ],
         bounds: Some((low, high)),
         ..Gameplay::default()
     };
@@ -294,23 +299,16 @@ fn bounds() -> (Vec3, Vec3) {
     (Vec3::new(-30.0, -5.0, -20.0), Vec3::new(4.0, 24.0, 25.0))
 }
 
+/// What is said about each of them, in every state there is, is in [`super::tells`].
 fn puzzle() -> PuzzleDef {
     let steps = vec![
-        StepDef::new("The tram has caught something")
-            .plainly("A rope hangs from the pole at the back of the tram"),
-        StepDef::new("That is rather high up for a slide")
-            .plainly("Something that floats could lift the basket off the slide"),
-        StepDef::new("For a moment that was a stair").plainly(
-            "Put the diamond on while the steps are up, and hang the missing ones between them",
-        ),
-        StepDef::new("Somebody up there waters the plants").plainly(
-            "With the diamond on, the front of the tower is a floor. The plant hangs well by it",
-        ),
-        StepDef::new("Everybody is here. The clock is shut")
-            .plainly("The clock goes by its ears: a bell, a board, a hand"),
-        StepDef::new("Somebody holds up a hand").plainly("It is a hand to be clapped"),
-        StepDef::new("Everybody is here. The clock is shut")
-            .plainly("The clock goes by its ears: a bell, a board, a hand"),
+        StepDef::new("The tram has caught something"),
+        StepDef::new("That is rather high up for a slide"),
+        StepDef::new("For a moment that was a stair"),
+        StepDef::new("Somebody up there waters the plants"),
+        StepDef::new("Everybody is here. The clock is shut"),
+        StepDef::new("Somebody holds up a hand"),
+        StepDef::new("Everybody is here. The clock is shut"),
     ];
     PuzzleDef {
         steps,
@@ -320,7 +318,8 @@ fn puzzle() -> PuzzleDef {
     }
 }
 
-/// The steps that are floors while time stands still, and what lies on the two lent ones.
+/// The steps that are floors while time stands still, what lies on the two lent ones, and what is before the
+/// lid of the second mouth.
 fn decks() -> Vec<Deck> {
     let solid = |centre: Vec3, size: Vec3| Deck {
         solids: vec![Collider::cuboid(centre, size)],
@@ -334,6 +333,13 @@ fn decks() -> Vec<Deck> {
     let film = SLAB.with_y(stair::FILM * 2.0);
     let over = Vec3::Y * (SLAB.y * 0.5 + stair::FILM + 0.002);
     decks.extend([solid(over, film), solid(over, film)]);
+    // Whoever swims or walks up to the lid of the second mouth stays off it.
+    debug_assert_eq!(decks.len(), state::SHUTS);
+    let mouth = plan::exits()[1].mouth;
+    decks.push(solid(
+        mouth - plan::THROUGH[1] * 0.24,
+        Vec3::new(0.32, 2.3, 2.3),
+    ));
     decks
 }
 

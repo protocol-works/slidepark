@@ -10,7 +10,7 @@ use super::double::Hangs;
 use super::people::{Part, Role, WALL, YOU, long_sleeves, roles};
 use super::plan::{self, MIDDLE, arch};
 use super::shelter::MACHINE;
-use super::state::{BALL, Leaf, Pole, Terminus};
+use super::state::{BALL, Leaf, Pole, RING, Terminus};
 use super::stills;
 use crate::zones::guests::summer::{Casual, Holiday, Outfit};
 use crate::zones::guests::{Act, Bearing};
@@ -360,6 +360,23 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         }
         Part::Points => {
             let mouth = arch(0) + Vec3::Y * plan::HIGH;
+            if now.beside && now.basket == Leaf::Shut {
+                // What wants to go up, and where it is wanted.
+                let beat = (time * 0.11).fract();
+                let ring = if now.taken(RING) {
+                    now.carried.unwrap_or(plan::hook())
+                } else {
+                    super::props::buoy().position
+                };
+                let to = if beat < 0.5 { ring } else { mouth };
+                guest.watch(Some(to));
+                guest.act(if (beat * 2.0).fract() < 0.82 {
+                    Act::Point(to)
+                } else {
+                    Act::Rest
+                });
+                return;
+            }
             let shows = now.basket == Leaf::Shut && (time * 0.13).fract() < 0.55;
             let sees = if now.pole == Pole::Bare || shows {
                 mouth

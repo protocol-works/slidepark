@@ -47,7 +47,7 @@ pub const LINES: &[Line] = &[
 
     line("terminus-end", Visit(TERMINUS, 1), Arrived(9.0),
         "This is where the line was supposed to end."),
-    line("terminus-knock", Visit(TERMINUS, 1), Idle(70.0),
+    line("terminus-knock", Visit(TERMINUS, 1), Stuck(0, 70.0),
         "Whatever is caught up there knocks very politely."),
     line("terminus-fish", Visit(TERMINUS, 1), Idle(140.0),
         "The fish don't seem to be looking for stairs."),

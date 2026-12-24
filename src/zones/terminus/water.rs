@@ -26,6 +26,9 @@ const SHOAL: f32 = 0.90;
 const BUBBLES: usize = 150;
 const VENTS: usize = 9;
 const RISE: f32 = 13.0;
+/// How many of them come from the ring while it pulls at somebody's hands, and how high those get.
+const TRAIL: usize = 16;
+const TRAILS: f32 = 1.5;
 /// Seconds in which it all comes and goes with the diamond.
 const COMES: f32 = 1.2;
 
@@ -332,6 +335,18 @@ impl Water {
         if let Some(bubbles) = scene.instanced_mesh_mut(self.bubbles) {
             bubbles.refit_matrices(|index, matrix| {
                 let roll = |salt: u32| hash(index as u32, 760 + salt);
+                if let (true, Some(ring)) = (index < TRAIL && now.pulls(), now.carried) {
+                    let up = (time * (0.55 + 0.25 * roll(1)) + roll(2)).fract();
+                    let off = Vec2::from_angle(roll(3) * TAU + time * 0.4) * (0.30 + 0.12 * up);
+                    let at = ring + Vec3::new(off.x, 0.05 + up * TRAILS, off.y);
+                    let size = (0.006 + 0.012 * roll(4)) * ease((1.0 - up) * 5.0);
+                    *matrix = Mat4::from_scale_rotation_translation(
+                        Vec3::splat((size * there).max(1e-4)),
+                        Quat::IDENTITY,
+                        at,
+                    );
+                    return;
+                }
                 let vent = hash((index % VENTS) as u32, 790);
                 let far =
                     (1.5 + 9.0 * hash((index % VENTS) as u32, 791)) * Vec2::from_angle(vent * TAU);
