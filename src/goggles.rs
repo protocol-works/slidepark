@@ -26,6 +26,8 @@ const PAST: f32 = 0.30;
 const COOL_DOWN: f32 = 0.68;
 /// How long the blink takes to open that the diamond is put before the eye with.
 const LIDS: f32 = 0.34;
+/// How long after they are switched on another switch may follow at the earliest.
+const LANDS: f32 = 0.14;
 /// Seconds between two switches where the whole world changes with them.
 const REST: f32 = 1.0;
 /// What the [`screen`] is called.
@@ -130,9 +132,14 @@ impl Goggles {
         }
     }
 
-    /// Whether the last picture has gone: until then, whoever switches them on again has seen nothing change.
+    /// Whether what they were switched to last is there to be seen: before that another switch would be lost, or would
+    /// tear the lids open over a room that is just changing.
     pub fn landed(self) -> bool {
-        !matches!(self, Self::Off { since, .. } if since < FALLEN)
+        match self {
+            Self::Lost => true,
+            Self::Off { since, .. } => since >= FALLEN,
+            Self::On { since, .. } => since >= LANDS,
+        }
     }
 
     /// What a switch leads to where `cycle` is what there is to be seen, one after the other and then
