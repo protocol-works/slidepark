@@ -674,6 +674,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the last one if a step or the ball came to lie on a roof. All of that goes back to where it was.
 - The last way out of Terminus took whoever walked at the clock while that was shut, and the stair of the second night could be
   ridden. The clock no longer answers sounds before it stands, nor two of them at once.
+- Whoever played the visits to Terminus one after the other found the two hands that are held up there clapped already: the
+  third visit began with a clap nobody had made, and a third of the clock was open for nothing on the last.
 - The goggles hold the picture up far less when they go over to another year: what a room has in its other years is
   kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
   version was started for the first time. `--pace` now times the frames after every such change one by one, and

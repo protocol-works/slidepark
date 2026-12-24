@@ -41,11 +41,18 @@ pub const SHOOK: usize = 6;
 pub const HOOK: usize = 0;
 pub const HOLDER: usize = 1;
 
+/// The hands somebody holds up, by fixture, and the visit each is there on.
+pub const HANDS: [(u32, u8); 2] = [(1, 2), (2, 3)];
+
 /// What can be used.
 pub const CORD: usize = 0;
 
 /// What can be hit: the flap board, in three parts from one end to the other.
 pub const FLAPS: std::ops::Range<usize> = 0..3;
+
+/// Seconds since something that has not happened, and the most that are counted since a hand was clapped.
+const NEVER: f32 = 999.0;
+const AGO: f32 = 60.0;
 
 /// Walls that come and go.
 pub const BASKET: u32 = 0;
@@ -162,7 +169,7 @@ pub struct Terminus {
     pub misses: u8,
     /// The stair can be walked up from one end to the other, or was.
     pub mended: bool,
-    /// Whether the player has clapped the hand of the one who was here before them.
+    /// Seconds since the player clapped the hand of the one who was here before them, at most [`AGO`], or [`NEVER`].
     pub clapped: f32,
     /// The wall of the tower is the floor.
     pub wall: bool,
@@ -221,7 +228,7 @@ impl Default for Terminus {
             leapt: false,
             misses: 0,
             mended: false,
-            clapped: 999.0,
+            clapped: NEVER,
             wall: false,
             hatch: Leaf::Shut,
             pushed: 0.0,
@@ -413,6 +420,10 @@ impl Machine for Terminus {
             ] {
                 *clock += dt;
             }
+            if self.clapped < NEVER {
+                // However long ago it is, it was not never.
+                self.clapped = self.clapped.min(AGO);
+            }
         }
         self.eye = facts.eye;
         self.ball = facts.items.get(BALL).map(|ball| ball.pose.position);
@@ -433,9 +444,13 @@ impl Machine for Terminus {
         );
         // The lid of the second mouth is on it, or stands beside it on its own night.
         acts.decks[SHUTS] = super::shut::aside(self.lit);
-        // Of the last night there is nothing to be used on the first.
+        // Of the last night there is nothing to be used on the first, and each hand is held up on its own night
+        // only. What is done stays done from one visit to the next, so none of them may be done before that.
         let absent = if alone { u32::MAX } else { 0 };
-        (acts.early, acts.absent_toys, acts.absent_fixtures) = (absent, absent, absent);
+        let hands = (HANDS.into_iter())
+            .filter(|(_, night)| *night != self.lit)
+            .fold(0, |mask, (hand, _)| mask | 1 << hand);
+        (acts.early, acts.absent_toys, acts.absent_fixtures) = (absent, absent, absent | hands);
         acts.footing = match (self.lit, self.beside, self.wall) {
             (0, true, _) => Footing::water(),
             // Air that stands still is thick: nobody jumps over the gap a missing step leaves.
@@ -474,10 +489,9 @@ impl Machine for Terminus {
             ][row % 8];
             acts.cue(tick, at, 0.7);
         }
-        for (step, lit) in [(CLAPPED, 2), (SHOOK, 3)] {
-            if self.lit != lit {
-                acts.step(step);
-            }
+        if self.lit > 2 {
+            // Nobody holds up that hand any more.
+            acts.step(CLAPPED);
         }
         let released = self.hands(facts, acts);
         if self.lit != 2 && facts.items.get(POT).is_some_and(|pot| !pot.gone()) {
@@ -490,7 +504,7 @@ impl Machine for Terminus {
                 self.airs(dt, acts);
             }
             2 => {
-                if facts.is_done(CLAPPED) && self.clapped > 90.0 {
+                if facts.is_done(CLAPPED) && self.clapped >= NEVER {
                     self.clapped = 0.0;
                     acts.cue("terminus-clap", super::people::PALMS[0], 1.0);
                 }

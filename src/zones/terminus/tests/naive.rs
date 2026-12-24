@@ -322,6 +322,36 @@ fn the_clock_lets_nobody_through_before_it_has_heard_enough() {
     assert!(night.play(goes, leaves), "{}", night.says());
 }
 
+/// Whoever plays all four visits in one go finds the hand held up on the third and on the last, and the clock has not
+/// heard it before it is clapped.
+#[test]
+fn a_hand_is_not_clapped_before_its_night() {
+    let claps = |night: &mut Night, n: usize, off: Vec3| {
+        let palm = super::super::people::PALMS[n];
+        let before = night.done();
+        night.walk([
+            Step::WalkTo(palm.with_y(0.0) + off),
+            Step::LookAt(palm),
+            Step::Wait(1.0),
+            Step::Interact,
+            Step::Wait(2.0),
+        ]);
+        assert_eq!(night.done(), before + 1, "hand {n}: {}", night.says());
+    };
+    let mut night = Night::new(0);
+    night.walk([Step::Wait(1.0)]);
+    let mut night = Night(night.0.at_later(Later::Late(1)));
+    night.walk([Step::Wait(1.0)]);
+    let mut night = Night(night.0.at_later(Later::Late(2)));
+    night.walk([Step::Wait(12.0)]);
+    claps(&mut night, 0, Vec3::new(0.0, 0.0, -1.3));
+    let mut night = Night(night.0.at_later(Later::Late(3)));
+    night.walk([Step::Wait(20.0)]);
+    assert_eq!(night.says(), "Everybody is here. The clock is shut");
+    claps(&mut night, 1, Vec3::new(0.5, 0.0, -1.3));
+    assert_eq!(night.says(), "A third of the clock is open");
+}
+
 /// Nothing stays on a roof, where nobody gets to.
 #[test]
 fn what_lands_on_the_roof_of_the_tram_comes_back() {
