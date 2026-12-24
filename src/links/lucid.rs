@@ -31,7 +31,7 @@ use relic::prelude::*;
 use super::cord::{Aboard, Cord};
 use super::rail::{Pace, Rail, RideSpec};
 use super::slides::course::Course;
-use super::tube::{Form, Section, TubeStyle, Wear, add_tube};
+use super::tube::{Form, Section, TubeStyle, Wear, add_tube, sections};
 use super::{Bore, Link, RideMark};
 use crate::interact::kit::{find, find_all};
 use crate::shared::Shared;
@@ -227,6 +227,16 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         bake: BakeSpec::disabled(),
         animate,
     })
+}
+
+/// From where to where the tube along `rail` has no roof, metres: it is `open` in whole sections only.
+fn roofless(rail: &Rail, open: (f32, f32)) -> (f32, f32) {
+    let (count, step) = sections(rail, &style());
+    let is_open =
+        |i: &usize| (open.0..open.1).contains(&((*i as f32 + 0.5) * step / rail.length()));
+    let first = (0..count).find(is_open).unwrap_or(0);
+    let many = (first..count).take_while(is_open).count();
+    (first as f32 * step, (first + many) as f32 * step)
 }
 
 /// To the Deep Sky.

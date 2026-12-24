@@ -16,6 +16,8 @@ use super::{Axis, LONG};
 use crate::zones::deep_sky::looks::sparks::quads;
 use crate::zones::deep_sky::looks::unseen;
 
+/// How far ahead a hand reaches at most, metres.
+pub const FURTHEST: f32 = 17.0;
 /// How many slides there are, how many of them go round once, and how many metres apart they are along
 /// the ride.
 pub const SLIDES: usize = 300;
@@ -226,8 +228,10 @@ fn fs_main(in: Hung) -> @location(0) vec4<f32> {
     let off = max(rounded(q, vec2<f32>(0.47, 0.43), 0.06), 0.0);
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     let much = (exp(-off * 11.0) * 0.55 + exp(-off * 60.0) * 0.5) * smoothstep(0.56, 0.0, off);
-    let tint = mix(vec3<f32>(0.13, 0.15, 0.22), colour_of(in.cell) * 1.15, in.then);
-    return vec4<f32>(tint * much * in.slant * model.custom[0].z * (1.0 + 1.2 * in.glow) * exp(-far * 0.012) * smoothstep(1.2, 3.5, far), 1.0);
+    let tint = mix(vec3<f32>(0.13, 0.15, 0.22), colour_of(in.cell) * 0.9, in.then);
+    // With all of them lit, those far away would add up to a fog.
+    let dims = mix(0.012, 0.030, in.then);
+    return vec4<f32>(tint * much * in.slant * model.custom[0].z * (1.0 + 1.2 * in.glow) * exp(-far * dims) * smoothstep(1.2, 3.5, far), 1.0);
 }
 "#;
 
@@ -391,7 +395,7 @@ impl Slides {
         } else {
             PI - HIGH
         };
-        let ahead = x + (2.1 * out(x + 8.0)).clamp(8.0, 17.0);
+        let ahead = x + (2.1 * out(x + 8.0)).clamp(8.0, FURTHEST);
         let off = |slide: &Slide| {
             let turned = (slide.angle + spin - wanted + PI).rem_euclid(TAU) - PI;
             (slide.x - ahead).abs() * 0.35 + turned.abs() * 3.0

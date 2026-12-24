@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::super::super::rail::Rail;
 use super::super::film::Film;
-use super::{Axis, OVER, slides};
+use super::{Axis, slides};
 use crate::interact::kit::{Parts, find_all};
 use crate::zones::deep_sky::looks::unseen;
 
@@ -38,7 +38,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let x = dot(in.world_pos - ORIGIN, ON);
     let r = reflect(-view, n);
     let gleam = pow(max(dot(r, normalize(UP * 0.8 + RIGHT * 0.6)), 0.0), 40.0) + pow(max(dot(r, normalize(UP * 0.8 - RIGHT * 0.6)), 0.0), 40.0);
-    let light = mix(vec3<f32>(0.10, 0.11, 0.16), vec3<f32>(0.42, 0.40, 0.50), swept(x));
+    let light = mix(vec3<f32>(0.10, 0.11, 0.16), vec3<f32>(0.20, 0.20, 0.28), swept(x));
     let thick = pow(1.0 - cos, 2.0);
     let cell = floor(in.uv / 0.045);
     let h = hash22(cell);
@@ -78,14 +78,18 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// Takes the rims, the painted seams with their bolts, and the dirt away from the open stretch. `within` tells of a
-/// place in it how high over the middle of the tube it is.
-fn strip_bare(scene: &mut Scene, up: Vec3, within: impl Fn(Vec3) -> Option<f32>) {
+/// Takes the rims, the painted seams with their bolts, and the dirt away from the open stretch. `place` tells of
+/// anything how high over the middle of the tube it is, by the tube's own way up, and how far off that stretch: below
+/// nought in it.
+fn strip_bare(scene: &mut Scene, place: impl Fn(Vec3) -> (Vec3, f32)) {
     for node in find_all(scene, |name| name == "tube-lips") {
         scene.set_visible(node, false);
     }
     const CUT: f32 = 0.12;
-    let seam = |at: Vec3| within(at).is_some_and(|high| high.abs() < CUT);
+    let level = |at: Vec3| place(at).0.length() < CUT;
+    // The rims of the tube at both ends stay, without the leaves on them.
+    let within = |at: Vec3| place(at).1 < -0.1;
+    let near = |at: Vec3| place(at).1 < 0.8;
     let bolts: Vec<NodeId> = (scene.instanced_meshes().iter())
         .filter(|entry| entry.mesh.name == "tube-bolts")
         .map(|entry| entry.node)
@@ -93,7 +97,7 @@ fn strip_bare(scene: &mut Scene, up: Vec3, within: impl Fn(Vec3) -> Option<f32>)
     for node in bolts {
         if let Some(mesh) = scene.instanced_mesh_mut(node) {
             let left: Vec<Mat4> = (mesh.matrices().iter().copied())
-                .filter(|m| !seam(m.w_axis.truncate()))
+                .filter(|m| !(level(m.w_axis.truncate()) && within(m.w_axis.truncate())))
                 .collect();
             mesh.set_instance_count(left.len());
             mesh.update_matrices(|i, m| *m = left[i]);
@@ -111,10 +115,11 @@ fn strip_bare(scene: &mut Scene, up: Vec3, within: impl Fn(Vec3) -> Option<f32>)
             for tri in mesh.indices.as_chunks::<3>().0 {
                 let at = tri.map(|i| Vec3::from(mesh.vertices[usize::from(i)].pos));
                 let middle = (at[0] + at[1] + at[2]) / 3.0;
+                // One of a seam may reach as far as the rim of the tube that is left there.
                 let gone = if dirt {
-                    within(middle).is_some()
+                    near(middle)
                 } else {
-                    at.iter().all(|at| seam(*at))
+                    within(middle) && at.iter().all(|at| level(*at))
                 };
                 if !gone {
                     left.extend_from_slice(tri);
@@ -123,8 +128,11 @@ fn strip_bare(scene: &mut Scene, up: Vec3, within: impl Fn(Vec3) -> Option<f32>)
             // What is left ends straight, and not wherever its triangles do.
             for vertex in &mut mesh.vertices {
                 let at = Vec3::from(vertex.pos);
-                if let Some(high) = within(at).filter(|high| !dirt && high.abs() < CUT) {
-                    vertex.pos = (at - up * (high + CUT)).into();
+                if !dirt && within(at) && level(at) {
+                    let high = place(at).0;
+                    let up = high.normalize_or(Vec3::Y);
+                    let up = if up.y < 0.0 { -up } else { up };
+                    vertex.pos = (at - high - up * CUT).into();
                 }
             }
             if left.is_empty() {
@@ -137,7 +145,7 @@ fn strip_bare(scene: &mut Scene, up: Vec3, within: impl Fn(Vec3) -> Option<f32>)
     }
 }
 
-/// Lays it from `from` to `to` metres along `rail`.
+/// Lays it where the tube has no roof: from `from` to `to` metres along `rail`.
 pub fn add(
     scene: &mut Scene,
     axis: &Axis,
@@ -146,28 +154,33 @@ pub fn add(
     (from, to): (f32, f32),
 ) -> Vec<NodeId> {
     let along = |at: Vec3| (at - axis.origin).dot(axis.on);
+    let (first, last) = [from, to].map(|s| along(rail.position(s))).into();
     let plastic: Vec<NodeId> = (find_all(scene, |name| name == "tube-section").into_iter())
         .filter(|node| {
             (scene.node_world_aabb(*node))
-                .is_some_and(|b| (0.0..to - from).contains(&along((b.min + b.max) * 0.5)))
+                .is_some_and(|b| (first..last).contains(&along((b.min + b.max) * 0.5)))
         })
         .collect();
     for node in plastic {
         scene.set_visible(node, false);
     }
-    strip_bare(scene, axis.up, |at| {
+    strip_bare(scene, |at| {
         let on = along(at);
-        (0.1..to - from - 0.1)
-            .contains(&on)
-            .then(|| (at - axis.origin).dot(axis.up) + OVER)
+        // By the way itself: where it begins, it still leans out of the bend.
+        let s = (from - first + on).clamp(0.0, rail.length());
+        let up = rail.frame(s).2;
+        (
+            up * (at - rail.position(s)).dot(up),
+            (first - on).max(on - last),
+        )
     });
     // The stream is clear too.
     for node in find_all(scene, |name| name == "tube-water") {
         if let Some(shader) = scene.shader_mut(node) {
             let clear = format!(
                 "return vec4<f32>(out_color, clamp(out_alpha, 0.0, 1.0) * mix(1.0, 0.42, smoothstep(-2.0, 2.0, dot(in.world_pos - ORIGIN, ON)) * smoothstep({:.2}, {:.2}, dot(in.world_pos - ORIGIN, ON))));",
-                to - from + 2.0,
-                to - from - 2.0
+                last + 2.0,
+                last - 2.0
             );
             let own = (shader.wgsl).replace(
                 "return vec4<f32>(out_color, clamp(out_alpha, 0.0, 1.0));",

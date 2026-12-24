@@ -86,7 +86,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         c = mix(BASE, seen * lamp, smoothstep(soft, -soft, edge));
         // Round the hole in it there is less and less picture, and more and more of the light behind.
         let glow = near * step(0.001, open) * exp(-max(reach - open, 0.0) * 4.0);
-        c = mix(c, vec3<f32>(1.12, 0.58, 0.26), clamp(glow, 0.0, 1.0) * 0.85);
+        let warm = vec3<f32>(1.12, 0.58, 0.26) * mix(0.62, 1.0, smoothstep(1.8, 6.0, far));
+        c = mix(c, warm, clamp(glow, 0.0, 1.0) * 0.85);
     }
     // Four holes to a picture on either side.
     let hole = vec2<f32>(abs(q.x) - 0.452, (fract(in.uv.y * 4.0 + 0.5) - 0.5) / 4.0 * PITCH / WIDE);

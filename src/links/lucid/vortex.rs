@@ -127,9 +127,10 @@ pub const PACE: &[Pace] = &[
         at: at(LONG),
         speed: 5.4,
     },
+    // Behind the picture there is only the way to the room.
     Pace {
         at: 1.0,
-        speed: 5.4,
+        speed: 6.8,
     },
 ];
 
@@ -337,11 +338,13 @@ pub fn dress(
     let metals = Metals::new(scene, ctx)?;
     let slides = Slides::new(scene, axis, film);
     let gates = Gates::new(scene, axis, film, room, metals.gilt);
-    let trough = trough::add(scene, &axis, rail, film, (from, from + LONG));
+    // The roof stops where a section of the tube does, and film and glass begin there.
+    let open = super::roofless(rail, OPEN);
+    let trough = trough::add(scene, &axis, rail, film, open);
     // Their light in the tubes at both ends.
     let linings = [
-        add_lining(scene, rail, film, from - 0.05, -1.0, 15.0),
-        add_lining(scene, rail, film, from + LONG + 0.05, 1.0, 13.0),
+        add_lining(scene, rail, film, open.0 - 0.05, -1.0, 15.0),
+        add_lining(scene, rail, film, open.1 + 0.05, 1.0, length - open.1 - 1.0),
     ];
 
     // Dust in the light.
@@ -399,6 +402,8 @@ pub fn dress(
         let called = strikes.first_answered().is_some();
         wave = Wave::step(wave, dt, x, called);
         let over = Wave::over(wave);
+        // Where it has been, there is nothing left for a hand to turn over.
+        aboard.borrow_mut().done = over.1 > x + slides::FURTHEST;
         let kept = wave.map_or(0.0, |wave| smooth(0.4, 5.0, wave.age));
         // It is never quite dark behind all that: nearly black at first, and then the blue of dusk.
         let (dark, blue) = (tint(0x05070f, 1.0), tint(0x131735, 1.0));

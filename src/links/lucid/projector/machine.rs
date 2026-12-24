@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 use relic::glam::Mat3;
 use relic::prelude::*;
 
-use super::super::super::meshkit::{Batch, add_batch};
+use super::super::super::meshkit::{Batch, add_batch, hash1, smooth, tint};
 use super::super::super::rail::Rail;
 use super::super::film::{Film, PLACED_WGSL};
 use super::super::kit::Metals;
@@ -32,7 +32,8 @@ pub const GLASSES: [f32; 3] = [20.4, 24.2, 28.8];
 const ENDS: f32 = 29.6;
 
 /// One of the glasses: whoever looks into it from this side sees what it throws, upside down. `uv` is from
-/// -1 to 1. Texture 3 is that picture. Uniform 0 = (nothing, how bright, how near the rider is, seconds).
+/// -1 to 1. Texture 3 is that picture. Uniform 0 = (whether it is the last, how bright, how near the
+/// rider is, how much of the light of the last has gone again).
 const GLASS_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -48,17 +49,23 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let rim = smoothstep(0.80, 0.99, r);
     let coat = mix(vec3<f32>(0.30, 0.16, 0.42), vec3<f32>(0.10, 0.36, 0.30), 0.5 + 0.5 * sin(in.uv.x * 2.4 + in.uv.y * 1.7));
     c = c * how.y + coat * (0.06 + 0.5 * rim);
-    let alpha = clamp(mix(0.88, 0.10, how.z) + 0.5 * rim, 0.0, 0.95);
-    return vec4<f32>(c, alpha * smoothstep(1.0, 0.985, r));
+    // The last does not clear: it fills with the light of the lamp, and that goes over into the white of the screen
+    // when there is nothing but glass before one.
+    let light = vec3<f32>(0.93, 0.82, 0.67) * (0.55 + 0.45 * exp(-r * r * 2.5));
+    c = mix(c, light, how.x * how.z);
+    let alpha = clamp(mix(0.88, mix(0.10, 0.95, how.x), how.z) + 0.5 * rim, 0.0, 0.95);
+    return vec4<f32>(c, alpha * smoothstep(1.0, 0.985, r) * (1.0 - how.w));
 }
 "#;
 
-/// The light that comes out of the slits of the lamp house. `uv.y` = how much of it there is.
+/// The light that comes out of the slits of the lamp house: less of it towards their ends. `uv` = (along the slit, how
+/// much of it there is).
 const HOT_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let ends = 0.35 + 0.65 * smoothstep(0.0, 0.22, in.uv.x) * smoothstep(1.0, 0.78, in.uv.x);
     let grain = 0.82 + 0.18 * noise2(in.world_pos.xy * 3.0 + in.world_pos.z * 2.0);
-    return vec4<f32>(vec3<f32>(1.0, 0.66, 0.34) * in.uv.y * grain * model.custom[0].x, 1.0);
+    return vec4<f32>(vec3<f32>(1.0, 0.66, 0.34) * in.uv.y * ends * grain * model.custom[0].x, 1.0);
 }
 "#;
 
@@ -113,6 +120,29 @@ fn slab(batch: &mut Batch, from: Vec3, to: Vec3) {
     batch.cuboid((from + to) * 0.5, (to - from).abs() * 0.5, Quat::IDENTITY);
 }
 
+/// Clads what lies at `from`, as far as `long` and `wide` go from there, with plates of rolled steel: each is cut from
+/// another part of it, so that nothing on them comes twice. They face the way that `long` cross `wide` does.
+pub(super) fn plated(batch: &mut Batch, from: Vec3, long: Vec3, wide: Vec3, seed: u32) {
+    const PLATE: f32 = 1.6;
+    const GAP: f32 = 0.012;
+    let many = |side: Vec3| (side.length() / PLATE).ceil().max(1.0) as u32;
+    let (rows, columns) = (many(long), many(wide));
+    let (row, column) = (long / rows as f32, wide / columns as f32);
+    let size = Vec2::new(row.length(), column.length());
+    for k in 0..rows * columns {
+        let corner = from + row * (k / columns) as f32 + column * (k % columns) as f32;
+        let cut = Vec2::new(hash1(k, seed), hash1(k, seed + 1));
+        let turned = Vec2::from_angle(0.5 * PI * (hash1(k, seed + 2) * 4.0).floor());
+        let mut plate = Parts::new();
+        plate.sheet(1, 1, |u, v| {
+            let at = Vec2::new(u, v) * (size - 2.0 * GAP) + GAP;
+            let on = corner + row * (at.x / size.x) + column * (at.y / size.y);
+            (on, (turned.rotate(at) + cut).to_array())
+        });
+        batch.append(&plate.mesh(), Mat4::IDENTITY);
+    }
+}
+
 impl Machine {
     pub fn new(
         scene: &mut Scene,
@@ -123,7 +153,12 @@ impl Machine {
         metals: &Metals,
     ) -> Self {
         let black = metals.iron.with_color_hex(0x39424a).with_metallic(0.35);
-        let brass = metals.gilt.with_roughness(0.30).with_uv_scale(0.5, 0.5);
+        // Its pictures are those of a handle, worn bright in the middle: on something as large as this
+        // they are only stripes.
+        let mut brass = metals.gilt.with_roughness(0.34);
+        brass.albedo_map = None;
+        brass.roughness_map = None;
+        brass.color = tint(0xb98a48, 1.0);
         let mut wheels = Vec::new();
         let (steel, gilt, lamps) = wheel();
         let halo = Geometry::custom(halos());
@@ -197,10 +232,16 @@ impl Machine {
             Vec3::new(HOLE.x, -HOLE.y, deep),
         );
         // Plates on it, and rivets round them.
+        let over = Vec3::new(-HOLE.x - 1.13, HOLE.y + 0.68, -0.012);
+        let (up_to, across) = (Vec3::Y * (high - over.y), Vec3::X * (-2.0 * over.x));
+        plated(&mut body, over, up_to, across, 51);
         for side in [-1.0_f32, 1.0] {
             for (y0, y1) in [(-4.8, -2.5), (-2.2, 2.4), (2.7, 6.0)] {
                 let (a, b) = (side * (HOLE.x + 1.15), side * (wide - 0.35));
-                slab(&mut body, Vec3::new(a, y0, -0.10), Vec3::new(b, y1, 0.02));
+                slab(&mut body, Vec3::new(a, y0, -0.09), Vec3::new(b, y1, 0.02));
+                let corner = Vec3::new(a.min(b), y0, -0.10);
+                let (long, wide) = (Vec3::Y * (y1 - y0), Vec3::X * (b - a).abs());
+                plated(&mut body, corner, long, wide, 60 + (y1 * 9.0) as u32 % 7);
                 let many = 9;
                 for k in 0..=many {
                     let x = a + (b - a) * k as f32 / many as f32;
@@ -220,7 +261,7 @@ impl Machine {
                 );
                 hot.sheet(1, 1, |u, v| {
                     let at = Vec3::new(a + (b - a) * u, y - 0.09 + 0.13 * v, -0.115);
-                    (place.transform_point3(at), [u, 2.4])
+                    (place.transform_point3(at), [u, 0.85])
                 });
                 spill.sheet(1, 6, |u, v| {
                     let at = Vec3::new(a + (b - a) * u, y - 0.09 - 0.36 * v, -0.108);
@@ -353,7 +394,7 @@ impl Machine {
             for node in add_batch(
                 scene,
                 batch,
-                look.with_uv_scale(0.4, 0.4).with_double_sided(true),
+                look.with_uv_scale(1.0, 1.0).with_double_sided(true),
                 "projector",
                 false,
             ) {
@@ -470,10 +511,13 @@ impl Machine {
                 transform.rotation = *turn * Quat::from_rotation_z(way * wound / RUNS);
             }
         }
-        for (node, at) in &self.glasses {
+        for (k, (node, at)) in self.glasses.iter().enumerate() {
             if let Some(shader) = scene.shader_mut(*node) {
-                let near = super::super::super::meshkit::smooth(4.5, 0.9, at - s);
-                shader.uniforms[0] = [0.0, 0.75 + 0.25 * lit, near, time];
+                let last = f32::from(u8::from(k + 1 == self.glasses.len()));
+                let near = smooth(4.5, 0.9 + 1.2 * last, at - s);
+                // It bulges towards whoever comes.
+                let gone = smooth(2.1, 0.6, at - s);
+                shader.uniforms[0] = [last, 0.75 + 0.25 * lit, near, last * gone];
             }
         }
         for node in &self.hot {
