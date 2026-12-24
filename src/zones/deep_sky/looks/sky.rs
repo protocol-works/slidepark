@@ -447,7 +447,7 @@ impl Heavens {
             scene.hemisphere_light = Some(HemisphereLight::new(
                 above,
                 below,
-                much * (1.0 + 2.4 * woken),
+                much * (1.0 + 4.2 * woken),
             ));
         }
     }

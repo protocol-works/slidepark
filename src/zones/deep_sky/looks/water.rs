@@ -76,6 +76,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     color += vec3<f32>(0.035, 0.120, 0.115) * broad * (0.3 + 0.9 * fine) * smoothstep(-0.25, 0.5, d.y);
     let cloud = noise2(vec2<f32>(turn * 4.0, d.y * 4.0)) * 0.6 + noise2(vec2<f32>(turn * 12.0, d.y * 11.0 + 5.0)) * 0.4;
     color *= 0.86 + 0.28 * cloud;
+    var way = 1000.0;
     if (d.y > 0.02) {
         let far = max(model.custom[0].x - scene.camera_pos.y, 0.3) / d.y;
         let p = scene.camera_pos.xz + d.xz * far;
@@ -93,8 +94,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let under = vec3<f32>(0.010, 0.095, 0.125) * (0.6 + 1.6 * net(p * 0.13, t * 0.5));
         let keep = exp(-vec3<f32>(0.044, 0.0150, 0.0120) * far);
         color = mix(under, sky, through) * keep + color * (1.0 - keep);
+        way = far;
     }
-    return vec4<f32>(color, 1.0);
+    return vec4<f32>(veiled(color, way), 1.0);
 }
 "#;
 
@@ -120,7 +122,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let comes = 0.45 + 0.55 * sin(t * 0.17 + own);
     let fade = smoothstep(2.5, 11.0, far) * exp(-far * 0.017);
     let high = smoothstep(2.0, 58.0, in.uv.y) * smoothstep(67.0, 60.0, in.uv.y);
-    return vec4<f32>(vec3<f32>(0.17, 0.40, 0.36) * (threads * edge * comes * fade * high * 0.55), 1.0);
+    return vec4<f32>(vec3<f32>(0.17, 0.40, 0.36) * (threads * edge * comes * fade * high * 0.55 * (1.0 - veil(far))), 1.0);
 }
 "#;
 
@@ -146,7 +148,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let body = smoothstep(1.0, 0.25, length(in.uv));
     let fade = smoothstep(0.3, 0.9, far) * smoothstep(7.4, 3.0, far);
     let lit = 0.55 + 0.45 * sin(scene.time.x * 0.9 + in.world_normal.x * 60.0);
-    return vec4<f32>(vec3<f32>(0.26, 0.52, 0.48) * lit, body * fade * 0.7);
+    return vec4<f32>(vec3<f32>(0.26, 0.52, 0.48) * lit, body * fade * 0.7 * (1.0 - veil(far)));
 }
 "#;
 

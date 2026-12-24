@@ -85,6 +85,8 @@ struct Ride {
     /// How fast it goes where, if not by its fall alone.
     pace: &'static [Pace],
     bank: (f32, f32),
+    /// How dark corners are: in vapour they show through what hides them.
+    corners: f32,
     /// What there is to see from the open stretch, and to touch.
     dress: Option<Dress>,
     hand: Option<Hand>,
@@ -99,6 +101,7 @@ const fn plain(middle: fn(Course) -> Course, color: u32) -> Ride {
         open: None,
         pace: &[],
         bank: BANK,
+        corners: 1.0,
         dress: None,
         hand: None,
     }
@@ -137,6 +140,11 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     let mut spec = RideSpec::slide(style.radius);
     // In the open there is a horizon, and it stays level.
     spec.level = ride.open.is_some();
+    // Without contact shadows, as in the Deep Sky, for the same reason.
+    let mut post = crate::vision::without_ghosts(crate::look::base())
+        .with_exposure(1.05)
+        .with_contact_shadows(ContactShadowConfig::disabled());
+    post.ssao.intensity *= ride.corners;
     Ok(Link {
         scene,
         rail,
@@ -145,10 +153,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         } else {
             spec.with_pace(ride.pace)
         },
-        // Without contact shadows, as in the Deep Sky: they show through vapour what is hidden in it.
-        post: crate::vision::without_ghosts(crate::look::base())
-            .with_exposure(1.05)
-            .with_contact_shadows(ContactShadowConfig::disabled()),
+        post,
         shots: Vec::new(),
         marks: (ride.marks.iter())
             .map(|&(at, name)| RideMark { at, name })
@@ -260,6 +265,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             },
         ],
         bank: BANK,
+        corners: 0.0,
         dress: Some(down::dress),
         hand: Some(Hand {
             verb: "Ring",
@@ -302,7 +308,7 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.445, "up-to-the-light"),
             (0.480, "blowhole"),
             (0.547, "over-the-cloud"),
-            (0.765, "she-blows"),
+            (0.755, "she-blows"),
             (0.815, "her-side"),
         ],
         open: Some(through::OPEN),
@@ -349,6 +355,7 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             },
         ],
         bank: SLOW_BANK,
+        corners: 1.0,
         dress: Some(through::dress),
         hand: Some(Hand {
             verb: "Strike",

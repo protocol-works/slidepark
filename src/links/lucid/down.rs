@@ -52,7 +52,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let threads = net(q, scene.time.x * 0.7);
     let far = length(in.world_pos - scene.camera_pos.xyz);
     let c = vec3<f32>(0.34, 0.80, 0.72) * pow(threads, 2.0) * clamp(dot(n, SUN) * 0.8 + 0.2, 0.0, 1.0);
-    return vec4<f32>(c * 0.62 * exp(-far * 0.05) * in.uv.y, 1.0);
+    return vec4<f32>(c * 0.62 * exp(-far * 0.05) * in.uv.y * (1.0 - veil(far)), 1.0);
 }
 "#;
 

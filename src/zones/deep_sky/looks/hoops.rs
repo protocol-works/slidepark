@@ -49,7 +49,7 @@ pub struct Hoops {
 impl Hoops {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let iron = (ctx.assets.material(scene, "links", "tram_paint", 0.8)?)
-            .with_color_hex(0x3a4450)
+            .with_color_hex(0x2b333d)
             .with_normal_scale(0.14)
             .with_rim(0.0);
         // The poles have stood in the sea, or will.
@@ -71,7 +71,12 @@ impl Hoops {
             for k in 0..BULBS * 2 {
                 let a = k as f32 / (BULBS * 2) as f32 * TAU;
                 let back = way * if k % 2 == 0 { 0.05 } else { -0.05 };
-                frames.rod(on(a, WIDE) + back, on(a, WIDE + 0.17) - back, 0.010, 4);
+                // Every other one stops short of a pair of bulbs, and holds it.
+                if k % 2 == 0 {
+                    frames.rod(on(a, WIDE) + back, on(a, WIDE + 0.17) - back, 0.010, 4);
+                } else {
+                    frames.rod(on(a, WIDE + 0.135), on(a, WIDE + 0.17), 0.024, 6);
+                }
             }
             // The pole, with a collar and two scrolls that hold the hoop.
             let foot = on(PI, WIDE + 0.17);

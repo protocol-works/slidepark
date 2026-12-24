@@ -111,9 +111,10 @@ pub fn solve() -> Vec<Step> {
         Step::Goggles,
         Step::LookAt(sinks + Vec3::Y * 3.7),
         Step::Shot("slow-star"),
-        Step::SwimTo(sinks + Vec3::new(-0.2, 0.0, 1.5)),
-        // It goes on sinking, and sways.
-        Step::LookAtItem(state::FALLING),
+        Step::SwimTo(sinks + Vec3::new(-0.4, 0.0, 2.1)),
+        // It goes on sinking: look ahead of it, and take it as it comes by.
+        Step::LookAt(sinks + Vec3::new(-0.6, -0.1, 0.4)),
+        Step::Wait(0.9),
         Step::Interact,
         Step::Wait(0.5),
         // Up onto the diving board, and out to her eye.
@@ -187,7 +188,7 @@ pub fn solve() -> Vec<Step> {
         Step::LookAtItem(PARASOL),
         Step::Interact,
         Step::Wait(0.3),
-        Step::SprintTo(beach + Vec3::new(5.8, 0.0, -0.6)),
+        Step::WalkTo(beach + Vec3::new(4.8, 0.0, -0.6)),
         Step::LookAt(Vec3::new(7.0, 18.0, -14.0)),
         Step::Shot("parasol"),
         Step::Wait(1.4),
@@ -205,26 +206,29 @@ pub fn solve() -> Vec<Step> {
 
 /// Round the hill on her back, and down onto the lawn.
 fn ride() -> Vec<Step> {
+    // She is under way: what is near goes by faster than one can keep one's eyes on it, so they look
+    // the way of it, as far as the horizon.
+    let way = |from: Vec3, to: Vec3| Step::LookAt(from + (to - from).normalize() * 900.0);
     vec![
         // Off, over the edge of the park.
-        Step::LookAt(Vec3::new(60.0, 22.0, -8.0)),
+        way(Vec3::new(4.0, 23.0, -14.0), Vec3::new(60.0, 22.0, -8.0)),
         Step::Wait(3.0),
         Step::Shot("on-her-back"),
         Step::Wait(4.0),
-        Step::LookAt(Vec3::new(0.0, 4.0, 4.0)),
+        way(Vec3::new(46.0, 24.0, 24.0), Vec3::new(0.0, 4.0, 4.0)),
         Step::Wait(1.5),
         Step::Shot("over-the-park"),
         Step::Wait(3.5),
-        Step::LookAt(Vec3::new(-3.0, 0.0, 16.0)),
+        way(Vec3::new(2.0, 18.0, 44.0), Vec3::new(-3.0, 0.0, 16.0)),
         Step::ShotFrom {
             name: "she-comes",
             eye: ARRIVAL + EYES + Vec3::new(-1.0, 0.0, -5.5),
             target: Vec3::new(10.0, 11.0, 44.0),
         },
         Step::Shot("past-the-lawn"),
-        Step::LookAt(Vec3::new(-28.0, 20.0, 44.0)),
+        way(Vec3::new(-6.0, 17.0, 44.0), Vec3::new(-28.0, 17.0, 44.0)),
         Step::Shot("into-the-wheel"),
-        Step::Wait(3.0),
+        Step::Wait(1.5),
         Step::ShotFrom {
             name: "over-the-lawn",
             eye: ARRIVAL + EYES + Vec3::new(1.5, 0.0, -2.0),
@@ -236,8 +240,10 @@ fn ride() -> Vec<Step> {
             eye: ARRIVAL + EYES,
             target: Vec3::new(-6.0, 60.0, -10.0),
         },
-        Step::LookAt(Vec3::new(-14.0, 6.0, 17.0)),
-        Step::Wait(12.0),
+        // Before she breathes out.
+        Step::Wait(10.5),
+        Step::LookAt(Vec3::new(-2.6, 1.0, 19.0)),
+        Step::Wait(1.6),
         Step::Shot("she-lies-to"),
         Step::Wait(9.0),
         Step::WalkTo(ARRIVAL),
