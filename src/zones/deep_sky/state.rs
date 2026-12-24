@@ -16,6 +16,7 @@ pub mod hull;
 pub mod ride;
 pub mod show;
 pub mod thing;
+pub mod words;
 
 use air::{Flight, Walks};
 use hull::{Hull, Stroke};
@@ -23,6 +24,7 @@ use ride::Ride;
 use show::{Aboard, Show};
 pub use thing::SOON;
 use thing::Thing;
+use words::Told;
 
 /// The items, by index. The stars come first.
 pub const STARS: usize = 3;
@@ -57,14 +59,6 @@ pub fn lies(item: usize) -> Quat {
     }
 }
 
-/// What the player hears and nobody else decides.
-const LINES: [&str; 4] = [
-    "A whale, drawn in stars. Three of them are missing.",
-    "Two of her stars are missing.",
-    "One of her stars is missing.",
-    "She is awake.",
-];
-
 /// The state of the room.
 #[derive(Debug)]
 pub struct Sky {
@@ -94,13 +88,14 @@ pub struct Sky {
     lift: f32,
     /// By hole: seconds since a star came to it from the wrong side.
     pub refused: [f32; STARS],
+    /// What has just happened and is still explained.
+    pub told: Told,
 }
 
 /// Longer ago than anybody remembers.
 const LONG_AGO: f32 = 1000.0;
-/// How long a hole takes over saying no, and how often a star has to be lost before somebody says why.
+/// How long a hole takes over saying no.
 pub const REFUSES: f32 = 1.6;
-const LOSSES: u8 = 2;
 
 impl Default for Sky {
     fn default() -> Self {
@@ -122,6 +117,7 @@ impl Default for Sky {
             pace: Vec3::ZERO,
             lift: 1.0,
             refused: [LONG_AGO; STARS],
+            told: Told::Nothing,
         }
     }
 }
@@ -180,9 +176,20 @@ impl Sky {
         })
     }
 
+    /// By hole: whether a star shines in it, put there or not lost yet.
+    pub fn bright(&self) -> [bool; STARS] {
+        let mut bright = self.alight();
+        for (star, thing) in self.things[..STARS].iter().enumerate() {
+            if let Some(hole) = thing.still(star) {
+                bright[hole] = true;
+            }
+        }
+        bright
+    }
+
     /// Which holes have a star, or one on its way in.
     pub fn filled(&self) -> [bool; STARS] {
-        let mut filled = [false; STARS];
+        let mut filled = self.bright();
         for hole in self.things[..STARS].iter().filter_map(Thing::hole) {
             filled[hole] = true;
         }
@@ -213,6 +220,10 @@ impl Machine for Sky {
     fn restore(&mut self, done: u8, _story: Story) {
         *self = Self::default();
         for (index, thing) in self.things[..STARS].iter_mut().enumerate() {
+            if done != 0 {
+                // They fell long ago.
+                thing.left(index);
+            }
             if done & (1 << index) != 0 {
                 thing.shine(index);
             }
@@ -239,6 +250,8 @@ impl Machine for Sky {
         for since in &mut self.refused {
             *since += dt;
         }
+        let losses = |things: &[Thing]| -> u32 { things.iter().map(|t| u32::from(t.losses)).sum() };
+        let lost = losses(&self.things[..STARS]);
         for index in 0..ITEMS {
             let around = thing::Around {
                 wet,
@@ -263,7 +276,10 @@ impl Machine for Sky {
             }
         }
 
-        acts.puzzled = self.things[..STARS].iter().any(|t| t.losses >= LOSSES);
+        let stars = &self.things[..STARS];
+        // Once is enough: then somebody wants to know why.
+        acts.puzzled = losses(stars) > 0;
+        self.told.step(dt, losses(stars) > lost, stars);
 
         // The whale.
         let who = match (self.ride.stands(), self.flight) {
@@ -277,8 +293,7 @@ impl Machine for Sky {
         self.heard(crossed, phase, acts);
         let now = self.hull();
         acts.way = Some(self.show.open());
-        acts.objective = Some(LINES[self.lit()]);
-        acts.shut = Some("There is nothing at the end of the jetty yet");
+        self.tell(facts, acts);
 
         // The player.
         let held = facts.holds(PARASOL);

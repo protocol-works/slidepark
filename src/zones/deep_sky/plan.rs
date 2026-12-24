@@ -108,7 +108,7 @@ pub const LAWN_MIDDLE: Vec3 = Vec3::new(0.0, 1.6, 17.0);
 
 /// The foot of the lamp post on the lawn, and how high the star sits on it.
 pub const LAMP: Vec3 = Vec3::new(-5.4, 0.0, 13.6);
-pub const LAMP_STAR: f32 = 6.75;
+pub const LAMP_STAR: f32 = 6.40;
 /// The flame of the storm lantern on the bench of the lawn.
 pub const BENCH_LAMP: Vec3 = Vec3::new(3.78, 0.565, 18.98);
 /// The sunken pedal boat, on the bed.
@@ -254,6 +254,66 @@ pub fn hole(index: usize) -> (Vec3, Vec3) {
 
 /// How near a star has to come, on the right side, to be drawn into a hole.
 pub const DRAWS: f32 = 2.3;
+
+/// How one star leaves her while whoever has just come looks on: the hole it was in, seconds until it
+/// comes loose, and seconds it is on its way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leaves {
+    pub hole: usize,
+    pub after: f32,
+    pub takes: f32,
+}
+
+/// By star: out of her belly, straight ahead, down past the stand and through the cloud; out of her eye
+/// in a wide bow onto the lamp post on the lawn; and off her back, up and away, to where it goes on
+/// falling from.
+pub const LEAVES: [Leaves; HOLES] = [
+    leaves(BELLY, 3.2, 6.0),
+    leaves(EYE, 8.4, 5.6),
+    leaves(BACK, 14.6, 4.4),
+];
+
+const fn leaves(hole: usize, after: f32, takes: f32) -> Leaves {
+    Leaves { hole, after, takes }
+}
+
+/// When the last of them has gone.
+pub const LEFT: f32 = LEAVES[2].after + LEAVES[2].takes;
+
+/// Where star `star` is `k` of the way from its hole to `to`. It comes loose slowly.
+pub fn leaving(star: usize, to: Vec3, k: f32) -> Vec3 {
+    let from = ROOST.place(hole(LEAVES[star].hole).0);
+    let (a, b) = match star {
+        0 => (
+            from + Vec3::new(-1.5, -1.5, 5.0),
+            Vec3::new(-4.4, 6.0, -1.5),
+        ),
+        1 => (from + Vec3::new(0.3, 0.6, 6.0), Vec3::new(3.0, 9.4, 5.0)),
+        _ => (
+            from + Vec3::new(5.0, 3.0, 2.0),
+            Vec3::new(48.0, 36.0, -26.0),
+        ),
+    };
+    let k = k.clamp(0.0, 1.0).powf(1.6);
+    let j = 1.0 - k;
+    from * (j * j * j) + (a * (j * j * k) + b * (j * k * k)) * 3.0 + to * (k * k * k)
+}
+
+/// Where a star waits that was let go at `at` and lost: over the island nearest to that, where whoever is
+/// thrown back to it comes down. Each has a place of its own there.
+pub fn waits_at(star: usize, at: Vec3) -> Vec3 {
+    let aside = Vec3::new(star as f32 * 0.45 - 0.45, 1.15, 0.0);
+    // The deck of the diving board is one of them: from there one gets to her eye.
+    let deck = BOARD.with_z(BOARD_FROM + 0.62);
+    let islands = ISLANDS.map(|island| island.at + Vec3::new(island.lands.x, 0.0, island.lands.y));
+    islands.into_iter().fold(deck, |best, place| {
+        if place.distance_squared(at) < best.distance_squared(at) {
+            place
+        } else {
+            best
+        }
+    }) + aside
+}
 
 /// The way of the falling star: where it is nearest to the rock with the net, its way, and its speed.
 const PASSES: Vec3 = Vec3::new(13.4, 7.4, 14.4);

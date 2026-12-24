@@ -6,6 +6,7 @@
 pub mod bones;
 mod cuts;
 mod drawing;
+mod places;
 pub mod skins;
 
 use std::f32::consts::{PI, TAU};
@@ -15,6 +16,7 @@ use relic::prelude::*;
 
 use self::cuts::{cut_lips, eyes_apart, smooth_headed, wide_eyed};
 use self::drawing::{drawing, fill, stars as points};
+use self::places::{Socket, night, sockets};
 use self::skins::{ALIVE_WGSL, GALAXY_WGSL, JAW_WGSL, PLACE_WGSL, STARS_WGSL, WITHIN_WGSL};
 use super::super::plan::{self, HOLES, JAW, SIZE};
 use super::super::state::hull::Stroke;
@@ -23,7 +25,6 @@ use super::sparks;
 use super::water::sunken;
 use super::{hash, unseen};
 use crate::assets::{TexKind, register};
-use crate::interact::kit::Parts;
 use crate::links::whale::shape::{Held, Weave};
 use crate::links::whale::skin::{self, Look, SKIN_WGSL, SPINE_WGSL, STROKE, SWIM_WGSL, dressed};
 use crate::links::whale::{self, Make};
@@ -52,64 +53,6 @@ const MAKE: Make<'static> = Make {
     from_below: false,
     one_side: false,
 };
-
-/// The three places a star goes into: brass sockets with leaves that stand open on the one side it can
-/// come from, and a closed cup behind.
-fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<[[NodeId; 2]; HOLES]> {
-    let brass = (ctx.assets.material(scene, "links", "tram_brass", 1.0)?)
-        .with_color_hex(0xf2c069)
-        .with_metallic(0.45)
-        .with_rim(0.25);
-    let brass = brass.with_double_sided(true);
-    Ok(std::array::from_fn(|index| {
-        let (mut parts, mut leaves) = (Parts::new(), Parts::new());
-        let (_, out) = plan::hole(index);
-        let turn = Quat::from_rotation_arc(Vec3::Y, out);
-        // Her brow stands out over her eye.
-        let lifts = if index == plan::EYE { 0.16 } else { 0.0 };
-        let at = out * lifts;
-        let p = |x: f32, y: f32, z: f32| at + turn * Vec3::new(x, y, z);
-        // A cup; but the one at her eye is only its rim, and in the sea she looks out through it.
-        let cup = [
-            (0.0, -0.62),
-            (0.30, -0.56),
-            (0.52, -0.34),
-            (0.60, -0.04),
-            (0.66, 0.0),
-            (0.66, 0.05),
-            (0.57, 0.06),
-            (0.50, -0.30),
-            (0.28, -0.48),
-            (0.0, -0.52),
-        ];
-        let cup = if index == plan::EYE {
-            &cup[3..7]
-        } else {
-            &cup[..]
-        };
-        parts.turned(cup, 36, at, turn);
-        parts.ring(p(0.0, 0.03, 0.0), out, 0.66, 0.045);
-        for k in 0..12 {
-            let a = k as f32 / 12.0 * TAU;
-            let (sin, cos) = a.sin_cos();
-            // A leaf, hollowed, that leans out as those of a lily do.
-            leaves.sheet(6, 8, |u, v| {
-                let x = u * 2.0 - 1.0;
-                let wide = 0.165 * (v * PI * 0.94 + 0.19).sin().max(0.02);
-                let r = 0.62 + 0.62 * v * v + 0.05 * x * x;
-                let y = 0.03 + 0.62 * v - 0.18 * v * v * v;
-                let q = Vec3::new(cos * r - sin * wide * x, y, sin * r + cos * wide * x);
-                (q, [u * 0.3, v * 0.8])
-            });
-            parts.bead(0.032, p(cos * 0.66, 0.06, sin * 0.66), Quat::IDENTITY);
-        }
-        // The leaves stand about their own axis, so that they can shut.
-        [parts, leaves].map(|parts| {
-            let mesh = Mesh::new(Geometry::custom(parts.mesh()), brass);
-            scene.add(mesh.with_name("sockets"))
-        })
-    }))
-}
 
 /// Where the point `at` of her goes, and how it turns, when her stroke has come to `phase` and she
 /// bends: as `bowed` in her shader.
@@ -286,21 +229,26 @@ pub struct Whale {
     galaxy: NodeId,
     within: NodeId,
     bones: NodeId,
-    /// The cup and its leaves.
-    sockets: [[NodeId; 2]; HOLES],
+    sockets: [Socket; HOLES],
     lines: NodeId,
     stars: NodeId,
     /// The rims of the three places, dark and waiting.
     rims: [NodeId; HOLES],
+    /// What shows between the leaves in the sea: the night, in the two places with a cup behind them.
+    nights: [NodeId; 2],
     /// How far her eye has come round.
     looks: f32,
     lit: [f32; HOLES],
     /// How far the leaves of each place are shut, and which world it was a moment ago.
     shuts: [f32; HOLES],
+    /// How far they part for a star that is held out to them in the sea.
+    parts: [f32; HOLES],
     wet: bool,
     /// How much of the drawing is left.
     drawn: f32,
     then: f32,
+    /// Whether it has not been shown yet.
+    fresh: bool,
 }
 
 impl Whale {
@@ -370,12 +318,15 @@ impl Whale {
             lines,
             stars,
             rims,
+            nights: [plan::BELLY, plan::BACK].map(|hole| night(scene, plan::hole(hole).1)),
             looks: 0.0,
             lit: [0.0; HOLES],
             shuts: [0.0; HOLES],
+            parts: [0.0; HOLES],
             wet: false,
             drawn: 1.0,
             then: 0.0,
+            fresh: true,
         })
     }
 
@@ -394,9 +345,13 @@ impl Whale {
         if !alive && galaxy == 0.0 {
             self.looks = 0.0;
         }
-        let filled = sky.alight();
-        for (lit, there) in self.lit.iter_mut().zip(filled) {
-            ease(lit, f32::from(u8::from(there)), 1.4);
+        let begins = std::mem::take(&mut self.fresh);
+        for (lit, there) in self.lit.iter_mut().zip(sky.bright()) {
+            let to = f32::from(u8::from(there));
+            ease(lit, to, 1.4);
+            if begins {
+                *lit = to;
+            }
         }
         ease(&mut self.drawn, 1.0 - galaxy, 1.0);
 
@@ -449,12 +404,18 @@ impl Whale {
         if let Some(shader) = scene.shader_mut(self.alive) {
             shader.uniforms[4][0] = time;
         }
-        for (k, [cup, leaves]) in self.sockets.into_iter().enumerate() {
+        for (k, socket) in self.sockets.into_iter().enumerate() {
             let bend = sky.show.bend() * SIZE;
             let (at, turn) = bowed(plan::hole(k).0, phase, swing, bend);
             let (at, turn) = (berth.at + berth.turn * at * SIZE, berth.turn * turn);
-            if let Some(place) = scene.transform_mut(cup) {
+            if let Some(place) = scene.transform_mut(socket.cup) {
                 (place.position, place.rotation) = (at, turn);
+            }
+            if let Some(night) = self.nights.get(k) {
+                scene.set_visible(*night, alive && self.lit[k] < 0.5);
+                if let Some(place) = scene.transform_mut(*night) {
+                    (place.position, place.rotation) = (at, turn);
+                }
             }
             // In the sea they are shut, for nothing of it goes in from there. A star from the wrong side
             // or in the wrong world: they shut and open once, or tremble.
@@ -465,19 +426,14 @@ impl Whale {
             if galaxy == 0.0 && crossed && sky.wet {
                 *shuts = to;
             }
-            let shut = shuts.max(no) - 0.16 * no * *shuts;
-            // Once it has its star they lie back, as those of a lily that is over.
-            let back = self.lit[k] * if k == plan::EYE { 1.0 } else { 0.45 };
-            let out = plan::hole(k).1;
-            let lifts = if k == plan::EYE { 0.16 } else { 0.0 };
-            if let Some(place) = scene.transform_mut(leaves) {
-                place.position = at + turn * out * lifts;
-                place.rotation = turn
-                    * Quat::from_rotation_arc(Vec3::Y, out)
-                    * Quat::from_rotation_y(0.9 * shut);
-                let (wide, tall) = (0.24 * back - 0.62 * shut, 0.35 * shut - 0.80 * back);
-                place.scale = Vec3::new(1.0 + wide, 1.0 + tall, 1.0 + wide);
-            }
+            // For a star they part a little, and one sees the night in there.
+            let held = sky.brings().map(|(star, _)| sky.things[star].pose.position);
+            let near = held.map_or(0.0, |star| {
+                1.0 - ((star.distance(at) - plan::DRAWS) / 3.0).clamp(0.0, 1.0)
+            });
+            ease(&mut self.parts[k], near, 2.2);
+            let shut = (shuts.max(no) - 0.16 * no * *shuts) * (1.0 - 0.30 * self.parts[k] * *shuts);
+            socket.lean(scene, k, (at, turn), shut, self.lit[k]);
         }
         let drawn = !alive && self.drawn > 0.01;
         for node in [self.lines, self.stars].into_iter().chain(self.rims) {

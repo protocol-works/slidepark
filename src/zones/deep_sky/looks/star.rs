@@ -90,6 +90,40 @@ pub fn add(scene: &mut Scene, home: Vec3) -> NodeId {
     scene.add(mesh)
 }
 
+/// The gold round a star that is hers: all the others are blue and white. Uniform 0 = (how bright, how
+/// wide, how long its four rays are, `1.0` for a ring of it: where a star of hers is missing).
+const GOLD_WGSL: &str = r#"
+struct Gold {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) at: vec2<f32>,
+};
+@vertex
+fn vs_main(v: VertIn) -> Gold {
+    let middle = model.world[3].xyz;
+    let way = normalize(middle - scene.camera_pos.xyz);
+    let right = normalize(cross(way, vec3<f32>(0.0, 1.0, 0.0)));
+    let over = cross(right, way);
+    var out: Gold;
+    out.clip_pos = scene.view_proj * vec4<f32>(middle + (right * v.uv.x + over * v.uv.y) * model.custom[0].y, 1.0);
+    out.at = v.uv;
+    return out;
+}
+@fragment
+fn fs_main(in: Gold) -> @location(0) vec4<f32> {
+    let r = length(in.at);
+    let edge = max(1.0 - r, 0.0);
+    let p = abs(in.at);
+    let rays = (exp(-p.x * 40.0 - p.y * 4.0) + exp(-p.y * 40.0 - p.x * 4.0)) * model.custom[0].z;
+    if (model.custom[0].w > 0.5) {
+        let off = abs(r - 0.52);
+        let ring = exp(-off * off * 900.0) * 0.55 + exp(-off * 11.0) * 0.42;
+        return vec4<f32>(mix(vec3<f32>(1.0, 0.34, 0.05), vec3<f32>(1.0, 0.62, 0.20), exp(-off * 20.0)) * ring * smoothstep(1.0, 0.8, r) * model.custom[0].x, 1.0);
+    }
+    let glow = exp(-r * 7.0) * 1.5 + exp(-r * 2.6) * 0.20 + rays;
+    return vec4<f32>(mix(vec3<f32>(1.0, 0.34, 0.05), vec3<f32>(1.0, 0.62, 0.20), exp(-r * 6.0)) * glow * edge * model.custom[0].x, 1.0);
+}
+"#;
+
 /// The way of the falling star, which goes on glowing long after it. `uv.x` is when it was there, in
 /// seconds; uniform 0 = (when it is now, how long the glow lasts, how wide it is, how bright).
 const WAKE_WGSL: &str = r#"
@@ -165,7 +199,7 @@ fn outline() -> Vec<Spark> {
             Spark {
                 at: corner(side).lerp(corner(side + 1), on),
                 size: if tip { 0.26 } else { 0.10 },
-                warm: if tip { 0.9 } else { 0.35 },
+                warm: if tip { 1.0 } else { 0.92 },
             }
         })
         .collect()
@@ -174,7 +208,13 @@ fn outline() -> Vec<Spark> {
 /// The glow round each star, and what rises from every thing or falls from it.
 pub struct Glows {
     halos: [NodeId; STARS],
+    /// What marks them as hers from afar.
+    gold: [NodeId; STARS],
+    /// And where they are missing.
+    rings: [NodeId; HOLES],
     trails: [Trail; ITEMS],
+    /// What the one that is leaving her draws behind it.
+    comet: Trail,
     wake: NodeId,
     /// What rises off the balloon stand to the hole in her belly, and the sand that runs through the
     /// beach onto the one in her back: which way a star has to come there.
@@ -183,6 +223,12 @@ pub struct Glows {
     places: [NodeId; HOLES],
     /// How much of its glow each star has: less in a hand, right before the eyes.
     nears: [f32; STARS],
+    /// How much each hole answers the star in the hand.
+    calls: [f32; HOLES],
+    /// The way of the falling star, in the sea.
+    line: Trail,
+    /// How much light there is under the cloud, over the pedal boat.
+    pub under: f32,
     then: f32,
 }
 
@@ -197,6 +243,18 @@ impl Glows {
             let look = sparks::lit(0.55, 0.10, 0.5);
             scene.add(unseen(halo.clone(), look, "star-glow"))
         });
+        let square = Geometry::custom(sparks::quads(1, |_, corner| {
+            Vertex::new([0.0; 3], [0.0, 1.0, 0.0], corner)
+        }));
+        let mut golden = || {
+            let look = ShaderMaterial::new(format!("{MODULE_WGSL}{GOLD_WGSL}"))
+                .additive()
+                .with_depth_write(false)
+                .with_double_sided(true);
+            scene.add(unseen(square.clone(), look, "star-gold"))
+        };
+        let gold = std::array::from_fn(|_| golden());
+        let rings = std::array::from_fn(|_| golden());
         let dots = Geometry::custom(sparks::mesh(&outline()));
         let places = std::array::from_fn(|_| {
             let look = sparks::lit(0.8, 0.35, 0.2);
@@ -206,11 +264,17 @@ impl Glows {
         let wake = wake(scene);
         Self {
             halos,
+            gold,
+            rings,
+            comet: Trail::new(scene, 220),
             trails,
             wake,
             places,
             hints: [70, 90].map(|bits| Trail::new(scene, bits)),
             nears: [1.0; STARS],
+            calls: [0.0; HOLES],
+            line: Trail::new(scene, 150),
+            under: 0.0,
             then: 0.0,
         }
     }
@@ -218,7 +282,10 @@ impl Glows {
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
-        let empty = sky.alight().map(|lit| !lit);
+        let empty = sky.bright().map(|there| !there);
+        // The place that waits for the star in the hand answers it.
+        let brings = sky.brings();
+        let beat = 0.5 + 0.5 * (time * 2.4).sin();
         let stand = plan::ISLANDS[plan::STAND].at + Vec3::Y * 0.9;
         let falls = plan::FUNNEL - Vec3::Y * 0.6;
         let hole = |k: usize| sky.berth().place(plan::hole(k).0).y;
@@ -240,7 +307,7 @@ impl Glows {
             ),
         ];
         for (trail, (k, from, far, wide, size)) in self.hints.iter().zip(ways) {
-            let how = (empty[k] && waits).then_some(Drift {
+            let how = (empty[k] && waits && !sky.wet).then_some(Drift {
                 bubbles: k == plan::BELLY,
                 much: 1.0,
                 lasts: far / 1.5,
@@ -255,18 +322,98 @@ impl Glows {
             scene.set_visible(*node, empty[k] && waits);
             let (at, out) = plan::hole(k);
             let berth = sky.berth();
+            let calls = brings.is_some_and(|(_, hole)| hole == k);
+            let to = f32::from(u8::from(calls));
+            let calls = &mut self.calls[k];
+            *calls += (to - *calls) * (1.0 - (-dt * 2.0).exp());
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[0][0] = 1.0 + *calls * (0.5 + 1.1 * beat);
+                // Seen from the lawn it is no smaller.
+                let far = berth.place(plan::hole(k).0).distance(sky.eye) / 11.0;
+                shader.uniforms[0][3] = far.clamp(1.0, 2.6);
+            }
+            // From afar it is a ring of gold, that breathes; close by the dots are enough.
+            let ring = self.rings[k];
+            scene.set_visible(ring, empty[k] && waits);
+            let from = berth.place(plan::hole(k).0) + berth.turn * out * 0.7;
+            let off = from.distance(sky.eye);
+            if let Some(place) = scene.transform_mut(ring) {
+                place.position = from;
+            }
+            if let Some(shader) = scene.shader_mut(ring) {
+                let breath = 0.75 + 0.25 * (time * 1.3 + k as f32 * 2.1).sin();
+                let near = ((off - 5.0) / 14.0).clamp(0.0, 1.0);
+                let much = (0.75 * breath + 0.7 * *calls * beat) * near;
+                let much = if sky.wet { much * 0.4 } else { much };
+                shader.uniforms[0] = [much, 1.9 * (off / 13.0).clamp(1.0, 2.2), 0.0, 1.0];
+            }
             if let Some(place) = scene.transform_mut(*node) {
+                place.scale = Vec3::splat(1.0 + *calls * (0.18 + 0.14 * beat));
                 let out = berth.turn * out;
                 place.position = berth.place(at) + out * 0.12;
                 place.rotation =
                     Quat::from_rotation_arc(Vec3::Y, out) * Quat::from_rotation_y(0.05 * time);
             }
         }
+        // Where a star has gone through the cloud, it still shines under it.
+        let sunk = &sky.things[0];
+        let there = sunk.untouched() || sunk.leaves() && sunk.pose.position.y < plan::CLOUD;
+        let to = f32::from(u8::from(there && !sky.wet));
+        self.under += (to - self.under) * (1.0 - (-dt * 1.6).exp());
+        // In the sea the way of the one that falls is a line of bubbles that runs past the net.
+        let falls = matches!(sky.things[FALLING].at, At::Falls(_)) && sky.wet;
+        self.line.show(
+            scene,
+            time,
+            plan::streak(1.12),
+            falls.then_some(Drift {
+                bubbles: true,
+                much: 1.0,
+                lasts: 13.0,
+                far: 0.5,
+                wide: (0.10, 0.45),
+                size: 0.15,
+                tail: plan::streak_way() * -34.0,
+            }),
+        );
         let passed = sky.things[FALLING].passed().filter(|_| !sky.wet);
         scene.set_visible(self.wake, passed.is_some());
         if let (Some(t), Some(shader)) = (passed, scene.shader_mut(self.wake)) {
             shader.uniforms[0] = [t, 3.4, 0.42, 1.0];
         }
+        for (index, node) in self.gold.iter().enumerate() {
+            let thing = &sky.things[index];
+            let there = thing.seen(sky.wet) && thing.at != At::Held;
+            scene.set_visible(*node, there);
+            if let Some(place) = scene.transform_mut(*node) {
+                // In her it stands before the cup, which would hide it.
+                let out = (thing.still(index).or(thing.hole()))
+                    .map_or(Vec3::ZERO, |hole| sky.berth().turn * plan::hole(hole).1);
+                place.position = thing.pose.position + out * 0.8;
+            }
+            if let Some(shader) = scene.shader_mut(*node) {
+                let far = (thing.pose.position.distance(sky.eye) / 9.0).clamp(0.6, 4.2);
+                let breath = 1.0 + 0.10 * (time * 1.1 + index as f32 * 2.0).sin();
+                // The water keeps most of it.
+                let much = if sky.wet { 0.45 } else { 0.95 };
+                shader.uniforms[0] = [much * breath, 1.05 * far, 0.8, 0.0];
+            }
+        }
+        // One leaves her after the other; the next is still slow when the last has come to its place.
+        let flies = (sky.things[..STARS].iter())
+            .filter(|star| star.leaves() && star.velocity.length() > 1.0)
+            .max_by(|a, b| a.velocity.length().total_cmp(&b.velocity.length()));
+        let at = flies.map_or(Vec3::ZERO, |star| star.pose.position);
+        let comet = flies.map(|star| Drift {
+            bubbles: false,
+            much: (star.velocity.length() / 5.0).min(1.0),
+            lasts: 2.6,
+            far: 1.4,
+            wide: (0.06, 0.85),
+            size: (0.013 * at.distance(sky.eye)).clamp(0.10, 0.60),
+            tail: (star.velocity * 1.2).clamp_length_max(13.0),
+        });
+        self.comet.show(scene, time, at, comet);
         for (index, trail) in self.trails.iter().enumerate() {
             let thing = &sky.things[index];
             let is_star = index < STARS;
@@ -287,7 +434,7 @@ impl Glows {
             }
             let tail = (thing.velocity * 0.32).clamp_length_max(4.5);
             // The boat leaks: its bubbles go all the way up to the lawn.
-            let boat = index == 0 && thing.at == At::Home;
+            let boat = index == 0 && thing.untouched();
             let how = Drift {
                 bubbles: thing.wet || boat,
                 much: if is_star { 1.0 } else { 0.55 },
@@ -312,6 +459,16 @@ impl Glows {
                     _ => 0.034,
                 },
                 tail,
+            };
+            // What comes off the one in the hand goes ahead of it, to where it belongs.
+            let how = match brings {
+                Some((star, hole)) if star == index => Drift {
+                    far: how.far * 0.35,
+                    tail: (thing.pose.position - sky.berth().place(plan::hole(hole).0))
+                        .clamp_length_max(2.4),
+                    ..how
+                },
+                _ => how,
             };
             trail.show(scene, time, thing.pose.position, there.then_some(how));
         }

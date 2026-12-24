@@ -1,5 +1,7 @@
 //! The room as it is played: with the real player, the real clouds and the real weights.
 
+mod newcomer;
+
 use relic::prelude::*;
 
 use super::plan::{self, ISLANDS, PUFFS, ROOST, SIZE};
@@ -44,7 +46,7 @@ fn the_deep_sky_can_be_played_through() {
         }
         // Nobody is put back to where they came in: on her back one goes a long way round.
         let feet = run.game.player().feet;
-        if (9_600..13_200).contains(&ticks) {
+        if (10_900..14_500).contains(&ticks) {
             let step = feet.distance(last);
             assert!(
                 step < 1.5,

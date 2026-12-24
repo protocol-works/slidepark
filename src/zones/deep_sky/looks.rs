@@ -10,7 +10,7 @@
 
 use relic::prelude::*;
 
-use super::plan::{BED, CLOUD, ISLANDS, MIDDLE, SURFACE};
+use super::plan::{BED, CLOUD, ISLANDS, MIDDLE, PEDALO, SURFACE};
 use super::state::Sky;
 use crate::zone::{BuildCtx, BuildResult, Collider};
 
@@ -122,6 +122,9 @@ impl Looks {
         self.hoops.show(scene, time, sky, woken);
         self.puffs.show(scene, time, sky, &shine);
         self.glows.show(scene, time, sky);
+        let under = PEDALO.with_y(CLOUD - 1.6);
+        let much = self.glows.under * (1.25 + 0.2 * (time * 0.8).sin());
+        (self.heavens).lamp(scene, under, Vec3::new(1.0, 0.62, 0.28), (much, 0.085));
         self.company.show(scene, time, sky);
         for node in self.water.iter().chain(&self.drowned) {
             scene.set_visible(*node, sky.wet);

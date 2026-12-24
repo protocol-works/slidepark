@@ -94,7 +94,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The same by night: a streak of light for every fish. `uv.y` runs from its head to its tail.
+/// The same by night: a streak of light for every fish, blue and white, as what is gold here is hers. `uv.y` runs from its head to its tail.
 const STREAK_WGSL: &str = r#"
 struct Streak {
     @builtin(position) clip_pos: vec4<f32>,
@@ -129,7 +129,7 @@ fn fs_main(in: Streak) -> @location(0) vec4<f32> {
     let along = in.at.y * 1.08 - 0.08;
     let tail = pow(clamp(1.0 - along, 0.0, 1.0), 3.6) * smoothstep(-0.03, 0.02, along);
     let head = exp(-along * along * 1600.0) * exp(-in.at.x * in.at.x * 7.0) * 3.4;
-    let c = mix(vec3<f32>(1.0, 0.52, 0.16), vec3<f32>(1.0, 0.86, 0.58), tail);
+    let c = mix(vec3<f32>(0.40, 0.58, 1.0), vec3<f32>(0.80, 0.90, 1.0), tail);
     return vec4<f32>(c * (across * tail * 0.80 + head) * in.much * 0.72, 1.0);
 }
 "#;

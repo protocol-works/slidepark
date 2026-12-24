@@ -11,6 +11,7 @@ use std::f32::consts::{PI, TAU};
 use relic::prelude::*;
 
 use super::super::plan::{self, ISLANDS, LAWN, NET, STAND, TOWER};
+use super::super::state::thing::At;
 use super::super::state::{FALLING, Sky};
 use super::parasol;
 use super::sparks::{Drift, Trail};
@@ -247,12 +248,20 @@ impl Company {
         let passed = sky.things[FALLING].passed().unwrap_or(9.0) - plan::NEAREST;
         let guest = &mut self.guests[CATCHER];
         let up = plan::streak(plan::NEAREST);
-        guest.watch(Some(if sky.wet { sky.eye } else { up }));
-        let (act, lean) = match passed {
+        // In the sea it is slow, and they show whoever is with them where it is.
+        let star = &sky.things[FALLING];
+        let sinks = matches!(star.at, At::Sinks(_)).then_some(star.pose.position);
+        guest.watch(Some(match sinks {
+            Some(star) => star,
+            None if sky.wet => sky.eye,
+            None => up,
+        }));
+        let (act, lean) = match (sinks, passed) {
+            (Some(star), _) => (Act::Point(star), 0.25),
             _ if sky.wet => (Act::Hang, 0.25),
-            p if p < 0.45 => (Act::Raise(up), 0.05),
-            p if p < 1.0 => (Act::Raise(up), 0.05 + 1.25 * ((p - 0.45) / 0.55)),
-            p if p < 2.6 => (Act::Pat, 1.30),
+            (_, p) if p < 0.45 => (Act::Raise(up), 0.05),
+            (_, p) if p < 1.0 => (Act::Raise(up), 0.05 + 1.25 * ((p - 0.45) / 0.55)),
+            (_, p) if p < 2.6 => (Act::Pat, 1.30),
             _ => (Act::Shade, 0.40),
         };
         guest.act(act);
