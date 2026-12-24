@@ -43,11 +43,11 @@ pub fn dips(way: &Way, s: f32) -> f32 {
     0.3 * smooth(way.stops.sea - 16.0, way.stops.sea, s)
 }
 
-/// The course of the water from the mouth of the tube to the sea.
-fn course(way: &Way) -> WaterCourse {
+/// The water from the mouth of the tube to the sea, piece by piece.
+pub fn sections(way: &Way) -> impl Iterator<Item = WaterSection> + '_ {
     let (from, to) = (way.stops.mouth - 0.3, way.stops.sea + 0.2);
     let count = ((to - from) / SECTION).ceil() as usize;
-    WaterCourse::new((0..=count).map(|k| {
+    (0..=count).map(move |k| {
         let s = from + (to - from) * k as f32 / count as f32;
         let (middle, _, right) = way.water(s);
         WaterSection {
@@ -56,7 +56,7 @@ fn course(way: &Way) -> WaterCourse {
             right: right * (way.half(s) + TUCKED),
             along: s,
         }
-    }))
+    })
 }
 
 /// Its bed from the middle outwards, and back below it to the middle: shares of half its width and metres
@@ -144,7 +144,7 @@ pub fn pale(scene: &mut Scene, river: NodeId, pale: f32) {
 /// Lays the river, and what it runs in.
 pub fn lay(scene: &mut Scene, ctx: &mut BuildCtx<'_>, way: &Way) -> BuildResult<NodeId> {
     let river = scene.add_water(
-        Water::along(course(way))
+        Water::along(WaterCourse::new(sections(way)))
             .with_name("again-river")
             .with_surface(surface(FLOW)),
     );

@@ -17,7 +17,7 @@ use relic::prelude::*;
 use super::super::cord::Aboard;
 use super::super::meshkit::smooth;
 use super::super::rail::Rail;
-use super::kit::{RIDER, along, round};
+use super::kit::{RIDER, along, quiet_rings, round};
 use super::strike::{IN_A_ROW, Strikes, glow};
 use crate::interact::kit::{Parts, find_all};
 use crate::shared::Shared;
@@ -66,7 +66,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let p = in.world_pos;
     let threads = net(vec2<f32>(p.x + p.y * 0.7, p.z - p.y * 0.6) / 0.75, scene.time.x * 0.8);
     let within = exp(-in.uv.x * 0.16);
-    let c = vec3<f32>(0.020, 0.150, 0.150) * (0.5 + 0.6 * within) + vec3<f32>(0.30, 0.80, 0.66) * pow(threads, 2.0) * within * 0.8;
+    // Threads that go past at arm's length would flash: close by they are wide and faint.
+    let beside = smoothstep(4.5, 1.8, distance(scene.camera_pos.xyz, p));
+    let light = mix(pow(threads, 2.0) * 0.8, 0.06 + 0.20 * threads, beside);
+    let c = vec3<f32>(0.020, 0.150, 0.150) * (0.5 + 0.6 * within) + vec3<f32>(0.30, 0.80, 0.66) * light * within;
     return vec4<f32>(drowned(c, p), 0.94 * in.uv.y);
 }
 "#;
@@ -298,6 +301,7 @@ pub fn dress(
 ) -> BuildResult<Option<Animator>> {
     let length = rail.length();
     let (from, to) = (OPEN.0 * length + 0.6, OPEN.1 * length - 0.6);
+    quiet_rings(scene, (from, to + 9.0));
     veil_the_rings(scene);
     let lit = lattice(scene, ctx, rail, (from, to))?;
     let dives = Dives::new(rail);

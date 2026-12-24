@@ -16,7 +16,7 @@ use relic::prelude::*;
 use super::super::cord::Aboard;
 use super::super::meshkit::{Batch, hoop, smooth};
 use super::super::rail::Rail;
-use super::kit::{RIDER, add_glass, along, glass};
+use super::kit::{RIDER, add_glass, along, glass, quiet_rings};
 use super::strike::{IN_A_ROW, Strikes, glow};
 use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
@@ -128,6 +128,7 @@ pub fn dress(
     aboard: &Shared<Aboard>,
 ) -> BuildResult<Option<Animator>> {
     let length = rail.length();
+    quiet_rings(scene, (OPEN.0 * length, OPEN.1 * length));
     let middle = heart_of(rail);
     let her = Her::round(rail, middle);
     if her.out == 0.0 {

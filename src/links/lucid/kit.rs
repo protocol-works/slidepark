@@ -14,6 +14,24 @@ use crate::zones::deep_sky::looks::water::sunken;
 /// A node that goes with the rider, by which what is round a ride knows where that is.
 pub const RIDER: &str = "rider";
 
+/// Has the rings of a trough go past more quietly between `from` and `to` metres along the ride: close by they are
+/// nearly as pale as its walls. Dark, each of them would be a blink.
+pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32)) {
+    const LIT: &str = "    let color = albedo * lit * (1.0 - metal)";
+    let paler = format!(
+        "    let beside = smoothstep(3.2, 1.4, distance(scene.camera_pos.xyz, in.world_pos))
+        * smoothstep({from:.2}, {:.2}, in.uv.x) * smoothstep({to:.2}, {:.2}, in.uv.x);
+    albedo = mix(albedo, albedo * 2.4 + 0.05, beside * (1.0 - metal));\n",
+        from + 3.0,
+        to - 3.0
+    );
+    for node in find_all(scene, |name| matches!(name, "tube-ribs" | "tube-trim")) {
+        if let Some(shader) = scene.shader_mut(node) {
+            shader.wgsl = shader.wgsl.replace(LIT, &format!("{paler}{LIT}")).into();
+        }
+    }
+}
+
 /// Glass with light in it: brightest where one looks into the middle of it, its colour at the rim.
 /// Uniform 0 = its colour and how bright it is, 1 = (how much brighter now, whether it is in the sea).
 /// `uv` is not used: glass has no grain. What was struck glows ([`STRUCK_WGSL`]).

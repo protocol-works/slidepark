@@ -3,11 +3,13 @@
 //! evening loses its colours, and in the end there is nothing but the still sea of the last door.
 //!
 //! - `again/course.rs`: the way, its height, its times, and how pale it is where;
-//! - `again/river.rs`: the water and its bed; `again/rim.rs`: the gilt channel it runs in;
+//! - `again/river.rs`: the water and its bed; `again/calm.rs`: the water close by; `again/rim.rs`: the gilt
+//!   channel it runs in;
 //! - `again/ground.rs`: the valley, and where everything in it grows; `again/caps.rs`: mushrooms;
 //!   `again/palms.rs`: palms;
 //! - `again/rose.rs`: the sun, a rose of glass; `again/sky.rs`: the evening; `again/sea.rs`: the sea.
 
+mod calm;
 mod caps;
 pub mod course;
 mod ground;
@@ -27,6 +29,7 @@ use crate::links::rail::Rail;
 use crate::links::tube::{Form, Section, TubeStyle, add_tube};
 use crate::links::{Bore, Link, RideMark};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
+use calm::Calm;
 use course::{Way, looks, spec, way};
 use ground::Ground;
 use rose::Rose;
@@ -131,6 +134,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     ground::turf(&mut scene, ctx, &hour, &ground)?;
     ground::trees(&mut scene, ctx, &ground)?;
     let river = river::lay(&mut scene, ctx, way)?;
+    let calm = Calm::new(&mut scene, way, sky.mirrored);
     rim::raise(&mut scene, way);
     let sea = Sea::new(&mut scene, way);
     // The sea mirrors the sky: what stands in the valley is too far away from it.
@@ -160,6 +164,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         rose.show(scene, at, sun, pale, time);
         sea.show(scene, sun.0, pale, time);
         river::pale(scene, river, pale);
+        calm.show(scene, river);
         lights.show(scene, s);
     };
 
