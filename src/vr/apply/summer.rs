@@ -64,20 +64,25 @@ const RESTLESS: [(&str, &[&str]); 1] = [(
 /// are baked, and a baked lamp puts no highlight on cloth: they would be a hole.
 const DRAPES: (&str, u32) = ("film-drape", 0x494d58);
 
-/// What has weaker bumps here, how it is known, and how strong they are left. A baked lamp shines on
-/// each bump from the same side wherever the thing is, so enamel looks like hammered tin, and in a dark
+/// What has weaker bumps here, how it is known, and how strong they are left. The engine takes too few
+/// samples of the small bright lamps in the picture of a room, so the light jumps from one direction to
+/// the next, and every bump shows it: enamel looks like hammered tin, varnish like bark, and in a dark
 /// corner fresh plaster looks like foil. The plaster of today has the same name and rougher bumps, and
 /// keeps them.
-const SMOOTH: [(&str, &str, f32, f32); 3] = [
+const SMOOTH: [(&str, &str, f32, f32); 5] = [
     ("miniature", "reel", 1.0, 0.0),
     ("miniature", "jug", 1.0, 0.0),
     ("miniature", "shell-plaster", 0.5, 0.1),
+    ("house", "new-shells", 1.1, 0.0),
+    ("house", "new-armrests", 1.1, 0.0),
 ];
 
 /// Paints what the baked lamps of 1936 would show as it is not, in the scene called `name`.
 /// Doing it twice changes nothing more.
 pub(super) fn paint(scene: &mut Scene, name: &str) {
+    let many = scene.instanced_meshes().iter().map(|mesh| mesh.node);
     let named: Vec<(NodeId, String)> = (scene.meshes().iter().map(|mesh| mesh.node))
+        .chain(many)
         .filter_map(|node| Some((node, scene.graph().node(node)?.name.clone())))
         .collect();
     for (node, called) in named {
@@ -204,6 +209,17 @@ mod tests {
         assert_eq!(once.map(|(_, bumps)| bumps), [1.0, 0.3, 0.0, 0.1, 0.6]);
         assert_eq!(once, looks("miniature"), "a second time changes nothing");
         assert_eq!(once[0].0, pier[0].0);
+    }
+
+    #[test]
+    fn a_whole_row_of_seats_is_as_smooth_as_one() {
+        let mut scene = blank_scene(0);
+        let shell = Geometry::custom(BoxGeometry::cube(1.0).to_mesh_data());
+        let row = InstancedMesh::new(shell, StandardMaterial::from_hex(0x402818), 3);
+        let row = scene.add_instanced_mesh(row.with_name("new-shells"));
+        paint(&mut scene, "house");
+        let look = scene.material_mut(row).expect("a mesh");
+        assert!(look.normal_scale < 0.5, "{}", look.normal_scale);
     }
 
     #[test]
