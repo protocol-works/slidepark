@@ -547,6 +547,9 @@ pub struct Acts {
     /// What the hint key says about the state the room is in now, plainer from one press to the next: a
     /// nudge, the thing it is about, and exactly what to do. Where there is none, the key shows the labels.
     pub hints: Option<[&'static str; 3]>,
+    /// Whether nobody is told here, in this tick, that there is such a key: in a room in which nothing comes by
+    /// itself. It answers whoever asks.
+    pub unoffered: bool,
     /// Whether it means something here to hold the switch of the goggles down for a second
     /// ([`Facts::held`]). They are switched only when it is let go before that.
     pub holds: bool,
@@ -631,6 +634,7 @@ impl Acts {
         self.onward = false;
         self.shut = None;
         self.leads_to = None;
+        self.unoffered = false;
         self.bright = None;
         self.remarks.clear();
         self.leaks.clear();
