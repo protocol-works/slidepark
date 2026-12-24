@@ -593,9 +593,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The goggles no longer hold the picture up when they go over to another year, the first time included: what a
-  room has in its other years is kept ready while one stands in it. A single frame may still come late. `--pace`
-  now times the frames after every such change one by one.
+- The goggles hold the picture up far less when they go over to another year: what a room has in its other years is
+  kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
+  version was started for the first time. `--pace` now times the frames after every such change one by one, and
+  says how much of the slowest was the game's own work.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the

@@ -38,8 +38,10 @@ struct Turn {
     name: &'static str,
     /// Frames since.
     since: u32,
-    /// The slowest of them so far, in milliseconds.
-    worst: f32,
+    /// The slowest of them so far, in milliseconds: all of it, and what of that was the game's own work.
+    worst: (f32, f32),
+    /// Which of them that was.
+    at: u32,
 }
 
 /// Frames after such a change that are timed one by one: whatever it holds up, it does so at once.
@@ -91,11 +93,13 @@ pub fn pace(
                 pace.turns.push(Turn {
                     name: now.0,
                     since: 0,
-                    worst: 0.0,
+                    worst: (0.0, 0.0),
+                    at: 0,
                 });
             }
             let drawn = Stopwatch::start();
             run.game.prepare_frame();
+            let game = moved + drawn.seconds();
             if frames.is_multiple_of(KEEPS)
                 && let Some(scene) = two_years(&run.game)
             {
@@ -106,8 +110,11 @@ pub fn pace(
             headless.draw_live(&view);
             if let Some(turn) = pace.turns.last_mut().filter(|turn| turn.since < TURNS) {
                 headless.finish();
-                turn.worst = (turn.worst).max(((moved + drawn.seconds()) * 1000.0) as f32);
+                let all = ((moved + drawn.seconds()) * 1000.0) as f32;
                 turn.since += 1;
+                if all > turn.worst.0 {
+                    (turn.worst, turn.at) = ((all, (game * 1000.0) as f32), turn.since);
+                }
             }
         }
         headless.finish();
@@ -161,11 +168,13 @@ impl Pace {
         }
         for (k, turn) in self.turns.iter().enumerate() {
             out += &format!(
-                "{:<32}{:>8}{:>6.1} ms the slowest of {} frames after the goggles changed\n",
+                "{:<32}{:>8}{:>6.1} ms the slowest of {} frames after the goggles changed: no. {}, {:.1} ms of it the game\n",
                 turn.name,
                 k + 1,
-                turn.worst,
+                turn.worst.0,
                 turn.since,
+                turn.at,
+                turn.worst.1,
             );
         }
         out.truncate(out.trim_end().len());
