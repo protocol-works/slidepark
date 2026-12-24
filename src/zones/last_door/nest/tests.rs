@@ -78,9 +78,9 @@ fn it_grows_and_falls_away() {
     assert!((3..9).all(|id| has(id) & has::GOLD != 0));
     let of = |id: i64| has(id) & (has::GOLD | has::RIBBONS | has::FINE | has::LIGHT);
     assert!((9..14).all(|id| of(id) == has::RIBBONS));
-    assert!((14..19).all(|id| of(id) == has::LIGHT));
+    assert!((14..DAWNS).all(|id| has(id) == has::LIGHT));
     // Round the door they are back, or nothing of them would be left to fade.
-    assert!((19..40).all(|id| of(id) == has::RIBBONS | has::FINE));
+    assert!((DAWNS..40).all(|id| of(id) == has::RIBBONS | has::FINE));
     assert!((0..40).all(|id| has(id) == has(-id)));
 }
 
@@ -105,8 +105,14 @@ fn no_frame_jumps_while_one_walks() {
 fn no_colour_jumps_in_the_morning() {
     for k in -300..300 {
         let (a, b) = (k as f32 * 0.01, (k + 1) as f32 * 0.01);
-        assert!((dawns(20, a) - dawns(20, b)).abs() < 0.011);
-        assert!((0.35..0.83).contains(&dawns(20, a)));
-        assert_eq!(dawns(18, a), a);
+        for id in [DAWNS, DAWNS + 2, -30] {
+            let [one, other] = [a, b].map(|around| Vec3::from(colour(id, around, None)));
+            assert!(one.distance(other) < 0.07, "{id}: {one} and {other}");
+            assert!(one.x > 0.5 && one.y > 0.09, "{one}");
+        }
     }
+    // It gets lighter towards the door.
+    assert!((DAWNS..DAWNS + 4).all(|id| bright(id + 1) > bright(id)));
+    let light = |id: i64| -> f32 { (0..50).map(|k| colour(id, k as f32 * 0.02, None)[1]).sum() };
+    assert!(light(DAWNS + 6) > light(DAWNS) * 1.1);
 }

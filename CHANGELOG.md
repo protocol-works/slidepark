@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The last door of the fourth lap: a door on an empty sea at dawn. The first look through the diamond puts a tunnel of
   frames within frames round the way there: bare hoops of wire first, then gold and leaded glass, then ribbons of lit glass
   that wind round it in three layers, then nothing but lines of light and beads of glass, and at last the ribbons again in
-  the colours of the morning. The way is as a rubber band is: all of the tunnel goes by while the door hardly comes any
-  nearer, and then all at once it is there, ajar, with a warm light in the gap. Once the goggles are laid down on the table
+  the colours of a sunrise. The way is as a rubber band is: all of the tunnel goes by while the door hardly comes any
+  nearer, and then the last of it rushes past and the door is there, ajar, with a warm light in the gap. Once the goggles are laid down on the table
   the tunnel dissolves from the outside in, down to its lines of light, and a rose daybreak comes through it; the diamond
   rises out of them and becomes the morning star. Whoever opens the door walks through it into the observatory of the first
   lap without a change of scene. Whoever turns round there sees it on the wall, shut, with the morning under it.
@@ -50,6 +50,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   benches drift up round the car.
 - The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
   conductor punches it as a ticket.
+- The shed comes apart as the late tram leaves. The rails tear out and leave a bed of earth half a metre deep; the wall
+  with the doorways opens brick by brick and leaves its piers and its round window standing before a funnel of lit
+  glass; bay by bay the roof drifts off, boards and purlins and skylights, until the trusses stand alone under the
+  Milky Way, with great wheels of iron and leaded glass turning between them; and the hill sinks away, so that the
+  shed hangs among the stars. Whoever is aboard sees that before the car goes.
+- The cars, the ironwork and the wreck of the depot show wear at arm's length: brush strokes, chips and road dirt in
+  1988, and rust with a grain today.
 - The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
   dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
   the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its
@@ -405,6 +412,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Things that fade and still write depth are drawn in order and shaded only where they are seen (Relic branch
   `feat/draw-order`): the dearest moment of the last door's fade went from 25 ms to 18 ms on a busy machine.
+- The last door's fade is no longer drawn a second time for the mirror once there is little left of it, its tubes and
+  leads are one skin without caps inside, and the room behind it is drawn once out of sight when one comes in: the
+  dearest frames went from 69 ms to 30 ms on a busy machine.
 - The slides' tubes are lighter: straight stretches have fewer rings, vertices that are the same are
   shared, the ribs have 64 sides, and closed tubes that are never seen from outside have no flanges,
   bolts and strips there. Laps one to three take 37 MiB less for their meshes (596 to 559 MiB).

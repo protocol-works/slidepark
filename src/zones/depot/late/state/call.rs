@@ -34,16 +34,29 @@ impl Night {
         })
     }
 
-    /// Whether the player, at `feet`, may set out: as soon as the car is up if they are in it, or else when
-    /// its step is down.
+    /// Whether the player, at `feet`, may set out: if they are in the car once there is something to see from it,
+    /// or else when its step is down.
     fn leaves(&self, feet: Option<Vec3>) -> bool {
-        self.ready() || (self.risen() > HIGH && self.aboard(feet))
+        self.ready() || (self.risen() > SEEN && self.aboard(feet))
+    }
+
+    /// Whether somebody at `feet` is on the way to the door, `dt` seconds later.
+    fn coming(&mut self, dt: f32, feet: Option<Vec3>) -> bool {
+        let door = Vec3::new(TRACKS[1] - tram::HALF_WID, 0.0, DOOR_Z);
+        let off = feet.map_or(f32::MAX, |feet| (feet - door).with_y(0.0).length());
+        let (nearest, since) = &mut self.comes;
+        *since += dt;
+        if off < *nearest - 0.05 {
+            (*nearest, *since) = (off, 0.0);
+        }
+        off < COMES && *since < 0.8
     }
 
     /// Opens the gate when nobody misses anything, and lets the car rise when all of it is done.
     pub(super) fn advance(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         // A moment for the last of them to be seen with it on.
         let worn = |head: &Head| matches!(head, Head::Worn(t) if *t > 1.4);
+        let coming = matches!(self.call, Call::Invites(_)) && self.coming(dt, facts.feet);
         match &mut self.call {
             Call::Waits => {
                 if self.heads.iter().all(worn) {
@@ -69,7 +82,8 @@ impl Night {
             Call::Invites(t) => {
                 *t += dt;
                 // Nobody has the step drawn away from under them.
-                if *t > AFTER_YOU && !facts.feet.is_some_and(on_step) {
+                let patient = *t < PATIENT && coming;
+                if *t > AFTER_YOU && !patient && !facts.feet.is_some_and(on_step) {
                     self.call = Call::Rises(0.0);
                     acts.cue("depot-lifts", NOSE, 0.8);
                 }
@@ -80,6 +94,16 @@ impl Night {
                 let now = *t;
                 if was < 1.2 && now >= 1.2 {
                     acts.cue("depot-rails", Vec3::new(-3.2, 0.4, -12.0), 0.8);
+                }
+                if was < FLOATS && now >= FLOATS {
+                    for ball in BALLS.into_iter().filter(|ball| !facts.holds(*ball)) {
+                        acts.drives.push((ball, Drive::Free(Vec3::new(0.02, 0.26, -0.05))));
+                    }
+                }
+                if now >= FLOATS {
+                    for ball in BALLS {
+                        acts.fall(ball, super::super::HANGS);
+                    }
                 }
                 if was < READY && now >= READY {
                     acts.cue("depot-bell", NOSE, 0.9);
@@ -175,7 +199,22 @@ impl Night {
         // In another year one can stand where in this one there is no floor any more.
         let over = |feet: Vec3| (0..2).any(|k| self.tears[k] > 0.0 && on_track(k, feet, 0.3));
         let there = !summer && rises && facts.feet.is_some_and(over);
-        acts.refuses = there.then_some("In August 1988 there is no floor here any more");
+        // Nor where in the other year something stands.
+        let within = |solids: &[(Vec3, Vec3)]| {
+            facts.feet.is_some_and(|feet| {
+                solids.iter().any(|(from, to)| {
+                    let near = feet.clamp(*from, *to);
+                    feet.y < to.y && (feet - near).with_y(0.0).length() < crate::player::RADIUS + 0.03
+                })
+            })
+        };
+        let stands = (!summer && within(&super::super::booth::solids()))
+            || (facts.year != Year::Film && within(&super::super::stage::solids()));
+        acts.refuses = if there {
+            Some("In August 1988 there is no floor here any more")
+        } else {
+            stands.then_some("Something else stood here then")
+        };
         // It weighs nothing, and settles a little below where it was hung.
         let near = |at: &Vec3| {
             let off = *at - super::super::home(SKY);
@@ -202,7 +241,7 @@ impl Night {
             Call::Invites(_) => "It is about to leave the ground",
             Call::Rises(_) => "It is leaving the ground",
         });
-        acts.objective = Some(if leaves || matches!(self.call, Call::Invites(_)) {
+        acts.objective = Some(if matches!(self.call, Call::Invites(_) | Call::Rises(_)) {
             "The late tram is ready. Get in."
         } else {
             "Catch the late tram."

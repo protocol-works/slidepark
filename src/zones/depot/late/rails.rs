@@ -8,7 +8,8 @@ use relic::prelude::*;
 
 use super::super::{HALF_GAUGE, TRACKS, TRAM_Z};
 use super::Kit;
-use super::path::{self, FLAT, LONG, TORN, Tear, WALL};
+use super::apart::BEFORE;
+use super::path::{self, LONG, TORN, Tear, WALL};
 use super::rubble::Rubble;
 use super::state::ease;
 use crate::assets::uv;
@@ -115,21 +116,27 @@ pub fn tumbles(index: usize, t: f32, up: f32) -> Quat {
     )
 }
 
-/// The ground a track has left: earth between ragged edges, from `near` to `far` along the shed.
-fn open(sheet: &mut Parts, x: f32, (near, far): (f32, f32), (half, ragged): (f32, f32), high: f32) {
-    let rows = ((near - far) / 0.45).ceil() as u32;
-    sheet.sheet(2, rows, |u, v| {
-        let row = (v * rows as f32).round();
+/// The ground a track has left, from `near` to `far` along the shed: a bed half a metre deep in the earth under the
+/// floor, whose sides are broken concrete above and crumble below.
+fn open(sheet: &mut Parts, x: f32, (near, far): (f32, f32)) {
+    const ACROSS: u32 = 14;
+    let rows = ((near - far) / 0.30).ceil() as u32;
+    sheet.sheet(ACROSS, rows, |u, v| {
+        let (i, row) = ((u * ACROSS as f32).round() as i32, (v * rows as f32).round() as i32);
+        let own = |salt: i32| hash(row * 31 + i, salt) - 0.5;
+        // From the edge of the floor straight down, out over what has fallen, and along the bottom.
         let side = 2.0 * u - 1.0;
-        let tears = ragged * (hash(row as i32, (side * 7.0) as i32) - 0.5);
-        // It ends in a point.
-        let close = ease((v * rows as f32) / 3.0);
-        let at = Vec3::new(
-            x + side * (half * close + tears),
-            high,
-            near + (far - near) * v,
-        );
-        (at, [at.x, at.z])
+        let edge = (1.0 - side.abs()) * ACROSS as f32 * 0.5;
+        let (out, down) = match edge.round() as i32 {
+            0 => (OPEN, 0.0),
+            1 => (OPEN - 0.03, 0.17),
+            2 => (OPEN - 0.10 + 0.10 * own(1), 0.31 + 0.05 * own(2)),
+            3 => (OPEN - 0.32 + 0.16 * own(1), 0.42 + 0.07 * own(2)),
+            _ => (OPEN * 0.62 * side.abs() / 0.57, 0.49 + 0.09 * own(2)),
+        };
+        let ends = ease((v * rows as f32) / 1.6) * ease(((1.0 - v) * rows as f32) / 1.6);
+        let at = Vec3::new(x + side.signum() * out, 0.004 - down * ends, near + (far - near) * v);
+        (at, [at.x + at.y * side.signum(), at.z])
     });
 }
 
@@ -171,8 +178,7 @@ impl Rails {
                 .with_name(name)
                 .with_cast_shadow(false)
                 .with_pickable(false)
-                .with_reflect_in_mirrors(false)
-                .with_frustum_culled(false);
+                .with_reflect_in_mirrors(false);
             scene.add_instanced_mesh(mesh)
         };
         let tracks = TRACKS.len() * PIECES;
@@ -195,8 +201,7 @@ impl Rails {
         let yard = scar.spawn(scene, kit.setts, "late-scar", still);
         let ground = [0, 1].map(|track| {
             let mut earth = Parts::new();
-            let near = TORN[track] + 0.5;
-            open(&mut earth, TRACKS[track], (near, WALL + 0.02), (OPEN, 0.34), FLAT + 0.006);
+            open(&mut earth, TRACKS[track], (TORN[track] + BEFORE, WALL - 0.05));
             earth.spawn(scene, kit.earth, "late-ground", still)
         });
         Self {
@@ -231,15 +236,6 @@ impl Rails {
             return;
         }
         self.torn.replace(Some(tear));
-        for (track, node) in self.ground.into_iter().enumerate() {
-            // The ground opens as they leave it, from where they tore.
-            let near = TORN[track] + 0.5;
-            let open = ((tear.tracks[track] - 0.4) / (near - WALL)).clamp(1.0e-3, 1.0);
-            if let Some(place) = scene.transform_mut(node) {
-                place.scale.z = open;
-                place.position.z = near * (1.0 - open);
-            }
-        }
         for (node, tie) in [(self.rails, false), (self.ties, true)] {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
                 mesh.refit_matrices(|index, matrix| {
@@ -255,8 +251,8 @@ impl Rails {
     }
 }
 
-/// The middle of the floor under the car.
-pub const UNDER: Vec3 = Vec3::new(TRACKS[1], FLAT + 0.012, TRAM_Z);
+/// The middle of the ground under the car.
+pub const UNDER: Vec3 = Vec3::new(TRACKS[1], -0.40, TRAM_Z);
 
 #[cfg(test)]
 mod tests {

@@ -11,25 +11,42 @@ use relic::prelude::*;
 
 use super::state::{GROWS, LastDoor, smooth};
 use super::{BEHIND, DOOR};
-use crate::neon::hue;
-use crate::vision::{Stuff, pane_colour};
+use crate::vision::Stuff;
 
 mod flocks;
+mod glass;
 mod lamps;
 mod order;
 
-use flocks::{Flock, Shines, Spins};
+use flocks::{Flock, STEPS, Shines, Spins};
 use lamps::Lamps;
-use order::{FRAMES, dawns, frame_in, has, leans, size, stands, tint, turned, winds, wound};
+use order::{
+    DAWNS, FRAMES, bright, colour, frame_in, has, leans, size, stands, tint, turned, winds, wound,
+};
 
-/// How bright the glass is, and the tubes, at first and in the end.
-const GLASS: [f32; 2] = [0.7, 1.9];
-const TUBES: [f32; 2] = [0.9, 3.0];
+/// How bright the glass is, and the tubes, at first and in the end. What is dark of itself takes that much more, for its
+/// light is only as bright as its colour.
+const GLASS: [f32; 2] = [0.8, 2.1];
+const TUBES: [f32; 2] = [4.5, 17.0];
+/// How much brighter than large panes the small ones are, and drops.
+const JEWEL: f32 = 2.0;
 /// Which frame is the first with any light of its own, and after how many more all of them have it: it comes towards
 /// the player out of the depth.
 const LIGHTS: [f32; 2] = [3.0, 4.0];
-/// How much brighter they are where there is nothing but light.
-const ALONE: f32 = 1.45;
+/// How much brighter ribbons are than the rest, for they have no colour but their light, and their panes in the morning,
+/// which comes through them.
+const RIBBON: f32 = 1.4;
+const MORNING: f32 = 6.0;
+/// What is left of the light on the gold round those, which is dark against them, or it could not be told from them.
+const LEADS: f32 = 0.22;
+/// How much brighter and darker they are in turn when it is at its wildest.
+const WAVE: f32 = 0.5;
+/// How dark they are behind the door, and how dark in the morning.
+const SHADE: [f32; 2] = [0.25, 0.5];
+/// What is left of something that fades when it goes out of the mirror, and when it goes altogether, as light does from
+/// both at once: or there would be lines over a sea that does not show them.
+const MIRRORED: f32 = 0.4;
+const SEEN: f32 = 0.05;
 /// Things of which a frame has more than this are too small for it to matter whether they are in the shade.
 const SHADED: usize = 80;
 
@@ -99,47 +116,51 @@ impl Nest {
         let ids = &self.ids;
         // What is behind the door is dark, so that nothing is as bright as the door.
         let shade: [f32; FRAMES] = std::array::from_fn(|slot| {
-            0.25 + 0.75 * smooth((stands(ids[slot], passed) * grown - BEHIND * 0.9) / 7.0)
+            let morning = smooth((ids[slot].abs() - DAWNS + 3) as f32 / 4.0);
+            let dark = SHADE[0] + (SHADE[1] - SHADE[0]) * morning;
+            let far = stands(ids[slot], passed) * grown;
+            dark + (1.0 - dark) * smooth((far - BEHIND * 0.9) / 7.0)
         });
-        // Colour comes out of the depth, and goes through it in long waves.
-        let glows: [f32; FRAMES] = std::array::from_fn(|slot| {
-            let id = ids[slot] as f32;
+        // Colour comes out of the depth, and goes through it in long waves: how bright something is that is so `far` along
+        // the way from one frame to the next.
+        let glows = |slot: usize, far: f32| {
+            let id = ids[slot] as f32 - far;
             let wave = (TAU * (id * 0.2 + door.turns / 11.0)).sin();
-            let lit = if has(ids[slot]) & has::LIGHT != 0 {
-                ALONE
-            } else {
-                1.0
-            };
             // As it goes out it is never darker than the morning behind it.
             let shade = 1.0 + (shade[slot] - 1.0) * smooth(faint * 1.6);
-            lit * shade * smooth((id.abs() - LIGHTS[0]) / LIGHTS[1]) * (1.0 + 0.5 * heat * wave)
-        });
+            let lit = smooth((id.abs() - LIGHTS[0]) / LIGHTS[1]) * (1.0 + WAVE * heat * wave);
+            bright(ids[slot]) * shade * lit
+        };
         for flock in &mut self.flocks {
-            let faint = if flock.shines == Shines::Not || flock.large {
-                faint.min(door.metal(flock.later))
-            } else {
+            // Glass goes with the metal it is set in, and only light is left.
+            let light = flock.shines == Shines::Tubes;
+            let faint = if light {
                 faint
+            } else {
+                faint.min(door.metal(flock.later))
             };
-            let there = there && faint > 0.02;
+            let there = there && faint > SEEN;
             scene.set_visible(flock.node, there);
             let Some(mesh) = scene.instanced_mesh_mut(flock.node).filter(|_| there) else {
                 continue;
             };
             mesh.material.opacity = faint;
-            mesh.material.blend_mode = if faint < 1.0 {
-                BlendMode::Alpha
-            } else {
-                BlendMode::Opaque
+            // What is nearly gone is not worth drawing twice.
+            mesh.reflect_in_mirrors = light || faint > MIRRORED;
+            // Light goes out as a lamp does, and is not painted over by what is behind it.
+            mesh.material.blend_mode = match (faint < 1.0, light) {
+                (false, _) => BlendMode::Opaque,
+                (true, true) => BlendMode::Additive,
+                (true, false) => BlendMode::Alpha,
             };
             // What is most solid is drawn first and what is nearly gone last, or that would cut its shape out of the rest;
             // and in the end there is no shade any more where there is hardly anything.
-            mesh.render_order = -1 - (faint * 1000.0) as i32;
-            let gone = if flock.shines == Shines::Not || flock.large {
-                0.1
+            mesh.render_order = if light {
+                -1
             } else {
-                0.3
+                -2 - (faint * 1000.0) as i32
             };
-            mesh.material.depth_write = faint > gone;
+            mesh.material.depth_write = if light { faint >= 1.0 } else { faint > 0.1 };
             let each = flock.on.len();
             let round = |seconds: f32| Mat4::from_rotation_z(-door.turns * TAU / seconds);
             let (before, after) = match flock.spins {
@@ -165,33 +186,39 @@ impl Nest {
                 Shines::Not => {
                     // Of the small things on them nobody sees that.
                     for (slot, shade) in shade.iter().enumerate().filter(|_| each <= SHADED) {
+                        let against = flock.winds.is_some() && ids[slot].abs() >= DAWNS;
+                        let shade = shade * if against { LEADS } else { 1.0 };
                         for k in 0..each {
-                            mesh.set_color_at(slot * each + k, [*shade; 3]);
+                            mesh.set_color_at(slot * each + k, [shade; 3]);
                         }
                     }
                     continue;
                 }
-                Shines::Glass => of(GLASS),
+                Shines::Glass if flock.large => of(GLASS),
+                Shines::Glass => of(GLASS) * JEWEL,
                 Shines::Tubes => of(TUBES),
             };
             let pieces = flock.hues.len();
             for slot in 0..FRAMES {
                 let id = ids[slot];
+                // All that lie side by side on the way are as bright as each other.
+                let lights: [f32; STEPS] =
+                    std::array::from_fn(|k| glows(slot, k as f32 / flock.steps as f32));
                 for k in (0..pieces).filter(|_| has(id) & flock.needs != 0) {
                     let tone = &mut flock.tones[slot * pieces + k];
                     if fresh[slot] {
-                        let around = dawns(id, tint(id) + flock.hues[k]);
-                        *tone = if flock.shines == Shines::Glass {
-                            let one = (id as u32).wrapping_mul(977).wrapping_add(k as u32);
-                            pane_colour(around, one)
-                        } else {
-                            let [r, g, b, _] = hue(around);
-                            [r, g, b]
-                        };
+                        let one = (id as u32).wrapping_mul(977).wrapping_add(k as u32);
+                        let one = (flock.shines == Shines::Glass).then_some(one);
+                        *tone = colour(id, tint(id) + flock.hues[k], one);
                     }
-                    // Ribbons have no colour but their light.
-                    let more = if flock.winds.is_some() { 1.4 } else { 1.0 };
-                    let glows = (0.06 + 0.94 * glows[slot]) * more;
+                    let more = match flock.winds {
+                        Some(_) if flock.large && id.abs() >= DAWNS => MORNING,
+                        // Where there is nothing but light, the nearest lines are the hottest, and the others deep in colour.
+                        Some(_) if has(id) == has::LIGHT => RIBBON * flock.hot,
+                        Some(_) => RIBBON,
+                        None => 1.0,
+                    };
+                    let glows = (0.06 + 0.94 * lights[k % flock.steps]) * more;
                     mesh.set_color_at(slot * each + k, tone.map(|c| c * glows));
                 }
             }

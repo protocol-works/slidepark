@@ -8,12 +8,15 @@
 use super::FAR;
 
 /// How much nearer the door comes with every metre at first, and at the most: at the end it is as far as one walks.
-const SLOW: f32 = 0.038;
+const SLOW: f32 = 0.034;
 const FAST: f32 = 2.5;
 /// Metres one walks before it gives, until it is at its fastest, and until it has come to rest.
-const HOLDS: f32 = 80.0;
-const GIVES: f32 = 5.0;
+const HOLDS: f32 = 90.0;
+const GIVES: f32 = 4.3;
 const RESTS: f32 = 2.4;
+/// From how many metres on the tunnel's own pace dies away: only in the last steps, so that all of it comes past while
+/// the door does.
+const RUSHES: f32 = 93.4;
 /// Metres to walk until one is there.
 pub(super) const LONG: f32 = HOLDS + GIVES + RESTS;
 
@@ -29,9 +32,9 @@ pub(super) fn distance(walked: f32) -> f32 {
         + (FAST - 1.0) * RESTS * eased((walked - HOLDS - GIVES) / RESTS)
 }
 
-/// How much of the tunnel's own pace is left after `walked` metres: when the door comes, the tunnel stands still.
+/// How much of the tunnel's own pace is left after `walked` metres: it stands still when one is there.
 pub(super) fn flows(walked: f32) -> f32 {
-    1.0 - super::state::smooth((walked - HOLDS) / GIVES)
+    1.0 - super::state::smooth((walked - RUSHES) / (LONG - RUSHES))
 }
 
 #[cfg(test)]
@@ -47,9 +50,9 @@ mod tests {
             "{}",
             distance(LONG * 0.88)
         );
-        // One comes to stand before the door and the table, and not in them.
+        // One comes to stand where the door and the table are both before one's eyes.
         let there = distance(LONG);
-        assert!((2.2..2.9).contains(&there), "{there}");
+        assert!((3.0..3.6).contains(&there), "{there}");
     }
 
     /// It never goes back, and never jumps: each step is only a little longer or shorter than the last one.
@@ -59,7 +62,7 @@ mod tests {
         let pace = |k: i32| (distance(k as f32 * step) - distance((k + 1) as f32 * step)) / step;
         let mut fastest: f32 = 0.0;
         for k in 0..(LONG / step) as i32 + 20 {
-            assert!(pace(k) > 0.03, "{k}");
+            assert!(pace(k) > 0.028, "{k}");
             assert!((pace(k + 1) - pace(k)).abs() < 0.06, "{k}");
             fastest = fastest.max(pace(k));
         }

@@ -167,3 +167,22 @@ fn the_room_tells_how_far_it_has_come() {
     room.name_it();
     assert_eq!(told(&room), Some(4));
 }
+
+#[test]
+fn nobody_ends_up_inside_what_stands_there_in_another_year() {
+    let refuses = |room: &Room| (room.now.film.as_ref()).is_some_and(|film| film.acts.refuses.is_some());
+    let mut room = Room::new();
+    room.show(Year::Today);
+    assert!(!refuses(&room), "the aisle is free in every year");
+    for (from, to) in booth::solids() {
+        room.feet = ((from + to) * 0.5).with_y(0.0);
+        room.tick();
+        assert!(refuses(&room), "{} is inside something of 1988", room.feet);
+    }
+    room.show(Year::Then);
+    for (from, to) in stage::solids() {
+        room.feet = ((from + to) * 0.5).with_y(0.0);
+        room.tick();
+        assert!(refuses(&room), "{} is inside something of 1936", room.feet);
+    }
+}

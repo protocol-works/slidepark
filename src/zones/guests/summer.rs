@@ -453,9 +453,9 @@ impl Casual {
                 0.0,
                 0.01 - 0.45 * sits - 0.115 * idle,
             );
-            // Whoever is upside down holds the legs apart, like a pair of compasses.
+            // Whoever is upside down holds the legs apart, like a pair of compasses, and a little bent.
             let split = self.toppled() * side;
-            let foot = rest + Vec3::new(0.30 * split, up + 0.22 * split.abs(), ahead);
+            let foot = rest + Vec3::new(0.30 * split, up + 0.36 * split.abs(), ahead);
             let pitch = Quat::from_rotation_x(toe - heel);
             let out = Quat::from_rotation_y(-side * (0.13 + 0.24 * idle));
             // A foot goes round its heel or its toe, not round its ankle.

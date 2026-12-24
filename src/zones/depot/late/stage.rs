@@ -4,7 +4,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::{HALF_L, TRACKS};
+use super::super::{HALF_GAUGE, HALF_L, TRACKS};
 use super::board::SIZE;
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
@@ -15,6 +15,9 @@ pub const BOARD: Vec3 = Vec3::new(-2.55, 1.62, -16.6);
 /// Where the painted sky hangs, clear of the leaves of the doors, and the size of each piece of it.
 const FLATS: f32 = -HALF_L + 2.0;
 const FLAT: Vec2 = Vec2::new(4.6, 6.7);
+
+/// The head of a rail in the floor, and a hair.
+const FLAT_RAIL: f32 = super::path::FLAT + 0.003;
 
 /// The camera of the film, and its lamps with how high they stand.
 const CAMERA: Vec3 = Vec3::new(0.3, 1.42, -12.7);
@@ -193,10 +196,12 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
     }
 
     // Two lamps on stands: dark drums with their doors open.
+    let mut iron = Parts::new();
+    let mut bright = Parts::new();
     for (at, height) in LAMPS {
         let head = at + Vec3::Y * height;
         let turn = Quat::from_rotation_arc(Vec3::Y, (BOARD - head).normalize());
-        black.turned(
+        iron.turned(
             &[
                 (0.0, -0.26),
                 (0.10, -0.25),
@@ -213,6 +218,8 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
             head,
             turn,
         );
+        // The rim of the reflector, worn bare, takes what light there is.
+        bright.ring(head + turn * Vec3::Y * 0.166, turn * Vec3::Y, 0.193, 0.0075);
         for k in 0..4 {
             let a = k as f32 * FRAC_PI_2;
             let out = turn * Vec3::new(a.cos(), 0.0, a.sin());
@@ -220,10 +227,11 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
             let side = out.cross(along);
             let hinge = head + along * 0.17 + out * 0.2;
             let far = hinge + (along * 0.8 + out * 0.6) * 0.2;
-            black.strap(&[hinge, far], side, 0.26, 0.004);
+            iron.strap(&[hinge, far], side, 0.26, 0.004);
+            bright.rod(far - side * 0.13, far + side * 0.13, 0.0035, 6);
         }
-        black.rod(at + Vec3::Y * 0.35, head - Vec3::Y * 0.2, 0.016, 9);
-        black.bent(
+        iron.rod(at + Vec3::Y * 0.35, head - Vec3::Y * 0.2, 0.016, 9);
+        iron.bent(
             &[
                 head + Vec3::X * 0.21,
                 head + Vec3::new(0.20, -0.17, 0.0),
@@ -237,7 +245,19 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
         for k in 0..3 {
             let a = 0.3 + k as f32 * std::f32::consts::TAU / 3.0;
             let foot = at + Vec3::new(a.sin() * 0.5, 0.012, a.cos() * 0.5);
-            black.rod(at + Vec3::Y * 0.62, foot, 0.011, 7);
+            iron.rod(at + Vec3::Y * 0.62, foot, 0.011, 7);
+        }
+    }
+    // Both tracks lead to the painted sky, and trams still run on them: their heads are polished.
+    for x in TRACKS {
+        for side in [-1.0_f32, 1.0] {
+            let along = HALF_L - 2.4;
+            bright.card(
+                Vec3::new(x + side * HALF_GAUGE, FLAT_RAIL, FLATS + 0.35 + along * 0.5 - 0.5),
+                Vec3::X * 0.042,
+                Vec3::NEG_Z * along,
+                [0.0, 0.0, 0.2, along],
+            );
         }
     }
     let nodes = vec![
@@ -246,6 +266,8 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
         rope.spawn(scene, kit.stuff.matt(0x8a8478), "film-rope", still),
         sand.spawn(scene, kit.stuff.matt(0x5f584c), "film-sand", still),
         black.spawn(scene, kit.stuff.paint(0x2c2c2e), "film-camera", still),
+        iron.spawn(scene, kit.stuff.paint(0x55585a), "film-lamps", still),
+        bright.spawn(scene, kit.stuff.paint(0xc9cbcc).with_roughness(0.24), "film-steel", still),
     ];
     // The string the board bobs on, from a batten far above.
     let mut string = Parts::new();

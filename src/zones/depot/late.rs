@@ -9,6 +9,7 @@
 //! is drawn with.
 
 mod bloom;
+mod apart;
 mod board;
 mod booth;
 mod bunting;
@@ -44,6 +45,7 @@ use crate::interact::things::{self, Stuff};
 use crate::script::Step;
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Visit, Zone};
+pub(super) use apart::{Built, Groups};
 use queue::{CAST, CHAIR, CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, Queue};
 use state::{
     BALL, BRACKET, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
@@ -100,8 +102,12 @@ pub(super) struct Today {
     pub panes: Vec<NodeId>,
     pub windows: Vec<(f32, f32)>,
     pub leaves: Vec<NodeId>,
+    /// What comes apart.
+    pub built: Built,
     /// The valley that is painted beyond the yard.
     pub valley: Vec<NodeId>,
+    /// The whole hill: that, the scrub and the ground of the yard.
+    pub land: Vec<NodeId>,
     /// What has a little light of its own by day: the glass in the roof and the scrub. And the ground of the yard.
     pub pale: Vec<NodeId>,
     pub yard: Vec<NodeId>,
@@ -231,6 +237,8 @@ fn add(
     // eight draws.
     for part in gameplay.items.iter().skip(OLD).flat_map(|item| &item.parts) {
         things::tiny(scene, *part);
+        // The game shows it in its lap. Whoever draws the zone without a game sees the first.
+        scene.set_visible(*part, false);
     }
     let solids = std::mem::take(&mut then.solids);
     let car = std::mem::take(&mut then.car_solids);
@@ -338,7 +346,7 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
 /// the nose of the car.
 fn open_ground() -> [(Vec3, Vec3); 2] {
     [
-        (Vec3::new(-6.9, 0.0, -20.5), Vec3::new(-1.72, 2.4, path::TORN[0] + 0.6)),
+        (Vec3::new(-4.65, 0.0, -20.5), Vec3::new(-1.78, 2.4, path::TORN[0] + 0.6)),
         (Vec3::new(2.05, 0.0, -6.95), Vec3::new(4.5, 1.4, path::TORN[1] + 0.35)),
     ]
 }
@@ -555,12 +563,15 @@ fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Shot("late-rise-5"),
         Step::Wait(3.0),
         Step::Shot("late-rise-8"),
-        Step::LookAt(Vec3::new(1.6, 2.6, 20.0)),
-        Step::Wait(2.6),
+        Step::Wait(3.0),
         Step::Shot("late-rise-11"),
-        Step::LookAt(Vec3::new(-0.4, 2.9, -20.0)),
-        Step::Wait(5.0),
-        Step::Shot("late-rises"),
+        // Back into the shed, whose roof has begun to go.
+        Step::LookAt(Vec3::new(0.6, 6.0, 20.0)),
+        Step::Wait(2.6),
+        Step::Shot("late-rise-14"),
+        Step::LookAt(Vec3::new(-0.4, 4.4, -20.0)),
+        Step::Wait(5.4),
+        Step::Shot("late-rise-20"),
         Step::WalkTo(Vec3::new(-1.0, 0.0, -10.4)),
         Step::LookAt(Vec3::new(TRACKS[0], 3.4, -20.6)),
         Step::Wait(0.4),

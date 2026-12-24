@@ -71,7 +71,7 @@ fn whoever_walks_in_goes_up_with_the_car() {
         }
     }
     let left = left.expect("they can leave") as f32 * room.dt;
-    assert!(left < 13.0, "they wait {left} s");
+    assert!((11.0..15.5).contains(&left), "they wait {left} s");
     // Under the car there is nothing any more.
     for z in [-17.0_f32, -14.0, -12.0, -9.0, -7.6] {
         let from = Vec3::new(TRACKS[1], 0.9, z);
