@@ -9,16 +9,16 @@ use super::super::state::Sky;
 
 /// Its colour.
 pub const COLOUR: Vec3 = Vec3::new(0.44, 0.38, 1.0);
-/// The same for what the engine lights: grass throws back the green of a light first, and would only turn
-/// grey in hers.
-const ON_GREEN: Vec3 = Vec3::new(0.35, 0.23, 1.22);
+/// The same for what the engine lights, with more green in it: in violet alone grass is grey, like gravel, and
+/// so it is a lawn in blue light.
+const ON_GREEN: Vec3 = Vec3::new(0.25, 0.42, 1.08);
 /// How much of it there is with none, one, two and three of her stars; awake it is all of it.
 const GROWS: [f32; 4] = [0.03, 0.15, 0.35, 0.60];
 
 /// How strong all of it is as it comes from her side of the sky, over the lawn when she is near, and
 /// from her middle, and how far that reaches.
-const KEY: f32 = 7.0;
-const HEART: (f32, f32) = (2600.0, 180.0);
+const KEY: f32 = 5.0;
+const HEART: (f32, f32) = (2000.0, 180.0);
 /// Within how many metres the key is as strong as that, and how low it stands at the least.
 const NEAR: f32 = 46.0;
 const LOW: f32 = 0.45;

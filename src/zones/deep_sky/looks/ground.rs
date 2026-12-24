@@ -62,7 +62,7 @@ pub fn add(
     let mut of = |scene: &mut Scene, dir: &str, name: &str, tile: f32| {
         (ctx.assets.material(scene, dir, name, tile)).map(|look| look.with_rim(0.0))
     };
-    let turf = of(scene, "greenhouse", "grass", 2.2)?.with_color_hex(0xa0aabc);
+    let turf = of(scene, "greenhouse", "grass", 2.2)?.with_color_hex(0x98b4a6);
     let sand = of(scene, "links", "beach_sand", 2.6)?.with_color_hex(0xf2e2c4);
     let tiles = of(scene, "deep-end", "deck", 2.0)?;
     let coat = of(scene, "links", "tram_paint", 1.4)?;
