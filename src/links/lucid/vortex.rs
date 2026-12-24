@@ -407,7 +407,8 @@ pub fn dress(
         }
         if let Some(light) = scene.point_lights_mut().get_mut(there) {
             // With whoever is next: in the film, or in the air.
-            let place = if (76.0..99.0).contains(&x) {
+            let floats = (76.0..99.0).contains(&x);
+            let place = if floats {
                 // Under the one that is next, out from the middle, and as far off as they are large.
                 let (there, out, angle, _) = (FLOATS.into_iter())
                     .find(|float| float.0 > x - 1.0)
@@ -416,7 +417,7 @@ pub fn dress(
             } else {
                 gates.stand(next, x) + axis.up * 1.9 - axis.on * 1.7 - axis.right * 0.2
             };
-            *light = PointLight::new(place, 0xffd8a8, 13.0, 9.0);
+            *light = PointLight::new(place, 0xffd8a8, if floats { 13.0 } else { 6.0 }, 9.0);
         }
     })))
 }

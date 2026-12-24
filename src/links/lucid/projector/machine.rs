@@ -1,5 +1,4 @@
-//! The machine: the sprocket wheels that the ribbon runs over, and the projector as large as a house, with
-//! its gate and its lens.
+//! The machine: the wheels where they are, and the projector as large as a house, with its gate and its lens.
 
 use std::f32::consts::{PI, TAU};
 
@@ -11,15 +10,11 @@ use super::super::super::rail::Rail;
 use super::super::film::{PLACED_WGSL, module};
 use super::super::kit::Metals;
 use super::Way;
-use super::strips::{PITCH, RUNS, UNDER, WIDE};
+use super::strips::{PITCH, RUNS, UNDER};
+use super::wheels::{LAMP_WGSL, RIM, TEETH, reel, wheel};
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
 
-/// Teeth round a wheel: four to a picture; and how far its rim is from its axle for that.
-const TEETH: usize = 38;
-pub const RIM: f32 = TEETH as f32 * PITCH / 4.0 / TAU;
-/// How far the flanges stand up over the film.
-pub const HIGH: f32 = 1.55;
 /// Half of the hole in the front of the projector, and how far its middle is over the way's.
 pub const HOLE: Vec2 = Vec2::new(2.3, 1.72);
 pub const OVER: f32 = 0.45;
@@ -68,11 +63,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let cell = floor(hash21(vec2<f32>(floor(y), 17.0)) * 25.99);
     let gap = smoothstep(0.0, 0.14, fract(y)) * smoothstep(1.0, 0.86, fract(y));
     let seen = picture(cell, vec2<f32>(in.uv.x, fract(y)), 4.0);
-    let rib = 0.5 + 0.5 * cos(in.uv.y * 6.2831853 * 14.0);
+    let rib = 0.5 + 0.5 * cos(in.uv.y * 6.2831853 * 6.0);
     let brushed = 0.72 + 0.28 * noise2(vec2<f32>(in.uv.x * 160.0, in.uv.y * 3.0));
     let brass = vec3<f32>(0.95, 0.60, 0.27);
     let edge = smoothstep(0.5, 0.36, abs(in.uv.x - 0.5));
-    let c = (seen * 1.35 * gap + brass * 0.16) * mix(vec3<f32>(1.0), brass, 0.45) * mix(0.22, 1.0, pow(rib, 1.6)) * brushed * mix(0.45, 1.0, edge);
+    let c = (seen * 1.35 * gap + brass * 0.16) * mix(vec3<f32>(1.0), brass, 0.72) * (0.10 + 1.15 * smoothstep(0.25, 1.0, rib)) * brushed * mix(0.45, 1.0, edge);
     return vec4<f32>(c * how.x, 1.0);
 }
 "#;
@@ -91,168 +86,6 @@ fn facing(axle: Vec3, up: Vec3) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(up.cross(axle), up, axle))
 }
 
-/// A wheel about `Z`: two rims with teeth, a drum between them, spokes with holes.
-fn wheel() -> (Batch, Batch) {
-    let (mut steel, mut brass) = (Batch::new(), Batch::new());
-    let half = WIDE * 0.5 + 0.12;
-    for side in [-1.0_f32, 1.0] {
-        let mut rim = Parts::new();
-        let z = side * WIDE * 0.452;
-        rim.turned(
-            &[
-                (RIM - 0.42, -0.24),
-                (RIM - 0.05, -0.24),
-                (RIM - 0.015, -0.20),
-                (RIM - 0.015, 0.20),
-                (RIM - 0.05, 0.24),
-                (RIM - 0.42, 0.24),
-                (RIM - 0.42, -0.24),
-            ],
-            96,
-            Vec3::ZERO,
-            Quat::IDENTITY,
-        );
-        // Its own axis is Y.
-        let turned = Mat4::from_rotation_translation(Quat::from_rotation_x(0.5 * PI), Vec3::Z * z);
-        brass.append(&rim.mesh(), turned);
-        for k in 0..TEETH {
-            let a = TAU * k as f32 / TEETH as f32;
-            let out = Vec3::new(a.cos(), a.sin(), 0.0);
-            let turn = Quat::from_rotation_z(a);
-            steel.cuboid(
-                out * (RIM + 0.05) + Vec3::Z * z,
-                Vec3::new(0.10, 0.075, 0.060),
-                turn,
-            );
-            steel.cone(
-                out * (RIM + 0.14) + Vec3::Z * z,
-                out * (RIM + 0.34) + Vec3::Z * z,
-                0.075,
-                0.026,
-                8,
-            );
-        }
-        for k in 0..7 {
-            let a = TAU * (k as f32 + 0.5) / 7.0;
-            let out = Vec3::new(a.cos(), a.sin(), 0.0);
-            steel.cone(
-                out * 0.55 + Vec3::Z * z,
-                out * (RIM - 0.30) + Vec3::Z * z,
-                0.26,
-                0.14,
-                14,
-            );
-        }
-    }
-    steel.rod(Vec3::Z * -(half + 0.5), Vec3::Z * (half + 0.5), 0.30, 28);
-    for side in [-1.0_f32, 1.0] {
-        let z = side * (half + 0.1);
-        brass.cone(Vec3::Z * z, Vec3::Z * (z + side * 0.5), 0.72, 0.46, 36);
-        brass.rod(Vec3::Z * (z - side * 0.5), Vec3::Z * z, 0.72, 36);
-    }
-    // The flanges that keep the film on it stand up at both sides of it: one rides between them.
-    for side in [-1.0_f32, 1.0] {
-        let z = side * (half + 0.22);
-        let mut disc = Parts::new();
-        for (a, b, thick) in [
-            (RIM - 0.5, RIM + 0.12, 0.05),
-            (RIM + HIGH - 0.26, RIM + HIGH, 0.08),
-        ] {
-            disc.turned(
-                &[
-                    (a, -thick),
-                    (b, -thick),
-                    (b, thick),
-                    (a, thick),
-                    (a, -thick),
-                ],
-                96,
-                Vec3::ZERO,
-                Quat::IDENTITY,
-            );
-        }
-        let turned = Mat4::from_rotation_translation(Quat::from_rotation_x(0.5 * PI), Vec3::Z * z);
-        brass.append(&disc.mesh(), turned);
-        for k in 0..TEETH {
-            let a = TAU * (k as f32 + 0.5) / TEETH as f32;
-            let out = Vec3::new(a.cos(), a.sin(), 0.0);
-            steel.cone(
-                out * (RIM + 0.10) + Vec3::Z * z,
-                out * (RIM + HIGH - 0.24) + Vec3::Z * z,
-                0.085,
-                0.050,
-                10,
-            );
-        }
-    }
-    // Rods from rim to rim.
-    for k in 0..19 {
-        let a = TAU * k as f32 / 19.0;
-        let out = Vec3::new(a.cos(), a.sin(), 0.0) * (RIM - 0.22);
-        steel.rod(
-            out - Vec3::Z * WIDE * 0.45,
-            out + Vec3::Z * WIDE * 0.45,
-            0.045,
-            8,
-        );
-    }
-    (steel, brass)
-}
-
-/// A reel with film on it, about `Z`.
-fn reel(radius: f32) -> (Batch, Batch) {
-    let (mut steel, mut film) = (Batch::new(), Batch::new());
-    let turned =
-        |z: f32| Mat4::from_rotation_translation(Quat::from_rotation_x(0.5 * PI), Vec3::Z * z);
-    for z in [-0.62_f32, 0.62] {
-        let mut rim = Parts::new();
-        rim.turned(
-            &[
-                (radius - 0.42, -0.04),
-                (radius, -0.04),
-                (radius + 0.03, 0.0),
-                (radius, 0.04),
-                (radius - 0.42, 0.04),
-                (radius - 0.42, -0.04),
-            ],
-            72,
-            Vec3::ZERO,
-            Quat::IDENTITY,
-        );
-        steel.append(&rim.mesh(), turned(z));
-        for k in 0..5 {
-            let a = TAU * k as f32 / 5.0;
-            let out = Vec3::new(a.cos(), a.sin(), 0.0);
-            let turn = Quat::from_rotation_z(a);
-            steel.cuboid(
-                out * (radius * 0.52) + Vec3::Z * z,
-                Vec3::new(radius * 0.46, radius * 0.11, 0.035),
-                turn,
-            );
-        }
-        steel.rod(
-            Vec3::Z * (z - 0.10),
-            Vec3::Z * (z + 0.10),
-            radius * 0.24,
-            36,
-        );
-    }
-    let mut wound = Parts::new();
-    wound.turned(
-        &[
-            (radius * 0.2, -0.52),
-            (radius * 0.80, -0.52),
-            (radius * 0.80, 0.52),
-            (radius * 0.2, 0.52),
-        ],
-        72,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    );
-    film.append(&wound.mesh(), turned(0.0));
-    (steel, film)
-}
-
 /// A slab from corner to corner in the coordinates of the projector, `X` to the right, `Y` up and `Z` on.
 fn slab(batch: &mut Batch, from: Vec3, to: Vec3) {
     batch.cuboid((from + to) * 0.5, (to - from).abs() * 0.5, Quat::IDENTITY);
@@ -267,10 +100,16 @@ impl Machine {
         metals: &Metals,
     ) -> Self {
         let black = metals.iron.with_color_hex(0x39424a).with_metallic(0.35);
-        let brass = metals.gilt.with_roughness(0.34);
+        let brass = metals.gilt.with_roughness(0.30).with_uv_scale(0.5, 0.5);
         let mut wheels = Vec::new();
-        let (steel, gilt) = wheel();
-        let shapes = [(steel, metals.iron), (gilt, brass)].map(|(batch, look)| {
+        let (steel, gilt, lamps) = wheel();
+        // Gold paint, which has the light of the film on it from every side.
+        let gold = (metals.gilt.with_color_hex(0xffd48c))
+            .with_metallic(0.55)
+            .with_roughness(0.30);
+        let lamps: Vec<Geometry> = (lamps.finish().into_iter()).map(Geometry::custom).collect();
+        let burning = ShaderMaterial::new(module(&[PLACED_WGSL, LAMP_WGSL]));
+        let shapes = [(steel, metals.iron), (gilt, gold)].map(|(batch, look)| {
             let shapes: Vec<Geometry> =
                 (batch.finish().into_iter()).map(Geometry::custom).collect();
             (shapes, look)
@@ -291,6 +130,12 @@ impl Machine {
                         .with_cast_shadow(false);
                     wheels.push((scene.add(mesh), s, turn));
                 }
+            }
+            for shape in &lamps {
+                let mesh = unseen(shape.clone(), burning.clone(), "film-lamps")
+                    .with_position(at)
+                    .with_rotation(turn);
+                wheels.push((scene.add(mesh), s, turn));
             }
         }
 

@@ -122,7 +122,8 @@ fn fs_main(in: Grain) -> @location(0) vec4<f32> {
 /// The screen. `uv` = metres from its middle. Uniform 0 = (seconds, how bright, which picture, how far the
 /// hands of the shadow are up), 1 = (how many times as large as life the shadow is, how soft its edge is, how
 /// much of the shadow there is, how large the way out is), 2 = (where the way out is, how far
-/// out of focus the picture is, how much of it is only light).
+/// out of focus the picture is, how much of it is only light), 3 = (where whoever works the machine is, how many times as
+/// large as life).
 const SCREEN_WGSL: &str = r#"
 // A picture `off` its focus, and without the steps of its pixels where one is near.
 fn focused(cell: f32, at: vec2<f32>, lod: f32, off: f32) -> vec3<f32> {
@@ -139,6 +140,22 @@ fn focused(cell: f32, at: vec2<f32>, lod: f32, off: f32) -> vec3<f32> {
         all += weight;
     }
     return c / all;
+}
+// Whoever works the machine: a cap and a collar, and nothing between them.
+fn keeper(p0: vec2<f32>, t: f32) -> f32 {
+    let p = vec2<f32>(abs(p0.x), p0.y);
+    var d = limb(p, vec2<f32>(0.0, 0.10), vec2<f32>(0.0, -0.60), 0.19, 0.22);
+    d = both(d, limb(p, vec2<f32>(0.0, 0.13), vec2<f32>(0.17, 0.11), 0.07, 0.070));
+    // One arm on the hip, and one that waves.
+    let hand = vec2<f32>(0.42 + 0.13 * sin(t * 3.4), 0.66);
+    d = both(d, limb(p0, vec2<f32>(0.20, 0.11), vec2<f32>(0.40, 0.30), 0.062, 0.050));
+    d = both(d, limb(p0, vec2<f32>(0.40, 0.30), hand, 0.050, 0.042));
+    d = both(d, limb(p0, vec2<f32>(-0.20, 0.10), vec2<f32>(-0.42, -0.14), 0.062, 0.050));
+    d = both(d, limb(p0, vec2<f32>(-0.42, -0.14), vec2<f32>(-0.20, -0.32), 0.050, 0.042));
+    let cap = p0 - vec2<f32>(0.0, 0.012 * sin(t * 1.7));
+    d = min(d, limb(cap, vec2<f32>(-0.11, 0.50), vec2<f32>(0.10, 0.50), 0.045, 0.045));
+    d = min(d, limb(cap, vec2<f32>(-0.20, 0.445), vec2<f32>(0.10, 0.455), 0.016, 0.026));
+    return d;
 }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -158,6 +175,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // A shadow has no colour, and it is softer the further whoever throws it is from the screen.
     let d = somebody((p - out_at) / shade.x, how.w, how.x) * shade.x;
     c *= 1.0 - 0.93 * shade.z * smoothstep(shade.y, -shade.y, d);
+    // Somebody else leans into the light from behind.
+    let other = model.custom[3];
+    let e = keeper((p - other.xy) / other.z, how.x) * other.z;
+    c *= 1.0 - 0.88 * smoothstep(0.10, -0.10, e);
     // White cloth with fine holes in it.
     let weave = 0.95 + 0.05 * sin(in.uv.x * 220.0) * sin(in.uv.y * 220.0) * smoothstep(0.010, 0.003, pixel);
     c = c * weave * how.y + vec3<f32>(0.010, 0.007, 0.005);
@@ -306,9 +327,13 @@ impl Beam {
             let off = smooth(self.falls - 21.0, self.falls - 37.0, s);
             // It opens just before one is there: until then it is the shadow that one sees.
             let hole = 0.846 * smooth(self.falls - 15.0, self.falls - 7.0, s);
-            shader.uniforms[0] = [time, 1.12 + 0.12 * lit, super::SCREEN, up];
+            shader.uniforms[0] = [time, 1.45 + 0.12 * lit, super::SCREEN, up];
             shader.uniforms[1] = [grown, 0.012 + 0.03 * (grown - 1.0), inside, hole];
             shader.uniforms[2] = [0.0, -OVER, off, 0.5 * off];
+            // They come up from below once the picture is sharp, wave, and go again.
+            let leans = smooth(self.falls - 27.0, self.falls - 22.0, s)
+                * smooth(self.falls - 7.0, self.falls - 11.0, s);
+            shader.uniforms[3] = [-4.7, -10.2 + 7.4 * leans, 4.6, 0.0];
         }
     }
 }

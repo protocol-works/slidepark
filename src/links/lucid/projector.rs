@@ -5,13 +5,15 @@
 //! through its lens; and behind that there is no film any more. One rides on its beam, and throws a shadow on
 //! the screen at the far end: as large as the screen at first, and as large as oneself where one meets it.
 //!
-//! `projector/strips.rs`: all the film; `projector/machine.rs`: the wheels and the projector;
+//! `projector/strips.rs`: all the film; `projector/wheels.rs` and
+//! `projector/machine.rs`: the wheels and the projector;
 //! `projector/beam.rs`: the beam and the screen; `projector/backdrop.rs`: what is far behind all of it.
 
 mod backdrop;
 mod beam;
 mod machine;
 mod strips;
+mod wheels;
 
 use relic::glam::Mat3;
 use relic::prelude::*;
@@ -379,6 +381,10 @@ pub fn dress(
     let mut dancer = Casual::on_foot(edge(waits, -1.0), yaw_towards(on, Vec3::ZERO));
     dancer.act(Act::Dance);
 
+    // The glow of all that film on the iron and the brass, from over one's shoulder. It throws no shadows, so
+    // there is none of it where there are walls round one.
+    scene.directional_light =
+        DirectionalLight::new(Vec3::new(-0.55, 0.62, -0.5), 0.0).with_color_hex(0xffcf98);
     let near = scene.add_point_light(PointLight::new(Vec3::ZERO, 0xffc890, 14.0, 13.0));
     let there = scene.add_point_light(PointLight::new(Vec3::ZERO, 0xffd0a0, 40.0, 26.0));
     let rider = scene.add_group(RIDER, Transform::from_translation(rail.position(0.0)));
@@ -418,11 +424,12 @@ pub fn dress(
             smooth(way.lens + 2.0, way.lens + 6.0, s) * smooth(way.lens + 15.0, way.lens + 11.0, s);
         let hands = smooth(2.6, 1.8, pulses.since()) * smooth(0.0, 0.35, pulses.since());
         beam.show(scene, now, greets.max(hands), all);
+        // One sees it once more from outside, on the way past.
         show_lining(
             scene,
             linings[0],
             time,
-            smooth(way.mouth + 3.0, way.mouth, s),
+            smooth(way.mouth + 96.0, way.mouth + 93.0, s),
             1.0,
         );
         show_lining(
@@ -437,7 +444,7 @@ pub fn dress(
             scene,
             backdrop,
             time,
-            (1.0 + 0.7 * all) * smooth(way.lens + 6.0, way.lens - 2.0, s).max(0.35),
+            (1.0 + 0.7 * all) * smooth(way.lens + 4.0, way.lens - 3.0, s).max(0.10),
         );
 
         for guest in [&mut keeper, &mut walker, &mut dancer] {
@@ -450,6 +457,9 @@ pub fn dress(
         });
 
         let bare = smooth(way.mouth - 5.0, way.mouth, s) * smooth(way.screen, way.screen - 8.0, s);
+        scene.directional_light.intensity = 2.4
+            * smooth(way.mouth - 1.0, way.mouth + 3.0, s)
+            * smooth(way.gate + 1.0, way.gate - 5.0, s);
         if let Some(light) = scene.point_lights_mut().get_mut(near) {
             let (_, _, up) = rail.level_frame(s);
             let place = rail.position((s + 4.0).min(rail.length())) + up * 2.3;
@@ -479,7 +489,7 @@ pub fn dress(
 
 #[cfg(test)]
 mod tests {
-    use super::machine::RIM;
+    use super::wheels::RIM;
     use super::*;
 
     fn rail() -> Rail {

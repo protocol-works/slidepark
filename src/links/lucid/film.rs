@@ -95,7 +95,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let u = in.uv.x + way * how.x * 0.16 + ring * 0.37;
     let q = vec2<f32>(fract(u) - 0.5, (fract(in.uv.y / 0.62) - 0.5) * 0.935);
     let pixel = max(fwidth(in.uv.x), fwidth(in.uv.y) / 0.62);
-    let cell = floor(hash21(vec2<f32>(floor(u), ring)) * 25.99);
+    // Eight of them go round, and then it is the first one again.
+    let one = floor(u) - 8.0 * floor(floor(u) / 8.0);
+    let cell = floor(hash21(vec2<f32>(one, ring)) * 25.99);
     let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.7);
     var c = frame(q, cell, min(pixel, 0.2), 0.0);
     let far = distance(in.world_pos, scene.camera_pos.xyz);

@@ -37,11 +37,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let a = band(in.uv, 0.42, 0.34, 3.0, t);
     let b = band(in.uv, -0.75, 0.56, 8.0, t);
     let smoke = noise2(in.uv * vec2<f32>(2.2, 3.1) + vec2<f32>(t * 0.02, 0.0)) * 0.6 + noise2(in.uv * vec2<f32>(5.1, 6.7) - vec2<f32>(t * 0.03, 1.0)) * 0.4;
-    var c = vec3<f32>(0.030, 0.017, 0.010) + vec3<f32>(0.10, 0.052, 0.024) * smoke * smoke;
-    c = mix(c, a.rgb * 0.13 + c * 0.6, a.a);
-    c = mix(c, b.rgb * 0.20 + c * 0.35, b.a);
+    var c = vec3<f32>(0.011, 0.007, 0.006) + vec3<f32>(0.060, 0.030, 0.014) * smoke * smoke;
+    c = mix(c, a.rgb * 0.105 + c * 0.5, a.a);
+    c = mix(c, b.rgb * 0.16 + c * 0.25, b.a);
     // The poles of it are not to be looked at.
-    c *= smoothstep(1.45, 0.75, abs(in.uv.y)) * (0.55 + 0.75 * smoke) * how.y;
+    c *= smoothstep(1.45, 0.75, abs(in.uv.y)) * (0.35 + 0.95 * smoke) * how.y;
     return vec4<f32>(c, 1.0);
 }
 "#;

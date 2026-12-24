@@ -232,8 +232,7 @@ mod tests {
             last = now;
         }
         // The trough goes through it, with a hand's width all round and room for somebody beside it.
-        let under = HALF.y - OVER - super::super::OVER;
-        assert!(under > 0.85 + 0.12, "{under}");
-        assert!(HALF.x - 0.62 - 0.32 > 0.85 + 0.1);
+        const { assert!(HALF.y - OVER - super::super::OVER > 0.85 + 0.12) };
+        const { assert!(HALF.x - 0.62 - 0.32 > 0.85 + 0.1) };
     }
 }
