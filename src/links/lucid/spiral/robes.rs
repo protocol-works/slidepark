@@ -12,6 +12,7 @@ use super::super::crowd::{Crowd, Figure, WEARS, stands};
 use super::streams::{MANY, WELLS, angle};
 use super::{RIM, axis, on_wall};
 use crate::links::meshkit::{hash1, smooth};
+use crate::zone::{BuildCtx, BuildResult};
 
 /// How many there are in each stream, and how far apart, in metres.
 const EACH: usize = 30;
@@ -124,12 +125,12 @@ pub struct Parade {
 }
 
 impl Parade {
-    pub fn new(scene: &mut Scene) -> Self {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let wears: Vec<u32> = (0..MANY * EACH).map(|i| WEARS[i / EACH]).collect();
-        Self {
-            crowd: Crowd::new(scene, &wears, WEARS[0]),
+        Ok(Self {
+            crowd: Crowd::new(scene, ctx, &wears, WEARS[0])?,
             all: vec![None; MANY * EACH],
-        }
+        })
     }
 
     /// For a rider at `s`.

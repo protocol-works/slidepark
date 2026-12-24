@@ -107,7 +107,7 @@ pub fn dress(
     light_mouths(scene, [MOUTH, SHUT].map(|s| rail.position(s)));
     let mist = Mist::new(scene, ctx);
     let glass = Glass::new(scene, rail);
-    let mut robes = Robes::new(scene);
+    let mut robes = Robes::new(scene, ctx)?;
     let rider = scene.add_group(RIDER, Transform::from_translation(rail.position(0.0)));
     let rail = rail.clone();
     let aboard = aboard.clone();

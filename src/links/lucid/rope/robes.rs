@@ -4,10 +4,12 @@
 use relic::prelude::*;
 
 use super::super::super::rail::Rail;
-use super::super::crowd::{Crowd, Figure, HANGS, SHOULDER, WEARS, stands};
+use super::super::crowd::{Crowd, Figure, HANGS, WEARS, stands};
 use super::strands::{ALL, place, there};
 use super::waves::{Does, Waves};
 use crate::links::meshkit::{hash1, smooth};
+use crate::zone::{BuildCtx, BuildResult};
+use crate::zones::guests::robe::SHOULDER;
 
 /// How many there are one behind the other in every tube, how far apart, and how far ahead the first is.
 const ROWS: usize = 5;
@@ -56,7 +58,7 @@ fn lies(rail: &Rail, i: usize, row: i32, s: f32, does: Does, eye: Vec3) -> Figur
     let mut hands = HANGS;
     let sign = if far == 0 { 1.0 } else { -1.0 };
     let high = SHOULDER * Vec3::new(sign, 1.0, 1.0)
-        + Vec3::new(sign * (0.10 + 0.17 * does.swings), 0.52, -0.16);
+        + Vec3::new(sign * (0.17 + 0.17 * does.swings), 0.38, -0.36);
     // On its way up it goes round outside.
     let round = Vec3::new(sign * 0.35, 0.0, -0.20) * (does.lifts * (1.0 - does.lifts) * 4.0);
     hands[far] = HANGS[far].lerp(high, does.lifts) + round;
@@ -74,12 +76,12 @@ pub struct Robes {
 }
 
 impl Robes {
-    pub fn new(scene: &mut Scene) -> Self {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let wears: Vec<u32> = (0..ALL * ROWS).map(|n| WEARS[(n / ROWS) % 4 % 3]).collect();
-        Self {
-            crowd: Crowd::new(scene, &wears, WEARS[0]),
+        Ok(Self {
+            crowd: Crowd::new(scene, ctx, &wears, WEARS[0])?,
             all: vec![None; ALL * ROWS],
-        }
+        })
     }
 
     /// For a rider at `s`.

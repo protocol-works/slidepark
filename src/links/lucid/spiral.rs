@@ -125,7 +125,7 @@ pub fn dress(
     let light = Dapple::new(scene, rail);
     let lamps = Lamps::new(scene, rail);
     let streams = Streams::new(scene, rail);
-    let mut parade = Parade::new(scene);
+    let mut parade = Parade::new(scene, ctx)?;
     let rider = scene.add_group(RIDER, Transform::from_translation(rail.position(0.0)));
     let rail = rail.clone();
     let mut s = 0.0;
