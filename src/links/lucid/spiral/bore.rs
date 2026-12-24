@@ -283,7 +283,7 @@ pub fn build(scene: &mut Scene, rail: &Rail) {
     }
     add(scene, metal, brass, "spiral-brass");
     let glow = plain(0xe6f1fb, 0.4, 0.0)
-        .with_emissive(1.7)
+        .with_emissive(1.1)
         .with_double_sided(true);
     add(scene, panes, glow, "spiral-panes");
     add(scene, cradle(rail), brass, "spiral-cradle");
@@ -309,7 +309,7 @@ pub struct Lamps {
 impl Lamps {
     pub fn new(scene: &mut Scene, rail: &Rail) -> Self {
         let windows = windows()
-            .map(|(s, a)| (s, on_wall(rail, s, a, 0.7).0))
+            .map(|(s, a)| (s, on_wall(rail, s, a, 1.0).0))
             .collect();
         let lights = std::array::from_fn(|_| {
             scene.add_point_light(PointLight::new(Vec3::ZERO, 0xfff4e4, 0.0, 11.0))
@@ -329,7 +329,7 @@ impl Lamps {
             if let Some((along, at)) = self.windows.get(n) {
                 let off = along - s;
                 light.position = *at;
-                light.intensity = 9.0 * smooth(-8.0, -4.0, off) * smooth(27.0, 17.0, off);
+                light.intensity = 4.8 * smooth(-8.0, -4.0, off) * smooth(27.0, 17.0, off);
             }
         }
     }

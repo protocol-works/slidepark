@@ -119,7 +119,7 @@ pub fn dress(
         waves.step(time, s, aboard.borrow().pulls);
         let far = mist::far(s);
         mist.show(scene, at, s, time);
-        glass.show(scene, far, time);
+        glass.show(scene, far, robes::first(s), time);
         robes.show(scene, &rail, s, &waves);
     })))
 }

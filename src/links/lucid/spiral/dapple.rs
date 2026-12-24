@@ -35,9 +35,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let a = noise3(p + bent * 1.6 + vec3<f32>(time * 0.30, 0.0, -time * 0.18));
     let b = noise3(p * 1.7 - bent * 1.3 - vec3<f32>(0.0, time * 0.24, time * 0.20));
     let net = pow(1.0 - abs(a - b), 9.0);
-    let near = 0.25 + 0.75 * exp(-0.7 * in.uv.x);
+    let near = exp(-1.5 * max(in.uv.x - 0.5, 0.0));
     let shown = net * near * smoothstep(32.0, 8.0, far) * (1.0 - model.custom[0].y);
-    return vec4<f32>(vec3<f32>(0.80, 1.0, 0.97), 0.30 * shown);
+    return vec4<f32>(vec3<f32>(0.80, 1.0, 0.97), 0.46 * shown);
 }
 ";
 

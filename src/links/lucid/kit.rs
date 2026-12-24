@@ -91,8 +91,10 @@ pub fn light_mouths(scene: &mut Scene, mouths: [Vec3; 2]) {
             mouths.iter().any(|at| at.distance(middle) < 8.0)
         });
         if let Some(material) = scene.material_mut(node).filter(|_| near) {
-            material.color = tint(ENDS, 3.0);
-            material.metallic = 0.15;
+            // The grain of the steel under the paint, without its rust.
+            material.albedo_map = None;
+            material.color = tint(ENDS, 0.85);
+            material.metallic = 0.0;
         }
     }
 }

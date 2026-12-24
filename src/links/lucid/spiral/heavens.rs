@@ -10,7 +10,7 @@ use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::terminus::Distant;
 
 /// How late it is, a little earlier than on the visit one comes to, and which that is.
-const NIGHT: f32 = 0.42;
+const NIGHT: f32 = 0.33;
 const VISIT: usize = 3;
 /// How far ahead of the end of the ride one would get off, how far to the right of it, where the gutter does not
 /// hide it, and how far below.
@@ -67,7 +67,7 @@ impl Evening {
             };
             sky.sky_color = mix(sky.sky_color, [0.86, 0.92, 0.94]);
             sky.ground_color = mix(sky.ground_color, [0.74, 0.82, 0.82]);
-            sky.intensity = 0.42 + (sky.intensity - 0.42) * out;
+            sky.intensity = 0.50 + (sky.intensity - 0.50) * out;
         }
         if let Some(fog) = &mut scene.fog {
             fog.near = 60.0;

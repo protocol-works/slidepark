@@ -85,7 +85,8 @@ pub fn there(i: usize, s: f32) -> bool {
 /// its outline, drops and trickles, and the water in it. All of these go by its own axis, so that they wind as it
 /// winds and there is nothing where one looks along it. `uv` = (round it, from the right over the top; metres
 /// along). Uniform 0 = (towards the sun, how far one sees), 1 = (how strong its outline is, whether it is the
-/// rider's own, where dew ends, where it begins again), 2 = (seconds, -, -, -).
+/// rider's own, where dew ends, where it begins again), 2 = (seconds, where the first robes of the inner and of the outer
+/// tubes are, how far behind them the next ones). Of the outer tubes the first of `uv` is two more.
 const GLASS_WGSL: &str = r"
 fn over(under: vec4<f32>, color: vec3<f32>, alpha: f32) -> vec4<f32> {
     let a = clamp(alpha, 0.0, 1.0);
@@ -99,6 +100,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let view = away / max(far, 0.01);
     let n = normalize(in.world_normal);
     let own = model.custom[1].y;
+    let outer = step(1.5, in.uv.x);
+    let u = in.uv.x - 2.0 * outer;
     let time = model.custom[2].x;
     let sees = model.custom[0].w;
     // The way along it: where the first of `uv` stays as it is.
@@ -112,21 +115,32 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let bright = normalize(half_way - axis * dot(half_way, axis));
     let off = acos(clamp(abs(dot(n, bright)), 0.0, 1.0));
     let mist = 1.0 - smoothstep(0.35, 1.05, far / sees);
+    // What lies on the glass in front of a robe would hide it: where the eye goes on to the middle of the tube.
+    let raise = dpdx(in.uv.y) * dot(dpdx(in.world_pos), axis) + dpdy(in.uv.y) * dot(dpdy(in.world_pos), axis);
+    let goes = -dot(view, axis) * sign(raise);
+    let steep = max(sqrt(max(1.0 - goes * goes, 0.0)), 0.05);
+    let middle = in.uv.y + 0.85 * abs(dot(n, beside)) * goes / steep;
+    let past = middle - mix(model.custom[2].y, model.custom[2].z, outer);
+    let nearest = min(abs(past), abs(past - model.custom[2].w));
+    let robe = (1.0 - own) * smoothstep(1.7, 1.0, nearest) * smoothstep(0.80, 0.50, 0.85 * sqrt(max(1.0 - pow(dot(n, beside), 2.0), 0.0)));
+    let clear = 1.0 - 0.88 * robe;
+    // Far away the line of sun is enough.
+    let fine = clear * mix(1.0, 0.5, smoothstep(9.0, 16.0, far) * (1.0 - own));
     // Lines keep a pixel's width far away.
     let least = fwidth(off) * 0.8;
     var c = vec4<f32>(vec3<f32>(0.10, 0.30, 0.34), (0.022 + model.custom[1].x * pow(outline, 3.0)) * mist);
     // Of the others one sees the near wall only, or each would be a sheaf of lines.
     let faces = max(own, step(0.0, dot(n, view)));
-    c = over(c, vec3<f32>(0.05, 0.21, 0.26), 0.62 * smoothstep(0.84, 0.985, outline) * mist * (1.0 - own));
+    c = over(c, vec3<f32>(0.05, 0.21, 0.26), 0.62 * smoothstep(0.84, 0.985, outline) * fine * mist * (1.0 - own));
     let wide = max(0.035, least);
     let along = in.uv.y * 0.9;
     let broken = 0.72 + 0.28 * noise2(vec2<f32>(along, floor(in.world_pos.y * 0.2)));
     let line = exp(-pow(off / wide, 2.0)) * broken + 0.26 * exp(-pow(off / 0.17, 2.0));
-    c = over(c, vec3<f32>(1.75, 1.60, 1.36), line * faces * mix(0.95, 0.42, own) * mist);
+    c = over(c, vec3<f32>(1.75, 1.60, 1.36), line * faces * clear * mix(0.95, 0.42, own) * mist);
     let other = exp(-pow((off - 1.12) / max(0.022, least), 2.0));
-    c = over(c, vec3<f32>(0.88, 1.02, 1.06), other * faces * mix(0.34, 0.25, own) * mist);
+    c = over(c, vec3<f32>(0.88, 1.02, 1.06), other * faces * fine * mix(0.30, 0.25, own) * mist);
     // Water runs along its bottom.
-    let x = (in.uv.x - 0.75) * 5.34;
+    let x = (u - 0.75) * 5.34;
     let y = in.uv.y - time * 5.2;
     let edge = 0.30 + 0.09 * noise2(vec2<f32>(y * 0.8, 2.0 + sign(x) * 5.0));
     let inside = edge - abs(x);
@@ -135,12 +149,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let foam = max(smoothstep(0.58, 0.82, streaks) * 0.6, smoothstep(0.09, 0.0, inside) * smoothstep(0.3, 0.6, noise2(vec2<f32>(x * 22.0, y * 2.4)))) * close;
     if (inside > 0.0) {
         c = over(c, vec3<f32>(0.16, 0.42, 0.46), (0.16 + 0.12 * smoothstep(0.0, 0.2, inside)) * mist);
-        c = over(c, vec3<f32>(1.05, 1.10, 1.08), foam * mix(0.40, 0.75, own) * mist);
+        c = over(c, vec3<f32>(1.05, 1.10, 1.08), foam * fine * mix(0.32, 0.75, own) * mist);
     }
     // Drops that hang on it, bright below and dark above, and trickles.
     let shown = smoothstep(9.0, 3.0, far) * step(0.0, -inside);
     if (shown > 0.0) {
-        let place = vec2<f32>(in.uv.x * 5.34, in.uv.y) / vec2<f32>(0.13, 0.19);
+        let place = vec2<f32>(u * 5.34, in.uv.y) / vec2<f32>(0.13, 0.19);
         let cell = floor(place);
         let luck = hash21(cell);
         let at = (fract(place) - 0.5 - (vec2<f32>(hash21(cell + 7.0), hash21(cell + 13.0)) - 0.5) * 0.6) * vec2<f32>(0.13, 0.19);
@@ -148,9 +162,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let r = length(at * vec2<f32>(1.0, 0.8)) / size;
         let there = step(luck, 0.36) * smoothstep(1.0, 0.75, r) * shown;
         c = over(c, mix(vec3<f32>(0.16, 0.30, 0.33), vec3<f32>(1.45, 1.42, 1.32), smoothstep(-0.3, 0.6, (at.x + at.y) / size)), there * 0.70);
-        let lane = floor(in.uv.x * 11.0);
+        let lane = floor(u * 11.0);
         let bend = (hash21(vec2<f32>(lane, 3.0)) - 0.5) * 0.5 + 0.22 * (noise2(vec2<f32>(in.uv.y * 0.8, lane * 3.7)) - 0.5);
-        let run = abs(fract(in.uv.x * 11.0) - 0.5 - bend) * 0.485;
+        let run = abs(fract(u * 11.0) - 0.5 - bend) * 0.485;
         let wet = smoothstep(0.35, 0.6, noise2(vec2<f32>(in.uv.y * 0.22 + lane * 5.0, 1.5)));
         c = over(c, vec3<f32>(1.25, 1.28, 1.24), smoothstep(0.009, 0.002, run) * wet * 0.42 * shown);
     }
@@ -162,7 +176,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 ";
 
 /// A tube along `line` (middle, right, up, metres), with `sides`.
-fn tube(mesh: &mut MeshData, line: &[(Vec3, Vec3, Vec3, f32)], sides: u16) {
+fn tube(mesh: &mut MeshData, line: &[(Vec3, Vec3, Vec3, f32)], sides: u16, more: f32) {
     let first = mesh.vertices.len() as u16;
     for &(at, right, up, s) in line {
         for k in 0..=sides {
@@ -171,7 +185,7 @@ fn tube(mesh: &mut MeshData, line: &[(Vec3, Vec3, Vec3, f32)], sides: u16) {
             mesh.vertices.push(Vertex::new(
                 (at + out * RADIUS).to_array(),
                 out.to_array(),
-                [f32::from(k) / f32::from(sides), s],
+                [more + f32::from(k) / f32::from(sides), s],
             ));
         }
     }
@@ -225,7 +239,7 @@ impl Glass {
                 .with_depth_write(false)
                 .with_double_sided(true)
         };
-        let own = look(1.0, (MOUTH + 7.0, SHUT - 9.0));
+        let own = look(1.0, (MOUTH + 7.0, SHUT - 6.5));
         let others = look(0.0, (-100.0, 900.0));
         let steel = plain(0xe2e6e6, 0.24, 0.35);
         let mut all = Self { panes: Vec::new() };
@@ -266,7 +280,7 @@ impl Glass {
             let at = |k: f32| MOUTH + (SHUT - MOUTH) * k / pieces;
             let (from, to) = (at(piece as f32), at(piece as f32 + 1.0));
             let mut mesh = empty();
-            tube(&mut mesh, &line(None, from, to), 36);
+            tube(&mut mesh, &line(None, from, to), 36, 0.0);
             add(mesh, &own, &mut all.panes);
             let (mut mesh, mut rings) = (empty(), empty());
             for i in 0..ALL {
@@ -274,6 +288,7 @@ impl Glass {
                     &mut mesh,
                     &line(Some(i), from, to),
                     if i < INNER { 32 } else { 20 },
+                    if i < INNER { 0.0 } else { 2.0 },
                 );
             }
             add(mesh, &others, &mut all.panes);
@@ -306,12 +321,13 @@ impl Glass {
         all
     }
 
-    /// At `time`, where one sees so `far`.
-    pub fn show(&self, scene: &mut Scene, far: f32, time: f32) {
+    /// At `time`, where one sees so `far`. `robes` is where the first are in the inner and the outer tubes, and how
+    /// far behind them the next.
+    pub fn show(&self, scene: &mut Scene, far: f32, robes: [f32; 3], time: f32) {
         for node in &self.panes {
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[0][3] = far;
-                shader.uniforms[2][0] = time % 512.0;
+                shader.uniforms[2] = [time % 512.0, robes[0], robes[1], robes[2]];
             }
         }
     }

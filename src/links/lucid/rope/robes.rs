@@ -29,6 +29,13 @@ fn lead(i: usize, row: i32, s: f32) -> f32 {
     LEAD - near + ring + row as f32 * APART + row.max(0) as f32 * QUEUE * far
 }
 
+/// Where the first of them are in the inner tubes and in the outer ones, in metres along the ride, and how far behind
+/// them the next.
+pub fn first(s: f32) -> [f32; 3] {
+    let inner = lead(1, 0, s);
+    [s + inner, s + lead(ALL - 1, 0, s), lead(1, 1, s) - inner]
+}
+
 /// How one lies who is `s` metres along tube `i` and does what `does` says. The rider is at `eye`.
 fn lies(rail: &Rail, i: usize, row: i32, s: f32, does: Does, eye: Vec3) -> Figure {
     let at = place(rail, i, s);

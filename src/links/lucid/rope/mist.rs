@@ -23,7 +23,7 @@ pub fn far(s: f32) -> f32 {
             (150.0, 36.0),
             (166.0, 32.0),
             (184.0, 26.0),
-            (194.0, 13.0),
+            (196.0, 20.0),
         ],
         s,
     )
@@ -54,7 +54,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Warm towards the sun and cool away from it; above, the thinner it is the bluer.
     let flat_to = dot(normalize(vec2<f32>(dir.x, dir.z) + 1e-4), normalize(sun.xz));
     let warm = smoothstep(-0.7, 1.0, flat_to);
-    var c = white * mix(vec3<f32>(0.76, 0.92, 1.04), vec3<f32>(1.26, 1.10, 0.90), warm);
+    var c = white * mix(vec3<f32>(0.74, 0.96, 1.10), vec3<f32>(1.26, 1.08, 0.84), warm);
     // Banks of it that drift by.
     let bank = noise2(vec2<f32>(atan2(dir.z, dir.x) * 2.2 + time * 0.012, dir.y * 7.0 - time * 0.02)) * 0.65
         + noise2(vec2<f32>(atan2(dir.z, dir.x) * 5.1 - time * 0.02, dir.y * 15.0)) * 0.35;
@@ -69,11 +69,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The sun on it: a road of light, fine near and one sheen far away.
     let road = pow(max(flat_to, 0.0), 26.0);
     let sparks = pow(noise2(on * 0.8 + time * 0.45) * 0.55 + noise2(on * 1.9 - time * 0.6) * 0.45, 5.0);
-    sea += vec3<f32>(1.5, 1.22, 0.86) * road * mix(sparks * 2.6, 0.30, smoothstep(60.0, 240.0, away));
+    sea += vec3<f32>(2.2, 1.42, 0.70) * road * mix(sparks * 3.6, 0.42, smoothstep(60.0, 240.0, away));
     c = mix(c, sea, clear * smoothstep(0.015, 0.30, down) * 0.92);
-    c += vec3<f32>(0.60, 0.42, 0.20) * pow(to, 6.0) + vec3<f32>(1.10, 0.86, 0.50) * pow(to, 48.0);
-    let disc = smoothstep(0.9972, 0.9986, dot(dir, sun)) * (0.35 + 0.65 * clear);
-    c = mix(c, vec3<f32>(4.2, 3.6, 2.7), disc);
+    c += vec3<f32>(1.15, 0.62, 0.20) * pow(to, 7.0) + vec3<f32>(2.4, 1.35, 0.45) * pow(to, 60.0);
+    let disc = smoothstep(0.9978, 0.9988, dot(dir, sun)) * (0.55 + 0.45 * clear);
+    c = mix(c, vec3<f32>(8.0, 5.6, 2.9), disc);
     return vec4<f32>(c, 1.0);
 }
 ";
