@@ -202,7 +202,7 @@ fn paces(stops: &Stops) -> [(f32, f32); 12] {
         (stops.lift, 8.5),
         (stops.lift + 60.0, 13.5),
         (stops.rose - 45.0, 12.0),
-        (stops.rose + 12.0, 4.5),
+        (stops.rose + 10.0, 6.2),
     ]
 }
 

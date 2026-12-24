@@ -7,7 +7,7 @@ use relic::prelude::*;
 use super::course::{Stops, UNDER, Way};
 use super::rose::HUES;
 use super::sheen::WEB_WGSL;
-use crate::links::meshkit::{Batch, add_batch};
+use crate::links::meshkit::{Batch, add_batch, smooth};
 use crate::sea::COMMON_WGSL;
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -25,15 +25,16 @@ fn surface(flow: f32) -> WaterSurface {
     WaterSurface::stream(Vec2::new(0.0, flow))
         .with_layer(
             0,
-            WaveLayer::new(Vec2::new(-0.25, 1.0), 3.4, 0.5).with_strength(0.42),
+            WaveLayer::new(Vec2::new(-0.25, 1.0), 3.4, 0.5).with_strength(0.55),
         )
         .with_layer(
             1,
-            WaveLayer::new(Vec2::new(0.6, 1.0), 1.3, 0.35).with_strength(0.30),
+            WaveLayer::new(Vec2::new(0.6, 1.0), 1.3, 0.35).with_strength(0.42),
         )
         .with_colors_hex(0xe2c6d6, 0x43306e)
-        .with_clarity(2.1)
-        .with_reflectivity(0.24)
+        .with_clarity(1.5)
+        .with_reflectivity(0.36)
+        .with_shoreline_foam(0.35)
         .with_roughness(0.12)
         .with_distortion(0.5)
         .with_shore_softness(0.12)
@@ -75,14 +76,21 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let ey = max(fwidth(in.uv.y) / 8.0, 0.0005);
     let side = 0.5 - abs(fract(x) - 0.5);
     let over = 0.5 - abs(fract(long) - 0.5);
-    let lead = mix(1.0, smoothstep(0.022, 0.022 + ex, side), smoothstep(0.5, 0.12, ex))
-        * mix(1.0, smoothstep(0.006, 0.006 + ey, over), smoothstep(0.12, 0.03, ey));
+    let lead = mix(1.0, smoothstep(0.012, 0.012 + ex, side), smoothstep(0.5, 0.12, ex))
+        * mix(1.0, smoothstep(0.003, 0.003 + ey, over), smoothstep(0.12, 0.03, ey));
     let own = hash21(vec2<f32>(lane * 3.0 + 1.0, pane + 2.0));
-    let pot = hue(0.10 + 0.72 * own);
-    let hot = 0.55 + 0.75 * smoothstep(0.0, 0.42, side);
+    // Under the water one pane is hardly another colour than the next.
+    let pot = mix(hue(0.62), hue(0.20 + 0.60 * own), 0.55);
+    let hot = 0.80 + 0.35 * smoothstep(0.0, 0.42, side);
     // The light comes through it from ahead.
     let through = 0.55 + 0.85 * pow(max(dot(-view, normalize(vec3<f32>(0.0, 0.12, 1.0))), 0.0), 2.0);
-    var color = pot * hot * through * mix(0.22, 1.0, lead) * (0.72 + 0.5 * web(in.world_pos.xz * 0.55, 0.0));
+    let net = web(in.world_pos.xz * 0.55, 0.0);
+    let glass = pot * hot * through * (0.30 + 0.38 * net);
+    var color = mix(vec3<f32>(0.46, 0.27, 0.085) * through, glass, lead);
+    // Where it stands up out of the water before the rose it is full of light.
+    let wall = smoothstep(0.35, 0.85, 1.0 - abs(normalize(in.world_normal).y)) * smoothstep(5.9, 6.2, abs(in.uv.x));
+    let gold = mix(vec3<f32>(0.30, 0.16, 0.05), hue(0.08 + 0.55 * own) * hot * 1.25, lead);
+    color = mix(color, gold, wall);
     let far = distance(scene.camera_pos.xyz, in.world_pos);
     let fog = clamp((far - scene.fog_params.x) / max(scene.fog_params.y, 0.001), 0.0, 1.0);
     return vec4<f32>(mix(color, scene.fog_color.rgb, fog * 0.8), 1.0);
@@ -99,15 +107,23 @@ fn trough() -> ShaderMaterial {
 
 /// What the river runs in, right across from the outside of one bank to that of the other: metres from
 /// the edge of the water (`true`) or shares of half its width, and metres over the water. First on the
-/// hill, then in the air, where it is a trough of glass with thin edges.
-const ACROSS: [(bool, f32, f32, f32, f32); 6] = [
-    (false, 0.0, -1.95, 0.0, -0.50),
-    (false, 0.66, -1.35, 0.72, -0.36),
-    (true, 0.0, 0.0, 0.0, 0.02),
-    (true, 0.55, 0.26, 0.05, 0.07),
-    (true, 3.6, 0.38, 0.12, 0.05),
-    (true, 9.5, -3.20, 0.10, -0.42),
+/// hill, then in the air, where it is a trough of glass with thin edges; and last how much further it
+/// goes, and higher, where it is half a pipe.
+const ACROSS: [(bool, [f32; 2], [f32; 2], [f32; 2]); 7] = [
+    (false, [0.0, -1.95], [0.0, -0.95], [0.0, 0.0]),
+    (false, [0.66, -1.35], [0.70, -0.72], [0.0, 0.0]),
+    (true, [0.0, 0.0], [0.0, 0.02], [0.0, 0.0]),
+    (true, [0.22, 0.11], [0.03, 0.04], [0.55, 0.60]),
+    (true, [0.75, 0.28], [0.07, 0.08], [1.05, 1.75]),
+    (true, [3.6, 0.38], [0.12, 0.05], [1.30, 3.10]),
+    (true, [9.5, -3.20], [0.10, -1.20], [1.60, 0.10]),
 ];
+
+/// How far it is half a pipe at `s`: its sides rise as one comes to the rose, and go down into the still
+/// water behind it.
+fn pipe(stops: &Stops, s: f32) -> f32 {
+    smooth(stops.rose - 88.0, stops.rose - 50.0, s) * smooth(stops.rose - 4.0, stops.rose - 24.0, s)
+}
 
 /// Where along the river it is of glass: high over the hill at first, and in the last climb.
 fn glazed(stops: &Stops, s: f32) -> bool {
@@ -120,8 +136,24 @@ enum Of {
     Glass,
     /// Pale marble under the water, up to its edge.
     Marble,
+    /// The first hand of the banks, which the water washes.
+    Wet,
+    /// Dry stone, warm from the sun.
+    Stone,
     /// The banks.
     Moss,
+}
+
+impl Of {
+    /// What the strip from point `i` of [`ACROSS`] to the next one is of, on the hill.
+    fn strip(i: usize) -> Self {
+        match i {
+            0 | 1 => Self::Marble,
+            2 => Self::Wet,
+            3 => Self::Stone,
+            _ => Self::Moss,
+        }
+    }
 }
 
 /// The meshes of all of it that is of `what`.
@@ -129,19 +161,19 @@ fn bed(way: &Way, what: Of) -> Vec<MeshData> {
     let stops = &way.stops;
     let row = |s: f32| -> Vec<(Vec3, f32)> {
         let (at, _, right) = way.water(s);
-        let (half, hill) = (way.half(s), way.grounded(s));
+        let (half, hill, pipe) = (way.half(s), way.grounded(s), pipe(stops, s));
         let side = |sign: f32| {
-            ACROSS
-                .iter()
-                .map(move |&(edge, on, over, on_air, over_air)| {
+            ACROSS.iter().map(
+                move |&(edge, [on, over], [on_air, over_air], [on_pipe, over_pipe])| {
                     let aside = if edge {
-                        half + on * hill + on_air * (1.0 - hill)
+                        half + on * hill + (on_air + on_pipe * pipe) * (1.0 - hill)
                     } else {
                         half * on
                     };
-                    let over = over * hill + over_air * (1.0 - hill);
+                    let over = over * hill + (over_air + over_pipe * pipe) * (1.0 - hill);
                     (at + right * (sign * aside) + Vec3::Y * over, sign * aside)
-                })
+                },
+            )
         };
         let left: Vec<_> = side(-1.0).skip(1).collect();
         left.into_iter().rev().chain(side(1.0)).collect()
@@ -173,9 +205,10 @@ fn bed(way: &Way, what: Of) -> Vec<MeshData> {
         for i in 0..wide {
             // The last strip is its underside.
             let j = (i + 1) % wide;
-            // From one edge of the water to the other, and a hand further.
-            let under = (ACROSS.len() - 4..ACROSS.len() + 2).contains(&i);
-            if !airy && under != (what == Of::Marble) {
+            // From the left end of the banks to the middle, on to the right end, and back below.
+            let last = ACROSS.len() - 1;
+            let part = if i < last { last - 1 - i } else { i - last };
+            if !airy && Of::strip(part) != what {
                 continue;
             }
             let (a, b) = (a - start, b - start);
@@ -198,7 +231,7 @@ fn bed(way: &Way, what: Of) -> Vec<MeshData> {
 
 /// How high its bank is over the water, `off` metres from the edge of that.
 pub fn bank(off: f32) -> f32 {
-    let keys = [3, 4, 5].map(|k: usize| (ACROSS[k].1, ACROSS[k].2));
+    let keys = [3, 4, 5, 6].map(|k: usize| (ACROSS[k].1[0], ACROSS[k].1[1]));
     super::course::along(&keys, off)
 }
 
@@ -251,6 +284,20 @@ pub fn lay(
         .with_double_sided(true);
     for mesh in bed(way, Of::Marble) {
         scene.add(Mesh::new(Geometry::custom(mesh), marble).with_name("again-marble"));
+    }
+    // Wet it is dark, and where the sun has dried it warm.
+    let wet = marble
+        .with_color_hex(0x7a5f49)
+        .with_roughness(0.16)
+        .with_normal_scale(0.4);
+    let dry = marble
+        .with_color_hex(0xc89f78)
+        .with_roughness(0.85)
+        .with_normal_scale(0.5);
+    for (what, look) in [(Of::Wet, wet), (Of::Stone, dry)] {
+        for mesh in bed(way, what) {
+            scene.add(Mesh::new(Geometry::custom(mesh), look).with_name("again-kerb"));
+        }
     }
     for mesh in bed(way, Of::Moss) {
         scene.add(Mesh::new(Geometry::custom(mesh), moss).with_name("again-bed"));

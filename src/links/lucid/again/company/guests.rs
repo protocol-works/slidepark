@@ -74,9 +74,9 @@ pub const GUESTS: [Guest; MANY] = [
     guest((1, Float::Door, 6), (3.8, 4.5), (48.0, Parting::Salutes)),
     guest((2, Float::Ring, 4), (3.2, -4.5), (82.0, Parting::Shows)),
     guest((3, Float::Bath, 0), (3.8, 3.3), (113.0, Parting::LetsGo)),
-    guest((8, Float::Door, 7), (3.8, -3.3), (140.0, Parting::Upends)),
-    guest((13, Float::Bed, 1), (3.4, 2.1), (166.0, Parting::Claps)),
-    guest((6, Float::Ring, 5), (3.0, -2.1), (192.0, Parting::Waves)),
+    guest((8, Float::Door, 7), (3.8, -3.3), (142.0, Parting::Upends)),
+    guest((13, Float::Bed, 1), (3.4, 2.1), (172.0, Parting::Claps)),
+    guest((6, Float::Ring, 5), (3.0, -2.1), (206.0, Parting::Waves)),
 ];
 
 /// Who has the balloon.
@@ -177,6 +177,8 @@ pub struct Sight {
     pub rose: Vec3,
     /// Where the ball is if they are to catch it.
     pub ball: Option<Vec3>,
+    /// Whether they are between the last banks, which stand up on both sides, and go through the rose.
+    pub through: bool,
     /// How much they cheer.
     pub cheers: f32,
 }
@@ -221,7 +223,9 @@ pub fn step(guest: &mut Casual, k: usize, berth: &Berth, gone: f32, sight: &Sigh
         let from = 30.0 - 2.1 * (k as f32);
         (from - 9.0..from).contains(&near) && gone < -40.0
     };
-    let act = if parts {
+    let act = if sight.through && gone < -2.0 {
+        Act::ClapHigh
+    } else if parts {
         match own.parts {
             Parting::Sleeps => Act::Rest,
             Parting::Dances => Act::Dance,

@@ -210,6 +210,7 @@ impl Company {
                     rose,
                     ball: ball.filter(|_| wanted == Some(k + 1)),
                     cheers,
+                    through: arms_up(way, s + guests::floats(way, k, s).ahead),
                 };
                 let gone = s - stops.lift - GUESTS[k].falls;
                 guests::step(guest, k, &self.berths[k], gone, &sight, dt);
@@ -221,7 +222,7 @@ impl Company {
                 sit(guest, k, you, dt);
             }
             self.lifted += dt;
-            let up = self.lifted < LIFTS;
+            let up = self.lifted < LIFTS || arms_up(way, s);
             rest(
                 &mut self.you,
                 &own,
@@ -264,6 +265,14 @@ impl Company {
                 transform.rotation = place.turn;
             }
         }
+        // In the still water it is there once more, far away, and drifts.
+        let ball = if s > stops.rose + 2.0 {
+            let (at, on, right) = way.water(stops.rose);
+            let drifts = -19.0 + 0.10 * (s - stops.rose) + 0.8 * (time * 0.2).sin();
+            Some(at + on * 52.0 + right * drifts + Vec3::Y * 0.28)
+        } else {
+            ball
+        };
         for node in &self.ball {
             if let Some(transform) = scene.transform_mut(*node) {
                 transform.visible = ball.is_some();
@@ -303,6 +312,11 @@ impl Company {
             transform.rotation = Quat::from_rotation_arc(Vec3::Y, up.normalize());
         }
     }
+}
+
+/// Whether one is at `s` where everybody holds their arms up: between the walls of light before the rose.
+fn arms_up(way: &Way, s: f32) -> bool {
+    (way.stops.rose - 72.0..way.stops.rose - 12.0).contains(&s)
 }
 
 /// The rider's own bed: under their eye, and as level as the river is.

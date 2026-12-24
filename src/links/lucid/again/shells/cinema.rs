@@ -318,7 +318,7 @@ impl Cinema {
     /// The projector runs while the rider is on the way to it and in the hall.
     pub fn show(&self, scene: &mut Scene, way: &Way, s: f32) {
         let hall = way.stops.hall;
-        let lit = smooth(hall.0 - 40.0, hall.0 - 6.0, s) * smooth(hall.1 + 30.0, hall.1 + 4.0, s);
+        let lit = smooth(hall.0 - 40.0, hall.0 - 6.0, s) * smooth(hall.1 - 1.0, hall.1 - 15.0, s);
         let (behind, over, aside) = LENS;
         let (at, on) = way.afloat(s, -behind, aside);
         let at = at + Vec3::Y * over;

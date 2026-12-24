@@ -6,6 +6,8 @@
 //! All of it is two meshes, its inner rings and its outer ones: which petal a point belongs to is in its
 //! texture coordinates, and the vertex shader puts every petal where it is.
 
+mod loose;
+
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
@@ -15,6 +17,7 @@ use crate::assets::register;
 use crate::links::meshkit::{smooth, tint};
 use crate::sea::MODULE_WGSL;
 use crate::vision::petal;
+use loose::Loose;
 
 const FOLDS: usize = 50;
 const RINGS: usize = 10;
@@ -33,15 +36,7 @@ pub const HUES: [u32; 6] = [0xfff0c4, 0xffcc62, 0xff9246, 0xff5a68, 0xe23c98, 0x
 
 /// Uniforms: 0 = (seconds, how bright, how far one is from it, how much of the haze lies over it); 1 = how
 /// far the inner four rings are folded; 2 to 7 = the glass.
-const ROSE_WGSL: &str = r#"
-struct Glass {
-    @builtin(position) clip_pos: vec4<f32>,
-    @location(0) world_pos: vec3<f32>,
-    @location(1) world_normal: vec3<f32>,
-    @location(2) uv: vec2<f32>,
-    @location(3) own: vec3<f32>,
-};
-fn roll(n: f32) -> f32 { return fract(sin(n * 12.9898) * 43758.547); }
+const TURNS_WGSL: &str = r#"
 fn about(p: vec2<f32>, a: f32) -> vec2<f32> {
     let c = cos(a);
     let s = sin(a);
@@ -83,6 +78,18 @@ fn vs_main(v: VertIn) -> Glass {
     out.own = vec3<f32>(id, length(p.xy) / RIM, wide);
     return out;
 }
+"#;
+
+/// Its glass. `own` is which petal it is, how far out in the rose, and how wide.
+const GLASS_WGSL: &str = r#"
+struct Glass {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) world_pos: vec3<f32>,
+    @location(1) world_normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) own: vec3<f32>,
+};
+fn roll(n: f32) -> f32 { return fract(sin(n * 12.9898) * 43758.547); }
 fn hue(r: f32) -> vec3<f32> {
     let k = clamp(r, 0.0, 0.999) * 5.0;
     let i = u32(k);
@@ -190,6 +197,7 @@ fn thrown() -> Texture2D {
 /// See the head of the file.
 pub struct Rose {
     glass: [NodeId; 2],
+    loose: Loose,
     /// The light it throws on whoever is near, by its place in the scene.
     thrown: usize,
     /// Where its middle is.
@@ -204,9 +212,10 @@ impl Rose {
             "const FOLDS = {FOLDS}.0; const HEART = {HEART:.3}; const GROWS = {:.6}; const TURN = {TAU:.6}; const RIM = {WIDE:.1};",
             grows()
         );
-        let mut look = ShaderMaterial::new(format!("{MODULE_WGSL}{consts}{ROSE_WGSL}"))
-            .with_uniform(0, [0.0, 1.0, 0.0, 0.55])
-            .with_double_sided(true);
+        let mut look =
+            ShaderMaterial::new(format!("{MODULE_WGSL}{consts}{GLASS_WGSL}{TURNS_WGSL}"))
+                .with_uniform(0, [0.0, 1.0, 0.0, 0.55])
+                .with_double_sided(true);
         for (k, hex) in HUES.into_iter().enumerate() {
             look = look.with_uniform_color_hex(2 + k, hex, 1.0);
         }
@@ -226,6 +235,7 @@ impl Rose {
         let light = SpotLight::new(at, -on, 0xffffff, 0.0, 120.0, 0.42).with_gobo(picture);
         Self {
             glass,
+            loose: Loose::new(scene, (&consts, GLASS_WGSL), HUES),
             thrown: scene.add_spot_light(light),
             at,
         }
@@ -240,6 +250,7 @@ impl Rose {
                 shader.uniforms[1] = folds(left);
             }
         }
+        self.loose.show(scene, way, (s, time), self.at);
         // Its panes throw their colours over whoever is near: they go with one, and turn slowly.
         let (at, ..) = way.water(s);
         let to = (self.at - at).normalize_or(Vec3::Z);
