@@ -135,7 +135,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     ground::trees(&mut scene, ctx, &ground)?;
     let river = river::lay(&mut scene, ctx, way)?;
     let calm = Calm::new(&mut scene, way, sky.mirrored);
-    rim::raise(&mut scene, way);
+    let rim = rim::raise(&mut scene, way);
     let sea = Sea::new(&mut scene, way);
     // The sea mirrors the sky: what stands in the valley is too far away from it.
     let land: Vec<NodeId> = (scene.meshes().iter().map(|entry| entry.node))
@@ -164,8 +164,9 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         rose.show(scene, at, sun, pale, time);
         sea.show(scene, sun.0, pale, time);
         river::pale(scene, river, pale);
-        calm.show(scene, river);
+        calm.show(scene, river, pale);
         lights.show(scene, s);
+        rim.show(scene, s);
     };
 
     let post = crate::vision::without_ghosts(crate::look::base())

@@ -81,7 +81,7 @@ pub struct Sky {
 }
 
 /// The air of the dawn just over the water, linear.
-const BONE: Vec3 = Vec3::new(0.66, 0.55, 0.47);
+pub const BONE: Vec3 = Vec3::new(0.66, 0.55, 0.47);
 /// What is between the clouds high up, and the clouds, linear.
 const DUSK: Vec3 = Vec3::new(0.21, 0.12, 0.52);
 const FLUSH: Vec3 = Vec3::new(1.55, 0.62, 0.92);

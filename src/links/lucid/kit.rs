@@ -14,20 +14,28 @@ use crate::zones::deep_sky::looks::water::sunken;
 /// A node that goes with the rider, by which what is round a ride knows where that is.
 pub const RIDER: &str = "rider";
 
-/// Has the rings of a trough go past more quietly between `from` and `to` metres along the ride: close by they are
-/// nearly as pale as its walls. Dark, each of them would be a blink.
+/// Has a trough go past more quietly between `from` and `to` metres along the ride: close by its rings are nearly as
+/// pale as its walls, and these lose most of their stains. Dark, each of them would be a blink.
 pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32)) {
     const LIT: &str = "    let color = albedo * lit * (1.0 - metal)";
-    let paler = format!(
-        "    let beside = smoothstep(3.2, 1.4, distance(scene.camera_pos.xyz, in.world_pos))
-        * smoothstep({from:.2}, {:.2}, in.uv.x) * smoothstep({to:.2}, {:.2}, in.uv.x);
-    albedo = mix(albedo, albedo * 2.4 + 0.05, beside * (1.0 - metal));\n",
+    const STAINED: &str = "    // Underground the wall keeps the texture's stains";
+    let beside = format!(
+        "    let beside = smoothstep(3.4, 1.5, distance(scene.camera_pos.xyz, in.world_pos))
+        * smoothstep({from:.2}, {:.2}, in.uv.x) * smoothstep({to:.2}, {:.2}, in.uv.x);\n",
         from + 3.0,
         to - 3.0
     );
-    for node in find_all(scene, |name| matches!(name, "tube-ribs" | "tube-trim")) {
+    let paler = "    albedo = mix(albedo, albedo * 3.0 + 0.07, beside * (1.0 - metal));\n";
+    let plain = "    let plain = textureSampleLevel(tex0, tex_sampler, vec2<f32>(in.uv.x * lay.x + lay.z, in.uv.y * lay.y + lay.w), 7.0).rgb;
+    albedo = mix(albedo, plain * model.custom[3].w, 0.7 * beside);\n";
+    for node in find_all(scene, |name| name.starts_with("tube-")) {
         if let Some(shader) = scene.shader_mut(node) {
-            shader.wgsl = shader.wgsl.replace(LIT, &format!("{paler}{LIT}")).into();
+            for (at, calmer) in [(LIT, paler), (STAINED, plain)] {
+                if shader.wgsl.contains(at) {
+                    let calmer = format!("{beside}{calmer}{at}");
+                    shader.wgsl = shader.wgsl.replacen(at, &calmer, 1).into();
+                }
+            }
         }
     }
 }
