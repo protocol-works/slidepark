@@ -112,9 +112,10 @@ impl Hers {
     /// Moves it on. Returns it, and how far the night has woken with it, `0.0..=1.0`.
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) -> (Shine, f32) {
         let lit = sky.bright().iter().filter(|there| **there).count() as f32;
-        // It grows: only where the picture begins it is what it is.
+        // It grows, also before whoever has just come out of the tube; what she was given back earlier is there
+        // from the first picture on.
         match self.then.replace(time) {
-            None => self.has = lit,
+            None => self.has = sky.lit() as f32,
             Some(then) => {
                 let dt = (time - then).clamp(0.0, 0.1);
                 self.has += (lit - self.has) * (1.0 - (-dt * 0.8).exp());
