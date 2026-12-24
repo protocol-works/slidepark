@@ -185,7 +185,8 @@ pub fn key(scene: &mut Scene, brass: StandardMaterial, home: Pose3) -> Item {
     let brass = brass
         .with_color_hex(0xffdc90)
         .with_metallic(0.45)
-        .with_roughness(0.25);
+        .with_roughness(0.22)
+        .with_emissive(0.16);
     let (key, float) = key_parts();
     let parts = vec![
         key.spawn(scene, brass, "cutting-key", home),
@@ -222,8 +223,8 @@ pub fn key_parts() -> (Parts, Parts) {
     let mut float = Parts::new();
     float
         .egg(
-            Vec3::new(0.030, 0.052, 0.030),
-            Vec3::new(-0.052, -0.02, 0.012),
+            Vec3::new(0.042, 0.072, 0.042),
+            Vec3::new(-0.064, -0.034, 0.014),
             Quat::from_rotation_z(-0.4),
         )
         .bent(

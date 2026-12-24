@@ -57,8 +57,8 @@ use mats::{Mats, Works};
 use plan::{ARRIVAL, Bay, GATE, HIGH, HUBS, LEDGE, MIDDLE, RIM, SEAMS, TOP, WAY_OUT, WIDE, stand};
 use state::{Cutting, KEY, PERCHES};
 
-/// Where the sun of the last afternoon stands: low, behind the pool and to the left.
-const SUN: Vec3 = Vec3::new(-18.0, 26.0, -29.0);
+/// Where the sun of the last afternoon stands: 22 degrees high, behind the pool and to the left.
+const SUN: Vec3 = Vec3::new(-18.0, 13.8, -29.0);
 
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
@@ -114,6 +114,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .with_volume(Vec3::new(-12.5, 0.3, -7.9), Vec3::new(14.5, 14.0, 26.0));
     zone.bake.probe_spacing = 1.9;
     zone.bake.probe_lit = loose;
+    // Behind the picture there are no probes to ask how bright its air is.
+    zone.bake.fog_takes_probe_light = false;
     let mut post = look::with_shafts(look::base().with_exposure(1.0), 0.13, 0.006);
     post.light_shafts.max_distance = 55.0;
     // There is dust in the drum, and none in the air of that afternoon.
@@ -160,17 +162,19 @@ fn light(scene: &mut Scene) -> BakedLights {
         .with_background_intensity(0.0),
     ));
     scene.ambient_light = AmbientLight::new(0xffdcb4, 0.0);
-    scene.directional_light = DirectionalLight::new(SUN, 4.6)
-        .with_color_hex(0xffc888)
+    scene.directional_light = DirectionalLight::new(SUN, 6.4)
+        .with_color_hex(0xffb676)
         .with_csm(2, 44.0)
         .with_shadow_bias(0.0018);
+    // A little air between here and the last trees, and none yet at the top of the drum.
+    scene.fog = Some(Fog::new(0xffd596, 42.0, 115.0));
     let mut baked = BakedLights::default();
     // The sky over the picture, from in front of it and from above.
     baked.rects.push(RectAreaLight::look_at(
         Vec3::new(1.0, 15.0, -5.5),
         Vec3::new(1.0, 0.0, -4.0),
-        0xffe6c4,
-        5.0,
+        0xe9e6e2,
+        4.4,
         17.0,
         10.0,
     ));
@@ -312,6 +316,7 @@ fn gameplay(
                     solids: vec![set::solid(index)],
                 })
                 .collect(),
+            wet: take::CLOTS,
             apart: true,
             stays_grey: true,
             ..FilmSet::default()

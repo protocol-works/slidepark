@@ -85,6 +85,23 @@ pub enum Editor {
     Leaves(f32),
 }
 
+/// What somebody knows of the splash as a way up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Climb {
+    /// They have not set foot on it, though it has stood there for so many seconds.
+    Unseen(f32),
+    /// They have, so many seconds ago, and are not up on the ledge.
+    Tries(f32),
+    /// They have been up.
+    Done,
+}
+
+impl Default for Climb {
+    fn default() -> Self {
+        Self::Unseen(0.0)
+    }
+}
+
 /// The state of the room.
 #[derive(Clone, Debug)]
 pub struct Cutting {
@@ -117,6 +134,8 @@ pub struct Cutting {
     past: f32,
     fan: f32,
     spin: f32,
+    /// What whoever is here has made of the splash.
+    climb: Climb,
     /// How far the valve has been turned, when last seen.
     valve: Option<f32>,
 }
@@ -141,6 +160,7 @@ impl Default for Cutting {
             past: 0.0,
             fan: 0.0,
             spin: 0.0,
+            climb: Climb::default(),
             valve: None,
         }
     }
@@ -318,7 +338,7 @@ impl Cutting {
             Editor::Looks(since) => {
                 let near = facts
                     .feet
-                    .is_some_and(|feet| feet.distance(HUBS[0].with_y(0.0)) < 6.5);
+                    .is_some_and(|feet| feet.distance(HUBS[0].with_y(0.0)) < 3.5);
                 if near || self.used[0] || beside {
                     Editor::Leaves(0.0)
                 } else {

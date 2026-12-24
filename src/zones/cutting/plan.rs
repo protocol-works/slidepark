@@ -18,9 +18,10 @@ pub const SEAMS: [f32; 2] = [-0.5, 3.9];
 
 /// The middle of each wheel.
 pub const HUBS: [Vec3; 3] = [
-    Vec3::new(-3.0, 0.86, 0.40),
+    // Beside what the diver makes of the water, and not before it.
+    Vec3::new(-1.7, 0.86, 0.40),
     Vec3::new(1.7, 0.86, 3.3),
-    Vec3::new(6.0, 0.86, 3.3),
+    Vec3::new(5.0, 0.86, 2.2),
 ];
 /// How far behind a wheel one stands to turn it.
 pub const BEHIND: f32 = 0.95;
@@ -66,13 +67,13 @@ impl Bay {
     }
 
     /// How near to each of them a wheel settles there by itself: where something bears somebody then, and
-    /// nowhere else but, a little, where the key can be reached. What flies in the gust leans too much a
+    /// nowhere else but, a little, where the key can be had. What flies in the gust leans too much a
     /// moment off to bear anybody.
     pub const fn pulls(self) -> &'static [f32] {
         match self {
             Self::Pool => &[0.0, 0.6, 0.6],
-            Self::Deck => &[0.0, 1.0],
-            Self::Tower => &[0.0, 0.35],
+            Self::Deck => &[0.0, 1.0, 0.5],
+            Self::Tower => &[0.0, 0.35, 0.35, 0.35],
         }
     }
 

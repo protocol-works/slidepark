@@ -168,12 +168,12 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
         )
     };
     // As a slide is with light behind it: it shines a little by itself, most at its edges.
-    let gel = |look: StandardMaterial, dense: f32, glow: f32| {
+    let gel = |look: StandardMaterial, dense: f32, glow: f32, rim: f32| {
         let mut look = look
             .with_double_sided(true)
             .with_roughness(0.55)
             .with_emissive(glow)
-            .with_rim(0.7)
+            .with_rim(rim)
             .transparent(dense);
         // One sees the front of each and not all of it at once.
         look.depth_write = true;
@@ -185,10 +185,10 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
         None => cloth,
     };
     let count = DIVES * ARMS / 2;
-    let divers = [(0.72, 0.30), (0.44, 0.26)].map(|(dense, glow)| {
+    let divers = [(0.70, 0.30), (0.26, 0.20)].map(|(dense, glow)| {
         many(
             costume(),
-            gel(cloth, dense, glow),
+            gel(cloth, dense, glow, 0.25),
             count,
             "cutting-dives",
             true,
@@ -197,7 +197,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let veil = StandardMaterial::from_hex(0xffffff);
     let crowns = many(
         sheet_of_it(230, 12),
-        gel(veil, 0.17, 0.16).with_roughness(0.2),
+        gel(veil, 0.17, 0.16, 0.7).with_roughness(0.2),
         CROWNS,
         "cutting-crowns",
         true,
@@ -211,7 +211,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let pages = [(0.60, 0.36), (0.34, 0.30)].map(|(dense, glow)| {
         many(
             sheet_of_paper(4, 3),
-            gel(paper, dense, glow),
+            gel(paper, dense, glow, 0.7),
             PAGES * FLUTTERS / 2,
             "cutting-flutters",
             false,
@@ -219,7 +219,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     });
     let hats = many(
         super::deck::hat(20),
-        gel(StandardMaterial::from_hex(0xf4d08a), 0.45, 0.3),
+        gel(StandardMaterial::from_hex(0xf4d08a), 0.45, 0.3, 0.7),
         HATS * FLUTTERS,
         "cutting-hats",
         false,
@@ -228,7 +228,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let gold = StandardMaterial::from_hex(0xffffff)
         .with_metallic(0.55)
         .with_roughness(0.28)
-        .with_emissive(0.16)
+        .with_emissive(0.42)
         .with_rim(0.5);
     let keys = many(brass, gold, KEYS * WAYS, "cutting-keys", false);
     Echo {
@@ -335,7 +335,13 @@ impl Echo {
             }
             let k = index as f32 / (DIVES - 1) as f32;
             let then = DIVE.0 + (DIVE.1 - DIVE.0) * k;
-            let size = shown(index, DIVES, then, t, past);
+            // Few enough of them that one counts them, until there is room for all.
+            let some = if index % 2 == 1 {
+                1.0
+            } else {
+                ease(fan, 0.0, 0.4)
+            };
+            let size = shown(index, DIVES, then, t, past) * some;
             let pose = take::diver(then);
             let turn = Quat::from_rotation_y(spin + fan * TAU * arm as f32 / ARMS as f32);
             let off = pose.position - ENTRY;
@@ -422,7 +428,7 @@ impl Echo {
             let glints = Quat::from_rotation_y(2.0 * PI * k);
             Some((
                 Pose3::new(at, turn * glints * pose.rotation),
-                Vec3::splat(size * 1.25),
+                Vec3::splat(size * 1.5),
                 0.4 * (1.0 - k),
             ))
         });

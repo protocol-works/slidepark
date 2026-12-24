@@ -198,7 +198,7 @@ fn act(index: usize, guest: &mut Casual, t: f32, just: impl Fn(f32) -> bool) {
                     Act::Offer(VALVE + Vec3::new(s, c, 0.0) * tower::GRIP)
                 }
                 t if (10.1..11.4).contains(&t) => Act::Offer(PADLOCK),
-                t if (13.0..14.4).contains(&t) => Act::Offer(Vec3::new(5.2, TOP + 1.4, -4.6)),
+                t if (13.0..14.4).contains(&t) => Act::Point(Vec3::new(5.3, TOP + 1.9, -4.0)),
                 t if t > 14.4 => Act::Shade,
                 _ => Act::Hang,
             });
@@ -217,9 +217,11 @@ fn act(index: usize, guest: &mut Casual, t: f32, just: impl Fn(f32) -> bool) {
             guest.act(match (t, key) {
                 // It was a good one.
                 (t, _) if t < cone::LET_GO => Act::Offer(cone::HELD - Vec3::Y * 0.07),
-                (t, Some(key)) if t > 14.2 && t < 17.3 => Act::Offer(key.with_y(key.y.min(2.0))),
+                // Both arms up to it, from when it leaves the hand up there until they have it.
+                (t, Some(key)) if t > 13.7 && t < 16.4 => Act::Raise(key),
+                (t, Some(key)) if (16.4..17.3).contains(&t) => Act::Offer(key),
                 (t, _) if (17.3..18.2).contains(&t) => Act::Offer(HOOK),
-                (t, _) if t > 12.5 && t <= 14.2 => Act::Shade,
+                (t, _) if t > 12.5 && t <= 13.7 => Act::Shade,
                 _ => Act::Hang,
             });
         }
@@ -269,9 +271,12 @@ pub struct Cast {
     cutter: Crowd,
 }
 
+/// Where whoever cuts the film stands, at the left of the first wheel.
+const CUTTER: Vec3 = Vec3::new(HUBS[0].x - 0.95, 0.0, 1.05);
+
 /// How whoever cuts the film stands there to begin with.
 pub fn cutter() -> Manner {
-    Manner::new(Vec3::new(-3.95, 0.0, 1.05), -0.35, Bearing::Standing)
+    Manner::new(CUTTER, -0.35, Bearing::Standing)
 }
 
 /// Moves whoever cuts the film on: `away` is for how long they have been leaving, if they are, and
@@ -288,8 +293,7 @@ pub fn direct(manner: &mut Manner, away: Option<f32>, turned: f32, open: bool, d
         Some(since) => {
             // One step back at a time, without turning away.
             let k = super::plan::ease(since, 0.3, 3.4);
-            let start = Vec3::new(-3.95, 0.0, 1.05);
-            let at = start.lerp(Vec3::new(-4.9, 0.0, 3.0), k);
+            let at = CUTTER.lerp(Vec3::new(-4.9, 0.0, 3.0), k);
             manner.stand_at(at, -0.35 - 0.55 * k);
             if since < 0.3 {
                 manner.act(Act::Rest);

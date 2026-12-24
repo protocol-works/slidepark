@@ -43,14 +43,18 @@ fn places(t: f32) -> Vec<Option<Vec3>> {
 
 /// A tick in which the hand has turned the wheel `turns` times altogether.
 fn tick(room: &mut Cutting, acts: &mut Acts, turns: f32, feet: Option<Vec3>, year: Year) {
-    let toys = [ToyState::turned(turns); 3];
+    turn(room, acts, [turns; 3], feet, year);
+}
+
+/// The same with each of the three wheels turned as far as it says.
+fn turn(room: &mut Cutting, acts: &mut Acts, turns: [f32; 3], feet: Option<Vec3>, year: Year) {
+    let toys = turns.map(ToyState::turned);
     let facts = Facts {
         year,
         feet,
         velocity: Vec3::ZERO,
         eye: Vec3::ZERO,
         look: Vec3::NEG_Z,
-        velocity: Vec3::ZERO,
         items: &[],
         tints: &[],
         warmth: &[],
@@ -279,23 +283,37 @@ fn zone() -> World {
 }
 
 #[test]
-fn there_is_a_way_up_at_two_moments_and_none_too_early_or_too_late() {
+fn the_splash_is_no_way_up_for_whoever_only_climbs_it() {
     let world = zone();
     let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
-    let whole = [0, 1, 2, 3, 4];
-    for t in [CROWN - 0.3, CROWN, CROWN + 0.25] {
+    for k in 0..40 {
+        let t = 0.5 * k as f32;
         let ways = ways_up(solid, Bay::Pool, t);
-        assert!(ways.iter().any(|way| way[..] == whole), "{t}: {ways:?}");
+        assert!(ways.is_empty(), "at {t}: {ways:?}");
     }
-    let ways = ways_up(solid, Bay::Pool, SPRING);
-    assert!(ways.iter().any(|way| way[..] == [5, 6, BALL]), "{ways:?}");
-    for t in [0.0, 4.25, 5.0, 5.6, 7.5, 8.2, 10.0, 12.0, LONG] {
-        assert!(
-            ways_up(solid, Bay::Pool, t).is_empty(),
-            "at {t}: {:?}",
-            ways_up(solid, Bay::Pool, t)
-        );
+    for t in [CROWN - 0.3, CROWN + 0.25, SPRING - 0.2, SPRING + 0.2] {
+        let ways = ways_up(solid, Bay::Pool, t);
+        assert!(ways.is_empty(), "at {t}: {ways:?}");
     }
+}
+
+#[test]
+fn one_gets_up_on_the_crown_all_the_same_and_from_what_springs_back_to_the_ledge() {
+    let world = zone();
+    let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
+    let top = |index: usize, t: f32| perch(index, t).expect("it is up").0;
+    let crown = stage(solid, Bay::Pool, CROWN);
+    for index in 1..take::RIM {
+        let (from, to) = (top(index - 1, CROWN), top(index, CROWN));
+        assert!(leaps(&crown, from, to, take::WIDE.0), "{index}");
+    }
+    // Whichever of the two lifts them, they are as good as up.
+    let back = stage(solid, Bay::Pool, SPRING);
+    let (low, high, ball) = (top(5, SPRING), top(6, SPRING), top(BALL, SPRING));
+    assert!(leaps(&back, low, high, take::WIDE.1));
+    assert!(leaps(&back, high, ball, 0.3) || walks(&back, high, ball));
+    let ledge = Vec3::new(LEDGE_AT.0.x + 0.45, LEDGE, ball.z);
+    assert!(leaps(&back, ball, ledge, 0.4));
 }
 
 #[test]
@@ -523,13 +541,15 @@ fn a_wheel_left_near_a_stair_settles_there_and_anywhere_else_it_stays() {
         (Bay::Pool, CROWN, 0.4),
         (Bay::Pool, SPRING, 0.4),
         (Bay::Deck, gust::GUST, 0.95),
+        (Bay::Deck, gust::DOWN, 0.45),
+        (Bay::Tower, tower::REACHED, 0.3),
     ] {
         for off in [-near, -0.2, 0.2, near] {
             assert!((left_at(bay, at + off) - at).abs() < 1e-3, "{at} {off}");
         }
     }
     // The diver stays where one wants them, and so does the key.
-    for (bay, at) in [(Bay::Pool, 5.1), (Bay::Pool, 4.0), (Bay::Tower, 15.2)] {
+    for (bay, at) in [(Bay::Pool, 5.1), (Bay::Pool, 4.0), (Bay::Tower, 15.0)] {
         assert!((left_at(bay, at) - at).abs() < 0.01, "{at}");
     }
     for index in things(Bay::Deck) {
