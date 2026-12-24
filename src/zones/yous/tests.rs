@@ -17,6 +17,7 @@ mod bath;
 mod nasty;
 mod reach;
 mod turns;
+mod words;
 
 thread_local! {
     /// What happens in the room this thread has built last.

@@ -386,3 +386,43 @@ fn from_behind_nothing_begins() {
     }
     assert!(walker.feet.z > 2.0);
 }
+
+/// The hint key has an answer wherever somebody is, and nothing here comes by itself.
+#[test]
+fn the_door_only_speaks_when_asked() {
+    let hints = |walker: &Walker| walker.acts.hints.expect("there always are some");
+    let mut walker = Walker::new(Year::Today);
+    walker.walk(Vec3::NEG_Z * 2.8, 5.0);
+    assert!(hints(&walker)[2].starts_with("Press V"));
+    let mut walker = Walker::inside();
+    assert_eq!(hints(&walker)[2], "Keep walking towards it.");
+    // All the way, as slowly as they like, and whatever they do with the goggles meanwhile.
+    for seconds in 0..60 {
+        walker
+            .door
+            .goggles([Year::Beside, Year::Today][seconds / 10 % 2]);
+        walker.walk(Vec3::NEG_Z * if seconds < 10 { 0.0 } else { 2.8 }, 1.0);
+        assert!(walker.acts.unoffered && walker.acts.objective.is_none());
+        if walker.acts.steps & (1 << COME) != 0 {
+            break;
+        }
+    }
+    assert!(walker.acts.steps & (1 << COME) != 0);
+    walker.walk(Vec3::ZERO, 0.1);
+    assert!(hints(&walker)[2].contains("clean patch"));
+    // Whoever thinks that it is the switch finds out about the table.
+    walker.door.goggles(Year::Beside);
+    walker.door.goggles(Year::Today);
+    walker.walk(Vec3::ZERO, 0.1);
+    assert_eq!(
+        walker.acts.objective,
+        Some("There is a clean patch on the table.")
+    );
+    walker.done |= 1 << LAY;
+    walker.walk(Vec3::ZERO, 0.2);
+    assert_eq!(walker.acts.objective, None);
+    assert!(hints(&walker)[2].contains("Look at the door"));
+    walker.done |= 1 << OPEN;
+    walker.walk(Vec3::ZERO, 0.2);
+    assert!(hints(&walker)[2].contains("walk through") && walker.acts.unoffered);
+}

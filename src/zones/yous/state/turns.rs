@@ -38,6 +38,23 @@ pub enum Worth {
     All,
 }
 
+impl Worth {
+    /// Whether they ended on their plate.
+    pub fn lit(self) -> bool {
+        matches!(self, Self::Lit | Self::All)
+    }
+}
+
+/// Why an attempt was dropped for the one before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kept {
+    /// That one got more done.
+    #[default]
+    More,
+    /// That one ended on the plate, and this one did not.
+    Plate,
+}
+
 /// What there is to say for the attempt that is under way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Score {
@@ -46,7 +63,8 @@ pub(super) struct Score {
     pub wound: bool,
     /// Whether somebody else lets the bridge down in any case.
     pub known: bool,
-    worked: bool,
+    /// Whether it has moved something that helps another.
+    pub worked: bool,
     pub lit: bool,
 }
 
@@ -88,9 +106,9 @@ impl Yous {
         self.time = Time::Waits;
     }
 
-    /// Hangs up what the player has done, if it is worth no less than what there is. Returns whether an attempt was
-    /// dropped for an earlier one that was better.
-    pub(super) fn hang(&mut self) -> bool {
+    /// Hangs up what the player has done, if it is worth no less than what there is. Returns why it was
+    /// dropped, if there was an earlier one that was better.
+    pub(super) fn hang(&mut self) -> Option<Kept> {
         let own = self.side as usize;
         let worth = self.score.worth();
         if worth > Worth::Nothing {
@@ -102,8 +120,13 @@ impl Yous {
             self.faint[slot].recall(own as u8, &self.live);
             self.attempts += 1;
         }
-        if self.worths[own].is_some_and(|had| had > worth) {
-            return worth > Worth::Nothing;
+        if let Some(had) = self.worths[own].filter(|had| *had > worth) {
+            let kept = if had.lit() && !worth.lit() {
+                Kept::Plate
+            } else {
+                Kept::More
+            };
+            return (worth > Worth::Nothing).then_some(kept);
         }
         if worth == Worth::Nothing {
             // Hardly anybody has stepped out. They stand by their plate and look about.
@@ -112,7 +135,7 @@ impl Yous {
         }
         std::mem::swap(&mut self.live, &mut self.robes[own]);
         self.worths[own] = Some(worth);
-        false
+        None
     }
 
     /// The player is back in their cabin: the attempt is over, and there is another. The lids shut over it, and they
@@ -142,7 +165,9 @@ impl Yous {
         let last = self.side;
         // Whoever begins again without having done anything leaves nothing behind.
         let nothing = side == last && self.score.worth() == Worth::Nothing;
-        self.dropped = (!nothing && self.hang()).then_some(last);
+        let kept = if nothing { None } else { self.hang() };
+        self.dropped = kept.map(|_| last);
+        self.kept = kept.unwrap_or_default();
         // How to begin again is told once, to whoever has just lost a turn.
         self.hint = self.dropped.is_some() && !self.told;
         self.told |= self.hint;

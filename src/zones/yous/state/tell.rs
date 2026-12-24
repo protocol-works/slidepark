@@ -1,39 +1,19 @@
-//! What the game is told every tick: where the balls are, which ways are shut, and what there is to say.
+//! What the game is told every tick: where the balls are and which ways are shut. What there is to say about it is in
+//! `words.rs`.
 
 use relic::prelude::*;
 
-use super::{BRIDGE, IRISES, LASTS, SHUTTER, Time, Yous};
-use crate::interact::film::{Acts, Drive};
+use super::{BRIDGE, IRISES, SHUTTER, Time, Yous};
+use crate::interact::film::{Acts, Drive, Remark};
 use crate::interact::spec::Pose3;
 use crate::zones::yous::bath::{Has, LIES};
-use crate::zones::yous::plan::{BOWL, CAGE, DOOR, HALF, MOAT, Side, on_plate};
+use crate::zones::yous::plan::HALF;
 
-/// Seconds it is said that the attempt before was the better one, and who one is now.
-const DROPPED: f32 = 6.5;
-const WHO: f32 = 3.5;
-/// Until when after that it is said how one begins again.
-const HINTS: f32 = DROPPED + 6.0;
-/// Seconds of their time somebody needs from the cage's opening on, and from the bridge's coming down.
-const FROM_CAGE: f32 = 12.0;
-const FROM_BRIDGE: f32 = 6.0;
-/// Who one is, by [`Side`].
-const NOW: [&str; 3] = [
-    "Pink now. The others do it all again.",
-    "Green now. Pink does it all again.",
-    "Blue now. The others do it all again.",
-];
-const AGAIN: [&str; 3] = ["Pink again.", "Green again.", "Blue again."];
-const STAYS: [&str; 3] = [
-    "We did more of it the time before. That one stays. Pink again.",
-    "We did more of it the time before. That one stays. Green again.",
-    "We did more of it the time before. That one stays. Blue again.",
-];
+/// How near the middle of a ball in somebody's hand one has to look, and from how far off, to be told that it is taken.
+const TAKEN: (f32, f32) = (0.36, 3.0);
 
-const STAYS_NOW: [&str; 3] = [
-    "We did more of it the time before. That one stays. Pink now.",
-    "We did more of it the time before. That one stays. Green now.",
-    "We did more of it the time before. That one stays. Blue now.",
-];
+/// What the switch of the goggles leads to, by who one is: the name of the next one.
+const LEADS_TO: [&str; 3] = ["GREEN", "BLUE", "PINK"];
 
 /// How high the ball that lies by the wall of the green one hops, `t` seconds into a turn: twice, then it rests for a
 /// moment. Whoever sees that takes it for something to be had.
@@ -86,6 +66,21 @@ impl Yous {
         })
     }
 
+    /// An answer for whoever wants a ball that one of the others has in their hand.
+    fn taken(&self, acts: &mut Acts) {
+        for (index, ball) in self.bath.balls.iter().enumerate() {
+            if matches!(ball.has, Has::Hand(side) if side != self.side) {
+                acts.remarks.push(Remark {
+                    of: "ball",
+                    says: "We are holding that one.",
+                    at: self.side.own(self.ball_at(index)),
+                    radius: TAKEN.0,
+                    reach: TAKEN.1,
+                });
+            }
+        }
+    }
+
     /// What there is to be said, and how the solid things stand.
     pub(super) fn tell(&self, acts: &mut Acts) {
         let bath = &self.bath;
@@ -102,101 +97,17 @@ impl Yous {
                 acts.step(step);
             }
         }
-        acts.objective = Some(self.says());
-        acts.leads_to = Some(if open { "ALL OF US" } else { "NEXT OF US" });
+        (acts.objective, acts.hints) = (Some(self.says()), Some(self.hints()));
+        acts.leads_to = Some(if open {
+            "ALL OF US"
+        } else {
+            LEADS_TO[self.side as usize]
+        });
+        if !open {
+            self.taken(acts);
+        }
+        // Nobody has to be told of the key while everybody goes round.
+        acts.unoffered = open;
         acts.told = Some(self.lit as u8);
-    }
-
-    /// One sentence for what there is to do now, or why it does not go on.
-    fn says(&self) -> &'static str {
-        let robes = Side::ALL.iter().filter(|side| self.hangs(**side)).count();
-        let own = self.side as usize;
-        if self.open() {
-            return "After them.";
-        }
-        if matches!(self.time, Time::Up { .. }) {
-            return "That was our time. It is somebody else's turn.";
-        }
-        if self.pours() {
-            return "Time goes faster for all of us.";
-        }
-        // Who one is now, always, and at once whether what was done last counts.
-        if self.dropped.is_some() && self.since < DROPPED {
-            return if self.again { STAYS } else { STAYS_NOW }[own];
-        }
-        if self.hint && self.since < HINTS {
-            return "Back into our cabin, and our turn begins again.";
-        }
-        if self.again && self.since < WHO {
-            return AGAIN[own];
-        }
-        if robes > 0 && self.since < DROPPED {
-            return NOW[own];
-        }
-        let at = self.side.way(self.feet) + Vec3::Y * HALF.y;
-        // How much of their time is left when it comes to that, if it still does.
-        let comes = |arc: usize| {
-            let from = self.seconds() as usize;
-            let then = self.arcs[arc].iter().skip(from).position(|on| *on)?;
-            Some(LASTS - (from + then) as f32)
-        };
-        if self.side == Side::Green && !self.bath.loaded() && self.before_bowl(at) {
-            return if self.hand.is_some() {
-                "Something round, for something hollow."
-            } else {
-                "An empty bowl, painted for a ball."
-            };
-        }
-        if self.side == Side::Green
-            && self.bath.up < 0.8
-            && self.before_cage(at)
-            && let Some(left) = comes(0)
-        {
-            return if left < FROM_CAGE {
-                "The cage opens too late for us. Pink could be sooner at the wheel."
-            } else {
-                "The cage opens later. The tap by our cabin hurries the others."
-            };
-        }
-        // At the water's edge or in it, and there is no way over.
-        if self.side == Side::Blue
-            && self.bath.down < 1.0
-            && at.x.abs().max(at.z.abs()) < MOAT + 1.2
-        {
-            return match comes(1) {
-                Some(left) if left < FROM_BRIDGE => {
-                    "The bridge comes too late for us. Green could be sooner with the bowl."
-                }
-                Some(_) => "The bridge comes down later. The tap by our cabin hurries the others.",
-                None => "Whoever has the bowl has the bridge.",
-            };
-        }
-        if matches!(self.time, Time::Runs { .. }) && self.lit < 3 {
-            if on_plate(self.side, self.feet) && robes < 2 {
-                return "We stay here. The goggles are the next of us.";
-            }
-            if self.score.did && robes < 2 {
-                return "Whatever we do now, we will have done.";
-            }
-        }
-        match robes {
-            0 => "Three plates, and only one of us.",
-            1 => "Two of us now. The other one does it all again.",
-            _ => "All of us, on our plates, at the same time.",
-        }
-    }
-
-    /// Whether somebody who is at `own` on the green floor stands before the cage.
-    fn before_cage(&self, own: Vec3) -> bool {
-        own.y < 1.0
-            && own.x > DOOR.0 - 1.0
-            && own.x < DOOR.1 + 1.0
-            && (0.0..2.6).contains(&(own.z - CAGE.4))
-    }
-
-    /// Whether somebody who is at `own` on the green floor has the bowl before them.
-    fn before_bowl(&self, own: Vec3) -> bool {
-        let [x, _, z] = BOWL;
-        Vec2::new(own.x - x, own.z - z).length() < 2.6 && own.y < 1.0
     }
 }

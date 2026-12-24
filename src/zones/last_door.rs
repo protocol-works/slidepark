@@ -89,7 +89,8 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
                 StepDef::new("A door.")
                     .plainly("There is a clean patch on the table.")
                     .within(40),
-                StepDef::new("It is ajar.").after(1 << LAY, "Not with those on you"),
+                StepDef::new("It is ajar.")
+                    .after(1 << LAY, "Not with those on you. There is a table."),
             ],
             ..PuzzleDef::default()
         },

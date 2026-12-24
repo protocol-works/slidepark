@@ -35,6 +35,8 @@ pub(super) struct Hints {
     has: Option<Set>,
     /// Seconds in such rooms without the key; none for somebody who knows it.
     without: Option<f32>,
+    /// Whether nobody is told of the key where the player is now ([`super::film::Acts::unoffered`]).
+    unoffered: bool,
 }
 
 impl Hints {
@@ -57,16 +59,17 @@ impl Hints {
         true
     }
 
-    /// Moves on by `dt` seconds in a room that has `has` to say.
-    pub(super) fn step(&mut self, dt: f32, has: Option<Set>) {
-        self.has = has;
+    /// Moves on by `dt` seconds in a room that has `has` to say, and in which nobody is told of the key if it is
+    /// `unoffered`: those seconds do not count either.
+    pub(super) fn step(&mut self, dt: f32, has: Option<Set>, unoffered: bool) {
+        (self.has, self.unoffered) = (has, unoffered);
         if let Hint::Asked { of, left, .. } = &mut self.hint {
             *left = (*left - dt).max(0.0);
             if has != Some(*of) {
                 self.hint = Hint::Quiet;
             }
         }
-        if let Some(t) = self.without.as_mut().filter(|_| has.is_some()) {
+        if let Some(t) = self.without.as_mut().filter(|_| has.is_some() && !unoffered) {
             *t += dt;
             if *t > OFFERS + OFFERED + AGAIN {
                 *t = OFFERS;
@@ -87,7 +90,7 @@ impl Hints {
                 more: level + 1 < of.len(),
             }),
             _ => (self.has.and(self.without))
-                .filter(|t| (OFFERS..OFFERS + OFFERED).contains(t))
+                .filter(|t| !self.unoffered && (OFFERS..OFFERS + OFFERED).contains(t))
                 .map(|_| HintLine { says: "", more: true }),
         }
     }
@@ -120,11 +123,11 @@ mod tests {
     #[test]
     fn every_press_is_plainer_and_the_last_line_stays() {
         let mut hints = Hints::new();
-        hints.step(0.1, Some(FIRST));
+        hints.step(0.1, Some(FIRST), false);
         assert_eq!(hints.line(), None, "nobody has asked");
         for (level, line) in [(0, FIRST[0]), (1, FIRST[1]), (2, FIRST[2]), (2, FIRST[2])] {
             assert!(hints.ask());
-            hints.step(0.1, Some(FIRST));
+            hints.step(0.1, Some(FIRST), false);
             assert_eq!(hints.line(), Some(HintLine { says: line, more: level < 2 }));
         }
     }
@@ -132,11 +135,11 @@ mod tests {
     #[test]
     fn a_line_goes_after_a_while_and_the_next_press_goes_on_from_it() {
         let mut hints = Hints::new();
-        hints.step(0.1, Some(FIRST));
+        hints.step(0.1, Some(FIRST), false);
         hints.ask();
-        hints.step(STAYS - 0.5, Some(FIRST));
+        hints.step(STAYS - 0.5, Some(FIRST), false);
         assert_eq!(says(&hints), Some(FIRST[0]));
-        hints.step(1.0, Some(FIRST));
+        hints.step(1.0, Some(FIRST), false);
         assert_eq!(hints.line(), None);
         hints.ask();
         assert_eq!(says(&hints), Some(FIRST[1]));
@@ -145,10 +148,10 @@ mod tests {
     #[test]
     fn what_was_said_goes_when_it_is_done_and_the_count_begins_again() {
         let mut hints = Hints::new();
-        hints.step(0.1, Some(FIRST));
+        hints.step(0.1, Some(FIRST), false);
         hints.ask();
         hints.ask();
-        hints.step(0.1, Some(THEN));
+        hints.step(0.1, Some(THEN), false);
         assert_eq!(hints.line(), None, "it is about something that is done");
         hints.ask();
         assert_eq!(says(&hints), Some(THEN[0]));
@@ -162,7 +165,7 @@ mod tests {
         let mut hints = Hints::new();
         let mut told = [0; 2];
         for second in 0..600 {
-            hints.step(1.0, Some(FIRST));
+            hints.step(1.0, Some(FIRST), false);
             let offers = hints.line().is_some_and(|line| line.says.is_empty());
             told[usize::from(second > 65)] += u32::from(offers);
             assert!(!offers || second > 50, "too soon");
@@ -170,15 +173,34 @@ mod tests {
         assert!(told[0] > 0 && told[1] > 12, "{told:?}");
         hints.ask();
         for _ in 0..600 {
-            hints.step(1.0, Some(FIRST));
+            hints.step(1.0, Some(FIRST), false);
             assert!(!hints.line().is_some_and(|line| line.says.is_empty()), "they know");
         }
         // In a room that has nothing to say nobody hears of it.
         let mut hints = Hints::new();
         for _ in 0..600 {
-            hints.step(1.0, None);
+            hints.step(1.0, None, false);
             assert_eq!(hints.line(), None);
         }
+    }
+
+    /// Where a room keeps the offer to itself the key answers all the same, and the wait goes on elsewhere.
+    #[test]
+    fn a_room_can_leave_the_key_unoffered() {
+        let mut hints = Hints::new();
+        hints.step(OFFERS - 1.0, Some(FIRST), false);
+        for _ in 0..600 {
+            hints.step(1.0, Some(THEN), true);
+            assert_eq!(hints.line(), None);
+        }
+        hints.step(0.5, Some(FIRST), false);
+        assert_eq!(hints.line(), None, "the time in there did not count");
+        hints.step(1.0, Some(FIRST), false);
+        assert_eq!(says(&hints), Some(""));
+        hints.step(1.0, Some(THEN), true);
+        assert_eq!(hints.line(), None, "nor does it follow anybody in");
+        assert!(hints.ask());
+        assert_eq!(says(&hints), Some(THEN[0]));
     }
 
     /// From the room's machine to the HUD, and only there.

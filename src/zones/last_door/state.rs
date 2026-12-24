@@ -97,6 +97,38 @@ pub(super) const COME: usize = 1;
 pub(super) const LAY: usize = 2;
 pub(super) const OPEN: usize = 3;
 
+/// Three lines for the hint key about one state, the plainest last ([`Acts::hints`]).
+type Hints = [&'static str; 3];
+
+/// Without the goggles, on the way, before the door with them on, once they lie there, and once the handle is turned.
+const PLAIN: Hints = [
+    "It gets no nearer like this.",
+    "The goggles show a way to it.",
+    "Press V to look through the goggles, then walk towards the door.",
+];
+const WAY: Hints = [
+    "It keeps its distance.",
+    "It comes nearer in the end.",
+    "Keep walking towards it.",
+];
+const TABLE: Hints = [
+    "Nobody goes through it with those on.",
+    "There is a clean patch on the table, as large as a pair of goggles.",
+    "Stand at the table beside the door, look at the clean patch, and press E.",
+];
+const AJAR_NOW: Hints = [
+    "Nothing is in our way any more.",
+    "The door is ajar.",
+    "Look at the door, and press E.",
+];
+const OPENS_NOW: Hints = [
+    "It opens by itself from here.",
+    "There is a room behind it.",
+    "Wait until it stands open, then walk through.",
+];
+/// The objective for whoever has switched the goggles before the door and seen that this does not help.
+const PATCH: &str = "There is a clean patch on the table.";
+
 /// How far it has come.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) enum Stage {
@@ -157,6 +189,9 @@ pub(super) struct LastDoor {
     clear: f32,
     /// Whether they are on the side of the leaf it swings to.
     before: Option<bool>,
+    /// What the goggles show, and whether they have been switched before the door.
+    shows: Option<Year>,
+    switched: bool,
 }
 
 impl LastDoor {
@@ -203,6 +238,17 @@ impl LastDoor {
         match self.stage {
             Stage::Opening(t, _) => (PI * (t / (SWINGS * 0.8)).clamp(0.0, 1.0)).sin(),
             _ => 0.0,
+        }
+    }
+
+    /// What the hint key says. Nothing here comes by itself.
+    fn hints(&self) -> Hints {
+        match (self.stage, self.place) {
+            (Stage::Laid(_), _) => AJAR_NOW,
+            (Stage::Tried(..) | Stage::Opening(..), _) => OPENS_NOW,
+            (Stage::Worn, Place::Plain) => PLAIN,
+            (Stage::Worn, Place::Reached(_)) => TABLE,
+            (Stage::Worn, _) => WAY,
         }
     }
 
@@ -422,6 +468,11 @@ impl Machine for LastDoor {
         *self = Self::default();
     }
 
+    fn goggles(&mut self, year: Year) {
+        let changed = self.shows.replace(year).is_some_and(|was| was != year);
+        self.switched |= changed && matches!(self.place, Place::Reached(_));
+    }
+
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let was = self.stage;
         self.stage = match self.stage {
@@ -507,6 +558,9 @@ impl Machine for LastDoor {
         acts.barrier(0, self.is_free());
         acts.way = Some(self.glare() < 0.5);
         acts.refuses = None;
+        acts.hints = Some(self.hints());
+        acts.unoffered = true;
+        acts.objective = (self.switched && self.stage == Stage::Worn).then_some(PATCH);
         super::heard::heard(self, was, dt, acts);
     }
 }
