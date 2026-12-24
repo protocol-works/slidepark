@@ -51,9 +51,9 @@ const TRAM: [(f32, f32); 7] = [
     (160.0, 90.0),
 ];
 /// The whale: metres ahead of the rider, over the water, and aside, by metres from the widest place.
-const AHEAD: [(f32, f32); 4] = [(20.0, -150.0), (70.0, 0.0), (110.0, 95.0), (170.0, 330.0)];
-const OVER: [(f32, f32); 4] = [(20.0, 40.0), (70.0, 23.0), (110.0, 30.0), (170.0, 95.0)];
-const ASIDE: [(f32, f32); 3] = [(20.0, 30.0), (75.0, 5.0), (170.0, -60.0)];
+const AHEAD: [(f32, f32); 4] = [(20.0, -150.0), (70.0, 0.0), (110.0, 95.0), (170.0, 190.0)];
+const OVER: [(f32, f32); 4] = [(20.0, 40.0), (70.0, 23.0), (110.0, 30.0), (170.0, 120.0)];
+const ASIDE: [(f32, f32); 3] = [(20.0, 30.0), (85.0, 5.0), (170.0, -230.0)];
 /// How many times as large as in the sea, where she is sixteen metres long.
 const SIZE: f32 = 5.0;
 
@@ -488,13 +488,13 @@ mod tests {
         let mut left = [None; GUESTS.len()];
         let mut s = way.stops.wide - 40.0;
         while s < way.stops.rose {
-            for a in 0..GUESTS.len() {
+            for (a, gone) in left.iter_mut().enumerate() {
                 let (ahead, aside, _) = floats(way, a, s);
                 assert!(aside.abs() <= way.half(s + ahead));
                 // They pass the rider by the side of them, not through them.
                 assert!(ahead.abs() > 1.6 || aside.abs() > 1.0, "guest {a} at {s}");
-                if ahead < -6.0 && left[a].is_none() {
-                    left[a] = Some(way.when(s));
+                if ahead < -6.0 && gone.is_none() {
+                    *gone = Some(way.when(s));
                 }
                 for b in 0..a {
                     let (on, off, _) = floats(way, b, s);
