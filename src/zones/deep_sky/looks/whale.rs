@@ -10,7 +10,7 @@ pub mod skins;
 
 use std::f32::consts::{PI, TAU};
 
-use relic::core::{LineSegments, LineVertexData};
+use relic::core::{LineSegments, LineVertexData, Vertex};
 use relic::prelude::*;
 
 use self::cuts::{cut_lips, eyes_apart, smooth_headed, wide_eyed};
@@ -109,6 +109,54 @@ fn sockets(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<[[NodeId; 2
             scene.add(mesh.with_name("sockets"))
         })
     }))
+}
+
+/// The night, as through a round window: a dark blue with stars in it that stand further off than the
+/// window does, and a small moon.
+const NIGHT_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let look = normalize(in.world_pos - scene.camera_pos.xyz);
+    let q = in.uv * 2.0 - 1.0;
+    let r = length(q);
+    let p = look.xz / max(abs(look.y), 0.3) * 2.2 + q * 1.4;
+    var c = mix(vec3<f32>(0.012, 0.020, 0.072), vec3<f32>(0.034, 0.050, 0.150), noise2(p * 1.7));
+    for (var layer = 0; layer < 2; layer++) {
+        let cells = p * (4.0 + 5.0 * f32(layer));
+        let i = floor(cells);
+        let h = hash22(i + 0.5 + f32(layer) * 19.0);
+        let off = length(fract(cells) - 0.25 - 0.5 * h);
+        let bright = hash21(i + 9.7);
+        let blinks = 0.8 + 0.2 * sin(scene.time.x * 0.9 + bright * 40.0);
+        c += mix(vec3<f32>(0.7, 0.85, 1.0), vec3<f32>(1.0, 0.8, 0.5), h.x) * smoothstep(0.22, 0.0, off) * bright * bright * 2.6 * blinks;
+    }
+    let moon = length(q - vec2<f32>(0.26, 0.20) - look.xz * 0.10);
+    let bite = length(q - vec2<f32>(0.19, 0.25) - look.xz * 0.10);
+    c += vec3<f32>(1.0, 0.94, 0.80) * smoothstep(0.155, 0.135, moon) * smoothstep(0.115, 0.145, bite) * 1.5;
+    c = mix(c, vec3<f32>(0.10, 0.22, 0.42), smoothstep(0.78, 1.0, r) * 0.7);
+    return vec4<f32>(drowned(c, in.world_pos), 1.0);
+}
+"#;
+
+/// That window, across the mouth of a cup that opens towards `out`.
+fn night(scene: &mut Scene, out: Vec3) -> NodeId {
+    const ROUND: u16 = 40;
+    let turn = Quat::from_rotation_arc(Vec3::Y, out);
+    let point = |at: Vec2, wide: f32| {
+        let on = turn * Vec3::new(at.x * wide, -0.03, at.y * wide);
+        let uv = (at * 0.5 + 0.5).to_array();
+        Vertex::new(on.to_array(), out.to_array(), uv)
+    };
+    let mut mesh = MeshData::new(vec![point(Vec2::ZERO, 0.0)], Vec::new());
+    for k in 0..=ROUND {
+        let a = f32::from(k) / f32::from(ROUND) * TAU;
+        mesh.vertices.push(point(Vec2::from_angle(a), 0.585));
+        if k < ROUND {
+            mesh.indices.extend([0, k + 1, k + 2]);
+        }
+    }
+    let look = sunken(false, &[NIGHT_WGSL]).with_double_sided(true);
+    scene.add(unseen(Geometry::custom(mesh), look, "night-within"))
 }
 
 /// Where the point `at` of her goes, and how it turns, when her stroke has come to `phase` and she
@@ -292,15 +340,21 @@ pub struct Whale {
     stars: NodeId,
     /// The rims of the three places, dark and waiting.
     rims: [NodeId; HOLES],
+    /// What shows between the leaves in the sea: the night, in the two places with a cup behind them.
+    nights: [NodeId; 2],
     /// How far her eye has come round.
     looks: f32,
     lit: [f32; HOLES],
     /// How far the leaves of each place are shut, and which world it was a moment ago.
     shuts: [f32; HOLES],
+    /// How far they part for a star that is held out to them in the sea.
+    parts: [f32; HOLES],
     wet: bool,
     /// How much of the drawing is left.
     drawn: f32,
     then: f32,
+    /// Whether it has not been shown yet.
+    fresh: bool,
 }
 
 impl Whale {
@@ -370,12 +424,15 @@ impl Whale {
             lines,
             stars,
             rims,
+            nights: [plan::BELLY, plan::BACK].map(|hole| night(scene, plan::hole(hole).1)),
             looks: 0.0,
             lit: [0.0; HOLES],
             shuts: [0.0; HOLES],
+            parts: [0.0; HOLES],
             wet: false,
             drawn: 1.0,
             then: 0.0,
+            fresh: true,
         })
     }
 
@@ -394,9 +451,13 @@ impl Whale {
         if !alive && galaxy == 0.0 {
             self.looks = 0.0;
         }
-        let filled = sky.alight();
-        for (lit, there) in self.lit.iter_mut().zip(filled) {
-            ease(lit, f32::from(u8::from(there)), 1.4);
+        let begins = std::mem::take(&mut self.fresh);
+        for (lit, there) in self.lit.iter_mut().zip(sky.bright()) {
+            let to = f32::from(u8::from(there));
+            ease(lit, to, 1.4);
+            if begins {
+                *lit = to;
+            }
         }
         ease(&mut self.drawn, 1.0 - galaxy, 1.0);
 
@@ -456,6 +517,12 @@ impl Whale {
             if let Some(place) = scene.transform_mut(cup) {
                 (place.position, place.rotation) = (at, turn);
             }
+            if let Some(night) = self.nights.get(k) {
+                scene.set_visible(*night, alive && self.lit[k] < 0.5);
+                if let Some(place) = scene.transform_mut(*night) {
+                    (place.position, place.rotation) = (at, turn);
+                }
+            }
             // In the sea they are shut, for nothing of it goes in from there. A star from the wrong side
             // or in the wrong world: they shut and open once, or tremble.
             let no = (sky.refused[k] / REFUSES * PI).clamp(0.0, PI).sin().powi(2);
@@ -465,7 +532,13 @@ impl Whale {
             if galaxy == 0.0 && crossed && sky.wet {
                 *shuts = to;
             }
-            let shut = shuts.max(no) - 0.16 * no * *shuts;
+            // For a star they part a little, and one sees the night in there.
+            let held = sky.brings().map(|(star, _)| sky.things[star].pose.position);
+            let near = held.map_or(0.0, |star| {
+                1.0 - ((star.distance(at) - plan::DRAWS) / 3.0).clamp(0.0, 1.0)
+            });
+            ease(&mut self.parts[k], near, 2.2);
+            let shut = (shuts.max(no) - 0.16 * no * *shuts) * (1.0 - 0.34 * self.parts[k] * *shuts);
             // Once it has its star they lie back, as those of a lily that is over.
             let back = self.lit[k] * if k == plan::EYE { 1.0 } else { 0.45 };
             let out = plan::hole(k).1;

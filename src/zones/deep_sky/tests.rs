@@ -1,5 +1,7 @@
 //! The room as it is played: with the real player, the real clouds and the real weights.
 
+mod newcomer;
+
 use relic::prelude::*;
 
 use super::plan::{self, ISLANDS, PUFFS, ROOST, SIZE};

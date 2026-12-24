@@ -333,17 +333,19 @@ fn tower(pile: &mut Pile, colliders: &mut Vec<Collider>) {
             Vec3::new(0.05, 1.1, 1.6),
         ));
     }
-    // The ladder, up the back.
+    // What is left of the ladder, up the back: it broke off higher than anybody reaches, and the rest of
+    // it lies in the grass.
     let (low, up) = (
         Vec3::new(x, foot, deck.z + 1.35),
         deck + Vec3::new(0.0, 1.02, 0.92),
     );
-    for sx in [-0.27, 0.27] {
+    for (sx, breaks) in [(-0.27, 0.435), (0.27, 0.475)] {
         let side = Vec3::X * sx;
         pile.steel.bent(
             &[
-                low + side,
-                low.lerp(up, 0.6) + side,
+                low.lerp(up, breaks) + side + Vec3::new(sx * 0.35, 0.02, 0.10),
+                low.lerp(up, breaks + 0.05) + side,
+                low.lerp(up, 0.7) + side,
                 up + side,
                 up + side + Vec3::new(0.0, -0.1, -0.3),
             ],
@@ -351,10 +353,23 @@ fn tower(pile: &mut Pile, colliders: &mut Vec<Collider>) {
             9,
         );
     }
-    for k in 1..18 {
+    for k in 10..18 {
         let p = low.lerp(up, k as f32 / 20.5);
         pile.steel
             .rod(p - Vec3::X * 0.27, p + Vec3::X * 0.27, 0.014, 7);
+    }
+    let (lies, turn) = (
+        Vec3::new(x + 1.5, foot + 0.05, deck.z + 2.3),
+        Quat::from_rotation_y(0.7),
+    );
+    let on = |sx: f32, z: f32| lies + turn * Vec3::new(sx, 0.0, z);
+    for (sx, long) in [(-0.27, 1.9), (0.27, 1.72)] {
+        let end = on(sx * 1.2, long) + Vec3::Y * 0.07;
+        (pile.steel).bent(&[on(sx, 0.0), on(sx, long - 0.25), end], 0.021, 9);
+    }
+    for k in 0..6 {
+        let z = 0.12 + k as f32 * 0.3;
+        pile.steel.rod(on(-0.27, z), on(0.27, z), 0.014, 7);
     }
     // The board itself, thinner to its end, on a roller.
     let long = BOARD_FROM - BOARD.z;
@@ -370,8 +385,4 @@ fn tower(pile: &mut Pile, colliders: &mut Vec<Collider>) {
     let roller = Vec3::new(x, high - 0.13, BOARD_FROM - 0.30);
     pile.steel
         .rod(roller - Vec3::X * 0.42, roller + Vec3::X * 0.42, 0.05, 14);
-    colliders.push(Collider::cuboid(
-        Vec3::new(x, (high + foot) * 0.5 - 0.1, deck.z),
-        Vec3::new(0.5, high - foot - 0.3, 0.5),
-    ));
 }

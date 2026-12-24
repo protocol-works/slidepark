@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use self::shoals::{SHOALS, School};
 use super::super::plan::PUFFS;
-use super::super::state::Sky;
+use super::super::state::{FALLING, Sky};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// Everything that moves by itself in either world.
@@ -18,14 +18,19 @@ pub struct Life {
     streaks: Vec<NodeId>,
     still: Vec<NodeId>,
     jellies: Vec<NodeId>,
-    /// How many of the near swarms are there by night, `0.0..=1.0`, and when that was.
+    /// How many of the near swarms are there by night, `0.0..=1.0`, how many of those that go past the
+    /// net, and when that was.
     swarms: f32,
+    past: f32,
     then: f32,
 }
 
 /// The two swarms that go round far out: they are there from the first night on. The near ones come
 /// with her second star.
 const WIDE: usize = SHOALS.len() - 2;
+/// Those of them that go past the one with the net: they stay away until the falling star is caught, so
+/// that there is only the one to be seen there.
+const PAST: [usize; 2] = [0, 3];
 
 impl Life {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
@@ -43,6 +48,7 @@ impl Life {
             still,
             jellies,
             swarms: 0.0,
+            past: 0.0,
             then: 0.0,
         })
     }
@@ -54,11 +60,15 @@ impl Life {
         let (wet, who, sag) = (sky.wet, sky.eye, &sky.sag);
         let to = f32::from(u8::from(sky.lit() >= 2));
         self.swarms += (to - self.swarms).clamp(-dt / 4.0, dt / 4.0);
+        let to = to * f32::from(u8::from(sky.things[FALLING].shines()));
+        self.past += (to - self.past).clamp(-dt / 4.0, dt / 4.0);
         for node in self.fish.iter().chain(&self.still).chain(&self.jellies) {
             scene.set_visible(*node, wet);
         }
         for (k, node) in self.streaks.iter().enumerate() {
-            let much = if k < WIDE {
+            let much = if PAST.contains(&k) {
+                self.past
+            } else if k < WIDE {
                 self.swarms
             } else {
                 0.55 + 0.45 * self.swarms

@@ -183,6 +183,12 @@ pub struct Glows {
     places: [NodeId; HOLES],
     /// How much of its glow each star has: less in a hand, right before the eyes.
     nears: [f32; STARS],
+    /// How much each hole answers the star in the hand.
+    calls: [f32; HOLES],
+    /// The way of the falling star, in the sea.
+    line: Trail,
+    /// How much light there is under the cloud, over the pedal boat.
+    pub under: f32,
     then: f32,
 }
 
@@ -211,6 +217,9 @@ impl Glows {
             places,
             hints: [70, 90].map(|bits| Trail::new(scene, bits)),
             nears: [1.0; STARS],
+            calls: [0.0; HOLES],
+            line: Trail::new(scene, 150),
+            under: 0.0,
             then: 0.0,
         }
     }
@@ -218,7 +227,10 @@ impl Glows {
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
-        let empty = sky.alight().map(|lit| !lit);
+        let empty = sky.bright().map(|there| !there);
+        // The place that waits for the star in the hand answers it.
+        let brings = sky.brings();
+        let beat = 0.5 + 0.5 * (time * 2.4).sin();
         let stand = plan::ISLANDS[plan::STAND].at + Vec3::Y * 0.9;
         let falls = plan::FUNNEL - Vec3::Y * 0.6;
         let hole = |k: usize| sky.berth().place(plan::hole(k).0).y;
@@ -240,7 +252,7 @@ impl Glows {
             ),
         ];
         for (trail, (k, from, far, wide, size)) in self.hints.iter().zip(ways) {
-            let how = (empty[k] && waits).then_some(Drift {
+            let how = (empty[k] && waits && !sky.wet).then_some(Drift {
                 bubbles: k == plan::BELLY,
                 much: 1.0,
                 lasts: far / 1.5,
@@ -255,13 +267,42 @@ impl Glows {
             scene.set_visible(*node, empty[k] && waits);
             let (at, out) = plan::hole(k);
             let berth = sky.berth();
+            let calls = brings.is_some_and(|(_, hole)| hole == k);
+            let to = f32::from(u8::from(calls));
+            let calls = &mut self.calls[k];
+            *calls += (to - *calls) * (1.0 - (-dt * 2.0).exp());
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[0][0] = 0.8 + *calls * (0.5 + 1.1 * beat);
+            }
             if let Some(place) = scene.transform_mut(*node) {
+                place.scale = Vec3::splat(1.0 + *calls * (0.18 + 0.14 * beat));
                 let out = berth.turn * out;
                 place.position = berth.place(at) + out * 0.12;
                 place.rotation =
                     Quat::from_rotation_arc(Vec3::Y, out) * Quat::from_rotation_y(0.05 * time);
             }
         }
+        // Where a star has gone through the cloud, it still shines under it.
+        let sunk = &sky.things[0];
+        let there = sunk.untouched() || sunk.leaves() && sunk.pose.position.y < plan::CLOUD;
+        let to = f32::from(u8::from(there && !sky.wet));
+        self.under += (to - self.under) * (1.0 - (-dt * 1.6).exp());
+        // In the sea the way of the one that falls is a line of bubbles that runs past the net.
+        let falls = matches!(sky.things[FALLING].at, At::Falls(_)) && sky.wet;
+        self.line.show(
+            scene,
+            time,
+            plan::streak(1.12),
+            falls.then_some(Drift {
+                bubbles: true,
+                much: 1.0,
+                lasts: 13.0,
+                far: 0.5,
+                wide: (0.10, 0.45),
+                size: 0.062,
+                tail: plan::streak_way() * -34.0,
+            }),
+        );
         let passed = sky.things[FALLING].passed().filter(|_| !sky.wet);
         scene.set_visible(self.wake, passed.is_some());
         if let (Some(t), Some(shader)) = (passed, scene.shader_mut(self.wake)) {
@@ -287,7 +328,8 @@ impl Glows {
             }
             let tail = (thing.velocity * 0.32).clamp_length_max(4.5);
             // The boat leaks: its bubbles go all the way up to the lawn.
-            let boat = index == 0 && thing.at == At::Home;
+            let boat = index == 0 && thing.untouched();
+            let leaves = thing.leaves() && thing.velocity != Vec3::ZERO;
             let how = Drift {
                 bubbles: thing.wet || boat,
                 much: if is_star { 1.0 } else { 0.55 },
@@ -312,6 +354,30 @@ impl Glows {
                     _ => 0.034,
                 },
                 tail,
+            };
+            // On its way from her it is seen from afar.
+            let how = if leaves {
+                Drift {
+                    bubbles: false,
+                    lasts: 3.0,
+                    far: 1.6,
+                    wide: (0.10, 0.75),
+                    size: 0.11,
+                    tail: (thing.velocity * 0.9).clamp_length_max(11.0),
+                    ..how
+                }
+            } else {
+                how
+            };
+            // What comes off the one in the hand goes ahead of it, to where it belongs.
+            let how = match brings {
+                Some((star, hole)) if star == index => Drift {
+                    far: how.far * 0.35,
+                    tail: (thing.pose.position - sky.berth().place(plan::hole(hole).0))
+                        .clamp_length_max(2.4),
+                    ..how
+                },
+                _ => how,
             };
             trail.show(scene, time, thing.pose.position, there.then_some(how));
         }
