@@ -6,75 +6,82 @@ use std::f32::consts::PI;
 use relic::prelude::*;
 
 use super::Works;
+use super::mats::Of;
 use crate::zones::yous::plan::{BALL, GAP, HALF, NEXT};
 
 /// How many rooms follow at either end.
 const DEEP: usize = 11;
-/// In how many of the others everything is to be seen, and from how many triangles on a shape is left out of the rest.
-const NEAR: usize = 5;
-const FINE: usize = 1500;
 /// In how many of them somebody is to be seen, the nearest first.
 const PEOPLED: usize = 18;
 
-/// From this room to every one, itself first and then the nearest.
+/// Every room but this one, as seen from it.
 pub struct Rooms {
+    /// Behind the one end and behind the other, the nearest first.
+    ends: [Vec<Mat4>; 2],
+    /// Behind the arches under the sky.
+    over: Mat4,
+    /// All of them, the nearest first.
     all: Vec<Mat4>,
 }
 
 impl Rooms {
     pub fn new() -> Self {
-        let mut all = vec![Mat4::IDENTITY];
-        for k in 1..=DEEP {
-            for way in [-1.0, 1.0] {
-                all.push(Mat4::from_translation(Vec3::Z * (way * k as f32 * NEXT)));
-            }
-            if k == 1 {
-                // Behind the arches under the sky.
-                let over = Vec3::X * (HALF.x * 2.0 + GAP);
-                all.push(Mat4::from_rotation_translation(
-                    Quat::from_rotation_z(PI),
-                    over,
-                ));
-            }
-        }
-        Self { all }
+        let ends = [-1.0, 1.0].map(|way: f32| {
+            (1..=DEEP)
+                .map(|k| Mat4::from_translation(Vec3::Z * (way * k as f32 * NEXT)))
+                .collect::<Vec<_>>()
+        });
+        let over = Mat4::from_rotation_translation(
+            Quat::from_rotation_z(PI),
+            Vec3::X * (HALF.x * 2.0 + GAP),
+        );
+        let mut all: Vec<Mat4> = (ends[0].iter().zip(&ends[1]))
+            .flat_map(|(a, b)| [*a, *b])
+            .collect();
+        all.insert(2, over);
+        Self { ends, over, all }
     }
 
     /// The rooms in which `each` robes are drawn, if there are to be no more than `most` altogether.
     pub fn for_robes(&self, each: usize, most: usize) -> &[Mat4] {
-        let count = (most / each.max(1)).clamp(1, PEOPLED).min(self.all.len());
+        let count = (most / each.max(1)).min(PEOPLED).min(self.all.len());
         &self.all[..count]
     }
 
-    /// All but this one.
-    fn others(&self) -> &[Mat4] {
-        &self.all[1..]
-    }
-
     /// The shell and everything that stands in it once more for every room, with the light that has been baked for
-    /// this one. To be called after that.
-    pub fn furnish(&self, scene: &mut Scene, room: NodeId, still: &[NodeId]) {
-        let shapes: Vec<(Mesh, bool)> = (scene.meshes().iter())
-            .filter(|mesh| still.contains(&mesh.node))
-            .map(|mesh| {
+    /// this one. To be called after that. All of one material behind one end is one shape.
+    pub fn furnish(
+        &self,
+        scene: &mut Scene,
+        room: NodeId,
+        still: &[(NodeId, Of)],
+    ) -> Vec<(NodeId, Of)> {
+        let shapes: Vec<(Mesh, MeshData, Of)> = (scene.meshes().iter())
+            .filter_map(|mesh| {
+                let (_, of) = still.iter().find(|(node, _)| *node == mesh.node)?;
                 let mut twin =
                     Mesh::new(mesh.geometry.clone(), mesh.material).with_name("yous-again");
                 twin.lightmap = mesh.lightmap;
                 (twin.cast_shadow, twin.pickable) = (false, false);
-                let fine =
-                    mesh.lightmap.is_none() && mesh.geometry.to_mesh_data().triangle_count() > FINE;
-                (twin, fine)
+                // On the wet floor one sees that there are more, not what stands in them.
+                twin.reflect_in_mirrors = of.reach() >= DEEP;
+                Some((twin, mesh.geometry.to_mesh_data(), *of))
             })
             .collect();
-        for (k, there) in self.others().iter().enumerate() {
-            let (_, turn, at) = there.to_scale_rotation_translation();
-            // Bars and pipes far off in the haze are nothing but triangles.
-            for (shape, _) in shapes.iter().filter(|(_, fine)| k < NEAR || !fine) {
-                let mut shape = shape.clone();
-                shape.transform = Transform::from_translation(at).with_rotation(turn);
-                scene.add_mesh_to(room, shape);
+        let mut nodes = Vec::new();
+        for (twin, shape, of) in &shapes {
+            // What is thin or small is not to be seen from far off.
+            let reach = of.reach().min(DEEP);
+            let over = [self.over];
+            for rooms in [&self.ends[0][..reach], &self.ends[1][..reach], &over[..]] {
+                for mesh in joined(shape, rooms) {
+                    let mut again = twin.clone();
+                    again.geometry = Geometry::custom(mesh);
+                    nodes.push((scene.add_mesh_to(room, again), *of));
+                }
             }
         }
+        nodes
     }
 
     /// The ball of water and its falls in the other rooms: simple shapes, for they are far off.
@@ -85,14 +92,41 @@ impl Rooms {
                 .with_opacity(0.62)
                 .with_clearcoat(1.0, 0.03)
                 .with_rim(0.1),
-            self.others().len(),
+            self.all.len(),
         )
         .with_name("yous-balls")
         .with_pickable(false)
         .with_cast_shadow(false);
-        for (k, there) in self.others().iter().enumerate() {
+        for (k, there) in self.all.iter().enumerate() {
             mesh.set_matrix_at(k, *there * Mat4::from_scale(Vec3::splat(BALL)));
         }
         works.crowd(mesh);
     }
+}
+
+/// `shape` once in every one of `rooms`, in as few meshes as there have to be.
+fn joined(shape: &MeshData, rooms: &[Mat4]) -> Vec<MeshData> {
+    let each = shape.vertices.len().max(1);
+    let most = (usize::from(u16::MAX) / each).max(1);
+    let lit = shape.lightmap_uvs.len() == shape.vertices.len();
+    (rooms.chunks(most))
+        .map(|rooms| {
+            let mut all = MeshData::new(Vec::new(), Vec::new());
+            for room in rooms {
+                let base = all.vertices.len() as u16;
+                all.vertices.extend(shape.vertices.iter().map(|v| {
+                    Vertex::new(
+                        room.transform_point3(Vec3::from(v.pos)).to_array(),
+                        room.transform_vector3(Vec3::from(v.normal)).to_array(),
+                        v.uv,
+                    )
+                }));
+                all.indices.extend(shape.indices.iter().map(|i| base + i));
+                if lit {
+                    all.lightmap_uvs.extend_from_slice(&shape.lightmap_uvs);
+                }
+            }
+            all
+        })
+        .collect()
 }

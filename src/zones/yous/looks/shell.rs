@@ -14,9 +14,10 @@ use crate::zones::yous::plan::{
     self, ARCH, BOWL, BRIDGE, Block, CAGE, DEEP, DOOR, GAP, HALF, IRIS, ISLAND, JET, LIGHTS,
     LINTEL, LIP, MOAT, NICHES, SHAFT, SILL, Side, WHEEL,
 };
-use furniture::{basins, bench, cabin, cage, jets, pipes, rails};
+use furniture::{basins, bench, cabin, cage, frieze, jets, pipes, rails};
 
 mod furniture;
+pub mod way_out;
 
 /// The band along every edge of a wall, and the thin line inside it.
 const BAND: f32 = 0.40;
@@ -99,12 +100,13 @@ impl Shapes {
         self.of(of).add(&mesh, Mat4::IDENTITY);
     }
 
-    /// The band and the line along the edges of a face, and its field with `holes`.
-    fn wall(&mut self, face: &Face, holes: &[Path2D]) {
+    /// The band and the line along the edges of a face, and its field with `holes`. `of` is what the band is of: in the
+    /// colour of whoever has it for a floor.
+    fn wall(&mut self, face: &Face, of: Of, holes: &[Path2D]) {
         let half = face.half;
         let (band, line) = (half - BAND, half - BAND - LINE);
         self.piece(
-            Of::Mosaic,
+            of,
             face,
             &Shape2D::new(rect(half)).with_hole(rect(band)),
             4,
@@ -138,7 +140,15 @@ impl Shapes {
 
     /// A ring of a round section.
     fn ring(&mut self, of: Of, at: Vec3, axis: Vec3, radius: f32, tube: f32) {
-        self.of(of).ring(at, axis, radius, tube);
+        let turn = Quat::from_rotation_arc(Vec3::Z, axis);
+        // As round as it has to be for its size.
+        let (sides, round) = if radius > 2.0 { (10, 120) } else { (8, 48) };
+        let mut mesh = torus_mesh(radius, tube, sides, round);
+        for v in &mut mesh.vertices {
+            v.uv = [v.uv[0] * TAU * radius, v.uv[1] * TAU * tube];
+        }
+        self.of(of)
+            .add(&mesh, Mat4::from_rotation_translation(turn, at));
     }
 
     /// A box with coordinates in metres.
@@ -167,6 +177,7 @@ pub fn build() -> Shapes {
     for side in Side::ALL {
         cabin(&mut s, side);
         bench(&mut s, side);
+        frieze(&mut s, side);
     }
     jets(&mut s);
     cage(&mut s);
@@ -178,8 +189,8 @@ pub fn build() -> Shapes {
 
 fn walls(s: &mut Shapes) {
     let circle = |face: &Face, at: Vec3, radius: f32| Path2D::circle(face.flat(at), radius);
-    s.wall(&Face::towards(Vec3::Y), &[]);
-    s.wall(&Face::towards(Vec3::X), &[]);
+    s.wall(&Face::towards(Vec3::Y), Of::Skirting(Side::Pink), &[]);
+    s.wall(&Face::towards(Vec3::X), Of::Skirting(Side::Green), &[]);
     // The two ends, each with the great arch in its middle.
     for way in [Vec3::Z, Vec3::NEG_Z] {
         let face = Face::towards(way);
@@ -187,7 +198,7 @@ fn walls(s: &mut Shapes) {
         if way.z < 0.0 {
             holes.push(circle(&face, lip(), LIP_WIDE));
         }
-        s.wall(&face, &holes);
+        s.wall(&face, Of::Mosaic, &holes);
         // Half of the wall between this room and the next.
         s.bore(Of::Mosaic, face.at, -way, ARCH, (0.0, GAP * 0.5), LARGE);
         s.ring(Of::Brass, face.at, way, ARCH, 0.07);
@@ -201,7 +212,7 @@ fn walls(s: &mut Shapes) {
         .map(|at| circle(&face, *at, plan::NICHE))
         .collect();
     holes.extend(LIGHTS.iter().map(|at| circle(&face, *at, plan::LIGHT)));
-    s.wall(&face, &holes);
+    s.wall(&face, Of::Mosaic, &holes);
     for at in NICHES {
         s.bore(
             Of::Mosaic,
@@ -232,10 +243,10 @@ fn walls(s: &mut Shapes) {
         );
         // Eight panes in a brass star.
         let glass = at + Vec3::X * 0.42;
-        s.ring(Of::Brass, glass, Vec3::X, r * 0.42, 0.022);
+        s.ring(Of::Thin, glass, Vec3::X, r * 0.42, 0.022);
         for k in 0..8 {
             let out = Quat::from_rotation_x(k as f32 * TAU / 8.0) * Vec3::Y;
-            s.of(Of::Brass)
+            s.of(Of::Thin)
                 .rod(glass + out * r * 0.42, glass + out * r, 0.02, 6);
         }
     }
@@ -271,7 +282,7 @@ fn pool(s: &mut Shapes) {
     let square = |half: f32| rect(Vec2::splat(half));
     let (band, line) = (half - BAND, half - BAND - LINE);
     s.piece(
-        Of::Mosaic,
+        Of::Skirting(Side::Blue),
         &face,
         &Shape2D::new(rect(half)).with_hole(rect(band)),
         4,
@@ -352,13 +363,6 @@ fn pool(s: &mut Shapes) {
     // The hinges of the bridge.
     for x in [-BRIDGE - 0.08, BRIDGE + 0.08] {
         let a = Side::Blue.lies(x, 0.05, ISLAND - 0.12);
-        s.of(Of::Brass).rod(a, a + Vec3::Z * 0.2, 0.07, 14);
-    }
-}
-
-/// The way out: a tiled pipe with the mouth of the slide at its end, of `solids`.
-pub fn gutter(s: &mut Shapes, solids: &[Block]) {
-    for block in solids {
-        s.block(Of::Tile, block);
+        s.of(Of::Thin).rod(a, a + Vec3::Z * 0.2, 0.07, 14);
     }
 }

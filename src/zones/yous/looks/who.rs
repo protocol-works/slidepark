@@ -5,10 +5,11 @@ use relic::prelude::*;
 
 use super::Looks;
 use super::robes::Figure;
+use super::shell::way_out::{HOOKS, WIDE};
 use crate::echo::Moment;
 use crate::zones::yous::bath::ROUND;
 use crate::zones::yous::finale::{AT_LAST, RETURNS};
-use crate::zones::yous::plan::{HALF, Side, hook};
+use crate::zones::yous::plan::{GUTTER, HALF, Side, hook};
 use crate::zones::yous::state::{MOST, Time, WAVES, Yous, height};
 
 /// Seconds a robe shakes its collar.
@@ -20,7 +21,13 @@ impl Looks {
         self.figures.clear();
         let ended = match yous.time {
             Time::Open { t } => Some(t),
-            Time::Out => return,
+            Time::Out => {
+                // They have hung up what they wore, one beside the other.
+                for (side, z) in Side::ALL.into_iter().zip(HOOKS) {
+                    self.figures.push(left(yous.side, side, z));
+                }
+                return;
+            }
             _ => None,
         };
         let waves = yous.waved < WAVES;
@@ -89,8 +96,6 @@ impl Looks {
                 ));
                 let mut figure = Figure::new(stands.at, turn, side.colour());
                 (figure.walked, figure.walks) = (t * 5.0 + place as f32 * 0.4, 1.0);
-                // One hand for whoever goes before, one for whoever comes after.
-                figure.hands = [Vec3::new(0.12, 1.02, -0.58), Vec3::new(-0.12, 1.02, 0.58)];
                 figure.looks = collar(&figure, yous.eye, 1.3);
                 self.figures.push(figure);
             }
@@ -132,7 +137,7 @@ fn robe(
         figure.hands = [Vec3::new(0.62, 1.3, -0.1), Vec3::new(-0.62, 1.3, -0.1)];
     }
     let hand = figure.own(moment.hand);
-    if yous.shown().holds(side).is_some() || moment.turns > 0.0 {
+    if yous.bath.holds(side).is_some() || moment.turns > 0.0 {
         figure.hands[0] = hand + Vec3::Y * (0.4 * ROUND);
         figure.hands[1] = hand * Vec3::new(-0.2, 1.0, 1.0);
     }
@@ -158,6 +163,17 @@ fn robe(
         figure.hands[0] = figure.hands[0].lerp(to.clamp_length_max(1.9), k);
     }
     figure
+}
+
+/// The robe of `side` on its hook in the way out, `z` along it, for a player who is still `me` for the room.
+fn left(me: Side, side: Side, z: f32) -> Figure {
+    let at = Vec3::new(GUTTER.x - WIDE + 0.17, 0.72, z);
+    let turn = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    Figure {
+        at: me.room(at),
+        turn: me.turn().inverse() * turn,
+        ..hung(side)
+    }
 }
 
 /// The robe of an attempt, limp on the hook at the back of its cabin.

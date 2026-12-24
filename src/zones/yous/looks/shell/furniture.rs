@@ -77,9 +77,41 @@ pub(super) fn cabin(s: &mut Shapes, side: Side) {
     for x in [plan::hook(side), b - 0.45] {
         let root = side.lies(x, 1.76, HALF.z - 0.03);
         let tip = side.lies(x, 1.80, HALF.z - 0.16);
-        s.of(Of::Brass)
+        s.of(Of::Thin)
             .bent(&[root, side.lies(x, 1.73, HALF.z - 0.11), tip], 0.012, 8);
-        s.of(Of::Brass).bead(0.02, tip, Quat::IDENTITY);
+        s.of(Of::Thin).bead(0.02, tip, Quat::IDENTITY);
+    }
+}
+
+/// How large the five pictures are, and how high their middle is over the floor.
+const FRIEZE: Vec2 = Vec2::new(7.6, 1.86);
+const OVER: f32 = 1.46;
+
+/// What everybody has to know, in small stones, under the great arch that is opposite the cabin of `side`: one winds
+/// and one throws, one lays the ball in the bowl, one crosses the bridge, and all three stand on their plates.
+pub(super) fn frieze(s: &mut Shapes, side: Side) {
+    let middle = match side {
+        // The lamps have the other half of that wall.
+        Side::Green => 4.2,
+        _ => 0.0,
+    };
+    let at = side.lies(middle, OVER, 0.014 - HALF.z);
+    let (right, up) = (side.back(Vec3::X), side.back(Vec3::Y));
+    s.of(Of::Frieze)
+        .card(at, right * FRIEZE.x, up * FRIEZE.y, [0.0, 0.0, 1.0, 1.0]);
+    let half = FRIEZE * 0.5 + Vec2::splat(0.02);
+    let turn = side.turn().inverse();
+    for end in [-1.0, 1.0] {
+        s.of(Of::Brass).cuboid(
+            Vec3::new(half.x * 2.0 + 0.05, 0.05, 0.045),
+            at + up * (end * half.y),
+            turn,
+        );
+        s.of(Of::Brass).cuboid(
+            Vec3::new(0.05, half.y * 2.0 + 0.05, 0.045),
+            at + right * (end * half.x),
+            turn,
+        );
     }
 }
 
@@ -123,7 +155,7 @@ pub(super) fn jets(s: &mut Shapes) {
         let turn = side.turn().inverse();
         let at = side.lies(0.0, 0.0, 0.0);
         let r = JET + 0.12;
-        s.of(Of::Brass).turned(
+        s.of(Of::Thin).turned(
             &[
                 (r + 0.10, 0.0),
                 (r + 0.08, 0.035),
@@ -141,7 +173,7 @@ pub(super) fn jets(s: &mut Shapes) {
         for k in -4_i32..=4 {
             let x = k as f32 * 0.2;
             let z = ((r - 0.03).powi(2) - x * x).max(0.0).sqrt();
-            s.of(Of::Brass).cuboid(
+            s.of(Of::Thin).cuboid(
                 Vec3::new(0.035, 0.02, z * 2.0),
                 at + turn * Vec3::new(x, 0.02, 0.0),
                 turn,
@@ -157,8 +189,8 @@ pub(super) fn cage(s: &mut Shapes) {
     let green = |x: f32, y: f32, z: f32| Side::Green.lies(x, y, z);
     let iron = s.of(Of::Iron);
     let mut bar = |x: f32, z: f32, from: f32, to: f32| {
-        iron.rod(green(x, from, z), green(x, to, z), 0.016, 8);
-        iron.egg(Vec3::splat(0.028), green(x, 1.0, z), Quat::IDENTITY);
+        iron.rod(green(x, from, z), green(x, to, z), 0.016, 7);
+        iron.bead(0.028, green(x, 1.0, z), Quat::IDENTITY);
     };
     let step = |from: f32, to: f32| {
         let count = ((to - from) / 0.17).round().max(1.0);
@@ -232,8 +264,8 @@ pub(super) fn pipes(s: &mut Shapes) {
         for pair in points.windows(2) {
             let (from, to) = (pair[0], pair[1]);
             let long = from.distance(to);
-            s.of(Of::Brass).rod(from, to, 0.042, 12);
-            s.of(Of::Brass).bead(0.062, to, Quat::IDENTITY);
+            s.of(Of::Thin).rod(from, to, 0.042, 12);
+            s.of(Of::Thin).bead(0.062, to, Quat::IDENTITY);
             let way = (to - from) / long.max(1e-3);
             let count = (long / 1.3).max(1.0) as u32;
             for k in 0..count {
@@ -241,7 +273,7 @@ pub(super) fn pipes(s: &mut Shapes) {
                 s.of(Of::Painted(side))
                     .rod(at - way * 0.14, at + way * 0.14, 0.052, 14);
                 for end in [-0.15, 0.15] {
-                    s.of(Of::Brass).rod(
+                    s.of(Of::Thin).rod(
                         at + way * (end - 0.014),
                         at + way * (end + 0.014),
                         0.058,
@@ -255,7 +287,7 @@ pub(super) fn pipes(s: &mut Shapes) {
 
 /// The railing round the island: posts with a bead on each, a rail on top and two thinner ones.
 pub(super) fn rails(s: &mut Shapes) {
-    let brass = s.of(Of::Brass);
+    let brass = s.of(Of::Thin);
     let at = |x: f32, y: f32, z: f32| Side::Blue.lies(x, y, z);
     let (i, gap) = (ISLAND - 0.04, BRIDGE + 0.10);
     for pair in [
@@ -305,7 +337,7 @@ pub(super) fn basins(s: &mut Shapes) {
         ];
         s.of(Of::White)
             .turned(&bowl, 32, side.lies(x, 0.0, z - 0.24), turn);
-        s.of(Of::Brass)
+        s.of(Of::Thin)
             .ring(side.lies(x, 0.765, z - 0.24), side.down(), 0.298, 0.012);
     }
 }

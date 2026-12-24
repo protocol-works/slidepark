@@ -1,6 +1,8 @@
 //! How each of the things that are worked is made.
 
 use super::*;
+use crate::assets::uv;
+use crate::zones::yous::bath::{COMES, RUNS};
 
 /// Slats of green enamel, with two brass handles nobody can lift.
 pub(super) fn shutter(works: &mut Works<'_>, m: &Mats) -> NodeId {
@@ -11,11 +13,10 @@ pub(super) fn shutter(works: &mut Works<'_>, m: &Mats) -> NodeId {
     let high = size.x / count as f32;
     for k in 0..count {
         let x = door.low.x + (k as f32 + 0.5) * high;
-        slats.block(
-            Vec3::new(high - 0.006, size.y - 0.03, 0.045),
-            0.018,
-            Vec3::new(x, at.y, at.z),
-            Quat::IDENTITY,
+        let slat = Vec3::new(high - 0.006, size.y - 0.03, 0.045);
+        slats.add(
+            &uv::rounded_box_m(slat, 0.018, 2),
+            Mat4::from_translation(Vec3::new(x, at.y, at.z)),
         );
     }
     let green = m
@@ -96,12 +97,13 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
     let count = 24;
     for k in 0..count {
         let z = (k as f32 + 0.5) * long / count as f32;
-        boards.block(
-            Vec3::new(BRIDGE * 2.0, 0.045, long / count as f32 - 0.012),
-            0.008,
-            Vec3::new(0.0, 0.097, z),
-            Quat::IDENTITY,
-        );
+        let board = Vec3::new(BRIDGE * 2.0, 0.045, long / count as f32 - 0.012);
+        let mut mesh = uv::rounded_box_m(board, 0.008, 1);
+        // The grain runs along a board, and no two are of the same piece of it.
+        for v in &mut mesh.vertices {
+            v.uv = [v.uv[0] + k as f32 * 0.61, v.uv[1] + k as f32 * 0.25];
+        }
+        boards.add(&mesh, Mat4::from_translation(Vec3::new(0.0, 0.097, z)));
     }
     for x in [-0.62, 0.62] {
         boards.cuboid(
@@ -110,13 +112,13 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
             Quat::IDENTITY,
         );
     }
-    let bridge = works.mover(boards.mesh(), m.of(Of::Painted(Side::Blue)), "yous-bridge");
+    let bridge = works.mover(boards.mesh(), m.planks, "yous-bridge");
     let mut edge = Parts::new();
     for x in [-BRIDGE, BRIDGE] {
         edge.rod(Vec3::new(x, 0.09, 0.0), Vec3::new(x, 0.09, long), 0.022, 10);
     }
     works.mover_on(bridge, edge.mesh(), m.brass, "yous-bridge-edge");
-    // The two posts it hangs from, and before it, where the pipe ends, the sign of the bowl.
+    // The two posts it hangs from, and before it, where the pipe ends, a sign of what it does.
     let mut posts = Parts::new();
     let at = |x: f32, y: f32, z: f32| Side::Blue.lies(x, y, z);
     for x in [-BRIDGE - 0.10, BRIDGE + 0.10] {
@@ -140,7 +142,7 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
         Vec3::Y * 0.62,
         [0.0, 0.0, 1.0, 1.0],
     );
-    let board = works.mover(board.mesh(), m.sign, "yous-bridge-sign");
+    let board = works.mover(board.mesh(), m.bridge, "yous-bridge-sign");
     put(works.scene, board, middle, turn);
     let mut back = Parts::new();
     back.cuboid(Vec3::new(0.64, 0.64, 0.02), Vec3::ZERO, Quat::IDENTITY);
@@ -219,6 +221,68 @@ pub(super) fn bowl(works: &mut Works<'_>, m: &Mats) -> NodeId {
     node
 }
 
+/// The weight beside the doorway of the cage and the board it sinks along: a mark for every turn of the wheel, and
+/// a stripe over the last of it, in which the shutter comes down. Returns the weight.
+pub(super) fn gauge(works: &mut Works<'_>, m: &Mats) -> NodeId {
+    let turn = Side::Green.turn().inverse();
+    let own = m.of(Of::Painted(Side::Pink));
+    let (low, high) = plan::GAUGE;
+    let long = high - low;
+    let mut add = |size: Vec3, y: f32, z: f32, of: StandardMaterial| {
+        let mut parts = Parts::new();
+        parts.cuboid(size, Vec3::ZERO, Quat::IDENTITY);
+        let node = works.mover(parts.mesh(), of, "yous-gauge");
+        put(works.scene, node, plan::gauge(y) + Vec3::Z * z, turn);
+    };
+    add(Vec3::new(0.26, long + 0.30, 0.03), 0.5, -0.04, m.white);
+    let last = COMES / RUNS / WOUND;
+    add(Vec3::new(0.24, long * last, 0.006), last * 0.5, -0.023, own);
+    let mut marks = Parts::new();
+    for k in 0..=(WOUND as u32 * 2) {
+        let whole = k % 2 == 0;
+        let y = long * (k as f32 * 0.5 / WOUND - 0.5);
+        let wide = if whole { 0.24 } else { 0.12 };
+        marks.cuboid(
+            Vec3::new(wide, if whole { 0.028 } else { 0.014 }, 0.008),
+            Vec3::new(wide * 0.5 - 0.12, y, 0.0),
+            Quat::IDENTITY,
+        );
+    }
+    let node = works.mover(marks.mesh(), own, "yous-gauge");
+    put(works.scene, node, plan::gauge(0.5) - Vec3::Z * 0.021, turn);
+    // The weight, with a tongue across the board, on a thin rod.
+    let mut weight = Parts::new();
+    weight.turned(
+        &[
+            (0.0, -0.10),
+            (0.075, -0.09),
+            (0.08, 0.0),
+            (0.06, 0.09),
+            (0.02, 0.12),
+            (0.0, 0.12),
+        ],
+        20,
+        Vec3::Z * 0.06,
+        Quat::IDENTITY,
+    );
+    weight.cuboid(
+        Vec3::new(0.27, 0.022, 0.014),
+        Vec3::Z * 0.004,
+        Quat::IDENTITY,
+    );
+    let weight = works.mover(weight.mesh(), m.brass, "yous-weight");
+    let mut rod = Parts::new();
+    rod.rod(
+        Vec3::new(0.0, -long * 0.5 - 0.12, 0.06),
+        Vec3::new(0.0, long * 0.5 + 0.14, 0.06),
+        0.010,
+        8,
+    );
+    let rod = works.mover(rod.mesh(), m.brass, "yous-gauge-rod");
+    put(works.scene, rod, plan::gauge(0.5), turn);
+    weight
+}
+
 /// The iris of brass blades in the blue one's island.
 pub(super) fn blades(works: &mut Works<'_>, m: &Mats) -> NodeId {
     // From its hinge on the rim over the middle and a little beyond, curved along one side.
@@ -278,16 +342,18 @@ pub(super) fn plate(works: &mut Works<'_>, m: &Mats, side: Side) -> NodeId {
     works.mover_on(node, rim.mesh(), m.brass, "yous-plate-rim");
     // Where one's feet go.
     let mut feet = Parts::new();
-    for x in [-0.12_f32, 0.12] {
-        feet.egg(
-            Vec3::new(0.052, 0.006, 0.085),
-            Vec3::new(x, 0.037, -0.05),
-            Quat::IDENTITY,
+    let flat = sphere_mesh(1.0, 4, 12);
+    let mut pad = |half: Vec3, at: Vec3| {
+        feet.add(
+            &flat,
+            Mat4::from_scale_rotation_translation(half, Quat::IDENTITY, at),
         );
-        feet.egg(
+    };
+    for x in [-0.12_f32, 0.12] {
+        pad(Vec3::new(0.052, 0.006, 0.085), Vec3::new(x, 0.037, -0.05));
+        pad(
             Vec3::new(0.040, 0.006, 0.050),
             Vec3::new(x * 0.95, 0.037, 0.075),
-            Quat::IDENTITY,
         );
         for toe in 0..5_i32 {
             let out = x.signum();
@@ -296,11 +362,7 @@ pub(super) fn plate(works: &mut Works<'_>, m: &Mats, side: Side) -> NodeId {
                 0.037,
                 -0.155 + 0.012 * (toe as f32 - 1.0).powi(2) * 0.6,
             );
-            feet.egg(
-                Vec3::new(0.012 - toe as f32 * 0.0012, 0.006, 0.014),
-                at,
-                Quat::IDENTITY,
-            );
+            pad(Vec3::new(0.012 - toe as f32 * 0.0012, 0.006, 0.014), at);
         }
     }
     works.mover_on(
@@ -365,7 +427,7 @@ pub(super) fn cabins(works: &mut Works<'_>, m: &Mats, wheel: NodeId) -> [NodeId;
         let [x, y, z] = plan::tap(side);
         put(works.scene, node, side.lies(x, y, z), turn);
         handles[1 + side as usize] = node;
-        for (mesh, material) in [(&tag, m.later), (&board, m.of(Of::Painted(side)))] {
+        for (mesh, material) in [(&tag, m.hurry), (&board, m.of(Of::Painted(side)))] {
             let node = works.mover(mesh.clone(), material, "yous-tag");
             put(works.scene, node, side.lies(x, y + 0.30, z - 0.02), turn);
         }

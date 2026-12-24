@@ -14,6 +14,8 @@ use crate::zones::yous::plan::{BALL, HALF, IRIS, ISLAND, JET, MOAT, SHAFT, SURFA
 /// head.
 const CLEAR: f32 = 9.0;
 const BENDS: f32 = 9.0;
+/// How much slower light is in it.
+pub const INDEX: f32 = 1.33;
 /// How fast what falls falls, in metres a second.
 const FALLS: f32 = 3.6;
 /// Metres of a fall that one repeat of its strands covers.
@@ -31,10 +33,58 @@ pub struct Waters {
     strands: [StandardMaterial; 2],
     pool: [NodeId; 4],
     film: NodeId,
+    duck: NodeId,
+}
+
+/// How large the duck is that goes round in the pool, and in how many seconds.
+const DUCK: f32 = 2.6;
+const ROUND_IN: f32 = 95.0;
+
+/// Somebody's bath duck: who sees it swim knows that there is water. Returns the node its beak and eyes go with.
+fn duck(works: &mut Works<'_>) -> NodeId {
+    let mut egg = |on: Option<NodeId>, hex: u32, eggs: &[([f32; 3], [f32; 3], f32)]| {
+        let mut parts = Parts::new();
+        for (half, at, tilt) in eggs {
+            parts.add(
+                &sphere_mesh(1.0, 10, 16),
+                Mat4::from_scale_rotation_translation(
+                    Vec3::from_array(*half) * DUCK,
+                    Quat::from_rotation_x(*tilt),
+                    Vec3::from_array(*at) * DUCK,
+                ),
+            );
+        }
+        let rubber = plain(hex, 0.3, 0.0).with_clearcoat(0.5, 0.15);
+        let on = on.unwrap_or(works.room);
+        works.mover_on(on, parts.mesh(), rubber, "yous-duck")
+    };
+    let body = egg(
+        None,
+        0xff_c8_1e,
+        &[
+            ([0.037, 0.030, 0.050], [0.0, 0.006, 0.0], 0.0),
+            ([0.026, 0.025, 0.026], [0.0, 0.054, -0.024], 0.0),
+            ([0.019, 0.013, 0.028], [0.0, 0.026, 0.044], 0.7),
+        ],
+    );
+    egg(
+        Some(body),
+        0xe8_5a_1c,
+        &[([0.013, 0.005, 0.017], [0.0, 0.049, -0.050], 0.0)],
+    );
+    egg(
+        Some(body),
+        0x14_16_1a,
+        &[
+            ([0.0035, 0.0045, 0.003], [0.013, 0.060, -0.0445], 0.0),
+            ([0.0035, 0.0045, 0.003], [-0.013, 0.060, -0.0445], 0.0),
+        ],
+    );
+    body
 }
 
 /// The ball at rest is nearly round: long, low swells go round it.
-fn swells(way: Vec3) -> f32 {
+pub fn swells(way: Vec3) -> f32 {
     let wave = |axis: Vec3, long: f32, phase: f32| (way.dot(axis) * long + phase).sin();
     1.0 + 0.016 * wave(Vec3::new(0.7, 0.5, -0.4), 3.4, 0.3)
         + 0.012 * wave(Vec3::new(-0.3, 0.9, 0.5), 5.2, 1.7)
@@ -110,6 +160,9 @@ impl Fall {
             let mesh = tube(long, wide.0 * share, wide.1 * share, rounds);
             let node = works.mover(mesh, strand, "yous-fall");
             super::put(works.scene, node, at, turn);
+            if let Some(mesh) = works.scene.mesh_mut(node) {
+                mesh.cast_shadow = false;
+            }
             node
         };
         Self {
@@ -135,10 +188,10 @@ impl Fall {
 
 impl Waters {
     pub fn new(works: &mut Works<'_>, m: &Mats) -> Self {
-        let clear = StandardMaterial::new([1.0; 3], 0.0, 0.03)
-            .with_transmission(1.0, 1.33)
+        let clear = StandardMaterial::new([1.0; 3], 0.0, 0.0)
+            .with_transmission(1.0, INDEX)
             .with_thickness(BENDS)
-            .with_attenuation(0x9f_e0_e2, BENDS * CLEAR / (2.0 * BALL))
+            .with_attenuation(0xc8_f2_f4, BENDS * CLEAR / (2.0 * BALL))
             .with_rim(0.0)
             .with_double_sided(true);
         let ball = works.mover(ball_mesh(), clear, "yous-ball");
@@ -191,22 +244,23 @@ impl Waters {
                         WaterSurface::lake()
                             .with_layer(
                                 0,
-                                WaveLayer::new(Vec2::new(1.0, 0.4), 2.6, 0.12).with_strength(0.35),
+                                WaveLayer::new(Vec2::new(1.0, 0.4), 2.1, 0.14).with_strength(0.55),
                             )
                             .with_layer(
                                 1,
-                                WaveLayer::new(Vec2::new(-0.5, 1.0), 1.1, 0.09).with_strength(0.25),
+                                WaveLayer::new(Vec2::new(-0.5, 1.0), 0.8, 0.11).with_strength(0.42),
                             )
                             .with_distortion(0.6)
-                            .with_colors_hex(0x9a_e8_de, 0x0f_6a_72)
-                            .with_clarity(3.4)
+                            .with_colors_hex(0x6a_dc_d2, 0x07_6a_7c)
+                            .with_clarity(2.0)
                             .with_shore_softness(0.0)
-                            .with_reflectivity(0.03)
-                            .with_roughness(0.06)
-                            .with_caustics(0.30),
+                            .with_reflectivity(0.05)
+                            .with_roughness(0.05)
+                            .with_caustics(0.55),
                     ),
             )
         });
+        let duck = duck(works);
         // On the floor one stands on: thinner than a slipper's sole, and it shows the whole room.
         let film = works.scene.add_water(
             Water::new(HALF.x * 2.0, HALF.z * 2.0)
@@ -230,7 +284,7 @@ impl Waters {
                         .with_roughness(0.05)
                         .with_planar_reflection(true)
                         .with_resolution_scale(0.5)
-                        .with_max_draw_distance(60.0),
+                        .with_max_draw_distance(42.0),
                 ),
         );
         Self {
@@ -240,6 +294,7 @@ impl Waters {
             strands,
             pool,
             film,
+            duck,
         }
     }
 
@@ -259,6 +314,17 @@ impl Waters {
         }
         self.stream
             .show(scene, &self.strands, time * FALLS * 1.6, open);
+        // Round the island, and a little round itself.
+        let round = time * TAU / ROUND_IN;
+        let bobs = 0.008 * (time * 1.9).sin();
+        super::put(
+            scene,
+            self.duck,
+            Side::Blue.lies(5.2 * round.cos(), bobs - SURFACE, 5.2 * round.sin()),
+            Side::Blue.turn().inverse()
+                * Quat::from_rotation_y(PI - round + 0.5 * (time * 0.21).sin())
+                * Quat::from_rotation_z(0.06 * (time * 1.3).sin()),
+        );
         let floor = side.middle() - Vec3::Y * HALF.y;
         super::put(scene, self.film, floor + Vec3::Y * 0.004, Quat::IDENTITY);
         scene.set_visible(self.film, side != Side::Blue);

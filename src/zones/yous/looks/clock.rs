@@ -1,6 +1,6 @@
 //! The clocks: a great round face of brass and glass in the arch at either end of the room. A hand goes round once in
-//! everybody's time. What of it has gone by is lit, and two bands of enamel say when the shutter is up and when the
-//! bridge is down.
+//! everybody's time, and three bands of enamel, each in the colour of who sees to it, say when the shutter is up, when
+//! the bridge is down and when the blue one is on their plate.
 
 use std::f32::consts::{PI, TAU};
 
@@ -15,11 +15,11 @@ use crate::zones::yous::state::{LASTS, Yous};
 
 /// Stones round it: a second each.
 const STONES: usize = LASTS as usize;
-/// Where the bands of the shutter and of the bridge are.
-const BANDS: [f32; 2] = [ARCH - 0.30, ARCH - 0.62];
+/// Where the bands of the three are, and the ring inside them.
+const BANDS: [f32; 3] = [ARCH - 0.28, ARCH - 0.60, ARCH - 0.92];
+const INNER: f32 = ARCH - 1.10;
 
 pub struct Clock {
-    stones: NodeId,
     bands: NodeId,
     hands: [NodeId; 2],
     told: Option<Told>,
@@ -28,10 +28,8 @@ pub struct Clock {
 /// What is on it now.
 #[derive(Clone, Copy, PartialEq)]
 struct Told {
-    gone: usize,
     side: Side,
-    opens: [bool; STONES],
-    downs: [bool; STONES],
+    arcs: [[bool; STONES]; 3],
 }
 
 /// How wide a piece of a band is before it is stretched, in metres.
@@ -99,7 +97,7 @@ impl Clock {
                 face(i / STONES, ((i % STONES) as f32 + 0.5) / STONES as f32),
             );
         }
-        let stones = works.crowd(mesh);
+        works.crowd(mesh);
         // Bands stay out of sight until there is something to say.
         let mut band = Parts::new();
         band.cuboid(
@@ -107,7 +105,7 @@ impl Clock {
             Vec3::Z * 0.03,
             Quat::IDENTITY,
         );
-        let mesh = InstancedMesh::new(Geometry::custom(band.mesh()), enamel, STONES * 4)
+        let mesh = InstancedMesh::new(Geometry::custom(band.mesh()), enamel, STONES * 6)
             .with_name("yous-bands")
             .with_pickable(false)
             .with_cast_shadow(false);
@@ -115,11 +113,11 @@ impl Clock {
 
         // The frame of the glass: a ring, twelve bars that end short of the middle, and what holds the hand.
         let mut frame = Parts::new();
-        frame.ring(Vec3::Z * 0.02, Vec3::Z, ARCH - 0.80, 0.022);
+        frame.ring(Vec3::Z * 0.02, Vec3::Z, INNER, 0.022);
         frame.ring(Vec3::Z * 0.02, Vec3::Z, 0.62, 0.035);
         for k in 0..12 {
             let way = Quat::from_rotation_z(k as f32 * TAU / 12.0) * Vec3::Y;
-            let from = if k % 3 == 0 { 0.62 } else { ARCH - 0.80 };
+            let from = if k % 3 == 0 { 0.62 } else { INNER };
             frame.rod(
                 way * from + Vec3::Z * 0.02,
                 way * ARCH + Vec3::Z * 0.02,
@@ -129,13 +127,17 @@ impl Clock {
         }
         frame.cone(Vec3::ZERO, Vec3::Z * 0.10, 0.62, 0.50, 40);
         let frame = frame.mesh();
-        // The hand: a long blade with a ring near its end, and a weight behind the middle.
+        // The hand: a blade from the middle outwards that ends in the head of an arrow, so that nobody reads its other end.
         let mut hand = Parts::new();
         for front in [true, false] {
-            hand.sheet(2, 12, |u, v| {
+            hand.sheet(2, 40, |u, v| {
                 let u = if front { u } else { 1.0 - u };
-                let y = -1.1 + (ARCH + 0.02) * v + 1.1 * v;
-                let half = 0.17 - 0.115 * v;
+                let y = (ARCH - 0.2) * v;
+                let half = if v > 0.80 {
+                    0.36 * (1.0 - v) / 0.20 + 0.004
+                } else {
+                    0.13 - 0.05 * v
+                };
                 (
                     Vec3::new((u - 0.5) * 2.0 * half, y, if front { 0.17 } else { 0.14 }),
                     [u * half * 2.0, y],
@@ -143,12 +145,6 @@ impl Clock {
             });
         }
         hand.cone(Vec3::Z * 0.09, Vec3::Z * 0.24, 0.30, 0.16, 32);
-        hand.egg(
-            Vec3::new(0.28, 0.28, 0.05),
-            Vec3::new(0.0, -1.1, 0.155),
-            Quat::IDENTITY,
-        );
-        hand.ring(Vec3::new(0.0, ARCH - 1.15, 0.155), Vec3::Z, 0.26, 0.035);
         let hand = hand.mesh();
         let red = plain(0xc8_2f_2a, 0.28, 0.0)
             .with_clearcoat(0.7, 0.07)
@@ -161,7 +157,6 @@ impl Clock {
             works.mover(hand.clone(), red, "yous-hand")
         });
         Self {
-            stones,
             bands,
             hands,
             told: None,
@@ -176,37 +171,18 @@ impl Clock {
             put(scene, *node, at, turn);
         }
         let told = Told {
-            gone: ((now * STONES as f32) as usize).min(STONES),
             side,
-            opens: yous.opens,
-            downs: yous.downs,
+            arcs: yous.arcs,
         };
         if self.told == Some(told) {
             return;
         }
         self.told = Some(told);
-        // What is gone is lit, in the same light whoever's turn it is.
-        let lit = srgb_to_linear(hex_rgb(0xff_d2_8a)).map(|c| c * 2.2);
-        let plain = srgb_to_linear(hex_rgb(0xea_ea_e2));
-        let place = |i: usize| (i % STONES) as f32 / STONES as f32;
-        if let Some(mesh) = scene.instanced_mesh_mut(self.stones) {
-            for i in 0..STONES * 2 {
-                let gone = (place(i) - top(i / STONES, side)).rem_euclid(1.0) * STONES as f32;
-                mesh.set_color_at(
-                    i,
-                    if gone + 0.01 < told.gone as f32 {
-                        lit
-                    } else {
-                        plain
-                    },
-                );
-            }
-        }
-        let colours = [Side::Pink, Side::Green].map(|side| srgb_to_linear(hex_rgb(side.colour())));
+        let colours = Side::ALL.map(|side| srgb_to_linear(hex_rgb(side.colour())));
         if let Some(mesh) = scene.instanced_mesh_mut(self.bands) {
-            for i in 0..STONES * 4 {
+            for i in 0..STONES * 6 {
                 let (kind, second) = (i / (STONES * 2), i % STONES);
-                let there = if kind == 0 { told.opens } else { told.downs }[second];
+                let there = told.arcs[kind][second];
                 let out = Vec3::new(0.0, BANDS[kind], 0.0);
                 let end = (i / STONES) % 2;
                 let round = (second as f32 + 0.5) / STONES as f32 + top(end, side);

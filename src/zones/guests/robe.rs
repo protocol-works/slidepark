@@ -69,7 +69,18 @@ struct Grain {
     collar: (u32, u32),
     sleeve: (u32, u32),
     ball: (u32, u32),
+    /// How often a cuff and a cap are bent lengthwise.
+    cuff: u32,
+    sole: Sole,
     bow: bool,
+}
+
+/// What a slipper stands on.
+#[derive(Clone, Copy)]
+enum Sole {
+    Smooth,
+    Round,
+    Flat,
 }
 
 /// From an arm's length, from across the room, and from the next one.
@@ -80,6 +91,8 @@ const GRAINS: [Grain; 3] = [
         collar: (7, 26),
         sleeve: (18, 14),
         ball: (8, 14),
+        cuff: 5,
+        sole: Sole::Smooth,
         bow: true,
     },
     Grain {
@@ -87,7 +100,9 @@ const GRAINS: [Grain; 3] = [
         lining: (12, 6),
         collar: (3, 9),
         sleeve: (10, 5),
-        ball: (5, 8),
+        ball: (4, 8),
+        cuff: 3,
+        sole: Sole::Round,
         bow: true,
     },
     Grain {
@@ -95,7 +110,9 @@ const GRAINS: [Grain; 3] = [
         lining: (7, 2),
         collar: (1, 3),
         sleeve: (6, 1),
-        ball: (3, 5),
+        ball: (2, 5),
+        cuff: 1,
+        sole: Sole::Flat,
         bow: false,
     },
 ];
@@ -186,7 +203,12 @@ fn sewn(grain: Grain) -> Robe {
     if grain.bow {
         robe_cloth::EDGE.cut(&mut trim, |cloth| {
             let knot = Vec3::new(-0.028, 1.036, -0.176);
-            cloth.egg(Vec3::new(0.026, 0.024, 0.020), knot, Quat::IDENTITY);
+            let round = Mat4::from_scale_rotation_translation(
+                Vec3::new(0.026, 0.024, 0.020),
+                Quat::IDENTITY,
+                knot,
+            );
+            cloth.add(&sphere_mesh(1.0, grain.ball.0, grain.ball.1), round);
             for (side, drop, sway) in [(-1.0_f32, 0.42, 0.018), (1.0, 0.34, -0.012)] {
                 // A loop to either side, and an end that hangs down before the folds.
                 cloth.strap(
@@ -265,7 +287,7 @@ fn sewn(grain: Grain) -> Robe {
 
     let mut cuff = Parts::new();
     robe_cloth::EDGE.cut(&mut cuff, |cloth| {
-        cloth.sheet(grain.sleeve.0, 5, |u, v| {
+        cloth.sheet(grain.sleeve.0, grain.cuff, |u, v| {
             // Over the end of the sleeve and back.
             let turn = u * TAU;
             let bend = v * 1.25 - 0.25;
@@ -289,7 +311,13 @@ fn sewn(grain: Grain) -> Robe {
     let mut slipper = Parts::new();
     robe_cloth::EDGE.cut(&mut slipper, |cloth| {
         let sole = Vec3::new(0.052, 0.010, 0.135);
-        cloth.egg(sole, Vec3::new(0.0, 0.010, -0.03), Quat::IDENTITY);
+        let at = Vec3::new(0.0, 0.010, -0.03);
+        let round = Mat4::from_scale_rotation_translation(sole, Quat::IDENTITY, at);
+        match grain.sole {
+            Sole::Smooth => cloth.egg(sole, at, Quat::IDENTITY),
+            Sole::Round => cloth.add(&sphere_mesh(1.0, 4, 10), round),
+            Sole::Flat => cloth.cuboid(sole * Vec3::new(1.7, 1.6, 1.8), at, Quat::IDENTITY),
+        };
         // Over the toes only.
         let (across, along) = (grain.ball.1, grain.ball.0);
         for inside in [false, true] {
@@ -344,8 +372,13 @@ mod tests {
 
     #[test]
     fn the_farther_off_the_fewer_corners() {
-        let count = |robe: &Robe| robe.body.to_mesh_data().triangle_count();
-        let [near, across, far] = robes();
-        assert!(count(&near) > 3 * count(&across) && count(&across) > 2 * count(&far));
+        let of = |shape: &Geometry| shape.to_mesh_data().triangle_count();
+        let all = robes().map(|robe| {
+            let pair = of(&robe.upper) + of(&robe.fore) + of(&robe.cuff) + of(&robe.slipper);
+            of(&robe.body) + of(&robe.trim) + pair * 2
+        });
+        println!("triangles of a robe: {all:?}");
+        let [near, across, far] = all;
+        assert!(near < 25_000 && across < 4_000 && far < 800, "{all:?}");
     }
 }

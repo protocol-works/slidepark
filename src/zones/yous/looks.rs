@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::finale::Round;
 use super::plan::{self, GUTTER, MOUTH, Side};
-use super::state::{MOST, Yous};
+use super::state::{MOST, Time, Yous};
 use crate::interact::spec::Item;
 use crate::zone::{BakedLights, BuildCtx, BuildResult};
 use clock::Clock;
@@ -19,6 +19,7 @@ use mats::{Mats, Of};
 use robes::{Figure, Robes};
 use row::Rooms;
 use shell::Shapes;
+use shell::way_out::{BACK, HIGH, WIDE};
 use water::Waters;
 
 mod clock;
@@ -31,6 +32,8 @@ mod row;
 mod shell;
 mod water;
 mod who;
+
+pub use light::{HAZE, reflected};
 
 /// What is being built: the scene, the room in it, and everything that moves.
 pub struct Works<'a> {
@@ -66,7 +69,7 @@ impl Works<'_> {
     }
 
     /// What stands still and gets baked light.
-    fn still(&mut self, on: NodeId, shapes: Shapes, m: &Mats, name: &str) -> Vec<NodeId> {
+    fn still(&mut self, on: NodeId, shapes: Shapes, m: &Mats, name: &str) -> Vec<(NodeId, Of)> {
         let mut nodes = Vec::new();
         for (of, mesh) in shapes.meshes() {
             let mut mesh = Mesh::new(Geometry::custom(mesh), m.of(of)).with_name(name);
@@ -74,10 +77,10 @@ impl Works<'_> {
             // The sky lets the sun through, and thin things are lit by the air round them.
             mesh.cast_shadow = of != Of::Sky;
             let node = self.scene.add_mesh_to(on, mesh);
-            if matches!(of, Of::Sky | Of::Brass | Of::Iron) {
+            if matches!(of, Of::Sky | Of::Brass | Of::Thin | Of::Iron) {
                 self.loose.push(node);
             }
-            nodes.push(node);
+            nodes.push((node, of));
         }
         nodes
     }
@@ -87,7 +90,7 @@ impl Works<'_> {
 pub struct Looks {
     room: NodeId,
     /// What stands still in the room, for every other room.
-    still: Vec<NodeId>,
+    still: Vec<(NodeId, Of)>,
     rooms: Rooms,
     robes: Robes,
     figures: Vec<Figure>,
@@ -128,25 +131,19 @@ impl Looks {
         let still = works.still(room, shell::build(), &mats, "yous-shell");
         let solids = gutter();
         let mut pipe = Shapes::default();
-        shell::gutter(&mut pipe, &solids);
+        shell::way_out::way_out(&mut pipe);
         works.still(out, pipe, &mats, "yous-gutter");
 
         let rooms = Rooms::new();
         rooms.waters(&mut works);
         let cloth = crate::zones::guests::robe::towelling(works.scene, mats.loops);
-        let robes = Robes::new(&mut works, cloth);
+        let robes = Robes::new(&mut works, cloth).ok_or("a robe is cut for no distance")?;
         let fittings = Fittings::new(&mut works, &mats);
         let clock = Clock::new(&mut works, &mats);
         let waters = Waters::new(&mut works, &mats);
         let lens = Lens::new(works.scene);
         let loose = works.loose;
         let (lights, baked) = Lights::new(scene, &mats);
-        scene.add_point_light(PointLight::new(
-            GUTTER + Vec3::new(0.0, 2.3, 0.6),
-            0xff_f2_dc,
-            9.0,
-            9.0,
-        ));
         let handles = fittings.handles;
         let looks = Self {
             room,
@@ -174,7 +171,19 @@ impl Looks {
     /// What can only be done once the light has been baked.
     pub fn baked(&mut self, scene: &mut Scene) {
         self.lights.turn(scene);
-        self.rooms.furnish(scene, self.room, &self.still);
+        let again = self.rooms.furnish(scene, self.room, &self.still);
+        self.lights
+            .falls_on(scene, &[self.still.as_slice(), &again].concat());
+        // The sun's own lamp shines through the windows only: no wall has to stop it.
+        for (node, of) in &self.still {
+            let wall = matches!(
+                of,
+                Of::Tile | Of::Mosaic | Of::Skirting(_) | Of::Gold | Of::Brass | Of::Dark
+            );
+            if let Some(mesh) = scene.mesh_mut(*node).filter(|_| wall) {
+                mesh.cast_shadow = false;
+            }
+        }
     }
 
     /// The balls, which are there only now.
@@ -187,13 +196,15 @@ impl Looks {
     pub fn show(&mut self, scene: &mut Scene, time: f32, yous: &Yous) {
         let side = yous.side;
         put(scene, self.room, side.middle(), side.turn());
-        self.lights.show(scene, time, side);
+        self.lights.show(scene, time, side, yous.time == Time::Out);
         self.waters.show(scene, time, side, yous.open());
         self.fittings.show(scene, time, yous);
         self.clock.show(scene, yous);
         self.everybody(yous, time);
-        for figure in &mut self.figures {
-            lens::swims(figure, yous.eye);
+        if yous.time != Time::Out {
+            for figure in &mut self.figures {
+                lens::swims(figure, yous.eye);
+            }
         }
         self.lens.show(scene, yous);
         let up = -side.down();
@@ -212,7 +223,7 @@ impl Looks {
 /// The walls of the way out.
 fn gutter() -> Vec<plan::Block> {
     let mut solids = Vec::new();
-    let (wide, high, back, end) = (1.5, 2.9, 3.0, MOUTH.z);
+    let (wide, high, back, end) = (WIDE, HIGH, BACK, MOUTH.z);
     let mut add = |a: [f32; 3], b: [f32; 3]| {
         solids.push(plan::Block::between(
             GUTTER + Vec3::from_array(a),

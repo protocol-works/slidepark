@@ -10,11 +10,14 @@ use super::row::Rooms;
 use crate::zones::guests::robe::{self, SHOULDER, SLEEVE};
 use crate::zones::yous::finale::AT_LAST;
 
-/// Most robes in one room, and in all of them.
+/// Most robes in this room, and in all the others.
 const MOST: usize = AT_LAST + 8;
-const ALL: usize = 900;
+const OTHERS: usize = 800;
 /// From how far off they are made of fewer corners, in metres.
-const FAR: [f32; 2] = [6.5, 21.0];
+const ACROSS: f32 = 5.0;
+const FAR: f32 = 14.0;
+/// Up to how many of them throw shadows. Of a crowd nobody looks for them.
+const FEW: usize = 8;
 
 /// One robe and how it stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,11 +78,17 @@ struct Hangs {
     own: bool,
 }
 
-/// Everybody's bodies, collars, sleeves and slippers, one mesh each.
-pub struct Robes {
+/// Bodies, collars, sleeves and slippers, one mesh each.
+struct Rail {
     body: NodeId,
     trim: NodeId,
     limbs: [NodeId; 4],
+}
+
+/// Everybody in this room, with the player's own sleeve, and everybody in the others.
+pub struct Robes {
+    here: Rail,
+    there: Rail,
     hang: Vec<Hangs>,
 }
 
@@ -171,26 +180,30 @@ impl Hangs {
     }
 }
 
-impl Robes {
-    /// All of them under `room`, of `cloth`.
-    pub fn new(works: &mut super::Works<'_>, cloth: StandardMaterial) -> Self {
-        let cuts = robe::robes();
+const WHITE: u32 = 0xf4_f0_e6;
+
+impl Rail {
+    /// For `count` robes in the cuts of `cuts`, each from its distance on.
+    fn new(
+        works: &mut super::Works<'_>,
+        cloth: StandardMaterial,
+        cuts: &[(f32, &robe::Robe)],
+        count: usize,
+    ) -> Option<Self> {
+        let ((_, first), rest) = cuts.split_first()?;
         let mut add = |of: fn(&robe::Robe) -> &Geometry, hex: u32, each: usize, name: &str| {
-            let mut mesh = InstancedMesh::new(
-                of(&cuts[0]).clone(),
-                cloth.with_color_hex(hex),
-                ALL * each + 1,
-            )
-            .with_name(name)
-            .with_pickable(false)
-            .with_frustum_culled(true);
-            for (cut, far) in cuts[1..].iter().zip(FAR) {
-                mesh.push_lod_level(far, of(cut).clone());
+            let material = cloth.with_color_hex(hex);
+            let mut mesh = InstancedMesh::new(of(first).clone(), material, count * each + 1)
+                .with_name(name)
+                .with_pickable(false)
+                .with_cast_shadow(false)
+                .with_frustum_culled(true);
+            for (far, cut) in rest {
+                mesh.push_lod_level(*far, of(cut).clone());
             }
             works.crowd(mesh)
         };
-        const WHITE: u32 = 0xf4_f0_e6;
-        Self {
+        Some(Self {
             body: add(|cut| &cut.body, 0xff_ff_ff, 1, "robe"),
             trim: add(|cut| &cut.trim, WHITE, 1, "robe-trim"),
             limbs: [
@@ -199,8 +212,82 @@ impl Robes {
                 add(|cut| &cut.cuff, WHITE, 2, "robe-cuff"),
                 add(|cut| &cut.slipper, WHITE, 2, "robe-slipper"),
             ],
-            hang: Vec::with_capacity(MOST),
+        })
+    }
+
+    /// Draws `count` of them. `who` says who hangs where, and `sleeve` is the player's own.
+    fn show<'a>(
+        &self,
+        scene: &mut Scene,
+        count: usize,
+        shades: bool,
+        sleeve: Option<([Vec3; 2], u32)>,
+        who: impl Fn(usize) -> Option<(Mat4, &'a Hangs)>,
+    ) {
+        for (node, tinted) in [(self.body, true), (self.trim, false)] {
+            let Some(mesh) = scene.instanced_mesh_mut(node) else {
+                continue;
+            };
+            mesh.cast_shadow = shades;
+            mesh.set_instance_count(count.max(1));
+            mesh.refit_matrices(|i, m| *m = who(i).map_or(NOWHERE, |(room, one)| room * one.body));
+            if tinted {
+                for i in 0..count {
+                    if let Some((_, one)) = who(i) {
+                        mesh.set_color_at(i, one.colour);
+                    }
+                }
+            }
         }
+        for (k, node) in self.limbs.iter().enumerate() {
+            let Some(mesh) = scene.instanced_mesh_mut(*node) else {
+                continue;
+            };
+            mesh.cast_shadow = shades;
+            mesh.set_instance_count(1 + count * 2);
+            mesh.refit_matrices(|i, m| {
+                *m = match i.checked_sub(1) {
+                    None => sleeve.map_or(NOWHERE, |(arm, _)| own(k, arm)),
+                    Some(i) => who(i / 2).map_or(NOWHERE, |(room, one)| room * one.limbs[i % 2][k]),
+                };
+            });
+            if k < 2 {
+                if let Some((_, hex)) = sleeve {
+                    mesh.set_color_at(0, srgb_to_linear(hex_rgb(hex)));
+                }
+                for i in 0..count * 2 {
+                    if let Some((_, one)) = who(i / 2) {
+                        mesh.set_color_at(1 + i, one.colour);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The player's own arm from elbow to hand: the lower half of a sleeve and its cuff.
+fn own(limb: usize, [elbow, hand]: [Vec3; 2]) -> Mat4 {
+    match limb {
+        1 => along(elbow, hand),
+        2 => {
+            let way = (hand - elbow).normalize_or(Vec3::Z);
+            Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Y, way), hand)
+        }
+        _ => NOWHERE,
+    }
+}
+
+impl Robes {
+    /// All of them under the room, of `cloth`.
+    pub fn new(works: &mut super::Works<'_>, cloth: StandardMaterial) -> Option<Self> {
+        let [near, across, far] = robe::robes();
+        let here = [(0.0, &near), (ACROSS, &across), (FAR, &far)];
+        let there = [(0.0, &across), (FAR, &far)];
+        Some(Self {
+            here: Rail::new(works, cloth, &here, MOST)?,
+            there: Rail::new(works, cloth, &there, OTHERS)?,
+            hang: Vec::with_capacity(MOST),
+        })
     }
 
     /// Draws `all` in every one of `rooms`, and the player's own sleeve from elbow to hand.
@@ -208,61 +295,21 @@ impl Robes {
         &mut self,
         scene: &mut Scene,
         all: &[Figure],
-        (sleeve, hex): ([Vec3; 2], u32),
+        sleeve: ([Vec3; 2], u32),
         rooms: &Rooms,
     ) {
         self.hang.clear();
         self.hang.extend(all.iter().take(MOST).map(Hangs::of));
         let hang = &self.hang;
         let each = hang.len();
+        self.here.show(scene, each, each <= FEW, Some(sleeve), |i| {
+            Some((Mat4::IDENTITY, hang.get(i).filter(|one| !one.own)?))
+        });
         // Of many there are not so many rooms full.
-        let rooms = rooms.for_robes(each, ALL);
-        let count = each * rooms.len();
-        let who = |i: usize| -> Option<(Mat4, &Hangs)> {
-            let (room, one) = (rooms.get(i / each.max(1))?, hang.get(i % each.max(1))?);
-            (i >= each || !one.own).then_some((*room, one))
-        };
-        for (node, tinted) in [(self.body, true), (self.trim, false)] {
-            let Some(mesh) = scene.instanced_mesh_mut(node) else {
-                continue;
-            };
-            mesh.set_instance_count(count.max(1));
-            mesh.refit_matrices(|i, m| *m = who(i).map_or(NOWHERE, |(room, one)| room * one.body));
-            if tinted {
-                for i in 0..count {
-                    mesh.set_color_at(i, hang[i % each].colour);
-                }
-            }
-        }
-        let own = srgb_to_linear(hex_rgb(hex));
-        for (k, node) in self.limbs.iter().enumerate() {
-            let Some(mesh) = scene.instanced_mesh_mut(*node) else {
-                continue;
-            };
-            mesh.set_instance_count(1 + count * 2);
-            mesh.refit_matrices(|i, m| {
-                *m = match i.checked_sub(1) {
-                    // The player's own: the lower half and its cuff.
-                    None => match k {
-                        1 => along(sleeve[0], sleeve[1]),
-                        2 => {
-                            let way = (sleeve[1] - sleeve[0]).normalize_or(Vec3::Z);
-                            Mat4::from_rotation_translation(
-                                Quat::from_rotation_arc(Vec3::Y, way),
-                                sleeve[1],
-                            )
-                        }
-                        _ => NOWHERE,
-                    },
-                    Some(i) => who(i / 2).map_or(NOWHERE, |(room, one)| room * one.limbs[i % 2][k]),
-                };
+        let rooms = rooms.for_robes(each, OTHERS);
+        self.there
+            .show(scene, each * rooms.len(), false, None, |i| {
+                Some((*rooms.get(i / each.max(1))?, hang.get(i % each.max(1))?))
             });
-            if k < 2 {
-                mesh.set_color_at(0, own);
-                for i in 0..count * 2 {
-                    mesh.set_color_at(1 + i, hang[(i / 2) % each].colour);
-                }
-            }
-        }
     }
 }

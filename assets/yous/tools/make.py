@@ -38,7 +38,7 @@ def smooth(a, b, x):
     return k * k * (3 - 2 * k)
 
 
-def tiles(name, n, count, joint, tints, grout, dome, chips, seed):
+def tiles(name, n, count, joint, tints, grout, dome, chips, seed, uneven=0.028):
     """`count` tiles to a side: colour, height and roughness."""
     r = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n] / n * count
@@ -54,8 +54,8 @@ def tiles(name, n, count, joint, tints, grout, dome, chips, seed):
     face = smooth(joint, joint + 0.02, d)
     pick = r.integers(0, len(tints), (count, count))
     tone = np.array(tints)[pick]
-    shade = 1 + 0.028 * r.standard_normal((count, count))
-    lean = r.standard_normal((2, count, count)) * 0.012
+    shade = 1 + uneven * r.standard_normal((count, count))
+    lean = r.standard_normal((2, count, count)) * 0.43 * uneven
     glaze = noise(n, count * 2, seed + 3, 3)
     pool = smooth(0.0, 0.16, d)
     col = tone[j, i] * shade[j, i][..., None]
@@ -86,11 +86,13 @@ def s(*c):
     return [k / 255 for k in c]
 
 
-tiles("tile", 2048, 12, 0.022, [s(233, 233, 226), s(230, 232, 226), s(234, 232, 223), s(227, 230, 226), s(231, 229, 219)],
-      s(146, 147, 142), 0.05, 0.022, 11)
+tiles("tile", 2048, 12, 0.022, [s(242, 241, 234), s(238, 240, 235), s(243, 238, 226), s(230, 236, 232), s(240, 235, 221), s(244, 244, 240)],
+      s(150, 150, 143), 0.13, 0.016, 11, 0.042)
 tiles("mosaic", 1024, 32, 0.055, [s(28, 118, 122), s(40, 139, 138), s(18, 96, 106), s(66, 160, 152), s(24, 108, 124), s(102, 178, 164),
-      s(14, 82, 96), s(48, 146, 150)], s(176, 182, 172), 0.10, 0.0, 23)
-tiles("band", 1024, 24, 0.05, [s(196, 156, 74), s(176, 134, 56), s(214, 178, 98), s(160, 116, 44)], s(120, 112, 96), 0.10, 0.0, 31)
+      s(14, 82, 96), s(48, 146, 150)], s(150, 162, 154), 0.16, 0.0, 23, 0.06)
+tiles("stones", 1024, 32, 0.055, [s(232, 230, 224), s(248, 246, 240), s(206, 206, 202), s(240, 236, 228), s(222, 222, 220), s(252, 250, 246),
+      s(196, 198, 196), s(236, 234, 230)], s(150, 154, 150), 0.16, 0.0, 23, 0.06)
+tiles("band", 1024, 24, 0.05, [s(196, 156, 74), s(176, 134, 56), s(214, 178, 98), s(160, 116, 44)], s(120, 112, 96), 0.16, 0.0, 31, 0.06)
 
 
 def caustics(n):
@@ -138,11 +140,11 @@ falls(1024)
 def metal(n):
     """Brass that many hands have polished, with green where none gets to."""
     fine, wide, blot = noise(n, 90, 61, 3), noise(n, 4, 62, 4), noise(n, 9, 63, 5)
-    col = np.array(s(206, 164, 88)) * (1 + 0.05 * fine + 0.07 * wide)[..., None]
-    old = 0.7 * smooth(1.3, 2.4, blot)
+    col = np.array(s(238, 196, 112)) * (1 + 0.03 * fine + 0.05 * wide)[..., None]
+    old = 0.6 * smooth(1.9, 2.9, blot)
     col = col * (1 - 0.55 * old)[..., None] + np.array(s(92, 128, 104)) * (0.45 * old)[..., None]
     save("brass_albedo.jpg", col)
-    save("brass_roughness.jpg", 0.24 + 0.05 * np.abs(fine) + 0.06 * wide + 0.38 * old)
+    save("brass_roughness.jpg", 0.20 + 0.04 * np.abs(fine) + 0.05 * wide + 0.38 * old)
     save("brass_height.jpg", 0.5 + 0.03 * fine - 0.05 * old + 0.02 * wide, 95)
 
 
@@ -172,6 +174,50 @@ def terry(n):
 terry(512)
 
 
+def enamel(im, name):
+    """Makes a drawing small, lets its edge rust and saves it."""
+    im = im.resize((512, 512), Image.LANCZOS)
+    a = np.asarray(im) / 255.0
+    n = noise(512, 8, 91, 4)
+    edge = np.minimum.reduce([*np.mgrid[0:512, 0:512], *(511 - np.mgrid[0:512, 0:512])])
+    rust = smooth(1.7, 2.6, n + 2.2 * smooth(22, 0, edge))
+    a = a * (1 - 0.8 * rust)[..., None] + np.array(s(118, 64, 34)) * (0.8 * rust)[..., None]
+    save(f"{name}_albedo.jpg", a)
+
+
+def bridge():
+    """The same for the bank of the blue one: a bridge on its rope, half way down over the water, and which way it goes."""
+    k = 4
+    w, h = 512, 512
+    im = Image.new("RGB", (w * k, h * k), (238, 236, 226))
+    d = ImageDraw.Draw(im)
+    R = lambda *b: [v * k for v in b]
+    blue, brass, water = (52, 96, 176), (178, 138, 62), (112, 190, 196)
+    # Water between two banks, and a post on the far one.
+    d.rectangle(R(20, 392, 492, 492), fill=water)
+    for y in (412, 440, 468):
+        pts = [(x * k, (y + 5 * np.sin(x / 15)) * k) for x in range(20, 492, 2)]
+        d.line(pts, fill=(226, 242, 240), width=5 * k)
+    d.rectangle(R(20, 372, 118, 492), fill=(206, 200, 186))
+    d.rectangle(R(394, 372, 492, 492), fill=(206, 200, 186))
+    d.line(R(20, 372, 118, 372), fill=(120, 124, 120), width=7 * k)
+    d.line(R(394, 372, 492, 372), fill=(120, 124, 120), width=7 * k)
+    d.line(R(396, 372, 396, 96), fill=brass, width=15 * k)
+    d.ellipse(R(382, 78, 410, 106), fill=brass)
+    # Where it lies in the end, and where it is.
+    for x in range(124, 390, 34):
+        d.line(R(x, 366, x + 18, 366), fill=blue, width=9 * k)
+    end = (396 - 272 * np.cos(0.88), 366 - 272 * np.sin(0.88))
+    d.line(R(396, 96, *end), fill=(120, 124, 120), width=6 * k)
+    d.line(R(396, 366, *end), fill=blue, width=26 * k)
+    arc = [(396 - 215 * np.cos(t), 366 - 215 * np.sin(t)) for t in np.linspace(0.68, 0.20, 24)]
+    d.line([(x * k, y * k) for x, y in arc], fill=(216, 68, 44), width=11 * k)
+    x, y = arc[-1]
+    d.polygon(R(x - 4, y + 34, x - 22, y - 2, x + 18, y + 4), fill=(216, 68, 44))
+    d.rounded_rectangle(R(14, 14, 498, 498), 40 * k, outline=blue, width=14 * k)
+    enamel(im, "bridge")
+
+
 def signs():
     """Enamel: a bowl with a ball in it, four times as large as it is needed and then made small."""
     k = 4
@@ -192,16 +238,10 @@ def signs():
     d.ellipse(R(240, 250, 272, 282), fill=(238, 236, 226), outline=(52, 48, 44), width=5 * k)
     d.chord(R(116, 190, 396, 440), 14, 166, fill=brass, outline=(92, 66, 28), width=6 * k)
     d.polygon(R(256, 480, 228, 446, 284, 446), fill=green)
-    im = im.resize((w, h), Image.LANCZOS)
-    a = np.asarray(im) / 255.0
-    n = noise(512, 8, 91, 4)
-    edge = np.minimum.reduce([*np.mgrid[0:512, 0:512], *(511 - np.mgrid[0:512, 0:512])])
-    rust = smooth(1.7, 2.6, n + 2.2 * smooth(22, 0, edge))
-    a = a * (1 - 0.8 * rust)[..., None] + np.array(s(118, 64, 34)) * (0.8 * rust)[..., None]
-    save("sign_albedo.jpg", a)
+    enamel(im, "sign")
 
 
-def later():
+def hurry():
     """The cap of the taps. There is hot, there is cold, and there is this."""
     k = 4
     w, h = 384, 128
@@ -211,7 +251,7 @@ def later():
     d.rounded_rectangle([5 * k, 5 * k, (w - 5) * k, (h - 5) * k], 26 * k, outline=blue, width=6 * k)
     here = os.path.dirname(os.path.abspath(__file__))
     font = ImageFont.truetype(os.path.join(here, "../../shared/fonts/Inter-SemiBold.ttf"), 66 * k)
-    word = "LATER"
+    word = "HURRY"
     wide = [d.textlength(c, font=font) for c in word]
     gap = 9 * k
     x = (w * k - sum(wide) - gap * (len(word) - 1)) / 2
@@ -219,9 +259,172 @@ def later():
         d.text((x, h * k / 2), c, font=font, fill=blue, anchor="lm")
         x += step + gap
     a = np.asarray(im.resize((w, h), Image.LANCZOS)) / 255.0
-    save("later_albedo.jpg", a)
+    save("hurry_albedo.jpg", a)
+
+
+# What the frieze is laid of. No stone is anything else.
+SEA, DEEP, GOLD, MILK, SKY = 0, 1, 2, 3, 4
+PINK, GREEN, BLUE, RED, SUN, DARK, PALE = 5, 6, 7, 8, 9, 10, 11
+STONES = [(22, 104, 108), (12, 74, 84), (214, 172, 84), (240, 238, 226), (150, 214, 214), (236, 112, 146), (58, 178, 126),
+          (70, 128, 220), (218, 70, 46), (244, 184, 66), (18, 40, 48), (206, 236, 232)]
+FRIEZE = (384, 96)
+
+
+def frieze():
+    """The rules of the house in five pictures, for whoever reads no signs: three who wear robes, a ball and a bowl."""
+    k = 8
+    w, h = FRIEZE
+    im = Image.new("P", (w * k, h * k), SEA)
+    d = ImageDraw.Draw(im)
+    L = lambda pts, c, t: d.line([(x * k, y * k) for x, y in pts], fill=c, width=round(t * k), joint="curve")
+    P = lambda pts, c: d.polygon([(x * k, y * k) for x, y in pts], fill=c)
+    O = lambda x, y, r, c: d.ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=c)
+
+    def ball(x, y, r):
+        for a in range(6):
+            d.pieslice([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], a * 60 - 80, a * 60 - 20, fill=[RED, SUN, MILK][a % 3])
+
+    def robe(x, y, c, hands, up=(0, -1), size=1.0):
+        """Somebody of colour `c` with their feet at `x`, `y`, whose head would be along `up`; `hands` in their own frame."""
+        ux, uy = up
+        rx, ry = -uy, ux
+        at = lambda a, b: (x + (rx * a + ux * b) * size, y + (ry * a + uy * b) * size)
+        P([at(-11, 5), at(11, 5), at(6, 24), at(9, 39), at(-9, 39), at(-6, 24)], c)
+        for a in (-5, 5):
+            L([at(a, 2), at(a, 6)], MILK, 4.5 * size)
+        for side, (a, b) in zip((-1, 1), hands):
+            L([at(side * 8, 37), at((side * 11 + a) / 2, (30 + b) / 2 + 1), at(a, b)], c, 5.5 * size)
+            O(*at(a, b), 3.2 * size, MILK)
+        # A collar with nobody in it, and a belt.
+        L([at(-5, 40), at(0, 27)], MILK, 3 * size)
+        L([at(5, 40), at(0, 27)], MILK, 3 * size)
+        P([at(-4, 40), at(4, 40), at(0, 32)], DARK)
+        L([at(-7, 24), at(7, 24)], MILK, 2.6 * size)
+
+    def water(x, y, r):
+        O(x, y, r, SKY)
+        d.arc([(x - r + 3) * k, (y - r + 3) * k, (x + r - 3) * k, (y + r - 3) * k], 190, 275, fill=MILK, width=2 * k)
+        d.arc([(x - r + 1) * k, (y - r + 1) * k, (x + r - 1) * k, (y + r - 1) * k], 20, 120, fill=SEA, width=2 * k)
+
+    def falls(x, a, b):
+        for off in (-4, 0, 4):
+            L([(x + off, a), (x + off, b)], PALE if off else SKY, 1.6)
+
+    each = (w - 8) / 5
+    floor = h - 13
+    left = [4 + each * i for i in range(5)]
+    for i, x in enumerate(left):
+        P([(x + 2, 6), (x + each - 2, 6), (x + each - 2, floor + 5), (x + 2, floor + 5)], DEEP)
+        P([(x + 2, floor), (x + each - 2, floor), (x + each - 2, floor + 5), (x + 2, floor + 5)], GOLD)
+    mid = [x + each / 2 for x in left]
+
+    # The pink one winds the wheel, and a gate goes up.
+    x = mid[0]
+    for a in range(6):
+        t = a * np.pi / 3
+        L([(x + 2, floor - 28), (x + 2 + 14 * np.cos(t), floor - 28 + 14 * np.sin(t))], GOLD, 2)
+    d.arc([(x - 13) * k, (floor - 43) * k, (x + 17) * k, (floor - 13) * k], 0, 360, fill=GOLD, width=3 * k)
+    robe(x - 20, floor, PINK, [(8, 34), (14, 24)])
+    for g in range(5):
+        L([(x + 23 + g * 2.6, 12), (x + 23 + g * 2.6, 38)], GREEN, 1.5)
+    P([(x + 26, 52), (x + 31, 52), (x + 31, 62), (x + 26, 62)], MILK)
+    P([(x + 21, 53), (x + 36, 53), (x + 28.5, 43)], MILK)
+
+    # And throws a ball into the water, from where it falls to the green one, whose floor is the wall.
+    x = mid[1]
+    water(x, 34, 19)
+    ball(x + 3, 35, 8)
+    robe(x + 21, floor, PINK, [(-17, 36), (-12, 45)])
+    P([(x - 35.6, 6), (x - 32, 6), (x - 32, floor), (x - 35.6, floor)], GOLD)
+    robe(x - 32, 62, GREEN, [(-6, 34), (7, 34)], up=(1, 0), size=0.72)
+
+    # The green one lays it in the bowl.
+    x = mid[2]
+    for a in (-13, 0, 13):
+        L([(x + 13, 10), (x + 13 + a, 50)], GOLD, 1.4)
+    ball(x + 13, 46, 10)
+    d.chord([(x - 4) * k, (28) * k, (x + 30) * k, (66) * k], 8, 172, fill=GOLD)
+    robe(x - 17, floor, GREEN, [(14, 34), (17, 28)])
+
+    # Then the bridge comes down for the blue one.
+    x = mid[3]
+    P([(x - 34, floor), (x + 34, floor), (x + 34, floor + 5), (x - 34, floor + 5)], SKY)
+    P([(x - 35.6, floor - 4), (x - 22, floor - 4), (x - 22, floor + 5), (x - 35.6, floor + 5)], GOLD)
+    P([(x + 16, floor - 4), (x + 35.6, floor - 4), (x + 35.6, floor + 5), (x + 16, floor + 5)], GOLD)
+    L([(x - 22, floor - 4), (x + 17, floor - 4)], MILK, 3)
+    L([(x + 18, floor - 4), (x + 18, 20)], GOLD, 2.4)
+    L([(x + 18, 21), (x - 21, floor - 5)], MILK, 1.4)
+    robe(x - 6, floor - 6, BLUE, [(-15, 26), (15, 26)], size=0.92)
+
+    # All three stand on their plates at once.
+    x = mid[4] + 3
+    water(x, 45, 12)
+    P([(x - 11, floor - 2), (x + 11, floor - 2), (x + 11, floor + 1), (x - 11, floor + 1)], PINK)
+    robe(x, floor - 2, PINK, [(-13, 30), (13, 30)], size=0.6)
+    P([(x - 38.6, 34), (x - 35, 34), (x - 35, 56), (x - 38.6, 56)], GREEN)
+    robe(x - 35, 45, GREEN, [(-13, 30), (13, 30)], up=(1, 0), size=0.56)
+    P([(x - 11, 6), (x + 11, 6), (x + 11, 9), (x - 11, 9)], BLUE)
+    robe(x, 9, BLUE, [(-13, 30), (13, 30)], up=(0, 1), size=0.56)
+    for y, c in [(29, BLUE), (45, GREEN), (61, PINK)]:
+        O(x + 25, y, 6.2, GOLD)
+        O(x + 25, y, 4.4, c)
+
+    # Two rows of gold round it all, with a wave of milk between them.
+    for y in (1.5, h - 2):
+        L([(0, y), (w, y)], GOLD, 3)
+    for x in left + [w - 4]:
+        L([(x, 3), (x, h - 4)], GOLD, 3)
+    L([(x, 91 + 1.6 * np.sin(x / 6 * np.pi)) for x in np.arange(0, w, 0.5)], MILK, 1.7)
+
+    at = np.asarray(im)[k // 2 :: k, k // 2 :: k]
+    n = 8
+    r = np.random.default_rng(404)
+    tone = np.array(STONES)[at] / 255 * (1 + 0.085 * r.standard_normal((h, w)))[..., None]
+    y, x = np.mgrid[0 : h * n, 0 : w * n] / n
+    x = x + 0.10 * nd.gaussian_filter(r.standard_normal(x.shape), 9) * 9
+    y = y + 0.10 * nd.gaussian_filter(r.standard_normal(y.shape), 9) * 9
+    i, j = np.clip(x.astype(int), 0, w - 1), np.clip(y.astype(int), 0, h - 1)
+    u, v = np.abs(x - np.floor(x) - 0.5), np.abs(y - np.floor(y) - 0.5)
+    e = 0.5 - np.maximum(u, v)
+    face = smooth(0.02, 0.13, e)
+    lean = r.standard_normal((2, h, w)) * 0.10
+    save("frieze_albedo.jpg", tone[j, i] * face[..., None] + np.array(s(96, 116, 110)) * (1 - face)[..., None])
+    save("frieze_height.jpg", 0.3 + 0.5 * face + lean[0][j, i] * (x - i - 0.5) + lean[1][j, i] * (y - j - 0.5), 95)
+    save("frieze_roughness.jpg", 0.85 * (1 - face) + face * (0.12 + 0.08 * r.random((h, w)))[j, i])
+
+
+def planks(n):
+    """Boards of a bridge: blue paint that many wet feet have worn off along the middle."""
+    y, x = np.mgrid[0:n, 0:n] / n
+    count = 5
+    board = np.floor(y * count).astype(int)
+    r = np.random.default_rng(17)
+    grain = np.zeros((n, n))
+    for cells, k in [(40, 1.0), (110, 0.7), (260, 0.4)]:
+        g = r.standard_normal((cells, 6))
+        z = nd.zoom(np.pad(g, 3, mode="wrap"), (n / cells, n / 6), order=3, mode="nearest", grid_mode=True)
+        a, b = round(3 * n / cells), round(3 * n / 6)
+        grain += k * z[a : a + n, b : b + n]
+    grain /= grain.std()
+    tone = np.array([1.0, 0.9, 1.06, 0.95, 1.02])[board]
+    wood = np.array(s(178, 142, 100)) * ((1 + 0.10 * grain) * tone)[..., None]
+    grey = smooth(-0.5, 1.5, noise(n, 5, 18, 4))
+    wood = wood * (1 - 0.35 * grey)[..., None] + np.array(s(150, 142, 128)) * (0.35 * grey)[..., None]
+    v = y * count - board
+    edge = np.minimum(v, 1 - v)
+    walked = np.exp(-(((x - 0.5) / 0.25) ** 2))
+    worn = smooth(0.35, 0.75, 0.20 * noise(n, 9, 19, 5) + 0.13 * grain + 0.62 * walked + 0.55 * smooth(0.06, 0.0, edge) + 0.12)
+    paint = np.array(s(62, 116, 204)) * (1 + 0.05 * noise(n, 30, 20, 3))[..., None]
+    col = paint * (1 - worn)[..., None] + wood * worn[..., None]
+    gap = smooth(0.012, 0.03, edge)
+    save("plank_albedo.jpg", col * (0.25 + 0.75 * gap)[..., None])
+    save("plank_height.jpg", 0.35 * gap + 0.35 + 0.10 * (1 - worn) + 0.03 * grain * worn, 95)
+    save("plank_roughness.jpg", 0.34 * (1 - worn) + 0.66 * worn)
 
 
 if __name__ == "__main__":
     signs()
-    later()
+    bridge()
+    hurry()
+    frieze()
+    planks(1024)

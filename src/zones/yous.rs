@@ -34,10 +34,11 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-/// What the rooms go out into, far off.
-const HAZE: u32 = 0x9f_c4_d8;
 /// How far one state of the wheel is, in turns.
 const WHEEL_STATE: f32 = 0.25;
+
+/// How far from the eyes a ball can be taken: on the floor two and a half metres before one, and off a wall.
+const REACH: f32 = 3.0;
 
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
@@ -49,17 +50,15 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
 /// The room and what happens in it.
 fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
-    let mut scene = blank_scene(HAZE);
+    let mut scene = blank_scene(looks::HAZE);
     scene.set_environment(Some(
-        EnvironmentConfig::new(EnvironmentMap::sunset_sky(
-            256,
-            128,
-            Vec3::new(0.4, 0.6, 0.3),
-        ))
-        .with_intensity(0.10)
-        .with_skybox(false),
+        EnvironmentConfig::new(looks::reflected())
+            .with_intensity(1.0)
+            .with_skybox(false),
     ));
-    scene.fog = Some(Fog::new(HAZE, 24.0, 250.0));
+    scene.environment_intensity = 0.55;
+    scene.set_studio_fill_intensity(0.0);
+    scene.fog = Some(Fog::new(looks::HAZE, 20.0, 230.0));
     let stuff = Stuff::new(ctx, &mut scene);
     let looks::Built {
         looks,
@@ -94,7 +93,11 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     .with_texels_per_unit(20.0)
     .with_volume(Side::Pink.own(-within), Side::Pink.own(within));
     zone.baked = baked;
-    zone.post = crate::vision::without_ghosts(crate::look::base());
+    zone.post = crate::vision::without_ghosts(crate::look::with_shafts(
+        crate::look::base().with_exposure(1.15),
+        0.30,
+        0.0045,
+    ));
     zone.shots = shots();
 
     let yous = Shared::new(Yous::default());
@@ -158,12 +161,12 @@ fn furnish(
         wheel: Some(Wheel { travel, teeth }),
     };
     let hub = Side::Pink.own(Side::Pink.lies(WHEEL[0], WHEEL[1], WHEEL[2]));
-    let mut toys = vec![toy("wheel", "Turn", hub, 1.0, handles[0], 12)];
+    let mut toys = vec![toy("wheel", "Turn", hub, 0.55, handles[0], 12)];
     for side in Side::ALL {
         let [x, y, z] = plan::tap(side);
         let at = side.own(side.lies(x, y + 0.1, z - 0.15));
         let part = handles[1 + side as usize];
-        toys.push(toy("tap marked Later", "Turn", at, 0.5, part, 4));
+        toys.push(toy("the others", "Hurry", at, 0.5, part, 4));
     }
     let mark = |name, centre, radius| Mark {
         name,
@@ -197,6 +200,7 @@ fn furnish(
             apart: true,
             settles: true,
             one_handed: true,
+            reach: Some(REACH),
             ..FilmSet::default()
         }),
         items,

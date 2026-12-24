@@ -8,13 +8,16 @@ use relic::prelude::*;
 use super::mats::{Mats, Of};
 use super::{Works, put};
 use crate::interact::kit::{Parts, plain};
+use crate::zones::yous::bath::WOUND;
 use crate::zones::yous::plan::{
     self, BASKET, BOWL, BRIDGE, CAGE, IRIS, ISLAND, LAMP, LAMPS, MOAT, PLATE, SILL, Side, WHEEL,
 };
 use crate::zones::yous::state::{RINGS, Time, Yous};
-use pieces::{blades, bowl, bridge, cabins, plate, shutter, winch};
+use pieces::{blades, bowl, bridge, cabins, gauge, plate, shutter, winch};
+use studs::Studs;
 
 mod pieces;
+mod studs;
 
 /// The way of the chain, from the counterweight over two pulleys to the shutter's upper edge; how far apart its links
 /// are, and how many there are.
@@ -37,9 +40,12 @@ pub struct Fittings {
     blades: NodeId,
     lamps: [NodeId; 3],
     plates: [NodeId; 3],
-    pour: NodeId,
+    /// The weight at the cage that says how long the shutter stays up.
+    sinks: NodeId,
+    studs: Studs,
+    /// The water from each tap, and where it hits its basin.
+    pours: [[NodeId; 2]; 3],
     ring: NodeId,
-    splash: NodeId,
     ropes: [NodeId; 2],
     /// How far each of the plates has given way, `0.0..=1.0`, and when that was.
     gives: [f32; 3],
@@ -88,6 +94,8 @@ impl Fittings {
         let (wheel, weight, links) = winch(works, m);
         let bridge = bridge(works, m);
         let bowl = bowl(works, m);
+        let sinks = gauge(works, m);
+        let studs = Studs::new(works);
         let blades = blades(works, m);
 
         // The three great lamps: glass on a brass foot against the wall, with a hoop round it.
@@ -169,14 +177,14 @@ impl Fittings {
         let mut pour = Parts::new();
         pour.sheet(8, 6, |u, v| {
             let a = -u * TAU;
-            let r = 0.030 - 0.009 * v + 0.004 * (a * 2.0 + v * 14.0).sin();
+            let r = 0.036 - 0.009 * v + 0.004 * (a * 2.0 + v * 14.0).sin();
             (Vec3::new(r * a.cos(), -0.40 * v, r * a.sin()), [u, v])
         });
         let falls = StandardMaterial::new([1.0; 3], 0.0, 0.04)
             .with_transmission(1.0, 1.33)
             .with_thickness(0.03)
             .with_rim(0.1);
-        let pour = works.mover(pour.mesh(), falls, "yous-pour");
+        let pour = pour.mesh();
         // Where it hits the basin: a crown of drops that never comes to rest.
         let mut splash = Parts::new();
         for k in 0..14 {
@@ -191,11 +199,14 @@ impl Fittings {
                 Quat::IDENTITY,
             );
         }
-        let splash = works.mover(
-            splash.mesh(),
-            plain(0xf2_fb_ff, 0.1, 0.0).with_clearcoat(1.0, 0.05),
-            "yous-splash",
-        );
+        let splash = splash.mesh();
+        let drops = plain(0xf2_fb_ff, 0.1, 0.0).with_clearcoat(1.0, 0.05);
+        let pours = Side::ALL.map(|_| {
+            [
+                works.mover(pour.clone(), falls, "yous-pour"),
+                works.mover(splash.clone(), drops, "yous-splash"),
+            ]
+        });
         let mut ring = Parts::new();
         ring.ring(Vec3::ZERO, Vec3::Z, 1.0, 0.02);
         let ring = works.mover(
@@ -219,9 +230,10 @@ impl Fittings {
             blades,
             lamps,
             plates,
-            pour,
+            sinks,
+            studs,
+            pours,
             ring,
-            splash,
             ropes,
             gives: [0.0; 3],
             then: 0.0,
@@ -231,7 +243,7 @@ impl Fittings {
 
     /// Brings everything to where `yous` has it.
     pub fn show(&mut self, scene: &mut Scene, time: f32, yous: &Yous) {
-        let bath = yous.shown();
+        let bath = &yous.bath;
         let rises = Vec3::X * (bath.up * RISES);
         put(scene, self.shutter, rises, Quat::IDENTITY);
         put(scene, self.edge, rises, Quat::IDENTITY);
@@ -263,8 +275,15 @@ impl Fittings {
         self.ropes(scene, lies);
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
+        put(
+            scene,
+            self.sinks,
+            plan::gauge(bath.wound / WOUND),
+            Side::Green.turn().inverse(),
+        );
+        let come = self.studs.show(scene, dt, yous.lamps());
         for ((k, side), on) in Side::ALL.into_iter().enumerate().zip(yous.lamps()) {
-            for node in [self.lamps[k], self.plates[k]] {
+            for (node, on) in [(self.lamps[k], come[k]), (self.plates[k], on)] {
                 if let Some(mut node) = scene.node_mut_by_id(node) {
                     node.set_material(glow(side, on));
                 }
@@ -280,24 +299,16 @@ impl Fittings {
                 side.turn().inverse(),
             );
         }
-        let [x, y, z] = plan::tap(yous.side);
-        let turn = yous.side.turn().inverse();
-        for node in [self.pour, self.splash] {
-            scene.set_visible(node, yous.pours());
-        }
+        // Whichever tap it is, it runs from all of them: time is the same for everybody.
         let shakes = Quat::from_rotation_y(time * 23.0);
-        put(
-            scene,
-            self.pour,
-            yous.side.lies(x, y - 0.13, z - 0.24),
-            turn * shakes,
-        );
-        put(
-            scene,
-            self.splash,
-            yous.side.lies(x, y - 0.52, z - 0.24),
-            turn * shakes,
-        );
+        for (side, nodes) in Side::ALL.into_iter().zip(self.pours) {
+            let [x, y, z] = plan::tap(side);
+            let turn = side.turn().inverse() * shakes;
+            for (node, below) in nodes.into_iter().zip([0.13, 0.52]) {
+                scene.set_visible(node, yous.pours());
+                put(scene, node, side.lies(x, y - below, z - 0.24), turn);
+            }
+        }
         scene.set_visible(self.ring, yous.clap.is_some());
         if let Some(clap) = yous.clap {
             let k = clap.t / RINGS;
