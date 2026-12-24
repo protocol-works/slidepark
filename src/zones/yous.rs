@@ -58,7 +58,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     ));
     scene.environment_intensity = 0.55;
     scene.set_studio_fill_intensity(0.0);
-    scene.fog = Some(Fog::new(looks::HAZE, 20.0, 230.0));
+    scene.fog = Some(Fog::new(looks::HAZE, 26.0, 300.0));
     let stuff = Stuff::new(ctx, &mut scene);
     let looks::Built {
         looks,
@@ -94,9 +94,9 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     .with_volume(Side::Pink.own(-within), Side::Pink.own(within));
     zone.baked = baked;
     zone.post = crate::vision::without_ghosts(crate::look::with_shafts(
-        crate::look::base().with_exposure(1.15),
-        0.30,
-        0.0045,
+        crate::look::base().with_exposure(1.2),
+        0.55,
+        0.006,
     ));
     zone.shots = shots();
 

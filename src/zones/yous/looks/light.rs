@@ -17,7 +17,7 @@ pub use cast::bath as reflected;
 /// How far off the sun's lamp is.
 const FAR: f32 = 70.0;
 /// What the ball throws, and the walls it does so on.
-const THROWS: f32 = 52.0;
+const THROWS: f32 = 74.0;
 const WALLS: [Vec3; 6] = [
     Vec3::NEG_Z,
     Vec3::Z,
@@ -49,7 +49,7 @@ const fn hour(side: Side) -> Hour {
         Side::Pink => Hour {
             sun: Vec3::new(1.0, 0.42, 0.30),
             colour: 0xff_c8_a2,
-            bright: 15.0,
+            bright: 23.0,
             sky: (0xff_e4_da, 2.6),
             haze: 0xe2_c6_cc,
             walls: (0xff_f4_ee, 1.0),
@@ -58,7 +58,7 @@ const fn hour(side: Side) -> Hour {
         Side::Green => Hour {
             sun: Vec3::new(1.0, 0.34, 0.15),
             colour: 0xff_fb_ea,
-            bright: 18.0,
+            bright: 26.0,
             sky: (0xf2_fd_ff, 3.2),
             haze: 0xc4_e6_d8,
             walls: (0xf2_ff_f4, 1.12),
@@ -67,7 +67,7 @@ const fn hour(side: Side) -> Hour {
         Side::Blue => Hour {
             sun: Vec3::new(1.0, -0.34, -0.14),
             colour: 0xff_a8_5c,
-            bright: 14.0,
+            bright: 24.0,
             sky: (0xff_c0_8a, 2.0),
             haze: 0x7c_9c_d0,
             walls: (0xc8_da_ff, 0.80),
@@ -118,7 +118,7 @@ fn over() -> SpotLight {
         light + way * far,
         -way,
         0xff_e2_b8,
-        20.0 * far * far,
+        9.0 * far * far,
         far * 1.6,
         0.085,
     )
@@ -154,7 +154,12 @@ impl Lights {
             .with_cast_shadow(true)
             .with_shadow_bias(0.0006);
         let sun = scene.add_spot_light(first);
-        // Before the nets: only the first few lights are to be seen in the haze.
+        // Only the first four lights that cast something are to be seen in the haze. The nets would fill the whole room
+        // with it, so two lamps that light nothing take their places.
+        for _ in 0..2 {
+            let dark = SpotLight::new(Vec3::Y * 900.0, Vec3::Y, 0xff_ff_ff, 1e-4, 0.01, 0.1);
+            scene.add_spot_light(dark.with_cast_shadow(true));
+        }
         let patch = scene.add_spot_light(patch(Side::Pink, 0.0).with_gobo(patches[0]));
         let nets = WALLS.map(|way| {
             let net = SpotLight::new(Vec3::ZERO, way, 0xd0_f6_ff, THROWS, 26.0, 1.12);
@@ -167,7 +172,7 @@ impl Lights {
                 Side::Pink.own(at - Vec3::X * 0.03),
                 Side::Pink.own(at - Vec3::X * 3.0),
                 0xe8_f2_ff,
-                17.0,
+                13.0,
                 2.3,
                 2.3,
             ));

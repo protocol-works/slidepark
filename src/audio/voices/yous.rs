@@ -56,9 +56,9 @@ pub const VOICES: &[Voice] = &[
         8.0,
         &[
             t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
-            t(0.02, PianoNote, Used, 0.7).at_rate(0.375),
-            t(0.9, GlassClink, Used, 0.7).at_rate(0.75),
-            t(0.9, PianoNote, Used, 0.35).at_rate(0.75),
+            t(0.02, PianoNote, Used, 0.7).at_rate(0.5),
+            t(0.9, GlassClink, Used, 0.7).at_rate(1.0),
+            t(0.9, PianoNote, Used, 0.35).at_rate(1.0),
         ],
     )
     .spaced(0.3),
@@ -67,9 +67,9 @@ pub const VOICES: &[Voice] = &[
         8.0,
         &[
             t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
-            t(0.02, PianoNote, Used, 0.7).at_rate(0.4725),
-            t(0.9, GlassClink, Used, 0.7).at_rate(0.945),
-            t(0.9, PianoNote, Used, 0.35).at_rate(0.945),
+            t(0.02, PianoNote, Used, 0.7).at_rate(0.63),
+            t(0.9, GlassClink, Used, 0.7).at_rate(1.26),
+            t(0.9, PianoNote, Used, 0.35).at_rate(1.26),
         ],
     )
     .spaced(0.3),
@@ -78,9 +78,9 @@ pub const VOICES: &[Voice] = &[
         8.0,
         &[
             t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
-            t(0.02, PianoNote, Used, 0.7).at_rate(0.562),
-            t(0.9, GlassClink, Used, 0.7).at_rate(1.124),
-            t(0.9, PianoNote, Used, 0.35).at_rate(1.124),
+            t(0.02, PianoNote, Used, 0.7).at_rate(0.75),
+            t(0.9, GlassClink, Used, 0.7).at_rate(1.5),
+            t(0.9, PianoNote, Used, 0.35).at_rate(1.5),
         ],
     )
     .spaced(0.3),

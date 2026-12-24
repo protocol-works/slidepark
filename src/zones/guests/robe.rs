@@ -49,9 +49,19 @@ const CUT: [(f32, f32, f32, f32); 10] = [
 fn ring(v: f32) -> (f32, f32, f32, f32) {
     let at = v.clamp(0.0, 1.0) * (CUT.len() - 1) as f32;
     let i = (at as usize).min(CUT.len() - 2);
-    let (k, a, b) = (at - i as f32, CUT[i], CUT[i + 1]);
-    let mix = |a: f32, b: f32| a + (b - a) * k;
-    (mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2), mix(a.3, b.3))
+    let k = at - i as f32;
+    let (a, b) = (CUT[i], CUT[i + 1]);
+    let (before, after) = (CUT[i.saturating_sub(1)], CUT[(i + 2).min(CUT.len() - 1)]);
+    // Cloth has no corners: the line goes through every ring, and bends on the way.
+    let mix = |o: f32, a: f32, b: f32, z: f32| {
+        a + 0.5 * k * (b - o + k * (2.0 * o - 5.0 * a + 4.0 * b - z + k * (3.0 * (a - b) + z - o)))
+    };
+    (
+        mix(before.0, a.0, b.0, after.0),
+        mix(before.1, a.1, b.1, after.1),
+        mix(before.2, a.2, b.2, after.2),
+        mix(before.3, a.3, b.3, after.3).max(0.0),
+    )
 }
 
 /// A point of a body of half `w` by `d`, `a` radians round from the front.
@@ -87,9 +97,9 @@ enum Sole {
 const GRAINS: [Grain; 3] = [
     Grain {
         body: (64, 26),
-        lining: (24, 10),
-        collar: (7, 26),
-        sleeve: (18, 14),
+        lining: (40, 20),
+        collar: (7, 40),
+        sleeve: (32, 18),
         ball: (8, 14),
         cuff: 5,
         sole: Sole::Smooth,
@@ -251,15 +261,16 @@ fn sewn(grain: Grain) -> Robe {
         } else {
             robe_cloth::UPPER
         };
+        let creased = |turn: f32, v: f32| {
+            let near = if lower { 1.0 - v } else { v };
+            let deep = 0.0022 + 0.0068 * near * near;
+            let crease = deep * (v * 26.0 + (turn * 2.0).sin() * 1.7 + (turn + 1.0).cos()).sin();
+            (ra + (rb - ra) * v + crease, 1.0 - 0.06 * (turn * 2.0).cos())
+        };
         piece.cut(&mut parts, |cloth| {
             cloth.sheet(grain.sleeve.0, grain.sleeve.1, |u, v| {
                 let turn = u * TAU;
-                let near = if lower { 1.0 - v } else { v };
-                let deep = 0.0022 + 0.0068 * near * near;
-                let crease =
-                    deep * (v * 26.0 + (turn * 2.0).sin() * 1.7 + (turn + 1.0).cos()).sin();
-                let r = ra + (rb - ra) * v + crease;
-                let flat = 1.0 - 0.06 * (turn * 2.0).cos();
+                let (r, flat) = creased(turn, v);
                 (
                     Vec3::new(r * turn.cos() * flat, v, r * turn.sin()),
                     [turn * ra, v * 0.42],
@@ -269,12 +280,15 @@ fn sewn(grain: Grain) -> Robe {
         if lower {
             // Nobody's arm is in it: one looks into the dark.
             robe_cloth::INSIDE.cut(&mut parts, |cloth| {
-                cloth.sheet(grain.sleeve.0, 3, |u, v| {
+                cloth.sheet(grain.sleeve.0, grain.sleeve.1.max(3), |u, v| {
                     let turn = -u * TAU;
-                    let r = rb - 0.007;
                     let y = 1.0 - 0.7 * v;
+                    let (r, flat) = creased(turn, y);
+                    // It closes before the elbow.
+                    let shut = 1.0 - ((v - 0.75) / 0.25).clamp(0.0, 1.0).powi(2);
+                    let r = (r - 0.006) * shut;
                     (
-                        Vec3::new(r * turn.cos(), y, r * turn.sin()),
+                        Vec3::new(r * turn.cos() * flat, y, r * turn.sin()),
                         [turn.abs() * rb, 1.0 - 0.9 * v],
                     )
                 });

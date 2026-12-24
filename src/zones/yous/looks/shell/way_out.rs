@@ -14,7 +14,7 @@ pub const ACROSS: f32 = 0.85;
 /// How thick the roof is round it.
 const DEEP: f32 = 0.35;
 /// Where the robes hang along it, and how high the board is with their hooks.
-pub const HOOKS: [f32; 3] = [-0.55, -1.7, -2.85];
+pub const HOOKS: [f32; 3] = [-1.05, -1.95, -2.85];
 const BOARD: f32 = 2.16;
 /// How wide the mouth of the slide is.
 const HOLE: f32 = 0.86;
