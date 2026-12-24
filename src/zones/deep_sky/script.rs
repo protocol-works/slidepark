@@ -51,6 +51,12 @@ pub fn solve() -> Vec<Step> {
         Step::Shot("one-on-the-lamp"),
         Step::Wait(plan::LEFT - 10.0),
         Step::Shot("three-places"),
+        // Over the edge of the lawn, where the first of them went through the cloud.
+        Step::ShotFrom {
+            name: "light-below",
+            eye: Vec3::new(-4.6, EYES.y, 11.4),
+            target: PEDALO.with_y(plan::CLOUD),
+        },
         Step::Goggles,
         Step::Wait(1.0),
         Step::Shot("the-sea"),

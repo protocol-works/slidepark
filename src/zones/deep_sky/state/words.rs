@@ -2,7 +2,7 @@
 //! gives one after the other, and what there is to say about her empty places to somebody with a star in
 //! the hand.
 
-use super::super::plan::{self, BACK, BELLY, DRAWS, EYE, LEAVES};
+use super::super::plan::{self, BACK, BELLY, EYE, LEAVES};
 use super::show::Show;
 use super::thing::{At, Thing};
 use super::{FALLING, STARS, Sky};
@@ -12,6 +12,8 @@ type Hints = [&'static str; 3];
 
 /// For how many seconds something that has just happened is explained.
 const EXPLAINS: f32 = 20.0;
+/// How near to a shut place a star is held out to it. The arm is long, and she is large.
+const HOLDS_OUT: f32 = 3.6;
 
 /// What has just happened and wants a word.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -162,7 +164,8 @@ impl Sky {
         };
         let (at, filled) = (self.things[held].pose.position, self.filled());
         let berth = self.berth();
-        (0..STARS).any(|hole| !filled[hole] && berth.place(plan::hole(hole).0).distance(at) < DRAWS)
+        (0..STARS)
+            .any(|hole| !filled[hole] && berth.place(plan::hole(hole).0).distance(at) < HOLDS_OUT)
     }
 
     /// The line for the state it is all in.

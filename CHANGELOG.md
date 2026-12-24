@@ -125,8 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   glass with a galaxy in it. In the air one weighs a third, and clouds throw one up; in the water one swims. A
   thing keeps the weight of the world it was last picked up in, and that is the way to put her three missing
   stars back. She still has them when one arrives, and loses them before one's eyes, one after the other: through
-  the cloud, onto the lamp post and up to where one goes on falling; each leaves an outline in her that answers the
-  star in one's hand. In the sea her places are shut, with a bit of night between the leaves. A star that is let go in the
+  the cloud, onto the lamp post and up to where one goes on falling; each star is gold among
+  the blue ones and leaves a ring of gold in her, which answers the star in one's hand. In the sea her places are shut, with a bit of night between the leaves. A star that is let go in the
   wrong place waits over the nearest island, and the line at the top and the hint key say what the state of things
   asks for. The room wakes with every star: it is dark but for the moon and a few lamps at first, her light
   grows on the cloud, the islands and the lawn from star to star, and with the first of them the lamps of the
