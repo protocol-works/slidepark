@@ -21,7 +21,7 @@ impl Game {
             self.play.hud_mut().subtitle = None;
             return;
         }
-        let (mut steps, mut open, mut curtain) = (0, false, 0.0);
+        let (mut steps, mut open, mut curtain, mut puzzled) = (0, false, 0.0, false);
         let place = match self.mode {
             Mode::Walk { zone } => {
                 if let Some(loaded) = self.world.zone(zone) {
@@ -33,6 +33,7 @@ impl Game {
                     steps = u8::MAX.checked_shr(8 - u32::from(told.min(8))).unwrap_or(0);
                 }
                 curtain = acts.map_or(0.0, |acts| acts.curtain);
+                puzzled = acts.is_some_and(|acts| acts.puzzled);
                 Some(Place::room(zone))
             }
             Mode::Ride { link, .. } => Some(Place::Ride {
@@ -60,6 +61,7 @@ impl Game {
             open,
             viewer: hud.viewer,
             carrying: hud.carrying,
+            puzzled,
             hush,
         };
         self.narrator.step(dt, &now);

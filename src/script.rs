@@ -36,6 +36,15 @@ pub enum Step {
     SwimTo(Vec3),
     /// Write a screenshot named `<zone>-<name>`.
     Shot(&'static str),
+    /// Write one that somebody else would see: from `eye` towards `target`.
+    ShotFrom {
+        /// Its name, as in [`Step::Shot`].
+        name: &'static str,
+        /// Where they look from.
+        eye: Vec3,
+        /// Where to.
+        target: Vec3,
+    },
     /// Press E.
     Interact,
     /// Hold E for this many seconds (a valve that must be turned).
@@ -95,6 +104,8 @@ pub struct ScriptTick {
     pub input: Input,
     /// A screenshot to take after this tick, if a [`Step::Shot`] was reached.
     pub shot: Option<&'static str>,
+    /// Where that is taken from and what it looks at, if not what the player sees.
+    pub from: Option<(Vec3, Vec3)>,
     /// A strip of pictures to start, if a [`Step::Film`] was reached: its name, the number of
     /// pictures and the seconds between them.
     pub film: Option<(&'static str, u8, f32)>,
@@ -194,6 +205,10 @@ impl ScriptRunner {
             }
             Step::Shot(name) => {
                 out.shot = Some(name);
+                self.advance();
+            }
+            Step::ShotFrom { name, eye, target } => {
+                (out.shot, out.from) = (Some(name), Some((eye, target)));
                 self.advance();
             }
             Step::Interact => {

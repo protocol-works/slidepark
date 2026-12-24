@@ -338,6 +338,8 @@ pub struct Facts<'a> {
     pub eye: Vec3,
     /// See [`Self::feet`].
     pub look: Vec3,
+    /// How fast they move.
+    pub velocity: Vec3,
     /// Every item: where it is and what holds it.
     pub items: &'a [ItemState],
     /// Every item: its year and whether it has its colour.
@@ -508,11 +510,20 @@ pub struct Acts {
     /// Where the player is put, for this tick only and with the same reserve: feet, heading and pitch,
     /// the latter two in the frame [`Self::footing`] gives them.
     pub put: Option<(Vec3, f32, f32)>,
+    /// How fast the player moves from here on, whatever they did before, for this tick only: a cloud
+    /// that throws them, a current that has them.
+    pub speed: Option<Vec3>,
+    /// How high something holds the player's feet that moves and has no solid of its own, for this tick
+    /// only and after [`Self::carry`]: they stand there as on any floor.
+    pub stands: Option<f32>,
     /// Whether the diamond's lids shut and open once more on the same picture: whatever is done to the player
     /// in that tick happens behind them, as when the goggles are switched.
     pub blinks: bool,
     /// How far the player is carried in this tick, as by a floor that moves.
     pub carry: Vec3,
+    /// Whether the player has tried the same thing in vain so often that the narrator should say what
+    /// they say to whoever is stuck.
+    pub puzzled: bool,
     /// Whether the player has laid the goggles down for good.
     pub lays_goggles: bool,
     /// Whether the player has gone through the room's first doorway into another
@@ -527,6 +538,8 @@ impl Acts {
         self.toast = None;
         self.diamond = false;
         self.put = None;
+        self.speed = None;
+        self.stands = None;
         self.blinks = false;
         self.carry = Vec3::ZERO;
         self.onward = false;

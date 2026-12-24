@@ -586,6 +586,7 @@ impl FilmState {
             feet: walker.map(|(walker, _, _)| walker.feet),
             eye: walker.map_or(Vec3::ZERO, |(_, eye, _)| eye),
             look: walker.map_or(Vec3::NEG_Z, |(_, _, look)| look),
+            velocity: walker.map_or(Vec3::ZERO, |(walker, _, _)| walker.velocity),
             items,
             tints: &self.tints,
             warmth: &self.warmth,

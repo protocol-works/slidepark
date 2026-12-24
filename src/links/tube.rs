@@ -116,6 +116,9 @@ pub struct TubeStyle {
     /// by the sun. Its wall then takes its colour from the section alone, and nothing in its
     /// pattern depends on where it stands, so one ride can be joined to any number of mouths.
     pub lamps: bool,
+    /// Whether somebody on an open stretch sees the outside of its closed ones: they are gelcoat in
+    /// the colour of their section then, the steel at the ends too.
+    pub seen: bool,
 }
 
 impl Default for TubeStyle {
@@ -134,6 +137,7 @@ impl Default for TubeStyle {
             open_half_arc: OPEN_HALF_ARC,
             sun_color: [1.0, 0.58, 0.28],
             lamps: false,
+            seen: false,
         }
     }
 }
@@ -254,6 +258,21 @@ pub fn add_tube(
                 .with_name("tube-sleeve")
                 .with_cast_shadow(false),
             );
+            if style.seen {
+                let outside = Ring {
+                    radius: radius + 0.016,
+                    ..ring
+                };
+                let coat = StandardMaterial::new(tint(section.color, 0.9), 0.0, 0.42);
+                scene.add(
+                    Mesh::new(
+                        Geometry::custom(shell(rail, from, to, &outside, false)),
+                        coat.with_roughness_map(paint_rough),
+                    )
+                    .with_name("tube-section")
+                    .with_cast_shadow(true),
+                );
+            }
         } else {
             let renewed = *original.get_or_insert(section.color) != section.color;
             let pair =

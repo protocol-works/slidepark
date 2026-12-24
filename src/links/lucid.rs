@@ -5,25 +5,39 @@
 //! ride it is, and Terminus needs one lining at each of its mouths. What a ride has of its own lies
 //! between them.
 //!
-//! Plain closed tubes for now.
+//! - `lucid/down.rs`: the star tube, down through the cloud into the sea; `lucid/through.rs`: the way
+//!   back, through the whale; `lucid/kit.rs`: iron, gilt and lit glass for both; `lucid/strike.rs`: what
+//!   rings under the rider's hand.
+//!
+//! The others are plain closed tubes for now.
+
+mod down;
+mod kit;
+pub mod strike;
+mod through;
 
 use relic::prelude::*;
 
-use super::rail::{Rail, RideSpec};
+use super::cord::{Aboard, Cord};
+use super::rail::{Pace, Rail, RideSpec};
 use super::slides::course::Course;
 use super::tube::{Form, Section, TubeStyle, Wear, add_tube};
 use super::{Bore, Link, RideMark};
-use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
+use crate::interact::kit::find;
+use crate::shared::Shared;
+use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 
 /// The gelcoat at both ends of every one of them, sRGB.
 const ENDS: u32 = 0x8f86b8;
-/// How much of a ride at either end has that colour, as a fraction of its length.
+/// How much of a plain ride at either end has that colour, as a fraction of its length. One with an open
+/// stretch has its own colour where the roof stops, and nowhere else.
 const END: f32 = 0.25;
 /// The straight every course starts with, and the one it ends with: length and fall in metres.
 const PLATFORM: (f32, f32) = (16.0, 1.6);
 const RUN_IN: (f32, f32) = (10.0, 1.0);
 /// The flumes are banked for a rider at this speed (metres per second), up to this angle.
 const BANK: (f32, f32) = (7.5, 0.7);
+const SLOW_BANK: (f32, f32) = (5.0, 0.45);
 
 /// What their tubes look like.
 fn style() -> TubeStyle {
@@ -42,6 +56,22 @@ fn style() -> TubeStyle {
     }
 }
 
+/// Builds what a ride has outside its tube, once that is there, and returns how it moves. A node called
+/// [`kit::RIDER`], if there is one, goes with the rider. Nothing may come nearer to the ride than the
+/// radius of the tube and a hand's width, nor stand round its closed ends. How the ride is going is in
+/// the last of what it is given.
+type Dress =
+    fn(&mut Scene, &mut BuildCtx<'_>, &Rail, &Shared<Aboard>) -> BuildResult<Option<Animator>>;
+
+/// What the rider can put a hand out to on the way.
+struct Hand {
+    verb: &'static str,
+    object: &'static str,
+    /// From where to where, and where the scripted player does it, as fractions of the ride's length.
+    within: (f32, f32),
+    scripted: &'static [f32],
+}
+
 /// One ride.
 struct Ride {
     /// Its course between the two straights.
@@ -50,29 +80,80 @@ struct Ride {
     color: u32,
     /// Pictures for the playthrough, as fractions of its length.
     marks: &'static [(f32, &'static str)],
+    /// The stretch without a roof, as fractions of its length.
+    open: Option<(f32, f32)>,
+    /// How fast it goes where, if not by its fall alone.
+    pace: &'static [Pace],
+    bank: (f32, f32),
+    /// How dark corners are: in vapour they show through what hides them.
+    corners: f32,
+    /// What there is to see from the open stretch, and to touch.
+    dress: Option<Dress>,
+    hand: Option<Hand>,
+}
+
+/// A plain closed tube of `color` along `middle`.
+const fn plain(middle: fn(Course) -> Course, color: u32) -> Ride {
+    Ride {
+        middle,
+        color,
+        marks: &[(0.5, "half-way")],
+        open: None,
+        pace: &[],
+        bank: BANK,
+        corners: 1.0,
+        dress: None,
+        hand: None,
+    }
 }
 
 fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     let course = Course::start(Vec3::ZERO, 0.0).straight(PLATFORM.0, PLATFORM.1);
     let points = (ride.middle)(course).straight(RUN_IN.0, RUN_IN.1).finish();
-    let rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3).banked(BANK.0, BANK.1);
+    let rail =
+        Rail::from_curve(&CatmullRomCurve::new(points), 0.3).banked(ride.bank.0, ride.bank.1);
     let length = rail.length();
-    let style = style();
+    let style = TubeStyle {
+        seen: ride.open.is_some(),
+        ..style()
+    };
+    let own = ride.open.unwrap_or((END, 1.0 - END));
     let mut scene = blank_scene(0x000000);
     scene.ambient_light = AmbientLight::new(0xf0e8ff, 0.05);
     add_tube(&mut scene, ctx, &rail, &style, &|_, mid| Section {
-        color: if (END..1.0 - END).contains(&(mid / length)) {
+        color: if (own.0..own.1).contains(&(mid / length)) {
             ride.color
         } else {
             ENDS
         },
-        form: Form::Closed,
+        form: match ride.open {
+            Some((from, to)) if (from..to).contains(&(mid / length)) => Form::Open,
+            _ => Form::Closed,
+        },
     })?;
+    let aboard = Shared::<Aboard>::default();
+    let animate = match ride.dress {
+        Some(dress) => dress(&mut scene, ctx, &rail, &aboard)?,
+        None => None,
+    };
+    let carriage = find(&scene, kit::RIDER).first().copied();
+    let mut spec = RideSpec::slide(style.radius);
+    // In the open there is a horizon, and it stays level.
+    spec.level = ride.open.is_some();
+    // Without contact shadows, as in the Deep Sky, for the same reason.
+    let mut post = crate::vision::without_ghosts(crate::look::base())
+        .with_exposure(1.05)
+        .with_contact_shadows(ContactShadowConfig::disabled());
+    post.ssao.intensity *= ride.corners;
     Ok(Link {
         scene,
         rail,
-        ride: RideSpec::slide(style.radius),
-        post: crate::look::base().with_exposure(1.05),
+        ride: if ride.pace.is_empty() {
+            spec
+        } else {
+            spec.with_pace(ride.pace)
+        },
+        post,
         shots: Vec::new(),
         marks: (ride.marks.iter())
             .map(|&(at, name)| RideMark { at, name })
@@ -83,80 +164,251 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             gaze: &[],
             signs: None,
         }),
-        cord: None,
-        carriage: None,
+        cord: ride.hand.as_ref().map(|hand| Cord {
+            verb: hand.verb,
+            object: hand.object,
+            within: hand.within,
+            scripted: hand.scripted.to_vec(),
+            aboard,
+        }),
+        carriage,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
-        animate: None,
+        animate,
     })
 }
 
 /// To the Deep Sky.
 pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
-        middle: |course| course.arc(9.0, 120.0, 4.0).arc(11.0, -90.0, 3.6),
+        middle: |course| {
+            course
+                .arc(13.0, 150.0, 4.2)
+                .arc(13.0, -70.0, 1.4)
+                // Under the cloud, up again and along over it, and down for good.
+                .straight(9.0, 3.6)
+                .arc(13.0, 45.0, 0.2)
+                .straight(9.0, -3.8)
+                .arc(13.0, -45.0, -0.3)
+                .straight(14.0, 6.0)
+                .arc(13.0, -170.0, 3.2)
+                .arc(14.0, 60.0, 1.4)
+        },
         color: 0x3f5f9c,
-        marks: &[(0.5, "half-way")],
+        marks: &[
+            (0.120, "star-tube"),
+            (0.196, "it-rings"),
+            (0.275, "star-lamps"),
+            (0.342, "into-the-cloud"),
+            (0.370, "in-the-cloud"),
+            (0.384, "it-is-the-sea"),
+            (0.435, "under-the-cloud"),
+            (0.492, "up-again"),
+            (0.524, "they-leap"),
+            (0.556, "over-the-cloud"),
+            (0.588, "in-again"),
+            (0.625, "down-for-good"),
+            (0.705, "the-shoal"),
+            (0.790, "round-the-trough"),
+            (0.872, "into-the-mouth"),
+            (0.908, "the-sea-in-it"),
+        ],
+        open: Some(down::OPEN),
+        pace: &[
+            Pace {
+                at: 0.0,
+                speed: 4.0,
+            },
+            Pace {
+                at: 0.1,
+                speed: 5.0,
+            },
+            Pace {
+                at: 0.33,
+                speed: 4.0,
+            },
+            Pace {
+                at: 0.362,
+                speed: 3.0,
+            },
+            Pace {
+                at: 0.392,
+                speed: 3.0,
+            },
+            Pace {
+                at: 0.43,
+                speed: 4.8,
+            },
+            Pace {
+                at: 0.49,
+                speed: 3.0,
+            },
+            Pace {
+                at: 0.54,
+                speed: 3.5,
+            },
+            Pace {
+                at: 0.595,
+                speed: 3.0,
+            },
+            Pace {
+                at: 0.625,
+                speed: 4.4,
+            },
+            Pace {
+                at: 0.89,
+                speed: 4.0,
+            },
+            Pace {
+                at: 1.0,
+                speed: 6.0,
+            },
+        ],
+        bank: BANK,
+        corners: 0.0,
+        dress: Some(down::dress),
+        hand: Some(Hand {
+            verb: "Ring",
+            object: "glass rod",
+            within: down::REACH,
+            scripted: &[0.163, 0.188, 0.212, 0.690, 0.775],
+        }),
     };
     build(ctx, &ride)
 }
 
-/// And back.
+/// And back, through the whale.
 pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
-        middle: |course| course.arc(10.0, -130.0, 4.6),
+        middle: |course| {
+            course
+                // Down her throat, and aside to where the round about her heart begins.
+                .straight(14.5, 1.0)
+                .arc(8.4, -35.0, 0.2)
+                .arc(8.4, 35.0, 0.2)
+                // Once and a half round it.
+                .arc(4.9, 540.0, 3.9)
+                // Up and out by the blowhole.
+                .straight(6.5, -0.3)
+                .arc(8.4, 45.0, -3.0)
+                .arc(8.4, -45.0, -4.4)
+                .straight(13.0, -2.6)
+                // Over her brow, back towards her, along her side and away.
+                .arc(13.0, 214.0, 3.1)
+                .straight(12.0, 1.4)
+                .arc(12.0, -124.0, 1.6)
+                .straight(7.0, 0.6)
+        },
         color: 0x3f7f9c,
-        marks: &[(0.5, "half-way")],
+        marks: &[
+            (0.095, "her-throat"),
+            (0.135, "her-heart"),
+            (0.225, "round-her-heart"),
+            (0.300, "it-answers"),
+            (0.445, "up-to-the-light"),
+            (0.480, "blowhole"),
+            (0.547, "over-the-cloud"),
+            (0.755, "she-blows"),
+            (0.815, "her-side"),
+        ],
+        open: Some(through::OPEN),
+        pace: &[
+            Pace {
+                at: 0.0,
+                speed: 4e+00,
+            },
+            Pace {
+                at: 0.08,
+                speed: 3e+00,
+            },
+            Pace {
+                at: 0.13,
+                speed: 3e+00,
+            },
+            Pace {
+                at: 0.41,
+                speed: 3e+00,
+            },
+            Pace {
+                at: 0.47,
+                speed: 5e+00,
+            },
+            Pace {
+                at: 0.55,
+                speed: 6e+00,
+            },
+            Pace {
+                at: 0.7,
+                speed: 5e+00,
+            },
+            Pace {
+                at: 0.84,
+                speed: 6e+00,
+            },
+            Pace {
+                at: 0.95,
+                speed: 6e+00,
+            },
+            Pace {
+                at: 1.0,
+                speed: 6e+00,
+            },
+        ],
+        bank: SLOW_BANK,
+        corners: 1.0,
+        dress: Some(through::dress),
+        hand: Some(Hand {
+            verb: "Strike",
+            object: "rib",
+            within: through::REACH,
+            scripted: &[0.215, 0.240, 0.262],
+        }),
     };
     build(ctx, &ride)
 }
 
 /// To the Cutting Room.
 pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(9.0, -110.0, 4.0).arc(9.0, -80.0, 3.0),
-        color: 0xb8704a,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(
+            |course| course.arc(9.0, -110.0, 4.0).arc(9.0, -80.0, 3.0),
+            0xb8704a,
+        ),
+    )
 }
 
 /// And back.
 pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(10.0, 130.0, 4.6),
-        color: 0xc8904a,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(ctx, &plain(|course| course.arc(10.0, 130.0, 4.6), 0xc8904a))
 }
 
 /// To the Other Yous.
 pub(super) fn terminus_to_yous(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(9.0, 100.0, 3.6).arc(9.0, 100.0, 3.6),
-        color: 0x4f9c74,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(
+            |course| course.arc(9.0, 100.0, 3.6).arc(9.0, 100.0, 3.6),
+            0x4f9c74,
+        ),
+    )
 }
 
 /// And back.
 pub(super) fn yous_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(12.0, -120.0, 5.0),
-        color: 0x74ac64,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(|course| course.arc(12.0, -120.0, 5.0), 0x74ac64),
+    )
 }
 
 /// To the last door.
 pub(super) fn terminus_to_last_door(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    let ride = Ride {
-        middle: |course| course.arc(9.0, 150.0, 5.4).arc(9.0, -150.0, 5.4),
-        color: 0xc86a94,
-        marks: &[(0.5, "half-way")],
-    };
-    build(ctx, &ride)
+    build(
+        ctx,
+        &plain(
+            |course| course.arc(9.0, 150.0, 5.4).arc(9.0, -150.0, 5.4),
+            0xc86a94,
+        ),
+    )
 }

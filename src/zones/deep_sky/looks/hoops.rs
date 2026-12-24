@@ -1,0 +1,170 @@
+//! Hoops to leap through from cloud to cloud, as at a circus: iron, with bulbs all the way round, each
+//! on a pole that goes down through the great cloud to the bed of the sea. The bulbs swell with light
+//! for whoever comes through.
+
+use std::f32::consts::{PI, TAU};
+
+use relic::prelude::*;
+
+use super::super::plan::{self, BED, HOOP as WIDE};
+use super::super::state::Sky;
+use super::sparks::{self, Spark};
+use super::unseen;
+use crate::interact::kit::Parts;
+use crate::zone::{BuildCtx, BuildResult};
+
+/// How many bulbs a hoop has.
+const BULBS: u32 = 26;
+/// Seconds in which the bulbs swell and calm down.
+const SWELLS: f32 = 0.7;
+
+/// Milk glass with a filament behind it. Uniform 0 = (how bright, nothing, how far
+/// round a swell of light has come, how much it lights).
+const BULB_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let away = scene.camera_pos.xyz - in.world_pos;
+    let far = length(away);
+    let round = abs(dot(normalize(in.world_normal), away / max(far, 0.01)));
+    let how = model.custom[0];
+    // Two swells run up either side of it, no faster than somebody walks.
+    let runs = 0.5 + 0.5 * cos((in.uv.x * 2.0 - how.z) * 6.2831853);
+    let c = vec3<f32>(1.0, 0.62, 0.26) * (0.5 + 1.1 * round) + vec3<f32>(1.0, 0.86, 0.62) * pow(round, 4.0) * 1.3;
+    return vec4<f32>(c * (how.x + how.w * runs) * exp(-far * 0.010), 1.0);
+}
+"#;
+
+struct Hoop {
+    at: Vec3,
+    bulbs: NodeId,
+    halo: NodeId,
+    swell: f32,
+}
+
+pub struct Hoops {
+    all: Vec<Hoop>,
+    then: f32,
+}
+
+impl Hoops {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let iron = (ctx.assets.material(scene, "links", "tram_paint", 0.8)?)
+            .with_color_hex(0x181e26)
+            .with_normal_scale(0.14)
+            .with_rim(0.0);
+        // The poles have stood in the sea, or will.
+        let grey = (ctx.assets.material(scene, "links", "rust_steel", 1.3)?)
+            .with_color_hex(0xb4c0c2)
+            .with_metallic(0.0)
+            .with_rim(0.0);
+        let mut frames = Parts::new();
+        let mut poles = Parts::new();
+        let mut all = Vec::new();
+        for (at, way) in plan::hoops() {
+            let side = way.cross(Vec3::Y);
+            let on = |a: f32, r: f32| at + (side * a.sin() + Vec3::Y * a.cos()) * r;
+            // Two rings with struts between them, a channel for the bulbs.
+            for (r, tube) in [(WIDE, 0.026), (WIDE + 0.17, 0.034)] {
+                let round: Vec<Vec3> = (0..=64).map(|k| on(k as f32 / 64.0 * TAU, r)).collect();
+                frames.bent(&round, tube, 6);
+            }
+            for k in 0..BULBS * 2 {
+                let a = k as f32 / (BULBS * 2) as f32 * TAU;
+                let back = way * if k % 2 == 0 { 0.05 } else { -0.05 };
+                // Every other one stops short of a pair of bulbs, and holds it.
+                if k % 2 == 0 {
+                    frames.rod(on(a, WIDE) + back, on(a, WIDE + 0.17) - back, 0.010, 4);
+                } else {
+                    frames.rod(on(a, WIDE + 0.135), on(a, WIDE + 0.17), 0.024, 6);
+                }
+            }
+            // The pole, with a collar and two scrolls that hold the hoop.
+            let foot = on(PI, WIDE + 0.17);
+            poles.rod(foot.with_y(BED - 0.5), foot, 0.062, 14);
+            frames.turned(
+                &[
+                    (0.0, -0.42),
+                    (0.085, -0.42),
+                    (0.105, -0.36),
+                    (0.075, -0.28),
+                    (0.075, -0.06),
+                    (0.12, 0.0),
+                    (0.0, 0.03),
+                ],
+                16,
+                foot,
+                Quat::IDENTITY,
+            );
+            for turn in [-1.0_f32, 1.0] {
+                let scroll: Vec<Vec3> = (0..=22)
+                    .map(|i| {
+                        let k = i as f32 / 22.0;
+                        let a = -0.4 + k * k * 7.2;
+                        let r = 0.36 * (1.0 - 0.78 * k);
+                        let middle = foot + side * (turn * 0.40) - Vec3::Y * 0.30;
+                        middle + side * (-turn * a.cos() * r) + Vec3::Y * (a.sin() * r)
+                    })
+                    .collect();
+                frames.bent(&scroll, 0.017, 5);
+            }
+            let mut glass = Parts::new();
+            let mut halos = Vec::new();
+            for k in 0..BULBS {
+                let turn = (k as f32 + 0.5) / BULBS as f32;
+                let a = turn * TAU;
+                // One on either side of the channel.
+                for face in [-1.0, 1.0] {
+                    let foot = on(a, WIDE + 0.085) + way * (face * 0.07);
+                    let out = Quat::from_rotation_arc(Vec3::Y, way * face);
+                    glass.sheet(10, 6, |u, v| {
+                        let (b, c) = (-u * TAU, v * PI);
+                        let r = 0.062 * c.sin().powf(0.85);
+                        let q = out * Vec3::new(b.cos() * r, 0.080 * c.cos(), b.sin() * r);
+                        (foot + q, [turn, v])
+                    });
+                }
+                halos.push(Spark {
+                    at: on(a, WIDE + 0.085),
+                    size: 0.42,
+                    warm: 1.0,
+                });
+            }
+            let halo = unseen(
+                Geometry::custom(sparks::mesh(&halos)),
+                sparks::lit(0.25, 0.0, 0.0),
+                "hoop-halos",
+            );
+            let look = ShaderMaterial::from_fragment(BULB_WGSL).with_double_sided(true);
+            let bulbs = unseen(Geometry::custom(glass.mesh()), look, "hoop-bulbs");
+            all.push(Hoop {
+                at,
+                bulbs: scene.add(bulbs.with_frustum_culled(true)),
+                halo: scene.add(halo),
+                swell: 0.0,
+            });
+        }
+        let frames = Mesh::new(Geometry::custom(frames.mesh()), iron).with_name("hoops");
+        scene.add(frames);
+        scene.add(Mesh::new(Geometry::custom(poles.mesh()), grey).with_name("hoop-poles"));
+        Ok(Self { all, then: 0.0 })
+    }
+
+    /// `woken` is how far the night has woken with the whale.
+    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky, woken: f32) {
+        let dt = (time - self.then).clamp(0.0, 0.1);
+        self.then = time;
+        for hoop in &mut self.all {
+            let near = sky.eye.distance(hoop.at) < WIDE + 0.6;
+            let to = f32::from(u8::from(near));
+            hoop.swell += (to - hoop.swell) * (1.0 - (-dt / SWELLS).exp());
+            if let Some(shader) = scene.shader_mut(hoop.bulbs) {
+                let turn = time / 5.0 % 1.0;
+                let own = 0.42 + 0.60 * woken;
+                shader.uniforms[0] = [own + 0.8 * hoop.swell, 0.0, turn, own + 0.7 * hoop.swell];
+            }
+            if let Some(shader) = scene.shader_mut(hoop.halo) {
+                shader.uniforms[0][0] = 0.17 + 0.32 * woken + 0.45 * hoop.swell;
+            }
+        }
+    }
+}

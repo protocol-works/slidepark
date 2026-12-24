@@ -3,6 +3,8 @@
 
 use std::f32::consts::PI;
 
+use relic::prelude::Vec3;
+
 use crate::game::{Event, Game, Mode};
 use crate::input::Input;
 use crate::route::{Later, MOUTHS};
@@ -21,7 +23,7 @@ const TITLE_SECONDS: f32 = 2.0;
 const GOES_IN: f32 = 0.9;
 const LOOKS_ROUND: f32 = 2.0;
 /// Longest playthrough, in seconds of game time.
-const TIME_LIMIT: f32 = 3600.0;
+const TIME_LIMIT: f32 = 4800.0;
 /// Where the full route ends: the second time the player reaches it, after everything.
 const LAST_STOP: usize = GREENHOUSE;
 
@@ -38,10 +40,12 @@ pub enum Route {
 }
 
 /// What one tick of the playthrough produced.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tick {
     /// A screenshot to take now, named `<scene>-<mark>`.
     pub shot: Option<String>,
+    /// Where it is taken from and what it looks at, if not what the player sees.
+    pub from: Option<(Vec3, Vec3)>,
     /// The playthrough is over.
     pub done: bool,
 }
@@ -258,6 +262,7 @@ impl Playthrough {
             input = scripted.input;
             if let Some(name) = scripted.shot {
                 tick.shot = Some(format!("{scene_before}-{name}"));
+                tick.from = scripted.from;
             }
             if let Some((name, frames, every)) = scripted.film.filter(|_| self.filming) {
                 self.film = Some(Film {

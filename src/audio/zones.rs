@@ -121,6 +121,8 @@ pub fn bed(zone: &str) -> usize {
         "pier" => 3,
         "hotel" => 1,
         "miniature" => 0,
+        // Wind over the great cloud.
+        "deep-sky" => 0,
         _ => HILLSIDE_BED,
     }
 }

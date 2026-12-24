@@ -59,6 +59,12 @@ whatever is picked up goes on falling the way things fell where it was picked up
 | `--zone` | The room | Its puzzle |
 | --- | --- | --- |
 | `terminus` | The tram's last stop, on a cloud: cobbles, a waiting room, three arches with a model of a room in each, and the same place once more upside down overhead. It is the hub of the lap and grows with every constellation lit (`--late 0..3`), from a lantern to a hall of leaded glass. | First pull down what the trolley pole has caught, and with it on swim up to the slide, whose basket a thing that floats there lifts. Then a stair leaps up and falls apart again: stop it while it is whole, and hang the two steps it lacks between the others, past guests who stopped with whatever they had in the air. Then somebody up the tower waters a plant that stands on the wall, on a lid, and beside it a holder hangs from a crane; with the diamond on, all that hangs free points there. On the last night everybody queues at a clock that is shut; it goes by three things it can hear, and the crowd knows which. |
+| `deep-sky` | Pieces of the park's lawns hang in a moonlit night over a sea of cloud, and a whale of sixty-two metres hangs over them, drawn in stars. With the stone it is the sea: the clouds are jellyfish, the shooting stars are fish, and she is alive, glass with gilded ribs and a galaxy in her. In the night one leaps and is thrown back by the clouds; in the sea one swims. Whoever falls off is caught by the great cloud and thrown back onto an island. | Three of her stars are missing, each from a socket that is open on one side only: under her belly, on her back, and at her eye. A thing keeps the weight of the world it was last picked up in, so a star taken in the sea falls up at night, and one taken at night falls down. One lies in the sunken pedal boat, one burns on a lamp post in place of its lantern, and one falls past every six seconds, slow enough to take only in the sea. When she has all three she fills with stars from her eye to her flukes, swims once round the hill with whoever stands on her back, comes to the jetty and opens her mouth. |
+
+The state of the Deep Sky is in `deep_sky/state/`: `air.rs` how the player flies, bounces and is caught, `thing.rs`
+the stars and other things to throw, `show.rs` what she does at the end, `hull.rs` her as something to stand on and
+knock against, `ride.rs` who rides on her back. What it looks like is in
+`deep_sky/looks/`.
 
 ## Building a zone
 

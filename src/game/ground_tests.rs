@@ -12,7 +12,8 @@ use crate::input::Input;
 use crate::player::{Player, RADIUS};
 use crate::world::{LoadOptions, World};
 use crate::zone::{Collider, Exit, Pose};
-use crate::zones::{DEEP_END, ZONES};
+use crate::zones::deep_sky::plan::CLOUD;
+use crate::zones::{DEEP_END, DEEP_SKY, ZONES};
 
 const TICK: f32 = 1.0 / 60.0;
 /// How far apart the places are that are tried.
@@ -143,8 +144,14 @@ fn walked(zone: usize, finished: bool) -> (usize, Vec<String>) {
         for k in 0..8 {
             let yaw = k as f32 * std::f32::consts::FRAC_PI_4;
             let next = match pace(player, yaw, solid, &loaded.zone.exits) {
+                // Under that cloud is the bed of the sea, which nobody comes to by night: this walk
+                // knows nothing of the cloud, which throws one back in
+                // `whoever_falls_is_thrown_back_to_an_island`.
+                Walked::To(next) if zone == DEEP_SKY && next.feet.y < CLOUD => continue,
                 Walked::To(next) => next,
                 Walked::Away => continue,
+                // There the cloud below throws back whoever falls: that has a test of its own.
+                Walked::Falls if zone == DEEP_SKY => continue,
                 Walked::Falls => {
                     wrong.push(format!(
                         "{:.2} towards {yaw:.1} falls for good",

@@ -67,6 +67,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gone its front opens onto the same car, again and again, each a second or two behind the one before it. The line ends at one
   lantern, and Terminus comes out of the dark behind that. The bell cord sends a hoop of light down the train, and
   the guests lift a hand to it.
+- The Deep Sky, the first room of the fourth lap: islands of the park in a moonlit night over cloud, under a
+  whale of sixty-two metres drawn in stars. With the diamond on the same place is the sea and she is alive,
+  glass with a galaxy in it. In the air one weighs a third, and clouds throw one up; in the water one swims. A
+  thing keeps the weight of the world it was last picked up in, and that is the way to put her three missing
+  stars back. The room wakes with every star: it is dark but for a few lamps at first, and brightest at the end,
+  when she becomes a galaxy and swims once round the hill. Whoever jumps down onto her back in time rides along,
+  through a wheel of light and over the lawn, to the jetty where she opens her mouth. A leap through a lit hoop
+  makes the next cloud throw one higher, and the clouds lead over her tail and along her back to the beach above
+  her. Its slides are the star tube, a slow lattice of glass and lamps that dips into the sea under the cloud,
+  comes up again, where the fish beside it leap out and fly on as shooting stars, and goes under for good with
+  the shoal wound round it; and the way back through the whale: round a heart as large as a room, up her spout
+  and over the moonlit cloud. A press on either ride rings the glass rod, or the rib, that goes by, and three in
+  a row are answered.
 - Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
   tunnels and spirals that turn slowly.
 - A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its

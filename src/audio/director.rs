@@ -53,6 +53,8 @@ pub struct Director {
     /// The steps of the hall's visitor, and the game time until which they are on their way.
     footfalls: Vec<Footfall>,
     visitor: f32,
+    /// How many things in a row the rider of a slide has struck, and when the last was.
+    struck: (u32, f32),
     /// The third lap.
     film: film::Film,
 }
@@ -76,6 +78,7 @@ impl Default for Director {
             splashed: false,
             footfalls: footfalls(),
             visitor: f32::NEG_INFINITY,
+            struck: (0, f32::NEG_INFINITY),
             film: film::Film::default(),
         }
     }
@@ -193,7 +196,7 @@ impl Director {
             _ => {}
         }
         if snap.pulls > prev.pulls {
-            self.mix.push(Cue::head(Sound::TramBell).with_gain(0.7));
+            self.pulled(prev, snap);
         }
         if zone_of(prev.place) != zone_of(snap.place) {
             // A new room: no stride or fall carries over, and items start afresh.
