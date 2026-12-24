@@ -1,16 +1,16 @@
-//! Terminus as it is seen from the tram that comes in: the setts, the waiting room, the arches with
-//! what is in them and the banks of cloud. There is nobody and nothing in it that can be used, and it
-//! stands wherever the line ends.
+//! Terminus as it is seen from the tram that comes in, or from a slide on a later visit: the setts, the
+//! waiting room, the arches with what is in them and the banks of cloud. There is nobody and nothing in it
+//! that can be used, and it stands wherever the line ends.
 
 use relic::prelude::*;
 
 use super::clouds::Clouds;
 use super::niches::Niches;
 use super::set::Set;
-use super::{arches, ground, shelter, show};
+use super::{arches, ground, plan, shelter, show, tower};
 use crate::zone::{BuildCtx, BuildResult};
 
-/// How bright the banks are lit on the first visit, as in `show.rs`.
+/// How bright the banks are lit on the first visit, and how much more on every other, as in `show.rs`.
 const LAMPS: f32 = 0.35;
 
 /// The station, far off.
@@ -22,15 +22,18 @@ pub(crate) struct Distant {
     clouds: Clouds,
     /// The lamps, and how bright each burns.
     lamps: Vec<(usize, f32)>,
+    /// How bright the banks are lit.
+    banks: f32,
 }
 
 impl Distant {
     /// Builds it. `place` is where its origin is and how it is turned: the middle of the car at its
-    /// stand, at the height of the setts.
+    /// stand, at the height of the setts. It is as on `visit`, the first of which is 0.
     pub(crate) fn new(
         scene: &mut Scene,
         assets: &mut crate::assets::Assets,
         place: Transform,
+        visit: usize,
     ) -> BuildResult<Self> {
         let ctx = &mut BuildCtx {
             assets,
@@ -43,16 +46,19 @@ impl Distant {
         ground::build(&mut set);
         arches::build(&mut set);
         shelter::build(&mut set);
+        if visit > 0 {
+            tower::build(&mut set);
+        }
         let niches = Niches::new(&mut set, ctx)?;
         let (since, overhead) = (set.since, set.overhead);
-        for (visit, group) in since.into_iter().enumerate() {
+        for (from, group) in since.into_iter().enumerate() {
             scene.graph_mut().set_parent(group, Some(root));
-            scene.set_visible(group, visit == 0);
+            scene.set_visible(group, from <= visit);
         }
         scene.graph_mut().set_parent(overhead, Some(root));
         scene.set_visible(overhead, false);
         let lamps = (show::lamps().into_iter())
-            .filter(|(_, from)| *from == 0)
+            .filter(|(_, from)| usize::from(*from) <= visit)
             .map(|(mut light, _)| {
                 light.position = place.position + place.rotation * light.position;
                 (scene.add_point_light(light), light.intensity)
@@ -64,7 +70,14 @@ impl Distant {
             niches,
             clouds,
             lamps,
+            banks: LAMPS * (1.0 + visit as f32),
         })
+    }
+
+    /// Where whoever comes out of a slide stands, and which way they look, in the station's own axes.
+    pub(crate) fn landing() -> (Vec3, Vec3) {
+        let lands = plan::arrival();
+        (lands.position, crate::zone::yaw_forward(lands.yaw))
     }
 
     /// Shows it, or not. `burns` is how far its lamps are up, `west` where the last light is.
@@ -86,7 +99,7 @@ impl Distant {
         if there {
             self.niches.show(scene, None, time);
             self.clouds
-                .show(scene, self.home * west, night, LAMPS * burns, time);
+                .show(scene, self.home * west, night, self.banks * burns, time);
         }
     }
 }

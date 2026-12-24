@@ -2,10 +2,11 @@
 
 use relic::prelude::*;
 
-use super::super::meshkit::Batch;
+use super::super::meshkit::{Batch, tint};
 use super::super::rail::Rail;
+use super::ENDS;
 use super::strike::STRUCK_WGSL;
-use crate::interact::kit::Parts;
+use crate::interact::kit::{Parts, find_all};
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::deep_sky::looks::unseen;
 use crate::zones::deep_sky::looks::water::sunken;
@@ -78,6 +79,21 @@ impl Metals {
             .with_roughness(0.42)
             .with_rim(0.0);
         Ok(Self { iron, gilt })
+    }
+}
+
+/// The last steel of a tube is that of a pipe in a wall, and nearly black. Where it ends in the light, at one
+/// of `mouths`, it is painted like the rest.
+pub fn light_mouths(scene: &mut Scene, mouths: [Vec3; 2]) {
+    for node in find_all(scene, |name| name == "tube-sleeve") {
+        let near = scene.node_world_aabb(node).is_some_and(|b| {
+            let middle = (b.min + b.max) * 0.5;
+            mouths.iter().any(|at| at.distance(middle) < 8.0)
+        });
+        if let Some(material) = scene.material_mut(node).filter(|_| near) {
+            material.color = tint(ENDS, 3.0);
+            material.metallic = 0.15;
+        }
     }
 }
 

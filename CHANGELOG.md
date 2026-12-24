@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The two slides of the Other Yous. There, a tube of clear glass through bright mist over the sea, and a bathrobe with
+  nobody in it in a second one beside it. It waves back at whoever waves. Then there are four tubes, and then sixteen,
+  wound round one's own like the strands of a rope, and a wave runs through them all and comes back; at the end the robe
+  that was there first waves first. And back, down the drain after everybody else: a bore of white tiles, in which three
+  streams of water wind round the way, over the walls and the ceiling, with a parade of bathrobes in them, until it ends
+  like a horn in the evening sky and the robes sail down beside one towards the lamps of Terminus.
 - The last slide of the fourth lap: a river in a gilt channel, out of a dark tube and down an evening valley of
   mushrooms as high as houses towards a sun that is a rose of glass. On the way down there is less and less of it all:
   the lights under the caps go out one by one and the evening pales, until there is only the still sea of the last door.

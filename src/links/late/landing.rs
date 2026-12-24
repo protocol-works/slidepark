@@ -245,7 +245,7 @@ impl Landing {
         let stage = Stage::new(scene, ctx, place)?;
         let light = scene.add_point_light(lamp(stage.flame));
         let setts = Transform::from_translation(end + Vec3::Y * HIGH).with_rotation(turn);
-        let station = Distant::new(scene, ctx.assets, setts)?;
+        let station = Distant::new(scene, ctx.assets, setts, 0)?;
         Ok(Self {
             stage,
             light,
