@@ -177,9 +177,9 @@ mod tests {
     #[test]
     fn the_water_stays_between_its_banks() {
         let way = way();
-        let course = course(way);
-        println!("{} sections of water", course.sections().len());
-        for pair in course.sections().windows(2) {
+        let sections: Vec<WaterSection> = sections(way).collect();
+        println!("{} sections of water", sections.len());
+        for pair in sections.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             let out = a.right.length() - way.half(a.along);
             assert!((out - TUCKED).abs() < 0.01, "{out} m at {}", a.along);
