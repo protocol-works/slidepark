@@ -63,6 +63,10 @@ fn the_cut() {
         } else {
             None
         };
+        if ends {
+            // What the car leaves stays as it was drawn last.
+            game.prepare_frame();
+        }
         if let Some(name) = name {
             game.prepare_frame();
             let view = game.view(headless.aspect()).expect("a view");

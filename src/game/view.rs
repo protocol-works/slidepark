@@ -17,9 +17,9 @@ use super::{AISLE_SECONDS, DOOR_PACE, Game, Mode, Stage};
 
 /// How much of the light goes while a ride takes over from a room in the middle of a drive, how far that has come when it
 /// begins to go, and in how many seconds it is back.
-const DARK: f32 = 0.86;
-const DARKENS: f32 = 0.62;
-const LIGHTENS: f32 = 1.4;
+const DARK: f32 = 0.62;
+const DARKENS: f32 = 0.80;
+const LIGHTENS: f32 = 0.9;
 
 /// An end of a ride.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -339,8 +339,9 @@ impl Game {
         let plain = post;
         post = self.goggles.look(post, room, self.time, gain);
         // Whoever steps through the door of the late tram sees 1988 to the last, and the night behind it bare.
-        if let (true, Some((_, _, k))) = (self.leaves_late(), self.crossing()) {
-            post = look::fading(&post, &plain, 1.0 - 2.0 * k);
+        let rides_on = matches!(self.mode, Mode::Ride { rider, .. } if rider.own().is_some());
+        if let (true, Some((_, _, k))) = (self.leaves_late() || rides_on, self.crossing()) {
+            post = look::fading(&post, &plain, (1.0 - 2.0 * k).max(0.0));
         }
         if let Stage::Zone(zone) = stage {
             if matches!(self.mode, Mode::Walk { .. }) {

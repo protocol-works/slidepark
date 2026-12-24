@@ -10,6 +10,7 @@ use relic::prelude::*;
 
 use super::evening;
 use super::line::{self, along};
+use super::night;
 use super::passage;
 use super::train::Drawn;
 use super::whale::covers;
@@ -149,6 +150,41 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let milk = day * (0.62 + 0.5 * thick + 0.25 * dir.y);
         color = mix(color, milk, smoothstep(0.0, 0.8, when.x * (0.75 + 0.5 * thick)));
     }
+    return vec4<f32>(color, 1.0);
+}
+"#;
+
+/// The woods on the hills across the valley, some hundred metres off: crowns of six metres that are only just told apart,
+/// stands of them, and the haze of the evening before it all. Uniform 0 = (towards the sun, how far the evening has
+/// gone).
+const WOODS_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let to_eye = scene.camera_pos.xyz - in.world_pos;
+    let far = length(to_eye);
+    let gone = model.custom[0].w;
+    let sun = normalize(model.custom[0].xyz);
+    // On a slope the crowns stand one over the other.
+    let p = in.world_pos.xz + in.world_pos.y * vec2<f32>(0.6, 0.45);
+    let near = clamp(1.0 - (far - 90.0) / 420.0, 0.0, 1.0);
+    let crowns = mix(0.5, noise2(p / 3.1) * 0.6 + noise2(p / 1.3 + 9.0) * 0.4, near);
+    let stands = noise2(p / 34.0 + 3.0) * 0.6 + noise2(p / 13.0) * 0.4;
+    let n = normalize(in.world_normal);
+    let faces = clamp(dot(n, sun) * 0.8 + 0.2, 0.0, 1.0) * (1.0 - smoothstep(0.15, 0.80, gone));
+    var color = mix(vec3<f32>(0.020, 0.032, 0.022), vec3<f32>(0.052, 0.058, 0.030), stands);
+    color *= 0.62 + 0.76 * crowns;
+    let sky = mix(vec3<f32>(1.05, 0.95, 1.25), vec3<f32>(0.30, 0.42, 0.95), gone);
+    color *= sky + vec3<f32>(5.2, 2.7, 1.3) * faces;
+    // The air between, thicker down in the valley and against the light.
+    let along = max(dot(-to_eye / max(far, 0.01), sun), 0.0);
+    let deep = 1.0 - smoothstep(0.0, 70.0, in.world_pos.y);
+    let air = 1.0 - exp(-max(far - 30.0, 0.0) * (0.0019 + 0.0013 * deep));
+    let day = mix(vec3<f32>(0.255, 0.190, 0.265), vec3<f32>(0.62, 0.36, 0.25), pow(along, 3.0));
+    let haze = mix(day, vec3<f32>(0.052, 0.070, 0.175), gone);
+    color = mix(color, haze, clamp(air, 0.0, 0.80));
+    // What the cloud puts before it is as thick here as everywhere.
+    let milk = clamp((far - scene.fog_params.x) / max(scene.fog_params.y, 0.01), 0.0, 1.0);
+    color = mix(color, scene.fog_color.rgb, milk * smoothstep(300.0, 60.0, scene.fog_params.y));
     return vec4<f32>(color, 1.0);
 }
 "#;
@@ -333,6 +369,8 @@ pub(super) struct Sky {
     lanterns: NodeId,
     /// Everything of the hill.
     hill: Vec<NodeId>,
+    /// The woods on the hills round it, which stand nearer here than on any other ride.
+    woods: Vec<NodeId>,
     /// Where each of the paper lanterns is before it has risen.
     paper: Vec<Vec3>,
 }
@@ -358,7 +396,25 @@ impl Sky {
         let all: Vec<NodeId> = (scene.meshes().iter().map(|mesh| mesh.node))
             .chain(scene.instanced_meshes().iter().map(|mesh| mesh.node))
             .collect();
-        let (dome, hill): (Vec<_>, Vec<_>) = all.into_iter().partition(|node| named(scene, *node));
+        let (dome, mut hill): (Vec<_>, Vec<_>) = all.into_iter().partition(|node| named(scene, *node));
+        // On the other rides the hills round the site are far off, and a picture of crowns from above does for them.
+        let far: Vec<(NodeId, Geometry)> = (scene.meshes().iter())
+            .filter(|mesh| (scene.graph().node(mesh.node)).is_some_and(|node| node.name == "canopy-hills"))
+            .map(|mesh| (mesh.node, mesh.geometry.clone()))
+            .collect();
+        let mut woods = Vec::new();
+        for (node, shape) in far {
+            scene.set_visible(node, false);
+            hill.retain(|other| *other != node);
+            let shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{WOODS_WGSL}"));
+            woods.push(scene.add(
+                Mesh::from_shader(shape, shader)
+                    .with_name("late-woods")
+                    .with_cast_shadow(false)
+                    .with_receive_shadow(false)
+                    .with_pickable(false),
+            ));
+        }
         for node in &dome {
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.wgsl = format!("{COMMON_WGSL}{DOME_WGSL}").into();
@@ -399,6 +455,7 @@ impl Sky {
             top,
             lanterns,
             hill,
+            woods,
             paper,
         }
     }
@@ -432,6 +489,12 @@ impl Sky {
         let below = ride < GONE;
         for node in &self.hill {
             scene.set_visible(*node, below && passage::opens(ride));
+        }
+        for node in &self.woods {
+            scene.set_visible(*node, below && passage::opens(ride));
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[0] = GOLDEN.sun_dir.extend(evening::gone(ride)).to_array();
+            }
         }
         scene.set_visible(self.heaps, (17.0..GONE).contains(&ride));
         if let Some(shader) = scene.shader_mut(self.heaps) {
@@ -538,9 +601,10 @@ impl Sky {
             let toward = |from: [f32; 3], to: Vec3| Vec3::from(from).lerp(to, inside).to_array();
             sky.sky_color = toward(sky.sky_color, Vec3::new(0.30, 0.26, 0.62));
             sky.ground_color = toward(sky.ground_color, Vec3::new(0.26, 0.14, 0.24));
-            sky.intensity *= 1.0 - 0.72 * inside;
+            // What the lamps do not light is all but dark while they are out.
+            sky.intensity *= (1.0 - 0.72 * inside) * (0.12 + 0.88 * night::lamps(ride));
         }
-        scene.environment_intensity *= 1.0 - 0.80 * inside;
+        scene.environment_intensity *= (1.0 - 0.80 * inside) * (0.30 + 0.70 * night::lamps(ride));
     }
 
     /// Lets the paper lanterns rise out of the cloud, on both sides of the line.

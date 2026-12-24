@@ -171,6 +171,8 @@ struct Show {
     train: train::Train,
     /// The woodwork, and how deep its grain is where the ride begins.
     wood: Vec<(NodeId, f32)>,
+    /// The globes of the lamps and what burns in them, and how bright.
+    globes: Vec<(NodeId, f32)>,
     lights: lights::Lights,
     water: water::Water,
     rope: rings::Rope,
@@ -222,6 +224,15 @@ impl Show {
             }
             if let Some(row) = scene.instanced_mesh_mut(*node) {
                 row.material.normal_scale = deep;
+            }
+        }
+        for (node, bright) in &self.globes {
+            let bright = bright * night::lamps(ride);
+            if let Some(mesh) = scene.mesh_mut(*node) {
+                mesh.material.emissive = bright;
+            }
+            if let Some(row) = scene.instanced_mesh_mut(*node) {
+                row.material.emissive = bright;
             }
         }
         let (dusk, night) = sky::Sky::hours(ride);
@@ -334,6 +345,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         )
         .filter(|(node, _)| (scene.graph().node(*node)).is_some_and(|node| varnished(&node.name)))
         .collect();
+    let globes: Vec<(NodeId, f32)> = (scene.meshes().iter())
+        .map(|mesh| (mesh.node, mesh.material.emissive))
+        .chain((scene.instanced_meshes().iter()).map(|row| (row.node, row.mesh.material.emissive)))
+        .filter(|(node, _)| (scene.graph().node(*node)).is_some_and(|node| node.name.starts_with("tram-lamp")))
+        .collect();
     let leaves = ctx
         .assets
         .texture("links/first_kelp.webp", TexKind::Color)?;
@@ -384,6 +400,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         whale,
         train,
         wood,
+        globes,
         lights,
         water,
         rope,

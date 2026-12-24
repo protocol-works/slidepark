@@ -49,6 +49,8 @@ const LAMPS: [(f32, f32, (Vec3, Vec3)); 6] = [
 const ABOARD: usize = 1;
 const REACHES: f32 = 3.4;
 const CHANGES: f32 = 34.0;
+/// The colour of the tubes nearest to the car when the ride takes over.
+const NEAR: f32 = 0.67;
 
 /// All of it.
 pub struct Blooms {
@@ -345,10 +347,15 @@ impl Blooms {
                     let along = (time / 17.0 * TAU).sin();
                     let aside = Vec3::new((time / 11.0 * TAU).sin(), (time / 7.0 * TAU).sin(), along);
                     light.position = middle + wide * aside + moved;
-                    let [r, g, b, _] = hue(0.70 + 0.23 * (time / CHANGES * TAU).sin());
+                    // While the lamps are out only the tubes outside light the car: as they do when the ride takes over.
+                    let closes = ease((drives - 7.0) / 3.4);
+                    light.position = light.position.lerp(middle + Vec3::new(0.0, -0.5, -1.0) + moved, closes);
+                    light.range = REACHES + 5.0 * closes;
+                    let own = 0.70 + 0.23 * (time / CHANGES * TAU).sin();
+                    let [r, g, b, _] = hue(own + (NEAR - own) * closes);
                     light.color = [r, g, b];
                 }
-                let stays = if i == ABOARD { leave::lamps(drives + 1.6) } else { 1.0 - ease((drives - 1.0) / 4.0) };
+                let stays = if i == ABOARD { 1.0 + 0.6 * ease((drives - 7.0) / 3.4) } else { 1.0 - ease((drives - 1.0) / 4.0) };
                 light.intensity = WANDERS * bright * ease((t - from) / 5.0) * stays;
             }
         }

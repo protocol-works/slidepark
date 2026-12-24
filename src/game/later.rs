@@ -30,6 +30,14 @@ impl Game {
         self.cut();
     }
 
+    /// The game as it is at `later`, but in `zone` already.
+    pub fn at_later_in(self, later: Later, zone: usize) -> Self {
+        let mut game = self.at_later(later);
+        game.stand_in(zone);
+        game.settle();
+        game
+    }
+
     /// Puts the game on its second lap with `found` of the hall's right mouths behind the player,
     /// for looking at it without playing the first.
     pub fn on_lap_two(mut self, found: u8) -> Self {

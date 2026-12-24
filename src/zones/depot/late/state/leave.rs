@@ -21,7 +21,7 @@ pub const THERE: f32 = 11.4;
 const GOES_OVER: f32 = 7.6;
 /// How long the lamps of the car are out for that. They go out as they do where the wire of one line ends and that of
 /// the next begins.
-const DARK: f32 = 1.5;
+const DARK: f32 = 1.0;
 /// When the shed begins to fall away, how much longer the rails stay that carry the car out of it, and how much faster
 /// it falls in every second.
 const FALLS: (f32, f32) = (0.5, 2.6);
