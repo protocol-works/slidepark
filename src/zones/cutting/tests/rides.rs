@@ -13,6 +13,21 @@ fn press(game: &mut Game) {
 }
 
 #[test]
+fn whoever_opens_the_chain_from_close_by_stays_and_sees_what_comes_of_it() {
+    let mut game = game();
+    let mut steps = until("padlock");
+    steps.extend([
+        Step::WalkTo(WAY_OUT + Vec3::new(-0.1, 0.0, 0.70)),
+        Step::LookAt(tower::PADLOCK),
+        Step::Interact,
+        Step::Wait(8.0),
+    ]);
+    play(&mut game, steps);
+    assert!(matches!(game.mode(), Mode::Walk { .. }));
+    assert!((game.player().feet - WAY_OUT).length() < 1.0);
+}
+
+#[test]
 fn a_take_does_not_run_back_under_whoever_stands_on_it() {
     for shot in ["climb-2", "climb-4", "climb-6", "gust-4", "gust-6"] {
         let mut game = game();

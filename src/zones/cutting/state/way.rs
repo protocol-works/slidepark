@@ -9,6 +9,8 @@ use crate::interact::film::{Acts, Drive, Facts, Remark};
 
 /// How much water there has to be in the slide.
 const ENOUGH: f32 = 0.5;
+/// For how long after the padlock there is more to look at than the slide.
+const LOOKS: f32 = 7.0;
 
 impl Cutting {
     /// The way out: its chain, its water, and what is said of them.
@@ -49,6 +51,8 @@ impl Cutting {
                 .any(|at| (self.t(Bay::Pool) - at).abs() < 0.3)
             && self.feet.is_some_and(|feet| feet.y < LEDGE - 0.3);
         acts.objective = Some(match (open, wet, kept) {
+            // First there is something to be seen.
+            (true, true, _) if self.unlocked && self.lets_go < LOOKS => "The afternoon lets go.",
             (true, true, _) => "The slide is open.",
             (true, false, _) if early => "The slide runs a little later.",
             (true, false, _) => "The slide ran earlier.",

@@ -70,7 +70,7 @@ impl Bay {
     /// moment off to bear anybody.
     pub const fn pulls(self) -> &'static [f32] {
         match self {
-            Self::Pool => &[0.0, 0.45, 0.45],
+            Self::Pool => &[0.0, 0.6, 0.6],
             Self::Deck => &[0.0, 1.0],
             Self::Tower => &[0.0, 0.35],
         }

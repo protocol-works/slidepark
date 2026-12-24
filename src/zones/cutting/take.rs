@@ -38,7 +38,7 @@ pub const CLOTS: usize = 7;
 /// Those of the crown.
 pub const RIM: usize = 5;
 /// Radius of a lump of the crown and of one that springs back.
-pub const WIDE: (f32, f32) = (0.50, 0.44);
+pub const WIDE: (f32, f32) = (0.52, 0.52);
 /// Radius of the ball.
 pub const BALL: f32 = 0.42;
 
