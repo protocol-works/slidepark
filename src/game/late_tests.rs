@@ -63,7 +63,7 @@ fn walk_until_it_shows(game: &mut Game) {
     }
 }
 
-/// Of the four mouths only the one whose turn it is takes anybody.
+/// Of the four mouths only the one whose turn it is takes anybody, and the clock nobody before it has opened.
 #[test]
 fn one_way_out_of_terminus_is_open_at_a_time() {
     for lit in 0..4 {
@@ -78,10 +78,10 @@ fn one_way_out_of_terminus_is_open_at_a_time() {
             .clone();
         assert_eq!(exits.len(), 4);
         for (index, exit) in exits.iter().enumerate() {
-            let floor = exit.trigger_center.y - exit.trigger_half.y;
-            put(&mut game, exit.trigger_center.with_y(floor + 0.02));
+            put(&mut game, exit.trigger_center);
             let inside = matches!(game.mode(), Mode::Enter { .. });
-            assert_eq!(inside, index == usize::from(lit), "{lit} lit, exit {index}");
+            let open = index == usize::from(lit) && index != 3;
+            assert_eq!(inside, open, "{lit} lit, exit {index}");
             if inside {
                 break;
             }

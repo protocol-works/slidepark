@@ -193,10 +193,10 @@ fn can(set: &mut Set<'_>) -> NodeId {
         Vec3::ZERO,
         Quat::IDENTITY,
     );
-    let tin = (set.skins.black)
-        .with_color_hex(0x39424a)
-        .with_roughness(0.46)
-        .with_metallic(0.35);
+    // Pale: against a dark mouth one has to see by night that it is a lid.
+    let tin = (set.skins.zinc)
+        .with_color_hex(0xaab2b4)
+        .with_roughness(0.46);
     set.put(parts, tin, "terminus-cap-tin", 0)
 }
 

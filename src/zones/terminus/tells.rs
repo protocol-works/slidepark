@@ -364,6 +364,10 @@ impl Terminus {
             let lid = lip - Vec3::Y + ahead * 0.1;
             say("lid", "One only gets out here. Later.", lid, 0.95, 2.4);
         }
+        if self.lit > 2 && !first && !self.clock.done() {
+            let iris = plan::exits()[3].mouth;
+            say("clock", "It is shut, and listening.", iris, 1.0, 3.6);
+        }
         let step = SLABS.iter().any(|slab| self.held[*slab]);
         if first && step {
             let at = plan::stair(4).0.with_y(1.4);
@@ -580,6 +584,8 @@ mod tests {
         }
         assert!(!has(&answered(1, |_| {}), "film"), "that is the way");
         assert!(has(&answered(2, |_| {}), "holder"));
+        assert!(has(&answered(3, |_| {}), "clock"));
+        assert!(!has(&answered(3, |t| t.beside = true), "clock"));
         assert!(!has(&answered(2, |t| t.held[POT] = true), "holder"));
     }
 }

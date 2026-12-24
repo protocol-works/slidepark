@@ -3,6 +3,7 @@
 
 use relic::prelude::*;
 
+use crate::player::EYE_HEIGHT;
 use crate::zone::{Chute, Exit, Gate, Pose};
 
 /// The middle of the round, and how far it reaches.
@@ -71,8 +72,9 @@ pub fn exits() -> [Exit; 4] {
         let mouth = arch(0) + Vec3::Y * HIGH;
         let mut exit = Exit::new(mouth, THROUGH[0], 0.0);
         // A swimmer is in it with their eyes, not with their feet.
-        exit.trigger_center = mouth - THROUGH[0] * 0.45 - Vec3::Y * 1.5;
-        exit.trigger_half = Vec3::new(0.6, 0.62, 0.6);
+        exit.trigger_center = mouth - THROUGH[0] * 0.45 - Vec3::Y * EYE_HEIGHT;
+        // As high as the mouth, and not as far out as the basket when that is shut.
+        exit.trigger_half = Vec3::new(0.6, 0.80, 0.6);
         exit
     };
     let second = Exit::new(

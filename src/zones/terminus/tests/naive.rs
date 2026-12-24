@@ -257,6 +257,72 @@ fn the_stair_takes_nobody_up() {
     }
 }
 
+/// Whoever has climbed the stair gets into the second mouth: there is no place to stand before it that is not in it
+/// already, so whether the diamond is on by then makes no difference.
+#[test]
+fn whoever_stands_before_the_second_mouth_gets_in() {
+    let (landing, size) = plan::stair(8);
+    let mouth = plan::exits()[1];
+    for x in [-0.5, 0.0, 0.5] {
+        for z in [-0.4, 0.0, 0.4] {
+            let feet = landing + Vec3::new(size.x * x, 0.01, size.z * z);
+            assert!(mouth.triggered_by(feet), "{feet}");
+        }
+    }
+    let mut night = Night::new(1);
+    let (climbs, _) = split(script::again(&visit(1)), "way-out");
+    night.walk(climbs);
+    night.walk([5, 6, 7].map(|k| Step::WalkTo(plan::stair(k).0)));
+    assert!(!leaves(&night));
+    let goes = vec![Step::WalkTo(landing + Vec3::X * 0.4)];
+    assert!(night.play(goes, leaves), "{}", night.feet());
+}
+
+/// Whoever swims in under the lifted basket is in the slide, high or low, from ahead or from beside, and after the
+/// diamond has been off for a while as well. While the basket is shut nobody gets in from anywhere.
+#[test]
+fn whoever_swims_in_under_the_basket_gets_in() {
+    let mouth = plan::exits()[0].mouth;
+    let ahead = plan::THROUGH[0];
+    let across = ahead.cross(Vec3::Y);
+    let ways = [
+        (0.0, 0.0),
+        (0.0, 0.7),
+        (0.0, -0.7),
+        (0.6, 0.0),
+        (-0.6, 0.0),
+        (2.0, -1.5),
+    ];
+    let goes = |(aside, up): (f32, f32)| {
+        let from = across * aside + Vec3::Y * up;
+        vec![
+            Step::SwimTo(mouth - ahead * 3.0 + from),
+            Step::LookAt(mouth + from.clamp_length_max(0.7)),
+            Step::Stride(5.0),
+        ]
+    };
+    let eye = |night: &Night| night.0.player().eye();
+    let mut shut = Night::new(0);
+    shut.walk(split(script::first(), "water").0);
+    for way in ways {
+        let through = shut.play(goes(way), leaves);
+        assert!(!through, "{way:?} through the basket: {}", eye(&shut));
+    }
+    for (n, way) in ways.into_iter().enumerate() {
+        let mut night = Night::new(0);
+        night.walk(split(script::first(), "way-out").0);
+        if n == 0 {
+            night.walk([
+                Step::Goggles,
+                Step::Wait(3.0),
+                Step::Goggles,
+                Step::Wait(1.0),
+            ]);
+        }
+        assert!(night.play(goes(way), leaves), "{way:?}: {}", eye(&night));
+    }
+}
+
 /// The diamond comes off half way up the tower, with the plant in one's hands, and one lets go of it: the plant is
 /// back on its lid, and it can be hung up after all.
 #[test]
@@ -352,30 +418,34 @@ fn a_hand_is_not_clapped_before_its_night() {
     assert_eq!(night.says(), "A third of the clock is open");
 }
 
-/// Nothing stays on a roof, where nobody gets to.
+/// Nothing stays on a roof, where nobody gets to. The ball rolls off by itself, and the ring does not.
 #[test]
 fn what_lands_on_the_roof_of_the_tram_comes_back() {
     let mut night = Night::new(0);
     let (low, high) = tram::roof();
     let on = |at: Vec3| at.cmpgt(low).all() && at.cmplt(high).all();
+    let post = props::buoy().position;
     let mut lay = 0;
-    for (z, up) in [(1.0, 5.2), (-0.6, 5.8), (0.6, 6.4), (-1.6, 5.0), (2.0, 6.0)] {
-        night.walk(takes(BALL));
+    for (z, up) in [(1.0, 5.9), (0.6, 6.6), (-1.6, 5.6)] {
+        night.walk([Step::WalkTo(Vec3::new(-10.6, 0.0, 3.4))]);
+        night.walk(takes(RING));
         night.walk([
-            Step::WalkTo(Vec3::new(-6.6, 0.0, z)),
+            // From close by, and steeply: nobody throws any further.
+            Step::WalkTo(Vec3::new(-3.0, 0.0, z)),
             Step::LookAt(Vec3::new(0.0, up, z)),
             Step::Throw,
         ]);
         let mut still = 0;
         for _ in 0..60 * 14 {
-            let was = night.at(BALL);
+            let was = night.at(RING);
             night.walk([Step::Wait(1.0 / 60.0)]);
-            still += usize::from(on(night.at(BALL)) && night.at(BALL).distance(was) < 1e-3);
+            still += usize::from(on(night.at(RING)) && night.at(RING).distance(was) < 1e-3);
         }
-        lay += usize::from(still > 0);
-        assert!(!on(night.at(BALL)), "it still lies up there");
-        assert!(night.at(BALL).y < 1.0, "{}", night.at(BALL));
-        night.walk([Step::WalkTo(Vec3::new(-9.0, 0.0, 4.6))]);
+        if still > 0 {
+            lay += 1;
+            let at = night.at(RING);
+            assert!(at.distance(post) < 0.9, "it is at {at}");
+        }
     }
     assert!(lay > 0, "none of them ever lay up there");
 }

@@ -434,14 +434,8 @@ impl Machine for Terminus {
             && self.feet.is_some()
             && (self.eye.y > 4.0 || self.eye.distance(plan::hinge() - Vec3::Y) < 4.0);
         self.mended |= self.lit == 1 && facts.is_done(MENDED);
-        acts.way = Some(
-            !alone
-                && match self.lit {
-                    0 | 2 => true,
-                    1 => self.mended,
-                    _ => self.clock.done(),
-                },
-        );
+        // Whoever has got as far as a mouth gets in. The clock alone does not shut by being out of reach.
+        acts.way = Some(!alone && (self.lit < 3 || self.clock.done()));
         // The lid of the second mouth is on it, or stands beside it on its own night.
         acts.decks[SHUTS] = super::shut::aside(self.lit);
         // Of the last night there is nothing to be used on the first, and each hand is held up on its own night
